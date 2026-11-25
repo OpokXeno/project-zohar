@@ -80,10 +80,6 @@ uint64_t zstep_ticks(void);
 
 /* The factor of `x += (target - x) * k`: 1 - (1 - k)^dt. */
 float zstep_blend(float k, float dt);
-/* The factor of `x += f; x += (target - x) * k`, a spring that a force f acts on each logic frame:
- * the piece adds f * dt and pulls by k * dt / (1 - k + k * dt). The joint then rests where the
- * original's does, and lags as far behind a target that moves, at any dt. A k of 1 stays rigid. */
-float zstep_spring(float k, float dt);
 /* The factor of `v *= k`: k^dt. */
 float zstep_decay(float k, float dt);
 /* The distance that `v += a; p += v` covers in dt, so that the positions on logic frame

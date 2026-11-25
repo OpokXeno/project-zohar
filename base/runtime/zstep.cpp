@@ -189,16 +189,6 @@ float zstep_blend(float k, float dt) {
     return 1.0f - std::pow(1.0f - k, dt);
 }
 
-float zstep_spring(float k, float dt) {
-    if (dt == 1.0f)
-        return k;
-    if (!(k > 0.0f) || !(dt > 0.0f))
-        return 0.0f;
-    if (k >= 1.0f)
-        return 1.0f;
-    return k * dt / (1.0f - k + k * dt);
-}
-
 float zstep_decay(float k, float dt) {
     if (dt == 1.0f)
         return k;

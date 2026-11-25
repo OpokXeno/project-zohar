@@ -157,6 +157,7 @@ struct Gamepad {
 struct Port {
     std::string rule = "auto";
     uint8_t motors[2] = {};
+    uint64_t rumble_ns = 0; /* when the motors were last sent to the devices */
     ZiPadState latched = {};
 };
 
@@ -374,14 +375,17 @@ ZiPadState compute(int index, bool advance) {
     return s;
 }
 
+const uint32_t kRumbleMs = 1000;
+const uint64_t kRumbleRenewNs = 500000000;
+
 void apply_rumble(int index) {
     const Port &port = g.ports[index];
     for (const Gamepad &pad : g.pads) {
         if (pad.port != index)
             continue;
-        /* The small motor is the high-frequency one. The effect is renewed while it lasts. */
+        /* The small motor is the high-frequency one. The effect is renewed while it lasts (zi_pad_rumble). */
         zp_gamepad_rumble(pad.device, static_cast<uint16_t>(port.motors[1] * 257),
-                          static_cast<uint16_t>(port.motors[0] * 257), port.motors[0] || port.motors[1] ? 1000 : 0);
+                          static_cast<uint16_t>(port.motors[0] * 257), port.motors[0] || port.motors[1] ? kRumbleMs : 0);
     }
 }
 
@@ -1051,10 +1055,15 @@ void zi_pad_rumble(int port, uint8_t small_motor, uint8_t large_motor) {
     if (port < 0 || port >= ZI_PORTS)
         return;
     Port &p = g.ports[port];
-    if (p.motors[0] == small_motor && p.motors[1] == large_motor)
+    const uint64_t now = zp_time_ns();
+    const bool running = small_motor || large_motor;
+    /* The device stops an effect that lasts longer than it was sent for: one that goes on at the same
+     * strength is sent again in time. */
+    if (p.motors[0] == small_motor && p.motors[1] == large_motor && (!running || now - p.rumble_ns < kRumbleRenewNs))
         return;
     p.motors[0] = small_motor;
     p.motors[1] = large_motor;
+    p.rumble_ns = now;
     apply_rumble(port);
 }
 

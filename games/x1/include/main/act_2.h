@@ -30,6 +30,10 @@ void x1_ACT_resourceInit(void);
 void x1_ACT_setModelWrapper(Actor *x1_actor, int unused);
 void x1_ACT_setMotion(Actor *x1_actor, int motionId);
 void x1_ACT_updateMotion(Actor *x1_actor);
+/* The two halves of x1_ACT_updateMotion: the logic frame's update and pose, and the pose of the
+ * picture, for code that moves the actor between them to where the picture shows it. */
+void x1_ACT_updateMotionLogic(Actor *x1_actor);
+void x1_ACT_updateMotionShown(Actor *root);
 /* A logic frame begins: the poses produced since the last one are forgotten. */
 void x1_ACT_stepLogicFrame(void);
 /* Produces the actors' poses for a picture that shows the part `reached` of the logic frame. */

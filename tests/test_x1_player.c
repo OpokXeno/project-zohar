@@ -65,6 +65,7 @@
 #define PLAYER_CHARACTER 1 /* the party leader of a new game */
 #define PLAYER_ID 1        /* GameInit: ACT_create(0, 1) */
 #define WALK_RATE 0.0008f
+#define RUN_STEP (127.0f * WALK_RATE)
 #define PI 3.14159265f
 
 void x1_overlay_init(void);
@@ -368,8 +369,20 @@ STAND_IN void x1_Set_Shadow(Actor *actor) {
 STAND_IN int x1_HitCheckMapUnit(void *actor) {
     return -1;
 }
+/* A circle in the way while block_radius is not 0: the step is taken back as the real function
+ * takes it back when no push clears the player of every unit. */
+static float block_radius;
+static Vector4 block_at;
 STAND_IN int x1_HitCheckMapUnitWithNyuru(void *actor) {
-    return 1;
+    Actor *stepped = actor;
+
+    if (block_radius == 0.0f || hypotf(stepped->position.x - block_at.x, stepped->position.z - block_at.z) >= block_radius)
+        return 1;
+    stepped->position.x -= stepped->velocity.x;
+    stepped->position.z -= stepped->velocity.z;
+    stepped->velocity.x = 0.0f;
+    stepped->velocity.z = 0.0f;
+    return 0;
 }
 STAND_IN void x1_ShootMapUnit(void) {
     printf("FAILED: the stand-in of x1_ShootMapUnit was called\n");
@@ -793,6 +806,51 @@ static void test_player(void) {
         stick(0, 0);
         pad_frame();
         x1_GameCfPlayerMove();
+    }
+
+    /* A map unit in the way of a run whose steps are taken on eight pieces of each logic frame: the
+     * unit stops the player, and no piece moves the player by more than its part of a step. */
+    {
+        const float step = RUN_STEP / 8.0f;
+        float longest = 0.0f;
+        float distance = 0.0f;
+        int frame;
+        int piece;
+
+        x1_MapChangeResource(slot, 0);
+        x1_tsk.state = 0;
+        x1_sRender.final_packet_callback[3] = 0;
+        x1_UnduParamInit(&player->ground_query);
+        x1_CfCameraDefine[0].angles.values[1] = yaw;
+        block_at = player->position;
+        block_at.x += sinf(PI + yaw) * 1.5f;
+        block_at.z += cosf(PI + yaw) * 1.5f;
+        block_radius = 0.8f;
+        stick(0, -32767);
+        x1_Step.dt = 0.125f;
+        for (frame = 0; frame < 30; frame++) {
+            pad_frame();
+            for (piece = 0; piece < 8; piece++) {
+                const Vector4 before = player->position;
+                float moved;
+
+                if (piece == 0)
+                    x1_GameCfPlayerMove();
+                else
+                    x1_GameCfPlayerPiece();
+                moved = hypotf(player->position.x - before.x, player->position.z - before.z);
+                longest = moved > longest ? moved : longest;
+                distance += moved;
+            }
+        }
+        printf("a unit in the way: %.4f units in 30 frames, the longest piece %.5f of %.5f\n", distance, longest, step);
+        CHECK(distance > 0.3f && distance < 2.5f);
+        CHECK(longest < step * 1.5f);
+        x1_Step.dt = 1.0f;
+        stick(0, 0);
+        pad_frame();
+        x1_GameCfPlayerMove();
+        block_radius = 0.0f;
     }
 
     x1_ACT_init();

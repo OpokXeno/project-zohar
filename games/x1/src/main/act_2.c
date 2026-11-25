@@ -17,6 +17,8 @@
 #include "main/act_1.h"
 #include "main/res_get_path.h"
 #include "main/jnt.h"
+#include "main/exm_1.h"
+#include "main/field_step.h"
 #include "main/jc_face.h"
 #include "main/enemy_1.h"
 #include "main/act_2.h"
@@ -427,7 +429,9 @@ int x1_ACT_animCheckData(Actor *x1_actor) {
 
 /*
  * Updates the motion of a root actor and then its children. A child is only
- * flagged with 0x1000 when the root has that flag set.
+ * flagged with 0x1000 when the root has that flag set. The update produces the pose of the logic
+ * frame, with the actor's transform as the logic has it, and x1_ACT_updateMotionShown the one of
+ * the picture in its place.
  */
 static void ACT_updateMotionCore(Actor *x1_actor, int pause) {
     int childIndex;
@@ -452,12 +456,18 @@ static void ACT_updateMotionCore(Actor *x1_actor, int pause) {
     }
 }
 
+void x1_ACT_updateMotionLogic(Actor *x1_actor) {
+    ACT_updateMotionCore(x1_actor, 0);
+}
+
 void x1_ACT_updateMotion(Actor *x1_actor) {
     ACT_updateMotionCore(x1_actor, 0);
+    x1_ACT_updateMotionShown(x1_actor);
 }
 
 void x1_ACT_updateMotionPause(Actor *x1_actor) {
     ACT_updateMotionCore(x1_actor, 1);
+    x1_ACT_updateMotionShown(x1_actor);
 }
 
 /*
@@ -639,6 +649,7 @@ typedef struct ActorPoseRecord {
     float reverseLimit, forwardLimit;
     float from;           /* the frame of the logic frame before */
     unsigned char continuing;
+    unsigned char cut;    /* the actor stands elsewhere or plays something else at once */
     unsigned int serial;  /* the logic frame that wrote the record */
     void *motion;         /* the motion data that the update played */
     float speed;
@@ -647,6 +658,20 @@ typedef struct ActorPoseRecord {
 } ActorPoseRecord;
 
 static ActorPoseRecord sPoseRecords[ACTOR_COUNT];
+
+/* The hair of an actor (main/exm_1.c) and the joints that the last logic frame produced, which
+ * the hair of the next one goes on from: the pictures between the two pose the actor in the same
+ * matrices. */
+typedef struct ActorHairRecord {
+    unsigned int serial; /* the logic frame that wrote the record, 0 for none */
+    short in_use_id;
+    int joints;
+    const void *matrices; /* the matrices that the logic frame produced */
+    Matrix produced[EX_HAIR_JOINTS];
+    ExHairRecord hair;
+} ActorHairRecord;
+
+static ActorHairRecord sHairRecords[ACTOR_COUNT];
 /* Counts the logic frames, to tell a record of the logic frame before from an older one. */
 static unsigned int sPoseSerial = 1;
 /* The actor table, under a name that the functions' own actor parameter does not hide. */
@@ -688,10 +713,75 @@ static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
         record->rootTranslation = x1_actor->rootTranslation;
         record->posed = 1;
     }
+    x1_EXM_hairShow(&sHairRecords[x1_actor - sActors].hair, record->cut ? 1.0f : reached);
     ACT_producePose(x1_actor, record->slotFlags, record->animFlags,
                     ACT_poseMoment(record->frame, record->from, record->speed, reached, record->continuing,
                                    record->reverseLimit, record->forwardLimit),
                     0);
+    x1_EXM_hairSolve(0);
+}
+
+/*
+ * The pose of the picture that the piece which starts a logic frame belongs to: the update
+ * produced the one of the logic frame's end and took the piece's time. Nothing at the original
+ * rate, where the picture shows that end.
+ */
+void x1_ACT_updateMotionShown(Actor *root) {
+    const float since = x1_StepSince;
+    const int tick = x1_Step.tick;
+    int childIndex;
+
+    if (x1_Step.dt == 1.0f || root->parent != 0 || !sPoseRecords[root - sActors].valid) {
+        return;
+    }
+    x1_StepSince = 0.0f;
+    x1_Step.tick = 0;
+    ACT_poseMotionSub(root, x1_Step.dt);
+    for (childIndex = 0; childIndex < root->childCount; childIndex++) {
+        if ((root->flags & 0x1000) == 0) {
+            ACT_poseMotionSub(root->children[childIndex], x1_Step.dt);
+        } else {
+            root->children[childIndex]->flags |= 0x1000;
+        }
+    }
+    x1_StepSince = since;
+    x1_Step.tick = tick;
+}
+
+/*
+ * The logic frame's own pose, with its hair: the pose before is the one of the logic frame
+ * before, wherever the pictures between have posed the actor since.
+ */
+static void ACT_produceLogicPose(Actor *x1_actor, unsigned int slotFlags) {
+    ActorAnimSlot *slot = &x1_actor->animation.slot;
+    ActorHairRecord *record = &sHairRecords[x1_actor - sActors];
+    const JntHairIdSource *skeleton = x1_actor->move;
+    const int joints = skeleton != 0 ? skeleton->channel_limit : 0;
+    const int swap = (slotFlags & 0x10000) != 0;
+    int follows;
+
+    if (!zstep_active() || joints <= 0 || joints > EX_HAIR_JOINTS) {
+        record->serial = 0;
+        record->hair.chains = 0;
+        x1_EXM_hairSolve(0);
+        ACT_producePose(x1_actor, slotFlags, slot->flags, slot->frame, swap);
+        return;
+    }
+    follows = record->serial != 0 && (record->serial == sPoseSerial || record->serial + 1 == sPoseSerial) &&
+              record->in_use_id == x1_actor->inUseId && record->joints == joints &&
+              record->matrices == x1_actor->previous_joint_matrices;
+    if (follows) {
+        memcpy(x1_actor->previous_joint_matrices, record->produced, (size_t)joints * sizeof(Matrix));
+    }
+    x1_EXM_hairSolve(&record->hair);
+    ACT_producePose(x1_actor, slotFlags, slot->flags, slot->frame, swap);
+    x1_EXM_hairSolve(0);
+    x1_EXM_hairKeep(&record->hair, x1_actor->jointMatrices, joints, follows);
+    memcpy(record->produced, x1_actor->jointMatrices, (size_t)joints * sizeof(Matrix));
+    record->serial = sPoseSerial;
+    record->in_use_id = x1_actor->inUseId;
+    record->joints = joints;
+    record->matrices = x1_actor->jointMatrices;
 }
 
 /*
@@ -1030,6 +1120,7 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
         ActorPoseRecord *record = &sPoseRecords[x1_actor - sActors];
         /* The motion goes on from the logic frame before when that one played the same data. */
         record->continuing = record->serial + 1 == sPoseSerial && record->motion == animation->animData;
+        record->cut = !record->continuing && (slotFlags & 2) == 0;
         /* A clock that started over shows its way to the end only when it is the same stretch
          * of the same motion that starts again: a loop. Anything else (another entry of the
          * pack, other limits, a motion set again that blends in from the pose before) has no
@@ -1040,6 +1131,23 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
                                  record->reverseLimit == slot->reverseLimit &&
                                  record->forwardLimit == slot->forwardLimit;
         }
+        /* A clock that a script put further on in the same motion than it plays in a logic frame
+         * does not run through what lies between, and an actor that was put elsewhere does not go
+         * through it either: the motion and the hair show the logic frame's own pose at once. */
+        if (record->continuing) {
+            const float step =
+                __builtin_fabsf(slot->speed) > ANIM_SPEED_DEFAULT ? __builtin_fabsf(slot->speed) : ANIM_SPEED_DEFAULT;
+            const float way = slot->frame - record->frame;
+
+            if ((slot->speed >= 0.0f ? way : -way) > step * 1.5f) {
+                record->continuing = 0;
+                record->cut = 1;
+            }
+        }
+        if (x1_ActStepPlaced(x1_actor->parent != 0 ? x1_actor->parent : x1_actor)) {
+            record->continuing = 0;
+            record->cut = 1;
+        }
         record->from = record->frame;
         record->serial = sPoseSerial;
         record->motion = animation->animData;
@@ -1049,11 +1157,7 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
         record->animFlags = slot->flags;
         record->reverseLimit = slot->reverseLimit;
         record->forwardLimit = slot->forwardLimit;
-        /* The piece that starts the logic frame reaches its own length of it. */
-        ACT_producePose(x1_actor, slotFlags, slot->flags,
-                        ACT_poseMoment(slot->frame, record->from, slot->speed, x1_Step.dt, record->continuing,
-                                       slot->reverseLimit, slot->forwardLimit),
-                        (slotFlags & 0x10000) != 0);
+        ACT_produceLogicPose(x1_actor, slotFlags);
         record->animData = animation->animData;
         record->posed = 0;
         record->valid = 1;

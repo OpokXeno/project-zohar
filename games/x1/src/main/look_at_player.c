@@ -352,8 +352,15 @@ static void PlayerAdvance(Actor *player, float dt) {
     player->velocity.y = fall;
     position_before_move = player->position;
     before_move = &position_before_move;
-    player->position.x += player->velocity.x * dt;
-    player->position.z += player->velocity.z * dt;
+    /* From here to the ground check the velocity is the way of the part, as it is the way of the
+     * whole step in the original: the pushes out of units and actors take it back from the
+     * position, and that of a whole step would throw the player back by the parts not made. */
+    if (dt != 1.0f) {
+        player->velocity.x *= dt;
+        player->velocity.z *= dt;
+    }
+    player->position.x += player->velocity.x;
+    player->position.z += player->velocity.z;
     x1_HitCheckMapUnitWithNyuru(player);
     hit = HitCheckActor(player);
     if (hit != -1) {

@@ -41,6 +41,9 @@ typedef struct {
     StepState state;
     int marked;           /* the motion update has posed the actor */
     float jump;           /* a move longer than this in one logic frame is shown at once, 0 for none */
+    int actor;            /* a sudden move out of a slow one is shown at once too */
+    float moved, turned;  /* what the logic frame before this one moved and turned it */
+    unsigned int placed;  /* the last logic frame in which it was placed, 0 for none */
     unsigned int live;    /* one bit per component that advances on the pieces */
     float theta;          /* the fraction of the logic frame reached */
     float start[STEP_COMPONENTS];
@@ -106,12 +109,60 @@ static int stepActive(void) {
                                  x1_GameLoopState.kind == GAME_MODE_CF_EVENT || x1_GameLoopState.kind == GAME_MODE_BATTLE);
 }
 
+/* A move of one logic frame of at least this, and a turn, in which an actor did not move or turned
+ * but little before is a placement: a person walks and runs by less. */
+#define STEP_PLACED_MOVE 0.25f
+#define STEP_PLACED_TURN 1.0f
+#define STEP_PLACED_RATIO 3.0f
+
+static void stepLengths(const StepRecord *record, const Vector4 *position, const Vector4 *rotation, float *moved,
+                        float *turned) {
+    const float to[6] = {position->x, position->y, position->z, rotation->x, rotation->y, rotation->z};
+    float way[6];
+    int i;
+
+    for (i = 0; i < 6; i++) {
+        way[i] = to[i] - record->start[i];
+        if (i >= STEP_ANGLE_FIRST) {
+            way[i] -= 6.2831855f * __builtin_floorf(way[i] / 6.2831855f + 0.5f);
+        }
+    }
+    *moved = __builtin_sqrtf(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+    *turned = __builtin_sqrtf(way[3] * way[3] + way[4] * way[4] + way[5] * way[5]);
+}
+
+/* Whether the transform is a placement, not a step: far from where the logic frame found it, or,
+ * for an actor, a sudden move. It shows at once. */
+static int stepPlaced(StepRecord *record, const Vector4 *position, const Vector4 *rotation) {
+    float moved;
+    float turned;
+
+    if (record->placed == sStepSerial && sStepSerial != 0)
+        return 1;
+    if (!(record->jump > 0.0f))
+        return 0;
+    stepLengths(record, position, rotation, &moved, &turned);
+    if (moved > record->jump ||
+        (record->actor && ((moved > STEP_PLACED_MOVE && moved > record->moved * STEP_PLACED_RATIO) ||
+                           (turned > STEP_PLACED_TURN && turned > record->turned * STEP_PLACED_RATIO)))) {
+        record->placed = sStepSerial;
+        return 1;
+    }
+    return 0;
+}
+
 static void stepBegin(StepRecord *record, int owner, Vector4 *position, Vector4 *rotation, Vector4 *scale) {
     if (record->state == STEP_BEGUN && record->serial == sStepSerial)
         return;
     record->state = STEP_IDLE;
     if (!stepActive())
         return;
+    if (record->serial + 1 == sStepSerial && record->owner == owner) {
+        /* What the logic frame before made of it, up to this one's start. */
+        stepLengths(record, position, rotation, &record->moved, &record->turned);
+    } else if (record->serial != sStepSerial) {
+        record->moved = record->turned = 0.0f;
+    }
     record->state = STEP_BEGUN;
     record->serial = sStepSerial;
     record->owner = owner;
@@ -139,16 +190,10 @@ static void stepShow(StepRecord *record, int owner, Vector4 *position, Vector4 *
         record->state = STEP_IDLE;
         return;
     }
-    /* A placement far from where the actor stood is not a step: it shows at once. */
-    if (record->jump > 0.0f) {
-        float dx = position->x - record->start[0];
-        float dy = position->y - record->start[1];
-        float dz = position->z - record->start[2];
-
-        if (dx * dx + dy * dy + dz * dz > record->jump * record->jump) {
-            record->state = STEP_IDLE;
-            return;
-        }
+    /* A placement is not a step: it shows at once. */
+    if (stepPlaced(record, position, rotation)) {
+        record->state = STEP_IDLE;
+        return;
     }
     record->live = 0;
     for (i = 0; i < STEP_COMPONENTS; i++) {
@@ -567,8 +612,10 @@ void x1_ActStepBeginAll(float jump) {
         if (x1_actor[i].inUseId == 0)
             continue;
         x1_ActStepBegin(&x1_actor[i]);
-        if (sActorStep[i].state == STEP_BEGUN && sActorStep[i].serial == sStepSerial)
+        if (sActorStep[i].state == STEP_BEGUN && sActorStep[i].serial == sStepSerial) {
             sActorStep[i].jump = jump;
+            sActorStep[i].actor = 1;
+        }
     }
     for (i = 0; i < MAP_UNIT_COUNT; i++) {
         if (x1_MapUnit[i].serial < 0)
@@ -577,6 +624,14 @@ void x1_ActStepBeginAll(float jump) {
         if (sUnitStep[i].state == STEP_BEGUN && sUnitStep[i].serial == sStepSerial)
             sUnitStep[i].jump = jump;
     }
+}
+
+int x1_ActStepPlaced(const Actor *x1_actor) {
+    StepRecord *record = &sActorStep[x1_actor->number];
+
+    if (record->placed == sStepSerial && sStepSerial != 0)
+        return 1;
+    return stepBegun(record) && stepPlaced(record, &x1_actor->position, &x1_actor->rotation);
 }
 
 void x1_ActStepCancel(Actor *x1_actor) {
@@ -590,21 +645,17 @@ void x1_ActStepMotion(Actor *x1_actor) {
     Vector4 scale;
     int i;
 
+    /* The logic's own pose at the logic's transform, then the picture's along the step. */
+    x1_ACT_updateMotionLogic(x1_actor);
     if (!stepBegun(record)) {
-        x1_ACT_updateMotion(x1_actor);
+        x1_ACT_updateMotionShown(x1_actor);
         return;
     }
-    /* A placement far from where the actor stood is not posed along a step either. */
-    if (record->jump > 0.0f) {
-        float dx = x1_actor->position.x - record->start[0];
-        float dy = x1_actor->position.y - record->start[1];
-        float dz = x1_actor->position.z - record->start[2];
-
-        if (dx * dx + dy * dy + dz * dz > record->jump * record->jump) {
-            record->state = STEP_IDLE;
-            x1_ACT_updateMotion(x1_actor);
-            return;
-        }
+    /* A placement is not posed along a step either. */
+    if (stepPlaced(record, &x1_actor->position, &x1_actor->rotation)) {
+        record->state = STEP_IDLE;
+        x1_ACT_updateMotionShown(x1_actor);
+        return;
     }
     position = x1_actor->position;
     rotation = x1_actor->rotation;
@@ -615,7 +666,7 @@ void x1_ActStepMotion(Actor *x1_actor) {
         if (!stepSame(*component, record->start[i]))
             *component = stepAt(record, i, *component, record->theta);
     }
-    x1_ACT_updateMotion(x1_actor);
+    x1_ACT_updateMotionShown(x1_actor);
     x1_actor->position = position;
     x1_actor->rotation = rotation;
     x1_actor->scale = scale;
@@ -628,14 +679,8 @@ void x1_ActStepShownPosition(Actor *x1_actor, Vector4 *out) {
     *out = x1_actor->position;
     if (!stepBegun(record))
         return;
-    if (record->jump > 0.0f) {
-        float dx = out->x - record->start[0];
-        float dy = out->y - record->start[1];
-        float dz = out->z - record->start[2];
-
-        if (dx * dx + dy * dy + dz * dz > record->jump * record->jump)
-            return;
-    }
+    if (stepPlaced(record, &x1_actor->position, &x1_actor->rotation))
+        return;
     if (!stepSame(out->x, record->start[0]))
         out->x = stepAt(record, 0, out->x, record->theta);
     if (!stepSame(out->y, record->start[1]))

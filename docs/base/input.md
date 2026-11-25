@@ -102,7 +102,7 @@ A pad is connected when the keyboard or at least one gamepad drives it. With the
 
 ### Vibration
 
-`zi_pad_rumble(port, small, large)` takes the two motor strengths, 0 to 255, that a game sets for a pad. The module passes them to every gamepad of that pad through the platform layer when they change, with the small motor on the gamepad's high-frequency motor. A nonzero strength is sent with a duration of one second, and the module sends the effect again only when the game sets different strengths.
+`zi_pad_rumble(port, small, large)` takes the two motor strengths, 0 to 255, that a game sets for a pad. The module passes them to every gamepad of that pad through the platform layer when they change, with the small motor on the gamepad's high-frequency motor. A nonzero strength is sent with a duration of one second, and the module sends the effect again when the game sets different strengths, or the same ones half a second after it last did, so that a lasting effect does not stop.
 
 ## Remapping
 

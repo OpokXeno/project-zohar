@@ -76,7 +76,11 @@ typedef float ExMatrixRow[4];
 
 static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], float referencePosition[4], u32 flags);
 
-static void AdjustJrCoatWidth(float width, float step, Vector4 *position, const Vector4 *joint_position);
+static void AdjustJrCoatWidth(float width, Vector4 *position, const Vector4 *joint_position);
+
+static void hairNoteChain(const ExMotionJointWork *work);
+
+static void hairShowChain(ExMotionJointWork *work);
 
 /* Palette records are 0x150-byte tables; only their base addresses are used here. */
 static u32 kosmoscol[84] = {
@@ -2150,15 +2154,14 @@ static void EXM_CheckSkirtCollision(ExMotionJointWork *work, float *position, fl
 
 /*
  * Moves position halfway toward the point width away from joint_position, along
- * the joint-to-position direction, and by the share of a part of a logic frame.
+ * the joint-to-position direction.
  */
-static void AdjustJrCoatWidth(float width, float step, Vector4 *position, const Vector4 *joint_position) {
+static void AdjustJrCoatWidth(float width, Vector4 *position, const Vector4 *joint_position) {
     Vector4 difference;
     float adjusted_x;
     float adjusted_y;
     float adjusted_z;
     float adjusted_width;
-    float half; /* the share of the way that the joint goes: half of it in a whole logic frame */
 
     difference.x = position->x - joint_position->x;
     difference.y = position->y - joint_position->y;
@@ -2167,14 +2170,180 @@ static void AdjustJrCoatWidth(float width, float step, Vector4 *position, const 
     if (difference.w == 0.0f) {
         difference.w = 1.0f;
     }
-    half = zstep_spring(0.5f, step);
     adjusted_width = width / difference.w;
-    adjusted_x = ((joint_position->x + difference.x * adjusted_width) * half) + (position->x * (1.0f - half));
-    adjusted_y = ((joint_position->y + difference.y * adjusted_width) * half) + (position->y * (1.0f - half));
-    adjusted_z = ((joint_position->z + difference.z * adjusted_width) * half) + (position->z * (1.0f - half));
+    adjusted_x = ((joint_position->x + difference.x * adjusted_width) * 0.5f) + (position->x * 0.5f);
+    adjusted_y = ((joint_position->y + difference.y * adjusted_width) * 0.5f) + (position->y * 0.5f);
+    adjusted_z = ((joint_position->z + difference.z * adjusted_width) * 0.5f) + (position->z * 0.5f);
     position->x = adjusted_x;
     position->y = adjusted_y;
     position->z = adjusted_z;
+}
+
+/*
+ * The hair between two logic frames. The solver below is one of whole logic frames: its result
+ * hangs on the frame's whole way of every joint, so it runs once per logic frame on the pose of
+ * that logic frame, as in the original. What it makes of a chain is kept relative to the chain's
+ * base, and a picture between two logic frames shows every joint of the chain part of the way
+ * from the place of the logic frame before to the place of this one, on the base as the picture
+ * has it (main/act_2.c).
+ */
+static struct {
+    ExHairRecord *record;     /* takes the chains that the solver runs */
+    const ExHairRecord *show; /* the chains are shown from it, nothing is solved */
+    float reached;
+} exmHair;
+
+void x1_EXM_hairSolve(ExHairRecord *record) {
+    exmHair.record = record;
+    exmHair.show = 0;
+    if (record != 0) {
+        record->chains = 0;
+    }
+}
+
+void x1_EXM_hairShow(const ExHairRecord *record, float reached) {
+    exmHair.record = 0;
+    exmHair.show = record;
+    exmHair.reached = reached;
+}
+
+static void hairNoteChain(const ExMotionJointWork *work) {
+    ExHairRecord *record = exmHair.record;
+
+    if (record != 0 && record->chains < EX_HAIR_CHAINS) {
+        record->chain[record->chains].first = (short)work->saved_index;
+        record->chain[record->chains].joints = (short)work->matrix_index;
+        record->chains++;
+    }
+}
+
+/* The inverse of the upper three rows and columns of a matrix. Returns 0 when it has none. */
+static int hairInverse(const Matrix *base, float out[3][3]) {
+    const float (*m)[4] = base->rows;
+    float determinant;
+    int row;
+    int column;
+
+    for (row = 0; row < 3; row++) {
+        for (column = 0; column < 3; column++) {
+            const int r1 = (column + 1) % 3;
+            const int r2 = (column + 2) % 3;
+            const int c1 = (row + 1) % 3;
+            const int c2 = (row + 2) % 3;
+
+            out[row][column] = m[r1][c1] * m[r2][c2] - m[r1][c2] * m[r2][c1];
+        }
+    }
+    determinant = m[0][0] * out[0][0] + m[0][1] * out[1][0] + m[0][2] * out[2][0];
+    if (!(determinant > 1e-12f || determinant < -1e-12f)) {
+        return 0;
+    }
+    for (row = 0; row < 3; row++) {
+        for (column = 0; column < 3; column++) {
+            out[row][column] = zgs_console_div(out[row][column], determinant);
+        }
+    }
+    return 1;
+}
+
+void x1_EXM_hairKeep(ExHairRecord *record, const Matrix *matrices, int count, int follows) {
+    int chain;
+
+    for (chain = 0; chain < record->chains; chain++) {
+        const int first = record->chain[chain].first;
+        const int last = first + record->chain[chain].joints;
+        float inverse[3][3];
+        int joint;
+
+        if (first < 0 || last >= count || last >= EX_HAIR_JOINTS || !hairInverse(&matrices[first], inverse)) {
+            record->chain[chain].joints = 0;
+            continue;
+        }
+        for (joint = first + 1; joint <= last; joint++) {
+            const Matrix *matrix = &matrices[joint];
+            Matrix *now = &record->now[joint];
+            const int known = follows && record->known[joint];
+            int row;
+
+            if (known) {
+                record->before[joint] = *now;
+            }
+            *now = *matrix;
+            for (row = 0; row < 4; row++) {
+                float way[3];
+                int column;
+
+                for (column = 0; column < 3; column++) {
+                    way[column] = matrix->rows[row][column] - (row == 3 ? matrices[first].rows[3][column] : 0.0f);
+                }
+                for (column = 0; column < 3; column++) {
+                    now->rows[row][column] =
+                        way[0] * inverse[0][column] + way[1] * inverse[1][column] + way[2] * inverse[2][column];
+                }
+            }
+            if (!known) {
+                record->before[joint] = *now;
+            }
+            record->fresh[joint] = 1;
+        }
+    }
+    /* A joint that no chain solved on this logic frame has no place to come from on the next. */
+    __builtin_memcpy(record->known, record->fresh, sizeof(record->known));
+    __builtin_memset(record->fresh, 0, sizeof(record->fresh));
+}
+
+/* The chain's joints part of the way between its places of two logic frames. */
+static void hairShowChain(ExMotionJointWork *work) {
+    const ExHairRecord *record = exmHair.show;
+    const float reached = exmHair.reached;
+    Matrix *matrices = ExMotionMatrices(work);
+    const Matrix *base = &matrices[work->saved_index];
+    int chain;
+    int joint;
+
+    for (chain = 0; chain < record->chains; chain++) {
+        if (record->chain[chain].first == (short)work->saved_index) {
+            break;
+        }
+    }
+    if (chain == record->chains || record->chain[chain].joints != (short)work->matrix_index) {
+        return;
+    }
+    for (joint = work->saved_index + 1; joint <= work->saved_index + work->matrix_index; joint++) {
+        const Matrix *before = &record->before[joint];
+        const Matrix *now = &record->now[joint];
+        Matrix *matrix = &matrices[joint];
+        int row;
+
+        for (row = 0; row < 4; row++) {
+            float way[3];
+            int column;
+
+            for (column = 0; column < 3; column++) {
+                way[column] = reached == 1.0f ? now->rows[row][column]
+                                              : before->rows[row][column] +
+                                                    (now->rows[row][column] - before->rows[row][column]) * reached;
+            }
+            if (row < 3 && reached != 1.0f) {
+                /* An axis between two directions is as long as the axes it lies between. */
+                const float *a = before->rows[row];
+                const float *b = now->rows[row];
+                const float length_a = __builtin_sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+                const float length_b = __builtin_sqrtf(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]);
+                const float length = __builtin_sqrtf(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+                const float wanted = length_a + (length_b - length_a) * reached;
+
+                for (column = 0; length > 0.0f && column < 3; column++) {
+                    way[column] *= zgs_console_div(wanted, length);
+                }
+            }
+            for (column = 0; column < 3; column++) {
+                matrix->rows[row][column] = way[0] * base->rows[0][column] + way[1] * base->rows[1][column] +
+                                            way[2] * base->rows[2][column] + (row == 3 ? base->rows[3][column] : 0.0f);
+            }
+            matrix->rows[row][3] = now->rows[row][3];
+        }
+    }
 }
 
 /*
@@ -2211,7 +2380,6 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
     int jointIndex;
     unsigned int baseMatrixIndex;
     float response;
-    float step = 1.0f;
     unsigned short groupStart;
 
     switch (channel->type) {
@@ -2251,6 +2419,11 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
             ibuf++;
             break;
         }
+        if (exmHair.show != 0) {
+            hairShowChain(work);
+            jointIndex = work->current_index;
+            break;
+        }
         parameters = &hairpara[kind];
         /* Sway from the hip's movement, when the owner has moved hair enabled. */
         if (owner != 0 && (owner->moved_hair_mode & 1) && owner->moved_hair_sway.w > 0.0f) {
@@ -2284,16 +2457,12 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
         }
         index = 1;
         x1_EXM_ResetWave();
-        step = x1_StepSince;
         jointCount = work->matrix_index;
         for (; index < jointCount;) {
             Matrix *current = &ExMotionMatrices(work)[work->saved_index + index + 1];
             Matrix *parent;
             float amount;
             float distance;
-            /* How far the pushes and the pull move a joint in the part of a logic frame, as a
-             * share of a whole one's: what holds against them takes the same share. */
-            float moved[3] = {1.0f, 1.0f, 1.0f};
             state = &work->chain_slots[index];
             if (work->animation_flags & EX_ANIM_FLAG_RELATIVE_PREVIOUS) {
                 int matrixIndex = work->saved_index;
@@ -2322,57 +2491,21 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                 x1_MATRIX_rotX4s(current->rows, state->rotation.z);
                 amount = (float)index * 0.3f + 0.4f;
                 response = zgs_console_div(parameters->chain_response, (float)(index - 1) + parameters->chain_response);
-                if (step == 1.0f) {
-                    if (!(work->animation_flags & EX_ANIM_FLAG_NO_GRAVITY)) {
-                        position[1] -= parameters->gravity;
-                    }
-                    if (!(work->animation_flags & EX_ANIM_FLAG_NO_WIND)) {
-                        x1_EXM_GetWindPower(position, work, position);
-                    }
-                    position[0] += sway.x * amount;
-                    position[1] += sway.y * amount;
-                    position[2] += sway.z * amount;
-                    position[0] += (current->elements[12] - position[0]) * parameters->response[0] * response;
-                    position[1] += (current->elements[13] - position[1]) * parameters->response[1] * response;
-                    position[2] += (current->elements[14] - position[2]) * parameters->response[2] * response;
-                } else {
-                    /* A part of a logic frame went by since the last pose. What pushes the joint
-                     * away from the animated pose (gravity, wind, sway) acts for that part, and
-                     * the pull toward the pose is the spring's of that part (zstep_spring), so
-                     * that the joint rests where the original's does and lags as far behind. */
-                    float pull[3];
-                    float blown[3];
-                    int axis;
-
-                    for (axis = 0; axis < 3; axis++) {
-                        float whole = parameters->response[axis] * response;
-
-                        pull[axis] = zstep_spring(whole, step);
-                        moved[axis] = whole != 0.0f ? pull[axis] / whole : step;
-                    }
-                    if (!(work->animation_flags & EX_ANIM_FLAG_NO_GRAVITY)) {
-                        position[1] -= parameters->gravity * step;
-                    }
-                    if (!(work->animation_flags & EX_ANIM_FLAG_NO_WIND)) {
-                        /* The wind writes only what it moves, so it starts from the joint. */
-                        blown[0] = position[0];
-                        blown[1] = position[1];
-                        blown[2] = position[2];
-                        x1_EXM_GetWindPower(blown, work, position);
-                        position[0] += (blown[0] - position[0]) * step;
-                        position[1] += (blown[1] - position[1]) * step;
-                        position[2] += (blown[2] - position[2]) * step;
-                    }
-                    position[0] += sway.x * amount * step;
-                    position[1] += sway.y * amount * step;
-                    position[2] += sway.z * amount * step;
-                    position[0] += (current->elements[12] - position[0]) * pull[0];
-                    position[1] += (current->elements[13] - position[1]) * pull[1];
-                    position[2] += (current->elements[14] - position[2]) * pull[2];
+                if (!(work->animation_flags & EX_ANIM_FLAG_NO_GRAVITY)) {
+                    position[1] -= parameters->gravity;
                 }
+                if (!(work->animation_flags & EX_ANIM_FLAG_NO_WIND)) {
+                    x1_EXM_GetWindPower(position, work, position);
+                }
+                position[0] += sway.x * amount;
+                position[1] += sway.y * amount;
+                position[2] += sway.z * amount;
+                position[0] += (current->elements[12] - position[0]) * parameters->response[0] * response;
+                position[1] += (current->elements[13] - position[1]) * parameters->response[1] * response;
+                position[2] += (current->elements[14] - position[2]) * parameters->response[2] * response;
                 if (flags & EX_HAIR_FLAG_COAT_WIDTH) {
                     int coatIndex;
-                    AdjustJrCoatWidth(0.25f, step, (Vector4 *)position,
+                    AdjustJrCoatWidth(0.25f, (Vector4 *)position,
                                       (Vector4 *)&ExMotionMatrices(work)[index + 74].elements[12]);
                     coatIndex = 0;
                     switch (work->saved_index) {
@@ -2381,12 +2514,11 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                     }
                     if (index < 4) {
                         Vector4 *coatJoint = (Vector4 *)&ExMotionMatrices(work)[coatIndex].elements[12];
-                        AdjustJrCoatWidth(JR_coatAdjust[index - 1], step, coatJoint, (Vector4 *)position);
+                        AdjustJrCoatWidth(JR_coatAdjust[index - 1], coatJoint, (Vector4 *)position);
                     } else {
-                        AdjustJrCoatWidth(JR_coatAdjust[2], step,
-                                          (Vector4 *)&ExMotionMatrices(work)[coatIndex].elements[12],
+                        AdjustJrCoatWidth(JR_coatAdjust[2], (Vector4 *)&ExMotionMatrices(work)[coatIndex].elements[12],
                                           (Vector4 *)position);
-                        AdjustJrCoatWidth(JR_coatAdjust[2], step,
+                        AdjustJrCoatWidth(JR_coatAdjust[2],
                                           (Vector4 *)&ExMotionMatrices(work)[coatIndex + 1].elements[12],
                                           (Vector4 *)position);
                     }
@@ -2413,23 +2545,16 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                     float weightedX;
                     float weightedY;
                     float weightedZ;
-                    float pullLength;
 
-                    /* The code after the joints reads this value as the last joint left it, so
-                     * it keeps the original's, and the part of a logic frame gets its own. */
                     response = parameters->length_response / distance;
-                    pullLength = step == 1.0f ? response
-                                              : zgs_console_div(zstep_spring(parameters->length_response,
-                                                                             (moved[0] + moved[1] + moved[2]) / 3.0f),
-                                                                distance);
-                    weightedX = pullLength * difference.x;
-                    weightedY = pullLength * difference.y;
-                    weightedZ = pullLength * difference.z;
+                    weightedX = response * difference.x;
+                    weightedY = response * difference.y;
+                    weightedZ = response * difference.z;
                     position[0] += weightedX * (state->translation.x * current->elements[3] - distance);
                     position[1] += weightedY * (state->translation.x * current->elements[7] - distance);
                     position[2] += weightedZ * (state->translation.x * current->elements[11] - distance);
                 } else {
-                    position[1] -= parameters->gravity * step;
+                    position[1] -= parameters->gravity;
                 }
                 if (flags & EX_HAIR_FLAG_SKIRT) {
                     EXM_CheckSkirtCollision(work, position,
@@ -2438,22 +2563,11 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                     collision.primitives = collisionTable;
                     collision.flags = flags;
                     if (EXM_CheckExCollision(work, position, ExMatrixConstRows(current), &collision)) {
-                        const float keep = zstep_decay(0.9f, step);
-
-                        if (step != 1.0f) {
-                            /* The push out of the collider is one of a whole logic frame, and holds
-                             * against the moves of one: a part of one pushes by its share, so that
-                             * the joint settles in the same place however many poses a logic frame
-                             * has. */
-                            collision.correction[0] *= moved[0] * (keep / 0.9f);
-                            collision.correction[1] *= moved[1];
-                            collision.correction[2] *= moved[2] * (keep / 0.9f);
-                        }
                         position[0] =
-                            (position[0] - previousPosition[0]) * keep + collision.correction[0] + previousPosition[0];
+                            (position[0] - previousPosition[0]) * 0.9f + collision.correction[0] + previousPosition[0];
                         position[1] += collision.correction[1];
                         position[2] =
-                            (position[2] - previousPosition[2]) * keep + collision.correction[2] + previousPosition[2];
+                            (position[2] - previousPosition[2]) * 0.9f + collision.correction[2] + previousPosition[2];
                     }
                 }
             }
@@ -2493,6 +2607,7 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                 index++;
             } while (index < work->matrix_index);
         }
+        hairNoteChain(work);
         jointIndex = work->current_index;
         break;
     case EX_CHANNEL_CHAIN_JOINT:
