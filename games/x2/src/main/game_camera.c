@@ -2327,8 +2327,11 @@ void x2_uwamonoPlayerStepShow(float r) {
     if (actor != uwamonoStep.actor) {
         return;
     }
-    /* The step with the stick as it is, shown at the part r of its way. */
-    uwamonoPlayerStepFrom(&uwamonoStep.start, 1, uwamonoStep.stickX, uwamonoStep.stickY, uwamonoStep.held,
+    /* The logic frame's step, with the stick as the logic frame read it, shown at the part r of its
+     * way. A stick read again for the picture made the pictures go where the logic frame did not:
+     * flicked from side to side, the player ran the new way and jumped back at the next logic
+     * frame. */
+    uwamonoPlayerStepFrom(&uwamonoStep.start, 0, uwamonoStep.stickX, uwamonoStep.stickY, uwamonoStep.held,
                           &uwamonoStep.shown);
     position = uwamonoStep.start.position;
     position.x += (uwamonoStep.shown.position.x - position.x) * r;
@@ -2342,7 +2345,11 @@ void x2_uwamonoPlayerStepShow(float r) {
     } else if (turn < -3.1415927f) {
         turn += 6.2831855f;
     }
-    rotation.y = uwamonoStep.start.rotation.y + turn * r;
+    /* More than a quarter turn in one logic frame (a character on foot that faces the stick at
+     * once) is shown at once, as the original did, not as a spin through the faces between. */
+    if (turn <= 1.5707964f && turn >= -1.5707964f) {
+        rotation.y = uwamonoStep.start.rotation.y + turn * r;
+    }
     x2_XenoActorStepPlace(actor, &position, &rotation);
     if (UWAMONO_IS_FOOT(actor)) {
         for (i = 0; i < 2; i++) {

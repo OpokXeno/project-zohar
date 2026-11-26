@@ -1863,6 +1863,7 @@ static int xenoStepSplit(const float m[4][4], float q[4], float scale[3]) {
 }
 
 /* The matrix on its way from a to b at r: see the comment above. */
+#define XENO_STEP_TURN_AT_ONCE 0.70710678f
 static void xenoStepMatrixAt(float out[4][4], const float a[4][4], const float b[4][4], float r) {
     float qa[4], qb[4], q[4], sa[3], sb[3];
     float dot, len, wa, wb, theta, sinTheta;
@@ -1893,6 +1894,18 @@ static void xenoStepMatrixAt(float out[4][4], const float a[4][4], const float b
         for (i = 0; i < 4; i++) {
             qb[i] = -qb[i];
         }
+    }
+    /* A turn of more than a quarter in one logic frame is the actor facing another way at once (a
+     * character on foot that turns to the stick), not a turn: the pictures show the new facing, as
+     * the original did, instead of a spin through the faces between (the half of the angle is
+     * the quaternions' own: cos 45 degrees for a quarter turn). */
+    if (dot < XENO_STEP_TURN_AT_ONCE) {
+        for (i = 0; i < 3; i++) {
+            for (j = 0; j < 3; j++) {
+                out[i][j] = b[i][j];
+            }
+        }
+        return;
     }
     if (dot > 0.9995f) {
         wa = 1.0f - r;
