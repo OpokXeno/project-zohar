@@ -682,6 +682,17 @@ static int xglRenderGlobalFadeShown(void) {
         renderFadeKept[0].logic == ~(uint64_t)0 || renderFadeKept[0].logic + 1 != logic) {
         return x2_xglRenderGlobalFadeColor;
     }
+    /* A fade put on or taken off whole in one logic frame (none to opaque, or back) is a cut, not
+     * a step of a fade: the screens that cover the picture so (the opening of the menu, after a
+     * picture the game darkened by other means) leave beneath it what the original never showed. */
+    {
+        const unsigned int from = ((unsigned int)renderFadeKept[0].color >> 24) & 0xff;
+        const unsigned int to = ((unsigned int)renderFadeKept[1].color >> 24) & 0xff;
+
+        if ((from == 0 && to >= 0x80) || (from >= 0x80 && to == 0)) {
+            return x2_xglRenderGlobalFadeColor;
+        }
+    }
     for (shift = 0; shift < 32; shift += 8) {
         const int from = (int)(((unsigned int)renderFadeKept[0].color >> shift) & 0xff);
         const int to = (int)(((unsigned int)renderFadeKept[1].color >> shift) & 0xff);
