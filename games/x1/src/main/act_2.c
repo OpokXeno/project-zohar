@@ -679,6 +679,93 @@ static int ACT_shapeJoints(Actor *x1_actor, int joints[8]) {
 
 static ActorPoseRecord sPoseRecords[ACTOR_COUNT];
 
+/* The joints of an actor that hangs from a joint of its parent, as the logic frame posed them, and
+ * that joint of the parent as the pose used it (ACT_followParentJoint). */
+#define ACT_FOLLOW_JOINTS 128
+static JntMatrix sFollowPose[ACTOR_COUNT][ACT_FOLLOW_JOINTS];
+static JntMatrix sFollowParent[ACTOR_COUNT];
+static int sFollowJoints[ACTOR_COUNT];
+
+/* The first record of the actor table (sActors, defined further down). */
+static Actor *x1_actor_table(void) {
+    return x1_actor;
+}
+
+/* The joint of the parent that the actor hangs from, or null. */
+static JntMatrix *ACT_parentJoint(Actor *x1_actor) {
+    const ActorAttachment *attachment;
+
+    if (x1_actor->parent == 0 || x1_actor->attachmentIndex < 0 || x1_actor->attachmentIndex >= 8) {
+        return 0;
+    }
+    attachment = &x1_actor->parent->attachments[x1_actor->attachmentIndex];
+    if (attachment->matrix == 0 || *attachment->matrix == 0) {
+        return 0;
+    }
+    return (JntMatrix *)*attachment->matrix + attachment->joint;
+}
+
+/* Keeps the pose that the logic frame produced for an actor that hangs from its parent. */
+static void ACT_keepFollowPose(Actor *x1_actor) {
+    const int index = (int)(x1_actor - x1_actor_table());
+    const JntHairIdSource *skeleton = x1_actor->move;
+    const int joints = skeleton != 0 ? skeleton->channel_limit : 0;
+    JntMatrix *joint = ACT_parentJoint(x1_actor);
+
+    sFollowJoints[index] = 0;
+    if (joint == 0 || x1_actor->jointMatrices == 0 || joints <= 0 || joints > ACT_FOLLOW_JOINTS) {
+        return;
+    }
+    memcpy(sFollowPose[index], x1_actor->jointMatrices, (size_t)joints * sizeof(JntMatrix));
+    sFollowParent[index] = *joint;
+    sFollowJoints[index] = joints;
+}
+
+/* Moves the logic frame's pose of an actor that hangs from its parent with the parent's joint as
+ * it stands now: each joint J becomes J x inverse(P then) x P now. */
+static void ACT_followParentJoint(Actor *x1_actor, const ActorPoseRecord *record) {
+    const int index = (int)(x1_actor - x1_actor_table());
+    JntMatrix *joint = ACT_parentJoint(x1_actor);
+    JntMatrix *matrices = x1_actor->jointMatrices;
+    Matrix4 inverse;
+    Matrix4 move;
+    int i;
+
+    (void)record;
+    if (joint == 0 || sFollowJoints[index] <= 0) {
+        return;
+    }
+    /* The joints keep values of the game in lane w of their first three rows: the move works on the
+     * transforms alone (lane w 0, 0, 0, 1) and the values are kept. */
+    Matrix4 then;
+    Matrix4 now;
+    int r;
+
+    memcpy(then, sFollowParent[index].elements, sizeof(then));
+    memcpy(now, joint->elements, sizeof(now));
+    for (r = 0; r < 3; r++) {
+        then[r][3] = 0.0f;
+        now[r][3] = 0.0f;
+    }
+    then[3][3] = now[3][3] = 1.0f;
+    x1_xglMatrixInverse(inverse, then);
+    x1_xglMatrixMul(move, inverse, now);
+    for (i = 0; i < sFollowJoints[index]; i++) {
+        Matrix4 kept;
+        float lanes[4];
+
+        memcpy(kept, sFollowPose[index][i].elements, sizeof(kept));
+        for (r = 0; r < 4; r++) {
+            lanes[r] = kept[r][3];
+            kept[r][3] = r == 3 ? 1.0f : 0.0f;
+        }
+        x1_xglMatrixMul(matrices[i].elements, kept, move);
+        for (r = 0; r < 4; r++) {
+            matrices[i].elements[r][3] = lanes[r];
+        }
+    }
+}
+
 /* The hair of an actor (main/exm_1.c) and the joints that the last logic frame produced, which
  * the hair of the next one goes on from: the pictures between the two pose the actor in the same
  * matrices. */
@@ -720,6 +807,13 @@ static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
 
     /* A motion that the logic changed after the update starts with the next logic frame. */
     if (!record->valid || x1_actor->inUseId == 0 || x1_actor->animation.animData != record->animData) {
+        /* An actor that hangs from a joint of its parent (a face and its hair under the body) keeps
+         * the logic frame's own pose, as the original showed it, but follows the joint where the
+         * parent's pose of this moment puts it: without that it would stay where the joint was at
+         * the logic frame while the body moves on, and the face would slide off the head. */
+        if (record->valid && x1_actor->inUseId != 0 && matrices != 0) {
+            ACT_followParentJoint(x1_actor, record);
+        }
         return;
     }
     if (0x408 == (x1_actor->flags & 0x408)) {
@@ -1191,6 +1285,7 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
         record->reverseLimit = slot->reverseLimit;
         record->forwardLimit = slot->forwardLimit;
         ACT_produceLogicPose(x1_actor, slotFlags);
+        ACT_keepFollowPose(x1_actor);
         record->shapeCount = x1_actor->jointMatrices != 0 ? ACT_shapeJoints(x1_actor, record->shapeJoints) : 0;
         for (int i = 0; i < record->shapeCount; i++) {
             record->shapeWeights[i] = ((JntMatrix *)x1_actor->jointMatrices + record->shapeJoints[i])->elements[3][2];
