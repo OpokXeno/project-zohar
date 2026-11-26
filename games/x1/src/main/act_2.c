@@ -735,10 +735,12 @@ static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
         record->posed = 1;
     }
     x1_EXM_hairShow(&sHairRecords[x1_actor - sActors].hair, record->cut ? 1.0f : reached);
+    x1_FCV2_setBetween(reached < 1.0f);
     ACT_producePose(x1_actor, record->slotFlags, record->animFlags,
                     ACT_poseMoment(record->frame, record->from, record->speed, reached, record->continuing,
                                    record->reverseLimit, record->forwardLimit),
                     0);
+    x1_FCV2_setBetween(0);
     /* The whole part of a shape weight picks the pair of shapes that its fraction mixes
      * (stage_shape_blend of zr_scene.cpp). A weight read between two keys of the motion that falls in
      * another pair than the logic frame's own (a weight of -0.98 on the way to -1.001 mixes the pair

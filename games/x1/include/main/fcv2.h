@@ -118,4 +118,8 @@ void x1_FCV2_readAttribute(FCV2Pack *pack, FCV2AttributeStream *attributes);
 FcvPackAttribute *x1_FCV2_getPackAttribute(void **x1_cursor);
 int x1_FCV2_checkData(void *data);
 
+/* While set, a compact spline read at a moment between two steps of the clock mixes the values of
+ * the two steps around it (the poses of the pictures between two logic frames). */
+void x1_FCV2_setBetween(int between);
+
 #endif /* INCLUDE_MAIN_FCV2_H */

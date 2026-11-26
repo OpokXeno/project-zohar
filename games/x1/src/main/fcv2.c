@@ -529,7 +529,42 @@ static u32 FCV_getFKeyType(u32 keyIndex, u8 *types) {
  * on each side of frame, by the type of the earlier key. pack->cursor
  * receives the key after the scanned run.
  */
+/*
+ * The value of a compact spline at frame, as the original read it: on the clock's steps, a key
+ * within half a step of the sample gives its own value (FCV2_getPackValOnStep). A frame between
+ * two steps (a picture between two logic frames) mixes the values of the two steps around it, as
+ * the original would have read them, in a straight line: reading the curve at the frame itself
+ * would let that half-step catch a key part of the way through the step and let the joint jump to
+ * the key and back within a logic frame (a hand that jerks off its place for two pictures).
+ */
+static f32 FCV2_getPackValOnStep(FCV2Pack *pack, void *key_data, s32 key_count, f32 frame);
+
+/* Set while the pose of a picture between two logic frames is produced (x1_FCV2_setBetween). */
+static int fcv2Between;
+
+void x1_FCV2_setBetween(int between) {
+    fcv2Between = between;
+}
+
 static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 frame) {
+    const f32 step = __builtin_fabsf(pack->step);
+
+    if (fcv2Between && step > 0.0f) {
+        const f32 steps = frame / step;
+        const f32 whole = __builtin_floorf(steps + 0.001f);
+        const f32 part = steps - whole;
+
+        if (part > 0.001f && part < 0.999f) {
+            const f32 before = FCV2_getPackValOnStep(pack, key_data, key_count, whole * step);
+            const f32 after = FCV2_getPackValOnStep(pack, key_data, key_count, (whole + 1.0f) * step);
+
+            return before + (after - before) * part;
+        }
+    }
+    return FCV2_getPackValOnStep(pack, key_data, key_count, frame);
+}
+
+static f32 FCV2_getPackValOnStep(FCV2Pack *pack, void *key_data, s32 key_count, f32 frame) {
     FCV2Sample *keys = key_data;
     FCV2Sample *previous = keys;
     FCV2Sample *next = previous;
