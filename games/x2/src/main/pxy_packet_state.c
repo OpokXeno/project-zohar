@@ -38,6 +38,7 @@
 #include "gs.h"
 #include "main/gr_screen.h"
 #include "main/nml_model_set.h"
+#include "main/xenoActor.h"
 #include "main/xgl_2.h"
 #include "main/xgl_camera.h"
 #include "main/xgl_light.h"
@@ -1467,6 +1468,23 @@ static int packet_casts(const PxyPacket *packet) {
     return packet->drawMode != 0 || packet_pack(packet) != 0;
 }
 
+/* main/xenoActor.c */
+extern XenoActor **x2_XenoActorActiveTable;
+extern int x2_XenoActorPoolCount;
+
+/* Whether a model is the model of an actor of the pool (a character, an enemy or a mech). */
+static int packet_is_actor(const PxyPacket *packet) {
+    int i;
+
+    for (i = 0; x2_XenoActorActiveTable != 0 && i < x2_XenoActorPoolCount; i++) {
+        const XenoActor *actor = x2_XenoActorActiveTable[i];
+
+        if (actor != 0 && actor->rsrc[XAct_Rsrc_MDL] == (const void *)packet->header)
+            return 1;
+    }
+    return 0;
+}
+
 /* The object of a model's parts for the shadows: its pack (an actor) or its header, 0 for the map. */
 static uint32_t packet_owner(const PxyPacket *packet) {
     const void *pack;
@@ -1734,6 +1752,9 @@ void x2_pxyDrawPartData(void) {
     }
     item.transparency = draw.scale;
     item.owner = packet_owner(packet);
+    /* Characters, enemies and mechs cast no contact shadows: only the objects of the map do. */
+    if (packet_is_actor(packet))
+        item.flags |= ZR_ITEM_NO_CONTACT_CAST;
     if (x2_pxyPartStyle == 2) {
         /* The routine of style 2 wrote 128 in red, green and blue and 128 times the model's scale in
          * alpha for every vertex: the texel's alpha times the scale meets the alpha test of the
