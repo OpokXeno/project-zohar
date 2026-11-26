@@ -3119,11 +3119,13 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
     const uint32_t first = add_vertices(f, quad, 6);
     int tw, th, sw, sh;
     pass_sizes(f, &tw, &th, &sw, &sh);
-    /* A textured sprite added to the picture takes the same rule: the interface builds its glowing
+    /* A textured sprite added to the picture, or mixed with it through a linear filter, takes the
+     * same rule: the interface builds its glowing
      * frames of pieces that meet at half pixels (a cap, a column half a pixel wide, a stretched
      * middle), and placed by their own edges on a larger target the pieces leave the pixels of the
      * original divided otherwise, thin lighter lines along the joins. */
-    const bool added = (f->state.blend == ZR_BLEND_ADD || f->state.blend == ZR_BLEND_FIXED_ADD) &&
+    const bool added = (f->state.blend == ZR_BLEND_ADD || f->state.blend == ZR_BLEND_FIXED_ADD ||
+                        (f->state.blend == ZR_BLEND_NORMAL && f->state.filter_linear)) &&
                        f->state.texture.kind == ZR_TEXTURE_IMAGE;
     if ((tw != sw || th != sh) && (f->state.area_scaled || added)) {
         /* The original's rasteriser covers the pixels whose middles lie within the edges: the
@@ -3132,10 +3134,11 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
         float x[2], y[2], s[2], t[2];
         area_edges(a.x, d.x, a.s, d.s, tw, sw, x, s);
         area_edges(a.y, d.y, a.t, d.t, th, sh, y, t);
-        /* An added sprite drawn with a linear filter samples, past the middle of its first and last
-         * pixel, a texel the original never showed there (the next picture of an atlas): the
-         * coordinate holds there, as unit_texels has it. */
-        if (added && f->state.filter_linear) {
+        /* Past the middle of its first and last pixel an added sprite samples a texel the original
+         * never showed there: with a linear filter the next picture of an atlas, and with point
+         * sampling, where the coordinate reaches the end of the image, the texel at its other end
+         * by the repeat. The coordinate holds there, as unit_texels has it. */
+        if (added) {
             float held_x[2], held_y[2];
             area_middles(a.x, d.x, tw, sw, x, held_x);
             area_middles(a.y, d.y, th, sh, y, held_y);
