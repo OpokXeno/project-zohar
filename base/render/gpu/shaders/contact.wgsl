@@ -86,7 +86,9 @@ fn contact_find(table: texture_2d<u32>, key: vec2u, count: u32) -> vec3u {
     if ((entry.y & 4u) != 0u) {
         return vec3u(KIND_NONE, 0u, 0u);
     }
-    return vec3u(select(KIND_WHOLE, KIND_SHARE, (entry.y & 1u) != 0u), entry.x, select(0u, 1u, (entry.y & 3u) != 0u));
+    // An object's surface: 1, or 2 when it casts no contact shadow (ZR_ITEM_NO_CONTACT_CAST, a character's).
+    let object = select(1u, 2u, (entry.y & 8u) != 0u);
+    return vec3u(select(KIND_WHOLE, KIND_SHARE, (entry.y & 1u) != 0u), entry.x, select(0u, object, (entry.y & 3u) != 0u));
 }
 
 // The point of the view at a position in pixels of the target and a distance: x right, y up, the camera
@@ -215,10 +217,11 @@ fn contact_trace(in: ImageOut) -> @location(0) vec4f {
             // surface, seen at a grazing angle, lies in that plane.
             let found_point = view_point(vec2f(pixel_x) + 0.5, zs, centre, pixel);
             if (dot(found_point - p, n) > pixel_world * 1.5 + tolerance) {
-                // Only what casts in the shadow maps casts here, characters and objects: the places
-                // hold their own shadows in their paint, and a place that hides the light ends the ray.
+                // Only objects cast here: the places hold their own shadows in their paint, characters,
+                // enemies and mechs cast in the shadow maps alone (ZR_ITEM_NO_CONTACT_CAST), and a place or
+                // a character that hides the light ends the ray.
                 let caster = contact_find(table, textureLoad(ids, pixel_x, 0).rg, u32(u.p[5].y));
-                if (caster.z != 0u) {
+                if (caster.z == 1u) {
                     shadow = 1.0 - smoothstep(0.5, 1.0, s);
                 }
                 break;

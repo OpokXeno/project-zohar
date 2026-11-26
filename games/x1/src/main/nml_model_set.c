@@ -1863,6 +1863,10 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
     if (layout->fields.axisSymmetryFlag & 1) {
         item.flags |= ZR_ITEM_MIRROR_Y;
     }
+    /* Characters, enemies and mechs cast no contact shadows: only the objects of the map do. */
+    if (x1_key_kind(item.key) == X1_KEY_ACTOR) {
+        item.flags |= ZR_ITEM_NO_CONTACT_CAST;
+    }
     item.part_matrix = s_flush.part;
     item.world_matrix = s_flush.world;
     item.role = nml_role_of(s_flush.pass);

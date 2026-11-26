@@ -3964,7 +3964,9 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             receivers.push_back(static_cast<uint32_t>(item.key));
             receivers.push_back(static_cast<uint32_t>(item.key >> 32));
             receivers.push_back(owner);
-            receivers.push_back((share ? 1u : 0u) | (item.owner != 0 ? 2u : 0u) | (item.transparency < 0.99f ? 4u : 0u));        }
+            receivers.push_back((share ? 1u : 0u) | (item.owner != 0 ? 2u : 0u) | (item.transparency < 0.99f ? 4u : 0u) |
+                                ((item.flags & ZR_ITEM_NO_CONTACT_CAST) ? 8u : 0u));
+        }
         const uint32_t key = share ? static_cast<uint32_t>(key_light) : 0u;
         if (pixel_lit) {
             lighting.flags |= ZR_GPU_LIGHT_SHADOW | share_flags;
@@ -6097,14 +6099,14 @@ void zr_scene_set_shadow_scale(ZrContext *c, float scale) {
 
 namespace {
 
-/* How far from the camera the cascades reach (the casters, characters and objects, stand almost
- * all within 20 of the camera), the share of that distance over which the shadows fade out at its
+/* How far from the camera the cascades reach (the field's cameras look down on places where enemies
+ * walk 50 and more from the camera, and their shadows are there to see), the share of that distance over which the shadows fade out at its
  * end, how the view is split among them (0 evenly, 1 by equal ratios), how far toward the light a
  * caster may stand in front of its cascade, the normal offset of a receiver in texels and its depth
  * bias in texels of depth. */
-const float kShadowDistance = 24.0f;
+const float kShadowDistance = 60.0f;
 const float kShadowFade = 0.2f;
-const float kShadowSplit = 0.5f;
+const float kShadowSplit = 0.8f;
 const float kShadowReach = 400.0f;
 /* How far below its caster's ground a receiver keeps the whole shadow, and over what length the
  * shadow fades out below that, times the world's shadow scale (ZrGpuShadowReceive.floors). */
