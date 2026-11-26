@@ -1775,7 +1775,15 @@ static int sefExecLineLocalData(SefLineData *line_data, unsigned short frame) {
                 particle->age = 1023;
             }
             if (particle->age <= particle->life) {
-                sefShowStartParticle(handle);
+                /* A particle's first step gives it the values it is born with (its scale goes from
+                 * 0 to the first key's): the pictures of that logic frame show them at once, as the
+                 * original's picture does, and do not grow it from nothing, which left a light that
+                 * renews its particle dark for the rest of that logic frame. */
+                if (particle->age > 1) {
+                    sefShowStartParticle(handle);
+                } else {
+                    sefShowParticles[handle].state = SEF_SHOW_NONE;
+                }
                 component_result = 0;
                 update_rotation = particle->anim.renderType != 4 || previous_mode != 0;
                 if (scale_keys != 0) {

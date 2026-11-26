@@ -827,12 +827,8 @@ int zr_gpu_readback_take(ZrGpuDevice *d, uint64_t ticket, void *out, uint64_t si
  * light. */
 enum { ZR_GPU_SHADOW_CASCADES = 4 };
 
-/* The bits of a caster's owner word (ZrGpuShadowItem.owner) above this shift: how far its shadow
- * reaches, in steps of ZrGpuShadowReceive.reach_step, 0 for no limit. A receiver farther from the
- * caster along the light than that is shadowed less, and not at all from 1.4 times as far. The bits
- * below are the object's number (ZR_GPU_SHADOW_OWNER_MASK). */
-#define ZR_GPU_SHADOW_REACH_SHIFT 24
-#define ZR_GPU_SHADOW_OWNER_MASK 0xFFFFFFu
+/* The objects whose ground the shadow map's parameters hold (ZrGpuShadowReceive.floors). */
+enum { ZR_GPU_SHADOW_FLOORS = 256 };
 
 /* A caster's vertex in the buffers its draws read (zr_gpu_buffer_create_for with
  * ZR_GPU_BUFFER_VERTEX): its position in the block's space, its texture coordinates s and t before
@@ -853,8 +849,7 @@ typedef struct ZrGpuShadowItem {
     uint32_t bone_count; /* 0 for a rigid block */
     uint32_t joint_mode; /* joints per vertex: 1, 2 or 4 (the scene's rules of each), 0 for none */
     uint32_t flags;      /* ZR_GPU_SHADOW_ */
-    uint32_t owner;      /* the object the caster belongs to, 0 for none, in the low 24 bits, and
-                          * above them how far its shadow reaches (ZR_GPU_SHADOW_REACH_SHIFT) */
+    uint32_t owner;      /* the object the caster belongs to, 0 for none */
     uint32_t unused[3];
 } ZrGpuShadowItem;
 
@@ -881,11 +876,15 @@ typedef struct ZrGpuShadowReceive {
     float texel[ZR_GPU_SHADOW_CASCADES][4];
     float direction[4];
     float view[4];
-    float fade[4]; /* lanes 2 and 3 unused */
+    float fade[4]; /* and in lanes 2 and 3 how far below its caster's ground a receiver keeps the whole
+                    * shadow and the length over which it fades out below that */
     float darkness;
     float cascades; /* the number in use, 0 for none */
     float size;     /* texels along a side */
-    float reach_step; /* the world's size of a step of a caster's reach (ZR_GPU_SHADOW_REACH_SHIFT) */
+    float up;       /* 1 when the world's y grows upward, -1 when downward */
+    /* The ground of each casting object, by its number less 1 (ZrGpuShadowItem.owner): the y of its
+     * lowest point. A receiver below it by more than fade[2] keeps less of the object's shadow. */
+    float floors[ZR_GPU_SHADOW_FLOORS];
 } ZrGpuShadowReceive;
 
 typedef struct ZrGpuShadowMap ZrGpuShadowMap;
