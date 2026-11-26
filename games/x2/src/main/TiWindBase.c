@@ -354,9 +354,6 @@ void x2_tiWindPointApply(PointWind *entry, TiHrcDynamics *step, TiSolverState *s
 /* Applies every enabled wind to the solver state; the parameters are the dynamics node and the solver state. */
 void x2_tiWindApplyAll(TiHrcDynamics *first_input, TiSolverState *second_input) {
     u32 index;
-    /* PORT: a step of a part of a logic frame (x2_tiDynamicsStep) takes that part of the push. */
-    const float step = x2_tiDynamicsStep;
-    const Vector4 before = second_input->position.vector;
 
     for (index = 0; index < DIR_WIND_MAX; index++) {
         if (tiWindDirTable[index].flags & WIND_FLAG_ENABLED) {
@@ -367,11 +364,6 @@ void x2_tiWindApplyAll(TiHrcDynamics *first_input, TiSolverState *second_input) 
         if (tiWindPointTable[index].flags & WIND_FLAG_ENABLED) {
             x2_tiWindPointApply(&tiWindPointTable[index], first_input, second_input);
         }
-    }
-    if (step != 1.0f) {
-        second_input->position.vector.x = before.x + (second_input->position.vector.x - before.x) * step;
-        second_input->position.vector.y = before.y + (second_input->position.vector.y - before.y) * step;
-        second_input->position.vector.z = before.z + (second_input->position.vector.z - before.z) * step;
     }
 }
 

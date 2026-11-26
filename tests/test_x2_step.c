@@ -424,7 +424,7 @@ static void test_actor_forms(void) {
  * a dynamics node by a part of a logic frame. */
 static void test_actor_poses(void) {
     TiHrcDynamics node;
-    TiSolverState whole, half, twice;
+    TiSolverState whole;
 
     check(x2_XenoActorPoseMoment(1, 10.0f, 11.0f, 1.0f, 0.0f, 40.0f, 1.0f) == 11.0f,
           "actor poses: at the end of the logic frame its own position");
@@ -447,24 +447,10 @@ static void test_actor_poses(void) {
     whole.position.vector.y = 2.0f;
     whole.velocity.vector.x = 0.04f;
     whole.velocity.vector.y = 0.02f;
-    half = whole;
-    x2_tiDynamicsStep = 1.0f;
     x2_tiDynamicsNodeIntegrate(&node, &whole);
     check(whole.position.vector.x == 1.0f + 0.04f && whole.position.vector.y == 2.0f + (0.02f - 0.01f),
           "actor poses: a whole step of a dynamics node is the original's");
     check(whole.velocity.vector.x == 0.04f * 0.81f, "actor poses: a whole step damps the velocity by its factor");
-    twice = half;
-    x2_tiDynamicsStep = 0.5f;
-    x2_tiDynamicsNodeIntegrate(&node, &half);
-    check(fabsf(half.position.vector.x - (1.0f + 0.04f * 0.5f)) < 1.0e-6f &&
-              fabsf(half.position.vector.y - (2.0f + (0.02f - 0.005f) * 0.5f)) < 1.0e-6f,
-          "actor poses: half a step moves half the way, with half the gravity");
-    check(fabsf(half.velocity.vector.x - 0.04f * 0.9f) < 1.0e-6f, "actor poses: half a step damps by the root of the factor");
-    x2_tiDynamicsNodeIntegrate(&node, &half);
-    x2_tiDynamicsStep = 1.0f;
-    x2_tiDynamicsNodeIntegrate(&node, &twice);
-    check(fabsf(half.velocity.vector.x - twice.velocity.vector.x) < 1.0e-6f,
-          "actor poses: two half steps damp the velocity as one whole step");
 }
 
 /* The forms of the map models between two logic frames: the logic frame's own form at 1, the place

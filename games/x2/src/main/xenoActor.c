@@ -660,18 +660,19 @@ void x2_XenoActorUpdateLinkMatrix(struct XenoActor *actor) {
 /*
  * PORT: the poses of the pictures between two logic frames. A frame shorter than a logic frame
  * (zstep.h) shows each actor's pose at the part of the logic frame that its picture reaches
- * (x2_StepShown), produced again by the animation library from the motion as it was on its way
- * there. The motion clocks stay the logic's: the update of a logic frame keeps what it produced
- * its pose from (xenoPoseKeep, before x2_tiMRPackageUpdate): the package with the clock
- * positions it posed, its local and world matrices and the points of its dynamics as the update
- * found them, and the state of the random generator that the wind reads. A picture at r below 1
- * runs the package's update again on a copy of that (xenoPoseSolve): the clocks at their moment
- * of r on the way from the positions that the logic frame before posed (xenoPoseMoment), and the
- * hair and coats (the dynamics nodes) stepped by r of a logic frame from the points that the
- * logic frame before left (x2_tiDynamicsStep): the move along the velocity, gravity and the
- * wind's push in proportion, the pull and the damping of the velocity for that part. The pose at
- * r 1 is the logic frame's own pose. Nothing of the actor, of its buffers or of the random
- * generator changes; the copy's matrices are those that the picture draws.
+ * (x2_StepShown). The motion clocks, the blends between motions and the hair and coats stay the
+ * logic's: the update of a logic frame keeps what it produced its pose from (xenoPoseKeep, before
+ * x2_tiMRPackageUpdate): the package with the clock positions it posed, its local and world
+ * matrices and the points of its dynamics as the update found them, and the state of the random
+ * generator that the wind reads. A picture at r below 1 mixes the joints the update found (the
+ * pose of the logic frame before) with the logic frame's own joints by r (xenoPoseMix): the original
+ * only showed the poses of its logic frames, and the update run again for a moment between two
+ * of them cannot follow them, since a blend between motions and the hair and coats advance by
+ * whole logic frames (each logic frame started fast and ended slow). The animated parts are read
+ * at the clocks' moment of r on the way from the positions that the logic frame before posed
+ * (xenoPoseMoment). At r 1 the update runs again on a copy (the step check of X2_STEP_POSE) and
+ * gives the logic frame's own pose. Nothing of the actor, of its buffers or of the random
+ * generator changes; the matrices produced are those that the picture draws.
  *
  * A clock goes on from the logic frame before when the same motion data plays and the position
  * that the update posed is the one that the advance of the logic frame before left. A clock that
@@ -912,9 +913,58 @@ static XenoPoseRecord *xenoPoseKept(const XenoActor *actor, uint64_t logic) {
     return record;
 }
 
+/* The length of a row of three. */
+static float xenoRowLength(const float *row) {
+    return sqrtf(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
+}
+
+/*
+ * The joints at r between the pose before (the joints the logic frame's update found) and the
+ * logic frame's pose: each axis of a joint's turn mixed and brought back to the length the two
+ * poses give it, its place mixed. Lane w keeps the logic frame's values. The joints are the
+ * model's own: the actor's place is mixed apart (xenoStepMatrixAt).
+ */
+static void xenoPoseMix(XenoMatrix *joints, const XenoMatrix *before, const XenoMatrix *logic, int count, float r) {
+    int j, row, column;
+
+    for (j = 0; j < count; j++) {
+        const float (*a)[4] = before[j].m;
+        const float (*b)[4] = logic[j].m;
+        float (*m)[4] = joints[j].m;
+
+        for (row = 0; row < 3; row++) {
+            const float lengthBefore = xenoRowLength(a[row]);
+            const float lengthLogic = xenoRowLength(b[row]);
+            const float length = lengthBefore + (lengthLogic - lengthBefore) * r;
+            float mixed;
+
+            for (column = 0; column < 3; column++) {
+                m[row][column] = a[row][column] + (b[row][column] - a[row][column]) * r;
+            }
+            mixed = xenoRowLength(m[row]);
+            if (mixed > 1.0e-6f) {
+                for (column = 0; column < 3; column++) {
+                    m[row][column] *= length / mixed;
+                }
+            }
+            m[row][3] = b[row][3];
+        }
+        for (column = 0; column < 3; column++) {
+            m[3][column] = a[3][column] + (b[3][column] - a[3][column]) * r;
+        }
+        m[3][3] = b[3][3];
+    }
+}
+
 /* Produces the pose at r of a kept pose into joints (its count of matrices) and parts (its count of
- * part matrices, or null): the update of the logic frame run again on a copy (see above). */
-static void xenoPoseSolve(const XenoPoseRecord *record, float r, XenoMatrix *joints, XenoMatrix *parts) {
+ * part matrices, or null). Below r 1 the joints mix the pose before and the logic frame's pose
+ * (logicJoints, xenoPoseMix): the original only showed the poses of its logic frames, and the update
+ * run again for a moment between two of them cannot follow them (the blend of a motion and the
+ * hair and coats advance by whole logic frames; split, each logic frame would start fast and end
+ * slow). The animated parts are read at their moment of r. At r 1 the update of the logic frame
+ * runs again on a copy (see above). */
+static void xenoPoseSolve(const XenoPoseRecord *record, float r, XenoMatrix *joints, XenoMatrix *parts,
+                          const XenoMatrix *logicJoints) {
     TiMRPackage pack = record->pack;
     const unsigned char *kept = xenoPoseArena + record->at;
     const size_t matrixBytes = (size_t)record->matrices * sizeof(XenoMatrix);
@@ -930,8 +980,10 @@ static void xenoPoseSolve(const XenoPoseRecord *record, float r, XenoMatrix *joi
         pack.placeMat = (Matrix4 *)&place;
     }
     x2_xglRandStateSet(record->rand);
-    x2_tiDynamicsStep = r;
-    if (record->matrices > 0 && joints != 0) {
+    if (record->matrices > 0 && joints != 0 && r < 1.0f && logicJoints != 0) {
+        xenoPoseMix(joints, (const XenoMatrix *)(kept + matrixBytes), logicJoints, record->matrices, r);
+        pack.globalMat = (Matrix4 *)joints;
+    } else if (record->matrices > 0 && joints != 0) {
         memcpy(xenoPoseLocal, kept, matrixBytes);
         memcpy(joints, kept + matrixBytes, matrixBytes);
         if (record->dynamics > 0) {
@@ -945,7 +997,6 @@ static void xenoPoseSolve(const XenoPoseRecord *record, float r, XenoMatrix *joi
     if (record->parts > 0 && parts != 0) {
         x2_tiPartsAnimSamplePose((Matrix4 *)parts, &pack, record->parts);
     }
-    x2_tiDynamicsStep = 1.0f;
     x2_xglRandStateSet(rand);
     memcpy(x2_xglCurMatrix, current, sizeof(current));
 }
@@ -1924,7 +1975,7 @@ static void xenoStepShow(XenoActor *actor, XenoStepForm *form, float r) {
         if (form->parts > 0 && record->parts == form->parts) {
             parts = xenoStepShownMatrices(form->parts);
         }
-        xenoPoseSolve(record, r, joints, parts);
+        xenoPoseSolve(record, r, joints, parts, form->logicJoints);
         if (joints != 0) {
             actor->pMotionGlobalMat = joints;
             actor->vector80.x = joints[1].m[3][0];
@@ -1996,7 +2047,8 @@ void x2_XenoActorStepAudit(unsigned long long logic, float reached) {
         if (record->parts > 0 && actor->pPartsMat == 0) {
             continue;
         }
-        xenoPoseSolve(record, fabsf(reached - 1.0f) <= 1.0e-4f ? 1.0f : reached, xenoPoseAuditJoints, xenoPoseAuditParts);
+        xenoPoseSolve(record, fabsf(reached - 1.0f) <= 1.0e-4f ? 1.0f : reached, xenoPoseAuditJoints, xenoPoseAuditParts,
+                      actor->pMotionGlobalMat);
         for (m = 0; m < record->matrices + record->parts; m++) {
             const XenoMatrix *shown = m < record->matrices ? &xenoPoseAuditJoints[m] : &xenoPoseAuditParts[m - record->matrices];
             const XenoMatrix *logical = m < record->matrices ? &actor->pMotionGlobalMat[m]
