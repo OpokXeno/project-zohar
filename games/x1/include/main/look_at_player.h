@@ -783,6 +783,9 @@ extern const char x1_ResSOName[];
 void x1_GameCfPlayerMove(void);
 /* The player's step on a piece of a frame that starts no logic frame. */
 void x1_GameCfPlayerPiece(void);
+/* At the start of a logic frame: the pieces after it move the player only if the logic frame
+ * moves it (x1_GameCfPlayerMove). */
+void x1_GameCfPlayerPieceStop(void);
 void x1_GameCfPlayerMoveInit(void);
 
 #endif /* INCLUDE_MAIN_LOOK_AT_PLAYER_H */

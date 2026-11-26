@@ -28,6 +28,7 @@
 #include "zohar/zrt.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <cfenv>
@@ -759,6 +760,9 @@ struct Scene {
         /* The casters' objects (ZrDrawItem.owner) in the order they first cast: the number the map
          * holds for an object is its place here plus 1. */
         std::vector<uint32_t> owners;
+        /* The box around the spheres of each object's casting blocks (minimum x, y, z, maximum x, y,
+         * z), by the object's number less 1: its size sets how far its shadow reaches. */
+        std::vector<std::array<float, 6>> owner_bounds;
         int count = 0;
         struct Cascade {
             float radius = 0, x = 0, y = 0, z = 0; /* the centre in the light's axes, x and y in whole texels */
@@ -6102,6 +6106,11 @@ const float kShadowDistance = 24.0f;
 const float kShadowFade = 0.2f;
 const float kShadowSplit = 0.5f;
 const float kShadowReach = 400.0f;
+/* A step of a caster's reach in the world (ZR_GPU_SHADOW_REACH_SHIFT), times the world's shadow
+ * scale, and the objects a shadow pass numbers, as many as the owner word's bits hold. */
+const float kShadowReachStep = 0.125f;
+const float kShadowReachMargin = 1.0f;
+const size_t kShadowOwnerLimit = ZR_GPU_SHADOW_OWNER_MASK;
 const float kShadowNormalOffset = 1.5f;
 const float kShadowDepthBias = 1.0f;
 /* The share of a receiver's color a shadow takes away at a strength of 1, the same for every
@@ -6349,6 +6358,7 @@ int zr_scene_shadow_begin(ZrFrame *f, const ZrViewCamera *camera, uint32_t light
         arena.full = false;
     }
     sp.owners.clear();
+    sp.owner_bounds.clear();
     sp.out = zr_frame_shadow(f);
     sp.out->clear();
     sp.out->size = size;
@@ -6431,9 +6441,17 @@ void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere
     }
     /* The object's number in the map (shadow_owner_number), given at its first block. */
     record.owner = shadow_owner_number(sp, item->owner);
-    if (item->owner != 0 && record.owner == 0 && sp.owners.size() < 0xFFFFFFu) {
+    if (item->owner != 0 && record.owner == 0 && sp.owners.size() < kShadowOwnerLimit) {
         sp.owners.push_back(item->owner);
+        sp.owner_bounds.push_back({sphere[0], sphere[1], sphere[2], sphere[0], sphere[1], sphere[2]});
         record.owner = static_cast<uint32_t>(sp.owners.size());
+    }
+    if (record.owner != 0) {
+        std::array<float, 6> &box = sp.owner_bounds[record.owner - 1];
+        for (int i = 0; i < 3; i++) {
+            box[i] = std::min(box[i], sphere[i] - r);
+            box[3 + i] = std::max(box[3 + i], sphere[i] + r);
+        }
     }
     const uint32_t item_index = static_cast<uint32_t>(out.items.size());
     out.items.push_back(record);
@@ -6510,6 +6528,25 @@ void zr_scene_shadow_end(ZrFrame *f) {
     sp.open = false;
     zr_shadow::Frame &out = *sp.out;
     ZrGpuShadowReceive &receive = out.receive;
+    /* How far each object's shadow reaches from its casters (zr_gpu.h, ZR_GPU_SHADOW_REACH_SHIFT):
+     * the original's shadows lie on the ground under their object or are flattened onto the plane
+     * of its feet, never thrown onto a surface far below it, as a character high on a ladder would
+     * throw a shadow map's shadow several metres away along the light. A shadow stays whole up to
+     * a distance from its caster of 1.25 times the size of its object and one more metre (a
+     * standing character's head over the floor lies well within it, and something that floats a
+     * little above the ground keeps its shadow) and fades out by 1.4 times that. */
+    const float reach_step = kShadowReachStep * scene.shadow_scale;
+    std::vector<uint32_t> reach_codes(sp.owner_bounds.size());
+    for (size_t n = 0; n < sp.owner_bounds.size(); n++) {
+        const std::array<float, 6> &box = sp.owner_bounds[n];
+        const float dx = box[3] - box[0], dy = box[4] - box[1], dz = box[5] - box[2];
+        const float reach = 1.25f * std::sqrt(dx * dx + dy * dy + dz * dz) + kShadowReachMargin * scene.shadow_scale;
+        reach_codes[n] = static_cast<uint32_t>(std::clamp(std::ceil(reach / reach_step), 1.0f, 255.0f));
+    }
+    for (ZrGpuShadowItem &item : out.items)
+        if (item.owner != 0 && item.owner <= reach_codes.size())
+            item.owner |= reach_codes[item.owner - 1] << ZR_GPU_SHADOW_REACH_SHIFT;
+    receive.reach_step = reach_step;
     const float size = static_cast<float>(out.size);
     for (int k = 0; k < sp.count; k++) {
         const Scene::ShadowPass::Cascade &c = sp.cascade[k];

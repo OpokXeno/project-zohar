@@ -567,6 +567,13 @@ void x1_GameCfPlayerMove(void) {
     }
 }
 
+/* A logic frame that holds the player (an item window, a talk, the look-at sequence, a menu)
+ * does not move it, and the pieces after it must not move it with the stick either: the player
+ * would walk on with a frozen motion while the logic frame stands still. */
+void x1_GameCfPlayerPieceStop(void) {
+    sPlayerSteps = 0;
+}
+
 /*
  * A piece of a frame that starts no logic frame: the player goes on by the piece's length, with
  * the stick as it is now. What the logic frame decides once (the motion, the ground effects,

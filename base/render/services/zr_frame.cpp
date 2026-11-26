@@ -637,6 +637,24 @@ int64_t pixel_border(int32_t v, int target, int space) {
     return n >= 0 ? (n + d - 1) / d : -((-n) / d);
 }
 
+/* One direction of a rectangle with edges p0 and p1 (sixteenths of a drawing space of size units):
+ * an edge that lies past the middle of the last pixel of the drawing space, which the original's
+ * rasteriser took as the end of the picture, moves to the end of the picture, and the texture
+ * coordinates c0 and c1 with it along the line through the given corners, so that every point
+ * keeps its coordinate. The other edges keep their places between the pixels. */
+void cover_picture_end(int32_t &p0, int32_t &p1, float &c0, float &c1, int size) {
+    auto border = [size](int32_t v) { return v > (size - 1) * 16 && v < size * 16 ? size * 16 : v; };
+    const int32_t b0 = border(p0), b1 = border(p1);
+    if (p0 != p1) {
+        const double slope = (static_cast<double>(c1) - c0) / (p1 - p0);
+        const double n0 = c0 + (b0 - p0) * slope, n1 = c0 + (b1 - p0) * slope;
+        c0 = static_cast<float>(n0);
+        c1 = static_cast<float>(n1);
+    }
+    p0 = b0;
+    p1 = b1;
+}
+
 /* The drawing space position that the device maps onto the target pixel border b. */
 float border_position(int64_t b, int target, int space) {
     return static_cast<float>((static_cast<double>(b) - 0.5) * space / target);
@@ -3063,6 +3081,15 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
          * half a pixel inside its first and last texel instead of on a border, adjacent pieces
          * of a picture meet without a gap or an overlap, and no sample of a piece reaches a
          * texel of its neighbour in an atlas, at any scale. */
+        /* The original's full-picture shades, fades and copies put their right and bottom edges
+         * half a pixel inside the picture (on a wider picture stretched further in), which its
+         * rasteriser still took as the whole picture: the pixels of a larger target past such an
+         * edge stayed uncovered, a line along the bottom and the right. Such an edge goes to the
+         * end of the picture, the texture keeping the original's line through the corners. The
+         * given edges stay for the texels of a picture drawn one per unit. */
+        const Zr2dVertex given_a = a, given_d = d;
+        cover_picture_end(a.x, d.x, a.s, d.s, sw);
+        cover_picture_end(a.y, d.y, a.t, d.t, sh);
         float x[2] = {border_position(pixel_border(a.x, tw, sw), tw, sw),
                       border_position(pixel_border(d.x, tw, sw), tw, sw)};
         float y[2] = {border_position(pixel_border(a.y, th, sh), th, sh),
@@ -3072,8 +3099,10 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
         float s[2] = {a.s, d.s}, t[2] = {a.t, d.t};
         if (const ZrImage *image = f->state.texture.kind == ZR_TEXTURE_IMAGE ? f->state.texture.image : nullptr) {
             const bool linear = f->state.filter_linear != 0;
-            unit_texels(a.x, d.x, a.s, d.s, image->width, linear, zr_gpu_tie_bias(tw, sw), tw, sw, x, s);
-            unit_texels(a.y, d.y, a.t, d.t, image->height, linear, zr_gpu_tie_bias(th, sh), th, sh, y, t);
+            unit_texels(given_a.x, given_d.x, given_a.s, given_d.s, image->width, linear, zr_gpu_tie_bias(tw, sw), tw, sw,
+                        x, s);
+            unit_texels(given_a.y, given_d.y, given_a.t, given_d.t, image->height, linear, zr_gpu_tie_bias(th, sh), th,
+                        sh, y, t);
         }
         ZrGpuVertex *v = f->vertices.data() + first;
         const int xi[6] = {0, 1, 0, 0, 1, 1}, yi[6] = {0, 0, 1, 1, 0, 1};

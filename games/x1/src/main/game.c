@@ -1321,7 +1321,11 @@ static void GameDrawClear(u32 red, u32 green, u32 blue) {
     corners[0].rgba = corners[1].rgba = (red & 0xFF) | (green & 0xFF) << 8 | (blue & 0xFF) << 16 | (u32)GAME_CLEAR_ALPHA << 24;
     corners[0].q = corners[1].q = 1.0f;
     corners[0].fog = corners[1].fog = 255;
+    /* The clear covers the whole picture, also the sides of a wider one: a frame that draws no
+     * scene (the skip of an event, a frozen picture) is cleared from edge to edge. */
+    x1_frame_anchor_apply(ZR_ANCHOR_FILL);
     zr_2d_sprite(frame, corners);
+    x1_frame_anchor_apply(x1_frame_anchor());
 }
 
 /*
@@ -2117,6 +2121,7 @@ void x1_Game(void) {
                 continue;
             }
             x1_FieldStepTick();
+            x1_GameCfPlayerPieceStop();
             x1_StepPhase = 0.0f;
             x1_ACT_stepLogicFrame();
             x1_GameRadarLogicFrame();

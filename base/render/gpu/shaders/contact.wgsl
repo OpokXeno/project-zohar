@@ -298,10 +298,16 @@ struct ShadowReceive {
 
 const SHADOW_TILE: u32 = 8u;
 const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
+// The owner word of a caster: the object's number in the low bits, its reach above them
+// (ZR_GPU_SHADOW_REACH_SHIFT and ZR_GPU_SHADOW_OWNER_MASK of zr_gpu.h), and where the shadow ends,
+// as a factor on the reach.
+const SHADOW_REACH_SHIFT: u32 = 24u;
+const SHADOW_OWNER_MASK: u32 = 0xFFFFFFu;
+const SHADOW_REACH_END: f32 = 1.4;
 const SHADOW_WEIGHTS = array<f32, 4>(0.368, 1.0, 1.0, 0.368);
 
 // shadow_tiles_read of lighting.wgsl.
-fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32) -> vec3<bool> {
+fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32, span: f32) -> vec3<bool> {
     let tile = SHADOW_TILE;
     let centre = uv * size - vec2f(0.5);
     let reach = vec2f(1.5 * spacing);
@@ -317,8 +323,35 @@ fn shadow_tiles_read(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32,
         return vec3<bool>(true, false, false);
     }
     let casters = textureLoad(shadow_tile_owners, middle, layer, 0).r;
-    let own = owner != 0u && (casters == owner || casters == SHADOW_MIXED);
-    return vec3<bool>(owner != 0u && (casters == owner || casters == 0u), own, depth > depths.y && !own);
+    let number = select(casters & SHADOW_OWNER_MASK, casters, casters == SHADOW_MIXED);
+    let own = owner != 0u && (number == owner || casters == SHADOW_MIXED);
+    // Casters whose shadows reach only so far (shadow_reach_keep): the filter reads their words, and
+    // the tiles settle the point only when it lies within their reach or beyond its end.
+    let limited = casters == SHADOW_MIXED || (casters >> SHADOW_REACH_SHIFT) != 0u;
+    var whole = depth > depths.y && !own;
+    var lit = owner != 0u && (number == owner || casters == 0u);
+    if (limited && !own) {
+        if (casters == SHADOW_MIXED) {
+            whole = false;
+        } else {
+            let reach = f32(casters >> SHADOW_REACH_SHIFT) * shadow.params.w;
+            whole = whole && (depth - depths.x) * span <= reach;
+            lit = lit || (depth - depths.y) * span >= reach * SHADOW_REACH_END;
+        }
+    }
+    return vec3<bool>(lit, own || limited, whole);
+}
+
+// How much of a caster's shadow a receiver keeps at gap world units behind it along the light, by the
+// reach in the caster's owner word (ZR_GPU_SHADOW_REACH_SHIFT of zr_gpu.h): all of it up to the reach
+// and none from SHADOW_REACH_END times as far, all of it for a word without a reach.
+fn shadow_reach_keep(word: u32, gap: f32) -> f32 {
+    let code = word >> SHADOW_REACH_SHIFT;
+    if (code == 0u) {
+        return 1.0;
+    }
+    let reach = f32(code) * shadow.params.w;
+    return 1.0 - smoothstep(reach, reach * SHADOW_REACH_END, gap);
 }
 
 // shadow_cover of lighting.wgsl: the share of the shadow map's shadow at the point p of a surface facing
@@ -342,7 +375,9 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
             continue;
         }
         let depth = q.z - texel.z;
-        let tiles = shadow_tiles_read(uv, size, texel.w, k, depth, owner);
+        // The world's distance along the light of a step of the layer's depth.
+        let span = 1.0 / length(vec3f(shadow.matrix[k][0].z, shadow.matrix[k][1].z, shadow.matrix[k][2].z));
+        let tiles = shadow_tiles_read(uv, size, texel.w, k, depth, owner, span);
         if (tiles.x) {
             return 0.0;
         }
@@ -366,8 +401,8 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
                 }
                 let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
                 for (var c = 0; c < 4; c = c + 1) {
-                    if (depth > stored[c] && (!tiles.y || words[c] != owner)) {
-                        cover = cover + weight * bilinear[c];
+                    if (depth > stored[c] && (owner == 0u || (words[c] & SHADOW_OWNER_MASK) != owner)) {
+                        cover = cover + weight * bilinear[c] * shadow_reach_keep(words[c], (depth - stored[c]) * span);
                     }
                 }
             }
