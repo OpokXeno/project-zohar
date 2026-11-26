@@ -655,7 +655,27 @@ typedef struct ActorPoseRecord {
     float speed;
     void *animData;
     Vector4 rootTranslation;
+    /* The expression weights of the logic frame's pose: the joints that carry a shape weight in their
+     * translation (ActorShapeBinding) and the weight each held. */
+    int shapeCount;
+    int shapeJoints[8];
+    float shapeWeights[8];
 } ActorPoseRecord;
+
+/* The joints of the actor's pose that carry the weight of a shape (an expression of the face) in
+ * lane z of their translation. */
+static int ACT_shapeJoints(Actor *x1_actor, int joints[8]) {
+    int count = x1_actor->jointProducer.deferred_count;
+    int i;
+
+    if (count > 8) {
+        count = 8;
+    }
+    for (i = 0; i < count; i++) {
+        joints[i] = x1_actor->jointProducer.deferred_limits[i]->jointIndex;
+    }
+    return count < 0 ? 0 : count;
+}
 
 static ActorPoseRecord sPoseRecords[ACTOR_COUNT];
 
@@ -718,6 +738,19 @@ static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
                     ACT_poseMoment(record->frame, record->from, record->speed, reached, record->continuing,
                                    record->reverseLimit, record->forwardLimit),
                     0);
+    /* The whole part of a shape weight picks the pair of shapes that its fraction mixes
+     * (stage_shape_blend of zr_scene.cpp). A weight read between two keys of the motion that falls in
+     * another pair than the logic frame's own (a weight of -0.98 on the way to -1.001 mixes the pair
+     * of 0 with a fraction of -0.98, which pulls the face out of shape) is not a mix the original's
+     * picture ever showed: those pictures keep the logic frame's weight. A mix within the pair moves
+     * along the frame. */
+    for (int i = 0; i < record->shapeCount; i++) {
+        float *weight = &((JntMatrix *)matrices + record->shapeJoints[i])->elements[3][2];
+
+        if ((int)*weight != (int)record->shapeWeights[i] || (*weight < 0.0f) != (record->shapeWeights[i] < 0.0f)) {
+            *weight = record->shapeWeights[i];
+        }
+    }
     x1_EXM_hairSolve(0);
 }
 
@@ -1158,6 +1191,10 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
         record->reverseLimit = slot->reverseLimit;
         record->forwardLimit = slot->forwardLimit;
         ACT_produceLogicPose(x1_actor, slotFlags);
+        record->shapeCount = x1_actor->jointMatrices != 0 ? ACT_shapeJoints(x1_actor, record->shapeJoints) : 0;
+        for (int i = 0; i < record->shapeCount; i++) {
+            record->shapeWeights[i] = ((JntMatrix *)x1_actor->jointMatrices + record->shapeJoints[i])->elements[3][2];
+        }
         record->animData = animation->animData;
         record->posed = 0;
         record->valid = 1;
