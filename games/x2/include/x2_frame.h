@@ -38,7 +38,11 @@ const ZGameRunArgs *x2_frame_session(void);
 void x2_frame_session_set(const ZGameRunArgs *args);
 
 /* The frame that drawing code adds to. Begins one when none is open. Null while the draws are
- * muted. */
+ * muted (x2_frame_mute: a logic frame's pass that runs a screen's code for what it changes, whose
+ * pictures are drawn after from what it kept). Code that keeps something for later from the shape
+ * of the picture (its width, the sides of a wide picture) reads it with x2_frame_picture_width and
+ * x2_frame_picture_extend, which answer also then: kept from a null frame, it would be the 4:3
+ * picture's (the break effect's shards once covered only the 4:3 middle above 30 pictures a second). */
 ZrFrame *x2_frame_current(void);
 /* Mutes the draws (1) or lets them through again (0): drawing code that runs only for what it
  * changes in the game's state (a screen's draws of a logic frame whose picture another pass
