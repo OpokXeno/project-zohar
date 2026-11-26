@@ -674,7 +674,7 @@ float border_position(int64_t b, int target, int space) {
  * device's point sampling bias for the target (zr_gpu_tie_bias), which a reversed sprite takes
  * back. A linear filter keeps the coordinate of the first pixel's sample instead of its texel. */
 void unit_texels(int32_t p0, int32_t p1, float c0, float c1, int size, bool linear, float bias, int target, int space,
-                 float q[2], float c[2]) {
+                 float q[2], float c[2], float held[2]) {
     if (p0 == p1 || size <= 0)
         return;
     const int32_t lo = std::min(p0, p1), hi = std::max(p0, p1);
@@ -705,6 +705,49 @@ void unit_texels(int32_t p0, int32_t p1, float c0, float c1, int size, bool line
     q[1] = p0 < p1 ? high : low;
     for (int i = 0; i < 2; i++)
         c[i] = static_cast<float>((anchor + sign * (static_cast<double>(q[i]) - first)) / size);
+    /* A linear filter samples between the texel of a picture pixel and its neighbour everywhere
+     * but at the pixel's middle. Inside the sprite that is the next texel of the sprite; past the
+     * middle of its first and last pixel it is a texel the original never showed (a row of the
+     * next picture of an atlas, a line along the edge). There the coordinate holds the texel of
+     * that pixel: held gives the units of the two middles, where the coordinate stops. */
+    if (linear) {
+        held[0] = static_cast<float>(p0 < p1 ? first : last);
+        held[1] = static_cast<float>(p0 < p1 ? last : first);
+    }
+}
+
+/* The runs of one direction of a sprite whose coordinate is held past the middles held[0] and
+ * held[1] (unit_texels): the positions and coordinates from edge q[0] to edge q[1], with a run
+ * of the held coordinate on each side. Returns the count of positions, 2 to 4. */
+int held_runs(const float q[2], const float c[2], const float held[2], float pos[4], float coord[4]) {
+    if (std::isnan(held[0]) || q[0] == q[1]) {
+        pos[0] = q[0];
+        pos[1] = q[1];
+        coord[0] = c[0];
+        coord[1] = c[1];
+        return 2;
+    }
+    auto at = [&](float p) { return c[0] + (c[1] - c[0]) * (p - q[0]) / (q[1] - q[0]); };
+    const float m0 = held[0], m1 = held[1];
+    int n = 0;
+    pos[n] = q[0];
+    coord[n++] = at(m0);
+    if (m0 != m1) {
+        pos[n] = m0;
+        coord[n++] = at(m0);
+        pos[n] = m1;
+        coord[n++] = at(m1);
+    }
+    pos[n] = q[1];
+    coord[n++] = at(m1);
+    /* A middle outside the edges (a pixel cut by the edge) leaves no run beyond it. */
+    for (int i = 1; i + 1 < n; i++) {
+        const bool inside = q[0] < q[1] ? pos[i] > q[0] && pos[i] < q[1] : pos[i] < q[0] && pos[i] > q[1];
+        if (!inside) {
+            pos[i] = i == 1 ? q[0] : q[1];
+        }
+    }
+    return n;
 }
 
 /* A draw of a variant that discards every pixel changes nothing, which is known before it
@@ -3097,12 +3140,36 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
         /* A sprite of an image that the original drew one texel per pixel keeps one texel per
          * unit of the drawing space, each texel on the pixels of its own picture pixel. */
         float s[2] = {a.s, d.s}, t[2] = {a.t, d.t};
+        float held_x[2] = {NAN, NAN}, held_y[2] = {NAN, NAN};
         if (const ZrImage *image = f->state.texture.kind == ZR_TEXTURE_IMAGE ? f->state.texture.image : nullptr) {
             const bool linear = f->state.filter_linear != 0;
             unit_texels(given_a.x, given_d.x, given_a.s, given_d.s, image->width, linear, zr_gpu_tie_bias(tw, sw), tw, sw,
-                        x, s);
+                        x, s, held_x);
             unit_texels(given_a.y, given_d.y, given_a.t, given_d.t, image->height, linear, zr_gpu_tie_bias(th, sh), th,
-                        sh, y, t);
+                        sh, y, t, held_y);
+        }
+        if (!std::isnan(held_x[0]) || !std::isnan(held_y[0])) {
+            /* The sprite in up to three columns and three rows: the part between the middles of its
+             * first and last pixel, and the parts outside them with the coordinate held. */
+            float xs[4], us[4], ys[4], vs[4];
+            const int nx = held_runs(x, s, held_x, xs, us), ny = held_runs(y, t, held_y, ys, vs);
+            const uint32_t at = static_cast<uint32_t>(f->vertices.size());
+            const ZrGpuVertex base = f->vertices[first];
+            for (int j = 0; j + 1 < ny; j++)
+                for (int i = 0; i + 1 < nx; i++) {
+                    const int ci[6] = {i, i + 1, i, i, i + 1, i + 1}, cj[6] = {j, j, j + 1, j + 1, j, j + 1};
+                    for (int k = 0; k < 6; k++) {
+                        ZrGpuVertex v = base;
+                        v.x = xs[ci[k]];
+                        v.y = ys[cj[k]];
+                        v.u = us[ci[k]];
+                        v.v = vs[cj[k]];
+                        f->vertices.push_back(v);
+                    }
+                }
+            const uint32_t count = static_cast<uint32_t>(f->vertices.size()) - at;
+            emit(f, ZR_TOPOLOGY_TRIANGLES, at, count);
+            return;
         }
         ZrGpuVertex *v = f->vertices.data() + first;
         const int xi[6] = {0, 1, 0, 0, 1, 1}, yi[6] = {0, 0, 1, 1, 0, 1};
