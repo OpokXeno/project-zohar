@@ -792,6 +792,21 @@ static struct {
 } materials;
 
 /* The values the material states and routines come from. */
+/*
+ * The blend register of a material batch. A model given a blend of its own (nmlModelSetStencilAlpha,
+ * render status 0x80, flag 0x80 of the vertex program) carried it as the pair of the value and the
+ * register ALPHA_1 (0x42), which the program sent after the material's own: the effects draw their
+ * models by it (x2_svStencilTable: 0x44 mixed by alpha, 0x48 added, 0x42 taken away), such as the
+ * rain, a black texture with light streaks that is added to the picture.
+ */
+static u32 stencil_blend(u32 material_blend) {
+    const PxyPacket *packet = CURRENT_PXY;
+
+    if ((draw.flag_bits & 0x80) && packet != 0 && packet->stencilAlpha[1] == 0x42)
+        return (u32)packet->stencilAlpha[0];
+    return material_blend;
+}
+
 static void material_key(u32 key[24], const PxyPassValues *pass) {
     const XglCamera *camera = x2_xglStudioSelectedCamera;
     const PxyPassValues *second = &draw.pass[2];
@@ -814,6 +829,8 @@ static void material_key(u32 key[24], const PxyPassValues *pass) {
     /* The track table the opacity and the scroll of the materials read. */
     key[17] = (u32)(uintptr_t)draw.tracks;
     key[18] = (u32)((uint64_t)(uintptr_t)draw.tracks >> 32);
+    /* A blend of the model's own replaces the materials'. */
+    key[19] = stencil_blend(0xFFFFFFFFu);
 }
 
 /* Whether the model's draws take fog: the model's fog switch, unless the free camera's switch "no
@@ -849,7 +866,7 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
     x2_draw_test_word(state, test);
     x2_draw_depth_write(state, !mask && !pass->depth_masked);
     if (draw.flag_bits & 0x10) {
-        u32 blend = info->blend;
+        u32 blend = stencil_blend(info->blend);
 
         x2_draw_blend(state, (int)(blend & 3), (int)((blend >> 2) & 3), (int)((blend >> 4) & 3), (int)((blend >> 6) & 3),
                       0);
