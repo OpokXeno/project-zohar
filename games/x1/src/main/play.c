@@ -4,6 +4,7 @@
 #include "play.h"
 #include "main/jni.h"
 #include "x1_script_mem.h"
+#include "main/fcv2.h"
 
 #define PLAY_CAMERA_COUNT 8
 #define PLAY_CAMERA_MODE_DEFAULT 0x10
@@ -165,7 +166,10 @@ void x1_PLAY_cameraPiece(void) {
     if (!(play->flags & PLAY_FLAG_ENABLED) || play->cameraIndex < 0) {
         return;
     }
+    /* The camera's curves are read between two of their steps as the poses are (fcv2.c). */
+    x1_FCV2_setBetween(1);
     PlayCameraMove(play);
+    x1_FCV2_setBetween(0);
 }
 
 /*
