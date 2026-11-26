@@ -153,18 +153,20 @@ void x2_xglRenderCpUDispOn(void) {
  * The buffer copies. The console had three picture buffers of the same size: the one shown,
  * the one drawn into and a work buffer that kept a finished picture, for the screens that
  * fade from the last picture or draw over it. The render services have one game target and
- * capture slots. The work buffer is the capture slot X2_FRAME_CAPTURE_FLIP.
+ * capture slots. The work buffer is the capture slot X2_FRAME_CAPTURE_FLIP, the picture shown
+ * the slot X2_FRAME_CAPTURE_SHOWN, which every finished frame fills (xglRenderMove).
  *
- * xglRenderCopyDisp2Draw copied the picture shown into the buffer being drawn: the frame
- * starts from the last picture, which a frame of the render services does when it is not
- * cleared, so the copy is the capture drawn back over the whole picture.
+ * xglRenderCopyDisp2Draw copied the picture shown into the buffer being drawn: the last
+ * finished picture drawn back over the whole picture. The work buffer is not that picture:
+ * the glow draws its glowing parts into it, and the end of a skipped cut scene, which copies
+ * the black picture of the scene's end, showed the lamps alone.
  */
 static void capture_redraw(void) {
     ZrFrame *frame = x2_frame_current();
 
     /* An opaque copy without filtering, the colours as they are. */
     if (frame != 0)
-        zr_fx_draw_capture(frame, X2_FRAME_CAPTURE_FLIP, 0, 0, 0x80808080u);
+        zr_fx_draw_capture(frame, X2_FRAME_CAPTURE_SHOWN, 0, 0, 0x80808080u);
 }
 
 void x2_xglRenderCopyDisp2Draw(void) {
@@ -841,6 +843,13 @@ static void xglRenderMove(void) {
     }
     xglRenderSwapBase();
     xglRenderClearEnvMove();
+    /* The finished picture is the picture shown until the next one (capture_redraw). */
+    {
+        ZrFrame *frame = x2_frame_current();
+
+        if (frame != 0)
+            zr_target_capture(frame, X2_FRAME_CAPTURE_SHOWN);
+    }
     x2_frame_flip();
     x2_pxyBeginFrame();
 }

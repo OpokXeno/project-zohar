@@ -33,7 +33,7 @@ typedef struct ZrImage ZrImage;
 
 #define ZR_GAME_WIDTH 512
 #define ZR_GAME_HEIGHT 448
-#define ZR_CAPTURE_SLOTS 6
+#define ZR_CAPTURE_SLOTS 7
 
 /* Blend equations of the original, by name. Cs is the source color, Cd the destination,
  * As the source alpha and Ad the destination's, with 128 as 1.0, and FIX a constant on the same

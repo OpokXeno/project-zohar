@@ -25,6 +25,10 @@
 /* Capture slot for a copy of the page the effects draw into, for a draw that reads that page while
  * it draws into it (gs_queue.c). */
 #define X2_FRAME_CAPTURE_PAGE_COPY 5
+/* Capture slot for the last finished picture: the original's picture buffer on show, which
+ * xglRenderCopyDisp2Draw copied into the one being drawn. The flip buffer is not that picture:
+ * the glow draws its glowing parts into it. */
+#define X2_FRAME_CAPTURE_SHOWN 6
 
 /* The session the frame code draws for: the one given to x2_frame_session_set, or else the
  * running module's session. */
