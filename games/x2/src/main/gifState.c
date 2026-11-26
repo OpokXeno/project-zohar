@@ -1050,8 +1050,9 @@ static f32 gifBreakRight = 511.0f;
 static f32 gifBreakHalf = 256.0f;
 
 static void gif_break_sides(void) {
-    ZrFrame *frame = x2_frame_current();
-    int extend = frame != 0 ? zr_frame_picture_extend(frame) : 0;
+    /* The width of the frame being built, also while the logic frame's own pass is muted (the
+     * pictures between two logic frames draw the shards it builds). */
+    const int extend = x2_frame_picture_extend();
 
     gifBreakLeft = (f32)-extend;
     gifBreakRight = (f32)(GIF_STATE_WIDTH - 1 + extend);
