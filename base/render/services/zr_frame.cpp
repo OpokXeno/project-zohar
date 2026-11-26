@@ -1021,6 +1021,26 @@ void area_edges(int32_t p0, int32_t p1, float c0, float c1, int target, int spac
     }
 }
 
+/* The positions that area_edges gives the middles of the first and last pixel a sprite covers,
+ * from its edges q there (in the order of p0 and p1); NAN when it covers none. */
+void area_middles(int32_t p0, int32_t p1, int target, int space, const float q[2], float held[2]) {
+    auto ceil16 = [](int32_t v) { return v >= 0 ? (v + 15) / 16 : -((-v) / 16); };
+    const int32_t lo = std::min(p0, p1), hi = std::max(p0, p1);
+    const int32_t first = ceil16(lo), last = ceil16(hi) - 1;
+    (void)target;
+    (void)space;
+    if (last < first) {
+        held[0] = held[1] = NAN;
+        return;
+    }
+    /* area_edges puts the border before pixel n at n - half: the middle of pixel n lies half a
+     * unit after it. */
+    const float before = p0 < p1 ? q[0] - static_cast<float>(first) : q[1] - static_cast<float>(first);
+    const float m_first = static_cast<float>(first) + before + 0.5f, m_last = static_cast<float>(last) + before + 0.5f;
+    held[0] = p0 < p1 ? m_first : m_last;
+    held[1] = p0 < p1 ? m_last : m_first;
+}
+
 /* The vertices first to first + count of a draw whose state has area_scaled, moved on a target of
  * another size than its drawing space by half a unit less half a target pixel: the device puts a
  * unit's point x on the target pixel border x * scale + 0.5 (draw.wgsl), and the original's point x
@@ -3099,13 +3119,46 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
     const uint32_t first = add_vertices(f, quad, 6);
     int tw, th, sw, sh;
     pass_sizes(f, &tw, &th, &sw, &sh);
-    if ((tw != sw || th != sh) && f->state.area_scaled) {
+    /* A textured sprite added to the picture takes the same rule: the interface builds its glowing
+     * frames of pieces that meet at half pixels (a cap, a column half a pixel wide, a stretched
+     * middle), and placed by their own edges on a larger target the pieces leave the pixels of the
+     * original divided otherwise, thin lighter lines along the joins. */
+    const bool added = (f->state.blend == ZR_BLEND_ADD || f->state.blend == ZR_BLEND_FIXED_ADD) &&
+                       f->state.texture.kind == ZR_TEXTURE_IMAGE;
+    if ((tw != sw || th != sh) && (f->state.area_scaled || added)) {
         /* The original's rasteriser covers the pixels whose middles lie within the edges: the
          * rectangle covers those pixels' areas, and its texture coordinates follow the original's
          * line through the corners. */
         float x[2], y[2], s[2], t[2];
         area_edges(a.x, d.x, a.s, d.s, tw, sw, x, s);
         area_edges(a.y, d.y, a.t, d.t, th, sh, y, t);
+        /* An added sprite drawn with a linear filter samples, past the middle of its first and last
+         * pixel, a texel the original never showed there (the next picture of an atlas): the
+         * coordinate holds there, as unit_texels has it. */
+        if (added && f->state.filter_linear) {
+            float held_x[2], held_y[2];
+            area_middles(a.x, d.x, tw, sw, x, held_x);
+            area_middles(a.y, d.y, th, sh, y, held_y);
+            float xs[4], us[4], ys[4], vs[4];
+            const int nx = held_runs(x, s, held_x, xs, us), ny = held_runs(y, t, held_y, ys, vs);
+            const uint32_t at = static_cast<uint32_t>(f->vertices.size());
+            const ZrGpuVertex base = f->vertices[first];
+            for (int j = 0; j + 1 < ny; j++)
+                for (int i = 0; i + 1 < nx; i++) {
+                    const int ci[6] = {i, i + 1, i, i, i + 1, i + 1}, cj[6] = {j, j, j + 1, j + 1, j, j + 1};
+                    for (int k = 0; k < 6; k++) {
+                        ZrGpuVertex v = base;
+                        v.x = xs[ci[k]];
+                        v.y = ys[cj[k]];
+                        v.u = us[ci[k]];
+                        v.v = vs[cj[k]];
+                        f->vertices.push_back(v);
+                    }
+                }
+            const uint32_t count = static_cast<uint32_t>(f->vertices.size()) - at;
+            emit(f, ZR_TOPOLOGY_TRIANGLES, at, count, false, at, count);
+            return;
+        }
         ZrGpuVertex *v = f->vertices.data() + first;
         const int xi[6] = {0, 1, 0, 0, 1, 1}, yi[6] = {0, 0, 1, 1, 0, 1};
         for (int i = 0; i < 6; i++) {
