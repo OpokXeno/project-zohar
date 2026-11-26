@@ -679,25 +679,9 @@ static int ACT_shapeJoints(Actor *x1_actor, int joints[8]) {
 
 static ActorPoseRecord sPoseRecords[ACTOR_COUNT];
 
-/*
- * The poses that the logic frames produced, the one before and the last, for the pictures between
- * two logic frames. Those pictures mix the two poses the original showed (ACT_poseBetween) instead
- * of reading the motion's curves at a moment between them: the curves of a motion sampled one key
- * a logic frame can swing far off both samples between them (a hand that leaves its place on the
- * waist for a few pictures), which the original never showed.
- */
+/* The pose of the logic frame before, for the pictures that mix it with the logic frame's own. */
 #define ACT_POSE_KEEP_JOINTS 256
-typedef struct ActorLogicPoses {
-    int joints;          /* the joints kept in each pose, 0 for none */
-    int hasBefore;       /* the pose before belongs to the same motion, one logic frame earlier */
-    unsigned int serial; /* the logic frame of the last pose */
-    JntMatrix before[ACT_POSE_KEEP_JOINTS];
-    JntMatrix last[ACT_POSE_KEEP_JOINTS];
-    Vector4 rootBefore;
-    Vector4 rootLast;
-} ActorLogicPoses;
-
-static ActorLogicPoses sLogicPoses[ACTOR_COUNT];
+static JntMatrix sPoseBefore[ACT_POSE_KEEP_JOINTS];
 
 
 /* The hair of an actor (main/exm_1.c) and the joints that the last logic frame produced, which
@@ -733,67 +717,33 @@ void x1_ACT_stepLogicFrame(void) {
     }
 }
 
-/* Keeps the pose the logic frame produced; the last one becomes the pose before when the actor
- * goes on with the same motion from the logic frame before. */
-static void ACT_keepLogicPose(Actor *x1_actor, int continuing) {
-    ActorLogicPoses *poses = &sLogicPoses[x1_actor - sActors];
-    const JntHairIdSource *skeleton = x1_actor->move;
-    const int joints = skeleton != 0 ? skeleton->channel_limit : 0;
-
-    if (x1_actor->jointMatrices == 0 || joints <= 0 || joints > ACT_POSE_KEEP_JOINTS) {
-        poses->joints = 0;
-        poses->hasBefore = 0;
-        return;
-    }
-    poses->hasBefore = continuing && poses->joints == joints && poses->serial + 1 == sPoseSerial;
-    if (poses->hasBefore) {
-        memcpy(poses->before, poses->last, (size_t)joints * sizeof(JntMatrix));
-        poses->rootBefore = poses->rootLast;
-    }
-    memcpy(poses->last, x1_actor->jointMatrices, (size_t)joints * sizeof(JntMatrix));
-    poses->rootLast = x1_actor->rootTranslation;
-    poses->joints = joints;
-    poses->serial = sPoseSerial;
-}
-
 /* The length of a row of three. */
 static float ACT_rowLength(const float *row) {
     return __builtin_sqrtf(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
 }
 
 /*
- * The pose of a picture that reaches the part reached of the logic frame: the joints mixed from the
- * pose before to the last one (each axis of a joint's turn mixed and brought back to the length
- * the two poses give it, its place mixed), the actor's own placement as it stands now (joint 0,
- * as ACT_producePose builds it). The values the game keeps in lane w are the last pose's.
- * Returns 0 when there is no pose before to mix from.
+ * Mixes the pose before into the pose in matrices: each axis of a joint's turn mixed and brought
+ * back to the length the two poses give it, its place mixed. Lane w keeps the values of the pose
+ * in matrices.
  */
-static int ACT_poseBetween(Actor *x1_actor, float reached) {
-    ActorLogicPoses *poses = &sLogicPoses[x1_actor - sActors];
-    JntMatrix *matrices = x1_actor->jointMatrices;
+static void ACT_mixPose(JntMatrix *matrices, const JntMatrix *before, int joints, float reached) {
     int j;
 
-    /* An actor that hangs from its parent (a face under the body) takes its place from the parent's
-     * pose of this picture, which only producing its pose gives it. */
-    if (x1_actor->parent != 0 || !poses->hasBefore || poses->serial != sPoseSerial || matrices == 0 ||
-        poses->joints <= 1) {
-        return 0;
-    }
-    for (j = 1; j < poses->joints; j++) {
-        const float (*a)[4] = poses->before[j].elements;
-        const float (*b)[4] = poses->last[j].elements;
+    for (j = 0; j < joints; j++) {
+        const float (*a)[4] = before[j].elements;
         float (*m)[4] = matrices[j].elements;
         int row;
         int column;
 
         for (row = 0; row < 3; row++) {
             const float lengthBefore = ACT_rowLength(a[row]);
-            const float lengthLast = ACT_rowLength(b[row]);
+            const float lengthLast = ACT_rowLength(m[row]);
             const float length = lengthBefore + (lengthLast - lengthBefore) * reached;
             float mixed;
 
             for (column = 0; column < 3; column++) {
-                m[row][column] = a[row][column] + (b[row][column] - a[row][column]) * reached;
+                m[row][column] = a[row][column] + (m[row][column] - a[row][column]) * reached;
             }
             mixed = ACT_rowLength(m[row]);
             if (mixed > 1e-6f) {
@@ -801,25 +751,33 @@ static int ACT_poseBetween(Actor *x1_actor, float reached) {
                     m[row][column] *= length / mixed;
                 }
             }
-            m[row][3] = b[row][3];
         }
         for (column = 0; column < 3; column++) {
-            m[3][column] = a[3][column] + (b[3][column] - a[3][column]) * reached;
+            m[3][column] = a[3][column] + (m[3][column] - a[3][column]) * reached;
         }
-        m[3][3] = b[3][3];
     }
-    /* Joint 0: the actor's placement of this picture. */
-    x1_CUR_MATRIX_Unit4s();
-    x1_CUR_MATRIX_SetT(&x1_actor->position);
-    x1_CUR_MATRIX_Rx4s((const int *)&x1_actor->rotation.x);
-    x1_CUR_MATRIX_Ry4s((const int *)&x1_actor->rotation.y);
-    x1_CUR_MATRIX_Rz4s((const int *)&x1_actor->rotation.z);
-    x1_CUR_MATRIX_Sxyz4s(&x1_actor->scale);
-    x1_CUR_MATRIX_Get(matrices[0].elements);
-    x1_actor->rootTranslation.x = poses->rootBefore.x + (poses->rootLast.x - poses->rootBefore.x) * reached;
-    x1_actor->rootTranslation.y = poses->rootBefore.y + (poses->rootLast.y - poses->rootBefore.y) * reached;
-    x1_actor->rootTranslation.z = poses->rootBefore.z + (poses->rootLast.z - poses->rootBefore.z) * reached;
-    return 1;
+}
+
+/*
+ * The pose of a picture between two logic frames of the same motion: the poses of the two moments
+ * the original showed, the logic frame before (from) and the logic frame's own (frame), both
+ * produced at the actor's placement of this picture, mixed by the part reached. The original only
+ * ever read the motion's curves at the moments of its logic frames; curves read at a moment between
+ * two of them can swing far off both (a hand that leaves its place on the waist for a few
+ * pictures). Producing both poses with the same code keeps every joint in the space the game keeps
+ * it in, and a face that hangs from the head follows the head of this picture.
+ */
+static void ACT_poseBetween(Actor *x1_actor, ActorPoseRecord *record, float reached, int joints) {
+    Vector4 rootBefore;
+
+    ACT_producePose(x1_actor, record->slotFlags, record->animFlags, record->from, 0);
+    memcpy(sPoseBefore, x1_actor->jointMatrices, (size_t)joints * sizeof(JntMatrix));
+    rootBefore = x1_actor->rootTranslation;
+    ACT_producePose(x1_actor, record->slotFlags, record->animFlags, record->frame, 0);
+    ACT_mixPose(x1_actor->jointMatrices, sPoseBefore, joints, reached);
+    x1_actor->rootTranslation.x = rootBefore.x + (x1_actor->rootTranslation.x - rootBefore.x) * reached;
+    x1_actor->rootTranslation.y = rootBefore.y + (x1_actor->rootTranslation.y - rootBefore.y) * reached;
+    x1_actor->rootTranslation.z = rootBefore.z + (x1_actor->rootTranslation.z - rootBefore.z) * reached;
 }
 
 static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
@@ -843,14 +801,21 @@ static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
         record->rootTranslation = x1_actor->rootTranslation;
         record->posed = 1;
     }
-    if (record->cut || reached >= 1.0f || !ACT_poseBetween(x1_actor, reached)) {
+    {
+        const JntHairIdSource *skeleton = move;
+        const int joints = skeleton != 0 ? skeleton->channel_limit : 0;
+
         x1_EXM_hairShow(&sHairRecords[x1_actor - sActors].hair, record->cut ? 1.0f : reached);
-        x1_FCV2_setBetween(reached < 1.0f);
-        ACT_producePose(x1_actor, record->slotFlags, record->animFlags,
-                        ACT_poseMoment(record->frame, record->from, record->speed, reached, record->continuing,
-                                       record->reverseLimit, record->forwardLimit),
-                        0);
-        x1_FCV2_setBetween(0);
+        if (!record->cut && reached < 1.0f && record->continuing && joints > 0 && joints <= ACT_POSE_KEEP_JOINTS) {
+            ACT_poseBetween(x1_actor, record, reached, joints);
+        } else {
+            x1_FCV2_setBetween(reached < 1.0f);
+            ACT_producePose(x1_actor, record->slotFlags, record->animFlags,
+                            ACT_poseMoment(record->frame, record->from, record->speed, reached, record->continuing,
+                                           record->reverseLimit, record->forwardLimit),
+                            0);
+            x1_FCV2_setBetween(0);
+        }
     }
     /* The whole part of a shape weight picks the pair of shapes that its fraction mixes
      * (stage_shape_blend of zr_scene.cpp). A weight read between two keys of the motion that falls in
@@ -1208,7 +1173,8 @@ void x1_ACT_stepMotionActor(Actor *root, float reached) {
 /*
  * Produces the pose of every actor whose motion the last logic frame updated, for a picture
  * that shows the part `reached` of the logic frame: the motion's clock stays the logic's, and
- * the pose is read from the motion at the moment of the frame being drawn (ACT_poseMoment).
+ * the pose mixes the poses of the logic frame before and the logic frame's own (ACT_poseBetween),
+ * or is read at the moment of the frame being drawn (ACT_poseMoment) when the motion did not go on.
  */
 void x1_ACT_stepMotion(float reached) {
     int index;
@@ -1331,7 +1297,6 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
         record->reverseLimit = slot->reverseLimit;
         record->forwardLimit = slot->forwardLimit;
         ACT_produceLogicPose(x1_actor, slotFlags);
-        ACT_keepLogicPose(x1_actor, record->continuing && !record->cut);
         record->shapeCount = x1_actor->jointMatrices != 0 ? ACT_shapeJoints(x1_actor, record->shapeJoints) : 0;
         for (int i = 0; i < record->shapeCount; i++) {
             record->shapeWeights[i] = ((JntMatrix *)x1_actor->jointMatrices + record->shapeJoints[i])->elements[3][2];
@@ -1983,4 +1948,7 @@ void x1_ACT_setHumanHand(Actor *x1_actor, int hand) {
         }
     }
 }
+
+
+
 
