@@ -773,7 +773,10 @@ static int ACT_poseBetween(Actor *x1_actor, float reached) {
     JntMatrix *matrices = x1_actor->jointMatrices;
     int j;
 
-    if (!poses->hasBefore || poses->serial != sPoseSerial || matrices == 0 || poses->joints <= 1) {
+    /* An actor that hangs from its parent (a face under the body) takes its place from the parent's
+     * pose of this picture, which only producing its pose gives it. */
+    if (x1_actor->parent != 0 || !poses->hasBefore || poses->serial != sPoseSerial || matrices == 0 ||
+        poses->joints <= 1) {
         return 0;
     }
     for (j = 1; j < poses->joints; j++) {
