@@ -1,4 +1,6 @@
+#include <stdlib.h>
 #include "common.h"
+#include "x2_frame.h"
 #include "main/pad.h"
 #include "main/menu_draw.h"
 #include "main/cursor_buffer.h"
@@ -4096,10 +4098,56 @@ void x2_menuDrawObject(MenuBlock *object) {
  * of layouts 5 and 6 as empty panels, the rest from their slot. flags 0x2 hides the menu; flags 0x4 draws
  * the blinking band on every lit filled slot (restoring the cursor track afterwards); layouts 4 and 8 draw
  * the band at the cursor while flags 0x1 is set, the others draw the frame 0x88. */
+/* PORT: the party grid's slots 9 to 12 lie in the standby room's box, which sits over the extra page's panel at the
+ * right edge of a wider picture (x2_menuDrawPartyPage): they and the cursor on them are drawn at that edge too. */
+#define MENU_STANDBY_FIRST 9
+
+static int menuStandbyGrid(const MenuBlock *object) {
+    return (object->flags & 0x10000) != 0 && (object->layout == 5 || object->layout == 6);
+}
+
+static int menuStandbySlot(const MenuBlock *object, int index) {
+    return menuStandbyGrid(object) && index >= MENU_STANDBY_FIRST;
+}
+
+/* How far right of its place the grid's cursor is drawn: all the way at the standby room's edge on its slots, none on
+ * the others, and on the way between the two while it glides from one kind of slot to the other. The glide's start is
+ * taken by the logic frame's picture when the cursor or the layout changes (draw runs change nothing). */
+static int menuStandbyCursorShift(const MenuBlock *object) {
+    static const MenuBlock *glideObject;
+    static int glideCursor = -1, glideLayout = -1;
+    static int glideFromX, glideFromY;
+    static float glideFromWeight, glideWeight;
+    const struct FontTrack *track = &object->tracks[0];
+    const float target = menuStandbySlot(object, object->cursor) ? 1.0f : 0.0f;
+    const int shift = x2_frame_anchor_shift(ZR_ANCHOR_RIGHT) - x2_frame_anchor_shift(ZR_ANCHOR_CENTRE);
+    float whole, left, weight;
+
+    if (!x2_StepDrawRun && (glideObject != object || glideCursor != object->cursor || glideLayout != object->layout)) {
+        glideFromWeight = glideObject == object ? glideWeight : target;
+        glideObject = object;
+        glideCursor = object->cursor;
+        glideLayout = object->layout;
+        glideFromX = track->current_pair.x;
+        glideFromY = track->current_pair.y;
+    }
+    whole = (float)(abs(track->target_pair.x - glideFromX) + abs(track->target_pair.y - glideFromY));
+    left = (float)(abs(track->target_pair.x - track->current_pair.x) + abs(track->target_pair.y - track->current_pair.y));
+    weight = target;
+    if (whole > 0.0f) {
+        weight = target + (glideFromWeight - target) * (left < whole ? left / whole : 1.0f);
+    }
+    if (!x2_StepDrawRun) {
+        glideWeight = weight;
+    }
+    return (int)(shift * weight + 0.5f);
+}
+
 void x2_menuDrawItems(MenuBlock *object) {
     s32 index;
     PartyMember *member;
     struct FontTrack savedTrack;
+    const int anchor = x2_frame_anchor();
 
     if (object->flags & 2) {
         return;
@@ -4108,6 +4156,7 @@ void x2_menuDrawItems(MenuBlock *object) {
         if (object->items[index].member == -1) {
             continue;
         }
+        x2_frame_anchor_set(menuStandbySlot(object, index) ? ZR_ANCHOR_RIGHT : anchor);
         if (object->items[index].flags & MENU_ITEM_ROSTER) {
             member = x2_ptState.roster[object->items[index].member];
             if (member != 0) {
@@ -4134,6 +4183,7 @@ void x2_menuDrawItems(MenuBlock *object) {
                                object->position.current_pair.x, object->position.current_pair.y, object->layout);
         }
     }
+    x2_frame_anchor_set(anchor);
     if (object->flags & 4) {
         savedTrack = object->tracks[0];
         if (x2_xglTickGet() & 1) {
@@ -4144,7 +4194,9 @@ void x2_menuDrawItems(MenuBlock *object) {
                 x2_ptState.slots[object->items[index].member] != 0) {
                 x2_menuPlaceItemCursor(object, index);
                 x2_fontTrackAdvance(&object->tracks[0]);
+                x2_frame_anchor_set(menuStandbySlot(object, index) ? ZR_ANCHOR_RIGHT : anchor);
                 x2_menuDrawAnimatedBand(object->tracks[0].current_pair.x, object->tracks[0].current_pair.y);
+                x2_frame_anchor_set(anchor);
             }
         }
         x2_fontObjResetOpacity();
@@ -4154,8 +4206,13 @@ void x2_menuDrawItems(MenuBlock *object) {
             x2_menuDrawAnimatedBand(object->tracks[0].current_pair.x, object->tracks[0].current_pair.y);
         }
     } else {
+        struct FontTrack cursor = object->tracks[0];
+
+        if (menuStandbyGrid(object)) {
+            cursor.current_pair.x += menuStandbyCursorShift(object);
+        }
         x2_fontObjSetOpacity(object->tracks[3].current_pair.x);
-        x2_menuDrawTrackPanel(0x88, &object->tracks[0], &object->tracks[1], &object->tracks[2]);
+        x2_menuDrawTrackPanel(0x88, &cursor, &object->tracks[1], &object->tracks[2]);
         x2_fontObjResetOpacity();
     }
 }
