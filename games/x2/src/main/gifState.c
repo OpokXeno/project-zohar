@@ -1496,6 +1496,10 @@ void x2_gifStateDrawBreakShards(XglPacket *packet);
 static GifBreakPoint gifEffectKeptPoints[3];
 static float gifEffectFromRatio;
 static int gifEffectKept;
+/* PORT: the ratio that the shards and the last blend are drawn at, below 0 for the logic frame's own: the logic frame's
+ * picture of a screen that advances by pieces runs the effect once, deciding by the logic frame's ratio and drawing at
+ * the part of the logic frame that the picture shows (main/step_loop.h). */
+static float gifDrawRatio = -1.0f;
 
 static void gifEffectDrawAt(XglPacket *packet, float ratio) {
     static GifBreakShard shards[GIF_BREAK_SHARDS];
@@ -1548,10 +1552,10 @@ void x2_gifStateEffectDraw(XglPacket *packet) {
         hook(packet);
         return;
     }
-    x2_frame_mute(1);
+    /* The logic frame's pass: it decides by the logic frame's ratio and draws at the part shown. */
+    gifDrawRatio = gifEffectFromRatio + (gifEffectKeptStatus.ratio - gifEffectFromRatio) * shown;
     hook(packet);
-    x2_frame_mute(0);
-    gifEffectDrawAt(packet, gifEffectFromRatio + (gifEffectKeptStatus.ratio - gifEffectFromRatio) * shown);
+    gifDrawRatio = -1.0f;
 }
 
 void x2_gifStateDrawBreakShards(XglPacket *packet) {
@@ -1561,13 +1565,19 @@ void x2_gifStateDrawBreakShards(XglPacket *packet) {
     u32 *cursor;
     u32 finalAlpha;
     int faceIndex;
+    const float drawRatio = gifDrawRatio >= 0.0f ? gifDrawRatio : x2_gifStatus.ratio;
 
     /* ratio runs from 1.0 down to 0: the shards are built at 1.0 and the screen is cleared below 0.5 */
-    if (x2_gifStatus.ratio <= 0.0f) {
+    const int finished = x2_gifStatus.ratio <= 0.0f;
+
+    if (finished) {
         x2_gifStateEffectHook[0] = 0;
+    }
+    /* PORT: the logic frame that ends the effect still shows its last part until the picture reaches it. */
+    if (drawRatio <= 0.0f) {
         return;
     }
-    if (x2_gifStatus.ratio == 1.0f || x2_gifStatus.ratio < 0.5f) {
+    if (x2_gifStatus.ratio == 1.0f || drawRatio < 0.5f) {
         if (x2_gifStatus.ratio == 1.0f) {
             x2_xglRenderClearDepth();
             gifBreakPoints[0].x = x2_xglSRand() % 200 + 150;
@@ -1592,16 +1602,26 @@ void x2_gifStateDrawBreakShards(XglPacket *packet) {
                                  x2_gifStatus.effectAlphaType, x2_gifStatus.effectAlpha);
 
     for (i = 0; i < GIF_BREAK_SHARDS; i++) {
+        /* PORT: the shard keeps the logic frame's state; a picture between logic frames draws a copy moved to the
+         * part shown. */
+        GifBreakShard drawn = gifBreakShards[i];
+        const GifBreakShard *shard = &gifBreakShards[i];
+
         cursor = gifStateVertexWords;
         vertexCount = 0;
-        x2_gifBreakShardUpdate(&gifBreakShards[i], x2_gifStatus.ratio);
-        if (gifBreakShards[i].projected[0][0].f < gifBreakLeft && gifBreakShards[i].projected[1][0].f < gifBreakLeft &&
-            gifBreakShards[i].projected[2][0].f < gifBreakLeft) {
+        if (!finished) {
+            x2_gifBreakShardUpdate(&gifBreakShards[i], x2_gifStatus.ratio);
+        }
+        if (finished || drawRatio != x2_gifStatus.ratio) {
+            x2_gifBreakShardUpdate(&drawn, drawRatio);
+            shard = &drawn;
+        }
+        if (shard->projected[0][0].f < gifBreakLeft && shard->projected[1][0].f < gifBreakLeft &&
+            shard->projected[2][0].f < gifBreakLeft) {
             continue;
         }
-        if (gifBreakShards[i].projected[0][0].f >= gifBreakRight + 1.0f &&
-            gifBreakShards[i].projected[1][0].f >= gifBreakRight + 1.0f &&
-            gifBreakShards[i].projected[2][0].f >= gifBreakRight + 1.0f) {
+        if (shard->projected[0][0].f >= gifBreakRight + 1.0f && shard->projected[1][0].f >= gifBreakRight + 1.0f &&
+            shard->projected[2][0].f >= gifBreakRight + 1.0f) {
             continue;
         }
         for (j = 0; j < GIF_BREAK_VERTICES; j++) {
@@ -1610,14 +1630,14 @@ void x2_gifStateDrawBreakShards(XglPacket *packet) {
             cursor[1] = 0x80;
             cursor[2] = x2_gifBreakFaceBlueTable[faceIndex];
             cursor[3] = 0x80;
-            cursor[4] = zgs_console_to_uint((gifBreakShards[i].vertex[j][0].f + gifBreakShards[i].center[0].f) * 16.0f);
-            cursor[5] = zgs_console_to_uint((gifBreakShards[i].vertex[j][1].f + gifBreakShards[i].center[1].f) * 16.0f);
+            cursor[4] = zgs_console_to_uint((shard->vertex[j][0].f + shard->center[0].f) * 16.0f);
+            cursor[5] = zgs_console_to_uint((shard->vertex[j][1].f + shard->center[1].f) * 16.0f);
             cursor[6] = 0;
             cursor[7] = 0;
-            cursor[8] = zgs_console_to_uint((x2_gifStateOriginX + gifBreakShards[i].projected[j][0].f) * 16.0f - 8.0f);
-            cursor[9] = zgs_console_to_uint((x2_gifStateOriginY + gifBreakShards[i].projected[j][1].f) * 16.0f - 9.0f);
+            cursor[8] = zgs_console_to_uint((x2_gifStateOriginX + shard->projected[j][0].f) * 16.0f - 8.0f);
+            cursor[9] = zgs_console_to_uint((x2_gifStateOriginY + shard->projected[j][1].f) * 16.0f - 9.0f);
             /* The depth goes through a signed conversion, as in the original: a negative z wraps. */
-            cursor[10] = (u32)(int)gifBreakShards[i].projected[j][2].f + 0xFF0000;
+            cursor[10] = (u32)(int)shard->projected[j][2].f + 0xFF0000;
             cursor[11] = 0;
             cursor += GIF_COLOR_VERTEX_WORDS;
             vertexCount++;
@@ -1644,12 +1664,12 @@ void x2_gifStateDrawBreakShards(XglPacket *packet) {
     gif_break_emit_add_glow(x2_sRender.display_buffer_base, x2_sRender.vram.texture_base);
 
     /* in the second half of the effect the final blend fades in with the ratio */
-    if (!(x2_gifStatus.ratio > 0.5)) {
-        finalAlpha = zgs_console_to_uint(x2_gifStatus.ratio * 64.0f * 2.0f);
+    if (!(drawRatio > 0.5)) {
+        finalAlpha = zgs_console_to_uint(drawRatio * 64.0f * 2.0f);
     }
     gif_break_emit_blend_draw_page(x2_sRender.display_buffer_base, x2_sRender.draw_buffer_base, finalAlpha);
 
-    if (0.5f < x2_gifStatus.ratio || x2_gifStatus.subWindow[0] != 0) {
+    if (!finished && (0.5f < x2_gifStatus.ratio || x2_gifStatus.subWindow[0] != 0)) {
         x2_gifStatus.ratio -= x2_gifStatus.ratioStep;
     }
 }

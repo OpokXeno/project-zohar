@@ -2051,11 +2051,11 @@ int x2_MenuFileMain(int entryMode) {
         }
         x2_XenoActorSetFlagAll(2);
         x2_bgLayerClearAllFlags();
-        x2_StepLoopQueueDraw(x2_saveScreenDrawCallback);
+        x2_xglCallbackQueueAdd(x2_saveScreenDrawCallback);
         x2_XenoActorDoit();
         x2_XenoActorDisp();
         x2_xglTickAdvance();
-        x2_StepLoopDrawLogic(x2_saveScreenDrawCallback);
+        x2_StepLoopShownForPicture();
         x2_StepLoopFrameEnd();
     }
     x2_StepLoopLeave();
@@ -2787,11 +2787,11 @@ void x2_configScreenRun(void) {
         done = x2_configScreenUpdate();
         x2_XenoActorSetFlagAll(2);
         x2_bgLayerClearAllFlags();
-        x2_StepLoopQueueDraw(x2_configScreenDraw);
+        x2_xglCallbackQueueAdd(x2_configScreenDraw);
         x2_XenoActorDoit();
         x2_XenoActorDisp();
         x2_xglTickAdvance();
-        x2_StepLoopDrawLogic(x2_configScreenDraw);
+        x2_StepLoopShownForPicture();
         x2_StepLoopFrameEnd();
     }
     x2_StepLoopLeave();

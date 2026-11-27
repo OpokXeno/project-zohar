@@ -14,11 +14,10 @@
  * every value is drawn as the logic frame left it, so the screens draw as they always did.
  *
  * The draws of these screens change state as they draw (the eases of panels and cursors, the reveal
- * of a message, counters): in a loop of pieces the screen's draws of a logic frame run once for that
- * alone, muted, with the logic frame's values (x2_StepLoopDrawMuted, x2_StepLoopDrawLogic), and every
- * picture is drawn by a pass that changes nothing, as a draw run does (x2_StepLoopDrawShown,
- * x2_StepLoopQueueDraw), with the values that the logic frame moved at the part of it that the picture
- * shows.
+ * of a message, counters). As in Episode I, the logic frame's picture runs them for real, once, with
+ * the values that the picture shows in (x2_StepLoopShownForPicture); code in them that decides the
+ * game's state reads the logic frame's own values (x2_StepShownLogicalRead). The draw runs that follow
+ * draw with them again and change nothing.
  *
  *     for (;;) {
  *         if (!x2_StepLoopFrameBegin()) {
@@ -28,9 +27,9 @@
  *             continue;
  *         }
  *         the logic frame
- *         x2_StepLoopQueueDraw(the screen's draw callback);
+ *         x2_xglCallbackQueueAdd(the screen's draw callback);
  *         the actors' update and draw, the tick
- *         x2_StepLoopDrawLogic(the screen's draw callback);
+ *         x2_StepLoopShownForPicture();
  *         x2_StepLoopFrameEnd();
  *     }
  *     x2_StepLoopLeave();
@@ -60,17 +59,10 @@ void x2_StepLoopFinish(void (*drawAgain)(void));
 /* A loop of whole logic frames runs inside the logic frame of such a loop (a page with a loop of its
  * own, x2_xglSleep): nothing is noted until the loop's next frame. */
 void x2_StepLoopWhole(void);
-/* Runs a pass of the screen's draws only for what it changes in the game's state: it draws nothing. */
-void x2_StepLoopDrawMuted(void (*pass)(void));
-/* Runs a pass of the screen's draws only for its picture: as a draw run, it changes nothing. */
-void x2_StepLoopDrawShown(void (*pass)(void));
-/* Queues the screen's draw callback for the render step (x2_xglCallbackQueueAdd): in a loop of pieces
- * the callback draws the logic frame's picture as a pass that changes nothing. */
-void x2_StepLoopQueueDraw(void (*draw)(void));
-/* In a loop of pieces, after the logic frame: the screen's draw callback once for what it changes, with
- * the logic frame's values, where the render step ran it; the values shown are put in again for the
- * picture. Nothing at the original rate, where the render step runs the callback whole. */
-void x2_StepLoopDrawLogic(void (*draw)(void));
+/* After the logic frame, before its picture: puts in the values that the picture shows, for the draw
+ * callback that the render step runs. Nothing at the original rate, where every value is the logic
+ * frame's. */
+void x2_StepLoopShownForPicture(void);
 
 /*
  * Shown values. A value that a logic frame moves is noted with its value before the move
@@ -102,6 +94,9 @@ void x2_StepShownMoved(void *field, int kind, const void *before);
 /* In the draws of a picture, before the logic frame moves a value again: gives it its logic
  * frame's value, which the move starts from. */
 void x2_StepShownLogical(void *field);
+/* The logic frame's own value of a field (into out, of the same kind), whether or not a value shown is
+ * in it: for the code of a pass that decides by it while the picture's values are in. */
+void x2_StepShownLogicalRead(const void *field, int kind, void *out);
 /* In a draw run: writes again the value shown of a value that the logic frame moved (the draw
  * code that moved it runs again and moves nothing). */
 void x2_StepShownAgain(void *field);

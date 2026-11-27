@@ -205,6 +205,21 @@ void x2_StepShownLogical(void *field) {
     value->put = 0;
 }
 
+void x2_StepShownLogicalRead(const void *field, int kind, void *out) {
+    const StepShownValue *value = stepShownPutIn ? stepShownFind(field) : 0;
+
+    if (value != 0 && value->put && stepShownHolds(value, (const StepShownLanes *)&value->shown)) {
+        stepShownWrite(out, kind, (const StepShownLanes *)&value->to);
+        return;
+    }
+    {
+        StepShownLanes now;
+
+        stepShownRead(field, kind, &now);
+        stepShownWrite(out, kind, &now);
+    }
+}
+
 void x2_StepShownAgain(void *field) {
     StepShownValue *value;
 
@@ -355,47 +370,15 @@ void x2_StepLoopDrawRun(void (*draw)(void)) {
     x2_StepLoopDrawRunEnd();
 }
 
-/* The draws of the screen that the logic frame's picture draws in the render step (x2_StepLoopQueueDraw). */
-static void (*stepLoopQueued)(void);
-
-void x2_StepLoopDrawMuted(void (*pass)(void)) {
-    x2_frame_mute(1);
-    pass();
-    /* The text that the pass queued and did not draw. */
-    x2_xglFontFlush();
-    x2_frame_mute(0);
-}
-
-void x2_StepLoopDrawShown(void (*pass)(void)) {
-    const int run = x2_StepDrawRun;
-
-    x2_StepDrawRun = 1;
-    pass();
-    x2_StepDrawRun = run;
-}
-
-static void stepLoopQueuedShown(void) {
-    if (stepLoopQueued != 0) {
-        x2_StepLoopDrawShown(stepLoopQueued);
-    }
-}
-
-void x2_StepLoopQueueDraw(void (*draw)(void)) {
-    if (!x2_StepShownNoting() || x2_StepDrawRun) {
-        x2_xglCallbackQueueAdd(draw);
-        return;
-    }
-    stepLoopQueued = draw;
-    x2_xglCallbackQueueAdd(stepLoopQueuedShown);
-}
-
-void x2_StepLoopDrawLogic(void (*draw)(void)) {
+void x2_StepLoopShownForPicture(void) {
     if (!x2_StepShownNoting()) {
         return;
     }
-    x2_StepShownTake();
-    x2_StepLoopDrawMuted(draw);
-    x2_StepShownPut(x2_StepShown);
+    /* The values may be in already (a screen whose own draws ran before, the menu's rings): putting them in
+     * twice would leave them unknown to the frame's end, which gives the logic frame's values back. */
+    if (!x2_StepShownIn()) {
+        x2_StepShownPut(x2_StepShown);
+    }
 }
 
 void x2_StepLoopWhole(void) {

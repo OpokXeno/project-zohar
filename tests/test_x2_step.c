@@ -1249,8 +1249,8 @@ static void test_screen_values(void) {
     x2_StepLoopLeave();
 }
 
-/* The draws of a screen that advances by pieces: once per logic frame for what they change, muted, and for the picture
- * as a draw run; at the original rate the render step runs them whole. */
+/* The draws of a screen that advances by pieces: the logic frame's picture runs them once, for real, with the values
+ * shown in; at the original rate the render step runs them whole with the logic frame's values. */
 static int screen_draws;
 static int screen_draw_runs;
 
@@ -1264,28 +1264,27 @@ static void screen_draw(void) {
 void x2_buffer_reset(void);
 
 static void test_screen_draws(void) {
-    /* The font queue that the muted draws empty. */
     x2_buffer_reset();
     zstep_set_rates(30000, 120000);
     x2_xglStepLoopWhole(0);
     next_tick();
     x2_StepLoopFrameBegin();
     screen_draws = screen_draw_runs = 0;
-    x2_StepLoopQueueDraw(screen_draw);
-    x2_StepLoopDrawLogic(screen_draw);
-    check(screen_draws == 1 && screen_draw_runs == 0, "screens: the logic frame's draws run once for what they change");
+    x2_xglCallbackQueueAdd(screen_draw);
+    x2_StepLoopShownForPicture();
+    check(screen_draws == 0 && x2_StepShownIn(), "screens: the logic frame's picture puts the values shown in");
     x2_xglCallbackQueueRun();
-    check(screen_draws == 2 && screen_draw_runs == 1, "screens: the logic frame's picture is drawn as a draw run");
+    check(screen_draws == 1 && screen_draw_runs == 0, "screens: the logic frame's picture runs the draws once, for real");
     x2_StepLoopLeave();
     zstep_set_rates(30000, 30000);
     x2_xglStepLoopWhole(0);
     x2_xglStepRound();
     x2_StepLoopFrameBegin();
     screen_draws = screen_draw_runs = 0;
-    x2_StepLoopQueueDraw(screen_draw);
-    x2_StepLoopDrawLogic(screen_draw);
+    x2_xglCallbackQueueAdd(screen_draw);
+    x2_StepLoopShownForPicture();
     x2_xglCallbackQueueRun();
-    check(screen_draws == 1 && screen_draw_runs == 0, "screens: the original rate draws once, whole");
+    check(screen_draws == 1 && screen_draw_runs == 0 && !x2_StepShownIn(), "screens: the original rate draws once, whole");
     x2_StepLoopLeave();
 }
 

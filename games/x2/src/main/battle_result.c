@@ -585,11 +585,11 @@ void x2_battleResultScene(int mode) {
 
             x2_XenoActorSetFlagAll(2);
             x2_bgLayerClearAllFlags();
-            x2_StepLoopQueueDraw(x2_battleResultDrawCallback);
+            x2_xglCallbackQueueAdd(x2_battleResultDrawCallback);
             x2_XenoActorDoit();
             x2_XenoActorDisp();
             x2_xglTickAdvance();
-            x2_StepLoopDrawLogic(x2_battleResultDrawCallback);
+            x2_StepLoopShownForPicture();
             x2_StepLoopFrameEnd();
         }
 
@@ -605,11 +605,11 @@ void x2_battleResultScene(int mode) {
                 }
                 x2_XenoActorSetFlagAll(2);
                 x2_bgLayerClearAllFlags();
-                x2_StepLoopQueueDraw(x2_battleResultDrawCallback);
+                x2_xglCallbackQueueAdd(x2_battleResultDrawCallback);
                 x2_XenoActorDoit();
                 x2_XenoActorDisp();
                 x2_xglTickAdvance();
-                x2_StepLoopDrawLogic(x2_battleResultDrawCallback);
+                x2_StepLoopShownForPicture();
                 x2_StepLoopFrameEnd();
             }
         }

@@ -1494,10 +1494,6 @@ extern const float x2_menuModelRowHeight;
 extern const float x2_menuModelRowStep;
 extern const float x2_menuModelBaseY;
 
-/* PORT: the menu's models are not drawn while a pass of the menu's draws runs only for what it changes
- * (menuSceneDrawMuted). */
-static int menuModelMuted;
-
 void x2_menuModelDraw(int index, float tx, float ty, float tz, float rotX, float rotY, float scale, int hasTransform) {
     void *txyBlock;
     void *modelId;
@@ -1521,9 +1517,6 @@ void x2_menuModelDraw(int index, float tx, float ty, float tz, float rotX, float
         menuModelDrawVector.w = 1.0f;
         x2_xglMatrixStackScale(&menuModelDrawVector);
         x2_xglMatrixStackSave(menuModelDrawMatrix);
-    }
-    if (menuModelMuted) {
-        return;
     }
     x2_nmlModelSetDrawMatrix(menuModelDrawMatrix);
     txyBlock = menuSkillModelTxyBuffers[index];
@@ -1561,9 +1554,6 @@ void x2_menuModelDrawRotated(int index, float tx, float ty, float tz, float rotX
         x2_xglMatrixStackScale(menuModelRotatedVector);
         x2_xglMatrixStackSave(menuModelRotatedMatrix[0]);
     }
-    if (menuModelMuted) {
-        return;
-    }
     x2_nmlModelSetDrawMatrix(menuModelRotatedMatrix[0]);
     txyBlock = menuSkillModelTxyBuffers[index];
     if (txyBlock != 0) {
@@ -1585,13 +1575,6 @@ extern float x2_selectionRingOpacity;
 /* PORT: the tick that the logic frame's draw of the rings read. */
 static int menuRingTick;
 
-/* PORT: a pass of the rings' draw for the logic frame's picture only (menuSceneDrawShown): it changes nothing, as a
- * draw run does, and its models step their own animation once per logic frame, as the logic frame's draw does. */
-static int menuSceneShownPass;
-
-static int menuSceneShownOnly(void) {
-    return x2_StepDrawRun || menuSceneShownPass;
-}
 
 /* PORT: the rings' tilt and column turns that the draw of a logic frame showed, for the logic frame and the one
  * before it, and the opacity of the two party models (main/step_loop.h). A picture between two logic frames shows
@@ -1625,7 +1608,7 @@ static void menuRingFormShown(float *tilt, float column[4]) {
     const MenuRingForm *now = &menuRingForms[1];
     int i;
 
-    if (!menuSceneShownOnly()) {
+    if (!x2_StepDrawRun) {
         menuRingFormKeep(menuRingForms);
         menuRingForms[1].tilt = menuRingTilt;
         for (i = 0; i < 4; i++) {
@@ -1653,7 +1636,7 @@ static void menuRingFormShown(float *tilt, float column[4]) {
 }
 
 static float menuRingOpacityShown(void) {
-    if (!menuSceneShownOnly()) {
+    if (!x2_StepDrawRun) {
         menuRingFormKeep(menuRingOpacities);
         menuRingOpacities[1].opacity = x2_selectionRingOpacity;
     }
@@ -1710,7 +1693,7 @@ void x2_menuSelectionRingDraw(int mode) {
         /* PORT: a draw run of the menu (main/step_loop.h) turns the rings by the logic frame's tick, which the
          * loop has advanced since, and a picture between two logic frames shows the rings' turn and pulse
          * on their way from the tick before. */
-        if (!menuSceneShownOnly()) {
+        if (!x2_StepDrawRun) {
             menuRingTick = x2_xglTickGet();
         }
         tick = menuRingTick;
@@ -1789,7 +1772,7 @@ void x2_menuSelectionRingDraw(int mode) {
             }
         }
         /* PORT: the rings' tilt and turns move once per logic frame; a draw run moves nothing. */
-        if (menuSceneShownOnly()) {
+        if (x2_StepDrawRun) {
             goto ringsMoved;
         }
         f21 = menuRingTilt;
@@ -1818,11 +1801,16 @@ void x2_menuSelectionRingDraw(int mode) {
     }
     /* PORT: the opacity of the two party models eases once per logic frame and is shown on its way
      * between two logic frames. */
-    if (!menuSceneShownOnly()) {
+    if (!x2_StepDrawRun) {
+        u8 slotFlags, slotFlag;
+
+        /* The logic frame's own state of the slot: the picture's values may be in (main/step_loop.h). */
+        x2_StepShownLogicalRead(&menuSlots[7].flags, X2_STEP_SHOWN_BYTE_HELD, &slotFlags);
+        x2_StepShownLogicalRead(&menuSlots[7].flag, X2_STEP_SHOWN_BYTE_HELD, &slotFlag);
         if (menuSkillModelLoadTally[0] != 3 || menuSkillModelLoadTally[1] != menuSkillModelLoadTally[0]) {
             x2_selectionRingOpacity = 0.0f;
         }
-        if (!(mainMenuBlock.flags & 2) && (menuSlots[7].flags & CONTROL_SLOT_FLAG_ACTIVE) && menuSlots[7].flag == 0 &&
+        if (!(mainMenuBlock.flags & 2) && (slotFlags & CONTROL_SLOT_FLAG_ACTIVE) && slotFlag == 0 &&
             ((mainMenuBlock.layout < 2U) || mainMenuBlock.layout == 5 || mainMenuBlock.layout == 6)) {
             x2_selectionRingOpacity = x2_selectionRingOpacity + (1.0f - x2_selectionRingOpacity) * 0.08f;
         } else {
@@ -2373,40 +2361,87 @@ void x2_menuDrawPartyPage(ControlSlot *slot) {
 
 /* Runs the slot's callback (its first word) when the slot's category is nonzero, flushes the font, then fades the
    screen by the slot's flag and value when the category is 2. */
+/* The page category of a slot (0 none, 1 drawn, 2 drawn through the work page), from its state. */
+static unsigned int menuSlotCategory(u8 flags, u8 flag, unsigned short value) {
+    if ((flags & CONTROL_SLOT_FLAG_ACTIVE) == 0) {
+        return 0;
+    }
+    switch (flag) {
+    case 1:
+    case 2: return value < 129 ? 2 : 0;
+    case 3:
+    case 4: return value < 129 ? 2 : 1;
+    default: return 1;
+    }
+}
+
+/* Runs a page's code as the logic frame's pass: the code decides by the slots, so they hold the logic frame's own
+ * values while it runs, and the picture's values again after it (main/step_loop.h). */
+static void menuSlotRunLogical(int index) {
+    int i;
+
+    if (x2_StepDrawRun || !x2_StepShownIn()) {
+        menuSlots[index].callback(&menuSlots[index]);
+        return;
+    }
+    for (i = 0; i < 11; i++) {
+        x2_StepShownLogical(&menuSlots[i].value);
+        x2_StepShownLogical(&menuSlots[i].flag);
+        x2_StepShownLogical(&menuSlots[i].flags);
+    }
+    menuSlots[index].callback(&menuSlots[index]);
+    for (i = 0; i < 11; i++) {
+        x2_StepShownAgain(&menuSlots[i].value);
+        x2_StepShownAgain(&menuSlots[i].flag);
+        x2_StepShownAgain(&menuSlots[i].flags);
+    }
+}
+
 void x2_menuSlotDraw(int index) {
-    int slotFlag;
     unsigned int category;
+    unsigned int logical;
     int value;
     int fade;
+    u8 flagsL, flagL;
+    unsigned short valueL;
 
     if (menuSlots[index].callback == 0) {
         return;
     }
-    if ((menuSlots[index].flags & CONTROL_SLOT_FLAG_ACTIVE) == 0) {
-        return;
-    }
-    slotFlag = menuSlots[index].flag;
-    switch (slotFlag) {
-    case 1:
-    case 2: category = menuSlots[index].value < 129 ? 2 : 0; break;
-    case 3:
-    case 4:
-        category = 1;
-        if (menuSlots[index].value < 129) {
-            category = 2;
-        } else {
-            category = 1;
+    category = menuSlotCategory(menuSlots[index].flags, menuSlots[index].flag, menuSlots[index].value);
+    /* PORT: the page's code draws and advances its own state as it draws. The picture's draws go by
+     * the slot as the picture shows it, the page's state by the slot as the logic frame left it
+     * (main/step_loop.h): a page that the logic frame runs and the picture does not show yet (or no
+     * more) runs without drawing, and a page that the picture still shows and the logic frame no
+     * longer runs draws without changing anything. */
+    x2_StepShownLogicalRead(&menuSlots[index].flags, X2_STEP_SHOWN_BYTE_HELD, &flagsL);
+    x2_StepShownLogicalRead(&menuSlots[index].flag, X2_STEP_SHOWN_BYTE_HELD, &flagL);
+    x2_StepShownLogicalRead(&menuSlots[index].value, X2_STEP_SHOWN_USHORT, &valueL);
+    logical = x2_StepDrawRun ? category : menuSlotCategory(flagsL, flagL, valueL);
+    if (category == 0) {
+        if (logical != 0) {
+            x2_frame_mute(1);
+            menuSlotRunLogical(index);
+            x2_xglFontFlush();
+            x2_frame_mute(0);
         }
-        break;
-    default: category = 1; break;
+        return;
     }
     if (category == 2) {
         x2_grSetFrameBase();
         x2_grResetRenderState();
     }
     x2_fontObjResetAndBuild();
-    if (category != 0) {
-        menuSlots[index].callback(&menuSlots[index]);
+    if (logical != 0) {
+        menuSlotRunLogical(index);
+    } else {
+        {
+            const int run = x2_StepDrawRun;
+
+            x2_StepDrawRun = 1;
+            menuSlots[index].callback(&menuSlots[index]);
+            x2_StepDrawRun = run;
+        }
     }
     x2_xglFontFlush();
     if (category != 2) {
@@ -4545,21 +4580,11 @@ void x2_menuSceneExit(void) {
 
 /*
  * PORT: the menu between two logic frames (main/step_loop.h). The draws of the rings and of the pages change state as
- * they draw (the eases of the panels and cursors, the reveal of the help text, the turns of the rings): in a screen
- * that advances by pieces they run once per logic frame for that alone, muted, with the logic frame's values, and
- * the pictures are drawn by passes that change nothing, as a draw run does (x2_StepDrawRun), with the values that the
- * logic frame moved shown at the part of it that the picture shows.
+ * they draw (the eases of the panels and cursors, the reveal of the help text, the turns of the rings): the logic
+ * frame's picture runs them for real with the values that the picture shows in, the code that decides reading the
+ * logic frame's values, and the draw runs between logic frames draw with them again and change nothing
+ * (x2_StepDrawRun).
  */
-static void menuSceneRingDraw(void) {
-    x2_menuSelectionRingDraw(x2_menuTutorialToggleFlags & 1);
-}
-
-static void menuSceneDrawMuted(void (*pass)(void)) {
-    menuModelMuted = 1;
-    x2_StepLoopDrawMuted(pass);
-    menuModelMuted = 0;
-}
-
 /* A frame of the menu without the start of a logic frame: the menu's draws as the logic frame left them: the skill
  * board's rings, the pages and the backdrop's layers from the copies that the logic frame's draw of them kept. */
 static void menuSceneDrawRun(void) {
@@ -4824,26 +4849,20 @@ int x2_menuSceneRunLoop(void) {
         x2_XenoActorSetFlagAll(2);
         x2_bgLayerClearAllFlags();
         if (x2_StepShownNoting()) {
-            /* PORT: the rings' draw changes state as it draws: it runs once for that with the logic frame's
-             * values, and the picture shows what the logic frame moved at the part of it that it shows. */
-            menuSceneDrawMuted(menuSceneRingDraw);
+            /* PORT: the rings' draw runs for real with the values that the picture shows in (main/step_loop.h). */
             x2_StepShownPut(x2_StepShown);
-            menuSceneShownPass = 1;
-            menuSceneRingDraw();
-            menuSceneShownPass = 0;
-        } else {
-            x2_menuSelectionRingDraw(x2_menuTutorialToggleFlags & 1);
         }
+        x2_menuSelectionRingDraw(x2_menuTutorialToggleFlags & 1);
         if ((x2_gameWork.control & 0x10000000) == 0) {
-            x2_StepLoopQueueDraw(x2_menuSceneDraw);
+            x2_xglCallbackQueueAdd(x2_menuSceneDraw);
             x2_XenoActorDoit();
             x2_XenoActorDisp();
         }
         x2_xglTickAdvance();
         if ((x2_gameWork.control & 0x10000000) == 0) {
-            /* PORT: the pages' draws change state as they draw (eases, reveals): in a loop of pieces they run once
-             * for that, where the render step ran them, with the logic frame's values (main/step_loop.h). */
-            x2_StepLoopDrawLogic(x2_menuSceneDraw);
+            /* PORT: the pages' draws run in the render step with the values that the picture shows in, and decide
+             * by the logic frame's (main/step_loop.h). */
+            x2_StepLoopShownForPicture();
         }
         x2_StepLoopFrameEnd();
     }
