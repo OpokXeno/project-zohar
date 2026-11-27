@@ -2331,7 +2331,8 @@ void x2_menuDrawPartyPage(ControlSlot *slot) {
         x2_textDrawGlyphString(extraPanelTrack.current_pair.x + 0x16, 0x15D, x2_menuMainTxdEntry(x2_menuExtraPageIndex + 0xB),
                             (((u64)0x3F800000 << 0x10) | 0x8054) << 0x10 | 0x200B);
     }
-    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
+    /* PORT: the standby room's box and its members sit over the extra page's panel: at the same edge of a wider
+     * picture. */
     if ((unsigned int)(mainMenuBlock.layout - 5) < 2U) {
         /* the word at 0x14 is scaled_pair.y of the track; the menu reads it as the border step */
         step = extraPanelTrack.scaled_pair.y;
@@ -2357,6 +2358,7 @@ void x2_menuDrawPartyPage(ControlSlot *slot) {
             }
         }
     }
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* Runs the slot's callback (its first word) when the slot's category is nonzero, flushes the font, then fades the
