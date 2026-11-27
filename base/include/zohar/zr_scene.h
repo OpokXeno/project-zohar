@@ -674,21 +674,23 @@ int zr_scene_lighting(ZrContext *c);
 
 /* ---- Texture levels and anisotropy (video.mipmaps, video.anisotropy) ----
  *
- * ZR_MIPMAPS_ORIGINAL: the scene's textures have the levels the game stored and draw them as the
- * game's materials ask, with the level the original's rasteriser chose (ZrGpuTextureLevels); the
- * others have none. ZR_MIPMAPS_SCENERY: the textures of the map's own surfaces (the items of no
- * object, ZrDrawItem.owner 0, as themselves or in their depth pass) that the scene draws with
- * linear filtering and whose materials have no levels of the game's own get levels made by
- * zr_texture_levels_generate at their first draw, and their draws take the card's own level
- * (ZR_GPU_LEVELS_CARD): level 0 exactly as the original samples it wherever the texture is drawn at
- * more than half its size, smaller levels where it is drawn smaller, which follows the internal
- * resolution. Everything else is drawn as with ZR_MIPMAPS_ORIGINAL: the characters, their
- * equipment and the objects, the materials with the game's levels, the projected textures and the
- * draws with nearest filtering, the 2D draws, the effects, the captures of the picture and the
- * images written while the game runs. Anisotropy (1 none, 2, 4, 8 or 16): the same scenery draws
- * take that many samples along the direction a surface recedes in, where the texture is drawn at
- * less than half its size, from whatever levels it has (with ZR_MIPMAPS_ORIGINAL its single
- * level); every other draw is unchanged. Both apply at the next frame. */
+ * ZR_MIPMAPS_ORIGINAL with anisotropy 1: the scene's textures have the levels the game stored and
+ * draw them as the game's materials ask, with the level the original's rasteriser chose
+ * (ZrGpuTextureLevels); the others have none. The scenery is the map's own surfaces (the items of
+ * no object, ZrDrawItem.owner 0, as themselves or in their depth pass) that the scene draws with
+ * linear filtering. ZR_MIPMAPS_SCENERY, or an anisotropy above 1, draws the scenery with the card's
+ * own level (ZR_GPU_LEVELS_CARD): level 0 exactly as the original samples it wherever the texture
+ * is drawn at more than half its size, smaller levels where it is drawn smaller, which follows the
+ * internal resolution. A material with the game's levels (Episode II's ground, roads and walls)
+ * takes the card's choice of them in place of the original's, which chose by distance alone.
+ * ZR_MIPMAPS_SCENERY also gives levels made by zr_texture_levels_generate, at their first draw, to
+ * the scenery textures without levels of the game's. Anisotropy (1 none, 2, 4, 8 or 16): the
+ * scenery draws take that many samples along the direction a surface recedes in, where the texture
+ * is drawn at less than half its size, from whatever levels it has (without the game's or made
+ * ones, its single level). Everything else is drawn as the original: the characters, their
+ * equipment and the objects, the projected textures and the draws with nearest filtering, the 2D
+ * draws, the effects, the captures of the picture and the images written while the game runs.
+ * Both apply at the next frame. */
 enum { ZR_MIPMAPS_ORIGINAL = 0, ZR_MIPMAPS_SCENERY = 1, ZR_MIPMAPS_COUNT = 2 };
 void zr_scene_set_mipmaps(ZrContext *c, int mode);
 int zr_scene_mipmaps(ZrContext *c);

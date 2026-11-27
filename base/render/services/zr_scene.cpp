@@ -3160,19 +3160,20 @@ void give_levels(ZrTextureSet *set, uint32_t index, int alpha_reference) {
 
 /* Whether a run is scenery that video.mipmaps "scenery" and video.anisotropy act on: a surface of the
  * map (an item of no object, in the picture as itself or in its depth pass, with its material's own
- * texture), drawn with linear filtering, whose material has no levels of the game's own. The
- * characters, their equipment, the objects, the projected textures and the materials with the game's
- * levels are drawn as the original. */
+ * texture), drawn with linear filtering. A material with levels of the game's own (Episode II's ground,
+ * roads and walls) is scenery too: it keeps its levels and takes the card's choice of them in place of
+ * the original's, which chose by distance alone and drew the far ground as blurred at every resolution.
+ * The characters, their equipment, the objects and the projected textures are drawn as the original. */
 bool scenery_run(const ZrDrawItem &item, ZrTextureSet *set, const PreparedRun &pr) {
     return item.owner == 0 && (item.role == ZR_ROLE_MAIN || item.role == ZR_ROLE_DEPTH_PREPASS) &&
-           !(item.flags & ZR_ITEM_STATE_TEXTURE) && pr.linear && pr.levels.mode == ZR_GPU_LEVELS_NONE && set &&
-           pr.image_index < set->images.size();
+           !(item.flags & ZR_ITEM_STATE_TEXTURE) && pr.linear && set && pr.image_index < set->images.size();
 }
 
 /* The levels of a run's draw (zr_frame_scene_texture_levels): the original's, with the view's factor on
  * q, or for scenery (scenery_run) under video.mipmaps "scenery" or video.anisotropy the card's own, which
  * keeps level 0 as the original samples it wherever the texture is not drawn at less than half its size
- * (ZR_GPU_LEVELS_CARD). */
+ * (ZR_GPU_LEVELS_CARD). A texture with the game's levels uses those; under "scenery" the others get
+ * levels made (give_levels, which leaves an image with stored levels as it is). */
 ZrGpuTextureLevels levels_for_run(const Scene &scene, const ZrDrawItem &item, ZrTextureSet *set, const PreparedRun &pr) {
     ZrGpuTextureLevels levels = pr.levels;
     const bool scenery = scene.mipmaps == ZR_MIPMAPS_SCENERY;
