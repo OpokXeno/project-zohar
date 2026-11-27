@@ -714,8 +714,11 @@ int main(int argc, char **argv) {
             ZTEST_CHECK(near(4, 4, 108, 0, 147, 3));
         }
         /* A long thin quad, 64 texels across 64 pixels and 64 texels down 4 pixels: without anisotropy
-         * the card takes the level of the shorter side (4), with 16 samples the level of the longer (0). */
-        for (int anisotropy : {0, 16}) {
+         * the card takes the level of the shorter side (4), with 16 samples the level of the longer (0).
+         * Each count between takes a level between, so each draws differently from none (a mask once
+         * dropped 2x, 4x and 8x to none). */
+        int none_red = -1, last_red = 256;
+        for (int anisotropy : {0, 2, 4, 8, 16}) {
             begin(0, 0, 0, 0);
             std::vector<ZrGpuVertex> v;
             quad(v, 0, 0, 64, 4, 0, 128, 128, 128, 128);
@@ -728,10 +731,16 @@ int main(int argc, char **argv) {
             draw(base_desc(), v, tex, &params, ZR_SAMPLER_LINEAR);
             read();
             const uint8_t *p = &pixels[(2 * W + 32) * 4];
-            if (anisotropy == 0)
+            if (anisotropy == 0) {
                 ZTEST_CHECK(p[0] >= 36 * 3);
-            else
+                none_red = p[0];
+            } else {
+                ZTEST_CHECK(p[0] < none_red);
+                ZTEST_CHECK(p[0] <= last_red);
+            }
+            if (anisotropy == 16)
                 ZTEST_CHECK(p[0] <= 36 * 2);
+            last_red = p[0];
         }
         /* Where the texture is drawn at more than half its size the card's level takes level 0 exactly as a
          * draw without levels does, with anisotropy or without: a checker whose smaller levels are grey,

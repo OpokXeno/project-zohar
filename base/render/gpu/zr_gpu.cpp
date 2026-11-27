@@ -547,9 +547,15 @@ void grow_buffer(ZrGpuDevice *d, WGPUBuffer *buffer, uint64_t *capacity, uint64_
     *capacity = size;
 }
 
+/* A set of sampler bits held to the samplers there are. kSamplerCount is no power of two, so a mask
+ * would drop the anisotropy bits (2x, 4x and 8x once drew as none). */
+int sampler_index(int sampler) {
+    return std::clamp(sampler, 0, kSamplerCount - 1);
+}
+
 /* The sampler of a set of sampler bits (ZR_SAMPLER_ and the device's own), made at its first use. */
 WGPUSampler sampler_of(ZrGpuDevice *d, int i) {
-    i = std::clamp(i, 0, kSamplerCount - 1);
+    i = sampler_index(i);
     if (d->samplers[i])
         return d->samplers[i];
     WGPUSamplerDescriptor sd = WGPU_SAMPLER_DESCRIPTOR_INIT;
@@ -593,7 +599,7 @@ WGPUBindGroup make_texture_group(ZrGpuDevice *d, ZrGpuTexture *t, int sampler, Z
 }
 
 WGPUBindGroup texture_group(ZrGpuDevice *d, ZrGpuTexture *t, int sampler) {
-    sampler &= kSamplerCount - 1;
+    sampler = sampler_index(sampler);
     if (!t->bind_groups[sampler])
         t->bind_groups[sampler] = make_texture_group(d, t, sampler, d->white ? d->white : t, 0);
     return t->bind_groups[sampler];
@@ -603,8 +609,8 @@ WGPUBindGroup texture_group(ZrGpuDevice *d, ZrGpuTexture *t, int sampler) {
  * by the pair until either texture is destroyed. */
 WGPUBindGroup texture_pair_group(ZrGpuDevice *d, ZrGpuTexture *t, int sampler, ZrGpuTexture *second,
                                  int second_sampler) {
-    sampler &= kSamplerCount - 1;
-    second_sampler &= kSamplerCount - 1;
+    sampler = sampler_index(sampler);
+    second_sampler = sampler_index(second_sampler);
     if (!second)
         return texture_group(d, t, sampler);
     const TexturePair key = {t, second, static_cast<uint8_t>(sampler), static_cast<uint8_t>(second_sampler)};
