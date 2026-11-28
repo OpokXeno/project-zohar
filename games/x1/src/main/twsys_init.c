@@ -8,6 +8,7 @@
 #include "main/twsys_init.h"
 #include "twsys_init.h"
 #include "main/xgl_sound.h"
+#include "x1_release.h"
 #include "main/step_loop.h"
 #include "x1_script_mem.h"
 #include "x1_text.h"
@@ -720,11 +721,13 @@ void x1_WIN_initCF(TComponent *window) {
 /* Configures a scene-message text window's line pitch, layout offset, line
  * count and on-screen size. */
 void x1_WIN_initScene(TComponent *window) {
-    window->line_pitch = TWIN_SCENE_LINE_PITCH;
+    const int japanese = x1_release_is_japanese();
+
+    window->line_pitch = japanese ? TWIN_SCENE_LINE_PITCH_JAPAN : TWIN_SCENE_LINE_PITCH;
     window->layout_offset = TWIN_SCENE_LAYOUT_OFFSET;
     window->line_count = TWIN_LINE_COUNT;
     window->pixelWidth = TWIN_SCENE_WIDTH;
-    window->pixelHeight = TWIN_SCENE_HEIGHT;
+    window->pixelHeight = japanese ? TWIN_SCENE_HEIGHT_JAPAN : TWIN_SCENE_HEIGHT;
 }
 
 /*
@@ -1326,7 +1329,7 @@ void x1_TWIN_drawScene2(TComponent *window) {
             body->label.textLines = window->lineBufferPointers;
             body->label.lineCount = window->line_count;
             body->label.lineWidths = window->lineWidths;
-            body->label.linePitch = 26;
+            body->label.linePitch = x1_release_is_japanese() ? TWIN_SCENE_LINE_PITCH_JAPAN : TWIN_SCENE_LINE_PITCH;
             body->label.textStyle = x1_twinLabelStyleControl;
             widget->flags |= EW_FLAG_VISIBLE;
         }

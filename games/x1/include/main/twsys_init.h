@@ -79,6 +79,9 @@ enum {
 #define TWIN_SCENE_LAYOUT_OFFSET 0x30
 #define TWIN_SCENE_WIDTH 0x1E0
 #define TWIN_SCENE_HEIGHT 0x56
+/* The scene window of the Japanese release: lines 34 pixels apart, for its glyphs of 24 rows. */
+#define TWIN_SCENE_LINE_PITCH_JAPAN 0x22
+#define TWIN_SCENE_HEIGHT_JAPAN 0x66
 #define TWIN_SCENE_Y 324.0f /* screen row TWIN_initScene places the scene window at */
 
 /* Widget slots of a text window (TWIN_create2). */
