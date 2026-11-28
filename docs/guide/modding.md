@@ -96,10 +96,6 @@ zmod pack --game x1 my-mod
 
 writes the mod as one file, `better-ground.zpk` beside the folder (or the path given after the folder), its `mod.toml` included. The program mounts the pack exactly as it mounts the folder.
 
-## What may be shared
-
-The project ships no game data, and a mod made from a user's data holds that data: an edited picture is still mostly the game's picture, an edited member is still the game's file. Such a mod is for the user's own machine. A mod can be given to others when everything it holds is its author's own work: pictures drawn from nothing, new text tables, glyph patches. For changes to the game's own files, share a recipe that each user runs on their own data (below), or the instructions to make the same edit.
-
 ## Translations: recipes
 
 A translation changes text the game keeps inside its own files: the strings of script files and the glyphs of fonts. Those files must come from each user's data, so a translation is shared as a *recipe*, and `zmod recipe` builds the mod from it on the user's machine:
