@@ -426,7 +426,7 @@ bool packs_present(const std::string &folder) {
 } // namespace
 
 int main(int argc, char **argv) {
-    const fs::path out = fs::path(argc > 1 ? argv[1] : ".") / "test_mods_data";
+    const fs::path out = fs::path(argc > 1 ? argv[1] : ".") / "mods_data_work";
     std::error_code ec;
     fs::remove_all(out, ec);
     fs::create_directories(out, ec);

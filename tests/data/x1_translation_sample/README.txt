@@ -1,49 +1,55 @@
-Translations and other overrides of the first game
-====================================================
+Translations and other mods of the first game
+=============================================
 
-This folder is a sample translation made entirely by the project: a text table override,
+This folder is a sample translation made entirely by the project: a text table of a mod,
 a new dialogue line and a new glyph, all of them test data. This page explains how a
 translation of the first game is built, what it can change, the formats it uses and the
 limits it meets. Paths are from the root of the repository.
 
-1. The override mount
----------------------
+1. The mod mount
+----------------
 
 The game reads every file by its game path, such as data\scene\ST0210.evt, through the
 port's file system (base/include/zohar/zfs.h). The file system is a stack of mounts. A path
 resolves to the highest mount that holds it. From the highest down:
 
-  1. the overrides, the last one named on top
-  2. the render pack (render.zpk: font, texture and model twins the converter made)
-  3. the main pack (main.zpk: the files of the user's disc)
-  4. the project data pack beside the program (x1.project.zpk: the text tables of
+  1. the layer the program generates from the mods (recomposed containers, twins)
+  2. the mods, the last of the active list on top, those of --mod above them
+  3. the render pack (render.zpk: font, texture and model twins the converter made)
+  4. the main pack (main.zpk: the files of the user's disc)
+  5. the project data pack beside the program (x1.project.zpk: the text tables of
      games/x1/text)
 
 The render pack and the main pack hold different paths, so their order does not matter.
-An override is a folder or a pack. A file it holds replaces the file of the same game path
-in every mount below it, and every other path resolves as before. Nothing else changes, and
-the main pack is never rebuilt or touched.
+A translation is a mod: a folder or a pack with a manifest mod.toml at its top, for example
 
-An override is enabled in two ways:
+  id = "x1-de"
+  name = "German translation"
+  version = "1.0"
+  game = "x1"
 
-  - for one run, with the program's option --override PATH. It may be given several times.
-  - for every run, with the setting files.overrides in settings.toml (the folder "config" of
-    the user folders), paths separated by ';':
-        files.overrides = "/home/me/x1-de;/home/me/x1-de-fixes"
-    --set files.overrides=... sets it for one run.
+A file it holds replaces the file of the same game path in every mount below it, and every
+other path resolves as before. Nothing else changes, and the main pack is never rebuilt or
+touched. docs/base/mods.md describes mods in full.
 
-The overrides of the setting are mounted first, those of the command line above them, so
-the last one named wins. Each mounted override gets a line on the log:
+A mod is enabled in two ways:
 
-  [info] session: override /home/me/x1-de mounted: a folder with 5 files
+  - for every run: put the folder or the pack into mods/x1/ of the user folder and name its
+    id in the setting files.mods.x1 in settings.toml (the folder "config" of the user
+    folders), ids separated by ',', the first lowest:
+        files.mods.x1 = "x1-de,x1-de-fixes"
+    --set files.mods.x1=... sets it for one run.
+  - for one run, with the program's option --mod PATH. It may be given several times, and
+    these come above the active ones.
 
-An override that does not exist, or a pack that cannot be opened or whose entries do not
-match their content hashes, is left out whole, with a line such as
+Each mounted mod gets a line on the log:
 
-  [error] session: override /home/me/x1-de.zpk is left out: it is damaged (-9). The game runs without it
+  [info] session: mod x1-de 1.0 mounted from /home/me/mods/x1/x1-de: a folder with 5 files
 
-and the game runs without it. The file system only reads an override. It never writes into
-a folder or a pack.
+A mod that does not exist, has no sound mod.toml, is a mod of another game, or is a pack
+that cannot be opened or whose entries do not match their content hashes, is left out
+whole, with a line that gives the reason, and the game runs without it. The file system
+only reads a mod. It never writes into a folder or a pack.
 
 In a folder, a game path is a file path below the folder: '\' separates folders, and so
 does ':'. The game path data\scene\ST0210.evt is the file data/scene/ST0210.evt of the
@@ -55,7 +61,8 @@ A folder is packed into one file with
   build/dev/tools/zpack override <out.zpk> <folder>
 
 which stores every file below the folder under its game path, the top folder "twin"
-becoming the prefix "twin:". The pack mounts like the folder.
+becoming the prefix "twin:", and mod.toml as the entry mod.toml. The pack mounts like the
+folder.
 
 2. Text tables: menus, system messages, battle names
 ----------------------------------------------------
@@ -66,9 +73,9 @@ tables, one per unit of the game: games/x1/text/main.en.txt, ov01 (battle), ov02
 and terminal), ov10 (card game), ov11, ov12 (shooting game) and ssd (sound). The game path
 of a table is text\<unit>.<language>.txt, for example text\ov01.en.txt.
 
-An override of a table is a file of the same path and form, edited with a text editor. It
+A mod's table is a file of the same path and form, edited with a text editor. It
 holds only the entries it changes: each entry replaces the entry of the same key, and every
-key it lacks keeps the text of the table below it. Several overrides of one table stack the
+key it lacks keeps the text of the table below it. The tables of several mods stack the
 same way. The sample's override/text/ov01.en.txt changes one entry.
 
 The form of a table:
@@ -108,7 +115,7 @@ data\scene\SCEnnnnn.evt for the story events, data\system.evt and data\base.evt 
 library. A volume is a container of Java class files (version 45.3). A literal is a text
 constant of its class, stored with a zero byte at its end that its length counts.
 
-A translation replaces a whole volume through the override, as the file of the same path.
+A translation replaces a whole volume through the mod, as the file of the same path.
 The volume is made from the user's own data with zscript:
 
   build/dev/tools/zscript strings <main.zpk> <volume> [class]
@@ -150,7 +157,7 @@ it is full: the line of the sample takes two lines of the tutorial field's windo
 breaks a word longer than the window is not checked.
 
 The other text files of the game (the terminal's mails and pages data\umn\*.uml, its
-dialogues data\umn\eventNN.txt, its lists *.lst) are replaced whole through the override in
+dialogues data\umn\eventNN.txt, its lists *.lst) are replaced whole through the mod in
 the same way (unverified: no sample changes them). Their formats are described in the
 reference documentation of the game's formats, not here.
 
@@ -161,7 +168,7 @@ The game has two fonts of the same layout: data\font0.tex draws the story events
 data\font1.tex the fields, the menus, the title and the terminal. The converter turned each
 into a twin, the glyph sheets ready for drawing, which the render pack holds under the
 content key of the font file, with the path entry twin:data\font1.tex leading to it. The
-game reads the width table from the font file itself. An override of a font therefore holds
+game reads the width table from the font file itself. A mod of a font therefore holds
 three files: the font file, its twin, and the path entry.
 
 Layout. A font has four sheets of 640 x 768 pixels with four grey levels (0 transparent, 1
@@ -203,9 +210,9 @@ The tools:
   build/dev/tools/zconv glyphcells <main.zpk> data\font1.tex escape <xx> [count]
   build/dev/tools/zconv glyphcells <main.zpk> data\font1.tex cell <n> [count]
       print cells of the user's font in the form of a glyph patch, a start for a redrawn glyph
-  build/dev/tools/zconv glyphs <main.zpk> <patch.txt> <override folder>
+  build/dev/tools/zconv glyphs <main.zpk> <patch.txt> <mod folder>
       draws the glyphs of a patch into the user's font and writes the font file, its twin and
-      the path entry into the override folder
+      the path entry into the mod folder
   build/dev/tools/zconv fontpng <main.zpk> data\font1.tex <out.png> [--cell <n> --count <k> --zoom <z>]
       a picture of the sheets or of some cells, to look at the result
 
@@ -264,26 +271,30 @@ download.
 A recipe (the sample's recipe.txt) lists the steps, and tools/translation/x1_override.py
 runs them:
 
-  copy <folder>                                  files copied into the override as they are
+  copy <folder>                                  files copied into the mod as they are
   script <volume> <class> <number> <hash> "<text>"   a literal replaced with zscript replace
   glyphs <patch.txt>                             glyphs drawn with zconv glyphs
 
   python3 tools/translation/x1_override.py tests/data/x1_translation_sample/recipe.txt \
-      --pack <main.zpk> --out <override folder> [--zpk <override.zpk>] [--clean]
+      --pack <main.zpk> --out <mod folder> [--zpk <mod.zpk>] [--id <id>] [--name <name>]
+      [--version <version>] [--author <author>] [--clean]
+
+The folder gets its mod.toml from the options (the id translation and the recipe's name
+unless they are given).
 
 A hidden run of the program shows the result without a window, and captures the frames to
 look at. With a recording of the input that reaches the screen to check:
 
   build/dev/app/zohar --game x1 --pack <main.zpk> --data-dir <empty folder> --hidden --step \
-      --frames 9000 --replay <recording.zrec> --override <override folder> \
+      --frames 9000 --replay <recording.zrec> --mod <mod folder> \
       --capture <folder>/f%05d.png --capture-frames 8100,8750
 
-The log names every override it mounted, and the table entries each one gave:
+The log names every mod it mounted, and the table entries each one gave:
 
   [info] x1.text: text\ov01.en.txt: 1 entries from an override (layer 2 of 2)
 
 The test of this sample is tests/test_x1_translation.c (ctest: x1_translation_sample_build
-builds the override from the user's data into the build folder, test_x1_translation mounts
+builds the mod from the user's data into the build folder, test_x1_translation mounts
 it). It checks that the menu text, the dialogue line and the glyph come out replaced and
 that every other text, literal and glyph pixel is the original. With the project's route
 recording, the replaced dialogue line is on screen in the tutorial field at frame 8100 and

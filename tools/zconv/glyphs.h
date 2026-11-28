@@ -1,4 +1,4 @@
-/* zconv glyphs: new or redrawn glyphs of a font for a translation's override folder. */
+/* zconv glyphs: new or redrawn glyphs of a font for a translation's mod folder. */
 #ifndef ZCONV_GLYPHS_H
 #define ZCONV_GLYPHS_H
 

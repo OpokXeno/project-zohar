@@ -152,7 +152,7 @@ void add_file(void *user, const char *path, uint64_t size) {
 } // namespace
 
 int main(int argc, char **argv) {
-    const fs::path root = fs::path(argc > 1 ? argv[1] : ".") / "test_zmod";
+    const fs::path root = fs::path(argc > 1 ? argv[1] : ".") / "zmod_work";
     std::error_code ec;
     fs::remove_all(root, ec);
     fs::create_directories(root, ec);

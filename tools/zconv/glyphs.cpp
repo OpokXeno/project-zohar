@@ -1,6 +1,6 @@
-/* zconv glyphs: new or redrawn glyphs of a font for a translation's override folder.
+/* zconv glyphs: new or redrawn glyphs of a font for a translation's mod folder.
  *
- *   zconv glyphs <main.zpk> <patch.txt> <override folder>
+ *   zconv glyphs <main.zpk> <patch.txt> <mod folder>
  *   zconv glyphcells <main.zpk> <font path> escape <xx> | cell <n> [count]
  *
  * A glyph patch is a text file that names a font and the glyphs it draws:
@@ -16,7 +16,7 @@
  *                            rounded to the four levels
  *
  * "glyphs" reads the font file from the user's main pack, draws the glyphs into its sheets and
- * writes into the override folder what the game reads of a font: the font file with its width
+ * writes into the mod folder what the game reads of a font: the font file with its width
  * table (data/font1.tex), the font's twin under its content key, and the path entry that leads
  * the program from the font file to the twin (twin/data/font1.tex). The patch holds only the
  * glyphs it draws, so it carries none of the game's own glyphs. "glyphcells" prints cells of
@@ -46,7 +46,7 @@ const char zconv_glyphs_usage[] =
     "  zconv glyphs <main.zpk> <patch.txt> <folder>\n"
     "                               draw the glyphs of a glyph patch into a font of the main pack and\n"
     "                               write the font, its twin and the twin's path entry into an\n"
-    "                               override folder\n"
+    "                               mod folder\n"
     "  zconv glyphcells <main.zpk> <font path> escape <xx>|cell <n> [count]\n"
     "                               print cells of a font in the form of a glyph patch\n";
 
@@ -232,7 +232,7 @@ bool write_file(const std::filesystem::path &path, const void *data, size_t size
     return true;
 }
 
-/* A game path as a path below an override folder: '\' and ':' are separators. */
+/* A game path as a path below a mod folder: '\' and ':' are separators. */
 std::filesystem::path folder_path(const std::filesystem::path &folder, const std::string &key) {
     std::filesystem::path out = folder;
     std::string piece;

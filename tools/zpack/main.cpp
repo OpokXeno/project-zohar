@@ -1,18 +1,16 @@
 /* zpack: writes a project data pack or an override pack from files on disk.
  *
  *   zpack <out.zpk> <root folder> <file>...
- *   zpack override <out.zpk> <override folder>
+ *   zpack override <out.zpk> <mod folder>
  *
  * Each file is stored under its path relative to the root, with '\' between the parts as the
  * game's paths have it (games/x1/text/main.en.txt under the root games/x1 becomes the key
  * text\main.en.txt). The first form writes a pack of the project kind.
  *
- * The second form packs every file below an override folder (a mod or a translation, see
- * tests/data/x1_translation_sample/README.txt) into one pack of the override kind, which the
- * program mounts like the folder. A file below the top folder "twin" is the path entry of a
- * twin: twin/data/font1.tex becomes the key twin:data\font1.tex. The twins are the only keys
- * with a ':' that the program reads from an override, and every game path begins with the
- * folder data, so no other top folder needs to map back. */
+ * The second form packs every file below a mod folder (docs/base/mods.md), its mod.toml
+ * included, into one pack of the override kind, which the program mounts like the folder. A
+ * file below the top folder "twin" is the path entry of a twin: twin/data/font1.tex becomes the
+ * key twin:data\font1.tex, as the folder mount reads it. */
 #include "zohar/zfs.h"
 
 #include <algorithm>
@@ -93,7 +91,7 @@ int main(int argc, char **argv) {
         return pack_override(argv[2], argv[3]);
     if (argc < 4) {
         std::fprintf(stderr, "usage: zpack <out.zpk> <root folder> <file>...\n"
-                             "       zpack override <out.zpk> <override folder>\n");
+                             "       zpack override <out.zpk> <mod folder>\n");
         return 2;
     }
     namespace fs = std::filesystem;
