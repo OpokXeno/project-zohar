@@ -32,7 +32,7 @@ static std::string root;
 const int kWidth = 32, kHeight = 8;
 /* The game path the atlas's twin belongs to, and the mod's file of its image 0. */
 const char kAtlasPath[] = "data\\test\\atlas.xtx";
-const char kAtlasFile[] = "data/test/atlas.xtx/00.png";
+const char kAtlasFile[] = "data/test/atlas.xtx.edit/00.png";
 
 static uint32_t rgba(int r, int g, int b, int a) {
     return static_cast<uint32_t>(r) | (static_cast<uint32_t>(g) << 8) | (static_cast<uint32_t>(b) << 16) |
@@ -151,8 +151,8 @@ static void pure_functions() {
     /* Only a mount above the game's packs counts as a mod with pictures. */
     {
         const fs::path folder = fs::path(root) / "has_png";
-        fs::create_directories(folder / "data" / "a.xtx");
-        std::ofstream(folder / "data" / "a.xtx" / "00.PNG") << "x";
+        fs::create_directories(folder / "data" / "a.xtx.edit");
+        std::ofstream(folder / "data" / "a.xtx.edit" / "00.PNG") << "x";
         ZfsSystem *probe = zfs_create(1);
         zfs_mount_folder(probe, folder.string().c_str(), 0, ZFS_FOLDER_SLASHES);
         ZTEST_CHECK(!zfs_has_extension(probe, ".png", ZFS_OVERRIDE_PRIORITY));

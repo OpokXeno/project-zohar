@@ -617,8 +617,9 @@ void zr_image_size(const ZrImage *image, int *width, int *height);
  *
  * The images made from the pixels of the twins can be replaced by pictures a mod holds, one PNG per
  * image, by the game path of the file the twin belongs to and the image's index in the twin:
- * <path>\NN.png through the file system (data\chara\kosmos.xtx\03.png), so that the highest mount
- * that holds a picture wins and mods that replace different pictures of one file combine. */
+ * <path>.edit\NN.png through the file system (data\chara\kosmos.xtx.edit\03.png), in the folder of the
+ * path's editable forms (zmod.h), so that the highest mount that holds a picture wins and mods that
+ * replace different pictures of one file combine. */
 
 /* Where an image of a twin comes from. */
 typedef struct ZrTwinImage {
@@ -651,8 +652,8 @@ int zr_image_write_png(const char *path, int width, int height, const void *rgba
  * zr_image_update costs. The file system must outlive the context. Mount the mods before. */
 void zr_context_set_image_files(ZrContext *c, ZfsSystem *files);
 /* A folder that receives every picture given to zr_image_update_twin from now on, in the layout of
- * the replacements: folder/<path as folders>/NN.png with its alpha from 0 to 255, and a line per
- * picture in folder/<path>/index.txt (its name, size, window and palette). A picture whose file
+ * the replacements: folder/<path as folders>.edit/NN.png with its alpha from 0 to 255, and a line per
+ * picture in folder/<path>.edit/index.txt (its name, size, window and palette). A picture whose file
  * exists already is not written again, so several runs into one folder gather their pictures. Null
  * or empty stops the dump. */
 void zr_context_set_image_dump(ZrContext *c, const char *folder);

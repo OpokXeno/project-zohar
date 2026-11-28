@@ -349,7 +349,7 @@
 "settings.files.mods.x2.label" = "Active mods of Episode II"
 "settings.files.mods.x2" = "The ids of the mods of the folder mods/x2 that Episode II runs with, separated by ',', the first lowest: a file of a mod replaces the game file of the same path, and a mod later in the list wins over one before it. --mod adds a mod above them for one run."
 "settings.files.dump_textures.label" = "Dump the game's images to"
-"settings.files.dump_textures" = "A folder that receives every image the game makes from its textures, at the path a mod replaces it by: a folder of the name of the file the image comes from, with the image as NN.png by its number in the file and an index.txt saying what each image is. Empty: no dump. --dump-textures sets it for one run."
+"settings.files.dump_textures" = "A folder that receives every image the game makes from its textures, at the path a mod replaces it by: the folder of the editable forms of the file the image comes from (its path with .edit added), with the image as NN.png by its number in the file and an index.txt saying what each image is. Empty: no dump. --dump-textures sets it for one run."
 
 # The automatic save (app/autosave.cpp) and the autosave entry of the games' save screens.
 "settings.saves.autosave.label" = "Automatic save"

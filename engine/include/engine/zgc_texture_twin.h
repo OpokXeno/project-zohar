@@ -187,8 +187,8 @@ struct ExportedTextureImage {
 };
 /* Writes every image of a twin of this layout (the twins of texture sets, of the sets models are
  * drawn with, of effect files and of picture sets) into folder, the folder of the game path the twin
- * belongs to (<path>/ of an extracted tree or a mod), as NN.png by its index, the picture a mod's
- * <path>\NN.png replaces, exactly as the run's dump writes it (zr_image_write_png, alpha from 0 to
+ * belongs to (<path>.edit/ of an extracted tree or a mod), as NN.png by its index, the picture a mod's
+ * <path>.edit\NN.png replaces, exactly as the run's dump writes it (zr_image_write_png, alpha from 0 to
  * 255), with folder/index.txt holding a line per image: its name, size and window. folder is made when
  * it is missing, and its index is written anew. The images are added to images. False, with error,
  * when the twin cannot be read or a file cannot be written. */

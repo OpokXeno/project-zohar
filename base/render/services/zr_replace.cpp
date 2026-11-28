@@ -4,6 +4,7 @@
 #include "zr_replace.h"
 
 #include "zohar/zlog.h"
+#include "zohar/zmod.h"
 #include "zohar/zr.h"
 
 #include <cstdio>
@@ -38,7 +39,7 @@ int log_channel() {
 std::string picture_key(const ZrTwinImage &twin) {
     char name[ZR_TWIN_IMAGE_NAME_CHARS];
     zr_twin_image_name(twin.index, name);
-    return std::string(twin.path) + "\\" + name;
+    return std::string(twin.path) + ZMOD_FORMS_SUFFIX "\\" + name;
 }
 
 } // namespace
@@ -199,7 +200,7 @@ std::filesystem::path twin_folder(const char *path) {
     for (char &ch : relative)
         if (ch == '\\' || ch == ':')
             ch = '/';
-    return std::filesystem::path(relative);
+    return std::filesystem::path(relative + ZMOD_FORMS_SUFFIX);
 }
 
 } // namespace zr_replace

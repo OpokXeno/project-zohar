@@ -1,10 +1,10 @@
 # Image replacement
 
-The pictures that the games draw from their twins (the textures of the places, the characters and the objects, the pictures of the 2D screens, the battle interface, the effects and the font sheets) can be replaced one by one by PNG files. A replacement is addressed the way every other file of a mod is: by the game path of the file the picture comes from, and the picture's place in that file's twin. The folder `<path>/` of a mod holds the editable forms of the file `<path>`, and the pictures of its twin are among them:
+The pictures that the games draw from their twins (the textures of the places, the characters and the objects, the pictures of the 2D screens, the battle interface, the effects and the font sheets) can be replaced one by one by PNG files. A replacement is addressed the way every other file of a mod is: by the game path of the file the picture comes from, and the picture's place in that file's twin. The folder `<path>.edit/` beside the file `<path>` holds the editable forms of that file ([mods](mods.md)), and the pictures of its twin are among them:
 
-    data/chara/kosmos.xtx/03.png        picture 3 of the twin of data\chara\kosmos.xtx
-    data/scene/ST0210.a#2/01.png        picture 1 of the twin of member 2 of that archive
-    data/chara/kosmos.lex#set/00.png    picture 0 of the set embedded in that model file
+    data/chara/kosmos.xtx.edit/03.png        picture 3 of the twin of data\chara\kosmos.xtx
+    data/scene/ST0210.a#2.edit/01.png        picture 1 of the twin of member 2 of that archive
+    data/chara/kosmos.lex#set.edit/00.png    picture 0 of the set embedded in that model file
 
 Replacements may be larger than the picture, by a whole factor, and the game draws them where it drew the picture. A replacement is read through the game's file system, so it comes from a folder or a pack mounted above the game's packs, a mod. Two mods that replace different pictures work together, also two pictures of one file: one mod may hold the ground's textures and another the characters'. When two mods hold the same picture, the one mounted higher wins, as for any other file ([mods](mods.md)). The header is `base/include/zohar/zr.h`, the code `base/render/services/zr_replace.cpp` with the image work in `zr_frame.cpp`.
 
@@ -12,7 +12,7 @@ Replacements may be larger than the picture, by a whole factor, and the game dra
 
 ## The names
 
-The path is the name the render pack's path entry of the twin has after `twin:`: a file's game path, `#` and the member's index for a member of a container (Episode I's scene archives and battle stage files), `#set` for the set embedded in a model file, `#` and the set's index for a set of Episode II's texture files (`model\robo\pc_robo\pcr05.txy#0`). The pictures of an effect file are those of the file's game path (`data\simajiri\esp\shion.esp`). A twin of bytes that lie inside a file the game read whole, not at its start, is named by the file's path, `@` and the place in the file in bytes: a texture set in a chunk of an effect file (`data\simajiri\esp\shion.esp@4096`), a picture set of Episode I's shooting game inside its archive (`data\nisimori\title.npr@1593824`). A path is written with `\` between its parts as the packs hold it; a folder mount maps each `\` to a folder.
+The path is the name the render pack's path entry of the twin has after `twin:`: a file's game path, `#` and the member's index for a member of a container (Episode I's scene archives and battle stage files), `#set` for the set embedded in a model file, `#` and the set's index for a set of Episode II's texture files (`model\robo\pc_robo\pcr05.txy#0`). The pictures of an effect file are those of the file's game path (`data\simajiri\esp\shion.esp`). A twin of bytes that lie inside a file the game read whole, not at its start, is named by the file's path, `@` and the place in the file in bytes: a texture set in a chunk of an effect file (`data\simajiri\esp\shion.esp@4096`), a picture set of Episode I's shooting game inside its archive (`data\nisimori\title.npr@1593824`). A path is written with `\` between its parts as the packs hold it, and its pictures are `<path>.edit\NN.png`; a folder mount maps each `\` to a folder, so the file and the folder of its forms lie side by side (`kosmos.xtx` and `kosmos.xtx.edit/`) and one mod may hold both.
 
 The picture's name is its index in the twin in decimal with at least two digits, and `.png`: `00.png` to `99.png`, then `100.png` and on (`zr_twin_image_name`). The index is the order of the images in the twin, the order the converter wrote them in, which `index.txt` of the dump lists with each image's window.
 
@@ -37,8 +37,6 @@ The session gives the render context its file system with `zr_context_set_image_
 
 An image is made from its pixels once, when it is first drawn, so each picture is looked up once while its image lives. The context keeps the replacements it found by name while an image uses them, and remembers the names that have none or whose file was refused, so a picture is looked up and read at most once while it is in use.
 
-A folder mount does not take a folder for a file: a mod that holds `data/chara/kosmos.xtx/03.png` and not the file `data/chara/kosmos.xtx` leaves the game's file to the packs below.
-
 ## What a replacement may be
 
 A replacement must be a PNG with 8 bits per channel and four channels (RGBA). Its width and its height must be those of the picture times one whole factor, the same on both sides (1, 2, 3, 4 ...), and neither side may be larger than 8192. A file that is not so is refused with one warning on the log channel `render.textures` that names the file and says why (not a PNG, 16 bits per channel, the number of channels, the size against the picture's), and the image keeps its own pixels.
@@ -57,13 +55,13 @@ An image with smaller levels of its own (Episode II's ground, roads and walls) r
 
 ## The dump
 
-`zr_context_set_image_dump(context, folder)` writes every picture given to `zr_image_update_twin` from then on in the layout of the replacements: `folder/<path as folders>/NN.png`, with its alpha brought to the ordinary scale, and a line in `folder/<path>/index.txt` for each picture: its name, its size and its window (for a texture set the base, the buffer width, the format, the place in the texture and the palette; for a font sheet the words `font sheet`). A picture whose file exists already is not written again, so several runs into one folder gather the pictures of all of them. The program's setting `files.dump_textures` (or `--dump-textures DIR` for one run) names the folder ([running the program](../guide/running.md#image-replacement)).
+`zr_context_set_image_dump(context, folder)` writes every picture given to `zr_image_update_twin` from then on in the layout of the replacements: `folder/<path as folders>.edit/NN.png`, with its alpha brought to the ordinary scale, and a line in `folder/<path>.edit/index.txt` for each picture: its name, its size and its window (for a texture set the base, the buffer width, the format, the place in the texture and the palette; for a font sheet the words `font sheet`). A picture whose file exists already is not written again, so several runs into one folder gather the pictures of all of them. The program's setting `files.dump_textures` (or `--dump-textures DIR` for one run) names the folder ([running the program](../guide/running.md#image-replacement)).
 
-The dumped folder is a mod as it is: mounted above the game, it replaces every picture by itself. A mod is made by keeping the pictures to change, editing or enlarging them, and deleting the others.
+The dumped folder has the layout of a mod: with a `mod.toml` added and mounted above the game, it replaces every picture by itself. A mod is made by keeping the pictures to change, editing or enlarging them, and deleting the others.
 
 ## Exporting a twin's pictures
 
-`zgc::export_texture_twin_images` (`engine/include/engine/zgc_texture_twin.h`) writes every picture of one texture set twin into the folder of its path as `NN.png`, exactly as the dump writes it, with an `index.txt` that has the dump's line for each picture of a texture set, and lists each picture with its name, its index, its size, its levels and its window. The twins of texture sets, of the sets models are drawn with, of the effect files and of the picture sets share this layout, so one function exports the pictures of all of them without running the game.
+`zgc::export_texture_twin_images` (`engine/include/engine/zgc_texture_twin.h`) writes every picture of one texture set twin into the folder of its path's forms (`<path>.edit/`) as `NN.png`, exactly as the dump writes it, with an `index.txt` that has the dump's line for each picture of a texture set, and lists each picture with its name, its index, its size, its levels and its window. The twins of texture sets, of the sets models are drawn with, of the effect files and of the picture sets share this layout, so one function exports the pictures of all of them without running the game.
 
 ## How it is checked
 

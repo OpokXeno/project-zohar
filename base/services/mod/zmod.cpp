@@ -190,10 +190,16 @@ bool member_of(const std::string &path, const ZGameModding *modding, std::string
     return true;
 }
 
-/* A picture of the twin of a game path: "<path>\\NN.png", NN the image's index in decimal. */
+/* Whether the folder key ends with the mark of a forms folder, ".edit". */
+bool forms_folder(const std::string &folder) {
+    const size_t mark = std::strlen(ZMOD_FORMS_SUFFIX);
+    return folder.size() > mark && folder.compare(folder.size() - mark, mark, ZMOD_FORMS_SUFFIX) == 0;
+}
+
+/* A picture of the twin of a game path: "<path>.edit\\NN.png", NN the image's index in decimal. */
 bool is_image(const std::string &path) {
     const size_t slash = path.rfind('\\');
-    if (slash == std::string::npos || slash == 0 || path.size() - slash < 6)
+    if (slash == std::string::npos || slash == 0 || path.size() - slash < 6 || !forms_folder(path.substr(0, slash)))
         return false;
     const std::string name = lower_text(path.substr(slash + 1));
     if (name.compare(name.size() - 4, 4, ".png") != 0)
@@ -536,13 +542,19 @@ struct Classified {
     Role role = Role::Whole;
     std::string target; /* the container of a member, the path of a form or a picture */
     int member = 0;
-    std::string name; /* of a form, below "<path>/" with '/' */
+    std::string name; /* of a form, below "<path>.edit/" with '/' */
 };
 
-/* A path that may own a form folder: a game file, a member of a container or a model's embedded set. */
+/* A path that may own a form folder: a game file, a member of a container, a model's embedded set,
+ * or a place in a file the game read whole ("<file>@<offset>", the pictures of a twin of bytes inside
+ * a file). */
 bool form_owner(ZfsSystem *view, const ZGameModding *modding, const std::string &path) {
     std::string container;
     int member = 0;
+    const size_t at = path.rfind('@');
+    if (at != std::string::npos && at + 1 < path.size() &&
+        path.find_first_not_of("0123456789", at + 1) == std::string::npos)
+        return form_owner(view, modding, path.substr(0, at));
     if (member_of(path, modding, container, member))
         return view_has(view, container);
     const std::string set = "#set";
@@ -558,7 +570,10 @@ Classified classify(ZfsSystem *view, const ZGameModding *modding, const std::str
         return c;
     }
     for (size_t at = path.find('\\'); at != std::string::npos; at = path.find('\\', at + 1)) {
-        const std::string owner = path.substr(0, at);
+        const std::string folder = path.substr(0, at);
+        if (!forms_folder(folder))
+            continue;
+        const std::string owner = folder.substr(0, folder.size() - std::strlen(ZMOD_FORMS_SUFFIX));
         if (!form_owner(view, modding, owner))
             continue;
         c.target = owner;

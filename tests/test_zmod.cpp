@@ -91,7 +91,7 @@ int test_build_twins(ZGameTwinJob *job) {
     return Z_OK;
 }
 
-/* The form "<path>/notes.txt" of data\\pic.xtx: the file becomes "XTX" and the note, and its twin
+/* The form "<path>.edit/notes.txt" of data\\pic.xtx: the file becomes "XTX" and the note, and its twin
  * entry is the import's. */
 int test_import_forms(ZfsSystem *files, const char *path, const void *data, size_t size, const ZGameFormFile *forms,
                       int count, void (*replace)(void *, const void *, size_t),
@@ -191,7 +191,8 @@ int main(int argc, char **argv) {
     write_file(mods / "a" / "mod.toml", manifest("a", "t1"));
     write_file(mods / "a" / "data" / "pic.xtx", "AAAA");
     write_file(mods / "a" / "data" / "box.bin#1", "a111");
-    write_file(mods / "a" / "data" / "box.bin" / "03.png", "png a");
+    write_file(mods / "a" / "data" / "box.bin.edit" / "03.png", "png a");
+    write_file(mods / "a" / "data" / "pic.xtx.edit" / "00.png", "png pic a");
     write_file(mods / "a" / "data" / "plain.txt", "plain a");
     write_file(mods / "b" / "mod.toml", manifest("b", "x2"));
     write_file(mods / "e" / "data" / "x.txt", "no manifest");
@@ -201,7 +202,7 @@ int main(int argc, char **argv) {
               {{"mod.toml", manifest("c", "t1")},
                {"data\\box.bin#1", "c111"},
                {"data\\box.bin#2", "c222"},
-               {"data\\box.bin\\03.png", "png c"},
+               {"data\\box.bin.edit\\03.png", "png c"},
                {"data\\plain.txt", "plain c"}});
     write_file(mods / "d" / "mod.toml", manifest("d", "t1"));
     write_file(mods / "d" / "data" / "box.bin", "DDDDDDDDDDDDDDDD");
@@ -270,7 +271,10 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(zmod_mount(files, active, zlog_channel("test")), 3);
         ZTEST_CHECK(read_entry(files, "data\\plain.txt") == "plain c");
         ZTEST_CHECK(read_entry(files, "data\\box.bin") == "DDDDDDDDDDDDDDDD");
-        ZTEST_CHECK(read_entry(files, "data\\box.bin\\03.png") == "png c");
+        ZTEST_CHECK(read_entry(files, "data\\box.bin.edit\\03.png") == "png c");
+        /* A file and the folder of its forms lie side by side in one mod. */
+        ZTEST_CHECK(read_entry(files, "data\\pic.xtx") == "AAAA");
+        ZTEST_CHECK(read_entry(files, "data\\pic.xtx.edit\\00.png") == "png pic a");
         zfs_destroy(files);
     }
 
@@ -364,8 +368,8 @@ int main(int argc, char **argv) {
         /* An editable form: imported into a whole file of the layer and an entry that takes the place of
          * the builder's. */
         write_file(root / "form-mod" / "mod.toml", manifest("form", "t1"));
-        write_file(root / "form-mod" / "data" / "pic.xtx" / "notes.txt", "edit");
-        write_file(root / "form-mod" / "data" / "pic.xtx" / "00.png", "a picture, read at run time");
+        write_file(root / "form-mod" / "data" / "pic.xtx.edit" / "notes.txt", "edit");
+        write_file(root / "form-mod" / "data" / "pic.xtx.edit" / "00.png", "a picture, read at run time");
         ZmodList *form = zmod_list_create();
         zmod_list_add(form, (root / "form-mod").string().c_str(), "t1");
         ZTEST_CHECK_EQ(prepare(form, job), Z_OK);
@@ -375,7 +379,7 @@ int main(int argc, char **argv) {
         zfs_mount_pack(files, job.path, ZMOD_LAYER_PRIORITY, nullptr);
         ZTEST_CHECK(read_entry(files, "data\\pic.xtx") == "XTXedit");
         ZTEST_CHECK(read_entry(files, "twin:data\\pic.xtx") == "imported twin");
-        ZTEST_CHECK(read_entry(files, "data\\pic.xtx\\00.png") == "<none>");
+        ZTEST_CHECK(read_entry(files, "data\\pic.xtx.edit\\00.png") == "<none>");
         zfs_destroy(files);
         zmod_list_destroy(form);
 

@@ -33,12 +33,12 @@ void set_files(State *s, ZfsSystem *files);
 void set_dump(State *s, const char *folder);
 /* Whether find has anything to do: replacements to look up or a dump to write. */
 bool active(const State *s);
-/* The replacement of picture twin of width by height pixels (rgba on the original's scale), <path>\NN.png,
+/* The replacement of picture twin of width by height pixels (rgba on the original's scale), <path>.edit\NN.png,
  * or null; null too for a twin without a path. Writes the picture to the dump first when there is
  * one. A name looked up before is not looked up again while a picture of it is in use or after it
  * was found missing or refused. Safe from any thread. */
 std::shared_ptr<const Picture> find(State *s, int width, int height, const uint8_t *rgba, const ZrTwinImage *twin);
-/* The relative folder of a twin's path: each '\' and ':' a separator. */
+/* The relative folder of a twin's pictures, <path>.edit: each '\' and ':' of the path a separator. */
 std::filesystem::path twin_folder(const char *path);
 
 } // namespace zr_replace

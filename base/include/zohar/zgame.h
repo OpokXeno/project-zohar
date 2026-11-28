@@ -109,7 +109,7 @@ typedef struct ZGameBytes {
     size_t size;
 } ZGameBytes;
 
-/* A file of the editable forms of a game path: its name below the folder "<path>/" ('/' between
+/* A file of the editable forms of a game path: its name below the folder "<path>.edit/" ('/' between
  * folders) and its bytes. */
 typedef struct ZGameFormFile {
     const char *name;
@@ -170,10 +170,10 @@ typedef struct ZGameModding {
     /* ---- Editable forms ----
      *
      * A game path (a file, a container member "<container>#<n>", an embedded set "<model>#set")
-     * may have editable forms: files below the folder "<path>/" of an extracted tree or of a mod,
+     * may have editable forms: files below the folder "<path>.edit/" of an extracted tree or of a mod,
      * such as a model as glTF, a sound as WAV or a script as text. The extraction writes them with
      * export_forms; the generated layer of the mods calls import_forms for every path whose form
-     * folder a mod has files in. The pictures of a path's twin, "<path>/NN.png" (image NN, from 00),
+     * folder a mod has files in. The pictures of a path's twin, "<path>.edit/NN.png" (image NN, from 00),
      * are none of this: the renderer reads them by their path while the game runs. Both may be null
      * for a game without editable forms, and each kind of form can be added without changing the
      * callers. */
@@ -185,7 +185,7 @@ typedef struct ZGameModding {
     int (*export_forms)(ZfsSystem *files, const char *path, const void *data, size_t size,
                         void (*form)(void *user, const char *name, const void *data, size_t size), void *user,
                         char *error, size_t error_size);
-    /* Builds from edited forms. forms holds every file that the mods have below "<path>/" (for each
+    /* Builds from edited forms. forms holds every file that the mods have below "<path>.edit/" (for each
      * name the highest mod's), the pictures left out; data and size are the bytes of path as the
      * mods below the layer give them. replace, called at most once, gives new bytes for the path,
      * which then count as a file (or a member) of the highest mod that has forms of it: a mod above

@@ -272,7 +272,7 @@ ZfsFile *zfs_open_layer(ZfsSystem *fs, const char *game_path, int depth) {
             else
                 path += *p;
         }
-        /* A folder of the same name is no file: a mod keeps the editable forms of a file there. */
+        /* A folder of the key's name is no file. */
         std::error_code ec;
         if (!std::filesystem::is_regular_file(path, ec))
             continue;

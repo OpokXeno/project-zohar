@@ -15,9 +15,9 @@ A mod's root holds `mod.toml` and the game's paths below it, with `/` (or the sy
 | `mod.toml` | The manifest |
 | `data/scene/ST0210.evt` | A whole file: it replaces the game file `data\scene\ST0210.evt` |
 | `data/scene/ST0210.a#3` | A member: it replaces member 3 (from 0) of the container `data\scene\ST0210.a` |
-| `data/chara/kosmos.xtx/03.png` | A picture: image 3 of the twin of `data\chara\kosmos.xtx`. The folder named like a game path holds the editable forms of that path |
-| `data/scene/ST0210.a#2/01.png` | Image 1 of the twin of member 2 of that archive |
-| `data/chara/kosmos.lex#set/00.png` | Image 0 of the texture set embedded in that model file |
+| `data/chara/kosmos.xtx.edit/03.png` | A picture: image 3 of the twin of `data\chara\kosmos.xtx`. The folder named like a game path with `.edit` added holds the editable forms of that path, beside the file itself |
+| `data/scene/ST0210.a#2.edit/01.png` | Image 1 of the twin of member 2 of that archive |
+| `data/chara/kosmos.lex#set.edit/00.png` | Image 0 of the texture set embedded in that model file |
 | `data/chara/kosmos.lex/...` | Other editable forms of a path, such as a model, a sound or a script in a form a person edits |
 | `text/...` | Text tables, whose entries merge with those below (Episode I, [translations](../x1/translations.md)) |
 
@@ -57,7 +57,7 @@ The mods of a game are the folders and `.zpk` files directly inside `mods/<game 
  ───────────────────────────────────────────────────────────────────────────────────
 ```
 
-`zmod_mount` mounts mod i of the list at `ZFS_OVERRIDE_PRIORITY + i` through `zfs_mount_override`, which verifies a pack whole before it is mounted. Each mod is logged with its number of files; one that cannot be mounted is logged with the reason and left out, and the game runs without it. Without active mods nothing is mounted and nothing is built. A picture of `<path>/NN.png` needs no generated data: the renderer looks it up by that path while the game runs, so the mount order alone gives its priority.
+`zmod_mount` mounts mod i of the list at `ZFS_OVERRIDE_PRIORITY + i` through `zfs_mount_override`, which verifies a pack whole before it is mounted. Each mod is logged with its number of files; one that cannot be mounted is logged with the reason and left out, and the game runs without it. Without active mods nothing is mounted and nothing is built. A picture of `<path>.edit/NN.png` needs no generated data: the renderer looks it up by that path while the game runs, so the mount order alone gives its priority.
 
 ## The generated layer
 
@@ -67,7 +67,7 @@ What a layer holds depends on the files of the mods that are members, editable f
 
 A build reads the game's files through a file system of its own: the game's packs with every disc visible, the valid mods at their priorities. It goes in four steps:
 
-1. **Editable forms.** For each path that has form files in a mod (the pictures left out), the files of every mod below `<path>/`, for each name the highest mod's, go to the game's `import_forms` with the bytes of the path below the layer (a member split out of its container). New bytes it gives count as a file or a member of the highest mod that has forms of the path: a mod above it that holds the path itself wins. The entries it gives go into the layer and take the place of the twin builder's entries of the same keys.
+1. **Editable forms.** For each path that has form files in a mod (the pictures left out), the files of every mod below `<path>.edit/`, for each name the highest mod's, go to the game's `import_forms` with the bytes of the path below the layer (a member split out of its container). New bytes it gives count as a file or a member of the highest mod that has forms of the path: a mod above it that holds the path itself wins. The entries it gives go into the layer and take the place of the twin builder's entries of the same keys.
 2. **Containers.** For each container that has members in mods, the members of the highest mod that has each, above the mod that holds the whole container if one does, replace those of the container the view gives (the whole file of the highest mod that has it, or the game's). The game's `split` gives the members and `join` writes the container again, keeping the stored form of every member that did not change. A member past the container's last is left out with a note.
 3. **Twins.** The game's `build_twins` builds the twins of the changed paths, the whole files of the mods that feed twins, the imported files and the recomposed containers, with the recomposed containers and the imported files mounted above the mods for it. It builds the twins of the files whose twins depend on a changed one too, and no others ([Episode I](../x1/conversion.md#twins-of-the-files-mods-change), [Episode II](../x2/conversion.md#twins-of-the-files-mods-change)).
 4. **The pack.** The imported files, the recomposed containers, the imports' entries, the twins and a `.manifest` entry with the identity's text go into `<identity>.zpk.part`, which is renamed when it is complete. A stopped or failed build leaves no layer behind.
@@ -86,7 +86,7 @@ For a mod of one texture set file and one model member of a container, on the us
 | --- | --- | --- |
 | `ZMOD_CONFLICT_FILE` | Two mods hold the same file | The higher mod's |
 | `ZMOD_CONFLICT_MEMBER` | Two mods replace the same member of a container | The higher mod's |
-| `ZMOD_CONFLICT_IMAGE` | Two mods replace the same picture `<path>/NN.png` | The higher mod's |
+| `ZMOD_CONFLICT_IMAGE` | Two mods replace the same picture `<path>.edit/NN.png` | The higher mod's |
 | `ZMOD_CONFLICT_FILE_AND_MEMBER` | One mod holds a whole container, another a member of it | A member of a mod above the container's is applied to it; a container above the member's hides the member |
 
 Mods that change different members of one container, or different pictures of one file, combine and are no conflict. A session logs each conflict as a warning; a tool or the launcher can list them from the same call.

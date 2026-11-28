@@ -3,8 +3,8 @@
  * A mod is a folder or a pack (.zpk) whose files mirror the game's file system, with a manifest
  * mod.toml at its top (an entry "mod.toml" of a pack). A file of a mod replaces the game file of
  * the same path; a file "<container>#<n>" replaces member n of a container (zgame.h,
- * ZGameModding); the folder "<path>/" beside a game path holds the editable forms of that path:
- * "<path>/NN.png" replaces picture NN of the path's twin, and other forms (a model, a sound, a
+ * ZGameModding); the folder "<path>.edit/" beside a game path holds the editable forms of that path:
+ * "<path>.edit/NN.png" replaces picture NN of the path's twin, and other forms (a model, a sound, a
  * script in a form a person edits) are imported by the game's hooks. The mods of a game live in the
  * user's folder mods/<game id>/ (zp.h, ZP_PATH_MODS), and the player chooses which are active and
  * in which order. A session mounts the active ones above the game's packs, the first lowest, and
@@ -22,6 +22,10 @@
 #include "zohar/zgame.h"
 
 ZOHAR_EXTERN_C_BEGIN
+
+/* What the name of the folder of a path's editable forms adds to the path: "<path>.edit", so that
+ * the file and its forms lie side by side on disk and in one mod. */
+#define ZMOD_FORMS_SUFFIX ".edit"
 
 /* ---- A mod and its manifest ---- */
 
