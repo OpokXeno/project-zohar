@@ -30,6 +30,7 @@ Beside each file it writes what can be edited of it:
 | `data/scene/ST2510.evt.edit/ST2510.txt` | The listing of a class of a script volume of Episode I, one per class ([scripts](#scripts)) |
 | `cf/sc1010.sb.edit/script.txt`, `cf/en/sc1010.sbl.edit/text.txt` | The listing of a script image of Episode II, and the texts of its message library ([scripts](#scripts)) |
 | `data/char/pc/shion.lex.edit/model.gltf`, `model.bin` | The model as glTF, for a 3D program (see [Models](#models) below) |
+| `data/movie/mpeg2/1004_1.pss.edit/movie.mkv` | The movie as a Matroska file with its sound, for a video editor (see [Movies](#movies) below) |
 
 A *twin* is the form of a file that the converter decoded for the graphics card, kept beside the original ([Data packs and tools](data-packs-and-tools.md#the-render-pack)). The folder `<path>.edit/` holds a path's *editable forms*: the pictures of its twin, and the other forms a game's hooks write.
 
@@ -77,6 +78,18 @@ Every model is extracted as `model.gltf` with its buffer `model.bin` in the fold
 - A vertex colour of 0.5 (128) is the console's full intensity.
 
 `zmod check` imports each model of a mod and reports what it refuses. [Models as glTF](../base/model-forms.md) has the whole list.
+
+### Movies
+
+Every movie is extracted as `movie.mkv` in the folder of its file's forms (`data/movie/mpeg2/1004_1.pss.edit/movie.mkv` for an Episode I cutscene, `movie/s020100.sfd.edit/movie.mkv` for an Episode II story movie): a Matroska file that video editors and players open. The game's pictures are in it as the game holds them (the MPEG-2 or MPEG-1 video copied, the picture streams of monitors, logos and scenes as FFV1, a lossless codec), and the sound as FLAC. Edit it, or make a new movie, and save it under the same name, `movie.mkv`, in the same folder of the mod. The game plays that file in the movie's place, with its own sound; nothing is converted back.
+
+- Any size and any rate of pictures work: a 1920 x 1080 or 4K movie at 60 pictures a second plays at its own pace and is drawn at the size of the picture the program shows. A full-screen movie is shown as large as it fits by its shape, with black around it, so a 16:9 movie fills a wide picture and lies between black bands in a 4:3 one.
+- Video: AV1, VP9, FFV1, MPEG-1 or MPEG-2. Sound: Opus, Vorbis, FLAC or PCM, any rate, mono or stereo (more channels are mixed to two). AAC and H.264 are not read: save as AV1 or VP9 with Opus, the usual choice for WebM.
+- The movie ends when its pictures end (and, in Episode II, its sound); its sound starts with its first picture.
+- The captions of the game's movies keep their times, which count from the movie's start.
+- A movie file placed at the movie's own path, in place of `movie.mkv`, also plays; when one mod holds both, `movie.mkv` plays.
+
+`zmod check` opens each `movie.mkv` of a mod and reports one whose pictures or sound the program cannot decode. Movies and how they play are described in [Movies](../base/video.md#replacement-movies).
 
 ### 3. Make the mod
 

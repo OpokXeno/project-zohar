@@ -57,7 +57,7 @@ An ADX file has a big-endian header (the signature 0x8000, the offset of the cop
 
 A stream player (two of them, one for each PCM input of the bank) reads its file through the game's file system in chunks, one asynchronous read after the other, started and collected by `x2_snd_update`. It plays when the whole file or a preroll of it is in memory, and plays silence when its output catches up with the reads. The decoder runs in the bank's pull callback on the thread that renders. A player has the states stop, header being read, first data being read, playing, last frame decoded, played to the end and error, numbered as the original's stream library numbered them. Its volume is an attenuation in tenths of a decibel, 0 for full volume and -999 for the quietest, as the game's volume curve gives it. The loop of a stream follows its header's loop fields when the loop flag is set.
 
-A movie's sound is a fed stream: the movie player appends the bytes as it reads them, and the player plays from a small preroll on ([movies](movies.md)).
+A movie's sound is a fed stream: the movie player appends the bytes as it reads them, and the player plays from a small preroll on ([movies](movies.md)). The sound of a replacement movie is a fed stream of frames in place of ADX (`x2_snd_stream_start_pcm`): 16-bit stereo at 48 kHz, four bytes a frame, which the player plays as they are and which holds, ends and is dropped as it is decoded like a fed ADX stream. The decoder's functions (`x2_adx_parse`, `x2_adx_coefficients`, `x2_adx_decode_frame`) are those of the game; the export of a movie's sound decodes with the converter library's decoder, which gives the same samples.
 
 ## Mix groups
 

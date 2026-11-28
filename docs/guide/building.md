@@ -100,7 +100,7 @@ Movies are decoded by FFmpeg (avformat, avcodec, swresample and avutil), with da
 sh tools/build/build_ffmpeg.sh        # optional argument: the number of parallel jobs
 ```
 
-The script clones FFmpeg and dav1d at pinned tags, checks their commits, and builds a small fixed set of components with every network component and everything under the GPL or not free disabled. It needs Git, a C compiler, make, nasm, meson, ninja and pkg-config. The result goes to `third_party/_cache/ffmpeg-<tag>-<system>-<processor>/`, marked complete by a file `.complete`, and the script does nothing when that folder is complete already.
+The script clones FFmpeg and dav1d at pinned tags, checks their commits, and builds a small fixed set of components with every network component and everything under the GPL or not free disabled. It needs Git, a C compiler, make, nasm, meson, ninja and pkg-config. The result goes to `third_party/_cache/ffmpeg-<tag>-<components>-<system>-<processor>/`, where `<components>` names the set of components the script enables, so that a change of the set builds again, marked complete by a file `.complete`, and the script does nothing when that folder is complete already.
 
 `cmake/FFmpeg.cmake` looks for that folder at every configure. When it is there, the base links the libraries and the program can play movies. When it is not, the configure step prints that movies are disabled in this build, and everything else works. Run the script first and configure again to add movies to an existing build.
 

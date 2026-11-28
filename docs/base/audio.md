@@ -186,9 +186,13 @@ Automated runs need sound that does not reach the speakers, and deterministic ru
 
 When `wav_path` is given (`--audio-out` in the program), the first stepped device writes its sound to that 16-bit stereo WAV file. The header's sizes are rewritten after every step, so the file is valid even when the process ends without closing the device. Stepped devices ignore the rate and the global pause. How the program combines these modes is described in [Automated runs](../guide/automated-runs.md).
 
+## ADPCM blocks
+
+`za_adpcm_decode_block(block, out, &previous1, &previous2)` decodes one block of 16 bytes into 28 samples exactly as a voice decodes it, the two previous samples carried from block to block. `za_adpcm_encode_block(in, flags, block, &previous1, &previous2)` writes 28 samples into one block with the given flag byte: of the five filters and the thirteen shifts it keeps the pair whose decoded samples lie nearest to the samples, by the sum of the squared differences, and it advances the history as the decoder will on the block it wrote. A tone encoded and decoded again keeps 57 dB of signal over the difference. They serve code that turns sound into blocks or back, such as the export of a movie's sound and the sound of a replacement movie that a game hands to its driver.
+
 ## Movie sound
 
-The audio module decodes no format other than its ADPCM blocks. Sound reaches it in two ways: as ADPCM data that a driver writes into sound memory and plays on voices, or as mixed 16-bit frames through a PCM stream. The movies of the games carry their sound as ADPCM in the same block layout, so a game's driver can play it on its stream voices directly. How the movie decoder hands that sound out is described in [Movies](video.md).
+The audio module decodes no format other than its ADPCM blocks. Sound reaches it in two ways: as ADPCM data that a driver writes into sound memory and plays on voices, or as mixed 16-bit frames through a PCM stream. The movies of the games carry their sound as ADPCM in the same block layout, so a game's driver can play it on its stream voices directly. A replacement movie's sound, decoded by the video module, is encoded into those blocks by Episode I and fed to a PCM stream by Episode II. How the movie decoder hands that sound out is described in [Movies](video.md).
 
 ## Things to know before changing it
 

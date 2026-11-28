@@ -78,7 +78,7 @@ An effect list queues no battle action of its own. The tool `tools/sweep/x1_effe
 | `battle,FILE,PAIR,INDEX[,REPEAT]` | A battle sound effect of `data\yamamoto\snd\sed` |
 | `music,PATH[,swd=PATH][,env=BANK][,volume=N]` | A music sequence |
 | `stream,ID` | A stream, as `Sound.streamPlay` |
-| `movie,NAME` | The sound of a movie of `data\movie\mpeg2` |
+| `movie,NAME` | The sound of a movie of `data\movie\mpeg2`, with its pictures; the log says after how many logic frames it ended |
 | `sweep,effect` or `battle,NAME+NAME...[,FRAMES]` | Every effect of the banks or containers in turn, each for FRAMES frames, with one log line per effect |
 
 ### Ending when the event ends

@@ -36,6 +36,18 @@ The clock's audio mode also keeps the player's speed-up (fast forward and battle
 
 The movie's path is the movie folder prefix plus the name with `/` turned into `\`, at most 256 bytes.
 
+### Replacement movies
+
+A mod replaces a story movie with its editable form, `movie/NAME.sfd.edit/movie.mkv` beside the movie's path, in Matroska or WebM ([movies in the base](../base/video.md#replacement-movies)). `x2_moviePlayerStartFile` opens the form in the movie's place when a mod holds one (`zv_movie_form`), through the game's file layer; a file of another kind than a system stream at the movie's own path is a replacement as well. A replacement plays as the movie, through the same scene, captions, pause, skip and end, with these differences:
+
+- **Pictures by their time.** After each frame the player takes the picture due at the frames played times 1001 / 60000 seconds (`zv_picture_at`), so a movie of any rate plays at its own pace, and the pictures end when the last one's time is over. The caption times count in pictures of the game's own movies: the player gives the captions the picture of 30000 / 1001 a second that starts where the shown picture does.
+- **The whole picture at its own size.** The image holds the picture at its own size, and the renderer samples it at the output's size. It is drawn as large as it fits the whole picture by its display aspect, in the middle, over a wider picture too, with black around it (`x2_picture_black`). The exports of the game's movies state the 4:3 shape their pictures fill, so they lie where the movies lay.
+- **Sound.** The player opens the form's sound track on a second handle (`zv_sound_open`) and feeds its 48 kHz stereo frames to the same stream player of slot 1 that it takes for a movie's ADX stream, started as a stream of frames (`x2_snd_stream_start_pcm`, [sound](sound.md#adx-streams)), about 0.6 seconds ahead of the output in pieces of 1024 frames. The stream plays at the movie's volume in the movies' mix group, starts with the first picture, holds with the pause and stops with the close, and the frame clock follows it, as for the game's movies. The movie ends when its pictures and its sound are both done. A replacement without a sound track plays silent.
+
+An event movie of a monitor, an IPU file, is replaced the same way by `<path>.edit/movie.mkv`, whether the cut scene opens the file or its bytes in memory (the module finds the file's path by the note the file layer kept for those bytes, `zgs_loaded_path`). Its pictures come one a call as the movie's, and its pictures are not copied into the caller's buffer, which has the size of the game's movie. Without a form in any mod (`zfs_has_extension` finds no `.mkv` above the game's packs) nothing is looked up for bytes in memory.
+
+The export of the game's movies (`games/x2/convert/x2_movie_form.cpp`, through `ZGameModding.export_forms`) writes a story movie as Matroska with its MPEG-1 video stream copied and its ADX stream decoded as the stream player decodes it (`adx_decode_stream`, `x2_sound_forms.h`) into FLAC. The Dolby Digital copy of the sound, which the player never plays, is left out. An event movie's pictures are decoded and written again without loss in FFV1, at 30000 / 1001 pictures a second. `zmod extract` writes the export as `<path>.edit/movie.mkv` ([modding](../guide/modding.md#movies)); played back unedited, a story movie's export gives the same picture as the movie at the frames compared, the same end (362 frames for `s020100`) and a sound that `zaudcmp` passes against the game's ([movies in the base](../base/video.md#how-it-is-checked)).
+
 ## Event movies
 
 A cut scene can show a movie on a monitor, a quad in the scene that has a movie in its record. The cut scene system keeps 16 monitors ([field](field.md#cut-scenes)) and the movie test of the debug menu has four more. The movies are `ipu` files: a stream of pictures in the console's picture decoder format, without sound.
@@ -52,8 +64,9 @@ A monitor with the rewind flag rewinds its movie before the cut scene system pla
 ## Limits
 
 - The player plays one story movie at a time. The movie player never plays the AC-3 sound.
+- A replacement's sound plays only for a story movie; an event movie stays silent, as the game's are.
 - Event movies have no sound. At most 20 are open at once.
 
 ## How it is checked
 
-The sound system's tests cover the ADX decoder and the stream player that the movie player uses ([sound](sound.md#how-it-is-checked)). The video module is tested with synthetic movies ([movies (zv)](../base/video.md)).
+The sound system's tests cover the ADX decoder and the stream player that the movie player uses ([sound](sound.md#how-it-is-checked)). The video module is tested with synthetic movies ([movies (zv)](../base/video.md)). With the user's converted packs, the export of every movie is checked against the movie, and the export of a story movie and a movie of 1920 x 1080 pictures at 60 a second are played in its place in step runs ([movies (zv)](../base/video.md#how-it-is-checked)).

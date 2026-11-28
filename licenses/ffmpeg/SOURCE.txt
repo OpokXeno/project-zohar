@@ -15,8 +15,11 @@ repository with this configure line:
       --disable-avdevice --disable-avfilter --disable-swscale --disable-debug
       --enable-libdav1d --enable-protocol=file
       --enable-demuxer=mpegps,mpegvideo,ipu,matroska,ogg,flac
-      --enable-decoder=mpeg2video,mpeg1video,ipu,libdav1d,vp9,opus,vorbis,flac
+      --enable-decoder=mpeg2video,mpeg1video,ipu,libdav1d,vp9,ffv1,opus,vorbis,flac
+      --enable-decoder=pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le
       --enable-parser=mpegvideo,ipu,av1,vp9,opus,vorbis,flac
+      --enable-muxer=matroska
+      --enable-encoder=flac,ffv1
       --pkg-config-flags=--static
   (on macOS also --install-name-dir=@rpath)
 
