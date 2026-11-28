@@ -63,9 +63,9 @@ int main(int argc, char **argv) {
     write_file(folder / "high" / "mod.toml", manifest("high", "x1"));
     write_file(folder / "high" / "data" / "box.bin#1", "bbbb");
     write_file(folder / "high" / "data" / "plain.txt", "high");
-    write_file(folder / "high" / "data" / "chara" / "k.xtx" / "02.png", "p");
+    write_file(folder / "high" / "data" / "chara" / "k.xtx.edit" / "02.png", "p");
     write_file(folder / "third" / "mod.toml", manifest("third", "x1"));
-    write_file(folder / "third" / "data" / "chara" / "k.xtx" / "02.png", "q");
+    write_file(folder / "third" / "data" / "chara" / "k.xtx.edit" / "02.png", "q");
     write_file(folder / "third" / "data" / "box.bin", "whole");
     write_file(folder / "other" / "mod.toml", manifest("other", "x2"));
     write_file(folder / "broken" / "mod.toml", "id = \"broken\"\n");
