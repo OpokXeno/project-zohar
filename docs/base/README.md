@@ -15,7 +15,7 @@ So the base gives a game module, among other things:
 - a reserved address range with lifetime scopes and 32-bit references into it ([memory](memory.md)),
 - cooperative threads that run one at a time, a frame clock in display fields and the console's float mode ([runtime](runtime.md)),
 - a file system over data packs that the converter makes from the user's own disc ([files](files.md)),
-- input, audio with the console's voice model, movies, saves in the memory card's layout, disc images, and a renderer that takes the console's drawing states ([input](input.md), [audio](audio.md), [movies](video.md), [saves](saves.md), [disc images](disc.md), [rendering](render.md)),
+- input, audio with the console's voice model, movies, saves in the memory card's layout, disc images, and a renderer that takes the console's drawing states ([input](input.md), [audio](audio.md), [movies](video.md), [saves](saves.md), [disc images](disc.md), [rendering](render.md)), whose twins' pictures mods can replace ([image replacement](texture-replacement.md)),
 - settings, logging, interface strings and the platform layer that the program itself also uses ([settings](settings.md), [logging](logging.md), [interface strings](strings.md), [platform](platform.md)),
 - debug panels, detectors and run reports ([debug panels](debug.md), [problems and reports](problems-and-reports.md)).
 

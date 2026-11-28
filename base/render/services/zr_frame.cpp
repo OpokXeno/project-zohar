@@ -6,6 +6,7 @@
 #include "zr_effects_internal.h"
 #include "zr_picture.h"
 #include "zr_reflect.h"
+#include "zr_replace.h"
 #include "zr_shadow.h"
 #include "zr_views_internal.h"
 #include "zr_vstage.h"
@@ -24,6 +25,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -100,6 +102,10 @@ struct ImageOp {
     ZrImage *image;
     std::vector<uint8_t> pixels;
     int levels = 0; /* the levels of an update of zr_image_update_levels, 0 for the image's own */
+    /* The size of the pixels' level 0: the image's own, or its replacement's, which is the own size
+     * times scale (zr_image_update_twin). */
+    int width = 0, height = 0;
+    int scale = 1;
 };
 
 /* The arrays of a frame, kept for the next frames when it is freed. */
@@ -156,6 +162,8 @@ struct ZrImage {
     int width = 0, height = 0;
     int levels = 1; /* zr_image_create_levels */
     ZrGpuTexture *texture = nullptr; /* owned by the render side */
+    /* The replacement the last update took (zr_image_update_twin), kept for the levels made later. */
+    std::shared_ptr<const zr_replace::Picture> replacement;
     /* The lowest alpha byte in the low byte and the highest in the next, over every update so
      * far (0x00FF before the first), so that it holds whichever update a draw sees. */
     std::atomic<uint32_t> alpha_range{0x00FFu};
@@ -376,6 +384,9 @@ struct ZrContext {
 
     std::mutex ops_mutex;
     std::vector<ImageOp> pending_ops; /* image work recorded since the last submitted frame */
+    /* The replacements of the twins' images and their dump (zr_context_set_image_files), null until
+     * one of them is set. Set before the game makes images, read by every update after. */
+    zr_replace::State *replace = nullptr;
 
     std::mutex spare_mutex;
     std::vector<FrameArrays> spare;               /* arrays of freed frames, emptied, with their capacity */
@@ -1351,23 +1362,32 @@ size_t image_bytes(const ZrImage *image) {
     return bytes;
 }
 
+/* Whether a texture has the size of an update's level 0. */
+bool texture_of_size(const ZrGpuTexture *texture, const ImageOp &op) {
+    int width = 0, height = 0;
+    zr_gpu_texture_size(texture, &width, &height);
+    return width == op.width && height == op.height;
+}
+
 /* An update of an image with smaller levels: every level from the update's pixels. */
 void write_image_levels(ZrGpuDevice *gpu, ImageOp &op) {
     ZrImage *image = op.image;
     const int levels = op.levels > 0 ? op.levels : image->levels;
-    /* An image given levels later (video.mipmaps) gets a texture with them in place of its own. */
-    if (image->texture && zr_gpu_texture_levels(image->texture) != levels) {
+    /* An image given levels later (video.mipmaps), or another size (a replacement), gets a texture
+     * with them in place of its own. */
+    if (image->texture && (zr_gpu_texture_levels(image->texture) != levels || !texture_of_size(image->texture, op))) {
         zr_gpu_texture_destroy(gpu, image->texture);
         image->texture = nullptr;
     }
     if (!image->texture)
-        image->texture = zr_gpu_texture_create_levels(gpu, image->width, image->height, ZR_GPU_FORMAT_RGBA8,
+        image->texture = zr_gpu_texture_create_levels(gpu, op.width, op.height, ZR_GPU_FORMAT_RGBA8,
                                                       ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST, levels);
+    zr_gpu_texture_set_scale(image->texture, op.scale);
     size_t at = 0;
     for (int level = 0; level < levels && at < op.pixels.size(); level++) {
         zr_gpu_texture_write_level(gpu, image->texture, level, op.pixels.data() + at);
-        at += static_cast<size_t>(std::max(image->width >> level, 1)) *
-              static_cast<size_t>(std::max(image->height >> level, 1)) * 4;
+        at += static_cast<size_t>(std::max(op.width >> level, 1)) *
+              static_cast<size_t>(std::max(op.height >> level, 1)) * 4;
     }
 }
 
@@ -1580,10 +1600,16 @@ void ZrContext::execute(ZrFrame *frame) {
                 write_image_levels(gpu, op);
                 continue;
             }
+            /* A replacement, or the own pixels after one, comes with another size. */
+            if (op.image->texture && !texture_of_size(op.image->texture, op)) {
+                zr_gpu_texture_destroy(gpu, op.image->texture);
+                op.image->texture = nullptr;
+            }
             if (!op.image->texture)
-                op.image->texture = zr_gpu_texture_create(gpu, op.image->width, op.image->height, ZR_GPU_FORMAT_RGBA8,
+                op.image->texture = zr_gpu_texture_create(gpu, op.width, op.height, ZR_GPU_FORMAT_RGBA8,
                                                           ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
-            zr_gpu_texture_write(gpu, op.image->texture, 0, 0, op.image->width, op.image->height, op.pixels.data());
+            zr_gpu_texture_set_scale(op.image->texture, op.scale);
+            zr_gpu_texture_write(gpu, op.image->texture, 0, 0, op.width, op.height, op.pixels.data());
         } else {
             to_destroy.push_back(op.image);
         }
@@ -2242,6 +2268,8 @@ void zr_context_destroy(ZrContext *c) {
     }
     zr_picture::destroy(c->gpu, c->picture_state);
     c->picture_state = nullptr;
+    zr_replace::destroy(c->replace);
+    c->replace = nullptr;
     zr_reflect::destroy(c->gpu, c->reflect_state);
     c->reflect_state = nullptr;
     zr_contact::destroy(c->gpu, c->contact_state);
@@ -4153,32 +4181,69 @@ ZrImage *zr_image_create_levels(ZrContext *c, int width, int height, int levels)
     return image;
 }
 
-void zr_image_update(ZrImage *image, const void *rgba_pixels) {
-    ImageOp op;
-    op.kind = ImageOp::Update;
-    op.image = image;
-    const uint8_t *bytes = static_cast<const uint8_t *>(rgba_pixels);
-    const size_t size = static_cast<size_t>(image->width) * static_cast<size_t>(image->height) * 4;
-    op.pixels.assign(bytes, bytes + image_bytes(image));
+namespace {
+
+/* Widens an image's alpha range by the alpha bytes of a picture of count pixels. */
+void widen_alpha_range(ZrImage *image, const uint8_t *rgba, size_t count) {
     uint32_t alpha_low = 255, alpha_high = 0;
-    for (size_t i = 3; i < size; i += 4) {
-        alpha_low = std::min<uint32_t>(alpha_low, bytes[i]);
-        alpha_high = std::max<uint32_t>(alpha_high, bytes[i]);
+    for (size_t i = 3; i < count * 4; i += 4) {
+        alpha_low = std::min<uint32_t>(alpha_low, rgba[i]);
+        alpha_high = std::max<uint32_t>(alpha_high, rgba[i]);
     }
     uint32_t range = image->alpha_range.load(std::memory_order_relaxed), widened;
     do {
         widened = std::min(range & 0xFF, alpha_low) | std::max((range >> 8) & 0xFF, alpha_high) << 8;
     } while (!image->alpha_range.compare_exchange_weak(range, widened, std::memory_order_relaxed));
+}
+
+/* An update of an image with its replacement, with levels made from it when levels is set (an image
+ * with levels of its own, or given levels by the scene renderer). */
+void update_replaced(ZrImage *image, bool levels, int alpha_reference) {
+    const zr_replace::Picture &picture = *image->replacement;
+    ImageOp op;
+    op.kind = ImageOp::Update;
+    op.image = image;
+    op.width = picture.width;
+    op.height = picture.height;
+    op.scale = picture.scale;
+    if (levels) {
+        const int count = zr_texture_levels_count(picture.width, picture.height);
+        op.pixels.resize(zr_texture_levels_bytes(picture.width, picture.height, count));
+        op.levels = zr_texture_levels_generate(picture.rgba.data(), picture.width, picture.height, alpha_reference,
+                                               op.pixels.data());
+    } else {
+        op.pixels = picture.rgba;
+    }
+    widen_alpha_range(image, picture.rgba.data(), static_cast<size_t>(picture.width) * picture.height);
+    std::lock_guard<std::mutex> lock(image->context->ops_mutex);
+    image->context->pending_ops.push_back(std::move(op));
+}
+
+} // namespace
+
+void zr_image_update(ZrImage *image, const void *rgba_pixels) {
+    image->replacement.reset();
+    ImageOp op;
+    op.kind = ImageOp::Update;
+    op.image = image;
+    op.width = image->width;
+    op.height = image->height;
+    const uint8_t *bytes = static_cast<const uint8_t *>(rgba_pixels);
+    op.pixels.assign(bytes, bytes + image_bytes(image));
+    widen_alpha_range(image, bytes, static_cast<size_t>(image->width) * static_cast<size_t>(image->height));
     std::lock_guard<std::mutex> lock(image->context->ops_mutex);
     image->context->pending_ops.push_back(std::move(op));
 }
 
 void zr_image_update_levels(ZrImage *image, int levels, const void *rgba_pixels) {
     levels = std::clamp(levels, 1, 16);
+    image->replacement.reset();
     ImageOp op;
     op.kind = ImageOp::Update;
     op.image = image;
     op.levels = levels;
+    op.width = image->width;
+    op.height = image->height;
     size_t size = 0;
     for (int level = 0; level < levels; level++)
         size += static_cast<size_t>(std::max(image->width >> level, 1)) *
@@ -4197,6 +4262,39 @@ void zr_image_destroy(ZrImage *image) {
     op.image = image;
     std::lock_guard<std::mutex> lock(image->context->ops_mutex);
     image->context->pending_ops.push_back(std::move(op));
+}
+
+void zr_image_update_twin(ZrImage *image, const void *rgba_pixels, const char *origin) {
+    zr_replace::State *replace = image->context->replace;
+    std::shared_ptr<const zr_replace::Picture> picture =
+        zr_replace::active(replace)
+            ? zr_replace::find(replace, image->width, image->height, static_cast<const uint8_t *>(rgba_pixels), origin)
+            : nullptr;
+    if (!picture) {
+        zr_image_update(image, rgba_pixels);
+        return;
+    }
+    image->replacement = std::move(picture);
+    update_replaced(image, image->levels > 1, 0);
+}
+
+bool zr_image_replaced_levels(ZrImage *image, int alpha_reference) {
+    if (!image || !image->replacement)
+        return false;
+    update_replaced(image, true, alpha_reference);
+    return true;
+}
+
+void zr_context_set_image_files(ZrContext *c, ZfsSystem *files) {
+    if (!c->replace)
+        c->replace = zr_replace::create();
+    zr_replace::set_files(c->replace, files);
+}
+
+void zr_context_set_image_dump(ZrContext *c, const char *folder) {
+    if (!c->replace)
+        c->replace = zr_replace::create();
+    zr_replace::set_dump(c->replace, folder);
 }
 
 void zr_image_size(const ZrImage *image, int *width, int *height) {

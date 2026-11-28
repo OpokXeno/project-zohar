@@ -2,10 +2,13 @@
 
 #include "engine/zgc_font_twin.h"
 #include "engine/zgc_xtx.h"
+#include "zohar/zr.h"
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 #include <string>
+#include <unordered_set>
 
 namespace zgc {
 
@@ -368,6 +371,41 @@ bool parse_texture_twin(const uint8_t *twin, size_t size, TextureTwinView &view,
         image.window.height = image.height;
         image.rgba = twin + offset;
         view.images.push_back(image);
+    }
+    return true;
+}
+
+bool export_texture_twin_images(const uint8_t *twin, size_t size, const std::string &folder,
+                                std::vector<ExportedTextureImage> &images, std::string &error) {
+    TextureTwinView view;
+    if (!parse_texture_twin(twin, size, view, error))
+        return false;
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    std::unordered_set<std::string> written;
+    for (const ExportedTextureImage &image : images)
+        written.insert(image.key);
+    for (size_t i = 0; i < view.images.size(); i++) {
+        const TextureTwinImage &image = view.images[i];
+        ExportedTextureImage out;
+        char key[ZR_IMAGE_KEY_CHARS];
+        zr_image_key(static_cast<int>(image.width), static_cast<int>(image.height), image.rgba, key);
+        out.key = key;
+        out.index = static_cast<uint32_t>(i);
+        out.width = image.width;
+        out.height = image.height;
+        out.levels = image.levels;
+        out.flags = image.flags;
+        out.window = image.window;
+        if (written.insert(out.key).second) {
+            const std::string path = (std::filesystem::path(folder) / (out.key + ".png")).string();
+            if (zr_image_write_png(path.c_str(), static_cast<int>(image.width), static_cast<int>(image.height),
+                                   image.rgba) != Z_OK) {
+                error = path + " cannot be written";
+                return false;
+            }
+        }
+        images.push_back(out);
     }
     return true;
 }

@@ -284,6 +284,41 @@ ZfsFile *zfs_open_layer(ZfsSystem *fs, const char *game_path, int depth) {
     return nullptr;
 }
 
+bool zfs_has_folder(ZfsSystem *fs, const char *folder_key) {
+    namespace stdfs = std::filesystem;
+    if (!fs || !folder_key || !*folder_key || std::strstr(folder_key, ".."))
+        return false;
+    const std::string prefix = std::string(folder_key) + '\\';
+    std::lock_guard<std::mutex> lock(fs->mounts_mutex);
+    for (const Mount &m : fs->mounts) {
+        if (m.pack) {
+            const uint64_t count = zpk_entry_count(m.pack);
+            for (uint64_t i = 0; i < count; i++) {
+                ZpkEntryInfo info;
+                if (zpk_entry_info(m.pack, i, &info) == Z_OK &&
+                    std::strncmp(info.key, prefix.c_str(), prefix.size()) == 0)
+                    return true;
+            }
+            continue;
+        }
+        std::error_code ec;
+        if (!(m.flags & ZFS_FOLDER_SLASHES)) {
+            /* The keys are the file names themselves. */
+            for (stdfs::directory_iterator it(m.folder, ec), end; !ec && it != end; it.increment(ec))
+                if (it->is_regular_file(ec) && it->path().filename().string().compare(0, prefix.size(), prefix) == 0)
+                    return true;
+            continue;
+        }
+        std::string path = m.folder;
+        for (const char *p = folder_key; *p; p++)
+            path += *p == '\\' || (*p == ':' && (m.flags & ZFS_FOLDER_COLON_FOLDERS)) ? '/' : *p;
+        for (stdfs::recursive_directory_iterator it(path, ec), end; !ec && it != end; it.increment(ec))
+            if (it->is_regular_file(ec))
+                return true;
+    }
+    return false;
+}
+
 int64_t zfs_size(ZfsFile *file) {
     return file->size;
 }

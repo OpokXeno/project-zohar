@@ -507,6 +507,14 @@ ZrGpuTexture *zr_gpu_texture_try_create(ZrGpuDevice *d, int width, int height, i
  * space (one unit per pixel). */
 void zr_gpu_texture_set_space(ZrGpuTexture *t, int width, int height);
 void zr_gpu_texture_space(const ZrGpuTexture *t, int *width, int *height);
+/* The whole factor by which a sampled texture is stored larger than its own size, the size the draws'
+ * texture coordinates were computed for (an image replaced by a larger picture, zr.h): 1 for a
+ * texture of its own size, the start. Texture coordinates from 0 to 1 cover the whole texture either
+ * way, and the point sampling bias, given in texels of the own size, is scaled by the factor. The
+ * levels are the stored texture's: a draw that asks for level n samples level n of the stored
+ * texture, which has the factor's more detail than level n of the own size would have. */
+void zr_gpu_texture_set_scale(ZrGpuTexture *t, int scale);
+int zr_gpu_texture_scale(const ZrGpuTexture *t);
 /* The point sampling bias of a target whose side has target pixels for space units, in units of
  * the drawing space: a sample that lies exactly on a texel border takes the texel after it. At
  * one pixel per unit it is a thirty-second; another scale places the samples at multiples of

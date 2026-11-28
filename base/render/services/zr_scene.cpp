@@ -20,6 +20,7 @@
 #include "zr_scene_history.h"
 #include "zr_contact.h"
 #include "zr_picture.h"
+#include "zr_replace.h"
 #include "zr_shadow.h"
 #include "zr_views_internal.h"
 #include "zr_vstage.h"
@@ -271,6 +272,7 @@ struct ZrTextureSet {
     uint8_t key[16] = {};
     uint64_t serial = 0;
     std::vector<Image> images;
+    std::string name; /* the game path it was opened by, else its key in hexadecimal */
 };
 
 struct ZrModel {
@@ -632,6 +634,10 @@ ZrTextureSet *finish_texture_set(ZrTextureSet *s) {
         return nullptr;
     }
     s->serial = next_set_serial.fetch_add(1);
+    char hex[33];
+    for (int i = 0; i < 16; i++)
+        std::snprintf(hex + 2 * i, 3, "%02x", s->key[i]);
+    s->name = hex;
     return s;
 }
 
@@ -3149,6 +3155,9 @@ void give_levels(ZrTextureSet *set, uint32_t index, int alpha_reference) {
     if (!made || image.levels > 0 || image.generated)
         return;
     image.generated = true;
+    /* A replaced image takes levels made from its replacement. */
+    if (zr_image_replaced_levels(made, alpha_reference))
+        return;
     const int width = static_cast<int>(image.width), height = static_cast<int>(image.height);
     const int levels = zr_texture_levels_count(width, height);
     if (levels < 2)
@@ -4716,7 +4725,10 @@ ZrTextureSet *zr_texture_set_open_path(ZrContext *c, ZfsSystem *fs, const char *
     uint8_t key[16];
     if (!fs || !game_path || !twin_key_of_path(fs, game_path, key))
         return nullptr;
-    return zr_texture_set_open(c, fs, key);
+    ZrTextureSet *set = zr_texture_set_open(c, fs, key);
+    if (set)
+        set->name = game_path;
+    return set;
 }
 
 ZrTextureSet *zr_texture_set_open_memory(ZrContext *c, const void *twin, size_t size) {
@@ -4755,8 +4767,16 @@ ZrImage *zr_texture_set_image(ZrTextureSet *set, uint32_t index) {
                                                                  static_cast<int>(image.levels) + 1)
                                        : zr_image_create(set->context, static_cast<int>(image.width),
                                                          static_cast<int>(image.height));
-        if (image.image)
-            zr_image_update(image.image, set->bytes.data + image.offset);
+        if (image.image) {
+            /* Where the picture came from, for the dump of the images: the set's game path or key, the
+             * image and its window. */
+            char origin[256];
+            std::snprintf(origin, sizeof(origin),
+                          "set %s image %u window base 0x%X width %u format 0x%02X x %u y %u palette 0x%X",
+                          set->name.c_str(), index, image.base_block, image.buffer_width, image.pixel_format, image.x,
+                          image.y, image.palette_block);
+            zr_image_update_twin(image.image, set->bytes.data + image.offset, origin);
+        }
     }
     return image.image;
 }

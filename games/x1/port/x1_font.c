@@ -20,6 +20,7 @@ static struct {
     const unsigned char *data; /* from zfs_twin_open, null without a twin */
     size_t size;
     ZfsSystem *files; /* where data must be released */
+    char path[64];    /* the font's game path, for the dump of the images */
     int sheet_count, sheet_width, sheet_height;
     const unsigned char *sheets;
     /* The images belong to one render context. uploaded says whether an image holds the
@@ -113,6 +114,7 @@ int x1_font_twin_select(const char *game_path) {
     twin.data = bytes;
     twin.size = size;
     twin.files = files;
+    snprintf(twin.path, sizeof(twin.path), "%s", game_path);
     twin.sheets = bytes + sheet_offset;
     return Z_OK;
 }
@@ -170,7 +172,12 @@ ZrImage *x1_font_twin_image(int sheet) {
         rgba[i * 4 + 2] = level;
         rgba[i * 4 + 3] = level ? X1_FONT_OPAQUE_ALPHA : 0;
     }
-    zr_image_update(twin.images[sheet], rgba);
+    {
+        char origin[96];
+
+        snprintf(origin, sizeof(origin), "font %s sheet %d", twin.path, sheet);
+        zr_image_update_twin(twin.images[sheet], rgba, origin);
+    }
     free(rgba);
     twin.uploaded[sheet] = 1;
     return twin.images[sheet];

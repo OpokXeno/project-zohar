@@ -30,6 +30,7 @@ typedef struct TextureSetImage {
 struct ZgsTextureSet {
     const unsigned char *data; /* from zfs_twin_open */
     ZfsSystem *files;          /* where data must be released */
+    char path[SET_PATH_BYTES]; /* the game path, for the dump of the images */
     unsigned int count;
     TextureSetImage images[];
 };
@@ -91,6 +92,7 @@ ZgsTextureSet *zgs_texture_set_open(ZfsSystem *files, const char *game_path) {
     }
     set->data = bytes;
     set->files = files;
+    snprintf(set->path, sizeof(set->path), "%s", game_path);
     set->count = count;
     for (i = 0; i < count; i++) {
         const unsigned char *record = bytes + TWIN_HEADER_SIZE + (size_t)i * TWIN_RECORD_SIZE;
@@ -141,8 +143,12 @@ ZrImage *zgs_texture_set_image(ZgsTextureSet *set, ZrContext *context, unsigned 
             image->image = zr_image_create(context, image->width, image->height);
             if (!image->image)
                 return 0;
+            char origin[160];
+
             image->context = context;
-            zr_image_update(image->image, image->rgba);
+            snprintf(origin, sizeof(origin), "%s window base 0x%X width %u format 0x%02X palette 0x%X", set->path,
+                     image->base_block, image->buffer_width, image->pixel_format, image->palette_block);
+            zr_image_update_twin(image->image, image->rgba, origin);
         }
         if (width)
             *width = image->width;

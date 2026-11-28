@@ -1,0 +1,338 @@
+/* Image replacement (zr_image_update_twin, docs/base/texture-replacement.md): the content key and
+ * the alpha scales, then without a window a small atlas made from "twin" pixels drawn with 2x and 4x
+ * replacements of the same picture at the original size and at 1080 lines, which must give the
+ * picture of the image itself pixel for pixel, a 2x replacement with more detail whose detail shows
+ * inside each texel and never across one, an image with levels replaced, replacements of the wrong
+ * size or kind refused, the dump of a run and the export of a twin loaded back as replacements. The
+ * first argument is the folder for the files, the second the backend: default or vulkan. */
+#include "engine/zgc_texture_twin.h"
+#include "zohar/zfs.h"
+#include "zohar/zlog.h"
+#include "zohar/zr.h"
+#include "zohar/zr_scene.h"
+#include "ztest.h"
+
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
+
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+static ZrContext *ctx;
+static std::string root;
+
+const int kWidth = 32, kHeight = 8;
+/* The content key of the atlas. */
+const char kAtlasKey[] = "6ffc8b0179a6174d52276f79ef372f1f";
+
+static uint32_t rgba(int r, int g, int b, int a) {
+    return static_cast<uint32_t>(r) | (static_cast<uint32_t>(g) << 8) | (static_cast<uint32_t>(b) << 16) |
+           (static_cast<uint32_t>(a) << 24);
+}
+
+/* The atlas: each texel of its own color (red from the column, green from the row), blue 200. A
+ * picture scale times larger repeats each texel scale x scale times; with detail the right half of
+ * every block has blue 100. */
+static std::vector<uint8_t> atlas_pixels(int scale = 1, bool detail = false) {
+    const int w = kWidth * scale, h = kHeight * scale;
+    std::vector<uint8_t> texels(static_cast<size_t>(w) * h * 4);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint8_t *p = &texels[(static_cast<size_t>(y) * w + x) * 4];
+            p[0] = static_cast<uint8_t>(8 + x / scale * 7);
+            p[1] = static_cast<uint8_t>(16 + y / scale * 29);
+            p[2] = detail && x % scale >= scale / 2 ? 100 : 200;
+            p[3] = 128;
+        }
+    return texels;
+}
+
+struct Picture {
+    int width = 0, height = 0;
+    std::vector<uint8_t> rgba;
+    const uint8_t *at(int x, int y) const { return &rgba[(static_cast<size_t>(y) * width + x) * 4]; }
+};
+
+static Picture read_frame() {
+    Picture p;
+    ZTEST_CHECK_EQ(zr_target_size(ctx, ZR_SOURCE_FRAME, 0, &p.width, &p.height), Z_OK);
+    p.rgba.resize(static_cast<size_t>(p.width) * p.height * 4);
+    ZTEST_CHECK_EQ(zr_target_read_from(ctx, ZR_SOURCE_FRAME, 0, 0, 0, p.width, p.height, p.rgba.data()), Z_OK);
+    return p;
+}
+
+static void sprite(ZrFrame *f, int x0, int y0, int x1, int y1, float s0, float t0, float s1, float t1) {
+    const uint32_t c = rgba(128, 128, 128, 128);
+    Zr2dVertex corners[2] = {Zr2dVertex{x0, y0, 0, c, s0, t0, 1.0f, 255}, Zr2dVertex{x1, y1, 0, c, s1, t1, 1.0f, 255}};
+    zr_2d_sprite(f, corners);
+}
+
+/* Pieces of the atlas one texel per picture pixel, one mirrored, one half a pixel off the pixels, and
+ * the whole atlas enlarged five times. */
+static Picture draw(ZrImage *image) {
+    ZrFrame *f = zr_frame_begin(ctx);
+    zr_clear(f, 1, 1, rgba(0, 0, 0, 0));
+    ZrState state;
+    zr_state_default(&state);
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = image;
+    state.texture_alpha = 0;
+    state.texture_function = ZR_TFX_DECAL;
+    zr_2d_set_state(f, &state);
+    sprite(f, 100 * 16, 50 * 16, 108 * 16, 56 * 16, 4 / 32.0f, 1 / 8.0f, 12 / 32.0f, 7 / 8.0f);
+    sprite(f, 108 * 16, 50 * 16, 116 * 16, 56 * 16, 12 / 32.0f, 1 / 8.0f, 21 / 32.0f, 8 / 8.0f);
+    sprite(f, 130 * 16, 50 * 16, 138 * 16, 56 * 16, 12 / 32.0f, 1 / 8.0f, 4 / 32.0f, 7 / 8.0f);
+    sprite(f, 150 * 16 + 8, 50 * 16, 158 * 16 + 8, 56 * 16, 4 / 32.0f, 1 / 8.0f, 12 / 32.0f, 7 / 8.0f);
+    sprite(f, 100 * 16, 100 * 16, (100 + 5 * kWidth) * 16, (100 + 5 * kHeight) * 16, 0, 0, 1, 1);
+    zr_frame_submit(f);
+    return read_frame();
+}
+
+/* The texel column and row a pixel shows, or false when it shows none of the atlas. */
+static bool texel_of(const uint8_t *p, int *x, int *y) {
+    if ((p[2] != 200 && p[2] != 100) || (p[0] - 8) % 7 != 0 || (p[1] - 16) % 29 != 0)
+        return false;
+    *x = (p[0] - 8) / 7;
+    *y = (p[1] - 16) / 29;
+    return true;
+}
+
+static std::string key_of(const std::vector<uint8_t> &pixels, int width = kWidth, int height = kHeight) {
+    char key[ZR_IMAGE_KEY_CHARS];
+    zr_image_key(width, height, pixels.data(), key);
+    return key;
+}
+
+/* A mod folder that holds one picture as the replacement of key. */
+static std::string mod_with(const std::string &name, const std::string &key, int width, int height,
+                            const std::vector<uint8_t> &pixels) {
+    const fs::path folder = fs::path(root) / name;
+    fs::create_directories(folder / "textures");
+    const std::string path = (folder / "textures" / (key + ".png")).string();
+    ZTEST_CHECK_EQ(zr_image_write_png(path.c_str(), width, height, pixels.data()), Z_OK);
+    return folder.string();
+}
+
+/* The atlas made as a twin's image with the replacements of folder (none for an empty name). */
+static ZfsSystem *files;
+static void use_mod(const std::string &folder) {
+    zr_context_set_image_files(ctx, nullptr);
+    if (files)
+        zfs_destroy(files);
+    files = zfs_create(1);
+    if (!folder.empty())
+        ZTEST_CHECK_EQ(zfs_mount_override(files, folder.c_str(), ZFS_OVERRIDE_PRIORITY, nullptr), Z_OK);
+    zr_context_set_image_files(ctx, files);
+}
+
+static Picture draw_twin(const std::vector<uint8_t> &pixels) {
+    ZrImage *image = zr_image_create(ctx, kWidth, kHeight);
+    zr_image_update_twin(image, pixels.data(), "test atlas");
+    int w = 0, h = 0;
+    zr_image_size(image, &w, &h);
+    ZTEST_CHECK(w == kWidth && h == kHeight);
+    Picture p = draw(image);
+    zr_image_destroy(image);
+    return p;
+}
+
+static void pure_functions() {
+    /* The key is zfs_content_key of the head and the pixels, in lowercase hexadecimal. */
+    const std::vector<uint8_t> pixels = atlas_pixels();
+    std::vector<uint8_t> joined = {kWidth, 0, 0, 0, kHeight, 0, 0, 0, 'R', 'G', 'B', 'A', '8'};
+    joined.insert(joined.end(), pixels.begin(), pixels.end());
+    uint8_t content[16];
+    zfs_content_key(joined.data(), joined.size(), content);
+    char hex[33];
+    for (int i = 0; i < 16; i++)
+        std::snprintf(hex + 2 * i, 3, "%02x", content[i]);
+    const std::string key = key_of(pixels);
+    ZTEST_CHECK(key == std::string(hex));
+    /* The key of this picture is fixed: dumps and mods made by every build name it alike. */
+    ZTEST_CHECK(key == std::string(kAtlasKey));
+    std::printf("atlas key %s\n", key.c_str());
+    /* Another size or another pixel is another key. */
+    ZTEST_CHECK(key_of(pixels, kWidth / 2, kHeight * 2) != key);
+    std::vector<uint8_t> changed = pixels;
+    changed[100] ^= 1;
+    ZTEST_CHECK(key_of(changed) != key);
+    /* Alpha: 128 opaque on the original's scale, 255 in a PNG; every original value comes back. */
+    ZTEST_CHECK_EQ(zr_image_alpha_to_png(128), 255);
+    ZTEST_CHECK_EQ(zr_image_alpha_from_png(255), 128);
+    ZTEST_CHECK_EQ(zr_image_alpha_to_png(0), 0);
+    ZTEST_CHECK_EQ(zr_image_alpha_from_png(0), 0);
+    ZTEST_CHECK_EQ(zr_image_alpha_to_png(64), 128);
+    int back = 0;
+    for (int a = 0; a <= 128; a++)
+        back += zr_image_alpha_from_png(zr_image_alpha_to_png(static_cast<uint8_t>(a))) == a ? 1 : 0;
+    ZTEST_CHECK_EQ(back, 129);
+    ZTEST_CHECK_EQ(zr_image_alpha_to_png(200), 255);
+}
+
+/* The checks at one size: lines 0 for the original. */
+static void check_size(int lines) {
+    int want_w = ZR_GAME_WIDTH, want_h = ZR_GAME_HEIGHT;
+    if (lines > 0)
+        zr_resolution_for_lines(lines, &want_w, &want_h);
+    zr_context_set_resolution(ctx, lines > 0 ? want_w : 0, lines > 0 ? want_h : 0);
+    std::printf("size %d x %d\n", want_w, want_h);
+    const std::vector<uint8_t> pixels = atlas_pixels();
+    const std::string key = key_of(pixels);
+
+    use_mod("");
+    const Picture own = draw_twin(pixels);
+    int shown = 0;
+    for (size_t i = 0; i < own.rgba.size(); i += 4)
+        shown += own.rgba[i + 2] == 200 ? 1 : 0;
+    ZTEST_CHECK(shown > 0);
+
+    /* The same picture at 2 and 4 times the size draws every pixel as the image itself. */
+    for (int scale : {2, 4}) {
+        use_mod(mod_with("same" + std::to_string(scale), key, kWidth * scale, kHeight * scale, atlas_pixels(scale)));
+        const Picture p = draw_twin(pixels);
+        if (p.rgba != own.rgba)
+            std::fprintf(stderr, "  the %dx replacement changed the picture\n", scale);
+        ZTEST_CHECK(p.rgba == own.rgba);
+    }
+
+    /* More detail: each pixel still shows its own texel, the detail inside it. */
+    use_mod(mod_with("detail", key, kWidth * 2, kHeight * 2, atlas_pixels(2, true)));
+    const Picture detail = draw_twin(pixels);
+    int wrong = 0, left = 0, right = 0;
+    for (int y = 0; y < own.height; y++)
+        for (int x = 0; x < own.width; x++) {
+            int ox, oy, dx, dy;
+            const bool a = texel_of(own.at(x, y), &ox, &oy), b = texel_of(detail.at(x, y), &dx, &dy);
+            if (a != b || (a && (ox != dx || oy != dy))) {
+                if (wrong++ < 4)
+                    std::fprintf(stderr, "  target (%d,%d) shows another texel with the detailed replacement\n", x, y);
+            } else if (b) {
+                left += detail.at(x, y)[2] == 200 ? 1 : 0;
+                right += detail.at(x, y)[2] == 100 ? 1 : 0;
+            }
+        }
+    ZTEST_CHECK_EQ(wrong, 0);
+    /* The enlarged atlas shows both halves of every texel. */
+    ZTEST_CHECK(left > 0 && right > 0);
+
+    /* An image with levels of its own, replaced: levels are made from the replacement. */
+    {
+        use_mod(mod_with("levels", key, kWidth * 2, kHeight * 2, atlas_pixels(2)));
+        std::vector<uint8_t> chain(zr_texture_levels_bytes(kWidth, kHeight, zr_texture_levels_count(kWidth, kHeight)));
+        zr_texture_levels_generate(pixels.data(), kWidth, kHeight, 0, chain.data());
+        ZrImage *image = zr_image_create_levels(ctx, kWidth, kHeight, 3);
+        zr_image_update_twin(image, chain.data(), "test atlas with levels");
+        const Picture p = draw(image);
+        ZTEST_CHECK(p.rgba == own.rgba);
+        zr_image_destroy(image);
+    }
+
+    /* Refused: not a whole factor, not the same factor both ways, not RGBA. The image keeps its own. */
+    {
+        use_mod(mod_with("odd", key, kWidth + 1, kHeight, atlas_pixels(1)));
+        ZTEST_CHECK(draw_twin(pixels).rgba == own.rgba);
+        std::vector<uint8_t> uneven(static_cast<size_t>(kWidth * 2) * kHeight * 3 * 4, 255);
+        use_mod(mod_with("uneven", key, kWidth * 2, kHeight * 3, uneven));
+        ZTEST_CHECK(draw_twin(pixels).rgba == own.rgba);
+        const fs::path rgb = fs::path(root) / "rgb";
+        fs::create_directories(rgb / "textures");
+        std::vector<uint8_t> three(static_cast<size_t>(kWidth * 2) * kHeight * 2 * 3, 255);
+        ZTEST_CHECK(stbi_write_png((rgb / "textures" / (key + ".png")).string().c_str(), kWidth * 2, kHeight * 2, 3,
+                                   three.data(), kWidth * 2 * 3) != 0);
+        use_mod(rgb.string());
+        ZTEST_CHECK(draw_twin(pixels).rgba == own.rgba);
+    }
+
+    /* The dump of a run, mounted as a mod, gives the image itself. */
+    {
+        const fs::path dump = fs::path(root) / ("dump" + std::to_string(lines));
+        fs::remove_all(dump);
+        use_mod("");
+        zr_context_set_image_dump(ctx, dump.string().c_str());
+        draw_twin(pixels);
+        draw_twin(pixels); /* once per key */
+        zr_context_set_image_dump(ctx, nullptr);
+        ZTEST_CHECK(fs::exists(dump / "textures" / (key + ".png")));
+        std::ifstream index(dump / "textures" / "index.csv");
+        std::stringstream text;
+        text << index.rdbuf();
+        ZTEST_CHECK(text.str() == "key,width,height,origin\n" + key + ",32,8,test atlas\n");
+        use_mod(dump.string());
+        ZTEST_CHECK(draw_twin(pixels).rgba == own.rgba);
+    }
+    use_mod("");
+}
+
+/* A twin of one image (the layout of zgc_texture_twin.h), exported, gives the dump's file. */
+static void export_twin() {
+    const std::vector<uint8_t> pixels = atlas_pixels();
+    std::vector<uint8_t> twin(32 + 48 + pixels.size(), 0);
+    auto put32 = [&](size_t at, uint32_t v) {
+        for (int i = 0; i < 4; i++)
+            twin[at + i] = static_cast<uint8_t>(v >> (8 * i));
+    };
+    put32(0, zgc::kTextureTwinMagic);
+    put32(4, zgc::kTextureTwinVersion);
+    put32(24, static_cast<uint32_t>(twin.size()));
+    put32(28, 1);
+    twin[32] = kWidth;
+    twin[34] = kHeight;
+    put32(36, zgc::kTextureTwinFormatRgba);
+    put32(48, 80);
+    put32(64, 0x40);
+    put32(76, zgc::kTextureTwinNoPalette);
+    std::memcpy(twin.data() + 80, pixels.data(), pixels.size());
+    const fs::path folder = fs::path(root) / "export" / "textures";
+    fs::remove_all(folder);
+    std::vector<zgc::ExportedTextureImage> images;
+    std::string error;
+    ZTEST_CHECK(zgc::export_texture_twin_images(twin.data(), twin.size(), folder.string(), images, error));
+    ZTEST_CHECK_EQ(images.size(), 1u);
+    if (images.size() == 1) {
+        ZTEST_CHECK(images[0].key == key_of(pixels));
+        ZTEST_CHECK_EQ(images[0].window.base_block, 0x40u);
+        ZTEST_CHECK(fs::exists(folder / (images[0].key + ".png")));
+        const fs::path dump = fs::path(root) / "dump0" / "textures" / (images[0].key + ".png");
+        if (fs::exists(dump))
+            ZTEST_CHECK(fs::file_size(dump) == fs::file_size(folder / (images[0].key + ".png")));
+    }
+}
+
+static bool run_backend(const std::string &backend) {
+    ZrContextDesc desc = {};
+    desc.backend = backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT;
+    desc.window_width = 1920;
+    desc.window_height = 1080;
+    ctx = zr_context_create(&desc);
+    if (!ctx)
+        return false;
+    for (int lines : {0, 1080})
+        check_size(lines);
+    export_twin();
+    zr_context_destroy(ctx);
+    if (files)
+        zfs_destroy(files);
+    return true;
+}
+
+int main(int argc, char **argv) {
+    zlog_add_console_sink();
+    root = (fs::path(argc > 1 ? argv[1] : ".") / "image_replace").string();
+    fs::remove_all(root);
+    fs::create_directories(root);
+    pure_functions();
+    std::string backend = argc > 2 ? argv[2] : "default";
+    if (!run_backend(backend)) {
+        std::printf("no device for backend '%s', skipped\n", backend.c_str());
+        return 77;
+    }
+    ZTEST_END();
+}

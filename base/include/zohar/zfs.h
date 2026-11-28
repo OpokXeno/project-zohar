@@ -123,6 +123,10 @@ typedef struct ZfsOverrideInfo {
 int zfs_mount_override(ZfsSystem *fs, const char *path, int priority, ZfsOverrideInfo *info);
 
 ZfsFile *zfs_open(ZfsSystem *fs, const char *game_path); /* null if absent */
+/* Whether a mount holds a key below the folder folder_key, a key that starts with folder_key and a
+ * '\' (a folder mount: a file below that folder on disk). Each call looks through every mount: for
+ * a question asked once, such as whether any mount holds image replacements ("textures"). */
+bool zfs_has_folder(ZfsSystem *fs, const char *folder_key);
 /* Like zfs_open, but the match depth mounts down: 0 is the file zfs_open gives, 1 the file that
  * one replaces, and so on. Null when fewer mounts hold the path. For readers that merge the
  * layers of a file, such as the game's text tables. */

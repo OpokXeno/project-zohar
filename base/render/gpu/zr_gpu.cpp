@@ -228,6 +228,7 @@ struct ZrGpuTexture {
     int width = 0, height = 0, format = 0, usage = 0;
     int levels = 1;                        /* zr_gpu_texture_create_levels */
     int space_width = 0, space_height = 0; /* zr_gpu_texture_set_space */
+    int scale = 1;                         /* zr_gpu_texture_set_scale */
     WGPUBindGroup bind_groups[kSamplerCount] = {};
     uint32_t pairs = 0; /* groups of draws with a second layer that name it (ZrGpuDevice.pair_groups) */
     /* The highest alpha byte the texture can hold: of the writes so far for an image, 255 for a
@@ -3096,6 +3097,15 @@ void zr_gpu_texture_set_space(ZrGpuTexture *t, int width, int height) {
     t->space_height = height > 0 ? height : t->height;
 }
 
+void zr_gpu_texture_set_scale(ZrGpuTexture *t, int scale) {
+    if (t)
+        t->scale = std::max(scale, 1);
+}
+
+int zr_gpu_texture_scale(const ZrGpuTexture *t) {
+    return t ? t->scale : 1;
+}
+
 float zr_gpu_tie_bias(int target, int space) {
     if (target <= 0 || space <= 0 || target == space)
         return 1.0f / 32.0f;
@@ -3695,9 +3705,13 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
      * per direction that is smaller than its samples' distance from a border (zr_gpu_tie_bias),
      * in texels for the sprites that zr_2d_sprite draws one texel per unit. */
     const bool point = texture && !(sampler & ZR_SAMPLER_LINEAR);
-    u.target_size[3] = point && !spaced ? 1.0f / 32.0f : 0.0f;
-    u.space[2] = point && spaced ? zr_gpu_tie_bias(pc->width, pc->space_width) : 0.0f;
-    u.space[3] = point && spaced ? zr_gpu_tie_bias(pc->height, pc->space_height) : 0.0f;
+    /* The bias is in texels of the texture's own size: a texture stored larger than that by a whole
+     * factor (zr_gpu_texture_set_scale) takes it times the factor, since the program divides it by
+     * the stored size. */
+    const float scale = texture ? static_cast<float>(texture->scale) : 1.0f;
+    u.target_size[3] = point && !spaced ? 1.0f / 32.0f * scale : 0.0f;
+    u.space[2] = point && spaced ? zr_gpu_tie_bias(pc->width, pc->space_width) * scale : 0.0f;
+    u.space[3] = point && spaced ? zr_gpu_tie_bias(pc->height, pc->space_height) * scale : 0.0f;
     u.fog_color[0] = params->fog_r / 255.0f;
     u.fog_color[1] = params->fog_g / 255.0f;
     u.fog_color[2] = params->fog_b / 255.0f;
@@ -3746,9 +3760,10 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
         /* The layer's texture, with the bias of point sampling as for the first layer's. */
         const bool point2 = s.texture && !(s.sampler & ZR_SAMPLER_LINEAR);
         u.second_flags[0] = s.texture ? 1u : 0u;
-        u.second_fix[1] = point2 && !spaced ? 1.0f / 32.0f : 0.0f;
-        u.second_fix[2] = point2 && spaced ? zr_gpu_tie_bias(pc->width, pc->space_width) : 0.0f;
-        u.second_fix[3] = point2 && spaced ? zr_gpu_tie_bias(pc->height, pc->space_height) : 0.0f;
+        const float scale2 = s.texture ? static_cast<float>(s.texture->scale) : 1.0f;
+        u.second_fix[1] = point2 && !spaced ? 1.0f / 32.0f * scale2 : 0.0f;
+        u.second_fix[2] = point2 && spaced ? zr_gpu_tie_bias(pc->width, pc->space_width) * scale2 : 0.0f;
+        u.second_fix[3] = point2 && spaced ? zr_gpu_tie_bias(pc->height, pc->space_height) * scale2 : 0.0f;
         u.second_modes[0] = s.tfx;
         u.second_modes[1] = s.tcc;
         u.second_modes[2] = s.alpha_test;

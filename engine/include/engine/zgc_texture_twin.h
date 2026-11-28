@@ -176,6 +176,24 @@ bool build_texture_twin(const uint8_t *data, size_t size, const TextureWindow *w
 /* Checks a twin and gives access to its images. */
 bool parse_texture_twin(const uint8_t *twin, size_t size, TextureTwinView &view, std::string &error);
 
+/* An image of a twin as export_texture_twin_images wrote it. */
+struct ExportedTextureImage {
+    std::string key; /* the image's content key (zr_image_key of its level 0) */
+    uint32_t index = 0;
+    uint32_t width = 0, height = 0;
+    uint32_t levels = 0; /* its smaller levels, which are not written */
+    uint32_t flags = 0;  /* kTextureImage */
+    TextureWindow window = {};
+};
+/* Writes every image of a twin of this layout (the twins of texture sets, of the sets models are
+ * drawn with, of effect files and of picture sets) into folder as <key>.png, the picture a mod's
+ * textures\<key>.png replaces, exactly as the run's dump writes it (zr_image_write_png, alpha from 0
+ * to 255), and adds each image to images. An image whose key images lists already is added again
+ * but not written again, so that one list gathers several twins. folder is made when it is missing.
+ * False, with error, when the twin cannot be read or a picture cannot be written. */
+bool export_texture_twin_images(const uint8_t *twin, size_t size, const std::string &folder,
+                                std::vector<ExportedTextureImage> &images, std::string &error);
+
 } // namespace zgc
 
 #endif

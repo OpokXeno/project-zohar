@@ -58,6 +58,7 @@ The options for automated runs:
 | `--pack FILE` | The main pack, instead of the one in the data folder |
 | `--set KEY=VALUE` | A setting for this run only, never written to the settings file |
 | `--override PATH` | A folder or pack mounted over the game's data for this run |
+| `--dump-textures DIR` | Writes every picture the game draws from its textures to `DIR/textures/`, once per content key, with an index ([image replacement](running.md#image-replacement)) |
 
 The full list of options is in [Running the program](running.md).
 

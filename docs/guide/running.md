@@ -18,6 +18,7 @@ An option that takes a value reads the next argument. An unknown option is repor
 | `--data-dir DIR` | Uses `DIR` as the user folder for this run: `DIR/data/` and `DIR/config/` |
 | `--pack FILE` | Mounts this main pack instead of `data/<id>/main.zpk`. The render pack is looked for beside it |
 | `--override PATH` | Mounts a folder or a pack over the game's data for this run. May repeat, and the last one named wins |
+| `--dump-textures DIR` | Writes every picture the game draws from its textures to `DIR/textures/` for this run, named by its content key, with an index (`files.dump_textures`, see [Image replacement](#image-replacement)) |
 | `--set KEY=VALUE` | Sets a setting for this run only, without writing it to the settings file. May repeat |
 | `--game-arg KEY=VALUE` | Passes an argument to the game module itself. May repeat. [Automated runs of Episode I](../x1/automated-runs.md) lists those of Episode I |
 
@@ -214,6 +215,7 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `saves.autosave_test_seconds` | 0 | An interval in seconds for tests, also in deterministic runs. 0 for none. Not shown in the settings view |
 | `saves.save_anywhere` | `false` | The game's own menu offers its save screen wherever the menu can be opened. A save made this way loads where the party stood |
 | `files.overrides` | empty | Folders and packs mounted over the game's data, separated by `;`. Read at start |
+| `files.dump_textures` | empty | A folder that receives every picture the game draws from its textures, as `textures/<key>.png` with `textures/index.csv`. Empty for none. Read at start |
 | `debug.tester_tools` | `false` | Shows the debug panels and actions that change the game, and the problem mark in the corner of the window |
 | `game.x1.limit.battle_file_areas` | `false` | Raises a limit of Episode I's battle file areas. Read at start |
 | `game.x1.fix.card_attack_palette` | `false` | Fixes a palette defect of Episode I's card game. Applies at the next card game |
@@ -399,6 +401,14 @@ The game's own text does not change with `ui.language`. A translation of the gam
 ## Overrides
 
 An override is a folder or a pack mounted above the game's data. A file in it with the same game path as a file of the game replaces that file, in every pack below it, the project data pack's text tables included. Overrides carry translations of a game and other changes to its files. `files.overrides` lists overrides that every session mounts, and `--override` adds more for one run. They are mounted in order, each above the one before, so the last one named wins. A missing or damaged override is logged and left out, and the game runs without it. [Translations](../x1/translations.md) shows how Episode I uses this.
+
+## Image replacement
+
+A mod can replace the pictures the game draws from its textures (the places, the characters, the objects, the 2D screens, the battle interface, the effects and the font) one by one, as the texture packs of console emulators do. Each replacement is a PNG file in the folder `textures` of the mod, named by the content key of the picture it replaces, 32 hexadecimal digits: `textures/<key>.png`. Mods that replace different pictures work together, so one mod may change the ground and another the characters. Where two mods hold the same picture, the one mounted later wins.
+
+To find the pictures, run the game with `--dump-textures DIR` (or the setting `files.dump_textures`) and play through the part to change. Every picture the game draws from its textures is written once to `DIR/textures/<key>.png`, and `DIR/textures/index.csv` lists each key with its size and where it came from (the texture file, the picture's place in it, or the font sheet). Runs into the same folder add only the pictures it does not hold yet. The folder is a mod as it is: keep the pictures to change, edit them, delete the others and mount the folder.
+
+A replacement must be an 8-bit RGBA PNG whose width and height are those of the picture it replaces times one whole factor, the same both ways: the same size, twice, three times, four times and so on, up to 8192 pixels a side. A larger replacement is drawn in the same place as the picture, with its extra detail, which shows at a higher internal resolution (`video.resolution`). Its alpha is the ordinary one, 255 opaque. A file of another kind or size is left out with a warning in the log that names it and says why, and the game draws its own picture. Without any replacement mounted the program does no work for them.
 
 ## Keys of the program
 

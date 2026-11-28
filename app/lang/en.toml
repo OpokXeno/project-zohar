@@ -344,6 +344,8 @@
 # The file options.
 "settings.files.overrides.label" = "Override folders and packs"
 "settings.files.overrides" = "Folders and packs mounted over the game's data, separated by ';'. A file in one replaces the game file of the same path. The last one named wins. --override adds more for one run."
+"settings.files.dump_textures.label" = "Dump the game's images to"
+"settings.files.dump_textures" = "A folder that receives every image the game makes from its textures, as textures/KEY.png named by the image's content key, with textures/index.csv saying where each came from. A mod replaces an image with a PNG of that name. Empty: no dump. --dump-textures sets it for one run."
 
 # The automatic save (app/autosave.cpp) and the autosave entry of the games' save screens.
 "settings.saves.autosave.label" = "Automatic save"

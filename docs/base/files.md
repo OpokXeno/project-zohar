@@ -141,7 +141,7 @@ Sometimes a reader does not want the top file only, but every version of it. `zf
 
 ## Files
 
-`zfs_open(fs, game_path)` opens the file of the highest mount that has the path and returns null when none has it. `zfs_size` gives its size and `zfs_flags` the entry's flags (0 for a loose file). `zfs_read(file, offset, out, size)` reads synchronously and returns `Z_ERROR_RANGE` for a read outside the file and `Z_ERROR_IO` for a failed loose read. `zfs_close` closes the file.
+`zfs_open(fs, game_path)` opens the file of the highest mount that has the path and returns null when none has it. `zfs_size` gives its size and `zfs_flags` the entry's flags (0 for a loose file). `zfs_read(file, offset, out, size)` reads synchronously and returns `Z_ERROR_RANGE` for a read outside the file and `Z_ERROR_IO` for a failed loose read. `zfs_close` closes the file. `zfs_has_folder(fs, folder_key)` tells whether any mount holds a key below a folder, a key that starts with `folder_key` and a backslash (a file below that folder of a folder mount). It looks through every entry of every pack, so it is for a question asked once, such as whether any mod holds image replacements below `textures` ([image replacement](texture-replacement.md)).
 
 ### Background reads
 

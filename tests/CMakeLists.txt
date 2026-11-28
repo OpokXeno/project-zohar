@@ -1275,6 +1275,15 @@ target_include_directories(test_zr_resolution PRIVATE ${CMAKE_CURRENT_SOURCE_DIR
 add_test(NAME test_zr_resolution_default COMMAND test_zr_resolution ${CMAKE_CURRENT_BINARY_DIR} default)
 set_tests_properties(test_zr_resolution_default PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
+# Image replacement: the content key and the alpha scales, 2x and 4x replacements drawn at the original
+# size and at 1080 lines as the image itself, detail kept inside its texels, levels, refused
+# replacements, the dump and the export of a twin loaded back, without a window.
+add_executable(test_zr_image_replace test_zr_image_replace.cpp)
+target_link_libraries(test_zr_image_replace PRIVATE zohar_base zohar_engine_convert zohar_stb zohar_warnings)
+target_include_directories(test_zr_image_replace PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME test_zr_image_replace_default COMMAND test_zr_image_replace ${CMAKE_CURRENT_BINARY_DIR} default)
+set_tests_properties(test_zr_image_replace_default PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
 # The pick tool: hit tests of world shapes on a synthetic view, the world point of a pixel, and the
 # pick pass over a known frame read back without a window, with the tool's actions.
 add_executable(test_zdbg_pick test_zdbg_pick.cpp)

@@ -37,6 +37,7 @@ add_library(zohar_base STATIC
     render/services/zr_effects.cpp
     render/services/zr_frame.cpp
     render/services/zr_levels.cpp
+    render/services/zr_replace.cpp
     render/services/zr_bounce.cpp
     render/services/zr_picture.cpp
     render/services/zr_reflect.cpp

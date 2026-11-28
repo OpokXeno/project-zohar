@@ -225,8 +225,12 @@ ZrImage *x1_battle_ui_texture_of_path(const char *path, unsigned int base_block,
             image->image = zr_image_create(session->render, image->width, image->height);
             if (!image->image)
                 return 0;
+            char origin[160];
+
             image->context = session->render;
-            zr_image_update(image->image, image->rgba);
+            snprintf(origin, sizeof(origin), "%s window base 0x%X width %u format 0x%02X palette 0x%X", set->path,
+                     image->base_block, image->buffer_width, image->pixel_format, image->palette_block);
+            zr_image_update_twin(image->image, image->rgba, origin);
         }
         if (left)
             *left = image->left;

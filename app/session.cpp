@@ -9,6 +9,7 @@
 #include "float_trap.h"
 #include "input_options.h"
 #include "overrides.h"
+#include "texture_dump.h"
 #include "perf_stats.h"
 #include "problem_report.h"
 #include "program_controls.h"
@@ -958,6 +959,7 @@ int app_run_session(const AppArgs &args) {
     AutosaveOptions autosave_options;
     autosave_register_options(settings, &autosave_options);
     ZcfgOption *override_setting = overrides_register_option(settings);
+    ZcfgOption *texture_dump_setting = texture_dump_register_option(settings);
     if (!settings_path.empty())
         zcfg_load(settings, settings_path.c_str());
     /* Settings from the command line hold for this run and do not reach the file. */
@@ -1051,6 +1053,10 @@ int app_run_session(const AppArgs &args) {
             zp_message_box("Project Zohar", ui_gpu_failure_text(false).c_str(), true);
         return Z_EXIT_ERROR;
     }
+    /* The images made from the twins' pixels look their replacements up in the mounts above, and may be
+     * dumped (docs/base/texture-replacement.md). */
+    zr_context_set_image_files(s.render, files);
+    zr_context_set_image_dump(s.render, zcfg_get_string(texture_dump_setting));
     /* Captures of the extra outputs read them: they are drawn for this run. */
     if (s.capture_outputs)
         zr_context_outputs_ask(s.render, (1 << ZR_GPU_OUTPUT_KINDS) - 1);

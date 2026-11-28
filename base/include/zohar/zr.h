@@ -23,6 +23,7 @@
 
 #include "zohar/zbase.h"
 #include "zohar/zp.h"
+#include "zohar/zfs.h"
 #include "zohar/zr_gpu.h"
 
 ZOHAR_EXTERN_C_BEGIN
@@ -608,7 +609,53 @@ ZrImage *zr_image_create_levels(ZrContext *c, int width, int height, int levels)
  * replaces its texture with one of that many levels. The image's level 0 must stay what it was. */
 void zr_image_update_levels(ZrImage *image, int levels, const void *rgba_pixels);
 void zr_image_destroy(ZrImage *image);
+/* The image's own size, the one it was made with: a replacement stored larger (zr_image_update_twin)
+ * does not change it, and every texture coordinate is computed for it. */
 void zr_image_size(const ZrImage *image, int *width, int *height);
+
+/* ---- Image replacement (docs/base/texture-replacement.md) ----
+ *
+ * The images made from the pixels of the twins can be replaced by pictures a mod holds, one PNG per
+ * image, named by the content key of the original picture: textures\<key>.png through the file
+ * system, so that the highest mount that holds a key wins. */
+
+/* The characters of a content key with its terminating zero. */
+enum { ZR_IMAGE_KEY_CHARS = 33 };
+/* The content key of a picture of width by height pixels, RGBA with alpha on the original's scale as
+ * the twins store it: XXH3-128 in its canonical form (zfs_content_key) of the width and the height as
+ * little-endian 32-bit words, the five characters RGBA8 and the pixels, written as 32 lowercase
+ * hexadecimal digits. An image with smaller levels is keyed by its level 0 alone. */
+void zr_image_key(int width, int height, const void *rgba, char key[ZR_IMAGE_KEY_CHARS]);
+/* The alpha of a replacement's PNG (0 to 255, 255 opaque) on the original's scale (128 opaque): the
+ * nearest whole value of alpha * 128 / 255, a half up. */
+uint8_t zr_image_alpha_from_png(uint8_t alpha);
+/* The alpha of the original's scale in a PNG: the nearest whole value of alpha * 255 / 128, a half up,
+ * at most 255. Every value from 0 to 128 comes back unchanged through zr_image_alpha_from_png; values
+ * above 128 are written as 255 and come back as 128. */
+uint8_t zr_image_alpha_to_png(uint8_t alpha);
+/* Writes a picture (alpha on the original's scale) as an RGBA PNG with its alpha from 0 to 255.
+ * Z_OK or Z_ERROR_IO. */
+int zr_image_write_png(const char *path, int width, int height, const void *rgba);
+/* The file system the context's images look their replacements up in (null for none). It is asked
+ * once, here, whether any mount holds a key below textures\: without one no picture is hashed and an
+ * update of a twin's image costs what zr_image_update costs. The file system must outlive the
+ * context. Mount the replacements before. */
+void zr_context_set_image_files(ZrContext *c, ZfsSystem *files);
+/* A folder that receives every picture given to zr_image_update_twin from now on, as
+ * folder/textures/<key>.png with its alpha from 0 to 255, once per key, and a line per picture in
+ * folder/textures/index.csv: the key, the width, the height and where the picture came from. Keys
+ * the index already lists are not written again. Null or empty stops the dump. */
+void zr_context_set_image_dump(ZrContext *c, const char *folder);
+/* zr_image_update for an image made from a twin's pixels (rgba is its level 0 followed by its
+ * smaller levels, as zr_image_update takes them). With a replacement found for the picture the image
+ * is stored as the replacement, its own size times the replacement's factor, and an image with levels
+ * gets levels made from the replacement in place of its own; zr_image_size and the drawing's texture
+ * coordinates keep the own size. A replacement that is not an 8-bit RGBA PNG, or whose size is not
+ * the own size times one whole factor on both sides, is refused with a line on the log naming the
+ * file and why, and the image keeps its pixels. origin says where the picture came from (a game path,
+ * a set, a window) for the dump's index. A later zr_image_update of the image stores the given
+ * pixels at the own size again. */
+void zr_image_update_twin(ZrImage *image, const void *rgba, const char *origin);
 
 ZOHAR_EXTERN_C_END
 

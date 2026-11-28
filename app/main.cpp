@@ -6,6 +6,7 @@
 #include "display.h"
 #include "input_options.h"
 #include "overrides.h"
+#include "texture_dump.h"
 #include "speed_control.h"
 #include "ui_strings.h"
 
@@ -68,6 +69,7 @@ void register_all_strings() {
     SpeedOptions speed;
     speed_register_options(r, &speed);
     overrides_register_option(r);
+    texture_dump_register_option(r);
     DebugOptions debug;
     debug_register_options(r, &debug);
     AutosaveOptions autosave;
@@ -203,6 +205,9 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "                         in it replaces the game file of the same path (mods and\n"
                      "                         translations). May be given several times, the last one wins, and\n"
                      "                         comes above those of the setting files.overrides\n"
+                     "  --dump-textures DIR    write every image the game makes from the twins' pixels to\n"
+                     "                         DIR/textures/KEY.png, once per key, with DIR/textures/index.csv\n"
+                     "                         (the setting files.dump_textures for this run)\n"
                      "\n"
                      "Display settings for this run only (the settings file describes each):\n"
                      "  --window-mode M        windowed, borderless or exclusive (video.window_mode)\n"
@@ -321,6 +326,8 @@ int main(int argc, char **argv) {
             args.settings.push_back(value());
         else if (!std::strcmp(argv[i], "--override"))
             args.overrides.push_back(value());
+        else if (!std::strcmp(argv[i], "--dump-textures"))
+            args.settings.push_back(std::string("files.dump_textures=") + value());
         else if (!std::strcmp(argv[i], "--window-size")) {
             std::string size = value();
             size_t x = size.find_first_of("xX");
