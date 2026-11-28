@@ -116,4 +116,22 @@ int export_movie_form(ZfsSystem *files, const char *path, const void *data, size
     return 1;
 }
 
+int import_movie_form(const char *path, const void *data, size_t size, const ZGameFormFile *forms, int count,
+                      std::string &why) {
+    (void)path;
+    const uint8_t *head = static_cast<const uint8_t *>(data);
+    const bool movie = data && size >= 4 &&
+                       (std::memcmp(head, "ipum", 4) == 0 || (head[0] == 0 && head[1] == 0 && head[2] == 1 && head[3] == 0xBA));
+    for (int i = 0; movie && i < count; i++) {
+        if (!forms[i].name || std::strcmp(forms[i].name, ZV_MOVIE_FORM) != 0)
+            continue;
+        char error[256] = "";
+        const int result = zv_check_movie(forms[i].data, static_cast<int64_t>(forms[i].size), error, sizeof(error));
+        if (result != Z_OK)
+            why = std::string(ZV_MOVIE_FORM) + ": " + error;
+        return result;
+    }
+    return Z_ERROR_UNSUPPORTED;
+}
+
 } // namespace x2

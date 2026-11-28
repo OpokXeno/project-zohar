@@ -134,8 +134,12 @@ typedef struct ZvExportJob {
 } ZvExportJob;
 
 /* Z_OK, or a ZError with the reason in job->error. Z_ERROR_UNSUPPORTED in a build without the
- * movie decoding library. */
+ * movie decoding library. The same job gives the same bytes. */
 int zv_export_matroska(ZvExportJob *job);
+
+/* Whether a movie in memory is one the general decoder plays: its first picture decodes, and its
+ * sound track, when it has one, gives sound. Z_OK, or a ZError with the reason in error. */
+int zv_check_movie(const void *data, int64_t size, char *error, size_t error_size);
 
 /* ---- The games' program stream movies (PSS) ----
  *

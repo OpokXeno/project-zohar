@@ -255,6 +255,16 @@ int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size
         return Z_ERROR_INVALID_ARGUMENT;
     if ((is_script_image(data, size) || is_message_library(data, size)))
         return script_import_forms(files, path, data, size, forms, count, replace, user, error, error_size);
+    /* A movie's form is played by the game itself: the import only checks that it plays. */
+    {
+        std::string why;
+        const int movie = import_movie_form(path, data, size, forms, count, why);
+        if (movie != Z_ERROR_UNSUPPORTED) {
+            if (movie != Z_OK)
+                copy_error(error, error_size, why);
+            return movie;
+        }
+    }
     /* The models first: a path whose forms hold no model file goes on to sound. */
     std::vector<zgc::FormFile> list;
     for (int i = 0; i < count; i++) {

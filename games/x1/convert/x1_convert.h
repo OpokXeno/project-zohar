@@ -4,6 +4,7 @@
 
 #include "zohar/zd.h"
 #include "zohar/zfs.h"
+#include "zohar/zgame.h"
 
 #include <cstdint>
 #include <functional>
@@ -288,6 +289,12 @@ int build_mod_twins(ZfsSystem *files, const std::string &main_pack_path, const s
  * ZError with the reason in why. */
 int export_movie_form(ZfsSystem *files, const char *path, const void *data, size_t size,
                       void (*form)(void *user, const char *name, const void *data, size_t size), void *user,
+                      std::string &why);
+/* The import side of the movie form (ZGameModding.import_forms): the game plays "movie.mkv" itself,
+ * so nothing is built from it; the call checks that the file is a movie the program plays. Z_OK,
+ * Z_ERROR_UNSUPPORTED when the path is no movie or the forms hold no movie.mkv, or another ZError
+ * with the reason in why. */
+int import_movie_form(const char *path, const void *data, size_t size, const ZGameFormFile *forms, int count,
                       std::string &why);
 
 } // namespace x1

@@ -544,3 +544,34 @@ ZfsFile *zv_open_movie_file(ZfsSystem *fs, const char *path, bool *form) {
     }
     return zfs_open(fs, path);
 }
+
+int zv_check_movie(const void *data, int64_t size, char *error, size_t error_size) {
+    if (!zv_available()) {
+        std::snprintf(error, error_size, "this build has no movie library");
+        return Z_ERROR_UNSUPPORTED;
+    }
+    ZvOpenParams params = {};
+    ZvMovie *m = zv_open_memory(data, size, &params);
+    if (!m) {
+        std::snprintf(error, error_size, "not a movie with video this build decodes");
+        return Z_ERROR_FORMAT;
+    }
+    ZvPicture picture = {};
+    const int result = zv_picture_at(m, 0, &picture);
+    zv_close(m);
+    if (result != 1) {
+        std::snprintf(error, error_size, "its first picture does not decode (%d)", result);
+        return Z_ERROR_CORRUPT;
+    }
+    ZvSound *s = zv_sound_open_memory(data, size);
+    if (s) {
+        int16_t frames[2 * 256];
+        const int got = zv_sound_read(s, frames, 256);
+        zv_sound_close(s);
+        if (got < 0) {
+            std::snprintf(error, error_size, "its sound does not decode (%d)", got);
+            return Z_ERROR_CORRUPT;
+        }
+    }
+    return Z_OK;
+}

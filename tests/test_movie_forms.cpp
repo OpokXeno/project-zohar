@@ -1,7 +1,8 @@
 /* The editable form of the games' movies on the user's converted packs (skipped without them): the
  * export of a program stream movie of Episode I, a story movie of Episode II and a picture stream of
  * each through the games' modding hooks, which check the file they write against what it was made
- * from (the video packets byte for byte, the pictures, the sound sample for sample), and mods made of
+ * from (the video packets byte for byte, the pictures, the sound sample for sample) and give the same
+ * file each time, the import's check of a form, and mods made of
  * those exports for the step runs of check_movie_forms.cmake, with a movie of 1920 x 1080 pictures at
  * 60 a second in place of a cutscene. With --all every movie of both games is exported and checked.
  *
@@ -211,6 +212,26 @@ int main(int argc, char **argv) {
         ZfsSystem *files = mount(x1_packs);
         Forms cutscene;
         ZTEST_CHECK(export_movie(x1_game_modding, files, "data\\movie\\mpeg2\\1004_1.pss", cutscene));
+        /* The same movie gives the same file, and the import takes it as a movie the program plays. */
+        Forms again;
+        ZTEST_CHECK(export_movie(x1_game_modding, files, "data\\movie\\mpeg2\\1004_1.pss", again));
+        ZTEST_CHECK(again.movie == cutscene.movie);
+        {
+            std::vector<uint8_t> original;
+            read_file(files, "data\\movie\\mpeg2\\1004_1.pss", original);
+            const ZGameFormFile form = {ZV_MOVIE_FORM, cutscene.movie.data(), cutscene.movie.size()};
+            /* The start of the file only: its header without a picture. */
+            const ZGameFormFile broken = {ZV_MOVIE_FORM, cutscene.movie.data(), 300};
+            char error[256] = "";
+            const auto no_replace = [](void *, const void *, size_t) {};
+            ZTEST_CHECK_EQ(x1_game_modding.import_forms(files, "data\\movie\\mpeg2\\1004_1.pss", original.data(),
+                                                        original.size(), &form, 1, no_replace, nullptr, nullptr, error,
+                                                        sizeof(error)),
+                           Z_OK);
+            ZTEST_CHECK(x1_game_modding.import_forms(files, "data\\movie\\mpeg2\\1004_1.pss", original.data(),
+                                                     original.size(), &broken, 1, no_replace, nullptr, nullptr, error,
+                                                     sizeof(error)) < 0);
+        }
         write_manifest(work / "x1_mod", "movie-x1", "x1");
         write_bytes(mod_path(work / "x1_mod", "data\\movie\\mpeg2\\1004_1.pss"), cutscene.movie);
         const std::vector<std::string> paths = movie_paths(x1_packs);

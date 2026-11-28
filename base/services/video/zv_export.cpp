@@ -131,6 +131,7 @@ int open_sound(Export &e) {
     e.sound_encoder->sample_rate = s->rate;
     av_channel_layout_default(&e.sound_encoder->ch_layout, s->channels);
     e.sound_encoder->time_base = AVRational{1, s->rate};
+    e.sound_encoder->flags |= AV_CODEC_FLAG_BITEXACT;
     if (e.out->oformat->flags & AVFMT_GLOBALHEADER)
         e.sound_encoder->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     if (avcodec_open2(e.sound_encoder, flac, nullptr) < 0)
@@ -312,6 +313,7 @@ int open_ffv1(Export &e, int width, int height, AVRational rate, int format) {
     e.video_encoder->time_base = AVRational{rate.den, rate.num};
     e.video_encoder->framerate = rate;
     e.video_encoder->level = 3;
+    e.video_encoder->flags |= AV_CODEC_FLAG_BITEXACT;
     e.video_encoder->thread_count = 0;
     if (e.out->oformat->flags & AVFMT_GLOBALHEADER)
         e.video_encoder->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
@@ -637,6 +639,8 @@ int zv_export_matroska(ZvExportJob *job) {
     }
     if (avformat_alloc_output_context2(&e.out, nullptr, "matroska", nullptr) < 0 || !e.out)
         return fail(e, Z_ERROR_UNSUPPORTED, "this build cannot write Matroska");
+    /* The same movie gives the same file: no random identifier, no version strings. */
+    e.out->flags |= AVFMT_FLAG_BITEXACT;
     const int buffer_size = 64 * 1024;
     e.out_io = avio_alloc_context(static_cast<uint8_t *>(av_malloc(buffer_size)), buffer_size, 1, &e.output, nullptr,
                                   write_callback, output_seek);
