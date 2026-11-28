@@ -1,6 +1,7 @@
 /*
  * OV12 original TU 74: 0x00a3f230..0x00a40008 (12 functions)
  */
+#include "x1_release.h"
 #include "common.h"
 #include "shared.h"
 #include "ov12/rg_get_frame_time.h"
@@ -15,6 +16,7 @@
 #include "ov12/xrg_sound.h"
 
 #define TITLE_BACKGROUND_COUNT 2
+#define TITLE_BACKGROUND_COUNT_JAPAN 3
 #define TITLE_CURSOR_Y 176
 #define TITLE_GLOW_AMPLITUDE 64.0f
 #define TITLE_GLOW_MIDPOINT 64
@@ -99,6 +101,13 @@ const char x1_titleSelectEnglish1pPicName[] = "sel_e1p.bmp";
 const char x1_titleSelectEnglishHelpPicName[] = "sel_ehlp.bmp";
 const char x1_titleSelectEnglishVsPicName[] = "sel_evs.bmp";
 const char x1_titleSelectEnglishExitPicName[] = "sel_eext.bmp";
+/* The pictures of the Japanese release's archives that stand in the place of the English ones. */
+static const char titleBlueJapanPicName[] = "blue.bmp";
+static const char titleRedCaptJapanPicName[] = "red_capt.bmp";
+static const char titleSelect1pJapanPicName[] = "sel_1p.bmp";
+static const char titleSelectHelpJapanPicName[] = "sel_help.bmp";
+static const char titleSelectVsJapanPicName[] = "sel_vs.bmp";
+static const char titleSelectExitJapanPicName[] = "sel_exit.bmp";
 const char x1_titleCannotFindPicFormat[] = "cannot find %d pic";
 
 /* The blend colour: full-range red, green and blue in the GS 0-0x80 scale,
@@ -200,6 +209,7 @@ static void _disp_add_blight(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y, i
  * Reports an error when a picture is missing.
  */
 static void _InitTitle(RgTitle *pTitle, int count) {
+    const int japanese = x1_release_is_japanese();
     unsigned int picture_index;
 
     if (pTitle == 0) {
@@ -222,17 +232,23 @@ static void _InitTitle(RgTitle *pTitle, int count) {
     pTitle->pictures[TITLE_PIC_BG] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_BASE], x1_titleBackgroundPicName);
     pTitle->pictures[TITLE_PIC_BG_AG02] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_BASE_AG02], x1_titleBackgroundAg02PicName);
     pTitle->pictures[TITLE_PIC_BG_VX10] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_BASE_VX01], x1_titleBackgroundVx10PicName);
-    pTitle->pictures[TITLE_PIC_BLUE_E] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_TITLE], x1_titleBlueEnglishPicName);
-    pTitle->pictures[TITLE_PIC_RED_ECPT] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_RED], x1_titleRedEcptPicName);
+    pTitle->pictures[TITLE_PIC_BLUE_E] =
+        x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_TITLE], japanese ? titleBlueJapanPicName : x1_titleBlueEnglishPicName);
+    pTitle->pictures[TITLE_PIC_RED_ECPT] =
+        x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_RED], japanese ? titleRedCaptJapanPicName : x1_titleRedEcptPicName);
     pTitle->pictures[TITLE_PIC_RED_1P] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_CUR_1E], x1_titleRed1pPicName);
     pTitle->pictures[TITLE_PIC_RED_EXIT] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_CUR_1E], x1_titleRedExitPicName);
     pTitle->pictures[TITLE_PIC_RED_HELP] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_CUR_VH], x1_titleRedHelpPicName);
     pTitle->pictures[TITLE_PIC_RED_VS] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_CUR_VH], x1_titleRedVsPicName);
     pTitle->pictures[TITLE_PIC_SEL_BTN] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_B1H], x1_titleSelectButtonPicName);
-    pTitle->pictures[TITLE_PIC_SEL_E1P] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_B1H], x1_titleSelectEnglish1pPicName);
-    pTitle->pictures[TITLE_PIC_SEL_EHLP] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_B1H], x1_titleSelectEnglishHelpPicName);
-    pTitle->pictures[TITLE_PIC_SEL_EVS] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_VE], x1_titleSelectEnglishVsPicName);
-    pTitle->pictures[TITLE_PIC_SEL_EEXT] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_VE], x1_titleSelectEnglishExitPicName);
+    pTitle->pictures[TITLE_PIC_SEL_E1P] = x1_RgBxxGetPic(
+        pTitle->bxx[TITLE_BXX_B1H], japanese ? titleSelect1pJapanPicName : x1_titleSelectEnglish1pPicName);
+    pTitle->pictures[TITLE_PIC_SEL_EHLP] = x1_RgBxxGetPic(
+        pTitle->bxx[TITLE_BXX_B1H], japanese ? titleSelectHelpJapanPicName : x1_titleSelectEnglishHelpPicName);
+    pTitle->pictures[TITLE_PIC_SEL_EVS] = x1_RgBxxGetPic(
+        pTitle->bxx[TITLE_BXX_VE], japanese ? titleSelectVsJapanPicName : x1_titleSelectEnglishVsPicName);
+    pTitle->pictures[TITLE_PIC_SEL_EEXT] = x1_RgBxxGetPic(
+        pTitle->bxx[TITLE_BXX_VE], japanese ? titleSelectExitJapanPicName : x1_titleSelectEnglishExitPicName);
 
     for (picture_index = 0; picture_index < RG_TITLE_PICTURE_COUNT; picture_index++) {
         if (pTitle->pictures[picture_index] == 0) {
@@ -384,9 +400,11 @@ void x1_RgTitleDisp(RgTitle *pTitle) {
         _disp_blight(1.0f);
     }
 
-    switch (pTitle->count % TITLE_BACKGROUND_COUNT) {
+    /* The Japanese release shows the plain background as a third one. */
+    switch (pTitle->count % (x1_release_is_japanese() ? TITLE_BACKGROUND_COUNT_JAPAN : TITLE_BACKGROUND_COUNT)) {
     case 0: _disp_normal(pTitle->paint, pTitle->pictures[TITLE_PIC_BG_VX10], 0, 0); break;
     case 1: _disp_normal(pTitle->paint, pTitle->pictures[TITLE_PIC_BG_AG02], 0, 0); break;
+    case 2: _disp_normal(pTitle->paint, pTitle->pictures[TITLE_PIC_BG], 0, 0); break;
     }
 
     if (x1_RgShownTick) {
