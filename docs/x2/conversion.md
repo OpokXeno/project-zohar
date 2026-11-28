@@ -20,18 +20,39 @@ The tag is the disc number that the file system selects (`zfs_set_disc`). The fi
 
 ## Identification
 
-The converter does not trust a file name. `identify` hashes the boot program and the directory piece of each archive group and compares them with the discs the module knows.
+A disc is recognised by its structure, not by hashes. `identify` reads the name of the disc's boot program and looks it up in the table of the game's releases (`kReleases` in `x2_convert.cpp`). Each release has two discs, and both carry the program of the first disc's product code, which is the label of the release's program. The table and the sources of its codes:
 
-| Data set | Boot file | Story group | Files in group 0 | Files in the story group |
+| Discs | Program | Region | Source |
+| --- | --- | --- | --- |
+| SLUS-20892, SLUS-21133 | SLUS-20892 | North America | The discs whose program the module's code follows; the program's card folder is `BASLUS-20892Xeno2` |
+| SLPS-25368, SLPS-25369 | SLPS-25368 | Japan | Public disc and serial databases |
+| SLPS-25366, SLPS-25367 | SLPS-25366 | Japan, premium box | Public serial databases |
+| SLPS-73224, SLPS-73225 | SLPS-73224 | Japan, budget reissue | Public serial databases |
+| SLES-82034, SLES-82035 | SLES-82034 | Europe | Public serial databases |
+| SCES-82034, SCES-82035 | SCES-82034 | Europe | One listing gives this prefix for the same numbers: uncertain, so both are listed |
+
+The release's table entry says which disc it is. Then the structure is checked: group 0 and one story group must open and parse, the story group must be the one of the disc the boot program names (a disc with disc 1's boot program and the story of disc 2 is not complete), and for the program the module's code follows the files the code reads on its way to the title screen must be in group 0 (`kNeededFiles`: `font1.us`, the system sounds `sound\vsf\SYS_SE.vsf` and `.prj`, `credit.bin`, and the title's `yajima\titleobj.xtx`, `title.bin`, `titlebg2.bin` and `M-01.adx`). A disc that passes is complete and is converted; one that fails is refused with notes that name what is missing, unless the checks are skipped (`skip_checks`, `zconv convert --skip-checks`).
+
+The hashes come last. The boot program's hash, the story group and the hashes of the two directory pieces are compared with the catalog of known variants (`kVariants`), which names the data and decides nothing else:
+
+| Variant | Boot file | Story group | Files in group 0 | Files in the story group |
 | --- | --- | --- | --- | --- |
 | `SLUS-20892` | `SLUS_208.92` | 1 | 8605 | 233 |
 | `SLUS-21133` | `SLUS_211.33` | 2 | 8605 | 192 |
 
-Both discs have the same hash for the boot program and for group 0. They differ in the hash of the story group. A disc whose boot file is not in the list is not a disc of this game. A disc whose hashes differ is refused with a message that says which differ, unless the caller allows an unknown disc (`allow_unknown_disc`). The data set label is also the label of the save store ([saves](saves.md)).
+Both discs have the same hash for the boot program and for group 0. They differ in the hash of the story group. A complete disc that no entry names is converted as untested, and its notes list the hashes that differ.
+
+The program of the data keys the saves ([saves](saves.md)). The common pack's manifest names it (`program`), and a disc pack's manifest names its boot file and variant (`data_set`, `unknown` for untested data), which `x2_game_converter.data_identity` reads back. The folder holds the data of one program: a disc of another program writes its own common pack in place of the one there and removes the disc packs that came from the other program, because they cannot be played with it. Two variants of one program can stand side by side: the common pack then comes from the disc converted last.
+
+### A disc of another program
+
+The module's code follows the program of the North American discs. Another release's program can differ in its code and in its data: the Japanese releases print Shift-JIS text with their own fonts (the render pack builds font twins of `font0.us` and `font1.us`, the North American names), and a file at the same path can hold another layout. For such a disc the structure check is that its archive groups open and parse. Its packs are converted, the launcher says that the game's code does not follow its program and offers no Play button, and a session refuses the data (`session.start.unsupported_program`) unless the program is started with `--start-unsupported`.
+
+Playing such a release needs: the differences of its program from the North American one, ported into the module as a variant of the code that the program of the data selects; its text read in its own encoding and its fonts; the tables of the module keyed by game path (the texture windows of `x2_texture_windows.cpp`, which come from the values the drawing code uses, and the sites of the defect register) checked against its files; its display field rate (`ZGameDiscSpec.field_rate_millihertz`) where it differs; and its saves, which are kept apart from those of the North American program. Episode I's saves, which the North American program looks into, are not offered to another program.
 
 ## The archives
 
-The disc's files sit in archives that a directory lists with a path, a stored size, an unpacked size and a flag that says the data may be packed. `zgc::ArchiveGroup` (`engine/zgc_archive.h`) opens a group and reads its files. For each file with the packed flag, the converter reads the stored bytes and asks `zgc::arx_is_packed` whether the data really is packed, because the flag only says it may be. A packed file is expanded with `zgc::arx_expand`, and the converter checks that the result has the size the directory states. A file that is not packed goes through as it is, in pieces of at most 4 MiB.
+The disc's files sit in archives that a directory lists with a path, a stored size, an unpacked size and a flag that says the data may be packed. `zgc::ArchiveGroup` (`engine/zgc_archive.h`) opens a group and reads its files. For each file with the packed flag, the converter reads the stored bytes and asks `zgc::arx_is_packed` whether the data really is packed, because the flag only says it may be. A packed file is expanded with `zgc::arx_expand`, and the converter checks that the result has the size the directory states. A packed stream that ends early by at most one sector reads zero words past its end, as Episode I's converter does for a disc rebuilt by other tools ([Episode I's conversion](../x1/conversion.md#the-main-pack)), with a warning and a note. A file that is not packed goes through as it is, in pieces of at most 4 MiB.
 
 Movies and sound streams (`.sfd`, `.adx`, `.afs`) are stored without compression in the pack, because their coding leaves nothing to gain. Everything else is offered to the compressor at the level in `ConvertOptions` (3 by default).
 
@@ -122,9 +143,9 @@ The editable form of a model is a glTF file ([models as glTF](../base/model-form
 
 ## Who runs the converter
 
-The launcher and `zconv convert` run the same steps (`app/conversion.h`). They ask the converter of each game whose disc it is: `x2_game_converter` claims a disc whose boot program is `SLUS_208.92` (disc 1) or `SLUS_211.33` (disc 2), whatever its hashes, and says whether its data are the known data set. A disc that is not known is refused with the converter's list of what differs, unless `zconv convert` is given `--unknown-disc`. Then `convert_disc` writes the packs, the program checks each pack written (the common pack is not checked again when it was kept), and the render pack is built when the one in the folder was not built from the common pack there by this converter (`render_pack_identity`, which includes the twin versions of the manifest). The render pack is made from the common pack alone, so converting the second disc leaves it as it is, and a conversion of either disc again does too.
+The launcher and `zconv convert` run the same steps (`app/conversion.h`). They ask the converter of each game whose disc it is: `x2_game_converter` claims a disc whose boot program is one of the game's releases, whatever its hashes, and says which disc it is, whether it is complete and which variant its data are. A disc that is not complete is refused with the converter's notes, unless `zconv convert` is given `--skip-checks`. Then `convert_disc` writes the packs, the program checks each pack written (the common pack is not checked again when it was kept), and the render pack is built when the one in the folder was not built from the common pack there by this converter (`render_pack_identity`, which includes the twin versions of the manifest). The render pack is made from the common pack alone, so converting the second disc leaves it as it is, and a conversion of either disc again does too.
 
-The launcher lists the two discs with their data sets and whether each is converted, and takes either disc in one field. The game can start with the common pack, the render pack and one disc's pack. A missing disc is named in the launcher: the session mounts the packs that are there, and the game's disc check (`xglCdDiskCheck`) answers from the converted discs, so the game plays the half of the story it has and, at the change to the other disc (`GameDiskChange`), waits at the screen that asks for that disc until the player quits. The disc is then converted in the launcher and the play continues from a save.
+The launcher lists the two discs with the product codes of the release the code follows and whether each is converted, and takes either disc in one field. The game can start with the common pack, the render pack and one disc's pack. A missing disc is named in the launcher: the session mounts the packs that are there, and the game's disc check (`xglCdDiskCheck`) answers from the converted discs, so the game plays the half of the story it has and, at the change to the other disc (`GameDiskChange`), waits at the screen that asks for that disc until the player quits. The disc is then converted in the launcher and the play continues from a save.
 
 `zconv`'s other commands list a disc's archive groups, print a disc's identity and hashes, dump a model file's meshes and materials, and rebuild the render pack from a main pack (`twins`). The packs go to the game's data folder, `data/x2/` in the user folder. The game plays from `main.zpk`, the pack of each converted disc and `render.zpk`.
 

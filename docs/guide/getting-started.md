@@ -8,7 +8,7 @@ This guide follows those steps for *Xenosaga Episode I*. It is written for someo
 
 ## What you need
 
-You need your own disc of the game. For Episode I the program knows one disc: the one with the product code SLUS-20469, which is the data set id the launcher names when it asks for data. Episode II came on two discs, SLUS-20892 and SLUS-21133, which are converted one by one into the same folder (see [With the launcher](#with-the-launcher)). The disc can be given in any of these forms:
+You need your own disc of the game. The game plays from the North American release: for Episode I the disc with the product code SLUS-20469, which the launcher names when it asks for data, and for Episode II its two discs, SLUS-20892 and SLUS-21133, which are converted one by one into the same folder (see [With the launcher](#with-the-launcher)). Other versions of those discs that keep their program play too, such as the Undub of Episode I, which puts the Japanese voices on the North American disc. The disc can be given in any of these forms:
 
 | Form | Notes |
 | --- | --- |
@@ -17,7 +17,16 @@ You need your own disc of the game. For Episode I the program knows one disc: th
 | `.cso`, `.zso` | Compressed images made of blocks |
 | A folder | A folder that holds the files of the disc |
 
-The converter identifies the disc before it writes anything. A disc it does not know, or one whose files were modified, is refused with a list of what differs. `zconv identify <disc>` tells what a disc is without converting it.
+The converter identifies the disc before it writes anything, by its structure: the release its boot program names, archives that open and parse, and the files the game needs. Which discs do what:
+
+| Disc | What happens |
+| --- | --- |
+| A North American disc, or a version of it the program knows (Episode I: the Undub v1.0b) | Converted, and the game plays from it |
+| Another version of a North American disc, with the same program and the game's files | Converted with a notice that the program was not tested with it, and the game plays from it |
+| A disc of another release (the Japanese and European ones) | Recognised and converted, but the game does not start from it: the game's code follows the North American program, and another release's program can differ. The launcher says so in the game's section |
+| A disc that misses files the game needs, or whose archives cannot be read | Refused, with a list of what is missing |
+
+`zconv identify <disc>` tells what a disc is without converting it. The saves belong to the program: every version of the North American program shares them, and the saves of another release are kept apart.
 
 On Windows the programs also need the Microsoft Visual C++ Redistributable for x64 (versions 2015 to 2022), which most computers that run games already have. When Windows reports that `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll` or `MSVCP140.dll` was not found, that package is missing.
 
@@ -77,7 +86,7 @@ The conversion takes a while, and both ways of running it show progress and can 
 
 Start `zohar` without options and the launcher opens. For a game without data it shows a sentence that asks for your disc, a field for the disc's path with a button that opens a file dialog, and a Convert button. Press Convert and the launcher runs the conversion on a thread of its own, with a progress bar and a Stop button. It first checks that the disc is one of this game's, then reads it into the game's packs, verifies each pack it wrote by reading every entry back, and then builds the render pack.
 
-A disc of the other game, a disc of no game the program knows, or a disc whose data differ from the data set the program knows is refused with a sentence that says which it is, and nothing is written. When the conversion ends the launcher says how it went. A stopped conversion continues where it stopped when you press Convert again. A stopped build of the render pack leaves no file, and the next build starts from its beginning. When the data read from the disc is there and only the render pack is missing or was built by another version of the program, the launcher says so and offers a button that builds the render pack alone.
+A disc of the other game, a disc of no game the program knows, or a disc that misses files the game needs is refused with a sentence that says which it is, and nothing is written. A disc whose data the program was not tested with is converted with a sentence that says so, and a disc of another release with a sentence that says the game does not start from it. Under the Play button the launcher names the data, such as "Data of SLUS-20469 (Undub v1.0b)." When the conversion ends the launcher says how it went. A stopped conversion continues where it stopped when you press Convert again. A stopped build of the render pack leaves no file, and the next build starts from its beginning. When the data read from the disc is there and only the render pack is missing or was built by another version of the program, the launcher says so and offers a button that builds the render pack alone.
 
 A game of two discs, such as Episode II, lists its discs with their product codes and whether each is converted. Its one field takes either disc: the program recognises which disc it is and converts it beside the other, in any order. The disc read second leaves the shared files and the render pack as they are and adds its own pack. The game can be played as soon as one disc is converted. Until the other one is, the launcher names it: the game plays without it until the story reaches it, and then waits at the screen that asks for that disc.
 

@@ -2,6 +2,7 @@
 #include "x1_save_card.h"
 
 #include "main/save_block.h"
+#include "x1_saves.h"
 #include "zohar/zfs.h"
 #include "zohar/zp.h"
 #include "zohar/zsv_card.h"
@@ -176,16 +177,11 @@ int x1_save_icons_load(const char *pack_path, X1SaveIcons *out) {
 
 ZsvStore *x1_save_card_store_open(void) {
     char folder[1024];
-    size_t length;
 
     /* The same folder and identity as the game's own store (x1_saves.c). */
-    if (zp_path(ZP_PATH_USER_DATA, folder, sizeof(folder)) != Z_OK)
+    if (x1_saves_folder(folder, sizeof(folder)) != Z_OK)
         return 0;
-    length = strlen(folder);
-    if (length + sizeof("x1/saves") > sizeof(folder))
-        return 0;
-    memcpy(folder + length, "x1/saves", sizeof("x1/saves"));
-    return zsv_store_open(folder, "x1", "SLUS-20469", X1_SAVE_CARD_SLOTS);
+    return zsv_store_open(folder, "x1", x1_saves_program(), X1_SAVE_CARD_SLOTS);
 }
 
 int x1_save_card_import(ZsvStore *store, const char *source, int overwrite, X1SaveImportReport *report) {

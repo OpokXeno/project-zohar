@@ -1,6 +1,6 @@
 # The launcher's conversion driven from the command line (--launcher-open convert=DISC), in hidden
 # runs on small folders written here: a file that is not a disc, a disc of no game the program
-# has, a disc of Episode II whose data are not the known data set, a disc of Episode II given to
+# has, a disc of Episode II without the game's archives, a disc of Episode II given to
 # Episode I's section, and a render pack asked for a game without data. Each run must end with an
 # error status, say why in the log and leave no pack. Last the page of the games is drawn with
 # no data. Needs -DPROGRAM=<zohar> -DOUT=<folder>.
@@ -48,8 +48,8 @@ endfunction()
 
 refused(not_a_disc "convert=${_root}/discs/not_a_disc.iso" "This file is not a disc image the program can read.")
 refused(other_game "convert=${_root}/discs/other_game" "This is not a disc of a game the program knows.")
-refused(unknown_data_set "convert=${_root}/discs/x2_disc2"
-        "This is Disc 2 of this game, but its data differ from SLUS-21133, the data set the program knows")
+refused(incomplete "convert=${_root}/discs/x2_disc2"
+        "This is Disc 2 of this game, but the files the game needs are not all on it or cannot be read")
 refused(wrong_game "game=x1,convert=${_root}/discs/x2_disc2"
         "This is Disc 2 of Episode II (SLUS-21133), not a disc of this game. Convert it in the section of Episode II.")
 refused(render_without_data "render=x2" "The render pack could not be built:")

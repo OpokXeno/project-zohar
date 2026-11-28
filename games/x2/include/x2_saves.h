@@ -4,13 +4,19 @@
 
 #include "zohar/zsv.h"
 
-/* The game's own store, opened on first use in the folder x2/saves of the user's data with one
- * slot for each of the game's 100 save numbers. Null when the folder cannot be used: the game
+/* The game's own store, opened on first use in the folder of the saves of the user's data with
+ * one slot for each of the game's 100 save numbers. Null when the folder cannot be used: the game
  * then sees no memory card. */
 ZsvStore *x2_saves_store(void);
-/* The store of Episode I's saves (x1/saves of the user's data), which the game looks into for
- * a finished game as the original looked at the card. Null when it cannot be opened. Nothing
- * is written to it. */
+/* The program of the game's data (ZGameRunArgs.program), which keys the saves: data of one program
+ * share them, whatever variant of the data. The saves of the program the code follows, SLUS-20892,
+ * are in x2/saves; those of another program in x2/saves-<program>, with the program as the data
+ * set of the store. Null or "" for the program the code follows. Called before a store opens. */
+void x2_saves_set_program(const char *program);
+/* The store of Episode I's saves (x1/saves of the user's data, the saves of Episode I's North
+ * American program), which the game looks into for a finished game as the original looked at the
+ * card. Null when it cannot be opened, and for data of another program than the one the code
+ * follows. Nothing is written to it. */
 ZsvStore *x2_saves_episode1_store(void);
 /* A family of old saves the port has no store for: always null. */
 ZsvStore *x2_saves_no_store(void);

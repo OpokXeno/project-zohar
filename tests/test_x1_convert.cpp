@@ -89,6 +89,25 @@ int main(int argc, char **argv) {
             ZTEST_CHECK(packed.size() < plain.size() / 2); /* frequent words cost a few bits */
     }
     {
+        /* A stream cut short, as on a disc rebuilt by other tools: refused, unless the caller lets
+         * it read zero words past the end, which a trailing run of zero words then decodes to. */
+        std::vector<uint8_t> plain = wordy(1000, 7), expanded;
+        plain.resize(plain.size() + 64, 0);
+        std::vector<uint8_t> packed = zgc::arx_pack(plain.data(), plain.size());
+        std::vector<uint8_t> cut(packed.begin(), packed.end() - 4);
+        size_t past_end = 99;
+        ZTEST_CHECK(zgc::arx_expand(packed.data(), packed.size(), expanded, &past_end) && past_end == 0);
+        ZTEST_CHECK(!zgc::arx_expand(cut.data(), cut.size(), expanded));
+        ZTEST_CHECK(zgc::arx_expand(cut.data(), cut.size(), expanded, &past_end));
+        ZTEST_CHECK(past_end >= 1 && expanded.size() == plain.size());
+        /* More than a sector short. */
+        std::vector<uint8_t> large = wordy(20000, 8);
+        packed = zgc::arx_pack(large.data(), large.size());
+        std::vector<uint8_t> far(packed.begin(), packed.begin() + 34 * 4 + 8);
+        ZTEST_CHECK(packed.size() > far.size() + 4096);
+        ZTEST_CHECK(!zgc::arx_expand(far.data(), far.size(), expanded, &past_end));
+    }
+    {
         /* A hand-built stream: table entry 0 (code 1 0 0), a literal, table entry 29 (code 1 1 1 1 0 1111). */
         std::vector<uint8_t> packed(34 * 4 + 8, 0);
         auto put = [&](size_t word, uint32_t v) { std::memcpy(&packed[word * 4], &v, 4); };
@@ -181,15 +200,17 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(disc != nullptr);
     x1::DiscIdentity id;
     ZTEST_CHECK_EQ(x1::identify(disc, id), Z_OK);
-    ZTEST_CHECK(!id.known && !id.difference.empty());
+    /* A boot program of no release of the game, whose data the catalog does not name. */
+    ZTEST_CHECK(!id.release && !id.complete && !id.missing.empty());
+    ZTEST_CHECK(id.variant.empty() && !id.difference.empty());
     ZTEST_CHECK_EQ(id.file_count[0] + id.file_count[1] + id.file_count[2], 5);
 
     x1::ConvertOptions options;
     options.output_dir = (dir / "out").string();
     x1::ConvertReport report;
-    /* An unknown disc is refused unless the caller says otherwise. */
+    /* A disc that is not complete is refused unless the caller skips the checks. */
     ZTEST_CHECK_EQ(x1::convert_main_pack(disc, options, report), Z_ERROR_UNSUPPORTED);
-    options.allow_unknown_disc = true;
+    options.skip_checks = true;
     options.stop_after_files = 2;
     report = {};
     ZTEST_CHECK_EQ(x1::convert_main_pack(disc, options, report), Z_ERROR_BUSY);

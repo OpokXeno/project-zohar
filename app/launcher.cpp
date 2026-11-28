@@ -16,6 +16,7 @@
 #include "ui_strings.h"
 
 #include "x1_save_card.h"
+#include "x1_saves.h"
 #include "zohar/zcfg.h"
 #include "zohar/zd.h"
 #include "zohar/zdbg.h"
@@ -212,7 +213,8 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
     std::string outcome, detail;
     std::vector<std::string> args;
     bool ok = false;
-    auto finish = [&](const ConvertResult &result, int disc) {
+    std::vector<std::string> notices;
+    auto finish = [&](const ConvertResult &result, int disc, const ZGameDiscIdentity *identity) {
         switch (result.outcome) {
         case ConvertOutcome::Ready:
             ok = true;
@@ -223,10 +225,16 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
             } else {
                 outcome = "launcher.convert.ready";
             }
+            /* Data the catalog does not name are untested, and data of another program are
+             * converted but not started. */
+            if (identity && identity->variant[0] == '\0')
+                notices.push_back(ui_text("launcher.convert.untested"));
+            if (identity && !identity->supported)
+                notices.push_back(message_text("launcher.convert.unsupported", {identity->release}));
             break;
-        case ConvertOutcome::UnknownDataSet:
-            outcome = "launcher.convert.unknown_data_set";
-            args = {disc_name(disc), game->discs[disc].data_set_id};
+        case ConvertOutcome::Incomplete:
+            outcome = "launcher.convert.incomplete";
+            args = {disc_name(disc)};
             break;
         case ConvertOutcome::Stopped: outcome = "launcher.convert.stopped"; break;
         case ConvertOutcome::Failed: outcome = "launcher.convert.failed"; break;
@@ -239,7 +247,7 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
     };
     if (disc_path.empty()) {
         std::string folder = game_folder(game);
-        finish(build_game_render_pack(game->converter, folder, control), -1);
+        finish(build_game_render_pack(game->converter, folder, control), -1, nullptr);
     } else {
         DiscMatch match;
         match_disc(disc_path, game_converters(), match);
@@ -257,7 +265,7 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
         } else if (owner != game) {
             /* A disc of another game is not converted from this game's section. */
             outcome = "launcher.convert.other_game";
-            args = {disc_name(match.identity.disc), owner->label, match.identity.data_set};
+            args = {disc_name(match.identity.disc), owner->label, match.identity.release};
         } else {
             {
                 std::lock_guard<std::mutex> lock(c.mutex);
@@ -266,12 +274,14 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
             std::string folder = game_folder(game);
             std::error_code ec;
             std::filesystem::create_directories(folder, ec);
-            finish(convert_game_disc(match, game->converter, folder, control), match.identity.disc);
+            finish(convert_game_disc(match, game->converter, folder, control), match.identity.disc, &match.identity);
         }
     }
     std::lock_guard<std::mutex> lock(c.mutex);
     c.message = outcome;
     c.message_args = args;
+    for (const std::string &notice : notices)
+        detail += (detail.empty() ? "" : " ") + notice;
     c.detail = detail;
     c.succeeded = ok;
     c.running.store(false);
@@ -683,7 +693,7 @@ void draw_disc_list(const ZGameModule *game, const GameDataState &state) {
     float widths[3] = {0.0f, 0.0f, 0.0f};
     for (int disc = 0; disc < game->disc_count; disc++) {
         widths[0] = std::max(widths[0], ImGui::CalcTextSize(disc_name(disc).c_str()).x);
-        widths[1] = std::max(widths[1], ImGui::CalcTextSize(game->discs[disc].data_set_id).x);
+        widths[1] = std::max(widths[1], ImGui::CalcTextSize(game->discs[disc].product_code).x);
     }
     widths[2] = std::max(ImGui::CalcTextSize(ui_text("launcher.disc_converted")).x,
                          ImGui::CalcTextSize(ui_text("launcher.disc_missing")).x);
@@ -695,7 +705,7 @@ void draw_disc_list(const ZGameModule *game, const GameDataState &state) {
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(disc_name(disc).c_str());
         ImGui::TableNextColumn();
-        ImGui::TextDisabled("%s", game->discs[disc].data_set_id);
+        ImGui::TextDisabled("%s", game->discs[disc].product_code);
         ImGui::TableNextColumn();
         if (present)
             ImGui::TextColored(ImVec4(0.45f, 0.80f, 0.50f, 1.0f), "%s", ui_text("launcher.disc_converted"));
@@ -777,15 +787,35 @@ void draw_play(Launcher *l) {
         }
         const bool several = game->disc_count > 1;
         const bool ready = state.can_start();
+        /* Data of a program the game's code does not follow are converted but not started, unless
+         * the user forces it. */
+        const bool refused = ready && state.unsupported() && !l->args.start_unsupported;
         if (ready) {
-            ImGui::BeginDisabled(l->session != nullptr);
-            if (ImGui::Button(ui_label("launcher.play", "play").c_str(), kPlaySize)) {
-                l->play_requested = true;
-                l->play_game = game;
+            if (state.unsupported())
+                ImGui::TextWrapped("%s",
+                                   ui_format(refused ? "launcher.unsupported_program" : "launcher.unsupported_forced",
+                                             {state.identity.program, game->discs[0].product_code})
+                                       .c_str());
+            if (!refused) {
+                ImGui::BeginDisabled(l->session != nullptr);
+                if (ImGui::Button(ui_label("launcher.play", "play").c_str(), kPlaySize)) {
+                    l->play_requested = true;
+                    l->play_game = game;
+                }
+                ImGui::EndDisabled();
+                ImGui::SameLine();
+                ImGui::TextDisabled("%s", ui_format("launcher.data_ready", {std::to_string(state.entries)}).c_str());
             }
-            ImGui::EndDisabled();
-            ImGui::SameLine();
-            ImGui::TextDisabled("%s", ui_format("launcher.data_ready", {std::to_string(state.entries)}).c_str());
+            if (state.identified) {
+                /* Which data these are: the program and the catalog's name, or untested data. */
+                std::string label = state.identity.program;
+                const char *variant = state.identity.variant;
+                if (variant[0] == '\0')
+                    label += std::string(" (") + ui_text("launcher.data_untested") + ")";
+                else if (label != variant)
+                    label += std::string(" (") + variant + ")";
+                ImGui::TextDisabled("%s", ui_format("launcher.data_of", {label}).c_str());
+            }
         } else if (state.main && state.any_disc()) {
             /* The data read from the disc is there and only the render pack is missing or old. */
             ImGui::TextWrapped("%s", ui_text(state.render ? "launcher.render_pack_old" : "launcher.no_render_pack"));
@@ -796,10 +826,10 @@ void draw_play(Launcher *l) {
         } else if (several) {
             std::string ids;
             for (int disc = 0; disc < game->disc_count; disc++)
-                ids += std::string(disc ? ", " : "") + game->discs[disc].data_set_id;
+                ids += std::string(disc ? ", " : "") + game->discs[disc].product_code;
             ImGui::TextWrapped("%s", ui_format("launcher.no_data_discs", {ids}).c_str());
         } else {
-            ImGui::TextWrapped("%s", ui_format("launcher.no_data", {game->discs[0].data_set_id}).c_str());
+            ImGui::TextWrapped("%s", ui_format("launcher.no_data", {game->discs[0].product_code}).c_str());
         }
         if (several) {
             ImGui::Spacing();
@@ -841,7 +871,10 @@ void draw_saves_page(Launcher *l) {
         if (std::strcmp(game->id, "x1") != 0)
             continue;
         ImGui::SeparatorText(game->label);
-        if (!l->conversion.running.load() && l->data[index].can_start())
+        /* The saves of the program of the converted data. */
+        const GameDataState &state = l->data[index];
+        x1_saves_set_program(state.identified ? state.identity.program : nullptr);
+        if (!l->conversion.running.load() && state.can_start())
             draw_saves(l, game);
         else
             ImGui::TextDisabled("%s", ui_text("launcher.saves.need_data"));
@@ -1164,6 +1197,8 @@ int start_session(Launcher *l, const ZGameModule *game, bool wait) {
         strings.push_back("--pack");
         strings.push_back(l->args.pack);
     }
+    if (l->args.start_unsupported)
+        strings.push_back("--start-unsupported");
     for (const std::string &setting : l->args.settings) {
         strings.push_back("--set");
         strings.push_back(setting);

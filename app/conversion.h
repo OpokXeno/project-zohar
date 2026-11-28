@@ -18,7 +18,9 @@
 struct ConvertControl {
     std::function<void(const ZGameConvertProgress &)> progress; /* may be empty */
     std::function<bool()> stop_requested;                       /* may be empty */
-    bool allow_unknown_disc = false; /* convert a disc of a game whose data set the project does not know */
+    /* Converts a disc that is not complete (ZGameDiscIdentity.complete) as far as its archives can
+     * be read, for an expert's study of a damaged or reworked disc. */
+    bool skip_checks = false;
 };
 
 /* A disc and the game it belongs to. The disc stays open until the match is destroyed. */
@@ -37,13 +39,13 @@ struct DiscMatch {
 void match_disc(const std::string &path, const std::vector<const ZGameConverter *> &games, DiscMatch &out);
 
 enum class ConvertOutcome {
-    Ready,          /* the disc's packs are written and checked, and the render pack is current */
-    UnknownDataSet, /* a disc of the game that does not hold a known data set: nothing was written */
-    Stopped,        /* stopped while the disc was read or a pack checked: a new run continues */
-    Failed,         /* the disc could not be converted */
-    NotVerified,    /* a written pack did not pass the check */
-    RenderStopped,  /* stopped while the render pack was built: no render pack is left */
-    RenderFailed,   /* the render pack could not be built */
+    Ready,         /* the disc's packs are written and checked, and the render pack is current */
+    Incomplete,    /* a disc of the game that is not complete: nothing was written */
+    Stopped,       /* stopped while the disc was read or a pack checked: a new run continues */
+    Failed,        /* the disc could not be converted */
+    NotVerified,   /* a written pack did not pass the check */
+    RenderStopped, /* stopped while the render pack was built: no render pack is left */
+    RenderFailed,  /* the render pack could not be built */
 };
 
 struct ConvertResult {
@@ -51,7 +53,7 @@ struct ConvertResult {
     std::vector<std::string> packs; /* the packs written and checked in this run */
     bool render_built = false;      /* the render pack was built in this run */
     uint64_t files_written = 0, files_resumed = 0;
-    std::string detail; /* the converter's words for a failure, or what differs on an unknown disc */
+    std::string detail; /* the converter's words for a failure, or what a disc that is not complete misses */
 };
 
 /* Converts a disc that match_disc found to be one of this game's into the game's data folder:
@@ -80,9 +82,16 @@ struct GameDataState {
     bool render_current = false; /* and it was built from the packs that are there */
     std::vector<bool> discs;     /* for each disc of the game: its data are there */
     uint64_t entries = 0;        /* the files of the main pack and of the discs' packs */
-    /* The game can start: the main pack, a current render pack and the data of at least one
-     * disc. The game asks for a disc that is missing when the play reaches it. */
+    /* What the packs were converted from (ZGameConverter.data_identity), when the converter could
+     * tell: the program decides whether the game starts from them (supported). */
+    bool identified = false;
+    ZGameDataIdentity identity = {};
+    /* The data to start the game are there: the main pack, a current render pack and the data of
+     * at least one disc. The game asks for a disc that is missing when the play reaches it. */
     bool can_start() const;
+    /* The data are of a program the module's code does not follow: they are not started unless
+     * the user forces it (--start-unsupported). */
+    bool unsupported() const { return identified && !identity.supported; }
     bool any_disc() const;
     bool every_disc() const;
 };

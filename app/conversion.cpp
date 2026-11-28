@@ -39,7 +39,7 @@ bool job_stop_requested(void *user) {
 void job_start(ZGameConvertJob &job, const std::string &folder, const ConvertControl &control) {
     job = ZGameConvertJob{};
     job.folder = folder.c_str();
-    job.allow_unknown_disc = control.allow_unknown_disc;
+    job.skip_checks = control.skip_checks;
     job.progress = job_progress;
     job.stop_requested = job_stop_requested;
     job.user = const_cast<ConvertControl *>(&control);
@@ -67,9 +67,9 @@ void render_step(const ZGameConverter *game, const std::string &folder, const Co
 ConvertResult convert_game_disc(const DiscMatch &match, const ZGameConverter *game, const std::string &folder,
                                 const ConvertControl &control) {
     ConvertResult result;
-    if (!match.identity.known && !control.allow_unknown_disc) {
-        result.outcome = ConvertOutcome::UnknownDataSet;
-        result.detail = match.identity.difference;
+    if (!match.identity.complete && !control.skip_checks) {
+        result.outcome = ConvertOutcome::Incomplete;
+        result.detail = match.identity.notes;
         while (!result.detail.empty() && result.detail.back() == '\n')
             result.detail.pop_back();
         return result;
@@ -206,5 +206,8 @@ GameDataState game_data_state(const ZGameModule *game, const std::string &folder
     state.render = pack_present(folder + "/render.zpk", ZPK_KIND_RENDER, nullptr);
     state.render_current = state.render && state.main && game->converter &&
                            game->converter->render_pack_current(folder.c_str());
+    state.identified = state.main && game->converter && game->converter->data_identity &&
+                       game->converter->data_identity(folder.c_str(), &state.identity) == Z_OK &&
+                       state.identity.program[0] != '\0';
     return state;
 }

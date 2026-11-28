@@ -26,7 +26,7 @@ Formats outside this list are refused. A CHD of a CD, whose units are 2448-byte 
 
 `zd_open(path, error)` decides what the path is. A directory becomes a folder source. For a file, each compressed reader is tried in turn and recognises its own magic: CHD first, then CSO and ZSO, then a plain image. The result is a sector source (`zd::SectorSource`, internal) that gives 2048-byte sectors, whatever the container.
 
-The disc object then reads the file system from those sectors. It reads the primary volume descriptor at sector 16 (type 1, with the text `CD001`), takes the volume id and the root directory, and looks for a second layer (see below). Last, it reads the name of the boot program from `SYSTEM.CNF`, the console's boot description file at the root of every disc: the line that starts with `BOOT2` (or `BOOT`), the part after the last `:`, `\` or `/`, without its version suffix. On Episode I's disc that name is the product code of the release, which is why its converter uses it to identify the disc.
+The disc object then reads the file system from those sectors. It reads the primary volume descriptor at sector 16 (type 1, with the text `CD001`), takes the volume id and the root directory, and looks for a second layer (see below). Last, it reads the name of the boot program from `SYSTEM.CNF`, the console's boot description file at the root of every disc: the line that starts with `BOOT2` (or `BOOT`), the part after the last `:`, `\` or `/`, without its version suffix. That name is the product code of the release spelt as a file name (`SLUS_204.69` for SLUS-20469), which is why the converters use it to identify the disc.
 
 `zd_info` returns a `ZdDiscInfo` with the kind, the volume id, the boot program's name, the sector count (0 for a folder), the layer count (1 or 2) and the first sector of the second layer. `zd_close` frees the disc.
 
@@ -56,7 +56,7 @@ A folder is read through the host's file system. Its entries get internal indexe
 
 Paths are forgiving because a disc's names come in several spellings. A path may use `/` or `\` as separators, case is ignored, and the `;1` version suffix is optional.
 
-The hash serves identification. As an example, Episode I's converter identifies a release by the name and hash of the boot program and by hashes of the game's archive directories, compares them with a list of known releases, and refuses an unknown disc unless the user asks it to go on (`zconv convert --unknown-disc`).
+The hash serves to name data. The converters identify a disc by its structure: the boot program's name gives the game's release, and the game's archives must open and parse with the files its code needs (see [the converter](game-module.md#the-converter)). The hashes of the boot program and of the archive directories are then compared with a catalog of known variants, which only names the data: a disc that no entry names is converted all the same, as untested.
 
 ## Compressed images
 

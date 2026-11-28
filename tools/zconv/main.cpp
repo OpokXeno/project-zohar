@@ -157,16 +157,35 @@ static int cmd_list(const char *path, bool totals_only) {
     return status;
 }
 
+/* What a disc is: its release and program, whether it can be converted, and the catalog's name
+ * of its data. The same lines for both games. */
+template <typename Identity> static void print_release(const Identity &id, const char *own_program) {
+    if (id.release)
+        std::printf("release:          %s (%s, disc %d)\n", id.release->code, id.release->region, id.release->disc + 1);
+    else
+        std::printf("release:          none of the game's\n");
+    if (id.release)
+        std::printf("program:          %s (%s)\n", id.release->program,
+                    id.supported
+                        ? "the program the game's code follows"
+                        : (std::string("converted, not started: the game's code follows ") + own_program).c_str());
+    if (id.complete)
+        std::printf("structure:        complete\n");
+    else
+        std::printf("structure:        not complete\n%s", id.missing.c_str());
+    if (!id.variant.empty())
+        std::printf("variant:          %s\n", id.variant.c_str());
+    else
+        std::printf("variant:          none of the catalog (untested)\n%s", id.difference.c_str());
+}
+
 static void print_identity(const x1::DiscIdentity &id) {
     std::printf("boot file:        %s\n", id.boot_file.c_str());
     std::printf("boot hash:        %s\n", x1::hash_text(id.boot_hash).c_str());
     for (int g = 0; g < 3; g++)
         std::printf("directory %d0:     %s (%zu files)\n", g, x1::hash_text(id.directory_hash[g]).c_str(),
                     id.file_count[g]);
-    if (id.known)
-        std::printf("data set:         %s\n", id.data_set.c_str());
-    else
-        std::printf("data set:         unknown\n%s", id.difference.c_str());
+    print_release(id, x1::kProgram);
 }
 
 static void print_progress(const ZGameConvertProgress &p) {
@@ -201,15 +220,12 @@ static int cmd_identify(const char *path) {
             std::printf("directory 00:     %s (%zu files)\n", x2::hash_text(id.directory_hash[0]).c_str(), id.file_count[0]);
             std::printf("directory %d0:     %s (%zu files)\n", id.story_group, x2::hash_text(id.directory_hash[1]).c_str(),
                         id.file_count[1]);
-            if (id.known)
-                std::printf("data set:         %s\n", id.data_set.c_str());
-            else
-                std::printf("data set:         unknown\n%s", id.difference.c_str());
+            print_release(id, x2::kProgram);
         } else {
             std::fprintf(stderr, "zconv: the disc could not be identified\n");
         }
         zd_close(disc);
-        return result == Z_OK && id.known ? 0 : 1;
+        return result == Z_OK && id.complete ? 0 : 1;
     }
     x1::DiscIdentity id;
     int result = x1::identify(disc, id);
@@ -218,7 +234,7 @@ static int cmd_identify(const char *path) {
     else
         std::fprintf(stderr, "zconv: the disc could not be identified\n");
     zd_close(disc);
-    return result == Z_OK && id.known ? 0 : 1;
+    return result == Z_OK && id.complete ? 0 : 1;
 }
 
 /* Reads every model file of a main pack of Episode II and prints what the reader found. */
@@ -414,7 +430,7 @@ static int cmd_twins(const char *main_pack_path, const char *output, bool verbos
     return 0;
 }
 
-static int cmd_convert(const char *path, const char *output, bool allow_unknown) {
+static int cmd_convert(const char *path, const char *output, bool skip_checks) {
     /* The output folder is made when it does not exist yet, with its parents. */
     std::error_code made;
     std::filesystem::create_directories(output, made);
@@ -436,16 +452,26 @@ static int cmd_convert(const char *path, const char *output, bool allow_unknown)
         std::fprintf(stderr, "zconv: '%s' is not a disc of a game the converter knows\n", path);
         return 1;
     }
-    std::printf("game %s, disc %d, data set %s%s\n", kGameIds[match.game], match.identity.disc + 1,
-                match.identity.data_set, match.identity.known ? "" : " (unknown)");
+    const ZGameDiscIdentity &identity = match.identity;
+    std::printf("game %s, disc %d, release %s, program %s, data %s\n", kGameIds[match.game], identity.disc + 1,
+                identity.release, identity.program, identity.variant[0] ? identity.variant : "untested");
+    if (identity.complete && !identity.variant[0])
+        std::printf("notice: these data are not a variant of the catalog, so they are untested; what differs:\n%s",
+                    identity.notes);
+    if (!identity.supported)
+        std::printf("notice: the game's code does not follow the program %s: the data are converted, and the game "
+                    "does not start from them (zohar --start-unsupported starts them anyway)\n",
+                    identity.program);
+    if (!identity.complete && skip_checks)
+        std::printf("notice: converted with --skip-checks, though the disc is not complete:\n%s", identity.notes);
     ConvertControl control;
     control.progress = print_progress;
-    control.allow_unknown_disc = allow_unknown;
+    control.skip_checks = skip_checks;
     ConvertResult result = convert_game_disc(match, games()[static_cast<size_t>(match.game)], output, control);
     switch (result.outcome) {
     case ConvertOutcome::Ready: break;
-    case ConvertOutcome::UnknownDataSet:
-        std::fprintf(stderr, "zconv: unknown disc (--unknown-disc converts it anyway):\n%s\n", result.detail.c_str());
+    case ConvertOutcome::Incomplete:
+        std::fprintf(stderr, "zconv: the disc is not complete, so it was not converted:\n%s\n", result.detail.c_str());
         return 1;
     case ConvertOutcome::NotVerified:
         std::fprintf(stderr, "\nzconv: verification failed: %s\n", result.detail.c_str());
@@ -955,10 +981,13 @@ static int usage() {
                  "  zconv info <disc>            identify a disc image or folder\n"
                  "  zconv ls <disc> [directory]  list a directory of the disc\n"
                  "  zconv list <disc> [--totals] list the files of the three archive groups\n"
-                 "  zconv identify <disc>        say which game, disc and data set a disc is\n"
-                 "  zconv convert <disc> <folder> [--unknown-disc]\n"
+        "  zconv identify <disc>        say which game, release, program and variant a disc is,\n"
+        "                               and whether it is complete (status 1 when not, or of no game)\n"
+        "  zconv convert <disc> <folder> [--skip-checks]\n"
                  "                               write and verify the packs of the disc, then the render\n"
-                 "                               pack when the one in the folder is not current\n"
+        "                               pack when the one in the folder is not current;\n"
+        "                               --skip-checks converts a disc that is not complete as far\n"
+        "                               as its archives can be read (for experts)\n"
                  "  zconv verify <pack>          re-read every entry of a pack\n"
                  "  zconv hash <disc> <file>     print the content hash of a file of the disc\n"
                  "  zconv xtxinfo <pack> <key>   print the upload rectangles of a texture set\n"
@@ -1003,7 +1032,7 @@ int main(int argc, char **argv) {
     if (argc >= 3 && !std::strcmp(argv[1], "identify"))
         return cmd_identify(argv[2]);
     if (argc >= 4 && !std::strcmp(argv[1], "convert"))
-        return cmd_convert(argv[2], argv[3], argc >= 5 && !std::strcmp(argv[4], "--unknown-disc"));
+        return cmd_convert(argv[2], argv[3], argc >= 5 && !std::strcmp(argv[4], "--skip-checks"));
     if (argc >= 3 && !std::strcmp(argv[1], "verify"))
         return cmd_verify(argv[2]);
     if (argc >= 4 && !std::strcmp(argv[1], "hash"))

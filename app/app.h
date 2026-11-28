@@ -46,7 +46,9 @@ struct AppArgs {
     std::vector<std::string> mods;      /* mods mounted above the active ones for this run (--mod) */
     int stats_every = 0;                /* a statistics line in the log every this many seconds, 0 for none */
     std::vector<std::string> debug_actions; /* debug action requests queued at the start (--debug-action) */
-    std::string debug_layout;               /* the debug panels' layout file, also in a hidden run (--debug-layout) */
+    std::string debug_layout;         /* the debug panels' layout file, also in a hidden run (--debug-layout) */
+    /* Start data of a program the game's code does not follow (--start-unsupported, for experts). */
+    bool start_unsupported = false;
 };
 
 /* The game modules linked into the program. */

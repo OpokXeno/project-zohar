@@ -296,6 +296,15 @@ target_link_libraries(test_x1_convert PRIVATE zohar_x1_convert zohar_app_convert
 # run it, on small discs in the layouts of both games.
 zohar_test(test_game_convert test_game_convert.cpp)
 target_link_libraries(test_game_convert PRIVATE zohar_app_convert zohar_x1_convert zohar_x2_convert)
+# The user's own discs identified by their structure and named by the catalog: VARIANT=PATH items,
+# for example "SLUS-20469=/discs/episode1.iso;Undub v1.0b=/discs/episode1-undub.iso". Skipped without.
+set(ZOHAR_TEST_DISCS "" CACHE STRING "Discs the data test identifies, as VARIANT=PATH items")
+add_executable(test_disc_variants test_disc_variants.cpp)
+target_link_libraries(test_disc_variants PRIVATE zohar_base zohar_lang zohar_warnings zohar_app_convert zohar_x1_convert
+    zohar_x2_convert)
+target_include_directories(test_disc_variants PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME test_disc_variants COMMAND test_disc_variants ${CMAKE_CURRENT_BINARY_DIR} ${ZOHAR_TEST_DISCS})
+set_tests_properties(test_disc_variants PROPERTIES SKIP_RETURN_CODE 77)
 # The smaller levels of Episode II's mipmapped textures, from the texture file into the twin.
 zohar_test(test_x2_texture_levels test_x2_texture_levels.cpp)
 target_link_libraries(test_x2_texture_levels PRIVATE zohar_x2_convert zohar_xxhash)

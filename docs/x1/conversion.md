@@ -2,7 +2,7 @@
 
 The program never reads a disc while it plays. Before the first session, the user converts their own copy of Episode I once, and the converter in `games/x1/convert` writes two data packs from it. The main pack `main.zpk` holds the data files of the game's archives, unchanged except that packed files are expanded. The render pack `render.zpk` holds twins: copies of the models, texture sets and fonts decoded into plain arrays and pictures that the graphics card can use, which the converter computes from the main pack because the files themselves are laid out for the console's graphics chip. The running game reads its files from the main pack and draws from the twins (see [files and resources](files-and-resources.md) and [rendering](rendering.md)).
 
-The repository holds no game data, and the packs are made only on the user's machine from the user's disc. The converter stores the data files of the game's archives and nothing else. It never stores the game's program files: the boot program and the code overlays on the disc lie outside the archives, and the converter reads the boot program only to recognise the disc by its hash.
+The repository holds no game data, and the packs are made only on the user's machine from the user's disc. The converter stores the data files of the game's archives and nothing else. It never stores the game's program files: the boot program and the code overlays on the disc lie outside the archives, and the converter reads the boot program only to recognise the disc: its name and its hash.
 
 Each game module brings its own converter, because the archive formats and the drawing data differ from game to game. What they share comes from the base: disc images are read through the disc module ([disc images](../base/disc.md)), and packs are written with the base's pack writer and read through its file system ([packs and the file system](../base/files.md)). The converter of Episode I is C++ in the namespace `x1`, built as the library `zohar_x1_convert` with every compiler.
 
@@ -15,6 +15,7 @@ Each game module brings its own converter, because the archive formats and the d
 | `x1_convert.h`, `x1_convert.cpp` | Identification, the main pack, the render pack builder, the readers of battle stage files, card set chains and the shooting game's background containers, and the game's converter for the program (`x1_game_converter`) |
 | `x1_archive.h`, `x1_archive.cpp` | The archive groups of the disc and their directories |
 | `engine/include/engine/zgc_arx.h`, `zgc_arx.cpp` | The packed file format, shared by the games |
+| `engine/include/engine/zgc_release.h`, `zgc_release.cpp` | The releases of a game, the program each runs, and the reading of a pack's manifest, shared by the games |
 | `x1_gsmem.h`, `x1_gsmem.cpp` | A model of the texture area of the console's graphics memory |
 | `x1_xtx.h`, `x1_xtx.cpp` | The texture set file |
 | `x1_lex.h`, `x1_lex.cpp` | The model file |
@@ -30,7 +31,7 @@ The main pack is the only stage that touches the disc. The render pack is built 
 
 ```mermaid
 flowchart LR
-    D["User's disc image"] -->|"identify: boot program hash, directory hashes"| I{"Known data set?"}
+    D["User's disc image"] -->|"identify: release, archive groups, needed files"| I{"Complete?"}
     I -->|yes| M["convert_main_pack: every archive file, packed ones expanded"]
     M --> MP["main.zpk"]
     MP --> V["verify_pack (the program's)"]
@@ -57,25 +58,53 @@ Some files are packed with the game's own format, ARX (`engine/include/engine/zg
 | --- | --- |
 | `arx_is_packed` | True for data that starts with the header (at least 34 words, the magic, a zero flags word) |
 | `arx_expanded_size` | The size from the header |
-| `arx_expand` | Expands, false for a damaged stream, one that ends early, or an expanded size over 64 MiB |
+| `arx_expand` | Expands, false for a damaged stream, one that ends early, or an expanded size over 64 MiB. With `past_end` given, a stream that ends early by at most one sector reads zero words past the end and says how many |
 | `arx_pack` | Packs data by the same rules, for tests and tools |
 
 The game also expands ARX data while it runs, for the packed members of scene archives (`src/main/xgl_timer0.c`).
 
 ## Identification
 
-The converter accepts only the data set it knows, because the module's code, its tables of texture windows and its defect register were made for that data. `identify(disc, identity)` reads the name of the disc's boot program, hashes the boot program with `zd_hash_file`, opens the three archive groups and keeps their directory hashes and file counts. The boot program is read only to be hashed and is not kept. The result is compared with the table of known data sets in `x1_convert.cpp`: the boot file name, the boot program's hash and the three directory hashes.
+A disc is recognised by its structure, not by hashes. `identify(disc, identity)` reads the name of the disc's boot program and looks it up in the table of the game's releases (`kReleases` in `x1_convert.cpp`). A release is one product code in one region, and the name of its boot program is that code spelt as a file name: `SLUS_204.69` for SLUS-20469. A disc whose boot program is in the table is a disc of the game, whatever data it holds. The table and the sources of its codes:
 
-The result `DiscIdentity` says whether the disc is known, the label of its data set, and for an unknown disc which hashes differ. A disc without a boot file is no disc of a game the converter knows. The table holds one data set, and the module's descriptor names the same disc (see [start-up, the frame and code overlays](start-up-and-code-overlays.md#the-descriptor-and-the-session-entry)).
+| Release | Region | Source |
+| --- | --- | --- |
+| SLUS-20469 | North America | The disc whose program the module's code follows |
+| SLPS-29002 | Japan | The North American program still names it in its hard disk install: the partition `hdd0:PP.SLPS-29002.XENOSAGA1.DISC1` and the boot description in its icon file, `BOOT2 = cdrom0:\SLPS_290.02;1` |
+| SLPS-29005 | Japan, Episode I Reloaded | Episode II's program looks for its saves in the card folder `BISLPS-29005Xeno` |
+| SLPS-29001 | Japan, limited edition | Public disc and serial databases only. Whether its disc boots a program of its own code is not established |
+| SLPS-73901 | Japan, budget reissue | Public disc databases |
+| SCPS-55901 | Asia | One public database only: uncertain |
+
+Each release names the program it runs (`zgc::Release`, `engine/include/engine/zgc_release.h`). For a game of one disc that is the release's own code.
+
+Then the structure is checked. The three archive groups must open and parse. For the release whose program the module's code follows, the files that the code reads on its way to the title screen must be in them (`kNeededFiles`): the font `data\font1.tex`, the field's window set `data\endou\cfwin.xtx`, the sound driver's system sounds in `data\sound\sed`, the second logo movie `data\logo_msi.ipu` (the first is left out, because its name may not appear in a program), and the title's `data\yajima\title_obj.xtx` and `data\title.jpg`. A disc that passes is complete and is converted. A disc that fails is refused, and its notes name each group that cannot be read and each file that is missing. `ConvertOptions.skip_checks` (`zconv convert --skip-checks`) converts a disc that fails as far as its archives can be read, for the study of a damaged or reworked disc.
+
+The hashes come last. The boot program's hash and the three directory hashes are compared with the catalog of known variants (`kVariants`), which names the data and decides nothing else. A complete disc whose data no entry names is converted as untested, and its notes list, for each variant of its release, the hashes that differ. The catalog:
+
+| Variant | Boot program | Directories 00, 10, 20 | Files |
+| --- | --- | --- | --- |
+| SLUS-20469 | `4cf904daa5b64946deb1cd13345ea0b6` | `8e4010aeac8a8367809f074963556b8f`, `d98fa71defef55fb096cc5976d2206a7`, `bb83649616dc7437140a2d116b6b5862` | 8573, 349, 266 |
+| Undub v1.0b | `4cf904daa5b64946deb1cd13345ea0b6` | `1a15a838df1832374b693b09cab21415`, `bf386219461ebb0a78ca0923789e88e8`, `e6a6da9c6ac408f0c0dec9e191f0ccc4` | 8573, 349, 266 |
+
+The Undub v1.0b is a fan release: the North American disc with the Japanese voices. It has the same boot program and the same 9188 paths. 238 files have other sizes: 159 sound containers (`.bin`), 53 voice streams (`.vds`), 11 voice banks (`.vdm`), 8 movies, 5 sound banks (`.SWD`) and 2 scene archives, and the files lie at other sectors. Two packed texture sets, `data\obj\mobj000\mobj_148.xtx` and `data\char\ppl\vec_m2.xtx`, have streams that end early: the last bytes of each are cut (see the main pack below).
+
+The result `DiscIdentity` holds the boot file and its hash, the directory hashes and file counts, the release, whether its program is the one the code follows (`supported`), whether the disc is complete, what is missing, the variant's name, and the hashes that differ. A disc without a boot file is no disc of a game the converter knows. The module's descriptor names the release the code follows (see [start-up, the frame and code overlays](start-up-and-code-overlays.md#the-descriptor-and-the-session-entry)).
+
+### A disc of another program
+
+The module's code follows the program of SLUS-20469. Another release's program can differ in its code and in its data: the Japanese releases print their text in Shift-JIS with fonts of their own, and a file at the same path can hold another layout. The structure check of such a disc is that its archive groups open and parse; the files its own program needs are not checked. Its packs are converted, and the main pack's manifest names its program. The launcher then says that the game's code does not follow that program and offers no Play button, and a session refuses the data (`session.start.unsupported_program`) unless the program is started with `--start-unsupported`.
+
+Playing such a release needs: the differences of its program from the North American one, ported into the module as a variant of the code that the program of the data selects; its text read in its own encoding and its fonts drawn; the tables of the module keyed by game path (the windows the drawing code reads, the pairings of models and texture sets, the sites of the defect register) checked against its files; and its saves, which are kept apart from those of the North American program ([saves](saves.md)).
 
 ## The main pack
 
 `convert_main_pack(disc, options, report)` writes `main.zpk` into `options.output_dir`.
 
-1. It identifies the disc and refuses an unknown one unless `allow_unknown_disc` is set.
+1. It identifies the disc and refuses one that is not complete unless `skip_checks` is set.
 2. It opens a resumable pack writer of kind main. The pack's identity is the hash of its manifest text without the entry count. A pack whose writing was interrupted keeps its part file and journal, and the next run with the same disc skips the entries the journal holds (`files_resumed`).
-3. For every file of the three groups in directory order, it writes one entry under the file's game path, such as `data\font1.tex`, with tag 0, the tag the file system reads as the disc an entry belongs to. A packed file is expanded with `arx_expand`, and an expanded size that differs from the directory's is an error. Other files go through in pieces of up to 4 MiB. Movies (`.pss`, `.ipu`) are stored raw, because they are compressed already. Everything else is offered to the compressor at `compression_level`, 3 by default.
-4. It adds the entry `.manifest`, a text that names the game, the data set, the hashes, the file counts and the converter version (`kConverterVersion`), and finishes the pack.
+3. For every file of the three groups in directory order, it writes one entry under the file's game path, such as `data\font1.tex`, with tag 0, the tag the file system reads as the disc an entry belongs to. A packed file is expanded with `arx_expand`, and an expanded size that differs from the directory's is an error. A packed stream that ends early by at most one sector, as two texture sets of the Undub v1.0b do (their decoders read 24 and 28 bytes past the end), reads zero words past its end: the console's decoder read on into whatever its buffer held after the file, and the zeros that pad the file's last sector stand in for that. The file is expanded, and the conversion logs a warning on the `convert` channel and keeps a note (`ConvertReport.notes`). Other files go through in pieces of up to 4 MiB. Movies (`.pss`, `.ipu`) are stored raw, because they are compressed already. Everything else is offered to the compressor at `compression_level`, 3 by default.
+4. It adds the entry `.manifest`, a text that names the game, the variant (`data_set`, `unknown` for untested data), the program, the boot file, the hashes, the file counts and the converter version (`kConverterVersion`), and finishes the pack. `x1_game_converter.data_identity` reads the program and the variant back from it; a manifest written before it named the program gives the program of its boot file's release.
 
 The stop request (`stop_requested`) and `stop_after_files` (for tests) are checked between files. Either makes the function return `Z_ERROR_BUSY` with the part file left for the next run. The progress callback gets the stage, the path being worked on, and file and byte counts.
 
@@ -208,7 +237,7 @@ A model with more than 256 joints (the maps of a few places, whose parts each ha
 
 | Caller | What reaches the converter |
 | --- | --- |
-| The launcher (`app/launcher.cpp`) and `zconv convert <disc> <folder> [--unknown-disc]` | The game's converter `x1_game_converter` (`base/include/zohar/zgame.h`), through the program's conversion steps (`app/conversion.h`): `identify` to find the game and the disc, `convert_main_pack`, `verify_pack` of the main pack, then `build_render_pack` when the render pack there was not built from this main pack by this converter (`render_pack_identity`), with a stop request and progress. The launcher's button "Build the render pack" builds the render pack alone from the main pack that is there |
+| The launcher (`app/launcher.cpp`) and `zconv convert <disc> <folder> [--skip-checks]` | The game's converter `x1_game_converter` (`base/include/zohar/zgame.h`), through the program's conversion steps (`app/conversion.h`): `identify` to find the game and the disc, `convert_main_pack`, `verify_pack` of the main pack, then `build_render_pack` when the render pack there was not built from this main pack by this converter (`render_pack_identity`), with a stop request and progress. The launcher's button "Build the render pack" builds the render pack alone from the main pack that is there |
 | `zconv twins <main.zpk> <folder> [--verbose] [--threads <n>]` | `build_render_pack` and `verify_pack`, with a summary of the report |
 | `zconv identify <disc>`, `zconv list <disc> [--totals]` | `identify`, and `ArchiveGroup` of each group |
 | `zconv verify <pack>` | `verify_pack` of `app/conversion.h` |

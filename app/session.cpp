@@ -1006,6 +1006,34 @@ int app_run_session(const AppArgs &args) {
         return Z_EXIT_ERROR;
     }
     zlog_write(s.log, ZLOG_INFO, "game %s, data %s", game->id, pack.c_str());
+    /* The program the data were converted from keys the saves. Data of a program the game's code
+     * does not follow are not started unless the user forces it. */
+    ZGameDataIdentity data_identity = {};
+    const size_t name_at = pack.find_last_of("/\\") + 1;
+    const std::string data_folder = name_at ? pack.substr(0, name_at) : std::string("./");
+    if (pack.compare(name_at, std::string::npos, game->main_pack) == 0 && game->converter &&
+        game->converter->data_identity && game->converter->data_identity(data_folder.c_str(), &data_identity) == Z_OK &&
+        data_identity.program[0]) {
+        zlog_write(s.log, ZLOG_INFO, "data of the program %s%s%s", data_identity.program,
+                   data_identity.variant[0] ? ", variant " : ", a variant the program was not tested with",
+                   data_identity.variant);
+        if (!data_identity.supported) {
+            if (!args.start_unsupported) {
+                zlog_write(s.log, ZLOG_ERROR,
+                           "the game's code does not follow the program %s of these data "
+                           "(--start-unsupported starts them anyway)",
+                           data_identity.program);
+                report_start_failure(args, "session.start.unsupported_program", true, s.log);
+                return Z_EXIT_ERROR;
+            }
+            zlog_write(s.log, ZLOG_WARN,
+                       "started with --start-unsupported: the game's code does not follow the "
+                       "program %s of these data",
+                       data_identity.program);
+        }
+    } else {
+        data_identity = ZGameDataIdentity{};
+    }
     /* The packs of the game's discs, for a game that keeps one per disc. A disc that was not
      * converted is not an error here: the game asks for it when the play reaches it. */
     s.disc_packs =
@@ -1219,6 +1247,7 @@ int app_run_session(const AppArgs &args) {
     run.autosave_on = autosave_on;
     g_save_anywhere = autosave_options.save_anywhere;
     run.save_anywhere_on = save_anywhere_on;
+    run.program = data_identity.program[0] ? data_identity.program : nullptr;
     /* The game's own arguments, after its id in the place of a program name. */
     std::vector<const char *> game_argv;
     game_argv.push_back(game->id);

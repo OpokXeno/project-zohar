@@ -8,7 +8,7 @@ The console ran the game on one main thread with helpers on a second processor. 
 
 ## The descriptor and the session entry
 
-The program finds the game through `x2_game_module` (`port/x2_module.c`). Besides the id `x2` and the label "Episode II", it lists the two discs the module expects, each with its boot file, its data set label and a field rate of 59,940 millihertz, and with the name of the pack that holds what only that disc has (`disc1.zpk`, `disc2.zpk`). The main pack is `main.zpk`. The rest of the descriptor is the entry `run`, the registration of the settings, the help text of the game arguments, the table of the 24 controls (the sixteen pad buttons by their bit in the logical pad and the eight directions of the two sticks), and four hooks: the statistics line, the debug content, and the two one-line descriptions of where the play is.
+The program finds the game through `x2_game_module` (`port/x2_module.c`). Besides the id `x2` and the label "Episode II", it lists the two discs of the release whose program the module's code follows, each with its boot file, its product code and a field rate of 59,940 millihertz, and with the name of the pack that holds what only that disc has (`disc1.zpk`, `disc2.zpk`). The main pack is `main.zpk`. The rest of the descriptor is the entry `run`, the registration of the settings, the help text of the game arguments, the table of the 24 controls (the sixteen pad buttons by their bit in the logical pad and the eight directions of the two sticks), and four hooks: the statistics line, the debug content, and the two one-line descriptions of where the play is.
 
 `run` prepares the module and then hands the game's entry to the base. In order it does the following:
 

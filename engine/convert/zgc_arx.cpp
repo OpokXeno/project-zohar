@@ -27,6 +27,7 @@ void put_word(uint8_t *p, uint32_t v) {
 struct Reader {
     const uint8_t *data;
     size_t word_count;
+    size_t zero_words_allowed = 0; /* words past the end read as zero */
     size_t next = kDataWord;
     uint32_t value = 0;
     uint32_t bits = 0;
@@ -34,6 +35,10 @@ struct Reader {
 
     uint32_t take_word() {
         if (next >= word_count) {
+            if (next - word_count < zero_words_allowed) {
+                next++;
+                return 0;
+            }
             overrun = true;
             return 0;
         }
@@ -67,7 +72,7 @@ uint32_t arx_expanded_size(const uint8_t *data) {
     return word_at(data, 1);
 }
 
-bool arx_expand(const uint8_t *data, size_t size, std::vector<uint8_t> &out) {
+bool arx_expand(const uint8_t *data, size_t size, std::vector<uint8_t> &out, size_t *past_end) {
     if (!arx_is_packed(data, size))
         return false;
     uint32_t expanded = word_at(data, 1);
@@ -81,6 +86,8 @@ bool arx_expand(const uint8_t *data, size_t size, std::vector<uint8_t> &out) {
     const uint32_t padded = (expanded + 3) & ~3u;
     out.resize(padded);
     Reader reader{data, size / 4};
+    if (past_end)
+        reader.zero_words_allowed = 512;
     for (uint32_t at = 0; at < padded; at += 4) {
         uint32_t value;
         if (reader.bit() == 0) {
@@ -104,6 +111,8 @@ bool arx_expand(const uint8_t *data, size_t size, std::vector<uint8_t> &out) {
         put_word(&out[at], value);
     }
     out.resize(expanded);
+    if (past_end)
+        *past_end = reader.next > reader.word_count ? reader.next - reader.word_count : 0;
     return true;
 }
 

@@ -112,6 +112,9 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "\n"
                      "  --game ID              run the game ID (x1, x2) instead of the launcher\n"
                      "  --pack FILE            mount this main pack instead of the one in the data folder\n"
+                     "  --start-unsupported    start the game from data of a release whose program the game's\n"
+                     "                         code does not follow (a Japanese disc, for one), which is\n"
+                     "                         otherwise refused: for experts, the game may fail\n"
                      "  --data-dir DIR         root of the user folders (settings, saves, data)\n"
                      "  --backend NAME         graphics backend: default, vulkan, metal, dx12\n"
                      "  --overlay              open with the debug overlay shown (F1 toggles it)\n"
@@ -242,6 +245,8 @@ int main(int argc, char **argv) {
             args.game = value();
         else if (!std::strcmp(argv[i], "--pack"))
             args.pack = value();
+        else if (!std::strcmp(argv[i], "--start-unsupported"))
+            args.start_unsupported = true;
         else if (!std::strcmp(argv[i], "--backend"))
             args.backend = value();
         else if (!std::strcmp(argv[i], "--frames"))

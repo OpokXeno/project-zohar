@@ -20,8 +20,8 @@ enum { Z_EXIT_QUIT = 0, Z_EXIT_TO_LAUNCHER = 1, Z_EXIT_ERROR = 2 };
 
 typedef struct ZGameDiscSpec {
     const char *label;         /* neutral label, for example "disc 1" */
-    const char *boot_file;     /* name of the boot program on the disc */
-    const char *data_set_id;   /* for example "SLUS-20469" */
+    const char *boot_file;     /* name of the boot program on the disc of the release the code follows */
+    const char *product_code;  /* that release's product code, for example "SLUS-20469" */
     int field_rate_millihertz; /* 59940 for 60 Hz data */
     /* For a game whose discs are converted one by one: the file name of the pack that holds what
      * only this disc has, beside the main pack. Its entries carry the disc's number as their tag
@@ -38,16 +38,39 @@ typedef struct ZGameDiscSpec {
  * gives the steps that know the game's discs. The program runs them in order (app/conversion.h,
  * for the launcher and zconv alike): it identifies a disc with the converter of every game,
  * converts it with its own game's, checks each pack that was written, and builds the render pack
- * when the one in the folder is missing or was built from other data. */
+ * when the one in the folder is missing or was built from other data.
+ *
+ * A disc is identified by its structure, not by hashes. It is a disc of the game when its boot
+ * program is one of the game's releases in any region, and it can be converted when the game's
+ * archives on it open and parse and, for the program the module's code follows, the files that
+ * code cannot start without are there. The converter's catalog of known variants (hashes of the
+ * boot program and of the archive directories) only names the data; data that no entry names
+ * are converted all the same, as untested. */
 
 typedef struct ZGameDiscIdentity {
-    /* The disc of the game's list (0 for the first) that the boot program on the disc names, or
-     * -1 for a disc that is not one of the game's. */
+    /* The disc of the game's list (0 for the first) that the disc is, or -1 for a disc that is
+     * not one of the game's. */
     int disc;
-    bool known;            /* the disc holds the data set the project knows for that disc */
-    char data_set[32];     /* that data set's label, for example "SLUS-20892"; empty for -1 */
-    char difference[1024]; /* for a disc of the game that is not known: what differs, in the converter's words */
+    char release[32]; /* the product code of the disc's release, for example "SLUS-21133"; empty for -1 */
+    /* The label of the program that release runs, the product code of the release's first disc
+     * ("SLUS-20892" for both discs of that release). Data of one program share their saves. */
+    char program[32];
+    bool supported; /* the module's code follows that program: the game starts from these data */
+    bool complete;  /* the archives open and parse, and the files the game needs are there */
+    /* The catalog's name of the data on the disc, for example "SLUS-20469" or "Undub v1.0b";
+     * empty for data that no entry of the catalog names (untested). */
+    char variant[64];
+    /* In the converter's words: what is missing when not complete, and otherwise, for data
+     * without a variant, what tells them from the catalog's. */
+    char notes[1024];
 } ZGameDiscIdentity;
+
+/* What the packs of a game's data folder were converted from. */
+typedef struct ZGameDataIdentity {
+    char program[32]; /* the label of the program, as in ZGameDiscIdentity */
+    char variant[64]; /* the catalog's names of the data, "" for untested data */
+    bool supported;   /* the module's code follows that program */
+} ZGameDataIdentity;
 
 typedef struct ZGameConvertProgress {
     /* "convert" while the disc is read into packs, "verify" while a written pack is checked,
@@ -61,8 +84,10 @@ typedef struct ZGameConvertProgress {
 enum { ZGAME_CONVERT_MAX_PACKS = 4 };
 
 typedef struct ZGameConvertJob {
-    const char *folder;      /* the game's data folder: the packs are read and written there */
-    bool allow_unknown_disc; /* convert a disc of the game that does not hold a known data set */
+    const char *folder; /* the game's data folder: the packs are read and written there */
+    /* Converts a disc of the game that is not complete (ZGameDiscIdentity.complete) as far as its
+     * archives can be read: for an expert's study of a damaged or reworked disc. */
+    bool skip_checks;
     /* Called on the converting thread, between files. Both may be null. A stop request leaves
      * what was written for the next run to continue from. */
     void (*progress)(void *user, const ZGameConvertProgress *progress);
@@ -83,7 +108,7 @@ typedef struct ZGameConverter {
     int (*identify)(ZdDisc *disc, ZGameDiscIdentity *out);
     /* Writes the packs of one disc into job->folder. Z_ERROR_BUSY when stopped (the next call
      * continues), Z_ERROR_NOT_FOUND for a disc of another game, Z_ERROR_UNSUPPORTED for a disc
-     * that is not known when job->allow_unknown_disc is false. */
+     * that is not complete when job->skip_checks is false. */
     int (*convert_disc)(ZdDisc *disc, ZGameConvertJob *job);
     /* Writes the render pack into job->folder from the packs there. A stopped build leaves no
      * file and returns Z_ERROR_BUSY. */
@@ -91,6 +116,9 @@ typedef struct ZGameConverter {
     /* True when the render pack in the folder was built by this converter from the packs that
      * are there now. */
     bool (*render_pack_current)(const char *folder);
+    /* Fills out with what the packs in the folder were converted from, read from their manifests.
+     * Z_ERROR_NOT_FOUND when the folder holds no main pack of the game. */
+    int (*data_identity)(const char *folder, ZGameDataIdentity *out);
 } ZGameConverter;
 
 /* ---- Modding ----
@@ -283,6 +311,10 @@ typedef struct ZGameRunArgs {
      * the game's menu then offers its save screen wherever the menu opens. Called with service_user, from
      * the game's threads. Null when the program has no such setting. */
     bool (*save_anywhere_on)(void *user);
+    /* The label of the program the mounted data were converted from (ZGameDataIdentity.program),
+     * which keys the game's saves, or null when the program could not tell (the game then takes
+     * the program its code follows). */
+    const char *program;
 } ZGameRunArgs;
 
 typedef struct ZGameModule {

@@ -31,7 +31,7 @@ The session (`app_run_session` in `app/session.cpp`) mounts them at these priori
 
 ### The main pack
 
-The *main pack* holds every file of the game's archives on the disc under its game path, expanded from the game's own packing and otherwise with the bytes the disc holds. It is what the game reads in place of the disc. The converter first identifies the disc by its boot file and hashes of its directories, and refuses a disc it does not know unless told otherwise. A conversion can be stopped and continued: the pack is written with a journal beside it, and the next run goes on after the last complete entry. After writing, the converter reads every entry back and checks its content hash. Without a main pack a session does not start.
+The *main pack* holds every file of the game's archives on the disc under its game path, expanded from the game's own packing and otherwise with the bytes the disc holds. It is what the game reads in place of the disc. The converter first identifies the disc by its structure (its boot file names the release, and the archives must open with the files the game needs) and names its data after a catalog of known variants; a disc that is not complete is refused unless told otherwise. A conversion can be stopped and continued: the pack is written with a journal beside it, and the next run goes on after the last complete entry. After writing, the converter reads every entry back and checks its content hash. Without a main pack a session does not start.
 
 The launcher converts a disc from its window, also while a game runs and waits for that disc, and `zconv convert` does the same from a command line, through the same steps (`app/conversion.h`, see [the game module interface](../base/game-module.md#the-converter)): they find the game and the disc, write the disc's packs, check them, and build the render pack in the same folder when the one there is missing or was built from other data.
 
@@ -85,8 +85,8 @@ The compiled tools are built by the same build as the program (see [Building](bu
 | `info <disc>` | Kind of source, volume id, boot file, size, layers and the boot file's hash |
 | `ls <disc> [directory]` | A directory of the disc's file system |
 | `list <disc> [--totals]` | The files of the game's archive groups with their sizes |
-| `identify <disc>` | Which game and which known data set the disc is, or how an unknown disc differs. Status 1 when unknown or of no game |
-| `convert <disc> <folder> [--unknown-disc]` | Finds the game and the disc, writes and verifies the disc's packs, then builds the render pack in the same folder when the one there is missing or was built from other data |
+| `identify <disc>` | Which game, release, program and variant the disc is, whether the game's code follows that program, whether the disc is complete (and what it misses), and for data the catalog does not name, how they differ from its variants. Status 1 when the disc is not complete or of no game |
+| `convert <disc> <folder> [--skip-checks]` | Finds the game and the disc, writes and verifies the disc's packs, then builds the render pack in the same folder when the one there is missing or was built from other data. A disc that is not complete is refused; `--skip-checks` converts it as far as its archives can be read, for experts. Untested data and data of another release are converted with a notice |
 | `verify <pack>` | Reads every entry of a pack back and checks it |
 | `twins <main.zpk> <folder> [--game x1\|x2] [--verbose] [--threads n]` | Rebuilds the render pack from a main pack and prints what it holds |
 | `hash <disc> <file>` | The content hash of one file of the disc |

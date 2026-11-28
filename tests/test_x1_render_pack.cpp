@@ -1009,7 +1009,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(disc != nullptr);
     x1::ConvertOptions options;
     options.output_dir = (dir / "out").string();
-    options.allow_unknown_disc = true;
+    options.skip_checks = true;
     x1::ConvertReport report;
     ZTEST_CHECK_EQ(x1::convert_main_pack(disc, options, report), Z_OK);
     zd_close(disc);

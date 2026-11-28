@@ -25,17 +25,33 @@ namespace x2 {
 
 namespace {
 
-struct KnownDisc {
-    const char *label;
-    const char *boot_file;
-    const char *boot_hash;
-    int story_group;
-    const char *directory_hash[2];
-    size_t file_count[2];
+/* The releases of the game, two discs each, both with the program of the first disc's code.
+ * Sources:
+ *   SLUS-20892, SLUS-21133  the North American discs, whose program the module's code follows; the
+ *                           program's card folder is BASLUS-20892Xeno2.
+ *   SLPS-25368, SLPS-25369  the Japanese release, SLPS-25366 and SLPS-25367 its premium box, and
+ *                           SLPS-73224 and SLPS-73225 its budget reissue ("PlayStation 2 the
+ *                           Best"): from the public disc and serial databases.
+ *   SLES-82034, SLES-82035  the European release, from the public serial databases. One listing
+ *                           gives the prefix SCES for the same numbers: uncertain, so both are
+ *                           listed. */
+const zgc::Release kReleases[] = {
+    {"SLUS_208.92", "SLUS-20892", "SLUS-20892", "North America", 0},
+    {"SLUS_211.33", "SLUS-21133", "SLUS-20892", "North America", 1},
+    {"SLPS_253.68", "SLPS-25368", "SLPS-25368", "Japan", 0},
+    {"SLPS_253.69", "SLPS-25369", "SLPS-25368", "Japan", 1},
+    {"SLPS_253.66", "SLPS-25366", "SLPS-25366", "Japan (premium box)", 0},
+    {"SLPS_253.67", "SLPS-25367", "SLPS-25366", "Japan (premium box)", 1},
+    {"SLPS_732.24", "SLPS-73224", "SLPS-73224", "Japan (reissue)", 0},
+    {"SLPS_732.25", "SLPS-73225", "SLPS-73224", "Japan (reissue)", 1},
+    {"SLES_820.34", "SLES-82034", "SLES-82034", "Europe", 0},
+    {"SLES_820.35", "SLES-82035", "SLES-82034", "Europe", 1},
+    {"SCES_820.34", "SCES-82034", "SCES-82034", "Europe", 0},
+    {"SCES_820.35", "SCES-82035", "SCES-82034", "Europe", 1},
 };
 
-/* The discs the project knows, by the hashes of the boot program and of the archive directories. */
-const KnownDisc kKnownDiscs[] = {
+/* The catalog of known variants (Variant in x2_convert.h). */
+const Variant kVariants[] = {
     {"SLUS-20892",
      "SLUS_208.92",
      "ad89bff3dff415281c9d2dbe9683ad66",
@@ -49,6 +65,39 @@ const KnownDisc kKnownDiscs[] = {
      {"8bbe5bfdbb3b70bc5840b0b63f795322", "cf66bd2999b6988eaa98f35d37513d7d"},
      {8605, 192}},
 };
+
+/* The files of the common group that the module's code reads on its way to the title screen,
+ * which it cannot start without: the font, the system sounds, the credits and the title. Checked
+ * for the program the code follows; another program reads files of its own. */
+const char *const kNeededFiles[] = {
+    "font1.us",          "sound\\vsf\\SYS_SE.vsf", "sound\\vsf\\SYS_SE.prj", "credit.bin", "yajima\\titleobj.xtx",
+    "yajima\\title.bin", "yajima\\titlebg2.bin",   "yajima\\M-01.adx",
+};
+
+bool same_path(const std::string &a, const char *b) {
+    if (a.size() != std::strlen(b))
+        return false;
+    for (size_t i = 0; i < a.size(); i++)
+        if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
+            return false;
+    return true;
+}
+
+const zgc::Release *find_release(const char *boot_file) {
+    return zgc::find_release(kReleases, sizeof(kReleases) / sizeof(kReleases[0]), boot_file);
+}
+
+/* The program a pack of the folder was converted from, from its manifest: its own line, or for a
+ * pack written before its manifest named the program, the release of its boot program. Empty
+ * when the manifest says neither. */
+std::string pack_program(const std::string &manifest) {
+    std::string program = zgc::manifest_value(manifest, "program");
+    if (program.empty()) {
+        const zgc::Release *release = find_release(zgc::manifest_value(manifest, "boot_file").c_str());
+        program = release ? release->program : "";
+    }
+    return program;
+}
 
 bool ends_with(const std::string &text, const char *suffix) {
     size_t n = std::strlen(suffix);
@@ -72,9 +121,11 @@ std::string manifest_text(const DiscIdentity &id, int group, uint64_t entry_coun
     text += "group = " + std::to_string(group) + "\n";
     text += "converter_version = " + std::to_string(kConverterVersion) + "\n";
     text += "container_version = " + std::to_string(ZPK_CONTAINER_VERSION) + "\n";
-    /* The common group is the same on both discs, so its pack does not name the disc it came from. */
+    /* The common group is the same on both discs, so its pack names the program, not the disc it
+     * came from. */
+    text += "program = \"" + std::string(id.release ? id.release->program : "") + "\"\n";
     if (group != 0) {
-        text += "data_set = \"" + (id.known ? id.data_set : std::string("unknown")) + "\"\n";
+        text += "data_set = \"" + (id.variant.empty() ? std::string("unknown") : id.variant) + "\"\n";
         text += "boot_file = \"" + id.boot_file + "\"\n";
     }
     text += "boot_hash = \"" + hash_text(id.boot_hash) + "\"\n";
@@ -142,11 +193,15 @@ int write_group(const zgc::ArchiveGroup &archive, const DiscIdentity &id, int gr
             stored.resize(f.stored_size);
             result = archive.read(f, 0, stored.data(), stored.size());
             expand = result == Z_OK && zgc::arx_is_packed(stored.data(), stored.size());
-            if (expand &&
-                (!zgc::arx_expand(stored.data(), stored.size(), expanded) || expanded.size() != f.unpacked_size)) {
+            size_t past_end = 0;
+            if (expand && (!zgc::arx_expand(stored.data(), stored.size(), expanded, &past_end) ||
+                           expanded.size() != f.unpacked_size)) {
                 report.error = "packed file does not expand to its directory size: " + f.path;
                 result = Z_ERROR_CORRUPT;
             }
+            if (result == Z_OK && expand && past_end)
+                report.notes.push_back(f.path + ": the packed data end " + std::to_string(past_end * 4) +
+                                       " bytes early, expanded with zeros past the end");
             if (result == Z_OK && expand) {
                 result = zpk_writer_add(writer, f.path.c_str(), expanded.data(), expanded.size(), tag, flags);
                 report.files_expanded++;
@@ -222,7 +277,14 @@ const char *pack_name(int group) {
     return group == 0 ? "main.zpk" : group == 1 ? "disc1.zpk" : "disc2.zpk";
 }
 
+const char kProgram[] = "SLUS-20892";
+
 int identify(ZdDisc *disc, DiscIdentity &out) {
+    return identify(disc, out, kVariants, sizeof(kVariants) / sizeof(kVariants[0]));
+}
+
+int identify(ZdDisc *disc, DiscIdentity &out, const Variant *catalog, size_t count) {
+    out = DiscIdentity{};
     ZdDiscInfo info;
     zd_info(disc, &info);
     out.boot_file = info.boot_file;
@@ -231,47 +293,74 @@ int identify(ZdDisc *disc, DiscIdentity &out) {
     int result = zd_hash_file(disc, info.boot_file, out.boot_hash);
     if (result != Z_OK)
         return result;
+    out.release = find_release(info.boot_file);
+    out.supported = out.release && std::strcmp(out.release->program, kProgram) == 0;
+    if (!out.release)
+        out.missing += "the boot program " + out.boot_file + " is not one of the game's releases\n";
+    /* The structure: the common group and one story group open and parse, the story group is that
+     * of the disc the boot program names, and the files the code needs are in the common group. */
     zgc::ArchiveGroup common, story;
     result = open_group(disc, 0, common);
     if (result != Z_OK)
-        return result;
-    out.story_group = 0;
+        out.missing += "archive group 00 cannot be read (" +
+                       (result == Z_ERROR_NOT_FOUND ? std::string("not on the disc")
+                                                    : "damaged, error " + std::to_string(result)) +
+                       ")\n";
     for (int group = 1; group <= 2 && out.story_group == 0; group++) {
         if (open_group(disc, group, story) == Z_OK)
             out.story_group = group;
     }
     if (out.story_group == 0)
-        return Z_ERROR_FORMAT;
-    common.directory_hash(out.directory_hash[0]);
-    story.directory_hash(out.directory_hash[1]);
-    out.file_count[0] = common.files().size();
-    out.file_count[1] = story.files().size();
-    out.known = false;
-    out.difference.clear();
-    for (const KnownDisc &known : kKnownDiscs) {
+        out.missing += "neither story group (archive group 10 or 20) can be read\n";
+    else if (out.release && out.story_group != out.release->disc + 1)
+        out.missing += "the boot program is that of disc " + std::to_string(out.release->disc + 1) +
+                       ", but the disc holds the story of disc " + std::to_string(out.story_group) +
+                       " (archive group " + std::to_string(out.story_group) + "0)\n";
+    if (result == Z_OK) {
+        common.directory_hash(out.directory_hash[0]);
+        out.file_count[0] = common.files().size();
+        if (out.supported) {
+            for (const char *needed : kNeededFiles) {
+                bool found = false;
+                for (const zgc::ArchiveFile &f : common.files())
+                    if ((found = same_path(f.path, needed)))
+                        break;
+                if (!found)
+                    out.missing += std::string("the file ") + needed + " is missing\n";
+            }
+        }
+    }
+    if (out.story_group != 0) {
+        story.directory_hash(out.directory_hash[1]);
+        out.file_count[1] = story.files().size();
+    }
+    out.complete = out.missing.empty();
+    /* The catalog names the data; data it does not name stay convertible. */
+    for (size_t i = 0; i < count; i++) {
+        const Variant &known = catalog[i];
         if (out.boot_file != known.boot_file)
             continue;
         std::string difference;
         if (hash_text(out.boot_hash) != known.boot_hash)
-            difference += "boot program hash " + hash_text(out.boot_hash) + " (expected " + known.boot_hash + ")\n";
+            difference += "boot program hash " + hash_text(out.boot_hash) + " (" + known.boot_hash + ")\n";
         if (out.story_group != known.story_group)
-            difference += "the disc holds archive group " + std::to_string(out.story_group) + "0 (expected " +
+            difference += "the disc holds archive group " + std::to_string(out.story_group) + "0 (" +
                           std::to_string(known.story_group) + "0)\n";
         for (int slot = 0; slot < 2; slot++) {
             if (hash_text(out.directory_hash[slot]) != known.directory_hash[slot])
                 difference += std::string("archive directory of the ") + (slot == 0 ? "common" : "story") +
-                              " group has hash " + hash_text(out.directory_hash[slot]) + " (expected " +
+                              " group has hash " + hash_text(out.directory_hash[slot]) + " (" +
                               known.directory_hash[slot] + ")\n";
         }
-        out.data_set = known.label;
         if (difference.empty()) {
-            out.known = true;
+            out.variant = known.name;
+            out.difference.clear();
             return Z_OK;
         }
-        out.difference = difference;
+        out.difference += "against " + std::string(known.name) + ":\n" + difference;
     }
     if (out.difference.empty())
-        out.difference = "boot file " + out.boot_file + " is not in the list of known data sets\n";
+        out.difference = "the catalog holds no variant of " + out.boot_file + "\n";
     return Z_OK;
 }
 
@@ -282,13 +371,27 @@ int convert_disc(ZdDisc *disc, const ConvertOptions &options, ConvertReport &rep
         report.error = "the disc could not be identified";
         return result;
     }
-    if (!id.known && !options.allow_unknown_disc) {
-        report.error = "unknown disc:\n" + id.difference;
+    if (!id.complete && !options.skip_checks) {
+        report.error = "the disc is not complete:\n" + id.missing;
         return Z_ERROR_UNSUPPORTED;
     }
     zgc::ArchiveGroup common, story;
+    if (id.story_group == 0)
+        return Z_ERROR_FORMAT;
     if ((result = open_group(disc, 0, common)) != Z_OK || (result = open_group(disc, id.story_group, story)) != Z_OK)
         return result;
+    /* The folder holds the data of one program. The packs of the discs of another program cannot be
+     * played with the common pack of this one, which replaces theirs, so they are removed. */
+    const std::string program = id.release ? id.release->program : "";
+    for (int group = 1; group <= 2; group++) {
+        const std::string path = options.output_dir + "/" + pack_name(group);
+        const std::string manifest = zgc::pack_manifest(path);
+        if (!manifest.empty() && pack_program(manifest) != program) {
+            std::remove(path.c_str());
+            zlog_write(zlog_channel("convert"), ZLOG_INFO, "removed %s, converted from the program %s", path.c_str(),
+                       pack_program(manifest).c_str());
+        }
+    }
     uint64_t total_files = common.files().size() + story.files().size(), total_bytes = 0;
     for (const zgc::ArchiveFile &f : common.files())
         total_bytes += f.stored_size;
@@ -908,7 +1011,7 @@ void copy_text(char *out, size_t size, const std::string &text) {
 
 void job_options(ZGameConvertJob *job, ConvertOptions &options, const char *stage) {
     options.output_dir = job->folder;
-    options.allow_unknown_disc = job->allow_unknown_disc;
+    options.skip_checks = job->skip_checks;
     if (job->stop_requested)
         options.stop_requested = [job]() { return job->stop_requested(job->user); };
     if (job->progress) {
@@ -929,22 +1032,22 @@ int game_identify(ZdDisc *disc, ZGameDiscIdentity *out) {
         return result;
     /* The boot program's name tells the two discs apart, and from the discs of other games: both
      * discs hold the same program under the names of their product codes. */
-    for (const KnownDisc &known : kKnownDiscs) {
-        if (std::strcmp(info.boot_file, known.boot_file) == 0) {
-            out->disc = known.story_group - 1;
-            copy_text(out->data_set, sizeof(out->data_set), known.label);
-        }
-    }
-    if (out->disc < 0)
+    const zgc::Release *release = find_release(info.boot_file);
+    if (!release)
         return Z_OK;
+    out->disc = release->disc;
+    copy_text(out->release, sizeof(out->release), release->code);
+    copy_text(out->program, sizeof(out->program), release->program);
+    out->supported = std::strcmp(release->program, kProgram) == 0;
     DiscIdentity id;
     result = identify(disc, id);
     if (result != Z_OK) {
-        copy_text(out->difference, sizeof(out->difference), "the archive files of the disc cannot be read\n");
+        copy_text(out->notes, sizeof(out->notes), "the boot program of the disc cannot be read\n");
         return Z_OK;
     }
-    out->known = id.known;
-    copy_text(out->difference, sizeof(out->difference), id.difference);
+    out->complete = id.complete;
+    copy_text(out->variant, sizeof(out->variant), id.variant);
+    copy_text(out->notes, sizeof(out->notes), id.complete ? (id.variant.empty() ? id.difference : "") : id.missing);
     return Z_OK;
 }
 
@@ -959,6 +1062,8 @@ int game_convert_disc(ZdDisc *disc, ZGameConvertJob *job) {
     job_options(job, options, "convert");
     ConvertReport report;
     result = convert_disc(disc, options, report);
+    for (const std::string &note : report.notes)
+        zlog_write(zlog_channel("convert"), ZLOG_WARN, "%s", note.c_str());
     job->files_written = report.files_written;
     job->files_resumed = report.files_resumed;
     job->pack_count = 0;
@@ -1006,13 +1111,35 @@ bool game_render_pack_current(const char *folder) {
     return current;
 }
 
+int game_data_identity(const char *folder, ZGameDataIdentity *out) {
+    *out = ZGameDataIdentity{};
+    const std::string common = zgc::pack_manifest(std::string(folder) + "/" + pack_name(0));
+    if (common.empty())
+        return Z_ERROR_NOT_FOUND;
+    /* The common pack names its program. One written before it did names none: the packs of the
+     * discs beside it name their boot programs. The variants are those of the discs. */
+    std::string program = zgc::manifest_value(common, "program"), variants;
+    for (int group = 1; group <= 2; group++) {
+        const std::string manifest = zgc::pack_manifest(std::string(folder) + "/" + pack_name(group));
+        if (manifest.empty())
+            continue;
+        if (program.empty())
+            program = pack_program(manifest);
+        std::string variant = zgc::manifest_value(manifest, "data_set");
+        if (!variant.empty() && variant != "unknown")
+            variants += (variants.empty() ? "" : ", ") + variant;
+    }
+    copy_text(out->program, sizeof(out->program), program);
+    copy_text(out->variant, sizeof(out->variant), variants);
+    out->supported = program == kProgram;
+    return Z_OK;
+}
+
 } // namespace
 
 } // namespace x2
 
 extern "C" const ZGameConverter x2_game_converter = {
-    x2::game_identify,
-    x2::game_convert_disc,
-    x2::game_build_render_pack,
-    x2::game_render_pack_current,
+    x2::game_identify,      x2::game_convert_disc, x2::game_build_render_pack, x2::game_render_pack_current,
+    x2::game_data_identity,
 };

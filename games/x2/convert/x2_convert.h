@@ -16,6 +16,7 @@
 
 #include "engine/zgc_archive.h"
 #include "engine/zgc_font_twin.h"
+#include "engine/zgc_release.h"
 #include "zohar/zd.h"
 #include "zohar/zfs.h"
 #include "zohar/zgame.h"
@@ -30,15 +31,22 @@ namespace x2 {
 /* Bumped when the converter's output changes for the same disc. */
 const int kConverterVersion = 2;
 
+/* The label of the program the module's code follows, which both discs of its release carry. */
+extern const char kProgram[];
+
+/* What a disc is (zgame.h describes the rules). */
 struct DiscIdentity {
     std::string boot_file; /* the product code as the disc spells it */
     uint8_t boot_hash[16] = {};
     int story_group = 0;                /* 1 or 2: the story group this disc holds, which is its disc number */
     uint8_t directory_hash[2][16] = {}; /* of group 0 and of the story group */
     size_t file_count[2] = {};
-    bool known = false;     /* matches a data set the project knows */
-    std::string data_set;   /* its label, for example "SLUS-20892" */
-    std::string difference; /* for an unknown disc: which hashes differ */
+    const zgc::Release *release = nullptr; /* the game's release the boot program names, null for none */
+    bool supported = false;                /* the release runs the program the module's code follows */
+    bool complete = false;  /* a release of the game whose archives open and parse, with the files the game needs */
+    std::string missing;    /* when not complete: what is missing, one line each */
+    std::string variant;    /* the catalog's name of the data, empty for untested data */
+    std::string difference; /* for data without a variant: which hashes differ from the catalog's */
 };
 
 struct ConvertProgress {
@@ -54,7 +62,7 @@ struct ConvertOptions {
     std::function<void(const ConvertProgress &)> progress; /* may be empty */
     std::function<bool()> stop_requested;                  /* may be empty: asked between files */
     uint64_t stop_after_files = 0;                         /* for tests: stop as if interrupted */
-    bool allow_unknown_disc = false;
+    bool skip_checks = false; /* convert a disc that is not complete, as far as its archives can be read */
 };
 
 struct ConvertReport {
@@ -62,15 +70,33 @@ struct ConvertReport {
     uint64_t files_resumed = 0;  /* kept from an interrupted run */
     uint64_t files_expanded = 0; /* packed files that were expanded */
     uint64_t bytes_in = 0, bytes_out = 0;
-    bool common_kept = false; /* main.zpk was there already and was left as it is */
+    /* What the conversion met that a disc of the catalog does not have, one line each: a packed
+     * file whose data end early (zgc::arx_expand) is expanded with zeros past its end. */
+    std::vector<std::string> notes;
+    bool common_kept = false;    /* main.zpk was there already and was left as it is */
     std::string common_pack_path, story_pack_path;
     std::string error;
+};
+
+/* An entry of the catalog of known variants: the hashes of the boot program and of the archive
+ * directories of the data a disc holds. The catalog names data and decides nothing else. */
+struct Variant {
+    const char *name;
+    const char *boot_file;
+    const char *boot_hash;
+    int story_group;
+    const char *directory_hash[2];
+    size_t file_count[2];
 };
 
 std::string hash_text(const uint8_t hash[16]);
 /* Opens archive group 0, 1 or 2 of a disc. Z_ERROR_NOT_FOUND when the disc does not hold it. */
 int open_group(ZdDisc *disc, int group, zgc::ArchiveGroup &out);
+/* Reads the boot program and the archive groups of a disc and fills out. Z_OK whenever the disc's
+ * boot program could be read: a disc that is not complete says so in out. */
 int identify(ZdDisc *disc, DiscIdentity &out);
+/* The same against another catalog than the converter's own, for tests. */
+int identify(ZdDisc *disc, DiscIdentity &out, const Variant *catalog, size_t count);
 /* The file name of the pack of a group inside the game's data folder. */
 const char *pack_name(int group);
 /* Writes the packs of one disc into the output folder: the common pack unless a complete one

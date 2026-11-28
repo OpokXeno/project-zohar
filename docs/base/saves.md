@@ -10,9 +10,9 @@ It has two parts. The **slot store** (header `base/include/zohar/zsv.h`, source 
 
 ### Slots and stores
 
-A store is a folder with a fixed number of slots. `zsv_store_open(folder, game_id, data_set_id, slot_count)` opens one and creates the folder if needed. `game_id` is the game module's id (at most 8 characters, such as `x1`). `data_set_id` (at most 16 characters) names the disc release the save block belongs to, because releases of one game may lay out their save data differently. `slot_count` is 1 to 999. The store is the same mechanism for all three games: each game opens its own store in its own folder.
+A store is a folder with a fixed number of slots. `zsv_store_open(folder, game_id, data_set_id, slot_count)` opens one and creates the folder if needed. `game_id` is the game module's id (at most 8 characters, such as `x1`). `data_set_id` (at most 16 characters) names the program the save block belongs to, because the programs of a game's releases may lay out their save data differently. The games pass the label of the program of their data, the product code of the release's first disc, so that every variant of one program's data shares the saves. `slot_count` is 1 to 999. The store is the same mechanism for all three games: each game opens its own store in its own folder.
 
-As an example, Episode I keeps its slots in `x1/saves` inside the user data folder, with the data set of the disc release it supports. How the user data folder is found is described in [Running the program](../guide/running.md).
+As an example, Episode I keeps the slots of its North American program in `x1/saves` inside the user data folder, with that program's label `SLUS-20469` as the data set, and the slots of another program in `x1/saves-<program>`. How the user data folder is found is described in [Running the program](../guide/running.md).
 
 | Function | What it does |
 | --- | --- |

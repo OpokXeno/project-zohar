@@ -16,7 +16,15 @@ typedef struct SaveStore {
     int tried;
 } SaveStore;
 
+/* The program the module's code follows. Its saves keep the folder x2/saves. */
+#define X2_OWN_PROGRAM "SLUS-20892"
+
 static SaveStore sOwn, sEpisode1;
+static char sProgram[17] = X2_OWN_PROGRAM;
+
+void x2_saves_set_program(const char *program) {
+    snprintf(sProgram, sizeof(sProgram), "%s", program && program[0] ? program : X2_OWN_PROGRAM);
+}
 
 void x2_saves_set_stores(ZsvStore *own, ZsvStore *episode1) {
     sOwn.given = own;
@@ -52,11 +60,20 @@ static ZsvStore *store_open(SaveStore *store, const char *sub_folder, const char
 }
 
 ZsvStore *x2_saves_store(void) {
-    return store_open(&sOwn, "x2/saves", "x2", "SLUS-20892", X2_SAVE_SLOTS);
+    char sub_folder[64];
+
+    /* The saves of another program are kept apart, in a folder of their own. */
+    if (strcmp(sProgram, X2_OWN_PROGRAM) == 0)
+        return store_open(&sOwn, "x2/saves", "x2", sProgram, X2_SAVE_SLOTS);
+    snprintf(sub_folder, sizeof(sub_folder), "x2/saves-%s", sProgram);
+    return store_open(&sOwn, sub_folder, "x2", sProgram, X2_SAVE_SLOTS);
 }
 
 ZsvStore *x2_saves_episode1_store(void) {
-    /* The same folder and identity as Episode I's own store. */
+    /* The same folder and identity as Episode I's own store. The North American program looks for
+     * the saves of Episode I's North American program; another program reads none of them. */
+    if (!sEpisode1.given && strcmp(sProgram, X2_OWN_PROGRAM) != 0)
+        return 0;
     return store_open(&sEpisode1, "x1/saves", "x1", "SLUS-20469", X1_SAVE_SLOTS);
 }
 

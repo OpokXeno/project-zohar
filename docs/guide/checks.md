@@ -38,6 +38,8 @@ The test names say what they cover. There are no CTest labels beside `gpu`, so a
 | `test_imgcmp`, `test_audcmp`, `suite_runner` | The picture and audio metrics and the capture suite's runner | no |
 | `test_layout` | The public headers compile as C17 and fixed layouts hold | no |
 | `test_x1_*` on the converter (`test_x1_archive`, `test_x1_convert`, the twin tests) | Episode I's converter on synthetic input | no |
+| `test_game_convert`, `launcher_convert` | Both games' converters through the program's conversion steps on synthetic discs: identification by structure (a known variant, an untested variant, another program of the game, a disc of another game, broken discs), stops and continued runs, a disc of another program over the data of the first, and the discs the launcher refuses | no |
+| `test_disc_variants` | The user's own discs, given as `VARIANT=PATH` items in the CMake cache variable `ZOHAR_TEST_DISCS`: each must be complete, of the program the code follows, and named by the catalog as that variant. Skipped without | yes |
 | `test_x1_*` on the game code | Episode I's subsystems: files, scripts, field, drawing, effects, sound, movies, menus, saves, battle, minigames, debug tools | mostly yes |
 | `x1_pick`, `x1_world_battle_layers`, `test_zscript_disasm`, `x1_translation_sample_build` | Runs of the program or a tool on the user's data, checked by their output | yes |
 | `check_includes`, `check_defect_register`, `legal_scan_*`, `text_pass_report`, `package_archive` | The repository rules, below | no |

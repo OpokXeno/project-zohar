@@ -44,8 +44,8 @@ The card reports 0x10000 kilobytes free. A read or write that fails goes to the 
 
 `port/x2_saves.c` opens the stores the first time the game asks, once per run, so that a folder that cannot be used does not start working between two frames.
 
-- **Its own store** is in `x2/saves` under the user data folder, with 100 slots (the game's 100 save numbers), the game id `x2` and the data set `SLUS-20892`. Both discs of the game share it.
-- **Episode I's store** is in `x1/saves`, with 99 slots, the game id `x1` and the data set `SLUS-20469`, the same folder and identity as Episode I's own store. Nothing is written to it.
+- **Its own store** has 100 slots (the game's 100 save numbers), the game id `x2` and the label of the program of the game's data as the data set (`ZGameRunArgs.program`, set with `x2_saves_set_program`). Both discs of a release carry one program and share it, and so does every variant of that program. The store of the North American program, SLUS-20892, is in `x2/saves` under the user data folder, where the saves of earlier versions of the program are too. The store of another program, such as a Japanese release started with `--start-unsupported`, is in `x2/saves-<program>` (for example `x2/saves-SLPS-25368`), so neither program reads the other's saves.
+- **Episode I's store** is in `x1/saves`, with 99 slots, the game id `x1` and the data set `SLUS-20469`, the same folder and identity as the store of Episode I's North American program. Nothing is written to it. It is offered to the North American program only: another program gets no Episode I store.
 - When a folder cannot be used, the store is null and the game sees no memory card.
 
 `x2_saves_set_stores` gives the module other stores for tests, and null returns it to the user's data folders. Where the user data folder lies is decided by the program option `--data-dir` ([running the program](../guide/running.md)).
