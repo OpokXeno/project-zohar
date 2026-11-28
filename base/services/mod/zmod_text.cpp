@@ -187,7 +187,10 @@ void zmod_text_format(const ZmodTextRow *row, void (*out)(void *user, const char
     if (!out)
         return;
     if (!row) {
-        out(user, ZMOD_TEXT_HEADER "\r\n", std::strlen(ZMOD_TEXT_HEADER) + 2);
+        /* The byte order mark first: spreadsheet programs read a CSV file without one in the
+         * system's code page, which shows every letter beyond ASCII wrongly. */
+        static const char kHeader[] = "\xEF\xBB\xBF" ZMOD_TEXT_HEADER "\r\n";
+        out(user, kHeader, sizeof(kHeader) - 1);
         return;
     }
     const char *fields[4] = {row->id, row->context, row->original, row->text};

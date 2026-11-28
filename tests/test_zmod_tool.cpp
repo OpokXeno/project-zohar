@@ -472,7 +472,7 @@ int main(int argc, char **argv) {
     const fs::path table = tree / "text" / "scenes" / "script.csv";
     {
         const std::string csv = read_text(table);
-        CHECK_TEXT(csv, "id,context,original,text\r\nscript:0,line 1,first line,first line\r\nscript:1,line 2,second "
+        CHECK_TEXT(csv, "\xEF\xBB\xBF" "id,context,original,text\r\nscript:0,line 1,first line,first line\r\nscript:1,line 2,second "
                         "line,second line\r\n");
         write_text(table, "id,context,original,text\r\nscript:0,line 1,first line,first line\r\nscript:1,line 2,second "
                           "line,\"other, line\"\r\n");
@@ -482,7 +482,7 @@ int main(int argc, char **argv) {
     const fs::path texts = root / "texts";
     ZTEST_CHECK_EQ(run({"diff", tree.string(), texts.string(), "--id", "texts"}, common), 0);
     CHECK_TEXT(read_text(texts / "text" / "scenes" / "script.csv"),
-               "id,context,original,text\r\nscript:1,line 2,second line,\"other, line\"\r\n");
+               "\xEF\xBB\xBF" "id,context,original,text\r\nscript:1,line 2,second line,\"other, line\"\r\n");
     write_text(texts / "text" / "glyphs" / "font.txt", "the new font");
     ZTEST_CHECK_EQ(run({"check", texts.string()}, common), 0);
     {

@@ -114,8 +114,9 @@ bool zmod_is_glyph_patch(const char *key);
  * than four fields, a quote not closed, an id empty or repeated). */
 int zmod_text_parse(const void *data, size_t size, void (*row)(void *user, const ZmodTextRow *row), void *user,
                     char *error, size_t error_size);
-/* Writes one record of a text table (the header when row is null), each field quoted when it holds
- * a comma, a quote, a line break or a space at an end, ended by CRLF. out receives the bytes. */
+/* Writes one record of a text table (the header when row is null, preceded by the UTF-8 byte order
+ * mark that spreadsheet programs need to read the file as UTF-8), each field quoted when it holds a
+ * comma, a quote, a line break or a space at an end, ended by CRLF. out receives the bytes. */
 void zmod_text_format(const ZmodTextRow *row, void (*out)(void *user, const char *data, size_t size), void *user);
 
 /* ---- A mod and its manifest ---- */
