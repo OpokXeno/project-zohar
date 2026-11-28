@@ -1,6 +1,7 @@
 /*
  * OV02 original TU 13: 0x00a0de20..0x00a0e938 (5 functions)
  */
+#include "x1_release.h"
 #include "common.h"
 #include "main/step_loop.h"
 #include "shared.h"
@@ -253,7 +254,9 @@ void x1_tskUmnPluginInfo(UmnObjectTask *task, void *work_opaque) {
             if (x1_StepDrawRun) {
                 /* The text of the last pass stays. */
             } else if (plugin_id < UMN_PLUGIN_LIST_MAX) {
-                work->info.text = x1_UmnPluginTextGet((signed char)plugin_id) + UMN_PLUGIN_DESCRIPTION_OFFSET;
+                /* The Japanese release's description starts one byte further. */
+                work->info.text = x1_UmnPluginTextGet((signed char)plugin_id) + UMN_PLUGIN_DESCRIPTION_OFFSET +
+                                  (x1_release_is_japanese() ? 1 : 0);
             } else {
                 work->info.text = pluginEmptyText;
             }
