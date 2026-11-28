@@ -48,6 +48,14 @@ void x1_movie_release_all_memory(void);
 int x1_movie_next(const void *work, int threshold0, int threshold1, void *copy, int *index);
 /* Starts the movie over. Returns 0 or -1. */
 int x1_movie_rewind(const void *work);
+/* True while the record plays a replacement movie (a mod's form, or a file of another kind at the
+ * movie's path), whose pictures come by their own time: x1_movie_next gives the picture due at the
+ * logic frame of the call, and x1_movie_show the one due a share of a logic frame later. */
+int x1_movie_paced(const void *work);
+/* For a loop that draws frames shorter than a logic frame: puts the picture due fraction (0 to 1)
+ * of a logic frame after the last call of x1_movie_next into the image. Returns 1 when the image
+ * holds a picture, or a value below 0 on damage. */
+int x1_movie_show(const void *work, float fraction);
 /* Closes the decoder and destroys the image. Does nothing for a record without a movie. */
 void x1_movie_close(const void *work);
 

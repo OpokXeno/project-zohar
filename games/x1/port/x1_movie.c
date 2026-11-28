@@ -546,6 +546,35 @@ int x1_movie_next(const void *work, int threshold0, int threshold1, void *copy, 
     return 1;
 }
 
+int x1_movie_paced(const void *work) {
+    Movie *movie = find(work);
+
+    return movie != 0 && movie->replacement;
+}
+
+int x1_movie_show(const void *work, float fraction) {
+    Movie *movie = find(work);
+    ZvPicture picture;
+    int64_t time;
+    int result;
+
+    if (movie == 0 || !movie->replacement || movie->calls <= 0)
+        return Z_ERROR_INVALID_ARGUMENT;
+    time = (movie->calls - 1) * MOVIE_CALL_MICROSECONDS_NUM / MOVIE_CALL_MICROSECONDS_DEN +
+           (int64_t)(fraction * (float)MOVIE_CALL_MICROSECONDS_NUM / (float)MOVIE_CALL_MICROSECONDS_DEN);
+    memset(&picture, 0, sizeof(picture));
+    result = zv_picture_at(movie->decoder.pictures, time, &picture);
+    if (result == 1) {
+        if (fit_image(movie, picture.width, picture.height) != 0)
+            return Z_ERROR_INVALID_ARGUMENT;
+        zr_image_update(movie->image, picture.rgba);
+        movie->has_picture = 1;
+    }
+    if (result < -1)
+        return result;
+    return movie->has_picture ? 1 : Z_ERROR_INVALID_ARGUMENT;
+}
+
 int x1_movie_rewind(const void *work) {
     Movie *movie = find(work);
     Decoder decoder;

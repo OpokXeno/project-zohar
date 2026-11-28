@@ -122,5 +122,8 @@ void *x1_xglMpeg2InfoInit2(void *info, void *arena, int ring_size);
 int x1_xglMpeg2Open(XglMovieInfo *info, const char *path);
 int x1_xglMpeg2Play(XglMovieInfo *info);
 int x1_xglMpeg2Close(XglMovieInfo *info);
+/* A replacement movie's pictures between two logic frames (xgl_1.c). */
+int x1_xglMpeg2Paced(XglMovieInfo *info);
+void x1_xglMpeg2Show(XglMovieInfo *info, float fraction);
 
 #endif /* INCLUDE_MAIN_XGL_1_H */

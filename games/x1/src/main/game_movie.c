@@ -289,6 +289,10 @@ void x1_GameMpeg2Play(char *name, int mode) {
     int separator;
     char next;
     int pass;
+    int paced;
+    float fraction;
+    ZstepPiece pieces[2];
+    int count;
 
     if (!(x1_GameLoopState.flags & MOVIE_FLAG_SKIP_ALL)) {
         x1_xglRenderClearDepth();
@@ -337,10 +341,30 @@ void x1_GameMpeg2Play(char *name, int mode) {
             }
             if (x1_xglMpeg2Open(&mpeg, name) >= 0) {
                 x1_GameLoopState.status = MOVIE_INPUT_DELAY;
+                /* PORT: a replacement movie (a mod's form) shows its pictures at its own rate also on the frames
+                 * between two logic frames, when the picture rate is above the logic rate. */
+                paced = x1_xglMpeg2Paced(&mpeg);
+                fraction = 0.0f;
                 /* Play frames and print the caption due at the current frame. A negative status is a seek error; a
                  * positive one ends the movie. */
                 for (;;) {
+                    if (paced) {
+                        count = x1_xglStepPieces(pieces);
+                        if (!pieces[count - 1].tick) {
+                            fraction += pieces[0].dt + (count > 1 ? pieces[1].dt : 0.0f);
+                            x1_xglMpeg2Show(&mpeg, fraction);
+                            if (text != 0) {
+                                x1_xglFontPrint(MOVIE_CAPTION_X, MOVIE_CAPTION_Y, MOVIE_TEXT_WHITE, x1_movieCaptionControl);
+                                x1_xglFontPrintDirect(text);
+                            }
+                            x1_xglSleepFrame();
+                            continue;
+                        }
+                        fraction = pieces[count - 1].dt < 1.0f ? pieces[count - 1].dt : 0.0f;
+                    }
                     status = x1_xglMpeg2Play(&mpeg);
+                    if (paced && status == 0 && fraction > 0.0f)
+                        x1_xglMpeg2Show(&mpeg, fraction);
                     if (text != 0) {
                         x1_cursor = (unsigned char *)text;
                         while (*x1_cursor++ != 0) {
@@ -422,7 +446,10 @@ void x1_GameMpeg2Play(char *name, int mode) {
                         }
                         x1_xglSoundStreamMute();
                     }
-                    x1_xglSleep();
+                    if (paced)
+                        x1_xglSleepFrame();
+                    else
+                        x1_xglSleep();
                 }
                 x1_xglMpeg2Close(&mpeg);
             }

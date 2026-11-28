@@ -343,6 +343,9 @@ static void movie_run(void) {
     XglMovieInfo mpeg;
     char path[256];
     int frames = 0;
+    int paced;
+    float fraction = 0.0f;
+    ZstepPiece pieces[2];
 
     snprintf(path, sizeof(path), "data\\movie\\mpeg2\\%s.pss", probe.name);
     memset(&mpeg, 0, sizeof(mpeg));
@@ -351,10 +354,30 @@ static void movie_run(void) {
         zlog_write(log_channel(), ZLOG_WARN, "sound probe: the movie '%s' cannot be opened", path);
         return;
     }
-    /* One picture per frame, as GameMpeg2Play sleeps once after each picture. */
-    while (x1_xglMpeg2Play(&mpeg) == 0) {
+    /* One picture per frame, as GameMpeg2Play sleeps once after each picture, and for a replacement
+     * movie its pictures on the frames between two logic frames, as GameMpeg2Play shows them. */
+    paced = x1_xglMpeg2Paced(&mpeg);
+    for (;;) {
+        if (paced) {
+            const int count = x1_xglStepPieces(pieces);
+
+            if (!pieces[count - 1].tick) {
+                fraction += pieces[0].dt + (count > 1 ? pieces[1].dt : 0.0f);
+                x1_xglMpeg2Show(&mpeg, fraction);
+                x1_xglSleepFrame();
+                continue;
+            }
+            fraction = pieces[count - 1].dt < 1.0f ? pieces[count - 1].dt : 0.0f;
+        }
+        if (x1_xglMpeg2Play(&mpeg) != 0)
+            break;
+        if (paced && fraction > 0.0f)
+            x1_xglMpeg2Show(&mpeg, fraction);
         frames++;
-        x1_xglSleep();
+        if (paced)
+            x1_xglSleepFrame();
+        else
+            x1_xglSleep();
     }
     x1_xglMpeg2Close(&mpeg);
     zlog_write(log_channel(), ZLOG_INFO, "sound probe: the movie '%s' ended after %d frames", path, frames);

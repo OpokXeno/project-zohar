@@ -453,6 +453,22 @@ int x1_xglMpeg2Play(XglMovieInfo *info) {
     return 0;
 }
 
+/*
+ * A replacement movie (a mod's form) is shown at its own rate also between two logic frames: a
+ * loop that draws frames shorter than a logic frame asks for the picture due fraction of a logic
+ * frame after the last x1_xglMpeg2Play and draws it. Returns 1 for such a movie, 0 for the game's
+ * own movies, which change their picture once a logic frame.
+ */
+int x1_xglMpeg2Paced(XglMovieInfo *info) {
+    return info->isOpen && x1_movie_paced(info);
+}
+
+void x1_xglMpeg2Show(XglMovieInfo *info, float fraction) {
+    if (!info->isOpen || x1_movie_show(info, fraction) != 1)
+        return;
+    mpeg2_draw(info);
+}
+
 /* Tears down the decoder, the sound stream and the picture's image. */
 int x1_xglMpeg2Close(XglMovieInfo *info) {
     movie_audio_close(info);
