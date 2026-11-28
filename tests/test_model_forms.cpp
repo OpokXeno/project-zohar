@@ -344,11 +344,15 @@ void round_trips(const Game &g) {
             failed.push_back(path + ": export: " + error);
             return;
         }
-        if (n == 0)
+        /* Only the paths that hold models: the other forms are checked by their own tests. */
+        uint32_t offset = 0;
+        if (n == 0 || std::none_of(forms.begin(), forms.end(),
+                                   [&](const zgc::FormFile &f) { return zgc::model_form_offset(f.name, offset); }))
             return;
         paths++;
         for (const zgc::FormFile &f : forms)
-            gltf_bytes += f.data.size();
+            if (f.name.rfind("model", 0) == 0)
+                gltf_bytes += f.data.size();
         std::vector<std::pair<zgc::ModelTwin, zgc::ModelTwin>> twins;
         std::vector<std::pair<std::string, std::vector<uint8_t>>> entries;
         bool replaced = false;
