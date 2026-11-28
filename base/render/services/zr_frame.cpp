@@ -687,7 +687,13 @@ void unit_texels(int32_t p0, int32_t p1, float c0, float c1, int size, bool line
                (unit * 16.0 - p0) * (static_cast<double>(c1) - c0) * size / static_cast<double>(p1 - p0);
     };
     const double u_first = texel_at(first), u_last = texel_at(last);
-    const double t_first = std::floor(u_first + 1.0 / 32.0), t_last = std::floor(u_last + 1.0 / 32.0);
+    /* The original takes the texel that holds the coordinate, however close to the next texel it
+     * lies: a sprite one texel longer than its pixels reaches its last pixel a pixel's share of a
+     * texel short of the texel after it (1/50 for a sprite 50 pixels tall), which a rounding to the
+     * coordinates' sixteenths would wrongly carry over. The margin covers only the float error of
+     * coordinates that lie exactly on a border. */
+    const double tie = 1.0 / 1024.0;
+    const double t_first = std::floor(u_first + tie), t_last = std::floor(u_last + tie);
     const double n = last - first;
     double sign;
     if (n == 0)
@@ -3227,6 +3233,27 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
             emit(f, ZR_TOPOLOGY_TRIANGLES, at, count);
             return;
         }
+        ZrGpuVertex *v = f->vertices.data() + first;
+        const int xi[6] = {0, 1, 0, 0, 1, 1}, yi[6] = {0, 0, 1, 1, 0, 1};
+        for (int i = 0; i < 6; i++) {
+            v[i].x = x[xi[i]];
+            v[i].y = y[yi[i]];
+            v[i].u = s[xi[i]];
+            v[i].v = t[yi[i]];
+        }
+    } else if (const ZrImage *image = f->state.texture.kind == ZR_TEXTURE_IMAGE && !f->state.filter_linear
+                                          ? f->state.texture.image
+                                          : nullptr) {
+        /* At the size of the drawing space a point sampled sprite that gives its pixels one texel
+         * each also takes exactly one texel per unit, so that its samples lie on the borders that
+         * the device's bias settles: a texture span one texel longer than the sprite otherwise
+         * brings its last samples within the bias of the texel after them, a line of the next
+         * picture of an atlas along the bottom or the right edge. */
+        float x[2] = {a.x / 16.0f, d.x / 16.0f}, y[2] = {a.y / 16.0f, d.y / 16.0f};
+        float s[2] = {a.s, d.s}, t[2] = {a.t, d.t};
+        float held[2] = {NAN, NAN};
+        unit_texels(a.x, d.x, a.s, d.s, image->width, false, zr_gpu_tie_bias(tw, sw), tw, sw, x, s, held);
+        unit_texels(a.y, d.y, a.t, d.t, image->height, false, zr_gpu_tie_bias(th, sh), th, sh, y, t, held);
         ZrGpuVertex *v = f->vertices.data() + first;
         const int xi[6] = {0, 1, 0, 0, 1, 1}, yi[6] = {0, 0, 1, 1, 0, 1};
         for (int i = 0; i < 6; i++) {

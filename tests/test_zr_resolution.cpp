@@ -194,6 +194,39 @@ static bool texel_of(const uint8_t *p, int *x, int *y) {
     return true;
 }
 
+/* A sheet of 64 by 64 texels whose texel (x, y) is red x, green y and blue 200. */
+static ZrImage *sheet() {
+    ZrImage *image = zr_image_create(ctx, 64, 64);
+    std::vector<uint8_t> texels(64 * 64 * 4);
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) {
+            uint8_t *p = &texels[(y * 64 + x) * 4];
+            p[0] = static_cast<uint8_t>(x);
+            p[1] = static_cast<uint8_t>(y);
+            p[2] = 200;
+            p[3] = 128;
+        }
+    zr_image_update(image, texels.data());
+    return image;
+}
+
+/* A frame of a sprite sheet as the battle arrows draw theirs: 36 by 50 pixels at (200, 100) with
+ * the span of one texel more each way, texels 0 to 37 and 0 to 51. The original's last pixels
+ * reach texel 35.97 and 49.98 and show texels 35 and 49, never the column and the row of the
+ * next frames. */
+static void draw_sheet_frame(ZrImage *image) {
+    ZrFrame *f = begin_black();
+    ZrState state;
+    zr_state_default(&state);
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = image;
+    state.texture_alpha = 0;
+    state.texture_function = ZR_TFX_DECAL;
+    zr_2d_set_state(f, &state);
+    sprite(f, 200 * 16, 100 * 16, 236 * 16, 150 * 16, rgba(128, 128, 128, 128), 0, 0, 37 / 64.0f, 51 / 64.0f);
+    zr_frame_submit(f);
+}
+
 /* A picture whose left half is black and right half white from x 200, captured, then the capture
  * drawn over black one picture pixel to the right. */
 static void draw_offset_copy() {
@@ -211,7 +244,7 @@ static void draw_offset_copy() {
 }
 
 /* The checks of one size: lines is 0 for the original. */
-static void check_size(int lines, ZrImage *image) {
+static void check_size(int lines, ZrImage *image, ZrImage *frame_sheet) {
     int want_w = ZR_GAME_WIDTH, want_h = ZR_GAME_HEIGHT;
     if (lines > 0)
         zr_resolution_for_lines(lines, &want_w, &want_h);
@@ -284,6 +317,23 @@ static void check_size(int lines, ZrImage *image) {
         outside += p.lit(tx, mid) ? 1 : 0;
     ZTEST_CHECK_EQ(outside, 0);
 
+    /* The sheet frame: every target pixel shows the texel of its picture pixel. */
+    draw_sheet_frame(frame_sheet);
+    p = read_frame();
+    wrong = 0;
+    for (int ty = border(100 * 16, p.height, ZR_GAME_HEIGHT); ty < border(150 * 16, p.height, ZR_GAME_HEIGHT); ty++)
+        for (int tx = border(200 * 16, p.width, ZR_GAME_WIDTH); tx < border(236 * 16, p.width, ZR_GAME_WIDTH); tx++) {
+            const int px = static_cast<int>(std::floor(tx * static_cast<double>(ZR_GAME_WIDTH) / p.width + 1e-9));
+            const int py = static_cast<int>(std::floor(ty * static_cast<double>(ZR_GAME_HEIGHT) / p.height + 1e-9));
+            const uint8_t *q = p.at(tx, ty);
+            if (q[2] != 200 || q[0] != px - 200 || q[1] != py - 100) {
+                if (wrong++ < 4)
+                    std::fprintf(stderr, "  sheet: target (%d,%d) shows (%d,%d,%d), expected texel (%d,%d)\n", tx, ty,
+                                 q[0], q[1], q[2], px - 200, py - 100);
+            }
+        }
+    ZTEST_CHECK_EQ(wrong, 0);
+
     /* The copy one picture pixel aside: its edge moves from x 200 to 201, which is about
      * width / 512 target pixels. */
     draw_offset_copy();
@@ -328,6 +378,7 @@ static bool run_backend(const std::string &backend) {
     zr_gpu_get_info(zr_context_gpu(ctx), &info);
     std::printf("device: %s (%s)\n", info.adapter, info.backend);
     ZrImage *image = atlas();
+    ZrImage *frame_sheet = sheet();
 
     /* The original picture before any other size, and again after one. */
     draw_edges();
@@ -337,7 +388,7 @@ static bool run_backend(const std::string &backend) {
 
     const int sizes[] = {0, 240, 480, 720, 1080, 1440, 2160};
     for (int lines : sizes)
-        check_size(lines, image);
+        check_size(lines, image, frame_sheet);
     /* Sizes that are not of the list: a window of odd proportions with the picture stretched. */
     ZrPresentOptions present = {ZR_SCALE_STRETCH, ZR_PRESENT_LINEAR, ZR_VSYNC_OFF, ZR_ASPECT_4_3, ZR_LINE_BLEND_GAME, 0, 0, 0, 0};
     zr_context_set_present(ctx, &present);
@@ -392,6 +443,7 @@ static bool run_backend(const std::string &backend) {
     ZTEST_CHECK(after.rgba == before.rgba);
 
     zr_image_destroy(image);
+    zr_image_destroy(frame_sheet);
     zr_context_destroy(ctx);
     return true;
 }
