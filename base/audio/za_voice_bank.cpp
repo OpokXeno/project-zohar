@@ -86,6 +86,35 @@ void decode_block(const uint8_t *block, int16_t *out, int32_t *previous1, int32_
     *previous2 = p2;
 }
 
+/* Encodes 28 samples with one filter and one shift into block, from the history in previous1 and
+ * previous2, which are advanced, and returns the sum of the squared differences of the decoded
+ * samples from the samples. */
+int64_t encode_block_with(const int16_t *in, int filter, int shift, uint8_t *block, int32_t *previous1,
+                          int32_t *previous2) {
+    const int k1 = kPredictor[filter][0], k2 = kPredictor[filter][1];
+    int32_t p1 = *previous1, p2 = *previous2;
+    int64_t error = 0;
+    block[0] = static_cast<uint8_t>((filter << 4) | shift);
+    std::memset(block + 2, 0, ZA_BLOCK_BYTES - 2);
+    for (int i = 0; i < ZA_BLOCK_SAMPLES; i++) {
+        const int32_t prediction = (p1 * k1 + p2 * k2 + 32) >> 6;
+        /* The nibble whose delta, (nibble << 12) >> shift, lies nearest the difference. */
+        const int64_t scaled = (static_cast<int64_t>(in[i]) - prediction) * (int64_t{1} << shift);
+        int nibble = static_cast<int>((scaled + (scaled >= 0 ? 2048 : -2048)) / 4096);
+        nibble = nibble < -8 ? -8 : nibble > 7 ? 7 : nibble;
+        const int32_t delta = static_cast<int16_t>((nibble & 15) << 12) >> shift;
+        const int32_t sample = clamp16(delta + prediction);
+        const int64_t difference = static_cast<int64_t>(sample) - in[i];
+        error += difference * difference;
+        block[2 + i / 2] = static_cast<uint8_t>(block[2 + i / 2] | ((nibble & 15) << ((i & 1) * 4)));
+        p2 = p1;
+        p1 = sample;
+    }
+    *previous1 = p1;
+    *previous2 = p2;
+    return error;
+}
+
 /* ---- Rate law shared by envelopes and volume sweeps ---- */
 
 struct RateStep {
@@ -991,3 +1020,30 @@ void za_unlock(ZaBank *b) {
 }
 
 } // extern "C"
+
+void za_adpcm_decode_block(const uint8_t block[ZA_BLOCK_BYTES], int16_t out[ZA_BLOCK_SAMPLES], int32_t *previous1,
+                           int32_t *previous2) {
+    decode_block(block, out, previous1, previous2);
+}
+
+void za_adpcm_encode_block(const int16_t in[ZA_BLOCK_SAMPLES], uint8_t flags, uint8_t out[ZA_BLOCK_BYTES],
+                           int32_t *previous1, int32_t *previous2) {
+    int64_t best = -1;
+    int32_t best1 = *previous1, best2 = *previous2;
+    uint8_t trial[ZA_BLOCK_BYTES];
+    for (int filter = 0; filter < 5; filter++) {
+        for (int shift = 0; shift <= 12; shift++) {
+            int32_t p1 = *previous1, p2 = *previous2;
+            const int64_t error = encode_block_with(in, filter, shift, trial, &p1, &p2);
+            if (best < 0 || error < best) {
+                best = error;
+                best1 = p1;
+                best2 = p2;
+                std::memcpy(out, trial, ZA_BLOCK_BYTES);
+            }
+        }
+    }
+    out[1] = flags;
+    *previous1 = best1;
+    *previous2 = best2;
+}

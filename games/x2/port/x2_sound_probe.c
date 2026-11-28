@@ -4,6 +4,7 @@
 #include "x2_sound_internal.h"
 
 #include "main/game_movie.h"
+#include "main/res_get_path.h"
 #include "main/se_bank_load.h"
 #include "main/sound_driver.h"
 #include "main/xgl_thread.h"
@@ -355,6 +356,10 @@ int x2_sound_probe_run(void) {
     case PROBE_STREAM: play_stream(); break;
     case PROBE_MOVIE:
         zlog_write(log_channel(), ZLOG_INFO, "sound probe: movie %s", probe.name);
+        /* The movie scene takes its work memory from the resource area, which the logos and the title
+         * set up when the probe does not run in their place: the developers' test programs set it
+         * up the same way. */
+        x2_GameResourceInit(x2_GameResourceArea(), GAME_RES_AREA_SIZE);
         x2_GameMpeg2Play(probe.name);
         break;
     case PROBE_SWEEP_EFFECT: sweep_effect(); break;

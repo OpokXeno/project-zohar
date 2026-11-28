@@ -282,6 +282,14 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
 int build_mod_twins(ZfsSystem *files, const std::string &main_pack_path, const std::vector<std::string> &changed,
                     ZpkWriter *writer, const ConvertOptions &options, RenderPackReport &report);
 
+/* The editable form of a movie (ZGameModding.export_forms): "movie.mkv", the Matroska file the game
+ * plays in place of the movie at path (zohar/zv.h, ZV_MOVIE_FORM). data and size are the movie's
+ * bytes. Returns 1 after giving the file to form, 0 for a path that is no movie, or a negative
+ * ZError with the reason in why. */
+int export_movie_form(ZfsSystem *files, const char *path, const void *data, size_t size,
+                      void (*form)(void *user, const char *name, const void *data, size_t size), void *user,
+                      std::string &why);
+
 } // namespace x1
 
 /* The game's converter for the program (zgame.h): identification, conversion and the render pack

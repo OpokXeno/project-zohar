@@ -64,6 +64,9 @@ struct X2SndStream {
     bool fed;
     size_t fed_base;
     size_t fed_capacity;
+    /* A fed stream of 16-bit stereo frames at the output rate in place of ADX (the sound of a
+     * replacement movie): position counts frames, and the bytes hold four per frame. */
+    bool pcm;
 
     /* Reading. Touched only by the thread of x2_snd_update and the stream functions. */
     ZfsFile *file;
@@ -216,6 +219,18 @@ static SourceResult source_next(X2SndStream *s, int16_t out[2]) {
     uint32_t frame;
     int c;
 
+    if (s->pcm) {
+        size_t offset = (size_t)s->position * 4;
+
+        if (s->position >= info->samples)
+            return SOURCE_END;
+        if (offset + 4 > s->available)
+            return fully_read(s) ? SOURCE_END : SOURCE_WAIT;
+        offset -= s->fed_base;
+        memcpy(out, s->data + offset, 4);
+        s->position++;
+        return SOURCE_SAMPLE;
+    }
     if (looping && s->position == info->loop_end) {
         s->position = info->loop_start;
         memcpy(s->history, s->loop_history, sizeof(s->history));
@@ -470,6 +485,7 @@ void x2_snd_stream_stop(X2SndStream *s) {
     s->fed = false;
     s->fed_base = 0;
     s->fed_capacity = 0;
+    s->pcm = false;
     s->info_ready = false;
     memset(&s->info, 0, sizeof(s->info));
     s->state = X2_SND_STREAM_STOP;
@@ -577,8 +593,28 @@ int x2_snd_stream_start_fed(X2SndStream *s) {
     return Z_OK;
 }
 
+int x2_snd_stream_start_pcm(X2SndStream *s) {
+    if (s == NULL || !s->taken)
+        return Z_ERROR_INVALID_ARGUMENT;
+    x2_snd_stream_stop(s);
+    x2_snd_lock();
+    s->fed = true;
+    s->pcm = true;
+    s->size = SIZE_MAX;
+    s->info.channels = 2;
+    s->info.rate = ZA_OUTPUT_RATE;
+    s->info.samples = UINT32_MAX;
+    s->info_ready = true;
+    decode_reset(s);
+    s->state = X2_SND_STREAM_PREP;
+    x2_snd_unlock();
+    return Z_OK;
+}
+
 /* The first byte of the stream that is not decoded yet. Under the lock. */
 static size_t fed_consumed(const X2SndStream *s) {
+    if (s->pcm)
+        return (size_t)s->position * 4;
     if (!s->info_ready)
         return 0;
     return s->info.data_offset + (size_t)(s->position / ADX_FRAME_SAMPLES) * s->info.frame_bytes * s->info.channels;
@@ -644,6 +680,8 @@ void x2_snd_stream_feed_end(X2SndStream *s) {
     x2_snd_lock();
     if (s->size == SIZE_MAX) {
         s->size = s->available;
+        if (s->pcm)
+            s->info.samples = (uint32_t)(s->available / 4);
         state_advance(s);
         if (s->state == X2_SND_STREAM_DECINFO)
             s->state = X2_SND_STREAM_ERROR; /* the header never came */

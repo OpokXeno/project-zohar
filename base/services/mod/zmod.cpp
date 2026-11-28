@@ -4,6 +4,7 @@
 
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
+#include "zohar/zv.h"
 
 #include <tomlc17.h>
 #include <xxhash.h>
@@ -586,7 +587,9 @@ bool view_has(ZfsSystem *view, const std::string &path) {
 }
 
 /* What a file of a mod is to the layer. */
-enum class Role { Whole, Member, Form, Image };
+/* A picture of a twin (<path>.edit\NN.png) and a movie's form (<path>.edit\movie.mkv) are read by the
+ * game while it runs, by their paths: the layer holds nothing for them. */
+enum class Role { Whole, Member, Form, Image, Movie };
 
 struct Classified {
     Role role = Role::Whole;
@@ -629,7 +632,9 @@ Classified classify(ZfsSystem *view, const ZGameModding *modding, const std::str
         c.target = owner;
         c.name = path.substr(at + 1);
         std::replace(c.name.begin(), c.name.end(), '\\', '/');
-        c.role = is_image(path) && c.name.find('/') == std::string::npos ? Role::Image : Role::Form;
+        c.role = is_image(path) && c.name.find('/') == std::string::npos ? Role::Image
+                 : lower_text(c.name) == ZV_MOVIE_FORM                     ? Role::Movie
+                                                                           : Role::Form;
         return c;
     }
     return c;

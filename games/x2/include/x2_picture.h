@@ -39,6 +39,9 @@ void x2_picture_draw(ZrImage *image, int x, int y, int width, int height, uint32
  * as well: the picture stays in the middle with black sides, and nothing the frame held before shows beside
  * it. Does nothing on the original width. Call it just before such a draw, in its layer. */
 void x2_picture_black_sides(void);
+/* Opaque black over the rectangle from (x0, y0) to (x1, y1), in pixels of the original drawing
+ * space, written without tests. */
+void x2_picture_black(int x0, int y0, int x1, int y1);
 
 /* An area of picture memory outside the picture buffers, which the original filled with a
  * draw and then read back (the reduced copy of the screen for a save thumbnail). base is

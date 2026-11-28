@@ -25,6 +25,9 @@ FFMPEG_TAG=n9.0.2
 FFMPEG_COMMIT=946fcce07b6dcd0331c8cc609192aeff5e1924f8
 DAV1D_TAG=1.5.4
 DAV1D_COMMIT=54706fc6bc0cdecab7e9593974a4039cc038fca7
+# The name of the set of components below. It is part of the folder's name, so that a build with
+# another set never stands in for this one: change it with the configure line.
+FFMPEG_COMPONENTS=c2
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 JOBS=${1:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
@@ -50,7 +53,7 @@ MINGW*|MSYS*|CLANG*|UCRT*)
     ;;
 esac
 CACHE="${ZOHAR_DEP_CACHE:-$ROOT/third_party/_cache}"
-PREFIX="$CACHE/ffmpeg-$FFMPEG_TAG-$PLATFORM"
+PREFIX="$CACHE/ffmpeg-$FFMPEG_TAG-$FFMPEG_COMPONENTS-$PLATFORM"
 WORK="$CACHE/ffmpeg-build-$PLATFORM"
 
 if [ -f "$PREFIX/.complete" ]; then
@@ -89,7 +92,9 @@ if [ "$WINDOWS" = 1 ]; then
     EXTRA="--target-os=mingw32 --cc=$CC --disable-pthreads"
 fi
 # The configure line. Components: the readers and decoders of the games' own
-# movies, and royalty-free modern ones for replacement movies.
+# movies, royalty-free modern ones for replacement movies and their sound, and
+# what the export of a movie writes (Matroska with the video copied or in FFV1,
+# and the sound in FLAC).
 PKG_CONFIG_PATH="$WORK/deps/lib/pkgconfig" ./configure \
     --prefix=/ffmpeg $EXTRA \
     --enable-shared --disable-static \
@@ -101,8 +106,11 @@ PKG_CONFIG_PATH="$WORK/deps/lib/pkgconfig" ./configure \
     --enable-libdav1d \
     --enable-protocol=file \
     --enable-demuxer=mpegps,mpegvideo,ipu,matroska,ogg,flac \
-    --enable-decoder=mpeg2video,mpeg1video,ipu,libdav1d,vp9,opus,vorbis,flac \
+    --enable-decoder=mpeg2video,mpeg1video,ipu,libdav1d,vp9,ffv1,opus,vorbis,flac \
+    --enable-decoder=pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le \
     --enable-parser=mpegvideo,ipu,av1,vp9,opus,vorbis,flac \
+    --enable-muxer=matroska \
+    --enable-encoder=flac,ffv1 \
     --pkg-config-flags=--static \
     >"$WORK/configure.log"
 make -j "$JOBS" >"$WORK/make.log" 2>&1

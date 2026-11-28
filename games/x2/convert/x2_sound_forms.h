@@ -36,6 +36,11 @@ int sound_export_forms(ZfsSystem *files, const std::string &path, const uint8_t 
 int sound_import_forms(const std::string &path, const uint8_t *data, size_t size, const ZGameFormFile *forms, int count,
                        std::vector<uint8_t> &out, std::string &error);
 
+/* The samples of an ADX stream (a file, or the sound of a story movie), interleaved, as the stream
+ * player decodes them: up to the count its header states or its end mark. False with the reason. */
+bool adx_decode_stream(const uint8_t *data, size_t size, std::vector<int16_t> &samples, int &channels, uint32_t &rate,
+                       std::string &error);
+
 } // namespace x2
 
 #endif

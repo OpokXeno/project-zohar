@@ -564,6 +564,18 @@ int adx_import(const std::string &path, const uint8_t *data, size_t size, const 
 
 } // namespace
 
+bool adx_decode_stream(const uint8_t *data, size_t size, std::vector<int16_t> &samples, int &channels, uint32_t &rate,
+                       std::string &error) {
+    Adx adx;
+    if (!adx_parse(data, size, adx, error))
+        return false;
+    adx_decode(data, adx, samples);
+    samples.resize(adx.played * static_cast<size_t>(adx.channels));
+    channels = adx.channels;
+    rate = adx.rate;
+    return true;
+}
+
 int sound_export_forms(ZfsSystem *files, const std::string &path, const uint8_t *data, size_t size,
                        const SoundFormWriter &form, std::string &error) {
     if (!data)

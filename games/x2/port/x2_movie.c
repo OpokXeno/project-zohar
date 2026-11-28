@@ -1,7 +1,9 @@
 /* The picture stream movies of the game on the video and render services, see x2_movie.h. */
 #include "x2_movie.h"
+#include "x2_files.h"
 #include "x2_frame.h"
 
+#include "engine/zgs_loaded.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
 #include "zohar/zv.h"
@@ -28,6 +30,7 @@ typedef struct Movie {
     int has_picture;      /* the image holds a decoded picture */
     unsigned char *alpha; /* the picture with the thresholds applied, made once per size */
     char path[MOVIE_PATH_MAX];
+    int form; /* a mod's form of the movie plays (ZV_MOVIE_FORM) */
     /* A movie opened from memory: the caller's bytes, read in place. */
     const void *memory;
     int64_t memory_size;
@@ -69,16 +72,21 @@ static ZrContext *render_context(void) {
     return session != 0 ? session->render : 0;
 }
 
-/* Opens the decoder of the movie: from its bytes in memory or from its file. */
-static ZvMovie *open_decoder(const Movie *movie) {
+/* Opens the decoder of the movie: from its bytes in memory or from its file, or from a mod's form of the file, which
+ * plays in its place with a picture for each of the game's. */
+static ZvMovie *open_decoder(Movie *movie) {
     ZvOpenParams params;
+    char form[MOVIE_PATH_MAX + 32];
 
     memset(&params, 0, sizeof(params));
     params.kind = ZV_KIND_IPU;
     if (movie->memory != 0)
         return zv_open_memory(movie->memory, movie->memory_size, &params);
+    movie->form = zv_movie_form(x2_files_system(), movie->path, form, sizeof(form));
+    if (movie->form)
+        params.kind = ZV_KIND_AUTO;
     {
-        struct ZfsFile *file = x2_xglCdOpenStream(movie->path);
+        struct ZfsFile *file = x2_xglCdOpenStream(movie->form ? form : movie->path);
 
         /* The decoder takes the file, also when it refuses it. */
         return file != 0 ? zv_open((ZfsFile *)file, &params) : 0;
@@ -160,6 +168,17 @@ int x2_movie_open_memory(const void *work, const void *data, int64_t size, X2Mov
         zlog_write(log_channel(), ZLOG_ERROR, "too many open movies, cannot open a movie in memory");
         return -1;
     }
+    /* The bytes of a file the game read whole: a mod's form of that file plays in their place. Without a form in any
+     * mod nothing is looked up. */
+    {
+        ZfsSystem *files = x2_files_system();
+        char form[MOVIE_PATH_MAX + 32];
+
+        if (files != 0 && zfs_has_extension(files, ".mkv", ZFS_OVERRIDE_PRIORITY) &&
+            zgs_loaded_path(files, data, size < 64 ? (size_t)size : 64, movie->path, sizeof(movie->path)) == 0 &&
+            zv_movie_form(files, movie->path, form, sizeof(form)))
+            return start(movie, work, info);
+    }
     movie->memory = data;
     movie->memory_size = size;
     snprintf(movie->path, sizeof(movie->path), "(a movie of %lld bytes in memory)", (long long)size);
@@ -207,7 +226,7 @@ int x2_movie_next(const void *work, int threshold0, int threshold1, void *copy, 
     zr_image_update(movie->image, pixels);
     movie->has_picture = 1;
     if (copy != 0) {
-        if (picture.width == movie->open_width && picture.height == movie->open_height) {
+        if (!movie->form && picture.width == movie->open_width && picture.height == movie->open_height) {
             memcpy(copy, pixels, (size_t)picture.width * (size_t)picture.height * 4);
         } else {
             static int reported;

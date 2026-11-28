@@ -123,6 +123,10 @@ typedef struct ZfsOverrideInfo {
 int zfs_mount_override(ZfsSystem *fs, const char *path, int priority, ZfsOverrideInfo *info);
 
 ZfsFile *zfs_open(ZfsSystem *fs, const char *game_path); /* null if absent */
+/* The priority of the mount that zfs_open takes game_path from: false when no mount holds it. For
+ * a choice between two files by the place of their mounts, such as a file's editable form against
+ * a whole file that replaces it. */
+bool zfs_mount_priority(ZfsSystem *fs, const char *game_path, int *priority);
 /* Whether a mount of priority min_priority or above holds a key that ends with extension (".png"),
  * compared without case: a file of that name anywhere below a folder mount. Each call looks through
  * those mounts, the entries of a pack and the files of a folder until the first one found: for a

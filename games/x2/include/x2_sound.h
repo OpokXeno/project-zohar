@@ -197,6 +197,11 @@ int x2_snd_stream_start_memory(X2SndStream *stream, const void *adx, size_t size
  * with x2_snd_stream_feed. The player plays once the header and a short preroll are there and
  * plays silence when it has used up what was fed. Returns 0 or a negative ZError. */
 int x2_snd_stream_start_fed(X2SndStream *stream);
+/* Starts a fed stream of 16-bit stereo frames at the output rate (48 kHz) in place of ADX, as the
+ * movie player does with the sound of a replacement movie. x2_snd_stream_feed takes the frames'
+ * bytes, left and right in turn, four bytes a frame, and the stream plays, holds and ends as an
+ * ADX stream that is fed. Returns 0 or a negative ZError. */
+int x2_snd_stream_start_pcm(X2SndStream *stream);
 /* Appends count bytes to a fed stream. The bytes are copied. Returns 0, or a negative ZError when
  * the stream is not a fed stream, was stopped, or has no room. */
 int x2_snd_stream_feed(X2SndStream *stream, const void *bytes, size_t count);

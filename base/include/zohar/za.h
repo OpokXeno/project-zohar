@@ -347,6 +347,21 @@ void za_bank_take_peak(ZaBank *b, int *left, int *right);
 void za_lock(ZaBank *b);
 void za_unlock(ZaBank *b);
 
+/* ---- ADPCM blocks ----
+ *
+ * The voices' decoder and an encoder, for code that turns sound into blocks or back: an export
+ * of a game's sound, or sound that a game hands to its driver as blocks. previous1 and previous2
+ * carry the decoder's history from block to block and start at 0. */
+
+/* Decodes one 16-byte block to 28 samples, as a voice does. */
+void za_adpcm_decode_block(const uint8_t block[ZA_BLOCK_BYTES], int16_t out[ZA_BLOCK_SAMPLES], int32_t *previous1,
+                           int32_t *previous2);
+/* Encodes 28 samples into one block with the given flag byte (ZA_BLOCK_): of the five filters and
+ * the thirteen shifts, the pair whose decoded block lies nearest the samples, by the sum of the
+ * squared differences. The history is advanced as the decoder advances it on the block written. */
+void za_adpcm_encode_block(const int16_t in[ZA_BLOCK_SAMPLES], uint8_t flags, uint8_t out[ZA_BLOCK_BYTES],
+                           int32_t *previous1, int32_t *previous2);
+
 ZOHAR_EXTERN_C_END
 
 #endif

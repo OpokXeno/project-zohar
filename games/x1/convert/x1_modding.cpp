@@ -415,8 +415,9 @@ int hook_glyph_patch(ZfsSystem *files, const char *patch_path,
     return Z_OK;
 }
 
-/* The editable forms: the script volumes as one listing per class (x1_script_forms.h), sound (x1_sound_forms.h) and the
- * models as glTF (x1_model_forms.h). A container's models are the forms of its members. */
+/* The editable forms: the script volumes as one listing per class (x1_script_forms.h), sound (x1_sound_forms.h), the
+ * models as glTF (x1_model_forms.h) and the movies as Matroska (x1_movie_form.cpp), which the game plays itself and so
+ * are never imported. A container's models are the forms of its members. */
 int hook_export_forms(ZfsSystem *files, const char *path, const void *data, size_t size,
                       void (*form)(void *user, const char *name, const void *data, size_t size), void *user,
                       char *error, size_t error_size) {
@@ -425,6 +426,12 @@ int hook_export_forms(ZfsSystem *files, const char *path, const void *data, size
     if (is_script_volume(path))
         return script_export_forms(files, path, data, size, form, user, error, error_size);
     std::string why;
+    const int movie = export_movie_form(files, path, data, size, form, user, why);
+    if (movie != 0) {
+        if (movie < 0)
+            copy_error(error, error_size, why);
+        return movie;
+    }
     const int count = sound_export_forms(
         path, static_cast<const uint8_t *>(data), size,
         [&](const std::string &name, const std::vector<uint8_t> &bytes) {

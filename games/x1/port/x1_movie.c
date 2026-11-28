@@ -5,7 +5,9 @@
 #include "x1_run_report.h"
 #include "x1_sound_hw.h"
 
+#include "engine/zgs_loaded.h"
 #include "engine/zgs_sound_clock.h"
+#include "zohar/za.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
 #include "zohar/zv.h"
@@ -19,6 +21,13 @@
 #define MOVIE_SLOTS (64 + 8)
 #define MOVIE_PATH_MAX 256
 #define MOVIE_SIGNATURE "ipum"
+/* The game's logic frames, one per call of a player: 30000 / 1001 a second. A replacement movie
+ * shows the picture due at the time of the call. */
+#define MOVIE_CALL_MICROSECONDS_NUM 1001000000LL
+#define MOVIE_CALL_MICROSECONDS_DEN 30000LL
+/* The sound of a replacement movie as the driver takes it: stereo blocks of the interleave, the
+ * left channel's then the right's, each of 1024 / 16 blocks of 28 samples. */
+#define MOVIE_SOUND_CHUNK_FRAMES (X1_MOVIE_SOUND_INTERLEAVE / ZA_BLOCK_BYTES * ZA_BLOCK_SAMPLES)
 
 /* A movie has one of two decoders: the picture decoder of a picture stream or of a
  * replacement movie, or the reader of a program stream, which also hands out the sound. */
@@ -27,11 +36,27 @@ typedef struct Decoder {
     ZvPss *stream;
 } Decoder;
 
+/* The sound of a replacement movie, decoded and encoded into the driver's blocks. */
+typedef struct ReplacementSound {
+    ZvSound *track;
+    int tried;                /* the track was looked for */
+    int ended;                /* the track gave its last frame */
+    int32_t history[2][2];    /* the encoder's history of each channel */
+    unsigned char chunk[2 * X1_MOVIE_SOUND_INTERLEAVE];
+    int chunk_bytes, chunk_taken;
+} ReplacementSound;
+
 typedef struct Movie {
     const void *work; /* the key, null for a free slot */
     Decoder decoder;
     int has_sound; /* the program stream has sound for the stream voices */
     int sample_rate;
+    /* A movie in place of the game's: the path's form (ZV_MOVIE_FORM) or a file of another kind
+     * at the path. Its pictures are paced by their time, drawn whole, and its sound encoded. */
+    int replacement;
+    int aspect_num, aspect_den; /* its display aspect */
+    int64_t calls;              /* pictures asked for since the start */
+    ReplacementSound *sound;
     ZrImage *image;
     int width, height;    /* size of the image */
     int has_picture;      /* the image holds a decoded picture */
@@ -109,12 +134,14 @@ static int open_memory_decoder(const void *data, int64_t size, Decoder *decoder,
     return 0;
 }
 
-/* Opens the file at key with the decoder of its kind. Returns 0 or -1. */
-static int open_decoder(const char *key, Decoder *decoder, X1MovieInfo *info) {
+/* Opens the file at key with the decoder of its kind: the movie's form when a mod holds one.
+ * replacement receives whether the movie is not one of the game's own kinds. Returns 0 or -1. */
+static int open_decoder(const char *key, Decoder *decoder, X1MovieInfo *info, int *replacement) {
     ZfsSystem *files = x1_files_system();
     ZfsFile *file;
     ZvOpenParams params;
     char head[4];
+    bool form = false;
 
     decoder->pictures = 0;
     decoder->stream = 0;
@@ -122,28 +149,119 @@ static int open_decoder(const char *key, Decoder *decoder, X1MovieInfo *info) {
         zlog_write(log_channel(), ZLOG_ERROR, "no file system is set, cannot open %s", key);
         return -1;
     }
-    file = zfs_open(files, key);
+    file = zv_open_movie_file(files, key, &form);
     if (file == 0)
         return -1;
     memset(head, 0, sizeof(head));
     if (zfs_size(file) >= (int64_t)sizeof(head))
         zfs_read(file, 0, head, sizeof(head));
     memset(&params, 0, sizeof(params));
+    if (replacement != 0)
+        *replacement = 0;
     /* Either decoder takes the file, also when it refuses it. */
-    if (zv_pss_probe(file)) {
+    if (!form && zv_pss_probe(file)) {
         params.kind = ZV_KIND_PSS;
         decoder->stream = zv_pss_open(file, &params);
     } else {
         params.kind = ZV_KIND_AUTO;
         decoder->pictures = zv_open(file, &params);
+        if (replacement != 0)
+            *replacement = form || memcmp(head, MOVIE_SIGNATURE, 4) != 0;
     }
     if (decoder->pictures == 0 && decoder->stream == 0) {
         zlog_write(log_channel(), ZLOG_WARN, "%s is not a movie this build decodes", key);
         return -1;
     }
-    if (info != 0)
+    if (info != 0) {
         decoder_info(decoder, head, info);
+        /* A replacement's pictures come by their time: its count of pictures is not the players'. */
+        if (replacement != 0 && *replacement)
+            info->pictures = -1;
+    }
     return 0;
+}
+
+/* ---- The sound of a replacement movie ----
+ *
+ * The track is decoded to 48 kHz stereo and encoded into the driver's blocks, in the layout of
+ * the game's movies: 1024 bytes of the left channel, then 1024 of the right. The player hands the
+ * bytes to the stream voices as it hands those of a program stream, so the sound plays, pauses
+ * and ends as theirs, at the movie volume, and the frame clock follows it. */
+
+static void sound_free(Movie *movie) {
+    if (movie->sound == 0)
+        return;
+    zv_sound_close(movie->sound->track);
+    free(movie->sound);
+    movie->sound = 0;
+}
+
+/* Opens the track of the replacement on a handle of its own. Returns 1 when it has one. */
+static int sound_open(Movie *movie) {
+    ZfsSystem *files = x1_files_system();
+
+    if (movie->sound != 0)
+        return movie->sound->track != 0;
+    movie->sound = calloc(1, sizeof(*movie->sound));
+    if (movie->sound == 0 || files == 0)
+        return 0;
+    movie->sound->tried = 1;
+    movie->sound->track = zv_sound_open(zv_open_movie_file(files, movie->key, 0));
+    if (movie->sound->track == 0)
+        zlog_write(log_channel(), ZLOG_INFO, "%s: the replacement movie has no sound this build decodes", movie->key);
+    return movie->sound->track != 0;
+}
+
+/* Encodes the next chunk of both channels. Returns 0, or -1 when the track has ended. */
+static int sound_encode_chunk(ReplacementSound *sound) {
+    int16_t frames[MOVIE_SOUND_CHUNK_FRAMES * 2];
+    int16_t samples[ZA_BLOCK_SAMPLES];
+    int count;
+    int channel, block, i;
+
+    if (sound->ended)
+        return -1;
+    count = zv_sound_read(sound->track, frames, MOVIE_SOUND_CHUNK_FRAMES);
+    if (count <= 0) {
+        sound->ended = 1;
+        return -1;
+    }
+    if (count < MOVIE_SOUND_CHUNK_FRAMES) {
+        /* The last chunk ends in silence. */
+        memset(frames + count * 2, 0, (size_t)(MOVIE_SOUND_CHUNK_FRAMES - count) * 2 * sizeof(int16_t));
+        sound->ended = 1;
+    }
+    for (channel = 0; channel < 2; channel++) {
+        for (block = 0; block < X1_MOVIE_SOUND_INTERLEAVE / ZA_BLOCK_BYTES; block++) {
+            for (i = 0; i < ZA_BLOCK_SAMPLES; i++)
+                samples[i] = frames[(block * ZA_BLOCK_SAMPLES + i) * 2 + channel];
+            za_adpcm_encode_block(samples, 0,
+                                  sound->chunk + channel * X1_MOVIE_SOUND_INTERLEAVE + block * ZA_BLOCK_BYTES,
+                                  &sound->history[channel][0], &sound->history[channel][1]);
+        }
+    }
+    sound->chunk_bytes = (int)sizeof(sound->chunk);
+    sound->chunk_taken = 0;
+    return 0;
+}
+
+/* Copies up to bytes bytes of the encoded sound. Returns the count. */
+static int sound_read_encoded(ReplacementSound *sound, unsigned char *out, int bytes) {
+    int done = 0;
+
+    while (done < bytes) {
+        int n;
+
+        if (sound->chunk_taken >= sound->chunk_bytes && sound_encode_chunk(sound) != 0)
+            break;
+        n = sound->chunk_bytes - sound->chunk_taken;
+        if (n > bytes - done)
+            n = bytes - done;
+        memcpy(out + done, sound->chunk + sound->chunk_taken, (size_t)n);
+        sound->chunk_taken += n;
+        done += n;
+    }
+    return done;
 }
 
 /* ---- The program stream movie opened last: its counters and the frame clock ---- */
@@ -221,11 +339,13 @@ int x1_movie_open(const void *work, const char *path, X1MovieInfo *info) {
                 movie->key[index] = '\\';
         }
     }
-    if (open_decoder(movie->key, &movie->decoder, &local) != 0) {
+    if (open_decoder(movie->key, &movie->decoder, &local, &movie->replacement) != 0) {
         x1_run_report_movie(movie->key, X1_RUN_MOVIE_FAILED);
         return -1;
     }
     movie->work = work;
+    if (movie->replacement && zv_display_aspect(movie->decoder.pictures, &movie->aspect_num, &movie->aspect_den) != Z_OK)
+        movie->aspect_num = movie->aspect_den = 0;
     x1_run_report_movie(movie->key, X1_RUN_MOVIE_OPENED);
     if (movie->decoder.stream != 0) {
         ZvPssAudioInfo sound;
@@ -258,6 +378,22 @@ int x1_movie_open(const void *work, const char *path, X1MovieInfo *info) {
     return 0;
 }
 
+/* Whether the bytes at data are those of a file the game read whole that a mod has a movie form of:
+ * key then receives the file's path. Without a form in any mod nothing is looked up. */
+static int memory_form(const void *data, int64_t size, char *key, size_t key_size) {
+    ZfsSystem *files = x1_files_system();
+    char path[ZGS_LOADED_PATH_BYTES];
+    char form[ZGS_LOADED_PATH_BYTES + 32];
+
+    if (files == 0 || !zfs_has_extension(files, ".mkv", ZFS_OVERRIDE_PRIORITY))
+        return 0;
+    if (zgs_loaded_path(files, data, size < 64 ? (size_t)size : 64, path, sizeof(path)) != 0 ||
+        !zv_movie_form(files, path, form, sizeof(form)))
+        return 0;
+    snprintf(key, key_size, "%s", path);
+    return 1;
+}
+
 /* Takes a free slot of the table for work, or returns null. */
 static Movie *take_slot(const void *work) {
     int slot;
@@ -283,6 +419,23 @@ int x1_movie_open_memory(const void *work, const void *data, int64_t size, X1Mov
     if (movie == 0) {
         zlog_write(log_channel(), ZLOG_ERROR, "too many open movies, cannot open a movie in memory");
         return -1;
+    }
+    /* The bytes of a file the game read whole: a mod's form of that file plays in their place. */
+    if (memory_form(data, size, movie->key, sizeof(movie->key))) {
+        if (open_decoder(movie->key, &movie->decoder, &local, &movie->replacement) != 0)
+            return -1;
+        movie->work = work;
+        movie->replacement = 1;
+        if (zv_display_aspect(movie->decoder.pictures, &movie->aspect_num, &movie->aspect_den) != Z_OK)
+            movie->aspect_num = movie->aspect_den = 0;
+        x1_run_report_movie(movie->key, X1_RUN_MOVIE_OPENED);
+        if (local.width > 0 && local.height > 0 && fit_image(movie, local.width, local.height) != 0) {
+            x1_movie_close(work);
+            return -1;
+        }
+        if (info != 0)
+            *info = local;
+        return 0;
     }
     if (open_memory_decoder(data, size, &movie->decoder, &local) != 0)
         return -1;
@@ -357,13 +510,26 @@ int x1_movie_next(const void *work, int threshold0, int threshold1, void *copy, 
     if (movie == 0 || (movie->decoder.pictures == 0 && movie->decoder.stream == 0))
         return Z_ERROR_INVALID_ARGUMENT;
     memset(&picture, 0, sizeof(picture));
-    if (movie->decoder.stream != 0)
+    if (movie->replacement) {
+        /* The picture due at this call's time. While it is the one shown already, the image keeps it. */
+        const int64_t time = movie->calls * MOVIE_CALL_MICROSECONDS_NUM / MOVIE_CALL_MICROSECONDS_DEN;
+
+        result = zv_picture_at(movie->decoder.pictures, time, &picture);
+        if (result == 0 || result == 1) {
+            movie->calls++;
+            if (index != 0)
+                *index = (int)(movie->calls - 1);
+        }
+        if (result == 0)
+            return movie->has_picture ? 1 : Z_ERROR_INVALID_ARGUMENT;
+    } else if (movie->decoder.stream != 0) {
         result = zv_pss_next_picture(movie->decoder.stream, &picture);
-    else
+    } else {
         result = zv_next_picture(movie->decoder.pictures, &picture);
+    }
     if (result != 1)
         return result;
-    if (movie->decoder.stream != 0 && stream_state.work == work)
+    if (stream_state.work == work)
         stream_state.stats.pictures++;
     if (fit_image(movie, picture.width, picture.height) != 0)
         return Z_ERROR_INVALID_ARGUMENT;
@@ -372,9 +538,10 @@ int x1_movie_next(const void *work, int threshold0, int threshold1, void *copy, 
         pixels = apply_thresholds(movie, pixels, threshold0, threshold1);
     zr_image_update(movie->image, pixels);
     movie->has_picture = 1;
-    if (copy != 0)
+    /* The caller's memory has the size of the game's movie: a replacement's pictures stay in the image. */
+    if (copy != 0 && !movie->replacement)
         memcpy(copy, pixels, (size_t)picture.width * (size_t)picture.height * 4);
-    if (index != 0)
+    if (index != 0 && !movie->replacement)
         *index = (int)picture.index;
     return 1;
 }
@@ -389,11 +556,12 @@ int x1_movie_rewind(const void *work) {
     if (movie->memory != 0) {
         if (open_memory_decoder(movie->memory, movie->memory_size, &decoder, 0) != 0)
             return -1;
-    } else if (open_decoder(movie->key, &decoder, 0) != 0) {
+    } else if (open_decoder(movie->key, &decoder, 0, 0) != 0) {
         return -1;
     }
     close_decoder(&movie->decoder);
     movie->decoder = decoder;
+    movie->calls = 0;
     return 0;
 }
 
@@ -407,6 +575,7 @@ void x1_movie_close(const void *work) {
     if (stream_state.work == work)
         stream_state.work = 0;
     close_decoder(&movie->decoder);
+    sound_free(movie);
     if (movie->image != 0)
         zr_image_destroy(movie->image);
     free(movie->alpha);
@@ -416,6 +585,17 @@ void x1_movie_close(const void *work) {
 int x1_movie_sound_info(const void *work, X1MovieSound *out) {
     Movie *movie = find(work);
 
+    /* The player of the full-screen movies asks: a replacement's track is looked for once, and the
+     * movie then counts as the program stream movie that is open. */
+    if (movie != 0 && movie->replacement && movie->sound == 0) {
+        memset(&stream_state, 0, sizeof(stream_state));
+        stream_state.work = work;
+        if (sound_open(movie)) {
+            movie->has_sound = 1;
+            movie->sample_rate = ZV_SOUND_RATE;
+            stream_state.stats.sample_rate = movie->sample_rate;
+        }
+    }
     if (movie == 0 || !movie->has_sound)
         return -1;
     if (out != 0) {
@@ -431,7 +611,10 @@ int x1_movie_sound_read(const void *work, void *out, int bytes) {
 
     if (movie == 0 || !movie->has_sound || out == 0 || bytes < 0)
         return Z_ERROR_INVALID_ARGUMENT;
-    count = zv_pss_read_audio(movie->decoder.stream, out, bytes, 0);
+    if (movie->sound != 0)
+        count = sound_read_encoded(movie->sound, out, bytes);
+    else
+        count = zv_pss_read_audio(movie->decoder.stream, out, bytes, 0);
     if (stream_state.work == work) {
         if (count > 0)
             stream_state.stats.sound_read += count;
@@ -467,6 +650,110 @@ int x1_movie_open_count(void) {
     return count;
 }
 
+/* The sprite's state for the picture of movie. */
+static void sprite_state(const Movie *movie, const X1MovieSprite *sprite, ZrState *state) {
+    zr_state_default(state);
+    state->blend = sprite->blend;
+    state->fixed_alpha = sprite->fixed_alpha;
+    state->depth_test = sprite->depth_greater ? ZR_DEPTH_GREATER : ZR_DEPTH_ALWAYS;
+    state->depth_write = 0;
+    if (sprite->alpha_greater) {
+        state->alpha_test = ZR_ATEST_GREATER;
+        state->alpha_ref = 0;
+        state->alpha_fail = ZR_AFAIL_KEEP;
+    }
+    state->texture_function = ZR_TFX_MODULATE;
+    state->texture_alpha = 1;
+    state->filter_linear = sprite->linear;
+    /* The original wrapped at the edge of the 512 pixel buffer. The image ends with the
+     * picture, so the edge texels are held instead. */
+    state->clamp_u = 1;
+    state->clamp_v = 1;
+    state->texture.kind = ZR_TEXTURE_IMAGE;
+    state->texture.image = movie->image;
+}
+
+/* A black sprite over the corners, as the sides of a picture that a movie does not cover. */
+static void draw_black(ZrFrame *frame, const X1MovieSprite *sprite, int x0, int y0, int x1, int y1) {
+    ZrState plain;
+    Zr2dVertex side[2];
+
+    if (x1 <= x0 || y1 <= y0)
+        return;
+    zr_state_default(&plain);
+    plain.depth_test = sprite->depth_greater ? ZR_DEPTH_GREATER : ZR_DEPTH_ALWAYS;
+    plain.depth_write = 0;
+    zr_2d_set_state(frame, &plain);
+    memset(side, 0, sizeof(side));
+    side[0].x = x0;
+    side[0].y = y0;
+    side[1].x = x1;
+    side[1].y = y1;
+    side[0].z = side[1].z = sprite->z;
+    side[0].rgba = side[1].rgba = 0x80000000u;
+    side[0].q = side[1].q = 1.0f;
+    side[0].fog = side[1].fog = 255;
+    zr_2d_sprite(frame, side);
+}
+
+/* A replacement movie shows its whole picture. A sprite over the whole original picture shows it
+ * as large as it fits by its display aspect, over the wider picture too for a movie that replaces
+ * the whole picture, with black around it when it is not blended; any other sprite shows it over
+ * its corners. The texture holds the picture at its own size, so the renderer samples it at the
+ * output's resolution. */
+static void draw_replacement(const Movie *movie, const X1MovieSprite *sprite) {
+    const int extend = x1_frame_picture_extend();
+    const int covers = sprite->x0 <= 0 && sprite->y0 <= 0 && sprite->x1 >= ZR_GAME_WIDTH * 16 &&
+                       sprite->y1 >= ZR_GAME_HEIGHT * 16;
+    const int opaque = sprite->blend == ZR_BLEND_NONE && !sprite->alpha_greater;
+    const int whole = sprite->whole || (opaque && covers);
+    ZrFrame *frame = x1_frame_current();
+    ZrState state;
+    Zr2dVertex corners[2];
+    int area[4];
+    int fit[4];
+
+    area[0] = sprite->x0;
+    area[1] = sprite->y0;
+    area[2] = sprite->x1;
+    area[3] = sprite->y1;
+    fit[0] = area[0];
+    fit[1] = area[1];
+    fit[2] = area[2];
+    fit[3] = area[3];
+    if (covers) {
+        if (whole) {
+            area[0] = -extend * 16;
+            area[1] = 0;
+            area[2] = (ZR_GAME_WIDTH + extend) * 16;
+            area[3] = ZR_GAME_HEIGHT * 16;
+        }
+        /* The original picture shows 4:3: the area's aspect is its share of that width. */
+        zv_fit_picture(movie->aspect_num, movie->aspect_den, area[0], area[1], area[2], area[3],
+                       4 * (area[2] - area[0]), 3 * ZR_GAME_WIDTH * 16, fit);
+        if (whole) {
+            draw_black(frame, sprite, area[0], area[1], fit[0], area[3]);
+            draw_black(frame, sprite, fit[2], area[1], area[2], area[3]);
+            draw_black(frame, sprite, fit[0], area[1], fit[2], fit[1]);
+            draw_black(frame, sprite, fit[0], fit[3], fit[2], area[3]);
+        }
+    }
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = fit[0];
+    corners[0].y = fit[1];
+    corners[1].x = fit[2];
+    corners[1].y = fit[3];
+    corners[1].s = 1.0f;
+    corners[1].t = 1.0f;
+    corners[0].q = corners[1].q = 1.0f;
+    corners[0].z = corners[1].z = sprite->z;
+    corners[0].rgba = corners[1].rgba = sprite->rgba;
+    corners[0].fog = corners[1].fog = 255;
+    sprite_state(movie, sprite, &state);
+    zr_2d_set_state(frame, &state);
+    zr_2d_sprite(frame, corners);
+}
+
 void x1_movie_draw(const void *work, const X1MovieSprite *sprite) {
     Movie *movie = find(work);
     ZrFrame *frame;
@@ -479,6 +766,10 @@ void x1_movie_draw(const void *work, const X1MovieSprite *sprite) {
 
     if (movie == 0 || movie->image == 0 || !movie->has_picture || texels_u <= 0.0f || texels_v <= 0.0f)
         return;
+    if (movie->replacement) {
+        draw_replacement(movie, sprite);
+        return;
+    }
     /* The part of the sprite that the picture covers. */
     if (texels_u > (float)movie->width) {
         share_u = (float)movie->width / texels_u;

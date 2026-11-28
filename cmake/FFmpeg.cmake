@@ -2,8 +2,10 @@
 # Defines the imported target zohar_ffmpeg and ZOHAR_HAVE_FFMPEG when the build is present. The
 # build is looked for in the download cache (ZOHAR_DEP_CACHE, cmake/Dependencies.cmake).
 set(_ffmpeg_tag n9.0.2)
+# The name of the component set of tools/build/build_ffmpeg.sh (FFMPEG_COMPONENTS).
+set(_ffmpeg_components c2)
 string(TOLOWER "${CMAKE_SYSTEM_NAME}" _ffmpeg_system)
-set(_ffmpeg_dir "${ZOHAR_DEP_CACHE}/ffmpeg-${_ffmpeg_tag}-${_ffmpeg_system}-${CMAKE_SYSTEM_PROCESSOR}")
+set(_ffmpeg_dir "${ZOHAR_DEP_CACHE}/ffmpeg-${_ffmpeg_tag}-${_ffmpeg_components}-${_ffmpeg_system}-${CMAKE_SYSTEM_PROCESSOR}")
 set(ZOHAR_HAVE_FFMPEG OFF)
 if(EXISTS "${_ffmpeg_dir}/.complete")
     add_library(zohar_ffmpeg INTERFACE)

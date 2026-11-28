@@ -293,6 +293,35 @@ ZfsFile *zfs_open_layer(ZfsSystem *fs, const char *game_path, int depth) {
     return nullptr;
 }
 
+bool zfs_mount_priority(ZfsSystem *fs, const char *game_path, int *priority) {
+    if (!fs || !game_path)
+        return false;
+    uint32_t tag = fs->disc_tag.load();
+    std::lock_guard<std::mutex> lock(fs->mounts_mutex);
+    for (const Mount &m : fs->mounts) {
+        bool found = false;
+        if (m.pack) {
+            found = zpk_find(m.pack, game_path, tag) >= 0;
+        } else if (!std::strstr(game_path, "..")) {
+            std::string path = m.folder;
+            for (const char *p = game_path; *p; p++) {
+                if ((*p == '\\' && (m.flags & ZFS_FOLDER_SLASHES)) || (*p == ':' && (m.flags & ZFS_FOLDER_COLON_FOLDERS)))
+                    path += '/';
+                else
+                    path += *p;
+            }
+            std::error_code ec;
+            found = std::filesystem::is_regular_file(path, ec);
+        }
+        if (found) {
+            if (priority)
+                *priority = m.priority;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool zfs_has_extension(ZfsSystem *fs, const char *extension, int min_priority) {
     namespace stdfs = std::filesystem;
     if (!fs || !extension || !*extension)

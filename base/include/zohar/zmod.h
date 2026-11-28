@@ -4,8 +4,9 @@
  * mod.toml at its top (an entry "mod.toml" of a pack). A file of a mod replaces the game file of
  * the same path; a file "<container>#<n>" replaces member n of a container (zgame.h,
  * ZGameModding); the folder "<path>.edit/" beside a game path holds the editable forms of that path:
- * "<path>.edit/NN.png" replaces picture NN of the path's twin, and other forms (a model, a sound, a
- * script in a form a person edits) are imported by the game's hooks. The mods of a game live in the
+ * "<path>.edit/NN.png" replaces picture NN of the path's twin, "<path>.edit/movie.mkv" plays in place
+ * of the movie at path (zv.h, ZV_MOVIE_FORM), and other forms (a model, a sound, a script in a form a
+ * person edits) are imported by the game's hooks. The mods of a game live in the
  * user's folder mods/<game id>/ (zp.h, ZP_PATH_MODS), and the player chooses which are active and
  * in which order. A session mounts the active ones above the game's packs, the first lowest, and
  * above them the generated layer: the containers recomposed from the members of every mod, the

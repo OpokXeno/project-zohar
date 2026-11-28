@@ -36,7 +36,104 @@ ZvMovie *zv_open_memory(const void *data, int64_t size, const ZvOpenParams *para
 int zv_info(ZvMovie *m, int *width, int *height, int *rate_num, int *rate_den, int64_t *pictures);
 /* 1: a picture was decoded. -1: the movie ended. A negative ZError below -1 on damage. */
 int zv_next_picture(ZvMovie *m, ZvPicture *out);
+/* The picture due at time, in microseconds since the movie's first picture, by the pictures' own
+ * time stamps (by the stated rate when they have none). 1: a new picture, the last one whose time
+ * has come. 0: the picture given before is still the one to show. -1: time has passed the end of
+ * the last picture. A negative ZError below -1 on damage. The first call gives the first picture
+ * whatever the time. Pictures passed over are decoded but not converted, so a caller that asks
+ * less often than the movie's rate pays only for the pictures it shows. Not for a looping movie. */
+int zv_picture_at(ZvMovie *m, int64_t time, ZvPicture *out);
+/* The display aspect of the pictures as a fraction (width over height, times the shape of a pixel
+ * the file states, square when it states none). */
+int zv_display_aspect(ZvMovie *m, int *num, int *den);
 void zv_close(ZvMovie *m);
+
+/* ---- The sound of the general decoder ----
+ *
+ * The sound track of a movie that zv_open reads (a replacement movie): its first sound stream,
+ * decoded and converted to 48 kHz stereo with 16-bit samples, the voice bank's rate. It is read
+ * on a handle of its own, so it may run ahead of the pictures. A track that starts after the
+ * pictures starts with silence for the difference, and one that starts before them loses what
+ * lies before the first picture. Calls on one handle are for one thread. */
+typedef struct ZvSound ZvSound;
+
+enum { ZV_SOUND_RATE = 48000 };
+
+/* Takes the file: zv_sound_close closes it, and so does a failed open. Null when the file has no
+ * sound stream this build decodes. */
+ZvSound *zv_sound_open(ZfsFile *file);
+/* The same for a movie whose bytes are in memory, which stay valid until zv_sound_close. */
+ZvSound *zv_sound_open_memory(const void *data, int64_t size);
+/* Copies up to frames stereo frames (left, right) and returns the count, which is smaller than
+ * asked only at the end and 0 after it. A negative ZError on damage. */
+int zv_sound_read(ZvSound *s, int16_t *stereo, int frames);
+void zv_sound_close(ZvSound *s);
+
+/* ---- The editable form of a movie ----
+ *
+ * A mod changes a movie of the game with the file "<path>.edit\movie.mkv" (ZV_MOVIE_FORM) beside
+ * the movie's own path: Matroska or WebM with any video and sound this build decodes. The game
+ * plays it in the movie's place. */
+#define ZV_MOVIE_FORM "movie.mkv"
+
+/* Whether the movie at path plays its form: a mount at least as high as the one that holds path
+ * has "<path>.edit\movie.mkv", so that a mod's form wins over the game's file and over a whole
+ * file of the same mod, and a whole file of a higher mod wins over it. Writes the form's path into
+ * out when it does. */
+bool zv_movie_form(ZfsSystem *fs, const char *path, char *out, size_t size);
+/* Opens the file a game plays for the movie at path: its form when zv_movie_form says so, else
+ * path itself. form receives which one was opened and may be null. Null when neither exists. */
+ZfsFile *zv_open_movie_file(ZfsSystem *fs, const char *path, bool *form);
+
+/* The rectangle, in the units of the area's corners, where a picture of the display aspect
+ * aspect_num / aspect_den lies whole and as large as it fits, in the middle of an area whose own
+ * display aspect is area_num / area_den. out receives x0, y0, x1, y1. */
+void zv_fit_picture(int aspect_num, int aspect_den, int x0, int y0, int x1, int y1, int area_num, int area_den,
+                    int out[4]);
+
+/* ---- Exporting a movie ----
+ *
+ * Writes a movie as Matroska, the editable form: the pictures of a movie file copied as they are
+ * (ZV_EXPORT_COPY: the video stream's packets with their time stamps from 0, without decoding) or
+ * decoded and written again without loss (ZV_EXPORT_LOSSLESS: FFV1, for a stream that Matroska
+ * cannot carry, such as IPU), or pictures the caller gives, and the sound as FLAC. */
+enum { ZV_EXPORT_COPY = 0, ZV_EXPORT_LOSSLESS = 1 };
+
+typedef struct ZvExportSound {
+    const int16_t *samples; /* interleaved */
+    int64_t frames;         /* samples per channel */
+    int rate, channels;
+} ZvExportSound;
+
+typedef struct ZvExportJob {
+    /* The movie file, read as zv_open reads it (kind is a ZV_KIND_), and how its pictures go. */
+    const void *movie;
+    int64_t size;
+    int kind;
+    int video;
+    /* For ZV_EXPORT_LOSSLESS: the rate of the pictures, 0 for the one the file states. */
+    int rate_num, rate_den;
+    /* Pictures from the caller instead of a movie file (movie null): their size, their rate and a
+     * function that fills the planes of picture index in 4:2:0 YUV with the studio range and
+     * returns 1, or 0 after the last one. */
+    int width, height;
+    int (*picture)(void *user, int64_t index, uint8_t *y, uint8_t *u, uint8_t *v, int stride_y, int stride_uv);
+    /* The display aspect the file states for the pictures, 0 / 0 for that of the source. */
+    int aspect_num, aspect_den;
+    const ZvExportSound *sound; /* null for none */
+    /* Reads the written file back before it is given and fails unless it holds what went in: the
+     * video packets of a copy byte for byte, the pictures written without loss as the movie's
+     * decoder gives them, and the sound sample for sample. */
+    bool check;
+    /* Receives the file's bytes, in one call. */
+    void (*out)(void *user, const void *data, size_t size);
+    void *user;
+    char error[256];
+} ZvExportJob;
+
+/* Z_OK, or a ZError with the reason in job->error. Z_ERROR_UNSUPPORTED in a build without the
+ * movie decoding library. */
+int zv_export_matroska(ZvExportJob *job);
 
 /* ---- The games' program stream movies (PSS) ----
  *
