@@ -192,7 +192,8 @@ void check_game(const Game &g, const char *project) {
     std::remove(pack.c_str());
 }
 
-const uint8_t kSizes[32] = {0, 1, 1, 1, 1, 1, 3, 0, 255, 0, 0, 0, 3, 1, 5, 3, 5, 6, 2, 2, 0, 255, 0, 7, 1, 1, 0, 1, 0, 0, 0, 0};
+const uint8_t kSizes[32] = {0, 1, 1, 1, 1, 1,   3, 0, 255, 0, 0, 0, 3, 1, 5, 3,
+                            5, 6, 2, 2, 0, 255, 0, 7, 1,   1, 0, 1, 0, 0, 0, 0};
 const uint8_t kParts[8] = {2, 2, 3, 2, 2, 0, 0, 0};
 uint32_t kEscapes[256];
 

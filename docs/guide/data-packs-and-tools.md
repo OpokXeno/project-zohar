@@ -58,7 +58,7 @@ The tools under `tools/` are of three sorts: compiled programs built with the pr
 | Tool | What it is for | Game |
 | --- | --- | --- |
 | `zconv` | Converting a disc into packs, inspecting discs, packs, textures and fonts, memory card saves | Episode I |
-| `zmod` | Extracting the game's files with their editable forms, making mods from edited files, checking, packing and listing mods, building translations from recipes | any |
+| `zmod` | Extracting the game's files with their editable forms and the game's text as tables, making mods from edited files, checking, packing and listing mods | any |
 | `zpack` | Writing a project data pack, or a mod pack from a mod folder | any |
 | `zscript` | Reading and patching the script volumes of a converted pack | Episode I |
 | `zmodel` | Inspecting model files and building their twins | Episode I |
@@ -95,7 +95,7 @@ The compiled tools are built by the same build as the program (see [Building](bu
 | `saves list <source>`, `saves check <card image>` | The save folders of a memory card image, a folder card, a `.psu` or a `.max` file, and a walk of a card image's structure |
 | `saves slots`, `saves import`, `saves export` | The program's save slots, and copying saves between them and memory card files (`--game x1 --data-dir <dir>`) |
 
-The commands that read twins take a render pack, or a main pack with its `render.zpk` beside it. A key is a game path, a model path with `#set` for a texture set inside a model, or 32 hexadecimal digits. `glyphcells` prints the start of a glyph patch for a translation, which `zmod recipe` applies ([Translations](../x1/translations.md)) and the save commands are described in [Saves](../x1/saves.md).
+The commands that read twins take a render pack, or a main pack with its `render.zpk` beside it. A key is a game path, a model path with `#set` for a texture set inside a model, or 32 hexadecimal digits. `glyphcells` prints the start of a glyph patch for a translation, which a mod holds below `text/glyphs/` ([Translations](../x1/translations.md)) and the save commands are described in [Saves](../x1/saves.md).
 
 ### zpack
 
@@ -110,21 +110,19 @@ The build uses the first form for the project data pack. The second form turns a
 
 ### zmod
 
-`tools/zmod/` is the modding tool of both games. It knows no game: the library `zohar_zmod_tool` (`zmod_tool.cpp`) works on any list of game descriptors, and `zmod_games.cpp` gives it the project's two, with their discs and their modding hooks (`ZGameModding`, [the game module interface](../base/game-module.md#the-modding-hooks)). Everything a game does differently comes through those hooks: which files are containers and how they split and join, the editable forms other than pictures, the strings of scripts and the glyph patches of fonts. The pictures of the twins it finds through the render pack's path entries `twin:<path>`, and for the files and members without one through the content key of their bytes, as the games do ([Image replacement](../base/texture-replacement.md)).
+`tools/zmod/` is the modding tool of both games. It knows no game: the library `zohar_zmod_tool` (`zmod_tool.cpp`) works on any list of game descriptors, and `zmod_games.cpp` gives it the project's two, with their discs and their modding hooks (`ZGameModding`, [the game module interface](../base/game-module.md#the-modding-hooks)). Everything a game does differently comes through those hooks: which files are containers and how they split and join, the editable forms other than pictures, the text tables and the glyph patches of fonts. The pictures of the twins it finds through the render pack's path entries `twin:<path>`, and for the files and members without one through the content key of their bytes, as the games do ([Image replacement](../base/texture-replacement.md)).
 
 | Command | What it does |
 | --- | --- |
-| `extract <folder> [pattern...]` | Writes what can be edited of the game's files, one folder per kind with the game path inside: the pictures of the twins in `textures/` (`NN.png` with `index.txt`) and the forms of the game's `export_forms` in `models/`, `sounds/` and `movies/`. `--raw` adds the files as the game reads them and each member of a container as `<container>#<n>`, in `files/`. Files already there with the same bytes are kept. `--with-mods`, `--verify` |
-| `diff <edited folder> <mod folder>` | Copies the files of an edited tree that differ from the game's into a mod folder at the same places: single pictures (compared by their pixels), forms, whole files and members. Writes `mod.toml` when the folder has none |
-| `check <mod>` | Validates a mod folder or pack: the manifest, what each file is, members and pictures that exist, pictures the program takes, forms the game's `import_forms` takes. Prints the conflicts with the active mods. Status 1 for errors |
+| `extract <folder> [pattern...]` | Writes what can be edited of the game's files, one folder per kind with the game path inside: the pictures of the twins in `textures/` (`NN.png` with `index.txt`) the forms of the game's `export_forms` in `models/`, `sounds/` and `movies/`, and the game's text as tables in `text/` (`text_export`, [text tables](../base/text-forms.md)); a table already there keeps the rows edited in it. `--raw` adds the files as the game reads them and each member of a container as `<container>#<n>`, in `files/`. Files already there with the same bytes are kept. `--with-mods`, `--verify` |
+| `diff <edited folder> <mod folder>` | Copies the files of an edited tree that differ from the game's into a mod folder at the same places: single pictures (compared by their pixels), forms, whole files, members, and of a text table only the rows whose text is not their original. Writes `mod.toml` when the folder has none |
+| `check <mod>` | Validates a mod folder or pack: the manifest, what each file is, members and pictures that exist, pictures the program takes, forms the game's `import_forms` takes, rows of text tables and glyph patches the game takes. Prints the conflicts with the active mods. Status 1 for errors |
 | `new <id> [folder]` | A mod folder with its `mod.toml`, in the game's mods folder by default |
 | `pack <mod folder> [out.zpk]` | The mod as one pack, `mod.toml` included |
 | `list` | The mods of the game's mods folder and the active order |
 | `info <game path>` | What a path is: a file or a member, its packs, the members of a container, the folders of the pictures of its twins and its forms with their places in a mod folder, the mods that change it |
-| `strings <game path> [scope]` | The strings of a script file with the scope, number and hash a recipe names |
-| `recipe <recipe.txt> <mod folder>` | Builds a mod from a translation recipe: `copy`, `script` and `glyphs` lines |
 
-Every command takes `--game`, `--data-dir` (the root of the user folders, as the program's), `--pack` (the main pack, with the disc packs and `render.zpk` beside it) and `--mod`. Extracting everything of the 9,188 files of Episode I takes 118 s and writes 11 GiB: 76,062 pictures in 3,114 folders (480 MiB), 7,724 model files (905 MiB), 14,089 sound files (2.6 GiB) and 242 movies (7 GiB). For the 9,030 files of Episode II it takes 93 s and writes 9.4 GiB: 59,060 pictures in 2,205 folders (397 MiB), 7,204 model files (804 MiB), 5,292 sound files (2.4 GiB) and 139 movies (5.9 GiB). A run with `--verify` over a complete folder takes 96 s and 73 s. These are the times on the project's machine, with at most 1.8 GB of memory. [Modding](modding.md) describes the use step by step.
+Every command takes `--game`, `--data-dir` (the root of the user folders, as the program's), `--pack` (the main pack, with the disc packs and `render.zpk` beside it), `--project-pack` (the program's data pack of the game, found beside `zmod` or beside the program of its build) and `--mod`. Writing the text tables of a whole game takes about 1.3 s for Episode I (12,268 rows in 491 tables) and 0.2 s for Episode II (10,183 rows in 448 tables). Extracting everything of the 9,188 files of Episode I takes 118 s and writes 11 GiB: 76,062 pictures in 3,114 folders (480 MiB), 7,724 model files (905 MiB), 14,089 sound files (2.6 GiB) and 242 movies (7 GiB). For the 9,030 files of Episode II it takes 93 s and writes 9.4 GiB: 59,060 pictures in 2,205 folders (397 MiB), 7,204 model files (804 MiB), 5,292 sound files (2.4 GiB) and 139 movies (5.9 GiB). A run with `--verify` over a complete folder takes 96 s and 73 s. These are the times on the project's machine, with at most 1.8 GB of memory. [Modding](modding.md) describes the use step by step.
 
 ### zscript
 
@@ -140,7 +138,7 @@ Every command takes `--game`, `--data-dir` (the root of the user folders, as the
 | `replace <source> <key> <class> <number> <text> <out.evt> [--expect <hash>]` | A copy of the volume with one literal replaced |
 | `relayout <main.zpk>` | Checks that every volume rewrites byte for byte |
 
-`zscript` is an inspection tool: the listings a mod edits are the script forms that `zmod extract` writes ([script listings](../base/script-forms.md)), and their assembler lives in the converter libraries. `strings` and `replace` show and make what a translation recipe's `script` line makes (`zmod recipe`); both read and write volumes with the converter library's `games/x1/convert/x1_script_volume.cpp`, the code of the game's modding hooks. The script machine is described in [The script machine](../x1/script-machine.md) and the decoder in [Script bytecode and script inspection](../base/bytecode.md).
+`zscript` is an inspection tool for developers; a mod changes the texts of the scripts through text tables ([text tables](../base/text-forms.md)). `strings` and `replace` read and write volumes with the converter library's `games/x1/convert/x1_script_volume.cpp`, which the text hooks of mods use too. The script machine is described in [The script machine](../x1/script-machine.md) and the decoder in [Script bytecode and script inspection](../base/bytecode.md).
 
 ### zmodel and zview
 
@@ -219,7 +217,7 @@ What each run of a sweep looks like and how its outcome is decided is described 
 
 ### Translation scripts
 
-`tools/translation/x1_text_cells.py` lists the entries of Episode I's text tables that the game copies into fixed-size character arrays, and checks that a table's entries fit them. A translation is built as a mod by `zmod recipe` from a *translation recipe*: a text file whose lines copy files into the mod, replace strings of script files (guarded by the hash `zmod strings` prints, so that a recipe refuses other data) and draw glyphs into fonts. The files it makes are derived from the user's packs, so the resulting folder holds game data and is for the user's own machine; what a translation distributes is its recipe and the files it wrote itself. The sample in `tests/data/x1_translation_sample/`, [Modding](modding.md#translations-recipes) and [Translations](../x1/translations.md) describe the whole process.
+`tools/translation/text_cells.py` lists the entries of each game's text tables that the game copies into fixed-size character arrays (`--game x1` or `x2`), checks that a table's entries fit them, and writes `games/<game>/convert/<game>_text_cells.inc`, the sizes the text hooks of mods check; a check of every build compares that file with the game sources. `tools/translation/make_jis_table.py` writes `engine/convert/zgc_jis_table.inc`, the characters of JIS X 0208 by their EUC-JP codes, which the text tables use to show the games' text as UTF-8. A translation is a mod of text tables and glyph patches ([Modding](modding.md#translations), [Translations](../x1/translations.md)).
 
 ### Game code scripts
 

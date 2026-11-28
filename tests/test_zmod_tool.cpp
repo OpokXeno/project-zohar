@@ -141,8 +141,8 @@ std::vector<std::string> script_lines(const std::string &text) {
 
 /* The text of this game: the lines of data\script.bin in the table scenes/script.csv, id script:<n>.
  * The font draws no '~'. */
-int t_text_export(ZfsSystem *files, const char *const *paths, int path_count,
-                  void (*row)(void *, const ZGameTextRow *), void *user, char *error, size_t error_size) {
+int t_text_export(ZfsSystem *files, const char *const *paths, int path_count, void (*row)(void *, const ZGameTextRow *),
+                  void *user, char *error, size_t error_size) {
     (void)paths;
     (void)path_count;
     (void)error;

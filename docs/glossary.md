@@ -411,8 +411,6 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 ## R
 
-**Recipe (translation)**: See **Translation recipe**.
-
 **Reference capture suite**: The scripts under `tools/suite/` that run Episode I over fixed capture points and compare its pictures with pictures of the original taken by the user and with a regression baseline, both kept outside the repository. See [Data packs and tools](guide/data-packs-and-tools.md#the-capture-suite) and [Automated runs of Episode I](x1/automated-runs.md#the-capture-suite).
 
 **Relative mouse mode**: A window mode in which the pointer is hidden and held, and motion arrives without limit at the window's edges. The free camera's mouse look uses it. See [Window, events, time and pacing](base/platform.md#relative-mouse-mode).
@@ -533,7 +531,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Text cell**: In Episode I, a pointer or character array in a static table of the game code that the text tables fill when they are mounted, because a static initialiser cannot call a function. See [Text](x1/text.md#identifiers-and-cells).
 
-**Text table**: In Episode I, a text file under `games/x1/text`, one per unit, that holds the visible strings of the game's programs, read by identifier through `x1_text`. See [Text](x1/text.md#the-tables).
+**Text table**: (1) A text file under `games/<game>/text`, one per unit, that holds the visible strings of the game's programs, read by identifier through `x1_text` or `x2_text`. See [Text](x1/text.md#the-tables). (2) A CSV file below `text/` of a mod or an extracted tree, with the columns id, context, original and text, through which a mod changes the text a game shows. See [Text tables](base/text-forms.md).
 
 **Texture memory model**: In Episode I, the converter's model of the console's 512 KiB texture area (`TextureMemory`), into which uploads are written and from which pictures are read back in the format the drawing code asks for. See [Disc conversion](x1/conversion.md#the-texture-memory-model).
 
@@ -546,8 +544,6 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 **Time chart**: In Episode I, a timeline of camera and actor keys that an event script starts and waits on. See [Field and maps](x1/field.md#actors).
 
 **Title destination**: In Episode I, the overlay and entry that a value returned by the title screen leads to (`x1_title_destination`), including the developers' test programs. See [Start-up, the frame and code overlays](x1/start-up-and-code-overlays.md#the-control-thread-and-where-the-title-leads).
-
-**Translation recipe**: A text file of `copy`, `script` and `glyphs` lines from which `zmod recipe` builds a mod on the user's machine from the user's own data. See [Modding](guide/modding.md#translations-recipes) and [Translations](x1/translations.md#the-recipe-tool).
 
 **Twin**: A file the converter makes from a game file of the user's disc (a decoded texture set, a font, a model) in a form a modern graphics card and the scene renderer can use directly. Twins are kept in the render pack under content keys, while the game keeps reading the original file. See [Packs and the file system](base/files.md#twins), [Data packs and tools](guide/data-packs-and-tools.md#the-render-pack) and [Rendering](x1/rendering.md#twins-of-models-and-texture-sets).
 
@@ -605,6 +601,6 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 ## Z
 
-**zmod**: The modding tool of both games: it extracts the game's files with their members and editable forms, makes a mod from an edited copy (`zmod diff`), checks and packs mods and builds translations from recipes. See [Modding](guide/modding.md).
+**zmod**: The modding tool of both games: it extracts the game's files with their members and editable forms, writes the game's text as text tables, makes a mod from an edited copy (`zmod diff`), and checks and packs mods. See [Modding](guide/modding.md).
 
 **zref**: A 32-bit offset into the game memory range, 0 meaning null, stored where game code written for a 32-bit console keeps an address. See [Game memory](base/memory.md#references).

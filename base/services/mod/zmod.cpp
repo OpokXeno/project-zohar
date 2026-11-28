@@ -1092,7 +1092,7 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
     std::map<std::string, int> whole;
     std::map<std::string, std::map<int, Replacement>> members;
     std::map<std::string, std::map<std::string, std::pair<int, std::string>>> forms; /* path: name to mod, file */
-    std::vector<std::pair<int, const ModFile *>> texts;                             /* text tables, lowest mod first */
+    std::vector<std::pair<int, const ModFile *>> texts;                              /* text tables, lowest mod first */
     std::map<std::string, std::pair<int, std::string>> glyph_files; /* name below text\glyphs\: mod, file */
     std::set<std::string> changed;
     for (size_t i = 0; i < plan.files.size(); i++) {
@@ -1257,23 +1257,24 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
         results.origins = &origins;
         char error[1024] = "";
         progress("text", "", 0, list.size());
-        const int r = list.empty() ? Z_OK
-                                   : modding->text_import(
-                                         view, list.data(), static_cast<int>(list.size()),
-                                         [](void *user, const char *key, const void *data, size_t size) {
-                                             const uint8_t *p = static_cast<const uint8_t *>(data);
-                                             static_cast<Results *>(user)->files.push_back(
-                                                 {key, std::vector<uint8_t>(p, p + size)});
-                                         },
-                                         [](void *user, int row, const char *text) {
-                                             Results &results = *static_cast<Results *>(user);
-                                             if (row < 0 || static_cast<size_t>(row) >= results.origins->size())
-                                                 return;
-                                             const Origin &o = *(*results.origins)[static_cast<size_t>(row)];
-                                             results.problems.push_back(o.place + " line " + std::to_string(o.line) +
-                                                                        " is left out: " + text);
-                                         },
-                                         &results, error, sizeof(error));
+        const int r =
+            list.empty()
+                ? Z_OK
+                : modding->text_import(
+                      view, list.data(), static_cast<int>(list.size()),
+                      [](void *user, const char *key, const void *data, size_t size) {
+                          const uint8_t *p = static_cast<const uint8_t *>(data);
+                          static_cast<Results *>(user)->files.push_back({key, std::vector<uint8_t>(p, p + size)});
+                      },
+                      [](void *user, int row, const char *text) {
+                          Results &results = *static_cast<Results *>(user);
+                          if (row < 0 || static_cast<size_t>(row) >= results.origins->size())
+                              return;
+                          const Origin &o = *(*results.origins)[static_cast<size_t>(row)];
+                          results.problems.push_back(o.place + " line " + std::to_string(o.line) +
+                                                     " is left out: " + text);
+                      },
+                      &results, error, sizeof(error));
         for (const std::string &p : results.problems)
             note(p);
         if (r != Z_OK) {
@@ -1610,9 +1611,11 @@ int zmod_layer_prepare(ZmodLayerJob *job) {
     job->built = true;
     zlog_write(log_channel(), ZLOG_INFO,
                "the generated layer %s was built in %.2f s: %llu containers recomposed, %llu twins and %llu twin "
-               "paths",
+               "paths, %llu rows of text tables rewriting %llu files, %llu glyph patches",
                path.c_str(), job->seconds, static_cast<unsigned long long>(job->containers),
-               static_cast<unsigned long long>(job->twins), static_cast<unsigned long long>(job->paths));
+               static_cast<unsigned long long>(job->twins), static_cast<unsigned long long>(job->paths),
+               static_cast<unsigned long long>(job->texts), static_cast<unsigned long long>(job->text_files),
+               static_cast<unsigned long long>(job->glyph_patches));
     keep_newest(folder, path, keep);
     return Z_OK;
 }

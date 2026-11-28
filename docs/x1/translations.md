@@ -1,58 +1,76 @@
 # Translations
 
-A translation of Episode I, or any other change to what the game shows, works by mounting files over the game's data. The program's file system is a stack of mounts, and a game path resolves to the highest mount that holds it. A mod, a folder or a pack mounted above the user's converted data, replaces the game files of the same path, and nothing of the converted data is rewritten. Mods are a mechanism of the program, the same for every game ([mods](../base/mods.md)).
+A translation of Episode I, or any other change to what the game says, is a mod of text tables: CSV files that hold each text of the game beside the text the mod gives it ([text tables](../base/text-forms.md)). It may hold glyph patches for the letters the font lacks. A translation holds no file of the game: when a session builds the mod's generated layer, the program writes the texts into the user's own script volumes and font and into the program's text tables. Mods are a mechanism of the program, the same for every game ([mods](../base/mods.md)).
 
-Episode I keeps text in three places: the project's text tables (menus, system messages, names, the battle interface), the script volumes on the disc (dialogue, event messages, script menus) and the font files (the glyphs). A translation can change all three. The tools in `tools/translation` build a mod from a recipe, and the sample in `tests/data/x1_translation_sample` shows each kind of change. Its `README.txt` is the detailed guide for translators: the font layout, the encoding and every control code.
+Episode I keeps its text in the project's text tables (menus, system messages, the battle interface and its names), in the script volumes on the disc (dialogue, event messages, the menus scripts open) and in the fonts (the glyphs). The sample in `tests/data/x1_translation_sample` shows each kind of change; its `README.txt` is the detailed guide for translators: the font layout, the encoding and every control code.
 
 [← Back to the index](README.md)
 
-## The mod mount
+## The text tables of Episode I
 
-From the highest down, a session of Episode I mounts:
+`zmod extract --game x1` writes them into `text/` of the extracted folder ([modding](../guide/modding.md#text)). On the English release there are 491 tables of 12,268 rows:
 
-1. the generated layer of the mods, when the mods change files with twins
-2. the mods, the last of the active list on top and `--mod` ones above it
-3. the render pack (`render.zpk`), which holds the twins: counterparts of game files that the converter decoded ahead of time into a form ready to draw, such as the glyph sheets of a font
-4. the main pack (`main.zpk`), the files of the user's disc
-5. the project data pack beside the program (`x1.project.zpk`), the text tables (see [Text](text.md))
-
-The render pack and the main pack hold different paths, so their order does not matter.
-
-A translation is a mod: a folder or a pack with a manifest `mod.toml` (its id, name, version and the game `x1`). It lives in `mods/x1/` of the user folder, and the setting `files.mods.x1` names the active mods by their ids, separated by `,`, the first lowest; `--mod PATH` mounts one more for one run above them. A mod that does not exist, has no sound manifest, is a mod of the other game or is a damaged pack is logged and left out, and the game runs without it. A mounted mod is logged with its number of files. The launcher passes its own `--mod` arguments on to the game it starts. See [Mods](../base/mods.md) for the whole.
-
-A folder holds one folder per kind of file ([the layout of a mod](../base/mods.md#the-layout-of-a-mod)), and each `\` of a game path is a folder on disk. The text table `text\ov01.en.txt` is the file `text/ov01.en.txt` of the folder, the script volume `data\scene\ST0210.evt` the file `files/data/scene/ST0210.evt`, and the twin path entry `twin:data\font1.tex`, the name under which the render pack finds the twin of a font, the file `files/twin/data/font1.tex`. Names compare with their exact case. `zpack override <out.zpk> <folder>` packs a folder into one pack, which mounts like the folder.
-
-## What a mod can change
-
-| Kind | How it is made | How the game reads it |
+| Table | What it holds | Rows |
 | --- | --- | --- |
-| Text tables | A file `text\<unit>.en.txt` in the table's form, holding only the entries it changes | `x1_text_mount` reads every mounted file of that path, lowest first, and each entry replaces the entry of the same key. Entries whose printf conversions differ from the program's are refused. See [Text](text.md) |
-| Script text | A whole script volume (`data\scene\STnnnn.evt` and the others), made by a recipe's `script` line from the user's own pack | The game's file layer reads the mod's volume in place of the disc's |
-| Glyphs | The font file, its twin and the twin path entry, made by a recipe's `glyphs` line from the user's own font | The font code takes the width table from the font file and the glyphs from the twin (`games/x1/port/x1_font.c`) |
-| Any other file | A file of the same game path | Read in place of the disc's file |
+| `scenes/<volume>.csv` | The texts the script of a scene shows, one table per script volume: `data\scene\STnnnn.evt` of the field places (`scenes/ST0210.csv`), `data\scene\SCEnnnnn.evt` of the story events. Id `<class>:<constant>` | 9,615 in 483 tables |
+| `scripts/system.csv` | The texts the library scripts show (`data\system.evt`; `data\base.evt` shows none) | 1 |
+| `menus.csv` | The main program (`text\main.en.txt`): menus, the save screen, field messages | 685 |
+| `battle.csv` | Code overlay 1 (`text\ov01.en.txt`): ether, technique and enemy names, battle messages | 1,254 |
+| `title-and-terminal.csv` | Code overlay 2 (`text\ov02.en.txt`): the title and the terminal | 103 |
+| `card-game.csv` | Code overlay 10: the card game | 416 |
+| `casino.csv` | Code overlay 11: the casino and its picture viewer | 69 |
+| `agws-game.csv` | Code overlay 12: the A.G.W.S. battle game | 123 |
+| `sound.csv` | The sound driver | 2 |
 
-Text tables are written by the translator. Script volumes and fonts contain the game's own data, so they are made on the user's machine from the user's own converted disc and are never distributed. A translation distributes its tables, its glyph patches and a recipe, and each user builds the rest.
+The rows of a scene are the string constants its classes show, found from how the scripts use them ([the script machine](script-machine.md#the-texts-of-the-scripts-in-text-tables)); their context is the speaker of the line where the script prints a label before it. The rows of the other tables are the entries of the program's text tables ([text](text.md)), with the key of the entry as the id and the part of the program and its source file as the context. Rows of the developers' script menus, in Japanese, are among the scenes' rows: the scripts show them when the developers' tools are on.
 
-## The recipe tool
-
-`zmod recipe` builds a mod folder, and optionally a pack, from a recipe ([modding](../guide/modding.md#translations-recipes)):
+A scene's dialogue reads as the script prints it:
 
 ```text
-zmod recipe --game x1 <recipe.txt> <folder> [--pack <main.zpk>] [--zpk <out.zpk>] [--id <id>] [--name <name>]
-            [--version <version>] [--author <author>] [--clean]
+id,context,original,text
+ST0210:40,speaker's name,/[label(Allen)],/[label(Allen)]
+ST0210:60,Allen,"You want to move on to real combat? All right then, I'll transport you to your original location after the battle is over. Are you ready?","You want to move on to real combat? All right then, I'll transport you to your original location after the battle is over. Are you ready?"
 ```
 
-The folder gets a manifest `mod.toml` with the id (`translation` unless `--id` is given), the name (the recipe's file name unless `--name` is given), the version, the author and the game `x1`.
+The label is a row of its own and serves every speech of that speaker in the scene, so renaming the speaker is one row.
 
-A recipe is a text file of lines, with `#` starting a comment.
+## Tags of Episode I
 
-| Line | What it does |
+The tags of the font's control codes are those of [text tables](../base/text-forms.md#tags). Besides them:
+
+| Written | Meaning |
 | --- | --- |
-| `copy <folder>` | Copies every file below the folder (beside the recipe) into the mod as it is: text tables, whole files |
-| `script <volume> <class> <number> <hash> "<text>"` | Writes a copy of the volume with one string literal of a class replaced. The hash is the one `zmod strings` (or `zscript strings`) prints for the literal's bytes, so a recipe made for other data is refused. Several lines may change one volume |
-| `glyphs <patch.txt>` | Draws the glyphs of a patch into the user's font and writes the font file, its twin and the path entry |
+| `/[label(Name)]` | The speaker's name above the window |
+| `/[waitkey(64)]` | Wait for a button |
+| `/[clear()]`, `/[close()]` | Clear the window, close it |
+| `/[wait(n)]` | Wait n frames |
+| `/[color(0xRRGGBB)]` | The colour of the text that follows, `0x808080` neutral |
+| `/[font(...)]`, `/[code(n)]` | A font setting, the raw byte n |
+| `/[$0]` | A value the script puts in |
+| `%d`, `%s` | A number, a text the program puts in (the tables of the program) |
+| `é`, `ç`, `ä` and the other accented letters | The glyph escapes `#00` to `#3f` of the fonts' proportional block: Æ À Â Ä Á Å Ã Ç É Ê Ë È Í Î Ï Ì, Ð Ñ Œ Ó Ô Ö Ò Õ Ø Ú Û Ü Ù Ý Ÿ, æ à â ä á å ã ç é ê ë è ﬁ ﬂ í î, ï ì ñ œ ó ô ö ò õ ø ú û ü ù ý ÿ, in this order; `—` is `#86` |
+| `#` | The character # (`##` in the game's bytes) |
+| `{#b0}` | Any other glyph escape `#xx`, by its number (the free glyphs `#ae` to `#bf` a glyph patch draws among them) |
 
-The lines go through the game's modding hooks (`games/x1/convert/x1_modding.cpp`): `script_strings` and `script_replace` read and rewrite the volume with `games/x1/convert/x1_script_volume.cpp`, which `zscript` uses too, and `glyph_patch` applies the patch with `engine/convert/zgc_glyph_patch.cpp`, its `glyph escape <xx>` glyphs placed by the escape rule of this game's fonts. The tool refuses an output folder that is not empty unless `--clean` is given, and exits with 77 when the main pack is absent. `zscript` and `zconv glyphcells` are described in [Data packs and tools](../guide/data-packs-and-tools.md).
+The font draws the characters of JIS X 0208 of the rows 0xa1 to 0xcf (symbols, full-width letters and digits, kana, Greek, Cyrillic and the first level of kanji). The codes from 0xd0 on are the cells of its proportional block, which the game reaches through the escapes, so they are written as tags.
+
+## What a mod's rows may change
+
+- A text of a scene becomes a new text constant of its class, and the volume is written again. A text has 1 to 65,534 bytes and no zero byte. The console kept a field or event volume in a class image of 184,320 bytes; the program has no such limit.
+- An entry of the program's tables keeps its conversions (`%d`, `%s`, in their order), and an entry the program copies into a character array of the original's size fits it: `tools/translation/text_cells.py list` prints those entries and their sizes ([the text cell check](#the-text-cell-check)). The layer's table holds only the changed entries and lies above the project's tables, entry by entry ([text](text.md#mounting-and-reading)).
+- A row whose id the volume does not show, or a character the font cannot draw, is refused with the table and line.
+
+## What is not in the tables
+
+- The terminal's mails and keyword pages (`data\umn\*.uml`) and the guide's dialogues (`data\umn\eventNN.txt`): their text lies between the pictures of a page in a layout the project has not described well enough to rewrite. A mod replaces such a file whole, below `files/`.
+- The names of items, characters and places that the game reads from its data files (`data\endou\mapex.bin`, `data\endou\savemap.bin` and the tables of the battle data): binary records whose text cells are not described. Ether, technique and enemy names are in `battle.csv`.
+- The resource scripts of the scenes (`data\scene\*.txt`) hold commands, not text. The English release has no movie captions.
+
+## Fonts and glyphs
+
+The game has two fonts of the same layout: `data\font0.tex` draws the story events, `data\font1.tex` the fields, the menus, the title and the terminal. A glyph patch below `text/glyphs/` of a mod draws glyphs into one of them; the generated layer writes the font file, its twin under its content key and the path entry `twin:data\font1.tex` by which the font code finds the twin. A patch names a proportional glyph `glyph escape <xx>`, placed by the escape rule of this game's fonts (`games/x1/convert/x1_modding.cpp`, `engine/convert/zgc_glyph_patch.cpp`), and a text writes it `{#xx}`. The sample's `README.txt` describes the layout and `zconv glyphcells` prints cells of the user's font as the start of a patch ([data packs and tools](../guide/data-packs-and-tools.md)).
+
+The battle's command names and status values are drawn with another font, which glyph patches do not cover: there `#b0` draws another glyph.
 
 ## The interface of the program
 
@@ -60,33 +78,33 @@ The game text is only half of what a player reads. The launcher, the settings pa
 
 ## The text cell check
 
-Most texts reach the program as pointers and may have any length. Some go into character arrays of the size the game gave them (`X1_TEXT_ARRAY_CELL` in `games/x1/src`). A text may fill such an array to its last byte, and a longer one is cut at mount time with an error on the log channel `x1.text`. A translator needs to know which entries those are before writing longer texts. `tools/translation/x1_text_cells.py` finds them by scanning the game sources:
+Most texts reach the program as pointers and may have any length. Some go into character arrays of the size the game gave them (`X1_TEXT_ARRAY_CELL` in `games/x1/src`): a text may fill such an array to its last byte, and a longer one is refused by the import of a mod's rows and cut at mount time with an error on the log channel `x1.text`. `tools/translation/text_cells.py` finds them by scanning the game sources:
 
 | Command | What it prints |
 | --- | --- |
-| `x1_text_cells.py list` | Every table entry the program copies into an array, with the unit, the key, the array's size, the file and the variable |
-| `x1_text_cells.py check <table.en.txt>...` | The entries of the given tables that do not fit. Exit status 1 when one does not |
+| `text_cells.py list` | Every table entry the program copies into an array, with the unit, the key, the array's size, the file and the variable |
+| `text_cells.py check <table.en.txt>...` | The entries of the given tables of the program's form that do not fit. Exit status 1 when one does not |
+| `text_cells.py inc` | Writes `games/x1/convert/x1_text_cells.inc`, the sizes the import checks; a check of every build compares it with the sources |
 
-The unit of a table is the start of its file name (`ov01.en.txt` is the unit `ov01`). The tool runs from the root of the repository.
+The unit of a table is the start of its file name (`ov01.en.txt` is the unit `ov01`). The tool runs from the root of the repository; `--game x2` does the same for Episode II.
 
 ## The sample
 
-`tests/data/x1_translation_sample` is a translation made entirely by the project, small enough to read in full:
+`tests/data/x1_translation_sample` is a translation made entirely by the project, small enough to read in full. Its `mod` folder is the mod:
 
 | File | What it changes |
 | --- | --- |
-| `override/text/ov01.en.txt` | One entry: the name of the first battle command |
-| `recipe.txt` | Copies the folder `override`, replaces one dialogue line of the tutorial field (class `ST0210`, string literal 49) with a test line that ends with three test glyphs, and draws the glyph patch |
-| `glyphs.txt` | A test glyph on the escape `#b0` of `data\font1.tex`, a glyph the game's font leaves empty. An escape `#xx` in a text selects a glyph by its number in the font's wide mode. The sample's `README.txt` explains the form |
+| `mod/mod.toml` | The manifest |
+| `mod/text/battle.csv` | One row: the name of the first battle command, `Knuckle`, becomes `Test Punch` |
+| `mod/text/scenes/ST0210.csv` | One row: a dialogue line of the tutorial field (`ST0210:49`) becomes a test line that ends with three test glyphs `{#b0}` |
+| `mod/text/glyphs/font1.txt` | A test glyph on the escape `#b0` of `data\font1.tex`, a glyph the game's font leaves empty |
 
 ## Limits
 
-- Table overrides apply to the language `en` only, the one the program reads.
-- The battle's command names and status values are drawn with another font, which the glyph tools do not cover. An escape such as `#b0` there draws another glyph.
-- Other text files of the game (the terminal's mails, pages, dialogues and lists) can be replaced whole like any file. The sample does not change them.
-- Up to 8 files of one table path are read. When more are mounted, the lowest are not read, and a warning says so.
+- The program reads only the language `en` of the program's text tables. A translation replaces the English texts.
+- Up to 8 files of one table path of the program are read, the layer's among them.
 - The English labels of the developer tools are compiled into the program. A translation cannot change them.
 
 ## How it is checked
 
-Two checks use the sample and the user's converted main pack. The first builds the sample's mod folder and pack. The second mounts each over the user's data and checks that exactly the changed text, dialogue line and glyph differ from the data below, and that the main pack is untouched. Both skip without the user's data. See [Automated checks](../guide/checks.md).
+`test_text_forms` exports and imports every text of the user's pack ([text tables](../base/text-forms.md#how-it-is-checked)). `test_x1_translation` mounts the sample folder and its pack (`zmod pack`) over the user's data with the generated layer they give, and checks that the layer took two rows and the glyph patch, that exactly the changed menu text, dialogue line and glyph differ from the data below, and that the main pack is untouched. A step run with a mod of this kind shows the edited texts in the tutorial field and in a battle (`out/x1/shots/text-csv/`). Both tests skip without the user's data. See [Automated checks](../guide/checks.md).

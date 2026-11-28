@@ -162,22 +162,13 @@ The developers' own script debug menu (`x1_SCRIPT_debugMenu` in `script.c`, with
 
 The full list is in [automated runs of Episode I](automated-runs.md).
 
-## Listings of the classes
+## The texts of the scripts in text tables
 
-A mod edits a scene's script through listings of its classes ([script listings](../base/script-forms.md)). `export_forms` of Episode I's modding hooks (`games/x1/convert/x1_script_forms.cpp`) writes one listing per entry of a script volume, `<volume>.edit/<class>.txt`, named by the entry's group and name without `.class` (`data/system.evt.edit/xeno/plan/Base.txt`, `data/scene/ST2510.evt.edit/ST2510$Player.txt`), which is the name of the class it holds. `import_forms` assembles the listings a mod has for a volume, puts each class back in the place of its entry and writes the volume again in the layout of the game's volumes (`x1_script_volume.h`, `relayout`): an unedited listing gives the volume byte for byte. A listing whose name is no entry of the volume is refused: a volume gets no new classes, while a class gets new methods, fields and instructions.
+A mod changes what a scene says through its text table, `text/scenes/<volume>.csv` ([text tables](../base/text-forms.md), [translations](translations.md)). The rows are the string constants of the volume's classes that the game shows. Which those are is found from how the scripts use them (`games/x1/convert/x1_text_forms.cpp`): a graph of where references flow through the code of every method of the library volumes and of the scene's volume, from string constants through locals, parameters, results, fields, arrays and their elements and the StringBuffer that joins texts, to the arguments of the natives that draw text: `Window.print(String)`, `Window.print(String[], int)`, `Menu.addItem(String)` and `Menu.addQuery` with one text or an array. A call of a method reaches the method its owner or a super class declares and those of the classes below the owner. A constant that reaches one of those arguments is shown; names of files, motions and methods, and the debug output of `System.println`, are not. A constant the code never reads (an array of speeches stored in a field that no method loads) is not shown either. The methods of the developers' capture tool of the event scenes (`Capture_...`) are left out.
 
-The listings use the dialect of the game's machine:
+The id of a row is `<class>:<constant>`. Its context is the speaker of the last `/[label(Name)]` the method printed before it, until a `/[close()]`, or the class and method. A constant that holds only window tags (`/[waitkey(64)]/[close()]`) and spaces is no row; a label is one, with the context "speaker's name". An edited text becomes a new text constant at the end of its class's pool and its string constant points to it (`replace_literals` in `x1_script_volume.h`); the volume is written again in the layout of the game's volumes.
 
-- The texts of the pool end with a zero byte that their length counts. The listing shows a text without it; the two texts of the game's volumes stored without one are written `raw "..."`.
-- `sipush` shows the value the machine pushes, 0 to 65535: the machine does not extend the operand's sign.
-- An instruction the machine does not run (the 64-bit and double instructions, `athrow`, the monitors, `multianewarray`, `i2b`) is refused, except in a method that says `.allow unrun`. Two classes of the game hold double comparisons, in `ST1480$Mapunits` (in the volumes `ST1480.evt` and `ST1489.evt`); their listings carry the line, and the machine steps over those bytes as it always did.
-- `wide`, `jsr` and `ret` are refused: the game's classes have none, and the machine does not widen.
-
-The method and field references of an assembled class are checked against the classes the machine finds while the scene runs: those of the two library volumes `data\system.evt` and `data\base.evt` (read through the files the mods make), those of the volume itself, and the class's own new members. A call of a method no class of the chain from the owner up through its super classes declares is refused with the line.
-
-A step run shows an edited listing at work: the test `test_script_forms` adds a method to the stage class of the place `cf2510` that waits 60 frames and shows one of the stage's messages, starts it in a new thread at the end of `init`, and edits the message's text ([script listings](../base/script-forms.md#how-it-is-checked)).
-
-`tools/zscript` stays a reader for developers: its listings print positions and constant numbers for reading beside the debugger, and its `replace` command, the work of a recipe's `script` line, changes one string constant for every instruction that loads it and keeps the constant numbers that a recipe names. Neither is a job for the assembler, which builds the class from the listing's values.
+`tools/zscript` stays a reader for developers: its listings print positions and constant numbers for reading beside the debugger, and its `replace` command changes one string constant.
 
 ## Where the code is
 
@@ -188,7 +179,7 @@ A step run shows an edited listing at work: the test `test_script_forms` adds a 
 | `games/x1/src/main/runtime.c` | The native table and the general natives |
 | `games/x1/port/x1_script_mem.c`, `x1_script_peers.c` | Memory, guards, handles |
 | `games/x1/port/x1_script_debug.c` | Debugger and the registration with the base's script panels |
-| `games/x1/convert/x1_script_forms.cpp`, `engine/convert/zgc_class_text.cpp` | The listings of the classes for mods, and their assembler |
+| `games/x1/convert/x1_text_forms.cpp`, `x1_script_volume.cpp` | The texts the scripts show, as text tables for mods |
 
 ## How it is checked
 

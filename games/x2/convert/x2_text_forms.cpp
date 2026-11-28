@@ -1,6 +1,9 @@
 /* Episode II's text for mods: see x2_text_forms.h. */
 #include "x2_text_forms.h"
 
+#include "x2_convert.h"
+
+#include "engine/zgc_font_twin.h"
 #include "engine/zgc_game_text.h"
 #include "engine/zgc_text_table.h"
 
@@ -20,11 +23,38 @@ namespace {
 /* ---- The font ---- */
 
 /* The operand bytes of the font's control codes (xglFontGetSPcodeSize). */
-const uint8_t kControlSizes[32] = {0, 1, 1, 1, 1, 1, 3, 0, 255, 0, 0, 0, 3, 1, 5, 3,
-                                   5, 6, 2, 2, 0, 255, 4, 7, 1, 1, 0, 1, 0, 0, 0, 0};
+const uint8_t kControlSizes[32] = {0, 1, 1, 1, 1, 1,   3, 0, 255, 0, 0, 0, 3, 1, 5, 3,
+                                   5, 6, 2, 2, 0, 255, 4, 7, 1,   1, 0, 1, 0, 0, 0, 0};
 const uint8_t kPositionSizes[8] = {2, 2, 3, 2, 2, 0, 0, 0};
 
-const zgc::GameTextFont &font() {
+/* The characters of Windows code page 1252 from 0x80 to 0x9f, 0 where it has none. */
+const uint32_t kCp1252[32] = {0x20AC, 0,      0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
+                              0x2039, 0x0152, 0,      0x017D, 0,      0,      0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
+                              0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0,      0x017E, 0x0178};
+
+uint32_t latin(uint32_t byte) {
+    return byte < 0xA0 ? (kCp1252[byte - 0x80] ? kCp1252[byte - 0x80] : zgc::kNoGlyph) : byte;
+}
+
+/* The glyphs of the English release's fonts: the rows of the kana hold Latin letters. The font code
+ * draws a code of the hiragana row with proportional glyph low + 31 and one of the katakana row
+ * with low + 127 (x2_xglFontGetGlyphIndex). Glyphs 192 to 196 are a, e and e with accents, A with
+ * a diaeresis and the registered sign, glyphs 197 to 255 are empty, and glyphs 256 to 381 are the
+ * characters 0x80 to 0xfd of code page 1252. */
+uint32_t english_glyph(uint8_t high, uint8_t low) {
+    if (high == 0xA4) {
+        const uint32_t glyph = low + 31u;
+        static const uint32_t kAccents[5] = {0x00E4, 0x00E9, 0x00EA, 0x00C4, 0x00AE};
+        if (glyph >= 192 && glyph <= 196)
+            return kAccents[glyph - 192];
+        return glyph >= 256 ? latin(0x80 + glyph - 256) : zgc::kNoGlyph;
+    }
+    if (high == 0xA5)
+        return latin(0x80 + low + 127u - 256);
+    return zgc::kJisGlyph;
+}
+
+const zgc::GameTextFont &jis_font() {
     static const zgc::GameTextFont f = [] {
         zgc::GameTextFont made;
         made.control_sizes = kControlSizes;
@@ -32,6 +62,22 @@ const zgc::GameTextFont &font() {
         return made;
     }();
     return f;
+}
+
+const zgc::GameTextFont &english_font() {
+    static const zgc::GameTextFont f = [] {
+        zgc::GameTextFont made = jis_font();
+        made.glyph_char = english_glyph;
+        return made;
+    }();
+    return f;
+}
+
+/* The fonts of the data of the export or import running on this thread (fonts_of). */
+thread_local const zgc::GameTextFont *current_font = nullptr;
+
+const zgc::GameTextFont &font() {
+    return current_font ? *current_font : english_font();
 }
 
 std::string lower_text(std::string text) {
@@ -147,7 +193,14 @@ bool read_library(const std::vector<uint8_t> &d, Library &library, std::string &
 const int kOpLength[] = {1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 1, 1, 1, 3, 3, 3, 1, 3, 1, 1, 3, 1,
                          1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1};
 const int kOpCount = static_cast<int>(sizeof(kOpLength) / sizeof(kOpLength[0]));
-enum : int { OP_PUSH = 0x03, OP_PUSH4 = 0x04, OP_PUSH6 = 0x06, OP_CALL_NATIVE = 0x15, OP_SWITCH = 0x25, OP_PUSH_0 = 0x26 };
+enum : int {
+    OP_PUSH = 0x03,
+    OP_PUSH4 = 0x04,
+    OP_PUSH6 = 0x06,
+    OP_CALL_NATIVE = 0x15,
+    OP_SWITCH = 0x25,
+    OP_PUSH_0 = 0x26
+};
 const uint32_t kKeyTagMask = 0xF00000, kKeyTagEntry = 0x200000;
 
 /* The engine calls whose arguments name a file, an effect, a motion or a part: an entry passed
@@ -157,8 +210,8 @@ struct NameArgument {
     int argument;
 };
 const NameArgument kNameArguments[] = {
-    {"setNumber", 3}, {"mpeg2", 1},  {"adx", 1},       {"adxload", 1},   {"bgm", 1},       {"ldMt", 3},
-    {"ldMpDev", 2},   {"ldMnt", 1},  {"ldSnd", 1},     {"streamPlay", 0}, {"partsHide", 2}, {"partsShow", 2},
+    {"setNumber", 3},        {"mpeg2", 1}, {"adx", 1},   {"adxload", 1},    {"bgm", 1},       {"ldMt", 3},
+    {"ldMpDev", 2},          {"ldMnt", 1}, {"ldSnd", 1}, {"streamPlay", 0}, {"partsHide", 2}, {"partsShow", 2},
     {"setKowaremonoAll", 3},
 };
 
@@ -252,7 +305,8 @@ bool entry_uses(const std::vector<uint8_t> &d, const Library &library, std::vect
         for (int a = count; a >= 1 && simple; a--) {
             const size_t value = k - 1 - 2 * static_cast<size_t>(count - a + 1);
             int32_t type = 0;
-            simple = constant(value + 1, type) && (constant(value, type) || list[value].op == 0x08 || list[value].op == 0x09);
+            simple = constant(value + 1, type) &&
+                     (constant(value, type) || list[value].op == 0x08 || list[value].op == 0x09);
             args[static_cast<size_t>(a)] = entry_of(value);
         }
         if (!simple)
@@ -473,6 +527,32 @@ void emit(void (*row)(void *, const ZGameTextRow *), void *user, const std::stri
     row(user, &r);
 }
 
+/* The fonts of the data: those of the English release (english_glyph) when font1.us has them, else
+ * JIS X 0208 as the Japanese release draws it. */
+const zgc::GameTextFont &fonts_of(ZfsSystem *files) {
+    std::vector<uint8_t> data;
+    std::vector<uint8_t> sheets[zgc::kFontSheetCount];
+    std::string why;
+    if (!read_file(files, "font1.us", data) ||
+        !zgc::decode_font_sheets(kFontLayout, data.data(), data.size(), sheets, why))
+        return english_font();
+    auto glyph = [&](uint32_t index) {
+        const uint32_t cell = kFontLayout.first_proportional_cell + index;
+        const uint32_t per_sheet = zgc::kFontCellsPerRow * zgc::kFontCellRows;
+        const std::vector<uint8_t> &sheet = sheets[cell / per_sheet];
+        const uint32_t x0 = cell % zgc::kFontCellsPerRow * zgc::kFontCellWidth,
+                       y0 = cell % per_sheet / zgc::kFontCellsPerRow * zgc::kFontCellHeight;
+        std::vector<uint8_t> pixels;
+        for (uint32_t y = 0; y < zgc::kFontCellHeight; y++)
+            for (uint32_t x = 0; x < zgc::kFontCellWidth; x++)
+                pixels.push_back(sheet[(y0 + y) * zgc::kFontSheetWidth + x0 + x]);
+        return pixels;
+    };
+    /* The English fonts hold the same mark in every slot they leave free (197 and 198 among them),
+     * the Japanese ones two kana there. */
+    return glyph(193) != glyph(197) && glyph(197) == glyph(198) ? english_font() : jis_font();
+}
+
 std::string stem(const std::string &table) {
     const size_t slash = table.rfind('/');
     return table.substr(slash + 1, table.size() - slash - 5);
@@ -491,6 +571,7 @@ int text_export(ZfsSystem *files, const char *const *paths, int path_count,
         if (paths[i])
             sorted.push_back(paths[i]);
     std::sort(sorted.begin(), sorted.end());
+    current_font = &fonts_of(files);
     int count = 0;
     for (const std::string &path : sorted) {
         LibraryPlace place;
@@ -549,6 +630,7 @@ int text_import(ZfsSystem *files, const ZGameTextRow *rows, int count,
         if (problem)
             problem(user, index, why.c_str());
     };
+    current_font = &fonts_of(files);
     std::map<std::string, std::vector<int>> by_table;
     for (int i = 0; i < count; i++) {
         if (!rows[i].file || !rows[i].id || !rows[i].text) {
@@ -651,8 +733,9 @@ int text_import(ZfsSystem *files, const ZGameTextRow *rows, int count,
         std::string why;
         if (path.empty() || !read_file(files, path, data) || !read_library(data, library, why)) {
             for (int i : table.second)
-                refuse(i, path.empty() ? "the game has no text table " + name
-                                       : why.empty() ? "the game has no library " + path : path + ": " + why);
+                refuse(i, path.empty()  ? "the game has no text table " + name
+                          : why.empty() ? "the game has no library " + path
+                                        : path + ": " + why);
             continue;
         }
         LibraryPlace place;

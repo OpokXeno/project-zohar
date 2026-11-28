@@ -193,9 +193,9 @@ int zmod_mount(ZfsSystem *files, const ZmodList *list, int log_channel);
 /* ---- Conflicts ---- */
 
 enum {
-    ZMOD_CONFLICT_FILE = 0,           /* two mods hold the same file */
-    ZMOD_CONFLICT_MEMBER = 1,         /* two mods replace the same member of a container */
-    ZMOD_CONFLICT_IMAGE = 2,          /* two mods replace the same picture of a twin (<path>\NN.png) */
+    ZMOD_CONFLICT_FILE = 0,            /* two mods hold the same file */
+    ZMOD_CONFLICT_MEMBER = 1,          /* two mods replace the same member of a container */
+    ZMOD_CONFLICT_IMAGE = 2,           /* two mods replace the same picture of a twin (<path>\NN.png) */
     ZMOD_CONFLICT_FILE_AND_MEMBER = 3, /* one mod holds a whole container, another a member of it */
     ZMOD_CONFLICT_TEXT = 4             /* two mods change the same row of a text table */
 };
@@ -235,14 +235,14 @@ typedef struct ZmodLayerJob {
     void (*note)(void *user, const char *text);
     void *user;
     /* Filled by zmod_layer_prepare. */
-    bool needed;           /* the mods change containers, forms, text or files with twins: the layer is mounted */
-    bool built;            /* built by this call, not found in the cache folder */
-    char path[1024];       /* the layer, when needed */
-    uint8_t identity[16];  /* what the layer was built from: the mods and the game's packs */
-    uint64_t containers;   /* containers recomposed from members */
-    uint64_t forms;        /* paths whose editable forms were imported (ZGameModding.import_forms) */
-    uint64_t texts;        /* rows of text tables that change a text of the game */
-    uint64_t text_files;   /* the files and tables the rows rewrote */
+    bool needed;          /* the mods change containers, forms, text or files with twins: the layer is mounted */
+    bool built;           /* built by this call, not found in the cache folder */
+    char path[1024];      /* the layer, when needed */
+    uint8_t identity[16]; /* what the layer was built from: the mods and the game's packs */
+    uint64_t containers;  /* containers recomposed from members */
+    uint64_t forms;       /* paths whose editable forms were imported (ZGameModding.import_forms) */
+    uint64_t texts;       /* rows of text tables that change a text of the game */
+    uint64_t text_files;  /* the files and tables the rows rewrote */
     uint64_t glyph_patches;
     uint64_t twins, paths; /* twins and twin path entries written */
     double seconds;        /* the time the build took */

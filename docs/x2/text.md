@@ -62,7 +62,7 @@ The game's C sources contain no visible text. The tool `tools/port/text_pass.py`
 
 ## Text outside the tables
 
-- **Script text.** Dialogue and the texts of message windows are entries of the SBL library that a place links behind its script, in the language of the caption setting ([the script machine](script-machine.md), [files and resources](files-and-resources.md#the-places-script-and-its-library)). A script passes the key of an entry to a call of the `talk` group, `x2_vmKeyedEntryGet` finds the string in the library, and `x2_msgWindowSetScriptText` puts it in the message window.
+- **Script text.** Dialogue and the texts of message windows are entries of the SBL library that a place links behind its script, in the language of the caption setting ([the script machine](script-machine.md), [files and resources](files-and-resources.md#the-places-script-and-its-library)). A mod changes them through text tables ([text tables](#text-tables)). A script passes the key of an entry to a call of the `talk` group, `x2_vmKeyedEntryGet` finds the string in the library, and `x2_msgWindowSetScriptText` puts it in the message window.
 - **Movie captions.** A story movie's captions are a text file in the movie folder under the language code, read when the movie starts ([movies](movies.md)).
 - **The original's debug text.** The font has a debug print that the retail build masks off. The setting `game.x2.debug.menus` or the game argument `debug=1` switches it on through `x2_xglFontDebugPrintEnable`, and the developers' test programs write with it ([debug tools](debug-tools.md)). The debug text is not in the tables.
 - **Interface strings.** The module's panels, actions and detectors take their text from the base's interface strings, with keys that start with `x2.` (for example `x2.debug.where.sentence`). The English text is in `app/lang/en.toml`, which the build puts into the program, and a language file such as `app/lang/es.toml` translates it ([interface strings](../base/strings.md)).
@@ -73,11 +73,41 @@ The tables hold bytes in the game's encoding, and the game draws them with its o
 
 ### Glyph patches
 
-A translation draws new glyphs into a font with a glyph patch, the text file that `zmod recipe` applies with its `glyphs` line ([modding](../guide/modding.md#translations-recipes)), in the same form as Episode I's ([translations of Episode I](../x1/translations.md)). The modding hook `glyph_patch` of `games/x2/convert/x2_modding.cpp` applies it with the shared code of `engine/convert/zgc_glyph_patch.cpp` and the layout of this game's font files, `font0.us` and `font1.us` (`kFontLayout`): 384 width entries, the proportional glyphs from cell 576 (cell row 18 of the first sheet).
+A translation draws new glyphs into a font with a glyph patch, a text file below `text/glyphs/` of its mod, which the generated layer applies ([text tables](../base/text-forms.md#glyph-patches)), in the same form as Episode I's ([translations of Episode I](../x1/translations.md#fonts-and-glyphs)). The modding hook `glyph_patch` of `games/x2/convert/x2_modding.cpp` applies it with the shared code of `engine/convert/zgc_glyph_patch.cpp` and the layout of this game's font files, `font0.us` and `font1.us` (`kFontLayout`): 384 width entries, the proportional glyphs from cell 576 (cell row 18 of the first sheet).
 
 A proportional glyph is named `glyph proportional <index>`, the index in hexadecimal below 0x180: the number the font code gives the character (`x2_xglFontGetGlyphIndex`), whose width entry the font code reads at that same index (`x2_xglFontGetProportionalSize`) and whose cell is 576 plus the index. `glyph cell <n>` names any cell, without a width entry. The hook writes the font file, its twin under its content key and the entry `twin:<font>` by which the font code finds the twin.
 
-The strings of the scripts are not changed by the tools: the texts of a place's message windows lie in the keyed entries of the place's script library ([the script machine](script-machine.md#images-and-libraries)), and the layout of the text inside an entry is not described well enough to rewrite one. The hook `script_replace` is null, and `zmod` says so.
+
+## Text tables
+
+A mod changes the text of Episode II through text tables ([text tables](../base/text-forms.md)), which `zmod extract --game x2` writes into `text/` (`games/x2/convert/x2_text_forms.cpp`). On the English release there are 448 tables of 10,183 rows:
+
+| Table | What it holds | Rows |
+| --- | --- | --- |
+| `scenes/<place>.csv` | The texts of a place's message library, `cf\en\scNNNN.sbl` (`scenes/sc1010.csv`): dialogue, messages, cut-scene lines, menu items. Id `<place>:<entry>` | 6,660 in 288 tables |
+| `battles/<map>.csv` | The texts of a battle's library, `model\map\en\E2_xxx.sbl`: the names and messages a battle's script shows | 1,828 in 113 tables |
+| `captions/<movie>.csv` | The captions of a story movie, `movie\en\<movie>.txt`. Id `<movie>:<n>`, the n-th caption line from 1; the context is its time | 1,499 in 45 tables |
+| `menus.csv` | The main program's table (`text\main.en.txt`) | 162 |
+| `title.csv` | Code overlay 2's table (`text\ov02.en.txt`) | 34 |
+
+The rows of a library are its entries except the names its script passes to engine calls that take names, found from the image beside the library ([the script machine](script-machine.md#the-texts-of-the-libraries-in-text-tables)). An edited library is written again whole; a caption file keeps every line but the texts the rows change.
+
+Besides the tags of the fonts' control codes ([text tables](../base/text-forms.md#tags)), the texts of Episode II keep their own markup as it is:
+
+| Written | Meaning |
+| --- | --- |
+| `[Name]` at the start | The speaker of a message window |
+| `$zoom13;`, `$col7AF9FB;`, `$prop1;`, `$han1;`, `$xx1,N;`, `$ay390;`, `$rubys;...$rubye;` | The font's commands: zoom, colour, proportional and half-width letters, settings, position, ruby |
+| `[base/ruby]` | Ruby in a caption |
+| `\n` | A new line in a cut-scene line (`cfe.setMes`) or a caption |
+| `%d`, `%s` | A number, a text the program puts in (the program's tables) |
+
+The English release's fonts draw Latin letters in the rows of the kana: the codes of the hiragana from 0xa4a1 to 0xa4a5 are ä, é, ê, Ä and ®, those from 0xa4e1 on and the katakana are the characters 0x80 to 0xfd of code page 1252 (À to ý, ¡, ¿, ß, ñ and the others), so a table shows "Café" and "PlayStation®2" and a translation writes these letters directly. The other kana codes draw nothing. The program reads the font `font1.us` to tell the English fonts from the Japanese ones, which draw JIS X 0208; a character the font cannot draw is refused.
+
+What is not in the tables:
+
+- The names of items, equipment, skills and characters and the help lines of the menus: the game reads them from its data files, whose layout the project has not described.
+- The resource scripts of the places (`cf\cfNNNN.txt`) hold commands, not text. The files `iwase\*.txt` (citizen profiles, quest and treasure messages, in English and Japanese) are on the disc but the game never reads them.
 
 ## Limits
 
@@ -86,4 +116,4 @@ The strings of the scripts are not changed by the tools: the texts of a place's 
 
 ## How it is checked
 
-The text pass report runs as a check on every build, and a scan confirms that the built programs hold none of the strings of the tables ([automated checks](../guide/checks.md)).
+The text pass report runs as a check on every build, and a scan confirms that the built programs hold none of the strings of the tables ([automated checks](../guide/checks.md)). `test_text_forms` exports and imports every text of the user's packs ([text tables](../base/text-forms.md#how-it-is-checked)). A step run with a mod that edits a cut-scene line of `scenes/sc8001.csv` shows it on the screen of the first place (`out/x2/shots/text-csv/`).

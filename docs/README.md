@@ -68,7 +68,7 @@ Then follow the subject at hand. Someone who wants to change the code reads [Bui
 | [Debug tools](guide/debug-tools.md) | A tour of the debug panels: panels, actions, the free camera, picking, world drawing, render views, performance, tester tools |
 | [Automated runs](guide/automated-runs.md) | Step mode, input recordings and replays, the state hash, captures, the run report |
 | [Data packs and tools](guide/data-packs-and-tools.md) | The pack kinds and the command line tools |
-| [Modding](guide/modding.md) | Extracting the game's files, editing them, making, checking, enabling and packing a mod with `zmod`, translation recipes |
+| [Modding](guide/modding.md) | Extracting the game's files, editing them, making, checking, enabling and packing a mod with `zmod`, the text tables and translations |
 | [Automated checks](guide/checks.md) | The tests, the rule checks and the scans of the release archive |
 | [Glossary](glossary.md) | Every term of the documentation, with a link to its explanation |
 
@@ -87,7 +87,7 @@ Then follow the subject at hand. Someone who wants to change the code reads [Bui
 | [Window, events, time and pacing](base/platform.md) | `zp`: the window, events, the user folders, time |
 | [The game module interface](base/game-module.md) | `zgame`: the descriptor of a game and the arguments of its run |
 | [Script bytecode and script inspection](base/bytecode.md) | `zbc`, `zscript_inspect`: reading and inspecting the games' script code |
-| [Script listings](base/script-forms.md) | The games' scripts as text that a mod edits, and their assembler |
+| [Text tables](base/text-forms.md) | The text of the games as CSV tables that a mod edits, and how they reach the game |
 | [Input](base/input.md) | `zi`: the console's pads, bindings, profiles, recordings |
 | [Audio](base/audio.md) | `za`: the voice model, mixing and output |
 | [Movies](base/video.md) | `zv`: movie decoding through the movie decoding library |

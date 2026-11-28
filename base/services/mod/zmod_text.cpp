@@ -55,7 +55,8 @@ bool zmod_is_glyph_patch(const char *key) {
     if (!key)
         return false;
     const std::string text = key;
-    return text.rfind(ZMOD_GLYPHS_PREFIX, 0) == 0 && text.find('\\', std::strlen(ZMOD_GLYPHS_PREFIX)) == std::string::npos &&
+    return text.rfind(ZMOD_GLYPHS_PREFIX, 0) == 0 &&
+           text.find('\\', std::strlen(ZMOD_GLYPHS_PREFIX)) == std::string::npos &&
            text.size() > std::strlen(ZMOD_GLYPHS_PREFIX) + 4 && lower_ends_with(text, ".txt");
 }
 
@@ -150,7 +151,8 @@ int zmod_text_parse(const void *data, size_t size, void (*row)(void *user, const
             if (fields.size() < 4 || fields[0] != "id" || fields[1] != "context" || fields[2] != "original" ||
                 fields[3] != "text") {
                 copy_text(error, error_size,
-                          "line " + std::to_string(start) + ": the first line must be " ZMOD_TEXT_HEADER ", not " + text);
+                          "line " + std::to_string(start) + ": the first line must be " ZMOD_TEXT_HEADER ", not " +
+                              text);
                 return Z_ERROR_FORMAT;
             }
             header = false;
@@ -193,8 +195,8 @@ void zmod_text_format(const ZmodTextRow *row, void (*out)(void *user, const char
     for (int f = 0; f < 4; f++) {
         const std::string text = fields[f] ? fields[f] : "";
         const bool quote = text.find_first_of(",\"\r\n") != std::string::npos ||
-                           (!text.empty() && (text.front() == ' ' || text.back() == ' ' || text.front() == '\t' ||
-                                              text.back() == '\t'));
+                           (!text.empty() &&
+                            (text.front() == ' ' || text.back() == ' ' || text.front() == '\t' || text.back() == '\t'));
         if (f)
             record += ',';
         if (!quote) {

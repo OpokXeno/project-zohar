@@ -1624,7 +1624,8 @@ int command_check(const Context &c) {
             } found = {&text_rows, &errors};
             char why[1024] = "";
             const int result = c.modding->text_import(
-                view.files, list.data(), static_cast<int>(list.size()), [](void *, const char *, const void *, size_t) {},
+                view.files, list.data(), static_cast<int>(list.size()),
+                [](void *, const char *, const void *, size_t) {},
                 [](void *user, int row, const char *text) {
                     Found &f = *static_cast<Found *>(user);
                     const CheckedRow &r = (*f.rows)[static_cast<size_t>(row)];
@@ -1646,8 +1647,9 @@ int command_check(const Context &c) {
         }
         char why[1024] = "";
         const std::string patch = (fs::path(info.path) / fs::path(g.place)).string();
-        if (c.modding->glyph_patch(view.files, patch.c_str(), [](void *, const char *, const void *, size_t) {},
-                                   nullptr, nullptr, why, sizeof(why)) != Z_OK)
+        if (c.modding->glyph_patch(
+                view.files, patch.c_str(), [](void *, const char *, const void *, size_t) {}, nullptr, nullptr, why,
+                sizeof(why)) != Z_OK)
             errors.push_back(g.place + ": " + why);
         else
             notes.push_back(g.place + ": a glyph patch");

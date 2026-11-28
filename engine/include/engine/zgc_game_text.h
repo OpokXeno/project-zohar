@@ -23,15 +23,20 @@
 
 namespace zgc {
 
+const uint32_t kNoGlyph = 0, kJisGlyph = 0xFFFFFFFFu;
+
 /* What a game's font takes. */
 struct GameTextFont {
     /* The operand bytes of each control code (bytes below 0x20), 255 for the two whose count
      * depends on the operands: 8 (a position, 1 + the sizes of the parts its flag byte names) and
      * 21 (a configuration, 1 + its first operand). */
-    const uint8_t *control_sizes = nullptr; /* 32 entries */
+    const uint8_t *control_sizes = nullptr;  /* 32 entries */
     const uint8_t *position_sizes = nullptr; /* 8 entries, the size of each part of code 8 */
     /* Whether the font draws the two-byte character high, low (both 0xa1 or more). */
     bool (*draws)(uint8_t high, uint8_t low) = nullptr;
+    /* A font whose glyphs differ from JIS X 0208 at some codes: the character the glyph of high, low
+     * shows, kNoGlyph where the font draws nothing, kJisGlyph where it draws the JIS character. */
+    uint32_t (*glyph_char)(uint8_t high, uint8_t low) = nullptr;
     /* Episode I's glyph escapes: '#' and two hexadecimal digits select glyph xx of the font's
      * proportional block, "##" is '#'. escape_chars[xx] is the Unicode character the glyph shows,
      * 0 for one written as a tag. Null for a font without escapes. */

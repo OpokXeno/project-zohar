@@ -1,7 +1,9 @@
 /* The readable form of the games' text: see zgc_game_text.h. */
 #include "engine/zgc_game_text.h"
 
+#include <cstdint>
 #include <cstdio>
+#include <mutex>
 #include <unordered_map>
 #include <vector>
 
@@ -105,12 +107,61 @@ int escape_of(const GameTextFont &font, uint32_t c) {
     return -1;
 }
 
+/* The characters of a font whose glyphs differ from JIS X 0208 at some codes, both ways. */
+struct Glyphs {
+    std::unordered_map<uint16_t, uint32_t> to_char;
+    std::unordered_map<uint32_t, uint16_t> to_code;
+};
+
+const Glyphs *glyphs_of(const GameTextFont &font) {
+    if (!font.glyph_char)
+        return nullptr;
+    static std::mutex lock;
+    static std::unordered_map<uintptr_t, Glyphs> made;
+    std::lock_guard<std::mutex> guard(lock);
+    auto at = made.find(reinterpret_cast<uintptr_t>(font.glyph_char));
+    if (at != made.end())
+        return &at->second;
+    Glyphs &g = made[reinterpret_cast<uintptr_t>(font.glyph_char)];
+    for (int high = 0xA1; high <= 0xFE; high++)
+        for (int low = 0xA1; low <= 0xFE; low++) {
+            const uint32_t c = font.glyph_char(static_cast<uint8_t>(high), static_cast<uint8_t>(low));
+            if (c == kJisGlyph)
+                continue;
+            const uint16_t code = static_cast<uint16_t>(high << 8 | low);
+            g.to_char[code] = c;
+            if (c != kNoGlyph)
+                g.to_code.emplace(c, code);
+        }
+    return &g;
+}
+
+/* The character the font draws for code: 0 for none. */
+uint32_t char_of(const GameTextFont &font, uint16_t code) {
+    if (const Glyphs *g = glyphs_of(font)) {
+        auto at = g->to_char.find(code);
+        if (at != g->to_char.end())
+            return at->second;
+    }
+    auto at = jis().to_unicode.find(code);
+    return at == jis().to_unicode.end() ? 0 : at->second;
+}
+
 /* Whether the font gives code point c by a two-byte character, which then is in code. */
 bool euc_of(const GameTextFont &font, uint32_t c, uint16_t &code) {
+    if (const Glyphs *g = glyphs_of(font)) {
+        auto own = g->to_code.find(c);
+        if (own != g->to_code.end()) {
+            code = own->second;
+            return true;
+        }
+    }
     auto at = jis().to_code.find(c);
     if (at == jis().to_code.end())
         return false;
     code = at->second;
+    if (char_of(font, code) != c)
+        return false;
     return !font.draws || font.draws(static_cast<uint8_t>(code >> 8), static_cast<uint8_t>(code));
 }
 
@@ -197,11 +248,10 @@ std::string decode_game_text(const GameTextFont &font, const std::string &bytes)
             i++;
         } else if (b >= 0xA1 && i + 1 < size && p[i + 1] >= 0xA1) {
             const uint16_t code = static_cast<uint16_t>(b << 8 | p[i + 1]);
-            auto at = jis().to_unicode.find(code);
+            const uint32_t c = char_of(font, code);
             uint16_t back = 0;
-            if (at != jis().to_unicode.end() && euc_of(font, at->second, back) && back == code &&
-                escape_of(font, at->second) < 0) {
-                put_utf8(out, at->second);
+            if (c != 0 && euc_of(font, c, back) && back == code && escape_of(font, c) < 0) {
+                put_utf8(out, c);
             } else {
                 out += '{';
                 put_hex(out, b);

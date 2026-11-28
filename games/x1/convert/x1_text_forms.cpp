@@ -25,8 +25,8 @@ namespace {
 /* ---- The font ---- */
 
 /* The operand bytes of the font's control codes (xglFontGetSPcodeSize). */
-const uint8_t kControlSizes[32] = {0, 1, 1, 1, 1, 1, 3, 0, 255, 0, 0, 0, 3, 1, 5, 3,
-                                   5, 6, 2, 2, 0, 255, 0, 7, 1, 1, 0, 1, 0, 0, 0, 0};
+const uint8_t kControlSizes[32] = {0, 1, 1, 1, 1, 1,   3, 0, 255, 0, 0, 0, 3, 1, 5, 3,
+                                   5, 6, 2, 2, 0, 255, 0, 7, 1,   1, 0, 1, 0, 0, 0, 0};
 const uint8_t kPositionSizes[8] = {2, 2, 3, 2, 2, 0, 0, 0};
 
 /* The font draws the rows 0xa1 to 0xcf of JIS X 0208; the codes from 0xd0 on are the cells of its
@@ -38,17 +38,150 @@ bool draws(uint8_t high, uint8_t low) {
 /* The characters of the glyph escapes #00 to #3f and #86 by the glyphs of the game's fonts: the
  * accented Latin letters, the ligatures fi and fl and the long dash. The other escapes are written
  * as tags. */
-const uint32_t kEscapeChars[256] = {
-    0x00C6, 0x00C0, 0x00C2, 0x00C4, 0x00C1, 0x00C5, 0x00C3, 0x00C7, 0x00C9, 0x00CA, 0x00CB, 0x00C8, 0x00CD,
-    0x00CE, 0x00CF, 0x00CC, 0x00D0, 0x00D1, 0x0152, 0x00D3, 0x00D4, 0x00D6, 0x00D2, 0x00D5, 0x00D8, 0x00DA,
-    0x00DB, 0x00DC, 0x00D9, 0x00DD, 0x0178, 0,      0x00E6, 0x00E0, 0x00E2, 0x00E4, 0x00E1, 0x00E5, 0x00E3,
-    0x00E7, 0x00E9, 0x00EA, 0x00EB, 0x00E8, 0xFB01, 0xFB02, 0x00ED, 0x00EE, 0x00EF, 0x00EC, 0x00F1, 0x0153,
-    0x00F3, 0x00F4, 0x00F6, 0x00F2, 0x00F5, 0x00F8, 0x00FA, 0x00FB, 0x00FC, 0x00F9, 0x00FD, 0x00FF,
-    /* 0x40 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    /* 0x50 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    /* 0x60 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    /* 0x70 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    /* 0x80 */ 0, 0, 0, 0, 0, 0, 0x2014, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+const uint32_t kEscapeChars[256] = {0x00C6,
+                                    0x00C0,
+                                    0x00C2,
+                                    0x00C4,
+                                    0x00C1,
+                                    0x00C5,
+                                    0x00C3,
+                                    0x00C7,
+                                    0x00C9,
+                                    0x00CA,
+                                    0x00CB,
+                                    0x00C8,
+                                    0x00CD,
+                                    0x00CE,
+                                    0x00CF,
+                                    0x00CC,
+                                    0x00D0,
+                                    0x00D1,
+                                    0x0152,
+                                    0x00D3,
+                                    0x00D4,
+                                    0x00D6,
+                                    0x00D2,
+                                    0x00D5,
+                                    0x00D8,
+                                    0x00DA,
+                                    0x00DB,
+                                    0x00DC,
+                                    0x00D9,
+                                    0x00DD,
+                                    0x0178,
+                                    0,
+                                    0x00E6,
+                                    0x00E0,
+                                    0x00E2,
+                                    0x00E4,
+                                    0x00E1,
+                                    0x00E5,
+                                    0x00E3,
+                                    0x00E7,
+                                    0x00E9,
+                                    0x00EA,
+                                    0x00EB,
+                                    0x00E8,
+                                    0xFB01,
+                                    0xFB02,
+                                    0x00ED,
+                                    0x00EE,
+                                    0x00EF,
+                                    0x00EC,
+                                    0x00F1,
+                                    0x0153,
+                                    0x00F3,
+                                    0x00F4,
+                                    0x00F6,
+                                    0x00F2,
+                                    0x00F5,
+                                    0x00F8,
+                                    0x00FA,
+                                    0x00FB,
+                                    0x00FC,
+                                    0x00F9,
+                                    0x00FD,
+                                    0x00FF,
+                                    /* 0x40 */ 0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    /* 0x50 */ 0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    /* 0x60 */ 0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    /* 0x70 */ 0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    /* 0x80 */ 0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0x2014,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0};
 
 const zgc::GameTextFont &font() {
     static const zgc::GameTextFont f = [] {
@@ -203,20 +336,19 @@ uint16_t u16(const uint8_t *p) {
 
 /* The length of the instruction at pc, 0 for one the machine does not take. */
 size_t instruction_length(const uint8_t *code, size_t length, size_t pc) {
-    static const uint8_t kLength[256] = {
-        /* 0x00 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-        /* 0x10 */ 2, 3, 2, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1,
-        /* 0x20 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-        /* 0x30 */ 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1,
-        /* 0x40 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-        /* 0x50 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-        /* 0x60 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-        /* 0x70 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-        /* 0x80 */ 1, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-        /* 0x90 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 3, 3, 3, 3, 3,
-        /* 0xa0 */ 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0, 1, 1, 1, 1,
-        /* 0xb0 */ 1, 1, 3, 3, 3, 3, 3, 3, 3, 5, 0, 3, 2, 3, 1, 1,
-        /* 0xc0 */ 3, 3, 1, 1, 0, 4, 3, 3, 5, 5, 0, 0, 0, 0, 0, 0};
+    static const uint8_t kLength[256] = {/* 0x00 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                         /* 0x10 */ 2, 3, 2, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1,
+                                         /* 0x20 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                         /* 0x30 */ 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1,
+                                         /* 0x40 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                         /* 0x50 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                         /* 0x60 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                         /* 0x70 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                         /* 0x80 */ 1, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                         /* 0x90 */ 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 3, 3, 3, 3, 3,
+                                         /* 0xa0 */ 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 0, 1, 1, 1, 1,
+                                         /* 0xb0 */ 1, 1, 3, 3, 3, 3, 3, 3, 3, 5, 0, 3, 2, 3, 1, 1,
+                                         /* 0xc0 */ 3, 3, 1, 1, 0, 4, 3, 3, 5, 5, 0, 0, 0, 0, 0, 0};
     const uint8_t op = code[pc];
     if (op == 0xAA || op == 0xAB) {
         size_t at = (pc + 4) & ~static_cast<size_t>(3);
@@ -406,16 +538,14 @@ void method_edges(Graph &graph, const script::ClassFile &cls, const script::Memb
                 break;
             }
         } else if (op >= 0x60 && op <= 0x98) {
-            static const uint8_t kPop[] = {
-                /* 0x60 */ 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4,
-                /* 0x70 */ 2, 4, 2, 4, 1, 2, 1, 2, 2, 3, 2, 3, 2, 3, 2, 4,
-                /* 0x80 */ 2, 4, 2, 4, 0, 1, 1, 1, 2, 2, 2, 1, 1, 1, 2, 2,
-                /* 0x90 */ 2, 1, 1, 1, 4, 2, 2, 4, 4};
-            static const uint8_t kPush[] = {
-                /* 0x60 */ 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2,
-                /* 0x70 */ 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2,
-                /* 0x80 */ 1, 2, 1, 2, 0, 2, 1, 2, 1, 1, 2, 1, 2, 2, 1, 2,
-                /* 0x90 */ 1, 1, 1, 1, 1, 1, 1, 1, 1};
+            static const uint8_t kPop[] = {/* 0x60 */ 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4, 2, 4,
+                                           /* 0x70 */ 2, 4, 2, 4, 1, 2, 1, 2, 2, 3, 2, 3, 2, 3, 2, 4,
+                                           /* 0x80 */ 2, 4, 2, 4, 0, 1, 1, 1, 2, 2, 2, 1, 1, 1, 2, 2,
+                                           /* 0x90 */ 2, 1, 1, 1, 4, 2, 2, 4, 4};
+            static const uint8_t kPush[] = {/* 0x60 */ 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2,
+                                            /* 0x70 */ 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2,
+                                            /* 0x80 */ 1, 2, 1, 2, 0, 2, 1, 2, 1, 1, 2, 1, 2, 2, 1, 2,
+                                            /* 0x90 */ 1, 1, 1, 1, 1, 1, 1, 1, 1};
             pops(kPop[op - 0x60]);
             push_empty(kPush[op - 0x60]);
         } else if ((op >= 0x99 && op <= 0xA7) || op == 0xC6 || op == 0xC7 || op == 0xC8) {
@@ -502,7 +632,8 @@ void method_edges(Graph &graph, const script::ClassFile &cls, const script::Memb
                         all = joined(all, args[k]);
                 const std::string string_result = ")Ljava/lang/String;";
                 if (descriptor.size() > string_result.size() &&
-                    descriptor.compare(descriptor.size() - string_result.size(), string_result.size(), string_result) == 0)
+                    descriptor.compare(descriptor.size() - string_result.size(), string_result.size(), string_result) ==
+                        0)
                     stack.push_back(all);
                 else if (sig.returns_reference)
                     push_empty(1);
@@ -584,7 +715,8 @@ struct Classes {
         by_name[name] = &cls;
         subclasses[cls.super()].push_back(name);
     }
-    const script::Member *declared(const std::string &cls, const std::string &name, const std::string &descriptor) const {
+    const script::Member *declared(const std::string &cls, const std::string &name,
+                                   const std::string &descriptor) const {
         auto at = by_name.find(cls);
         if (at == by_name.end())
             return nullptr;
@@ -595,8 +727,8 @@ struct Classes {
     }
     /* The methods a call of owner.name may run: the one found from owner up, and those of the
      * classes below owner. */
-    std::vector<std::pair<std::string, const script::Member *>> targets(const std::string &owner, const std::string &name,
-                                                                         const std::string &descriptor) const {
+    std::vector<std::pair<std::string, const script::Member *>>
+    targets(const std::string &owner, const std::string &name, const std::string &descriptor) const {
         std::vector<std::pair<std::string, const script::Member *>> out;
         for (std::string c = owner; !c.empty();) {
             if (const script::Member *m = declared(c, name, descriptor)) {
@@ -777,7 +909,9 @@ std::vector<Shown> shown_constants(const Library &library, const script::LoadedV
             continue;
         const std::string name = cls.name();
         for (const script::Member &m : cls.methods) {
-            if (!m.has_code || m.code_at + m.code_length > cls.size)
+            /* The developers' capture tool of the event scenes (Capture_SelectChr and the others), menus
+             * in Japanese that only their debug menu opens. */
+            if (!m.has_code || m.code_at + m.code_length > cls.size || m.name.rfind("Capture_", 0) == 0)
                 continue;
             const uint8_t *code = cls.bytes + m.code_at;
             std::string speaker;
@@ -829,8 +963,8 @@ bool is_script_text_volume(const std::string &path) {
     const std::string lower = lower_text(path);
     if (lower == "data\\system.evt" || lower == "data\\base.evt")
         return true;
-    return lower.rfind("data\\scene\\", 0) == 0 && lower.size() > 15 && lower.compare(lower.size() - 4, 4, ".evt") == 0 &&
-           lower.find('\\', 11) == std::string::npos;
+    return lower.rfind("data\\scene\\", 0) == 0 && lower.size() > 15 &&
+           lower.compare(lower.size() - 4, 4, ".evt") == 0 && lower.find('\\', 11) == std::string::npos;
 }
 
 std::string table_volume(const std::string &table) {
@@ -850,10 +984,13 @@ struct Unit {
 };
 
 const Unit kUnits[] = {
-    {"main", "menus.csv", "the main program"},       {"ov01", "battle.csv", "the battle"},
+    {"main", "menus.csv", "the main program"},
+    {"ov01", "battle.csv", "the battle"},
     {"ov02", "title-and-terminal.csv", "the title and the terminal"},
-    {"ov10", "card-game.csv", "the card game"},       {"ov11", "casino.csv", "the casino"},
-    {"ov12", "agws-game.csv", "the A.G.W.S. battle game"}, {"ssd", "sound.csv", "the sound driver"},
+    {"ov10", "card-game.csv", "the card game"},
+    {"ov11", "casino.csv", "the casino"},
+    {"ov12", "agws-game.csv", "the A.G.W.S. battle game"},
+    {"ssd", "sound.csv", "the sound driver"},
 };
 
 struct Cell {
