@@ -342,6 +342,7 @@ static int stream_start(void) {
 static void movie_run(void) {
     XglMovieInfo mpeg;
     char path[256];
+    int frames = 0;
 
     snprintf(path, sizeof(path), "data\\movie\\mpeg2\\%s.pss", probe.name);
     memset(&mpeg, 0, sizeof(mpeg));
@@ -352,10 +353,11 @@ static void movie_run(void) {
     }
     /* One picture per frame, as GameMpeg2Play sleeps once after each picture. */
     while (x1_xglMpeg2Play(&mpeg) == 0) {
+        frames++;
         x1_xglSleep();
     }
     x1_xglMpeg2Close(&mpeg);
-    zlog_write(log_channel(), ZLOG_INFO, "sound probe: the movie '%s' ended", path);
+    zlog_write(log_channel(), ZLOG_INFO, "sound probe: the movie '%s' ended after %d frames", path, frames);
 }
 
 /* ---- The sweep ----

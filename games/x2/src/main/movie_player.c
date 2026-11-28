@@ -310,8 +310,9 @@ static void replacement_pictures(MoviePlayerRecord *player) {
         if (movie->image != 0) {
             zr_image_update(movie->image, picture.rgba);
         }
-        /* The captions count in pictures of the game's own movies. */
-        player->frame_stamp = (int)(time * MOVIE_CAPTION_RATE_NUM / (MOVIE_CAPTION_RATE_DEN * 1000000));
+        /* The captions count in pictures of the game's own movies: the one that would start where this one does. */
+        player->frame_stamp =
+            (int)((picture.time * MOVIE_CAPTION_RATE_NUM + MOVIE_CAPTION_RATE_DEN * 500000) / (MOVIE_CAPTION_RATE_DEN * 1000000));
     }
 }
 

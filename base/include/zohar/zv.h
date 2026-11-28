@@ -18,6 +18,7 @@ typedef struct ZvPicture {
     int width, height;
     const uint8_t *rgba; /* valid until the next call on the movie */
     int64_t index;       /* 0 for the first picture */
+    int64_t time;        /* zv_picture_at: when the picture starts, in microseconds from the first; else -1 */
 } ZvPicture;
 
 typedef struct ZvOpenParams {
@@ -39,7 +40,8 @@ int zv_next_picture(ZvMovie *m, ZvPicture *out);
 /* The picture due at time, in microseconds since the movie's first picture, by the pictures' own
  * time stamps (by the stated rate when they have none). 1: a new picture, the last one whose time
  * has come. 0: the picture given before is still the one to show. -1: time has passed the end of
- * the last picture. A negative ZError below -1 on damage. The first call gives the first picture
+ * the last picture. A time stamp counts within one unit of the file's stamps (a millisecond in
+ * Matroska), so that a picture is due at the time it was made for. A negative ZError below -1 on damage. The first call gives the first picture
  * whatever the time. Pictures passed over are decoded but not converted, so a caller that asks
  * less often than the movie's rate pays only for the pictures it shows. Not for a looping movie. */
 int zv_picture_at(ZvMovie *m, int64_t time, ZvPicture *out);

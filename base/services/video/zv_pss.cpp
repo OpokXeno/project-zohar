@@ -399,6 +399,7 @@ int zv_pss_next_picture(ZvPss *m, ZvPicture *out) {
     out->height = m->height;
     out->rgba = m->current.data();
     out->index = m->index++;
+    out->time = -1;
     return 1;
 }
 

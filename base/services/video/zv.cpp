@@ -130,6 +130,7 @@ struct ZvMovie {
     bool shown = false;
     int64_t shown_time = 0, shown_end = 0;
     int64_t first_stamp = AV_NOPTS_VALUE;
+    int64_t stamp_unit = 0; /* one unit of the video stream's time stamps in microseconds */
 };
 
 namespace {
@@ -268,6 +269,7 @@ void give_picture(ZvMovie *m, const AVFrame *f, ZvPicture *out) {
     out->height = f->height;
     out->rgba = m->rgba.data();
     out->index = m->index++;
+    out->time = -1;
 }
 
 } // namespace
@@ -316,6 +318,7 @@ ZvMovie *open_source(ZvMovie *m, const ZvOpenParams *params) {
     }
     m->frame = av_frame_alloc();
     m->packet = av_packet_alloc();
+    m->stamp_unit = av_rescale_q(1, m->format->streams[m->video_stream]->time_base, AVRational{1, 1000000});
     return m;
 }
 
@@ -420,7 +423,9 @@ int zv_picture_at(ZvMovie *m, int64_t time, ZvPicture *out) {
             break;
         int64_t start = 0, length = 0;
         frame_times(m, m->ahead, m->index, &start, &length);
-        if (m->shown && start > time)
+        /* A time stamp of the file is rounded to its unit (a millisecond in Matroska): a picture is
+         * due when it starts within one unit of the time. */
+        if (m->shown && start > time + m->stamp_unit)
             break;
         /* Due: it becomes the picture shown, and the one before is passed over. */
         std::swap(m->frame, m->ahead);
@@ -439,9 +444,10 @@ int zv_picture_at(ZvMovie *m, int64_t time, ZvPicture *out) {
         out->height = m->frame->height;
         out->rgba = m->rgba.data();
         out->index = m->index - 1;
+        out->time = m->shown_time;
         return 1;
     }
-    if (m->ended && (!m->shown || time >= m->shown_end))
+    if (m->ended && (!m->shown || time + m->stamp_unit >= m->shown_end))
         return -1;
     return 0;
 }

@@ -9,6 +9,7 @@
 #include "main/sound_driver.h"
 #include "main/xgl_thread.h"
 #include "zohar/zlog.h"
+#include "zohar/zrt.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -360,7 +361,13 @@ int x2_sound_probe_run(void) {
          * set up when the probe does not run in their place: the developers' test programs set it
          * up the same way. */
         x2_GameResourceInit(x2_GameResourceArea(), GAME_RES_AREA_SIZE);
-        x2_GameMpeg2Play(probe.name);
+        {
+            const uint64_t start = zrt_clock_frame_count();
+
+            x2_GameMpeg2Play(probe.name);
+            zlog_write(log_channel(), ZLOG_INFO, "sound probe: the movie %s ended after %llu frames", probe.name,
+                       (unsigned long long)(zrt_clock_frame_count() - start));
+        }
         break;
     case PROBE_SWEEP_EFFECT: sweep_effect(); break;
     case PROBE_SWEEP_MUSIC: sweep_music(); break;

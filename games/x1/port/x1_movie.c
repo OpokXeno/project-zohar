@@ -703,8 +703,9 @@ static void draw_black(ZrFrame *frame, const X1MovieSprite *sprite, int x0, int 
  * output's resolution. */
 static void draw_replacement(const Movie *movie, const X1MovieSprite *sprite) {
     const int extend = x1_frame_picture_extend();
-    const int covers = sprite->x0 <= 0 && sprite->y0 <= 0 && sprite->x1 >= ZR_GAME_WIDTH * 16 &&
-                       sprite->y1 >= ZR_GAME_HEIGHT * 16;
+    /* Within a pixel: the original's sprites lie half a pixel off the picture's corners. */
+    const int covers = sprite->x0 <= 16 && sprite->y0 <= 16 && sprite->x1 >= (ZR_GAME_WIDTH - 1) * 16 &&
+                       sprite->y1 >= (ZR_GAME_HEIGHT - 1) * 16;
     const int opaque = sprite->blend == ZR_BLEND_NONE && !sprite->alpha_greater;
     const int whole = sprite->whole || (opaque && covers);
     ZrFrame *frame = x1_frame_current();
@@ -722,11 +723,10 @@ static void draw_replacement(const Movie *movie, const X1MovieSprite *sprite) {
     fit[2] = area[2];
     fit[3] = area[3];
     if (covers) {
+        /* The sprite's own corners, half a pixel off, widened to the wider picture. */
         if (whole) {
-            area[0] = -extend * 16;
-            area[1] = 0;
-            area[2] = (ZR_GAME_WIDTH + extend) * 16;
-            area[3] = ZR_GAME_HEIGHT * 16;
+            area[0] = sprite->x0 - extend * 16;
+            area[2] = sprite->x1 + extend * 16;
         }
         /* The original picture shows 4:3: the area's aspect is its share of that width. */
         zv_fit_picture(movie->aspect_num, movie->aspect_den, area[0], area[1], area[2], area[3],

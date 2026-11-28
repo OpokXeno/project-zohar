@@ -150,9 +150,10 @@ int main(int argc, char **argv) {
                     break;
                 ZTEST_CHECK(result == 1 || result == 0);
                 if (result == 1) {
-                    /* Matroska keeps the times in milliseconds: picture k starts at k / 60 s rounded. */
+                    /* Matroska keeps the times in milliseconds: picture k starts at k / 60 s rounded,
+                     * and counts within a millisecond. */
                     int64_t due = 0;
-                    while (due + 1 < kPictures && ((due + 1) * 1000 * 2 + kRate) / (2 * kRate) * 1000 <= time)
+                    while (due + 1 < kPictures && ((due + 1) * 1000 * 2 + kRate) / (2 * kRate) * 1000 <= time + 1000)
                         due++;
                     ZTEST_CHECK_EQ(p.rgba[0], grey_of(luma_of(due)));
                     ZTEST_CHECK(p.rgba[0] != last);

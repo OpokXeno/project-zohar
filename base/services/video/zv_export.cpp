@@ -207,6 +207,31 @@ int open_input(Export &e) {
     return Z_OK;
 }
 
+/* The display place of each picture of an MPEG-1 or MPEG-2 video stream, from the temporal
+ * reference of its picture header counted from its group's first picture. False when a packet
+ * holds no picture header. */
+bool display_places(const std::vector<AVPacket *> &packets, std::vector<int64_t> &places) {
+    int64_t group = 0, pictures = 0;
+    places.clear();
+    for (const AVPacket *p : packets) {
+        int64_t place = -1;
+        for (int i = 0; i + 5 < p->size; i++) {
+            const uint8_t *b = p->data + i;
+            if (b[0] != 0 || b[1] != 0 || b[2] != 1)
+                continue;
+            if (b[3] == 0xB8)
+                group = pictures;
+            else if (b[3] == 0x00 && place < 0)
+                place = group + ((b[4] << 2) | (b[5] >> 6));
+        }
+        if (place < 0)
+            return false;
+        places.push_back(place);
+        pictures++;
+    }
+    return true;
+}
+
 /* The video stream's packets as they are, with time stamps from 0. */
 int copy_video(Export &e) {
     AVStream *in = e.in->streams[e.in_stream];
@@ -221,23 +246,53 @@ int copy_video(Export &e) {
         return Z_ERROR_UNSUPPORTED;
     if (avformat_write_header(e.out, nullptr) < 0)
         return fail(e, Z_ERROR_UNSUPPORTED, "the file's header cannot be written");
-    int64_t start = in->start_time;
+    std::vector<AVPacket *> packets;
+    bool unstamped = false;
     while (av_read_frame(e.in, e.packet) >= 0) {
-        if (e.packet->stream_index != e.in_stream) {
-            av_packet_unref(e.packet);
-            continue;
+        if (e.packet->stream_index == e.in_stream) {
+            unstamped = unstamped || e.packet->pts == AV_NOPTS_VALUE;
+            packets.push_back(av_packet_clone(e.packet));
         }
+        av_packet_unref(e.packet);
+    }
+    struct Free {
+        std::vector<AVPacket *> &list;
+        ~Free() {
+            for (AVPacket *p : list)
+                av_packet_free(&p);
+        }
+    } free_packets{packets};
+    int64_t start = in->start_time;
+    /* The games show the pictures of their movies one after the other at the stated rate, whatever
+     * the stamps of the file say, and some of their files stamp only some pictures: every picture of
+     * an MPEG-1 or MPEG-2 stream is stamped from its display place at the stated rate, and decoded
+     * one picture before the latest it may be shown at, so that the form plays as the game plays
+     * the movie. */
+    const bool mpeg = in->codecpar->codec_id == AV_CODEC_ID_MPEG1VIDEO || in->codecpar->codec_id == AV_CODEC_ID_MPEG2VIDEO;
+    if (unstamped || mpeg) {
+        std::vector<int64_t> places;
+        const AVRational rate = in->avg_frame_rate.num ? in->avg_frame_rate : in->r_frame_rate;
+        if (!mpeg || rate.num <= 0 || !display_places(packets, places))
+            return fail(e, Z_ERROR_UNSUPPORTED, "the pictures of the movie have no time stamps");
+        const AVRational period = {rate.den, rate.num};
+        for (size_t i = 0; i < packets.size(); i++) {
+            packets[i]->pts = av_rescale_q(places[i], period, in->time_base);
+            packets[i]->dts = av_rescale_q(static_cast<int64_t>(i) - 1, period, in->time_base);
+        }
+        start = 0;
+    }
+    for (AVPacket *p : packets) {
         if (start == AV_NOPTS_VALUE)
-            start = e.packet->dts != AV_NOPTS_VALUE ? e.packet->dts : e.packet->pts;
-        if (e.packet->pts != AV_NOPTS_VALUE)
-            e.packet->pts -= start;
-        if (e.packet->dts != AV_NOPTS_VALUE)
-            e.packet->dts -= start;
-        const int64_t time = e.packet->dts != AV_NOPTS_VALUE ? av_rescale_q(e.packet->dts, in->time_base, AVRational{1, 1000000}) : 0;
-        av_packet_rescale_ts(e.packet, in->time_base, e.video->time_base);
-        e.packet->stream_index = e.video->index;
-        e.packet->pos = -1;
-        if (av_interleaved_write_frame(e.out, e.packet) < 0)
+            start = p->dts != AV_NOPTS_VALUE ? p->dts : p->pts;
+        if (p->pts != AV_NOPTS_VALUE)
+            p->pts -= start;
+        if (p->dts != AV_NOPTS_VALUE)
+            p->dts -= start;
+        const int64_t time = p->dts != AV_NOPTS_VALUE ? av_rescale_q(p->dts, in->time_base, AVRational{1, 1000000}) : 0;
+        av_packet_rescale_ts(p, in->time_base, e.video->time_base);
+        p->stream_index = e.video->index;
+        p->pos = -1;
+        if (av_interleaved_write_frame(e.out, p) < 0)
             return fail(e, Z_ERROR_IO, "a picture cannot be written");
         const int result = write_sound(e, time, false);
         if (result != Z_OK)

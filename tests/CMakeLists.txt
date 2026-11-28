@@ -101,6 +101,19 @@ zohar_test(test_zv_sfd test_zv_sfd.cpp)
 # Replacement movies with their sound, paced by their time, and the export of a movie's form.
 zohar_test(test_zv_movie_sound test_zv_movie_sound.cpp)
 set_tests_properties(test_zv_movie_sound PROPERTIES SKIP_RETURN_CODE 77)
+# The editable form of the games' movies on the user's packs, and mods made of it for the step runs
+# of check_movie_forms.cmake.
+zohar_test(test_movie_forms test_movie_forms.cpp)
+target_link_libraries(test_movie_forms PRIVATE zohar_x1_convert zohar_x2_convert)
+set_tests_properties(test_movie_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 FIXTURES_SETUP movie_forms)
+# The forms played in the movies' place, in step runs of the program with the sound written out.
+if(TARGET zohar AND TARGET zaudcmp)
+    add_test(NAME movie_forms_play COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:zohar> -DAUDCMP=$<TARGET_FILE:zaudcmp>
+             -DX1=${ZOHAR_X1_DATA_DIR} -DX2=${ZOHAR_X2_DATA_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}
+             -P ${CMAKE_CURRENT_SOURCE_DIR}/check_movie_forms.cmake)
+    set_tests_properties(movie_forms_play PROPERTIES SKIP_REGULAR_EXPRESSION "skipped: " FIXTURES_REQUIRED movie_forms
+                         RUN_SERIAL TRUE TIMEOUT 1200)
+endif()
 zohar_test(test_za test_za.cpp)
 zohar_test(test_za_groups test_za_groups.cpp)
 zohar_test(test_za_dev test_za_dev.cpp)
