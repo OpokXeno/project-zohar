@@ -28,6 +28,7 @@
 #include "zohar/zgame.h"
 #include "zohar/zlog.h"
 #include "zohar/zmod.h"
+#include "zohar/zv.h"
 
 #include <algorithm>
 #include <cmath>
@@ -222,9 +223,9 @@ void round_trip(const ZGameModding &m, ZfsSystem *files, const std::string &path
     const int n = export_forms(m, files, path, data, forms);
     if (n == 0)
         return;
-    /* A model's forms are checked by test_model_forms. */
+    /* A model's forms are checked by test_model_forms, a movie's by test_movie_forms. */
     if (n > 0 && std::any_of(forms.begin(), forms.end(), [](const auto &f) {
-            return f.first.rfind("model", 0) == 0 && contains(f.first, ".gltf");
+            return (f.first.rfind("model", 0) == 0 && contains(f.first, ".gltf")) || f.first == ZV_MOVIE_FORM;
         }))
         return;
     totals.paths++;
