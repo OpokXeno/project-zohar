@@ -776,6 +776,7 @@ struct ExtractCounts {
     uint64_t members = 0, members_kept = 0;
     uint64_t form_folders = 0, form_folders_kept = 0, pictures = 0, forms = 0;
     uint64_t pictures_verified = 0, pictures_wrong = 0; /* --verify */
+    uint64_t forms_kept = 0;
     std::vector<std::string> notes;
 };
 
@@ -906,11 +907,10 @@ bool extract_pictures(const View &view, const std::string &name, const std::vect
 /* Writes the forms the game's hook gives for a path (a file or a member) into "<path>.edit/". */
 bool extract_forms(const Context &c, const View &view, const std::string &path, const std::vector<uint8_t> &data,
                    const fs::path &root, ExtractState &state, ExtractCounts &counts) {
-    uint8_t hash[16];
-    hash128(data.data(), data.size(), hash);
-    const std::string what = "export " + path;
-    if (state.has(what, hex_text(hash, 16)))
-        return true;
+    /* The hooks are asked every time, without a record of earlier runs: a newer program can give a
+     * path forms it did not have before (another kind of form, a changed layout). A form already on
+     * disk with the same bytes is kept. */
+    (void)state;
     std::map<std::string, std::vector<uint8_t>> forms;
     std::string error;
     if (!export_forms(c, view, path, data, forms, error)) {
@@ -918,12 +918,19 @@ bool extract_forms(const Context &c, const View &view, const std::string &path, 
         return true;
     }
     for (const auto &form : forms) {
-        if (!write_disk(disk_path(root, path + ZMOD_FORMS_SUFFIX "\\" + game_path(form.first)), form.second.data(),
-                        form.second.size()))
+        const fs::path target = disk_path(root, path + ZMOD_FORMS_SUFFIX "\\" + game_path(form.first));
+        uint8_t want[16], have[16];
+        hash128(form.second.data(), form.second.size(), want);
+        std::error_code ec;
+        if (fs::is_regular_file(target, ec) && fs::file_size(target, ec) == form.second.size() &&
+            hash_disk(target, have) && std::memcmp(want, have, 16) == 0) {
+            counts.forms_kept++;
+            continue;
+        }
+        if (!write_disk(target, form.second.data(), form.second.size()))
             return false;
         counts.forms++;
     }
-    state.add(what, hex_text(hash, 16));
     return true;
 }
 
@@ -1032,13 +1039,13 @@ int command_extract(const Context &c) {
     std::printf(
         "extracted %zu game files into %s: %llu files and %llu members written (%s), %llu files and %llu "
         "containers already there; %llu form folders with %llu pictures and %llu other forms written, %llu "
-        "already there; the folder holds %s; %.1f s\n",
+        "folders of pictures and %llu other forms already there; the folder holds %s; %.1f s\n",
         chosen_paths.size(), root.string().c_str(), static_cast<unsigned long long>(counts.files),
         static_cast<unsigned long long>(counts.members), size_text(counts.bytes).c_str(),
         static_cast<unsigned long long>(counts.files_kept), static_cast<unsigned long long>(counts.members_kept),
         static_cast<unsigned long long>(counts.form_folders), static_cast<unsigned long long>(counts.pictures),
         static_cast<unsigned long long>(counts.forms), static_cast<unsigned long long>(counts.form_folders_kept),
-        size_text(total).c_str(), progress.seconds());
+        static_cast<unsigned long long>(counts.forms_kept), size_text(total).c_str(), progress.seconds());
     if (c.options.verify)
         std::printf("verified: %llu pictures give the twin's picture exactly; %llu did not and were written again\n",
                     static_cast<unsigned long long>(counts.pictures_verified),
