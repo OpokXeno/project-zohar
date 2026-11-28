@@ -1,5 +1,5 @@
 # Game modules. Each game has a converter part (used by the program and zconv) and its game code.
-add_library(zohar_x1_convert STATIC x1/convert/x1_convert.cpp x1/convert/x1_modding.cpp
+add_library(zohar_x1_convert STATIC x1/convert/x1_convert.cpp x1/convert/x1_modding.cpp x1/convert/x1_model_forms.cpp
     x1/convert/x1_texture_twin.cpp
     x1/convert/x1_lex.cpp x1/convert/x1_model_twin.cpp x1/convert/x1_script_volume.cpp
     x1/convert/x1_script_forms.cpp x1/convert/x1_sound_forms.cpp)
@@ -7,7 +7,7 @@ target_include_directories(zohar_x1_convert PUBLIC x1/convert)
 find_package(Threads REQUIRED)
 target_link_libraries(zohar_x1_convert PUBLIC zohar_base zohar_engine_convert PRIVATE zohar_warnings zohar_xxhash Threads::Threads)
 
-add_library(zohar_x2_convert STATIC x2/convert/x2_convert.cpp x2/convert/x2_modding.cpp x2/convert/x2_txy.cpp x2/convert/x2_pxy.cpp
+add_library(zohar_x2_convert STATIC x2/convert/x2_convert.cpp x2/convert/x2_modding.cpp x2/convert/x2_model_forms.cpp x2/convert/x2_txy.cpp x2/convert/x2_pxy.cpp
     x2/convert/x2_model_twin.cpp x2/convert/x2_texture_windows.cpp x2/convert/x2_effect_twin.cpp
     x2/convert/x2_script_forms.cpp x2/convert/x2_sound_forms.cpp)
 target_include_directories(zohar_x2_convert PUBLIC x2/convert)

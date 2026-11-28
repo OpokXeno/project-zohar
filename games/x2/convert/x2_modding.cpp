@@ -19,6 +19,7 @@
 #include "x2_convert.h"
 #include "x2_script_forms.h"
 #include "x2_sound_forms.h"
+#include "x2_model_forms.h"
 
 #include "engine/zgc_container.h"
 #include "engine/zgc_glyph_patch.h"
@@ -206,14 +207,14 @@ int hook_glyph_patch(ZfsSystem *files, const char *patch_path,
     return Z_OK;
 }
 
-/* The editable forms: the script images and message libraries as listings (x2_script_forms.h) and
- * sound (x2_sound_forms.h). */
+/* The editable forms: the script images and message libraries as listings (x2_script_forms.h), sound (x2_sound_forms.h)
+ * and the models as glTF (x2_model_forms.h). A container's models are the forms of its members. */
 int hook_export_forms(ZfsSystem *files, const char *path, const void *data, size_t size,
                       void (*form)(void *user, const char *name, const void *data, size_t size), void *user,
                       char *error, size_t error_size) {
     if (!path || !form)
         return Z_ERROR_INVALID_ARGUMENT;
-    if (is_script_image(data, size) || is_message_library(data, size))
+    if ((is_script_image(data, size) || is_message_library(data, size)))
         return script_export_forms(files, path, data, size, form, user, error, error_size);
     std::string why;
     const int count = sound_export_forms(
@@ -222,23 +223,57 @@ int hook_export_forms(ZfsSystem *files, const char *path, const void *data, size
             form(user, name.c_str(), bytes.data(), bytes.size());
         },
         why);
-    if (count < 0)
+    if (count < 0) {
         copy_error(error, error_size, why);
-    return count;
+        return count;
+    }
+    if (hook_is_container(path))
+        return count;
+    std::vector<zgc::FormFile> models;
+    const int result = export_model_forms(files, path, static_cast<const uint8_t *>(data), size, models, why);
+    if (result < 0) {
+        copy_error(error, error_size, why);
+        return result;
+    }
+    for (const zgc::FormFile &f : models)
+        form(user, f.name.c_str(), f.data.data(), f.data.size());
+    return count + static_cast<int>(models.size());
 }
 
 int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size_t size, const ZGameFormFile *forms,
                       int count, void (*replace)(void *user, const void *data, size_t size),
                       void (*entry)(void *user, const char *key, const void *data, size_t size), void *user,
                       char *error, size_t error_size) {
-    (void)entry;
-    if (!path || (count > 0 && !forms) || !replace)
+    if (!path || count < 0 || (count > 0 && !forms) || !replace)
         return Z_ERROR_INVALID_ARGUMENT;
-    if (is_script_image(data, size) || is_message_library(data, size))
+    if ((is_script_image(data, size) || is_message_library(data, size)))
         return script_import_forms(files, path, data, size, forms, count, replace, user, error, error_size);
-    std::vector<uint8_t> bytes;
+    /* The models first: a path whose forms hold no model file goes on to sound. */
+    std::vector<zgc::FormFile> list;
+    for (int i = 0; i < count; i++) {
+        zgc::FormFile f;
+        f.name = forms[i].name ? forms[i].name : "";
+        const uint8_t *p = static_cast<const uint8_t *>(forms[i].data);
+        f.data.assign(p, p + forms[i].size);
+        list.push_back(std::move(f));
+    }
+    ModelFormsImport imported;
     std::string why;
-    const int result = sound_import_forms(path, static_cast<const uint8_t *>(data), size, forms, count, bytes, why);
+    int result = import_model_forms(files, path, static_cast<const uint8_t *>(data), size, list, imported, why);
+    if (result == Z_OK) {
+        if (imported.replaced)
+            replace(user, imported.bytes.data(), imported.bytes.size());
+        for (const auto &e : imported.entries)
+            if (entry)
+                entry(user, e.first.c_str(), e.second.data(), e.second.size());
+        return Z_OK;
+    }
+    if (result != Z_ERROR_UNSUPPORTED) {
+        copy_error(error, error_size, why);
+        return result;
+    }
+    std::vector<uint8_t> bytes;
+    result = sound_import_forms(path, static_cast<const uint8_t *>(data), size, forms, count, bytes, why);
     if (result == Z_OK)
         replace(user, bytes.data(), bytes.size());
     else

@@ -178,6 +178,17 @@ bool chunk_list_split(const uint8_t *data, size_t size, std::vector<std::vector<
     return true;
 }
 
+bool chunk_list_offsets(const uint8_t *data, size_t size, std::vector<size_t> &offsets, std::string &error) {
+    std::vector<ChunkPiece> pieces;
+    if (!chunk_pieces(data, size, pieces, error))
+        return false;
+    offsets.clear();
+    for (const ChunkPiece &p : pieces)
+        if (p.member)
+            offsets.push_back(p.offset);
+    return true;
+}
+
 bool chunk_list_join(const uint8_t *original, size_t size, const std::vector<MemberBytes> &members,
                      std::vector<uint8_t> &out, std::string &error) {
     std::vector<ChunkPiece> pieces;

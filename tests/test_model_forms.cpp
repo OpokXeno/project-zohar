@@ -1,0 +1,706 @@
+/* The models of both games as glTF, their editable form (engine/zgc_model_gltf.h,
+ * games/x1/convert/x1_model_forms.h, games/x2/convert/x2_model_forms.h), on the user's converted data:
+ *
+ *   - every model of the packs (model files, the second models of Episode II's files, the models
+ *     inside containers and their members, the model chunks of effect files) is exported through
+ *     the game's export_forms; the unedited export imports back to the twin the game draws, byte
+ *     for byte, and gives no entries;
+ *   - the same export with every block built from the file (rebuild_all) draws the same: in each
+ *     block the same triangles with the same material, positions, texture coordinates, unit
+ *     normals, colours, normal indices and joints with their weights (face normals are computed
+ *     from the triangles and only counted);
+ *   - an edited model (the vertices of its largest block moved and a triangle added) imports to a
+ *     twin with that block's triangles and one more, and a mod with its forms gets the twin into the
+ *     generated layer, found by the lookup the game makes. The mod is left in the output folder.
+ *
+ *   test_model_forms <output folder>
+ *
+ * A game whose packs are absent is skipped; with neither, the test exits with 77. */
+#include "x1_convert.h"
+#include "x1_model_forms.h"
+#include "x2_convert.h"
+#include "x2_model_forms.h"
+
+#include "engine/zgc_json.h"
+#include "engine/zgc_model_gltf.h"
+#include "engine/zgc_model_twin.h"
+#include "ztest.h"
+#include "zohar/zfs.h"
+#include "zohar/zgame.h"
+#include "zohar/zlog.h"
+#include "zohar/zmod.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+#ifndef ZOHAR_X1_DATA_DIR
+#define ZOHAR_X1_DATA_DIR "out/x1"
+#endif
+#ifndef ZOHAR_X2_DATA_DIR
+#define ZOHAR_X2_DATA_DIR "out/x2"
+#endif
+
+namespace fs = std::filesystem;
+
+namespace {
+
+using ImportFn = std::function<int(
+    ZfsSystem *, const std::string &, const uint8_t *, size_t, const std::vector<zgc::FormFile> &, bool,
+    std::vector<std::pair<zgc::ModelTwin, zgc::ModelTwin>> &,
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> &, bool &, std::vector<uint8_t> &, std::string &)>;
+
+struct Game {
+    const char *id;
+    std::string folder;
+    std::vector<std::string> packs; /* the game's packs, render last */
+    const ZGameModding *modding;
+    ImportFn import;
+};
+
+int x1_import(ZfsSystem *files, const std::string &path, const uint8_t *data, size_t size,
+              const std::vector<zgc::FormFile> &forms, bool rebuild,
+              std::vector<std::pair<zgc::ModelTwin, zgc::ModelTwin>> &twins,
+              std::vector<std::pair<std::string, std::vector<uint8_t>>> &entries, bool &replaced,
+              std::vector<uint8_t> &bytes, std::string &error) {
+    x1::ModelFormsImport out;
+    std::vector<x1::ModelFormTwins> list;
+    const int r = x1::import_model_forms(files, path, data, size, forms, out, error, rebuild, &list);
+    for (auto &t : list)
+        twins.push_back({std::move(t.original), std::move(t.imported)});
+    entries = std::move(out.entries);
+    replaced = out.replaced;
+    bytes = std::move(out.bytes);
+    return r;
+}
+
+int x2_import(ZfsSystem *files, const std::string &path, const uint8_t *data, size_t size,
+              const std::vector<zgc::FormFile> &forms, bool rebuild,
+              std::vector<std::pair<zgc::ModelTwin, zgc::ModelTwin>> &twins,
+              std::vector<std::pair<std::string, std::vector<uint8_t>>> &entries, bool &replaced,
+              std::vector<uint8_t> &bytes, std::string &error) {
+    x2::ModelFormsImport out;
+    std::vector<x2::ModelFormTwins> list;
+    const int r = x2::import_model_forms(files, path, data, size, forms, out, error, rebuild, &list);
+    for (auto &t : list)
+        twins.push_back({std::move(t.original), std::move(t.imported)});
+    entries = std::move(out.entries);
+    replaced = out.replaced;
+    bytes = std::move(out.bytes);
+    return r;
+}
+
+void take_form(void *user, const char *name, const void *data, size_t size) {
+    zgc::FormFile f;
+    f.name = name;
+    f.data.assign(static_cast<const uint8_t *>(data), static_cast<const uint8_t *>(data) + size);
+    static_cast<std::vector<zgc::FormFile> *>(user)->push_back(std::move(f));
+}
+
+struct Members {
+    std::vector<std::vector<uint8_t>> list;
+};
+
+void take_member(void *user, int index, const void *data, size_t size) {
+    Members &m = *static_cast<Members *>(user);
+    if (static_cast<size_t>(index) >= m.list.size())
+        m.list.resize(static_cast<size_t>(index) + 1);
+    m.list[static_cast<size_t>(index)].assign(static_cast<const uint8_t *>(data),
+                                              static_cast<const uint8_t *>(data) + size);
+}
+
+bool lower_ends(const std::string &text, const char *suffix) {
+    const size_t n = std::strlen(suffix);
+    if (text.size() < n)
+        return false;
+    for (size_t i = 0; i < n; i++)
+        if (std::tolower(static_cast<unsigned char>(text[text.size() - n + i])) != suffix[i])
+            return false;
+    return true;
+}
+
+bool read_file(ZfsSystem *files, const std::string &key, std::vector<uint8_t> &data) {
+    ZfsFile *f = zfs_open(files, key.c_str());
+    if (!f)
+        return false;
+    data.resize(static_cast<size_t>(zfs_size(f)));
+    const bool ok = zfs_read(f, 0, data.data(), static_cast<int64_t>(data.size())) == Z_OK;
+    zfs_close(f);
+    return ok;
+}
+
+void write_file(const fs::path &path, const void *data, size_t size) {
+    fs::create_directories(path.parent_path());
+    std::ofstream(path, std::ios::binary).write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
+}
+
+std::string mod_file(const std::string &key) {
+    std::string path = key;
+    std::replace(path.begin(), path.end(), '\\', '/');
+    return path;
+}
+
+ZfsSystem *open_game(const Game &g) {
+    ZfsSystem *files = zfs_create(1);
+    for (const std::string &pack : g.packs)
+        if (fs::exists(g.folder + "/" + pack))
+            zfs_mount_pack(files, (g.folder + "/" + pack).c_str(), 0, nullptr);
+    zfs_set_disc(files, ZFS_DISC_ALL);
+    return files;
+}
+
+/* ---- What the renderer draws of a block ---- */
+
+struct Corner {
+    float p[3], s, t, n[3], c[4];
+    int normal_index = -1;
+    std::vector<std::pair<int, float>> joints;
+};
+struct Triangle {
+    uint32_t material = 0;
+    Corner corner[3];
+};
+
+void unit(const float *in, float *out) {
+    double x = in[0], y = in[1], z = in[2];
+    double big = std::max(std::fabs(x), std::max(std::fabs(y), std::fabs(z)));
+    if (!(big > 0.0) || !std::isfinite(big)) {
+        out[0] = out[1] = 0.0f;
+        out[2] = 1.0f;
+        return;
+    }
+    x /= big;
+    y /= big;
+    z /= big;
+    const double l = std::sqrt(x * x + y * y + z * z);
+    out[0] = static_cast<float>(x / l);
+    out[1] = static_cast<float>(y / l);
+    out[2] = static_cast<float>(z / l);
+}
+
+Corner corner_of(const zgc::ModelTwin &t, const zgc::ModelTwinBlock &b, uint32_t g) {
+    Corner c{};
+    const uint32_t l = g - b.first_vertex;
+    std::memcpy(c.p, &t.positions[g * 4ull], 12);
+    c.s = t.positions[g * 4ull + 3];
+    c.t = t.tex_t[g];
+    if (b.arrays & zgc::kModelTwinNormals)
+        unit(&t.normals[(b.first[0] + l) * 3ull], c.n);
+    if (b.arrays & zgc::kModelTwinFloatColors)
+        for (int k = 0; k < 4; k++)
+            c.c[k] = std::min(255.0f, std::max(0.0f, t.colors_float[(b.first[1] + l) * 4ull + k]));
+    else if (b.arrays & zgc::kModelTwinByteColors)
+        for (int k = 0; k < 4; k++)
+            c.c[k] = t.colors_byte[(b.first[2] + l) * 4ull + k];
+    if (b.arrays & zgc::kModelTwinNormalIndices)
+        c.normal_index = t.normal_indices[b.first[3] + l];
+    if (b.arrays & zgc::kModelTwinSkin) {
+        const uint32_t limit = b.joint_mode == 1 ? 1 : b.joint_mode == 2 ? 2 : 4;
+        for (uint32_t k = 0; k < limit; k++) {
+            const uint8_t index = t.joint_indices[(b.first[5] + l) * 4ull + k];
+            if (index == 0xFF) {
+                if (b.joint_mode == 4)
+                    break;
+                continue;
+            }
+            const float w = b.joint_mode == 1 ? 1.0f : t.joint_weights[(b.first[6] + l) * 4ull + k];
+            if (w > 0.0f)
+                c.joints.push_back({index, w});
+        }
+        float sum = 0.0f;
+        for (auto &j : c.joints)
+            sum += j.second;
+        for (auto &j : c.joints)
+            j.second /= sum > 0.0f ? sum : 1.0f;
+        if (c.joints.empty())
+            c.joints.push_back({0, 1.0f});
+        std::sort(c.joints.begin(), c.joints.end());
+    }
+    return c;
+}
+
+std::vector<Triangle> triangles(const zgc::ModelTwin &t, uint32_t block) {
+    const zgc::ModelTwinBlock &b = t.blocks[block];
+    std::vector<Triangle> list;
+    for (uint32_t r = 0; r < b.run_count; r++) {
+        const zgc::ModelTwinRun &run = t.runs[b.first_run + r];
+        for (uint32_t i = 2; i < run.vertex_count; i++) {
+            uint32_t a = run.first_vertex + i - 2, c = run.first_vertex + i - 1;
+            if (i & 1)
+                std::swap(a, c);
+            Triangle tri;
+            tri.material = run.material;
+            tri.corner[0] = corner_of(t, b, a);
+            tri.corner[1] = corner_of(t, b, c);
+            tri.corner[2] = corner_of(t, b, run.first_vertex + i);
+            /* The corner with the smallest position first, the winding kept. */
+            int first = 0;
+            for (int k = 1; k < 3; k++)
+                if (std::lexicographical_compare(tri.corner[k].p, tri.corner[k].p + 3, tri.corner[first].p,
+                                                 tri.corner[first].p + 3))
+                    first = k;
+            std::rotate(tri.corner, tri.corner + first, tri.corner + 3);
+            list.push_back(tri);
+        }
+    }
+    std::sort(list.begin(), list.end(), [](const Triangle &x, const Triangle &y) {
+        for (int k = 0; k < 3; k++)
+            for (int a = 0; a < 3; a++)
+                if (x.corner[k].p[a] != y.corner[k].p[a])
+                    return x.corner[k].p[a] < y.corner[k].p[a];
+        return x.material < y.material;
+    });
+    return list;
+}
+
+bool near(float a, float b, float tolerance) {
+    return std::fabs(a - b) <= tolerance * std::max(1.0f, std::fabs(a)) || (a != a && b != b);
+}
+
+bool same_corner(const Corner &a, const Corner &b) {
+    for (int k = 0; k < 3; k++)
+        if (std::memcmp(&a.p[k], &b.p[k], 4) != 0 || !near(a.n[k], b.n[k], 1e-4f))
+            return false;
+    if (!near(a.s, b.s, 1e-4f) || !near(a.t, b.t, 1e-4f) || a.normal_index != b.normal_index)
+        return false;
+    for (int k = 0; k < 4; k++)
+        if (!(std::fabs(a.c[k] - b.c[k]) <= 0.01f))
+            return false;
+    if (a.joints.size() != b.joints.size())
+        return false;
+    for (size_t k = 0; k < a.joints.size(); k++)
+        if (a.joints[k].first != b.joints[k].first || !near(a.joints[k].second, b.joints[k].second, 1e-3f))
+            return false;
+    return true;
+}
+
+bool same_triangle(const Triangle &a, const Triangle &b) {
+    return a.material == b.material && same_corner(a.corner[0], b.corner[0]) && same_corner(a.corner[1], b.corner[1]) &&
+           same_corner(a.corner[2], b.corner[2]);
+}
+
+/* Whether two lists of triangles are the same, each triangle of one matched once in the other. */
+bool same_triangles(const std::vector<Triangle> &a, const std::vector<Triangle> &b) {
+    if (a.size() != b.size())
+        return false;
+    std::vector<bool> used(b.size(), false);
+    size_t start = 0;
+    for (const Triangle &x : a) {
+        bool found = false;
+        while (start < b.size() && used[start])
+            start++;
+        for (size_t k = start; k < b.size(); k++) {
+            if (used[k])
+                continue;
+            if (std::memcmp(b[k].corner[0].p, x.corner[0].p, 12) != 0 && k > start + 64)
+                break;
+            if (same_triangle(x, b[k])) {
+                used[k] = true;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            if (std::getenv("MODEL_FORMS_DEBUG")) {
+                auto show = [](const char *what, const Triangle &t) {
+                    std::printf("   %s m%u", what, t.material);
+                    for (const Corner &c : t.corner)
+                        std::printf(" [p %g %g %g st %g %g n %g %g %g c %g %g %g %g ni %d j%zu]", c.p[0], c.p[1],
+                                    c.p[2], c.s, c.t, c.n[0], c.n[1], c.n[2], c.c[0], c.c[1], c.c[2], c.c[3],
+                                    c.normal_index, c.joints.size());
+                    std::printf("\n");
+                };
+                show("missing", x);
+                for (size_t k = 0; k < b.size(); k++)
+                    if (std::memcmp(b[k].corner[0].p, x.corner[0].p, 12) == 0)
+                        show("beside ", b[k]);
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
+/* ---- Every model of a game ---- */
+
+void round_trips(const Game &g) {
+    ZfsSystem *files = open_game(g);
+    uint64_t paths = 0, models = 0, blocks = 0, kept = 0, rebuilt_same = 0, triangles_total = 0, gltf_bytes = 0;
+    std::vector<std::string> failed;
+    auto check = [&](const std::string &path, const std::vector<uint8_t> &data) {
+        std::vector<zgc::FormFile> forms;
+        char error[512] = "";
+        const int n = g.modding->export_forms(files, path.c_str(), data.data(), data.size(), take_form, &forms, error,
+                                              sizeof(error));
+        if (n < 0) {
+            failed.push_back(path + ": export: " + error);
+            return;
+        }
+        if (n == 0)
+            return;
+        paths++;
+        for (const zgc::FormFile &f : forms)
+            gltf_bytes += f.data.size();
+        std::vector<std::pair<zgc::ModelTwin, zgc::ModelTwin>> twins;
+        std::vector<std::pair<std::string, std::vector<uint8_t>>> entries;
+        bool replaced = false;
+        std::vector<uint8_t> bytes;
+        std::string why;
+        /* Unedited: the twin back byte for byte, nothing written. */
+        if (g.import(files, path, data.data(), data.size(), forms, false, twins, entries, replaced, bytes, why) !=
+            Z_OK) {
+            failed.push_back(path + ": import: " + why);
+            return;
+        }
+        if (!entries.empty() || replaced)
+            failed.push_back(path + ": the unedited forms give entries");
+        for (auto &pair : twins) {
+            models++;
+            std::vector<uint8_t> a, b;
+            if (!zgc::write_model_twin(pair.first, a, why) || !zgc::write_model_twin(pair.second, b, why) || a != b)
+                failed.push_back(path + ": the unedited import differs from the twin");
+            else
+                kept++;
+        }
+        /* Every block built from the file: the same triangles. */
+        twins.clear();
+        if (g.import(files, path, data.data(), data.size(), forms, true, twins, entries, replaced, bytes, why) !=
+            Z_OK) {
+            failed.push_back(path + ": building: " + why);
+            return;
+        }
+        for (auto &pair : twins) {
+            const zgc::ModelTwin &original = pair.first, &built = pair.second;
+            if (original.blocks.size() != built.blocks.size()) {
+                failed.push_back(path + ": the built twin has other blocks");
+                continue;
+            }
+            bool same = true;
+            for (uint32_t b = 0; b < original.blocks.size(); b++) {
+                blocks++;
+                if (original.blocks[b].arrays & zgc::kModelTwinMorph)
+                    continue; /* kept: shape targets are not built */
+                const std::vector<Triangle> x = triangles(original, b), y = triangles(built, b);
+                triangles_total += x.size();
+                if (!same_triangles(x, y)) {
+                    same = false;
+                    failed.push_back(path + ": block " + std::to_string(b) + " (" + original.blocks[b].name +
+                                     ") draws other triangles when built (" + std::to_string(x.size()) + " and " +
+                                     std::to_string(y.size()) + ")");
+                    break;
+                }
+            }
+            rebuilt_same += same ? 1 : 0;
+        }
+    };
+    for (const std::string &pack_name : g.packs) {
+        if (pack_name == "render.zpk")
+            continue;
+        int error = 0;
+        ZpkPack *pack = zpk_open((g.folder + "/" + pack_name).c_str(), &error);
+        if (!pack)
+            continue;
+        for (uint64_t i = 0, n = zpk_entry_count(pack); i < n; i++) {
+            ZpkEntryInfo info;
+            if (zpk_entry_info(pack, i, &info) != Z_OK)
+                continue;
+            const std::string path = info.key;
+            const bool container = g.modding->is_container(path.c_str());
+            const bool x1 = std::strcmp(g.id, "x1") == 0;
+            const bool wanted =
+                container || (x1 ? lower_ends(path, ".lex") : lower_ends(path, ".pxy") || lower_ends(path, ".bin"));
+            if (!wanted)
+                continue;
+            std::vector<uint8_t> data(static_cast<size_t>(info.size));
+            if (zpk_read(pack, i, 0, data.data(), data.size()) != Z_OK)
+                continue;
+            if (!container) {
+                check(path, data);
+                continue;
+            }
+            Members m;
+            char why[256] = "";
+            if (g.modding->split(path.c_str(), data.data(), data.size(), take_member, &m, why, sizeof(why)) < 0)
+                continue;
+            for (size_t k = 0; k < m.list.size(); k++)
+                check(path + "#" + std::to_string(k), m.list[k]);
+        }
+        zpk_close(pack);
+    }
+    std::printf("%s: %llu paths with models, %llu models (%.1f MB of glTF): %llu imported back byte for byte; with "
+                "every block built from the file, %llu draw the same (%llu blocks, %llu triangles)\n",
+                g.id, static_cast<unsigned long long>(paths), static_cast<unsigned long long>(models),
+                static_cast<double>(gltf_bytes) / 1e6, static_cast<unsigned long long>(kept),
+                static_cast<unsigned long long>(rebuilt_same), static_cast<unsigned long long>(blocks),
+                static_cast<unsigned long long>(triangles_total));
+    for (size_t k = 0; k < failed.size() && k < 20; k++)
+        std::printf("  failed: %s\n", failed[k].c_str());
+    ZTEST_CHECK(models > 0);
+    ZTEST_CHECK_EQ(failed.size(), 0);
+    ZTEST_CHECK_EQ(kept, models);
+    ZTEST_CHECK_EQ(rebuilt_same, models);
+    zfs_destroy(files);
+}
+
+/* ---- An edited model ---- */
+
+/* Moves the vertices of the largest primitive of a block (of the file with -1) away from their centre
+ * by half again, shears them (the second coordinate grows by half the first's distance from the
+ * centre) and adds a triangle between three of its vertices far apart. Returns the block it changed,
+ * -1 for none. */
+int edit_gltf(std::vector<zgc::FormFile> &forms, const std::string &gltf_name, const std::string &bin_name,
+              int only_block) {
+    zgc::FormFile *gltf = nullptr, *bin = nullptr;
+    for (zgc::FormFile &f : forms) {
+        if (f.name == gltf_name)
+            gltf = &f;
+        if (f.name == bin_name)
+            bin = &f;
+    }
+    zgc::JsonValue root;
+    std::string why;
+    if (!gltf || !bin ||
+        !zgc::json_parse(reinterpret_cast<const char *>(gltf->data.data()), gltf->data.size(), root, why))
+        return -1;
+    zgc::JsonValue *meshes = nullptr, *accessors = nullptr, *views = nullptr, *buffers = nullptr;
+    for (size_t i = 0; i < root.names.size(); i++) {
+        if (root.names[i] == "meshes")
+            meshes = &root.values[i];
+        if (root.names[i] == "accessors")
+            accessors = &root.values[i];
+        if (root.names[i] == "bufferViews")
+            views = &root.values[i];
+        if (root.names[i] == "buffers")
+            buffers = &root.values[i];
+    }
+    if (!meshes || !accessors || !views || !buffers)
+        return -1;
+    /* The primitive with the most vertices. */
+    zgc::JsonValue *best = nullptr;
+    double best_count = 0;
+    int block = -1;
+    for (zgc::JsonValue &mesh : meshes->items) {
+        for (size_t i = 0; i < mesh.names.size(); i++) {
+            if (mesh.names[i] != "primitives")
+                continue;
+            const int mesh_block = static_cast<int>(mesh.get("extras")->number_of("zohar_block", -1));
+            if (only_block >= 0 && mesh_block != only_block)
+                continue;
+            for (zgc::JsonValue &prim : mesh.values[i].items) {
+                const double position = prim.get("attributes")->number_of("POSITION", -1);
+                const double count = accessors->items[static_cast<size_t>(position)].number_of("count", 0);
+                if (count > best_count) {
+                    best_count = count;
+                    best = &prim;
+                    block = static_cast<int>(mesh.get("extras")->number_of("zohar_block", -1));
+                }
+            }
+        }
+    }
+    if (!best)
+        return -1;
+    const zgc::JsonValue &position =
+        accessors->items[static_cast<size_t>(best->get("attributes")->number_of("POSITION", 0))];
+    const zgc::JsonValue &view = views->items[static_cast<size_t>(position.number_of("bufferView", 0))];
+    const size_t count = static_cast<size_t>(position.number_of("count", 0));
+    float *p = reinterpret_cast<float *>(bin->data.data() + static_cast<size_t>(view.number_of("byteOffset", 0)));
+    double centre[3] = {0, 0, 0};
+    for (size_t v = 0; v < count; v++)
+        for (int k = 0; k < 3; k++)
+            centre[k] += p[v * 3 + k] / static_cast<double>(count);
+    size_t far[3] = {0, 0, 0};
+    for (size_t v = 0; v < count; v++)
+        for (int k = 0; k < 3; k++)
+            if (std::fabs(p[v * 3 + k] - centre[k]) > std::fabs(p[far[k] * 3 + k] - centre[k]))
+                far[k] = v;
+    for (size_t v = 0; v < count; v++)
+        for (int k = 0; k < 3; k++)
+            p[v * 3 + k] = static_cast<float>(centre[k] + (p[v * 3 + k] - centre[k]) * 1.5);
+    for (size_t v = 0; v < count; v++)
+        p[v * 3 + 1] = static_cast<float>(p[v * 3 + 1] + (p[v * 3] - centre[0]) * 0.5);
+    /* The indices again with one more triangle, at the end of the buffer. */
+    const size_t index_accessor = static_cast<size_t>(best->number_of("indices", 0));
+    const zgc::JsonValue &indices = accessors->items[index_accessor];
+    const zgc::JsonValue &index_view = views->items[static_cast<size_t>(indices.number_of("bufferView", 0))];
+    const size_t index_count = static_cast<size_t>(indices.number_of("count", 0));
+    std::vector<uint32_t> list(index_count);
+    std::memcpy(list.data(), bin->data.data() + static_cast<size_t>(index_view.number_of("byteOffset", 0)),
+                index_count * 4);
+    list.push_back(static_cast<uint32_t>(far[0]));
+    list.push_back(static_cast<uint32_t>(far[1]));
+    list.push_back(static_cast<uint32_t>(far[2]));
+    const size_t offset = bin->data.size();
+    bin->data.resize(offset + list.size() * 4);
+    std::memcpy(bin->data.data() + offset, list.data(), list.size() * 4);
+    zgc::JsonValue new_view, new_accessor, number;
+    number.kind = zgc::JsonValue::Kind::Number;
+    auto add = [&](zgc::JsonValue &object, const char *name, double value) {
+        object.kind = zgc::JsonValue::Kind::Object;
+        number.number = value;
+        object.names.push_back(name);
+        object.values.push_back(number);
+    };
+    add(new_view, "buffer", 0);
+    add(new_view, "byteOffset", static_cast<double>(offset));
+    add(new_view, "byteLength", static_cast<double>(list.size() * 4));
+    add(new_accessor, "bufferView", static_cast<double>(views->items.size()));
+    add(new_accessor, "componentType", 5125);
+    add(new_accessor, "count", static_cast<double>(list.size()));
+    zgc::JsonValue type;
+    type.kind = zgc::JsonValue::Kind::String;
+    type.text = "SCALAR";
+    new_accessor.names.push_back("type");
+    new_accessor.values.push_back(type);
+    views->items.push_back(new_view);
+    accessors->items.push_back(new_accessor);
+    for (size_t i = 0; i < best->names.size(); i++)
+        if (best->names[i] == "indices")
+            best->values[i].number = static_cast<double>(accessors->items.size() - 1);
+    for (size_t i = 0; i < buffers->items[0].names.size(); i++)
+        if (buffers->items[0].names[i] == "byteLength")
+            buffers->items[0].values[i].number = static_cast<double>(bin->data.size());
+    const std::string text = zgc::json_write(root);
+    gltf->data.assign(text.begin(), text.end());
+    return block;
+}
+
+uint64_t drawn_triangles(const zgc::ModelTwin &t, uint32_t block) {
+    uint64_t n = 0;
+    const zgc::ModelTwinBlock &b = t.blocks[block];
+    for (uint32_t r = 0; r < b.run_count; r++)
+        n += t.runs[b.first_run + r].vertex_count >= 3 ? t.runs[b.first_run + r].vertex_count - 2 : 0;
+    return n;
+}
+
+void edited_model(const Game &g, const std::string &path, int only_block, const fs::path &out) {
+    ZfsSystem *files = open_game(g);
+    std::vector<uint8_t> data;
+    ZTEST_CHECK(read_file(files, path, data));
+    std::vector<zgc::FormFile> forms;
+    char error[512] = "";
+    ZTEST_CHECK_EQ(
+        g.modding->export_forms(files, path.c_str(), data.data(), data.size(), take_form, &forms, error, sizeof(error)),
+        2);
+    const int block = edit_gltf(forms, "model.gltf", "model.bin", only_block);
+    ZTEST_CHECK(block >= 0);
+    std::vector<std::pair<zgc::ModelTwin, zgc::ModelTwin>> twins;
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> entries;
+    bool replaced = false;
+    std::vector<uint8_t> bytes;
+    std::string why;
+    const int r = g.import(files, path, data.data(), data.size(), forms, false, twins, entries, replaced, bytes, why);
+    ZTEST_CHECK_EQ(r, Z_OK);
+    if (r != Z_OK || block < 0 || twins.size() != 1) {
+        std::printf("  %s: %s\n", path.c_str(), why.c_str());
+        zfs_destroy(files);
+        return;
+    }
+    const zgc::ModelTwin &original = twins[0].first, &edited = twins[0].second;
+    const uint64_t before = drawn_triangles(original, static_cast<uint32_t>(block));
+    const std::vector<Triangle> after = triangles(edited, static_cast<uint32_t>(block));
+    uint64_t real = 0;
+    for (const Triangle &t : after)
+        real += std::memcmp(t.corner[0].p, t.corner[1].p, 12) != 0 &&
+                std::memcmp(t.corner[1].p, t.corner[2].p, 12) != 0 &&
+                std::memcmp(t.corner[0].p, t.corner[2].p, 12) != 0;
+    uint64_t real_before = 0;
+    for (const Triangle &t : triangles(original, static_cast<uint32_t>(block)))
+        real_before += std::memcmp(t.corner[0].p, t.corner[1].p, 12) != 0 &&
+                       std::memcmp(t.corner[1].p, t.corner[2].p, 12) != 0 &&
+                       std::memcmp(t.corner[0].p, t.corner[2].p, 12) != 0;
+    std::printf("%s: %s block %d (%s): %llu triangles of strips before, %llu after; %llu with three corners apart "
+                "before, %llu after; %zu entries, the file %s\n",
+                g.id, path.c_str(), block, original.blocks[static_cast<size_t>(block)].name,
+                static_cast<unsigned long long>(before), static_cast<unsigned long long>(after.size()),
+                static_cast<unsigned long long>(real_before), static_cast<unsigned long long>(real), entries.size(),
+                replaced ? "rewritten with grown bounds" : "kept");
+    ZTEST_CHECK_EQ(real, real_before + 1);
+    ZTEST_CHECK(!entries.empty());
+
+    /* A mod of the forms: the layer holds the edited twin where the game looks for it. */
+    const fs::path mod = out / (std::string(g.id) + "-model-mod");
+    fs::remove_all(mod);
+    const std::string manifest =
+        std::string("id = \"model-test\"\nname = \"An edited model\"\nversion = \"1\"\ngame = \"") + g.id + "\"\n";
+    write_file(mod / "mod.toml", manifest.data(), manifest.size());
+    for (const zgc::FormFile &f : forms)
+        write_file(mod / (mod_file(path) + ".edit") / f.name, f.data.data(), f.data.size());
+    ZGameModule module = {};
+    const ZGameDiscSpec x1_discs[] = {{"disc 1", "SLUS_204.69", "SLUS-20469", 59940, nullptr}};
+    const ZGameDiscSpec x2_discs[] = {{"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk"},
+                                      {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk"}};
+    const bool x1 = std::strcmp(g.id, "x1") == 0;
+    module.id = g.id;
+    module.discs = x1 ? x1_discs : x2_discs;
+    module.disc_count = x1 ? 1 : 2;
+    module.main_pack = "main.zpk";
+    module.modding = g.modding;
+    ZmodList *mods = zmod_list_create();
+    zmod_list_add(mods, mod.string().c_str(), module.id);
+    const std::string main_pack = g.folder + "/main.zpk", cache = (out / (std::string(g.id) + "-model-cache")).string();
+    ZmodLayerJob job = {};
+    job.game = &module;
+    job.mods = mods;
+    job.main_pack = main_pack.c_str();
+    job.cache_folder = cache.c_str();
+    ZTEST_CHECK_EQ(zmod_layer_prepare(&job), Z_OK);
+    std::printf("%s: the layer of the edited model took %.2f s: %llu forms, %llu twins, %llu paths%s%s\n", g.id,
+                job.seconds, static_cast<unsigned long long>(job.forms), static_cast<unsigned long long>(job.twins),
+                static_cast<unsigned long long>(job.paths), job.error[0] ? ": " : "", job.error);
+    ZTEST_CHECK(job.needed && job.forms == 1);
+    ZfsSystem *layered = open_game(g);
+    zmod_mount(layered, mods, zlog_channel("test"));
+    if (job.needed)
+        ZTEST_CHECK_EQ(zfs_mount_pack(layered, job.path, ZMOD_LAYER_PRIORITY, nullptr), Z_OK);
+    for (const auto &entry : entries) {
+        std::vector<uint8_t> got;
+        ZTEST_CHECK(read_file(layered, entry.first, got) && got == entry.second);
+    }
+    if (replaced) {
+        std::vector<uint8_t> got;
+        ZTEST_CHECK(read_file(layered, path, got) && got == bytes);
+    }
+    zmod_list_destroy(mods);
+    zfs_destroy(layered);
+    zfs_destroy(files);
+}
+
+bool packs_present(const std::string &folder) {
+    std::error_code ec;
+    return fs::exists(folder + "/main.zpk", ec) && fs::exists(folder + "/render.zpk", ec);
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+    const fs::path out = fs::path(argc > 1 ? argv[1] : ".") / "model_forms_work";
+    std::error_code ec;
+    fs::remove_all(out, ec);
+    fs::create_directories(out, ec);
+    const bool x1 = packs_present(ZOHAR_X1_DATA_DIR), x2 = packs_present(ZOHAR_X2_DATA_DIR);
+    if (!x1 && !x2) {
+        std::printf("no converted data of either game: skipped\n");
+        return 77;
+    }
+    const char *only = argc > 2 ? argv[2] : nullptr; /* "x1" or "x2" */
+    if (x1 && (!only || std::strcmp(only, "x1") == 0)) {
+        const Game g = {"x1", ZOHAR_X1_DATA_DIR, {"main.zpk", "render.zpk"}, &x1_game_modding, x1_import};
+        edited_model(g, "data\\map\\MC_KUK13.lex", 3, out); /* the ground of the town of cf2130 */
+        round_trips(g);
+    }
+    if (x2 && (!only || std::strcmp(only, "x2") == 0)) {
+        const Game g = {
+            "x2", ZOHAR_X2_DATA_DIR, {"main.zpk", "disc1.zpk", "disc2.zpk", "render.zpk"}, &x2_game_modding, x2_import};
+        edited_model(g, "model\\char\\pc\\chaos01.pxy", -1, out); /* the face of the first place's cut scene */
+        round_trips(g);
+    }
+    ZTEST_END();
+}

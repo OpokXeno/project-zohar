@@ -55,6 +55,9 @@ bool archive_split(const uint8_t *data, size_t size, const ArchiveLayout &layout
 bool archive_join(const uint8_t *original, size_t size, const ArchiveLayout &layout,
                   const std::vector<MemberBytes> &members, std::vector<uint8_t> &out, std::string &error);
 
+/* The offset of each member of a chunk list in the file: member n starts at offsets[n]. */
+bool chunk_list_offsets(const uint8_t *data, size_t size, std::vector<size_t> &offsets, std::string &error);
+
 /* The members of a chunk list. A new member is padded with zeros to a multiple of 64 bytes and its
  * first word becomes its size; the size in a file header (kind 1) that held the size of the file
  * becomes that of the new file. */

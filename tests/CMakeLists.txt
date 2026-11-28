@@ -303,6 +303,12 @@ zohar_test(test_script_forms test_script_forms.cpp)
 target_link_libraries(test_script_forms PRIVATE zohar_x1_convert zohar_x2_convert)
 set_tests_properties(test_script_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 
+# The models of both games as glTF on the user's data: every model exported and imported back to its
+# twin, built again from the file block by block, and an edited model's twin in a mod's layer.
+zohar_test(test_model_forms test_model_forms.cpp)
+target_link_libraries(test_model_forms PRIVATE zohar_x1_convert zohar_x2_convert)
+set_tests_properties(test_model_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1800)
+
 # The packs of a game's discs while a session runs: a pack that appears whole is mounted once, one
 # that is absent, being written or cut is not.
 zohar_test(test_disc_packs test_disc_packs.cpp)
