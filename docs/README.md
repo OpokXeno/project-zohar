@@ -113,6 +113,7 @@ The game module of Episode I is `games/x1/`. Episode III will get its own folder
 | [Math](x1/math.md) | Vectors, matrices and the arithmetic the game depends on |
 | [Rendering](x1/rendering.md) | How Episode I draws through the base's renderer |
 | [Disc conversion](x1/conversion.md) | What the converter reads from the disc and writes to the packs |
+| [Releases](x1/releases.md) | The North American and Japanese releases the game plays |
 | [Field and maps](x1/field.md) | The field, its places and its actors |
 | [The script machine](x1/script-machine.md) | The machine that runs the game's scripts |
 | [Effects](x1/effects.md) | The effect system |

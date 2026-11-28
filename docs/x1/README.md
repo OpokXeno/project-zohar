@@ -118,7 +118,7 @@ The files in `port/` are the module's own code around the game logic. Most have 
 
 **The module and its start.** `x1_module.c` defines the descriptor `x1_game_module` and the session entry. `x1_boot.c` reads the game arguments, holds the table of the title screen's destinations and the developers' test programs, and opens texture set twins. `x1_frame.c` keeps the frame of the render services that the game draws into. `x1_overlay.c` keeps the load rule of the code overlays. `x1_compat.c` and `x1_data.c` replace parts of the console's runtime library and give a home to data that no file of the game defines. See [start-up, the frame and code overlays](start-up-and-code-overlays.md).
 
-**Files, memory and text.** `x1_files.c` holds the file system the game reads from, `x1_resource.c` the memory scope of the resource table, `x1_card_files.c` the files of the card game ([files and resources](files-and-resources.md)). `x1_script_mem.c` and `x1_script_peers.c` give the script machine its memory and the engine records behind its classes ([the script machine](script-machine.md)). `x1_text.c` reads the text tables ([text](text.md)). `x1_saves.c` holds the save store, and `x1_save_card.c` imports and exports the console's memory card saves ([saves](saves.md)).
+**Files, memory and text.** `x1_files.c` holds the file system the game reads from, `x1_resource.c` the memory scope of the resource table, `x1_card_files.c` the files of the card game ([files and resources](files-and-resources.md)). `x1_script_mem.c` and `x1_script_peers.c` give the script machine its memory and the engine records behind its classes ([the script machine](script-machine.md)). `x1_text.c` reads the text tables ([text](text.md)). `x1_release.c` keeps the release of the data ([releases](releases.md)). `x1_saves.c` holds the save store, and `x1_save_card.c` imports and exports the console's memory card saves ([saves](saves.md)).
 
 **Math.** `engine/support/zgs_vec.c` with `engine/include/engine/zgs_vec.h` is the vector and matrix library, `x1_random.c` holds the game's random generators, and `engine/include/engine/zgs_console_float.h` writes down the float rules of the console. See [math](math.md).
 
@@ -151,6 +151,7 @@ Two parts of the module are used outside a session. The launcher and `zconv` cal
 | [Math](math.md) | The console's float rules and how the module keeps them, the vector library, the matrix stack, double precision, random numbers |
 | [Rendering](rendering.md) | The render step, the model library and its twins, shadows, 2D drawing, the font, windows, pictures |
 | [Disc conversion](conversion.md) | What the converter reads from the disc, the main pack, the render pack and its twins |
+| [Releases](releases.md) | The releases the code plays, and how it takes the Japanese release's behaviour |
 | [Field and maps](field.md) | The field loop, maps, actors, cameras and collision |
 | [The script machine](script-machine.md) | The machine that runs the game's scripts, its classes and natives |
 | [Effects](effects.md) | The effect library and the field's screen effects |

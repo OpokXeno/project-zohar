@@ -22,11 +22,12 @@ The converter identifies the disc before it writes anything, by its structure: t
 | Disc | What happens |
 | --- | --- |
 | A North American disc, or a version of it the program knows (Episode I: the Undub v1.0b) | Converted, and the game plays from it |
+| Episode I's Japanese disc (SLPS-29002) | Converted, and the game plays from it: the dialogue and everything else that comes from the disc is Japanese, the menus and the battle interface are English. See [releases of Episode I](../x1/releases.md) |
 | Another version of a North American disc, with the same program and the game's files | Converted with a notice that the program was not tested with it, and the game plays from it |
-| A disc of another release (the Japanese and European ones) | Recognised and converted, but the game does not start from it: the game's code follows the North American program, and another release's program can differ. The launcher says so in the game's section |
+| A disc of another release (Episode II's Japanese discs, Episode I Reloaded, the European ones) | Recognised and converted, but the game does not start from it: the game's code plays the programs named above, and another release's program can differ. The launcher says so in the game's section |
 | A disc that misses files the game needs, or whose archives cannot be read | Refused, with a list of what is missing |
 
-`zconv identify <disc>` tells what a disc is without converting it. The saves belong to the program: every version of the North American program shares them, and the saves of another release are kept apart.
+`zconv identify <disc>` tells what a disc is without converting it. The saves belong to the program: every version of one program shares them, and the saves of another release are kept apart.
 
 On Windows the programs also need the Microsoft Visual C++ Redistributable for x64 (versions 2015 to 2022), which most computers that run games already have. When Windows reports that `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll` or `MSVCP140.dll` was not found, that package is missing.
 

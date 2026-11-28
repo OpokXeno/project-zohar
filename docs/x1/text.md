@@ -69,6 +69,8 @@ A second check, `legal_scan_binary`, confirms that the built programs hold none 
 
 The tables hold bytes in the game's encoding, and the game draws them with its own font code (`games/x1/src/main/xgl_font.c`), control codes included. The glyphs come from the font twins in the render pack: sheets of glyph images that the converter decoded from the font files of the user's disc (`games/x1/port/x1_font.c`). The font, its control codes and its encoding are described in [Rendering](rendering.md), and how a translation adds glyphs in [Translations](translations.md).
 
+With the data of the Japanese release, the dialogue and the other text of the disc's files is Japanese, and the tables stay English: the program reads the same tables for every release. The Japanese release's fonts hold the Latin letters and digits only as full-width and proportional glyphs, so the font code maps each ASCII character of a table onto them; [Releases](releases.md#the-fonts) describes the mapping, and that of the battle's picture font.
+
 ## English labels of the developer tools
 
 The developer tools inside the game (the field debug menu, the script debug menu with its event tools and editors, the pause debug pages and the test programs) print their labels in Japanese, in the game's encoding. Those labels are developer text, not game text: the game's players never saw them. They stay in the code as they are, and the module adds an English label for each.
@@ -85,7 +87,7 @@ The launcher, the settings page and the debug panels, including the game module'
 
 ## Limits
 
-- The program reads only the language `en` of the game text tables. No setting selects another language for them. A translation replaces the English entries instead.
+- The program reads only the language `en` of the game text tables, with the data of every release. No setting selects another language for them. A translation replaces the English entries instead.
 - A text longer than its array is cut. See [Translations](translations.md) for the list of such cells.
 
 ## How it is checked
