@@ -1,6 +1,7 @@
 /*
  * OV02 original TU 14: 0x00a0e938..0x00a0f674 (20 functions)
  */
+#include "x1_release.h"
 #include "common.h"
 #include "shared.h"
 #include "main/e_message.h"
@@ -613,8 +614,9 @@ unsigned char *x1_UmnMailHeaderCreate(unsigned char *work) {
                 x1_cursor = x1_cursor + 1;
             }
         }
-        /* Copies the subject and sender text, skipping their "Subject: " and "Sender: " labels. */
-        x1_eMessageCpy(header->subject, subject + 9);
+        /* Copies the subject and sender text, skipping their "Subject: " and "Sender: " labels. The
+         * Japanese release's subject label has 6 bytes, its sender label 8. */
+        x1_eMessageCpy(header->subject, subject + (x1_release_is_japanese() ? 6 : 9));
         x1_eMessageCpy(header->sender, sender + 8);
         record = record + size + 4;
         x1_cursor = record;
@@ -632,7 +634,8 @@ char *x1_UmnPluginTextGet(unsigned int plugin_id) {
     char *entry = text;
 
     if (plugin_id < UMN_PLUGIN_TEXT_COUNT) {
-        entry = x1_umn_text + plugin_id * UMN_PLUGIN_TEXT_SIZE;
+        /* The records of the Japanese release's file are one byte shorter. */
+        entry = x1_umn_text + plugin_id * (x1_release_is_japanese() ? UMN_PLUGIN_TEXT_SIZE - 1 : UMN_PLUGIN_TEXT_SIZE);
     }
     text = entry;
     return text;
