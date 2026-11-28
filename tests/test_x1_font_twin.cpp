@@ -64,6 +64,20 @@ int main() {
     ZTEST_CHECK(std::memcmp(view.content_key, key, 16) == 0);
     ZTEST_CHECK(view.widths && std::memcmp(view.widths, widths, sizeof(widths)) == 0);
 
+    /* The font of the Japanese release has 96 pairs: the same sheets, a shorter file. */
+    {
+        std::vector<uint8_t> japan = zgc::encode_font_file(kFontLayoutJapan, sheets, widths);
+        ZTEST_CHECK_EQ(japan.size(), kFontFileSizeJapan);
+        ZTEST_CHECK(font_layout(japan.size()) == &kFontLayoutJapan && font_layout(file.size()) == &kFontLayout);
+        ZTEST_CHECK(!font_layout(japan.size() + 2));
+        std::vector<uint8_t> japan_twin;
+        FontTwinView japan_view;
+        ZTEST_CHECK(build_font_twin(japan.data(), japan.size(), japan_twin, error));
+        ZTEST_CHECK(parse_font_twin(japan_twin.data(), japan_twin.size(), japan_view, error));
+        ZTEST_CHECK_EQ(japan_view.width_entries, 96);
+        ZTEST_CHECK(std::memcmp(japan_view.sheet(3), view.sheet(3), sheet_bytes) == 0);
+    }
+
     /* Every cell comes back through the rectangle the twin describes. */
     uint32_t wrong_cells = 0;
     for (uint32_t cell = 0; cell < cells; cell++) {

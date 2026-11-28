@@ -163,7 +163,8 @@ int main(int argc, char **argv) {
     const ZGameModule x2 = module("x2", kX2Discs, 2, &x2_game_converter);
 
     episode1_disc(dir / "x1", "SLUS_204.69");
-    episode1_disc(dir / "x1_japan", "SLPS_290.02", false); /* another program: other files */
+    episode1_disc(dir / "x1_japan", "SLPS_290.02");           /* another program the code plays */
+    episode1_disc(dir / "x1_reloaded", "SLPS_290.05", false); /* a program the code does not play */
     episode1_disc(dir / "x1_no_title", "SLUS_204.69", false);
     episode1_disc(dir / "x1_no_group2", "SLUS_204.69", true, false);
     episode2_disc(dir / "x2_disc1", "SLUS_208.92", 1);
@@ -211,13 +212,21 @@ int main(int argc, char **argv) {
         zd_close(disc);
     }
     {
-        /* Another program of the family: recognised and complete, its own files not checked, not
-         * the program the code follows. */
+        /* The Japanese program: recognised, complete and played. */
         DiscMatch m;
         match_disc((dir / "x1_japan").string(), games, m);
         ZTEST_CHECK_EQ(m.game, 0);
         ZTEST_CHECK_STR(m.identity.release, "SLPS-29002");
         ZTEST_CHECK_STR(m.identity.program, "SLPS-29002");
+        ZTEST_CHECK(m.identity.complete && m.identity.supported);
+    }
+    {
+        /* Another program of the family: recognised and complete, its own files not checked, not
+         * a program the code plays. */
+        DiscMatch m;
+        match_disc((dir / "x1_reloaded").string(), games, m);
+        ZTEST_CHECK_EQ(m.game, 0);
+        ZTEST_CHECK_STR(m.identity.program, "SLPS-29005");
         ZTEST_CHECK(m.identity.complete && !m.identity.supported);
     }
     {
@@ -446,7 +455,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(!result.render_built);
     }
     {
-        /* Another program's disc in a folder of its own: converted, and not started. */
+        /* The Japanese disc in a folder of its own: converted and started. */
         const std::filesystem::path folder = dir / "data" / "x1_japan";
         std::filesystem::create_directories(folder);
         DiscMatch m;
@@ -454,8 +463,20 @@ int main(int argc, char **argv) {
         ConvertResult result = convert_game_disc(m, &x1_game_converter, folder.string(), ConvertControl{});
         ZTEST_CHECK(result.outcome == ConvertOutcome::Ready);
         GameDataState state = game_data_state(&x1, folder.string());
-        ZTEST_CHECK(state.can_start() && state.unsupported());
+        ZTEST_CHECK(state.can_start() && !state.unsupported());
         ZTEST_CHECK_STR(state.identity.program, "SLPS-29002");
+    }
+    {
+        /* Another program's disc in a folder of its own: converted, and not started. */
+        const std::filesystem::path folder = dir / "data" / "x1_reloaded";
+        std::filesystem::create_directories(folder);
+        DiscMatch m;
+        match_disc((dir / "x1_reloaded").string(), games, m);
+        ConvertResult result = convert_game_disc(m, &x1_game_converter, folder.string(), ConvertControl{});
+        ZTEST_CHECK(result.outcome == ConvertOutcome::Ready);
+        GameDataState state = game_data_state(&x1, folder.string());
+        ZTEST_CHECK(state.can_start() && state.unsupported());
+        ZTEST_CHECK_STR(state.identity.program, "SLPS-29005");
     }
     {
         /* Episode I's render pack in Episode II's folder was built from other data. */

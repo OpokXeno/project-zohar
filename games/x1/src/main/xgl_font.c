@@ -11,6 +11,7 @@
 #include "zohar/zr.h"
 #include "x1_debug_text.h"
 #include "x1_pick.h"
+#include "x1_release.h"
 
 /*
  * The font module: the print queue, the control codes and the drawing of glyphs.
@@ -170,6 +171,8 @@ typedef enum FontOpcode {
 #define EUC_MIDDLE_DOT 0xa1a6
 #define EUC_PROLONGED_SOUND 0xa1bc
 #define EUC_MINUS 0xa1dd
+/* The proportional glyphs of the Japanese font. */
+#define JAPAN_PROPORTIONAL_SLOTS 96
 
 /* The font file as the game loads it: two upload blocks of glyph pixels, each behind a
  * packet header, and the table of the proportional glyphs' inked columns. The port reads
@@ -292,6 +295,11 @@ extern unsigned char x1_spCodeParameterSizeTable[];
 static signed char tbl_7[];
 static signed char tbl_1_004DC2A8[4][2];
 static const unsigned char kanaFontCodeTable[96];
+static unsigned short ascii2eucJapan[96];
+static unsigned int japanese_level2_glyph(unsigned int high, unsigned int low);
+static int japanese_symbol_bounds(unsigned int high, unsigned int low, int *left, int *right);
+static int japanese_check_proportional(unsigned char row, int column);
+static unsigned int japanese_proportional_size(int code);
 
 static void xglFontPrintSub(const FontPrintArgument *list);
 static void xglFontPrintDirectCore(const char *text);
@@ -1121,8 +1129,10 @@ static void xglFontFlushSub(int texture_u, int texture_v, int size, int flags) {
     int cursor_y = (short)x1_cursor->y;
     int offset_x = (short)x1_cursor->offset_x;
     int offset_y = (short)x1_cursor->offset_y;
-    unsigned int left = ((offset_x + cursor_x) * 16) - 8;
-    unsigned int top = ((offset_y + cursor_y) * 16) - 9;
+    /* The Japanese program placed the glyph at its whole position. */
+    const int japanese = x1_release_is_japanese();
+    unsigned int left = ((offset_x + cursor_x) * 16) - (japanese ? 0 : 8);
+    unsigned int top = ((offset_y + cursor_y) * 16) - (japanese ? 0 : 9);
 
     int attributes = flags & FONT_DRAW_ATTRIBUTE_MASK;
     texture_width = glyph_width * 16;
@@ -1641,8 +1651,10 @@ static void xglFontFlushCore(struct FontDrawCursor *x1_cursor, const unsigned ch
                     unsigned char high;
                     unsigned int low;
                     int character;
+                    int from_ascii = 0;
                     if ((signed char)*text >= 0) {
                         unsigned int euc = x1_xglFontAscii2Euc((signed char)*text, (signed char **)&text);
+                        from_ascii = 1;
                         character = euc;
                         high = (euc >> 8) & 255;
                         low = euc & 255;
@@ -1690,7 +1702,17 @@ static void xglFontFlushCore(struct FontDrawCursor *x1_cursor, const unsigned ch
                         }
                     } else {
                         int proportional = x1_xglFontCheckProportional(high, low);
-                        if ((x1_cursor->flags & FONT_CURSOR_PROPORTIONAL) && proportional >= 0) {
+                        int ink_left;
+                        int ink_right;
+                        if ((x1_cursor->flags & FONT_CURSOR_PROPORTIONAL) && proportional < 0 && from_ascii &&
+                            x1_release_is_japanese() && japanese_symbol_bounds(high, low, &ink_left, &ink_right)) {
+                            /* A sign of an English text in the Japanese font: the full-width glyph,
+                             * cut to its inked columns. */
+                            unsigned int glyph = (low + high * FONT_JIS_ROW_SIZE - EUC_FIRST + 0xc4e2) & 0xffff;
+                            unsigned int row = (glyph >> 5) & 255;
+                            xglFontFlushSub(((glyph & 31) * 20 + ink_left) * 16, (row & 31) * 384,
+                                            (ink_right - ink_left) * 256 + 0x118, row >> 5);
+                        } else if ((x1_cursor->flags & FONT_CURSOR_PROPORTIONAL) && proportional >= 0) {
                             unsigned int bounds = x1_xglFontGetProportionalSize(proportional);
                             int row = proportional >> 5;
                             unsigned int left = bounds & 255;
@@ -1709,6 +1731,8 @@ static void xglFontFlushCore(struct FontDrawCursor *x1_cursor, const unsigned ch
                                 glyph = (glyph + 0xc30c) & 0xffff;
                             else if (high < EUC_ROW_KANJI_LEVEL2)
                                 glyph = (glyph + 0xc250) & 0xffff;
+                            else if (x1_release_is_japanese())
+                                glyph = japanese_level2_glyph(high, low);
                             else
                                 glyph = (glyph + 0xc240) & 0xffff;
                             low = glyph & 31;
@@ -1734,10 +1758,144 @@ static const unsigned char kanaFontCodeTable[96] = {
     0x00, 0x00, 0x06, 0x3D, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 /*
+ * The Japanese font (data\font0.tex and data\font1.tex of SLPS-29002) holds the kanji of level 1
+ * in the order of the JIS rows, as the North American font does, but of the kanji of level 2
+ * only those the game's texts use, in the order of this table: the kanji at index i is glyph
+ * 3744 + i. A kanji of level 2 that the table lacks draws glyph 3743. The proportional block
+ * holds 96 glyphs: the digits, the full stop, the Latin letters (row 0xA3), a hyphen and two
+ * accented letters (row 0xA7). The table is the one the Japanese program carries.
+ */
+static const unsigned short kanjiLevel2Japan[] = {
+    0xD6E0, 0xD7C7, 0xD7D3, 0xEEB1, 0xE1C6, 0xE3FE, 0xEDE5, 0xEBD4, 0xEDD5, 0xD3CC, 0xD8F2, 0xDDB5, 0xE9AC, 0xE9AF,
+    0xEBF0, 0xECCD, 0xF1BE, 0xF4A3, 0xD0B3, 0xD4B3, 0xD9A4, 0xDBA1, 0xDCCB, 0xDEA4, 0xE7A5, 0xE7A7, 0xEAA4, 0xEAA5,
+    0xF2B3, 0xF3A5, 0xDBA3, 0xE0FA, 0xE5CC, 0xD9C7, 0xDABB, 0xE1DB, 0xE3A4, 0xECCA, 0xD7A4, 0xD8BC, 0xE4A1, 0xEDD4,
+    0xF3A1, 0xD8A9, 0xE2A4, 0xE6B7, 0xE8AB, 0xF2B2, 0xD1DC, 0xD9A5, 0xDEE8, 0xE2A1, 0xEAA1, 0xEBA1, 0xEBA4, 0xD8F7,
+    0xDCF7, 0xD3CF, 0xD5FB, 0xE4F4, 0xE8CD, 0xD3A4, 0xE4EC, 0xE4F2, 0xE5BA, 0xE8F4, 0xEBC3, 0xFBFA, 0xF0CB, 0xDFDD,
+    0xD8B3, 0xE2C1, 0xD4D2, 0xF0F7, 0xE3AA, 0xE0B6, 0xE7DF, 0xE5C3, 0xD2EC, 0xD6A8, 0xDCFC, 0xDBB0, 0xE7D3, 0xE2CB,
+    0xD3B9, 0xE1B4, 0xEAC1, 0xE2C8, 0xD7CA, 0xECAE, 0xECFB, 0xE2DB, 0xE2D7, 0xD7C3, 0xF0F4, 0xD8E1, 0xEDAD, 0xEDBC,
+    0xD9B4, 0xD2F1, 0xE6CA, 0xDBAF, 0xDFD5, 0xEDBE, 0xD2F4, 0xD3CD, 0xEDB4, 0xEDB0, 0xD1EB, 0xEEB3, 0xD8D4, 0xEEF2,
+    0xDABC, 0xD3C8, 0xE3AE, 0xD6B5, 0xD3F1, 0xDFEA, 0xEDE3, 0xD7D1, 0xD7CB, 0xEDC2, 0xEDF5, 0xE5C8, 0xD8DD, 0xEEC9,
+    0xEEC4, 0xECDE, 0xE5D7, 0xDDD3, 0xE2D4, 0xD3CB, 0xDEC2, 0xE5BF, 0xE6E0, 0xE3E2, 0xF0F8, 0xDCC0, 0xDDA3, 0xE2F9,
+    0xD3DE, 0xD2FC, 0xDEF9, 0xD8CB, 0xD3D0, 0xDFB8, 0xD2D8, 0xE2BF, 0xE2CE, 0xDAF8, 0xE3D6, 0xF0A8, 0xEAE3, 0xE2E4,
+    0xDBA9, 0xDBC8, 0xE2D6, 0xDDEA, 0xE0E8, 0xE0E1, 0xD8E2, 0xDBE6, 0xDBE5, 0xE6F5, 0xD9D4, 0xEDD2, 0xD4FA,
+};
+
+#define JAPAN_LEVEL2_FIRST 3744
+#define JAPAN_LEVEL2_MISSING 3743
+
+static unsigned int japanese_level2_glyph(unsigned int high, unsigned int low) {
+    unsigned int code = ((high & 0xff) << 8) + (low & 0xff);
+    unsigned int index;
+
+    for (index = 0; index < sizeof(kanjiLevel2Japan) / sizeof(kanjiLevel2Japan[0]); index++) {
+        if (kanjiLevel2Japan[index] == code)
+            return JAPAN_LEVEL2_FIRST + index;
+    }
+    return JAPAN_LEVEL2_MISSING;
+}
+
+/* The proportional slot of an EUC-JP code in the Japanese font, or -1. */
+static int japanese_check_proportional(unsigned char row, int column) {
+    column &= 0xff;
+    if (row == 0xa7) {
+        switch (column) {
+        case 0xa1: return 0x40;
+        case 0xa3: return 0x41;
+        case 0xa6: return 0x42;
+        default: return -1;
+        }
+    }
+    if (row == EUC_ROW_SYMBOLS)
+        return column == 0xa5 ? 0x0a : -1;
+    if (row == EUC_ROW_ALNUM) {
+        /* A second byte below the EUC range has no entry in the table. The original did not
+         * check it. */
+        if (column < 0xa0)
+            return -1;
+        return tbl_7[(column - 0xa0) >> 5] + (column & 0x1f);
+    }
+    return -1;
+}
+
+/*
+ * The first and the last column of a proportional glyph of the Japanese font as the drawing
+ * takes them: the inked columns of the table, one more to the left and two more to the right.
+ * A slot whose first column is 0 has no glyph (the space of the English texts falls on one): it
+ * takes the default width, as in the North American program.
+ */
+static unsigned int japanese_proportional_size(int code) {
+    const unsigned char *entry = FS.font_image + FONT_IMAGE_WIDTHS + (code & 0xff) * 2;
+    unsigned int width;
+
+    if (code < 0 || code >= JAPAN_PROPORTIONAL_SLOTS || entry[0] == 0)
+        return FS.default_width << 8;
+    width = (unsigned short)((entry[0] | entry[1] << 8) + 0x1ff);
+    return width;
+}
+
+/*
+ * For the signs of the English texts that the Japanese font has only as full-width glyphs: the
+ * columns of the glyph's cell to draw, its inked columns with the margins of a proportional
+ * glyph, from the coverage of the font's twin. False for a code outside the symbol row or a
+ * glyph without ink.
+ */
+static int japanese_symbol_bounds(unsigned int high, unsigned int low, int *left, int *right) {
+    unsigned int glyph;
+    unsigned int row;
+    int width;
+    int height;
+    const unsigned char *coverage;
+    int first = -1;
+    int last = -1;
+    int x;
+    int y;
+
+    if (high != EUC_ROW_SYMBOLS || low < EUC_FIRST)
+        return 0;
+    glyph = (low + high * FONT_JIS_ROW_SIZE - EUC_FIRST + 0xc4e2) & 0xffff;
+    row = (glyph >> 5) & 255;
+    if (x1_font_twin_sheets(&width, &height) <= (int)(row >> 5))
+        return 0;
+    coverage = x1_font_twin_coverage(row >> 5);
+    if (!coverage || width < 32 * 20 || height < 32 * 24)
+        return 0;
+    for (x = 0; x < 20; x++) {
+        for (y = 0; y < 24; y++) {
+            if (coverage[((row & 31) * 24 + y) * width + (glyph & 31) * 20 + x]) {
+                if (first < 0)
+                    first = x;
+                last = x;
+                break;
+            }
+        }
+    }
+    if (first < 0)
+        return 0;
+    *left = first > 0 ? first - 1 : 0;
+    *right = last + 2 < 20 ? last + 2 : 19;
+    return 1;
+}
+
+/* The full-width code of each ASCII character from 0x20 to 0x7F for the Japanese font. The
+ * letters and digits are those of row 0xA3, whose glyphs the font has in its proportional block,
+ * the space the empty slot of that block, the hyphen the font's proportional hyphen (0xA7A1)
+ * and the other signs those of row 0xA1. */
+static unsigned short ascii2eucJapan[96] = {
+    0xa3e0, 0xa1aa, 0xa1c9, 0xa1f4, 0xa1f0, 0xa1f3, 0xa1f5, 0xa1c7, 0xa1ca, 0xa1cb, 0xa1f6, 0xa1dc, 0xa1a4, 0xa7a1,
+    0xa1a5, 0xa1bf, 0xa3b0, 0xa3b1, 0xa3b2, 0xa3b3, 0xa3b4, 0xa3b5, 0xa3b6, 0xa3b7, 0xa3b8, 0xa3b9, 0xa1a7, 0xa1a8,
+    0xa1e3, 0xa1e1, 0xa1e4, 0xa1a9, 0xa1f7, 0xa3c1, 0xa3c2, 0xa3c3, 0xa3c4, 0xa3c5, 0xa3c6, 0xa3c7, 0xa3c8, 0xa3c9,
+    0xa3ca, 0xa3cb, 0xa3cc, 0xa3cd, 0xa3ce, 0xa3cf, 0xa3d0, 0xa3d1, 0xa3d2, 0xa3d3, 0xa3d4, 0xa3d5, 0xa3d6, 0xa3d7,
+    0xa3d8, 0xa3d9, 0xa3da, 0xa1ce, 0xa1c0, 0xa1cf, 0xa1b0, 0xa1b2, 0xa1ae, 0xa3e1, 0xa3e2, 0xa3e3, 0xa3e4, 0xa3e5,
+    0xa3e6, 0xa3e7, 0xa3e8, 0xa3e9, 0xa3ea, 0xa3eb, 0xa3ec, 0xa3ed, 0xa3ee, 0xa3ef, 0xa3f0, 0xa3f1, 0xa3f2, 0xa3f3,
+    0xa3f4, 0xa3f5, 0xa3f6, 0xa3f7, 0xa3f8, 0xa3f9, 0xa3fa, 0xa1d0, 0xa1c3, 0xa1d1, 0xa1c1, 0xa1a1};
+
+/*
  * Maps the EUC-JP code (`row`, `column`) to its index in the proportional width table, or
  * returns -1 when the code is not mapped.
  */
 int x1_xglFontCheckProportional(unsigned char row, int column) {
+    if (x1_release_is_japanese())
+        return japanese_check_proportional(row, column);
     column &= 0xff;
 
     if (row == 0xa7) {
@@ -1783,6 +1941,8 @@ int x1_xglFontCheckProportional(unsigned char row, int column) {
  * first and the last inked column.
  */
 unsigned int x1_xglFontGetProportionalSize(int code) {
+    if (x1_release_is_japanese())
+        return japanese_proportional_size(code);
     struct FontState *state = &FS;
     const unsigned char *entry = state->font_image + FONT_IMAGE_WIDTHS + (code & 0xff) * 2;
     unsigned int width;
@@ -1851,6 +2011,8 @@ unsigned int x1_xglFontAscii2Euc(signed char character, signed char **text) {
                 code = (((code / 94U & 255) << 8) + code % 94U - 0x2f5f) & 0xffff;
             }
             *text = x1_cursor;
+        } else if (x1_release_is_japanese()) {
+            code = ascii2eucJapan[character - 32];
         } else {
             code = ascii2euc[character - 32];
         }
@@ -1881,6 +2043,10 @@ void x1_xglFontFlush(void) {
     int remaining;
 
     fontPrintQueue[FS.queue_cursor] = 0;
+    /* The Japanese program kept the line height in the draw cursor and set it to 8 at every
+     * flush, so a line height that a text sets lasts until the end of that flush. */
+    if (x1_release_is_japanese())
+        FS.line_height = 8;
     /* Everything the font queue draws is interface: text, windows, menus, the print module. */
     x1_frame_layer_begin(ZR_LAYER_INTERFACE);
     x1_cursor->depth = -1;
@@ -1976,6 +2142,7 @@ int x1_xglFontGetStringWidth2(const char *text, int delimiter) {
     signed char compact = 0;
     int first = 1;
     unsigned char high;
+    int from_ascii;
 
     state = &FS;
     while (*text != 0 && (high = *text, !(!first && delimiter > 0 && high == ' ') &&
@@ -2012,6 +2179,7 @@ int x1_xglFontGetStringWidth2(const char *text, int delimiter) {
                     }
                 }
             }
+            from_ascii = (signed char)high >= 0;
             if ((signed char)high >= 0) {
                 unsigned int encoded = x1_xglFontAscii2Euc(high, (signed char **)&text);
                 low = encoded;
@@ -2027,8 +2195,14 @@ int x1_xglFontGetStringWidth2(const char *text, int delimiter) {
             if (compact && (unsigned char)(high + 0x5d) < 3) { /* rows 0xa3-0xa5 */
                 width += 8;
             } else {
+                int ink_left;
+                int ink_right;
+
                 proportional_code = x1_xglFontCheckProportional(high, low);
-                if ((state->measure_style & 1) && proportional_code >= 0) {
+                if ((state->measure_style & 1) && proportional_code < 0 && from_ascii && x1_release_is_japanese() &&
+                    japanese_symbol_bounds(high, low, &ink_left, &ink_right)) {
+                    width += ink_right - ink_left + 1;
+                } else if ((state->measure_style & 1) && proportional_code >= 0) {
                     unsigned int bounds = x1_xglFontGetProportionalSize(proportional_code);
                     width += ((bounds >> 8) & 0xff) - (bounds & 0xff) + 1;
                 } else {

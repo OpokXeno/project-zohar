@@ -159,7 +159,7 @@ static int cmd_list(const char *path, bool totals_only) {
 
 /* What a disc is: its release and program, whether it can be converted, and the catalog's name
  * of its data. The same lines for both games. */
-template <typename Identity> static void print_release(const Identity &id, const char *own_program) {
+template <typename Identity> static void print_release(const Identity &id, const std::string &played_programs) {
     if (id.release)
         std::printf("release:          %s (%s, disc %d)\n", id.release->code, id.release->region, id.release->disc + 1);
     else
@@ -167,8 +167,8 @@ template <typename Identity> static void print_release(const Identity &id, const
     if (id.release)
         std::printf("program:          %s (%s)\n", id.release->program,
                     id.supported
-                        ? "the program the game's code follows"
-                        : (std::string("converted, not started: the game's code follows ") + own_program).c_str());
+                        ? "a program the game's code plays"
+                        : ("converted, not started: the game's code plays " + played_programs).c_str());
     if (id.complete)
         std::printf("structure:        complete\n");
     else
@@ -185,7 +185,10 @@ static void print_identity(const x1::DiscIdentity &id) {
     for (int g = 0; g < 3; g++)
         std::printf("directory %d0:     %s (%zu files)\n", g, x1::hash_text(id.directory_hash[g]).c_str(),
                     id.file_count[g]);
-    print_release(id, x1::kProgram);
+    std::string played;
+    for (size_t i = 0; i < x1::kPlayedProgramCount; i++)
+        played += (i ? (i + 1 == x1::kPlayedProgramCount ? " and " : ", ") : "") + std::string(x1::kPlayedPrograms[i]);
+    print_release(id, played);
 }
 
 static void print_progress(const ZGameConvertProgress &p) {
@@ -220,7 +223,7 @@ static int cmd_identify(const char *path) {
             std::printf("directory 00:     %s (%zu files)\n", x2::hash_text(id.directory_hash[0]).c_str(), id.file_count[0]);
             std::printf("directory %d0:     %s (%zu files)\n", id.story_group, x2::hash_text(id.directory_hash[1]).c_str(),
                         id.file_count[1]);
-            print_release(id, x2::kProgram);
+            print_release(id, std::string(x2::kProgram));
         } else {
             std::fprintf(stderr, "zconv: the disc could not be identified\n");
         }

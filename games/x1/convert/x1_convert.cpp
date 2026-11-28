@@ -123,6 +123,15 @@ bool same_path(const std::string &a, const char *b) {
 } // namespace
 
 const char kProgram[] = "SLUS-20469";
+const char *const kPlayedPrograms[] = {kProgram, "SLPS-29002"};
+const size_t kPlayedProgramCount = sizeof(kPlayedPrograms) / sizeof(kPlayedPrograms[0]);
+
+bool program_played(const std::string &program) {
+    for (size_t i = 0; i < kPlayedProgramCount; i++)
+        if (program == kPlayedPrograms[i])
+            return true;
+    return false;
+}
 
 std::string hash_text(const uint8_t hash[16]) {
     char text[33];
@@ -150,7 +159,7 @@ int identify(ZdDisc *disc, DiscIdentity &out, const Variant *catalog, size_t cou
     if (result != Z_OK)
         return result;
     out.release = find_release(info.boot_file);
-    out.supported = out.release && std::strcmp(out.release->program, kProgram) == 0;
+    out.supported = out.release && program_played(out.release->program);
     if (!out.release)
         out.missing += "the boot program " + out.boot_file + " is not one of the game's releases\n";
     /* The structure: the three archive groups open and parse, and the files the code needs are in
@@ -2008,7 +2017,7 @@ int add_font_twins(const Source &source, const Scope &scope, ZpkWriter *writer, 
             continue;
         if (options.progress)
             options.progress({"twins", path, done, total, done, total});
-        if (size != kFontFileSize) {
+        if (!font_layout(static_cast<size_t>(size))) {
             report.notes.push_back(std::string(path) + ": the size is not that of a font file");
             continue;
         }
@@ -2445,7 +2454,7 @@ int game_identify(ZdDisc *disc, ZGameDiscIdentity *out) {
     out->disc = release->disc;
     copy_text(out->release, sizeof(out->release), release->code);
     copy_text(out->program, sizeof(out->program), release->program);
-    out->supported = std::strcmp(release->program, kProgram) == 0;
+    out->supported = program_played(release->program);
     DiscIdentity id;
     result = identify(disc, id);
     if (result != Z_OK) {
@@ -2510,7 +2519,7 @@ int game_data_identity(const char *folder, ZGameDataIdentity *out) {
     std::string variant = zgc::manifest_value(manifest, "data_set");
     copy_text(out->program, sizeof(out->program), program);
     copy_text(out->variant, sizeof(out->variant), variant == "unknown" ? "" : variant);
-    out->supported = program == kProgram;
+    out->supported = program_played(program);
     return Z_OK;
 }
 

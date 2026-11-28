@@ -18,8 +18,15 @@ namespace x1 {
 /* Bumped when the converter's output changes for the same disc. */
 const int kConverterVersion = 1;
 
-/* The label of the program the module's code follows. */
+/* The label of the program the module's code was made from. */
 extern const char kProgram[];
+/* The labels of the programs the module's code plays: kProgram and the Japanese program
+ * SLPS-29002, whose differences the code takes when its data are mounted (x1_release.h). A
+ * program of another label is converted and not started. */
+extern const char *const kPlayedPrograms[];
+extern const size_t kPlayedProgramCount;
+/* True when the code plays the program of this label. */
+bool program_played(const std::string &program);
 
 /* What a disc is (zgame.h describes the rules). */
 struct DiscIdentity {
