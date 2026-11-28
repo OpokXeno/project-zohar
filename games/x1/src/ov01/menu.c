@@ -2,6 +2,7 @@
  * OV01 original TU 9: 0x00a26018..0x00a2c3a0 (91 functions)
  */
 #include "common.h"
+#include "x1_release.h"
 #include "ov01/actor.h"
 #include "ov01/data_eth_name_get.h"
 #include "shared.h"
@@ -3682,6 +3683,101 @@ extern const char x1_menuJpText5[]; /* "%X": menuFontPut parses a '#'-escaped he
  * the body: the original tests text[0] through the text register and reloads
  * the byte through the cursor (a cursor-driven loop shares that load).
  */
+/*
+ * The battle font of the Japanese release: 202 glyphs of 16 by 18 pixels, 16 in a row of the
+ * sheet, in the order of this table of EUC-JP codes. It has katakana, full-width digits and
+ * capital letters, a few small letters and signs, and the kanji of the technique names. The
+ * table is the one the Japanese program carries.
+ */
+static const unsigned short menuFontJapan[] = {
+    0xA5A1, 0xA5A2, 0xA5A3, 0xA5A4, 0xA5A5, 0xA5A6, 0xA5A7, 0xA5A8, 0xA5A9, 0xA5AA, 0xA5AB, 0xA5AC, 0xA5AD, 0xA5AE,
+    0xA5AF, 0xA5B0, 0xA5B1, 0xA5B2, 0xA5B3, 0xA5B4, 0xA5B5, 0xA5B6, 0xA5B7, 0xA5B8, 0xA5B9, 0xA5BA, 0xA5BB, 0xA5BC,
+    0xA5BD, 0xA5BE, 0xA5BF, 0xA5C0, 0xA5C1, 0xA5C2, 0xA5C3, 0xA5C4, 0xA5C5, 0xA5C6, 0xA5C7, 0xA5C8, 0xA5C9, 0xA5CA,
+    0xA5CB, 0xA5CC, 0xA5CD, 0xA5CE, 0xA5CF, 0xA5D0, 0xA5D1, 0xA5D2, 0xA5D3, 0xA5D4, 0xA5D5, 0xA5D6, 0xA5D7, 0xA5D8,
+    0xA5D9, 0xA5DA, 0xA5DB, 0xA5DC, 0xA5DD, 0xA5DE, 0xA5DF, 0xA5E0, 0xA5E1, 0xA5E2, 0xA5E3, 0xA5E4, 0xA5E5, 0xA5E6,
+    0xA5E7, 0xA5E8, 0xA5E9, 0xA5EA, 0xA5EB, 0xA5EC, 0xA5ED, 0xA5EE, 0xA5EF, 0xA5F2, 0xA5F3, 0xA5F4, 0xA1BC, 0xA4CE,
+    0xA4A4, 0xA1A1, 0xA3B0, 0xA3B1, 0xA3B2, 0xA3B3, 0xA3B4, 0xA3B5, 0xA3B6, 0xA3B7, 0xA3B8, 0xA3B9, 0xA3C1, 0xA3C2,
+    0xA3C3, 0xA3C4, 0xA3C5, 0xA3C6, 0xA3C7, 0xA3C8, 0xA3C9, 0xA3CA, 0xA3CB, 0xA3CC, 0xA3CD, 0xA3CE, 0xA3CF, 0xA3D0,
+    0xA3D1, 0xA3D2, 0xA3D3, 0xA3D4, 0xA3D5, 0xA3D6, 0xA3D7, 0xA3D8, 0xA3D9, 0xA3DA, 0xA1BF, 0xA1A6, 0xA1DD, 0xA6C1,
+    0xA6C2, 0xA1A1, 0xB5A4, 0xBEB8, 0xC8AF, 0xCFA2, 0xB4C4, 0xBBC2, 0xA5CB, 0xC6CD, 0xC9B4, 0xB1DF, 0xB7EE, 0xC8F4,
+    0xCDEB, 0xCAEE, 0xBBA7, 0xC7C8, 0xC6B0, 0xB2FC, 0xCBE2, 0xC9B9, 0xCCE6, 0xBFC0, 0xC1E4, 0xB5D3, 0xC6AE, 0xC1B0,
+    0xC1D5, 0xB6CA, 0xBFC0, 0xC8EB, 0xBEAE, 0xCCEB, 0xCDF2, 0xBAC7, 0xB8E5, 0xB8F2, 0xB6C1, 0xC1DB, 0xC5B7, 0xBBC8,
+    0xC4C3, 0xBAB2, 0xB2CE, 0xB6B8, 0xBBED, 0xC7D1, 0xB4FE, 0xCAAA, 0xB9E6, 0xCABC, 0xBBCE, 0xBCB0, 0xCBAE, 0xB7B3,
+    0xB9C3, 0xB2B5, 0xB6E1, 0xC0DC, 0xC4BE, 0xC0FE, 0xBEE5, 0xB6F5, 0xC2C7, 0xB1EA, 0xCEE4, 0xBDAA, 0xCEBB, 0xA3E9,
+    0xA3E7, 0xA3F2, 0xA3E1, 0xA3F4, 0xA1A5, 0xA3F5,
+};
+
+#define JAPAN_FONT_COLUMNS 16
+#define JAPAN_FONT_GLYPH_WIDTH 16
+/* The columns of a cell's sides that a full-width glyph leaves empty, left out when it is narrowed. */
+#define JAPAN_FONT_MARGIN 2
+
+/* The glyph of the Japanese battle font for an EUC-JP code, or -1. */
+static int menu_font_japan_index(unsigned int code) {
+    unsigned int index;
+
+    for (index = 0; index < sizeof(menuFontJapan) / sizeof(menuFontJapan[0]); index++) {
+        if (menuFontJapan[index] == code)
+            return (int)index;
+    }
+    return -1;
+}
+
+/*
+ * The full-width code that an English text's character takes in the Japanese battle font: the
+ * font has the capital letters only, so a small letter takes its capital. 0 for a character
+ * the font does not have, which leaves its cell empty.
+ */
+static unsigned int menu_font_japan_code(unsigned char character) {
+    if (character >= '0' && character <= '9')
+        return 0xa3b0 + (character - '0');
+    if (character >= 'A' && character <= 'Z')
+        return 0xa3c1 + (character - 'A');
+    if (character >= 'a' && character <= 'z')
+        return 0xa3c1 + (character - 'a');
+    switch (character) {
+    case '/': return 0xa1bf;
+    case '.': return 0xa1a5;
+    case '-': return 0xa1dd;
+    default: return 0;
+    }
+}
+
+/*
+ * menuFontPut with the Japanese battle font, for the English texts of the battle: each character
+ * in the cell of the North American font, 10 pixels wide, with its full-width glyph, less the
+ * empty columns at its sides, narrowed into it. Two-byte codes are looked up as they are; a "#XX" glyph code of the
+ * North American font has no glyph here and leaves its cell empty.
+ */
+static void menu_font_put_japanese(int x, int y, const char *text) {
+    int consumed;
+
+    for (consumed = 0; text[consumed] != '\0'; consumed++, x += FONT_GLYPH_WIDTH) {
+        const unsigned char *x1_cursor = (const unsigned char *)&text[consumed];
+        unsigned int code;
+        int glyph;
+
+        if (*x1_cursor == '#') {
+            consumed += x1_cursor[1] && x1_cursor[2] ? 2 : 0;
+            continue;
+        }
+        if ((*x1_cursor & 0x80) && x1_cursor[1]) {
+            consumed++;
+            code = (x1_cursor[0] << 8) + x1_cursor[1];
+        } else {
+            code = menu_font_japan_code(*x1_cursor);
+        }
+        glyph = code ? menu_font_japan_index(code) : -1;
+        if (glyph >= 0) {
+            int u = (glyph % JAPAN_FONT_COLUMNS) * JAPAN_FONT_GLYPH_WIDTH;
+            int v = (glyph / JAPAN_FONT_COLUMNS) * FONT_GLYPH_HEIGHT;
+
+            x1_menuStatSprite2(0, x, y, FONT_GLYPH_WIDTH, FONT_GLYPH_HEIGHT, u + JAPAN_FONT_MARGIN, v,
+                               u + JAPAN_FONT_GLYPH_WIDTH - JAPAN_FONT_MARGIN + 1, v + FONT_GLYPH_HEIGHT + 1);
+        }
+    }
+}
+
 void x1_menuFontPut(GrPacket *packet, int x, int y, const char *text) {
     char hex[3];
     u32 glyph; /* sscanf "%X" target; menuFontIdxGet/menuDFontIdxGet store
@@ -3689,6 +3785,10 @@ void x1_menuFontPut(GrPacket *packet, int x, int y, const char *text) {
     int consumed;
     const char *x1_cursor;
 
+    if (x1_release_is_japanese()) {
+        menu_font_put_japanese(x, y, text);
+        return;
+    }
     for (consumed = 0; text[consumed] != '\0'; consumed++, x += FONT_GLYPH_WIDTH) {
         x1_cursor = &text[consumed];
         if (*x1_cursor == '#') {
