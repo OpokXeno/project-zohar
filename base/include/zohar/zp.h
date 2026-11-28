@@ -193,6 +193,9 @@ void zp_process_free(ZpProcess *process);
  * main thread during event handling, with the chosen path or null when the user cancelled. */
 void zp_open_file_dialog(ZpWindow *w, const char *title, void (*chosen)(void *user, const char *path), void *user);
 
+/* Opens a folder in the system's file manager. Returns false when the system cannot open it. */
+bool zp_open_folder(const char *path);
+
 /* Shows a blocking message box, for errors before a window exists. */
 void zp_message_box(const char *title, const char *text, bool is_error);
 

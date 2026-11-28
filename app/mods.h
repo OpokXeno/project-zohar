@@ -18,6 +18,46 @@ std::vector<ZcfgOption *> mods_register_options(ZcfgRegistry *settings, const st
 /* The setting of a game, null before mods_register_options. */
 ZcfgOption *mods_active_option(ZcfgRegistry *settings, const char *game_id);
 
+/* ---- The manager page's model (the launcher's Mods page draws it) ---- */
+
+/* The ids of a setting's value: separated by ',', trimmed, empty ones and repeats left out. */
+std::vector<std::string> mods_split_ids(const std::string &setting);
+/* The setting's value of a list of ids. */
+std::string mods_join_ids(const std::vector<std::string> &ids);
+/* Enables or disables a mod in the list of active ids: enabled, it goes last (the highest);
+ * disabled, it leaves the list. Returns false when nothing changed. */
+bool mods_set_enabled(std::vector<std::string> &ids, const std::string &id, bool enabled);
+/* Moves the id at index by delta places (-1 earlier, +1 later), stopping at the ends. Returns
+ * false when it did not move. */
+bool mods_move(std::vector<std::string> &ids, size_t index, int delta);
+
+/* The mods a game's folder holds. */
+struct ModsFound {
+    ZmodList *list = nullptr;
+    /* For each mod of list: it is a sound mod that names another game. */
+    std::vector<bool> other_game;
+    ModsFound() = default;
+    ModsFound(const ModsFound &) = delete;
+    ModsFound &operator=(const ModsFound &) = delete;
+    ~ModsFound();
+    /* Reads the game's mods folder again. */
+    void scan(const ZGameModule *game);
+    /* Reads a folder for the mods of the game with this id. */
+    void scan_folder(const std::string &folder, const char *game_id);
+    /* The first mod of the list with this id, valid ones first, or null. */
+    const ZmodInfo *find(const std::string &id) const;
+};
+
+/* One conflict between enabled mods, with the names of both. */
+struct ModsConflictRow {
+    int kind = 0; /* ZMOD_CONFLICT_ */
+    std::string path;
+    std::string winner, loser; /* names, the id when a mod has none */
+};
+/* The conflicts of the mods that the ids enable, as the session would report them. */
+std::vector<ModsConflictRow> mods_conflict_rows(const ZGameModding *modding, const ModsFound &found,
+                                                const std::vector<std::string> &ids);
+
 /* Where the user keeps a game's mods: mods/<id>/ in the user folder. */
 std::string mods_folder(const ZGameModule *game);
 /* Where the generated layers of a game are kept: <id>/modcache/ in the user's data folder. */

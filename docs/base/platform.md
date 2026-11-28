@@ -108,7 +108,7 @@ Gamepads are opened as they appear and closed as they go. `zp_gamepad_model(devi
 
 `zp_spawn_self(argv, exit_code)` starts the program's own executable again with the given arguments (null-terminated, without `argv[0]`) and waits for it to end, returning its exit code. On Linux the executable is found through `/proc/self/exe`. The launcher starts every game session this way, so that a session runs in a process of its own ([game module interface](game-module.md)).
 
-`zp_open_file_dialog(w, title, chosen, user)` opens the system's chooser for one existing file. The callback runs later, on the main thread during event handling, with the chosen path or null when the user cancelled. The launcher uses it to pick a disc image and a save file to import. `zp_message_box(title, text, is_error)` shows a blocking message box, for errors before a window exists, such as a session that cannot find its data.
+`zp_open_file_dialog(w, title, chosen, user)` opens the system's chooser for one existing file. The callback runs later, on the main thread during event handling, with the chosen path or null when the user cancelled. The launcher uses it to pick a disc image and a save file to import. `zp_open_folder(path)` opens a folder in the system's file manager through a `file:` URL (`SDL_OpenURL`) and returns false when the system cannot; the launcher's Mods page uses it. `zp_message_box(title, text, is_error)` shows a blocking message box, for errors before a window exists, such as a session that cannot find its data.
 
 ## Pacing
 

@@ -95,8 +95,25 @@ struct SettingsScreen {
     std::string path;
 };
 
+/* The mods page: for each game, the mods its folder holds, read again when the page opens and at
+ * the Rescan button, and the conflicts of the enabled ones, worked out again when the list of
+ * enabled mods changes. */
+struct ModsGame {
+    ModsFound found;
+    bool scanned = false;
+    std::vector<ModsConflictRow> conflicts;
+    std::string conflicts_for; /* the enabled ids the conflicts were worked out for */
+    bool conflicts_stale = true;
+};
+struct ModsScreen {
+    std::vector<std::unique_ptr<ModsGame>> games; /* in the order of app_games() */
+    bool shown = false;                          /* the page was drawn in the last frame */
+    int select = -1;                             /* the game whose tab is chosen at the next frame */
+    std::string message;
+};
+
 /* The pages of the launcher's window, chosen in the bar at its left. */
-enum Page { PAGE_PLAY = 0, PAGE_SAVES, PAGE_SETTINGS, PAGE_ABOUT, PAGE_COUNT };
+enum Page { PAGE_PLAY = 0, PAGE_SAVES, PAGE_MODS, PAGE_SETTINGS, PAGE_ABOUT, PAGE_COUNT };
 
 struct Launcher {
     int page = PAGE_PLAY;
@@ -119,6 +136,7 @@ struct Launcher {
     bool quit = false;
     int log = 0;
     SavesScreen saves;
+    ModsScreen mods;
     SettingsScreen settings;
     int frames = 0;                  /* drawn so far */
     uint64_t memory_checked_ns = 0;  /* watch_memory */
@@ -540,8 +558,17 @@ void apply_open_words(Launcher *l) {
                                     actions[i].control, true, zp_time_ns());
         }
     }
+    std::string mods_game;
+    if (open_word(l->args.launcher_open, "game", &mods_game)) {
+        for (size_t i = 0; i < app_games().size(); i++) {
+            if (mods_game == app_games()[i]->id)
+                l->mods.select = static_cast<int>(i);
+        }
+    }
     if (!open.empty() || open_word(l->args.launcher_open, "settings", nullptr))
         l->page = PAGE_SETTINGS;
+    else if (open_word(l->args.launcher_open, "mods", nullptr))
+        l->page = PAGE_MODS;
     else if (open_word(l->args.launcher_open, "saves", nullptr))
         l->page = PAGE_SAVES;
     else if (open_word(l->args.launcher_open, "about", nullptr))
@@ -821,13 +848,210 @@ void draw_saves_page(Launcher *l) {
     }
 }
 
+/* One mod of the list: its name, version, author, id and description, greyed when it cannot be used,
+ * and the reason under it. */
+void draw_mod_text(const ZmodInfo &mod, bool usable) {
+    const ZmodManifest &m = mod.manifest;
+    ImGui::BeginGroup();
+    ImGui::BeginDisabled(!usable);
+    ImGui::TextUnformatted(m.name[0] ? m.name : (m.id[0] ? m.id : mod.path));
+    if (m.version[0]) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", ui_format("launcher.mods.version", {m.version}).c_str());
+    }
+    if (m.author[0]) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", ui_format("launcher.mods.by", {m.author}).c_str());
+    }
+    if (m.id[0])
+        ImGui::TextDisabled("%s", ui_format("launcher.mods.id", {m.id}).c_str());
+    if (m.description[0])
+        ImGui::TextWrapped("%s", m.description);
+    ImGui::EndDisabled();
+    ImGui::EndGroup();
+}
+
+/* The text of a conflict: what both mods change and which one wins. */
+std::string mods_conflict_text(const ModsConflictRow &c) {
+    const char *key = c.kind == ZMOD_CONFLICT_MEMBER           ? "launcher.mods.conflict.member"
+                      : c.kind == ZMOD_CONFLICT_IMAGE          ? "launcher.mods.conflict.image"
+                      : c.kind == ZMOD_CONFLICT_FILE_AND_MEMBER ? "launcher.mods.conflict.file_and_member"
+                                                               : "launcher.mods.conflict.file";
+    return ui_format(key, {c.path, c.winner, c.loser});
+}
+
+/* The mods of one game: the enabled ones in their order, the others, and the conflicts of the
+ * enabled set. Each change is written to the setting files.mods.GAME at once, and the next start
+ * of the game applies it. */
+void draw_mods_game(Launcher *l, size_t index) {
+    ModsScreen &screen = l->mods;
+    const ZGameModule *game = app_games()[index];
+    ModsGame &g = *screen.games[index];
+    ZcfgOption *option = l->settings.registry ? mods_active_option(l->settings.registry, game->id) : nullptr;
+    if (!option)
+        return;
+    const std::string folder = mods_folder(game);
+    if (!g.scanned) {
+        g.found.scan(game);
+        g.scanned = true;
+        g.conflicts_stale = true;
+    }
+    std::vector<std::string> ids = mods_split_ids(zcfg_get_string(option));
+    const std::string enabled_text = mods_join_ids(ids);
+    if (g.conflicts_stale || g.conflicts_for != enabled_text) {
+        g.conflicts = mods_conflict_rows(game->modding, g.found, ids);
+        g.conflicts_for = enabled_text;
+        g.conflicts_stale = false;
+    }
+
+    ImGui::TextWrapped("%s", ui_text("launcher.mods.restart_note"));
+    ImGui::TextDisabled("%s", ui_format("launcher.mods.folder", {folder}).c_str());
+    if (ImGui::Button(ui_label("launcher.mods.open_folder", "open_folder").c_str())) {
+        std::error_code ec;
+        std::filesystem::create_directories(folder, ec);
+        screen.message = zp_open_folder(folder.c_str()) ? std::string() : ui_text("launcher.mods.open_failed");
+    }
+    ImGui::SetItemTooltip("%s", ui_text("launcher.mods.open_folder_help"));
+    ImGui::SameLine();
+    if (ImGui::Button(ui_label("launcher.mods.rescan", "rescan").c_str()))
+        g.scanned = false;
+    if (!screen.message.empty())
+        ImGui::TextWrapped("%s", screen.message.c_str());
+
+    /* A change made by a button is applied after the lists are drawn. */
+    bool changed = false;
+    std::vector<std::string> next = ids;
+
+    ImGui::SeparatorText(ui_format("launcher.mods.active_title", {std::to_string(ids.size())}).c_str());
+    if (ids.empty())
+        ImGui::TextDisabled("%s", ui_text("launcher.mods.none_active"));
+    else
+        ImGui::TextDisabled("%s", ui_text("launcher.mods.active_help"));
+    for (size_t i = 0; i < ids.size(); i++) {
+        const ZmodInfo *mod = g.found.find(ids[i]);
+        const bool usable = mod && mod->valid;
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("%2d.", static_cast<int>(i + 1));
+        ImGui::SameLine();
+        ImGui::BeginDisabled(i == 0);
+        if (ImGui::ArrowButton("##up", ImGuiDir_Up))
+            changed |= mods_move(next, i, -1);
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("%s", ui_text("launcher.mods.up"));
+        ImGui::SameLine();
+        ImGui::BeginDisabled(i + 1 == ids.size());
+        if (ImGui::ArrowButton("##down", ImGuiDir_Down))
+            changed |= mods_move(next, i, 1);
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("%s", ui_text("launcher.mods.down"));
+        ImGui::SameLine();
+        if (usable) {
+            bool on = true;
+            if (ImGui::Checkbox("##on", &on))
+                changed |= mods_set_enabled(next, ids[i], false);
+        } else if (ImGui::Button(ui_label("launcher.mods.remove", "remove").c_str())) {
+            changed |= mods_set_enabled(next, ids[i], false);
+        }
+        ImGui::SameLine();
+        if (mod) {
+            draw_mod_text(*mod, usable);
+            if (!usable)
+                ImGui::TextWrapped("%s", ui_format("launcher.mods.error", {mod->error}).c_str());
+        } else {
+            ImGui::TextDisabled("%s", ui_format("launcher.mods.missing", {ids[i]}).c_str());
+        }
+        ImGui::PopID();
+        ImGui::Separator();
+    }
+
+    /* The conflicts of the enabled set, one line each, under a heading that counts them. */
+    if (g.conflicts.empty()) {
+        ImGui::TextDisabled("%s", ui_text("launcher.mods.conflicts_none"));
+    } else {
+        const std::string title =
+            ui_format("launcher.mods.conflicts_title", {std::to_string(g.conflicts.size())}) + "###conflicts";
+        if (ImGui::CollapsingHeader(title.c_str())) {
+            ImGui::TextWrapped("%s", ui_text("launcher.mods.conflicts_help"));
+            for (const ModsConflictRow &c : g.conflicts) {
+                ImGui::Bullet();
+                ImGui::TextWrapped("%s", mods_conflict_text(c).c_str());
+            }
+        }
+    }
+
+    /* The mods that are not enabled: the sound ones to enable, the others greyed with the reason. */
+    int others = 0;
+    for (int i = 0; i < zmod_list_count(g.found.list); i++) {
+        const ZmodInfo *mod = zmod_list_at(g.found.list, i);
+        others += !(std::find(ids.begin(), ids.end(), mod->manifest.id) != ids.end() && mod == g.found.find(mod->manifest.id));
+    }
+    ImGui::SeparatorText(ui_format("launcher.mods.available_title", {std::to_string(others)}).c_str());
+    if (zmod_list_count(g.found.list) == 0)
+        ImGui::TextDisabled("%s", ui_text("launcher.mods.none"));
+    for (int i = 0; i < zmod_list_count(g.found.list); i++) {
+        const ZmodInfo *mod = zmod_list_at(g.found.list, i);
+        if (std::find(ids.begin(), ids.end(), mod->manifest.id) != ids.end() && mod == g.found.find(mod->manifest.id))
+            continue;
+        ImGui::PushID(i);
+        ImGui::BeginDisabled(!mod->valid);
+        bool on = false;
+        if (ImGui::Checkbox("##on", &on) && on)
+            changed |= mods_set_enabled(next, mod->manifest.id, true);
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        draw_mod_text(*mod, mod->valid);
+        if (!mod->valid) {
+            if (g.found.other_game[static_cast<size_t>(i)]) {
+                const ZGameModule *made_for = app_find_game(mod->manifest.game);
+                ImGui::TextWrapped("%s",
+                                   ui_format("launcher.mods.other_game", {made_for ? made_for->label : mod->manifest.game})
+                                       .c_str());
+            } else {
+                ImGui::TextWrapped("%s", ui_format("launcher.mods.error", {mod->error}).c_str());
+            }
+        }
+        ImGui::PopID();
+        ImGui::Separator();
+    }
+
+    if (changed)
+        zcfg_set_string(option, mods_join_ids(next).c_str());
+}
+
+/* The mods page: a tab for each game. */
+void draw_mods(Launcher *l) {
+    ModsScreen &screen = l->mods;
+    while (screen.games.size() < app_games().size())
+        screen.games.push_back(std::make_unique<ModsGame>());
+    if (!screen.shown) {
+        screen.shown = true;
+        for (std::unique_ptr<ModsGame> &g : screen.games)
+            g->scanned = false;
+    }
+    if (ImGui::BeginTabBar("##mods_games")) {
+        for (size_t i = 0; i < app_games().size(); i++) {
+            const std::string label = std::string(app_games()[i]->label) + "###mods." + app_games()[i]->id;
+            const bool chosen = screen.select == static_cast<int>(i);
+            if (ImGui::BeginTabItem(label.c_str(), nullptr, chosen ? ImGuiTabItemFlags_SetSelected : 0)) {
+                draw_mods_game(l, i);
+                ImGui::EndTabItem();
+            }
+        }
+        ImGui::EndTabBar();
+    }
+    screen.select = -1;
+}
+
 void draw(void *user) {
     Launcher *l = static_cast<Launcher *>(user);
     /* A conversion asked for on the command line is started and followed on the games' page. */
     if (l->automatic)
         l->page = PAGE_PLAY;
-    static const char *const kTitles[PAGE_COUNT] = {"launcher.play", "launcher.saves", "launcher.settings",
-                                                    "launcher.about"};
+    if (l->page != PAGE_MODS)
+        l->mods.shown = false;
+    static const char *const kTitles[PAGE_COUNT] = {"launcher.play", "launcher.saves", "launcher.mods",
+                                                    "launcher.settings", "launcher.about"};
     const ImGuiStyle &style = ImGui::GetStyle();
     /* The bar and its entries grow with the text, so that no name is cut. */
     float bar_width = 170.0f;
@@ -860,6 +1084,7 @@ void draw(void *user) {
     switch (l->page) {
     case PAGE_PLAY: draw_play(l); break;
     case PAGE_SAVES: draw_saves_page(l); break;
+    case PAGE_MODS: draw_mods(l); break;
     case PAGE_SETTINGS: settings_view_draw(&l->settings.view, zp_time_ns()); break;
     case PAGE_ABOUT: draw_about(); break;
     }

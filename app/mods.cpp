@@ -9,6 +9,7 @@
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -38,6 +39,125 @@ std::string mods_cache_folder(const ZGameModule *game) {
     if (zp_path(ZP_PATH_USER_DATA, folder, sizeof(folder)) != Z_OK)
         return std::string(game->id) + "/modcache/";
     return std::string(folder) + game->id + "/modcache/";
+}
+
+namespace {
+
+std::string trimmed(const std::string &text) {
+    const size_t first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos)
+        return std::string();
+    return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
+}
+
+} // namespace
+
+std::vector<std::string> mods_split_ids(const std::string &setting) {
+    std::vector<std::string> ids;
+    size_t at = 0;
+    while (at <= setting.size()) {
+        const size_t end = std::min(setting.find(',', at), setting.size());
+        const std::string id = trimmed(setting.substr(at, end - at));
+        at = end + 1;
+        if (!id.empty() && std::find(ids.begin(), ids.end(), id) == ids.end())
+            ids.push_back(id);
+    }
+    return ids;
+}
+
+std::string mods_join_ids(const std::vector<std::string> &ids) {
+    std::string text;
+    for (const std::string &id : ids)
+        text += (text.empty() ? "" : ",") + id;
+    return text;
+}
+
+bool mods_set_enabled(std::vector<std::string> &ids, const std::string &id, bool enabled) {
+    const auto at = std::find(ids.begin(), ids.end(), id);
+    if (enabled == (at != ids.end()))
+        return false;
+    if (enabled)
+        ids.push_back(id);
+    else
+        ids.erase(at);
+    return true;
+}
+
+bool mods_move(std::vector<std::string> &ids, size_t index, int delta) {
+    const long target = static_cast<long>(index) + delta;
+    if (index >= ids.size() || target < 0 || target >= static_cast<long>(ids.size()) || delta == 0)
+        return false;
+    std::swap(ids[index], ids[static_cast<size_t>(target)]);
+    return true;
+}
+
+ModsFound::~ModsFound() {
+    zmod_list_destroy(list);
+}
+
+void ModsFound::scan(const ZGameModule *game) {
+    scan_folder(mods_folder(game), game->id);
+}
+
+void ModsFound::scan_folder(const std::string &folder, const char *game_id) {
+    zmod_list_destroy(list);
+    list = zmod_list_create();
+    other_game.clear();
+    zmod_discover(list, folder.c_str(), game_id);
+    for (int i = 0; i < zmod_list_count(list); i++) {
+        const ZmodInfo *info = zmod_list_at(list, i);
+        ZmodInfo other;
+        /* Sound when read without the game's name: the only fault is the game it names. */
+        other_game.push_back(!info->valid && zmod_read(info->path, nullptr, &other) == Z_OK && other.valid);
+    }
+}
+
+const ZmodInfo *ModsFound::find(const std::string &id) const {
+    const ZmodInfo *first = nullptr;
+    for (int i = 0; i < zmod_list_count(list); i++) {
+        const ZmodInfo *info = zmod_list_at(list, i);
+        if (id != info->manifest.id)
+            continue;
+        if (info->valid)
+            return info;
+        if (!first)
+            first = info;
+    }
+    return first;
+}
+
+namespace {
+
+struct ConflictRows {
+    const ZmodList *mods;
+    std::vector<ModsConflictRow> *rows;
+};
+
+std::string mod_name(const ZmodInfo *mod) {
+    return mod->manifest.name[0] ? mod->manifest.name : mod->manifest.id;
+}
+
+void collect_conflict(void *user, const ZmodConflict *c) {
+    const ConflictRows &out = *static_cast<ConflictRows *>(user);
+    ModsConflictRow row;
+    row.kind = c->kind;
+    row.path = c->path;
+    row.winner = mod_name(zmod_list_at(out.mods, c->winner));
+    row.loser = mod_name(zmod_list_at(out.mods, c->loser));
+    out.rows->push_back(row);
+}
+
+} // namespace
+
+std::vector<ModsConflictRow> mods_conflict_rows(const ZGameModding *modding, const ModsFound &found,
+                                                const std::vector<std::string> &ids) {
+    std::vector<ModsConflictRow> rows;
+    ZmodList *active = zmod_list_create();
+    zmod_activate(found.list, mods_join_ids(ids).c_str(), active, nullptr, nullptr);
+    ConflictRows out = {active, &rows};
+    zmod_conflicts(active, modding, collect_conflict, &out);
+    zmod_list_destroy(active);
+    return rows;
 }
 
 namespace {

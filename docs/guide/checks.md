@@ -29,7 +29,7 @@ The test names say what they cover. There are no CTest labels beside `gpu`, so a
 | --- | --- | --- |
 | `test_z*` (for example `test_zfs`, `test_zi`, `test_zdbg_world`, `test_zreport`) | One base module each: memory, threads, files, settings, input, audio, rendering, debug tools, the run report | no, except the movie tests |
 | `test_zr_*` (most as `test_zr_*_<path>`) | The device layer, the render services, the scene renderer, the extra outputs, the world effects, the render views, internal resolution and the render thread. Those with a path in their name run once per graphics path | no |
-| `test_settings_view`, `test_display_options`, `test_input_options`, `test_audio_options`, `test_speed_control`, `test_autosave` | The program's own code in `app/`, built from its sources. `test_input_options` and `test_speed_control` also build `program_controls.cpp` | no |
+| `test_settings_view`, `test_display_options`, `test_input_options`, `test_audio_options`, `test_speed_control`, `test_autosave`, `test_mods_manager` | The program's own code in `app/`, built from its sources. `test_input_options` and `test_speed_control` also build `program_controls.cpp` | no |
 | `app_smoke_pack`, `app_smoke` | A whole session of the program on a small pack the test writes | no |
 | `language_es_complete` | The Spanish interface file against every interface string of the program | no |
 | `test_imgcmp`, `test_audcmp`, `suite_runner` | The picture and audio metrics and the capture suite's runner | no |

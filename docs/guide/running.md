@@ -98,12 +98,13 @@ These options are short forms of `--set` for the display settings described [bel
 
 ## The launcher
 
-The launcher is one window of 900 x 600 pixels. A bar at its left names four pages and holds the Quit entry.
+The launcher is one window of 900 x 600 pixels. A bar at its left names five pages and holds the Quit entry.
 
 | Page | What it shows |
 | --- | --- |
 | Play | For each game linked into the program, the state of that game's data: a request for the disc with the disc field and the Convert button when there is none, a button that builds the render pack when only that is missing or old, or a Play button and the number of files when the game can start. A game of several discs lists each disc with its product code and whether it is converted, and names the discs still missing; its one disc field takes any of them and the program recognises which disc it is. A conversion shows its progress and a Stop button in the section of its game, and a refused disc (of the other game, of no known game, or with data that differ from the known data set) is said there. With every disc's data in place the disc field sits under a closed "Game data" heading |
 | Saves | For Episode I, once its data is there: the slots, the import of saves from the console's memory card and the export of a slot |
+| Mods | The mods of each game: the manager described [below](#the-mods-page) |
 | Settings | The settings view described [below](#the-settings-page) |
 | About | The program's version and the third-party components with their licenses |
 
@@ -111,19 +112,30 @@ The launcher draws only when something can have changed: for its first second, f
 
 Play starts the game in a new process, and the launcher stays usable beside it with the Play buttons off while the game plays, so that a disc can be converted in it while the game waits for that disc (Episode II shows a line under its request for the disc, looks for the disc's pack about once a second and goes on by itself when the pack is whole). A launcher started with `--frames` or `--hidden` waits for the game. The launcher passes on `--frames`, `--hidden`, `--overlay`, `--backend`, `--data-dir`, `--pack`, every `--set` and every `--mod`, and nothing else. Before it starts the game, Play prepares the generated layer of the game's mods when the cache has none for them, with its progress in the game's section. A launcher started with `--frames` or `--hidden` has nobody to press Play, so it starts the first game that has data at once (any game when `--pack` is given) and returns its status.
 
+### The Mods page
+
+The Mods page has one tab for each game. A tab manages the mods of that game, which live in the folder `mods/<game id>/` of the user folder; a mod is a folder or a `.zpk` pack with a `mod.toml` ([Mods](../base/mods.md) describes the layout). The page reads the folder when it opens and when Rescan is pressed.
+
+- **Open folder** opens the game's mods folder in the system's file manager, creating it first when it does not exist. Put a mod there and press Rescan.
+- **Enabled mods** lists the active mods in their order, the first applied first and the last winning where two mods change the same thing. Each row has the arrow buttons that move the mod one place earlier or later, a check box that disables it, and the mod's name, version, author, id and description. An id in the setting that no mod of the folder has, or whose mod is no longer sound, is shown greyed with its reason and a Remove button.
+- **Conflicts** shows, under the enabled mods, how many conflicts they have, with the details under a heading that opens. Each line names the file, the container member or the picture that two mods change, and the mod that wins over the other. With no conflicts the page says so.
+- **Other mods** lists the rest. A check box enables a sound mod and puts it last, the highest. A mod whose manifest has an error is greyed with the error under it and cannot be enabled. A sound mod that names the other game is greyed with a line that says which game it is made for.
+
+Every change is written to the setting `files.mods.<game id>` at once, as for any setting, and applies the next time the game starts. The generated files of the mods are built when Play starts the game, once for each set of mods, as described [above](#the-launcher).
+
 ### Opening sections from the command line
 
 The words of `--launcher-open` are separated by commas.
 
 | Word | What it opens or does |
 | --- | --- |
-| `saves`, `settings`, `about` | That page |
+| `saves`, `mods`, `settings`, `about` | That page |
 | `display` | The display settings (`video`) |
 | `input`, `input=PROFILE` | The input settings, showing the profile `keyboard`, `gamepad` or a gamepad model |
 | `capture=ACTION` | A capture of a new binding for that action of the profile shown, waiting from the start |
 | `ui`, `files`, `video`, `debug`, `game.ID` | The tab of that group of settings. The first group named is the tab shown |
 | `convert=DISC` | Converts that disc at once into the data of the game it belongs to, then quits with the outcome as the exit status, also with `--hidden` |
-| `game=ID` | With `convert=DISC`: converts from the section of that game, as a person would, so that a disc of another game is refused |
+| `game=ID` | With `convert=DISC`: converts from the section of that game, as a person would, so that a disc of another game is refused. With `mods`: the game whose tab of the Mods page is shown first |
 | `render`, `render=ID` | Builds the render pack of that game, or of the first game whose main pack is there, from the packs that are there, then quits the same way |
 
 ## Settings

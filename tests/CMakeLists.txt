@@ -51,6 +51,9 @@ add_test(NAME test_settings_view COMMAND test_settings_view ${CMAKE_CURRENT_BINA
 # layer with a small game of its own.
 zohar_test(test_zmod test_zmod.cpp)
 target_link_libraries(test_zmod PRIVATE zohar_xxhash)
+# The model of the launcher's Mods page, built from the program's own source.
+zohar_test(test_mods_manager test_mods_manager.cpp ${PROJECT_SOURCE_DIR}/app/mods.cpp)
+target_include_directories(test_mods_manager PRIVATE ${PROJECT_SOURCE_DIR}/app)
 zohar_test(test_zp test_zp.cpp)
 zohar_test(test_zp_pace test_zp_pace.cpp)
 zohar_test(test_zr_present test_zr_present.cpp)

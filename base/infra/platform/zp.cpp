@@ -4,6 +4,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -742,6 +743,29 @@ void zp_open_file_dialog(ZpWindow *w, const char *title, void (*chosen)(void *us
     (void)title;
     SDL_ShowOpenFileDialog(dialog_done, new DialogRequest{chosen, user}, w ? w->window : nullptr, nullptr, 0, nullptr,
                            false);
+}
+
+bool zp_open_folder(const char *path) {
+    /* A file: URL, with the characters a URL does not carry as they are written as %XX. */
+    std::string url = "file://";
+    std::string folder = path;
+    for (char &c : folder) {
+        if (c == '\\')
+            c = '/';
+    }
+    if (folder.empty() || folder[0] != '/')
+        url += "/";
+    for (const char c : folder) {
+        const unsigned char u = static_cast<unsigned char>(c);
+        if (std::isalnum(u) || std::strchr("/-_.~:", c)) {
+            url += c;
+        } else {
+            char hex[4];
+            std::snprintf(hex, sizeof(hex), "%%%02X", u);
+            url += hex;
+        }
+    }
+    return SDL_OpenURL(url.c_str());
 }
 
 void zp_message_box(const char *title, const char *text, bool is_error) {
