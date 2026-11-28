@@ -4264,11 +4264,11 @@ void zr_image_destroy(ZrImage *image) {
     image->context->pending_ops.push_back(std::move(op));
 }
 
-void zr_image_update_twin(ZrImage *image, const void *rgba_pixels, const char *origin) {
+void zr_image_update_twin(ZrImage *image, const void *rgba_pixels, const ZrTwinImage *twin) {
     zr_replace::State *replace = image->context->replace;
     std::shared_ptr<const zr_replace::Picture> picture =
         zr_replace::active(replace)
-            ? zr_replace::find(replace, image->width, image->height, static_cast<const uint8_t *>(rgba_pixels), origin)
+            ? zr_replace::find(replace, image->width, image->height, static_cast<const uint8_t *>(rgba_pixels), twin)
             : nullptr;
     if (!picture) {
         zr_image_update(image, rgba_pixels);
@@ -4289,6 +4289,10 @@ void zr_context_set_image_files(ZrContext *c, ZfsSystem *files) {
     if (!c->replace)
         c->replace = zr_replace::create();
     zr_replace::set_files(c->replace, files);
+}
+
+bool zr_context_images_named(ZrContext *c) {
+    return c && zr_replace::active(c->replace);
 }
 
 void zr_context_set_image_dump(ZrContext *c, const char *folder) {

@@ -143,12 +143,16 @@ ZrImage *zgs_texture_set_image(ZgsTextureSet *set, ZrContext *context, unsigned 
             image->image = zr_image_create(context, image->width, image->height);
             if (!image->image)
                 return 0;
-            char origin[160];
+            char window[96];
+            ZrTwinImage twin;
 
             image->context = context;
-            snprintf(origin, sizeof(origin), "%s window base 0x%X width %u format 0x%02X palette 0x%X", set->path,
-                     image->base_block, image->buffer_width, image->pixel_format, image->palette_block);
-            zr_image_update_twin(image->image, image->rgba, origin);
+            snprintf(window, sizeof(window), "base 0x%X width %u format 0x%02X palette 0x%X", image->base_block,
+                     image->buffer_width, image->pixel_format, image->palette_block);
+            twin.path = set->path;
+            twin.index = (int)i;
+            twin.window = window;
+            zr_image_update_twin(image->image, image->rgba, &twin);
         }
         if (width)
             *width = image->width;

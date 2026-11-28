@@ -1,11 +1,13 @@
 /* The twins of the models and texture files the game holds in memory, see x2_models.h. */
 #include "x2_models.h"
 
+#include "engine/zgs_loaded.h"
 #include "x2_files.h"
 #include "x2_frame.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #define MODEL_SLOTS 256
@@ -159,6 +161,19 @@ ZrTextureSet *x2_texture_set_twin(const void *textures, unsigned int set) {
     memcpy(slot->header, header, KEY_BYTES);
     slot->context = context;
     slot->textures = zr_texture_set_open(context, files, key);
+    /* The images are replaced by the game path of the texture file the game read and the set's
+     * index in it, the name of the twin's path entry (<path>#<set>). */
+    if (slot->textures && zr_context_images_named(context)) {
+        char path[ZGS_LOADED_PATH_BYTES], name[ZGS_LOADED_PATH_BYTES + 16];
+
+        /* A texture file of its own is named by its bytes, wherever the game moved them; one inside
+         * another file by the file the game read. */
+        if (zfs_path_of_content(files, seed, path, sizeof(path)) ||
+            zgs_loaded_path(files, textures, get_u32(bytes + TEXTURE_SIZE_OFFSET), path, sizeof(path)) == 0) {
+            snprintf(name, sizeof(name), "%s#%u", path, set);
+            zr_texture_set_set_path(slot->textures, name);
+        }
+    }
     if (!slot->textures)
         zlog_write(log_channel(), ZLOG_ERROR, "the render pack has no twin of set %u of a texture file", set);
     return slot->textures;

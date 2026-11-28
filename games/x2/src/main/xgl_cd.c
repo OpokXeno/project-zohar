@@ -14,6 +14,7 @@
 #include "shared.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_timer0.h"
+#include "engine/zgs_loaded.h"
 #include "x2_picture.h"
 #include "x2_detectors.h"
 #include "main/control_entry.h"
@@ -657,6 +658,10 @@ int x2_xglCdReadFilePart(const char *name, void *buffer, int mode, CdCompletionC
         valid_bytes = 0;
     else if (valid_bytes > size_bytes - start)
         valid_bytes = (int)(size_bytes - start);
+    /* The bytes of a read from the file's start carry its path for the code that meets them later by
+     * address (engine/zgs_loaded.h). */
+    if (start == 0)
+        zgs_loaded_note(buffer, (size_t)valid_bytes, LookupName[0] == '\\' ? LookupName + 1 : LookupName);
     notify(CD_EVENT_SIZE, read_bytes, xglCdReadTag);
     if (asynchronous != 0) {
         CD_READ_CONTROL->completion_callback = notify;

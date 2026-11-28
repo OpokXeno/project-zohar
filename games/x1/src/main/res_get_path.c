@@ -2911,6 +2911,8 @@ static int arc_fetch(size_t offset, const char *game_path) {
 
     if (size > 0) {
         res_need(offset + round_16(size));
+        if (res_block.base != 0)
+            x1_nml_note_member(arc_path, member, res_at(offset), (size_t)size);
         if (res_block.base != 0 && game_path != 0)
             x1_nml_twin_register_member(arc_path, member, game_path, res_at(offset));
     }

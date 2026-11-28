@@ -8,6 +8,7 @@
 
 #include "x2_draw.h"
 #include "x2_frame.h"
+#include "engine/zgs_loaded.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
 #include "zohar/zr_scene.h"
@@ -226,6 +227,13 @@ static Images *images_open(const void *file) {
         return 0;
     images->context = session->render;
     images->set = zr_texture_set_open(session->render, session->files, key);
+    /* The images are replaced by the game path of the file the game read the bytes from. */
+    if (images->set && zr_context_images_named(session->render)) {
+        char path[ZGS_LOADED_PATH_BYTES];
+
+        if (zgs_loaded_path(session->files, file, CHUNK_HEADER_BYTES, path, sizeof(path)) == 0)
+            zr_texture_set_set_path(images->set, path);
+    }
     if (!images->set || zr_texture_set_image_count(images->set) != (uint32_t)images->count) {
         if (images->set)
             zr_texture_set_close(images->set);

@@ -5,10 +5,10 @@
 #include "zohar/zr.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <string>
-#include <unordered_set>
 
 namespace zgc {
 
@@ -382,31 +382,42 @@ bool export_texture_twin_images(const uint8_t *twin, size_t size, const std::str
         return false;
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);
-    std::unordered_set<std::string> written;
-    for (const ExportedTextureImage &image : images)
-        written.insert(image.key);
+    std::string index;
     for (size_t i = 0; i < view.images.size(); i++) {
         const TextureTwinImage &image = view.images[i];
         ExportedTextureImage out;
-        char key[ZR_IMAGE_KEY_CHARS];
-        zr_image_key(static_cast<int>(image.width), static_cast<int>(image.height), image.rgba, key);
-        out.key = key;
+        char name[ZR_TWIN_IMAGE_NAME_CHARS];
+        zr_twin_image_name(static_cast<int>(i), name);
+        out.name = name;
         out.index = static_cast<uint32_t>(i);
         out.width = image.width;
         out.height = image.height;
         out.levels = image.levels;
         out.flags = image.flags;
         out.window = image.window;
-        if (written.insert(out.key).second) {
-            const std::string path = (std::filesystem::path(folder) / (out.key + ".png")).string();
-            if (zr_image_write_png(path.c_str(), static_cast<int>(image.width), static_cast<int>(image.height),
-                                   image.rgba) != Z_OK) {
-                error = path + " cannot be written";
-                return false;
-            }
+        const std::string path = (std::filesystem::path(folder) / out.name).string();
+        if (zr_image_write_png(path.c_str(), static_cast<int>(image.width), static_cast<int>(image.height),
+                               image.rgba) != Z_OK) {
+            error = path + " cannot be written";
+            return false;
         }
+        /* The line the run's dump writes for an image of a texture set (zr_texture_set_image). */
+        char line[192];
+        std::snprintf(line, sizeof(line), "%s %u x %u base 0x%X width %u format 0x%02X x %u y %u palette 0x%X\n", name,
+                      image.width, image.height, image.window.base_block, image.window.buffer_width,
+                      image.window.pixel_format, image.window.x, image.window.y, image.window.palette_block);
+        index += line;
         images.push_back(out);
     }
+    const std::string index_path = (std::filesystem::path(folder) / "index.txt").string();
+    std::FILE *file = std::fopen(index_path.c_str(), "wb");
+    if (!file || std::fwrite(index.data(), 1, index.size(), file) != index.size()) {
+        if (file)
+            std::fclose(file);
+        error = index_path + " cannot be written";
+        return false;
+    }
+    std::fclose(file);
     return true;
 }
 

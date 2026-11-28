@@ -57,6 +57,9 @@ void x1_nml_twin_register_resident(const char *game_path, const void *data);
  * "twin:<archive path>#<member>". game_path only tells the kind of the file by its suffix
  * (.lex or .xtx), so a bare suffix will do. */
 void x1_nml_twin_register_member(const char *archive_path, int member, const char *game_path, const void *data);
+/* Notes that the size bytes at data hold member `member` of the archive at archive_path, by its
+ * game path <archive>#<member>, for the code that meets them later by address (engine/zgs_loaded.h). */
+void x1_nml_note_member(const char *archive_path, int member, const void *data, size_t size);
 /* Registers for to the twin of the file whose twin is registered for from, for data the
  * game copied from one place to the other. Nothing when from has no registration made by
  * the two functions above. */

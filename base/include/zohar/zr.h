@@ -616,16 +616,25 @@ void zr_image_size(const ZrImage *image, int *width, int *height);
 /* ---- Image replacement (docs/base/texture-replacement.md) ----
  *
  * The images made from the pixels of the twins can be replaced by pictures a mod holds, one PNG per
- * image, named by the content key of the original picture: textures\<key>.png through the file
- * system, so that the highest mount that holds a key wins. */
+ * image, by the game path of the file the twin belongs to and the image's index in the twin:
+ * <path>\NN.png through the file system (data\chara\kosmos.xtx\03.png), so that the highest mount
+ * that holds a picture wins and mods that replace different pictures of one file combine. */
 
-/* The characters of a content key with its terminating zero. */
-enum { ZR_IMAGE_KEY_CHARS = 33 };
-/* The content key of a picture of width by height pixels, RGBA with alpha on the original's scale as
- * the twins store it: XXH3-128 in its canonical form (zfs_content_key) of the width and the height as
- * little-endian 32-bit words, the five characters RGBA8 and the pixels, written as 32 lowercase
- * hexadecimal digits. An image with smaller levels is keyed by its level 0 alone. */
-void zr_image_key(int width, int height, const void *rgba, char key[ZR_IMAGE_KEY_CHARS]);
+/* Where an image of a twin comes from. */
+typedef struct ZrTwinImage {
+    /* The game path of the file or member the twin belongs to, as the twin's path entry names it
+     * (data\chara\kosmos.xtx, data\scene\ST0210.a#2, data\chara\kosmos.lex#set): null when the
+     * code that made the image does not know it, and the image is then neither replaced nor dumped. */
+    const char *path;
+    int index; /* the image's place in the twin, from 0 */
+    /* What the image is, for the dump's index: its window, palette and the like. May be null. */
+    const char *window;
+} ZrTwinImage;
+/* The characters of a picture's name with its terminating zero. */
+enum { ZR_TWIN_IMAGE_NAME_CHARS = 16 };
+/* The name of picture index of a twin in its file's folder: the index in decimal with at least two
+ * digits, and .png (03.png, 41.png, 120.png). */
+void zr_twin_image_name(int index, char name[ZR_TWIN_IMAGE_NAME_CHARS]);
 /* The alpha of a replacement's PNG (0 to 255, 255 opaque) on the original's scale (128 opaque): the
  * nearest whole value of alpha * 128 / 255, a half up. */
 uint8_t zr_image_alpha_from_png(uint8_t alpha);
@@ -637,25 +646,28 @@ uint8_t zr_image_alpha_to_png(uint8_t alpha);
  * Z_OK or Z_ERROR_IO. */
 int zr_image_write_png(const char *path, int width, int height, const void *rgba);
 /* The file system the context's images look their replacements up in (null for none). It is asked
- * once, here, whether any mount holds a key below textures\: without one no picture is hashed and an
- * update of a twin's image costs what zr_image_update costs. The file system must outlive the
- * context. Mount the replacements before. */
+ * once, here, whether a mount above the game's packs (ZFS_OVERRIDE_PRIORITY and up) holds a .png
+ * file: without one no picture is looked up and an update of a twin's image costs what
+ * zr_image_update costs. The file system must outlive the context. Mount the mods before. */
 void zr_context_set_image_files(ZrContext *c, ZfsSystem *files);
-/* A folder that receives every picture given to zr_image_update_twin from now on, as
- * folder/textures/<key>.png with its alpha from 0 to 255, once per key, and a line per picture in
- * folder/textures/index.csv: the key, the width, the height and where the picture came from. Keys
- * the index already lists are not written again. Null or empty stops the dump. */
+/* A folder that receives every picture given to zr_image_update_twin from now on, in the layout of
+ * the replacements: folder/<path as folders>/NN.png with its alpha from 0 to 255, and a line per
+ * picture in folder/<path>/index.txt (its name, size, window and palette). A picture whose file
+ * exists already is not written again, so several runs into one folder gather their pictures. Null
+ * or empty stops the dump. */
 void zr_context_set_image_dump(ZrContext *c, const char *folder);
+/* Whether the context's twins' images are looked up or dumped, so that the game path of a twin is
+ * of use: code that must work to find the path of a twin (zr_texture_set_set_path) does it only then. */
+bool zr_context_images_named(ZrContext *c);
 /* zr_image_update for an image made from a twin's pixels (rgba is its level 0 followed by its
  * smaller levels, as zr_image_update takes them). With a replacement found for the picture the image
  * is stored as the replacement, its own size times the replacement's factor, and an image with levels
  * gets levels made from the replacement in place of its own; zr_image_size and the drawing's texture
  * coordinates keep the own size. A replacement that is not an 8-bit RGBA PNG, or whose size is not
  * the own size times one whole factor on both sides, is refused with a line on the log naming the
- * file and why, and the image keeps its pixels. origin says where the picture came from (a game path,
- * a set, a window) for the dump's index. A later zr_image_update of the image stores the given
- * pixels at the own size again. */
-void zr_image_update_twin(ZrImage *image, const void *rgba, const char *origin);
+ * file and why, and the image keeps its pixels. twin says where the picture comes from (null as a
+ * null path). A later zr_image_update of the image stores the given pixels at the own size again. */
+void zr_image_update_twin(ZrImage *image, const void *rgba, const ZrTwinImage *twin);
 
 ZOHAR_EXTERN_C_END
 

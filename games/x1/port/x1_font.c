@@ -173,10 +173,12 @@ ZrImage *x1_font_twin_image(int sheet) {
         rgba[i * 4 + 3] = level ? X1_FONT_OPAQUE_ALPHA : 0;
     }
     {
-        char origin[96];
+        ZrTwinImage image;
 
-        snprintf(origin, sizeof(origin), "font %s sheet %d", twin.path, sheet);
-        zr_image_update_twin(twin.images[sheet], rgba, origin);
+        image.path = twin.path;
+        image.index = sheet;
+        image.window = "font sheet";
+        zr_image_update_twin(twin.images[sheet], rgba, &image);
     }
     free(rgba);
     twin.uploaded[sheet] = 1;

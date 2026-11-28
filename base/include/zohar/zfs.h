@@ -123,10 +123,19 @@ typedef struct ZfsOverrideInfo {
 int zfs_mount_override(ZfsSystem *fs, const char *path, int priority, ZfsOverrideInfo *info);
 
 ZfsFile *zfs_open(ZfsSystem *fs, const char *game_path); /* null if absent */
-/* Whether a mount holds a key below the folder folder_key, a key that starts with folder_key and a
- * '\' (a folder mount: a file below that folder on disk). Each call looks through every mount: for
- * a question asked once, such as whether any mount holds image replacements ("textures"). */
-bool zfs_has_folder(ZfsSystem *fs, const char *folder_key);
+/* Whether a mount of priority min_priority or above holds a key that ends with extension (".png"),
+ * compared without case: a file of that name anywhere below a folder mount. Each call looks through
+ * those mounts, the entries of a pack and the files of a folder until the first one found: for a
+ * question asked once, such as whether any mod holds image replacements. */
+bool zfs_has_extension(ZfsSystem *fs, const char *extension, int min_priority);
+/* The content hash (zfs_content_key of its bytes) of the file game_path as the highest mount that
+ * has it stores it: false when no pack holds it there (a loose file, or none). */
+bool zfs_content_hash(ZfsSystem *fs, const char *game_path, uint8_t hash[16]);
+/* Writes into out the game path of a file of the packs whose bytes have the content key key
+ * (zfs_content_key), the first by the mounts' order. False, with out empty, when no pack holds
+ * such a file. The first call reads the index of every pack mounted then into a table, which later
+ * calls use: for code that holds a file's bytes and must name the file, when it has a reason to. */
+bool zfs_path_of_content(ZfsSystem *fs, const uint8_t key[16], char *out, size_t size);
 /* Like zfs_open, but the match depth mounts down: 0 is the file zfs_open gives, 1 the file that
  * one replaces, and so on. Null when fewer mounts hold the path. For readers that merge the
  * layers of a file, such as the game's text tables. */

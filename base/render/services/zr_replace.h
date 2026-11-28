@@ -1,5 +1,5 @@
 /* Image replacement inside the render services: the pictures that replace the images made from the
- * twins' pixels, looked up by the content key of the original picture, and the dump of those images.
+ * twins' pixels, looked up by the game path of the twin's file and the image's index, and the dump of those images.
  * See zr_image_update_twin in zohar/zr.h. */
 #ifndef ZOHAR_ZR_REPLACE_H
 #define ZOHAR_ZR_REPLACE_H
@@ -8,6 +8,7 @@
 #include "zohar/zr.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <vector>
 
@@ -25,18 +26,20 @@ struct Picture {
 struct State;
 State *create();
 void destroy(State *s);
-/* Where the replacements are looked up. Asks the file system once whether any mount holds a key
- * below textures\; without one no picture is ever hashed for them. */
+/* Where the replacements are looked up. Asks the file system once whether a mount above the game's
+ * packs holds a .png file; without one no picture is ever looked up. */
 void set_files(State *s, ZfsSystem *files);
-/* Where every picture given to find is written once per key, null to stop. */
+/* Where every picture given to find is written once, in the folder of its twin's path, null to stop. */
 void set_dump(State *s, const char *folder);
 /* Whether find has anything to do: replacements to look up or a dump to write. */
 bool active(const State *s);
-/* The replacement of an original picture of width by height pixels (rgba on the original's scale),
- * or null. Writes the picture to the dump first when there is one. origin says where the picture
- * came from, for the dump's index. A key looked up before is not looked up again while a picture of
- * it is in use or after it was found missing or refused. Safe from any thread. */
-std::shared_ptr<const Picture> find(State *s, int width, int height, const uint8_t *rgba, const char *origin);
+/* The replacement of picture twin of width by height pixels (rgba on the original's scale), <path>\NN.png,
+ * or null; null too for a twin without a path. Writes the picture to the dump first when there is
+ * one. A name looked up before is not looked up again while a picture of it is in use or after it
+ * was found missing or refused. Safe from any thread. */
+std::shared_ptr<const Picture> find(State *s, int width, int height, const uint8_t *rgba, const ZrTwinImage *twin);
+/* The relative folder of a twin's path: each '\' and ':' a separator. */
+std::filesystem::path twin_folder(const char *path);
 
 } // namespace zr_replace
 

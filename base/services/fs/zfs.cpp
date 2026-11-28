@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <condition_variable>
 #include <cstdio>
 #include <cstring>
@@ -79,6 +80,10 @@ struct ZfsSystem {
         int users = 0;
     };
     std::unordered_map<std::string, Twin> twins;
+    /* The game path of each content hash of the packs (zfs_path_of_content), made at its first use. */
+    std::mutex content_mutex;
+    bool content_ready = false;
+    std::unordered_map<std::string, std::string> content_paths;
     std::unordered_map<const void *, std::string> twin_by_pointer;
 
     void sort_mounts() {
@@ -288,39 +293,85 @@ ZfsFile *zfs_open_layer(ZfsSystem *fs, const char *game_path, int depth) {
     return nullptr;
 }
 
-bool zfs_has_folder(ZfsSystem *fs, const char *folder_key) {
+bool zfs_has_extension(ZfsSystem *fs, const char *extension, int min_priority) {
     namespace stdfs = std::filesystem;
-    if (!fs || !folder_key || !*folder_key || std::strstr(folder_key, ".."))
+    if (!fs || !extension || !*extension)
         return false;
-    const std::string prefix = std::string(folder_key) + '\\';
+    const size_t tail = std::strlen(extension);
+    auto ends_with = [&](const char *name, size_t length) {
+        if (length < tail)
+            return false;
+        for (size_t i = 0; i < tail; i++)
+            if (std::tolower(static_cast<unsigned char>(name[length - tail + i])) !=
+                std::tolower(static_cast<unsigned char>(extension[i])))
+                return false;
+        return true;
+    };
     std::lock_guard<std::mutex> lock(fs->mounts_mutex);
     for (const Mount &m : fs->mounts) {
+        if (m.priority < min_priority)
+            continue;
         if (m.pack) {
             const uint64_t count = zpk_entry_count(m.pack);
             for (uint64_t i = 0; i < count; i++) {
                 ZpkEntryInfo info;
-                if (zpk_entry_info(m.pack, i, &info) == Z_OK &&
-                    std::strncmp(info.key, prefix.c_str(), prefix.size()) == 0)
+                if (zpk_entry_info(m.pack, i, &info) == Z_OK && ends_with(info.key, std::strlen(info.key)))
                     return true;
             }
             continue;
         }
         std::error_code ec;
-        if (!(m.flags & ZFS_FOLDER_SLASHES)) {
-            /* The keys are the file names themselves. */
-            for (stdfs::directory_iterator it(m.folder, ec), end; !ec && it != end; it.increment(ec))
-                if (it->is_regular_file(ec) && it->path().filename().string().compare(0, prefix.size(), prefix) == 0)
-                    return true;
-            continue;
-        }
-        std::string path = m.folder;
-        for (const char *p = folder_key; *p; p++)
-            path += *p == '\\' || (*p == ':' && (m.flags & ZFS_FOLDER_COLON_FOLDERS)) ? '/' : *p;
-        for (stdfs::recursive_directory_iterator it(path, ec), end; !ec && it != end; it.increment(ec))
-            if (it->is_regular_file(ec))
+        for (stdfs::recursive_directory_iterator it(m.folder, ec), end; !ec && it != end; it.increment(ec)) {
+            const std::string name = it->path().filename().string();
+            if (ends_with(name.c_str(), name.size()) && it->is_regular_file(ec))
                 return true;
+        }
     }
     return false;
+}
+
+bool zfs_content_hash(ZfsSystem *fs, const char *game_path, uint8_t hash[16]) {
+    ZfsFile *file = fs && game_path ? zfs_open(fs, game_path) : nullptr;
+    if (!file)
+        return false;
+    bool found = false;
+    if (file->pack) {
+        ZpkEntryInfo info;
+        found = zpk_entry_info(file->pack, file->index, &info) == Z_OK;
+        if (found)
+            std::memcpy(hash, info.content_hash, 16);
+    }
+    zfs_close(file);
+    return found;
+}
+
+bool zfs_path_of_content(ZfsSystem *fs, const uint8_t key[16], char *out, size_t size) {
+    if (out && size)
+        out[0] = 0;
+    if (!fs || !key || !out || !size)
+        return false;
+    std::lock_guard<std::mutex> lock(fs->content_mutex);
+    if (!fs->content_ready) {
+        std::lock_guard<std::mutex> mounts(fs->mounts_mutex);
+        /* The mounts in order, highest first: the first path of a hash is the one zfs_open gives. */
+        for (const Mount &m : fs->mounts) {
+            if (!m.pack)
+                continue;
+            const uint64_t count = zpk_entry_count(m.pack);
+            for (uint64_t i = 0; i < count; i++) {
+                ZpkEntryInfo info;
+                if (zpk_entry_info(m.pack, i, &info) == Z_OK)
+                    fs->content_paths.emplace(std::string(reinterpret_cast<const char *>(info.content_hash), 16),
+                                              info.key);
+            }
+        }
+        fs->content_ready = true;
+    }
+    auto at = fs->content_paths.find(std::string(reinterpret_cast<const char *>(key), 16));
+    if (at == fs->content_paths.end() || at->second.size() >= size)
+        return false;
+    std::memcpy(out, at->second.c_str(), at->second.size() + 1);
+    return true;
 }
 
 int64_t zfs_size(ZfsFile *file) {

@@ -58,7 +58,7 @@ The options for automated runs:
 | `--pack FILE` | The main pack, instead of the one in the data folder |
 | `--set KEY=VALUE` | A setting for this run only, never written to the settings file |
 | `--mod PATH` | A mod (a folder or a pack with a `mod.toml`) mounted above the active mods for this run ([mods](../base/mods.md)) |
-| `--dump-textures DIR` | Writes every picture the game draws from its textures to `DIR/textures/`, once per content key, with an index ([image replacement](running.md#image-replacement)) |
+| `--dump-textures DIR` | Writes every picture the game draws from its textures below `DIR`, once each, at the path a mod replaces it by, with an index per folder ([image replacement](running.md#image-replacement)) |
 
 The full list of options is in [Running the program](running.md).
 

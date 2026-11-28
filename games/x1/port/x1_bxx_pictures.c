@@ -7,6 +7,7 @@
 
 #include "x1_files.h"
 #include "x1_frame.h"
+#include "engine/zgs_loaded.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
 #include "zohar/zr_scene.h"
@@ -116,7 +117,7 @@ static void set_close(BxxSet *set) {
     memset(set, 0, sizeof(*set));
 }
 
-static int set_open(BxxSet *set, uint64_t hash) {
+static int set_open(BxxSet *set, uint64_t hash, const void *xtx) {
     const ZGameRunArgs *session = x1_frame_session();
     char name[40];
     unsigned char key[TWIN_KEY_BYTES];
@@ -173,13 +174,20 @@ static int set_open(BxxSet *set, uint64_t hash) {
         memset(set, 0, sizeof(*set));
         return -1;
     }
+    /* The images are replaced by the game path of the file the game read the pictures from. */
+    if (zr_context_images_named(session->render)) {
+        char path[ZGS_LOADED_PATH_BYTES];
+
+        if (zgs_loaded_path(session->files, xtx, get32((const unsigned char *)xtx + 4), path, sizeof(path)) == 0)
+            zr_texture_set_set_path(set->set, path);
+    }
     set->context = session->render;
     set->count = count;
     set->hash = hash;
     return 0;
 }
 
-static BxxSet *set_find(uint64_t hash) {
+static BxxSet *set_find(uint64_t hash, const void *xtx) {
     const ZGameRunArgs *session = x1_frame_session();
     int i, free_slot = -1;
 
@@ -197,7 +205,7 @@ static BxxSet *set_find(uint64_t hash) {
         set_close(&sets[0]);
         free_slot = 0;
     }
-    if (set_open(&sets[free_slot], hash) != 0)
+    if (set_open(&sets[free_slot], hash, xtx) != 0)
         return 0;
     return &sets[free_slot];
 }
@@ -222,7 +230,7 @@ ZrImage *x1_bxx_picture_image(const void *xtx, unsigned int pixel_format, unsign
 
     if (hash == 0)
         return 0;
-    set = set_find(hash);
+    set = set_find(hash, xtx);
     if (!set) {
         note_missing(hash, "entry");
         return 0;

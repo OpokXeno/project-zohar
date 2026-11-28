@@ -168,6 +168,13 @@ int zr_model_block_skin(const ZrModel *model, uint32_t block, const uint8_t **in
 ZrTextureSet *zr_texture_set_open(ZrContext *c, ZfsSystem *fs, const uint8_t key[16]);
 ZrTextureSet *zr_texture_set_open_path(ZrContext *c, ZfsSystem *fs, const char *game_path);
 ZrTextureSet *zr_texture_set_open_memory(ZrContext *c, const void *twin, size_t size);
+/* The game path of the file (or member) the set's twin belongs to, by which its images are replaced
+ * and dumped (<path>\NN.png, zr_image_update_twin in zr.h). A set opened by path has it already; a
+ * set opened by key gets it here from the code that knows which file it loaded, before its images
+ * are first drawn. Null or empty: none, the images are neither replaced nor dumped. */
+void zr_texture_set_set_path(ZrTextureSet *set, const char *game_path);
+/* The set's game path, empty when it has none. Valid until the set is closed or given another. */
+const char *zr_texture_set_path(const ZrTextureSet *set);
 /* Frees the set and its images. The images are destroyed with the next submitted frame,
  * so frames that already drew them stay valid. No later item may name the set. */
 void zr_texture_set_close(ZrTextureSet *set);

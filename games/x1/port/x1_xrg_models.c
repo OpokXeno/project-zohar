@@ -1,6 +1,7 @@
 /* The models of the shooting game and their twins. See x1_xrg_models.h. */
 #include "x1_xrg_models.h"
 #include "x1_nml.h"
+#include "engine/zgs_loaded.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -149,6 +150,7 @@ void x1_xrg_models_file_copied(const void *from, const void *to) {
 
     if (!from || !to)
         return;
+    zgs_loaded_note_copy(from, to);
     container = find_container(from);
     if (container) {
         snprintf(path, sizeof(path), "%s", container->path);

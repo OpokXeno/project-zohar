@@ -228,7 +228,7 @@ Reads wait for the submitted frames and return RGBA bytes row by row from the to
 
 `zr_image_create`, `zr_image_update` and `zr_image_destroy` manage RGBA pictures with alpha on the console's scale. They may be called from a game thread at any time: the pixels are copied, and the upload or release is done with the next frame executed. A destroyed image is released only after the frames that drew it have been executed. The scene renderer creates the images of its texture sets through the same calls.
 
-An image made from a twin's pixels is updated with `zr_image_update_twin` instead, which looks the picture up among the replacements of the mounted mods by its content key and may store the image as a larger picture while it keeps its own size for every computation of the drawing. [Image replacement](texture-replacement.md) describes the key, the lookup, the stored size, the levels and the dump of the pictures.
+An image made from a twin's pixels is updated with `zr_image_update_twin` instead, which looks the picture up among the replacements of the mounted mods by the game path of the twin's file and the picture's index, and may store the image as a larger picture while it keeps its own size for every computation of the drawing. [Image replacement](texture-replacement.md) describes the names, the lookup, the stored size, the levels and the dump of the pictures.
 
 ## Improvements of the picture
 

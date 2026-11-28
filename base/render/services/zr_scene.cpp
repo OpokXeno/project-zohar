@@ -272,7 +272,9 @@ struct ZrTextureSet {
     uint8_t key[16] = {};
     uint64_t serial = 0;
     std::vector<Image> images;
-    std::string name; /* the game path it was opened by, else its key in hexadecimal */
+    /* The game path of the file the twin belongs to (zr_texture_set_open_path, zr_texture_set_set_path),
+     * empty when it is not known: the images are then neither replaced nor dumped. */
+    std::string path;
 };
 
 struct ZrModel {
@@ -634,10 +636,6 @@ ZrTextureSet *finish_texture_set(ZrTextureSet *s) {
         return nullptr;
     }
     s->serial = next_set_serial.fetch_add(1);
-    char hex[33];
-    for (int i = 0; i < 16; i++)
-        std::snprintf(hex + 2 * i, 3, "%02x", s->key[i]);
-    s->name = hex;
     return s;
 }
 
@@ -4727,8 +4725,17 @@ ZrTextureSet *zr_texture_set_open_path(ZrContext *c, ZfsSystem *fs, const char *
         return nullptr;
     ZrTextureSet *set = zr_texture_set_open(c, fs, key);
     if (set)
-        set->name = game_path;
+        set->path = game_path;
     return set;
+}
+
+void zr_texture_set_set_path(ZrTextureSet *set, const char *game_path) {
+    if (set)
+        set->path = game_path ? game_path : "";
+}
+
+const char *zr_texture_set_path(const ZrTextureSet *set) {
+    return set ? set->path.c_str() : "";
 }
 
 ZrTextureSet *zr_texture_set_open_memory(ZrContext *c, const void *twin, size_t size) {
@@ -4768,14 +4775,13 @@ ZrImage *zr_texture_set_image(ZrTextureSet *set, uint32_t index) {
                                        : zr_image_create(set->context, static_cast<int>(image.width),
                                                          static_cast<int>(image.height));
         if (image.image) {
-            /* Where the picture came from, for the dump of the images: the set's game path or key, the
-             * image and its window. */
-            char origin[256];
-            std::snprintf(origin, sizeof(origin),
-                          "set %s image %u window base 0x%X width %u format 0x%02X x %u y %u palette 0x%X",
-                          set->name.c_str(), index, image.base_block, image.buffer_width, image.pixel_format, image.x,
-                          image.y, image.palette_block);
-            zr_image_update_twin(image.image, set->bytes.data + image.offset, origin);
+            /* Where the picture comes from: the set's game path, the image's index and its window. */
+            char window[160];
+            std::snprintf(window, sizeof(window), "base 0x%X width %u format 0x%02X x %u y %u palette 0x%X",
+                          image.base_block, image.buffer_width, image.pixel_format, image.x, image.y,
+                          image.palette_block);
+            const ZrTwinImage twin = {set->path.empty() ? nullptr : set->path.c_str(), static_cast<int>(index), window};
+            zr_image_update_twin(image.image, set->bytes.data + image.offset, &twin);
         }
     }
     return image.image;

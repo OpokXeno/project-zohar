@@ -18,7 +18,7 @@ An option that takes a value reads the next argument. An unknown option is repor
 | `--data-dir DIR` | Uses `DIR` as the user folder for this run: `DIR/data/` and `DIR/config/` |
 | `--pack FILE` | Mounts this main pack instead of `data/<id>/main.zpk`. The render pack is looked for beside it |
 | `--mod PATH` | Mounts a mod (a folder or a pack with a `mod.toml`) above the active mods for this run. May repeat, and the last one named is on top |
-| `--dump-textures DIR` | Writes every picture the game draws from its textures to `DIR/textures/` for this run, named by its content key, with an index (`files.dump_textures`, see [Image replacement](#image-replacement)) |
+| `--dump-textures DIR` | Writes every picture the game draws from its textures below `DIR` for this run, in the folder of the file it comes from, with an index (`files.dump_textures`, see [Image replacement](#image-replacement)) |
 | `--set KEY=VALUE` | Sets a setting for this run only, without writing it to the settings file. May repeat |
 | `--game-arg KEY=VALUE` | Passes an argument to the game module itself. May repeat. [Automated runs of Episode I](../x1/automated-runs.md) lists those of Episode I |
 
@@ -215,7 +215,7 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `saves.autosave_test_seconds` | 0 | An interval in seconds for tests, also in deterministic runs. 0 for none. Not shown in the settings view |
 | `saves.save_anywhere` | `false` | The game's own menu offers its save screen wherever the menu can be opened. A save made this way loads where the party stood |
 | `files.mods.x1`, `files.mods.x2` | empty | The ids of the game's active mods, separated by `,`, the first lowest. Read at start |
-| `files.dump_textures` | empty | A folder that receives every picture the game draws from its textures, as `textures/<key>.png` with `textures/index.csv`. Empty for none. Read at start |
+| `files.dump_textures` | empty | A folder that receives every picture the game draws from its textures, as `<file's path>/NN.png` with an `index.txt` in each folder. Empty for none. Read at start |
 | `debug.tester_tools` | `false` | Shows the debug panels and actions that change the game, and the problem mark in the corner of the window |
 | `game.x1.limit.battle_file_areas` | `false` | Raises a limit of Episode I's battle file areas. Read at start |
 | `game.x1.fix.card_attack_palette` | `false` | Fixes a palette defect of Episode I's card game. Applies at the next card game |
@@ -404,11 +404,11 @@ A mod is a folder or a pack with a manifest `mod.toml`, kept in `mods/<game id>/
 
 ## Image replacement
 
-A mod can replace the pictures the game draws from its textures (the places, the characters, the objects, the 2D screens, the battle interface, the effects and the font) one by one, as the texture packs of console emulators do. Each replacement is a PNG file in the folder `textures` of the mod, named by the content key of the picture it replaces, 32 hexadecimal digits: `textures/<key>.png`. Mods that replace different pictures work together, so one mod may change the ground and another the characters. Where two mods hold the same picture, the one mounted later wins.
+A mod can replace the pictures the game draws from its textures (the places, the characters, the objects, the 2D screens, the battle interface, the effects and the font) one by one. A replacement is a PNG file at the path of the file the picture comes from, in a folder of that file's name, named by the picture's number in the file: `data/chara/kosmos.xtx/03.png` replaces picture 3 of `data/chara/kosmos.xtx`. The numbers have at least two digits (`00.png`, `01.png` ... `99.png`, `100.png`). A picture of an archive member has the member's number after a `#` in its folder's name (`data/scene/ST0210.a#2/01.png`), and one of the set inside a model file `#set` (`data/chara/kosmos.lex#set/00.png`). Mods that replace different pictures work together, even pictures of the same file, so one mod may change the ground and another the characters. Where two mods hold the same picture, the one mounted later wins.
 
-To find the pictures, run the game with `--dump-textures DIR` (or the setting `files.dump_textures`) and play through the part to change. Every picture the game draws from its textures is written once to `DIR/textures/<key>.png`, and `DIR/textures/index.csv` lists each key with its size and where it came from (the texture file, the picture's place in it, or the font sheet). Runs into the same folder add only the pictures it does not hold yet. The folder is a mod as it is: keep the pictures to change, edit them, delete the others and mount the folder.
+To find the pictures, run the game with `--dump-textures DIR` (or the setting `files.dump_textures`) and play through the part to change. Every picture the game draws from its textures is written once below `DIR`, at the path a replacement of it has, and each folder gets an `index.txt` with a line per picture: its name, its size and the place it is read from in the console's texture memory. Runs into the same folder add only the pictures it does not hold yet. The folder is a mod as it is: keep the pictures to change, edit them, delete the others and mount the folder.
 
-A replacement must be an 8-bit RGBA PNG whose width and height are those of the picture it replaces times one whole factor, the same both ways: the same size, twice, three times, four times and so on, up to 8192 pixels a side. A larger replacement is drawn in the same place as the picture, with its extra detail, which shows at a higher internal resolution (`video.resolution`). Its alpha is the ordinary one, 255 opaque. A file of another kind or size is left out with a warning in the log that names it and says why, and the game draws its own picture. Without any replacement mounted the program does no work for them.
+A replacement must be an 8-bit RGBA PNG whose width and height are those of the picture it replaces times one whole factor, the same both ways: the same size, twice, three times, four times and so on, up to 8192 pixels a side. A larger replacement is drawn in the same place as the picture, with its extra detail, which shows at a higher internal resolution (`video.resolution`). Its alpha is the ordinary one, 255 opaque. A file of another kind or size is left out with a warning in the log that names it and says why, and the game draws its own picture. Without any picture in the mounted mods the program does no work for them.
 
 ## Keys of the program
 

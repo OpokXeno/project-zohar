@@ -100,6 +100,7 @@ static void register_chain(const char *path, const unsigned char *data, int size
         memcpy(&set_size, data + offset + CARD_XTX_SIZE_OFFSET, sizeof(set_size));
         if (set_size < CARD_XTX_HEADER_BYTES || set_size > (uint32_t)(size - offset))
             break;
+        x1_nml_note_member(path, member, data + offset, set_size);
         x1_nml_twin_register_member(path, member, ".xtx", data + offset);
         offset += (int)set_size;
         member++;

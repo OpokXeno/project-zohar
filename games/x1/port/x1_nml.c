@@ -3,6 +3,7 @@
 #include "x1_effect_image.h"
 
 #include "x1_files.h"
+#include "engine/zgs_loaded.h"
 #include "x1_frame.h"
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
@@ -305,9 +306,14 @@ static int pack_path(char *out, size_t size, const char *name) {
 }
 
 /* Opens and registers the twin of "twin:<path>" for data, a model when is_model is set and a
- * texture set otherwise. path is a pack path. */
-static void register_twin(const char *path, int is_model, const void *data) {
+ * texture set otherwise. path is a pack path. image_path, when not null, is the game path by which
+ * the images of the texture sets are replaced in place of path (zr_texture_set_set_path), empty for
+ * none. */
+static void register_twin(const char *path, int is_model, const void *data, const char *image_path) {
     const ZGameRunArgs *session = x1_frame_session();
+    /* A twin found by the key of an effect file's bytes has no game path of its own. */
+    if (!image_path && strncmp(path, "effect:", 7) == 0)
+        image_path = "";
     ZfsSystem *files = session && session->files ? session->files : x1_files_system();
     char entry[300];
 
@@ -334,6 +340,11 @@ static void register_twin(const char *path, int is_model, const void *data) {
                 zfs_close(probe);
                 snprintf(entry, sizeof(entry), "%s#set", path);
                 set = zr_texture_set_open_path(session->render, files, entry);
+                if (set && image_path) {
+                    snprintf(entry, sizeof(entry), "%s#set", image_path);
+                    zr_texture_set_set_path(set, image_path[0] ? entry : 0);
+                    snprintf(entry, sizeof(entry), "%s#set", path);
+                }
                 if (set)
                     add((const unsigned char *)data + set_offset, set, TWIN_SET, entry);
             }
@@ -341,6 +352,8 @@ static void register_twin(const char *path, int is_model, const void *data) {
     } else {
         ZrTextureSet *set = zr_texture_set_open_path(session->render, files, path);
 
+        if (set && image_path)
+            zr_texture_set_set_path(set, image_path);
         if (set)
             add(data, set, TWIN_SET, path);
     }
@@ -352,9 +365,19 @@ void x1_nml_twin_register_file(const char *game_path, const void *data) {
     if (!game_path || pack_path(path, sizeof(path), game_path) != 0)
         return;
     if (has_suffix(path, ".lex"))
-        register_twin(path, 1, data);
+        register_twin(path, 1, data, 0);
     else if (has_suffix(path, ".xtx"))
-        register_twin(path, 0, data);
+        register_twin(path, 0, data, 0);
+}
+
+void x1_nml_note_member(const char *archive_path, int member, const void *data, size_t size) {
+    char archive[256];
+    char path[280];
+
+    if (!archive_path || member < 0 || pack_path(archive, sizeof(archive), archive_path) != 0)
+        return;
+    snprintf(path, sizeof(path), "%s#%d", archive, member);
+    zgs_loaded_note(data, size, path);
 }
 
 void x1_nml_twin_register_member(const char *archive_path, int member, const char *game_path, const void *data) {
@@ -371,16 +394,28 @@ void x1_nml_twin_register_member(const char *archive_path, int member, const cha
     else
         return;
     snprintf(path, sizeof(path), "%s#%d", archive, member);
-    register_twin(path, is_model, data);
+    register_twin(path, is_model, data, 0);
 }
 
+/* The header of an effect file, which the game leaves as it read it. */
+#define EFFECT_HEADER_BYTES 0x40
+
 void x1_nml_twin_register_effect_chunk(const void *file, size_t chunk_offset, int is_model, const void *data) {
+    const ZGameRunArgs *session = x1_frame_session();
     char path[64];
+    char file_path[ZGS_LOADED_PATH_BYTES];
+    char image_path[ZGS_LOADED_PATH_BYTES + 24];
 
     if (!file || !data)
         return;
     snprintf(path, sizeof(path), "effect:%016llx#%zu", (unsigned long long)x1_effect_file_key(file), chunk_offset);
-    register_twin(path, is_model != 0, data);
+    /* The images of the chunk are replaced by the game path of the effect file and the chunk's place
+     * in it. */
+    image_path[0] = 0;
+    if (session && zr_context_images_named(session->render) &&
+        zgs_loaded_path(session->files, file, EFFECT_HEADER_BYTES, file_path, sizeof(file_path)) == 0)
+        snprintf(image_path, sizeof(image_path), "%s@%zu", file_path, chunk_offset);
+    register_twin(path, is_model != 0, data, image_path);
 }
 
 void x1_nml_twin_release_data(const void *data) {
@@ -415,6 +450,7 @@ void x1_nml_twin_register_copy(const void *from, const void *to) {
 
     if (!from || !to || from == to)
         return;
+    zgs_loaded_note_copy(from, to);
     for (i = 0; i < sFileTwinCount; i++) {
         if (sFileTwins[i].data == from) {
             snprintf(path, sizeof(path), "%s", sFileTwins[i].path);
@@ -424,8 +460,9 @@ void x1_nml_twin_register_copy(const void *from, const void *to) {
     }
     if (kind < 0 || path[0] == 0)
         return;
-    /* A model registers the set embedded in it again from its new place. */
-    register_twin(path, kind == TWIN_MODEL, to);
+    /* A model registers the set embedded in it again from its new place. The images keep the game
+     * path they are replaced by. */
+    register_twin(path, kind == TWIN_MODEL, to, kind == TWIN_SET ? zr_texture_set_path(sFileTwins[i].twin) : 0);
 }
 
 void x1_nml_twin_release_block(const void *block) {
