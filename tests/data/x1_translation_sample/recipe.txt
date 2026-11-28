@@ -1,4 +1,4 @@
-# Recipe of the translation sample (tools/translation/x1_override.py).
+# Recipe of the translation sample (zmod recipe, docs/guide/modding.md).
 #
 # The sample holds only what the project made: a text table override, one new dialogue line and
 # a glyph patch. The files of the game it changes (a script volume, a font) are made from the

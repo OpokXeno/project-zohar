@@ -1,6 +1,6 @@
 /* The translation sample (tests/data/x1_translation_sample) mounted over the user's converted
- * data: the override folder that tools/translation/x1_override.py made from the sample's recipe,
- * and the same override packed (zpack override).
+ * data: the mod folder that zmod recipe made from the sample's recipe, and the same mod packed
+ * (zmod recipe --zpk).
  *
  * What is checked, for the folder and for the pack:
  *   - the menu text: the text table override changes the name of the first battle command,

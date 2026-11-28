@@ -1,0 +1,119 @@
+# Modding
+
+A mod changes a game's files without touching the packs the converter made: the player's own converted data stays as it is, and the mod lies above it. The way to make one is to take the files out of the packs, edit those same files, and keep in the mod only what was edited, at the same paths. `zmod` is the command line tool for each of these steps, for both games: it extracts the files with their editable forms, compares an edited copy with the packs and writes the changes into a mod, checks a mod, packs it into one file to share, and builds translations from a recipe.
+
+How the program reads mods, the layout of a mod and its manifest are described in [Mods](../base/mods.md), the replacement of pictures in [Image replacement](../base/texture-replacement.md).
+
+[← Back to the index](../README.md)
+
+## The steps
+
+The examples use Episode I; for Episode II give `--game x2`. `zmod` is built beside the other tools, in `build/dev/tools/` of a build, and beside the program in a release.
+
+### 1. Extract
+
+```text
+zmod extract --game x1 my-tree data/scene/cf2030.a data/font1.tex
+```
+
+writes the chosen files of the game's packs into the folder `my-tree`, each at its game path with `/` between the parts (`data\scene\cf2030.a` becomes `my-tree/data/scene/cf2030.a`). Without paths it writes every file of the game: about 9.2 GiB for Episode I and 8 GiB for Episode II, in under a minute each on a fast disk.
+
+Beside each file it writes what can be edited of it:
+
+| On disk | What it is |
+| --- | --- |
+| `data/scene/cf2030.a` | The file as the game reads it |
+| `data/scene/cf2030.a#8` | Member 8 of a container: a file the game reads as a list of members (the scene archives, battle stages and effect files of Episode I, the title, synopsis, intermission, credit and effect files of Episode II). Each member can be edited alone |
+| `data/scene/cf2030.a#8.edit/01.png` | Picture 1 of the twin of that member, the picture the game draws. `index.txt` in the same folder says what each picture is: its size, its place in the console's texture memory and its palette |
+| `data/font1.tex.edit/00.png` | Sheet 0 of the glyphs of a font |
+| `model/robo/pc_robo/pcr05.txy#0.edit/00.png` | Picture 0 of set 0 of a texture file of Episode II |
+
+A *twin* is the form of a file that the converter decoded for the graphics card, kept beside the original ([Data packs and tools](data-packs-and-tools.md#the-render-pack)). The folder `<path>.edit/` holds a path's *editable forms*: the pictures of its twin, and the other forms a game's hooks write.
+
+A path given to `extract` may hold `*` for any characters inside one folder name, `**` for any characters across folders and `?` for one character, and is compared without case: `data/chara/*`, `**.xtx`. A path chooses the file of that path and everything below a folder of that name. `--no-forms` writes only the files, `--forms-only` only the forms. `--with-mods` writes the files as the active mods make them, the mods' pictures included.
+
+A second run into the same folder keeps every file that is there with the same bytes, so a stopped extraction goes on where it stopped. The folder's file `.zmod-extract` remembers which containers were split and which pictures were written, and from which bytes.
+
+### 2. Edit
+
+Edit the files in the extracted folder with any program: a picture editor for the PNG files, a hex editor or a format's own tool for the others. Rules for pictures:
+
+- A picture stays an 8-bit RGBA PNG. Alpha 255 is opaque; the game's own scale is converted on loading.
+- A picture may be larger than the original by a whole factor, the same both ways (2x, 3x, 4x), up to 8192 pixels on a side. The game draws it in the original's place.
+- Saving a picture again without changing a pixel is no change: the comparison of the next step looks at the pixels, not at the bytes of the file.
+
+### 3. Make the mod
+
+```text
+zmod diff --game x1 my-tree my-mod --id better-ground --name "Better ground" --author "Me"
+```
+
+compares every file of `my-tree` with the game's and copies the ones that differ into `my-mod`, at the same paths: whole files, single members of containers and single pictures. Files that are the game's are left out, `index.txt` is never copied, and a file that is no game file, member or form (a backup an editor left, say) is named and left out. When the mod folder has no `mod.toml`, `diff` writes one from `--id`, `--name`, `--version`, `--author` and `--description` (the id is the folder's name when none is given). Run it again after more edits: it copies the new changes, and removes from the mod a file that was edited back to the game's. With `--with-mods` it compares with the files as the active mods make them, so that the new mod holds only what differs from them.
+
+`zmod new <id> [folder]` makes an empty mod folder with its `mod.toml`, in the game's mods folder unless a folder is given, for a mod written by hand.
+
+### 4. Check
+
+```text
+zmod check --game x1 my-mod
+```
+
+reads the manifest and every file of the mod (a folder or a pack) and says what each is: a whole file of the game, a member of a container that has that member, a picture of a twin that has that picture, another form of a path, a twin path entry or a text table. It reports as errors a file that is none of these, a member past a container's last, a picture the twin does not have, a picture the program would refuse (not 8-bit RGBA, not the original's size times a whole factor) and forms the game's hooks refuse. Then it prints the conflicts of the mod with the active mods: the files, members and pictures that both hold, and whose the game sees ([Mods](../base/mods.md#conflicts)). The exit status is 1 when it found errors.
+
+### 5. Enable it
+
+Put the mod folder (or its pack) into the game's mods folder, `mods/x1/` of the user folder ([Running the program](running.md#files-the-program-keeps)), and enable it on the launcher's Mods page ([Running the program](running.md#the-mods-page)), which also sets the order of the mods and shows their conflicts. For one run, `zohar --mod my-mod` mounts it without enabling it. The first start with a new set of mods builds their generated layer (the containers recomposed from the members the mods replace and the twins of the files they change) and keeps it for the next starts ([Mods](../base/mods.md#the-generated-layer)).
+
+`zmod list --game x1` prints the mods the folder holds and the active order. `zmod info --game x1 <game path>` says what a path is: a file or a member, in which pack, the members of a container, the pictures of its twins and their folders, and which mods change it.
+
+### 6. Pack it
+
+```text
+zmod pack --game x1 my-mod
+```
+
+writes the mod as one file, `better-ground.zpk` beside the folder (or the path given after the folder), its `mod.toml` included. The program mounts the pack exactly as it mounts the folder.
+
+## What may be shared
+
+The project ships no game data, and a mod made from a user's data holds that data: an edited picture is still mostly the game's picture, an edited member is still the game's file. Such a mod is for the user's own machine. A mod can be given to others when everything it holds is its author's own work: pictures drawn from nothing, new text tables, glyph patches. For changes to the game's own files, share a recipe that each user runs on their own data (below), or the instructions to make the same edit.
+
+## Translations: recipes
+
+A translation changes text the game keeps inside its own files: the strings of script files and the glyphs of fonts. Those files must come from each user's data, so a translation is shared as a *recipe*, and `zmod recipe` builds the mod from it on the user's machine:
+
+```text
+zmod recipe --game x1 recipe.txt my-translation [--id <id>] [--name <name>] [--zpk <out.zpk>] [--clean]
+```
+
+A recipe is a text file of lines, `#` starting a comment:
+
+| Line | What it does |
+| --- | --- |
+| `copy <folder>` | Copies every file below the folder (beside the recipe) into the mod as it is: text tables, pictures, whole files the author made |
+| `script <path> <scope> <number> <hash> "<text>"` | Writes the script file with one string replaced. `zmod strings --game x1 <path> [scope]` lists the strings of a script file with their scope, number and hash; the hash makes a recipe written for other data fail instead of replacing the wrong string. The text takes the escapes of the text tables (`\n`, `\ooo`, `\xhh`). Several lines may change one file |
+| `glyphs <patch.txt>` | Draws the glyphs of a glyph patch into the game's font and writes the font file, its twin and the twin's path entry |
+
+The mod gets a `mod.toml` with the id (`translation` unless `--id` is given) and the name (the recipe's file name unless `--name` is given). The folder must be empty unless `--clean` is given.
+
+| Game | Script strings | Glyph patches |
+| --- | --- | --- |
+| Episode I | The string literals of the script volumes (`.evt`), by class and constant number ([Translations](../x1/translations.md)) | `data\font0.tex`, `data\font1.tex`, glyphs named `glyph escape <xx>` |
+| Episode II | Not changed by the tools: the strings shown in the places lie in the places' script libraries, whose text layout the project does not describe well enough to rewrite | `font0.us`, `font1.us`, glyphs named `glyph proportional <index>` ([Text](../x2/text.md#glyph-patches)) |
+
+The sample translation in `tests/data/x1_translation_sample/` shows each line.
+
+## Options
+
+| Option | Meaning |
+| --- | --- |
+| `--game <id>` | `x1` or `x2` |
+| `--data-dir <folder>` | The root of the user folders, as the program's `--data-dir`: the settings, the data and the mods are read below it |
+| `--pack <main.zpk>` | The game's main pack, `<data folder>/<id>/main.zpk` by default. The disc packs and `render.zpk` are beside it |
+| `--mods-folder <folder>` | The game's mods folder, `mods/<id>/` of the user folder by default |
+| `--mod <path>` | A mod above the active ones, as the program's `--mod`. May be repeated |
+| `--quiet` | No progress line and no list of the files copied |
+
+## How it is checked
+
+`tests/test_zmod_tool.cpp` runs every command on a small game the test makes, with hooks of its own: an extraction and a second run that keeps the files, a path pattern, a diff of an edited member, an enlarged picture and a changed form, with a picture saved again with the same pixels and a stray file left out, a diff after an edit is undone, the checks of a sound mod and of mods with a missing picture, a member past the last, an unknown file, a picture of a wrong size and a refused form, the pack, the mod mounted with its generated layer, an extraction with the active mods, a conflict, and a recipe. `tests/test_zmod_data.cpp` does the same on the user's packs of both games: it extracts a container and a file with pictures, edits one member and one picture, makes the mod with `diff`, checks it, mounts it with its layer and reads the edited member inside the recomposed container and the edited picture by its path. It is skipped without the user's data ([Automated checks](checks.md)). The translation sample is built by `zmod recipe` and checked by `test_x1_translation`.

@@ -58,7 +58,7 @@ compare with their exact case.
 
 A folder is packed into one file with
 
-  build/dev/tools/zpack override <out.zpk> <folder>
+  build/dev/tools/zmod pack --game x1 <folder> [<out.zpk>]
 
 which stores every file below the folder under its game path, the top folder "twin"
 becoming the prefix "twin:", and mod.toml as the entry mod.toml. The pack mounts like the
@@ -116,16 +116,17 @@ library. A volume is a container of Java class files (version 45.3). A literal i
 constant of its class, stored with a zero byte at its end that its length counts.
 
 A translation replaces a whole volume through the mod, as the file of the same path.
-The volume is made from the user's own data with zscript:
+The volume is made from the user's own data by a recipe's script line (section 6):
 
-  build/dev/tools/zscript strings <main.zpk> <volume> [class]
+  build/dev/tools/zmod strings --game x1 <volume> [class]
       lists the literals of a volume: class, literal number, the FNV-1a hash of its bytes and
-      the text with the escapes of the tables
-  build/dev/tools/zscript replace <source> <volume> <class> <number> "<text>" <out.evt> [--expect <hash>]
-      writes a copy of the volume with one literal replaced. <source> is the main pack or a
-      volume file (to change a volume further). --expect refuses a literal whose bytes have
-      another hash, so that a recipe made for one version of the data does not replace the
-      wrong text.
+      the text with the escapes of the tables (zscript strings <main.zpk> <volume> prints the
+      same)
+  script <volume> <class> <number> <hash> "<text>"
+      the recipe's line: a copy of the volume with one literal replaced. The hash refuses a
+      literal whose bytes have another, so that a recipe made for one version of the data does
+      not replace the wrong text. A volume that a line of the recipe changed is changed further
+      by the next. zscript replace does the same for one literal.
 
 The new text becomes a new constant at the end of the class's constant pool, and the
 literal points to it. The old text stays, because a name or another literal may share it.
@@ -133,7 +134,7 @@ The lengths of the class file and of the container's entries, the entry offsets,
 table and the container's size are written anew, and the copy is read back before it is
 written. zscript relayout <main.zpk> checks that every volume of the disc rewrites byte for
 byte. A text has 1 to 65,534 bytes and no zero byte. The console kept a field or event
-volume in a class image of 184,320 bytes, the port has no such limit, and zscript prints a
+volume in a class image of 184,320 bytes, the port has no such limit, and the recipe prints a
 note when a volume grows past it.
 
 What the literals are: those that go to Window.print are speeches and messages, those of
@@ -210,9 +211,9 @@ The tools:
   build/dev/tools/zconv glyphcells <main.zpk> data\font1.tex escape <xx> [count]
   build/dev/tools/zconv glyphcells <main.zpk> data\font1.tex cell <n> [count]
       print cells of the user's font in the form of a glyph patch, a start for a redrawn glyph
-  build/dev/tools/zconv glyphs <main.zpk> <patch.txt> <mod folder>
-      draws the glyphs of a patch into the user's font and writes the font file, its twin and
-      the path entry into the mod folder
+  glyphs <patch.txt>
+      the recipe's line (section 6): draws the glyphs of a patch into the user's font and
+      writes the font file, its twin and the path entry into the mod folder
   build/dev/tools/zconv fontpng <main.zpk> data\font1.tex <out.png> [--cell <n> --count <k> --zoom <z>]
       a picture of the sheets or of some cells, to look at the result
 
@@ -268,15 +269,14 @@ distributes only what it made itself: its text tables, its glyph patches and a r
 folder and the pack that result are for the user's machine, never for a repository or a
 download.
 
-A recipe (the sample's recipe.txt) lists the steps, and tools/translation/x1_override.py
-runs them:
+A recipe (the sample's recipe.txt) lists the steps, and zmod recipe runs them:
 
-  copy <folder>                                  files copied into the mod as they are
-  script <volume> <class> <number> <hash> "<text>"   a literal replaced with zscript replace
-  glyphs <patch.txt>                             glyphs drawn with zconv glyphs
+  copy <folder>                                      files copied into the mod as they are
+  script <volume> <class> <number> <hash> "<text>"   a literal replaced
+  glyphs <patch.txt>                                 glyphs drawn into a font
 
-  python3 tools/translation/x1_override.py tests/data/x1_translation_sample/recipe.txt \
-      --pack <main.zpk> --out <mod folder> [--zpk <mod.zpk>] [--id <id>] [--name <name>]
+  build/dev/tools/zmod recipe --game x1 tests/data/x1_translation_sample/recipe.txt \
+      <mod folder> [--pack <main.zpk>] [--zpk <mod.zpk>] [--id <id>] [--name <name>]
       [--version <version>] [--author <author>] [--clean]
 
 The folder gets its mod.toml from the options (the id translation and the recipe's name

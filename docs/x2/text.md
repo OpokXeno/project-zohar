@@ -71,6 +71,14 @@ The game's C sources contain no visible text. The tool `tools/port/text_pass.py`
 
 The tables hold bytes in the game's encoding, and the game draws them with its own font code (`src/main/xgl_font.c`), control codes included. The glyphs come from the font twins in the render pack: sheets of glyph images that the converter decoded from the font files of the user's disc (`port/x2_font.c`, [disc conversion](conversion.md#the-render-pack)). The twin is found by the font file's content key through the entry `twin:<path>`, and the sheets are uploaded as images of the render context, up to four.
 
+### Glyph patches
+
+A translation draws new glyphs into a font with a glyph patch, the text file that `zmod recipe` applies with its `glyphs` line ([modding](../guide/modding.md#translations-recipes)), in the same form as Episode I's ([translations of Episode I](../x1/translations.md)). The modding hook `glyph_patch` of `games/x2/convert/x2_modding.cpp` applies it with the shared code of `engine/convert/zgc_glyph_patch.cpp` and the layout of this game's font files, `font0.us` and `font1.us` (`kFontLayout`): 384 width entries, the proportional glyphs from cell 576 (cell row 18 of the first sheet).
+
+A proportional glyph is named `glyph proportional <index>`, the index in hexadecimal below 0x180: the number the font code gives the character (`x2_xglFontGetGlyphIndex`), whose width entry the font code reads at that same index (`x2_xglFontGetProportionalSize`) and whose cell is 576 plus the index. `glyph cell <n>` names any cell, without a width entry. The hook writes the font file, its twin under its content key and the entry `twin:<font>` by which the font code finds the twin.
+
+The strings of the scripts are not changed by the tools: the texts of a place's message windows lie in the keyed entries of the place's script library ([the script machine](script-machine.md#images-and-libraries)), and the layout of the text inside an entry is not described well enough to rewrite one. The hook `script_replace` is null, and `zmod` says so.
+
 ## Limits
 
 - The program reads only the language `en` of the game text tables. A translation replaces the English entries.

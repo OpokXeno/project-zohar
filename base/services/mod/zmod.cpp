@@ -339,6 +339,56 @@ int zmod_files(const ZmodInfo *mod, void (*file)(void *user, const char *path, u
     return static_cast<int>(files.size());
 }
 
+int zmod_pack_folder(const char *folder, const char *out, void (*entry)(void *user, const char *key), void *user,
+                     char *error, size_t error_size) {
+    if (!folder || !out)
+        return Z_ERROR_INVALID_ARGUMENT;
+    std::error_code ec;
+    const fs::path root = fs::absolute(folder, ec);
+    if (!fs::is_directory(root, ec)) {
+        copy_text(error, error_size, std::string("'") + folder + "' is not a folder");
+        return Z_ERROR_NOT_FOUND;
+    }
+    std::vector<fs::path> files;
+    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+        if (it->is_regular_file(ec))
+            files.push_back(it->path());
+    std::sort(files.begin(), files.end());
+    const std::string part = std::string(out) + ".part";
+    ZpkWriter *w = zpk_writer_create(part.c_str(), ZPK_KIND_OVERRIDE, nullptr, 3);
+    if (!w) {
+        copy_text(error, error_size, "cannot write '" + part + "'");
+        return Z_ERROR_IO;
+    }
+    for (const fs::path &file : files) {
+        const fs::path relative = file.lexically_relative(root);
+        const std::string key = relative == kManifestName ? std::string(kManifestName) : key_of(relative);
+        std::vector<uint8_t> data;
+        if (!read_file(file, data)) {
+            zpk_writer_abort(w);
+            copy_text(error, error_size, "cannot read '" + file.string() + "'");
+            return Z_ERROR_IO;
+        }
+        if (zpk_writer_add(w, key.c_str(), data.data(), data.size(), 0, 0) != Z_OK) {
+            zpk_writer_abort(w);
+            copy_text(error, error_size, "cannot add '" + key + "'");
+            return Z_ERROR_IO;
+        }
+        if (entry)
+            entry(user, key.c_str());
+    }
+    if (zpk_writer_finish(w) != Z_OK) {
+        copy_text(error, error_size, "cannot finish '" + part + "'");
+        return Z_ERROR_IO;
+    }
+    fs::rename(part, out, ec);
+    if (ec) {
+        copy_text(error, error_size, "cannot rename '" + part + "' to '" + out + "'");
+        return Z_ERROR_IO;
+    }
+    return static_cast<int>(files.size());
+}
+
 ZmodList *zmod_list_create(void) {
     return new ZmodList();
 }

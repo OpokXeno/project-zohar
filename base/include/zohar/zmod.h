@@ -58,6 +58,14 @@ int zmod_read(const char *path, const char *game_id, ZmodInfo *info);
  * and its size, the manifest left out. Returns the number of files or a negative ZError. */
 int zmod_files(const ZmodInfo *mod, void (*file)(void *user, const char *path, uint64_t size), void *user);
 
+/* Writes every file below a mod folder, its mod.toml included, into one pack of the override kind
+ * at out, which mounts like the folder: each file under its game path, a file below the top folder
+ * "twin" under the key "twin:<path>". The pack is written beside out and renamed when it is
+ * complete. entry (may be null) is called with the key of each file. Returns the number of files,
+ * or a negative ZError with the reason in error. */
+int zmod_pack_folder(const char *folder, const char *out, void (*entry)(void *user, const char *key), void *user,
+                     char *error, size_t error_size);
+
 /* ---- Lists of mods ---- */
 
 typedef struct ZmodList ZmodList;

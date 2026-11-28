@@ -51,6 +51,9 @@ add_test(NAME test_settings_view COMMAND test_settings_view ${CMAKE_CURRENT_BINA
 # layer with a small game of its own.
 zohar_test(test_zmod test_zmod.cpp)
 target_link_libraries(test_zmod PRIVATE zohar_xxhash)
+# The modding tool on a game made by the test.
+zohar_test(test_zmod_tool test_zmod_tool.cpp)
+target_link_libraries(test_zmod_tool PRIVATE zohar_zmod_tool)
 # The model of the launcher's Mods page, built from the program's own source.
 zohar_test(test_mods_manager test_mods_manager.cpp ${PROJECT_SOURCE_DIR}/app/mods.cpp)
 target_include_directories(test_mods_manager PRIVATE ${PROJECT_SOURCE_DIR}/app)
@@ -285,6 +288,9 @@ target_link_libraries(test_x2_texture_levels PRIVATE zohar_x2_convert zohar_xxha
 zohar_test(test_mods_data test_mods_data.cpp)
 target_link_libraries(test_mods_data PRIVATE zohar_x1_convert zohar_x2_convert)
 set_tests_properties(test_mods_data PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+zohar_test(test_zmod_data test_zmod_data.cpp)
+target_link_libraries(test_zmod_data PRIVATE zohar_zmod_tool zohar_zmod_games)
+set_tests_properties(test_zmod_data PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 
 # The packs of a game's discs while a session runs: a pack that appears whole is mounted once, one
 # that is absent, being written or cut is not.
@@ -1049,14 +1055,14 @@ if(TARGET zohar_x1_main)
         set(_x1_sample "${CMAKE_CURRENT_SOURCE_DIR}/data/x1_translation_sample")
         set(_x1_sample_out "${CMAKE_CURRENT_BINARY_DIR}/x1_translation_sample")
         add_test(NAME x1_translation_sample_build
-            COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/translation/x1_override.py ${_x1_sample}/recipe.txt
-                    --pack ${ZOHAR_X1_DATA_DIR}/main.zpk --out ${_x1_sample_out} --zpk ${_x1_sample_out}.zpk
-                    --tools $<TARGET_FILE_DIR:zscript> --clean)
+            COMMAND $<TARGET_FILE:zmod> recipe ${_x1_sample}/recipe.txt ${_x1_sample_out} --game x1
+                    --pack ${ZOHAR_X1_DATA_DIR}/main.zpk --data-dir ${CMAKE_CURRENT_BINARY_DIR}/x1_translation_user
+                    --zpk ${_x1_sample_out}.zpk --clean --quiet)
         set_tests_properties(x1_translation_sample_build PROPERTIES SKIP_RETURN_CODE 77
             FIXTURES_SETUP x1_translation_sample)
         add_executable(test_x1_translation test_x1_translation.c)
         target_link_libraries(test_x1_translation PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
-        add_dependencies(test_x1_translation zohar_x1_project_pack zscript zconv zpack)
+        add_dependencies(test_x1_translation zohar_x1_project_pack zmod)
         add_test(NAME test_x1_translation COMMAND test_x1_translation ${_zohar_folder}/x1.project.zpk
                  ${_x1_sample_out} ${_x1_sample_out}.zpk ${_x1_sample})
         set_tests_properties(test_x1_translation PROPERTIES SKIP_RETURN_CODE 77

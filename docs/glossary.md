@@ -547,7 +547,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Title destination**: In Episode I, the overlay and entry that a value returned by the title screen leads to (`x1_title_destination`), including the developers' test programs. See [Start-up, the frame and code overlays](x1/start-up-and-code-overlays.md#the-control-thread-and-where-the-title-leads).
 
-**Translation recipe**: A text file of `copy`, `script` and `glyphs` lines from which `tools/translation/x1_override.py` builds a mod on the user's machine from the user's own data. See [Translations](x1/translations.md#the-recipe-tool) and [Data packs and tools](guide/data-packs-and-tools.md#translation-scripts).
+**Translation recipe**: A text file of `copy`, `script` and `glyphs` lines from which `zmod recipe` builds a mod on the user's machine from the user's own data. See [Modding](guide/modding.md#translations-recipes) and [Translations](x1/translations.md#the-recipe-tool).
 
 **Twin**: A file the converter makes from a game file of the user's disc (a decoded texture set, a font, a model) in a form a modern graphics card and the scene renderer can use directly. Twins are kept in the render pack under content keys, while the game keeps reading the original file. See [Packs and the file system](base/files.md#twins), [Data packs and tools](guide/data-packs-and-tools.md#the-render-pack) and [Rendering](x1/rendering.md#twins-of-models-and-texture-sets).
 
@@ -604,5 +604,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 **World matrix (draw item)**: The matrix from a block's space to the world, given by a draw item when its part matrix also changes the geometry, as the drop shadow's flattening does. See [The scene renderer (zr_scene)](base/render-scene.md#views-and-draw-items).
 
 ## Z
+
+**zmod**: The modding tool of both games: it extracts the game's files with their members and editable forms, makes a mod from an edited copy (`zmod diff`), checks and packs mods and builds translations from recipes. See [Modding](guide/modding.md).
 
 **zref**: A 32-bit offset into the game memory range, 0 meaning null, stored where game code written for a 32-bit console keeps an address. See [Game memory](base/memory.md#references).

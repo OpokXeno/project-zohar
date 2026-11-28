@@ -16,7 +16,7 @@ A pack's entries are named by a game path in the game's own form, with backslash
 | `disc1.zpk`, `disc2.zpk` | main | The converter, from each disc of a game of several discs: what only that disc holds | Beside the main pack |
 | `render.zpk` | render | The converter, from the main pack alone | Beside the main pack |
 | `<game id>.project.zpk` | project | The build, from the repository | Beside the program |
-| Mods | override, or a folder with a `mod.toml` | `zpack override`, the translation tools, or by hand | `mods/<game id>/` of the user folder, named in the setting `files.mods.<game id>`, and `--mod PATH` |
+| Mods | override, or a folder with a `mod.toml` | `zmod` ([Modding](modding.md)), `zpack override`, or by hand | `mods/<game id>/` of the user folder, named in the setting `files.mods.<game id>`, and `--mod PATH` |
 | The generated layer | override | The program, from the active mods | `<data folder>/<game id>/modcache/` |
 
 The session (`app_run_session` in `app/session.cpp`) mounts them at these priorities, which give this stack, from the top:
@@ -49,7 +49,7 @@ The *project data pack* holds data that the repository itself provides for a gam
 
 A *mod* is a folder or a pack whose files replace the game files of the same paths: a translation, a fixed texture, a changed scene. Its top holds a manifest `mod.toml` with its `id`, `name`, `version`, `game`, and optionally `author` and `description`. Besides whole files, a mod may hold `<container>#<n>`, member n of a file the game reads as a list of members (Episode I's scene archives `data\scene\*.a`, battle stage files, card set chains, the shooting game's backgrounds and the effect files; Episode II's title, synopsis, intermission and credit archives and its effect files), and the folder `<path>.edit/` beside a file with its editable forms, `<path>.edit/NN.png` for picture NN of its twin. The mods of a game are the folders and packs in `mods/<game id>/` of the user folder; the setting `files.mods.<game id>` names the active ones by id, separated by `,`, the first lowest, and `--mod PATH` adds one for a single run above them. A mod that cannot be mounted is left out with an error in the log, and the game runs without it.
 
-The program builds a *generated layer* from the active mods: the containers recomposed from every mod's members and the twins of the files the mods change, and of those whose twins depend on them. It is built once for each set of mods, by the launcher before a game starts or by a session started from the command line, and kept in `<data folder>/<game id>/modcache/`, which keeps the last four. For a mod of one texture set and one model member it takes about half a second. Two mods that replace the same file, the same member or the same picture are listed as conflicts in the log, and the higher one wins. The main pack is never rebuilt or touched by a mod. [Mods](../base/mods.md) describes the whole, and building a translation as a mod is described in [Translations](../x1/translations.md).
+The program builds a *generated layer* from the active mods: the containers recomposed from every mod's members and the twins of the files the mods change, and of those whose twins depend on them. It is built once for each set of mods, by the launcher before a game starts or by a session started from the command line, and kept in `<data folder>/<game id>/modcache/`, which keeps the last four. For a mod of one texture set and one model member it takes about half a second. Two mods that replace the same file, the same member or the same picture are listed as conflicts in the log, and the higher one wins. The main pack is never rebuilt or touched by a mod. [Mods](../base/mods.md) describes the whole, [Modding](modding.md) the making of a mod with `zmod`, and building a translation as a mod is described in [Translations](../x1/translations.md).
 
 ## The tools
 
@@ -58,6 +58,7 @@ The tools under `tools/` are of three sorts: compiled programs built with the pr
 | Tool | What it is for | Game |
 | --- | --- | --- |
 | `zconv` | Converting a disc into packs, inspecting discs, packs, textures and fonts, memory card saves | Episode I |
+| `zmod` | Extracting the game's files with their editable forms, making mods from edited files, checking, packing and listing mods, building translations from recipes | any |
 | `zpack` | Writing a project data pack, or a mod pack from a mod folder | any |
 | `zscript` | Reading and patching the script volumes of a converted pack | Episode I |
 | `zmodel` | Inspecting model files and building their twins | Episode I |
@@ -68,12 +69,12 @@ The tools under `tools/` are of three sorts: compiled programs built with the pr
 | `zspike` | A synthetic stress scene for the graphics device layer | any |
 | `tools/suite/` | The reference capture suite | Episode I |
 | `tools/sweep/` | Runs over every scene, battle or stage, with their reports | Episode I |
-| `tools/translation/` | Building a translation mod and checking text sizes | Episode I |
+| `tools/translation/` | Checking the sizes of translated texts | Episode I |
 | `tools/port/` | Maintenance scripts over the game code | Episode I |
 | `tools/build/` | Building the movie decoding library | any |
 | `tools/ci/` | The repository checks, described in [Automated checks](checks.md) | any |
 
-The compiled tools are built by the same build as the program (see [Building](building.md)). Every compiled tool except the two comparison tools links the base. `zconv` also links the converter libraries of both games (`zohar_x1_convert`, `zohar_x2_convert`) and the program's conversion steps (`zohar_app_convert`), and `zmodel` the converter library of Episode I.
+The compiled tools are built by the same build as the program (see [Building](building.md)). Every compiled tool except the two comparison tools links the base. `zconv` also links the converter libraries of both games (`zohar_x1_convert`, `zohar_x2_convert`) and the program's conversion steps (`zohar_app_convert`), `zmod` the converter libraries of both games for their modding hooks, and `zmodel` and `zscript` the converter library of Episode I.
 
 ### zconv
 
@@ -90,12 +91,11 @@ The compiled tools are built by the same build as the program (see [Building](bu
 | `twins <main.zpk> <folder> [--game x1\|x2] [--verbose] [--threads n]` | Rebuilds the render pack from a main pack and prints what it holds |
 | `hash <disc> <file>` | The content hash of one file of the disc |
 | `xtxinfo`, `texture`, `fonttwin`, `fontpng`, `texturetwin`, `texturepng`, `modeltex` | Inspect texture sets, fonts and model materials, and write them as pictures |
-| `glyphs <main.zpk> <patch.txt> <folder>` | Draws new or changed glyphs into a font and writes the font and its twin into a mod folder |
 | `glyphcells <main.zpk> <font path> escape <xx>\|cell <n> [count]` | Prints cells of a font in the form of a glyph patch |
 | `saves list <source>`, `saves check <card image>` | The save folders of a memory card image, a folder card, a `.psu` or a `.max` file, and a walk of a card image's structure |
 | `saves slots`, `saves import`, `saves export` | The program's save slots, and copying saves between them and memory card files (`--game x1 --data-dir <dir>`) |
 
-The commands that read twins take a render pack, or a main pack with its `render.zpk` beside it. A key is a game path, a model path with `#set` for a texture set inside a model, or 32 hexadecimal digits. The glyph commands are tools of a translation ([Translations](../x1/translations.md)) and the save commands are described in [Saves](../x1/saves.md).
+The commands that read twins take a render pack, or a main pack with its `render.zpk` beside it. A key is a game path, a model path with `#set` for a texture set inside a model, or 32 hexadecimal digits. `glyphcells` prints the start of a glyph patch for a translation, which `zmod recipe` applies ([Translations](../x1/translations.md)) and the save commands are described in [Saves](../x1/saves.md).
 
 ### zpack
 
@@ -106,7 +106,25 @@ The commands that read twins take a render pack, or a main pack with its `render
 | `zpack <out.zpk> <root folder> <file>...` | A project data pack: each file under its path relative to the root, with `\` between the parts |
 | `zpack override <out.zpk> <mod folder>` | A mod pack of every file below the folder, `mod.toml` included. A file below the top folder `twin` becomes a twin path entry (`twin/data/font1.tex` becomes `twin:data\font1.tex`) |
 
-The build uses the first form for the project data pack. The second form turns a mod folder into one file, which the program mounts the same way.
+The build uses the first form for the project data pack. The second form turns a mod folder into one file, which the program mounts the same way; it is the code of `zmod pack` (`zmod_pack_folder`, `base/include/zohar/zmod.h`).
+
+### zmod
+
+`tools/zmod/` is the modding tool of both games. It knows no game: the library `zohar_zmod_tool` (`zmod_tool.cpp`) works on any list of game descriptors, and `zmod_games.cpp` gives it the project's two, with their discs and their modding hooks (`ZGameModding`, [the game module interface](../base/game-module.md#the-modding-hooks)). Everything a game does differently comes through those hooks: which files are containers and how they split and join, the editable forms other than pictures, the strings of scripts and the glyph patches of fonts. The pictures of the twins it finds through the render pack's path entries `twin:<path>`, and for the files and members without one through the content key of their bytes, as the games do ([Image replacement](../base/texture-replacement.md)).
+
+| Command | What it does |
+| --- | --- |
+| `extract <folder> [pattern...]` | Writes the game's files at their game paths, each member of a container as `<container>#<n>`, and the editable forms of each in `<path>.edit/`: the pictures of its twin as `NN.png` with `index.txt`, and the forms of the game's `export_forms`. Files already there with the same bytes are kept. `--no-forms`, `--forms-only`, `--with-mods` |
+| `diff <edited folder> <mod folder>` | Copies the files of an edited tree that differ from the game's into a mod folder at the same paths: whole files, members, single pictures (compared by their pixels) and forms. Writes `mod.toml` when the folder has none |
+| `check <mod>` | Validates a mod folder or pack: the manifest, what each file is, members and pictures that exist, pictures the program takes, forms the game's `import_forms` takes. Prints the conflicts with the active mods. Status 1 for errors |
+| `new <id> [folder]` | A mod folder with its `mod.toml`, in the game's mods folder by default |
+| `pack <mod folder> [out.zpk]` | The mod as one pack, `mod.toml` included |
+| `list` | The mods of the game's mods folder and the active order |
+| `info <game path>` | What a path is: a file or a member, its packs, the members of a container, the pictures of its twins, its forms, the mods that change it |
+| `strings <game path> [scope]` | The strings of a script file with the scope, number and hash a recipe names |
+| `recipe <recipe.txt> <mod folder>` | Builds a mod from a translation recipe: `copy`, `script` and `glyphs` lines |
+
+Every command takes `--game`, `--data-dir` (the root of the user folders, as the program's), `--pack` (the main pack, with the disc packs and `render.zpk` beside it) and `--mod`. Extracting every file takes 48 s for Episode I (9,189 files and 16,598 members, 3,114 folders of 76,062 pictures, 9.2 GiB) and 50 s for Episode II (9,031 files and 17,978 members, 2,205 folders of 59,060 pictures, 8 GiB) on the project's machine, with under 100 MB of memory. [Modding](modding.md) describes the use step by step.
 
 ### zscript
 
@@ -118,11 +136,11 @@ The build uses the first form for the project data pack. The second form turns a
 | `info <main.zpk> <key>` | The classes, methods and constant strings of a volume |
 | `disasm <main.zpk> <key> [class [method]]` | A listing of the bytecode |
 | `jumps <main.zpk> [start volume]` | The jump calls of each volume and the chain from the opening script |
-| `strings <source> <key> [class]` | The string literals of a volume, numbered |
+| `strings <source> <key> [class]` | The string literals of a volume, numbered, with the hash of each |
 | `replace <source> <key> <class> <number> <text> <out.evt> [--expect <hash>]` | A copy of the volume with one literal replaced |
 | `relayout <main.zpk>` | Checks that every volume rewrites byte for byte |
 
-`strings` and `replace` are the tools of a translation that changes text inside scripts. The script machine is described in [The script machine](../x1/script-machine.md) and the decoder in [Script bytecode and script inspection](../base/bytecode.md).
+`strings` and `replace` show and make what a translation recipe's `script` line makes (`zmod recipe`); both read and write volumes with the converter library's `games/x1/convert/x1_script_volume.cpp`, the code of the game's modding hooks. The script machine is described in [The script machine](../x1/script-machine.md) and the decoder in [Script bytecode and script inspection](../base/bytecode.md).
 
 ### zmodel and zview
 
@@ -201,7 +219,7 @@ What each run of a sweep looks like and how its outcome is decided is described 
 
 ### Translation scripts
 
-`tools/translation/x1_override.py` builds a mod folder with its `mod.toml`, and optionally a mod pack, from a *translation recipe*: a text file whose lines copy files into the mod, replace string literals of script volumes (through `zscript replace`, guarded by the hash `zscript strings` prints so that a recipe refuses other data) and add glyphs to fonts (through `zconv glyphs`). The files it makes are derived from the user's main pack, so the resulting folder holds game data and is for the user's own machine. What a translation distributes is its recipe and the files it wrote itself. `tools/translation/x1_text_cells.py` lists the entries of the text tables that the game copies into fixed-size character arrays, and checks that a table's entries fit them. The sample in `tests/data/x1_translation_sample/` and [Translations](../x1/translations.md) describe the whole process.
+`tools/translation/x1_text_cells.py` lists the entries of Episode I's text tables that the game copies into fixed-size character arrays, and checks that a table's entries fit them. A translation is built as a mod by `zmod recipe` from a *translation recipe*: a text file whose lines copy files into the mod, replace strings of script files (guarded by the hash `zmod strings` prints, so that a recipe refuses other data) and draw glyphs into fonts. The files it makes are derived from the user's packs, so the resulting folder holds game data and is for the user's own machine; what a translation distributes is its recipe and the files it wrote itself. The sample in `tests/data/x1_translation_sample/`, [Modding](modding.md#translations-recipes) and [Translations](../x1/translations.md) describe the whole process.
 
 ### Game code scripts
 

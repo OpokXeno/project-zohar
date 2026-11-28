@@ -8,10 +8,11 @@
  * text\main.en.txt). The first form writes a pack of the project kind.
  *
  * The second form packs every file below a mod folder (docs/base/mods.md), its mod.toml
- * included, into one pack of the override kind, which the program mounts like the folder. A
- * file below the top folder "twin" is the path entry of a twin: twin/data/font1.tex becomes the
- * key twin:data\font1.tex, as the folder mount reads it. */
+ * included, into one pack of the override kind, which the program mounts like the folder
+ * (zmod_pack_folder, the same as "zmod pack"). A file below the top folder "twin" is the path entry
+ * of a twin: twin/data/font1.tex becomes the key twin:data\font1.tex, as the folder mount reads it. */
 #include "zohar/zfs.h"
+#include "zohar/zmod.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -24,63 +25,19 @@
 
 namespace {
 
+void print_key(void *user, const char *key) {
+    (void)user;
+    std::printf("%s\n", key);
+}
+
 int pack_override(const char *out, const char *folder) {
-    namespace fs = std::filesystem;
-    const fs::path root = fs::absolute(folder);
-    std::error_code ec;
-    if (!fs::is_directory(root, ec)) {
-        std::fprintf(stderr, "zpack: '%s' is not a folder\n", folder);
+    char error[1024] = "";
+    const int files = zmod_pack_folder(folder, out, print_key, nullptr, error, sizeof(error));
+    if (files < 0) {
+        std::fprintf(stderr, "zpack: %s\n", error);
         return 1;
     }
-    std::vector<fs::path> files;
-    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
-        if (it->is_regular_file(ec))
-            files.push_back(it->path());
-    std::sort(files.begin(), files.end());
-    const std::string part = std::string(out) + ".tmp";
-    ZpkWriter *w = zpk_writer_create(part.c_str(), ZPK_KIND_OVERRIDE, nullptr, 3);
-    if (!w) {
-        std::fprintf(stderr, "zpack: cannot write '%s'\n", part.c_str());
-        return 1;
-    }
-    for (const fs::path &file : files) {
-        std::string key;
-        bool first = true, twin = false;
-        for (const fs::path &piece : file.lexically_relative(root)) {
-            if (first && piece == "twin") {
-                twin = true;
-                key = "twin:";
-            } else {
-                if (!first && !(twin && key == "twin:"))
-                    key += '\\';
-                key += piece.string();
-            }
-            first = false;
-        }
-        std::ifstream in(file, std::ios::binary);
-        std::vector<char> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        if (!in.good() && !in.eof()) {
-            std::fprintf(stderr, "zpack: cannot read '%s'\n", file.string().c_str());
-            zpk_writer_abort(w);
-            return 1;
-        }
-        if (zpk_writer_add(w, key.c_str(), data.data(), data.size(), 0, 0) != Z_OK) {
-            std::fprintf(stderr, "zpack: cannot add '%s'\n", key.c_str());
-            zpk_writer_abort(w);
-            return 1;
-        }
-        std::printf("%s\n", key.c_str());
-    }
-    if (zpk_writer_finish(w) != Z_OK) {
-        std::fprintf(stderr, "zpack: cannot finish '%s'\n", part.c_str());
-        return 1;
-    }
-    fs::rename(part, out, ec);
-    if (ec) {
-        std::fprintf(stderr, "zpack: cannot rename '%s' to '%s'\n", part.c_str(), out);
-        return 1;
-    }
-    std::printf("%s: %zu files\n", out, files.size());
+    std::printf("%s: %d files\n", out, files);
     return 0;
 }
 

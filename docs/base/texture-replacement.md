@@ -61,7 +61,7 @@ The dumped folder has the layout of a mod: with a `mod.toml` added and mounted a
 
 ## Exporting a twin's pictures
 
-`zgc::export_texture_twin_images` (`engine/include/engine/zgc_texture_twin.h`) writes every picture of one texture set twin into the folder of its path's forms (`<path>.edit/`) as `NN.png`, exactly as the dump writes it, with an `index.txt` that has the dump's line for each picture of a texture set, and lists each picture with its name, its index, its size, its levels and its window. The twins of texture sets, of the sets models are drawn with, of the effect files and of the picture sets share this layout, so one function exports the pictures of all of them without running the game.
+`zgc::export_texture_twin_images` (`engine/include/engine/zgc_texture_twin.h`) writes every picture of one texture set twin into the folder of its path's forms (`<path>.edit/`) as `NN.png`, exactly as the dump writes it, with an `index.txt` that has the dump's line for each picture of a texture set, and lists each picture with its name, its index, its size, its levels and its window. The twins of texture sets, of the sets models are drawn with, of the effect files and of the picture sets share this layout, so one function exports the pictures of all of them without running the game. `zmod extract` writes the pictures of every twin of the packs this way, beside the files they belong to, and a font twin's sheets in the dump's form ([Modding](../guide/modding.md)).
 
 ## How it is checked
 
