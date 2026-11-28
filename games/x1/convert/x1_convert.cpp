@@ -61,6 +61,12 @@ const Variant kVariants[] = {
      "4cf904daa5b64946deb1cd13345ea0b6",
      {"1a15a838df1832374b693b09cab21415", "bf386219461ebb0a78ca0923789e88e8", "e6a6da9c6ac408f0c0dec9e191f0ccc4"},
      {8573, 349, 266}},
+    /* The Japanese disc. */
+    {"SLPS-29002",
+     "SLPS_290.02",
+     "f17412b84faa64b8b6c8b230fe2858a4",
+     {"f4a81d0f7450ea2de09c2b070d9db5d9", "758f9e0e1bb00c7f4e2876106e53e657", "1b71807babc7c2bf30d37c2a9ab6d279"},
+     {8573, 349, 266}},
 };
 
 /* The files the module's code reads on its way to the title screen, which it cannot start
