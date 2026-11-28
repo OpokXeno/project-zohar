@@ -120,6 +120,79 @@ A guard is a rule of the machine that turns a fault of a script into a jump requ
 
 `port/x2_script_flags.c` reads the loaded images and works out which flags their code reads and writes, by looking back from each flag call at the constants pushed before it. The result serves the flags panel of the debug panels.
 
+## Listings of images and libraries
+
+A mod edits a place's script and texts through listings ([script listings](../base/script-forms.md)). Episode II's modding hooks (`games/x2/convert/x2_script_forms.cpp`) know the files by their first bytes: an image (`SB  `: the places' `cf\scNNNN.sb` and the battles' think scripts `model\map\E2_*.bin`) has the form `<path>.edit/script.txt`, a message library (`SBL `: `cf\en\scNNNN.sbl`, `model\map\en\E2_*.sbl`) the form `<path>.edit/text.txt`. An import assembles the form into the file in the layout of the game's files, so an unedited listing gives the same bytes.
+
+### The image listing
+
+```text
+.image
+.flags 0x1
+.source "folder\\sc0000"
+.entry L0
+.globals 0 2 0 0 0 0 7 0
+.name "start_event" start_event
+
+L0:
+    push4 1
+    push_1
+    push4 1
+    call_native runtime.mapChange
+    drop
+    enter_frame
+    call start_event
+    push4 4
+    push_1
+    push6 0x200004    ; 4: "the text of entry 4"
+    push_3
+    push4 2
+    call_native talk.msgDtl
+```
+
+| Line | Meaning |
+| --- | --- |
+| `.image` | The listing is an image |
+| `.flags N` | The header's flags word (1 in the game's files; the link sets its high bit in memory) |
+| `.source "TEXT"` | The source name at the end of the file |
+| `.entry LABEL` | Where the image's first thread starts |
+| `.globals N ...` | The global table, in order; the lines add up |
+| `.name "NAME" LABEL` | An entry of the name table: a name and the position it names. The listing labels a position by its name where the name is a label word |
+| `.import OWNER.METHOD` | The engine calls of the image in their stored order. The listing writes them only when that order is not the order in which the code first calls them, which holds for every image of the game; the assembler adds an engine call the code names that is not listed |
+| `LABEL:` | A position of the code |
+| `MNEMONIC [OPERAND]` | An instruction, by the mnemonics of the script debugger |
+
+The operand of an instruction of three words is written by what it means:
+
+| Instructions | Operand |
+| --- | --- |
+| `jump`, `jump_if_zero`, `jump_if_not_zero`, `call`, `push7` | A label. `push7` pushes a code position, the start of a thread for `spawn`, `kill_thread` and `receive` |
+| `call_native` | `OWNER.METHOD` |
+| `binary` | The operator: `add sub mul div mod or and shr shl neg eq gt lt ge le ne lor land` |
+| `push6` | A number in hex: the key of a library entry, `0x200000` plus the entry's number. The comment shows the entry's text from the library beside the image |
+| the others | A 32-bit number |
+
+`switch` takes its cases on the lines below it, `KEY: LABEL` and `default: LABEL`. The machine finds a case by halving the list, so the assembler requires keys that go up; the game's own images have switches whose keys do not, and their listings write `switch unsorted`, which the assembler takes as it is (a case the halving never reaches stays unreachable, as in the original). A final `nop` that only pads the code to a multiple of four bytes is left out of the listing and added again by the assembler.
+
+The assembler refuses an unknown instruction or directive, an operand that is no 32-bit number, a label defined twice or used and never defined, a `call_native` that is not `OWNER.METHOD`, a switch without its default and a listing without `.image` or `.entry`, each with its line. Whether an engine call exists is decided when the image is linked: a name no group of the game registers is reported by the detector `x2.missing_native` ([debug tools](debug-tools.md#detectors)). The stack depth is not checked: an engine call takes its argument count from the stack at run time.
+
+### The library listing
+
+```text
+.library
+.flags 0x1
+.name_count 1
+
+0 "a first text"
+1 "[Speaker]A second text"
+```
+
+Each entry is its number and its text, the numbers counting from 0 without a gap: a mod changes a text in place and adds texts at the end, which a script then shows by the key of the new number. A text holds no zero byte. The texts keep the bytes of the game's message windows: a speaker in brackets at the start, and the window's control bytes as `\xHH`.
+
+The same libraries serve the translation recipes: Episode II's `script_strings` hook lists the texts of a library in the scope `library`, numbered by entry, and `script_replace` writes the library with one text replaced ([modding](../guide/modding.md#translations-recipes)).
+
+A step run shows both forms at work: the test `test_script_forms` edits entry 4 of `cf\en\sc1010.sbl`, and adds to `cf\sc1010.sb`, after the place's set-up call, the instructions that show entry 4 in a message window and wait for the player ([script listings](../base/script-forms.md#how-it-is-checked)).
+
 ## Limits
 
 - 80 threads, 128 words of operand stack for each, 8 jump slots and 16 queued messages for each.

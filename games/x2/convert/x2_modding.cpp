@@ -17,6 +17,7 @@
  * None of the readers expands a packed member, so members are stored as they are. Member n is the
  * n-th of the file in that order, from 0. */
 #include "x2_convert.h"
+#include "x2_script_forms.h"
 
 #include "engine/zgc_container.h"
 #include "engine/zgc_glyph_patch.h"
@@ -204,23 +205,52 @@ int hook_glyph_patch(ZfsSystem *files, const char *patch_path,
     return Z_OK;
 }
 
+/* The editable forms: the script images and message libraries as listings (x2_script_forms.h). */
+int hook_export_forms(ZfsSystem *files, const char *path, const void *data, size_t size,
+                      void (*form)(void *user, const char *name, const void *data, size_t size), void *user,
+                      char *error, size_t error_size) {
+    if (path && (is_script_image(data, size) || is_message_library(data, size)))
+        return script_export_forms(files, path, data, size, form, user, error, error_size);
+    return 0;
+}
+
+int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size_t size, const ZGameFormFile *forms,
+                      int count, void (*replace)(void *user, const void *data, size_t size),
+                      void (*)(void *user, const char *key, const void *data, size_t size), void *user, char *error,
+                      size_t error_size) {
+    if (path && (is_script_image(data, size) || is_message_library(data, size)))
+        return script_import_forms(files, path, data, size, forms, count, replace, user, error, error_size);
+    return Z_ERROR_UNSUPPORTED;
+}
+
+/* The strings of the message libraries, one per entry (x2_script_forms.h). */
+int hook_script_strings(const char *path, const void *data, size_t size,
+                        void (*string)(void *user, const ZGameScriptString *s), void *user, char *error,
+                        size_t error_size) {
+    return script_strings(path, data, size, string, user, error, error_size);
+}
+
+int hook_script_replace(const char *path, const void *data, size_t size, const char *scope, int number,
+                        const void *text, size_t text_size, const uint32_t *expect_hash,
+                        void (*out)(void *user, const void *data, size_t size), void (*)(void *user, const char *text),
+                        void *user, char *error, size_t error_size) {
+    return script_replace(path, data, size, scope, number, text, text_size, expect_hash, out, user, error, error_size);
+}
+
 } // namespace
 
 } // namespace x2
 
-/* The strings of Episode II's scripts are not changed by the hooks: they lie in the keyed entries of
- * the places' libraries (docs/x2/script-machine.md), whose layout of the text inside an entry is not
- * described well enough to rewrite one. */
 extern "C" const ZGameModding x2_game_modding = {
-    1,
+    2,
     x2::hook_is_container,
     x2::hook_split,
     x2::hook_join,
     x2::hook_feeds_twins,
     x2::hook_build_twins,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
+    x2::hook_export_forms,
+    x2::hook_import_forms,
+    x2::hook_script_strings,
+    x2::hook_script_replace,
     x2::hook_glyph_patch,
 };

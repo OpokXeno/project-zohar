@@ -16,6 +16,7 @@ A script machine needs no text form of its code, but people do. A developer who 
 | --- | --- |
 | `tools/zscript` | The offline script reader. It lists the classes and methods of the script volumes in a data pack and prints whole methods as instruction listings |
 | The script debugger panel | Shows the instructions around a stopped thread's position, through the game's `disassemble` function |
+| The script listings of mods | Write a class's code as a listing and find each mnemonic's opcode and operand kind for the assembler (`engine/convert/zgc_class_text.cpp`, [script listings](script-forms.md)) |
 | Episode I's debug tools | Scan every method for calls that read or write story flags (`games/x1/port/x1_debug_flag_scripts.c`) and for calls that move to another scene (`games/x1/port/x1_debug_world.c`) |
 
 Because the tool and the running program decode through the same function, a listing printed by `zscript` and the lines shown in the debugger look the same, down to the operand text.

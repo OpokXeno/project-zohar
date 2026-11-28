@@ -18,6 +18,7 @@
  * twin:<path>#<n> of the scene archives, the stage files, the card set chains and the background
  * containers. */
 #include "x1_convert.h"
+#include "x1_script_forms.h"
 
 #include "x1_font_twin.h"
 #include "x1_script_volume.h"
@@ -412,19 +413,37 @@ int hook_glyph_patch(ZfsSystem *files, const char *patch_path,
     return Z_OK;
 }
 
+/* The editable forms: the script volumes as one listing per class (x1_script_forms.h). */
+int hook_export_forms(ZfsSystem *files, const char *path, const void *data, size_t size,
+                      void (*form)(void *user, const char *name, const void *data, size_t size), void *user,
+                      char *error, size_t error_size) {
+    if (path && is_script_volume(path))
+        return script_export_forms(files, path, data, size, form, user, error, error_size);
+    return 0;
+}
+
+int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size_t size, const ZGameFormFile *forms,
+                      int count, void (*replace)(void *user, const void *data, size_t size),
+                      void (*)(void *user, const char *key, const void *data, size_t size), void *user, char *error,
+                      size_t error_size) {
+    if (path && is_script_volume(path))
+        return script_import_forms(files, path, data, size, forms, count, replace, user, error, error_size);
+    return Z_ERROR_UNSUPPORTED;
+}
+
 } // namespace
 
 } // namespace x1
 
 extern "C" const ZGameModding x1_game_modding = {
-    1,
+    2,
     x1::hook_is_container,
     x1::hook_split,
     x1::hook_join,
     x1::hook_feeds_twins,
     x1::hook_build_twins,
-    nullptr,
-    nullptr,
+    x1::hook_export_forms,
+    x1::hook_import_forms,
     x1::hook_script_strings,
     x1::hook_script_replace,
     x1::hook_glyph_patch,

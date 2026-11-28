@@ -87,6 +87,7 @@ Then follow the subject at hand. Someone who wants to change the code reads [Bui
 | [Window, events, time and pacing](base/platform.md) | `zp`: the window, events, the user folders, time |
 | [The game module interface](base/game-module.md) | `zgame`: the descriptor of a game and the arguments of its run |
 | [Script bytecode and script inspection](base/bytecode.md) | `zbc`, `zscript_inspect`: reading and inspecting the games' script code |
+| [Script listings](base/script-forms.md) | The games' scripts as text that a mod edits, and their assembler |
 | [Input](base/input.md) | `zi`: the console's pads, bindings, profiles, recordings |
 | [Audio](base/audio.md) | `za`: the voice model, mixing and output |
 | [Movies](base/video.md) | `zv`: movie decoding through the movie decoding library |

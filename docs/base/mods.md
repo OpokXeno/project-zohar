@@ -18,7 +18,7 @@ A mod's root holds `mod.toml` and the game's paths below it, with `/` (or the sy
 | `data/chara/kosmos.xtx.edit/03.png` | A picture: image 3 of the twin of `data\chara\kosmos.xtx`. The folder named like a game path with `.edit` added holds the editable forms of that path, beside the file itself |
 | `data/scene/ST0210.a#2.edit/01.png` | Image 1 of the twin of member 2 of that archive |
 | `data/chara/kosmos.lex#set.edit/00.png` | Image 0 of the texture set embedded in that model file |
-| `data/chara/kosmos.lex/...` | Other editable forms of a path, such as a model, a sound or a script in a form a person edits |
+| `data/scene/ST2510.evt.edit/ST2510.txt` | Another editable form of a path, such as a script as a listing ([script listings](script-forms.md)), a model or a sound |
 | `text/...` | Text tables, whose entries merge with those below (Episode I, [translations](../x1/translations.md)) |
 
 `zmod extract` writes the game's files in this layout, every member and every editable form beside its file, and `zmod diff` copies the edited ones into a mod at the same paths ([Modding](../guide/modding.md)). A path with `#` names a member only when the game reads that file as a container (`ZGameModding.is_container`); any other path is a whole file. A folder named like a file of the game is not that file: the file system skips folders when it looks a path up in a folder mount ([packs and the file system](files.md#the-mount-stack)).

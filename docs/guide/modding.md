@@ -27,6 +27,8 @@ Beside each file it writes what can be edited of it:
 | `data/scene/cf2030.a#8.edit/01.png` | Picture 1 of the twin of that member, the picture the game draws. `index.txt` in the same folder says what each picture is: its size, its place in the console's texture memory and its palette |
 | `data/font1.tex.edit/00.png` | Sheet 0 of the glyphs of a font |
 | `model/robo/pc_robo/pcr05.txy#0.edit/00.png` | Picture 0 of set 0 of a texture file of Episode II |
+| `data/scene/ST2510.evt.edit/ST2510.txt` | The listing of a class of a script volume of Episode I, one per class ([scripts](#scripts)) |
+| `cf/sc1010.sb.edit/script.txt`, `cf/en/sc1010.sbl.edit/text.txt` | The listing of a script image of Episode II, and the texts of its message library ([scripts](#scripts)) |
 
 A *twin* is the form of a file that the converter decoded for the graphics card, kept beside the original ([Data packs and tools](data-packs-and-tools.md#the-render-pack)). The folder `<path>.edit/` holds a path's *editable forms*: the pictures of its twin, and the other forms a game's hooks write.
 
@@ -41,6 +43,16 @@ Edit the files in the extracted folder with any program: a picture editor for th
 - A picture stays an 8-bit RGBA PNG. Alpha 255 is opaque; the game's own scale is converted on loading.
 - A picture may be larger than the original by a whole factor, the same both ways (2x, 3x, 4x), up to 8192 pixels on a side. The game draws it in the original's place.
 - Saving a picture again without changing a pixel is no change: the comparison of the next step looks at the pixels, not at the bytes of the file.
+
+### Scripts
+
+The scripts are listings in text: instructions by name, positions by labels, texts in quotes, and calls by the class and method or the engine call they reach. Edit them in any text editor:
+
+- change a text where an instruction loads it (Episode I: `ldc "..."`) or where the library holds it (Episode II: the line `N "..."` of `text.txt`);
+- change numbers, add or remove instructions, add labels and jumps; in Episode I add methods and fields to a class, in Episode II add texts at the end of a library and show them by the key `0x200000` plus their number;
+- leave the `.pool` section of an Episode I class as it is: it keeps the order of the stored constants, and an edit in the code finds or adds the constants it needs.
+
+Nothing in a listing is an offset, so the program lays out the code again when it builds the mod's layer. `zmod check` assembles every listing of a mod and reports each fault with its line: an unknown instruction, a jump to a label that does not exist, a call of a method no class has, a stack that runs short in Episode I. The syntax of both listings is in [Script listings](../base/script-forms.md) and in each game's script machine ([Episode I](../x1/script-machine.md#listings-of-the-classes), [Episode II](../x2/script-machine.md#listings-of-images-and-libraries)).
 
 ### 3. Make the mod
 
@@ -99,7 +111,7 @@ The mod gets a `mod.toml` with the id (`translation` unless `--id` is given) and
 | Game | Script strings | Glyph patches |
 | --- | --- | --- |
 | Episode I | The string literals of the script volumes (`.evt`), by class and constant number ([Translations](../x1/translations.md)) | `data\font0.tex`, `data\font1.tex`, glyphs named `glyph escape <xx>` |
-| Episode II | Not changed by the tools: the strings shown in the places lie in the places' script libraries, whose text layout the project does not describe well enough to rewrite | `font0.us`, `font1.us`, glyphs named `glyph proportional <index>` ([Text](../x2/text.md#glyph-patches)) |
+| Episode II | The texts of the message libraries (`.sbl`), by entry number in the scope `library` ([The script machine](../x2/script-machine.md#the-library-listing)) | `font0.us`, `font1.us`, glyphs named `glyph proportional <index>` ([Text](../x2/text.md#glyph-patches)) |
 
 The sample translation in `tests/data/x1_translation_sample/` shows each line.
 

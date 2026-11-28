@@ -292,6 +292,12 @@ zohar_test(test_zmod_data test_zmod_data.cpp)
 target_link_libraries(test_zmod_data PRIVATE zohar_zmod_tool zohar_zmod_games)
 set_tests_properties(test_zmod_data PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 
+# The editable forms of the scripts of both games on the user's data: every script exported and
+# imported back byte for byte, an edited and a lengthened listing, and refused listings.
+zohar_test(test_script_forms test_script_forms.cpp)
+target_link_libraries(test_script_forms PRIVATE zohar_x1_convert zohar_x2_convert)
+set_tests_properties(test_script_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+
 # The packs of a game's discs while a session runs: a pack that appears whole is mounted once, one
 # that is absent, being written or cut is not.
 zohar_test(test_disc_packs test_disc_packs.cpp)

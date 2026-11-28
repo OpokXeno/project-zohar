@@ -97,6 +97,7 @@ A game module is a set of libraries, one per unit of the game (the main program,
 | [Window, events, time and pacing](platform.md) | `zp`: the window and displays, events, relative mouse, time, exact pacing, user folders and portable mode |
 | [The game module interface](game-module.md) | `zgame`: the descriptor, the run arguments and a session from the game's side |
 | [Script bytecode and script inspection](bytecode.md) | `zbc`, `zscript_inspect`: decoding the games' script bytecode and looking into running scripts |
+| [Script listings](script-forms.md) | `zgc_class_text` and the games' script forms: scripts as text that a mod edits, assembled back into the games' files |
 | [Input](input.md) | `zi`: devices, bindings, the console pad, recording and replay |
 | [Audio](audio.md) | `za`: the voice model of the console's sound chip, mixing, reverb and output |
 | [Movies](video.md) | `zv`: movie streams, decoding and timing |

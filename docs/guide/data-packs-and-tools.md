@@ -140,7 +140,7 @@ Every command takes `--game`, `--data-dir` (the root of the user folders, as the
 | `replace <source> <key> <class> <number> <text> <out.evt> [--expect <hash>]` | A copy of the volume with one literal replaced |
 | `relayout <main.zpk>` | Checks that every volume rewrites byte for byte |
 
-`strings` and `replace` show and make what a translation recipe's `script` line makes (`zmod recipe`); both read and write volumes with the converter library's `games/x1/convert/x1_script_volume.cpp`, the code of the game's modding hooks. The script machine is described in [The script machine](../x1/script-machine.md) and the decoder in [Script bytecode and script inspection](../base/bytecode.md).
+`zscript` is an inspection tool: the listings a mod edits are the script forms that `zmod extract` writes ([script listings](../base/script-forms.md)), and their assembler lives in the converter libraries. `strings` and `replace` show and make what a translation recipe's `script` line makes (`zmod recipe`); both read and write volumes with the converter library's `games/x1/convert/x1_script_volume.cpp`, the code of the game's modding hooks. The script machine is described in [The script machine](../x1/script-machine.md) and the decoder in [Script bytecode and script inspection](../base/bytecode.md).
 
 ### zmodel and zview
 
