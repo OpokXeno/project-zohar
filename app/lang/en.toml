@@ -61,6 +61,7 @@
 "launcher.mods.conflict.file" = "File {1}: {2} wins over {3}."
 "launcher.mods.conflict.member" = "Member {1} of a container: {2} wins over {3}."
 "launcher.mods.conflict.image" = "Picture {1}: {2} wins over {3}."
+"launcher.mods.conflict.text" = "Row {1} of the text table {2}: {3} wins over {4}."
 "launcher.mods.conflict.file_and_member" = "{1}: one mod holds the whole file and another a member of it. {2} is later in the list and wins over {3}."
 "launcher.convert.render_stopped" = "Stopped while building the render pack. The data read from the disc is kept, and the render pack is built again from the beginning."
 "launcher.convert.render_failed" = "The render pack could not be built:"

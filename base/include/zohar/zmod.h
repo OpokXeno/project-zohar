@@ -81,6 +81,43 @@ int zmod_key_of_path(const char *path, char *key, size_t size);
  * the kind, or ZMOD_KIND_NONE (path empty) for an empty key or one that does not fit in size. */
 int zmod_path_of_key(const char *key, int kind, char *path, size_t size);
 
+/* ---- Text tables ----
+ *
+ * The text of a game lies in a mod as tables: CSV files below text/ (keys "text\<file>.csv"), UTF-8,
+ * RFC 4180, with the header id,context,original,text (ZMOD_TEXT_HEADER). A row names a text of the
+ * game by its id; context says who speaks it or where it comes from, original is the game's text
+ * and text the text the mod gives it. A row whose text equals its original changes nothing, so a
+ * mod holds whole tables or only the rows it changes, and the rows of several mods merge, the
+ * higher mod's row winning on the same id. The game's hooks give and take the rows
+ * (ZGameModding.text_export, text_import); docs/base/text-forms.md describes the form. Glyph
+ * patches of a translation lie below text/glyphs/ (keys "text\glyphs\<name>.txt", the pictures they
+ * name beside them): the generated layer applies them to the game's fonts. */
+
+#define ZMOD_TEXT_HEADER "id,context,original,text"
+#define ZMOD_GLYPHS_PREFIX "text\\glyphs\\"
+
+typedef struct ZmodTextRow {
+    const char *id;
+    const char *context;
+    const char *original;
+    const char *text;
+    int line; /* the line of the file the row starts on, from 1 */
+} ZmodTextRow;
+
+/* Whether a key is a text table (text\...\<name>.csv) or a glyph patch (text\glyphs\<name>.txt). */
+bool zmod_is_text_table(const char *key);
+bool zmod_is_glyph_patch(const char *key);
+/* Reads a text table: row is called for each row after the header, with its strings valid during
+ * the call. A byte order mark at the start is skipped, records may end with CRLF or LF, and a line
+ * break inside a quoted field is read as LF. Returns the number of rows, or Z_ERROR_FORMAT with the
+ * line and the reason in error (not UTF-8, a header that is not ZMOD_TEXT_HEADER, a record of fewer
+ * than four fields, a quote not closed, an id empty or repeated). */
+int zmod_text_parse(const void *data, size_t size, void (*row)(void *user, const ZmodTextRow *row), void *user,
+                    char *error, size_t error_size);
+/* Writes one record of a text table (the header when row is null), each field quoted when it holds
+ * a comma, a quote, a line break or a space at an end, ended by CRLF. out receives the bytes. */
+void zmod_text_format(const ZmodTextRow *row, void (*out)(void *user, const char *data, size_t size), void *user);
+
 /* ---- A mod and its manifest ---- */
 
 /* The fields of mod.toml, all strings. id, name, version and game are required; id holds lowercase
@@ -159,13 +196,15 @@ enum {
     ZMOD_CONFLICT_FILE = 0,           /* two mods hold the same file */
     ZMOD_CONFLICT_MEMBER = 1,         /* two mods replace the same member of a container */
     ZMOD_CONFLICT_IMAGE = 2,          /* two mods replace the same picture of a twin (<path>\NN.png) */
-    ZMOD_CONFLICT_FILE_AND_MEMBER = 3 /* one mod holds a whole container, another a member of it */
+    ZMOD_CONFLICT_FILE_AND_MEMBER = 3, /* one mod holds a whole container, another a member of it */
+    ZMOD_CONFLICT_TEXT = 4             /* two mods change the same row of a text table */
 };
 
 typedef struct ZmodConflict {
     int kind;         /* ZMOD_CONFLICT_ */
     const char *path; /* the file, the member or the picture in the layout of a mod folder (files/data/x.a#2) */
-    const char *key;  /* its key: the game path, "<container>#<n>", "<path>.edit\NN.png" */
+    const char *key;  /* its key: the game path, "<container>#<n>", "<path>.edit\NN.png", "text\<file>.csv" */
+    const char *id;   /* of a row of a text table, null for the other kinds */
     /* Places in the list: the mod whose file the game sees and the one whose file it hides. For a
      * whole container and a member, the member of a mod above the container's wins, and a container
      * above the member's hides it. */
@@ -174,7 +213,8 @@ typedef struct ZmodConflict {
 
 /* Calls conflict for each conflict between the valid mods of list, in the order of their keys; the
  * strings of a conflict are valid during the call. The index.txt files, which the program does not
- * read, are none.
+ * read, are none. Text tables are compared by their rows: two mods that change different rows of a
+ * table do not conflict, and each row that two change is a conflict of its own.
  * modding (null for none) says which paths are containers. Returns the number of conflicts. */
 int zmod_conflicts(const ZmodList *list, const ZGameModding *modding,
                    void (*conflict)(void *user, const ZmodConflict *c), void *user);
@@ -185,6 +225,7 @@ typedef struct ZmodLayerJob {
     const ZGameModule *game;
     const ZmodList *mods;     /* the active mods, in order */
     const char *main_pack;    /* the game's main pack: the pack of each disc and render.zpk are beside it */
+    const char *project_pack; /* the program's data pack of the game (its text tables), null for none */
     const char *cache_folder; /* the folder of the generated layers, <data>/<game id>/modcache/ */
     int keep;                 /* the layers the folder keeps, the newest first: 0 for 4 */
     /* As in ZGameConvertJob, and a line for each file that was left without its twin or member. Each
@@ -194,12 +235,15 @@ typedef struct ZmodLayerJob {
     void (*note)(void *user, const char *text);
     void *user;
     /* Filled by zmod_layer_prepare. */
-    bool needed;           /* the mods change containers, forms or files with twins: the layer is mounted */
+    bool needed;           /* the mods change containers, forms, text or files with twins: the layer is mounted */
     bool built;            /* built by this call, not found in the cache folder */
     char path[1024];       /* the layer, when needed */
     uint8_t identity[16];  /* what the layer was built from: the mods and the game's packs */
     uint64_t containers;   /* containers recomposed from members */
     uint64_t forms;        /* paths whose editable forms were imported (ZGameModding.import_forms) */
+    uint64_t texts;        /* rows of text tables that change a text of the game */
+    uint64_t text_files;   /* the files and tables the rows rewrote */
+    uint64_t glyph_patches;
     uint64_t twins, paths; /* twins and twin path entries written */
     double seconds;        /* the time the build took */
     char error[1024];

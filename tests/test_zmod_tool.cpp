@@ -1,9 +1,10 @@
 /* zmod, the modding tool (tools/zmod/zmod_tool.h), on a small game made here: new, extract into the
- * kind folders (with --raw also the files and members), its patterns and its second run, diff of an
- * edited tree into a mod (a member, a picture enlarged by a
- * whole factor, a form of the game's export hook; a picture saved again with the same pixels is no
- * change), check of a sound and of a faulty mod, pack, the mod mounted with its generated layer, and
- * a recipe with its copy, script and glyphs lines. */
+ * kind folders (with --raw also the files and members) and of the text tables, its patterns and its
+ * second run, diff of an edited tree into a mod (a member, a picture enlarged by a whole factor, a
+ * form of the game's export hook, a row of a text table; a picture saved again with the same pixels
+ * is no change), check of a sound, of a text table and of a faulty mod, pack, the mod mounted with
+ * its generated layer, the rows of two mods merged in one layer with their conflict, and a glyph
+ * patch of a mod. */
 #include "zmod_tool.h"
 
 #include "ztest.h"
@@ -12,6 +13,7 @@
 #include "zohar/zmod.h"
 #include "zohar/zr.h"
 
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -123,9 +125,9 @@ int t_import_forms(ZfsSystem *files, const char *path, const void *data, size_t 
     return Z_OK;
 }
 
-std::vector<std::string> script_lines(const void *data, size_t size) {
+std::vector<std::string> script_lines(const std::string &text) {
     std::vector<std::string> lines;
-    std::string text(static_cast<const char *>(data), size), line;
+    std::string line;
     for (char c : text) {
         if (c == '\n') {
             lines.push_back(line);
@@ -137,42 +139,50 @@ std::vector<std::string> script_lines(const void *data, size_t size) {
     return lines;
 }
 
-uint32_t fnv(const std::string &text) {
-    uint32_t h = 2166136261u;
-    for (unsigned char c : text)
-        h = (h ^ c) * 16777619u;
-    return h;
-}
-
-int t_script_strings(const char *path, const void *data, size_t size, void (*string)(void *, const ZGameScriptString *),
-                     void *user, char *error, size_t error_size) {
-    (void)path;
+/* The text of this game: the lines of data\script.bin in the table scenes/script.csv, id script:<n>.
+ * The font draws no '~'. */
+int t_text_export(ZfsSystem *files, const char *const *paths, int path_count,
+                  void (*row)(void *, const ZGameTextRow *), void *user, char *error, size_t error_size) {
+    (void)paths;
+    (void)path_count;
     (void)error;
     (void)error_size;
-    const std::vector<std::string> lines = script_lines(data, size);
+    const std::vector<std::string> lines = script_lines(read_entry(files, "data\\script.bin"));
     for (size_t i = 0; i < lines.size(); i++) {
-        ZGameScriptString s = {"main", static_cast<int>(i), fnv(lines[i]), lines[i].data(), lines[i].size()};
-        string(user, &s);
+        const std::string id = "script:" + std::to_string(i), context = "line " + std::to_string(i + 1);
+        ZGameTextRow r = {"scenes/script.csv", id.c_str(), context.c_str(), lines[i].c_str(), "data\\script.bin"};
+        row(user, &r);
     }
     return static_cast<int>(lines.size());
 }
 
-int t_script_replace(const char *path, const void *data, size_t size, const char *scope, int number, const void *text,
-                     size_t text_size, const uint32_t *expect, void (*out)(void *, const void *, size_t),
-                     void (*note)(void *, const char *), void *user, char *error, size_t error_size) {
-    (void)path;
-    (void)note;
-    std::vector<std::string> lines = script_lines(data, size);
-    if (std::strcmp(scope, "main") != 0 || number < 0 || static_cast<size_t>(number) >= lines.size() ||
-        (expect && fnv(lines[static_cast<size_t>(number)]) != *expect)) {
-        std::snprintf(error, error_size, "no such string, or another hash");
-        return Z_ERROR_FORMAT;
+int t_text_import(ZfsSystem *files, const ZGameTextRow *rows, int count,
+                  void (*file)(void *, const char *, const void *, size_t), void (*problem)(void *, int, const char *),
+                  void *user, char *error, size_t error_size) {
+    (void)error;
+    (void)error_size;
+    std::vector<std::string> lines = script_lines(read_entry(files, "data\\script.bin"));
+    bool changed = false;
+    for (int i = 0; i < count; i++) {
+        const std::string id = rows[i].id;
+        const size_t n = id.rfind("script:", 0) == 0 ? std::strtoul(id.c_str() + 7, nullptr, 10) : lines.size();
+        if (std::strcmp(rows[i].file, "scenes/script.csv") != 0 || n >= lines.size()) {
+            problem(user, i, "no such text");
+            continue;
+        }
+        if (std::strchr(rows[i].text, '~')) {
+            problem(user, i, "the font cannot draw ~");
+            continue;
+        }
+        changed = changed || lines[n] != rows[i].text;
+        lines[n] = rows[i].text;
     }
-    lines[static_cast<size_t>(number)] = std::string(static_cast<const char *>(text), text_size);
-    std::string bytes;
-    for (const std::string &l : lines)
-        bytes += l + "\n";
-    out(user, bytes.data(), bytes.size());
+    if (changed) {
+        std::string bytes;
+        for (const std::string &l : lines)
+            bytes += l + "\n";
+        file(user, "data\\script.bin", bytes.data(), bytes.size());
+    }
     return Z_OK;
 }
 
@@ -197,8 +207,8 @@ const ZGameModding kModding = {3,
                                t_build_twins,
                                t_export_forms,
                                t_import_forms,
-                               t_script_strings,
-                               t_script_replace,
+                               t_text_export,
+                               t_text_import,
                                t_glyph_patch};
 
 const ZGameDiscSpec kDiscs[] = {{"disc 1", "BOOT", "TEST-00001", 59940, nullptr}};
@@ -457,31 +467,83 @@ int main(int argc, char **argv) {
     write_text(second / "files" / "data" / "box.bin#1", "2222");
     ZTEST_CHECK_EQ(run({"check", second.string()}, common), 0);
 
-    /* recipe */
-    const fs::path recipe_folder = root / "recipe";
-    write_text(recipe_folder / "tables" / "text" / "main.txt", "hello \"Hello\"\n");
-    write_text(recipe_folder / "patch.txt", "the new font");
-    char line[256];
-    std::snprintf(line, sizeof(line), "script data/script.bin main 1 %08x \"other\\tline\" # a comment\n",
-                  fnv("second line"));
-    write_text(recipe_folder / "recipe.txt", std::string("# a recipe\ncopy tables\n") + line + "glyphs patch.txt\n");
-    const fs::path made = root / "translation";
-    ZTEST_CHECK_EQ(run({"recipe", (recipe_folder / "recipe.txt").string(), made.string(), "--id", "tr", "--zpk",
-                        (root / "tr.zpk").string()},
-                       common),
-                   0);
-    CHECK_TEXT(read_text(made / "text" / "main.txt"), "hello \"Hello\"\n");
-    CHECK_TEXT(read_text(made / "files" / "data" / "script.bin"), "first line\nother\tline\n");
-    CHECK_TEXT(read_text(made / "files" / "data" / "font.bin"), "the new font");
-    CHECK_TEXT(read_text(made / "files" / "twin" / "data" / "font.bin"), "0123456789abcdef");
-    ZTEST_CHECK(fs::exists(root / "tr.zpk"));
-    ZTEST_CHECK_EQ(run({"check", made.string()}, common), 0);
-    ZTEST_CHECK_EQ(run({"strings", "data/script.bin"}, common), 0);
-    /* a hash of other data is refused, and the folder is not emptied without --clean */
-    write_text(recipe_folder / "wrong.txt", "script data/script.bin main 1 00000000 \"x\"\n");
-    ZTEST_CHECK_EQ(run({"recipe", (recipe_folder / "wrong.txt").string(), (root / "wrong").string()}, common), 1);
-    ZTEST_CHECK_EQ(run({"recipe", (recipe_folder / "recipe.txt").string(), made.string()}, common), 1);
-    ZTEST_CHECK_EQ(run({"recipe", (recipe_folder / "recipe.txt").string(), made.string(), "--clean"}, common), 0);
+    /* text tables: the extraction wrote the game's lines; a row edited in the tree goes into the mod
+     * alone, and an extraction again keeps the edit */
+    const fs::path table = tree / "text" / "scenes" / "script.csv";
+    {
+        const std::string csv = read_text(table);
+        CHECK_TEXT(csv, "id,context,original,text\r\nscript:0,line 1,first line,first line\r\nscript:1,line 2,second "
+                        "line,second line\r\n");
+        write_text(table, "id,context,original,text\r\nscript:0,line 1,first line,first line\r\nscript:1,line 2,second "
+                          "line,\"other, line\"\r\n");
+        ZTEST_CHECK_EQ(run({"extract", tree.string()}, common), 0);
+        ZTEST_CHECK(read_text(table).find("\"other, line\"") != std::string::npos);
+    }
+    const fs::path texts = root / "texts";
+    ZTEST_CHECK_EQ(run({"diff", tree.string(), texts.string(), "--id", "texts"}, common), 0);
+    CHECK_TEXT(read_text(texts / "text" / "scenes" / "script.csv"),
+               "id,context,original,text\r\nscript:1,line 2,second line,\"other, line\"\r\n");
+    write_text(texts / "text" / "glyphs" / "font.txt", "the new font");
+    ZTEST_CHECK_EQ(run({"check", texts.string()}, common), 0);
+    {
+        /* a row the game refuses: its table and line */
+        const fs::path refused = root / "refused";
+        fs::copy(texts, refused, fs::copy_options::recursive, ec);
+        write_text(refused / "text" / "scenes" / "script.csv",
+                   "id,context,original,text\r\nscript:0,,first line,a ~ line\r\nscript:9,,x,y\r\n");
+        ZTEST_CHECK_EQ(run({"check", refused.string()}, common), 1);
+        write_text(refused / "text" / "scenes" / "script.csv", "id,original,text\r\n");
+        ZTEST_CHECK_EQ(run({"check", refused.string()}, common), 1);
+    }
+    /* a second mod changes the other row and the same one: the rows merge in one layer, the higher
+     * mod's row wins and the row is a conflict */
+    const fs::path rows = root / "rows";
+    write_text(rows / "mod.toml", "id = \"rows\"\nname = \"Rows\"\nversion = \"1\"\ngame = \"t1\"\n");
+    write_text(rows / "text" / "scenes" / "script.csv",
+               "id,context,original,text\r\nscript:0,,first line,FIRST\r\nscript:1,,second line,SECOND\r\n");
+    {
+        ZmodList *list = zmod_list_create();
+        zmod_list_add(list, texts.string().c_str(), "t1");
+        zmod_list_add(list, rows.string().c_str(), "t1");
+        struct Found {
+            int text = 0;
+            std::string id;
+            int winner = -1;
+        } found;
+        ZTEST_CHECK_EQ(zmod_conflicts(
+                           list, &kModding,
+                           [](void *user, const ZmodConflict *c) {
+                               Found &f = *static_cast<Found *>(user);
+                               f.text += c->kind == ZMOD_CONFLICT_TEXT;
+                               f.id = c->id ? c->id : "";
+                               f.winner = c->winner;
+                           },
+                           &found),
+                       1);
+        ZTEST_CHECK_EQ(found.text, 1);
+        CHECK_TEXT(found.id, "script:1");
+        ZTEST_CHECK_EQ(found.winner, 1);
+        const std::string main_pack = (packs / "main.zpk").string(), cache = (root / "cache").string();
+        ZmodLayerJob job = {};
+        job.game = &kGame;
+        job.mods = list;
+        job.main_pack = main_pack.c_str();
+        job.cache_folder = cache.c_str();
+        ZTEST_CHECK_EQ(zmod_layer_prepare(&job), Z_OK);
+        ZTEST_CHECK(job.needed);
+        ZTEST_CHECK_EQ(job.texts, 2u);
+        ZTEST_CHECK_EQ(job.text_files, 1u);
+        ZTEST_CHECK_EQ(job.glyph_patches, 1u);
+        ZfsSystem *files = zfs_create(1);
+        zfs_mount_pack(files, main_pack.c_str(), 0, nullptr);
+        ZTEST_CHECK_EQ(zmod_mount(files, list, zlog_channel("test")), 2);
+        ZTEST_CHECK_EQ(zfs_mount_pack(files, job.path, ZMOD_LAYER_PRIORITY, nullptr), Z_OK);
+        CHECK_TEXT(read_entry(files, "data\\script.bin"), "FIRST\nSECOND\n");
+        CHECK_TEXT(read_entry(files, "data\\font.bin"), "the new font");
+        CHECK_TEXT(read_entry(files, "twin:data\\font.bin"), "0123456789abcdef");
+        zfs_destroy(files);
+        zmod_list_destroy(list);
+    }
 
     ZTEST_CHECK_EQ(run({"nonsense"}, common), 2);
     ZTEST_END();

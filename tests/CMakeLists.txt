@@ -322,11 +322,22 @@ zohar_test(test_sound_forms test_sound_forms.cpp)
 target_link_libraries(test_sound_forms PRIVATE zohar_x1_convert zohar_x2_convert)
 set_tests_properties(test_sound_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
 
-# The editable forms of the scripts of both games on the user's data: every script exported and
-# imported back byte for byte, an edited and a lengthened listing, and refused listings.
-zohar_test(test_script_forms test_script_forms.cpp)
-target_link_libraries(test_script_forms PRIVATE zohar_x1_convert zohar_x2_convert)
-set_tests_properties(test_script_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+# The sizes of the text cells that the text hooks of mods check are those of the game sources.
+if(Python3_FOUND)
+    foreach(_game x1 x2)
+        add_test(NAME ${_game}_text_cells_check
+            COMMAND ${Python3_EXECUTABLE} tools/translation/text_cells.py --game ${_game} inc --check
+            WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+    endforeach()
+endif()
+# The text of both games as text tables: the readable form without data, and on the user's data
+# every row imported back unedited without a change, edited rows read back, refused rows.
+zohar_test(test_text_forms test_text_forms.cpp)
+target_link_libraries(test_text_forms PRIVATE zohar_x1_convert zohar_x2_convert)
+add_dependencies(test_text_forms zohar_x1_project_pack zohar_x2_project_pack)
+target_compile_definitions(test_text_forms PRIVATE X1_PROJECT_PACK="$<TARGET_FILE_DIR:zohar>/x1.project.zpk"
+    X2_PROJECT_PACK="$<TARGET_FILE_DIR:zohar>/x2.project.zpk")
+set_tests_properties(test_text_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 
 # The models of both games as glTF on the user's data: every model exported and imported back to its
 # twin, built again from the file block by block, and an edited model's twin in a mod's layer.
@@ -1091,25 +1102,23 @@ if(TARGET zohar_x1_main)
         -Wl,--wrap=x1_GetBSplineLoopDummy -Wl,--wrap=x1_GetBSplineLoop)
     add_test(NAME test_x1_enemy_route_marks COMMAND test_x1_enemy_route_marks)
 
-    # The translation sample: its recipe builds a mod folder and pack from the user's
-    # data into the build folder, and the test mounts them over the game's packs.
-    if(Python3_FOUND)
-        set(_x1_sample "${CMAKE_CURRENT_SOURCE_DIR}/data/x1_translation_sample")
-        set(_x1_sample_out "${CMAKE_CURRENT_BINARY_DIR}/x1_translation_sample")
-        add_test(NAME x1_translation_sample_build
-            COMMAND $<TARGET_FILE:zmod> recipe ${_x1_sample}/recipe.txt ${_x1_sample_out} --game x1
-                    --pack ${ZOHAR_X1_DATA_DIR}/main.zpk --data-dir ${CMAKE_CURRENT_BINARY_DIR}/x1_translation_user
-                    --zpk ${_x1_sample_out}.zpk --clean --quiet)
-        set_tests_properties(x1_translation_sample_build PROPERTIES SKIP_RETURN_CODE 77
-            FIXTURES_SETUP x1_translation_sample)
-        add_executable(test_x1_translation test_x1_translation.c)
-        target_link_libraries(test_x1_translation PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
-        add_dependencies(test_x1_translation zohar_x1_project_pack zmod)
-        add_test(NAME test_x1_translation COMMAND test_x1_translation ${_zohar_folder}/x1.project.zpk
-                 ${_x1_sample_out} ${_x1_sample_out}.zpk ${_x1_sample})
-        set_tests_properties(test_x1_translation PROPERTIES SKIP_RETURN_CODE 77
-            FIXTURES_REQUIRED x1_translation_sample)
-    endif()
+    # The translation sample: a mod folder of text tables and a glyph patch. zmod packs it into
+    # the build folder, and the test mounts the folder and the pack over the game's packs, each
+    # with the generated layer its text gives.
+    set(_x1_sample "${CMAKE_CURRENT_SOURCE_DIR}/data/x1_translation_sample/mod")
+    set(_x1_sample_out "${CMAKE_CURRENT_BINARY_DIR}/x1_translation_sample")
+    add_test(NAME x1_translation_sample_pack
+        COMMAND $<TARGET_FILE:zmod> pack --game x1 ${_x1_sample} ${_x1_sample_out}.zpk --quiet)
+    set_tests_properties(x1_translation_sample_pack PROPERTIES FIXTURES_SETUP x1_translation_sample)
+    add_executable(test_x1_translation test_x1_translation.c)
+    target_link_libraries(test_x1_translation PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_zmod_games
+        zohar_base)
+    set_target_properties(test_x1_translation PROPERTIES LINKER_LANGUAGE CXX)
+    add_dependencies(test_x1_translation zohar_x1_project_pack zmod)
+    add_test(NAME test_x1_translation COMMAND test_x1_translation ${_zohar_folder}/x1.project.zpk
+             ${_x1_sample} ${_x1_sample_out}.zpk ${_x1_sample_out}_layers)
+    set_tests_properties(test_x1_translation PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600
+        FIXTURES_REQUIRED x1_translation_sample)
     # The registers an enemy's damage script receives from scenarioBatEnd (no game data needed).
     add_executable(test_x1_battle_dmgscript test_x1_battle_dmgscript.c)
     target_link_libraries(test_x1_battle_dmgscript PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port

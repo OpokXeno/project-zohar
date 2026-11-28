@@ -1,11 +1,13 @@
 /* The translation sample (tests/data/x1_translation_sample) mounted over the user's converted
- * data: the mod folder that zmod recipe made from the sample's recipe, and the same mod packed
- * (zmod recipe --zpk).
+ * data as a session mounts a mod: the mod folder and the same mod packed (zmod pack), each with
+ * the generated layer that its text tables and its glyph patch give.
  *
  * What is checked, for the folder and for the pack:
- *   - the menu text: the text table override changes the name of the first battle command,
+ *   - the layer: two rows change two texts (a table of the program and a script volume), the
+ *     glyph patch is drawn, and nothing is left out
+ *   - the menu text: the row of text/battle.csv changes the name of the first battle command,
  *     x1_text and a table cell give the new text, and every other text of every table is the
- *     same as without the override
+ *     same as without the mod
  *   - the dialogue line: the script volume ST0210 read through the game's file layer holds the
  *     new literal, its other literals and its other class files are those of the main pack
  *   - the glyph: the font twin that the font glue selects for data\font1.tex has the sample's
@@ -14,15 +16,16 @@
  *   - the main pack is not touched: its size and time are those before the run, and its own
  *     entries are the original ones
  *
- *   test_x1_translation <x1.project.zpk> <override folder> <override pack> <sample folder>
+ *   test_x1_translation <x1.project.zpk> <mod folder> <mod pack> <layer cache folder>
  *
- * Exit code 77 when the user's data or the override is not there. */
+ * Exit code 77 when the user's data or the mod pack is not there. */
 #include "x1_files.h"
 #include "x1_font.h"
 #include "x1_text.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
 #include "zohar/zmod.h"
+#include "zmod_games.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -39,7 +42,7 @@
 #define FONT "data\\font1.tex"
 #define LITERAL_CLASS "ST0210"
 #define LITERAL 49
-#define NEW_LINE "TRANSLATION SAMPLE: an override replaced this line. Test glyph: #b0 #b0 #b0"
+#define NEW_LINE "TRANSLATION SAMPLE: a mod replaced this line. Test glyph: #b0 #b0 #b0"
 #define NEW_MENU "Test Punch"
 #define GLYPH_CELL 3952
 #define GLYPH_SLOT 80
@@ -212,9 +215,9 @@ static void check_volume(ZfsSystem *original, ZfsSystem *overridden) {
 /* ---- The font ---- */
 
 /* The rows of the sample's glyph patch, as coverage (0, 85, 170, 255). */
-static int read_glyph(const char *sample, unsigned char *coverage) {
+static int read_glyph(const char *mod, unsigned char *coverage) {
     char path[1200], line[256];
-    snprintf(path, sizeof(path), "%s/glyphs.txt", sample);
+    snprintf(path, sizeof(path), "%s/text/glyphs/font1.txt", mod);
     FILE *f = fopen(path, "rb");
     if (!f)
         return 0;
@@ -314,48 +317,70 @@ static void check_text(ZfsSystem *original, ZfsSystem *overridden) {
     CHECK(strcmp(menu_cell, NEW_MENU) == 0);
 }
 
-static ZfsSystem *mount_game(const char *project_pack, const char *override) {
+static void layer_note(void *user, const char *text) {
+    (void)user;
+    fprintf(stderr, "layer: %s\n", text);
+    failures++;
+}
+
+/* The game's packs, and the mod as a session mounts it: the mod (a folder by the keys of its files'
+ * places, zmod.h) and its generated layer above it. */
+static ZfsSystem *mount_game(const char *project_pack, const char *mod, const char *cache) {
     ZfsSystem *fs = zfs_create(1);
     if (zfs_mount_pack(fs, MAIN_PACK, 0, 0) != Z_OK || zfs_mount_pack(fs, RENDER_PACK, 0, 0) != Z_OK ||
         zfs_mount_pack(fs, project_pack, -1, 0) != Z_OK) {
         zfs_destroy(fs);
         return 0;
     }
-    /* The mod as a session mounts it: a folder by the keys of its files' places (zmod.h). */
-    if (override) {
-        ZmodList *mods = zmod_list_create();
-        zmod_list_add(mods, override, "x1");
-        const int mounted = zmod_mount(fs, mods, zlog_channel("test"));
+    if (!mod)
+        return fs;
+    const ZGameModule *const *games = 0;
+    zmod_project_games(&games);
+    ZmodList *mods = zmod_list_create();
+    zmod_list_add(mods, mod, "x1");
+    const int mounted = zmod_mount(fs, mods, zlog_channel("test"));
+    ZmodLayerJob job;
+    memset(&job, 0, sizeof(job));
+    job.game = games[0];
+    job.mods = mods;
+    job.main_pack = MAIN_PACK;
+    job.project_pack = project_pack;
+    job.cache_folder = cache;
+    job.note = layer_note;
+    const int prepared = mounted == 1 ? zmod_layer_prepare(&job) : Z_ERROR_NOT_FOUND;
+    CHECK(prepared == Z_OK && job.needed);
+    /* A layer found in the cache was counted when it was built. */
+    CHECK(!job.built || (job.texts == 2 && job.text_files == 2 && job.glyph_patches == 1));
+    if (prepared != Z_OK || !job.needed || zfs_mount_pack(fs, job.path, ZMOD_LAYER_PRIORITY, 0) != Z_OK) {
+        fprintf(stderr, "cannot mount the mod %s with its layer: %s\n", mod, job.error);
         zmod_list_destroy(mods);
-        if (mounted != 1) {
-            fprintf(stderr, "cannot mount the override %s\n", override);
-            zfs_destroy(fs);
-            return 0;
-        }
+        zfs_destroy(fs);
+        return 0;
     }
+    zmod_list_destroy(mods);
     return fs;
 }
 
 int main(int argc, char **argv) {
     if (argc < 5) {
-        fprintf(stderr, "usage: test_x1_translation <x1.project.zpk> <override folder> <override pack> <sample>\n");
+        fprintf(stderr, "usage: test_x1_translation <x1.project.zpk> <mod folder> <mod pack> <layer cache folder>\n");
         return 2;
     }
     struct stat main_before, main_after, folder;
     if (stat(MAIN_PACK, &main_before) != 0 || stat(argv[2], &folder) != 0 || stat(argv[3], &folder) != 0) {
-        printf("skipped: the user's data or the sample override is not there\n");
+        printf("skipped: the user's data or the sample mod is not there\n");
         return 77;
     }
-    ZfsSystem *original = mount_game(argv[1], 0);
+    ZfsSystem *original = mount_game(argv[1], 0, 0);
     CHECK(original != 0);
     for (int form = 0; form < 2 && original; form++) {
-        ZfsSystem *overridden = mount_game(argv[1], argv[2 + form]);
+        ZfsSystem *overridden = mount_game(argv[1], argv[2 + form], argv[4]);
         CHECK(overridden != 0);
         if (!overridden)
             continue;
         check_text(original, overridden);
         check_volume(original, overridden);
-        check_font(original, overridden, argv[4]);
+        check_font(original, overridden, argv[2]);
         zfs_destroy(overridden);
     }
 

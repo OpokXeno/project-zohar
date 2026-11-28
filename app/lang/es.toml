@@ -60,6 +60,7 @@
 "launcher.mods.conflict.file" = "Archivo {1}: {2} gana sobre {3}."
 "launcher.mods.conflict.member" = "Miembro {1} de un contenedor: {2} gana sobre {3}."
 "launcher.mods.conflict.image" = "Imagen {1}: {2} gana sobre {3}."
+"launcher.mods.conflict.text" = "Fila {1} de la tabla de texto {2}: {3} gana sobre {4}."
 "launcher.mods.conflict.file_and_member" = "{1}: un mod tiene el archivo entero y otro un miembro de él. {2} está después en la lista y gana sobre {3}."
 "launcher.convert.render_stopped" = "Detenido mientras se preparaba el paquete de dibujo. Los datos leídos del disco se conservan, y el paquete de dibujo se vuelve a preparar desde el principio."
 "launcher.convert.render_failed" = "No se ha podido preparar el paquete de dibujo:"

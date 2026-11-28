@@ -1,6 +1,6 @@
 /* The script volumes of Episode I: FL00 containers of Java class files of version 45.3, read and
- * written offline, for the tools (zscript) and the modding hooks that list and replace the string
- * literals of a volume (x1_modding.cpp, ZGameModding.script_strings and script_replace).
+ * written offline, for the tools (zscript) and the text hooks of mods that read and replace the
+ * string literals of a volume (x1_text_forms.cpp, ZGameModding.text_export and text_import).
  *
  * The container is little-endian, the class files are big-endian. The constant texts of the
  * volumes end with a NUL byte that their length counts, which the game's loader removes. This
@@ -195,6 +195,17 @@ const size_t kOriginalClassImage = 0x2D000;
  * there. False with the reason in error. */
 bool replace_literal(const LoadedVolume &volume, const std::string &class_name, unsigned long number,
                      const std::string &text, const uint32_t *expect, std::vector<uint8_t> &out, std::string &error);
+
+/* Several literals of a volume replaced at once, each as replace_literal does it. A literal whose
+ * text is already the new one is left as it is; changed counts the others. With none changed, out
+ * is the volume's own bytes. False with the reason in error. */
+struct LiteralEdit {
+    std::string class_name;
+    unsigned long index = 0;
+    std::string text;
+};
+bool replace_literals(const LoadedVolume &volume, const std::vector<LiteralEdit> &edits, std::vector<uint8_t> &out,
+                      size_t &changed, std::string &error);
 
 } // namespace x1::script
 

@@ -145,14 +145,20 @@ typedef struct ZGameFormFile {
     size_t size;
 } ZGameFormFile;
 
-/* A string of a script file, as ZGameModding.script_strings lists it. */
-typedef struct ZGameScriptString {
-    const char *scope; /* the part of the file that holds it (Episode I: the class) */
-    int number;        /* its number inside the scope */
-    uint32_t hash;     /* a hash of its bytes, which a replacement may require */
-    const char *text;  /* its bytes in the game's encoding, not terminated */
-    size_t size;
-} ZGameScriptString;
+/* A row of a game's text: one text the game shows, as ZGameModding.text_export gives it and
+ * text_import takes it back (docs/base/text-forms.md). */
+typedef struct ZGameTextRow {
+    /* The table of text the row belongs to, below text/ of a mod with '/' between folders:
+     * "scenes/ST0210.csv" for the dialogue of a scene, "items.csv" for a group of the game. */
+    const char *file;
+    const char *id;      /* unique inside its table, the same for the same text of every version of the data */
+    const char *context; /* the speaker when the game makes it knowable, else where the text comes from */
+    /* UTF-8 by the game's font encoding, the game's control codes written as tags. */
+    const char *text;
+    /* The game path the text lies in (a script, a library, a plain-text file) or the key of a text
+     * table of the program (text\main.en.txt): what an extraction of chosen paths compares. */
+    const char *source;
+} ZGameTextRow;
 
 typedef struct ZGameTwinJob {
     /* The game's files as the mods make them: the game's packs (every disc visible), the mods
@@ -208,7 +214,7 @@ typedef struct ZGameModding {
      *
      * A game path (a file, a container member "<container>#<n>", an embedded set "<model>#set")
      * may have editable forms: files below the folder "<path>.edit/" of an extracted tree or of a mod,
-     * such as a model as glTF, a sound as WAV or a script as text. The extraction writes them with
+     * such as a model as glTF or a sound as WAV. The extraction writes them with
      * export_forms; the generated layer of the mods calls import_forms for every path whose form
      * folder a mod has files in. The pictures of a path's twin, "<path>.edit/NN.png" (image NN, from 00),
      * are none of this: the renderer reads them by their path while the game runs. Both may be null
@@ -236,28 +242,33 @@ typedef struct ZGameModding {
                         void (*entry)(void *user, const char *key, const void *data, size_t size), void *user,
                         char *error, size_t error_size);
 
-    /* ---- Text tools ----
+    /* ---- Text ----
      *
-     * What a translation changes in a game's own files: the strings of its scripts and the glyphs
-     * of its fonts (zmod recipe, docs/guide/modding.md). Each may be null for a game whose files
-     * the hooks cannot change so; the tools then say so. */
+     * The text a player reads, as tables of rows (ZGameTextRow): one table per scene for its
+     * dialogue, one per group of the game's other text (names, items, menus...). A mod holds the
+     * tables it edits at text/<file> (the keys "text\<file>"), with only the rows it changes; the
+     * generated layer merges the rows of every mod and gives them to text_import. Both may be null
+     * for a game without text tables. */
 
-    /* Lists the strings of a script file: string is called once per string, in the order of the
-     * file. Returns the number of strings, or a negative ZError with the reason in error
-     * (Z_ERROR_FORMAT for a file that is not a script of the game). */
-    int (*script_strings)(const char *path, const void *data, size_t size,
-                          void (*string)(void *user, const ZGameScriptString *s), void *user, char *error,
-                          size_t error_size);
-    /* Writes the script file with one string replaced by text (text_size bytes in the game's
-     * encoding). scope and number name the string as script_strings gives them. expect_hash, when
-     * not null, is the hash the string must have, so that a replacement made for other data is
-     * refused. out is called with the new file's bytes in pieces, note (may be null) with lines worth
-     * telling, such as a file that grew past what the original's memory held. Z_OK, or a ZError
-     * with the reason in error. */
-    int (*script_replace)(const char *path, const void *data, size_t size, const char *scope, int number,
-                          const void *text, size_t text_size, const uint32_t *expect_hash,
-                          void (*out)(void *user, const void *data, size_t size),
-                          void (*note)(void *user, const char *text), void *user, char *error, size_t error_size);
+    /* Gives every row of the game's text, the files as files gives them (the mods mounted in it
+     * included). paths lists the game's files (the entries of its packs). row is called once per
+     * row, the rows of one table together and in the order a player meets them where the game
+     * makes it knowable. Returns the number of rows, or a negative ZError with the reason in
+     * error. */
+    int (*text_export)(ZfsSystem *files, const char *const *paths, int path_count,
+                       void (*row)(void *user, const ZGameTextRow *row), void *user, char *error, size_t error_size);
+    /* Writes the game's files with the texts of rows in place of theirs (file, id and text of each
+     * row; the others may be null). file is called once for each entry the layer holds: a game file
+     * rewritten whole (a script, a library, a plain-text file) or a table of the program with the
+     * entries the rows change. A row the game refuses (an id its table does not have, a character
+     * its font cannot draw, a text longer than the game's room for it) is left out and named by
+     * problem with its index in rows and the reason; the other rows still apply. A text equal to
+     * the game's changes nothing. Returns Z_OK, or a ZError with the reason in error when the
+     * files cannot be read or written. Called on the thread of the layer's build. */
+    int (*text_import)(ZfsSystem *files, const ZGameTextRow *rows, int count,
+                       void (*file)(void *user, const char *key, const void *data, size_t size),
+                       void (*problem)(void *user, int row, const char *text), void *user, char *error,
+                       size_t error_size);
     /* Applies a glyph patch, a text file that names a font file of the game and the glyphs it draws
      * (pictures it names lie beside it), to the font as files gives it. file is called for each
      * entry a mod needs: the font file at its game path, and its twin with the twin's path entry

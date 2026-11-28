@@ -1,6 +1,6 @@
-# Glyph patch of the translation sample (a recipe's glyphs line). Made by the project: a test glyph, a box
-# with a cross, on the escape #b0, a cell that the game's font leaves empty. Text writes it as
-# #b0 (see README.txt, "Fonts").
+# Glyph patch of the translation sample, drawn into the user's font when the mods' layer is built.
+# Made by the project: a test glyph, a box with a cross, on the escape #b0, a cell that the game's
+# font leaves empty. A text table writes it as {#b0} (see ../../../README.txt, "Fonts").
 font data\font1.tex
 
 glyph escape b0

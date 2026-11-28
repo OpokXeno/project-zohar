@@ -1,5 +1,5 @@
-/* zmod: extract the game's files with their editable forms, make, check, compare and pack mods, and
- * build translation mods from a recipe. See zmod_tool.h and docs/guide/modding.md.
+/* zmod: extract the game's files with their editable forms and its text as tables, make, check,
+ * compare and pack mods. See zmod_tool.h and docs/guide/modding.md.
  *
  * Inside the tool every file is a key, as the packs and the mounted mods hold it: a game path with
  * '\' between its parts, a member "<container>#<n>", a form "<path>.edit\<name>" (the pictures of a
@@ -81,79 +81,6 @@ std::string size_text(uint64_t bytes) {
     else
         std::snprintf(text, sizeof(text), "%llu bytes", static_cast<unsigned long long>(bytes));
     return text;
-}
-
-/* A text written as the text tables write theirs: printable ASCII as it is, every other byte, the
- * quote and the backslash as an escape. */
-std::string escaped(const std::string &text) {
-    std::string out;
-    for (unsigned char c : text) {
-        if (c == '\n')
-            out += "\\n";
-        else if (c == '\t')
-            out += "\\t";
-        else if (c == '"' || c == '\\') {
-            out += '\\';
-            out += static_cast<char>(c);
-        } else if (c < 0x20 || c >= 0x7f) {
-            char buffer[8];
-            std::snprintf(buffer, sizeof(buffer), "\\%03o", c);
-            out += buffer;
-        } else {
-            out += static_cast<char>(c);
-        }
-    }
-    return out;
-}
-
-/* The reverse of escaped, with the C escapes of the text tables (\n \t \r \\ \" \' \? \xhh \ooo).
- * Surrounding double quotes are taken off. False for a malformed escape. */
-bool unescaped(const std::string &in, std::string &out) {
-    std::string text = in;
-    if (text.size() >= 2 && text.front() == '"' && text.back() == '"')
-        text = text.substr(1, text.size() - 2);
-    out.clear();
-    for (size_t i = 0; i < text.size(); i++) {
-        char c = text[i];
-        if (c != '\\') {
-            out += c;
-            continue;
-        }
-        if (++i >= text.size())
-            return false;
-        c = text[i];
-        switch (c) {
-        case 'n': out += '\n'; break;
-        case 't': out += '\t'; break;
-        case 'r': out += '\r'; break;
-        case '\\':
-        case '"':
-        case '\'':
-        case '?': out += c; break;
-        case 'x': {
-            int value = 0, digits = 0;
-            while (i + 1 < text.size() && std::isxdigit(static_cast<unsigned char>(text[i + 1])) && digits < 2) {
-                char d = text[++i];
-                value = value * 16 + (d <= '9' ? d - '0' : (d | 0x20) - 'a' + 10);
-                digits++;
-            }
-            if (!digits)
-                return false;
-            out += static_cast<char>(value);
-            break;
-        }
-        default:
-            if (c >= '0' && c <= '7') {
-                int value = c - '0';
-                for (int k = 0; k < 2 && i + 1 < text.size() && text[i + 1] >= '0' && text[i + 1] <= '7'; k++)
-                    value = value * 8 + (text[++i] - '0');
-                out += static_cast<char>(value & 0xFF);
-                break;
-            }
-            return false;
-        }
-    }
-    return true;
 }
 
 /* A game path from a path the user typed: '/' as '\', no leading or doubled separators. */
@@ -296,8 +223,8 @@ struct Options {
     std::string game, data_dir, pack, mods_folder;
     std::vector<std::string> mods; /* --mod */
     std::string id, name, version, author, description;
-    std::string zpk;
-    bool raw = false, with_mods = false, clean = false, quiet = false, verify = false;
+    std::string project_pack;
+    bool raw = false, with_mods = false, quiet = false, verify = false;
 };
 
 /* ---- A game and its files ---- */
@@ -307,6 +234,8 @@ struct Context {
     const ZGameModding *modding = nullptr;
     Options options;
     std::string main_pack; /* the game's main pack: the packs of the discs and render.zpk beside it */
+    /* The program's data pack of the game, <id>.project.zpk: its text tables. Empty when it is not found. */
+    std::string project_pack;
 };
 
 std::string folder_of(const std::string &file) {
@@ -470,6 +399,8 @@ bool open_view(const Context &c, bool with_mods, View &view) {
         }
     }
     zfs_set_disc(view.files, ZFS_DISC_ALL);
+    if (!c.project_pack.empty())
+        zfs_mount_pack(view.files, c.project_pack.c_str(), -1, nullptr);
     if (with_mods) {
         view.mods = active_mods(c, c.options.quiet);
         const int mounted = zmod_mount(view.files, view.mods, zlog_channel("zmod"));
@@ -496,6 +427,7 @@ bool open_view(const Context &c, bool with_mods, View &view) {
             job.game = c.game;
             job.mods = view.mods;
             job.main_pack = c.main_pack.c_str();
+            job.project_pack = c.project_pack.empty() ? nullptr : c.project_pack.c_str();
             job.cache_folder = cache.c_str();
             job.progress = c.options.quiet ? nullptr : layer_progress;
             const int result = zmod_layer_prepare(&job);
@@ -728,6 +660,66 @@ bool export_forms(const Context &c, const View &view, const std::string &path, c
         },
         &forms, why, sizeof(why));
     if (result < 0) {
+        error = why;
+        return false;
+    }
+    return true;
+}
+
+/* ---- Text tables ---- */
+
+struct TextRowCopy {
+    std::string id, context, text, source;
+};
+
+void append_text(void *user, const char *data, size_t size) {
+    static_cast<std::string *>(user)->append(data, size);
+}
+
+/* The rows of the game's text by their tables, from the game's text hook. */
+bool export_text(const Context &c, const View &view, std::map<std::string, std::vector<TextRowCopy>> &tables,
+                 std::string &error) {
+    if (!c.modding || !c.modding->text_export)
+        return true;
+    std::vector<const char *> paths;
+    for (const std::string &p : view.paths)
+        paths.push_back(p.c_str());
+    char why[1024] = "";
+    const int count = c.modding->text_export(
+        view.files, paths.data(), static_cast<int>(paths.size()),
+        [](void *user, const ZGameTextRow *r) {
+            auto &tables = *static_cast<std::map<std::string, std::vector<TextRowCopy>> *>(user);
+            tables[r->file].push_back({r->id, r->context ? r->context : "", r->text, r->source ? r->source : ""});
+        },
+        &tables, why, sizeof(why));
+    if (count < 0) {
+        error = why;
+        return false;
+    }
+    return true;
+}
+
+/* The rows of a text table, by id: its original and its text. */
+struct TableRows {
+    std::vector<std::string> order;
+    std::map<std::string, std::pair<std::string, std::string>> rows;
+    std::map<std::string, int> lines;
+    std::map<std::string, std::string> contexts;
+};
+
+bool parse_table(const std::vector<uint8_t> &data, TableRows &table, std::string &error) {
+    char why[512] = "";
+    const int r = zmod_text_parse(
+        data.data(), data.size(),
+        [](void *user, const ZmodTextRow *row) {
+            TableRows &t = *static_cast<TableRows *>(user);
+            t.order.push_back(row->id);
+            t.rows[row->id] = {row->original, row->text};
+            t.lines[row->id] = row->line;
+            t.contexts[row->id] = row->context;
+        },
+        &table, why, sizeof(why));
+    if (r < 0) {
         error = why;
         return false;
     }
@@ -1040,6 +1032,46 @@ int command_extract(const Context &c) {
             c.modding->feeds_twins(path.c_str()) && !extract_pictures(view, path, nullptr, root, state, counts))
             return 1;
     }
+    /* The text: a table for each scene and group, of the rows whose source was chosen. A row of a
+     * table already in the folder that was edited there keeps its text while its original is the
+     * game's. */
+    std::map<std::string, std::vector<TextRowCopy>> tables;
+    std::string text_error;
+    if (!export_text(c, view, tables, text_error))
+        counts.notes.push_back(std::string("the text cannot be written: ") + text_error);
+    for (const auto &table : tables) {
+        std::vector<const TextRowCopy *> rows;
+        for (const TextRowCopy &r : table.second)
+            if (patterns.empty() || chosen(patterns, r.source))
+                rows.push_back(&r);
+        if (rows.empty())
+            continue;
+        const fs::path target = root / zmod_kind_folder(ZMOD_KIND_TEXT) / fs::path(table.first);
+        TableRows before;
+        std::vector<uint8_t> old;
+        std::string why;
+        const bool had = read_disk(target, old) && parse_table(old, before, why);
+        std::string csv;
+        zmod_text_format(nullptr, append_text, &csv);
+        for (const TextRowCopy *r : rows) {
+            std::string text = r->text;
+            auto edited = before.rows.find(r->id);
+            if (had && edited != before.rows.end() && edited->second.first == r->text)
+                text = edited->second.second;
+            ZmodTextRow row = {r->id.c_str(), r->context.c_str(), r->text.c_str(), text.c_str(), 0};
+            zmod_text_format(&row, append_text, &csv);
+        }
+        if (old.size() == csv.size() && std::memcmp(old.data(), csv.data(), csv.size()) == 0) {
+            counts.kept[ZMOD_KIND_TEXT]++;
+            continue;
+        }
+        if (!write_disk(target, csv.data(), csv.size())) {
+            std::fprintf(stderr, "\nzmod: cannot write %s\n", target.string().c_str());
+            return 1;
+        }
+        counts.written[ZMOD_KIND_TEXT]++;
+        counts.bytes += csv.size();
+    }
     progress.show(chosen_paths.size(), chosen_paths.size(), counts.bytes, "", true);
     for (const std::string &note : counts.notes)
         std::printf("note: %s\n", note.c_str());
@@ -1313,9 +1345,48 @@ int command_diff(const Context &c) {
             break;
         }
         case Kind::Index: continue;
+        case Kind::Text:
+            if (zmod_is_text_table(key.c_str())) {
+                /* A text table: only its rows whose text is not their original, so that mods stay small
+                 * and combine row by row. */
+                TableRows table;
+                std::string why;
+                if (!read_disk(entry.second.disk, mine) || !parse_table(mine, table, why)) {
+                    std::printf("note: %s is left out: %s\n", place.c_str(), why.c_str());
+                    continue;
+                }
+                std::string csv;
+                zmod_text_format(nullptr, append_text, &csv);
+                size_t rows = 0;
+                for (const std::string &id : table.order) {
+                    const auto &r = table.rows[id];
+                    if (r.first == r.second)
+                        continue;
+                    ZmodTextRow row = {id.c_str(), table.contexts[id].c_str(), r.first.c_str(), r.second.c_str(), 0};
+                    zmod_text_format(&row, append_text, &csv);
+                    rows++;
+                }
+                compared++;
+                const fs::path target = mod / fs::path(place);
+                if (rows == 0) {
+                    if (fs::is_regular_file(target, ec)) {
+                        fs::remove(target, ec);
+                        unchanged_removed++;
+                    }
+                    continue;
+                }
+                if (!write_disk(target, csv.data(), csv.size()))
+                    return 1;
+                if (!c.options.quiet)
+                    std::printf("%s: %zu rows\n", place.c_str(), rows);
+                changed++;
+                by_kind[it.kind]++;
+                continue;
+            }
+            differs = true;
+            break;
         case Kind::TwinEntry:
-        case Kind::TwinData:
-        case Kind::Text: differs = true; break;
+        case Kind::TwinData: differs = true; break;
         case Kind::Unknown: left_out.push_back(place); continue;
         }
         compared++;
@@ -1347,7 +1418,7 @@ int command_diff(const Context &c) {
                     place.c_str());
     std::printf(
         "compared %llu files of %s with the game's: %llu changed (%llu whole files, %llu members, %llu "
-        "pictures, %llu other forms, %llu entries and tables) copied into %s",
+        "pictures, %llu other forms, %llu entries and text tables) copied into %s",
         static_cast<unsigned long long>(compared), tree.string().c_str(), static_cast<unsigned long long>(changed),
         static_cast<unsigned long long>(by_kind[Kind::Whole]), static_cast<unsigned long long>(by_kind[Kind::Member]),
         static_cast<unsigned long long>(by_kind[Kind::Picture]), static_cast<unsigned long long>(by_kind[Kind::Form]),
@@ -1386,6 +1457,7 @@ const char *conflict_kind(int kind) {
     case ZMOD_CONFLICT_FILE: return "the same file";
     case ZMOD_CONFLICT_MEMBER: return "the same member";
     case ZMOD_CONFLICT_IMAGE: return "the same picture";
+    case ZMOD_CONFLICT_TEXT: return "the same row";
     default: return "a whole container and a member of it";
     }
 }
@@ -1421,6 +1493,12 @@ int command_check(const Context &c) {
     std::vector<std::string> errors, notes;
     std::map<std::string, std::map<std::string, std::vector<uint8_t>>> forms;
     std::map<std::string, std::string> form_places; /* the folder of the forms of a path, by the path */
+    struct CheckedRow {
+        std::string table, id, text, place;
+        int line;
+    };
+    std::vector<CheckedRow> text_rows;
+    std::vector<ModEntry> glyph_patches;
     std::map<Kind, uint64_t> by_kind;
     for (const auto &f : files) {
         if (f.key.empty()) {
@@ -1476,7 +1554,34 @@ int command_check(const Context &c) {
             if (f.size != 16)
                 errors.push_back(f.place + ": a twin path entry holds the 16 bytes of a twin's key");
             break;
-        case Kind::Text: notes.push_back(f.place + ": a text table"); break;
+        case Kind::Text: {
+            if (zmod_is_text_table(f.key.c_str())) {
+                TableRows table;
+                std::string why;
+                if (!read_mod_entry(info, f.key, f.place, data) || !parse_table(data, table, why)) {
+                    errors.push_back(f.place + ": " + (why.empty() ? std::string("it cannot be read") : why));
+                    break;
+                }
+                std::string name = f.key.substr(std::strlen(ZMOD_TEXT_PREFIX));
+                std::replace(name.begin(), name.end(), '\\', '/');
+                size_t changing = 0;
+                for (const std::string &id : table.order) {
+                    const auto &r = table.rows[id];
+                    if (r.first == r.second)
+                        continue;
+                    text_rows.push_back({name, id, r.second, f.place, table.lines[id]});
+                    changing++;
+                }
+                notes.push_back(f.place + ": a text table, " + std::to_string(changing) + " of its " +
+                                std::to_string(table.order.size()) + " rows change a text");
+            } else if (f.key.rfind(ZMOD_GLYPHS_PREFIX, 0) == 0) {
+                if (zmod_is_glyph_patch(f.key.c_str()))
+                    glyph_patches.push_back(f);
+            } else {
+                notes.push_back(f.place + ": a text table of the program's form (<unit>.en.txt)");
+            }
+            break;
+        }
         case Kind::Unknown:
             errors.push_back(f.place + ": not a file of the game, a member of a container or a form of either");
             break;
@@ -1504,10 +1609,53 @@ int command_check(const Context &c) {
         else if (result != Z_OK)
             errors.push_back(form_places[owner.first] + ": " + why);
     }
+    /* The rows that change a text, through the game's own import: a row it refuses is an error with
+     * its table and line. */
+    if (!text_rows.empty()) {
+        if (!c.modding || !c.modding->text_import) {
+            errors.push_back("the game takes no text tables");
+        } else {
+            std::vector<ZGameTextRow> list;
+            for (const CheckedRow &r : text_rows)
+                list.push_back({r.table.c_str(), r.id.c_str(), nullptr, r.text.c_str(), nullptr});
+            struct Found {
+                const std::vector<CheckedRow> *rows;
+                std::vector<std::string> *errors;
+            } found = {&text_rows, &errors};
+            char why[1024] = "";
+            const int result = c.modding->text_import(
+                view.files, list.data(), static_cast<int>(list.size()), [](void *, const char *, const void *, size_t) {},
+                [](void *user, int row, const char *text) {
+                    Found &f = *static_cast<Found *>(user);
+                    const CheckedRow &r = (*f.rows)[static_cast<size_t>(row)];
+                    f.errors->push_back(r.place + " line " + std::to_string(r.line) + " (" + r.id + "): " + text);
+                },
+                &found, why, sizeof(why));
+            if (result != Z_OK)
+                errors.push_back(std::string("the text tables cannot be checked: ") + why);
+        }
+    }
+    for (const ModEntry &g : glyph_patches) {
+        if (!c.modding || !c.modding->glyph_patch) {
+            errors.push_back(g.place + ": the game takes no glyph patches");
+            continue;
+        }
+        if (info.pack) {
+            notes.push_back(g.place + ": a glyph patch, drawn when the mods' layer is built");
+            continue;
+        }
+        char why[1024] = "";
+        const std::string patch = (fs::path(info.path) / fs::path(g.place)).string();
+        if (c.modding->glyph_patch(view.files, patch.c_str(), [](void *, const char *, const void *, size_t) {},
+                                   nullptr, nullptr, why, sizeof(why)) != Z_OK)
+            errors.push_back(g.place + ": " + why);
+        else
+            notes.push_back(g.place + ": a glyph patch");
+    }
     std::printf(
         "%zu files: %llu not in the layout, %llu whole files, %llu members, %llu pictures, %llu other forms, %llu twin "
         "entries, "
-        "%llu text tables\n",
+        "%llu text files\n",
         files.size(), static_cast<unsigned long long>(by_kind[Kind::Unknown]),
         static_cast<unsigned long long>(by_kind[Kind::Whole]), static_cast<unsigned long long>(by_kind[Kind::Member]),
         static_cast<unsigned long long>(by_kind[Kind::Picture]), static_cast<unsigned long long>(by_kind[Kind::Form]),
@@ -1550,8 +1698,8 @@ int command_check(const Context &c) {
                 return;
             const ZmodInfo *other =
                 zmod_list_at(f.list, conflict->winner == f.mine ? conflict->loser : conflict->winner);
-            std::printf("conflict: %s: %s as the mod %s; %s\n", conflict->path, conflict_kind(conflict->kind),
-                        other->manifest.id,
+            std::printf("conflict: %s%s%s: %s as the mod %s; %s\n", conflict->path, conflict->id ? " row " : "",
+                        conflict->id ? conflict->id : "", conflict_kind(conflict->kind), other->manifest.id,
                         conflict->winner == f.mine ? "this mod's is used" : "the other mod's is used");
             f.count++;
         },
@@ -1753,231 +1901,6 @@ int command_info(const Context &c) {
     return 0;
 }
 
-/* ---- Text tools: strings, recipe ---- */
-
-int command_strings(const Context &c) {
-    if (c.options.words.size() < 2) {
-        std::fprintf(stderr, "zmod: strings needs a game path\n");
-        return 2;
-    }
-    if (!c.modding || !c.modding->script_strings) {
-        std::fprintf(stderr, "zmod: the tools cannot list the strings of the scripts of %s\n", c.game->id);
-        return 1;
-    }
-    const std::string path = game_path(c.options.words[1]);
-    const std::string scope = c.options.words.size() > 2 ? c.options.words[2] : "";
-    View view;
-    if (!open_view(c, c.options.with_mods, view))
-        return 1;
-    std::vector<uint8_t> data;
-    if (!view_read(view, path, data)) {
-        std::fprintf(stderr, "zmod: the game has no file %s\n", path.c_str());
-        return 1;
-    }
-    std::printf("# strings of %s: scope, number, hash of the bytes, text\n", path.c_str());
-    char error[512] = "";
-    struct Filter {
-        std::string scope;
-    } filter = {scope};
-    const int count = c.modding->script_strings(
-        path.c_str(), data.data(), data.size(),
-        [](void *user, const ZGameScriptString *s) {
-            const Filter &f = *static_cast<Filter *>(user);
-            if (!f.scope.empty() && f.scope != s->scope)
-                return;
-            std::printf("%s %d %08x \"%s\"\n", s->scope, s->number, s->hash,
-                        escaped(std::string(s->text, s->size)).c_str());
-        },
-        &filter, error, sizeof(error));
-    if (count < 0) {
-        std::fprintf(stderr, "zmod: %s: %s\n", path.c_str(), error);
-        return 1;
-    }
-    return 0;
-}
-
-/* The words of a recipe line: separated by blanks, a word in double quotes kept with its quotes and
- * its escapes, '#' outside quotes the start of a comment. */
-bool recipe_words(const std::string &line, std::vector<std::string> &words) {
-    words.clear();
-    size_t i = 0;
-    while (i < line.size()) {
-        while (i < line.size() && (line[i] == ' ' || line[i] == '\t' || line[i] == '\r'))
-            i++;
-        if (i >= line.size() || line[i] == '#')
-            break;
-        std::string word;
-        bool quoted = false;
-        while (i < line.size() && (quoted || (line[i] != ' ' && line[i] != '\t' && line[i] != '\r'))) {
-            if (line[i] == '"')
-                quoted = !quoted;
-            else if (line[i] == '\\' && quoted && i + 1 < line.size())
-                word += line[i++];
-            word += line[i++];
-        }
-        if (quoted)
-            return false;
-        words.push_back(word);
-    }
-    return true;
-}
-
-void append_bytes(void *user, const void *data, size_t size) {
-    auto &out = *static_cast<std::vector<uint8_t> *>(user);
-    const uint8_t *p = static_cast<const uint8_t *>(data);
-    out.insert(out.end(), p, p + size);
-}
-
-void print_note(void *user, const char *text) {
-    (void)user;
-    std::printf("  %s\n", text);
-}
-
-int command_recipe(const Context &c) {
-    if (c.options.words.size() < 3) {
-        std::fprintf(stderr, "zmod: recipe needs the recipe and the mod folder\n");
-        return 2;
-    }
-    const fs::path recipe = c.options.words[1], out = c.options.words[2];
-    if (!c.options.id.empty() && !valid_id(c.options.id)) {
-        std::fprintf(stderr, "zmod: an id holds lowercase letters, digits and - _ . only\n");
-        return 2;
-    }
-    std::ifstream in(recipe);
-    if (!in) {
-        std::fprintf(stderr, "zmod: cannot read %s\n", recipe.string().c_str());
-        return 1;
-    }
-    View view;
-    if (!open_view(c, false, view))
-        return 77;
-    std::error_code ec;
-    if (fs::exists(out, ec) && !fs::is_empty(out, ec)) {
-        if (!c.options.clean) {
-            std::fprintf(stderr, "zmod: %s is not empty (give --clean to empty it)\n", out.string().c_str());
-            return 1;
-        }
-        fs::remove_all(out, ec);
-    }
-    fs::create_directories(out, ec);
-    const fs::path base = fs::absolute(recipe).parent_path();
-    std::string line;
-    int number = 0;
-    std::vector<std::string> words;
-    while (std::getline(in, line)) {
-        number++;
-        const std::string where = recipe.string() + " line " + std::to_string(number);
-        if (!recipe_words(line, words)) {
-            std::fprintf(stderr, "zmod: %s: a quote is not closed\n", where.c_str());
-            return 1;
-        }
-        if (words.empty())
-            continue;
-        if (words[0] == "copy" && words.size() == 2) {
-            const fs::path source = base / words[1];
-            for (fs::recursive_directory_iterator it(source, ec), end; !ec && it != end; it.increment(ec)) {
-                if (!it->is_regular_file(ec))
-                    continue;
-                const fs::path relative = it->path().lexically_relative(source);
-                fs::create_directories((out / relative).parent_path(), ec);
-                fs::copy_file(it->path(), out / relative, fs::copy_options::overwrite_existing, ec);
-                if (ec) {
-                    std::fprintf(stderr, "zmod: %s: cannot copy %s\n", where.c_str(), it->path().string().c_str());
-                    return 1;
-                }
-                std::printf("copied %s\n", relative.generic_string().c_str());
-            }
-            if (ec) {
-                std::fprintf(stderr, "zmod: %s: cannot read the folder %s\n", where.c_str(), source.string().c_str());
-                return 1;
-            }
-        } else if (words[0] == "script" && words.size() == 6) {
-            if (!c.modding || !c.modding->script_replace) {
-                std::fprintf(stderr, "zmod: %s: the tools cannot change the strings of the scripts of %s\n",
-                             where.c_str(), c.game->id);
-                return 1;
-            }
-            const std::string path = game_path(words[1]);
-            std::string text;
-            if (words[5].size() < 2 || words[5].front() != '"' || words[5].back() != '"' ||
-                !unescaped(words[5], text)) {
-                std::fprintf(stderr,
-                             "zmod: %s: the text is written in double quotes, with the escapes of the text "
-                             "tables\n",
-                             where.c_str());
-                return 1;
-            }
-            char *end = nullptr;
-            const long literal = std::strtol(words[3].c_str(), &end, 10);
-            const uint32_t expect = static_cast<uint32_t>(std::strtoul(words[4].c_str(), nullptr, 16));
-            if (*end || literal < 0) {
-                std::fprintf(stderr, "zmod: %s: %s is not the number of a string\n", where.c_str(), words[3].c_str());
-                return 1;
-            }
-            /* A file this recipe already changed is changed further. */
-            const fs::path target = disk_path(out, path);
-            std::vector<uint8_t> data, result;
-            if (!(fs::is_regular_file(target, ec) ? read_disk(target, data) : view_read(view, path, data))) {
-                std::fprintf(stderr, "zmod: %s: the game has no file %s\n", where.c_str(), path.c_str());
-                return 1;
-            }
-            char error[1024] = "";
-            if (c.modding->script_replace(path.c_str(), data.data(), data.size(), words[2].c_str(),
-                                          static_cast<int>(literal), text.data(), text.size(), &expect, append_bytes,
-                                          print_note, &result, error, sizeof(error)) != Z_OK) {
-                std::fprintf(stderr, "zmod: %s: %s\n", where.c_str(), error);
-                return 1;
-            }
-            if (!write_disk(target, result.data(), result.size()))
-                return 1;
-            std::printf("%s: string %s %ld replaced, %zu bytes (was %zu)\n", path.c_str(), words[2].c_str(), literal,
-                        result.size(), data.size());
-        } else if (words[0] == "glyphs" && words.size() == 2) {
-            if (!c.modding || !c.modding->glyph_patch) {
-                std::fprintf(stderr, "zmod: %s: the tools cannot patch the fonts of %s\n", where.c_str(), c.game->id);
-                return 1;
-            }
-            struct Written {
-                fs::path out;
-                bool ok = true;
-            } written = {out};
-            char error[1024] = "";
-            const std::string patch = (base / words[1]).string();
-            if (c.modding->glyph_patch(
-                    view.files, patch.c_str(),
-                    [](void *user, const char *key, const void *data, size_t size) {
-                        Written &w = *static_cast<Written *>(user);
-                        w.ok = write_disk(disk_path(w.out, key), data, size) && w.ok;
-                    },
-                    print_note, &written, error, sizeof(error)) != Z_OK ||
-                !written.ok) {
-                std::fprintf(stderr, "zmod: %s: %s\n", where.c_str(), error[0] ? error : "cannot write the font");
-                return 1;
-            }
-            std::printf("%s: glyphs drawn\n", words[1].c_str());
-        } else {
-            std::fprintf(stderr, "zmod: %s: not a line of a recipe\n", where.c_str());
-            return 1;
-        }
-    }
-    Context named = c;
-    if (named.options.description.empty())
-        named.options.description = "Made from the recipe " + recipe.filename().string();
-    if (named.options.name.empty())
-        named.options.name = recipe.stem().string();
-    write_manifest(named, out, c.options.id.empty() ? "translation" : c.options.id);
-    if (!c.options.zpk.empty()) {
-        char error[1024] = "";
-        if (zmod_pack_folder(out.string().c_str(), c.options.zpk.c_str(), nullptr, nullptr, error, sizeof(error)) < 0) {
-            std::fprintf(stderr, "zmod: %s\n", error);
-            return 1;
-        }
-        std::printf("%s is packed\n", c.options.zpk.c_str());
-    }
-    std::printf("%s is ready\n", out.string().c_str());
-    return 0;
-}
-
 /* ---- The command line ---- */
 
 const char kUsage[] =
@@ -1986,21 +1909,22 @@ const char kUsage[] =
     "commands:\n"
     "  extract <folder> [pattern...]  write what can be edited of the game's files, one folder per kind with\n"
     "                                 the game path inside: textures/<path>/NN.png (with index.txt),\n"
-    "                                 models/<path>/model.gltf, sounds/<path>/NN.wav, movies/<path>/movie.mkv.\n"
+    "                                 models/<path>/model.gltf, sounds/<path>/NN.wav, movies/<path>/movie.mkv,\n"
+    "                                 and the game's text as tables: text/scenes/<scene>.csv, text/<group>.csv.\n"
     "                                 A pattern chooses game paths: data/chara/*, **.xtx; * stays inside one\n"
     "                                 folder, ** does not. Files already there with the same bytes are kept,\n"
     "                                 so a stopped run goes on.\n"
     "  diff <edited folder> <mod>     copy what differs from the game into the mod folder at the same places:\n"
-    "                                 single pictures, forms, whole files and members; mod.toml is written\n"
-    "                                 when the folder has none\n"
+    "                                 single pictures, forms, whole files, members and the rows of text tables\n"
+    "                                 whose text is not their original; mod.toml is written when the folder\n"
+    "                                 has none\n"
     "  check <mod>                    validate a mod folder or pack and print its conflicts with the active mods\n"
     "  new <id> [folder]              a mod folder with its mod.toml, in the game's mods folder by default\n"
     "  pack <mod folder> [out.zpk]    the mod as one pack, mod.toml included (<id>.zpk beside the folder)\n"
     "  list                           the mods of the game's mods folder and the active order\n"
     "  info <game path>               what a path is: file or member, members, its pictures and forms with\n"
     "                                 their places in a mod folder, the mods that change it\n"
-    "  strings <game path> [scope]    the strings of a script file, with the numbers and hashes a recipe names\n"
-    "  recipe <recipe.txt> <mod>      build a mod from a translation recipe (copy, script and glyphs lines)\n"
+
     "\n"
     "options:\n"
     "  --game <id>                    the game: %s\n"
@@ -2009,15 +1933,15 @@ const char kUsage[] =
     "                                 and render.zpk are beside it\n"
     "  --mods-folder <folder>         the game's mods folder (by default <user folder>/mods/<id>/)\n"
     "  --mod <path>                   a mod above the active ones, as the program's --mod (repeatable)\n"
-    "  --with-mods                    extract, diff, strings: the files as the active mods make them\n"
+    "  --with-mods                    extract, diff: the files as the active mods make them\n"
     "  --raw                          extract: also write the game's files as they are, and the members of its\n"
     "                                 containers as <container>#<n>, into files/<path>\n"
     "  --verify                       extract: read every picture already there back as the program loads it,\n"
     "                                 compare it with the twin's picture and write again those that differ\n"
     "  --id, --name, --version, --author, --description <text>\n"
-    "                                 the manifest that new, diff and recipe write\n"
-    "  --zpk <out.zpk>                recipe: pack the mod too\n"
-    "  --clean                        recipe: empty the mod folder first\n"
+    "                                 the manifest that new and diff write\n"
+    "  --project-pack <file>          the program's data pack of the game (<id>.project.zpk, its text tables),\n"
+    "                                 by default the one beside zmod or beside the program of its build\n"
     "  --quiet                        no progress and no list of files\n";
 
 int usage(const ZGameModule *const *games, int count) {
@@ -2064,16 +1988,14 @@ int zmod_tool_run(int argc, char **argv, const ZGameModule *const *games, int co
             ok = value(o.author);
         else if (a == "--description")
             ok = value(o.description);
-        else if (a == "--zpk")
-            ok = value(o.zpk);
+        else if (a == "--project-pack")
+            ok = value(o.project_pack);
         else if (a == "--raw")
             o.raw = true;
         else if (a == "--with-mods")
             o.with_mods = true;
         else if (a == "--verify")
             o.verify = true;
-        else if (a == "--clean")
-            o.clean = true;
         else if (a == "--quiet")
             o.quiet = true;
         else if (a == "--help" || a == "-h")
@@ -2106,6 +2028,20 @@ int zmod_tool_run(int argc, char **argv, const ZGameModule *const *games, int co
     else
         zp_init("zohar");
     c.main_pack = !o.pack.empty() ? o.pack : user_folder(ZP_PATH_USER_DATA, c.game->id, "/") + c.game->main_pack;
+    /* The program's data pack: given, beside zmod (a release), or beside the program of the build
+     * zmod belongs to (build/<preset>/app/). */
+    char program_folder[1024] = "";
+    zp_path(ZP_PATH_EXECUTABLE, program_folder, sizeof(program_folder));
+    const std::string project_name = std::string(c.game->id) + ".project.zpk";
+    std::error_code ec;
+    for (const fs::path &candidate : {fs::path(o.project_pack), fs::path(program_folder) / project_name,
+                                      fs::path(program_folder) / ".." / "app" / project_name})
+        if (c.project_pack.empty() && !candidate.empty() && fs::is_regular_file(candidate, ec))
+            c.project_pack = candidate.string();
+    if (!o.project_pack.empty() && c.project_pack.empty()) {
+        std::fprintf(stderr, "zmod: no file %s\n", o.project_pack.c_str());
+        return 1;
+    }
     const std::string &command = o.words[0];
     if (command == "extract")
         return command_extract(c);
@@ -2121,10 +2057,6 @@ int zmod_tool_run(int argc, char **argv, const ZGameModule *const *games, int co
         return command_list(c);
     if (command == "info")
         return command_info(c);
-    if (command == "strings")
-        return command_strings(c);
-    if (command == "recipe")
-        return command_recipe(c);
     std::fprintf(stderr, "zmod: no command '%s'\n", command.c_str());
     return usage(games, count);
 }

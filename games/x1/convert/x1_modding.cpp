@@ -18,12 +18,11 @@
  * twin:<path>#<n> of the scene archives, the stage files, the card set chains and the background
  * containers. */
 #include "x1_convert.h"
-#include "x1_script_forms.h"
 #include "x1_sound_forms.h"
 #include "x1_model_forms.h"
+#include "x1_text_forms.h"
 
 #include "x1_font_twin.h"
-#include "x1_script_volume.h"
 
 #include "engine/zgc_container.h"
 #include "engine/zgc_glyph_patch.h"
@@ -301,70 +300,7 @@ int hook_build_twins(ZGameTwinJob *job) {
     return result;
 }
 
-/* ---- Text tools ---- */
-
-bool load_volume(const void *data, size_t size, script::LoadedVolume &volume, char *error, size_t error_size) {
-    const uint8_t *p = static_cast<const uint8_t *>(data);
-    volume.volume.data.assign(p, p + size);
-    std::string why;
-    if (!data || !script::parse_loaded_volume(volume, why)) {
-        copy_error(error, error_size, "not a script volume: " + why);
-        return false;
-    }
-    return true;
-}
-
-/* The string literals of a script volume (".evt"): per class, the string constants by their index
- * in the constant pool. */
-int hook_script_strings(const char *path, const void *data, size_t size,
-                        void (*string)(void *user, const ZGameScriptString *s), void *user, char *error,
-                        size_t error_size) {
-    (void)path;
-    script::LoadedVolume v;
-    if (!string || !load_volume(data, size, v, error, error_size))
-        return Z_ERROR_FORMAT;
-    int count = 0;
-    for (const script::ClassFile &cls : v.classes) {
-        if (cls.stub())
-            continue;
-        const std::string name = cls.name();
-        for (size_t i = 1; i < cls.constants.size(); i++) {
-            if (cls.constants[i].tag != script::TAG_STRING)
-                continue;
-            const std::string &text = cls.utf8(cls.constants[i].a);
-            ZGameScriptString s = {name.c_str(), static_cast<int>(i), script::literal_hash(text), text.data(),
-                                   text.size()};
-            string(user, &s);
-            count++;
-        }
-    }
-    return count;
-}
-
-int hook_script_replace(const char *path, const void *data, size_t size, const char *scope, int number,
-                        const void *text, size_t text_size, const uint32_t *expect_hash,
-                        void (*out)(void *user, const void *data, size_t size),
-                        void (*note)(void *user, const char *text), void *user, char *error, size_t error_size) {
-    (void)path;
-    script::LoadedVolume v;
-    if (!out || !scope || !text || number < 0)
-        return Z_ERROR_INVALID_ARGUMENT;
-    if (!load_volume(data, size, v, error, error_size))
-        return Z_ERROR_FORMAT;
-    std::vector<uint8_t> bytes;
-    std::string why;
-    if (!script::replace_literal(v, scope, static_cast<unsigned long>(number),
-                                 std::string(static_cast<const char *>(text), text_size), expect_hash, bytes, why)) {
-        copy_error(error, error_size, why);
-        return Z_ERROR_FORMAT;
-    }
-    if (note && bytes.size() > script::kOriginalClassImage)
-        note(user, ("the volume is larger than the original's class image of " +
-                    std::to_string(script::kOriginalClassImage) + " bytes")
-                       .c_str());
-    out(user, bytes.data(), bytes.size());
-    return Z_OK;
-}
+/* ---- Text ---- */
 
 /* The width slot of an escape #xx: the slot row is the escape row turned over, with the rows 0 and
  * 1 swapped (xglFontCheckProportional). */
@@ -415,16 +351,14 @@ int hook_glyph_patch(ZfsSystem *files, const char *patch_path,
     return Z_OK;
 }
 
-/* The editable forms: the script volumes as one listing per class (x1_script_forms.h), sound (x1_sound_forms.h), the
- * models as glTF (x1_model_forms.h) and the movies as Matroska (x1_movie_form.cpp), which the game plays itself and so
- * are never imported. A container's models are the forms of its members. */
+/* The editable forms: sound (x1_sound_forms.h), the models as glTF (x1_model_forms.h) and the movies as Matroska
+ * (x1_movie_form.cpp), which the game plays itself and so are never imported. A container's models are the forms of
+ * its members. The text of the scripts is no form of a file: it is a text table (x1_text_forms.h). */
 int hook_export_forms(ZfsSystem *files, const char *path, const void *data, size_t size,
                       void (*form)(void *user, const char *name, const void *data, size_t size), void *user,
                       char *error, size_t error_size) {
     if (!path || !form)
         return Z_ERROR_INVALID_ARGUMENT;
-    if (is_script_volume(path))
-        return script_export_forms(files, path, data, size, form, user, error, error_size);
     std::string why;
     const int movie = export_movie_form(files, path, data, size, form, user, why);
     if (movie != 0) {
@@ -461,8 +395,6 @@ int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size
                       char *error, size_t error_size) {
     if (!path || count < 0 || (count > 0 && !forms) || !replace)
         return Z_ERROR_INVALID_ARGUMENT;
-    if (is_script_volume(path))
-        return script_import_forms(files, path, data, size, forms, count, replace, user, error, error_size);
     /* A movie's form is played by the game itself: the import only checks that it plays. */
     {
         std::string why;
@@ -511,7 +443,7 @@ int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size
 } // namespace x1
 
 extern "C" const ZGameModding x1_game_modding = {
-    2,
+    3,
     x1::hook_is_container,
     x1::hook_split,
     x1::hook_join,
@@ -519,7 +451,7 @@ extern "C" const ZGameModding x1_game_modding = {
     x1::hook_build_twins,
     x1::hook_export_forms,
     x1::hook_import_forms,
-    x1::hook_script_strings,
-    x1::hook_script_replace,
+    x1::text_export,
+    x1::text_import,
     x1::hook_glyph_patch,
 };

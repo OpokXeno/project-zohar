@@ -142,6 +142,7 @@ void collect_conflict(void *user, const ZmodConflict *c) {
     ModsConflictRow row;
     row.kind = c->kind;
     row.path = c->path;
+    row.id = c->id ? c->id : "";
     row.winner = mod_name(zmod_list_at(out.mods, c->winner));
     row.loser = mod_name(zmod_list_at(out.mods, c->loser));
     out.rows->push_back(row);
@@ -183,6 +184,10 @@ void log_conflict(void *user, const ZmodConflict *c) {
     case ZMOD_CONFLICT_IMAGE:
         zlog_write(log.channel, ZLOG_WARN, "mods %s and %s both replace the picture %s: the one of %s is used", winner,
                    loser, c->path, winner);
+        break;
+    case ZMOD_CONFLICT_TEXT:
+        zlog_write(log.channel, ZLOG_WARN, "mods %s and %s both change the row %s of %s: the one of %s is used", winner,
+                   loser, c->id, c->path, winner);
         break;
     case ZMOD_CONFLICT_FILE_AND_MEMBER:
         zlog_write(log.channel, ZLOG_WARN,
@@ -252,12 +257,16 @@ int mods_prepare_layer(const ZGameModule *game, const ZmodList *mods, const std:
     job.game = game;
     job.mods = mods;
     job.main_pack = main_pack.c_str();
+    char program_folder[1024] = "";
+    zp_path(ZP_PATH_EXECUTABLE, program_folder, sizeof(program_folder));
+    const std::string project_pack = std::string(program_folder) + game->id + ".project.zpk";
+    job.project_pack = project_pack.c_str();
     job.cache_folder = cache.c_str();
     job.progress = layer_progress;
     job.stop_requested = layer_stop;
     job.user = &callbacks;
     int result = zmod_layer_prepare(&job);
-    job.main_pack = job.cache_folder = nullptr;
+    job.main_pack = job.cache_folder = job.project_pack = nullptr;
     job.progress = nullptr;
     job.stop_requested = nullptr;
     job.user = nullptr;

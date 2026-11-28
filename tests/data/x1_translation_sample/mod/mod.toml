@@ -1,0 +1,5 @@
+id = "translation-sample"
+name = "Translation sample"
+version = "1"
+game = "x1"
+description = "The project's sample translation: one name of a battle command, one dialogue line and one new glyph, all of them test text."

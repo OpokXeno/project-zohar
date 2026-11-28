@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <map>
 
 namespace x1::script {
 
@@ -320,6 +321,78 @@ bool replace_literal(const LoadedVolume &v, const std::string &class_name, unsig
     std::string why;
     if (!parse_loaded_volume(check, why) || check.classes.size() != v.classes.size() ||
         check.classes[which].utf8(check.classes[which].constants[index].a) != text) {
+        error = "the rewritten volume does not read back";
+        return false;
+    }
+    return true;
+}
+
+bool replace_literals(const LoadedVolume &v, const std::vector<LiteralEdit> &edits, std::vector<uint8_t> &out,
+                      size_t &changed, std::string &error) {
+    changed = 0;
+    std::vector<std::vector<uint8_t>> data = entry_data(v.volume);
+    /* The edits of each class: the new text constants go to the end of its pool, in the order of the
+     * edits, and each string constant points to its own. */
+    std::map<size_t, std::vector<const LiteralEdit *>> by_class;
+    for (const LiteralEdit &edit : edits) {
+        size_t which = SIZE_MAX;
+        for (size_t i = 0; i < v.classes.size(); i++)
+            if (!v.classes[i].stub() && v.classes[i].name() == edit.class_name)
+                which = i;
+        if (which == SIZE_MAX) {
+            error = "the volume has no class " + edit.class_name;
+            return false;
+        }
+        const ClassFile &cls = v.classes[which];
+        if (edit.index == 0 || edit.index >= cls.constants.size() || cls.constants[edit.index].tag != TAG_STRING) {
+            error = "constant " + std::to_string(edit.index) + " of " + edit.class_name + " is not a string literal";
+            return false;
+        }
+        if (edit.text.empty() || edit.text.find('\0') != std::string::npos || edit.text.size() + 1 > 0xFFFF) {
+            error = "a new text must have 1 to 65534 bytes and no zero byte";
+            return false;
+        }
+        if (cls.utf8(cls.constants[edit.index].a) != edit.text)
+            by_class[which].push_back(&edit);
+    }
+    for (const auto &entry : by_class) {
+        const ClassFile &cls = v.classes[entry.first];
+        if (cls.constants.size() + entry.second.size() > 0xFFFF) {
+            error = "the constant pool of " + cls.name() + " is full";
+            return false;
+        }
+        std::vector<uint8_t> bytes(cls.bytes, cls.bytes + cls.size);
+        std::vector<uint8_t> added;
+        uint16_t next = static_cast<uint16_t>(cls.constants.size());
+        for (const LiteralEdit *edit : entry.second) {
+            const size_t pointer = cls.constants[edit->index].offset + 1;
+            bytes[pointer] = static_cast<uint8_t>(next >> 8);
+            bytes[pointer + 1] = static_cast<uint8_t>(next);
+            added.push_back(TAG_UTF8);
+            added.push_back(static_cast<uint8_t>((edit->text.size() + 1) >> 8));
+            added.push_back(static_cast<uint8_t>(edit->text.size() + 1));
+            added.insert(added.end(), edit->text.begin(), edit->text.end());
+            added.push_back(0);
+            next++;
+            changed++;
+        }
+        bytes[8] = static_cast<uint8_t>(next >> 8);
+        bytes[9] = static_cast<uint8_t>(next);
+        bytes.insert(bytes.begin() + static_cast<std::ptrdiff_t>(cls.pool_end), added.begin(), added.end());
+        data[entry.first] = std::move(bytes);
+    }
+    if (changed == 0) {
+        out = v.volume.data;
+        return true;
+    }
+    if (!relayout(v.volume, data, out, error)) {
+        error = "the volume cannot be rewritten: " + error;
+        return false;
+    }
+    LoadedVolume check;
+    check.volume.data = out;
+    std::string why;
+    if (!parse_loaded_volume(check, why) || check.classes.size() != v.classes.size()) {
         error = "the rewritten volume does not read back";
         return false;
     }

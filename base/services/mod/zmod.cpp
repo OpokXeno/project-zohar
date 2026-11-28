@@ -30,7 +30,7 @@ namespace fs = std::filesystem;
 
 const char kManifestName[] = "mod.toml";
 const int kDefaultKeep = 4;
-const uint32_t kLayerFormat = 1; /* bumped when the generated layer holds other things for the same mods */
+const uint32_t kLayerFormat = 2; /* bumped when the generated layer holds other things for the same mods */
 
 int log_channel() {
     static int channel = zlog_channel("mods");
@@ -729,6 +729,7 @@ int zmod_conflicts(const ZmodList *list, const ZGameModding *modding,
     /* Every key, with the mods that hold it, lowest first, and its place in the layout. */
     std::map<std::string, std::vector<int>> holders;
     std::map<std::string, std::string> places;
+    std::map<std::string, std::map<int, std::string>> sources; /* of the text tables, by mod */
     for (size_t i = 0; i < list->mods.size(); i++) {
         if (!list->mods[i].valid)
             continue;
@@ -743,12 +744,14 @@ int zmod_conflicts(const ZmodList *list, const ZGameModding *modding,
             if (mods.empty() || mods.back() != static_cast<int>(i))
                 mods.push_back(static_cast<int>(i));
             places.emplace(f.path, f.place);
+            if (zmod_is_text_table(f.path.c_str()))
+                sources[f.path][static_cast<int>(i)] = f.source;
         }
     }
     int count = 0;
-    auto report = [&](int kind, const std::string &path, int winner, int loser) {
+    auto report = [&](int kind, const std::string &path, int winner, int loser, const char *id = nullptr) {
         const std::string &place = places[path];
-        ZmodConflict c = {kind, place.c_str(), path.c_str(), winner, loser};
+        ZmodConflict c = {kind, place.c_str(), path.c_str(), id, winner, loser};
         if (conflict)
             conflict(user, &c);
         count++;
@@ -756,6 +759,33 @@ int zmod_conflicts(const ZmodList *list, const ZGameModding *modding,
     for (const auto &entry : holders) {
         const std::string &path = entry.first;
         const std::vector<int> &mods = entry.second;
+        if (zmod_is_text_table(path.c_str())) {
+            /* A table conflicts by its rows: each id that two mods change. */
+            if (mods.size() < 2)
+                continue;
+            std::map<std::string, std::vector<int>> changers;
+            for (int m : mods) {
+                std::vector<uint8_t> data;
+                if (!read_mod_file(list->mods[static_cast<size_t>(m)], sources[path][m], data))
+                    continue;
+                struct Rows {
+                    std::map<std::string, std::vector<int>> *changers;
+                    int mod;
+                } rows = {&changers, m};
+                zmod_text_parse(
+                    data.data(), data.size(),
+                    [](void *user, const ZmodTextRow *r) {
+                        Rows &rows = *static_cast<Rows *>(user);
+                        if (std::strcmp(r->text, r->original) != 0)
+                            (*rows.changers)[r->id].push_back(rows.mod);
+                    },
+                    &rows, nullptr, 0);
+            }
+            for (const auto &row : changers)
+                for (size_t k = 0; k + 1 < row.second.size(); k++)
+                    report(ZMOD_CONFLICT_TEXT, path, row.second.back(), row.second[k], row.first.c_str());
+            continue;
+        }
         std::string container;
         int member = 0;
         const bool is_member = member_of(path, modding, container, member);
@@ -801,6 +831,8 @@ ZfsSystem *open_view(const ZmodLayerJob &job) {
     for (const auto &pack : game_packs(job))
         zfs_mount_pack(view, pack.second.c_str(), 0, nullptr);
     zfs_set_disc(view, ZFS_DISC_ALL);
+    if (job.project_pack)
+        zfs_mount_pack(view, job.project_pack, -1, nullptr);
     for (size_t i = 0; i < job.mods->mods.size(); i++)
         if (job.mods->mods[i].valid)
             mount_mod(view, job.mods->mods[i], ZFS_OVERRIDE_PRIORITY + static_cast<int>(i), nullptr);
@@ -816,7 +848,7 @@ bool view_has(ZfsSystem *view, const std::string &path) {
 /* What a file of a mod is to the layer. */
 /* A picture of a twin (<path>.edit\NN.png) and a movie's form (<path>.edit\movie.mkv) are read by the
  * game while it runs, by their paths: the layer holds nothing for them. */
-enum class Role { Whole, Member, Form, Image, Movie };
+enum class Role { Whole, Member, Form, Image, Movie, Text, Glyphs };
 
 struct Classified {
     Role role = Role::Whole;
@@ -882,7 +914,10 @@ int plan_layer(const ZmodLayerJob &job, ZfsSystem *view, LayerPlan &plan) {
                   "format = \"zohar mod layer\"\nlayer_version = %u\ngame = \"%s\"\nmodding_version = %u\n",
                   kLayerFormat, job.game->id, modding->version);
     plan.identity_text = text;
-    for (const auto &pack : game_packs(job)) {
+    std::vector<std::pair<std::string, std::string>> packs = game_packs(job);
+    if (job.project_pack)
+        packs.push_back({"project", job.project_pack});
+    for (const auto &pack : packs) {
         int error = 0;
         ZpkPack *p = zpk_open(pack.second.c_str(), &error);
         if (!p)
@@ -905,8 +940,16 @@ int plan_layer(const ZmodLayerJob &job, ZfsSystem *view, LayerPlan &plan) {
         for (ModFile &f : files) {
             if (f.path.empty())
                 continue;
-            const Classified c = classify(view, modding, f.path);
+            Classified c;
+            if (zmod_is_text_table(f.path.c_str()))
+                c.role = Role::Text;
+            else if (f.path.rfind(ZMOD_GLYPHS_PREFIX, 0) == 0)
+                c.role = Role::Glyphs;
+            else
+                c = classify(view, modding, f.path);
             const bool relevant = c.role == Role::Member || (c.role == Role::Form && modding->import_forms) ||
+                                  (c.role == Role::Text && modding->text_import) ||
+                                  (c.role == Role::Glyphs && modding->glyph_patch) ||
                                   (c.role == Role::Whole &&
                                    (modding->is_container(f.path.c_str()) || modding->feeds_twins(f.path.c_str())));
             if (!relevant)
@@ -1049,6 +1092,8 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
     std::map<std::string, int> whole;
     std::map<std::string, std::map<int, Replacement>> members;
     std::map<std::string, std::map<std::string, std::pair<int, std::string>>> forms; /* path: name to mod, file */
+    std::vector<std::pair<int, const ModFile *>> texts;                             /* text tables, lowest mod first */
+    std::map<std::string, std::pair<int, std::string>> glyph_files; /* name below text\glyphs\: mod, file */
     std::set<std::string> changed;
     for (size_t i = 0; i < plan.files.size(); i++) {
         for (const auto &entry : plan.files[i]) {
@@ -1061,6 +1106,10 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
                 members[c.target][c.member] = r;
             } else if (c.role == Role::Form) {
                 forms[c.target][c.name] = {static_cast<int>(i), f.source};
+            } else if (c.role == Role::Text) {
+                texts.push_back({static_cast<int>(i), &f});
+            } else if (c.role == Role::Glyphs) {
+                glyph_files[f.path.substr(std::strlen(ZMOD_GLYPHS_PREFIX))] = {static_cast<int>(i), f.source};
             } else if (c.role == Role::Whole) {
                 whole[f.path] = static_cast<int>(i);
                 if (modding->feeds_twins(f.path.c_str()))
@@ -1147,6 +1196,180 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
         }
     }
     job.forms = forms.size();
+
+    /* The text tables: the rows of every mod that change a text, the highest mod's for each id,
+     * rewrite the game's files through the game's hook. */
+    if (!texts.empty() && modding->text_import) {
+        struct Origin {
+            int mod;
+            std::string place;
+            int line;
+        };
+        struct Merged {
+            std::string text;
+            Origin origin;
+        };
+        std::map<std::string, std::map<std::string, Merged>> rows; /* table, id */
+        for (const auto &t : texts) {
+            if (stopped())
+                return Z_ERROR_BUSY;
+            const ModFile &f = *t.second;
+            std::vector<uint8_t> data;
+            const std::string place = job.mods->mods[static_cast<size_t>(t.first)].manifest.id + std::string(": ") +
+                                      (f.place.empty() ? f.path : f.place);
+            if (!read_mod_file(job.mods->mods[static_cast<size_t>(t.first)], f.source, data)) {
+                note(place + " is left out: it cannot be read");
+                continue;
+            }
+            std::string table = f.path.substr(std::strlen(ZMOD_TEXT_PREFIX));
+            std::replace(table.begin(), table.end(), '\\', '/');
+            struct Reading {
+                std::map<std::string, Merged> *rows;
+                Origin origin;
+            } reading = {&rows[table], {t.first, place, 0}};
+            char error[512] = "";
+            if (zmod_text_parse(
+                    data.data(), data.size(),
+                    [](void *user, const ZmodTextRow *r) {
+                        Reading &reading = *static_cast<Reading *>(user);
+                        if (std::strcmp(r->text, r->original) == 0)
+                            return;
+                        Merged m = {r->text, reading.origin};
+                        m.origin.line = r->line;
+                        (*reading.rows)[r->id] = m;
+                    },
+                    &reading, error, sizeof(error)) < 0)
+                note(place + " is left out: " + error);
+        }
+        std::vector<ZGameTextRow> list;
+        std::vector<const Origin *> origins;
+        for (const auto &table : rows)
+            for (const auto &row : table.second) {
+                list.push_back({table.first.c_str(), row.first.c_str(), nullptr, row.second.text.c_str(), nullptr});
+                origins.push_back(&row.second.origin);
+            }
+        job.texts = list.size();
+        struct Results {
+            std::vector<std::pair<std::string, std::vector<uint8_t>>> files;
+            std::vector<std::string> problems;
+            const std::vector<const Origin *> *origins;
+        } results;
+        results.origins = &origins;
+        char error[1024] = "";
+        progress("text", "", 0, list.size());
+        const int r = list.empty() ? Z_OK
+                                   : modding->text_import(
+                                         view, list.data(), static_cast<int>(list.size()),
+                                         [](void *user, const char *key, const void *data, size_t size) {
+                                             const uint8_t *p = static_cast<const uint8_t *>(data);
+                                             static_cast<Results *>(user)->files.push_back(
+                                                 {key, std::vector<uint8_t>(p, p + size)});
+                                         },
+                                         [](void *user, int row, const char *text) {
+                                             Results &results = *static_cast<Results *>(user);
+                                             if (row < 0 || static_cast<size_t>(row) >= results.origins->size())
+                                                 return;
+                                             const Origin &o = *(*results.origins)[static_cast<size_t>(row)];
+                                             results.problems.push_back(o.place + " line " + std::to_string(o.line) +
+                                                                        " is left out: " + text);
+                                         },
+                                         &results, error, sizeof(error));
+        for (const std::string &p : results.problems)
+            note(p);
+        if (r != Z_OK) {
+            note(std::string("the text tables of the mods are left out: ") + error);
+        } else {
+            job.text_files = results.files.size();
+            for (auto &f : results.files) {
+                if (modding->feeds_twins(f.first.c_str()) || modding->is_container(f.first.c_str()))
+                    changed.insert(f.first);
+                imported_whole.push_back(std::move(f));
+            }
+        }
+    }
+
+    /* The glyph patches: each patch of text\glyphs\ (the highest mod's of each name), in the order of
+     * their names, with the pictures beside it, drawn into the font as the patches before it left it. */
+    std::vector<std::string> glyph_folders;
+    if (!glyph_files.empty() && modding->glyph_patch) {
+        const std::string folder = path + ".glyphs";
+        std::error_code ec;
+        fs::remove_all(folder, ec);
+        fs::create_directories(folder, ec);
+        glyph_folders.push_back(folder);
+        bool ok = !ec;
+        for (const auto &g : glyph_files) {
+            std::vector<uint8_t> data;
+            fs::path target = fs::path(folder);
+            std::string name = g.first;
+            std::replace(name.begin(), name.end(), '\\', '/');
+            target /= fs::path(name);
+            fs::create_directories(target.parent_path(), ec);
+            if (!read_mod_file(job.mods->mods[static_cast<size_t>(g.second.first)], g.second.second, data)) {
+                note(g.second.second + " is left out: it cannot be read");
+                continue;
+            }
+            FILE *out = ok ? std::fopen(target.string().c_str(), "wb") : nullptr;
+            ok = out && (data.empty() || std::fwrite(data.data(), 1, data.size(), out) == data.size());
+            if (out)
+                std::fclose(out);
+        }
+        if (!ok)
+            note("the glyph patches of the mods are left out: cannot write " + folder);
+        std::map<std::string, std::vector<uint8_t>> fonts;
+        int patch_number = 0;
+        for (const auto &g : glyph_files) {
+            if (!ok)
+                break;
+            std::string name = g.first;
+            if (lower_text(name).size() < 4 || lower_text(name).compare(name.size() - 4, 4, ".txt") != 0 ||
+                name.find('\\') != std::string::npos)
+                continue;
+            struct Drawn {
+                std::vector<std::pair<std::string, std::vector<uint8_t>>> files;
+            } drawn;
+            char error[1024] = "";
+            const std::string patch = (fs::path(folder) / name).string();
+            const int r = modding->glyph_patch(
+                view, patch.c_str(),
+                [](void *user, const char *key, const void *data, size_t size) {
+                    const uint8_t *p = static_cast<const uint8_t *>(data);
+                    static_cast<Drawn *>(user)->files.push_back({key, std::vector<uint8_t>(p, p + size)});
+                },
+                nullptr, &drawn, error, sizeof(error));
+            if (r != Z_OK) {
+                note(std::string(ZMOD_GLYPHS_PREFIX) + name + " is left out: " + error);
+                continue;
+            }
+            job.glyph_patches++;
+            std::vector<std::pair<std::string, std::vector<uint8_t>>> font_files;
+            for (auto &e : drawn.files) {
+                if (e.first.rfind("twin:", 0) == 0 ||
+                    (e.first.size() == 32 && e.first.find_first_not_of("0123456789abcdef") == std::string::npos)) {
+                    /* The twin and its path entry: the patch's own, the last patch of a font wins. */
+                    bool replaced = false;
+                    for (auto &w : written)
+                        if (w.first == e.first) {
+                            w.second = e.second;
+                            replaced = true;
+                        }
+                    if (!replaced)
+                        written.push_back(e);
+                    imported_keys.insert(e.first);
+                } else {
+                    fonts[e.first] = e.second;
+                    font_files.push_back(e);
+                }
+            }
+            /* The font goes above for the next patch. */
+            const std::string pack = folder + "." + std::to_string(patch_number++) + ".zpk";
+            glyph_folders.push_back(pack);
+            if (write_pack(pack, job.identity, font_files) == Z_OK)
+                zfs_mount_pack(view, pack.c_str(), ZMOD_LAYER_PRIORITY + 500 + patch_number, nullptr);
+        }
+        for (auto &font : fonts)
+            imported_whole.push_back({font.first, std::move(font.second)});
+    }
 
     /* The imported whole files go above the mods for what follows. */
     const std::string above_path = path + ".above.part";
@@ -1317,6 +1540,10 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
         }
     }
     zfs_destroy(view);
+    for (const std::string &g : glyph_folders) {
+        std::error_code ec;
+        fs::remove_all(g, ec);
+    }
     remove_quietly(above_path);
     remove_quietly(containers_path);
     remove_quietly(twins_path);

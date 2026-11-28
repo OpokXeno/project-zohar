@@ -24,6 +24,7 @@ add_library(zohar_base STATIC
     services/fs/zpk.cpp
     services/fs/zfs.cpp
     services/mod/zmod.cpp
+    services/mod/zmod_text.cpp
     services/input/zi.cpp
     services/save/zsv.cpp
     services/save/zsv_card.cpp

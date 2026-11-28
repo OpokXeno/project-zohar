@@ -906,6 +906,8 @@ void draw_mod_text(const ZmodInfo &mod, bool usable) {
 
 /* The text of a conflict: what both mods change and which one wins. */
 std::string mods_conflict_text(const ModsConflictRow &c) {
+    if (c.kind == ZMOD_CONFLICT_TEXT)
+        return ui_format("launcher.mods.conflict.text", {c.id, c.path, c.winner, c.loser});
     const char *key = c.kind == ZMOD_CONFLICT_MEMBER           ? "launcher.mods.conflict.member"
                       : c.kind == ZMOD_CONFLICT_IMAGE          ? "launcher.mods.conflict.image"
                       : c.kind == ZMOD_CONFLICT_FILE_AND_MEMBER ? "launcher.mods.conflict.file_and_member"

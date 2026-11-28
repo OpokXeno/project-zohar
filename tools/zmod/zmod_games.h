@@ -5,7 +5,11 @@
 
 #include "zohar/zgame.h"
 
+ZOHAR_EXTERN_C_BEGIN
+
 /* Sets *games to the list and returns its length. */
 int zmod_project_games(const ZGameModule *const **games);
+
+ZOHAR_EXTERN_C_END
 
 #endif

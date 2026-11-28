@@ -17,9 +17,9 @@
  * None of the readers expands a packed member, so members are stored as they are. Member n is the
  * n-th of the file in that order, from 0. */
 #include "x2_convert.h"
-#include "x2_script_forms.h"
 #include "x2_sound_forms.h"
 #include "x2_model_forms.h"
+#include "x2_text_forms.h"
 
 #include "engine/zgc_container.h"
 #include "engine/zgc_glyph_patch.h"
@@ -207,16 +207,14 @@ int hook_glyph_patch(ZfsSystem *files, const char *patch_path,
     return Z_OK;
 }
 
-/* The editable forms: the script images and message libraries as listings (x2_script_forms.h), sound (x2_sound_forms.h),
- * the models as glTF (x2_model_forms.h) and the movies as Matroska (x2_movie_form.cpp), which the game plays itself and
- * so are never imported. A container's models are the forms of its members. */
+/* The editable forms: sound (x2_sound_forms.h), the models as glTF (x2_model_forms.h) and the movies as Matroska
+ * (x2_movie_form.cpp), which the game plays itself and so are never imported. A container's models are the forms of
+ * its members. The text of the libraries and captions is no form of a file: it is a text table (x2_text_forms.h). */
 int hook_export_forms(ZfsSystem *files, const char *path, const void *data, size_t size,
                       void (*form)(void *user, const char *name, const void *data, size_t size), void *user,
                       char *error, size_t error_size) {
     if (!path || !form)
         return Z_ERROR_INVALID_ARGUMENT;
-    if ((is_script_image(data, size) || is_message_library(data, size)))
-        return script_export_forms(files, path, data, size, form, user, error, error_size);
     std::string why;
     const int movie = export_movie_form(files, path, data, size, form, user, why);
     if (movie != 0) {
@@ -253,8 +251,6 @@ int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size
                       char *error, size_t error_size) {
     if (!path || count < 0 || (count > 0 && !forms) || !replace)
         return Z_ERROR_INVALID_ARGUMENT;
-    if ((is_script_image(data, size) || is_message_library(data, size)))
-        return script_import_forms(files, path, data, size, forms, count, replace, user, error, error_size);
     /* A movie's form is played by the game itself: the import only checks that it plays. */
     {
         std::string why;
@@ -298,26 +294,12 @@ int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size
     return result;
 }
 
-/* The strings of the message libraries, one per entry (x2_script_forms.h). */
-int hook_script_strings(const char *path, const void *data, size_t size,
-                        void (*string)(void *user, const ZGameScriptString *s), void *user, char *error,
-                        size_t error_size) {
-    return script_strings(path, data, size, string, user, error, error_size);
-}
-
-int hook_script_replace(const char *path, const void *data, size_t size, const char *scope, int number,
-                        const void *text, size_t text_size, const uint32_t *expect_hash,
-                        void (*out)(void *user, const void *data, size_t size), void (*)(void *user, const char *text),
-                        void *user, char *error, size_t error_size) {
-    return script_replace(path, data, size, scope, number, text, text_size, expect_hash, out, user, error, error_size);
-}
-
 } // namespace
 
 } // namespace x2
 
 extern "C" const ZGameModding x2_game_modding = {
-    2,
+    3,
     x2::hook_is_container,
     x2::hook_split,
     x2::hook_join,
@@ -325,7 +307,7 @@ extern "C" const ZGameModding x2_game_modding = {
     x2::hook_build_twins,
     x2::hook_export_forms,
     x2::hook_import_forms,
-    x2::hook_script_strings,
-    x2::hook_script_replace,
+    x2::text_export,
+    x2::text_import,
     x2::hook_glyph_patch,
 };
