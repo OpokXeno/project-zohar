@@ -1,5 +1,6 @@
-/* The mod module (zmod.h) on mods made here: manifests, discovery in a mods folder, the active list
- * and its order, the files of a mod, conflicts, mounting, and the generated layer with a game whose
+/* The mod module (zmod.h) on mods made here: the layout of a mod folder both ways, manifests,
+ * discovery in a mods folder, the active list and its order, the files of a mod, conflicts, mounting
+ * of folders and packs, and the generated layer with a game whose
  * hooks are simple enough to check by hand: a container of 4-byte members and a twin that is the
  * hash of its file. */
 #include "zohar/zmod.h"
@@ -129,24 +130,47 @@ void add_line(void *user, const char *text) {
     static_cast<Lines *>(user)->lines.push_back(text);
 }
 
+/* The conflicts, their path and key kept: the strings live only during the call. */
 struct Conflicts {
     std::vector<ZmodConflict> list;
-    std::vector<std::string> paths;
+    std::vector<std::string> paths, keys;
 };
 
 void add_conflict(void *user, const ZmodConflict *c) {
     Conflicts &all = *static_cast<Conflicts *>(user);
     all.list.push_back(*c);
     all.paths.push_back(c->path);
+    all.keys.push_back(c->key);
 }
 
 struct Files {
-    std::vector<std::string> paths;
+    std::vector<std::string> keys, places;
 };
 
-void add_file(void *user, const char *path, uint64_t size) {
+void add_file(void *user, const char *key, const char *place, uint64_t size) {
     (void)size;
-    static_cast<Files *>(user)->paths.push_back(path);
+    static_cast<Files *>(user)->keys.push_back(key);
+    static_cast<Files *>(user)->places.push_back(place);
+}
+
+void add_packed(void *user, const char *path, const char *key) {
+    static_cast<Lines *>(user)->lines.push_back(std::string(path) + " " + (key ? key : "-"));
+}
+
+std::string key_of(const char *path, int *kind = nullptr) {
+    char key[512];
+    const int found = zmod_key_of_path(path, key, sizeof(key));
+    if (kind)
+        *kind = found;
+    return key;
+}
+
+std::string place_of(const char *key, int kind = 0, int *found = nullptr) {
+    char place[512];
+    const int k = zmod_path_of_key(key, kind, place, sizeof(place));
+    if (found)
+        *found = k;
+    return place;
 }
 
 } // namespace
@@ -156,6 +180,85 @@ int main(int argc, char **argv) {
     std::error_code ec;
     fs::remove_all(root, ec);
     fs::create_directories(root, ec);
+
+    /* ---- The layout of a mod folder, both ways ---- */
+    {
+        struct Case {
+            const char *place, *key;
+            int kind;
+        };
+        const Case cases[] = {
+            {"textures/data/chara/kosmos.xtx/03.png", "data\\chara\\kosmos.xtx.edit\\03.png", ZMOD_KIND_TEXTURES},
+            {"textures/data/scene/ST0210.a#2/01.png", "data\\scene\\ST0210.a#2.edit\\01.png", ZMOD_KIND_TEXTURES},
+            {"textures/data/chara/kosmos.lex#set/00.png", "data\\chara\\kosmos.lex#set.edit\\00.png",
+             ZMOD_KIND_TEXTURES},
+            {"textures/data/effect/e01.bin@2048/00.png", "data\\effect\\e01.bin@2048.edit\\00.png", ZMOD_KIND_TEXTURES},
+            {"textures/font0.us/00.png", "font0.us.edit\\00.png", ZMOD_KIND_TEXTURES},
+            {"models/data/char/pc/shion.lex/model.gltf", "data\\char\\pc\\shion.lex.edit\\model.gltf",
+             ZMOD_KIND_MODELS},
+            {"models/data/scene/cf2030.a#7/model@1024.bin", "data\\scene\\cf2030.a#7.edit\\model@1024.bin",
+             ZMOD_KIND_MODELS},
+            {"models/data/char/pc/shion.lex/model.glb", "data\\char\\pc\\shion.lex.edit\\model.glb", ZMOD_KIND_MODELS},
+            {"sounds/data/sound/sed/BOSS004C.SWD/00.wav", "data\\sound\\sed\\BOSS004C.SWD.edit\\00.wav",
+             ZMOD_KIND_SOUNDS},
+            {"sounds/sound/bgm.hd/bank1/07.wav", "sound\\bgm.hd.edit\\bank1\\07.wav", ZMOD_KIND_SOUNDS},
+            {"movies/data/movie/mpeg2/1004_1.pss/movie.mkv", "data\\movie\\mpeg2\\1004_1.pss.edit\\movie.mkv",
+             ZMOD_KIND_MOVIES},
+            {"text/ov01.en.txt", "text\\ov01.en.txt", ZMOD_KIND_TEXT},
+            {"text/scenes/ST0210.csv", "text\\scenes\\ST0210.csv", ZMOD_KIND_TEXT},
+            {"files/data/scene/ST0210.evt", "data\\scene\\ST0210.evt", ZMOD_KIND_FILES},
+            {"files/data/scene/ST0210.a#3", "data\\scene\\ST0210.a#3", ZMOD_KIND_FILES},
+            {"files/cf/cf0010.txt", "cf\\cf0010.txt", ZMOD_KIND_FILES},
+            {"files/twin/data/font1.tex", "twin:data\\font1.tex", ZMOD_KIND_FILES},
+            {"files/0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef", ZMOD_KIND_FILES},
+            /* A form whose name says no kind lies below files/ with its forms folder. */
+            {"files/data/base.evt.edit/xeno/Enepc.txt", "data\\base.evt.edit\\xeno\\Enepc.txt", ZMOD_KIND_FILES},
+        };
+        for (const Case &k : cases) {
+            int kind = 0;
+            ZTEST_CHECK_STR(key_of(k.place, &kind).c_str(), k.key);
+            ZTEST_CHECK_EQ(kind, k.kind);
+            ZTEST_CHECK_STR(place_of(k.key, 0, &kind).c_str(), k.place);
+            ZTEST_CHECK_EQ(kind, k.kind);
+        }
+        /* '\\' between the parts of a place works as '/'. */
+        ZTEST_CHECK_STR(key_of("textures\\data\\x.xtx\\00.png").c_str(), "data\\x.xtx.edit\\00.png");
+        /* index.txt goes with the files beside it. */
+        int kind = 0;
+        ZTEST_CHECK_STR(key_of("sounds/data/a.swd/index.txt", &kind).c_str(), "data\\a.swd.edit\\index.txt");
+        ZTEST_CHECK_EQ(kind, ZMOD_KIND_SOUNDS);
+        ZTEST_CHECK_STR(key_of("textures/data/a.swd/index.txt", &kind).c_str(), "data\\a.swd.edit\\index.txt");
+        ZTEST_CHECK_EQ(kind, ZMOD_KIND_TEXTURES);
+        ZTEST_CHECK_STR(place_of("data\\a.swd.edit\\index.txt", ZMOD_KIND_SOUNDS).c_str(),
+                        "sounds/data/a.swd/index.txt");
+        ZTEST_CHECK_STR(place_of("data\\a.swd.edit\\index.txt").c_str(), "textures/data/a.swd/index.txt");
+        /* No file of the layout: outside the kind folders, a key at another kind's place, a form
+         * without a game path or without a name, a climb out of the folder. */
+        const char *none[] = {"data/scene/ST0210.evt",
+                              "mod.toml",
+                              "textures/data/x.xtx/model.gltf",
+                              "models/data/x.lex/00.png",
+                              "files/data/x.xtx.edit/03.png",
+                              "textures/data/x/00.png",
+                              "textures/data/x.xtx",
+                              "files",
+                              "files/../x.bin",
+                              "Textures/data/x.xtx/00.png",
+                              "files/text/ov01.en.txt",
+                              "textures//data/x.xtx/00.png"};
+        for (const char *path : none) {
+            ZTEST_CHECK_STR(key_of(path, &kind).c_str(), "");
+            ZTEST_CHECK_EQ(kind, ZMOD_KIND_NONE);
+        }
+        /* A form of an owner whose folders hold a '.' has no place of its kind: it lies below files/. */
+        ZTEST_CHECK_STR(place_of("a.b\\x.xtx.edit\\00.png").c_str(), "files/a.b/x.xtx.edit/00.png");
+        ZTEST_CHECK_STR(key_of("files/a.b/x.xtx.edit/00.png").c_str(), "a.b\\x.xtx.edit\\00.png");
+        ZTEST_CHECK_STR(zmod_kind_folder(ZMOD_KIND_TEXTURES), "textures");
+        ZTEST_CHECK(zmod_kind_folder(ZMOD_KIND_NONE) == nullptr);
+        ZTEST_CHECK_EQ(zmod_form_kind("bank0/03.WAV"), ZMOD_KIND_SOUNDS);
+        ZTEST_CHECK_EQ(zmod_form_kind("index.txt"), ZMOD_KIND_NONE);
+        ZTEST_CHECK_EQ(zmod_form_kind("ST2510.txt"), ZMOD_KIND_FILES);
+    }
 
     /* ---- Manifests ---- */
     {
@@ -189,11 +292,14 @@ int main(int argc, char **argv) {
     /* ---- Discovery and the active list ---- */
     const fs::path mods = root / "mods" / "t1";
     write_file(mods / "a" / "mod.toml", manifest("a", "t1"));
-    write_file(mods / "a" / "data" / "pic.xtx", "AAAA");
-    write_file(mods / "a" / "data" / "box.bin#1", "a111");
-    write_file(mods / "a" / "data" / "box.bin.edit" / "03.png", "png a");
-    write_file(mods / "a" / "data" / "pic.xtx.edit" / "00.png", "png pic a");
-    write_file(mods / "a" / "data" / "plain.txt", "plain a");
+    write_file(mods / "a" / "files" / "data" / "pic.xtx", "AAAA");
+    write_file(mods / "a" / "files" / "data" / "box.bin#1", "a111");
+    write_file(mods / "a" / "textures" / "data" / "box.bin#1" / "03.png", "png a");
+    write_file(mods / "a" / "textures" / "data" / "pic.xtx" / "00.png", "png pic a");
+    write_file(mods / "a" / "textures" / "data" / "pic.xtx" / "index.txt", "00.png 4 x 4");
+    write_file(mods / "a" / "files" / "data" / "plain.txt", "plain a");
+    write_file(mods / "a" / "text" / "ov01.en.txt", "a table");
+    write_file(mods / "a" / "data" / "stray.bin", "outside the kind folders");
     write_file(mods / "b" / "mod.toml", manifest("b", "x2"));
     write_file(mods / "e" / "data" / "x.txt", "no manifest");
     write_file(mods / "notes.txt", "not a mod");
@@ -202,11 +308,12 @@ int main(int argc, char **argv) {
               {{"mod.toml", manifest("c", "t1")},
                {"data\\box.bin#1", "c111"},
                {"data\\box.bin#2", "c222"},
-               {"data\\box.bin.edit\\03.png", "png c"},
+               {"data\\box.bin#1.edit\\03.png", "png c"},
+               {"data\\box.bin#1.edit\\index.txt", "00.png 4 x 4"},
                {"data\\plain.txt", "plain c"}});
     write_file(mods / "d" / "mod.toml", manifest("d", "t1"));
-    write_file(mods / "d" / "data" / "box.bin", "DDDDDDDDDDDDDDDD");
-    write_file(mods / "d" / "twin" / "data" / "pic.xtx", "a path entry");
+    write_file(mods / "d" / "files" / "data" / "box.bin", "DDDDDDDDDDDDDDDD");
+    write_file(mods / "d" / "files" / "twin" / "data" / "pic.xtx", "a path entry");
 
     ZmodList *found = zmod_list_create();
     ZTEST_CHECK_EQ(zmod_discover(found, mods.string().c_str(), "t1"), 5); /* a, b, c.zpk, d, e */
@@ -227,14 +334,24 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(zmod_list_at(active, 2)->manifest.id, "c");
     ZTEST_CHECK_EQ(problems.lines.size(), 3); /* missing, b not valid, a twice */
 
-    /* ---- The files of a mod, by game path ---- */
+    /* ---- The files of a mod, by key and place ---- */
     {
         Files files;
         ZTEST_CHECK_EQ(zmod_files(zmod_list_at(active, 0), add_file, &files), 2);
-        ZTEST_CHECK(files.paths.size() == 2 && files.paths[0] == "data\\box.bin" &&
-                    files.paths[1] == "twin:data\\pic.xtx");
+        ZTEST_CHECK(files.keys.size() == 2 && files.keys[0] == "data\\box.bin" &&
+                    files.keys[1] == "twin:data\\pic.xtx");
+        ZTEST_CHECK(files.places.size() == 2 && files.places[0] == "files/data/box.bin" &&
+                    files.places[1] == "files/twin/data/pic.xtx");
+        Files a;
+        ZTEST_CHECK_EQ(zmod_files(zmod_list_at(active, 1), add_file, &a), 8);
+        ZTEST_CHECK(a.keys[0].empty() && a.places[0] == "data/stray.bin"); /* no file of the layout */
         Files packed;
-        ZTEST_CHECK_EQ(zmod_files(zmod_list_at(active, 2), add_file, &packed), 4); /* mod.toml left out */
+        ZTEST_CHECK_EQ(zmod_files(zmod_list_at(active, 2), add_file, &packed), 5); /* mod.toml left out */
+        /* The place of a pack's index.txt is its folder's kind. */
+        bool index = false;
+        for (const std::string &p : packed.places)
+            index = index || p == "textures/data/box.bin#1/index.txt";
+        ZTEST_CHECK(index);
     }
 
     /* ---- Conflicts ---- */
@@ -249,12 +366,20 @@ int main(int argc, char **argv) {
             whole += k.kind == ZMOD_CONFLICT_FILE_AND_MEMBER;
         }
         ZTEST_CHECK_EQ(members, 1); /* box.bin#1 in a and c: c wins */
-        ZTEST_CHECK_EQ(images, 1);
-        ZTEST_CHECK_EQ(files, 1); /* plain.txt */
-        ZTEST_CHECK_EQ(whole, 3); /* d's whole box.bin under a's #1 and c's #1 and #2 */
-        for (const ZmodConflict &k : c.list) {
-            if (k.kind == ZMOD_CONFLICT_MEMBER)
+        ZTEST_CHECK_EQ(images, 1);  /* the index.txt of the same folder is none */
+        ZTEST_CHECK_EQ(files, 1);   /* plain.txt */
+        ZTEST_CHECK_EQ(whole, 3);   /* d's whole box.bin under a's #1 and c's #1 and #2 */
+        for (size_t i = 0; i < c.list.size(); i++) {
+            const ZmodConflict &k = c.list[i];
+            if (k.kind == ZMOD_CONFLICT_MEMBER) {
                 ZTEST_CHECK(k.winner == 2 && k.loser == 1);
+                ZTEST_CHECK_STR(c.paths[i].c_str(), "files/data/box.bin#1");
+                ZTEST_CHECK_STR(c.keys[i].c_str(), "data\\box.bin#1");
+            }
+            if (k.kind == ZMOD_CONFLICT_IMAGE) {
+                ZTEST_CHECK_STR(c.paths[i].c_str(), "textures/data/box.bin#1/03.png");
+                ZTEST_CHECK_STR(c.keys[i].c_str(), "data\\box.bin#1.edit\\03.png");
+            }
             if (k.kind == ZMOD_CONFLICT_FILE_AND_MEMBER)
                 ZTEST_CHECK(k.loser == 0); /* the members are above the whole file */
         }
@@ -271,11 +396,47 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(zmod_mount(files, active, zlog_channel("test")), 3);
         ZTEST_CHECK(read_entry(files, "data\\plain.txt") == "plain c");
         ZTEST_CHECK(read_entry(files, "data\\box.bin") == "DDDDDDDDDDDDDDDD");
-        ZTEST_CHECK(read_entry(files, "data\\box.bin.edit\\03.png") == "png c");
-        /* A file and the folder of its forms lie side by side in one mod. */
+        ZTEST_CHECK(read_entry(files, "data\\box.bin#1.edit\\03.png") == "png c");
+        /* The places of a folder are read by their keys. */
         ZTEST_CHECK(read_entry(files, "data\\pic.xtx") == "AAAA");
         ZTEST_CHECK(read_entry(files, "data\\pic.xtx.edit\\00.png") == "png pic a");
+        ZTEST_CHECK(read_entry(files, "text\\ov01.en.txt") == "a table");
+        ZTEST_CHECK(read_entry(files, "twin:data\\pic.xtx") == "a path entry");
+        ZTEST_CHECK(read_entry(files, "data\\stray.bin") == "<none>");
+        ZTEST_CHECK(read_entry(files, "files\\data\\pic.xtx") == "<none>");
+        ZTEST_CHECK(zfs_has_extension(files, ".png", ZFS_OVERRIDE_PRIORITY));
         zfs_destroy(files);
+    }
+
+    /* ---- A folder packed mounts as the folder: its keys, the stray file left out ---- */
+    {
+        Lines packed;
+        char error[256] = "";
+        const std::string pack = (root / "a.zpk").string();
+        ZTEST_CHECK_EQ(
+            zmod_pack_folder((mods / "a").string().c_str(), pack.c_str(), add_packed, &packed, error, sizeof(error)),
+            8); /* mod.toml and seven files */
+        bool stray = false, picture = false;
+        for (const std::string &line : packed.lines) {
+            stray = stray || line == "data/stray.bin -";
+            picture = picture || line == "textures/data/pic.xtx/00.png data\\pic.xtx.edit\\00.png";
+        }
+        ZTEST_CHECK(stray && picture);
+        ZmodList *one = zmod_list_create();
+        zmod_list_add(one, pack.c_str(), "t1");
+        ZfsSystem *files = zfs_create(1);
+        ZTEST_CHECK_EQ(zmod_mount(files, one, zlog_channel("test")), 1);
+        ZTEST_CHECK(read_entry(files, "data\\pic.xtx.edit\\00.png") == "png pic a");
+        ZTEST_CHECK(read_entry(files, "data\\box.bin#1") == "a111");
+        ZTEST_CHECK(read_entry(files, "data\\stray.bin") == "<none>");
+        Files listed;
+        ZTEST_CHECK_EQ(zmod_files(zmod_list_at(one, 0), add_file, &listed), 7);
+        bool place = false;
+        for (const std::string &p : listed.places)
+            place = place || p == "textures/data/pic.xtx/00.png";
+        ZTEST_CHECK(place);
+        zfs_destroy(files);
+        zmod_list_destroy(one);
     }
 
     /* ---- The generated layer ---- */
@@ -347,7 +508,7 @@ int main(int argc, char **argv) {
 
         /* A changed file of a mod is another layer; the folder keeps four. */
         for (int i = 0; i < 6; i++) {
-            write_file(mods / "a" / "data" / "pic.xtx", "AAA" + std::to_string(i));
+            write_file(mods / "a" / "files" / "data" / "pic.xtx", "AAA" + std::to_string(i));
             ZTEST_CHECK_EQ(prepare(two, job), Z_OK);
             ZTEST_CHECK(job.built);
         }
@@ -360,7 +521,7 @@ int main(int argc, char **argv) {
         /* Mods that change nothing the layer holds need none. */
         ZmodList *plain = zmod_list_create();
         write_file(root / "plain-mod" / "mod.toml", manifest("plain", "t1"));
-        write_file(root / "plain-mod" / "data" / "plain.txt", "other text");
+        write_file(root / "plain-mod" / "files" / "data" / "plain.txt", "other text");
         zmod_list_add(plain, (root / "plain-mod").string().c_str(), "t1");
         ZTEST_CHECK_EQ(prepare(plain, job), Z_OK);
         ZTEST_CHECK(!job.needed);
@@ -368,8 +529,8 @@ int main(int argc, char **argv) {
         /* An editable form: imported into a whole file of the layer and an entry that takes the place of
          * the builder's. */
         write_file(root / "form-mod" / "mod.toml", manifest("form", "t1"));
-        write_file(root / "form-mod" / "data" / "pic.xtx.edit" / "notes.txt", "edit");
-        write_file(root / "form-mod" / "data" / "pic.xtx.edit" / "00.png", "a picture, read at run time");
+        write_file(root / "form-mod" / "files" / "data" / "pic.xtx.edit" / "notes.txt", "edit");
+        write_file(root / "form-mod" / "textures" / "data" / "pic.xtx" / "00.png", "a picture, read at run time");
         ZmodList *form = zmod_list_create();
         zmod_list_add(form, (root / "form-mod").string().c_str(), "t1");
         ZTEST_CHECK_EQ(prepare(form, job), Z_OK);
@@ -385,7 +546,7 @@ int main(int argc, char **argv) {
 
         /* A member past the end of its container is left out with a note. */
         write_file(root / "far-mod" / "mod.toml", manifest("far", "t1"));
-        write_file(root / "far-mod" / "data" / "box.bin#9", "9999");
+        write_file(root / "far-mod" / "files" / "data" / "box.bin#9", "9999");
         ZmodList *far = zmod_list_create();
         zmod_list_add(far, (root / "far-mod").string().c_str(), "t1");
         Lines notes;

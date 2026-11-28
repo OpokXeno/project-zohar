@@ -20,7 +20,7 @@ The render pack and the main pack hold different paths, so their order does not 
 
 A translation is a mod: a folder or a pack with a manifest `mod.toml` (its id, name, version and the game `x1`). It lives in `mods/x1/` of the user folder, and the setting `files.mods.x1` names the active mods by their ids, separated by `,`, the first lowest; `--mod PATH` mounts one more for one run above them. A mod that does not exist, has no sound manifest, is a mod of the other game or is a damaged pack is logged and left out, and the game runs without it. A mounted mod is logged with its number of files. The launcher passes its own `--mod` arguments on to the game it starts. See [Mods](../base/mods.md) for the whole.
 
-In a folder, both `\` and `:` in a game path separate folders. The game path `data\scene\ST0210.evt` is the file `data/scene/ST0210.evt` below the folder, and the twin path entry `twin:data\font1.tex`, the name under which the render pack finds the twin of a font, is the file `twin/data/font1.tex`. Names compare with their exact case. `zpack override <out.zpk> <folder>` packs a folder into one pack, which mounts like the folder.
+A folder holds one folder per kind of file ([the layout of a mod](../base/mods.md#the-layout-of-a-mod)), and each `\` of a game path is a folder on disk. The text table `text\ov01.en.txt` is the file `text/ov01.en.txt` of the folder, the script volume `data\scene\ST0210.evt` the file `files/data/scene/ST0210.evt`, and the twin path entry `twin:data\font1.tex`, the name under which the render pack finds the twin of a font, the file `files/twin/data/font1.tex`. Names compare with their exact case. `zpack override <out.zpk> <folder>` packs a folder into one pack, which mounts like the folder.
 
 ## What a mod can change
 

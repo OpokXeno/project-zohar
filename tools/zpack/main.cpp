@@ -7,10 +7,11 @@
  * game's paths have it (games/x1/text/main.en.txt under the root games/x1 becomes the key
  * text\main.en.txt). The first form writes a pack of the project kind.
  *
- * The second form packs every file below a mod folder (docs/base/mods.md), its mod.toml
- * included, into one pack of the override kind, which the program mounts like the folder
- * (zmod_pack_folder, the same as "zmod pack"). A file below the top folder "twin" is the path entry
- * of a twin: twin/data/font1.tex becomes the key twin:data\font1.tex, as the folder mount reads it. */
+ * The second form packs every file of a mod folder (docs/base/mods.md), its mod.toml included, into
+ * one pack of the override kind, each under its key in the layout of a mod folder (zmod.h), so the
+ * program mounts it like the folder (zmod_pack_folder, the same as "zmod pack"):
+ * textures/data/x.xtx/03.png becomes the key data\x.xtx.edit\03.png, files/twin/data/font1.tex the
+ * key twin:data\font1.tex. */
 #include "zohar/zfs.h"
 #include "zohar/zmod.h"
 
@@ -25,9 +26,12 @@
 
 namespace {
 
-void print_key(void *user, const char *key) {
+void print_key(void *user, const char *path, const char *key) {
     (void)user;
-    std::printf("%s\n", key);
+    if (key)
+        std::printf("%s\n", key);
+    else
+        std::printf("left out, not in the layout of a mod: %s\n", path);
 }
 
 int pack_override(const char *out, const char *folder) {

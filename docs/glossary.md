@@ -310,7 +310,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Missing part**: Something a game asks for by name that the game module cannot give yet, such as a script native without a function, counted by name for the run report. See [Problems, detectors, stand-ins and the run report](base/problems-and-reports.md#stand-ins-and-missing-parts).
 
-**Mod**: A folder or pack with a manifest `mod.toml` that changes a game's files: whole files, members of containers (`<container>#<n>`), pictures of twins (`<path>.edit/NN.png`) and editable forms. The active mods of a game are named in `files.mods.<game id>`, `--mod` adds one for a run, and the program builds a generated layer of recomposed containers and twins above them. See [Mods](base/mods.md), [Running the program](guide/running.md#mods) and [Translations](x1/translations.md#the-mod-mount).
+**Mod**: A folder or pack with a manifest `mod.toml` that changes a game's files: pictures of twins (`textures/<path>/NN.png`), other editable forms (`models/`, `sounds/`, `movies/`), text (`text/`), whole files and members of containers (`files/<path>`, `files/<container>#<n>`). The active mods of a game are named in `files.mods.<game id>`, `--mod` adds one for a run, and the program builds a generated layer of recomposed containers and twins above them. See [Mods](base/mods.md), [Running the program](guide/running.md#mods) and [Translations](x1/translations.md#the-mod-mount).
 
 **Model arena**: The storage buffer on the graphics card that holds the vertex arrays of the model blocks whose vertex stage runs on the card. See [The scene renderer (zr_scene)](base/render-scene.md#what-computed-on-the-card-means).
 

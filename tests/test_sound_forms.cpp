@@ -293,10 +293,13 @@ void write_file(const fs::path &path, const std::vector<uint8_t> &data) {
         .write(reinterpret_cast<const char *>(data.data()), static_cast<std::streamsize>(data.size()));
 }
 
+/* The place of a key ('/' or '\\' between its parts) in a mod folder (zmod.h): sounds/<path>/<name>. */
 fs::path mod_path(const fs::path &mod, const std::string &key) {
     std::string path = key;
-    std::replace(path.begin(), path.end(), '\\', '/');
-    return mod / path;
+    std::replace(path.begin(), path.end(), '/', '\\');
+    char place[1024];
+    zmod_path_of_key(path.c_str(), ZMOD_KIND_SOUNDS, place, sizeof(place));
+    return mod / place;
 }
 
 void write_manifest(const fs::path &mod, const char *id, const char *game) {

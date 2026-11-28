@@ -58,15 +58,15 @@ int main(int argc, char **argv) {
     /* ---- A folder of mods ---- */
     const fs::path folder = root / "mods" / "x1";
     write_file(folder / "low" / "mod.toml", manifest("low", "x1"));
-    write_file(folder / "low" / "data" / "box.bin#1", "aaaa");
-    write_file(folder / "low" / "data" / "plain.txt", "low");
+    write_file(folder / "low" / "files" / "data" / "box.bin#1", "aaaa");
+    write_file(folder / "low" / "files" / "data" / "plain.txt", "low");
     write_file(folder / "high" / "mod.toml", manifest("high", "x1"));
-    write_file(folder / "high" / "data" / "box.bin#1", "bbbb");
-    write_file(folder / "high" / "data" / "plain.txt", "high");
-    write_file(folder / "high" / "data" / "chara" / "k.xtx.edit" / "02.png", "p");
+    write_file(folder / "high" / "files" / "data" / "box.bin#1", "bbbb");
+    write_file(folder / "high" / "files" / "data" / "plain.txt", "high");
+    write_file(folder / "high" / "textures" / "data" / "chara" / "k.xtx" / "02.png", "p");
     write_file(folder / "third" / "mod.toml", manifest("third", "x1"));
-    write_file(folder / "third" / "data" / "chara" / "k.xtx.edit" / "02.png", "q");
-    write_file(folder / "third" / "data" / "box.bin", "whole");
+    write_file(folder / "third" / "textures" / "data" / "chara" / "k.xtx" / "02.png", "q");
+    write_file(folder / "third" / "files" / "data" / "box.bin", "whole");
     write_file(folder / "other" / "mod.toml", manifest("other", "x2"));
     write_file(folder / "broken" / "mod.toml", "id = \"broken\"\n");
     write_file(folder / "nomanifest" / "data" / "x", "x");
@@ -95,7 +95,8 @@ int main(int argc, char **argv) {
     {
         const std::vector<ModsConflictRow> none = mods_conflict_rows(&modding, found, mods_split_ids("low"));
         ZTEST_CHECK(none.empty());
-        const std::vector<ModsConflictRow> rows = mods_conflict_rows(&modding, found, mods_split_ids("low,high,missing,other"));
+        const std::vector<ModsConflictRow> rows =
+            mods_conflict_rows(&modding, found, mods_split_ids("low,high,missing,other"));
         int files = 0, members = 0;
         for (const ModsConflictRow &c : rows) {
             files += c.kind == ZMOD_CONFLICT_FILE;
@@ -107,15 +108,19 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(files, 1);
         ZTEST_CHECK_EQ(members, 1);
         /* The order decides the winner, and a picture two mods replace is a conflict too. */
-        const std::vector<ModsConflictRow> reversed = mods_conflict_rows(&modding, found, mods_split_ids("high,low,third"));
+        const std::vector<ModsConflictRow> reversed =
+            mods_conflict_rows(&modding, found, mods_split_ids("high,low,third"));
         int images = 0, wholes = 0;
         for (const ModsConflictRow &c : reversed) {
             images += c.kind == ZMOD_CONFLICT_IMAGE;
             wholes += c.kind == ZMOD_CONFLICT_FILE_AND_MEMBER;
             if (c.kind == ZMOD_CONFLICT_FILE)
                 ZTEST_CHECK_STR(c.winner.c_str(), "Mod low");
-            if (c.kind == ZMOD_CONFLICT_IMAGE)
+            if (c.kind == ZMOD_CONFLICT_IMAGE) {
                 ZTEST_CHECK_STR(c.winner.c_str(), "Mod third");
+                /* The launcher's line names the picture as a mod folder holds it. */
+                ZTEST_CHECK_STR(c.path.c_str(), "textures/data/chara/k.xtx/02.png");
+            }
         }
         ZTEST_CHECK_EQ(images, 1);
         ZTEST_CHECK_EQ(wholes, 2);

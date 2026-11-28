@@ -51,18 +51,18 @@ that cannot be opened or whose entries do not match their content hashes, is lef
 whole, with a line that gives the reason, and the game runs without it. The file system
 only reads a mod. It never writes into a folder or a pack.
 
-In a folder, a game path is a file path below the folder: '\' separates folders, and so
-does ':'. The game path data\scene\ST0210.evt is the file data/scene/ST0210.evt of the
-folder, and the twin path entry twin:data\font1.tex is the file twin/data/font1.tex. Names
-compare with their exact case.
+A folder holds one folder per kind of file, with the game path inside it, '\' of a game
+path being a folder on disk (docs/base/mods.md, "The layout of a mod"): the text table
+text\ov01.en.txt is the file text/ov01.en.txt of the folder, the whole file
+data\scene\ST0210.evt is files/data/scene/ST0210.evt, and the twin path entry
+twin:data\font1.tex is files/twin/data/font1.tex. Names compare with their exact case.
 
 A folder is packed into one file with
 
   build/dev/tools/zmod pack --game x1 <folder> [<out.zpk>]
 
-which stores every file below the folder under its game path, the top folder "twin"
-becoming the prefix "twin:", and mod.toml as the entry mod.toml. The pack mounts like the
-folder.
+which stores every file of the folder under the game path or entry it stands for, and
+mod.toml as the entry mod.toml. The pack mounts like the folder.
 
 2. Text tables: menus, system messages, battle names
 ----------------------------------------------------

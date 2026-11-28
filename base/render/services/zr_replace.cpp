@@ -176,7 +176,8 @@ std::shared_ptr<const Picture> find(State *s, int width, int height, const uint8
     if (at != s->found.end())
         if (std::shared_ptr<const Picture> kept = at->second.lock())
             return kept;
-    std::shared_ptr<const Picture> picture = load(s->files, name, width, height, zr_image_png_keeps_alpha(rgba, width, height));
+    std::shared_ptr<const Picture> picture =
+        load(s->files, name, width, height, zr_image_png_keeps_alpha(rgba, width, height));
     if (picture)
         s->found[name] = picture;
     else
@@ -185,11 +186,17 @@ std::shared_ptr<const Picture> find(State *s, int width, int height, const uint8
 }
 
 std::filesystem::path twin_folder(const char *path) {
-    std::string relative = path ? path : "";
+    /* The place of a picture in the layout of a mod folder, without the picture's name. */
+    char place[2048];
+    const std::string key = std::string(path ? path : "") + ZMOD_FORMS_SUFFIX "\\00.png";
+    zmod_path_of_key(key.c_str(), ZMOD_KIND_TEXTURES, place, sizeof(place));
+    std::string relative = place;
+    const size_t slash = relative.rfind('/');
+    relative = slash == std::string::npos ? std::string() : relative.substr(0, slash);
     for (char &ch : relative)
-        if (ch == '\\' || ch == ':')
+        if (ch == ':')
             ch = '/';
-    return std::filesystem::path(relative + ZMOD_FORMS_SUFFIX);
+    return std::filesystem::path(relative);
 }
 
 } // namespace zr_replace

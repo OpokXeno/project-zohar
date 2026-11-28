@@ -83,7 +83,7 @@ In the deterministic clock mode of a step run (`ZRT_CLOCK_STEP`) nothing changes
 
 ### Replacement movies
 
-A mod replaces a movie with its editable form, `<path>.edit/movie.mkv` beside the movie's path, in Matroska or WebM ([movies in the base](../base/video.md#replacement-movies)). The module opens the form in the movie's place (`zv_open_movie_file`) when a mod holds one, for every player: the cutscenes, the logos, the scene and battle movies, and the monitors' movies, whose bytes the resource system read into memory and which the module finds by the path the file layer noted for those bytes (`zgs_loaded_path`). Without a form in any mod (`zfs_has_extension` finds no `.mkv` above the game's packs) nothing is looked up. A file of another kind at the movie's own path, which the program stream probe refuses and which lacks the picture stream signature, is a replacement as well.
+A mod replaces a movie with its editable form, `movies/<path>/movie.mkv` in a mod folder (the key `<path>.edit\movie.mkv`), in Matroska or WebM ([movies in the base](../base/video.md#replacement-movies)). The module opens the form in the movie's place (`zv_open_movie_file`) when a mod holds one, for every player: the cutscenes, the logos, the scene and battle movies, and the monitors' movies, whose bytes the resource system read into memory and which the module finds by the path the file layer noted for those bytes (`zgs_loaded_path`). Without a form in any mod (`zfs_has_extension` finds no `.mkv` above the game's packs) nothing is looked up. A file of another kind at the movie's own path, which the program stream probe refuses and which lacks the picture stream signature, is a replacement as well.
 
 A replacement plays as the movie it replaces, with these differences:
 

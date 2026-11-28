@@ -293,7 +293,7 @@ void x1_edits(Files &files, const fs::path &out) {
     fs::remove_all(mod);
     write_file(mod / "mod.toml",
                "id = \"script-forms-test\"\nname = \"Script forms test\"\nversion = \"1\"\ngame = \"x1\"\n");
-    write_file(mod / "data/scene/ST2510.evt.edit" / kX1Class, text);
+    write_file(mod / "files/data/scene/ST2510.evt.edit" / kX1Class, text);
 
     /* Refusals, each with the line of the fault. */
     auto refuse = [&](const std::string &bad, const char *what) {
@@ -394,8 +394,8 @@ void x2_edits(Files &files, const fs::path &out) {
     fs::remove_all(mod);
     write_file(mod / "mod.toml",
                "id = \"script-forms-test\"\nname = \"Script forms test\"\nversion = \"1\"\ngame = \"x2\"\n");
-    write_file(mod / "cf/sc1010.sb.edit/script.txt", listing);
-    write_file(mod / "cf/en/sc1010.sbl.edit/text.txt", text);
+    write_file(mod / "files/cf/sc1010.sb.edit/script.txt", listing);
+    write_file(mod / "files/cf/en/sc1010.sbl.edit/text.txt", text);
 
     /* The strings hooks over the libraries. */
     int strings =

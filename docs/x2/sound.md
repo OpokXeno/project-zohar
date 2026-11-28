@@ -78,7 +78,7 @@ All state of the sound system is guarded by the bank's recursive mutex, and ever
 
 ## Sound as WAV files
 
-The samples of the sample banks and the ADX streams have editable forms, WAV files in the folder `<path>.edit/` beside each file ([Sound as WAV files](../base/sound-forms.md)). The converter library writes and reads them (`games/x2/convert/x2_sound_forms.cpp`), through the modding hooks `export_forms` and `import_forms`.
+The samples of the sample banks and the ADX streams have editable forms, WAV files at `sounds/<path>/` of an extracted tree or a mod ([Sound as WAV files](../base/sound-forms.md)). The converter library writes and reads them (`games/x2/convert/x2_sound_forms.cpp`), through the modding hooks `export_forms` and `import_forms`.
 
 | Game file | Forms |
 | --- | --- |

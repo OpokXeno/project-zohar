@@ -126,7 +126,7 @@ The full-screen movies of Episode II are MPEG-1 system streams in packs of 2 KiB
 
 ## Replacement movies
 
-A mod replaces a movie of a game with its editable form, the file `<path>.edit\movie.mkv` (`ZV_MOVIE_FORM`) beside the movie's own path, in the folder of the path's editable forms ([Mods](mods.md)): `data/movie/mpeg2/1004_1.pss.edit/movie.mkv` in a mod's folder replaces Episode I's `data\movie\mpeg2\1004_1.pss`. The file is Matroska or WebM with any video and sound of the [formats](#formats), at any size and rate. The game plays it itself; nothing is converted back to the game's format, and the generated layer of the mods holds nothing for it.
+A mod replaces a movie of a game with its editable form, the key `<path>.edit\movie.mkv` (`ZV_MOVIE_FORM`), at the place `movies/<path>/movie.mkv` of a mod folder ([the layout of a mod](mods.md#the-layout-of-a-mod)): `movies/data/movie/mpeg2/1004_1.pss/movie.mkv` in a mod's folder replaces Episode I's `data\movie\mpeg2\1004_1.pss`. The file is Matroska or WebM with any video and sound of the [formats](#formats), at any size and rate. The game plays it itself; nothing is converted back to the game's format, and the generated layer of the mods holds nothing for it.
 
 `zv_movie_form(fs, path, out, size)` says whether the movie at `path` plays its form and writes the form's path: it does when a mount at least as high as the one that holds `path` has the form (`zfs_mount_priority`, [Packs and the file system](files.md)). So a mod's form wins over the game's file, and over a whole file at the movie's own path in the same mod: when a mod holds both, the form plays. A whole file at the path in a mod above the form's wins over the form. `zv_open_movie_file(fs, path, &form)` opens what plays. Two mods that hold the form of one movie are a conflict of the mods' files, reported as any other ([Mods](mods.md#conflicts)).
 
@@ -142,7 +142,7 @@ How each game does this is described in the movie pages of [Episode I](../x1/mov
 
 ## The editable form
 
-`zv_export_matroska(job)` writes a movie as Matroska, the form a mod's `movie.mkv` has. The games' modding hooks call it for every movie of their packs (`ZGameModding.export_forms`), which is how `zmod extract` writes `<path>.edit/movie.mkv` beside each movie ([Modding](../guide/modding.md#movies)). A job (`ZvExportJob`) gives:
+`zv_export_matroska(job)` writes a movie as Matroska, the form a mod's `movie.mkv` has. The games' modding hooks call it for every movie of their packs (`ZGameModding.export_forms`), which is how `zmod extract` writes `movies/<path>/movie.mkv` for each movie ([Modding](../guide/modding.md#movies)). A job (`ZvExportJob`) gives:
 
 | Field | Meaning |
 | --- | --- |

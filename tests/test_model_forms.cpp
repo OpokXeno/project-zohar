@@ -143,9 +143,10 @@ void write_file(const fs::path &path, const void *data, size_t size) {
 }
 
 std::string mod_file(const std::string &key) {
-    std::string path = key;
-    std::replace(path.begin(), path.end(), '\\', '/');
-    return path;
+    /* The place of a key in the layout of a mod folder (zmod.h). */
+    char place[1024];
+    zmod_path_of_key(key.c_str(), 0, place, sizeof(place));
+    return place;
 }
 
 ZfsSystem *open_game(const Game &g) {
@@ -636,7 +637,7 @@ void edited_model(const Game &g, const std::string &path, int only_block, const 
         std::string("id = \"model-test\"\nname = \"An edited model\"\nversion = \"1\"\ngame = \"") + g.id + "\"\n";
     write_file(mod / "mod.toml", manifest.data(), manifest.size());
     for (const zgc::FormFile &f : forms)
-        write_file(mod / (mod_file(path) + ".edit") / f.name, f.data.data(), f.data.size());
+        write_file(mod / mod_file(path + ZMOD_FORMS_SUFFIX "\\" + f.name), f.data.data(), f.data.size());
     ZGameModule module = {};
     const ZGameDiscSpec x1_discs[] = {{"disc 1", "SLUS_204.69", "SLUS-20469", 59940, nullptr}};
     const ZGameDiscSpec x2_discs[] = {{"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk"},

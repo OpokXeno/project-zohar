@@ -121,6 +121,10 @@ typedef struct ZfsOverrideInfo {
  * exist, or the pack's error (Z_ERROR_FORMAT, Z_ERROR_CORRUPT ...) for a pack that cannot be
  * opened, in which case nothing is mounted. info may be null. */
 int zfs_mount_override(ZfsSystem *fs, const char *path, int priority, ZfsOverrideInfo *info);
+/* Mounts loose files by a table: key i is the file paths[i] on disk. For files whose places on disk
+ * are not their keys, such as the files of a mod folder (zmod.h). The table is copied; a key named
+ * twice takes its last file. A file removed after the mount is not found. */
+int zfs_mount_files(ZfsSystem *fs, const char *const *keys, const char *const *paths, size_t count, int priority);
 
 ZfsFile *zfs_open(ZfsSystem *fs, const char *game_path); /* null if absent */
 /* The priority of the mount that zfs_open takes game_path from: false when no mount holds it. For

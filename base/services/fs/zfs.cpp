@@ -17,6 +17,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
@@ -36,6 +37,27 @@ struct Mount {
     ZpkPack *pack = nullptr;
     std::string folder;
     uint32_t flags = 0;
+    /* A mount of loose files by a table (zfs_mount_files): key to the file on disk. */
+    std::shared_ptr<const std::unordered_map<std::string, std::string>> table;
+
+    /* The file on disk of a key in a folder or a table mount, empty when the mount cannot hold it. */
+    std::string loose_path(const char *game_path) const {
+        if (table) {
+            auto at = table->find(game_path);
+            return at == table->end() ? std::string() : at->second;
+        }
+        /* A key may not climb out of the folder. */
+        if (std::strstr(game_path, ".."))
+            return std::string();
+        std::string path = folder;
+        for (const char *p = game_path; *p; p++) {
+            if ((*p == '\\' && (flags & ZFS_FOLDER_SLASHES)) || (*p == ':' && (flags & ZFS_FOLDER_COLON_FOLDERS)))
+                path += '/';
+            else
+                path += *p;
+        }
+        return path;
+    }
 };
 
 } // namespace
@@ -234,6 +256,22 @@ int zfs_mount_override(ZfsSystem *fs, const char *path, int priority, ZfsOverrid
     return Z_OK;
 }
 
+int zfs_mount_files(ZfsSystem *fs, const char *const *keys, const char *const *paths, size_t count, int priority) {
+    if (!fs || (count && (!keys || !paths)))
+        return Z_ERROR_INVALID_ARGUMENT;
+    auto table = std::make_shared<std::unordered_map<std::string, std::string>>();
+    for (size_t i = 0; i < count; i++)
+        (*table)[keys[i]] = paths[i];
+    Mount m;
+    m.priority = priority;
+    m.table = std::move(table);
+    std::lock_guard<std::mutex> lock(fs->mounts_mutex);
+    m.order = fs->next_order++;
+    fs->mounts.push_back(m);
+    fs->sort_mounts();
+    return Z_OK;
+}
+
 void zfs_set_disc(ZfsSystem *fs, uint32_t disc_tag) {
     fs->disc_tag.store(disc_tag);
 }
@@ -262,19 +300,10 @@ ZfsFile *zfs_open_layer(ZfsSystem *fs, const char *game_path, int depth) {
             file->flags = info.flags;
             return file;
         }
-        /* A loose file. A key may not climb out of the folder. */
-        if (std::strstr(game_path, ".."))
-            continue;
-        std::string path = m.folder;
-        for (const char *p = game_path; *p; p++) {
-            if ((*p == '\\' && (m.flags & ZFS_FOLDER_SLASHES)) || (*p == ':' && (m.flags & ZFS_FOLDER_COLON_FOLDERS)))
-                path += '/';
-            else
-                path += *p;
-        }
-        /* A folder of the key's name is no file. */
+        /* A loose file. A folder of the key's name is no file. */
+        const std::string path = m.loose_path(game_path);
         std::error_code ec;
-        if (!std::filesystem::is_regular_file(path, ec))
+        if (path.empty() || !std::filesystem::is_regular_file(path, ec))
             continue;
         std::FILE *f = std::fopen(path.c_str(), "rb");
         if (!f)
@@ -302,16 +331,10 @@ bool zfs_mount_priority(ZfsSystem *fs, const char *game_path, int *priority) {
         bool found = false;
         if (m.pack) {
             found = zpk_find(m.pack, game_path, tag) >= 0;
-        } else if (!std::strstr(game_path, "..")) {
-            std::string path = m.folder;
-            for (const char *p = game_path; *p; p++) {
-                if ((*p == '\\' && (m.flags & ZFS_FOLDER_SLASHES)) || (*p == ':' && (m.flags & ZFS_FOLDER_COLON_FOLDERS)))
-                    path += '/';
-                else
-                    path += *p;
-            }
+        } else {
+            const std::string path = m.loose_path(game_path);
             std::error_code ec;
-            found = std::filesystem::is_regular_file(path, ec);
+            found = !path.empty() && std::filesystem::is_regular_file(path, ec);
         }
         if (found) {
             if (priority)
@@ -347,6 +370,12 @@ bool zfs_has_extension(ZfsSystem *fs, const char *extension, int min_priority) {
                 if (zpk_entry_info(m.pack, i, &info) == Z_OK && ends_with(info.key, std::strlen(info.key)))
                     return true;
             }
+            continue;
+        }
+        if (m.table) {
+            for (const auto &entry : *m.table)
+                if (ends_with(entry.first.c_str(), entry.first.size()))
+                    return true;
             continue;
         }
         std::error_code ec;

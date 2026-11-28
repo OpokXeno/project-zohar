@@ -50,8 +50,8 @@ struct ModsFound {
 
 /* One conflict between enabled mods, with the names of both. */
 struct ModsConflictRow {
-    int kind = 0; /* ZMOD_CONFLICT_ */
-    std::string path;
+    int kind = 0;              /* ZMOD_CONFLICT_ */
+    std::string path;          /* as a mod folder holds it: textures/data/x.xtx/02.png */
     std::string winner, loser; /* names, the id when a mod has none */
 };
 /* The conflicts of the mods that the ids enable, as the session would report them. */

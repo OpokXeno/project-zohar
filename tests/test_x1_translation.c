@@ -21,6 +21,8 @@
 #include "x1_font.h"
 #include "x1_text.h"
 #include "zohar/zfs.h"
+#include "zohar/zlog.h"
+#include "zohar/zmod.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -319,10 +321,17 @@ static ZfsSystem *mount_game(const char *project_pack, const char *override) {
         zfs_destroy(fs);
         return 0;
     }
-    if (override && zfs_mount_override(fs, override, ZFS_OVERRIDE_PRIORITY, 0) != Z_OK) {
-        fprintf(stderr, "cannot mount the override %s\n", override);
-        zfs_destroy(fs);
-        return 0;
+    /* The mod as a session mounts it: a folder by the keys of its files' places (zmod.h). */
+    if (override) {
+        ZmodList *mods = zmod_list_create();
+        zmod_list_add(mods, override, "x1");
+        const int mounted = zmod_mount(fs, mods, zlog_channel("test"));
+        zmod_list_destroy(mods);
+        if (mounted != 1) {
+            fprintf(stderr, "cannot mount the override %s\n", override);
+            zfs_destroy(fs);
+            return 0;
+        }
     }
     return fs;
 }

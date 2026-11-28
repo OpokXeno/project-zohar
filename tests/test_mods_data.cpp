@@ -175,9 +175,10 @@ void write_file(const fs::path &path, const void *data, size_t size) {
 }
 
 std::string mod_file(const std::string &key) {
-    std::string path = key;
-    std::replace(path.begin(), path.end(), '\\', '/');
-    return path;
+    /* The place of a key in the layout of a mod folder (zmod.h). */
+    char place[1024];
+    zmod_path_of_key(key.c_str(), 0, place, sizeof(place));
+    return place;
 }
 
 /* Builds the layer of one mod and mounts the game's packs, the mod and the layer. */

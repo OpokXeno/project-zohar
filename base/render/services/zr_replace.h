@@ -38,7 +38,8 @@ bool active(const State *s);
  * one. A name looked up before is not looked up again while a picture of it is in use or after it
  * was found missing or refused. Safe from any thread. */
 std::shared_ptr<const Picture> find(State *s, int width, int height, const uint8_t *rgba, const ZrTwinImage *twin);
-/* The relative folder of a twin's pictures, <path>.edit: each '\' and ':' of the path a separator. */
+/* The relative folder of a twin's pictures in the layout of a mod folder, textures/<path>
+ * (zmod_path_of_key): each '\' and ':' of the path a separator. */
 std::filesystem::path twin_folder(const char *path);
 
 } // namespace zr_replace

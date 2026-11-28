@@ -8,6 +8,7 @@
 #include "engine/zgc_texture_twin.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
+#include "zohar/zmod.h"
 #include "zohar/zr.h"
 #include "zohar/zr_scene.h"
 #include "ztest.h"
@@ -32,7 +33,7 @@ static std::string root;
 const int kWidth = 32, kHeight = 8;
 /* The game path the atlas's twin belongs to, and the mod's file of its image 0. */
 const char kAtlasPath[] = "data\\test\\atlas.xtx";
-const char kAtlasFile[] = "data/test/atlas.xtx.edit/00.png";
+const char kAtlasFile[] = "textures/data/test/atlas.xtx/00.png";
 
 static uint32_t rgba(int r, int g, int b, int a) {
     return static_cast<uint32_t>(r) | (static_cast<uint32_t>(g) << 8) | (static_cast<uint32_t>(b) << 16) |
@@ -115,15 +116,32 @@ static std::string mod_with(const std::string &name, int width, int height, cons
     return folder.string();
 }
 
-/* The atlas made as a twin's image with the replacements of folder (none for an empty name). */
+/* The atlas made as a twin's image with the replacements of folder (none for an empty name), its
+ * files mounted by their keys in the layout of a mod folder (zmod.h) as a mod's are. */
 static ZfsSystem *files;
 static void use_mod(const std::string &folder) {
     zr_context_set_image_files(ctx, nullptr);
     if (files)
         zfs_destroy(files);
     files = zfs_create(1);
-    if (!folder.empty())
-        ZTEST_CHECK_EQ(zfs_mount_override(files, folder.c_str(), ZFS_OVERRIDE_PRIORITY, nullptr), Z_OK);
+    if (!folder.empty()) {
+        std::vector<std::string> keys, paths;
+        for (const auto &entry : fs::recursive_directory_iterator(folder)) {
+            char key[1024];
+            const std::string place = entry.path().lexically_relative(folder).generic_string();
+            if (entry.is_regular_file() && zmod_key_of_path(place.c_str(), key, sizeof(key)) != ZMOD_KIND_NONE) {
+                keys.push_back(key);
+                paths.push_back(entry.path().string());
+            }
+        }
+        std::vector<const char *> k, p;
+        for (size_t i = 0; i < keys.size(); i++) {
+            k.push_back(keys[i].c_str());
+            p.push_back(paths[i].c_str());
+        }
+        ZTEST_CHECK(!keys.empty());
+        ZTEST_CHECK_EQ(zfs_mount_files(files, k.data(), p.data(), k.size(), ZFS_OVERRIDE_PRIORITY), Z_OK);
+    }
     zr_context_set_image_files(ctx, files);
 }
 

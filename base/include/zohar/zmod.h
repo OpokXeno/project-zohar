@@ -1,12 +1,13 @@
 /* Mods: the folders and packs that change a game's files, as the player has them.
  *
- * A mod is a folder or a pack (.zpk) whose files mirror the game's file system, with a manifest
- * mod.toml at its top (an entry "mod.toml" of a pack). A file of a mod replaces the game file of
- * the same path; a file "<container>#<n>" replaces member n of a container (zgame.h,
- * ZGameModding); the folder "<path>.edit/" beside a game path holds the editable forms of that path:
- * "<path>.edit/NN.png" replaces picture NN of the path's twin, "<path>.edit/movie.mkv" plays in place
- * of the movie at path (zv.h, ZV_MOVIE_FORM), and other forms (a model, a sound, a script in a form a
- * person edits) are imported by the game's hooks. The mods of a game live in the
+ * A mod is a folder or a pack (.zpk) with a manifest mod.toml at its top (an entry "mod.toml" of a
+ * pack). A folder holds one folder per kind of file, the game path inside it (the layout below,
+ * zmod_key_of_path); a pack holds the keys the file system finds them by. Inside the program a file
+ * of a mod is a key: a game path replaces the game file of that path; "<container>#<n>" replaces
+ * member n of a container (zgame.h, ZGameModding); "<path>.edit\<form>" is an editable form of a
+ * path: "<path>.edit\NN.png" replaces picture NN of the path's twin, "<path>.edit\movie.mkv" plays in
+ * place of the movie at path (zv.h, ZV_MOVIE_FORM), and other forms (a model, a sound, a script in a
+ * form a person edits) are imported by the game's hooks. The mods of a game live in the
  * user's folder mods/<game id>/ (zp.h, ZP_PATH_MODS), and the player chooses which are active and
  * in which order. A session mounts the active ones above the game's packs, the first lowest, and
  * above them the generated layer: the containers recomposed from the members of every mod, the
@@ -24,9 +25,61 @@
 
 ZOHAR_EXTERN_C_BEGIN
 
-/* What the name of the folder of a path's editable forms adds to the path: "<path>.edit", so that
- * the file and its forms lie side by side on disk and in one mod. */
+/* What the key of the forms of a path adds to the path: "<path>.edit\<form>". */
 #define ZMOD_FORMS_SUFFIX ".edit"
+
+/* ---- The layout of a mod folder ----
+ *
+ * A mod folder, and a tree that zmod extract writes, holds one folder per kind of file, with the
+ * game path inside it ('/' between the parts on disk where the key has '\'):
+ *
+ *   textures/<game path>/NN.png, index.txt      "<game path>.edit\NN.png", the pictures of its twin
+ *   models/<game path>/model.gltf, .bin, .glb   "<game path>.edit\model.gltf" ...
+ *   sounds/<game path>/NN.wav, sound.wav, ...   "<game path>.edit\NN.wav" ...
+ *   movies/<game path>/movie.mkv                "<game path>.edit\movie.mkv"
+ *   text/<name>                                 "text\<name>": the text of the games, a namespace of
+ *                                               its own beside the game paths (no game has a top
+ *                                               folder text), named as the text is, not by a file
+ *   files/twin/<path>                           "twin:<path>", a twin path entry
+ *   files/<game path>                           "<game path>": a whole file, a member "<file>#<n>", a
+ *                                               twin by its content key, and a form whose name
+ *                                               says no kind ("<game path>.edit/<form>")
+ *
+ * The game path of a form is its parts up to the first that holds a '.', the rest the form's name
+ * (which may hold folders: sounds/data/yamamoto/snd/sed/guno003.bin/bank1/00.wav is the form
+ * "bank1\00.wav" of data\yamamoto\snd\sed\guno003.bin),
+ * since no folder of the games has a '.' in its name and every file has one. The kind of a form is
+ * the one its name says: .png textures, .gltf .bin .glb models, .wav sounds, .mkv movies; index.txt
+ * goes with the files beside it. Every key has one place and every place one key: a path whose key
+ * would have another place (a picture below files/) is no file of the layout. */
+enum {
+    ZMOD_KIND_NONE = 0, /* no file of the layout */
+    ZMOD_KIND_TEXTURES,
+    ZMOD_KIND_MODELS,
+    ZMOD_KIND_SOUNDS,
+    ZMOD_KIND_TEXT,
+    ZMOD_KIND_MOVIES,
+    ZMOD_KIND_FILES,
+    ZMOD_KIND_COUNT
+};
+
+/* The key of the text of the games: "text\<name>". */
+#define ZMOD_TEXT_PREFIX "text\\"
+
+/* The folder of a kind ("textures"), null for ZMOD_KIND_NONE and an unknown kind. */
+const char *zmod_kind_folder(int kind);
+/* The kind of a form by its name below the forms of its path ('/' or '\' between folders):
+ * ZMOD_KIND_NONE for index.txt, which goes with the files beside it, ZMOD_KIND_FILES for a name of
+ * no kind. */
+int zmod_form_kind(const char *name);
+/* The key of a file of a mod folder, by its path below the folder with '/' or '\' between the
+ * parts. Returns its kind, or ZMOD_KIND_NONE (key empty) for a path that is no file of the layout:
+ * outside the kind folders, a form without a game path, or a key whose place is another. */
+int zmod_key_of_path(const char *path, char *key, size_t size);
+/* The path below a mod folder of a key, '/' between the parts. kind gives the kind of a form whose
+ * name says none (index.txt: the kind of the files beside it, ZMOD_KIND_TEXTURES when 0). Returns
+ * the kind, or ZMOD_KIND_NONE (path empty) for an empty key or one that does not fit in size. */
+int zmod_path_of_key(const char *key, int kind, char *path, size_t size);
 
 /* ---- A mod and its manifest ---- */
 
@@ -55,17 +108,21 @@ int zmod_parse_manifest(const char *text, size_t size, ZmodManifest *out, char *
  * name. info->valid and info->error say what was found; the return is Z_OK when the path is a
  * folder or a pack that could be read, Z_ERROR_NOT_FOUND or the pack's error otherwise. */
 int zmod_read(const char *path, const char *game_id, ZmodInfo *info);
-/* Calls file once for each file of a mod, with its game path (the key the file system finds it by)
- * and its size, the manifest left out. Returns the number of files or a negative ZError. */
-int zmod_files(const ZmodInfo *mod, void (*file)(void *user, const char *path, uint64_t size), void *user);
+/* Calls file once for each file of a mod, the manifest left out, with its key (the game path or
+ * form the file system finds it by), its path in the layout of a mod folder and its size. A file of
+ * a folder that is no file of the layout comes with an empty key; the mount leaves it out. Returns
+ * the number of files or a negative ZError. */
+int zmod_files(const ZmodInfo *mod, void (*file)(void *user, const char *key, const char *path, uint64_t size),
+               void *user);
 
-/* Writes every file below a mod folder, its mod.toml included, into one pack of the override kind
- * at out, which mounts like the folder: each file under its game path, a file below the top folder
- * "twin" under the key "twin:<path>". The pack is written beside out and renamed when it is
- * complete. entry (may be null) is called with the key of each file. Returns the number of files,
- * or a negative ZError with the reason in error. */
-int zmod_pack_folder(const char *folder, const char *out, void (*entry)(void *user, const char *key), void *user,
-                     char *error, size_t error_size);
+/* Writes the files of a mod folder, its mod.toml included, into one pack of the override kind at
+ * out, each under its key (zmod_key_of_path), so that the pack mounts as the folder does. A file
+ * that is no file of the layout is left out. The pack is written beside out and renamed when it is
+ * complete. entry (may be null) is called for each file with its path below the folder and its
+ * key, null for one left out. Returns the number of files packed, or a negative ZError with the
+ * reason in error. */
+int zmod_pack_folder(const char *folder, const char *out, void (*entry)(void *user, const char *path, const char *key),
+                     void *user, char *error, size_t error_size);
 
 /* ---- Lists of mods ---- */
 
@@ -91,8 +148,9 @@ int zmod_activate(const ZmodList *found, const char *active, ZmodList *out,
 /* The generated layer's place: above every mod. */
 #define ZMOD_LAYER_PRIORITY (ZFS_OVERRIDE_PRIORITY + 1000)
 /* Mounts the valid mods of list, mod i at ZFS_OVERRIDE_PRIORITY + i, each logged with its number of
- * files on log_channel, a mod that cannot be mounted logged as an error and left out. Returns the
- * number mounted. */
+ * files on log_channel, a mod that cannot be mounted logged as an error and left out. A folder is
+ * mounted by the keys of its files (zmod_key_of_path), a pack as it is, its entries being keys.
+ * Returns the number mounted. */
 int zmod_mount(ZfsSystem *files, const ZmodList *list, int log_channel);
 
 /* ---- Conflicts ---- */
@@ -106,14 +164,17 @@ enum {
 
 typedef struct ZmodConflict {
     int kind;         /* ZMOD_CONFLICT_ */
-    const char *path; /* the file, the member ("<container>#<n>") or the picture's file */
+    const char *path; /* the file, the member or the picture in the layout of a mod folder (files/data/x.a#2) */
+    const char *key;  /* its key: the game path, "<container>#<n>", "<path>.edit\NN.png" */
     /* Places in the list: the mod whose file the game sees and the one whose file it hides. For a
      * whole container and a member, the member of a mod above the container's wins, and a container
      * above the member's hides it. */
     int winner, loser;
 } ZmodConflict;
 
-/* Calls conflict for each conflict between the valid mods of list, in the order of their paths.
+/* Calls conflict for each conflict between the valid mods of list, in the order of their keys; the
+ * strings of a conflict are valid during the call. The index.txt files, which the program does not
+ * read, are none.
  * modding (null for none) says which paths are containers. Returns the number of conflicts. */
 int zmod_conflicts(const ZmodList *list, const ZGameModding *modding,
                    void (*conflict)(void *user, const ZmodConflict *c), void *user);

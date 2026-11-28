@@ -1,6 +1,7 @@
 #include "engine/zgc_model_gltf.h"
 
 #include "engine/zgc_json.h"
+#include "zohar/zmod.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1630,31 +1631,36 @@ bool model_form_offset(const std::string &name, uint32_t &offset) {
 }
 
 std::string form_picture_uri(const std::string &from, const std::string &to, const std::string &picture) {
-    auto parts = [](const std::string &path) {
+    /* Both places in the layout of a mod folder: models/<from>/ and textures/<to>/<picture>. */
+    auto place = [](const std::string &key, int kind) {
+        char text[2048];
+        zmod_path_of_key(key.c_str(), kind, text, sizeof(text));
         std::vector<std::string> list;
         std::string part;
-        for (char c : path) {
-            if (c == '\\' || c == '/') {
+        for (const char *c = text;; c++) {
+            if (*c == '/' || *c == 0) {
                 list.push_back(part);
                 part.clear();
+                if (*c == 0)
+                    break;
             } else {
-                part += c;
+                part += *c;
             }
         }
-        list.push_back(part);
         return list;
     };
-    const std::vector<std::string> a = parts(from), b = parts(to);
-    /* The folder of the forms of from is a sibling of from, inside from's folder. */
+    std::vector<std::string> a = place(from + ZMOD_FORMS_SUFFIX "\\model.gltf", ZMOD_KIND_MODELS);
+    const std::vector<std::string> b = place(to + ZMOD_FORMS_SUFFIX "\\" + picture, ZMOD_KIND_TEXTURES);
+    a.pop_back(); /* the folder of the model's forms */
     size_t common = 0;
-    while (common + 1 < a.size() && common + 1 < b.size() && a[common] == b[common])
+    while (common < a.size() && common + 1 < b.size() && a[common] == b[common])
         common++;
-    std::string uri = "../";
-    for (size_t i = common; i + 1 < a.size(); i++)
+    std::string uri;
+    for (size_t i = common; i < a.size(); i++)
         uri += "../";
-    for (size_t i = common; i + 1 < b.size(); i++)
-        uri += b[i] + "/";
-    return gltf_uri(uri + b.back() + ".edit/" + picture);
+    for (size_t i = common; i < b.size(); i++)
+        uri += b[i] + (i + 1 < b.size() ? "/" : "");
+    return gltf_uri(uri);
 }
 
 bool box_holds(const float box_max[4], const float box_min[4], const float *points, size_t count) {

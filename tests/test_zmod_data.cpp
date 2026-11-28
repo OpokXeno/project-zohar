@@ -1,7 +1,7 @@
-/* zmod on the user's converted data of both games: a few paths extracted with their members and
- * pictures, one picture and one member edited, the edit made into a mod by "zmod diff", the mod
- * checked, and then mounted with its generated layer, where the file system gives the edited member
- * inside the recomposed container and the edited picture by its path.
+/* zmod on the user's converted data of both games: a few paths extracted, with --raw for their
+ * members, into the kind folders of a mod's layout, one picture and one member edited, the edit made into a mod by
+ * "zmod diff", the mod checked, and then mounted with its generated layer, where the file system gives the edited
+ * member inside the recomposed container and the edited picture by its path.
  *
  *   test_zmod_data <output folder> [<folder of Episode I's packs> [<folder of Episode II's packs>]]
  *
@@ -82,13 +82,11 @@ void run_case(const ZGameModule *const *games, int count, const ZGameModule &gam
     std::string owner_file = owner;
     if (owner_file.find('#') != std::string::npos)
         owner_file = owner_file.substr(0, owner_file.find('#'));
-    ZTEST_CHECK_EQ(zmod(games, count, with({"extract", tree.string(), k.container, owner_file})), 0);
+    ZTEST_CHECK_EQ(zmod(games, count, with({"extract", tree.string(), k.container, owner_file, "--raw"})), 0);
     auto disk = [&](const std::string &key) {
-        std::string relative = key;
-        for (char &c : relative)
-            if (c == '\\')
-                c = '/';
-        return tree / relative;
+        char place[1024];
+        zmod_path_of_key(key.c_str(), 0, place, sizeof(place));
+        return tree / place;
     };
     const std::string member = std::string(k.container) + "#" + std::to_string(k.member);
     ZTEST_CHECK(fs::is_regular_file(disk(k.container)));

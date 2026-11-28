@@ -1,6 +1,6 @@
 # Models as glTF
 
-The editable form of a model of either game is a glTF 2.0 file: the model as the game draws it, with its skeleton, its materials and the pictures of its textures, in a format that 3D programs open (Blender, Maya, 3ds Max and the glTF viewers). A modder extracts a model, changes it in such a program and puts the file in a mod at the same path; when the mods are mounted, the generated layer builds the model's twin from the file and the game draws it. An extracted model that nobody changed gives back the twin it came from, byte for byte.
+The editable form of a model of either game is a glTF 2.0 file: the model as the game draws it, with its skeleton, its materials and the pictures of its textures, in a format that 3D programs open (Blender, Maya, 3ds Max and the glTF viewers). A modder extracts a model, changes it in such a program and puts the file in a mod at the same place; when the mods are mounted, the generated layer builds the model's twin from the file and the game draws it. An extracted model that nobody changed gives back the twin it came from, byte for byte.
 
 The shared part is `engine/include/engine/zgc_model_gltf.h` (`engine/convert/zgc_model_gltf.cpp`), with the small JSON reader and writer of `engine/include/engine/zgc_json.h`. Each game describes its models to it in its converter library: `games/x1/convert/x1_model_forms.cpp` ([Episode I](../x1/conversion.md#models-as-gltf)) and `games/x2/convert/x2_model_forms.cpp` ([Episode II](../x2/conversion.md#models-as-gltf)), called by the games' `export_forms` and `import_forms` hooks ([the game module interface](game-module.md#the-modding-hooks), [mods](mods.md)).
 
@@ -8,18 +8,19 @@ The shared part is `engine/include/engine/zgc_model_gltf.h` (`engine/convert/zgc
 
 ## The files
 
-The model of a path is written into the folder of the path's editable forms, beside the pictures of its texture set:
+The model of a path is written into the folder `models/` of an extracted tree or a mod, below the path ([the layout of a mod](mods.md#the-layout-of-a-mod)); the pictures of its texture set are below `textures/`:
 
 ```text
-data/chara/kosmos.lex                       the model file
-data/chara/kosmos.lex.edit/model.gltf       the model as glTF: the text
-data/chara/kosmos.lex.edit/model.bin        its buffer: vertices, triangles and matrices
-data/chara/kosmos.xtx.edit/03.png           a picture the model's materials name
+models/data/chara/kosmos.lex/model.gltf       the model as glTF: the text
+models/data/chara/kosmos.lex/model.bin        its buffer: vertices, triangles and matrices
+textures/data/chara/kosmos.xtx/03.png         a picture the model's materials name
 ```
+
+The keys of these files are `data\chara\kosmos.lex.edit\model.gltf` and `data\chara\kosmos.lex.edit\model.bin`.
 
 The export writes a `.gltf` text with a separate `.bin` buffer, so that the text, which holds the materials' values, can also be read and changed in a text editor. The import also reads a `.glb` file (`model.glb`), the binary form many programs save by default, and a `.gltf` whose buffer is a `data:` URI. A path holds one model file of the two forms; both at once are refused.
 
-A model that does not start the path's bytes is named by its place in them, in bytes: `model@<offset>.gltf` and `model@<offset>.bin`. Episode I's model chunks of effect files (`data/simajiri/esd/eve184.esd#3.edit/model@64.gltf`, the model behind the chunk's header) and Episode II's second models of a file and models inside container files have such names.
+A model that does not start the path's bytes is named by its place in them, in bytes: `model@<offset>.gltf` and `model@<offset>.bin`. Episode I's model chunks of effect files (`models/data/simajiri/esd/eve184.esd#3/model@64.gltf`, the model behind the chunk's header) and Episode II's second models of a file and models inside container files have such names.
 
 ## The layout of the file
 
@@ -31,7 +32,7 @@ A model that does not start the path's bytes is named by its place in them, in b
 | A primitive | The triangles of one material of the block, in the order the block's strips first use the materials. Each strip of the twin gives its triangles with the strip's alternating winding turned, so that a front face is counter-clockwise as glTF has it |
 | The skin `skeleton` | Every joint, with inverse bind matrices that place the vertices at rest as the twin stores them |
 | A material | Material n of the twin, named "material NN", with the picture of its main window as the base colour texture, its colour as the base colour factor, and every value of the twin's record in `extras.zohar_material` (the texture windows, flags, colours, blend values, scroll and fade). `extras.zohar_reflection_image` names the picture of a second window |
-| An image | A relative URI to the picture that the extraction writes for the texture set the model is drawn with (`../kosmos.xtx.edit/03.png`, `#` written `%23`), so that a picture edited in a picture editor is the file the 3D program shows |
+| An image | A relative URI to the picture that the extraction writes for the texture set the model is drawn with (from `models/data/chara/kosmos.lex/` the URI `../../../../textures/data/chara/kosmos.xtx/03.png`, `#` written `%23`; `zgc::form_picture_uri`), so that a picture edited in a picture editor is the file the 3D program shows |
 | `asset.extras.zohar` | The format (1), the game, the path, the offset and the counts of blocks, materials and joints |
 
 The vertex attributes:

@@ -1,11 +1,12 @@
 /* zmod: extract the game's files with their editable forms, make, check, compare and pack mods, and
  * build translation mods from a recipe. See zmod_tool.h and docs/guide/modding.md.
  *
- * Every game path is written with '\' between its parts, as the packs hold it; on disk, below an
- * extracted tree or a mod folder, each part is a folder ('/'), and the top folder "twin" holds the
- * twin path entries ("twin:<path>"). A file "<container>#<n>" is member n of a container, and the
- * folder "<path>.edit/" holds the editable forms of a path: the pictures of its twin as NN.png with
- * an index.txt, and the forms the game's export_forms hook writes. */
+ * Inside the tool every file is a key, as the packs and the mounted mods hold it: a game path with
+ * '\' between its parts, a member "<container>#<n>", a form "<path>.edit\<name>" (the pictures of a
+ * twin as NN.png with an index.txt, and the forms the game's export_forms hook writes), a twin path
+ * entry "twin:<path>". On disk, below an extracted tree or a mod folder, each key has its place in
+ * the layout of zmod.h: one folder per kind (textures, models, sounds, text, movies, files) with
+ * the game path inside it. */
 #include "zmod_tool.h"
 
 #include "engine/zgc_font_twin.h"
@@ -170,39 +171,31 @@ std::string game_path(const std::string &typed) {
     return path;
 }
 
-/* The place below a tree of a game path or a twin path entry. */
-fs::path disk_path(const fs::path &root, const std::string &key) {
-    std::string relative = key;
-    if (relative.rfind("twin:", 0) == 0)
-        relative = "twin\\" + relative.substr(5);
-    fs::path out = root;
-    size_t at = 0;
-    while (at <= relative.size()) {
-        const size_t end = std::min(relative.find('\\', at), relative.size());
-        if (end > at)
-            out /= relative.substr(at, end - at);
-        at = end + 1;
-    }
-    return out;
+/* The place of a key in the layout of a mod folder ("textures/data/x.xtx/03.png"); kind is the kind
+ * of an index.txt (zmod_path_of_key). */
+std::string place_of(const std::string &key, int kind = 0) {
+    char place[2048];
+    zmod_path_of_key(key.c_str(), kind, place, sizeof(place));
+    return place;
 }
 
-/* The key of a file below a tree, the reverse of disk_path. */
-std::string key_of(const fs::path &relative) {
-    std::string key;
-    bool first = true;
-    for (const fs::path &part : relative) {
-        const std::string text = part.string();
-        if (first && text == "twin" && relative.has_parent_path()) {
-            key = "twin:";
-            first = false;
-            continue;
-        }
-        if (!key.empty() && key.back() != ':')
-            key += '\\';
-        key += text;
-        first = false;
-    }
-    return key;
+int kind_of(const std::string &key, int kind = 0) {
+    char place[2048];
+    return zmod_path_of_key(key.c_str(), kind, place, sizeof(place));
+}
+
+/* The file below a tree of a key. */
+fs::path disk_path(const fs::path &root, const std::string &key, int kind = 0) {
+    return root / fs::path(place_of(key, kind));
+}
+
+/* The key of a file below a tree by its path below it, empty when it is no file of the layout. */
+std::string key_of(const fs::path &relative, int *kind = nullptr) {
+    char key[2048];
+    const int found = zmod_key_of_path(relative.generic_string().c_str(), key, sizeof(key));
+    if (kind)
+        *kind = found;
+    return found == ZMOD_KIND_NONE ? std::string() : std::string(key);
 }
 
 bool read_disk(const fs::path &path, std::vector<uint8_t> &data) {
@@ -304,7 +297,7 @@ struct Options {
     std::vector<std::string> mods; /* --mod */
     std::string id, name, version, author, description;
     std::string zpk;
-    bool no_forms = false, forms_only = false, with_mods = false, clean = false, quiet = false, verify = false;
+    bool raw = false, with_mods = false, clean = false, quiet = false, verify = false;
 };
 
 /* ---- A game and its files ---- */
@@ -486,11 +479,11 @@ bool open_view(const Context &c, bool with_mods, View &view) {
                 continue;
             zmod_files(
                 mod,
-                [](void *user, const char *path, uint64_t size) {
+                [](void *user, const char *path, const char *, uint64_t size) {
                     View &v = *static_cast<View *>(user);
                     const std::string p = path;
-                    if (p.find(ZMOD_FORMS_SUFFIX "\\") != std::string::npos || p.rfind("twin:", 0) == 0 ||
-                        is_hex_key(p) || v.sizes.count(p))
+                    if (p.empty() || p.find(ZMOD_FORMS_SUFFIX "\\") != std::string::npos || p.rfind("twin:", 0) == 0 ||
+                        p.rfind(ZMOD_TEXT_PREFIX, 0) == 0 || is_hex_key(p) || v.sizes.count(p))
                         return;
                     v.paths.push_back(p);
                     v.sizes[p] = size;
@@ -772,11 +765,10 @@ struct ExtractState {
 };
 
 struct ExtractCounts {
-    uint64_t files = 0, files_kept = 0, bytes = 0;
-    uint64_t members = 0, members_kept = 0;
-    uint64_t form_folders = 0, form_folders_kept = 0, pictures = 0, forms = 0;
-    uint64_t pictures_verified = 0, pictures_wrong = 0; /* --verify */
-    uint64_t forms_kept = 0;
+    uint64_t bytes = 0;                                                 /* written */
+    uint64_t written[ZMOD_KIND_COUNT] = {}, kept[ZMOD_KIND_COUNT] = {}; /* files by kind */
+    uint64_t picture_folders_kept = 0;                                  /* folders of pictures kept whole */
+    uint64_t pictures_verified = 0, pictures_wrong = 0;                 /* --verify */
     std::vector<std::string> notes;
 };
 
@@ -798,7 +790,7 @@ struct Progress {
 };
 
 /* Copies a file of the view to disk in pieces, unless the disk holds it already. */
-bool extract_file(const View &view, const std::string &path, const fs::path &target, ExtractCounts &counts) {
+bool extract_file(const View &view, const std::string &path, const fs::path &target, int kind, ExtractCounts &counts) {
     uint8_t hash[16];
     const bool hashed = zfs_content_hash(view.files, path.c_str(), hash);
     ZfsFile *f = zfs_open(view.files, path.c_str());
@@ -807,7 +799,7 @@ bool extract_file(const View &view, const std::string &path, const fs::path &tar
     const int64_t size = zfs_size(f);
     if (hashed && disk_has(target, static_cast<uint64_t>(size), hash)) {
         zfs_close(f);
-        counts.files_kept++;
+        counts.kept[kind]++;
         return true;
     }
     std::error_code ec;
@@ -834,23 +826,23 @@ bool extract_file(const View &view, const std::string &path, const fs::path &tar
         fs::remove(part, ec);
         return false;
     }
-    counts.files++;
+    counts.written[kind]++;
     counts.bytes += static_cast<uint64_t>(size);
     return true;
 }
 
-/* Writes the pictures of the twin of a twin path entry into "<name>.edit/". A picture that a mounted
- * mod replaces is written as the mod has it. */
+/* Writes the pictures of the twin of a twin path entry into its folder of textures/. A picture that a
+ * mounted mod replaces is written as the mod has it. */
 bool extract_pictures(const View &view, const std::string &name, const std::vector<uint8_t> *bytes,
                       const fs::path &root, ExtractState &state, ExtractCounts &counts) {
     std::vector<uint8_t> key(16);
     if (!twin_key(view, name, bytes, key.data()))
         return true;
     const std::string what = "forms " + name;
-    const fs::path folder = disk_path(root, name + ZMOD_FORMS_SUFFIX);
+    const fs::path folder = disk_path(root, name + ZMOD_FORMS_SUFFIX "\\00.png", ZMOD_KIND_TEXTURES).parent_path();
     std::error_code ec;
     if (!state.verify && state.has(what, hex_text(key.data(), 16)) && fs::is_directory(folder, ec)) {
-        counts.form_folders_kept++;
+        counts.picture_folders_kept++;
         return true;
     }
     std::vector<uint8_t> twin;
@@ -873,6 +865,7 @@ bool extract_pictures(const View &view, const std::string &name, const std::vect
             const std::vector<uint8_t> png((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             if (png_shows(png, p)) {
                 counts.pictures_verified++;
+                counts.kept[ZMOD_KIND_TEXTURES]++;
                 index += p.line;
                 if (zr_image_png_keeps_alpha(p.rgba.data(), p.width, p.height))
                     index += " alpha 0-255 as the console's, 128 opaque";
@@ -895,16 +888,26 @@ bool extract_pictures(const View &view, const std::string &name, const std::vect
         if (zr_image_png_keeps_alpha(p.rgba.data(), p.width, p.height))
             index += " alpha 0-255 as the console's, 128 opaque";
         index += "\n";
-        counts.pictures++;
+        counts.written[ZMOD_KIND_TEXTURES]++;
     }
     if (!write_disk(folder / "index.txt", index.data(), index.size()))
         return false;
-    counts.form_folders++;
     state.add(what, hex_text(key.data(), 16));
     return true;
 }
 
-/* Writes the forms the game's hook gives for a path (a file or a member) into "<path>.edit/". */
+/* The kind of the forms of one export: the kind of the first that has one, for its index.txt. */
+int forms_kind(const std::map<std::string, std::vector<uint8_t>> &forms) {
+    for (const auto &form : forms) {
+        const int kind = zmod_form_kind(form.first.c_str());
+        if (kind != ZMOD_KIND_NONE && kind != ZMOD_KIND_FILES)
+            return kind;
+    }
+    return ZMOD_KIND_NONE;
+}
+
+/* Writes the forms the game's hook gives for a path (a file or a member) into their kind folders;
+ * a form whose name says no kind only with --raw, below files/. */
 bool extract_forms(const Context &c, const View &view, const std::string &path, const std::vector<uint8_t> &data,
                    const fs::path &root, ExtractState &state, ExtractCounts &counts) {
     /* The hooks are asked every time, without a record of earlier runs: a newer program can give a
@@ -917,19 +920,29 @@ bool extract_forms(const Context &c, const View &view, const std::string &path, 
         counts.notes.push_back(path + ": its forms cannot be written: " + error);
         return true;
     }
+    /* An index.txt goes with the forms beside it; alone it describes nothing to edit (a bank of
+     * placeholders only) and is not written. */
+    const int folder_kind = forms_kind(forms);
     for (const auto &form : forms) {
-        const fs::path target = disk_path(root, path + ZMOD_FORMS_SUFFIX "\\" + game_path(form.first));
+        if (folder_kind == ZMOD_KIND_NONE && zmod_form_kind(form.first.c_str()) == ZMOD_KIND_NONE)
+            continue;
+        const std::string key = path + ZMOD_FORMS_SUFFIX "\\" + game_path(form.first);
+        const int kind = kind_of(key, folder_kind);
+        if (kind == ZMOD_KIND_FILES && !c.options.raw)
+            continue;
+        const fs::path target = disk_path(root, key, folder_kind);
         uint8_t want[16], have[16];
         hash128(form.second.data(), form.second.size(), want);
         std::error_code ec;
         if (fs::is_regular_file(target, ec) && fs::file_size(target, ec) == form.second.size() &&
             hash_disk(target, have) && std::memcmp(want, have, 16) == 0) {
-            counts.forms_kept++;
+            counts.kept[kind]++;
             continue;
         }
         if (!write_disk(target, form.second.data(), form.second.size()))
             return false;
-        counts.forms++;
+        counts.written[kind]++;
+        counts.bytes += form.second.size();
     }
     return true;
 }
@@ -946,7 +959,7 @@ int command_extract(const Context &c) {
     View view;
     if (!open_view(c, c.options.with_mods, view))
         return 1;
-    const bool files = !c.options.forms_only, forms = !c.options.no_forms;
+    const bool raw = c.options.raw;
     std::error_code ec;
     fs::create_directories(root, ec);
     ExtractState state;
@@ -965,87 +978,91 @@ int command_extract(const Context &c) {
     for (size_t k = 0; k < chosen_paths.size(); k++) {
         const std::string &path = chosen_paths[k];
         progress.show(k, chosen_paths.size(), counts.bytes, path);
-        if (files && !extract_file(view, path, disk_path(root, path), counts)) {
+        /* A whole file: in its kind folder when it has one other than files/, else only with --raw. */
+        const int file_kind = kind_of(path);
+        if ((raw || file_kind != ZMOD_KIND_FILES) &&
+            !extract_file(view, path, disk_path(root, path), file_kind, counts)) {
             std::fprintf(stderr, "\nzmod: cannot extract %s into %s\n", path.c_str(), root.string().c_str());
             return 1;
         }
         const bool container = c.modding && c.modding->is_container && c.modding->is_container(path.c_str());
         std::vector<uint8_t> data;
-        if ((container || (forms && hook_forms)) && !view_read(view, path, data)) {
+        if ((container || hook_forms) && !view_read(view, path, data)) {
             std::fprintf(stderr, "\nzmod: cannot read %s\n", path.c_str());
             return 1;
         }
-        if (forms && hook_forms && !extract_forms(c, view, path, data, root, state, counts))
+        if (hook_forms && !extract_forms(c, view, path, data, root, state, counts))
             return 1;
         if (container) {
             uint8_t hash[16];
             hash128(data.data(), data.size(), hash);
-            const std::string what = "members " + path;
             std::vector<std::vector<uint8_t>> members;
             std::string error;
-            if ((files && !state.has(what, hex_text(hash, 16))) || forms) {
-                if (!split_members(c, path, data, members, error)) {
-                    counts.notes.push_back(path + ": its members cannot be read: " + error);
-                    members.clear();
-                } else if (files) {
-                    for (size_t m = 0; m < members.size(); m++) {
-                        const std::string member = path + "#" + std::to_string(m);
-                        uint8_t member_hash[16];
-                        hash128(members[m].data(), members[m].size(), member_hash);
-                        const fs::path target = disk_path(root, member);
-                        if (disk_has(target, members[m].size(), member_hash)) {
-                            counts.members_kept++;
-                            continue;
-                        }
-                        if (!write_disk(target, members[m].data(), members[m].size())) {
-                            std::fprintf(stderr, "\nzmod: cannot write %s\n", target.string().c_str());
-                            return 1;
-                        }
-                        counts.members++;
-                        counts.bytes += members[m].size();
-                    }
-                    state.add(what, hex_text(hash, 16));
+            if (!split_members(c, path, data, members, error)) {
+                counts.notes.push_back(path + ": its members cannot be read: " + error);
+                members.clear();
+            }
+            const std::string what = "members " + path;
+            const bool members_there = state.has(what, hex_text(hash, 16));
+            for (size_t m = 0; raw && m < members.size(); m++) {
+                const std::string member = path + "#" + std::to_string(m);
+                uint8_t member_hash[16];
+                hash128(members[m].data(), members[m].size(), member_hash);
+                const fs::path target = disk_path(root, member);
+                if ((members_there && fs::is_regular_file(target, ec)) ||
+                    disk_has(target, members[m].size(), member_hash)) {
+                    counts.kept[ZMOD_KIND_FILES]++;
+                    continue;
                 }
-                for (size_t m = 0; forms && m < members.size(); m++) {
-                    const std::string member = path + "#" + std::to_string(m);
-                    if (hook_forms && !extract_forms(c, view, member, members[m], root, state, counts))
-                        return 1;
-                    if (!view.twin_names.count(member) &&
-                        !extract_pictures(view, member, &members[m], root, state, counts))
-                        return 1;
+                if (!write_disk(target, members[m].data(), members[m].size())) {
+                    std::fprintf(stderr, "\nzmod: cannot write %s\n", target.string().c_str());
+                    return 1;
                 }
-            } else if (files) {
-                counts.members_kept++;
+                counts.written[ZMOD_KIND_FILES]++;
+                counts.bytes += members[m].size();
+            }
+            if (raw && !members.empty() && !members_there)
+                state.add(what, hex_text(hash, 16));
+            for (size_t m = 0; m < members.size(); m++) {
+                const std::string member = path + "#" + std::to_string(m);
+                if (hook_forms && !extract_forms(c, view, member, members[m], root, state, counts))
+                    return 1;
+                if (!view.twin_names.count(member) && !extract_pictures(view, member, &members[m], root, state, counts))
+                    return 1;
             }
         }
-        if (forms) {
-            auto twins = view.twins.find(path);
-            if (twins != view.twins.end())
-                for (const std::string &name : twins->second)
-                    if (!extract_pictures(view, name, nullptr, root, state, counts))
-                        return 1;
-            if (!view.twin_names.count(path) && c.modding && c.modding->feeds_twins &&
-                c.modding->feeds_twins(path.c_str()) && !extract_pictures(view, path, nullptr, root, state, counts))
-                return 1;
-        }
+        auto twins = view.twins.find(path);
+        if (twins != view.twins.end())
+            for (const std::string &name : twins->second)
+                if (!extract_pictures(view, name, nullptr, root, state, counts))
+                    return 1;
+        if (!view.twin_names.count(path) && c.modding && c.modding->feeds_twins &&
+            c.modding->feeds_twins(path.c_str()) && !extract_pictures(view, path, nullptr, root, state, counts))
+            return 1;
     }
     progress.show(chosen_paths.size(), chosen_paths.size(), counts.bytes, "", true);
     for (const std::string &note : counts.notes)
         std::printf("note: %s\n", note.c_str());
-    uint64_t total = 0;
-    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
-        if (it->is_regular_file(ec))
-            total += it->file_size(ec);
-    std::printf(
-        "extracted %zu game files into %s: %llu files and %llu members written (%s), %llu files and %llu "
-        "containers already there; %llu form folders with %llu pictures and %llu other forms written, %llu "
-        "folders of pictures and %llu other forms already there; the folder holds %s; %.1f s\n",
-        chosen_paths.size(), root.string().c_str(), static_cast<unsigned long long>(counts.files),
-        static_cast<unsigned long long>(counts.members), size_text(counts.bytes).c_str(),
-        static_cast<unsigned long long>(counts.files_kept), static_cast<unsigned long long>(counts.members_kept),
-        static_cast<unsigned long long>(counts.form_folders), static_cast<unsigned long long>(counts.pictures),
-        static_cast<unsigned long long>(counts.forms), static_cast<unsigned long long>(counts.form_folders_kept),
-        static_cast<unsigned long long>(counts.forms_kept), size_text(total).c_str(), progress.seconds());
+    std::printf("extracted %zu game files into %s in %.1f s, %s written:\n", chosen_paths.size(), root.string().c_str(),
+                progress.seconds(), size_text(counts.bytes).c_str());
+    for (int kind = ZMOD_KIND_NONE + 1; kind < ZMOD_KIND_COUNT; kind++) {
+        const fs::path folder = root / zmod_kind_folder(kind);
+        if (!fs::is_directory(folder, ec))
+            continue;
+        uint64_t files = 0, bytes = 0;
+        for (fs::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+            if (it->is_regular_file(ec)) {
+                files++;
+                bytes += it->file_size(ec);
+            }
+        std::printf("  %-9s %llu files written, %llu already there; the folder holds %llu files, %s\n",
+                    zmod_kind_folder(kind), static_cast<unsigned long long>(counts.written[kind]),
+                    static_cast<unsigned long long>(counts.kept[kind]), static_cast<unsigned long long>(files),
+                    size_text(bytes).c_str());
+    }
+    if (counts.picture_folders_kept)
+        std::printf("  %llu folders of pictures already there were kept as they are\n",
+                    static_cast<unsigned long long>(counts.picture_folders_kept));
     if (c.options.verify)
         std::printf("verified: %llu pictures give the twin's picture exactly; %llu did not and were written again\n",
                     static_cast<unsigned long long>(counts.pictures_verified),
@@ -1202,10 +1219,17 @@ void write_manifest(const Context &c, const fs::path &folder, const std::string 
     write_disk(folder / kManifestName, text.data(), text.size());
 }
 
+/* A file below a tree: its path below it and on disk. */
+struct TreeFile {
+    std::string place;
+    fs::path disk;
+};
+
 /* The files below a tree by their keys, the manifest, the extraction's state and unfinished files
- * left out. */
-std::map<std::string, fs::path> tree_files(const fs::path &root) {
-    std::map<std::string, fs::path> files;
+ * left out; the paths that are no file of the layout go to stray. An index.txt, which goes with its
+ * folder's kind, is listed under its place. */
+std::map<std::string, TreeFile> tree_files(const fs::path &root, std::vector<std::string> &stray) {
+    std::map<std::string, TreeFile> files;
     std::error_code ec;
     for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file(ec))
@@ -1214,7 +1238,13 @@ std::map<std::string, fs::path> tree_files(const fs::path &root) {
         const std::string text = relative.generic_string();
         if (text == kManifestName || text == kStateName || ends_with(text, ".part"))
             continue;
-        files[key_of(relative)] = it->path();
+        const std::string key = key_of(relative);
+        if (key.empty())
+            stray.push_back(text);
+        else if (lower_text(relative.filename().string()) == "index.txt")
+            files["index " + text] = {text, it->path()};
+        else
+            files[key] = {text, it->path()};
     }
     return files;
 }
@@ -1235,34 +1265,37 @@ int command_diff(const Context &c) {
         return 1;
     Owners owners(c, view);
     std::map<std::string, std::map<std::string, std::vector<uint8_t>>> exported;
-    const std::map<std::string, fs::path> files = tree_files(tree);
+    std::vector<std::string> left_out;
+    const std::map<std::string, TreeFile> files = tree_files(tree, left_out);
     uint64_t compared = 0, changed = 0, unchanged_removed = 0;
     std::map<Kind, uint64_t> by_kind;
-    std::vector<std::string> left_out;
     Progress progress;
     progress.quiet = c.options.quiet;
     size_t k = 0;
     for (const auto &entry : files) {
         const std::string &key = entry.first;
-        progress.show(k++, files.size(), 0, key);
+        const std::string &place = entry.second.place;
+        progress.show(k++, files.size(), 0, place);
+        if (key.rfind("index ", 0) == 0)
+            continue; /* the program does not read index.txt */
         const Item it = classify(c, view, key);
         bool differs = false;
         std::vector<uint8_t> mine, theirs;
         switch (it.kind) {
         case Kind::Whole: {
             uint8_t a[16], b[16];
-            differs = !hash_disk(entry.second, a) || !view_hash(view, key, b) || std::memcmp(a, b, 16) != 0;
+            differs = !hash_disk(entry.second.disk, a) || !view_hash(view, key, b) || std::memcmp(a, b, 16) != 0;
             break;
         }
         case Kind::Member: {
             const auto *list = owners.members_of(it.container);
-            differs = static_cast<size_t>(it.member) >= list->size() || !read_disk(entry.second, mine) ||
+            differs = static_cast<size_t>(it.member) >= list->size() || !read_disk(entry.second.disk, mine) ||
                       mine != (*list)[static_cast<size_t>(it.member)];
             break;
         }
         case Kind::Picture: {
             const Picture *p = owners.picture(it.owner, it.name, nullptr);
-            differs = !p || !read_disk(entry.second, mine) || !png_shows(mine, *p);
+            differs = !p || !read_disk(entry.second.disk, mine) || !png_shows(mine, *p);
             break;
         }
         case Kind::Form: {
@@ -1276,17 +1309,17 @@ int command_diff(const Context &c) {
             std::string name = it.name;
             std::replace(name.begin(), name.end(), '\\', '/');
             auto at = forms.find(name);
-            differs = at == forms.end() || !read_disk(entry.second, mine) || mine != at->second;
+            differs = at == forms.end() || !read_disk(entry.second.disk, mine) || mine != at->second;
             break;
         }
         case Kind::Index: continue;
         case Kind::TwinEntry:
         case Kind::TwinData:
         case Kind::Text: differs = true; break;
-        case Kind::Unknown: left_out.push_back(key); continue;
+        case Kind::Unknown: left_out.push_back(place); continue;
         }
         compared++;
-        const fs::path target = disk_path(mod, key);
+        const fs::path target = mod / fs::path(place);
         if (!differs) {
             if (fs::is_regular_file(target, ec)) {
                 fs::remove(target, ec);
@@ -1295,22 +1328,23 @@ int command_diff(const Context &c) {
             continue;
         }
         fs::create_directories(target.parent_path(), ec);
-        fs::copy_file(entry.second, target, fs::copy_options::overwrite_existing, ec);
+        fs::copy_file(entry.second.disk, target, fs::copy_options::overwrite_existing, ec);
         if (ec) {
-            std::fprintf(stderr, "\nzmod: cannot copy %s to %s\n", entry.second.string().c_str(),
+            std::fprintf(stderr, "\nzmod: cannot copy %s to %s\n", entry.second.disk.string().c_str(),
                          target.string().c_str());
             return 1;
         }
         if (!c.options.quiet)
-            std::printf("%s\n", key.c_str());
+            std::printf("%s\n", place.c_str());
         changed++;
         by_kind[it.kind]++;
     }
     progress.show(files.size(), files.size(), 0, "", true);
     if (!fs::exists(mod / kManifestName, ec))
         write_manifest(c, mod, fs::absolute(mod).filename().string());
-    for (const std::string &key : left_out)
-        std::printf("note: %s is not a file of the game, a member or a form of one: left out\n", key.c_str());
+    for (const std::string &place : left_out)
+        std::printf("note: %s is not a file of the game, a member or a form of one in its kind folder: left out\n",
+                    place.c_str());
     std::printf(
         "compared %llu files of %s with the game's: %llu changed (%llu whole files, %llu members, %llu "
         "pictures, %llu other forms, %llu entries and tables) copied into %s",
@@ -1328,9 +1362,10 @@ int command_diff(const Context &c) {
 
 /* ---- check ---- */
 
-bool read_mod_entry(const ZmodInfo &mod, const std::string &key, std::vector<uint8_t> &data) {
+/* The bytes of a file of a mod: by its place below a folder, by its key in a pack. */
+bool read_mod_entry(const ZmodInfo &mod, const std::string &key, const std::string &place, std::vector<uint8_t> &data) {
     if (!mod.pack)
-        return read_disk(disk_path(mod.path, key), data);
+        return read_disk(fs::path(mod.path) / fs::path(place), data);
     int error = 0;
     ZpkPack *pack = zpk_open(mod.path, &error);
     if (!pack)
@@ -1372,18 +1407,29 @@ int command_check(const Context &c) {
     if (!open_view(c, false, view))
         return 1;
     Owners owners(c, view);
-    std::vector<std::pair<std::string, uint64_t>> files;
+    struct ModEntry {
+        std::string key, place;
+        uint64_t size;
+    };
+    std::vector<ModEntry> files;
     zmod_files(
         &info,
-        [](void *user, const char *key, uint64_t size) {
-            static_cast<std::vector<std::pair<std::string, uint64_t>> *>(user)->push_back({key, size});
+        [](void *user, const char *key, const char *place, uint64_t size) {
+            static_cast<std::vector<ModEntry> *>(user)->push_back({key, place, size});
         },
         &files);
     std::vector<std::string> errors, notes;
     std::map<std::string, std::map<std::string, std::vector<uint8_t>>> forms;
+    std::map<std::string, std::string> form_places; /* the folder of the forms of a path, by the path */
     std::map<Kind, uint64_t> by_kind;
     for (const auto &f : files) {
-        const Item it = classify(c, view, f.first);
+        if (f.key.empty()) {
+            by_kind[Kind::Unknown]++;
+            errors.push_back(f.place + ": not in a kind folder of the layout of a mod (textures, models, sounds, "
+                                       "text, movies, files), or not at the place its kind has");
+            continue;
+        }
+        const Item it = classify(c, view, f.key);
         by_kind[it.kind]++;
         std::vector<uint8_t> data;
         switch (it.kind) {
@@ -1391,54 +1437,55 @@ int command_check(const Context &c) {
         case Kind::TwinData: break;
         case Kind::Member: {
             if (!view_has(view, it.container)) {
-                errors.push_back(f.first + ": the game has no container " + it.container);
+                errors.push_back(f.place + ": the game has no container " + it.container);
                 break;
             }
             const size_t count = owners.members_of(it.container)->size();
             if (static_cast<size_t>(it.member) >= count)
-                errors.push_back(f.first + ": " + it.container + " has " + std::to_string(count) + " members");
+                errors.push_back(f.place + ": " + it.container + " has " + std::to_string(count) + " members");
             break;
         }
         case Kind::Picture: {
             size_t count = 0;
             const Picture *p = owners.picture(it.owner, it.name, &count);
             if (!p) {
-                errors.push_back(f.first + ": the twin of " + it.owner + " has " + std::to_string(count) +
+                errors.push_back(f.place + ": the twin of " + it.owner + " has " + std::to_string(count) +
                                  " pictures, 00.png to the last");
                 break;
             }
             char why[256] = "";
             int scale = 1;
-            if (!read_mod_entry(info, f.first, data) ||
+            if (!read_mod_entry(info, f.key, f.place, data) ||
                 zr_image_check_replacement(data.data(), data.size(), p->width, p->height, &scale, why, sizeof(why)) !=
                     Z_OK)
-                errors.push_back(f.first + ": the program would refuse it: " + why);
+                errors.push_back(f.place + ": the program would refuse it: " + why);
             else if (scale > 1)
-                notes.push_back(f.first + ": " + std::to_string(scale) + " times the picture's size");
+                notes.push_back(f.place + ": " + std::to_string(scale) + " times the picture's size");
             break;
         }
         case Kind::Form: {
             std::string name = it.name;
             std::replace(name.begin(), name.end(), '\\', '/');
-            if (read_mod_entry(info, f.first, data))
+            if (read_mod_entry(info, f.key, f.place, data))
                 forms[it.owner][name] = data;
+            form_places.emplace(it.owner, fs::path(f.place).parent_path().generic_string());
             break;
         }
-        case Kind::Index: notes.push_back(f.first + ": the program does not read index.txt; it may be left out"); break;
+        case Kind::Index: notes.push_back(f.place + ": the program does not read index.txt; it may be left out"); break;
         case Kind::TwinEntry:
-            if (f.second != 16)
-                errors.push_back(f.first + ": a twin path entry holds the 16 bytes of a twin's key");
+            if (f.size != 16)
+                errors.push_back(f.place + ": a twin path entry holds the 16 bytes of a twin's key");
             break;
-        case Kind::Text: notes.push_back(f.first + ": a text table"); break;
+        case Kind::Text: notes.push_back(f.place + ": a text table"); break;
         case Kind::Unknown:
-            errors.push_back(f.first + ": not a file of the game, a member of a container or a form of either");
+            errors.push_back(f.place + ": not a file of the game, a member of a container or a form of either");
             break;
         }
     }
     for (const auto &owner : forms) {
         if (!c.modding || !c.modding->import_forms) {
             for (const auto &form : owner.second)
-                errors.push_back(owner.first + ZMOD_FORMS_SUFFIX "\\" + form.first +
+                errors.push_back(form_places[owner.first] + "/" + form.first +
                                  ": the game takes no editable forms of its files other than pictures");
             continue;
         }
@@ -1453,18 +1500,19 @@ int command_check(const Context &c) {
             [](void *, const void *, size_t) {}, [](void *, const char *, const void *, size_t) {}, nullptr, why,
             sizeof(why));
         if (result == Z_ERROR_UNSUPPORTED)
-            errors.push_back(owner.first + ZMOD_FORMS_SUFFIX ": the game knows none of these forms");
+            errors.push_back(form_places[owner.first] + ": the game knows none of these forms");
         else if (result != Z_OK)
-            errors.push_back(owner.first + ZMOD_FORMS_SUFFIX ": " + why);
+            errors.push_back(form_places[owner.first] + ": " + why);
     }
-    std::printf("%zu files: %llu whole files, %llu members, %llu pictures, %llu other forms, %llu twin entries, "
-                "%llu text tables\n",
-                files.size(), static_cast<unsigned long long>(by_kind[Kind::Whole]),
-                static_cast<unsigned long long>(by_kind[Kind::Member]),
-                static_cast<unsigned long long>(by_kind[Kind::Picture]),
-                static_cast<unsigned long long>(by_kind[Kind::Form]),
-                static_cast<unsigned long long>(by_kind[Kind::TwinEntry] + by_kind[Kind::TwinData]),
-                static_cast<unsigned long long>(by_kind[Kind::Text]));
+    std::printf(
+        "%zu files: %llu not in the layout, %llu whole files, %llu members, %llu pictures, %llu other forms, %llu twin "
+        "entries, "
+        "%llu text tables\n",
+        files.size(), static_cast<unsigned long long>(by_kind[Kind::Unknown]),
+        static_cast<unsigned long long>(by_kind[Kind::Whole]), static_cast<unsigned long long>(by_kind[Kind::Member]),
+        static_cast<unsigned long long>(by_kind[Kind::Picture]), static_cast<unsigned long long>(by_kind[Kind::Form]),
+        static_cast<unsigned long long>(by_kind[Kind::TwinEntry] + by_kind[Kind::TwinData]),
+        static_cast<unsigned long long>(by_kind[Kind::Text]));
     for (const std::string &n : notes)
         std::printf("note: %s\n", n.c_str());
     for (const std::string &e : errors)
@@ -1568,7 +1616,13 @@ int command_pack(const Context &c) {
                                 ? c.options.words[2]
                                 : (folder.parent_path() / (std::string(info.manifest.id) + ".zpk")).string();
     char error[1024] = "";
-    const int files = zmod_pack_folder(folder.string().c_str(), out.c_str(), nullptr, nullptr, error, sizeof(error));
+    const int files = zmod_pack_folder(
+        folder.string().c_str(), out.c_str(),
+        [](void *, const char *place, const char *key) {
+            if (!key)
+                std::printf("note: %s is not in a kind folder of the layout of a mod: left out\n", place);
+        },
+        nullptr, error, sizeof(error));
     if (files < 0) {
         std::fprintf(stderr, "zmod: %s\n", error);
         return 1;
@@ -1623,7 +1677,8 @@ int command_info(const Context &c) {
         std::printf("%s is not a file of the game%s\n", path.c_str(), is_member ? " nor a member of one" : "");
         return 1;
     }
-    std::printf("%s: %s of %s\n", path.c_str(), is_member ? "a member" : "a file", size_text(data.size()).c_str());
+    std::printf("%s: %s of %s, at %s with --raw\n", path.c_str(), is_member ? "a member" : "a file",
+                size_text(data.size()).c_str(), place_of(path).c_str());
     for (const std::string &pack : game_packs(c, false)) {
         int error = 0;
         ZpkPack *p = zpk_open(pack.c_str(), &error);
@@ -1636,7 +1691,7 @@ int command_info(const Context &c) {
     }
     if (!is_member && c.modding && c.modding->is_container && c.modding->is_container(path.c_str())) {
         const auto *list = owners.members_of(path);
-        std::printf("  a container of %zu members, each a file %s#<n>:\n", list->size(), path.c_str());
+        std::printf("  a container of %zu members, each a file %s#<n>:\n", list->size(), place_of(path).c_str());
         for (size_t k = 0; k < list->size() && k < 64; k++)
             std::printf("    #%zu  %s\n", k, size_text((*list)[k].size()).c_str());
         if (list->size() > 64)
@@ -1651,17 +1706,23 @@ int command_info(const Context &c) {
     for (const std::string &name : names) {
         size_t count = 0;
         owners.picture(name, "", &count);
+        const std::string folder =
+            fs::path(place_of(name + ZMOD_FORMS_SUFFIX "\\00.png")).parent_path().generic_string();
         if (count)
-            std::printf("  pictures: %zu in %s%s\\ (00.png to %02zu.png)\n", count, name.c_str(), ZMOD_FORMS_SUFFIX,
-                        count - 1);
+            std::printf("  pictures: %zu in %s/ (00.png to %02zu.png)\n", count, folder.c_str(), count - 1);
         else
             std::printf("  a twin without pictures: %s\n", name.c_str());
     }
     std::map<std::string, std::vector<uint8_t>> forms;
     std::string error;
-    if (export_forms(c, view, path, data, forms, error))
-        for (const auto &form : forms)
-            std::printf("  form: %s%s\\%s\n", path.c_str(), ZMOD_FORMS_SUFFIX, form.first.c_str());
+    if (export_forms(c, view, path, data, forms, error)) {
+        const int folder_kind = forms_kind(forms);
+        for (const auto &form : forms) {
+            const std::string key = path + ZMOD_FORMS_SUFFIX "\\" + game_path(form.first);
+            std::printf("  form: %s%s\n", place_of(key, folder_kind).c_str(),
+                        kind_of(key, folder_kind) == ZMOD_KIND_FILES ? " (with --raw)" : "");
+        }
+    }
     /* The mods that change it, of the mods folder and --mod. */
     ZmodList *found = zmod_list_create();
     zmod_discover(found, mods_folder(c).c_str(), c.game->id);
@@ -1677,12 +1738,12 @@ int command_info(const Context &c) {
         } match = {path, {}};
         zmod_files(
             m,
-            [](void *user, const char *key, uint64_t) {
+            [](void *user, const char *key, const char *place, uint64_t) {
                 Match &mt = *static_cast<Match *>(user);
                 const std::string k = key;
                 if (k == mt.path || k.rfind(mt.path + "#", 0) == 0 || k.rfind(mt.path + "@", 0) == 0 ||
                     k.rfind(mt.path + ZMOD_FORMS_SUFFIX "\\", 0) == 0)
-                    mt.keys.push_back(k);
+                    mt.keys.push_back(place);
             },
             &match);
         for (const std::string &k : match.keys)
@@ -1923,19 +1984,21 @@ const char kUsage[] =
     "usage: zmod <command> --game <id> [options]\n"
     "\n"
     "commands:\n"
-    "  extract <folder> [pattern...]  write the game's files at their game paths, the members of its containers\n"
-    "                                 as <container>#<n>, and beside each its editable forms in <path>.edit/\n"
-    "                                 (the pictures of its twin as NN.png with index.txt). A pattern chooses\n"
-    "                                 paths: data/chara/*, **.xtx; * stays inside one folder, ** does not.\n"
-    "                                 Files already there with the same bytes are kept, so a stopped run goes on.\n"
-    "  diff <edited folder> <mod>     copy what differs from the game into the mod folder at the same paths:\n"
-    "                                 whole files, members and single pictures or forms; mod.toml is written\n"
+    "  extract <folder> [pattern...]  write what can be edited of the game's files, one folder per kind with\n"
+    "                                 the game path inside: textures/<path>/NN.png (with index.txt),\n"
+    "                                 models/<path>/model.gltf, sounds/<path>/NN.wav, movies/<path>/movie.mkv.\n"
+    "                                 A pattern chooses game paths: data/chara/*, **.xtx; * stays inside one\n"
+    "                                 folder, ** does not. Files already there with the same bytes are kept,\n"
+    "                                 so a stopped run goes on.\n"
+    "  diff <edited folder> <mod>     copy what differs from the game into the mod folder at the same places:\n"
+    "                                 single pictures, forms, whole files and members; mod.toml is written\n"
     "                                 when the folder has none\n"
     "  check <mod>                    validate a mod folder or pack and print its conflicts with the active mods\n"
     "  new <id> [folder]              a mod folder with its mod.toml, in the game's mods folder by default\n"
     "  pack <mod folder> [out.zpk]    the mod as one pack, mod.toml included (<id>.zpk beside the folder)\n"
     "  list                           the mods of the game's mods folder and the active order\n"
-    "  info <game path>               what a path is: file or member, members, pictures, forms, mods that change it\n"
+    "  info <game path>               what a path is: file or member, members, its pictures and forms with\n"
+    "                                 their places in a mod folder, the mods that change it\n"
     "  strings <game path> [scope]    the strings of a script file, with the numbers and hashes a recipe names\n"
     "  recipe <recipe.txt> <mod>      build a mod from a translation recipe (copy, script and glyphs lines)\n"
     "\n"
@@ -1947,7 +2010,8 @@ const char kUsage[] =
     "  --mods-folder <folder>         the game's mods folder (by default <user folder>/mods/<id>/)\n"
     "  --mod <path>                   a mod above the active ones, as the program's --mod (repeatable)\n"
     "  --with-mods                    extract, diff, strings: the files as the active mods make them\n"
-    "  --no-forms, --forms-only       extract: leave out the editable forms, or write only them\n"
+    "  --raw                          extract: also write the game's files as they are, and the members of its\n"
+    "                                 containers as <container>#<n>, into files/<path>\n"
     "  --verify                       extract: read every picture already there back as the program loads it,\n"
     "                                 compare it with the twin's picture and write again those that differ\n"
     "  --id, --name, --version, --author, --description <text>\n"
@@ -2002,10 +2066,8 @@ int zmod_tool_run(int argc, char **argv, const ZGameModule *const *games, int co
             ok = value(o.description);
         else if (a == "--zpk")
             ok = value(o.zpk);
-        else if (a == "--no-forms")
-            o.no_forms = true;
-        else if (a == "--forms-only")
-            o.forms_only = true;
+        else if (a == "--raw")
+            o.raw = true;
         else if (a == "--with-mods")
             o.with_mods = true;
         else if (a == "--verify")
@@ -2028,10 +2090,6 @@ int zmod_tool_run(int argc, char **argv, const ZGameModule *const *games, int co
     }
     if (o.words.empty())
         return usage(games, count);
-    if (o.no_forms && o.forms_only) {
-        std::fprintf(stderr, "zmod: --no-forms and --forms-only exclude each other\n");
-        return 2;
-    }
     if (o.game.empty() && count == 1)
         o.game = games[0]->id;
     for (int i = 0; i < count; i++)

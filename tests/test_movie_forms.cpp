@@ -12,6 +12,7 @@
 #include "x2_convert.h"
 #include "zohar/zfs.h"
 #include "zohar/zgame.h"
+#include "zohar/zmod.h"
 #include "zohar/zv.h"
 #include "ztest.h"
 
@@ -59,8 +60,8 @@ bool export_movie(const ZGameModding &modding, ZfsSystem *files, const std::stri
         return false;
     }
     char error[1024] = "";
-    const int count = modding.export_forms(files, path.c_str(), bytes.data(), bytes.size(), take_form, &forms, error,
-                                           sizeof(error));
+    const int count =
+        modding.export_forms(files, path.c_str(), bytes.data(), bytes.size(), take_form, &forms, error, sizeof(error));
     if (count != 1 || forms.names.size() != 1 || forms.movie.empty()) {
         std::printf("%s: %d forms, %s\n", path.c_str(), count, error);
         return false;
@@ -76,17 +77,15 @@ void write_bytes(const fs::path &path, const std::vector<uint8_t> &data) {
 
 void write_manifest(const fs::path &mod, const char *id, const char *game) {
     fs::create_directories(mod);
-    std::ofstream(mod / "mod.toml") << "id = \"" << id << "\"\nname = \"" << id << "\"\nversion = \"1\"\ngame = \"" << game
-                                    << "\"\n";
+    std::ofstream(mod / "mod.toml") << "id = \"" << id << "\"\nname = \"" << id << "\"\nversion = \"1\"\ngame = \""
+                                    << game << "\"\n";
 }
 
-/* A game path as the folders of a mod. */
+/* The movie form of a game path in a mod folder (zmod.h): movies/<path>/movie.mkv. */
 fs::path mod_path(const fs::path &mod, const std::string &path) {
-    std::string p = path;
-    for (char &c : p)
-        if (c == '\\')
-            c = '/';
-    return mod / (p + ".edit") / ZV_MOVIE_FORM;
+    char place[1024];
+    zmod_path_of_key((path + ZMOD_FORMS_SUFFIX "\\" ZV_MOVIE_FORM).c_str(), 0, place, sizeof(place));
+    return mod / place;
 }
 
 /* Every path of the packs whose bytes start like a movie. */
@@ -136,7 +135,8 @@ void append(void *user, const void *data, size_t size) {
 std::vector<uint8_t> big_movie() {
     std::vector<int16_t> samples(static_cast<size_t>(3 * 48000) * 2);
     for (size_t i = 0; i < samples.size() / 2; i++)
-        samples[i * 2] = samples[i * 2 + 1] = static_cast<int16_t>(8000.0 * std::sin(6.283185307 * 330.0 * static_cast<double>(i) / 48000.0));
+        samples[i * 2] = samples[i * 2 + 1] =
+            static_cast<int16_t>(8000.0 * std::sin(6.283185307 * 330.0 * static_cast<double>(i) / 48000.0));
     ZvExportSound sound = {samples.data(), static_cast<int64_t>(samples.size() / 2), 48000, 2};
     std::vector<uint8_t> out;
     ZvExportJob job = {};

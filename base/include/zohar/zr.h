@@ -676,8 +676,8 @@ int zr_image_check_replacement(const void *png, size_t size, int width, int heig
  * zr_image_update costs. The file system must outlive the context. Mount the mods before. */
 void zr_context_set_image_files(ZrContext *c, ZfsSystem *files);
 /* A folder that receives every picture given to zr_image_update_twin from now on, in the layout of
- * the replacements: folder/<path as folders>.edit/NN.png with its alpha from 0 to 255, and a line per
- * picture in folder/<path>.edit/index.txt (its name, size, window and palette). A picture whose file
+ * a mod folder: folder/textures/<path as folders>/NN.png with its alpha from 0 to 255, and a line per
+ * picture in folder/textures/<path>/index.txt (its name, size, window and palette). A picture whose file
  * exists already is not written again, so several runs into one folder gather their pictures. Null
  * or empty stops the dump. */
 void zr_context_set_image_dump(ZrContext *c, const char *folder);

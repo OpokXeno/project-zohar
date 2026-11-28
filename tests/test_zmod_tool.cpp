@@ -1,5 +1,6 @@
-/* zmod, the modding tool (tools/zmod/zmod_tool.h), on a small game made here: new, extract with its
- * patterns and its second run, diff of an edited tree into a mod (a member, a picture enlarged by a
+/* zmod, the modding tool (tools/zmod/zmod_tool.h), on a small game made here: new, extract into the
+ * kind folders (with --raw also the files and members), its patterns and its second run, diff of an
+ * edited tree into a mod (a member, a picture enlarged by a
  * whole factor, a form of the game's export hook; a picture saved again with the same pixels is no
  * change), check of a sound and of a faulty mod, pack, the mod mounted with its generated layer, and
  * a recipe with its copy, script and glyphs lines. */
@@ -45,7 +46,7 @@ std::string read_entry(ZfsSystem *files, const char *path) {
 }
 
 /* ---- The game: data\box.bin of 4-byte members, data\pic.xtx with a twin of two pictures,
- * data\plain.txt with a form words.txt (the text in capitals), data\script.bin of strings, one a
+ * data\plain.txt with a form words.wav (the text in capitals), data\script.bin of strings, one a
  * line ---- */
 
 bool t_is_container(const char *path) {
@@ -102,7 +103,7 @@ int t_export_forms(ZfsSystem *files, const char *path, const void *data, size_t 
     if (std::strcmp(path, "data\\plain.txt") != 0)
         return 0;
     const std::string text = capitals(data, size);
-    form(user, "words.txt", text.data(), text.size());
+    form(user, "words.wav", text.data(), text.size());
     return 1;
 }
 
@@ -114,7 +115,7 @@ int t_import_forms(ZfsSystem *files, const char *path, const void *data, size_t 
     (void)data;
     (void)size;
     (void)entry;
-    if (std::strcmp(path, "data\\plain.txt") != 0 || count != 1 || std::strcmp(forms[0].name, "words.txt") != 0) {
+    if (std::strcmp(path, "data\\plain.txt") != 0 || count != 1 || std::strcmp(forms[0].name, "words.wav") != 0) {
         std::snprintf(error, error_size, "no such form");
         return Z_ERROR_UNSUPPORTED;
     }
@@ -313,30 +314,38 @@ int main(int argc, char **argv) {
 
     /* extract: everything, then a pattern */
     const fs::path tree = root / "tree";
+    const fs::path pictures = tree / "textures" / "data" / "pic.xtx";
     ZTEST_CHECK_EQ(run({"extract", tree.string()}, common), 0);
-    CHECK_TEXT(read_text(tree / "data" / "box.bin"), "AAAABBBBCCCC");
-    CHECK_TEXT(read_text(tree / "data" / "box.bin#1"), "BBBB");
-    CHECK_TEXT(read_text(tree / "data" / "box.bin#2"), "CCCC");
-    ZTEST_CHECK(fs::exists(tree / "data" / "pic.xtx.edit" / "00.png"));
-    ZTEST_CHECK(fs::exists(tree / "data" / "pic.xtx.edit" / "01.png"));
-    ZTEST_CHECK(!fs::exists(tree / "data" / "pic.xtx.edit" / "02.png"));
-    ZTEST_CHECK(read_text(tree / "data" / "pic.xtx.edit" / "index.txt").find("01.png 4 x 2") != std::string::npos);
-    CHECK_TEXT(read_text(tree / "data" / "plain.txt.edit" / "words.txt"), "SOME WORDS");
-    const auto written = fs::last_write_time(tree / "data" / "box.bin#1");
-    ZTEST_CHECK_EQ(run({"extract", tree.string()}, common), 0); /* again: kept */
-    ZTEST_CHECK(fs::last_write_time(tree / "data" / "box.bin#1") == written);
+    ZTEST_CHECK(fs::exists(pictures / "00.png"));
+    ZTEST_CHECK(fs::exists(pictures / "01.png"));
+    ZTEST_CHECK(!fs::exists(pictures / "02.png"));
+    ZTEST_CHECK(read_text(pictures / "index.txt").find("01.png 4 x 2") != std::string::npos);
+    CHECK_TEXT(read_text(tree / "sounds" / "data" / "plain.txt" / "words.wav"), "SOME WORDS");
+    ZTEST_CHECK(!fs::exists(tree / "files")); /* no file as the game reads it without --raw */
+    ZTEST_CHECK(!fs::exists(tree / "data"));
+    ZTEST_CHECK_EQ(run({"extract", tree.string(), "--raw"}, common), 0);
+    CHECK_TEXT(read_text(tree / "files" / "data" / "box.bin"), "AAAABBBBCCCC");
+    CHECK_TEXT(read_text(tree / "files" / "data" / "box.bin#1"), "BBBB");
+    CHECK_TEXT(read_text(tree / "files" / "data" / "box.bin#2"), "CCCC");
+    const auto written = fs::last_write_time(tree / "files" / "data" / "box.bin#1");
+    const auto form_written = fs::last_write_time(tree / "sounds" / "data" / "plain.txt" / "words.wav");
+    ZTEST_CHECK_EQ(run({"extract", tree.string(), "--raw"}, common), 0); /* again: kept */
+    ZTEST_CHECK(fs::last_write_time(tree / "files" / "data" / "box.bin#1") == written);
+    ZTEST_CHECK(fs::last_write_time(tree / "sounds" / "data" / "plain.txt" / "words.wav") == form_written);
+    ZTEST_CHECK_EQ(run({"extract", tree.string(), "--verify"}, common), 0);
     const fs::path some = root / "some";
-    ZTEST_CHECK_EQ(run({"extract", some.string(), "data/pic*", "--no-forms"}, common), 0);
-    ZTEST_CHECK(fs::exists(some / "data" / "pic.xtx"));
-    ZTEST_CHECK(!fs::exists(some / "data" / "box.bin"));
-    ZTEST_CHECK(!fs::exists(some / "data" / "pic.xtx.edit"));
+    ZTEST_CHECK_EQ(run({"extract", some.string(), "data/pic*", "--raw"}, common), 0);
+    ZTEST_CHECK(fs::exists(some / "files" / "data" / "pic.xtx"));
+    ZTEST_CHECK(fs::exists(some / "textures" / "data" / "pic.xtx" / "00.png"));
+    ZTEST_CHECK(!fs::exists(some / "files" / "data" / "box.bin"));
+    ZTEST_CHECK(!fs::exists(some / "sounds"));
 
     /* edit and diff */
-    write_text(tree / "data" / "box.bin#1", "bbbb");
-    write_picture(tree / "data" / "pic.xtx.edit" / "01.png", 8, 4, 200); /* twice the size */
+    write_text(tree / "files" / "data" / "box.bin#1", "bbbb");
+    write_picture(pictures / "01.png", 8, 4, 200); /* twice the size */
     {
         /* 00.png saved again: other bytes, the same pixels */
-        const fs::path p = tree / "data" / "pic.xtx.edit" / "00.png";
+        const fs::path p = pictures / "00.png";
         const std::string png = read_text(p);
         int w = 0, h = 0;
         uint8_t *rgba = nullptr;
@@ -345,18 +354,20 @@ int main(int argc, char **argv) {
         zr_image_free_png(rgba);
         write_text(p, read_text(p) + std::string(4, '\0')); /* bytes after the picture's end */
     }
-    write_text(tree / "data" / "plain.txt.edit" / "words.txt", "OTHER WORDS");
-    write_text(tree / "data" / "stray.bak", "a backup");
+    write_text(tree / "sounds" / "data" / "plain.txt" / "words.wav", "OTHER WORDS");
+    write_text(tree / "data" / "stray.bak", "a backup");           /* outside the kind folders */
+    write_text(tree / "files" / "data" / "stray.bak", "a backup"); /* no file of the game */
     const fs::path mod = root / "made";
     ZTEST_CHECK_EQ(run({"diff", tree.string(), mod.string(), "--id", "made", "--name", "Made"}, common), 0);
-    CHECK_TEXT(read_text(mod / "data" / "box.bin#1"), "bbbb");
-    ZTEST_CHECK(fs::exists(mod / "data" / "pic.xtx.edit" / "01.png"));
-    ZTEST_CHECK(!fs::exists(mod / "data" / "pic.xtx.edit" / "00.png"));
-    ZTEST_CHECK(!fs::exists(mod / "data" / "pic.xtx.edit" / "index.txt"));
-    ZTEST_CHECK(!fs::exists(mod / "data" / "box.bin"));
-    ZTEST_CHECK(!fs::exists(mod / "data" / "box.bin#0"));
-    ZTEST_CHECK(!fs::exists(mod / "data" / "stray.bak"));
-    CHECK_TEXT(read_text(mod / "data" / "plain.txt.edit" / "words.txt"), "OTHER WORDS");
+    CHECK_TEXT(read_text(mod / "files" / "data" / "box.bin#1"), "bbbb");
+    ZTEST_CHECK(fs::exists(mod / "textures" / "data" / "pic.xtx" / "01.png"));
+    ZTEST_CHECK(!fs::exists(mod / "textures" / "data" / "pic.xtx" / "00.png"));
+    ZTEST_CHECK(!fs::exists(mod / "textures" / "data" / "pic.xtx" / "index.txt"));
+    ZTEST_CHECK(!fs::exists(mod / "files" / "data" / "box.bin"));
+    ZTEST_CHECK(!fs::exists(mod / "files" / "data" / "box.bin#0"));
+    ZTEST_CHECK(!fs::exists(mod / "files" / "data" / "stray.bak"));
+    ZTEST_CHECK(!fs::exists(mod / "data"));
+    CHECK_TEXT(read_text(mod / "sounds" / "data" / "plain.txt" / "words.wav"), "OTHER WORDS");
     {
         ZmodInfo info;
         zmod_read(mod.string().c_str(), "t1", &info);
@@ -364,28 +375,32 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_STR(info.manifest.id, "made");
     }
     /* a file edited back to the game's leaves the mod at the next diff */
-    write_text(tree / "data" / "box.bin#2", "XXXX");
+    write_text(tree / "files" / "data" / "box.bin#2", "XXXX");
     ZTEST_CHECK_EQ(run({"diff", tree.string(), mod.string()}, common), 0);
-    ZTEST_CHECK(fs::exists(mod / "data" / "box.bin#2"));
-    write_text(tree / "data" / "box.bin#2", "CCCC");
+    ZTEST_CHECK(fs::exists(mod / "files" / "data" / "box.bin#2"));
+    write_text(tree / "files" / "data" / "box.bin#2", "CCCC");
     ZTEST_CHECK_EQ(run({"diff", tree.string(), mod.string()}, common), 0);
-    ZTEST_CHECK(!fs::exists(mod / "data" / "box.bin#2"));
+    ZTEST_CHECK(!fs::exists(mod / "files" / "data" / "box.bin#2"));
 
     /* check */
     ZTEST_CHECK_EQ(run({"check", mod.string()}, common), 0);
     const fs::path bad = root / "bad";
     fs::copy(mod, bad, fs::copy_options::recursive, ec);
-    write_picture(bad / "data" / "pic.xtx.edit" / "02.png", 4, 2, 1); /* no picture 2 */
-    write_text(bad / "data" / "box.bin#7", "late");                   /* past the last member */
-    write_text(bad / "data" / "nothing.bin", "?");                    /* no such file */
+    write_picture(bad / "textures" / "data" / "pic.xtx" / "02.png", 4, 2, 1); /* no picture 2 */
+    write_text(bad / "files" / "data" / "box.bin#7", "late");                 /* past the last member */
+    write_text(bad / "files" / "data" / "nothing.bin", "?");                  /* no such file */
     ZTEST_CHECK_EQ(run({"check", bad.string()}, common), 1);
     fs::remove_all(bad, ec);
     fs::copy(mod, bad, fs::copy_options::recursive, ec);
-    write_picture(bad / "data" / "pic.xtx.edit" / "01.png", 6, 2, 1); /* not a whole factor */
+    write_text(bad / "data" / "box.bin#1", "bbbb"); /* outside the kind folders */
     ZTEST_CHECK_EQ(run({"check", bad.string()}, common), 1);
     fs::remove_all(bad, ec);
     fs::copy(mod, bad, fs::copy_options::recursive, ec);
-    write_text(bad / "data" / "plain.txt.edit" / "other.txt", "?"); /* a form the import refuses */
+    write_picture(bad / "textures" / "data" / "pic.xtx" / "01.png", 6, 2, 1); /* not a whole factor */
+    ZTEST_CHECK_EQ(run({"check", bad.string()}, common), 1);
+    fs::remove_all(bad, ec);
+    fs::copy(mod, bad, fs::copy_options::recursive, ec);
+    write_text(bad / "sounds" / "data" / "plain.txt" / "other.wav", "?"); /* a form the import refuses */
     ZTEST_CHECK_EQ(run({"check", bad.string()}, common), 1);
 
     /* pack */
@@ -418,7 +433,7 @@ int main(int argc, char **argv) {
         CHECK_TEXT(read_entry(files, "data\\box.bin"), "AAAAbbbbCCCC");
         CHECK_TEXT(read_entry(files, "data\\plain.txt"), "OTHER WORDS");
         CHECK_TEXT(read_entry(files, "data\\pic.xtx.edit\\01.png"),
-                   read_text(mod / "data" / "pic.xtx.edit" / "01.png"));
+                   read_text(mod / "textures" / "data" / "pic.xtx" / "01.png"));
         CHECK_TEXT(read_entry(files, "data\\pic.xtx.edit\\00.png"), "<none>");
         zfs_destroy(files);
         zmod_list_destroy(list);
@@ -431,14 +446,15 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(run({"info", "data/box.bin"}, common), 0);
     ZTEST_CHECK_EQ(run({"info", "data/none.bin"}, common), 1);
     const fs::path modded = root / "modded";
-    ZTEST_CHECK_EQ(run({"extract", modded.string(), "data/box.bin", "data/pic.xtx", "--with-mods"}, common), 0);
-    CHECK_TEXT(read_text(modded / "data" / "box.bin#1"), "bbbb");
-    CHECK_TEXT(read_text(modded / "data" / "pic.xtx.edit" / "01.png"),
-               read_text(mod / "data" / "pic.xtx.edit" / "01.png"));
+    ZTEST_CHECK_EQ(run({"extract", modded.string(), "data/box.bin", "data/pic.xtx", "--with-mods", "--raw"}, common),
+                   0);
+    CHECK_TEXT(read_text(modded / "files" / "data" / "box.bin#1"), "bbbb");
+    CHECK_TEXT(read_text(modded / "textures" / "data" / "pic.xtx" / "01.png"),
+               read_text(mod / "textures" / "data" / "pic.xtx" / "01.png"));
     /* a second mod over the same member conflicts with the active one */
     const fs::path second = root / "second";
     write_text(second / "mod.toml", "id = \"second\"\nname = \"Second\"\nversion = \"1\"\ngame = \"t1\"\n");
-    write_text(second / "data" / "box.bin#1", "2222");
+    write_text(second / "files" / "data" / "box.bin#1", "2222");
     ZTEST_CHECK_EQ(run({"check", second.string()}, common), 0);
 
     /* recipe */
@@ -455,9 +471,9 @@ int main(int argc, char **argv) {
                        common),
                    0);
     CHECK_TEXT(read_text(made / "text" / "main.txt"), "hello \"Hello\"\n");
-    CHECK_TEXT(read_text(made / "data" / "script.bin"), "first line\nother\tline\n");
-    CHECK_TEXT(read_text(made / "data" / "font.bin"), "the new font");
-    CHECK_TEXT(read_text(made / "twin" / "data" / "font.bin"), "0123456789abcdef");
+    CHECK_TEXT(read_text(made / "files" / "data" / "script.bin"), "first line\nother\tline\n");
+    CHECK_TEXT(read_text(made / "files" / "data" / "font.bin"), "the new font");
+    CHECK_TEXT(read_text(made / "files" / "twin" / "data" / "font.bin"), "0123456789abcdef");
     ZTEST_CHECK(fs::exists(root / "tr.zpk"));
     ZTEST_CHECK_EQ(run({"check", made.string()}, common), 0);
     ZTEST_CHECK_EQ(run({"strings", "data/script.bin"}, common), 0);
