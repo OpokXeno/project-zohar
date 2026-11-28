@@ -189,6 +189,21 @@ The modding hooks (`x1_game_modding`, `games/x1/convert/x1_modding.cpp`) name th
 
 A member that did not change keeps its stored form, so a split joins back byte for byte; `test_mods_data` checks it on every container of the user's main pack.
 
+## Models as glTF
+
+The editable form of a model is a glTF file ([models as glTF](../base/model-forms.md)), written and read by `games/x1/convert/x1_model_forms.cpp` through `x1_game_modding`. A model is a `.lex` file, a model member of a scene archive, a battle stage file (member 0) or a background container of the shooting game, or a model chunk of an effect file, whose model lies behind the chunk's header of 64 bytes, as far as the chunk's data size (`model@64.gltf`). A container itself has no model form: its members do.
+
+| What | How |
+| --- | --- |
+| The twin | The one of the path entry `twin:<path>`, or `twin:effect:<lookup key>#<offset of the chunk>` for an effect chunk, from the render pack (built from the bytes when the pack has none, and then without pictures) |
+| Joints | The file's matrix table: the arrays A, "part NN", and C, "joint NN", in the table's order, and an entry of the arrays B ("part NN (B)") or D ("joint NN (D)") where a block's matrix list names one |
+| A block's joints | Its matrix index list: entry 0 places a rigid block, and a skinned vertex's joint index is a place in the list |
+| Pictures | The set of binding 0 of the twin: `<model>#set` for an embedded set, a member of the same container, a set chunk of the same effect file (`<effect file>@<offset>`), or a set file found by the pairing rules' names and checked by its twin's key |
+| An edited model | Its twin is stored under the XXH3-128 key of its bytes, and `twin:<path>` (or the effect chunk's entry) names it |
+| Bounds | The box (+0x70, +0x80) and sphere (+0x90) of each edited block, its entry of the block sphere table (+0xA0 of the header) and the header's box and sphere, grown in the model's file where they held the old vertices. The header's bounds are compared with the vertices placed by their part's matrix |
+
+A model with more than 256 joints (the maps of a few places, whose parts each have a matrix) writes its joints as unsigned shorts.
+
 ## Who runs the converter
 
 | Caller | What reaches the converter |

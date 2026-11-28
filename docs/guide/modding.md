@@ -29,6 +29,7 @@ Beside each file it writes what can be edited of it:
 | `model/robo/pc_robo/pcr05.txy#0.edit/00.png` | Picture 0 of set 0 of a texture file of Episode II |
 | `data/scene/ST2510.evt.edit/ST2510.txt` | The listing of a class of a script volume of Episode I, one per class ([scripts](#scripts)) |
 | `cf/sc1010.sb.edit/script.txt`, `cf/en/sc1010.sbl.edit/text.txt` | The listing of a script image of Episode II, and the texts of its message library ([scripts](#scripts)) |
+| `data/char/pc/shion.lex.edit/model.gltf`, `model.bin` | The model as glTF, for a 3D program (see [Models](#models) below) |
 
 A *twin* is the form of a file that the converter decoded for the graphics card, kept beside the original ([Data packs and tools](data-packs-and-tools.md#the-render-pack)). The folder `<path>.edit/` holds a path's *editable forms*: the pictures of its twin, and the other forms a game's hooks write.
 
@@ -63,6 +64,19 @@ Sound is edited as WAV files ([Sound as WAV files](../base/sound-forms.md)): `<b
 - The loop is the WAV file's `smpl` chunk. A file saved without one keeps the original's loop. A loop of a bank's sample ends at the end of the sample and must be a multiple of 28 samples long.
 - A bank may not need more sound memory than the game gives it; `zmod check` names the file and the sizes when one does.
 - Saving a file again without changing its samples is no change: the game gets its original bytes.
+
+### Models
+
+Every model is extracted as `model.gltf` with its buffer `model.bin` in the folder of its file's forms (`model@<offset>.gltf` for a model that lies further inside its file, such as a model chunk of an effect file). Open it in a 3D program that reads glTF 2.0, such as Blender, edit it, and export it again as glTF 2.0 into the same folder under the same name, as `model.gltf` with its `.bin` or as one `model.glb` (then delete the old `model.gltf` and `model.bin`). The textures it shows are the extracted pictures of the model's texture set, so editing a picture in a picture editor changes what the 3D program shows.
+
+- Vertices, triangles, texture coordinates, normals and vertex colours can change, and triangles can be added or deleted. Keep each object's name, which starts with its block's number (`003 jimen_up`): the game finds the blocks by their numbers. A deleted object leaves its block empty.
+- A skinned vertex may be weighted to the joints its block already uses; the import names them when it refuses a weight.
+- Joints cannot be added, renamed or reordered, and their poses are not taken: the game's animations drive them.
+- A triangle may use another material of the model, and the colour values of a material (`color`, `specular`, `specular_exponent`, `alpha_scale` in its custom properties) can change; new materials cannot be added. The pictures change through their PNG files.
+- Animations are not part of the file.
+- A vertex colour of 0.5 (128) is the console's full intensity.
+
+`zmod check` imports each model of a mod and reports what it refuses. [Models as glTF](../base/model-forms.md) has the whole list.
 
 ### 3. Make the mod
 

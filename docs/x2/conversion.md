@@ -107,6 +107,19 @@ The modding hooks (`x2_game_modding`, `games/x2/convert/x2_modding.cpp`) name th
 
 The four archives are offset archives (`engine/zgc_container.h`) whose readers expand no packed member, so a member is stored as it is. A new chunk of an effect file is padded to 64 bytes with its size at +0, and the file header's size becomes the new file's. A member that did not change keeps its bytes, so a split joins back byte for byte.
 
+## Models as glTF
+
+The editable form of a model is a glTF file ([models as glTF](../base/model-forms.md)), written and read by `games/x2/convert/x2_model_forms.cpp` through `x2_game_modding`. The models of a path are those the render pack's builder finds: the model of a `.pxy` file and the second model it names, and the models at multiples of 16 bytes of a `.bin` file, of an effect file's chunk or of a member of a container (`model.gltf` at the start, `model@<offset>.gltf` elsewhere). A container itself has no model form: its members do.
+
+| What | How |
+| --- | --- |
+| The twin | The one under the model's content key (`pxy_content_key`), from the render pack (built from the bytes when the pack has none) |
+| Joints | A part node per geometry record, "part NN name", with its default part matrix, then a joint node per joint, "joint NN", with its default joint matrix |
+| A block's joints | The geometry record of the first part that draws the mesh: entry 0 is that part, entry n + 1 joint n of a model of up to 64 joints, or the n-th joint of the record's joint list of a larger one, as the model library gives them (`pxy_packet_state.c`, `x2_pxyUploadBoneMatrices`) |
+| Pictures | The set of the part's layer in the texture file of the model's name (`<name>.txy#<layer>`): each material's window is found among that set's images |
+| An edited model | Its twin keeps the model's content key and replaces the twin of every model with the same bytes |
+| Bounds | The bounds of each part that draws an edited mesh (minimum +0x20, maximum +0x30, sphere +0x40 of the part record), the mesh entry's sphere (+0x10) and the header's sphere, minimum and maximum (+0x80, +0x90, +0xA0), grown in the file where they held the old vertices. None of them is part of the content key |
+
 ## Who runs the converter
 
 The launcher and `zconv convert` run the same steps (`app/conversion.h`). They ask the converter of each game whose disc it is: `x2_game_converter` claims a disc whose boot program is `SLUS_208.92` (disc 1) or `SLUS_211.33` (disc 2), whatever its hashes, and says whether its data are the known data set. A disc that is not known is refused with the converter's list of what differs, unless `zconv convert` is given `--unknown-disc`. Then `convert_disc` writes the packs, the program checks each pack written (the common pack is not checked again when it was kept), and the render pack is built when the one in the folder was not built from the common pack there by this converter (`render_pack_identity`, which includes the twin versions of the manifest). The render pack is made from the common pack alone, so converting the second disc leaves it as it is, and a conversion of either disc again does too.
