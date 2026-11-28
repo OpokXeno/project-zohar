@@ -8,7 +8,7 @@
 #include "display.h"
 #include "float_trap.h"
 #include "input_options.h"
-#include "overrides.h"
+#include "mods.h"
 #include "texture_dump.h"
 #include "perf_stats.h"
 #include "problem_report.h"
@@ -93,7 +93,7 @@ struct Session {
     DisplayRuntime *display = nullptr;
     int log = 0;
     bool step = false;
-    bool replay = false; /* a recording plays: like --step, no real-time judgement */
+    bool replay = false;   /* a recording plays: like --step, no real-time judgement */
     bool no_input = false; /* the pads stay at rest for the whole run */
     std::string capture_path;
     bool capture_window = false;          /* captures hold the window with the overlay */
@@ -103,7 +103,7 @@ struct Session {
     uint64_t capture_every = 0;           /* one capture every this many frames, 0 for none */
     uint64_t capture_every_next = 0;      /* the next of those, 0 for none */
     InputRuntime *input = nullptr;
-    AudioRuntime *audio = nullptr; /* the sound options: levels, output device, muting in the background */
+    AudioRuntime *audio = nullptr;        /* the sound options: levels, output device, muting in the background */
     SettingsView settings;                /* the in-game settings page */
     SettingsAutosave *autosave = nullptr; /* writes the settings file at each change */
     /* video.pause_unfocused, followed in a session with a window that a person uses: never in
@@ -112,20 +112,20 @@ struct Session {
     bool unfocused = false; /* the window lost the focus and has not had it back */
     /* The window is one a person looks at: pictures are presented only while it can be seen. */
     bool follow_window = false;
-    FILE *picture_hashes = nullptr; /* --picture-hashes */
+    FILE *picture_hashes = nullptr;  /* --picture-hashes */
     bool replay_every_frame = false; /* --replay-every-frame */
-    PerfStats *stats = nullptr; /* the statistics line and the Performance panel */
+    PerfStats *stats = nullptr;      /* the statistics line and the Performance panel */
     uint64_t session_start_ns = 0;
     DiscPacks *disc_packs = nullptr; /* the packs of the game's discs, looked for again while a disc is waited for */
     int disc_wait = 0;               /* the disc the game waits for (1 for the first), 0 for none */
-    ProgramControls *controls = nullptr; /* the program's own controls: the keys and buttons of overlay, settings, ... */
-    std::string notice;                  /* a short line over the picture (a profile switched, a gamepad came) */
+    ProgramControls *controls =
+        nullptr;        /* the program's own controls: the keys and buttons of overlay, settings, ... */
+    std::string notice; /* a short line over the picture (a profile switched, a gamepad came) */
     uint64_t notice_until_ns = 0;
-    std::string banner_shown;            /* what the overlay's banner shows now */
-    std::map<int, std::string> pad_names; /* the connected gamepads by device, for the notice when one goes */
+    std::string banner_shown;                 /* what the overlay's banner shows now */
+    std::map<int, std::string> pad_names;     /* the connected gamepads by device, for the notice when one goes */
     AutosaveRuntime *game_autosave = nullptr; /* the automatic save of the game */
 };
-
 
 /* Whether a button of a gamepad drives a control of the game in the profile in effect for that
  * gamepad: then it belongs to the game and a program control on it (the guide button's opening of
@@ -585,7 +585,8 @@ unsigned look_for_discs(void *user) {
 void wait_for_disc(void *user, int disc) {
     Session *s = static_cast<Session *>(user);
     if (disc != s->disc_wait)
-        zlog_write(s->log, ZLOG_INFO, disc ? "the game waits for disc %d" : "the game does not wait for a disc now", disc);
+        zlog_write(s->log, ZLOG_INFO, disc ? "the game waits for disc %d" : "the game does not wait for a disc now",
+                   disc);
     s->disc_wait = disc;
     refresh_banner(s);
 }
@@ -721,10 +722,18 @@ bool control_window_mode(void *user, bool down) {
 bool speed_control(Session *s, bool down, DebugSpeedKey key) {
     return down && s->debug && debug_speed_key(s->debug, key);
 }
-bool control_pause(void *user, bool down) { return speed_control(static_cast<Session *>(user), down, DEBUG_KEY_PAUSE); }
-bool control_step(void *user, bool down) { return speed_control(static_cast<Session *>(user), down, DEBUG_KEY_STEP); }
-bool control_slower(void *user, bool down) { return speed_control(static_cast<Session *>(user), down, DEBUG_KEY_SLOWER); }
-bool control_faster(void *user, bool down) { return speed_control(static_cast<Session *>(user), down, DEBUG_KEY_FASTER); }
+bool control_pause(void *user, bool down) {
+    return speed_control(static_cast<Session *>(user), down, DEBUG_KEY_PAUSE);
+}
+bool control_step(void *user, bool down) {
+    return speed_control(static_cast<Session *>(user), down, DEBUG_KEY_STEP);
+}
+bool control_slower(void *user, bool down) {
+    return speed_control(static_cast<Session *>(user), down, DEBUG_KEY_SLOWER);
+}
+bool control_faster(void *user, bool down) {
+    return speed_control(static_cast<Session *>(user), down, DEBUG_KEY_FASTER);
+}
 
 /* The free camera, on and off. */
 bool control_freecam(void *user, bool down) {
@@ -764,9 +773,15 @@ void install_program_controls(Session *s, const std::vector<ZcfgOption *> &optio
         ProgramControlHandler handler;
     };
     static const Binding kHandlers[] = {
-        {"overlay", control_overlay},   {"settings", control_settings}, {"window_mode", control_window_mode},
-        {"pause", control_pause},       {"step", control_step},         {"slower", control_slower},
-        {"faster", control_faster},     {"freecam", control_freecam},   {"next_profile", control_next_profile},
+        {"overlay", control_overlay},
+        {"settings", control_settings},
+        {"window_mode", control_window_mode},
+        {"pause", control_pause},
+        {"step", control_step},
+        {"slower", control_slower},
+        {"faster", control_faster},
+        {"freecam", control_freecam},
+        {"next_profile", control_next_profile},
         {"fast_forward", control_fast_forward},
     };
     for (const Binding &b : kHandlers)
@@ -857,9 +872,10 @@ void register_input_actions(Session *s) {
     ZdbgActionDesc action = {};
     action.id = "input.event";
     action.label_key = "Press or release a source of input";
-    action.help_key = "Makes a key, mouse button, wheel turn, gamepad button or stick direction be pressed (down=1, the "
-                      "default) or released (down=0), as if a device did it: input.event source=key:Z. A gamepad source "
-                      "makes up a gamepad (device 900, model pad-045e-028e) the first time. For runs that nobody plays.";
+    action.help_key =
+        "Makes a key, mouse button, wheel turn, gamepad button or stick direction be pressed (down=1, the "
+        "default) or released (down=0), as if a device did it: input.event source=key:Z. A gamepad source "
+        "makes up a gamepad (device 900, model pad-045e-028e) the first time. For runs that nobody plays.";
     action.audience = ZDBG_FOR_DEVELOPER;
     action.params = kEventParams;
     action.param_count = 2;
@@ -870,8 +886,9 @@ void register_input_actions(Session *s) {
     action = {};
     action.id = "input.control";
     action.label_key = "Press a program control";
-    action.help_key = "Presses and lets go a control of the program by its name (overlay, settings, next_profile, ...), "
-                      "as if its keys were pressed: input.control name=next_profile.";
+    action.help_key =
+        "Presses and lets go a control of the program by its name (overlay, settings, next_profile, ...), "
+        "as if its keys were pressed: input.control name=next_profile.";
     action.audience = ZDBG_FOR_DEVELOPER;
     action.params = kControlParams;
     action.param_count = 1;
@@ -881,7 +898,8 @@ void register_input_actions(Session *s) {
     action = {};
     action.id = "input.profile.next";
     action.label_key = "Next control profile";
-    action.help_key = "Switches this game to the control profile after the one in effect, as the next_profile control does.";
+    action.help_key =
+        "Switches this game to the control profile after the one in effect, as the next_profile control does.";
     action.audience = ZDBG_FOR_DEVELOPER;
     action.run = run_input_profile_next;
     action.user = s;
@@ -958,7 +976,10 @@ int app_run_session(const AppArgs &args) {
     debug_register_options(settings, &debug_options);
     AutosaveOptions autosave_options;
     autosave_register_options(settings, &autosave_options);
-    ZcfgOption *override_setting = overrides_register_option(settings);
+    std::vector<std::string> game_ids;
+    for (const ZGameModule *known : app_games())
+        game_ids.push_back(known->id);
+    mods_register_options(settings, game_ids);
     ZcfgOption *texture_dump_setting = texture_dump_register_option(settings);
     if (!settings_path.empty())
         zcfg_load(settings, settings_path.c_str());
@@ -987,8 +1008,8 @@ int app_run_session(const AppArgs &args) {
     zlog_write(s.log, ZLOG_INFO, "game %s, data %s", game->id, pack.c_str());
     /* The packs of the game's discs, for a game that keeps one per disc. A disc that was not
      * converted is not an error here: the game asks for it when the play reaches it. */
-    s.disc_packs = disc_packs_create(files, pack.substr(0, pack.find_last_of("/\\") + 1), game->discs,
-                                     game->disc_count, s.log);
+    s.disc_packs =
+        disc_packs_create(files, pack.substr(0, pack.find_last_of("/\\") + 1), game->discs, game->disc_count, s.log);
     disc_packs_mount_present(s.disc_packs);
     /* The render pack holds what the converter decoded for drawing. It sits beside the main pack. */
     std::string render_pack = pack.substr(0, pack.find_last_of("/\\") + 1) + "render.zpk";
@@ -1010,14 +1031,18 @@ int app_run_session(const AppArgs &args) {
         return Z_EXIT_ERROR;
     }
 
-    /* Mods and translations go above every pack (overrides.cpp). */
-    overrides_mount(files, override_setting, args.overrides, s.log);
+    /* The player's mods go above every pack, and the layer generated from them above the mods
+     * (mods.cpp). */
+    const ZcfgOption *active_mods = mods_active_option(settings, game->id);
+    mods_mount_session(files, game, active_mods ? zcfg_get_string(active_mods) : "", args.mods, pack, s.log);
     if (args.stats_every > 0)
-        zlog_write(s.log, ZLOG_INFO, "stats: the packs opened in %.1f ms, %.1f ms after the session started, resident "
+        zlog_write(s.log, ZLOG_INFO,
+                   "stats: the packs opened in %.1f ms, %.1f ms after the session started, resident "
                    "memory %.1f MiB before and %.1f MiB after",
                    static_cast<double>(zp_time_ns() - packs_start) / 1e6,
                    static_cast<double>(zp_time_ns() - s.session_start_ns) / 1e6,
-                   static_cast<double>(resident_before_packs) / 1024.0, static_cast<double>(perf_resident_kib()) / 1024.0);
+                   static_cast<double>(resident_before_packs) / 1024.0,
+                   static_cast<double>(perf_resident_kib()) / 1024.0);
 
     ZpWindowDesc desc = {};
     desc.title = "Project Zohar";
@@ -1164,9 +1189,8 @@ int app_run_session(const AppArgs &args) {
     }
     /* The display options, followed from now on. A deterministic run does not wait for the
      * display and keeps the clock and the sound of the step mode. */
-    s.display =
-        display_start(display_options, s.window, s.render, game->discs[0].field_rate_millihertz, game->fields_per_frame, args.step,
-                      s.log);
+    s.display = display_start(display_options, s.window, s.render, game->discs[0].field_rate_millihertz,
+                              game->fields_per_frame, args.step, s.log);
     if (!args.hidden && !args.step)
         s.pause_unfocused = display_options.pause_unfocused;
     /* The sound options, after the choice of a silent or a stepped output above. */

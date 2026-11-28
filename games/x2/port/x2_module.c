@@ -101,6 +101,7 @@ static void stats_text(char *buffer, int size) {
 
 /* The game's converter (games/x2/convert): the program converts the discs through it. */
 extern const ZGameConverter x2_game_converter;
+extern const ZGameModding x2_game_modding;
 
 static const ZGameDiscSpec discs[] = {
     {"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk"},
@@ -211,4 +212,5 @@ const ZGameModule x2_game_module = {
     x2_debug_in_battle,
     x2_autosave_wait_reason,
     x2_autosave_write,
+    &x2_game_modding,
 };

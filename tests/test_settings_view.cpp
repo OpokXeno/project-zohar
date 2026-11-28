@@ -6,7 +6,7 @@
 #include "debug_wiring.h"
 #include "display.h"
 #include "input_options.h"
-#include "overrides.h"
+#include "mods.h"
 #include "settings_view.h"
 #include "speed_control.h"
 #include "ui_strings.h"
@@ -79,7 +79,7 @@ int main(int argc, char **argv) {
     input_register_options(r, nullptr, &input);
     SpeedOptions speed;
     speed_register_options(r, &speed);
-    overrides_register_option(r);
+    mods_register_options(r, {"x1", "x2"});
     DebugOptions debug;
     debug_register_options(r, &debug);
     AutosaveOptions autosave_options;

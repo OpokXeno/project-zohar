@@ -89,8 +89,10 @@ static void stats_text(char *buffer, int size) {
              (int)x1_GameLoopState.current_event_id, tasks);
 }
 
-/* The game's converter (games/x1/convert): the program converts the discs through it. */
+/* The game's converter (games/x1/convert): the program converts the discs through it, and the
+ * mod support reaches the game's containers and twins through its modding hooks. */
 extern const ZGameConverter x1_game_converter;
+extern const ZGameModding x1_game_modding;
 
 static const ZGameDiscSpec discs[] = {
     {"disc 1", "SLUS_204.69", "SLUS-20469", 59940},
@@ -221,4 +223,5 @@ const ZGameModule x1_game_module = {
     x1_debug_in_battle,
     x1_autosave_wait_reason,
     x1_autosave_write,
+    &x1_game_modding,
 };

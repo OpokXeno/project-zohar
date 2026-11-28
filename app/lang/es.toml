@@ -27,6 +27,8 @@
 "launcher.convert.stopped" = "Detenido. Al empezar de nuevo se sigue donde se detuvo."
 "launcher.convert.failed" = "La conversión ha fallado."
 "launcher.convert.rendering" = "Preparando el paquete de dibujo"
+"launcher.mods.building" = "Preparando los mods: los contenedores y las imágenes de los archivos que cambian"
+"launcher.mods.failed" = "No se pueden crear los archivos generados a partir de los mods, y el juego empieza sin ellos."
 "launcher.convert.render_stopped" = "Detenido mientras se preparaba el paquete de dibujo. Los datos leídos del disco se conservan, y el paquete de dibujo se vuelve a preparar desde el principio."
 "launcher.convert.render_failed" = "No se ha podido preparar el paquete de dibujo:"
 "launcher.no_render_pack" = "Falta el paquete de dibujo. Prepáralo para jugar."
@@ -334,15 +336,17 @@
 
 # Las opciones de la interfaz.
 "settings.ui.language.label" = "Idioma"
-"settings.ui.language" = "El idioma del lanzador y de la capa superpuesta, por el código de su archivo (es para lang/es.toml en la carpeta de ajustes o junto al programa). auto: el idioma del sistema cuando hay un archivo para él, inglés en otro caso. en: inglés. El texto propio del juego no cambia: una traducción del juego es una superposición (files.overrides)."
+"settings.ui.language" = "El idioma del lanzador y de la capa superpuesta, por el código de su archivo (es para lang/es.toml en la carpeta de ajustes o junto al programa). auto: el idioma del sistema cuando hay un archivo para él, inglés en otro caso. en: inglés. El texto propio del juego no cambia: una traducción del juego es un mod (files.mods.JUEGO)."
 "settings.ui.font.label" = "Archivo de fuente"
 "settings.ui.font" = "Un archivo de fuente TrueType u OpenType para el lanzador y la capa superpuesta. Vacío: la fuente incorporada, que solo tiene las letras latinas con acentos. Un idioma con otra escritura, como el griego, el cirílico, el japonés o el chino, necesita un archivo de fuente que tenga sus letras."
 "settings.ui.font_size.label" = "Tamaño de la fuente"
 "settings.ui.font_size" = "Píxeles que se suman al tamaño de las letras de la interfaz. 0: el tamaño incorporado de 13."
 
 # Las opciones de archivos.
-"settings.files.overrides.label" = "Carpetas y paquetes superpuestos"
-"settings.files.overrides" = "Carpetas y paquetes montados sobre los datos del juego, separados por ';'. Un archivo de uno de ellos sustituye al archivo del juego de la misma ruta. Gana el último nombrado. --override añade más para una sola partida."
+"settings.files.mods.x1.label" = "Mods activos de Episode I"
+"settings.files.mods.x1" = "Los identificadores de los mods de la carpeta mods/x1 con los que se juega Episode I, separados por ',', el primero el más bajo: un archivo de un mod sustituye al archivo del juego de la misma ruta, y un mod posterior en la lista gana sobre uno anterior. --mod añade un mod por encima de ellos para una sola partida."
+"settings.files.mods.x2.label" = "Mods activos de Episode II"
+"settings.files.mods.x2" = "Los identificadores de los mods de la carpeta mods/x2 con los que se juega Episode II, separados por ',', el primero el más bajo: un archivo de un mod sustituye al archivo del juego de la misma ruta, y un mod posterior en la lista gana sobre uno anterior. --mod añade un mod por encima de ellos para una sola partida."
 "settings.files.dump_textures.label" = "Volcar las imágenes del juego en"
 "settings.files.dump_textures" = "Una carpeta que recibe cada imagen que el juego crea a partir de sus texturas, como textures/CLAVE.png con el nombre de la clave de contenido de la imagen, y textures/index.csv dice de dónde sale cada una. Un mod sustituye una imagen con un PNG de ese nombre. Vacío: sin volcado. --dump-textures la fija para una sola partida."
 

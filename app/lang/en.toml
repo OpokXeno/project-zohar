@@ -28,6 +28,8 @@
 "launcher.convert.stopped" = "Stopped. Starting again continues where it stopped."
 "launcher.convert.failed" = "The conversion failed."
 "launcher.convert.rendering" = "Building the render pack"
+"launcher.mods.building" = "Preparing the mods: the containers and pictures of the files they change"
+"launcher.mods.failed" = "The files generated from the mods cannot be built, and the game starts without them."
 "launcher.convert.render_stopped" = "Stopped while building the render pack. The data read from the disc is kept, and the render pack is built again from the beginning."
 "launcher.convert.render_failed" = "The render pack could not be built:"
 "launcher.no_render_pack" = "The render pack is missing. Build it to play."
@@ -335,15 +337,17 @@
 
 # The interface options.
 "settings.ui.language.label" = "Language"
-"settings.ui.language" = "The language of the launcher and the overlay, by the code of its file (es for lang/es.toml in the settings folder or beside the program). auto: the system's language when there is a file for it, English otherwise. en: English. The game's own text does not change: a translation of the game is an override (files.overrides)."
+"settings.ui.language" = "The language of the launcher and the overlay, by the code of its file (es for lang/es.toml in the settings folder or beside the program). auto: the system's language when there is a file for it, English otherwise. en: English. The game's own text does not change: a translation of the game is a mod (files.mods.GAME)."
 "settings.ui.font.label" = "Font file"
 "settings.ui.font" = "A TrueType or OpenType font file for the launcher and the overlay. Empty: the built-in font, which has the Latin letters with accents only. A language in another script, such as Greek, Cyrillic, Japanese or Chinese, needs a font file that has its letters."
 "settings.ui.font_size.label" = "Font size"
 "settings.ui.font_size" = "Pixels added to the size of the interface's letters. 0: the built-in size of 13."
 
 # The file options.
-"settings.files.overrides.label" = "Override folders and packs"
-"settings.files.overrides" = "Folders and packs mounted over the game's data, separated by ';'. A file in one replaces the game file of the same path. The last one named wins. --override adds more for one run."
+"settings.files.mods.x1.label" = "Active mods of Episode I"
+"settings.files.mods.x1" = "The ids of the mods of the folder mods/x1 that Episode I runs with, separated by ',', the first lowest: a file of a mod replaces the game file of the same path, and a mod later in the list wins over one before it. --mod adds a mod above them for one run."
+"settings.files.mods.x2.label" = "Active mods of Episode II"
+"settings.files.mods.x2" = "The ids of the mods of the folder mods/x2 that Episode II runs with, separated by ',', the first lowest: a file of a mod replaces the game file of the same path, and a mod later in the list wins over one before it. --mod adds a mod above them for one run."
 "settings.files.dump_textures.label" = "Dump the game's images to"
 "settings.files.dump_textures" = "A folder that receives every image the game makes from its textures, as textures/KEY.png named by the image's content key, with textures/index.csv saying where each came from. A mod replaces an image with a PNG of that name. Empty: no dump. --dump-textures sets it for one run."
 

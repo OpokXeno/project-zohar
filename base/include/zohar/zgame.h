@@ -93,8 +93,115 @@ typedef struct ZGameConverter {
     bool (*render_pack_current)(const char *folder);
 } ZGameConverter;
 
+/* ---- Modding ----
+ *
+ * The parts of mod support that know a game's files (the mod module, zmod.h, holds the rest).
+ * A mod mirrors the game's file system: a file of a mod replaces the game file of the same path,
+ * and a file "<container>#<n>" replaces member n (from 0) of a container file, a file that the
+ * game reads as a list of members by their places. The program recomposes such a container from
+ * the members of every mod and the game's own, and builds the twins of every file that a mod
+ * changes (ZGameConverter's render pack holds those of the game's own files) into the generated
+ * layer of the mods (docs/base/mods.md). */
+
+/* A piece of memory: a member of a container. */
+typedef struct ZGameBytes {
+    const void *data;
+    size_t size;
+} ZGameBytes;
+
+/* A file of the editable forms of a game path: its name below the folder "<path>/" ('/' between
+ * folders) and its bytes. */
+typedef struct ZGameFormFile {
+    const char *name;
+    const void *data;
+    size_t size;
+} ZGameFormFile;
+
+typedef struct ZGameTwinJob {
+    /* The game's files as the mods make them: the game's packs (every disc visible), the mods
+     * above them and the recomposed containers above those, without the twins of the mods. Read
+     * only, from any thread. */
+    ZfsSystem *files;
+    /* The path of the main pack mounted in files: its entries list the game's files. */
+    const char *main_pack;
+    /* The game paths whose bytes the mods changed: whole files and recomposed containers. */
+    const char *const *changed;
+    int changed_count;
+    /* Receives the twins and their path entries, as the render pack holds them. */
+    ZpkWriter *writer;
+    /* As in ZGameConvertJob. note receives one line for each file that was left without a twin,
+     * with the reason. Each may be null. */
+    void (*progress)(void *user, const ZGameConvertProgress *progress);
+    bool (*stop_requested)(void *user);
+    void (*note)(void *user, const char *text);
+    void *user;
+    /* Filled by the hook. */
+    uint64_t twins_written, paths_written;
+    char error[1024];
+} ZGameTwinJob;
+
+typedef struct ZGameModding {
+    /* Bumped when the hooks give other bytes for the same input: it names the generated layers
+     * built with them. */
+    uint32_t version;
+    /* Whether a game path names a container whose members a mod may replace one by one. */
+    bool (*is_container)(const char *path);
+    /* Splits a container into its members, in order, each as the game takes it (a packed member
+     * expanded): member is called once per member. Returns the number of members, or a negative
+     * ZError with the reason in error. */
+    int (*split)(const char *path, const void *data, size_t size,
+                 void (*member)(void *user, int index, const void *data, size_t size), void *user, char *error,
+                 size_t error_size);
+    /* Writes the container that holds members in place of those of original, which split gave
+     * count members. A member equal to the one split gives keeps its stored form, so the members
+     * of split join back into original byte for byte. out is called with the bytes in pieces.
+     * Returns Z_OK, or a ZError with the reason in error (a count that differs, a member the
+     * container cannot hold). */
+    int (*join)(const char *path, const void *original, size_t size, const ZGameBytes *members, int count,
+                void (*out)(void *user, const void *data, size_t size), void *user, char *error, size_t error_size);
+    /* Whether the twins depend on the bytes of a game path: a file that has a twin or that the
+     * builder reads for the twin of another. */
+    bool (*feeds_twins)(const char *path);
+    /* Writes the twins of job->changed and of the files whose twins depend on them, and the path
+     * entries that lead to them, found by the lookups the game makes while it runs. Twins whose
+     * inputs did not change are not built. Z_ERROR_BUSY when stopped. */
+    int (*build_twins)(ZGameTwinJob *job);
+
+    /* ---- Editable forms ----
+     *
+     * A game path (a file, a container member "<container>#<n>", an embedded set "<model>#set")
+     * may have editable forms: files below the folder "<path>/" of an extracted tree or of a mod,
+     * such as a model as glTF, a sound as WAV or a script as text. The extraction writes them with
+     * export_forms; the generated layer of the mods calls import_forms for every path whose form
+     * folder a mod has files in. The pictures of a path's twin, "<path>/NN.png" (image NN, from 00),
+     * are none of this: the renderer reads them by their path while the game runs. Both may be null
+     * for a game without editable forms, and each kind of form can be added without changing the
+     * callers. */
+
+    /* Writes the editable forms of path. data and size are its bytes as the game reads them (a
+     * member split out of its container); files is the game's files, for forms that need others.
+     * form is called once per file. Returns the number of files, 0 when the path has no editable
+     * form, or a negative ZError with the reason in error. */
+    int (*export_forms)(ZfsSystem *files, const char *path, const void *data, size_t size,
+                        void (*form)(void *user, const char *name, const void *data, size_t size), void *user,
+                        char *error, size_t error_size);
+    /* Builds from edited forms. forms holds every file that the mods have below "<path>/" (for each
+     * name the highest mod's), the pictures left out; data and size are the bytes of path as the
+     * mods below the layer give them. replace, called at most once, gives new bytes for the path,
+     * which then count as a file (or a member) of the highest mod that has forms of it: a mod above
+     * that holds the path itself wins over them, and the twin builder builds their twins. entry gives
+     * entries of the generated layer, such as a twin and its twin: path entry, which take the place
+     * of those the twin builder writes under the same keys. Returns Z_OK, Z_ERROR_UNSUPPORTED when
+     * the hook knows none of the forms (they are left out with a note), or another ZError with the
+     * reason in error. Called on the thread of the layer's build. */
+    int (*import_forms)(ZfsSystem *files, const char *path, const void *data, size_t size, const ZGameFormFile *forms,
+                        int count, void (*replace)(void *user, const void *data, size_t size),
+                        void (*entry)(void *user, const char *key, const void *data, size_t size), void *user,
+                        char *error, size_t error_size);
+} ZGameModding;
+
 typedef struct ZGameRunArgs {
-    ZfsSystem *files;     /* the game's packs are mounted */
+    ZfsSystem *files; /* the game's packs are mounted */
     ZcfgRegistry *config;
     ZrContext *render;
     ZdbgOverlay *overlay; /* null in a session without a window */
@@ -190,6 +297,8 @@ typedef struct ZGameModule {
      * or the error. Main thread. Both null for a game without the automatic save. */
     const char *(*autosave_wait_reason)(void);
     int (*autosave_write)(void);
+    /* What the mod support needs of the game's files. Null for a game without mods. */
+    const ZGameModding *modding;
 } ZGameModule;
 
 ZOHAR_EXTERN_C_END

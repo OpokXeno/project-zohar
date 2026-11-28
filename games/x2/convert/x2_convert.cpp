@@ -2,6 +2,7 @@
 
 #include "engine/zgc_arx.h"
 #include "engine/zgc_texture_twin.h"
+#include "engine/zgc_twin_source.h"
 #include "x2_effect_twin.h"
 #include "x2_model_twin.h"
 #include "x2_texture_windows.h"
@@ -17,6 +18,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <set>
 #include <vector>
 
 namespace x2 {
@@ -140,8 +142,8 @@ int write_group(const zgc::ArchiveGroup &archive, const DiscIdentity &id, int gr
             stored.resize(f.stored_size);
             result = archive.read(f, 0, stored.data(), stored.size());
             expand = result == Z_OK && zgc::arx_is_packed(stored.data(), stored.size());
-            if (expand && (!zgc::arx_expand(stored.data(), stored.size(), expanded) ||
-                           expanded.size() != f.unpacked_size)) {
+            if (expand &&
+                (!zgc::arx_expand(stored.data(), stored.size(), expanded) || expanded.size() != f.unpacked_size)) {
                 report.error = "packed file does not expand to its directory size: " + f.path;
                 result = Z_ERROR_CORRUPT;
             }
@@ -408,65 +410,56 @@ void render_pack_identity(const uint8_t main_identity[16], uint8_t out[16]) {
     std::memcpy(out, identity.digest, 16);
 }
 
-int build_render_pack(const std::string &main_pack_path, const ConvertOptions &options, RenderPackReport &report) {
-    int open_error = 0;
-    ZpkPack *main_pack = zpk_open(main_pack_path.c_str(), &open_error);
-    if (!main_pack) {
-        report.error = "cannot open " + main_pack_path;
-        return open_error ? open_error : Z_ERROR_IO;
-    }
-    if (zpk_kind(main_pack) != ZPK_KIND_MAIN) {
-        zpk_close(main_pack);
-        report.error = main_pack_path + " is not a main pack";
-        return Z_ERROR_FORMAT;
-    }
-    uint8_t main_identity[16];
-    zpk_identity(main_pack, main_identity);
+namespace {
 
-    uint8_t identity[16];
-    render_pack_identity(main_identity, identity);
-    report.pack_path = options.output_dir + "/render.zpk";
-    ZpkWriter *writer = zpk_writer_create(report.pack_path.c_str(), ZPK_KIND_RENDER, identity, options.compression_level);
-    if (!writer) {
-        zpk_close(main_pack);
-        report.error = "cannot write " + report.pack_path;
-        return Z_ERROR_IO;
-    }
-
+/* Every kind of twin, in the order of the render pack: of every file, or of those a changed file
+ * feeds (a texture file takes levels from the model file of its name, the common packages of the
+ * effects take pairs from the scripts of every effect file). */
+int build_twins(const zgc::TwinSource &source, const zgc::TwinScope &scope, ZpkWriter *writer,
+                const ConvertOptions &options, RenderPackReport &report) {
     int result = Z_OK;
-    std::vector<uint8_t> source, twin;
+    std::vector<uint8_t> bytes, twin;
     std::vector<std::string> written;
+    auto read = [&](uint64_t index, uint64_t size, const std::string &path) {
+        bytes.resize(static_cast<size_t>(size));
+        int r = source.read(index, bytes.data(), bytes.size());
+        if (r != Z_OK)
+            report.error = "cannot read " + path;
+        return r;
+    };
+    auto stopped = [&]() {
+        if (!options.stop_requested || !options.stop_requested())
+            return false;
+        report.error = "interrupted";
+        result = Z_ERROR_BUSY;
+        return true;
+    };
     for (const char *path : kFontPaths) {
-        if (result != Z_OK)
+        if (result != Z_OK || stopped())
             break;
-        if (options.stop_requested && options.stop_requested()) {
-            report.error = "interrupted";
-            result = Z_ERROR_BUSY;
-            break;
-        }
-        int64_t index = zpk_find(main_pack, path, 0);
-        ZpkEntryInfo info;
-        if (index < 0 || zpk_entry_info(main_pack, static_cast<uint64_t>(index), &info) != Z_OK) {
+        int64_t index = source.find(path);
+        std::string found;
+        uint64_t size = 0;
+        if (index < 0 || !source.info(static_cast<uint64_t>(index), found, size)) {
             report.sources_missing++;
             continue;
         }
-        if (info.size != kFontLayout.file_size()) {
+        if (!scope.has(path))
+            continue;
+        if (size != kFontLayout.file_size()) {
             report.notes.push_back(std::string(path) + ": the size is not that of a font file");
             continue;
         }
-        source.resize(static_cast<size_t>(info.size));
-        result = zpk_read(main_pack, static_cast<uint64_t>(index), 0, source.data(), source.size());
-        if (result != Z_OK) {
-            report.error = std::string("cannot read ") + path;
+        result = read(static_cast<uint64_t>(index), size, path);
+        if (result != Z_OK)
             break;
-        }
         std::string why;
-        if (!zgc::build_font_twin(kFontLayout, source.data(), source.size(), twin, why)) {
+        if (!zgc::build_font_twin(kFontLayout, bytes.data(), bytes.size(), twin, why)) {
             report.notes.push_back(std::string(path) + ": " + why);
             continue;
         }
         uint8_t key[16];
-        zgc::content_key(source.data(), source.size(), key);
+        zgc::content_key(bytes.data(), bytes.size(), key);
         std::string name = hash_text(key);
         if (std::find(written.begin(), written.end(), name) == written.end()) {
             result = zpk_writer_add(writer, name.c_str(), twin.data(), twin.size(), 0, 0);
@@ -480,7 +473,7 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
         if (result != Z_OK)
             report.error = std::string("cannot write the twin of ") + path;
     }
-    uint64_t entry_count = zpk_entry_count(main_pack);
+    uint64_t entry_count = source.count();
     /* The progress: four passes, over the texture set files, the texture files, the effect files
      * and the models, each a quarter of the whole. */
     auto progress = [&](uint64_t pass, uint64_t done, uint64_t count, const char *path) {
@@ -492,27 +485,21 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
     /* The texture set files: every one gets the default windows, the whole rectangle of each
      * upload as 32-bit pixels and the indexed readings its palette uploads allow. */
     for (uint64_t index = 0; index < entry_count && result == Z_OK; index++) {
-        ZpkEntryInfo info;
-        if (zpk_entry_info(main_pack, index, &info) != Z_OK || info.tag != 0 || !has_suffix(info.key, ".xtx"))
+        std::string path;
+        uint64_t size = 0;
+        if (!source.info(index, path, size) || !has_suffix(path.c_str(), ".xtx") || !scope.has(path))
             continue;
-        if (options.stop_requested && options.stop_requested()) {
-            report.error = "interrupted";
-            result = Z_ERROR_BUSY;
+        if (stopped())
             break;
-        }
-        progress(0, index, entry_count, info.key);
-        std::string path = info.key;
-        source.resize(static_cast<size_t>(info.size));
-        result = zpk_read(main_pack, index, 0, source.data(), source.size());
-        if (result != Z_OK) {
-            report.error = "cannot read " + path;
+        progress(0, index, entry_count, path.c_str());
+        result = read(index, size, path);
+        if (result != Z_OK)
             break;
-        }
         std::string why;
         zgc::TextureSetSource set;
         std::vector<zgc::TextureWindow> windows;
         std::vector<uint32_t> flags;
-        if (!set.load_xtx(source.data(), source.size(), why)) {
+        if (!set.load_xtx(bytes.data(), bytes.size(), why)) {
             report.notes.push_back(path + ": " + why);
             continue;
         }
@@ -538,43 +525,60 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
         if (result != Z_OK)
             report.error = "cannot write the twin of " + path;
     }
+    /* The texture files whose twins are built: a texture file that changed, or whose model file
+     * (the .pxy of its name) changed. */
+    auto texture_file_of = [](const std::string &model_path) {
+        std::string texture_path = lower_text(model_path);
+        texture_path.replace(texture_path.size() - 4, 4, ".txy");
+        return texture_path;
+    };
+    std::set<std::string> texture_files;
+    for (uint64_t index = 0; index < entry_count && !scope.all(); index++) {
+        std::string path;
+        uint64_t size = 0;
+        if (!source.info(index, path, size) || !scope.has(path))
+            continue;
+        if (has_suffix(path.c_str(), ".txy"))
+            texture_files.insert(lower_text(path));
+        else if (has_suffix(path.c_str(), ".pxy"))
+            texture_files.insert(texture_file_of(path));
+    }
+    auto texture_file_affected = [&](const std::string &path) {
+        return scope.all() || texture_files.count(lower_text(path)) != 0;
+    };
     /* The levels the mipmapped materials of each model file ask of the texture file of its name. */
     std::map<std::string, std::vector<TxyLevelRequest>> level_requests;
     for (uint64_t index = 0; index < entry_count && result == Z_OK; index++) {
-        ZpkEntryInfo info;
-        if (zpk_entry_info(main_pack, index, &info) != Z_OK || info.tag != 0 || !has_suffix(info.key, ".pxy"))
+        std::string path;
+        uint64_t size = 0;
+        if (!source.info(index, path, size) || !has_suffix(path.c_str(), ".pxy"))
             continue;
-        source.resize(static_cast<size_t>(info.size));
-        if (zpk_read(main_pack, index, 0, source.data(), source.size()) != Z_OK)
+        const std::string texture_path = texture_file_of(path);
+        if (!texture_file_affected(texture_path))
+            continue;
+        bytes.resize(static_cast<size_t>(size));
+        if (source.read(index, bytes.data(), bytes.size()) != Z_OK)
             continue;
         PxyFile model;
-        if (!model.parse(source.data(), source.size()))
+        if (!model.parse(bytes.data(), bytes.size()))
             continue;
-        std::string texture_path = lower_text(info.key);
-        texture_path.replace(texture_path.size() - 4, 4, ".txy");
         report.mipmap_conflicts += model_level_requests(model, level_requests[texture_path]);
     }
     /* The texture files of the models: one twin per set, with a window for every texture the
      * file's records name in it, and the levels of mipmapped textures. */
     for (uint64_t index = 0; index < entry_count && result == Z_OK; index++) {
-        ZpkEntryInfo info;
-        if (zpk_entry_info(main_pack, index, &info) != Z_OK || info.tag != 0 || !has_suffix(info.key, ".txy"))
+        std::string path;
+        uint64_t size = 0;
+        if (!source.info(index, path, size) || !has_suffix(path.c_str(), ".txy") || !texture_file_affected(path))
             continue;
-        if (options.stop_requested && options.stop_requested()) {
-            report.error = "interrupted";
-            result = Z_ERROR_BUSY;
+        if (stopped())
             break;
-        }
-        progress(1, index, entry_count, info.key);
-        std::string path = info.key;
-        source.resize(static_cast<size_t>(info.size));
-        result = zpk_read(main_pack, index, 0, source.data(), source.size());
-        if (result != Z_OK) {
-            report.error = "cannot read " + path;
+        progress(1, index, entry_count, path.c_str());
+        result = read(index, size, path);
+        if (result != Z_OK)
             break;
-        }
         TxyFile file;
-        if (!file.parse(source.data(), source.size())) {
+        if (!file.parse(bytes.data(), bytes.size())) {
             report.notes.push_back(path + ": " + file.error());
             continue;
         }
@@ -584,7 +588,7 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
             TxySetSource set;
             std::vector<zgc::TextureWindow> windows;
             std::vector<std::vector<zgc::TextureWindow>> levels;
-            if (!set.load(file, source.data(), source.size(), set_index, why)) {
+            if (!set.load(file, bytes.data(), bytes.size(), set_index, why)) {
                 report.notes.push_back(set_path + ": " + why);
                 continue;
             }
@@ -623,69 +627,62 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
     {
         struct EffectFile {
             std::string path;
-            uint64_t index = 0;
+            uint64_t index = 0, size = 0;
+            bool affected = false;
         };
         std::vector<EffectFile> effect_files;
         std::vector<x2::EffectPair> common_pairs;
+        bool any_changed = false;
+        auto is_common = [](const std::string &path) {
+            const std::string lower = lower_text(path);
+            return ends_with(lower, "\\esp\\default.esp") || ends_with(lower, "\\esp\\cfdef.esp");
+        };
         for (uint64_t index = 0; index < entry_count; index++) {
-            ZpkEntryInfo info;
-            if (zpk_entry_info(main_pack, index, &info) != Z_OK || info.tag != 0 ||
-                (!has_suffix(info.key, ".esd") && !has_suffix(info.key, ".esp")))
+            std::string path;
+            uint64_t size = 0;
+            if (!source.info(index, path, size) ||
+                (!has_suffix(path.c_str(), ".esd") && !has_suffix(path.c_str(), ".esp")))
                 continue;
-            effect_files.push_back({info.key, index});
+            effect_files.push_back({path, index, size, scope.has(path)});
+            any_changed = any_changed || scope.has(path);
         }
+        for (EffectFile &f : effect_files)
+            f.affected = f.affected || (any_changed && is_common(f.path));
         std::sort(effect_files.begin(), effect_files.end(),
                   [](const EffectFile &a, const EffectFile &b) { return a.path < b.path; });
-        for (size_t n = 0; n < effect_files.size() && result == Z_OK; n++) {
-            if (options.stop_requested && options.stop_requested()) {
-                report.error = "interrupted";
-                result = Z_ERROR_BUSY;
+        for (size_t n = 0; n < effect_files.size() && result == Z_OK && any_changed; n++) {
+            if (stopped())
                 break;
-            }
-            ZpkEntryInfo info;
-            zpk_entry_info(main_pack, effect_files[n].index, &info);
-            source.resize(static_cast<size_t>(info.size));
-            result = zpk_read(main_pack, effect_files[n].index, 0, source.data(), source.size());
-            if (result != Z_OK) {
-                report.error = "cannot read " + effect_files[n].path;
+            result = read(effect_files[n].index, effect_files[n].size, effect_files[n].path);
+            if (result != Z_OK)
                 break;
-            }
             std::vector<x2::EffectPair> own, common;
-            effect_script_pairs(source.data(), source.size(), own, common);
+            effect_script_pairs(bytes.data(), bytes.size(), own, common);
             common_pairs.insert(common_pairs.end(), common.begin(), common.end());
         }
         std::sort(common_pairs.begin(), common_pairs.end());
         common_pairs.erase(std::unique(common_pairs.begin(), common_pairs.end()), common_pairs.end());
         static const std::vector<x2::EffectPair> no_pairs;
         for (size_t n = 0; n < effect_files.size() && result == Z_OK; n++) {
-            if (options.stop_requested && options.stop_requested()) {
-                report.error = "interrupted";
-                result = Z_ERROR_BUSY;
+            if (!effect_files[n].affected)
+                continue;
+            if (stopped())
                 break;
-            }
             progress(2, n, effect_files.size(), effect_files[n].path.c_str());
             const std::string &path = effect_files[n].path;
-            ZpkEntryInfo info;
-            zpk_entry_info(main_pack, effect_files[n].index, &info);
-            source.resize(static_cast<size_t>(info.size));
-            result = zpk_read(main_pack, effect_files[n].index, 0, source.data(), source.size());
-            if (result != Z_OK) {
-                report.error = "cannot read " + path;
+            result = read(effect_files[n].index, effect_files[n].size, path);
+            if (result != Z_OK)
                 break;
-            }
             report.effect_files++;
-            if (!is_effect_file(source.data(), source.size())) {
+            if (!is_effect_file(bytes.data(), bytes.size())) {
                 report.notes.push_back(path + ": not an effect file");
                 continue;
             }
             /* The common package is the list 0 of the mapper, which starts apart from the others. */
-            std::string lower;
-            for (char ch : path)
-                lower += static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-            const bool common_package = ends_with(lower, "\\esp\\default.esp") || ends_with(lower, "\\esp\\cfdef.esp");
+            const bool common_package = is_common(path);
             EffectTwinReport twin_report;
             std::string why;
-            if (!build_effect_twin(source.data(), source.size(), common_package ? common_pairs : no_pairs,
+            if (!build_effect_twin(bytes.data(), bytes.size(), common_package ? common_pairs : no_pairs,
                                    common_package ? kEffectCommonAreaBlock : kEffectListAreaBlock, twin, twin_report,
                                    why)) {
                 report.notes.push_back(path + ": " + why);
@@ -705,7 +702,7 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
             if (twin.empty())
                 continue;
             uint8_t key[16];
-            zgc::content_key(source.data(), source.size(), key);
+            zgc::content_key(bytes.data(), bytes.size(), key);
             std::string name = hash_text(key);
             if (std::find(written.begin(), written.end(), name) == written.end()) {
                 result = zpk_writer_add(writer, name.c_str(), twin.data(), twin.size(), 0, 0);
@@ -716,7 +713,7 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
                 report.effect_bytes += twin.size();
             }
             /* By path, for the study tools, and by lookup key, for the run time. */
-            std::string lookup = kTwinPathPrefix + effect_lookup_name(effect_lookup_key(source.data(), source.size()));
+            std::string lookup = kTwinPathPrefix + effect_lookup_name(effect_lookup_key(bytes.data(), bytes.size()));
             if (result == Z_OK) {
                 result = zpk_writer_add(writer, (kTwinPathPrefix + path).c_str(), key, sizeof(key), 0, 0);
                 report.paths_written++;
@@ -735,39 +732,34 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
      * address and not by path. A twin is
      * named by the content key of the model's bytes. */
     for (uint64_t index = 0; index < entry_count && result == Z_OK; index++) {
-        ZpkEntryInfo info;
-        if (zpk_entry_info(main_pack, index, &info) != Z_OK || info.tag != 0)
+        std::string path;
+        uint64_t size = 0;
+        if (!source.info(index, path, size) || !scope.has(path))
             continue;
-        bool model_file = has_suffix(info.key, ".pxy");
+        bool model_file = has_suffix(path.c_str(), ".pxy");
         /* Containers: the .bin files, and the effect files, whose chunks hold models and texture files. */
-        bool container = has_suffix(info.key, ".bin") || has_suffix(info.key, ".esd") || has_suffix(info.key, ".esp");
+        bool container =
+            has_suffix(path.c_str(), ".bin") || has_suffix(path.c_str(), ".esd") || has_suffix(path.c_str(), ".esp");
         if (!model_file && !container)
             continue;
-        if (options.stop_requested && options.stop_requested()) {
-            report.error = "interrupted";
-            result = Z_ERROR_BUSY;
+        if (stopped())
             break;
-        }
-        progress(3, index, entry_count, info.key);
-        std::string path = info.key;
-        source.resize(static_cast<size_t>(info.size));
-        result = zpk_read(main_pack, index, 0, source.data(), source.size());
-        if (result != Z_OK) {
-            report.error = "cannot read " + path;
+        progress(3, index, entry_count, path.c_str());
+        result = read(index, size, path);
+        if (result != Z_OK)
             break;
-        }
         /* The places a model can start at: the start of a model file, or any multiple of 16
          * bytes of a container. A second model follows where its first model says. */
         uint32_t ordinal = 0;
-        for (size_t offset = 0; offset + 16 <= source.size() && result == Z_OK;) {
+        for (size_t offset = 0; offset + 16 <= bytes.size() && result == Z_OK;) {
             size_t length = 0;
-            const uint8_t *at = source.data() + offset;
-            if (!is_pxy(at, source.size() - offset, length)) {
+            const uint8_t *at = bytes.data() + offset;
+            if (!is_pxy(at, bytes.size() - offset, length)) {
                 if (model_file)
                     break;
                 /* A texture file inside a container gets its twins like a file of its own. */
                 TxyFile textures;
-                if (is_txy(at, source.size() - offset, length) && textures.parse(at, length)) {
+                if (is_txy(at, bytes.size() - offset, length) && textures.parse(at, length)) {
                     for (uint32_t set_index = 0; set_index < textures.sets().size() && result == Z_OK; set_index++) {
                         std::string why;
                         TxySetSource set;
@@ -776,8 +768,8 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
                         if (!set.load(textures, at, length, set_index, why))
                             continue;
                         txy_windows(textures, set, set_index, windows, &levels);
-                        if (!zgc::build_texture_twin_levels(set, windows.data(), nullptr, levels.data(),
-                                                            windows.size(), twin, why))
+                        if (!zgc::build_texture_twin_levels(set, windows.data(), nullptr, levels.data(), windows.size(),
+                                                            twin, why))
                             continue;
                         std::string name = hash_text(set.content_key());
                         if (std::find(written.begin(), written.end(), name) != written.end())
@@ -804,7 +796,7 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
             std::string why, model_path = ordinal ? path + "#" + std::to_string(ordinal) : path;
             if (container)
                 model_path = path + "@" + std::to_string(offset);
-            if (!model.parse(at, source.size() - offset) || !build_model_twin(model, at, model_twin, why) ||
+            if (!model.parse(at, bytes.size() - offset) || !build_model_twin(model, at, model_twin, why) ||
                 !zgc::write_model_twin(model_twin, twin, why)) {
                 report.notes.push_back(model_path + ": " + (why.empty() ? model.error() : why));
                 if (model_file)
@@ -821,7 +813,8 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
                 report.model_bytes += twin.size();
             }
             if (result == Z_OK && model_file) {
-                result = zpk_writer_add(writer, (kTwinPathPrefix + model_path).c_str(), model_twin.content_key, 16, 0, 0);
+                result =
+                    zpk_writer_add(writer, (kTwinPathPrefix + model_path).c_str(), model_twin.content_key, 16, 0, 0);
                 report.paths_written++;
             }
             if (result != Z_OK)
@@ -838,6 +831,38 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
             }
         }
     }
+    return result;
+}
+
+} // namespace
+
+int build_render_pack(const std::string &main_pack_path, const ConvertOptions &options, RenderPackReport &report) {
+    int open_error = 0;
+    ZpkPack *main_pack = zpk_open(main_pack_path.c_str(), &open_error);
+    if (!main_pack) {
+        report.error = "cannot open " + main_pack_path;
+        return open_error ? open_error : Z_ERROR_IO;
+    }
+    if (zpk_kind(main_pack) != ZPK_KIND_MAIN) {
+        zpk_close(main_pack);
+        report.error = main_pack_path + " is not a main pack";
+        return Z_ERROR_FORMAT;
+    }
+    uint8_t main_identity[16];
+    zpk_identity(main_pack, main_identity);
+
+    uint8_t identity[16];
+    render_pack_identity(main_identity, identity);
+    report.pack_path = options.output_dir + "/render.zpk";
+    ZpkWriter *writer =
+        zpk_writer_create(report.pack_path.c_str(), ZPK_KIND_RENDER, identity, options.compression_level);
+    if (!writer) {
+        zpk_close(main_pack);
+        report.error = "cannot write " + report.pack_path;
+        return Z_ERROR_IO;
+    }
+
+    int result = build_twins(zgc::PackTwinSource(main_pack), zgc::TwinScope(), writer, options, report);
     zpk_close(main_pack);
     if (result != Z_OK) {
         zpk_writer_abort(writer);
@@ -857,6 +882,22 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
     return result;
 }
 
+int build_mod_twins(ZfsSystem *files, const std::string &main_pack_path, const std::vector<std::string> &changed,
+                    ZpkWriter *writer, const ConvertOptions &options, RenderPackReport &report) {
+    int open_error = 0;
+    ZpkPack *main_pack = zpk_open(main_pack_path.c_str(), &open_error);
+    if (!main_pack) {
+        report.error = "cannot open " + main_pack_path;
+        return open_error ? open_error : Z_ERROR_IO;
+    }
+    const std::set<std::string> changed_set(changed.begin(), changed.end());
+    zgc::TwinScope scope;
+    scope.changed = &changed_set;
+    int result = build_twins(zgc::ViewTwinSource(files, main_pack, changed_set), scope, writer, options, report);
+    zpk_close(main_pack);
+    return result;
+}
+
 /* ---- The game's converter for the program (zgame.h) ---- */
 
 namespace {
@@ -872,8 +913,8 @@ void job_options(ZGameConvertJob *job, ConvertOptions &options, const char *stag
         options.stop_requested = [job]() { return job->stop_requested(job->user); };
     if (job->progress) {
         options.progress = [job, stage](const ConvertProgress &p) {
-            ZGameConvertProgress out = {stage, p.current ? p.current : "", p.files_done, p.files_total, p.bytes_done,
-                                        p.bytes_total};
+            ZGameConvertProgress out = {
+                stage, p.current ? p.current : "", p.files_done, p.files_total, p.bytes_done, p.bytes_total};
             job->progress(job->user, &out);
         };
     }

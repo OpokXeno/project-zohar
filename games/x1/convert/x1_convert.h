@@ -3,6 +3,7 @@
 #define ZOHAR_X1_CONVERT_H
 
 #include "zohar/zd.h"
+#include "zohar/zfs.h"
 
 #include <cstdint>
 #include <functional>
@@ -204,8 +205,7 @@ ModelSetPairing pair_model_with_set(const std::string &model_path, bool has_embe
 /* The costume sets a face model is also drawn with by the game's resource tables, besides
  * the set of its own name: those of the sets that exist, in the pack's spelling and sorted.
  * Empty for any other model. */
-std::vector<std::string> face_body_sets(const std::string &model_path,
-                                        const std::map<std::string, std::string> &sets);
+std::vector<std::string> face_body_sets(const std::string &model_path, const std::map<std::string, std::string> &sets);
 
 /* A texture window of a model that its texture set does not cover. */
 struct UncoveredWindow {
@@ -237,7 +237,7 @@ struct RenderPackReport {
     uint64_t effect_twins = 0, effect_twin_images = 0, effect_bytes = 0;
     uint64_t effect_images_from_scripts = 0, effect_images_from_names = 0, effect_images_guessed = 0;
     uint64_t effect_images_failed = 0;
-    uint64_t effect_pairs_refused = 0;      /* script pairs that do not name an image and a palette of one list */
+    uint64_t effect_pairs_refused = 0; /* script pairs that do not name an image and a palette of one list */
     /* Scene archives: the archives read, their members, the model members among them and the
      * twin:<archive>#<index> entries written for them. */
     uint64_t scene_archives = 0, archive_members = 0, archive_models = 0, archive_member_paths = 0;
@@ -273,11 +273,24 @@ std::string twin_entry_name(const uint8_t key[16]);
  * A file that should have a twin and cannot be decoded is noted and skipped. */
 int build_render_pack(const std::string &main_pack_path, const ConvertOptions &options, RenderPackReport &report);
 
+/* The twins of the files that mods changed (zgame.h, ZGameModding.build_twins). files holds the
+ * game's files as the mods make them, the render pack included, and main_pack_path is the main
+ * pack mounted in it, whose entries list the game's files. Writes into writer the twins whose
+ * inputs include a changed path and the path entries that lead to them, as build_render_pack
+ * would write them from those files, and no manifest. A scene archive member that copies no file
+ * of the game gets its twin from the twin of the member it replaced (add_archive_member_paths). */
+int build_mod_twins(ZfsSystem *files, const std::string &main_pack_path, const std::vector<std::string> &changed,
+                    ZpkWriter *writer, const ConvertOptions &options, RenderPackReport &report);
+
 } // namespace x1
 
 /* The game's converter for the program (zgame.h): identification, conversion and the render pack
  * through the functions above. */
 struct ZGameConverter;
 extern "C" const ZGameConverter x1_game_converter;
+/* The game's hooks for mods (zgame.h): its containers and the twins of the files mods change
+ * (x1_modding.cpp). */
+struct ZGameModding;
+extern "C" const ZGameModding x1_game_modding;
 
 #endif

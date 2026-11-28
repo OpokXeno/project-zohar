@@ -23,6 +23,7 @@ add_library(zohar_base STATIC
     services/disc/zd_compressed.cpp
     services/fs/zpk.cpp
     services/fs/zfs.cpp
+    services/mod/zmod.cpp
     services/input/zi.cpp
     services/save/zsv.cpp
     services/save/zsv_card.cpp

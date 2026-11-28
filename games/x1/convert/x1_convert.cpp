@@ -2,6 +2,7 @@
 
 #include "x1_archive.h"
 #include "engine/zgc_arx.h"
+#include "engine/zgc_twin_source.h"
 #include "x1_font_twin.h"
 #include "x1_lex.h"
 #include "x1_model_twin.h"
@@ -17,6 +18,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <set>
 #include <thread>
 #include <vector>
 
@@ -266,14 +268,20 @@ std::string lower_text(std::string text) {
     return text;
 }
 
-bool read_entry(const ZpkPack *pack, uint64_t index, uint64_t limit, std::vector<uint8_t> &data, std::string &error) {
-    ZpkEntryInfo info;
-    if (zpk_entry_info(pack, index, &info) != Z_OK || info.size > limit) {
+using Source = zgc::TwinSource;
+using PackSource = zgc::PackTwinSource;
+using ViewSource = zgc::ViewTwinSource;
+using Scope = zgc::TwinScope;
+
+bool read_entry(const Source &source, uint64_t index, uint64_t limit, std::vector<uint8_t> &data, std::string &error) {
+    std::string path;
+    uint64_t size = 0;
+    if (!source.info(index, path, size) || size > limit) {
         error = "too large";
         return false;
     }
-    data.resize(static_cast<size_t>(info.size));
-    if (zpk_read(pack, index, 0, data.data(), data.size()) != Z_OK) {
+    data.resize(static_cast<size_t>(size));
+    if (source.read(index, data.data(), data.size()) != Z_OK) {
         error = "cannot be read from the main pack";
         return false;
     }
@@ -298,11 +306,11 @@ const int kEffectChunkMemberFirst = static_cast<int>(kEffectChunkHeader);
 
 /* Reads an entry, with member 0 to 2 that member of a battle stage file, with a larger
  * member the data of the effect file chunk whose header is at that offset. */
-bool read_part(const ZpkPack *pack, uint64_t index, int member, uint64_t limit, std::vector<uint8_t> &data,
+bool read_part(const Source &source, uint64_t index, int member, uint64_t limit, std::vector<uint8_t> &data,
                std::string &error) {
     if (member >= kCardChainMemberFirst) {
         size_t offset = 0, length = 0;
-        if (!read_entry(pack, index, kCardChainSizeLimit, data, error))
+        if (!read_entry(source, index, kCardChainSizeLimit, data, error))
             return false;
         if (!card_chain_member_span(data.data(), data.size(), member - kCardChainMemberFirst, offset, length) ||
             length > limit) {
@@ -315,7 +323,7 @@ bool read_part(const ZpkPack *pack, uint64_t index, int member, uint64_t limit, 
     }
     if (member >= kLinkMemberFirst) {
         std::vector<LinkEntry> entries;
-        if (!read_entry(pack, index, kLinkSizeLimit, data, error))
+        if (!read_entry(source, index, kLinkSizeLimit, data, error))
             return false;
         const size_t k = static_cast<size_t>(member - kLinkMemberFirst);
         if (!link_entries(data.data(), data.size(), entries) || k >= entries.size() || entries[k].length > limit) {
@@ -336,7 +344,7 @@ bool read_part(const ZpkPack *pack, uint64_t index, int member, uint64_t limit, 
         return true;
     }
     const bool chunk = member >= kEffectChunkMemberFirst;
-    if (!read_entry(pack, index, member < 0 ? limit : chunk ? kEffectSizeLimit : kStageSizeLimit, data, error))
+    if (!read_entry(source, index, member < 0 ? limit : chunk ? kEffectSizeLimit : kStageSizeLimit, data, error))
         return false;
     if (member < 0)
         return true;
@@ -433,6 +441,8 @@ struct ModelFile {
     uint8_t embedded_key[16] = {};
     ModelSetPairing pairing;
     int set_unit = -1;
+    std::string source;    /* the file it is read from: the container of a member */
+    bool affected = false; /* read from a changed file, or paired by a changed effect script */
 };
 
 /* A texture set twin to build: one per content key. */
@@ -442,8 +452,12 @@ struct SetUnit {
     uint64_t size = 0;
     int member = -1; /* of a stage file, as ModelFile::member */
     bool embedded = false;
-    std::vector<std::string> names; /* the paths that get a twin: entry */
+    std::vector<std::string> names;   /* the paths that get a twin: entry */
+    std::vector<std::string> sources; /* the files they are read from */
     std::vector<TextureWindow> candidates;
+    /* For a build of changed files: the twin is built (affected), or only its images are needed
+     * for the model twins that are built. */
+    bool affected = false, needed = false;
     /* The result of the second pass. */
     bool ok = false;
     std::string error;
@@ -465,6 +479,7 @@ struct ModelUnit {
     bool ok = false;
     std::string error;
     std::vector<uint8_t> twin;
+    bool affected = false; /* built in a build of changed files */
     uint64_t materials = 0, windows = 0, resolved = 0;
     std::vector<UncoveredWindow> uncovered;
 };
@@ -482,9 +497,14 @@ std::string window_text(const TextureWindow &w) {
     return out;
 }
 
-/* The texture set twins of every set and the model twins of every model of the pack. */
-int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOptions &options,
-                                RenderPackReport &report, std::map<std::string, bool> &written) {
+/* The texture set twins of every set and the model twins of every model of the pack, or of
+ * those that a changed file feeds. A set twin is built when one of its files changed or a model
+ * paired with it is affected (its windows are the set's candidates), a model twin when one of
+ * its files changed or a set it is bound to is built. */
+int add_texture_and_model_twins(const Source &source, const Scope &scope, ZpkWriter *writer,
+                                const ConvertOptions &options, RenderPackReport &report,
+                                std::map<std::string, bool> &written,
+                                std::map<std::string, std::vector<TextureWindow>> &built_images) {
     unsigned threads = options.threads ? options.threads : std::thread::hardware_concurrency();
     threads = std::max(1u, std::min(threads, 64u));
 
@@ -496,6 +516,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
         bool ok = false;
         uint8_t key[16] = {};
         int member = -1;
+        std::string source;
     };
     std::vector<SetFile> set_files;
     struct EffectFile {
@@ -505,44 +526,48 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
     std::vector<EffectFile> effect_files;
     std::map<std::string, std::string> link_pairs; /* background model member to its set member */
     uint64_t model_bytes = 0;
-    for (uint64_t index = 0, count = zpk_entry_count(pack); index < count; index++) {
-        ZpkEntryInfo info;
-        if (zpk_entry_info(pack, index, &info) != Z_OK || info.tag != 0)
+    for (uint64_t index = 0, count = source.count(); index < count; index++) {
+        std::string path;
+        uint64_t size = 0;
+        if (!source.info(index, path, size))
             continue;
-        std::string path = info.key;
         if (ends_with(path, ".lex")) {
             ModelFile file;
             file.path = path;
             file.index = index;
-            file.size = info.size;
-            model_bytes += info.size;
+            file.size = size;
+            file.source = path;
+            model_bytes += size;
             models.push_back(std::move(file));
         } else if (ends_with(path, ".xtx")) {
-            set_files.push_back({path, index, info.size, false, {}, -1});
+            set_files.push_back({path, index, size, false, {}, -1, path});
         } else if (is_stage_file(path)) {
             /* The model and the texture set of a battle stage, by their places in the file. */
             ModelFile file;
             file.path = stage_member_path(path, kStageModel);
             file.index = index;
-            file.size = info.size;
+            file.size = size;
             file.member = kStageModel;
-            model_bytes += info.size;
+            file.source = path;
+            model_bytes += size;
             models.push_back(std::move(file));
-            set_files.push_back({stage_member_path(path, kStageTextures), index, info.size, false, {}, kStageTextures});
+            set_files.push_back(
+                {stage_member_path(path, kStageTextures), index, size, false, {}, kStageTextures, path});
             report.stage_files++;
         } else if (ends_with(path, ".esd") || ends_with(path, ".esp")) {
-            effect_files.push_back({path, index, info.size});
+            effect_files.push_back({path, index, size});
         } else if (is_card_chain_file(path)) {
             /* The sets of a card set chain, by their places in the file. */
             std::vector<uint8_t> data;
             std::string error;
-            if (!read_entry(pack, index, kCardChainSizeLimit, data, error))
+            if (!read_entry(source, index, kCardChainSizeLimit, data, error))
                 continue;
             const int count = card_chain_member_count(data.data(), data.size());
             for (int k = 0; k < count; k++) {
                 size_t offset = 0, length = 0;
                 card_chain_member_span(data.data(), data.size(), k, offset, length);
-                set_files.push_back({path + "#" + std::to_string(k), index, length, false, {}, kCardChainMemberFirst + k});
+                set_files.push_back(
+                    {path + "#" + std::to_string(k), index, length, false, {}, kCardChainMemberFirst + k, path});
             }
             report.card_chain_files += count > 0;
             report.card_chain_sets += static_cast<uint64_t>(count);
@@ -553,7 +578,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             std::vector<uint8_t> data;
             std::vector<LinkEntry> entries;
             std::string error;
-            if (!read_entry(pack, index, kLinkSizeLimit, data, error) ||
+            if (!read_entry(source, index, kLinkSizeLimit, data, error) ||
                 !link_entries(data.data(), data.size(), entries)) {
                 report.notes.push_back(path + ": not a background container");
                 continue;
@@ -566,7 +591,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
                     continue;
                 const std::string member_path = path + "#" + std::to_string(k);
                 set_files.push_back(
-                    {member_path, index, entries[k].length, false, {}, kLinkMemberFirst + static_cast<int>(k)});
+                    {member_path, index, entries[k].length, false, {}, kLinkMemberFirst + static_cast<int>(k), path});
                 if (first_set.empty())
                     first_set = member_path;
                 set_by_name.emplace(name.substr(0, name.size() - 4), member_path);
@@ -581,6 +606,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
                 file.index = index;
                 file.size = entries[k].length;
                 file.member = kLinkMemberFirst + static_cast<int>(k);
+                file.source = path;
                 model_bytes += file.size;
                 /* The game compares the names as they are spelled (strcmp). */
                 auto found = set_by_name.find(name.substr(0, name.size() - 4));
@@ -608,6 +634,8 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
     std::map<std::string, std::string> effect_pairs;                    /* model chunk path to set chunk path */
     std::map<std::string, std::vector<std::string>> effect_record_sets; /* model chunk path to set chunk paths */
     std::map<std::string, std::string> effect_names;                    /* chunk path to file and chunk name */
+    std::map<std::string, std::vector<std::string>>
+        effect_record_files; /* model chunk path to the files of its scripts */
     {
         std::sort(effect_files.begin(), effect_files.end(),
                   [](const EffectFile &a, const EffectFile &b) { return a.path < b.path; });
@@ -621,7 +649,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             [&](size_t i) {
                 std::vector<uint8_t> data;
                 std::string error;
-                if (!read_entry(pack, effect_files[i].index, kEffectSizeLimit, data, error) ||
+                if (!read_entry(source, effect_files[i].index, kEffectSizeLimit, data, error) ||
                     !is_effect_file(data.data(), data.size()))
                     return;
                 effect_model_chunks(data.data(), data.size(), chunks[i]);
@@ -681,6 +709,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
                     continue;
                 }
                 const std::string set_path = effect_chunk_path(lookups[set_file], set->offset);
+                effect_record_files[model_path].push_back(effect_files[i].path);
                 std::vector<std::string> &sets = effect_record_sets[model_path];
                 if (std::find(sets.begin(), sets.end(), set_path) == sets.end()) {
                     sets.push_back(set_path);
@@ -703,7 +732,8 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
                 const std::string path = effect_chunk_path(lookups[i], c.offset);
                 const int member = static_cast<int>(c.offset);
                 if (c.kind == kEffectChunkTextures) {
-                    set_files.push_back({path, effect_files[i].index, c.data_bytes, false, {}, member});
+                    set_files.push_back(
+                        {path, effect_files[i].index, c.data_bytes, false, {}, member, effect_files[i].path});
                     continue;
                 }
                 ModelFile file;
@@ -711,6 +741,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
                 file.index = effect_files[i].index;
                 file.size = c.data_bytes;
                 file.member = member;
+                file.source = effect_files[i].path;
                 model_bytes += c.data_bytes;
                 models.push_back(std::move(file));
                 const std::string name = lower_text(c.name);
@@ -749,7 +780,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
         [&](size_t i) {
             std::vector<uint8_t> data;
             std::string error;
-            if (!read_part(pack, set_files[i].index, set_files[i].member, kTextureSetSizeLimit, data, error))
+            if (!read_part(source, set_files[i].index, set_files[i].member, kTextureSetSizeLimit, data, error))
                 return;
             content_key(data.data(), data.size(), set_files[i].key);
             set_files[i].ok = true;
@@ -763,7 +794,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
         [&](size_t i) {
             ModelFile &m = models[i];
             std::vector<uint8_t> data;
-            if (!read_part(pack, m.index, m.member, kModelSizeLimit, data, m.error))
+            if (!read_part(source, m.index, m.member, kModelSizeLimit, data, m.error))
                 return;
             LexFile file;
             if (!file.parse(data.data(), data.size())) {
@@ -800,7 +831,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
     std::map<std::string, std::string> set_paths; /* lowercase to pack spelling */
     std::map<std::string, int> set_by_path;
     auto set_unit = [&](const uint8_t key[16], uint64_t index, int member, uint64_t size, bool embedded,
-                        const std::string &name) {
+                        const std::string &name, const std::string &from) {
         auto found = set_by_key.find(key_text(key));
         int unit = found == set_by_key.end() ? static_cast<int>(sets.size()) : found->second;
         if (found == set_by_key.end()) {
@@ -814,6 +845,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             set_by_key[key_text(key)] = unit;
         }
         sets[static_cast<size_t>(unit)].names.push_back(name);
+        sets[static_cast<size_t>(unit)].sources.push_back(from);
         return unit;
     };
     for (const SetFile &f : set_files) {
@@ -822,7 +854,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             continue;
         }
         set_paths[lower_text(f.path)] = f.path;
-        set_by_path[f.path] = set_unit(f.key, f.index, f.member, f.size, false, f.path);
+        set_by_path[f.path] = set_unit(f.key, f.index, f.member, f.size, false, f.path, f.source);
     }
     report.texture_sets += set_by_path.size();
 
@@ -836,6 +868,16 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             continue;
         }
         report.models++;
+        m.affected = scope.has(m.source);
+        auto scripts = effect_record_files.find(m.path);
+        if (scripts != effect_record_files.end() && scope.any(scripts->second))
+            m.affected = true;
+        /* The model's windows are candidates of a set it is drawn with. */
+        auto give = [&](int set_unit) {
+            SetUnit &to = sets[static_cast<size_t>(set_unit)];
+            to.candidates.insert(to.candidates.end(), m.windows.begin(), m.windows.end());
+            to.affected = to.affected || m.affected;
+        };
         m.pairing = pair_model_with_set(m.path, m.has_embedded, set_paths);
         auto record = effect_record_sets.find(m.path);
         if (m.pairing.kind == kPairingNone) {
@@ -858,7 +900,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
         }
         if (m.pairing.kind == kPairingEmbedded) {
             if (m.embedded_images) {
-                m.set_unit = set_unit(m.embedded_key, m.index, m.member, m.size, true, m.pairing.set_path);
+                m.set_unit = set_unit(m.embedded_key, m.index, m.member, m.size, true, m.pairing.set_path, m.source);
                 report.texture_sets++;
             } else {
                 m.pairing = ModelSetPairing();
@@ -873,8 +915,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             else
                 report.unpaired.push_back(shown_path(m.path));
         } else {
-            std::vector<TextureWindow> &to = sets[static_cast<size_t>(m.set_unit)].candidates;
-            to.insert(to.end(), m.windows.begin(), m.windows.end());
+            give(m.set_unit);
         }
         auto found = model_by_key.find(key_text(m.key));
         size_t unit = found == model_by_key.end() ? model_units.size() : found->second;
@@ -901,20 +942,16 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
                 if (set_paths.count(lower_text(path)) == 0)
                     continue;
                 const int set_unit = set_by_path[path];
-                if (bind(set_unit, kPairingEffectRecord)) {
-                    std::vector<TextureWindow> &to = sets[static_cast<size_t>(set_unit)].candidates;
-                    to.insert(to.end(), m.windows.begin(), m.windows.end());
-                }
+                if (bind(set_unit, kPairingEffectRecord))
+                    give(set_unit);
             }
         }
         /* A face is also drawn with the sets of the other costumes of its body. */
         if (m.pairing.kind != kPairingEmbedded) {
             for (const std::string &path : face_body_sets(m.path, set_paths)) {
                 const int set_unit = set_by_path[path];
-                if (bind(set_unit, kPairingBody)) {
-                    std::vector<TextureWindow> &to = sets[static_cast<size_t>(set_unit)].candidates;
-                    to.insert(to.end(), m.windows.begin(), m.windows.end());
-                }
+                if (bind(set_unit, kPairingBody))
+                    give(set_unit);
             }
         }
     }
@@ -925,18 +962,51 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
      * the card game gets the windows of the card game's models that it covers as candidates. */
     {
         std::vector<TextureWindow> card_windows;
-        for (const ModelFile &m : models)
-            if (m.ok && is_card_path(m.path))
+        bool card_affected = false;
+        for (const ModelFile &m : models) {
+            if (m.ok && is_card_path(m.path)) {
                 card_windows.insert(card_windows.end(), m.windows.begin(), m.windows.end());
+                card_affected = card_affected || m.affected;
+            }
+        }
         sort_texture_windows(card_windows);
         for (SetUnit &u : sets) {
             bool card = false;
             for (const std::string &name : u.names)
                 card |= is_card_path(name);
-            if (card)
+            if (card) {
                 u.candidates.insert(u.candidates.end(), card_windows.begin(), card_windows.end());
+                u.affected = u.affected || card_affected;
+            }
         }
     }
+
+    /* What this build makes: a set twin whose files changed or whose candidates an affected model
+     * gave, a model twin whose files are affected or that is bound to a set twin that is built,
+     * and the images of every set such a model twin is bound to. */
+    for (SetUnit &u : sets)
+        u.affected = u.affected || scope.any(u.sources);
+    for (ModelUnit &u : model_units) {
+        for (size_t f : u.files)
+            u.affected = u.affected || models[f].affected;
+        for (const ModelUnit::Binding &b : u.bindings)
+            u.affected = u.affected || sets[static_cast<size_t>(b.set_unit)].affected;
+    }
+    for (SetUnit &u : sets)
+        u.needed = u.affected;
+    for (const ModelUnit &u : model_units)
+        if (u.affected)
+            for (const ModelUnit::Binding &b : u.bindings)
+                sets[static_cast<size_t>(b.set_unit)].needed = true;
+    std::vector<size_t> set_list, model_list;
+    for (size_t i = 0; i < sets.size(); i++)
+        if (sets[i].needed)
+            set_list.push_back(i);
+        else
+            std::vector<TextureWindow>().swap(sets[i].candidates);
+    for (size_t i = 0; i < model_units.size(); i++)
+        if (model_units[i].affected)
+            model_list.push_back(i);
 
     /* Second pass: the texture set twins. */
     size_t spec_count = 0;
@@ -944,15 +1014,15 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
     for (size_t s = 0; s < spec_count; s++)
         report.texture_sets_missing += set_paths.count(lower_text(specs[s].path)) == 0;
     uint64_t unit_bytes = 0;
-    for (const SetUnit &u : sets)
-        unit_bytes += u.size;
+    for (size_t i : set_list)
+        unit_bytes += sets[i].size;
     done_bytes = 0;
     result = run_ordered(
-        sets.size(), threads, options.stop_requested,
-        [&](size_t i) {
-            SetUnit &u = sets[i];
+        set_list.size(), threads, options.stop_requested,
+        [&](size_t n) {
+            SetUnit &u = sets[set_list[n]];
             std::vector<uint8_t> data;
-            if (!read_part(pack, u.index, u.member, u.embedded ? kModelSizeLimit : kTextureSetSizeLimit, data,
+            if (!read_part(source, u.index, u.member, u.embedded ? kModelSizeLimit : kTextureSetSizeLimit, data,
                            u.error))
                 return;
             TextureSetSource source;
@@ -997,21 +1067,27 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             }
             if (flags.empty())
                 flags.assign(u.images.size(), u.rule);
-            u.ok = build_texture_twin(source, u.images.data(), flags.data(), u.images.size(), u.twin, u.error);
+            /* A set whose twin is not built here gives its images to the model twins bound to it. */
+            u.ok = !u.affected ||
+                   build_texture_twin(source, u.images.data(), flags.data(), u.images.size(), u.twin, u.error);
             std::vector<TextureWindow>().swap(u.candidates);
         },
-        [&](size_t i) {
-            SetUnit &u = sets[i];
+        [&](size_t n) {
+            SetUnit &u = sets[set_list[n]];
             done_bytes += u.size;
             if (options.progress)
-                options.progress({"texture twins", u.names[0].c_str(), i + 1, sets.size(), done_bytes, unit_bytes});
+                options.progress({"texture twins", u.names[0].c_str(), n + 1, set_list.size(), done_bytes, unit_bytes});
             if (!u.ok) {
                 report.notes.push_back(u.names[0] + ": " + u.error);
                 u.images.clear();
                 return static_cast<int>(Z_OK);
             }
+            if (!u.affected)
+                return static_cast<int>(Z_OK);
             int r = Z_OK;
             std::string name = twin_entry_name(u.key);
+            if (!scope.all())
+                built_images[name] = u.images;
             if (!written[name]) {
                 r = add_entry(writer, name, u.twin.data(), u.twin.size());
                 written[name] = true;
@@ -1038,15 +1114,15 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
     /* Third pass: the model twins, bound to the sets they were paired with. */
     done_bytes = 0;
     uint64_t first_bytes = 0;
-    for (const ModelUnit &u : model_units)
-        first_bytes += models[u.files[0]].size;
+    for (size_t i : model_list)
+        first_bytes += models[model_units[i].files[0]].size;
     result = run_ordered(
-        model_units.size(), threads, options.stop_requested,
-        [&](size_t i) {
-            ModelUnit &u = model_units[i];
+        model_list.size(), threads, options.stop_requested,
+        [&](size_t n) {
+            ModelUnit &u = model_units[model_list[n]];
             const ModelFile &first = models[u.files[0]];
             std::vector<uint8_t> data;
-            if (!read_part(pack, first.index, first.member, kModelSizeLimit, data, u.error))
+            if (!read_part(source, first.index, first.member, kModelSizeLimit, data, u.error))
                 return;
             LexFile file;
             if (!file.parse(data.data(), data.size())) {
@@ -1099,13 +1175,13 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             }
             u.ok = write_model_twin(twin, u.twin, u.error);
         },
-        [&](size_t i) {
-            ModelUnit &u = model_units[i];
+        [&](size_t n) {
+            ModelUnit &u = model_units[model_list[n]];
             const ModelFile &first = models[u.files[0]];
             done_bytes += first.size;
             if (options.progress)
                 options.progress(
-                    {"model twins", first.path.c_str(), i + 1, model_units.size(), done_bytes, first_bytes});
+                    {"model twins", first.path.c_str(), n + 1, model_list.size(), done_bytes, first_bytes});
             if (!u.ok) {
                 report.notes.push_back(first.path + ": " + u.error);
                 return static_cast<int>(Z_OK);
@@ -1203,9 +1279,15 @@ size_t scene_member_file_size(const std::vector<uint8_t> &member) {
  * member "twin:<archive>#<index>" when the bytes of the file it copies have a twin (a texture
  * set file, keyed without the archive's padding, see scene_member_file_size). Members are
  * copies of files that have twins of their own, so no twin is built here. A model member
- * whose key has no twin is noted. */
-int add_archive_member_paths(const ZpkPack *pack, ZpkWriter *writer, const ConvertOptions &options,
-                             RenderPackReport &report, std::map<std::string, bool> &written) {
+ * whose key has no twin is noted.
+ *
+ * A member that a mod replaced copies no file of the game. Its twin is built here, after the
+ * twin of the member it replaced (twin:<archive>#<index> below the build): a texture set gets
+ * the windows of that twin's images, a model is bound to the sets that twin was bound to, or to
+ * their replacements in the same archive. */
+int add_archive_member_paths(const Source &source, const Scope &scope, ZpkWriter *writer, const ConvertOptions &options,
+                             RenderPackReport &report, std::map<std::string, bool> &written,
+                             std::map<std::string, std::vector<TextureWindow>> &built_images) {
     unsigned threads = options.threads ? options.threads : std::thread::hardware_concurrency();
     threads = std::max(1u, std::min(threads, 64u));
     struct Archive {
@@ -1216,18 +1298,20 @@ int add_archive_member_paths(const ZpkPack *pack, ZpkWriter *writer, const Conve
         /* Per member: the key of the twin it gets and that of its embedded set. */
         std::vector<std::string> keys, set_keys;
         std::vector<bool> models;
+        /* For a build of changed files: the members, for the twins of those that copy no file. */
+        std::vector<std::vector<uint8_t>> members;
     };
     std::vector<Archive> archives;
-    for (uint64_t index = 0, count = zpk_entry_count(pack); index < count; index++) {
-        ZpkEntryInfo info;
-        if (zpk_entry_info(pack, index, &info) != Z_OK || info.tag != 0)
+    for (uint64_t index = 0, count = source.count(); index < count; index++) {
+        std::string path;
+        uint64_t size = 0;
+        if (!source.info(index, path, size))
             continue;
-        std::string path = info.key;
-        if (ends_with(path, ".a") && lower_text(path).rfind("data\\scene\\", 0) == 0) {
+        if (ends_with(path, ".a") && lower_text(path).rfind("data\\scene\\", 0) == 0 && scope.has(path)) {
             Archive a;
             a.path = path;
             a.index = index;
-            a.size = info.size;
+            a.size = size;
             archives.push_back(std::move(a));
         }
     }
@@ -1240,7 +1324,7 @@ int add_archive_member_paths(const ZpkPack *pack, ZpkWriter *writer, const Conve
         [&](size_t i) {
             Archive &a = archives[i];
             std::vector<uint8_t> data;
-            if (!read_entry(pack, a.index, 256u << 20, data, a.error))
+            if (!read_entry(source, a.index, 256u << 20, data, a.error))
                 return;
             std::vector<std::vector<uint8_t>> members;
             if (!scene_archive_members(data, members)) {
@@ -1268,6 +1352,8 @@ int add_archive_member_paths(const ZpkPack *pack, ZpkWriter *writer, const Conve
                 a.set_keys.push_back(set_key);
                 a.models.push_back(model);
             }
+            if (!scope.all())
+                a.members = std::move(members);
             a.ok = true;
         },
         [&](size_t i) {
@@ -1283,16 +1369,127 @@ int add_archive_member_paths(const ZpkPack *pack, ZpkWriter *writer, const Conve
             int r = Z_OK;
             auto has_twin = [&](const std::string &key) {
                 auto found = written.find(key);
-                return found != written.end() && found->second;
+                return (found != written.end() && found->second) || source.has_below(key);
+            };
+            auto key_bytes = [](const std::string &key, uint8_t bytes[16]) {
+                for (int b = 0; b < 16; b++)
+                    bytes[b] = static_cast<uint8_t>(std::stoi(key.substr(static_cast<size_t>(b) * 2, 2), nullptr, 16));
             };
             auto add_path = [&](const std::string &name, const std::string &key) {
                 uint8_t bytes[16];
-                for (int b = 0; b < 16; b++)
-                    bytes[b] = static_cast<uint8_t>(std::stoi(key.substr(static_cast<size_t>(b) * 2, 2), nullptr, 16));
+                key_bytes(key, bytes);
                 r = zpk_writer_add(writer, (kTwinPathPrefix + name).c_str(), bytes, 16, 0, 0);
                 report.paths_written++;
                 report.archive_member_paths++;
             };
+            /* The key of the twin below the build that a path entry names, empty for none. */
+            auto key_below = [&](const std::string &name) {
+                std::vector<uint8_t> bytes;
+                if (!source.read_below(kTwinPathPrefix + name, bytes) || bytes.size() != 16)
+                    return std::string();
+                return twin_entry_name(bytes.data());
+            };
+            /* The images of a set twin: built in this run, or below it. */
+            auto set_images = [&](const std::string &key, std::vector<TextureWindow> &images,
+                                  std::vector<uint32_t> *flags) {
+                auto built = built_images.find(key);
+                if (built != built_images.end() && !flags) {
+                    images = built->second;
+                    return true;
+                }
+                std::vector<uint8_t> twin;
+                TextureTwinView view;
+                std::string error;
+                if (!source.read_below(key, twin) || !parse_texture_twin(twin.data(), twin.size(), view, error))
+                    return false;
+                for (const TextureTwinImage &image : view.images) {
+                    images.push_back(image.window);
+                    if (flags)
+                        flags->push_back(image.flags);
+                }
+                return true;
+            };
+            /* The twin of a texture set that replaced the member named by from, with the windows of
+             * the images of the twin of the member it replaced. */
+            std::map<std::string, std::string> replaced; /* key below to the key of its replacement */
+            auto inherit_set = [&](const std::string &from, const uint8_t *bytes, size_t size, bool embedded,
+                                   const std::string &key) {
+                const std::string old_key = key_below(from);
+                std::vector<TextureWindow> windows;
+                std::vector<uint32_t> flags;
+                if (old_key.empty() || !set_images(old_key, windows, &flags))
+                    return false;
+                TextureSetSource set;
+                std::vector<uint8_t> twin;
+                std::string error;
+                if ((embedded ? !set.load_embedded(bytes, size, error) : !set.load_xtx(bytes, size, error)) ||
+                    !build_texture_twin(set, windows.data(), flags.data(), windows.size(), twin, error)) {
+                    report.notes.push_back(from + ": " + error);
+                    return false;
+                }
+                r = add_entry(writer, key, twin.data(), twin.size());
+                written[key] = true;
+                built_images[key] = windows;
+                replaced[old_key] = key;
+                report.twins_written++;
+                report.texture_set_twins++;
+                return r == Z_OK;
+            };
+            /* The twin of a model that replaced a member, bound as the model it replaced was. */
+            auto inherit_model = [&](const std::string &from, const std::vector<uint8_t> &bytes,
+                                     const std::string &key) {
+                LexFile file;
+                ModelTwin twin, old;
+                std::string error;
+                std::vector<uint8_t> old_bytes;
+                const std::string old_key = key_below(from);
+                if (!file.parse(bytes.data(), bytes.size()) || !build_model_twin(file, bytes.data(), twin, error)) {
+                    report.notes.push_back(from + ": " + (error.empty() ? file.error() : error));
+                    return false;
+                }
+                if (!old_key.empty() && source.read_below(old_key, old_bytes) &&
+                    parse_model_twin(old_bytes.data(), old_bytes.size(), old, error)) {
+                    for (const ModelTwinBinding &b : old.bindings) {
+                        std::string set_key = twin_entry_name(b.set_key);
+                        auto to = replaced.find(set_key);
+                        if (to != replaced.end())
+                            set_key = to->second;
+                        std::vector<TextureWindow> images;
+                        if (!set_images(set_key, images, nullptr))
+                            continue;
+                        uint8_t bound[16];
+                        key_bytes(set_key, bound);
+                        model_twin_bind(twin, bound, b.pairing, images.data(), images.size());
+                    }
+                }
+                std::vector<uint8_t> out;
+                if (!write_model_twin(twin, out, error)) {
+                    report.notes.push_back(from + ": " + error);
+                    return false;
+                }
+                r = add_entry(writer, key, out.data(), out.size());
+                written[key] = true;
+                report.twins_written++;
+                report.model_twins++;
+                return r == Z_OK;
+            };
+            /* The sets first, so that a model replaced beside its set is bound to the new one. */
+            for (size_t n = 0; n < a.keys.size() && r == Z_OK && !scope.all(); n++) {
+                const std::string member = a.path + "#" + std::to_string(n);
+                const std::vector<uint8_t> &m = a.members[n];
+                if (a.models[n]) {
+                    size_t offset = 0, length = 0;
+                    if (!a.set_keys[n].empty() && !has_twin(a.set_keys[n]) &&
+                        embedded_set_span(m.data(), m.size(), offset, length))
+                        inherit_set(member + kEmbeddedSetSuffix, m.data() + offset, length, true, a.set_keys[n]);
+                } else if (!a.keys[n].empty() && !has_twin(a.keys[n]) && m.size() >= 16 &&
+                           std::memcmp(m.data(), "XTX", 4) == 0) {
+                    inherit_set(member, m.data(), scene_member_file_size(m), false, a.keys[n]);
+                }
+            }
+            for (size_t n = 0; n < a.keys.size() && r == Z_OK && !scope.all(); n++)
+                if (a.models[n] && !has_twin(a.keys[n]))
+                    inherit_model(a.path + "#" + std::to_string(n), a.members[n], a.keys[n]);
             for (size_t n = 0; n < a.keys.size() && r == Z_OK; n++) {
                 const std::string member = a.path + "#" + std::to_string(n);
                 report.archive_members++;
@@ -1309,6 +1506,7 @@ int add_archive_member_paths(const ZpkPack *pack, ZpkWriter *writer, const Conve
                     add_path(member, a.keys[n]);
                 }
             }
+            std::vector<std::vector<uint8_t>>().swap(a.members);
             if (r != Z_OK)
                 report.error = "cannot write the member paths of " + a.path;
             return r;
@@ -1322,8 +1520,8 @@ int add_archive_member_paths(const ZpkPack *pack, ZpkWriter *writer, const Conve
  * file and an entry by the lookup key of the file's bytes, which is how the run time finds
  * the twin of a file it has in memory. The first pass reads the scripts of every file for
  * the image pairs they name in the two shared packs, the second builds the twins. */
-int add_effect_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOptions &options, RenderPackReport &report,
-                     std::map<std::string, bool> &written) {
+int add_effect_twins(const Source &source, const Scope &scope, ZpkWriter *writer, const ConvertOptions &options,
+                     RenderPackReport &report, std::map<std::string, bool> &written) {
     unsigned threads = options.threads ? options.threads : std::thread::hardware_concurrency();
     threads = std::max(1u, std::min(threads, 64u));
     struct EffectFile {
@@ -1339,25 +1537,35 @@ int add_effect_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOption
         std::vector<uint8_t> twin;
         EffectTwinReport twin_report;
         uint32_t twin_images = 0;
+        bool affected = false; /* its twin is built */
     };
     std::vector<EffectFile> files;
     uint64_t total_bytes = 0;
-    for (uint64_t index = 0, count = zpk_entry_count(pack); index < count; index++) {
-        ZpkEntryInfo info;
-        if (zpk_entry_info(pack, index, &info) != Z_OK || info.tag != 0)
+    bool any_changed = false;
+    for (uint64_t index = 0, count = source.count(); index < count; index++) {
+        std::string path;
+        uint64_t size = 0;
+        if (!source.info(index, path, size))
             continue;
-        std::string path = info.key;
         if (!ends_with(path, ".esd") && !ends_with(path, ".esp"))
             continue;
         EffectFile file;
         file.path = path;
         file.index = index;
-        file.size = info.size;
-        total_bytes += info.size;
+        file.size = size;
+        file.affected = scope.has(path);
+        any_changed = any_changed || file.affected;
+        total_bytes += size;
         files.push_back(std::move(file));
     }
-    if (files.empty())
+    if (files.empty() || !any_changed)
         return Z_OK;
+    /* The two shared packs take the pairs that the scripts of every file name in them. */
+    for (EffectFile &f : files) {
+        const std::string lower = lower_text(f.path);
+        if (ends_with(lower, "\\esp\\default.esp") || ends_with(lower, "\\esp\\cf_def.esp"))
+            f.affected = true;
+    }
     std::sort(files.begin(), files.end(), [](const EffectFile &a, const EffectFile &b) { return a.path < b.path; });
 
     /* The pairs that the scripts of all files name in the common pack and in the field pack. */
@@ -1368,7 +1576,8 @@ int add_effect_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOption
             EffectFile &f = files[i];
             std::vector<uint8_t> data;
             std::string error;
-            if (!read_entry(pack, f.index, kEffectSizeLimit, data, error) || !is_effect_file(data.data(), data.size()))
+            if (!read_entry(source, f.index, kEffectSizeLimit, data, error) ||
+                !is_effect_file(data.data(), data.size()))
                 return;
             f.effect = true;
             effect_script_references(data.data(), data.size(), f.references);
@@ -1398,10 +1607,10 @@ int add_effect_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOption
         files.size(), threads, options.stop_requested,
         [&](size_t i) {
             EffectFile &f = files[i];
-            if (!f.effect)
+            if (!f.effect || !f.affected)
                 return;
             std::vector<uint8_t> data;
-            if (!read_entry(pack, f.index, kEffectSizeLimit, data, f.error))
+            if (!read_entry(source, f.index, kEffectSizeLimit, data, f.error))
                 return;
             const std::string lower = lower_text(f.path);
             static const std::vector<EffectPair> none;
@@ -1421,7 +1630,7 @@ int add_effect_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOption
             done_bytes += f.size;
             if (options.progress)
                 options.progress({"effect twins", f.path.c_str(), i + 1, files.size(), done_bytes, total_bytes});
-            if (!f.effect)
+            if (!f.effect || !f.affected)
                 return static_cast<int>(Z_OK); /* the name table of the effects has the same extension */
             if (!f.ok) {
                 report.notes.push_back(f.path + ": " + f.error);
@@ -1507,7 +1716,8 @@ uint64_t bxx_set_hash(const uint8_t *xtx, size_t available) {
     hash = (hash ^ size) * 0x100000001B3ull;
     uint32_t i = 0;
     for (; i + 8 <= size; i += 8) {
-        const uint64_t word = static_cast<uint64_t>(bxx_u32(xtx + i)) | static_cast<uint64_t>(bxx_u32(xtx + i + 4)) << 32;
+        const uint64_t word = static_cast<uint64_t>(bxx_u32(xtx + i)) | static_cast<uint64_t>(bxx_u32(xtx + i + 4))
+                                                                            << 32;
         hash = (hash ^ word) * 0x100000001B3ull;
         hash = (hash << 29) | (hash >> 35);
     }
@@ -1521,11 +1731,12 @@ struct BxxSet {
     std::vector<uint8_t> xtx;
     std::vector<TextureWindow> windows;
     std::vector<std::string> names;
+    std::vector<std::string> files; /* the files of the archives that hold it */
 };
 
 /* Adds the pictures of an NBXX container to the sets. */
-bool bxx_add_archive(const uint8_t *data, size_t size, const std::string &name, std::map<uint64_t, BxxSet> &sets,
-                     std::string &error) {
+bool bxx_add_archive(const uint8_t *data, size_t size, const std::string &name, const std::string &file,
+                     std::map<uint64_t, BxxSet> &sets, std::string &error) {
     if (size < 0x28 || std::memcmp(data, "NBXX", 4) != 0) {
         error = "not a picture archive";
         return false;
@@ -1542,7 +1753,8 @@ bool bxx_add_archive(const uint8_t *data, size_t size, const std::string &name, 
     }
     const uint8_t *info = data + info_at;
     const uint32_t pictures = bxx_u32(info + 4);
-    if (pictures > kBxxMaxPictures || kBxxHeaderSize + static_cast<uint64_t>(pictures) * kBxxPictureSize > set_at - info_at) {
+    if (pictures > kBxxMaxPictures ||
+        kBxxHeaderSize + static_cast<uint64_t>(pictures) * kBxxPictureSize > set_at - info_at) {
         error = "the picture table does not fit its entry";
         return false;
     }
@@ -1555,6 +1767,7 @@ bool bxx_add_archive(const uint8_t *data, size_t size, const std::string &name, 
     if (set.xtx.empty())
         set.xtx.assign(data + set_at, data + set_at + bxx_u32(data + set_at + 4));
     set.names.push_back(name);
+    set.files.push_back(file);
     const uint32_t widths[4] = {bxx_u32(info + 0x10), bxx_u32(info + 0x14), bxx_u32(info + 0x18), bxx_u32(info + 0x1C)};
     for (uint32_t i = 0; i < pictures; i++) {
         const uint8_t *record = info + kBxxHeaderSize + static_cast<size_t>(i) * kBxxPictureSize;
@@ -1586,18 +1799,23 @@ bool bxx_add_archive(const uint8_t *data, size_t size, const std::string &name, 
 }
 
 /* The twins of the picture archives: one per texture set, with the entry that names it. */
-int add_bxx_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOptions &options, RenderPackReport &report,
-                  std::map<std::string, bool> &written) {
+int add_bxx_twins(const Source &source, const Scope &scope, ZpkWriter *writer, const ConvertOptions &options,
+                  RenderPackReport &report, std::map<std::string, bool> &written) {
     std::map<uint64_t, BxxSet> sets;
     std::vector<std::pair<uint64_t, std::string>> files;
-    for (uint64_t index = 0, count = zpk_entry_count(pack); index < count; index++) {
-        ZpkEntryInfo info;
-        if (zpk_entry_info(pack, index, &info) != Z_OK || info.tag != 0)
+    bool any_changed = false;
+    for (uint64_t index = 0, count = source.count(); index < count; index++) {
+        std::string path;
+        uint64_t size = 0;
+        if (!source.info(index, path, size))
             continue;
-        const std::string path = info.key;
-        if (ends_with(path, ".bxx") || ends_with(path, ".npr"))
+        if (ends_with(path, ".bxx") || ends_with(path, ".npr")) {
             files.push_back({index, path});
+            any_changed = any_changed || scope.has(path);
+        }
     }
+    if (!any_changed)
+        return Z_OK;
     for (const auto &file : files) {
         if (options.stop_requested && options.stop_requested()) {
             report.error = "interrupted";
@@ -1605,13 +1823,13 @@ int add_bxx_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOptions &
         }
         std::vector<uint8_t> data;
         std::string error;
-        if (!read_entry(pack, file.first, kBxxSizeLimit, data, error)) {
+        if (!read_entry(source, file.first, kBxxSizeLimit, data, error)) {
             report.notes.push_back(file.second + ": " + error);
             continue;
         }
         if (ends_with(file.second, ".bxx")) {
             report.bxx_archives++;
-            if (!bxx_add_archive(data.data(), data.size(), file.second, sets, error))
+            if (!bxx_add_archive(data.data(), data.size(), file.second, file.second, sets, error))
                 report.notes.push_back(file.second + ": " + error);
             continue;
         }
@@ -1628,15 +1846,17 @@ int add_bxx_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOptions &
             continue;
         }
         for (uint32_t e = 0; e < entries; e++) {
-            const uint32_t from = bxx_u32(data.data() + table_at + e * 4), to = bxx_u32(data.data() + table_at + e * 4 + 4);
-            const char *entry_name = reinterpret_cast<const char *>(data.data() + names_at + static_cast<size_t>(e) * 0x20);
+            const uint32_t from = bxx_u32(data.data() + table_at + e * 4),
+                           to = bxx_u32(data.data() + table_at + e * 4 + 4);
+            const char *entry_name =
+                reinterpret_cast<const char *>(data.data() + names_at + static_cast<size_t>(e) * 0x20);
             const std::string name = file.second + "#" + std::string(entry_name, strnlen(entry_name, 0x20));
             if (from > to || to > data.size()) {
                 report.notes.push_back(name + ": the entry lies outside the file");
                 continue;
             }
             report.bxx_archives++;
-            if (!bxx_add_archive(data.data() + from, to - from, name, sets, error))
+            if (!bxx_add_archive(data.data() + from, to - from, name, file.second, sets, error))
                 report.notes.push_back(name + ": " + error);
         }
     }
@@ -1645,6 +1865,8 @@ int add_bxx_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOptions &
         if (result != Z_OK)
             break;
         BxxSet &set = entry.second;
+        if (!scope.any(set.files))
+            continue;
         sort_texture_windows(set.windows);
         std::vector<uint8_t> twin;
         std::string error;
@@ -1672,6 +1894,81 @@ int add_bxx_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOptions &
         if (result != Z_OK)
             report.error = "cannot write the twin of " + set.names[0];
     }
+    return result;
+}
+
+int add_font_twins(const Source &source, const Scope &scope, ZpkWriter *writer, const ConvertOptions &options,
+                   RenderPackReport &report, std::map<std::string, bool> &written) {
+    int result = Z_OK;
+    uint64_t done = 0;
+    const uint64_t total = sizeof(kFontPaths) / sizeof(kFontPaths[0]);
+    std::vector<uint8_t> bytes, twin;
+    for (const char *path : kFontPaths) {
+        if (result != Z_OK)
+            break;
+        done++;
+        if (options.stop_requested && options.stop_requested()) {
+            report.error = "interrupted";
+            result = Z_ERROR_BUSY;
+            break;
+        }
+        int64_t index = source.find(path);
+        std::string found;
+        uint64_t size = 0;
+        if (index < 0 || !source.info(static_cast<uint64_t>(index), found, size)) {
+            report.sources_missing++;
+            continue;
+        }
+        if (!scope.has(path))
+            continue;
+        if (options.progress)
+            options.progress({"twins", path, done, total, done, total});
+        if (size != kFontFileSize) {
+            report.notes.push_back(std::string(path) + ": the size is not that of a font file");
+            continue;
+        }
+        bytes.resize(static_cast<size_t>(size));
+        result = source.read(static_cast<uint64_t>(index), bytes.data(), bytes.size());
+        if (result != Z_OK) {
+            report.error = std::string("cannot read ") + path;
+            break;
+        }
+        std::string why;
+        if (!build_font_twin(bytes.data(), bytes.size(), twin, why)) {
+            report.notes.push_back(std::string(path) + ": " + why);
+            continue;
+        }
+        uint8_t key[16];
+        content_key(bytes.data(), bytes.size(), key);
+        std::string name = twin_entry_name(key);
+        if (!written[name]) {
+            result = zpk_writer_add(writer, name.c_str(), twin.data(), twin.size(), 0, 0);
+            written[name] = true;
+            report.twins_written++;
+        }
+        if (result == Z_OK) {
+            result = zpk_writer_add(writer, (std::string(kTwinPathPrefix) + path).c_str(), key, sizeof(key), 0, 0);
+            report.paths_written++;
+        }
+        if (result != Z_OK)
+            report.error = std::string("cannot write the twin of ") + path;
+    }
+    return result;
+}
+
+/* Every kind of twin, in the order of the render pack. */
+int build_twins(const Source &source, const Scope &scope, ZpkWriter *writer, const ConvertOptions &options,
+                RenderPackReport &report, std::map<std::string, bool> &written) {
+    std::map<std::string, std::vector<TextureWindow>> built_images;
+    int result = add_font_twins(source, scope, writer, options, report, written);
+    if (result == Z_OK)
+        result = add_texture_and_model_twins(source, scope, writer, options, report, written, built_images);
+    if (result == Z_OK)
+        result = add_effect_twins(source, scope, writer, options, report, written);
+    if (result == Z_OK)
+        result = add_bxx_twins(source, scope, writer, options, report, written);
+    if (result == Z_OK)
+        result = add_archive_member_paths(source, scope, writer, options, report, written, built_images);
     return result;
 }
 
@@ -1703,73 +2000,16 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
     uint8_t identity[16];
     render_pack_identity(main_identity, identity);
     report.pack_path = options.output_dir + "/render.zpk";
-    ZpkWriter *writer = zpk_writer_create(report.pack_path.c_str(), ZPK_KIND_RENDER, identity, options.compression_level);
+    ZpkWriter *writer =
+        zpk_writer_create(report.pack_path.c_str(), ZPK_KIND_RENDER, identity, options.compression_level);
     if (!writer) {
         zpk_close(main_pack);
         report.error = "cannot write " + report.pack_path;
         return Z_ERROR_IO;
     }
 
-    int result = Z_OK;
-    uint64_t done = 0;
-    const uint64_t total = sizeof(kFontPaths) / sizeof(kFontPaths[0]);
     std::map<std::string, bool> written; /* twin names in the pack */
-    std::vector<uint8_t> source, twin;
-    for (const char *path : kFontPaths) {
-        if (result != Z_OK)
-            break;
-        done++;
-        if (options.stop_requested && options.stop_requested()) {
-            report.error = "interrupted";
-            result = Z_ERROR_BUSY;
-            break;
-        }
-        int64_t index = zpk_find(main_pack, path, 0);
-        ZpkEntryInfo info;
-        if (index < 0 || zpk_entry_info(main_pack, static_cast<uint64_t>(index), &info) != Z_OK) {
-            report.sources_missing++;
-            continue;
-        }
-        if (options.progress)
-            options.progress({"twins", path, done, total, done, total});
-        if (info.size != kFontFileSize) {
-            report.notes.push_back(std::string(path) + ": the size is not that of a font file");
-            continue;
-        }
-        source.resize(static_cast<size_t>(info.size));
-        result = zpk_read(main_pack, static_cast<uint64_t>(index), 0, source.data(), source.size());
-        if (result != Z_OK) {
-            report.error = std::string("cannot read ") + path;
-            break;
-        }
-        std::string why;
-        if (!build_font_twin(source.data(), source.size(), twin, why)) {
-            report.notes.push_back(std::string(path) + ": " + why);
-            continue;
-        }
-        uint8_t key[16];
-        content_key(source.data(), source.size(), key);
-        std::string name = twin_entry_name(key);
-        if (!written[name]) {
-            result = zpk_writer_add(writer, name.c_str(), twin.data(), twin.size(), 0, 0);
-            written[name] = true;
-            report.twins_written++;
-        }
-        if (result == Z_OK) {
-            result = zpk_writer_add(writer, (std::string(kTwinPathPrefix) + path).c_str(), key, sizeof(key), 0, 0);
-            report.paths_written++;
-        }
-        if (result != Z_OK)
-            report.error = std::string("cannot write the twin of ") + path;
-    }
-    if (result == Z_OK)
-        result = add_texture_and_model_twins(main_pack, writer, options, report, written);
-    if (result == Z_OK)
-        result = add_effect_twins(main_pack, writer, options, report, written);
-    if (result == Z_OK)
-        result = add_bxx_twins(main_pack, writer, options, report, written);
-    if (result == Z_OK)
-        result = add_archive_member_paths(main_pack, writer, options, report, written);
+    int result = build_twins(PackSource(main_pack), Scope(), writer, options, report, written);
     zpk_close(main_pack);
     if (result != Z_OK) {
         zpk_writer_abort(writer);
@@ -1896,8 +2136,7 @@ const char *const kFaceCostumes[][2] = {
 
 } // namespace
 
-std::vector<std::string> face_body_sets(const std::string &model_path,
-                                        const std::map<std::string, std::string> &sets) {
+std::vector<std::string> face_body_sets(const std::string &model_path, const std::map<std::string, std::string> &sets) {
     std::vector<std::string> found;
     const std::string lower = lower_text(model_path);
     for (const auto &pair : kFaceCostumes) {
@@ -2068,6 +2307,23 @@ ModelSetPairing pair_model_with_set(const std::string &model_path, bool has_embe
     return pairing;
 }
 
+int build_mod_twins(ZfsSystem *files, const std::string &main_pack_path, const std::vector<std::string> &changed,
+                    ZpkWriter *writer, const ConvertOptions &options, RenderPackReport &report) {
+    int open_error = 0;
+    ZpkPack *main_pack = zpk_open(main_pack_path.c_str(), &open_error);
+    if (!main_pack) {
+        report.error = "cannot open " + main_pack_path;
+        return open_error ? open_error : Z_ERROR_IO;
+    }
+    const std::set<std::string> changed_set(changed.begin(), changed.end());
+    std::map<std::string, bool> written;
+    Scope scope;
+    scope.changed = &changed_set;
+    int result = build_twins(ViewSource(files, main_pack, changed_set), scope, writer, options, report, written);
+    zpk_close(main_pack);
+    return result;
+}
+
 /* ---- The game's converter for the program (zgame.h) ---- */
 
 namespace {
@@ -2083,8 +2339,8 @@ void job_options(ZGameConvertJob *job, ConvertOptions &options, const char *stag
         options.stop_requested = [job]() { return job->stop_requested(job->user); };
     if (job->progress) {
         options.progress = [job, stage](const ConvertProgress &p) {
-            ZGameConvertProgress out = {stage, p.current ? p.current : "", p.files_done, p.files_total, p.bytes_done,
-                                        p.bytes_total};
+            ZGameConvertProgress out = {
+                stage, p.current ? p.current : "", p.files_done, p.files_total, p.bytes_done, p.bytes_total};
             job->progress(job->user, &out);
         };
     }

@@ -5,7 +5,7 @@
 #include "audio_options.h"
 #include "display.h"
 #include "input_options.h"
-#include "overrides.h"
+#include "mods.h"
 #include "texture_dump.h"
 #include "speed_control.h"
 #include "ui_strings.h"
@@ -68,7 +68,10 @@ void register_all_strings() {
     input_profile_options(&input, "pad-0000-0000"); /* a model's options, whose words every model shares */
     SpeedOptions speed;
     speed_register_options(r, &speed);
-    overrides_register_option(r);
+    std::vector<std::string> game_ids;
+    for (const ZGameModule *game : app_games())
+        game_ids.push_back(game->id);
+    mods_register_options(r, game_ids);
     texture_dump_register_option(r);
     DebugOptions debug;
     debug_register_options(r, &debug);
@@ -201,10 +204,9 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "                         whole, summed over threads) and the game's own counters\n"
                      "  --set KEY=VALUE        a setting for this run only, not written to the settings file,\n"
                      "                         for example --set video.scale=integer. May be given several times\n"
-                     "  --override PATH        mount a folder or pack over the game's data for this run: a file\n"
-                     "                         in it replaces the game file of the same path (mods and\n"
-                     "                         translations). May be given several times, the last one wins, and\n"
-                     "                         comes above those of the setting files.overrides\n"
+                     "  --mod PATH             mount a mod (a folder or a pack with a mod.toml) for this run, above\n"
+                     "                         the active mods of the setting files.mods.GAME. May be given\n"
+                     "                         several times, the last one on top\n"
                      "  --dump-textures DIR    write every image the game makes from the twins' pixels to\n"
                      "                         DIR/textures/KEY.png, once per key, with DIR/textures/index.csv\n"
                      "                         (the setting files.dump_textures for this run)\n"
@@ -324,8 +326,8 @@ int main(int argc, char **argv) {
             args.stats_every = std::max(0, std::atoi(value()));
         else if (!std::strcmp(argv[i], "--set"))
             args.settings.push_back(value());
-        else if (!std::strcmp(argv[i], "--override"))
-            args.overrides.push_back(value());
+        else if (!std::strcmp(argv[i], "--mod"))
+            args.mods.push_back(value());
         else if (!std::strcmp(argv[i], "--dump-textures"))
             args.settings.push_back(std::string("files.dump_textures=") + value());
         else if (!std::strcmp(argv[i], "--window-size")) {

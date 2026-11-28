@@ -61,7 +61,7 @@ struct ZfsJob {
 };
 
 struct ZfsSystem {
-    std::mutex mounts_mutex; /* a mount may come while the game runs and opens files */
+    std::mutex mounts_mutex;   /* a mount may come while the game runs and opens files */
     std::vector<Mount> mounts; /* sorted, first match wins */
     uint64_t next_order = 0;
     std::atomic<uint32_t> disc_tag{0};
@@ -267,6 +267,10 @@ ZfsFile *zfs_open_layer(ZfsSystem *fs, const char *game_path, int depth) {
             else
                 path += *p;
         }
+        /* A folder of the same name is no file: a mod keeps the editable forms of a file there. */
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(path, ec))
+            continue;
         std::FILE *f = std::fopen(path.c_str(), "rb");
         if (!f)
             continue;

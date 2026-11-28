@@ -5,7 +5,8 @@
 cmake_language(DEFER CALL zohar_ffmpeg_copy_dlls)
 
 set(ZOHAR_X1_DATA_DIR "${PROJECT_SOURCE_DIR}/out/x1" CACHE PATH "Folder of the converted game data the tests read")
-add_compile_definitions(ZOHAR_X1_DATA_DIR="${ZOHAR_X1_DATA_DIR}"
+set(ZOHAR_X2_DATA_DIR "${PROJECT_SOURCE_DIR}/out/x2" CACHE PATH "Folder of Episode II's converted data the tests read")
+add_compile_definitions(ZOHAR_X1_DATA_DIR="${ZOHAR_X1_DATA_DIR}" ZOHAR_X2_DATA_DIR="${ZOHAR_X2_DATA_DIR}"
                         ZOHAR_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}/output")
 
 function(zohar_test name)
@@ -39,13 +40,17 @@ zohar_test(test_zdbg_freecam test_zdbg_freecam.cpp)
 add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/app/settings_view.cpp
                ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp ${PROJECT_SOURCE_DIR}/app/input_screen.cpp
                ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/program_controls.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
-               ${PROJECT_SOURCE_DIR}/app/overrides.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/float_trap.cpp
+               ${PROJECT_SOURCE_DIR}/app/mods.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/float_trap.cpp
                ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
                ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp
                ${PROJECT_SOURCE_DIR}/app/autosave.cpp)
 target_link_libraries(test_settings_view PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
 target_include_directories(test_settings_view PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
 add_test(NAME test_settings_view COMMAND test_settings_view ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_SOURCE_DIR})
+# The mod module: manifests, discovery, the active list, conflicts, mounting and the generated
+# layer with a small game of its own.
+zohar_test(test_zmod test_zmod.cpp)
+target_link_libraries(test_zmod PRIVATE zohar_xxhash)
 zohar_test(test_zp test_zp.cpp)
 zohar_test(test_zp_pace test_zp_pace.cpp)
 zohar_test(test_zr_present test_zr_present.cpp)
@@ -272,6 +277,11 @@ target_link_libraries(test_game_convert PRIVATE zohar_app_convert zohar_x1_conve
 # The smaller levels of Episode II's mipmapped textures, from the texture file into the twin.
 zohar_test(test_x2_texture_levels test_x2_texture_levels.cpp)
 target_link_libraries(test_x2_texture_levels PRIVATE zohar_x2_convert zohar_xxhash)
+# The mods on the user's data of both games: every container split and joined back, and the twins
+# of a mod's texture set and model member built into the generated layer and found.
+zohar_test(test_mods_data test_mods_data.cpp)
+target_link_libraries(test_mods_data PRIVATE zohar_x1_convert zohar_x2_convert)
+set_tests_properties(test_mods_data PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 
 # The packs of a game's discs while a session runs: a pack that appears whole is mounted once, one
 # that is absent, being written or cut is not.
@@ -1030,14 +1040,14 @@ if(TARGET zohar_x1_main)
         -Wl,--wrap=x1_GetBSplineLoopDummy -Wl,--wrap=x1_GetBSplineLoop)
     add_test(NAME test_x1_enemy_route_marks COMMAND test_x1_enemy_route_marks)
 
-    # The translation sample: its recipe builds an override folder and pack from the user's
+    # The translation sample: its recipe builds a mod folder and pack from the user's
     # data into the build folder, and the test mounts them over the game's packs.
     if(Python3_FOUND)
         set(_x1_sample "${CMAKE_CURRENT_SOURCE_DIR}/data/x1_translation_sample")
         set(_x1_sample_out "${CMAKE_CURRENT_BINARY_DIR}/x1_translation_sample")
         add_test(NAME x1_translation_sample_build
             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/translation/x1_override.py ${_x1_sample}/recipe.txt
-                    --pack ${PROJECT_SOURCE_DIR}/out/x1/main.zpk --out ${_x1_sample_out} --zpk ${_x1_sample_out}.zpk
+                    --pack ${ZOHAR_X1_DATA_DIR}/main.zpk --out ${_x1_sample_out} --zpk ${_x1_sample_out}.zpk
                     --tools $<TARGET_FILE_DIR:zscript> --clean)
         set_tests_properties(x1_translation_sample_build PROPERTIES SKIP_RETURN_CODE 77
             FIXTURES_SETUP x1_translation_sample)

@@ -10,43 +10,43 @@
 #include <vector>
 
 struct AppArgs {
-    std::string game;         /* id of the game to run, empty for the launcher */
-    std::string pack;         /* main pack to mount instead of the one in the data folder */
-    std::string backend;      /* graphics backend name, empty for the setting */
-    int frame_limit = 0;      /* stop after this many frames and check the run */
-    bool overlay = false;     /* open with the debug overlay shown */
-    bool hidden = false;      /* do not show the window (automated runs) */
-    bool no_present = false;  /* draw every frame but present none (measuring the throughput) */
-    int launcher_frames = 0;  /* show the launcher for this many frames, then check and quit */
-    std::string launcher_open; /* launcher sections open at the start, by name (--launcher-open) */
+    std::string game;            /* id of the game to run, empty for the launcher */
+    std::string pack;            /* main pack to mount instead of the one in the data folder */
+    std::string backend;         /* graphics backend name, empty for the setting */
+    int frame_limit = 0;         /* stop after this many frames and check the run */
+    bool overlay = false;        /* open with the debug overlay shown */
+    bool hidden = false;         /* do not show the window (automated runs) */
+    bool no_present = false;     /* draw every frame but present none (measuring the throughput) */
+    int launcher_frames = 0;     /* show the launcher for this many frames, then check and quit */
+    std::string launcher_open;   /* launcher sections open at the start, by name (--launcher-open) */
     bool settings_page = false;  /* open the in-game settings page at the start (--overlay-settings) */
     std::string settings_groups; /* its groups open at the start, comma separated ids */
     /* Captures of the game target, PPM or PNG by the extension. A %d in the path (or %05d and
      * the like) becomes the frame number. */
     std::string capture_path;
-    int capture_frame = -1;           /* the frame of a single capture, -1 when not given */
-    int capture_every = 0;            /* a capture every this many frames, 0 for none */
-    std::vector<int> capture_frames;  /* listed frames to capture */
-    std::string data_dir;             /* root of the user folders, empty for the system's */
-    std::string replay;               /* input recording (.zrec) to play instead of the devices */
-    bool step = false;                /* deterministic run: the frame clock steps, nothing waits for the wall clock */
-    std::string audio_out;            /* with step: write the mixed sound to this WAV file */
-    std::string overlay_panels;       /* panels open at the start, by words of their names (implies --overlay) */
-    std::string script_break;         /* the game's debugger stops at this script method */
-    bool capture_window = false;      /* captures hold the window (with the overlay), not the game picture */
-    bool capture_outputs = false;     /* hidden runs: each capture also writes the game target's extra outputs */
-    bool state_hash = false;          /* print a hash of the observable state at exit */
-    bool replay_every_frame = false;  /* a replayed recording has a record per rendered frame */
-    std::string picture_hashes;       /* a file that gets one line per frame: frames, logic frames, picture hash */
+    int capture_frame = -1;             /* the frame of a single capture, -1 when not given */
+    int capture_every = 0;              /* a capture every this many frames, 0 for none */
+    std::vector<int> capture_frames;    /* listed frames to capture */
+    std::string data_dir;               /* root of the user folders, empty for the system's */
+    std::string replay;                 /* input recording (.zrec) to play instead of the devices */
+    bool step = false;                  /* deterministic run: the frame clock steps, nothing waits for the wall clock */
+    std::string audio_out;              /* with step: write the mixed sound to this WAV file */
+    std::string overlay_panels;         /* panels open at the start, by words of their names (implies --overlay) */
+    std::string script_break;           /* the game's debugger stops at this script method */
+    bool capture_window = false;        /* captures hold the window (with the overlay), not the game picture */
+    bool capture_outputs = false;       /* hidden runs: each capture also writes the game target's extra outputs */
+    bool state_hash = false;            /* print a hash of the observable state at exit */
+    bool replay_every_frame = false;    /* a replayed recording has a record per rendered frame */
+    std::string picture_hashes;         /* a file that gets one line per frame: frames, logic frames, picture hash */
     std::vector<std::string> game_args; /* the game's own arguments, KEY=VALUE (--game-arg) */
-    std::string report;               /* the game writes what the run met to this file at exit */
-    bool float_trap = false;          /* report the float operations that differ from the console's */
-    bool no_input = false;            /* the game sees the pads at rest for the whole run */
-    std::vector<std::string> settings; /* KEY=VALUE settings for this run only (--set and the display options) */
-    std::vector<std::string> overrides; /* folders and packs mounted over the game's data (--override) */
-    int stats_every = 0;              /* a statistics line in the log every this many seconds, 0 for none */
+    std::string report;                 /* the game writes what the run met to this file at exit */
+    bool float_trap = false;            /* report the float operations that differ from the console's */
+    bool no_input = false;              /* the game sees the pads at rest for the whole run */
+    std::vector<std::string> settings;  /* KEY=VALUE settings for this run only (--set and the display options) */
+    std::vector<std::string> mods;      /* mods mounted above the active ones for this run (--mod) */
+    int stats_every = 0;                /* a statistics line in the log every this many seconds, 0 for none */
     std::vector<std::string> debug_actions; /* debug action requests queued at the start (--debug-action) */
-    std::string debug_layout;         /* the debug panels' layout file, also in a hidden run (--debug-layout) */
+    std::string debug_layout;               /* the debug panels' layout file, also in a hidden run (--debug-layout) */
 };
 
 /* The game modules linked into the program. */

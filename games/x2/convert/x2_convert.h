@@ -17,6 +17,7 @@
 #include "engine/zgc_archive.h"
 #include "engine/zgc_font_twin.h"
 #include "zohar/zd.h"
+#include "zohar/zfs.h"
 
 #include <cstdint>
 #include <functional>
@@ -31,7 +32,7 @@ const int kConverterVersion = 2;
 struct DiscIdentity {
     std::string boot_file; /* the product code as the disc spells it */
     uint8_t boot_hash[16] = {};
-    int story_group = 0;                 /* 1 or 2: the story group this disc holds, which is its disc number */
+    int story_group = 0;                /* 1 or 2: the story group this disc holds, which is its disc number */
     uint8_t directory_hash[2][16] = {}; /* of group 0 and of the story group */
     size_t file_count[2] = {};
     bool known = false;     /* matches a data set the project knows */
@@ -60,7 +61,7 @@ struct ConvertReport {
     uint64_t files_resumed = 0;  /* kept from an interrupted run */
     uint64_t files_expanded = 0; /* packed files that were expanded */
     uint64_t bytes_in = 0, bytes_out = 0;
-    bool common_kept = false;    /* main.zpk was there already and was left as it is */
+    bool common_kept = false; /* main.zpk was there already and was left as it is */
     std::string common_pack_path, story_pack_path;
     std::string error;
 };
@@ -106,13 +107,14 @@ struct RenderPackReport {
     uint64_t twins_written = 0;
     uint64_t texture_sets = 0; /* of them, the twins of texture set files */
     uint64_t texture_files = 0, texture_file_sets = 0, texture_file_images = 0; /* texture files of models */
-    uint64_t texture_file_mipmapped = 0, texture_file_levels = 0; /* of their images, those with smaller levels, and the levels */
-    uint64_t mipmap_conflicts = 0; /* mipmapped materials that ask other levels of a texture than one before them */
-    uint64_t models = 0, model_bytes = 0;                         /* model twins and their size */
-    uint64_t embedded_models = 0, embedded_texture_files = 0;     /* found inside container files */
-    uint64_t effect_files = 0, effect_twins = 0;                  /* effect files, and the twins written for them */
-    uint64_t effect_images = 0, effect_palettes = 0;              /* image and palette chunks of the files */
-    uint64_t effect_pictures = 0, effect_bytes = 0;               /* pictures of the twins, and their size */
+    uint64_t texture_file_mipmapped = 0,
+             texture_file_levels = 0; /* of their images, those with smaller levels, and the levels */
+    uint64_t mipmap_conflicts = 0;    /* mipmapped materials that ask other levels of a texture than one before them */
+    uint64_t models = 0, model_bytes = 0;                     /* model twins and their size */
+    uint64_t embedded_models = 0, embedded_texture_files = 0; /* found inside container files */
+    uint64_t effect_files = 0, effect_twins = 0;              /* effect files, and the twins written for them */
+    uint64_t effect_images = 0, effect_palettes = 0;          /* image and palette chunks of the files */
+    uint64_t effect_pictures = 0, effect_bytes = 0;           /* pictures of the twins, and their size */
     uint64_t effect_images_from_scripts = 0, effect_images_from_names = 0, effect_images_guessed = 0;
     uint64_t effect_images_failed = 0, effect_pairs_refused = 0, effect_unreachable = 0;
     uint64_t paths_written = 0;
@@ -128,11 +130,24 @@ void render_pack_identity(const uint8_t main_identity[16], uint8_t out[16]);
 /* Writes render.zpk into the output folder from the common pack. */
 int build_render_pack(const std::string &main_pack_path, const ConvertOptions &options, RenderPackReport &report);
 
+/* The twins of the files that mods changed (zgame.h, ZGameModding.build_twins). files holds the
+ * game's files as the mods make them, the render pack included, and main_pack_path is the common
+ * pack mounted in it, whose entries list the game's files. Writes into writer the twins whose
+ * inputs include a changed path and their path entries, as build_render_pack would write them
+ * from those files, and no manifest. The run time finds most twins by the content key of the bytes
+ * it holds, so a changed file needs no more than its own twins. */
+int build_mod_twins(ZfsSystem *files, const std::string &main_pack_path, const std::vector<std::string> &changed,
+                    ZpkWriter *writer, const ConvertOptions &options, RenderPackReport &report);
+
 } // namespace x2
 
 /* The game's converter for the program (zgame.h): identification, conversion and the render pack
  * through the functions above. */
 struct ZGameConverter;
 extern "C" const ZGameConverter x2_game_converter;
+/* The game's hooks for mods (zgame.h): its containers and the twins of the files mods change
+ * (x2_modding.cpp). */
+struct ZGameModding;
+extern "C" const ZGameModding x2_game_modding;
 
 #endif

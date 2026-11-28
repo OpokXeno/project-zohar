@@ -92,7 +92,8 @@ enum {
     ZP_PATH_EXECUTABLE = 0, /* folder of the executable, with trailing separator */
     ZP_PATH_USER_DATA = 1,  /* saves, packs by default */
     ZP_PATH_CONFIG = 2,     /* settings files */
-    ZP_PATH_CACHE = 3       /* data that can be rebuilt */
+    ZP_PATH_CACHE = 3,      /* data that can be rebuilt */
+    ZP_PATH_MODS = 4        /* the user's mods, a folder per game id below it */
 };
 
 /* Starts the platform library. Portable mode is on when the file

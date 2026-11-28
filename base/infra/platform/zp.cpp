@@ -632,8 +632,8 @@ int zp_path(int which, char *out, size_t size) {
     if (which == ZP_PATH_EXECUTABLE)
         return copy_path(exe_dir, out, size);
 
-    static const char *const kSub[] = {"", "data/", "config/", "cache/"};
-    if (which < ZP_PATH_USER_DATA || which > ZP_PATH_CACHE)
+    static const char *const kSub[] = {"", "data/", "config/", "cache/", "mods/"};
+    if (which < ZP_PATH_USER_DATA || which > ZP_PATH_MODS)
         return Z_ERROR_INVALID_ARGUMENT;
 
     std::string path;

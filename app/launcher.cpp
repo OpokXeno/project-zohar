@@ -9,7 +9,7 @@
 #include "display.h"
 #include "input_options.h"
 #include "input_screen.h"
-#include "overrides.h"
+#include "mods.h"
 #include "perf_stats.h"
 #include "settings_view.h"
 #include "speed_control.h"
@@ -111,6 +111,7 @@ struct Launcher {
     uint64_t data_read_ns = 0;
     bool data_stale = false; /* a conversion ran since the data were read */
     bool play_requested = false;
+    bool layer_started = false; /* the generated layer of the mods of play_game is being looked for */
     const ZGameModule *play_game = nullptr;
     /* The game that plays now, in a process of its own: the launcher goes on beside it, so that a
      * disc the game waits for can be converted from here. */
@@ -119,7 +120,7 @@ struct Launcher {
     int log = 0;
     SavesScreen saves;
     SettingsScreen settings;
-    int frames = 0; /* drawn so far */
+    int frames = 0;                  /* drawn so far */
     uint64_t memory_checked_ns = 0;  /* watch_memory */
     uint64_t memory_limit_mib = 512; /* the size that watch_memory reports next */
     /* A conversion asked for on the command line (--launcher-open convert=DISC or render): the
@@ -347,11 +348,13 @@ void draw_saves(Launcher *l, const ZGameModule *game) {
         char when[32];
         std::snprintf(when, sizeof(when), "%04u-%02u-%02u %02u:%02u", t.year, t.month, t.day, t.hour, t.minute);
         ImGui::TextUnformatted(
-            ui_format(screen.autosave.from_backup ? "launcher.saves.autosave_backup" : "launcher.saves.autosave", {when})
+            ui_format(screen.autosave.from_backup ? "launcher.saves.autosave_backup" : "launcher.saves.autosave",
+                      {when})
                 .c_str());
     } else {
-        ImGui::TextDisabled("%s", ui_text(screen.autosave.state == ZSV_SLOT_ABSENT ? "launcher.saves.autosave_none"
-                                                                                   : "launcher.saves.autosave_damaged"));
+        ImGui::TextDisabled("%s",
+                            ui_text(screen.autosave.state == ZSV_SLOT_ABSENT ? "launcher.saves.autosave_none"
+                                                                             : "launcher.saves.autosave_damaged"));
     }
     int used = 0;
     for (size_t slot = 0; slot < screen.slots.size(); slot++) {
@@ -427,7 +430,10 @@ void settings_open(SettingsScreen &screen, int log) {
     input_register_options(screen.registry, screen.path.c_str(), &screen.input, app_input_games());
     SpeedOptions speed;
     speed_register_options(screen.registry, &speed);
-    overrides_register_option(screen.registry);
+    std::vector<std::string> game_ids;
+    for (const ZGameModule *game : app_games())
+        game_ids.push_back(game->id);
+    mods_register_options(screen.registry, game_ids);
     DebugOptions debug;
     debug_register_options(screen.registry, &debug);
     AutosaveOptions autosave;
@@ -566,6 +572,58 @@ void start_conversion(Launcher *l, const ZGameModule *game, std::string disc) {
     });
 }
 
+/* Before a game starts: the generated layer of its active mods (mods.h), on the conversion's thread,
+ * built when the cache folder does not have it so that the game does not build it at its start.
+ * Its progress shows in the game's section like a conversion's. */
+void start_mod_layer(Launcher *l, const ZGameModule *game) {
+    const ZcfgOption *option = l->settings.registry ? mods_active_option(l->settings.registry, game->id) : nullptr;
+    const std::string active = option ? zcfg_get_string(option) : "";
+    const std::string pack = l->args.pack.empty() ? app_pack_path(game) : l->args.pack;
+    const std::vector<std::string> extra = l->args.mods;
+    Conversion &c = l->conversion;
+    if (c.thread.joinable())
+        c.thread.join();
+    c.cancel.store(false);
+    c.bytes_done.store(0);
+    c.bytes_total.store(0);
+    {
+        std::lock_guard<std::mutex> lock(c.mutex);
+        c.stage = "mods";
+        c.game = game;
+        c.disc = -1;
+        c.message.clear();
+        c.message_args.clear();
+        c.detail.clear();
+    }
+    c.running.store(true);
+    c.thread = std::thread([l, game, active, pack, extra]() {
+        zp_thread_set_name("mods");
+        Conversion &c = l->conversion;
+        ZmodList *mods = mods_active(game, active.c_str(), extra, l->log);
+        ZmodLayerJob job;
+        int result = Z_OK;
+        if (zmod_list_count(mods) > 0) {
+            auto progress = [&c](const ZGameConvertProgress &p) {
+                c.bytes_done.store(p.files_done);
+                c.bytes_total.store(p.files_total);
+            };
+            result = mods_prepare_layer(game, mods, pack, job, progress, [&c]() { return c.cancel.load(); });
+        }
+        zmod_list_destroy(mods);
+        {
+            std::lock_guard<std::mutex> lock(c.mutex);
+            c.succeeded = result == Z_OK;
+            if (result != Z_OK && result != Z_ERROR_BUSY) {
+                c.message = "launcher.mods.failed";
+                c.detail = job.error;
+            }
+        }
+        if (job.built)
+            zlog_write(l->log, ZLOG_INFO, "mods: the generated layer of %s was built in %.2f s", game->id, job.seconds);
+        c.running.store(false);
+    });
+}
+
 /* The disc's path with its file dialog and the button that converts it. For a game of several
  * discs the one field takes any of them: the disc says which one it is. */
 void draw_disc_row(Launcher *l, const ZGameModule *game, DiscField &field, bool ready) {
@@ -673,9 +731,10 @@ void draw_play(Launcher *l) {
          * has not said which game it belongs to. */
         if (running && (converting == game || (!converting && index == 0))) {
             uint64_t done = c.bytes_done.load(), total = c.bytes_total.load();
-            const char *stage_text = stage == "verify"                         ? "launcher.convert.verifying"
-                                     : stage == "render"                       ? "launcher.convert.rendering"
-                                                                               : "launcher.convert.reading";
+            const char *stage_text = stage == "verify"   ? "launcher.convert.verifying"
+                                     : stage == "render" ? "launcher.convert.rendering"
+                                     : stage == "mods"   ? "launcher.mods.building"
+                                                         : "launcher.convert.reading";
             ImGui::TextUnformatted(ui_text(stage_text));
             if (game->disc_count > 1 && converting_disc >= 0) {
                 ImGui::SameLine();
@@ -884,8 +943,8 @@ int start_session(Launcher *l, const ZGameModule *game, bool wait) {
         strings.push_back("--set");
         strings.push_back(setting);
     }
-    for (const std::string &path : l->args.overrides) {
-        strings.push_back("--override");
+    for (const std::string &path : l->args.mods) {
+        strings.push_back("--mod");
         strings.push_back(path);
     }
     std::vector<const char *> argv;
@@ -1036,10 +1095,19 @@ int app_run_launcher(const AppArgs &args) {
                 capture_window(l.render, args.capture_path, l.log);
         }
         if (l.play_requested && !l.conversion.running.load()) {
-            l.play_requested = false;
-            /* The launcher's window stays open beside the game and works: a disc that the game waits for
-             * can be converted here, and the game goes on by itself. */
-            start_session(&l, l.play_game, false);
+            if (!l.layer_started) {
+                /* The mods' generated layer first, then the game. */
+                l.layer_started = true;
+                start_mod_layer(&l, l.play_game);
+            } else {
+                l.layer_started = false;
+                l.play_requested = false;
+                /* The launcher's window stays open beside the game and works: a disc that the game waits
+                 * for can be converted here, and the game goes on by itself. A stopped build of the
+                 * layer starts no game. */
+                if (!l.conversion.cancel.load())
+                    start_session(&l, l.play_game, false);
+            }
         }
     }
     int status = l.automatic ? automatic_status : Z_EXIT_QUIT;

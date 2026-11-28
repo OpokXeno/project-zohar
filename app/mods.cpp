@@ -1,0 +1,183 @@
+/* The mods of a session, see mods.h.
+ *
+ * The stack, highest first: the generated layer of the mods, the mods (the last of the active list
+ * and then the command line on top), the render pack, the main pack and the packs of the discs, the
+ * project data pack. A file of a mod replaces the file of the same game path in every pack below
+ * it, the project's text tables included (their entries merge layer by layer). */
+#include "mods.h"
+
+#include "zohar/zlog.h"
+#include "zohar/zp.h"
+
+#include <cstdio>
+#include <string>
+
+std::vector<ZcfgOption *> mods_register_options(ZcfgRegistry *settings, const std::vector<std::string> &game_ids) {
+    std::vector<ZcfgOption *> options;
+    for (const std::string &id : game_ids) {
+        const std::string key = "files.mods." + id;
+        ZcfgMeta meta = {nullptr, ZCFG_APPLY_RESTART};
+        options.push_back(zcfg_register_string(settings, key.c_str(), "", &meta));
+    }
+    return options;
+}
+
+ZcfgOption *mods_active_option(ZcfgRegistry *settings, const char *game_id) {
+    return zcfg_find(settings, (std::string("files.mods.") + game_id).c_str());
+}
+
+std::string mods_folder(const ZGameModule *game) {
+    char folder[1024];
+    if (zp_path(ZP_PATH_MODS, folder, sizeof(folder)) != Z_OK)
+        return std::string("mods/") + game->id + "/";
+    return std::string(folder) + game->id + "/";
+}
+
+std::string mods_cache_folder(const ZGameModule *game) {
+    char folder[1024];
+    if (zp_path(ZP_PATH_USER_DATA, folder, sizeof(folder)) != Z_OK)
+        return std::string(game->id) + "/modcache/";
+    return std::string(folder) + game->id + "/modcache/";
+}
+
+namespace {
+
+void log_problem(void *user, const char *text) {
+    zlog_write(*static_cast<int *>(user), ZLOG_WARN, "%s", text);
+}
+
+struct ConflictLog {
+    const ZmodList *mods;
+    int channel;
+};
+
+void log_conflict(void *user, const ZmodConflict *c) {
+    const ConflictLog &log = *static_cast<ConflictLog *>(user);
+    const char *winner = zmod_list_at(log.mods, c->winner)->manifest.id;
+    const char *loser = zmod_list_at(log.mods, c->loser)->manifest.id;
+    switch (c->kind) {
+    case ZMOD_CONFLICT_MEMBER:
+        zlog_write(log.channel, ZLOG_WARN, "mods %s and %s both replace member %s: the one of %s is used", winner,
+                   loser, c->path, winner);
+        break;
+    case ZMOD_CONFLICT_IMAGE:
+        zlog_write(log.channel, ZLOG_WARN, "mods %s and %s both replace the picture %s: the one of %s is used", winner,
+                   loser, c->path, winner);
+        break;
+    case ZMOD_CONFLICT_FILE_AND_MEMBER:
+        zlog_write(log.channel, ZLOG_WARN,
+                   "mods %s and %s change %s, one the whole file and the other a member: "
+                   "%s is above",
+                   winner, loser, c->path, winner);
+        break;
+    default:
+        zlog_write(log.channel, ZLOG_WARN, "mods %s and %s both hold %s: the one of %s is used", winner, loser, c->path,
+                   winner);
+        break;
+    }
+}
+
+} // namespace
+
+ZmodList *mods_active(const ZGameModule *game, const char *active, const std::vector<std::string> &command_line,
+                      int log_channel) {
+    ZmodList *found = zmod_list_create();
+    ZmodList *mods = zmod_list_create();
+    if (active && active[0]) {
+        zmod_discover(found, mods_folder(game).c_str(), game->id);
+        zmod_activate(found, active, mods, log_problem, &log_channel);
+    }
+    zmod_list_destroy(found);
+    for (const std::string &path : command_line) {
+        zmod_list_add(mods, path.c_str(), game->id);
+        const ZmodInfo *mod = zmod_list_at(mods, zmod_list_count(mods) - 1);
+        if (!mod->valid)
+            zlog_write(log_channel, ZLOG_ERROR, "mod %s is left out: %s. The game runs without it", path.c_str(),
+                       mod->error);
+    }
+    return mods;
+}
+
+void mods_log_conflicts(const ZGameModule *game, const ZmodList *mods, int log_channel) {
+    ConflictLog log = {mods, log_channel};
+    zmod_conflicts(mods, game->modding, log_conflict, &log);
+}
+
+namespace {
+
+struct LayerCallbacks {
+    const std::function<void(const ZGameConvertProgress &)> *progress;
+    const std::function<bool()> *stop;
+};
+
+void layer_progress(void *user, const ZGameConvertProgress *p) {
+    const LayerCallbacks &c = *static_cast<LayerCallbacks *>(user);
+    if (*c.progress)
+        (*c.progress)(*p);
+}
+
+bool layer_stop(void *user) {
+    const LayerCallbacks &c = *static_cast<LayerCallbacks *>(user);
+    return *c.stop && (*c.stop)();
+}
+
+} // namespace
+
+int mods_prepare_layer(const ZGameModule *game, const ZmodList *mods, const std::string &main_pack, ZmodLayerJob &job,
+                       const std::function<void(const ZGameConvertProgress &)> &progress,
+                       const std::function<bool()> &stop) {
+    const std::string cache = mods_cache_folder(game);
+    LayerCallbacks callbacks = {&progress, &stop};
+    job = ZmodLayerJob();
+    job.game = game;
+    job.mods = mods;
+    job.main_pack = main_pack.c_str();
+    job.cache_folder = cache.c_str();
+    job.progress = layer_progress;
+    job.stop_requested = layer_stop;
+    job.user = &callbacks;
+    int result = zmod_layer_prepare(&job);
+    job.main_pack = job.cache_folder = nullptr;
+    job.progress = nullptr;
+    job.stop_requested = nullptr;
+    job.user = nullptr;
+    return result;
+}
+
+int mods_mount_session(ZfsSystem *files, const ZGameModule *game, const char *active,
+                       const std::vector<std::string> &command_line, const std::string &main_pack, int log_channel) {
+    ZmodList *mods = mods_active(game, active, command_line, log_channel);
+    const int mounted = zmod_mount(files, mods, log_channel);
+    if (mounted > 0) {
+        mods_log_conflicts(game, mods, log_channel);
+        /* The layer's progress on the log, at each stage and every tenth of it. */
+        std::string stage;
+        uint64_t tenth = 0;
+        auto progress = [&](const ZGameConvertProgress &p) {
+            const uint64_t now = p.files_total ? p.files_done * 10 / p.files_total : 0;
+            if (stage == p.stage && now == tenth)
+                return;
+            if (stage != p.stage)
+                zlog_write(log_channel, ZLOG_INFO, "mods: building the generated layer: %s", p.stage);
+            stage = p.stage;
+            tenth = now;
+            zlog_write(log_channel, ZLOG_INFO, "mods: %s %llu of %llu (%s)", p.stage,
+                       static_cast<unsigned long long>(p.files_done), static_cast<unsigned long long>(p.files_total),
+                       p.current ? p.current : "");
+        };
+        ZmodLayerJob job;
+        int result = mods_prepare_layer(game, mods, main_pack, job, progress, std::function<bool()>());
+        if (result != Z_OK)
+            zlog_write(log_channel, ZLOG_ERROR,
+                       "the generated layer of the mods cannot be built (%d): %s. The mods "
+                       "run without the twins of the files they change",
+                       result, job.error);
+        else if (job.needed && zfs_mount_pack(files, job.path, ZMOD_LAYER_PRIORITY, nullptr) != Z_OK)
+            zlog_write(log_channel, ZLOG_ERROR, "the generated layer %s cannot be mounted", job.path);
+        else if (job.needed)
+            zlog_write(log_channel, ZLOG_INFO, "mods: generated layer %s mounted%s", job.path,
+                       job.built ? ", built for this set of mods" : "");
+    }
+    zmod_list_destroy(mods);
+    return mounted;
+}

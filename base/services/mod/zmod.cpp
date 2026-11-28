@@ -1,0 +1,1092 @@
+/* Mods: discovery, manifests, the active list, mounting, conflicts and the generated layer. See
+ * zmod.h and docs/base/mods.md. */
+#include "zohar/zmod.h"
+
+#include "zohar/zlog.h"
+#include "zohar/zp.h"
+
+#include <tomlc17.h>
+#include <xxhash.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <map>
+#include <set>
+#include <string>
+#include <system_error>
+#include <vector>
+
+struct ZmodList {
+    std::vector<ZmodInfo> mods;
+};
+
+namespace {
+
+namespace fs = std::filesystem;
+
+const char kManifestName[] = "mod.toml";
+const int kDefaultKeep = 4;
+const uint32_t kLayerFormat = 1; /* bumped when the generated layer holds other things for the same mods */
+
+int log_channel() {
+    static int channel = zlog_channel("mods");
+    return channel;
+}
+
+void copy_text(char *out, size_t size, const std::string &text) {
+    if (out && size)
+        std::snprintf(out, size, "%s", text.c_str());
+}
+
+std::string lower_text(std::string text) {
+    for (char &c : text)
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c - 'A' + 'a');
+    return text;
+}
+
+std::string hex_text(const uint8_t *bytes, size_t size) {
+    static const char kDigits[] = "0123456789abcdef";
+    std::string text;
+    for (size_t i = 0; i < size; i++) {
+        text += kDigits[bytes[i] >> 4];
+        text += kDigits[bytes[i] & 15];
+    }
+    return text;
+}
+
+void hash128(const void *data, size_t size, uint8_t out[16]) {
+    XXH128_canonical_t canonical;
+    XXH128_canonicalFromHash(&canonical, XXH3_128bits(data, size));
+    std::memcpy(out, canonical.digest, 16);
+}
+
+bool read_file(const fs::path &path, std::vector<uint8_t> &data) {
+    FILE *f = std::fopen(path.string().c_str(), "rb");
+    if (!f)
+        return false;
+    data.clear();
+    uint8_t buffer[1 << 16];
+    size_t n;
+    while ((n = std::fread(buffer, 1, sizeof(buffer), f)) > 0)
+        data.insert(data.end(), buffer, buffer + n);
+    bool ok = !std::ferror(f);
+    std::fclose(f);
+    return ok;
+}
+
+/* The game path of a file below a mod folder: its parts joined by '\', the top folder "twin" as the
+ * prefix "twin:" (the folder mount reads ':' as a folder, zfs.h). */
+std::string key_of(const fs::path &relative) {
+    std::string key;
+    bool first = true;
+    for (const fs::path &part : relative) {
+        const std::string text = part.string();
+        if (first && text == "twin" && relative.has_parent_path()) {
+            key = "twin:";
+            first = false;
+            continue;
+        }
+        if (!key.empty() && key.back() != ':')
+            key += '\\';
+        key += text;
+        first = false;
+    }
+    return key;
+}
+
+/* A file of a mod: its game path, size and, for a pack, the hash of its bytes. */
+struct ModFile {
+    std::string path;
+    uint64_t size = 0;
+    uint8_t hash[16] = {};
+    bool hashed = false;
+};
+
+bool is_pack_path(const std::string &path) {
+    return lower_text(fs::path(path).extension().string()) == ".zpk";
+}
+
+int list_files(const ZmodInfo &mod, std::vector<ModFile> &files) {
+    files.clear();
+    if (mod.pack) {
+        int error = 0;
+        ZpkPack *pack = zpk_open(mod.path, &error);
+        if (!pack)
+            return error ? error : Z_ERROR_IO;
+        for (uint64_t i = 0, n = zpk_entry_count(pack); i < n; i++) {
+            ZpkEntryInfo entry;
+            if (zpk_entry_info(pack, i, &entry) != Z_OK || std::strcmp(entry.key, kManifestName) == 0)
+                continue;
+            ModFile f;
+            f.path = entry.key;
+            f.size = entry.size;
+            std::memcpy(f.hash, entry.content_hash, 16);
+            f.hashed = true;
+            files.push_back(std::move(f));
+        }
+        zpk_close(pack);
+    } else {
+        std::error_code ec;
+        const fs::path root(mod.path);
+        for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+            if (!it->is_regular_file(ec))
+                continue;
+            const fs::path relative = it->path().lexically_relative(root);
+            if (relative == kManifestName)
+                continue;
+            ModFile f;
+            f.path = key_of(relative);
+            f.size = static_cast<uint64_t>(it->file_size(ec));
+            files.push_back(std::move(f));
+        }
+        if (ec)
+            return Z_ERROR_IO;
+    }
+    std::sort(files.begin(), files.end(), [](const ModFile &a, const ModFile &b) { return a.path < b.path; });
+    return Z_OK;
+}
+
+/* The bytes of a file of a mod. */
+bool read_mod_file(const ZmodInfo &mod, const std::string &key, std::vector<uint8_t> &data) {
+    if (mod.pack) {
+        int error = 0;
+        ZpkPack *pack = zpk_open(mod.path, &error);
+        if (!pack)
+            return false;
+        int64_t index = zpk_find(pack, key.c_str(), 0);
+        ZpkEntryInfo entry;
+        bool ok = index >= 0 && zpk_entry_info(pack, static_cast<uint64_t>(index), &entry) == Z_OK;
+        if (ok) {
+            data.resize(static_cast<size_t>(entry.size));
+            ok = zpk_read(pack, static_cast<uint64_t>(index), 0, data.data(), data.size()) == Z_OK;
+        }
+        zpk_close(pack);
+        return ok;
+    }
+    std::string relative = key;
+    if (relative.rfind("twin:", 0) == 0)
+        relative = "twin\\" + relative.substr(5);
+    std::replace(relative.begin(), relative.end(), '\\', '/');
+    return read_file(fs::path(mod.path) / relative, data);
+}
+
+/* A member path "<container>#<n>": the container and n, when the game reads the container so. */
+bool member_of(const std::string &path, const ZGameModding *modding, std::string &container, int &member) {
+    const size_t mark = path.rfind('#');
+    if (!modding || !modding->is_container || mark == std::string::npos || mark + 1 >= path.size() ||
+        path.size() - mark > 10)
+        return false;
+    for (size_t i = mark + 1; i < path.size(); i++)
+        if (path[i] < '0' || path[i] > '9')
+            return false;
+    container = path.substr(0, mark);
+    if (!modding->is_container(container.c_str()))
+        return false;
+    member = std::atoi(path.c_str() + mark + 1);
+    return true;
+}
+
+/* A picture of the twin of a game path: "<path>\\NN.png", NN the image's index in decimal. */
+bool is_image(const std::string &path) {
+    const size_t slash = path.rfind('\\');
+    if (slash == std::string::npos || slash == 0 || path.size() - slash < 6)
+        return false;
+    const std::string name = lower_text(path.substr(slash + 1));
+    if (name.compare(name.size() - 4, 4, ".png") != 0)
+        return false;
+    for (size_t i = 0; i + 4 < name.size(); i++)
+        if (name[i] < '0' || name[i] > '9')
+            return false;
+    return true;
+}
+
+std::string datum_text(const toml_datum_t &table, const char *key, bool &wrong_type) {
+    toml_datum_t d = toml_seek(table, key);
+    if (d.type == TOML_UNKNOWN)
+        return "";
+    if (d.type != TOML_STRING) {
+        wrong_type = true;
+        return "";
+    }
+    return d.u.s;
+}
+
+} // namespace
+
+int zmod_parse_manifest(const char *text, size_t size, ZmodManifest *out, char *error, size_t error_size) {
+    if (!text || !out)
+        return Z_ERROR_INVALID_ARGUMENT;
+    *out = ZmodManifest();
+    const std::string source(text, size);
+    toml_result_t result = toml_parse(source.c_str(), static_cast<int>(source.size()));
+    if (!result.ok) {
+        copy_text(error, error_size, std::string("mod.toml is not TOML: ") + result.errmsg);
+        toml_free(result);
+        return Z_ERROR_FORMAT;
+    }
+    struct Field {
+        const char *key;
+        char *to;
+        size_t room;
+        bool required;
+    };
+    const Field fields[] = {
+        {"id", out->id, sizeof(out->id), true},
+        {"name", out->name, sizeof(out->name), true},
+        {"version", out->version, sizeof(out->version), true},
+        {"game", out->game, sizeof(out->game), true},
+        {"author", out->author, sizeof(out->author), false},
+        {"description", out->description, sizeof(out->description), false},
+    };
+    std::string problem;
+    for (const Field &f : fields) {
+        bool wrong_type = false;
+        const std::string value = datum_text(result.toptab, f.key, wrong_type);
+        if (wrong_type)
+            problem = std::string(f.key) + " in mod.toml is not a string";
+        else if (value.empty() && f.required)
+            problem = std::string("mod.toml has no ") + f.key;
+        else if (value.size() >= f.room)
+            problem = std::string(f.key) + " in mod.toml is longer than " + std::to_string(f.room - 1) + " bytes";
+        if (!problem.empty())
+            break;
+        copy_text(f.to, f.room, value);
+    }
+    toml_free(result);
+    for (const char *c = out->id; problem.empty() && *c; c++)
+        if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '-' || *c == '_' || *c == '.'))
+            problem = std::string("the id '") + out->id + "' holds a character other than a-z, 0-9, - _ and .";
+    if (!problem.empty()) {
+        copy_text(error, error_size, problem);
+        return Z_ERROR_FORMAT;
+    }
+    return Z_OK;
+}
+
+int zmod_read(const char *path, const char *game_id, ZmodInfo *info) {
+    if (!path || !info)
+        return Z_ERROR_INVALID_ARGUMENT;
+    *info = ZmodInfo();
+    copy_text(info->path, sizeof(info->path), path);
+    std::error_code ec;
+    const fs::path where(path);
+    std::vector<uint8_t> text;
+    if (fs::is_directory(where, ec)) {
+        if (!read_file(where / kManifestName, text)) {
+            copy_text(info->error, sizeof(info->error), "the folder has no mod.toml");
+            return Z_OK;
+        }
+    } else if (fs::is_regular_file(where, ec)) {
+        info->pack = true;
+        int error = 0;
+        ZpkPack *pack = zpk_open(path, &error);
+        if (!pack) {
+            copy_text(info->error, sizeof(info->error),
+                      error == Z_ERROR_CORRUPT ? "the pack is damaged" : "the file is not a pack");
+            return error ? error : Z_ERROR_FORMAT;
+        }
+        int64_t index = zpk_find(pack, kManifestName, 0);
+        ZpkEntryInfo entry;
+        if (index >= 0 && zpk_entry_info(pack, static_cast<uint64_t>(index), &entry) == Z_OK &&
+            entry.size < (1u << 20)) {
+            text.resize(static_cast<size_t>(entry.size));
+            if (zpk_read(pack, static_cast<uint64_t>(index), 0, text.data(), text.size()) != Z_OK)
+                text.clear();
+        }
+        zpk_close(pack);
+        if (text.empty()) {
+            copy_text(info->error, sizeof(info->error), "the pack has no entry mod.toml");
+            return Z_OK;
+        }
+    } else {
+        copy_text(info->error, sizeof(info->error), "it does not exist");
+        return Z_ERROR_NOT_FOUND;
+    }
+    char why[512] = "";
+    if (zmod_parse_manifest(reinterpret_cast<const char *>(text.data()), text.size(), &info->manifest, why,
+                            sizeof(why)) != Z_OK) {
+        copy_text(info->error, sizeof(info->error), why);
+        return Z_OK;
+    }
+    if (game_id && std::strcmp(info->manifest.game, game_id) != 0) {
+        copy_text(info->error, sizeof(info->error),
+                  std::string("it is a mod of the game '") + info->manifest.game + "', not of '" + game_id + "'");
+        return Z_OK;
+    }
+    info->valid = true;
+    return Z_OK;
+}
+
+int zmod_files(const ZmodInfo *mod, void (*file)(void *user, const char *path, uint64_t size), void *user) {
+    if (!mod || !file)
+        return Z_ERROR_INVALID_ARGUMENT;
+    std::vector<ModFile> files;
+    int result = list_files(*mod, files);
+    if (result != Z_OK)
+        return result;
+    for (const ModFile &f : files)
+        file(user, f.path.c_str(), f.size);
+    return static_cast<int>(files.size());
+}
+
+ZmodList *zmod_list_create(void) {
+    return new ZmodList();
+}
+
+void zmod_list_destroy(ZmodList *list) {
+    delete list;
+}
+
+int zmod_list_count(const ZmodList *list) {
+    return list ? static_cast<int>(list->mods.size()) : 0;
+}
+
+const ZmodInfo *zmod_list_at(const ZmodList *list, int index) {
+    if (!list || index < 0 || index >= static_cast<int>(list->mods.size()))
+        return nullptr;
+    return &list->mods[static_cast<size_t>(index)];
+}
+
+int zmod_list_add(ZmodList *list, const char *path, const char *game_id) {
+    if (!list || !path)
+        return Z_ERROR_INVALID_ARGUMENT;
+    ZmodInfo info;
+    int result = zmod_read(path, game_id, &info);
+    list->mods.push_back(info);
+    return result;
+}
+
+int zmod_discover(ZmodList *list, const char *folder, const char *game_id) {
+    if (!list || !folder)
+        return 0;
+    std::error_code ec;
+    std::vector<fs::path> paths;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        const fs::path &p = it->path();
+        if (it->is_directory(ec) || (it->is_regular_file(ec) && is_pack_path(p.string())))
+            paths.push_back(p);
+    }
+    std::sort(paths.begin(), paths.end());
+    for (const fs::path &p : paths)
+        zmod_list_add(list, p.string().c_str(), game_id);
+    return static_cast<int>(paths.size());
+}
+
+int zmod_activate(const ZmodList *found, const char *active, ZmodList *out,
+                  void (*problem)(void *user, const char *text), void *user) {
+    if (!found || !out)
+        return 0;
+    auto say = [&](const std::string &text) {
+        if (problem)
+            problem(user, text.c_str());
+    };
+    std::set<std::string> taken;
+    int added = 0;
+    std::string id;
+    for (const char *p = active ? active : "";; p++) {
+        if (*p != ',' && *p != 0) {
+            if (*p != ' ' && *p != '\t')
+                id += *p;
+            continue;
+        }
+        if (!id.empty()) {
+            const ZmodInfo *mod = nullptr;
+            for (const ZmodInfo &m : found->mods)
+                if (!mod && std::strcmp(m.manifest.id, id.c_str()) == 0)
+                    mod = &m;
+            if (taken.count(id))
+                say("the mod '" + id + "' is named twice in the active list: its first place counts");
+            else if (!mod)
+                say("the mod '" + id + "' of the active list is not in the mods folder");
+            else if (!mod->valid)
+                say("the mod '" + id + "' (" + mod->path + ") is left out: " + mod->error);
+            else {
+                out->mods.push_back(*mod);
+                added++;
+            }
+            taken.insert(id);
+        }
+        id.clear();
+        if (*p == 0)
+            break;
+    }
+    return added;
+}
+
+int zmod_mount(ZfsSystem *files, const ZmodList *list, int log_channel) {
+    if (!files || !list)
+        return 0;
+    int mounted = 0;
+    for (size_t i = 0; i < list->mods.size(); i++) {
+        const ZmodInfo &mod = list->mods[i];
+        if (!mod.valid) {
+            zlog_write(log_channel, ZLOG_ERROR, "mod %s is left out: %s. The game runs without it", mod.path,
+                       mod.error);
+            continue;
+        }
+        ZfsOverrideInfo info = {};
+        int result = zfs_mount_override(files, mod.path, ZFS_OVERRIDE_PRIORITY + static_cast<int>(i), &info);
+        if (result == Z_OK) {
+            zlog_write(log_channel, ZLOG_INFO, "mod %s %s mounted from %s: %s with %llu files", mod.manifest.id,
+                       mod.manifest.version, mod.path, info.folder ? "a folder" : "a pack",
+                       static_cast<unsigned long long>(info.entry_count));
+            mounted++;
+            continue;
+        }
+        const char *why = result == Z_ERROR_NOT_FOUND ? "it does not exist"
+                          : result == Z_ERROR_CORRUPT ? "it is damaged"
+                          : result == Z_ERROR_FORMAT  ? "it is not a folder or a pack"
+                                                      : "it cannot be read";
+        zlog_write(log_channel, ZLOG_ERROR, "mod %s is left out: %s (%d). The game runs without it", mod.path, why,
+                   result);
+    }
+    return mounted;
+}
+
+int zmod_conflicts(const ZmodList *list, const ZGameModding *modding,
+                   void (*conflict)(void *user, const ZmodConflict *c), void *user) {
+    if (!list)
+        return 0;
+    /* Every path, with the mods that hold it, lowest first. */
+    std::map<std::string, std::vector<int>> holders;
+    for (size_t i = 0; i < list->mods.size(); i++) {
+        if (!list->mods[i].valid)
+            continue;
+        std::vector<ModFile> files;
+        if (list_files(list->mods[i], files) != Z_OK)
+            continue;
+        for (const ModFile &f : files)
+            holders[f.path].push_back(static_cast<int>(i));
+    }
+    int count = 0;
+    auto report = [&](int kind, const std::string &path, int winner, int loser) {
+        ZmodConflict c = {kind, path.c_str(), winner, loser};
+        if (conflict)
+            conflict(user, &c);
+        count++;
+    };
+    for (const auto &entry : holders) {
+        const std::string &path = entry.first;
+        const std::vector<int> &mods = entry.second;
+        std::string container;
+        int member = 0;
+        const bool is_member = member_of(path, modding, container, member);
+        const int kind = is_member ? ZMOD_CONFLICT_MEMBER : is_image(path) ? ZMOD_CONFLICT_IMAGE : ZMOD_CONFLICT_FILE;
+        for (size_t k = 0; k + 1 < mods.size(); k++)
+            report(kind, path, mods.back(), mods[k]);
+        if (!is_member)
+            continue;
+        auto whole = holders.find(container);
+        if (whole == holders.end())
+            continue;
+        for (int m : mods)
+            for (int w : whole->second)
+                if (w != m)
+                    report(ZMOD_CONFLICT_FILE_AND_MEMBER, path, w > m ? w : m, w > m ? m : w);
+    }
+    return count;
+}
+
+namespace {
+
+std::string pack_folder(const std::string &main_pack) {
+    const size_t slash = main_pack.find_last_of("/\\");
+    return slash == std::string::npos ? std::string() : main_pack.substr(0, slash + 1);
+}
+
+/* The game's packs that the layer is built over: the main pack, the pack of each disc and the
+ * render pack, those that are there. */
+std::vector<std::pair<std::string, std::string>> game_packs(const ZmodLayerJob &job) {
+    std::vector<std::pair<std::string, std::string>> packs;
+    const std::string folder = pack_folder(job.main_pack);
+    packs.push_back({"main", job.main_pack});
+    for (int d = 0; d < job.game->disc_count; d++)
+        if (job.game->discs[d].pack)
+            packs.push_back({std::string("disc") + std::to_string(d + 1), folder + job.game->discs[d].pack});
+    packs.push_back({"render", folder + "render.zpk"});
+    return packs;
+}
+
+/* The game's files with the mods mounted, every disc visible: what the layer is built from. */
+ZfsSystem *open_view(const ZmodLayerJob &job) {
+    ZfsSystem *view = zfs_create(1);
+    for (const auto &pack : game_packs(job))
+        zfs_mount_pack(view, pack.second.c_str(), 0, nullptr);
+    zfs_set_disc(view, ZFS_DISC_ALL);
+    for (size_t i = 0; i < job.mods->mods.size(); i++)
+        if (job.mods->mods[i].valid)
+            zfs_mount_override(view, job.mods->mods[i].path, ZFS_OVERRIDE_PRIORITY + static_cast<int>(i), nullptr);
+    return view;
+}
+
+bool view_has(ZfsSystem *view, const std::string &path) {
+    ZfsFile *f = zfs_open(view, path.c_str());
+    zfs_close(f);
+    return f != nullptr;
+}
+
+/* What a file of a mod is to the layer. */
+enum class Role { Whole, Member, Form, Image };
+
+struct Classified {
+    Role role = Role::Whole;
+    std::string target; /* the container of a member, the path of a form or a picture */
+    int member = 0;
+    std::string name; /* of a form, below "<path>/" with '/' */
+};
+
+/* A path that may own a form folder: a game file, a member of a container or a model's embedded set. */
+bool form_owner(ZfsSystem *view, const ZGameModding *modding, const std::string &path) {
+    std::string container;
+    int member = 0;
+    if (member_of(path, modding, container, member))
+        return view_has(view, container);
+    const std::string set = "#set";
+    if (path.size() > set.size() && path.compare(path.size() - set.size(), set.size(), set) == 0)
+        return view_has(view, path.substr(0, path.size() - set.size()));
+    return path.find('#') == std::string::npos && view_has(view, path);
+}
+
+Classified classify(ZfsSystem *view, const ZGameModding *modding, const std::string &path) {
+    Classified c;
+    if (member_of(path, modding, c.target, c.member)) {
+        c.role = Role::Member;
+        return c;
+    }
+    for (size_t at = path.find('\\'); at != std::string::npos; at = path.find('\\', at + 1)) {
+        const std::string owner = path.substr(0, at);
+        if (!form_owner(view, modding, owner))
+            continue;
+        c.target = owner;
+        c.name = path.substr(at + 1);
+        std::replace(c.name.begin(), c.name.end(), '\\', '/');
+        c.role = is_image(path) && c.name.find('/') == std::string::npos ? Role::Image : Role::Form;
+        return c;
+    }
+    return c;
+}
+
+/* What a generated layer is built from, as text: its hash names the layer. */
+struct LayerPlan {
+    std::string identity_text;
+    /* The files of the mods that the layer depends on, per mod of the list, with their roles. */
+    std::vector<std::vector<std::pair<ModFile, Classified>>> files;
+    bool needed = false;
+};
+
+int plan_layer(const ZmodLayerJob &job, ZfsSystem *view, LayerPlan &plan) {
+    const ZGameModding *modding = job.game->modding;
+    char text[256];
+    std::snprintf(text, sizeof(text),
+                  "format = \"zohar mod layer\"\nlayer_version = %u\ngame = \"%s\"\nmodding_version = %u\n",
+                  kLayerFormat, job.game->id, modding->version);
+    plan.identity_text = text;
+    for (const auto &pack : game_packs(job)) {
+        int error = 0;
+        ZpkPack *p = zpk_open(pack.second.c_str(), &error);
+        if (!p)
+            continue;
+        uint8_t identity[16];
+        zpk_identity(p, identity);
+        zpk_close(p);
+        plan.identity_text += pack.first + "_pack = \"" + hex_text(identity, 16) + "\"\n";
+    }
+    plan.files.assign(job.mods->mods.size(), {});
+    for (size_t i = 0; i < job.mods->mods.size(); i++) {
+        const ZmodInfo &mod = job.mods->mods[i];
+        if (!mod.valid)
+            continue;
+        std::vector<ModFile> files;
+        if (list_files(mod, files) != Z_OK)
+            continue;
+        plan.identity_text +=
+            std::string("[[mod]]\nid = \"") + mod.manifest.id + "\"\nversion = \"" + mod.manifest.version + "\"\n";
+        for (ModFile &f : files) {
+            const Classified c = classify(view, modding, f.path);
+            const bool relevant = c.role == Role::Member || (c.role == Role::Form && modding->import_forms) ||
+                                  (c.role == Role::Whole &&
+                                   (modding->is_container(f.path.c_str()) || modding->feeds_twins(f.path.c_str())));
+            if (!relevant)
+                continue;
+            if (!f.hashed) {
+                std::vector<uint8_t> data;
+                if (!read_mod_file(mod, f.path, data))
+                    continue;
+                hash128(data.data(), data.size(), f.hash);
+                f.hashed = true;
+            }
+            plan.identity_text += "file = [\"" + f.path + "\", \"" + hex_text(f.hash, 16) + "\"]\n";
+            plan.files[i].push_back({f, c});
+            plan.needed = true;
+        }
+    }
+    return Z_OK;
+}
+
+void remove_quietly(const std::string &path) {
+    std::error_code ec;
+    fs::remove(path, ec);
+}
+
+/* Keeps the newest layers of the folder, the one in use among them. */
+void keep_newest(const std::string &folder, const std::string &current, int keep) {
+    std::error_code ec;
+    std::vector<std::pair<fs::file_time_type, fs::path>> layers;
+    const auto now = fs::file_time_type::clock::now();
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        const fs::path &p = it->path();
+        const auto time = it->last_write_time(ec);
+        if (p.extension() == ".zpk")
+            layers.push_back({time, p});
+        else if (p.extension() == ".part" && now - time > std::chrono::hours(1))
+            remove_quietly(p.string()); /* left by a build that did not end */
+    }
+    std::sort(layers.begin(), layers.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+    int kept = 0;
+    for (const auto &layer : layers) {
+        if (layer.second.string() == current || kept < keep - 1) {
+            kept += layer.second.string() == current ? 0 : 1;
+            continue;
+        }
+        remove_quietly(layer.second.string());
+    }
+}
+
+void append_bytes(void *user, const void *data, size_t size) {
+    std::vector<uint8_t> &out = *static_cast<std::vector<uint8_t> *>(user);
+    const uint8_t *p = static_cast<const uint8_t *>(data);
+    out.insert(out.end(), p, p + size);
+}
+
+struct Split {
+    std::vector<std::vector<uint8_t>> members;
+};
+
+void take_member(void *user, int index, const void *data, size_t size) {
+    Split &split = *static_cast<Split *>(user);
+    if (index < 0)
+        return;
+    if (static_cast<size_t>(index) >= split.members.size())
+        split.members.resize(static_cast<size_t>(index) + 1);
+    const uint8_t *p = static_cast<const uint8_t *>(data);
+    split.members[static_cast<size_t>(index)].assign(p, p + size);
+}
+
+bool read_view(ZfsSystem *view, const std::string &path, std::vector<uint8_t> &data) {
+    ZfsFile *file = zfs_open(view, path.c_str());
+    if (!file)
+        return false;
+    data.resize(static_cast<size_t>(zfs_size(file)));
+    bool ok = zfs_read(file, 0, data.data(), static_cast<int64_t>(data.size())) == Z_OK;
+    zfs_close(file);
+    return ok;
+}
+
+/* What an import of forms gave. */
+struct Imported {
+    bool replaced = false;
+    std::vector<uint8_t> bytes;
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> entries;
+};
+
+void import_replace(void *user, const void *data, size_t size) {
+    Imported &i = *static_cast<Imported *>(user);
+    i.replaced = true;
+    const uint8_t *p = static_cast<const uint8_t *>(data);
+    i.bytes.assign(p, p + size);
+}
+
+void import_entry(void *user, const char *key, const void *data, size_t size) {
+    Imported &i = *static_cast<Imported *>(user);
+    const uint8_t *p = static_cast<const uint8_t *>(data);
+    i.entries.push_back({key, std::vector<uint8_t>(p, p + size)});
+}
+
+/* A replacement of a whole file or a member: from a mod (read when needed) or from an import. */
+struct Replacement {
+    int mod = -1;
+    std::string path; /* in the mod */
+    bool imported = false;
+    std::vector<uint8_t> bytes; /* of an import */
+};
+
+int write_pack(const std::string &path, const uint8_t identity[16],
+               const std::vector<std::pair<std::string, std::vector<uint8_t>>> &entries) {
+    ZpkWriter *writer = zpk_writer_create(path.c_str(), ZPK_KIND_OVERRIDE, identity, 1);
+    if (!writer)
+        return Z_ERROR_IO;
+    int result = Z_OK;
+    for (const auto &e : entries)
+        if (result == Z_OK)
+            result = zpk_writer_add(writer, e.first.c_str(), e.second.data(), e.second.size(), 0, 0);
+    if (result != Z_OK) {
+        zpk_writer_abort(writer);
+        return result;
+    }
+    return zpk_writer_finish(writer);
+}
+
+int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const std::string &path) {
+    const ZGameModding *modding = job.game->modding;
+    auto note = [&](const std::string &text) {
+        zlog_write(log_channel(), ZLOG_WARN, "%s", text.c_str());
+        if (job.note)
+            job.note(job.user, text.c_str());
+    };
+    auto stopped = [&]() { return job.stop_requested && job.stop_requested(job.user); };
+    auto progress = [&](const char *stage, const std::string &current, uint64_t done, uint64_t total) {
+        if (!job.progress)
+            return;
+        ZGameConvertProgress p = {stage, current.c_str(), done, total, done, total};
+        job.progress(job.user, &p);
+    };
+
+    /* What the mods replace: whole files with the highest mod that holds each, members with the
+     * highest mod per member, and the forms of each path, for each name the highest mod's. */
+    std::map<std::string, int> whole;
+    std::map<std::string, std::map<int, Replacement>> members;
+    std::map<std::string, std::map<std::string, std::pair<int, std::string>>> forms; /* path: name to mod, file */
+    std::set<std::string> changed;
+    for (size_t i = 0; i < plan.files.size(); i++) {
+        for (const auto &entry : plan.files[i]) {
+            const ModFile &f = entry.first;
+            const Classified &c = entry.second;
+            if (c.role == Role::Member) {
+                Replacement r;
+                r.mod = static_cast<int>(i);
+                r.path = f.path;
+                members[c.target][c.member] = r;
+            } else if (c.role == Role::Form) {
+                forms[c.target][c.name] = {static_cast<int>(i), f.path};
+            } else if (c.role == Role::Whole) {
+                whole[f.path] = static_cast<int>(i);
+                if (modding->feeds_twins(f.path.c_str()))
+                    changed.insert(f.path);
+            }
+        }
+    }
+
+    /* The forms first: what they give replaces the file or the member at the place of the highest
+     * mod that has forms of it. */
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> written; /* entries of the layer, in order */
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> imported_whole;
+    std::set<std::string> imported_keys;
+    uint64_t done = 0;
+    for (const auto &owner : forms) {
+        if (stopped())
+            return Z_ERROR_BUSY;
+        progress("forms", owner.first, ++done, forms.size());
+        int top = -1;
+        std::vector<std::vector<uint8_t>> bytes;
+        std::vector<std::string> names;
+        for (const auto &form : owner.second) {
+            std::vector<uint8_t> data;
+            if (!read_mod_file(job.mods->mods[static_cast<size_t>(form.second.first)], form.second.second, data)) {
+                note(form.second.second + " is left out: it cannot be read");
+                continue;
+            }
+            top = std::max(top, form.second.first);
+            names.push_back(form.first);
+            bytes.push_back(std::move(data));
+        }
+        std::vector<ZGameFormFile> list;
+        for (size_t k = 0; k < names.size(); k++)
+            list.push_back({names[k].c_str(), bytes[k].data(), bytes[k].size()});
+        /* The bytes of the path below the layer: a member is split out of its container. */
+        std::vector<uint8_t> original;
+        std::string container;
+        int member = -1;
+        if (member_of(owner.first, modding, container, member)) {
+            std::vector<uint8_t> file;
+            Split split;
+            char error[256] = "";
+            if (read_view(view, container, file) &&
+                modding->split(container.c_str(), file.data(), file.size(), take_member, &split, error,
+                               sizeof(error)) >= 0 &&
+                static_cast<size_t>(member) < split.members.size())
+                original = std::move(split.members[static_cast<size_t>(member)]);
+        } else {
+            read_view(view, owner.first, original);
+        }
+        Imported result;
+        char error[512] = "";
+        const int r = list.empty() ? Z_ERROR_NOT_FOUND
+                                   : modding->import_forms(view, owner.first.c_str(), original.data(), original.size(),
+                                                           list.data(), static_cast<int>(list.size()), import_replace,
+                                                           import_entry, &result, error, sizeof(error));
+        if (r != Z_OK) {
+            note("the forms of " + owner.first + " are left out: " +
+                 (r == Z_ERROR_UNSUPPORTED ? std::string("the game knows none of them") : std::string(error)));
+            continue;
+        }
+        for (auto &e : result.entries) {
+            if (imported_keys.insert(e.first).second)
+                written.push_back(std::move(e));
+        }
+        if (!result.replaced)
+            continue;
+        if (member >= 0) {
+            auto &slot = members[container][member];
+            if (slot.mod <= top) {
+                slot = Replacement();
+                slot.mod = top;
+                slot.imported = true;
+                slot.bytes = std::move(result.bytes);
+            }
+        } else {
+            auto above = whole.find(owner.first);
+            if (above == whole.end() || above->second <= top) {
+                whole[owner.first] = top;
+                imported_whole.push_back({owner.first, std::move(result.bytes)});
+                if (modding->feeds_twins(owner.first.c_str()) || modding->is_container(owner.first.c_str()))
+                    changed.insert(owner.first);
+            }
+        }
+    }
+    job.forms = forms.size();
+
+    /* The imported whole files go above the mods for what follows. */
+    const std::string above_path = path + ".above.part";
+    int above_mounts = 0;
+    auto mount_above = [&](const std::vector<std::pair<std::string, std::vector<uint8_t>>> &entries,
+                           const std::string &pack) -> int {
+        if (entries.empty())
+            return Z_OK;
+        int result = write_pack(pack, job.identity, entries);
+        if (result == Z_OK)
+            result = zfs_mount_pack(view, pack.c_str(), ZMOD_LAYER_PRIORITY + above_mounts++, nullptr);
+        if (result != Z_OK)
+            copy_text(job.error, sizeof(job.error), "cannot write " + pack);
+        return result;
+    };
+    int result = mount_above(imported_whole, above_path);
+
+    /* The containers with members of mods: the members of the highest mod above the one that holds
+     * the whole file, each over the members of the file the view gives. */
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> recomposed;
+    done = 0;
+    for (const auto &container : members) {
+        if (result != Z_OK)
+            break;
+        if (stopped()) {
+            result = Z_ERROR_BUSY;
+            break;
+        }
+        progress("mods", container.first, ++done, members.size());
+        auto top = whole.find(container.first);
+        const int above = top == whole.end() ? -1 : top->second;
+        std::vector<uint8_t> original;
+        if (!read_view(view, container.first, original) || original.empty()) {
+            note("the members of " + container.first + " are left out: the game has no such file");
+            continue;
+        }
+        Split split;
+        char error[512] = "";
+        if (modding->split(container.first.c_str(), original.data(), original.size(), take_member, &split, error,
+                           sizeof(error)) < 0) {
+            note("the members of " + container.first + " are left out: " + error);
+            continue;
+        }
+        std::vector<std::vector<uint8_t>> replacements(split.members.size());
+        std::vector<bool> replaced(split.members.size(), false);
+        bool any = false;
+        for (const auto &m : container.second) {
+            const int member = m.first;
+            const Replacement &r = m.second;
+            if (r.mod < above)
+                continue; /* the whole file of a higher mod hides it */
+            const std::string name = container.first + "#" + std::to_string(member);
+            if (member < 0 || static_cast<size_t>(member) >= split.members.size()) {
+                note(name + " is left out: " + container.first + " has " + std::to_string(split.members.size()) +
+                     " members");
+                continue;
+            }
+            if (r.imported)
+                replacements[static_cast<size_t>(member)] = r.bytes;
+            else if (!read_mod_file(job.mods->mods[static_cast<size_t>(r.mod)], r.path,
+                                    replacements[static_cast<size_t>(member)])) {
+                note(r.path + " is left out: it cannot be read");
+                continue;
+            }
+            replaced[static_cast<size_t>(member)] = true;
+            any = true;
+        }
+        if (!any)
+            continue;
+        std::vector<ZGameBytes> list;
+        for (size_t n = 0; n < split.members.size(); n++) {
+            const std::vector<uint8_t> &bytes = replaced[n] ? replacements[n] : split.members[n];
+            list.push_back({bytes.data(), bytes.size()});
+        }
+        std::vector<uint8_t> joined;
+        if (modding->join(container.first.c_str(), original.data(), original.size(), list.data(),
+                          static_cast<int>(list.size()), append_bytes, &joined, error, sizeof(error)) != Z_OK) {
+            note("the members of " + container.first + " are left out: " + error);
+            continue;
+        }
+        changed.insert(container.first);
+        recomposed.push_back({container.first, std::move(joined)});
+    }
+    job.containers = recomposed.size();
+    const std::string containers_path = path + ".containers.part";
+    if (result == Z_OK)
+        result = mount_above(recomposed, containers_path);
+
+    /* The twins of what changed, written apart first: an entry that an import gave takes the place
+     * of the builder's of the same key. */
+    const std::string twins_path = path + ".twins.part";
+    bool twins_written = false;
+    if (result == Z_OK && !changed.empty()) {
+        ZpkWriter *writer = zpk_writer_create(twins_path.c_str(), ZPK_KIND_OVERRIDE, job.identity, 1);
+        if (!writer) {
+            result = Z_ERROR_IO;
+            copy_text(job.error, sizeof(job.error), "cannot write " + twins_path);
+        } else {
+            std::vector<std::string> paths(changed.begin(), changed.end());
+            std::vector<const char *> list;
+            for (const std::string &p : paths)
+                list.push_back(p.c_str());
+            ZGameTwinJob twins = {};
+            twins.files = view;
+            twins.main_pack = job.main_pack;
+            twins.changed = list.data();
+            twins.changed_count = static_cast<int>(list.size());
+            twins.writer = writer;
+            twins.progress = job.progress;
+            twins.stop_requested = job.stop_requested;
+            twins.note = job.note;
+            twins.user = job.user;
+            result = modding->build_twins(&twins);
+            job.twins = twins.twins_written;
+            job.paths = twins.paths_written;
+            if (result == Z_OK) {
+                result = zpk_writer_finish(writer);
+                twins_written = result == Z_OK;
+            } else {
+                zpk_writer_abort(writer);
+                copy_text(job.error, sizeof(job.error), twins.error[0] ? twins.error : "the twins cannot be built");
+            }
+        }
+    }
+
+    /* The layer: the imported files, the recomposed containers, the imports' entries, the twins. */
+    const std::string part = path + ".part";
+    ZpkWriter *writer = result == Z_OK ? zpk_writer_create(part.c_str(), ZPK_KIND_OVERRIDE, job.identity, 3) : nullptr;
+    if (result == Z_OK && !writer) {
+        result = Z_ERROR_IO;
+        copy_text(job.error, sizeof(job.error), "cannot write " + part);
+    }
+    std::set<std::string> keys;
+    auto add = [&](const std::string &key, const void *data, size_t size) {
+        if (result == Z_OK && keys.insert(key).second)
+            result = zpk_writer_add(writer, key.c_str(), data, size, 0, 0);
+    };
+    for (const auto &e : imported_whole)
+        add(e.first, e.second.data(), e.second.size());
+    for (const auto &e : recomposed)
+        add(e.first, e.second.data(), e.second.size());
+    for (const auto &e : written)
+        add(e.first, e.second.data(), e.second.size());
+    if (result == Z_OK && twins_written) {
+        int error = 0;
+        ZpkPack *twins = zpk_open(twins_path.c_str(), &error);
+        std::vector<uint8_t> data;
+        for (uint64_t i = 0, n = twins ? zpk_entry_count(twins) : 0; i < n && result == Z_OK; i++) {
+            ZpkEntryInfo entry;
+            if (zpk_entry_info(twins, i, &entry) != Z_OK)
+                continue;
+            data.resize(static_cast<size_t>(entry.size));
+            if (zpk_read(twins, i, 0, data.data(), data.size()) == Z_OK)
+                add(entry.key, data.data(), data.size());
+        }
+        if (!twins)
+            result = error ? error : Z_ERROR_IO;
+        zpk_close(twins);
+    }
+    if (writer) {
+        add(".manifest", plan.identity_text.data(), plan.identity_text.size());
+        if (result == Z_OK) {
+            result = zpk_writer_finish(writer);
+            if (result != Z_OK)
+                copy_text(job.error, sizeof(job.error), "cannot finish " + part);
+        } else {
+            zpk_writer_abort(writer);
+        }
+    }
+    zfs_destroy(view);
+    remove_quietly(above_path);
+    remove_quietly(containers_path);
+    remove_quietly(twins_path);
+    if (result != Z_OK) {
+        if (result == Z_ERROR_BUSY)
+            copy_text(job.error, sizeof(job.error), "stopped");
+        remove_quietly(part);
+        return result;
+    }
+    std::error_code ec;
+    fs::rename(part, path, ec);
+    if (ec) {
+        remove_quietly(part);
+        copy_text(job.error, sizeof(job.error), "cannot write " + path);
+        return Z_ERROR_IO;
+    }
+    return Z_OK;
+}
+
+} // namespace
+
+int zmod_layer_prepare(ZmodLayerJob *job) {
+    if (!job || !job->game || !job->mods || !job->main_pack || !job->cache_folder)
+        return Z_ERROR_INVALID_ARGUMENT;
+    job->needed = job->built = false;
+    job->path[0] = job->error[0] = 0;
+    job->containers = job->forms = job->twins = job->paths = 0;
+    job->seconds = 0.0;
+    const ZGameModding *modding = job->game->modding;
+    if (!modding || zmod_list_count(job->mods) == 0)
+        return Z_OK;
+    LayerPlan plan;
+    ZfsSystem *view = open_view(*job);
+    plan_layer(*job, view, plan);
+    hash128(plan.identity_text.data(), plan.identity_text.size(), job->identity);
+    if (!plan.needed) {
+        zfs_destroy(view);
+        return Z_OK;
+    }
+    job->needed = true;
+    std::string folder = job->cache_folder;
+    if (!folder.empty() && folder.back() != '/' && folder.back() != '\\')
+        folder += '/';
+    const std::string path = folder + hex_text(job->identity, 16) + ".zpk";
+    copy_text(job->path, sizeof(job->path), path);
+    std::error_code ec;
+    fs::create_directories(folder, ec);
+    const int keep = job->keep > 0 ? job->keep : kDefaultKeep;
+    int error = 0;
+    if (ZpkPack *existing = zpk_open(path.c_str(), &error)) {
+        zpk_close(existing);
+        zfs_destroy(view);
+        /* In use now: the newest of the folder. */
+        fs::last_write_time(path, fs::file_time_type::clock::now(), ec);
+        keep_newest(folder, path, keep);
+        return Z_OK;
+    }
+    remove_quietly(path);
+    const uint64_t start = zp_time_ns();
+    int result = build_layer(*job, view, plan, path); /* destroys the view */
+    job->seconds = static_cast<double>(zp_time_ns() - start) / 1e9;
+    if (result != Z_OK)
+        return result;
+    job->built = true;
+    zlog_write(log_channel(), ZLOG_INFO,
+               "the generated layer %s was built in %.2f s: %llu containers recomposed, %llu twins and %llu twin "
+               "paths",
+               path.c_str(), job->seconds, static_cast<unsigned long long>(job->containers),
+               static_cast<unsigned long long>(job->twins), static_cast<unsigned long long>(job->paths));
+    keep_newest(folder, path, keep);
+    return Z_OK;
+}
