@@ -19,7 +19,11 @@
  * containers. */
 #include "x1_convert.h"
 
+#include "x1_font_twin.h"
+#include "x1_script_volume.h"
+
 #include "engine/zgc_container.h"
+#include "engine/zgc_glyph_patch.h"
 #include "zohar/zgame.h"
 
 #include <cstdio>
@@ -294,11 +298,134 @@ int hook_build_twins(ZGameTwinJob *job) {
     return result;
 }
 
+/* ---- Text tools ---- */
+
+bool load_volume(const void *data, size_t size, script::LoadedVolume &volume, char *error, size_t error_size) {
+    const uint8_t *p = static_cast<const uint8_t *>(data);
+    volume.volume.data.assign(p, p + size);
+    std::string why;
+    if (!data || !script::parse_loaded_volume(volume, why)) {
+        copy_error(error, error_size, "not a script volume: " + why);
+        return false;
+    }
+    return true;
+}
+
+/* The string literals of a script volume (".evt"): per class, the string constants by their index
+ * in the constant pool. */
+int hook_script_strings(const char *path, const void *data, size_t size,
+                        void (*string)(void *user, const ZGameScriptString *s), void *user, char *error,
+                        size_t error_size) {
+    (void)path;
+    script::LoadedVolume v;
+    if (!string || !load_volume(data, size, v, error, error_size))
+        return Z_ERROR_FORMAT;
+    int count = 0;
+    for (const script::ClassFile &cls : v.classes) {
+        if (cls.stub())
+            continue;
+        const std::string name = cls.name();
+        for (size_t i = 1; i < cls.constants.size(); i++) {
+            if (cls.constants[i].tag != script::TAG_STRING)
+                continue;
+            const std::string &text = cls.utf8(cls.constants[i].a);
+            ZGameScriptString s = {name.c_str(), static_cast<int>(i), script::literal_hash(text), text.data(),
+                                   text.size()};
+            string(user, &s);
+            count++;
+        }
+    }
+    return count;
+}
+
+int hook_script_replace(const char *path, const void *data, size_t size, const char *scope, int number,
+                        const void *text, size_t text_size, const uint32_t *expect_hash,
+                        void (*out)(void *user, const void *data, size_t size),
+                        void (*note)(void *user, const char *text), void *user, char *error, size_t error_size) {
+    (void)path;
+    script::LoadedVolume v;
+    if (!out || !scope || !text || number < 0)
+        return Z_ERROR_INVALID_ARGUMENT;
+    if (!load_volume(data, size, v, error, error_size))
+        return Z_ERROR_FORMAT;
+    std::vector<uint8_t> bytes;
+    std::string why;
+    if (!script::replace_literal(v, scope, static_cast<unsigned long>(number),
+                                 std::string(static_cast<const char *>(text), text_size), expect_hash, bytes, why)) {
+        copy_error(error, error_size, why);
+        return Z_ERROR_FORMAT;
+    }
+    if (note && bytes.size() > script::kOriginalClassImage)
+        note(user, ("the volume is larger than the original's class image of " +
+                    std::to_string(script::kOriginalClassImage) + " bytes")
+                       .c_str());
+    out(user, bytes.data(), bytes.size());
+    return Z_OK;
+}
+
+/* The width slot of an escape #xx: the slot row is the escape row turned over, with the rows 0 and
+ * 1 swapped (xglFontCheckProportional). */
+uint32_t escape_slot(uint32_t xx) {
+    uint32_t row = ~(xx >> 5) & 7u;
+    if (row < 2)
+        row ^= 1;
+    return row * 32 + (xx & 31);
+}
+
+const zgc::GlyphPatchRules kGlyphRules = {kFontLayout, "escape", 256, escape_slot};
+
+/* A glyph patch of data\font0.tex or data\font1.tex: the font file, its twin under its content key
+ * and the path entry twin:<font> that leads the game from the file to the twin. */
+int hook_glyph_patch(ZfsSystem *files, const char *patch_path,
+                     void (*file)(void *user, const char *key, const void *data, size_t size),
+                     void (*note)(void *user, const char *text), void *user, char *error, size_t error_size) {
+    if (!files || !patch_path || !file)
+        return Z_ERROR_INVALID_ARGUMENT;
+    std::string font, why;
+    if (!zgc::parse_glyph_patch_font(patch_path, font, why)) {
+        copy_error(error, error_size, why);
+        return Z_ERROR_FORMAT;
+    }
+    std::vector<uint8_t> bytes;
+    ZfsFile *f = zfs_open(files, font.c_str());
+    if (f) {
+        bytes.resize(static_cast<size_t>(zfs_size(f)));
+        if (zfs_read(f, 0, bytes.data(), static_cast<int64_t>(bytes.size())) != Z_OK)
+            bytes.clear();
+        zfs_close(f);
+    }
+    if (bytes.empty()) {
+        copy_error(error, error_size, "the game has no font file " + font);
+        return Z_ERROR_NOT_FOUND;
+    }
+    zgc::GlyphPatchResult result;
+    if (!zgc::apply_glyph_patch(kGlyphRules, patch_path, bytes, result, why)) {
+        copy_error(error, error_size, why);
+        return Z_ERROR_FORMAT;
+    }
+    if (note)
+        for (const std::string &line : result.lines)
+            note(user, line.c_str());
+    file(user, result.font.c_str(), result.file.data(), result.file.size());
+    file(user, ("twin:" + result.font).c_str(), result.content_key, sizeof(result.content_key));
+    file(user, hash_text(result.content_key).c_str(), result.twin.data(), result.twin.size());
+    return Z_OK;
+}
+
 } // namespace
 
 } // namespace x1
 
 extern "C" const ZGameModding x1_game_modding = {
-    1,       x1::hook_is_container, x1::hook_split, x1::hook_join, x1::hook_feeds_twins, x1::hook_build_twins, nullptr,
+    1,
+    x1::hook_is_container,
+    x1::hook_split,
+    x1::hook_join,
+    x1::hook_feeds_twins,
+    x1::hook_build_twins,
     nullptr,
+    nullptr,
+    x1::hook_script_strings,
+    x1::hook_script_replace,
+    x1::hook_glyph_patch,
 };

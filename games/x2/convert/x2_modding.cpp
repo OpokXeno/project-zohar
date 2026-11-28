@@ -19,6 +19,7 @@
 #include "x2_convert.h"
 
 #include "engine/zgc_container.h"
+#include "engine/zgc_glyph_patch.h"
 #include "zohar/zgame.h"
 
 #include <cstdio>
@@ -154,11 +155,72 @@ int hook_build_twins(ZGameTwinJob *job) {
     return result;
 }
 
+/* ---- Text tools ---- */
+
+/* A proportional glyph by its index, the number the font code gives a character (glyph indices below
+ * 0x180, x2_xglFontGetProportionalSize): its cell follows the first of the proportional block, and
+ * its width entry is the index itself. */
+uint32_t proportional_slot(uint32_t code) {
+    return code;
+}
+
+const zgc::GlyphPatchRules kGlyphRules = {kFontLayout, "proportional", 384, proportional_slot};
+
+/* A glyph patch of font0.us or font1.us: the font file, its twin under its content key and the path
+ * entry twin:<font> by which the font code finds the twin. */
+int hook_glyph_patch(ZfsSystem *files, const char *patch_path,
+                     void (*file)(void *user, const char *key, const void *data, size_t size),
+                     void (*note)(void *user, const char *text), void *user, char *error, size_t error_size) {
+    if (!files || !patch_path || !file)
+        return Z_ERROR_INVALID_ARGUMENT;
+    std::string font, why;
+    if (!zgc::parse_glyph_patch_font(patch_path, font, why)) {
+        copy_error(error, error_size, why);
+        return Z_ERROR_FORMAT;
+    }
+    std::vector<uint8_t> bytes;
+    ZfsFile *f = zfs_open(files, font.c_str());
+    if (f) {
+        bytes.resize(static_cast<size_t>(zfs_size(f)));
+        if (zfs_read(f, 0, bytes.data(), static_cast<int64_t>(bytes.size())) != Z_OK)
+            bytes.clear();
+        zfs_close(f);
+    }
+    if (bytes.empty()) {
+        copy_error(error, error_size, "the game has no font file " + font);
+        return Z_ERROR_NOT_FOUND;
+    }
+    zgc::GlyphPatchResult result;
+    if (!zgc::apply_glyph_patch(kGlyphRules, patch_path, bytes, result, why)) {
+        copy_error(error, error_size, why);
+        return Z_ERROR_FORMAT;
+    }
+    if (note)
+        for (const std::string &line : result.lines)
+            note(user, line.c_str());
+    file(user, result.font.c_str(), result.file.data(), result.file.size());
+    file(user, ("twin:" + result.font).c_str(), result.content_key, sizeof(result.content_key));
+    file(user, hash_text(result.content_key).c_str(), result.twin.data(), result.twin.size());
+    return Z_OK;
+}
+
 } // namespace
 
 } // namespace x2
 
+/* The strings of Episode II's scripts are not changed by the hooks: they lie in the keyed entries of
+ * the places' libraries (docs/x2/script-machine.md), whose layout of the text inside an entry is not
+ * described well enough to rewrite one. */
 extern "C" const ZGameModding x2_game_modding = {
-    1,       x2::hook_is_container, x2::hook_split, x2::hook_join, x2::hook_feeds_twins, x2::hook_build_twins, nullptr,
+    1,
+    x2::hook_is_container,
+    x2::hook_split,
+    x2::hook_join,
+    x2::hook_feeds_twins,
+    x2::hook_build_twins,
     nullptr,
+    nullptr,
+    nullptr,
+    nullptr,
+    x2::hook_glyph_patch,
 };

@@ -117,6 +117,15 @@ typedef struct ZGameFormFile {
     size_t size;
 } ZGameFormFile;
 
+/* A string of a script file, as ZGameModding.script_strings lists it. */
+typedef struct ZGameScriptString {
+    const char *scope; /* the part of the file that holds it (Episode I: the class) */
+    int number;        /* its number inside the scope */
+    uint32_t hash;     /* a hash of its bytes, which a replacement may require */
+    const char *text;  /* its bytes in the game's encoding, not terminated */
+    size_t size;
+} ZGameScriptString;
+
 typedef struct ZGameTwinJob {
     /* The game's files as the mods make them: the game's packs (every disc visible), the mods
      * above them and the recomposed containers above those, without the twins of the mods. Read
@@ -198,6 +207,37 @@ typedef struct ZGameModding {
                         int count, void (*replace)(void *user, const void *data, size_t size),
                         void (*entry)(void *user, const char *key, const void *data, size_t size), void *user,
                         char *error, size_t error_size);
+
+    /* ---- Text tools ----
+     *
+     * What a translation changes in a game's own files: the strings of its scripts and the glyphs
+     * of its fonts (zmod recipe, docs/guide/modding.md). Each may be null for a game whose files
+     * the hooks cannot change so; the tools then say so. */
+
+    /* Lists the strings of a script file: string is called once per string, in the order of the
+     * file. Returns the number of strings, or a negative ZError with the reason in error
+     * (Z_ERROR_FORMAT for a file that is not a script of the game). */
+    int (*script_strings)(const char *path, const void *data, size_t size,
+                          void (*string)(void *user, const ZGameScriptString *s), void *user, char *error,
+                          size_t error_size);
+    /* Writes the script file with one string replaced by text (text_size bytes in the game's
+     * encoding). scope and number name the string as script_strings gives them. expect_hash, when
+     * not null, is the hash the string must have, so that a replacement made for other data is
+     * refused. out is called with the new file's bytes in pieces, note (may be null) with lines worth
+     * telling, such as a file that grew past what the original's memory held. Z_OK, or a ZError
+     * with the reason in error. */
+    int (*script_replace)(const char *path, const void *data, size_t size, const char *scope, int number,
+                          const void *text, size_t text_size, const uint32_t *expect_hash,
+                          void (*out)(void *user, const void *data, size_t size),
+                          void (*note)(void *user, const char *text), void *user, char *error, size_t error_size);
+    /* Applies a glyph patch, a text file that names a font file of the game and the glyphs it draws
+     * (pictures it names lie beside it), to the font as files gives it. file is called for each
+     * entry a mod needs: the font file at its game path, and its twin with the twin's path entry
+     * when the game finds fonts so. note (may be null) receives a line per glyph drawn. Z_OK, or a
+     * ZError with the reason in error (the patch's file and line for a fault in it). */
+    int (*glyph_patch)(ZfsSystem *files, const char *patch_path,
+                       void (*file)(void *user, const char *key, const void *data, size_t size),
+                       void (*note)(void *user, const char *text), void *user, char *error, size_t error_size);
 } ZGameModding;
 
 typedef struct ZGameRunArgs {

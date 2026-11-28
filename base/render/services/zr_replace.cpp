@@ -105,22 +105,10 @@ std::shared_ptr<const Picture> load(ZfsSystem *files, const std::string &name, i
     const int length = static_cast<int>(bytes.size());
     int w = 0, h = 0, channels = 0;
     const char *why = nullptr;
-    char text[160];
-    if (read != Z_OK || !stbi_info_from_memory(bytes.data(), length, &w, &h, &channels))
-        why = "it is not a PNG picture";
-    else if (stbi_is_16_bit_from_memory(bytes.data(), length))
-        why = "it has 16 bits per channel, not 8";
-    else if (channels != 4) {
-        std::snprintf(text, sizeof(text), "it has %d channels, not the 4 of RGBA", channels);
+    char text[160] = "it is not a PNG picture";
+    if (read != Z_OK ||
+        zr_image_check_replacement(bytes.data(), bytes.size(), width, height, nullptr, text, sizeof(text)) != Z_OK)
         why = text;
-    } else if (w % width != 0 || h % height != 0 || w / width != h / height) {
-        std::snprintf(text, sizeof(text), "it is %d x %d, not %d x %d times one whole factor on both sides", w, h,
-                      width, height);
-        why = text;
-    } else if (w > kMaxSide || h > kMaxSide) {
-        std::snprintf(text, sizeof(text), "it is %d x %d, more than %d on a side", w, h, kMaxSide);
-        why = text;
-    }
     uint8_t *pixels = why ? nullptr : stbi_load_from_memory(bytes.data(), length, &w, &h, &channels, 4);
     if (!why && !pixels)
         why = "it cannot be decoded";
@@ -226,4 +214,56 @@ int zr_image_write_png(const char *path, int width, int height, const void *rgba
     for (size_t i = 3; i < pixels.size(); i += 4)
         pixels[i] = zr_image_alpha_to_png(pixels[i]);
     return stbi_write_png(path, width, height, 4, pixels.data(), width * 4) ? Z_OK : Z_ERROR_IO;
+}
+
+int zr_image_read_png(const void *png, size_t size, int *width, int *height, int *channels, bool *sixteen,
+                      uint8_t **rgba) {
+    if (!png || !width || !height || !rgba || size == 0 || size > 0x7FFFFFFFu)
+        return Z_ERROR_INVALID_ARGUMENT;
+    const stbi_uc *bytes = static_cast<const stbi_uc *>(png);
+    const int length = static_cast<int>(size);
+    int w = 0, h = 0, n = 0;
+    if (!stbi_info_from_memory(bytes, length, &w, &h, &n))
+        return Z_ERROR_FORMAT;
+    if (channels)
+        *channels = n;
+    if (sixteen)
+        *sixteen = stbi_is_16_bit_from_memory(bytes, length) != 0;
+    *rgba = stbi_load_from_memory(bytes, length, &w, &h, &n, 4);
+    if (!*rgba)
+        return Z_ERROR_FORMAT;
+    *width = w;
+    *height = h;
+    return Z_OK;
+}
+
+void zr_image_free_png(uint8_t *rgba) {
+    stbi_image_free(rgba);
+}
+
+int zr_image_check_replacement(const void *png, size_t size, int width, int height, int *scale, char *why,
+                               size_t why_size) {
+    char text[160] = "";
+    int w = 0, h = 0, channels = 0;
+    const stbi_uc *bytes = static_cast<const stbi_uc *>(png);
+    const int length = size < 0x7FFFFFFFu ? static_cast<int>(size) : 0;
+    if (!png || length == 0 || width <= 0 || height <= 0 || !stbi_info_from_memory(bytes, length, &w, &h, &channels))
+        std::snprintf(text, sizeof(text), "it is not a PNG picture");
+    else if (stbi_is_16_bit_from_memory(bytes, length))
+        std::snprintf(text, sizeof(text), "it has 16 bits per channel, not 8");
+    else if (channels != 4)
+        std::snprintf(text, sizeof(text), "it has %d channels, not the 4 of RGBA", channels);
+    else if (w % width != 0 || h % height != 0 || w / width != h / height)
+        std::snprintf(text, sizeof(text), "it is %d x %d, not %d x %d times one whole factor on both sides", w, h,
+                      width, height);
+    else if (w > kMaxSide || h > kMaxSide)
+        std::snprintf(text, sizeof(text), "it is %d x %d, more than %d on a side", w, h, kMaxSide);
+    if (text[0]) {
+        if (why && why_size)
+            std::snprintf(why, why_size, "%s", text);
+        return Z_ERROR_FORMAT;
+    }
+    if (scale)
+        *scale = w / width;
+    return Z_OK;
 }

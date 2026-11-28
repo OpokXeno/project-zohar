@@ -646,6 +646,19 @@ uint8_t zr_image_alpha_to_png(uint8_t alpha);
 /* Writes a picture (alpha on the original's scale) as an RGBA PNG with its alpha from 0 to 255.
  * Z_OK or Z_ERROR_IO. */
 int zr_image_write_png(const char *path, int width, int height, const void *rgba);
+/* Decodes a PNG held in memory into RGBA, 8 bits per channel, its alpha as the file has it (0 to
+ * 255); a picture of fewer channels is expanded. Z_OK with the pixels in *rgba, which
+ * zr_image_free_png frees, or Z_ERROR_FORMAT. channels and sixteen, when not null, receive the
+ * channels the file holds and whether it has 16 bits per channel. */
+int zr_image_read_png(const void *png, size_t size, int *width, int *height, int *channels, bool *sixteen,
+                      uint8_t **rgba);
+void zr_image_free_png(uint8_t *rgba);
+/* Whether a PNG held in memory may replace a picture of width by height pixels, by the rule
+ * zr_image_update_twin applies: 8-bit RGBA, the picture's size times one whole factor on both
+ * sides, no side above 8192. Z_OK with the factor in *scale (when not null), or Z_ERROR_FORMAT with
+ * the reason in why. */
+int zr_image_check_replacement(const void *png, size_t size, int width, int height, int *scale, char *why,
+                               size_t why_size);
 /* The file system the context's images look their replacements up in (null for none). It is asked
  * once, here, whether a mount above the game's packs (ZFS_OVERRIDE_PRIORITY and up) holds a .png
  * file: without one no picture is looked up and an update of a twin's image costs what

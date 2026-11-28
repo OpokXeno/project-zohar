@@ -990,7 +990,7 @@ int main(int argc, char **argv) {
         int status = zconv_saves(argc, argv);
         return status >= 0 ? status : usage();
     }
-    if (argc >= 3 && (!std::strcmp(argv[1], "glyphs") || !std::strcmp(argv[1], "glyphcells"))) {
+    if (argc >= 3 && !std::strcmp(argv[1], "glyphcells")) {
         int status = zconv_glyphs(argc, argv);
         return status >= 0 ? status : usage();
     }
