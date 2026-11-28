@@ -304,7 +304,7 @@ struct Options {
     std::vector<std::string> mods; /* --mod */
     std::string id, name, version, author, description;
     std::string zpk;
-    bool no_forms = false, forms_only = false, with_mods = false, clean = false, quiet = false;
+    bool no_forms = false, forms_only = false, with_mods = false, clean = false, quiet = false, verify = false;
 };
 
 /* ---- A game and its files ---- */
@@ -708,10 +708,11 @@ bool png_shows(const std::vector<uint8_t> &png, const Picture &picture) {
     if (png.empty() || zr_image_read_png(png.data(), png.size(), &w, &h, nullptr, nullptr, &rgba) != Z_OK)
         return false;
     bool same = w == picture.width && h == picture.height;
+    const bool keeps = zr_image_png_keeps_alpha(picture.rgba.data(), picture.width, picture.height);
     for (size_t i = 0; same && i < picture.rgba.size(); i++) {
         const bool alpha = i % 4 == 3;
-        const uint8_t got = alpha ? zr_image_alpha_from_png(rgba[i]) : rgba[i];
-        const uint8_t want = alpha ? zr_image_alpha_from_png(zr_image_alpha_to_png(picture.rgba[i])) : picture.rgba[i];
+        const uint8_t got = alpha ? zr_image_alpha_from_png(rgba[i], keeps) : rgba[i];
+        const uint8_t want = alpha ? picture.rgba[i] : picture.rgba[i];
         same = got == want;
     }
     zr_image_free_png(rgba);
@@ -747,6 +748,9 @@ bool export_forms(const Context &c, const View &view, const std::string &path, c
 struct ExtractState {
     fs::path file;
     std::map<std::string, std::string> done; /* "members <path>", "forms <name>", "export <path>" -> hash */
+    /* --verify: every picture already there is read back by the program's rule and compared with the
+     * twin's picture, instead of being trusted from this record. */
+    bool verify = false;
     void load() {
         std::ifstream in(file);
         std::string line;
@@ -771,6 +775,7 @@ struct ExtractCounts {
     uint64_t files = 0, files_kept = 0, bytes = 0;
     uint64_t members = 0, members_kept = 0;
     uint64_t form_folders = 0, form_folders_kept = 0, pictures = 0, forms = 0;
+    uint64_t pictures_verified = 0, pictures_wrong = 0; /* --verify */
     std::vector<std::string> notes;
 };
 
@@ -843,7 +848,7 @@ bool extract_pictures(const View &view, const std::string &name, const std::vect
     const std::string what = "forms " + name;
     const fs::path folder = disk_path(root, name + ZMOD_FORMS_SUFFIX);
     std::error_code ec;
-    if (state.has(what, hex_text(key.data(), 16)) && fs::is_directory(folder, ec)) {
+    if (!state.verify && state.has(what, hex_text(key.data(), 16)) && fs::is_directory(folder, ec)) {
         counts.form_folders_kept++;
         return true;
     }
@@ -862,6 +867,21 @@ bool extract_pictures(const View &view, const std::string &name, const std::vect
         std::vector<uint8_t> replaced;
         const std::string replacement = name + ZMOD_FORMS_SUFFIX "\\" + p.name;
         bool ok;
+        if (state.verify && !view.mods && fs::is_regular_file(file, ec)) {
+            std::ifstream in(file, std::ios::binary);
+            const std::vector<uint8_t> png((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            if (png_shows(png, p)) {
+                counts.pictures_verified++;
+                index += p.line;
+                if (zr_image_png_keeps_alpha(p.rgba.data(), p.width, p.height))
+                    index += " alpha 0-255 as the console's, 128 opaque";
+                index += "\n";
+                continue;
+            }
+            counts.pictures_wrong++;
+            if (counts.pictures_wrong <= 20)
+                counts.notes.push_back(file.string() + " did not give the twin's picture and is written again");
+        }
         if (view.mods && view_read(view, replacement, replaced))
             ok = write_disk(file, replaced.data(), replaced.size());
         else
@@ -870,7 +890,10 @@ bool extract_pictures(const View &view, const std::string &name, const std::vect
             std::fprintf(stderr, "\nzmod: cannot write %s\n", file.string().c_str());
             return false;
         }
-        index += p.line + "\n";
+        index += p.line;
+        if (zr_image_png_keeps_alpha(p.rgba.data(), p.width, p.height))
+            index += " alpha 0-255 as the console's, 128 opaque";
+        index += "\n";
         counts.pictures++;
     }
     if (!write_disk(folder / "index.txt", index.data(), index.size()))
@@ -922,6 +945,7 @@ int command_extract(const Context &c) {
     ExtractState state;
     state.file = root / kStateName;
     state.load();
+    state.verify = c.options.verify;
     ExtractCounts counts;
     counts.notes = view.notes;
     Progress progress;
@@ -1015,6 +1039,10 @@ int command_extract(const Context &c) {
         static_cast<unsigned long long>(counts.form_folders), static_cast<unsigned long long>(counts.pictures),
         static_cast<unsigned long long>(counts.forms), static_cast<unsigned long long>(counts.form_folders_kept),
         size_text(total).c_str(), progress.seconds());
+    if (c.options.verify)
+        std::printf("verified: %llu pictures give the twin's picture exactly; %llu did not and were written again\n",
+                    static_cast<unsigned long long>(counts.pictures_verified),
+                    static_cast<unsigned long long>(counts.pictures_wrong));
     return 0;
 }
 
@@ -1913,6 +1941,8 @@ const char kUsage[] =
     "  --mod <path>                   a mod above the active ones, as the program's --mod (repeatable)\n"
     "  --with-mods                    extract, diff, strings: the files as the active mods make them\n"
     "  --no-forms, --forms-only       extract: leave out the editable forms, or write only them\n"
+    "  --verify                       extract: read every picture already there back as the program loads it,\n"
+    "                                 compare it with the twin's picture and write again those that differ\n"
     "  --id, --name, --version, --author, --description <text>\n"
     "                                 the manifest that new, diff and recipe write\n"
     "  --zpk <out.zpk>                recipe: pack the mod too\n"
@@ -1971,6 +2001,8 @@ int zmod_tool_run(int argc, char **argv, const ZGameModule *const *games, int co
             o.forms_only = true;
         else if (a == "--with-mods")
             o.with_mods = true;
+        else if (a == "--verify")
+            o.verify = true;
         else if (a == "--clean")
             o.clean = true;
         else if (a == "--quiet")

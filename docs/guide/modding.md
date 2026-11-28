@@ -30,7 +30,7 @@ Beside each file it writes what can be edited of it:
 
 A *twin* is the form of a file that the converter decoded for the graphics card, kept beside the original ([Data packs and tools](data-packs-and-tools.md#the-render-pack)). The folder `<path>.edit/` holds a path's *editable forms*: the pictures of its twin, and the other forms a game's hooks write.
 
-A path given to `extract` may hold `*` for any characters inside one folder name, `**` for any characters across folders and `?` for one character, and is compared without case: `data/chara/*`, `**.xtx`. A path chooses the file of that path and everything below a folder of that name. `--no-forms` writes only the files, `--forms-only` only the forms. `--with-mods` writes the files as the active mods make them, the mods' pictures included.
+A path given to `extract` may hold `*` for any characters inside one folder name, `**` for any characters across folders and `?` for one character, and is compared without case: `data/chara/*`, `**.xtx`. A path chooses the file of that path and everything below a folder of that name. `--no-forms` writes only the files, `--forms-only` only the forms. `--with-mods` writes the files as the active mods make them, the mods' pictures included. `--verify` reads every picture already in the folder back as the program loads it, compares it with the picture of the game's data and writes again those that differ, then prints how many of each it found.
 
 A second run into the same folder keeps every file that is there with the same bytes, so a stopped extraction goes on where it stopped. The folder's file `.zmod-extract` remembers which containers were split and which pictures were written, and from which bytes.
 

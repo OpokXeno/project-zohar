@@ -341,9 +341,7 @@ int main(int argc, char **argv) {
         int w = 0, h = 0;
         uint8_t *rgba = nullptr;
         ZTEST_CHECK_EQ(zr_image_read_png(png.data(), png.size(), &w, &h, nullptr, nullptr, &rgba), Z_OK);
-        for (int i = 3; i < w * h * 4; i += 4)
-            rgba[i] = zr_image_alpha_from_png(rgba[i]);
-        zr_image_write_png(p.string().c_str(), w, h, rgba);
+        zr_image_write_png_as_is(p.string().c_str(), w, h, rgba);
         zr_image_free_png(rgba);
         write_text(p, read_text(p) + std::string(4, '\0')); /* bytes after the picture's end */
     }

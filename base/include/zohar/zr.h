@@ -636,16 +636,27 @@ enum { ZR_TWIN_IMAGE_NAME_CHARS = 16 };
 /* The name of picture index of a twin in its file's folder: the index in decimal with at least two
  * digits, and .png (03.png, 41.png, 120.png). */
 void zr_twin_image_name(int index, char name[ZR_TWIN_IMAGE_NAME_CHARS]);
-/* The alpha of a replacement's PNG (0 to 255, 255 opaque) on the original's scale (128 opaque): the
- * nearest whole value of alpha * 128 / 255, a half up. */
-uint8_t zr_image_alpha_from_png(uint8_t alpha);
-/* The alpha of the original's scale in a PNG: the nearest whole value of alpha * 255 / 128, a half up,
- * at most 255. Every value from 0 to 128 comes back unchanged through zr_image_alpha_from_png; values
- * above 128 are written as 255 and come back as 128. */
-uint8_t zr_image_alpha_to_png(uint8_t alpha);
-/* Writes a picture (alpha on the original's scale) as an RGBA PNG with its alpha from 0 to 255.
- * Z_OK or Z_ERROR_IO. */
+/* The alpha scale of a picture's PNG, decided by the original picture alone, so that the export and
+ * the loading of a replacement agree without anything stored in the file. A picture whose alpha
+ * stays within 0 to 128 (128 opaque on the original's scale) is written with the ordinary scale, 255
+ * opaque. A picture with an alpha above 128 (beyond opaque: the original's blending takes it as a
+ * factor above one) keeps the original's values as they are, 128 being opaque, since the ordinary
+ * scale has no room above opaque. True for the second kind. */
+bool zr_image_png_keeps_alpha(const void *rgba, int width, int height);
+/* The alpha of a replacement's PNG on the original's scale. With keeps (zr_image_png_keeps_alpha of
+ * the original picture) it is the value itself; otherwise the nearest whole value of alpha * 128 /
+ * 255, a half up. */
+uint8_t zr_image_alpha_from_png(uint8_t alpha, bool keeps);
+/* The alpha of the original's scale in a PNG: with keeps the value itself; otherwise the nearest
+ * whole value of alpha * 255 / 128, a half up, which every value from 0 to 128 comes back from
+ * unchanged through zr_image_alpha_from_png. */
+uint8_t zr_image_alpha_to_png(uint8_t alpha, bool keeps);
+/* Writes a picture (alpha on the original's scale) as an RGBA PNG, its alpha on the scale that
+ * zr_image_png_keeps_alpha chooses for it. Z_OK or Z_ERROR_IO. */
 int zr_image_write_png(const char *path, int width, int height, const void *rgba);
+/* Writes RGBA pixels as a PNG exactly as given, the alpha included, as an image editor saves a picture
+ * it opened. Z_OK or Z_ERROR_IO. */
+int zr_image_write_png_as_is(const char *path, int width, int height, const void *rgba);
 /* Decodes a PNG held in memory into RGBA, 8 bits per channel, its alpha as the file has it (0 to
  * 255); a picture of fewer channels is expanded. Z_OK with the pixels in *rgba, which
  * zr_image_free_png frees, or Z_ERROR_FORMAT. channels and sixteen, when not null, receive the

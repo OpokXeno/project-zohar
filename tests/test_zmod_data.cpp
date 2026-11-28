@@ -112,9 +112,8 @@ void run_case(const ZGameModule *const *games, int count, const ZGameModule &gam
     for (int i = 0; i < w * h * 4; i += 4) {
         if (i < w * 4)
             rgba[i] = static_cast<uint8_t>(rgba[i] ^ 0xFF);
-        rgba[i + 3] = zr_image_alpha_from_png(rgba[i + 3]);
     }
-    zr_image_write_png(disk(picture).string().c_str(), w, h, rgba);
+    zr_image_write_png_as_is(disk(picture).string().c_str(), w, h, rgba);
     zr_image_free_png(rgba);
 
     ZTEST_CHECK_EQ(zmod(games, count, with({"diff", tree.string(), mod.string(), "--id", "edited"})), 0);

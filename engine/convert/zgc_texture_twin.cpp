@@ -407,6 +407,8 @@ bool export_texture_twin_images(const uint8_t *twin, size_t size, const std::str
                       image.width, image.height, image.window.base_block, image.window.buffer_width,
                       image.window.pixel_format, image.window.x, image.window.y, image.window.palette_block);
         index += line;
+        if (zr_image_png_keeps_alpha(image.rgba, static_cast<int>(image.width), static_cast<int>(image.height)))
+            index.insert(index.size() - 1, " alpha 0-255 as the console's, 128 opaque");
         images.push_back(out);
     }
     const std::string index_path = (std::filesystem::path(folder) / "index.txt").string();

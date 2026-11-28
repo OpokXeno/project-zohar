@@ -94,7 +94,7 @@ bool active(const State *s) {
 namespace {
 
 /* The replacement named name, or null when no mount holds one or it is refused (with a log line). */
-std::shared_ptr<const Picture> load(ZfsSystem *files, const std::string &name, int width, int height) {
+std::shared_ptr<const Picture> load(ZfsSystem *files, const std::string &name, int width, int height, bool keeps) {
     ZfsFile *file = zfs_open(files, name.c_str());
     if (!file)
         return nullptr;
@@ -123,7 +123,7 @@ std::shared_ptr<const Picture> load(ZfsSystem *files, const std::string &name, i
     picture->rgba.assign(pixels, pixels + static_cast<size_t>(w) * h * 4);
     stbi_image_free(pixels);
     for (size_t i = 3; i < picture->rgba.size(); i += 4)
-        picture->rgba[i] = zr_image_alpha_from_png(picture->rgba[i]);
+        picture->rgba[i] = zr_image_alpha_from_png(picture->rgba[i], keeps);
     return picture;
 }
 
@@ -144,8 +144,9 @@ void dump_picture(const std::filesystem::path &root, const ZrTwinImage &twin, in
         return;
     }
     if (std::FILE *index = std::fopen((folder / "index.txt").string().c_str(), "ab")) {
-        std::fprintf(index, "%s %d x %d%s%s\n", name, width, height, twin.window ? " " : "",
-                     twin.window ? twin.window : "");
+        std::fprintf(index, "%s %d x %d%s%s%s\n", name, width, height, twin.window ? " " : "",
+                     twin.window ? twin.window : "",
+                     zr_image_png_keeps_alpha(rgba, width, height) ? " alpha 0-255 as the console's, 128 opaque" : "");
         std::fclose(index);
     }
 }
@@ -175,7 +176,7 @@ std::shared_ptr<const Picture> find(State *s, int width, int height, const uint8
     if (at != s->found.end())
         if (std::shared_ptr<const Picture> kept = at->second.lock())
             return kept;
-    std::shared_ptr<const Picture> picture = load(s->files, name, width, height);
+    std::shared_ptr<const Picture> picture = load(s->files, name, width, height, zr_image_png_keeps_alpha(rgba, width, height));
     if (picture)
         s->found[name] = picture;
     else
@@ -197,11 +198,24 @@ void zr_twin_image_name(int index, char name[ZR_TWIN_IMAGE_NAME_CHARS]) {
     std::snprintf(name, ZR_TWIN_IMAGE_NAME_CHARS, "%02d.png", index < 0 ? 0 : index);
 }
 
-uint8_t zr_image_alpha_from_png(uint8_t alpha) {
+bool zr_image_png_keeps_alpha(const void *rgba, int width, int height) {
+    const uint8_t *p = static_cast<const uint8_t *>(rgba);
+    const size_t count = p && width > 0 && height > 0 ? static_cast<size_t>(width) * height : 0;
+    for (size_t i = 0; i < count; i++)
+        if (p[i * 4 + 3] > 128)
+            return true;
+    return false;
+}
+
+uint8_t zr_image_alpha_from_png(uint8_t alpha, bool keeps) {
+    if (keeps)
+        return alpha;
     return static_cast<uint8_t>((alpha * 128 + 127) / 255);
 }
 
-uint8_t zr_image_alpha_to_png(uint8_t alpha) {
+uint8_t zr_image_alpha_to_png(uint8_t alpha, bool keeps) {
+    if (keeps)
+        return alpha;
     const int value = (alpha * 255 + 64) / 128;
     return static_cast<uint8_t>(value < 255 ? value : 255);
 }
@@ -211,9 +225,16 @@ int zr_image_write_png(const char *path, int width, int height, const void *rgba
         return Z_ERROR_INVALID_ARGUMENT;
     std::vector<uint8_t> pixels(static_cast<const uint8_t *>(rgba),
                                 static_cast<const uint8_t *>(rgba) + static_cast<size_t>(width) * height * 4);
+    const bool keeps = zr_image_png_keeps_alpha(rgba, width, height);
     for (size_t i = 3; i < pixels.size(); i += 4)
-        pixels[i] = zr_image_alpha_to_png(pixels[i]);
+        pixels[i] = zr_image_alpha_to_png(pixels[i], keeps);
     return stbi_write_png(path, width, height, 4, pixels.data(), width * 4) ? Z_OK : Z_ERROR_IO;
+}
+
+int zr_image_write_png_as_is(const char *path, int width, int height, const void *rgba) {
+    if (!path || width <= 0 || height <= 0 || !rgba)
+        return Z_ERROR_INVALID_ARGUMENT;
+    return stbi_write_png(path, width, height, 4, rgba, width * 4) ? Z_OK : Z_ERROR_IO;
 }
 
 int zr_image_read_png(const void *png, size_t size, int *width, int *height, int *channels, bool *sixteen,

@@ -162,16 +162,26 @@ static void pure_functions() {
         zfs_destroy(probe);
     }
     /* Alpha: 128 opaque on the original's scale, 255 in a PNG; every original value comes back. */
-    ZTEST_CHECK_EQ(zr_image_alpha_to_png(128), 255);
-    ZTEST_CHECK_EQ(zr_image_alpha_from_png(255), 128);
-    ZTEST_CHECK_EQ(zr_image_alpha_to_png(0), 0);
-    ZTEST_CHECK_EQ(zr_image_alpha_from_png(0), 0);
-    ZTEST_CHECK_EQ(zr_image_alpha_to_png(64), 128);
+    ZTEST_CHECK_EQ(zr_image_alpha_to_png(128, false), 255);
+    ZTEST_CHECK_EQ(zr_image_alpha_from_png(255, false), 128);
+    ZTEST_CHECK_EQ(zr_image_alpha_to_png(0, false), 0);
+    ZTEST_CHECK_EQ(zr_image_alpha_from_png(0, false), 0);
+    ZTEST_CHECK_EQ(zr_image_alpha_to_png(64, false), 128);
     int back = 0;
     for (int a = 0; a <= 128; a++)
-        back += zr_image_alpha_from_png(zr_image_alpha_to_png(static_cast<uint8_t>(a))) == a ? 1 : 0;
+        back += zr_image_alpha_from_png(zr_image_alpha_to_png(static_cast<uint8_t>(a), false), false) == a ? 1 : 0;
     ZTEST_CHECK_EQ(back, 129);
-    ZTEST_CHECK_EQ(zr_image_alpha_to_png(200), 255);
+    /* A picture with an alpha above opaque keeps the original's values in its PNG, every one of them. */
+    {
+        const uint8_t beyond[8] = {1, 2, 3, 200, 4, 5, 6, 128};
+        const uint8_t within[8] = {1, 2, 3, 128, 4, 5, 6, 0};
+        ZTEST_CHECK(zr_image_png_keeps_alpha(beyond, 2, 1));
+        ZTEST_CHECK(!zr_image_png_keeps_alpha(within, 2, 1));
+        int kept = 0;
+        for (int a = 0; a <= 255; a++)
+            kept += zr_image_alpha_from_png(zr_image_alpha_to_png(static_cast<uint8_t>(a), true), true) == a ? 1 : 0;
+        ZTEST_CHECK_EQ(kept, 256);
+    }
 }
 
 /* The checks at one size: lines 0 for the original. */
