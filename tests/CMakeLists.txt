@@ -291,6 +291,11 @@ set_tests_properties(test_mods_data PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 zohar_test(test_zmod_data test_zmod_data.cpp)
 target_link_libraries(test_zmod_data PRIVATE zohar_zmod_tool zohar_zmod_games)
 set_tests_properties(test_zmod_data PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+# The editable forms of sound of both games: the codecs, every sound file of the user's data exported
+# and imported back byte for byte, edited samples and streams, and their mods' generated layer.
+zohar_test(test_sound_forms test_sound_forms.cpp)
+target_link_libraries(test_sound_forms PRIVATE zohar_x1_convert zohar_x2_convert)
+set_tests_properties(test_sound_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
 
 # The editable forms of the scripts of both games on the user's data: every script exported and
 # imported back byte for byte, an edited and a lengthened listing, and refused listings.

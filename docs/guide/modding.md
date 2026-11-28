@@ -40,7 +40,7 @@ A second run into the same folder keeps every file that is there with the same b
 
 Edit the files in the extracted folder with any program: a picture editor for the PNG files, a hex editor or a format's own tool for the others. Rules for pictures:
 
-- A picture stays an 8-bit RGBA PNG. Alpha 255 is opaque; the game's own scale is converted on loading.
+- A picture stays an 8-bit RGBA PNG. Alpha 255 is opaque; the game's own scale is converted on loading. A picture whose `index.txt` line says "alpha 0-255 as the console's, 128 opaque" holds alpha beyond opaque, which the game uses to brighten what it blends: its PNG keeps the game's values as they are, 128 opaque, and a value above 128 is stronger than opaque.
 - A picture may be larger than the original by a whole factor, the same both ways (2x, 3x, 4x), up to 8192 pixels on a side. The game draws it in the original's place.
 - Saving a picture again without changing a pixel is no change: the comparison of the next step looks at the pixels, not at the bytes of the file.
 
@@ -53,6 +53,16 @@ The scripts are listings in text: instructions by name, positions by labels, tex
 - leave the `.pool` section of an Episode I class as it is: it keeps the order of the stored constants, and an edit in the code finds or adds the constants it needs.
 
 Nothing in a listing is an offset, so the program lays out the code again when it builds the mod's layer. `zmod check` assembles every listing of a mod and reports each fault with its line: an unknown instruction, a jump to a label that does not exist, a call of a method no class has, a stack that runs short in Episode I. The syntax of both listings is in [Script listings](../base/script-forms.md) and in each game's script machine ([Episode I](../x1/script-machine.md#listings-of-the-classes), [Episode II](../x2/script-machine.md#listings-of-images-and-libraries)).
+
+### Sound
+
+Sound is edited as WAV files ([Sound as WAV files](../base/sound-forms.md)): `<bank>.edit/NN.wav` is sample NN of a sound bank and `<stream>.edit/sound.wav` a stream, with `index.txt` beside them saying what each sample is and what plays it. Rules for sound:
+
+- Any rate works for the samples of banks and Episode II's streams: the game plays the sound at the speed it has in the editor. Episode I's voice streams play at 48000 Hz, and a file at another rate is resampled to it.
+- A sample of a bank is mono; a stream keeps its channels (Episode II's streams take one or two).
+- The loop is the WAV file's `smpl` chunk. A file saved without one keeps the original's loop. A loop of a bank's sample ends at the end of the sample and must be a multiple of 28 samples long.
+- A bank may not need more sound memory than the game gives it; `zmod check` names the file and the sizes when one does.
+- Saving a file again without changing its samples is no change: the game gets its original bytes.
 
 ### 3. Make the mod
 

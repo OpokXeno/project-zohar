@@ -91,6 +91,7 @@ A game module is a set of libraries, one per unit of the game (the main program,
 | [Threads, clock and float mode](runtime.md) | `zrt`: cooperative threads, the frame clock, game speed, the float mode, and the hang watchdog |
 | [Packs and the file system](files.md) | `zfs`: the data pack format, the mount stack, overrides, asynchronous reads and twins |
 | [Mods](mods.md) | `zmod`: mods and their manifests, the active list, the mount stack of a session, member replacement, editable forms, the generated layer and its cache, conflicts |
+| [Sound as WAV files](sound-forms.md) | The editable forms of the games' sound: WAV files with their loop, the ADPCM and ADX codecs, unedited forms, rates and refusals |
 | [Settings](settings.md) | `zcfg`: the registry of typed options, the settings file and values held for one run |
 | [Logging](logging.md) | `zlog`: channels and levels, sinks, the run log with rotation, `--log`, and the three kinds of assertion |
 | [Interface strings](strings.md) | `zstr`: the program's words by key, language files and their checks |

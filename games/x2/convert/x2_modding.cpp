@@ -18,6 +18,7 @@
  * n-th of the file in that order, from 0. */
 #include "x2_convert.h"
 #include "x2_script_forms.h"
+#include "x2_sound_forms.h"
 
 #include "engine/zgc_container.h"
 #include "engine/zgc_glyph_patch.h"
@@ -205,22 +206,44 @@ int hook_glyph_patch(ZfsSystem *files, const char *patch_path,
     return Z_OK;
 }
 
-/* The editable forms: the script images and message libraries as listings (x2_script_forms.h). */
+/* The editable forms: the script images and message libraries as listings (x2_script_forms.h) and
+ * sound (x2_sound_forms.h). */
 int hook_export_forms(ZfsSystem *files, const char *path, const void *data, size_t size,
                       void (*form)(void *user, const char *name, const void *data, size_t size), void *user,
                       char *error, size_t error_size) {
-    if (path && (is_script_image(data, size) || is_message_library(data, size)))
+    if (!path || !form)
+        return Z_ERROR_INVALID_ARGUMENT;
+    if (is_script_image(data, size) || is_message_library(data, size))
         return script_export_forms(files, path, data, size, form, user, error, error_size);
-    return 0;
+    std::string why;
+    const int count = sound_export_forms(
+        files, path, static_cast<const uint8_t *>(data), size,
+        [&](const std::string &name, const std::vector<uint8_t> &bytes) {
+            form(user, name.c_str(), bytes.data(), bytes.size());
+        },
+        why);
+    if (count < 0)
+        copy_error(error, error_size, why);
+    return count;
 }
 
 int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size_t size, const ZGameFormFile *forms,
                       int count, void (*replace)(void *user, const void *data, size_t size),
-                      void (*)(void *user, const char *key, const void *data, size_t size), void *user, char *error,
-                      size_t error_size) {
-    if (path && (is_script_image(data, size) || is_message_library(data, size)))
+                      void (*entry)(void *user, const char *key, const void *data, size_t size), void *user,
+                      char *error, size_t error_size) {
+    (void)entry;
+    if (!path || (count > 0 && !forms) || !replace)
+        return Z_ERROR_INVALID_ARGUMENT;
+    if (is_script_image(data, size) || is_message_library(data, size))
         return script_import_forms(files, path, data, size, forms, count, replace, user, error, error_size);
-    return Z_ERROR_UNSUPPORTED;
+    std::vector<uint8_t> bytes;
+    std::string why;
+    const int result = sound_import_forms(path, static_cast<const uint8_t *>(data), size, forms, count, bytes, why);
+    if (result == Z_OK)
+        replace(user, bytes.data(), bytes.size());
+    else
+        copy_error(error, error_size, why);
+    return result;
 }
 
 /* The strings of the message libraries, one per entry (x2_script_forms.h). */

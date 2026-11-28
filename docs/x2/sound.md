@@ -76,6 +76,33 @@ The player's volume levels for music, effects, voices and movies ([audio](../bas
 
 All state of the sound system is guarded by the bank's recursive mutex, and every function takes it for its own duration, so any function may be called from any thread. Functions that read a file do so before they take the mutex. The driver runs on the bank's tick, every 48 output frames (1 ms of output), inside the bank's render. Sequences advance in output frames, so a render of the same frames after the same calls gives the same sound. Without an output device the game runs silent and whoever owns the frame loop renders the bank to keep the driver's time moving.
 
+## Sound as WAV files
+
+The samples of the sample banks and the ADX streams have editable forms, WAV files in the folder `<path>.edit/` beside each file ([Sound as WAV files](../base/sound-forms.md)). The converter library writes and reads them (`games/x2/convert/x2_sound_forms.cpp`), through the modding hooks `export_forms` and `import_forms`.
+
+| Game file | Forms |
+| --- | --- |
+| A sample bank: `sound\vsf\*.vsf`, `sound\vsf\battle\*.vsf`, `sound\smf\*.vsf` | `NN.wav` for sample NN, mono, at the rate of its record, and `index.txt` |
+| An ADX stream: `sound\adx\...\*.adx` of every pack, `yajima\*.adx` | `sound.wav` with every channel, at the stream's rate, with its loop |
+
+The projects (`.prj`) and the songs (MIDI files) hold notes, which play the samples of the banks; they are not sound and have no form. The sound of the movies is part of the movie files and has none either.
+
+### Sample banks
+
+`index.txt` gives, for each sample, its file, its rate, the loop in samples, its name and the keys of the project beside the bank (the `.prj` of the same name) whose layers play it, and for the bank its bytes of sample data and its room. Sample 0 and the samples named `-- no sample --` are placeholders whose data is no sound: they have no WAV file and an import refuses one for them. 172 banks of the game hold placeholders alone and have only their index.
+
+A sample's data is its blocks up to its end block, a closing block and sometimes more blocks after it, which an edited sample keeps after its new blocks; its record takes the new size, and the header the new total. A WAV file at another rate writes that rate into the record, up to 65535 Hz, and the pitch the driver plays, the rate in units of 48000 / 4096 rounded down, as every record of the game holds it. The driver places a bank at an address of the game's table or at the first free place at a multiple of 256 bytes, beside the other banks the game holds at the same time, so an edited bank may hold no more sample data than its original rounded up to 256 bytes; one that does is refused with the sizes in the message.
+
+### ADX streams
+
+A stream's header gives its channels, rate, sample count, cutoff and, in a version 4 header that reaches 0x38, its loop: whether there is one (0x24), its first sample and the byte of its frame (0x28, 0x2C), the sample after its last and the byte after its last frame (0x30, 0x34). Some files of the discs end at their end mark before the sample count their header states; the player stops at the end mark, and so does the form.
+
+An import takes one or two channels at any rate: the header takes the new channel count, rate and sample count, and the prediction its coefficients for the new rate. A loop goes into the loop fields; a stream whose header has none gets a header of 0x40 bytes that has them. Frames that did not change keep their bytes. The end mark follows the last frame, with zeros up to the next 2048 bytes when the original ended at such a boundary, as the looping streams do, or with as many bytes as the original had after its mark.
+
+### Checked in the game
+
+A mod with sample 01 of `sound\vsf\break_cha.vsf` replaced by a 1000 Hz tone, and the first ten seconds of `sound\adx\fanfale01.adx` by 440 Hz on the left and 880 Hz on the right, was run in step runs with `--audio-out` and the sound probe ([automated runs](automated-runs.md)): `sound=effect,break_cha,1` played a tone whose spectrum peaks at 999.6 Hz with 98% of its energy within 3% of it (the original peaks at 279 Hz with 8%), and `sound=stream,fanfale01` played 440.0 Hz and 880.0 Hz, with 86% and 81% of the energy of the ten seconds recorded, the rest being the music that follows the edited part. `test_sound_forms` writes these mods into its output folder (`sound_forms_work/x2-bank`, `x2-tone`).
+
 ## Where the code is
 
 | Path | What it holds |
@@ -85,6 +112,7 @@ All state of the sound system is guarded by the bank's recursive mutex, and ever
 | `port/x2_sound_bank.c` | Bank slots, `.vsf` and `.prj` |
 | `port/x2_sound_seq.c` | Sequences and players |
 | `port/x2_sound_adx.c` | The ADX decoder and the stream players |
+| `convert/x2_sound_forms.cpp` | The WAV forms of the sample banks and the ADX streams |
 
 ## How it is checked
 

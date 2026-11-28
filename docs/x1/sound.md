@@ -137,6 +137,51 @@ The game argument `sound=SPEC` plays one sound in place of the logos and the tit
 
 The debug panels (opened with F1, the code calls them the overlay, `zdbg_overlay`) have an "Audio" panel (`games/x1/port/x1_debug_panels.c`) with the peak levels, the frames mixed, the bank's sample streams and a table of the voices, and a tester panel for sound that lists the loaded effect banks and plays their effects. The detectors report a note that starts on a voice still sounding or finds no voice. See [debug tools of Episode I](debug-tools.md).
 
+## Sound as WAV files
+
+The samples of the wave banks and the voice streams have editable forms, WAV files in the folder `<path>.edit/` beside each file ([Sound as WAV files](../base/sound-forms.md)). The converter library writes and reads them (`games/x1/convert/x1_sound_forms.cpp`), through the modding hooks `export_forms` and `import_forms`.
+
+| Game file | Forms |
+| --- | --- |
+| A wave bank: a file or a member that starts with `swdm` (`data\sound\sed\*.SWD`, the banks of the music in `data\sound\smd\` and `data\yamamoto\snd\smd\`, the banks in the members of the scene archives `data\scene\*.a#N`) | `NN.wav` for sample NN, mono, and `index.txt` |
+| A battle sound container `data\yamamoto\snd\sed\*.bin`: effect data and a wave bank in turn | `bankK/NN.wav` for sample NN of the container's wave bank K, from 0, and `index.txt` |
+| A voice stream `data\sound\vda\*.vdm` (mono), `*.vds` (stereo), `data\yajima\gameover.vds` | `sound.wav` |
+
+The music scores (`.SMD`) and the effect data (`.SED`) hold notes, which play the samples of the banks; they are sequences, not sound, and have no form. The sound of the movies is part of the movie files and has none either.
+
+### Wave banks
+
+A wave bank's header states the file's size (at 0x08), the bank number (0x12), the counts of samples and programs (0x14, 0x15), the address the bank loads at in sound memory (0x20), and the size and start of its sample data (0x24, 0x28). Chunks follow it up to an end chunk: the sample records of 32 bytes (the offset of the sample's data, an unused loop offset, volume, pan, the base pitch, the two envelope words and a name) and the programs, whose splits name the samples they play over a range of keys. Each sample's data is its blocks up to its end block, then a closing block; zeros after the last make the data a multiple of 64 bytes. Some records share the data of an earlier one.
+
+The driver plays a sample at middle C with the pitch `0x1000 * 2^(base pitch / 3072)`, in which `0x1000` is one sample per output frame at 48 kHz (`x1_SsdNoteToPitch`, `src/audio/ssd/ssd_voic.c`). The form of a sample is therefore at the rate `48000 * 2^(base pitch / 3072)`, rounded, which plays it at middle C as the game does, and a WAV file at another rate sets the base pitch `3072 * log2(rate / 48000)`, rounded: the sample keeps the speed and pitch it had in the editor, and so do the records that share its data, by the same change. Rates such as 22053 or 32007 Hz are samples whose base pitch also tunes them.
+
+`NN.wav` is written for the first record of each distinct sample data; `index.txt` gives, for every record, its file (or the sample whose data it plays), the rate, the loop in samples, the name and the programs that play it with their keys, and for the bank its number, address, the bytes of its sample data and its room. An import refuses a WAV file of a record that shares another's data, and an original whose data holds the start of another sample.
+
+An edited sample goes in its original's place; the samples after it move and their records with them, the closing block after each sample is kept, the data is padded with zeros to 64 bytes again and the header's sizes are written. The game loads each bank at the address its header states (`x1_SsdAddWaveData` with address 0, `src/main/xgl_sound.c`), beside the other banks it holds at the same time, so a bank may hold no more sample data than the largest bank of the game at the same address:
+
+| Address | Room in bytes | Banks of the game there (with those of the scene archives) |
+| --- | --- | --- |
+| 0x8000 | 98112 | `REGIST.SWD` |
+| 0x20000 | 507456 | `MINIBAT.SWD`, `Minicard.SWD`, `Minislot.swd`, `REGISTCF.SWD`, banks of battle sound containers |
+| 0x48000 | 320768 | banks of battle sound containers |
+| 0x60000 | 65344 | `CS_*.SWD` |
+| 0x70000 | 64704 | `BOSS*.SWD`, `CF_*.SWD` |
+| 0x98000 | 28800 | banks of battle sound containers |
+| 0xA8000 | 62976 | banks of battle sound containers |
+| 0xB0000 | 1162176 | `ENV_*.SWD` |
+| 0xD8000 | 1048512 | `BATTLE1.SWD` to `BATTLE3.SWD` of the battle music |
+| 0x1E0000 | 95936 | `REGIST2.SWD` |
+
+A bank that grows past its room is refused with the sizes in the message. A battle sound container is rebuilt with its blocks one after the other, their offsets and the file's size written again.
+
+### Voice streams
+
+A voice stream is ADPCM blocks without a header, mono, or stereo in pieces of 1024 bytes of the left and of the right channel in turn (`src/audio/ssd/ssd_strm.c`). Each channel ends at the block with the end flag, which a closing block and zeros follow. The scripts give the rate when they start a stream, 48000 Hz for every stream of the game (`Sound.streamPlay`), so `sound.wav` is at 48000 Hz and an imported file at another rate is resampled to it. An edited stream keeps the flags of its original's blocks, takes its original's end block, closing block and zeros at its new end, and is padded to whole pieces of 1024 bytes for each channel. A stream has no limit of size: it is read while it plays.
+
+### Checked in the game
+
+A mod with every sample of `data\sound\sed\BOSS004C.SWD` replaced by a 1000 Hz tone, and `s190024.vds` by 440 Hz on the left and 660 Hz on the right, was run in step runs with `--audio-out` and the sound probe ([automated runs](automated-runs.md#playing-one-sound)): `sound=effect,BOSS004C,2` played a tone whose spectrum peaks at 999.5 Hz with 99% of its energy within 3% of it (the original peaks at 63 Hz with 25%), and `sound=stream,1190024` played 440.0 Hz and 660.0 Hz with all their energy there. `test_sound_forms` writes that mod into its output folder (`sound_forms_work/x1-tone`).
+
 ## Where the code is
 
 | Folder or file | What it holds |
@@ -146,6 +191,7 @@ The debug panels (opened with F1, the code calls them the overlay, `zdbg_overlay
 | `games/x1/src/audio/ssd/` | The driver |
 | `games/x1/include/x1_sound_hw.h`, `games/x1/port/x1_sound_hw.c` | The hardware layer and its register map |
 | `games/x1/port/x1_sound_probe.c` | The sound probe |
+| `games/x1/convert/x1_sound_forms.cpp` | The WAV forms of the wave banks and the voice streams |
 
 ## How it is checked
 
