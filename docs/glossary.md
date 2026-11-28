@@ -218,6 +218,8 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 ## H
 
+**Generated layer**: The pack the program builds from a set of active mods and mounts above them: the containers recomposed from the mods' members, the files imported from their editable forms and the twins of the files they change. Kept in `data/<game id>/modcache/` under a name made from the mods and the game's packs. See [Mods](base/mods.md#the-generated-layer).
+
 **Hang watchdog**: A thread that notices when the main turn has not come for a while (ten seconds by default), logs and reports what the stuck thread was doing, and ends a stuck process that was asked to end, with exit status 3. Hang reports are off in deterministic runs. See [Threads, clock and float mode](base/runtime.md#the-hang-watchdog) and [Reporting a problem](guide/reporting-problems.md#the-hang-watchdog).
 
 **Held for the run**: The state of an option set from the command line: its value applies to this run, and the settings file keeps the value from before. See [Settings](base/settings.md#values-for-this-run-only).
@@ -264,7 +266,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Launcher**: The window the program opens without `--game`: it lists the linked games, converts a disc, imports saves, holds the settings and starts each game as a session in a new process. See [Running the program](guide/running.md#the-launcher) and [The base](base/game-module.md#one-session-one-process).
 
-**Layer**: A word with several meanings. In the file system, one version of a file in the mount stack, opened by depth with `zfs_open_layer` so that a reader can merge an override with the file below it. For the others see **Layer (frame)**, **World layer**, **File layer** and **Device layer**. See [Packs and the file system](base/files.md#layers).
+**Layer**: A word with several meanings. In the file system, one version of a file in the mount stack, opened by depth with `zfs_open_layer` so that a reader can merge a mod's file with the file below it. For the others see **Layer (frame)**, **World layer**, **File layer** and **Device layer**. See [Packs and the file system](base/files.md#layers).
 
 **Layer break**: The first sector of the second layer of a dual-layer disc image, where the second volume starts. See [Disc images](base/disc.md#two-layer-discs).
 
@@ -308,6 +310,8 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Missing part**: Something a game asks for by name that the game module cannot give yet, such as a script native without a function, counted by name for the run report. See [Problems, detectors, stand-ins and the run report](base/problems-and-reports.md#stand-ins-and-missing-parts).
 
+**Mod**: A folder or pack with a manifest `mod.toml` that changes a game's files: whole files, members of containers (`<container>#<n>`), pictures of twins (`<path>/NN.png`) and editable forms. The active mods of a game are named in `files.mods.<game id>`, `--mod` adds one for a run, and the program builds a generated layer of recomposed containers and twins above them. See [Mods](base/mods.md), [Running the program](guide/running.md#mods) and [Translations](x1/translations.md#the-mod-mount).
+
 **Model arena**: The storage buffer on the graphics card that holds the vertex arrays of the model blocks whose vertex stage runs on the card. See [The scene renderer (zr_scene)](base/render-scene.md#what-computed-on-the-card-means).
 
 **Model library**: In Episode I, the code that takes the models entered during a frame (`x1_nmlModelEntry`) and draws them in its pass order at the flush (`x1_nmlModelFlush`), as draw items of the scene renderer. See [Rendering](x1/rendering.md#the-model-library).
@@ -318,7 +322,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Motion output**: One of the extra outputs: per pixel, where the surface was in the frame before less where it is now, in pixels of the game target, x right and y down, 0 where nothing told where it was. See [Per-pixel outputs and the frame before](base/render-outputs.md#reading-the-outputs).
 
-**Mount stack**: The ordered list of packs and folders that a session's file system searches, highest first: the overrides, the render pack, the main pack, the project data pack. See [Packs and the file system](base/files.md#the-mount-stack).
+**Mount stack**: The ordered list of packs and folders that a session's file system searches, highest first: the generated layer of the mods, the mods, the render pack, the main pack, the project data pack. See [Packs and the file system](base/files.md#the-mount-stack).
 
 **Movie decoding library**: FFmpeg, built by the project as LGPL shared libraries with a small fixed set of components, which the movie module (`zv`) uses to decode video. See [Movies](base/video.md#the-movie-decoding-library).
 
@@ -350,7 +354,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Overlay snapshot**: In Episode I, the copy of each code overlay's initialised data taken once before the game starts, which every load of that overlay copies back. See [Start-up, the frame and code overlays](x1/start-up-and-code-overlays.md#data-sections-and-the-snapshot).
 
-**Override**: A folder or pack mounted above a game's data packs, whose files replace the game files of the same path without touching the converted data. Translations and mods work this way. `files.overrides` and `--override` name them, and the last one named is on top. See [Packs and the file system](base/files.md#overrides), [Running the program](guide/running.md#overrides) and [Translations](x1/translations.md#the-override-mount).
+**Override**: A folder or pack mounted above a game's data packs, whose files replace the game files of the same path without touching the converted data. Mods are mounted this way. See [Packs and the file system](base/files.md#overrides) and **Mod**.
 
 ## P
 
@@ -423,7 +427,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Render view**: A debug picture drawn again from the last frame's recorded draws (wireframe, depth, overdraw, blend and tests, textures alone or none, the first N draws) and shown in the window in place of the game picture, for finding which draw makes a wrong pixel. See [World drawing, free camera, picking and render views](base/debug-world-tools.md#render-views) and [Debug tools](guide/debug-tools.md#render-views).
 
-**Replacement movie**: A movie file in an override at the same path as a game's movie, decoded by the general decoder in its own container. See [Movies](base/video.md#replacement-movies).
+**Replacement movie**: A movie file in a mod at the same path as a game's movie, decoded by the general decoder in its own container. See [Movies](base/video.md#replacement-movies).
 
 **Resource table**: In Episode I, the 128 slots (`x1_GameResource`) into which the game loads what a scene needs. Each slot owns its own allocation while the table keeps counting the console's sizes. See [Files and resources](x1/files-and-resources.md#the-resource-system).
 
@@ -543,7 +547,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Title destination**: In Episode I, the overlay and entry that a value returned by the title screen leads to (`x1_title_destination`), including the developers' test programs. See [Start-up, the frame and code overlays](x1/start-up-and-code-overlays.md#the-control-thread-and-where-the-title-leads).
 
-**Translation recipe**: A text file of `copy`, `script` and `glyphs` lines from which `tools/translation/x1_override.py` builds an override on the user's machine from the user's own data. See [Translations](x1/translations.md#the-recipe-tool) and [Data packs and tools](guide/data-packs-and-tools.md#translation-scripts).
+**Translation recipe**: A text file of `copy`, `script` and `glyphs` lines from which `tools/translation/x1_override.py` builds a mod on the user's machine from the user's own data. See [Translations](x1/translations.md#the-recipe-tool) and [Data packs and tools](guide/data-packs-and-tools.md#translation-scripts).
 
 **Twin**: A file the converter makes from a game file of the user's disc (a decoded texture set, a font, a model) in a form a modern graphics card and the scene renderer can use directly. Twins are kept in the render pack under content keys, while the game keeps reading the original file. See [Packs and the file system](base/files.md#twins), [Data packs and tools](guide/data-packs-and-tools.md#the-render-pack) and [Rendering](x1/rendering.md#twins-of-models-and-texture-sets).
 

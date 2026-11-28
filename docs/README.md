@@ -12,7 +12,7 @@ The port has four parts that meet only at run time: the player's disc, the conve
 
 The disc is the player's own, as an image file (`.iso`, `.chd`, `.cso`, `.zso`) or a folder of its files. The program never reads it while playing. Instead the converter, `zconv`, reads it once. It checks that the disc is one the game module knows, then writes data packs, which are files in the project's own container format (`.zpk`): the main pack holds every file of the disc's archives under its game path, unchanged except that files the disc stores packed are expanded, and the render pack holds pictures, fonts and models already decoded into forms that a modern graphics card takes directly. The launcher inside the program can run the same conversion. Both packs go to the player's user folder.
 
-The build adds a third pack of its own, the project data pack (`x1.project.zpk` for Episode I). It holds the text tables of the game module and sits beside the program. A player can add more packs or folders on top, called overrides, for translations and mods.
+The build adds a third pack of its own, the project data pack (`x1.project.zpk` for Episode I). It holds the text tables of the game module and sits beside the program. A player can add mods on top, folders or packs that replace files, members of containers and pictures, translations among them ([mods](base/mods.md)).
 
 The program is made of the base, the application code in `app/` (the launcher, the game session, the settings screens) and the linked game modules. When a game starts, the program reserves the game's memory, mounts the packs into one file system, opens the window and the graphics device, and calls the game module's run function. From then on the game module drives the frames and the base serves its requests for files, pictures, sound and input.
 
@@ -25,7 +25,7 @@ flowchart LR
     main["main.zpk<br/>files of the disc"]
     render["render.zpk<br/>decoded pictures, fonts, models"]
     project["x1.project.zpk<br/>text tables, made by the build"]
-    over["Overrides<br/>translations, mods"]
+    over["Mods<br/>and their generated layer"]
     subgraph program["The program zohar"]
         app["app/<br/>launcher, session, settings"]
         base["base/<br/>memory, files, input, audio,<br/>rendering, saves, debug panels"]

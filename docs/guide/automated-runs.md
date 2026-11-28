@@ -22,7 +22,7 @@ The flow below shows which option acts at which stage.
 
 ```mermaid
 flowchart LR
-    A["Command line"] --> B["Session start: --data-dir, --pack, --set, --override, --hidden"]
+    A["Command line"] --> B["Session start: --data-dir, --pack, --set, --mod, --hidden"]
     B --> C["Input: --replay or --no-input"]
     B --> D["Clock: --step"]
     C --> E["Game runs: --game-arg, --debug-action"]
@@ -57,7 +57,7 @@ The options for automated runs:
 | `--data-dir DIR` | The root of the user folders: settings, saves, logs |
 | `--pack FILE` | The main pack, instead of the one in the data folder |
 | `--set KEY=VALUE` | A setting for this run only, never written to the settings file |
-| `--override PATH` | A folder or pack mounted over the game's data for this run |
+| `--mod PATH` | A mod (a folder or a pack with a `mod.toml`) mounted above the active mods for this run ([mods](../base/mods.md)) |
 | `--dump-textures DIR` | Writes every picture the game draws from its textures to `DIR/textures/`, once per content key, with an index ([image replacement](running.md#image-replacement)) |
 
 The full list of options is in [Running the program](running.md).

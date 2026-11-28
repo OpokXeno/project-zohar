@@ -54,7 +54,7 @@ Reading follows these rules:
 
 ## The project data pack
 
-The tables reach the program in the project data pack `x2.project.zpk`. The build writes it into the folder of the program with `zpack` over every `games/x2/text/*.txt` (the target `zohar_x2_project_pack` in `tools/CMakeLists.txt`, a dependency of the program). When a session starts, the program mounts the project pack below the game's packs and the overrides above all of them ([packs and the file system](../base/files.md)).
+The tables reach the program in the project data pack `x2.project.zpk`. The build writes it into the folder of the program with `zpack` over every `games/x2/text/*.txt` (the target `zohar_x2_project_pack` in `tools/CMakeLists.txt`, a dependency of the program). When a session starts, the program mounts the project pack below the game's packs and the mods above all of them ([mods](../base/mods.md)).
 
 ## How strings stay out of the sources
 

@@ -35,6 +35,7 @@ The program finds a game's descriptor by its id. The list of descriptors is `app
 | `autosave_wait_reason` | Null when a save made now is one the game's own save screen could make and load back cleanly, otherwise the interface-string key of the reason. Main thread, at the main turn. Null for a game without the automatic save |
 | `autosave_write` | Writes the save data the game's save screen would write into the autosave slot of its store and leaves the game's state as it was. Returns `Z_OK` or the error. Null for a game without the automatic save |
 | `converter` | The game's converter: how its discs become its packs (see [The converter](#the-converter)) |
+| `modding` | What the mod support needs of the game's files: its containers, the twins of changed files and its editable forms (see [The modding hooks](#the-modding-hooks)). Null for a game without mods |
 
 | Field of `ZGameDiscSpec` | Meaning |
 | --- | --- |
@@ -72,6 +73,23 @@ The data of a game comes from the user's discs, and only the game knows its disc
 A `ZGameConvertJob` carries the data folder, whether an unknown disc may be converted, a progress callback and a stop request, both called on the converting thread between files. Progress names its stage: `convert` while the disc is read, `verify` while a written pack is checked and `render` while the render pack is built, with the files and bytes done and in total. The converter fills in the packs written, the files written and those kept from an interrupted run, and its words for a failure.
 
 The program's steps (`convert_game_disc`) are: refuse a disc that is not known (unless the caller allows it), `convert_disc`, check every pack written by reading each entry back against its content hash and the manifest's entry count (`verify_pack`), and build the render pack when `render_pack_current` says the one in the folder is missing or old. Before them `match_disc` opens the disc and asks the converter of every game whose disc it is. `game_data_state` reads what of a game's data is in its folder: the main pack, whether the render pack is there and current, and for each disc whether its data are there (its own pack, or the main pack for a disc without one). A game can start with the main pack, a current render pack and the data of at least one disc.
+
+## The modding hooks
+
+The mod module ([mods](mods.md)) knows no game. What it needs of a game's files the descriptor's `modding` gives, a `ZGameModding` that the game's converter library provides beside its converter: Episode I's `x1_game_modding` (`games/x1/convert/x1_modding.cpp`) and Episode II's `x2_game_modding` (`games/x2/convert/x2_modding.cpp`). The same hooks serve the session, the launcher and tools.
+
+| Field | What it does |
+| --- | --- |
+| `version` | A number that changes when the hooks give other bytes for the same input. It is part of the identity of every generated layer, so a new version builds the layers again |
+| `is_container(path)` | Whether the game reads the file as a list of members by their places, so that a mod may replace member n as `<path>#<n>` |
+| `split(path, data, size, member, user, error, size)` | Calls `member` once per member, in order, with the member as the game takes it (a packed member expanded). Returns the count or a negative error |
+| `join(path, original, size, members, count, out, user, error, size)` | Writes the container that holds `members` in place of those of `original`. A member equal to the one `split` gives keeps its stored form, so the members of a split join back byte for byte. The count must be the original's |
+| `feeds_twins(path)` | Whether the twins depend on the bytes of the path: a file with a twin, or one that the twin builder reads for the twin of another |
+| `build_twins(job)` | Writes into `job->writer` the twins of `job->changed` and of the files whose twins depend on them, with the path entries the game looks them up by, reading every file through `job->files` (the game's packs, the mods and the recomposed containers). Twins whose inputs did not change are not built |
+| `export_forms(files, path, data, size, form, user, error, size)` | Writes the editable forms of a path, the files of the folder `<path>/`, one call of `form` per file. Returns their number, 0 for a path without editable forms |
+| `import_forms(files, path, data, size, forms, count, replace, entry, user, error, size)` | Builds from the edited forms of a path: `replace` gives new bytes for the path (a file or a member), `entry` gives entries of the generated layer, such as a twin and its path entry, which take the place of the twin builder's of the same keys. `Z_ERROR_UNSUPPORTED` when the hook knows none of the forms |
+
+The pictures of a path's twin, `<path>/NN.png`, are no form for `import_forms`: the renderer reads them by their path while the game runs. `export_forms` and `import_forms` may be null, and a kind of form is added by the game's hooks alone: the extraction and the generated layer call them for every path. The converters' twin builders read their files through `zgc::TwinSource` (`engine/zgc_twin_source.h`): the entries of a main pack for the render pack, or the game's files with the mods mounted for `build_twins`, with the same code for both. The containers that both games share, the offset archives and the chunk lists of the effect files, are split and joined by `engine/zgc_container.h`.
 
 ## The run arguments
 

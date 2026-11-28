@@ -57,7 +57,7 @@ Reading follows a few rules:
 
 ## The project data pack
 
-The tables reach the program in the project data pack `x1.project.zpk`. The build writes it into the folder of the program with `zpack` over every `games/x1/text/*.txt` (the target `zohar_x1_project_pack` in `tools/CMakeLists.txt`, a dependency of the program). When a session starts, `app/session.cpp` mounts `<game id>.project.zpk` from the program's folder below the game's main and render packs, and the overrides above all of them. A missing or damaged project pack ends the start with an error in the log and the message that a file that comes with the program is missing. Packs and mounts are explained in [Packs and the file system](../base/files.md).
+The tables reach the program in the project data pack `x1.project.zpk`. The build writes it into the folder of the program with `zpack` over every `games/x1/text/*.txt` (the target `zohar_x1_project_pack` in `tools/CMakeLists.txt`, a dependency of the program). When a session starts, `app/session.cpp` mounts `<game id>.project.zpk` from the program's folder below the game's main and render packs, and the mods above all of them. A missing or damaged project pack ends the start with an error in the log and the message that a file that comes with the program is missing. Packs and mounts are explained in [Packs and the file system](../base/files.md).
 
 ## How strings moved into the tables
 

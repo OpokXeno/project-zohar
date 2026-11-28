@@ -89,7 +89,8 @@ A game module is a set of libraries, one per unit of the game (the main program,
 | [Common definitions](common.md) | `zbase.h`: the shared types, the C and C++ header macros and the error codes |
 | [Game memory](memory.md) | `zmem`: the reserved range, lifetime scopes, the allocator, linear allocators and 32-bit references |
 | [Threads, clock and float mode](runtime.md) | `zrt`: cooperative threads, the frame clock, game speed, the float mode, and the hang watchdog |
-| [Packs and the file system](files.md) | `zfs`: the data pack format, the mount stack, overrides for translations and mods, asynchronous reads and twins |
+| [Packs and the file system](files.md) | `zfs`: the data pack format, the mount stack, overrides, asynchronous reads and twins |
+| [Mods](mods.md) | `zmod`: mods and their manifests, the active list, the mount stack of a session, member replacement, editable forms, the generated layer and its cache, conflicts |
 | [Settings](settings.md) | `zcfg`: the registry of typed options, the settings file and values held for one run |
 | [Logging](logging.md) | `zlog`: channels and levels, sinks, the run log with rotation, `--log`, and the three kinds of assertion |
 | [Interface strings](strings.md) | `zstr`: the program's words by key, language files and their checks |

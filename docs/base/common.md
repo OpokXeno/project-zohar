@@ -44,7 +44,7 @@ The codes are few on purpose. They say what kind of failure happened, so that a 
 | `Z_ERROR_CORRUPT` | -9 | Data of the right format that fails a check, such as a damaged pack index or a chunk that does not expand to its size |
 | `Z_ERROR_BUSY` | -10 | A resource in use or an operation stopped early: a second reservation of game memory, a cancelled read |
 
-Two codes are easy to confuse when adding a check. `FORMAT` says "this is not the kind of file I expected" and usually means the user pointed at the wrong file. `CORRUPT` says "this is the right kind of file, and it is damaged" and usually means a broken download, a disk fault or an interrupted write. The program's messages treat the two differently: an override that fails with `Z_ERROR_FORMAT` is logged as "not a folder or a pack", one that fails with `Z_ERROR_CORRUPT` as "damaged" (`app/overrides.cpp`).
+Two codes are easy to confuse when adding a check. `FORMAT` says "this is not the kind of file I expected" and usually means the user pointed at the wrong file. `CORRUPT` says "this is the right kind of file, and it is damaged" and usually means a broken download, a disk fault or an interrupted write. The program's messages treat the two differently: a mod that fails with `Z_ERROR_FORMAT` is logged as "not a folder or a pack", one that fails with `Z_ERROR_CORRUPT` as "damaged" (`zmod_mount`, `base/services/mod/zmod.cpp`).
 
 ## Conventions every header follows
 

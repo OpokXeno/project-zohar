@@ -1,39 +1,33 @@
 # Translations
 
-A translation of Episode I, or any other change to what the game shows, works by mounting files over the game's data. The program's file system is a stack of mounts, and a game path resolves to the highest mount that holds it. A folder or a pack mounted above the user's converted data replaces the game files of the same path, and nothing of the converted data is rewritten. This override mount is a mechanism of the program, the same for every game.
+A translation of Episode I, or any other change to what the game shows, works by mounting files over the game's data. The program's file system is a stack of mounts, and a game path resolves to the highest mount that holds it. A mod, a folder or a pack mounted above the user's converted data, replaces the game files of the same path, and nothing of the converted data is rewritten. Mods are a mechanism of the program, the same for every game ([mods](../base/mods.md)).
 
-Episode I keeps text in three places: the project's text tables (menus, system messages, names, the battle interface), the script volumes on the disc (dialogue, event messages, script menus) and the font files (the glyphs). A translation can change all three. The tools in `tools/translation` build an override from a recipe, and the sample in `tests/data/x1_translation_sample` shows each kind of change. Its `README.txt` is the detailed guide for translators: the font layout, the encoding and every control code.
+Episode I keeps text in three places: the project's text tables (menus, system messages, names, the battle interface), the script volumes on the disc (dialogue, event messages, script menus) and the font files (the glyphs). A translation can change all three. The tools in `tools/translation` build a mod from a recipe, and the sample in `tests/data/x1_translation_sample` shows each kind of change. Its `README.txt` is the detailed guide for translators: the font layout, the encoding and every control code.
 
 [← Back to the index](README.md)
 
-## The override mount
+## The mod mount
 
 From the highest down, a session of Episode I mounts:
 
-1. the overrides, the last one named on top
-2. the render pack (`render.zpk`), which holds the twins: counterparts of game files that the converter decoded ahead of time into a form ready to draw, such as the glyph sheets of a font
-3. the main pack (`main.zpk`), the files of the user's disc
-4. the project data pack beside the program (`x1.project.zpk`), the text tables (see [Text](text.md))
+1. the generated layer of the mods, when the mods change files with twins
+2. the mods, the last of the active list on top and `--mod` ones above it
+3. the render pack (`render.zpk`), which holds the twins: counterparts of game files that the converter decoded ahead of time into a form ready to draw, such as the glyph sheets of a font
+4. the main pack (`main.zpk`), the files of the user's disc
+5. the project data pack beside the program (`x1.project.zpk`), the text tables (see [Text](text.md))
 
 The render pack and the main pack hold different paths, so their order does not matter.
 
-`app/overrides.cpp` mounts the overrides. They come from two places:
+A translation is a mod: a folder or a pack with a manifest `mod.toml` (its id, name, version and the game `x1`). It lives in `mods/x1/` of the user folder, and the setting `files.mods.x1` names the active mods by their ids, separated by `,`, the first lowest; `--mod PATH` mounts one more for one run above them. A mod that does not exist, has no sound manifest, is a mod of the other game or is a damaged pack is logged and left out, and the game runs without it. A mounted mod is logged with its number of files. The launcher passes its own `--mod` arguments on to the game it starts. See [Mods](../base/mods.md) for the whole.
 
-| Source | Scope |
-| --- | --- |
-| The setting `files.overrides`: paths separated by `;`, with spaces around each trimmed. Empty by default, applies at restart | Every run |
-| The program option `--override PATH`, which may be given several times | One run. These come above those of the setting |
+In a folder, both `\` and `:` in a game path separate folders. The game path `data\scene\ST0210.evt` is the file `data/scene/ST0210.evt` below the folder, and the twin path entry `twin:data\font1.tex`, the name under which the render pack finds the twin of a font, is the file `twin/data/font1.tex`. Names compare with their exact case. `zpack override <out.zpk> <folder>` packs a folder into one pack, which mounts like the folder.
 
-Each path is mounted at the priority `ZFS_OVERRIDE_PRIORITY` (100) plus its position, so the last one named wins. A path may be a folder or a pack. A path that does not exist, is neither a folder nor a pack, or is a damaged pack is logged and left out, and the game runs without it. A mounted override is logged with its number of files. The file system only reads an override. The launcher passes its own `--override` arguments on to the game it starts. See [Packs and the file system](../base/files.md) for the stack itself.
-
-In a folder, both `\` and `:` in a game path separate folders. The game path `data\scene\ST0210.evt` is the file `data/scene/ST0210.evt` below the folder, and the twin path entry `twin:data\font1.tex`, the name under which the render pack finds the twin of a font, is the file `twin/data/font1.tex`. Names compare with their exact case. `zpack override <out.zpk> <folder>` packs a folder into one pack of the override kind, which mounts like the folder.
-
-## What an override can change
+## What a mod can change
 
 | Kind | How it is made | How the game reads it |
 | --- | --- | --- |
 | Text tables | A file `text\<unit>.en.txt` in the table's form, holding only the entries it changes | `x1_text_mount` reads every mounted file of that path, lowest first, and each entry replaces the entry of the same key. Entries whose printf conversions differ from the program's are refused. See [Text](text.md) |
-| Script text | A whole script volume (`data\scene\STnnnn.evt` and the others), made with `zscript replace` from the user's own pack | The game's file layer reads the override's volume in place of the disc's |
+| Script text | A whole script volume (`data\scene\STnnnn.evt` and the others), made with `zscript replace` from the user's own pack | The game's file layer reads the mod's volume in place of the disc's |
 | Glyphs | The font file, its twin and the twin path entry, made with `zconv glyphs` from the user's own font | The font code takes the width table from the font file and the glyphs from the twin (`games/x1/port/x1_font.c`) |
 | Any other file | A file of the same game path | Read in place of the disc's file |
 
@@ -41,17 +35,20 @@ Text tables are written by the translator. Script volumes and fonts contain the 
 
 ## The recipe tool
 
-`tools/translation/x1_override.py` builds an override folder, and optionally a pack, from a recipe:
+`tools/translation/x1_override.py` builds a mod folder, and optionally a pack, from a recipe:
 
 ```text
-x1_override.py <recipe.txt> --pack <main.zpk> --out <folder> [--zpk <out.zpk>] [--tools <folder>] [--clean]
+x1_override.py <recipe.txt> --pack <main.zpk> --out <folder> [--zpk <out.zpk>] [--id <id>] [--name <name>]
+               [--version <version>] [--author <author>] [--tools <folder>] [--clean]
 ```
+
+The folder gets a manifest `mod.toml` with the id (`translation` unless `--id` is given), the name (the recipe's file name unless `--name` is given), the version, the author and the game `x1`.
 
 A recipe is a text file of lines, with `#` starting a comment.
 
 | Line | What it does |
 | --- | --- |
-| `copy <folder>` | Copies every file below the folder (beside the recipe) into the override as it is: text tables, whole files |
+| `copy <folder>` | Copies every file below the folder (beside the recipe) into the mod as it is: text tables, whole files |
 | `script <volume> <class> <number> <hash> "<text>"` | Writes a copy of the volume with one string literal of a class replaced (`zscript replace`). The hash is the one `zscript strings` prints for the literal's bytes, so a recipe made for other data is refused. Several lines may change one volume |
 | `glyphs <patch.txt>` | Draws the glyphs of a patch into the user's font and writes the font file, its twin and the path entry (`zconv glyphs`) |
 
@@ -92,4 +89,4 @@ The unit of a table is the start of its file name (`ov01.en.txt` is the unit `ov
 
 ## How it is checked
 
-Two checks use the sample and the user's converted main pack. The first builds the sample's override folder and pack. The second mounts each over the user's data and checks that exactly the changed text, dialogue line and glyph differ from the data below, and that the main pack is untouched. Both skip without the user's data. See [Automated checks](../guide/checks.md).
+Two checks use the sample and the user's converted main pack. The first builds the sample's mod folder and pack. The second mounts each over the user's data and checks that exactly the changed text, dialogue line and glyph differ from the data below, and that the main pack is untouched. Both skip without the user's data. See [Automated checks](../guide/checks.md).

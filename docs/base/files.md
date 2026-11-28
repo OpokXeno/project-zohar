@@ -21,9 +21,9 @@ Every pack records a kind in its header. The kind says what made the pack and wh
 | Main | `ZPK_KIND_MAIN` | The game module's converter, from the user's disc | `data/<id>/<main_pack>` in the user folder, `main.zpk` for Episode I, or the path given with `--pack` |
 | Render | `ZPK_KIND_RENDER` | The render pack builder, from the main pack | `render.zpk` beside the main pack |
 | Project | `ZPK_KIND_PROJECT` | `tools/zpack`, at build time, from files in the repository | `<id>.project.zpk` beside the program |
-| Override | `ZPK_KIND_OVERRIDE` | `zpack override`, from an override folder | Wherever the override setting or `--override` names it |
+| Override | `ZPK_KIND_OVERRIDE` | `zpack override`, from a mod folder, and the mod module's generated layer | In the user's mods folder, a `--mod` path, or the cache folder of the generated layers ([mods](mods.md)) |
 
-The main pack holds the files of the disc. The render pack holds the twins and the path entries that lead to them. The project pack holds data that belongs to the project and not to the disc, such as Episode I's text tables in editable form ([text](../x1/text.md)). Override packs carry translations and mods.
+The main pack holds the files of the disc. The render pack holds the twins and the path entries that lead to them. The project pack holds data that belongs to the project and not to the disc, such as Episode I's text tables in editable form ([text](../x1/text.md)). Override packs carry mods, translations among them, and the layers generated from them.
 
 ## The pack container
 
@@ -104,18 +104,19 @@ A chunk table has 12 bytes per chunk: the chunk's offset in the file (8 bytes) a
 
 - `zfs_mount_pack(fs, path, priority, out)` opens and mounts a pack. When the pack cannot be opened it returns the error from `zpk_open` and mounts nothing. The pack then belongs to the file system, and `out` only lets the caller look at it.
 - `zfs_mount_folder(fs, folder, priority, flags)` mounts a folder of loose files. It does not check that the folder exists.
-- `zfs_mount_override(fs, path, priority, info)` mounts a folder or a pack as an override, described below.
+- `zfs_mount_override(fs, path, priority, info)` mounts a folder or a pack as an override, described below. The mods are mounted with it.
 
 The mounts are kept sorted: higher priority first and, among equal priorities, the later mount first. A path resolves to the first mount that has it. In a folder mount the key is appended to the folder path. With `ZFS_FOLDER_SLASHES` each `\` of the key becomes a `/` on disk, and with `ZFS_FOLDER_COLON_FOLDERS` each `:` does too. A key that contains `..` is never looked up in a folder, so no key can reach a file outside it.
 
-A session mounts, in `app_run_session` (`app/session.cpp`) and `overrides_mount` (`app/overrides.cpp`):
+A session mounts, in `app_run_session` (`app/session.cpp`) and `mods_mount_session` (`app/mods.cpp`):
 
 ```text
  priority   mount                                   holds
  ───────────────────────────────────────────────────────────────────────────
- 100 + n    last override named (--override)        replacement game files
+ 1100       the generated layer of the mods          recomposed containers, twins of changed files
+ 100 + n    the last mod (--mod ones on top)         replacement game files
  ...        ...
- 100        first override (files.overrides)
+ 100        the first active mod (files.mods.<id>)
    0        render pack   (render.zpk)               twins and twin path entries
    0        main pack     (data/<id>/main.zpk)       the disc's files
   -1        project pack  (<id>.project.zpk)         project data, such as text tables
@@ -127,17 +128,15 @@ The render pack is mounted after the main pack at the same priority, so it would
 
 ## Overrides
 
-An override is a folder or a pack mounted above the game's packs. A file it holds replaces the file of the same game path, and every other path resolves as before. Overrides are how translations and mods reach the game without touching the packs the converter made.
+An override is a folder or a pack mounted above the game's packs. A file it holds replaces the file of the same game path, and every other path resolves as before. The program mounts mods this way ([mods](mods.md)): the active mods of a game from `ZFS_OVERRIDE_PRIORITY` (100) up, one priority each, and the generated layer of the mods at `ZMOD_LAYER_PRIORITY` above them.
 
-The program reads two lists of overrides. The setting `files.overrides` holds paths separated by `;`, and each `--override PATH` on the command line adds one more for that run. The setting's paths are mounted first and the command line's after them. The first gets `ZFS_OVERRIDE_PRIORITY` (100) and each later one is one higher, so the last one named wins. A path that cannot be mounted is logged as an error with the reason (it does not exist, it is damaged, it is not a folder or a pack) and left out, and the game runs without it.
+`zfs_mount_override` returns `Z_ERROR_NOT_FOUND` for a path that does not exist. A folder is mounted with `ZFS_FOLDER_SLASHES | ZFS_FOLDER_COLON_FOLDERS`, so the key `data\scene\ST0210.evt` is the file `data/scene/ST0210.evt` below it and a key such as `twin:data\font1.tex` is the file `twin/data/font1.tex`, a name every file system accepts. A folder below a folder mount is never a file of it: a mod keeps the editable forms of `data\chara\kosmos.xtx` in the folder `data/chara/kosmos.xtx/`, and a lookup of the path itself passes it by. `info` receives whether it was a folder and the number of regular files below it. A pack may be of any kind. It is opened and every entry is verified against its content hash before it is mounted, so a damaged override is refused whole when the session starts instead of failing a read in the middle of play. The file system only reads an override and never writes into it.
 
-`zfs_mount_override` returns `Z_ERROR_NOT_FOUND` for a path that does not exist. A folder is mounted with `ZFS_FOLDER_SLASHES | ZFS_FOLDER_COLON_FOLDERS`, so the key `data\scene\ST0210.evt` is the file `data/scene/ST0210.evt` below it and a key such as `twin:data\font1.tex` is the file `twin/data/font1.tex`, a name every file system accepts. `info` receives whether it was a folder and the number of regular files below it. A pack may be of any kind. It is opened and every entry is verified against its content hash before it is mounted, so a damaged override is refused whole when the session starts instead of failing a read in the middle of play. The file system only reads an override and never writes into it.
-
-`zpack override OUT.zpk FOLDER` turns an override folder into one pack of the override kind, with the same keys as the folder would give. A folder is convenient while a translation is being made. A pack is one file to hand to players, and its hashes protect it.
+`zpack override OUT.zpk FOLDER` turns a mod folder into one pack of the override kind, with the same keys as the folder would give, the manifest `mod.toml` included. A folder is convenient while a mod is being made. A pack is one file to hand to players, and its hashes protect it.
 
 ### Layers
 
-Sometimes a reader does not want the top file only, but every version of it. `zfs_open_layer(fs, path, depth)` opens the file `depth` mounts down: 0 is what `zfs_open` gives, 1 the file that one replaces, and so on, with null when fewer mounts hold the path. Episode I's text tables use it, for example: a translation's override holds only the entries it changes, and the text code merges the layers so that every entry the translation leaves out keeps the text of the layer below ([translations](../x1/translations.md)). This is also why the project pack is mounted below the game's packs: an override of the same path lies above it.
+Sometimes a reader does not want the top file only, but every version of it. `zfs_open_layer(fs, path, depth)` opens the file `depth` mounts down: 0 is what `zfs_open` gives, 1 the file that one replaces, and so on, with null when fewer mounts hold the path. Episode I's text tables use it, for example: a translation's mod holds only the entries it changes, and the text code merges the layers so that every entry the translation leaves out keeps the text of the layer below ([translations](../x1/translations.md)). This is also why the project pack is mounted below the game's packs: a mod's table of the same path lies above it, and the tables of several mods merge in their order.
 
 ## Files
 
@@ -162,7 +161,7 @@ A background read that finishes after a varying number of polls would make a det
 
 A twin is a file the converter made for the port, not a file of the original: a decoded picture set, a font, a model in the renderer's form. Twins are stored under content keys, a hash of the source asset, so the same asset found under several paths gives one twin. `zfs_twin_open(fs, key, &data, &size)` looks a 16-byte key up under its hexadecimal name, reads the whole file into memory once and returns the data, counting users. `zfs_twin_release(fs, data)` drops one user, and the last one frees the copy. The twin cache has a mutex of its own and may be used from any thread.
 
-How a game finds the key of a twin is up to its render pack. For example, Episode I's render pack holds, beside each twin, a small path entry under `twin:` followed by the original asset's game path, whose 16 bytes are the twin's content key. The game reads that entry with `zfs_open`, then opens the twin with the key. Because a path entry is an ordinary entry, a translation can replace a font or a picture set by putting a new path entry and a new twin in an override.
+How a game finds the key of a twin is up to its render pack. For example, Episode I's render pack holds, beside each twin, a small path entry under `twin:` followed by the original asset's game path, whose 16 bytes are the twin's content key. The game reads that entry with `zfs_open`, then opens the twin with the key. Because a path entry is an ordinary entry, a mod can replace a font or a picture set, and the generated layer of the mods holds the new path entries and twins of the files mods change ([mods](mods.md#the-generated-layer)).
 
 ## Rules
 
@@ -173,4 +172,4 @@ How a game finds the key of a twin is up to its render pack. For example, Episod
 
 ## How it is checked
 
-Unit tests write packs with every kind of entry, read them back through the file system, and damage them in each way the reader must detect. Others check priorities, folder mounts, overrides and layers, background reads with progress and cancel, twins, and an interrupted resumable write that a second writer completes ([automated checks](../guide/checks.md)).
+Unit tests write packs with every kind of entry, read them back through the file system, and damage them in each way the reader must detect. Others check priorities, folder mounts (a folder of a file's name is no file), overrides and layers, background reads with progress and cancel, twins, and an interrupted resumable write that a second writer completes ([automated checks](../guide/checks.md)).

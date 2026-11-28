@@ -2,7 +2,7 @@
 
 `zstr` holds the words that the program shows around a game: the launcher, the settings pages, the debug panels, the problem notices and the error dialogs. Each text is looked up by a stable key, such as `launcher.play` or `settings.page.title`. Every key has an English text, which comes from the English language file `app/lang/en.toml`: the build puts the file into the program, so the program has its texts without a file beside it. A language file replaces texts by key, and a key the chosen language lacks falls back to English. The header is `base/include/zohar/zstr.h`, the implementation `base/infra/str/zstr.cpp`, built on the TOML parser tomlc17.
 
-The game's own text is not here. What characters say, item names and menu labels inside the game live in the game module's text tables and are translated through overrides ([translations](../x1/translations.md)). `zstr` translates only the program around the game, which belongs to the project and is the same for every game module. Keeping the two apart means a translator of the interface does not need the game's data, and a translation of the game does not need a new program.
+The game's own text is not here. What characters say, item names and menu labels inside the game live in the game module's text tables and are translated through mods ([translations](../x1/translations.md)). `zstr` translates only the program around the game, which belongs to the project and is the same for every game module. Keeping the two apart means a translator of the interface does not need the game's data, and a translation of the game does not need a new program.
 
 [← Back to the index](README.md)
 

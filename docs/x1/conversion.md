@@ -160,6 +160,35 @@ A model twin (magic `ZMD1`, version 2) holds the model's vertex streams decoded 
 
 The content key of a model is the XXH3-128 hash over the parts of the file that the game never changes in place: the header from +0x40 to the end of the block offset table, then for each block its flags without the hidden bit, the part and matrix indices, the primitive tag and material flags, the texture parameters, the shape bytes and the vertex stream. The game changes the other fields while it plays, and the draw item carries their live values. Models that differ only in those fields share one twin.
 
+## Twins of the files mods change
+
+A mod changes files of the game, and the generated layer of the mods holds their twins ([mods](../base/mods.md)). `build_mod_twins` makes them with the same builder as the render pack: the builder reads the game's files through `zgc::TwinSource` (`engine/zgc_twin_source.h`), the entries of the main pack for the render pack, or the game's files with the mods mounted for a mod's twins, and a scope says which twins to build. It plans over every file as the render pack's build does, then builds only the twins whose inputs include a changed path:
+
+| Twin | Built when |
+| --- | --- |
+| Texture set | One of its files changed, or a model paired with it is affected (its windows are the set's candidates). Every set of the card game when a model of the card game changed |
+| Model | One of its files changed, a script of an effect file that pairs it changed, or a set it is bound to is built. Its sets' images are found for it even when they are not built |
+| Effect file | It changed. The two shared packs (`default.esp`, `cf_def.esp`) when any effect file changed, since their pairs come from every file's scripts |
+| Picture archive set | An archive that holds it changed |
+| Font | It changed |
+| Scene archive member paths | The archive changed |
+
+A member of a scene archive copies a file that has a twin of its own, so the render pack builds no twin for members. A member that a mod replaced copies no file, and its twin is built after the twin of the member it replaced, found through `twin:<archive>#<n>` below the layer: a texture set member gets the windows of that twin's images, a model member is bound to the sets that twin was bound to, or to their replacements in the same archive, a model's embedded set likewise. For a mod of one texture set file and one model member of a scene archive the layer takes about half a second.
+
+### Containers of mods
+
+The modding hooks (`x1_game_modding`, `games/x1/convert/x1_modding.cpp`) name the files a mod may change member by member, as `<path>#<n>`, the n of the twin path entries:
+
+| Container | Members | A new member |
+| --- | --- | --- |
+| Scene archives `data\scene\*.a` | The files of the scene in the order of the table (`engine/zgc_container.h`, offset archive). A packed member is given expanded | Stored as it is, padded to 64 bytes: the resource loader (`next_arc_size`) expands a member that starts with the packed header and copies any other, and the archive's block is sized from the file |
+| Battle stage files `data\yamamoto\map\*.bin` | 0 the stage model, 1 its texture set, 2 the camera block | Placed after the one before at 16 bytes, the header's offsets and file size written again |
+| Card set chains `data\carddata\*.bin` | The texture sets in the order of the chain | Padded to 16 bytes, its stated size written at +4 |
+| Backgrounds of the shooting game `data\nisimori\*.rbg` | The entries in the order of the table | Padded to 0x800 bytes, the table's offsets written again |
+| Effect files `*.esd`, `*.esp` | The chunks after the file header, header included, in file order | Padded to 64 bytes with its size at +0; the file header's size becomes the new file's |
+
+A member that did not change keeps its stored form, so a split joins back byte for byte; `test_mods_data` checks it on every container of the user's main pack.
+
 ## Who runs the converter
 
 | Caller | What reaches the converter |

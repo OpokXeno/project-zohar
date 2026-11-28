@@ -89,6 +89,24 @@ An image becomes a picture through a palette in one of three ways, tried in this
 
 The run time finds the twin by a 64-bit FNV-1a lookup key of the file's bytes, through the entry `twin:effect:<16 hexadecimal digits>` of the render pack. The key covers every chunk header and the data of every chunk except the models and their texture blocks, because the model library writes into a model it has loaded, and the run time may first look for a file's pictures after that. The converter's report counts the pictures that came from scripts, from names and from guesses, the pairs it refused and the pictures whose block lies past what a 14-bit texture word can name.
 
+## Twins of the files mods change
+
+The generated layer of the mods holds the twins of the files mods change ([mods](../base/mods.md)). `build_mod_twins` makes them with the same builder as the render pack, which reads the game's files through `zgc::TwinSource` (`engine/zgc_twin_source.h`) and builds only what a changed path feeds: a changed texture set file, font or model file, the texture file of a changed model file's name (its levels come from the model), a changed effect file and, when any effect file changed, the two common packages, and the models and texture files inside a changed container. The run time finds model and texture twins by the content keys of the bytes it holds, so a changed file needs no path entry for them. For a mod of one texture set file and one model member of the title's archive the layer takes about a quarter of a second.
+
+### Containers of mods
+
+The modding hooks (`x2_game_modding`, `games/x2/convert/x2_modding.cpp`) name the files a mod may change member by member, as `<path>#<n>`:
+
+| Container | Members | Reader |
+| --- | --- | --- |
+| `yajima\titlebg2.bin` | The models, texture files and records of the title's background, members at 64-byte steps | `title.c` |
+| `yajima\synopsis.bin` | The two panels of the synopsis screen, 16-byte steps | `game_disk_change.c` |
+| `yajima\im.bin` | The pictures of the intermission | `game_over.c` |
+| `credit.bin` | The slides of the credits, whose data starts at the table's size plus 0x43 rounded down to 64 bytes | `logo.c` |
+| Effect files `*.esd`, `*.esp` | The chunks after the file header, header included | The effect library |
+
+The four archives are offset archives (`engine/zgc_container.h`) whose readers expand no packed member, so a member is stored as it is. A new chunk of an effect file is padded to 64 bytes with its size at +0, and the file header's size becomes the new file's. A member that did not change keeps its bytes, so a split joins back byte for byte.
+
 ## Who runs the converter
 
 The launcher and `zconv convert` run the same steps (`app/conversion.h`). They ask the converter of each game whose disc it is: `x2_game_converter` claims a disc whose boot program is `SLUS_208.92` (disc 1) or `SLUS_211.33` (disc 2), whatever its hashes, and says whether its data are the known data set. A disc that is not known is refused with the converter's list of what differs, unless `zconv convert` is given `--unknown-disc`. Then `convert_disc` writes the packs, the program checks each pack written (the common pack is not checked again when it was kept), and the render pack is built when the one in the folder was not built from the common pack there by this converter (`render_pack_identity`, which includes the twin versions of the manifest). The render pack is made from the common pack alone, so converting the second disc leaves it as it is, and a conversion of either disc again does too.

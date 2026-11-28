@@ -17,7 +17,7 @@ An option that takes a value reads the next argument. An unknown option is repor
 | `--game ID` | Runs the game `ID` (`x1` for Episode I, `x2` for Episode II) in this process instead of opening the launcher |
 | `--data-dir DIR` | Uses `DIR` as the user folder for this run: `DIR/data/` and `DIR/config/` |
 | `--pack FILE` | Mounts this main pack instead of `data/<id>/main.zpk`. The render pack is looked for beside it |
-| `--override PATH` | Mounts a folder or a pack over the game's data for this run. May repeat, and the last one named wins |
+| `--mod PATH` | Mounts a mod (a folder or a pack with a `mod.toml`) above the active mods for this run. May repeat, and the last one named is on top |
 | `--dump-textures DIR` | Writes every picture the game draws from its textures to `DIR/textures/` for this run, named by its content key, with an index (`files.dump_textures`, see [Image replacement](#image-replacement)) |
 | `--set KEY=VALUE` | Sets a setting for this run only, without writing it to the settings file. May repeat |
 | `--game-arg KEY=VALUE` | Passes an argument to the game module itself. May repeat. [Automated runs of Episode I](../x1/automated-runs.md) lists those of Episode I |
@@ -109,7 +109,7 @@ The launcher is one window of 900 x 600 pixels. A bar at its left names four pag
 
 The launcher draws only when something can have changed: for its first second, for a few frames after each event, and all the time while a conversion runs. Otherwise it sleeps until an event comes and draws twice a second.
 
-Play starts the game in a new process, and the launcher stays usable beside it with the Play buttons off while the game plays, so that a disc can be converted in it while the game waits for that disc (Episode II shows a line under its request for the disc, looks for the disc's pack about once a second and goes on by itself when the pack is whole). A launcher started with `--frames` or `--hidden` waits for the game. The launcher passes on `--frames`, `--hidden`, `--overlay`, `--backend`, `--data-dir`, `--pack`, every `--set` and every `--override`, and nothing else. A launcher started with `--frames` or `--hidden` has nobody to press Play, so it starts the first game that has data at once (any game when `--pack` is given) and returns its status.
+Play starts the game in a new process, and the launcher stays usable beside it with the Play buttons off while the game plays, so that a disc can be converted in it while the game waits for that disc (Episode II shows a line under its request for the disc, looks for the disc's pack about once a second and goes on by itself when the pack is whole). A launcher started with `--frames` or `--hidden` waits for the game. The launcher passes on `--frames`, `--hidden`, `--overlay`, `--backend`, `--data-dir`, `--pack`, every `--set` and every `--mod`, and nothing else. Before it starts the game, Play prepares the generated layer of the game's mods when the cache has none for them, with its progress in the game's section. A launcher started with `--frames` or `--hidden` has nobody to press Play, so it starts the first game that has data at once (any game when `--pack` is given) and returns its status.
 
 ### Opening sections from the command line
 
@@ -214,7 +214,7 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `saves.autosave_notice` | `true` | A short note after each automatic save |
 | `saves.autosave_test_seconds` | 0 | An interval in seconds for tests, also in deterministic runs. 0 for none. Not shown in the settings view |
 | `saves.save_anywhere` | `false` | The game's own menu offers its save screen wherever the menu can be opened. A save made this way loads where the party stood |
-| `files.overrides` | empty | Folders and packs mounted over the game's data, separated by `;`. Read at start |
+| `files.mods.x1`, `files.mods.x2` | empty | The ids of the game's active mods, separated by `,`, the first lowest. Read at start |
 | `files.dump_textures` | empty | A folder that receives every picture the game draws from its textures, as `textures/<key>.png` with `textures/index.csv`. Empty for none. Read at start |
 | `debug.tester_tools` | `false` | Shows the debug panels and actions that change the game, and the problem mark in the corner of the window |
 | `game.x1.limit.battle_file_areas` | `false` | Raises a limit of Episode I's battle file areas. Read at start |
@@ -396,11 +396,11 @@ The launcher, the settings and the debug panels are translated through language 
 
 `zohar --strings` prints every interface string with its English text as a template to start a translation from, and `zohar --check-language FILE` lists the keys a file lacks, the keys the program does not have and the texts it cannot use. The built-in font has the Latin letters with accents only, so a language in another script needs `ui.font`.
 
-The game's own text does not change with `ui.language`. A translation of the game is an override.
+The game's own text does not change with `ui.language`. A translation of the game is a mod.
 
-## Overrides
+## Mods
 
-An override is a folder or a pack mounted above the game's data. A file in it with the same game path as a file of the game replaces that file, in every pack below it, the project data pack's text tables included. Overrides carry translations of a game and other changes to its files. `files.overrides` lists overrides that every session mounts, and `--override` adds more for one run. They are mounted in order, each above the one before, so the last one named wins. A missing or damaged override is logged and left out, and the game runs without it. [Translations](../x1/translations.md) shows how Episode I uses this.
+A mod is a folder or a pack with a manifest `mod.toml`, kept in `mods/<game id>/` of the user folder. A file in it with the same game path as a file of the game replaces that file, in every pack below it, the project data pack's text tables included; a file `<container>#<n>` replaces one member of a container, and `<path>/NN.png` one picture of a file's twin. Mods carry translations of a game and other changes to its files. `files.mods.<game id>` names the active mods by their ids, in order, and `--mod` adds more for one run. They are mounted in order, each above the one before, so the last one is on top, and above them the layer the program generates from them: the recomposed containers and the twins of the changed files, built once for a set of mods and kept in `data/<game id>/modcache/`. A missing, damaged or unsound mod is logged and left out, and the game runs without it. [Mods](../base/mods.md) describes the whole, and [Translations](../x1/translations.md) shows how Episode I uses it.
 
 ## Image replacement
 
