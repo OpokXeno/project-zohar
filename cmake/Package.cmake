@@ -71,9 +71,21 @@ endif()
 # Linking the runtime into the programs is not possible while the pinned wgpu-native binary is
 # built for the runtime's DLLs (its own wgpu_native.dll imports VCRUNTIME140.dll), because one
 # program must not mix the two kinds of runtime.
+# On Windows the build copies the movie decoding libraries beside every program it links
+# (cmake/FFmpeg.cmake), so the search finds each of them in several folders and stops. The
+# archive takes them from the build of the library instead, by the list it has of them.
+set(_package_pre_exclude "^[Aa][Pp][Ii]-[Mm][Ss]-.*" "^[Ee][Xx][Tt]-[Mm][Ss]-.*")
+if(WIN32 AND ZOHAR_FFMPEG_DLLS)
+    foreach(_dll IN LISTS ZOHAR_FFMPEG_DLLS)
+        get_filename_component(_dll_name "${_dll}" NAME)
+        string(REPLACE "." "\\." _dll_name "${_dll_name}")
+        list(APPEND _package_pre_exclude "^${_dll_name}$")
+    endforeach()
+    install(FILES ${ZOHAR_FFMPEG_DLLS} DESTINATION ${_package_lib_dir} COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
+endif()
 install(RUNTIME_DEPENDENCY_SET zohar_release_libraries
     DESTINATION ${_package_lib_dir} COMPONENT ${ZOHAR_PACKAGE_COMPONENT}
-    PRE_EXCLUDE_REGEXES "^[Aa][Pp][Ii]-[Mm][Ss]-.*" "^[Ee][Xx][Tt]-[Mm][Ss]-.*"
+    PRE_EXCLUDE_REGEXES ${_package_pre_exclude}
     POST_EXCLUDE_REGEXES ${_package_system_libraries}
     DIRECTORIES ${_package_search_dirs})
 

@@ -1,10 +1,18 @@
 name: ci
 
-# Started only by a tag pushed to the repository. A push of commits starts nothing.
+# A tag builds every system and publishes the archives under it. A push to main that changes how the
+# movie decoding library is built only builds that library into the cache: GitHub shares the caches of
+# the main branch with every tag, and the caches of one tag with no other.
 on:
   push:
     tags:
       - '**'
+    branches:
+      - main
+    paths:
+      - tools/build/build_ffmpeg.sh
+      - cmake/FFmpeg.cmake
+      - .github/workflows/ci.yml
 
 permissions:
   contents: write
@@ -75,6 +83,7 @@ jobs:
             pkgconf:p
 
       - name: Cache fetched dependencies
+        if: startsWith(github.ref, 'refs/tags/')
         uses: actions/cache@v4
         with:
           path: |
@@ -109,15 +118,19 @@ jobs:
           key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
 
       - name: Configure
+        if: startsWith(github.ref, 'refs/tags/')
         run: cmake --preset release -DZOHAR_SYSTEM_SDL=OFF -DZOHAR_BUILD_TESTS=OFF
 
       - name: Build
+        if: startsWith(github.ref, 'refs/tags/')
         run: cmake --build --preset release
 
       - name: Release archive
+        if: startsWith(github.ref, 'refs/tags/')
         run: cmake --build --preset release --target zohar_archive
 
       - name: Keep the release archive
+        if: startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@v4
         with:
           name: zohar-${{ matrix.name }}
@@ -130,6 +143,8 @@ jobs:
     # The archives of every system under the tag that started the run.
     name: release
     needs: build
+    # The archives of the systems that built, also when another system failed.
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
