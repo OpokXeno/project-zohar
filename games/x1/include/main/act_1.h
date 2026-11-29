@@ -78,7 +78,7 @@
  *   +0x9e0 sortOffset, +0x9e8 body_radius (0.35f from ACT_init).
  *   +0x9f4 talk_message, +0x9f8 touch_message.
  *   +0xa40 moved_hair_mode, +0xa44 moved_hair_delay, +0xa50 moved_hair_sway.
- *   +0xa60 statea60     cleared by ACT_init.
+ *   +0xa60 previous_joint_matrices, cleared by ACT_init.
  */
 
 typedef struct ActorAnimSlot {
@@ -393,10 +393,7 @@ typedef struct Actor {
     float moved_hair_delay; /* +0xa44 */
     unsigned char unmodeled_a48[8];
     Vector4 moved_hair_sway; /* +0xa50 */
-    union {
-        int statea60;                          /* +0xa60 */
-        union Matrix *previous_joint_matrices; /* +0xa60: EXM reads it as the owner's previous motion matrices */
-    };
+    union Matrix *previous_joint_matrices; /* +0xa60: EXM reads it as the owner's previous motion matrices */
     unsigned char unmodeled_a64[0xa70 - 0xa64];
 } Actor;
 

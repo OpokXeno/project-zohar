@@ -258,7 +258,7 @@ void x1_ACT_init(void) {
         self->shadowClipScale = 1.0f;
         self->mapShadowPartCount = 0;
         x1_EXM_InitMovedHair(self);
-        self->statea60 = 0;
+        self->previous_joint_matrices = 0;
     }
     x1_EXM_InitWind();
 }
@@ -316,11 +316,13 @@ Actor *x1_ACT_create(int slot, int id) {
         self->shadow_kind = 1;
         self->shadowSize = 80;
     }
-    self->talk_message = 0;
+    /* The words that hold a pointer on this host are cleared whole: a store of their 32-bit view would
+     * leave the upper half of an earlier pointer. */
+    self->talk_method_name = 0;
     self->body_radius = ACTOR_BODY_RADIUS_DEFAULT;
-    self->touch_message = 0;
+    self->touch_method_name = 0;
     x1_EXM_InitMovedHair(self);
-    self->statea60 = 0;
+    self->previous_joint_matrices = 0;
     return self;
 }
 

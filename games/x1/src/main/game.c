@@ -925,7 +925,7 @@ static Actor *checkTalk(Actor *player) {
     for (index = 0; index < ACTOR_COUNT; index++) {
         target = &x1_actor[index];
         reach_margin = 1.0f;
-        if (!(__builtin_fabsf(target->position.y - player->position.y) > 2.0f) && target->talk_message != 0 &&
+        if (!(__builtin_fabsf(target->position.y - player->position.y) > 2.0f) && target->talk_method_name != 0 &&
             (x1_getScriptFlag(target) & SCRIPT_FLAG_TALK) && target->inUseId != 0 && target->number != player->number) {
             delta_x = target->position.x - origin.x;
             delta_z = target->position.z - origin.z;
@@ -971,7 +971,7 @@ static Actor *checkTouch(Actor *player) {
     }
     for (index = 0; index < ACTOR_COUNT; index++) {
         target = x1_actor + index;
-        if (!(__builtin_fabsf(target->position.y - player->position.y) > 2.0f) && target->touch_message != 0 &&
+        if (!(__builtin_fabsf(target->position.y - player->position.y) > 2.0f) && target->touch_method_name != 0 &&
             (x1_getScriptFlag(target) & SCRIPT_FLAG_TOUCH) && target->inUseId != 0 && target->number != player->number) {
             float delta_x;
             float delta_z;

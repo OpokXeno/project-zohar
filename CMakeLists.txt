@@ -9,6 +9,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# The programs are linked position independent as well, so that on Linux too the program's data and
+# the allocator's memory lie above the first 4 GiB, as on Windows and macOS. A pointer that a 32-bit
+# store cuts in half then fails on every system alike, not only on those.
+include(CheckPIESupported)
+check_pie_supported()
 
 option(ZOHAR_SYSTEM_SDL "Use the system SDL 3 package when it is found" ON)
 option(ZOHAR_BUILD_TESTS "Build the tests that need no game data" ON)

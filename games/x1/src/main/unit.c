@@ -291,7 +291,9 @@ static void UNIT_setUpdate(u8 *object, MapUnitRecord *unit) {
     switch ((*state >> 8) & 0xf) {
     case 0: unit->update = x1_MAP_updateUnitSequence; break;
     case 1:
-        unit->update_stamp = 0;
+        /* The word is cleared whole: on this host it holds the pointer of resourceModel, which a store of the
+         * 32-bit stamp would leave half set. */
+        unit->resourceModel = 0;
         unit->update = x1_MAP_updateUnitPartsSequence;
         break;
     case 2:
@@ -302,7 +304,7 @@ static void UNIT_setUpdate(u8 *object, MapUnitRecord *unit) {
         unit->update = x1_MAP_updateUnitPartsSequence;
         break;
     case 3:
-        unit->update_stamp = 0;
+        unit->resourceModel = 0;
         unit->update = x1_MAP_updateUnitPartsSequence2;
         break;
     }
