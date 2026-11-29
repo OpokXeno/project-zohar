@@ -354,15 +354,8 @@ void draw_option(SettingsView *v, ZcfgOption *o, int index, bool dependent) {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
     ImGui::BeginDisabled(!settings_option_enabled(v->registry, o));
-    /* The mark of a changed value sits in the gutter left of the label. */
-    const float gutter = ImGui::GetFontSize() * 0.9f;
-    const ImVec2 row = ImGui::GetCursorScreenPos();
-    if (!zcfg_is_default(o)) {
-        const float y = row.y + ImGui::GetFrameHeight() * 0.5f;
-        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(row.x + gutter * 0.35f, y), ImGui::GetFontSize() * 0.17f,
-                                                    ImGui::GetColorU32(ui_color_accent()));
-    }
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + gutter + (dependent ? ImGui::GetFontSize() * 1.2f : 0.0f));
+    if (dependent)
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 1.2f);
     ImGui::AlignTextToFramePadding();
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextUnformatted(ui_option_label(o).c_str());
