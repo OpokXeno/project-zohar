@@ -608,6 +608,11 @@ int zreport_write(int exit_reason) {
 
     if (std::fclose(file) != 0)
         status = Z_ERROR_IO;
+#ifdef _WIN32
+    /* The system's rename does not replace a file that exists. */
+    if (status == Z_OK)
+        std::remove(r.path.c_str());
+#endif
     if (status == Z_OK && std::rename(temporary.c_str(), r.path.c_str()) != 0)
         status = Z_ERROR_IO;
     if (status != Z_OK)

@@ -84,10 +84,11 @@ typedef struct MenuSystemWork {
     unsigned char unmodeled_14[0x20 - 0x14];
     signed char messageIndex;
     signed char choiceIndex;
-    signed long long hddMounted : 8;
+    signed char hddMounted; /* +0x22 */
     unsigned char unmodeled_23[0x0d];
     unsigned char options[MENU_SYSTEM_OPTION_COUNT];
 } MenuSystemWork;
+_Static_assert(offsetof(MenuSystemWork, options) == 0x30, "the options of the system screen");
 
 typedef struct MenuSystemInfoBlock {
     unsigned char state;

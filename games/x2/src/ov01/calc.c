@@ -354,10 +354,11 @@ typedef struct StatBlockHead StatBlockHead;
 
 struct StatBlockHead {
     unsigned char unmodeled_00[0x2];
-    UnalignedS32 maxHp;
+    UnalignedS32 maxHp UNALIGNED_MEMBER;
     short maxEp;
     unsigned char unmodeled_08[0x5C - 0x8];
 };
+_Static_assert(sizeof(StatBlockHead) == 0x5C, "the head of a StatBlock");
 
 void x2_dataPlUnitInit(void) {
     int slotIndex;

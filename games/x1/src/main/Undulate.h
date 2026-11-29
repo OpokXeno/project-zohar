@@ -12,13 +12,15 @@
 #include "main/Undulate.h"
 
 /* The 64-bit view of an attribute entry. The table lies in the collision file at 4-byte
- * alignment, so the view asks for no more than that. */
+ * alignment, so the view asks for no more than that. The layout of Windows ignores a type's
+ * lower alignment, so the member of the union is packed as well: the words give the union its
+ * alignment of 4 on every system. */
 typedef unsigned long long UnduWallAttributeBits __attribute__((aligned(4)));
 
 /* An attribute table entry is 8 bytes, read as two words. */
 typedef union UnduWallAttributes {
     unsigned int words[2];
-    UnduWallAttributeBits bits;
+    UnduWallAttributeBits bits __attribute__((packed));
 } UnduWallAttributes;
 
 typedef struct UnduVertex {

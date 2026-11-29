@@ -96,13 +96,13 @@ typedef struct StatBlock StatBlock;
  */
 struct StatBlock {
     unsigned char unmodeled_00[0x2]; /* +0x00..+0x01 */
-    UnalignedS32
-        maxHp;         /* +0x02: the HP cap, read unaligned (calcHp clamps HP to it; battleEntryLoad starts HP at it) */
-    short maxEp;       /* +0x06: EP cap read by calcEp */
-    short physAttack;  /* +0x08: physical attack, calcAtkPhy */
-    short physDefence; /* +0x0a: physical defence, calcDefPhy */
-    short magAttack;   /* +0x0c: magic attack, calcAtkMag */
-    short magDefence;  /* +0x0e: magic defence, calcDefMag */
+    /* +0x02: the HP cap, read unaligned (calcHp clamps HP to it; battleEntryLoad starts HP at it) */
+    UnalignedS32 maxHp UNALIGNED_MEMBER;
+    short maxEp;           /* +0x06: EP cap read by calcEp */
+    short physAttack;      /* +0x08: physical attack, calcAtkPhy */
+    short physDefence;     /* +0x0a: physical defence, calcDefPhy */
+    short magAttack;       /* +0x0c: magic attack, calcAtkMag */
+    short magDefence;      /* +0x0e: magic defence, calcDefMag */
     signed char hitRate;   /* +0x10: base of calcHitParaGet */
     signed char evadeRate; /* +0x11: base of calcEvadeRate */
     union {

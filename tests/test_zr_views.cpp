@@ -531,11 +531,7 @@ int main(int argc, char **argv) {
         return 77;
     }
     /* The edges from the triangles' corners, as on a device without the feature. */
-#ifdef _WIN32
-    _putenv_s("ZOHAR_GPU_POLYGON_LINES", "0");
-#else
-    setenv("ZOHAR_GPU_POLYGON_LINES", "0", 1);
-#endif
+    ztest_setenv("ZOHAR_GPU_POLYGON_LINES", "0");
     ZTEST_CHECK(run_backend(backend));
     ZTEST_END();
 }

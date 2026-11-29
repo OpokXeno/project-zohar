@@ -23,6 +23,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <string>
 #include <sys/stat.h>
@@ -176,8 +177,8 @@ int main() {
         std::printf("skipped: no main pack in %s\n", ZOHAR_X1_DATA_DIR);
         return 77;
     }
-    std::string mkdir = std::string(ZOHAR_TEST_OUTPUT_DIR);
-    ::mkdir(mkdir.c_str(), 0755);
+    std::error_code made;
+    std::filesystem::create_directories(ZOHAR_TEST_OUTPUT_DIR, made);
     ZfsSystem *files = zfs_create(1);
     ZTEST_CHECK_EQ(zfs_mount_pack(files, pack.c_str(), 0, nullptr), Z_OK);
     zfs_set_disc(files, ZFS_DISC_ALL);

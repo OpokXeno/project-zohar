@@ -196,11 +196,11 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(zlog_level_from_name("off"), ZLOG_OFF);
 
     /* ---- What a problem report hides ---- */
-    setenv("HOME", "/home/someone", 1);
-    setenv("USER", "someone", 1);
-    unsetenv("USERNAME");
-    unsetenv("LOGNAME");
-    unsetenv("USERPROFILE");
+    ztest_setenv("HOME", "/home/someone");
+    ztest_setenv("USER", "someone");
+    ztest_unsetenv("USERNAME");
+    ztest_unsetenv("LOGNAME");
+    ztest_unsetenv("USERPROFILE");
     ZTEST_CHECK_STR(problem_report_scrub("/home/someone/data/x.zpk and /run/media/someone/disc, someones").c_str(),
                     "~/data/x.zpk and /run/media/USER/disc, someones");
     ZTEST_END();

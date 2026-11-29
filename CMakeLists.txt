@@ -64,12 +64,24 @@ endif()
 
 # Unused code of the static libraries is dropped at link time. This also removes
 # the imports that such code would bring in (the Rust runtime inside the graphics
-# library carries network functions that nothing calls).
+# library carries network functions that nothing calls). On Windows the linker drops
+# unreferenced sections with /OPT:REF and leaves identical functions apart (/OPT:NOICF),
+# as the other systems do, so that two functions never share one address.
 add_compile_options(-ffunction-sections -fdata-sections)
 if(APPLE)
     add_link_options(-Wl,-dead_strip)
-elseif(NOT MSVC)
+elseif(WIN32)
+    add_link_options(LINKER:/OPT:REF LINKER:/OPT:NOICF)
+else()
     add_link_options(-Wl,--gc-sections)
+endif()
+
+# The C runtime of Windows marks the standard functions it has safer variants of (fopen,
+# strcpy, getenv) and the POSIX names (strdup, fileno) as deprecated, which the warnings of new
+# code turn into errors. The project uses the standard functions on every system. The macros of
+# min and max that windows.h defines would replace std::min and std::max.
+if(WIN32)
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS NOMINMAX)
 endif()
 
 # Source file names that the code keeps as text (asserts, log lines) are written relative to

@@ -3,6 +3,7 @@
 #define ZOHAR_ZTEST_H
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int ztest_failures = 0;
@@ -35,6 +36,22 @@ static int ztest_checks = 0;
             fprintf(stderr, "%s:%d: \"%s\" != \"%s\"\n", __FILE__, __LINE__, (a), (b));                                \
         }                                                                                                              \
     } while (0)
+
+/* Sets and removes a variable of the environment, on every system. */
+static inline int ztest_setenv(const char *name, const char *value) {
+#ifdef _WIN32
+    return _putenv_s(name, value);
+#else
+    return setenv(name, value, 1);
+#endif
+}
+static inline int ztest_unsetenv(const char *name) {
+#ifdef _WIN32
+    return _putenv_s(name, "");
+#else
+    return unsetenv(name);
+#endif
+}
 
 #define ZTEST_END()                                                                                                    \
     do {                                                                                                               \

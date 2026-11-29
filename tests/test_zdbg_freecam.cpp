@@ -10,6 +10,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -383,10 +384,8 @@ int main() {
 
     /* Refused while a recording is made, unless forced. */
     setup();
-    char path[] = "/tmp/test_zdbg_freecam_XXXXXX";
-    int fd = mkstemp(path);
-    ZTEST_CHECK(fd >= 0);
-    ZTEST_CHECK_EQ(zi_record_start(path, "x1", 29970, ""), Z_OK);
+    const std::string path = (std::filesystem::temp_directory_path() / "test_zdbg_freecam.rec").string();
+    ZTEST_CHECK_EQ(zi_record_start(path.c_str(), "x1", 29970, ""), Z_OK);
     ZTEST_CHECK(zdbg_freecam_refusal() != nullptr);
     char why[256] = "";
     ZTEST_CHECK_EQ(zdbg_freecam_enable(true, false, why, sizeof(why)), Z_ERROR_BUSY);
@@ -396,7 +395,7 @@ int main() {
     ZTEST_CHECK(zdbg_freecam_active());
     zdbg_freecam_enable(false, false, nullptr, 0);
     zi_record_stop();
-    std::remove(path);
+    std::remove(path.c_str());
     ZTEST_CHECK(zdbg_freecam_refusal() == nullptr);
 
     /* The actions. */

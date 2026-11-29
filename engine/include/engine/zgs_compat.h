@@ -41,6 +41,11 @@ void zgs_srand(unsigned int seed);
 int zgs_strcasecmp(const char *left, const char *right);
 #define strcasecmp zgs_strcasecmp
 
+/* The reentrant tokenizer: Windows has it as strtok_s, with the same arguments. */
+#ifdef _WIN32
+#define strtok_r strtok_s
+#endif
+
 /* The console had no double precision hardware. Its compiler turned double arithmetic into
  * calls of library helpers, and the game code shows those calls. They compute in software
  * with ordinary rounding, independent of the float mode of the processor. */

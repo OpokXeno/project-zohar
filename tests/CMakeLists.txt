@@ -9,6 +9,14 @@ set(ZOHAR_X2_DATA_DIR "${PROJECT_SOURCE_DIR}/out/x2" CACHE PATH "Folder of Episo
 add_compile_definitions(ZOHAR_X1_DATA_DIR="${ZOHAR_X1_DATA_DIR}" ZOHAR_X2_DATA_DIR="${ZOHAR_X2_DATA_DIR}"
                         ZOHAR_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}/output")
 
+# Most tests of the game code replace functions of the game at link time with the options --wrap and
+# --allow-multiple-definition of the GNU linkers, which the linkers of macOS and Windows do not have.
+# Those tests are built where the linker has them.
+set(ZOHAR_GAME_LINK_TESTS OFF)
+if(NOT APPLE AND NOT WIN32)
+    set(ZOHAR_GAME_LINK_TESTS ON)
+endif()
+
 function(zohar_test name)
     add_executable(${name} ${ARGN})
     target_link_libraries(${name} PRIVATE zohar_base zohar_lang zohar_warnings)
@@ -367,7 +375,7 @@ zohar_test(test_disc_packs test_disc_packs.cpp)
 target_link_libraries(test_disc_packs PRIVATE zohar_app_convert)
 
 # Game code. Each test links the game's unit libraries it needs, with stand-ins for what it does not link.
-if(TARGET zohar_x1_main)
+if(TARGET zohar_x1_main AND ZOHAR_GAME_LINK_TESTS)
     add_executable(test_x1_thread test_x1_thread.c)
     target_link_libraries(test_x1_thread PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
     add_test(NAME test_x1_thread COMMAND test_x1_thread)
@@ -1413,17 +1421,19 @@ if(TARGET zohar_x2_port)
   target_link_libraries(test_x2_boot PRIVATE zohar_x2_port)
     # The script debugger and the detectors, on the game's own script machine. The whole game goes in, as it
     # goes into the program.
-    foreach(_test test_x2_script_debug test_x2_detectors test_x2_probes test_x2_step test_x2_debug_actions test_x2_render)
-        zohar_test(${_test} ${_test}.c)
-        foreach(_unit port main ov01 ov02)
-            target_link_libraries(${_test} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x2_${_unit}>")
+    if(ZOHAR_GAME_LINK_TESTS)
+        foreach(_test test_x2_script_debug test_x2_detectors test_x2_probes test_x2_step test_x2_debug_actions test_x2_render)
+            zohar_test(${_test} ${_test}.c)
+            foreach(_unit port main ov01 ov02)
+                target_link_libraries(${_test} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x2_${_unit}>")
+            endforeach()
+            target_link_libraries(${_test} PRIVATE zohar_x1_saves zohar_x1_convert zohar_x2_flags zohar_stb zohar_xxhash)
+            target_link_options(${_test} PRIVATE -Wl,--allow-multiple-definition)
         endforeach()
-        target_link_libraries(${_test} PRIVATE zohar_x1_saves zohar_x1_convert zohar_x2_flags zohar_stb zohar_xxhash)
-        target_link_options(${_test} PRIVATE -Wl,--allow-multiple-definition)
-    endforeach()
-    target_compile_definitions(test_x2_detectors PRIVATE SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-    target_compile_definitions(test_x2_debug_actions PRIVATE SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-    target_include_directories(test_x2_script_debug PRIVATE ${PROJECT_SOURCE_DIR}/games/x2/src/main)
-    # The end of the frame on a graphics device: skipped without one.
-    set_tests_properties(test_x2_render PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+        target_compile_definitions(test_x2_detectors PRIVATE SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+        target_compile_definitions(test_x2_debug_actions PRIVATE SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+        target_include_directories(test_x2_script_debug PRIVATE ${PROJECT_SOURCE_DIR}/games/x2/src/main)
+        # The end of the frame on a graphics device: skipped without one.
+        set_tests_properties(test_x2_render PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+    endif()
 endif()

@@ -411,11 +411,7 @@ static bool run_backend(const std::string &backend) {
     ZTEST_CHECK(w == 960 && h == 720);
 
     /* The fallback: a size the card refuses gives the original and is not tried again. */
-#ifdef _WIN32
-    _putenv_s("ZOHAR_GPU_TARGET_LIMIT", "1000000");
-#else
-    setenv("ZOHAR_GPU_TARGET_LIMIT", "1000000", 1);
-#endif
+    ztest_setenv("ZOHAR_GPU_TARGET_LIMIT", "1000000");
     zr_context_set_resolution(ctx, 1440, 1080);
     draw_edges();
     zr_context_resolution(ctx, &w, &h);
@@ -429,11 +425,7 @@ static bool run_backend(const std::string &backend) {
     draw_edges();
     zr_context_resolution(ctx, &w, &h);
     ZTEST_CHECK(w == 960 && h == 720);
-#ifdef _WIN32
-    _putenv_s("ZOHAR_GPU_TARGET_LIMIT", "");
-#else
-    unsetenv("ZOHAR_GPU_TARGET_LIMIT");
-#endif
+    ztest_unsetenv("ZOHAR_GPU_TARGET_LIMIT");
 
     /* Back at the original size the picture is the one from before. */
     zr_context_set_resolution(ctx, ZR_RESOLUTION_ORIGINAL, ZR_RESOLUTION_ORIGINAL);

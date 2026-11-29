@@ -7,14 +7,17 @@
 void *x2_batUnitRecordGet(int index);
 char *x2_batUnitNameGet(int index);
 
-/* Unaligned signed word: the record's word sits at a 2-byte offset. */
+/* Unaligned signed word: the record's word sits at a 2-byte offset. The lower alignment of the
+ * type serves the loads through it. The layout of Windows ignores a type's lower alignment, so a
+ * member of this type is also declared UNALIGNED_MEMBER, which places it on every system. */
 typedef signed int UnalignedS32 __attribute__((aligned(1)));
+#define UNALIGNED_MEMBER __attribute__((packed))
 
 /* One 4-byte entry of the unit experience table dataExpTblGet returns. */
 typedef struct UnitExpEntry UnitExpEntry;
 
 struct UnitExpEntry {
-    UnalignedS32 exp;
+    UnalignedS32 exp UNALIGNED_MEMBER;
 };
 
 /* One pair of halfwords of a row slotPairRowGet returns. */

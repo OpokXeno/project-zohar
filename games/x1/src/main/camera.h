@@ -205,11 +205,14 @@ typedef struct CameraSplineRequest {
      * width the block forces and is never read, so it is a bitfield of storage
      * and not a field. Reading the whole slot as an `unsigned int` instead
      * still compiles to the two `lhu`, but lets the scheduler hoist the second
-     * load above the first store: form f01, 8 bytes differ at 0x002fb6c8. */
+     * load above the first store: form f01, 8 bytes differ at 0x002fb6c8. The
+     * bitfield has the type of the key before it: the layout of Windows starts a
+     * new storage unit where the type of a bitfield changes. */
     unsigned short first_key; /* +0x0c */
-    unsigned int : 16;        /* +0x0e */
+    unsigned short : 16;      /* +0x0e */
     unsigned short last_key;  /* +0x10 */
 } CameraSplineRequest;
+_Static_assert(sizeof(CameraSplineRequest) == 0x14, "the argument block of CAMERA_rotateSPL");
 
 /*
  * Call block of the camera "this"-only natives: Java_xeno_Camera_getRotateX__/

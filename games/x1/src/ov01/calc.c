@@ -439,12 +439,12 @@ struct TecKindView {
     u8 attr;
     signed char epCost; /* +0x01: base term calcTakeEpGet reads */
     u16 flags;          /* +0x02: bit 0x800 rules out a counter */
-    int effectType : 8; /* +0x04: effect type, 4 clears statuses (calcStatClr) */
+    signed char effectType; /* +0x04: effect type, 4 clears statuses (calcStatClr) */
     /*
      * +0x05: 1 makes the hit double *damage* while the target carries status
      * (0, 0x20), which calcStat then resets.
      */
-    int doubleDamageKind : 8;
+    signed char doubleDamageKind;
     /*
      * +0x06: base term calcPowLevGet reads (unsigned byte). TecRecord
      * (src/ov01/data_unit_org_get.c) owns
@@ -471,6 +471,7 @@ struct TecKindView {
     /* +0x12: calcCrit's attribute, passed to calcAtrChg. */
     u16 attribute;
 };
+_Static_assert(sizeof(TecKindView) == 0x14, "the technique record as calc reads it");
 
 /*
  * Bits of TecKindView.flags (+0x02), each named by the effect its one test

@@ -14,13 +14,24 @@
     extern char x2_start_b##number[] __asm("section$start$__DATA$x2ov" #number "b");                                   \
     extern char x2_stop_b##number[] __asm("section$end$__DATA$x2ov" #number "b");
 #elif defined(_WIN32)
-/* The object format has no section bounds of its own. Markers placed before and after the
- * overlay's data by section name ordering give them. */
-#define X2_BOUNDS(number)                                                                                              \
-    __attribute__((section("x2ov" #number "d$a"))) char x2_start_d##number[1] = {0};                                   \
-    __attribute__((section("x2ov" #number "d$z"))) char x2_stop_d##number[1] = {0};                                    \
-    __attribute__((section("x2ov" #number "b$a"))) char x2_start_b##number[1] = {0};                                   \
-    __attribute__((section("x2ov" #number "b$z"))) char x2_stop_b##number[1] = {0};
+/* The object format has no section bounds of its own. The linker orders the parts of a section
+ * whose names differ after a dollar sign by those names, and the overlay's data lies in the part
+ * "$m" (x2_overlay_sections.h), so markers in "$a" and "$z" give the bounds. The linker also
+ * keeps initialised and zero-initialised data in separate sections of the same name: each marker
+ * is of the kind of the data it bounds. A data marker has a value, and a zero marker is placed
+ * through the pragma for zero-initialised data, as the overlay's own zero-initialised data is. */
+#define X2_PRAGMA(text) _Pragma(#text)
+#define X2_BOUNDS_IN(number, zero_first, zero_last)                                                                    \
+    __attribute__((section("x2ov" #number "d$a"))) char x2_start_d##number[1] = {1};                                   \
+    __attribute__((section("x2ov" #number "d$z"))) char x2_stop_d##number[1] = {1};                                    \
+    X2_PRAGMA(clang section bss = zero_first) char x2_start_b##number[1] = {0};                                        \
+    X2_PRAGMA(clang section bss = zero_last) char x2_stop_b##number[1] = {0};                                          \
+    X2_PRAGMA(clang section bss = "")
+#define X2_BOUNDS(number) X2_BOUNDS_IN(number, X2_ZERO_FIRST_##number, X2_ZERO_LAST_##number)
+#define X2_ZERO_FIRST_01 "x2ov01b$a"
+#define X2_ZERO_LAST_01 "x2ov01b$z"
+#define X2_ZERO_FIRST_02 "x2ov02b$a"
+#define X2_ZERO_LAST_02 "x2ov02b$z"
 #else
 #define X2_BOUNDS(number)                                                                                              \
     extern char x2_start_d##number[] __asm("__start_x2ov" #number "d") __attribute__((weak));                          \
@@ -211,4 +222,3 @@ void x2_overlay_sizes(int overlay, unsigned long *data_bytes, unsigned long *zer
     *data_bytes = o ? (unsigned long)span(o->data_start, o->data_stop) : 0;
     *zero_bytes = o ? (unsigned long)span(o->zero_start, o->zero_stop) : 0;
 }
-

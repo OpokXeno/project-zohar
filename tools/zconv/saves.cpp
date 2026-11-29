@@ -36,6 +36,15 @@ const char *result_text(int result) {
     }
 }
 
+/* A time of the clock in UTC, false when the system cannot express it. */
+bool utc_time(std::time_t t, std::tm *out) {
+#ifdef _WIN32
+    return gmtime_s(out, &t) == 0;
+#else
+    return gmtime_r(&t, out) != nullptr;
+#endif
+}
+
 std::string time_text(const ZsvCardTime &t) {
     char text[32];
     std::snprintf(text, sizeof(text), "%04u-%02u-%02u %02u:%02u:%02u", t.year, t.month, t.day, t.hour, t.minute,
@@ -199,7 +208,7 @@ int cmd_slots(const Options &o) {
         std::time_t t = static_cast<std::time_t>(info.write_time);
         char when[32] = "";
         std::tm tm_utc;
-        if (gmtime_r(&t, &tm_utc))
+        if (utc_time(t, &tm_utc))
             std::strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S UTC", &tm_utc);
         std::printf("  slot %2d  %s  %u bytes%s\n", slot, when, info.size,
                     info.from_backup ? "  (from the backup)" : "");
@@ -214,7 +223,7 @@ int cmd_slots(const Options &o) {
             std::time_t t = static_cast<std::time_t>(autosave.write_time);
             char when[32] = "";
             std::tm tm_utc;
-            if (gmtime_r(&t, &tm_utc))
+            if (utc_time(t, &tm_utc))
                 std::strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S UTC", &tm_utc);
             std::printf("  autosave %s  %u bytes%s\n", when, autosave.size,
                         autosave.from_backup ? "  (from the backup)" : "");

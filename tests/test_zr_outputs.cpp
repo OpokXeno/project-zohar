@@ -186,7 +186,7 @@ int main(int argc, char **argv) {
     zr_context_destroy(c);
 
     /* ---- The same frame without the outputs draws the same picture ---- */
-    setenv("ZOHAR_GPU_OUTPUTS", "0", 1);
+    ztest_setenv("ZOHAR_GPU_OUTPUTS", "0");
     c = zr_context_create(&desc);
     ZTEST_CHECK(c != nullptr);
     if (c) {

@@ -14,13 +14,30 @@
     extern char x1_start_b##number[] __asm("section$start$__DATA$x1ov" #number "b");                                   \
     extern char x1_stop_b##number[] __asm("section$end$__DATA$x1ov" #number "b");
 #elif defined(_WIN32)
-/* The object format has no section bounds of its own. Markers placed before and after the
- * overlay's data by section name ordering give them. */
-#define X1_BOUNDS(number)                                                                                              \
-    __attribute__((section("x1ov" #number "d$a"))) char x1_start_d##number[1] = {0};                                   \
-    __attribute__((section("x1ov" #number "d$z"))) char x1_stop_d##number[1] = {0};                                    \
-    __attribute__((section("x1ov" #number "b$a"))) char x1_start_b##number[1] = {0};                                   \
-    __attribute__((section("x1ov" #number "b$z"))) char x1_stop_b##number[1] = {0};
+/* The object format has no section bounds of its own. The linker orders the parts of a section
+ * whose names differ after a dollar sign by those names, and the overlay's data lies in the part
+ * "$m" (x1_overlay_sections.h), so markers in "$a" and "$z" give the bounds. The linker also
+ * keeps initialised and zero-initialised data in separate sections of the same name: each marker
+ * is of the kind of the data it bounds. A data marker has a value, and a zero marker is placed
+ * through the pragma for zero-initialised data, as the overlay's own zero-initialised data is. */
+#define X1_PRAGMA(text) _Pragma(#text)
+#define X1_BOUNDS_IN(number, zero_first, zero_last)                                                                    \
+    __attribute__((section("x1ov" #number "d$a"))) char x1_start_d##number[1] = {1};                                   \
+    __attribute__((section("x1ov" #number "d$z"))) char x1_stop_d##number[1] = {1};                                    \
+    X1_PRAGMA(clang section bss = zero_first) char x1_start_b##number[1] = {0};                                        \
+    X1_PRAGMA(clang section bss = zero_last) char x1_stop_b##number[1] = {0};                                          \
+    X1_PRAGMA(clang section bss = "")
+#define X1_BOUNDS(number) X1_BOUNDS_IN(number, X1_ZERO_FIRST_##number, X1_ZERO_LAST_##number)
+#define X1_ZERO_FIRST_01 "x1ov01b$a"
+#define X1_ZERO_LAST_01 "x1ov01b$z"
+#define X1_ZERO_FIRST_02 "x1ov02b$a"
+#define X1_ZERO_LAST_02 "x1ov02b$z"
+#define X1_ZERO_FIRST_10 "x1ov10b$a"
+#define X1_ZERO_LAST_10 "x1ov10b$z"
+#define X1_ZERO_FIRST_11 "x1ov11b$a"
+#define X1_ZERO_LAST_11 "x1ov11b$z"
+#define X1_ZERO_FIRST_12 "x1ov12b$a"
+#define X1_ZERO_LAST_12 "x1ov12b$z"
 #else
 #define X1_BOUNDS(number)                                                                                              \
     extern char x1_start_d##number[] __asm("__start_x1ov" #number "d") __attribute__((weak));                          \

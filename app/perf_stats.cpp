@@ -23,6 +23,11 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 /* A row of the Performance panel: a translated label, its value in a sentence, the colour of
  * the value's verdict and a tooltip that says what the figure measures and what is normal. */
 struct PerfRow {
@@ -145,10 +150,20 @@ void stats_compare_line(PerfStats *s) {
 
 /* The processor time the process has used so far, every thread and the system's share. */
 uint64_t process_cpu_ns() {
+#ifdef _WIN32
+    /* The kernel and user times, in units of 100 nanoseconds. */
+    FILETIME created, exited, kernel, user;
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+        return 0;
+    const uint64_t kernel_units = (static_cast<uint64_t>(kernel.dwHighDateTime) << 32) | kernel.dwLowDateTime;
+    const uint64_t user_units = (static_cast<uint64_t>(user.dwHighDateTime) << 32) | user.dwLowDateTime;
+    return (kernel_units + user_units) * 100;
+#else
     std::timespec t = {};
     if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t) != 0)
         return 0;
     return static_cast<uint64_t>(t.tv_sec) * 1000000000ull + static_cast<uint64_t>(t.tv_nsec);
+#endif
 }
 
 /* The resident memory of the process in KiB, 0 where the system does not say. */
