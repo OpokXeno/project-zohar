@@ -6,6 +6,9 @@ on:
     tags:
       - '**'
 
+permissions:
+  contents: write
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -110,3 +113,35 @@ jobs:
 
       - name: Build
         run: cmake --build --preset release
+
+      - name: Release archive
+        run: cmake --build --preset release --target zohar_archive
+
+      - name: Keep the release archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: zohar-${{ matrix.name }}
+          path: |
+            build/release/package/zohar-*.tar.gz
+            build/release/package/zohar-*.zip
+          if-no-files-found: error
+
+  release:
+    # The archives of every system under the tag that started the run.
+    name: release
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish the archives under the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes "Builds of $TAG for Linux, Windows and macOS."
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
