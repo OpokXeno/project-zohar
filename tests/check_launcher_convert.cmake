@@ -47,12 +47,12 @@ function(refused name open text)
 endfunction()
 
 refused(not_a_disc "convert=${_root}/discs/not_a_disc.iso" "This file is not a disc image the program can read.")
-refused(other_game "convert=${_root}/discs/other_game" "This is not a disc of a game the program knows.")
+refused(other_game "convert=${_root}/discs/other_game" "This disc is not from a game the program knows.")
 refused(incomplete "convert=${_root}/discs/x2_disc2"
-        "This is Disc 2 of this game, but the files the game needs are not all on it or cannot be read")
+        "This is Disc 2 of this game, but some files are missing or cannot be read")
 refused(wrong_game "game=x1,convert=${_root}/discs/x2_disc2"
-        "This is Disc 2 of Episode II (SLUS-21133), not a disc of this game. Convert it in the section of Episode II.")
-refused(render_without_data "render=x2" "The render pack could not be built:")
+        "This is Disc 2 of Episode II. Convert it in the Episode II section.")
+refused(render_without_data "render=x2" "The graphics could not be prepared:")
 
 # The page of the games without any data: both games ask for their discs.
 launcher(page "" --launcher-frames 30 --capture "${_root}/page/page.png")

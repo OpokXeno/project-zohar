@@ -326,9 +326,8 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(ui_option_label(display.vsync).c_str(), "VSync");
     ZTEST_CHECK_STR(ui_option_choice(display.vsync, ZR_VSYNC_ADAPTIVE).c_str(), "adaptativo");
     ZTEST_CHECK(contains(ui_option_description(display.scale), "Cómo llena la ventana"));
-    ZTEST_CHECK_STR(ui_format("launcher.data_ready", {"12"}).c_str(), "Datos listos (12 archivos).");
-    ZTEST_CHECK_STR(ui_format("launcher.data_summary", {"SLUS-20469", "12"}).c_str(),
-                    "Datos de SLUS-20469, 12 archivos.");
+    ZTEST_CHECK_STR(ui_format("launcher.disc_number", {"12"}).c_str(), "Disco 12");
+    ZTEST_CHECK_STR(ui_format("launcher.data_summary", {"SLUS-20469", "12"}).c_str(), "Tu disco: SLUS-20469.");
     ZTEST_CHECK_STR(input_profile_label(nullptr, ZI_PROFILE_KEYBOARD).c_str(), "Teclado y ratón");
     ZTEST_CHECK_STR(ui_option_description(game_bool).c_str(), "A fix of the test game.");
     groups = settings_groups(r);

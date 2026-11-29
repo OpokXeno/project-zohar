@@ -169,7 +169,7 @@ static void check_lookup_and_setting(void) {
     CHECK(zcfg_is_default(o) && !zcfg_get_bool(o));
     CHECK(zcfg_apply(o) == ZCFG_APPLY_NOW);
     lang_english_register();
-    CHECK(zcfg_description(o) != 0 && strstr(zcfg_description(o), "changes nothing else") != 0);
+    CHECK(zcfg_description(o) != 0 && strstr(zcfg_description(o), "Nothing else changes") != 0);
 
     /* Off: every text comes back as it is, and the formatter is the C library's. */
     CHECK(x1_debug_text(yes_original) == yes_original);

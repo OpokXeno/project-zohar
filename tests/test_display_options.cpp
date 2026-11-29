@@ -61,7 +61,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(contains(text, "# video.vsync = \"on\"\n"));
     ZTEST_CHECK(contains(text, "# video.scale = \"fit\"\n"));
     ZTEST_CHECK(contains(text, "One of: fit, integer, square-pixels, stretch."));
-    ZTEST_CHECK(contains(text, "# Waiting for the display's refresh"));
+    ZTEST_CHECK(contains(text, "# Waits for the display's refresh"));
     ZTEST_CHECK(!contains(text, "\nvideo."));
     /* Every comment line fits the width. */
     std::istringstream lines(text);

@@ -254,7 +254,7 @@ int main(int argc, char **argv) {
     zcfg_registry_destroy(r);
 
     /* ---- The file: descriptions, only what differs, model profiles read back ---- */
-    ZTEST_CHECK(contains(saved, "# The keys and mouse buttons of each control"));
+    ZTEST_CHECK(contains(saved, "# Keys and mouse buttons for each control"));
     ZTEST_CHECK(contains(saved, "input.profiles.default.gamepad.threshold = 60"));
     ZTEST_CHECK(contains(saved, std::string("input.profiles.default.model.") + kModel + ".bindings = \"cross=pad:north\""));
     ZTEST_CHECK(contains(saved, std::string("input.profiles.default.model.") + kModel + ".sensitivity = 150"));

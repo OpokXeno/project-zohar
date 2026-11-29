@@ -238,7 +238,7 @@ A model with more than 256 joints (the maps of a few places, whose parts each ha
 
 | Caller | What reaches the converter |
 | --- | --- |
-| The launcher (`app/launcher.cpp`) and `zconv convert <disc> <folder> [--skip-checks]` | The game's converter `x1_game_converter` (`base/include/zohar/zgame.h`), through the program's conversion steps (`app/conversion.h`): `identify` to find the game and the disc, `convert_main_pack`, `verify_pack` of the main pack, then `build_render_pack` when the render pack there was not built from this main pack by this converter (`render_pack_identity`), with a stop request and progress. The launcher's button "Build the render pack" builds the render pack alone from the main pack that is there |
+| The launcher (`app/launcher.cpp`) and `zconv convert <disc> <folder> [--skip-checks]` | The game's converter `x1_game_converter` (`base/include/zohar/zgame.h`), through the program's conversion steps (`app/conversion.h`): `identify` to find the game and the disc, `convert_main_pack`, `verify_pack` of the main pack, then `build_render_pack` when the render pack there was not built from this main pack by this converter (`render_pack_identity`), with a stop request and progress. The launcher's button "Prepare the graphics" builds the render pack alone from the main pack that is there |
 | `zconv twins <main.zpk> <folder> [--verbose] [--threads <n>]` | `build_render_pack` and `verify_pack`, with a summary of the report |
 | `zconv identify <disc>`, `zconv list <disc> [--totals]` | `identify`, and `ArchiveGroup` of each group |
 | `zconv verify <pack>` | `verify_pack` of `app/conversion.h` |

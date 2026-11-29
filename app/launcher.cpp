@@ -903,18 +903,13 @@ void draw_play(Launcher *l) {
                 }
                 ImGui::EndDisabled();
             }
-            /* Which data these are: the program and the catalog's name, or untested data, and how many files. */
-            std::string label = state.identified ? state.identity.program : "";
-            if (state.identified) {
-                const char *variant = state.identity.variant;
-                if (variant[0] == '\0')
-                    label += std::string(" (") + ui_text("launcher.data_untested") + ")";
-                else if (label != variant)
-                    label += std::string(" (") + variant + ")";
+            /* A known release needs no line; untested data name their disc and say so. */
+            if (state.identified && state.identity.variant[0] == '\0') {
+                std::string label = std::string(state.identity.program) + " (" + ui_text("launcher.data_untested") + ")";
+                ui_muted(ui_format("launcher.data_summary", {label, std::to_string(state.entries)}).c_str());
+            } else if (!state.identified) {
+                ui_muted(ui_format("launcher.data_ready", {std::to_string(state.entries)}).c_str());
             }
-            ui_muted(label.empty()
-                         ? ui_format("launcher.data_ready", {std::to_string(state.entries)}).c_str()
-                         : ui_format("launcher.data_summary", {label, std::to_string(state.entries)}).c_str());
         } else if (state.main && state.any_disc()) {
             /* The data read from the disc is there and only the render pack is missing or old. */
             ui_wrapped(ui_text(state.render ? "launcher.render_pack_old" : "launcher.no_render_pack"));

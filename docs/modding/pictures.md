@@ -62,7 +62,7 @@ Opening the PNG files of `textures/` one by one works for a character or a place
 zohar --game x1 --dump-textures my-dump
 ```
 
-Play through the part you want to change and quit. `my-dump/textures/` holds every picture the game drew, at the place a mod needs it, each folder with its `index.txt`. The same picture can exist in more than one file, and the dump tells you which file the game took it from. When you run the game again with the same folder, it adds only the pictures that are not there yet. To dump on every run, set the folder in the setting `files.dump_textures`, in the files tab of the launcher's Settings page.
+Play through the part you want to change and quit. `my-dump/textures/` holds every picture the game drew, at the place a mod needs it, each folder with its `index.txt`. The same picture can exist in more than one file, and the dump tells you which file the game took it from. When you run the game again with the same folder, it adds only the pictures that are not there yet. To dump on every run, set the folder in the setting `files.dump_textures`, in the Mods category of the launcher's settings.
 
 The dump folder already has the layout of a mod: keep the pictures you want to change, edit them, delete the others, add a `mod.toml` ([Sharing a mod](sharing.md#modtoml)) and it is a mod.
 
