@@ -319,6 +319,19 @@ The game runs at its own rate whatever the display does. `video.field_rate` sets
 
 With `video.pause_unfocused` on, which is the default, the game stops when its window loses the focus: no logic frame, no new picture and no sound. The program still takes events a few times a second, so the focus coming back, a request to quit or a change of the window reach it. When the window has the focus again the game goes on, and its frame clock forgets the pause, as it does after a long load. The log notes both moments. A hidden run and a deterministic run never pause this way, since their windows have no focus to lose.
 
+### Memory use
+
+The game's own memory (`game-mem=` on the statistics line) is 25 to 45 MiB of it; the rest is the program's, the graphics driver's and the system libraries'. Measured with the statistics line (`rss=`) on a Linux machine with an NVIDIA card, hidden real-time runs at 240 pictures per second, the resident memory is about 380 MiB in a field place and 380 to 400 MiB in a battle, of either game. About 90 MiB of it is the driver's memory shared with the card, which the system counts as shared memory, and about 50 MiB the driver's own libraries.
+
+The program keeps its memory down in these ways:
+
+- On Linux, the Vulkan loader opens only the drivers of the vendors of the machine's display cards first, and every driver, the software ones too, only when none of those gives an adapter. Each Mesa driver the loader opens brings a compiler library of about 24 MiB that stays in memory after the driver is closed. A driver choice of the user (`VK_LOADER_DRIVERS_SELECT`, `VK_LOADER_DRIVERS_DISABLE`, `VK_DRIVER_FILES`, `VK_ICD_FILENAMES`) is left as it is.
+- The texture sets free their pixels once the pictures are on the card ([the scene renderer](../base/render-scene.md#models-and-texture-sets), [files](../base/files.md)).
+- The scene renderer frees the set-ups it keeps between pictures when they are not used for 2 seconds of game time ([the set-up kept between pictures](../base/render-scene.md#the-set-up-kept-between-pictures)).
+- Every 5 seconds a thread of the program asks the C library's allocator how much memory it holds free, and past 8 MiB has it give the free pages back to the system (GNU C library only, `app/heap_trim.cpp`). After a place or a battle is left, much of what the program freed would otherwise stay resident.
+
+On GNOME under Wayland the window's title bar is drawn by the GTK plugin of the decoration library, which brings GTK and its libraries, about 10 MiB.
+
 ## Sound
 
 The Sound group of the launcher's settings and of the settings page (`--launcher-open audio` opens it) has two sections. Volume has five sliders, 0 to 100 percent, all at 100 by default: Master, Music, Sound effects, Voices and Movies. Each game tags its sounds with these groups, so a slider changes only its own kind of sound, and Master changes everything. A change is heard at once, without a click, and the levels multiply with the game's own volume options. At 100 the sound is exactly what the game makes. Output has the output device, the output buffer and mute in the background.
