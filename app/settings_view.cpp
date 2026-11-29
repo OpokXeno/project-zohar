@@ -830,12 +830,12 @@ void settings_view_draw(SettingsView *v, uint64_t now_ns) {
     if (result != Z_ERROR_NOT_FOUND && result != Z_OK)
         ui_colored(kNoteColor, ui_text("settings.save_failed"));
     const ImGuiStyle &style = ImGui::GetStyle();
-    /* The help strip: its title and three lines, two and a half in a low window. The remapping screen
+    /* The help strip: its title and four lines, three and a half in a low window. The remapping screen
      * has tooltips of its own and no strip. */
     bool remapping = false;
     for (const SettingsGroup &g : groups)
         remapping = remapping || (g.remapping && g.id == v->current && v->search[0] == '\0' && v->outside_list);
-    const float lines = ImGui::GetContentRegionAvail().y > ImGui::GetFontSize() * 30.0f ? 4.0f : 3.5f;
+    const float lines = ImGui::GetContentRegionAvail().y > ImGui::GetFontSize() * 30.0f ? 5.0f : 3.5f;
     const float help_height = remapping ? 0.0f : ImGui::GetTextLineHeightWithSpacing() * lines + 16.0f;
     const float body_height = remapping ? 0.0f : -(help_height + style.ItemSpacing.y);
     v->pointed = v->focused = nullptr;

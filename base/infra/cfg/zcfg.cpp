@@ -5,6 +5,7 @@
 
 #include <tomlc17.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <cmath>
@@ -135,9 +136,11 @@ void write_comment(FILE *f, const std::string &text) {
     const size_t width = 94;
     size_t at = 0;
     while (at < text.size()) {
+        /* A line break of the text ends a comment line; a long line wraps at a space. */
+        const size_t line_end = std::min(text.find('\n', at), text.size());
         size_t end = at + width;
-        if (end >= text.size()) {
-            end = text.size();
+        if (end >= line_end) {
+            end = line_end;
         } else {
             size_t space = text.rfind(' ', end);
             if (space != std::string::npos && space > at)
@@ -145,6 +148,8 @@ void write_comment(FILE *f, const std::string &text) {
         }
         std::fprintf(f, "# %s\n", text.substr(at, end - at).c_str());
         at = end;
+        if (at < text.size() && text[at] == '\n')
+            at++;
         while (at < text.size() && text[at] == ' ')
             at++;
     }
