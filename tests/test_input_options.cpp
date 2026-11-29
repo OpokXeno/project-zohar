@@ -508,7 +508,7 @@ int main(int argc, char **argv) {
         input_register_options(r3, nullptr, &p);
         InputRuntime *prt = input_start(&p, log);
         CHECK_TEXT(program_sources_format(input_program_sources(prt, "overlay")), "key:F1");
-        CHECK_TEXT(program_sources_format(input_program_sources(prt, "settings")), "key:F2 pad:guide");
+        CHECK_TEXT(program_sources_format(input_program_sources(prt, "settings")), "key:Escape pad:guide");
         ZTEST_CHECK(input_program_sources(prt, "next_profile").empty());
         ZTEST_CHECK_EQ(input_program_bind(prt, "nothing", source(ZI_SOURCE_KEY, 1), false), Z_ERROR_NOT_FOUND);
         /* A capture for a program control takes any device, and a source that the game uses asks first. */
@@ -524,14 +524,14 @@ int main(int argc, char **argv) {
         event(ZP_EVENT_KEY_UP, KEY_Z);
         /* A source that another program control has: swapped, the other takes what this one had. */
         ZTEST_CHECK_EQ(input_capture_begin_program(prt, "overlay", true, 0), Z_OK);
-        event(ZP_EVENT_KEY_DOWN, 59); /* F2 */
+        event(ZP_EVENT_KEY_DOWN, 68); /* F11 */
         ZTEST_CHECK_EQ(input_capture_update(prt, 5), ZI_CAPTURE_DONE);
         ZTEST_CHECK(input_pending(prt, &pending) && pending.others.size() == 1 && pending.others[0].program &&
-                    pending.others[0].id == "settings");
+                    pending.others[0].id == "window_mode");
         ZTEST_CHECK_EQ(input_resolve(prt, INPUT_SWAP), Z_OK);
-        event(ZP_EVENT_KEY_UP, 59);
-        CHECK_TEXT(program_sources_format(input_program_sources(prt, "overlay")), "key:F2");
-        CHECK_TEXT(program_sources_format(input_program_sources(prt, "settings")), "pad:guide key:F1");
+        event(ZP_EVENT_KEY_UP, 68);
+        CHECK_TEXT(program_sources_format(input_program_sources(prt, "overlay")), "key:F11");
+        CHECK_TEXT(program_sources_format(input_program_sources(prt, "window_mode")), "key:F1");
         ZTEST_CHECK_EQ(input_program_reset_all(prt), Z_OK);
         CHECK_TEXT(program_sources_format(input_program_sources(prt, "overlay")), "key:F1");
         /* A game control that takes a program control's key: asked, and swapped with the program control. */

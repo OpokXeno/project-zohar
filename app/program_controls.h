@@ -40,7 +40,7 @@ enum {
 
 struct ProgramControlDef {
     const char *name;     /* the settings key's last part and the end of the interface strings' keys */
-    const char *defaults; /* sources: "key:F1" or "key:F2 pad:guide", "" for none */
+    const char *defaults; /* sources: "key:F1" or "key:Escape pad:guide", "" for none */
     int flags;            /* PROGRAM_CONTROL_ */
 };
 

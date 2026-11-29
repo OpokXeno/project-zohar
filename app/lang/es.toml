@@ -182,7 +182,7 @@
 
 # ---- Los ajustes y la página de ajustes durante el juego ----
 "settings.page.title" = "Ajustes"
-"settings.page.hint" = "F2 o el botón central (guía) de un mando cierra esta página. El juego sigue en marcha."
+"settings.page.hint" = "Escape o el botón central (guía) de un mando cierra esta página. El juego sigue en marcha."
 "settings.search" = "Buscar en los ajustes"
 "settings.help.hint" = "Señala un ajuste para leer qué hace. Cada cambio se guarda en el acto."
 "settings.section.window" = "Ventana"

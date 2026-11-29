@@ -707,6 +707,10 @@ bool control_settings(void *user, bool down) {
     Session *s = static_cast<Session *>(user);
     if (!down || !s->overlay)
         return false;
+    /* A text field of the panels being typed in keeps its key (Escape clears it there): the page
+     * opens once the field lets go. */
+    if (!zdbg_overlay_page_open(s->overlay) && zdbg_overlay_takes_input(s->overlay))
+        return false;
     toggle_settings_page(s);
     return true;
 }

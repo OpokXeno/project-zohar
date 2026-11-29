@@ -141,7 +141,7 @@ A few keys belong to the program, not to the game. They can be changed in the Pr
 
 | Key | What it does |
 | --- | --- |
-| F2, or a gamepad's guide button | Opens and closes the settings page over the game |
+| Escape, or a gamepad's guide button | Opens and closes the settings page over the game |
 | F11 | Switches the window between windowed, borderless and exclusive full screen |
 | F1 | Shows and hides the debug panels |
 | Tab, or a gamepad's share button or touchpad click | Fast forward, while held ([Running the program](running.md#fast-forward-and-battle-speed)) |

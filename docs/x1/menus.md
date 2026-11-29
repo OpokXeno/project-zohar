@@ -67,7 +67,7 @@ The menus behave as on the console. The changes are in how they reach the machin
 
 ## Settings and game arguments
 
-The game menus read none of the module's settings. The options they edit (sound output, vibration, cursor memory, radar, screen position) are fields of the save block, where the game keeps them, and travel with each save. The program's own settings page, opened with F2, is part of the program, not of the game: see [Running the program](../guide/running.md).
+The game menus read none of the module's settings. The options they edit (sound output, vibration, cursor memory, radar, screen position) are fields of the save block, where the game keeps them, and travel with each save. The program's own settings page, opened with Escape, is part of the program, not of the game: see [Running the program](../guide/running.md).
 
 Two things of the game module do touch menus:
 

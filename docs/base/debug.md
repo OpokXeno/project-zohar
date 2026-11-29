@@ -46,7 +46,7 @@ The debug panels are worked with the mouse. Their keyboard and gamepad navigatio
 
 The overlay object hosts more than the debug panels:
 
-- A **page** (`zdbg_overlay_set_page`), one window at the centre opened and closed apart from the panels: the in-game settings page that F2 opens. The menu bar of the panels gets an entry that opens it.
+- A **page** (`zdbg_overlay_set_page`), one window at the centre opened and closed apart from the panels: the in-game settings page that Escape opens. The menu bar of the panels gets an entry that opens it.
 - A **single panel** (`zdbg_overlay_set_single_panel`) that fills the window without a menu bar. The launcher draws its whole interface this way.
 - A **status line** (`zdbg_overlay_set_status`) at the top right, shown even while the panels are hidden, for a sign that the program runs in an unusual way, such as "Paused".
 - The **notice and mark** of the problems hub, drawn over the picture also while the panels are hidden (`zdbg_overlay_set_marks`, see [Problems, detectors, stand-ins and the run report](problems-and-reports.md)).

@@ -12,10 +12,10 @@
 
 namespace {
 
-/* The sources are the platform's: F1, F2, F5 to F9, F11 by scancode name. See the header for how to add one. */
+/* The sources are the platform's: F1, Escape, F5 to F9, F11 by scancode name. See the header for how to add one. */
 const ProgramControlDef kProgramControls[] = {
     {"overlay", "key:F1", PROGRAM_CONTROL_ALWAYS},
-    {"settings", "key:F2 pad:guide", PROGRAM_CONTROL_ALWAYS | PROGRAM_CONTROL_YIELDS},
+    {"settings", "key:Escape pad:guide", PROGRAM_CONTROL_ALWAYS | PROGRAM_CONTROL_YIELDS},
     {"window_mode", "key:F11", PROGRAM_CONTROL_ALWAYS},
     /* The speed keys of the tester tools: they act only while those are on. */
     {"pause", "key:F5", PROGRAM_CONTROL_ALWAYS},

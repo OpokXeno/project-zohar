@@ -477,7 +477,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Settings file**: `settings.toml` in the user's config folder, written at once after every change. Every described option is listed with its description, and an option at its default is written as a comment. See [Settings](base/settings.md#the-settings-file).
 
-**Settings page**: The settings shown over a running game, opened and closed with F2 or a gamepad's guide button. The game keeps running behind it with its pads at rest. See [Running the program](guide/running.md#the-settings-page).
+**Settings page**: The settings shown over a running game, opened and closed with Escape or a gamepad's guide button. The game keeps running behind it with its pads at rest. See [Running the program](guide/running.md#the-settings-page).
 
 **Settlement screen**: In Episode I, the screen at the end of a won battle that shows the results, raises levels and lists new skills, ethers and items. See [Menus](x1/menus.md#the-other-screens).
 

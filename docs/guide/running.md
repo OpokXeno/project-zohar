@@ -165,7 +165,7 @@ The program writes the file as soon as a setting changes, from the launcher, the
 
 ### The settings page
 
-In a game, F2 or a gamepad's guide button opens the settings page over the picture. It is the same view as the launcher's Settings page. The settings are placed in eight categories, by what a player looks for rather than by the first word of their keys, which the settings file keeps:
+In a game, Escape or a gamepad's guide button opens the settings page over the picture. It is the same view as the launcher's Settings page. The settings are placed in eight categories, by what a player looks for rather than by the first word of their keys, which the settings file keeps:
 
 | Category | What it holds |
 | --- | --- |
@@ -399,7 +399,7 @@ A bindings value is a list of `ACTION=SOURCE SOURCE` entries joined by `; `. A k
 
 ### The remapping screen
 
-The Controls category of the launcher and of the settings page (F2 in a game) names the control profile in effect, keeps the Control profiles section and the pads and their gamepads under a fold, Profiles and gamepads, and then shows the bindings: a tab per device profile and the program controls, with each control's sources and their conflicts.
+The Controls category of the launcher and of the settings page (Escape in a game) names the control profile in effect, keeps the Control profiles section and the pads and their gamepads under a fold, Profiles and gamepads, and then shows the bindings: a tab per device profile and the program controls, with each control's sources and their conflicts.
 
 - **Managing profiles.** New, Copy, Rename and Delete work on the player's profiles, and Restore Default puts the default profile back as the program made it. The default profile cannot be deleted or renamed. A combo chooses the profile for all games, and one row per game chooses that game's profile, which is "as for all games" until it is set. The running game's row is marked. A separate combo, Profile being edited, chooses what the bindings below belong to and does not switch any game. Choosing a profile for a game applies at once, in play too.
 - **The next profile key.** The program control Next control profile is unbound by default. When it is bound, it switches the running game to the next profile and shows "Control profile: NAME" over the picture.
@@ -461,7 +461,7 @@ These keys belong to the program in a session. The game never sees them. They ar
 | Key | What it does |
 | --- | --- |
 | F1 | Shows and hides the debug panels |
-| F2, or a gamepad's guide button | Opens and closes the settings page. The guide button goes to the game instead when the profile in effect binds it |
+| Escape, or a gamepad's guide button | Opens and closes the settings page. The guide button goes to the game instead when the profile in effect binds it |
 | F5 | Pauses and resumes the game, while the tester tools are on |
 | F6 | Runs one frame while paused, while the tester tools are on |
 | F7, F8 | Slows the game down and speeds it up, while the tester tools are on |

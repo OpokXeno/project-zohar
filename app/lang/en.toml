@@ -183,7 +183,7 @@
 
 # ---- The settings and the settings page during the game ----
 "settings.page.title" = "Settings"
-"settings.page.hint" = "F2 or a gamepad's guide button closes this page. The game goes on running."
+"settings.page.hint" = "Escape or a gamepad's guide button closes this page. The game goes on running."
 "settings.search" = "Search the settings"
 "settings.help.hint" = "Point at a setting to read what it does. Every change is saved at once."
 "settings.section.window" = "Window"
