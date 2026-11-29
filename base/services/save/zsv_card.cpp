@@ -747,7 +747,10 @@ ZsvCardTime time_of(const fs::path &path) {
     auto stamp = fs::last_write_time(path, ec);
     if (ec)
         return zsv_card_time_from_unix(0);
-    auto system = std::chrono::file_clock::to_sys(stamp);
+    /* The file clock's distance from now, on the system clock: the libraries of the systems
+     * differ in the conversions they have between the two clocks. */
+    auto system = std::chrono::system_clock::now() + std::chrono::duration_cast<std::chrono::system_clock::duration>(
+                                                         stamp - fs::file_time_type::clock::now());
     auto seconds = std::chrono::duration_cast<std::chrono::seconds>(system.time_since_epoch()).count();
     return zsv_card_time_from_unix(seconds > 0 ? static_cast<uint64_t>(seconds) : 0);
 }
