@@ -11,6 +11,7 @@
  * from the pixel table of the original upload.
  */
 #include "common.h"
+#include "x1_release.h"
 #include "shared.h"
 #include "main/xgl_2.h"
 #include "main/xgl_render.h"
@@ -383,6 +384,8 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
         state.texture.kind = ZR_TEXTURE_IMAGE;
         state.texture.image = labels;
         zr_2d_set_state(frame, &state);
+        const int japanese = x1_release_is_japanese();
+
         for (m = 0; 4 > m; m++) {
             int sel;
             int w9;
@@ -390,9 +393,11 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
             int w8;
             int w6;
 
-            w9 = 166;
+            /* The Japanese release's label picture holds narrower labels: they are drawn at its own
+             * places and widths. */
+            w9 = japanese ? 196 : 166;
             w8 = 288 + m * 18;
-            w3 = 180;
+            w3 = japanese ? 120 : 180;
             w6 = 18;
             sel = m;
             if (m == TITLE_CHOICE_HDD_INSTALL) {
@@ -402,8 +407,8 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
                     sel = 3;
             }
             if (flag != m) {
-                w9 = 186;
-                w3 = 140;
+                w9 = japanese ? 216 : 186;
+                w3 = japanese ? 80 : 140;
                 w8 = 291 + m * 18;
                 w6 = 12;
             }
