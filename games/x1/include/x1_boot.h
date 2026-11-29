@@ -86,7 +86,11 @@ int x1_boot_scene_event_id(const char *text);
  * without the button. The main menu then enters its U.M.N. level at once, where the top
  * menu's U.M.N. command leads (MainMenu, UmnInterface, then UmnMain of overlay 2), and leaves
  * the menu when the terminal is closed, back to the field. The top menu's own lock of the
- * command (in the prologue and until the friend flag is set) is passed over. */
+ * command (in the prologue and until the friend flag is set) is passed over.
+ *
+ * terminal=database does the same and also offers the database in the terminal's top menu, with
+ * its cursor there, and shows every entry of the database as read, whatever the game state:
+ * a way to reach the database and all its pages in an automated run. */
 
 /* The minigame the program was asked to start with --game-arg minigame=N (12 the shooting
  * game, 13 the card game, 14 the minigame of overlay 11), once, or 0. */
@@ -130,6 +134,8 @@ void x1_boot_terminal_set_running(int running);
 /* True while the main menu runs for the terminal entry: it then starts on its U.M.N. level and
  * quits when the terminal returns. */
 int x1_boot_terminal_running(void);
+/* True when terminal=database was given. */
+int x1_boot_terminal_database(void);
 
 /* ---- A session that starts a battle ----
  *

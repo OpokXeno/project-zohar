@@ -4,6 +4,8 @@
  * browser of the database.
  */
 #include "common.h"
+#include "x1_boot.h"
+#include "x1_release.h"
 #include "main/step_loop.h"
 #include "shared.h"
 #include "main/e_battle_win_open.h"
@@ -128,6 +130,7 @@ extern const char x1_tyaUmlDbHeaderPath[24];
 extern const char x1_tyaUmlIndexBarHeaderText[16];
 static const char *idx_7;
 static char msg_8[5];
+static const char tyaUmlIndexLetterStyle[3];
 
 static void tyaUmlDispType3(TyaUmlDispParam *parameter);
 static void tyaUmlDispType3Sub0(FontDrawCursor *x1_cursor, void *argument);
@@ -702,7 +705,8 @@ static u8 *find_text(TyaUmlTextRecord *record, int id) {
         if (id == record->id) {
             u8 *text = record->text;
 
-            if (x1_xglFlagsGet(record->flag, 1) == 0)
+            /* PORT: terminal=database shows every entry (x1_boot.h). */
+            if (x1_xglFlagsGet(record->flag, 1) == 0 && !x1_boot_terminal_database())
                 text = 0;
             return text;
         }
@@ -920,6 +924,12 @@ static void disp_index(TyaUmlDatabase *database, int suffix) {
             x1_xglFontPrintDirectOT(ot, x1_text(X1_TEXT_OV02_TYA_UML_INDEX_HIGHLIGHT_TEXT));
         else
             x1_xglFontPrintDirectOT(ot, x1_text(X1_TEXT_OV02_TYA_UML_INDEX_NORMAL_TEXT));
+        /* PORT: with the Japanese release's data, the entries of the list before the bar leave the
+         * font in its own style, where the North American entries leave it proportional with wide
+         * letters, which is how the North American bar shows its letters. The bar sets that style
+         * itself then (releases.md). */
+        if (x1_release_is_japanese())
+            x1_xglFontPrintDirectOT(ot, tyaUmlIndexLetterStyle);
         x1_xglFontPrintDirectOT(ot, idx_7 + i * 2);
         if (suffix != 0) {
             msg_8[2] = suffix >> 8;
@@ -1214,6 +1224,9 @@ static char name_0[18] = "data\\umn\\0000.uml";
 static const char *idx_7 = X1_TEXT_CELL(X1_TEXT_OV02_UML_INDEX_LETTERS);
 
 static char msg_8[5] = "\010\210";
+
+/* Text: {style 3}: proportional glyphs and wide letters. */
+static const char tyaUmlIndexLetterStyle[3] = "\031\003";
 
 unsigned char x1_UmnMailData[256] = {0};
 

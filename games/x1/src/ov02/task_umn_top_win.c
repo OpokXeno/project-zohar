@@ -2,6 +2,7 @@
  * OV02 original TU 7: UmnTopMenu, its window task and the manzai window records.
  */
 #include "common.h"
+#include "x1_boot.h"
 #include "main/step_loop.h"
 #include "main/e_message.h"
 #include "main/e_number_main.h"
@@ -485,6 +486,12 @@ void x1_UmnTopMenu(void) {
             *slot-- = 0;
         }
         pad = save->plugin_unlock_flags;
+        /* PORT: terminal=database offers the database (x1_boot.h). */
+        if (x1_boot_terminal_database()) {
+            pad |= UMN_TOP_UNLOCK_DATA_BASE;
+            if (x1_UmnWork.menu_selected == 0)
+                x1_UmnWork.menu_selected = 2;
+        }
         i = UMN_TOP_OPTION_COUNT;
         if (pad & UMN_TOP_UNLOCK_SIMULATION) {
             x1_UmnWork.option_ids[0] = UMN_MODE_SIMULATION;

@@ -176,6 +176,7 @@ static unsigned int session_ends;
 
 static int terminal_asked;
 static int terminal_running;
+static int terminal_database;
 static int scene_given;
 
 /* ---- A session that starts a minigame (Runtime.minigameExec) ---- */
@@ -435,8 +436,12 @@ void x1_boot_read_arguments(int argc, const char *const *argv) {
         } else if (strncmp(arg, "terminal=", 9) == 0) {
             if (strcmp(arg + 9, "1") == 0) {
                 terminal_asked = 1;
+            } else if (strcmp(arg + 9, "database") == 0) {
+                terminal_asked = 1;
+                terminal_database = 1;
             } else if (strcmp(arg + 9, "0") != 0) {
-                zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not terminal=1, ignored", arg);
+                zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not terminal=1 or terminal=database, ignored",
+                           arg);
             }
         } else if (strncmp(arg, "debug=", 6) == 0) {
             if (strcmp(arg + 6, "1") == 0 || strcmp(arg + 6, "0") == 0) {
@@ -512,6 +517,10 @@ void x1_boot_terminal_set_running(int running) {
 
 int x1_boot_terminal_running(void) {
     return terminal_running;
+}
+
+int x1_boot_terminal_database(void) {
+    return terminal_database;
 }
 
 void x1_boot_note_session_end(void) {

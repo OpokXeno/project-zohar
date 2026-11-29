@@ -16,6 +16,7 @@ Game arguments are given to the program as `--game-arg KEY=VALUE`, as many times
 | `battle=THINK.SET[,KEY=VALUE...]` | Starts in a field place, then starts a battle definition |
 | `effect=LIST[,KEY=VALUE...]` | With `battle=`: plays battle effects or techniques inside that battle |
 | `terminal=1` | Starts in a field place, then opens the U.M.N. terminal |
+| `terminal=database` | As `terminal=1`, with the database offered in the terminal's top menu and its cursor there, and every entry of the database shown as read |
 | `minigame=12`, `13` or `14` | Starts a minigame in place of the logos and the title |
 | `test=NAME` or `test=INDEX` | Runs a developer test program in place of the first title screen |
 | `sound=SPEC` | Plays one sound alone in place of the logos and the title |
