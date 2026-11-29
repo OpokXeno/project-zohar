@@ -782,6 +782,7 @@ struct Scene {
     zr_vstage::Context *card_context = nullptr;
     std::vector<uint32_t> card_item_records;
     uint64_t sequence = 0;
+    uint64_t logic = 0; /* the logic frames counted when the frame began (zrt_clock_frame_count) */
 };
 
 /* The items of the newest complete frame, for the inspector, and the scenes of freed frames,
@@ -903,6 +904,7 @@ Scene *scene_of(ZrFrame *f) {
         scene->card_serial = 0;
         scene->card_context = card;
         scene->sequence = frame_sequence.fetch_add(1) + 1;
+        scene->logic = zrt_clock_frame_count();
         zr_frame_set_scene_slot(f, scene, destroy_scene);
     }
     return scene;
@@ -3201,6 +3203,10 @@ ZrGpuTextureLevels levels_for_run(const Scene &scene, const ZrDrawItem &item, Zr
 struct PreparedItem {
     std::vector<uint8_t> inputs;
     uint64_t used = 0; /* the frame (Scene.sequence) that took it last */
+    /* The logic frames (Scene.logic) it was prepared in and taken last in, and whether it was taken
+     * in a logic frame after the one it was prepared in. */
+    uint64_t made_logic = 0, used_logic = 0;
+    bool taken = false;
     bool skip = false; /* the item is not drawn */
     /* The stage's input of the item before its picture's values and its runs. */
     StageInput in = {};
@@ -3222,7 +3228,52 @@ const size_t kPreparedPerBlock = 16;
 
 struct PreparedModel {
     std::vector<PreparedBlock> blocks;
+    size_t place = 0; /* its index in prepared_models */
 };
+
+/* The models with set-ups, for the sweep (sweep_prepared). Of the thread that builds frames, as the
+ * models are. */
+std::vector<PreparedModel *> prepared_models;
+uint64_t prepared_swept = 0; /* the logic frame of the last sweep */
+/* The ages are counted in logic frames (zrt_clock_frame_count), so that they last the same at every
+ * frame rate. A set-up not taken for kPreparedAge logic frames is freed: an item that comes back
+ * after so long is prepared again. The kept ones of a model no longer drawn, of a place or a battle
+ * left, would otherwise hold their memory until the model is closed. The sweep runs once every
+ * kPreparedSweepEvery logic frames. */
+const uint64_t kPreparedAge = 60;
+const uint64_t kPreparedSweepEvery = 8;
+/* A block with kPreparedFew set-ups or more gives the place of one that was never taken in a logic
+ * frame after the one it was prepared in, and was prepared kPreparedUntakenAge logic frames ago or
+ * more, to a new one before it takes a new place: the block of an item whose inputs change with
+ * every logic frame (a colour or a fade that moves) keeps a few set-ups and not kPreparedPerBlock.
+ * Items that come back every few logic frames (an animation of a few steps) are taken again before. */
+const size_t kPreparedFew = 4;
+const uint64_t kPreparedUntakenAge = 4;
+
+void forget_prepared(PreparedModel *prepared) {
+    PreparedModel *last = prepared_models.back();
+    prepared_models[prepared->place] = last;
+    last->place = prepared->place;
+    prepared_models.pop_back();
+    delete prepared;
+}
+
+/* Frees the set-ups of every model not taken for kPreparedAge logic frames. */
+void sweep_prepared(uint64_t logic) {
+    if (logic < prepared_swept + kPreparedSweepEvery)
+        return;
+    prepared_swept = logic;
+    for (PreparedModel *model : prepared_models)
+        for (PreparedBlock &block : model->blocks) {
+            std::vector<std::unique_ptr<PreparedItem>> &items = block.items;
+            const size_t before = items.size();
+            std::erase_if(items, [&](const std::unique_ptr<PreparedItem> &p) {
+                return p->used_logic + kPreparedAge < logic;
+            });
+            if (items.empty() && before)
+                items.shrink_to_fit();
+        }
+}
 
 /* Appends the bytes of the inputs to a set-up's record of them. */
 struct InputWriter {
@@ -3834,12 +3885,17 @@ void prepare_check(const Scene &scene, const ZrDrawItem &item, const PreparedIte
                    item.model->blocks[item.block].info.name, item.model->info.name);
 }
 
-/* The set-up of an item: the block's kept one when its inputs are the same bytes, else one
- * prepared now in the place of the one taken longest ago. */
+/* The set-up of an item: the block's kept one when its inputs are the same bytes, else one prepared
+ * now in the place of one never taken again (kPreparedFew), or of the one taken longest ago when the
+ * block holds kPreparedPerBlock. */
 const PreparedItem &prepared_item(Scene &scene, const ZrDrawItem &item) {
     ZrModel *model = item.model;
-    if (!model->prepared)
+    sweep_prepared(scene.logic);
+    if (!model->prepared) {
         model->prepared = new PreparedModel();
+        model->prepared->place = prepared_models.size();
+        prepared_models.push_back(model->prepared);
+    }
     std::vector<PreparedBlock> &blocks = model->prepared->blocks;
     if (blocks.size() != model->blocks.size())
         blocks.resize(model->blocks.size());
@@ -3853,14 +3909,22 @@ const PreparedItem &prepared_item(Scene &scene, const ZrDrawItem &item) {
         if (k > 0)
             std::swap(items[0], items[k]);
         items[0]->used = scene.sequence;
+        items[0]->used_logic = scene.logic;
+        if (scene.logic != items[0]->made_logic)
+            items[0]->taken = true;
         if (prepare_check_on())
             prepare_check(scene, item, *items[0]);
         return *items[0];
     }
     size_t slot = items.size();
-    if (slot < kPreparedPerBlock) {
+    if (items.size() >= kPreparedFew)
+        for (size_t k = 0; k < items.size(); k++)
+            if (!items[k]->taken && items[k]->made_logic + kPreparedUntakenAge <= scene.logic &&
+                (slot == items.size() || items[k]->used < items[slot]->used))
+                slot = k;
+    if (slot == items.size() && slot < kPreparedPerBlock) {
         items.push_back(std::make_unique<PreparedItem>());
-    } else {
+    } else if (slot == items.size()) {
         slot = 0;
         for (size_t k = 1; k < items.size(); k++)
             if (items[k]->used < items[slot]->used)
@@ -3871,6 +3935,8 @@ const PreparedItem &prepared_item(Scene &scene, const ZrDrawItem &item) {
     InputWriter writer{p.inputs};
     prepare_inputs(scene, item, writer);
     p.used = scene.sequence;
+    p.made_logic = p.used_logic = scene.logic;
+    p.taken = false;
     prepare_item(scene, item, p);
     std::swap(items[0], items[slot]);
     scene.stats.items_prepared++;
@@ -4634,7 +4700,8 @@ void zr_model_close(ZrModel *model) {
             if (cb.state == 1)
                 zr_vstage::arena_free(vc, cb.offset, cb.words, submitted);
     }
-    delete model->prepared;
+    if (model->prepared)
+        forget_prepared(model->prepared);
     model->bytes.release();
     delete model;
 }
