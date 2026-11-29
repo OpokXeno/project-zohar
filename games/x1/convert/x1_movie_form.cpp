@@ -68,11 +68,17 @@ bool decode_sound(ZfsSystem *files, const char *path, std::vector<int16_t> &samp
     }
     zv_pss_close(movie);
     /* Pieces of 1024 bytes of the left channel, then of the right; a last pair cut short gives
-     * what both of its halves hold. */
+     * the whole blocks that both of its halves hold. Its right half starts a whole piece after the
+     * left one, so its blocks are those that lie inside the stream there: past the stream's end
+     * there is nothing to read. */
     int32_t history[2][2] = {};
     int16_t block[ZA_BLOCK_SAMPLES];
     for (size_t pair = 0; pair + 2 * ZA_BLOCK_BYTES <= body.size(); pair += 2 * kInterleave) {
-        const size_t half = std::min<size_t>(kInterleave, (body.size() - pair) / 2) / ZA_BLOCK_BYTES * ZA_BLOCK_BYTES;
+        const size_t left = std::min<size_t>(kInterleave, body.size() - pair);
+        const size_t right = body.size() > pair + kInterleave ? std::min<size_t>(kInterleave, body.size() - pair - kInterleave) : 0;
+        const size_t half = std::min(left, right) / ZA_BLOCK_BYTES * ZA_BLOCK_BYTES;
+        if (half == 0)
+            break;
         const size_t first = samples.size();
         samples.resize(first + half / ZA_BLOCK_BYTES * ZA_BLOCK_SAMPLES * 2);
         for (int channel = 0; channel < 2; channel++) {
