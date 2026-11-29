@@ -2,6 +2,7 @@
 #define INCLUDE_MAIN_GIFSTATE_H
 
 #include "shared.h"
+#include "main/gr_screen.h"
 
 /* Types and functions of src/main/gifState.c that other files use. */
 
@@ -81,8 +82,8 @@ typedef void (*GifEffectDraw)(struct XglPacket *packet);
 
 /* The mode hook, the word at +0x4C of sRender (0x645820, xgl_render data; gifStateEffectHook is the one at
  * +0x60): gifStateSetMode sets it, gifStateClearModeHook clears it. It is the member gif_mode_callback of
- * x2_sRender (gr_screen.h); gifState.c uses that member. */
-extern GifEffectDraw gifStateModeHook;
+ * x2_sRender (gr_screen.h). */
+#define gifStateModeHook (x2_sRender.gif_mode_callback)
 
 void x2_gifStateClearDepthAndFlip(void);
 void x2_gifStateSetDepth(int value);

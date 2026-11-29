@@ -3,9 +3,14 @@
 #include "main/gs_make_frame.h"
 
 #include "main/xgl_2.h"
-extern u16 sRenderDisplayBase;
-extern u16 sRenderFrameBase;
-extern u16 sRenderFlipBase;
+#include "main/gr_screen.h"
+
+/* The picture buffers of the render state (as nml_model_set.c reads them). */
+#define sRenderDisplayBase x2_sRender.display_buffer_base
+#define sRenderFrameBase x2_sRender.vram.work_buffer_base
+/* The draw page has no member of x2_sRender named for it yet: x2_pending.c holds it. */
+extern u16 x2_sRenderFlipBase;
+#define sRenderFlipBase x2_sRenderFlipBase
 
 /* GS FRAME register value of a 512-pixel-wide (FBW 8) frame page: buffer 0 the display page (sRenderDisplayBase), 1 the
    draw page (sRenderFlipBase), 2 the work page (sRenderFrameBase); flag is not read. */

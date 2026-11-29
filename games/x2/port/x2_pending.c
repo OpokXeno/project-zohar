@@ -58,6 +58,63 @@
 
 /* ---- main/undulate.c: the collision object of an actor ---- */
 
+/* ---- The test windows and tools of the debug menus (main/test_128.c, main/test_129.c) ----
+ * The window library of the development menus and the event tool are not ported. Their callers
+ * stay in code no shipped path reaches: the other systems' linkers drop it unreferenced, the one
+ * of Windows resolves every reference first. */
+
+struct WindowCreateParam;
+struct HeapWindowInfo;
+struct HeapWindowRow;
+
+X2_PENDING int testWindowCreate(struct WindowCreateParam *pParam, int parentWindow) {
+    ZDBG_STAND_IN();
+    return -1;
+}
+X2_PENDING int testWindowFindByName(int parentWindow, const char *pName) {
+    ZDBG_STAND_IN();
+    return -1;
+}
+X2_PENDING void testWindowShow(int window) {
+    ZDBG_STAND_IN();
+}
+X2_PENDING void *testWindowGetUserData(int window) {
+    ZDBG_STAND_IN();
+    return 0;
+}
+X2_PENDING void testWindowGetInfo(int window, struct HeapWindowInfo *pInfo) {
+    ZDBG_STAND_IN();
+}
+X2_PENDING void testWindowDrawLine(int window, int x0, int y0, int x1, int y1, u32 color) {
+    ZDBG_STAND_IN();
+}
+X2_PENDING void testWindowAddRow(int window, struct HeapWindowRow *pRow) {
+    ZDBG_STAND_IN();
+}
+X2_PENDING void testWindowClearRows(void) {
+    ZDBG_STAND_IN();
+}
+X2_PENDING void testWindowSetColumnTable(int window, void *table) {
+    ZDBG_STAND_IN();
+}
+X2_PENDING void testWindowSetRefreshCallback(int window, void (*pCallback)(int)) {
+    ZDBG_STAND_IN();
+}
+X2_PENDING void testWindowSetText(const char *pText, int window) {
+    ZDBG_STAND_IN();
+}
+X2_PENDING void testOverlayMenuOpen(int a, int b, int c, int d, int e) {
+    ZDBG_STAND_IN();
+}
+X2_PENDING void testCfEventToolRun(void) {
+    ZDBG_STAND_IN();
+    zlog_write(zlog_channel("x2"), ZLOG_WARN, "the event tool of the test menu is not present in this build");
+}
+
+/* The draw page of the render state for gsMakeFrame (main/gs_make_frame.c), until its member of
+ * x2_sRender is named. */
+X2_PENDING u16 x2_sRenderFlipBase;
+
 /* ---- main/TiWater.c ---- */
 
 /* ---- main/face_point.c: the culling volumes of a map. There are none until it is ported. ---- */

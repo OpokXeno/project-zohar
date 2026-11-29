@@ -26,9 +26,6 @@
 #include "zohar/zdbg_freecam.h"
 #include "zohar/zstep.h"
 
-/* The mode hook of gifState.h is slot 10 of the final packet callbacks of x2_sRender (+0x4C in the original). */
-#undef gifStateModeHook
-#define gifStateModeHook (x2_sRender.gif_mode_callback)
 
 void x2_gifStateSetupContext(XglPacket *packet, signed char alphaFix);
 extern int x2_gifStateOriginX;
