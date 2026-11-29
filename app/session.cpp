@@ -7,6 +7,7 @@
 #include "detector_wiring.h"
 #include "display.h"
 #include "float_trap.h"
+#include "heap_trim.h"
 #include "input_options.h"
 #include "mods.h"
 #include "texture_dump.h"
@@ -1262,7 +1263,9 @@ int app_run_session(const AppArgs &args) {
         zreport_start(run.report_path, s.render);
     if (args.float_trap && float_trap_start())
         float_trap_report();
+    HeapTrim *heap_trim = heap_trim_start(s.log);
     int reason = game->run(&run);
+    heap_trim_stop(heap_trim);
     detectors_end();
     if (run.report_path)
         zreport_write(reason);
