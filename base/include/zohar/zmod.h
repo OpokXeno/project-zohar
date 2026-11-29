@@ -137,6 +137,16 @@ void zmod_text_format(const ZmodTextRow *row, void (*out)(void *user, const char
 
 /* Whether a key is a data table (tables\...\<name>.csv). */
 bool zmod_is_data_table(const char *key);
+/* Whether a column of a data table is information only, which a mod's cell never changes: its
+ * name stands in square brackets ("[name]", the name of a record the game takes from its text
+ * tables). */
+bool zmod_table_column_is_info(const char *column);
+/* The value of a cell without the name a game writes beside a reference to another record: a
+ * cell "12 (Med Kit)" is the value "12". A cell of another form is its own value. */
+void zmod_table_cell_value(const char *cell, char *value, size_t size);
+/* Whether a mod's cell gives the value the game's cell holds: the same text, or the same value of
+ * a reference ("12", or "12 (Medkit)", where the game writes "12 (Med Kit)"). */
+bool zmod_table_cells_equal(const char *mod, const char *game);
 /* Reads a data table: header is called once with the names of the columns, row once for each row
  * after it, with its cells (as many as the columns) and the line it starts on, the strings valid
  * during the call. A byte order mark at the start is skipped, records may end with CRLF or LF, a

@@ -94,26 +94,35 @@ Rules for text:
 The numbers and names the game keeps in its data files are in `tables/`: one CSV file per kind of record, a row per record and a column per field. Each game's tables, their files and what every column means are in [Data tables of Episode I](../x1/data-tables.md) and [Data tables of Episode II](../x2/tables.md). An extracted table looks like this:
 
 ```text
-id,price,flags,u16_06,u16_08,u16_0a,u16_0c,u16_0e,u16_10,u16_12
-1,20,0x2000|0x4000|0x8000,0,964,1,1,0,2150,0
-2,60,0x2000|0x4000|0x8000,0,964,3,1,0,2151,0
+id,[name],price,flags,unused_06,target,use,power,clear_group,effects,value,sound,unused_12
+1,Med Kit,20,usable_in_menu|0x2000|0x4000,0,not_agws|own_side|other_side,double_use|0x02,1,all,recover_hp,0,2150,0
+2,Med Kit S,60,usable_in_menu|0x2000|0x4000,0,not_agws|own_side|other_side,double_use|0x02,3,all,recover_hp,0,2151,0
 ```
 
-Change the cells you want and leave the rest. To make the first item cost 777 and an enemy weaker, the mod needs only these two files, written by `zmod diff` or by hand with the columns they change:
+`[name]` and the other columns in square brackets are there to tell the rows apart: the program never reads them. A number that refers to another record shows that record's name beside it, as in a shop's list:
 
 ```text
-tables/battle/items.csv          tables/battle/units.csv
-id,price                         id,max_hp
-1,777                            34,90
+id,slot_01,slot_02,slot_03,slot_04,slot_05
+1:items,1 (Med Kit),5 (Ether Pack),16 (Escape Pack),36 (Bio Sphere),10 (Revive)
+```
+
+Change the cells you want and leave the rest. To make the Med Kit cost 777 and unsellable, sell the Med Kit S in the first shop and make an enemy weaker, the mod needs only these files, written by `zmod diff` or by hand with the columns they change:
+
+```text
+tables/battle/items.csv                      tables/shops/goods.csv     tables/battle/units.csv
+id,[name],price,flags                        id,slot_03                 id,max_hp
+1,Med Kit,777,usable_in_menu|cannot_sell     1:items,2                  34,90
 ```
 
 Rules for tables:
 
 - `id` names the record; keep it. A row or a column the game does not have is refused with the table, the line and the column.
+- A column in square brackets is information: editing it does nothing. Names are changed in the text tables (`text/battle.csv` for the names of items, weapons, techniques and enemies), and the tables show the new names at the next extraction.
+- A reference may be written with or without the name beside it: `2`, `2 (Med Kit S)` and `2 (anything)` are the same value.
 - A number stays in its range: the game refuses a value its field cannot hold or its code does not take (a level of 0 or 100, a technique past the last one), with the range it takes.
-- Flags are the names of the bits that are set, joined by `|` (`takes_ammo`, `character_1|character_3`); a bit without a name is written `0x` and its value. A value with names is written by its name (`accessory`).
+- Flags are the names of the bits that are set, joined by `|` (`takes_ammo`, `character_1|character_3`); a bit whose meaning is not known is written `0x` and its value. A value with names is written by its name (`accessory`, `fixed_ap`).
 - Texts follow the rules of the text tables ([Text](#text)) and keep within the room the record gives them; a longer text is refused with the number of bytes.
-- Columns named by a type and an offset (`u16_06`) are fields whose use is not known. They can be changed, at the modder's risk.
+- Columns named `unused_` and an offset are bytes that no code of the game reads: changing them has no effect.
 
 `zmod diff` puts into the mod only the rows with a cell that differs from the game's. The program merges the tables of the enabled mods cell by cell: one mod may change an enemy's HP and another its rewards, and both apply. When two mods change the same cell, the one later in the list wins and the Mods page shows the conflict by its table, row and column ([Data tables](../base/table-forms.md)).
 

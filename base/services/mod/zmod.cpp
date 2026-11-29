@@ -809,9 +809,11 @@ bool changed_cells(const GameTables &game, const std::string &name, const std::v
                     record = &r->second;
             }
             for (int c = 1; c < count; c++) {
+                if (zmod_table_column_is_info(reading.columns[static_cast<size_t>(c)].c_str()))
+                    continue; /* information, which no mod changes */
                 if (reading.game->known && record) {
                     auto v = record->find(reading.columns[static_cast<size_t>(c)]);
-                    if (v != record->end() && v->second == values[c])
+                    if (v != record->end() && zmod_table_cells_equal(values[c], v->second.c_str()))
                         continue;
                 }
                 reading.cells->push_back({values[0], reading.columns[static_cast<size_t>(c)], values[c], line});
@@ -892,7 +894,8 @@ int zmod_conflicts(const ZmodList *list, const ZGameModding *modding, ZfsSystem 
                 const auto &by = cell.second;
                 for (size_t k = 0; k + 1 < by.size(); k++) {
                     /* Without the game's values, two mods that give a cell the same value agree. */
-                    if (!game.known && by[k].second == by.back().second)
+                    if (!game.known && (zmod_table_cells_equal(by[k].second.c_str(), by.back().second.c_str()) ||
+                                        zmod_table_cells_equal(by.back().second.c_str(), by[k].second.c_str())))
                         continue;
                     report(ZMOD_CONFLICT_TABLE, path, by.back().first, by[k].first, cell.first.first.c_str(),
                            cell.first.second.c_str());

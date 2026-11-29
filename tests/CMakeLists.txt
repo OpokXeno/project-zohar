@@ -329,6 +329,9 @@ if(Python3_FOUND)
             COMMAND ${Python3_EXECUTABLE} tools/translation/text_cells.py --game ${_game} inc --check
             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
     endforeach()
+    # The names of Episode I's data tables follow the game's name tables.
+    add_test(NAME x1_table_names_check COMMAND ${Python3_EXECUTABLE} tools/translation/table_names.py inc --check
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 endif()
 # The text of both games as text tables: the readable form without data, and on the user's data
 # every row imported back unedited without a change, edited rows read back, refused rows.

@@ -307,6 +307,18 @@ int main(int argc, char **argv) {
         zmod_table_format(
             row, 3, false, [](void *u, const char *d, size_t n) { static_cast<std::string *>(u)->append(d, n); }, &csv);
         ZTEST_CHECK_STR(csv.c_str(), "\xEF\xBB\xBFid,name,price\r\n1,\"Med, Kit\",\" 20\"\r\n");
+        /* Information columns and the names beside references. */
+        ZTEST_CHECK(zmod_table_column_is_info("[name]"));
+        ZTEST_CHECK(!zmod_table_column_is_info("name"));
+        char value[32];
+        zmod_table_cell_value("12 (Med Kit)", value, sizeof(value));
+        ZTEST_CHECK_STR(value, "12");
+        zmod_table_cell_value("Med Kit", value, sizeof(value));
+        ZTEST_CHECK_STR(value, "Med Kit");
+        ZTEST_CHECK(zmod_table_cells_equal("12", "12 (Med Kit)"));
+        ZTEST_CHECK(zmod_table_cells_equal("12 (Medkit)", "12 (Med Kit)"));
+        ZTEST_CHECK(!zmod_table_cells_equal("13", "12 (Med Kit)"));
+        ZTEST_CHECK(!zmod_table_cells_equal("12", "Med Kit"));
         const char *faults[] = {
             "name,id\r\n1,2\r\n",   "id,a,a\r\n", "id,a\r\n1\r\n",     "id,a\r\n1,2\r\n1,3\r\n", "id,a\r\n,2\r\n",
             "id,a\r\n1,\"open\r\n", "",           "id,a\r\n\xff,1\r\n"};

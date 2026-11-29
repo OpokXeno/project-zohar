@@ -56,6 +56,45 @@ bool zmod_is_data_table(const char *key) {
            lower_ends_with(text, ".csv");
 }
 
+bool zmod_table_column_is_info(const char *column) {
+    if (!column)
+        return false;
+    const size_t n = std::strlen(column);
+    return n >= 2 && column[0] == '[' && column[n - 1] == ']';
+}
+
+namespace {
+
+/* The value of a reference cell "<value> (<name>)": a value of no space, a space, a name in
+ * parentheses. False for a cell of another form. */
+bool reference_value(const std::string &cell, std::string &value) {
+    const size_t open = cell.find(" (");
+    if (open == std::string::npos || open == 0 || cell.back() != ')' || cell.find(' ') != open)
+        return false;
+    value = cell.substr(0, open);
+    return true;
+}
+
+} // namespace
+
+void zmod_table_cell_value(const char *cell, char *value, size_t size) {
+    const std::string text = cell ? cell : "";
+    std::string found;
+    if (!reference_value(text, found))
+        found = text;
+    copy_text(value, size, found);
+}
+
+bool zmod_table_cells_equal(const char *mod, const char *game) {
+    const std::string a = mod ? mod : "", b = game ? game : "";
+    if (a == b)
+        return true;
+    std::string value, other;
+    if (!reference_value(b, value))
+        return false;
+    return a == value || (reference_value(a, other) && other == value);
+}
+
 int zmod_table_parse(const void *data, size_t size, void (*header)(void *user, const char *const *names, int count),
                      void (*row)(void *user, const char *const *cells, int count, int line), void *user, char *error,
                      size_t error_size) {

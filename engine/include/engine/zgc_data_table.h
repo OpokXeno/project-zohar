@@ -64,6 +64,9 @@ struct DataField {
     uint32_t mask = 0;
 };
 
+/* The value of a cell without the name written beside a reference ("12 (Med Kit)" is "12"), as
+ * zmod_table_cell_value gives it. */
+std::string reference_value(const std::string &cell);
 /* The size in bytes of a field. */
 uint32_t field_size(const DataField &field);
 /* The cell of a field of a record. font is the game's for a text field. */

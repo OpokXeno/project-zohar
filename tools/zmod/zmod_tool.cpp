@@ -825,10 +825,13 @@ std::vector<ChangedCell> changed_data_cells(const GameTableCopy *game, const Mod
                 original = &game->rows[at->second];
         }
         for (size_t col = 1; col < mine.columns.size(); col++) {
+            if (zmod_table_column_is_info(mine.columns[col].c_str()))
+                continue; /* information, which no mod changes */
             if (original) {
                 auto c = std::find(game->columns.begin(), game->columns.end(), mine.columns[col]);
                 if (c != game->columns.end() &&
-                    (*original)[static_cast<size_t>(c - game->columns.begin())] == row.second[col])
+                    zmod_table_cells_equal(row.second[col].c_str(),
+                                           (*original)[static_cast<size_t>(c - game->columns.begin())].c_str()))
                     continue;
             }
             cells.push_back({row.second[0], mine.columns[col], row.second[col], row.first});

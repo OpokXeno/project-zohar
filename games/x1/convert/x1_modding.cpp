@@ -444,7 +444,7 @@ int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size
 } // namespace x1
 
 extern "C" const ZGameModding x1_game_modding = {
-    4,
+    5,
     x1::hook_is_container,
     x1::hook_split,
     x1::hook_join,

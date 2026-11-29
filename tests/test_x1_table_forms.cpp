@@ -15,6 +15,9 @@
  * Exit code 77 when the user's data is not there. */
 #include "x1_table_forms.h"
 
+#include "engine/zgc_data_table.h"
+#include "zohar/zmod.h"
+
 #include "ztest.h"
 #include "zohar/zfs.h"
 
@@ -156,9 +159,11 @@ int differing_cells(const Tables &a, const Tables &b) {
             n += 1000000;
             continue;
         }
+        /* By values: the names beside references and in the information columns follow the names. */
         for (size_t r = 0; r < t.second.rows.size(); r++)
             for (size_t c = 0; c < t.second.rows[r].size(); c++)
-                n += t.second.rows[r][c] != other->second.rows[r][c];
+                n += !zmod_table_column_is_info(t.second.columns[c].c_str()) &&
+                     zgc::reference_value(t.second.rows[r][c]) != zgc::reference_value(other->second.rows[r][c]);
     }
     return n;
 }
@@ -214,6 +219,8 @@ int main() {
         mount_files(blank, {{source.first, zero}}, 10, "zero");
         const Imported rebuilt = import_cells(blank, all_cells(tables, source.first));
         ZTEST_CHECK(rebuilt.problems.empty());
+        for (size_t p = 0; p < rebuilt.problems.size() && p < 5; p++)
+            std::printf("refused: %s\n", rebuilt.problems[p].second.c_str());
         auto it = rebuilt.files.find(source.first);
         ZTEST_CHECK(it != rebuilt.files.end());
         if (it == rebuilt.files.end()) {
@@ -275,7 +282,7 @@ int main() {
             const std::string *v = cell_of(back, e.table, e.id, e.column);
             ZTEST_CHECK(v != nullptr);
             if (v)
-                ZTEST_CHECK_STR(v->c_str(), e.value.c_str());
+                ZTEST_CHECK_STR(zgc::reference_value(*v).c_str(), e.value.c_str());
         }
         ZTEST_CHECK_EQ(differing_cells(tables, back), static_cast<int>(edits.size()));
         ZTEST_CHECK_EQ(edited.files.at("data\\yamamoto\\batdat.bin").size(),

@@ -421,15 +421,30 @@ void terminal_tables(ZfsSystem *files, std::vector<zgc::DataTable> &tables) {
         }
         tables.push_back(std::move(t));
     }
-    /* The mails each mail leads to. */
+    /* The mails each mail leads to, with the subjects of the mail list beside their numbers. */
+    std::map<long, std::string> subjects;
+    if (read_game_file(files, kHeaderList, data))
+        for (const ListRecord &r : list_records(data, 2)) {
+            std::string subject = readable(bytes_of(data, r.texts[0].first, r.texts[0].second));
+            const size_t label = subject.find('}');
+            if (subject.rfind("Subject: ", 0) == 0)
+                subject = subject.substr(label != std::string::npos ? label + 1 : 9);
+            subjects[r.id] = subject;
+        }
     if (read_game_file(files, kHistoryTree, data)) {
         zgc::DataTable t;
         t.name = "terminal/mail-tree.csv";
         t.source = kHistoryTree;
-        t.columns = {"id", "next_1", "next_2", "next_3", "next_4"};
-        for (size_t i = 0; i + 4 <= data.size(); i += 4)
-            t.rows.push_back({std::to_string(i / 4), std::to_string(data[i]), std::to_string(data[i + 1]),
-                              std::to_string(data[i + 2]), std::to_string(data[i + 3])});
+        t.columns = {"id", "[subject]", "next_1", "next_2", "next_3", "next_4"};
+        auto mail = [&](long id) {
+            auto found = subjects.find(id);
+            return std::to_string(id) + (id != 255 && found != subjects.end() ? " (" + found->second + ")" : "");
+        };
+        for (size_t i = 0; i + 4 <= data.size(); i += 4) {
+            auto own = subjects.find(static_cast<long>(i / 4));
+            t.rows.push_back({std::to_string(i / 4), own == subjects.end() ? std::string() : own->second, mail(data[i]),
+                              mail(data[i + 1]), mail(data[i + 2]), mail(data[i + 3])});
+        }
         tables.push_back(std::move(t));
     }
     /* The guide's dialogues. */
@@ -629,12 +644,13 @@ void terminal_import(ZfsSystem *files, std::map<std::string, std::vector<zgc::Ce
                         ? c.column[5] - '1'
                         : -1;
                 char *end = nullptr;
-                const long value = std::strtol(c.value.c_str(), &end, 10);
+                const std::string cell = zgc::reference_value(c.value);
+                const long value = std::strtol(cell.c_str(), &end, 10);
                 if (row < 0 || static_cast<size_t>(row) * 4 + 4 > data.size())
                     refuse(c.index, "the table has no row " + c.id);
                 else if (slot < 0)
                     refuse(c.index, "the table has no column " + c.column);
-                else if (c.value.empty() || *end != 0 || value < 0 || value > 255)
+                else if (cell.empty() || *end != 0 || value < 0 || value > 255)
                     refuse(c.index, "the value " + c.value + " is outside 0 to 255 (255: no mail)");
                 else if (data[static_cast<size_t>(row) * 4 + static_cast<size_t>(slot)] != value) {
                     data[static_cast<size_t>(row) * 4 + static_cast<size_t>(slot)] = static_cast<uint8_t>(value);

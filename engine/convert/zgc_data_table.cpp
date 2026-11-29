@@ -1,6 +1,8 @@
 /* The data tables of the games as records with fields: see zgc_data_table.h. */
 #include "engine/zgc_data_table.h"
 
+#include "zohar/zmod.h"
+
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
@@ -176,9 +178,18 @@ std::string format_field(const DataField &field, const uint8_t *record, const Ga
     return std::to_string(value);
 }
 
-bool parse_field(const DataField &field, const std::string &value, uint8_t *record, const GameTextFont *font,
+std::string reference_value(const std::string &cell) {
+    char value[256];
+    zmod_table_cell_value(cell.c_str(), value, sizeof(value));
+    return cell.size() < sizeof(value) ? std::string(value) : cell;
+}
+
+bool parse_field(const DataField &field, const std::string &cell, uint8_t *record, const GameTextFont *font,
                  std::string &error) {
     uint8_t *p = record + field.offset;
+    /* A number or a named value may come with the name of the record it refers to. */
+    const std::string value =
+        field.type == FieldType::Text || field.type == FieldType::Bytes || field.bits ? cell : reference_value(cell);
     const uint32_t size = field_size(field);
     if (field.type == FieldType::Text) {
         std::string bytes = value;
@@ -361,6 +372,8 @@ int apply_layout_cells(const std::vector<DataField> &layout, const std::vector<C
                        const std::function<void(int index, const std::string &text)> &problem) {
     int changed = 0;
     for (const CellEdit &cell : cells) {
+        if (zmod_table_column_is_info(cell.column.c_str()))
+            continue; /* information, which no cell changes */
         const int r = row(cell.id);
         if (r < 0) {
             problem(cell.index, "the table has no row " + cell.id);
@@ -375,7 +388,9 @@ int apply_layout_cells(const std::vector<DataField> &layout, const std::vector<C
             continue;
         }
         uint8_t *record = place(r, *field);
-        if (format_field(*field, record, font) == cell.value)
+        if (zmod_table_cells_equal(cell.value.c_str(), format_field(*field, record, font).c_str()) ||
+            (field->type != FieldType::Text && !field->bits &&
+             format_field(*field, record, font) == reference_value(cell.value)))
             continue;
         std::string error;
         if (!parse_field(*field, cell.value, record, font, error)) {

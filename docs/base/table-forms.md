@@ -15,15 +15,16 @@ A mod holds its tables below `tables/` (the keys `tables\<name>.csv`), a namespa
 `zmod extract` writes every table of the game ([modding](../guide/modding.md#tables)). A table is UTF-8 with the line breaks of RFC 4180 (CRLF between records) and starts with the UTF-8 byte order mark, as the text tables do; a reader skips the mark. Its first line names the columns, the first of them `id`:
 
 ```text
-id,price,flags,u16_06
-1,20,0x2000|0x4000|0x8000,0
-2,60,0x2000|0x4000|0x8000,0
+id,[name],price,flags,unused_06,target
+1,Med Kit,20,usable_in_menu|0x2000|0x4000,0,not_agws|own_side|other_side
+2,Med Kit S,60,usable_in_menu|0x2000|0x4000,0,not_agws|own_side|other_side
 ```
 
 | Part | Meaning |
 | --- | --- |
 | `id` | Names the record, unique in its table and the same for the same record whatever the version of the data: its number in the game's own numbering where the game has one (the item number, the enemy's character id), or its place |
-| the other columns | One field of the record each, named by what the game's code does with it (`price`, `max_hp`, `rare_drop_rate`). A field whose meaning the code does not show is named by its type and its offset in the record (`u16_06`, `u8_0f`): it can be changed like any other, and its bytes stay the game's when it is not |
+| a column in square brackets | Information that is no field of the record, such as `[name]`, the name the game shows for the record. It helps a modder find a row; a mod's cell in such a column changes nothing and is never compared or reported as a conflict. A name is changed where the game keeps it, in the text tables (`text/`) |
+| the other columns | One field of the record each, named by what the game's code does with it (`price`, `max_hp`, `rare_drop_rate`). Bytes that no code of the game reads are named by their offset in the record (`unused_06`): they can be changed like any other field, to no effect in the game, and their bytes stay the game's when they are not |
 
 A cell that holds a comma, a quote or a line break stands in double quotes, a quote inside it written twice, as every spreadsheet writes it.
 
@@ -37,6 +38,9 @@ A cell that holds a comma, a quote or a line break stands in double quotes, a qu
 | A decimal number | The shortest decimal form that reads back to the same 32-bit float | `1.5` |
 | A text | In the readable form of the game's font: UTF-8, the control codes of the font as tags ([text tables](text-forms.md#tags)) | `Med Kit` |
 | Bytes | Each byte in two hexadecimal digits, a space between bytes | `00 1a ff` |
+| A reference to another record | Its number, followed by the name of that record in parentheses when the game has one; a mod may write the number alone | `16 (Escape Pack)` |
+
+The name in parentheses beside a reference is read by no import: `16`, `16 (Escape Pack)` and `16 (anything)` are the same value, and the merge and the conflicts compare references by their numbers (`zmod_table_cells_equal`, `zmod_table_cell_value`). The name follows the record a number names, so after an edit the cell shows the new record's name at the next extraction.
 
 Two columns may share the bytes of one field when the game reads them as separate bits: a layout gives each column the mask of its bits (`DataField.mask`), and each column reads and writes only its own. Episode II's skills keep an amount in the low seven bits of a halfword and the stats it raises in the bits above them, the columns `amount` and `stats`.
 
@@ -51,7 +55,7 @@ The other cells still apply. A table holds the same number of rows as the game's
 
 ## A mod's tables and the merge
 
-A mod's table may hold whole tables as `zmod extract` wrote them, only the rows it changes, and only the columns it changes (`id` always). A cell equal to the game's value changes nothing. So `zmod diff` keeps of each table only the rows with a cell that differs from the game's, and a mod can be written by hand with a header of two columns:
+A mod's table may hold whole tables as `zmod extract` wrote them, only the rows it changes, and only the columns it changes (`id` always). A cell equal to the game's value changes nothing, and the information columns are left out of the comparison. So `zmod diff` keeps of each table only the rows with a cell that differs from the game's, and a mod can be written by hand with a header of two columns:
 
 ```text
 id,price
@@ -68,4 +72,4 @@ Two mods conflict on a cell when both change it from the game's value: the highe
 
 ## How it is checked
 
-`tests/test_zmod.cpp` checks the CSV form: a byte order mark, quoted cells with commas, quotes and line breaks, an empty line, the line each row starts on, the writing of a header and a record, and the faults a reader refuses (a first column that is not `id`, a column named twice, a row of another width, an id empty or repeated, a quote not closed, an empty file, bytes that are no UTF-8). `tests/test_zmod_tool.cpp` checks, on a game of the test's own, the tables of `zmod extract`, `diff` and `check`, the cells of two mods merged in one layer, a cell equal to the game's that changes nothing, and the conflict reported with and without the game's values. `test_x1_table_forms` and `test_x2_table_forms` check each game's tables on the user's data ([Episode I](../x1/data-tables.md#how-it-is-checked), [Episode II](../x2/tables.md#how-it-is-checked)); `test_x2_table_forms` also checks fields that share their bytes by masks.
+`tests/test_zmod.cpp` checks the CSV form, the information columns and the values of references: a byte order mark, quoted cells with commas, quotes and line breaks, an empty line, the line each row starts on, the writing of a header and a record, and the faults a reader refuses (a first column that is not `id`, a column named twice, a row of another width, an id empty or repeated, a quote not closed, an empty file, bytes that are no UTF-8). `tests/test_zmod_tool.cpp` checks, on a game of the test's own, the tables of `zmod extract`, `diff` and `check`, the cells of two mods merged in one layer, a cell equal to the game's that changes nothing, and the conflict reported with and without the game's values. `test_x1_table_forms` and `test_x2_table_forms` check each game's tables on the user's data ([Episode I](../x1/data-tables.md#how-it-is-checked), [Episode II](../x2/tables.md#how-it-is-checked)); `test_x2_table_forms` also checks fields that share their bytes by masks.
