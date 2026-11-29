@@ -37,7 +37,7 @@ The test names say what they cover. There are no CTest labels beside `gpu`, so a
 | `x1_table_names_check` | The keys of the names of Episode I's data tables follow the game's name tables (`tools/translation/table_names.py`) | no |
 | `x1_text_cells_check`, `x2_text_cells_check` | The sizes of the text cells the text tables check are those of the game sources (`tools/translation/text_cells.py`) | no |
 | `x1_translation_sample_pack`, `test_x1_translation` | The translation sample packed, and mounted with its generated layer over the user's data ([Translations](../x1/translations.md#how-it-is-checked)) | the second |
-| `test_zmod_tool`, `test_zmod_data` | The modding tool `zmod`: every command on a game the test makes, and extract, edit, diff, check and mount on the user's packs of both games ([Modding](modding.md#how-it-is-checked)) | the second |
+| `test_zmod_tool`, `test_zmod_data` | The modding tool `zmod`: every command on a game the test makes, and extract, edit, diff, check and mount on the user's packs of both games ([How zmod is checked](data-packs-and-tools.md#how-zmod-is-checked)) | the second |
 | `test_model_forms` | The models of both games as glTF: every model exported and imported back to its twin, built again block by block, and an edited model in a mod's layer ([Models as glTF](../base/model-forms.md#how-it-is-checked)) | yes |
 | `app_smoke_pack`, `app_smoke` | A whole session of the program on a small pack the test writes | no |
 | `language_es_complete` | The Spanish interface file against every interface string of the program | no |

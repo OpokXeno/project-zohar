@@ -1,6 +1,6 @@
 /* zmod: the modding tool of the program's games, over the games' modding hooks (zgame.h,
  * ZGameModding) and the mod module (zohar/zmod.h). It knows no game: the games it works on are
- * given to it. docs/guide/modding.md describes its use. */
+ * given to it. docs/modding/ describes its use. */
 #ifndef ZOHAR_ZMOD_TOOL_H
 #define ZOHAR_ZMOD_TOOL_H
 

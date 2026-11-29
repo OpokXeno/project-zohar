@@ -54,7 +54,7 @@ For a first visit, read in this order:
 4. [The game module interface](base/game-module.md): what a game gives the program and what it gets back.
 5. [Episode I](x1/README.md): how the first game module is laid out and where each of its subsystems lives.
 
-Then follow the subject at hand. Someone who wants to change the code reads [Building](guide/building.md) and [Automated checks](guide/checks.md). Someone who tests by hand reads [Running the program](guide/running.md), [Debug tools](guide/debug-tools.md) and [Reporting a problem](guide/reporting-problems.md). The [glossary](glossary.md) defines every term these pages use, with a link to where each is explained.
+Then follow the subject at hand. Someone who wants to change the code reads [Building](guide/building.md) and [Automated checks](guide/checks.md). Someone who tests by hand reads [Running the program](guide/running.md), [Debug tools](guide/debug-tools.md) and [Reporting a problem](guide/reporting-problems.md). Someone who wants to install or make mods starts at [Modding](modding/README.md), which needs no programming. The [glossary](glossary.md) defines every term these pages use, with a link to where each is explained.
 
 ## Guide
 
@@ -68,9 +68,29 @@ Then follow the subject at hand. Someone who wants to change the code reads [Bui
 | [Debug tools](guide/debug-tools.md) | A tour of the debug panels: panels, actions, the free camera, picking, world drawing, render views, performance, tester tools |
 | [Automated runs](guide/automated-runs.md) | Step mode, input recordings and replays, the state hash, captures, the run report |
 | [Data packs and tools](guide/data-packs-and-tools.md) | The pack kinds and the command line tools |
-| [Modding](guide/modding.md) | Extracting the game's files, editing them, making, checking, enabling and packing a mod with `zmod`, the text tables and translations |
 | [Automated checks](guide/checks.md) | The tests, the rule checks and the scans of the release archive |
 | [Glossary](glossary.md) | Every term of the documentation, with a link to its explanation |
+
+## Modding
+
+The modding pages are written for players and modders. They explain in plain words how to install mods and how to make them, with step-by-step examples, and each ends with a link to the technical page of its subject.
+
+| Page | Subjects |
+| --- | --- |
+| [Modding](modding/README.md) | What a mod is, what it can change, the four steps of making one |
+| [Installing and using mods](modding/installing-mods.md) | The launcher's Mods page: adding, enabling, ordering, conflicts, removing |
+| [Getting the game's files](modding/getting-the-files.md) | `zmod extract`, the folders it writes, patterns, raw files |
+| [Making your first mod](modding/first-mod.md) | The whole loop on one picture: extract, edit, `zmod diff`, `zmod check`, enable, `zmod pack` |
+| [Pictures](modding/pictures.md) | PNG rules, larger pictures, transparency, finding a picture with the texture dump |
+| [Models](modding/models.md) | glTF, what a model edit may change, notes for Blender |
+| [Sounds](modding/sounds.md) | WAV rules, loops, rates, sound memory |
+| [Movies](modding/movies.md) | Replacing a movie with a new or upscaled video |
+| [Text](modding/text.md) | Dialogue and names in a spreadsheet, tags, limits, translations, glyph patches |
+| [Game data tables](modding/tables.md) | Prices, shops, items, enemies, the K-2 debt quest |
+| [How mods combine](modding/combining-mods.md) | The order of mods and their conflicts |
+| [Sharing a mod](modding/sharing.md) | `mod.toml`, folder or `.zpk` |
+| [Troubleshooting](modding/troubleshooting.md) | The messages of `zmod check` and the launcher, a mod that seems to do nothing, the generated files, questions |
+| [The zmod commands](modding/zmod.md) | Every command and option of `zmod` |
 
 ## The base
 

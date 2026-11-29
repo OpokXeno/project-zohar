@@ -4,7 +4,7 @@
  *   zconv glyphcells <main.zpk> <font path> escape <xx> | cell <n> [count]
  *
  * A glyph patch (engine/include/engine/zgc_glyph_patch.h) is applied to the game's font by "zmod
- * recipe" and its "glyphs" line (docs/guide/modding.md). The layout of a font, the cells and the
+ * recipe" and its "glyphs" line (docs/modding/text.md). The layout of a font, the cells and the
  * width table are in engine/include/engine/zgc_font_twin.h and
  * tests/data/x1_translation_sample/README.txt. */
 #include "glyphs.h"

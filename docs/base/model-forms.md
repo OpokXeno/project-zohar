@@ -1,5 +1,7 @@
 # Models as glTF
 
+> A step-by-step guide to editing models, in plain words and without the internals, is [Modding: models](../modding/models.md).
+
 The editable form of a model of either game is a glTF 2.0 file: the model as the game draws it, with its skeleton, its materials and the pictures of its textures, in a format that 3D programs open (Blender, Maya, 3ds Max and the glTF viewers). A modder extracts a model, changes it in such a program and puts the file in a mod at the same place; when the mods are mounted, the generated layer builds the model's twin from the file and the game draws it. An extracted model that nobody changed gives back the twin it came from, byte for byte.
 
 The shared part is `engine/include/engine/zgc_model_gltf.h` (`engine/convert/zgc_model_gltf.cpp`), with the small JSON reader and writer of `engine/include/engine/zgc_json.h`. Each game describes its models to it in its converter library: `games/x1/convert/x1_model_forms.cpp` ([Episode I](../x1/conversion.md#models-as-gltf)) and `games/x2/convert/x2_model_forms.cpp` ([Episode II](../x2/conversion.md#models-as-gltf)), called by the games' `export_forms` and `import_forms` hooks ([the game module interface](game-module.md#the-modding-hooks), [mods](mods.md)).

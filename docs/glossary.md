@@ -44,7 +44,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Base**: The game-agnostic code under `base/` that every game module stands on: memory, threads, files, settings, input, sound, rendering, movies, saves, disc reading and the debug panels. It is built as the static library `zohar_base` with plain C headers in `base/include/zohar/`. See [The base](base/README.md#why-there-is-a-base) and [Project Zohar documentation](README.md#how-the-port-is-put-together).
 
-**Base colour output**: One of the extra outputs: per pixel, the colour of the surface before lighting, through the draw's texture function, with alpha 1 where a surface wrote it. See [Per-pixel outputs and the frame before](base/render-outputs.md#the-four-outputs).
+**Base colour output**: One of the extra outputs: per pixel, the colour of the surface before lighting, through the draw's texture function, with alpha 1 where a surface wrote it. See [Per-pixel outputs and the frame before](base/render-outputs.md#the-five-outputs).
 
 **Baton**: The token the cooperative threads pass to each other. Only the thread that holds it runs. See [Threads, clock and float mode](base/runtime.md#cooperative-threads).
 
@@ -310,7 +310,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Missing part**: Something a game asks for by name that the game module cannot give yet, such as a script native without a function, counted by name for the run report. See [Problems, detectors, stand-ins and the run report](base/problems-and-reports.md#stand-ins-and-missing-parts).
 
-**Mod**: A folder or pack with a manifest `mod.toml` that changes a game's files: pictures of twins (`textures/<path>/NN.png`), other editable forms (`models/`, `sounds/`, `movies/`), text (`text/`), whole files and members of containers (`files/<path>`, `files/<container>#<n>`). The active mods of a game are named in `files.mods.<game id>`, `--mod` adds one for a run, and the program builds a generated layer of recomposed containers and twins above them. See [Mods](base/mods.md), [Running the program](guide/running.md#mods) and [Translations](x1/translations.md#the-mod-mount).
+**Mod**: A folder or pack with a manifest `mod.toml` that changes a game's files: pictures of twins (`textures/<path>/NN.png`), other editable forms (`models/`, `sounds/`, `movies/`), text (`text/`), game data tables (`tables/`), whole files and members of containers (`files/<path>`, `files/<container>#<n>`). The active mods of a game are named in `files.mods.<game id>`, `--mod` adds one for a run, and the program builds a generated layer of recomposed containers and twins above them. See [Mods](base/mods.md), [Running the program](guide/running.md#mods) and, for making one, [Modding](modding/README.md).
 
 **Model arena**: The storage buffer on the graphics card that holds the vertex arrays of the model blocks whose vertex stage runs on the card. See [The scene renderer (zr_scene)](base/render-scene.md#what-computed-on-the-card-means).
 
@@ -336,7 +336,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Native-backed object**: In Episode I, an engine record whose first word is a script class word, so that bytecode can read its fields. It lives in the game memory range. See [The script machine](x1/script-machine.md#engine-records-that-scripts-reference).
 
-**Normal output**: One of the extra outputs: per pixel, a unit vector in the world facing out of the surface, with a marker in lane w: 1 the block's own normals, 0.5 a normal table, 0.25 the plane of the triangle, 0 no surface. See [Per-pixel outputs and the frame before](base/render-outputs.md#the-four-outputs).
+**Normal output**: One of the extra outputs: per pixel, a unit vector in the world facing out of the surface, with a marker in lane w: 1 the block's own normals, 0.5 a normal table, 0.25 the plane of the triangle, 0 no surface. See [Per-pixel outputs and the frame before](base/render-outputs.md#the-five-outputs).
 
 ## O
 
@@ -601,6 +601,6 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 ## Z
 
-**zmod**: The modding tool of both games: it extracts the game's files with their members and editable forms, writes the game's text as text tables, makes a mod from an edited copy (`zmod diff`), and checks and packs mods. See [Modding](guide/modding.md).
+**zmod**: The modding tool of both games: it extracts the game's files with their members and editable forms, writes the game's text as text tables, makes a mod from an edited copy (`zmod diff`), and checks and packs mods. See [Modding](modding/README.md).
 
 **zref**: A 32-bit offset into the game memory range, 0 meaning null, stored where game code written for a 32-bit console keeps an address. See [Game memory](base/memory.md#references).

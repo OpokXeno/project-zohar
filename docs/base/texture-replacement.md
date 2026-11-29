@@ -1,5 +1,7 @@
 # Image replacement
 
+> A step-by-step guide to replacing pictures, in plain words and without the internals, is [Modding: pictures](../modding/pictures.md).
+
 The pictures that the games draw from their twins (the textures of the places, the characters and the objects, the pictures of the 2D screens, the battle interface, the effects and the font sheets) can be replaced one by one by PNG files. A replacement is addressed the way every other file of a mod is: by the game path of the file the picture comes from, and the picture's place in that file's twin. The folder `textures/` of a mod holds the pictures, each below the game path of its file ([the layout of a mod](mods.md#the-layout-of-a-mod)):
 
     textures/data/chara/kosmos.xtx/03.png        picture 3 of the twin of data\chara\kosmos.xtx
@@ -63,7 +65,7 @@ The dumped folder has the layout of a mod: with a `mod.toml` added and mounted a
 
 ## Exporting a twin's pictures
 
-`zgc::export_texture_twin_images` (`engine/include/engine/zgc_texture_twin.h`) writes every picture of one texture set twin into a folder, for an extracted tree or a mod the folder `textures/<path>/` of the twin's path, as `NN.png`, exactly as the dump writes it, with an `index.txt` that has the dump's line for each picture of a texture set, and lists each picture with its name, its index, its size, its levels and its window. The twins of texture sets, of the sets models are drawn with, of the effect files and of the picture sets share this layout, so one function exports the pictures of all of them without running the game. `zmod extract` writes the pictures of every twin of the packs this way into `textures/`, and a font twin's sheets in the dump's form ([Modding](../guide/modding.md)).
+`zgc::export_texture_twin_images` (`engine/include/engine/zgc_texture_twin.h`) writes every picture of one texture set twin into a folder, for an extracted tree or a mod the folder `textures/<path>/` of the twin's path, as `NN.png`, exactly as the dump writes it, with an `index.txt` that has the dump's line for each picture of a texture set, and lists each picture with its name, its index, its size, its levels and its window. The twins of texture sets, of the sets models are drawn with, of the effect files and of the picture sets share this layout, so one function exports the pictures of all of them without running the game. `zmod extract` writes the pictures of every twin of the packs this way into `textures/`, and a font twin's sheets in the dump's form ([Modding: pictures](../modding/pictures.md)).
 
 ## How it is checked
 

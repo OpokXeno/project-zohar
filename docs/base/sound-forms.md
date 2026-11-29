@@ -1,5 +1,7 @@
 # Sound as WAV files
 
+> A step-by-step guide to editing sounds, in plain words and without the internals, is [Modding: sounds](../modding/sounds.md).
+
 The sound data of both games, the samples of their sound banks and their streams, has an editable form: a WAV file below the folder `sounds/` of an extracted tree or a mod, at the game path of its file (`sounds/data/sound/sed/BOSS004C.SWD/00.wav`, the key `data\sound\sed\BOSS004C.SWD.edit\00.wav`, [the layout of a mod](mods.md#the-layout-of-a-mod)), which a common sound editor opens and saves. The extraction of `zmod` writes these files through the games' `export_forms` hooks, and the generated layer of the mods turns an edited WAV file back into the game's own format through `import_forms` ([Mods](mods.md#the-generated-layer)), so the game's sound code plays the result unchanged. The codecs both games share are in `engine/include/engine/zgc_sound.h` (`engine/convert/zgc_sound.cpp`); what each game's files hold, which files have forms and the limits each game sets are described in [Episode I's sound](../x1/sound.md#sound-as-wav-files) and [Episode II's sound](../x2/sound.md#sound-as-wav-files).
 
 [← Back to the index](README.md)

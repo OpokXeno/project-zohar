@@ -1,5 +1,7 @@
 # Data tables
 
+> A step-by-step guide to editing the game data, in plain words and without the internals, is [Modding: game data tables](../modding/tables.md).
+
 Episode II's rules and content lie in a few binary files: the battle data file with the characters, the enemies, the items and every technique, the files of the map objects and of the field enemies, and the debt quest of the K-2 robot in the script of place 1610. A mod changes them through data tables ([data tables](../base/table-forms.md)), which `zmod extract --game x2` writes into `tables/` (`games/x2/convert/x2_tables.cpp`). Every field is named from what the game's code does with it. Bytes that no code of the game reads are columns named `unused_<offset>` (a flag bit no code tests is named `unused_<bit>`), so that every byte of a record has a column. The values are written as [data tables](../base/table-forms.md#values) write them: flags by the names of their bits, values with names by their names, and a number that names a record of another table with that record's name beside it, `3 (Med Kit L)`, which an import does not read. Texts are in the form of the text tables, by the font of the data (the English release's, or JIS X 0208 for the Japanese release).
 
 [← Back to the index](README.md)

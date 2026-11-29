@@ -1,4 +1,4 @@
-/* zmod: the modding tool of the program's games (zmod_tool.h, docs/guide/modding.md). */
+/* zmod: the modding tool of the program's games (zmod_tool.h, docs/modding/). */
 #include "zmod_games.h"
 #include "zmod_tool.h"
 

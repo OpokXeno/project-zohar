@@ -1,5 +1,7 @@
 # Data tables of Episode I
 
+> A step-by-step guide to editing the game data, in plain words and without the internals, is [Modding: game data tables](../modding/tables.md).
+
 The records of the data files Episode I reads for its rules and content lie in a mod as data tables, CSV files below `tables/` with a row per record and a column per field ([data tables](../base/table-forms.md)). This page lists the tables of Episode I, the files they come from and what each field means, as the game's code uses it. The hooks are `games/x1/convert/x1_table_forms.cpp` (the battle data, the menus' files, the field's boxes and event items, the segment texts) and `games/x1/convert/x1_terminal_tables.cpp` (the terminal), with the record layouts of `engine/include/engine/zgc_data_table.h`.
 
 The names of items, weapons, ammunition, accessories, ethers, skills, techniques, characters and enemies are no part of these files: the game takes them from the program's text tables (`text\ov01.en.txt`), by tables of keys in the order of the record numbers. A table shows them twice, as information: in the column `[name]` after `id`, and in parentheses beside every number that refers to another record (`16 (Escape Pack)`). Editing them changes nothing; a name is changed in `text/battle.csv` ([translations](translations.md)), and a mod may write a reference as the number alone. `games/x1/convert/x1_table_names.inc` holds the keys of the names in the order of the game's name tables; `tools/translation/table_names.py inc` writes it from the game sources and the check `x1_table_names_check` of every build compares it with them. A technique has the name of the normal or special technique it is (numbers 1 to 98) or of the weapon or ether that uses it.
@@ -172,7 +174,7 @@ The texts of the Japanese release are EUC-JP, the encoding the font draws in bot
 | `data\umn\db_fileno.txt`, `data\umn\header.lst`'s page headers | The database's order of keywords, a plain list; the copies of the pages' headers in the lists |
 | `data\yajima\hddi.bin`, `scenario.txt`, `nisui.euc`, `data\endou\test00.txt` | The console's hard disk installation and texts of the developers' test programs |
 
-A mod changes any of them by replacing the file, or a member of a container, below `files/` ([modding](../guide/modding.md)).
+A mod changes any of them by replacing the file, or a member of a container, below `files/` ([modding: raw files](../modding/getting-the-files.md#raw-files)).
 
 ## How it is checked
 

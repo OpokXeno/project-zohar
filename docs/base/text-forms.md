@@ -1,5 +1,7 @@
 # Text tables
 
+> A step-by-step guide to editing the text, in plain words and without the internals, is [Modding: text](../modding/text.md).
+
 The text a player reads in the games (dialogue, names, menus, system messages, captions) lies in a mod as text tables: CSV files that hold, for each text, the game's own text and the text the mod gives it. A translator edits the last column in a spreadsheet or a text editor and leaves everything else to the program: the generated layer of the mods writes the texts back into the game's scripts, libraries, plain-text files and the program's text tables ([mods](mods.md#the-generated-layer)). The form is the same for every game; what each game holds is described with it ([Episode I](../x1/translations.md), [Episode II](../x2/text.md#text-tables)).
 
 The base part is `zmod.h` (the CSV form, `zmod_text_parse` and `zmod_text_format`, implemented in `base/services/mod/zmod_text.cpp`) and the modding hooks `text_export` and `text_import` of `zgame.h` ([the game module interface](game-module.md#the-modding-hooks)). The readable form of the games' bytes is shared code of the engine, `engine/include/engine/zgc_game_text.h`, and the program's text tables are read and written by `engine/include/engine/zgc_text_table.h`.
@@ -16,7 +18,7 @@ A mod holds its tables below `text/` (the keys `text\<file>.csv`):
 | `text/<group>.csv` | A group of the game's other text: `menus.csv`, `battle.csv` and the others of each game |
 | `text/battles/<map>.csv`, `text/captions/<movie>.csv`, `text/scripts/<volume>.csv` | Other sources of a game: the libraries of Episode II's battles, its movie captions, Episode I's library scripts |
 
-`zmod extract` writes every table of the game ([modding](../guide/modding.md#text)). A table is UTF-8 with the line breaks of RFC 4180 (CRLF between records), a byte order mark at its start is skipped, and its first line is the header:
+`zmod extract` writes every table of the game ([modding: text](../modding/text.md)). A table is UTF-8 with the line breaks of RFC 4180 (CRLF between records), a byte order mark at its start is skipped, and its first line is the header:
 
 ```text
 id,context,original,text

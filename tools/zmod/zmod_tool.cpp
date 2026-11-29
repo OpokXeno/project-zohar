@@ -1,5 +1,5 @@
 /* zmod: extract the game's files with their editable forms and its text as tables, make, check,
- * compare and pack mods. See zmod_tool.h and docs/guide/modding.md.
+ * compare and pack mods. See zmod_tool.h and docs/modding/.
  *
  * Inside the tool every file is a key, as the packs and the mounted mods hold it: a game path with
  * '\' between its parts, a member "<container>#<n>", a form "<path>.edit\<name>" (the pictures of a

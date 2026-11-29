@@ -142,7 +142,7 @@ How each game does this is described in the movie pages of [Episode I](../x1/mov
 
 ## The editable form
 
-`zv_export_matroska(job)` writes a movie as Matroska, the form a mod's `movie.mkv` has. The games' modding hooks call it for every movie of their packs (`ZGameModding.export_forms`), which is how `zmod extract` writes `movies/<path>/movie.mkv` for each movie ([Modding](../guide/modding.md#movies)). A job (`ZvExportJob`) gives:
+`zv_export_matroska(job)` writes a movie as Matroska, the form a mod's `movie.mkv` has. The games' modding hooks call it for every movie of their packs (`ZGameModding.export_forms`), which is how `zmod extract` writes `movies/<path>/movie.mkv` for each movie ([Modding: movies](../modding/movies.md)). A job (`ZvExportJob`) gives:
 
 | Field | Meaning |
 | --- | --- |

@@ -1,5 +1,7 @@
 # Data tables
 
+> A step-by-step guide to editing the game data, in plain words and without the internals, is [Modding: game data tables](../modding/tables.md).
+
 The records of the data files a game reads for its rules and content (items and their prices, characters, enemies and their rewards, techniques, equipment, shops, the texts of the terminal) lie in a mod as data tables: CSV files with a row per record and a column per field. A modder changes a number, a name or a flag in a spreadsheet or a text editor, and the generated layer of the mods writes the changed values back into the binary files the game reads ([mods](mods.md#the-generated-layer)). The form, the merge of several mods and their conflicts are the same for every game; the tables each game has and what their fields mean are described with the game ([Episode I](../x1/data-tables.md), [Episode II](../x2/tables.md)).
 
 Text tables and data tables split the games' words between them: the text a player reads in dialogue, menus and messages lies in the text tables ([text tables](text-forms.md)), and a name or a text kept inside a record of a data file is a column of that record's data table and nowhere else.
@@ -12,7 +14,7 @@ The base part is `zmod.h` (the CSV form, `zmod_table_parse` and `zmod_table_form
 
 A mod holds its tables below `tables/` (the keys `tables\<name>.csv`), a namespace of its own beside the game paths as `text/` is. A table is named by what it holds, not by the file: `tables/battle/items.csv`, `tables/shops/goods.csv`. One file may give several tables, and one table may hold the records of several files (the pages of a game's terminal).
 
-`zmod extract` writes every table of the game ([modding](../guide/modding.md#tables)). A table is UTF-8 with the line breaks of RFC 4180 (CRLF between records) and starts with the UTF-8 byte order mark, as the text tables do; a reader skips the mark. Its first line names the columns, the first of them `id`:
+`zmod extract` writes every table of the game ([modding: game data tables](../modding/tables.md)). A table is UTF-8 with the line breaks of RFC 4180 (CRLF between records) and starts with the UTF-8 byte order mark, as the text tables do; a reader skips the mark. Its first line names the columns, the first of them `id`:
 
 ```text
 id,[name],price,flags,unused_06,target

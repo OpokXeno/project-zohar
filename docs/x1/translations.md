@@ -1,5 +1,7 @@
 # Translations
 
+> A step-by-step guide to translating the game, in plain words and without the internals, is [Modding: text](../modding/text.md#translations).
+
 A translation of Episode I, or any other change to what the game says, is a mod of text tables: CSV files that hold each text of the game beside the text the mod gives it ([text tables](../base/text-forms.md)). It may hold glyph patches for the letters the font lacks. A translation holds no file of the game: when a session builds the mod's generated layer, the program writes the texts into the user's own script volumes and font and into the program's text tables. Mods are a mechanism of the program, the same for every game ([mods](../base/mods.md)).
 
 Episode I keeps its text in the project's text tables (menus, system messages, the battle interface and its names), in the script volumes on the disc (dialogue, event messages, the menus scripts open) and in the fonts (the glyphs). The sample in `tests/data/x1_translation_sample` shows each kind of change; its `README.txt` is the detailed guide for translators: the font layout, the encoding and every control code.
@@ -8,7 +10,7 @@ Episode I keeps its text in the project's text tables (menus, system messages, t
 
 ## The text tables of Episode I
 
-`zmod extract --game x1` writes them into `text/` of the extracted folder ([modding](../guide/modding.md#text)). On the English release there are 491 tables of 12,268 rows:
+`zmod extract --game x1` writes them into `text/` of the extracted folder ([modding: text](../modding/text.md)). On the English release there are 491 tables of 12,268 rows:
 
 | Table | What it holds | Rows |
 | --- | --- | --- |
