@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 
 namespace fs = std::filesystem;
 
@@ -127,6 +128,161 @@ int main(int argc, char **argv) {
         }
         ZTEST_CHECK_EQ(images, 1);
         ZTEST_CHECK_EQ(wholes, 2);
+    }
+
+    /* ---- Adding a mod: the checks ---- */
+    {
+        ZTEST_CHECK(mods_compare_versions("1.0", "1.0") == 0);
+        ZTEST_CHECK(mods_compare_versions("1.2", "1.10") < 0);
+        ZTEST_CHECK(mods_compare_versions("2.0", "1.10") > 0);
+        ZTEST_CHECK(mods_compare_versions("1.0", "1.0.1") < 0);
+        ZTEST_CHECK(mods_compare_versions("1.01", "1.1") == 0);
+        ZTEST_CHECK(mods_compare_versions("beta", "alpha") > 0);
+
+        const fs::path sources = root / "sources";
+        const std::string mods = (root / "added" / "x1").string() + "/";
+        fs::create_directories(mods);
+        ModsFound installed;
+        installed.scan_folder(mods, "x1");
+
+        /* A folder with another name than its id, with a file of some size. */
+        const fs::path weird = sources / "My Weird Folder (1)";
+        write_file(weird / "mod.toml", manifest("newmod", "x1"));
+        write_file(weird / "files" / "data" / "plain.txt", "new");
+        write_file(weird / "textures" / "data" / "chara" / "k.xtx" / "02.png", "png");
+        write_file(weird / "files" / "data" / "big.bin", std::string(3u << 20, 'z'));
+
+        ZTEST_CHECK_EQ(mods_add_check(mods, "x1", installed, (sources / "nothing").string()).status, MODS_ADD_NOT_FOUND);
+        ZTEST_CHECK_EQ(mods_add_check(mods, "x1", installed, "").status, MODS_ADD_NOT_FOUND);
+        write_file(sources / "no manifest" / "data" / "x", "x");
+        ModsAddPlan plan = mods_add_check(mods, "x1", installed, (sources / "no manifest").string());
+        ZTEST_CHECK_EQ(plan.status, MODS_ADD_NOT_A_MOD);
+        ZTEST_CHECK_STR(plan.detail.c_str(), "the folder has no mod.toml");
+        write_file(sources / "broken" / "mod.toml", "id = \"Bad Id\"\n");
+        ZTEST_CHECK_EQ(mods_add_check(mods, "x1", installed, (sources / "broken").string()).status, MODS_ADD_NOT_A_MOD);
+        write_file(sources / "text.txt", "not a pack");
+        plan = mods_add_check(mods, "x1", installed, (sources / "text.txt").string());
+        ZTEST_CHECK_EQ(plan.status, MODS_ADD_NOT_A_MOD);
+        ZTEST_CHECK(!plan.detail.empty());
+        write_file(sources / "other game" / "mod.toml", manifest("foreign", "x2"));
+        plan = mods_add_check(mods, "x1", installed, (sources / "other game").string());
+        ZTEST_CHECK_EQ(plan.status, MODS_ADD_OTHER_GAME);
+        ZTEST_CHECK_STR(plan.manifest.game, "x2");
+        /* The source folder given with a trailing separator. */
+        plan = mods_add_check(mods, "x1", installed, weird.string() + "/");
+        ZTEST_CHECK_EQ(plan.status, MODS_ADD_OK);
+        ZTEST_CHECK(!plan.pack);
+        ZTEST_CHECK(fs::path(plan.target) == fs::path(mods) / "newmod");
+        ZTEST_CHECK_STR(plan.manifest.id, "newmod");
+        /* The mods folder inside the source: refused. */
+        write_file(root / "holder" / "mod.toml", manifest("holder", "x1"));
+        ModsFound inner;
+        inner.scan_folder((root / "holder" / "mods").string(), "x1");
+        ZTEST_CHECK_EQ(mods_add_check((root / "holder" / "mods").string() + "/", "x1", inner, (root / "holder").string()).status,
+                       MODS_ADD_INSIDE);
+
+        /* ---- Copying a folder ---- */
+        ModsCopyState state;
+        std::string error;
+        ZTEST_CHECK_EQ(mods_add_copy(plan, mods, state, error), MODS_COPY_OK);
+        ZTEST_CHECK_STR(error.c_str(), "");
+        ZTEST_CHECK(fs::exists(fs::path(mods) / "newmod" / "mod.toml"));
+        ZTEST_CHECK_EQ(fs::file_size(fs::path(mods) / "newmod" / "files" / "data" / "big.bin"), 3u << 20);
+        ZTEST_CHECK(fs::exists(fs::path(mods) / "newmod" / "textures" / "data" / "chara" / "k.xtx" / "02.png"));
+        ZTEST_CHECK_EQ(state.done.load(), state.total.load());
+        ZTEST_CHECK(state.total.load() > (3u << 20));
+        /* Nothing is left beside the folder, and the source is still there. */
+        size_t beside = 0;
+        for (const fs::directory_entry &e : fs::directory_iterator(root / "added"))
+            beside += e.path().filename() != "x1";
+        ZTEST_CHECK_EQ(beside, 0);
+        ZTEST_CHECK(fs::exists(weird / "mod.toml"));
+        installed.scan_folder(mods, "x1");
+        ZTEST_CHECK(installed.find("newmod") && installed.find("newmod")->valid);
+
+        /* Added again: the question of replacing, then the replacement (a file that the new one
+         * no longer has is gone, a new one is there). */
+        plan = mods_add_check(mods, "x1", installed, weird.string());
+        ZTEST_CHECK_EQ(plan.status, MODS_ADD_REPLACE);
+        ZTEST_CHECK_STR(plan.installed.manifest.version, "1.0");
+        ZTEST_CHECK(fs::path(plan.installed.path) == fs::path(mods) / "newmod");
+        ZTEST_CHECK_EQ(mods_add_check(mods, "x1", installed, (fs::path(mods) / "newmod").string()).status, MODS_ADD_ALREADY_HERE);
+        const fs::path newer = sources / "newer";
+        {
+            std::string text = manifest("newmod", "x1");
+            text.replace(text.find("1.0"), 3, "1.1");
+            write_file(newer / "mod.toml", text);
+        }
+        write_file(newer / "files" / "data" / "other.txt", "other");
+        plan = mods_add_check(mods, "x1", installed, newer.string());
+        ZTEST_CHECK_EQ(plan.status, MODS_ADD_REPLACE);
+        ZTEST_CHECK(mods_compare_versions(plan.manifest.version, plan.installed.manifest.version) > 0);
+        ZTEST_CHECK_EQ(mods_add_copy(plan, mods, state, error), MODS_COPY_OK);
+        ZTEST_CHECK(fs::exists(fs::path(mods) / "newmod" / "files" / "data" / "other.txt"));
+        ZTEST_CHECK(!fs::exists(fs::path(mods) / "newmod" / "files" / "data" / "big.bin"));
+        beside = 0;
+        for (const fs::directory_entry &e : fs::directory_iterator(root / "added"))
+            beside += e.path().filename() != "x1";
+        ZTEST_CHECK_EQ(beside, 0);
+
+        /* A cancelled copy leaves nothing: neither the temporary place nor a changed target. */
+        plan = mods_add_check(mods, "x1", installed, weird.string());
+        ZTEST_CHECK_EQ(plan.status, MODS_ADD_REPLACE);
+        ModsCopyState cancelled;
+        cancelled.cancel = true;
+        ZTEST_CHECK_EQ(mods_add_copy(plan, mods, cancelled, error), MODS_COPY_CANCELLED);
+        ZTEST_CHECK(fs::exists(fs::path(mods) / "newmod" / "files" / "data" / "other.txt"));
+        beside = 0;
+        for (const fs::directory_entry &e : fs::directory_iterator(root / "added"))
+            beside += e.path().filename() != "x1";
+        ZTEST_CHECK_EQ(beside, 0);
+        /* A failed copy (the source vanished) leaves the installed mod as it was. */
+        ModsAddPlan gone = plan;
+        gone.source = (sources / "vanished").string();
+        ZTEST_CHECK_EQ(mods_add_copy(gone, mods, state, error), MODS_COPY_FAILED);
+        ZTEST_CHECK(fs::exists(fs::path(mods) / "newmod" / "files" / "data" / "other.txt"));
+        ZTEST_CHECK(fs::exists(fs::path(mods) / "newmod" / "mod.toml"));
+
+        /* A pack, copied as <id>.zpk whatever its file was called, on the thread of a job. */
+        char pack_error[256] = "";
+        ZTEST_CHECK(zmod_pack_folder(weird.string().c_str(), (sources / "Some Pack.zpk").string().c_str(), nullptr, nullptr,
+                                     pack_error, sizeof(pack_error)) > 0);
+        installed.scan_folder(mods, "x1");
+        plan = mods_add_check(mods, "x1", installed, (sources / "Some Pack.zpk").string());
+        ZTEST_CHECK(plan.pack);
+        ZTEST_CHECK(fs::path(plan.target) == fs::path(mods) / "newmod.zpk");
+        {
+            /* The same id as an installed folder: replaced by the pack, the folder is gone. */
+            ZTEST_CHECK_EQ(plan.status, MODS_ADD_REPLACE);
+            ModsAddJob job(plan, mods);
+            while (!job.finished())
+                std::this_thread::yield();
+            job.wait();
+            ZTEST_CHECK_EQ(job.result, MODS_COPY_OK);
+            ZTEST_CHECK_EQ(job.state.done.load(), job.state.total.load());
+        }
+        ZTEST_CHECK(fs::is_regular_file(fs::path(mods) / "newmod.zpk"));
+        ZTEST_CHECK(!fs::exists(fs::path(mods) / "newmod"));
+        installed.scan_folder(mods, "x1");
+        ZTEST_CHECK(installed.find("newmod") && installed.find("newmod")->valid && installed.find("newmod")->pack);
+        ZTEST_CHECK_EQ(zmod_list_count(installed.list), 1);
+        /* The place of a mod held by another one: refused. */
+        write_file(fs::path(mods) / "second" / "mod.toml", manifest("other_mod", "x1"));
+        fs::create_directories(fs::path(mods) / "taken");
+        write_file(fs::path(mods) / "taken" / "mod.toml", manifest("something", "x1"));
+        write_file(sources / "taken" / "mod.toml", manifest("taken", "x1"));
+        installed.scan_folder(mods, "x1");
+        ZTEST_CHECK_EQ(mods_add_check(mods, "x1", installed, (sources / "taken").string()).status, MODS_ADD_NAME_TAKEN);
+
+        /* ---- Removing ---- */
+        ZTEST_CHECK(!mods_remove(mods, (sources / "taken").string(), error));
+        ZTEST_CHECK(!error.empty());
+        ZTEST_CHECK(fs::exists(sources / "taken"));
+        ZTEST_CHECK(mods_remove(mods, (fs::path(mods) / "second").string(), error));
+        ZTEST_CHECK(!fs::exists(fs::path(mods) / "second"));
+        ZTEST_CHECK(mods_remove(mods, (fs::path(mods) / "newmod.zpk").string(), error));
+        ZTEST_CHECK(!fs::exists(fs::path(mods) / "newmod.zpk"));
+        ZTEST_CHECK(!mods_remove(mods, (fs::path(mods) / "newmod.zpk").string(), error));
     }
     ZTEST_END();
 }

@@ -193,6 +193,14 @@ void zp_process_free(ZpProcess *process);
  * main thread during event handling, with the chosen path or null when the user cancelled. */
 void zp_open_file_dialog(ZpWindow *w, const char *title, void (*chosen)(void *user, const char *path), void *user);
 
+/* The same for one existing file of a kind: only the files whose names end in one of the extensions
+ * (separated by ';', without the dot: "zpk" or "png;jpg") are offered, under the description
+ * filter_name. */
+void zp_open_file_dialog_filtered(ZpWindow *w, const char *title, const char *filter_name, const char *extensions,
+                                  void (*chosen)(void *user, const char *path), void *user);
+/* Opens the system's chooser for one existing folder, with the callback of zp_open_file_dialog. */
+void zp_open_folder_dialog(ZpWindow *w, const char *title, void (*chosen)(void *user, const char *path), void *user);
+
 /* Opens a folder in the system's file manager. Returns false when the system cannot open it. */
 bool zp_open_folder(const char *path);
 

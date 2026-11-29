@@ -10,8 +10,14 @@
 #include "zohar/zp.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
+
+namespace fs = std::filesystem;
 
 std::vector<ZcfgOption *> mods_register_options(ZcfgRegistry *settings, const std::vector<std::string> &game_ids) {
     std::vector<ZcfgOption *> options;
@@ -329,4 +335,289 @@ int mods_mount_session(ZfsSystem *files, const ZGameModule *game, const char *ac
     }
     zmod_list_destroy(mods);
     return mounted;
+}
+
+/* ---- Adding and removing mods ---- */
+
+namespace {
+
+std::string without_trailing_separators(std::string path) {
+    while (path.size() > 1 && (path.back() == '/' || path.back() == '\\'))
+        path.pop_back();
+    return path;
+}
+
+/* Whether child is parent or lies below it. */
+bool is_inside(const fs::path &child, const fs::path &parent) {
+    std::error_code ec;
+    const fs::path c = fs::weakly_canonical(child, ec);
+    const fs::path p = fs::weakly_canonical(parent, ec);
+    auto at = c.begin();
+    for (auto part = p.begin(); part != p.end(); ++part, ++at) {
+        if (at == c.end() || *at != *part)
+            return false;
+    }
+    return true;
+}
+
+bool same_place(const fs::path &a, const fs::path &b) {
+    std::error_code ec;
+    return fs::exists(a, ec) && fs::exists(b, ec) && fs::equivalent(a, b, ec);
+}
+
+/* Beside the mods folder, where a mod is copied to before it is renamed into the folder: no mod
+ * list reads that place. */
+fs::path side_place(const std::string &folder, const std::string &id, const char *what) {
+    const fs::path root(without_trailing_separators(folder));
+    return root.parent_path() / (std::string(".") + what + "-" + root.filename().string() + "-" + id);
+}
+
+} // namespace
+
+ModsAddPlan mods_add_check(const std::string &folder, const char *game_id, const ModsFound &found,
+                           const std::string &source) {
+    ModsAddPlan plan;
+    plan.source = without_trailing_separators(source);
+    std::error_code ec;
+    const fs::path from(plan.source);
+    if (plan.source.empty() || !fs::exists(from, ec)) {
+        plan.status = MODS_ADD_NOT_FOUND;
+        return plan;
+    }
+    plan.pack = !fs::is_directory(from, ec);
+    ZmodInfo info;
+    zmod_read(plan.source.c_str(), game_id, &info);
+    if (!info.valid) {
+        /* Sound when read without the game's name: the only fault is the game it names. */
+        ZmodInfo other;
+        if (zmod_read(plan.source.c_str(), nullptr, &other) == Z_OK && other.valid) {
+            plan.status = MODS_ADD_OTHER_GAME;
+            plan.manifest = other.manifest;
+        } else {
+            plan.status = MODS_ADD_NOT_A_MOD;
+            plan.detail = info.error[0] ? info.error : "it is neither a mod folder nor a pack";
+        }
+        return plan;
+    }
+    plan.manifest = info.manifest;
+    const std::string id = info.manifest.id;
+    const fs::path target = fs::path(without_trailing_separators(folder)) / (id + (plan.pack ? ".zpk" : ""));
+    plan.target = target.string();
+    const ZmodInfo *installed = found.find(id);
+    if (installed && !installed->valid)
+        installed = nullptr;
+    if (same_place(from, target) || (installed && same_place(from, installed->path))) {
+        plan.status = MODS_ADD_ALREADY_HERE;
+        return plan;
+    }
+    if (!plan.pack && is_inside(folder, from)) {
+        plan.status = MODS_ADD_INSIDE;
+        return plan;
+    }
+    if (installed)
+        plan.installed = *installed;
+    if (fs::exists(fs::symlink_status(target, ec)) && !(installed && same_place(installed->path, target))) {
+        plan.status = MODS_ADD_NAME_TAKEN;
+        return plan;
+    }
+    plan.status = installed ? MODS_ADD_REPLACE : MODS_ADD_OK;
+    return plan;
+}
+
+int mods_compare_versions(const char *a, const char *b) {
+    while (*a && *b) {
+        if (std::isdigit(static_cast<unsigned char>(*a)) && std::isdigit(static_cast<unsigned char>(*b))) {
+            while (*a == '0' && std::isdigit(static_cast<unsigned char>(a[1])))
+                a++;
+            while (*b == '0' && std::isdigit(static_cast<unsigned char>(b[1])))
+                b++;
+            size_t na = 0, nb = 0;
+            while (std::isdigit(static_cast<unsigned char>(a[na])))
+                na++;
+            while (std::isdigit(static_cast<unsigned char>(b[nb])))
+                nb++;
+            if (na != nb)
+                return na < nb ? -1 : 1;
+            const int c = std::strncmp(a, b, na);
+            if (c != 0)
+                return c < 0 ? -1 : 1;
+            a += na;
+            b += nb;
+        } else if (*a != *b) {
+            return static_cast<unsigned char>(*a) < static_cast<unsigned char>(*b) ? -1 : 1;
+        } else {
+            a++;
+            b++;
+        }
+    }
+    return *a ? 1 : *b ? -1 : 0;
+}
+
+namespace {
+
+/* One file copied in pieces, so that the progress moves and a cancel is seen within a megabyte. */
+int copy_one_file(const fs::path &from, const fs::path &to, ModsCopyState &state, std::string &error) {
+    std::ifstream in(from, std::ios::binary);
+    if (!in) {
+        error = "cannot read " + from.string();
+        return MODS_COPY_FAILED;
+    }
+    std::ofstream out(to, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        error = "cannot write " + to.string();
+        return MODS_COPY_FAILED;
+    }
+    std::vector<char> buffer(1u << 20);
+    while (in) {
+        if (state.cancel.load())
+            return MODS_COPY_CANCELLED;
+        in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+        const std::streamsize count = in.gcount();
+        if (count > 0) {
+            out.write(buffer.data(), count);
+            if (!out) {
+                error = "cannot write " + to.string() + " (is the disk full?)";
+                return MODS_COPY_FAILED;
+            }
+            state.done += static_cast<uint64_t>(count);
+        }
+    }
+    if (!in.eof()) {
+        error = "cannot read " + from.string();
+        return MODS_COPY_FAILED;
+    }
+    out.close();
+    if (out.fail()) {
+        error = "cannot write " + to.string() + " (is the disk full?)";
+        return MODS_COPY_FAILED;
+    }
+    return MODS_COPY_OK;
+}
+
+uint64_t tree_size(const fs::path &from) {
+    uint64_t total = 0;
+    std::error_code ec;
+    fs::recursive_directory_iterator it(from, ec), end;
+    for (; !ec && it != end; it.increment(ec)) {
+        std::error_code size_ec;
+        if (it->is_regular_file(size_ec))
+            total += static_cast<uint64_t>(it->file_size(size_ec));
+    }
+    return total;
+}
+
+int copy_tree(const fs::path &from, const fs::path &to, ModsCopyState &state, std::string &error) {
+    std::error_code ec;
+    fs::create_directories(to, ec);
+    if (ec) {
+        error = "cannot create " + to.string() + ": " + ec.message();
+        return MODS_COPY_FAILED;
+    }
+    fs::recursive_directory_iterator it(from, ec), end;
+    for (; !ec && it != end; it.increment(ec)) {
+        const fs::path destination = to / fs::relative(it->path(), from);
+        std::error_code entry_ec;
+        if (it->is_directory(entry_ec)) {
+            fs::create_directories(destination, entry_ec);
+            if (entry_ec) {
+                error = "cannot create " + destination.string() + ": " + entry_ec.message();
+                return MODS_COPY_FAILED;
+            }
+        } else if (it->is_regular_file(entry_ec)) {
+            const int result = copy_one_file(it->path(), destination, state, error);
+            if (result != MODS_COPY_OK)
+                return result;
+        }
+    }
+    if (ec) {
+        error = "cannot read " + from.string() + ": " + ec.message();
+        return MODS_COPY_FAILED;
+    }
+    return MODS_COPY_OK;
+}
+
+} // namespace
+
+int mods_add_copy(const ModsAddPlan &plan, const std::string &folder, ModsCopyState &state, std::string &error) {
+    error.clear();
+    state.done = 0;
+    state.total = 0;
+    if (plan.status != MODS_ADD_OK && plan.status != MODS_ADD_REPLACE) {
+        error = "the mod cannot be added";
+        return MODS_COPY_FAILED;
+    }
+    std::error_code ec;
+    fs::create_directories(without_trailing_separators(folder), ec);
+    if (ec) {
+        error = "cannot create the mods folder: " + ec.message();
+        return MODS_COPY_FAILED;
+    }
+    const fs::path from(plan.source), target(plan.target);
+    const std::string id = plan.manifest.id;
+    const fs::path temporary = side_place(folder, id, "adding");
+    const fs::path backup = side_place(folder, id, "replaced");
+    fs::remove_all(temporary, ec);
+    fs::remove_all(backup, ec);
+    state.total = plan.pack ? static_cast<uint64_t>(fs::file_size(from, ec)) : tree_size(from);
+    const int result = plan.pack ? copy_one_file(from, temporary, state, error) : copy_tree(from, temporary, state, error);
+    if (result != MODS_COPY_OK) {
+        fs::remove_all(temporary, ec);
+        return result;
+    }
+    /* The mod that is replaced is set aside, not deleted, until the new one is in its place. */
+    const bool replacing = plan.status == MODS_ADD_REPLACE;
+    if (replacing) {
+        fs::rename(plan.installed.path, backup, ec);
+        if (ec) {
+            error = std::string("cannot replace ") + plan.installed.path + ": " + ec.message();
+            fs::remove_all(temporary, ec);
+            return MODS_COPY_FAILED;
+        }
+    }
+    fs::rename(temporary, target, ec);
+    if (ec) {
+        error = "cannot move the mod into " + target.string() + ": " + ec.message();
+        std::error_code ignored;
+        if (replacing)
+            fs::rename(backup, plan.installed.path, ignored);
+        fs::remove_all(temporary, ignored);
+        return MODS_COPY_FAILED;
+    }
+    if (replacing)
+        fs::remove_all(backup, ec);
+    return MODS_COPY_OK;
+}
+
+ModsAddJob::ModsAddJob(const ModsAddPlan &plan_, const std::string &folder)
+    : plan(plan_), folder_(folder) {
+    thread_ = std::thread([this]() {
+        result = mods_add_copy(plan, folder_, state, error);
+        finished_.store(true);
+    });
+}
+
+ModsAddJob::~ModsAddJob() {
+    state.cancel.store(true);
+    wait();
+}
+
+void ModsAddJob::wait() {
+    if (thread_.joinable())
+        thread_.join();
+}
+
+bool mods_remove(const std::string &folder, const std::string &mod_path, std::string &error) {
+    error.clear();
+    const fs::path mod(without_trailing_separators(mod_path));
+    std::error_code ec;
+    if (!fs::exists(fs::symlink_status(mod, ec)) || !same_place(mod.parent_path(), without_trailing_separators(folder))) {
+        error = "it is not in the mods folder";
+        return false;
+    }
+    fs::remove_all(mod, ec);
+    if (ec) {
+        error = ec.message();
+        return false;
+    }
+    return true;
 }

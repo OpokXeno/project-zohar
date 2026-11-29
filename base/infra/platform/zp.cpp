@@ -731,6 +731,9 @@ namespace {
 struct DialogRequest {
     void (*chosen)(void *, const char *);
     void *user;
+    /* A filter's strings, which the system's dialog may read until it is done. */
+    std::string filter_name, filter_pattern;
+    SDL_DialogFileFilter filter = {};
 };
 void SDLCALL dialog_done(void *userdata, const char *const *files, int) {
     DialogRequest *request = static_cast<DialogRequest *>(userdata);
@@ -741,8 +744,21 @@ void SDLCALL dialog_done(void *userdata, const char *const *files, int) {
 
 void zp_open_file_dialog(ZpWindow *w, const char *title, void (*chosen)(void *user, const char *path), void *user) {
     (void)title;
-    SDL_ShowOpenFileDialog(dialog_done, new DialogRequest{chosen, user}, w ? w->window : nullptr, nullptr, 0, nullptr,
+    SDL_ShowOpenFileDialog(dialog_done, new DialogRequest{chosen, user, {}, {}}, w ? w->window : nullptr, nullptr, 0, nullptr,
                            false);
+}
+
+void zp_open_file_dialog_filtered(ZpWindow *w, const char *title, const char *filter_name, const char *extensions,
+                                  void (*chosen)(void *user, const char *path), void *user) {
+    (void)title;
+    DialogRequest *request = new DialogRequest{chosen, user, filter_name, extensions};
+    request->filter = {request->filter_name.c_str(), request->filter_pattern.c_str()};
+    SDL_ShowOpenFileDialog(dialog_done, request, w ? w->window : nullptr, &request->filter, 1, nullptr, false);
+}
+
+void zp_open_folder_dialog(ZpWindow *w, const char *title, void (*chosen)(void *user, const char *path), void *user) {
+    (void)title;
+    SDL_ShowOpenFolderDialog(dialog_done, new DialogRequest{chosen, user, {}, {}}, w ? w->window : nullptr, nullptr, false);
 }
 
 bool zp_open_folder(const char *path) {
