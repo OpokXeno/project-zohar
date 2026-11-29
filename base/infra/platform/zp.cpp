@@ -274,11 +274,11 @@ void zp_window_get_drawable(ZpWindow *w, int *width, int *height, float *scale) 
 }
 
 int zp_window_native_handle(ZpWindow *w, ZpNativeHandle *out) {
-    SDL_PropertiesID props = SDL_GetWindowProperties(w->window);
     out->kind = ZP_NATIVE_NONE;
     out->a = nullptr;
     out->b = 0;
 #if defined(SDL_PLATFORM_WIN32)
+    SDL_PropertiesID props = SDL_GetWindowProperties(w->window);
     out->a = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
     out->b =
         reinterpret_cast<uintptr_t>(SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER, nullptr));
@@ -290,6 +290,7 @@ int zp_window_native_handle(ZpWindow *w, ZpNativeHandle *out) {
     if (out->a)
         out->kind = ZP_NATIVE_METAL;
 #else
+    SDL_PropertiesID props = SDL_GetWindowProperties(w->window);
     const char *driver = SDL_GetCurrentVideoDriver();
     if (driver && !std::strcmp(driver, "wayland")) {
         out->a = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);

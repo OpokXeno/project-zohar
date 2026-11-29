@@ -36,7 +36,9 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         -Werror=int-to-pointer-cast -Werror=pointer-to-int-cast -Werror=void-pointer-to-int-cast
         -Werror=int-conversion -Werror=incompatible-pointer-types
         -Werror=implicit-function-declaration -Werror=implicit-int -Werror=return-type
-        -Werror=excess-initializers -Werror=many-braces-around-scalar-init)
+        -Werror=excess-initializers -Werror=many-braces-around-scalar-init
+        # Older versions of Clang count a lost const among the incompatible pointer types.
+        -Wno-incompatible-pointer-types-discards-qualifiers)
     # Every file of the game code sees the port's definitions first, also the files of the
     # sound driver, which include none of the game's common headers.
     target_compile_options(zohar_x1_flags INTERFACE "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/x1/include/x1_port.h\"")
@@ -127,7 +129,9 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         -Werror=int-to-pointer-cast -Werror=pointer-to-int-cast -Werror=void-pointer-to-int-cast
         -Werror=int-conversion -Werror=incompatible-pointer-types
         -Werror=implicit-function-declaration -Werror=implicit-int -Werror=return-type
-        -Werror=excess-initializers -Werror=many-braces-around-scalar-init)
+        -Werror=excess-initializers -Werror=many-braces-around-scalar-init
+        # Older versions of Clang count a lost const among the incompatible pointer types.
+        -Wno-incompatible-pointer-types-discards-qualifiers)
     target_compile_options(zohar_x2_flags INTERFACE "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/x2/include/x2_port.h\"")
     target_include_directories(zohar_x2_flags INTERFACE x2/include)
     target_link_libraries(zohar_x2_flags INTERFACE zohar_base zohar_engine_support zohar_fp_strict zohar_console_casts

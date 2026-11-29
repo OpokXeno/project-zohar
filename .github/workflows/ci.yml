@@ -75,20 +75,35 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            third_party/_cache
+            third_party/_cache/wgpu-*
             build/release/_deps
-          key: deps-${{ matrix.name }}-${{ hashFiles('cmake/Dependencies.cmake', 'tools/build/build_ffmpeg.sh') }}
+          key: deps-${{ matrix.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+
+      # The movie decoding library has a cache of its own, saved as soon as it is built, so that
+      # a failure of the program's build does not throw the library's build away.
+      - name: Restore the movie decoding library
+        id: ffmpeg-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: third_party/_cache/ffmpeg-n*
+          key: ffmpeg-${{ matrix.name }}-${{ hashFiles('tools/build/build_ffmpeg.sh', 'cmake/FFmpeg.cmake') }}
 
       - name: Build the movie decoding library
-        # The script needs a POSIX shell, make and nasm. It does nothing when the cache holds
-        # the build of this script already.
-        if: runner.os != 'Windows'
+        # The script needs a POSIX shell, make and nasm.
+        if: runner.os != 'Windows' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
         run: sh tools/build/build_ffmpeg.sh
 
       - name: Build the movie decoding library (Windows)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
         shell: msys2 {0}
         run: sh tools/build/build_ffmpeg.sh
+
+      - name: Save the movie decoding library
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: third_party/_cache/ffmpeg-n*
+          key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
 
       - name: Configure
         run: cmake --preset release -DZOHAR_SYSTEM_SDL=OFF -DZOHAR_BUILD_TESTS=OFF
