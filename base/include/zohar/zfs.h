@@ -163,6 +163,9 @@ void zfs_job_release(ZfsJob *job);                  /* waits for the worker to l
 /* Twin lookup by content key. The data stays valid until zfs_twin_release. */
 int zfs_twin_open(ZfsSystem *fs, const uint8_t key[16], const void **data, size_t *size);
 void zfs_twin_release(ZfsSystem *fs, const void *data);
+/* The twin of a content key as a file, for code that reads only parts of it (the pictures of a
+ * texture set as they are needed) and keeps no copy of the whole. Null when no mount has it. */
+ZfsFile *zfs_twin_open_file(ZfsSystem *fs, const uint8_t key[16]);
 /* The content key of an asset whose span is all the given bytes: XXH3-128 in its canonical
  * form, as the converters compute it. For code that holds an asset in memory and looks for
  * its twin. */

@@ -22,14 +22,18 @@
 typedef struct TextureSetImage {
     int width, height;
     unsigned int base_block, buffer_width, pixel_format, palette_block;
-    const unsigned char *rgba;
+    size_t offset;         /* of the pixels in the twin */
+    unsigned char *pixels; /* read at the open, freed once the image is made */
     ZrImage *image;
     ZrContext *context; /* the context the image belongs to */
 } TextureSetImage;
 
+/* The set reads the pixels of each image from the twin when it opens, in the load of the file, and
+ * frees them once the image is made, at its first use: the pixels are on the card from then on.
+ * An image never used keeps its pixels. The twin stays open as a file for the rare image that must
+ * be made again (an image of a context that was destroyed), whose pixels are read again then. */
 struct ZgsTextureSet {
-    const unsigned char *data; /* from zfs_twin_open */
-    ZfsSystem *files;          /* where data must be released */
+    ZfsFile *twin;
     char path[SET_PATH_BYTES]; /* the game path, for the dump of the images */
     unsigned int count;
     TextureSetImage images[];
@@ -49,15 +53,29 @@ static unsigned int get_u32(const unsigned char *p) {
     return p[0] | (unsigned int)p[1] << 8 | (unsigned int)p[2] << 16 | (unsigned int)p[3] << 24;
 }
 
+/* The pixels of an image read from the twin, or null (logged). */
+static unsigned char *read_pixels(ZgsTextureSet *set, const TextureSetImage *image) {
+    size_t pixel_bytes = (size_t)image->width * (size_t)image->height * 4;
+    unsigned char *pixels = malloc(pixel_bytes);
+
+    if (!pixels || zfs_read(set->twin, (int64_t)image->offset, pixels, (int64_t)pixel_bytes) != Z_OK) {
+        zlog_write(log_channel(), ZLOG_ERROR, "an image of the twin of '%s' cannot be read", set->path);
+        free(pixels);
+        return 0;
+    }
+    return pixels;
+}
+
 ZgsTextureSet *zgs_texture_set_open(ZfsSystem *files, const char *game_path) {
     ZfsFile *file;
+    ZfsFile *twin = 0;
     ZgsTextureSet *set;
     char name[160];
     unsigned char key[TWIN_KEY_SIZE];
-    const void *data = 0;
-    const unsigned char *bytes;
+    unsigned char header[TWIN_HEADER_SIZE];
+    unsigned char *records = 0;
     size_t size = 0;
-    unsigned int count, i;
+    unsigned int count = 0, i;
     int result;
 
     if (!files || !game_path)
@@ -70,32 +88,42 @@ ZgsTextureSet *zgs_texture_set_open(ZfsSystem *files, const char *game_path) {
     }
     result = zfs_size(file) == TWIN_KEY_SIZE ? zfs_read(file, 0, key, TWIN_KEY_SIZE) : Z_ERROR_FORMAT;
     zfs_close(file);
-    if (result == Z_OK)
-        result = zfs_twin_open(files, key, &data, &size);
+    if (result == Z_OK) {
+        twin = zfs_twin_open_file(files, key);
+        result = twin ? Z_OK : Z_ERROR_NOT_FOUND;
+    }
+    if (result == Z_OK) {
+        size = (size_t)zfs_size(twin);
+        result = size >= TWIN_HEADER_SIZE ? zfs_read(twin, 0, header, TWIN_HEADER_SIZE) : Z_ERROR_FORMAT;
+    }
     if (result != Z_OK) {
         zlog_write(log_channel(), ZLOG_ERROR, "the twin of '%s' cannot be read (%d)", game_path, result);
+        zfs_close(twin);
         return 0;
     }
-    bytes = data;
-    count = size >= TWIN_HEADER_SIZE ? get_u32(bytes + 28) : 0;
-    if (size < TWIN_HEADER_SIZE || get_u32(bytes) != TWIN_MAGIC || get_u32(bytes + 4) != TWIN_VERSION ||
-        get_u32(bytes + 24) != size || count > (size - TWIN_HEADER_SIZE) / TWIN_RECORD_SIZE) {
+    count = get_u32(header + 28);
+    if (get_u32(header) != TWIN_MAGIC || get_u32(header + 4) != TWIN_VERSION || get_u32(header + 24) != size ||
+        count > (size - TWIN_HEADER_SIZE) / TWIN_RECORD_SIZE) {
         zlog_write(log_channel(), ZLOG_ERROR, "the twin of '%s' is not a texture set twin of version %u", game_path,
                    TWIN_VERSION);
-        zfs_twin_release(files, data);
+        zfs_close(twin);
         return 0;
     }
     set = calloc(1, sizeof(*set) + count * sizeof(set->images[0]));
-    if (!set) {
-        zfs_twin_release(files, data);
+    records = malloc((size_t)count * TWIN_RECORD_SIZE + 1);
+    if (!set || !records || zfs_read(twin, TWIN_HEADER_SIZE, records, (int64_t)count * TWIN_RECORD_SIZE) != Z_OK) {
+        if (set && records)
+            zlog_write(log_channel(), ZLOG_ERROR, "the twin of '%s' cannot be read", game_path);
+        zfs_close(twin);
+        free(records);
+        free(set);
         return 0;
     }
-    set->data = bytes;
-    set->files = files;
+    set->twin = twin;
     snprintf(set->path, sizeof(set->path), "%s", game_path);
     set->count = count;
     for (i = 0; i < count; i++) {
-        const unsigned char *record = bytes + TWIN_HEADER_SIZE + (size_t)i * TWIN_RECORD_SIZE;
+        const unsigned char *record = records + (size_t)i * TWIN_RECORD_SIZE;
         TextureSetImage *image = &set->images[i];
         size_t offset = get_u32(record + 16);
         size_t pixel_bytes;
@@ -111,12 +139,19 @@ ZgsTextureSet *zgs_texture_set_open(ZfsSystem *files, const char *game_path) {
             size - offset < pixel_bytes) {
             zlog_write(log_channel(), ZLOG_ERROR, "the twin of '%s' has an image that does not fit its data",
                        game_path);
-            zfs_twin_release(files, data);
+            zfs_close(twin);
+            free(records);
             free(set);
             return 0;
         }
-        image->rgba = bytes + offset;
+        image->offset = offset;
     }
+    free(records);
+    for (i = 0; i < count; i++)
+        if (!(set->images[i].pixels = read_pixels(set, &set->images[i]))) {
+            zgs_texture_set_close(set, 0);
+            return 0;
+        }
     return set;
 }
 
@@ -140,6 +175,8 @@ ZrImage *zgs_texture_set_image(ZgsTextureSet *set, ZrContext *context, unsigned 
         if (image->image && image->context != context)
             image->image = 0;
         if (!image->image) {
+            if (!image->pixels && !(image->pixels = read_pixels(set, image)))
+                return 0;
             image->image = zr_image_create(context, image->width, image->height);
             if (!image->image)
                 return 0;
@@ -152,7 +189,9 @@ ZrImage *zgs_texture_set_image(ZgsTextureSet *set, ZrContext *context, unsigned 
             twin.path = set->path;
             twin.index = (int)i;
             twin.window = window;
-            zr_image_update_twin(image->image, image->rgba, &twin);
+            zr_image_update_twin(image->image, image->pixels, &twin);
+            free(image->pixels);
+            image->pixels = 0;
         }
         if (width)
             *width = image->width;
@@ -168,10 +207,12 @@ void zgs_texture_set_close(ZgsTextureSet *set, ZrContext *context) {
 
     if (!set)
         return;
-    for (i = 0; i < set->count; i++)
+    for (i = 0; i < set->count; i++) {
         if (set->images[i].image && context && set->images[i].context == context)
             zr_image_destroy(set->images[i].image);
-    zfs_twin_release(set->files, set->data);
+        free(set->images[i].pixels);
+    }
+    zfs_close(set->twin);
     free(set);
 }
 

@@ -508,6 +508,13 @@ void zfs_job_release(ZfsJob *job) {
     delete job;
 }
 
+ZfsFile *zfs_twin_open_file(ZfsSystem *fs, const uint8_t key[16]) {
+    char hex[33];
+    for (int i = 0; i < 16; i++)
+        std::snprintf(hex + i * 2, 3, "%02x", key[i]);
+    return zfs_open(fs, hex);
+}
+
 int zfs_twin_open(ZfsSystem *fs, const uint8_t key[16], const void **data, size_t *size) {
     char hex[33];
     for (int i = 0; i < 16; i++)

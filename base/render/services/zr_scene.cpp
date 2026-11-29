@@ -213,6 +213,7 @@ struct TwinBytes {
             zfs_twin_release(fs, mapped);
         mapped = nullptr;
         data = nullptr;
+        std::vector<uint32_t>().swap(owned);
     }
     void copy(const void *bytes, size_t count) {
         owned.assign((count + 3) / 4, 0);
@@ -268,7 +269,14 @@ struct ZrTextureSet {
         bool generated; /* the image has the levels zr_texture_levels_generate made (video.mipmaps) */
     };
     ZrContext *context = nullptr;
+    /* The twin's bytes, needed to make the images and, under video.mipmaps "scenery", their levels.
+     * A set opened from the file system releases them once every image is made and nothing more
+     * needs them (release_made_set): the pixels are on the card. fs and source_key read them again
+     * for levels asked for afterwards. */
     TwinBytes bytes;
+    ZfsSystem *fs = nullptr;
+    uint8_t source_key[16] = {};
+    uint32_t made = 0; /* images made */
     uint8_t key[16] = {};
     uint64_t serial = 0;
     std::vector<Image> images;
@@ -3147,6 +3155,18 @@ struct PreparedRun {
     int range[4] = {0, 255, 0, 255};
 };
 
+/* Releases the bytes of a set opened from the file system once every image is made and, under
+ * video.mipmaps "scenery", every image without levels of its own has its generated ones. */
+void release_made_set(ZrTextureSet *set) {
+    if (!set->fs || !set->bytes.data || set->made < set->images.size())
+        return;
+    if (level_options(set->context).mipmaps.load() == ZR_MIPMAPS_SCENERY)
+        for (const ZrTextureSet::Image &image : set->images)
+            if (image.levels == 0 && !image.generated)
+                return;
+    set->bytes.release();
+}
+
 /* The image of a set with levels for video.mipmaps "scenery": the levels zr_texture_levels_generate
  * makes, given to the image at its first draw in that mode (an image with stored levels keeps them). */
 void give_levels(ZrTextureSet *set, uint32_t index, int alpha_reference) {
@@ -3162,9 +3182,13 @@ void give_levels(ZrTextureSet *set, uint32_t index, int alpha_reference) {
     const int levels = zr_texture_levels_count(width, height);
     if (levels < 2)
         return;
+    /* The bytes of a set released before video.mipmaps became "scenery" are read again. */
+    if (!set->bytes.data && !open_twin_by_key(set->fs, set->source_key, set->bytes, "texture set"))
+        return;
     std::vector<uint8_t> pixels(zr_texture_levels_bytes(width, height, levels));
     zr_texture_levels_generate(set->bytes.data + image.offset, width, height, alpha_reference, pixels.data());
     zr_image_update_levels(made, levels, pixels.data());
+    release_made_set(set);
 }
 
 /* Whether a run is scenery that video.mipmaps "scenery" and video.anisotropy act on: a surface of the
@@ -4783,6 +4807,8 @@ ZrTextureSet *zr_texture_set_open(ZrContext *c, ZfsSystem *fs, const uint8_t key
         delete s;
         return nullptr;
     }
+    s->fs = fs;
+    std::memcpy(s->source_key, key, sizeof(s->source_key));
     return finish_texture_set(s);
 }
 
@@ -4849,6 +4875,8 @@ ZrImage *zr_texture_set_image(ZrTextureSet *set, uint32_t index) {
                           image.palette_block);
             const ZrTwinImage twin = {set->path.empty() ? nullptr : set->path.c_str(), static_cast<int>(index), window};
             zr_image_update_twin(image.image, set->bytes.data + image.offset, &twin);
+            set->made++;
+            release_made_set(set);
         }
     }
     return image.image;
