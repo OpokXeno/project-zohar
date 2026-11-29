@@ -8,6 +8,10 @@
 #include <webgpu/webgpu.h>
 #include <webgpu/wgpu.h>
 
+#ifdef __linux__
+#include <dirent.h>
+#endif
+
 #include <algorithm>
 #include <numeric>
 #include <atomic>
@@ -502,10 +506,11 @@ void on_lost(WGPUDevice const *, WGPUDeviceLostReason reason, WGPUStringView mes
         zlog_write(log_channel(), ZLOG_WARN, "device lost: %.*s", static_cast<int>(message.length), message.data);
 }
 
-void on_adapter(WGPURequestAdapterStatus status, WGPUAdapter adapter, WGPUStringView message, void *user, void *) {
+void on_adapter(WGPURequestAdapterStatus status, WGPUAdapter adapter, WGPUStringView message, void *user,
+                void *quiet) {
     if (status == WGPURequestAdapterStatus_Success)
         *static_cast<WGPUAdapter *>(user) = adapter;
-    else
+    else if (!*static_cast<bool *>(quiet))
         zlog_write(log_channel(), ZLOG_ERROR, "no graphics adapter: %.*s", static_cast<int>(message.length),
                    message.data ? message.data : "");
 }
@@ -2485,50 +2490,79 @@ const char *missing_required_feature(const WGPULimits &l) {
     return nullptr;
 }
 
-} // namespace
-
-void zr_gpu_last_failure(ZrGpuFailure *out) {
-    *out = g_failure;
-}
-
-ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int height, int backend_preference) {
-    g_failure = {};
-    ZrGpuDevice *d = new ZrGpuDevice();
-    wgpuSetLogCallback(on_log, nullptr);
-    wgpuSetLogLevel(WGPULogLevel_Warn);
-
-    WGPUInstanceExtras extras = {};
-    extras.chain.sType = static_cast<WGPUSType>(WGPUSType_InstanceExtras);
-    switch (backend_preference) {
-    case ZR_GPU_BACKEND_VULKAN: extras.backends = WGPUInstanceBackend_Vulkan; break;
-    case ZR_GPU_BACKEND_METAL: extras.backends = WGPUInstanceBackend_Metal; break;
-    case ZR_GPU_BACKEND_DX12: extras.backends = WGPUInstanceBackend_DX12; break;
-    default: extras.backends = WGPUInstanceBackend_Vulkan | WGPUInstanceBackend_DX12 | WGPUInstanceBackend_Metal; break;
+#ifdef __linux__
+/* The Vulkan loader opens every driver it finds, to ask each one for its adapters, and a driver it
+ * closes again can leave its libraries in memory (Mesa's drivers of other cards and its software
+ * driver bring a compiler library of about 24 MiB). The first attempt lets the loader open only the
+ * drivers of the vendors of the machine's display cards, through VK_LOADER_DRIVERS_SELECT. Nothing is
+ * limited when the user set a driver choice of the loader, or when a card's vendor is not one of
+ * those named here. Returns true when the limit was set. */
+bool limit_vulkan_drivers() {
+    for (const char *name :
+         {"VK_LOADER_DRIVERS_SELECT", "VK_LOADER_DRIVERS_DISABLE", "VK_DRIVER_FILES", "VK_ICD_FILENAMES"})
+        if (std::getenv(name))
+            return false;
+    DIR *dir = opendir("/sys/class/drm");
+    if (!dir)
+        return false;
+    bool nvidia = false, amd = false, intel = false, unknown = false, any = false;
+    while (const dirent *entry = readdir(dir)) {
+        /* card0, card1...; the outputs of a card (card1-DP-1) and the render nodes are skipped. */
+        if (std::strncmp(entry->d_name, "card", 4) != 0 || std::strchr(entry->d_name, '-'))
+            continue;
+        char path[300];
+        std::snprintf(path, sizeof(path), "/sys/class/drm/%s/device/vendor", entry->d_name);
+        FILE *f = std::fopen(path, "r");
+        unsigned int vendor = 0;
+        if (!f || std::fscanf(f, "%x", &vendor) != 1)
+            unknown = true;
+        if (f)
+            std::fclose(f);
+        any = true;
+        if (vendor == 0x10de)
+            nvidia = true;
+        else if (vendor == 0x1002)
+            amd = true;
+        else if (vendor == 0x8086)
+            intel = true;
+        else
+            unknown = true;
     }
-    /* The library always checks the calls it receives. The system's own validation layers are
-     * extra and only wanted while debugging the layer itself. */
-    const char *validation = std::getenv("ZOHAR_GPU_VALIDATION");
-    extras.flags = (validation && validation[0] == '1') ? WGPUInstanceFlag_Validation : WGPUInstanceFlag_Empty;
+    closedir(dir);
+    if (!any || unknown)
+        return false;
+    std::string select;
+    if (nvidia)
+        select += "*nvidia*,*nouveau*,";
+    if (amd)
+        select += "*radeon*,*amd*,";
+    if (intel)
+        select += "*intel*,";
+    select.pop_back();
+    setenv("VK_LOADER_DRIVERS_SELECT", select.c_str(), 1);
+    zlog_write(log_channel(), ZLOG_INFO, "Vulkan drivers first limited to %s", select.c_str());
+    return true;
+}
+#endif
+
+/* Makes the instance, the window's surface and the adapter. On failure releases what it made and
+ * returns the ZR_GPU_FAIL_ reason; quiet keeps the adapter request from logging its refusal. */
+int open_adapter(ZrGpuDevice *d, const ZpNativeHandle *native_window, WGPUInstanceExtras &extras, bool quiet) {
     WGPUInstanceDescriptor instance_desc = WGPU_INSTANCE_DESCRIPTOR_INIT;
     instance_desc.nextInChain = &extras.chain;
     d->instance = wgpuCreateInstance(&instance_desc);
-    if (!d->instance) {
-        note_failure(ZR_GPU_FAIL_LIBRARY, nullptr, nullptr, nullptr);
-        delete d;
-        return nullptr;
-    }
+    if (!d->instance)
+        return ZR_GPU_FAIL_LIBRARY;
+    int reason = ZR_GPU_FAIL_NONE;
 
     /* The library aborts the program when it makes a surface and no adapter exists at all: without
      * one the renderer cannot run, and that is said before. */
     WGPUInstanceEnumerateAdapterOptions enumerate = {};
     enumerate.backends = extras.backends;
-    if (wgpuInstanceEnumerateAdapters(d->instance, &enumerate, nullptr) == 0) {
-        note_failure(ZR_GPU_FAIL_NO_ADAPTER, nullptr, nullptr, nullptr);
-        zr_gpu_destroy(d);
-        return nullptr;
-    }
+    if (wgpuInstanceEnumerateAdapters(d->instance, &enumerate, nullptr) == 0)
+        reason = ZR_GPU_FAIL_NO_ADAPTER;
 
-    if (native_window && native_window->kind != ZP_NATIVE_NONE) {
+    if (!reason && native_window && native_window->kind != ZP_NATIVE_NONE) {
         WGPUSurfaceDescriptor surface_desc = WGPU_SURFACE_DESCRIPTOR_INIT;
         WGPUSurfaceSourceWaylandSurface wayland = WGPU_SURFACE_SOURCE_WAYLAND_SURFACE_INIT;
         WGPUSurfaceSourceXlibWindow xlib = WGPU_SURFACE_SOURCE_XLIB_WINDOW_INIT;
@@ -2557,25 +2591,77 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
         default: break;
         }
         d->surface = wgpuInstanceCreateSurface(d->instance, &surface_desc);
-        if (!d->surface) {
-            note_failure(ZR_GPU_FAIL_SURFACE, nullptr, nullptr, nullptr);
-            zr_gpu_destroy(d);
-            return nullptr;
-        }
+        if (!d->surface)
+            reason = ZR_GPU_FAIL_SURFACE;
     }
 
-    WGPURequestAdapterOptions options = WGPU_REQUEST_ADAPTER_OPTIONS_INIT;
-    options.compatibleSurface = d->surface;
-    options.powerPreference = WGPUPowerPreference_HighPerformance;
-    WGPURequestAdapterCallbackInfo adapter_callback = WGPU_REQUEST_ADAPTER_CALLBACK_INFO_INIT;
-    adapter_callback.mode = WGPUCallbackMode_AllowSpontaneous;
-    adapter_callback.callback = on_adapter;
-    adapter_callback.userdata1 = &d->adapter;
-    wgpuInstanceRequestAdapter(d->instance, &options, adapter_callback);
-    if (!d->adapter)
-        wgpuInstanceProcessEvents(d->instance);
-    if (!d->adapter) {
-        note_failure(ZR_GPU_FAIL_NO_ADAPTER, nullptr, nullptr, nullptr);
+    if (!reason) {
+        WGPURequestAdapterOptions options = WGPU_REQUEST_ADAPTER_OPTIONS_INIT;
+        options.compatibleSurface = d->surface;
+        options.powerPreference = WGPUPowerPreference_HighPerformance;
+        WGPURequestAdapterCallbackInfo adapter_callback = WGPU_REQUEST_ADAPTER_CALLBACK_INFO_INIT;
+        adapter_callback.mode = WGPUCallbackMode_AllowSpontaneous;
+        adapter_callback.callback = on_adapter;
+        adapter_callback.userdata1 = &d->adapter;
+        adapter_callback.userdata2 = &quiet;
+        wgpuInstanceRequestAdapter(d->instance, &options, adapter_callback);
+        if (!d->adapter)
+            wgpuInstanceProcessEvents(d->instance);
+        if (!d->adapter)
+            reason = ZR_GPU_FAIL_NO_ADAPTER;
+    }
+    if (reason) {
+        if (d->surface)
+            wgpuSurfaceRelease(d->surface);
+        wgpuInstanceRelease(d->instance);
+        d->surface = nullptr;
+        d->instance = nullptr;
+    }
+    return reason;
+}
+
+} // namespace
+
+void zr_gpu_last_failure(ZrGpuFailure *out) {
+    *out = g_failure;
+}
+
+ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int height, int backend_preference) {
+    g_failure = {};
+    ZrGpuDevice *d = new ZrGpuDevice();
+    wgpuSetLogCallback(on_log, nullptr);
+    wgpuSetLogLevel(WGPULogLevel_Warn);
+
+    WGPUInstanceExtras extras = {};
+    extras.chain.sType = static_cast<WGPUSType>(WGPUSType_InstanceExtras);
+    switch (backend_preference) {
+    case ZR_GPU_BACKEND_VULKAN: extras.backends = WGPUInstanceBackend_Vulkan; break;
+    case ZR_GPU_BACKEND_METAL: extras.backends = WGPUInstanceBackend_Metal; break;
+    case ZR_GPU_BACKEND_DX12: extras.backends = WGPUInstanceBackend_DX12; break;
+    default: extras.backends = WGPUInstanceBackend_Vulkan | WGPUInstanceBackend_DX12 | WGPUInstanceBackend_Metal; break;
+    }
+    /* The library always checks the calls it receives. The system's own validation layers are
+     * extra and only wanted while debugging the layer itself. */
+    const char *validation = std::getenv("ZOHAR_GPU_VALIDATION");
+    extras.flags = (validation && validation[0] == '1') ? WGPUInstanceFlag_Validation : WGPUInstanceFlag_Empty;
+    bool limited = false;
+#ifdef __linux__
+    if (extras.backends & WGPUInstanceBackend_Vulkan)
+        limited = limit_vulkan_drivers();
+#endif
+    int reason = open_adapter(d, native_window, extras, limited);
+#ifdef __linux__
+    /* No adapter among the limited drivers: every driver, the software ones too. */
+    if (limited) {
+        unsetenv("VK_LOADER_DRIVERS_SELECT");
+        if (reason) {
+            zlog_write(log_channel(), ZLOG_INFO, "no adapter among the limited Vulkan drivers: trying all of them");
+            reason = open_adapter(d, native_window, extras, false);
+        }
+    }
+#endif
+    if (reason) {
+        note_failure(reason, nullptr, nullptr, nullptr);
         zr_gpu_destroy(d);
         return nullptr;
     }
