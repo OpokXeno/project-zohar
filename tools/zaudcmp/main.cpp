@@ -3,6 +3,7 @@
 #include "audcmp.h"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>

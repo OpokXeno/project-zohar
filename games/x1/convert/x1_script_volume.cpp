@@ -1,8 +1,10 @@
 #include "x1_script_volume.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <utility>
 
 namespace x1::script {
 

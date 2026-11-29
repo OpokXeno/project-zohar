@@ -8,6 +8,7 @@
 #include "zohar/zrt.h"
 #include "zohar/zstep.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>

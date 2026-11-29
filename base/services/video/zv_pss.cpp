@@ -7,6 +7,7 @@
 #include "zv_pss_reader.h"
 
 #include <cstring>
+#include <utility>
 
 bool zv_pss_probe(ZfsFile *file) {
     uint8_t head[4] = {};

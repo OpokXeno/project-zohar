@@ -26,6 +26,7 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <system_error>
 #include <vector>
 
 static const char *const kKinds[] = {"ISO image", "folder", "CHD image", "CSO image", "ZSO image"};
