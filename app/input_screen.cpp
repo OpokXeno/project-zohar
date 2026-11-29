@@ -3,6 +3,7 @@
 
 #include "program_controls.h"
 #include "ui_strings.h"
+#include "ui_widgets.h"
 
 #include "zohar/zi.h"
 #include "zohar/zp.h"
@@ -15,7 +16,7 @@
 
 namespace {
 
-const ImVec4 kConflictColor(1.0f, 0.75f, 0.25f, 1.0f);
+const ImVec4 kConflictColor(0.96f, 0.74f, 0.36f, 1.0f);
 
 std::string action_label(int control) {
     const ZiAction *action = zi_action_of_control(control);
@@ -119,7 +120,7 @@ void draw_dialog(InputScreen *screen, InputRuntime *rt) {
 
 void draw_profiles(InputScreen *screen, InputRuntime *rt) {
     std::vector<std::string> ids = input_scheme_ids(rt);
-    ImGui::TextWrapped("%s", ui_text("input.profiles.help"));
+    ui_muted(ui_text("input.profiles.help"));
     std::string chosen;
     if (profile_combo(rt, ui_label("input.profile.global", "scheme_global").c_str(), input_scheme_global(rt), ids, nullptr, &chosen))
         input_scheme_set_global(rt, chosen);
@@ -131,7 +132,6 @@ void draw_profiles(InputScreen *screen, InputRuntime *rt) {
         if (profile_combo(rt, label.c_str(), input_scheme_of_game(rt, game.id), ids, ui_text("input.profile.as_global"), &chosen))
             input_scheme_set_game(rt, game.id, chosen);
     }
-    ImGui::TextDisabled("%s", ui_format("input.profile.in_effect", {input_scheme_label(rt, input_scheme_active(rt))}).c_str());
     ImGui::Spacing();
     std::string edited = input_scheme_edited(rt);
     if (profile_combo(rt, ui_label("input.profile.editing", "scheme_edit").c_str(), edited, ids, nullptr, &chosen))
@@ -273,21 +273,22 @@ struct RowActions {
     bool set = false, add = false, combination = false, clear = false, reset = false;
 };
 
+/* Set is the row's one button; adding a source, a combination, clearing and resetting wait in More,
+ * so that a long table does not repeat four buttons on every row. */
 RowActions draw_row_buttons(bool capturing, bool any, const std::string &action) {
     RowActions a;
     ImGui::BeginDisabled(capturing);
     a.set = ImGui::SmallButton(ui_label("input.set", "set").c_str());
     ImGui::SetItemTooltip("%s", ui_format("input.set.help", {action}).c_str());
     ImGui::SameLine();
-    a.add = ImGui::SmallButton(ui_label("input.add", "add").c_str());
-    ImGui::SetItemTooltip("%s", ui_format("input.add.help", {action}).c_str());
-    ImGui::SameLine();
-    a.combination = ImGui::SmallButton(ui_label("input.combination", "combination").c_str());
-    ImGui::SetItemTooltip("%s", ui_format("input.combination.help", {action}).c_str());
-    ImGui::SameLine();
     if (ImGui::SmallButton(ui_label("input.more", "more").c_str()))
         ImGui::OpenPopup("more");
     if (ImGui::BeginPopup("more")) {
+        a.add = ImGui::Selectable(ui_label("input.add", "add").c_str());
+        ImGui::SetItemTooltip("%s", ui_format("input.add.help", {action}).c_str());
+        a.combination = ImGui::Selectable(ui_label("input.combination", "combination").c_str());
+        ImGui::SetItemTooltip("%s", ui_format("input.combination.help", {action}).c_str());
+        ImGui::Separator();
         ImGui::BeginDisabled(!any);
         a.clear = ImGui::Selectable(ui_label("input.clear", "clear").c_str());
         ImGui::EndDisabled();
@@ -339,7 +340,9 @@ void draw_bindings(InputScreen *screen, InputRuntime *rt, const std::string &id,
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         std::string action = action_label(control);
+        ImGui::PushTextWrapPos(0.0f);
         ImGui::TextUnformatted(action.c_str());
+        ImGui::PopTextWrapPos();
         ImGui::TableNextColumn();
         int which = 0;
         bool any = false, first_chip = true;
@@ -436,7 +439,9 @@ void draw_program(InputRuntime *rt, uint64_t now_ns) {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         std::string action = program_label(name);
+        ImGui::PushTextWrapPos(0.0f);
         ImGui::TextUnformatted(action.c_str());
+        ImGui::PopTextWrapPos();
         ImGui::TableNextColumn();
         std::vector<ZiBinding> sources = input_program_sources(rt, name);
         int which = 0;
@@ -558,17 +563,22 @@ void input_screen_draw(InputScreen *screen, InputRuntime *rt, uint64_t now_ns) {
                 state == ZI_CAPTURE_TIMED_OUT ? "input.capture.timed_out" : "input.capture.cancelled", {action});
         }
     }
-    ImGui::TextWrapped("%s", ui_text("input.intro"));
-    ImGui::SeparatorText(ui_text("input.profiles"));
-    draw_profiles(screen, rt);
+    ui_muted(ui_text("input.intro"));
+    /* The profiles and the pads are set once and rarely again: they wait behind a fold, with the
+     * profile in effect named above it. The bindings are what the page is opened for. */
     std::vector<std::string> ids = input_profile_ids(rt);
-    ImGui::SeparatorText(ui_text("input.pads"));
-    draw_pads(rt, ids);
-    ImGui::SeparatorText(ui_text("input.bindings"));
+    ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
+    ImGui::TextUnformatted(
+        ui_format("input.profile.in_effect", {input_scheme_label(rt, input_scheme_active(rt))}).c_str());
+    if (ImGui::TreeNodeEx(ui_label("input.setup", "setup").c_str(), ImGuiTreeNodeFlags_SpanLabelWidth)) {
+        ui_heading(ui_text("input.profiles"));
+        draw_profiles(screen, rt);
+        ui_heading(ui_text("input.pads"));
+        draw_pads(rt, ids);
+        ImGui::TreePop();
+    }
+    ui_heading(ui_text("input.bindings"));
     draw_capture(screen, rt, now_ns);
-    /* A tab asked for from outside (the launcher's --launcher-open, a button elsewhere) is shown with its table. */
-    if (!screen->select.empty())
-        ImGui::SetScrollHereY(0.0f);
     if (!ImGui::BeginTabBar("profiles"))
         return;
     for (const std::string &profile : ids) {

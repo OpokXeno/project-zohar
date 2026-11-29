@@ -135,7 +135,7 @@ A game adds its own actions under its prefix. Episode I's travel, battle, party,
 
 ## The tester tools setting
 
-The setting `debug.tester_tools` (labelled "Tester tools" in the Debugging group of the settings) decides whether the debug panels may change the game. It is off by default and takes effect at once, from the launcher's settings, the in-game settings page (F2) or `--set debug.tester_tools=true` for one run.
+The setting `debug.tester_tools` (labelled "Tester tools" in the Tools section of the Advanced category of the settings) decides whether the debug panels may change the game. It is off by default and takes effect at once, from the launcher's settings, the in-game settings page (F2) or `--set debug.tester_tools=true` for one run.
 
 | | Off (default) | On |
 | --- | --- | --- |

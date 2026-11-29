@@ -1228,6 +1228,8 @@ int app_run_session(const AppArgs &args) {
      * command line's settings are held for the run and do not reach the file (display.h). */
     s.autosave = settings_autosave_start(settings, settings_path);
     settings_view_init(&s.settings, settings, input, s.autosave, true);
+    for (const ZGameModule *each : app_games())
+        settings_set_game_label(each->id, each->label);
     detectors_set_settings(s.autosave);
     if (s.overlay && args.settings_page) {
         s.settings.open = args.settings_groups;

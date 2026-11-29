@@ -35,7 +35,7 @@ The enumeration `X2Option` names the options and ends with `X2_OPTION_COUNT`. `x
 
 - **The settings file.** The program loads `settings.toml` from the configuration folder after every module has registered its options.
 - **`--set KEY=VALUE`.** Sets a value for one run only, without writing it to the file. A key that does not exist, or a value the option cannot take, is logged as a warning. For example, `--set game.x2.debug.menus=true`.
-- **The settings page.** F2 opens the in-game settings page. Every key under `game.x2.` forms one group, named after the game.
+- **The settings page.** F2 opens the in-game settings page. A key under `game.x2.` is listed in the Gameplay category, in a section named after the game, and a key under `game.x2.debug.` in the Advanced category, in a section of the same name.
 - **The launcher.** The launcher's settings show the same group.
 
 See [running the program](../guide/running.md) for the program's options and the settings page.

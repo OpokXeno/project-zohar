@@ -14,6 +14,7 @@
 #include "settings_view.h"
 #include "speed_control.h"
 #include "ui_strings.h"
+#include "ui_widgets.h"
 
 #include "x1_save_card.h"
 #include "x1_saves.h"
@@ -394,81 +395,128 @@ void saves_source_chosen(void *user, const char *path) {
         std::snprintf(screen->source, sizeof(screen->source), "%s", path);
 }
 
+/* The date and time of a save, as the list shows it. */
+std::string save_time(uint64_t write_time) {
+    ZsvCardTime t = zsv_card_time_from_unix(write_time);
+    char when[32];
+    std::snprintf(when, sizeof(when), "%04u-%02u-%02u %02u:%02u", t.year, t.month, t.day, t.hour, t.minute);
+    return when;
+}
+
+/* What a slot holds, as one line: when it was written, or why it is not read. */
+std::string save_state(const ZsvSlotInfo &info) {
+    switch (info.state) {
+    case ZSV_SLOT_ABSENT: return ui_text("launcher.saves.state_empty");
+    case ZSV_SLOT_CORRUPT: return ui_text("launcher.saves.state_damaged");
+    case ZSV_SLOT_OTHER_DATA_SET: return ui_text("launcher.saves.state_other");
+    default:
+        return ui_format(info.from_backup ? "launcher.saves.written_backup" : "launcher.saves.written",
+                         {save_time(info.write_time)});
+    }
+}
+
+std::string slot_name(size_t slot) {
+    return ui_format("launcher.saves.slot_name", {std::to_string(slot)});
+}
+
+/* A path field with its label above it and a Browse button at its end when a dialog can choose it. */
+void path_field(const char *id, const char *label, const char *hint, char *path, size_t size, bool browse,
+                bool *browse_pressed) {
+    ui_wrapped(label);
+    const float button = browse ? ui_button_width(ui_text("launcher.browse")) + ImGui::GetStyle().ItemSpacing.x : 0.0f;
+    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 46.0f) - button);
+    ImGui::InputTextWithHint(id, hint, path, size);
+    if (browse) {
+        ImGui::SameLine();
+        *browse_pressed = ImGui::Button((std::string(ui_text("launcher.browse")) + "##" + id).c_str());
+    }
+}
+
 void draw_saves(Launcher *l, const ZGameModule *game) {
     SavesScreen &screen = l->saves;
     if (!screen.loaded)
         saves_refresh(screen);
-    /* The automatic save first, as the game's screens show it; it is loaded in the game. */
-    if (screen.autosave.state == ZSV_SLOT_VALID) {
-        ZsvCardTime t = zsv_card_time_from_unix(screen.autosave.write_time);
-        char when[32];
-        std::snprintf(when, sizeof(when), "%04u-%02u-%02u %02u:%02u", t.year, t.month, t.day, t.hour, t.minute);
-        ImGui::TextUnformatted(
-            ui_format(screen.autosave.from_backup ? "launcher.saves.autosave_backup" : "launcher.saves.autosave",
-                      {when})
-                .c_str());
-    } else {
-        ImGui::TextDisabled("%s",
-                            ui_text(screen.autosave.state == ZSV_SLOT_ABSENT ? "launcher.saves.autosave_none"
-                                                                             : "launcher.saves.autosave_damaged"));
-    }
+    /* The saves, the automatic one first as the game's screens show it; it is loaded in the game. */
     int used = 0;
-    for (size_t slot = 0; slot < screen.slots.size(); slot++) {
-        const ZsvSlotInfo &info = screen.slots[slot];
-        if (info.state == ZSV_SLOT_ABSENT)
-            continue;
-        used++;
-        char number[8];
-        std::snprintf(number, sizeof(number), "%2d", static_cast<int>(slot));
-        if (info.state == ZSV_SLOT_CORRUPT) {
-            ImGui::TextUnformatted(ui_format("launcher.saves.slot_damaged", {number}).c_str());
-            continue;
+    for (const ZsvSlotInfo &info : screen.slots)
+        used += info.state != ZSV_SLOT_ABSENT;
+    if (ImGui::BeginTable("##saves", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit,
+                          ImVec2(std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 46.0f), 0.0f))) {
+        ImGui::TableSetupColumn("##slot", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 9.0f);
+        ImGui::TableSetupColumn("##state", ImGuiTableColumnFlags_WidthStretch);
+        auto row = [](const std::string &name, const std::string &state, bool muted) {
+            ImGui::TableNextRow(0, ImGui::GetFrameHeight());
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(name.c_str());
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            if (muted)
+                ImGui::TextDisabled("%s", state.c_str());
+            else
+                ImGui::TextUnformatted(state.c_str());
+        };
+        const bool autosave = screen.autosave.state == ZSV_SLOT_VALID;
+        row(ui_text("launcher.saves.autosave_name"),
+            screen.autosave.state == ZSV_SLOT_ABSENT ? ui_text("launcher.saves.state_none")
+                                                     : save_state(screen.autosave),
+            !autosave);
+        for (size_t slot = 0; slot < screen.slots.size(); slot++) {
+            const ZsvSlotInfo &info = screen.slots[slot];
+            if (info.state != ZSV_SLOT_ABSENT)
+                row(slot_name(slot), save_state(info), info.state != ZSV_SLOT_VALID);
         }
-        if (info.state == ZSV_SLOT_OTHER_DATA_SET) {
-            ImGui::TextUnformatted(ui_format("launcher.saves.slot_other_data_set", {number}).c_str());
-            continue;
-        }
-        ZsvCardTime t = zsv_card_time_from_unix(info.write_time);
-        char when[32];
-        std::snprintf(when, sizeof(when), "%04u-%02u-%02u %02u:%02u", t.year, t.month, t.day, t.hour, t.minute);
-        ImGui::TextUnformatted(
-            ui_format(info.from_backup ? "launcher.saves.slot_backup" : "launcher.saves.slot", {number, when}).c_str());
+        ImGui::EndTable();
     }
     if (used == 0)
-        ImGui::TextDisabled("%s", ui_text("launcher.saves.none"));
-    if (ImGui::Button(ui_label("launcher.saves.refresh", "refresh").c_str()))
+        ui_muted(ui_text("launcher.saves.none"));
+    ImGui::Spacing();
+    if (ImGui::SmallButton(ui_label("launcher.saves.refresh", "refresh").c_str()))
         saves_refresh(screen);
 
-    ImGui::SeparatorText(ui_text("launcher.saves.import_title"));
-    float browse_width = ImGui::CalcTextSize(ui_text("launcher.browse")).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-    ImGui::SetNextItemWidth(-(browse_width + ImGui::GetStyle().ItemSpacing.x));
-    ImGui::InputTextWithHint("##source", ui_text("launcher.saves.source"), screen.source, sizeof(screen.source));
-    ImGui::SetItemTooltip("%s", ui_text("launcher.saves.import_help"));
-    ImGui::SameLine();
-    if (ImGui::Button(ui_label("launcher.browse", "browse_saves").c_str()))
+    ui_heading(ui_text("launcher.saves.import_title"));
+    ui_muted(ui_text("launcher.saves.import_help"));
+    ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
+    bool browse = false;
+    path_field("##source", ui_text("launcher.saves.source_label"), ui_text("launcher.saves.source"), screen.source,
+               sizeof(screen.source), true, &browse);
+    if (browse)
         zp_open_file_dialog(l->window, ui_text("launcher.saves.source_dialog"), saves_source_chosen, &screen);
     ImGui::Checkbox(ui_label("launcher.saves.replace", "replace").c_str(), &screen.overwrite);
     ImGui::BeginDisabled(screen.source[0] == '\0');
-    if (ImGui::Button(ui_label("launcher.saves.import", "import").c_str()))
+    if (ui_primary_button(ui_label("launcher.saves.import", "import").c_str()))
         saves_import(screen);
     ImGui::EndDisabled();
 
-    ImGui::SeparatorText(ui_text("launcher.saves.export_title"));
-    ImGui::SetNextItemWidth(120.0f);
-    ImGui::InputInt(ui_label("launcher.saves.export_slot", "slot").c_str(), &screen.export_slot);
+    ui_heading(ui_text("launcher.saves.export_title"));
+    /* The slot is chosen among the slots with what each holds, not by its number alone. */
+    ImGui::TextUnformatted(ui_text("launcher.saves.export_slot"));
+    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 24.0f));
+    const size_t chosen = static_cast<size_t>(screen.export_slot);
+    auto slot_text = [&](size_t slot) {
+        return slot_name(slot) + "    " + (slot < screen.slots.size() ? save_state(screen.slots[slot]) : std::string());
+    };
+    if (ImGui::BeginCombo("##slot", slot_text(chosen).c_str())) {
+        for (size_t slot = 0; slot < static_cast<size_t>(X1_SAVE_CARD_SLOTS); slot++) {
+            if (ImGui::Selectable((slot_text(slot) + "###" + std::to_string(slot)).c_str(), slot == chosen))
+                screen.export_slot = static_cast<int>(slot);
+        }
+        ImGui::EndCombo();
+    }
     screen.export_slot = std::clamp(screen.export_slot, 0, X1_SAVE_CARD_SLOTS - 1);
+    ImGui::TextUnformatted(ui_text("launcher.saves.format"));
     ImGui::RadioButton(ui_label("launcher.saves.format_psu", "psu").c_str(), &screen.export_format, 0);
-    ImGui::SameLine();
+    ImGui::SameLine(0.0f, kUiSpaceGroup);
     ImGui::RadioButton(ui_label("launcher.saves.format_card", "card").c_str(), &screen.export_format, 1);
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::InputTextWithHint("##target", ui_text("launcher.saves.target"), screen.target, sizeof(screen.target));
+    path_field("##target", ui_text("launcher.saves.target_label"), ui_text("launcher.saves.target"), screen.target,
+               sizeof(screen.target), false, nullptr);
     ImGui::BeginDisabled(screen.target[0] == '\0');
-    if (ImGui::Button(ui_label("launcher.saves.export", "export").c_str()))
+    if (ui_primary_button(ui_label("launcher.saves.export", "export").c_str()))
         saves_export(screen, game);
     ImGui::EndDisabled();
     if (!screen.message.empty()) {
-        ImGui::Spacing();
-        ImGui::TextWrapped("%s", screen.message.c_str());
+        ImGui::Dummy(ImVec2(0.0f, kUiSpace));
+        ui_wrapped(screen.message.c_str());
     }
 }
 
@@ -507,6 +555,10 @@ void settings_open(SettingsScreen &screen, int log) {
     /* Each change is written to the file at once, whichever part of the screen made it. */
     screen.autosave = settings_autosave_start(screen.registry, screen.path);
     settings_view_init(&screen.view, screen.registry, screen.input_runtime, screen.autosave, false);
+    /* The launcher lists the categories in its bar. */
+    screen.view.outside_list = true;
+    for (const ZGameModule *game : app_games())
+        settings_set_game_label(game->id, game->label);
 }
 
 /* Words of --launcher-open: a section's name, or input=PROFILE for the profile to show first,
@@ -540,10 +592,11 @@ const AboutComponent kAboutComponents[] = {
 /* About: the program's version and license, and the components with their versions and the
  * license and notice texts of each, as the release carries them under licenses/. */
 void draw_about() {
+    ui_page_title(ui_text("launcher.about"));
     ImGui::TextUnformatted(ui_format("launcher.about_version", {ZOHAR_VERSION}).c_str());
-    ImGui::Spacing();
-    ImGui::TextWrapped("%s", ui_text("launcher.about_text"));
-    ImGui::SeparatorText(ui_text("launcher.about_components"));
+    ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
+    ui_muted(ui_text("launcher.about_text"));
+    ui_heading(ui_text("launcher.about_components"));
     if (ImGui::BeginTable("components", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
         /* Shares of the width, with every cell wrapped, so that large text never pushes a column out. */
         ImGui::TableSetupColumn(ui_text("launcher.about_component"), ImGuiTableColumnFlags_WidthStretch, 1.2f);
@@ -555,9 +608,11 @@ void draw_about() {
             ImGui::TableNextColumn();
             ImGui::TextWrapped("%s", c.name);
             ImGui::TableNextColumn();
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
             ImGui::TextWrapped("%s", c.version);
             ImGui::TableNextColumn();
             ImGui::TextWrapped("licenses/%s/: %s", c.folder, c.files);
+            ImGui::PopStyleColor();
         }
         ImGui::EndTable();
     }
@@ -569,11 +624,16 @@ void draw_about() {
 void apply_open_words(Launcher *l) {
     SettingsScreen &screen = l->settings;
     std::string open, profile, action;
-    if (open_word(l->args.launcher_open, "display", nullptr))
-        open += "video,";
-    for (const char *group : {"audio", "ui", "files", "video", "debug"}) {
-        if (open_word(l->args.launcher_open, group, nullptr))
-            open += std::string(group) + ",";
+    /* A category by its id or by a namespace's word (video, files, debug, speed, saves, game.ID). A word
+     * that also names a page (saves, mods) names the category only beside the word settings. */
+    const bool settings_word = open_word(l->args.launcher_open, "settings", nullptr);
+    for (const char *word : {"display", "graphics", "audio", "game", "ui", "advanced", "video", "files", "debug",
+                             "speed", "saves", "mods"}) {
+        /* game=ID chooses the tab of the Mods page, and is not the word game. */
+        const bool page_word = !std::strcmp(word, "saves") || !std::strcmp(word, "mods");
+        std::string value;
+        if ((settings_word || !page_word) && open_word(l->args.launcher_open, word, &value) && value.empty())
+            open += std::string(word) + ",";
     }
     for (const ZGameModule *game : app_games()) {
         std::string id = std::string("game.") + game->id;
@@ -694,17 +754,19 @@ void start_mod_layer(Launcher *l, const ZGameModule *game) {
     });
 }
 
-/* The disc's path with its file dialog and the button that converts it. For a game of several
- * discs the one field takes any of them: the disc says which one it is. */
+/* The disc's path with its label, its file dialog and the button that converts it. For a game of
+ * several discs the one field takes any of them: the disc says which one it is. */
 void draw_disc_row(Launcher *l, const ZGameModule *game, DiscField &field, bool ready) {
     const ImGuiStyle &style = ImGui::GetStyle();
     const char *convert = ready ? "launcher.convert_again" : "launcher.convert";
-    float buttons = ImGui::CalcTextSize(ui_text("launcher.browse")).x + ImGui::CalcTextSize(ui_text(convert)).x +
-                    style.FramePadding.x * 4.0f + style.ItemSpacing.x * 2.0f;
-    ImGui::SetNextItemWidth(-buttons);
-    ImGui::InputTextWithHint("##disc", ui_text(game->disc_count > 1 ? "launcher.discs_hint" : "launcher.disc_hint"),
-                             field.path, sizeof(field.path));
-    if (game->disc_count > 1)
+    const bool several = game->disc_count > 1;
+    ui_wrapped(ui_text(several ? "launcher.discs_label" : "launcher.disc_label"));
+    const float buttons =
+        ui_button_width(ui_text("launcher.browse")) + ui_button_width(ui_text(convert)) + style.ItemSpacing.x * 2.0f;
+    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 52.0f) - buttons);
+    ImGui::InputTextWithHint("##disc", ui_text(several ? "launcher.discs_hint" : "launcher.disc_hint"), field.path,
+                             sizeof(field.path));
+    if (several)
         ImGui::SetItemTooltip("%s", ui_text("launcher.discs_help"));
     ImGui::SameLine();
     ImGui::BeginDisabled(l->conversion.running.load());
@@ -712,13 +774,16 @@ void draw_disc_row(Launcher *l, const ZGameModule *game, DiscField &field, bool 
         zp_open_file_dialog(l->window, ui_text("launcher.disc_dialog"), file_chosen, &field);
     ImGui::SameLine();
     ImGui::BeginDisabled(field.path[0] == '\0');
-    if (ImGui::Button(ui_label(convert, "convert").c_str()))
+    /* Converting is the page's action while the game has no data; converting again is not. */
+    const bool pressed = ready ? ImGui::Button(ui_label(convert, "convert").c_str())
+                               : ui_primary_button(ui_label(convert, "convert").c_str());
+    if (pressed)
         start_conversion(l, game, field.path);
     ImGui::EndDisabled();
     ImGui::EndDisabled();
 }
 
-/* The discs of a game of several discs, each with its data set and whether it is converted. */
+/* The discs of a game of several discs, each with its product code and whether it is converted. */
 void draw_disc_list(const ZGameModule *game, const GameDataState &state) {
     if (!ImGui::BeginTable("discs", 3, ImGuiTableFlags_SizingFixedFit))
         return;
@@ -731,7 +796,7 @@ void draw_disc_list(const ZGameModule *game, const GameDataState &state) {
     widths[2] = std::max(ImGui::CalcTextSize(ui_text("launcher.disc_converted")).x,
                          ImGui::CalcTextSize(ui_text("launcher.disc_missing")).x);
     for (float width : widths)
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, width);
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, width + kUiSpace);
     for (int disc = 0; disc < game->disc_count; disc++) {
         bool present = disc < static_cast<int>(state.discs.size()) && state.discs[static_cast<size_t>(disc)];
         ImGui::TableNextRow();
@@ -741,19 +806,18 @@ void draw_disc_list(const ZGameModule *game, const GameDataState &state) {
         ImGui::TextDisabled("%s", game->discs[disc].product_code);
         ImGui::TableNextColumn();
         if (present)
-            ImGui::TextColored(ImVec4(0.45f, 0.80f, 0.50f, 1.0f), "%s", ui_text("launcher.disc_converted"));
+            ImGui::TextColored(ui_color_ok(), "%s", ui_text("launcher.disc_converted"));
         else
-            ImGui::TextColored(ImVec4(0.90f, 0.70f, 0.35f, 1.0f), "%s", ui_text("launcher.disc_missing"));
+            ImGui::TextColored(ui_color_warning(), "%s", ui_text("launcher.disc_missing"));
     }
     ImGui::EndTable();
 }
 
-/* The page of the games: for each one, Play when its data is there, and otherwise the disc to
- * convert, the progress of a conversion and how the last one went. A game of several discs
- * lists its discs, which are converted one by one. */
+/* The page of the games: for each one its name, Play when its data is there, and otherwise the
+ * disc to convert, the progress of a conversion and how the last one went. A game of several discs
+ * lists its discs while one is missing; they are converted one by one. */
 void draw_play(Launcher *l) {
     Conversion &c = l->conversion;
-    const ImVec2 kPlaySize(220.0f, 44.0f);
     const std::vector<const ZGameModule *> &games = app_games();
     if (l->automatic && !l->automatic_started) {
         /* convert=DISC converts into the data of the game the disc belongs to, or from the section
@@ -781,6 +845,7 @@ void draw_play(Launcher *l) {
     const ZGameModule *converting = nullptr;
     int converting_disc = -1;
     std::string stage, message, detail;
+    bool succeeded = false;
     {
         std::lock_guard<std::mutex> lock(c.mutex);
         converting = c.game;
@@ -789,14 +854,17 @@ void draw_play(Launcher *l) {
         if (!c.message.empty())
             message = message_text(c.message, c.message_args);
         detail = c.detail;
+        succeeded = c.succeeded;
     }
     read_data_state(l, false);
+    const ImVec2 kPlaySize(ImGui::GetFontSize() * 13.0f, ImGui::GetFontSize() * 3.0f);
     for (size_t index = 0; index < games.size(); index++) {
         const ZGameModule *game = games[index];
         const GameDataState &state = l->data[index];
         ImGui::PushID(game->id);
-        ImGui::SeparatorText(game->label);
-        ImGui::Spacing();
+        if (index > 0)
+            ImGui::Dummy(ImVec2(0.0f, kUiSpaceSection));
+        ui_page_title(game->label);
         /* The conversion is followed in the section of its game, or in the first one while the disc
          * has not said which game it belongs to. */
         if (running && (converting == game || (!converting && index == 0))) {
@@ -805,14 +873,12 @@ void draw_play(Launcher *l) {
                                      : stage == "render" ? "launcher.convert.rendering"
                                      : stage == "mods"   ? "launcher.mods.building"
                                                          : "launcher.convert.reading";
-            ImGui::TextUnformatted(ui_text(stage_text));
-            if (game->disc_count > 1 && converting_disc >= 0) {
-                ImGui::SameLine();
+            ui_wrapped(ui_text(stage_text));
+            if (game->disc_count > 1 && converting_disc >= 0)
                 ImGui::TextDisabled("%s", disc_name(converting_disc).c_str());
-            }
             ImGui::ProgressBar(total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total))
                                      : 0.0f,
-                               ImVec2(-FLT_MIN, 0.0f));
+                               ImVec2(std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 40.0f), 0.0f));
             if (ImGui::Button(ui_label("launcher.convert.stop", "stop").c_str()))
                 c.cancel.store(true);
             ImGui::PopID();
@@ -825,73 +891,82 @@ void draw_play(Launcher *l) {
         const bool refused = ready && state.unsupported() && !l->args.start_unsupported;
         if (ready) {
             if (state.unsupported())
-                ImGui::TextWrapped("%s",
-                                   ui_format(refused ? "launcher.unsupported_program" : "launcher.unsupported_forced",
-                                             {state.identity.program, game->discs[0].product_code})
-                                       .c_str());
+                ui_colored(ui_color_warning(),
+                           ui_format(refused ? "launcher.unsupported_program" : "launcher.unsupported_forced",
+                                     {state.identity.program, game->discs[0].product_code})
+                               .c_str());
             if (!refused) {
                 ImGui::BeginDisabled(l->session != nullptr);
-                if (ImGui::Button(ui_label("launcher.play", "play").c_str(), kPlaySize)) {
+                if (ui_primary_button(ui_label("launcher.play", "play").c_str(), kPlaySize)) {
                     l->play_requested = true;
                     l->play_game = game;
                 }
                 ImGui::EndDisabled();
-                ImGui::SameLine();
-                ImGui::TextDisabled("%s", ui_format("launcher.data_ready", {std::to_string(state.entries)}).c_str());
             }
+            /* Which data these are: the program and the catalog's name, or untested data, and how many files. */
+            std::string label = state.identified ? state.identity.program : "";
             if (state.identified) {
-                /* Which data these are: the program and the catalog's name, or untested data. */
-                std::string label = state.identity.program;
                 const char *variant = state.identity.variant;
                 if (variant[0] == '\0')
                     label += std::string(" (") + ui_text("launcher.data_untested") + ")";
                 else if (label != variant)
                     label += std::string(" (") + variant + ")";
-                ImGui::TextDisabled("%s", ui_format("launcher.data_of", {label}).c_str());
             }
+            ui_muted(label.empty()
+                         ? ui_format("launcher.data_ready", {std::to_string(state.entries)}).c_str()
+                         : ui_format("launcher.data_summary", {label, std::to_string(state.entries)}).c_str());
         } else if (state.main && state.any_disc()) {
             /* The data read from the disc is there and only the render pack is missing or old. */
-            ImGui::TextWrapped("%s", ui_text(state.render ? "launcher.render_pack_old" : "launcher.no_render_pack"));
+            ui_wrapped(ui_text(state.render ? "launcher.render_pack_old" : "launcher.no_render_pack"));
+            ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
             ImGui::BeginDisabled(running);
-            if (ImGui::Button(ui_label("launcher.build_render_pack", "render").c_str(), ImVec2(0.0f, kPlaySize.y)))
+            if (ui_primary_button(ui_label("launcher.build_render_pack", "render").c_str(), ImVec2(0.0f, kPlaySize.y)))
                 start_conversion(l, game, std::string());
             ImGui::EndDisabled();
         } else if (several) {
             std::string ids;
             for (int disc = 0; disc < game->disc_count; disc++)
                 ids += std::string(disc ? ", " : "") + game->discs[disc].product_code;
-            ImGui::TextWrapped("%s", ui_format("launcher.no_data_discs", {ids}).c_str());
+            ui_wrapped(ui_format("launcher.no_data_discs", {ids}).c_str());
         } else {
-            ImGui::TextWrapped("%s", ui_format("launcher.no_data", {game->discs[0].product_code}).c_str());
+            ui_wrapped(ui_format("launcher.no_data", {game->discs[0].product_code}).c_str());
         }
-        if (several) {
-            ImGui::Spacing();
+        /* The discs while one is missing: the game plays without a missing disc until the story
+         * reaches it, and then waits at the screen that asks for that disc. */
+        if (several && !state.every_disc()) {
+            ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
             draw_disc_list(game, state);
-            /* The game plays without a missing disc until the story reaches it, and then waits at
-             * the screen that asks for that disc. */
-            if (state.any_disc() && !state.every_disc()) {
+            if (state.any_disc()) {
                 std::string missing;
                 for (int disc = 0; disc < game->disc_count; disc++) {
                     if (!state.discs[static_cast<size_t>(disc)])
                         missing += (missing.empty() ? "" : ", ") + disc_name(disc);
                 }
-                ImGui::TextWrapped("%s", ui_format("launcher.disc_missing_play", {missing}).c_str());
+                ui_muted(ui_format("launcher.disc_missing_play", {missing}).c_str());
             }
         }
         if (!message.empty() && converting == game) {
             std::string text = message;
             if (!detail.empty())
                 text += " " + detail;
-            ImGui::Spacing();
-            ImGui::TextWrapped("%s", text.c_str());
+            ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
+            ui_colored(succeeded ? ui_color_ok() : ui_color_warning(), text.c_str());
         }
-        ImGui::Spacing();
-        /* With every disc's data in place a disc is asked for only to convert it again. */
+        ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
+        /* With every disc's data in place a disc is asked for only to convert it again, behind a fold. */
         DiscField &field = l->disc_fields[index];
-        if (!ready || (several && !state.every_disc()))
+        if (!ready || (several && !state.every_disc())) {
             draw_disc_row(l, game, field, false);
-        else if (ImGui::CollapsingHeader(ui_label("launcher.data", "data").c_str()))
-            draw_disc_row(l, game, field, true);
+        } else {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            const bool open =
+                ImGui::TreeNodeEx(ui_label("launcher.data", "data").c_str(), ImGuiTreeNodeFlags_SpanLabelWidth);
+            ImGui::PopStyleColor();
+            if (open) {
+                draw_disc_row(l, game, field, true);
+                ImGui::TreePop();
+            }
+        }
         ImGui::PopID();
     }
 }
@@ -899,53 +974,72 @@ void draw_play(Launcher *l) {
 /* The saves of the first game, once its data is there. */
 void draw_saves_page(Launcher *l) {
     read_data_state(l, false);
+    ui_page_title(ui_text("launcher.saves"));
     for (size_t index = 0; index < app_games().size(); index++) {
         const ZGameModule *game = app_games()[index];
         if (std::strcmp(game->id, "x1") != 0)
             continue;
-        ImGui::SeparatorText(game->label);
+        ImGui::TextDisabled("%s", game->label);
+        ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
         /* The saves of the program of the converted data. */
         const GameDataState &state = l->data[index];
         x1_saves_set_program(state.identified ? state.identity.program : nullptr);
         if (!l->conversion.running.load() && state.can_start())
             draw_saves(l, game);
         else
-            ImGui::TextDisabled("%s", ui_text("launcher.saves.need_data"));
+            ui_muted(ui_text("launcher.saves.need_data"));
     }
 }
 
-/* One mod of the list: its name, version, author, id and description, greyed when it cannot be used,
- * and the reason under it. With a Remove button (grey while can_remove is false) at the end of the id
- * line; returns whether it was pressed. */
-bool draw_mod_text(const ZmodInfo &mod, bool usable, bool can_remove) {
+/* The words of one mod of the list: its name with its version and author, its description, and its
+ * id, greyed when it cannot be used. A mod without a name or an id is named by its folder. */
+void draw_mod_text(const ZmodInfo &mod, bool usable) {
     const ZmodManifest &m = mod.manifest;
-    bool remove = false;
-    ImGui::BeginGroup();
     ImGui::BeginDisabled(!usable);
-    ImGui::TextUnformatted(m.name[0] ? m.name : (m.id[0] ? m.id : mod.path));
+    const std::string folder = std::filesystem::path(mod.path).filename().string();
+    ImGui::TextUnformatted(m.name[0] ? m.name : (m.id[0] ? m.id : folder.c_str()));
     if (m.version[0]) {
-        ImGui::SameLine();
+        ImGui::SameLine(0.0f, kUiSpace);
         ImGui::TextDisabled("%s", ui_format("launcher.mods.version", {m.version}).c_str());
     }
     if (m.author[0]) {
-        ImGui::SameLine();
+        ImGui::SameLine(0.0f, kUiSpace);
         ImGui::TextDisabled("%s", ui_format("launcher.mods.by", {m.author}).c_str());
+    }
+    if (m.description[0]) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(m.description);
+        ImGui::PopTextWrapPos();
     }
     if (m.id[0])
         ImGui::TextDisabled("%s", ui_format("launcher.mods.id", {m.id}).c_str());
     ImGui::EndDisabled();
-    if (m.id[0])
-        ImGui::SameLine();
+}
+
+/* The Remove button at a row's end; returns whether it was pressed. */
+bool draw_mod_remove(bool can_remove) {
     ImGui::BeginDisabled(!can_remove);
-    remove = ImGui::SmallButton(ui_label("launcher.mods.remove", "mod_remove").c_str());
+    const bool remove = ImGui::SmallButton(ui_label("launcher.mods.remove", "mod_remove").c_str());
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("%s", ui_text("launcher.mods.remove_help"));
-    ImGui::BeginDisabled(!usable);
-    if (m.description[0])
-        ImGui::TextWrapped("%s", m.description);
-    ImGui::EndDisabled();
-    ImGui::EndGroup();
     return remove;
+}
+
+/* A table of mod rows: the order and its arrows, the switch, the words, the Remove button. */
+bool begin_mod_table(const char *id, bool ordered) {
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(6.0f, 7.0f));
+    const bool open = ImGui::BeginTable(id, 4, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingFixedFit);
+    ImGui::PopStyleVar();
+    if (!open)
+        return false;
+    const float arrows =
+        ordered ? ImGui::CalcTextSize("00.").x + ImGui::GetFrameHeight() * 2.0f + kUiSpace * 2.0f : 0.0f;
+    ImGui::TableSetupColumn("##order", ImGuiTableColumnFlags_WidthFixed, arrows);
+    ImGui::TableSetupColumn("##on", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight());
+    ImGui::TableSetupColumn("##text", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn("##remove", ImGuiTableColumnFlags_WidthFixed,
+                            ui_button_width(ui_text("launcher.mods.remove")));
+    return true;
 }
 
 /* The text of a conflict: what both mods change and which one wins. */
@@ -1246,18 +1340,8 @@ void draw_mods_game(Launcher *l, size_t index) {
         g.conflicts_stale = false;
     }
 
-    ImGui::TextWrapped("%s", ui_text("launcher.mods.restart_note"));
-    ImGui::TextDisabled("%s", ui_format("launcher.mods.folder", {folder}).c_str());
-    if (ImGui::Button(ui_label("launcher.mods.open_folder", "open_folder").c_str())) {
-        std::error_code ec;
-        std::filesystem::create_directories(folder, ec);
-        screen.message = zp_open_folder(folder.c_str()) ? std::string() : ui_text("launcher.mods.open_failed");
-    }
-    ImGui::SetItemTooltip("%s", ui_text("launcher.mods.open_folder_help"));
-    ImGui::SameLine();
-    if (ImGui::Button(ui_label("launcher.mods.rescan", "rescan").c_str()))
-        g.scanned = false;
-    /* A mod is added from a folder or a pack with the system's chooser, and copied into the folder. */
+    /* The actions first: adding a mod from a folder or a pack with the system's chooser, which copies it
+     * into the mods folder; then the folder itself, to open or read again. */
     bool dialog_open;
     {
         std::lock_guard<std::mutex> lock(screen.dialog.mutex);
@@ -1275,79 +1359,98 @@ void draw_mods_game(Launcher *l, size_t index) {
     ImGui::EndDisabled();
     if (screen.stage == MODS_STAGE_COPYING && screen.stage_game == index && screen.job) {
         const uint64_t done = screen.job->state.done.load(), total = screen.job->state.total.load();
-        ImGui::TextUnformatted(ui_format("launcher.mods.add.copying", {mods_manifest_name(screen.job->plan.manifest),
-                                                                       mods_size_text(done), mods_size_text(total)})
-                                   .c_str());
-        ImGui::ProgressBar(total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total)) : 0.0f,
-                           ImVec2(ImGui::GetContentRegionAvail().x * 0.6f, 0.0f));
+        ui_wrapped(ui_format("launcher.mods.add.copying", {mods_manifest_name(screen.job->plan.manifest),
+                                                           mods_size_text(done), mods_size_text(total)})
+                       .c_str());
+        ImGui::ProgressBar(
+            total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total)) : 0.0f,
+            ImVec2(std::min(ImGui::GetContentRegionAvail().x * 0.6f, ImGui::GetFontSize() * 30.0f), 0.0f));
         ImGui::SameLine();
         if (ImGui::Button(ui_label("launcher.mods.add.cancel", "add_cancel").c_str()))
             screen.job->stop();
     }
     if (!screen.message.empty())
-        ImGui::TextWrapped("%s", screen.message.c_str());
+        ui_wrapped(screen.message.c_str());
+    ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
+    ui_muted(ui_text("launcher.mods.restart_note"));
+    ui_muted(ui_format("launcher.mods.folder", {folder}).c_str());
+    if (ImGui::SmallButton(ui_label("launcher.mods.open_folder", "open_folder").c_str())) {
+        std::error_code ec;
+        std::filesystem::create_directories(folder, ec);
+        screen.message = zp_open_folder(folder.c_str()) ? std::string() : ui_text("launcher.mods.open_failed");
+    }
+    ImGui::SetItemTooltip("%s", ui_text("launcher.mods.open_folder_help"));
+    ImGui::SameLine();
+    if (ImGui::SmallButton(ui_label("launcher.mods.rescan", "rescan").c_str()))
+        g.scanned = false;
 
     /* A change made by a button is applied after the lists are drawn. */
     bool changed = false;
     std::vector<std::string> next = ids;
 
-    ImGui::SeparatorText(ui_format("launcher.mods.active_title", {std::to_string(ids.size())}).c_str());
-    if (ids.empty())
-        ImGui::TextDisabled("%s", ui_text("launcher.mods.none_active"));
-    else
-        ImGui::TextDisabled("%s", ui_text("launcher.mods.active_help"));
-    for (size_t i = 0; i < ids.size(); i++) {
-        const ZmodInfo *mod = g.found.find(ids[i]);
-        const bool usable = mod && mod->valid;
-        ImGui::PushID(static_cast<int>(i));
-        ImGui::AlignTextToFramePadding();
-        ImGui::Text("%2d.", static_cast<int>(i + 1));
-        ImGui::SameLine();
-        ImGui::BeginDisabled(i == 0);
-        if (ImGui::ArrowButton("##up", ImGuiDir_Up))
-            changed |= mods_move(next, i, -1);
-        ImGui::EndDisabled();
-        ImGui::SetItemTooltip("%s", ui_text("launcher.mods.up"));
-        ImGui::SameLine();
-        ImGui::BeginDisabled(i + 1 == ids.size());
-        if (ImGui::ArrowButton("##down", ImGuiDir_Down))
-            changed |= mods_move(next, i, 1);
-        ImGui::EndDisabled();
-        ImGui::SetItemTooltip("%s", ui_text("launcher.mods.down"));
-        ImGui::SameLine();
-        if (usable) {
+    ui_heading(ui_format("launcher.mods.active_title", {std::to_string(ids.size())}).c_str());
+    ui_muted(ui_text(ids.empty() ? "launcher.mods.none_active" : "launcher.mods.active_help"));
+    if (!ids.empty() && begin_mod_table("##enabled", true)) {
+        for (size_t i = 0; i < ids.size(); i++) {
+            const ZmodInfo *mod = g.found.find(ids[i]);
+            const bool usable = mod && mod->valid;
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::Text("%2d.", static_cast<int>(i + 1));
+            ImGui::SameLine();
+            ImGui::BeginDisabled(i == 0);
+            if (ImGui::ArrowButton("##up", ImGuiDir_Up))
+                changed |= mods_move(next, i, -1);
+            ImGui::EndDisabled();
+            ImGui::SetItemTooltip("%s", ui_text("launcher.mods.up"));
+            ImGui::SameLine();
+            ImGui::BeginDisabled(i + 1 == ids.size());
+            if (ImGui::ArrowButton("##down", ImGuiDir_Down))
+                changed |= mods_move(next, i, 1);
+            ImGui::EndDisabled();
+            ImGui::SetItemTooltip("%s", ui_text("launcher.mods.down"));
+            ImGui::TableNextColumn();
+            /* A mod that cannot be used stays in the list until it is switched off. */
             bool on = true;
             if (ImGui::Checkbox("##on", &on))
                 changed |= mods_set_enabled(next, ids[i], false);
-        } else if (ImGui::Button(ui_label("launcher.mods.disable", "disable").c_str())) {
-            changed |= mods_set_enabled(next, ids[i], false);
-        }
-        ImGui::SameLine();
-        if (mod) {
-            if (draw_mod_text(*mod, usable, !busy)) {
-                mods_ask_remove(screen, index, *mod);
+            ImGui::SetItemTooltip("%s", ui_text("launcher.mods.disable"));
+            ImGui::TableNextColumn();
+            if (mod) {
+                draw_mod_text(*mod, usable);
+                if (!usable)
+                    ui_colored(ui_color_warning(), ui_format("launcher.mods.error", {mod->error}).c_str());
+            } else {
+                ui_colored(ui_color_warning(), ui_format("launcher.mods.missing", {ids[i]}).c_str());
             }
-            if (!usable)
-                ImGui::TextWrapped("%s", ui_format("launcher.mods.error", {mod->error}).c_str());
-        } else {
-            ImGui::TextDisabled("%s", ui_format("launcher.mods.missing", {ids[i]}).c_str());
+            ImGui::TableNextColumn();
+            if (mod && draw_mod_remove(!busy))
+                mods_ask_remove(screen, index, *mod);
+            ImGui::PopID();
         }
-        ImGui::PopID();
-        ImGui::Separator();
+        ImGui::EndTable();
     }
 
     /* The conflicts of the enabled set, one line each, under a heading that counts them. */
     if (g.conflicts.empty()) {
-        ImGui::TextDisabled("%s", ui_text("launcher.mods.conflicts_none"));
+        if (ids.size() > 1)
+            ui_muted(ui_text("launcher.mods.conflicts_none"));
     } else {
+        ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
         const std::string title =
             ui_format("launcher.mods.conflicts_title", {std::to_string(g.conflicts.size())}) + "###conflicts";
-        if (ImGui::CollapsingHeader(title.c_str())) {
-            ImGui::TextWrapped("%s", ui_text("launcher.mods.conflicts_help"));
+        ImGui::PushStyleColor(ImGuiCol_Text, ui_color_warning());
+        const bool open = ImGui::TreeNodeEx(title.c_str(), ImGuiTreeNodeFlags_SpanLabelWidth);
+        ImGui::PopStyleColor();
+        if (open) {
+            ui_muted(ui_text("launcher.mods.conflicts_help"));
             for (const ModsConflictRow &c : g.conflicts) {
                 ImGui::Bullet();
-                ImGui::TextWrapped("%s", mods_conflict_text(c).c_str());
+                ui_wrapped(mods_conflict_text(c).c_str());
             }
+            ImGui::TreePop();
         }
     }
 
@@ -1357,35 +1460,42 @@ void draw_mods_game(Launcher *l, size_t index) {
         const ZmodInfo *mod = zmod_list_at(g.found.list, i);
         others += !(std::find(ids.begin(), ids.end(), mod->manifest.id) != ids.end() && mod == g.found.find(mod->manifest.id));
     }
-    ImGui::SeparatorText(ui_format("launcher.mods.available_title", {std::to_string(others)}).c_str());
+    ui_heading(ui_format("launcher.mods.available_title", {std::to_string(others)}).c_str());
     if (zmod_list_count(g.found.list) == 0)
-        ImGui::TextDisabled("%s", ui_text("launcher.mods.none"));
-    for (int i = 0; i < zmod_list_count(g.found.list); i++) {
-        const ZmodInfo *mod = zmod_list_at(g.found.list, i);
-        if (std::find(ids.begin(), ids.end(), mod->manifest.id) != ids.end() && mod == g.found.find(mod->manifest.id))
-            continue;
-        ImGui::PushID(i);
-        ImGui::BeginDisabled(!mod->valid);
-        bool on = false;
-        if (ImGui::Checkbox("##on", &on) && on)
-            changed |= mods_set_enabled(next, mod->manifest.id, true);
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        if (draw_mod_text(*mod, mod->valid, !busy)) {
-            mods_ask_remove(screen, index, *mod);
-        }
-        if (!mod->valid) {
-            if (g.found.other_game[static_cast<size_t>(i)]) {
-                const ZGameModule *made_for = app_find_game(mod->manifest.game);
-                ImGui::TextWrapped("%s",
-                                   ui_format("launcher.mods.other_game", {made_for ? made_for->label : mod->manifest.game})
-                                       .c_str());
-            } else {
-                ImGui::TextWrapped("%s", ui_format("launcher.mods.error", {mod->error}).c_str());
+        ui_muted(ui_text("launcher.mods.none"));
+    if (others > 0 && begin_mod_table("##others", false)) {
+        for (int i = 0; i < zmod_list_count(g.found.list); i++) {
+            const ZmodInfo *mod = zmod_list_at(g.found.list, i);
+            if (std::find(ids.begin(), ids.end(), mod->manifest.id) != ids.end() &&
+                mod == g.found.find(mod->manifest.id))
+                continue;
+            ImGui::PushID(i);
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TableNextColumn();
+            ImGui::BeginDisabled(!mod->valid);
+            bool on = false;
+            if (ImGui::Checkbox("##on", &on) && on)
+                changed |= mods_set_enabled(next, mod->manifest.id, true);
+            ImGui::EndDisabled();
+            ImGui::TableNextColumn();
+            draw_mod_text(*mod, mod->valid);
+            if (!mod->valid) {
+                if (g.found.other_game[static_cast<size_t>(i)]) {
+                    const ZGameModule *made_for = app_find_game(mod->manifest.game);
+                    ui_colored(ui_color_warning(),
+                               ui_format("launcher.mods.other_game", {made_for ? made_for->label : mod->manifest.game})
+                                   .c_str());
+                } else {
+                    ui_colored(ui_color_warning(), ui_format("launcher.mods.error", {mod->error}).c_str());
+                }
             }
+            ImGui::TableNextColumn();
+            if (draw_mod_remove(!busy))
+                mods_ask_remove(screen, index, *mod);
+            ImGui::PopID();
         }
-        ImGui::PopID();
-        ImGui::Separator();
+        ImGui::EndTable();
     }
 
     if (changed)
@@ -1402,6 +1512,7 @@ void draw_mods(Launcher *l) {
         for (std::unique_ptr<ModsGame> &g : screen.games)
             g->scanned = false;
     }
+    ui_page_title(ui_text("launcher.mods"));
     if (ImGui::BeginTabBar("##mods_games")) {
         for (size_t i = 0; i < app_games().size(); i++) {
             const std::string label = std::string(app_games()[i]->label) + "###mods." + app_games()[i]->id;
@@ -1417,6 +1528,12 @@ void draw_mods(Launcher *l) {
     screen.select = -1;
 }
 
+/* An entry of the page bar: the whole row is its hit area. Returns whether it was chosen. */
+bool bar_entry(const std::string &label, const char *id, bool selected, float height, float indent) {
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + indent);
+    return ImGui::Selectable((label + "###" + id).c_str(), selected, 0, ImVec2(0.0f, height));
+}
+
 void draw(void *user) {
     Launcher *l = static_cast<Launcher *>(user);
     /* A conversion asked for on the command line is started and followed on the games' page. */
@@ -1430,61 +1547,127 @@ void draw(void *user) {
     static const char *const kTitles[PAGE_COUNT] = {"launcher.play", "launcher.saves", "launcher.mods",
                                                     "launcher.settings", "launcher.about"};
     const ImGuiStyle &style = ImGui::GetStyle();
-    /* The bar and its entries grow with the text, so that no name is cut. */
-    float bar_width = 170.0f;
+    SettingsView &view = l->settings.view;
+    const std::vector<SettingsGroup> groups = settings_groups(l->settings.registry);
+    /* The bar and its entries grow with the text, so that no name is cut. The categories of the
+     * settings are listed under Settings while it is shown. */
+    const float indent = ImGui::GetFontSize() * 1.2f;
+    float bar_width = ImGui::GetFontSize() * 12.0f;
     for (int page = 0; page < PAGE_COUNT; page++)
         bar_width = std::max(bar_width, ImGui::CalcTextSize(ui_text(kTitles[page])).x + 48.0f);
-    const float kEntryHeight = std::max(30.0f, ImGui::GetFontSize() + 14.0f);
-    ImGui::BeginChild("##bar", ImVec2(bar_width, 0.0f));
-    ImGui::Spacing();
+    for (const SettingsGroup &g : groups)
+        bar_width = std::max(bar_width, ImGui::CalcTextSize(g.title.c_str()).x + indent + 48.0f);
+    /* The entries are as tall as the window lets them be, so that Quit stays in sight in a low window. */
+    const int sub_entries = l->page == PAGE_SETTINGS ? static_cast<int>(groups.size()) : 0;
+    const float header = ImGui::GetFontSize() * 6.0f;
+    const float room =
+        (ImGui::GetContentRegionAvail().y - header - 2.0f * static_cast<float>(PAGE_COUNT + 1 + sub_entries)) /
+        (static_cast<float>(PAGE_COUNT + 1) + 0.8f * static_cast<float>(sub_entries));
+    const float kEntryHeight =
+        std::clamp(room, ImGui::GetFontSize() + 6.0f, std::max(30.0f, ImGui::GetFontSize() + 14.0f));
+    const float kSubEntryHeight =
+        std::clamp(room * 0.8f, ImGui::GetFontSize() + 4.0f, std::max(24.0f, ImGui::GetFontSize() + 9.0f));
+    ImGui::BeginChild("##bar", ImVec2(bar_width, 0.0f), 0, ImGuiWindowFlags_NoScrollbar);
+    ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
+    ImGui::PushFont(nullptr, style.FontSizeBase * 1.15f);
     ImGui::TextUnformatted("Project Zohar");
+    ImGui::PopFont();
     ImGui::TextDisabled("%s", ZOHAR_VERSION);
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
+    ImGui::Dummy(ImVec2(0.0f, kUiSpace));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(style.ItemSpacing.x, 2.0f));
     for (int page = 0; page < PAGE_COUNT; page++) {
-        std::string label = std::string("  ") + ui_text(kTitles[page]) + "###page" + std::to_string(page);
-        if (ImGui::Selectable(label.c_str(), l->page == page, 0, ImVec2(0.0f, kEntryHeight)))
+        const std::string id = "page" + std::to_string(page);
+        /* Settings stays marked by its open categories rather than by a bar of its own. */
+        const bool selected = l->page == page && page != PAGE_SETTINGS;
+        if (bar_entry(std::string("  ") + ui_text(kTitles[page]), id.c_str(), selected, kEntryHeight, 0.0f))
             l->page = page;
+        if (page != PAGE_SETTINGS || l->page != PAGE_SETTINGS)
+            continue;
+        for (const SettingsGroup &g : groups) {
+            const bool chosen = view.current == g.id && view.search[0] == '\0';
+            ImGui::PushStyleColor(ImGuiCol_Text,
+                                  ImGui::GetStyleColorVec4(chosen ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+            if (bar_entry(std::string("  ") + g.title, ("group." + g.id).c_str(), chosen, kSubEntryHeight, indent)) {
+                view.current = g.id;
+                view.search[0] = '\0';
+            }
+            ImGui::PopStyleColor();
+        }
+        ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
     }
     float quit_y = ImGui::GetWindowHeight() - kEntryHeight - style.ItemSpacing.y;
     if (quit_y > ImGui::GetCursorPosY())
         ImGui::SetCursorPosY(quit_y);
-    if (ImGui::Selectable((std::string("  ") + ui_text("launcher.quit") + "###quit").c_str(), false, 0,
-                          ImVec2(0.0f, kEntryHeight)))
+    if (bar_entry(std::string("  ") + ui_text("launcher.quit"), "quit", false, kEntryHeight, 0.0f))
         l->quit = true;
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(2);
     ImGui::EndChild();
-    ImGui::SameLine(0.0f, style.WindowPadding.x);
+    ImGui::SameLine(0.0f, kUiSpaceSection);
     ImGui::BeginChild("##page", ImVec2(0.0f, 0.0f));
+    ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
     switch (l->page) {
     case PAGE_PLAY: draw_play(l); break;
     case PAGE_SAVES: draw_saves_page(l); break;
     case PAGE_MODS: draw_mods(l); break;
-    case PAGE_SETTINGS: settings_view_draw(&l->settings.view, zp_time_ns()); break;
+    case PAGE_SETTINGS: settings_view_draw(&view, zp_time_ns()); break;
     case PAGE_ABOUT: draw_about(); break;
     }
     ImGui::EndChild();
     settings_autosave_flush(l->settings.autosave);
 }
 
-/* The launcher's own look over the overlay's: more room around the controls, soft corners and
- * no frame around the one window. */
+/* The launcher's own look over the overlay's: the overlay's dark theme and blue accent, with more
+ * room around the controls, soft corners and no frame around the one window. Fields and buttons
+ * are told apart: fields are a dark neutral well, buttons a quiet blue, and the one primary button
+ * of a page is filled with the accent (ui_primary_button). Muted text keeps a readable contrast. */
 void apply_style() {
     ImGuiStyle &style = ImGui::GetStyle();
-    style.WindowPadding = ImVec2(14.0f, 12.0f);
-    style.FramePadding = ImVec2(8.0f, 5.0f);
-    style.ItemSpacing = ImVec2(8.0f, 7.0f);
-    style.CellPadding = ImVec2(6.0f, 4.0f);
+    style.WindowPadding = ImVec2(16.0f, 12.0f);
+    style.FramePadding = ImVec2(10.0f, 6.0f);
+    style.ItemSpacing = ImVec2(8.0f, 8.0f);
+    style.ItemInnerSpacing = ImVec2(8.0f, 4.0f);
+    style.CellPadding = ImVec2(8.0f, 4.0f);
     style.WindowBorderSize = 0.0f;
-    style.ChildBorderSize = 1.0f;
-    style.FrameRounding = style.GrabRounding = style.TabRounding = style.ChildRounding = 4.0f;
+    style.ChildBorderSize = 0.0f;
+    style.FrameBorderSize = 1.0f;
+    style.FrameRounding = style.GrabRounding = style.TabRounding = style.ChildRounding = style.PopupRounding = 5.0f;
     style.ScrollbarSize = 12.0f;
+    style.ScrollbarRounding = 6.0f;
+    style.GrabMinSize = 12.0f;
     style.SeparatorTextBorderSize = 1.0f;
-    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.075f, 0.082f, 0.098f, 1.0f);
-    style.Colors[ImGuiCol_ChildBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
-    style.Colors[ImGuiCol_Border] = ImVec4(0.22f, 0.25f, 0.30f, 1.0f);
+    ImVec4 *c = style.Colors;
+    c[ImGuiCol_WindowBg] = ImVec4(0.075f, 0.082f, 0.098f, 1.0f);
+    c[ImGuiCol_ChildBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_PopupBg] = ImVec4(0.10f, 0.11f, 0.13f, 0.98f);
+    c[ImGuiCol_Border] = ImVec4(0.22f, 0.25f, 0.30f, 1.0f);
+    c[ImGuiCol_Separator] = ImVec4(0.22f, 0.25f, 0.30f, 1.0f);
+    c[ImGuiCol_Text] = ImVec4(0.90f, 0.92f, 0.95f, 1.0f);
+    c[ImGuiCol_TextDisabled] = ImVec4(0.60f, 0.64f, 0.70f, 1.0f);
+    /* Fields: a well a little lighter than the page, with a faint edge. */
+    c[ImGuiCol_FrameBg] = ImVec4(0.11f, 0.125f, 0.15f, 1.0f);
+    c[ImGuiCol_FrameBgHovered] = ImVec4(0.14f, 0.16f, 0.20f, 1.0f);
+    c[ImGuiCol_FrameBgActive] = ImVec4(0.16f, 0.19f, 0.24f, 1.0f);
+    /* Buttons: the accent's hue, low in strength. */
+    c[ImGuiCol_Button] = ImVec4(0.16f, 0.22f, 0.31f, 1.0f);
+    c[ImGuiCol_ButtonHovered] = ImVec4(0.21f, 0.30f, 0.43f, 1.0f);
+    c[ImGuiCol_ButtonActive] = ImVec4(0.18f, 0.26f, 0.37f, 1.0f);
+    /* The bar's chosen entry, a list's chosen row, an open fold. */
+    c[ImGuiCol_Header] = ImVec4(0.16f, 0.27f, 0.42f, 1.0f);
+    c[ImGuiCol_HeaderHovered] = ImVec4(0.17f, 0.22f, 0.30f, 1.0f);
+    c[ImGuiCol_HeaderActive] = ImVec4(0.19f, 0.31f, 0.48f, 1.0f);
+    c[ImGuiCol_CheckMark] = ImVec4(0.45f, 0.70f, 1.0f, 1.0f);
+    c[ImGuiCol_SliderGrab] = ImVec4(0.36f, 0.58f, 0.92f, 1.0f);
+    c[ImGuiCol_SliderGrabActive] = ImVec4(0.45f, 0.70f, 1.0f, 1.0f);
+    c[ImGuiCol_Tab] = ImVec4(0.11f, 0.125f, 0.15f, 1.0f);
+    c[ImGuiCol_TabHovered] = ImVec4(0.21f, 0.30f, 0.43f, 1.0f);
+    c[ImGuiCol_TabSelected] = ImVec4(0.16f, 0.27f, 0.42f, 1.0f);
+    c[ImGuiCol_TabSelectedOverline] = ImVec4(0.45f, 0.70f, 1.0f, 1.0f);
+    c[ImGuiCol_TableHeaderBg] = ImVec4(0.11f, 0.125f, 0.15f, 1.0f);
+    c[ImGuiCol_TableRowBgAlt] = ImVec4(1.0f, 1.0f, 1.0f, 0.025f);
+    c[ImGuiCol_TableBorderLight] = ImVec4(0.17f, 0.19f, 0.23f, 1.0f);
+    c[ImGuiCol_PlotHistogram] = ImVec4(0.36f, 0.58f, 0.92f, 1.0f);
+    c[ImGuiCol_NavCursor] = ImVec4(0.45f, 0.70f, 1.0f, 1.0f);
 }
 
 /* Writes what the window shows, as PNG, for checking the launcher by its picture. */
@@ -1594,6 +1777,10 @@ int app_run_launcher(const AppArgs &args) {
     desc.title = "Project Zohar";
     desc.width = 900;
     desc.height = 600;
+    /* window=WxH: another size, to see the pages in a small window. */
+    std::string size;
+    if (open_word(args.launcher_open, "window", &size))
+        std::sscanf(size.c_str(), "%dx%d", &desc.width, &desc.height);
     desc.mode = ZP_WINDOWED;
     desc.display = -1;
     desc.hidden = args.hidden;

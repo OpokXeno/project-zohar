@@ -1,5 +1,9 @@
-/* The settings view: every option of the registry, grouped by its namespace into tabs, each a
- * row with its label and a widget chosen by its type, choices and range. A strip under the rows
+/* The settings view: every option of the registry, placed in categories that follow what a player
+ * looks for (display, graphics, sound, controls, gameplay, interface, mods, advanced) and in
+ * sections within them, each option a row with its label and a widget chosen by its type, choices
+ * and range. The keys and the settings file do not depend on the categories. Options that only act
+ * under a choice of another are shown under it, and only while they act; the expert sections are
+ * folded. A strip under the rows
  * holds the description of the option pointed at, and a search lists what it finds in every group. The launcher and the
  * in-game settings page draw this same view, so that both show the same options. Custom widgets
  * stand in where a type alone says too little: the remapping screen for the input options, the
@@ -36,19 +40,37 @@ enum SettingsWidget {
 const int kSettingsSliderSpan = 400;
 SettingsWidget settings_widget_for(const ZcfgOption *o);
 
-/* A group of options: one namespace, in the order the view shows them. */
-struct SettingsGroup {
-    std::string id;         /* "video", "ui", "input", "files", "game.x1", or the first part of a key */
-    std::string title;      /* in the chosen language */
-    bool remapping = false; /* drawn as the remapping screen */
+/* A section of a category: its options in the order shown, under a title. */
+struct SettingsSection {
+    std::string id;      /* "window", "quality", "advanced", "game.x1", "other.zz", or empty for none */
+    std::string title;   /* in the chosen language, empty for none */
+    bool folded = false; /* shown closed until opened: the expert options */
     std::vector<ZcfgOption *> options;
 };
-/* The groups of the registry: display, interface, input, files, each game's, then the rest. */
-std::vector<SettingsGroup> settings_groups(ZcfgRegistry *r);
 
-/* The section of its group's tab that an option is listed under ("window", "picture", "graphics",
- * "advanced", "volume", "output": the title is the string settings.section.NAME), or null for a group without
- * sections. */
+/* A category of options, in the order the view shows them. */
+struct SettingsGroup {
+    std::string id;         /* "display", "graphics", "audio", "input", "game", "ui", "mods", "advanced" */
+    std::string title;      /* in the chosen language */
+    bool remapping = false; /* drawn as the remapping screen */
+    std::string note;       /* the key of a line under the options, or empty */
+    std::vector<ZcfgOption *> options;
+    std::vector<SettingsSection> sections; /* the same options by section (none for the remapping screen) */
+};
+/* The categories of the registry that hold options, in their order. Every option is in exactly one:
+ * a game's options under Gameplay in a section of its name, its debugging tools under Advanced, and
+ * the options of a namespace the view does not know under Advanced in a section of their own. */
+std::vector<SettingsGroup> settings_groups(ZcfgRegistry *r);
+/* The category of an option. */
+const char *settings_group_for(const ZcfgOption *o);
+/* The category a word names: a category's id, or a word of the namespaces (video, files, debug,
+ * speed, saves, game.ID) as the command line took them before the categories. Empty for none. */
+std::string settings_group_of_word(const std::string &word);
+/* The name a game's section shows, "Episode I" for "x1"; the id until it is given. */
+void settings_set_game_label(const std::string &id, const std::string &label);
+
+/* The section of its category that an option is listed under (the title is the string
+ * settings.section.NAME), or null for a category without sections or for a game's section. */
 const char *settings_section_for(const ZcfgOption *o);
 /* False for an option the view does not show: the settings file and the command line set it. */
 bool settings_option_listed(const ZcfgOption *o);
@@ -76,14 +98,17 @@ struct SettingsView {
     InputScreen input_screen;
     SettingsAutosave *autosave = nullptr; /* its result is shown, may be null */
     bool in_session = false;
-    std::string open; /* group ids named at the start, comma separated: the first is the tab shown */
+    std::string open;    /* group ids named at the start, comma separated: the first is the tab shown */
+    std::string current; /* the category shown */
+    /* The caller lists the categories (the launcher's bar) and sets current: the view draws no tabs. */
+    bool outside_list = false;
     int draws = 0;
     char search[128] = "";
     std::vector<std::string> values_at_start; /* by option index, for the restart note */
     int strings_for = -1;                     /* the option count whose strings were added */
     /* The option the help strip describes, and what chose it: the row pointed at in this draw,
      * the row with the keyboard focus in this draw and in the one before. */
-    const ZcfgOption *help = nullptr, *pointed = nullptr, *focused = nullptr, *last_focused = nullptr;
+    ZcfgOption *help = nullptr, *pointed = nullptr, *focused = nullptr, *last_focused = nullptr;
 };
 void settings_view_init(SettingsView *v, ZcfgRegistry *r, InputRuntime *input, SettingsAutosave *autosave,
                         bool in_session);

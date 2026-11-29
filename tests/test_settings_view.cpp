@@ -100,8 +100,9 @@ int main(int argc, char **argv) {
     /* The texture levels and the anisotropy: choices beside the other graphics options, both off by default. */
     ZTEST_CHECK_EQ(settings_widget_for(display.mipmaps), SETTINGS_WIDGET_COMBO);
     ZTEST_CHECK_EQ(settings_widget_for(display.anisotropy), SETTINGS_WIDGET_COMBO);
-    ZTEST_CHECK_STR(settings_section_for(display.mipmaps), "graphics");
-    ZTEST_CHECK_STR(settings_section_for(display.anisotropy), "graphics");
+    ZTEST_CHECK_STR(settings_section_for(display.mipmaps), "quality");
+    ZTEST_CHECK_STR(settings_section_for(display.anisotropy), "quality");
+    ZTEST_CHECK_STR(settings_group_for(display.mipmaps), "graphics");
     ZTEST_CHECK_EQ(zcfg_get_int(display.mipmaps), 0);
     ZTEST_CHECK_STR(zcfg_enum_name(display.anisotropy, zcfg_get_int(display.anisotropy)), "off");
     ZTEST_CHECK_STR(zcfg_enum_name(display.mipmaps, 1), "scenery");
@@ -120,31 +121,78 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(settings_widget_for(game_wide), SETTINGS_WIDGET_INPUT_FLOAT);
     ZTEST_CHECK_EQ(settings_widget_for(odd), SETTINGS_WIDGET_SLIDER_INT);
 
-    /* ---- The groups: in order, every option in exactly one ---- */
+    /* ---- The categories: in order, every option in exactly one ---- */
+    settings_set_game_label("test", "Test game");
     std::vector<SettingsGroup> groups = settings_groups(r);
-    ZTEST_CHECK(groups.size() == 9);
-    if (groups.size() == 9) {
-        ZTEST_CHECK_STR(groups[0].id.c_str(), "video");
-        ZTEST_CHECK_STR(groups[1].id.c_str(), "ui");
+    ZTEST_CHECK(groups.size() == 7); /* no sound options in this test */
+    if (groups.size() == 7) {
+        ZTEST_CHECK_STR(groups[0].id.c_str(), "display");
+        ZTEST_CHECK_STR(groups[1].id.c_str(), "graphics");
         ZTEST_CHECK_STR(groups[2].id.c_str(), "input");
-        ZTEST_CHECK_STR(groups[3].id.c_str(), "speed");
-        ZTEST_CHECK_STR(groups[4].id.c_str(), "saves");
-        ZTEST_CHECK_STR(groups[5].id.c_str(), "files");
-        ZTEST_CHECK_STR(groups[6].id.c_str(), "game.test");
-        ZTEST_CHECK_STR(groups[7].id.c_str(), "debug"); /* the program's other groups by name */
-        ZTEST_CHECK_STR(groups[8].id.c_str(), "zz");
-        ZTEST_CHECK(groups[2].remapping && !groups[0].remapping);
+        ZTEST_CHECK_STR(groups[3].id.c_str(), "game");
+        ZTEST_CHECK_STR(groups[4].id.c_str(), "ui");
+        ZTEST_CHECK_STR(groups[5].id.c_str(), "mods");
+        ZTEST_CHECK_STR(groups[6].id.c_str(), "advanced");
+        ZTEST_CHECK(groups[2].remapping && !groups[0].remapping && groups[2].sections.empty());
         ZTEST_CHECK_STR(groups[0].title.c_str(), "Display");
-        ZTEST_CHECK_STR(groups[3].title.c_str(), "Speed");
+        ZTEST_CHECK_STR(groups[1].title.c_str(), "Graphics");
+        ZTEST_CHECK_STR(groups[3].title.c_str(), "Gameplay");
         /* The older key and button settings of the fast forward are not listed: the program control is. */
         ZTEST_CHECK(!settings_option_listed(zcfg_find(r, "input.fast_forward.key")));
         ZTEST_CHECK(!settings_option_listed(zcfg_find(r, "input.fast_forward.pad")));
-        ZTEST_CHECK_EQ(groups[3].options.size(), 4u); /* the fast forward's three and the battle speed */
-        ZTEST_CHECK_STR(groups[4].title.c_str(), "Saves");
-        ZTEST_CHECK_EQ(groups[4].options.size(), 5u);
-        ZTEST_CHECK_STR(groups[6].title.c_str(), "Game options (test)");
-        ZTEST_CHECK_EQ(groups[6].options.size(), 3u); /* fix and limit of one game together */
+        /* Gameplay: the speed (the fast forward's three and the battle speed), the saves (five), then
+         * the test game's fix and limits under its name. */
+        const SettingsGroup &game = groups[3];
+        ZTEST_CHECK_EQ(game.options.size(), 12u);
+        ZTEST_CHECK(game.sections.size() == 3);
+        if (game.sections.size() == 3) {
+            ZTEST_CHECK_STR(game.sections[0].id.c_str(), "speed");
+            ZTEST_CHECK_EQ(game.sections[0].options.size(), 4u);
+            ZTEST_CHECK_STR(game.sections[1].id.c_str(), "saves");
+            ZTEST_CHECK_EQ(game.sections[1].options.size(), 5u);
+            ZTEST_CHECK_STR(game.sections[1].title.c_str(), "Saves");
+            ZTEST_CHECK_STR(game.sections[2].id.c_str(), "game.test");
+            ZTEST_CHECK_STR(game.sections[2].title.c_str(), "Test game");
+            ZTEST_CHECK_EQ(game.sections[2].options.size(), 3u);
+        }
+        /* Graphics: quality and effects open, the expert options folded. */
+        const SettingsGroup &graphics = groups[1];
+        ZTEST_CHECK(!graphics.sections.empty() && graphics.sections.back().id == "advanced" &&
+                    graphics.sections.back().folded);
+        ZTEST_CHECK(!graphics.sections.empty() && graphics.sections.front().id == "quality" &&
+                    !graphics.sections.front().folded);
+        /* Mods: the lists of the Mods page as text, folded. */
+        ZTEST_CHECK(!groups[5].sections.empty() && groups[5].sections[0].id == "mod_lists" &&
+                    groups[5].sections[0].folded);
+        /* Advanced: the tester tools, then a namespace the view does not know under its own name. */
+        const SettingsGroup &advanced = groups[6];
+        ZTEST_CHECK(advanced.sections.size() == 2);
+        if (advanced.sections.size() == 2) {
+            ZTEST_CHECK_STR(advanced.sections[0].id.c_str(), "tools");
+            ZTEST_CHECK_STR(advanced.sections[1].id.c_str(), "other.zz");
+            ZTEST_CHECK_STR(advanced.sections[1].title.c_str(), "Other (zz)");
+        }
     }
+    /* Every option of a category is in one of its sections. */
+    for (const SettingsGroup &g : groups) {
+        size_t in_sections = 0;
+        for (const SettingsSection &s : g.sections)
+            in_sections += s.options.size();
+        ZTEST_CHECK(g.remapping || in_sections == g.options.size());
+    }
+    /* The words of the command line: the categories, and the namespaces they replace. */
+    ZTEST_CHECK_STR(settings_group_of_word("video").c_str(), "display");
+    ZTEST_CHECK_STR(settings_group_of_word("graphics").c_str(), "graphics");
+    ZTEST_CHECK_STR(settings_group_of_word("files").c_str(), "mods");
+    ZTEST_CHECK_STR(settings_group_of_word("debug").c_str(), "advanced");
+    ZTEST_CHECK_STR(settings_group_of_word("speed").c_str(), "game");
+    ZTEST_CHECK_STR(settings_group_of_word("game.x1").c_str(), "game");
+    ZTEST_CHECK(settings_group_of_word("nothing").empty());
+    /* A game's debugging tools go with the other tools. */
+    ZcfgOption *game_debug = zcfg_register_bool(r, "game.test.debug.menus", false, nullptr);
+    ZTEST_CHECK_STR(settings_group_for(game_debug), "advanced");
+    ZTEST_CHECK_STR(settings_group_for(game_bool), "game");
+    groups = settings_groups(r);
     /* The automatic save: on every 10 minutes by default, its interval and notice greyed while it is
      * off, the interval for tests not shown. */
     ZTEST_CHECK(zcfg_get_bool(autosave_options.enabled));
@@ -177,10 +225,14 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(ui_option_text_key(game_float).c_str(), "settings.game.test.limit.b");
 
     /* ---- Sections of a tab, and options that wait for another's choice ---- */
-    ZTEST_CHECK_STR(settings_section_for(display.vsync), "picture");
+    ZTEST_CHECK_STR(settings_section_for(display.vsync), "frames");
+    ZTEST_CHECK_STR(settings_section_for(display.aspect), "picture");
     ZTEST_CHECK_STR(settings_section_for(display.display_name), "advanced"); /* not listed: the last section */
     ZTEST_CHECK(settings_section_for(ui.font) == nullptr);
     ZTEST_CHECK(zstr_known("settings.section.picture") && zstr_known("settings.section.advanced"));
+    for (const char *section :
+         {"window", "frames", "quality", "effects", "volume", "output", "speed", "saves", "mod_lists", "tools"})
+        ZTEST_CHECK(zstr_known((std::string("settings.section.") + section).c_str()));
     ZTEST_CHECK(!settings_option_listed(display.window_x) && !settings_option_listed(display.scale));
     ZTEST_CHECK(settings_option_listed(display.vsync));
     ZcfgOption *exclusive = zcfg_find(r, "video.exclusive_resolution");
@@ -275,10 +327,13 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(ui_option_choice(display.vsync, ZR_VSYNC_ADAPTIVE).c_str(), "adaptativo");
     ZTEST_CHECK(contains(ui_option_description(display.scale), "Cómo llena la ventana"));
     ZTEST_CHECK_STR(ui_format("launcher.data_ready", {"12"}).c_str(), "Datos listos (12 archivos).");
+    ZTEST_CHECK_STR(ui_format("launcher.data_summary", {"SLUS-20469", "12"}).c_str(),
+                    "Datos de SLUS-20469, 12 archivos.");
     ZTEST_CHECK_STR(input_profile_label(nullptr, ZI_PROFILE_KEYBOARD).c_str(), "Teclado y ratón");
     ZTEST_CHECK_STR(ui_option_description(game_bool).c_str(), "A fix of the test game.");
     groups = settings_groups(r);
-    ZTEST_CHECK(find_group(groups, "video") && find_group(groups, "video")->title == "Pantalla");
+    ZTEST_CHECK(find_group(groups, "display") && find_group(groups, "display")->title == "Pantalla");
+    ZTEST_CHECK(find_group(groups, "graphics") && find_group(groups, "graphics")->title == "Gráficos");
     zcfg_set_string(language, "en");
     ZTEST_CHECK_STR(ui_text("launcher.play"), "Play");
     /* A language file of the user's with a damaged line: English stays. */
