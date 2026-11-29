@@ -339,6 +339,12 @@ target_compile_definitions(test_text_forms PRIVATE X1_PROJECT_PACK="$<TARGET_FIL
     X2_PROJECT_PACK="$<TARGET_FILE_DIR:zohar>/x2.project.zpk")
 set_tests_properties(test_text_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 
+# Episode I's data tables on the user's main pack: every table exported and imported back unedited,
+# each record file built again from zeros, edited cells read back and wrong cells refused.
+zohar_test(test_x1_table_forms test_x1_table_forms.cpp)
+target_link_libraries(test_x1_table_forms PRIVATE zohar_x1_convert)
+set_tests_properties(test_x1_table_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+
 # The models of both games as glTF on the user's data: every model exported and imported back to its
 # twin, built again from the file block by block, and an edited model's twin in a mod's layer.
 zohar_test(test_model_forms test_model_forms.cpp)

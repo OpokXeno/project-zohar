@@ -13,11 +13,16 @@
 #ifndef ZOHAR_X1_TEXT_FORMS_H
 #define ZOHAR_X1_TEXT_FORMS_H
 
+#include "engine/zgc_game_text.h"
+
 #include "zohar/zgame.h"
 
 #include <cstddef>
 
 namespace x1 {
+
+/* The readable form of the game's fonts (zgc_game_text.h), for the other hooks that hold text. */
+const zgc::GameTextFont &game_text_font();
 
 int text_export(ZfsSystem *files, const char *const *paths, int path_count,
                 void (*row)(void *user, const ZGameTextRow *row), void *user, char *error, size_t error_size);

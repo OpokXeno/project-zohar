@@ -43,7 +43,7 @@ All of it lies inside the terminal's work area at 0x1025C. The fields are listed
 
 **Bounded overflows.** A page with more marks than its table has slots wrote past the table, and the simulator's information line could run past a 10-byte buffer. The page loader stops at the last slot, and the information line has a buffer that holds the longest line (`UMN_SIM_INFO_TEXT_SIZE`). `Runtime.mailFlag` with a mail id past the save block's table is reported as a script fault and answered with 0, where the console read outside the block. These are part of entry B11 of the defect register (see [Options and the defect register](options-and-defects.md)).
 
-**Text.** The terminal's interface strings come from the game text tables. See [Text](text.md).
+**Text.** The terminal's interface strings come from the game text tables. See [Text](text.md). The pages, the mail list, the keywords, the plug-ins' texts, the mail tree and the guide's dialogues are data tables a mod edits ([data tables](data-tables.md#the-terminal)).
 
 ## Opening the terminal without playing to it
 

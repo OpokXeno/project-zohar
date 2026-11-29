@@ -1242,4 +1242,8 @@ int text_import(ZfsSystem *files, const ZGameTextRow *rows, int count,
     return Z_OK;
 }
 
+const zgc::GameTextFont &game_text_font() {
+    return font();
+}
+
 } // namespace x1

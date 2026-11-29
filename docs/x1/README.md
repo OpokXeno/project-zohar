@@ -163,6 +163,7 @@ Two parts of the module are used outside a session. The launcher and `zconv` cal
 | [The save block](save-block.md) | The layout of a save, field by field |
 | [Text](text.md) | The text tables and how they fill the game's text cells |
 | [Translations](translations.md) | Replacing the text and the font for another language |
+| [Data tables](data-tables.md) | The records of the game's data files as tables a mod edits: the battle data, shops, menus, field boxes and the terminal, field by field |
 | [Minigames](minigames.md) | The card game, the casino and the shooting game |
 | [Terminal, mail and database](terminal.md) | The terminal screens of overlay 2 |
 | [Debug tools of Episode I](debug-tools.md) | The game's own debug menu and test programs, and the module's panels and tester tools |

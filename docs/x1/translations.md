@@ -62,8 +62,7 @@ The font draws the characters of JIS X 0208 of the rows 0xa1 to 0xcf (symbols, f
 
 ## What is not in the tables
 
-- The terminal's mails and keyword pages (`data\umn\*.uml`) and the guide's dialogues (`data\umn\eventNN.txt`): their text lies between the pictures of a page in a layout the project has not described well enough to rewrite. A mod replaces such a file whole, below `files/`.
-- The names of items, characters and places that the game reads from its data files (`data\endou\mapex.bin`, `data\endou\savemap.bin` and the tables of the battle data): binary records whose text cells are not described. Ether, technique and enemy names are in `battle.csv`.
+- The terminal's pages, mail list, keywords and plug-ins and the guide's dialogues (`data\umn\*.uml`, `header.lst`, `dbheader.lst`, `eventNN.txt`, `data\endou\umn\umntxt.bin`), the names of the save points' places (`data\endou\savemap.bin`), the texts of the segment addresses (`data\endou\mapex.bin`) and the names and descriptions of the event items (`data\karakama\evtitem.dat`) lie in records of the game's data files with the numbers around them: they are columns of the data tables below `tables/` ([data tables](data-tables.md)), and a translation changes them there. Ether, technique, item and enemy names are in `battle.csv` and `menus.csv`.
 - The resource scripts of the scenes (`data\scene\*.txt`) hold commands, not text. The English release has no movie captions.
 
 ## Fonts and glyphs

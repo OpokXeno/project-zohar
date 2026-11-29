@@ -30,9 +30,12 @@ my-tree/
 │   └── data/scene/cf2030.a#0/00.wav            sample 0 of a bank, with index.txt
 ├── movies/                                     movies, as Matroska
 │   └── data/movie/mpeg2/1004_1.pss/movie.mkv
-└── text/                                       the game's text, as tables
-    ├── scenes/cf2030.csv                       the dialogue of a scene
-    └── battle.csv                              names and messages of the battle
+├── text/                                       the game's text, as tables
+│   ├── scenes/cf2030.csv                       the dialogue of a scene
+│   └── battle.csv                              names and messages of the battle
+└── tables/                                     the records of the game's data files, as tables
+    ├── battle/items.csv                        the items' prices and flags
+    └── shops/goods.csv                         what each shop sells
 ```
 
 Without paths it writes everything of the game that has such a form ([how long that takes](data-packs-and-tools.md#zmod)). A path given to `extract` may hold `*` for any characters inside one folder name, `**` for any characters across folders and `?` for one character, and is compared without case: `data/chara/*`, `**.xtx`. A path chooses the file of that path and everything below a folder of that name.
@@ -44,6 +47,7 @@ Without paths it writes everything of the game that has such a form ([how long t
 | `sounds/<path>/NN.wav`, `sound.wav` | Sample NN of a sound bank, or a stream, as WAV, with `index.txt` ([Sound](#sound)) |
 | `movies/<path>/movie.mkv` | A movie with its sound, for a video editor ([Movies](#movies)) |
 | `text/scenes/<scene>.csv`, `text/<group>.csv` | The text of the game as tables, one for each scene's dialogue and one for each group of names, menus and messages ([Text](#text)). They are written whatever paths are given, with the rows of the files the paths choose |
+| `tables/<table>.csv` | The records of the game's data files as tables, one row per record and one column per field: items, weapons, enemies, techniques, shops, the terminal's mails and pages ([Tables](#tables)). They are written for the files the paths choose, all of them without paths; a table already in the folder is kept as it is, since it may hold edits |
 | `files/<path>` | With `--raw` only: the file as the game reads it, and `<path>#<n>` for member n of a *container*, a file the game reads as a list of members (the scene archives, battle stages and effect files of Episode I, the title, synopsis, intermission, credit and effect files of Episode II) |
 
 `--raw` is for changes that no editable form gives, such as a hex edit of a file or of one member. `--with-mods` writes the files as the active mods make them, the mods' pictures included. `--verify` reads every picture already in the folder back as the program loads it, compares it with the picture of the game's data and writes again those that differ, then prints how many of each it found. At its end `extract` prints, for each kind folder, how many files it wrote, how many were there already, and what the folder holds.
@@ -84,6 +88,34 @@ Rules for text:
 - Save the file as CSV, UTF-8. A spreadsheet that adds a byte order mark or ends lines with LF only is fine.
 
 `zmod diff` puts into the mod only the rows whose text changed, so a mod stays small and two mods that change different rows of one table work together. When two enabled mods change the same row, the one later in the list wins and the Mods page shows the conflict by its id. A second `zmod extract` into the same folder keeps the rows edited there.
+
+### Tables
+
+The numbers and names the game keeps in its data files are in `tables/`: one CSV file per kind of record, a row per record and a column per field. Each game's tables, their files and what every column means are in [Data tables of Episode I](../x1/data-tables.md). An extracted table looks like this:
+
+```text
+id,price,flags,u16_06,u16_08,u16_0a,u16_0c,u16_0e,u16_10,u16_12
+1,20,0x2000|0x4000|0x8000,0,964,1,1,0,2150,0
+2,60,0x2000|0x4000|0x8000,0,964,3,1,0,2151,0
+```
+
+Change the cells you want and leave the rest. To make the first item cost 777 and an enemy weaker, the mod needs only these two files, written by `zmod diff` or by hand with the columns they change:
+
+```text
+tables/battle/items.csv          tables/battle/units.csv
+id,price                         id,max_hp
+1,777                            34,90
+```
+
+Rules for tables:
+
+- `id` names the record; keep it. A row or a column the game does not have is refused with the table, the line and the column.
+- A number stays in its range: the game refuses a value its field cannot hold or its code does not take (a level of 0 or 100, a technique past the last one), with the range it takes.
+- Flags are the names of the bits that are set, joined by `|` (`takes_ammo`, `character_1|character_3`); a bit without a name is written `0x` and its value. A value with names is written by its name (`accessory`).
+- Texts follow the rules of the text tables ([Text](#text)) and keep within the room the record gives them; a longer text is refused with the number of bytes.
+- Columns named by a type and an offset (`u16_06`) are fields whose use is not known. They can be changed, at the modder's risk.
+
+`zmod diff` puts into the mod only the rows with a cell that differs from the game's. The program merges the tables of the enabled mods cell by cell: one mod may change an enemy's HP and another its rewards, and both apply. When two mods change the same cell, the one later in the list wins and the Mods page shows the conflict by its table, row and column ([Data tables](../base/table-forms.md)).
 
 ### Glyphs
 
@@ -151,7 +183,7 @@ my-mod/
 zmod check --game x1 my-mod
 ```
 
-reads the manifest and every file of the mod (a folder or a pack) and says what each is: a whole file of the game, a member of a container that has that member, a picture of a twin that has that picture, another form of a path, a twin path entry, a text table (with how many of its rows change a text) or a glyph patch. It reports as errors a file outside the kind folders or at a place its kind does not have (a picture below `models/`), a file that is none of these, a member past a container's last, a picture the twin does not have, a picture the program would refuse (not 8-bit RGBA, not the original's size times a whole factor) forms the game's hooks refuse, a text table that is no CSV of the four columns, each row the game refuses with its table, line and id (an id the game does not have, a character the font cannot draw, a text too long for its room) and a glyph patch the game refuses. Then it prints the conflicts of the mod with the active mods: the files, members, pictures and rows of text tables that both hold, by their places in a mod folder, and whose the game sees ([Mods](../base/mods.md#conflicts)). The exit status is 1 when it found errors.
+reads the manifest and every file of the mod (a folder or a pack) and says what each is: a whole file of the game, a member of a container that has that member, a picture of a twin that has that picture, another form of a path, a twin path entry, a text table (with how many of its rows change a text), a data table (with how many of its cells change a value) or a glyph patch. It reports as errors a file outside the kind folders or at a place its kind does not have (a picture below `models/`), a file that is none of these, a member past a container's last, a picture the twin does not have, a picture the program would refuse (not 8-bit RGBA, not the original's size times a whole factor) forms the game's hooks refuse, a text table that is no CSV of the four columns, each row the game refuses with its table, line and id (an id the game does not have, a character the font cannot draw, a text too long for its room), each cell of a data table the game refuses with its table, line, id and column (a value out of its field's range, a row or a column the game does not have) and a glyph patch the game refuses. Then it prints the conflicts of the mod with the active mods: the files, members, pictures, rows of text tables and cells of data tables that both change, by their places in a mod folder, and whose the game sees ([Mods](../base/mods.md#conflicts)). The exit status is 1 when it found errors.
 
 ### 5. Enable it
 
@@ -188,4 +220,4 @@ A translation is a mod of text tables and, when it needs letters the font lacks,
 
 ## How it is checked
 
-`tests/test_zmod_tool.cpp` runs every command on a small game the test makes, with hooks of its own: an extraction into the kind folders with nothing else, one with `--raw` and a second run that keeps the files, `--verify`, a path pattern, a diff of an edited member, an enlarged picture and a changed form, with a picture saved again with the same pixels and a stray file left out, a diff after an edit is undone, the checks of a sound mod and of mods with a missing picture, a member past the last, an unknown file, a file outside the kind folders, a picture of a wrong size and a refused form, the pack, the mod mounted with its generated layer, an extraction with the active mods, a conflict, the text table of the extraction, an edit kept by a second extraction, the diff of one row, the checks of refused rows and of a table without the header, the rows of two mods merged in one layer with their conflict, and a glyph patch. `tests/test_zmod_data.cpp` does the same on the user's packs of both games: it extracts a container and a file with pictures, edits one member and one picture, makes the mod with `diff`, checks it, mounts it with its layer and reads the edited member inside the recomposed container and the edited picture by its path. It is skipped without the user's data ([Automated checks](checks.md)). `tests/test_text_forms.cpp` exports and imports every text of the user's packs of both games ([Text tables](../base/text-forms.md#how-it-is-checked)). The translation sample is packed by `zmod pack` and checked by `test_x1_translation`.
+`tests/test_zmod_tool.cpp` runs every command on a small game the test makes, with hooks of its own: an extraction into the kind folders with nothing else, one with `--raw` and a second run that keeps the files, `--verify`, a path pattern, a diff of an edited member, an enlarged picture and a changed form, with a picture saved again with the same pixels and a stray file left out, a diff after an edit is undone, the checks of a sound mod and of mods with a missing picture, a member past the last, an unknown file, a file outside the kind folders, a picture of a wrong size and a refused form, the pack, the mod mounted with its generated layer, an extraction with the active mods, a conflict, the text table of the extraction, an edit kept by a second extraction, the diff of one row, the checks of refused rows and of a table without the header, the rows of two mods merged in one layer with their conflict, a glyph patch, the data table of the extraction kept by a second extraction, the diff of one changed row, the checks of refused cells and of a table without `id`, and the cells of two mods merged in one layer with their conflict. `tests/test_x1_table_forms.cpp` exports and imports every data table of Episode I on the user's pack ([Data tables of Episode I](../x1/data-tables.md#how-it-is-checked)). `tests/test_zmod_data.cpp` does the same on the user's packs of both games: it extracts a container and a file with pictures, edits one member and one picture, makes the mod with `diff`, checks it, mounts it with its layer and reads the edited member inside the recomposed container and the edited picture by its path. It is skipped without the user's data ([Automated checks](checks.md)). `tests/test_text_forms.cpp` exports and imports every text of the user's packs of both games ([Text tables](../base/text-forms.md#how-it-is-checked)). The translation sample is packed by `zmod pack` and checked by `test_x1_translation`.

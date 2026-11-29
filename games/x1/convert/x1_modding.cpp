@@ -20,6 +20,7 @@
 #include "x1_convert.h"
 #include "x1_sound_forms.h"
 #include "x1_model_forms.h"
+#include "x1_table_forms.h"
 #include "x1_text_forms.h"
 
 #include "x1_font_twin.h"
@@ -443,7 +444,7 @@ int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size
 } // namespace x1
 
 extern "C" const ZGameModding x1_game_modding = {
-    3,
+    4,
     x1::hook_is_container,
     x1::hook_split,
     x1::hook_join,
@@ -454,6 +455,6 @@ extern "C" const ZGameModding x1_game_modding = {
     x1::text_export,
     x1::text_import,
     x1::hook_glyph_patch,
-    nullptr,
-    nullptr,
+    x1::table_export,
+    x1::table_import,
 };
