@@ -48,6 +48,7 @@ The games' texts hold bytes that are no letters: the control codes of the fonts 
 | `{a4 a6}`, `{ad}` | the bytes | Bytes that are no character the font draws |
 | `{{`, `}}` | `{`, `}` | The braces themselves |
 | `{#b0}` | `#b0` | Episode I: a glyph escape the table does not write as a character ([Episode I](../x1/translations.md#tags-of-episode-i)) |
+| `{jis}` at the start of a text | nothing | A text written in Japanese that the game's font does not draw: every two-byte character of it is the JIS X 0208 character it was written as. Episode II's English font holds Latin letters in some kana rows and draws nothing at others, so a Japanese text the developers left in the English data (the messages of the hard disk installation, for one) is read as Japanese and marked so. A text keeps its mark when edited; the game shows such a text as its font draws those bytes |
 
 The control codes of both games' fonts (the first byte of a tag below 0x20):
 

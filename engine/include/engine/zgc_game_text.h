@@ -11,6 +11,10 @@
  *   '{' and '}'                        {{ and }}
  *   Episode I: #xx, ##                 the glyph escape #xx as the character its glyph shows
  *                                      (#23 is a), or {#xx}; ## is #
+ *   {jis} at the start                 a text written in Japanese that the game's font does not
+ *                                      draw (Episode II's English font holds Latin letters in the
+ *                                      kana rows): its two-byte characters as the JIS characters
+ *                                      they were written as
  *
  * Decoding gives a character only where encoding that character gives the same bytes again, so
  * every text decodes and encodes back byte for byte. */
@@ -24,6 +28,10 @@
 namespace zgc {
 
 const uint32_t kNoGlyph = 0, kJisGlyph = 0xFFFFFFFFu;
+
+/* The mark at the start of a text written in Japanese for another font than the one that draws it
+ * (see the form above): its two-byte characters are the JIS X 0208 characters it was written with. */
+const char kJisMark[] = "{jis}";
 
 /* What a game's font takes. */
 struct GameTextFont {

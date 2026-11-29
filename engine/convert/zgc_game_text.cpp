@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -136,6 +137,37 @@ const Glyphs *glyphs_of(const GameTextFont &font) {
     return &g;
 }
 
+/* Whether a text was written in Japanese for another font than the one that draws it: every
+ * two-byte character of it is a JIS X 0208 character, and at least one of them is a code where the
+ * font draws nothing (a font that holds other glyphs at some codes, as Episode II's English font
+ * holds Latin letters in the kana rows). Such a text, left in the data by the developers, is read
+ * as the JIS characters it was written with, marked {jis}. */
+bool written_in_jis(const GameTextFont &font, const uint8_t *p, size_t size) {
+    if (!font.glyph_char)
+        return false;
+    bool undrawn = false;
+    for (size_t i = 0; i < size;) {
+        const uint8_t b = p[i];
+        if (b < 0x20) {
+            i += game_text_control_size(font, p + i, size - i);
+            continue;
+        }
+        if (b >= 0xA1 && i + 1 < size && p[i + 1] >= 0xA1) {
+            const uint16_t code = static_cast<uint16_t>(b << 8 | p[i + 1]);
+            if (jis().to_unicode.find(code) == jis().to_unicode.end())
+                return false;
+            if (font.glyph_char(b, p[i + 1]) == kNoGlyph)
+                undrawn = true;
+            i += 2;
+            continue;
+        }
+        if (b >= 0x80)
+            return false;
+        i++;
+    }
+    return undrawn;
+}
+
 /* The character the font draws for code: 0 for none. */
 uint32_t char_of(const GameTextFont &font, uint16_t code) {
     if (const Glyphs *g = glyphs_of(font)) {
@@ -193,6 +225,9 @@ std::string decode_game_text(const GameTextFont &font, const std::string &bytes)
     std::string out;
     const uint8_t *p = reinterpret_cast<const uint8_t *>(bytes.data());
     const size_t size = bytes.size();
+    const bool jis_text = written_in_jis(font, p, size);
+    if (jis_text)
+        out += kJisMark;
     for (size_t i = 0; i < size;) {
         const uint8_t b = p[i];
         if (b == '\n' || b == '\t') {
@@ -248,6 +283,11 @@ std::string decode_game_text(const GameTextFont &font, const std::string &bytes)
             i++;
         } else if (b >= 0xA1 && i + 1 < size && p[i + 1] >= 0xA1) {
             const uint16_t code = static_cast<uint16_t>(b << 8 | p[i + 1]);
+            if (jis_text) {
+                put_utf8(out, jis().to_unicode.at(code));
+                i += 2;
+                continue;
+            }
             const uint32_t c = char_of(font, code);
             uint16_t back = 0;
             if (c != 0 && euc_of(font, c, back) && back == code && escape_of(font, c) < 0) {
@@ -272,7 +312,8 @@ std::string decode_game_text(const GameTextFont &font, const std::string &bytes)
 
 bool encode_game_text(const GameTextFont &font, const std::string &text, std::string &bytes, std::string &error) {
     bytes.clear();
-    for (size_t i = 0; i < text.size();) {
+    const bool jis_text = text.compare(0, std::strlen(kJisMark), kJisMark) == 0;
+    for (size_t i = jis_text ? std::strlen(kJisMark) : 0; i < text.size();) {
         const char ch = text[i];
         if (ch == '{') {
             if (i + 1 < text.size() && text[i + 1] == '{') {
@@ -346,6 +387,19 @@ bool encode_game_text(const GameTextFont &font, const std::string &text, std::st
             bytes += static_cast<char>(c);
             if (c == '#' && font.escape_chars)
                 bytes += '#';
+        } else if (jis_text) {
+            auto at = jis().to_code.find(c);
+            if (at == jis().to_code.end()) {
+                std::string shown;
+                put_utf8(shown, c);
+                char why[160];
+                std::snprintf(why, sizeof(why), "the character %s (U+%04X) is no JIS X 0208 character, which a text marked {jis} holds",
+                              shown.c_str(), static_cast<unsigned>(c));
+                error = why;
+                return false;
+            }
+            bytes += static_cast<char>(at->second >> 8);
+            bytes += static_cast<char>(at->second & 0xFF);
         } else {
             uint16_t code = 0;
             const int xx = escape_of(font, c);
