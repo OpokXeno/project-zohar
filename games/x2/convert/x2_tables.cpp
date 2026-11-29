@@ -217,7 +217,7 @@ const FieldBit kHitBits[] = {
  * critical chance (calcHitRowGate, calcDmg, calcCrit), against a unit of that mode. */
 const FieldBit kModeBits[] = {{0x01, "blocked"}, {0x02, "half_damage"}, {0x04, "critical_up"}};
 /* TecRecord.kind with the type item: the effects calcUseItem applies, one bit each. */
-const FieldBit kItemEffects[] = {{0x01, "hp"},     {0x02, "ep"},           {0x04, "cure_status"},
+const FieldBit kItemEffects[] = {{0x01, "hp"},       {0x02, "ep"},           {0x04, "cure_status"},
                                  {0x08, "hp_again"}, {0x10, "skill_points"}, {0x20, "class_points"},
                                  {0x40, "boost"}};
 /* TecRecord.techClass values the battle code tells apart (cmd_exec.c); 6, 7 and 8 are taken as
@@ -231,8 +231,8 @@ const FieldName kDropKinds[] = {{0, "none"}, {1, "item"}, {2, "accessory"}, {3, 
 /* What a treasure box hands out (runtime.c, uwamonoEventTable type). */
 const FieldName kTreasureKinds[] = {{0, "none"}, {1, "item"}, {2, "accessory"}, {3, "secret_key"}, {4, "key_item"}};
 /* UsableItemRecord.flags: only 0x4000 is read (the battle's item menu offers the item). */
-const FieldBit kItemBits[] = {{0x1000, "unused_1000"}, {0x2000, "unused_2000"}, {0x4000, "battle"},
-                              {0x8000, "unused_8000"}};
+const FieldBit kItemBits[] = {
+    {0x1000, "unused_1000"}, {0x2000, "unused_2000"}, {0x4000, "battle"}, {0x8000, "unused_8000"}};
 /* EtherRecord.flags: 0x4000 gives the ether to the E.S. its pilot rides (calcCopyParaMake). */
 const FieldBit kEtherBits[] = {{0x4000, "shared_with_es"}, {0x8000, "unused_8000"}};
 /* SkillRecord.slotFlags: 0x2000 the skill acts from the slot table (calcSkillInit, calcSkillEquChk),
@@ -241,17 +241,17 @@ const FieldBit kSlotBits[] = {{0x2000, "slot"}, {0x4000, "unused_4000"}, {0x8000
 /* SkillRecord.flags above the low byte: the group calcSkill asks for (turn_start: unitCmd at a unit's
  * turn, rewards: the battle's result, battle: the hit code) and the three kinds calcSkillInitSub
  * applies at the start of a battle. */
-const FieldBit kSkillBits[] = {{0x0100, "unused_0100"}, {0x0200, "turn_start"}, {0x0400, "rewards"},
+const FieldBit kSkillBits[] = {{0x0100, "unused_0100"}, {0x0200, "turn_start"},  {0x0400, "rewards"},
                                {0x0800, "battle"},      {0x1000, "unused_1000"}, {0x2000, "resistance"},
                                {0x4000, "protection"},  {0x8000, "stat_bonus"}};
 /* SkillRecord.code above its amount, by the skill's group (the code masks of each calcSkill call). */
 const FieldBit kBonusStats[] = {{0x0080, "scale"},         {0x0100, "max_hp_ep_percent"}, {0x0200, "speed"},
                                 {0x0400, "ether_defence"}, {0x0800, "ether_attack"},      {0x1000, "evasion"},
                                 {0x2000, "hit_rate"},      {0x4000, "physical_defence"},  {0x8000, "physical_attack"}};
-const FieldBit kTurnEffects[] = {{0x0800, "hp_recovery"}, {0x1000, "es_energy"}, {0x2000, "stock_chance"},
-                                 {0x8000, "ep_recovery"}};
+const FieldBit kTurnEffects[] = {
+    {0x0800, "hp_recovery"}, {0x1000, "es_energy"}, {0x2000, "stock_chance"}, {0x8000, "ep_recovery"}};
 const FieldBit kRewardEffects[] = {{0x2000, "drop_rate"}, {0x4000, "skill_points"}, {0x8000, "exp"}};
-const FieldBit kBattleEffects[] = {{0x0400, "critical_rate"}, {0x0800, "status_turns"}, {0x1000, "guard_reduction"},
+const FieldBit kBattleEffects[] = {{0x0400, "critical_rate"},  {0x0800, "status_turns"},   {0x1000, "guard_reduction"},
                                    {0x2000, "stock_on_break"}, {0x4000, "status_inflict"}, {0x8000, "hp_effect"}};
 /* StatBlock.flags above the mode: what each bit does (calc.c, unit_cmd.c, cmd_exec.c, battle_init.c,
  * menu_wep_sp_panel.c). */
@@ -265,8 +265,8 @@ const FieldBit kUnitBits[] = {
     {0x0400, "analysis_weak_ether"},    /* "Weak vs. Ether Attacks." */
     {0x0800, "counter_gauge"},          /* the panel shows the counter gauge; calcStatusHitRoll rolls it */
     {0x1000, "unused_1000"},
-    {0x2000, "no_move_effect"},         /* unitCmd: no move effect when the unit acts */
-    {0x4000, "untargetable"},           /* left out of the targets and of the effects of techniques */
+    {0x2000, "no_move_effect"}, /* unitCmd: no move effect when the unit acts */
+    {0x4000, "untargetable"},   /* left out of the targets and of the effects of techniques */
     {0x8000, "unused_8000"},
 };
 
@@ -274,19 +274,20 @@ const FieldBit kUnitBits[] = {
  * battle's status line names them (statBitValues into the messages): row 1 the L statuses, row 2
  * the H statuses, row 3 the supports, row 4 the veils and stances. A bit no message names keeps no
  * name. */
-const FieldBit kStatusRow1[] = {{0x0001, "l_stop"},     {0x0002, "l_poison"},  {0x0004, "l_blind"},
-                                {0x0008, "l_heavy"},    {0x0010, "l_weak"},    {0x0020, "l_slow"},
-                                {0x0040, "l_ether_pd"}, {0x0080, "l_ether_dd"}, {0x0100, "l_poison_ep"},
-                                {0x0200, "l_resistance_down"}, {0x0400, "l_junk"}, {0x4000, "l_charge_down"}};
-const FieldBit kStatusRow2[] = {{0x0001, "h_stop"},        {0x0002, "h_poison"},    {0x0004, "h_blind"},
-                                {0x0008, "h_heavy"},       {0x0010, "h_weak"},      {0x0020, "h_slow"},
-                                {0x0040, "h_ether_pd"},    {0x0080, "h_ether_dd"},  {0x0100, "h_poison_ep"},
-                                {0x0200, "h_bind"},        {0x0400, "h_lost"},      {0x0800, "h_boost_lock"},
-                                {0x1000, "curse"},         {0x4000, "h_charge_down"}};
-const FieldBit kStatusRow3[] = {{0x0001, "beam_sword"},  {0x0002, "aura_sword"},      {0x0004, "thunder_sword"},
-                                {0x0008, "flame_sword"}, {0x0010, "ice_sword"},       {0x0020, "vaccine"},
-                                {0x0040, "speed_25"},    {0x0080, "speed_50"},        {0x0100, "charge_time"},
-                                {0x0200, "curse_reflect"}, {0x0400, "safety_level"},  {0x0800, "best_ally"},
+const FieldBit kStatusRow1[] = {{0x0001, "l_stop"},      {0x0002, "l_poison"},
+                                {0x0004, "l_blind"},     {0x0008, "l_heavy"},
+                                {0x0010, "l_weak"},      {0x0020, "l_slow"},
+                                {0x0040, "l_ether_pd"},  {0x0080, "l_ether_dd"},
+                                {0x0100, "l_poison_ep"}, {0x0200, "l_resistance_down"},
+                                {0x0400, "l_junk"},      {0x4000, "l_charge_down"}};
+const FieldBit kStatusRow2[] = {
+    {0x0001, "h_stop"}, {0x0002, "h_poison"},     {0x0004, "h_blind"},    {0x0008, "h_heavy"},      {0x0010, "h_weak"},
+    {0x0020, "h_slow"}, {0x0040, "h_ether_pd"},   {0x0080, "h_ether_dd"}, {0x0100, "h_poison_ep"},  {0x0200, "h_bind"},
+    {0x0400, "h_lost"}, {0x0800, "h_boost_lock"}, {0x1000, "curse"},      {0x4000, "h_charge_down"}};
+const FieldBit kStatusRow3[] = {{0x0001, "beam_sword"},      {0x0002, "aura_sword"},   {0x0004, "thunder_sword"},
+                                {0x0008, "flame_sword"},     {0x0010, "ice_sword"},    {0x0020, "vaccine"},
+                                {0x0040, "speed_25"},        {0x0080, "speed_50"},     {0x0100, "charge_time"},
+                                {0x0200, "curse_reflect"},   {0x0400, "safety_level"}, {0x0800, "best_ally"},
                                 {0x1000, "ep_auto_recover"}, {0x2000, "auto_reflect"}};
 const FieldBit kStatusRow4[] = {{0x0001, "beam_veil"},    {0x0002, "aura_veil"},   {0x0004, "thunder_veil"},
                                 {0x0008, "flame_veil"},   {0x0010, "ice_veil"},    {0x0100, "burst_veil"},
@@ -303,7 +304,7 @@ const StatusRow kStatusRows[5] = {{nullptr, 0},
                                   {kStatusRow4, static_cast<int>(sizeof(kStatusRow4) / sizeof(kStatusRow4[0]))}};
 /* The pilots of an E.S. attack (EsSpecialRecord.entryMask against calcTables.entryMasks of the sub
  * pilot 1 to 7). */
-const FieldBit kPilotBits[] = {{0x0200, "jr"},  {0x0400, "momo"},    {0x0800, "ziggy"}, {0x1000, "jin"},
+const FieldBit kPilotBits[] = {{0x0200, "jr"},    {0x0400, "momo"},    {0x0800, "ziggy"}, {0x1000, "jin"},
                                {0x2000, "shion"}, {0x4000, "kos_mos"}, {0x8000, "chaos"}};
 
 #define LIST(a) a, static_cast<int>(sizeof(a) / sizeof(a[0]))
@@ -549,7 +550,8 @@ std::vector<Column> technique_columns() {
 
 std::vector<Column> ether_columns() {
     return {bytes("unused_04", 0x04, 2), flags("ether_flags", 0x06, 2, LIST(kEtherBits)),
-            num("technique", 0x08, 2, true, 0, 0x7FFF, REF_TECHNIQUE), num("first_ether", 0x0A, 1, false, 0, 255, REF_ETHER),
+            num("technique", 0x08, 2, true, 0, 0x7FFF, REF_TECHNIQUE),
+            num("first_ether", 0x0A, 1, false, 0, 255, REF_ETHER),
             num("second_ether", 0x0B, 1, false, 0, 255, REF_ETHER)};
 }
 
@@ -588,8 +590,7 @@ std::vector<Column> key_item_columns() {
 
 std::vector<Column> double_tech_columns() {
     return {bytes("unused_04", 0x04, 4), num("technique", 0x08, 2, true, 0, 0x7FFF, REF_TECHNIQUE),
-            num("required_stock", 0x0A, 2, true, 0, 3),
-            num("first_character", 0x0C, 2, true, 0, 15, REF_CHARACTER),
+            num("required_stock", 0x0A, 2, true, 0, 3), num("first_character", 0x0C, 2, true, 0, 15, REF_CHARACTER),
             num("second_character", 0x0E, 2, true, 0, 15, REF_CHARACTER)};
 }
 
@@ -601,7 +602,8 @@ std::vector<Column> es_attack_columns() {
 
 std::vector<Column> es_special_columns() {
     return {bytes("unused_04", 0x04, 4), num("technique", 0x08, 2, true, 0, 0x7FFF, REF_TECHNIQUE),
-            num("model", 0x0A, 2, true), num("model_joint", 0x0C, 2, false), num("required_stock", 0x0E, 2, true, 0, 3)};
+            num("model", 0x0A, 2, true), num("model_joint", 0x0C, 2, false),
+            num("required_stock", 0x0E, 2, true, 0, 3)};
 }
 
 std::vector<Column> halfword_columns(const char *stem, int count, uint32_t base, bool is_signed,
@@ -806,8 +808,8 @@ void fill_names(const BatDat &bat, const zgc::GameTextFont &font, Names &names) 
     const struct {
         int section;
         uint32_t offset;
-    } users[] = {{S_ETHER, 0x08},          {S_ITEM, 0x08},       {S_DOUBLE_TECH, 0x08},
-                 {S_SPECIAL_ATTACK, 0x08}, {S_ES_SPECIAL, 0x08}};
+    } users[] = {
+        {S_ETHER, 0x08}, {S_ITEM, 0x08}, {S_DOUBLE_TECH, 0x08}, {S_SPECIAL_ATTACK, 0x08}, {S_ES_SPECIAL, 0x08}};
     for (const auto &u : users) {
         const BatTable &t = bat.tables[u.section];
         for (int r = 0; r < t.count; r++) {
@@ -966,8 +968,8 @@ bool reference_ok(const Column &c, const uint8_t *record, const BatDat *bat, std
     auto in = [&](int section, const char *table) {
         if (value >= 0 && value <= count(section))
             return true;
-        why = std::string("the ") + table + " " + std::to_string(value) + " does not exist (" + table + "s.csv has 1 to " +
-              std::to_string(count(section)) + ", 0 for none)";
+        why = std::string("the ") + table + " " + std::to_string(value) + " does not exist (" + table +
+              "s.csv has 1 to " + std::to_string(count(section)) + ", 0 for none)";
         return false;
     };
     switch (c.reference) {
@@ -1048,7 +1050,8 @@ bool apply_row(const std::vector<RowEdit> &edits, uint8_t *record, uint32_t size
                 continue;
             uint8_t *target = target_of(e);
             const DataField field = field_of(*e.column, target);
-            const std::string value = field.bits || field.type == FieldType::Bytes ? e.value : zgc::reference_value(e.value);
+            const std::string value =
+                field.bits || field.type == FieldType::Bytes ? e.value : zgc::reference_value(e.value);
             std::string why;
             if (zgc::format_field(field, target, nullptr) == value)
                 continue;
@@ -1081,6 +1084,145 @@ bool apply_row(const std::vector<RowEdit> &edits, uint8_t *record, uint32_t size
     return changed;
 }
 
+/* ---- The K-2 debt quest ----
+ *
+ * The script of place 1610, cf\sc1610.sb, opens the K-2 sale window with the engine call
+ * talk.menuDeptQuest(names, values, balance, mode) twice: mode 0 for the usable items, mode 1 for
+ * the accessories. names and values are globals of the image whose value is the global index of a
+ * list of 40 words (x2_menuDeptQuest reads them with vmEntryGet); entry i of a list is the item or
+ * accessory i + 1 (its count is dataBoxChkCategory1 or 2 of i + 1), and the value is what selling
+ * one takes off the debt (x2_msgSaleUpdate). The table holds those 80 words; an import rewrites
+ * them in place and nothing else of the image. */
+
+const char kQuestScriptPath[] = "cf\\sc1610.sb";
+const char kQuestTable[] = "quests/k2-debt.csv";
+const int kQuestEntries = 40;
+
+/* The instructions of the script machine by their length in 16-bit words (0 for switch, whose
+ * length is 5 + 4 per case), as x2_text_forms.cpp reads them. */
+const int kOpLength[] = {1, 3, 3, 3, 3, 3, 3, 3, 3, 3, 1, 1, 1, 1, 3, 3, 3, 1, 3, 1, 1, 3, 1,
+                         1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1};
+
+/* Where the two value lists of the quest lie in the image: byte offsets of their first words. */
+struct QuestLists {
+    size_t values[2] = {0, 0}; /* [0] items, [1] accessories */
+};
+
+bool find_quest_lists(const std::vector<uint8_t> &d, QuestLists &lists, std::string &why) {
+    if (d.size() < 0x40 || std::memcmp(d.data(), "SB  ", 4) != 0) {
+        why = std::string(kQuestScriptPath) + " is no script image";
+        return false;
+    }
+    const uint32_t import_count = zgc::read_le(d.data() + 16, 4), code_offset = zgc::read_le(d.data() + 20, 4),
+                   global_offset = zgc::read_le(d.data() + 24, 4), name_offset = zgc::read_le(d.data() + 32, 4),
+                   import_offset = zgc::read_le(d.data() + 36, 4);
+    if (code_offset != 0x40 || global_offset < code_offset || name_offset < global_offset || name_offset > d.size() ||
+        import_offset + 4ull * import_count > d.size()) {
+        why = std::string(kQuestScriptPath) + " has another layout than the game's images";
+        return false;
+    }
+    const uint32_t globals = (name_offset - global_offset) / 4;
+    auto global = [&](uint32_t i) { return static_cast<int32_t>(zgc::read_le(d.data() + global_offset + 4 * i, 4)); };
+    /* The import of the engine call. */
+    const size_t strings = import_offset + 4ull * import_count;
+    int quest = -1;
+    for (uint32_t i = 0; i < import_count; i++) {
+        const uint32_t word = zgc::read_le(d.data() + import_offset + 4 * i, 4);
+        const size_t owner = strings + (word >> 16), method = strings + (word & 0xFFFF);
+        if (owner < d.size() && method < d.size() &&
+            std::strcmp(reinterpret_cast<const char *>(d.data() + owner), "talk") == 0 &&
+            std::strcmp(reinterpret_cast<const char *>(d.data() + method), "menuDeptQuest") == 0)
+            quest = static_cast<int>(i);
+    }
+    if (quest < 0) {
+        why = std::string(kQuestScriptPath) + " makes no call talk.menuDeptQuest";
+        return false;
+    }
+    struct Ins {
+        int op;
+        int32_t operand;
+    };
+    std::vector<Ins> code;
+    for (uint32_t at = code_offset; at + 1 < global_offset;) {
+        const int op = static_cast<int>(zgc::read_le(d.data() + at, 2));
+        if (op >= static_cast<int>(sizeof(kOpLength) / sizeof(kOpLength[0]))) {
+            why = std::string(kQuestScriptPath) + ": an instruction the machine does not know";
+            return false;
+        }
+        uint32_t length = static_cast<uint32_t>(kOpLength[op]);
+        int32_t operand = 0;
+        if (op == 0x25)
+            length = 5 + 4 * zgc::read_le(d.data() + at + 2, 4);
+        else if (length == 3)
+            operand = static_cast<int32_t>(zgc::read_le(d.data() + at + 2, 4));
+        code.push_back({op, operand});
+        at += 2 * length;
+    }
+    /* Each call: count 4 pushed last; before it the pairs (value, type) of the four arguments, the
+     * names and the values as globals (push_global 0x08 with type 0x2C), the mode as a constant. */
+    int found[2] = {0, 0};
+    for (size_t k = 9; k < code.size(); k++) {
+        if (code[k].op != 0x15 || code[k].operand != quest)
+            continue;
+        /* ... names 0x2C values 0x2C balance type mode type count call */
+        const Ins &count = code[k - 1], &mode = code[k - 3], &values = code[k - 7], &names = code[k - 9];
+        const bool shape = count.op == 0x04 && count.operand == 4 && values.op == 0x08 && code[k - 6].op == 0x2C &&
+                           names.op == 0x08 && code[k - 8].op == 0x2C;
+        int m = -1;
+        if (mode.op == 0x26 || mode.op == 0x27)
+            m = 0;
+        else if (mode.op == 0x04 && (mode.operand == 0 || mode.operand == 1))
+            m = mode.operand;
+        if (!shape || m < 0 || values.operand < 0 || static_cast<uint32_t>(values.operand) >= globals) {
+            why = std::string(kQuestScriptPath) + ": a call talk.menuDeptQuest whose lists the table cannot follow";
+            return false;
+        }
+        const int32_t start = global(static_cast<uint32_t>(values.operand));
+        if (start != values.operand + 1 || static_cast<uint32_t>(start) + kQuestEntries > globals) {
+            why = std::string(kQuestScriptPath) + ": the values of a call talk.menuDeptQuest are no list of 40 words";
+            return false;
+        }
+        lists.values[m] = global_offset + 4ull * static_cast<uint32_t>(start);
+        found[m]++;
+    }
+    if (found[0] != 1 || found[1] != 1) {
+        why =
+            std::string(kQuestScriptPath) + ": the image does not open the item list and the accessory list once each";
+        return false;
+    }
+    return true;
+}
+
+const char *const kQuestKinds[2] = {"item", "accessory"};
+
+void export_quest(const std::vector<uint8_t> &d, const QuestLists &lists, const Names *names,
+                  void (*table)(void *user, const ZGameTable *table), void *user) {
+    zgc::DataTable out;
+    out.name = kQuestTable;
+    out.source = kQuestScriptPath;
+    out.columns = {"id", kInfoNameColumn, "debt_value"};
+    for (int m = 0; m < 2; m++)
+        for (int i = 0; i < kQuestEntries; i++) {
+            const std::string name = names ? name_at(m == 0 ? names->items : names->accessories, i) : std::string();
+            out.rows.push_back(
+                {std::string(kQuestKinds[m]) + ":" + std::to_string(i + 1), name,
+                 std::to_string(static_cast<int32_t>(zgc::read_le(d.data() + lists.values[m] + 4 * i, 4)))});
+        }
+    zgc::give_table(out, table, user);
+}
+
+/* The row of an id "item:<n>" or "accessory:<n>": the byte offset of its word, 0 for none. */
+size_t quest_place(const QuestLists &lists, const std::string &id) {
+    for (int m = 0; m < 2; m++) {
+        const std::string prefix = std::string(kQuestKinds[m]) + ":";
+        if (id.rfind(prefix, 0) != 0)
+            continue;
+        const int n = record_of(id.substr(prefix.size()), 1, kQuestEntries);
+        return n < 0 ? 0 : lists.values[m] + 4ull * static_cast<size_t>(n);
+    }
+    return 0;
+}
+
 } // namespace
 
 int table_export(ZfsSystem *files, void (*table)(void *user, const ZGameTable *table), void *user, char *error,
@@ -1111,6 +1253,16 @@ int table_export(ZfsSystem *files, void (*table)(void *user, const ZGameTable *t
         export_file(spec, data, names.get(), table, user);
         tables++;
     }
+    if (read_file(files, kQuestScriptPath, data)) {
+        QuestLists lists;
+        std::string why;
+        if (!find_quest_lists(data, lists, why)) {
+            copy_error(error, error_size, why);
+            return Z_ERROR_FORMAT;
+        }
+        export_quest(data, lists, names.get(), table, user);
+        tables++;
+    }
     return tables;
 }
 
@@ -1138,6 +1290,7 @@ int table_import(ZfsSystem *files, const ZGameTableCell *cells, int count,
             known.insert(spec.file);
         for (const FileTableSpec &spec : file_specs())
             known.insert(spec.file);
+        known.insert(kQuestTable);
         for (const auto &t : by_table)
             if (!known.count(t.first))
                 for (const zgc::CellEdit &e : t.second)
@@ -1230,8 +1383,8 @@ int table_import(ZfsSystem *files, const ZGameTableCell *cells, int count,
             std::vector<RowEdit> edits;
             for (const RowEdit &e : row.second) {
                 if (e.joined && !joined)
-                    report(e.cell, std::string(spec.file) + " row " + cells[e.cell].id + " has no " +
-                                       e.column->field.name);
+                    report(e.cell,
+                           std::string(spec.file) + " row " + cells[e.cell].id + " has no " + e.column->field.name);
                 else
                     edits.push_back(e);
             }
@@ -1294,6 +1447,42 @@ int table_import(ZfsSystem *files, const ZGameTableCell *cells, int count,
                 changed = true;
         if (changed && file)
             file(user, spec.source.c_str(), data.data(), data.size());
+    }
+    /* The K-2 debt quest: the value words of the script image. */
+    auto quest = by_table.find(kQuestTable);
+    if (quest != by_table.end() && !quest->second.empty()) {
+        QuestLists lists;
+        std::string why;
+        if (!read_file(files, kQuestScriptPath, data) || !find_quest_lists(data, lists, why)) {
+            for (const zgc::CellEdit &e : quest->second)
+                report(e.index, std::string(kQuestTable) + ": " +
+                                    (why.empty() ? std::string("the game has no file ") + kQuestScriptPath : why));
+        } else {
+            DataField value = num("debt_value", 0, 4, true, 0, 0x7FFFFFFF).field;
+            bool changed = false;
+            for (const zgc::CellEdit &e : quest->second) {
+                const size_t at = quest_place(lists, e.id);
+                if (at == 0) {
+                    report(e.index, std::string(kQuestTable) + " has no row " + e.id +
+                                        " (item:1 to item:40, accessory:1 to accessory:40)");
+                    continue;
+                }
+                if (e.column != "debt_value") {
+                    report(e.index, std::string(kQuestTable) + " has no column " + e.column);
+                    continue;
+                }
+                std::string problem_text;
+                if (zgc::format_field(value, data.data() + at, nullptr) == zgc::reference_value(e.value))
+                    continue;
+                if (!zgc::parse_field(value, e.value, data.data() + at, nullptr, problem_text)) {
+                    report(e.index, std::string(kQuestTable) + " row " + e.id + " column debt_value: " + problem_text);
+                    continue;
+                }
+                changed = true;
+            }
+            if (changed && file)
+                file(user, kQuestScriptPath, data.data(), data.size());
+        }
     }
     return Z_OK;
 }

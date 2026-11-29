@@ -138,7 +138,7 @@ id,name,description
 1,Mod Kit S,"Recover 25% of MAX HP, from a mod table."
 ```
 
-The battle then names the guard Modded Guard with 999 HP, and its result screen gives the experience and lists Mod Kit S among the items acquired.
+The battle then names the guard Modded Guard with 999 HP, and its result screen gives the experience and lists Mod Kit S among the items acquired. A reference may be written with the name the table shows beside it or without: `item,1` and `item,1 (Med Kit S)` are the same cell. The K-2 robot's debt quest is a table too: `tables/quests/k2-debt.csv` with `item:1,123456` makes each Med Kit S sold take 123,456 off the debt.
 
 ### Glyphs
 
