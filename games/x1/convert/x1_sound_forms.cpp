@@ -25,6 +25,7 @@
  * for every stream of the game (Sound.streamPlay), so the form is at 48000 Hz. */
 #include "x1_sound_forms.h"
 
+#include "engine/zgc_form_place.h"
 #include "engine/zgc_sound.h"
 
 #include <algorithm>
@@ -280,7 +281,7 @@ bool swd_import(const std::string &label, const uint8_t *data, size_t size, cons
             n = n * 10 + static_cast<size_t>(rest[digits++] - '0');
         if (digits < 2 || rest.substr(digits) != ".wav")
             continue;
-        const std::string where = label + ".edit/" + f.first;
+        const std::string where = zgc::form_place(label, f.first);
         if (n >= swd.records.size()) {
             error = where + ": the bank has no sample " + two_digits(n) + " (it has " +
                     std::to_string(swd.records.size()) + ")";
@@ -314,7 +315,7 @@ bool swd_import(const std::string &label, const uint8_t *data, size_t size, cons
             body.insert(body.end(), old_body + o.first, old_body + end);
             continue;
         }
-        const std::string where = label + ".edit/" + prefix + two_digits(o.second) + ".wav";
+        const std::string where = zgc::form_place(label, prefix + two_digits(o.second) + ".wav");
         if (!swd_sample(data, swd, o.first, sample)) {
             error = where + ": the original sample has no end block, so it cannot be replaced";
             return false;
@@ -469,7 +470,7 @@ void stream_sound(const std::vector<StreamChannel> &channels, zgc::Sound &sound)
 
 int stream_import(const std::string &path, const uint8_t *data, size_t size, int channel_count,
                   const ZGameFormFile *form, std::vector<uint8_t> &out, std::string &error) {
-    const std::string where = path + ".edit/sound.wav";
+    const std::string where = zgc::form_place(path, "sound.wav");
     std::vector<StreamChannel> channels;
     if (!stream_split(data, size, channel_count, channels)) {
         error = path + ": the stream is not made of whole pieces of its channels";

@@ -439,7 +439,7 @@ void x1_data(const std::string &folder, const fs::path &out) {
     stereo.channels = 2;
     stereo.samples = tone(first.frames(), 2, 500.0, first.rate);
     ZTEST_CHECK_EQ(import_forms(m, bank_path, bank, {{"00.wav", wav_of(stereo)}}, rebuilt, why), Z_ERROR_FORMAT);
-    ZTEST_CHECK(contains(why, "BOSS004C.SWD.edit/00.wav") && contains(why, "mono"));
+    ZTEST_CHECK(contains(why, "sounds/data/sound/sed/BOSS004C.SWD/00.wav") && contains(why, "mono"));
     zgc::Sound longer = first;
     longer.samples = tone(first.frames() * 40, 1, 500.0, first.rate);
     ZTEST_CHECK(import_forms(m, bank_path, bank, {{"00.wav", wav_of(longer)}}, rebuilt, why) != Z_OK);

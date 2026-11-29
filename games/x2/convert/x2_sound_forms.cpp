@@ -17,6 +17,7 @@
  * 0x2C, the sample after its last at 0x30 and the byte after its last frame at 0x34. */
 #include "x2_sound_forms.h"
 
+#include "engine/zgc_form_place.h"
 #include "engine/zgc_sound.h"
 
 #include <algorithm>
@@ -242,7 +243,7 @@ int vsf_import(const std::string &path, const uint8_t *data, size_t size,
             n = n * 10 + static_cast<size_t>(name[digits++] - '0');
         if (digits < 2 || name.substr(digits) != ".wav")
             continue;
-        const std::string where = path + ".edit/" + name;
+        const std::string where = zgc::form_place(path, name);
         if (n >= samples.size()) {
             error = where + ": the bank has no sample " + two_digits(n) + " (it has " + std::to_string(samples.size()) +
                     ")";
@@ -272,7 +273,7 @@ int vsf_import(const std::string &path, const uint8_t *data, size_t size,
             total += s.size;
             continue;
         }
-        const std::string where = path + ".edit/" + two_digits(i) + ".wav";
+        const std::string where = zgc::form_place(path, two_digits(i) + ".wav");
         if (!zgc::adpcm_sample_read(body, s.size, sample)) {
             error = where + ": the original sample has no end block, so it cannot be replaced";
             return Z_ERROR_FORMAT;
@@ -443,7 +444,7 @@ int adx_export(const std::string &path, const uint8_t *data, size_t size, const 
 
 int adx_import(const std::string &path, const uint8_t *data, size_t size, const ZGameFormFile *form,
                std::vector<uint8_t> &out, std::string &error) {
-    const std::string where = path + ".edit/sound.wav";
+    const std::string where = zgc::form_place(path, "sound.wav");
     Adx adx;
     std::string why;
     if (!adx_parse(data, size, adx, why)) {
