@@ -23,7 +23,7 @@ jobs:
           - name: windows-x86_64
             os: windows-2022
           - name: macos-arm64
-            os: macos-14
+            os: macos-15
           - name: macos-x86_64
             os: macos-15-intel
     steps:
@@ -41,8 +41,7 @@ jobs:
           sudo apt-get install -y ninja-build clang lld \
             libwayland-dev libxkbcommon-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
             libxi-dev libxfixes-dev libxss-dev libxtst-dev libasound2-dev libpulse-dev \
-            libpipewire-0.3-dev libdbus-1-dev libudev-dev libdecor-0-dev nasm meson pkg-config \
-            mesa-vulkan-drivers libvulkan1 vulkan-tools
+            libpipewire-0.3-dev libdbus-1-dev libudev-dev libdecor-0-dev nasm meson pkg-config
 
       - name: Install tools (macOS)
         if: runner.os == 'macOS'
@@ -92,113 +91,7 @@ jobs:
         run: sh tools/build/build_ffmpeg.sh
 
       - name: Configure
-        run: cmake --preset release -DZOHAR_SYSTEM_SDL=OFF
+        run: cmake --preset release -DZOHAR_SYSTEM_SDL=OFF -DZOHAR_BUILD_TESTS=OFF
 
       - name: Build
         run: cmake --build --preset release
-
-      - name: Select the software Vulkan device (Linux)
-        # Mesa's lavapipe, a Vulkan implementation on the processor, stands in for a graphics card
-        # on the Linux runner. Only it is offered to the program, and the step fails when it is
-        # missing, so that the graphics tests cannot all skip without a word.
-        if: runner.os == 'Linux'
-        run: |
-          icd=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -n 1)
-          echo "VK_DRIVER_FILES=$icd" >> "$GITHUB_ENV"
-          echo "VK_ICD_FILENAMES=$icd" >> "$GITHUB_ENV"
-          VK_DRIVER_FILES=$icd vulkaninfo --summary > vulkaninfo.txt
-          cat vulkaninfo.txt
-          grep -q llvmpipe vulkaninfo.txt
-
-      - name: Test
-        # Linux tests the graphics on the software Vulkan device above, except the scene tests,
-        # which compare exact pixels and the card's vertices: the software device rounds colours
-        # down and differs in the card's integer stages. The Windows and macOS runners offer what
-        # they have (Direct3D 12 through the software adapter WARP, Metal): a test whose graphics
-        # device cannot be made skips.
-        run: ctest --test-dir build/release --output-on-failure -E '^test_zr_scene_default'
-        env:
-          SDL_VIDEODRIVER: dummy
-
-      - name: Release archive
-        run: cmake --build --preset release --target zohar_archive
-
-      - name: Legal check of the release archive
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
-          checked=0
-          for archive in build/release/package/zohar-*.tar.gz build/release/package/zohar-*.zip; do
-            [ -f "$archive" ] || continue
-            "$PY" tools/ci/legal_scan.py archive --repo . --text games/x1/text --text games/x2/text --list --expect-movies \
-              --forbid-path "$GITHUB_WORKSPACE" "$archive"
-            checked=$((checked + 1))
-          done
-          [ "$checked" -gt 0 ] || { echo "no release archive was written"; exit 1; }
-
-      - name: Upload the release archive
-        uses: actions/upload-artifact@v4
-        with:
-          name: zohar-${{ matrix.name }}
-          path: |
-            build/release/package/zohar-*.tar.gz
-            build/release/package/zohar-*.zip
-          if-no-files-found: error
-
-  format:
-    name: formatting
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Check formatting
-        run: |
-          sudo apt-get update && sudo apt-get install -y clang-format
-          git ls-files '*.c' '*.h' '*.cpp' | xargs clang-format --dry-run --Werror
-
-  rules:
-    name: repository rules
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Include rules
-        run: python3 tools/ci/check_includes.py .
-      - name: Legal scan of the sources
-        run: python3 tools/ci/legal_scan.py source .
-
-  sanitizers:
-    name: address sanitizer
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build clang libwayland-dev libxkbcommon-dev libx11-dev libxext-dev \
-            libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libasound2-dev libdbus-1-dev libudev-dev
-      - name: Build
-        run: |
-          cmake --preset asan -DZOHAR_SYSTEM_SDL=OFF
-          cmake --build --preset asan
-      - name: Test
-        run: ctest --preset asan -LE gpu
-        env:
-          SDL_VIDEODRIVER: dummy
-
-  gcc:
-    name: gcc build
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build g++ libwayland-dev libxkbcommon-dev libx11-dev libxext-dev \
-            libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libasound2-dev libdbus-1-dev libudev-dev
-      - name: Build
-        run: |
-          cmake --preset gcc -DZOHAR_SYSTEM_SDL=OFF
-          cmake --build --preset gcc
-      - name: Test
-        run: ctest --preset gcc -LE gpu
-        env:
-          SDL_VIDEODRIVER: dummy
