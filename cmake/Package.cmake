@@ -48,9 +48,20 @@ else()
     set_target_properties(zohar zconv zmod PROPERTIES INSTALL_RPATH "$ORIGIN/lib")
 endif()
 
-install(TARGETS zohar zconv zmod
-    RUNTIME_DEPENDENCY_SET zohar_release_libraries
-    RUNTIME DESTINATION . COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
+# On Windows the programs load no library of their own beside the movie decoding library (SDL
+# and the graphics library are linked in), and the search for what they load runs through the
+# system's own libraries until one is missing. The archive takes the movie decoding libraries by
+# the list the build has of them (cmake/FFmpeg.cmake) instead.
+if(WIN32)
+    install(TARGETS zohar zconv zmod RUNTIME DESTINATION . COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
+    if(ZOHAR_FFMPEG_DLLS)
+        install(FILES ${ZOHAR_FFMPEG_DLLS} DESTINATION ${_package_lib_dir} COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
+    endif()
+else()
+    install(TARGETS zohar zconv zmod
+        RUNTIME_DEPENDENCY_SET zohar_release_libraries
+        RUNTIME DESTINATION . COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
+endif()
 
 # The libraries that every system of the platform has stay out of the archive. Everything else
 # that the programs load is copied: the movie decoding library, and SDL when the build uses a
@@ -71,23 +82,13 @@ endif()
 # Linking the runtime into the programs is not possible while the pinned wgpu-native binary is
 # built for the runtime's DLLs (its own wgpu_native.dll imports VCRUNTIME140.dll), because one
 # program must not mix the two kinds of runtime.
-# On Windows the build copies the movie decoding libraries beside every program it links
-# (cmake/FFmpeg.cmake), so the search finds each of them in several folders and stops. The
-# archive takes them from the build of the library instead, by the list it has of them.
-set(_package_pre_exclude "^[Aa][Pp][Ii]-[Mm][Ss]-.*" "^[Ee][Xx][Tt]-[Mm][Ss]-.*")
-if(WIN32 AND ZOHAR_FFMPEG_DLLS)
-    foreach(_dll IN LISTS ZOHAR_FFMPEG_DLLS)
-        get_filename_component(_dll_name "${_dll}" NAME)
-        string(REPLACE "." "\\." _dll_name "${_dll_name}")
-        list(APPEND _package_pre_exclude "^${_dll_name}$")
-    endforeach()
-    install(FILES ${ZOHAR_FFMPEG_DLLS} DESTINATION ${_package_lib_dir} COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
+if(NOT WIN32)
+    install(RUNTIME_DEPENDENCY_SET zohar_release_libraries
+        DESTINATION ${_package_lib_dir} COMPONENT ${ZOHAR_PACKAGE_COMPONENT}
+        PRE_EXCLUDE_REGEXES "^[Aa][Pp][Ii]-[Mm][Ss]-.*" "^[Ee][Xx][Tt]-[Mm][Ss]-.*"
+        POST_EXCLUDE_REGEXES ${_package_system_libraries}
+        DIRECTORIES ${_package_search_dirs})
 endif()
-install(RUNTIME_DEPENDENCY_SET zohar_release_libraries
-    DESTINATION ${_package_lib_dir} COMPONENT ${ZOHAR_PACKAGE_COMPONENT}
-    PRE_EXCLUDE_REGEXES ${_package_pre_exclude}
-    POST_EXCLUDE_REGEXES ${_package_system_libraries}
-    DIRECTORIES ${_package_search_dirs})
 
 if(APPLE)
     # Changing the run path and stripping break the signature that the linker gives every
