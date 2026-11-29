@@ -185,70 +185,60 @@ ZsvStore *x1_save_card_store_open(void) {
 }
 
 int x1_save_card_import(ZsvStore *store, const char *source, int overwrite, X1SaveImportReport *report) {
-    ZsvCardReadInfo info;
-    ZsvCard *card;
-    int error = Z_OK;
-    int i;
+    return zsv_transfer_import(&x1_save_transfer, store, source, overwrite, report);
+}
 
-    memset(report, 0, sizeof(*report));
-    if (!store || !source)
+/* The files of a slot's folder in the order the game creates them: the two icon files, then the
+ * block. The title of icon.sys shows the slot number plus one, written as the game writes it. */
+static int folder_files_from_icons(const X1SaveIcons *icons, int slot, const uint8_t *block, uint32_t size,
+                                   ZsvCardFile *files, int max, int *count) {
+    static uint8_t icon_sys[X1_SAVE_CARD_ICON_SYS_SIZE];
+    int number = slot + 1;
+
+    if (!icons || icons->icon_size == 0 || icons->icon_size > X1_SAVE_CARD_ICON_MAX || max < 3)
         return Z_ERROR_INVALID_ARGUMENT;
-    card = zsv_card_read(source, &info, &error);
-    report->format = info.format;
-    report->pages_corrected = info.pages_corrected;
-    report->pages_unreadable = info.pages_unreadable;
-    report->checksum = info.checksum;
-    snprintf(report->message, sizeof(report->message), "%s", info.message);
-    if (!card)
-        return error;
-    for (i = 0; i < zsv_card_folder_count(card); i++) {
-        const ZsvCardFolder *folder = zsv_card_folder(card, i);
-        const ZsvCardFile *data;
-        X1SaveImportEntry *entry;
-        ZsvSlotInfo slot_info;
-        int slot = x1_save_card_slot_of(folder->name);
-
-        if (slot < 0 || report->entry_count >= X1_SAVE_CARD_SLOTS) {
-            report->folders_other++;
-            continue;
-        }
-        entry = &report->entries[report->entry_count++];
-        snprintf(entry->folder, sizeof(entry->folder), "%s", folder->name);
-        entry->slot = slot;
-        /* The block is the file named like its folder. */
-        data = zsv_card_folder_file(folder, folder->name);
-        if (!data) {
-            entry->result = Z_ERROR_FORMAT;
-            continue;
-        }
-        if (data->damaged) {
-            entry->result = Z_ERROR_CORRUPT;
-            continue;
-        }
-        entry->result = x1_save_card_block_check(data->data, data->size);
-        if (entry->result != Z_OK)
-            continue;
-        if (!overwrite && zsv_slot_info(store, slot, &slot_info) == Z_OK && slot_info.state == ZSV_SLOT_VALID) {
-            entry->result = Z_ERROR_BUSY;
-            continue;
-        }
-        entry->result = zsv_slot_write(store, slot, data->data, data->size) == Z_OK ? Z_OK : Z_ERROR_IO;
-        if (entry->result == Z_OK)
-            report->imported++;
-    }
-    zsv_card_free(card);
+    memcpy(icon_sys, icons->icon_sys, sizeof(icon_sys));
+    icon_sys[TITLE_ONES] = (uint8_t)(number % 10 + 'O');
+    icon_sys[TITLE_TENS] = (uint8_t)(number / 10 % 10 + 'O');
+    memset(files, 0, sizeof(*files) * 3);
+    snprintf(files[0].name, sizeof(files[0].name), "%s", kIconSysName);
+    files[0].size = sizeof(icon_sys);
+    files[0].data = icon_sys;
+    snprintf(files[1].name, sizeof(files[1].name), "%s", x1_save_card_icon_name());
+    files[1].size = icons->icon_size;
+    files[1].data = icons->icon;
+    files[2].size = size;
+    files[2].data = block;
+    *count = 3;
     return Z_OK;
 }
 
+static int transfer_folder_files(const char *main_pack, int slot, const uint8_t *block, uint32_t size,
+                                 ZsvCardFile *files, int max, int *count) {
+    static X1SaveIcons icons;
+    int result = x1_save_icons_load(main_pack, &icons);
+
+    if (result != Z_OK)
+        return result;
+    return folder_files_from_icons(&icons, slot, block, size, files, max, count);
+}
+
+static ZsvStore *transfer_store_open(const char *program) {
+    x1_saves_set_program(program);
+    return x1_save_card_store_open();
+}
+
+const ZsvTransfer x1_save_transfer = {kFolderPrefix,         0, X1_SAVE_CARD_SLOTS, x1_save_card_block_check,
+                                      transfer_store_open, transfer_folder_files};
+
 int x1_save_card_export(ZsvStore *store, int slot, const char *target, int format, const X1SaveIcons *icons) {
     static uint8_t block[MC_SAVE_DATA_SIZE];
-    static uint8_t icon_sys[X1_SAVE_CARD_ICON_SYS_SIZE];
     ZsvSlotInfo slot_info;
     ZsvCardFile files[3];
     ZsvCardFolder folder;
     ZsvCardTime when;
     int result;
-    int number;
+    int count = 0;
 
     if (!store || !target || !icons || slot < 0 || slot >= X1_SAVE_CARD_SLOTS || icons->icon_size == 0 ||
         icons->icon_size > X1_SAVE_CARD_ICON_MAX)
@@ -263,34 +253,21 @@ int x1_save_card_export(ZsvStore *store, int slot, const char *target, int forma
     result = x1_save_card_block_check(block, sizeof(block));
     if (result != Z_OK)
         return result;
-
-    /* The title shows the slot number plus one, written as the game writes it. */
-    memcpy(icon_sys, icons->icon_sys, sizeof(icon_sys));
-    number = slot + 1;
-    icon_sys[TITLE_ONES] = (uint8_t)(number % 10 + 'O');
-    icon_sys[TITLE_TENS] = (uint8_t)(number / 10 % 10 + 'O');
+    result = folder_files_from_icons(icons, slot, block, sizeof(block), files, 3, &count);
+    if (result != Z_OK)
+        return result;
 
     when = zsv_card_time_from_unix(slot_info.write_time);
-    memset(files, 0, sizeof(files));
     memset(&folder, 0, sizeof(folder));
     x1_save_card_folder_name(slot, folder.name);
+    snprintf(files[2].name, sizeof(files[2].name), "%s", folder.name);
     folder.mode = ZSV_CARD_MODE_SAVE_FOLDER;
     folder.created = folder.modified = when;
-    /* The files in the order the game creates them: the two icon files, then the block. */
-    snprintf(files[0].name, sizeof(files[0].name), "%s", kIconSysName);
-    files[0].size = sizeof(icon_sys);
-    files[0].data = icon_sys;
-    snprintf(files[1].name, sizeof(files[1].name), "%s", x1_save_card_icon_name());
-    files[1].size = icons->icon_size;
-    files[1].data = icons->icon;
-    snprintf(files[2].name, sizeof(files[2].name), "%s", folder.name);
-    files[2].size = sizeof(block);
-    files[2].data = block;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < count; i++) {
         files[i].mode = ZSV_CARD_MODE_SAVE_FILE;
         files[i].created = files[i].modified = when;
     }
-    folder.file_count = 3;
+    folder.file_count = count;
     folder.files = files;
     if (format == X1_SAVE_CARD_PSU)
         return zsv_card_write_psu(target, &folder);

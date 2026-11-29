@@ -33,8 +33,17 @@ void ui_wrapped(const char *text);
 /* Text wrapped at the reading width in the given colour. */
 void ui_colored(const ImVec4 &color, const char *text);
 
+/* A fold: a heading with an arrow that opens what follows, as ImGui::TreeNodeEx. Its hover box
+ * has room around the label, and the arrow lines up with the text of the column, the box spilling
+ * to its left. Returns whether it is open; then call ImGui::TreePop after its content
+ * unless extra has ImGuiTreeNodeFlags_NoTreePushOnOpen. */
+bool ui_fold(const char *label, ImGuiTreeNodeFlags extra = 0);
+
 /* The page's primary action: filled with the accent colour. Same arguments as ImGui::Button. */
 bool ui_primary_button(const char *label, const ImVec2 &size = ImVec2(0.0f, 0.0f));
+/* A secondary button inside a row or a line of text: smaller than a button, still with room
+ * around its label. Same arguments as ImGui::SmallButton. */
+bool ui_small_button(const char *label);
 /* The width a button with this label takes. */
 float ui_button_width(const char *label);
 

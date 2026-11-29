@@ -433,6 +433,9 @@ typedef struct ZGameModule {
     int (*autosave_write)(void);
     /* What the mod support needs of the game's files. Null for a game without mods. */
     const ZGameModding *modding;
+    /* The game's saves on the console's memory cards, for the program's Saves page: import from a
+     * card and export of a slot (zohar/zsv_transfer.h). Null for a game without it. */
+    const struct ZsvTransfer *save_transfer;
 } ZGameModule;
 
 ZOHAR_EXTERN_C_END

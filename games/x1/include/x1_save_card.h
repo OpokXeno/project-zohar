@@ -15,6 +15,7 @@
 #define X1_SAVE_CARD_H
 
 #include "zohar/zsv.h"
+#include "zohar/zsv_transfer.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -36,27 +37,12 @@ typedef struct X1SaveIcons {
     uint8_t icon[X1_SAVE_CARD_ICON_MAX];
 } X1SaveIcons;
 
-/* What happened to one folder of the game in an import. */
-typedef struct X1SaveImportEntry {
-    char folder[33];
-    int slot;
-    int result; /* Z_OK imported, Z_ERROR_BUSY the slot holds a save and overwrite was off,
-                 * Z_ERROR_FORMAT no block or a block of another size or version,
-                 * Z_ERROR_CORRUPT a wrong checksum or damage the card's code could not repair,
-                 * Z_ERROR_IO the slot could not be written */
-} X1SaveImportEntry;
+/* An import's report (zohar/zsv_transfer.h). */
+typedef ZsvTransferEntry X1SaveImportEntry;
+typedef ZsvTransferReport X1SaveImportReport;
 
-typedef struct X1SaveImportReport {
-    int format;        /* ZSV_CARD_ */
-    int folders_other; /* folders of other games, left alone */
-    int imported;
-    int entry_count;
-    X1SaveImportEntry entries[X1_SAVE_CARD_SLOTS];
-    uint32_t pages_corrected, pages_unreadable;
-    int checksum;      /* a .max file: 1 when its CRC-32 matches, -1 when it does not (its saves are
-                        * imported anyway, each block passes its own check first), else 0 */
-    char message[160]; /* why the source could not be read, or a note of the reader about it */
-} X1SaveImportReport;
+/* The game's saves on a card for the program's Saves page (zohar/zsv_transfer.h). */
+extern const ZsvTransfer x1_save_transfer;
 
 /* The slot of a save folder name of this game, or -1. */
 int x1_save_card_slot_of(const char *folder_name);

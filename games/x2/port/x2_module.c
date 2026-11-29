@@ -15,6 +15,7 @@
 #include "x2_overlay.h"
 #include "x2_port.h"
 #include "x2_run_report.h"
+#include "x2_save_card.h"
 #include "x2_saves.h"
 #include "x2_script_debug.h"
 #include "x2_text.h"
@@ -215,4 +216,5 @@ const ZGameModule x2_game_module = {
     x2_autosave_wait_reason,
     x2_autosave_write,
     &x2_game_modding,
+    &x2_save_transfer,
 };

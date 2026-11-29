@@ -1403,6 +1403,9 @@ zohar_test(test_x1_save_card test_x1_save_card.c)
 target_link_libraries(test_x1_save_card PRIVATE zohar_x1_saves)
 
 if(TARGET zohar_x2_port)
+    # Episode II's saves on the console's memory cards, on a synthetic image and card data.
+    zohar_test(test_x2_save_card test_x2_save_card.c)
+    target_link_libraries(test_x2_save_card PRIVATE zohar_x2_port)
     # The sound system of Episode II on a voice bank of the test, rendered offline.
     zohar_test(test_x2_sound test_x2_sound.c)
     target_link_libraries(test_x2_sound PRIVATE zohar_x2_port)

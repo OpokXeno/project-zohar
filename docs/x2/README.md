@@ -31,7 +31,7 @@ Episode I is the first game module and the model for the layout of this one.
 | Scripts | Java class files in script volumes | SB images with SBL libraries, run by a small machine of its own |
 | Code overlays | Five | Two |
 | Sound driver | A unit of the game | The port's sound system on the base's voices |
-| Saves | Slots in Episode I's own folder | Slots of Episode II's own folder, and a read-only view of Episode I's saves |
+| Saves | Slots in Episode I's own folder | Slots of Episode II's own folder, and a read-only view of Episode I's saves. The launcher imports and exports both games' console saves |
 
 Each of these subjects has a page. The frame itself is the same in both games: a frame lasts two display fields, about 30 a second, and one field while a story movie plays.
 

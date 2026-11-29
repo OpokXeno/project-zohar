@@ -18,6 +18,9 @@ void x2_saves_set_program(const char *program);
  * card. Null when it cannot be opened, and for data of another program than the one the code
  * follows. Nothing is written to it. */
 ZsvStore *x2_saves_episode1_store(void);
+/* Opens the game's store for the saves of a program (null: the one the code follows), apart from
+ * the module's own, for the program's Saves page. The caller closes it. Null when it cannot open. */
+ZsvStore *x2_saves_store_open(const char *program);
 /* A family of old saves the port has no store for: always null. */
 ZsvStore *x2_saves_no_store(void);
 /* Makes the module use these stores instead, for tests. The caller keeps and closes them. Null

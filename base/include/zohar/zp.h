@@ -198,6 +198,13 @@ void zp_open_file_dialog(ZpWindow *w, const char *title, void (*chosen)(void *us
  * filter_name. */
 void zp_open_file_dialog_filtered(ZpWindow *w, const char *title, const char *filter_name, const char *extensions,
                                   void (*chosen)(void *user, const char *path), void *user);
+/* Opens the system's chooser for a file to write, starting at default_name, with filter_count
+ * kinds of file: names[i] and extensions[i] as for zp_open_file_dialog_filtered. The callback gets
+ * the path, or null when the user cancelled, and the index of the kind chosen, or -1 when the
+ * system does not say. */
+void zp_save_file_dialog(ZpWindow *w, const char *title, const char *default_name, const char *const *names,
+                         const char *const *extensions, int filter_count,
+                         void (*chosen)(void *user, const char *path, int filter), void *user);
 /* Opens the system's chooser for one existing folder, with the callback of zp_open_file_dialog. */
 void zp_open_folder_dialog(ZpWindow *w, const char *title, void (*chosen)(void *user, const char *path), void *user);
 

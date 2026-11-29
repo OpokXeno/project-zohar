@@ -69,6 +69,18 @@ ZsvStore *x2_saves_store(void) {
     return store_open(&sOwn, sub_folder, "x2", sProgram, X2_SAVE_SLOTS);
 }
 
+ZsvStore *x2_saves_store_open(const char *program) {
+    SaveStore fresh = {0};
+    char sub_folder[64];
+    const char *label = program && program[0] ? program : X2_OWN_PROGRAM;
+
+    if (strcmp(label, X2_OWN_PROGRAM) == 0)
+        snprintf(sub_folder, sizeof(sub_folder), "x2/saves");
+    else
+        snprintf(sub_folder, sizeof(sub_folder), "x2/saves-%s", label);
+    return store_open(&fresh, sub_folder, "x2", label, X2_SAVE_SLOTS);
+}
+
 ZsvStore *x2_saves_episode1_store(void) {
     /* The same folder and identity as Episode I's own store. The North American program looks for
      * the saves of Episode I's North American program; another program reads none of them. */

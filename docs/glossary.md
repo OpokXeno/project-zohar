@@ -70,7 +70,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Capture suite**: See **Reference capture suite**.
 
-**Card image**: A copy of a whole memory card of the console, page by page, with or without the spare areas that hold its error correction codes. Saves of Episode I can be imported from one and exported to one. See [Saves](base/saves.md#card-images) and [Saves of Episode I](x1/saves.md#importing-and-exporting-console-saves).
+**Card image**: A copy of a whole memory card of the console, page by page, with or without the spare areas that hold its error correction codes. Saves of both games can be imported from one and exported to one. See [Saves](base/saves.md#card-images) and [Saves of Episode I](x1/saves.md#importing-and-exporting-console-saves).
 
 **Class file**: The compiled form of a Java class. The games carry their event logic as class files that the script machine of each game module runs. See [Script bytecode and script inspection](base/bytecode.md#why-the-base-decodes-bytecode).
 

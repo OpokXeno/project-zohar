@@ -56,12 +56,12 @@ On a console memory card, each save lives in a folder whose name is the disc's p
 
 ## Importing and exporting console saves
 
-Players keep console saves in a few forms. A card image is a dump of a whole memory card, with or without the spare areas that hold its error correction codes. A folder card is a card image unpacked into a folder. A `.psu` file holds one save folder, as save managers write it, and a `.max` file holds one or more saves as save transfer devices write them. The base's card reader (`zsv_card_read`) reads all of them. `games/x1/port/x1_save_card.c` adds what is specific to Episode I.
+Players keep console saves in a few forms. A card image is a dump of a whole memory card, with or without the spare areas that hold its error correction codes. A folder card is a card image unpacked into a folder. A `.psu` file holds one save folder, as save managers write it, and a `.max` file holds one or more saves as save transfer devices write them. The base's card reader (`zsv_card_read`) reads all of them. `games/x1/port/x1_save_card.c` adds what is specific to Episode I: the base's transfer of saves (`zohar/zsv_transfer.h`, [where import and export happen](../base/saves.md#where-import-and-export-happen)) gets it as `x1_save_transfer`.
 
 | Function | What it does |
 | --- | --- |
 | `x1_save_card_block_check` | Checks a block as the save screen does: the size, version 3 and the checksum (`x1_save_card_checksum`) |
-| `x1_save_card_import` | Takes every folder of this game from a source and writes each valid block into the slot of the same number. A slot that already holds a valid save is replaced only with overwrite. Folders of other games are counted and left alone. Each folder gets a result: imported, slot busy, wrong format, damaged (a wrong checksum or damage the card's error correction could not repair) or write error |
+| `x1_save_card_import` | `zsv_transfer_import` with Episode I's transfer: takes every folder of this game from a source and writes each valid block into the slot of the same number. A slot that already holds a valid save is replaced only with overwrite. Folders of other games are counted and left alone. Each folder gets a result: imported, slot busy, wrong format, damaged (a wrong checksum or damage the card's error correction could not repair) or write error |
 | `x1_save_card_export` | Writes one slot as a `.psu` file or into a card image, creating a new 8 MB card image when the target does not exist. The files go in the order the game creates them: `icon.sys`, the icon, the block |
 | `x1_save_icons_load`, `x1_save_icons_from_template` | Take the two icon files from `data\carddata.new` in the user's converted main pack, the template the game itself copies. On export the slot number is written into the icon title as the game writes it |
 
@@ -71,7 +71,7 @@ The code is built as its own library, `zohar_x1_saves`, which both the program a
 
 ### Where import and export are offered
 
-The launcher has a saves screen that calls the same import and export functions (`app/launcher.cpp`). The converter gives them a command line in `tools/zconv/saves.cpp`, where `<dir>` is the root of the user folders, as for the program's `--data-dir`:
+The launcher's Saves page imports and exports through `x1_save_transfer`, in the tab of Episode I (`app/launcher.cpp`). The converter gives them a command line in `tools/zconv/saves.cpp`, where `<dir>` is the root of the user folders, as for the program's `--data-dir`:
 
 | Command | What it does |
 | --- | --- |

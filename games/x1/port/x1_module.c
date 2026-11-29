@@ -4,6 +4,7 @@
  * the studio thread and the control thread, in the original order. */
 #include "x1_module.h"
 #include "x1_autosave.h"
+#include "x1_save_card.h"
 #include "x1_boot.h"
 #include "x1_debug_actions.h"
 #include "x1_debug_content.h"
@@ -230,4 +231,5 @@ const ZGameModule x1_game_module = {
     x1_autosave_wait_reason,
     x1_autosave_write,
     &x1_game_modding,
+    &x1_save_transfer,
 };

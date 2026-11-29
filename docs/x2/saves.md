@@ -58,6 +58,19 @@ The configuration screen of a new game checks the card for old data. It asks bot
 
 The logos check the card before the title. `src/ov02/logo.c` asks both ports for their free space and the number of saves. A port with no save of the game and less than 34 KB free gets a message: no card, not enough room on slot 1, on slot 2 or on both, or the prompt to insert a card with 34 KB free.
 
+## Importing and exporting console saves
+
+The launcher's Saves page brings Episode II's saves over from the console and takes them back, through the base's transfer of saves ([where import and export happen](../base/saves.md#where-import-and-export-happen)). `games/x2/port/x2_save_card.c` gives it what is specific to Episode II (`x2_save_transfer`).
+
+On a card, each save lives in a folder named `BASLUS-20892Xeno2` and the two digits of its number, 01 to 20 as the save screen shows them, the same number as its slot in the store. Inside, the save image is the file with the folder's own name. The other files are those the game writes when it saves (`xgl_mc_request.c`): the create request writes `system.ico`, `copy.ico`, `delete.ico` and `dummy.bin`, then the save request writes the image and `icon.sys`.
+
+| Function | What it does |
+| --- | --- |
+| `x2_save_card_block_check` | Checks an image as the slot scan does: the size 0x5160, the marker 200 and the checksum (`x2_save_card_checksum`, every byte weighted by its position from 1 plus 0x793, the checksum's own eight bytes counted as zero) |
+| `x2_save_card_folder_files` | The files of a folder for an export, from the bytes of the disc file `carddata.bin`, which the save screen loads whole. The file starts with a table of 16 offsets and holds `icon.sys` at 0x40. Each icon spans two offsets of the table, its start rounded up to 64 bytes, from the header's size rounded the same way. A table whose fourth offset is zero has `system.ico` alone and no dummy file. `dummy.bin` fills the folder to 0x42400 bytes, counting each icon rounded up to 1 KiB, with the bytes of the buffer's start |
+
+Before the create request, the save screen writes the save's number and its play time into the buffer's `icon.sys` (`xglMcSetEntryNumbers`), so they appear in the browser's title: two full-width digits for the number, the hours and minutes of play. The play time is the image's own, with its days counted into hours and capped at 99:59 (`PartyTimeDispChange`). The export writes them the same way, and because the dummy file is taken from the buffer's start, it carries them too.
+
 ## Limits
 
 - One formatted card in port 0. Port 1 is always empty.
@@ -65,4 +78,4 @@ The logos check the card before the title. `src/ov02/logo.c` asks both ports for
 
 ## How it is checked
 
-The console's card formats are covered by `test_zsv_card` and the save store tests of the base ([saves (zsv)](../base/saves.md)). The save image's size is a compile-time check (`_Static_assert` on `sizeof(struct x2_SaveData)`).
+`test_x2_save_card` builds an image and a `carddata.bin` of its own: it checks the image check, the files of a folder with the number and the play time in `icon.sys` (under ten hours, past 99 hours), a table with one icon, and the way from a slot to a `.psu` file or a card image and back into an empty store. The console's card formats are covered by `test_zsv_card` and the save store tests of the base ([saves (zsv)](../base/saves.md)). The save image's size is a compile-time check (`_Static_assert` on `sizeof(struct x2_SaveData)`).

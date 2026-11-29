@@ -240,7 +240,12 @@ void tuning_check(InputRuntime *rt, const std::string &id, int field, const char
 
 void draw_turbo(InputRuntime *rt) {
     int frames = input_turbo_frames(rt);
-    if (ImGui::SliderInt(ui_label("input.turbo", "turbo").c_str(), &frames, 1, 30, "%d"))
+    /* The label before the control, as in the rows of the other settings. */
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(ui_text("input.turbo"));
+    ImGui::SameLine(0.0f, kUiSpaceGroup);
+    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 14.0f));
+    if (ImGui::SliderInt("##turbo", &frames, 1, 30, "%d"))
         input_set_turbo_frames(rt, frames);
     ImGui::SetItemTooltip("%s", ui_text("input.turbo.help"));
 }
@@ -249,7 +254,7 @@ void draw_tuning(InputRuntime *rt, const std::string &id) {
     tuning_slider(rt, id, INPUT_DEAD_ZONE, "input.dead_zone", "input.dead_zone.help", 0, 90);
     tuning_slider(rt, id, INPUT_THRESHOLD, "input.threshold", "input.threshold.help", 1, 100);
     tuning_slider(rt, id, INPUT_SENSITIVITY, "input.sensitivity", "input.sensitivity.help", 10, 400);
-    if (ImGui::TreeNode(ui_label("input.sticks", "sticks").c_str())) {
+    if (ui_fold(ui_label("input.sticks", "sticks").c_str())) {
         ImGui::TextWrapped("%s", ui_text("input.sticks.help"));
         tuning_check(rt, id, INPUT_SWAP_STICKS, "input.swap_sticks", "input.swap_sticks.help");
         tuning_check(rt, id, INPUT_INVERT_LEFT_X, "input.invert_left_x", nullptr);
@@ -278,10 +283,10 @@ struct RowActions {
 RowActions draw_row_buttons(bool capturing, bool any, const std::string &action) {
     RowActions a;
     ImGui::BeginDisabled(capturing);
-    a.set = ImGui::SmallButton(ui_label("input.set", "set").c_str());
+    a.set = ui_small_button(ui_label("input.set", "set").c_str());
     ImGui::SetItemTooltip("%s", ui_format("input.set.help", {action}).c_str());
     ImGui::SameLine();
-    if (ImGui::SmallButton(ui_label("input.more", "more").c_str()))
+    if (ui_small_button(ui_label("input.more", "more").c_str()))
         ImGui::OpenPopup("more");
     if (ImGui::BeginPopup("more")) {
         a.add = ImGui::Selectable(ui_label("input.add", "add").c_str());
@@ -340,6 +345,8 @@ void draw_bindings(InputScreen *screen, InputRuntime *rt, const std::string &id,
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         std::string action = action_label(control);
+        /* On the line of the row's small buttons (ui_small_button). */
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ImGui::GetStyle().FramePadding.y * 0.5f);
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextUnformatted(action.c_str());
         ImGui::PopTextWrapPos();
@@ -356,7 +363,7 @@ void draw_bindings(InputScreen *screen, InputRuntime *rt, const std::string &id,
                 ImGui::PushStyleColor(ImGuiCol_Text, kConflictColor);
             std::string label = input_source_label(b, family) + (others.empty() ? "" : " !");
             next_chip(label, &first_chip);
-            if (ImGui::SmallButton(label.c_str()))
+            if (ui_small_button(label.c_str()))
                 ImGui::OpenPopup("source");
             if (!others.empty())
                 ImGui::PopStyleColor();
@@ -439,6 +446,8 @@ void draw_program(InputRuntime *rt, uint64_t now_ns) {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         std::string action = program_label(name);
+        /* On the line of the row's small buttons (ui_small_button). */
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ImGui::GetStyle().FramePadding.y * 0.5f);
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextUnformatted(action.c_str());
         ImGui::PopTextWrapPos();
@@ -450,7 +459,7 @@ void draw_program(InputRuntime *rt, uint64_t now_ns) {
             ImGui::PushID(which);
             std::string label = input_source_label(b, family);
             next_chip(label, &first_chip);
-            bool remove = ImGui::SmallButton(label.c_str());
+            bool remove = ui_small_button(label.c_str());
             ImGui::SetItemTooltip("%s", ui_format("input.source.remove", {action}).c_str());
             ImGui::PopID();
             if (remove) {
@@ -570,7 +579,7 @@ void input_screen_draw(InputScreen *screen, InputRuntime *rt, uint64_t now_ns) {
     ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
     ImGui::TextUnformatted(
         ui_format("input.profile.in_effect", {input_scheme_label(rt, input_scheme_active(rt))}).c_str());
-    if (ImGui::TreeNodeEx(ui_label("input.setup", "setup").c_str(), ImGuiTreeNodeFlags_SpanLabelWidth)) {
+    if (ui_fold(ui_label("input.setup", "setup").c_str())) {
         ui_heading(ui_text("input.profiles"));
         draw_profiles(screen, rt);
         ui_heading(ui_text("input.pads"));

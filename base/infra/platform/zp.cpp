@@ -756,6 +756,36 @@ void zp_open_file_dialog_filtered(ZpWindow *w, const char *title, const char *fi
     SDL_ShowOpenFileDialog(dialog_done, request, w ? w->window : nullptr, &request->filter, 1, nullptr, false);
 }
 
+namespace {
+struct SaveDialogRequest {
+    void (*chosen)(void *, const char *, int);
+    void *user;
+    std::vector<std::string> names, patterns;
+    std::vector<SDL_DialogFileFilter> filters;
+    std::string default_name;
+};
+void SDLCALL save_dialog_done(void *userdata, const char *const *files, int filter) {
+    SaveDialogRequest *request = static_cast<SaveDialogRequest *>(userdata);
+    request->chosen(request->user, (files && files[0]) ? files[0] : nullptr, filter);
+    delete request;
+}
+} // namespace
+
+void zp_save_file_dialog(ZpWindow *w, const char *title, const char *default_name, const char *const *names,
+                         const char *const *extensions, int filter_count,
+                         void (*chosen)(void *user, const char *path, int filter), void *user) {
+    (void)title;
+    SaveDialogRequest *request = new SaveDialogRequest{chosen, user, {}, {}, {}, default_name ? default_name : ""};
+    for (int i = 0; i < filter_count; i++) {
+        request->names.emplace_back(names[i]);
+        request->patterns.emplace_back(extensions[i]);
+    }
+    for (int i = 0; i < filter_count; i++)
+        request->filters.push_back({request->names[i].c_str(), request->patterns[i].c_str()});
+    SDL_ShowSaveFileDialog(save_dialog_done, request, w ? w->window : nullptr, request->filters.data(), filter_count,
+                           request->default_name.empty() ? nullptr : request->default_name.c_str());
+}
+
 void zp_open_folder_dialog(ZpWindow *w, const char *title, void (*chosen)(void *user, const char *path), void *user) {
     (void)title;
     SDL_ShowOpenFolderDialog(dialog_done, new DialogRequest{chosen, user, {}, {}}, w ? w->window : nullptr, nullptr, false);

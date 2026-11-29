@@ -482,9 +482,7 @@ void draw_group(SettingsView *v, const SettingsGroup &g, const std::string &sear
         ImGui::PushID(s.id.c_str());
         if (s.folded && search.empty()) {
             ImGui::Dummy(ImVec2(0.0f, kUiSpace));
-            const bool open =
-                ImGui::TreeNodeEx("##fold", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen,
-                                  "%s", s.title.c_str());
+            const bool open = ui_fold((s.title + "###fold").c_str(), ImGuiTreeNodeFlags_NoTreePushOnOpen);
             if (open)
                 draw_rows(v, shown);
         } else {
@@ -507,7 +505,7 @@ void draw_group(SettingsView *v, const SettingsGroup &g, const std::string &sear
         any_changed = any_changed || !zcfg_is_default(o);
     ImGui::Dummy(ImVec2(0.0f, kUiSpaceGroup));
     ImGui::BeginDisabled(!any_changed);
-    if (ImGui::SmallButton(ui_label("settings.defaults", "defaults").c_str())) {
+    if (ui_small_button(ui_label("settings.defaults", "defaults").c_str())) {
         for (ZcfgOption *o : g.options) {
             if (!zcfg_is_default(o))
                 zcfg_reset(o);
@@ -542,7 +540,7 @@ void draw_help(SettingsView *v, float height) {
         const char *back = ui_text("settings.help.reset");
         const float width = ui_button_width(back);
         ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - width));
-        if (ImGui::SmallButton(ui_label("settings.help.reset", "reset_one").c_str()))
+        if (ui_small_button(ui_label("settings.help.reset", "reset_one").c_str()))
             zcfg_reset(o);
     }
     int index = index_of(v, o);
@@ -840,12 +838,12 @@ void settings_view_draw(SettingsView *v, uint64_t now_ns) {
     if (result != Z_ERROR_NOT_FOUND && result != Z_OK)
         ui_colored(kNoteColor, ui_text("settings.save_failed"));
     const ImGuiStyle &style = ImGui::GetStyle();
-    /* The help strip: its title and four lines, two and a half in a low window. The remapping screen
+    /* The help strip: its title and three lines, two and a half in a low window. The remapping screen
      * has tooltips of its own and no strip. */
     bool remapping = false;
     for (const SettingsGroup &g : groups)
         remapping = remapping || (g.remapping && g.id == v->current && v->search[0] == '\0' && v->outside_list);
-    const float lines = ImGui::GetContentRegionAvail().y > ImGui::GetFontSize() * 30.0f ? 5.0f : 3.5f;
+    const float lines = ImGui::GetContentRegionAvail().y > ImGui::GetFontSize() * 30.0f ? 4.0f : 3.5f;
     const float help_height = remapping ? 0.0f : ImGui::GetTextLineHeightWithSpacing() * lines + 16.0f;
     const float body_height = remapping ? 0.0f : -(help_height + style.ItemSpacing.y);
     v->pointed = v->focused = nullptr;
