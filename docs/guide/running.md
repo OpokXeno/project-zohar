@@ -34,7 +34,6 @@ These options are short forms of `--set` for the display settings described [bel
 | `--window-size WxH` | `video.window_width` and `video.window_height` |
 | `--display N` | `video.display` |
 | `--vsync M` | `video.vsync` |
-| `--frame-limiter B` | `video.frame_limiter` |
 | `--field-rate R` | `video.field_rate` |
 | `--scale M` | `video.scale` |
 | `--integer-aspect A` | `video.integer_aspect` |
@@ -170,7 +169,7 @@ In a game, F2 or a gamepad's guide button opens the settings page over the pictu
 
 | Category | What it holds |
 | --- | --- |
-| Display | Window: the window mode (and the exclusive mode's resolution while that mode is chosen) and the pause in the background. Picture: the aspect ratio and the interface width. Frame rate and sync: the frame rate, vsync and the frame limiter |
+| Display | Window: the window mode (and the exclusive mode's resolution while that mode is chosen) and the pause in the background. Picture: the aspect ratio and the interface width. Frame rate and sync: the frame rate and vsync |
 | Graphics | Quality: the internal resolution, the anti-aliasing (and its level while it is on), the texture levels, the anisotropic filtering and the dithering. Lighting and effects: the lighting, the shadows, the ambient occlusion, the glow, the reflections and the bounce light, each with its own amounts while it is on. A folded Advanced section holds the filter, the line blend, the field rate, the model vertices and the graphics backend, and any other `video.` setting |
 | Sound | Volume and Output, as described in [Sound](#sound) |
 | Controls | The remapping screen of [Input and remapping](#input-and-remapping) |
@@ -196,7 +195,6 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `video.backend` | `default` | `default`, `vulkan`, `metal` or `dx12`. Read at start |
 | `video.vsync` | `on` | `on`, `off` or `adaptive` |
 | `video.frame_rate` | `30` | Frames per second: `30` (the original's), `60`, `75`, `90`, `120`, `144`, `165`, `180`, `200`, `240`, `display` (the display's refresh rate) or `unlimited` |
-| `video.frame_limiter` | `true` | At most one new picture per display field of the game, or per frame of a higher frame rate |
 | `video.field_rate` | `console` | `console` (59.94 fields per second) or `60` |
 | `video.scale` | `fit` | `fit`, `integer`, `square-pixels` or `stretch` |
 | `video.integer_aspect` | `4:3` | `4:3`, `square`, `640x448` or `whole-pair`, for the integer scale |
@@ -331,7 +329,7 @@ Five additions to the original picture are off by default, so that the picture s
 
 `video.frame_rate` sets how many pictures the game works out per second. `30` is the original: one picture per step of the game, and the picture of every step is the original's. A higher value makes the game itself advance in smaller steps, so every picture is a real one, worked out for its own moment and not blended from two others: the player's movement, the animation, hair, the cameras and the stick are taken on every picture. `display` follows the refresh rate of the window's display and `unlimited` draws as many as the machine can. Parts of the game that have not learnt to advance by a part of a step keep moving 30 times per second, and movies always keep their own rate. When the display or the machine shows fewer pictures than the rate asks for, the game takes larger steps and keeps its pace, and below 30 pictures per second it slows down, as the original did. The game's speed, its sound and the length of everything are the same at every rate.
 
-The game runs at its own rate whatever the display does. `video.field_rate` sets that rate: `console` is the console's rate of 59.94 fields per second (29.97 logic frames), with the original's timing and pitch. `60` runs at exactly 60 fields, which paces evenly on a 60 Hz display at the price of game and sound 0.1 % faster. `video.vsync` decides whether a picture waits for the display's refresh (`on`, no tearing), is shown at once (`off`) or waits but shows a late picture at once (`adaptive`). `video.frame_limiter` keeps the pictures to one per field on a schedule that does not drift, which matters when the display does not wait. A deterministic run (`--step`) keeps vsync and the limiter off whatever the settings say.
+The game runs at its own rate whatever the display does. `video.field_rate` sets that rate: `console` is the console's rate of 59.94 fields per second (29.97 logic frames), with the original's timing and pitch. `60` runs at exactly 60 fields, which paces evenly on a 60 Hz display at the price of game and sound 0.1 % faster. `video.vsync` decides whether a picture waits for the display's refresh (`on`, no tearing), is shown at once (`off`) or waits but shows a late picture at once (`adaptive`). The program shows at most one picture per field, or per frame of a higher frame rate, on a schedule that does not drift, so that pictures keep their rhythm when the display does not wait. A deterministic run (`--step`) keeps vsync and that pacing off whatever the settings say.
 
 `video.backend` picks the graphics interface at the start. When the chosen one is not available, the session logs a warning and uses the default.
 

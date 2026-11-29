@@ -204,7 +204,7 @@ The **filter** resamples the target into the rectangle: nearest, linear, or shar
 
 The **line blend** reproduces a feature of the console's display: two display circuits read the same picture one line apart and their outputs are mixed, which calms the flicker of an interlaced picture. A game sets it with `zr_frame_line_blend` (the lines and the share), and `ZrPresentOptions.line_blend` shows it as the game sets it, never, or always. It is applied only at presentation, so captures, reads and the run's picture hash never see it. At a raised internal resolution the copy moves by the same distance on screen.
 
-**Vsync** chooses among the graphics library's present modes (`zr_gpu_present_mode_choose`): off prefers immediate, then mailbox, then the plain queue, adaptive prefers the relaxed queue, and on is the plain queue, which every device has. The **frame limiter** spaces presents by at least one display field of the game (by the period of the rate when `video.frame_rate` is higher, and not at all at `unlimited`) on a schedule that does not drift, through the pacer of `zp_pace.h` (see [Window, events, time and pacing](platform.md)). It keeps pictures evenly spaced when the display does not wait. The game's own speed never depends on these choices: its frame clock paces it (see [Threads, clock and float mode](runtime.md)).
+**Vsync** chooses among the graphics library's present modes (`zr_gpu_present_mode_choose`): off prefers immediate, then mailbox, then the plain queue, adaptive prefers the relaxed queue, and on is the plain queue, which every device has. The **frame limiter**, always on outside a deterministic run, spaces presents by at least one display field of the game (by the period of the rate when `video.frame_rate` is higher, and not at all at `unlimited`) on a schedule that does not drift, through the pacer of `zp_pace.h` (see [Window, events, time and pacing](platform.md)). It keeps pictures evenly spaced when the display does not wait. The game's own speed never depends on these choices: its frame clock paces it (see [Threads, clock and float mode](runtime.md)).
 
 When the window's surface changes under the device (a resize, a change of display), a present is skipped and the surface is set up again. `zr_context_take_present_intervals` hands the times between presents to the program's performance panel.
 
@@ -314,7 +314,6 @@ The module registers no settings of its own. The program's display options in `a
 | `video.line_blend` | `off` | `game`, `off`, `on` |
 | `video.vsync` | `on` | `off`, `on`, `adaptive` |
 | `video.frame_rate` | `30` | The rate of rendered frames, see [the step service](runtime.md#the-step-service): numbered rates, `display` or `unlimited` |
-| `video.frame_limiter` | `true` | At most one present per display field of the game, or per frame of a higher frame rate |
 | `video.field_rate` | `console` | `console` (the console's rate) or `60`: the rate of the game's fields, which the limiter follows |
 | `video.vertex_stage` | `fast` | `precise`, `fast`, `very_fast`, `compare`: where the scene renderer's vertex stage runs (see [The scene renderer](render-scene.md)) |
 | `video.lighting` | `vertex` | `vertex`, `pixel`: where the scene renderer evaluates the light of lit draws (see [The scene renderer](render-scene.md)) |

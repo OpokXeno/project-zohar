@@ -36,7 +36,7 @@ int main(int argc, char **argv) {
     display_register_options(r, &o);
     ZTEST_CHECK_EQ(zcfg_get_int(o.window_mode), ZP_WINDOWED);
     ZTEST_CHECK_EQ(zcfg_get_int(o.vsync), ZR_VSYNC_ON);
-    ZTEST_CHECK(zcfg_get_bool(o.frame_limiter));
+    ZTEST_CHECK(zcfg_get_bool(o.pause_unfocused));
     ZTEST_CHECK_EQ(zcfg_get_int(o.field_rate), DISPLAY_RATE_CONSOLE);
     ZTEST_CHECK_EQ(zcfg_get_int(o.scale), ZR_SCALE_FIT);
     ZTEST_CHECK_EQ(zcfg_get_int(o.integer_aspect), ZR_ASPECT_4_3);
@@ -77,7 +77,7 @@ int main(int argc, char **argv) {
     zcfg_set_int(o.filter, ZR_PRESENT_SHARP);
     zcfg_set_int(o.line_blend, ZR_LINE_BLEND_OFF);
     zcfg_set_int(o.field_rate, DISPLAY_RATE_WHOLE);
-    zcfg_set_bool(o.frame_limiter, false);
+    zcfg_set_bool(o.pause_unfocused, false);
     zcfg_set_int(o.window_x, -1200);
     zcfg_set_int(o.window_y, 40);
     zcfg_set_string(o.exclusive_resolution, "1920x1080@59.94");
@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(zcfg_get_int(l.filter), ZR_PRESENT_SHARP);
     ZTEST_CHECK_EQ(zcfg_get_int(l.line_blend), ZR_LINE_BLEND_OFF);
     ZTEST_CHECK_EQ(zcfg_get_int(l.field_rate), DISPLAY_RATE_WHOLE);
-    ZTEST_CHECK(!zcfg_get_bool(l.frame_limiter));
+    ZTEST_CHECK(!zcfg_get_bool(l.pause_unfocused));
     ZTEST_CHECK_EQ(zcfg_get_int(l.window_x), -1200);
     ZTEST_CHECK_EQ(zcfg_get_int(l.window_y), 40);
     ZTEST_CHECK_STR(zcfg_get_string(l.exclusive_resolution), "1920x1080@59.94");
@@ -124,9 +124,7 @@ int main(int argc, char **argv) {
     ZrPresentOptions p = display_present_options(l, 59940, false);
     ZTEST_CHECK_EQ(p.scale_mode, ZR_SCALE_INTEGER);
     ZTEST_CHECK_EQ(p.vsync, ZR_VSYNC_ADAPTIVE);
-    ZTEST_CHECK_EQ(p.limit_period_den, 0); /* the limiter is off */
-    zcfg_set_bool(l.frame_limiter, true);
-    p = display_present_options(l, 59940, false);
+    /* The pictures are paced at one per field, always outside a deterministic run. */
     ZTEST_CHECK_EQ(p.limit_period_num, 1000000000ull); /* 60 fields per second */
     ZTEST_CHECK_EQ(p.limit_period_den, 60ull);
     p = display_present_options(l, 59940, true); /* a deterministic run waits for nothing */

@@ -102,7 +102,7 @@ def available_memory_gib():
 LOAD_ARGS = ["--game", "x2", "--game-arg", "scene=1010", "--hidden", "--set", "video.resolution=1440p",
              "--set", "video.aspect=32:9", "--set", "video.lighting=pixel", "--set", "video.shadows=dynamic",
              "--set", "video.shadow_quality=high", "--set", "video.frame_rate=unlimited", "--vsync", "off",
-             "--frame-limiter", "false", "--no-present"]
+             "--no-present"]
 
 
 def start_load(args, work):

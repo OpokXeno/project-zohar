@@ -295,8 +295,6 @@
 "settings.video.vsync.choice.off" = "off"
 "settings.video.vsync.choice.on" = "on"
 "settings.video.vsync.choice.adaptive" = "adaptive"
-"settings.video.frame_limiter.label" = "Frame limiter"
-"settings.video.frame_limiter" = "Shows at most one new picture per field of the game, evenly timed against the clock, as the console could not show more. The game itself always runs at its own rate. This keeps pictures evenly spaced when the display does not wait (VSync off, or a display much faster than the game). Off: each picture shows as soon as it is drawn."
 "settings.video.frame_rate.label" = "Frame rate"
 "settings.video.frame_rate" = "Pictures per second. 30 is the original rate. A higher value makes the game itself move in smaller steps, so every picture is real: motion, animation and the camera are worked out for each one, not blended from two. display: the refresh rate of the display. unlimited: as many as the computer can draw. Parts of the game that are not adapted keep moving 30 times per second, and movies keep their own rate."
 "settings.video.frame_rate.choice.30" = "30"

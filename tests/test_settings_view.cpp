@@ -96,7 +96,7 @@ int main(int argc, char **argv) {
     ui_register_option_strings(r);
 
     /* ---- Which widget for which option ---- */
-    ZTEST_CHECK_EQ(settings_widget_for(display.frame_limiter), SETTINGS_WIDGET_CHECKBOX);
+    ZTEST_CHECK_EQ(settings_widget_for(display.pause_unfocused), SETTINGS_WIDGET_CHECKBOX);
     /* The texture levels and the anisotropy: choices beside the other graphics options, both off by default. */
     ZTEST_CHECK_EQ(settings_widget_for(display.mipmaps), SETTINGS_WIDGET_COMBO);
     ZTEST_CHECK_EQ(settings_widget_for(display.anisotropy), SETTINGS_WIDGET_COMBO);
@@ -265,12 +265,12 @@ int main(int argc, char **argv) {
                                            &overridden, log),
                    0);
     ZTEST_CHECK(zcfg_held_for_run(display.scale) && zcfg_held_for_run(display.filter));
-    zcfg_set_bool(display.frame_limiter, false); /* some other change writes the file */
+    zcfg_set_bool(display.pause_unfocused, false); /* some other change writes the file */
     ZTEST_CHECK(settings_autosave_flush(autosave));
     std::string text = read_file(settings_path);
     ZTEST_CHECK(!contains(text, "\nvideo.scale = "));
     ZTEST_CHECK(!contains(text, "\nvideo.filter = "));
-    ZTEST_CHECK(contains(text, "\nvideo.frame_limiter = false\n"));
+    ZTEST_CHECK(contains(text, "\nvideo.pause_unfocused = false\n"));
     /* A setting changed on the page during the run is the user's: saved, and kept at the end. */
     zcfg_set_int(display.scale, ZR_SCALE_STRETCH);
     ZTEST_CHECK(!zcfg_held_for_run(display.scale));

@@ -92,7 +92,6 @@ const char *display_option_key(const char *flag) {
         {"--window-mode", "video.window_mode"},
         {"--display", "video.display"},
         {"--vsync", "video.vsync"},
-        {"--frame-limiter", "video.frame_limiter"},
         {"--field-rate", "video.field_rate"},
         {"--scale", "video.scale"},
         {"--integer-aspect", "video.integer_aspect"},
@@ -226,7 +225,6 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "  --window-size WxH      size of the window in the windowed mode\n"
                      "  --display N            the display for full screen and new windows, -1 the primary\n"
                      "  --vsync M              off, on or adaptive (video.vsync)\n"
-                     "  --frame-limiter B      true or false (video.frame_limiter)\n"
                      "  --field-rate R         console (59.94 fields per second) or 60 (video.field_rate)\n"
                      "  --scale M              fit, integer, square-pixels or stretch (video.scale)\n"
                      "  --integer-aspect A     4:3, square, 640x448 or whole-pair (video.integer_aspect)\n"

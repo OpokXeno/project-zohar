@@ -68,7 +68,6 @@ const Place kPlaces[] = {
     {"video.interface_width", "display", "picture"},
     {"video.frame_rate", "display", "frames"},
     {"video.vsync", "display", "frames"},
-    {"video.frame_limiter", "display", "frames"},
     {"video.resolution", "graphics", "quality"},
     {"video.antialiasing", "graphics", "quality"},
     {"video.antialiasing_level", "graphics", "quality"},

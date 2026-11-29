@@ -37,7 +37,6 @@ struct DisplayOptions {
     ZcfgOption *exclusive_resolution = nullptr; /* "desktop" or "WIDTHxHEIGHT" or "WIDTHxHEIGHT@HZ" */
     ZcfgOption *backend = nullptr;
     ZcfgOption *vsync = nullptr;           /* ZR_VSYNC_ */
-    ZcfgOption *frame_limiter = nullptr;   /* bool */
     ZcfgOption *field_rate = nullptr;      /* DISPLAY_RATE_ */
     ZcfgOption *frame_rate = nullptr;      /* DISPLAY_FRAME_RATE_ */
     ZcfgOption *scale = nullptr;           /* ZR_SCALE_ FIT, INTEGER, STRETCH */
@@ -140,7 +139,6 @@ void display_stop(DisplayRuntime *d);
 void display_set_window_mode(DisplayRuntime *d, int mode); /* ZP_ */
 void display_set_display(DisplayRuntime *d, int index);    /* index into zp_display_list, -1 primary */
 void display_set_vsync(DisplayRuntime *d, int vsync);      /* ZR_VSYNC_ */
-void display_set_frame_limiter(DisplayRuntime *d, bool enabled);
 void display_set_field_rate(DisplayRuntime *d, int rate);       /* DISPLAY_RATE_ */
 void display_set_scale(DisplayRuntime *d, int scale);           /* ZR_SCALE_ */
 void display_set_integer_aspect(DisplayRuntime *d, int aspect); /* ZR_ASPECT_ */

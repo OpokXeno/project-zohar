@@ -96,8 +96,6 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
     o->backend = zcfg_register_enum(r, "video.backend", 0, kDisplayBackends, 4, &restart);
     now.description_key = "settings.video.vsync";
     o->vsync = zcfg_register_enum(r, "video.vsync", ZR_VSYNC_ON, kVsyncModes, 3, &now);
-    now.description_key = "settings.video.frame_limiter";
-    o->frame_limiter = zcfg_register_bool(r, "video.frame_limiter", true, &now);
     now.description_key = "settings.video.frame_rate";
     o->frame_rate = zcfg_register_enum(r, "video.frame_rate", DISPLAY_FRAME_RATE_ORIGINAL, kFrameRates,
                                        DISPLAY_FRAME_RATE_COUNT, &now);
@@ -255,7 +253,9 @@ ZrPresentOptions display_present_options(const DisplayOptions &o, int field_rate
     }
     if (o.interface_width && zcfg_get_int(o.interface_width) == 0)
         p.interface_width = zr_picture_width_for(16, 9);
-    if (!step && zcfg_get_bool(o.frame_limiter))
+    /* At most one picture per field (or per frame of a higher rate), evenly spaced, so that the
+     * pictures keep their rhythm when the display does not wait. */
+    if (!step)
         display_field_period(field_rate_millihertz, zcfg_get_int(o.field_rate), &p.limit_period_num,
                              &p.limit_period_den);
     return p;
@@ -554,7 +554,7 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
     d->step = step;
     d->log = log;
     for (ZcfgOption *option :
-         {o.vsync, o.frame_limiter, o.scale, o.integer_aspect, o.filter, o.line_blend, o.aspect, o.interface_width})
+         {o.vsync, o.scale, o.integer_aspect, o.filter, o.line_blend, o.aspect, o.interface_width})
         zcfg_on_change(option, apply_present, d);
     zcfg_on_change(o.field_rate, apply_rate, d);
     if (o.frame_rate) {
@@ -654,10 +654,6 @@ void display_set_display(DisplayRuntime *d, int index) {
 
 void display_set_vsync(DisplayRuntime *d, int vsync) {
     zcfg_set_int(d->options.vsync, vsync);
-}
-
-void display_set_frame_limiter(DisplayRuntime *d, bool enabled) {
-    zcfg_set_bool(d->options.frame_limiter, enabled);
 }
 
 void display_set_field_rate(DisplayRuntime *d, int rate) {

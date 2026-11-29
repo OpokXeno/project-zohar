@@ -294,8 +294,6 @@
 "settings.video.vsync.choice.off" = "desactivado"
 "settings.video.vsync.choice.on" = "activado"
 "settings.video.vsync.choice.adaptive" = "adaptativo"
-"settings.video.frame_limiter.label" = "Limitador de imágenes"
-"settings.video.frame_limiter" = "Muestra como mucho una imagen nueva por campo del juego, con un ritmo regular contra el reloj, porque la consola no podía mostrar más. El juego en sí siempre va a su propio ritmo. Así las imágenes quedan espaciadas por igual cuando la pantalla no espera (VSync desactivado, o una pantalla mucho más rápida que el juego). Desactivado: cada imagen se muestra en cuanto se dibuja."
 "settings.video.frame_rate.label" = "Imágenes por segundo"
 "settings.video.frame_rate" = "Imágenes por segundo. 30 es el ritmo del original. Un valor más alto hace que el propio juego avance en pasos más pequeños, así que cada imagen es real: el movimiento, la animación y la cámara se calculan para cada una, no se mezclan a partir de dos. pantalla: la frecuencia de refresco de la pantalla. sin límite: tantas como pueda dibujar el ordenador. Las partes del juego que no están adaptadas siguen moviéndose 30 veces por segundo, y las películas mantienen su propio ritmo."
 "settings.video.frame_rate.choice.30" = "30"
