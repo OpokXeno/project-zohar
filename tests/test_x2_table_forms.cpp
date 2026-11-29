@@ -16,6 +16,7 @@
 #include "ztest.h"
 #include "zohar/zfs.h"
 #include "zohar/zgame.h"
+#include "zohar/zmod.h"
 
 #include <cstdio>
 #include <cstring>
@@ -149,7 +150,8 @@ const std::string *cell(const Tables &tables, const std::string &file, const std
     return nullptr;
 }
 
-/* Every cell of the export but those named, as before. */
+/* Every cell of the export but those named, as before: the information columns and the names beside
+ * references follow the records they name. */
 int cells_changed(const Tables &a, const Tables &b) {
     int changed = 0;
     for (const auto &t : a)
@@ -161,7 +163,8 @@ int cells_changed(const Tables &a, const Tables &b) {
             }
             const auto &cells = other->second.rows.at(row.first);
             for (size_t k = 0; k < row.second.size(); k++)
-                if (k >= cells.size() || cells[k] != row.second[k]) {
+                if (k >= cells.size() || (!zmod_table_column_is_info(t.second.columns[k].c_str()) &&
+                                          !zmod_table_cells_equal(cells[k].c_str(), row.second[k].c_str()))) {
                     changed++;
                     std::printf("  changed: %s row %s column %s: %s -> %s\n", t.first.c_str(), row.first.c_str(),
                                 t.second.columns[k].c_str(), row.second[k].c_str(),
@@ -215,6 +218,8 @@ std::vector<Case> cases_of(const std::string &game) {
             {{"battle/techniques.csv", "1", "attributes", "fire|slash"}, "fire|slash"},
             {{"battle/skills.csv", "1", "amount", "20"}, "20"},
             {{"field/treasure_boxes.csv", "0", "count", "5"}, "5"},
+            {{"field/treasure_boxes.csv", "1", "item_id", "2 (any name)"}, "2 (Med Kit M)"},
+            {{"battle/think_rows.csv", "1", "[name]", "ignored"}, "chaos"},
             {{"field/enemy_behaviour/enemy001.csv", "0", "move_speed", "2.5"}, "2.5"},
             {{"battle/enemies.csv", "16", "level", "120"}, ""},
             {{"battle/enemies.csv", "999", "max_hp", "1"}, ""},
