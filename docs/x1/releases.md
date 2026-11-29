@@ -45,6 +45,7 @@ The battle draws its command names, technique and enemy names with a picture fon
 | Scene windows (`WIN_initScene`, `TWIN_drawScene2`, `src/main/twsys_init.c`) | Lines 26 pixels apart, window 86 pixels high | Lines 34 pixels apart, window 102 pixels high |
 | Mail list (`UmnMailHeaderCreate`, `src/ov02`) | The subject follows a 9-byte label | The subject follows a 6-byte label |
 | Plug-in texts (`UmnPluginTextGet`, `tskUmnPluginPas`) | Records of 128 bytes, the description at byte 32 | Records of 127 bytes, the description at byte 33 |
+| Title screen's menu labels (`Title`, `src/ov02/title.c`) | Labels 180 pixels wide at x 166 (selected) and 140 at x 186 | Labels 120 pixels wide at x 196 and 80 at x 216, the widths of its label picture |
 | Title of the A.G.W.S. game (`src/ov12/rg_title.c`) | Pictures `blue_e`, `red_ecpt`, `sel_e1p`, `sel_ehlp`, `sel_evs`, `sel_eext`; two backgrounds in turn | Pictures `blue`, `red_capt`, `sel_1p`, `sel_help`, `sel_vs`, `sel_exit`; three backgrounds in turn |
 
 The movies of the North American release show subtitles from `.cap` files beside them. The Japanese disc has none, so its movies play without subtitles, as its program played them.
@@ -53,10 +54,9 @@ The movies of the North American release show subtitles from `.cap` files beside
 
 These differences of the Japanese program are known and not followed; the North American code runs instead:
 
-- The U.M.N. database: an index bar of 10 kana rows in place of 26 letters, another line value in the header it builds, and other positions on the keyword screen.
-- The card game's layout of its texts, and the conversion of English card names, which only the North American program has.
-- The battle's calculations in overlay 1: besides the range checks with a log line that the North American program added, they read that program's debug switches. It is not established that no rule of the battle differs.
-- The positions of the title screen's elements (`Title`, `src/ov02`).
+- The U.M.N. database's index. The Japanese program's index bar has the 10 kana rows of its sorted list; the module keeps the North American bar of letters. The Japanese file `data\umn\db_fileno.txt` sorts the entries by their reading in 10 groups, one per kana row, so the letters A to J lead to those groups and the later letters to none. The bar draws its letters proportional and with wide glyphs as the North American bar shows them.
+- The positions of the texts of the card game (`CardOpenProc`, the captions of `CGCPYamaDispSub` and `CGCPJunkDispSub`), of the battle's key guide (`menuKeyGuideHelp`), of the A.G.W.S. game's confirmation window (`_DispDetermWindow`) and of the names over the battle's units (`monsNameDisp`): they place the Japanese program's own strings, and the module shows the English strings of its tables there, which the North American positions fit.
+- The battle's rules: the functions of overlays 1 and 12 that differ make the same calls and use the same constants; the differences are the range checks with a log line, the log lines and the debug switches that the North American program added, and the line numbers of assertions.
 
 ## Saves
 
@@ -64,4 +64,4 @@ Saves are kept by program ([saves](saves.md)): those of the Japanese data are in
 
 ## How it is checked
 
-`test_game_convert` converts a synthetic Japanese disc and checks that its data can start, and that a disc of the Reloaded release cannot. `test_x1_font_twin` builds the twin of a font of each layout. Runs of the user's Japanese data from the title, a field scene, an event scene, a battle, the main menu, the terminal and the minigames end without a crash or a problem in the run report, and the pictures show the Japanese text and the English interface drawn.
+`test_game_convert` converts a synthetic Japanese disc and checks that its data can start, and that a disc of the Reloaded release cannot. `test_x1_font_twin` builds the twin of a font of each layout. Runs of the user's Japanese data from the title, a field scene, an event scene, a battle, the main menu, the terminal and the minigames end without a crash or a problem in the run report, and the pictures show the Japanese text and the English interface drawn. A scene sweep over a sample of 95 of the 568 scenes (`tools/sweep/x1_sweep.py`) and a battle sweep over 20 battle definitions (`tools/sweep/x1_battle_sweep.py`) give the same outcomes and the same counts with the Japanese data as with the North American data: no crash, no hang, and the same faults of the original in the same scenes; the 20 battles end the same way with the same numbers of turns, effects and battle messages. The database is reached with `terminal=database` ([automated runs](automated-runs.md)).
