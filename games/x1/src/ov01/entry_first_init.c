@@ -721,6 +721,7 @@ int x1_entryPhase20(void) {
 }
 
 extern BattleUnit *x1_unitPlCreate(s16 *pl);
+extern int x1_MCamMoveRunning(void);
 extern void x1_menuStatDispCreate(void);
 extern int x1_entryPhase30(void);
 extern int x1_entryPhase26(void);
@@ -883,6 +884,12 @@ int x1_entryPhase45(void) {
     int dispOffCount;
 
     if (x1_sefCheckLoad() != 0) {
+        goto done;
+    }
+    /* The camera of the entry (camEventExec 4 in entryPhase20) moves while the units load. On the
+     * console their reads took longer than its move. The port reads at once: the battle waits until
+     * the move is done, so that its first turn starts from the picture the entry ends on. */
+    if (x1_MCamMoveRunning() != 0) {
         goto done;
     }
 

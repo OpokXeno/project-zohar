@@ -38,7 +38,7 @@ flowchart LR
 
 After the phase of the frame, the battle loop runs the think processes, the battle objects, the actors and the effects, then draws the frame and waits for the next one. A pause flag exists but the pause handler always answers "run", so a battle cannot be paused.
 
-The encounter effect turns the field's last picture while the battle loads (phases 10 to 20) and turns it back for as long as it turned, while a square of the battle grows over it by 16 pixels a logic frame, which takes 32 logic frames to fill the picture. The port's loads end in a few logic frames, so phase 20 waits until the effect has turned for as long as the console's drive took for the same reads (`ENC_LOAD_FRAMES` in `src/ov01/entry_first_init.c`).
+The encounter effect turns the field's last picture while the battle loads (phases 10 to 20) and turns it back for as long as it turned, while a square of the battle grows over it by 16 pixels a logic frame, which takes 32 logic frames to fill the picture. The port's loads end in a few logic frames, so phase 20 waits until the effect has turned for as long as the console's drive took for the same reads (`ENC_LOAD_FRAMES` in `src/ov01/entry_first_init.c`). Behind the effect the entry camera (camera event 4) sweeps over the field while the units appear. On the console their reads outlasted that sweep, so the first turn started from the picture it ended on. Phase 45 waits until the sweep is done (`x1_MCamMoveRunning` in `src/ov01/m_cam.c`), so the turn's camera takes over from the same picture.
 
 ## How a turn runs
 

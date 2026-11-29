@@ -576,6 +576,11 @@ static int MCamMoveProc_Bank(MCamMoveState *state);
 static int MCamMoveProc_Pers(MCamMoveState *state);
 static void MCamShakeProc(void);
 
+/* Nonzero while a move of the camera's points, bank or perspective runs. */
+int x1_MCamMoveRunning(void) {
+    return (camFlags & (CAM_FLAG_MOVE_COORD | CAM_FLAG_MOVE_TARGET | CAM_FLAG_MOVE_BANK | CAM_FLAG_MOVE_PERS)) != 0;
+}
+
 /*
  * Advances every running move. While a coordinate move runs, its point
  * follows the move's current coordinate; when it ends, the target goes to
