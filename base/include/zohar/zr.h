@@ -617,14 +617,14 @@ void zr_image_size(const ZrImage *image, int *width, int *height);
  *
  * The images made from the pixels of the twins can be replaced by pictures a mod holds, one PNG per
  * image, by the game path of the file the twin belongs to and the image's index in the twin:
- * <path>.edit\NN.png through the file system (data\chara\kosmos.xtx.edit\03.png), in the folder of the
+ * <path>.edit\NN.png through the file system (data\char\pc\kosmos.xtx.edit\03.png), in the folder of the
  * path's editable forms (zmod.h), so that the highest mount that holds a picture wins and mods that
  * replace different pictures of one file combine. */
 
 /* Where an image of a twin comes from. */
 typedef struct ZrTwinImage {
     /* The game path of the file or member the twin belongs to, as the twin's path entry names it
-     * (data\chara\kosmos.xtx, data\scene\ST0210.a#2, data\chara\kosmos.lex#set): null when the
+     * (data\char\pc\kosmos.xtx, data\scene\ST0210.a#2, data\char\pc\kosmos.lex#set): null when the
      * code that made the image does not know it, and the image is then neither replaced nor dumped. */
     const char *path;
     int index; /* the image's place in the twin, from 0 */

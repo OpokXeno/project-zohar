@@ -101,7 +101,7 @@ bool model_form_offset(const std::string &name, uint32_t &offset);
 
 /* The URI of the picture name (such as "03.png") of the game path to, from the folder of the model
  * forms of the game path from, both in the layout of a mod folder (zmod.h): both paths with '\'
- * between their parts, the URI relative ("../../../../textures/data/chara/kosmos.xtx/03.png") and
+ * between their parts, the URI relative ("../../../../textures/data/char/pc/kosmos.xtx/03.png") and
  * escaped (gltf_uri). */
 std::string form_picture_uri(const std::string &from, const std::string &to, const std::string &picture);
 

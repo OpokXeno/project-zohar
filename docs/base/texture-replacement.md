@@ -4,11 +4,11 @@
 
 The pictures that the games draw from their twins (the textures of the places, the characters and the objects, the pictures of the 2D screens, the battle interface, the effects and the font sheets) can be replaced one by one by PNG files. A replacement is addressed the way every other file of a mod is: by the game path of the file the picture comes from, and the picture's place in that file's twin. The folder `textures/` of a mod holds the pictures, each below the game path of its file ([the layout of a mod](mods.md#the-layout-of-a-mod)):
 
-    textures/data/chara/kosmos.xtx/03.png        picture 3 of the twin of data\chara\kosmos.xtx
+    textures/data/char/pc/kosmos.xtx/03.png        picture 3 of the twin of data\char\pc\kosmos.xtx
     textures/data/scene/ST0210.a#2/01.png        picture 1 of the twin of member 2 of that archive
-    textures/data/chara/kosmos.lex#set/00.png    picture 0 of the set embedded in that model file
+    textures/data/char/pc/kosmos.lex#set/00.png    picture 0 of the set embedded in that model file
 
-Inside the program a picture is the key `<path>.edit\NN.png` (`data\chara\kosmos.xtx.edit\03.png`), which a mount of the mod finds at its place in the folder.
+Inside the program a picture is the key `<path>.edit\NN.png` (`data\char\pc\kosmos.xtx.edit\03.png`), which a mount of the mod finds at its place in the folder.
 
 Replacements may be larger than the picture, by a whole factor, and the game draws them where it drew the picture. A replacement is read through the game's file system, so it comes from a folder or a pack mounted above the game's packs, a mod. Two mods that replace different pictures work together, also two pictures of one file: one mod may hold the ground's textures and another the characters'. When two mods hold the same picture, the one mounted higher wins, as for any other file ([mods](mods.md)). The header is `base/include/zohar/zr.h`, the code `base/render/services/zr_replace.cpp` with the image work in `zr_frame.cpp`.
 
@@ -16,7 +16,7 @@ Replacements may be larger than the picture, by a whole factor, and the game dra
 
 ## The names
 
-The path is the name the render pack's path entry of the twin has after `twin:`: a file's game path, `#` and the member's index for a member of a container (Episode I's scene archives and battle stage files), `#set` for the set embedded in a model file, `#` and the set's index for a set of Episode II's texture files (`model\robo\pc_robo\pcr05.txy#0`). The pictures of an effect file are those of the file's game path (`data\simajiri\esp\shion.esp`). A twin of bytes that lie inside a file the game read whole, not at its start, is named by the file's path, `@` and the place in the file in bytes: a texture set in a chunk of an effect file (`data\simajiri\esp\shion.esp@4096`), a picture set of Episode I's shooting game inside its archive (`data\nisimori\title.npr@1593824`). A path is written with `\` between its parts as the packs hold it, and its pictures are the keys `<path>.edit\NN.png`; in a mod folder each `\` is a folder, below `textures/` (`textures/data/chara/kosmos.xtx/03.png`).
+The path is the name the render pack's path entry of the twin has after `twin:`: a file's game path, `#` and the member's index for a member of a container (Episode I's scene archives and battle stage files), `#set` for the set embedded in a model file, `#` and the set's index for a set of Episode II's texture files (`model\robo\pc_robo\pcr05.txy#0`). The pictures of an effect file are those of the file's game path (`data\simajiri\esp\shion.esp`). A twin of bytes that lie inside a file the game read whole, not at its start, is named by the file's path, `@` and the place in the file in bytes: a texture set in a chunk of an effect file (`data\simajiri\esp\shion.esp@4096`), a picture set of Episode I's shooting game inside its archive (`data\nisimori\title.npr@1593824`). A path is written with `\` between its parts as the packs hold it, and its pictures are the keys `<path>.edit\NN.png`; in a mod folder each `\` is a folder, below `textures/` (`textures/data/char/pc/kosmos.xtx/03.png`).
 
 The picture's name is its index in the twin in decimal with at least two digits, and `.png`: `00.png` to `99.png`, then `100.png` and on (`zr_twin_image_name`). The index is the order of the images in the twin, the order the converter wrote them in, which `index.txt` of the dump lists with each image's window.
 

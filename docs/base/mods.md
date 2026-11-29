@@ -16,9 +16,9 @@ A mod folder holds `mod.toml` and one folder for each kind of file it changes. I
 my-mod/
 ├── mod.toml                                  the manifest
 ├── textures/
-│   └── data/chara/kosmos.xtx/03.png          picture 3 of the twin of data\chara\kosmos.xtx
+│   └── data/char/pc/kosmos.xtx/03.png          picture 3 of the twin of data\char\pc\kosmos.xtx
 ├── models/
-│   └── data/chara/kosmos.lex/model.gltf      the model of data\chara\kosmos.lex as glTF, with model.bin
+│   └── data/char/pc/kosmos.lex/model.gltf      the model of data\char\pc\kosmos.lex as glTF, with model.bin
 ├── sounds/
 │   └── data/sound/sed/BOSS004C.SWD/00.wav    sample 0 of a wave bank
 ├── movies/
@@ -39,7 +39,7 @@ Inside the program every file of a mod is a *key*, the name the file system find
 
 | Place in a mod folder | Key | What it is |
 | --- | --- | --- |
-| `textures/<path>/NN.png` | `<path>.edit\NN.png` | Picture NN of the twin of `<path>` ([Image replacement](texture-replacement.md)). `<path>` may be a member (`data/scene/ST0210.a#2/01.png`), the texture set embedded in a model file (`data/chara/kosmos.lex#set/00.png`) or a place inside a file (`data/effect/e01.bin@2048/00.png`) |
+| `textures/<path>/NN.png` | `<path>.edit\NN.png` | Picture NN of the twin of `<path>` ([Image replacement](texture-replacement.md)). `<path>` may be a member (`data/scene/ST0210.a#2/01.png`), the texture set embedded in a model file (`data/char/pc/kosmos.lex#set/00.png`) or a place inside a file (`data/effect/e01.bin@2048/00.png`) |
 | `models/<path>/model.gltf`, `.bin`, `.glb` | `<path>.edit\model.gltf` ... | The model of a file as glTF ([Models as glTF](model-forms.md)) |
 | `sounds/<path>/NN.wav`, `sound.wav` | `<path>.edit\NN.wav` ... | Sound as WAV files ([Sound as WAV files](sound-forms.md)) |
 | `movies/<path>/movie.mkv` | `<path>.edit\movie.mkv` | A movie played in place of the game's movie at `<path>`: Matroska or WebM, of any size and rate, with its sound ([movies](video.md#replacement-movies)) |
@@ -116,7 +116,7 @@ For a mod of one texture set file and one model member of a container, on the us
 
 ## Conflicts
 
-`zmod_conflicts` reports, for the valid mods of a list in the order of their keys, each conflict with its key and its place in the layout of a mod folder (`ZmodConflict.path`, such as `textures/data/chara/kosmos.xtx/03.png`), which is what a session's log line and the launcher show. The `index.txt` files are no conflict:
+`zmod_conflicts` reports, for the valid mods of a list in the order of their keys, each conflict with its key and its place in the layout of a mod folder (`ZmodConflict.path`, such as `textures/data/char/pc/kosmos.xtx/03.png`), which is what a session's log line and the launcher show. The `index.txt` files are no conflict:
 
 | Kind | When | Which one is used |
 | --- | --- | --- |

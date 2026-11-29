@@ -337,7 +337,7 @@ def scan_binary(paths, text_folders=()):
 DENY_EMULATORS = [unshift(w) for w in ("qdty3", "bfuifsty3", "ofuifsty3", "epcjftubujpo")]
 # Files a release may hold, by path inside the archive's top folder.
 ALLOWED_FILES = [
-    (re.compile(r"(zohar|zconv)(\.exe)?"), "program"),
+    (re.compile(r"(zohar|zconv|zmod)(\.exe)?"), "program"),
     (re.compile(r"[a-z0-9]+\.project\.zpk"), "project data pack"),
     (re.compile(r"lang/[A-Za-z0-9_-]+\.toml"), "language file"),
     (re.compile(r"lib/[A-Za-z0-9_.+-]+\.(so(\.[0-9]+)*|dylib)"), "shared library"),

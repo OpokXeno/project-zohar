@@ -7,7 +7,7 @@
 # (licenses/) and README.txt. It never holds game data: the player converts their own disc.
 #
 #   zohar-<version>-<system>-<processor>/
-#       zohar, zconv            the program and the converter (.exe on Windows)
+#       zohar, zconv, zmod      the program, the converter and the modding tool (.exe on Windows)
 #       x1.project.zpk          the game text tables of each game, made by the build
 #       x2.project.zpk
 #       lang/                   interface language files
@@ -42,13 +42,13 @@ if(WIN32)
     set(_package_lib_dir .)
 elseif(APPLE)
     set(_package_lib_dir lib)
-    set_target_properties(zohar zconv PROPERTIES INSTALL_RPATH "@executable_path/lib")
+    set_target_properties(zohar zconv zmod PROPERTIES INSTALL_RPATH "@executable_path/lib")
 else()
     set(_package_lib_dir lib)
-    set_target_properties(zohar zconv PROPERTIES INSTALL_RPATH "$ORIGIN/lib")
+    set_target_properties(zohar zconv zmod PROPERTIES INSTALL_RPATH "$ORIGIN/lib")
 endif()
 
-install(TARGETS zohar zconv
+install(TARGETS zohar zconv zmod
     RUNTIME_DEPENDENCY_SET zohar_release_libraries
     RUNTIME DESTINATION . COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
 
@@ -82,7 +82,7 @@ if(APPLE)
     # program on ARM64, and the system then refuses to start it. The installed files get a
     # local signature again. It names no one and needs no certificate.
     install(CODE [[
-        file(GLOB _signed "${CMAKE_INSTALL_PREFIX}/zohar" "${CMAKE_INSTALL_PREFIX}/zconv"
+        file(GLOB _signed "${CMAKE_INSTALL_PREFIX}/zohar" "${CMAKE_INSTALL_PREFIX}/zconv" "${CMAKE_INSTALL_PREFIX}/zmod"
              "${CMAKE_INSTALL_PREFIX}/lib/*.dylib")
         foreach(_file IN LISTS _signed)
             execute_process(COMMAND codesign --force --sign - "${_file}" RESULT_VARIABLE _result)
@@ -130,7 +130,7 @@ add_custom_target(zohar_archive
             -DSTRIP=${ZOHAR_PACKAGE_STRIP} -P ${PROJECT_SOURCE_DIR}/cmake/PackageArchive.cmake
     COMMENT "Writing the release archive ${ZOHAR_PACKAGE_FILE}"
     USES_TERMINAL VERBATIM)
-add_dependencies(zohar_archive zohar zconv)
+add_dependencies(zohar_archive zohar zconv zmod)
 foreach(_game x1 x2)
     if(TARGET zohar_${_game}_project_pack)
         add_dependencies(zohar_archive zohar_${_game}_project_pack)

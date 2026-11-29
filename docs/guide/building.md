@@ -128,7 +128,7 @@ The target `zohar_archive` installs the release files into `build/release/packag
 
 | Part | Source |
 | --- | --- |
-| `zohar`, `zconv` | The program and the converter that a player runs on their own disc |
+| `zohar`, `zconv`, `zmod` | The program, the converter that a player runs on their own disc, and the modding tool ([Modding](../modding/README.md)) |
 | `x1.project.zpk` | The project data pack of Episode I, made by the build from `games/x1/text/` |
 | `lang/` | The interface translations from `app/lang/` |
 | `lib/` | Shared libraries that are not part of the system: the movie decoding library, and SDL when the build used a shared SDL from outside the system folders. Beside the programs on Windows |

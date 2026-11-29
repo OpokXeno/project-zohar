@@ -37,7 +37,7 @@ The extracted folder and a mod have the same layout. A file keeps the same place
 
 ## Getting zmod
 
-`zmod` is a command line tool. It is built together with the program: after a build it is `build/dev/tools/zmod` ([Building](../guide/building.md)). It reads your converted game data from the same user folder the program uses, so it needs no setup once the game runs. The release archive holds the program and the converter, not `zmod`.
+`zmod` is a command line tool. It comes beside the program in a release archive, and after a build of your own it is `build/dev/tools/zmod` ([Building](../guide/building.md)). It reads your converted game data from the same user folder the program uses, so it needs no setup once the game runs.
 
 Every command names the game with `--game x1` (Episode I) or `--game x2` (Episode II). Run `zmod` without anything after it to see every command. [The zmod commands](zmod.md) lists them all.
 
