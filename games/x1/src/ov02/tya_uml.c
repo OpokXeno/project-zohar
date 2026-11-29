@@ -41,6 +41,10 @@
 #define TYA_UML_ROW_HEIGHT 24
 /* Entries of the index bar disp_index prints. */
 #define TYA_UML_INDEX_COUNT 26
+/* The Japanese release's index bar: the 10 rows of the kana, one group of db_fileno.txt each.
+ * The cursor's values run to the count, which stands for no row as 26 does for the letters. */
+#define TYA_UML_INDEX_COUNT_JAPAN 11
+#define TYA_UML_INDEX_SHOWN_JAPAN 10
 
 /* Entries of the identifier tables: id - TYA_UML_ID_BASE is the entry id. */
 #define TYA_UML_ID_BASE 9000
@@ -130,7 +134,8 @@ extern const char x1_tyaUmlDbHeaderPath[24];
 extern const char x1_tyaUmlIndexBarHeaderText[16];
 static const char *idx_7;
 static char msg_8[5];
-static const char tyaUmlIndexLetterStyle[3];
+static const char *idx_kana;
+static const char tyaUmlIndexBarHeaderJapan[16];
 
 static void tyaUmlDispType3(TyaUmlDispParam *parameter);
 static void tyaUmlDispType3Sub0(FontDrawCursor *x1_cursor, void *argument);
@@ -864,7 +869,8 @@ static void dbheader_load(TyaUmlDatabase *database) {
 
     out[0] = 8;
     out[1] = 8;
-    out[3] = 24;
+    /* The Japanese program writes 16. */
+    out[3] = x1_release_is_japanese() ? 16 : 24;
     out[2] = 0;
     out += 4;
 
@@ -911,25 +917,43 @@ static void dbheader_load(TyaUmlDatabase *database) {
     }
 }
 
-/* Prints the 26-entry index bar, highlighting database->indexCursor. */
+/* The number of index entries the cursor runs over: the 26 letters, or with the Japanese release's
+ * data the 11 of its bar (releases.md). */
+static int index_count(void) {
+    return x1_release_is_japanese() ? TYA_UML_INDEX_COUNT_JAPAN : TYA_UML_INDEX_COUNT;
+}
+
+/* Prints the index bar, highlighting database->indexCursor: 26 letters, or with the Japanese
+ * release's data the 10 kana rows of its program, further right, each label four bytes. */
 static void disp_index(TyaUmlDatabase *database, int suffix) {
     TyaUmlDispParam *display = &database->display;
     int ot = (int)(display->color + 4);
+    const int japanese = x1_release_is_japanese();
     int i;
 
-    x1_xglFontPrint(display->render_x + display->render_width - 0x824, display->render_y + display->render_height - 0x71C,
-                 ot, x1_tyaUmlIndexBarHeaderText);
+    x1_xglFontPrint(display->render_x + display->render_width - (japanese ? 0x7CC : 0x824),
+                 display->render_y + display->render_height - 0x71C, ot,
+                 japanese ? tyaUmlIndexBarHeaderJapan : x1_tyaUmlIndexBarHeaderText);
+    if (japanese) {
+        for (i = 0; i < TYA_UML_INDEX_SHOWN_JAPAN; i++) {
+            if (i == database->indexCursor)
+                x1_xglFontPrintDirectOT(ot, x1_text(X1_TEXT_OV02_TYA_UML_INDEX_HIGHLIGHT_TEXT));
+            else
+                x1_xglFontPrintDirectOT(ot, x1_text(X1_TEXT_OV02_TYA_UML_INDEX_NORMAL_TEXT));
+            x1_xglFontPrintDirectOT(ot, idx_kana + i * 4);
+            if (suffix != 0) {
+                msg_8[2] = suffix >> 8;
+                msg_8[3] = suffix;
+                x1_xglFontPrintDirectOT(ot, msg_8);
+            }
+        }
+        return;
+    }
     for (i = 0; i < TYA_UML_INDEX_COUNT; i++) {
         if (i == database->indexCursor)
             x1_xglFontPrintDirectOT(ot, x1_text(X1_TEXT_OV02_TYA_UML_INDEX_HIGHLIGHT_TEXT));
         else
             x1_xglFontPrintDirectOT(ot, x1_text(X1_TEXT_OV02_TYA_UML_INDEX_NORMAL_TEXT));
-        /* PORT: with the Japanese release's data, the entries of the list before the bar leave the
-         * font in its own style, where the North American entries leave it proportional with wide
-         * letters, which is how the North American bar shows its letters. The bar sets that style
-         * itself then (releases.md). */
-        if (x1_release_is_japanese())
-            x1_xglFontPrintDirectOT(ot, tyaUmlIndexLetterStyle);
         x1_xglFontPrintDirectOT(ot, idx_7 + i * 2);
         if (suffix != 0) {
             msg_8[2] = suffix >> 8;
@@ -1086,7 +1110,7 @@ int x1_tyaUmlDatabaseMain(TyaUmlDatabase *database) {
             x1_xglSoundEffectNormalDirect(SE_BUZZER);
         }
         if (x1_PadData.half_2a & PAD_CROSS) {
-            database->indexCursor = TYA_UML_INDEX_COUNT;
+            database->indexCursor = index_count();
             database->state = TYA_UML_DB_CLOSE;
             window->state = WINDOWDX_STATE_CLOSE;
         }
@@ -1110,8 +1134,8 @@ int x1_tyaUmlDatabaseMain(TyaUmlDatabase *database) {
         while (direction != 0) {
             indexCursor = indexCursor + direction;
             if (indexCursor < 0)
-                indexCursor = TYA_UML_INDEX_COUNT - 2;
-            if (indexCursor >= TYA_UML_INDEX_COUNT - 1)
+                indexCursor = index_count() - 2;
+            if (indexCursor >= index_count() - 1)
                 indexCursor = 0;
             sel = get_selectno(indexCursor);
             if (sel >= 0) {
@@ -1225,8 +1249,11 @@ static const char *idx_7 = X1_TEXT_CELL(X1_TEXT_OV02_UML_INDEX_LETTERS);
 
 static char msg_8[5] = "\010\210";
 
-/* Text: {style 3}: proportional glyphs and wide letters. */
-static const char tyaUmlIndexLetterStyle[3] = "\031\003";
+/* The labels of the Japanese release's index bar, four bytes each: the first kana of each row. */
+static const char *idx_kana = X1_TEXT_CELL(X1_TEXT_OV02_TYA_UML_IDX_KANA);
+
+/* Text: {effect params 2,2 #000000}{effect 2}: the Japanese bar's header. */
+static const char tyaUmlIndexBarHeaderJapan[16] = "\016\002\002\000\000\000\r\002";
 
 unsigned char x1_UmnMailData[256] = {0};
 
@@ -1239,5 +1266,6 @@ const char x1_tyaUmlIndexBarHeaderText[16] = "\016\001\002\000\000\000\r\002";
 /* TEXT: cells of the tables of this file that x1_text_mount fills. */
 static const X1TextCell x1_text_cells[] = {
     X1_TEXT_POINTER_CELL(idx_7, X1_TEXT_OV02_UML_INDEX_LETTERS),
+    X1_TEXT_POINTER_CELL(idx_kana, X1_TEXT_OV02_TYA_UML_IDX_KANA),
 };
 X1_TEXT_CELLS(x1_text_cells)
