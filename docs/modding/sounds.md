@@ -1,6 +1,6 @@
 # Sounds
 
-The sound effects, the instrument samples of the music and the voices of both games are extracted as WAV files that any sound editor opens, such as Audacity. When the game starts, the program turns an edited WAV file back into the game's own sound format, so the game plays it like its own.
+The sound effects, the instrument samples of the music and the voices of both games are extracted as WAV files that any sound editor opens, such as Audacity. When the game starts, the program converts an edited WAV file back into the game's sound format, so the game plays it like the original.
 
 [← Back to Modding](README.md)
 
@@ -11,12 +11,12 @@ A sound lives in `sounds/`, in the folder of the game path of its file:
 | File | What it is |
 | --- | --- |
 | `sounds/<path>/NN.wav` | Sample NN of a sound bank, a file that holds many short sounds |
-| `sounds/<path>/sound.wav` | A sound stream: one longer sound, such as a voice line |
+| `sounds/<path>/sound.wav` | A sound stream: a file that holds one longer sound, such as a voice line |
 | `sounds/<path>/index.txt` | What each sample is, its rate, its loop and what plays it |
 
 Some banks have sub-folders, such as `sounds/<path>/bank1/00.wav`. Keep the folders and names as extracted.
 
-Here is the `index.txt` of an Episode I wave bank:
+Here is the `index.txt` of a sound bank of Episode I (Episode I calls them wave banks):
 
 ```text
 # data\sound\sed\BOSS004C.SWD: wave bank 18720, 5 samples, 37056 bytes of sample data at 0x70000 in sound memory, room for 64704 bytes
@@ -25,26 +25,26 @@ Here is the `index.txt` of an Episode I wave bank:
 01  01.wav  22053  none  enemy_foot_big.  -
 ```
 
-The first line says how much sound memory the bank may use, which matters when you make sounds longer ([Sound memory](#sound-memory)).
+Each sample line gives the file, its rate, its loop and its name. The last column says which instrument of the bank (a program) plays it, over which range of notes (keys). You need none of this to replace a sound. In the first line only the end matters, when you make sounds longer: it says how much sound memory the bank has, here room for 64704 bytes ([Sound memory](#sound-memory)).
 
 ## The rules
 
 - **Format.** Save as WAV. 8, 16, 24 and 32-bit and 32-bit float files are all read.
-- **Rate.** Any sample rate works for the samples of banks and for Episode II's streams: the game plays the sound at the speed you hear in your editor. Episode I's voice streams always play at 48000 Hz, and a file at another rate is converted to it.
+- **Rate.** The game plays the sound at the speed you hear in your editor, whatever its sample rate. One case differs: Episode I's voice streams always play at 48000 Hz, and a file at another rate is converted to it.
 - **Channels.** A sample of a bank is mono. A stream keeps its channels: one or two in Episode II.
-- **No change is no change.** A file saved again without changing its sound gives the game its original data.
+- **Unchanged sounds.** A file saved again without changing its sound gives the game its original data.
 
 ## Loops
 
 A looping sound keeps its loop points in the WAV file (its `smpl` chunk, which most sound editors read and write).
 
-- A file saved without loop points keeps the original's loop.
-- A file with loop information but no loop plays once.
-- A loop of a bank sample has to end at the end of the sample, and its length must be a multiple of 28 samples. When it is not, `zmod check` refuses it and gives the two nearest lengths that work.
+- A file saved without a `smpl` chunk keeps the original's loop.
+- A file with a `smpl` chunk but no loop in it plays once.
+- A loop of a bank sample has to end at the end of the sample, and its length must be a multiple of 28 samples, because the console's sound format stores sound in blocks of 28 samples. When it is not, `zmod check` refuses it and gives the two nearest lengths that work.
 
 ## Sound memory
 
-The console kept the samples of a bank in a fixed piece of sound memory, and the game still gives each bank the same room. Longer sounds or a higher rate need more of it. When a bank would not fit, `zmod check` says so:
+The console, the PlayStation 2, kept the samples of a bank in a fixed piece of its sound memory, and the game gives each bank the room the original had. The rate does not change how a sound plays, but it does change its size: longer sounds or a higher rate need more of that room. When a bank would not fit, `zmod check` says so. The message names the bank twice, by its folder in the mod and by its game path:
 
 ```text
 error: sounds/data/sound/sed/BOSS004C.SWD: data\sound\sed\BOSS004C.SWD: the samples of the bank take 115456 bytes of sound memory, more than the 64704 bytes the game gives the banks at 0x70000: shorten the edited sounds or give them a lower rate
@@ -54,7 +54,7 @@ Shorten the sounds, or save them at a lower rate.
 
 ## An example
 
-To make the first sound of that bank quieter:
+To make the first sound of the bank `BOSS004C.SWD` quieter:
 
 1. Extract it: `zmod extract --game x1 my-tree data/sound/sed/BOSS004C.SWD`.
 2. Open `my-tree/sounds/data/sound/sed/BOSS004C.SWD/00.wav` in your sound editor, lower its volume and export it as WAV at the same place.

@@ -1,6 +1,6 @@
 # Getting the game's files
 
-Before you can change something, you need a copy of it in a form your programs open. `zmod extract` writes that copy: pictures as PNG, models as glTF, sounds as WAV, movies as MKV, text and game data as CSV tables. It reads your converted game data and never changes it.
+Before you can change something, you need a copy of it in a form that your programs open. `zmod extract` writes that copy: pictures as PNG, models as glTF, sounds as WAV, movies as MKV, text and game data as CSV tables. It reads your converted game data, the files the program made from your disc ([From a disc to a running game](../guide/getting-started.md#converting-the-disc)), and never changes it.
 
 [← Back to Modding](README.md)
 
@@ -30,7 +30,7 @@ my-tree/
     └── model.bin
 ```
 
-Run it again into the same folder at any time. Files that are already there with the same content are kept, and so are the tables you edited, so a stopped extraction goes on where it stopped and nothing you changed is overwritten.
+You can run it again into the same folder at any time. Files already there are kept, so a stopped extraction goes on where it stopped and nothing you changed is overwritten.
 
 ## Choosing files with patterns
 
@@ -41,9 +41,9 @@ A path may hold wildcards, and capital letters do not matter:
 | `data/char/pc/*` | Every file in that folder. `*` stays inside one folder name |
 | `**.xtx` | Every file whose name ends in `.xtx`, in any folder. `**` crosses folders |
 | `data/scene/ST02?0.evt` | `?` is one character |
-| `data/char` | A folder name chooses everything below it |
+| `data/char` | The name of a folder, without wildcards, chooses every file below that folder |
 
-Some useful sets:
+These lines are patterns of game paths, the game files that hold the text and the data tables. For example, `text/**` is every file below the game's folder `text/`, and `data/scene/*.evt` every scene script of Episode I. You do not need to know what each file is: copy the line you need.
 
 | To get | Episode I | Episode II |
 | --- | --- | --- |
@@ -54,13 +54,13 @@ Without any path, `extract` writes everything the game has. That takes a few min
 
 ## The folders it writes
 
-The folder has one folder per kind of file. Inside each lies the game path of the file the things come from.
+The folder has one kind folder per kind of file. Inside each is a folder tree named by the game path of the file the contents come from.
 
 | Folder | What it holds | Page |
 | --- | --- | --- |
 | `textures/<path>/NN.png` | Picture NN of a file, with `index.txt` | [Pictures](pictures.md) |
 | `models/<path>/model.gltf` | The 3D model of a file, with `model.bin` | [Models](models.md) |
-| `sounds/<path>/NN.wav`, `sound.wav` | Sample NN of a sound bank, or a whole sound stream, with `index.txt` | [Sounds](sounds.md) |
+| `sounds/<path>/NN.wav`, `sound.wav` | Sample NN of a sound bank (a file of many short sounds), or one longer sound such as a voice line, with `index.txt` | [Sounds](sounds.md) |
 | `movies/<path>/movie.mkv` | A movie with its sound | [Movies](movies.md) |
 | `text/scenes/<scene>.csv`, `text/<group>.csv` | The dialogue of each scene, and the names, menus and messages | [Text](text.md) |
 | `tables/<table>.csv` | The game's data: items, shops, enemies, techniques... | [Game data tables](tables.md) |
@@ -68,14 +68,14 @@ The folder has one folder per kind of file. Inside each lies the game path of th
 
 The text and data tables are named by what they hold, not by the file they come from: `data/endou/shop/shopdata.bin` gives `tables/shops/goods.csv` and `tables/shops/agws.csv`.
 
-A path can also name a part of a file. `textures/data/scene/cf2030.a#8/` holds the pictures of member 8 of the container `data/scene/cf2030.a`. [Pictures](pictures.md#folder-names) lists the forms such a name takes.
+Some game files are containers: files made of numbered parts, called members. A path can name such a part. `textures/data/scene/cf2030.a#8/` holds the pictures of member 8 of the container `data/scene/cf2030.a`. [Pictures](pictures.md#folder-names) lists the forms such a name takes.
 
-The hidden file `.zmod-extract` remembers what was written. Leave it there.
+The hidden file `.zmod-extract` is the list of what `extract` wrote, which later runs into the folder use. Leave it there.
 
 ## Finding the file you want
 
 - **Pictures.** Start the game with `--dump-textures DIR` and play through the part you want to change. Every picture the game draws is written below `DIR` at the place a mod needs it. [Pictures](pictures.md#finding-a-picture) explains it.
-- **One path.** `zmod info` tells what a game path is and where its pictures and other forms go:
+- **One path.** `zmod info` tells what a game path is and where its pictures and other forms go. The line `in main.zpk` names the pack of your converted data that holds the file:
 
 ```text
 zmod info --game x1 data/char/pc/kosmos.xtx
@@ -89,23 +89,25 @@ data\char\pc\kosmos.xtx: a file of 262224 bytes, at files/data/char/pc/kosmos.xt
 
 ## Raw files
 
-`--raw` also writes the files exactly as the game reads them, below `files/`, and every member of a container as a file of its own:
+`--raw` also writes the files as the game reads them, below `files/`, and every member of a container as a separate file:
 
 ```text
 zmod extract --game x1 my-tree data/scene/cf2030.a --raw
 ```
 
-writes `files/data/scene/cf2030.a` and `files/data/scene/cf2030.a#0` to `#51` beside the usual pictures, models and sounds. Use this only for changes no other form gives, such as a hex edit, or to replace a file the other folders do not cover, like a page picture of Episode I's terminal. A file in `files/` of a mod replaces the game's file whole.
+writes `files/data/scene/cf2030.a` and `files/data/scene/cf2030.a#0` to `#51` beside the usual pictures, models and sounds.
+
+Use raw files only for a change that no other form allows, such as a hex edit, or for a file that the other folders do not cover. One example is a page picture of Episode I's terminal, the computer screens where you read mail and the database. A file in `files/` of a mod replaces the game's file whole.
 
 ## Other options
 
 | Option | Effect |
 | --- | --- |
 | `--with-mods` | Extracts the files as your enabled mods make them, to build a mod on top of other mods |
-| `--verify` | Reads every picture already in the folder back and rewrites the ones that differ from the game's |
-| `--pack <main.zpk>` | Reads another copy of the converted data instead of the one in your user folder |
-| `--quiet` | No progress line |
+| `--verify` | Reads every picture already in the folder back and writes the game's picture again over each one that differs. This undoes your edits to pictures, so use it only on a folder you have not edited |
+| `--pack <main.zpk>` | Reads another copy of the converted data instead of the one in your [user folder](installing-mods.md#where-mods-live), such as a disc converted into another folder |
+| `--quiet` | No progress lines and no list of files |
 
 ## More detail
 
-[The zmod commands](zmod.md) lists every option. [Mods](../base/mods.md#the-layout-of-a-mod) gives the exact layout, and [Data packs and tools](../guide/data-packs-and-tools.md#zmod) describes the tool itself.
+[The zmod commands](zmod.md) lists every option. [Mods](../base/mods.md#the-layout-of-a-mod) gives the exact layout, and [Data packs and tools](../guide/data-packs-and-tools.md#zmod) describes the tool in technical detail.

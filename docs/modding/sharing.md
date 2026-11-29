@@ -1,17 +1,17 @@
 # Sharing a mod
 
-A mod is shared as its folder or as one `.zpk` file. Both hold the same thing and the program reads them the same way. A `.zpk` is easier to send and to install: one file, which the launcher adds with **Add mod pack (.zpk)...**.
+A mod is shared as its folder or as one `.zpk` file, a pack of the mod's files. Both hold the same mod, and `zohar`, the program, plays either. A `.zpk` is easier to send and to install: one file, which the launcher adds with **Add mod pack (.zpk)...** on its Mods page.
 
 [← Back to Modding](README.md)
 
 ## mod.toml
 
-Every mod has a `mod.toml` at its top that names it. `zmod diff` and `zmod new` write one, and you can edit it with any text editor:
+Every mod has a `mod.toml` at its top that names it. `zmod diff` and `zmod new` write one, and you can edit it with any text editor. This is the `mod.toml` of [Making your first mod](first-mod.md), with a description added:
 
 ```text
 id = "my-first-mod"
 name = "My first mod"
-version = "1.0"
+version = "1"
 game = "x1"
 author = "Me"
 description = "A new look for KOS-MOS."
@@ -37,12 +37,12 @@ zmod pack --game x1 my-mod
 writes `my-first-mod.zpk` beside the folder, named by the mod's id, or the file you name after the folder:
 
 ```text
-zmod pack --game x1 my-mod my-first-mod-1.0.zpk
+zmod pack --game x1 my-mod my-first-mod-1.zpk
 ```
 
 The pack holds every file of the mod and its `mod.toml`. A stray file that is not part of a mod's layout, such as an editor's backup, is left out and named.
 
-Run `zmod check` on the pack before you send it. It checks a pack exactly as it checks a folder.
+Run `zmod check` on the pack before you send it, as on a folder.
 
 ## Before you share
 
