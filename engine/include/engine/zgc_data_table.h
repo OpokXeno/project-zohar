@@ -57,6 +57,11 @@ struct DataField {
     int bit_count = 0;
     const FieldName *names = nullptr; /* an enumeration */
     int name_count = 0;
+    /* An unsigned integer, an enumeration or a flags field: the bits of the field's bytes the column
+     * holds, 0 for all. A number is the bits shifted down to the lowest bit of the mask; flags keep
+     * their places. Columns of the same bytes with masks that do not overlap share them, as a
+     * halfword whose low bits are an amount and whose high bits are flags. */
+    uint32_t mask = 0;
 };
 
 /* The size in bytes of a field. */

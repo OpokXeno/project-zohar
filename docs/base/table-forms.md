@@ -1,6 +1,6 @@
 # Data tables
 
-The records of the data files a game reads for its rules and content (items and their prices, characters, enemies and their rewards, techniques, equipment, shops, the texts of the terminal) lie in a mod as data tables: CSV files with a row per record and a column per field. A modder changes a number, a name or a flag in a spreadsheet or a text editor, and the generated layer of the mods writes the changed values back into the binary files the game reads ([mods](mods.md#the-generated-layer)). The form, the merge of several mods and their conflicts are the same for every game; the tables each game has and what their fields mean are described with the game ([Episode I](../x1/data-tables.md)).
+The records of the data files a game reads for its rules and content (items and their prices, characters, enemies and their rewards, techniques, equipment, shops, the texts of the terminal) lie in a mod as data tables: CSV files with a row per record and a column per field. A modder changes a number, a name or a flag in a spreadsheet or a text editor, and the generated layer of the mods writes the changed values back into the binary files the game reads ([mods](mods.md#the-generated-layer)). The form, the merge of several mods and their conflicts are the same for every game; the tables each game has and what their fields mean are described with the game ([Episode I](../x1/data-tables.md), [Episode II](../x2/tables.md)).
 
 Text tables and data tables split the games' words between them: the text a player reads in dialogue, menus and messages lies in the text tables ([text tables](text-forms.md)), and a name or a text kept inside a record of a data file is a column of that record's data table and nowhere else.
 
@@ -38,6 +38,8 @@ A cell that holds a comma, a quote or a line break stands in double quotes, a qu
 | A text | In the readable form of the game's font: UTF-8, the control codes of the font as tags ([text tables](text-forms.md#tags)) | `Med Kit` |
 | Bytes | Each byte in two hexadecimal digits, a space between bytes | `00 1a ff` |
 
+Two columns may share the bytes of one field when the game reads them as separate bits: a layout gives each column the mask of its bits (`DataField.mask`), and each column reads and writes only its own. Episode II's skills keep an amount in the low seven bits of a halfword and the stats it raises in the bits above them, the columns `amount` and `stats`.
+
 The import checks each cell that changes a value against what the game's code relies on, and refuses it with the table, the id and the column when it is:
 
 - no value of the field's type, or a flag or a name the field does not have;
@@ -66,4 +68,4 @@ Two mods conflict on a cell when both change it from the game's value: the highe
 
 ## How it is checked
 
-`tests/test_zmod.cpp` checks the CSV form: a byte order mark, quoted cells with commas, quotes and line breaks, an empty line, the line each row starts on, the writing of a header and a record, and the faults a reader refuses (a first column that is not `id`, a column named twice, a row of another width, an id empty or repeated, a quote not closed, an empty file, bytes that are no UTF-8). `tests/test_zmod_tool.cpp` checks, on a game of the test's own, the tables of `zmod extract`, `diff` and `check`, the cells of two mods merged in one layer, a cell equal to the game's that changes nothing, and the conflict reported with and without the game's values. `test_x1_table_forms` checks Episode I's tables on the user's data ([Episode I](../x1/data-tables.md#how-it-is-checked)).
+`tests/test_zmod.cpp` checks the CSV form: a byte order mark, quoted cells with commas, quotes and line breaks, an empty line, the line each row starts on, the writing of a header and a record, and the faults a reader refuses (a first column that is not `id`, a column named twice, a row of another width, an id empty or repeated, a quote not closed, an empty file, bytes that are no UTF-8). `tests/test_zmod_tool.cpp` checks, on a game of the test's own, the tables of `zmod extract`, `diff` and `check`, the cells of two mods merged in one layer, a cell equal to the game's that changes nothing, and the conflict reported with and without the game's values. `test_x1_table_forms` and `test_x2_table_forms` check each game's tables on the user's data ([Episode I](../x1/data-tables.md#how-it-is-checked), [Episode II](../x2/tables.md#how-it-is-checked)); `test_x2_table_forms` also checks fields that share their bytes by masks.

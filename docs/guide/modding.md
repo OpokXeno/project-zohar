@@ -91,7 +91,7 @@ Rules for text:
 
 ### Tables
 
-The numbers and names the game keeps in its data files are in `tables/`: one CSV file per kind of record, a row per record and a column per field. Each game's tables, their files and what every column means are in [Data tables of Episode I](../x1/data-tables.md). An extracted table looks like this:
+The numbers and names the game keeps in its data files are in `tables/`: one CSV file per kind of record, a row per record and a column per field. Each game's tables, their files and what every column means are in [Data tables of Episode I](../x1/data-tables.md) and [Data tables of Episode II](../x2/tables.md). An extracted table looks like this:
 
 ```text
 id,price,flags,u16_06,u16_08,u16_0a,u16_0c,u16_0e,u16_10,u16_12
@@ -116,6 +116,20 @@ Rules for tables:
 - Columns named by a type and an offset (`u16_06`) are fields whose use is not known. They can be changed, at the modder's risk.
 
 `zmod diff` puts into the mod only the rows with a cell that differs from the game's. The program merges the tables of the enabled mods cell by cell: one mod may change an enemy's HP and another its rewards, and both apply. When two mods change the same cell, the one later in the list wins and the Mods page shows the conflict by its table, row and column ([Data tables](../base/table-forms.md)).
+
+In Episode II, to make the guard P.S.S. - P tougher, richer and named otherwise, and to rename the item it drops, a mod holds:
+
+```text
+tables/battle/enemies.csv
+id,name,max_hp,exp,rare_drop_chance,rare_drop_kind,rare_drop_id
+83,Modded Guard,999,1234,100,item,1
+
+tables/items/items.csv
+id,name,description
+1,Mod Kit S,"Recover 25% of MAX HP, from a mod table."
+```
+
+The battle then names the guard Modded Guard with 999 HP, and its result screen gives the experience and lists Mod Kit S among the items acquired.
 
 ### Glyphs
 

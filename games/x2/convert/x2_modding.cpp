@@ -19,6 +19,7 @@
 #include "x2_convert.h"
 #include "x2_sound_forms.h"
 #include "x2_model_forms.h"
+#include "x2_tables.h"
 #include "x2_text_forms.h"
 
 #include "engine/zgc_container.h"
@@ -299,7 +300,7 @@ int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size
 } // namespace x2
 
 extern "C" const ZGameModding x2_game_modding = {
-    3,
+    4,
     x2::hook_is_container,
     x2::hook_split,
     x2::hook_join,
@@ -310,6 +311,6 @@ extern "C" const ZGameModding x2_game_modding = {
     x2::text_export,
     x2::text_import,
     x2::hook_glyph_patch,
-    nullptr,
-    nullptr,
+    x2::table_export,
+    x2::table_import,
 };

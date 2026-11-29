@@ -345,6 +345,13 @@ zohar_test(test_x1_table_forms test_x1_table_forms.cpp)
 target_link_libraries(test_x1_table_forms PRIVATE zohar_x1_convert)
 set_tests_properties(test_x1_table_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 
+# Episode II's data tables on the user's packs: every cell imported back unedited without a change, a
+# cell of each data file changed and back to the same bytes, edited cells read back, wrong cells
+# refused; and fields that share their bytes by masks, without data.
+zohar_test(test_x2_table_forms test_x2_table_forms.cpp)
+target_link_libraries(test_x2_table_forms PRIVATE zohar_x2_convert)
+set_tests_properties(test_x2_table_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+
 # The models of both games as glTF on the user's data: every model exported and imported back to its
 # twin, built again from the file block by block, and an edited model's twin in a mod's layer.
 zohar_test(test_model_forms test_model_forms.cpp)

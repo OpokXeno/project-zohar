@@ -61,6 +61,7 @@ The build makes one library for each unit (`zohar_x2_main`, `zohar_x2_ov01`, `zo
 | [Files and resources](files-and-resources.md) | Two discs and their packs, the file layer, the resource script and the file set of a place |
 | [Disc conversion](conversion.md) | Identifying the discs, the three packs, the render pack and its twins, the texture windows |
 | [Text](text.md) | The text tables, the cells and the language folders |
+| [Data tables](tables.md) | The battle data file, the treasure boxes, the map object keys and the field enemies' behaviour as CSV tables of mods, field by field |
 | [The script machine](script-machine.md) | SB images, SBL libraries, threads, engine calls and references |
 | [Field](field.md) | The field loop, places, actors, map objects, cut scenes and cameras |
 | [Battle](battle.md) | Overlay 1: the step chain, units, commands, think data and the battle interface |

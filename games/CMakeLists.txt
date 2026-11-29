@@ -11,7 +11,7 @@ target_link_libraries(zohar_x1_convert PUBLIC zohar_base zohar_engine_convert PR
 
 add_library(zohar_x2_convert STATIC x2/convert/x2_convert.cpp x2/convert/x2_modding.cpp x2/convert/x2_model_forms.cpp x2/convert/x2_txy.cpp x2/convert/x2_pxy.cpp
     x2/convert/x2_model_twin.cpp x2/convert/x2_texture_windows.cpp x2/convert/x2_effect_twin.cpp
-    x2/convert/x2_text_forms.cpp x2/convert/x2_sound_forms.cpp x2/convert/x2_movie_form.cpp)
+    x2/convert/x2_text_forms.cpp x2/convert/x2_tables.cpp x2/convert/x2_sound_forms.cpp x2/convert/x2_movie_form.cpp)
 target_include_directories(zohar_x2_convert PUBLIC x2/convert)
 target_link_libraries(zohar_x2_convert PUBLIC zohar_base zohar_engine_convert PRIVATE zohar_warnings zohar_xxhash)
 

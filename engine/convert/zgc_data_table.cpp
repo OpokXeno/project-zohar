@@ -65,6 +65,28 @@ std::string trimmed(const std::string &text) {
     return text.substr(a, b - a + 1);
 }
 
+/* The bits of a field the column holds, and how far a number of them is shifted. */
+uint32_t mask_of(const DataField &field) {
+    const uint32_t size = field_size(field);
+    const uint32_t all = size >= 4 ? 0xFFFFFFFFu : (1u << (8 * size)) - 1;
+    return field.mask ? field.mask & all : all;
+}
+
+int shift_of(const DataField &field) {
+    const uint32_t mask = mask_of(field);
+    int shift = 0;
+    while (shift < 31 && !(mask >> shift & 1))
+        shift++;
+    return shift;
+}
+
+/* Writes bits (in their places) into the field's masked bits, the others kept. */
+void put_masked(const DataField &field, uint8_t *p, uint32_t bits) {
+    const int size = static_cast<int>(field_size(field));
+    const uint32_t mask = mask_of(field);
+    write_le(p, size, (read_le(p, size) & ~mask) | (bits & mask));
+}
+
 } // namespace
 
 uint32_t read_le(const uint8_t *p, int bytes) {
@@ -126,10 +148,13 @@ std::string format_field(const DataField &field, const uint8_t *record, const Ga
         }
         return hex_number(raw, 8); /* a NaN of its own bits */
     }
-    const int64_t value = read_integer(field, p);
+    const int64_t value = field.mask ? static_cast<int64_t>((read_le(p, static_cast<int>(field_size(field))) &
+                                                            mask_of(field)) >>
+                                                           shift_of(field))
+                                     : read_integer(field, p);
     if (field.bits) {
         std::string text;
-        uint32_t rest = static_cast<uint32_t>(read_le(p, static_cast<int>(field_size(field))));
+        uint32_t rest = static_cast<uint32_t>(read_le(p, static_cast<int>(field_size(field)))) & mask_of(field);
         for (int b = 0; b < field.bit_count; b++) {
             const uint32_t mask = field.bits[b].mask;
             if ((rest & mask) != mask)
@@ -248,13 +273,13 @@ bool parse_field(const DataField &field, const std::string &value, uint8_t *reco
                 error = "'" + part + "' is no flag of the field" + (names.empty() ? "" : " (" + names + ")");
                 return false;
             }
-            if (mask < 0 || mask > high) {
+            if (mask < 0 || mask > high || (static_cast<uint32_t>(mask) & ~mask_of(field))) {
                 error = "the flag " + part + " is outside the field";
                 return false;
             }
             bits |= static_cast<uint32_t>(mask);
         }
-        write_le(p, static_cast<int>(size), bits);
+        put_masked(field, p, bits);
         return true;
     }
     const std::string text = trimmed(value);
@@ -268,6 +293,10 @@ bool parse_field(const DataField &field, const std::string &value, uint8_t *reco
         error = "'" + value + "' is no whole number" + (field.name_count ? " and no name of the field" : "");
         return false;
     }
+    if (field.mask) {
+        low = 0;
+        high = mask_of(field) >> shift_of(field);
+    }
     if (field.min <= field.max) {
         low = std::max(low, field.min);
         high = std::min(high, field.max);
@@ -276,7 +305,10 @@ bool parse_field(const DataField &field, const std::string &value, uint8_t *reco
         error = "the value " + text + " is outside " + std::to_string(low) + " to " + std::to_string(high);
         return false;
     }
-    write_le(p, static_cast<int>(size), static_cast<uint32_t>(number));
+    if (field.mask)
+        put_masked(field, p, static_cast<uint32_t>(number) << shift_of(field));
+    else
+        write_le(p, static_cast<int>(size), static_cast<uint32_t>(number));
     return true;
 }
 

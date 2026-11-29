@@ -17,9 +17,15 @@
 
 #include "zohar/zgame.h"
 
+#include "engine/zgc_game_text.h"
+
 #include <cstddef>
 
 namespace x2 {
+
+/* The font the texts of the data are drawn with: the English release's, whose kana rows hold Latin
+ * letters, or JIS X 0208 for the Japanese release (font1.us tells them apart). */
+const zgc::GameTextFont &text_font(ZfsSystem *files);
 
 int text_export(ZfsSystem *files, const char *const *paths, int path_count,
                 void (*row)(void *user, const ZGameTextRow *row), void *user, char *error, size_t error_size);

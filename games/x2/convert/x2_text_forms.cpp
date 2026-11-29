@@ -553,6 +553,70 @@ const zgc::GameTextFont &fonts_of(ZfsSystem *files) {
     return glyph(193) != glyph(197) && glyph(197) == glyph(198) ? english_font() : jis_font();
 }
 
+/* ---- The menus' text files ----
+ *
+ * yosikawa\MainMenu.txd, Tutorial.txd and Location.txd: a list of the offsets of the texts from the
+ * start of the file (as many as the first offset gives room for), then the texts, each ended by a
+ * zero byte. The game reads each into a buffer of its own (pt_member.c, save_screen.c) and finds a
+ * text by its index (txdTableEntry): the menus' names, help lines and labels, the tutorial, the
+ * names of the places on the save screen. */
+struct TxdFile {
+    const char *path;
+    const char *table;
+    size_t room; /* the game's buffer for the file */
+};
+
+const TxdFile kTxdFiles[] = {
+    {"yosikawa\\MainMenu.txd", "menus/MainMenu.csv", 16384},
+    {"yosikawa\\Tutorial.txd", "menus/Tutorial.csv", 8192},
+    {"yosikawa\\Location.txd", "menus/Location.csv", 0x800},
+};
+
+const TxdFile *txd_of_path(const std::string &path) {
+    for (const TxdFile &t : kTxdFiles)
+        if (path == t.path)
+            return &t;
+    return nullptr;
+}
+
+const TxdFile *txd_of_table(const std::string &table) {
+    for (const TxdFile &t : kTxdFiles)
+        if (table == t.table)
+            return &t;
+    return nullptr;
+}
+
+bool read_txd(const std::vector<uint8_t> &d, std::vector<std::string> &texts) {
+    texts.clear();
+    if (d.size() < 4)
+        return false;
+    const uint32_t first = le32(d.data());
+    if (first % 4 || first > d.size() || first == 0)
+        return false;
+    for (uint32_t i = 0; i < first / 4; i++) {
+        std::string text;
+        if (!c_string(d.data(), d.size(), le32(d.data() + 4 * i), text))
+            return false;
+        texts.push_back(text);
+    }
+    return true;
+}
+
+/* The file of texts: the offsets, then the texts in their order. */
+std::vector<uint8_t> build_txd(const std::vector<std::string> &texts) {
+    std::vector<uint8_t> out;
+    size_t at = 4 * texts.size();
+    for (const std::string &t : texts) {
+        put32(out, static_cast<uint32_t>(at));
+        at += t.size() + 1;
+    }
+    for (const std::string &t : texts) {
+        out.insert(out.end(), t.begin(), t.end());
+        out.push_back(0);
+    }
+    return out;
+}
+
 std::string stem(const std::string &table) {
     const size_t slash = table.rfind('/');
     return table.substr(slash + 1, table.size() - slash - 5);
@@ -585,6 +649,17 @@ int text_export(ZfsSystem *files, const char *const *paths, int path_count,
             for (const LibraryRow &r : library_rows(files, library, place.image)) {
                 emit(row, user, place.table, name + ":" + std::to_string(r.entry), r.context,
                      zgc::decode_game_text(font(), library.entries[r.entry]), path);
+                count++;
+            }
+        } else if (const TxdFile *txd = txd_of_path(path)) {
+            std::vector<uint8_t> data;
+            std::vector<std::string> texts;
+            if (!read_file(files, path, data) || !read_txd(data, texts))
+                continue;
+            const std::string name = stem(txd->table);
+            for (size_t k = 0; k < texts.size(); k++) {
+                emit(row, user, txd->table, name + ":" + std::to_string(k), "entry " + std::to_string(k),
+                     zgc::decode_game_text(font(), texts[k]), path);
                 count++;
             }
         } else if (is_caption_file(path)) {
@@ -684,6 +759,47 @@ int text_import(ZfsSystem *files, const ZGameTextRow *rows, int count,
                 file(user, key.c_str(), out.data(), out.size());
             continue;
         }
+        if (const TxdFile *txd = txd_of_table(name)) {
+            std::vector<uint8_t> data;
+            std::vector<std::string> texts;
+            if (!read_file(files, txd->path, data) || !read_txd(data, texts)) {
+                for (int i : table.second)
+                    refuse(i, std::string("the game has no menu texts ") + txd->path);
+                continue;
+            }
+            const std::string file_name = stem(name);
+            std::vector<std::string> edited = texts;
+            for (int i : table.second) {
+                const std::string id = rows[i].id;
+                const size_t colon = id.rfind(':');
+                const size_t k = colon == std::string::npos ? SIZE_MAX : std::strtoul(id.c_str() + colon + 1, nullptr, 10);
+                if (colon == std::string::npos || id.substr(0, colon) != file_name || k >= texts.size()) {
+                    refuse(i, std::string("the menu texts ") + txd->path + " have no text " + id);
+                    continue;
+                }
+                std::string bytes, why;
+                if (!zgc::encode_game_text(font(), rows[i].text, bytes, why)) {
+                    refuse(i, why);
+                    continue;
+                }
+                if (bytes.find('\0') != std::string::npos) {
+                    refuse(i, "a menu text cannot hold {00}");
+                    continue;
+                }
+                edited[k] = bytes;
+            }
+            if (edited == texts)
+                continue;
+            const std::vector<uint8_t> out = build_txd(edited);
+            if (out.size() > txd->room) {
+                for (int i : table.second)
+                    refuse(i, std::string(txd->path) + " would be " + std::to_string(out.size()) +
+                                  " bytes, more than the game's buffer of " + std::to_string(txd->room) + " for it");
+                continue;
+            }
+            file(user, txd->path, out.data(), out.size());
+            continue;
+        }
         if (name.rfind("captions/", 0) == 0 && ends_with(name, ".csv")) {
             const std::string movie = stem(name);
             const std::string path = "movie\\en\\" + movie + ".txt";
@@ -774,6 +890,10 @@ int text_import(ZfsSystem *files, const ZGameTextRow *rows, int count,
         }
     }
     return Z_OK;
+}
+
+const zgc::GameTextFont &text_font(ZfsSystem *files) {
+    return fonts_of(files);
 }
 
 } // namespace x2

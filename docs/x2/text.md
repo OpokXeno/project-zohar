@@ -80,17 +80,18 @@ A proportional glyph is named `glyph proportional <index>`, the index in hexadec
 
 ## Text tables
 
-A mod changes the text of Episode II through text tables ([text tables](../base/text-forms.md)), which `zmod extract --game x2` writes into `text/` (`games/x2/convert/x2_text_forms.cpp`). On the English release there are 448 tables of 10,183 rows:
+A mod changes the text of Episode II through text tables ([text tables](../base/text-forms.md)), which `zmod extract --game x2` writes into `text/` (`games/x2/convert/x2_text_forms.cpp`). On the English release there are 451 tables of 11,086 rows:
 
 | Table | What it holds | Rows |
 | --- | --- | --- |
 | `scenes/<place>.csv` | The texts of a place's message library, `cf\en\scNNNN.sbl` (`scenes/sc1010.csv`): dialogue, messages, cut-scene lines, menu items. Id `<place>:<entry>` | 6,660 in 288 tables |
 | `battles/<map>.csv` | The texts of a battle's library, `model\map\en\E2_xxx.sbl`: the names and messages a battle's script shows | 1,828 in 113 tables |
 | `captions/<movie>.csv` | The captions of a story movie, `movie\en\<movie>.txt`. Id `<movie>:<n>`, the n-th caption line from 1; the context is its time | 1,499 in 45 tables |
+| `menus/MainMenu.csv`, `menus/Tutorial.csv`, `menus/Location.csv` | The menus' text files `yosikawa\MainMenu.txd`, `Tutorial.txd` and `Location.txd`: the names of the party and of the techniques in the menus, the menus' titles and help lines, the options, the tutorial, the names of the places on the save screen. Id `<file>:<n>`, the n-th text from 0 | 569, 255 and 79 |
 | `menus.csv` | The main program's table (`text\main.en.txt`) | 162 |
 | `title.csv` | Code overlay 2's table (`text\ov02.en.txt`) | 34 |
 
-The rows of a library are its entries except the names its script passes to engine calls that take names, found from the image beside the library ([the script machine](script-machine.md#the-texts-of-the-libraries-in-text-tables)). An edited library is written again whole; a caption file keeps every line but the texts the rows change.
+The rows of a library are its entries except the names its script passes to engine calls that take names, found from the image beside the library ([the script machine](script-machine.md#the-texts-of-the-libraries-in-text-tables)). An edited library is written again whole; a caption file keeps every line but the texts the rows change. A menu text file is written again whole, its offsets first and its texts in their order, which is its own layout, and must stay within the buffer the game reads it into (16,384 bytes for `MainMenu.txd`, 8,192 for `Tutorial.txd`, 2,048 for `Location.txd`).
 
 Besides the tags of the fonts' control codes ([text tables](../base/text-forms.md#tags)), the texts of Episode II keep their own markup as it is:
 
@@ -106,7 +107,7 @@ The English release's fonts draw Latin letters in the rows of the kana: the code
 
 What is not in the tables:
 
-- The names of items, equipment, skills and characters and the help lines of the menus: the game reads them from its data files, whose layout the project has not described.
+- The names and descriptions of items, accessories, key items, ethers, skills, techniques and the battle's units: they are columns of the data tables of the battle data file ([data tables](tables.md)).
 - The resource scripts of the places (`cf\cfNNNN.txt`) hold commands, not text. The files `iwase\*.txt` (citizen profiles, quest and treasure messages, in English and Japanese) are on the disc but the game never reads them.
 
 ## Limits
