@@ -88,6 +88,7 @@ Then follow the subject at hand. Someone who wants to change the code reads [Bui
 | [The game module interface](base/game-module.md) | `zgame`: the descriptor of a game and the arguments of its run |
 | [Script bytecode and script inspection](base/bytecode.md) | `zbc`, `zscript_inspect`: reading and inspecting the games' script code |
 | [Text tables](base/text-forms.md) | The text of the games as CSV tables that a mod edits, and how they reach the game |
+| [Data tables](base/table-forms.md) | The records of the games' data files (items, enemies, shops...) as CSV tables that a mod edits, and how they reach the game |
 | [Input](base/input.md) | `zi`: the console's pads, bindings, profiles, recordings |
 | [Audio](base/audio.md) | `za`: the voice model, mixing and output |
 | [Movies](base/video.md) | `zv`: movie decoding through the movie decoding library |

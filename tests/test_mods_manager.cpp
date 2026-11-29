@@ -92,11 +92,14 @@ int main(int argc, char **argv) {
     ZGameModding modding = {};
     modding.version = 1;
     modding.is_container = is_box;
+    ZGameModule game = {};
+    game.id = "t1";
+    game.modding = &modding;
     {
-        const std::vector<ModsConflictRow> none = mods_conflict_rows(&modding, found, mods_split_ids("low"));
+        const std::vector<ModsConflictRow> none = mods_conflict_rows(&game, "", found, mods_split_ids("low"));
         ZTEST_CHECK(none.empty());
         const std::vector<ModsConflictRow> rows =
-            mods_conflict_rows(&modding, found, mods_split_ids("low,high,missing,other"));
+            mods_conflict_rows(&game, "", found, mods_split_ids("low,high,missing,other"));
         int files = 0, members = 0;
         for (const ModsConflictRow &c : rows) {
             files += c.kind == ZMOD_CONFLICT_FILE;
@@ -109,7 +112,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(members, 1);
         /* The order decides the winner, and a picture two mods replace is a conflict too. */
         const std::vector<ModsConflictRow> reversed =
-            mods_conflict_rows(&modding, found, mods_split_ids("high,low,third"));
+            mods_conflict_rows(&game, "", found, mods_split_ids("high,low,third"));
         int images = 0, wholes = 0;
         for (const ModsConflictRow &c : reversed) {
             images += c.kind == ZMOD_CONFLICT_IMAGE;

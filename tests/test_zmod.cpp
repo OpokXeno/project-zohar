@@ -112,7 +112,8 @@ int test_import_forms(ZfsSystem *files, const char *path, const void *data, size
 }
 
 const ZGameModding kModding = {7,       test_is_container, test_split, test_join, test_feeds_twins, test_build_twins,
-                               nullptr, test_import_forms, nullptr,    nullptr,   nullptr};
+                               nullptr, test_import_forms, nullptr,    nullptr,   nullptr,          nullptr,
+                               nullptr};
 
 void make_pack(const fs::path &path, uint32_t kind, const std::vector<std::pair<std::string, std::string>> &entries) {
     fs::create_directories(path.parent_path());
@@ -206,6 +207,7 @@ int main(int argc, char **argv) {
              ZMOD_KIND_MOVIES},
             {"text/ov01.en.txt", "text\\ov01.en.txt", ZMOD_KIND_TEXT},
             {"text/scenes/ST0210.csv", "text\\scenes\\ST0210.csv", ZMOD_KIND_TEXT},
+            {"tables/battle/items.csv", "tables\\battle\\items.csv", ZMOD_KIND_TABLES},
             {"files/data/scene/ST0210.evt", "data\\scene\\ST0210.evt", ZMOD_KIND_FILES},
             {"files/data/scene/ST0210.a#3", "data\\scene\\ST0210.a#3", ZMOD_KIND_FILES},
             {"files/cf/cf0010.txt", "cf\\cf0010.txt", ZMOD_KIND_FILES},
@@ -245,6 +247,7 @@ int main(int argc, char **argv) {
                               "files/../x.bin",
                               "Textures/data/x.xtx/00.png",
                               "files/text/ov01.en.txt",
+                              "files/tables/battle/items.csv",
                               "textures//data/x.xtx/00.png"};
         for (const char *path : none) {
             ZTEST_CHECK_STR(key_of(path, &kind).c_str(), "");
@@ -258,6 +261,60 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(zmod_form_kind("bank0/03.WAV"), ZMOD_KIND_SOUNDS);
         ZTEST_CHECK_EQ(zmod_form_kind("index.txt"), ZMOD_KIND_NONE);
         ZTEST_CHECK_EQ(zmod_form_kind("ST2510.txt"), ZMOD_KIND_FILES);
+        ZTEST_CHECK_STR(zmod_kind_folder(ZMOD_KIND_TABLES), "tables");
+        ZTEST_CHECK(zmod_is_data_table("tables\\battle\\items.csv"));
+        ZTEST_CHECK(!zmod_is_data_table("text\\battle.csv"));
+    }
+
+    /* ---- The CSV form of data tables ---- */
+    {
+        struct Read {
+            std::vector<std::string> columns;
+            std::vector<std::vector<std::string>> rows;
+            std::vector<int> lines;
+        };
+        auto parse = [](const std::string &text, Read &out, std::string &error) {
+            char why[256] = "";
+            const int n = zmod_table_parse(
+                text.data(), text.size(),
+                [](void *user, const char *const *names, int count) {
+                    static_cast<Read *>(user)->columns.assign(names, names + count);
+                },
+                [](void *user, const char *const *cells, int count, int line) {
+                    static_cast<Read *>(user)->rows.emplace_back(cells, cells + count);
+                    static_cast<Read *>(user)->lines.push_back(line);
+                },
+                &out, why, sizeof(why));
+            error = why;
+            return n;
+        };
+        Read r;
+        std::string error;
+        ZTEST_CHECK_EQ(
+            parse("\xEF\xBB\xBFid,name,price\r\n1,\"Med, Kit\",20\r\n\r\n2,\"two\nlines \"\"q\"\"\",30\n", r, error),
+            2);
+        ZTEST_CHECK_EQ(r.columns.size(), 3u);
+        ZTEST_CHECK_STR(r.rows[0][1].c_str(), "Med, Kit");
+        ZTEST_CHECK_STR(r.rows[1][1].c_str(), "two\nlines \"q\"");
+        ZTEST_CHECK_EQ(r.lines[1], 4);
+        /* written back, the same records */
+        std::string csv;
+        const char *header[] = {"id", "name", "price"};
+        zmod_table_format(
+            header, 3, true, [](void *u, const char *d, size_t n) { static_cast<std::string *>(u)->append(d, n); },
+            &csv);
+        const char *row[] = {"1", "Med, Kit", " 20"};
+        zmod_table_format(
+            row, 3, false, [](void *u, const char *d, size_t n) { static_cast<std::string *>(u)->append(d, n); }, &csv);
+        ZTEST_CHECK_STR(csv.c_str(), "\xEF\xBB\xBFid,name,price\r\n1,\"Med, Kit\",\" 20\"\r\n");
+        const char *faults[] = {
+            "name,id\r\n1,2\r\n",   "id,a,a\r\n", "id,a\r\n1\r\n",     "id,a\r\n1,2\r\n1,3\r\n", "id,a\r\n,2\r\n",
+            "id,a\r\n1,\"open\r\n", "",           "id,a\r\n\xff,1\r\n"};
+        for (const char *fault : faults) {
+            Read wrong;
+            ZTEST_CHECK_EQ(parse(fault, wrong, error), Z_ERROR_FORMAT);
+            ZTEST_CHECK(!error.empty());
+        }
     }
 
     /* ---- Manifests ---- */
@@ -357,7 +414,7 @@ int main(int argc, char **argv) {
     /* ---- Conflicts ---- */
     {
         Conflicts c;
-        ZTEST_CHECK_EQ(zmod_conflicts(active, &kModding, add_conflict, &c), 6);
+        ZTEST_CHECK_EQ(zmod_conflicts(active, &kModding, nullptr, add_conflict, &c), 6);
         int members = 0, images = 0, files = 0, whole = 0;
         for (const ZmodConflict &k : c.list) {
             members += k.kind == ZMOD_CONFLICT_MEMBER;
@@ -385,7 +442,7 @@ int main(int argc, char **argv) {
         }
         /* Without the game's hooks a member path is a file of its own. */
         Conflicts plain;
-        zmod_conflicts(active, nullptr, add_conflict, &plain);
+        zmod_conflicts(active, nullptr, nullptr, add_conflict, &plain);
         for (const ZmodConflict &k : plain.list)
             ZTEST_CHECK(k.kind == ZMOD_CONFLICT_FILE || k.kind == ZMOD_CONFLICT_IMAGE);
     }

@@ -143,6 +143,7 @@ void collect_conflict(void *user, const ZmodConflict *c) {
     row.kind = c->kind;
     row.path = c->path;
     row.id = c->id ? c->id : "";
+    row.column = c->column ? c->column : "";
     row.winner = mod_name(zmod_list_at(out.mods, c->winner));
     row.loser = mod_name(zmod_list_at(out.mods, c->loser));
     out.rows->push_back(row);
@@ -150,13 +151,27 @@ void collect_conflict(void *user, const ZmodConflict *c) {
 
 } // namespace
 
-std::vector<ModsConflictRow> mods_conflict_rows(const ZGameModding *modding, const ModsFound &found,
-                                                const std::vector<std::string> &ids) {
+std::vector<ModsConflictRow> mods_conflict_rows(const ZGameModule *game, const std::string &main_pack,
+                                                const ModsFound &found, const std::vector<std::string> &ids) {
     std::vector<ModsConflictRow> rows;
     ZmodList *active = zmod_list_create();
     zmod_activate(found.list, mods_join_ids(ids).c_str(), active, nullptr, nullptr);
+    /* The game's packs, for the values of its data tables. */
+    ZfsSystem *files = nullptr;
+    if (!main_pack.empty() && zmod_list_count(active) > 1) {
+        files = zfs_create(1);
+        zfs_mount_pack(files, main_pack.c_str(), 0, nullptr);
+        const size_t slash = main_pack.find_last_of("/\\");
+        const std::string folder = slash == std::string::npos ? std::string() : main_pack.substr(0, slash + 1);
+        for (int d = 0; d < game->disc_count; d++)
+            if (game->discs[d].pack)
+                zfs_mount_pack(files, (folder + game->discs[d].pack).c_str(), 0, nullptr);
+        zfs_set_disc(files, ZFS_DISC_ALL);
+    }
     ConflictRows out = {active, &rows};
-    zmod_conflicts(active, modding, collect_conflict, &out);
+    zmod_conflicts(active, game->modding, files, collect_conflict, &out);
+    if (files)
+        zfs_destroy(files);
     zmod_list_destroy(active);
     return rows;
 }
@@ -188,6 +203,11 @@ void log_conflict(void *user, const ZmodConflict *c) {
     case ZMOD_CONFLICT_TEXT:
         zlog_write(log.channel, ZLOG_WARN, "mods %s and %s both change the row %s of %s: the one of %s is used", winner,
                    loser, c->id, c->path, winner);
+        break;
+    case ZMOD_CONFLICT_TABLE:
+        zlog_write(log.channel, ZLOG_WARN,
+                   "mods %s and %s both change the column %s of the row %s of %s: the one of %s is used", winner, loser,
+                   c->column, c->id, c->path, winner);
         break;
     case ZMOD_CONFLICT_FILE_AND_MEMBER:
         zlog_write(log.channel, ZLOG_WARN,
@@ -223,9 +243,9 @@ ZmodList *mods_active(const ZGameModule *game, const char *active, const std::ve
     return mods;
 }
 
-void mods_log_conflicts(const ZGameModule *game, const ZmodList *mods, int log_channel) {
+void mods_log_conflicts(const ZGameModule *game, const ZmodList *mods, ZfsSystem *files, int log_channel) {
     ConflictLog log = {mods, log_channel};
-    zmod_conflicts(mods, game->modding, log_conflict, &log);
+    zmod_conflicts(mods, game->modding, files, log_conflict, &log);
 }
 
 namespace {
@@ -278,7 +298,7 @@ int mods_mount_session(ZfsSystem *files, const ZGameModule *game, const char *ac
     ZmodList *mods = mods_active(game, active, command_line, log_channel);
     const int mounted = zmod_mount(files, mods, log_channel);
     if (mounted > 0) {
-        mods_log_conflicts(game, mods, log_channel);
+        mods_log_conflicts(game, mods, files, log_channel);
         /* The layer's progress on the log, at each stage and every tenth of it. */
         std::string stage;
         uint64_t tenth = 0;

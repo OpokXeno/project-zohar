@@ -242,7 +242,8 @@ std::string datum_text(const toml_datum_t &table, const char *key, bool &wrong_t
 
 namespace {
 
-const char *const kKindFolders[ZMOD_KIND_COUNT] = {nullptr, "textures", "models", "sounds", "text", "movies", "files"};
+const char *const kKindFolders[ZMOD_KIND_COUNT] = {nullptr, "textures", "models", "sounds",
+                                                   "text",  "movies",   "files",  "tables"};
 const char kTwinFolder[] = "twin";
 
 bool ends_with_lower(const std::string &text, const char *suffix) {
@@ -300,6 +301,11 @@ int place_of_key(const std::string &key, int kind, std::string &path) {
     if (key.size() > text_prefix.size() && key.compare(0, text_prefix.size(), text_prefix) == 0) {
         path = std::string(kKindFolders[ZMOD_KIND_TEXT]) + "/" + slashed(key.substr(text_prefix.size()));
         return ZMOD_KIND_TEXT;
+    }
+    const std::string tables_prefix = ZMOD_TABLES_PREFIX;
+    if (key.size() > tables_prefix.size() && key.compare(0, tables_prefix.size(), tables_prefix) == 0) {
+        path = std::string(kKindFolders[ZMOD_KIND_TABLES]) + "/" + slashed(key.substr(tables_prefix.size()));
+        return ZMOD_KIND_TABLES;
     }
     const std::string mark = ZMOD_FORMS_SUFFIX "\\";
     const size_t at = key.find(mark);
@@ -368,6 +374,8 @@ int zmod_key_of_path(const char *path, char *key, size_t size) {
             found = joined(parts, 1, parts.size(), '\\');
     } else if (kind == ZMOD_KIND_TEXT) {
         found = ZMOD_TEXT_PREFIX + joined(parts, 1, parts.size(), '\\');
+    } else if (kind == ZMOD_KIND_TABLES) {
+        found = ZMOD_TABLES_PREFIX + joined(parts, 1, parts.size(), '\\');
     } else if (kind != ZMOD_KIND_NONE) {
         /* The game path ends at the first part with a '.', a name follows it. */
         size_t end = 1;
@@ -722,7 +730,104 @@ int zmod_mount(ZfsSystem *files, const ZmodList *list, int log_channel) {
     return mounted;
 }
 
-int zmod_conflicts(const ZmodList *list, const ZGameModding *modding,
+namespace {
+
+/* ---- Data tables: the cells of the mods against the game's ---- */
+
+/* The game's tables by name: for each id, the value of each column. */
+struct GameTables {
+    std::map<std::string, std::map<std::string, std::map<std::string, std::string>>> tables;
+    bool known = false; /* the game's values were read */
+};
+
+void read_game_tables(ZfsSystem *files, const ZGameModding *modding, GameTables &out, std::string &error) {
+    out = GameTables();
+    if (!files || !modding || !modding->table_export)
+        return;
+    char why[512] = "";
+    const int r = modding->table_export(
+        files,
+        [](void *user, const ZGameTable *t) {
+            auto &table = static_cast<GameTables *>(user)->tables[t->name];
+            for (int row = 0; row < t->row_count; row++) {
+                const char *const *cells = t->cells + static_cast<size_t>(row) * static_cast<size_t>(t->column_count);
+                auto &record = table[cells[0]];
+                for (int c = 1; c < t->column_count; c++)
+                    record[t->columns[c]] = cells[c];
+            }
+        },
+        &out, why, sizeof(why));
+    if (r < 0) {
+        error = why;
+        out.tables.clear();
+        return;
+    }
+    out.known = true;
+}
+
+/* A cell of a mod's table. */
+struct TableCell {
+    std::string id, column, value;
+    int line = 0;
+};
+
+/* The name of a table by its key: "tables\\battle\\items.csv" is "battle/items.csv". */
+std::string table_name(const std::string &key) {
+    std::string name = key.substr(std::strlen(ZMOD_TABLES_PREFIX));
+    std::replace(name.begin(), name.end(), '\\', '/');
+    return name;
+}
+
+/* The cells of a mod's table that change a value of the game: every cell when the game's values
+ * are not known, and a cell of a record, a column or a table the game does not have (the import
+ * refuses it with its reason). */
+bool changed_cells(const GameTables &game, const std::string &name, const std::vector<uint8_t> &data,
+                   std::vector<TableCell> &cells, std::string &error) {
+    struct Reading {
+        const GameTables *game;
+        const std::map<std::string, std::map<std::string, std::string>> *table;
+        std::vector<std::string> columns;
+        std::vector<TableCell> *cells;
+    } reading = {&game, nullptr, {}, &cells};
+    auto found = game.tables.find(name);
+    if (found != game.tables.end())
+        reading.table = &found->second;
+    cells.clear();
+    char why[512] = "";
+    const int r = zmod_table_parse(
+        data.data(), data.size(),
+        [](void *user, const char *const *names, int count) {
+            Reading &reading = *static_cast<Reading *>(user);
+            reading.columns.assign(names, names + count);
+        },
+        [](void *user, const char *const *values, int count, int line) {
+            Reading &reading = *static_cast<Reading *>(user);
+            const std::map<std::string, std::string> *record = nullptr;
+            if (reading.table) {
+                auto r = reading.table->find(values[0]);
+                if (r != reading.table->end())
+                    record = &r->second;
+            }
+            for (int c = 1; c < count; c++) {
+                if (reading.game->known && record) {
+                    auto v = record->find(reading.columns[static_cast<size_t>(c)]);
+                    if (v != record->end() && v->second == values[c])
+                        continue;
+                }
+                reading.cells->push_back({values[0], reading.columns[static_cast<size_t>(c)], values[c], line});
+            }
+        },
+        &reading, why, sizeof(why));
+    if (r < 0) {
+        error = why;
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+int zmod_conflicts(const ZmodList *list, const ZGameModding *modding, ZfsSystem *files,
                    void (*conflict)(void *user, const ZmodConflict *c), void *user) {
     if (!list)
         return 0;
@@ -744,14 +849,17 @@ int zmod_conflicts(const ZmodList *list, const ZGameModding *modding,
             if (mods.empty() || mods.back() != static_cast<int>(i))
                 mods.push_back(static_cast<int>(i));
             places.emplace(f.path, f.place);
-            if (zmod_is_text_table(f.path.c_str()))
+            if (zmod_is_text_table(f.path.c_str()) || zmod_is_data_table(f.path.c_str()))
                 sources[f.path][static_cast<int>(i)] = f.source;
         }
     }
     int count = 0;
-    auto report = [&](int kind, const std::string &path, int winner, int loser, const char *id = nullptr) {
+    GameTables game;
+    bool game_read = false;
+    auto report = [&](int kind, const std::string &path, int winner, int loser, const char *id = nullptr,
+                      const char *column = nullptr) {
         const std::string &place = places[path];
-        ZmodConflict c = {kind, place.c_str(), path.c_str(), id, winner, loser};
+        ZmodConflict c = {kind, place.c_str(), path.c_str(), id, column, winner, loser};
         if (conflict)
             conflict(user, &c);
         count++;
@@ -759,6 +867,39 @@ int zmod_conflicts(const ZmodList *list, const ZGameModding *modding,
     for (const auto &entry : holders) {
         const std::string &path = entry.first;
         const std::vector<int> &mods = entry.second;
+        if (zmod_is_data_table(path.c_str())) {
+            /* A data table conflicts by its cells: each id and column that two mods change. */
+            if (mods.size() < 2)
+                continue;
+            if (!game_read) {
+                std::string error;
+                read_game_tables(files, modding, game, error);
+                game_read = true;
+            }
+            const std::string name = table_name(path);
+            std::map<std::pair<std::string, std::string>, std::vector<std::pair<int, std::string>>> changers;
+            for (int m : mods) {
+                std::vector<uint8_t> data;
+                std::vector<TableCell> cells;
+                std::string error;
+                if (!read_mod_file(list->mods[static_cast<size_t>(m)], sources[path][m], data) ||
+                    !changed_cells(game, name, data, cells, error))
+                    continue;
+                for (const TableCell &cell : cells)
+                    changers[{cell.id, cell.column}].push_back({m, cell.value});
+            }
+            for (const auto &cell : changers) {
+                const auto &by = cell.second;
+                for (size_t k = 0; k + 1 < by.size(); k++) {
+                    /* Without the game's values, two mods that give a cell the same value agree. */
+                    if (!game.known && by[k].second == by.back().second)
+                        continue;
+                    report(ZMOD_CONFLICT_TABLE, path, by.back().first, by[k].first, cell.first.first.c_str(),
+                           cell.first.second.c_str());
+                }
+            }
+            continue;
+        }
         if (zmod_is_text_table(path.c_str())) {
             /* A table conflicts by its rows: each id that two mods change. */
             if (mods.size() < 2)
@@ -848,7 +989,7 @@ bool view_has(ZfsSystem *view, const std::string &path) {
 /* What a file of a mod is to the layer. */
 /* A picture of a twin (<path>.edit\NN.png) and a movie's form (<path>.edit\movie.mkv) are read by the
  * game while it runs, by their paths: the layer holds nothing for them. */
-enum class Role { Whole, Member, Form, Image, Movie, Text, Glyphs };
+enum class Role { Whole, Member, Form, Image, Movie, Text, Glyphs, Table };
 
 struct Classified {
     Role role = Role::Whole;
@@ -943,12 +1084,15 @@ int plan_layer(const ZmodLayerJob &job, ZfsSystem *view, LayerPlan &plan) {
             Classified c;
             if (zmod_is_text_table(f.path.c_str()))
                 c.role = Role::Text;
+            else if (zmod_is_data_table(f.path.c_str()))
+                c.role = Role::Table;
             else if (f.path.rfind(ZMOD_GLYPHS_PREFIX, 0) == 0)
                 c.role = Role::Glyphs;
             else
                 c = classify(view, modding, f.path);
             const bool relevant = c.role == Role::Member || (c.role == Role::Form && modding->import_forms) ||
                                   (c.role == Role::Text && modding->text_import) ||
+                                  (c.role == Role::Table && modding->table_import) ||
                                   (c.role == Role::Glyphs && modding->glyph_patch) ||
                                   (c.role == Role::Whole &&
                                    (modding->is_container(f.path.c_str()) || modding->feeds_twins(f.path.c_str())));
@@ -1093,6 +1237,7 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
     std::map<std::string, std::map<int, Replacement>> members;
     std::map<std::string, std::map<std::string, std::pair<int, std::string>>> forms; /* path: name to mod, file */
     std::vector<std::pair<int, const ModFile *>> texts;                              /* text tables, lowest mod first */
+    std::vector<std::pair<int, const ModFile *>> tables;                             /* data tables, lowest mod first */
     std::map<std::string, std::pair<int, std::string>> glyph_files; /* name below text\glyphs\: mod, file */
     std::set<std::string> changed;
     for (size_t i = 0; i < plan.files.size(); i++) {
@@ -1108,6 +1253,8 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
                 forms[c.target][c.name] = {static_cast<int>(i), f.source};
             } else if (c.role == Role::Text) {
                 texts.push_back({static_cast<int>(i), &f});
+            } else if (c.role == Role::Table) {
+                tables.push_back({static_cast<int>(i), &f});
             } else if (c.role == Role::Glyphs) {
                 glyph_files[f.path.substr(std::strlen(ZMOD_GLYPHS_PREFIX))] = {static_cast<int>(i), f.source};
             } else if (c.role == Role::Whole) {
@@ -1284,6 +1431,116 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
             for (auto &f : results.files) {
                 if (modding->feeds_twins(f.first.c_str()) || modding->is_container(f.first.c_str()))
                     changed.insert(f.first);
+                imported_whole.push_back(std::move(f));
+            }
+        }
+    }
+
+    /* The data tables: the cells of every mod that change a value of the game, the highest mod's
+     * for each table, id and column, rewrite the game's files through the game's hook. The game's
+     * values are those of the files below the layer, the mods' whole files included. */
+    if (!tables.empty() && modding->table_import) {
+        GameTables game;
+        std::string game_error;
+        read_game_tables(view, modding, game, game_error);
+        if (!game.known)
+            note("the game's data tables cannot be read" + (game_error.empty() ? std::string() : ": " + game_error) +
+                 "; every cell of the mods' tables is taken as a change");
+        struct Origin {
+            std::string place;
+            int line;
+        };
+        struct Merged {
+            std::string value;
+            Origin origin;
+        };
+        std::map<std::string, std::map<std::pair<std::string, std::string>, Merged>> cells; /* table, (id, column) */
+        for (const auto &t : tables) {
+            if (stopped())
+                return Z_ERROR_BUSY;
+            const ModFile &f = *t.second;
+            std::vector<uint8_t> data;
+            const std::string place = job.mods->mods[static_cast<size_t>(t.first)].manifest.id + std::string(": ") +
+                                      (f.place.empty() ? f.path : f.place);
+            if (!read_mod_file(job.mods->mods[static_cast<size_t>(t.first)], f.source, data)) {
+                note(place + " is left out: it cannot be read");
+                continue;
+            }
+            const std::string name = table_name(f.path);
+            std::vector<TableCell> changed;
+            std::string error;
+            if (!changed_cells(game, name, data, changed, error)) {
+                note(place + " is left out: " + error);
+                continue;
+            }
+            for (const TableCell &c : changed)
+                cells[name][{c.id, c.column}] = {c.value, {place, c.line}};
+        }
+        std::vector<ZGameTableCell> list;
+        std::vector<const Origin *> origins;
+        for (const auto &table : cells)
+            for (const auto &cell : table.second) {
+                list.push_back({table.first.c_str(), cell.first.first.c_str(), cell.first.second.c_str(),
+                                cell.second.value.c_str()});
+                origins.push_back(&cell.second.origin);
+            }
+        job.cells = list.size();
+        struct Results {
+            std::vector<std::pair<std::string, std::vector<uint8_t>>> files;
+            std::vector<std::string> problems;
+            const std::vector<const Origin *> *origins;
+            const std::vector<ZGameTableCell> *list;
+        } results;
+        results.origins = &origins;
+        results.list = &list;
+        char error[1024] = "";
+        progress("tables", "", 0, list.size());
+        const int r =
+            list.empty()
+                ? Z_OK
+                : modding->table_import(
+                      view, list.data(), static_cast<int>(list.size()),
+                      [](void *user, const char *key, const void *data, size_t size) {
+                          const uint8_t *p = static_cast<const uint8_t *>(data);
+                          static_cast<Results *>(user)->files.push_back({key, std::vector<uint8_t>(p, p + size)});
+                      },
+                      [](void *user, int cell, const char *text) {
+                          Results &results = *static_cast<Results *>(user);
+                          if (cell < 0 || static_cast<size_t>(cell) >= results.origins->size())
+                              return;
+                          const Origin &o = *(*results.origins)[static_cast<size_t>(cell)];
+                          const ZGameTableCell &c = (*results.list)[static_cast<size_t>(cell)];
+                          results.problems.push_back(o.place + " line " + std::to_string(o.line) + ", id " + c.id +
+                                                     ", column " + c.column + " is left out: " + text);
+                      },
+                      &results, error, sizeof(error));
+        for (const std::string &p : results.problems)
+            note(p);
+        if (r != Z_OK) {
+            note(std::string("the data tables of the mods are left out: ") + error);
+        } else {
+            job.table_files = results.files.size();
+            for (auto &f : results.files) {
+                std::string container;
+                int member = -1;
+                if (member_of(f.first, modding, container, member)) {
+                    auto &slot = members[container][member];
+                    slot = Replacement();
+                    slot.mod = static_cast<int>(job.mods->mods.size());
+                    slot.imported = true;
+                    slot.bytes = std::move(f.second);
+                    continue;
+                }
+                if (modding->feeds_twins(f.first.c_str()) || modding->is_container(f.first.c_str()))
+                    changed.insert(f.first);
+                auto same = std::find_if(imported_whole.begin(), imported_whole.end(),
+                                         [&](const auto &e) { return e.first == f.first; });
+                if (same != imported_whole.end()) {
+                    note(f.first + " is written by the data tables over what the forms or the text tables of the "
+                                   "mods made of it");
+                    same->second = std::move(f.second);
+                    continue;
+                }
                 imported_whole.push_back(std::move(f));
             }
         }
@@ -1611,11 +1868,13 @@ int zmod_layer_prepare(ZmodLayerJob *job) {
     job->built = true;
     zlog_write(log_channel(), ZLOG_INFO,
                "the generated layer %s was built in %.2f s: %llu containers recomposed, %llu twins and %llu twin "
-               "paths, %llu rows of text tables rewriting %llu files, %llu glyph patches",
+               "paths, %llu rows of text tables rewriting %llu files, %llu glyph patches, %llu cells of data tables "
+               "rewriting %llu files",
                path.c_str(), job->seconds, static_cast<unsigned long long>(job->containers),
                static_cast<unsigned long long>(job->twins), static_cast<unsigned long long>(job->paths),
                static_cast<unsigned long long>(job->texts), static_cast<unsigned long long>(job->text_files),
-               static_cast<unsigned long long>(job->glyph_patches));
+               static_cast<unsigned long long>(job->glyph_patches), static_cast<unsigned long long>(job->cells),
+               static_cast<unsigned long long>(job->table_files));
     keep_newest(folder, path, keep);
     return Z_OK;
 }

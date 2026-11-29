@@ -908,6 +908,8 @@ void draw_mod_text(const ZmodInfo &mod, bool usable) {
 std::string mods_conflict_text(const ModsConflictRow &c) {
     if (c.kind == ZMOD_CONFLICT_TEXT)
         return ui_format("launcher.mods.conflict.text", {c.id, c.path, c.winner, c.loser});
+    if (c.kind == ZMOD_CONFLICT_TABLE)
+        return ui_format("launcher.mods.conflict.table", {c.column, c.id, c.path, c.winner, c.loser});
     const char *key = c.kind == ZMOD_CONFLICT_MEMBER           ? "launcher.mods.conflict.member"
                       : c.kind == ZMOD_CONFLICT_IMAGE          ? "launcher.mods.conflict.image"
                       : c.kind == ZMOD_CONFLICT_FILE_AND_MEMBER ? "launcher.mods.conflict.file_and_member"
@@ -934,7 +936,8 @@ void draw_mods_game(Launcher *l, size_t index) {
     std::vector<std::string> ids = mods_split_ids(zcfg_get_string(option));
     const std::string enabled_text = mods_join_ids(ids);
     if (g.conflicts_stale || g.conflicts_for != enabled_text) {
-        g.conflicts = mods_conflict_rows(game->modding, g.found, ids);
+        const std::string pack = l->args.pack.empty() ? app_pack_path(game) : l->args.pack;
+        g.conflicts = mods_conflict_rows(game, pack, g.found, ids);
         g.conflicts_for = enabled_text;
         g.conflicts_stale = false;
     }

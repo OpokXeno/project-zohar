@@ -454,4 +454,6 @@ extern "C" const ZGameModding x1_game_modding = {
     x1::text_export,
     x1::text_import,
     x1::hook_glyph_patch,
+    nullptr,
+    nullptr,
 };

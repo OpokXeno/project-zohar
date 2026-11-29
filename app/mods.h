@@ -52,12 +52,15 @@ struct ModsFound {
 struct ModsConflictRow {
     int kind = 0;              /* ZMOD_CONFLICT_ */
     std::string path;          /* as a mod folder holds it: textures/data/x.xtx/02.png */
-    std::string id;            /* the row of a text table (ZMOD_CONFLICT_TEXT), empty for the others */
+    std::string id;            /* the row of a text or data table (ZMOD_CONFLICT_TEXT, _TABLE), empty for the others */
+    std::string column;        /* the column of a data table's cell (ZMOD_CONFLICT_TABLE), empty for the others */
     std::string winner, loser; /* names, the id when a mod has none */
 };
-/* The conflicts of the mods that the ids enable, as the session would report them. */
-std::vector<ModsConflictRow> mods_conflict_rows(const ZGameModding *modding, const ModsFound &found,
-                                                const std::vector<std::string> &ids);
+/* The conflicts of the mods that the ids enable, as the session would report them. main_pack is the
+ * game's main pack (the disc packs beside it), whose data tables tell which cells of the mods'
+ * tables change a value; empty when the game has no data yet. */
+std::vector<ModsConflictRow> mods_conflict_rows(const ZGameModule *game, const std::string &main_pack,
+                                                const ModsFound &found, const std::vector<std::string> &ids);
 
 /* Where the user keeps a game's mods: mods/<id>/ in the user folder. */
 std::string mods_folder(const ZGameModule *game);
@@ -70,7 +73,7 @@ std::string mods_cache_folder(const ZGameModule *game);
 ZmodList *mods_active(const ZGameModule *game, const char *active, const std::vector<std::string> &command_line,
                       int log_channel);
 /* Logs the conflicts of the mods, one warning each. */
-void mods_log_conflicts(const ZGameModule *game, const ZmodList *mods, int log_channel);
+void mods_log_conflicts(const ZGameModule *game, const ZmodList *mods, ZfsSystem *files, int log_channel);
 
 /* Finds or builds the generated layer of the mods (zmod_layer_prepare) for the game's main pack.
  * progress and stop may be empty. */

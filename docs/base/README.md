@@ -99,6 +99,7 @@ A game module is a set of libraries, one per unit of the game (the main program,
 | [The game module interface](game-module.md) | `zgame`: the descriptor, the run arguments and a session from the game's side |
 | [Script bytecode and script inspection](bytecode.md) | `zbc`, `zscript_inspect`: decoding the games' script bytecode and looking into running scripts |
 | [Text tables](text-forms.md) | The text of the games as CSV tables that a mod edits: the columns, the tags of the fonts' control codes, the checks of an import, glyph patches and the generated layer |
+| [Data tables](table-forms.md) | The records of the games' data files as CSV tables that a mod edits: the values of the cells, what an import checks, the merge cell by cell and the conflicts |
 | [Input](input.md) | `zi`: devices, bindings, the console pad, recording and replay |
 | [Audio](audio.md) | `za`: the voice model of the console's sound chip, mixing, reverb and output |
 | [Movies](video.md) | `zv`: movie streams, decoding and timing |

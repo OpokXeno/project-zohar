@@ -40,6 +40,9 @@ ZOHAR_EXTERN_C_BEGIN
  *   text/<name>                                 "text\<name>": the text of the games, a namespace of
  *                                               its own beside the game paths (no game has a top
  *                                               folder text), named as the text is, not by a file
+ *   tables/<name>                               "tables\<name>": the data tables of the games (items,
+ *                                               characters, enemies...), a namespace of its own as
+ *                                               text/ is
  *   files/twin/<path>                           "twin:<path>", a twin path entry
  *   files/<game path>                           "<game path>": a whole file, a member "<file>#<n>", a
  *                                               twin by its content key, and a form whose name
@@ -60,11 +63,14 @@ enum {
     ZMOD_KIND_TEXT,
     ZMOD_KIND_MOVIES,
     ZMOD_KIND_FILES,
+    ZMOD_KIND_TABLES,
     ZMOD_KIND_COUNT
 };
 
 /* The key of the text of the games: "text\<name>". */
 #define ZMOD_TEXT_PREFIX "text\\"
+/* The key of the data tables of the games: "tables\<name>". */
+#define ZMOD_TABLES_PREFIX "tables\\"
 
 /* The folder of a kind ("textures"), null for ZMOD_KIND_NONE and an unknown kind. */
 const char *zmod_kind_folder(int kind);
@@ -118,6 +124,34 @@ int zmod_text_parse(const void *data, size_t size, void (*row)(void *user, const
  * mark that spreadsheet programs need to read the file as UTF-8), each field quoted when it holds a
  * comma, a quote, a line break or a space at an end, ended by CRLF. out receives the bytes. */
 void zmod_text_format(const ZmodTextRow *row, void (*out)(void *user, const char *data, size_t size), void *user);
+
+/* ---- Data tables ----
+ *
+ * The records of a game's data files lie in a mod as tables: CSV files below tables/ (keys
+ * "tables\<name>.csv"), UTF-8, RFC 4180, a row per record and a column per field, the first column
+ * "id". A mod's table may hold only some of the rows and only some of the columns (id always): a
+ * cell that equals the game's value changes nothing, so the cells of several mods merge, the
+ * higher mod's cell winning on the same id and column. The game's hooks give the tables and take
+ * the changed cells (ZGameModding.table_export, table_import); docs/base/table-forms.md describes
+ * the form. */
+
+/* Whether a key is a data table (tables\...\<name>.csv). */
+bool zmod_is_data_table(const char *key);
+/* Reads a data table: header is called once with the names of the columns, row once for each row
+ * after it, with its cells (as many as the columns) and the line it starts on, the strings valid
+ * during the call. A byte order mark at the start is skipped, records may end with CRLF or LF, a
+ * line break inside a quoted field is read as LF, and an empty line is no row. Returns the number
+ * of rows, or Z_ERROR_FORMAT with the line and the reason in error (not UTF-8, a first column that
+ * is not id, a column name empty or repeated, a row with another number of cells than the header,
+ * a quote not closed, an id empty or repeated). Either callback may be null. */
+int zmod_table_parse(const void *data, size_t size, void (*header)(void *user, const char *const *names, int count),
+                     void (*row)(void *user, const char *const *cells, int count, int line), void *user, char *error,
+                     size_t error_size);
+/* Writes one record of a data table, each cell quoted when it holds a comma, a quote, a line break
+ * or a space at an end, ended by CRLF; the header (header true) is preceded by the UTF-8 byte order
+ * mark, as for text tables. out receives the bytes. */
+void zmod_table_format(const char *const *cells, int count, bool header,
+                       void (*out)(void *user, const char *data, size_t size), void *user);
 
 /* ---- A mod and its manifest ---- */
 
@@ -198,14 +232,16 @@ enum {
     ZMOD_CONFLICT_MEMBER = 1,          /* two mods replace the same member of a container */
     ZMOD_CONFLICT_IMAGE = 2,           /* two mods replace the same picture of a twin (<path>\NN.png) */
     ZMOD_CONFLICT_FILE_AND_MEMBER = 3, /* one mod holds a whole container, another a member of it */
-    ZMOD_CONFLICT_TEXT = 4             /* two mods change the same row of a text table */
+    ZMOD_CONFLICT_TEXT = 4,            /* two mods change the same row of a text table */
+    ZMOD_CONFLICT_TABLE = 5            /* two mods change the same cell of a data table */
 };
 
 typedef struct ZmodConflict {
-    int kind;         /* ZMOD_CONFLICT_ */
-    const char *path; /* the file, the member or the picture in the layout of a mod folder (files/data/x.a#2) */
-    const char *key;  /* its key: the game path, "<container>#<n>", "<path>.edit\NN.png", "text\<file>.csv" */
-    const char *id;   /* of a row of a text table, null for the other kinds */
+    int kind;           /* ZMOD_CONFLICT_ */
+    const char *path;   /* the file, the member or the picture in the layout of a mod folder (files/data/x.a#2) */
+    const char *key;    /* its key: the game path, "<container>#<n>", "<path>.edit\NN.png", "text\<file>.csv" */
+    const char *id;     /* of a row of a text table or a data table, null for the other kinds */
+    const char *column; /* of a cell of a data table, null for the other kinds */
     /* Places in the list: the mod whose file the game sees and the one whose file it hides. For a
      * whole container and a member, the member of a mod above the container's wins, and a container
      * above the member's hides it. */
@@ -215,9 +251,12 @@ typedef struct ZmodConflict {
 /* Calls conflict for each conflict between the valid mods of list, in the order of their keys; the
  * strings of a conflict are valid during the call. The index.txt files, which the program does not
  * read, are none. Text tables are compared by their rows: two mods that change different rows of a
- * table do not conflict, and each row that two change is a conflict of its own.
+ * table do not conflict, and each row that two change is a conflict of its own. Data tables are
+ * compared by their cells in the same way; files, the game's files (null for none), gives the
+ * game's values through modding's table_export, so that a cell equal to the game's is no change.
+ * Without them a cell is a conflict when two mods give it different values.
  * modding (null for none) says which paths are containers. Returns the number of conflicts. */
-int zmod_conflicts(const ZmodList *list, const ZGameModding *modding,
+int zmod_conflicts(const ZmodList *list, const ZGameModding *modding, ZfsSystem *files,
                    void (*conflict)(void *user, const ZmodConflict *c), void *user);
 
 /* ---- The generated layer ---- */
@@ -236,15 +275,17 @@ typedef struct ZmodLayerJob {
     void (*note)(void *user, const char *text);
     void *user;
     /* Filled by zmod_layer_prepare. */
-    bool needed;          /* the mods change containers, forms, text or files with twins: the layer is mounted */
-    bool built;           /* built by this call, not found in the cache folder */
-    char path[1024];      /* the layer, when needed */
+    bool needed;     /* the mods change containers, forms, text, tables or files with twins: the layer is mounted */
+    bool built;      /* built by this call, not found in the cache folder */
+    char path[1024]; /* the layer, when needed */
     uint8_t identity[16]; /* what the layer was built from: the mods and the game's packs */
     uint64_t containers;  /* containers recomposed from members */
     uint64_t forms;       /* paths whose editable forms were imported (ZGameModding.import_forms) */
     uint64_t texts;       /* rows of text tables that change a text of the game */
     uint64_t text_files;  /* the files and tables the rows rewrote */
     uint64_t glyph_patches;
+    uint64_t cells;        /* cells of data tables that change a value of the game */
+    uint64_t table_files;  /* the files and members the cells rewrote */
     uint64_t twins, paths; /* twins and twin path entries written */
     double seconds;        /* the time the build took */
     char error[1024];

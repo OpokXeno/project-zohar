@@ -726,6 +726,117 @@ bool parse_table(const std::vector<uint8_t> &data, TableRows &table, std::string
     return true;
 }
 
+/* ---- Data tables ---- */
+
+/* A table of the game's data, as the game's hook gives it. */
+struct GameTableCopy {
+    std::vector<std::string> sources;
+    std::vector<std::string> columns;
+    std::vector<std::vector<std::string>> rows;
+    std::map<std::string, size_t> index; /* row by id */
+};
+
+/* The game's data tables by name. */
+bool export_data_tables(const Context &c, const View &view, std::map<std::string, GameTableCopy> &tables,
+                        std::string &error) {
+    if (!c.modding || !c.modding->table_export)
+        return true;
+    char why[1024] = "";
+    const int count = c.modding->table_export(
+        view.files,
+        [](void *user, const ZGameTable *t) {
+            GameTableCopy &copy = (*static_cast<std::map<std::string, GameTableCopy> *>(user))[t->name];
+            std::string sources = t->source ? t->source : "";
+            for (size_t at = 0; at <= sources.size();) {
+                const size_t semi = std::min(sources.find(';', at), sources.size());
+                if (semi > at)
+                    copy.sources.push_back(sources.substr(at, semi - at));
+                at = semi + 1;
+            }
+            copy.columns.assign(t->columns, t->columns + t->column_count);
+            for (int r = 0; r < t->row_count; r++) {
+                const char *const *cells = t->cells + static_cast<size_t>(r) * static_cast<size_t>(t->column_count);
+                copy.index[cells[0]] = copy.rows.size();
+                copy.rows.emplace_back(cells, cells + t->column_count);
+            }
+        },
+        &tables, why, sizeof(why));
+    if (count < 0) {
+        error = why;
+        return false;
+    }
+    return true;
+}
+
+/* A mod's data table: its columns and its rows with their lines. */
+struct ModTable {
+    std::vector<std::string> columns;
+    std::vector<std::pair<int, std::vector<std::string>>> rows;
+};
+
+bool parse_data_table(const std::vector<uint8_t> &data, ModTable &table, std::string &error) {
+    char why[512] = "";
+    const int r = zmod_table_parse(
+        data.data(), data.size(),
+        [](void *user, const char *const *names, int count) {
+            static_cast<ModTable *>(user)->columns.assign(names, names + count);
+        },
+        [](void *user, const char *const *cells, int count, int line) {
+            static_cast<ModTable *>(user)->rows.push_back({line, std::vector<std::string>(cells, cells + count)});
+        },
+        &table, why, sizeof(why));
+    if (r < 0) {
+        error = why;
+        return false;
+    }
+    return true;
+}
+
+std::string format_data_record(const std::vector<std::string> &cells, bool header) {
+    std::vector<const char *> list;
+    for (const std::string &s : cells)
+        list.push_back(s.c_str());
+    std::string csv;
+    zmod_table_format(list.data(), static_cast<int>(list.size()), header, append_text, &csv);
+    return csv;
+}
+
+/* The name of a data table by its key, "tables\\battle\\items.csv" -> "battle/items.csv". */
+std::string data_table_name(const std::string &key) {
+    std::string name = key.substr(std::strlen(ZMOD_TABLES_PREFIX));
+    std::replace(name.begin(), name.end(), '\\', '/');
+    return name;
+}
+
+/* A cell of a mod's table that differs from the game's (or names a row or column the game does not
+ * have). */
+struct ChangedCell {
+    std::string id, column, value;
+    int line;
+};
+
+std::vector<ChangedCell> changed_data_cells(const GameTableCopy *game, const ModTable &mine) {
+    std::vector<ChangedCell> cells;
+    for (const auto &row : mine.rows) {
+        const std::vector<std::string> *original = nullptr;
+        if (game) {
+            auto at = game->index.find(row.second[0]);
+            if (at != game->index.end())
+                original = &game->rows[at->second];
+        }
+        for (size_t col = 1; col < mine.columns.size(); col++) {
+            if (original) {
+                auto c = std::find(game->columns.begin(), game->columns.end(), mine.columns[col]);
+                if (c != game->columns.end() &&
+                    (*original)[static_cast<size_t>(c - game->columns.begin())] == row.second[col])
+                    continue;
+            }
+            cells.push_back({row.second[0], mine.columns[col], row.second[col], row.first});
+        }
+    }
+    return cells;
+}
+
 /* ---- extract ---- */
 
 /* What an extraction wrote that the files themselves do not show: the containers split and the
@@ -1072,6 +1183,33 @@ int command_extract(const Context &c) {
         counts.written[ZMOD_KIND_TEXT]++;
         counts.bytes += csv.size();
     }
+    /* The data tables: a table for each of the game's, of the files that were chosen. A table already
+     * in the folder is kept as it is, since it may hold edits. */
+    std::map<std::string, GameTableCopy> data_tables;
+    std::string tables_error;
+    if (!export_data_tables(c, view, data_tables, tables_error))
+        counts.notes.push_back(std::string("the data tables cannot be written: ") + tables_error);
+    for (const auto &table : data_tables) {
+        bool wanted = patterns.empty();
+        for (const std::string &source : table.second.sources)
+            wanted = wanted || chosen(patterns, source);
+        if (!wanted)
+            continue;
+        const fs::path target = root / zmod_kind_folder(ZMOD_KIND_TABLES) / fs::path(table.first);
+        if (fs::is_regular_file(target, ec)) {
+            counts.kept[ZMOD_KIND_TABLES]++;
+            continue;
+        }
+        std::string csv = format_data_record(table.second.columns, true);
+        for (const auto &row : table.second.rows)
+            csv += format_data_record(row, false);
+        if (!write_disk(target, csv.data(), csv.size())) {
+            std::fprintf(stderr, "\nzmod: cannot write %s\n", target.string().c_str());
+            return 1;
+        }
+        counts.written[ZMOD_KIND_TABLES]++;
+        counts.bytes += csv.size();
+    }
     progress.show(chosen_paths.size(), chosen_paths.size(), counts.bytes, "", true);
     for (const std::string &note : counts.notes)
         std::printf("note: %s\n", note.c_str());
@@ -1104,7 +1242,7 @@ int command_extract(const Context &c) {
 
 /* ---- What a file of a tree or a mod is ---- */
 
-enum class Kind { Whole, Member, Picture, Form, Index, TwinEntry, TwinData, Text, Unknown };
+enum class Kind { Whole, Member, Picture, Form, Index, TwinEntry, TwinData, Text, Table, Unknown };
 
 struct Item {
     Kind kind = Kind::Unknown;
@@ -1164,6 +1302,8 @@ Item classify(const Context &c, const View &view, const std::string &key) {
         it.kind = Kind::Whole;
     else if (lower_text(key).rfind("text\\", 0) == 0)
         it.kind = Kind::Text;
+    else if (zmod_is_data_table(key.c_str()))
+        it.kind = Kind::Table;
     return it;
 }
 
@@ -1301,6 +1441,8 @@ int command_diff(const Context &c) {
     const std::map<std::string, TreeFile> files = tree_files(tree, left_out);
     uint64_t compared = 0, changed = 0, unchanged_removed = 0;
     std::map<Kind, uint64_t> by_kind;
+    std::map<std::string, GameTableCopy> data_tables;
+    bool data_tables_read = false;
     Progress progress;
     progress.quiet = c.options.quiet;
     size_t k = 0;
@@ -1385,6 +1527,48 @@ int command_diff(const Context &c) {
             }
             differs = true;
             break;
+        case Kind::Table: {
+            /* A data table: only its rows with a cell that is not the game's, so that mods stay small
+             * and combine cell by cell. */
+            if (!data_tables_read) {
+                std::string why;
+                if (!export_data_tables(c, view, data_tables, why))
+                    std::printf("note: the game's data tables cannot be read: %s\n", why.c_str());
+                data_tables_read = true;
+            }
+            ModTable table;
+            std::string why;
+            if (!read_disk(entry.second.disk, mine) || !parse_data_table(mine, table, why)) {
+                std::printf("note: %s is left out: %s\n", place.c_str(), why.c_str());
+                continue;
+            }
+            auto game = data_tables.find(data_table_name(key));
+            const std::vector<ChangedCell> cells =
+                changed_data_cells(game == data_tables.end() ? nullptr : &game->second, table);
+            std::set<std::string> ids;
+            for (const ChangedCell &cell : cells)
+                ids.insert(cell.id);
+            std::string csv = format_data_record(table.columns, true);
+            for (const auto &row : table.rows)
+                if (ids.count(row.second[0]))
+                    csv += format_data_record(row.second, false);
+            compared++;
+            const fs::path target = mod / fs::path(place);
+            if (ids.empty()) {
+                if (fs::is_regular_file(target, ec)) {
+                    fs::remove(target, ec);
+                    unchanged_removed++;
+                }
+                continue;
+            }
+            if (!write_disk(target, csv.data(), csv.size()))
+                return 1;
+            if (!c.options.quiet)
+                std::printf("%s: %zu rows, %zu cells\n", place.c_str(), ids.size(), cells.size());
+            changed++;
+            by_kind[it.kind]++;
+            continue;
+        }
         case Kind::TwinEntry:
         case Kind::TwinData: differs = true; break;
         case Kind::Unknown: left_out.push_back(place); continue;
@@ -1418,12 +1602,12 @@ int command_diff(const Context &c) {
                     place.c_str());
     std::printf(
         "compared %llu files of %s with the game's: %llu changed (%llu whole files, %llu members, %llu "
-        "pictures, %llu other forms, %llu entries and text tables) copied into %s",
+        "pictures, %llu other forms, %llu entries and text tables, %llu data tables) copied into %s",
         static_cast<unsigned long long>(compared), tree.string().c_str(), static_cast<unsigned long long>(changed),
         static_cast<unsigned long long>(by_kind[Kind::Whole]), static_cast<unsigned long long>(by_kind[Kind::Member]),
         static_cast<unsigned long long>(by_kind[Kind::Picture]), static_cast<unsigned long long>(by_kind[Kind::Form]),
         static_cast<unsigned long long>(by_kind[Kind::TwinEntry] + by_kind[Kind::TwinData] + by_kind[Kind::Text]),
-        mod.string().c_str());
+        static_cast<unsigned long long>(by_kind[Kind::Table]), mod.string().c_str());
     if (unchanged_removed)
         std::printf("; %llu files of the mod that are the game's again removed",
                     static_cast<unsigned long long>(unchanged_removed));
@@ -1458,6 +1642,7 @@ const char *conflict_kind(int kind) {
     case ZMOD_CONFLICT_MEMBER: return "the same member";
     case ZMOD_CONFLICT_IMAGE: return "the same picture";
     case ZMOD_CONFLICT_TEXT: return "the same row";
+    case ZMOD_CONFLICT_TABLE: return "the same cell";
     default: return "a whole container and a member of it";
     }
 }
@@ -1498,6 +1683,13 @@ int command_check(const Context &c) {
         int line;
     };
     std::vector<CheckedRow> text_rows;
+    struct CheckedCell {
+        std::string table, id, column, value, place;
+        int line;
+    };
+    std::vector<CheckedCell> table_cells;
+    std::map<std::string, GameTableCopy> data_tables;
+    bool data_tables_read = false;
     std::vector<ModEntry> glyph_patches;
     std::map<Kind, uint64_t> by_kind;
     for (const auto &f : files) {
@@ -1582,6 +1774,32 @@ int command_check(const Context &c) {
             }
             break;
         }
+        case Kind::Table: {
+            if (!data_tables_read) {
+                std::string why;
+                if (!export_data_tables(c, view, data_tables, why))
+                    errors.push_back("the game's data tables cannot be read: " + why);
+                data_tables_read = true;
+            }
+            ModTable table;
+            std::string why;
+            if (!read_mod_entry(info, f.key, f.place, data) || !parse_data_table(data, table, why)) {
+                errors.push_back(f.place + ": " + (why.empty() ? std::string("it cannot be read") : why));
+                break;
+            }
+            const std::string name = data_table_name(f.key);
+            auto game = data_tables.find(name);
+            if (game == data_tables.end() && data_tables_read) {
+                errors.push_back(f.place + ": the game has no data table " + name);
+                break;
+            }
+            const std::vector<ChangedCell> changed = changed_data_cells(&game->second, table);
+            for (const ChangedCell &cell : changed)
+                table_cells.push_back({name, cell.id, cell.column, cell.value, f.place, cell.line});
+            notes.push_back(f.place + ": a data table, " + std::to_string(changed.size()) + " cells of its " +
+                            std::to_string(table.rows.size()) + " rows change a value");
+            break;
+        }
         case Kind::Unknown:
             errors.push_back(f.place + ": not a file of the game, a member of a container or a form of either");
             break;
@@ -1636,6 +1854,34 @@ int command_check(const Context &c) {
                 errors.push_back(std::string("the text tables cannot be checked: ") + why);
         }
     }
+    /* The cells that change a value, through the game's own import: a cell it refuses is an error
+     * with its table, line, id and column. */
+    if (!table_cells.empty()) {
+        if (!c.modding || !c.modding->table_import) {
+            errors.push_back("the game takes no data tables");
+        } else {
+            std::vector<ZGameTableCell> list;
+            for (const CheckedCell &cell : table_cells)
+                list.push_back({cell.table.c_str(), cell.id.c_str(), cell.column.c_str(), cell.value.c_str()});
+            struct Found {
+                const std::vector<CheckedCell> *cells;
+                std::vector<std::string> *errors;
+            } found = {&table_cells, &errors};
+            char why[1024] = "";
+            const int result = c.modding->table_import(
+                view.files, list.data(), static_cast<int>(list.size()),
+                [](void *, const char *, const void *, size_t) {},
+                [](void *user, int cell, const char *text) {
+                    Found &f = *static_cast<Found *>(user);
+                    const CheckedCell &k = (*f.cells)[static_cast<size_t>(cell)];
+                    f.errors->push_back(k.place + " line " + std::to_string(k.line) + " (" + k.id + ", " + k.column +
+                                        "): " + text);
+                },
+                &found, why, sizeof(why));
+            if (result != Z_OK)
+                errors.push_back(std::string("the data tables cannot be checked: ") + why);
+        }
+    }
     for (const ModEntry &g : glyph_patches) {
         if (!c.modding || !c.modding->glyph_patch) {
             errors.push_back(g.place + ": the game takes no glyph patches");
@@ -1657,12 +1903,12 @@ int command_check(const Context &c) {
     std::printf(
         "%zu files: %llu not in the layout, %llu whole files, %llu members, %llu pictures, %llu other forms, %llu twin "
         "entries, "
-        "%llu text files\n",
+        "%llu text files, %llu data tables\n",
         files.size(), static_cast<unsigned long long>(by_kind[Kind::Unknown]),
         static_cast<unsigned long long>(by_kind[Kind::Whole]), static_cast<unsigned long long>(by_kind[Kind::Member]),
         static_cast<unsigned long long>(by_kind[Kind::Picture]), static_cast<unsigned long long>(by_kind[Kind::Form]),
         static_cast<unsigned long long>(by_kind[Kind::TwinEntry] + by_kind[Kind::TwinData]),
-        static_cast<unsigned long long>(by_kind[Kind::Text]));
+        static_cast<unsigned long long>(by_kind[Kind::Text]), static_cast<unsigned long long>(by_kind[Kind::Table]));
     for (const std::string &n : notes)
         std::printf("note: %s\n", n.c_str());
     for (const std::string &e : errors)
@@ -1693,15 +1939,16 @@ int command_check(const Context &c) {
         int count;
     } found = {list, mine, 0};
     zmod_conflicts(
-        list, c.modding,
+        list, c.modding, view.files,
         [](void *user, const ZmodConflict *conflict) {
             Found &f = *static_cast<Found *>(user);
             if (conflict->winner != f.mine && conflict->loser != f.mine)
                 return;
             const ZmodInfo *other =
                 zmod_list_at(f.list, conflict->winner == f.mine ? conflict->loser : conflict->winner);
-            std::printf("conflict: %s%s%s: %s as the mod %s; %s\n", conflict->path, conflict->id ? " row " : "",
-                        conflict->id ? conflict->id : "", conflict_kind(conflict->kind), other->manifest.id,
+            std::printf("conflict: %s%s%s%s%s: %s as the mod %s; %s\n", conflict->path, conflict->id ? " row " : "",
+                        conflict->id ? conflict->id : "", conflict->column ? " column " : "",
+                        conflict->column ? conflict->column : "", conflict_kind(conflict->kind), other->manifest.id,
                         conflict->winner == f.mine ? "this mod's is used" : "the other mod's is used");
             f.count++;
         },
@@ -1912,14 +2159,15 @@ const char kUsage[] =
     "  extract <folder> [pattern...]  write what can be edited of the game's files, one folder per kind with\n"
     "                                 the game path inside: textures/<path>/NN.png (with index.txt),\n"
     "                                 models/<path>/model.gltf, sounds/<path>/NN.wav, movies/<path>/movie.mkv,\n"
-    "                                 and the game's text as tables: text/scenes/<scene>.csv, text/<group>.csv.\n"
+    "                                 the game's text as tables: text/scenes/<scene>.csv, text/<group>.csv,\n"
+    "                                 and the records of its data files as tables: tables/<table>.csv.\n"
     "                                 A pattern chooses game paths: data/chara/*, **.xtx; * stays inside one\n"
     "                                 folder, ** does not. Files already there with the same bytes are kept,\n"
-    "                                 so a stopped run goes on.\n"
+    "                                 so a stopped run goes on; a data table already there is kept.\n"
     "  diff <edited folder> <mod>     copy what differs from the game into the mod folder at the same places:\n"
-    "                                 single pictures, forms, whole files, members and the rows of text tables\n"
-    "                                 whose text is not their original; mod.toml is written when the folder\n"
-    "                                 has none\n"
+    "                                 single pictures, forms, whole files, members, the rows of text tables\n"
+    "                                 whose text is not their original and the rows of data tables with a\n"
+    "                                 cell that is not the game's; mod.toml is written when the folder has none\n"
     "  check <mod>                    validate a mod folder or pack and print its conflicts with the active mods\n"
     "  new <id> [folder]              a mod folder with its mod.toml, in the game's mods folder by default\n"
     "  pack <mod folder> [out.zpk]    the mod as one pack, mod.toml included (<id>.zpk beside the folder)\n"

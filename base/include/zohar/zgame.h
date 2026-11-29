@@ -160,6 +160,33 @@ typedef struct ZGameTextRow {
     const char *source;
 } ZGameTextRow;
 
+/* A table of a game's data, as ZGameModding.table_export gives it (docs/base/table-forms.md): the
+ * records of a data file the game reads for its rules and content, a row per record and a column
+ * per field. */
+typedef struct ZGameTable {
+    /* The table below tables/ of a mod, '/' between folders: "items.csv", "battle/enemies.csv". */
+    const char *name;
+    /* The game paths the records lie in, ';' between paths when there are several: what an
+     * extraction of chosen paths compares. */
+    const char *source;
+    /* The names of the columns; the first is "id", which names a record, unique in the table and
+     * the same for the same record of every version of the data. */
+    const char *const *columns;
+    int column_count;
+    /* The cells, row by row: row_count * column_count strings, UTF-8, the game's text by the
+     * game's font encoding with its control codes as tags (zgc_game_text.h). */
+    const char *const *cells;
+    int row_count;
+} ZGameTable;
+
+/* One cell a mod changes: the value of a column of a record. */
+typedef struct ZGameTableCell {
+    const char *table; /* as ZGameTable.name */
+    const char *id;
+    const char *column;
+    const char *value;
+} ZGameTableCell;
+
 typedef struct ZGameTwinJob {
     /* The game's files as the mods make them: the game's packs (every disc visible), the mods
      * above them and the recomposed containers above those, without the twins of the mods. Read
@@ -277,6 +304,30 @@ typedef struct ZGameModding {
     int (*glyph_patch)(ZfsSystem *files, const char *patch_path,
                        void (*file)(void *user, const char *key, const void *data, size_t size),
                        void (*note)(void *user, const char *text), void *user, char *error, size_t error_size);
+    /* ---- Data tables ----
+     *
+     * The records of the data files the game reads for its rules and content (items, characters,
+     * enemies, techniques, shops...), as tables (ZGameTable). A mod holds the tables it edits at
+     * tables/<name> (the keys "tables\<name>"), with only the rows it changes; the generated layer
+     * compares each cell with the game's and gives the cells that change a value, the highest mod's
+     * for each cell, to table_import. Both may be null for a game without data tables. */
+
+    /* Gives every table of the game's data, the files as files gives them (the mods mounted in it
+     * included). table is called once per table, its strings valid during the call. Returns the
+     * number of tables, or a negative ZError with the reason in error. */
+    int (*table_export)(ZfsSystem *files, void (*table)(void *user, const ZGameTable *table), void *user, char *error,
+                        size_t error_size);
+    /* Writes the game's files with the values of cells in place of theirs. file is called once for
+     * each game file (or container member, "<container>#<n>") the cells rewrite, with its whole new
+     * bytes. A cell the game refuses (a table, id or column the game does not have, a value that is
+     * no value of the field's type, outside the range the game's code relies on, an id that names
+     * no record, a text longer than its room) is left out and named by problem with its index in
+     * cells and the reason; the other cells still apply. Returns Z_OK, or a ZError with the reason
+     * in error when the files cannot be read. Called on the thread of the layer's build. */
+    int (*table_import)(ZfsSystem *files, const ZGameTableCell *cells, int count,
+                        void (*file)(void *user, const char *key, const void *data, size_t size),
+                        void (*problem)(void *user, int cell, const char *text), void *user, char *error,
+                        size_t error_size);
 } ZGameModding;
 
 typedef struct ZGameRunArgs {

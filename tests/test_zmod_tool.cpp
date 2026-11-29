@@ -199,6 +199,57 @@ int t_glyph_patch(ZfsSystem *files, const char *patch_path, void (*file)(void *,
     return Z_OK;
 }
 
+/* The data table of this game: data\stats.bin holds records of two bytes, hp and price, in the
+ * table stats.csv with ids from 1. */
+int t_table_export(ZfsSystem *files, void (*table)(void *, const ZGameTable *), void *user, char *error,
+                   size_t error_size) {
+    (void)error;
+    (void)error_size;
+    const std::string bytes = read_entry(files, "data\\stats.bin");
+    std::vector<std::string> cells;
+    for (size_t r = 0; r + 1 < bytes.size(); r += 2) {
+        cells.push_back(std::to_string(r / 2 + 1));
+        cells.push_back(std::to_string(static_cast<uint8_t>(bytes[r])));
+        cells.push_back(std::to_string(static_cast<uint8_t>(bytes[r + 1])));
+    }
+    std::vector<const char *> list;
+    for (const std::string &c : cells)
+        list.push_back(c.c_str());
+    const char *columns[] = {"id", "hp", "price"};
+    ZGameTable t = {"stats.csv", "data\\stats.bin", columns, 3, list.data(), static_cast<int>(cells.size() / 3)};
+    table(user, &t);
+    return 1;
+}
+
+int t_table_import(ZfsSystem *files, const ZGameTableCell *cells, int count,
+                   void (*file)(void *, const char *, const void *, size_t), void (*problem)(void *, int, const char *),
+                   void *user, char *error, size_t error_size) {
+    (void)error;
+    (void)error_size;
+    std::string bytes = read_entry(files, "data\\stats.bin");
+    bool changed = false;
+    for (int i = 0; i < count; i++) {
+        const size_t row = std::strtoul(cells[i].id, nullptr, 10);
+        const int column = std::strcmp(cells[i].column, "hp") == 0      ? 0
+                           : std::strcmp(cells[i].column, "price") == 0 ? 1
+                                                                        : -1;
+        const long value = std::strtol(cells[i].value, nullptr, 10);
+        if (std::strcmp(cells[i].table, "stats.csv") != 0 || row < 1 || row * 2 > bytes.size() || column < 0) {
+            problem(user, i, "no such cell");
+            continue;
+        }
+        if (value < 0 || value > 255) {
+            problem(user, i, "outside 0 to 255");
+            continue;
+        }
+        bytes[(row - 1) * 2 + static_cast<size_t>(column)] = static_cast<char>(value);
+        changed = true;
+    }
+    if (changed)
+        file(user, "data\\stats.bin", bytes.data(), bytes.size());
+    return Z_OK;
+}
+
 const ZGameModding kModding = {3,
                                t_is_container,
                                t_split,
@@ -209,7 +260,9 @@ const ZGameModding kModding = {3,
                                t_import_forms,
                                t_text_export,
                                t_text_import,
-                               t_glyph_patch};
+                               t_glyph_patch,
+                               t_table_export,
+                               t_table_import};
 
 const ZGameDiscSpec kDiscs[] = {{"disc 1", "BOOT", "TEST-00001", 59940, nullptr}};
 
@@ -303,7 +356,8 @@ int main(int argc, char **argv) {
                {"data\\pic.xtx", pic},
                {"data\\plain.txt", "some words"},
                {"data\\script.bin", "first line\nsecond line\n"},
-               {"data\\font.bin", "the font"}});
+               {"data\\font.bin", "the font"},
+               {"data\\stats.bin", std::string("\x0a\x14\x1e\x28\x32\x3c", 6)}});
     make_pack(packs / "render.zpk", ZPK_KIND_RENDER,
               {{hex, make_twin(key, 2)}, {"twin:data\\pic.xtx", std::string(reinterpret_cast<char *>(key), 16)}});
     const std::vector<std::string> common = {"--data-dir", (root / "user").string(), "--pack",
@@ -511,7 +565,7 @@ int main(int argc, char **argv) {
             int winner = -1;
         } found;
         ZTEST_CHECK_EQ(zmod_conflicts(
-                           list, &kModding,
+                           list, &kModding, nullptr,
                            [](void *user, const ZmodConflict *c) {
                                Found &f = *static_cast<Found *>(user);
                                f.text += c->kind == ZMOD_CONFLICT_TEXT;
@@ -541,6 +595,78 @@ int main(int argc, char **argv) {
         CHECK_TEXT(read_entry(files, "data\\script.bin"), "FIRST\nSECOND\n");
         CHECK_TEXT(read_entry(files, "data\\font.bin"), "the new font");
         CHECK_TEXT(read_entry(files, "twin:data\\font.bin"), "0123456789abcdef");
+        zfs_destroy(files);
+        zmod_list_destroy(list);
+    }
+
+    /* data tables: the extraction wrote the game's records; a cell edited in the tree puts its row
+     * into the mod; the import refuses a value out of range and a row the game does not have */
+    const fs::path stats = tree / "tables" / "stats.csv";
+    CHECK_TEXT(read_text(stats), "\xEF\xBB\xBF"
+                                 "id,hp,price\r\n1,10,20\r\n2,30,40\r\n3,50,60\r\n");
+    write_text(stats, "id,hp,price\r\n1,10,20\r\n2,30,99\r\n3,50,60\r\n");
+    ZTEST_CHECK_EQ(run({"extract", tree.string()}, common), 0); /* a table already there is kept */
+    ZTEST_CHECK(read_text(stats).find("2,30,99") != std::string::npos);
+    const fs::path cells_mod = root / "cells";
+    ZTEST_CHECK_EQ(run({"diff", tree.string(), cells_mod.string(), "--id", "cells"}, common), 0);
+    CHECK_TEXT(read_text(cells_mod / "tables" / "stats.csv"), "\xEF\xBB\xBF"
+                                                              "id,hp,price\r\n2,30,99\r\n");
+    ZTEST_CHECK_EQ(run({"check", cells_mod.string()}, common), 0);
+    {
+        const fs::path refused = root / "refused-cells";
+        fs::copy(cells_mod, refused, fs::copy_options::recursive, ec);
+        write_text(refused / "tables" / "stats.csv", "id,price\r\n2,300\r\n9,1\r\n");
+        ZTEST_CHECK_EQ(run({"check", refused.string()}, common), 1);
+        write_text(refused / "tables" / "stats.csv", "hp,price\r\n2,3\r\n"); /* no id column */
+        ZTEST_CHECK_EQ(run({"check", refused.string()}, common), 1);
+    }
+    /* two mods: the cells merge in one layer, a cell equal to the game's changes nothing, and the
+     * cell both change is the one conflict, the higher mod's winning */
+    const fs::path upper = root / "upper";
+    write_text(upper / "mod.toml", "id = \"upper\"\nname = \"Upper\"\nversion = \"1\"\ngame = \"t1\"\n");
+    write_text(upper / "tables" / "stats.csv", "id,hp,price\r\n1,10,21\r\n2,30,77\r\n");
+    write_text(cells_mod / "tables" / "stats.csv", "id,hp,price\r\n1,11,20\r\n2,30,99\r\n");
+    {
+        ZmodList *list = zmod_list_create();
+        zmod_list_add(list, cells_mod.string().c_str(), "t1");
+        zmod_list_add(list, upper.string().c_str(), "t1");
+        const std::string main_pack = (packs / "main.zpk").string(), cache = (root / "cache").string();
+        ZfsSystem *game = zfs_create(1);
+        zfs_mount_pack(game, main_pack.c_str(), 0, nullptr);
+        struct Found {
+            int cells = 0;
+            std::string id, column;
+            int winner = -1;
+        } found, plain;
+        auto collect = [](void *user, const ZmodConflict *c) {
+            Found &f = *static_cast<Found *>(user);
+            f.cells += c->kind == ZMOD_CONFLICT_TABLE;
+            f.id = c->id ? c->id : "";
+            f.column = c->column ? c->column : "";
+            f.winner = c->winner;
+        };
+        ZTEST_CHECK_EQ(zmod_conflicts(list, &kModding, game, collect, &found), 1);
+        ZTEST_CHECK_EQ(found.cells, 1);
+        CHECK_TEXT(found.id, "2");
+        CHECK_TEXT(found.column, "price");
+        ZTEST_CHECK_EQ(found.winner, 1);
+        /* without the game's values, the cells the mods give different values are conflicts */
+        ZTEST_CHECK_EQ(zmod_conflicts(list, &kModding, nullptr, collect, &plain), 3);
+        zfs_destroy(game);
+        ZmodLayerJob job = {};
+        job.game = &kGame;
+        job.mods = list;
+        job.main_pack = main_pack.c_str();
+        job.cache_folder = cache.c_str();
+        ZTEST_CHECK_EQ(zmod_layer_prepare(&job), Z_OK);
+        ZTEST_CHECK(job.needed);
+        ZTEST_CHECK_EQ(job.cells, 3u);
+        ZTEST_CHECK_EQ(job.table_files, 1u);
+        ZfsSystem *files = zfs_create(1);
+        zfs_mount_pack(files, main_pack.c_str(), 0, nullptr);
+        ZTEST_CHECK_EQ(zmod_mount(files, list, zlog_channel("test")), 2);
+        ZTEST_CHECK_EQ(zfs_mount_pack(files, job.path, ZMOD_LAYER_PRIORITY, nullptr), Z_OK);
+        CHECK_TEXT(read_entry(files, "data\\stats.bin"), std::string("\x0b\x15\x1e\x4d\x32\x3c", 6));
         zfs_destroy(files);
         zmod_list_destroy(list);
     }
