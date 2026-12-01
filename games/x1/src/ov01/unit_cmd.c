@@ -8,6 +8,7 @@
 #include "engine/zgs_console_float.h"
 #include "x1_run_report.h"
 #include "x1_original_defect.h"
+#include "x1_options.h"
 #include "zohar/zlog.h"
 #include "main/xgl_thread.h"
 
@@ -1154,6 +1155,8 @@ void x1_unitCmdItemSub(BattleUnit *unit, TgtCmd *buf) {
             out.ichigekiHit = 0;
             neg = -damage;
             damage = (damage < 0) ? neg : damage;
+            damage = x1_difficulty_damage(damage, (unit->work->flags & ACTOR_FLAG_ENEMY) != 0,
+                                          (buf->target->work->flags & ACTOR_FLAG_ENEMY) != 0);
             break;
         case 2:
         case 4:

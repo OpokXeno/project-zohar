@@ -761,6 +761,16 @@ extern void x1_calcStatResetCha(BattleUnit *unit);
 extern void x1_specEscapeProc(void);
 extern int x1_calcDmgItem(BattleUnit *unit, TgtCmd *cmd);
 
+/* The HP an item changes on target. A loss that user, on the other side, causes is the damage of the difficulty
+ * setting (x1_difficulty_damage); a recovery, or any change between allies, is as the item gives it. */
+static int calcItemHp(BattleUnit *user, BattleUnit *target, int delta) {
+    if (delta < 0) {
+        delta = -x1_difficulty_damage(-delta, (user->work->flags & ACTOR_FLAG_ENEMY) != 0,
+                                      (target->work->flags & ACTOR_FLAG_ENEMY) != 0);
+    }
+    return x1_calcHp(target, delta);
+}
+
 /*
  * calcUseItem: applies item itmId's effects to target, the way the item's
  * effect word (+0x0C) selects them, with user as the source for the damage
@@ -781,7 +791,7 @@ int x1_calcUseItem(BattleUnit *user, BattleUnit *target, int itmId) {
     ret = 1;
     /* The effects run in ITEM_EFFECT_* order; the HP and EP entries use calcDmgItem's amount. */
     if (item->effectBits & ITEM_EFFECT_HP_FIRST) {
-        ret = x1_calcHp(target, x1_calcDmgItem(user, &hit));
+        ret = calcItemHp(user, target, x1_calcDmgItem(user, &hit));
     }
     if (item->effectBits & ITEM_EFFECT_EP) {
         x1_calcEp(target, x1_calcDmgItem(user, &hit));
@@ -802,7 +812,7 @@ int x1_calcUseItem(BattleUnit *user, BattleUnit *target, int itmId) {
         }
     }
     if (item->effectBits & ITEM_EFFECT_HP_SECOND) {
-        ret = x1_calcHp(target, x1_calcDmgItem(user, &hit));
+        ret = calcItemHp(user, target, x1_calcDmgItem(user, &hit));
     }
     if (item->effectBits & ITEM_EFFECT_STAT_SET) {
         x1_calcStatSet(target, statGroup[item->power], item->value.s, 0);
@@ -929,11 +939,11 @@ int x1_calcUseItem(BattleUnit *user, BattleUnit *target, int itmId) {
         }
     }
     if (item->effectBits & ITEM_EFFECT_HP_THIRD) {
-        ret = x1_calcHp(target, x1_calcDmgItem(user, &hit));
+        ret = calcItemHp(user, target, x1_calcDmgItem(user, &hit));
     }
     if (item->effectBits & ITEM_EFFECT_POWER_SWITCH) {
         switch (item->power) {
-        case 1: ret = x1_calcHp(target, -x1_calcDmgItem(user, &hit)); break;
+        case 1: ret = calcItemHp(user, target, -x1_calcDmgItem(user, &hit)); break;
         case 2: x1_calcBc(target, 1); break;
         case 3: x1_specEscapeProc(); break;
         case 4:
