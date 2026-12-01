@@ -1607,18 +1607,18 @@ bool bar_entry(const std::string &label, const char *id, bool selected, float he
 void data_folder_choose(Launcher *l, const char *path) {
     if (!path || !*path)
         return;
-    std::filesystem::path folder(path);
+    std::filesystem::path folder = data_folder_path(path);
     while (folder.filename().empty() && folder.has_parent_path() && folder != folder.parent_path())
         folder = folder.parent_path();
     std::error_code ec;
     if (!std::filesystem::is_directory(folder / "data", ec) &&
         (folder.filename() == "data" || folder.parent_path().filename() == "data") && folder.has_parent_path())
         folder = folder.filename() == "data" ? folder.parent_path() : folder.parent_path().parent_path();
-    if (!data_folder_remember(folder.string())) {
+    if (!data_folder_remember(data_folder_string(folder))) {
         zlog_write(l->log, ZLOG_ERROR, "the chosen data folder could not be remembered");
         return;
     }
-    zlog_write(l->log, ZLOG_INFO, "data folder chosen: %s", folder.string().c_str());
+    zlog_write(l->log, ZLOG_INFO, "data folder chosen: %s", data_folder_string(folder).c_str());
     const char *const argv[] = {nullptr};
     ZpProcess *again = zp_spawn_self_start(argv);
     if (!again) {

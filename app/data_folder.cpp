@@ -6,16 +6,26 @@
 #include <fstream>
 #include <system_error>
 
+std::filesystem::path data_folder_path(const std::string &utf8) {
+    return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t *>(utf8.data()), utf8.size()));
+}
+
 namespace {
 
+/* The system's user folder is UTF-8 too: a user name with an accent is part of it. */
 std::filesystem::path pointer_file() {
     char root[1024];
     if (zp_default_root(root, sizeof(root)) != 0)
         return {};
-    return std::filesystem::path(root) / "data-folder.txt";
+    return data_folder_path(root) / "data-folder.txt";
 }
 
 } // namespace
+
+std::string data_folder_string(const std::filesystem::path &path) {
+    const std::u8string utf8 = path.u8string();
+    return std::string(reinterpret_cast<const char *>(utf8.data()), utf8.size());
+}
 
 std::string data_folder_remembered() {
     std::filesystem::path file = pointer_file();
@@ -28,7 +38,7 @@ std::string data_folder_remembered() {
     while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
         line.pop_back();
     std::error_code ec;
-    if (line.empty() || !std::filesystem::is_directory(std::filesystem::path(line), ec))
+    if (line.empty() || !std::filesystem::is_directory(data_folder_path(line), ec))
         return {};
     return line;
 }

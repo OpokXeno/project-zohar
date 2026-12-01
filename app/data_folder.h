@@ -8,7 +8,14 @@
 #ifndef ZOHAR_APP_DATA_FOLDER_H
 #define ZOHAR_APP_DATA_FOLDER_H
 
+#include <filesystem>
 #include <string>
+
+/* Folder names cross the program as UTF-8 (the system folder chooser and zp_set_data_root); std::filesystem::path
+ * reads a narrow string in the system code page on Windows, which turns a name with an accent into another folder.
+ * These two convert at that edge. */
+std::filesystem::path data_folder_path(const std::string &utf8);
+std::string data_folder_string(const std::filesystem::path &path);
 
 /* The remembered folder, or empty when none is set or it no longer exists. */
 std::string data_folder_remembered();
