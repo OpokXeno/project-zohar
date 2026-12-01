@@ -10,7 +10,7 @@
 #ifndef ZOHAR_X1_TEST_DATA_H
 #define ZOHAR_X1_TEST_DATA_H
 
-#include <sys/stat.h>
+#include "ztest_posix.h"
 
 #ifndef ZOHAR_X1_DATA_DIR
 #define ZOHAR_X1_DATA_DIR "out/x1"
@@ -30,8 +30,8 @@
 /* Creates the output folder and the given folder below it. Existing folders are kept. */
 static inline void x1_test_make_output(const char *folder)
 {
-    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
-    mkdir(folder, 0755);
+    ztest_mkdir(ZOHAR_TEST_OUTPUT_DIR);
+    ztest_mkdir(folder);
 }
 
 #endif
