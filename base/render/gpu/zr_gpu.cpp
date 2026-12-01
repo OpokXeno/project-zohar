@@ -1546,7 +1546,28 @@ void on_timing_map(WGPUMapAsyncStatus status, WGPUStringView, void *user, void *
     static_cast<TimingSlot *>(user)->state.store(status == WGPUMapAsyncStatus_Success ? 2 : 3);
 }
 
+/* Wall time of the frame's phases on the calling thread (the optional bench summary, ZOHAR_BENCH=1):
+ * encoding, asking the window for its picture, the queue submit, the present call and the wait
+ * for the device in end_frame. Timed only after zr_gpu_set_phase_timing turned it on; otherwise a
+ * timer reads no clock. */
+std::atomic<bool> g_phase_timing{false};
+std::atomic<uint64_t> g_phase_ns[ZR_GPU_PHASES];
+struct PhaseTimer {
+    int phase;
+    bool on = g_phase_timing.load(std::memory_order_relaxed);
+    std::chrono::steady_clock::time_point t0 =
+        on ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
+    explicit PhaseTimer(int p) : phase(p) {}
+    ~PhaseTimer() {
+        if (!on)
+            return;
+        const auto taken = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0);
+        g_phase_ns[phase].fetch_add(static_cast<uint64_t>(taken.count()), std::memory_order_relaxed);
+    }
+};
+
 void submit(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
+    PhaseTimer timer(ZR_GPU_PHASE_SUBMIT);
     WGPUCommandBuffer buffer = wgpuCommandEncoderFinish(encoder, nullptr);
     d->last_submission = wgpuQueueSubmitForIndex(d->queue, 1, &buffer);
     d->submitted = true;
@@ -2329,6 +2350,7 @@ void end_frame(ZrGpuDevice *d) {
     while (d->frames_in_flight.size() > kFramesInFlight) {
         WGPUSubmissionIndex index = d->frames_in_flight.front();
         d->frames_in_flight.pop_front();
+        PhaseTimer timer(ZR_GPU_PHASE_WAIT);
         wgpuDevicePoll(d->device, true, &index);
     }
 }
@@ -4413,6 +4435,15 @@ void zr_gpu_flush(ZrGpuDevice *d) {
     end_frame(d);
 }
 
+void zr_gpu_set_phase_timing(bool on) {
+    g_phase_timing.store(on, std::memory_order_relaxed);
+}
+
+void zr_gpu_phase_ns(uint64_t out[ZR_GPU_PHASES]) {
+    for (int i = 0; i < ZR_GPU_PHASES; i++)
+        out[i] = g_phase_ns[i].load();
+}
+
 void zr_gpu_last_stats(ZrGpuStats *out) {
     std::lock_guard<std::mutex> lock(last_stats.mutex);
     *out = last_stats.stats;
@@ -4576,9 +4607,15 @@ int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresent
      * the window can wait for the device to give one back, and the encoding then overlaps that
      * wait instead of following it. */
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
-    encode_commands(d, encoder);
+    {
+        PhaseTimer timer(ZR_GPU_PHASE_ENCODE);
+        encode_commands(d, encoder);
+    }
     WGPUSurfaceTexture frame = WGPU_SURFACE_TEXTURE_INIT;
-    wgpuSurfaceGetCurrentTexture(d->surface, &frame);
+    {
+        PhaseTimer timer(ZR_GPU_PHASE_ACQUIRE);
+        wgpuSurfaceGetCurrentTexture(d->surface, &frame);
+    }
     if (frame.status != WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal &&
         frame.status != WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal) {
         /* The surface changed under the device. The frame's work runs, the picture is skipped and
@@ -4597,7 +4634,10 @@ int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresent
     timing_frame_end(d, encoder);
     submit(d, encoder);
     publish_stats(d);
-    wgpuSurfacePresent(d->surface);
+    {
+        PhaseTimer timer(ZR_GPU_PHASE_PRESENT);
+        wgpuSurfacePresent(d->surface);
+    }
     end_frame(d);
     wgpuTextureViewRelease(view);
     wgpuTextureRelease(frame.texture);

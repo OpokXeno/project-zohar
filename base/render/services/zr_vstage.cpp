@@ -5,6 +5,7 @@
 #include "zohar/zlog.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -183,8 +184,16 @@ bool build(Context *c, int variant) {
         operations = zr_gpu_shader_vstage_native;
     const std::string vertices = operations + zr_gpu_shader_vstage_vertices;
     const std::string triangles = operations + zr_gpu_shader_vstage_triangles;
+    const auto t0 = std::chrono::steady_clock::now();
     c->vertex_pass[variant] = zr_gpu_compute_create(c->gpu, vertices.c_str(), "vertex_pass");
+    const auto t1 = std::chrono::steady_clock::now();
     c->triangle_pass[variant] = zr_gpu_compute_create(c->gpu, triangles.c_str(), "triangle_pass");
+    const auto t2 = std::chrono::steady_clock::now();
+    zlog_write(log_channel(), ZLOG_INFO,
+               "the %s passes of the vertex stage built: vertex pass %lld ms, triangle pass %lld ms",
+               variant == kInteger ? "integer" : "native",
+               static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count()),
+               static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count()));
     if (!c->vertex_pass[variant] || !c->triangle_pass[variant]) {
         zlog_write(log_channel(), ZLOG_WARN, "the %s passes of the vertex stage cannot be built on this device",
                    variant == kInteger ? "integer" : "native");

@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <initializer_list>
@@ -81,6 +82,13 @@ struct PerfStats {
     std::vector<uint32_t> stats_present_us; /* the time between two presents, of the period */
     std::string stats_state;             /* the game's state as its statistics text names it */
     bool first_picture_logged = false;
+    /* The optional bench summary (ZOHAR_BENCH=1): sums over the whole run after the first picture,
+     * written once at the end by perf_stats_end. */
+    bool bench = false, bench_started = false;
+    uint64_t bench_start_ns = 0, bench_cpu_start_ns = 0, bench_logic_start = 0, bench_frames_start = 0;
+    uint64_t bench_turns = 0, bench_work_us = 0, bench_work_n = 0, bench_scene_us = 0, bench_card_ns = 0;
+    uint64_t bench_phase_start[ZR_GPU_PHASES] = {};
+    ZrGpuStats bench_timing_start = {};
 };
 
 namespace {
@@ -217,7 +225,7 @@ void stats_turn(PerfStats *s) {
     /* The figures are gathered for the log line (--stats-every) and for the Performance panel
      * while the debug panels are shown, which takes a period of one second without the line. */
     const bool panel = s->overlay && zdbg_overlay_visible(s->overlay);
-    if (!s->stats_log && !panel) {
+    if (!s->stats_log && !panel && !s->bench) {
         if (s->stats_start_ns)
             stats_clear(s);
         s->stats_start_ns = 0;
@@ -262,6 +270,11 @@ void stats_turn(PerfStats *s) {
         uint32_t taken[256];
         int n = zrt_clock_take_work_us(taken, 256);
         s->stats_work_us.insert(s->stats_work_us.end(), taken, taken + n);
+        if (s->bench_started)
+            for (int i = 0; i < n; i++)
+                s->bench_work_us += taken[i];
+        if (s->bench_started)
+            s->bench_work_n += static_cast<uint64_t>(n);
         for (int i = 0; i < n; i++) {
             s->plot_work[s->plot_work_next] = static_cast<float>(taken[i]) / 1000.0f;
             s->plot_work_next = (s->plot_work_next + 1) % kPlotFrames;
@@ -272,6 +285,16 @@ void stats_turn(PerfStats *s) {
             s->plot_present[s->plot_present_next] = static_cast<float>(taken[i]) / 1000.0f;
             s->plot_present_next = (s->plot_present_next + 1) % kPlotFrames;
         }
+    }
+    if (s->bench && !s->bench_started && zr_context_frames(s->render) > 0) {
+        /* The run's steady part starts at the first picture: the start-up is left out. */
+        s->bench_started = true;
+        s->bench_start_ns = now;
+        s->bench_cpu_start_ns = process_cpu_ns();
+        s->bench_logic_start = zrt_clock_frame_count();
+        s->bench_frames_start = zr_context_frames(s->render);
+        zr_gpu_phase_ns(s->bench_phase_start);
+        zr_gpu_last_stats(&s->bench_timing_start);
     }
     uint64_t interval = now - s->stats_last_turn_ns;
     s->stats_last_turn_ns = now;
@@ -296,6 +319,10 @@ void stats_turn(PerfStats *s) {
     s->stats_scene_vertices += scene.vertices_in;
     s->stats_scene_triangles += scene.triangles_out;
     s->stats_scene_us += scene.cpu_microseconds;
+    if (s->bench_started) {
+        s->bench_scene_us += scene.cpu_microseconds;
+        s->bench_turns++;
+    }
     s->stats_scene_strips += scene.highlight_strips + scene.reflection_strips;
     s->stats_scene_layers += scene.second_layers;
     s->stats_scene_items += scene.items;
@@ -634,6 +661,11 @@ PerfStats *perf_stats_create(ZrContext *render, const ZGameModule *game, int log
     s->game = game;
     s->log = log;
     s->session_start_ns = session_start_ns;
+    const char *bench = std::getenv("ZOHAR_BENCH");
+    s->bench = bench && bench[0] == '1';
+    /* The phase timers of the device read the clock only for the bench. */
+    if (s->bench)
+        zr_gpu_set_phase_timing(true);
     return s;
 }
 
@@ -654,6 +686,41 @@ void perf_stats_end(PerfStats *s) {
     /* The comparison's totals over the whole run. */
     if (zr_scene_vertex_stage(s->render) == ZR_VERTEX_STAGE_COMPARE)
         stats_compare_line(s);
+    if (!s->bench || !s->bench_started)
+        return;
+    /* The bench summary: where the wall time of a frame went, per logic frame, after the first
+     * picture. work = the game's logic frames, scene = the scene service's processor time, the gpu
+     * phases are the wall time of the calls on the thread that draws, gpu-pass = the device's own
+     * time of the passes (timestamps). The phases overlap the work of other threads. */
+    const uint64_t now = zp_time_ns();
+    const double wall_s = static_cast<double>(now - s->bench_start_ns) / 1e9;
+    const double logic = static_cast<double>(std::max<uint64_t>(zrt_clock_frame_count() - s->bench_logic_start, 1));
+    const double pictures = static_cast<double>(zr_context_frames(s->render) - s->bench_frames_start);
+    uint64_t phase[ZR_GPU_PHASES];
+    zr_gpu_phase_ns(phase);
+    double ph[ZR_GPU_PHASES];
+    for (int i = 0; i < ZR_GPU_PHASES; i++)
+        ph[i] = static_cast<double>(phase[i] - s->bench_phase_start[i]) / logic / 1e6;
+    ZrGpuStats gpu = {};
+    zr_gpu_last_stats(&gpu);
+    double pass_ms = 0;
+    const uint64_t timed = gpu.timed_frames - s->bench_timing_start.timed_frames;
+    if (timed > 0)
+        for (int k = 0; k < ZR_GPU_TIMED_KINDS; k++)
+            pass_ms += static_cast<double>(gpu.timed_ns[k] - s->bench_timing_start.timed_ns[k]) / 1e6 /
+                       static_cast<double>(timed);
+    const double cpu_ms = static_cast<double>(process_cpu_ns() - s->bench_cpu_start_ns) / logic / 1e6;
+    const double work_ms =
+        s->bench_work_n ? static_cast<double>(s->bench_work_us) / static_cast<double>(s->bench_work_n) / 1000.0 : 0.0;
+    zlog_write(s->log, ZLOG_INFO,
+               "bench: wall=%.2fs logic=%.0f pictures=%.0f logic-fps=%.1f frame-ms=%.3f | per logic frame: "
+               "work=%.3f scene-cpu=%.3f cpu-total=%.3f | gpu calls: encode=%.3f acquire=%.3f submit=%.3f "
+               "present=%.3f wait=%.3f | gpu-pass=%.3f (timed pictures %llu)",
+               wall_s, logic, pictures, logic / wall_s, wall_s * 1000.0 / logic, work_ms,
+               static_cast<double>(s->bench_scene_us) / std::max<double>(static_cast<double>(s->bench_turns), 1.0) /
+                   1000.0,
+               cpu_ms, ph[ZR_GPU_PHASE_ENCODE], ph[ZR_GPU_PHASE_ACQUIRE], ph[ZR_GPU_PHASE_SUBMIT],
+               ph[ZR_GPU_PHASE_PRESENT], ph[ZR_GPU_PHASE_WAIT], pass_ms, static_cast<unsigned long long>(timed));
 }
 
 void perf_stats_draw_panel(void *user) {
