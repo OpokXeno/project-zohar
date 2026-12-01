@@ -390,11 +390,11 @@ static int cmd_twins(const char *main_pack_path, const char *output, bool verbos
                 n(report.texture_sets_from_models), n(report.texture_sets_from_table), n(report.texture_sets_default),
                 static_cast<double>(report.texture_bytes) / (1024.0 * 1024.0));
     std::printf("models: %llu, %llu twins, %.1f MiB. Paired by name %llu, body %llu, embedded %llu, prefix %llu, "
-                "effect script %llu, without a set %llu (%llu of them untextured)\n",
+                "effect script %llu, card picture %llu, without a set %llu (%llu of them untextured)\n",
                 n(report.models), n(report.model_twins), static_cast<double>(report.model_bytes) / (1024.0 * 1024.0),
                 n(report.models_by_pairing[1]), n(report.models_by_pairing[2]), n(report.models_by_pairing[3]),
-                n(report.models_by_pairing[4]), n(report.models_by_pairing[5]), n(report.models_by_pairing[0]),
-                n(report.models_untextured));
+                n(report.models_by_pairing[4]), n(report.models_by_pairing[5]), n(report.models_by_pairing[6]),
+                n(report.models_by_pairing[0]), n(report.models_untextured));
     std::printf("scene archives: %llu with %llu members (%llu models), %llu member paths\n", n(report.scene_archives),
                 n(report.archive_members), n(report.archive_models), n(report.archive_member_paths));
     std::printf("battle stages: %llu files, model and texture set as twin:<stage>#0 and #1\n",
@@ -410,6 +410,9 @@ static int cmd_twins(const char *main_pack_path, const char *output, bool verbos
                 "of models without a set\n",
                 n(report.materials), n(report.windows), n(report.windows_resolved),
                 n(report.windows - report.windows_resolved - report.windows_unbound), n(report.windows_unbound));
+    std::printf("  of the resolved windows %llu by the buffer width of the set's upload; %llu costume sets left out "
+                "of a face's bindings\n",
+                n(report.windows_sheet_width), static_cast<unsigned long long>(report.face_sets_dropped.size()));
     std::printf("effect files: %llu with %llu images and %llu palettes, %llu twins with %llu images, %.1f MiB. "
                 "Palette by script %llu, by name %llu, guessed %llu, failed %llu. Script pairs refused %llu\n",
                 n(report.effect_files), n(report.effect_images), n(report.effect_palettes), n(report.effect_twins),
@@ -419,6 +422,8 @@ static int cmd_twins(const char *main_pack_path, const char *output, bool verbos
     for (const x1::UncoveredWindow &w : report.uncovered)
         std::printf("  not covered: %s material %u%s (block %s): %s is not in %s\n", w.model_path.c_str(), w.material,
                     w.reflection ? " reflection" : "", w.block.c_str(), w.window.c_str(), w.set_path.c_str());
+    for (const std::string &dropped : report.face_sets_dropped)
+        std::printf("  face set left out (it holds none of the face's windows): %s\n", dropped.c_str());
     if (verbose)
         for (const std::string &path : report.unpaired)
             std::printf("  no set: %s\n", path.c_str());
@@ -879,12 +884,13 @@ static int cmd_modeltex(int argc, char **argv) {
         std::fprintf(stderr, "zconv: the texture set twin %s of '%s' cannot be read\n",
                      x1::hash_text(model.bindings[0].set_key).c_str(), key);
     } else {
-        static const char *const kRules[] = {"none", "same name", "body", "embedded", "prefix", "effect script"};
+        static const char *const kRules[] = {"none",   "same name",     "body",        "embedded",
+                                             "prefix", "effect script", "card picture"};
         std::error_code ignored;
         std::filesystem::create_directories(out, ignored);
         std::printf("%s: %zu materials, %zu bindings. Texture set %s (%s), %zu images\n", key, model.materials.size(),
                     model.bindings.size(), x1::hash_text(model.bindings[0].set_key).c_str(),
-                    model.bindings[0].pairing < 6 ? kRules[model.bindings[0].pairing] : "?", set.images.size());
+                    model.bindings[0].pairing < 7 ? kRules[model.bindings[0].pairing] : "?", set.images.size());
         result = 0;
         for (size_t mi = 0; mi < model.materials.size(); mi++) {
             const x1::ModelTwinTexture *textures[2] = {&model.materials[mi].texture, &model.materials[mi].reflection};

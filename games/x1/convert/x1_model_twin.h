@@ -31,10 +31,12 @@
  *
  * A window that the uploads of the paired set do not cover has no image. It keeps
  * kModelTwinImageUnresolved, its status says kModelTextureNotInSet, and the material is
- * drawn untextured. The retail data has three: the 4-bit block of carddata\name, whose
- * texels and palette are not in name.xtx, the block gun01_r of enemy\utma\utma_001, a
- * 32-bit window outside the set's uploads, and the block soko03 of map\MC_UMN02, whose clamp
- * region has its lower bound above its upper bound and so holds no texel.
+ * drawn untextured. The retail data has one: the block soko03 of map\MC_UMN02, whose clamp
+ * region has its lower bound above its upper bound and so holds no texel. Two others that
+ * the paired set does not cover as stated get their image by other rules of x1_convert.h:
+ * the 4-bit block of carddata\name is drawn with the card pictures of CARDGRAP.BIN and not
+ * with name.xtx, and the 32-bit block gun01_r of enemy\utma\utma_001 is read with the
+ * buffer width of its set's upload.
  *
  * A block that has the textured flag and all its texture registers at zero states a 32-bit
  * texture of 1 x 1 at the base of the set with a buffer width of zero. It resolves to an
