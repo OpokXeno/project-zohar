@@ -315,7 +315,15 @@ def scan_binary(paths, text_folders=()):
         for name in names_in(data):
             problems.append(f"{path}: contains the name '{name}'")
         imports = set()
-        for tool in (["nm", "-D", "--undefined-only", path], ["nm", "--undefined-only", path]):
+        # A Windows program has no nm to ask: read its import table, and refuse a network library by name
+        # (the imports of ws2_32 are mostly by ordinal, which carry no function name).
+        pe = pe_info(data)
+        if pe is not None:
+            imports |= pe["imports"]
+            for needed in pe["needed"]:
+                if NETWORK_LIBRARIES.match(needed):
+                    problems.append(f"{path}: needs the network library '{needed}'")
+        for tool in ([] if pe is not None else [["nm", "-D", "--undefined-only", path], ["nm", "--undefined-only", path]]):
             try:
                 out = subprocess.run(tool, capture_output=True, text=True).stdout
             except FileNotFoundError:
