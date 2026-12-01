@@ -18,6 +18,7 @@ static const X1OptionSpec specs[X1_OPTION_COUNT] = {
     {"game.x1.debug.menus", "settings.game.x1.debug.menus", 0, ZCFG_APPLY_RESTART},
     {"game.x1.debug.english", "settings.game.x1.debug.english", 0, ZCFG_APPLY_NOW},
     {"game.x1.comfort.fast_text", "settings.game.x1.comfort.fast_text", 0, ZCFG_APPLY_NOW},
+    {"game.x1.comfort.fast_run", "settings.game.x1.comfort.fast_run", 0, ZCFG_APPLY_NOW},
 };
 
 static ZcfgOption *options[X1_OPTION_COUNT];
@@ -141,4 +142,10 @@ void x1_set_text_fast(int held) {
 
 int x1_text_ticks(void) {
     return text_fast_held && x1_option(X1_OPTION_COMFORT_FAST_TEXT) ? X1_FAST_TEXT_TICKS : 1;
+}
+
+#define X1_FAST_RUN_RATE 1.6f
+
+float x1_fast_run_rate(void) {
+    return x1_option(X1_OPTION_COMFORT_FAST_RUN) ? X1_FAST_RUN_RATE : 1.0f;
 }

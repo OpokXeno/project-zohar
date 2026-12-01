@@ -27,6 +27,7 @@
 #include "main/xgl_mc.h"
 #include "main/xgl_pad.h"
 #include "x1_nml.h"
+#include "x1_options.h"
 
 #define DEFAULT_VECTOR_RATE 0.0007999999798f
 
@@ -255,6 +256,7 @@ static void PlayerSteer(Actor *player, signed char stick_x, signed char stick_y,
 
     float length;
     float angle;
+    float fast_rate = 1.0f;
 
     if (buttons & (PAD_LEFT | PAD_RIGHT)) {
         stick_x = (buttons & PAD_LEFT) ? -STICK_DIGITAL_MAGNITUDE : STICK_DIGITAL_MAGNITUDE;
@@ -289,11 +291,22 @@ static void PlayerSteer(Actor *player, signed char stick_x, signed char stick_y,
                 length = RUN_THRESHOLD_F - 0.1f;
             }
         }
+        /* R2 holds the player to a slow walk, as in the original. With the fast run setting on it
+         * runs faster instead, except where the floor allows walking only. */
         if (buttons & PAD_R2) {
-            length = (RUN_THRESHOLD_F - 0.1f) / 1.5f;
+            if (x1_option(X1_OPTION_COMFORT_FAST_RUN)) {
+                if (!(player->attribute_flags & ACTOR_ATTR_WALK_ONLY)) {
+                    if (length < RUN_THRESHOLD_F) {
+                        length = RUN_THRESHOLD_F;
+                    }
+                    fast_rate = x1_fast_run_rate();
+                }
+            } else {
+                length = (RUN_THRESHOLD_F - 0.1f) / 1.5f;
+            }
         }
         drive->stick_speed = x1_F2I(length);
-        speed = length * VECTOR_RATE;
+        speed = length * VECTOR_RATE * fast_rate;
         terrain_bits = player->attribute_flags & ACTOR_ATTR_FLOOR_MASK;
         if (!(terrain_bits & ACTOR_ATTR_FLOOR_DIR_MASK)) {
             static float rate[4] = {1.0f, 2.0f, 0.5f, 3.0f};
