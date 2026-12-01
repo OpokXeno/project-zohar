@@ -104,6 +104,12 @@ void zp_shutdown(void);
 bool zp_is_portable(void);
 /* Overrides every user folder with subfolders of root (for tests and the --data-dir option). */
 void zp_set_data_root(const char *root);
+/* The system's own user folder for this program (the one used with no --data-dir and no portable.txt), with a
+ * trailing slash and made if missing. Not changed by zp_set_data_root: it is where a small file can say which
+ * other folder to use. After zp_init. Writes the path as UTF-8 with its end mark into out, whose size counts that
+ * mark, and returns Z_OK; Z_ERROR_RANGE when it does not fit (out is not written), Z_ERROR_IO when the system has
+ * no such folder. */
+int zp_default_root(char *out, size_t size);
 
 ZpWindow *zp_window_create(const ZpWindowDesc *desc);
 void zp_window_destroy(ZpWindow *w);

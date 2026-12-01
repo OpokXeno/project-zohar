@@ -3,6 +3,7 @@
 #include "app.h"
 #include "autosave.h"
 #include "conversion.h"
+#include "data_folder.h"
 #include "debug_wiring.h"
 #include "problem_report.h"
 #include "audio_options.h"
@@ -32,6 +33,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <exception>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -191,6 +193,8 @@ struct Launcher {
      * launcher starts it on its first frame and quits when it ends, with its outcome as the
      * exit status. */
     bool automatic = false, automatic_started = false;
+    /* The quick start window: shown at every start unless ui.launcher.skip_setup is on and a game is ready. */
+    bool setup_open = true, setup_decided = false;
 };
 
 /* The game's data folder, where its packs are. */
@@ -1595,6 +1599,176 @@ bool bar_entry(const std::string &label, const char *id, bool selected, float he
     return ImGui::Selectable((label + "###" + id).c_str(), selected, 0, ImVec2(0.0f, height));
 }
 
+/* ---- The quick start window ---- */
+
+/* The folder chosen in the system's chooser becomes the user folder at the next start, and the program starts
+ * again at once so that its settings, data and mods are those of that folder. A folder that is the data folder
+ * or one of its game folders stands for the folder that holds it. */
+void data_folder_choose(Launcher *l, const char *path) {
+    if (!path || !*path)
+        return;
+    std::filesystem::path folder(path);
+    while (folder.filename().empty() && folder.has_parent_path() && folder != folder.parent_path())
+        folder = folder.parent_path();
+    std::error_code ec;
+    if (!std::filesystem::is_directory(folder / "data", ec) &&
+        (folder.filename() == "data" || folder.parent_path().filename() == "data") && folder.has_parent_path())
+        folder = folder.filename() == "data" ? folder.parent_path() : folder.parent_path().parent_path();
+    if (!data_folder_remember(folder.string())) {
+        zlog_write(l->log, ZLOG_ERROR, "the chosen data folder could not be remembered");
+        return;
+    }
+    zlog_write(l->log, ZLOG_INFO, "data folder chosen: %s", folder.string().c_str());
+    const char *const argv[] = {nullptr};
+    ZpProcess *again = zp_spawn_self_start(argv);
+    if (!again) {
+        zlog_write(l->log, ZLOG_ERROR,
+                   "the program could not start again: the chosen folder is used at the next start");
+        return;
+    }
+    zp_process_free(again);
+    l->quit = true;
+}
+
+/* The chooser calls this from its own C interface, which an exception must not leave. */
+void data_folder_chosen(void *user, const char *path) {
+    Launcher *l = static_cast<Launcher *>(user);
+    try {
+        data_folder_choose(l, path);
+    } catch (const std::exception &error) {
+        zlog_write(l->log, ZLOG_ERROR, "the chosen data folder could not be used: %s", error.what());
+    }
+}
+
+void quick_enum(ZcfgOption *o) {
+    if (!o)
+        return;
+    const int value = zcfg_get_int(o);
+    std::string label = ui_option_label(o);
+    ImGui::TextUnformatted(label.c_str());
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+    if (ImGui::BeginCombo(("##" + label).c_str(), ui_option_choice(o, value).c_str())) {
+        for (int i = 0; zcfg_enum_name(o, i); i++) {
+            if (ImGui::Selectable(ui_option_choice(o, i).c_str(), i == value))
+                zcfg_set_from_text(o, zcfg_enum_name(o, i));
+        }
+        ImGui::EndCombo();
+    }
+}
+
+void quick_bool(ZcfgOption *o) {
+    if (!o)
+        return;
+    bool value = zcfg_get_bool(o);
+    if (ImGui::Checkbox(ui_option_label(o).c_str(), &value))
+        zcfg_set_bool(o, value);
+    std::string description = ui_option_description(o);
+    if (!description.empty() && ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", description.c_str());
+}
+
+void quick_language(Launcher *l) {
+    ZcfgOption *option = l->settings.ui.language;
+    if (!option)
+        return;
+    const std::string current = zcfg_get_string(option);
+    const std::vector<UiLanguage> languages = ui_languages();
+    std::string shown = ui_text("launcher.setup.language_auto");
+    for (const UiLanguage &language : languages) {
+        if (language.code == current)
+            shown = language.name;
+    }
+    ImGui::TextUnformatted(ui_text("launcher.setup.language"));
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+    if (ImGui::BeginCombo("##quick_language", shown.c_str())) {
+        if (ImGui::Selectable(ui_text("launcher.setup.language_auto"), current == "auto"))
+            zcfg_set_string(option, "auto");
+        for (const UiLanguage &language : languages) {
+            if (ImGui::Selectable(language.name.c_str(), language.code == current))
+                zcfg_set_string(option, language.code.c_str());
+        }
+        ImGui::EndCombo();
+    }
+}
+
+void draw_quick_start(Launcher *l) {
+    const std::vector<const ZGameModule *> &games = app_games();
+    read_data_state(l, !l->setup_decided);
+    const GameDataState *ready = nullptr;
+    const ZGameModule *ready_game = nullptr;
+    for (size_t i = 0; i < games.size(); i++) {
+        const GameDataState &state = l->data[i];
+        if (state.can_start() && (!state.unsupported() || l->args.start_unsupported)) {
+            ready = &state;
+            ready_game = games[i];
+            break;
+        }
+    }
+    ZcfgOption *skip = l->settings.ui.skip_setup;
+    if (!l->setup_decided) {
+        l->setup_decided = true;
+        l->setup_open = !(skip && zcfg_get_bool(skip) && ready);
+    }
+    if (!l->setup_open || l->automatic || l->session)
+        return;
+    ImGuiViewport *viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (!ImGui::Begin(ui_label("launcher.setup.title", "quick_start").c_str(), nullptr,
+                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize))
+        return ImGui::End();
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
+    char folder[1024] = "";
+    zp_path(ZP_PATH_USER_DATA, folder, sizeof(folder));
+    /* The user folder is the one that holds data/, config/ and mods/: show it, not its data/. */
+    std::string root = folder;
+    while (!root.empty() && (root.back() == '/' || root.back() == '\\'))
+        root.pop_back();
+    if (root.size() >= 4 && root.compare(root.size() - 4, 4, "data") == 0)
+        root.erase(root.size() - 4);
+    ImGui::TextUnformatted(ui_text("launcher.setup.data_folder"));
+    ui_muted(root.c_str());
+    if (ImGui::Button(ui_label("launcher.setup.choose_folder", "choose_folder").c_str()))
+        zp_open_folder_dialog(l->window, ui_text("launcher.setup.choose_dialog"), data_folder_chosen, l);
+    ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
+    if (!ready) {
+        ui_wrapped(ui_text("launcher.setup.no_data"));
+        if (ImGui::Button(ui_label("launcher.setup.open_play", "open_play").c_str())) {
+            l->page = PAGE_PLAY;
+            l->setup_open = false;
+        }
+    } else {
+        ImGui::Separator();
+        /* The difficulty and the comfort controls are Episode I's: they would change a game that is not the one
+         * Play starts. */
+        const bool episode_one = std::strcmp(ready_game->id, "x1") == 0;
+        if (episode_one)
+            quick_enum(zcfg_find(l->settings.registry, "game.x1.difficulty"));
+        quick_language(l);
+        if (episode_one) {
+            quick_bool(zcfg_find(l->settings.registry, "game.x1.comfort.fast_text"));
+            quick_bool(zcfg_find(l->settings.registry, "game.x1.comfort.fast_run"));
+        }
+        ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
+        if (skip) {
+            bool value = zcfg_get_bool(skip);
+            if (ImGui::Checkbox(ui_text("launcher.setup.skip"), &value))
+                zcfg_set_bool(skip, value);
+        }
+        ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
+        if (ui_primary_button(ui_label("launcher.play", "quick_play").c_str(),
+                              ImVec2(ImGui::GetFontSize() * 13.0f, ImGui::GetFontSize() * 2.4f))) {
+            l->play_requested = true;
+            l->play_game = ready_game;
+            l->setup_open = false;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(ui_label("launcher.setup.close", "quick_close").c_str()))
+            l->setup_open = false;
+    }
+    ImGui::PopTextWrapPos();
+    ImGui::End();
+}
+
 void draw(void *user) {
     Launcher *l = static_cast<Launcher *>(user);
     if (l->test_mouse_x >= 0.0f)
@@ -1681,6 +1855,7 @@ void draw(void *user) {
     case PAGE_ABOUT: draw_about(); break;
     }
     ImGui::EndChild();
+    draw_quick_start(l);
     settings_autosave_flush(l->settings.autosave);
 }
 

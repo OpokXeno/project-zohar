@@ -186,6 +186,8 @@ void ui_register_options(ZcfgRegistry *r, UiOptions *o) {
     o->font = zcfg_register_string(r, "ui.font", "", &now);
     now.description_key = "settings.ui.font_size";
     o->font_size = zcfg_register_int(r, "ui.font_size", 0, 0, 12, &now);
+    now.description_key = "settings.ui.launcher.skip_setup";
+    o->skip_setup = zcfg_register_bool(r, "ui.launcher.skip_setup", false, &now);
 }
 
 std::vector<UiLanguage> ui_languages() {

@@ -1,6 +1,7 @@
 /* Program entry: the launcher, or one game session when a game is named. */
 #include "app.h"
 #include "autosave.h"
+#include "data_folder.h"
 #include "debug_wiring.h"
 #include "audio_options.h"
 #include "display.h"
@@ -356,6 +357,14 @@ int main(int argc, char **argv) {
             return 0;
         } else
             std::fprintf(stderr, "unknown option '%s' is ignored, see --help\n", argv[i]);
+    }
+    /* The folder the player chose in the launcher stands for --data-dir, which and portable.txt both override. */
+    if (args.data_dir.empty() && zp_init("zohar") == Z_OK && !zp_is_portable()) {
+        std::string chosen = data_folder_remembered();
+        if (!chosen.empty()) {
+            args.data_dir = chosen;
+            zp_set_data_root(args.data_dir.c_str());
+        }
     }
     return args.game.empty() ? app_run_launcher(args) : app_run_session(args);
 }

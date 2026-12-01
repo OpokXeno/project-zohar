@@ -662,6 +662,15 @@ int zp_path(int which, char *out, size_t size) {
     return copy_path(path, out, size);
 }
 
+int zp_default_root(char *out, size_t size) {
+    char *pref = SDL_GetPrefPath(nullptr, g.app_name.c_str());
+    if (!pref)
+        return Z_ERROR_IO;
+    int result = copy_path(pref, out, size);
+    SDL_free(pref);
+    return result;
+}
+
 int zp_preferred_languages(char *out, size_t size) {
     std::string list;
     int count = 0;

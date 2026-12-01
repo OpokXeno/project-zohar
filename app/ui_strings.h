@@ -49,6 +49,7 @@ struct UiOptions {
     ZcfgOption *language = nullptr;  /* "auto", "en" or the code of a language file */
     ZcfgOption *font = nullptr;      /* a font file for the overlay, "" for the built-in font */
     ZcfgOption *font_size = nullptr; /* pixels above the built-in size */
+    ZcfgOption *skip_setup = nullptr; /* the launcher does not open its quick start window when a game is ready */
 };
 void ui_register_options(ZcfgRegistry *r, UiOptions *out);
 
