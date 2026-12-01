@@ -515,9 +515,24 @@ def load_rules(game):
     return rules
 
 
+def split_command(text):
+    """The words of a command line of the build list, by the rules of the system that wrote it."""
+    if os.name != "nt":
+        return shlex.split(text)
+    import ctypes
+    from ctypes import wintypes
+    argv = ctypes.windll.shell32.CommandLineToArgvW
+    argv.restype = ctypes.POINTER(wintypes.LPWSTR)
+    count = ctypes.c_int()
+    words = argv(text, ctypes.byref(count))
+    result = [words[i] for i in range(count.value)]
+    ctypes.windll.kernel32.LocalFree(words)
+    return result
+
+
 def scan(job):
     entry, root, rules = job
-    command = entry.get("arguments") or shlex.split(entry["command"])
+    command = entry.get("arguments") or split_command(entry["command"])
     out = command.index("-o")
     command = command[:out] + command[out + 2:]
     command = [c for c in command if c != "-c" and not c.startswith("-M")]
@@ -579,7 +594,8 @@ def main():
     if not jobs:
         sys.exit("no file of the game is in the build list")
     sites, failed = {}, 0
-    context = multiprocessing.get_context("fork")
+    # Windows has no fork: the jobs carry what they need, so a fresh process does as well.
+    context = multiprocessing.get_context("fork" if "fork" in multiprocessing.get_all_start_methods() else "spawn")
     with concurrent.futures.ProcessPoolExecutor(args.jobs, mp_context=context) as pool:
         for path, found, error in pool.map(scan, jobs, chunksize=4):
             if found is None:
