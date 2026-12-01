@@ -76,6 +76,22 @@ void x1_set_text_fast(int held);
  * thread does not change the held state. */
 int x1_text_ticks(void);
 
+/* The difficulty (game.x1.difficulty). Normal is the original's balance and changes nothing. The others
+ * scale the damage of hostile hits in battle: what enemies deal to the party, and what the party deals to
+ * enemies. */
+typedef enum X1Difficulty {
+    X1_DIFFICULTY_STORY = 0,
+    X1_DIFFICULTY_EASY,
+    X1_DIFFICULTY_NORMAL,
+    X1_DIFFICULTY_CHALLENGE,
+    X1_DIFFICULTY_COUNT
+} X1Difficulty;
+X1Difficulty x1_difficulty(void);
+/* The damage of one hit after the difficulty: a hit by an enemy on a party member is scaled by the
+ * damage-taken percent, a hit by the party on an enemy by the damage-dealt percent, any other (a heal, a
+ * hit between allies) is returned as it is. A hit that did damage keeps at least 1 unless it was 0. */
+int x1_difficulty_damage(int damage, int attacker_is_enemy, int target_is_enemy);
+
 /* The factor of the player's run speed while R2 is held in the field: 1.0 with X1_OPTION_COMFORT_FAST_RUN
  * off (R2 then keeps the original's meaning, a slow walk), X1_FAST_RUN_RATE with it on. */
 float x1_fast_run_rate(void);

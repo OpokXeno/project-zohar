@@ -10,6 +10,7 @@
 #include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "x1_run_report.h"
+#include "x1_options.h"
 
 /* calcCfEncount's own callees: calcPartyStat is defined below in this TU. */
 extern void x1_calcPartyStat(int, int);
@@ -1626,6 +1627,8 @@ int x1_calcHitDmg(BattleUnit *user, TgtCmd *cmd, CalcHitInfo *hit) {
         printf(x1_calcDMGEVAText);
     } else {
         hit->damage = x1_calcDmg(user, cmd, hit);
+        hit->damage = x1_difficulty_damage(hit->damage, (user->work->flags & ACTOR_FLAG_ENEMY) != 0,
+                                           (cmd->target->work->flags & ACTOR_FLAG_ENEMY) != 0);
     }
     if (!(user->work->flags & ACTOR_FLAG_ENEMY)) {
         if ((x1_cfEventGet() & 1) && (cmd->target->work->flags & ACTOR_FLAG_ENEMY)) {

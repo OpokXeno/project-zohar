@@ -1,6 +1,7 @@
 /* The game's settings: optional fixes, raised limits and the debug tools (x1_options.h). */
 #include "x1_options.h"
 
+#include <limits.h>
 #include <stddef.h>
 
 typedef struct X1OptionSpec {
@@ -22,6 +23,13 @@ static const X1OptionSpec specs[X1_OPTION_COUNT] = {
 };
 
 static ZcfgOption *options[X1_OPTION_COUNT];
+static ZcfgOption *difficulty_option;
+
+/* In the order of X1Difficulty: the names in the settings file, and the percent of the damage enemies deal
+ * to the party and the party deals to enemies. */
+static const char *const difficulty_names[X1_DIFFICULTY_COUNT] = {"story", "easy", "normal", "challenge"};
+static const int difficulty_taken_percent[X1_DIFFICULTY_COUNT] = {25, 60, 100, 150};
+static const int difficulty_dealt_percent[X1_DIFFICULTY_COUNT] = {200, 130, 100, 80};
 
 /* The options of the game's options screen, in the order of X1SystemOptions. */
 enum { SYSTEM_STEREO, SYSTEM_CURSOR_MEMORY, SYSTEM_VIBRATION, SYSTEM_RADAR, SYSTEM_SCREEN_X, SYSTEM_SCREEN_Y, SYSTEM_COUNT };
@@ -120,6 +128,14 @@ void x1_options_register(ZcfgRegistry *registry) {
         }
         options[i] = zcfg_register_bool(registry, spec->key, spec->default_value != 0, &meta);
     }
+    if (registry == NULL) {
+        difficulty_option = NULL;
+    } else {
+        ZcfgMeta meta = {"settings.game.x1.difficulty", ZCFG_APPLY_NOW};
+
+        difficulty_option = zcfg_register_enum(registry, "game.x1.difficulty", X1_DIFFICULTY_NORMAL, difficulty_names,
+                                               X1_DIFFICULTY_COUNT, &meta);
+    }
 }
 
 int x1_option(X1Option option) {
@@ -148,4 +164,28 @@ int x1_text_ticks(void) {
 
 float x1_fast_run_rate(void) {
     return x1_option(X1_OPTION_COMFORT_FAST_RUN) ? X1_FAST_RUN_RATE : 1.0f;
+}
+
+X1Difficulty x1_difficulty(void) {
+    int value;
+
+    if (difficulty_option == NULL)
+        return X1_DIFFICULTY_NORMAL;
+    value = zcfg_get_int(difficulty_option);
+    return value >= 0 && value < X1_DIFFICULTY_COUNT ? (X1Difficulty)value : X1_DIFFICULTY_NORMAL;
+}
+
+int x1_difficulty_damage(int damage, int attacker_is_enemy, int target_is_enemy) {
+    int percent;
+    long long scaled;
+
+    if (damage <= 0 || attacker_is_enemy == target_is_enemy)
+        return damage;
+    percent = attacker_is_enemy ? difficulty_taken_percent[x1_difficulty()] : difficulty_dealt_percent[x1_difficulty()];
+    if (percent == 100)
+        return damage;
+    scaled = (long long)damage * percent / 100;
+    if (scaled > INT_MAX)
+        return INT_MAX;
+    return scaled < 1 ? 1 : (int)scaled;
 }
