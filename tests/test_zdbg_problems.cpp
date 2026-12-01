@@ -11,6 +11,7 @@
 #include "ztest.h"
 
 #include <cstdio>
+#include <filesystem>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -171,8 +172,7 @@ int main(int argc, char **argv) {
 
     /* ---- The log file of each run, and levels from text ---- */
     std::string folder = std::string(argc > 1 ? argv[1] : ".") + "/problems_logs/";
-    std::string command = "mkdir -p '" + folder + "'";
-    ZTEST_CHECK_EQ(std::system(command.c_str()), 0);
+    std::filesystem::create_directories(folder);
     for (int run = 0; run < 6; run++) {
         char path[512];
         int handle = zlog_open_run_file(folder.c_str(), "run", 3, path, sizeof(path));

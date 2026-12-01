@@ -175,6 +175,11 @@ frame = 45
     fake = os.path.join(root, "fake_zohar")
     write(fake, FAKE_PROGRAM % os.path.dirname(os.path.abspath(__file__)))
     os.chmod(fake, 0o755)
+    if os.name == "nt":
+        # Windows runs no script by its first line: a batch file starts the stand-in with this Python.
+        launcher = fake + ".cmd"
+        write(launcher, '@"%s" "%s" %%*\r\n' % (sys.executable, fake))
+        fake = launcher
     common = ["--suite", suite, "--zohar", fake, "--zimgcmp", zimgcmp, "--pack", "none"]
     out = os.path.join(root, "r1")
     status = x1_suite.main(common + ["--out", out, "--keep-runs"])

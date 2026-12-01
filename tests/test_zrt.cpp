@@ -8,6 +8,11 @@
 #include <ctime>
 #include <vector>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 static std::vector<int> order;
 static const int kRounds = 10000;
 static int rounds_done[4];
@@ -43,8 +48,18 @@ static void entry3() {
     body(3);
 }
 
+/* The processor time of this process. (On Windows std::clock is the wall time since the start.) */
 static double cpu_seconds() {
+#ifdef _WIN32
+    FILETIME created, exited, kernel, user;
+    GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
+    auto seconds = [](const FILETIME &t) {
+        return static_cast<double>((static_cast<unsigned long long>(t.dwHighDateTime) << 32) | t.dwLowDateTime) / 1e7;
+    };
+    return seconds(kernel) + seconds(user);
+#else
     return static_cast<double>(std::clock()) / CLOCKS_PER_SEC;
+#endif
 }
 
 int main() {

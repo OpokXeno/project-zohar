@@ -19,6 +19,7 @@
 #include "zohar/zmod.h"
 
 #include <cstdio>
+#include <filesystem>
 #include <cstring>
 #include <map>
 #include <set>
@@ -45,9 +46,10 @@ struct Game {
     const ZGameModding *modding;
 };
 
+/* (stat of the Microsoft runtime fails for a file over 2 GB, which every main pack is.) */
 bool exists(const std::string &path) {
-    struct stat s;
-    return stat(path.c_str(), &s) == 0;
+    std::error_code error;
+    return std::filesystem::exists(path, error);
 }
 
 ZfsSystem *open_game(const Game &g, std::vector<std::string> &paths) {

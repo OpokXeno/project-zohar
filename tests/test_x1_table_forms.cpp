@@ -39,9 +39,10 @@ struct Table {
 
 using Tables = std::map<std::string, Table>;
 
+/* (stat of the Microsoft runtime fails for a file over 2 GB, which every main pack is.) */
 bool exists(const std::string &path) {
-    struct stat s;
-    return stat(path.c_str(), &s) == 0;
+    std::error_code error;
+    return std::filesystem::exists(path, error);
 }
 
 Tables export_tables(ZfsSystem *files) {
