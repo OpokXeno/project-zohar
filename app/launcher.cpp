@@ -1727,8 +1727,12 @@ void draw_quick_start(Launcher *l) {
         root.erase(root.size() - 4);
     ImGui::TextUnformatted(ui_text("launcher.setup.data_folder"));
     ui_muted(root.c_str());
+    /* A portable.txt beside the program already makes its own folder the user folder, and the remembered folder
+     * is not read then, so there is nothing to choose. */
+    ImGui::BeginDisabled(zp_is_portable());
     if (ImGui::Button(ui_label("launcher.setup.choose_folder", "choose_folder").c_str()))
         zp_open_folder_dialog(l->window, ui_text("launcher.setup.choose_dialog"), data_folder_chosen, l);
+    ImGui::EndDisabled();
     ImGui::Dummy(ImVec2(0.0f, kUiSpaceSmall));
     if (!ready) {
         ui_wrapped(ui_text("launcher.setup.no_data"));
