@@ -177,6 +177,7 @@ int write_group(const zgc::ArchiveGroup &archive, const DiscIdentity &id, int gr
         if ((options.stop_requested && options.stop_requested()) ||
             (options.stop_after_files && report.files_written >= options.stop_after_files)) {
             /* Leave the part file and its journal for the next run. */
+            zpk_writer_suspend(writer);
             report.error = "interrupted";
             return Z_ERROR_BUSY;
         }

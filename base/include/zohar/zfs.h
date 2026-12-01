@@ -45,6 +45,10 @@ int zpk_writer_end(ZpkWriter *w);
 /* Writes the index and the header and closes the file. The writer is freed either way. */
 int zpk_writer_finish(ZpkWriter *w);
 void zpk_writer_abort(ZpkWriter *w); /* closes and deletes the unfinished file */
+/* Closes the files and frees the writer, keeping the part file and the journal for zpk_writer_open_resumable:
+ * the end of a run that is interrupted. (A writer that is only dropped keeps both files open, and on Windows
+ * the next run cannot rename the part file over the pack while they are.) */
+void zpk_writer_suspend(ZpkWriter *w);
 
 /* ---- Pack reader ---- */
 typedef struct ZpkPack ZpkPack;

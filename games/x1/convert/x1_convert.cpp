@@ -267,8 +267,9 @@ int convert_main_pack(ZdDisc *disc, const ConvertOptions &options, ConvertReport
             }
             if ((options.stop_requested && options.stop_requested()) ||
                 (options.stop_after_files && report.files_written >= options.stop_after_files)) {
-                /* Leave the part file and its journal for the next run. The writer object is dropped
-                 * without finishing, as an interrupted process would. */
+                /* Leave the part file and its journal for the next run. The writer is closed without
+                 * finishing, as an interrupted process would leave it. */
+                zpk_writer_suspend(writer);
                 report.error = "interrupted";
                 return Z_ERROR_BUSY;
             }
