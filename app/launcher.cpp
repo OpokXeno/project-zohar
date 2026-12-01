@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <exception>
 #include <atomic>
 #include <cstdio>
@@ -1712,9 +1713,11 @@ void draw_quick_start(Launcher *l) {
     if (!l->setup_open || l->automatic || l->session)
         return;
     ImGuiViewport *viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    /* Centred at every frame: the size of an auto-sized window is not known when it first appears,
+     * so a position set once would leave it near the top. */
+    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     if (!ImGui::Begin(ui_label("launcher.setup.title", "quick_start").c_str(), nullptr,
-                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize))
+                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove))
         return ImGui::End();
     ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
     char folder[1024] = "";
@@ -1867,7 +1870,7 @@ void draw(void *user) {
  * room around the controls, soft corners and no frame around the one window. Fields and buttons
  * are told apart: fields are a dark neutral well, buttons a quiet blue, and the one primary button
  * of a page is filled with the accent (ui_primary_button). Muted text keeps a readable contrast. */
-void apply_style() {
+void apply_style(float scale) {
     ImGuiStyle &style = ImGui::GetStyle();
     style.WindowPadding = ImVec2(16.0f, 12.0f);
     style.FramePadding = ImVec2(10.0f, 6.0f);
@@ -1914,6 +1917,9 @@ void apply_style() {
     c[ImGuiCol_TableBorderLight] = ImVec4(0.17f, 0.19f, 0.23f, 1.0f);
     c[ImGuiCol_PlotHistogram] = ImVec4(0.36f, 0.58f, 0.92f, 1.0f);
     c[ImGuiCol_NavCursor] = ImVec4(0.45f, 0.70f, 1.0f, 1.0f);
+    /* Padding, spacing, rounding and bars grow with the text on a large screen. */
+    if (scale > 1.0f)
+        style.ScaleAllSizes(scale);
 }
 
 /* Writes what the window shows, as PNG, for checking the launcher by its picture. */
@@ -2021,12 +2027,25 @@ int app_run_launcher(const AppArgs &args) {
 
     ZpWindowDesc desc = {};
     desc.title = "Project Zohar";
+    /* The pages are laid out for 900 x 600 at the built-in text size. On a larger screen the window
+     * takes about 62% of the screen's height (3:2, never wider than the screen) and the text and
+     * spacing grow by the same factor, so that the launcher is not a small splash on a big monitor. */
     desc.width = 900;
     desc.height = 600;
+    ZpDisplayInfo displays[8] = {};
+    if (zp_display_list(displays, 8) > 0 && displays[0].height > 0) {
+        const int height = displays[0].height * 62 / 100;
+        const int width = std::min(height * 3 / 2, displays[0].width * 92 / 100);
+        if (height > desc.height && width > desc.width) {
+            desc.width = width;
+            desc.height = height;
+        }
+    }
     /* window=WxH: another size, to see the pages in a small window. */
     std::string size;
     if (open_word(args.launcher_open, "window", &size))
         std::sscanf(size.c_str(), "%dx%d", &desc.width, &desc.height);
+    const float ui_scale = std::clamp(std::min(desc.width / 900.0f, desc.height / 600.0f), 1.0f, 3.0f);
     desc.mode = ZP_WINDOWED;
     desc.display = -1;
     desc.hidden = args.hidden;
@@ -2058,11 +2077,11 @@ int app_run_launcher(const AppArgs &args) {
     zdbg_overlay_set_visible(l.overlay, true);
     zi_init();
     ui_strings_register();
-    apply_style();
+    apply_style(ui_scale);
     settings_open(l.settings, l.log);
     apply_open_words(&l);
     /* The interface language and the overlay's font, followed from now on. */
-    ui_start(l.settings.ui, l.overlay, l.log);
+    ui_start(l.settings.ui, l.overlay, l.log, ui_scale > 1.0f ? std::round(13.0f * ui_scale) : 0.0f);
 
     int automatic_status = Z_EXIT_QUIT;
     /* The launcher draws when something can have changed: for the first second, after an event

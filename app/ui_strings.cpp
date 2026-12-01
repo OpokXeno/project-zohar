@@ -305,6 +305,7 @@ struct UiRuntime {
     UiOptions options;
     ZdbgOverlay *overlay = nullptr;
     int log = 0;
+    float base_font_size = 0.0f; /* 0: the built-in size of 13 */
 };
 
 namespace {
@@ -319,21 +320,25 @@ void font_changed(void *user) {
     if (!rt->overlay)
         return;
     const char *path = zcfg_get_string(rt->options.font);
-    /* The setting counts pixels above the built-in size of 13. */
+    /* The setting counts pixels above the base size: the built-in 13, or the larger size the launcher
+     * picks for a large screen. */
     const int extra = zcfg_get_int(rt->options.font_size);
-    if (zdbg_overlay_set_font(rt->overlay, path, extra > 0 ? 13.0f + static_cast<float>(extra) : 0.0f) != Z_OK)
+    const float base = rt->base_font_size > 0.0f ? rt->base_font_size : 13.0f;
+    const float size = extra > 0 || rt->base_font_size > 0.0f ? base + static_cast<float>(extra) : 0.0f;
+    if (zdbg_overlay_set_font(rt->overlay, path, size) != Z_OK)
         zlog_write(rt->log, ZLOG_WARN, "the font file '%s' cannot be read: the built-in font stays", path);
 }
 
 } // namespace
 
-UiRuntime *ui_start(const UiOptions &o, ZdbgOverlay *overlay, int log) {
+UiRuntime *ui_start(const UiOptions &o, ZdbgOverlay *overlay, int log, float base_font_size) {
     UiRuntime *rt = new UiRuntime();
     rt->options = o;
     rt->overlay = overlay;
     rt->log = log;
+    rt->base_font_size = base_font_size;
     language_changed(rt);
-    if (zcfg_get_string(o.font)[0] || zcfg_get_int(o.font_size) > 0)
+    if (zcfg_get_string(o.font)[0] || zcfg_get_int(o.font_size) > 0 || base_font_size > 0.0f)
         font_changed(rt);
     zcfg_on_change(o.language, language_changed, rt);
     zcfg_on_change(o.font, font_changed, rt);

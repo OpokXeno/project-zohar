@@ -71,9 +71,10 @@ std::string ui_apply_language(const char *setting, int log);
 std::string ui_apply_language_from_settings(int log);
 
 /* Applies the language and the overlay's font now and follows their changes. overlay may be null.
+ * base_font_size, when above 0, replaces the built-in text size of 13 that ui.font_size adds to.
  * The returned state stays allocated: the registry's change callbacks keep its address. */
 struct UiRuntime;
-UiRuntime *ui_start(const UiOptions &o, ZdbgOverlay *overlay, int log);
+UiRuntime *ui_start(const UiOptions &o, ZdbgOverlay *overlay, int log, float base_font_size = 0.0f);
 
 /* Prints every key with its English text as a language file to start a translation from. */
 void ui_print_template();
