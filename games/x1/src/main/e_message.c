@@ -4,6 +4,7 @@
 #include "main/end_print.h"
 #include "main/xgl_font.h"
 #include "x1_debug_text.h"
+#include "x1_options.h"
 
 /* Message string bytes: 1..25 start a font command (xglFontGetSPcodeSize
  * gives its argument bytes), 30 is followed by an icon id, 31 ends a page
@@ -535,8 +536,8 @@ void x1_eMessageMain(EMessageParam *message) {
         if (message->flags & EMESSAGE_FLAG_PAGE_DONE) {
             message->mode = E_MODE_RUN_START;
         } else {
-            message->frame++;
-            message->text_timer++;
+            message->frame += x1_text_ticks();
+            message->text_timer += x1_text_ticks();
         }
         break;
     case EMESSAGE_MODE_LINE_START:
@@ -551,8 +552,8 @@ void x1_eMessageMain(EMessageParam *message) {
         if (message->flags & EMESSAGE_FLAG_PAGE_DONE) {
             message->mode = E_MODE_RUN_START;
         } else {
-            message->frame++;
-            message->text_timer++;
+            message->frame += x1_text_ticks();
+            message->text_timer += x1_text_ticks();
         }
         break;
     case E_MODE_RUN_START: message->mode = E_MODE_RUN_STEP; break;

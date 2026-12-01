@@ -764,6 +764,15 @@ bool control_fast_forward(void *, bool down) {
     return down;
 }
 
+/* The player's fast text. The control passes the press on to the game (PROGRAM_CONTROL_PASSES: R2 does nothing in a
+ * text window anyway) and takes the release as its own, so the game is told when the button comes up. */
+bool control_text_fast(void *user, bool down) {
+    Session *s = static_cast<Session *>(user);
+    if (s->game && s->game->set_text_fast && !s->step && !s->replay)
+        s->game->set_text_fast(down);
+    return true;
+}
+
 bool control_next_profile(void *user, bool down) {
     return down && switch_profile(static_cast<Session *>(user));
 }
@@ -788,6 +797,7 @@ void install_program_controls(Session *s, const std::vector<ZcfgOption *> &optio
         {"freecam", control_freecam},
         {"next_profile", control_next_profile},
         {"fast_forward", control_fast_forward},
+        {"text_fast", control_text_fast},
     };
     for (const Binding &b : kHandlers)
         program_controls_on(s->controls, b.name, b.handler, s);

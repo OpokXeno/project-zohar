@@ -28,6 +28,9 @@ const ProgramControlDef kProgramControls[] = {
     /* The player's fast forward. The gamepad's defaults are the buttons that no control of the pad profile and no game
      * uses: the share button of the pads that have one and the touchpad click of the pads that have a touchpad. */
     {"fast_forward", "key:Tab pad:misc1 pad:touchpad", 0},
+    /* Prints a message's text faster while held, when the game's fast text setting is on. The press still reaches the
+       game. */
+    {"text_fast", "axis:righttrigger+", PROGRAM_CONTROL_PASSES},
 };
 const int kProgramControlCount = static_cast<int>(sizeof(kProgramControls) / sizeof(kProgramControls[0]));
 
@@ -281,7 +284,7 @@ bool program_controls_event(ProgramControls *pc, const ZpEvent *event, bool over
                 continue;
         }
         if (e.handler(e.user, true)) {
-            used = true;
+            used |= !(e.def->flags & PROGRAM_CONTROL_PASSES);
             e.active = true;
         }
     }

@@ -501,6 +501,7 @@
 "settings.input.program.faster" = "Teclas o botones del control del programa «Más rápido», escritos como en las asignaciones (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Acelera el juego. Necesita las herramientas de prueba activas. Varios se separan con espacios. Vacío es ninguno. La pantalla de controles edita esto, y los mismos orígenes valen en todos los perfiles de controles."
 "settings.input.program.freecam" = "Teclas o botones del control del programa «Cámara libre», escritos como en las asignaciones (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Activa y desactiva la cámara libre. Varios se separan con espacios. Vacío es ninguno. La pantalla de controles edita esto, y los mismos orígenes valen en todos los perfiles de controles."
 "settings.input.program.next_profile" = "Teclas o botones del control del programa «Siguiente perfil de controles», escritos como en las asignaciones (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Pasa este juego al siguiente perfil de controles y muestra su nombre sobre la imagen. No tiene origen hasta que lo asignas. Varios se separan con espacios. Vacío es ninguno. La pantalla de controles edita esto, y los mismos orígenes valen en todos los perfiles de controles."
+"settings.input.program.text_fast" = "Teclas o botones del control del programa «Texto rápido», escritos como en las asignaciones (axis:righttrigger+, key:LeftShift, pad:rightshoulder). Mientras se mantiene, una ventana de mensaje escribe su texto más rápido, si el ajuste Texto rápido del juego está activado. La pulsación sigue llegando al juego. Por defecto: el gatillo derecho (R2). Varios se separan con espacios. Vacío es ninguno."
 "settings.input.program.fast_forward" = "Teclas o botones del control del programa «Avance rápido», escritos como en las asignaciones (key:Tab, mouse:x1, pad:misc1, key:LeftShift&key:Tab). Acelera el juego mientras se mantiene, o activa y desactiva la aceleración, según los ajustes de Velocidad. Por defecto: Tab, y el botón de compartir y el clic del panel táctil de los mandos que los tienen, que ningún juego usa. Varios se separan con espacios. Vacío es ninguno. La pantalla de controles edita esto, y los mismos orígenes valen en todos los perfiles de controles."
 
 # ---- La pantalla de controles ----
@@ -712,6 +713,7 @@
 "input.program.freecam" = "Cámara libre"
 "input.program.next_profile" = "Siguiente perfil de controles"
 "input.program.fast_forward" = "Avance rápido"
+"input.program.text_fast" = "Texto rápido"
 "input.source.pad.xbox.south" = "Botón A"
 "input.source.pad.xbox.east" = "Botón B"
 "input.source.pad.xbox.west" = "Botón X"
@@ -761,9 +763,11 @@
 "settings.game.x1.fix.card_attack_palette.label" = "Juego de cartas: corregir los colores del efecto de ataque"
 "settings.game.x1.debug.menus.label" = "Menús de depuración del original"
 "settings.game.x1.debug.english.label" = "Menús de depuración en inglés"
+"settings.game.x1.comfort.fast_text.label" = "Texto rápido mientras se mantiene el botón de texto"
 "settings.game.x1.limit.battle_file_areas" = "Arregla unas pocas batallas que no pueden continuar, también en la consola: la batalla 40.2 de la historia (campo 1211) y las de prueba 0.5 y 0.92.\nAlgunos archivos de batalla son más grandes que el espacio que les da el juego. Activado: cada archivo tiene sitio suficiente."
 "settings.game.x1.fix.card_attack_palette" = "En el juego de cartas, una imagen del efecto de ataque directo sale con colores equivocados, como en la consola. Activado: sale con sus colores."
 "settings.game.x1.debug.menus" = "Las herramientas de depuración de los desarrolladores: texto de depuración, el menú de depuración (SELECT en el campo) y el menú de depuración de scripts (R3).\nPueden estropear una partida."
+"settings.game.x1.comfort.fast_text" = "Mantener el control Texto rápido (R2 en un mando por defecto; se cambia en Controles) escribe el texto de una ventana de mensaje cuatro veces más rápido, como al hablar con la gente. Nada más se acelera."
 "settings.game.x1.debug.english" = "Muestra en inglés, en lugar de japonés, las etiquetas de las herramientas de depuración. No cambia nada más."
 "settings.game.x1.system.sound.label" = "Salida de sonido"
 "settings.game.x1.system.sound" = "Sonido estéreo o mono. Es el mismo ajuste que Sound Output en la pantalla de opciones del propio juego, que también se abre desde el título.\nEl original lo guardaba en cada partida. Aquí vale para todas las partidas."

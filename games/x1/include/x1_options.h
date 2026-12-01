@@ -27,6 +27,8 @@ typedef enum X1Option {
     /* English labels in the original's debug tools instead of the Japanese ones (bool,
      * x1_debug_text.h). */
     X1_OPTION_DEBUG_ENGLISH,
+    /* Holding the program's text_fast control (R2 by default) prints a message's text faster (bool). */
+    X1_OPTION_COMFORT_FAST_TEXT,
     X1_OPTION_COUNT
 } X1Option;
 
@@ -62,6 +64,15 @@ void x1_system_options_set(const X1SystemOptions *values);
 /* Writes the values kept by x1_system_options_set into the settings. On the main thread, while
  * the game's threads wait. */
 void x1_system_options_main_turn(void);
+
+/* The player's fast text: the program calls x1_set_text_fast when its text_fast control goes down or
+ * up, on the main thread while the game's threads wait. The held state is cleared when the options
+ * are registered again. */
+void x1_set_text_fast(int held);
+/* How many frames of typewriter time a message advances in one frame: 1, or more while the control is
+ * held and X1_OPTION_COMFORT_FAST_TEXT is on. From the game's threads, which run while the main
+ * thread does not change the held state. */
+int x1_text_ticks(void);
 
 #ifdef __cplusplus
 }

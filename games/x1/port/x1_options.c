@@ -17,6 +17,7 @@ static const X1OptionSpec specs[X1_OPTION_COUNT] = {
     {"game.x1.fix.card_attack_palette", "settings.game.x1.fix.card_attack_palette", 0, ZCFG_APPLY_NEXT_SCENE},
     {"game.x1.debug.menus", "settings.game.x1.debug.menus", 0, ZCFG_APPLY_RESTART},
     {"game.x1.debug.english", "settings.game.x1.debug.english", 0, ZCFG_APPLY_NOW},
+    {"game.x1.comfort.fast_text", "settings.game.x1.comfort.fast_text", 0, ZCFG_APPLY_NOW},
 };
 
 static ZcfgOption *options[X1_OPTION_COUNT];
@@ -102,7 +103,11 @@ void x1_system_options_main_turn(void) {
         zcfg_set_int(system_options[SYSTEM_SCREEN_Y], v->screen_y);
 }
 
+/* Whether the player holds the text_fast control (x1_set_text_fast). */
+static int text_fast_held;
+
 void x1_options_register(ZcfgRegistry *registry) {
+    text_fast_held = 0;
     register_system_options(registry);
     for (int i = 0; i < X1_OPTION_COUNT; i++) {
         const X1OptionSpec *spec = &specs[i];
@@ -126,4 +131,14 @@ int x1_option(X1Option option) {
 
 const char *x1_option_key(X1Option option) {
     return (unsigned int)option < X1_OPTION_COUNT ? specs[option].key : NULL;
+}
+
+#define X1_FAST_TEXT_TICKS 4
+
+void x1_set_text_fast(int held) {
+    text_fast_held = held != 0;
+}
+
+int x1_text_ticks(void) {
+    return text_fast_held && x1_option(X1_OPTION_COMFORT_FAST_TEXT) ? X1_FAST_TEXT_TICKS : 1;
 }

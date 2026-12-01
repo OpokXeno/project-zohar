@@ -104,6 +104,10 @@ static void stats_text(char *buffer, int size) {
 extern const ZGameConverter x1_game_converter;
 extern const ZGameModding x1_game_modding;
 
+static void x1_set_text_fast_held(bool held) {
+    x1_set_text_fast(held ? 1 : 0);
+}
+
 static const ZGameDiscSpec discs[] = {
     {"disc 1", "SLUS_204.69", "SLUS-20469", 59940},
 };
@@ -237,4 +241,5 @@ const ZGameModule x1_game_module = {
     x1_autosave_write,
     &x1_game_modding,
     &x1_save_transfer,
+    x1_set_text_fast_held,
 };

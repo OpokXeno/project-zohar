@@ -35,7 +35,10 @@ enum {
     /* A gamepad button of this control does not act while the game's own bindings use that button,
      * so that the game keeps what it was given (the guide button opens the settings page only when
      * no control of the game is on it). */
-    PROGRAM_CONTROL_YIELDS = 2
+    PROGRAM_CONTROL_YIELDS = 2,
+    /* The press goes on to the game after the handler took it: the handler is still told of the release, but
+     * its use of the press is not reported as used (the fast text control, whose button the game reads too). */
+    PROGRAM_CONTROL_PASSES = 4
 };
 
 struct ProgramControlDef {

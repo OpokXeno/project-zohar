@@ -599,6 +599,23 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(key(17, true));
         key(17, false);
         ZTEST_CHECK_EQ(next, 1);
+        /* A control that passes its press on to the game is still told when the key comes up. */
+        struct Held {
+            int down = 0, up = 0;
+        } held;
+        input_program_bind(prt, "text_fast", source(ZI_SOURCE_KEY, 18), false);
+        program_controls_on(
+            pc, "text_fast",
+            [](void *u, bool down) {
+                (down ? static_cast<Held *>(u)->down : static_cast<Held *>(u)->up)++;
+                return true;
+            },
+            &held);
+        ZTEST_CHECK(!key(18, true)); /* the press still reaches the game */
+        ZTEST_CHECK_EQ(held.down, 1);
+        ZTEST_CHECK_EQ(held.up, 0);
+        key(18, false);
+        ZTEST_CHECK_EQ(held.up, 1);
         /* A gamepad button of a control that yields to the game does not act while the game uses it. */
         ZpEvent added = {};
         added.type = ZP_EVENT_GAMEPAD_ADDED;

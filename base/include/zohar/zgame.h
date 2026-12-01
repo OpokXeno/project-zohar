@@ -436,6 +436,10 @@ typedef struct ZGameModule {
     /* The game's saves on the console's memory cards, for the program's Saves page: import from a
      * card and export of a slot (zohar/zsv_transfer.h). Null for a game without it. */
     const struct ZsvTransfer *save_transfer;
+    /* The player's text_fast control (program_controls.h) went down (true) or up (false): the game may
+     * print its text faster while it is held. Not called in a deterministic run or a recording. Main
+     * thread. Null for a game without it. */
+    void (*set_text_fast)(bool held);
 } ZGameModule;
 
 ZOHAR_EXTERN_C_END

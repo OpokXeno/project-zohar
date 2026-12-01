@@ -503,6 +503,7 @@
 "settings.input.program.faster" = "Keys or buttons for the program control \"Faster\", written as in the bindings (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Speeds the game up. Needs the tester tools on. Separate several with spaces. Empty is none. The Input screen edits this, and the same sources work in every control profile."
 "settings.input.program.freecam" = "Keys or buttons for the program control \"Free camera\", written as in the bindings (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Turns the free camera on and off. Separate several with spaces. Empty is none. The Input screen edits this, and the same sources work in every control profile."
 "settings.input.program.next_profile" = "Keys or buttons for the program control \"Next control profile\", written as in the bindings (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Switches this game to the next control profile and shows its name over the picture. Unbound until you bind it. Separate several with spaces. Empty is none. The Input screen edits this, and the same sources work in every control profile."
+"settings.input.program.text_fast" = "Keys or buttons for the program control \"Fast text\", written as in the bindings (axis:righttrigger+, key:LeftShift, pad:rightshoulder). While held, a message window prints its text faster, if the game's Fast text setting is on. The press still reaches the game. By default: the right trigger (R2). Separate several with spaces. Empty is none."
 "settings.input.program.fast_forward" = "Keys or buttons for the program control \"Fast forward\", written as in the bindings (key:Tab, mouse:x1, pad:misc1, key:LeftShift&key:Tab). Speeds the game up while held, or switches the speed-up on and off, as the Speed settings say. By default: Tab, and the share button and touchpad click of gamepads that have them, which no game uses. Separate several with spaces. Empty is none. The Input screen edits this, and the same sources work in every control profile."
 
 # ---- The input screen ----
@@ -714,6 +715,7 @@
 "input.program.freecam" = "Free camera"
 "input.program.next_profile" = "Next control profile"
 "input.program.fast_forward" = "Fast forward"
+"input.program.text_fast" = "Fast text"
 "input.source.pad.xbox.south" = "A button"
 "input.source.pad.xbox.east" = "B button"
 "input.source.pad.xbox.west" = "X button"
@@ -763,9 +765,11 @@
 "settings.game.x1.fix.card_attack_palette.label" = "Card game: fix the attack effect's colours"
 "settings.game.x1.debug.menus.label" = "The original's debug menus"
 "settings.game.x1.debug.english.label" = "Debug menus in English"
+"settings.game.x1.comfort.fast_text.label" = "Fast text while the text button is held"
 "settings.game.x1.limit.battle_file_areas" = "Fixes a few battles that cannot continue, on the console too: story battle 40.2 (field 1211) and test battles 0.5 and 0.92.\nSome battle files are larger than the room the game gives them. On: every file gets enough room."
 "settings.game.x1.fix.card_attack_palette" = "In the card game, one picture of the direct attack effect shows with wrong colours, as on the console. On: it shows its own colours."
 "settings.game.x1.debug.menus" = "The developers' debug tools: debug text, the debug menu (SELECT in the field) and the script debug menu (R3).\nThey can break a play session."
+"settings.game.x1.comfort.fast_text" = "Holding the Fast text control (R2 on a gamepad by default; change it in Controls) prints the text of a message window four times as fast, as when talking to people. Nothing else speeds up."
 "settings.game.x1.debug.english" = "Shows the labels of the developers' debug tools in English instead of Japanese. Nothing else changes."
 "settings.game.x1.system.sound.label" = "Sound output"
 "settings.game.x1.system.sound" = "Stereo or mono sound. The same setting as Sound Output in the game's own options screen, which also opens from the title.\nThe original kept this in each save. Here it holds for every save."
