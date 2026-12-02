@@ -312,6 +312,44 @@ static void xglRenderDispEnvInit(void) {
     x2_DispEnv.display1Base.value = x2_DispEnv.display1.value;
 }
 
+/*
+ * The scan line modes: mode 1 (set by xglRenderInit) showed the picture through both display
+ * circuits, the second one a line higher, mixed half and half to calm the flicker of the
+ * interlaced picture. Mode 0 switched the second circuit off. Mode 2 (the defocus effect's
+ * own interpolation) left the circuits as the frame before had set them.
+ */
+#define RENDER_CIRCUIT_BLEND_ALPHA 0x80
+
+static void xglRenderDispEnvMove(void) {
+    switch (x2_ScanLineInterpolate) {
+    case SCANLINE_INTERP_OFF:
+        x2_DispEnv.pmode.en1 = 0;
+        break;
+    case SCANLINE_INTERP_CIRCUIT_BLEND:
+        x2_DispEnv.dispfb2.field.fbp = x2_DispEnv.dispfb1.field.fbp;
+        x2_DispEnv.pmode.en1 = x2_DispEnv.pmode.en2;
+        x2_DispEnv.pmode.alp = RENDER_CIRCUIT_BLEND_ALPHA;
+        x2_DispEnv.display2.field.dx = x2_DispEnv.display1.field.dx;
+        x2_DispEnv.display2.field.dy = x2_DispEnv.display1.field.dy - 1;
+        break;
+    default:
+        break;
+    }
+    /* PORT: the mix of the two circuits goes to the presenter, which shows it as the player's
+     * line blend setting allows. With both circuits on the same buffer, the second one placed
+     * display1.dy - display2.dy lines higher shows each line the rows below it. */
+    if (x2_frame_session() != 0) {
+        int lines = 0;
+        int weight = 255;
+
+        if (x2_DispEnv.pmode.en1 && x2_DispEnv.pmode.en2) {
+            lines = (int)x2_DispEnv.display1.field.dy - (int)x2_DispEnv.display2.field.dy;
+            weight = (int)x2_DispEnv.pmode.alp;
+        }
+        zr_frame_line_blend(x2_frame_session()->render, lines > 0 ? lines : 0, weight);
+    }
+}
+
 /* The clear at the start of each frame clears the depth only. The picture of the frame
  * before stays, for scenes that draw their own background over it. */
 void x2_xglRenderClearDepth(void) {
@@ -805,6 +843,7 @@ static void xglRenderMove(void) {
             x2_LoopCount++;
         }
         xglRenderSwapBase();
+        xglRenderDispEnvMove();
         xglRenderClearEnvMove();
         x2_frame_repeat();
         return;
@@ -842,6 +881,7 @@ static void xglRenderMove(void) {
         x2_LoopCount++;
     }
     xglRenderSwapBase();
+    xglRenderDispEnvMove();
     xglRenderClearEnvMove();
     /* The finished picture is the picture shown until the next one (capture_redraw). */
     {
