@@ -90,19 +90,21 @@ static int sFlipWriteBack;
  * end of that frame, and no layer of this frame has copied a picture into it since). */
 static int sFlipHoldsLast;
 /*
- * The picture of source 1 and the slot that each drawn frame is captured into. Source 1 is the
- * picture of the logic frame before: the last drawn frame before the one that holds the start
- * of this logic frame. The original drew it over the new picture once per logic frame, half a
- * pixel off and filtered linearly, so that each logic frame moved and softened the trail of
- * the ones before once. Frames shorter than a logic frame all read the same picture, and the
- * trail takes its steps once per logic frame as in the original: a frame that read the frame
- * just before would copy the trail, and move and soften it, once per drawn frame. A loop of
- * whole logic frames reads the frame before, as the original did.
+ * The pictures of source 1. Source 1 is the picture of the frame before: the original drew it
+ * over the new picture once per logic frame, so that its trail of the frames before stayed one
+ * logic frame behind the picture. Frames shorter than a logic frame read instead the pictures
+ * held at the starts of the last two logic frames (sHeld[1] the last, sHeld[0] the one before),
+ * blended by the part of the logic frame the drawn frame reaches: the trail follows one logic
+ * frame behind at every drawn frame, as smoothly as the picture, and goes through one blend per
+ * logic frame as in the original. A trail drawn over the frame just before on every drawn frame
+ * would go through several blends per logic frame, whose rounding to whole levels of the
+ * picture leaves it darker and never quite gone. Each drawn frame is captured into sNext. A
+ * loop of whole logic frames reads the frame before, as the original did.
  */
-static int sLastSlot = X1_FRAME_CAPTURE_SCREEN_LAST;
+static int sHeld[2] = {X1_FRAME_CAPTURE_SCREEN_LAST_BEFORE, X1_FRAME_CAPTURE_SCREEN_LAST};
 static int sNextSlot = X1_FRAME_CAPTURE_SCREEN_LAST_NEXT;
-/* Whether the source 1 slot holds a picture of this run of the effect. */
-static int sLastHeld;
+/* How many of sHeld hold pictures of this run of the effect, from the last one back. */
+static int sHeldCount;
 
 /* ---- Frames shorter than a logic frame ----
  *
@@ -194,6 +196,10 @@ static void defocus_state(ZrState *state, int blend, int fixed_alpha) {
     state->depth_write = 0;
     state->clamp_u = 1;
     state->clamp_v = 1;
+    /* The layers copy pictures of the screen over it, placed half a pixel up and left of the
+     * area they cover as the original's rasteriser took them: at a higher resolution they cover
+     * the same areas, so that a copy keeps its place through the copies of the frames after. */
+    state->area_scaled = 1;
 }
 
 /* The original's alpha test that never passes and then writes the color and alpha only. */
@@ -249,17 +255,65 @@ static int defocus_source(ZrFrame *frame, int type) {
     switch (type) {
     case DEFOCUS_SOURCE_TARGET: zr_target_capture(frame, X1_FRAME_CAPTURE_SCREEN_WORK); return X1_FRAME_CAPTURE_SCREEN_WORK;
     case DEFOCUS_SOURCE_DISPLAY:
-        if (!sLastHeld) {
-            zr_target_capture(frame, sLastSlot);
-            sLastHeld = 1;
+        if (sHeldCount == 0) {
+            zr_target_capture(frame, sHeld[1]);
+            sHeldCount = 1;
         }
-        return sLastSlot;
+        return sHeld[1];
     case DEFOCUS_SOURCE_FLIP: return X1_FRAME_CAPTURE_FLIP;
     default: return -1;
     }
 }
 
 /* ---- The layer types ---- */
+
+/* One pass of a type 1 layer: picture slot `slot` over the layer rect with colour `color`. */
+static void defocus_type01_pass(DefocusLayer *layer, ZrFrame *frame, int slot, u32 color) {
+    ZrState state;
+    int right = layer->parameters[4] + layer->parameters[6];
+    int bottom = layer->parameters[5] + layer->parameters[7];
+
+    defocus_state(&state, ZR_BLEND_NORMAL, 0x80);
+    defocus_texture(&state, slot, 0, 1);
+    zr_2d_set_state(frame, &state);
+    defocus_sprite(frame, (layer->parameters[4] << 4) + DEFOCUS_SCREEN_X_BIAS,
+                   (layer->parameters[5] << 4) + DEFOCUS_SCREEN_Y_BIAS, 0, 0, (right << 4) + DEFOCUS_SCREEN_X_END,
+                   (bottom << 4) + DEFOCUS_SCREEN_Y_END, DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED,
+                   layer->parameters[2], color);
+}
+
+/*
+ * A type 1 layer over source 1 on a frame shorter than a logic frame. The original's passes,
+ * parameters[1] of them with the alpha a of the colour, leave a part k = 1 - (1 - a)^passes of
+ * the picture of the frame before over the new one. Here that part is shared by the pictures
+ * held at the starts of the last two logic frames, by the part r of the logic frame reached:
+ * k (1 - r) of the one before and k r of the last, drawn one after the other. With one held
+ * picture, the last one takes all of k.
+ */
+static void defocus_trail_between(DefocusLayer *layer, ZrFrame *frame, u32 color) {
+    const float r = defocus_reached();
+    const float pass = (float)(color >> 24) / 128.0f;
+    float kept;
+    float before;
+    float last;
+
+    if (defocus_source(frame, DEFOCUS_SOURCE_DISPLAY) < 0) {
+        return;
+    }
+    kept = 1.0f - powf(1.0f - (pass < 1.0f ? pass : 1.0f), (float)layer->parameters[1]);
+    if (sHeldCount < 2) {
+        defocus_type01_pass(layer, frame, sHeld[1], (color & 0x00FFFFFFu) | (u32)lroundf(kept * 128.0f) << 24);
+        return;
+    }
+    /* The second draw keeps 1 - k r of what the first leaves: the first takes k (1 - r) of the
+     * whole as k (1 - r) / (1 - k r) of what it is drawn over. */
+    last = kept * r;
+    before = last < 1.0f ? kept * (1.0f - r) / (1.0f - last) : 0.0f;
+    if (before > 0.0f) {
+        defocus_type01_pass(layer, frame, sHeld[0], (color & 0x00FFFFFFu) | (u32)lroundf(before * 128.0f) << 24);
+    }
+    defocus_type01_pass(layer, frame, sHeld[1], (color & 0x00FFFFFFu) | (u32)lroundf(last * 128.0f) << 24);
+}
 
 /*
  * Draws picture source parameters[0] over the layer rect (parameters[4..7] widen the screen
@@ -281,11 +335,14 @@ static void DefocusMainType01(DefocusLayer *layer, ZrFrame *frame) {
     right = layer->parameters[4] + layer->parameters[6];
     bottom = layer->parameters[5] + layer->parameters[7];
     /* Over the flip buffer holding the frame before, the passes leave a trail: its alpha follows
-     * the length of the drawn frame. Source 1 holds the picture of the logic frame before for
-     * the whole logic frame, and its trail takes the original's alpha. */
+     * the length of the drawn frame. */
     color = (u32)layer->parameters[3];
     if (layer->parameters[0] == DEFOCUS_SOURCE_FLIP && sFlipHoldsLast) {
         color = defocus_feedback_color(color, (u32)layer->parameters[1]);
+    }
+    if (layer->parameters[0] == DEFOCUS_SOURCE_DISPLAY && x1_StepFrameDt > 0.0f && x1_StepFrameDt < 1.0f) {
+        defocus_trail_between(layer, frame, color);
+        return;
     }
     do {
         repeat++;
@@ -978,13 +1035,14 @@ static void DefocusMainPass(XglPacket *packet) {
     /* The picture of the last logic frame: the frame before, captured when it ended, becomes
      * source 1 on the frame that starts a logic frame. A pause of the effect drops it. */
     if (sLastCaptureFlip + 1 != x1_frame_flips()) {
-        sLastHeld = 0;
+        sHeldCount = 0;
     } else if (x1_StepDrawTick) {
-        int slot = sLastSlot;
+        int slot = sHeld[0];
 
-        sLastSlot = sNextSlot;
+        sHeld[0] = sHeld[1];
+        sHeld[1] = sNextSlot;
         sNextSlot = slot;
-        sLastHeld = 1;
+        sHeldCount = sHeldCount < 2 ? sHeldCount + 1 : 2;
     }
     /* The flip buffer holds the frame before when that frame wrote it back at its end. */
     sFlipHoldsLast = sFlipWriteBack && sLastCaptureFlip + 1 == x1_frame_flips();

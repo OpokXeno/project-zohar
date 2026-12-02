@@ -19,9 +19,10 @@
  * as it was when the defocus finished the frame before. */
 #define X1_FRAME_CAPTURE_SCREEN_WORK 2
 #define X1_FRAME_CAPTURE_SCREEN_LAST 3
-/* The second last-frame slot: the defocus keeps the picture of the end of the last logic frame
- * in one of the two and captures each drawn frame into the other (game_defocus.c). */
+/* Two more last-frame slots: the defocus keeps the pictures of the starts of the last two logic
+ * frames and captures each drawn frame into the third (game_defocus.c). */
 #define X1_FRAME_CAPTURE_SCREEN_LAST_NEXT 5
+#define X1_FRAME_CAPTURE_SCREEN_LAST_BEFORE 6
 /* Capture slot that stands for the back buffer of the 2D print module (end_print.c): the
  * picture endPrintDirectFrameCopy copies and the back sprites read. */
 #define X1_FRAME_CAPTURE_END_BACK 4
