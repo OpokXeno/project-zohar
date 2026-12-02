@@ -384,6 +384,7 @@ typedef struct GsQueueBatch {
     int tex0;       /* the page used as texture */
     int blendKind;  /* 1 add, 2 subtract, 3 the difference without the destination, else normal */
     int alphaTest;  /* pixels of alpha 0 are left out */
+    int textureAlpha; /* the texel's alpha times the vertex alpha, else the vertex alpha alone */
     int filter;     /* linear when not 0 */
     unsigned int rgba; /* the colour of the vertices that follow */
     float uv[2];       /* the texture place of the vertex that follows, in texels */
@@ -396,6 +397,15 @@ typedef struct GsQueueBatch {
 static GsQueueBatch gsQueue;
 static void (*gsQueueBeginHandler)(GsQueueContext *context);
 static unsigned int gsQueueSkipped;
+
+/* The filter of the texture register (TEX1) that the batches inherit: the original set it to bilinear before the
+ * records (recordRenderAll), the records that drew the picture with their own registers set it to nearest, a batch
+ * of textured points to bilinear, and every other batch kept what the draws before it had left. */
+static int gsQueueTexLinear = 1;
+
+void x2_gsQueueTexFilterKept(int linear) {
+    gsQueueTexLinear = linear != 0;
+}
 
 int x2_gsQueueAlphaTest = 0;
 int x2_gsQueueTexAlphaExpand = 0;
@@ -463,8 +473,7 @@ static void gsQueueDraw(void) {
         gsQueue.outCount = 0;
         return;
     }
-    /* The vertex colour carries the alpha; a page's own alpha does not take part. */
-    x2_gsPageState(&state, gsQueue.textured ? slot : -1, 0, gsQueue.filter);
+    x2_gsPageState(&state, gsQueue.textured ? slot : -1, gsQueue.textureAlpha, gsQueue.filter);
     switch (gsQueue.blendKind) {
     case 1: state.blend = ZR_BLEND_ADD; break;
     case 2: state.blend = ZR_BLEND_SUBTRACT; break;
@@ -588,7 +597,14 @@ static void gsQueueBegin(GsQueueContext *context, int primitive, void (*handler)
     gsQueue.tex0 = context->u.queue.tex0;
     gsQueue.blendKind = context->u.queue.blend_kind;
     gsQueue.alphaTest = x2_gsQueueAlphaTest == 1;
-    gsQueue.filter = primitive == GS_QUEUE_POINTS;
+    /* The original's texture register took the texel's alpha (TCC) with the alpha test: a copy of a page then
+     * leaves out the pixels whose alpha an earlier draw set to 0, as the trail of event 8095 does with a mask
+     * of the far background. */
+    gsQueue.textureAlpha = x2_gsQueueAlphaTest == 1;
+    if (primitive == GS_QUEUE_POINTS && gsQueue.textured) {
+        gsQueueTexLinear = 1;
+    }
+    gsQueue.filter = primitive == GS_QUEUE_POINTS || gsQueueTexLinear;
     gsQueue.entered = 0;
     x2_gsQueueTextured = gsQueue.textured;
     x2_gsQueueAddRgbaq((unsigned int)context->u.queue.color, gsQueue.textured);
@@ -760,4 +776,5 @@ void x2_gsQueueFlushTexture(void) {
 /* gsQueueSetTexFilter: nearest (0) or linear (1) sampling of the texture. */
 void x2_gsQueueSetTexFilter(int filter) {
     gsQueue.filter = filter;
+    gsQueueTexLinear = filter != 0;
 }

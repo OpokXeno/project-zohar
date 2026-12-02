@@ -773,6 +773,7 @@ extern void (*x2_recordDrawHandlers[])(GsQueueContext *record, XglPacket *packet
  */
 static void recordEmitPreDraw(XglPacket *packet) {
     (void)packet;
+    x2_gsQueueTexFilterKept(1);
 }
 
 /* After the records: the frame is the target again (a record may have drawn into the work page), and the picture
@@ -941,6 +942,11 @@ static void recordRenderAllDraw(XglPacket *packet) {
             case 1 ... 21:
                 x2_gsPageAnchorSet(recordAnchor(record));
                 x2_gsPageRoundSet(recordRound(record));
+                /* The records that draw the picture with their own registers set its filter to nearest, and the
+                 * batches after them inherit it. */
+                if (type == 1 || type == 3 || type == 5 || type == 6 || type == 7) {
+                    x2_gsQueueTexFilterKept(0);
+                }
                 x2_recordDrawHandlers[type - 1](record, packet);
                 x2_gsPageRoundSet(0);
                 x2_gsPageAnchorSet(ZR_ANCHOR_FILL);

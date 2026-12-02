@@ -229,6 +229,9 @@ typedef struct GsQueueContext {
 } GsQueueContext;
 
 void x2_gsQueueSetAlphaFlags(int texAlphaExpand, int alphaTest, int unusedArg);
+/* The texture filter the batches that follow inherit, as a draw that set the texture register leaves it: 1 bilinear,
+ * 0 nearest. */
+void x2_gsQueueTexFilterKept(int linear);
 void x2_gsQueueAddColor(XglPacket *packet, int color, GsQueueContext *context);
 void x2_gsQueueAddContextColor(XglPacket *packet, GsQueueContext *context);
 
