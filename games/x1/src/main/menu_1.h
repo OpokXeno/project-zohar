@@ -42,7 +42,6 @@ int x1_MenuBoxDec(unsigned int index);
 int x1_MenuBoxMoneyGet(int index, int priceMode);
 int x1_MenuSkillEquipCheck(short charId, short skillId);
 void x1_MenuSkillEquip(short charId, short skillId, int slot);
-int x1_MenuRWeaponCheck(int weaponId, x1_s64 equipType);
 int x1_MenuRWeaponCheck2(int weaponId);
 unsigned char x1_PosEquipToOptMnt(int posEquip);
 int x1_OptMntToPosEquip(int mountCode);

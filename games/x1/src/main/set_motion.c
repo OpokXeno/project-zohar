@@ -50,8 +50,6 @@ extern void x1_UnduParamInit(UnduParam *param);
 extern float x1_UnduCheck(const Vector4 *position, void *exclude, UnduParam *param);
 extern int x1_Check_Straight_ID(const Vector4 *start, const Vector4 *end, short count, Vector4 *destination,
                                 int map_index);
-extern int x1_Check_InsideFan(float facing, float radius, float fan_width_degrees, float crossing_radius,
-                              const Vector4 *origin, const Vector4 *target, int map_index);
 extern int x1_RES_GetEnemySeFoot(int sound_id);
 extern void x1_TM_Script_Spline_Add(int number, float x, float y, float z);
 /* Draws the marker model `entry` at position. The markers are the model files

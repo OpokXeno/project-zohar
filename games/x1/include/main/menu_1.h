@@ -228,6 +228,9 @@ int x1_MenuAccessoryEquipCheck(int charId, int accessoryId, int slotIndex);
 
 /* Functions and data used by other translation units. */
 int x1_MenuIdChange(short id, int highPart);
+/* equipType is 64-bit (the original compared the whole register); callers that declared it s32 left its upper half
+ * undefined on x64. */
+int x1_MenuRWeaponCheck(int weaponId, x1_s64 equipType);
 int x1_MenuBoxChk(int index);
 /*
  * priceMode 0 applies the discount rates stored in SaveData (clamped to at

@@ -24,6 +24,13 @@ int x1_Check_Undu(const Vector4 *x1_start, const Vector4 *end, int map_index, Ve
                int excluded_units, int flags);
 float x1_Get_Height(const Vector4 *position, int mapIndex, int attrMask);
 void x1_Get_EnemyIDPos(const Vector4 *origin, Vector4 *destination);
+/*
+ * Returns 1 when target is within radius of origin and inside the fan of fan_width_degrees centered on facing; unless
+ * map_index is -1 a clear map path is also required. The four floats come first: on the PS2 (MIPS EABI) floats and
+ * pointers used separate registers, so callers that put them in another order still worked there, but not on x64.
+ */
+int x1_Check_InsideFan(float facing, float radius, float fan_width_degrees, float crossing_radius,
+                       const Vector4 *origin, const Vector4 *target, int map_index);
 int x1_Check_InsideFan_Wooo(const Vector4 *origin, const Vector4 *target, float facing, float radius,
                          float fanWidthDegrees);
 float x1_Get_Cursol_by_Reduce_Speed_Angle_Loop(float current, float target, float speed);
