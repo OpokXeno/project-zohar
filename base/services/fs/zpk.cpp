@@ -368,8 +368,6 @@ void zpk_writer_abort(ZpkWriter *w) {
 }
 
 void zpk_writer_suspend(ZpkWriter *w) {
-    if (w->file)
-        std::fflush(w->file);
     writer_free(w);
 }
 

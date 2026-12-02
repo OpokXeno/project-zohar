@@ -15,6 +15,9 @@
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 #if defined(__linux__)
@@ -691,14 +694,15 @@ ZpProcess *zp_spawn_self_start(const char *const *argv) {
 #elif defined(_WIN32)
     /* The module's own file name: the program's name in the metadata is not the file's name for a
      * program that was renamed, or for a test program. */
-    wchar_t wide[32768];
-    DWORD length = GetModuleFileNameW(nullptr, wide, static_cast<DWORD>(sizeof(wide) / sizeof(wide[0])));
-    if (length > 0 && length < sizeof(wide) / sizeof(wide[0])) {
-        char utf8[4 * 32768];
-        int bytes = WideCharToMultiByte(CP_UTF8, 0, wide, static_cast<int>(length), utf8,
-                                        static_cast<int>(sizeof(utf8)), nullptr, nullptr);
-        if (bytes > 0)
-            exe.assign(utf8, static_cast<size_t>(bytes));
+    std::wstring wide(32768, L'\0');
+    DWORD length = GetModuleFileNameW(nullptr, wide.data(), static_cast<DWORD>(wide.size()));
+    if (length > 0 && length < wide.size()) {
+        int bytes =
+            WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(length), nullptr, 0, nullptr, nullptr);
+        if (bytes > 0) {
+            exe.resize(static_cast<size_t>(bytes));
+            WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(length), exe.data(), bytes, nullptr, nullptr);
+        }
     }
 #endif
     if (exe.empty()) {
