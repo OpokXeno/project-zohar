@@ -90,32 +90,35 @@ static int sFlipWriteBack;
  * end of that frame, and no layer of this frame has copied a picture into it since). */
 static int sFlipHoldsLast;
 /*
- * The pictures of source 1. Source 1 is the picture of the frame before: the original drew it
- * over the new picture once per logic frame, so that its trail of the frames before stayed one
- * logic frame behind the picture. Frames shorter than a logic frame read instead the pictures
- * held at the starts of the last two logic frames (sHeld[1] the last, sHeld[0] the one before),
- * blended by the part of the logic frame the drawn frame reaches: the trail follows one logic
- * frame behind at every drawn frame, as smoothly as the picture, and goes through one blend per
- * logic frame as in the original. A trail drawn over the frame just before on every drawn frame
- * would go through several blends per logic frame, whose rounding to whole levels of the
- * picture leaves it darker and never quite gone. Each drawn frame is captured into sNext. A
- * loop of whole logic frames reads the frame before, as the original did.
+ * The picture of the frame before, which source 1 reads, and the flip buffer while a type 9
+ * layer writes the picture back into it. The original drew it over the new picture once per
+ * logic frame, so that its trail of the frames before stayed one logic frame behind the picture
+ * and went through one blend per logic frame. A frame shorter than a logic frame reads instead a
+ * picture made of the pictures held at the starts of the last two logic frames (sHeld[1] the
+ * last, sHeld[0] the one before), mixed by the part of the logic frame the frame reaches: the
+ * picture of one logic frame earlier, so that the trail follows one logic frame behind at every
+ * drawn frame, as smoothly as the picture, through one blend per logic frame. A trail drawn over
+ * the frame just before on every drawn frame would go through several blends per logic frame,
+ * whose rounding to whole levels of the picture leaves it darker and never quite gone. Each
+ * drawn frame is captured into sNextSlot. A loop of whole logic frames reads the frame before,
+ * as the original did.
  */
 static int sHeld[2] = {X1_FRAME_CAPTURE_SCREEN_LAST_BEFORE, X1_FRAME_CAPTURE_SCREEN_LAST};
 static int sNextSlot = X1_FRAME_CAPTURE_SCREEN_LAST_NEXT;
 /* How many of sHeld hold pictures of this run of the effect, from the last one back. */
 static int sHeldCount;
+/* The frame count at which X1_FRAME_CAPTURE_SCREEN_BETWEEN was last made. */
+static uint32_t sBetweenFlip = 0xFFFFFFFFu;
 
 /* ---- Frames shorter than a logic frame ----
  *
  * DefocusMain runs on every drawn frame. What its layers count (fade steps, moves, phases,
  * lifetimes, random sparks) advances on the frames that hold the start of a logic frame
  * (x1_StepDrawTick), as the original's frames did, and the frames between draw the layer at
- * the moment they reach in the logic frame, without counting. Source 1 holds the picture of the
- * logic frame before for the whole logic frame (sLastSlot). Layers that draw the flip buffer
- * holding the frame before over the new one keep their trail as long as the original's in
- * time: their alpha is converted to the length of the drawn frame. A loop of whole logic
- * frames draws every layer as the original did. */
+ * the moment they reach in the logic frame, without counting. The layers that draw the picture
+ * of the frame before over the new one read the picture of one logic frame earlier
+ * (defocus_last), with the original's alpha. A loop of whole logic frames draws every layer as
+ * the original did. */
 
 /* The part of the logic frame that the frame being drawn reaches: 1 in a loop of whole logic
  * frames. */
@@ -126,32 +129,6 @@ static float defocus_reached(void) {
         return 1.0f;
     }
     return reached;
-}
-
-/*
- * The alpha (0x80 = 1) of `passes` draws of the picture of the frame before over the new one,
- * for a drawn frame of x1_StepFrameDt logic frames. The passes together keep a part p of the
- * old picture per frame: kept over a logic frame, p^dt per drawn frame keeps the same part, and
- * the alpha of one pass follows from it. A whole logic frame keeps the original's alpha.
- */
-static u32 defocus_feedback_alpha(u32 alpha, u32 passes) {
-    const float dt = x1_StepFrameDt;
-    float pass;
-    float kept;
-
-    if (!(dt > 0.0f && dt < 1.0f) || alpha == 0 || alpha >= 0x80 || passes == 0) {
-        return alpha;
-    }
-    pass = (float)alpha / 128.0f;
-    kept = 1.0f - powf(1.0f - pass, (float)passes);
-    kept = zstep_decay(kept, dt);
-    pass = 1.0f - powf(1.0f - kept, 1.0f / (float)passes);
-    return (u32)zgs_console_to_uint(pass * 128.0f + 0.5f);
-}
-
-/* A colour whose alpha byte is converted by defocus_feedback_alpha. */
-static u32 defocus_feedback_color(u32 rgba, u32 passes) {
-    return (rgba & 0x00FFFFFFu) | (defocus_feedback_alpha(rgba >> 24, passes) << 24);
 }
 
 
@@ -242,6 +219,39 @@ static void defocus_sprite(ZrFrame *frame, int x0, int y0, int u0, int v0, int x
 }
 
 /*
+ * The slot of the picture of the frame before (sHeld). On a frame between two logic frames that
+ * reaches the part r of its logic frame, the picture held at the start of the logic frame before
+ * and the one held at the start of this one, mixed by r, made once per frame: an exact copy of
+ * the first and the second over it with the alpha r. When no picture of the effect is held yet
+ * (its first frame), the picture as it is now stands in.
+ */
+static int defocus_last(ZrFrame *frame) {
+    const float dt = x1_StepFrameDt;
+    float reached;
+    ZrState state;
+
+    if (sHeldCount == 0) {
+        zr_target_capture(frame, sHeld[1]);
+        sHeldCount = 1;
+    }
+    reached = defocus_reached();
+    if (!(dt > 0.0f && dt < 1.0f) || sHeldCount < 2 || reached >= 1.0f) {
+        return sHeld[1];
+    }
+    if (sBetweenFlip != x1_frame_flips()) {
+        zr_target_page_begin(frame, X1_FRAME_CAPTURE_SCREEN_BETWEEN);
+        zr_fx_draw_capture(frame, sHeld[0], NULL, NULL, 0x80808080u);
+        zr_state_default(&state);
+        state.blend = ZR_BLEND_NORMAL;
+        state.texture_alpha = 0;
+        zr_fx_draw_capture(frame, sHeld[1], &state, NULL, 0x00808080u | (u32)lroundf(reached * 128.0f) << 24);
+        zr_target_page_end(frame);
+        sBetweenFlip = x1_frame_flips();
+    }
+    return X1_FRAME_CAPTURE_SCREEN_BETWEEN;
+}
+
+/*
  * The capture slot that stands for picture source `type` of GetTex0, or -1 for a type the
  * original had no buffer for (its texture setting was 0).
  *
@@ -254,66 +264,18 @@ static void defocus_sprite(ZrFrame *frame, int x0, int y0, int u0, int v0, int x
 static int defocus_source(ZrFrame *frame, int type) {
     switch (type) {
     case DEFOCUS_SOURCE_TARGET: zr_target_capture(frame, X1_FRAME_CAPTURE_SCREEN_WORK); return X1_FRAME_CAPTURE_SCREEN_WORK;
-    case DEFOCUS_SOURCE_DISPLAY:
-        if (sHeldCount == 0) {
-            zr_target_capture(frame, sHeld[1]);
-            sHeldCount = 1;
+    case DEFOCUS_SOURCE_DISPLAY: return defocus_last(frame);
+    case DEFOCUS_SOURCE_FLIP:
+        /* Between two logic frames, the frame before written back reads as source 1 does. */
+        if (sFlipHoldsLast && x1_StepFrameDt > 0.0f && x1_StepFrameDt < 1.0f) {
+            return defocus_last(frame);
         }
-        return sHeld[1];
-    case DEFOCUS_SOURCE_FLIP: return X1_FRAME_CAPTURE_FLIP;
+        return X1_FRAME_CAPTURE_FLIP;
     default: return -1;
     }
 }
 
 /* ---- The layer types ---- */
-
-/* One pass of a type 1 layer: picture slot `slot` over the layer rect with colour `color`. */
-static void defocus_type01_pass(DefocusLayer *layer, ZrFrame *frame, int slot, u32 color) {
-    ZrState state;
-    int right = layer->parameters[4] + layer->parameters[6];
-    int bottom = layer->parameters[5] + layer->parameters[7];
-
-    defocus_state(&state, ZR_BLEND_NORMAL, 0x80);
-    defocus_texture(&state, slot, 0, 1);
-    zr_2d_set_state(frame, &state);
-    defocus_sprite(frame, (layer->parameters[4] << 4) + DEFOCUS_SCREEN_X_BIAS,
-                   (layer->parameters[5] << 4) + DEFOCUS_SCREEN_Y_BIAS, 0, 0, (right << 4) + DEFOCUS_SCREEN_X_END,
-                   (bottom << 4) + DEFOCUS_SCREEN_Y_END, DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED,
-                   layer->parameters[2], color);
-}
-
-/*
- * A type 1 layer over source 1 on a frame shorter than a logic frame. The original's passes,
- * parameters[1] of them with the alpha a of the colour, leave a part k = 1 - (1 - a)^passes of
- * the picture of the frame before over the new one. Here that part is shared by the pictures
- * held at the starts of the last two logic frames, by the part r of the logic frame reached:
- * k (1 - r) of the one before and k r of the last, drawn one after the other. With one held
- * picture, the last one takes all of k.
- */
-static void defocus_trail_between(DefocusLayer *layer, ZrFrame *frame, u32 color) {
-    const float r = defocus_reached();
-    const float pass = (float)(color >> 24) / 128.0f;
-    float kept;
-    float before;
-    float last;
-
-    if (defocus_source(frame, DEFOCUS_SOURCE_DISPLAY) < 0) {
-        return;
-    }
-    kept = 1.0f - powf(1.0f - (pass < 1.0f ? pass : 1.0f), (float)layer->parameters[1]);
-    if (sHeldCount < 2) {
-        defocus_type01_pass(layer, frame, sHeld[1], (color & 0x00FFFFFFu) | (u32)lroundf(kept * 128.0f) << 24);
-        return;
-    }
-    /* The second draw keeps 1 - k r of what the first leaves: the first takes k (1 - r) of the
-     * whole as k (1 - r) / (1 - k r) of what it is drawn over. */
-    last = kept * r;
-    before = last < 1.0f ? kept * (1.0f - r) / (1.0f - last) : 0.0f;
-    if (before > 0.0f) {
-        defocus_type01_pass(layer, frame, sHeld[0], (color & 0x00FFFFFFu) | (u32)lroundf(before * 128.0f) << 24);
-    }
-    defocus_type01_pass(layer, frame, sHeld[1], (color & 0x00FFFFFFu) | (u32)lroundf(last * 128.0f) << 24);
-}
 
 /*
  * Draws picture source parameters[0] over the layer rect (parameters[4..7] widen the screen
@@ -334,16 +296,7 @@ static void DefocusMainType01(DefocusLayer *layer, ZrFrame *frame) {
     }
     right = layer->parameters[4] + layer->parameters[6];
     bottom = layer->parameters[5] + layer->parameters[7];
-    /* Over the flip buffer holding the frame before, the passes leave a trail: its alpha follows
-     * the length of the drawn frame. */
     color = (u32)layer->parameters[3];
-    if (layer->parameters[0] == DEFOCUS_SOURCE_FLIP && sFlipHoldsLast) {
-        color = defocus_feedback_color(color, (u32)layer->parameters[1]);
-    }
-    if (layer->parameters[0] == DEFOCUS_SOURCE_DISPLAY && x1_StepFrameDt > 0.0f && x1_StepFrameDt < 1.0f) {
-        defocus_trail_between(layer, frame, color);
-        return;
-    }
     do {
         repeat++;
         slot = defocus_source(frame, layer->parameters[0]);
@@ -439,10 +392,7 @@ static void DefocusMainType03(DefocusLayer *layer, ZrFrame *frame) {
     }
     right = layer->parameters[2] + layer->parameters[4];
     bottom = layer->parameters[3] + layer->parameters[5];
-    /* Over the picture of the frame before, the passes leave a trail: its alpha follows the
-     * length of the drawn frame. */
-    defocus_state(&state, ZR_BLEND_FIXED,
-                  sFlipHoldsLast ? (int)defocus_feedback_alpha(0x40, (u32)layer->parameters[0]) : 0x40);
+    defocus_state(&state, ZR_BLEND_FIXED, 0x40);
     defocus_test_alpha_above_zero(&state);
     defocus_texture(&state, defocus_source(frame, DEFOCUS_SOURCE_FLIP), 1, 1);
     zr_2d_set_state(frame, &state);
@@ -605,9 +555,6 @@ static void DefocusMainType07(DefocusLayer *layer, ZrFrame *frame) {
 
     if (frame == NULL) {
         return;
-    }
-    if (sFlipHoldsLast) {
-        color = defocus_feedback_color(color, 1);
     }
     defocus_state(&state, ZR_BLEND_NORMAL, 0x80);
     defocus_texture(&state, defocus_source(frame, DEFOCUS_SOURCE_FLIP), 0, 1);
@@ -990,9 +937,6 @@ static void DefocusMainType11(DefocusLayer *layer, ZrFrame *frame) {
 
         phase_x = (turn_x - 4096.0f * floorf(turn_x / 4096.0f)) * 0.0015339808f;
         phase_y = (turn_y - 4096.0f * floorf(turn_y / 4096.0f)) * 0.0015339808f;
-    }
-    if (sFlipHoldsLast) {
-        color = defocus_feedback_color(color, 1);
     }
     /* Sample 17 points of each sine wave, stepping the phases by parameters[3] and [6]. */
     for (index = 0; index <= 16; index++) {
