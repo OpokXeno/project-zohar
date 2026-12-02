@@ -26,6 +26,10 @@ struct ProblemReportSources {
 /* Registers the action base.problem_report (the Problems panel's "Save a problem report" button,
  * the console and --debug-action run it), and base.problem, which reports a test problem. */
 void problem_report_register(const ProblemReportSources &sources);
+/* Writes a problem report with the tester's note, and with_state also the game's memory (state.zstate), which needs
+ * the game's threads held (zrt_clock_holding): the caller passes with_state only then. Main thread. result gets the
+ * sentence for the notice. Returns Z_OK, or an error when a file could not be written. */
+int problem_report_save(const char *note, bool with_state, char *result, size_t size);
 /* The game's sentence of where the play is, for the problems: the module's where_text, else its
  * state. Main thread. */
 void problem_where_text(const ZGameModule *game, char *out, size_t size);

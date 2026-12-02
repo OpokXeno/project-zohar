@@ -499,6 +499,7 @@
 "settings.input.program.step" = "Teclas o botones del control del programa «Avanzar un fotograma», escritos como en las asignaciones (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Avanza un fotograma de un juego en pausa. Necesita las herramientas de prueba activas. Varios se separan con espacios. Vacío es ninguno. La pantalla de controles edita esto, y los mismos orígenes valen en todos los perfiles de controles."
 "settings.input.program.slower" = "Teclas o botones del control del programa «Más lento», escritos como en las asignaciones (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Ralentiza el juego. Necesita las herramientas de prueba activas. Varios se separan con espacios. Vacío es ninguno. La pantalla de controles edita esto, y los mismos orígenes valen en todos los perfiles de controles."
 "settings.input.program.faster" = "Teclas o botones del control del programa «Más rápido», escritos como en las asignaciones (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Acelera el juego. Necesita las herramientas de prueba activas. Varios se separan con espacios. Vacío es ninguno. La pantalla de controles edita esto, y los mismos orígenes valen en todos los perfiles de controles."
+"settings.input.program.bug_note" = "Teclas o botones del control del programa «Nota de error con estado», escritos como en las asignaciones (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Pausa el juego y abre una ventana para anotar un error; al guardarla se escribe un informe de problemas con el estado del juego. Necesita las herramientas de prueba activas. No tiene origen hasta que lo asignas. Varios se separan con espacios. Vacío es ninguno. La pantalla de controles edita esto, y los mismos orígenes valen en todos los perfiles de controles."
 "settings.input.program.freecam" = "Teclas o botones del control del programa «Cámara libre», escritos como en las asignaciones (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Activa y desactiva la cámara libre. Varios se separan con espacios. Vacío es ninguno. La pantalla de controles edita esto, y los mismos orígenes valen en todos los perfiles de controles."
 "settings.input.program.next_profile" = "Teclas o botones del control del programa «Siguiente perfil de controles», escritos como en las asignaciones (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Pasa este juego al siguiente perfil de controles y muestra su nombre sobre la imagen. No tiene origen hasta que lo asignas. Varios se separan con espacios. Vacío es ninguno. La pantalla de controles edita esto, y los mismos orígenes valen en todos los perfiles de controles."
 "settings.input.program.fast_forward" = "Teclas o botones del control del programa «Avance rápido», escritos como en las asignaciones (key:Tab, mouse:x1, pad:misc1, key:LeftShift&key:Tab). Acelera el juego mientras se mantiene, o activa y desactiva la aceleración, según los ajustes de Velocidad. Por defecto: Tab, y el botón de compartir y el clic del panel táctil de los mandos que los tienen, que ningún juego usa. Varios se separan con espacios. Vacío es ninguno. La pantalla de controles edita esto, y los mismos orígenes valen en todos los perfiles de controles."
@@ -710,6 +711,7 @@
 "input.program.slower" = "Más lento"
 "input.program.faster" = "Más rápido"
 "input.program.freecam" = "Cámara libre"
+"input.program.bug_note" = "Nota de error con estado"
 "input.program.next_profile" = "Siguiente perfil de controles"
 "input.program.fast_forward" = "Avance rápido"
 "input.source.pad.xbox.south" = "Botón A"
@@ -2750,3 +2752,11 @@
 "x2.debug.battle.learn" = "Aprender todo"
 "x2.debug.battle.learn.help" = "Da al grupo todas las habilidades, ataques en pareja y objetos antes del combate, como la fila LEARN ALL de la prueba de combate del original."
 "x2.debug.battle.bad_party" = "No se entiende el grupo: hasta tres ids de 0 a 10 unidos con +."
+
+# La ventana de la nota de error (el control «Nota de error con estado»).
+"bugnote.title" = "Nota de error"
+"bugnote.hint" = "Escribe qué ha salido mal y qué esperabas. Al guardar se escribe un informe de problemas con esta nota, una imagen de la ventana y, si el juego está en pausa, su estado, y el juego sigue."
+"bugnote.field" = "Qué ha pasado"
+"bugnote.save" = "Guardar el informe y seguir"
+"bugnote.cancel" = "Cancelar"
+"bugnote.where" = "Dónde: {1}"

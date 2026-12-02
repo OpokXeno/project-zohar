@@ -501,6 +501,7 @@
 "settings.input.program.step" = "Keys or buttons for the program control \"One frame\", written as in the bindings (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Runs one frame of a paused game. Needs the tester tools on. Separate several with spaces. Empty is none. The Input screen edits this, and the same sources work in every control profile."
 "settings.input.program.slower" = "Keys or buttons for the program control \"Slower\", written as in the bindings (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Slows the game down. Needs the tester tools on. Separate several with spaces. Empty is none. The Input screen edits this, and the same sources work in every control profile."
 "settings.input.program.faster" = "Keys or buttons for the program control \"Faster\", written as in the bindings (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Speeds the game up. Needs the tester tools on. Separate several with spaces. Empty is none. The Input screen edits this, and the same sources work in every control profile."
+"settings.input.program.bug_note" = "Keys or buttons for the program control \"Bug note with state\", written as in the bindings (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Pauses the game and opens a window for a note about a bug; saving it writes a problem report with the game's state. Needs the tester tools on. Unbound until you bind it. Separate several with spaces. Empty is none. The Input screen edits this, and the same sources work in every control profile."
 "settings.input.program.freecam" = "Keys or buttons for the program control \"Free camera\", written as in the bindings (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Turns the free camera on and off. Separate several with spaces. Empty is none. The Input screen edits this, and the same sources work in every control profile."
 "settings.input.program.next_profile" = "Keys or buttons for the program control \"Next control profile\", written as in the bindings (key:F1, mouse:x1, pad:guide, key:LeftShift&key:F5). Switches this game to the next control profile and shows its name over the picture. Unbound until you bind it. Separate several with spaces. Empty is none. The Input screen edits this, and the same sources work in every control profile."
 "settings.input.program.fast_forward" = "Keys or buttons for the program control \"Fast forward\", written as in the bindings (key:Tab, mouse:x1, pad:misc1, key:LeftShift&key:Tab). Speeds the game up while held, or switches the speed-up on and off, as the Speed settings say. By default: Tab, and the share button and touchpad click of gamepads that have them, which no game uses. Separate several with spaces. Empty is none. The Input screen edits this, and the same sources work in every control profile."
@@ -712,6 +713,7 @@
 "input.program.slower" = "Slower"
 "input.program.faster" = "Faster"
 "input.program.freecam" = "Free camera"
+"input.program.bug_note" = "Bug note with state"
 "input.program.next_profile" = "Next control profile"
 "input.program.fast_forward" = "Fast forward"
 "input.source.pad.xbox.south" = "A button"
@@ -2752,3 +2754,11 @@
 "x2.debug.battle.learn" = "Learn everything"
 "x2.debug.battle.learn.help" = "Gives the party every skill, pair attack and item before the battle, as the LEARN ALL row of the original's battle test."
 "x2.debug.battle.bad_party" = "The party is not understood: up to three ids from 0 to 10 joined by +."
+
+# The bug note window (the control "Bug note with state").
+"bugnote.title" = "Bug note"
+"bugnote.hint" = "Write what went wrong and what you expected. Saving writes a problem report with this note, a picture of the window and, while the game is paused, its state, then goes on."
+"bugnote.field" = "What happened"
+"bugnote.save" = "Save the report and go on"
+"bugnote.cancel" = "Cancel"
+"bugnote.where" = "Where: {1}"
