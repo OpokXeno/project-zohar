@@ -75,7 +75,9 @@ namespace x1 {
 
 /* The flags of an image record that only this game's converter gives. */
 const uint32_t kTextureImageEffectScript = 16, /* an effect image with the palette an effect script pairs it with */
-    kTextureImageEffectName = 32;              /* an effect image with the palette of the same name */
+    kTextureImageEffectName = 32,              /* an effect image with the palette of the same name */
+    kTextureImageSheetWidth = 64; /* a 32-bit window of a model read with the buffer width of the set's upload,
+                                   * because the window's own buffer width reaches past the set (x1_convert.h) */
 
 /* A file that gets a texture set twin, and its windows. */
 struct TextureSetSpec {

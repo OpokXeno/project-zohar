@@ -93,6 +93,7 @@ enum ModelTwinPairing : uint32_t {
     kPairingPrefix = 4,   /* the set whose name is the longest prefix of the model's name */
     kPairingEffectRecord = 5, /* a model chunk of an effect file: a set chunk that an image
                                * animation record or a missile block of a script pairs it with */
+    kPairingCardPicture = 6,  /* a model of the card game drawn with the picture set of the card */
 };
 /* What became of a texture window when the twin was bound to its texture set. */
 enum ModelTextureStatus : uint32_t {

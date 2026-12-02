@@ -565,6 +565,9 @@ struct SetUnit {
     std::string error;
     uint32_t rule = 0; /* kTextureImage flag of its windows */
     std::vector<TextureWindow> images;
+    /* The 32-bit windows the set covers only with the buffer width of its upload: the window as
+     * a model states it, and the window of its image (x1_convert.h). */
+    std::vector<std::pair<TextureWindow, TextureWindow>> sheet_width;
     std::vector<uint8_t> twin;
 };
 
@@ -582,8 +585,9 @@ struct ModelUnit {
     std::string error;
     std::vector<uint8_t> twin;
     bool affected = false; /* built in a build of changed files */
-    uint64_t materials = 0, windows = 0, resolved = 0;
+    uint64_t materials = 0, windows = 0, resolved = 0, sheet_width = 0;
     std::vector<UncoveredWindow> uncovered;
+    std::vector<std::string> face_sets_dropped;
 };
 
 std::string window_text(const TextureWindow &w) {
@@ -981,6 +985,12 @@ int add_texture_and_model_twins(const Source &source, const Scope &scope, ZpkWri
             to.affected = to.affected || m.affected;
         };
         m.pairing = pair_model_with_set(m.path, m.has_embedded, set_paths);
+        /* The models of a card face are drawn with the picture of the card (rule 0). */
+        const std::vector<std::string> pictures = card_picture_sets(m.path, set_paths);
+        if (!pictures.empty() && m.pairing.kind != kPairingEmbedded) {
+            m.pairing.kind = kPairingCardPicture;
+            m.pairing.set_path = pictures.front();
+        }
         auto record = effect_record_sets.find(m.path);
         if (m.pairing.kind == kPairingNone) {
             auto effect = effect_pairs.find(m.path);
@@ -1053,6 +1063,14 @@ int add_texture_and_model_twins(const Source &source, const Scope &scope, ZpkWri
             for (const std::string &path : face_body_sets(m.path, set_paths)) {
                 const int set_unit = set_by_path[path];
                 if (bind(set_unit, kPairingBody))
+                    give(set_unit);
+            }
+        }
+        /* A model of a card face is drawn with the picture set of every card. */
+        if (m.pairing.kind == kPairingCardPicture) {
+            for (const std::string &path : pictures) {
+                const int set_unit = set_by_path[path];
+                if (bind(set_unit, kPairingCardPicture))
                     give(set_unit);
             }
         }
@@ -1159,12 +1177,38 @@ int add_texture_and_model_twins(const Source &source, const Scope &scope, ZpkWri
             } else {
                 u.rule = kTextureImageFromModel;
                 sort_texture_windows(u.candidates);
-                for (const TextureWindow &w : u.candidates)
-                    if (source.covers(w))
+                for (const TextureWindow &w : u.candidates) {
+                    if (source.covers(w)) {
                         u.images.push_back(w);
-                if (u.images.empty()) {
+                        continue;
+                    }
+                    /* A 32-bit window of a set file read with the buffer width of an upload. */
+                    if (u.embedded || w.pixel_format != kPixelFormatCt32)
+                        continue;
+                    for (const TextureSetSource::Upload &upload : source.uploads()) {
+                        TextureWindow sheet = w;
+                        sheet.buffer_width = upload.buffer_width;
+                        if (sheet.buffer_width != w.buffer_width && source.covers(sheet)) {
+                            u.sheet_width.push_back({w, sheet});
+                            break;
+                        }
+                    }
+                }
+                if (u.images.empty() && u.sheet_width.empty()) {
                     u.rule = kTextureImageWholeUpload;
                     source.default_windows(u.images, flags);
+                } else if (!u.sheet_width.empty()) {
+                    for (const auto &pair : u.sheet_width)
+                        u.images.push_back(pair.second);
+                    sort_texture_windows(u.images);
+                    for (const TextureWindow &w : u.images) {
+                        bool sheet = false;
+                        for (const auto &pair : u.sheet_width)
+                            sheet |= texture_window_equal(pair.second, w);
+                        flags.push_back(sheet && find_texture_window(u.candidates, w) < 0
+                                            ? kTextureImageFromModel | kTextureImageSheetWidth
+                                            : kTextureImageFromModel);
+                    }
                 }
             }
             if (flags.empty())
@@ -1246,9 +1290,40 @@ int add_texture_and_model_twins(const Source &source, const Scope &scope, ZpkWri
                 const bool primary = twin.bindings.empty();
                 uint32_t unresolved =
                     model_twin_bind(twin, set.key, b.pairing, set.images.data(), set.images.size(), &missing);
+                /* A costume set that holds none of a face's windows is no set the face is drawn with. */
+                if (!primary && b.pairing == kPairingBody && u.windows != 0 && unresolved == u.windows) {
+                    twin.bindings.pop_back();
+                    u.face_sets_dropped.push_back(models[b.file].path + " with " + set.names[0]);
+                    continue;
+                }
+                ModelTwinBinding &bound = twin.bindings.back();
+                /* The 32-bit windows the set covers with the buffer width of its upload. */
+                for (uint32_t mi : missing) {
+                    ModelTwinTexture *textures[2] = {&twin.materials[mi].texture, &twin.materials[mi].reflection};
+                    for (int k = 0; k < 2; k++) {
+                        TextureWindow w;
+                        if (!model_texture_window(*textures[k], w) ||
+                            bound.images[mi * 2 + k] != kModelTwinImageUnresolved)
+                            continue;
+                        for (const auto &pair : set.sheet_width) {
+                            if (!texture_window_equal(pair.first, w))
+                                continue;
+                            const int64_t image = find_texture_window(set.images, pair.second);
+                            if (image < 0)
+                                break;
+                            bound.images[mi * 2 + k] = static_cast<uint32_t>(image);
+                            if (primary) {
+                                textures[k]->image = static_cast<uint32_t>(image);
+                                textures[k]->status = kModelTextureResolved;
+                                u.sheet_width++;
+                            }
+                            unresolved--;
+                            break;
+                        }
+                    }
+                }
                 if (primary)
                     u.resolved = u.windows - unresolved;
-                const ModelTwinBinding &bound = twin.bindings.back();
                 for (uint32_t mi : missing) {
                     const ModelTwinTexture *textures[2] = {&twin.materials[mi].texture, &twin.materials[mi].reflection};
                     for (int k = 0; k < 2; k++) {
@@ -1309,8 +1384,11 @@ int add_texture_and_model_twins(const Source &source, const Scope &scope, ZpkWri
                 report.windows_unbound += u.windows;
             else
                 report.windows_resolved += u.resolved;
+            report.windows_sheet_width += u.sheet_width;
             for (UncoveredWindow &w : u.uncovered)
                 report.uncovered.push_back(std::move(w));
+            for (std::string &dropped : u.face_sets_dropped)
+                report.face_sets_dropped.push_back(std::move(dropped));
             std::vector<uint8_t>().swap(u.twin);
             return r;
         });
@@ -2249,6 +2327,34 @@ std::vector<std::string> face_body_sets(const std::string &model_path, const std
             found.push_back(set->second);
     }
     std::sort(found.begin(), found.end());
+    return found;
+}
+
+namespace {
+
+/* The models of a card face and the chain of card pictures they are drawn with (ov10
+ * card_fread.h: CARD_MODEL_FACE, CARD_MODEL_FRAME and CARD_TEXTURE, set k of the chain for
+ * card k). Lowercase. */
+const char *const kCardPictureChain = "data\\carddata\\cardgrap.bin";
+const char *const kCardPictureModels[] = {"data\\carddata\\name.lex", "data\\carddata\\cardgrap.lex"};
+
+} // namespace
+
+std::vector<std::string> card_picture_sets(const std::string &model_path,
+                                           const std::map<std::string, std::string> &sets) {
+    std::vector<std::string> found;
+    const std::string lower = lower_text(model_path);
+    bool picture_model = false;
+    for (const char *name : kCardPictureModels)
+        picture_model |= lower == name;
+    if (!picture_model)
+        return found;
+    for (int k = 0;; k++) {
+        auto set = sets.find(std::string(kCardPictureChain) + "#" + std::to_string(k));
+        if (set == sets.end())
+            break;
+        found.push_back(set->second);
+    }
     return found;
 }
 

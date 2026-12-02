@@ -137,6 +137,13 @@ int convert_main_pack(ZdDisc *disc, const ConvertOptions &options, ConvertReport
  * Which texture set a model is drawn with (pair_model_with_set). The first rule that finds
  * a set wins:
  *
+ *   0. the two models of a card face, "data\carddata\name.lex" (the picture) and
+ *      "data\carddata\cardgrap.lex" (the frame), use the sets of the card picture chain
+ *      CARDGRAP.BIN, set k for card k (kPairingCardPicture, card_picture_sets). The game
+ *      draws both with the picture of the card it shows (ov10 card_fread.c, x1_CardDisp and
+ *      CardDispCard: CARD_MODEL_FACE and CARD_MODEL_FRAME with CARD_TEXTURE(cardId)) and
+ *      never loads name.xtx, whose single upload holds neither the 4-bit window nor the
+ *      palette of name.lex. Set 0 is binding 0, the others follow in member order
  *   1. a model file with an embedded texture set uses it, whatever set files exist
  *   2. the set file of the same name in the same directory ("kosmos.lex", "kosmos.xtx")
  *   3. a face model "<body>_face.lex" uses the set of its body, "<body>.xtx"
@@ -159,7 +166,28 @@ int convert_main_pack(ZdDisc *disc, const ConvertOptions &options, ConvertReport
  * "shion_h.xtx" and with "shion1_h.xtx" to "shion6_h.xtx", "commi4.xtx" has a face of its
  * own). Which face goes with which body is in the game's resource tables, and the builder
  * keeps a copy of the pairs they give (face_body_sets). A face model is also bound to those
- * sets, and they get the face's windows as images.
+ * sets, and they get the face's windows as images. A costume set that covers none of the
+ * face's windows is left out of its bindings and listed in the report instead
+ * (face_sets_dropped): "andrew7.xtx" and "andrew8.xtx" are uploads of 256 and 192 pixels
+ * that end before the face sheet at x 384 of "andrew.xtx", and their bodies carry face
+ * blocks of their own ("andrew7_face", "andrew8_face"). Drawing that face with such a set
+ * would read memory the set never wrote, so the binding would only state windows without
+ * an image; without it the run time searches the set by window values and finds none, as
+ * before.
+ *
+ * A 32-bit window that the paired set file does not cover with its stated buffer width,
+ * but covers with the buffer width of the set's upload and the same rectangle, gets the
+ * image read that way (kTextureImageSheetWidth of x1_texture_twin.h). The blocks that
+ * state such a window are true-color blocks with a buffer width of 1 and texel sizes of 1
+ * x 1, whose clamp rectangle and texture coordinates name a place in the sheet as the
+ * converter's tools laid it out (in the sheet's own buffer width): block gun01_r of
+ * enemy\utma\utma_001, a 32 x 32 strip at (64, 96) of its single 256 x 128 upload. With a
+ * buffer width of 1 the console reads page 4 of the texture area there, which the set does
+ * not write, so the original drew whatever another upload had left. The image is what the
+ * sheet holds at that rectangle, and the run time reaches it through the binding's index
+ * (the window values of the image and of the material differ in the buffer width only).
+ * The rule only applies where the stated window finds no image; a covered window is always
+ * read as stated.
  *
  * A model without a set by these rules is one whose drawing code loads its sheets by
  * itself. Its twin has no binding and its materials keep their windows unresolved.
@@ -239,6 +267,11 @@ ModelSetPairing pair_model_with_set(const std::string &model_path, bool has_embe
  * the set of its own name: those of the sets that exist, in the pack's spelling and sorted.
  * Empty for any other model. */
 std::vector<std::string> face_body_sets(const std::string &model_path, const std::map<std::string, std::string> &sets);
+/* The sets of the card picture chain a model of a card face is drawn with (rule 0 above): the
+ * members "<chain>#k" that exist, in the pack's spelling and in member order. Empty for any
+ * other model. */
+std::vector<std::string> card_picture_sets(const std::string &model_path,
+                                           const std::map<std::string, std::string> &sets);
 
 /* A texture window of a model that its texture set does not cover. */
 struct UncoveredWindow {
@@ -260,7 +293,7 @@ struct RenderPackReport {
     uint64_t texture_bytes = 0; /* of the texture set twins before compression */
     /* Models: files, twins, and how the files were paired with a set. */
     uint64_t models = 0, model_twins = 0, model_bytes = 0;
-    uint64_t models_by_pairing[6] = {}; /* by ModelTwinPairing */
+    uint64_t models_by_pairing[7] = {}; /* by ModelTwinPairing */
     uint64_t models_untextured = 0;     /* of those without a set: no textured material */
     uint64_t materials = 0, windows = 0, windows_resolved = 0, windows_unbound = 0;
     /* Effect files: files with a chunk list, their image and palette chunks, the twins and
@@ -290,6 +323,11 @@ struct RenderPackReport {
     /* Background containers of the shooting game (.rbg) and the models and texture sets
      * taken from them as members. */
     uint64_t link_files = 0, link_models = 0, link_sets = 0;
+    /* Windows that found their image by the buffer width of the set's upload (the 32-bit
+     * windows of the rules above), and the costume sets left out of a face's bindings because
+     * they hold none of its windows, each as "<face> with <set>". */
+    uint64_t windows_sheet_width = 0;
+    std::vector<std::string> face_sets_dropped;
     std::vector<UncoveredWindow> uncovered; /* windows the paired set does not cover */
     std::vector<std::string> unpaired;      /* models with textured materials and no set */
     std::vector<std::string> notes;         /* files that were skipped, each with its reason */
