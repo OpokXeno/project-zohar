@@ -89,16 +89,31 @@ static int sFlipWriteBack;
 /* The flip buffer holds the picture of the frame before (a type 9 layer wrote it back at the
  * end of that frame, and no layer of this frame has copied a picture into it since). */
 static int sFlipHoldsLast;
+/*
+ * The picture of source 1 and the slot that each drawn frame is captured into. Source 1 is the
+ * picture of the logic frame before: the last drawn frame before the one that holds the start
+ * of this logic frame. The original drew it over the new picture once per logic frame, half a
+ * pixel off and filtered linearly, so that each logic frame moved and softened the trail of
+ * the ones before once. Frames shorter than a logic frame all read the same picture, and the
+ * trail takes its steps once per logic frame as in the original: a frame that read the frame
+ * just before would copy the trail, and move and soften it, once per drawn frame. A loop of
+ * whole logic frames reads the frame before, as the original did.
+ */
+static int sLastSlot = X1_FRAME_CAPTURE_SCREEN_LAST;
+static int sNextSlot = X1_FRAME_CAPTURE_SCREEN_LAST_NEXT;
+/* Whether the source 1 slot holds a picture of this run of the effect. */
+static int sLastHeld;
 
 /* ---- Frames shorter than a logic frame ----
  *
  * DefocusMain runs on every drawn frame. What its layers count (fade steps, moves, phases,
  * lifetimes, random sparks) advances on the frames that hold the start of a logic frame
  * (x1_StepDrawTick), as the original's frames did, and the frames between draw the layer at
- * the moment they reach in the logic frame, without counting. Layers that draw the picture of
- * the frame before over the new one keep their trail as long as the original's in time: their
- * alpha is converted to the length of the drawn frame. A loop of whole logic frames draws
- * every layer as the original did. */
+ * the moment they reach in the logic frame, without counting. Source 1 holds the picture of the
+ * logic frame before for the whole logic frame (sLastSlot). Layers that draw the flip buffer
+ * holding the frame before over the new one keep their trail as long as the original's in
+ * time: their alpha is converted to the length of the drawn frame. A loop of whole logic
+ * frames draws every layer as the original did. */
 
 /* The part of the logic frame that the frame being drawn reaches: 1 in a loop of whole logic
  * frames. */
@@ -132,44 +147,11 @@ static u32 defocus_feedback_alpha(u32 alpha, u32 passes) {
     return (u32)zgs_console_to_uint(pass * 128.0f + 0.5f);
 }
 
-/*
- * Where a copy of the picture of the frame before lies, and whether it is filtered linearly.
- * The original placed its copies half a pixel up and left of the screen origin
- * (DEFOCUS_SCREEN_X_BIAS and _Y_BIAS) and filtered them linearly, so that each copy moved the
- * trail of the frames before by half a pixel and softened it, once per logic frame. Frames
- * shorter than a logic frame copy the trail several times per logic frame, and the shift and
- * the softening would add up once per drawn frame, which leaves the picture smeared and sliding.
- * The frame that holds the start of a logic frame copies it as the original did, and the frames
- * between copy it texel for texel, which leaves it as it is. A loop of whole logic frames copies
- * as the original did on every frame.
- */
-typedef struct {
-    int bias_x;
-    int bias_y;
-    int linear;
-} DefocusFeedbackCopy;
-
-static DefocusFeedbackCopy defocus_feedback_copy(void) {
-    const float dt = x1_StepFrameDt;
-    DefocusFeedbackCopy copy = {DEFOCUS_SCREEN_X_BIAS, DEFOCUS_SCREEN_Y_BIAS, 1};
-
-    if (dt > 0.0f && dt < 1.0f && !x1_StepDrawTick) {
-        copy.bias_x = X1_SCREEN_ORIGIN_X;
-        copy.bias_y = X1_SCREEN_ORIGIN_Y;
-        copy.linear = 0;
-    }
-    return copy;
-}
-
 /* A colour whose alpha byte is converted by defocus_feedback_alpha. */
 static u32 defocus_feedback_color(u32 rgba, u32 passes) {
     return (rgba & 0x00FFFFFFu) | (defocus_feedback_alpha(rgba >> 24, passes) << 24);
 }
 
-/* Whether picture source `type` holds the picture of the frame before. */
-static int defocus_source_is_last(int type) {
-    return type == DEFOCUS_SOURCE_DISPLAY || (type == DEFOCUS_SOURCE_FLIP && sFlipHoldsLast);
-}
 
 /* A private generator for the random sparks of the frames between two logic frames: the
  * game's generators are drawn from once per logic frame, as the original drew from them. */
@@ -267,10 +249,11 @@ static int defocus_source(ZrFrame *frame, int type) {
     switch (type) {
     case DEFOCUS_SOURCE_TARGET: zr_target_capture(frame, X1_FRAME_CAPTURE_SCREEN_WORK); return X1_FRAME_CAPTURE_SCREEN_WORK;
     case DEFOCUS_SOURCE_DISPLAY:
-        if (sLastCaptureFlip + 1 != x1_frame_flips()) {
-            zr_target_capture(frame, X1_FRAME_CAPTURE_SCREEN_LAST);
+        if (!sLastHeld) {
+            zr_target_capture(frame, sLastSlot);
+            sLastHeld = 1;
         }
-        return X1_FRAME_CAPTURE_SCREEN_LAST;
+        return sLastSlot;
     case DEFOCUS_SOURCE_FLIP: return X1_FRAME_CAPTURE_FLIP;
     default: return -1;
     }
@@ -291,19 +274,18 @@ static void DefocusMainType01(DefocusLayer *layer, ZrFrame *frame) {
     int slot;
     u32 repeat = 0;
     u32 color;
-    DefocusFeedbackCopy copy = {DEFOCUS_SCREEN_X_BIAS, DEFOCUS_SCREEN_Y_BIAS, 1};
 
     if (frame == NULL || layer->parameters[1] == 0) {
         return;
     }
     right = layer->parameters[4] + layer->parameters[6];
     bottom = layer->parameters[5] + layer->parameters[7];
-    /* Over the picture of the frame before, the passes leave a trail: its alpha follows the
-     * length of the drawn frame. */
+    /* Over the flip buffer holding the frame before, the passes leave a trail: its alpha follows
+     * the length of the drawn frame. Source 1 holds the picture of the logic frame before for
+     * the whole logic frame, and its trail takes the original's alpha. */
     color = (u32)layer->parameters[3];
-    if (defocus_source_is_last(layer->parameters[0])) {
+    if (layer->parameters[0] == DEFOCUS_SOURCE_FLIP && sFlipHoldsLast) {
         color = defocus_feedback_color(color, (u32)layer->parameters[1]);
-        copy = defocus_feedback_copy();
     }
     do {
         repeat++;
@@ -312,12 +294,12 @@ static void DefocusMainType01(DefocusLayer *layer, ZrFrame *frame) {
             return;
         }
         defocus_state(&state, ZR_BLEND_NORMAL, 0x80);
-        defocus_texture(&state, slot, 0, copy.linear);
+        defocus_texture(&state, slot, 0, 1);
         zr_2d_set_state(frame, &state);
-        defocus_sprite(frame, (layer->parameters[4] << 4) + copy.bias_x, (layer->parameters[5] << 4) + copy.bias_y, 0,
-                       0, (right << 4) + copy.bias_x + DEFOCUS_SCREEN_WIDTH_FIXED,
-                       (bottom << 4) + copy.bias_y + DEFOCUS_SCREEN_HEIGHT_FIXED, DEFOCUS_SCREEN_WIDTH_FIXED,
-                       DEFOCUS_SCREEN_HEIGHT_FIXED, layer->parameters[2], color);
+        defocus_sprite(frame, (layer->parameters[4] << 4) + DEFOCUS_SCREEN_X_BIAS,
+                       (layer->parameters[5] << 4) + DEFOCUS_SCREEN_Y_BIAS, 0, 0, (right << 4) + DEFOCUS_SCREEN_X_END,
+                       (bottom << 4) + DEFOCUS_SCREEN_Y_END, DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED,
+                       layer->parameters[2], color);
     } while (repeat < (u32)layer->parameters[1]);
 }
 
@@ -394,7 +376,6 @@ static void DefocusMainType03(DefocusLayer *layer, ZrFrame *frame) {
     int right;
     int bottom;
     u32 repeat = 0;
-    DefocusFeedbackCopy copy = {DEFOCUS_SCREEN_X_BIAS, DEFOCUS_SCREEN_Y_BIAS, 1};
 
     if (frame == NULL || layer->parameters[0] == 0) {
         return;
@@ -405,18 +386,15 @@ static void DefocusMainType03(DefocusLayer *layer, ZrFrame *frame) {
      * length of the drawn frame. */
     defocus_state(&state, ZR_BLEND_FIXED,
                   sFlipHoldsLast ? (int)defocus_feedback_alpha(0x40, (u32)layer->parameters[0]) : 0x40);
-    if (sFlipHoldsLast) {
-        copy = defocus_feedback_copy();
-    }
     defocus_test_alpha_above_zero(&state);
-    defocus_texture(&state, defocus_source(frame, DEFOCUS_SOURCE_FLIP), 1, copy.linear);
+    defocus_texture(&state, defocus_source(frame, DEFOCUS_SOURCE_FLIP), 1, 1);
     zr_2d_set_state(frame, &state);
     do {
         repeat++;
-        defocus_sprite(frame, (layer->parameters[2] << 4) + copy.bias_x, (layer->parameters[3] << 4) + copy.bias_y, 0,
-                       0, (right << 4) + copy.bias_x + DEFOCUS_SCREEN_WIDTH_FIXED,
-                       (bottom << 4) + copy.bias_y + DEFOCUS_SCREEN_HEIGHT_FIXED, DEFOCUS_SCREEN_WIDTH_FIXED,
-                       DEFOCUS_SCREEN_HEIGHT_FIXED, DEFOCUS_DEPTH_NEAREST, (u32)layer->parameters[1]);
+        defocus_sprite(frame, (layer->parameters[2] << 4) + DEFOCUS_SCREEN_X_BIAS,
+                       (layer->parameters[3] << 4) + DEFOCUS_SCREEN_Y_BIAS, 0, 0, (right << 4) + DEFOCUS_SCREEN_X_END,
+                       (bottom << 4) + DEFOCUS_SCREEN_Y_END, DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED,
+                       DEFOCUS_DEPTH_NEAREST, (u32)layer->parameters[1]);
     } while (repeat < (u32)layer->parameters[0]);
 }
 
@@ -997,6 +975,17 @@ static void DefocusMainPass(XglPacket *packet) {
     int type;
 
     (void)packet;
+    /* The picture of the last logic frame: the frame before, captured when it ended, becomes
+     * source 1 on the frame that starts a logic frame. A pause of the effect drops it. */
+    if (sLastCaptureFlip + 1 != x1_frame_flips()) {
+        sLastHeld = 0;
+    } else if (x1_StepDrawTick) {
+        int slot = sLastSlot;
+
+        sLastSlot = sNextSlot;
+        sNextSlot = slot;
+        sLastHeld = 1;
+    }
     /* The flip buffer holds the frame before when that frame wrote it back at its end. */
     sFlipHoldsLast = sFlipWriteBack && sLastCaptureFlip + 1 == x1_frame_flips();
     sFlipWriteBack = 0;
@@ -1027,7 +1016,7 @@ static void DefocusMainPass(XglPacket *packet) {
         layer++;
     } while (remaining >= 0);
     if (frame != NULL) {
-        zr_target_capture(frame, X1_FRAME_CAPTURE_SCREEN_LAST);
+        zr_target_capture(frame, sNextSlot);
         sLastCaptureFlip = x1_frame_flips();
         if (sFlipWriteBack) {
             zr_target_capture(frame, X1_FRAME_CAPTURE_FLIP);
