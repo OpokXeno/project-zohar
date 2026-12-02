@@ -123,6 +123,7 @@
 "gpu.reason.no_adapter" = "no graphics adapter with Vulkan, Direct3D 12 or Metal was found."
 "gpu.reason.feature" = "the graphics adapter {1} ({2}) lacks a required feature: {3}."
 "gpu.reason.device" = "the graphics adapter {1} ({2}) did not make a graphics device."
+"gpu.reason.shader_compiler" = "Direct3D 12 needs the file {3} beside the program. Restore it from the release archive or choose Vulkan."
 "session.start.no_memory" = "The game could not reserve the memory it needs."
 "session.start.no_data" = "The game data was not found. Convert your disc in the launcher first."
 "session.disc_wait" = "Convert Disc {1} in the launcher and the game continues by itself. Your saves are safe if you close this window."

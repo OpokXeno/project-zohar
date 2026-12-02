@@ -131,6 +131,7 @@ std::string ui_gpu_failure_text(bool english) {
                              : f.reason == ZR_GPU_FAIL_SURFACE ? "gpu.reason.surface"
                              : f.reason == ZR_GPU_FAIL_FEATURE ? "gpu.reason.feature"
                              : f.reason == ZR_GPU_FAIL_DEVICE  ? "gpu.reason.device"
+                             : f.reason == ZR_GPU_FAIL_SHADER_COMPILER ? "gpu.reason.shader_compiler"
                                                                : "gpu.reason.no_adapter";
     const std::vector<std::string> reason_args = {f.adapter, f.backend, f.feature};
     if (english)

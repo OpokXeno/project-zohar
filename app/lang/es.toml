@@ -122,6 +122,7 @@
 "gpu.reason.no_adapter" = "no se ha encontrado ningún adaptador gráfico con Vulkan, Direct3D 12 o Metal."
 "gpu.reason.feature" = "el adaptador gráfico {1} ({2}) no ofrece una función necesaria: {3}."
 "gpu.reason.device" = "el adaptador gráfico {1} ({2}) no ha creado un dispositivo gráfico."
+"gpu.reason.shader_compiler" = "Direct3D 12 necesita el archivo {3} junto al programa. Recupéralo del archivo de la versión o elige Vulkan."
 "session.start.no_memory" = "El juego no ha podido reservar la memoria que necesita."
 "session.start.no_data" = "No se han encontrado los datos del juego. Convierte primero tu disco en el lanzador."
 "session.disc_wait" = "Convierte el Disco {1} en el lanzador y el juego continúa solo. Tus partidas están a salvo si cierras esta ventana."

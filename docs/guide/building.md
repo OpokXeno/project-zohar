@@ -73,12 +73,13 @@ Source file names that the code keeps as text, in assertions and log lines, are 
 
 ## Third-party components
 
-The configure step fetches every component at a pinned version, so two builds of the same commit use the same code. `cmake/Dependencies.cmake` holds the pins. Every component except the graphics library is cloned from its Git repository at a fixed commit through CMake's `FetchContent` and built as a static library from source. The graphics library, wgpu-native, comes as a prebuilt archive that the configure step downloads and checks against a SHA-256 hash. The pinned binaries exist for Linux on x86-64 and ARM64, Windows on x86-64 and ARM64 and macOS on x86-64 and ARM64. Any other combination stops the configure step with an error.
+The configure step fetches every component at a pinned version, so two builds of the same commit use the same code. `cmake/Dependencies.cmake` holds the pins. Every component except the graphics library and the shader compiler of Direct3D 12 is cloned from its Git repository at a fixed commit through CMake's `FetchContent` and built as a static library from source. The graphics library, wgpu-native, and on Windows the shader compiler come as prebuilt archives that the configure step downloads and checks against a SHA-256 hash. The pinned binaries exist for Linux on x86-64 and ARM64, Windows on x86-64 and ARM64 and macOS on x86-64 and ARM64. Any other combination stops the configure step with an error.
 
 | Component | What the project uses it for |
 | --- | --- |
 | SDL 3 | The window, events, gamepads, audio output, file dialogs and the user folders |
 | wgpu-native | The graphics interface: Vulkan, Direct3D 12 or Metal under one API |
+| DirectX Shader Compiler | Windows only: `dxcompiler.dll`, which compiles the shaders for Direct3D 12. Microsoft's prebuilt release, fetched by hash and copied beside the program |
 | Dear ImGui | The launcher, the settings screens and the debug panels |
 | Zstandard | Compression of the data packs |
 | LZ4 | Reading compressed disc images of the `.zso` kind |

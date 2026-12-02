@@ -460,14 +460,16 @@ enum {
     ZR_GPU_FAIL_SURFACE,    /* the window's surface could not be made */
     ZR_GPU_FAIL_NO_ADAPTER, /* no adapter of Vulkan, Direct3D 12 or Metal was found */
     ZR_GPU_FAIL_FEATURE,    /* the adapter lacks a required feature: ZrGpuFailure.feature names it */
-    ZR_GPU_FAIL_DEVICE      /* the adapter refused to make the device */
+    ZR_GPU_FAIL_DEVICE,     /* the adapter refused to make the device */
+    ZR_GPU_FAIL_SHADER_COMPILER /* Direct3D 12 was asked for and its shader compiler, which
+                                 * ZrGpuFailure.feature names, is not beside the program */
 };
 enum { ZR_GPU_MIN_STORAGE_BUFFERS = 8, ZR_GPU_MIN_WORKGROUP_INVOCATIONS = 64 };
 typedef struct ZrGpuFailure {
     int reason;        /* ZR_GPU_FAIL_ */
     char adapter[128]; /* the adapter that was refused, empty without one */
     char backend[16];  /* its backend: vulkan, dx12 or metal */
-    char feature[96];  /* the missing feature, for ZR_GPU_FAIL_FEATURE */
+    char feature[96];  /* the missing feature or file, for ZR_GPU_FAIL_FEATURE and _SHADER_COMPILER */
 } ZrGpuFailure;
 /* The reason the last zr_gpu_create that returned null failed. The text of the failure is also
  * written to the log. */

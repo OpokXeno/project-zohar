@@ -369,6 +369,7 @@ LIBRARY_COMPONENTS = [
     (re.compile(r"^(lib)?(avcodec|avformat|avutil|swresample)\b"), "ffmpeg"),
     (re.compile(r"^(lib)?SDL3\b"), "sdl"),
     (re.compile(r"^(vcruntime140|vcruntime140_1|msvcp140)\.dll$", re.IGNORECASE), "msvc-runtime"),
+    (re.compile(r"^dxcompiler\.dll$", re.IGNORECASE), "dxc"),
 ]
 # The movie decoding libraries of every release (--expect-movies).
 MOVIE_LIBRARIES = ("avformat", "avcodec", "avutil", "swresample")

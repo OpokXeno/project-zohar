@@ -24,6 +24,7 @@ beside the program.
 | `stb` | stb_image and stb_image_write | commit 4e9b368 | MIT or public domain | Compiled into the programs from the pinned source | zohar, zconv |
 | `ffmpeg` | FFmpeg: libavformat, libavcodec, libavutil, libswresample | n9.0.2 (946fcce) | LGPL-2.1-or-later | Shared libraries in `lib/` (beside the program on Windows), built by `tools/build/build_ffmpeg.sh`. `SOURCE.txt` names the source and the configure line | zohar, zconv |
 | `smaa` | SMAA, its area and search textures | commit 71c806a | MIT | The two textures compiled into the programs from the pinned source; the shaders are a port in `base/render/gpu/shaders/picture.wgsl` | zohar |
+| `dxc` | DirectX Shader Compiler, `dxcompiler.dll` | v1.9.2609 | Microsoft Software License Terms for the prebuilt binary (`LICENSE-MS.txt`, distributable code, use on Windows only). The source is under LLVM's license with the University of Illinois/NCSA terms and MIT (`LICENSE-LLVM.txt`, `LICENCE-MIT.txt`) | Prebuilt DLL from Microsoft's release, fetched by SHA-256, beside the program in the Windows archive only | zohar (Direct3D 12) |
 | `dav1d` | dav1d | 1.5.4 (54706fc) | BSD-2-Clause | Static, inside libavcodec | libavcodec |
 
 The C and C++ runtime libraries of the system (glibc and libstdc++ on Linux,

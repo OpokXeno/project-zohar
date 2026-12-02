@@ -4,10 +4,14 @@
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_problems.h"
 #include "zohar/zlog.h"
+#include "zohar/zp.h"
 
 #include <webgpu/webgpu.h>
 #include <webgpu/wgpu.h>
 
+#ifdef _WIN32
+#include <SDL3/SDL_filesystem.h>
+#endif
 #ifdef __linux__
 #include <dirent.h>
 #endif
@@ -2472,6 +2476,9 @@ void note_failure(int reason, const char *adapter, const char *backend, const ch
         zlog_write(log_channel(), ZLOG_ERROR, "the graphics adapter '%s' (%s) did not make a device", g_failure.adapter,
                    g_failure.backend);
         break;
+    case ZR_GPU_FAIL_SHADER_COMPILER:
+        zlog_write(log_channel(), ZLOG_ERROR, "Direct3D 12 needs %s beside the program", g_failure.feature);
+        break;
     default: break;
     }
 }
@@ -2644,6 +2651,28 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
      * extra and only wanted while debugging the layer itself. */
     const char *validation = std::getenv("ZOHAR_GPU_VALIDATION");
     extras.flags = (validation && validation[0] == '1') ? WGPUInstanceFlag_Validation : WGPUInstanceFlag_Empty;
+#ifdef _WIN32
+    /* Direct3D 12 compiles the shaders with DXC, from the dxcompiler.dll that the Windows archive
+     * carries beside the program. The FXC of Windows itself fails on the scene renderer's shaders
+     * or takes minutes over them, so without the file Direct3D 12 is not used. */
+    static char dxc_path[1024] = "";
+    if (extras.backends & WGPUInstanceBackend_DX12) {
+        if (zp_path(ZP_PATH_EXECUTABLE, dxc_path, sizeof(dxc_path)) == Z_OK)
+            std::strncat(dxc_path, "dxcompiler.dll", sizeof(dxc_path) - std::strlen(dxc_path) - 1);
+        if (dxc_path[0] && SDL_GetPathInfo(dxc_path, nullptr)) {
+            extras.dx12ShaderCompiler = WGPUDx12Compiler_Dxc;
+            extras.dxcPath = sv(dxc_path);
+        } else if (extras.backends == WGPUInstanceBackend_DX12) {
+            note_failure(ZR_GPU_FAIL_SHADER_COMPILER, nullptr, "dx12", "dxcompiler.dll");
+            zr_gpu_destroy(d);
+            return nullptr;
+        } else {
+            zlog_write(log_channel(), ZLOG_WARN, "dxcompiler.dll is not beside the program (%s): Direct3D 12 is not used",
+                       dxc_path);
+            extras.backends &= ~WGPUInstanceBackend_DX12;
+        }
+    }
+#endif
     bool limited = false;
 #ifdef __linux__
     if (extras.backends & WGPUInstanceBackend_Vulkan)

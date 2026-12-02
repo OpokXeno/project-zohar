@@ -48,15 +48,17 @@ else()
     set_target_properties(zohar zconv zmod PROPERTIES INSTALL_RPATH "$ORIGIN/lib")
 endif()
 
-# On Windows the programs load no library of their own beside the movie decoding library (SDL
-# and the graphics library are linked in), and the search for what they load runs through the
-# system's own libraries until one is missing. The archive takes the movie decoding libraries by
-# the list the build has of them (cmake/FFmpeg.cmake) instead.
+# On Windows the programs load no library of their own beside the movie decoding library and the
+# shader compiler of Direct3D 12 (SDL and the graphics library are linked in), and the search for
+# what they load runs through the system's own libraries until one is missing. The archive takes
+# the movie decoding libraries by the list the build has of them (cmake/FFmpeg.cmake) and the
+# shader compiler from cmake/Dependencies.cmake instead.
 if(WIN32)
     install(TARGETS zohar zconv zmod RUNTIME DESTINATION . COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
     if(ZOHAR_FFMPEG_DLLS)
         install(FILES ${ZOHAR_FFMPEG_DLLS} DESTINATION ${_package_lib_dir} COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
     endif()
+    install(FILES "${ZOHAR_DXC_DLL}" DESTINATION . COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
 else()
     install(TARGETS zohar zconv zmod
         RUNTIME_DEPENDENCY_SET zohar_release_libraries

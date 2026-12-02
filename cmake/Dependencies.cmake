@@ -86,6 +86,30 @@ else()
 endif()
 target_include_directories(zohar_wgpu INTERFACE "${_wgpu_dir}/include")
 
+# ---- DirectX Shader Compiler (Windows only, prebuilt, fetched by hash) -----
+# wgpu-native compiles the shaders for Direct3D 12 with the dxcompiler.dll of this release, which
+# the program finds beside itself (zr_gpu_create). Windows itself has only the older FXC, which
+# cannot build the scene renderer's shaders.
+if(WIN32)
+    set(ZOHAR_DXC_VERSION "v1.9.2609")
+    set(_dxc_asset "dxc_2026_09_29")
+    set(_dxc_hash "ad31b1fc8443175d204f77a611fdb3ef2ec42759bdc2f1167368de24a4a7e7f1")
+    set(_dxc_zip "${ZOHAR_DEP_CACHE}/${_dxc_asset}.zip")
+    set(_dxc_dir "${ZOHAR_DEP_CACHE}/${_dxc_asset}")
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|aarch64")
+        set(_dxc_arch arm64)
+    else()
+        set(_dxc_arch x64)
+    endif()
+    if(NOT EXISTS "${_dxc_dir}/bin/${_dxc_arch}/dxcompiler.dll")
+        file(DOWNLOAD
+            "https://github.com/microsoft/DirectXShaderCompiler/releases/download/${ZOHAR_DXC_VERSION}/${_dxc_asset}.zip"
+            "${_dxc_zip}" EXPECTED_HASH SHA256=${_dxc_hash} SHOW_PROGRESS)
+        file(ARCHIVE_EXTRACT INPUT "${_dxc_zip}" DESTINATION "${_dxc_dir}")
+    endif()
+    set(ZOHAR_DXC_DLL "${_dxc_dir}/bin/${_dxc_arch}/dxcompiler.dll" CACHE INTERNAL "")
+endif()
+
 # ---- zstd -----------------------------------------------------------------
 set(ZSTD_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
 set(ZSTD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
