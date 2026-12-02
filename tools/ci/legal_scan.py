@@ -114,7 +114,7 @@ def tracked_files(root):
     for folder, dirs, names in os.walk(root):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
         for name in names:
-            files.append(os.path.relpath(os.path.join(folder, name), root))
+            files.append(os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/"))
     return files
 
 
@@ -233,7 +233,8 @@ def table_strings(folders):
 # with exactly these bytes is not a trace of the game in the program. Selection and Result come
 # from the debug panels, Cancel from SDL's key names and Location from the symbol names of the
 # graphics library, when SDL and the graphics library are linked in statically.
-LIBRARY_WORDS = {b"Selection", b"Result", b"Cancel", b"Location", b"Vibration"}
+# (Select is the name of a key in SDL's table of key names.)
+LIBRARY_WORDS = {b"Selection", b"Result", b"Cancel", b"Location", b"Vibration", b"Select"}
 
 
 # Whole strings that linked third-party libraries hold and that name the hardware and formats
@@ -314,7 +315,15 @@ def scan_binary(paths, text_folders=()):
         for name in names_in(data):
             problems.append(f"{path}: contains the name '{name}'")
         imports = set()
-        for tool in (["nm", "-D", "--undefined-only", path], ["nm", "--undefined-only", path]):
+        # A Windows program has no nm to ask: read its import table, and refuse a network library by name
+        # (the imports of ws2_32 are mostly by ordinal, which carry no function name).
+        pe = pe_info(data)
+        if pe is not None:
+            imports |= pe["imports"]
+            for needed in pe["needed"]:
+                if NETWORK_LIBRARIES.match(needed):
+                    problems.append(f"{path}: needs the network library '{needed}'")
+        for tool in ([] if pe is not None else [["nm", "-D", "--undefined-only", path], ["nm", "--undefined-only", path]]):
             try:
                 out = subprocess.run(tool, capture_output=True, text=True).stdout
             except FileNotFoundError:
@@ -374,7 +383,7 @@ SYSTEM_LIBRARIES = re.compile(
     r"^(libc\.so\.6|libm\.so\.6|libdl\.so\.2|libpthread\.so\.0|librt\.so\.1|libstdc\+\+\.so\.6|libgcc_s\.so\.1|"
     r"ld-linux-x86-64\.so\.2|ld-linux-aarch64\.so\.1|"
     r"/usr/lib/.*|/System/Library/.*|"
-    r"(kernel32|user32|gdi32|advapi32|shell32|ole32|oleaut32|ntdll|bcrypt|userenv|d3dcompiler_47|opengl32|propsys|"
+    r"(kernel32|user32|gdi32|advapi32|shell32|ole32|oleaut32|ntdll|bcrypt|bcryptprimitives|combase|userenv|d3dcompiler_47|opengl32|propsys|"
     r"runtimeobject|imm32|setupapi|version|winmm|dwmapi|uxtheme|hid|cfgmgr32|dxgi|d3d12|d3d11|dbghelp|comdlg32|"
     r"shlwapi|vcruntime140|vcruntime140_1|msvcp140|msvcrt|ucrtbase|winspool|dinput8|xinput1_4|powrprof|"
     r"api-ms-win-[a-z0-9-]+|ext-ms-win-[a-z0-9-]+)\.dll)$", re.IGNORECASE)

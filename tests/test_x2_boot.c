@@ -28,6 +28,11 @@ static void check(int condition, const char *what) {
  * at +0x1C. The test reads and writes them by offset. */
 unsigned char x2_gameWork[0x2000];
 
+/* The game's link table (x2_gameLinks, game_data.h). x2_boot.c reads resBuffer of it in the functions
+ * this test never calls; the Windows linker reports a symbol that only unused functions use, where the
+ * GNU linker drops those functions first, so the table needs a definition. All zero: no image loaded. */
+unsigned char x2_gameLinks[0x400];
+
 static int work_get(int offset) {
     int value;
 

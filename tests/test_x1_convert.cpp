@@ -148,7 +148,8 @@ int main(int argc, char **argv) {
         zpk_writer_append(w, c.data(), 280000);
         ZTEST_CHECK(!std::filesystem::exists(path));
         ZTEST_CHECK(std::filesystem::exists(path + ".part") && std::filesystem::exists(path + ".journal"));
-        /* (The abandoned writer's file handles stay open, as in a process that was killed.) */
+        /* (The writer's files are closed and kept, as a process that was killed leaves them.) */
+        zpk_writer_suspend(w);
 
         w = zpk_writer_open_resumable(path.c_str(), ZPK_KIND_MAIN, nullptr, 3);
         ZTEST_CHECK_EQ(zpk_writer_entry_count(w), 2);

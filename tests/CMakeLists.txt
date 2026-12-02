@@ -33,7 +33,7 @@ target_include_directories(test_zdbg_registry PRIVATE ${PROJECT_SOURCE_DIR}/base
 # The problems hub, the log file of each run, and what a problem report hides.
 zohar_test(test_zdbg_problems test_zdbg_problems.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp)
 target_include_directories(test_zdbg_problems PRIVATE ${PROJECT_SOURCE_DIR}/base/infra/dbg ${PROJECT_SOURCE_DIR}/app)
-target_link_libraries(test_zdbg_problems PRIVATE zohar_stb)
+target_link_libraries(test_zdbg_problems PRIVATE zohar_stb SDL3::SDL3)
 # The run report: its JSON writer, the stand-in service, the messages, a game's section, the
 # problems and debug actions sections.
 zohar_test(test_zreport test_zreport.cpp)
@@ -129,6 +129,7 @@ set_tests_properties(test_za_dev PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "SDL
 zohar_test(test_za_dev_output test_za_dev_output.cpp)
 set_tests_properties(test_za_dev_output PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy")
 zohar_test(test_za_dev_silent test_za_dev_silent.cpp)
+target_link_libraries(test_za_dev_silent PRIVATE SDL3::SDL3)
 set_tests_properties(test_za_dev_silent PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
 zohar_test(test_zfs test_zfs.cpp)
 zohar_test(test_zd test_zd.cpp)

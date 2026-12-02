@@ -259,7 +259,18 @@ def game_processes():
     return len(out.split())
 
 
+# One run's program, and anything it starts, is its own group: a process group on Windows, a session elsewhere.
+GROUP_OPTIONS = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True})
+
+
 def kill_group(process):
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()
+        return
     for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(process.pid, sig)
@@ -313,7 +324,7 @@ def run_program(args, run, work, log=print):
         began = time.time()
         with open(log_path, "w") as out:
             process = subprocess.Popen(program_command(args, run, work, pattern), stdout=out,
-                                       stderr=subprocess.STDOUT, env=env, start_new_session=True)
+                                       stderr=subprocess.STDOUT, env=env, **GROUP_OPTIONS)
         result["tries"] = attempt + 1
         verdict = None
         while True:

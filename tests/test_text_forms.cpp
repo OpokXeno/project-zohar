@@ -22,6 +22,7 @@
 #include "zohar/zfs.h"
 
 #include <cstdio>
+#include <filesystem>
 #include <cstring>
 #include <map>
 #include <string>
@@ -44,9 +45,10 @@ struct Game {
                        void (*)(void *, int, const char *), void *, char *, size_t);
 };
 
+/* (stat of the Microsoft runtime fails for a file over 2 GB, which every main pack is.) */
 bool exists(const std::string &path) {
-    struct stat s;
-    return stat(path.c_str(), &s) == 0;
+    std::error_code error;
+    return std::filesystem::exists(path, error);
 }
 
 ZfsSystem *open_game(const Game &g, const char *project, std::vector<std::string> &paths) {

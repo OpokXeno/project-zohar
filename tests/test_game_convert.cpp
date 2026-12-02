@@ -366,7 +366,7 @@ int main(int argc, char **argv) {
         ConvertResult result = convert_game_disc(m, &x2_game_converter, x2_folder.string(), control);
         ZTEST_CHECK(result.outcome == ConvertOutcome::Ready);
         ZTEST_CHECK_EQ(result.packs.size(), 1);
-        ZTEST_CHECK(result.packs.size() == 1 && result.packs[0] == (x2_folder / "disc1.zpk").string());
+        ZTEST_CHECK(result.packs.size() == 1 && std::filesystem::path(result.packs[0]) == x2_folder / "disc1.zpk");
         ZTEST_CHECK(!result.render_built);
         ZTEST_CHECK(std::filesystem::last_write_time(x2_folder / "render.zpk") == render_written);
         GameDataState state = game_data_state(&x2, x2_folder.string());

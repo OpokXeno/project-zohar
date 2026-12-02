@@ -367,6 +367,12 @@ void zpk_writer_abort(ZpkWriter *w) {
         std::remove(journal_path.c_str());
 }
 
+void zpk_writer_suspend(ZpkWriter *w) {
+    if (w->file)
+        std::fflush(w->file);
+    writer_free(w);
+}
+
 int zpk_writer_finish(ZpkWriter *w) {
     if (w->open_entry)
         zpk_writer_end(w);

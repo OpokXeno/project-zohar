@@ -1024,7 +1024,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(render.sources_missing, 0);
     ZTEST_CHECK(render.notes.empty());
     ZTEST_CHECK_EQ(progress_calls, 2);
-    ZTEST_CHECK(render.pack_path == (dir / "out" / "render.zpk").string());
+    ZTEST_CHECK(std::filesystem::path(render.pack_path) == dir / "out" / "render.zpk");
     options.progress = nullptr;
     std::string verify_error;
     ZTEST_CHECK_EQ(verify_pack(render.pack_path, ConvertControl{}, verify_error), Z_OK);

@@ -569,7 +569,7 @@ int zreport_write(int exit_reason) {
     if (!r.running)
         return Z_ERROR_INVALID_ARGUMENT;
     std::string temporary = r.path + ".part";
-    FILE *file = std::fopen(temporary.c_str(), "w");
+    FILE *file = std::fopen(temporary.c_str(), "wb"); /* binary: the same bytes on every system */
 
     if (!file) {
         zlog_write(zlog_channel("report"), ZLOG_WARN, "the report '%s' cannot be written", r.path.c_str());
