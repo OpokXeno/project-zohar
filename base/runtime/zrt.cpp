@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <condition_variable>
+#include <memory>
 #include <cstring>
 #include <mutex>
 #include <thread>
@@ -99,7 +100,8 @@ int32_t zrt_float_to_int(float value) {
 
 struct ZrtCoop {
     std::mutex mutex;
-    std::condition_variable turn;
+    /* One per thread: passing the baton wakes only the thread that takes it. */
+    std::unique_ptr<std::condition_variable[]> turn;
     std::condition_variable finished;
     int count = 0;
     int baton = -1; /* index of the thread that may run, -1 before the start */
@@ -135,7 +137,14 @@ struct Idle {
 /* Parks the calling cooperative thread for the rest of the process. */
 [[noreturn]] void park_forever(std::unique_lock<std::mutex> &lock, ZrtCoop *c) {
     for (;;)
-        c->turn.wait(lock, [] { return false; });
+        c->turn[t_index].wait(lock, [] { return false; });
+}
+
+/* Gives the baton to a cooperative thread. The mutex is held. */
+void pass_baton(ZrtCoop *c, int index) {
+    c->baton = index;
+    g_holder.store(index, std::memory_order_relaxed);
+    c->turn[index].notify_one();
 }
 
 void thread_main(ZrtCoop *c, int index) {
@@ -148,16 +157,14 @@ void thread_main(ZrtCoop *c, int index) {
     zrt_float_trap_enter();
     {
         std::unique_lock<std::mutex> lock(c->mutex);
-        c->turn.wait(lock, [&] { return c->baton == index || c->exit_requested; });
+        c->turn[index].wait(lock, [&] { return c->baton == index || c->exit_requested; });
         if (c->exit_requested)
             park_forever(lock, c);
     }
     c->entries[static_cast<size_t>(index)]();
     /* An entry that returns ends its thread's part: the baton moves on for good. */
     std::unique_lock<std::mutex> lock(c->mutex);
-    c->baton = (index + 1) % c->count;
-    g_holder.store(c->baton, std::memory_order_relaxed);
-    c->turn.notify_all();
+    pass_baton(c, (index + 1) % c->count);
     park_forever(lock, c);
 }
 
@@ -168,6 +175,7 @@ ZrtCoop *zrt_coop_create(int count, void (*const entries[])(void), const size_t 
     (void)stack_sizes;
     ZrtCoop *c = new ZrtCoop();
     c->count = count;
+    c->turn.reset(new std::condition_variable[static_cast<size_t>(count)]);
     for (int i = 0; i < count; i++)
         c->entries.push_back(entries[i]);
     g_coop = c;
@@ -178,9 +186,7 @@ ZrtCoop *zrt_coop_create(int count, void (*const entries[])(void), const size_t 
 
 int zrt_coop_run(ZrtCoop *c) {
     std::unique_lock<std::mutex> lock(c->mutex);
-    c->baton = 0;
-    g_holder.store(0, std::memory_order_relaxed);
-    c->turn.notify_all();
+    pass_baton(c, 0);
     auto round_over = [&] { return c->exit_requested || c->baton == kMainTurn; };
     for (;;) {
         uint64_t idle_period_ns;
@@ -216,9 +222,7 @@ int zrt_coop_run(ZrtCoop *c) {
         lock.lock();
         if (c->exit_requested)
             break;
-        c->baton = 0;
-        g_holder.store(0, std::memory_order_relaxed);
-        c->turn.notify_all();
+        pass_baton(c, 0);
     }
     g_holder.store(-1, std::memory_order_relaxed);
     int reason = c->exit_reason;
@@ -252,14 +256,13 @@ void zrt_coop_yield(void) {
     int next = (t_index + 1) % c->count;
     if (next == 0 && c->main_turn) {
         c->baton = kMainTurn;
+        g_holder.store(kMainTurn, std::memory_order_relaxed);
         c->finished.notify_all();
     } else {
-        c->baton = next;
-        c->turn.notify_all();
+        pass_baton(c, next);
     }
-    g_holder.store(c->baton, std::memory_order_relaxed);
     c->rotations.fetch_add(1, std::memory_order_relaxed);
-    c->turn.wait(lock, [&] { return c->baton == t_index || c->exit_requested; });
+    c->turn[t_index].wait(lock, [&] { return c->baton == t_index || c->exit_requested; });
     if (c->exit_requested)
         park_forever(lock, c);
 }
