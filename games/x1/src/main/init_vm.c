@@ -424,24 +424,6 @@ static void *vmField(JThread *thread, JavaMethod *method, VMFrame *frame, zref r
 }
 
 /*
- * Conversion of a float to an integer as the console's processor did it: toward zero, and a
- * value outside the integer range gives the largest or the smallest integer by its sign.
- */
-static int vmFloatToInt(float value) {
-    if (value >= 2147483648.0f) {
-        return 0x7FFFFFFF;
-    }
-    if (value > -2147483648.0f) {
-        return (int)value;
-    }
-    if (value <= -2147483648.0f) {
-        return -0x7FFFFFFF - 1;
-    }
-    /* Not a number: the console knew no such value and went by the sign bit. */
-    return signbit(value) ? -0x7FFFFFFF - 1 : 0x7FFFFFFF;
-}
-
-/*
  * Integer division and remainder. The console's processor did not trap: a division by zero
  * left -1 or 1 as the quotient (by the sign of the dividend) and the dividend as the
  * remainder, and the smallest integer divided by -1 gave itself with remainder 0. The host
@@ -995,7 +977,7 @@ void x1_virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlo
             VMSlot *left = right - 1;
             int remainder;
 
-            vmDivide(vmFloatToInt(left->f), vmFloatToInt(right->f), &remainder);
+            vmDivide(zgs_console_to_int(left->f), zgs_console_to_int(right->f), &remainder);
             left->f = remainder;
             stack->top--;
             break;
@@ -1056,7 +1038,7 @@ void x1_virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlo
             frame->nextPc = frame->pc + 2;
             break;
         case OP_I2F: STACK(0).f = STACK(0).i; break;
-        case OP_F2I: STACK(0).i = vmFloatToInt(STACK(0).f); break;
+        case OP_F2I: STACK(0).i = zgs_console_to_int(STACK(0).f); break;
         case OP_I2C: STACK(0).i = STACK(0).c; break;
         case OP_I2S: STACK(0).i = STACK(0).s; break;
         case OP_FCMPL: {
