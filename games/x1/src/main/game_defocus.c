@@ -132,6 +132,35 @@ static u32 defocus_feedback_alpha(u32 alpha, u32 passes) {
     return (u32)zgs_console_to_uint(pass * 128.0f + 0.5f);
 }
 
+/*
+ * Where a copy of the picture of the frame before lies, and whether it is filtered linearly.
+ * The original placed its copies half a pixel up and left of the screen origin
+ * (DEFOCUS_SCREEN_X_BIAS and _Y_BIAS) and filtered them linearly, so that each copy moved the
+ * trail of the frames before by half a pixel and softened it, once per logic frame. Frames
+ * shorter than a logic frame copy the trail several times per logic frame, and the shift and
+ * the softening would add up once per drawn frame, which leaves the picture smeared and sliding.
+ * The frame that holds the start of a logic frame copies it as the original did, and the frames
+ * between copy it texel for texel, which leaves it as it is. A loop of whole logic frames copies
+ * as the original did on every frame.
+ */
+typedef struct {
+    int bias_x;
+    int bias_y;
+    int linear;
+} DefocusFeedbackCopy;
+
+static DefocusFeedbackCopy defocus_feedback_copy(void) {
+    const float dt = x1_StepFrameDt;
+    DefocusFeedbackCopy copy = {DEFOCUS_SCREEN_X_BIAS, DEFOCUS_SCREEN_Y_BIAS, 1};
+
+    if (dt > 0.0f && dt < 1.0f && !x1_StepDrawTick) {
+        copy.bias_x = X1_SCREEN_ORIGIN_X;
+        copy.bias_y = X1_SCREEN_ORIGIN_Y;
+        copy.linear = 0;
+    }
+    return copy;
+}
+
 /* A colour whose alpha byte is converted by defocus_feedback_alpha. */
 static u32 defocus_feedback_color(u32 rgba, u32 passes) {
     return (rgba & 0x00FFFFFFu) | (defocus_feedback_alpha(rgba >> 24, passes) << 24);
@@ -262,6 +291,7 @@ static void DefocusMainType01(DefocusLayer *layer, ZrFrame *frame) {
     int slot;
     u32 repeat = 0;
     u32 color;
+    DefocusFeedbackCopy copy = {DEFOCUS_SCREEN_X_BIAS, DEFOCUS_SCREEN_Y_BIAS, 1};
 
     if (frame == NULL || layer->parameters[1] == 0) {
         return;
@@ -273,6 +303,7 @@ static void DefocusMainType01(DefocusLayer *layer, ZrFrame *frame) {
     color = (u32)layer->parameters[3];
     if (defocus_source_is_last(layer->parameters[0])) {
         color = defocus_feedback_color(color, (u32)layer->parameters[1]);
+        copy = defocus_feedback_copy();
     }
     do {
         repeat++;
@@ -281,12 +312,12 @@ static void DefocusMainType01(DefocusLayer *layer, ZrFrame *frame) {
             return;
         }
         defocus_state(&state, ZR_BLEND_NORMAL, 0x80);
-        defocus_texture(&state, slot, 0, 1);
+        defocus_texture(&state, slot, 0, copy.linear);
         zr_2d_set_state(frame, &state);
-        defocus_sprite(frame, (layer->parameters[4] << 4) + DEFOCUS_SCREEN_X_BIAS,
-                       (layer->parameters[5] << 4) + DEFOCUS_SCREEN_Y_BIAS, 0, 0, (right << 4) + DEFOCUS_SCREEN_X_END,
-                       (bottom << 4) + DEFOCUS_SCREEN_Y_END, DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED,
-                       layer->parameters[2], color);
+        defocus_sprite(frame, (layer->parameters[4] << 4) + copy.bias_x, (layer->parameters[5] << 4) + copy.bias_y, 0,
+                       0, (right << 4) + copy.bias_x + DEFOCUS_SCREEN_WIDTH_FIXED,
+                       (bottom << 4) + copy.bias_y + DEFOCUS_SCREEN_HEIGHT_FIXED, DEFOCUS_SCREEN_WIDTH_FIXED,
+                       DEFOCUS_SCREEN_HEIGHT_FIXED, layer->parameters[2], color);
     } while (repeat < (u32)layer->parameters[1]);
 }
 
@@ -363,6 +394,7 @@ static void DefocusMainType03(DefocusLayer *layer, ZrFrame *frame) {
     int right;
     int bottom;
     u32 repeat = 0;
+    DefocusFeedbackCopy copy = {DEFOCUS_SCREEN_X_BIAS, DEFOCUS_SCREEN_Y_BIAS, 1};
 
     if (frame == NULL || layer->parameters[0] == 0) {
         return;
@@ -373,15 +405,18 @@ static void DefocusMainType03(DefocusLayer *layer, ZrFrame *frame) {
      * length of the drawn frame. */
     defocus_state(&state, ZR_BLEND_FIXED,
                   sFlipHoldsLast ? (int)defocus_feedback_alpha(0x40, (u32)layer->parameters[0]) : 0x40);
+    if (sFlipHoldsLast) {
+        copy = defocus_feedback_copy();
+    }
     defocus_test_alpha_above_zero(&state);
-    defocus_texture(&state, defocus_source(frame, DEFOCUS_SOURCE_FLIP), 1, 1);
+    defocus_texture(&state, defocus_source(frame, DEFOCUS_SOURCE_FLIP), 1, copy.linear);
     zr_2d_set_state(frame, &state);
     do {
         repeat++;
-        defocus_sprite(frame, (layer->parameters[2] << 4) + DEFOCUS_SCREEN_X_BIAS,
-                       (layer->parameters[3] << 4) + DEFOCUS_SCREEN_Y_BIAS, 0, 0, (right << 4) + DEFOCUS_SCREEN_X_END,
-                       (bottom << 4) + DEFOCUS_SCREEN_Y_END, DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED,
-                       DEFOCUS_DEPTH_NEAREST, (u32)layer->parameters[1]);
+        defocus_sprite(frame, (layer->parameters[2] << 4) + copy.bias_x, (layer->parameters[3] << 4) + copy.bias_y, 0,
+                       0, (right << 4) + copy.bias_x + DEFOCUS_SCREEN_WIDTH_FIXED,
+                       (bottom << 4) + copy.bias_y + DEFOCUS_SCREEN_HEIGHT_FIXED, DEFOCUS_SCREEN_WIDTH_FIXED,
+                       DEFOCUS_SCREEN_HEIGHT_FIXED, DEFOCUS_DEPTH_NEAREST, (u32)layer->parameters[1]);
     } while (repeat < (u32)layer->parameters[0]);
 }
 
