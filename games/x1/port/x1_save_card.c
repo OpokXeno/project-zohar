@@ -1,6 +1,7 @@
 /* Saves of the original game on memory cards and the port's save slots (x1_save_card.h). */
 #include "x1_save_card.h"
 
+#include "engine/zgs_saves.h"
 #include "main/save_block.h"
 #include "x1_saves.h"
 #include "zohar/zfs.h"
@@ -176,12 +177,8 @@ int x1_save_icons_load(const char *pack_path, X1SaveIcons *out) {
 }
 
 ZsvStore *x1_save_card_store_open(void) {
-    char folder[1024];
-
     /* The same folder and identity as the game's own store (x1_saves.c). */
-    if (x1_saves_folder(folder, sizeof(folder)) != Z_OK)
-        return 0;
-    return zsv_store_open(folder, "x1", x1_saves_program(), X1_SAVE_CARD_SLOTS);
+    return zgs_saves_open(&zgs_save_home_x1, x1_saves_program());
 }
 
 int x1_save_card_import(ZsvStore *store, const char *source, int overwrite, X1SaveImportReport *report) {

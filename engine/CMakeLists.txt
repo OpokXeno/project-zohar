@@ -8,6 +8,12 @@ add_library(zohar_engine_convert STATIC convert/zgc_arx.cpp convert/zgc_archive.
 target_include_directories(zohar_engine_convert PUBLIC include)
 target_link_libraries(zohar_engine_convert PUBLIC zohar_base PRIVATE zohar_warnings zohar_xxhash)
 
+# Where each game of the series keeps its saves (include/engine/zgs_saves.h), built with every
+# compiler: the save transfer of the program and zconv uses it as well as the games.
+add_library(zohar_engine_saves STATIC support/zgs_saves.c)
+target_include_directories(zohar_engine_saves PUBLIC include)
+target_link_libraries(zohar_engine_saves PUBLIC zohar_base PRIVATE zohar_warnings)
+
 # The support library holds what every game's code needs
 # from the port and what does not depend on one game: the replacements for the console's
 # runtime library, the rules of the console's float units and the vector library.

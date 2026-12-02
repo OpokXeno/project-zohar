@@ -20,7 +20,7 @@ target_link_libraries(zohar_x2_convert PUBLIC zohar_base zohar_engine_convert PR
 # compiler, used by the program and by zconv.
 add_library(zohar_x1_saves STATIC x1/port/x1_saves.c x1/port/x1_save_card.c)
 target_include_directories(zohar_x1_saves PUBLIC x1/include)
-target_link_libraries(zohar_x1_saves PUBLIC zohar_base PRIVATE zohar_warnings zohar_fp_strict)
+target_link_libraries(zohar_x1_saves PUBLIC zohar_base zohar_engine_saves PRIVATE zohar_warnings zohar_fp_strict)
 
 # ---- Episode I game code -------------------------------------------------
 # The copied tree is ported file by file. A file joins the build when it is
@@ -173,6 +173,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     target_link_libraries(zohar_x2_port PRIVATE zohar_x2_flags)
     # The module's descriptor names the game's converter.
     target_link_libraries(zohar_x2_port PUBLIC zohar_x2_convert)
+    # Its saves and those of Episode I, which it reads (engine/zgs_saves.h).
+    target_link_libraries(zohar_x2_port PUBLIC zohar_engine_saves)
 
     zohar_x2_unit(main 0)
     zohar_x2_unit(ov01 1)

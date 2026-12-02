@@ -1423,7 +1423,7 @@ if(TARGET zohar_x2_port)
     # The script debugger and the detectors, on the game's own script machine. The whole game goes in, as it
     # goes into the program.
     if(ZOHAR_GAME_LINK_TESTS)
-        foreach(_test test_x2_script_debug test_x2_detectors test_x2_probes test_x2_step test_x2_debug_actions test_x2_render)
+        foreach(_test test_x2_script_debug test_x2_detectors test_x2_probes test_x2_step test_x2_debug_actions test_x2_render test_x2_episode1_saves)
             zohar_test(${_test} ${_test}.c)
             foreach(_unit port main ov01 ov02)
                 target_link_libraries(${_test} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x2_${_unit}>")
@@ -1434,6 +1434,7 @@ if(TARGET zohar_x2_port)
         target_compile_definitions(test_x2_detectors PRIVATE SOURCE_DIR="${PROJECT_SOURCE_DIR}")
         target_compile_definitions(test_x2_debug_actions PRIVATE SOURCE_DIR="${PROJECT_SOURCE_DIR}")
         target_include_directories(test_x2_script_debug PRIVATE ${PROJECT_SOURCE_DIR}/games/x2/src/main)
+        # The check for a finished Episode I at the start of a new game, on the game's card module.
         # The end of the frame on a graphics device: skipped without one.
         set_tests_properties(test_x2_render PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
     endif()
