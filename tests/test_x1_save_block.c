@@ -170,6 +170,10 @@ static const struct {
 } init_regions[] = {
     {X1_SAVE_OPTION_SOUND, 1, "sound output option"},
     {X1_SAVE_OPTION_HDD, 1, "hard disk option"},
+    /* The options of the options screen, from the program's settings (x1_MenuSystemOptionsApply). */
+    {X1_SAVE_DISPLAY_X, 4, "screen position"},
+    {X1_SAVE_OPTION_VIBRATION, 1, "vibration option"},
+    {X1_SAVE_OPTION_CURSOR, 1, "cursor memory option"},
     {X1_SAVE_PLAY_TIME, 8, "play time"},
     {X1_SAVE_PARTY_STATE, X1_SAVE_PARTY_STATE_SIZE, "party state"},
     {X1_SAVE_MENU_SORT, 8, "menu sorting"},
