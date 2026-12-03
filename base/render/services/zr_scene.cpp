@@ -1281,6 +1281,23 @@ void stage_normalize(float *normals, uint32_t count) {
     }
 }
 
+/* A view of a picture wider than the original's, whose draw origin lies left of the original's 1792.
+ *
+ * The original drops a triangle when one of its vertices is outside the clip volume, which reaches eight
+ * times as far as the picture's edges (the guard band). Ground near the camera has vertices much farther
+ * out, below or beside the camera; on the original's picture those triangles lie outside the picture, and
+ * dropping them changed nothing to see. A wider picture shows the ground beside the original's edges, and
+ * the dropped triangles left holes there, black corners at the bottom. So in a wider picture x and y may
+ * reach kWideClipGuard times farther before a vertex is out. The near and the far planes stay as they were,
+ * and the original's picture keeps the original's rule. The factor is a power of two, exact in both
+ * arithmetics of the vertex stage: 256 times the guard band of a 32 : 9 picture stays inside the limit of a
+ * million units that cuts the screen positions (stage_positions), so that no kept triangle is bent. */
+constexpr float kWideClipGuard = 256.0f;
+
+inline bool wide_clip(const ZrViewParams &view) {
+    return view.draw_origin[0] < 2048.0f - ZR_GAME_WIDTH / 2.0f;
+}
+
 /* The steps every family shares for the vertices of one strip: the multiplication by the
  * clip matrix with its clip test, the divide, the screen position in sixteenths of a pixel,
  * the depth, the texture coordinates and the fog. clip[i] is not 0 for a vertex outside
@@ -1290,6 +1307,8 @@ void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint
     const ZrViewParams &view = *in.view;
     const int32_t origin_x = static_cast<int32_t>(view.draw_origin[0] * 16.0f);
     const int32_t origin_y = static_cast<int32_t>(view.draw_origin[1] * 16.0f);
+    /* A picture wider than the original's: x and y may reach kWideClipGuard times as far (wide_clip). */
+    const float side_limit = wide_clip(view) ? kWideClipGuard : 1.0f;
     for (uint32_t i = 0; i < count; i++) {
         const float *p = in.positions + i * 4ull;
         float x = ((m[0] * p[0] + m[4] * p[1]) + m[8] * p[2]) + m[12];
@@ -1297,12 +1316,13 @@ void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint
         float z = ((m[2] * p[0] + m[6] * p[1]) + m[10] * p[2]) + m[14];
         float w = ((m[3] * p[0] + m[7] * p[1]) + m[11] * p[2]) + m[15];
         float limit = std::fabs(w);
+        float side = limit * side_limit;
         /* A vertex is inside while x, y and z stay within w. The comparisons are written so
          * that a value that is not a number counts as outside. Without the clip test only a
          * vertex that cannot be divided is left out. */
         bool inside = in.no_clip_test
                           ? limit > 0.0f
-                          : std::fabs(x) <= limit && std::fabs(y) <= limit && std::fabs(z) <= limit && limit > 0.0f;
+                          : std::fabs(x) <= side && std::fabs(y) <= side && std::fabs(z) <= limit && limit > 0.0f;
         Zr2dVertex &v = out[i];
         if (!inside) {
             clip[i] = 1;
