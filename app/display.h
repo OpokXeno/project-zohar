@@ -155,8 +155,5 @@ void display_own_shader_cache();
 /* True while the stage chosen in video.vertex_stage cannot run on this session's graphics card
  * and another one runs in its place: the settings page says so beside the option. */
 bool display_vertex_stage_replaced();
-/* Values of an enum option that the settings lists do not offer (developer values), unless
- * the option holds one. */
-bool display_choice_hidden(const ZcfgOption *o, int value);
 
 #endif

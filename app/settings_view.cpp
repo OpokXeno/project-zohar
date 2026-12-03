@@ -7,6 +7,7 @@
 
 #include "zohar/za_dev.h"
 #include "zohar/zp.h"
+#include "zohar/zsettings.h"
 #include "zohar/zstr.h"
 
 #include <imgui.h>
@@ -55,89 +56,6 @@ bool matches(const ZcfgOption *o, const std::string &search) {
 
 const ImVec4 kNoteColor(0.96f, 0.74f, 0.36f, 1.0f);
 
-/* Where the view shows an option: its category, its section in the category and its place there.
- * The categories follow what a player looks for, not the namespaces of the keys: the keys and the
- * settings file stay as they are. An option without a row here falls to the rules of place_of. */
-struct Place {
-    const char *key, *group, *section;
-};
-const Place kPlaces[] = {
-    {"video.window_mode", "display", "window"},
-    {"video.exclusive_resolution", "display", "window"},
-    {"video.pause_unfocused", "display", "window"},
-    {"video.aspect", "display", "picture"},
-    {"video.interface_width", "display", "picture"},
-    {"video.frame_rate", "display", "frames"},
-    {"video.vsync", "display", "frames"},
-    {"video.resolution", "graphics", "quality"},
-    {"video.antialiasing", "graphics", "quality"},
-    {"video.antialiasing_level", "graphics", "quality"},
-    {"video.mipmaps", "graphics", "quality"},
-    {"video.anisotropy", "graphics", "quality"},
-    {"video.dither", "graphics", "quality"},
-    {"video.lighting", "graphics", "effects"},
-    {"video.shadows", "graphics", "effects"},
-    {"video.shadow_quality", "graphics", "effects"},
-    {"video.shadow_strength", "graphics", "effects"},
-    {"video.shadow_softness", "graphics", "effects"},
-    {"video.occlusion", "graphics", "effects"},
-    {"video.occlusion_places", "graphics", "effects"},
-    {"video.occlusion_characters", "graphics", "effects"},
-    {"video.occlusion_radius", "graphics", "effects"},
-    {"video.glow", "graphics", "effects"},
-    {"video.glow_light", "graphics", "effects"},
-    {"video.glow_bloom", "graphics", "effects"},
-    {"video.reflections", "graphics", "effects"},
-    {"video.reflection_strength", "graphics", "effects"},
-    {"video.bounce_light", "graphics", "effects"},
-    {"video.bounce_light_strength", "graphics", "effects"},
-    {"video.bounce_light_radius", "graphics", "effects"},
-    {"video.bounce_light_scenery", "graphics", "effects"},
-    {"video.filter", "graphics", "advanced"},
-    {"video.line_blend", "graphics", "advanced"},
-    {"video.field_rate", "graphics", "advanced"},
-    {"video.vertex_stage", "graphics", "advanced"},
-    {"video.backend", "graphics", "advanced"},
-    {"audio.volume.master", "audio", "volume"},
-    {"audio.volume.music", "audio", "volume"},
-    {"audio.volume.effects", "audio", "volume"},
-    {"audio.volume.voices", "audio", "volume"},
-    {"audio.volume.movies", "audio", "volume"},
-    {"audio.device", "audio", "output"},
-    {"audio.latency", "audio", "output"},
-    {"audio.mute_unfocused", "audio", "output"},
-    {"speed.battle", "game", "speed"},
-    {"speed.fast_forward.factor", "game", "speed"},
-    {"speed.fast_forward.mode", "game", "speed"},
-    {"speed.fast_forward.indicator", "game", "speed"},
-    {"saves.autosave", "game", "saves"},
-    {"saves.autosave_minutes", "game", "saves"},
-    {"saves.autosave_notice", "game", "saves"},
-    {"saves.save_anywhere", "game", "saves"},
-    {"ui.language", "ui", ""},
-    {"ui.font_size", "ui", ""},
-    {"files.dump_textures", "mods", "tools"},
-    {"debug.tester_tools", "advanced", "tools"},
-};
-
-/* The categories in the order shown, and the sections of each in their order. A section whose id is
- * "advanced" or "mod_lists" is folded until it is opened. Sections of games ("game.x1") and of other namespaces
- * come after the listed ones. */
-struct GroupOrder {
-    const char *id;
-    const char *sections[4];
-};
-const GroupOrder kGroups[] = {
-    {"display", {"window", "picture", "frames"}},
-    {"graphics", {"quality", "effects", "advanced"}},
-    {"audio", {"volume", "output"}},
-    {"input", {}},
-    {"game", {"speed", "saves"}},
-    {"ui", {""}},
-    {"mods", {"mod_lists", "tools"}},
-    {"advanced", {"tools"}},
-};
-
 /* The words that named the groups before the categories: the namespaces of the keys. */
 struct GroupAlias {
     const char *word, *group;
@@ -160,59 +78,11 @@ std::string game_label(const std::string &id) {
     return id;
 }
 
-/* The category and section of an option. */
+/* The category and section of an option (zsettings.h). */
 void place_of(const ZcfgOption *o, std::string *group, std::string *section) {
-    const std::string key = zcfg_key(o);
-    for (const Place &p : kPlaces) {
-        if (key == p.key) {
-            *group = p.group;
-            *section = p.section;
-            return;
-        }
-    }
-    const size_t dot = key.find('.');
-    const std::string space = key.substr(0, dot);
-    *section = "";
-    if (space == "video") {
-        *group = "graphics";
-        *section = "advanced";
-    } else if (space == "audio") {
-        *group = "audio";
-        *section = "output";
-    } else if (space == "input") {
-        *group = "input";
-    } else if (space == "ui") {
-        *group = "ui";
-    } else if (space == "files") {
-        /* files.mods.GAME: the lists of the Mods page, as text. */
-        *group = "mods";
-        *section = key.compare(0, 11, "files.mods.") == 0 ? "mod_lists" : "tools";
-    } else if (space == "speed" || space == "saves") {
-        *group = "game";
-        *section = space;
-    } else if (space == "debug") {
-        *group = "advanced";
-        *section = "tools";
-    } else if (space == "game" && dot != std::string::npos) {
-        /* A game's options under its name; its debugging tools with the other tools. */
-        const size_t second = key.find('.', dot + 1);
-        *section = key.substr(0, second);
-        const bool debug = second != std::string::npos && key.compare(second + 1, 6, "debug.") == 0;
-        *group = debug ? "advanced" : "game";
-    } else {
-        *group = "advanced";
-        *section = "other." + space;
-    }
-}
-
-/* The rank of an option in its section: its row in kPlaces, the others after in their order. */
-int place_rank(const ZcfgOption *o) {
-    const int count = static_cast<int>(sizeof(kPlaces) / sizeof(kPlaces[0]));
-    for (int i = 0; i < count; i++) {
-        if (!std::strcmp(kPlaces[i].key, zcfg_key(o)))
-            return i;
-    }
-    return count;
+    char place[128];
+    *group = zsettings_group(o, place, sizeof(place));
+    *section = place;
 }
 
 std::string section_title(const std::string &id) {
@@ -224,47 +94,6 @@ std::string section_title(const std::string &id) {
         return ui_format("settings.group.other", {id.substr(6)});
     return ui_text(("settings.section." + id).c_str());
 }
-
-/* An option that only acts under one choice of another option, or under any choice but one when the
- * choice starts with '!'. The view shows it under that option, indented, and only while it acts. */
-struct EnableRule {
-    const char *key, *controller, *choice;
-};
-const EnableRule kEnableRules[] = {
-    {"video.exclusive_resolution", "video.window_mode", "exclusive"},
-    {"saves.autosave_minutes", "saves.autosave", "true"},
-    {"saves.autosave_notice", "saves.autosave", "true"},
-    {"video.shadow_quality", "video.shadows", "dynamic"},
-    {"video.shadow_strength", "video.shadows", "dynamic"},
-    {"video.shadow_softness", "video.shadows", "dynamic"},
-    {"video.occlusion_places", "video.occlusion", "true"},
-    {"video.occlusion_characters", "video.occlusion", "true"},
-    {"video.occlusion_radius", "video.occlusion", "true"},
-    {"video.glow_light", "video.glow", "true"},
-    {"video.glow_bloom", "video.glow", "true"},
-    {"video.reflection_strength", "video.reflections", "true"},
-    {"video.bounce_light_strength", "video.bounce_light", "true"},
-    {"video.bounce_light_radius", "video.bounce_light", "true"},
-    {"video.bounce_light_scenery", "video.bounce_light", "true"},
-    {"video.antialiasing_level", "video.antialiasing", "!off"},
-};
-
-bool depends_on_another(const ZcfgOption *o) {
-    for (const EnableRule &rule : kEnableRules) {
-        if (!std::strcmp(rule.key, zcfg_key(o)))
-            return true;
-    }
-    return false;
-}
-
-/* Settings the view leaves out: the window's place and size and the display it was on, which the
- * program keeps by itself at exit, and the way the picture fills the window, whose default suits
- * every display. They stay in the settings file and on the command line. */
-const char *const kUnlisted[] = {
-    "video.window_width", "video.window_height", "video.window_x", "video.window_y", "video.display",
-    "video.display_name", "video.scale", "video.integer_aspect", "ui.font", "saves.autosave_test_seconds",
-    /* the fast forward's older key and button, moved into the program control input.program.fast_forward */
-    "input.fast_forward.key", "input.fast_forward.pad"};
 
 bool draw_language(ZcfgOption *o, const std::string &label) {
     char system[256] = "";
@@ -374,7 +203,7 @@ void draw_option(SettingsView *v, ZcfgOption *o, int index, bool dependent) {
         int value = zcfg_get_int(o);
         if (ImGui::BeginCombo(label.c_str(), ui_option_choice(o, value).c_str())) {
             for (int i = 0; zcfg_enum_name(o, i); i++) {
-                if (display_choice_hidden(o, i))
+                if (zsettings_choice_hidden(o, i))
                     continue;
                 std::string choice = ui_option_choice(o, i) + "###" + zcfg_enum_name(o, i);
                 if (ImGui::Selectable(choice.c_str(), i == value))
@@ -451,7 +280,7 @@ void draw_rows(SettingsView *v, const std::vector<ZcfgOption *> &options) {
     ImGui::TableSetupColumn("##label", ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn("##value", ImGuiTableColumnFlags_WidthFixed, value);
     for (ZcfgOption *o : options)
-        draw_option(v, o, index_of(v, o), depends_on_another(o));
+        draw_option(v, o, index_of(v, o), zsettings_dependent(o));
     ImGui::EndTable();
 }
 
@@ -465,7 +294,7 @@ void draw_group(SettingsView *v, const SettingsGroup &g, const std::string &sear
             if (!settings_option_listed(o) || !matches(o, search))
                 continue;
             /* An option that does nothing under the present choice of another waits out of sight. */
-            if (search.empty() && depends_on_another(o) && !settings_option_enabled(v->registry, o))
+            if (search.empty() && zsettings_dependent(o) && !settings_option_enabled(v->registry, o))
                 continue;
             shown.push_back(o);
         }
@@ -584,34 +413,30 @@ SettingsWidget settings_widget_for(const ZcfgOption *o) {
 }
 
 const char *settings_section_for(const ZcfgOption *o) {
-    std::string group, section;
-    place_of(o, &group, &section);
-    for (const Place &p : kPlaces) {
-        if (!std::strcmp(p.key, zcfg_key(o)))
-            return p.section[0] ? p.section : nullptr;
-    }
-    /* The sections of the rules, as names that last. */
-    static const char *const kNames[] = {"advanced", "output", "mod_lists", "tools", "speed", "saves"};
+    char section[128];
+    zsettings_group(o, section, sizeof(section));
+    /* The sections of the categories and of the rules, as names that last. */
+    static const char *const kNames[] = {"window",    "picture", "frames", "quality", "effects", "advanced",
+                                         "volume",    "output",  "speed",  "saves",   "tools",   "mod_lists"};
     for (const char *name : kNames) {
-        if (section == name)
+        if (!std::strcmp(section, name))
             return name;
     }
     return nullptr;
 }
 
 const char *settings_group_for(const ZcfgOption *o) {
-    std::string group, section;
-    place_of(o, &group, &section);
-    for (const GroupOrder &g : kGroups) {
-        if (group == g.id)
-            return g.id;
+    const char *group = zsettings_group(o, nullptr, 0);
+    for (int i = 0; zsettings_group_id(i); i++) {
+        if (!std::strcmp(group, zsettings_group_id(i)))
+            return zsettings_group_id(i);
     }
     return "advanced";
 }
 
 std::string settings_group_of_word(const std::string &word) {
-    for (const GroupOrder &g : kGroups) {
-        if (word == g.id)
+    for (int i = 0; zsettings_group_id(i); i++) {
+        if (word == zsettings_group_id(i))
             return word;
     }
     for (const GroupAlias &a : kAliases) {
@@ -634,41 +459,24 @@ void settings_set_game_label(const std::string &id, const std::string &label) {
 }
 
 bool settings_option_listed(const ZcfgOption *o) {
-    for (const char *key : kUnlisted) {
-        if (!std::strcmp(key, zcfg_key(o)))
-            return false;
-    }
-    return true;
+    return zsettings_listed(o);
 }
 
 bool settings_option_enabled(ZcfgRegistry *r, const ZcfgOption *o) {
-    for (const EnableRule &rule : kEnableRules) {
-        if (std::strcmp(rule.key, zcfg_key(o)) != 0)
-            continue;
-        const ZcfgOption *controller = zcfg_find(r, rule.controller);
-        /* The choice of an enumeration by its name, of a switch as true or false. */
-        const char *choice = !controller                          ? nullptr
-                             : zcfg_type(controller) == ZCFG_BOOL ? (zcfg_get_bool(controller) ? "true" : "false")
-                                                                  : zcfg_enum_name(controller, zcfg_get_int(controller));
-        if (rule.choice[0] == '!')
-            return !choice || std::strcmp(choice, rule.choice + 1) != 0;
-        return !choice || !std::strcmp(choice, rule.choice);
-    }
-    return true;
+    return zsettings_enabled(r, o);
 }
 
 std::vector<SettingsGroup> settings_groups(ZcfgRegistry *r) {
     std::vector<SettingsGroup> groups;
-    for (const GroupOrder &order : kGroups) {
+    for (int index = 0; zsettings_group_id(index); index++) {
         SettingsGroup g;
-        g.id = order.id;
+        g.id = zsettings_group_id(index);
         g.title = ui_text(("settings.group." + g.id).c_str());
         g.remapping = g.id == "input";
         if (g.id == "mods")
             g.note = "settings.mods.note";
-        for (const char *section : order.sections) {
-            if (!section)
-                break;
+        for (int s = 0; zsettings_group_section(index, s); s++) {
+            const char *section = zsettings_group_section(index, s);
             g.sections.push_back({section, section_title(section), false, {}});
             if (!section[0])
                 break;
@@ -682,12 +490,12 @@ std::vector<SettingsGroup> settings_groups(ZcfgRegistry *r) {
         }
         return groups.back(); /* place_of names only the categories above */
     };
-    /* The options in their place: by their row of kPlaces, the others in their order. */
+    /* The options in their place: by their rank, the others in their order. */
     std::vector<ZcfgOption *> options;
     for (int i = 0; i < zcfg_count(r); i++)
         options.push_back(zcfg_at(r, i));
     std::stable_sort(options.begin(), options.end(),
-                     [](const ZcfgOption *a, const ZcfgOption *b) { return place_rank(a) < place_rank(b); });
+                     [](const ZcfgOption *a, const ZcfgOption *b) { return zsettings_rank(a) < zsettings_rank(b); });
     for (ZcfgOption *o : options) {
         std::string group, section;
         place_of(o, &group, &section);

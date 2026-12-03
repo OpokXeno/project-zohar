@@ -18,6 +18,7 @@
 #include "x1_release.h"
 #include "x1_run_report.h"
 #include "x1_saves.h"
+#include "x1_settings_page.h"
 #include "x1_script_debug.h"
 #include "x1_text.h"
 #include "main/xgl_cd.h"
@@ -53,6 +54,8 @@ void x1_session_main_turn(void *user) {
     zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);
     /* The options the player chose in the game's options screen become settings. */
     x1_system_options_main_turn();
+    /* The program's settings the player changed in that screen. */
+    x1_settings_main_turn();
     /* Whether the pick tool wants the owners of the next frames' draws. */
     x1_debug_pick_turn();
 }

@@ -685,11 +685,6 @@ bool display_vertex_stage_replaced() {
     return vertex_stage_replaced;
 }
 
-bool display_choice_hidden(const ZcfgOption *o, int value) {
-    return !std::strcmp(zcfg_key(o), "video.vertex_stage") && value == ZR_VERTEX_STAGE_COMPARE &&
-           zcfg_get_int(o) != value;
-}
-
 void display_cycle_window_mode(DisplayRuntime *d) {
     display_set_window_mode(d, (zp_window_get_mode(d->window) + 1) % 3);
 }

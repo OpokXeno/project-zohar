@@ -19,8 +19,10 @@
 #include "main/xgl_pad.h"
 #include "menu_1.h"
 #include "main/file.h"
+#include "main/e_number_main.h"
 #include "x1_frame.h"
 #include "x1_options.h"
+#include "x1_settings_page.h"
 #include "x1_text.h"
 
 /* Rows of the system-options list; also the index into MenuWork.options. */
@@ -186,6 +188,74 @@ static void menuSystemOptionsStore(void);
 
 /* PORT: the screen runs from the title (x1_MenuSystemTitle), without the main menu. */
 static int menuSystemFromTitle;
+
+/*
+ * PORT: the program's settings in tabs after the game's own list (x1_settings_page.h). L1 and R1
+ * change the tab, a program tab is a list of up to MENU_SYSTEM_TAB_ROWS rows at a time that
+ * scrolls with the cursor, left and right (or Circle) change the value. The texts are built in the
+ * passes, and a draw run shows them as the last pass left them.
+ */
+#define MENU_SYSTEM_STATE_TAB 0x80
+#define MENU_SYSTEM_TAB_ROWS 8
+#define MENU_SYSTEM_TAB_OPTIONS 64
+static int menuSystemTab;
+static int menuSystemTabCursor;
+static int menuSystemTabScroll;
+static int menuSystemTabCount;
+static ZcfgOption *menuSystemTabOptions[MENU_SYSTEM_TAB_OPTIONS];
+static char menuSystemTabLabel[MENU_SYSTEM_TAB_ROWS][64];
+static char menuSystemTabValue[MENU_SYSTEM_TAB_ROWS][40];
+static char menuSystemTabHelp[128];
+static char menuSystemPanelText[48];
+
+/* The rows of the tab, the cursor kept on them and in sight, and the texts to show. */
+static void menuSystemTabRefresh(void) {
+    int row;
+
+    snprintf(menuSystemPanelText, sizeof(menuSystemPanelText), "Game Options  L1/R1");
+    menuSystemTabCount = x1_settings_rows(menuSystemTab, menuSystemTabOptions, MENU_SYSTEM_TAB_OPTIONS);
+    if (menuSystemTabCursor >= menuSystemTabCount)
+        menuSystemTabCursor = menuSystemTabCount > 0 ? menuSystemTabCount - 1 : 0;
+    if (menuSystemTabScroll > menuSystemTabCursor)
+        menuSystemTabScroll = menuSystemTabCursor;
+    if (menuSystemTabCursor >= menuSystemTabScroll + MENU_SYSTEM_TAB_ROWS)
+        menuSystemTabScroll = menuSystemTabCursor - MENU_SYSTEM_TAB_ROWS + 1;
+    if (menuSystemTabScroll > 0 && menuSystemTabScroll + MENU_SYSTEM_TAB_ROWS > menuSystemTabCount)
+        menuSystemTabScroll =
+            menuSystemTabCount > MENU_SYSTEM_TAB_ROWS ? menuSystemTabCount - MENU_SYSTEM_TAB_ROWS : 0;
+    for (row = 0; row < MENU_SYSTEM_TAB_ROWS; row++) {
+        int index = menuSystemTabScroll + row;
+
+        menuSystemTabLabel[row][0] = '\0';
+        menuSystemTabValue[row][0] = '\0';
+        if (index >= menuSystemTabCount)
+            continue;
+        x1_settings_label(menuSystemTabOptions[index], menuSystemTabLabel[row], sizeof(menuSystemTabLabel[row]));
+        x1_settings_value(menuSystemTabOptions[index], menuSystemTabValue[row], sizeof(menuSystemTabValue[row]));
+    }
+    menuSystemTabHelp[0] = '\0';
+    if (menuSystemTabCursor < menuSystemTabCount)
+        x1_settings_help(menuSystemTabOptions[menuSystemTabCursor], menuSystemTabHelp, sizeof(menuSystemTabHelp));
+}
+
+/* L1 or R1: the tab before or after, the game's own list as the first. */
+static int menuSystemTabInput(void) {
+    int direction = 0;
+
+    if (x1_PadData[0].pressed & PAD_L1)
+        direction = -1;
+    else if (x1_PadData[0].pressed & PAD_R1)
+        direction = 1;
+    if (direction == 0)
+        return 0;
+    menuSystemTab = (menuSystemTab + direction + X1_SETTINGS_TAB_COUNT) % X1_SETTINGS_TAB_COUNT;
+    menuSystemTabCursor = 0;
+    menuSystemTabScroll = 0;
+    x1_MenuWork.nextState = menuSystemTab == X1_SETTINGS_TAB_GAME ? MENU_SYSTEM_STATE_LIST : MENU_SYSTEM_STATE_TAB;
+    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+    menuSystemTabRefresh();
+    return 1;
+}
 extern void x1_MenuBibrationSet(unsigned char pad, unsigned char mode, unsigned char strength, unsigned char duration);
 
 extern void x1_MenuSystemMenuMain(void);
@@ -253,9 +323,12 @@ static void menuSystemPasDraw(void) {
         }
         panel->state = MENU_SYSTEM_BLOCK_RUN;
     }
+    /* PORT: the panel names the tab. */
+    panel->message[0].text = menuSystemPanelText[0] ? menuSystemPanelText : msg00_0_0036DCF8[0];
     windowTarget[0] = -16;
     messageTarget[0] = 288;
     switch (x1_MenuWork.state) {
+    case MENU_SYSTEM_STATE_TAB:
     case MENU_SYSTEM_STATE_LIST:
     case MENU_SYSTEM_STATE_SOUND_OUTPUT:
     case MENU_SYSTEM_STATE_RADAR:
@@ -324,6 +397,10 @@ static void menuSystemInfoDraw(void) {
 
     targetY = 362;
     switch (x1_MenuWork.state) {
+    case MENU_SYSTEM_STATE_TAB:
+        if (!x1_StepDrawRun)
+            x1_eMessageCpy(info->text, menuSystemTabHelp);
+        break;
     case MENU_SYSTEM_STATE_LIST:
     case MENU_SYSTEM_STATE_SOUND_OUTPUT:
     case MENU_SYSTEM_STATE_RADAR:
@@ -379,7 +456,8 @@ static void menuSystemMenuDraw(void) {
         menu->titleWindow.state = WINDOWDX_STATE_OPEN;
         x1_WindowDXMain(&menu->titleWindow);
         menu->titleWindow.state = WINDOWDX_STATE_READY;
-        for (row = 0; row < MENU_SYSTEM_OPTION_COUNT; row++) {
+        /* PORT: every row of the blocks, also the one only a program tab shows. */
+        for (row = 0; row < (int)(sizeof(menu->label) / sizeof(menu->label[0])); row++) {
             x1_eMessageSet(&menu->label[row], 0);
             menu->label[row].mode = E_MODE_SHOW_START;
             menu->label[row].draw_parameter = menu->color + 2;
@@ -450,7 +528,21 @@ static void menuSystemMenuDraw(void) {
     titleTarget = 528;
     choiceTarget = 528;
     confirmTarget = 528;
+    /* PORT: a program tab is wider and one row higher, under the tab's name. */
+    {
+        const int tab = x1_MenuWork.state == MENU_SYSTEM_STATE_TAB;
+        const char *tag = tab ? x1_settings_tab_name(menuSystemTab) : x1_text(X1_TEXT_MAIN_CONFIGURATION_TEXT);
+
+        menu->titleWindow.width = tab ? 480 : 397;
+        menu->titleWindow.height = tab ? MENU_SYSTEM_TAB_ROWS * MENU_SYSTEM_ROW_HEIGHT + 6 : 174;
+        /* The title's letters are laid out when it is set. */
+        if (!x1_StepDrawRun && menu->titleWindow.tag_id != tag) {
+            menu->titleWindow.tag_id = tag;
+            x1_eTagFontSet(&menu->titleWindow.title_font, tag);
+        }
+    }
     switch (x1_MenuWork.state) {
+    case MENU_SYSTEM_STATE_TAB: titleTarget = 16; break;
     case MENU_SYSTEM_STATE_LIST: titleTarget = 48; break;
     case MENU_SYSTEM_STATE_SOUND_OUTPUT:
         if (!x1_StepDrawRun && (unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER)) {
@@ -485,9 +577,37 @@ static void menuSystemMenuDraw(void) {
         x1_MoveSlide(&titleWindow->x, &titleTarget, 3.0f);
         x1_WindowDXMain(titleWindow);
     }
-    {
+    if (x1_MenuWork.state == MENU_SYSTEM_STATE_TAB) {
+        /* PORT: the rows of the program's tab, all in the colour of the first row. */
+        for (row = 0; row < MENU_SYSTEM_TAB_ROWS; row++) {
+            menu->label[row].color_r = menu->value[row].color_r = menu->label[0].color_r;
+            menu->label[row].color_g = menu->value[row].color_g = menu->label[0].color_g;
+            menu->label[row].color_b = menu->value[row].color_b = menu->label[0].color_b;
+            menu->label[row].x = menu->titleWindow.x + 19;
+            menu->label[row].y = menu->titleWindow.y + row * MENU_SYSTEM_ROW_HEIGHT + 3;
+            menu->label[row].text = menuSystemTabLabel[row];
+            x1_eMessageMain(&menu->label[row]);
+            menu->value[row].x = menu->titleWindow.x + 300;
+            menu->value[row].y = menu->titleWindow.y + row * MENU_SYSTEM_ROW_HEIGHT + 3;
+            menu->value[row].text = menuSystemTabValue[row];
+            x1_eMessageMain(&menu->value[row]);
+        }
+        menu->labelCursor.x = menu->titleWindow.x + 3;
+        menu->labelCursor.y =
+            menu->titleWindow.y + (menuSystemTabCursor - menuSystemTabScroll) * MENU_SYSTEM_ROW_HEIGHT + 7;
+        x1_eCursolMain(labelCursor);
+    } else {
         MenuSystemOptionNames *settingLabels[MENU_SYSTEM_OPTION_COUNT];
         __builtin_memcpy(settingLabels, x1_settingLabelNames, sizeof(settingLabels));
+        /* PORT: the HDD row is grey again after a program tab took its colour. */
+        if (x1_MenuWork.hddMounted == 0) {
+            menu->label[MENU_SYSTEM_OPTION_HDD].color_r = menu->value[MENU_SYSTEM_OPTION_HDD].color_r =
+                MENU_SYSTEM_DISABLED_GRAY;
+            menu->label[MENU_SYSTEM_OPTION_HDD].color_g = menu->value[MENU_SYSTEM_OPTION_HDD].color_g =
+                MENU_SYSTEM_DISABLED_GRAY;
+            menu->label[MENU_SYSTEM_OPTION_HDD].color_b = menu->value[MENU_SYSTEM_OPTION_HDD].color_b =
+                MENU_SYSTEM_DISABLED_GRAY;
+        }
         for (row = 0; row < MENU_SYSTEM_OPTION_COUNT; row++) {
             if (row == MENU_SYSTEM_OPTION_HDD)
                 continue;
@@ -505,10 +625,10 @@ static void menuSystemMenuDraw(void) {
                 x1_eMessageMain(&menu->value[row]);
             }
         }
+        menu->labelCursor.x = menu->titleWindow.x + 3;
+        menu->labelCursor.y = menu->titleWindow.y + x1_MenuWork.messageIndex * MENU_SYSTEM_ROW_HEIGHT + 7;
+        x1_eCursolMain(labelCursor);
     }
-    menu->labelCursor.x = menu->titleWindow.x + 3;
-    menu->labelCursor.y = menu->titleWindow.y + x1_MenuWork.messageIndex * MENU_SYSTEM_ROW_HEIGHT + 7;
-    x1_eCursolMain(labelCursor);
     x1_MoveSlide(&choiceWindow->x, &choiceTarget, 3.0f);
     x1_WindowDXMain(choiceWindow);
     for (row = 0; row < MENU_SYSTEM_CHOICE_ROWS; row++) {
@@ -629,6 +749,9 @@ void x1_subMenuSystemMain(void) {
         /* Pad input of the current state; each choice sets nextState. */
         switch (x1_MenuWork.state) {
         case MENU_SYSTEM_STATE_LIST:
+            /* PORT: L1 and R1 go to the program's tabs. */
+            if (x1_MenuWork.inputDelay == 0 && menuSystemTabInput())
+                break;
             if (x1_MenuWork.inputDelay == 0) {
                 signed char previousSelection = x1_MenuWork.messageIndex;
                 int selection = x1_MenuSelectMove(previousSelection, MENU_SYSTEM_OPTION_COUNT, 0);
@@ -807,6 +930,29 @@ void x1_subMenuSystemMain(void) {
                 }
             }
             break;
+        /* PORT: a tab of the program's settings. */
+        case MENU_SYSTEM_STATE_TAB:
+            if (x1_MenuWork.inputDelay != 0 || menuSystemTabInput())
+                break;
+            menuSystemTabRefresh();
+            menuSystemTabCursor = x1_MenuSelectMove(menuSystemTabCursor, menuSystemTabCount, 0);
+            if (menuSystemTabCursor < menuSystemTabCount) {
+                ZcfgOption *option = menuSystemTabOptions[menuSystemTabCursor];
+                int direction = 0;
+
+                if (x1_PadData[0].direction_repeated == PAD_LEFT)
+                    direction = -1;
+                else if (x1_PadData[0].direction_repeated == PAD_RIGHT || (x1_PadData[0].pressed & PAD_CIRCLE))
+                    direction = 1;
+                if (direction != 0)
+                    x1_xglSoundEffectNormalID(x1_settings_step(option, direction) ? SE_CURSOR : SE_BUZZER, 0);
+            }
+            if (x1_PadData[0].pressed & PAD_CROSS) {
+                x1_MenuWork.nextState = MENU_SYSTEM_STATE_CLOSE;
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+            }
+            menuSystemTabRefresh();
+            break;
         /* Waits for the close delay, then moves to the done state. */
         case MENU_SYSTEM_STATE_CLOSE:
             if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
@@ -842,6 +988,11 @@ void x1_subMenuSystemInit(unsigned char *workEnd) {
      * made other than those in the save data. */
     x1_MenuSystemOptionsApply();
     x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
+    /* PORT: the screen opens on the game's own list. */
+    menuSystemTab = X1_SETTINGS_TAB_GAME;
+    menuSystemTabCursor = 0;
+    menuSystemTabScroll = 0;
+    menuSystemTabRefresh();
     x1_MenuWork.flags = 0;
     x1_MenuWork.soundOutput = x1_SaveData[SAVE_DATA_SOUND_OUTPUT] ^ 1;
     x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_OPEN;
