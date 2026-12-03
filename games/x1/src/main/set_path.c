@@ -117,8 +117,6 @@ extern void x1_sefLoadEffect(int effect_no, int character_id);
 extern void x1_sefCreateEffect(SefEffectRequest *request);
 extern int x1_sefCheckLoad(void);
 extern void x1_sefInitEffectBattle(void);
-extern void x1_sefSetupPlayer(int character_id, int weapon_id, int setup_value_2, int setup_value_3);
-extern void x1_sefSetupEnemy(int character_id);
 extern void x1_sefHitEffect(void);
 extern short x1_srsEftNo2WeaponID(int effectNo);
 extern StudioLight *x1_xglStudioGetLight2(void);

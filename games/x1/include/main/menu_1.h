@@ -228,6 +228,11 @@ int x1_MenuAccessoryEquipCheck(int charId, int accessoryId, int slotIndex);
 
 /* Functions and data used by other translation units. */
 int x1_MenuIdChange(short id, int highPart);
+/* Nonzero when the cursor-keep option is on. */
+int x1_MenuCursorKeepCheck(void);
+int x1_MenuMainAgwsCheck(int charId);
+int x1_MenuSkillEquipCheck(short charId, short skillId);
+void x1_MenuSkillEquip(short charId, short skillId, int slot);
 /* equipType is 64-bit (the original compared the whole register); callers that declared it s32 left its upper half
  * undefined on x64. */
 int x1_MenuRWeaponCheck(int weaponId, x1_s64 equipType);

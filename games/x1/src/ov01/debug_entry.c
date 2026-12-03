@@ -505,8 +505,6 @@ extern void *x1_dataUnitOrgGet(int chrNo);
 
 extern XglPadRecord x1_PadData[2];
 extern void x1_dataThinkLoad(int thinkNo);
-extern u8 x1_cfEncountGet(void);
-extern u8 x1_cfEventGet(void);
 extern int x1_mapNoGet(void);
 extern int x1_monsSetNoGet(void);
 extern int x1_thinkNoGet(void);

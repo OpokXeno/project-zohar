@@ -4,6 +4,7 @@
 #include "main/xgl_font.h"
 #include "common.h"
 #include "entry_first_init.h"
+#include "map_disp.h"
 #include "main/act_1.h"
 #include "main/game.h"
 #include "main/game_defocus.h"
@@ -514,8 +515,6 @@ int x1_lastBossBtlChk(void) {
     return x1_mapNoGet() == MAP_NO_LAST_BOSS;
 }
 
-extern int x1_cfEventGet(void);
-
 int x1_bossBtlChk(void) {
     /* Boss battle requires cfEventGet bit 3 (0x8) set and bit 4 (0x10) clear. */
     if (x1_cfEventGet() & 8) {
@@ -544,7 +543,6 @@ extern int x1_MCamTakeControl(void);
 extern int x1_monsSetNoGet(void);
 extern int x1_thinkMonsTblNumGet(void);
 extern int x1_thinkNoGet(void);
-extern int x1_cfEncountGet(void);
 const char x1_entryFirstInitMapMonsSetThinkCfEncountCfEventText[64] =
     "** map=%d monsSet=%d/%d Think=%d cfEncount=%X cfEvent=%X**\n";
 extern void x1_GameDefocusQuickSet(int first, int second, int third, int fourth);
@@ -669,12 +667,6 @@ static int unitIdx;
 
 extern int x1_camEventExec(CamEvent *event);
 
-/*
- * This TU passes mapNoGet()'s result to mapInit. src/ov01/map_disp.c declares
- * mapInit void and ignores the argument, so each TU declares the function as its
- * own call site uses it.
- */
-extern void x1_mapInit(int mapNo);
 extern void x1_camInit(void);
 extern int x1_camInitExec(void);
 static int encEffCmd;
@@ -705,7 +697,8 @@ int x1_entryPhase16(void) {
  */
 int x1_entryPhase20(void) {
     if (x1_dataCdSync() <= loadNum && encLoadFrames >= ENC_LOAD_FRAMES) {
-        x1_mapInit(x1_mapNoGet());
+        /* The original also passed mapNoGet()'s result, which mapInit does not take. */
+        x1_mapInit();
         x1_camInit();
         x1_camInitExec();
         camEv.type = 4;

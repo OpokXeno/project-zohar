@@ -2757,7 +2757,6 @@ BattleUnit *x1_tgtUnitPick(BattleUnit **table, int count) {
 }
 
 extern int x1_unitLiveNumGet2(int side);
-u8 x1_cfEventGet(void);
 
 /* Battle end check: records the result in batRetCode and returns 1 while the battle goes on. */
 int x1_battleEndChk(void) {

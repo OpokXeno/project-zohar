@@ -3,6 +3,7 @@
 #include "main/menu_pages_draw.h"
 #include "main/e_battle_win_open.h"
 #include "main/menu_1.h"
+#include "main/window_tex_load.h"
 #include "shared.h"
 #include "menu_agws_para_set.h"
 #include "main/menu_top_command_check.h"
@@ -181,13 +182,9 @@ char *x1_MenuTagTextGet(int index);
 int x1_MenuAgwsPilotCheck(int chrNo);
 void x1_eSpriteSet(void *sprite, short spriteId);
 void x1_eSpriteMain(void *sprite);
-s32 x1_MenuMainAgwsCheck(s16);
 void x1_MenuModelAllBreak(void);
 void x1_MenuModelMemorySet(int);
 void x1_MenuModelMenuMotionLoad(void);
-void x1_MenuWorkEndCheck(u8 *end);
-extern int x1_MenuSelectMove(int selection, int count, int wrap);
-extern int x1_MenuCursorKeepCheck(void);
 void x1_AgwsNameMain(void);
 void x1_AgwsWeapon2Main(void);
 int x1_OptMntToWpnPos(int mountCode);
@@ -2372,7 +2369,7 @@ static void AgwsLogic(void) {
         x1_AgwsName = AgwsWorkCarve(&workCursor, sizeof(AgwsNameWorkPrefix), _Alignof(AgwsNameWorkPrefix));
         name = x1_AgwsName;
         name->state = 0;
-        x1_MenuWorkEndCheck(workCursor);
+        x1_MenuWorkEndCheck();
         var_17 = 0;
         x1_MenuWork.agws.agwsCount = 0;
         var_16 = AGWS_FIRST_UNIT_ID;

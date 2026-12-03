@@ -374,8 +374,8 @@ void x1_menuTimeSet(int value) {
     menu_time = value;
 }
 static int cf_event;
-int x1_cfEventGet(void) {
-    return cf_event;
+u8 x1_cfEventGet(void) {
+    return (u8)cf_event;
 }
 int x1_plMutekiGet(void) {
     return 0;

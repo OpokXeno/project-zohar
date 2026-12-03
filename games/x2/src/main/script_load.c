@@ -1,5 +1,6 @@
 #include "common.h"
 #include "main/xgl_debug_file.h"
+#include "ov01/sb_vm.h"
 
 int x2_scriptReadFile(void **slot, char *fileName);
 
@@ -13,10 +14,6 @@ int x2_scriptLoadByNumber(void **slot, int number) {
     fileName[5] = (number % 10) + '0';
     return x2_scriptReadFile(slot, fileName);
 }
-
-/* Local on purpose: the original callers pass one argument, while sbLinkImage (sb_vm.h) takes a second, unread
- * library word that sbLibraryLink passes; the full prototype would make these callers load $5 as well. */
-int x2_sbLinkImage(void *buffer);
 
 /* Allocates a buffer in *slot, waits for it, then loads fileName from host0:.../cf/. Original behaviour, kept as
  * coded: the buffer is 100 bytes, far smaller than a whole script. */
@@ -32,7 +29,8 @@ int x2_scriptReadFile(void **slot, char *fileName) {
     strcpy(path, hostPath);
     strcat(path, fileName);
     x2_xglDebFileRead(path, *slot);
-    status = x2_sbLinkImage(*slot);
+    /* The original passed only the image. sbLinkImage does not read the library. */
+    status = x2_sbLinkImage(*slot, 0);
     if (status != 0) {
         return status;
     }

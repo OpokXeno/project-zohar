@@ -540,12 +540,12 @@ void x1_xglLightIntensityAmbient(void *light, const void *intensity);
 
 void x1_xglLightIntensityParallel(void *light, unsigned int index, const void *intensity);
 
-void x1_eLineSet(EndouELineEntry *line, int unused);
+void x1_eLineSet(EndouELineEntry *line);
 void x1_eLineMain(EndouELineEntry *line);
 void x1_endPrintDirectLine(EndouPrintLinePoint *line);
 void x1_endSpriteSet(void *sprite, int mode);
 void x1_eSpriteMain(ESpriteMainData *sprite);
-void x1_eSpriteSet(ESprite *sprite, int flags);
+void x1_eSpriteSet(ESprite *sprite, short spriteId);
 void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
 extern void x1_eBattleWinOpen(EndouBattleWindowParams *params);
 extern int x1_eBattleWinMain(EndouBattleWindowParams *params);
@@ -1878,10 +1878,10 @@ void x1_eNumberTest(void) {
     x1_eRibbonSet(&rbn_21[0], 1);
     x1_eRibbonSet(&rbn_21[1], 0);
     x1_eRibbonSet(&rbn_21[2], 0);
-    x1_eLineSet(&line_23[0], 0);
-    x1_eLineSet(&line_23[1], 0);
-    x1_eLineSet(&line_23[2], 0);
-    x1_eLineSet(&line_23[3], 0);
+    x1_eLineSet(&line_23[0]);
+    x1_eLineSet(&line_23[1]);
+    x1_eLineSet(&line_23[2]);
+    x1_eLineSet(&line_23[3]);
     x1_eCursolSet(&cur_25, 0);
     x1_eTagFontSet(&tgf_24[0].control, moji_26);
     x1_eTagFontSet(&tgf_24[1].control, moji2_27);

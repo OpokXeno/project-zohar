@@ -11,6 +11,7 @@
 #include "main/init_uwamono_sys.h"
 #include "main/sef.h"
 #include "main/srs_file.h"
+#include "main/uwamono_record.h"
 
 /* Bytes per uwamonoSlotTable entry and per uwamonoRecords record. */
 
@@ -221,9 +222,6 @@ int x2_uwamonoSetDoorAll(SbThread *thread) {
     return 1;
 }
 
-/* Called with four arguments by the original; uwamono_record.c defines it with three (see the note below). */
-void x2_uwamonoStartPairMove(int index, int a, int b, int c);
-
 int x2_uwamonoSetKowaremonoAll(SbThread *thread) {
     int recordIndex;
     int shortKey;
@@ -331,7 +329,8 @@ int x2_uwamonoSetKowaremonoAll(SbThread *thread) {
             goto linkBDone;
         }
         if ((record->kind == MAP_KIND_MODEL) && ((unsigned int)(record->type - 4) < 3U)) {
-            x2_uwamonoStartPairMove(recordIndex, 3, 1, record->itemLink);
+            /* The original also passed record->itemLink, which uwamonoStartPairMove does not take. */
+            x2_uwamonoStartPairMove(recordIndex, 3, 1);
         }
     linkBDone:
         if (record->enemyLink != -1) {
@@ -341,13 +340,6 @@ int x2_uwamonoSetKowaremonoAll(SbThread *thread) {
         return 1;
     }
 }
-
-/* The original calls these with extra arguments (uwamono_record.c defines uwamonoStartPairMove with 3 parameters and
- * uwamonoTriggerRecord and uwamonoMoveSelection with 1); the argument loads are part of the object, so these
- * prototypes stay local instead of including uwamono_record.h. */
-void x2_uwamonoSetPairMode(int, int);
-void x2_uwamonoTriggerRecord(int, int);
-void x2_uwamonoMoveSelection(int, int);
 
 /*
  * Dispatches script argument 2 of this id to one of three helpers after the
@@ -373,8 +365,9 @@ int x2_uwamonoSendSignal(SbThread *thread) {
             case 3:
             case 4:
             case 5: break;
-            case 6: x2_uwamonoTriggerRecord(recordIndex, signalId); break;
-            case 7: x2_uwamonoMoveSelection(1, signalId); break;
+            /* For 6 and 7 the original also passed signalId, which neither function takes. */
+            case 6: x2_uwamonoTriggerRecord(recordIndex); break;
+            case 7: x2_uwamonoMoveSelection(1); break;
             }
         }
         return 1;

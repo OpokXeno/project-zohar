@@ -262,7 +262,6 @@ extern void x1_CallMethod_I(const char *name, int argument);
 extern int x1_Enemy_After_Battle(int result);
 extern void x1_Actor_LookAt_Init(Actor *actors);
 extern void x1_Actor_LookAt(Actor *x1_actor);
-extern void x1_Actor_LookAt_Release(Actor *x1_actor, int flag);
 extern void x1_ACT_updateSequence(Actor *x1_actor);
 extern void x1_SCRIPT_execEntered(int attribute);
 extern void x1_SCRIPT_execTouchto(void *x1_actor);

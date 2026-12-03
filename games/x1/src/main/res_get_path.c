@@ -11,6 +11,7 @@
 #include "main/act_1.h"
 #include "main/enemy_1.h"
 #include "main/game_movie.h"
+#include "main/ssd_1.h"
 #include "main/ssd_2.h"
 #include "main/ssd_init.h"
 #include "main/xgl_2.h"
@@ -222,7 +223,6 @@ extern void x1_GameCfPlayerLoadResource(int resource_set);
 extern void x1_SCRIPT_frameLock2Battle(void);
 extern void x1_MapReset(void);
 extern void x1_xglSoundLoadEffect(const char *name, void *address, int bank);
-extern int x1_SsdCheckPlayEffectFileID(u16 file_id);
 extern void x1_xglSoundSendSmd(void *address);
 /* MAP_getPath of src/main/map_1.c: the map directory in use. */
 extern const char *x1_MAP_getPath(void);

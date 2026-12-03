@@ -187,6 +187,7 @@ void *x1_MenuWorkEndGet(void) {
     return MenuWorkEndTop;
 }
 
+/* Empty, and takes nothing. Some menus of the original still passed it the end of the work they had laid out. */
 void x1_MenuWorkEndCheck(void) {}
 
 /* Sets the top menu level, clears the other menu_state entries and reset_work[0..6]. */

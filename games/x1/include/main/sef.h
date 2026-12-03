@@ -487,5 +487,7 @@ SchedulerState *x1_sefGetScheduler(void);
 void x1_sefDestroyEffect(void);
 void x1_sefDestroyEffectCf(void);
 void x1_sefSetupEffect(void);
+void x1_sefSetupPlayer(int character_id, int setup_value_1, int setup_value_2, int setup_value_3);
+void x1_sefSetupEnemy(int character_id);
 
 #endif /* INCLUDE_MAIN_SEF_H */

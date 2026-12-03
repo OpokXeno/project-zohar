@@ -13,7 +13,6 @@ SsdEffectData *x1_SsdGetFileIDToEffectData(int file_id);
 void x1_ssd_SsdStopEffectFileID(int file_id);
 int x1_SsdUnlinkEffectSet(SsdEffectData *effect);
 void x1_SsdLinkEffectSet(SsdEffectData *effect);
-void x1_SsdSetMidiDevicePriority(SsdMidiDevice *device, unsigned char priority);
 
 /* Creates the effect sequence: track_count tracks, each on its own fixed voice from first_voice. */
 SsdSequence *x1_SsdMakeEffectSequenceRec(int track_count, int first_voice) {

@@ -5,6 +5,7 @@
 #include "main/xgl_studio.h"
 #include "main/xgl_2.h"
 #include "main/menu_1.h"
+#include "main/window_tex_load.h"
 #include "main/xgl_pad.h"
 #include "main/step_loop.h"
 #include "main/menu_pages_draw.h"
@@ -1021,9 +1022,7 @@ WpnRecord *x1_dataWpnGet(int weapon);
 XglTaskPrefix *x1_xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry);
 
-void x1_MenuWorkEndCheck(unsigned char *end);
 void x1_MenuKeepSelectReset(void);
-int x1_MenuSelectMove(int x1_cursor, int count, int wrap);
 int x1_MenuCharLeaderMask(unsigned short chrNo);
 void x1_ChangeTopLevel(int level);
 /* Adds one level of the parameter and spends its cost (defined below). */
@@ -4495,7 +4494,7 @@ void x1_MenuCharactor(int partyMode) {
             }
         }
         memset(UpPara, 0, sizeof(UpPara));
-        x1_MenuWorkEndCheck(heap);
+        x1_MenuWorkEndCheck();
         x1_MenuWork.character.partyMode = partyMode;
         slot = (x1_PartyDataGet())->attack_slots;
         for (i = 0; i < 3; i++, slot++) {

@@ -716,7 +716,6 @@ void x1_menuBatObjDraw(ObjectTask *task) {
 
 extern int x1_dataItmBoxChk(int id);
 extern int x1_curPosProcInit(BattleUnit *unit, int mode);
-extern int x1_cfEventGet(void);
 extern int x1_calcDblActChk(BattleUnit *unit);
 int x1_menuEtherNumChk(BattleUnit *unit);
 

@@ -2,6 +2,7 @@
 #include "main/step_loop.h"
 #include "shared.h"
 #include "main/e_battle_win_open.h"
+#include "main/menu_1.h"
 #include "e_battle_win_open.h"
 #include "main/end_print.h"
 #include "x1_text.h"
@@ -117,7 +118,6 @@ static void winLogicEnd(int held) {
 extern BattleWinConditionLabelTable x1_conditionLabelTable;
 extern MenuListEntry *x1_BW_item;
 
-extern int x1_MenuCursorKeepCheck(WindowSPKeepBuffer keep);
 const char **x1_dataItmNameGet(int id);
 const char **x1_dataAccNameGet(int id);
 const char **x1_dataWepNameGet(int id);
@@ -1752,7 +1752,7 @@ void x1_WindowSPKeepSelect(WindowSPCursor *x1_cursor, WindowSPKeepBuffer keep) {
 }
 
 void x1_WindowSPKeepSelectCheck(WindowSPKeepBuffer keep) {
-    if (x1_MenuCursorKeepCheck(keep) == 0) {
+    if (x1_MenuCursorKeepCheck() == 0) {
         memset(keep, 0, 5);
     }
 }

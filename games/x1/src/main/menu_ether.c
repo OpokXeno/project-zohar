@@ -4,6 +4,7 @@
 #include "main/menu_top_command_check.h"
 #include "main/e_battle_win_open.h"
 #include "main/menu_1.h"
+#include "main/window_tex_load.h"
 
 #include "shared.h"
 #include "main/e_number_main.h"
@@ -381,10 +382,7 @@ void x1_MenuEtherListMake03(int listIndex);
 int x1_MenuEtherEquip(void);
 int x1_PartyAttackerCheck(int id);
 int x1_MenuCharHpCheck(int chrNo);
-void x1_MenuWorkEndCheck(void *end);
 void x1_MenuKeepSelectReset(void);
-int x1_MenuCursorKeepCheck(void);
-int x1_MenuSelectMove(int x1_cursor, int count, int wrap);
 int x1_MenuSortGet(int listIndex, int index);
 void x1_ChangeTopLevel(int level);
 extern const char *x1_MenuCharNameGet(unsigned int charId);
@@ -2338,7 +2336,8 @@ static void MenuEtherStep(void) {
         heap += sizeof(*x1_MenuEtherL1R1);
         x1_MenuEtherL1R1->state = ETHER_BLOCK_INIT;
         /* The original also passes MenuEtherDataBuf, which EtherTreeInit does not take. */
-        x1_MenuWorkEndCheck(x1_EtherTreeInit(heap));
+        x1_EtherTreeInit(heap);
+        x1_MenuWorkEndCheck();
         x1_MenuWork.nextState = ETHER_STATE_CHARACTER;
         x1_MenuWork.wait = ETHER_WAIT_OPEN;
         x1_MenuWork.flags = 0;

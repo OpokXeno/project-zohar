@@ -606,7 +606,6 @@ MenuListEntry *x1_MenuListMake(int list, int mode);
 int x1_MenuBoxInc(unsigned int item);
 int x1_MenuBoxDec(unsigned int item);
 int x1_MenuCharHpCheck(int unitId);
-int x1_MenuCursorKeepCheck(void);
 const char *x1_MenuCharNameGet(int unitId);
 char *x1_MenuNumberTextGet(long long number, int digits, int leadingZeroes);
 int x1_MenuWeaponEquipCheck(int unitId, int weaponId);

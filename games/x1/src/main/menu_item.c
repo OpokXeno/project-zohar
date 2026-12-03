@@ -2,6 +2,7 @@
 #include "main/open_close_main.h"
 #include "shared.h"
 #include "main/menu_1.h"
+#include "main/window_tex_load.h"
 #include "main/e_battle_win_open.h"
 #include "main/menu_top_command_check.h"
 #include "main/e_number_main.h"
@@ -621,9 +622,7 @@ extern void x1_WindowSPMain(WindowSPCursor *window);
 extern void x1_eSpriteSet(void *sprite, short spriteId);
 extern void x1_eSpriteMain(void *sprite);
 extern int x1_MenuSortGet(int list, int index);
-extern void x1_MenuWorkEndCheck(void *end);
 extern unsigned char *x1_MenuSaveDataGet(void);
-extern int x1_MenuSelectMove(int selection, int count, int wrap);
 extern int x1_MenuBoxDec(int itemId);
 extern int x1_MenuCharHpCheck(int character);
 extern int x1_MenuCharEpCheck(int character);
@@ -2481,7 +2480,7 @@ int x1_MenuItem(void) {
         segment = &arena->segment;
         x1_MenuItemSegment = segment;
         segment->state = MENU_ITEM_STATE_INIT;
-        x1_MenuWorkEndCheck(segment + 1);
+        x1_MenuWorkEndCheck();
 
         x1_MenuWork.nextMode = MENU_ITEM_MODE_LIST;
         x1_MenuWork.busy = MENU_ITEM_BUSY_NORMAL;

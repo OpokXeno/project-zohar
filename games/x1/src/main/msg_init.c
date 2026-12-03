@@ -83,7 +83,6 @@ char *x1_MIF2_dummy(char *out, int argc, const Mif2Argument *args);
 char *x1_MIF2_gaiji(char *out, int argc, const Mif2Argument *args);
 char *x1_MIF2_code(char *out, int argc, const Mif2Argument *args);
 
-extern int x1_xglFontCheckProportional(unsigned int high, unsigned int low);
 static void _skipCTRLCode(unsigned char **source);
 
 static int ctrlCodeFlags = 0;

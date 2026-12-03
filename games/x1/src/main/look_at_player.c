@@ -9,6 +9,8 @@
 #include "main/get.h"
 #include "main/game_loop_state.h"
 #include "main/look_at_player.h"
+#include "main/set_motion.h"
+#include "main/xgl_sound.h"
 #include "main/act_2.h"
 #include "main/enemy_1.h"
 #include "x1_original_defect.h"
@@ -91,14 +93,11 @@ void x1_xglSoundSendEffect(void *first, void *second, int id);
 void x1_xglSoundLoadEffect(const char *name, void *address, int id);
 int x1_xglFlagsGet(int flag, int value);
 int x1_Get_MostNear_Actor(Actor *player_actor);
-void x1_Actor_LookAt_Set(Actor *player_actor, int mode, Vector4 *target);
-void x1_Actor_LookAt_Release(Actor *player_actor, int mode);
 void x1_Actor_LookAt(Actor *player_actor);
 void x1_PlayerLookAtAim(void);
 int x1_Check_EnemyBurn(void);
 int x1_Check_EnemyElec(void);
 int x1_Check_EnemyFound(void);
-int x1_xglSoundEffectCheckID(int id, int arg);
 void x1_xglSoundEffectStopID(int id, int arg);
 void x1_sefDeleteEffectCf(void *effect);
 int x1_Ladder_Main(Actor *player_actor);
@@ -439,10 +438,10 @@ void x1_GameCfPlayerMove(void) {
 
     sPlayerSteps = 0;
     x1_ActStepBegin(player);
-    if (x1_Check_EnemyBurn() == 0 && x1_xglSoundEffectCheckID(SE_ID_DAMAGE_EXPLOSION, 0) != 0) {
+    if (x1_Check_EnemyBurn() == 0 && x1_xglSoundEffectCheckID(SE_ID_DAMAGE_EXPLOSION) != 0) {
         x1_xglSoundEffectStopID(SE_ID_DAMAGE_EXPLOSION, 0);
     }
-    if (x1_Check_EnemyElec() == 0 && x1_xglSoundEffectCheckID(SE_ID_DAMAGE_ELECTRIC, 0) != 0) {
+    if (x1_Check_EnemyElec() == 0 && x1_xglSoundEffectCheckID(SE_ID_DAMAGE_ELECTRIC) != 0) {
         x1_xglSoundEffectStopID(SE_ID_DAMAGE_ELECTRIC, 0);
     }
     if (x1_Check_EnemyFound() == 0) {

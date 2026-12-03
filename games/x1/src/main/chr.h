@@ -5,6 +5,8 @@
 
 #include "main/jni.h"
 #include "main/near_dir.h"
+#include "near_dir.h"
+#include "main/act_2.h"
 #include "main/act_1.h"
 #include "main/Undulate.h"
 #include "main/string_utf_get_hash.h"
@@ -142,10 +144,10 @@
  * reaching +0x24 could only be built by inventing them. The expression below
  * is the one the accepted body already had.
  */
-#define SEQUENCE_SCALE_HANDLER(entry) (*(void (**)(void))((u8 *)(entry) + 0x30))
+#define SEQUENCE_SCALE_HANDLER(entry) (*(void (**)(Actor *))((u8 *)(entry) + 0x30))
 
 /* Rotation is the second slot in the same handler quartet. */
-#define SEQUENCE_ROTATION_HANDLER(entry) (*(void (**)(void))((u8 *)(entry) + 0x28))
+#define SEQUENCE_ROTATION_HANDLER(entry) (*(void (**)(Actor *))((u8 *)(entry) + 0x28))
 
 typedef unsigned char u8;
 
@@ -645,27 +647,14 @@ extern const char x1_chrRotateXKey[];
 
 extern const char x1_chrRotateYKey[];
 extern const char x1_chrRotateZKey[];
-extern void x1_SEQ_moveSPL(void);
-extern void x1_SEQ_rotate(void);
-extern void x1_SEQ_rotateSPL(void);
-extern void x1_SEQ_motion(void);
-extern void x1_SEQ_scaleSPL(void);
 
 /*
- * ACT_setVisible/ACT_setHand/ACT_setArms/ACT_resetArms are defined in
- * main/act_2.c and main/near_dir.c (still ASM there) and declared locally
- * here as the sibling calls at 0x002feec8, 0x002fefa4, 0x003012fc and
- * 0x00301368 pass them: an Actor pointer, then the character natives'
- * remaining Java arguments. src/ov01/battle_init.c already declares
- * ACT_setHand the same way for its own TU.
+ * ACT_setHand is not in main/act_2.h yet. It is declared here as the character
+ * natives call it: an Actor pointer, then the hand. src/ov01/battle_init.c
+ * declares it the same way for its own TU.
  */
-extern void x1_ACT_setVisible(Actor *x1_actor, int part, unsigned char visible);
-
 extern void x1_ACT_setHand(Actor *x1_actor, int hand);
-extern void x1_ACT_setArms(Actor *x1_actor, Actor *other, int acc_id, int flags);
-extern void x1_ACT_resetArms(Actor *x1_actor, Actor *other, int acc_id);
 
 extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
-extern void x1_SEQ_scale(void);
 
 #endif

@@ -230,7 +230,6 @@ extern XglPadRecord x1_PadData[2];
 
 extern void x1_endSpriteSet(void *sprite, int flags);
 extern EtherTreeObjectData *x1_EtherTreeObjectWorkGet(void);
-extern unsigned char *x1_MenuEtherDataGet(unsigned short skillId);
 
 extern EtherTreeObjectData *x1_EtherTreeObjectGet(int id);
 
@@ -246,7 +245,6 @@ extern void x1_EtherTreeBlackDraw(void);
 extern unsigned char *x1_WindowTexAddrGet(int index);
 /* dataPlChaGet returns the overlay's character record, read here as PlayerRecord. */
 extern struct PlCharacter *x1_dataPlChaGet(int characterId);
-extern int x1_MenuEtherSetCheck(unsigned short firstDataIndex, unsigned int objectId);
 extern int x1_dataEtherLearnGet(int characterId, int etherId);
 extern signed char x1_MenuEtherTypeGet(int etherId);
 void x1_subPosSet3(void);

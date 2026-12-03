@@ -18,6 +18,7 @@
 #include "main/game_loop_state.h"
 #include "main/string_utf_get_hash.h"
 #include "main/toolkit.h"
+#include "main/set_motion.h"
 #include "main/xgl_render.h"
 #include "x1_script_mem.h"
 #include "zohar/zrt.h"
@@ -33,7 +34,6 @@
 #define STAGE_PEER_STATE_INDEX 6
 
 
-extern void x1_EnemySound_StopAll(signed char which);
 extern void x1_nmlModelSetFadeInInterrupt(int frames, float red, float green, float blue);
 extern void x1_nmlModelSetBackBufferClear(void);
 extern void x1_SCRIPT_fade(int frames);

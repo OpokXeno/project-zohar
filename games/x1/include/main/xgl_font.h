@@ -120,6 +120,8 @@ typedef void (*FontExtCodeFunc)(FontDrawCursor *x1_cursor, unsigned int argument
  */
 #define FONT_EXT_CODE_FUNCTIONS 32
 int x1_xglFontRegisterExtFunc(FontExtCodeFunc function);
+/* Nonzero when the glyph at row and column of the font sheet is proportional. */
+int x1_xglFontCheckProportional(unsigned char row, int column);
 
 /* Queues a call of function(cursor, argument) in ordering bucket and depth `ot`. The function
  * needs no registration: the call is kept beside the queue and the text names its place. */

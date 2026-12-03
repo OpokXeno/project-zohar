@@ -54,8 +54,6 @@ extern unsigned char x1_SaveData[];
 int x1_xglFlagsGet(int bit_offset, int bit_count);
 int x1_MenuWeaponEquipCheck(int charId, int weaponId);
 int x1_MenuAccessoryEquipCheck(int charId, int accessoryId, int slotIndex);
-int x1_MenuSkillEquipCheck(short charId, short skillId);
-void x1_MenuSkillEquip(short charId, short skillId, int slot);
 int x1_MenuTecEquipCheck(int chrNo, int tecNo);
 int x1_MenuFrameEquipCheck(int charId, int frameId);
 int x1_MenuEngineEquipCheck(int charId, int engineId);

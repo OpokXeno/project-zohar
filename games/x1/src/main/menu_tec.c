@@ -311,9 +311,6 @@ TecRecord *x1_dataTecGet(int tecId);
 /* Sets technique specialId in slot `slot` of the character's unit record (ov01 calc.c). */
 int x1_calcSpecEquipOrg(int charaId, int slot, int specialId);
 
-/* Nonzero when the cursor-keep option is on (menu_1.c). */
-int x1_MenuCursorKeepCheck(void);
-
 /* Maps a technique bit (45 to 98) to its index within its group of bits, or -1 outside the groups. */
 int x1_BitToTecNo(int bit);
 

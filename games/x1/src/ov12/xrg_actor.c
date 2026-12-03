@@ -4,6 +4,7 @@
 #include "common.h"
 #include "shared.h"
 #include "main/act_1.h"
+#include "main/act_2.h"
 #include "main/nml_model_set.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_actor_charid.h"
@@ -32,12 +33,6 @@ extern void x1_ACT_initMotion(Actor *pXenoAct);
 extern void x1_ACT_stepLogicFrame(void);
 extern void x1_ACT_stepMotionActor(Actor *root, float reached);
 extern void x1_ACT_initExMotion(Actor *pXenoAct, unsigned int slot, void *motion);
-extern int x1_ACT_jointGetAccessories(Actor *pXenoAct, int jntID);
-extern void x1_ACT_updateMotion(Actor *pXenoAct);
-extern int x1_ACT_modelDraw(Actor *pXenoAct);
-extern void x1_ACT_setMotion2(Actor *pXenoAct, int motionId, int flags, int flagsAgain);
-extern void x1_ACT_setArms(Actor *pChildXenoAct, Actor *pParentXenoAct, unsigned int accessoryId, int flags);
-extern void x1_ACT_setModelWrapper(Actor *pXenoAct, int flags);
 extern void x1_ACT_resetParent(Actor *pChildXenoAct, Actor *pParentXenoAct);
 extern void x1_ACT_setHumanHand(Actor *pXenoAct, int hand);
 
@@ -933,11 +928,10 @@ void x1__DrawActor(void *pObject, RgDrawStudio *pStudio) {
 
 void x1__SetMotionToXenoActorWithRgMotID(XrgActor *pActor, int rgMotID, int playbackParam) {
     if (rgMotID >= RG_MOT_WEAPON_BASE && pActor->weaponMotionActive != 0) {
-        x1_ACT_setMotion2(pActor->pXenoAct, (rgMotID - RG_MOT_WEAPON_BASE) | XRG_ACT_MOTION_ID_EXTENDED, playbackParam,
-                       playbackParam);
+        x1_ACT_setMotion2(pActor->pXenoAct, (rgMotID - RG_MOT_WEAPON_BASE) | XRG_ACT_MOTION_ID_EXTENDED, playbackParam);
         return;
     }
-    x1_ACT_setMotion2(pActor->pXenoAct, rgMotID, playbackParam, playbackParam);
+    x1_ACT_setMotion2(pActor->pXenoAct, rgMotID, playbackParam);
 }
 
 /*

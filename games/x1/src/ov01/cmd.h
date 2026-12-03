@@ -221,8 +221,6 @@ extern int x1_monsSetNoGet(void);
 extern void x1_monsSetNoSet(int monsSetNo);
 extern int x1_mapNoGet(void);
 extern void x1_mapNoSet(int mapNo);
-extern int x1_cfEncountGet(void);
-extern int x1_cfEventGet(void);
 extern int x1_thinkNoGet(void);
 extern int x1_rnd(int max);
 /* calc.c */

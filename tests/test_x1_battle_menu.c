@@ -267,7 +267,7 @@ STAND_IN int x1_curPosProcInit(BattleUnit *unit, int mode) {
     (void)unit, (void)mode;
     return 1;
 }
-STAND_IN int x1_cfEventGet(void) {
+STAND_IN u8 x1_cfEventGet(void) {
     return 0;
 }
 STAND_IN int x1_menuChk(void) {

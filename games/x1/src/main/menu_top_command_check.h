@@ -212,5 +212,4 @@ void x1_TopInfoMain(void);
 void x1_TopMenuWinMain(void);
 void x1_TopFaceExWinMain(void);
 int x1_MenuTopCommandCheck(int commandId);
-int x1_MenuCursorKeepCheck(void);
 #endif

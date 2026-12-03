@@ -518,10 +518,10 @@ STAND_IN void x1_dataVPadModeSet(int enable) {
 STAND_IN int x1_menuTimeGet(void) {
     return 0;
 }
-STAND_IN int x1_cfEncountGet(void) {
+STAND_IN u8 x1_cfEncountGet(void) {
     return 0;
 }
-STAND_IN int x1_cfEventGet(void) {
+STAND_IN u8 x1_cfEventGet(void) {
     return 0;
 }
 STAND_IN int x1_thinkNoGet(void) {

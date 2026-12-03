@@ -177,4 +177,8 @@ MonsGain *x1_monsGainPtrGet(void);
  * holds it: word 22 is escapeFlag. Beyond the words the port models it gives 0. */
 int x1_monsGainWord(int index);
 
+/* The encounter and event flag bytes of the game loop state (GameLoopState.encount). */
+u8 x1_cfEncountGet(void);
+u8 x1_cfEventGet(void);
+
 #endif /* INCLUDE_OV01_BATTLE_INIT_H */

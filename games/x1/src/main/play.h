@@ -57,7 +57,7 @@ extern const char x1_playFrameFormat[];
 extern void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
 extern TCamera *x1_TCAMERA_get(int camera_id);
 extern float x1_FCV2_getValueAndKey(int *key, FCV2Value *curve, float frame);
-extern PlayTCHCurveSet *x1_TCH_getInfo(void *time_chart, unsigned short key_index);
+extern PlayTCHCurveSet *x1_TCH_getInfo(void *time_chart, int key_index);
 extern void x1_TCAMERA_transMPack(StudioCamera *camera, PlaySource *source, float frame);
 extern void x1_TCAMERA_transMPack2(StudioCamera *camera, PlaySource *source, float frame);
 extern void x1_SCRIPT_test(SceneObject argument, JavaMethod *method);

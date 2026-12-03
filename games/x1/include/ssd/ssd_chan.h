@@ -140,10 +140,8 @@ struct SsdMidiDevice {
     SsdChannel channels[1];
 };
 
-/*
- * Functions and data used by other translation units. SsdSetMidiDevicePriority
- * is declared by its callers: ssd_seq.c passes it two more arguments than it takes.
- */
+/* Functions and data used by other translation units. */
+void x1_SsdSetMidiDevicePriority(SsdMidiDevice *device, unsigned char priority);
 SsdMidiDevice *x1_SsdNewMidiDevice(int channel_count, int allocation_mode, const SsdVoiceRange *voice_range);
 void x1_SsdDisposeMidiDevice(SsdMidiDevice *device);
 void x1_SsdResumeDeviceAll(void);

@@ -232,7 +232,8 @@ void x1_eSpriteSet(void *sprite, short spriteId);
 void x1_eSpriteMain(void *sprite);
 int x1_UmnDataBaseMonsterCheck(int id);
 int x1_UmnDataBaseAnalisisCheck(int id);
-signed char x1_MenuSelectMove(int x1_cursor, int entries, int mode);
+/* Declared here: main/window_tex_load.h names a type after this file's x1_UmnDataBase. */
+int x1_MenuSelectMove(int selection, int count, int wrap);
 
 /*
  * Returns the database record for id, or the table base when id is outside

@@ -4,12 +4,12 @@
 #include "main/disp_on.h"
 #include "main/map_1.h"
 #include "main/res_get_path.h"
+#include "main/script.h"
 #include "main/xgl_thread.h"
 
 const char x1_event_suffix[];
 
 extern int x1_SCRIPT_load(const char *path);
-extern int x1_SCRIPT_exec(void);
 extern void x1_ACT_init(void);
 extern void x1_CallMethod(const char *method_name);
 

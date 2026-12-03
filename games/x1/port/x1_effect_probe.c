@@ -33,8 +33,6 @@
 char *x1_srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType);
 char *x1_srsGetEsdData2(int effectNo);
 short x1_srsEftNo2WeaponID(int effectNo);
-void x1_sefSetupPlayer(int character_id, int setup_value_1, int setup_value_2, int setup_value_3);
-void x1_sefSetupEnemy(int character_id);
 void x1_sefLoadEffect(int effect_no, int character_id);
 int x1_sefCheckLoad(void);
 void x1_sefCreateEffect(SefEffectRequest *request);
@@ -42,7 +40,6 @@ void x1_sefKillEffect(int effect_no);
 int x1_sefIsFinishEffect(int effect_no);
 void x1_sefReleaseID(int effect_id);
 int x1_unitTblGet(int side, BattleUnit ***table);
-int x1_cfEventGet(void);
 TecRecord *x1_dataTecGet(int entry);
 
 /* Effect numbers 1 to 32 of srsAnalyzeEftNo's owners are party characters (set_path.c). */

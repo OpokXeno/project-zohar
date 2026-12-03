@@ -1481,7 +1481,6 @@ int x1_calcSpecChk(BattleUnit *unit, int specId) {
 }
 
 extern int x1_calcTgtUnitTbl(BattleUnit *unit, int trgFlags, BattleUnit **table);
-extern int x1_cfEventGet(void);
 extern int x1_dataItmBoxChk(int itmId);
 
 int x1_calcDItemChk(BattleUnit *unit, int itmId) {
@@ -1602,7 +1601,6 @@ int x1_calcHitMotChk(BattleUnit *unit) {
 extern int x1_calcHit(BattleUnit *attacker, TgtCmd *cmd);
 extern int x1_calcDmg(BattleUnit *attacker, TgtCmd *cmd, CalcHitInfo *hit);
 extern int x1_plIchigekiGet(void);
-extern int x1_cfEventGet(void);
 extern const char x1_calcDMGEVAText[];     /* "** DMG: EVA \n" */
 extern const char x1_calcPLICHIGEKIText[]; /* "** PL ICHIGEKI\n" */
 

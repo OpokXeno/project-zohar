@@ -57,9 +57,6 @@ extern void x1_unitCmdItemSub(BattleUnit *unit, TgtCmd *buf);
  * that TU. */
 extern void x1_cmdListCansel(BattleUnit *unit);
 
-/* The three shorts after charaId are CalcUnitParam.weaponId[0..2]. */
-extern void x1_sefSetupPlayer(short charaId, short, short, short);
-extern void x1_sefSetupEnemy(short charaId);
 /* Defined by ov01/tu005 data_unit_org_get.c: returns 0 or 1; charaId is the
  * dataUnitFileGet key. */
 extern int x1_dataUnitFileLoad(BattleUnit *unit, int charaId);

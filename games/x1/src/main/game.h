@@ -19,6 +19,7 @@
 #include "main/ssd_init.h"
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
+#include "main/set_motion.h"
 
 /* TU-local native-TI storage/copy type; ordinary functions use scalar C. */
 typedef unsigned int Quadword __attribute__((mode(TI)));
@@ -90,7 +91,6 @@ extern StudioLight *x1_xglStudioGetLight2(void);
 int x1_SsdResetSegmentAllocMode(int segment);
 int x1_SsdSetSegmentAllocMode(int segment, int mode);
 void x1_xglSoundLoadEffect(const char *name, void *segment, int bank);
-void x1_EnemySound_StopAll(int mode);
 void *x1_GameResourceGetFreeAddr(void);
 const char *x1_RES_GetEnemySeName(int index);
 void x1_RES_GetMapEnvSeName(char *name);

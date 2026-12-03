@@ -306,7 +306,6 @@ static void xglFontPrintDirectCore(const char *text);
 static void xglFontFlushSub(int u, int v, int size, int flags);
 static void xglFontFlushCore(struct FontDrawCursor *x1_cursor, const unsigned char *text);
 
-extern int x1_xglFontCheckProportional(unsigned char high, int low);
 extern int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
 unsigned char x1_xglFontLoad(int font_index, int load_flags);
 unsigned char x1_xglFontLoadCallback(int font_index, CdCompletionCallback *notify);

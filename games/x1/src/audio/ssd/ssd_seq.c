@@ -7,9 +7,6 @@
 #include "ssd/ssd_musc.h"
 #include "ssd/ssd_out.h"
 
-/* Called with two more arguments than the definition in ssd_chan.c takes. */
-void x1_SsdSetMidiDevicePriority(SsdMidiDevice *device, int priority, ...);
-
 void x1_ssd_SsdGetTimeCode(unsigned int ticks, SsdTimeCode *timeCode);
 void x1_SsdStartingSequence(SsdSequence *sequence);
 void x1_SsdGetSeqPlayTime(int sequence_id, SsdTimeCode *out);
@@ -42,7 +39,9 @@ void x1_SsdInitSequence(SsdSequence *sequence) {
         sequence->reverb_delay = data->reverb_parameters[0];
         sequence->reverb_feedback = data->reverb_parameters[1];
         sequence->options = data->options;
-        x1_SsdSetMidiDevicePriority(sequence->device, data->channel_priority, note, pan);
+        /* The original also left note and pan in the next two argument registers. The function reads only the
+         * priority. */
+        x1_SsdSetMidiDevicePriority(sequence->device, data->channel_priority);
     } else {
         sequence->sequence_id = 0;
         sequence->track_count = 0;
