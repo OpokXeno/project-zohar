@@ -1685,10 +1685,9 @@ void x1_MenuInfoWindow(WindowDX *window, void *arg) {
         panel->header.vertex[0].color = panel->header.vertex[1].color = panel->header.vertex[2].color =
             panel->header.vertex[3].color = 0xFFFFFF;
         x1_endPrintExtFunc(window->style, END_PRINT_CMD_SPRITE_QUAD, &panel->header);
-        /* The band above is what crosses the picture. The end piece, the swoosh, the more mark
-         * and the text are fixed in size and stay together at the left end of the bar. */
-        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
-
+        /* The band above is what crosses the picture, and so do the clips of the bar. The end
+         * piece, the swoosh and the text are fixed in size and stay at the left end of the bar,
+         * the squares and the more mark at its right end. */
         panel->box.x = window->x + 3;
         color = window->style;
         panel->box.color = color;
@@ -1696,6 +1695,7 @@ void x1_MenuInfoWindow(WindowDX *window, void *arg) {
         panel->box.width = window->width - 6;
         panel->box.height = window->height - 6;
         x1_endPrintExtFunc(color, END_PRINT_CMD_SCISSOR_SET, &panel->box);
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
 
         panel->border.x1_image = 0xB02;
         panel->border.mode = 0;
@@ -1723,7 +1723,9 @@ void x1_MenuInfoWindow(WindowDX *window, void *arg) {
         panel->footer.vertex[0].x = 127;
         panel->footer.vertex[0].y = window->y + window->height - 51;
         panel->footer.vertex[0].color = window->style;
+        x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
         x1_endPrintExtFunc(window->style, END_PRINT_CMD_SPRITE_QUAD, &panel->footer);
+        x1_frame_anchor_set(outerAnchor);
         x1_endPrintExtFunc(panel->box.color, END_PRINT_CMD_SCISSOR_RESET, 0);
         x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_RELOAD, 0);
 
@@ -1745,10 +1747,13 @@ void x1_MenuInfoWindow(WindowDX *window, void *arg) {
             if (!x1_StepDrawRun) {
                 panel->blink++;
             }
+            x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
             x1_endPrintExtFunc(color, END_PRINT_CMD_SPRITE, &panel->scroll);
+            x1_frame_anchor_set(outerAnchor);
         } else if (panel->inputLock == 0) {
             panel->blink = 0;
         }
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
         panel->message.x = window->x + panel->x + 35;
         panel->message.text = panel->text;
         panel->message.draw_parameter = window->style + 2;

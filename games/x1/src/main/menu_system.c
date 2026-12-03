@@ -692,12 +692,13 @@ static void menuSystemInfoDraw(void) {
     x1_MoveSlide(&info->window.height, &targetHeight, 3.0f);
     info->bar.text = menuSystemShowsTab() ? menuSystemTabHelpPage : info->text;
     x1_WindowDXMain(&info->window);
-    /* PORT: the more mark of a help with pages, where and as the game's help bars blink it. */
+    /* PORT: the more mark of a help with pages, where and as the game's help bars blink it, at the
+     * bar's right end. */
     if (menuSystemShowsTab() && menuSystemTabHelpPages > 1 &&
         info->window.state == WINDOWDX_STATE_READY) {
         int outerAnchor = x1_frame_anchor();
 
-        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
+        x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
         menuSystemTabHelpMore.x1_image = MENU_SYSTEM_HELP_MORE_MARK;
         x1_endSpriteSet(&menuSystemTabHelpMore, 255);
         menuSystemTabHelpMore.r = menuSystemTabHelpMore.g = menuSystemTabHelpMore.b =
