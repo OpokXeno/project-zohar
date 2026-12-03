@@ -29,14 +29,15 @@ int x1_settings_rows(int tab, ZcfgOption **rows, int max);
 void x1_settings_label(const ZcfgOption *o, char *text, size_t size);
 /* The value of an option as the screen shows it, with a change not yet in the settings. */
 void x1_settings_value(const ZcfgOption *o, char *text, size_t size);
-/* The choices of an option of choices that the screen offers, in their order, at most max.
- * Returns the count. */
+/* The choices the screen offers for an option, in their order, at most max (values may be NULL
+ * to count them): an option of choices' choices, a range's steps (a float's choice is the number
+ * of its step). Returns the count, 0 for an option without choices. */
 int x1_settings_choices(const ZcfgOption *o, int *values, int max);
-/* The text of one choice of an option of choices. */
+/* The text of one choice of an option (x1_settings_choices). */
 void x1_settings_choice_text(const ZcfgOption *o, int value, char *text, size_t size);
-/* The value the screen shows: the choice, the number of a range, 1 or 0 for a switch. */
+/* The option's choice (x1_settings_choices) or value, 1 or 0 for a switch. */
 int x1_settings_current(const ZcfgOption *o);
-/* Sets an option of choices or a switch to value. */
+/* Sets an option to a choice (x1_settings_choices) or a switch to 1 or 0. */
 void x1_settings_set(ZcfgOption *o, int value);
 /* The help bar's text: when a change applies, and the description, in lines as written. */
 void x1_settings_help(const ZcfgOption *o, char *text, size_t size);

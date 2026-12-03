@@ -287,6 +287,30 @@ static int menuSystemInTab(void) {
     return x1_MenuWork.state == MENU_SYSTEM_STATE_TAB || x1_MenuWork.state == MENU_SYSTEM_STATE_TAB_CHOICE;
 }
 
+/* The windows show a program tab: the open tab is one, in the tab states or in the pass between
+ * the game's list and a tab, where the state follows the tab one pass later. */
+static int menuSystemShowsTab(void) {
+    return menuSystemTab != X1_SETTINGS_TAB_GAME &&
+           (menuSystemInTab() || x1_MenuWork.state == MENU_SYSTEM_STATE_LIST);
+}
+
+/* Slides a window of the screen to target. A window that has gone out past the right edge stays
+ * at the edge's place, also when a wider picture moves that place, instead of sliding to it in
+ * sight. */
+static unsigned char menuSystemTitleParked;
+static unsigned char menuSystemChoiceParked;
+static unsigned char menuSystemConfirmParked;
+static unsigned char menuSystemTabChoiceParked;
+
+static void menuSystemSlide(short *x, short target, unsigned char *parked) {
+    if (target >= 528 && *parked) {
+        *x = target;
+        return;
+    }
+    x1_MoveSlide(x, &target, 3.0f);
+    *parked = target >= 528 && *x == target;
+}
+
 /* The choices in sight, the chosen one kept in sight. */
 static void menuSystemTabChoiceRefresh(void) {
     int row;
@@ -638,7 +662,7 @@ static void menuSystemInfoDraw(void) {
 
     targetY = 362;
     targetHeight = 78;
-    switch (x1_MenuWork.state) {
+    switch (menuSystemShowsTab() ? MENU_SYSTEM_STATE_TAB : x1_MenuWork.state) {
     case MENU_SYSTEM_STATE_TAB:
     case MENU_SYSTEM_STATE_TAB_CHOICE: {
         /* PORT: the bar grows upward to hold the whole help of the setting. */
@@ -666,10 +690,10 @@ static void menuSystemInfoDraw(void) {
     }
     x1_MoveSlide(&info->window.y, &targetY, 3.0f);
     x1_MoveSlide(&info->window.height, &targetHeight, 3.0f);
-    info->bar.text = menuSystemInTab() ? menuSystemTabHelpPage : info->text;
+    info->bar.text = menuSystemShowsTab() ? menuSystemTabHelpPage : info->text;
     x1_WindowDXMain(&info->window);
     /* PORT: the more mark of a help with pages, where and as the game's help bars blink it. */
-    if (menuSystemInTab() && menuSystemTabHelpPages > 1 &&
+    if (menuSystemShowsTab() && menuSystemTabHelpPages > 1 &&
         info->window.state == WINDOWDX_STATE_READY) {
         int outerAnchor = x1_frame_anchor();
 
@@ -808,7 +832,7 @@ static void menuSystemMenuDraw(void) {
     choiceTarget = MENU_SYSTEM_MENU_X_HIDDEN;
     confirmTarget = MENU_SYSTEM_MENU_X_HIDDEN;
     {
-        const int tab = menuSystemInTab();
+        const int tab = menuSystemShowsTab();
         const char *tag = tab ? x1_settings_tab_name(menuSystemTab) : x1_text(X1_TEXT_MAIN_CONFIGURATION_TEXT);
 
         short targetY = 104;
@@ -858,10 +882,10 @@ static void menuSystemMenuDraw(void) {
     }
     for (row = 0; row < 1; row++) {
         WindowDX *titleWindow = &menu->titleWindow + row;
-        x1_MoveSlide(&titleWindow->x, &titleTarget, 3.0f);
+        menuSystemSlide(&titleWindow->x, titleTarget, &menuSystemTitleParked);
         x1_WindowDXMain(titleWindow);
     }
-    if (menuSystemInTab()) {
+    if (menuSystemShowsTab()) {
         /* PORT: the rows of the program's tab, all in the colour of the first row. */
         for (row = 0; row < MENU_SYSTEM_TAB_ROWS; row++) {
             menu->label[row].color_r = menu->value[row].color_r = menu->label[0].color_r;
@@ -932,7 +956,7 @@ static void menuSystemMenuDraw(void) {
         menu->labelCursor.y = menu->titleWindow.y + x1_MenuWork.messageIndex * MENU_SYSTEM_ROW_HEIGHT + 7;
         x1_eCursolMain(labelCursor);
     }
-    x1_MoveSlide(&choiceWindow->x, &choiceTarget, 3.0f);
+    menuSystemSlide(&choiceWindow->x, choiceTarget, &menuSystemChoiceParked);
     x1_WindowDXMain(choiceWindow);
     for (row = 0; row < MENU_SYSTEM_CHOICE_ROWS; row++) {
         menu->choiceLabel[row].x = menu->choiceWindow.x + 19;
@@ -942,7 +966,7 @@ static void menuSystemMenuDraw(void) {
     menu->choiceCursor.x = menu->choiceWindow.x + 3;
     menu->choiceCursor.y = menu->choiceWindow.y + x1_MenuWork.choiceIndex * MENU_SYSTEM_ROW_HEIGHT + 7;
     x1_eCursolMain(choiceCursor);
-    x1_MoveSlide(&confirmWindow->x, &confirmTarget, 3.0f);
+    menuSystemSlide(&confirmWindow->x, confirmTarget, &menuSystemConfirmParked);
     menu->confirm.x1_cursor = x1_MenuWork.choiceIndex;
     x1_WindowDXMain(confirmWindow);
 }
@@ -986,7 +1010,7 @@ static void menuSystemTabChoiceDraw(void) {
         target = MENU_SYSTEM_TAB_CHOICE_X;
     window->width = menuSystemTabChoiceWidth > 0 ? menuSystemTabChoiceWidth : 113;
     window->y = menuSystemTabChoiceY > 0 ? menuSystemTabChoiceY : 116;
-    x1_MoveSlide(&window->x, &target, 3.0f);
+    menuSystemSlide(&window->x, target, &menuSystemTabChoiceParked);
     x1_WindowDXMain(window);
     if (window->x >= MENU_SYSTEM_MENU_X_HIDDEN - 4)
         return;
@@ -1323,8 +1347,9 @@ void x1_subMenuSystemMain(void) {
                 ZcfgOption *option = menuSystemTabOptions[menuSystemTabCursor];
                 int direction = 0;
 
-                /* Circle opens the choices of an option of choices, as the game's list does. */
-                if ((x1_PadData[0].pressed & PAD_CIRCLE) && zcfg_type(option) == ZCFG_ENUM) {
+                /* Circle opens the choices of an option of choices or of a range, as the game's
+                 * list does. */
+                if ((x1_PadData[0].pressed & PAD_CIRCLE) && x1_settings_choices(option, NULL, 0) > 0) {
                     menuSystemTabChoiceOpen(option);
                     x1_MenuWork.nextState = MENU_SYSTEM_STATE_TAB_CHOICE;
                     x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
@@ -1333,7 +1358,8 @@ void x1_subMenuSystemMain(void) {
                 }
                 if (x1_PadData[0].direction_repeated == PAD_LEFT)
                     direction = -1;
-                else if (x1_PadData[0].direction_repeated == PAD_RIGHT || (x1_PadData[0].pressed & PAD_CIRCLE))
+                else if (x1_PadData[0].direction_repeated == PAD_RIGHT ||
+                         ((x1_PadData[0].pressed & PAD_CIRCLE) && zcfg_type(option) == ZCFG_BOOL))
                     direction = 1;
                 if (direction != 0)
                     x1_xglSoundEffectNormalID(x1_settings_step(option, direction) ? SE_CURSOR : SE_BUZZER, 0);
@@ -1405,6 +1431,7 @@ void x1_subMenuSystemInit(unsigned char *workEnd) {
     menuSystemTabScroll = 0;
     menuSystemStripReady = 0;
     menuSystemTabChoiceReady = 0;
+    menuSystemTitleParked = menuSystemChoiceParked = menuSystemConfirmParked = menuSystemTabChoiceParked = 0;
     x1_eCursolSet(&menuSystemTabMore[0], 1);
     x1_eCursolSet(&menuSystemTabMore[1], 2);
     menuSystemTabRefresh();

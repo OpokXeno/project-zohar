@@ -132,7 +132,31 @@ void x1_settings_label(const ZcfgOption *o, char *text, size_t size) {
     plain(text, size, label ? label : zcfg_key(o));
 }
 
-void x1_settings_choice_text(const ZcfgOption *o, int value, char *text, size_t size) {
+/* The choices of a range: its steps from the least, as many as fit in max (MAX_RANGE_CHOICES
+ * at most). A float's choice is the number of its step, an int's its value. */
+#define MAX_RANGE_CHOICES 32
+
+static int int_step(const ZcfgOption *o) {
+    return strncmp(zcfg_key(o), "audio.volume.", 13) == 0 ? VOLUME_STEP : 1;
+}
+
+/* A float range's least and step, 0 when it has no ends. */
+static float float_step(const ZcfgOption *o, float *least) {
+    double min = 0, max = 0;
+
+    zcfg_range(o, &min, &max);
+    *least = (float)min;
+    return isfinite(min) && isfinite(max) && max > min ? (float)((max - min) / FLOAT_STEPS) : 0.0f;
+}
+
+static float float_of_step(const ZcfgOption *o, int step) {
+    float least;
+    float size = float_step(o, &least);
+
+    return least + (float)step * size;
+}
+
+static void choice_text_enum(const ZcfgOption *o, int value, char *text, size_t size) {
     char key[192];
     const char *name = zcfg_enum_name(o, value);
     const char *shown;
@@ -145,19 +169,71 @@ void x1_settings_choice_text(const ZcfgOption *o, int value, char *text, size_t 
         text[0] = (char)(text[0] - 'a' + 'A');
 }
 
+static void int_text(const ZcfgOption *o, int value, char *text, size_t size) {
+    /* A volume reads as a percentage. */
+    snprintf(text, size, strncmp(zcfg_key(o), "audio.volume.", 13) == 0 ? "%d%%" : "%d", value);
+}
+
+void x1_settings_choice_text(const ZcfgOption *o, int value, char *text, size_t size) {
+    switch (zcfg_type(o)) {
+    case ZCFG_ENUM: choice_text_enum(o, value, text, size); return;
+    case ZCFG_INT: int_text(o, value, text, size); return;
+    case ZCFG_FLOAT: snprintf(text, size, "%.2f", (double)float_of_step(o, value)); return;
+    default: if (size > 0) text[0] = '\0'; return;
+    }
+}
+
 int x1_settings_choices(const ZcfgOption *o, int *values, int max) {
     int count = 0;
 
-    if (zcfg_type(o) != ZCFG_ENUM)
-        return 0;
-    for (int value = 0; zcfg_enum_name(o, value) && count < max; value++) {
-        if (!zsettings_choice_hidden(o, value))
-            values[count++] = value;
+    switch (zcfg_type(o)) {
+    case ZCFG_ENUM:
+        for (int value = 0; zcfg_enum_name(o, value); value++) {
+            if (zsettings_choice_hidden(o, value))
+                continue;
+            if (values && count < max)
+                values[count] = value;
+            count++;
+        }
+        break;
+    case ZCFG_INT: {
+        double min = 0, max_value = 0;
+        int step = int_step(o);
+
+        zcfg_range(o, &min, &max_value);
+        if (!isfinite(min) || !isfinite(max_value) || (max_value - min) / step + 1 > MAX_RANGE_CHOICES)
+            return 0;
+        for (int value = (int)min; value <= (int)max_value; value += step) {
+            if (values && count < max)
+                values[count] = value;
+            count++;
+        }
+        break;
     }
-    return count;
+    case ZCFG_FLOAT: {
+        float least;
+
+        if (float_step(o, &least) <= 0.0f)
+            return 0;
+        for (int step = 0; step <= FLOAT_STEPS; step++) {
+            if (values && count < max)
+                values[count] = step;
+            count++;
+        }
+        break;
+    }
+    default: return 0;
+    }
+    return values ? (count < max ? count : max) : count;
 }
 
 int x1_settings_current(const ZcfgOption *o) {
+    if (zcfg_type(o) == ZCFG_FLOAT) {
+        float least;
+        float size = float_step(o, &least);
+
+        return size > 0.0f ? (int)lroundf((float_value(o) - least) / size) : 0;
+    }
     return int_value(o);
 }
 
@@ -167,10 +243,7 @@ void x1_settings_value(const ZcfgOption *o, char *text, size_t size) {
     switch (zcfg_type(o)) {
     case ZCFG_BOOL: plain(text, size, int_value(o) ? "On" : "Off"); return;
     case ZCFG_ENUM: x1_settings_choice_text(o, int_value(o), text, size); return;
-    case ZCFG_INT:
-        /* A volume reads as a percentage. */
-        snprintf(text, size, strncmp(zcfg_key(o), "audio.volume.", 13) == 0 ? "%d%%" : "%d", int_value(o));
-        return;
+    case ZCFG_INT: int_text(o, int_value(o), text, size); return;
     case ZCFG_FLOAT:
         zcfg_range(o, &min, &max);
         snprintf(text, size, "%.2f", (double)float_value(o));
@@ -237,7 +310,7 @@ int x1_settings_step(ZcfgOption *o, int direction) {
     }
     case ZCFG_INT: {
         int value = int_value(o);
-        int step = strncmp(zcfg_key(o), "audio.volume.", 13) == 0 ? VOLUME_STEP : 1;
+        int step = int_step(o);
         int next;
 
         zcfg_range(o, &min, &max);
@@ -276,7 +349,9 @@ int x1_settings_step(ZcfgOption *o, int direction) {
 }
 
 void x1_settings_set(ZcfgOption *o, int value) {
-    if (value != int_value(o))
+    if (zcfg_type(o) == ZCFG_FLOAT)
+        keep(o, 0, float_of_step(o, value));
+    else if (value != int_value(o))
         keep(o, value, 0.0f);
 }
 
