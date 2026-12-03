@@ -76,9 +76,9 @@ static int run(const ZGameRunArgs *args) {
     ZrtCoop *threads;
 
     session = args;
-    /* The byte of the game's font that starts a code ($zoom13;). The settings in the game's options
-     * page leave it out of their texts. */
-    zsettings_page_set_reserved("$");
+    /* The bytes of the game's text that start a code: $ a markup ($zoom13;), & an icon (&07), a
+     * backslash a line break. The settings in the game's options page leave them out of their texts. */
+    zsettings_page_set_reserved("$&\\");
     /* The setting first, so that the game argument debug= overrides it for this run. */
     if (x2_debug_tools_read_option())
         zlog_write(zlog_channel("x2"), ZLOG_INFO, "the debug option is on (game.x2.debug.menus)");

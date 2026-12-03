@@ -4646,18 +4646,32 @@ static void menuConfigDrawTab(int x, int y) {
         x2_menuDrawCell(0x1C, x + 0xDA, y + 0xEA, 0x40);
         x2_textDrawDigits(x + 0x106, y + 0xEA, first / MENU_CONFIG_TAB_ROWS + 1, 2);
     }
-    /* The Selection window, below the row while it fits in the window of the page and above it otherwise. */
+    /* The Selection window, on the side of the row with more room in the window of the page, with as many choices
+     * as fit there and page marks when they do not all fit. */
     if (menuConfigChoiceOpen) {
-        choiceRows = menuConfigChoiceCount < MENU_CONFIG_CHOICE_ROWS ? menuConfigChoiceCount : MENU_CONFIG_CHOICE_ROWS;
-        choicePages = (menuConfigChoiceCount + MENU_CONFIG_CHOICE_ROWS - 1) / MENU_CONFIG_CHOICE_ROWS;
+        int rowTop = y + 0x16 + (menuConfigTabCursor - first) * 0x14;
+        int below = y + 0x104 - (rowTop + 0x12);
+        int above = rowTop - 4 - y;
+        int room = below >= above ? below : above;
+
+        choiceRows = (room - 0x1C) / 0x14;
+        if (choiceRows > MENU_CONFIG_CHOICE_ROWS) {
+            choiceRows = MENU_CONFIG_CHOICE_ROWS;
+        }
+        if (choiceRows < menuConfigChoiceCount) {
+            choiceRows = (room - 0x1C - 0x14) / 0x14;
+            if (choiceRows > MENU_CONFIG_CHOICE_ROWS) {
+                choiceRows = MENU_CONFIG_CHOICE_ROWS;
+            }
+        } else {
+            choiceRows = menuConfigChoiceCount;
+        }
+        if (choiceRows < 1) {
+            choiceRows = 1;
+        }
+        choicePages = (menuConfigChoiceCount + choiceRows - 1) / choiceRows;
         windowHeight = choiceRows * 0x14 + 0x1C + (choicePages >= 2 ? 0x14 : 0);
-        windowY = y + 0x16 + (menuConfigTabCursor - first) * 0x14 + 0x12;
-        if (windowY + windowHeight > y + 0x104) {
-            windowY = y + 0x16 + (menuConfigTabCursor - first) * 0x14 - 4 - windowHeight;
-        }
-        if (windowY < y) {
-            windowY = y;
-        }
+        windowY = below >= above ? rowTop + 0x12 : rowTop - 4 - windowHeight;
     }
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
     for (i = 0; i < MENU_CONFIG_TAB_ROWS && first + i < menuConfigTabCount; i++) {
@@ -4681,7 +4695,7 @@ static void menuConfigDrawTab(int x, int y) {
         return;
     }
     {
-        int choiceFirst = menuConfigChoiceCursor / MENU_CONFIG_CHOICE_ROWS * MENU_CONFIG_CHOICE_ROWS;
+        int choiceFirst = menuConfigChoiceCursor / choiceRows * choiceRows;
         /* Over the values, inside the page's window while it fits. */
         int windowX = x + 0x74;
 
@@ -4691,8 +4705,8 @@ static void menuConfigDrawTab(int x, int y) {
         x2_panelDrawNineSlice(x2_menuPanelFrame, windowX, windowY, menuConfigChoiceWidth, windowHeight);
         x2_menuDrawTitledFrame(windowX + 4, windowY + 5, menuConfigChoiceWidth - 8, windowHeight - 10, "  Selection");
         if (choicePages >= 2) {
-            x2_menuDrawPageCells(windowX + 0x10, windowY + windowHeight - 0x22, choiceFirst / MENU_CONFIG_CHOICE_ROWS,
-                                 choicePages, 8);
+            x2_menuDrawPageCells(windowX + 0x10, windowY + windowHeight - 0x22, choiceFirst / choiceRows, choicePages,
+                                 8);
         }
         x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
         for (i = 0; i < choiceRows && choiceFirst + i < menuConfigChoiceCount; i++) {
@@ -4747,7 +4761,6 @@ int x2_menuConfigSlotStep(ControlSlot *slot) {
         }
         if (x2_padCrossPressedAlone()) {
             x2_seVoiceStartDefault(MENU_SE_BACK);
-            menuConfigTab = 0;
             x2_xglCdBufferRewind();
             x2_menuSkillModelTailLoad();
             x2_menuFocusRootSlot();

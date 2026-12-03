@@ -2750,6 +2750,8 @@ void x2_configScreenRun(void) {
     x2_xglRenderClearFrame();
     x2_xglCdArenaOpen(x2_GameResourceArea(), 0x200000);
     saveScanBuffer = x2_xglCdSectorAlloc(0x19000);
+    /* PORT: the options as the settings hold them now (x2_options.h), which the screen shows and changes. */
+    x2_padApplySaveSettings();
     x2_configScreenStateReset();
     x2_fontObjLoadTexture(0);
     x2_fontObjLoadTexture(3);

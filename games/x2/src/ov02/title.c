@@ -150,14 +150,16 @@ typedef struct TitleState {
 static int titleBackToOptions;
 
 /* PORT: the picture of the options entry, as the rows of the object texture are: the grey levels of the label on the
- * bar's alpha, on the original's scale (128 opaque). */
+ * bar's alpha, on the original's scale (128 opaque). Filled when it is made: x2_Title releases it. */
+static ZrImage *titleOptionsFilled;
+
 static ZrImage *titleOptionsImage(void) {
     static unsigned char pixels[sizeof(titleOptionsGrey) * 4];
     ZrImage *image = x2_picture_image(titleOptionsGrey, 120, 18);
     int x;
     int y;
 
-    if (image == 0 || pixels[3] != 0) {
+    if (image == 0 || image == titleOptionsFilled) {
         return image;
     }
     for (y = 0; y < 18; y++) {
@@ -169,9 +171,8 @@ static ZrImage *titleOptionsImage(void) {
             texel[3] = (unsigned char)((alpha * 128 + 127) / 255);
         }
     }
-    /* The corner texel is clear: pixels[3] marks that the image holds the pixels. */
-    pixels[3] = 1;
     zr_image_update(image, pixels);
+    titleOptionsFilled = image;
     return image;
 }
 
@@ -1177,6 +1178,8 @@ unsigned int x2_Title(void) {
     if (titleState.texture != 0) {
         x2_picture_release(titleState.texture);
     }
+    x2_picture_release(titleOptionsGrey);
+    titleOptionsFilled = 0;
     titleState.object_buffer = 0;
     titleState.texture = 0;
     titleTable.words = 0;
