@@ -694,3 +694,50 @@ void x1_eMessageCat(const char *src) {
         MessageCpyEnd = dst;
     }
 }
+
+/* PORT: the width of one character in DrawType01's measure, proportional. */
+static int eMessageGlyphWidth(char character) {
+    struct GlyphWidthText glyph;
+
+    glyph.command = EMESSAGE_FONT_CMD_WIDTH;
+    glyph.style = EMESSAGE_FONT_WIDTH_PROPORTIONAL;
+    glyph.character[0] = character;
+    glyph.character[1] = 0;
+    glyph.terminator = 0;
+    return x1_xglFontGetStringWidth((const char *)&glyph);
+}
+
+/*
+ * PORT: breaks plain text into lines of at most max_width pixels, a space before a word that
+ * would pass the width becoming a newline, so that a text laid out ahead (the help of the
+ * program's settings in the options screen, which turns its pages by lines) has the lines it
+ * shows. The width is measured as DrawType01 measures it.
+ */
+void x1_eMessageWrapLines(char *text, int max_width) {
+    const int space = eMessageGlyphWidth(' ');
+    int line_width = 0;
+    char *scan = text;
+
+    while (*scan) {
+        char *word = scan;
+        int word_width = 0;
+
+        if (*scan == '\n') {
+            line_width = 0;
+            scan++;
+            continue;
+        }
+        if (*scan == ' ') {
+            scan++;
+            continue;
+        }
+        while (*scan && *scan != ' ' && *scan != '\n')
+            word_width += eMessageGlyphWidth(*scan++);
+        if (line_width > 0 && line_width + space + word_width > max_width && word > text && word[-1] == ' ') {
+            word[-1] = '\n';
+            line_width = word_width;
+        } else {
+            line_width += (line_width > 0 ? space : 0) + word_width;
+        }
+    }
+}

@@ -57,5 +57,7 @@ void x1_eMessageDraw(EMessageParam *message);
 void x1_eMessageCpy(char *destination, const char *source);
 void x1_eMessageCat(const char *source);
 int x1_eMessageNextGyouMaxGet(const char *text);
+/* PORT: puts newlines in plain text so that no line passes max_width pixels. */
+void x1_eMessageWrapLines(char *text, int max_width);
 
 #endif /* INCLUDE_MAIN_E_MESSAGE_H */

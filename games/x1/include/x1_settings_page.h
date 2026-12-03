@@ -29,7 +29,7 @@ int x1_settings_rows(int tab, ZcfgOption **rows, int max);
 void x1_settings_label(const ZcfgOption *o, char *text, size_t size);
 /* The value of an option as the screen shows it, with a change not yet in the settings. */
 void x1_settings_value(const ZcfgOption *o, char *text, size_t size);
-/* The help bar's text: when a change applies, and the description, in two lines at most. */
+/* The help bar's text: when a change applies, and the description, in lines as written. */
 void x1_settings_help(const ZcfgOption *o, char *text, size_t size);
 /* Moves the value one step (direction -1 or 1): the next choice, the other state of a switch, a
  * step of a range. Returns 1 when the value changed. */

@@ -10,8 +10,6 @@
 #include <stdio.h>
 #include <string.h>
 
-/* The help bar holds two lines of about this many characters. */
-#define HELP_LINE 54
 /* A float range is crossed in this many steps, a volume moves this many percent a step. */
 #define FLOAT_STEPS 20
 #define VOLUME_STEP 5
@@ -164,59 +162,11 @@ void x1_settings_value(const ZcfgOption *o, char *text, size_t size) {
     }
 }
 
-/* Appends words of text to out while they fit in the lines left. */
-static void wrap(char *out, size_t size, const char *text, int *column, int *line) {
-    size_t n = strlen(out);
-
-    while (*text && *line < 2) {
-        const char *end = text;
-        size_t length;
-
-        while (*end == ' ')
-            end++;
-        if (*end == '\n') {
-            text = end + 1;
-            if (*column > 0 && *line + 1 < 2 && n + 1 < size) {
-                out[n++] = '\n';
-                (*line)++;
-                *column = 0;
-            } else if (*column > 0) {
-                (*line)++;
-            }
-            continue;
-        }
-        while (*end && *end != ' ' && *end != '\n')
-            end++;
-        while (*text == ' ')
-            text++;
-        length = (size_t)(end - text);
-        if (length == 0)
-            break;
-        if (*column + (*column > 0) + (int)length > HELP_LINE) {
-            if (*line + 1 >= 2 || n + 1 >= size)
-                break;
-            out[n++] = '\n';
-            (*line)++;
-            *column = 0;
-        }
-        if (n + length + (*column > 0) + 1 > size)
-            break;
-        if (*column > 0)
-            out[n++] = ' ', (*column)++;
-        memcpy(out + n, text, length);
-        n += length;
-        *column += (int)length;
-        text = end;
-    }
-    out[n] = '\0';
-}
-
 void x1_settings_help(const ZcfgOption *o, char *text, size_t size) {
     char key[160];
-    char words[1024];
     const char *note = NULL;
     const char *description;
-    int column = 0, line = 0;
+    size_t n;
 
     if (size == 0)
         return;
@@ -226,15 +176,15 @@ void x1_settings_help(const ZcfgOption *o, char *text, size_t size) {
     case ZCFG_APPLY_NEXT_SCENE: note = english("settings.note.next_scene"); break;
     default: break;
     }
-    if (note) {
-        plain(words, sizeof(words), note);
-        wrap(text, size, words, &column, &line);
-    }
+    if (note)
+        plain(text, size, note);
     snprintf(key, sizeof(key), "settings.%s", zcfg_key(o));
     description = english(key);
     if (description) {
-        plain(words, sizeof(words), description);
-        wrap(text, size, words, &column, &line);
+        n = strlen(text);
+        if (n > 0 && n + 1 < size)
+            text[n++] = ' ';
+        plain(text + n, size - n, description);
     }
 }
 

@@ -196,7 +196,7 @@ static int menuSystemFromTitle;
  * passes, and a draw run shows them as the last pass left them.
  */
 #define MENU_SYSTEM_STATE_TAB 0x80
-#define MENU_SYSTEM_TAB_ROWS 8
+#define MENU_SYSTEM_TAB_ROWS 7
 #define MENU_SYSTEM_TAB_OPTIONS 64
 static int menuSystemTab;
 static int menuSystemTabCursor;
@@ -205,14 +205,93 @@ static int menuSystemTabCount;
 static ZcfgOption *menuSystemTabOptions[MENU_SYSTEM_TAB_OPTIONS];
 static char menuSystemTabLabel[MENU_SYSTEM_TAB_ROWS][64];
 static char menuSystemTabValue[MENU_SYSTEM_TAB_ROWS][40];
-static char menuSystemTabHelp[128];
-static char menuSystemPanelText[48];
+static char menuSystemTabHelp[1024];
+
+/*
+ * PORT: the strip of the tabs above the lists, drawn as the item menu's tab strip: the scroll
+ * arrows of its header at both ends with the L1 and R1 that change it, nudged out when the tab
+ * changes, and the tabs' names, the open one bright. A program tab's list shows the game lists' up and
+ * down marks while rows lie above or below the window.
+ */
+typedef struct MenuSystemStripSprite {
+    unsigned char state;
+    unsigned char unmodeled_01[3];
+    short x;
+    short y;
+    int style;
+    signed char red;
+    signed char green;
+    signed char blue;
+    unsigned char alpha;
+    unsigned char unmodeled_10[0x28 - 0x10];
+} MenuSystemStripSprite;
+
+extern void x1_eSpriteSet(void *sprite, short spriteId);
+void x1_endSpriteSet(void *sprite, int mode);
+extern void x1_eSpriteMain(void *sprite);
+
+#define MENU_SYSTEM_STRIP_Y 52
+#define MENU_SYSTEM_STRIP_X 16
+#define MENU_SYSTEM_STRIP_X_HIDDEN (-512 - x1_frame_picture_extend())
+#define MENU_SYSTEM_STRIP_WIDTH 480
+#define MENU_SYSTEM_STRIP_HEIGHT 28
+#define MENU_SYSTEM_STRIP_SLOT_X 50
+#define MENU_SYSTEM_STRIP_SLOT_WIDTH 76
+/* The sprites of the item menu's header arrows, pointing left and right. */
+#define MENU_SYSTEM_STRIP_ARROW_LEFT 0x0112
+#define MENU_SYSTEM_STRIP_ARROW_RIGHT 0x0110
+/* The help bar's line height, the lines of a page and the lowest edge the bar reaches. A longer
+ * help turns its pages with R2 and shows the more mark of the game's help bars, as the bars that
+ * MenuInfoWindow draws do. */
+#define MENU_SYSTEM_HELP_LINE 24
+#define MENU_SYSTEM_HELP_PAGE_LINES 4
+#define MENU_SYSTEM_HELP_WIDTH 464
+#define MENU_SYSTEM_HELP_BOTTOM 440
+#define MENU_SYSTEM_HELP_MORE_MARK 0x10D
+static char menuSystemTabHelpPage[512];
+static int menuSystemTabHelpPageIndex;
+static int menuSystemTabHelpPages;
+static int menuSystemTabHelpLines;
+static unsigned char menuSystemTabHelpBlink;
+static MenuInfoScrollSprite menuSystemTabHelpMore;
+static int menuSystemStripReady;
+static WindowDX menuSystemStrip;
+static EMessageParam menuSystemStripName[X1_SETTINGS_TAB_COUNT];
+static MenuSystemStripSprite menuSystemStripArrow[2];
+static signed char menuSystemStripNudge[2];
+static ECursolMainData menuSystemTabMore[2];
+
+/* The page of the help that the bar shows: its lines from the page's first. */
+static void menuSystemTabHelpPaginate(void) {
+    const char *scan = menuSystemTabHelp;
+    int line = 0;
+    size_t n = 0;
+
+    menuSystemTabHelpLines = 1;
+    for (; *scan; scan++)
+        menuSystemTabHelpLines += *scan == '\n';
+    menuSystemTabHelpPages = (menuSystemTabHelpLines + MENU_SYSTEM_HELP_PAGE_LINES - 1) / MENU_SYSTEM_HELP_PAGE_LINES;
+    if (menuSystemTabHelpPageIndex >= menuSystemTabHelpPages)
+        menuSystemTabHelpPageIndex = 0;
+    for (scan = menuSystemTabHelp; *scan && n + 1 < sizeof(menuSystemTabHelpPage); scan++) {
+        int first = menuSystemTabHelpPageIndex * MENU_SYSTEM_HELP_PAGE_LINES;
+
+        if (*scan == '\n') {
+            line++;
+            if (line > first && line < first + MENU_SYSTEM_HELP_PAGE_LINES)
+                menuSystemTabHelpPage[n++] = '\n';
+            continue;
+        }
+        if (line >= first && line < first + MENU_SYSTEM_HELP_PAGE_LINES)
+            menuSystemTabHelpPage[n++] = *scan;
+    }
+    menuSystemTabHelpPage[n] = '\0';
+}
 
 /* The rows of the tab, the cursor kept on them and in sight, and the texts to show. */
 static void menuSystemTabRefresh(void) {
     int row;
 
-    snprintf(menuSystemPanelText, sizeof(menuSystemPanelText), "Game Options  L1/R1");
     menuSystemTabCount = x1_settings_rows(menuSystemTab, menuSystemTabOptions, MENU_SYSTEM_TAB_OPTIONS);
     if (menuSystemTabCursor >= menuSystemTabCount)
         menuSystemTabCursor = menuSystemTabCount > 0 ? menuSystemTabCount - 1 : 0;
@@ -236,6 +315,85 @@ static void menuSystemTabRefresh(void) {
     menuSystemTabHelp[0] = '\0';
     if (menuSystemTabCursor < menuSystemTabCount)
         x1_settings_help(menuSystemTabOptions[menuSystemTabCursor], menuSystemTabHelp, sizeof(menuSystemTabHelp));
+    /* A little inside the bar's own wrap width, so that the lines are those it draws. */
+    x1_eMessageWrapLines(menuSystemTabHelp, MENU_SYSTEM_HELP_WIDTH);
+    menuSystemTabHelpPaginate();
+}
+
+/* The tab strip: built on the first pass, in sight in the lists and their choices. */
+static void menuSystemStripDraw(void) {
+    WindowDX *strip = &menuSystemStrip;
+    short target = MENU_SYSTEM_STRIP_X_HIDDEN;
+    int style = MENU_SYSTEM_WINDOW_STYLE;
+    int i;
+
+    if (!menuSystemStripReady) {
+        if (x1_StepDrawRun)
+            return;
+        x1_WindowDXSet(strip);
+        strip->x = MENU_SYSTEM_STRIP_X_HIDDEN;
+        strip->y = MENU_SYSTEM_STRIP_Y;
+        strip->style = style;
+        strip->width = MENU_SYSTEM_STRIP_WIDTH;
+        strip->height = MENU_SYSTEM_STRIP_HEIGHT;
+        strip->state = WINDOWDX_STATE_OPEN;
+        x1_WindowDXMain(strip);
+        strip->state = WINDOWDX_STATE_READY;
+        for (i = 0; i < X1_SETTINGS_TAB_COUNT; i++) {
+            x1_eMessageSet(&menuSystemStripName[i], x1_settings_tab_name(i));
+            menuSystemStripName[i].mode = E_MODE_SHOW_START;
+            menuSystemStripName[i].draw_parameter = style + 2;
+        }
+        for (i = 0; i < 2; i++) {
+            x1_eSpriteSet(&menuSystemStripArrow[i], i == 0 ? MENU_SYSTEM_STRIP_ARROW_LEFT : MENU_SYSTEM_STRIP_ARROW_RIGHT);
+            menuSystemStripArrow[i].style = style;
+            menuSystemStripArrow[i].red = menuSystemStripArrow[i].green = menuSystemStripArrow[i].blue = -128;
+            menuSystemStripArrow[i].alpha = 128;
+            menuSystemStripNudge[i] = 0;
+        }
+        menuSystemStripReady = 1;
+    }
+    switch (x1_MenuWork.state) {
+    case MENU_SYSTEM_STATE_TAB:
+    case MENU_SYSTEM_STATE_LIST:
+    case MENU_SYSTEM_STATE_SOUND_OUTPUT:
+    case MENU_SYSTEM_STATE_RADAR:
+    case MENU_SYSTEM_STATE_VIBRATION:
+    case MENU_SYSTEM_STATE_CURSOR_MEMORY:
+    case MENU_SYSTEM_STATE_DEFAULT:
+    case MENU_SYSTEM_STATE_HDD: target = MENU_SYSTEM_STRIP_X; break;
+    default: break;
+    }
+    /* The nudge of an arrow eases back each pass. */
+    if (!x1_StepDrawRun) {
+        for (i = 0; i < 2; i++) {
+            if (menuSystemStripNudge[i] > 0)
+                menuSystemStripNudge[i]--;
+            else if (menuSystemStripNudge[i] < 0)
+                menuSystemStripNudge[i]++;
+        }
+    }
+    x1_MoveSlide(&strip->x, &target, 3.0f);
+    x1_WindowDXMain(strip);
+    if (strip->x <= MENU_SYSTEM_STRIP_X_HIDDEN + 8)
+        return;
+    menuSystemStripArrow[0].x = strip->x + 10 + menuSystemStripNudge[0];
+    menuSystemStripArrow[1].x = strip->x + MENU_SYSTEM_STRIP_WIDTH - 38 + menuSystemStripNudge[1];
+    for (i = 0; i < 2; i++) {
+        menuSystemStripArrow[i].y = strip->y + 5;
+        x1_eSpriteMain(&menuSystemStripArrow[i]);
+    }
+    for (i = 0; i < X1_SETTINGS_TAB_COUNT; i++) {
+        EMessageParam *name = &menuSystemStripName[i];
+        int width = (int)strlen(x1_settings_tab_name(i)) * 8;
+        unsigned char shade = i == menuSystemTab ? 0x80 : 0x38;
+
+        name->x = strip->x + MENU_SYSTEM_STRIP_SLOT_X + i * MENU_SYSTEM_STRIP_SLOT_WIDTH +
+                  (MENU_SYSTEM_STRIP_SLOT_WIDTH - width) / 2;
+        name->y = strip->y + 3;
+        name->color_r = name->color_g = name->color_b = shade;
+        x1_eMessageMain(name);
+    }
 }
 
 /* L1 or R1: the tab before or after, the game's own list as the first. */
@@ -251,6 +409,8 @@ static int menuSystemTabInput(void) {
     menuSystemTab = (menuSystemTab + direction + X1_SETTINGS_TAB_COUNT) % X1_SETTINGS_TAB_COUNT;
     menuSystemTabCursor = 0;
     menuSystemTabScroll = 0;
+    menuSystemTabHelpPageIndex = 0;
+    menuSystemStripNudge[direction < 0 ? 0 : 1] = (signed char)(direction * 6);
     x1_MenuWork.nextState = menuSystemTab == X1_SETTINGS_TAB_GAME ? MENU_SYSTEM_STATE_LIST : MENU_SYSTEM_STATE_TAB;
     x1_xglSoundEffectNormalID(SE_CURSOR, 0);
     menuSystemTabRefresh();
@@ -323,8 +483,6 @@ static void menuSystemPasDraw(void) {
         }
         panel->state = MENU_SYSTEM_BLOCK_RUN;
     }
-    /* PORT: the panel names the tab. */
-    panel->message[0].text = menuSystemPanelText[0] ? menuSystemPanelText : msg00_0_0036DCF8[0];
     windowTarget[0] = -16;
     messageTarget[0] = 288;
     switch (x1_MenuWork.state) {
@@ -369,6 +527,7 @@ static void menuSystemInfoDraw(void) {
     MenuSystemInfoBlock *info = x1_MenuSystemInfo;
     MenuSystemMessageTable messageTable = x1_messageTexts;
     short targetY;
+    short targetHeight;
 
     if (info->state != MENU_SYSTEM_BLOCK_INIT) {
         if (info->state != MENU_SYSTEM_BLOCK_RUN)
@@ -396,11 +555,19 @@ static void menuSystemInfoDraw(void) {
     }
 
     targetY = 362;
+    targetHeight = 78;
     switch (x1_MenuWork.state) {
-    case MENU_SYSTEM_STATE_TAB:
-        if (!x1_StepDrawRun)
-            x1_eMessageCpy(info->text, menuSystemTabHelp);
+    case MENU_SYSTEM_STATE_TAB: {
+        /* PORT: the bar grows upward to hold the whole help of the setting. */
+        int lines = menuSystemTabHelpLines < MENU_SYSTEM_HELP_PAGE_LINES ? menuSystemTabHelpLines
+                                                                         : MENU_SYSTEM_HELP_PAGE_LINES;
+
+        targetHeight = (short)(lines * MENU_SYSTEM_HELP_LINE + 12);
+        if (targetHeight < 78)
+            targetHeight = 78;
+        targetY = (short)(MENU_SYSTEM_HELP_BOTTOM - targetHeight);
         break;
+    }
     case MENU_SYSTEM_STATE_LIST:
     case MENU_SYSTEM_STATE_SOUND_OUTPUT:
     case MENU_SYSTEM_STATE_RADAR:
@@ -415,8 +582,27 @@ static void menuSystemInfoDraw(void) {
     default: targetY = 512; break;
     }
     x1_MoveSlide(&info->window.y, &targetY, 3.0f);
-    info->bar.text = info->text;
+    x1_MoveSlide(&info->window.height, &targetHeight, 3.0f);
+    info->bar.text = x1_MenuWork.state == MENU_SYSTEM_STATE_TAB ? menuSystemTabHelpPage : info->text;
     x1_WindowDXMain(&info->window);
+    /* PORT: the more mark of a help with pages, where and as the game's help bars blink it. */
+    if (x1_MenuWork.state == MENU_SYSTEM_STATE_TAB && menuSystemTabHelpPages > 1 &&
+        info->window.state == WINDOWDX_STATE_READY) {
+        int outerAnchor = x1_frame_anchor();
+
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
+        menuSystemTabHelpMore.x1_image = MENU_SYSTEM_HELP_MORE_MARK;
+        x1_endSpriteSet(&menuSystemTabHelpMore, 255);
+        menuSystemTabHelpMore.r = menuSystemTabHelpMore.g = menuSystemTabHelpMore.b =
+            (unsigned char)(((menuSystemTabHelpBlink * 4) & 24) + 72);
+        menuSystemTabHelpMore.color = info->window.style;
+        menuSystemTabHelpMore.x = info->window.x + info->window.width - 64;
+        menuSystemTabHelpMore.y = info->window.y + info->window.height - 30;
+        if (!x1_StepDrawRun)
+            menuSystemTabHelpBlink++;
+        x1_endPrintExtFunc(info->window.style, END_PRINT_CMD_SPRITE, &menuSystemTabHelpMore);
+        x1_frame_anchor_set(outerAnchor);
+    }
 }
 
 /* The message bar crosses the whole picture and slides in from below, so it spans the wide picture. */
@@ -533,8 +719,11 @@ static void menuSystemMenuDraw(void) {
         const int tab = x1_MenuWork.state == MENU_SYSTEM_STATE_TAB;
         const char *tag = tab ? x1_settings_tab_name(menuSystemTab) : x1_text(X1_TEXT_MAIN_CONFIGURATION_TEXT);
 
+        short targetY = tab ? 104 : 116;
+
         menu->titleWindow.width = tab ? 480 : 397;
         menu->titleWindow.height = tab ? MENU_SYSTEM_TAB_ROWS * MENU_SYSTEM_ROW_HEIGHT + 6 : 174;
+        x1_MoveSlide(&menu->titleWindow.y, &targetY, 3.0f);
         /* The title's letters are laid out when it is set. */
         if (!x1_StepDrawRun && menu->titleWindow.tag_id != tag) {
             menu->titleWindow.tag_id = tag;
@@ -587,7 +776,7 @@ static void menuSystemMenuDraw(void) {
             menu->label[row].y = menu->titleWindow.y + row * MENU_SYSTEM_ROW_HEIGHT + 3;
             menu->label[row].text = menuSystemTabLabel[row];
             x1_eMessageMain(&menu->label[row]);
-            menu->value[row].x = menu->titleWindow.x + 300;
+            menu->value[row].x = menu->titleWindow.x + 280;
             menu->value[row].y = menu->titleWindow.y + row * MENU_SYSTEM_ROW_HEIGHT + 3;
             menu->value[row].text = menuSystemTabValue[row];
             x1_eMessageMain(&menu->value[row]);
@@ -596,6 +785,24 @@ static void menuSystemMenuDraw(void) {
         menu->labelCursor.y =
             menu->titleWindow.y + (menuSystemTabCursor - menuSystemTabScroll) * MENU_SYSTEM_ROW_HEIGHT + 7;
         x1_eCursolMain(labelCursor);
+        /* The marks of rows above and below the window, where the game's lists show them. */
+        if (!x1_StepDrawRun) {
+            if (menuSystemTabScroll > 0)
+                x1_eCursolModeChange(&menuSystemTabMore[0], E_MODE_RUN_START);
+            else
+                menuSystemTabMore[0].state = E_MODE_HIDE_START;
+            if (menuSystemTabScroll + MENU_SYSTEM_TAB_ROWS < menuSystemTabCount)
+                x1_eCursolModeChange(&menuSystemTabMore[1], E_MODE_RUN_START);
+            else
+                menuSystemTabMore[1].state = E_MODE_HIDE_START;
+        }
+        for (row = 0; row < 2; row++) {
+            menuSystemTabMore[row].x = menu->titleWindow.x + menu->titleWindow.width - 17;
+            menuSystemTabMore[row].work = menu->color + 2;
+            x1_eCursolMain(&menuSystemTabMore[row]);
+        }
+        menuSystemTabMore[0].y = menu->titleWindow.y + 4;
+        menuSystemTabMore[1].y = menu->titleWindow.y + menu->titleWindow.height - 19;
     } else {
         MenuSystemOptionNames *settingLabels[MENU_SYSTEM_OPTION_COUNT];
         __builtin_memcpy(settingLabels, x1_settingLabelNames, sizeof(settingLabels));
@@ -935,7 +1142,17 @@ void x1_subMenuSystemMain(void) {
             if (x1_MenuWork.inputDelay != 0 || menuSystemTabInput())
                 break;
             menuSystemTabRefresh();
-            menuSystemTabCursor = x1_MenuSelectMove(menuSystemTabCursor, menuSystemTabCount, 0);
+            {
+                int previous = menuSystemTabCursor;
+
+                menuSystemTabCursor = x1_MenuSelectMove(menuSystemTabCursor, menuSystemTabCount, 0);
+                if (menuSystemTabCursor != previous)
+                    menuSystemTabHelpPageIndex = 0;
+            }
+            if ((x1_PadData[0].pressed & PAD_R2) && menuSystemTabHelpPages > 1) {
+                menuSystemTabHelpPageIndex = (menuSystemTabHelpPageIndex + 1) % menuSystemTabHelpPages;
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+            }
             if (menuSystemTabCursor < menuSystemTabCount) {
                 ZcfgOption *option = menuSystemTabOptions[menuSystemTabCursor];
                 int direction = 0;
@@ -965,6 +1182,7 @@ void x1_subMenuSystemMain(void) {
     x1_MenuSystemPasMain();
     x1_MenuSystemInfoMain();
     x1_MenuSystemMenuMain();
+    menuSystemStripDraw();
     x1_xglFontDebugPrintf(0, 64, x1_systemText);
     x1_xglFontDebugPrintf(0, 80, x1_messageDelayFormat, x1_MenuWork.messageIndex);
 }
@@ -992,6 +1210,9 @@ void x1_subMenuSystemInit(unsigned char *workEnd) {
     menuSystemTab = X1_SETTINGS_TAB_GAME;
     menuSystemTabCursor = 0;
     menuSystemTabScroll = 0;
+    menuSystemStripReady = 0;
+    x1_eCursolSet(&menuSystemTabMore[0], 1);
+    x1_eCursolSet(&menuSystemTabMore[1], 2);
     menuSystemTabRefresh();
     x1_MenuWork.flags = 0;
     x1_MenuWork.soundOutput = x1_SaveData[SAVE_DATA_SOUND_OUTPUT] ^ 1;
