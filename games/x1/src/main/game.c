@@ -39,6 +39,7 @@
 #include "main/game_snap_shot.h"
 #include "main/outer_product.h"
 #include "main/party.h"
+#include "main/menu_system.h"
 #include "main/play.h"
 #include "main/res_get_path.h"
 #include "main/runtime.h"
@@ -85,8 +86,6 @@
 #define GAME_HIDDEN_PART_BITS_PER_WORD 32
 
 /* SaveData offsets: the game's user state, and the system options (menu_system). */
-#define SAVE_OPTION_SOUND_OUTPUT 0x28
-#define SAVE_OPTION_VIBRATION 0x3c
 #define SAVE_OPTION_HDD 0x40
 #define SAVE_GAME_USER 0x50
 
@@ -795,10 +794,10 @@ void x1_GamePopSaveDataUser(void) {
     state->user_word = save->user_word;
     state->user_longs[0] = save->user_longs[0];
     state->user_longs[1] = save->user_longs[1];
-    x1_SsdSetOutputMode(x1_SaveData[SAVE_OPTION_SOUND_OUTPUT]);
-    x1_PadData.vibrationReset = x1_SaveData[SAVE_OPTION_VIBRATION];
-    x1_PadData.vibrationStatus = x1_SaveData[SAVE_OPTION_VIBRATION];
-    x1_tyaDisplaySetting(TYA_DISPLAY_APPLY);
+    /* PORT: the original applied the options screen's values that the save brought: the sound
+     * output, the vibration and the display position. They are settings of the program now,
+     * which take the place of the save's. */
+    x1_MenuSystemOptionsApply();
     x1_xglHddActivate(x1_SaveData[SAVE_OPTION_HDD] ^ 1);
 }
 
@@ -815,6 +814,9 @@ void x1_InitCfSystem(void) {
         x1_xglFontLoad(0, 0);
     }
     x1_Vibration_Stop();
+    /* PORT: the options screen's settings, which a change of the settings page made since the
+     * last scene (x1_options.h). */
+    x1_MenuSystemOptionsApply();
     x1_xglPadRead();
     x1_SoundWork.packet_count = 0u;
     memset(x1_SoundWork.packets, 0, sizeof(x1_SoundWork.packets));

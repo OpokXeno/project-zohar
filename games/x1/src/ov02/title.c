@@ -28,6 +28,7 @@
 #include "main/xgl_dma.h"
 #include "main/control_entry.h"
 #include "main/file.h"
+#include "main/menu_system.h"
 #include "xgl_mc.h"
 #include "x1_autosave.h"
 #include "x1_boot.h"
@@ -36,13 +37,12 @@
 #include "zohar/zmem.h"
 #include "zohar/zsv.h"
 
-/* Options of the title menu (flag in Title). */
+/* Options of the title menu (flag in Title). The original's third entry installed the game on
+ * the hard disk, which the port has not: the port's third entry opens the options screen. */
 #define TITLE_CHOICE_NEW_GAME 0
 #define TITLE_CHOICE_CONTINUE 1
-#define TITLE_CHOICE_HDD_INSTALL 2
-
-/* Title hard disk state (cursor in Title) when no disk is usable. */
-#define TITLE_HDD_UNAVAILABLE (-1)
+#define TITLE_CHOICE_OPTIONS 2
+#define TITLE_CHOICE_COUNT 3
 
 /* Frames without input before the title leaves, and the frames a press is ignored after startup or a move. */
 #define TITLE_TIMEOUT_FRAMES 600
@@ -81,6 +81,16 @@
  * original gave the sprites (0x77F). */
 #define TITLE_LABEL_ROW_TEXELS 288
 #define TITLE_LABEL_RIGHT_TEXEL 1919
+/* The label of the options entry, which the disc's set has not: a row of the same size, drawn to
+ * match the others (tools/port/x1_title_label_gen.py). */
+#define TITLE_LABEL_WIDTH 120
+#define TITLE_LABEL_HEIGHT 18
+static const u8 sOptionsLabelGrey[TITLE_LABEL_WIDTH * TITLE_LABEL_HEIGHT] = {
+#include "title_options_label.inc"
+};
+static u32 sOptionsLabelPixels[TITLE_LABEL_WIDTH * TITLE_LABEL_HEIGHT];
+/* The entry the title shows chosen when it comes back from the options screen. */
+static int sReturnToOptions;
 
 /* The neutral vertex color of the original's modulation. */
 #define TITLE_COLOR_NEUTRAL 0x80808080u
@@ -270,8 +280,8 @@ static void title_move(void) {
  * the kept picture. The snow is drawn reached of the way from its places of the logic frame
  * before to those of the last one.
  */
-static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int labelWidth, int labelHeight, int flag,
-                       int cursor, int fade, float reached) {
+static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, ZrImage *optionsLabel, int labelWidth,
+                       int labelHeight, int flag, int fade, float reached) {
     ZrFrame *frame;
     ZrState state;
     int particleIndex;
@@ -363,13 +373,15 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
     x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 
     /*
-     * Menu entries: the selected entry is drawn highlighted, and HDD install is skipped when
-     * no disk is usable. The label texture holds one row of 18 pixels per entry. The sprites replace the
-     * picture (the original's blend (Cs - Cd) * FIX + Cd with FIX at 1.0), with a linear
-     * filter and clamped texture coordinates.
+     * Menu entries: the selected entry is drawn larger. The disc's label texture holds one row of
+     * 18 pixels per entry, the options entry has a picture of its own of the same size. The sprites
+     * replace the picture (the original's blend (Cs - Cd) * FIX + Cd with FIX at 1.0), with a
+     * linear filter and clamped texture coordinates.
      */
     zr_frame_layer_begin(frame, ZR_LAYER_INTERFACE);
-    if (labels != 0) {
+    {
+        const int japanese = x1_release_is_japanese();
+
         zr_state_default(&state);
         state.blend = ZR_BLEND_FIXED;
         state.fixed_alpha = 0x80;
@@ -382,45 +394,44 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
         state.clamp_u = 1;
         state.clamp_v = 1;
         state.texture.kind = ZR_TEXTURE_IMAGE;
-        state.texture.image = labels;
-        zr_2d_set_state(frame, &state);
-        const int japanese = x1_release_is_japanese();
 
-        for (m = 0; 4 > m; m++) {
-            int sel;
+        for (m = 0; TITLE_CHOICE_COUNT > m; m++) {
+            ZrImage *image = m == TITLE_CHOICE_OPTIONS ? optionsLabel : labels;
+            /* The options label is the only row of its picture, which has the size of a row. */
+            const int row = m == TITLE_CHOICE_OPTIONS ? 0 : m;
+            const int width = m == TITLE_CHOICE_OPTIONS ? TITLE_LABEL_WIDTH : labelWidth;
+            const int height = m == TITLE_CHOICE_OPTIONS ? TITLE_LABEL_HEIGHT : labelHeight;
+            /* The Japanese release's label picture holds narrower labels: they are drawn at its
+             * own places and widths. The options label is drawn as the others' release's are. */
+            const int narrow = japanese && m != TITLE_CHOICE_OPTIONS;
             int w9;
             int w3;
             int w8;
             int w6;
 
-            /* The Japanese release's label picture holds narrower labels: they are drawn at its own
-             * places and widths. */
-            w9 = japanese ? 196 : 166;
+            if (image == 0)
+                continue;
+            w9 = narrow ? 196 : 166;
             w8 = 288 + m * 18;
-            w3 = japanese ? 120 : 180;
+            w3 = narrow ? 120 : 180;
             w6 = 18;
-            sel = m;
-            if (m == TITLE_CHOICE_HDD_INSTALL) {
-                if (cursor == TITLE_HDD_UNAVAILABLE)
-                    continue;
-                if (cursor == 1)
-                    sel = 3;
-            }
             if (flag != m) {
-                w9 = japanese ? 216 : 186;
-                w3 = japanese ? 80 : 140;
+                w9 = narrow ? 216 : 186;
+                w3 = narrow ? 80 : 140;
                 w8 = 291 + m * 18;
                 w6 = 12;
             }
-            if (m <= TITLE_CHOICE_HDD_INSTALL) {
-                int selRow = sel * TITLE_LABEL_ROW_TEXELS;
+            {
+                int selRow = row * TITLE_LABEL_ROW_TEXELS;
                 int row9 = w9 * 16 + OV02_GS_VERTEX_X;
                 int row8 = w8 * 16 + TITLE_SPRITE_ORIGIN_Y;
 
+                state.texture.image = image;
+                zr_2d_set_state(frame, &state);
                 title_sprite(frame, row9, row8, row9 + w3 * 16, row8 + w6 * 16, 0.0f,
-                             (float)selRow / (float)(labelHeight * 16),
-                             (float)TITLE_LABEL_RIGHT_TEXEL / (float)(labelWidth * 16),
-                             (float)(selRow + TITLE_LABEL_ROW_TEXELS) / (float)(labelHeight * 16), TITLE_COLOR_NEUTRAL);
+                             (float)selRow / (float)(height * 16),
+                             (float)TITLE_LABEL_RIGHT_TEXEL / (float)(width * 16),
+                             (float)(selRow + TITLE_LABEL_ROW_TEXELS) / (float)(height * 16), TITLE_COLOR_NEUTRAL);
             }
         }
     }
@@ -470,13 +481,13 @@ int x1_Title(void) {
     ZrImage *background;
     ZrImage *dot;
     ZrImage *labels;
+    ZrImage *optionsLabel;
     int labelWidth;
     int labelHeight;
     int frameTimer;
     int preroll;
     int flag;
     int fade;
-    int x1_cursor;
     int timedOut;
     int i;
     int r;
@@ -508,14 +519,10 @@ int x1_Title(void) {
         flag = TITLE_CHOICE_CONTINUE;
     else
         flag = TITLE_CHOICE_NEW_GAME;
-    switch (x1_xglHddMount()) {
-    case 0: x1_cursor = 0; break;
-    case -2: x1_cursor = 2; break;
-    case -3: x1_cursor = 3; break;
-    case -4: x1_cursor = 4; break;
-    case -5:
-    case 1: x1_cursor = 1; break;
-    default: x1_cursor = TITLE_HDD_UNAVAILABLE; break;
+    /* PORT: back from the options screen, the options entry stays chosen. */
+    if (sReturnToOptions) {
+        sReturnToOptions = 0;
+        flag = TITLE_CHOICE_OPTIONS;
     }
 
     /*
@@ -529,6 +536,16 @@ int x1_Title(void) {
     labels = x1_texture_set_image(objects, TITLE_LABEL_BASE_BLOCK, TITLE_LABEL_BUFFER_WIDTH, X1_TEXTURE_FORMAT_32,
                                   &labelWidth, &labelHeight);
     background = load_background();
+    optionsLabel = x1_picture_image(sOptionsLabelGrey, TITLE_LABEL_WIDTH, TITLE_LABEL_HEIGHT);
+    if (optionsLabel != 0) {
+        /* Grey levels to opaque pixels, red in the low byte, alpha on the original scale. */
+        for (i = 0; i < TITLE_LABEL_WIDTH * TITLE_LABEL_HEIGHT; i++) {
+            u32 grey = sOptionsLabelGrey[i];
+
+            sOptionsLabelPixels[i] = 0x80000000u | grey << 16 | grey << 8 | grey;
+        }
+        zr_image_update(optionsLabel, sOptionsLabelPixels);
+    }
     dot = x1_picture_image(sDotPixels, TITLE_DOT_SIZE, TITLE_DOT_SIZE);
     if (dot != 0)
         zr_image_update(dot, sDotPixels);
@@ -575,29 +592,21 @@ int x1_Title(void) {
                 decide = 0 == preroll;
             }
             if (decide && fade == 0 && (pad->pressed & (PAD_START | PAD_CIRCLE))) {
-                if (flag == TITLE_CHOICE_HDD_INSTALL && x1_cursor < 0) {
-                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
-                } else {
-                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
-                    copyframe();
-                    x1_xglSleep();
-                    break;
-                }
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+                copyframe();
+                x1_xglSleep();
+                break;
             }
 
             repeat = pad->direction_repeated;
-            maxFlag = x1_cursor < 0 ? 1 : 2;
+            maxFlag = TITLE_CHOICE_COUNT - 1;
             step = 0;
             if (repeat & PAD_UP)
                 step = 0 < flag ? -1 : 0;
             if (repeat & PAD_DOWN)
                 step = maxFlag > flag ? 1 : step;
             if (0 != step) {
-                while (0 != step) {
-                    flag += step;
-                    if (flag != TITLE_CHOICE_HDD_INSTALL || x1_cursor != TITLE_HDD_UNAVAILABLE)
-                        break;
-                }
+                flag += step;
                 x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 if (preroll < TITLE_PREROLL_FRAMES)
                     preroll = TITLE_PREROLL_FRAMES;
@@ -612,7 +621,7 @@ int x1_Title(void) {
                 title_move();
             }
 
-            title_draw(background, dot, labels, labelWidth, labelHeight, flag, x1_cursor,
+            title_draw(background, dot, labels, optionsLabel, labelWidth, labelHeight, flag,
                        x1_StepBetween(fadeFrom, fade, stepFrame.reached), stepFrame.reached);
             x1_StepFrameEnd(&stepFrame);
         }
@@ -621,6 +630,7 @@ int x1_Title(void) {
     /* The title's pictures are not drawn again: the last frame stays in the game target. */
     x1_picture_release(&sTitlePictureKey);
     x1_picture_release(sDotPixels);
+    x1_picture_release(sOptionsLabelGrey);
     x1_texture_set_close(objects);
     if (timedOut)
         return X1_TITLE_SELECT_LOGO;
@@ -640,15 +650,13 @@ int x1_Title(void) {
             return X1_TITLE_SELECT_GAME;
         }
         return X1_TITLE_SELECT_NONE;
-    case TITLE_CHOICE_HDD_INSTALL:
-        /* The original ran the hard disk install screen here when the disk state was known.
-         * The port has no such disk, so the entry is never shown and nothing starts. */
-        return X1_TITLE_SELECT_NONE;
-    case 3:
+    case TITLE_CHOICE_OPTIONS:
+        /* The game's options screen, with the state of a new game behind it as the load screen
+         * has. The title comes back after it. */
         x1_TitleGameInit();
-        x1_GameLoopState.current_event_id = 0;
-        x1_GameLoopState.kindDetail = 0;
-        return X1_TITLE_SELECT_GAME;
+        x1_MenuSystemTitle();
+        sReturnToOptions = 1;
+        return X1_TITLE_SELECT_NONE;
     default: return X1_TITLE_SELECT_NONE;
     }
 }

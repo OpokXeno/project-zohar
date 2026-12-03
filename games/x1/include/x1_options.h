@@ -39,6 +39,30 @@ int x1_option(X1Option option);
 /* The option's settings key, null for an option that does not exist. */
 const char *x1_option_key(X1Option option);
 
+/* The options of the game's own options screen (src/main/menu_system.c), which the original kept
+ * in each save. Here they are settings of the program (game.x1.system.*) that hold for every save:
+ * the game writes them into its save data when a game starts or is loaded and at each scene, and
+ * what a save brought is not used. The values are those the player sees, not the bytes of the
+ * save data. */
+typedef struct X1SystemOptions {
+    int stereo;        /* sound output: 1 stereo, 0 mono */
+    int cursor_memory; /* the menus keep their cursors */
+    int vibration;
+    int radar;    /* the radar is shown in the field */
+    int screen_x; /* the screen position of the monitor settings, in the original's steps */
+    int screen_y;
+} X1SystemOptions;
+
+/* The present values: those the game set last, or the settings when it set none since the last
+ * main turn. The original's defaults when no registry was given. */
+void x1_system_options_get(X1SystemOptions *values);
+/* Keeps the values the player chose in the game's options screen for the next main turn. From
+ * the game's threads. */
+void x1_system_options_set(const X1SystemOptions *values);
+/* Writes the values kept by x1_system_options_set into the settings. On the main thread, while
+ * the game's threads wait. */
+void x1_system_options_main_turn(void);
+
 #ifdef __cplusplus
 }
 #endif

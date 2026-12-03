@@ -21,7 +21,89 @@ static const X1OptionSpec specs[X1_OPTION_COUNT] = {
 
 static ZcfgOption *options[X1_OPTION_COUNT];
 
+/* The options of the game's options screen, in the order of X1SystemOptions. */
+enum { SYSTEM_STEREO, SYSTEM_CURSOR_MEMORY, SYSTEM_VIBRATION, SYSTEM_RADAR, SYSTEM_SCREEN_X, SYSTEM_SCREEN_Y, SYSTEM_COUNT };
+
+/* The original's limit of the monitor settings, in steps each way. */
+#define SYSTEM_SCREEN_LIMIT 20
+
+static const char *const sound_names[] = {"mono", "stereo"};
+static ZcfgOption *system_options[SYSTEM_COUNT];
+static const X1SystemOptions system_defaults = {1, 1, 1, 1, 0, 0};
+/* What the game set since the last main turn. The game's threads and the main turn never run at
+ * the same time. */
+static X1SystemOptions system_pending;
+static int system_pending_set;
+
+static void register_system_options(ZcfgRegistry *registry) {
+    ZcfgMeta meta = {NULL, ZCFG_APPLY_NEXT_SCENE};
+
+    system_pending_set = 0;
+    if (registry == NULL) {
+        for (int i = 0; i < SYSTEM_COUNT; i++)
+            system_options[i] = NULL;
+        return;
+    }
+    system_options[SYSTEM_STEREO] =
+        zcfg_register_enum(registry, "game.x1.system.sound", system_defaults.stereo, sound_names, 2, &meta);
+    system_options[SYSTEM_CURSOR_MEMORY] =
+        zcfg_register_bool(registry, "game.x1.system.cursor_memory", system_defaults.cursor_memory != 0, &meta);
+    system_options[SYSTEM_VIBRATION] =
+        zcfg_register_bool(registry, "game.x1.system.vibration", system_defaults.vibration != 0, &meta);
+    system_options[SYSTEM_RADAR] =
+        zcfg_register_bool(registry, "game.x1.system.radar", system_defaults.radar != 0, &meta);
+    system_options[SYSTEM_SCREEN_X] = zcfg_register_int(registry, "game.x1.system.screen_x", system_defaults.screen_x,
+                                                        -SYSTEM_SCREEN_LIMIT, SYSTEM_SCREEN_LIMIT, &meta);
+    system_options[SYSTEM_SCREEN_Y] = zcfg_register_int(registry, "game.x1.system.screen_y", system_defaults.screen_y,
+                                                        -SYSTEM_SCREEN_LIMIT, SYSTEM_SCREEN_LIMIT, &meta);
+}
+
+void x1_system_options_get(X1SystemOptions *values) {
+    if (system_pending_set) {
+        *values = system_pending;
+        return;
+    }
+    *values = system_defaults;
+    if (system_options[SYSTEM_STEREO] == NULL)
+        return;
+    values->stereo = zcfg_get_int(system_options[SYSTEM_STEREO]);
+    values->cursor_memory = zcfg_get_bool(system_options[SYSTEM_CURSOR_MEMORY]) ? 1 : 0;
+    values->vibration = zcfg_get_bool(system_options[SYSTEM_VIBRATION]) ? 1 : 0;
+    values->radar = zcfg_get_bool(system_options[SYSTEM_RADAR]) ? 1 : 0;
+    values->screen_x = zcfg_get_int(system_options[SYSTEM_SCREEN_X]);
+    values->screen_y = zcfg_get_int(system_options[SYSTEM_SCREEN_Y]);
+}
+
+void x1_system_options_set(const X1SystemOptions *values) {
+    system_pending = *values;
+    system_pending_set = 1;
+}
+
+void x1_system_options_main_turn(void) {
+    const X1SystemOptions *v = &system_pending;
+
+    if (!system_pending_set)
+        return;
+    system_pending_set = 0;
+    if (system_options[SYSTEM_STEREO] == NULL)
+        return;
+    /* Only a value that changes is set, so that the settings file is written only for a change. */
+    if (zcfg_get_int(system_options[SYSTEM_STEREO]) != v->stereo)
+        zcfg_set_int(system_options[SYSTEM_STEREO], v->stereo);
+    if (zcfg_get_bool(system_options[SYSTEM_CURSOR_MEMORY]) != (v->cursor_memory != 0))
+        zcfg_set_bool(system_options[SYSTEM_CURSOR_MEMORY], v->cursor_memory != 0);
+    if (zcfg_get_bool(system_options[SYSTEM_VIBRATION]) != (v->vibration != 0))
+        zcfg_set_bool(system_options[SYSTEM_VIBRATION], v->vibration != 0);
+    if (zcfg_get_bool(system_options[SYSTEM_RADAR]) != (v->radar != 0))
+        zcfg_set_bool(system_options[SYSTEM_RADAR], v->radar != 0);
+    if (zcfg_get_int(system_options[SYSTEM_SCREEN_X]) != v->screen_x)
+        zcfg_set_int(system_options[SYSTEM_SCREEN_X], v->screen_x);
+    if (zcfg_get_int(system_options[SYSTEM_SCREEN_Y]) != v->screen_y)
+        zcfg_set_int(system_options[SYSTEM_SCREEN_Y], v->screen_y);
+}
+
 void x1_options_register(ZcfgRegistry *registry) {
+    register_system_options(registry);
     for (int i = 0; i < X1_OPTION_COUNT; i++) {
         const X1OptionSpec *spec = &specs[i];
         ZcfgMeta meta = {spec->description_key, spec->apply};

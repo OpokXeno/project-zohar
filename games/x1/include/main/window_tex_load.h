@@ -73,6 +73,8 @@ void x1_MenuFontLoad(int original_font, int asynchronous);
 void x1_MenuCfTaikiPush(void);
 void x1_MenuCfTaikiPop(void);
 void x1_MenuBgTaskMain(void);
+int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
+void x1_MenuBibrationInit(void);
 
 /*
  * MenuWork, the menu state block window_tex_load.c defines and menu_tec.c

@@ -51,6 +51,8 @@ void x1_session_main_turn(void *user) {
     /* Every thread of the game waits for this turn to end: the debug actions that touch no
      * game record run here. */
     zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);
+    /* The options the player chose in the game's options screen become settings. */
+    x1_system_options_main_turn();
     /* Whether the pick tool wants the owners of the next frames' draws. */
     x1_debug_pick_turn();
 }

@@ -18,7 +18,9 @@
 #include "main/xgl_sound.h"
 #include "main/xgl_pad.h"
 #include "menu_1.h"
+#include "main/file.h"
 #include "x1_frame.h"
+#include "x1_options.h"
 #include "x1_text.h"
 
 /* Rows of the system-options list; also the index into MenuWork.options. */
@@ -63,6 +65,7 @@ enum { MENU_SYSTEM_BLOCK_INIT = 0, MENU_SYSTEM_BLOCK_RUN = 2 };
 #define MENU_SYSTEM_DISABLED_GRAY 64 /* dimmed HDD row without a mounted HDD */
 #define MENU_SYSTEM_VIBRATION_TEST_STRENGTH 128
 #define MENU_SYSTEM_VIBRATION_TEST_DURATION 32
+#define MENU_SYSTEM_TEX_ASYNC 0x10000 /* WindowTexLoad request: load asynchronously */
 
 /* These names are entries of the contiguous options array. */
 #define soundOutput options[MENU_SYSTEM_OPTION_SOUND_OUTPUT]
@@ -179,6 +182,10 @@ extern char x1_systemText[];
 extern char x1_messageDelayFormat[];
 extern void x1_subMenuSystemInit(unsigned char *workEnd);
 extern void x1_subMenuSystemMain(void);
+static void menuSystemOptionsStore(void);
+
+/* PORT: the screen runs from the title (x1_MenuSystemTitle), without the main menu. */
+static int menuSystemFromTitle;
 extern void x1_MenuBibrationSet(unsigned char pad, unsigned char mode, unsigned char strength, unsigned char duration);
 
 extern void x1_MenuSystemMenuMain(void);
@@ -548,6 +555,51 @@ void x1_MenuSystemInitSet(void) {
         x1_xglHddActivate(1);
         x1_MenuWork.hddActive = x1_SaveData[SAVE_DATA_HDD];
     }
+    menuSystemOptionsStore();
+}
+
+/*
+ * PORT: the options of this screen are settings of the program for every save (x1_options.h),
+ * not values of the save. Writes them into the save data where the game reads them and applies
+ * them to the sound, the pads, the radar and the display, as the original did with the values
+ * of a loaded save (GamePopSaveDataUser).
+ */
+void x1_MenuSystemOptionsApply(void) {
+    X1SystemOptions values;
+    short screen;
+    int vibration;
+
+    x1_system_options_get(&values);
+    x1_SaveData[SAVE_DATA_SOUND_OUTPUT] = values.stereo ? 1 : 0;
+    x1_SsdSetOutputMode(x1_SaveData[SAVE_DATA_SOUND_OUTPUT]);
+    /* The save keeps 0 for the cursors kept and 0 for the vibration on. */
+    x1_SaveData[SAVE_DATA_CURSOR_MEMORY] = values.cursor_memory ? 0 : 1;
+    vibration = values.vibration ? 0 : 1;
+    x1_SaveData[SAVE_DATA_VIBRATION] = vibration;
+    x1_PadData[0].actuator_pending = vibration;
+    x1_PadData[1].actuator_pending = vibration;
+    x1_PartyRadarDispSet(values.radar ? 1 : 0);
+    screen = (short)values.screen_x;
+    memcpy(&x1_SaveData[X1_SAVE_DISPLAY_X], &screen, sizeof(screen));
+    screen = (short)values.screen_y;
+    memcpy(&x1_SaveData[X1_SAVE_DISPLAY_Y], &screen, sizeof(screen));
+    x1_tyaDisplaySetting(TYA_DISPLAY_APPLY);
+}
+
+/* PORT: keeps the values the player chose on this screen as the program's settings. */
+static void menuSystemOptionsStore(void) {
+    X1SystemOptions values;
+    short screen;
+
+    values.stereo = x1_SaveData[SAVE_DATA_SOUND_OUTPUT] != 0;
+    values.cursor_memory = x1_SaveData[SAVE_DATA_CURSOR_MEMORY] == 0;
+    values.vibration = x1_SaveData[SAVE_DATA_VIBRATION] == 0;
+    values.radar = x1_PartyDataGet()->radar_disp != 0;
+    memcpy(&screen, &x1_SaveData[X1_SAVE_DISPLAY_X], sizeof(screen));
+    values.screen_x = screen;
+    memcpy(&screen, &x1_SaveData[X1_SAVE_DISPLAY_Y], sizeof(screen));
+    values.screen_y = screen;
+    x1_system_options_set(&values);
 }
 
 /*
@@ -587,9 +639,12 @@ void x1_subMenuSystemMain(void) {
                     __builtin_memcpy(optionStates, x1_optionStateTable, sizeof(optionStates));
                     if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_MONITOR) {
                         x1_xglSoundEffectNormalID(SE_DECIDE, 0);
-                        x1_MenuModelMemorySet(0);
+                        /* PORT: the title has no menu models whose memory the test picture takes. */
+                        if (!menuSystemFromTitle)
+                            x1_MenuModelMemorySet(0);
                         x1_xglSleep();
                         x1_tyaDisplaySetting(TYA_DISPLAY_ADJUST);
+                        menuSystemOptionsStore();
                     } else if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_HDD && x1_MenuWork.hddMounted == 0) {
                         x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                     } else if (optionStates[x1_MenuWork.messageIndex] != 0) {
@@ -618,6 +673,7 @@ void x1_subMenuSystemMain(void) {
                     x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
                     x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                     x1_MenuWork.soundOutput = x1_SaveData[SAVE_DATA_SOUND_OUTPUT] ^ 1;
+                    menuSystemOptionsStore();
                     x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 }
                 if (x1_PadData[0].pressed & PAD_CROSS) {
@@ -640,6 +696,7 @@ void x1_subMenuSystemMain(void) {
                     x1_PartyRadarDispSet(displayModes[x1_MenuWork.choiceIndex]);
                     party = x1_PartyDataGet();
                     x1_MenuWork.displayMode = party->radar_disp ^ 1;
+                    menuSystemOptionsStore();
                     x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
                     x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                     x1_xglSoundEffectNormalID(SE_DECIDE, 0);
@@ -664,6 +721,7 @@ void x1_subMenuSystemMain(void) {
                     x1_SaveData[SAVE_DATA_VIBRATION] = vibrationModes[x1_MenuWork.choiceIndex];
                     x1_PadData[1].actuator_pending = vibrationModes[x1_MenuWork.choiceIndex];
                     x1_MenuWork.radarMode = vibrationModes[x1_MenuWork.choiceIndex];
+                    menuSystemOptionsStore();
                     if (vibrationModes[x1_MenuWork.choiceIndex] == 0)
                         x1_MenuBibrationSet(0, 1, MENU_SYSTEM_VIBRATION_TEST_STRENGTH, MENU_SYSTEM_VIBRATION_TEST_DURATION);
                     x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
@@ -688,6 +746,7 @@ void x1_subMenuSystemMain(void) {
                     __builtin_memcpy(padModes, x1_padModeTable, sizeof(padModes));
                     x1_SaveData[SAVE_DATA_CURSOR_MEMORY] = padModes[x1_MenuWork.choiceIndex];
                     x1_MenuWork.padMode = padModes[x1_MenuWork.choiceIndex];
+                    menuSystemOptionsStore();
                     x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
                     x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                     x1_xglSoundEffectNormalID(SE_DECIDE, 0);
@@ -779,6 +838,9 @@ void x1_subMenuSystemInit(unsigned char *workEnd) {
     x1_MenuSystemMenu = (MenuSystemMenuBlock *)x1_cursor;
     x1_cursor += sizeof(*x1_MenuSystemMenu);
     x1_MenuSystemMenu->state = MENU_SYSTEM_BLOCK_INIT;
+    /* PORT: the screen shows the program's settings, which a change of the settings page may have
+     * made other than those in the save data. */
+    x1_MenuSystemOptionsApply();
     x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
     x1_MenuWork.flags = 0;
     x1_MenuWork.soundOutput = x1_SaveData[SAVE_DATA_SOUND_OUTPUT] ^ 1;
@@ -833,17 +895,73 @@ void x1_MenuSystem(void) {
     }
 }
 
-void x1_MenuSystem2Init(void) {
-    x1_endPrintInit();
-    x1_subMenuSystemInit(x1_MainMenuWorkEnd);
-}
+/*
+ * PORT: runs the options screen from the title until it closes. The original had the screen
+ * only in the main menu, and kept, unused, a way to run it for a caller that polls it
+ * (MenuSystem2Init and MenuSystem2), which this replaces. The title's picture stays behind the
+ * screen as the load and save screen shows it there (MenuFileMain): the screen takes the menu
+ * background, the menu font and the window sheets, and gives them back when it closes.
+ */
+void x1_MenuSystemTitle(void) {
+    X1StepPass pass = X1_STEP_PASS_INIT;
+    unsigned char *workEnd;
 
-/* Runs one frame of the options screen for a caller that polls it; returns
- * nonzero while the screen is open. */
-int x1_MenuSystem2(void) {
-    x1_subMenuSystemMain();
-    x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
-    return x1_MenuWork.state != MENU_SYSTEM_STATE_DONE;
+    x1_xglSleep();
+    x1_endPrintInit();
+    x1_MenuCfTaikiPush();
+    x1_endBackTexDraw((unsigned char *)-1);
+    x1_xglSleep();
+    memset(&x1_MenuWork, 0, 0x80);
+    workEnd = x1_MenuBgTaskInit(x1_MenuWorkEndGet(), 1);
+    x1_MenuLoadInit();
+    x1_MenuBibrationInit();
+    x1_MenuFontLoad(1, 1);
+    x1_WindowTexLoad(0, MENU_SYSTEM_TEX_ASYNC | 1);
+    x1_WindowTexLoad(0, MENU_SYSTEM_TEX_ASYNC | 2);
+    /* One pass per logic frame while the reads end, the background running. */
+    for (;;) {
+        int run = x1_StepPassBegin(&pass);
+
+        x1_StepPassDrawable(&pass, 1);
+        if (!run && !x1_StepDrawRun) {
+            x1_StepPassEnd(&pass);
+            continue;
+        }
+        if (run && x1_MenuLoadSync() == 0)
+            break;
+        x1_MenuBgTaskMain();
+        x1_StepPassEnd(&pass);
+    }
+    x1_StepPassLeave(&pass);
+    pass = (X1StepPass)X1_STEP_PASS_INIT;
+
+    menuSystemFromTitle = 1;
+    x1_subMenuSystemInit(workEnd);
+    x1_MenuWork.menuState = MENU_SYSTEM_TASK_RUN;
+    /* One pass per logic frame, run at once for a press (main/step_loop.h). The frames between
+     * passes draw the screen as the last pass left it. */
+    for (;;) {
+        int run = x1_StepPassBegin(&pass);
+
+        x1_StepPassDrawable(&pass, x1_MenuSystemDrawable());
+        if (!run && !x1_StepDrawRun) {
+            x1_StepPassEnd(&pass);
+            continue;
+        }
+        if (run && x1_MenuWork.state == MENU_SYSTEM_STATE_DONE)
+            break;
+        x1_subMenuSystemMain();
+        x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+        x1_MenuBgTaskMain();
+        x1_StepPassEnd(&pass);
+    }
+    x1_StepPassLeave(&pass);
+    menuSystemFromTitle = 0;
+    x1_MenuWork.menuState = MENU_SYSTEM_TASK_INIT;
+    x1_MenuBgTaskBreak();
+    x1_MenuCfTaikiPop();
+    x1_MenuFontLoad(0, 0);
+    x1_WindowTexLoad(0, 0);
 }
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data

@@ -1,6 +1,7 @@
 #include "common.h"
 #include "shared.h"
 #include "main/party.h"
+#include "main/menu_system.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_hdd.h"
 #include "main/xgl_pad.h"
@@ -95,16 +96,14 @@ void x1_PartyDataInit(void) {
         *next_level_points++ = ((unsigned short *)(skill_data + SKILL_NEXT_LEVEL_TABLE))[1];
     }
 
-    x1_SsdSetOutputMode(1);
-    x1_SaveData[X1_SAVE_OPTION_SOUND] = 1;
     if (x1_xglHddMount() == 1) {
         x1_xglHddActivate(1);
         x1_SaveData[X1_SAVE_OPTION_HDD] = 0;
     }
-    /* The vibration of both pads is off, as MenuSystemInitSet() sets it. */
-    x1_PadData[0].actuator_pending = 0;
-    x1_PadData[1].actuator_pending = 0;
-    x1_PartyRadarDispSet(1);
+    /* PORT: the original set the options screen's defaults here (stereo sound, the pads' value 0
+     * and the radar shown, as MenuSystemInitSet() sets them). They are settings of the program
+     * now, which a new game takes. */
+    x1_MenuSystemOptionsApply();
 
     /* The same member PartyDataInit2() clears. */
     party_state->leader_battle_id = 1;

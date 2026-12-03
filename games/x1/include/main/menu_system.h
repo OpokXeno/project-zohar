@@ -15,4 +15,10 @@ enum {
 /* Functions and data used by other translation units. */
 extern XglClock x1__CountTime;
 
+/* PORT: writes the program's settings of the options screen (x1_options.h) into the save data
+ * and applies them. */
+void x1_MenuSystemOptionsApply(void);
+/* PORT: runs the options screen from the title until the player closes it. */
+void x1_MenuSystemTitle(void);
+
 #endif /* INCLUDE_MAIN_MENU_SYSTEM_H */
