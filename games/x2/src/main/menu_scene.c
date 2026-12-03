@@ -4961,6 +4961,7 @@ static void menuConfigTitleDraw(void) {
 void x2_menuConfigTitleRun(void) {
     int countdown;
     unsigned char *text;
+    signed char vsyncInterval;
 
     x2_gameWork.control |= 0x04000000;
     x2_ClearEnv.value.color_r = 0;
@@ -4976,7 +4977,10 @@ void x2_menuConfigTitleRun(void) {
     x2_xglCdWaitIdle();
     x2_fontObjLoadTexture(2);
     x2_bgLayerCameraSetup();
-    x2_pxyTickScaleDoubleOverride(1);
+    /* The page runs as it does in the menu: a logic frame of two fields, not the 60 Hz mode of the setup screen
+     * (configScreenRun) that this start is modelled on. The title's own rate comes back after it. */
+    vsyncInterval = x2_xglRenderVSyncInterval;
+    x2_xglRenderVSyncInterval = 2;
     while (x2_xglCdServiceIfPending() != 0) {
         x2_pxyRequestOverlayPass();
         x2_XenoActorSetFlagAll(2);
@@ -5071,7 +5075,7 @@ void x2_menuConfigTitleRun(void) {
     }
     x2_gameWork.control &= 0xFBFFFFFF;
     x2_xglPadSetRepeat(0, PAD_L1 | PAD_R1 | PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT, 8, 1);
-    x2_pxyTickScaleDoubleOverride(0);
+    x2_xglRenderVSyncInterval = vsyncInterval;
 }
 
 extern unsigned char x2_menuParagraphBreakText[];
