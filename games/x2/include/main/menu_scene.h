@@ -10,6 +10,8 @@ extern signed char x2_menuConfigButtonIndexTable[];
 
 void x2_menuSceneReset(void);
 int x2_menuSceneRunLoop(void);
+/* PORT: the main menu's options page opened from the title, until cross closes it. */
+void x2_menuConfigTitleRun(void);
 void x2_menuSceneRunKeyCheck(void);
 int x2_menuSceneRunSplit(void);
 void x2_menuSkillModelReset(void);

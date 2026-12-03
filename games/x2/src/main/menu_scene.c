@@ -45,6 +45,13 @@
 #include "x2_text.h"
 #include "x2_frame.h"
 #include "x2_autosave.h"
+#include "main/res_get_path.h"
+#include "x2_module.h"
+#include "zohar/zgame.h"
+#include "zohar/zsettings_page.h"
+
+#include <stdio.h>
+#include <string.h>
 
 #include <math.h>
 
@@ -98,6 +105,52 @@ static u8 menuTutorialSavedCells[32];
 static ControlSlot menuSlots[11];
 static void *menuUmnImageBuffers[8];
 static FontTrack itemListRowTracks[4];
+
+/*
+ * PORT: the tabs of the options page (zohar/zsettings_page.h): the game's own options, then the program's settings by
+ * category. L1 and R1 change the tab, which the bar of the page's labels names as the main menu's pages with several
+ * parts do. A program tab lists its settings by pages of the same window as the game's options, with the list
+ * windows' page marks. Left and right change a value, circle switches a setting on or off or opens a Selection window
+ * of its choices. R2 turns the pages of a long help. All of this changes in the slot's step: the draws only read it.
+ */
+#define MENU_CONFIG_TAB_OPTIONS 64
+#define MENU_CONFIG_TAB_ROWS 10
+#define MENU_CONFIG_CHOICES 64
+#define MENU_CONFIG_CHOICE_ROWS 8
+#define MENU_CONFIG_TEXT 96
+#define MENU_CONFIG_HELP 1536
+#define MENU_CONFIG_HELP_LINES 2
+#define MENU_CONFIG_HELP_WIDTH 464
+static int menuConfigTab;
+static ZcfgOption *menuConfigTabOptions[MENU_CONFIG_TAB_OPTIONS];
+static int menuConfigTabCount;
+static int menuConfigTabCursor;
+static char menuConfigTabLabel[MENU_CONFIG_TAB_OPTIONS][MENU_CONFIG_TEXT];
+static char menuConfigTabValue[MENU_CONFIG_TAB_OPTIONS][MENU_CONFIG_TEXT];
+/* Where the values of the tab start, from the left end of its labels: after the longest label, at the game's own
+ * column at least. */
+static int menuConfigTabValueX;
+static int menuConfigChoiceOpen;
+static int menuConfigChoiceCount;
+static int menuConfigChoiceCursor;
+static int menuConfigChoiceValues[MENU_CONFIG_CHOICES];
+static char menuConfigChoiceText[MENU_CONFIG_CHOICES][MENU_CONFIG_TEXT];
+/* The Selection window's width, from its longest choice. */
+static int menuConfigChoiceWidth;
+/* The help of the row in lines, its page shown and two buffers of a page: the help bar takes a new text when its
+ * pointer changes. */
+static char menuConfigHelp[MENU_CONFIG_HELP];
+static int menuConfigHelpPage;
+static int menuConfigHelpPages;
+static unsigned char menuConfigHelpShown[2][MENU_CONFIG_HELP];
+static int menuConfigHelpBuffer;
+/* The options page opened from the title (x2_menuConfigTitleRun), and its end. */
+static int menuConfigFromTitle;
+static int menuConfigTitleDone;
+static void menuConfigTabsDraw(int originY);
+static void menuConfigDrawTab(int x, int y);
+static void menuConfigHelpMarkDraw(void);
+static unsigned char *menuConfigMessageText(void);
 
 /* Initialized small data of this TU's functions (0x0069D4C8..0x0069D514, .sdata). Values from the original bytes, types
  * from the existing extern declarations. */
@@ -735,13 +788,7 @@ void x2_menuMessageTextUpdate(void) {
                 }
             }
             break;
-        case 9:
-            if (x2_menuConfigRowKindTable[menuConfigCursor[0].cursor] == 7 && x2_SaveData.dolby_digital != 0) {
-                nextText = x2_menuMainTxdEntry(391);
-            } else {
-                nextText = x2_menuMainTxdEntry(x2_menuConfigRowKindTable[menuConfigCursor[0].cursor] + 378);
-            }
-            break;
+        case 9: nextText = menuConfigMessageText(); break;
         case 7: nextText = x2_menuMainTxdEntry(403); break;
         case 4: nextText = x2_menuMainTxdEntry(413); break;
         }
@@ -1916,6 +1963,11 @@ void x2_menuDrawMainCards(ControlSlot *slot) {
     x2_frame_anchor_set(ZR_ANCHOR_SPAN);
     x2_menuDrawScrollFrame(x2_menuTutorialPanelFlag * 3 + 4);
     x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
+    if (x2_menuCurrentSlot == 9) {
+        /* PORT: the options page names its tabs in the bar of the page's labels, in place of the row of the Options
+         * card, as the pages of several parts do. */
+        menuConfigTabsDraw(originY);
+    }
     if (x2_menuCurrentSlot != 0 && x2_menuCurrentSlot != 9) {
         if (x2_menuCurrentSlot != 10) {
             x2_frame_anchor_set(ZR_ANCHOR_SPAN);
@@ -2003,7 +2055,7 @@ void x2_menuDrawMainCards(ControlSlot *slot) {
         }
     }
 
-    if (x2_menuCurrentSlot == 0 || x2_menuCurrentSlot == 9 || x2_menuCurrentSlot == 10) {
+    if (x2_menuCurrentSlot == 0 || x2_menuCurrentSlot == 10) {
         centerX = x2_menuCardAvailabilityBits >> 4;
         if (centerX == 0) {
             centerX = 1;
@@ -2034,6 +2086,9 @@ void x2_menuDrawMainCards(ControlSlot *slot) {
     x2_frame_anchor_set(ZR_ANCHOR_LEFT);
     x2_msgRangeDrawRevealed(menuMessageRangeState, 24, (x2_menuTutorialPanelFlag != 0) ? 348 : 392);
     x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
+    if (x2_menuCurrentSlot == 9) {
+        menuConfigHelpMarkDraw();
+    }
     if ((x2_menuTutorialHintFlags & 2) != 0) {
         x2_menuDrawKindIcon(440, 368, 3);
         x2_menuDrawKindIcon(440, 388, 0);
@@ -2287,7 +2342,10 @@ void x2_menuDrawKeyItemDetail(ControlSlot *slot) {
 
 /* Draws the controller page for a slot whose state is 7, otherwise the general config page. */
 void x2_menuDrawConfigPage(ControlSlot *slot) {
-    if ((unsigned char)slot->state != 7) {
+    if ((unsigned char)slot->state != 7 && menuConfigTab != 0) {
+        /* PORT: a tab of the program's settings (menuConfigTab). */
+        menuConfigDrawTab(121, 100);
+    } else if ((unsigned char)slot->state != 7) {
         x2_menuDrawConfig(121, 100, slot->link, x2_menuConfigRowKindTable);
     } else {
         do {
@@ -4259,15 +4317,437 @@ int x2_menuKeyItemStep(ControlSlot *slot) {
 void x2_menuSkillModelTailLoad(void);
 
 /* One step of a ControlSlot in state 0, 4 or 7; returns 0 on every path. */
+/* PORT: the tabs of the options page (menuConfigTab above). */
+
+extern const unsigned char x2_msgStyleInit[];
+
+/* The program's settings the tabs show. */
+static ZcfgRegistry *menuConfigRegistry(void) {
+    const ZGameRunArgs *session = x2_session();
+
+    return session != 0 ? session->config : 0;
+}
+
+/* The width the help bar draws a character with (msgRangeDrawRevealed). */
+static int menuConfigGlyphWidth(unsigned char c) {
+    char measure[5] = {0x19, 0x03, 0, 0, 0};
+
+    if (c == ' ') {
+        return 8;
+    }
+    measure[2] = (char)c;
+    return (x2_xglFontGetStringWidth(measure) * 13 >> 4) + 1;
+}
+
+/* Puts newlines in text so that no line of the help bar passes width pixels: at the last space that fits, or inside a
+ * word longer than a line. */
+static void menuConfigWrap(char *text, int width) {
+    char *line = text;
+    char *space = 0;
+    int used = 0;
+    char *p;
+
+    for (p = text; *p != 0; p++) {
+        if (*p == '\n') {
+            line = p + 1;
+            space = 0;
+            used = 0;
+            continue;
+        }
+        if (*p == ' ') {
+            space = p;
+        }
+        used += menuConfigGlyphWidth((unsigned char)*p);
+        if (used > width && p > line) {
+            if (space != 0 && space > line) {
+                *space = '\n';
+                p = space;
+            } else {
+                /* A word longer than a line breaks before this character. */
+                memmove(p + 1, p, strlen(p) + 1);
+                if (strlen(text) >= MENU_CONFIG_HELP - 1) {
+                    text[MENU_CONFIG_HELP - 1] = 0;
+                }
+                *p = '\n';
+            }
+            line = p + 1;
+            space = 0;
+            used = 0;
+        }
+    }
+}
+
+/* The page of the help that the bar shows, in a buffer other than the one it shows now. */
+static void menuConfigHelpShow(void) {
+    const char *p = menuConfigHelp;
+    unsigned char *out;
+    int line = 0;
+    int first = menuConfigHelpPage * MENU_CONFIG_HELP_LINES;
+    int n = 0;
+
+    menuConfigHelpBuffer ^= 1;
+    out = menuConfigHelpShown[menuConfigHelpBuffer];
+    for (; *p != 0 && line < first + MENU_CONFIG_HELP_LINES; p++) {
+        if (*p == '\n') {
+            line++;
+            if (line > first && line < first + MENU_CONFIG_HELP_LINES) {
+                out[n++] = '\n';
+            }
+            continue;
+        }
+        if (line >= first && n < MENU_CONFIG_HELP - 1) {
+            out[n++] = (unsigned char)*p;
+        }
+    }
+    out[n] = 0;
+}
+
+/* The help of the row under the cursor, from its first page. */
+static void menuConfigHelpSet(void) {
+    const char *p;
+    int lines = 1;
+
+    menuConfigHelp[0] = 0;
+    if (menuConfigTabCount > 0) {
+        zsettings_page_help(menuConfigTabOptions[menuConfigTabCursor], menuConfigHelp, sizeof(menuConfigHelp) - 64);
+        menuConfigWrap(menuConfigHelp, MENU_CONFIG_HELP_WIDTH);
+    }
+    for (p = menuConfigHelp; *p != 0; p++) {
+        if (*p == '\n') {
+            lines++;
+        }
+    }
+    menuConfigHelpPages = (lines + MENU_CONFIG_HELP_LINES - 1) / MENU_CONFIG_HELP_LINES;
+    menuConfigHelpPage = 0;
+    menuConfigHelpShow();
+}
+
+/* The rows of the tab and their texts, as the settings hold them now with the changes not yet in them. */
+static void menuConfigTabRefresh(void) {
+    int i;
+
+    menuConfigTabCount =
+        zsettings_page_rows(menuConfigRegistry(), menuConfigTab, menuConfigTabOptions, MENU_CONFIG_TAB_OPTIONS);
+    if (menuConfigTabCursor >= menuConfigTabCount) {
+        menuConfigTabCursor = menuConfigTabCount > 0 ? menuConfigTabCount - 1 : 0;
+    }
+    menuConfigTabValueX = 0xA4;
+    for (i = 0; i < menuConfigTabCount; i++) {
+        const char *p;
+        int width = 0;
+
+        zsettings_page_label(menuConfigTabOptions[i], menuConfigTabLabel[i], MENU_CONFIG_TEXT);
+        zsettings_page_value(menuConfigTabOptions[i], menuConfigTabValue[i], MENU_CONFIG_TEXT);
+        for (p = menuConfigTabLabel[i]; *p != 0; p++) {
+            width += menuConfigGlyphWidth((unsigned char)*p);
+        }
+        if (width + 12 > menuConfigTabValueX) {
+            menuConfigTabValueX = width + 12;
+        }
+    }
+}
+
+/* The text of the help bar on the options page: the game's own for its options, the help page of a program tab. */
+static unsigned char *menuConfigMessageText(void) {
+    if (menuConfigTab != 0) {
+        return menuConfigHelpShown[menuConfigHelpBuffer];
+    }
+    if (x2_menuConfigRowKindTable[menuConfigCursor[0].cursor] == 7 && x2_SaveData.dolby_digital != 0) {
+        return x2_menuMainTxdEntry(391);
+    }
+    return x2_menuMainTxdEntry(x2_menuConfigRowKindTable[menuConfigCursor[0].cursor] + 378);
+}
+
+/* Opens the tab: the game's options for 0, with their cursor. */
+static void menuConfigTabOpen(int tab) {
+    menuConfigTab = tab;
+    menuConfigTabCursor = 0;
+    menuConfigChoiceOpen = 0;
+    if (tab == 0) {
+        x2_menuLinkSetCurrent(menuConfigCursor);
+        return;
+    }
+    x2_menuLinkSetCurrent(0);
+    menuConfigTabRefresh();
+    menuConfigHelpSet();
+}
+
+/* Opens the Selection window of the option under the cursor, at its present choice. */
+static void menuConfigChoiceOpenAt(ZcfgOption *option) {
+    int current = zsettings_page_current(option);
+    int i;
+
+    menuConfigChoiceCount = zsettings_page_choices(option, menuConfigChoiceValues, MENU_CONFIG_CHOICES);
+    menuConfigChoiceCursor = 0;
+    menuConfigChoiceWidth = 0x80;
+    for (i = 0; i < menuConfigChoiceCount; i++) {
+        const char *p;
+        int width = 0x2C;
+
+        zsettings_page_choice_text(option, menuConfigChoiceValues[i], menuConfigChoiceText[i], MENU_CONFIG_TEXT);
+        for (p = menuConfigChoiceText[i]; *p != 0; p++) {
+            width += menuConfigGlyphWidth((unsigned char)*p);
+        }
+        if (width > menuConfigChoiceWidth) {
+            menuConfigChoiceWidth = width;
+        }
+        if (menuConfigChoiceValues[i] == current) {
+            menuConfigChoiceCursor = i;
+        }
+    }
+    menuConfigChoiceOpen = 1;
+}
+
+/* Moves a cursor of count rows one step, around the ends. */
+static int menuConfigMove(int cursor, int count, int step) {
+    if (count <= 0) {
+        return 0;
+    }
+    return (cursor + step + count) % count;
+}
+
+/* One step of a program tab while the page runs. */
+static void menuConfigTabStep(void) {
+    unsigned int repeated = x2_PadData[0].directionRepeated;
+    ZcfgOption *option;
+    int step = 0;
+
+    if (menuConfigChoiceOpen) {
+        if (x2_padCrossPressedAlone()) {
+            x2_seVoiceStartDefault(MENU_SE_BACK);
+            menuConfigChoiceOpen = 0;
+            return;
+        }
+        if (x2_padCirclePressedAlone()) {
+            x2_seVoiceStartDefault(MENU_SE_CONFIRM);
+            zsettings_page_set(menuConfigTabOptions[menuConfigTabCursor], menuConfigChoiceValues[menuConfigChoiceCursor]);
+            menuConfigChoiceOpen = 0;
+            menuConfigTabRefresh();
+            menuConfigHelpSet();
+            return;
+        }
+        if ((repeated & PAD_UP) != 0) {
+            step = -1;
+        } else if ((repeated & PAD_DOWN) != 0) {
+            step = 1;
+        }
+        if (step != 0 && menuConfigChoiceCount > 1) {
+            x2_seVoiceStartDefault(MENU_SE_CURSOR);
+            menuConfigChoiceCursor = menuConfigMove(menuConfigChoiceCursor, menuConfigChoiceCount, step);
+        }
+        return;
+    }
+    if (menuConfigTabCount <= 0) {
+        return;
+    }
+    option = menuConfigTabOptions[menuConfigTabCursor];
+    if ((repeated & PAD_UP) != 0) {
+        step = -1;
+    } else if ((repeated & PAD_DOWN) != 0) {
+        step = 1;
+    }
+    if (step != 0) {
+        if (menuConfigTabCount > 1) {
+            x2_seVoiceStartDefault(MENU_SE_CURSOR);
+            menuConfigTabCursor = menuConfigMove(menuConfigTabCursor, menuConfigTabCount, step);
+            menuConfigHelpSet();
+        }
+        return;
+    }
+    if ((repeated & (PAD_LEFT | PAD_RIGHT)) != 0) {
+        if (zsettings_page_step(option, (repeated & PAD_LEFT) != 0 ? -1 : 1)) {
+            x2_seVoiceStartDefault(MENU_SE_CURSOR);
+            menuConfigTabRefresh();
+            menuConfigHelpSet();
+        }
+        return;
+    }
+    if (x2_padCirclePressedAlone()) {
+        if (zcfg_type(option) == ZCFG_BOOL) {
+            x2_seVoiceStartDefault(MENU_SE_CURSOR);
+            zsettings_page_step(option, 1);
+            menuConfigTabRefresh();
+            menuConfigHelpSet();
+        } else if (zsettings_page_choices(option, 0, 0) > 0) {
+            x2_seVoiceStartDefault(MENU_SE_CONFIRM);
+            menuConfigChoiceOpenAt(option);
+        }
+        return;
+    }
+    if ((x2_PadData[0].directionPressed & PAD_R2) != 0 && menuConfigHelpPages > 1) {
+        x2_seVoiceStartDefault(MENU_SE_CURSOR);
+        menuConfigHelpPage = (menuConfigHelpPage + 1) % menuConfigHelpPages;
+        menuConfigHelpShow();
+    }
+}
+
+/* The bar of the page's labels with the tabs' names, the open one larger between the moving arrows, as the main
+ * cards' draw names the parts of a page. */
+static void menuConfigTabsDraw(int originY) {
+    int i;
+    int centerX;
+    int width;
+    int scaled;
+    u8 *markup = x2_menuMainCardLabelMarkup;
+
+    x2_frame_anchor_set(ZR_ANCHOR_SPAN);
+    x2_menuDrawLabelBarFrame(originY + 57);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
+    x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_MENU_TEXT_INIT_MARKUP), 0);
+    for (i = 0; i < ZSETTINGS_PAGE_TAB_COUNT; i++) {
+        centerX = 612 * (i + 1) / (ZSETTINGS_PAGE_TAB_COUNT + 1) - 50;
+        strcpy(x2_menuMainCardLabelBuffer + 2, zsettings_page_tab_name(i));
+        width = x2_xglFontGetStringWidth(x2_menuMainCardLabelBuffer);
+        if (i == menuConfigTab) {
+            scaled = width * 13;
+            markup[1] = markup[2] = 0x0D;
+            markup[4] = 0x6D;
+            markup[5] = 0x72;
+            markup[6] = 0x7F;
+            markup[10] = 0x0B;
+            markup[11] = 0x20;
+            markup[12] = 0x54;
+            x2_textDrawSegment(0, 0, markup, 0);
+            x2_textDrawSegment(centerX - (scaled >> 5), originY + 61, x2_menuMainCardLabelBuffer, 0);
+            x2_menuDrawSelectArrows(centerX - (((scaled >> 4) + 16) >> 1), (scaled >> 4) + 16, originY);
+        } else {
+            scaled = width * 12;
+            markup[1] = markup[2] = 12;
+            markup[4] = 0x38;
+            markup[5] = 0x37;
+            markup[6] = 0x6A;
+            markup[10] = 0;
+            markup[11] = 1;
+            markup[12] = 0x4E;
+            x2_textDrawSegment(0, 0, markup, 0);
+            x2_textDrawSegment(centerX - (scaled >> 5), originY + 62, x2_menuMainCardLabelBuffer, 0);
+        }
+    }
+}
+
+/* A program tab in the options window: one panel over the place of the game's two, its settings by pages of the
+ * list with the page marks of the list windows, and the Selection window over the values when it is open. */
+static void menuConfigDrawTab(int x, int y) {
+    char title[48];
+    int first = menuConfigTabCursor / MENU_CONFIG_TAB_ROWS * MENU_CONFIG_TAB_ROWS;
+    int pages = (menuConfigTabCount + MENU_CONFIG_TAB_ROWS - 1) / MENU_CONFIG_TAB_ROWS;
+    int rowY;
+    int i;
+    int choiceRows = 0;
+    int choicePages = 0;
+    int windowY = 0;
+    int windowHeight = 0;
+
+    x2_panelDrawNineSlice(x2_menuPanelFrame, x - 0x28, y, 0x15E, 0x104);
+    snprintf(title, sizeof(title), "  %s", zsettings_page_tab_name(menuConfigTab));
+    x2_menuDrawTitledFrame(x - 0x24, y + 5, 0x156, 0xFA, title);
+    if (pages >= 2) {
+        x2_menuDrawPageCells(x - 0x18, y + 0xDF, first / MENU_CONFIG_TAB_ROWS, pages, 8);
+        x2_menuDrawCell(0x1C, x + 0xDA, y + 0xEA, 0x40);
+        x2_textDrawDigits(x + 0x106, y + 0xEA, first / MENU_CONFIG_TAB_ROWS + 1, 2);
+    }
+    /* The Selection window, below the row while it fits in the window of the page and above it otherwise. */
+    if (menuConfigChoiceOpen) {
+        choiceRows = menuConfigChoiceCount < MENU_CONFIG_CHOICE_ROWS ? menuConfigChoiceCount : MENU_CONFIG_CHOICE_ROWS;
+        choicePages = (menuConfigChoiceCount + MENU_CONFIG_CHOICE_ROWS - 1) / MENU_CONFIG_CHOICE_ROWS;
+        windowHeight = choiceRows * 0x14 + 0x1C + (choicePages >= 2 ? 0x14 : 0);
+        windowY = y + 0x16 + (menuConfigTabCursor - first) * 0x14 + 0x12;
+        if (windowY + windowHeight > y + 0x104) {
+            windowY = y + 0x16 + (menuConfigTabCursor - first) * 0x14 - 4 - windowHeight;
+        }
+        if (windowY < y) {
+            windowY = y;
+        }
+    }
+    x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
+    for (i = 0; i < MENU_CONFIG_TAB_ROWS && first + i < menuConfigTabCount; i++) {
+        int selected = first + i == menuConfigTabCursor;
+
+        rowY = y + 0x16 + i * 0x14;
+        /* The panels let the text through: the rows the Selection window covers are not drawn under it. */
+        if (menuConfigChoiceOpen && rowY + 0x10 > windowY && rowY < windowY + windowHeight) {
+            continue;
+        }
+        x2_textDrawSegment(x - 0x10, rowY, menuConfigTabLabel[first + i], selected);
+        if (!menuConfigChoiceOpen) {
+            x2_textDrawSegment(x - 0x10 + menuConfigTabValueX, rowY, menuConfigTabValue[first + i], selected);
+        }
+    }
+    if (!menuConfigChoiceOpen) {
+        if (menuConfigTabCount > 0) {
+            x2_menuPlaceCursor(x - 0x22, y + 0x16 + (menuConfigTabCursor - first) * 0x14, 0x152, 1);
+            x2_menuDrawCursor();
+        }
+        return;
+    }
+    {
+        int choiceFirst = menuConfigChoiceCursor / MENU_CONFIG_CHOICE_ROWS * MENU_CONFIG_CHOICE_ROWS;
+        /* Over the values, inside the page's window while it fits. */
+        int windowX = x + 0x74;
+
+        if (windowX + menuConfigChoiceWidth > x - 0x28 + 0x15E) {
+            windowX = x - 0x28 + 0x15E - menuConfigChoiceWidth;
+        }
+        x2_panelDrawNineSlice(x2_menuPanelFrame, windowX, windowY, menuConfigChoiceWidth, windowHeight);
+        x2_menuDrawTitledFrame(windowX + 4, windowY + 5, menuConfigChoiceWidth - 8, windowHeight - 10, "  Selection");
+        if (choicePages >= 2) {
+            x2_menuDrawPageCells(windowX + 0x10, windowY + windowHeight - 0x22, choiceFirst / MENU_CONFIG_CHOICE_ROWS,
+                                 choicePages, 8);
+        }
+        x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
+        for (i = 0; i < choiceRows && choiceFirst + i < menuConfigChoiceCount; i++) {
+            x2_textDrawSegment(windowX + 0x1C, windowY + 0x16 + i * 0x14, menuConfigChoiceText[choiceFirst + i],
+                               choiceFirst + i == menuConfigChoiceCursor);
+        }
+        x2_menuPlaceCursor(windowX + 0xA, windowY + 0x16 + (menuConfigChoiceCursor - choiceFirst) * 0x14,
+                           menuConfigChoiceWidth - 0x14, 1);
+        x2_menuDrawCursor();
+    }
+}
+
+/* The mark of a help of several pages at the right end of the help bar: the moving arrow of the parts of a page. */
+static void menuConfigHelpMarkDraw(void) {
+    if (menuConfigTab != 0 && menuConfigHelpPages > 1) {
+        x2_menuDrawCell(0x165, 476 + ((x2_xglTickGet() & 0xF) >> 1), 414, 1);
+    }
+}
+
 int x2_menuConfigSlotStep(ControlSlot *slot) {
     if (!(slot->flags & CONTROL_SLOT_FLAG_MARK)) {
         return 0;
     }
     switch (slot->state) {
-    case CONTROL_STATE_IDLE: slot->state = CONTROL_STATE_RUNNING; break;
+    case CONTROL_STATE_IDLE:
+        slot->state = CONTROL_STATE_RUNNING;
+        /* PORT: the page opens on the game's options. */
+        menuConfigTab = 0;
+        menuConfigChoiceOpen = 0;
+        break;
     case CONTROL_STATE_RUNNING:
+        /* PORT: L1 and R1 change the tab (menuConfigTab), which runs on its own. */
+        if (!menuConfigChoiceOpen && (x2_PadData[0].directionPressed & (PAD_L1 | PAD_R1)) != 0) {
+            x2_seVoiceStartDefault(MENU_SE_CURSOR);
+            menuConfigTabOpen(menuConfigMove(menuConfigTab, ZSETTINGS_PAGE_TAB_COUNT,
+                                             (x2_PadData[0].directionPressed & PAD_L1) != 0 ? -1 : 1));
+            return 0;
+        }
+        if (menuConfigChoiceOpen) {
+            menuConfigTabStep();
+            return 0;
+        }
+        if (x2_padCrossPressedAlone() && menuConfigFromTitle) {
+            /* PORT: the page opened from the title closes back to it. */
+            x2_seVoiceStartDefault(MENU_SE_BACK);
+            menuConfigTitleDone = 1;
+            return 0;
+        }
+        if (menuConfigTab != 0 && !x2_padCrossPressedAlone()) {
+            menuConfigTabStep();
+            return 0;
+        }
         if (x2_padCrossPressedAlone()) {
             x2_seVoiceStartDefault(MENU_SE_BACK);
+            menuConfigTab = 0;
             x2_xglCdBufferRewind();
             x2_menuSkillModelTailLoad();
             x2_menuFocusRootSlot();
@@ -4383,6 +4863,141 @@ int x2_menuConfigSlotStep(ControlSlot *slot) {
         return 0;
     }
     return 0;
+}
+
+/* PORT: the options page opened from the title (title.c): the page of the main menu alone, over the menus' backdrop,
+ * as the setup screen of a new game shows its options (configScreenRun). Cross closes it. */
+static ControlSlot menuConfigTitleSlot;
+
+static void menuConfigTitleDraw(void) {
+    x2_fontObjResetAndBuild();
+    x2_frame_anchor_set(ZR_ANCHOR_SPAN);
+    x2_menuDrawScrollFrame(4);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
+    menuConfigTabsDraw(0);
+    x2_menuDrawConfigPage(&menuConfigTitleSlot);
+    x2_frame_anchor_set(ZR_ANCHOR_LEFT);
+    x2_msgRangeDrawRevealed(menuMessageRangeState, 24, 392);
+    x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
+    menuConfigHelpMarkDraw();
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
+    x2_xglFontFlush();
+}
+
+void x2_menuConfigTitleRun(void) {
+    int countdown;
+    unsigned char *text;
+
+    x2_gameWork.control |= 0x04000000;
+    x2_ClearEnv.value.color_r = 0;
+    x2_ClearEnv.value.color_g = 0;
+    x2_ClearEnv.value.color_b = 0;
+    x2_ClearEnv.value.color_a = 0;
+    x2_xglRenderClearFrame();
+    x2_xglCdArenaOpen(x2_GameResourceArea(), 0x200000);
+    x2_xglCdBufferAlloc(0x140000);
+    x2_fontObjLoadTexture(0);
+    x2_fontObjLoadTexture(3);
+    x2_bgLayerLoadAll();
+    x2_xglCdWaitIdle();
+    x2_fontObjLoadTexture(2);
+    x2_bgLayerCameraSetup();
+    x2_pxyTickScaleDoubleOverride(1);
+    while (x2_xglCdServiceIfPending() != 0) {
+        x2_pxyRequestOverlayPass();
+        x2_XenoActorSetFlagAll(2);
+        x2_bgLayerClearFlags(0);
+        x2_bgLayerClearFlags(1);
+        x2_bgLayerClearFlags(2);
+        x2_XenoActorDoit();
+        x2_XenoActorDisp();
+        x2_xglTickAdvance();
+        x2_xglSleep();
+    }
+
+    /* The options as the settings hold them, in the save data the page shows and changes. */
+    x2_padApplySaveSettings();
+    x2_menuCursorMemory = x2_SaveData.cursor_memory;
+    x2_menuCursorMemoryAlt = x2_SaveData.cursor_memory_alt;
+    menuConfigFromTitle = 1;
+    menuConfigTitleDone = 0;
+    x2_cursorBufferSetOrInit(menuConfigCursor, 9, 10, 0);
+    memset(&menuConfigTitleSlot, 0, sizeof(menuConfigTitleSlot));
+    menuConfigTitleSlot.step = x2_menuConfigSlotStep;
+    menuConfigTitleSlot.callback = x2_menuDrawConfigPage;
+    menuConfigTitleSlot.link = menuConfigCursor;
+    menuConfigTitleSlot.flags = CONTROL_SLOT_FLAG_MARK;
+    x2_menuPlaceCursor(0, 0, 0, 0);
+    x2_menuLinkSetCurrent(menuConfigCursor);
+    x2_menuResetState(menuMessageRangeState);
+    x2_xglPadSetRepeat(0, 0xF00C, 6, 2);
+    for (;;) {
+        if (!x2_StepLoopFrameBegin()) {
+            x2_StepLoopDrawRun(menuConfigTitleDraw);
+            continue;
+        }
+        if ((x2_PadData[0].directionPressed & PAD_START) != 0 &&
+            (x2_PadData[0].held & PAD_SOFT_RESET_HELD) == PAD_SOFT_RESET_HELD) {
+            x2_gameWork.control |= 0x10000000;
+            break;
+        }
+        if (menuConfigTitleDone) {
+            break;
+        }
+        /* The cursor of the current list moves as the menu's loop moves it (menuSceneRunLoop). */
+        if (x2_menuCurrentLink != 0) {
+            if ((x2_PadData[0].directionRepeated & PAD_UP) != 0) {
+                x2_cursorBufferMoveBy(x2_menuCurrentLink, -1);
+            }
+            if ((x2_PadData[0].directionRepeated & PAD_DOWN) != 0) {
+                x2_cursorBufferMoveBy(x2_menuCurrentLink, 1);
+            }
+        }
+        x2_menuConfigSlotStep(&menuConfigTitleSlot);
+        text = menuConfigMessageText();
+        if (menuConfigTitleSlot.state != CONTROL_STATE_WAIT && menuMessageRangeState[0].text != text) {
+            x2_msgRangeSetText(menuMessageRangeState, text);
+        }
+        x2_XenoActorSetFlagAll(2);
+        x2_bgLayerClearAllFlags();
+        x2_xglCallbackQueueAdd(menuConfigTitleDraw);
+        x2_XenoActorDoit();
+        x2_XenoActorDisp();
+        x2_xglTickAdvance();
+        x2_StepLoopShownForPicture();
+        x2_StepLoopFrameEnd();
+    }
+    x2_StepLoopLeave();
+    menuConfigFromTitle = 0;
+    menuConfigTab = 0;
+    x2_menuLinkSetCurrent(0);
+    x2_bgLayerResetState();
+    x2_bgLayerRelease();
+    x2_xglCdBufferClear();
+    x2_xglCdArenaClose();
+    if ((x2_gameWork.control & 0x10000000) == 0) {
+        x2_grCopyFrame(x2_sRender.vram.work_buffer_base, x2_sRender.draw_buffer_base);
+        countdown = 15;
+        do {
+            x2_grDarkenFrameBegin();
+            countdown = countdown - 1;
+            x2_grFillFrame();
+            x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
+            x2_xglTickAdvance();
+            x2_StepLoopFrameEnd();
+        } while (countdown >= 0);
+        x2_grDarkenLoopFinish();
+        x2_xglTickAdvance();
+        x2_xglSleep();
+        x2_xglTickAdvance();
+        x2_xglSleep();
+        x2_xglSleep();
+        x2_fadeReset();
+        x2_fadeStartIn(30);
+    }
+    x2_gameWork.control &= 0xFBFFFFFF;
+    x2_xglPadSetRepeat(0, PAD_L1 | PAD_R1 | PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT, 8, 1);
+    x2_pxyTickScaleDoubleOverride(0);
 }
 
 extern unsigned char x2_menuParagraphBreakText[];

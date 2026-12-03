@@ -54,6 +54,10 @@
 #define TITLE_ENTRY_TEXELS_WIDE 0x780
 #define TITLE_ENTRY_TEXELS_HIGH 0x120
 
+/* PORT: the entry of the options the port adds (titleOptionsImage), after the rows of the object texture: 0 new game,
+ * 1 continue, 2 install, 3 uninstall, 4 exit, 5 theater. */
+#define TITLE_SLOT_OPTIONS 6
+
 /* The drawing origin of the original's vertices, in sixteenths of a pixel, and the corners of
  * a sprite over the whole picture: from (-0.5, -0.5625) to (511.5, 447.4375). */
 #define TITLE_ORIGIN_X 0x7000
@@ -140,6 +144,37 @@ typedef struct TitleState {
     unsigned char unmodeled_24[0x0c];
     Vector4 pan; /* 0x30: the camera pan the title scrolls by */
 } TitleState;
+#include "title_options_label.inc"
+
+/* PORT: the title comes back to the options entry when the options page that it opened closes. */
+static int titleBackToOptions;
+
+/* PORT: the picture of the options entry, as the rows of the object texture are: the grey levels of the label on the
+ * bar's alpha, on the original's scale (128 opaque). */
+static ZrImage *titleOptionsImage(void) {
+    static unsigned char pixels[sizeof(titleOptionsGrey) * 4];
+    ZrImage *image = x2_picture_image(titleOptionsGrey, 120, 18);
+    int x;
+    int y;
+
+    if (image == 0 || pixels[3] != 0) {
+        return image;
+    }
+    for (y = 0; y < 18; y++) {
+        for (x = 0; x < 120; x++) {
+            unsigned char *texel = &pixels[(y * 120 + x) * 4];
+            int alpha = titleOptionsAcross[x] * titleOptionsDown[y] / 255;
+
+            texel[0] = texel[1] = texel[2] = titleOptionsGrey[y * 120 + x];
+            texel[3] = (unsigned char)((alpha * 128 + 127) / 255);
+        }
+    }
+    /* The corner texel is clear: pixels[3] marks that the image holds the pixels. */
+    pixels[3] = 1;
+    zr_image_update(image, pixels);
+    return image;
+}
+
 /* Title state storage: the static block of this TU (titleState, titleTable and the two gaps around them). */
 static unsigned char titleStateLeadGap[8];
 static TitleState titleState;
@@ -599,7 +634,24 @@ void x2_titleDrawFrame(FontDrawCursor *cursor, void *argument) {
             break;
         }
         slot = titleState.group_slot[group_index];
-        if (slot != -1 && entries != 0) {
+        if (slot == TITLE_SLOT_OPTIONS) {
+            ZrImage *options = titleOptionsImage();
+            int x_pos = pos_x * 16 + TITLE_LEFT;
+            int y_pos = pos_y * 16 + TITLE_TOP;
+
+            if (options != 0) {
+                state.filter_linear = 1;
+                state.texture.kind = ZR_TEXTURE_IMAGE;
+                state.texture.image = options;
+                zr_2d_set_state(frame, &state);
+                titleSprite(frame, x_pos, y_pos, x_pos + width * 16, y_pos + height * 16, 0.0f, 0.0f, 1.0f, 1.0f,
+                            TITLE_COLOR_NEUTRAL | (alpha << 24));
+                if (entries != 0) {
+                    state.texture.image = entries;
+                    zr_2d_set_state(frame, &state);
+                }
+            }
+        } else if (slot != -1 && entries != 0) {
             int slot_offset = slot * TITLE_ENTRY_TEXELS_HIGH;
             int x_pos = pos_x * 16 + TITLE_LEFT;
             int y_pos = pos_y * 16 + TITLE_TOP;
@@ -895,6 +947,12 @@ static unsigned int titleRun(void) {
             titleState.group_slot[2] = 3;
         }
     }
+    /* PORT: the options entry after the others, chosen again when the options page it opened closes. */
+    titleState.group_slot[titleState.group_slot[2] == -1 ? 2 : 3] = TITLE_SLOT_OPTIONS;
+    if (titleBackToOptions) {
+        titleState.selected_group = titleState.group_slot[2] == TITLE_SLOT_OPTIONS ? 2 : 3;
+        titleBackToOptions = 0;
+    }
 
     titleTable.table_ready = TITLE_TABLE_IDLE;
     input_lockout = TITLE_PREROLL_FRAMES;
@@ -1019,6 +1077,15 @@ static unsigned int titleRun(void) {
             }
             return 0;
         case 4: x2_titleFadeTransition(1); return -1;
+        case TITLE_SLOT_OPTIONS:
+            /* PORT: the main menu's options page, with the program's settings after the game's own options. */
+            x2_TitleGameInit();
+            x2_titleFadeTransition(0);
+            x2_menuConfigTitleRun();
+            if ((x2_gameWork.control & CONTROL_SOFT_RESET) == 0) {
+                titleBackToOptions = 1;
+            }
+            return 0;
         case 5:
         default: return 0;
         }
