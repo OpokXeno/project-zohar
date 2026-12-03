@@ -35,11 +35,19 @@ std::string data_folder_remembered() {
     std::string line;
     if (!in || !std::getline(in, line))
         return {};
-    while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+    /* A file edited with Windows line ends; a space or any other byte is part of the folder's name. */
+    if (!line.empty() && line.back() == '\r')
         line.pop_back();
-    std::error_code ec;
-    if (line.empty() || !std::filesystem::is_directory(data_folder_path(line), ec))
+    /* A byte 0 would end the name for the system and leave the rest in the string. */
+    if (line.find('\0') != std::string::npos)
         return {};
+    try {
+        std::error_code ec;
+        if (line.empty() || !std::filesystem::is_directory(data_folder_path(line), ec))
+            return {};
+    } catch (const std::exception &) {
+        return {}; /* a path the system cannot make of these bytes */
+    }
     return line;
 }
 
@@ -52,7 +60,25 @@ bool data_folder_remember(const std::string &folder) {
         std::filesystem::remove(file, ec);
         return !ec;
     }
-    std::ofstream out(file, std::ios::trunc);
-    out << folder << "\n";
-    return static_cast<bool>(out);
+    /* The file holds one line, and a byte 0 would end the name for the system. */
+    if (folder.find_first_of(std::string("\r\n\0", 3)) != std::string::npos)
+        return false;
+    /* Written beside the pointer file and moved over it, so that a failed write keeps the folder chosen before. */
+    std::filesystem::path temp = file;
+    temp += ".tmp";
+    {
+        std::ofstream out(temp, std::ios::trunc);
+        out << folder << "\n";
+        out.close();
+        if (!out) {
+            std::filesystem::remove(temp, ec);
+            return false;
+        }
+    }
+    std::filesystem::rename(temp, file, ec);
+    if (ec) {
+        std::filesystem::remove(temp, ec);
+        return false;
+    }
+    return true;
 }
