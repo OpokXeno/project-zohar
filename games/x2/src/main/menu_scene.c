@@ -1279,6 +1279,9 @@ void x2_menuSceneInit(void) {
     x2_ptState.nearbySearchType = x2_uwamonoGetNearbyUnitType();
     x2_menuSceneLoadAssets();
 
+    /* PORT: the options as the settings of the program hold them now, a change of the settings page since the game
+     * started included (x2_options.h). */
+    x2_padApplySaveSettings();
     x2_menuCursorMemory = x2_SaveData.cursor_memory;
     x2_menuCursorMemoryAlt = x2_SaveData.cursor_memory_alt;
     x2_menuCardAvailabilityBits = 24;
@@ -4329,6 +4332,8 @@ int x2_menuConfigSlotStep(ControlSlot *slot) {
                 x2_SaveData.dolby_digital ^= 1;
                 break;
             }
+            /* PORT: the options are settings of the program (x2_options.h). */
+            x2_saveDataStoreOptions();
             return 0;
         }
         if (x2_padCirclePressedAlone() == 0) {
@@ -4345,6 +4350,8 @@ int x2_menuConfigSlotStep(ControlSlot *slot) {
             x2_xglCdBufferRewind();
             x2_fontObjLoadTexture(8);
             x2_fontObjLoadTexture(9);
+            /* PORT: the screen adjustment is a setting of the program (x2_options.h). */
+            x2_saveDataStoreOptions();
             break;
         }
         case 6:
@@ -4356,6 +4363,8 @@ int x2_menuConfigSlotStep(ControlSlot *slot) {
             x2_tyaSetDisplayOffset(x2_SaveData.displayOffsetX, x2_SaveData.displayOffsetY);
             x2_menuCursorMemory = x2_SaveData.cursor_memory;
             x2_menuCursorMemoryAlt = x2_SaveData.cursor_memory_alt;
+            /* PORT: the defaults become the settings of the program (x2_options.h). */
+            x2_saveDataStoreOptions();
             break;
         case 8:
             slot->state = CONTROL_STATE_WAIT;

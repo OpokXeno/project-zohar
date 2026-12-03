@@ -22,7 +22,8 @@
 #include "main/e_number_main.h"
 #include "x1_frame.h"
 #include "x1_options.h"
-#include "x1_settings_page.h"
+#include "zohar/zgame.h"
+#include "zohar/zsettings_page.h"
 #include "x1_text.h"
 
 /* Rows of the system-options list; also the index into MenuWork.options. */
@@ -190,7 +191,7 @@ static void menuSystemOptionsStore(void);
 static int menuSystemFromTitle;
 
 /*
- * PORT: the program's settings in tabs after the game's own list (x1_settings_page.h). L1 and R1
+ * PORT: the program's settings in tabs after the game's own list (zsettings_page_page.h). L1 and R1
  * change the tab, a program tab is a list of up to MENU_SYSTEM_TAB_ROWS rows at a time that
  * scrolls with the cursor, left and right (or Circle) change the value. The texts are built in the
  * passes, and a draw run shows them as the last pass left them.
@@ -263,7 +264,7 @@ static unsigned char menuSystemTabHelpBlink;
 static MenuInfoScrollSprite menuSystemTabHelpMore;
 static int menuSystemStripReady;
 static WindowDX menuSystemStrip;
-static EMessageParam menuSystemStripName[X1_SETTINGS_TAB_COUNT];
+static EMessageParam menuSystemStripName[ZSETTINGS_PAGE_TAB_COUNT];
 static MenuSystemStripSprite menuSystemStripArrow[2];
 static signed char menuSystemStripNudge[2];
 static ECursolMainData menuSystemTabMore[2];
@@ -290,7 +291,7 @@ static int menuSystemInTab(void) {
 /* The windows show a program tab: the open tab is one, in the tab states or in the pass between
  * the game's list and a tab, where the state follows the tab one pass later. */
 static int menuSystemShowsTab(void) {
-    return menuSystemTab != X1_SETTINGS_TAB_GAME &&
+    return menuSystemTab != ZSETTINGS_PAGE_TAB_GAME &&
            (menuSystemInTab() || x1_MenuWork.state == MENU_SYSTEM_STATE_LIST);
 }
 
@@ -324,7 +325,7 @@ static void menuSystemTabChoiceRefresh(void) {
 
         menuSystemTabChoiceText[row][0] = '\0';
         if (index < menuSystemTabChoiceCount)
-            x1_settings_choice_text(menuSystemTabChoiceOption, menuSystemTabChoiceValues[index],
+            zsettings_page_choice_text(menuSystemTabChoiceOption, menuSystemTabChoiceValues[index],
                                     menuSystemTabChoiceText[row], sizeof(menuSystemTabChoiceText[row]));
     }
 }
@@ -337,15 +338,15 @@ static void menuSystemTabChoiceOpen(ZcfgOption *option) {
     int i;
 
     menuSystemTabChoiceOption = option;
-    menuSystemTabChoiceCount = x1_settings_choices(option, menuSystemTabChoiceValues, MENU_SYSTEM_TAB_CHOICES);
+    menuSystemTabChoiceCount = zsettings_page_choices(option, menuSystemTabChoiceValues, MENU_SYSTEM_TAB_CHOICES);
     menuSystemTabChoiceIndex = 0;
     menuSystemTabChoiceScroll = 0;
     for (i = 0; i < menuSystemTabChoiceCount; i++) {
         int length;
 
-        if (menuSystemTabChoiceValues[i] == x1_settings_current(option))
+        if (menuSystemTabChoiceValues[i] == zsettings_page_current(option))
             menuSystemTabChoiceIndex = i;
-        x1_settings_choice_text(option, menuSystemTabChoiceValues[i], text, sizeof(text));
+        zsettings_page_choice_text(option, menuSystemTabChoiceValues[i], text, sizeof(text));
         length = (int)strlen(text);
         if (length > longest)
             longest = length;
@@ -396,7 +397,7 @@ static void menuSystemTabHelpPaginate(void) {
 static void menuSystemTabRefresh(void) {
     int row;
 
-    menuSystemTabCount = x1_settings_rows(menuSystemTab, menuSystemTabOptions, MENU_SYSTEM_TAB_OPTIONS);
+    menuSystemTabCount = zsettings_page_rows(x1_frame_session() ? x1_frame_session()->config : NULL, menuSystemTab, menuSystemTabOptions, MENU_SYSTEM_TAB_OPTIONS);
     if (menuSystemTabCursor >= menuSystemTabCount)
         menuSystemTabCursor = menuSystemTabCount > 0 ? menuSystemTabCount - 1 : 0;
     if (menuSystemTabScroll > menuSystemTabCursor)
@@ -413,12 +414,12 @@ static void menuSystemTabRefresh(void) {
         menuSystemTabValue[row][0] = '\0';
         if (index >= menuSystemTabCount)
             continue;
-        x1_settings_label(menuSystemTabOptions[index], menuSystemTabLabel[row], sizeof(menuSystemTabLabel[row]));
-        x1_settings_value(menuSystemTabOptions[index], menuSystemTabValue[row], sizeof(menuSystemTabValue[row]));
+        zsettings_page_label(menuSystemTabOptions[index], menuSystemTabLabel[row], sizeof(menuSystemTabLabel[row]));
+        zsettings_page_value(menuSystemTabOptions[index], menuSystemTabValue[row], sizeof(menuSystemTabValue[row]));
     }
     menuSystemTabHelp[0] = '\0';
     if (menuSystemTabCursor < menuSystemTabCount)
-        x1_settings_help(menuSystemTabOptions[menuSystemTabCursor], menuSystemTabHelp, sizeof(menuSystemTabHelp));
+        zsettings_page_help(menuSystemTabOptions[menuSystemTabCursor], menuSystemTabHelp, sizeof(menuSystemTabHelp));
     /* A little inside the bar's own wrap width, so that the lines are those it draws. */
     x1_eMessageWrapLines(menuSystemTabHelp, MENU_SYSTEM_HELP_WIDTH);
     menuSystemTabHelpPaginate();
@@ -443,8 +444,8 @@ static void menuSystemStripDraw(void) {
         strip->state = WINDOWDX_STATE_OPEN;
         x1_WindowDXMain(strip);
         strip->state = WINDOWDX_STATE_READY;
-        for (i = 0; i < X1_SETTINGS_TAB_COUNT; i++) {
-            x1_eMessageSet(&menuSystemStripName[i], x1_settings_tab_name(i));
+        for (i = 0; i < ZSETTINGS_PAGE_TAB_COUNT; i++) {
+            x1_eMessageSet(&menuSystemStripName[i], zsettings_page_tab_name(i));
             menuSystemStripName[i].mode = E_MODE_SHOW_START;
             menuSystemStripName[i].draw_parameter = style + 2;
         }
@@ -488,9 +489,9 @@ static void menuSystemStripDraw(void) {
         menuSystemStripArrow[i].y = strip->y + 5;
         x1_eSpriteMain(&menuSystemStripArrow[i]);
     }
-    for (i = 0; i < X1_SETTINGS_TAB_COUNT; i++) {
+    for (i = 0; i < ZSETTINGS_PAGE_TAB_COUNT; i++) {
         EMessageParam *name = &menuSystemStripName[i];
-        int width = (int)strlen(x1_settings_tab_name(i)) * 8;
+        int width = (int)strlen(zsettings_page_tab_name(i)) * 8;
         unsigned char shade = i == menuSystemTab ? 0x80 : 0x38;
 
         name->x = strip->x + MENU_SYSTEM_STRIP_SLOT_X + i * MENU_SYSTEM_STRIP_SLOT_WIDTH +
@@ -511,12 +512,12 @@ static int menuSystemTabInput(void) {
         direction = 1;
     if (direction == 0)
         return 0;
-    menuSystemTab = (menuSystemTab + direction + X1_SETTINGS_TAB_COUNT) % X1_SETTINGS_TAB_COUNT;
+    menuSystemTab = (menuSystemTab + direction + ZSETTINGS_PAGE_TAB_COUNT) % ZSETTINGS_PAGE_TAB_COUNT;
     menuSystemTabCursor = 0;
     menuSystemTabScroll = 0;
     menuSystemTabHelpPageIndex = 0;
     menuSystemStripNudge[direction < 0 ? 0 : 1] = (signed char)(direction * 6);
-    x1_MenuWork.nextState = menuSystemTab == X1_SETTINGS_TAB_GAME ? MENU_SYSTEM_STATE_LIST : MENU_SYSTEM_STATE_TAB;
+    x1_MenuWork.nextState = menuSystemTab == ZSETTINGS_PAGE_TAB_GAME ? MENU_SYSTEM_STATE_LIST : MENU_SYSTEM_STATE_TAB;
     x1_xglSoundEffectNormalID(SE_CURSOR, 0);
     menuSystemTabRefresh();
     return 1;
@@ -834,7 +835,7 @@ static void menuSystemMenuDraw(void) {
     confirmTarget = MENU_SYSTEM_MENU_X_HIDDEN;
     {
         const int tab = menuSystemShowsTab();
-        const char *tag = tab ? x1_settings_tab_name(menuSystemTab) : x1_text(X1_TEXT_MAIN_CONFIGURATION_TEXT);
+        const char *tag = tab ? zsettings_page_tab_name(menuSystemTab) : x1_text(X1_TEXT_MAIN_CONFIGURATION_TEXT);
 
         short targetY = 104;
 
@@ -1350,7 +1351,7 @@ void x1_subMenuSystemMain(void) {
 
                 /* Circle opens the choices of an option of choices or of a range, as the game's
                  * list does. */
-                if ((x1_PadData[0].pressed & PAD_CIRCLE) && x1_settings_choices(option, NULL, 0) > 0) {
+                if ((x1_PadData[0].pressed & PAD_CIRCLE) && zsettings_page_choices(option, NULL, 0) > 0) {
                     menuSystemTabChoiceOpen(option);
                     x1_MenuWork.nextState = MENU_SYSTEM_STATE_TAB_CHOICE;
                     x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
@@ -1363,7 +1364,7 @@ void x1_subMenuSystemMain(void) {
                          ((x1_PadData[0].pressed & PAD_CIRCLE) && zcfg_type(option) == ZCFG_BOOL))
                     direction = 1;
                 if (direction != 0)
-                    x1_xglSoundEffectNormalID(x1_settings_step(option, direction) ? SE_CURSOR : SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(zsettings_page_step(option, direction) ? SE_CURSOR : SE_BUZZER, 0);
             }
             if (x1_PadData[0].pressed & PAD_CROSS) {
                 x1_MenuWork.nextState = MENU_SYSTEM_STATE_CLOSE;
@@ -1379,7 +1380,7 @@ void x1_subMenuSystemMain(void) {
             menuSystemTabChoiceRefresh();
             if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 if (menuSystemTabChoiceIndex < menuSystemTabChoiceCount)
-                    x1_settings_set(menuSystemTabChoiceOption, menuSystemTabChoiceValues[menuSystemTabChoiceIndex]);
+                    zsettings_page_set(menuSystemTabChoiceOption, menuSystemTabChoiceValues[menuSystemTabChoiceIndex]);
                 x1_MenuWork.nextState = MENU_SYSTEM_STATE_TAB;
                 x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                 x1_xglSoundEffectNormalID(SE_DECIDE, 0);
@@ -1427,7 +1428,7 @@ void x1_subMenuSystemInit(unsigned char *workEnd) {
     x1_MenuSystemOptionsApply();
     x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
     /* PORT: the screen opens on the game's own list. */
-    menuSystemTab = X1_SETTINGS_TAB_GAME;
+    menuSystemTab = ZSETTINGS_PAGE_TAB_GAME;
     menuSystemTabCursor = 0;
     menuSystemTabScroll = 0;
     menuSystemStripReady = 0;

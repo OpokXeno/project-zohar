@@ -1,14 +1,12 @@
-/* The program's settings in the game's own options screen (x1_settings_page.h). */
-#include "x1_settings_page.h"
+/* The program's settings in a game's own options screen (zsettings_page.h). */
+#include "zohar/zsettings_page.h"
 
-#include "x1_frame.h"
-#include "zohar/zgame.h"
 #include "zohar/zsettings.h"
 #include "zohar/zstr.h"
 
-#include <math.h>
-#include <stdio.h>
-#include <string.h>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
 
 /* A float range is crossed in this many steps, a volume moves this many percent a step. */
 #define FLOAT_STEPS 20
@@ -20,8 +18,8 @@ typedef struct Tab {
     const char *group;
 } Tab;
 
-static const Tab tabs[X1_SETTINGS_TAB_COUNT] = {
-    {"Game", NULL}, {"Display", "display"}, {"Graphics", "graphics"}, {"Audio", "audio"}, {"Gameplay", "game"},
+static const Tab tabs[ZSETTINGS_PAGE_TAB_COUNT] = {
+    {"Game", nullptr}, {"Display", "display"}, {"Graphics", "graphics"}, {"Audio", "audio"}, {"Gameplay", "game"},
 };
 
 /* A change not yet in the settings. The game's threads and the main turn never run at the same
@@ -35,9 +33,11 @@ typedef struct Pending {
 static Pending pending[PENDING_MAX];
 static int pending_count;
 
-static ZcfgRegistry *registry(void) {
-    const ZGameRunArgs *session = x1_frame_session();
-    return session ? session->config : NULL;
+/* The bytes of the game's font that are codes. */
+static char reserved[16];
+
+void zsettings_page_set_reserved(const char *bytes) {
+    std::snprintf(reserved, sizeof(reserved), "%s", bytes ? bytes : "");
 }
 
 static Pending *pending_of(const ZcfgOption *o) {
@@ -45,7 +45,7 @@ static Pending *pending_of(const ZcfgOption *o) {
         if (pending[i].option == o)
             return &pending[i];
     }
-    return NULL;
+    return nullptr;
 }
 
 static int int_value(const ZcfgOption *o) {
@@ -60,8 +60,8 @@ static float float_value(const ZcfgOption *o) {
     return p ? p->number : zcfg_get_float(o);
 }
 
-/* Copies text without the bytes the game's font reads as codes: # selects a glyph by number, a
- * backslash and bytes outside printable ASCII are no letters of the font. */
+/* Copies text without the bytes the game's font reads as codes and those outside printable ASCII,
+ * which are no letters of the font. */
 static void plain(char *out, size_t size, const char *text) {
     size_t n = 0;
 
@@ -69,18 +69,18 @@ static void plain(char *out, size_t size, const char *text) {
         return;
     for (; text && *text && n + 1 < size; text++) {
         unsigned char c = (unsigned char)*text;
-        if (c == '\n' || (c >= 0x20 && c < 0x7f && c != '#' && c != '\\'))
+        if (c == '\n' || (c >= 0x20 && c < 0x7f && !std::strchr(reserved, c)))
             out[n++] = (char)c;
     }
     out[n] = '\0';
 }
 
 static const char *english(const char *key) {
-    return zstr_known(key) ? zstr_english(key) : NULL;
+    return zstr_known(key) ? zstr_english(key) : nullptr;
 }
 
-const char *x1_settings_tab_name(int tab) {
-    return tab >= 0 && tab < X1_SETTINGS_TAB_COUNT ? tabs[tab].name : "";
+const char *zsettings_page_tab_name(int tab) {
+    return tab >= 0 && tab < ZSETTINGS_PAGE_TAB_COUNT ? tabs[tab].name : "";
 }
 
 /* An option of the tab's category that the screen can set: not text, and in gameplay only the
@@ -88,20 +88,19 @@ const char *x1_settings_tab_name(int tab) {
 static int on_tab(const ZcfgOption *o, const char *group) {
     char section[128];
 
-    if (strcmp(zsettings_group(o, section, sizeof(section)), group) != 0)
+    if (std::strcmp(zsettings_group(o, section, sizeof(section)), group) != 0)
         return 0;
     if (!zsettings_listed(o) || zcfg_type(o) == ZCFG_STRING)
         return 0;
-    if (!strcmp(group, "game") && strcmp(section, "speed") != 0 && strcmp(section, "saves") != 0)
+    if (!std::strcmp(group, "game") && std::strcmp(section, "speed") != 0 && std::strcmp(section, "saves") != 0)
         return 0;
     return 1;
 }
 
-int x1_settings_rows(int tab, ZcfgOption **rows, int max) {
-    ZcfgRegistry *r = registry();
+int zsettings_page_rows(ZcfgRegistry *r, int tab, ZcfgOption **rows, int max) {
     int count = 0;
 
-    if (!r || tab <= X1_SETTINGS_TAB_GAME || tab >= X1_SETTINGS_TAB_COUNT)
+    if (!r || tab <= ZSETTINGS_PAGE_TAB_GAME || tab >= ZSETTINGS_PAGE_TAB_COUNT)
         return 0;
     for (int i = 0; i < zcfg_count(r) && count < max; i++) {
         ZcfgOption *o = zcfg_at(r, i);
@@ -123,11 +122,11 @@ int x1_settings_rows(int tab, ZcfgOption **rows, int max) {
     return count;
 }
 
-void x1_settings_label(const ZcfgOption *o, char *text, size_t size) {
+void zsettings_page_label(const ZcfgOption *o, char *text, size_t size) {
     char key[160];
     const char *label;
 
-    snprintf(key, sizeof(key), "settings.%s.label", zcfg_key(o));
+    std::snprintf(key, sizeof(key), "settings.%s.label", zcfg_key(o));
     label = english(key);
     plain(text, size, label ? label : zcfg_key(o));
 }
@@ -137,7 +136,7 @@ void x1_settings_label(const ZcfgOption *o, char *text, size_t size) {
 #define MAX_RANGE_CHOICES 32
 
 static int int_step(const ZcfgOption *o) {
-    return strncmp(zcfg_key(o), "audio.volume.", 13) == 0 ? VOLUME_STEP : 1;
+    return std::strncmp(zcfg_key(o), "audio.volume.", 13) == 0 ? VOLUME_STEP : 1;
 }
 
 /* A float range's least and step, 0 when it has no ends. */
@@ -146,7 +145,7 @@ static float float_step(const ZcfgOption *o, float *least) {
 
     zcfg_range(o, &min, &max);
     *least = (float)min;
-    return isfinite(min) && isfinite(max) && max > min ? (float)((max - min) / FLOAT_STEPS) : 0.0f;
+    return std::isfinite(min) && std::isfinite(max) && max > min ? (float)((max - min) / FLOAT_STEPS) : 0.0f;
 }
 
 static float float_of_step(const ZcfgOption *o, int step) {
@@ -161,7 +160,7 @@ static void choice_text_enum(const ZcfgOption *o, int value, char *text, size_t 
     const char *name = zcfg_enum_name(o, value);
     const char *shown;
 
-    snprintf(key, sizeof(key), "settings.%s.choice.%s", zcfg_key(o), name ? name : "");
+    std::snprintf(key, sizeof(key), "settings.%s.choice.%s", zcfg_key(o), name ? name : "");
     shown = english(key);
     plain(text, size, shown ? shown : name ? name : "?");
     /* Capitalised as the game's own values are. */
@@ -171,19 +170,19 @@ static void choice_text_enum(const ZcfgOption *o, int value, char *text, size_t 
 
 static void int_text(const ZcfgOption *o, int value, char *text, size_t size) {
     /* A volume reads as a percentage. */
-    snprintf(text, size, strncmp(zcfg_key(o), "audio.volume.", 13) == 0 ? "%d%%" : "%d", value);
+    std::snprintf(text, size, std::strncmp(zcfg_key(o), "audio.volume.", 13) == 0 ? "%d%%" : "%d", value);
 }
 
-void x1_settings_choice_text(const ZcfgOption *o, int value, char *text, size_t size) {
+void zsettings_page_choice_text(const ZcfgOption *o, int value, char *text, size_t size) {
     switch (zcfg_type(o)) {
     case ZCFG_ENUM: choice_text_enum(o, value, text, size); return;
     case ZCFG_INT: int_text(o, value, text, size); return;
-    case ZCFG_FLOAT: snprintf(text, size, "%.2f", (double)float_of_step(o, value)); return;
+    case ZCFG_FLOAT: std::snprintf(text, size, "%.2f", (double)float_of_step(o, value)); return;
     default: if (size > 0) text[0] = '\0'; return;
     }
 }
 
-int x1_settings_choices(const ZcfgOption *o, int *values, int max) {
+int zsettings_page_choices(const ZcfgOption *o, int *values, int max) {
     int count = 0;
 
     switch (zcfg_type(o)) {
@@ -201,7 +200,7 @@ int x1_settings_choices(const ZcfgOption *o, int *values, int max) {
         int step = int_step(o);
 
         zcfg_range(o, &min, &max_value);
-        if (!isfinite(min) || !isfinite(max_value) || (max_value - min) / step + 1 > MAX_RANGE_CHOICES)
+        if (!std::isfinite(min) || !std::isfinite(max_value) || (max_value - min) / step + 1 > MAX_RANGE_CHOICES)
             return 0;
         for (int value = (int)min; value <= (int)max_value; value += step) {
             if (values && count < max)
@@ -227,34 +226,34 @@ int x1_settings_choices(const ZcfgOption *o, int *values, int max) {
     return values ? (count < max ? count : max) : count;
 }
 
-int x1_settings_current(const ZcfgOption *o) {
+int zsettings_page_current(const ZcfgOption *o) {
     if (zcfg_type(o) == ZCFG_FLOAT) {
         float least;
         float size = float_step(o, &least);
 
-        return size > 0.0f ? (int)lroundf((float_value(o) - least) / size) : 0;
+        return size > 0.0f ? (int)std::lround((float_value(o) - least) / size) : 0;
     }
     return int_value(o);
 }
 
-void x1_settings_value(const ZcfgOption *o, char *text, size_t size) {
+void zsettings_page_value(const ZcfgOption *o, char *text, size_t size) {
     double min = 0, max = 0;
 
     switch (zcfg_type(o)) {
     case ZCFG_BOOL: plain(text, size, int_value(o) ? "On" : "Off"); return;
-    case ZCFG_ENUM: x1_settings_choice_text(o, int_value(o), text, size); return;
+    case ZCFG_ENUM: zsettings_page_choice_text(o, int_value(o), text, size); return;
     case ZCFG_INT: int_text(o, int_value(o), text, size); return;
     case ZCFG_FLOAT:
         zcfg_range(o, &min, &max);
-        snprintf(text, size, "%.2f", (double)float_value(o));
+        std::snprintf(text, size, "%.2f", (double)float_value(o));
         return;
     default: plain(text, size, zcfg_get_string(o)); return;
     }
 }
 
-void x1_settings_help(const ZcfgOption *o, char *text, size_t size) {
+void zsettings_page_help(const ZcfgOption *o, char *text, size_t size) {
     char key[160];
-    const char *note = NULL;
+    const char *note = nullptr;
     const char *description;
     size_t n;
 
@@ -268,10 +267,10 @@ void x1_settings_help(const ZcfgOption *o, char *text, size_t size) {
     }
     if (note)
         plain(text, size, note);
-    snprintf(key, sizeof(key), "settings.%s", zcfg_key(o));
+    std::snprintf(key, sizeof(key), "settings.%s", zcfg_key(o));
     description = english(key);
     if (description) {
-        n = strlen(text);
+        n = std::strlen(text);
         if (n > 0 && n + 1 < size)
             text[n++] = ' ';
         plain(text + n, size - n, description);
@@ -291,7 +290,7 @@ static void keep(ZcfgOption *o, int value, float number) {
     p->number = number;
 }
 
-int x1_settings_step(ZcfgOption *o, int direction) {
+int zsettings_page_step(ZcfgOption *o, int direction) {
     double min = 0, max = 0;
 
     direction = direction < 0 ? -1 : 1;
@@ -330,14 +329,14 @@ int x1_settings_step(ZcfgOption *o, int direction) {
         float next;
 
         zcfg_range(o, &min, &max);
-        step = isfinite(min) && isfinite(max) && max > min ? (float)((max - min) / FLOAT_STEPS) : 0.1f;
+        step = std::isfinite(min) && std::isfinite(max) && max > min ? (float)((max - min) / FLOAT_STEPS) : 0.1f;
         next = value + (float)direction * step;
         /* Whole steps of the range, so that the ends are reached. */
-        if (isfinite(min) && step > 0.0f)
-            next = (float)min + roundf((next - (float)min) / step) * step;
-        if (isfinite(min) && next < (float)min)
+        if (std::isfinite(min) && step > 0.0f)
+            next = (float)min + std::round((next - (float)min) / step) * step;
+        if (std::isfinite(min) && next < (float)min)
             next = (float)min;
-        if (isfinite(max) && next > (float)max)
+        if (std::isfinite(max) && next > (float)max)
             next = (float)max;
         if (next == value)
             return 0;
@@ -348,14 +347,14 @@ int x1_settings_step(ZcfgOption *o, int direction) {
     }
 }
 
-void x1_settings_set(ZcfgOption *o, int value) {
+void zsettings_page_set(ZcfgOption *o, int value) {
     if (zcfg_type(o) == ZCFG_FLOAT)
         keep(o, 0, float_of_step(o, value));
     else if (value != int_value(o))
         keep(o, value, 0.0f);
 }
 
-void x1_settings_main_turn(void) {
+void zsettings_page_main_turn(void) {
     for (int i = 0; i < pending_count; i++) {
         Pending *p = &pending[i];
 

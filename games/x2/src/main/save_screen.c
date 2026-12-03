@@ -2690,6 +2690,8 @@ int x2_configScreenUpdate(void) {
                 }
                 x2_seVoiceStartDefault(SAVE_SE_CURSOR);
             }
+            /* PORT: the options are settings of the program (x2_options.h). */
+            x2_saveDataStoreOptions();
         }
         break;
     case CONFIG_STATE_ITEM:

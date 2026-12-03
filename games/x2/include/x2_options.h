@@ -27,6 +27,32 @@ int x2_option(X2Option option);
 /* The option's settings key, null for an option that does not exist. */
 const char *x2_option_key(X2Option option);
 
+/* The options of the game's own options page (the main menu's Options, src/main/menu_scene.c) and
+ * of the setup screen of a new game, which the original kept in each save. Here they are settings
+ * of the program (game.x2.system.*) that hold for every save: the game writes them into its save
+ * data when a game starts or is loaded and when the main menu opens, and what a save brought is not
+ * used. The values are those the player sees, not the bytes of the save data. */
+typedef struct X2SystemOptions {
+    int sound;         /* audio output: 0 mono, 1 stereo, 2 Dolby Pro Logic II */
+    int dolby_digital; /* optical digital output: 0 two channels, 1 Dolby Digital 5.1 */
+    int subtitles;     /* the captions of the event movies */
+    int vibration;
+    int expert_menus;  /* menu controls: 0 basic, 1 expert */
+    int cursor_memory; /* the menus keep their cursors */
+    int screen_x;      /* the screen adjustment, in the original's steps */
+    int screen_y;
+} X2SystemOptions;
+
+/* The present values: those the game set last, or the settings when it set none since the last
+ * main turn. The original's defaults when no registry was given. */
+void x2_system_options_get(X2SystemOptions *values);
+/* Keeps the values the player chose in the game's screens for the next main turn. From the
+ * game's threads. */
+void x2_system_options_set(const X2SystemOptions *values);
+/* Writes the values kept by x2_system_options_set into the settings. On the main thread, while
+ * the game's threads wait. */
+void x2_system_options_main_turn(void);
+
 #ifdef __cplusplus
 }
 #endif

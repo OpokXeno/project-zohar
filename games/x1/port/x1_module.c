@@ -18,7 +18,6 @@
 #include "x1_release.h"
 #include "x1_run_report.h"
 #include "x1_saves.h"
-#include "x1_settings_page.h"
 #include "x1_script_debug.h"
 #include "x1_text.h"
 #include "main/xgl_cd.h"
@@ -30,6 +29,7 @@
 
 #include "zohar/zdbg_content.h"
 #include "zohar/zlog.h"
+#include "zohar/zsettings_page.h"
 #include "zohar/zrt.h"
 
 int x1_main(int argc, char **argv);
@@ -55,7 +55,7 @@ void x1_session_main_turn(void *user) {
     /* The options the player chose in the game's options screen become settings. */
     x1_system_options_main_turn();
     /* The program's settings the player changed in that screen. */
-    x1_settings_main_turn();
+    zsettings_page_main_turn();
     /* Whether the pick tool wants the owners of the next frames' draws. */
     x1_debug_pick_turn();
 }
@@ -64,6 +64,9 @@ static int run(const ZGameRunArgs *args) {
     int reason;
 
     session = args;
+    /* The bytes of the game's font that are codes: # selects a glyph by number, a backslash starts an
+     * escape. The settings in the game's options screen leave them out of their texts. */
+    zsettings_page_set_reserved("#\\");
     /* The setting first, so that the game argument debug= overrides it for this run. */
     if (x1_debug_tools_read_option())
         zlog_write(zlog_channel("x1"), ZLOG_INFO, "the debug option is on (game.x1.debug.menus)");

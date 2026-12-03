@@ -17,6 +17,7 @@ add_library(zohar_base STATIC
     infra/log/zlog.cpp
     infra/cfg/zcfg.cpp
     infra/cfg/zsettings.cpp
+    infra/cfg/zsettings_page.cpp
     infra/str/zstr.cpp
     infra/platform/zp.cpp
     infra/platform/zp_pace.cpp

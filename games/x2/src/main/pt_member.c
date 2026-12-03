@@ -1061,6 +1061,8 @@ void x2_saveReadGameWork(void) {
 }
 
 void x2_padApplySaveSettings(void) {
+    /* PORT: the options are the program's settings, which take the place of those the save brought (x2_options.h). */
+    x2_saveDataApplyOptions();
     x2_PadData[0].actuatorMode = x2_PadData[1].actuatorMode = x2_SaveData.actuatorMode;
     x2_soundStereoSet(x2_SaveData.soundMode != 0);
     x2_tyaSetDisplayOffset(x2_SaveData.displayOffsetX, x2_SaveData.displayOffsetY);
