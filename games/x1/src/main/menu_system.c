@@ -617,6 +617,9 @@ void x1_MenuSystemInfoMain(void) {
  * values, plus the choice and confirm windows that slide in for the current
  * MenuWork.state.
  */
+/* Where the option, choice and confirm windows wait, past the right edge of a wider picture too. */
+#define MENU_SYSTEM_MENU_X_HIDDEN (528 + x1_frame_picture_extend())
+
 static void menuSystemMenuDraw(void) {
     MenuSystemMenuBlock *menu = x1_MenuSystemMenu;
     short titleTarget;
@@ -633,7 +636,7 @@ static void menuSystemMenuDraw(void) {
     case MENU_SYSTEM_BLOCK_INIT:
         menu->color = MENU_SYSTEM_WINDOW_STYLE;
         x1_WindowDXSet(&menu->titleWindow);
-        menu->titleWindow.x = 528;
+        menu->titleWindow.x = MENU_SYSTEM_MENU_X_HIDDEN;
         menu->titleWindow.y = 116;
         menu->titleWindow.style = menu->color;
         menu->titleWindow.width = 397;
@@ -665,7 +668,7 @@ static void menuSystemMenuDraw(void) {
         menu->labelCursor.work = menu->color + 2;
         labelCursor->state = E_MODE_SHOW_START;
         x1_WindowDXSet(choiceWindow);
-        choiceWindow->x = 528;
+        choiceWindow->x = MENU_SYSTEM_MENU_X_HIDDEN;
         menu->choiceWindow.y = 116;
         menu->choiceWindow.style = menu->color;
         menu->choiceWindow.width = 113;
@@ -685,7 +688,7 @@ static void menuSystemMenuDraw(void) {
         menu->choiceCursor.work = menu->color + 2;
         choiceCursor->state = E_MODE_SHOW_START;
         x1_WindowDXSet(confirmWindow);
-        confirmWindow->x = 544;
+        confirmWindow->x = MENU_SYSTEM_MENU_X_HIDDEN + 16;
         menu->confirmWindow.y = 116;
         menu->confirmWindow.style = menu->color;
         menu->confirmWindow.width = 169;
@@ -711,9 +714,9 @@ static void menuSystemMenuDraw(void) {
     }
 
     /* Target x of each window for the current MenuWork.state. */
-    titleTarget = 528;
-    choiceTarget = 528;
-    confirmTarget = 528;
+    titleTarget = MENU_SYSTEM_MENU_X_HIDDEN;
+    choiceTarget = MENU_SYSTEM_MENU_X_HIDDEN;
+    confirmTarget = MENU_SYSTEM_MENU_X_HIDDEN;
     /* PORT: a program tab is wider and one row higher, under the tab's name. */
     {
         const int tab = x1_MenuWork.state == MENU_SYSTEM_STATE_TAB;
@@ -851,12 +854,10 @@ static void menuSystemMenuDraw(void) {
     x1_WindowDXMain(confirmWindow);
 }
 
-/* The option, choice and confirm windows wait at x = 528 and slide in from the right edge, and the
- * three move as one group, so they share the right anchor. */
+/* The option, choice and confirm windows wait past the right edge of the picture and slide in from
+ * it. They move as one group, and stand where they stand in the 4:3 picture, at its centre. */
 void x1_MenuSystemMenuMain(void) {
-    x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
     menuSystemMenuDraw();
-    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* Resets the system options to their defaults and applies them to the sound,
