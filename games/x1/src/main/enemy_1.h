@@ -55,8 +55,6 @@ void x1_GetBSplineLoopDummy(short frame, short count, short period, const Vector
                             const Actor *x1_actor);
 int x1_Check_MoveSquare(const Vector4 *first, const Vector4 *second, Vector4 *destination, int map_index,
                         float radius);
-int x1_Check_InsideFan(float facing, float radius, float fan_width_degrees, float crossing_radius,
-                       const Vector4 *origin, const Vector4 *target, int map_index);
 void x1_BSpline_Init(Vector4 *destination, const Vector3 *source);
 
 /* Functions of main/init_uwamono_sys.c: the map unit at a point or on a segment

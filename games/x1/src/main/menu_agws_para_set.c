@@ -185,7 +185,6 @@ s32 x1_MenuMainAgwsCheck(s16);
 void x1_MenuModelAllBreak(void);
 void x1_MenuModelMemorySet(int);
 void x1_MenuModelMenuMotionLoad(void);
-s32 x1_MenuRWeaponCheck(s16, s32);
 void x1_MenuWorkEndCheck(u8 *end);
 extern int x1_MenuSelectMove(int selection, int count, int wrap);
 extern int x1_MenuCursorKeepCheck(void);

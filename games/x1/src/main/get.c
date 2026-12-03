@@ -2,6 +2,7 @@
 #include "shared.h"
 #include "main/init_uwamono_sys.h"
 #include "main/Undulate.h"
+#include "main/get.h"
 #include "main/game_loop_state.h"
 #include "main/xgl_2.h"
 #include "main/check.h"

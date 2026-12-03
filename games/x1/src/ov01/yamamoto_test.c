@@ -21,7 +21,7 @@ extern void x1_xglRenderClearFrame(void);
 extern void x1_entryFirstInit(void);
 extern void x1_PartyDataInit2(void);
 extern void x1_xglFontLoad(int mode, int variant);
-extern void x1_WindowTexLoad(int window_id, int texture_set);
+extern int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
 extern void x1_debugBattleConfig(void);
 extern void x1_testScreen(void);
 extern void x1_battleProc(void);

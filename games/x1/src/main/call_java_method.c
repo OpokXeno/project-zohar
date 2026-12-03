@@ -44,11 +44,6 @@ extern void x1_Call_JavaMethod(void *x1_actor, int method_id);
 
 extern int x1_Check_InsideID(void *x1_actor, LayoutHeader *first, LayoutHeader *second);
 
-/* Defined in another TU. Called with the actor's position, the first locator header, -1, the actor's rotation.y, the 50
- * and 60 degree bounds, and the actor's interaction radius. */
-extern int x1_Check_InsideFan(Vector4 *origin, LayoutHeader *target, int flag, float facing, float minDegrees,
-                           float maxDegrees, float radius);
-
 /*
  * Sends the KickEvent for the actor's enemy record: event type 100 for the
  * active actor, otherwise the record's kick event type. `method_id` is not read.
@@ -87,8 +82,8 @@ void x1_EventCheck_Circle_Button(void *x1_actor, LayoutHeader *first, LayoutHead
 
 void x1_EventCheck_Square_Button_Center(EventLocatorFunctionActor *x1_actor, LayoutHeader *first, LayoutHeader *second) {
     if ((x1_PadData.half_2a & PAD_CIRCLE) &&
-        (x1_Check_InsideFan(&x1_actor->position, first, -1, x1_actor->rotation.y, 50.0f, 60.0f, x1_actor->body_radius) !=
-         0) &&
+        (x1_Check_InsideFan(x1_actor->rotation.y, 50.0f, 60.0f, x1_actor->body_radius, &x1_actor->position,
+                            &first->locator, -1) != 0) &&
         (x1_Check_InsideID(x1_actor, first, second) != 0)) {
         x1_Call_JavaMethod(x1_actor, EVENT_LOCATOR_SQUARE_BUTTON_CENTER);
     }

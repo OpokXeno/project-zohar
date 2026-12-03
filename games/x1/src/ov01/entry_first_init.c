@@ -6,6 +6,7 @@
 #include "entry_first_init.h"
 #include "main/act_1.h"
 #include "main/game.h"
+#include "main/game_defocus.h"
 #include "main/game_loop_state.h"
 #include "main/sef.h"
 #include "main/Undulate.h"
@@ -928,7 +929,6 @@ done:
 extern int x1_battleMain(void);
 extern int x1_battleRetCodeGet(void);
 extern BattleUnit *x1_lastUnitGet(void);
-extern void x1_GameDefocusSet(int first, int second, int third);
 int x1_entryPhase51(void);
 
 /*
