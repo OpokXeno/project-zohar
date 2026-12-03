@@ -170,6 +170,9 @@ call x2_textCopyCounted ident
 call x2_textFormatWrapped:1 ident
 content strcat|strcpy|x2_xglFontPrint /\A(?:\$[a-z]+[-+0-9a-f,]*;)*\Z/ ident
 content x2_msgBufferAppend /\A\s*\Z/ ident
+# The options page cuts a setting's text that is too wide at its words in brackets and marks a cut with two dots.
+call strstr ident
+content strcat|menuConfigTextWidth /\A\.\.\Z/ ident
 object x2_glyphTag* ident
 object x2_font*Tag ident
 object x2_fontXOffsetFmt|x2_entrySeparatorMark|x2_textBoxMarkText|x2_analyzeSeparatorText|x2_itemPickTextEnd ident

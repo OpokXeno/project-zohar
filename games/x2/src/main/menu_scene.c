@@ -121,6 +121,9 @@ static FontTrack itemListRowTracks[4];
 #define MENU_CONFIG_HELP 1536
 #define MENU_CONFIG_HELP_LINES 2
 #define MENU_CONFIG_HELP_WIDTH 464
+/* The width of a row from its label's start to the window's inner right edge, and the least room of its value. */
+#define MENU_CONFIG_ROW_WIDTH 0x13E
+#define MENU_CONFIG_VALUE_ROOM 0x50
 static int menuConfigTab;
 static ZcfgOption *menuConfigTabOptions[MENU_CONFIG_TAB_OPTIONS];
 static int menuConfigTabCount;
@@ -4422,28 +4425,85 @@ static void menuConfigHelpSet(void) {
     menuConfigHelpShow();
 }
 
-/* The rows of the tab and their texts, as the settings hold them now with the changes not yet in them. */
+/* The width of a text in the page's font. */
+static int menuConfigTextWidth(const char *text) {
+    int width = 0;
+
+    for (; *text != 0; text++) {
+        width += menuConfigGlyphWidth((unsigned char)*text);
+    }
+    return width;
+}
+
+/* A text as wide as room at most: without the words in brackets that explain a choice (the Selection window shows
+ * them), then cut short with two dots. */
+static void menuConfigFitText(char *text, int room) {
+    char *bracket;
+    int n;
+
+    if (menuConfigTextWidth(text) <= room) {
+        return;
+    }
+    bracket = strstr(text, " (");
+    if (bracket != 0) {
+        *bracket = 0;
+    }
+    if (menuConfigTextWidth(text) <= room) {
+        return;
+    }
+    n = (int)strlen(text);
+    while (n > 0 && menuConfigTextWidth(text) + menuConfigTextWidth("..") > room) {
+        text[--n] = 0;
+    }
+    strcat(text, "..");
+}
+
+/* The rows of the tab and their texts, as the settings hold them now with the changes not yet in them. The cursor
+ * stays on its option while that is a row. */
 static void menuConfigTabRefresh(void) {
+    ZcfgOption *at = menuConfigTabCursor < menuConfigTabCount ? menuConfigTabOptions[menuConfigTabCursor] : 0;
     int i;
 
     menuConfigTabCount =
         zsettings_page_rows(menuConfigRegistry(), menuConfigTab, menuConfigTabOptions, MENU_CONFIG_TAB_OPTIONS);
+    for (i = 0; i < menuConfigTabCount; i++) {
+        if (menuConfigTabOptions[i] == at) {
+            menuConfigTabCursor = i;
+            break;
+        }
+    }
     if (menuConfigTabCursor >= menuConfigTabCount) {
         menuConfigTabCursor = menuConfigTabCount > 0 ? menuConfigTabCount - 1 : 0;
     }
+    /* The values in one column after the longest label, but never so far right that a short value has no room. */
     menuConfigTabValueX = 0xA4;
     for (i = 0; i < menuConfigTabCount; i++) {
-        const char *p;
-        int width = 0;
-
         zsettings_page_label(menuConfigTabOptions[i], menuConfigTabLabel[i], MENU_CONFIG_TEXT);
         zsettings_page_value(menuConfigTabOptions[i], menuConfigTabValue[i], MENU_CONFIG_TEXT);
-        for (p = menuConfigTabLabel[i]; *p != 0; p++) {
-            width += menuConfigGlyphWidth((unsigned char)*p);
+        if (menuConfigTextWidth(menuConfigTabLabel[i]) + 12 > menuConfigTabValueX) {
+            menuConfigTabValueX = menuConfigTextWidth(menuConfigTabLabel[i]) + 12;
         }
-        if (width + 12 > menuConfigTabValueX) {
-            menuConfigTabValueX = width + 12;
-        }
+    }
+    /* The values keep some room: a label longer than that is cut short. A value longer than its room loses the
+     * words in brackets that explain it, as the Selection window shows them. */
+    if (menuConfigTabValueX > MENU_CONFIG_ROW_WIDTH - MENU_CONFIG_VALUE_ROOM) {
+        menuConfigTabValueX = MENU_CONFIG_ROW_WIDTH - MENU_CONFIG_VALUE_ROOM;
+    }
+    for (i = 0; i < menuConfigTabCount; i++) {
+        menuConfigFitText(menuConfigTabLabel[i], menuConfigTabValueX - 8);
+        menuConfigFitText(menuConfigTabValue[i], MENU_CONFIG_ROW_WIDTH - menuConfigTabValueX);
+    }
+}
+
+/* Each frame of a program tab: the rows as the settings are now, since a change waits for the program's turn to be
+ * in them (zsettings_page_main_turn) and the overlay's settings page changes them as well. The help starts again only
+ * for another option. */
+static void menuConfigTabSync(void) {
+    ZcfgOption *at = menuConfigTabCursor < menuConfigTabCount ? menuConfigTabOptions[menuConfigTabCursor] : 0;
+
+    menuConfigTabRefresh();
+    if ((menuConfigTabCursor < menuConfigTabCount ? menuConfigTabOptions[menuConfigTabCursor] : 0) != at) {
+        menuConfigHelpSet();
     }
 }
 
@@ -4512,6 +4572,7 @@ static void menuConfigTabStep(void) {
     ZcfgOption *option;
     int step = 0;
 
+    menuConfigTabSync();
     if (menuConfigChoiceOpen) {
         if (x2_padCrossPressedAlone()) {
             x2_seVoiceStartDefault(MENU_SE_BACK);

@@ -150,7 +150,8 @@ typedef struct TitleState {
 static int titleBackToOptions;
 
 /* PORT: the picture of the options entry, as the rows of the object texture are: the grey levels of the label on the
- * bar's alpha, on the original's scale (128 opaque). Filled when it is made: x2_Title releases it. */
+ * bar's alpha, on the scale of the texture set's images (255 opaque), as the entries of the object texture are.
+ * Filled when it is made: x2_Title releases it. */
 static ZrImage *titleOptionsFilled;
 
 static ZrImage *titleOptionsImage(void) {
@@ -168,7 +169,7 @@ static ZrImage *titleOptionsImage(void) {
             int alpha = titleOptionsAcross[x] * titleOptionsDown[y] / 255;
 
             texel[0] = texel[1] = texel[2] = titleOptionsGrey[y * 120 + x];
-            texel[3] = (unsigned char)((alpha * 128 + 127) / 255);
+            texel[3] = (unsigned char)alpha;
         }
     }
     zr_image_update(image, pixels);

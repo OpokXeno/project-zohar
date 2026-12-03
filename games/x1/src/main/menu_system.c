@@ -395,9 +395,17 @@ static void menuSystemTabHelpPaginate(void) {
 
 /* The rows of the tab, the cursor kept on them and in sight, and the texts to show. */
 static void menuSystemTabRefresh(void) {
+    ZcfgOption *at = menuSystemTabCursor < menuSystemTabCount ? menuSystemTabOptions[menuSystemTabCursor] : NULL;
     int row;
 
     menuSystemTabCount = zsettings_page_rows(x1_frame_session() ? x1_frame_session()->config : NULL, menuSystemTab, menuSystemTabOptions, MENU_SYSTEM_TAB_OPTIONS);
+    /* The cursor stays on its option when rows that depend on another come or go. */
+    for (row = 0; row < menuSystemTabCount; row++) {
+        if (menuSystemTabOptions[row] == at) {
+            menuSystemTabCursor = row;
+            break;
+        }
+    }
     if (menuSystemTabCursor >= menuSystemTabCount)
         menuSystemTabCursor = menuSystemTabCount > 0 ? menuSystemTabCount - 1 : 0;
     if (menuSystemTabScroll > menuSystemTabCursor)
