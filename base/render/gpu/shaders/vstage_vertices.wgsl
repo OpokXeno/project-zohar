@@ -215,9 +215,8 @@ const ONE: u32 = 0x3f800000u;
 const HALF: u32 = 0x3f000000u;
 const F110: u32 = 0x42dc0000u;
 const F128: u32 = 0x43000000u;
-// stage_positions's kWideClipGuard (256) and the draw origin of the original's picture, 1792, in sixteenths.
-const WIDE_CLIP_GUARD: u32 = 0x43800000u;
-const WIDE_ORIGIN_SIXTEENTHS: i32 = 28672;
+// stage_positions's kClipGuard (256).
+const CLIP_GUARD: u32 = 0x43800000u;
 const F255: u32 = 0x437f0000u;
 const NORMAL_TABLE_SIZE: u32 = 114u;
 // A ZrGpuSurface: the motion, the position in the world, the normal as four 16-bit fractions, the
@@ -575,20 +574,15 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     let z = clip.z;
     let w = clip.w;
     let limit = x_abs(w);
-    // A picture wider than the original's (its draw origin left of the original's 1792): x and y may
-    // reach WIDE_CLIP_GUARD times as far and a vertex behind the camera is kept, as stage_positions's
-    // wide_clip says.
-    let wide = bitcast<i32>(P[view + 6u]) < WIDE_ORIGIN_SIXTEENTHS;
-    var side = limit;
-    if (wide) {
-        side = x_mul(limit, WIDE_CLIP_GUARD);
-    }
+    // x and y may reach CLIP_GUARD times as far, and a vertex behind the camera is kept, as
+    // stage_positions's kClipGuard says.
+    let side = x_mul(limit, CLIP_GUARD);
     var inside = x_gt(limit, ZERO);
     if ((flags & FLAG_NO_CLIP_TEST) == 0u) {
         let sides_in = x_le(x_abs(clip.x), side) && x_le(x_abs(clip.y), side);
         inside = sides_in && x_le(x_abs(clip.z), limit) && inside;
-        // A vertex behind the camera in a wider picture (stage_positions).
-        if (!inside && wide && sides_in && x_gt(ZERO, w)) {
+        // A vertex behind the camera (stage_positions).
+        if (!inside && sides_in && x_gt(ZERO, w)) {
             inside = true;
         }
     }
