@@ -132,24 +132,41 @@ void x1_settings_label(const ZcfgOption *o, char *text, size_t size) {
     plain(text, size, label ? label : zcfg_key(o));
 }
 
-void x1_settings_value(const ZcfgOption *o, char *text, size_t size) {
+void x1_settings_choice_text(const ZcfgOption *o, int value, char *text, size_t size) {
     char key[192];
+    const char *name = zcfg_enum_name(o, value);
+    const char *shown;
+
+    snprintf(key, sizeof(key), "settings.%s.choice.%s", zcfg_key(o), name ? name : "");
+    shown = english(key);
+    plain(text, size, shown ? shown : name ? name : "?");
+    /* Capitalised as the game's own values are. */
+    if (size > 0 && text[0] >= 'a' && text[0] <= 'z')
+        text[0] = (char)(text[0] - 'a' + 'A');
+}
+
+int x1_settings_choices(const ZcfgOption *o, int *values, int max) {
+    int count = 0;
+
+    if (zcfg_type(o) != ZCFG_ENUM)
+        return 0;
+    for (int value = 0; zcfg_enum_name(o, value) && count < max; value++) {
+        if (!zsettings_choice_hidden(o, value))
+            values[count++] = value;
+    }
+    return count;
+}
+
+int x1_settings_current(const ZcfgOption *o) {
+    return int_value(o);
+}
+
+void x1_settings_value(const ZcfgOption *o, char *text, size_t size) {
     double min = 0, max = 0;
 
     switch (zcfg_type(o)) {
     case ZCFG_BOOL: plain(text, size, int_value(o) ? "On" : "Off"); return;
-    case ZCFG_ENUM: {
-        const char *name = zcfg_enum_name(o, int_value(o));
-        const char *shown;
-
-        snprintf(key, sizeof(key), "settings.%s.choice.%s", zcfg_key(o), name ? name : "");
-        shown = english(key);
-        plain(text, size, shown ? shown : name ? name : "?");
-        /* Capitalised as the game's own values are. */
-        if (text[0] >= 'a' && text[0] <= 'z')
-            text[0] = (char)(text[0] - 'a' + 'A');
-        return;
-    }
+    case ZCFG_ENUM: x1_settings_choice_text(o, int_value(o), text, size); return;
     case ZCFG_INT:
         /* A volume reads as a percentage. */
         snprintf(text, size, strncmp(zcfg_key(o), "audio.volume.", 13) == 0 ? "%d%%" : "%d", int_value(o));
@@ -256,6 +273,11 @@ int x1_settings_step(ZcfgOption *o, int direction) {
     }
     default: return 0;
     }
+}
+
+void x1_settings_set(ZcfgOption *o, int value) {
+    if (value != int_value(o))
+        keep(o, value, 0.0f);
 }
 
 void x1_settings_main_turn(void) {
