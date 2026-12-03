@@ -1288,8 +1288,10 @@ void stage_normalize(float *normals, uint32_t count) {
  * out, below or beside the camera; on the original's picture those triangles lie outside the picture, and
  * dropping them changed nothing to see. A wider picture shows the ground beside the original's edges, and
  * the dropped triangles left holes there, black corners at the bottom. So in a wider picture x and y may
- * reach kWideClipGuard times farther before a vertex is out. The near and the far planes stay as they were,
- * and the original's picture keeps the original's rule. The factor is a power of two, exact in both
+ * reach kWideClipGuard times farther before a vertex is out. The ground just below the camera has vertices
+ * behind it as well: those are kept too, and the card cuts their triangles where they pass the camera, since
+ * the position it is given (x, y, depth and 1 over q, all divided by q) is the true one even for a negative
+ * q. The far plane stays as it was, and the original's picture keeps the original's rule. The factor is a power of two, exact in both
  * arithmetics of the vertex stage: 256 times the guard band of a 32 : 9 picture stays inside the limit of a
  * million units that cuts the screen positions (stage_positions), so that no kept triangle is bent. */
 constexpr float kWideClipGuard = 256.0f;
@@ -1308,7 +1310,8 @@ void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint
     const int32_t origin_x = static_cast<int32_t>(view.draw_origin[0] * 16.0f);
     const int32_t origin_y = static_cast<int32_t>(view.draw_origin[1] * 16.0f);
     /* A picture wider than the original's: x and y may reach kWideClipGuard times as far (wide_clip). */
-    const float side_limit = wide_clip(view) ? kWideClipGuard : 1.0f;
+    const bool wide_behind = wide_clip(view);
+    const float side_limit = wide_behind ? kWideClipGuard : 1.0f;
     for (uint32_t i = 0; i < count; i++) {
         const float *p = in.positions + i * 4ull;
         float x = ((m[0] * p[0] + m[4] * p[1]) + m[8] * p[2]) + m[12];
@@ -1323,6 +1326,10 @@ void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint
         bool inside = in.no_clip_test
                           ? limit > 0.0f
                           : std::fabs(x) <= side && std::fabs(y) <= side && std::fabs(z) <= limit && limit > 0.0f;
+        /* In a wider picture a vertex behind the camera is kept as well (wide_clip): the card clips its
+         * triangles at the camera from the true position, which the divide by a negative w keeps. */
+        if (!inside && wide_behind && !in.no_clip_test && w < 0.0f && std::fabs(x) <= side && std::fabs(y) <= side)
+            inside = true;
         Zr2dVertex &v = out[i];
         if (!inside) {
             clip[i] = 1;

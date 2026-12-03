@@ -576,16 +576,21 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     let w = clip.w;
     let limit = x_abs(w);
     // A picture wider than the original's (its draw origin left of the original's 1792): x and y may
-    // reach WIDE_CLIP_GUARD times as far, as stage_positions's wide_clip says.
+    // reach WIDE_CLIP_GUARD times as far and a vertex behind the camera is kept, as stage_positions's
+    // wide_clip says.
+    let wide = bitcast<i32>(P[view + 6u]) < WIDE_ORIGIN_SIXTEENTHS;
     var side = limit;
-    if (bitcast<i32>(P[view + 6u]) < WIDE_ORIGIN_SIXTEENTHS) {
+    if (wide) {
         side = x_mul(limit, WIDE_CLIP_GUARD);
     }
     var inside = x_gt(limit, ZERO);
     if ((flags & FLAG_NO_CLIP_TEST) == 0u) {
-        inside = x_le(x_abs(clip.x), side) && inside;
-        inside = x_le(x_abs(clip.y), side) && inside;
-        inside = x_le(x_abs(clip.z), limit) && inside;
+        let sides_in = x_le(x_abs(clip.x), side) && x_le(x_abs(clip.y), side);
+        inside = sides_in && x_le(x_abs(clip.z), limit) && inside;
+        // A vertex behind the camera in a wider picture (stage_positions).
+        if (!inside && wide && sides_in && x_gt(ZERO, w)) {
+            inside = true;
+        }
     }
     if (!inside) {
         var nothing: array<u32, 8>;
