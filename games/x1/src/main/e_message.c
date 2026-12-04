@@ -707,6 +707,15 @@ static int eMessageGlyphWidth(char character) {
     return x1_xglFontGetStringWidth((const char *)&glyph);
 }
 
+/* PORT: the width in pixels of a line of plain text, as DrawType01 measures it. */
+int x1_eMessageTextWidth(const char *text) {
+    int width = 0;
+
+    while (text != 0 && *text != 0 && *text != '\n')
+        width += eMessageGlyphWidth(*text++);
+    return width;
+}
+
 /*
  * PORT: breaks plain text into lines of at most max_width pixels, a space before a word that
  * would pass the width becoming a newline, so that a text laid out ahead (the help of the

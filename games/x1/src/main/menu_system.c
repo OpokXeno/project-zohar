@@ -243,11 +243,14 @@ extern void x1_eSpriteMain(void *sprite);
 #define MENU_SYSTEM_STRIP_X_HIDDEN (-512 - x1_frame_picture_extend())
 #define MENU_SYSTEM_STRIP_WIDTH 480
 #define MENU_SYSTEM_STRIP_HEIGHT 28
-#define MENU_SYSTEM_STRIP_SLOT_X 50
-#define MENU_SYSTEM_STRIP_SLOT_WIDTH 76
-/* The sprites of the item menu's header arrows, pointing left and right. */
+/* The sprites of the item menu's header arrows, pointing left and right, their places in the
+ * strip and their width. The tab names share the room between them with equal gaps, the first
+ * and the last as far from their arrow as the names are from each other. */
 #define MENU_SYSTEM_STRIP_ARROW_LEFT 0x0112
 #define MENU_SYSTEM_STRIP_ARROW_RIGHT 0x0110
+#define MENU_SYSTEM_STRIP_ARROW_LEFT_X 10
+#define MENU_SYSTEM_STRIP_ARROW_RIGHT_X (MENU_SYSTEM_STRIP_WIDTH - 38)
+#define MENU_SYSTEM_STRIP_ARROW_WIDTH 30
 /* The help bar's line height, the lines of a page and the lowest edge the bar reaches. A longer
  * help turns its pages with R2 and shows the more mark of the game's help bars, as the bars that
  * MenuInfoWindow draws do. */
@@ -491,22 +494,36 @@ static void menuSystemStripDraw(void) {
     x1_WindowDXMain(strip);
     if (strip->x <= MENU_SYSTEM_STRIP_X_HIDDEN + 8)
         return;
-    menuSystemStripArrow[0].x = strip->x + 10 + menuSystemStripNudge[0];
-    menuSystemStripArrow[1].x = strip->x + MENU_SYSTEM_STRIP_WIDTH - 38 + menuSystemStripNudge[1];
+    menuSystemStripArrow[0].x = strip->x + MENU_SYSTEM_STRIP_ARROW_LEFT_X + menuSystemStripNudge[0];
+    menuSystemStripArrow[1].x = strip->x + MENU_SYSTEM_STRIP_ARROW_RIGHT_X + menuSystemStripNudge[1];
     for (i = 0; i < 2; i++) {
         menuSystemStripArrow[i].y = strip->y + 5;
         x1_eSpriteMain(&menuSystemStripArrow[i]);
     }
-    for (i = 0; i < ZSETTINGS_PAGE_TAB_COUNT; i++) {
-        EMessageParam *name = &menuSystemStripName[i];
-        int width = (int)strlen(zsettings_page_tab_name(i)) * 8;
-        unsigned char shade = i == menuSystemTab ? 0x80 : 0x38;
+    {
+        const int start = MENU_SYSTEM_STRIP_ARROW_LEFT_X + MENU_SYSTEM_STRIP_ARROW_WIDTH;
+        const int room = MENU_SYSTEM_STRIP_ARROW_RIGHT_X - start;
+        int widths[ZSETTINGS_PAGE_TAB_COUNT];
+        int names_width = 0;
+        int x;
 
-        name->x = strip->x + MENU_SYSTEM_STRIP_SLOT_X + i * MENU_SYSTEM_STRIP_SLOT_WIDTH +
-                  (MENU_SYSTEM_STRIP_SLOT_WIDTH - width) / 2;
-        name->y = strip->y + 3;
-        name->color_r = name->color_g = name->color_b = shade;
-        x1_eMessageMain(name);
+        for (i = 0; i < ZSETTINGS_PAGE_TAB_COUNT; i++) {
+            widths[i] = x1_eMessageTextWidth(zsettings_page_tab_name(i));
+            names_width += widths[i];
+        }
+        x = 0;
+        for (i = 0; i < ZSETTINGS_PAGE_TAB_COUNT; i++) {
+            EMessageParam *name = &menuSystemStripName[i];
+            unsigned char shade = i == menuSystemTab ? 0x80 : 0x38;
+
+            /* The gaps before this name, of the room the names leave, rounded the same way for
+             * every name so that they add up to the whole room. */
+            name->x = strip->x + start + x + (room - names_width) * (i + 1) / (ZSETTINGS_PAGE_TAB_COUNT + 1);
+            x += widths[i];
+            name->y = strip->y + 3;
+            name->color_r = name->color_g = name->color_b = shade;
+            x1_eMessageMain(name);
+        }
     }
 }
 
