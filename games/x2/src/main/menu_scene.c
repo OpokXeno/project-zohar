@@ -144,6 +144,8 @@ static int menuConfigChoiceWidth;
  * pointer changes. */
 static char menuConfigHelp[MENU_CONFIG_HELP];
 static int menuConfigHelpPage;
+/* How much wider than the original's the help bar was when the help was last laid out. */
+static int menuConfigHelpWiden;
 static int menuConfigHelpPages;
 static unsigned char menuConfigHelpShown[2][MENU_CONFIG_HELP];
 static int menuConfigHelpBuffer;
@@ -4413,7 +4415,9 @@ static void menuConfigHelpSet(void) {
     menuConfigHelp[0] = 0;
     if (menuConfigTabCount > 0) {
         zsettings_page_help(menuConfigTabOptions[menuConfigTabCursor], menuConfigHelp, sizeof(menuConfigHelp) - 64);
-        menuConfigWrap(menuConfigHelp, MENU_CONFIG_HELP_WIDTH);
+        /* The bar spans a wider picture, and its help runs as much wider. */
+        menuConfigHelpWiden = x2_frame_span_widening();
+        menuConfigWrap(menuConfigHelp, MENU_CONFIG_HELP_WIDTH + menuConfigHelpWiden);
     }
     for (p = menuConfigHelp; *p != 0; p++) {
         if (*p == '\n') {
@@ -4502,7 +4506,9 @@ static void menuConfigTabSync(void) {
     ZcfgOption *at = menuConfigTabCursor < menuConfigTabCount ? menuConfigTabOptions[menuConfigTabCursor] : 0;
 
     menuConfigTabRefresh();
-    if ((menuConfigTabCursor < menuConfigTabCount ? menuConfigTabOptions[menuConfigTabCursor] : 0) != at) {
+    /* The help is laid out again for another option, or when the picture's shape changed the bar's width. */
+    if ((menuConfigTabCursor < menuConfigTabCount ? menuConfigTabOptions[menuConfigTabCursor] : 0) != at ||
+        menuConfigHelpWiden != x2_frame_span_widening()) {
         menuConfigHelpSet();
     }
 }

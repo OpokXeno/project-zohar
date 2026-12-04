@@ -125,6 +125,10 @@ int x1_frame_anchor_shift(int anchor) {
     }
 }
 
+int x1_frame_span_widening(void) {
+    return x1_frame_anchor_shift(ZR_ANCHOR_RIGHT) - x1_frame_anchor_shift(ZR_ANCHOR_LEFT);
+}
+
 void x1_frame_anchor_apply(int anchor) {
     applied_anchor = anchor;
     zr_frame_set_anchor(frame_if_drawing(), anchor);

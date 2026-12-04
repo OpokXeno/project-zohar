@@ -91,6 +91,9 @@ void x2_frame_anchor_apply(int anchor);
  * something in those coordinates (a camera's window) inside an anchored element. 0 for the
  * original picture. */
 int x2_frame_anchor_shift(int anchor);
+/* How much wider than in the original picture an element drawn with ZR_ANCHOR_SPAN is: what
+ * its right edge moves right and its left edge moves left together. 0 for the original picture. */
+int x2_frame_span_widening(void);
 void x2_frame_layer_end(void);
 
 /* Keeping the 2D draws of code that runs once per logic frame for the frames between two logic

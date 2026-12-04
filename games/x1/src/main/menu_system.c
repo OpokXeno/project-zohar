@@ -260,6 +260,8 @@ extern void x1_eSpriteMain(void *sprite);
 #define MENU_SYSTEM_HELP_BOTTOM 440
 #define MENU_SYSTEM_HELP_MORE_MARK 0x10D
 static char menuSystemTabHelpPage[512];
+/* How much wider than the original's the help bar was when the help was last laid out. */
+static int menuSystemTabHelpWiden;
 static int menuSystemTabHelpPageIndex;
 static int menuSystemTabHelpPages;
 static int menuSystemTabHelpLines;
@@ -431,8 +433,9 @@ static void menuSystemTabRefresh(void) {
     menuSystemTabHelp[0] = '\0';
     if (menuSystemTabCursor < menuSystemTabCount)
         zsettings_page_help(menuSystemTabOptions[menuSystemTabCursor], menuSystemTabHelp, sizeof(menuSystemTabHelp));
-    /* A little inside the bar's own wrap width, so that the lines are those it draws. */
-    x1_eMessageWrapLines(menuSystemTabHelp, MENU_SYSTEM_HELP_WIDTH);
+    /* A little inside the bar's own wrap width, so that the lines are those it draws, and as much
+     * wider as the bar spans a wider picture. */
+    x1_eMessageWrapLines(menuSystemTabHelp, MENU_SYSTEM_HELP_WIDTH + menuSystemTabHelpWiden);
     menuSystemTabHelpPaginate();
 }
 
@@ -739,8 +742,13 @@ static void menuSystemInfoDraw(void) {
     }
 }
 
-/* The message bar crosses the whole picture and slides in from below, so it spans the wide picture. */
+/* The message bar crosses the whole picture and slides in from below, so it spans the wide picture.
+ * The help of a setting is laid out again when the bar's width has changed with the picture's. */
 void x1_MenuSystemInfoMain(void) {
+    if (menuSystemShowsTab() && menuSystemTabHelpWiden != x1_frame_span_widening()) {
+        menuSystemTabHelpWiden = x1_frame_span_widening();
+        menuSystemTabRefresh();
+    }
     x1_frame_anchor_set(ZR_ANCHOR_SPAN);
     menuSystemInfoDraw();
     x1_frame_anchor_set(ZR_ANCHOR_CENTRE);

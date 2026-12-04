@@ -147,6 +147,10 @@ int x2_frame_anchor(void) {
     return current_anchor;
 }
 
+int x2_frame_span_widening(void) {
+    return x2_frame_anchor_shift(ZR_ANCHOR_RIGHT) - x2_frame_anchor_shift(ZR_ANCHOR_LEFT);
+}
+
 int x2_frame_anchor_shift(int anchor) {
     ZrFrame *frame = frame_for_shape();
     const int extend = zr_frame_picture_extend(frame), edge = zr_frame_picture_edge(frame);

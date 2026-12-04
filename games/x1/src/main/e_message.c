@@ -199,6 +199,13 @@ const char *x1_eMessageNextWaitKeySearch(const char *text) {
  * then prints it. In typewriter mode the output stops when the frame budget
  * in remaining runs out.
  */
+/* x1_eMessageWrapWiden. */
+static int eMessageWrapWiden;
+
+void x1_eMessageWrapWiden(int pixels) {
+    eMessageWrapWiden = pixels > 0 ? pixels : 0;
+}
+
 void x1_eMessageDrawType01(EMessageParam *message) {
     struct EMessageColor color;
     struct EMessageColor initial_color;
@@ -232,7 +239,7 @@ void x1_eMessageDrawType01(EMessageParam *message) {
     initial_color.channel[1] = message->color_g;
     initial_color.channel[2] = message->color_b;
     initial_color.channel[3] = message->color_a;
-    max_width = message->wrap_width_half * 2;
+    max_width = message->wrap_width_half * 2 + eMessageWrapWiden;
     width_high = max_width / 256;
     width_low = max_width % 256;
     text = x1_debug_text(message->text);

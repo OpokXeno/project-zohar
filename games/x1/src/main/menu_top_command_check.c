@@ -1758,7 +1758,10 @@ void x1_MenuInfoWindow(WindowDX *window, void *arg) {
         panel->message.text = panel->text;
         panel->message.draw_parameter = window->style + 2;
         panel->message.y = window->y + panel->y - panel->page * 48 + 3;
+        /* PORT: a bar that spans a wider picture is wider by as much, and its text runs as far. */
+        x1_eMessageWrapWiden(outerAnchor == ZR_ANCHOR_SPAN ? x1_frame_span_widening() : 0);
         x1_eMessageMain(&panel->message);
+        x1_eMessageWrapWiden(0);
         x1_endPrintExtFunc(panel->clip.color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
         x1_frame_anchor_set(outerAnchor);
         break;

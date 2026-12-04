@@ -75,6 +75,9 @@ int x1_frame_anchor_applied(void);
  * something in those coordinates (a camera's window) inside an anchored element. 0 for the
  * original picture. */
 int x1_frame_anchor_shift(int anchor);
+/* How much wider than in the original picture an element drawn with ZR_ANCHOR_SPAN is: what
+ * its right edge moves right and its left edge moves left together. 0 for the original picture. */
+int x1_frame_span_widening(void);
 void x1_frame_layer_end(void);
 
 /* The game's count of camera cuts, which the scene views carry (ZrViewCamera.cut): the places
