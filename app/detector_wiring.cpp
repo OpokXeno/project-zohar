@@ -88,11 +88,11 @@ void detectors_held_turn() {
         zrt_watchdog_beat();
 }
 
-void detectors_pause(bool paused) {
+void detectors_pause(bool paused, const char *why) {
     if (!g_wiring.started)
         return;
     if (paused)
-        zrt_watchdog_busy_begin("paused while the window has lost the focus");
+        zrt_watchdog_busy_begin(why);
     else
         zrt_watchdog_busy_end();
 }

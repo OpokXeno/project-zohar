@@ -111,6 +111,7 @@ struct Session {
      * a hidden or a deterministic run, whose windows have no focus to lose. */
     ZcfgOption *pause_unfocused = nullptr;
     bool unfocused = false; /* the window lost the focus and has not had it back */
+    bool pause_loop = false; /* a pause loop of the main turn holds the sound outputs paused */
     /* The window is one a person looks at: pictures are presented only while it can be seen. */
     bool follow_window = false;
     FILE *picture_hashes = nullptr;  /* --picture-hashes */
@@ -496,7 +497,8 @@ bool pause_while_unfocused(Session *s) {
         return true;
     zlog_write(s->log, ZLOG_INFO, "the window lost the focus: the game pauses until it has it back");
     za_dev_pause_outputs(true);
-    detectors_pause(true);
+    detectors_pause(true, "paused while the window has lost the focus");
+    s->pause_loop = true;
     bool keep_running = true;
     while (keep_running && s->unfocused && zcfg_get_bool(s->pause_unfocused)) {
         zp_sleep_until_ns(zp_time_ns() + 50000000ull);
@@ -505,11 +507,35 @@ bool pause_while_unfocused(Session *s) {
             keep_running = handle_event(s, event) && keep_running;
         settings_autosave_flush(s->autosave);
     }
+    s->pause_loop = false;
     za_dev_pause_outputs(false);
-    detectors_pause(false);
+    detectors_pause(false, nullptr);
     zrt_clock_restart();
     zlog_write(s->log, ZLOG_INFO, "the game goes on");
     return keep_running;
+}
+
+/* zp_set_window_hold_callback: while Windows holds the thread of the window in its own loop (the
+ * user moves or resizes the window by its frame, or has its system menu open), the game cannot run,
+ * and the sound, which runs on threads of its own, would go on without it: a scene's voices and
+ * music would end ahead of its pictures by the time of every hold. So the game pauses as when the
+ * window loses the focus: the sound outputs stop at once from inside that loop, and when the
+ * program's code runs again they play on and the frame clock forgets the hold. A pause loop that
+ * already holds the outputs keeps them as they are. */
+void window_held(void *user, bool held) {
+    Session *s = static_cast<Session *>(user);
+    if (held) {
+        zlog_write(s->log, ZLOG_INFO, "the window is moved or resized: the game pauses until it is let go");
+        if (!s->pause_loop)
+            za_dev_pause_outputs(true);
+        detectors_pause(true, "paused while the window is moved or resized");
+        return;
+    }
+    if (!s->pause_loop)
+        za_dev_pause_outputs(false);
+    detectors_pause(false, nullptr);
+    zrt_clock_restart();
+    zlog_write(s->log, ZLOG_INFO, "the game goes on");
 }
 
 /* Tells the overlay where the game picture is in the window, for the world layers. */
@@ -541,6 +567,7 @@ bool hold_while_paused(Session *s) {
     zlog_write(s->log, ZLOG_INFO, "the game holds at logic frame %llu",
                static_cast<unsigned long long>(zrt_clock_frame_count()));
     za_dev_pause_outputs(true);
+    s->pause_loop = true;
     bool keep_running = true;
     while (keep_running) {
         const uint64_t start = zp_time_ns();
@@ -564,6 +591,7 @@ bool hold_while_paused(Session *s) {
         settings_autosave_flush(s->autosave);
         zp_sleep_until_ns(start + 16000000ull);
     }
+    s->pause_loop = false;
     if (!zrt_clock_paused())
         za_dev_pause_outputs(false);
     zrt_clock_restart();
@@ -1228,6 +1256,9 @@ int app_run_session(const AppArgs &args) {
         s.pause_unfocused = display_options.pause_unfocused;
     /* The sound options, after the choice of a silent or a stepped output above. */
     s.audio = audio_start(audio_options, s.log);
+    /* A deterministic run follows no wall time, so a hold of the window changes nothing in it. */
+    if (s.follow_window && !s.step && !s.replay)
+        zp_set_window_hold_callback(window_held, &s);
     /* From here on every change of a setting is written at once, so that a crash loses none. The
      * command line's settings are held for the run and do not reach the file (display.h). */
     s.autosave = settings_autosave_start(settings, settings_path);
@@ -1314,6 +1345,7 @@ int app_run_session(const AppArgs &args) {
     disc_packs_destroy(s.disc_packs);
     s.disc_packs = nullptr;
     display_stop(s.display);
+    zp_set_window_hold_callback(nullptr, nullptr);
     audio_stop(s.audio);
     input_stop(input);
     display_restore_overrides(&overridden);

@@ -43,9 +43,37 @@ struct State {
     std::string app_name = "zohar";
     std::string data_root;
     SDL_Event last_event;
+    /* zp_set_window_hold_callback: what is called, and whether a hold has begun and not ended */
+    ZpWindowHoldFn hold_fn = nullptr;
+    void *hold_user = nullptr;
+    bool held = false;
 };
 
 State g;
+
+/* The thread of the window is back in the program's own code: a hold of the system's loop, if
+ * one began, is over. */
+void end_window_hold() {
+    if (!g.held)
+        return;
+    g.held = false;
+    if (g.hold_fn)
+        g.hold_fn(g.hold_user, false);
+}
+
+#ifdef _WIN32
+/* Windows runs a loop of its own inside the platform library's event pump while the user moves or
+ * resizes the window by its frame, or has its system menu open. The library hands the message that
+ * begins it to this hook, from inside that loop, before anything else of the loop happens. */
+bool SDLCALL window_message_hook(void *, MSG *msg) {
+    if ((msg->message == WM_ENTERSIZEMOVE || msg->message == WM_ENTERMENULOOP) && !g.held) {
+        g.held = true;
+        if (g.hold_fn)
+            g.hold_fn(g.hold_user, true);
+    }
+    return true;
+}
+#endif
 
 int log_channel() {
     static const int channel = zlog_channel("platform");
@@ -420,18 +448,30 @@ int zp_display_find(const char *name) {
     return found;
 }
 
+void zp_set_window_hold_callback(ZpWindowHoldFn fn, void *user) {
+    g.hold_fn = fn;
+    g.hold_user = user;
+#ifdef _WIN32
+    SDL_SetWindowsMessageHook(fn ? window_message_hook : nullptr, nullptr);
+#endif
+}
+
 int zp_wait_event(uint64_t timeout_ns) {
     uint64_t ms = (timeout_ns + 999999) / 1000000;
-    return SDL_WaitEventTimeout(nullptr, static_cast<Sint32>(ms > 0x7fffffff ? 0x7fffffff : ms)) ? 1 : 0;
+    const bool waiting = SDL_WaitEventTimeout(nullptr, static_cast<Sint32>(ms > 0x7fffffff ? 0x7fffffff : ms));
+    end_window_hold();
+    return waiting ? 1 : 0;
 }
 
 bool zp_quit_waiting(void) {
     SDL_PumpEvents();
+    end_window_hold();
     return SDL_HasEvent(SDL_EVENT_QUIT) || SDL_HasEvent(SDL_EVENT_WINDOW_CLOSE_REQUESTED);
 }
 
 int zp_poll_event(ZpEvent *out) {
     while (SDL_PollEvent(&g.last_event)) {
+        end_window_hold();
         const SDL_Event &e = g.last_event;
         std::memset(out, 0, sizeof(*out));
         out->native = &g.last_event;
@@ -513,6 +553,7 @@ int zp_poll_event(ZpEvent *out) {
         default: break; /* not an event the base reports */
         }
     }
+    end_window_hold();
     return 0;
 }
 

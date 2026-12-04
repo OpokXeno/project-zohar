@@ -25,6 +25,11 @@ function(zohar_test name)
 endfunction()
 
 zohar_test(test_zlog test_zlog.cpp)
+# The frame clock that follows the sound of a movie, across a pause of the program.
+if(TARGET zohar_engine_support)
+    zohar_test(test_zgs_sound_clock test_zgs_sound_clock.c)
+    target_link_libraries(test_zgs_sound_clock PRIVATE zohar_engine_support)
+endif()
 zohar_test(test_zcfg test_zcfg.cpp)
 zohar_test(test_zstr test_zstr.cpp)
 # The debug content registry, with the infrastructure's own view of it.

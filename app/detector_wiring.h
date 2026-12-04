@@ -22,8 +22,9 @@ void detectors_set_settings(SettingsAutosave *autosave);
 void detectors_turn();
 /* In each turn of a pause that the tester asked for: the program answers, so no hang. */
 void detectors_held_turn();
-/* Around a pause of the main turn that is meant (the window lost the focus). */
-void detectors_pause(bool paused);
+/* Around a pause of the main turn that is meant (the window lost the focus, or the system holds
+ * it). why says which, for a hang's report: a text that stays valid. */
+void detectors_pause(bool paused, const char *why);
 /* At the end of the session, before what follows the game's run. */
 void detectors_end();
 

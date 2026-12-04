@@ -151,6 +151,15 @@ int zp_gamepad_family(int device);
 
 /* Returns 1 and fills out when an event was waiting, 0 otherwise. */
 int zp_poll_event(ZpEvent *out);
+/* While the user moves or resizes the window by its frame, or has its system menu open, Windows
+ * keeps the thread of the window inside a loop of its own, within the event functions below: the
+ * program's code does not run there until the user lets go, while the threads of the sound go on.
+ * The callback is called on the thread of the window with held true as such a hold begins, from
+ * inside that loop, and with held false once the event functions are back in the program's code,
+ * so that the program can hold what would run on without it. Other systems keep no such loop and
+ * never call it. Null removes the callback. */
+typedef void (*ZpWindowHoldFn)(void *user, bool held);
+void zp_set_window_hold_callback(ZpWindowHoldFn fn, void *user);
 /* Sleeps until an event of the platform is waiting or the time has gone by, without taking the
  * event (zp_poll_event takes it). Returns 1 when an event is waiting. */
 int zp_wait_event(uint64_t timeout_ns);

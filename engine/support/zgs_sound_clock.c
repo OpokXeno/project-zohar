@@ -10,13 +10,21 @@ static struct {
     ZrtClockMode previous;
     uint64_t rendered;   /* the voice bank's frame count seen last */
     uint64_t changed_at; /* host time when that count changed */
+    uint64_t asked_at;   /* host time of the last reading, 0 before the first */
     uint64_t first;      /* the frame count when the clock was taken */
     uint64_t last;       /* the value returned last */
 } state;
 
+/* Readings further apart than this, with no sound mixed between them, span a pause of the
+ * program: the frames wait for the clock at least once a frame while a movie plays. */
+#define PAUSE_GAP_NS 100000000ull
+
 /* The time source of the frame clock: nanoseconds of sound mixed since the clock was taken,
  * carried on with the host's timer since the mixer's last block. It never runs backward:
- * when the sound device falls behind, the value waits for it. */
+ * when the sound device falls behind, the value waits for it. The time of a pause of the program
+ * (the window lost the focus or is held by the system), while the sound outputs mix nothing, is
+ * not carried on: else the frames would wait that long once the sound plays again, and the
+ * picture would end behind the sound by the length of every pause. */
 static uint64_t sound_clock_ns(void *user) {
     ZaBank *bank = state.bank != 0 ? state.bank() : 0;
     uint64_t now = zp_time_ns();
@@ -24,6 +32,9 @@ static uint64_t sound_clock_ns(void *user) {
     uint64_t value;
 
     (void)user;
+    if (rendered == state.rendered && state.asked_at != 0 && now - state.asked_at > PAUSE_GAP_NS)
+        state.changed_at += now - state.asked_at;
+    state.asked_at = now;
     if (rendered != state.rendered) {
         state.rendered = rendered;
         state.changed_at = now;
@@ -46,6 +57,7 @@ void zgs_sound_clock_follow(const void *owner, int follow, ZgsSoundClockBank ban
         state.previous = zrt_clock_mode();
         state.first = state.rendered = za_bank_frames_rendered(voices);
         state.changed_at = zp_time_ns();
+        state.asked_at = 0;
         state.last = 0;
         zrt_clock_set_audio_source(sound_clock_ns, 0);
         zrt_clock_set_mode(ZRT_CLOCK_AUDIO);
