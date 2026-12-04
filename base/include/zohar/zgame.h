@@ -379,6 +379,12 @@ typedef struct ZGameRunArgs {
     const char *program;
 } ZGameRunArgs;
 
+/* The picture additions of ZGameModule.picture_additions. */
+enum {
+    ZGAME_PICTURE_REFLECTIONS = 1u << 0, /* zr_frame_reflections: video.reflections */
+    ZGAME_PICTURE_GLOW = 1u << 1,        /* zr_frame_glow: video.glow */
+};
+
 typedef struct ZGameModule {
     const char *id;    /* "x1" */
     const char *label; /* neutral label shown before any data is converted */
@@ -436,6 +442,9 @@ typedef struct ZGameModule {
     /* The game's saves on the console's memory cards, for the program's Saves page: import from a
      * card and export of a slot (zohar/zsv_transfer.h). Null for a game without it. */
     const struct ZsvTransfer *save_transfer;
+    /* The program's picture additions that need calls of the game's own (ZGAME_PICTURE_). While the
+     * game runs, the settings lists leave out the options of the others, which would do nothing. */
+    unsigned picture_additions;
 } ZGameModule;
 
 ZOHAR_EXTERN_C_END

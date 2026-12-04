@@ -1,8 +1,10 @@
 /* Where the settings show each option (zsettings.h). */
 #include "zohar/zsettings.h"
 
+#include "zohar/zgame.h"
 #include "zohar/zr_scene.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -125,6 +127,21 @@ const char *const kUnlisted[] = {
     /* the fast forward's older key and button, moved into the program control input.program.fast_forward */
     "input.fast_forward.key", "input.fast_forward.pad"};
 
+/* The options of a picture addition that needs calls of the game's own (ZGameModule.picture_additions). */
+struct AdditionOption {
+    const char *key;
+    unsigned addition;
+};
+const AdditionOption kAdditionOptions[] = {
+    {"video.reflections", ZGAME_PICTURE_REFLECTIONS},
+    {"video.reflection_strength", ZGAME_PICTURE_REFLECTIONS},
+    {"video.glow", ZGAME_PICTURE_GLOW},
+    {"video.glow_light", ZGAME_PICTURE_GLOW},
+    {"video.glow_bloom", ZGAME_PICTURE_GLOW},
+};
+
+/* The running game's picture additions, all of them while no game runs. */
+std::atomic<unsigned> g_picture_additions{~0u};
 
 const EnableRule *rule_of(const ZcfgOption *o) {
     for (const EnableRule &rule : kEnableRules) {
@@ -214,7 +231,15 @@ bool zsettings_listed(const ZcfgOption *o) {
         if (!std::strcmp(key, zcfg_key(o)))
             return false;
     }
+    for (const AdditionOption &option : kAdditionOptions) {
+        if (!std::strcmp(option.key, zcfg_key(o)))
+            return (g_picture_additions.load(std::memory_order_relaxed) & option.addition) != 0;
+    }
     return true;
+}
+
+void zsettings_set_picture_additions(unsigned additions) {
+    g_picture_additions.store(additions, std::memory_order_relaxed);
 }
 
 bool zsettings_dependent(const ZcfgOption *o) {

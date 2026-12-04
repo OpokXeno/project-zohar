@@ -12,9 +12,11 @@
 #include "ui_strings.h"
 
 #include "zohar/zcfg.h"
+#include "zohar/zgame.h"
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
+#include "zohar/zsettings.h"
 #include "zohar/zstr.h"
 #include "ztest.h"
 
@@ -235,6 +237,14 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(zstr_known((std::string("settings.section.") + section).c_str()));
     ZTEST_CHECK(!settings_option_listed(display.window_x) && !settings_option_listed(display.scale));
     ZTEST_CHECK(settings_option_listed(display.vsync));
+    /* A game that does not call for a picture addition does not list its options. */
+    ZTEST_CHECK(settings_option_listed(display.reflections) && settings_option_listed(display.glow_light));
+    zsettings_set_picture_additions(ZGAME_PICTURE_GLOW);
+    ZTEST_CHECK(!settings_option_listed(display.reflections) && !settings_option_listed(display.reflection_strength));
+    ZTEST_CHECK(settings_option_listed(display.glow) && settings_option_listed(display.glow_bloom));
+    zsettings_set_picture_additions(0);
+    ZTEST_CHECK(!settings_option_listed(display.glow) && settings_option_listed(display.occlusion));
+    zsettings_set_picture_additions(~0u);
     ZcfgOption *exclusive = zcfg_find(r, "video.exclusive_resolution");
     ZTEST_CHECK(exclusive && !settings_option_enabled(r, exclusive));
     ZTEST_CHECK(settings_option_enabled(r, display.vsync));
