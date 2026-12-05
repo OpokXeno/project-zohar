@@ -634,6 +634,10 @@ static int map_choices(void *user, ZdbgChoice *out, int max) {
     return copy_choices(&mapList, out, max);
 }
 
+int x1_debug_map_choices(ZdbgChoice *out, int max) {
+    return map_choices(0, out, max);
+}
+
 /* What the original debug menu's Change map row does: the map is loaded into the scene that runs,
  * whose script and characters stay. Maps that no scene loads (Miltia, the Uzuki house) can be
  * seen this way only. */

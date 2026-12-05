@@ -69,6 +69,8 @@ unsigned int x1_debug_play_seconds(void);
  * many there are. */
 struct ZdbgChoice;
 int x1_debug_scene_choices(struct ZdbgChoice *out, int max);
+/* The maps of the game's map table whose model is in the pack (the choices of x1.map). */
+int x1_debug_map_choices(struct ZdbgChoice *out, int max);
 int x1_debug_character_choices(struct ZdbgChoice *out, int max);
 int x1_debug_battle_member_choices(struct ZdbgChoice *out, int max);
 

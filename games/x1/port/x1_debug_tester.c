@@ -354,6 +354,33 @@ static void draw_travel(void *user) {
         zdbg_badge(text("x1.debug.attention"), ZDBG_STATE_WARNING);
         zdbg_text_wrapped("%s", text("x1.debug.travel.event_warning"));
     }
+
+    /* A map alone, loaded into the scene that runs (x1.map): the maps no scene loads are seen only so. */
+    {
+        static ZdbgChoice maps[400];
+        static int sMapNumber = 600, sMapEntrance = -1;
+        int i, name = -1;
+
+        zdbg_separator();
+        zdbg_text_wrapped("%s", text("x1.debug.travel.map_intro"));
+        count = x1_debug_map_choices(maps, (int)(sizeof(maps) / sizeof(maps[0])));
+        zdbg_combo(text("x1.debug.travel.map"), maps, count, &sMapNumber);
+        zdbg_tooltip(text("x1.debug.travel.map.help"));
+        zdbg_input_int(text("x1.debug.travel.map_entrance"), &sMapEntrance);
+        zdbg_tooltip(text("x1.debug.travel.map_entrance.help"));
+        if (sMapEntrance < -1)
+            sMapEntrance = -1;
+        for (i = 0; i < count; i++) {
+            if (maps[i].value == sMapNumber)
+                name = i;
+        }
+        if (name >= 0) {
+            snprintf(line, sizeof(line), "x1.map map=%s entrance=%d", maps[name].name, sMapEntrance);
+            if (zdbg_button(text("x1.debug.travel.map_go")))
+                request(line);
+            zdbg_tooltip(line);
+        }
+    }
 }
 
 /* ---- Battle ---- */
