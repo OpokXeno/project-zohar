@@ -298,19 +298,26 @@ enum { ZR_LIGHT_PROGRAM_THREE = 0, ZR_LIGHT_PROGRAM_SIX_SPLIT = 1 };
  * (its texture, filter, wrap and function are the renderer's: those of that image, or none), its
  * triangles those of the first. A material of a block without normals takes LIGHT.
  *
- * An item of the variant ZR_VARIANT_VERTEX_COLOR takes two of the routines, with g the multiply
+ * An item of the variant ZR_VARIANT_VERTEX_COLOR takes three of the routines, with g the multiply
  * color of the run and P the point lights of its lights:
  *   ENVIRONMENT      first strip min(c g, 255) without the point lights. Second strip
  *                    min(c g, 255) + P with the alpha of the first, and the coordinates of the
  *                    ENVIRONMENT routine above (m from the camera of the item's lights)
  *   NONE             the runs of the material are not drawn
- * and the vertex colour program (c g + P) for every other value. */
+ *   POINT_HIGHLIGHT  (c S) q in red, green and blue and c g in alpha, each held to 255, without the
+ *                    point lights, with q = max(0, m . l) squared k + 1 times (the exponent of the
+ *                    material), m as above (from the camera of the item's lights) and
+ *                    l = (o - p) / |o - p| the direction from the vertex p to the point o
+ *                    (ZrMaterialProgram.point, in the block's space)
+ * and the vertex colour program (c g + P) for every other value, and for ENVIRONMENT and
+ * POINT_HIGHLIGHT on a block without normals. */
 enum {
     ZR_MATERIAL_PROGRAM_LIGHT = 0,
     ZR_MATERIAL_PROGRAM_HIGHLIGHT = 1,
     ZR_MATERIAL_PROGRAM_HIGHLIGHT_STRIP = 2,
     ZR_MATERIAL_PROGRAM_ENVIRONMENT = 3,
-    ZR_MATERIAL_PROGRAM_NONE = 4
+    ZR_MATERIAL_PROGRAM_NONE = 4,
+    ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT = 5
 };
 typedef struct ZrMaterialProgram {
     uint32_t program; /* ZR_MATERIAL_PROGRAM_ */
@@ -323,6 +330,7 @@ typedef struct ZrMaterialProgram {
      * space: past a start s (when the whole part of d - s is above 0) the alpha is multiplied by
      * 1 - |d - s| / r, held at 0. A start and a range r; a range of 0 is no fade. */
     float distance_fade[2];
+    float point[3]; /* the point of POINT_HIGHLIGHT, in the block's space */
 } ZrMaterialProgram;
 
 /* What the programs with a highlight or a reflection map take besides the lights. An item

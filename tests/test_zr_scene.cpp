@@ -1762,6 +1762,72 @@ void pixel_lighting(ZrModel *fmodel, ZrTextureSet *fset) {
                                  program, g);
                 ZTEST_CHECK(std::abs(g - expected) <= 1);
             }
+            /* The point highlight of the vertex colour program on the flat quad (corners (100, 100),
+             * (100, 200), (300, 100), (300, 200), greys 100, 128, 160 and 200, alpha 128, normal
+             * (0.6, 0, 0.8)): with the camera c = (150, 150, 400) and the point o = (500, 150, 200),
+             * each corner p takes m = 2 n (n . t) / |t| - t / |t| with t = c - p, l = (o - p) / |o - p|,
+             * q = max(0, m . l) squared once (exponent 0) and the color (grey S) q held to 255, S =
+             * (1.5, 1, 0.5). The pixel (150, 150) lies in the triangle of the first three corners. */
+            if (mode == ZR_LIGHTING_VERTEX) {
+                ZrModelInfo info;
+                zr_model_info(fmodel, &info);
+                ZrMaterialProgram mp = {};
+                mp.program = ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT;
+                const double S[3] = {1.5, 1.0, 0.5}, o[3] = {500, 150, 200}, cam[3] = {150, 150, 400};
+                for (int k = 0; k < 3; k++) {
+                    mp.specular[k] = static_cast<float>(S[k]);
+                    mp.point[k] = static_cast<float>(o[k]);
+                }
+                std::vector<ZrMaterialProgram> programs(info.material_count, mp);
+                ZrLightParams camera = {};
+                for (int k = 0; k < 3; k++)
+                    camera.camera[k] = static_cast<float>(cam[k]);
+                ZrDrawItem it;
+                zr_draw_item_default(&it, fmodel, fset, kFlatLit);
+                it.key = 0x9310;
+                it.variant = ZR_VARIANT_VERTEX_COLOR;
+                it.lights = &camera;
+                it.material_programs = programs.data();
+                it.material_count = info.material_count;
+                ZrFrame *f = begin_frame();
+                zr_scene_begin_view(f, &view);
+                zr_scene_draw(f, &it, 1);
+                zr_scene_end_view(f);
+                zr_frame_submit(f);
+                read();
+                const double corner_x[3] = {100, 100, 300}, corner_y[3] = {100, 200, 100}, greys[3] = {100, 128, 160};
+                const double nrm[3] = {0.6, 0.0, 0.8};
+                double lane[3][3];
+                for (int v = 0; v < 3; v++) {
+                    const double p[3] = {corner_x[v], corner_y[v], 0};
+                    double t[3], l[3], along = 0, tl = 0, ol = 0;
+                    for (int k = 0; k < 3; k++) {
+                        t[k] = cam[k] - p[k];
+                        l[k] = o[k] - p[k];
+                        along += nrm[k] * t[k];
+                        tl += t[k] * t[k];
+                        ol += l[k] * l[k];
+                    }
+                    double q = 0;
+                    for (int k = 0; k < 3; k++)
+                        q += (2 * nrm[k] * along / std::sqrt(tl) - t[k] / std::sqrt(tl)) * l[k] / std::sqrt(ol);
+                    q = q > 0 ? q * q : 0;
+                    for (int k = 0; k < 3; k++)
+                        lane[v][k] = std::min(255.0, std::floor(greys[v] * S[k] * q));
+                }
+                /* (150.5, 150.5) in the triangle: weights by the area. */
+                const double wx = (150.5 - 100) / 200, wy = (150.5 - 100) / 100;
+                const double w0 = 1 - wx - wy, w1 = wy, w2 = wx;
+                for (int k = 0; k < 3; k++) {
+                    const double want = w0 * lane[0][k] + w1 * lane[1][k] + w2 * lane[2][k];
+                    const int got = pixels[(static_cast<size_t>(150) * ZR_GAME_WIDTH + 150) * 4 + k];
+                    if (std::abs(got - want) > 2)
+                        std::fprintf(stderr, "  stage %d: point highlight lane %d is %d, %.1f by hand\n", stage, k, got,
+                                     want);
+                    ZTEST_CHECK(std::abs(got - want) <= 2);
+                }
+                ZTEST_CHECK(lane[0][0] > 20 && lane[2][2] < lane[2][0]);
+            }
             ZrMaterialProgram light = {};
             const float beyond[8] = {0, 0, -1, -1000, 0, 0, 1, 0};
             const float below[8] = {0, 0, 0, -1, 0, 0, 0, -1};

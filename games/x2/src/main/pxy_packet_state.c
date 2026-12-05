@@ -31,9 +31,8 @@
  * of a point near each vertex (screen_sampled_part). No model file of the game has the flag.
  *
  * Not drawn yet, and recorded as such in the port's notes: the embossed routines
- * of the lit programs' kinds 9 and 12 and of the vertex colour program's kind 4, and its kind 13 (no
- * model of the game has them). Over 357 places, four battles and the tour of the menus none of them
- * drew a part.
+ * of the lit programs' kinds 9 and 12 and of the vertex colour program's kind 4 (no model of the
+ * game has them). Over 357 places, four battles and the tour of the menus none of them drew a part.
  *
  * The break-up program (a model with status bit 0x8000, see x2_pxySetClipPlaneMasked) is drawn by the
  * scene renderer's break-up (ZrBreakUp, break_up_item below): the part's strips taken apart into loose
@@ -918,8 +917,13 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
  * routine of its own for, and for the kinds 3 and 8 a first strip of the vertex color times the
  * global color without the point lights and a second strip of that color plus the point lights with
  * the coordinates of the lit programs' kind 11, the material's second texture as an environment map,
- * with the same second register set. Its embossed kind 4 and its kind 13 have no material in the
- * game's models and take the plain routine here. A part of style word 1 drew nothing. Every routine
+ * with the same second register set. Its kind 13 drew one strip of the first texture with the colour
+ * (c S) q, without the global colour and the point lights: S the specular color times the fade, and
+ * q = max(0, m . l) squared k + 1 times, m the mirrored camera direction and l the direction from
+ * the vertex to the point that the first three values of the material's window row give. The alpha
+ * is that of the plain routine. A block without normals takes the plain routine for it. Its embossed
+ * kind 4 takes the plain routine here. Neither kind has a material in the game's models. A part of
+ * style word 1 drew nothing. Every routine
  * of the vertex colour program faded the vertex alpha of a material with flag 0x4000 by the
  * distance from the camera, past the start and over the range of the material batch.
  *
@@ -956,6 +960,18 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
     } else if (vertex_color) {
         if (draw.lit_only) {
             out->program = ZR_MATERIAL_PROGRAM_NONE;
+            return;
+        }
+        if (kind == 13) {
+            /* Kind 13: one strip of the first texture in the colour (c S) q, S the material's
+             * specular color times the model's fade, q from the camera direction mirrored at the
+             * normal and the direction to the point of the material's window row (its first three
+             * values, in the model's space). */
+            out->program = ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT;
+            for (k = 0; k < 3; k++) {
+                out->specular[k] = info->specular[k] * draw.fade;
+                out->point[k] = info->window[k];
+            }
             return;
         }
         if (kind != 3 && kind != 8)

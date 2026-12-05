@@ -156,7 +156,7 @@ const L_AMBIENT_LOWER: u32 = 84u;
 const L_SPLIT_AXIS: u32 = 88u;
 const LIGHT_PROGRAM_SIX_SPLIT: u32 = 1u;
 // A material record.
-const MAT_WORDS: u32 = 38u;
+const MAT_WORDS: u32 = 41u;
 const M_COLOR: u32 = 0u;
 const M_MAP: u32 = 4u; // u scale, u offset, v scale, v offset
 const M_SPECULAR: u32 = 8u;
@@ -172,6 +172,7 @@ const M_SECOND_SCROLL: u32 = 30u;
 const M_SECOND_SCALE: u32 = 32u;
 const M_SCROLL: u32 = 34u; // the scroll of the run's first layer
 const M_DISTANCE_FADE: u32 = 36u; // start and range of the fade by the distance from the camera, range 0 for none
+const M_POINT: u32 = 38u; // the point of the vertex colour program's point highlight
 // A block record, in the arena.
 const B_POSITIONS: u32 = 0u;
 const B_TEX_T: u32 = 1u;
@@ -765,7 +766,8 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             program = PROGRAM_SIX_HIGHLIGHT + six_program - 1u;
         }
         let environment = !lit && has_normals && six_program == 3u;
-        let mirrors = environment || (lit && program != PROGRAM_LIGHT);
+        let point_highlight = !lit && has_normals && six_program == 5u;
+        let mirrors = environment || point_highlight || (lit && program != PROGRAM_LIGHT);
         let distance_fade = P[M + M_DISTANCE_FADE + 1u] != ZERO;
         var to_camera = vec3<u32>(ZERO, ZERO, ZERO);
         var square = ZERO;
@@ -855,6 +857,21 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             let alpha_byte = x_color_byte(x_mul(c[3], P[M + M_MULTIPLY + 3u]), F255);
             rgba = rgba | (alpha_byte << 24u);
             six_second = six_second | (alpha_byte << 24u);
+        } else if (point_highlight) {
+            // The point highlight of the vertex colour program: (c S) q, q from m and the direction to
+            // the material's point, squared the material's number of times.
+            let o = sub3(load3(M + M_POINT), p.xyz);
+            let o_square = x_add(x_add(x_mul(o.x, o.x), x_mul(o.y, o.y)), x_mul(o.z, o.z));
+            let o_r = select(ZERO, x_div(ONE, x_sqrt(o_square)), x_gt(o_square, ZERO));
+            let to_point = vec3<u32>(x_mul(o.x, o_r), x_mul(o.y, o_r), x_mul(o.z, o_r));
+            var q = positive(dot3(mirrored, to_point));
+            for (var step = 0u; step < P[M + M_SQUARINGS]; step = step + 1u) {
+                q = x_mul(q, q);
+            }
+            for (var k = 0u; k < 3u; k = k + 1u) {
+                rgba = rgba | (x_color_byte(x_mul(x_mul(c[k], P[M + M_SPECULAR + k]), q), F255) << (k * 8u));
+            }
+            rgba = rgba | (x_color_byte(x_mul(c[3], P[M + M_MULTIPLY + 3u]), F255) << 24u);
         } else if (!lit) {
             for (var k = 0u; k < 3u; k = k + 1u) {
                 rgba = rgba | (x_color_byte(x_add(x_mul(c[k], P[M + M_MULTIPLY + k]), points[k]), F255) << (k * 8u));

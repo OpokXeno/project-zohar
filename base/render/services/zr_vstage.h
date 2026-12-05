@@ -51,7 +51,7 @@ const uint32_t kItemWords = 56;
 const uint32_t kRunWords = 8;
 const uint32_t kItemExtraWords = 72;
 const uint32_t kLightWords = 92;
-const uint32_t kMaterialWords = 38;
+const uint32_t kMaterialWords = 41;
 const uint32_t kBlockWords = 12;
 const uint32_t kPreviousWords = 28;
 const uint32_t kHeaderWords = 20;
@@ -201,7 +201,7 @@ enum {
     /* The routine of the material in the six-light program (ZR_MATERIAL_PROGRAM_, ZrMaterialProgram):
      * the program, 1 when the strip highlight takes the vertex's fade factor, and the second strip's
      * scroll and scale. The specular factor is kMatSpecular. The vertex colour program has the
-     * environment routine (3) alone. */
+     * environment routine (3) and the point highlight (5). */
     kMatSixProgram = 28,
     kMatFadeSpecular = 29,
     kMatSecondScroll = 30,
@@ -210,7 +210,9 @@ enum {
     kMatScroll = 34,
     /* The fade of the alpha by the distance from the camera: start and range, a range of 0 for none
      * (ZrMaterialProgram.distance_fade, the vertex colour program). */
-    kMatDistanceFade = 36
+    kMatDistanceFade = 36,
+    /* The point of the vertex colour program's point highlight (ZrMaterialProgram.point). */
+    kMatPoint = 38
 };
 /* Words of a block record in the arena: where the block's arrays are (kNone for one it lacks). */
 enum {

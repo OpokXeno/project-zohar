@@ -1158,6 +1158,7 @@ struct StageInput {
      * coordinates, offset and scale of u, then of v. */
     bool screen_sample;
     float screen_window[4];
+    float point[3]; /* the point of the vertex colour program's point highlight (ZrMaterialProgram.point) */
     /* The block's space to the world (ZrDrawItem.world_matrix): rows 0 to 3 without lane w, and
      * the matrix of its normals (surface_matrices). */
     float world[12];
@@ -1502,7 +1503,9 @@ enum ColorProgram : uint8_t {
     /* The routines of the six-light program by material (ZR_MATERIAL_PROGRAM_). */
     kProgramSixHighlight,
     kProgramSixStrip,
-    kProgramSixEnvironment
+    kProgramSixEnvironment,
+    /* The point highlight of the vertex colour program (ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT). */
+    kProgramPointHighlight
 };
 
 /* The color program of a run whose material has a routine of the six-light program, or the
@@ -1597,6 +1600,32 @@ void vertex_program(const StageInput &in, const ColorSetup &s, uint32_t i, const
         F v = ((e[1] + 1.0f) * 0.5f) * in.second_scale[1];
         second.s = host_float(u * in.reflection_u_scale + in.reflection_u_offset);
         second.t = host_float(v * in.reflection_v_scale + in.reflection_v_offset);
+        return;
+    }
+    if (!s.lit && program == kProgramPointHighlight && n) {
+        /* The point highlight of the vertex colour program: (c S) q, q from the camera direction
+         * mirrored at the normal and the direction to the material's point. */
+        const float o[3] = {in.point[0] - p[0], in.point[1] - p[1], in.point[2] - p[2]};
+        const float o_square = (o[0] * o[0] + o[1] * o[1]) + o[2] * o[2];
+        const float o_r = o_square > 0.0f ? 1.0f / std::sqrt(o_square) : 0.0f;
+        const float to_point[3] = {o[0] * o_r, o[1] * o_r, o[2] * o_r};
+        const float t[3] = {l.camera[0] - p[0], l.camera[1] - p[1], l.camera[2] - p[2]};
+        const float square = dot3(t, t);
+        const float r = square > 0.0f ? 1.0f / std::sqrt(square) : 0.0f;
+        const F along = dot3(n, t);
+        F m[3];
+        for (int k = 0; k < 3; k++) {
+            F a = n[k] * along;
+            m[k] = (a * r + a * r) - t[k] * r;
+        }
+        F q = dot3(m, to_point);
+        q = q > 0.0f ? q : number<F>(0.0f);
+        for (int step = 0; step < in.squarings; step++)
+            q = q * q;
+        uint32_t rgba = color_byte(c[3] * in.multiply_color[3], 255.0f) << 24;
+        for (int k = 0; k < 3; k++)
+            rgba |= color_byte(q * (c[k] * in.specular[k]), 255.0f) << (k * 8);
+        out[i].rgba = rgba;
         return;
     }
     if (!s.lit) {
@@ -1838,6 +1867,8 @@ void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2
         s.program = six_color_program(in.six_program, s.program);
     if (!s.lit && in.normals && in.six_program == ZR_MATERIAL_PROGRAM_ENVIRONMENT)
         s.program = kProgramSixEnvironment;
+    if (!s.lit && in.normals && in.six_program == ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT)
+        s.program = kProgramPointHighlight;
     s.add_rigid = in.family == ZR_FAMILY_ADD;
     s.add_skinned = in.family == ZR_FAMILY_ADD_ENV;
     s.front_programs = s.add_rigid && in.sides == ZR_SIDES_FRONT;
@@ -2587,6 +2618,7 @@ uint32_t card_add_material(zr_vstage::Frame &cf, const StageInput &in) {
     card_put(material + kMatScroll, in.uv_scroll, 2);
     card_put(material + kMatSecondScale, in.second_scale, 2);
     card_put(material + kMatDistanceFade, in.distance_fade, 2);
+    card_put(material + kMatPoint, in.point, 3);
     return card_record(cf.materials, cf.material_index, material, kMaterialWords);
 }
 
@@ -3483,7 +3515,7 @@ struct PreparedRun {
     int squarings = 0;
     uint32_t six_program = ZR_MATERIAL_PROGRAM_LIGHT;
     bool fade_specular = false;
-    float second_scale[2] = {}, distance_fade[2] = {};
+    float second_scale[2] = {}, distance_fade[2] = {}, point[3] = {};
     /* The ranges of the alpha bytes of the strip and of its second strip on the card (card_alpha_range),
      * for a frame whose stage is on the card and not the comparison. */
     int range[4] = {0, 255, 0, 255};
@@ -3751,6 +3783,7 @@ template <typename Sink> void prepare_inputs(const Scene &scene, const ZrDrawIte
             w.value(program.second_textured);
             w.state(program.second_state);
             w.bytes(program.distance_fade, sizeof(program.distance_fade));
+            w.bytes(program.point, sizeof(program.point));
         }
     }
 }
@@ -3953,7 +3986,7 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
             finish_state(state, fog_color, scene.view, untextured, item.flags);
         }
         /* The routine of the run's material in the six-light program, or in the vertex colour
-         * program, which has the environment routine alone. */
+         * program, which has the environment routine and the point highlight. */
         const bool vertex_color_routines = variant == ZR_VARIANT_VERTEX_COLOR;
         const ZrMaterialProgram *six = ((six_split && variant == ZR_VARIANT_LIGHT) || vertex_color_routines) &&
                                                (arrays & ZR_ARRAY_NORMALS) && item.material_programs &&
@@ -3965,9 +3998,12 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
             continue;
         }
         in.six_program = six ? six->program : ZR_MATERIAL_PROGRAM_LIGHT;
-        if (in.six_program > ZR_MATERIAL_PROGRAM_ENVIRONMENT ||
-            (vertex_color_routines && in.six_program != ZR_MATERIAL_PROGRAM_ENVIRONMENT))
+        if (vertex_color_routines ? in.six_program != ZR_MATERIAL_PROGRAM_ENVIRONMENT &&
+                                        in.six_program != ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT
+                                  : in.six_program > ZR_MATERIAL_PROGRAM_ENVIRONMENT)
             in.six_program = ZR_MATERIAL_PROGRAM_LIGHT;
+        for (int k = 0; k < 3; k++)
+            in.point[k] = in.six_program == ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT ? six->point[k] : 0.0f;
         in.fade_specular = six && six->fade_specular;
         /* The distance fade of the run's material, which only the vertex colour program has. */
         const ZrMaterialProgram *routine =
@@ -4172,6 +4208,7 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
         pr.fade_specular = in.fade_specular;
         std::memcpy(pr.second_scale, in.second_scale, sizeof(pr.second_scale));
         std::memcpy(pr.distance_fade, in.distance_fade, sizeof(pr.distance_fade));
+        std::memcpy(pr.point, in.point, sizeof(pr.point));
     }
     /* The runs take their own values: the item's input keeps those of no run. */
     std::memcpy(in.multiply_color, item.multiply_color, sizeof(in.multiply_color));
@@ -4438,6 +4475,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         in.fade_specular = q.fade_specular;
         in.distance_fade[0] = q.distance_fade[0];
         in.distance_fade[1] = q.distance_fade[1];
+        std::memcpy(in.point, q.point, sizeof(in.point));
         /* The scroll of the run's material: the first layer's, and the second layer's. */
         const float *scroll = item.material_scroll && q.material < item.material_count
                                   ? item.material_scroll + q.material * 4ull
@@ -5798,15 +5836,16 @@ struct TestNumbers {
  * the projector with the hard step on joints and normals and on the table's normals; in TEX_ENV
  * the silhouette without the clip test and its flat color; in DROP the flat color with the
  * joints; in the six-light program the routines by material: the highlight, the highlight strip
- * with the fade factor and the environment strip; the drop by two planes; and the coordinates of
- * a copy of the picture on joints with normals. Vertices fall inside
+ * with the fade factor and the environment strip; the drop by two planes; the coordinates of
+ * a copy of the picture on joints with normals; and the point highlight of the vertex colour
+ * program. Vertices fall inside
  * and outside the clip volume. In the stage's float mode, with the render thread idle. */
 bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
     using namespace zr_vstage;
     std::fenv_t saved;
     std::fegetenv(&saved);
     zrt_float_mode_enter();
-    const uint32_t kRuns = 32;
+    const uint32_t kRuns = 33;
     uint32_t run_start[kRuns], run_count[kRuns];
     uint32_t vertices_total = 0;
     for (uint32_t r = 0; r < kRuns; r++) {
@@ -6326,6 +6365,17 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
             std::memcpy(in.screen_window, projection_window, sizeof(projection_window));
             in.flat = true;
             in.flat_color = 0x80808080u;
+            break;
+        case 32:
+            /* The point highlight of the vertex colour program, with the multiply color. */
+            in.lights = &lights;
+            in.variant = ZR_VARIANT_VERTEX_COLOR;
+            in.six_program = ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT;
+            in.point[0] = 120.0f;
+            in.point[1] = -80.0f;
+            in.point[2] = 40.0f;
+            with_normals();
+            with_byte_colors();
             break;
         default: {
             /* The drop shadow: one flat color from lane w of the ambient color. */
