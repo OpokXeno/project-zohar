@@ -1595,6 +1595,62 @@ void x2_pxyShadowCastersClear(void) {
  * alpha times the same product of the alpha scale and the opacity, and a fog value for each vertex
  * from the model's fog distances.
  */
+/*
+ * Style 5, the flattened shadow of draw mode 3 (x2_pxyDrawMode3Pass). The routine was the one of
+ * style 2 with the untextured strip tag: every vertex 128 in red, green and blue and 128 times the
+ * model's scale in alpha (under the pass of mode 3 the scale is 1 less the shadow's darkness times
+ * its circle scale), with the clip matrix the camera times the packet's shadow matrix times the
+ * part's matrix, which lays the model flat on the ground along the light. The pass writes only the
+ * alpha of the picture and no depth, after the alpha was filled with 0x80, and then darkens the
+ * picture by its alpha (pxy_frame_alpha.c).
+ */
+static void flat_shadow_part(PxyPacket *packet, PxyPart *part, const PxyPassValues *pass) {
+    ZrDrawItem item;
+    ZrModelInfo info;
+    ZrModel *model;
+    ZrFrame *frame;
+    float *matrix;
+    float *world;
+    float level = 128.0f * draw.scale;
+    uint32_t alpha = level >= 255.0f ? 255u : level > 0.0f ? (uint32_t)zgs_console_to_uint(level) : 0u;
+
+    model = x2_model_twin(packet->header);
+    if (model == 0)
+        return;
+    zr_model_info(model, &info);
+    if ((u32)part->entryIndex >= info.block_count)
+        return;
+    frame = view_open();
+    if (frame == 0)
+        return;
+    world = x2_nml_frame_copy(draw.part_matrix, sizeof(Matrix4));
+    matrix = x2_nml_frame_alloc(sizeof(Matrix4));
+    if (world == 0 || matrix == 0)
+        return;
+    x2_xglMatrixMul((float (*)[4])matrix, packet->shadowMatrix->rows, (float (*)[4])world);
+    zr_draw_item_default(&item, model, 0, (u32)part->entryIndex);
+    item.key = ((uint64_t)(uintptr_t)packet->header << 16) ^ (uint64_t)(part - packet->parts) ^ 0x3000000000000000ull;
+    item.variant = ZR_VARIANT_LIGHT;
+    item.role = ZR_ROLE_FAKE_SHADOW;
+    item.pass = (uint16_t)x2_pxyCurrentDrawPass;
+    item.sides = draw.style_level == 0 ? ZR_SIDES_BOTH : draw.style_level == 1 ? ZR_SIDES_BACK : ZR_SIDES_FRONT;
+    x2_draw_state(&item.state);
+    item.state.color_mask = (uint8_t)(((pass->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
+                                      ((pass->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
+    item.state.anchor = ZR_ANCHOR_PICTURE;
+    x2_draw_test_word(&item.state, draw.test[0]);
+    x2_draw_depth_write(&item.state, !draw.depth_mask[4] && !pass->depth_masked);
+    item.state.blend = ZR_BLEND_NONE;
+    item.flags |= ZR_ITEM_FLAT_COLOR | ZR_ITEM_NO_CONTACT_CAST;
+    item.flat_color = 0x808080u | alpha << 24;
+    item.part_matrix = matrix;
+    item.world_matrix = world;
+    item.bone_matrices = draw.bones;
+    item.bone_count = draw.bone_count;
+    item.owner = packet_owner(packet);
+    zr_scene_draw(frame, &item, 1);
+}
+
 void x2_pxyDrawPartData(void) {
     PxyPacket *packet = CURRENT_PXY;
     PxyPart *part = CURRENT_PART;
@@ -1629,8 +1685,14 @@ void x2_pxyDrawPartData(void) {
         }
         return;
     }
+    /* Style 5: the model flattened by its shadow matrix into the picture's alpha (draw mode 3). */
+    if (x2_pxyPartStyle == 5) {
+        if (pass->target == x2_sRender.display_buffer_base && packet->shadowMatrix != 0)
+            flat_shadow_part(packet, part, pass);
+        return;
+    }
     /* Style 2, the depth of the parts of an alpha group before their colour (pxyDrawZwriteParts),
-     * goes on below; the styles 5 and 6 are not drawn yet. */
+     * goes on below. */
     if (x2_pxyPartStyle != 0 && x2_pxyPartStyle != 2)
         return;
     if (pass->target != x2_sRender.display_buffer_base &&
