@@ -250,7 +250,8 @@ static int cmd_pxycensus(const char *pack_path, const char *only) {
         return 1;
     }
     uint64_t files = 0, failed = 0, meshes = 0, vertices = 0, triangles = 0, mismatched = 0, materials = 0;
-    std::map<uint32_t, uint64_t> kinds, types, flag_bits;
+    std::map<uint32_t, uint64_t> kinds, types, flag_bits, header_bits, part_bits;
+    std::map<uint32_t, std::string> header_first, part_first;
     std::vector<uint8_t> data;
     for (uint64_t index = 0; index < zpk_entry_count(pack); index++) {
         ZpkEntryInfo info;
@@ -286,6 +287,20 @@ static int cmd_pxycensus(const char *pack_path, const char *only) {
                 for (const x2::PxyBatch &b : mesh.batches)
                     types[b.vertex_type]++;
             }
+            for (uint32_t bit = 0; bit < 32; bit++) {
+                if (model.flags & (1u << bit)) {
+                    header_bits[1u << bit]++;
+                    header_first.emplace(1u << bit, key);
+                }
+            }
+            for (const x2::PxyPart &part : model.parts) {
+                for (uint32_t bit = 0; bit < 32; bit++) {
+                    if (part.flags & (1u << bit)) {
+                        part_bits[1u << bit]++;
+                        part_first.emplace(1u << bit, key);
+                    }
+                }
+            }
             triangles += model_triangles;
             if (model_triangles != model.stated_triangles)
                 mismatched++;
@@ -313,6 +328,12 @@ static int cmd_pxycensus(const char *pack_path, const char *only) {
     std::printf("\nmaterial flags:");
     for (const auto &k : flag_bits)
         std::printf(" %x: %llu,", k.first, n(k.second));
+    std::printf("\nmodel header flags (models, the first file):");
+    for (const auto &k : header_bits)
+        std::printf(" %x: %llu %s,", k.first, n(k.second), header_first[k.first].c_str());
+    std::printf("\npart flags (parts, the first file):");
+    for (const auto &k : part_bits)
+        std::printf(" %x: %llu %s,", k.first, n(k.second), part_first[k.first].c_str());
     std::printf("\n");
     return failed ? 1 : 0;
 }
