@@ -220,6 +220,10 @@ int zr_frame_picture_extend(const ZrFrame *f);
 /* How far the edge anchors of a frame reach from the original picture's sides: the extension,
  * or less when the interface width limits it. */
 int zr_frame_picture_edge(const ZrFrame *f);
+/* The height in pixels of the size chosen for the frame's game target, before supersampling
+ * multiplies it (ZR_GAME_HEIGHT at the original size): a line of the original picture covers that
+ * height / ZR_GAME_HEIGHT rows of the picture as it is shown. */
+int zr_frame_chosen_height(const ZrFrame *f);
 /* zr_present_rect for a picture of the given width. */
 void zr_present_rect_wide(int window_width, int window_height, int scale_mode, int integer_aspect, int picture_width,
                           int out[4]);
