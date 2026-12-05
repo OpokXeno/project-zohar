@@ -3,9 +3,11 @@
 // One invocation per vertex that the vertex pass wrote. The vertex that ends a triangle of its
 // strip writes the triangle's three indices, or three times its own index (a degenerate
 // triangle, which draws nothing) when the triangle is dropped: one of its three vertices is
-// outside the clip volume, the face test of a pass that draws one side rejects it, or its last
-// vertex lies beyond the item's planes (bit 1 of its flag word, counted with the face test)
-// (stage_face_test, stage_plane_drop and stage_assemble of zr_scene.cpp). The face test takes the stored face
+// outside the clip volume, the face test of a pass that draws one side rejects it, its last
+// vertex lies beyond the item's planes (bit 1 of its flag word, counted with the face test), or
+// one of its vertices was kept beyond the original's clip volume (bit 3) and the triangle does
+// not lie flat in the world (counted with the face test too) (stage_face_test, stage_plane_drop,
+// stage_ground_guard and stage_assemble of zr_scene.cpp). The face test takes the stored face
 // normal of the vertex, or the cross product of the last three positions after the shape blend
 // and the joints (written by the vertex pass), with the sign alternating along the strip, and
 // dots it with the direction to the camera as (x + z) + y. The runs lie one after another, so
@@ -31,6 +33,7 @@ const H_LIGHTS: u32 = 9u;
 const ITEM_WORDS: u32 = 56u;
 const I_FLAGS: u32 = 17u;
 const I_LIGHT: u32 = 28u;
+const I_WORLD: u32 = 32u; // rows 0 to 3 of the world matrix, 3 words each
 const LIGHT_WORDS: u32 = 92u;
 const L_CAMERA: u32 = 28u;
 const B_FACE_NORMALS: u32 = 5u;
@@ -74,6 +77,24 @@ fn face_skip(R: u32, item: u32, mode: u32, v: u32, i: u32) -> bool {
     return select(front, !front, front_pass);
 }
 
+// stage_ground_guard for the triangle that ends at vertex v: true when its normal through the
+// world matrix leans 45 degrees or more from the vertical.
+fn ground_skip(item: u32, v: u32) -> bool {
+    let p0 = position(v - 2u);
+    let p1 = position(v - 1u);
+    let p2 = position(v);
+    let a = vec3<u32>(x_sub(p1.x, p0.x), x_sub(p1.y, p0.y), x_sub(p1.z, p0.z));
+    let b = vec3<u32>(x_sub(p2.x, p0.x), x_sub(p2.y, p0.y), x_sub(p2.z, p0.z));
+    let n = vec3<u32>(x_sub(x_mul(a.y, b.z), x_mul(a.z, b.y)), x_sub(x_mul(a.z, b.x), x_mul(a.x, b.z)),
+                      x_sub(x_mul(a.x, b.y), x_mul(a.y, b.x)));
+    let WM = item + I_WORLD;
+    var world: vec3<u32>;
+    for (var c = 0u; c < 3u; c = c + 1u) {
+        world[c] = x_add(x_add(x_mul(n.x, P[WM + c]), x_mul(n.y, P[WM + 3u + c])), x_mul(n.z, P[WM + 6u + c]));
+    }
+    return !x_le(x_add(x_mul(world.x, world.x), x_mul(world.z, world.z)), x_mul(world.y, world.y));
+}
+
 @compute @workgroup_size(64)
 fn triangle_pass(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) groups: vec3<u32>) {
     let v = gid.x + gid.y * groups.x * 64u;
@@ -84,7 +105,7 @@ fn triangle_pass(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_wor
     if ((f & 4u) == 0u) {
         return;
     }
-    let run = f >> 3u;
+    let run = f >> 4u;
     let t = v - 2u * (run + 1u);
     let R = P[H_RUNS] + run * RUN_WORDS;
     let item_index = P[R + R_ITEM];
@@ -94,9 +115,12 @@ fn triangle_pass(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_wor
         decision = 1u;
     } else {
         let mode = P[R + R_MODES] & 3u;
+        let item = P[H_ITEMS] + item_index * ITEM_WORDS;
         if ((f & 2u) != 0u) {
             decision = 2u;
-        } else if (mode != 0u && face_skip(R, P[H_ITEMS] + item_index * ITEM_WORDS, mode, v, v - P[R + R_FIRST])) {
+        } else if (mode != 0u && face_skip(R, item, mode, v, v - P[R + R_FIRST])) {
+            decision = 2u;
+        } else if (((f | F[v - 1u] | F[v - 2u]) & 8u) != 0u && ground_skip(item, v)) {
             decision = 2u;
         }
     }

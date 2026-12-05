@@ -740,7 +740,7 @@ struct Scene {
      * the positions of now with their fraction where the frame does not take them (zr_frame_unsnapped). */
     std::vector<float> previous_blend, previous_positions, now_xy;
     std::vector<uint32_t> highlight; /* the color of the highlight strip per vertex */
-    std::vector<uint8_t> clip, skip;
+    std::vector<uint8_t> clip, skip, beyond;
     std::vector<uint32_t> triangles; /* corners of the triangles of a strip, 3 per triangle */
     /* The stage on the card: the stage of this frame (ZR_VERTEX_STAGE_, taken at its start),
      * whether the comparison computes the native variant too, and the record of the open view
@@ -1291,14 +1291,21 @@ void stage_normalize(float *normals, uint32_t count) {
  * where they pass the camera, since the position it is given (x, y, depth and 1 over q, all divided by q) is
  * the true one even for a negative q. The far plane stays as it was. The factor is a power of two, exact in
  * both arithmetics of the vertex stage: 256 times the guard band of a 32 : 9 picture stays inside the limit
- * of a million units that cuts the screen positions (stage_positions), so that no kept triangle is bent. */
+ * of a million units that cuts the screen positions (stage_positions), so that no kept triangle is bent.
+ *
+ * The wider volume is for the ground alone. Scenes place the camera behind a wall or right against it and
+ * count on the original's clip test to leave out the wall's triangles that pass beside or behind the camera,
+ * which would otherwise fill the picture (the U.M.N. room of Episode I's Woglinde). So a triangle with a
+ * vertex beyond the original's volume is kept only when it lies flat in the world, as the ground does
+ * (stage_ground_guard). */
 constexpr float kClipGuard = 256.0f;
 
 /* The steps every family shares for the vertices of one strip: the multiplication by the
  * clip matrix with its clip test, the divide, the screen position in sixteenths of a pixel,
  * the depth, the texture coordinates and the fog. clip[i] is not 0 for a vertex outside
  * the clip volume. */
-void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint8_t *clip, float *xy = nullptr) {
+void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint8_t *clip, float *xy = nullptr,
+                     uint8_t *beyond = nullptr) {
     const float *m = in.clip_matrix;
     const ZrViewParams &view = *in.view;
     const int32_t origin_x = static_cast<int32_t>(view.draw_origin[0] * 16.0f);
@@ -1320,6 +1327,10 @@ void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint
         /* A vertex behind the camera is kept as well (kClipGuard). */
         if (!inside && !in.no_clip_test && w < 0.0f && std::fabs(x) <= side && std::fabs(y) <= side)
             inside = true;
+        /* A vertex kept beyond the original's volume (stage_ground_guard). */
+        if (beyond)
+            beyond[i] = inside && !in.no_clip_test &&
+                        !(std::fabs(x) <= limit && std::fabs(y) <= limit && std::fabs(z) <= limit && limit > 0.0f);
         Zr2dVertex &v = out[i];
         if (!inside) {
             clip[i] = 1;
@@ -1924,6 +1935,28 @@ void stage_facing_drop(const StageInput &in, uint32_t count, uint8_t *skip) {
         const float toward = (n[0] * f[0] + n[1] * f[1]) + n[2] * f[2];
         const float centre = ((f[4] - p[0]) * n[0] + (f[5] - p[1]) * n[1]) + (f[6] - p[2]) * n[2];
         if (toward < 0.0f || centre < 0.0f)
+            skip[i] = 1;
+    }
+}
+
+/* Marks in skip the triangles with a vertex that stage_positions kept beyond the original's clip
+ * volume (beyond) unless they lie flat in the world, as the ground does: their normal through
+ * the world matrix leans less than 45 degrees from the vertical, y squared at least x squared
+ * plus z squared (kClipGuard). */
+void stage_ground_guard(const StageInput &in, uint32_t count, const uint8_t *beyond, uint8_t *skip) {
+    const float *w = in.world;
+    for (uint32_t i = 2; i < count; i++) {
+        if (!(beyond[i] | beyond[i - 1] | beyond[i - 2]))
+            continue;
+        const float *p2 = in.positions + i * 4ull;
+        const float *p0 = p2 - 8, *p1 = p2 - 4;
+        const float a[3] = {p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]};
+        const float b[3] = {p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]};
+        const float n[3] = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+        float world[3];
+        for (int c = 0; c < 3; c++)
+            world[c] = (n[0] * w[c] + n[1] * w[3 + c]) + n[2] * w[6 + c];
+        if (!(world[0] * world[0] + world[2] * world[2] <= world[1] * world[1]))
             skip[i] = 1;
     }
 }
@@ -4514,7 +4547,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             scene.now_xy.assign(static_cast<size_t>(n) * 2, 0.0f);
             now_xy = scene.now_xy.data();
         }
-        stage_positions(in, n, scene.strip.data(), scene.clip.data(), now_xy);
+        scene.beyond.resize(n);
+        stage_positions(in, n, scene.strip.data(), scene.clip.data(), now_xy, scene.beyond.data());
         stage_colors(in, n, scene.clip.data(), scene.strip.data(), two_strips ? scene.highlight.data() : nullptr,
                      own_second ? scene.second.data() : nullptr);
         const uint8_t *skip = nullptr;
@@ -4533,6 +4567,12 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             if (!skip)
                 scene.skip.assign(n, 0);
             stage_facing_drop(in, n, scene.skip.data());
+            skip = scene.skip.data();
+        }
+        if (std::find(scene.beyond.begin(), scene.beyond.end(), 1) != scene.beyond.end()) {
+            if (!skip)
+                scene.skip.assign(n, 0);
+            stage_ground_guard(in, n, scene.beyond.data(), scene.skip.data());
             skip = scene.skip.data();
         }
         if (card_run) {
@@ -5623,7 +5663,7 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
     Scene work;
     std::vector<Zr2dVertex> strip, second;
     std::vector<uint32_t> highlight;
-    std::vector<uint8_t> clip_flags, skip_flags;
+    std::vector<uint8_t> clip_flags, skip_flags, beyond_flags;
     std::vector<uint32_t> triangles;
     for (uint32_t run = 0; run < kRuns; run++) {
         const uint32_t start = run_start[run], n = run_count[run];
@@ -6014,18 +6054,17 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
         second.assign(n, Zr2dVertex{});
         highlight.assign(n, 0);
         clip_flags.assign(n, 0);
-        stage_positions(in, n, strip.data(), clip_flags.data());
+        beyond_flags.assign(n, 0);
+        stage_positions(in, n, strip.data(), clip_flags.data(), nullptr, beyond_flags.data());
         stage_colors(in, n, clip_flags.data(), strip.data(), two_strips ? highlight.data() : nullptr,
                      reflect ? second.data() : nullptr);
-        const uint8_t *skip = nullptr;
-        if (sides != ZR_SIDES_BOTH || in.plane_drop) {
-            skip_flags.assign(n, 0);
-            if (sides != ZR_SIDES_BOTH)
-                stage_face_test(in, n, skip_flags.data());
-            if (in.plane_drop)
-                stage_plane_drop(in, n, skip_flags.data());
-            skip = skip_flags.data();
-        }
+        skip_flags.assign(n, 0);
+        if (sides != ZR_SIDES_BOTH)
+            stage_face_test(in, n, skip_flags.data());
+        if (in.plane_drop)
+            stage_plane_drop(in, n, skip_flags.data());
+        stage_ground_guard(in, n, beyond_flags.data(), skip_flags.data());
+        const uint8_t *skip = skip_flags.data();
         triangles.clear();
         uint32_t rejected = 0, culled = 0;
         stage_assemble(clip_flags.data(), skip, n, triangles, rejected, culled);

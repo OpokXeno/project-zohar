@@ -34,8 +34,8 @@
 // Output per vertex: the device vertex of zr_frame.cpp's convert (x / 16, y / 16, z, q, u, v,
 // the color bytes, fog / 255), the vertex of its second strip where the run has one, the
 // position after the shape blend and the joints for the face test of the triangle pass, a flag
-// word for the triangle pass: bit 0 outside the clip volume, bit 2 the vertex ends a triangle, the
-// run's index from bit 3 on, and what the extra outputs know of the vertex (ZrGpuSurface, with the
+// word for the triangle pass: bit 0 outside the clip volume, bit 2 the vertex ends a triangle, bit 3
+// kept beyond the original's clip volume (stage_positions's beyond), the run's index from bit 4 on, and what the extra outputs know of the vertex (ZrGpuSurface, with the
 // second strip's vertex too): its position in the frame before (x, y and q, q 0 for none) for the
 // motion output, its position in the world and its normal there.
 //
@@ -502,7 +502,7 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     let second = P[R + R_SECOND];
     let second_kind = (P[R + R_MODES] >> 2u) & 3u;
     let ends_triangle = select(0u, 4u, i >= 2u);
-    let flag_word = ends_triangle | (run_index << 3u);
+    let flag_word = ends_triangle | (run_index << 4u);
 
     // The position, through the shape blend and the joints.
     let pa = A[B + B_POSITIONS] + j * 4u;
@@ -585,6 +585,12 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
         if (!inside && sides_in && x_gt(ZERO, w)) {
             inside = true;
         }
+    }
+    // A vertex kept beyond the original's volume (stage_positions's beyond, stage_ground_guard).
+    var beyond = 0u;
+    if (inside && (flags & FLAG_NO_CLIP_TEST) == 0u &&
+        !(x_le(x_abs(clip.x), limit) && x_le(x_abs(clip.y), limit) && x_le(x_abs(clip.z), limit) && x_gt(limit, ZERO))) {
+        beyond = 8u;
     }
     if (!inside) {
         var nothing: array<u32, 8>;
@@ -1118,7 +1124,7 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             }
         }
     }
-    F[v] = flag_word | dropped;
+    F[v] = flag_word | dropped | beyond;
 
     // The second strip: the same vertex with the highlight's color, or with the reflection's
     // coordinates and its constant color. The front face programs of the rigid ADD family turn
