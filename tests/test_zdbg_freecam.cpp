@@ -173,9 +173,9 @@ int main() {
      * 30 and at 60 turns a second; Shift five times, Ctrl a fifth. */
     const float d30 = fly_forward(30, 0), d60 = fly_forward(60, 0), d144 = fly_forward(144, 0);
     std::printf("one second forward: %.4f at 30, %.4f at 60, %.4f at 144 turns a second\n", d30, d60, d144);
-    ZTEST_CHECK(near(d30, 5.0f, 0.15f));
-    ZTEST_CHECK(near(d30, d60, 0.06f));
-    ZTEST_CHECK(near(d60, d144, 0.03f));
+    ZTEST_CHECK(near(d30, 15.0f, 0.45f));
+    ZTEST_CHECK(near(d30, d60, 0.18f));
+    ZTEST_CHECK(near(d60, d144, 0.09f));
     const float fast = fly_forward(60, 225 /* left Shift */), slow = fly_forward(60, 224 /* left Ctrl */);
     ZTEST_CHECK(near(fast / d60, 5.0f, 0.01f));
     ZTEST_CHECK(near(slow / d60, 0.2f, 0.01f));
@@ -187,26 +187,15 @@ int main() {
     run(1000, 1.0f, 60);
     float before = pose().position[2];
     zdbg_freecam_turn(1000 + 1000000000ull + 5000000000ull, false);
-    /* (The flight has been held a second, so that tenth is a little faster than the base speed.) */
-    ZTEST_CHECK(before - pose().position[2] <= 0.55f + 1e-3f);
-    /* A flight held gets faster after the first second: the speed doubles every 0.75 seconds, up to
-     * sixteen times. The tenth above and the second second cover 9.2 units at a base speed of 5, and from the fifth on each
-     * second covers 80. Letting go ends it. */
+    ZTEST_CHECK(before - pose().position[2] <= 1.5f + 1e-3f);
+    /* The speed stays the same however long the flight is held: three more seconds cover three times
+     * the speed. */
     uint64_t held = run(1000 + 1000000000ull + 5000000000ull, 1.0f, 60);
-    std::printf("the second second of a held flight: %.3f\n", before - pose().position[2]);
-    ZTEST_CHECK(near(before - pose().position[2], 9.2f, 0.3f));
+    before = pose().position[2];
     held = run(held, 3.0f, 60);
-    before = pose().position[2];
-    held = run(held, 1.0f, 60);
-    ZTEST_CHECK(near(before - pose().position[2], 80.0f, 0.5f));
+    ZTEST_CHECK(near(before - pose().position[2], 45.0f, 0.1f));
     feed(key(ZP_EVENT_KEY_UP, 26));
     held = run(held, 1.0f, 60);
-    feed(key(ZP_EVENT_KEY_DOWN, 26));
-    before = pose().position[2];
-    run(held, 1.0f, 60);
-    std::printf("a second after letting go: %.3f\n", before - pose().position[2]);
-    ZTEST_CHECK(near(before - pose().position[2], 4.75f, 0.15f)); /* from rest: the base speed again */
-    feed(key(ZP_EVENT_KEY_UP, 26));
     /* The wheel's change of the speed is shown for a moment. */
     char notice[96];
     ZTEST_CHECK(!zdbg_freecam_notice(held, notice, sizeof(notice)));
@@ -247,18 +236,18 @@ int main() {
     ZTEST_CHECK(!feed(button(1, true)));            /* the left button without Alt */
     feed(button(1, false));
     ZTEST_CHECK(feed(wheel(1)));
-    ZTEST_CHECK(near(zdbg_freecam_speed(), 7.5f));
+    ZTEST_CHECK(near(zdbg_freecam_speed(), 22.5f));
     {
         /* The new speed is shown for a second and a half from the next turn. */
         const uint64_t at = 900000000000ull;
         char shown[96];
         zdbg_freecam_turn(at, false);
         ZTEST_CHECK(zdbg_freecam_notice(at + 1000000000ull, shown, sizeof(shown)));
-        ZTEST_CHECK(std::strstr(shown, "7.50") != nullptr);
+        ZTEST_CHECK(std::strstr(shown, "22.50") != nullptr);
         ZTEST_CHECK(!zdbg_freecam_notice(at + 2000000000ull, shown, sizeof(shown)));
     }
     feed(wheel(-2));
-    ZTEST_CHECK(near(zdbg_freecam_speed(), 7.5f / 2.25f));
+    ZTEST_CHECK(near(zdbg_freecam_speed(), 10.0f));
     for (int i = 0; i < 100; i++)
         feed(wheel(1));
     ZTEST_CHECK(near(zdbg_freecam_speed(), 1000.0f));

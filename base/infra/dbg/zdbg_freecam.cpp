@@ -55,13 +55,9 @@ enum : int {
 
 const float kPi = 3.14159265358979f;
 const float kDegree = kPi / 180.0f;
-const float kDefaultSpeed = 5.0f; /* units per second: a little faster than the game's run */
+const float kDefaultSpeed = 15.0f; /* units per second: about three times the game's run */
 const float kMinSpeed = 0.1f, kMaxSpeed = 1000.0f;
 const float kSpeedStep = 1.5f; /* per wheel notch: two notches a little more than double */
-/* A flight held longer than kBoostDelay seconds gets faster: the speed doubles every kBoostDoubling
- * seconds, up to kBoostMax times. Letting go of the movement keys ends it, and Ctrl (the slow
- * flight) never has it, so a short press and a slow approach stay exact. */
-const float kBoostDelay = 1.0f, kBoostDoubling = 0.75f, kBoostMax = 16.0f;
 const uint64_t kNoticeTime = 1500000000ull; /* how long the speed is shown after it changed */
 const float kFastFactor = 5.0f; /* Shift */
 const float kSlowFactor = 0.2f; /* Ctrl */
@@ -102,7 +98,6 @@ struct State {
     std::map<std::pair<int, int>, int> axes;
     bool pad_taken = false; /* the game's input was told the sticks rest */
     float velocity[3] = {};
-    float held_seconds = 0.0f; /* how long the flight has been held without a break */
     uint64_t last_turn_ns = 0;
     bool speed_shown = true;       /* the wheel's last change of the speed has its time */
     uint64_t speed_changed_ns = 0; /* the turn after the wheel last changed the speed, 0 for never */
@@ -209,7 +204,6 @@ void release(State &s) {
         set_relative(s, false);
     s.looking = s.orbiting = false;
     s.velocity[0] = s.velocity[1] = s.velocity[2] = 0.0f;
-    s.held_seconds = 0.0f;
 }
 
 float clampf(float v, float lo, float hi) {
@@ -856,15 +850,7 @@ void zdbg_freecam_turn(uint64_t now_ns, bool input_blocked) {
     if (length > 1.0f)
         for (float &a : ask)
             a /= length;
-    /* The flight held gets faster with time (kBoostDelay). */
-    if (length > 0.0f && !ctrl(s))
-        s.held_seconds += dt;
-    else
-        s.held_seconds = 0.0f;
-    float boost = 1.0f;
-    if (s.held_seconds > kBoostDelay)
-        boost = std::fmin(kBoostMax, std::pow(2.0f, (s.held_seconds - kBoostDelay) / kBoostDoubling));
-    float speed = s.speed * boost * (shift(s) ? kFastFactor : 1.0f) * (ctrl(s) ? kSlowFactor : 1.0f);
+    float speed = s.speed * (shift(s) ? kFastFactor : 1.0f) * (ctrl(s) ? kSlowFactor : 1.0f);
     float target[3] = {0.0f, 0.0f, 0.0f};
     if (length > 0.0f) {
         if (!detach(s))
