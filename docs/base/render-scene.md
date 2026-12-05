@@ -99,6 +99,22 @@ A routine's `distance_fade` (a start and a range, a range of 0 for none) fades t
 
 Two fields change the vertices before the programs. `alpha_fade` gives a plane, a start and a length: the alpha of each vertex fades from 0 at the start to its own value at the start plus the length, by the distance from the plane, and the strip highlight can take the same factor (`fade_specular`). `plane_drop` gives two planes: a vertex beyond either of them, in the world, is not kept, and a triangle that ends at such a vertex is not drawn. `facing_drop` gives a direction and a centre in the block's own space: a vertex whose normal turns away from the direction, or from the centre as seen from the vertex, is not kept in the same way (the receivers of a projected shadow). The flag `ZR_ITEM_FLAT_COLOR` gives every vertex the colour `flat_color`, without light or vertex colour.
 
+### The break-up program
+
+`break_up` (a `ZrBreakUp`) draws an item with the break-up program of Episode II's model library, which its library picks with status bit 0x8000 for the models of a character that falls apart (the white shake of `x2_gifStateStartWhiteShake`, which the native `setLastDan` of the cut scenes starts). The program draws the strips as separate triangles. Each triangle is turned about its centre, the mean of its three corners, by `rotation`, and moved away from the model by a plane test, so that the model breaks into pieces that fly apart. A triangle is left out where the ground guard bit (bit 0 of the normal's fourth lane) is set on its second or third corner, as in the other programs.
+
+A triangle moves only when `moves` is set (the part is in the library's mask and the model has clip planes) and its distance d to `plane` is not negative. With s = (d × `inverse_scale`) × `time`, the three modes are:
+
+| Mode | Move of a triangle with centre c and offset h = c - `centre` across the ground |
+|---|---|
+| `ZR_BREAK_UP_DRIFT` | The triangle grows by f = abs(sin(seed)) × 0.5 + 1, where the seed is the triangle's count of the strip plus its first corner's x and z. It moves by ((h × 0.5) × rotation) × s × `push` across the ground, and falls by s² × 9.8 times `sign` |
+| `ZR_BREAK_UP_BURST` | The plane test is made at `centre`. The triangle moves out from `centre` by (((c - centre) × rotation) × s) × ((g × 5 + 1) × 2) × `push`, with g = abs(sin(seed)), falls by s² × 4.9 × `push` and grows by g × 2 + 1 |
+| `ZR_BREAK_UP_SWIRL` | The triangle turns about `centre` by s² × 4 + s × 3 radians, its distance from `centre` across the ground is multiplied by (s × 5) × `push` + 1, and it falls by (d × `time`)² × `push`. It has no seed |
+
+The count of a triangle in its strip comes from `run_counts`, one entry per run: the count of the first triangle of the run, which goes down by one for each triangle after it, skipped ones included, as the vector unit counted it. Episode II's library reads them from the model's command stream. The sine is the console's series, so the pieces fall where they fell there.
+
+The light is the program's own: the colour of a vertex is its colour times the sum of the three directional lights and the ambient colour, and its alpha its alpha times the material alpha, each limited to 255. There are no point lights and no lighting per pixel. A run with a reflection or a highlight strip draws its second strip as the six-light program does. The pieces are given no positions from the frame before, so they write no motion vectors.
+
 ### The light table
 
 An item's lights (`ZrLightParams`) are given in the block's own space, because that is where the vertex programs compute with them, and every block of a scene has its own copy brought into its space. Code that reads the scene and needs the lights in one place cannot get them back from those copies. The caller therefore also enters, once per frame, each set of lights as it holds them in the world (`ZrSceneLightSet`): three directional lights with their directions and colours, the ambient colour, up to three point lights, and which directional light the caller's own shadows follow (the **key light**, -1 for none). `zr_scene_add_light_set` returns the set's number for `ZrDrawItem.light_set`: 1 for the first set of the frame, the number of an equal set entered before, so a set shared by many items is kept once, and 0 when the table already holds `ZR_SCENE_LIGHT_SET_LIMIT` (256) sets. The vertex stage never reads this table. `zr_scene_last_light_sets` copies the sets of the last frame, from any thread, set n at index n - 1.

@@ -30,9 +30,12 @@
  * Not drawn yet, and recorded as such in the port's notes: the part style 6 (the screen-sampled parts, header flag
  * 0x400, which no model file of the game has) with its copy of the picture, the embossed routines
  * of the lit programs' kinds 9 and 12 and of the vertex colour program's kind 4, and its kind 13 (no
- * model of the game has them), and the break-up program (renderStatus 0x8000, drawn by the lit
- * program without its pieces). Over 357 places, four battles and the tour of the menus none of
- * them drew a part.
+ * model of the game has them). Over 357 places, four battles and the tour of the menus none of them
+ * drew a part.
+ *
+ * The break-up program (a model with status bit 0x8000, see x2_pxySetClipPlaneMasked) is drawn by the
+ * scene renderer's break-up (ZrBreakUp, break_up_item below): the part's strips taken apart into loose
+ * triangles that turn, drift and fall behind the model's plane.
  */
 #include "common.h"
 #include "main/xgl_thread.h"
@@ -834,6 +837,8 @@ static void material_key(u32 key[24], const PxyPassValues *pass) {
     key[18] = (u32)((uint64_t)(uintptr_t)draw.tracks >> 32);
     /* A blend of the model's own replaces the materials'. */
     key[19] = stencil_blend(0xFFFFFFFFu);
+    /* The program chooses the routines (the break-up's are its own). */
+    key[20] = (u32)x2_xglPacketMode;
 }
 
 /* Whether the model's draws take fog: the model's fog switch, unless the free camera's switch "no
@@ -911,6 +916,12 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
  * game's models and take the plain routine here. A part of style word 1 drew nothing. Every routine
  * of the vertex colour program faded the vertex alpha of a material with flag 0x4000 by the
  * distance from the camera, past the start and over the range of the material batch.
+ *
+ * The break-up program had routines of its own with the same second strips: the lit routine for
+ * every kind but these, the kinds 5 and 6 with the highlight strip (6 took the lit routine with the
+ * flags 2 and 8 outside the translucent pass, 8 kept its strip), and the kinds 8 and 11 with the
+ * environment map. The scene renderer's break-up draws them from the
+ * same routine numbers (ZrBreakUp).
  */
 static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *info, const ZrState *base,
                              int vertex_color) {
@@ -928,7 +939,15 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
         out->distance_fade[0] = info->fade_start;
         out->distance_fade[1] = info->fade_range;
     }
-    if (vertex_color) {
+    if (x2_xglPacketMode == 2) {
+        /* The break-up program: the lit routine for every kind but 5, 6, 8 and 11, whatever the style
+         * word, and 6 took it too when the material has the flags 2 and 8 outside the translucent
+         * pass. */
+        if (kind == 6 && (flags & 0xA) == 0xA && !(draw.flag_bits & 0x10))
+            return;
+        if (kind != 5 && kind != 6 && kind != 8 && kind != 11)
+            return;
+    } else if (vertex_color) {
         if (draw.lit_only) {
             out->program = ZR_MATERIAL_PROGRAM_NONE;
             return;
@@ -940,7 +959,7 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
     } else if (draw.lit_only) {
         return;
     }
-    if ((kind == 6 || kind == 8) && (flags & 0xA) == 0xA && !(draw.flag_bits & 0x10))
+    if (x2_xglPacketMode != 2 && (kind == 6 || kind == 8) && (flags & 0xA) == 0xA && !(draw.flag_bits & 0x10))
         kind = 10;
     switch (kind) {
     case 7:
@@ -1057,7 +1076,8 @@ static int material_tables(ZrModel *model, const ZrModelInfo *info, const PxyPas
  * them). A material batch under the black fog switch cleared the six light colours, both ambients
  * and the point light colours, unless the material had flag 0x400. The vertex routine of a material
  * with flag 1 cleared the six light colours and set both ambients to 1: its colour is the vertex
- * colour plus the point lights, which the black fog switch cleared as well.
+ * colour plus the point lights, which the black fog switch cleared as well. The break-up program's
+ * routine had no such case.
  */
 static const ZrLightParams **material_lights(int black) {
     const ZrLightParams **lights;
@@ -1071,10 +1091,11 @@ static const ZrLightParams **material_lights(int black) {
     for (i = 0; i < materials.count; i++) {
         u32 flags = materials.flags[i];
         int cleared = black && !(flags & 0x400);
-        ZrLightParams **slot = (flags & 1) ? (cleared ? &unlit_dark : &unlit) : &dark;
+        int unlit_kind = (flags & 1) && x2_xglPacketMode != 2;
+        ZrLightParams **slot = unlit_kind ? (cleared ? &unlit_dark : &unlit) : &dark;
 
         lights[i] = 0;
-        if (!(flags & 1) && !cleared)
+        if (!unlit_kind && !cleared)
             continue;
         if (*slot == 0) {
             ZrLightParams *made = x2_nml_frame_copy(&draw.lights, sizeof(draw.lights));
@@ -1084,7 +1105,7 @@ static const ZrLightParams **material_lights(int black) {
             memset(made->color, 0, sizeof(made->color));
             memset(made->color_more, 0, sizeof(made->color_more));
             for (k = 0; k < 3; k++)
-                made->ambient[k] = made->ambient_lower[k] = (flags & 1) ? 1.0f : 0.0f;
+                made->ambient[k] = made->ambient_lower[k] = unlit_kind ? 1.0f : 0.0f;
             if (cleared)
                 made->point_count = 0;
             *slot = made;
@@ -1580,6 +1601,179 @@ void x2_pxyShadowCastersClear(void) {
     caster_mark_count = 0;
 }
 
+/* ---- The break-up program (status bit 0x8000) ---- */
+
+/* The VIF commands of a part's vertex stream that the walk below reads (the converter's reader,
+ * convert/x2_pxy.cpp, reads the same stream into the twin). */
+#define BREAK_VIF_NOP 0x00u
+#define BREAK_VIF_STCYCL 0x01u
+#define BREAK_VIF_MSCNT 0x17u
+#define BREAK_VIF_UNPACK 0x60u
+#define BREAK_BATCH_QUADWORDS 1024u
+
+static int break_up_warned;
+
+/*
+ * The number of the first triangle of each strip of the part's block, in the order of the twin's
+ * runs (one run per strip of each vertex batch). The program counted the triangles of a vertex batch
+ * of n vertices down from n - 2, one per triangle, the skipped ones at a strip's start included, and
+ * the scatter of a piece reads that count. The twin does not keep the batches, so the walk reads the
+ * batch sizes and the strip starts (bit 0 of the normal's last lane) from the stream again. Null when
+ * the stream does not give the block's runs.
+ */
+static const int32_t *break_up_counts(const PxyPacket *packet, const PxyPart *part, uint32_t run_count) {
+    static u32 head, last_lane[BREAK_BATCH_QUADWORDS];
+    const PxyHeader *header = packet->header;
+    const PxyTableEntry *entry;
+    const u8 *at, *end;
+    int32_t *counts;
+    uint32_t runs = 0;
+    int open = 0, over = 0;
+
+    if (run_count == 0)
+        return 0;
+    entry = (const PxyTableEntry *)((const u8 *)header + header->entryTableOffset) + part->entryIndex;
+    at = (const u8 *)header + entry->offset;
+    end = at + (size_t)entry->count * 16;
+    counts = x2_nml_frame_alloc((size_t)run_count * sizeof(*counts));
+    if (counts == 0)
+        return 0;
+    while (at + 4 <= end) {
+        u32 code, command, rows, address;
+
+        memcpy(&code, at, 4);
+        at += 4;
+        command = code >> 24;
+        if (command == BREAK_VIF_NOP)
+            continue;
+        if (command == BREAK_VIF_STCYCL) {
+            memset(last_lane, 0, sizeof(last_lane));
+            head = 0;
+            open = 1;
+            continue;
+        }
+        if ((command & 0x60) == BREAK_VIF_UNPACK) {
+            u32 lanes = ((command >> 2) & 3) + 1, shift = command & 3, lane_bytes, r;
+            size_t bytes;
+
+            rows = (code >> 16) & 0xff;
+            if (rows == 0)
+                rows = 256;
+            address = code & 0x3ff;
+            if (!open || shift > 2 || (command & 0x10) || address + rows > BREAK_BATCH_QUADWORDS)
+                break;
+            lane_bytes = 4u >> shift;
+            bytes = ((size_t)rows * lanes * lane_bytes + 3) & ~(size_t)3;
+            if (at + bytes > end)
+                break;
+            for (r = 0; r < rows; r++) {
+                const u8 *row = at + (size_t)r * lanes * lane_bytes;
+                u32 first = lane_bytes == 4 ? (u32)row[0] | (u32)row[1] << 8 | (u32)row[2] << 16 | (u32)row[3] << 24
+                            : lane_bytes == 2 ? (u32)row[0] | (u32)row[1] << 8
+                                              : row[0];
+                const u8 *fourth = row + 3 * lane_bytes;
+
+                if (address + r == 0)
+                    head = first;
+                last_lane[address + r] = lanes < 4                ? 0u
+                                         : lane_bytes == 4 ? (u32)fourth[0] | (u32)fourth[1] << 8 |
+                                                                 (u32)fourth[2] << 16 | (u32)fourth[3] << 24
+                                         : lane_bytes == 2 ? (u32)fourth[0] | (u32)fourth[1] << 8
+                                                           : fourth[0];
+            }
+            at += bytes;
+            continue;
+        }
+        if (command != BREAK_VIF_MSCNT || !open)
+            break;
+        open = 0;
+        if (head & 0x8000) {
+            /* A vertex batch: its normals follow its n positions, and a strip starts at a vertex
+             * with bit 0 of the normal's last lane. */
+            u32 n = head & 0x7fff, start = 0, v;
+
+            if (n == 0 || 2 * n + 1 > BREAK_BATCH_QUADWORDS)
+                break;
+            for (v = 1; v <= n; v++) {
+                if (v < n && !(last_lane[n + 1 + v] & 1))
+                    continue;
+                if (runs >= run_count) {
+                    over = 1;
+                    break;
+                }
+                counts[runs++] = (int32_t)n - 2 - (int32_t)start;
+                start = v;
+            }
+        }
+    }
+    if (over || runs != run_count) {
+        if (!break_up_warned) {
+            break_up_warned = 1;
+            zlog_write(zlog_channel("x2.draw"), ZLOG_WARN,
+                       "the break-up of '%s' found %u%s strips in part %d's stream where its twin has %u runs: every "
+                       "strip of it counts its triangles from 0",
+                       header->name, runs, over ? " or more" : "", part->entryIndex, run_count);
+        }
+        return 0;
+    }
+    return counts;
+}
+
+/*
+ * The break-up of the part (ZrBreakUp) from what pxyUploadViewMatrices sent the program for a model
+ * with status bit 0x8000: the turning matrix of pxyUpdateBreakRotation, the time, the sign (-1 for the
+ * count 2), the count, the offset of the model's centre from its place, the part's bit in the mask,
+ * the scale (at least 1) as its inverse and the push, and the model's first plane. The count chose
+ * the routine (1 and 2 the drift, 3 the burst, 4 the swirl) and the program drew nothing for any other
+ * count. The pieces move only for a part whose bit is set, with the plane sent. Returns 0 when the part
+ * is not drawn.
+ */
+static int break_up_item(ZrDrawItem *item, const PxyPacket *packet, const PxyPart *part, ZrModel *model) {
+    ZrModelBlockInfo block;
+    ZrBreakUp *b;
+    int count = packet->clipPlaneMaskedCount, i, k;
+    float scale;
+
+    if (count < 1 || count > 4)
+        return 0;
+    b = x2_nml_frame_alloc(sizeof(*b));
+    if (b == 0)
+        return 0;
+    memset(b, 0, sizeof(*b));
+    b->mode = count == 3 ? ZR_BREAK_UP_BURST : count == 4 ? ZR_BREAK_UP_SWIRL : ZR_BREAK_UP_DRIFT;
+    if ((draw.flag_bits & 0x1000) && packet->planes != 0 && packet->clipPlaneMask != 0) {
+        u32 word;
+        int index = part->matrixIndex;
+
+        memcpy(&word, packet->clipPlaneMask + ((index >> 5) << 2), sizeof(word));
+        b->moves = (word & (1u << (index & 0x1F))) != 0;
+    }
+    if (packet->planes != 0) {
+        b->plane[0] = packet->planes->plane[0].x;
+        b->plane[1] = packet->planes->plane[0].y;
+        b->plane[2] = packet->planes->plane[0].z;
+        b->plane[3] = packet->planes->plane[0].w;
+    }
+    for (i = 0; i < 3; i++)
+        for (k = 0; k < 3; k++)
+            b->rotation[i][k] = pxyBreakBlock.matrix.rows[i][k];
+    b->centre[0] = packet->center.x - packet->localMatrix[3][0];
+    b->centre[1] = packet->center.y - packet->localMatrix[3][1];
+    b->centre[2] = packet->center.z - packet->localMatrix[3][2];
+    b->time = packet->clipPlaneMaskedTime;
+    b->sign = count == 2 ? -1.0f : 1.0f;
+    scale = packet->clipPlaneMaskedScale < 1.0f ? 1.0f : packet->clipPlaneMaskedScale;
+    b->inverse_scale = zgs_console_div(1.0f, scale);
+    b->push = packet->clipPlaneMaskedPush;
+    if (b->moves && b->mode != ZR_BREAK_UP_SWIRL && zr_model_block(model, (u32)part->entryIndex, &block) == Z_OK)
+        b->run_counts = break_up_counts(packet, part, block.run_count);
+    item->break_up = b;
+    /* The program drew both sides of every piece, without the fade of the plane. */
+    item->sides = ZR_SIDES_BOTH;
+    item->alpha_fade = 0;
+    return 1;
+}
+
 /*
  * Draws the part. The original started the vertex program on the part's vertex stream inside the
  * model file; the program took the state of each material batch of the stream from the values sent
@@ -1757,6 +1951,10 @@ void x2_pxyDrawPartData(void) {
 
     if (packet == 0 || part == 0)
         return;
+    /* The break-up program drew nothing for the styles 2 to 4 (the depth of an alpha group and the
+     * projected shadows), and its pieces cast none of the render services' own shadows. */
+    if (x2_xglPacketMode == 2 && (x2_pxyPartStyle == 2 || x2_pxyPartStyle == 3 || x2_pxyPartStyle == 4 || casters_on))
+        return;
     /* The projected shadows: the casters (style 3) and the receivers (style 4). */
     if (x2_pxyPartStyle == 3 || x2_pxyPartStyle == 4) {
         frame = x2_frame_session() != 0 ? x2_frame_current() : 0;
@@ -1907,7 +2105,7 @@ void x2_pxyDrawPartData(void) {
         /* Flag 0x200 of the lit programs: the vertex alpha faded in by the distance from the model's
          * first clip plane, over the depth and range of its first angle row (pxyUploadPacketState sent
          * the plane, the start, the length and its reciprocal). */
-        if ((draw.flag_bits & 0x200) && packet->planes != 0) {
+        if ((draw.flag_bits & 0x200) && packet->planes != 0 && x2_xglPacketMode != 2) {
             const PxyClipPlanes *planes = packet->planes;
             float fade[7];
 
@@ -1921,6 +2119,8 @@ void x2_pxyDrawPartData(void) {
             item.alpha_fade = x2_nml_frame_copy(fade, sizeof(fade));
         }
     }
+    if (x2_xglPacketMode == 2 && !break_up_item(&item, packet, part, model))
+        return;
     item.transparency = draw.scale;
     item.owner = packet_owner(packet);
     /* Characters, enemies and mechs cast no contact shadows: only the objects of the map do. */

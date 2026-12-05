@@ -742,6 +742,9 @@ struct Scene {
     std::vector<uint32_t> highlight; /* the color of the highlight strip per vertex */
     std::vector<uint8_t> clip, skip, beyond;
     std::vector<uint32_t> triangles; /* corners of the triangles of a strip, 3 per triangle */
+    /* A strip taken apart into its triangles (break_up_run). */
+    std::vector<float> break_positions, break_normals, break_tex_t, break_colors;
+    std::vector<uint8_t> break_bytes, break_indices;
     /* The stage on the card: the stage of this frame (ZR_VERTEX_STAGE_, taken at its start),
      * whether the comparison computes the native variant too, and the record of the open view
      * among the frame's card views. */
@@ -1978,6 +1981,256 @@ void stage_assemble(const uint8_t *clip, const uint8_t *skip, uint32_t count, st
         triangles.push_back(i - 2);
         triangles.push_back(i - 1);
         triangles.push_back(i);
+    }
+}
+
+/* ---- The break-up (ZrDrawItem.break_up) ---- */
+
+/* The triangles of a strip taken apart (break_up_run), three vertices each: as stage_assemble, without
+ * the face test, which the break-up does not make. skip is the ground guard's mark at the third
+ * vertex of a triangle, or null. */
+void break_up_assemble(const uint8_t *clip, const uint8_t *skip, uint32_t count, std::vector<uint32_t> &triangles,
+                       uint32_t &rejected) {
+    for (uint32_t i = 2; i < count; i += 3) {
+        if (clip[i] | clip[i - 1] | clip[i - 2] | (skip ? skip[i] : 0)) {
+            rejected++;
+            continue;
+        }
+        triangles.push_back(i - 2);
+        triangles.push_back(i - 1);
+        triangles.push_back(i);
+    }
+}
+
+/* A float from its bits: the constants of the original's program. */
+inline float float_bits(uint32_t bits) {
+    float value;
+    std::memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+/* The sine of the break-up program: x less the nearest whole multiple n of pi (x / pi plus or less a
+ * half, cut toward zero), the odd polynomial to the ninth power in its order of sums, and the sign
+ * turned for an odd n. */
+float break_up_sine(float x) {
+    const float inverse_pi = float_bits(0x3ea2f983u), pi = float_bits(0x40490fdbu);
+    const float near = std::signbit(x) ? -0.5f + x * inverse_pi : 0.5f + x * inverse_pi;
+    const int32_t n = near >= 2147483520.0f    ? INT32_MAX
+                      : near <= -2147483520.0f ? INT32_MIN
+                                               : static_cast<int32_t>(near);
+    const float r = x - static_cast<float>(n) * pi;
+    const float r2 = r * r, r3 = r * r2, r5 = r3 * r2, r7 = r5 * r2, r9 = r7 * r2;
+    const float sum = (((r + r3 * float_bits(0xbe2aaaa4u)) + r5 * float_bits(0x3c08873eu)) + r7 * float_bits(0xb94fb21fu)) +
+                      r9 * float_bits(0x362e9bf5u);
+    return (n & 1) ? 0.0f - sum : sum;
+}
+
+/* The reciprocal of the length of v (3 lanes), 0 for a zero vector: the piece moves nowhere. */
+float break_up_reciprocal(const float v[3]) {
+    const float square = (v[0] * v[0] + v[1] * v[1]) + v[2] * v[2];
+    return square > 0.0f ? 1.0f / std::sqrt(square) : 0.0f;
+}
+
+/* v through the rotation of the break-up, the rows times the lanes of v added in order, plus add. */
+void break_up_turn(const ZrBreakUp &b, const float v[3], const float add[3], float out[3]) {
+    for (int k = 0; k < 3; k++)
+        out[k] = ((b.rotation[0][k] * v[0] + b.rotation[1][k] * v[1]) + b.rotation[2][k] * v[2]) + add[k];
+}
+
+/* Takes the run's strip apart into its n - 2 triangles, three vertices each, in the scene's work arrays,
+ * moves the pieces behind the plane, and points the stage's input at them. first is the number of the
+ * run's first triangle. The vertices of the item's input are those after the shape blend and the
+ * joints. Returns the count of vertices. */
+uint32_t break_up_run(Scene &scene, StageInput &in, uint32_t n, const ZrBreakUp &b, int32_t first) {
+    const uint32_t triangles = n - 2, count = triangles * 3;
+    std::vector<float> &positions = scene.break_positions, &normals = scene.break_normals;
+    std::vector<float> &tex_t = scene.break_tex_t, &colors = scene.break_colors;
+    std::vector<uint8_t> &bytes = scene.break_bytes, &indices = scene.break_indices;
+    positions.resize(count * 4ull);
+    tex_t.resize(count);
+    if (in.normals)
+        normals.resize(count * 3ull);
+    if (in.float_colors)
+        colors.resize(count * 4ull);
+    else if (in.byte_colors)
+        bytes.resize(count * 4ull);
+    if (in.normal_indices)
+        indices.resize(count);
+    const float third = float_bits(0x3eaaaaaau);
+    static const float kNothing[3] = {0.0f, 0.0f, 0.0f};
+    for (uint32_t t = 0; t < triangles; t++) {
+        const float *p[3] = {in.positions + t * 4ull, in.positions + (t + 1) * 4ull, in.positions + (t + 2) * 4ull};
+        for (uint32_t k = 0; k < 3; k++) {
+            const uint32_t from = t + k, to = t * 3 + k;
+            std::memcpy(&positions[to * 4ull], p[k], 4 * sizeof(float));
+            tex_t[to] = in.tex_t[from];
+            if (in.normals)
+                std::memcpy(&normals[to * 3ull], in.normals + from * 3ull, 3 * sizeof(float));
+            if (in.float_colors)
+                std::memcpy(&colors[to * 4ull], in.float_colors + from * 4ull, 4 * sizeof(float));
+            else if (in.byte_colors)
+                std::memcpy(&bytes[to * 4ull], in.byte_colors + from * 4ull, 4);
+            if (in.normal_indices)
+                indices[to] = in.normal_indices[from];
+        }
+        if (!b.moves)
+            continue;
+        float c[3];
+        for (int k = 0; k < 3; k++)
+            c[k] = (p[0][k] * third + p[1][k] * third) + p[2][k] * third;
+        /* The plane's value at the centroid, or at the centre for the burst. */
+        const float *at = b.mode == ZR_BREAK_UP_BURST ? b.centre : c;
+        const float d = ((b.plane[0] * at[0] + b.plane[1] * at[1]) + b.plane[2] * at[2]) + b.plane[3];
+        if (std::signbit(d))
+            continue;
+        const float s = (d * b.inverse_scale) * b.time;
+        const float number = static_cast<float>(first - static_cast<int32_t>(t));
+        /* The drift turns the corners about the centroid and adds its offset after, the others turn them
+         * about the origin and add an offset that holds the centroid. */
+        float scale = 1.0f, offset[3] = {0.0f, 0.0f, 0.0f};
+        const float *around = kNothing;
+        if (b.mode == ZR_BREAK_UP_SWIRL) {
+            const float u = d * b.time;
+            const float angle = (s * s) * 4.0f + s * 3.0f;
+            const float sine = break_up_sine(angle), cosine = break_up_sine(angle + float_bits(0x3fc90fdbu));
+            const float k = (s * 5.0f) * b.push + 1.0f;
+            const float h[3] = {c[0] - b.centre[0], c[1], c[2] - b.centre[2]};
+            offset[0] = ((cosine * k) * h[0] + 0.0f * h[1]) + (sine * k) * h[2];
+            offset[1] = h[1] - (0.0f - u * u) * b.push;
+            offset[2] = (((0.0f - sine) * k) * h[0] + 0.0f * h[1]) + (cosine * k) * h[2];
+            offset[0] = offset[0] + b.centre[0];
+            offset[2] = offset[2] + b.centre[2];
+        } else {
+            const float g = std::fabs(break_up_sine((number + p[0][0]) + p[0][2]));
+            if (b.mode == ZR_BREAK_UP_BURST) {
+                float h[3] = {c[0] - b.centre[0], c[1] - b.centre[1], c[2] - b.centre[2]};
+                const float r = break_up_reciprocal(h);
+                const float spread = ((g * 5.0f) + 1.0f) * 2.0f;
+                for (int k = 0; k < 3; k++)
+                    offset[k] = (((h[k] * r) * s) * spread) * b.push + c[k];
+                offset[1] = offset[1] + (0.0f - (s * s) * 4.9f) * b.push;
+                scale = g * 2.0f + 1.0f;
+            } else {
+                const float h[3] = {c[0] - b.centre[0], 0.0f, c[2] - b.centre[2]};
+                const float r = break_up_reciprocal(h);
+                offset[0] = (((h[0] * 0.5f) * r) * s) * b.push;
+                offset[2] = (((h[2] * 0.5f) * r) * s) * b.push;
+                offset[1] = (0.0f - (s * s) * 9.8f) * b.sign;
+                scale = g * 0.5f + 1.0f;
+                around = c;
+            }
+        }
+        for (uint32_t k = 0; k < 3; k++) {
+            const uint32_t to = t * 3 + k;
+            float from_centre[3], turned[3];
+            for (int l = 0; l < 3; l++)
+                from_centre[l] = (p[k][l] - c[l]) * scale;
+            break_up_turn(b, from_centre, around, turned);
+            for (int l = 0; l < 3; l++)
+                positions[to * 4ull + l] = turned[l] + offset[l];
+            if (in.normals) {
+                float normal[3];
+                break_up_turn(b, &normals[to * 3ull], kNothing, normal);
+                std::memcpy(&normals[to * 3ull], normal, sizeof(normal));
+            }
+        }
+    }
+    in.positions = positions.data();
+    in.tex_t = tex_t.data();
+    if (in.normals)
+        in.normals = normals.data();
+    if (in.float_colors)
+        in.float_colors = colors.data();
+    else if (in.byte_colors)
+        in.byte_colors = bytes.data();
+    if (in.normal_indices)
+        in.normal_indices = indices.data();
+    in.point_normals = nullptr;
+    in.face_normals = nullptr;
+    return count;
+}
+
+/* The colours of the break-up's pieces (ZrBreakUp), and of the second strip of the routines that
+ * have one. */
+void break_up_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2dVertex *out,
+                     Zr2dVertex *second_out) {
+    const ZrLightParams &l = in.lights ? *in.lights : kNoLights;
+    const float alpha_scale = in.material_color[3];
+    const bool environment = in.six_program == ZR_MATERIAL_PROGRAM_ENVIRONMENT;
+    const bool highlight = in.six_program == ZR_MATERIAL_PROGRAM_HIGHLIGHT_STRIP;
+    const float *table = !in.normals && in.normal_indices ? normal_table() : nullptr;
+    for (uint32_t i = 0; i < count; i++) {
+        if (clip[i]) {
+            if (second_out)
+                second_out[i] = Zr2dVertex{};
+            continue;
+        }
+        float c[4];
+        vertex_color(in, i, c);
+        const float *n = in.normals                                                       ? in.normals + i * 3ull
+                         : table && in.normal_indices[i] < kNormalTableSize ? table + in.normal_indices[i] * 3ull
+                                                                             : nullptr;
+        float weight[3] = {0.0f, 0.0f, 0.0f};
+        if (n)
+            for (int k = 0; k < 3; k++) {
+                const float product = dot3(n, l.direction[k]);
+                weight[k] = product > 0.0f ? product : 0.0f;
+            }
+        const float alpha = c[3] * alpha_scale;
+        uint32_t rgba = color_byte(alpha, 255.0f) << 24;
+        for (int k = 0; k < 3; k++) {
+            const float light =
+                ((l.color[0][k] * weight[0] + l.color[1][k] * weight[1]) + l.color[2][k] * weight[2]) + l.ambient[k];
+            rgba |= color_byte(c[k] * light, 255.0f) << (k * 8);
+        }
+        out[i].rgba = rgba;
+        if (!second_out || !(environment || highlight) || !n)
+            continue;
+        /* The mirrored camera direction m. */
+        const float *p = in.positions + i * 4ull;
+        const float t[3] = {l.camera[0] - p[0], l.camera[1] - p[1], l.camera[2] - p[2]};
+        const float r = break_up_reciprocal(t);
+        const float along = dot3(n, t);
+        float m[3];
+        for (int k = 0; k < 3; k++) {
+            const float a = n[k] * along;
+            m[k] = (a * r + a * r) - t[k] * r;
+        }
+        Zr2dVertex &second = second_out[i];
+        second = out[i];
+        uint32_t color = color_byte(alpha, 255.0f) << 24;
+        if (environment) {
+            /* Half the vertex colour, with e = m through the world matrix fitted into the coordinates. */
+            for (int k = 0; k < 3; k++)
+                color |= color_byte(c[k] * 0.5f, 255.0f) << (k * 8);
+            const float *w = in.world;
+            float e[2];
+            for (int k = 0; k < 2; k++)
+                e[k] = (m[0] * w[k] + m[1] * w[3 + k]) + m[2] * w[6 + k];
+            const float u = ((e[0] + 1.0f) * 0.5f) * in.second_scale[0];
+            const float v = ((e[1] + 1.0f) * 0.5f) * in.second_scale[1];
+            second.s = u * in.reflection_u_scale + in.reflection_u_offset;
+            second.t = v * in.reflection_v_scale + in.reflection_v_offset;
+        } else {
+            /* H (S c), with the coordinates of the first layer's scroll in the second layer's scale. */
+            float power[3];
+            for (int k = 0; k < 3; k++) {
+                const float product = dot3(m, l.direction[k]);
+                float q = product > 0.0f ? product : 0.0f;
+                for (int step = 0; step < in.squarings; step++)
+                    q = q * q;
+                power[k] = q;
+            }
+            for (int k = 0; k < 3; k++) {
+                const float shine = (l.color[0][k] * power[0] + l.color[1][k] * power[1]) + l.color[2][k] * power[2];
+                color |= color_byte((shine * in.specular[k]) * c[k], 255.0f) << (k * 8);
+            }
+            const float u = (p[3] + in.uv_scroll[0]) * in.second_scale[0];
+            const float v = (in.tex_t[i] + in.uv_scroll[1]) * in.second_scale[1];
+            second.s = u * in.reflection_u_scale + in.reflection_u_offset;
+            second.t = v * in.reflection_v_scale + in.reflection_v_offset;
+        }
+        second.rgba = color;
     }
 }
 
@@ -4050,7 +4303,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     const bool silhouette = family == ZR_FAMILY_TEX_ENV, drop = family == ZR_FAMILY_DROP;
     const bool proreal = family == ZR_FAMILY_PROREAL;
     const uint32_t arrays = block.info.arrays;
-    const bool skinned = p.skinned, mirror = p.mirror, six_split = p.six_split, pixel_lit = p.pixel_lit;
+    const bool skinned = p.skinned, mirror = p.mirror, six_split = p.six_split;
+    /* The pieces of a break-up are lit per vertex with lights of their own (break_up_colors). */
+    const ZrBreakUp *break_up = item.break_up;
+    const bool pixel_lit = p.pixel_lit && !break_up;
     const bool blend_colors = p.blend_colors, blend_shape = p.blend_shape;
     const uint32_t variant = p.in.variant, sides = p.in.sides;
     const float shape_weight = item.shape_weight > 1.0f ? 1.0f : item.shape_weight;
@@ -4059,6 +4315,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
      * the scroll and the parameters the arrays of the item hold. */
     StageInput in = p.in;
     in.view = &scene.view;
+    in.pixel_light = pixel_lit;
     surface_matrices(item.world_matrix ? item.world_matrix : item.part_matrix, in.world, in.normal_matrix);
     in.key = item.key;
     /* The draws of a surface's main item and of its depth pass describe the surface in the extra
@@ -4252,7 +4509,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     uint32_t card_material_of = kNone, card_material = 0;
     const bool card_compare = scene.card_mode == ZR_VERTEX_STAGE_COMPARE;
     int stage = ZR_ITEM_STAGE_PROCESSOR;
-    if (scene.card_mode != ZR_VERTEX_STAGE_PRECISE) {
+    if (scene.card_mode != ZR_VERTEX_STAGE_PRECISE && !break_up) {
         card = card_block(f, scene, model, item.block, &stage);
         if (card && skinned && card->max_joint >= static_cast<uint32_t>(item.bone_count)) {
             card = nullptr;
@@ -4527,52 +4784,58 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         const RunPrepare prepare = run_prepare();
         const float *raw = in.positions;
         bad_joints += stage_prepare(scene, in, n, prepare);
-        const bool run_lit = pixel_lit && !run_has_wide_normal(in, n);
+        /* A break-up takes the strip apart into its triangles, three vertices each. */
+        const uint32_t count =
+            break_up ? break_up_run(scene, in, n, *break_up, break_up->run_counts ? break_up->run_counts[r] : 0) : n;
+        const bool run_lit = pixel_lit && !run_has_wide_normal(in, count);
         in.pixel_light = run_lit;
 
-        scene.strip.resize(n);
-        scene.clip.resize(n);
+        scene.strip.resize(count);
+        scene.clip.resize(count);
         if (two_strips)
-            scene.highlight.resize(n);
+            scene.highlight.resize(count);
         if (second_strip)
-            scene.second.resize(n);
+            scene.second.resize(count);
         float *xy = nullptr;
         if (zr_frame_unsnapped(f)) {
-            scene.xy.assign(static_cast<size_t>(n) * 2, 0.0f);
+            scene.xy.assign(static_cast<size_t>(count) * 2, 0.0f);
             xy = scene.xy.data();
         }
         /* The positions of now with their fraction, for the motion. */
         float *now_xy = xy;
         if (!now_xy && previous.kind == zr_history::kMoved) {
-            scene.now_xy.assign(static_cast<size_t>(n) * 2, 0.0f);
+            scene.now_xy.assign(static_cast<size_t>(count) * 2, 0.0f);
             now_xy = scene.now_xy.data();
         }
-        scene.beyond.resize(n);
-        stage_positions(in, n, scene.strip.data(), scene.clip.data(), now_xy, scene.beyond.data());
-        stage_colors(in, n, scene.clip.data(), scene.strip.data(), two_strips ? scene.highlight.data() : nullptr,
-                     own_second ? scene.second.data() : nullptr);
+        scene.beyond.resize(count);
+        stage_positions(in, count, scene.strip.data(), scene.clip.data(), now_xy, scene.beyond.data());
+        if (break_up)
+            break_up_colors(in, count, scene.clip.data(), scene.strip.data(), own_second ? scene.second.data() : nullptr);
+        else
+            stage_colors(in, count, scene.clip.data(), scene.strip.data(), two_strips ? scene.highlight.data() : nullptr,
+                         own_second ? scene.second.data() : nullptr);
         const uint8_t *skip = nullptr;
         if (sides != ZR_SIDES_BOTH) {
-            scene.skip.resize(n);
-            stage_face_test(in, n, scene.skip.data());
+            scene.skip.resize(count);
+            stage_face_test(in, count, scene.skip.data());
             skip = scene.skip.data();
         }
         if (in.plane_drop) {
             if (!skip)
-                scene.skip.assign(n, 0);
-            stage_plane_drop(in, n, scene.skip.data());
+                scene.skip.assign(count, 0);
+            stage_plane_drop(in, count, scene.skip.data());
             skip = scene.skip.data();
         }
         if (in.facing_drop) {
             if (!skip)
-                scene.skip.assign(n, 0);
-            stage_facing_drop(in, n, scene.skip.data());
+                scene.skip.assign(count, 0);
+            stage_facing_drop(in, count, scene.skip.data());
             skip = scene.skip.data();
         }
         if (std::find(scene.beyond.begin(), scene.beyond.end(), 1) != scene.beyond.end()) {
             if (!skip)
-                scene.skip.assign(n, 0);
-            stage_ground_guard(in, n, scene.beyond.data(), scene.skip.data());
+                scene.skip.assign(count, 0);
+            stage_ground_guard(in, count, scene.beyond.data(), scene.skip.data());
             skip = scene.skip.data();
         }
         if (card_run) {
@@ -4582,9 +4845,9 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
              * and no triangle that is drawn uses them). */
             zr_vstage::Frame &cf = *zr_frame_vstage(f);
             const size_t at = cf.expected.size();
-            cf.expected.resize(at + n);
-            cf.expected_flags.resize(at + n);
-            for (uint32_t i = 0; i < n; i++) {
+            cf.expected.resize(at + count);
+            cf.expected_flags.resize(at + count);
+            for (uint32_t i = 0; i < count; i++) {
                 zr_frame_convert(&scene.strip[i], &cf.expected[at + i]);
                 if (xy && !scene.clip[i]) {
                     cf.expected[at + i].x = xy[i * 2];
@@ -4594,7 +4857,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             }
             if (card_second != zr_vstage::kNone) {
                 cf.expected_second.resize(cf.seconds);
-                for (uint32_t i = 0; i < n; i++) {
+                for (uint32_t i = 0; i < count; i++) {
                     Zr2dVertex second = {};
                     if (!scene.clip[i]) {
                         second = own_second ? scene.second[i] : scene.strip[i];
@@ -4611,7 +4874,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         }
         scene.triangles.clear();
         uint32_t rejected = 0, culled = 0;
-        stage_assemble(scene.clip.data(), skip, n, scene.triangles, rejected, culled);
+        if (break_up)
+            break_up_assemble(scene.clip.data(), skip, count, scene.triangles, rejected);
+        else
+            stage_assemble(scene.clip.data(), skip, count, scene.triangles, rejected, culled);
         stats.triangles_rejected += rejected;
         stats.triangles_culled += culled;
         stats.triangles_out += n - 2 - rejected - culled;
@@ -4623,9 +4889,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
          * target, which has none. */
         const ZrGpuSurface *surface = nullptr;
         if (!silhouette) {
-            scene.surface.resize(n);
-            stage_previous(scene, previous, pose, in, prepare, raw, n, now_xy, xy, scene.surface.data());
-            stage_surface(in, n, scene.clip.data(), mirror, scene.surface.data());
+            scene.surface.resize(count);
+            stage_previous(scene, break_up ? zr_history::Previous{} : previous, pose, in, prepare, raw, count, now_xy, xy,
+                           scene.surface.data());
+            stage_surface(in, count, scene.clip.data(), mirror, scene.surface.data());
             surface = scene.surface.data();
         }
         zr_frame_scene_state(f, &state);
@@ -4647,7 +4914,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         ZrState second_state;
         if (second_strip) {
             if (!own_second) {
-                for (uint32_t i = 0; i < n; i++) {
+                for (uint32_t i = 0; i < count; i++) {
                     scene.second[i] = scene.strip[i];
                     scene.second[i].rgba = scene.highlight[i];
                 }
@@ -4655,7 +4922,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             second_state = pr.second_state;
             /* The alphas of the vertices that triangles draw: those inside the clip volume. */
             int alpha_low = 255, alpha_high = 0;
-            for (uint32_t i = 0; i < n; i++) {
+            for (uint32_t i = 0; i < count; i++) {
                 if (scene.clip[i])
                     continue;
                 alpha_low = std::min<int>(alpha_low, static_cast<int>(scene.second[i].rgba >> 24));
@@ -4664,7 +4931,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             layered = zr_frame_scene_second(f, &second_state, run_lit && second_lit ? lit_highlight : 0, alpha_low,
                                             alpha_high);
         }
-        zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(n), scene.triangles.data(),
+        zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(count), scene.triangles.data(),
                                static_cast<int>(scene.triangles.size()), xy, surface,
                                layered ? scene.second.data() : nullptr);
         zr_frame_scene_texture_levels(f, nullptr);
@@ -4686,7 +4953,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
              * and the coordinates of their vertices. */
             zr_frame_scene_state(f, &second_state);
             zr_frame_scene_lighting_number(f, run_lit && second_lit ? lit_highlight : 0);
-            zr_frame_scene_indexed(f, scene.second.data(), static_cast<int>(n), scene.triangles.data(),
+            zr_frame_scene_indexed(f, scene.second.data(), static_cast<int>(count), scene.triangles.data(),
                                    static_cast<int>(scene.triangles.size()), xy, surface);
             zr_frame_scene_lighting_number(f, 0);
             stats.draws++;

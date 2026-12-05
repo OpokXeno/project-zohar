@@ -383,6 +383,58 @@ enum {
     ZR_ROLE_COUNT = 5
 };
 
+/* The routines of the break-up (ZrBreakUp.mode). */
+enum {
+    ZR_BREAK_UP_DRIFT = 1, /* the pieces turn, drift away from the centre in x and z and fall or rise */
+    ZR_BREAK_UP_BURST = 2, /* the whole block bursts away from the centre once the centre is behind the plane */
+    ZR_BREAK_UP_SWIRL = 3  /* the pieces swirl about the centre and rise */
+};
+
+/*
+ * A block taken apart into its triangles: every triangle of every strip is drawn on its own, both
+ * sides, and a triangle behind a plane is moved, turned and scaled as a loose piece. The vertices are
+ * those after the shape blend and the joints, in the block's own space, where every value below is
+ * given. With moves 0 the triangles are drawn where they are.
+ *
+ * Per triangle, with p0, p1 and p2 its corners, c = ((p0 k + p1 k) + p2 k) for k = 0x3eaaaaaa (a
+ * third), d = (((a c.x + b c.y) + c c.z) + d) the plane's value at c (DRIFT and SWIRL) or at the centre
+ * (BURST), and a triangle moves when d is not negative (its sign bit clear). With s = (d inverse_scale)
+ * time and the triangle's number j (run_counts), the routines are:
+ *   DRIFT: f = |sin(j + p0.x + p0.z)| 0.5 + 1. Each corner becomes R ((p - c) f) + c + o with o.x and
+ *     o.z = h 0.5 / |h| s push for h = (c.x - centre.x, 0, c.z - centre.z), o.y = -(9.8 s s) sign.
+ *   BURST: g = |sin(j + p0.x + p0.z)|, f = g 2 + 1. Each corner becomes R ((p - c) f) + o with
+ *     o = ((c - centre) / |c - centre| s) (((g 5) + 1) 2) push + c, and o.y less 4.9 s s push.
+ *   SWIRL: with u = d time, a = (s s) 4 + s 3 and k = (s 5) push + 1, each corner becomes
+ *     R (p - c) + o with o the point (c.x - centre.x, c.y, c.z - centre.z) turned by a about y and
+ *     scaled by k in x and z, then o.y plus u u push, o.x and o.z plus centre.x and centre.z.
+ * R is rotation, a row vector convention (p.x row 0 + p.y row 1 + p.z row 2), and it turns the normals
+ * too. sin is the original's odd polynomial to the ninth power after the reduction by pi.
+ *
+ * The colours are the break-up's own: ((C0 w0 + C1 w1) + C2 w2 + ambient) times the vertex colour,
+ * held to 255, from the first three lights of the item's lights (wk = max(0, n . Lk)), and the vertex
+ * alpha times the run's material alpha, held to 255. The point lights, the other three lights and
+ * the material colour take no part. A run whose material routine (ZrMaterialProgram) is
+ * ENVIRONMENT has a second strip of half the vertex colour with the coordinates of the mirrored camera
+ * direction, and one whose routine is HIGHLIGHT_STRIP a second strip of the highlight times the
+ * specular colour times the vertex colour, with the coordinates of the first layer's scroll in the
+ * second layer's scale. Other routines are the lit one.
+ */
+typedef struct ZrBreakUp {
+    uint32_t mode;  /* ZR_BREAK_UP_ */
+    uint32_t moves; /* nonzero: the triangles behind the plane move */
+    float plane[4]; /* a, b, c and d */
+    float rotation[3][4]; /* rows, lane w unused */
+    float centre[4];      /* x, y and z, lane w unused */
+    float time;
+    float sign; /* 1, or -1 for pieces that rise (DRIFT) */
+    float inverse_scale;
+    float push;
+    /* By run of the block: the number of the run's first triangle, and the next triangles of the run
+     * take one less each (the original counted the triangles of a batch down to 2). Null: 0 for every
+     * run. */
+    const int32_t *run_counts;
+} ZrBreakUp;
+
 /* One block of an entered model in one pass. */
 typedef struct ZrDrawItem {
     /* Names the block's geometry across frames: the caller gives the same block of the same
@@ -475,6 +527,10 @@ typedef struct ZrDrawItem {
      * d.z) and (((c.x - p.x) n.x + (c.y - p.y) n.y) + (c.z - p.z) n.z) are both 0 or more; the
      * triangle that ends at a vertex that is not kept is not drawn. A vertex without a normal is kept. */
     const float *facing_drop;
+    /* The block taken apart into its triangles (ZrBreakUp), or null. Such an item is drawn by the
+     * vertex stage on the processor and lit per vertex, and the shape of its pieces has no motion of
+     * the frame before. Read during zr_scene_draw only. */
+    const ZrBreakUp *break_up;
 } ZrDrawItem;
 
 /* The lights of a light set as the caller keeps them in the world, before it brings them into
