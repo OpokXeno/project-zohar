@@ -9,6 +9,7 @@
 #include "ztest.h"
 
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <filesystem>
 #include <string>
@@ -186,7 +187,29 @@ int main() {
     run(1000, 1.0f, 60);
     float before = pose().position[2];
     zdbg_freecam_turn(1000 + 1000000000ull + 5000000000ull, false);
-    ZTEST_CHECK(before - pose().position[2] <= 0.5f + 1e-3f);
+    /* (The flight has been held a second, so that tenth is a little faster than the base speed.) */
+    ZTEST_CHECK(before - pose().position[2] <= 0.55f + 1e-3f);
+    /* A flight held gets faster after the first second: the speed doubles every 0.75 seconds, up to
+     * sixteen times. The tenth above and the second second cover 9.2 units at a base speed of 5, and from the fifth on each
+     * second covers 80. Letting go ends it. */
+    uint64_t held = run(1000 + 1000000000ull + 5000000000ull, 1.0f, 60);
+    std::printf("the second second of a held flight: %.3f\n", before - pose().position[2]);
+    ZTEST_CHECK(near(before - pose().position[2], 9.2f, 0.3f));
+    held = run(held, 3.0f, 60);
+    before = pose().position[2];
+    held = run(held, 1.0f, 60);
+    ZTEST_CHECK(near(before - pose().position[2], 80.0f, 0.5f));
+    feed(key(ZP_EVENT_KEY_UP, 26));
+    held = run(held, 1.0f, 60);
+    feed(key(ZP_EVENT_KEY_DOWN, 26));
+    before = pose().position[2];
+    run(held, 1.0f, 60);
+    std::printf("a second after letting go: %.3f\n", before - pose().position[2]);
+    ZTEST_CHECK(near(before - pose().position[2], 4.75f, 0.15f)); /* from rest: the base speed again */
+    feed(key(ZP_EVENT_KEY_UP, 26));
+    /* The wheel's change of the speed is shown for a moment. */
+    char notice[96];
+    ZTEST_CHECK(!zdbg_freecam_notice(held, notice, sizeof(notice)));
 
     /* Focus loss lets go of everything: no more movement, the mouse given back. */
     feed(button(3, true));
@@ -224,12 +247,21 @@ int main() {
     ZTEST_CHECK(!feed(button(1, true)));            /* the left button without Alt */
     feed(button(1, false));
     ZTEST_CHECK(feed(wheel(1)));
-    ZTEST_CHECK(near(zdbg_freecam_speed(), 6.25f));
+    ZTEST_CHECK(near(zdbg_freecam_speed(), 7.5f));
+    {
+        /* The new speed is shown for a second and a half from the next turn. */
+        const uint64_t at = 900000000000ull;
+        char shown[96];
+        zdbg_freecam_turn(at, false);
+        ZTEST_CHECK(zdbg_freecam_notice(at + 1000000000ull, shown, sizeof(shown)));
+        ZTEST_CHECK(std::strstr(shown, "7.50") != nullptr);
+        ZTEST_CHECK(!zdbg_freecam_notice(at + 2000000000ull, shown, sizeof(shown)));
+    }
     feed(wheel(-2));
-    ZTEST_CHECK(near(zdbg_freecam_speed(), 4.0f));
+    ZTEST_CHECK(near(zdbg_freecam_speed(), 7.5f / 2.25f));
     for (int i = 0; i < 100; i++)
         feed(wheel(1));
-    ZTEST_CHECK(near(zdbg_freecam_speed(), 200.0f));
+    ZTEST_CHECK(near(zdbg_freecam_speed(), 1000.0f));
     zdbg_freecam_set_speed(5.0f);
     /* Alt and the wheel, and [ and ], change the field of view within its limits. */
     feed(key(ZP_EVENT_KEY_DOWN, 226));

@@ -30,6 +30,7 @@ enum : int {
     kKeyQ = 20,
     kKeyS = 22,
     kKeyW = 26,
+    kKeySpace = 44,
     kKeyLeftBracket = 47,
     kKeyRightBracket = 48,
     kKeyF10 = 67,
@@ -55,8 +56,13 @@ enum : int {
 const float kPi = 3.14159265358979f;
 const float kDegree = kPi / 180.0f;
 const float kDefaultSpeed = 5.0f; /* units per second: a little faster than the game's run */
-const float kMinSpeed = 0.25f, kMaxSpeed = 200.0f;
-const float kSpeedStep = 1.25f; /* per wheel notch */
+const float kMinSpeed = 0.1f, kMaxSpeed = 1000.0f;
+const float kSpeedStep = 1.5f; /* per wheel notch: two notches a little more than double */
+/* A flight held longer than kBoostDelay seconds gets faster: the speed doubles every kBoostDoubling
+ * seconds, up to kBoostMax times. Letting go of the movement keys ends it, and Ctrl (the slow
+ * flight) never has it, so a short press and a slow approach stay exact. */
+const float kBoostDelay = 1.0f, kBoostDoubling = 0.75f, kBoostMax = 16.0f;
+const uint64_t kNoticeTime = 1500000000ull; /* how long the speed is shown after it changed */
 const float kFastFactor = 5.0f; /* Shift */
 const float kSlowFactor = 0.2f; /* Ctrl */
 const float kMinFov = 20.0f * kDegree, kMaxFov = 100.0f * kDegree;
@@ -96,7 +102,10 @@ struct State {
     std::map<std::pair<int, int>, int> axes;
     bool pad_taken = false; /* the game's input was told the sticks rest */
     float velocity[3] = {};
+    float held_seconds = 0.0f; /* how long the flight has been held without a break */
     uint64_t last_turn_ns = 0;
+    bool speed_shown = true;       /* the wheel's last change of the speed has its time */
+    uint64_t speed_changed_ns = 0; /* the turn after the wheel last changed the speed, 0 for never */
     int log = -1;
 };
 
@@ -200,6 +209,7 @@ void release(State &s) {
         set_relative(s, false);
     s.looking = s.orbiting = false;
     s.velocity[0] = s.velocity[1] = s.velocity[2] = 0.0f;
+    s.held_seconds = 0.0f;
 }
 
 float clampf(float v, float lo, float hi) {
@@ -282,6 +292,7 @@ bool camera_key(int code) {
     case kKeyD:
     case kKeyQ:
     case kKeyE:
+    case kKeySpace:
     case kKeyP:
     case kKeyHome:
     case kKeyLeftBracket:
@@ -800,6 +811,7 @@ bool zdbg_freecam_event(const ZpEvent *event, int phase) {
                 set_fov_locked(s, pose.fov - notches * kFovStep);
         } else {
             s.speed = clampf(s.speed * std::pow(kSpeedStep, notches), kMinSpeed, kMaxSpeed);
+            s.speed_shown = false;
         }
         return true;
     }
@@ -813,6 +825,10 @@ void zdbg_freecam_turn(uint64_t now_ns, bool input_blocked) {
     std::lock_guard<std::recursive_mutex> lock(s.mutex);
     float dt = s.last_turn_ns ? static_cast<float>(static_cast<double>(now_ns - s.last_turn_ns) * 1e-9) : 0.0f;
     s.last_turn_ns = now_ns;
+    if (!s.speed_shown) {
+        s.speed_shown = true;
+        s.speed_changed_ns = now_ns ? now_ns : 1;
+    }
     if (!zdbg_freecam_active())
         return;
     if (input_blocked)
@@ -824,7 +840,7 @@ void zdbg_freecam_turn(uint64_t now_ns, bool input_blocked) {
     /* The direction asked for, in the camera's frame: x right, y world up, z forward. */
     float ask[3] = {0.0f, 0.0f, 0.0f};
     ask[0] = (key(s, kKeyD) ? 1.0f : 0.0f) - (key(s, kKeyA) ? 1.0f : 0.0f);
-    ask[1] = (key(s, kKeyE) ? 1.0f : 0.0f) - (key(s, kKeyQ) ? 1.0f : 0.0f);
+    ask[1] = (key(s, kKeyE) || key(s, kKeySpace) ? 1.0f : 0.0f) - (key(s, kKeyQ) ? 1.0f : 0.0f);
     ask[2] = (key(s, kKeyW) ? 1.0f : 0.0f) - (key(s, kKeyS) ? 1.0f : 0.0f);
     float look_yaw = 0.0f, look_pitch = 0.0f;
     if (s.pad) {
@@ -840,7 +856,15 @@ void zdbg_freecam_turn(uint64_t now_ns, bool input_blocked) {
     if (length > 1.0f)
         for (float &a : ask)
             a /= length;
-    float speed = s.speed * (shift(s) ? kFastFactor : 1.0f) * (ctrl(s) ? kSlowFactor : 1.0f);
+    /* The flight held gets faster with time (kBoostDelay). */
+    if (length > 0.0f && !ctrl(s))
+        s.held_seconds += dt;
+    else
+        s.held_seconds = 0.0f;
+    float boost = 1.0f;
+    if (s.held_seconds > kBoostDelay)
+        boost = std::fmin(kBoostMax, std::pow(2.0f, (s.held_seconds - kBoostDelay) / kBoostDoubling));
+    float speed = s.speed * boost * (shift(s) ? kFastFactor : 1.0f) * (ctrl(s) ? kSlowFactor : 1.0f);
     float target[3] = {0.0f, 0.0f, 0.0f};
     if (length > 0.0f) {
         if (!detach(s))
@@ -865,6 +889,15 @@ void zdbg_freecam_turn(uint64_t now_ns, bool input_blocked) {
             s.pose.position[i] += s.velocity[i] * dt;
         changed(s);
     }
+}
+
+bool zdbg_freecam_notice(uint64_t now_ns, char *out, size_t size) {
+    State &s = g();
+    std::lock_guard<std::recursive_mutex> lock(s.mutex);
+    if (!zdbg_freecam_active() || !s.speed_changed_ns || now_ns - s.speed_changed_ns > kNoticeTime)
+        return false;
+    std::snprintf(out, size, "%s: %.2f", zstr_get("freecam.notice.speed"), s.speed);
+    return true;
 }
 
 void zdbg_freecam_release_input(void) {
@@ -991,5 +1024,7 @@ void zdbg_freecam_reset(void) {
     s.axes.clear();
     release(s);
     s.last_turn_ns = 0;
+    s.speed_changed_ns = 0;
+    s.speed_shown = true;
     changed(s);
 }

@@ -173,9 +173,10 @@ The *free camera* is a view of the game's world from any place, flown with the m
 | --- | --- |
 | Right mouse button held, mouse moved | Look around |
 | W, A, S, D | Forward, left, back, right |
-| Q, E | Down, up |
-| Shift, Ctrl held | Five times faster, a fifth of the speed |
-| Mouse wheel | Base speed, in steps |
+| Q, E or Space | Down, up |
+| A movement key held for more than a second | Faster and faster: the speed doubles every 0.75 seconds, up to sixteen times, until the keys are let go |
+| Shift, Ctrl held | Five times faster, a fifth of the speed (with Ctrl the flight does not get faster) |
+| Mouse wheel | Base speed, by half at each step (0.1 to 1000 units per second), shown on the picture for a moment |
 | Alt with the wheel, or [ and ] | Field of view |
 | Alt with the left mouse button | Orbit around the point in front of the camera, or around the last picked point |
 | Home | Back to the game camera |

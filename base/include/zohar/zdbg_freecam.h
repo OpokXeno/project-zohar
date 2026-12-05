@@ -90,6 +90,9 @@ bool zdbg_freecam_current_pose(ZdbgFreecamPose *out);
 void zdbg_freecam_set_orbit_point(const float point[3]);
 /* The base speed in world units per second (the wheel changes it), and the field of view. */
 float zdbg_freecam_speed(void);
+/* The base speed as a sentence for the picture, for a moment after the wheel changed it. False when
+ * there is nothing to show. now_ns is the time zdbg_freecam_turn gets. */
+bool zdbg_freecam_notice(uint64_t now_ns, char *out, size_t size);
 void zdbg_freecam_set_speed(float units_per_second);
 void zdbg_freecam_set_fov(float radians);
 /* Whether the gamepad flies the camera: left stick moves, right stick looks, the triggers go down

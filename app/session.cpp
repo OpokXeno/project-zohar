@@ -155,6 +155,10 @@ void refresh_banner(Session *s) {
         want = ui_format("session.disc_wait", {std::to_string(s->disc_wait)});
     else if (!s->notice.empty() && zp_time_ns() < s->notice_until_ns)
         want = s->notice;
+    char camera[96];
+    /* The free camera's speed, for a moment after the wheel changed it. */
+    if (want.empty() && zdbg_freecam_notice(zp_time_ns(), camera, sizeof(camera)))
+        want = camera;
     if (want != s->banner_shown) {
         s->banner_shown = want;
         zdbg_overlay_set_banner(s->overlay, want.c_str());
