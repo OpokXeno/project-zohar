@@ -922,9 +922,11 @@ void x1_nmlFilterSetFlatRender(LayoutStore *model) {
  * black border with alpha 128 closes the left 256 pixels.
  *
  * The original then copied the left half of the area into the right half (two sprites
- * that read the area they drew into). A target cannot be its own texture here, and
- * nothing reads the right half: the projection maps the shadow into the left half (the
- * scene renderer's projected texture pass, which would read it, is not ported).
+ * that read the area they drew into). Nothing reads the right half: the projected texture
+ * pass (nml_projection_of in nml_model_set.c) samples the region that
+ * nmlModelCalcEntryProjectMap set, 256 x 224 texels from the area's corner, with the region
+ * clamp of nmlModelSetProreal's CLAMP word, and no other pass samples the area. The copy
+ * is left out.
  */
 void x1_nmlFilterSetTexFillDraw(int frameBase, LayoutStore *model) {
     ZrFrame *frame = filter_frame();
