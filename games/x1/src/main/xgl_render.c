@@ -682,7 +682,9 @@ static void xglRenderScanLineInterpolate(void) {
     rect.v1 = (RENDER_INTERP_HEIGHT + 1.0f) / RENDER_INTERP_HEIGHT;
     rect.rgba = RENDER_INTERP_NEUTRAL;
     rect.z = 0;
-    /* The picture drawn over itself, interface included. */
+    /* The picture drawn so far over itself: at the original's resolution the whole picture,
+     * interface included, and in a picture of more pixels the scene and its effects
+     * (xglRenderMove). */
     zr_frame_layer_begin(frame, ZR_LAYER_POST);
     copies = x1_frame_soft_copies();
     if (copies <= 1) {
@@ -747,12 +749,22 @@ static void xglRenderClear(void) {
  * fade, then the wait on the frame clock, the buffer exchange and the hand-over of the
  * frame. Scene passes are skipped while scene_disabled is set.
  *
+ * The scan line interpolation of mode 2 came last in the original and mixed the whole
+ * picture with itself one line higher, text, windows and menus included. The port keeps it
+ * there at the original's resolution. In a picture of more pixels it comes before the fonts
+ * instead and softens the scene and its effects only: spread over the many rows of a line,
+ * its copy laid thin stripes through the letters and a second edge along them, and the
+ * interface stays sharp. The fade over the whole picture mixes every pixel with the same
+ * colour, so whether it comes before or after the interpolation makes no difference.
+ *
  * At the hand-over the original waited for the hardware to finish the frame before, sent
  * the drawing, display and clear settings and started the transfer of the closed packet
  * list. The port hands the frame to the render services there and begins the next one,
  * which starts with the clear.
  */
 static void xglRenderMove(void) {
+    int lines_under_text;
+
     /* A turn in which the control thread drew nothing new (x1_xglRenderRepeat): nothing is
      * drawn and the picture before is shown again. What the steps below count per logic
      * frame or advance per draw waits for a turn that draws. */
@@ -793,11 +805,16 @@ static void xglRenderMove(void) {
     if (x1_sRender.scene_disabled == 0) {
         xglRenderFinalPacket();
     }
+    /* Mode 2 may have been selected by a final packet just now (the defocus of type 9). */
+    lines_under_text = x1_frame_soft_copies() > 1;
+    if (lines_under_text && x1_ScanLineInterpolate == SCANLINE_INTERP_PACKET && x1_sRender.scene_disabled == 0) {
+        xglRenderScanLineInterpolate();
+    }
     x1_xglFontFlush();
     if (x1_sRender.scene_disabled == 0) {
         xglRenderGlobalFade();
     }
-    if (x1_ScanLineInterpolate == SCANLINE_INTERP_PACKET && x1_sRender.scene_disabled == 0) {
+    if (!lines_under_text && x1_ScanLineInterpolate == SCANLINE_INTERP_PACKET && x1_sRender.scene_disabled == 0) {
         xglRenderScanLineInterpolate();
     }
     xglRenderSyncMove();

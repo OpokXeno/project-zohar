@@ -2,7 +2,7 @@
  * frame that the control thread drew into, with the clears, the late layers and the global
  * fade in the original order, and paces the game on the frame clock. The scan line
  * interpolation of mode 2 is checked at the original size, across a wider picture and in a
- * picture of more lines. */
+ * picture of more lines, where it leaves the interface sharp. */
 #include "shared.h"
 #include "main/xgl_render.h"
 #include "main/xgl_thread.h"
@@ -97,8 +97,15 @@ int x1_nmlModelSendPacketChangeSignal(void) {
     change_signals++;
     return 0;
 }
+/* While font_block is set, the flush draws a block of interface, as the text does. */
+static int font_block;
 void x1_xglFontFlush(void) {
     font_flushes++;
+    if (font_block) {
+        x1_frame_layer_begin(ZR_LAYER_INTERFACE);
+        sprite(300, 100, 400, 200, 0x80FFFFFFu);
+        x1_frame_layer_end();
+    }
 }
 void x1_xglSendSePacket(void) {}
 void x1_xglPadFrameRead(void) {}
@@ -213,10 +220,12 @@ void x1_ControlEntry(void *argument) {
     x1_xglRenderGlobalFadeSet(0.0f, 0.0f, 0.0f, 0.0f);
 
     /* ---- Scan line interpolation of mode 2: the picture mixed half and half with itself
-     * one line higher. Pixel row k reads rows k + 1 (15/16) and k + 2 (1/16). ---- */
+     * one line higher, the interface of the font flush included. Pixel row k reads rows k + 1
+     * (15/16) and k + 2 (1/16). ---- */
     x1_xglRenderClearFrame();
     x1_xglRenderClearColor(0x80000000u);
     x1_ScanLineInterpolate = 2;
+    font_block = 1;
     for (i = 0; i < 3; i++) {
         sprite(100, 100, 200, 200, 0x80FFFFFFu);
         x1_xglSleep();
@@ -234,6 +243,11 @@ void x1_ControlEntry(void *argument) {
     CHECK(near(100, 150, 255, 255, 255));
     CHECK(near(199, 150, 255, 255, 255));
     CHECK(near(200, 150, 0, 0, 0));
+    /* The interface is mixed like the scene. */
+    CHECK(near(350, 98, 8, 8, 8));
+    CHECK(near(350, 99, 128, 128, 128));
+    CHECK(near(350, 199, 128, 128, 128));
+    font_block = 0;
 
     /* ---- Mode 2 in a picture wider than the original's (21:9): every column is mixed with its own
      * column one line lower, out at the sides as in the middle, and no narrowed copy of the picture
@@ -275,12 +289,14 @@ void x1_ControlEntry(void *argument) {
 
     /* ---- Mode 2 in a picture of four times the original's lines: the copy one line higher is
      * spread over the four rows of that line. Above a block's top edge the rows climb to the half
-     * mix in steps, where one sharp copy four rows higher gives it to them at once. ---- */
+     * mix in steps, where one sharp copy four rows higher gives it to them at once. The interface
+     * of the font flush is drawn after the interpolation and keeps its edges. ---- */
     {
         int width = 0, height = 0, x, top, y, rise = 0;
 
         zr_resolution_for_lines(ZR_GAME_HEIGHT * 4, &width, &height);
         zr_context_set_resolution(context, width, height);
+        font_block = 1;
         for (i = 0; i < 3; i++) {
             sprite(100, 100, 200, 200, 0x80FFFFFFu);
             x1_xglSleep();
@@ -298,6 +314,12 @@ void x1_ControlEntry(void *argument) {
         }
         printf("mode 2 at four times the lines: largest rise between rows above the block %d\n", rise);
         CHECK(rise <= 48);
+        x = whole_width * 350 / ZR_GAME_WIDTH;
+        CHECK(whole_near(x, top - 1, 0));
+        CHECK(whole_near(x, top, 255));
+        CHECK(whole_near(x, 200 * 4 - 1, 255));
+        CHECK(whole_near(x, 200 * 4, 0));
+        font_block = 0;
         zr_context_set_resolution(context, ZR_RESOLUTION_ORIGINAL, ZR_RESOLUTION_ORIGINAL);
     }
 
