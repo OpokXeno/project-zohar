@@ -906,9 +906,13 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
  * texture when it has flag 8 (no texture otherwise), its second blend register (the colour times the
  * fixed value plus the picture) with the fixed value times the material's value and the model's alpha
  * (0 under the black fog switch unless the material has flag 0x400), no fog, no depth write, and the
- * test and the write mask of the second register set. Kinds 9 and 12 (an embossed second and third
- * strip from vectors per vertex that the model twins do not carry) have no material in the game's
- * models and take the lit routine here. The vertex program drew nothing for any other kind. A part of
+ * test and the write mask of the second register set. Kinds 9 and 12 have no material in the game's
+ * models and take the lit routine here. They drew three strips with the colour of kind 7 without the
+ * point lights and the clip plane fade, S the specular color times the fade (0 for kind 12): the
+ * first texture as usual, then the second texture subtracted from the picture at the coordinates
+ * moved by the material colour's alpha times light 0's direction through three vectors per vertex
+ * (the stream's quadwords from 6n on) and scaled by the first two values of the window row, then the
+ * second texture added at the coordinates as they are. The model twins do not carry those vectors. The vertex program drew nothing for any other kind. A part of
  * style word 1 (a model whose reflection transparency is 0, or with draw flag 0x800) took the lit
  * routine for every kind.
  *
@@ -922,7 +926,8 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
  * q = max(0, m . l) squared k + 1 times, m the mirrored camera direction and l the direction from
  * the vertex to the point that the first three values of the material's window row give. The alpha
  * is that of the plain routine. A block without normals takes the plain routine for it. Its embossed
- * kind 4 takes the plain routine here. Neither kind has a material in the game's models. A part of
+ * kind 4 (the three strips of the lit kind 9 with the vertex colour as it is) takes the
+ * plain routine here. Neither kind has a material in the game's models. A part of
  * style word 1 drew nothing. Every routine
  * of the vertex colour program faded the vertex alpha of a material with flag 0x4000 by the
  * distance from the camera, past the start and over the range of the material batch.
