@@ -422,11 +422,17 @@ static void DefocusMainType02(DefocusLayer *layer, ZrFrame *frame) {
  * by them), parameters[0] times, with the colour parameters[1] at the nearest depth. Blended
  * half and half ((Cs - Cd) * 0x40 + Cd), the texels' alpha taking part, and pixels with alpha
  * 0 are skipped.
+ *
+ * One pass that moves or widens the rectangle is a soft copy like type 1's, which the defocus
+ * presets build their blur by depth from. At a picture of more pixels it is spread over the last
+ * pixel of its step (zr_frame_soft_copies).
  */
 static void DefocusMainType03(DefocusLayer *layer, ZrFrame *frame) {
     ZrState state;
     int right;
     int bottom;
+    int copies;
+    int piece;
     u32 repeat = 0;
 
     if (frame == NULL || layer->parameters[0] == 0) {
@@ -437,6 +443,22 @@ static void DefocusMainType03(DefocusLayer *layer, ZrFrame *frame) {
     defocus_state(&state, ZR_BLEND_FIXED, 0x40);
     defocus_test_alpha_above_zero(&state);
     defocus_texture(&state, defocus_source(frame, DEFOCUS_SOURCE_FLIP), 1, 1);
+    copies = x1_frame_soft_copies();
+    if (copies > 1 && layer->parameters[0] == 1 &&
+        (layer->parameters[2] != 0 || layer->parameters[3] != 0 || right != 0 || bottom != 0)) {
+        for (piece = 1; piece <= copies; piece++) {
+            state.fixed_alpha = (uint8_t)zr_soft_copy_alpha(0x40, copies, piece);
+            zr_2d_set_state(frame, &state);
+            defocus_sprite(frame,
+                           DEFOCUS_SCREEN_X_BIAS + zr_soft_copy_step(layer->parameters[2] * 16, 16, copies, piece),
+                           DEFOCUS_SCREEN_Y_BIAS + zr_soft_copy_step(layer->parameters[3] * 16, 16, copies, piece), 0, 0,
+                           DEFOCUS_SCREEN_X_END + zr_soft_copy_step(right * 16, 16, copies, piece),
+                           DEFOCUS_SCREEN_Y_END + zr_soft_copy_step(bottom * 16, 16, copies, piece),
+                           DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED, DEFOCUS_DEPTH_NEAREST,
+                           (u32)layer->parameters[1]);
+        }
+        return;
+    }
     zr_2d_set_state(frame, &state);
     do {
         repeat++;

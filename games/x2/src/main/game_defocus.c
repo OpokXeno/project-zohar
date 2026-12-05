@@ -733,13 +733,15 @@ static void defocus_emit_wave_sprite(int u0, int v0, int x0, int y0, int u1, int
 }
 
 /*
- * PORT: the copy of a type 01 layer spread over the last pixel of the step it is moved or widened by, for a picture
- * of more pixels than the original's (zr_frame_soft_copies): copies pieces, each side of piece k placed by
- * zr_soft_copy_step. They all read the picture as it was before the layer. Each is mixed in with its fixed alpha, as
- * (Cs - Cd) * FIX + Cd, the same mix as the alpha of the colour gives the one copy, and its vertices keep the
- * layer's colour, so the target receives the colour's alpha as it does from the one copy. The steps are in pixels.
+ * PORT: the copy of a type 01 or 03 layer spread over the last pixel of the step it is moved or widened by, for a
+ * picture of more pixels than the original's (zr_frame_soft_copies): copies pieces, each side of piece k placed by
+ * zr_soft_copy_step. They all read the page as it was before the layer. Each is mixed in with its fixed alpha, as
+ * (Cs - Cd) * FIX + Cd, the same mix as the copy's alpha (0x80 for 1.0) gives the one copy, and its vertices keep
+ * the layer's colour, so the target receives the colour's alpha as it does from the one copy. The steps are in
+ * pixels. The state is the one set last.
  */
-static void defocus_emit_soft_copy(const u8 *color, int copies, int left, int top, int right, int bottom, u32 depth) {
+static void defocus_emit_soft_copy(const u8 *color, int alpha, int copies, int left, int top, int right, int bottom,
+                                   u32 depth) {
     ZrFrame *frame = x2_frame_current();
     const u32 rgba = defocus_rgba(color[0], color[1], color[2], color[3]);
     Zr2dVertex corners[2];
@@ -751,7 +753,7 @@ static void defocus_emit_soft_copy(const u8 *color, int copies, int left, int to
     }
     state.blend = ZR_BLEND_FIXED;
     for (piece = 1; piece <= copies; piece++) {
-        state.fixed_alpha = (uint8_t)zr_soft_copy_alpha(color[3], copies, piece);
+        state.fixed_alpha = (uint8_t)zr_soft_copy_alpha(alpha, copies, piece);
         zr_2d_set_state(frame, &state);
         defocus_vertex(&corners[0], DEFOCUS_SCREEN_X_BIAS + zr_soft_copy_step(left * 16, 16, copies, piece),
                        DEFOCUS_SCREEN_Y_BIAS + zr_soft_copy_step(top * 16, 16, copies, piece), depth, rgba, 0, 0);
@@ -786,7 +788,7 @@ void x2_DefocusMainType01(DefocusLayer *layer, XglPacket *packet) {
     if (copies > 1 && layer->parameters[0] == 0 && layer->parameters[1] == 1 && color[3] != 0 && color[3] <= 0x80 &&
         (layer->parameters[4] != 0 || layer->parameters[5] != 0 || layer->parameters[4] + layer->parameters[6] != 0 ||
          layer->parameters[5] + layer->parameters[7] != 0)) {
-        defocus_emit_soft_copy(color, copies, layer->parameters[4], layer->parameters[5],
+        defocus_emit_soft_copy(color, color[3], copies, layer->parameters[4], layer->parameters[5],
                                layer->parameters[4] + layer->parameters[6],
                                layer->parameters[5] + layer->parameters[7], (u32)layer->parameters[2]);
         return;
@@ -829,6 +831,15 @@ void x2_DefocusMainType03(DefocusLayer *layer, XglPacket *packet) {
 
     defocus_emit_alpha_test_texture_state(DefocusTexturePage(2), 1, 1);
     color = (u8 *)&layer->parameters[1];
+    /* PORT: one pass that moves or widens the rectangle is a soft copy like type 01's. */
+    if (x2_frame_soft_copies() > 1 && layer->parameters[0] == 1 &&
+        (layer->parameters[2] != 0 || layer->parameters[3] != 0 || layer->parameters[2] + layer->parameters[4] != 0 ||
+         layer->parameters[3] + layer->parameters[5] != 0)) {
+        defocus_emit_soft_copy(color, 0x40, x2_frame_soft_copies(), layer->parameters[2], layer->parameters[3],
+                               layer->parameters[2] + layer->parameters[4],
+                               layer->parameters[3] + layer->parameters[5], 0xffffffffu);
+        return;
+    }
     left = (layer->parameters[2] << 4) + DEFOCUS_SCREEN_X_BIAS;
     right = layer->parameters[2] + layer->parameters[4];
     right = (right << 4) + DEFOCUS_SCREEN_X_END;

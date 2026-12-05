@@ -201,8 +201,28 @@ static ZrFrame *filter_frame(void) {
 }
 
 /* A vertex at a point of the original's drawing coordinates (x and y with four fraction
- * bits), with texture coordinates in texels with four fraction bits over a picture of
- * the game's size. */
+ * bits), with texture coordinates in texels with four fraction bits. A capture of the picture
+ * holds the whole width of a picture wider than the original's: u counts from u_origin texels
+ * (four fraction bits) left of the capture's left edge, over a capture u_width texels wide. */
+static void filter_vertex_wide(Zr2dVertex *vertex, int x, int y, u32 z, int u, int v, u32 rgba, int u_origin,
+                               int u_width) {
+    float texels = (float)(u_width * 16);
+
+    /* Never zero: the original picture's 512 texels, in sixteenths, when no width is given. */
+    if (texels <= 0.0f) {
+        texels = 8192.0f;
+    }
+    vertex->x = x - NML_FILTER_ORIGIN_X;
+    vertex->y = y - NML_FILTER_ORIGIN_Y;
+    vertex->z = z & 0xffffffu;
+    vertex->rgba = rgba;
+    vertex->s = (float)(u + u_origin) / texels;
+    vertex->t = (float)v * (1.0f / (16.0f * NML_FILTER_HEIGHT));
+    vertex->q = 1.0f;
+    vertex->fog = 255;
+}
+
+/* A vertex with texture coordinates over a picture of the original's size. */
 static void filter_vertex(Zr2dVertex *vertex, int x, int y, u32 z, int u, int v, u32 rgba) {
     vertex->x = x - NML_FILTER_ORIGIN_X;
     vertex->y = y - NML_FILTER_ORIGIN_Y;
@@ -232,6 +252,12 @@ static void filter_sprite(ZrFrame *frame, const ZrState *state, int x0, int y0, 
     zr_2d_sprite(frame, corners);
 }
 
+/* A sprite over the whole picture, also one wider than the original's. */
+static void filter_picture_sprite(ZrFrame *frame, ZrState *state, u32 rgba, u32 depth) {
+    state->anchor = ZR_ANCHOR_FILL;
+    filter_sprite(frame, state, 0, 0, NML_FILTER_WIDTH, NML_FILTER_HEIGHT, rgba, depth);
+}
+
 static u8 filter_fixed(float value) {
     int fixed = (int)value;
 
@@ -254,6 +280,10 @@ void x1_nmlFilterSetLater(float later) {
  * earlier picture, blended with the filter alpha, only where the mask is set. flags holds
  * the model's other filter bits: with any of them the strips write color only, without
  * they write alpha too (which clears the mask under them).
+ *
+ * The grid covers the whole of a picture wider than the original's: its columns are spread
+ * over the picture's width and read the picture at their own places, and the points swing as
+ * far as in the original's picture.
  */
 static void nmlModelSetFilterGunosys(const LayoutStore *model, int flags, int count) {
     struct NmlFilterGridPoint grid[4][5];
@@ -262,16 +292,18 @@ static void nmlModelSetFilterGunosys(const LayoutStore *model, int flags, int co
     ZrState state;
     int row;
     int column;
+    int width;
 
     if (frame == 0) {
         return;
     }
+    width = x1_frame_picture_width();
     for (row = 0; row < 4; ++row) {
         for (column = 0; column < 5; ++column) {
             struct NmlFilterGridPoint *point = &grid[row][column];
-            point->original[NML_GRID_X] = ((column * 128) + 1792) << 4;
+            point->original[NML_GRID_X] = ((column * width / 4) + 1792) << 4;
             point->original[NML_GRID_Y] = ((row * NML_FILTER_HEIGHT / 3) + 1824) << 4;
-            point->original[NML_GRID_U] = (column * 128) << 4;
+            point->original[NML_GRID_U] = (column * width / 4) << 4;
             point->original[NML_GRID_V] = (row * NML_FILTER_HEIGHT / 3) << 4;
         }
     }
@@ -321,6 +353,8 @@ static void nmlModelSetFilterGunosys(const LayoutStore *model, int flags, int co
     state.texture.kind = ZR_TEXTURE_CAPTURE;
     state.texture.slot =
         (model->fields.packetFilterFlags & 4) ? X1_FRAME_CAPTURE_FLIP : NML_FILTER_CAPTURE_PICTURE;
+    /* The grid's points count from the left edge of the picture. */
+    state.anchor = ZR_ANCHOR_PICTURE;
     zr_2d_set_state(frame, &state);
 
     /* One triangle strip per grid row, with two vertices per grid column. */
@@ -329,10 +363,10 @@ static void nmlModelSetFilterGunosys(const LayoutStore *model, int flags, int co
             const int *upper = grid[row][column].displaced;
             const int *lower = grid[row + 1][column].displaced;
 
-            filter_vertex(&strip[column * 2], upper[NML_GRID_X], upper[NML_GRID_Y], NML_FILTER_NEAR_DEPTH,
-                          upper[NML_GRID_U], upper[NML_GRID_V], 0x00808080u);
-            filter_vertex(&strip[column * 2 + 1], lower[NML_GRID_X], lower[NML_GRID_Y], NML_FILTER_NEAR_DEPTH,
-                          lower[NML_GRID_U], lower[NML_GRID_V], 0x00808080u);
+            filter_vertex_wide(&strip[column * 2], upper[NML_GRID_X], upper[NML_GRID_Y], NML_FILTER_NEAR_DEPTH,
+                               upper[NML_GRID_U], upper[NML_GRID_V], 0x00808080u, 0, width);
+            filter_vertex_wide(&strip[column * 2 + 1], lower[NML_GRID_X], lower[NML_GRID_Y], NML_FILTER_NEAR_DEPTH,
+                               lower[NML_GRID_U], lower[NML_GRID_V], 0x00808080u, 0, width);
         }
         zr_2d_strip(frame, strip, 10);
     }
@@ -393,8 +427,11 @@ static void nmlModelSetFilterStealth(const LayoutStore *model, int flags) {
         for (index = 0; index < 14; index++) {
             int point = s_aStealthStrip[index];
 
-            filter_vertex(&points[index], geometry->xyz[point].x, geometry->xyz[point].y, (u32)geometry->xyz[point].z,
-                          geometry->uv[point].u, geometry->uv[point].v, 0x00808080u);
+            /* The texels count from the original picture's left edge, which lies the picture's
+             * extension inside a wider one. */
+            filter_vertex_wide(&points[index], geometry->xyz[point].x, geometry->xyz[point].y,
+                               (u32)geometry->xyz[point].z, geometry->uv[point].u, geometry->uv[point].v, 0x00808080u,
+                               x1_frame_picture_extend() * 16, x1_frame_picture_width());
         }
         /* A point whose three clip flags are all 4 ends a triangle that is drawn; 12
          * marks a point outside the picture, which only moves the strip on. */
@@ -426,7 +463,7 @@ static void nmlModelSetFilterStealth(const LayoutStore *model, int flags) {
     state.mask_test = ZR_MASKTEST_WHERE_SET;
     state.color_mask = ZR_WRITE_ALL;
     state.mask_write = ZR_MASK_CLEAR;
-    filter_sprite(frame, &state, 0, 0, NML_FILTER_WIDTH, NML_FILTER_HEIGHT, tint, NML_FILTER_NEAR_DEPTH);
+    filter_picture_sprite(frame, &state, tint, NML_FILTER_NEAR_DEPTH);
 }
 
 /* A joint's place in the world: the inverse of the joint's constant matrix (whose
@@ -686,8 +723,9 @@ void x1_nmlFilterStealthMake(int partIndex, StudioCamera *camera, LayoutStore *m
         for (index = 0; index < 7; index++, xyz += 2, uv += 2) {
             int outside;
 
-            clipBounds.left = 16;
-            clipBounds.right = (frameWidth - 1) << 4;
+            /* The sides of the picture, which lie its extension beyond the original's. */
+            clipBounds.left = 16 - x1_frame_picture_extend() * 16;
+            clipBounds.right = (frameWidth + x1_frame_picture_extend() - 1) << 4;
             clipBounds.bottom = (frameHeight - 1) << 4;
             clipBounds.top = 16;
             if (xyz[0].z < 0) {
@@ -823,7 +861,7 @@ void x1_nmlFilterSetFrameAlphaClear(void) {
     state.depth_write = 0;
     state.color_mask = ZR_WRITE_A;
     state.mask_write = ZR_MASK_CLEAR;
-    filter_sprite(frame, &state, 0, 0, NML_FILTER_WIDTH, NML_FILTER_HEIGHT, 0x01000000u, 0);
+    filter_picture_sprite(frame, &state, 0x01000000u, 0);
 }
 
 /* Clears the upper 512 x 224 pixels of the texture area, the target of a silhouette, to
@@ -1005,7 +1043,7 @@ int x1_nmlFilterSetVolumeCubeRender(Vector4 *minimum, Vector4 *maximum) {
         state.depth_write = 0;
         state.color_mask = ZR_WRITE_A;
         state.mask_write = ZR_MASK_CLEAR;
-        filter_sprite(frame, &state, 0, 0, NML_FILTER_WIDTH, NML_FILTER_HEIGHT, 0, 0);
+        filter_picture_sprite(frame, &state, 0, 0);
     }
 
     /* Faces toward the camera set the mask where they pass the depth test, then the
