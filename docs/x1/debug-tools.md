@@ -109,6 +109,7 @@ Each tester panel shows the game's records in plain words, and its buttons queue
 | --- | --- | --- |
 | Where am I | The place, the mode, the party, the story position and the play time in one sentence to copy into a report | |
 | Travel | Goes to any field place or event scene at an entrance. -1 keeps the stored entrance | `x1.travel`, `x1.travel_back` |
+| Change the map | Loads any map of the game's map table into the scene that runs, as the original debug menu's Change map row does, and puts the player at an entrance. It is the only way to see the maps no scene loads: Miltia (MC_MIL01), the Uzuki house (MC_UZU01 to MC_UZU08), the U.M.N. rooms (MC_UMN01, MC_UMN02) and others. Maps without a collision file (most MC_EVE sets) show without a floor | `x1.map` |
 | Battle | Starts a battle (a monster set of a think file) with chosen members and level, the configuration screen's switches and gifts, and the battle pilot. The field comes back when it ends | `x1.battle` |
 | Party | Who has joined, the attack line, the leader | `x1.party_member`, `x1.party_attack`, `x1.party_leader` |
 | Character | Level, experience, points, hit points and ether points | `x1.level`, `x1.experience`, `x1.points`, `x1.hp`, `x1.recover` |

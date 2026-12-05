@@ -23,6 +23,8 @@
 #include "main/data.h"
 #include "main/game.h"
 #include "main/game_loop_state.h"
+#include "main/Undulate.h"
+#include "main/map_1.h"
 #include "main/menu_1.h"
 #include "main/party.h"
 #include "main/runtime.h"
@@ -594,6 +596,79 @@ static int run_travel(void *user, const int *values, const char *const *texts, c
     return Z_OK;
 }
 
+/* The maps of the game's map table (MapGetName) whose model is in the pack, found once. The
+ * original debug menu's Change map row steps through the same numbers. */
+#define MAP_CHOICES_MAX 400
+#define MAP_ENTRANCE_KIND 0x201   /* map_1.c's MAP_ENTRANCE_DATA_KIND */
+#define MAP_ENTRANCE_BASE 0x8000  /* map_1.c's MAP_ENTRANCE_ID_BASE */
+#define MAP_ENTRANCE_SEARCH 64
+#define MAP_NUMBERS 2000 /* the numbers the debug menu's row steps through (MAP_COUNT, src/main/game_debug_menu.h) */
+static ZdbgChoice mapEntries[MAP_CHOICES_MAX];
+static char mapWords[MAP_CHOICES_MAX][40];
+static ChoiceList mapList = {mapEntries, mapWords, 0, -1};
+
+static int map_choices(void *user, ZdbgChoice *out, int max) {
+    (void)user;
+    if (mapList.count < 0) {
+        ZfsSystem *fs = x1_files_system();
+        int number;
+        mapList.count = 0;
+        for (number = 0; number < MAP_NUMBERS && fs && mapList.count < MAP_CHOICES_MAX; number++) {
+            const char *name = x1_MapGetName(number);
+            char path[64];
+            ZfsFile *file;
+            if (name == 0 || name[0] == 0)
+                continue;
+            snprintf(path, sizeof(path), "data\\map\\%s.lex", name);
+            file = zfs_open(fs, path);
+            if (!file)
+                continue;
+            zfs_close(file);
+            snprintf(mapWords[mapList.count], sizeof(mapWords[0]), "%s", name);
+            mapEntries[mapList.count].value = number;
+            mapEntries[mapList.count].name = mapWords[mapList.count];
+            mapEntries[mapList.count].label = 0;
+            mapList.count++;
+        }
+    }
+    return copy_choices(&mapList, out, max);
+}
+
+/* What the original debug menu's Change map row does: the map is loaded into the scene that runs,
+ * whose script and characters stay. Maps that no scene loads (Miltia, the Uzuki house) can be
+ * seen this way only. */
+static int run_map(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    char number[16];
+    const char *name = x1_MapGetName(values[0]);
+    const char *args[2] = {name ? name : "?", number};
+    (void)user;
+    (void)texts;
+    snprintf(number, sizeof(number), "%d", values[0]);
+    x1_MapChange(values[0]);
+    /* The original left the player where the old map had them, mostly off the new map's floor.
+     * The player goes to the entrance asked for, or to the first one the map has, placed as
+     * MapChangeResource places them. */
+    {
+        Actor *player = x1_GameLoopState.controlled_actor;
+        const LayoutHeader *header = 0;
+        int entrance = values[1];
+        if (entrance >= 0)
+            header = x1_UnduDataGetHeader(MAP_ENTRANCE_KIND, MAP_ENTRANCE_BASE + (unsigned int)entrance);
+        for (entrance = 0; header == 0 && entrance < MAP_ENTRANCE_SEARCH; entrance++)
+            header = x1_UnduDataGetHeader(MAP_ENTRANCE_KIND, MAP_ENTRANCE_BASE + (unsigned int)entrance);
+        if (header != 0 && player != 0) {
+            player->position.x = header->locator.x;
+            player->position.y = header->locator.y;
+            player->position.z = header->locator.z;
+            player->rotation.y = header->locator.w;
+            player->target_angle = header->locator.w;
+        }
+    }
+    sGateTaken = 1;
+    result_text(result, size, "x1.debug.map.done", args, 2);
+    return Z_OK;
+}
+
 /* ---- Battle ---- */
 
 /* The character of attack slot slot raised to level: an A.G.W.S. is raised through its pilot,
@@ -1062,6 +1137,10 @@ void x1_debug_actions_register(void) {
         {"scene", ZDBG_PARAM_CHOICE, 0, 0, 210, scene_choices},
         {"entrance", ZDBG_PARAM_INT, -1, 0x7FFF, 0, 0},
     };
+    static const ZdbgParam map[] = {
+        {"map", ZDBG_PARAM_CHOICE, 0, 0, 0, map_choices},
+        {"entrance", ZDBG_PARAM_INT, -1, 0x7FFF, -1, 0},
+    };
     static const ZdbgParam battle[] = {
         {"think", ZDBG_PARAM_INT, 0, 99, 1, 0},
         {"set", ZDBG_PARAM_INT, 0, 99, 1, 0},
@@ -1122,6 +1201,7 @@ void x1_debug_actions_register(void) {
 #define COUNT(table) ((int)(sizeof(table) / sizeof((table)[0])))
 
     add("x1.travel", "x1.debug.action.travel", "x1.debug.action.travel.help", travel, COUNT(travel), run_travel, 0);
+    add("x1.map", "x1.debug.action.map", "x1.debug.action.map.help", map, COUNT(map), run_map, 0);
     add("x1.battle", "x1.debug.action.battle", "x1.debug.action.battle.help", battle, COUNT(battle), run_battle, 0);
     add("x1.party_member", "x1.debug.action.party_member", "x1.debug.action.party_member.help", member,
         COUNT(member), run_party_member, 0);
