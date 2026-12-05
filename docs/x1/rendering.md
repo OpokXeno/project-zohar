@@ -49,9 +49,11 @@ Every game thread draws into the frame that `x1_frame_current` returns. The game
 1. the clear sprite in the clear colour, over the whole picture at the nearest depth with the depth test "greater" and no depth write, while a clear is on (`x1_xglRenderClearOn`)
 2. the effects in 3D (`x1_sefDrawEffect3D`)
 3. the model library's flush (`x1_nmlModelFlush`), or only the clearing of its lists while the scene is disabled
-4. the final layers, the font queue (`x1_xglFontFlush`), the global fade and the optional line interpolation
+4. the final layers, the font queue (`x1_xglFontFlush`) and the global fade
 5. the wait on the frame clock (`xglRenderSyncMove`)
 6. the frame counters and the hand-over with `x1_frame_flip`
+
+The console had two ways to mix each line with the one below, which calmed the flicker of its interlaced picture. Scan line mode 1 showed the picture through two display circuits one line apart. Mode 2, which the defocus layer of type 9 selects while it needs a circuit for its trail, drew the picture over itself one line higher at the end of the frame. The port hands both to the presenter as the line blend (`zr_frame_line_blend`, set in `x1_xglRenderDispEnvMove`), so the game picture stays as drawn and the mix follows the setting `video.line_blend` at any width and resolution. See [the render services](../base/render.md).
 
 Steps 2 and 3 run inside a drawing scope of the free camera (`x1_freecam_scope_begin` and `_end`). While the free camera of the debug tools is on, the camera getters return a debug copy inside the scope, so the flush opens its views with the free camera and the effects are drawn from it, while the game's logic keeps using its own camera. The models themselves were entered before, by the field's or the battle's world passes, with the game camera. See [debug tools of Episode I](debug-tools.md).
 

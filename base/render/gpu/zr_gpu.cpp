@@ -4526,6 +4526,7 @@ void record_present(ZrGpuDevice *d, WGPUCommandEncoder encoder, WGPUTextureView 
         if (desc && desc->blend_lines > 0 && desc->blend_copy > 0.0f) {
             blit.blend[0] = desc->blend_lines;
             blit.blend[1] = std::min(desc->blend_copy, 1.0f);
+            blit.blend[3] = desc->blend_line_rows;
         }
         if (desc && desc->dither > 0.0f)
             blit.blend[2] = std::min(desc->dither, 1.0f);

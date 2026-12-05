@@ -45,7 +45,7 @@
 /* ScanLineInterpolate modes. */
 #define SCANLINE_INTERP_OFF 0
 #define SCANLINE_INTERP_CIRCUIT_BLEND 1 /* second display circuit shifted one line and blended */
-#define SCANLINE_INTERP_PACKET 2        /* interpolated by xglRenderScanLineInterpolate */
+#define SCANLINE_INTERP_PACKET 2        /* the picture drawn over itself one line higher */
 /* Weight of the blended circuit, 128 for one half. */
 #define RENDER_CIRCUIT_BLEND_ALPHA 0x80
 
@@ -308,7 +308,16 @@ static void xglRenderDispEnvInit(void) {
  * presenter reproduces that mix from the settings (zr_frame_line_blend), subject to the
  * player's choice: the port presents whole frames, so the mix only softens one-line detail
  * as it did on the television. The settings are also kept up to date because the defocus
- * effect saves and restores them. The main
+ * effect saves and restores them.
+ *
+ * Mode 2 is the same mix made another way. The defocus of type 9 selects it while it needs the
+ * first circuit for its trail: the original then added one sprite at the end of the frame's packet
+ * list (xglPacketInterpolate), after the text and the global fade, that drew the picture over
+ * itself one line higher, bilinear, as (Cs - Cd) * FIX + Cd with FIX 0x40, one half. The port hands
+ * that mix to the presenter as well, one line at one half, so that it follows the player's choice
+ * like mode 1's, covers a picture of any width and size, and leaves the game picture as drawn.
+ *
+ * The main
  * circuit is the second one, placed a line above the first: a picture of the original taken
  * from that circuit alone in the frame of the first starts at line 1 of the buffer and ends
  * with an empty line, one line higher than the port's picture.
@@ -318,13 +327,18 @@ static void xglRenderDispEnvInit(void) {
  * circuit 2 with the share alp / 255. When both show the picture of one buffer, circuit 2
  * placed display1.dy - display2.dy lines higher shows each line the rows below it: the
  * presenter's copy moved up by that many rows. Circuit 2 reading another buffer (the trail
- * of defocus type 9, which sets alp to 255) is not a mix of the picture with itself.
+ * of defocus type 9, which sets alp to 255) is not a mix of the picture with itself. Mode 2
+ * mixes each line with the one below at one half while the scene passes run.
  */
 static void xglRenderDispBlendMove(void) {
     int lines = 0;
     int weight = 255;
 
-    if (x1_DispEnv.pmode.en1 && x1_DispEnv.pmode.en2 && x1_DispEnv.dispfb2.field.fbp == x1_DispEnv.dispfb1.field.fbp) {
+    if (x1_ScanLineInterpolate == SCANLINE_INTERP_PACKET && x1_sRender.scene_disabled == 0) {
+        lines = 1;
+        weight = RENDER_CIRCUIT_BLEND_ALPHA;
+    } else if (x1_DispEnv.pmode.en1 && x1_DispEnv.pmode.en2 &&
+               x1_DispEnv.dispfb2.field.fbp == x1_DispEnv.dispfb1.field.fbp) {
         lines = (int)x1_DispEnv.display1.field.dy - (int)x1_DispEnv.display2.field.dy;
         weight = (int)x1_DispEnv.pmode.alp;
     }
@@ -343,7 +357,7 @@ void x1_xglRenderDispEnvMove(void) {
         x1_DispEnv.display2.field.dy = x1_DispEnv.display1.field.dy - 1;
         break;
     case SCANLINE_INTERP_PACKET:
-        /* the field interpolation of mode 2 runs in xglRenderMove */
+        /* the mix of mode 2 goes to the presenter (xglRenderDispBlendMove) */
         break;
     }
     /* Without a session there is no picture to hold (a run that has no graphics device). */
@@ -619,98 +633,6 @@ static void xglRenderGlobalFade(void) {
     x1_frame_layer_end();
 }
 
-/*
- * Scan line interpolation of mode 2 (xglPacketInterpolate in the original): the picture as
- * drawn so far is drawn over itself one line higher, mixed half and half, which softens
- * the edges between lines. The original's register list, field by field:
- *   - TEX0_1: the texture is the picture being drawn (displayBufferBase), 512 by 512
- *     texels of 32 bits with alpha, modulated by the vertex colour 128 (unchanged)
- *   - TEX1_1: bilinear filtering for magnification and minification
- *   - CLAMP_1: region clamp to columns 0 to 511 and rows 0 to 447, the picture
- *   - TEST_1: the alpha test never passes and a failing pixel writes the colour and alpha
- *     but not the depth; the depth test always passes
- *   - ALPHA_1: (Cs - Cd) * FIX + Cd with FIX 0x40, one half. The alpha written is the
- *     texture's, and its top bit is the mask
- *   - one sprite from (-0.5, -0.5625) to (511.5, 447.4375) in pixels, texture coordinates
- *     u 0 to 512 and v 1 to 449 in texels
- *   - TEXFLUSH: the texture cache flush has no counterpart
- * The picture is copied into the work capture slot first (the original read the buffer it
- * drew into, which the port's targets cannot do). A picture wider than the original's is
- * covered from edge to edge, and in a picture of more pixels the copy is spread over the line.
- */
-#define RENDER_INTERP_WIDTH 512
-#define RENDER_INTERP_HEIGHT 448
-#define RENDER_INTERP_FIX 0x40
-#define RENDER_INTERP_NEUTRAL 0x80808080u
-
-static void xglRenderScanLineInterpolate(void) {
-    ZrFrame *frame;
-    ZrState state;
-    ZrState piece_state;
-    ZrFxRect rect;
-    int copies;
-    int piece;
-
-    frame = x1_frame_current();
-    if (frame == 0) {
-        return;
-    }
-    zr_target_capture(frame, X1_FRAME_CAPTURE_SCREEN_WORK);
-    zr_state_default(&state);
-    state.blend = ZR_BLEND_FIXED;
-    state.fixed_alpha = RENDER_INTERP_FIX;
-    state.depth_test = ZR_DEPTH_ALWAYS;
-    state.depth_write = 0;
-    state.mask_write = ZR_MASK_FROM_ALPHA;
-    state.texture_alpha = 1;
-    state.filter_linear = 1;
-    state.clamp_u = 1;
-    state.clamp_v = 1;
-    /* The capture holds the whole of a picture wider than the original's, and the rectangle covers
-     * it from edge to edge, so that every column reads its own column (ZR_ANCHOR_COVER). Placed by
-     * the frame's anchor, the rectangle stayed on the original's 512 units in the middle, which
-     * then received the whole wide picture: a narrowed second picture over the first. */
-    state.anchor = ZR_ANCHOR_COVER;
-    /* Corners with four fraction bits: x from -0.5 to 511.5, y from -0.5625 to 447.4375. */
-    rect.x0 = -8;
-    rect.y0 = -9;
-    rect.x1 = RENDER_INTERP_WIDTH * 16 - 8;
-    rect.y1 = RENDER_INTERP_HEIGHT * 16 - 9;
-    rect.u0 = 0.0f;
-    rect.u1 = 1.0f;
-    rect.v0 = 1.0f / RENDER_INTERP_HEIGHT;
-    rect.v1 = (RENDER_INTERP_HEIGHT + 1.0f) / RENDER_INTERP_HEIGHT;
-    rect.rgba = RENDER_INTERP_NEUTRAL;
-    rect.z = 0;
-    /* The picture drawn so far over itself: at the original's resolution the whole picture,
-     * interface included, and in a picture of more pixels the scene and its effects
-     * (xglRenderMove). */
-    zr_frame_layer_begin(frame, ZR_LAYER_POST);
-    copies = x1_frame_soft_copies();
-    if (copies <= 1) {
-        zr_fx_draw_capture_rects(frame, X1_FRAME_CAPTURE_SCREEN_WORK, &state, &rect, 1);
-    } else {
-        /* In a picture of more pixels the copy one line higher is spread over that line
-         * (x1_frame_soft_copies): piece k reads the picture the part k / copies of a line lower.
-         * The pieces before the last mix in their colour alone. The last one is the original's
-         * copy and also writes the alpha and the mask, as the one copy does. */
-        for (piece = 1; piece <= copies; piece++) {
-            const float part = (float)piece / (float)copies;
-
-            piece_state = state;
-            piece_state.fixed_alpha = x1_frame_soft_copy_alpha(RENDER_INTERP_FIX, copies, piece);
-            if (piece < copies) {
-                piece_state.color_mask = ZR_WRITE_RGB;
-                piece_state.mask_write = ZR_MASK_KEEP;
-            }
-            rect.v0 = part / RENDER_INTERP_HEIGHT;
-            rect.v1 = (RENDER_INTERP_HEIGHT + part) / RENDER_INTERP_HEIGHT;
-            zr_fx_draw_capture_rects(frame, X1_FRAME_CAPTURE_SCREEN_WORK, &piece_state, &rect, 1);
-        }
-    }
-    zr_frame_layer_end(frame);
-}
-
 void x1_xglRenderClearOn(void) {
     s_nClearFrame = RENDER_CLEAR_ON;
 }
@@ -749,13 +671,8 @@ static void xglRenderClear(void) {
  * fade, then the wait on the frame clock, the buffer exchange and the hand-over of the
  * frame. Scene passes are skipped while scene_disabled is set.
  *
- * The scan line interpolation of mode 2 came last in the original and mixed the whole
- * picture with itself one line higher, text, windows and menus included. The port keeps it
- * there at the original's resolution. In a picture of more pixels it comes before the fonts
- * instead and softens the scene and its effects only: spread over the many rows of a line,
- * its copy laid thin stripes through the letters and a second edge along them, and the
- * interface stays sharp. The fade over the whole picture mixes every pixel with the same
- * colour, so whether it comes before or after the interpolation makes no difference.
+ * The scan line interpolation of mode 2 came last in the original. The presenter makes it
+ * (x1_xglRenderDispEnvMove).
  *
  * At the hand-over the original waited for the hardware to finish the frame before, sent
  * the drawing, display and clear settings and started the transfer of the closed packet
@@ -763,8 +680,6 @@ static void xglRenderClear(void) {
  * which starts with the clear.
  */
 static void xglRenderMove(void) {
-    int lines_under_text;
-
     /* A turn in which the control thread drew nothing new (x1_xglRenderRepeat): nothing is
      * drawn and the picture before is shown again. What the steps below count per logic
      * frame or advance per draw waits for a turn that draws. */
@@ -805,17 +720,9 @@ static void xglRenderMove(void) {
     if (x1_sRender.scene_disabled == 0) {
         xglRenderFinalPacket();
     }
-    /* Mode 2 may have been selected by a final packet just now (the defocus of type 9). */
-    lines_under_text = x1_frame_soft_copies() > 1;
-    if (lines_under_text && x1_ScanLineInterpolate == SCANLINE_INTERP_PACKET && x1_sRender.scene_disabled == 0) {
-        xglRenderScanLineInterpolate();
-    }
     x1_xglFontFlush();
     if (x1_sRender.scene_disabled == 0) {
         xglRenderGlobalFade();
-    }
-    if (!lines_under_text && x1_ScanLineInterpolate == SCANLINE_INTERP_PACKET && x1_sRender.scene_disabled == 0) {
-        xglRenderScanLineInterpolate();
     }
     xglRenderSyncMove();
     if (x1_StepDrawTick) {

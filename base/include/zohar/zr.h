@@ -220,10 +220,29 @@ int zr_frame_picture_extend(const ZrFrame *f);
 /* How far the edge anchors of a frame reach from the original picture's sides: the extension,
  * or less when the interface width limits it. */
 int zr_frame_picture_edge(const ZrFrame *f);
-/* The height in pixels of the size chosen for the frame's game target, before supersampling
- * multiplies it (ZR_GAME_HEIGHT at the original size): a line of the original picture covers that
- * height / ZR_GAME_HEIGHT rows of the picture as it is shown. */
-int zr_frame_chosen_height(const ZrFrame *f);
+/* A copy of the picture drawn back one original line or pixel off its place and mixed in softens
+ * the original picture, whose detail is no finer than that step. A picture of more pixels has finer
+ * detail, and the same copy shows there as a second, sharp image beside the first. The effects
+ * that draw such copies spread each one over the last original pixel of its step instead: several
+ * pieces, each placed by zr_soft_copy_step and mixed over the picture with the fixed alpha of
+ * zr_soft_copy_alpha. The picture then comes out mixed with the mean of the pieces by the copy's
+ * alpha, as it came out mixed with the one copy. A copy moved by several pixels stays a second
+ * image that far away, as soft as the original's.
+ *
+ * The number of pieces for a frame: 1 at the original size, else the rows in one line of the
+ * original picture at the size chosen for the game target, before supersampling multiplies it,
+ * rounded, and at most ZR_SOFT_COPIES_MAX because each piece is a draw over the whole picture.
+ * 1 for a null frame. */
+#define ZR_SOFT_COPIES_MAX 4
+int zr_frame_soft_copies(const ZrFrame *f);
+/* The fixed alpha (0x80 for 1.0) of piece (1 to copies) of a copy of the given alpha (0 to 0x80)
+ * spread into copies pieces that are drawn one after the other and all read the picture as it was
+ * before the first: each piece ends up with the share alpha / copies of the result. */
+int zr_soft_copy_alpha(int alpha, int copies, int piece);
+/* How far piece (1 to copies) of a copy is moved when the copy is moved by step, both in units of
+ * which unit make one original pixel: the pieces lie evenly over the last pixel of the step and
+ * the last piece lies at the step itself. A step shorter than a pixel is spread over its length. */
+int zr_soft_copy_step(int step, int unit, int copies, int piece);
 /* zr_present_rect for a picture of the given width. */
 void zr_present_rect_wide(int window_width, int window_height, int scale_mode, int integer_aspect, int picture_width,
                           int out[4]);
@@ -369,6 +388,8 @@ void zr_frame_hold(ZrContext *c, int enabled);
  * is read when a frame is submitted, applies when that frame is shown and is subject to
  * ZrPresentOptions.line_blend. Captures and zr_target_read never see it. */
 void zr_frame_line_blend(ZrContext *c, int lines, int weight);
+/* The lines and the weight set last, for checks. Either pointer may be null. */
+void zr_frame_line_blend_get(const ZrContext *c, int *lines, int *weight);
 /* rgba: red in the low byte. The alpha byte goes to the target's alpha, its top bit to the mask. */
 void zr_clear(ZrFrame *f, int color, int depth, uint32_t rgba);
 

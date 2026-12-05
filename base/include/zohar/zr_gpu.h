@@ -436,9 +436,14 @@ typedef struct ZrGpuPresentDesc {
     /* The picture is mixed with a copy of itself moved up by blend_lines rows of the game
      * target (a fraction for a target larger than the game's drawing space, sampled with the
      * present filter), the copy with the share blend_copy (0 to 1). Below the copy's last row it
-     * adds black. 0 lines for the picture alone. */
+     * adds black. 0 lines for the picture alone. Where one line of the original picture is
+     * several rows of the window (blend_line_rows rows of the game target, 0 or 1 when the target
+     * has the original's lines), the copy is spread over the last line of its move in up to four
+     * pieces, so that it softens the finer picture as one copy softens the original's and does not
+     * show as a second image. */
     float blend_lines;
     float blend_copy;
+    float blend_line_rows;
     /* Noise of this many levels (0 to 1, 0 for none) added to each pixel of the picture before the
      * window rounds it to whole levels, against bands in smooth gradients (video.dither). */
     float dither;

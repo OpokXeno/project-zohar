@@ -732,17 +732,65 @@ static void defocus_emit_wave_sprite(int u0, int v0, int x0, int y0, int u1, int
     zr_2d_sprite(frame, corners);
 }
 
+/*
+ * PORT: the copy of a type 01 layer spread over the last pixel of the step it is moved or widened by, for a picture
+ * of more pixels than the original's (zr_frame_soft_copies): copies pieces, each side of piece k placed by
+ * zr_soft_copy_step. They all read the picture as it was before the layer. Each is mixed in with its fixed alpha, as
+ * (Cs - Cd) * FIX + Cd, the same mix as the alpha of the colour gives the one copy, and its vertices keep the
+ * layer's colour, so the target receives the colour's alpha as it does from the one copy. The steps are in pixels.
+ */
+static void defocus_emit_soft_copy(const u8 *color, int copies, int left, int top, int right, int bottom, u32 depth) {
+    ZrFrame *frame = x2_frame_current();
+    const u32 rgba = defocus_rgba(color[0], color[1], color[2], color[3]);
+    Zr2dVertex corners[2];
+    ZrState state;
+    int piece;
+
+    if (frame == NULL || !defocus_state(&state, 1)) {
+        return;
+    }
+    state.blend = ZR_BLEND_FIXED;
+    for (piece = 1; piece <= copies; piece++) {
+        state.fixed_alpha = (uint8_t)zr_soft_copy_alpha(color[3], copies, piece);
+        zr_2d_set_state(frame, &state);
+        defocus_vertex(&corners[0], DEFOCUS_SCREEN_X_BIAS + zr_soft_copy_step(left * 16, 16, copies, piece),
+                       DEFOCUS_SCREEN_Y_BIAS + zr_soft_copy_step(top * 16, 16, copies, piece), depth, rgba, 0, 0);
+        defocus_vertex(&corners[1], DEFOCUS_SCREEN_X_END + zr_soft_copy_step(right * 16, 16, copies, piece),
+                       DEFOCUS_SCREEN_Y_END + zr_soft_copy_step(bottom * 16, 16, copies, piece), depth, rgba,
+                       DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED);
+        zr_2d_sprite(frame, corners);
+    }
+}
+
+/*
+ * Draws picture source parameters[0] over the layer's rectangle (parameters[4..7] move and widen the screen
+ * rectangle), parameters[1] times, with the colour parameters[3] at the depth parameters[2].
+ *
+ * PORT: one pass over the frame's own page that moves or widens the rectangle, with an alpha of at most 1.0, is the
+ * soft copy of the picture that the defocus presets build their blur from. At a picture of more pixels it is spread
+ * over the last pixel of its step (defocus_emit_soft_copy).
+ */
 void x2_DefocusMainType01(DefocusLayer *layer, XglPacket *packet) {
     u8 *color;
     int left;
     int top;
     int right;
     int bottom;
+    int copies;
     u32 depth;
     u32 repeat = 0;
 
     defocus_emit_blend_texture_state(DefocusTexturePage(layer->parameters[0]), 0);
     color = (u8 *)&layer->parameters[3];
+    copies = x2_frame_soft_copies();
+    if (copies > 1 && layer->parameters[0] == 0 && layer->parameters[1] == 1 && color[3] != 0 && color[3] <= 0x80 &&
+        (layer->parameters[4] != 0 || layer->parameters[5] != 0 || layer->parameters[4] + layer->parameters[6] != 0 ||
+         layer->parameters[5] + layer->parameters[7] != 0)) {
+        defocus_emit_soft_copy(color, copies, layer->parameters[4], layer->parameters[5],
+                               layer->parameters[4] + layer->parameters[6],
+                               layer->parameters[5] + layer->parameters[7], (u32)layer->parameters[2]);
+        return;
+    }
     left = (layer->parameters[4] << 4) + DEFOCUS_SCREEN_X_BIAS;
     right = layer->parameters[4] + layer->parameters[6];
     right = (right << 4) + DEFOCUS_SCREEN_X_END;

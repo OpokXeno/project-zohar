@@ -105,6 +105,23 @@ int main(void) {
     CHECK(near(100, 40, 127, 127, 127));
     CHECK(near(300, 300, 32, 32, 32));
 
+    /* Scan line mode 2 hands its mix of each line with the one below to the presenter, one line at
+     * one half, and leaves the game picture as drawn. Mode 0 mixes nothing. */
+    {
+        int lines = -1, weight = -1;
+
+        x2_ScanLineInterpolate = 2;
+        question_frame();
+        zr_frame_line_blend_get(context, &lines, &weight);
+        CHECK(lines == 1 && weight == 128);
+        read_target();
+        CHECK(near(100, 40, 127, 127, 127));
+        x2_ScanLineInterpolate = 0;
+        question_frame();
+        zr_frame_line_blend_get(context, &lines, &weight);
+        CHECK(lines == 0);
+    }
+
     printf("%d failures\n", failures);
     return failures ? 1 : 0;
 }

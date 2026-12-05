@@ -59,23 +59,9 @@ void x1_frame_layer_begin(int layer);
  * which the original's 512 lie in the middle. And how far it runs beyond them on each side. */
 int x1_frame_picture_width(void);
 int x1_frame_picture_extend(void);
-/* A copy of the picture drawn back one original line or pixel off its place and mixed in softens
- * the original picture, whose detail is no finer than that step. A picture of more pixels has finer
- * detail, and the same copy shows there as a second, sharp image beside the first. The effects
- * that draw such copies spread each one over its step instead: x1_frame_soft_copies pieces, piece
- * k of n moved the part k / n of the way, each mixed over the picture with the fixed alpha that
- * x1_frame_soft_copy_alpha gives. The picture then comes out mixed with the mean of the pieces by
- * the copy's alpha, as it came out mixed with the one copy.
- *
- * The number of pieces for the frame being built: 1 at the original size, else the rows of the
- * chosen size in one line of the original picture, rounded, and at most X1_FRAME_SOFT_COPIES_MAX
- * because each piece is a draw over the whole picture. 1 without a session to draw for. */
-#define X1_FRAME_SOFT_COPIES_MAX 4
+/* The pieces a soft copy of the picture is spread into in the frame being built
+ * (zr_frame_soft_copies): 1 without a session to draw for. */
 int x1_frame_soft_copies(void);
-/* The fixed alpha (0x80 for 1.0) of piece (1 to copies) of a copy of the given alpha (0 to 0x80)
- * spread into copies pieces that are drawn one after the other and all read the picture as it was
- * before the first: each piece ends up with the share alpha / copies of the result. */
-int x1_frame_soft_copy_alpha(int alpha, int copies, int piece);
 /* Where the 2D draws that follow lie across a picture wider than the original's (ZR_ANCHOR_ of
  * zohar/zr.h): the code of an interface element sets its anchor before it draws or prints and
  * sets ZR_ANCHOR_CENTRE again after. Text and draws that are queued keep the anchor of the moment

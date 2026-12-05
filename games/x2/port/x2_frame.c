@@ -138,6 +138,10 @@ int x2_frame_picture_extend(void) {
     return (x2_frame_picture_width() - ZR_GAME_WIDTH) / 2;
 }
 
+int x2_frame_soft_copies(void) {
+    return zr_frame_soft_copies(frame_if_drawing());
+}
+
 void x2_frame_anchor_set(int anchor) {
     current_anchor = anchor;
     zr_frame_set_anchor(frame_if_drawing(), anchor);

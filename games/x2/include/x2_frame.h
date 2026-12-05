@@ -77,6 +77,9 @@ void x2_frame_layer_begin(int layer);
  * which the original's 512 lie in the middle. And how far it runs beyond them on each side. */
 int x2_frame_picture_width(void);
 int x2_frame_picture_extend(void);
+/* The pieces a soft copy of the picture is spread into in the frame being built
+ * (zr_frame_soft_copies): 1 without a session to draw for. */
+int x2_frame_soft_copies(void);
 /* Where the 2D draws that follow lie across a picture wider than the original's (ZR_ANCHOR_ of
  * zohar/zr.h): the code of an interface element sets its anchor before it draws or prints and
  * sets ZR_ANCHOR_CENTRE again after. Text and draws that are queued keep the anchor of the moment

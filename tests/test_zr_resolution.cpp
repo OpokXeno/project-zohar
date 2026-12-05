@@ -72,7 +72,35 @@ static int border(int e16, int target, int space) {
     return static_cast<int>(std::ceil(static_cast<double>(e16) * target / (16.0 * space) - 1e-9));
 }
 
+/* The pieces of a soft copy: each piece keeps the same share of the result, the shares sum to the
+ * copy's alpha, and the pieces lie over the last pixel of the step. */
+static void soft_copy_functions() {
+    ZTEST_CHECK_EQ(zr_soft_copy_alpha(0x40, 1, 1), 0x40);
+    for (int copies = 2; copies <= ZR_SOFT_COPIES_MAX; copies++) {
+        for (int lit = 0; lit <= copies; lit++) {
+            /* Piece lit alone is white over black (every piece for lit 0). */
+            double picture = 0.0;
+            for (int piece = 1; piece <= copies; piece++) {
+                const double a = zr_soft_copy_alpha(0x40, copies, piece) / 128.0;
+                picture = picture + ((lit == 0 || lit == piece ? 1.0 : 0.0) - picture) * a;
+            }
+            const double want = lit == 0 ? 0.5 : 0.5 / copies;
+            ZTEST_CHECK(std::abs(picture - want) < 0.012);
+        }
+    }
+    for (int piece = 1; piece <= 4; piece++) {
+        ZTEST_CHECK_EQ(zr_soft_copy_step(16, 16, 4, piece), 4 * piece);
+        ZTEST_CHECK_EQ(zr_soft_copy_step(-16, 16, 4, piece), -4 * piece);
+        ZTEST_CHECK_EQ(zr_soft_copy_step(48, 16, 4, piece), 32 + 4 * piece);
+        ZTEST_CHECK_EQ(zr_soft_copy_step(0, 16, 4, piece), 0);
+    }
+    ZTEST_CHECK_EQ(zr_soft_copy_step(-32, 16, 2, 1), -24);
+    ZTEST_CHECK_EQ(zr_soft_copy_step(16, 16, 1, 1), 16);
+    ZTEST_CHECK_EQ(zr_frame_soft_copies(nullptr), 1);
+}
+
 static void pure_functions() {
+    soft_copy_functions();
     int w = 0, h = 0;
     const int lines[6] = {240, 480, 720, 1080, 1440, 2160}, widths[6] = {320, 640, 960, 1440, 1920, 2880};
     for (int i = 0; i < 6; i++) {

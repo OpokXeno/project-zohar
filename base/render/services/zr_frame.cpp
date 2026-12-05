@@ -474,6 +474,7 @@ void present_desc(const ZrContext *c, const ZrPresentOptions &options, ZrGpuPres
         desc->blend_lines = th == ZR_GAME_HEIGHT ? static_cast<float>(lines)
                                                  : static_cast<float>(lines * static_cast<double>(th) / ZR_GAME_HEIGHT);
         desc->blend_copy = static_cast<float>(255 - weight) / 255.0f;
+        desc->blend_line_rows = static_cast<float>(static_cast<double>(th) / ZR_GAME_HEIGHT);
     }
 }
 
@@ -2754,8 +2755,30 @@ int zr_frame_picture_edge(const ZrFrame *f) {
     return f ? f->edge : 0;
 }
 
-int zr_frame_chosen_height(const ZrFrame *f) {
-    return f ? f->base_height : ZR_GAME_HEIGHT;
+int zr_frame_soft_copies(const ZrFrame *f) {
+    const int height = f ? f->base_height : ZR_GAME_HEIGHT;
+    return std::clamp((height + ZR_GAME_HEIGHT / 2) / ZR_GAME_HEIGHT, 1, ZR_SOFT_COPIES_MAX);
+}
+
+int zr_soft_copy_alpha(int alpha, int copies, int piece) {
+    alpha = std::clamp(alpha, 0, 0x80);
+    copies = std::max(copies, 1);
+    piece = std::clamp(piece, 1, copies);
+    /* Piece k of n mixed in with the alpha a = s / (1 - (n - k) s), where s = alpha / n is its share:
+     * the pieces drawn after it leave the product of their 1 - a of it, which is 1 - (n - k) s, so
+     * it keeps s. In levels of 0x80 that is 0x80 alpha / (0x80 n - (n - k) alpha), rounded. The
+     * divisor is at least 0x80. */
+    const int rest = 0x80 * copies - (copies - piece) * alpha;
+    return (2 * 0x80 * alpha + rest) / (2 * rest);
+}
+
+int zr_soft_copy_step(int step, int unit, int copies, int piece) {
+    copies = std::max(copies, 1);
+    piece = std::clamp(piece, 1, copies);
+    const int length = std::abs(step);
+    const int spread = std::min(length, std::max(unit, 0));
+    const int back = (spread * (copies - piece) + copies / 2) / copies;
+    return step < 0 ? back - length : length - back;
 }
 
 int zr_resolution_choose(int width, int height, int rect_width, int rect_height, int max_side, int out[2]) {
@@ -2977,6 +3000,14 @@ void zr_frame_line_blend(ZrContext *c, int lines, int weight) {
     lines = std::clamp(lines, 0, ZR_GAME_HEIGHT - 1);
     weight = std::clamp(weight, 0, 255);
     c->line_blend.store(lines << 8 | weight);
+}
+
+void zr_frame_line_blend_get(const ZrContext *c, int *lines, int *weight) {
+    const int blend = c->line_blend.load();
+    if (lines)
+        *lines = blend >> 8;
+    if (weight)
+        *weight = blend & 0xff;
 }
 
 void zr_present_rect(int window_width, int window_height, int scale_mode, int integer_aspect, int out[4]) {

@@ -22,7 +22,7 @@ fn vs_blit(@builtin(vertex_index) index: u32) -> BlitOut {
 struct Blit {
     source_size: vec4f, // width, height of the game target
     dest: vec4f,        // width, height of the picture in the window, filter (2 = sharp)
-    blend: vec4f,       // rows the mixed copy is moved up by, its share, the dither's levels
+    blend: vec4f,       // rows the mixed copy is moved up by, its share, the dither's levels, rows of one line
 }
 
 // Interleaved gradient noise (Jimenez 2014): a value from 0 to 1 for a pixel that differs from its
@@ -69,13 +69,32 @@ fn area_blit(uv: vec2f, rows: f32) -> vec3f {
     return area_mean(tex, lo, hi, size.y).rgb;
 }
 
+// The copy of the line blend is one copy while a line of the original picture is one row of the
+// window. Where a line is several rows, the one copy would show as a second image that many rows
+// away, so it is spread over the last line of its move: as many pieces as a line has rows in the
+// window, four at most, whose mean is mixed in.
+fn blend_pieces() -> i32 {
+    let shown_rows = blit.blend.w / max(blit.source_size.y / blit.dest.y, 1.0);
+    return i32(clamp(round(shown_rows), 1.0, 4.0));
+}
+
+// How far piece (1 to pieces) is moved, in source pixels: the last piece by the whole move.
+fn blend_rows(piece: i32, pieces: i32) -> f32 {
+    return blit.blend.x - blit.blend.w * f32(pieces - piece) / f32(pieces);
+}
+
 @fragment
 fn fs_blit(in: BlitOut) -> @location(0) vec4f {
     let size = blit.source_size.xy;
     if (any(size > blit.dest.xy)) {
         var reduced = area_blit(in.uv, 0.0);
         if (blit.blend.x > 0.0) {
-            reduced = mix(reduced, area_blit(in.uv, blit.blend.x), blit.blend.y);
+            let pieces = blend_pieces();
+            var copy = vec3f(0.0);
+            for (var piece = 1; piece <= pieces; piece++) {
+                copy = copy + area_blit(in.uv, blend_rows(piece, pieces));
+            }
+            reduced = mix(reduced, copy / f32(pieces), blit.blend.y);
         }
         if (blit.blend.z > 0.0) {
             reduced = reduced + vec3f((gradient_noise(in.position.xy) - 0.5) * blit.blend.z / 255.0);
@@ -86,10 +105,14 @@ fn fs_blit(in: BlitOut) -> @location(0) vec4f {
     var color = textureSampleLevel(tex, samp, point / size, 0.0).rgb;
     if (blit.blend.x > 0.0) {
         // The copy moved up: this row shows the rows below it, and black past the last one.
-        let below = point + vec2f(0.0, blit.blend.x);
-        let inside = select(0.0, 1.0, below.y < size.y);
-        let copy = textureSampleLevel(tex, samp, below / size, 0.0).rgb * inside;
-        color = mix(color, copy, blit.blend.y);
+        let pieces = blend_pieces();
+        var copy = vec3f(0.0);
+        for (var piece = 1; piece <= pieces; piece++) {
+            let below = point + vec2f(0.0, blend_rows(piece, pieces));
+            let inside = select(0.0, 1.0, below.y < size.y);
+            copy = copy + textureSampleLevel(tex, samp, below / size, 0.0).rgb * inside;
+        }
+        color = mix(color, copy / f32(pieces), blit.blend.y);
     }
     if (blit.blend.z > 0.0) {
         // The dither: less than one level of the window's picture, centred on 0, so that the mean
