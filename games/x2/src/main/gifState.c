@@ -330,9 +330,9 @@ static void gif_blur_emit_copies(unsigned int width, unsigned int height, const 
 /*
  * The first step of the glow blur: the source page (the work page, into which the model library drew the glowing
  * parts after clearing it) added over the frame's page, (Cs - 0) * alpha + Cd, colour only, bilinear, without tests.
- * The model library of this port does not draw into the work page yet: while nothing has drawn into it in this frame
- * it holds an older picture and not the glowing parts, and the blur, which only spreads what the work page holds,
- * draws nothing.
+ * The blur spreads what the work page holds: the glowing parts, or the water's reflection picture when the model
+ * library drew that into it in this frame and no glow pass followed. A work page that nothing drew into in this frame
+ * holds an older picture, and the blur draws nothing.
  */
 static void gif_blur_emit_add_page(unsigned int framePage, unsigned int sourcePage, int alpha) {
     ZrFrame *frame = x2_frame_current();

@@ -343,12 +343,12 @@ void x2_xglStudioSetScissor(void);
 void x2_xglSetFullScreenScissor(void);
 void x2_pxyDrawPartData(void);
 void x2_nmlPacketAddScreenClear(u32 frameBase, u32 flags);
-/* PORT: the pass that draws the glowing parts into the work page lies between these two. */
-void x2_pxyWorkPassOpen(void);
+/* PORT: a pass that draws into the work page lies between these two: the water's reflection
+ * picture (glow 0) or the glowing parts (glow 1). */
+void x2_pxyWorkPassOpen(int glow);
 /* Draws the parts of the open scene view, so that a draw over the picture comes after them. */
 void x2_pxyViewClose(void);
 void x2_pxyWorkPassClose(void);
-void x2_pxyDrawTextureRect(u32 texBase, Vector4 *srcRect, u32 frameBase, Vector4 *dstRect);
 void x2_pxyFillFrameAlphaMsbStrip(u16 unused0);
 void x2_pxySoftenShadow(u32 frameBase, PxyPacket *packet);
 /* The render services' own shadows (pxy_packet_state.c): the models of an actor's pack cast in this

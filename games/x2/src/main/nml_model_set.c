@@ -4389,8 +4389,6 @@ void x2_pxyDrawSeparateBatches(int mode, u32 frameBase) {
 
 
 void x2_nmlModelFlushSub(void) {
-    DoublewordAlignedVector4 rect;
-    DoublewordAlignedVector4 vec;
     int i;
 
     pxyActiveCamera = x2_xglStudioSelectGetActiveCamera(pxyCurrentCamera);
@@ -4408,20 +4406,21 @@ void x2_nmlModelFlushSub(void) {
     }
     x2_xglPacketSelectDefaultMode();
     x2_pxyResetGsState();
+    /* The water's reflection picture: the parts of draw mode 1 into the work page. The original then copied the
+     * camera's window of the page at half its size into the corner of the display page and that corner back into the
+     * corner of the work page, where the water's second pass read it. The port keeps the picture at its full size in
+     * the work page and the water samples it there (tiWaterEmitStrip of xgl_packet_unpack.c), as the surface pass
+     * samples its copy of the picture at its full size: the rasteriser's clamp to the corner, which kept the bent
+     * look-ups inside the halved picture, is the clamp to the whole page here. */
     if (pxyFlags & 1) {
-        vec.x = 0.0f;
-        vec.y = 0.0f;
-        vec.z = (float)(cameraScreenWidth / 2);
-        vec.w = (float)(cameraScreenHeight / 2);
-        rect = vec;
         x2_xglStudioSetScissor();
         x2_xglPacketInitVuState();
+        x2_pxyWorkPassOpen(0);
         x2_nmlPacketAddScreenClear(sRenderFrameBase, 3);
         if (!(pxyFlags & 0x4000)) {
             x2_pxyDrawBatches(1, sRenderFrameBase);
-            x2_pxyDrawTextureRect(sRenderFrameBase, &pxyActiveCamera->screen.window, sRenderDisplayBase, &rect);
-            x2_pxyDrawTextureRect(sRenderDisplayBase, &rect, sRenderFrameBase, &rect);
         }
+        x2_pxyWorkPassClose();
         x2_xglSetFullScreenScissor();
     }
     if (pxyFlags & 0x8000) {
@@ -4477,7 +4476,7 @@ void x2_nmlModelFlushSub(void) {
         } else {
             x2_xglStudioSetScissor();
             x2_xglPacketInitVuState();
-            x2_pxyWorkPassOpen();
+            x2_pxyWorkPassOpen(1);
             x2_nmlPacketAddScreenClear(sRenderFrameBase, 7);
             if (!(pxyFlags & 0x200)) {
                 x2_pxyDrawBatches(2, sRenderFrameBase);

@@ -175,11 +175,17 @@ static void ti_water_emit_state_template(const u64 *data, int doublewordCount) {
     }
 }
 
+/* VU1 microprogram entry points of the water drawing: VU1 micro memory addresses (absolute symbols D_688, D_7F0 and
+ * D_9F0 in the original): the surface pass, the grazing-angle pass with a per-vertex view direction
+ * (tiWaterPerVertexDirection set) and the one with one direction per sheet. */
+#define TI_WATER_VU1_SURFACE 0x688
+#define TI_WATER_VU1_GRAZING_PER_VERTEX 0x7F0
+#define TI_WATER_VU1_GRAZING_PER_SHEET 0x9F0
 /* The original started the water program here at vu1Address for the grid sent next: the surface pass, or the
- * reflection pass with one view direction per point or per sheet. The strips are drawn as they are sent, and the pass
- * is known by the header of each strip, so nothing is needed. */
+ * reflection pass with one view direction per point or per sheet. The strips are drawn as they are sent and the pass
+ * is known by the header of each strip, so the draw takes only which direction the program uses. */
 static void ti_water_emit_microprogram(unsigned int vu1Address) {
-    (void)vu1Address;
+    x2_tiWaterSendProgram(vu1Address == TI_WATER_VU1_GRAZING_PER_VERTEX);
 }
 
 /* Sends the water state template: FRAME_1 at the frame buffer and TEX0_1 on the display buffer
@@ -194,12 +200,6 @@ void x2_tiWaterSendStateTemplate(void) {
 /* The definition (xgl_packet_unpack.c) takes the item as its own view of the grid fields (WaterStripGrid, block as a
  * u32): typing it TiWatSimItem (block as a pointer) reschedules tiWaterSendStrip, so the prototype stays here. */
 void x2_tiWaterSendGrid(TiWatSimItem *item, void *program);
-/* VU1 microprogram entry points of the water drawing: VU1 micro memory addresses (absolute symbols D_688, D_7F0 and
- * D_9F0 in the original): the surface pass, the grazing-angle pass with a per-vertex view direction
- * (tiWaterPerVertexDirection set) and the one with one direction per sheet. */
-#define TI_WATER_VU1_SURFACE 0x688
-#define TI_WATER_VU1_GRAZING_PER_VERTEX 0x7F0
-#define TI_WATER_VU1_GRAZING_PER_SHEET 0x9F0
 /* Item flags: the two draw passes. */
 #define TI_WATER_ITEM_DRAW_SURFACE 0x4
 #define TI_WATER_ITEM_DRAW_GRAZING 0x2

@@ -11,6 +11,9 @@
 void x2_tiWaterSendFrame(XglCamera *camera, Matrix4 data);
 /* Takes the camera position and the direction from it to the translation row (row 3) of transform. */
 void x2_tiWaterSendDirection(XglCamera *camera, Matrix4 transform);
+/* Takes the program that draws the grid sent next: 1 for the second pass that takes the direction from the camera to
+ * each point, 0 for the passes that take one direction for the sheet. */
+void x2_tiWaterSendProgram(int perPointDirection);
 /* Takes the reflection brightness pair (x, y). */
 void x2_tiWaterSendBrightnessPair(float x, float y);
 /* Hands on the item's grid as strips for the pass of header. */

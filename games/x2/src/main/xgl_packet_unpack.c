@@ -7,6 +7,7 @@
 #include "quadword.h"
 #include "main/gr_screen.h"
 #include "main/test_129.h"
+#include "main/gs_queue.h"
 #include "x2_frame.h"
 #include "zohar/zr.h"
 
@@ -41,6 +42,7 @@ typedef struct TiWaterDraw {
     Vector4 direction;    /* 0x3D6: the unit vector from the camera to the surface's place */
     float brightness[2];  /* 0x3DA: the reflection's brightness pair of the item */
     float bend[2];        /* 0x3DE: the bend pair, (0.7, 0.05) */
+    int perPointDirection; /* the program of the second pass takes the direction to each point */
 } TiWaterDraw;
 
 static TiWaterDraw tiWaterDraw;
@@ -68,6 +70,8 @@ int x2_tiWaterStripColumns = 29;
 #define TIWATER_CAPTURE_SLOT X2_FRAME_CAPTURE_WORK
 /* The surface pass's blend: (Cs - Cd) * FIX + Cd with FIX 0x4F (the original's ALPHA_1 of the pass). */
 #define TIWATER_SURFACE_FIX 0x4F
+/* The second pass's blend: Cs * FIX + Cd with FIX 0x40 (the original's ALPHA_1 of the pass). */
+#define TIWATER_REFLECTION_FIX 0x40
 /* The original picture's width over which the pass's texture position runs from 0 to 1 (its halved copy filled a
  * 512 x 512 page from the middle on). */
 #define TIWATER_PICTURE_UNITS 512.0f
@@ -94,53 +98,120 @@ static int tiWaterProject(const TiWaterDraw *draw, const float position[4], floa
 }
 
 /*
+ * The colour of a point of the second pass: the brightness x + y * (1 - |d|)^4 of the item's pair in red, green and
+ * blue, d the product of the gradient with the unit direction from the camera (to the point in the world, or the one of
+ * the sheet), |d| at most 1, and the brightness at least 0, taken to a whole level as the program's conversion did. The
+ * register took the low eight bits of each. The alpha is that of the point, 0 (see tiWaterEmitStrip).
+ */
+static uint32_t tiWaterReflectionColour(const TiWaterDraw *draw, const float position[4], const float gradient[4]) {
+    float direction[3];
+    float shade;
+    float d;
+    unsigned int level;
+    int lane;
+
+    if (draw->perPointDirection) {
+        float length;
+        float scale;
+
+        for (lane = 0; lane < 3; lane++) {
+            float world = position[0] * draw->object[0][lane] + position[1] * draw->object[1][lane];
+
+            world = world + position[2] * draw->object[2][lane];
+            world = world + position[3] * draw->object[3][lane];
+            direction[lane] = world - (&draw->cameraPlace.x)[lane];
+        }
+        length = direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2];
+        scale = zgs_console_div(1.0f, zgs_console_sqrt(length));
+        for (lane = 0; lane < 3; lane++) {
+            direction[lane] = direction[lane] * scale;
+        }
+    } else {
+        direction[0] = draw->direction.x;
+        direction[1] = draw->direction.y;
+        direction[2] = draw->direction.z;
+    }
+    d = gradient[0] * direction[0] + gradient[1] * direction[1] + gradient[2] * direction[2];
+    d = fabsf(d);
+    if (d > 1.0f) {
+        d = 1.0f;
+    }
+    shade = 1.0f - d;
+    shade = shade * shade;
+    shade = shade * shade;
+    shade = shade * draw->brightness[1] + draw->brightness[0];
+    level = shade > 0.0f ? zgs_console_to_uint(shade) & 0xFFu : 0u;
+    return level | level << 8 | level << 16;
+}
+
+/*
  * Draws one strip of the surface, for the pass whose header is given.
  *
  * The original sent the program the header (the primitive tag of the pass: a triangle strip of count points with the
  * texture and blend that TiWater.c set before), count positions (x, 0, z, 1 in the surface's own space, two per column:
  * the point of the row and the point of the next row) and count gradients of the water's height at the same points.
  * The program took each point through viewObject and the screen's scale and offset (the waves never move a point);
- * a point outside the clip volume drew no triangle with it (the triangles it closes are left out).
+ * a point outside the clip volume drew no triangle with it (the triangles it closes are left out). Both passes set the
+ * top bit of the alpha of the pixels they draw (FBA_1) and test the depth "greater or equal" and write it.
  *
  * The surface pass (tiWaterSurfaceGridHeader) shows the picture behind the water bent by the waves: each point's
  * texture position is its own place on the screen, measured from the centre over 512 units, plus 0.05 times x and z of
- * the gradient, on the halved copy of the picture the original drew into its work page; its colour is 128 (the last row
- * of tiWaterFixedMatrix), so the texel is drawn as it is, blended (Cs - Cd) * 0x4F / 128 + Cd over the picture, with
- * the depth test "greater or equal" and depth written. Here the picture is the capture TiWater.c took at the same place,
- * at its full size: the texture position is the point's place in the picture moved by 0.05 * 512 pixels times the
- * gradient, which is where the halved copy took its texel from.
+ * the gradient, on the halved copy of the picture the original drew into its work page. Its colour is 128 (the last row
+ * of tiWaterFixedMatrix), so the texel is drawn as it is, blended (Cs - Cd) * 0x4F / 128 + Cd over the picture. Here
+ * the picture is the capture TiWater.c took at the same place, at its full size: the texture position is the point's
+ * place in the picture moved by 0.05 * 512 pixels times the gradient, which is where the halved copy took its texel
+ * from.
  *
- * The second pass (tiWaterDepthGridHeader) added a reflection over it: the picture of the model library's reflection
- * pass (draw mode 1), which the original drew halved into the corner of its work page, bent by 0.7 times the gradient
- * the other way, added with FIX 0x40 in a brightness of x + y * (1 - |d|)^4 of the item's pair, d the cosine between the
- * view direction (per point, or one for the sheet) and the gradient. The port's model library draws no reflection
- * picture yet (its reflection pass and the copies of nmlModelFlushSub have no target), so this pass is not drawn.
+ * The second pass (tiWaterDepthGridHeader) adds the reflection over it: the picture of the model library's reflection
+ * pass (draw mode 1), which the original drew halved into the corner of its work page, at the point's place moved by
+ * 0.7 times the gradient the other way (0.7 * 512 pixels here, on the full picture that the port keeps in the work
+ * page), added as Cs * 0x40 / 128 + Cd. Its colour is the brightness x + y * (1 - |d|)^4 of the item's pair, d the
+ * product of the gradient with the unit direction from the camera: to the point in the world with the program that
+ * takes one per point (tiWaterPerVertexDirection), or to the surface's place for the whole sheet. The texel's alpha
+ * goes out multiplied by the alpha of the point, which the program left from the w of a gradient (0 here).
  */
 static void tiWaterEmitStrip(const TiWaterDraw *draw, const void *header, const float (*positions)[4],
                              const float (*gradients)[4], int count) {
     ZrFrame *frame = x2_frame_current();
+    int surface = header == x2_tiWaterSurfaceGridHeader;
     float width = (float)x2_frame_picture_width();
     float originX = 2048.0f - (float)(x2_sRender.reso.frame_width / 2);
     float originY = 2048.0f - (float)(x2_sRender.reso.frame_height / 2);
-    float bend = draw->bend[1] * TIWATER_PICTURE_UNITS;
+    float bend;
     Zr2dVertex vertices[TIWATER_STRIP_POINTS_MAX];
     Zr2dVertex triangles[3 * TIWATER_STRIP_POINTS_MAX];
     unsigned char outside[TIWATER_STRIP_POINTS_MAX];
     ZrState state;
+    int slot;
     int used = 0;
     int i;
 
-    if (frame == 0 || header != x2_tiWaterSurfaceGridHeader || count > TIWATER_STRIP_POINTS_MAX) {
+    if (frame == 0 || (!surface && header != x2_tiWaterDepthGridHeader) || count > TIWATER_STRIP_POINTS_MAX) {
         return;
-    }    zr_state_default(&state);
-    state.blend = ZR_BLEND_FIXED;
-    state.fixed_alpha = TIWATER_SURFACE_FIX;
+    }
+    zr_state_default(&state);
+    if (surface) {
+        slot = TIWATER_CAPTURE_SLOT;
+        bend = draw->bend[1] * TIWATER_PICTURE_UNITS;
+        state.blend = ZR_BLEND_FIXED;
+        state.fixed_alpha = TIWATER_SURFACE_FIX;
+        state.texture_alpha = 0;
+    } else {
+        slot = x2_gsPageTexture(X2_GS_PAGE_WORK);
+        if (slot < 0) {
+            return;
+        }
+        bend = -draw->bend[0] * TIWATER_PICTURE_UNITS;
+        state.blend = ZR_BLEND_FIXED_ADD;
+        state.fixed_alpha = TIWATER_REFLECTION_FIX;
+        state.texture_alpha = 1;
+    }
     state.depth_test = ZR_DEPTH_GEQUAL;
     state.depth_write = 1;
+    state.mask_write = ZR_MASK_SET;
     state.texture.kind = ZR_TEXTURE_CAPTURE;
-    state.texture.slot = TIWATER_CAPTURE_SLOT;
+    state.texture.slot = (uint8_t)slot;
     state.texture_function = ZR_TFX_MODULATE;
-    state.texture_alpha = 0;
     state.filter_linear = 1;
     state.clamp_u = 1;
     state.clamp_v = 1;
@@ -158,7 +229,7 @@ static void tiWaterEmitStrip(const TiWaterDraw *draw, const void *header, const 
         vertices[i].x = (int32_t)x;
         vertices[i].y = (int32_t)y;
         vertices[i].z = z <= 0.0f ? 0u : z >= 16777215.0f ? 0xFFFFFFu : (uint32_t)zgs_console_to_uint(z);
-        vertices[i].rgba = 0x01808080u;
+        vertices[i].rgba = surface ? 0x01808080u : tiWaterReflectionColour(draw, positions[i], gradients[i]);
         /* The point's place in the picture, moved by the gradient. */
         vertices[i].s = zgs_console_div(screen[0] + draw->screenOffset.x - originX + bend * gradients[i][0], width);
         vertices[i].t = (screen[1] + draw->screenOffset.y - originY + bend * gradients[i][2]) / (float)ZR_GAME_HEIGHT;
@@ -231,6 +302,11 @@ void x2_tiWaterSendDirection(XglCamera *camera, Matrix4 transform) {
     dir.w = 1.0f;
     x2_xglVectorNormal(&dir, &dir);
     tiWaterDraw.direction = dir;
+}
+
+/* Takes the program that draws the grid sent next: the second pass with one direction per point or one per sheet. */
+void x2_tiWaterSendProgram(int perPointDirection) {
+    tiWaterDraw.perPointDirection = perPointDirection;
 }
 
 /* Takes the reflection brightness pair (x, y). */

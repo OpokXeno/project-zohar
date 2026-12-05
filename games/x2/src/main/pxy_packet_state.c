@@ -24,8 +24,10 @@
  * are drawn as the original drew them (see their sections below); with the render services' own
  * shadows (video.shadows = dynamic) the casters go into the frame's shadow pass instead.
  *
- * Not drawn yet, and recorded as such in the port's notes: the passes into the work buffer other
- * than the glow source (water reflection), the part styles 5 and 6 (the flattened shadow of draw
+ * The passes into the work page, the water's reflection picture (draw mode 1) and the glowing parts (draw mode 2), draw
+ * into the page of the effects (x2_pxyWorkPassOpen).
+ *
+ * Not drawn yet, and recorded as such in the port's notes: the part styles 5 and 6 (the flattened shadow of draw
  * mode 3, the screen-sampled parts), the other screen passes made of sprites, the embossed routines
  * of the lit programs' kinds 9 and 12 and of the vertex colour program's kind 4, and its kind 13 (no
  * model of the game has them), and the break-up program. Over 357 places, four battles and the tour
@@ -734,7 +736,7 @@ void x2_pxyResetGsState(void) {
     x2_nmlPacketClrMatrixCache();
 }
 
-/* Set while the pass that draws the glowing parts into the work page runs (x2_pxyWorkPassOpen). */
+/* Set while a pass that draws into the work page runs (x2_pxyWorkPassOpen). */
 static int work_pass;
 
 /* The scissor of the selected camera's window: the scene view carries it. */
@@ -1810,16 +1812,18 @@ void x2_nmlPacketAddWaitMicrocodeIrq(void) {
 }
 
 /*
- * The pass of the glowing parts: the original cleared the work page and drew those parts of the
- * camera's models into it, against the depth of the scene already drawn, and the glow of the
- * screen effects (gifState.c) then spread the page and added it over the picture. Between the
- * two calls the work page is the target of the parts and of the clear.
+ * The passes into the work page. The original cleared the work page and drew parts of the
+ * camera's models into it, against the depth of the game target: the water's reflection picture
+ * before the scene (draw mode 1), which the second pass of the water samples (tiWaterEmitStrip of
+ * xgl_packet_unpack.c), and the glowing parts after it (draw mode 2), which the glow of the screen
+ * effects (gifState.c) then spread and added over the picture. Between the two calls the work page
+ * is the target of the parts and of the clear. glow is 1 for the pass of the glowing parts.
  */
-void x2_pxyWorkPassOpen(void) {
+void x2_pxyWorkPassOpen(int glow) {
     if (x2_frame_session() == 0 || x2_frame_current() == 0)
         return;
     /* PORT: the free camera's switch "no filters" leaves the glow out (x2_freecam.h). */
-    if (x2_freecam_draw_switches() & ZDBG_FREECAM_NO_FILTERS)
+    if (glow && (x2_freecam_draw_switches() & ZDBG_FREECAM_NO_FILTERS))
         return;
     view_close();
     if (x2_gsPageTarget(X2_GS_PAGE_WORK))
@@ -1839,7 +1843,7 @@ void x2_pxyWorkPassClose(void) {
  * farthest depth, with the depth test always passing. flags: 1 writes the alpha (as 0), 2 the
  * colour (the clear colour of the render module, or black with 4), 8 the depth. A battle switches
  * the frame's own clear off and relies on this one. The work page is cleared only inside the
- * pass of the glowing parts; its other passes are not drawn yet.
+ * passes that draw into it (x2_pxyWorkPassOpen).
  */
 void x2_nmlPacketAddScreenClear(u32 frameBase, u32 flags) {
     ZrState state;
@@ -1887,13 +1891,6 @@ void x2_nmlPacketAddScreenClear(u32 frameBase, u32 flags) {
         }
     }
     x2_draw_fill(&state, 0, 0, x2_sRender.reso.frame_width, x2_sRender.reso.frame_height, 1, rgba);
-}
-
-void x2_pxyDrawTextureRect(u32 texBase, Vector4 *srcRect, u32 frameBase, Vector4 *dstRect) {
-    (void)texBase;
-    (void)srcRect;
-    (void)frameBase;
-    (void)dstRect;
 }
 
 
