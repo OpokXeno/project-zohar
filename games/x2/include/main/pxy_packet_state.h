@@ -342,6 +342,8 @@ void x2_pxyWorkPassOpen(int glow);
 void x2_pxyViewClose(void);
 void x2_pxyWorkPassClose(void);
 void x2_pxyFillFrameAlphaMsbStrip(u16 unused0);
+/* The soft outline around the batch just drawn with its mask set (renderStatus 0x80000). */
+void x2_pxyDrawSoftOutline(void);
 void x2_pxySoftenShadow(u32 frameBase, PxyPacket *packet);
 /* The render services' own shadows (pxy_packet_state.c): the models of an actor's pack cast in this
  * frame; the shadow pass of the casters around the draw of their batches; the marks cleared. */

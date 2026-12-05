@@ -1596,6 +1596,95 @@ void x2_pxyShadowCastersClear(void) {
  * from the model's fog distances.
  */
 /*
+ * The soft outline of a batch drawn with renderStatus 0x80000 (NML_RENDER_SOFT_OUTLINE, the models
+ * of nmlModelSetDropPass). The batch was drawn with its mask set on its pixels, over a picture whose
+ * mask was cleared. The pixels of the picture next to the batch's, two pixels away to the right,
+ * the left, below and above, take 40/128 of the colour of the batch's pixel there, one direction
+ * after the other, and are marked. The batch's own pixels stay as they are.
+ *
+ * The original worked through the texture page in two halves of the screen, as its memory held only
+ * half: a copy of the picture with its alpha cleared, the four shifted copies blended where the
+ * picture's alpha had its top bit (the mask), each setting it, the batch's pixels copied again, and
+ * the page copied back where its alpha had the top bit and the picture's mask was clear. The mask
+ * here is apart from the alpha: the steps read a copy of the picture whose alpha is made from the
+ * mask, the shifted copies are blended in their colour and their mark is written in a second draw
+ * of the same sprites, and the whole screen is one step. The picture's own alpha is kept.
+ */
+#define SOFT_OUTLINE_SHIFT 2
+#define SOFT_OUTLINE_FIX 40
+
+static void soft_outline_sprite(ZrFrame *frame, const ZrState *state, int x0, int y0, int x1, int y1, int u0, int v0,
+                                int u1, int v1, uint32_t rgba) {
+    Zr2dVertex corners[2];
+
+    x2_gsPageVertex(&corners[0], x0, y0, 0, rgba, u0, v0);
+    x2_gsPageVertex(&corners[1], x1, y1, 0, rgba, u1, v1);
+    zr_2d_set_state(frame, state);
+    zr_2d_sprite(frame, corners);
+}
+
+void x2_pxyDrawSoftOutline(void) {
+    ZrFrame *frame = x2_frame_session() != 0 ? x2_frame_current() : 0;
+    const int width = x2_sRender.reso.frame_width;
+    const int height = x2_sRender.reso.frame_height;
+    const int w16 = width << 4;
+    const int h16 = height << 4;
+    const int s16 = SOFT_OUTLINE_SHIFT << 4;
+    ZrState state;
+    int slot, mark;
+
+    if (frame == 0 || width <= 0 || height <= 0)
+        return;
+    view_close();
+    /* The picture in the texture page, whose draws share the picture's mask, with its alpha made
+     * from the mask: 0x80 on the batch's pixels, 0 elsewhere. */
+    x2_gsPageCopy(X2_GS_PAGE_FRAME, X2_GS_PAGE_TEXTURE);
+    if (!x2_gsPageTarget(X2_GS_PAGE_TEXTURE))
+        return;
+    x2_gsPageState(&state, -1, 1, 0);
+    state.color_mask = ZR_WRITE_A;
+    state.mask_test = ZR_MASKTEST_WHERE_SET;
+    soft_outline_sprite(frame, &state, 0, 0, w16, h16, 0, 0, 0, 0, 0x80000000u);
+    state.mask_test = ZR_MASKTEST_WHERE_CLEAR;
+    soft_outline_sprite(frame, &state, 0, 0, w16, h16, 0, 0, 0, 0, 0);
+    /* What the steps read: a copy of that page. */
+    slot = x2_gsPageTexture(X2_GS_PAGE_TEXTURE);
+    if (slot < 0)
+        return;
+    /* The picture with its alpha cleared. */
+    x2_gsPageState(&state, slot, 1, 0);
+    soft_outline_sprite(frame, &state, 0, 0, w16, h16, 0, 0, w16, h16, 0x00808080u);
+    /* The four shifted copies of the batch's pixels: their colour blended by 40/128, then their mark. */
+    for (mark = 0; mark < 2; mark++) {
+        x2_gsPageState(&state, slot, 1, 1);
+        x2_draw_test(&state, 1, 5, 0x80, 0, 0, 0, 1, 1);
+        if (mark == 0) {
+            x2_draw_blend(&state, 0, 1, 2, 1, SOFT_OUTLINE_FIX);
+            state.color_mask = ZR_WRITE_RGB;
+        } else {
+            state.color_mask = ZR_WRITE_A;
+        }
+        soft_outline_sprite(frame, &state, s16, 0, w16, h16, 9, 9, w16 - s16 + 9, h16 + 9, 0x80808080u);
+        soft_outline_sprite(frame, &state, 0, 0, w16 - s16, h16, s16 + 9, 9, w16 + 9, h16 + 9, 0x80808080u);
+        soft_outline_sprite(frame, &state, 0, 0, w16, h16 - s16, 8, s16 + 9, w16 + 8, h16 + 9, 0x80808080u);
+        soft_outline_sprite(frame, &state, 0, s16, w16, h16, 8, 9, w16 + 8, h16 - s16 + 9, 0x80808080u);
+    }
+    /* The batch's pixels themselves, unblended. */
+    x2_gsPageState(&state, slot, 1, 0);
+    x2_draw_test(&state, 1, 5, 0x80, 0, 0, 0, 1, 1);
+    soft_outline_sprite(frame, &state, 0, 0, w16, h16, 0, 0, w16, h16, 0x80808080u);
+    /* The page back over the picture where it is marked and the picture's mask is clear, which
+     * sets it. */
+    if (!x2_gsPageTarget(X2_GS_PAGE_FRAME) || (slot = x2_gsPageTexture(X2_GS_PAGE_TEXTURE)) < 0)
+        return;
+    x2_gsPageState(&state, slot, 1, 1);
+    x2_draw_test(&state, 1, 5, 0x80, 0, 1, 0, 1, 1);
+    state.mask_write = ZR_MASK_SET;
+    soft_outline_sprite(frame, &state, 0, 0, w16, h16, 0, 0, w16, h16, 0x80808080u);
+    x2_gsPageDone();
+}
+
+/*
  * Style 5, the flattened shadow of draw mode 3 (x2_pxyDrawMode3Pass). The routine was the one of
  * style 2 with the untextured strip tag: every vertex 128 in red, green and blue and 128 times the
  * model's scale in alpha (under the pass of mode 3 the scale is 1 less the shadow's darkness times

@@ -4030,10 +4030,6 @@ void x2_pxyDrawBatch(int mode, PxyBatch *batch, u32 frameBase, int frameMask) {
     x2_nmlPacketClrMatrixCache();
 }
 
-/* Half the screen, in pixels, as the GS offsets use it. */
-#define SCREEN_HALF_W ((s16)(cameraScreenWidth / 2))
-#define SCREEN_HALF_H ((s16)(cameraScreenHeight / 2))
-
 void x2_pxyPlayEntryGroupFiltered(int kind, int sub);
 void x2_pxyDrawBatch(int, PxyBatch *, u32, int);
 
@@ -4107,117 +4103,8 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
         }
         x2_pxyDrawBatch(mode, batch, frameBase, 0);
         if (batch->packet->renderStatus & 0x80000) {
-            int y;
-            int color[4];
-
-            color[0] = 0x80;
-            color[1] = 0x80;
-            color[2] = 0x80;
-            color[3] = 0x80;
-            {
-
-                x2_pxyEmitAlphaCorrection(1, 0);
-            }
-            for (y = 0; y < cameraScreenHeight; y += SCREEN_HALF_H) {
-                int pass;
-
-                {
-
-                    x2_pxyEmitTarget(1, sRenderTextureBase, 0);
-                    
-                    x2_pxyEmitDepthMask(1, 1);
-                    x2_pxyEmitClamp(0);
-                    x2_pxyEmitColor(0x80, 0x80, 0x80, 0);
-                    x2_pxyEmitTest(1, 0, 0, 0, 0, 0, 0, 1, 1);
-                    x2_pxyEmitPictureTexture(frameBase << 5, 1);
-                    x2_pxyEmitFilter(0);
-                    x2_pxyEmitSprite(1, 0);
-                    x2_pxyEmitUv(0, (y << 4));
-                    x2_pxyEmitCorner(((0x800 - SCREEN_HALF_W) << 4), ((0x800 - SCREEN_HALF_H) << 4));
-                    x2_pxyEmitUv((cameraScreenWidth << 4), ((SCREEN_HALF_H + y) << 4));
-                    x2_pxyEmitCorner(((cameraScreenWidth - SCREEN_HALF_W + 0x7FF) << 4), (0x7FF << 4));
-                    x2_pxyEmitColor(color[0], color[1], color[2], color[3]);
-                    x2_pxyEmitTest(1, 1, 5, 0x80, 0, 0, 0, 1, 1);
-                    x2_pxyEmitFilter(1);
-                    x2_pxyEmitAlphaCorrection(1, 1);
-                    x2_nmlPacketClrMatrixCache();
-                }
-                for (pass = 0; pass < 1; pass++) {
-                    int alphas[2] = {40, 48};
-                    int shifts[2] = {2, 1};
-                    int alpha;
-                    int shift;
-
-                    alpha = alphas[pass];
-                    shift = shifts[pass];
-                    {
-
-                        x2_pxyEmitBlend(1, 0, 1, 2, 1, alpha);
-                        x2_pxyEmitSprite(1, 1);
-                        x2_pxyEmitUv(9, (y << 4) + 9);
-                        x2_pxyEmitCorner(((shift - SCREEN_HALF_W + 0x800) << 4), ((0x800 - SCREEN_HALF_H) << 4));
-                        x2_pxyEmitUv(((cameraScreenWidth - shift) << 4) + 9, ((SCREEN_HALF_H + y) << 4) + 9);
-                        x2_pxyEmitCorner(((cameraScreenWidth - SCREEN_HALF_W + 0x800) << 4), 0x8000);
-                        x2_nmlPacketClrMatrixCache();
-                    }
-                    {
-
-                        x2_pxyEmitSprite(1, 1);
-                        x2_pxyEmitUv((shift << 4) + 9, (y << 4) + 9);
-                        x2_pxyEmitCorner(((0x800 - SCREEN_HALF_W) << 4), ((0x800 - SCREEN_HALF_H) << 4));
-                        x2_pxyEmitUv((cameraScreenWidth << 4) + 9, ((SCREEN_HALF_H + y) << 4) + 9);
-                        x2_pxyEmitCorner(((cameraScreenWidth - SCREEN_HALF_W - shift + 0x800) << 4), 0x8000);
-                        x2_nmlPacketClrMatrixCache();
-                    }
-                    {
-
-                        x2_pxyEmitSprite(1, 1);
-                        x2_pxyEmitUv(8, ((shift + y) << 4) + 9);
-                        x2_pxyEmitCorner(((0x800 - SCREEN_HALF_W) << 4), ((0x800 - SCREEN_HALF_H) << 4));
-                        x2_pxyEmitUv((cameraScreenWidth << 4) + 8, ((SCREEN_HALF_H + y) << 4) + 9);
-                        x2_pxyEmitCorner(((cameraScreenWidth - SCREEN_HALF_W + 0x800) << 4), ((0x800 - shift) << 4));
-                        x2_nmlPacketClrMatrixCache();
-                    }
-                    {
-
-                        x2_pxyEmitSprite(1, 1);
-                        x2_pxyEmitUv(8, (y << 4) + 9);
-                        x2_pxyEmitCorner(((0x800 - SCREEN_HALF_W) << 4), ((shift - SCREEN_HALF_H + 0x800) << 4));
-                        x2_pxyEmitUv((cameraScreenWidth << 4) + 8, ((SCREEN_HALF_H + y - shift) << 4) + 9);
-                        x2_pxyEmitCorner(((cameraScreenWidth - SCREEN_HALF_W + 0x800) << 4), 0x8000);
-                        x2_nmlPacketClrMatrixCache();
-                    }
-                }
-                {
-
-                    x2_pxyEmitAlphaCorrection(1, 0);
-                    x2_pxyEmitColor(0x80, 0x80, 0x80, 0x80);
-                    x2_pxyEmitTest(1, 1, 5, 0x80, 0, 0, 0, 1, 1);
-                    x2_pxyEmitFilter(0);
-                    x2_pxyEmitSprite(1, 0);
-                    x2_pxyEmitUv(0, (y << 4));
-                    x2_pxyEmitCorner(((0x800 - SCREEN_HALF_W) << 4), ((0x800 - SCREEN_HALF_H) << 4));
-                    x2_pxyEmitUv((cameraScreenWidth << 4), ((SCREEN_HALF_H + y) << 4));
-                    x2_pxyEmitCorner(((cameraScreenWidth - SCREEN_HALF_W + 0x7FF) << 4), (0x7FF << 4));
-                    x2_nmlPacketClrMatrixCache();
-                }
-                {
-
-                    x2_pxyEmitTarget(1, frameBase, 0);
-                    
-                    x2_pxyEmitColor(0x80, 0x80, 0x80, 0x80);
-                    x2_pxyEmitPictureTexture(sRenderTextureBase << 5, 1);
-                    x2_pxyEmitTest(1, 1, 5, 0x80, 0, 1, 0, 1, 1);
-                    x2_pxyEmitFilter(1);
-                    x2_pxyEmitSprite(1, 0);
-                    x2_pxyEmitUv(0, 0);
-                    x2_pxyEmitCorner(((0x800 - SCREEN_HALF_W) << 4), ((y - SCREEN_HALF_H + 0x800) << 4));
-                    x2_pxyEmitUv((cameraScreenWidth << 4), (SCREEN_HALF_H << 4));
-                    x2_pxyEmitCorner(((cameraScreenWidth - SCREEN_HALF_W + 0x7FF) << 4), ((y + 0x7FF) << 4));
-                    x2_pxyEmitTest(1, 0, 0, 0, 0, 0, 0, 1, 2);
-                    x2_nmlPacketClrMatrixCache();
-                }
-            }
+            x2_pxyEmitAlphaCorrection(1, 0);
+            x2_pxyDrawSoftOutline();
             x2_nmlPacketClrTextureCache();
         }
         if (mode == 0 && batch->packet->postDraw != 0) {
