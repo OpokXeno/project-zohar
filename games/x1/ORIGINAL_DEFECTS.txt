@@ -100,15 +100,19 @@ C1  The card game's attack effect files overlap
 
 B1  Scenes whose resource script loads a motion that is not on the disc
     Reported: at run time
-    Site: src/main/res_get_path.c, res_load.
-    Original: cf0350, cf0380 and cf0410 load guno_301, which is not on the disc; the slot
-          after it gets no address and their map is read to address 0, over the console's
-          kernel area, and command_loadmot writes the foot-step number through null.
-    Observable: the rooms are black (cf0350, cf0410) or do not start (cf0380). They are cut
-          content: only ST0322.entered(0) and ST0411.entered(2) name them, and the rooms that
-          replaced them (cf0381, cf0382) have scene archives.
-    Port: the slot behind the first free one is not loaded and reported. No option: making the
-          rooms appear would invent the data of the missing motion.
+    Sites: src/main/res_get_path.c, res_load and cut_motion_name (command_loadmot).
+    Original: cf0350, cf0380 and cf0410 (early versions of rooms, Ver 1.00 of 5/30) load
+          EID_GUNO_001 with the motion guno_301, which is not on the disc; the slot after it
+          gets no address and their map is read to address 0, over the console's kernel area,
+          and command_loadmot writes the foot-step number through null.
+    Observable: the rooms are black (cf0350, cf0410) or do not start (cf0380, see also B16).
+          They are cut content: cf0350 and cf0410 lead to each other and to cf0380, and outside
+          that group only ST0322.entered(0) and ST0411.entered(2) name them, and the rooms that
+          replaced them (cf0381, cf0382) have scene archives. In cf0411 the way to its area 2 is
+          held by a Gnosis event in the states tried.
+    Port: guno_301 is loaded as guno_001, the motion every shipped room gives EID_GUNO_001, so
+          the rooms load whole and can be entered (also through the debug tools' travel). A
+          slot behind the first free one is still not loaded and reported.
 
 B2  Developer test programs move WorkEnd past the work area
     Reported: at run time
@@ -297,6 +301,16 @@ B14 A battle message still open when the settlement screen starts
           had no meaning and the program faulted in PrintTagFont.
     Port: the open message is ended when the settlement starts (its window closed, its task
           removed), so nothing is drawn from the settlement's records. Reported once.
+
+B16 A cut room's set-up loop without its increment
+    Reported: at run time
+    Site: src/main/init_class_db.c, fixCutRoomLoop (findClass).
+    Original: ST0380.init() (cf0380) starts with for (i = 0; i < 501; ) Stage.setVisible(i, true),
+          with no increment. The loop never ends and the room never starts.
+    Observable: the game stops on entering cf0380, from cf0350, cf0410 or cf0411's area 2.
+    Port: the 17 bytes of the loop are rewritten, in the same length, to the loop with its
+          increment (do-while, which runs the same for i = 0), when they are exactly the
+          broken loop.
 
 B15 Assertions of the original that fail
     Reported: at run time

@@ -8,6 +8,9 @@
 #include "main/pdb.h"
 #include "main/xheap.h"
 #include "x1_script_mem.h"
+#include "x1_original_defect.h"
+
+#include <string.h>
 
 typedef struct ClassFileMemberHeader {
     u16 access_flags;
@@ -59,6 +62,56 @@ void x1_initClassDB(void) {
 }
 
 /*
+ * B16: ST0380.init() (cf0380, a room cut from the game) starts with a loop that shows the stage's
+ * parts 0 to 500, written without its increment:
+ *
+ *       for (i = 0; i < 501; ) Stage.setVisible(i, true);
+ *
+ * It never ends, so the room never starts, on the console too. The first 17 bytes of the method
+ * are rewritten to the same loop with the increment, in the same length, so that no other offset
+ * of the method moves: the test moves to the end and the body runs first, as it would for i = 0.
+ * The constant of setVisible is kept from the file. Anything else in these bytes leaves the
+ * method as it is.
+ */
+static void fixCutRoomLoop(JavaClass *class_info) {
+    static const unsigned char kBroken[17] = {0x03, 0x3C, 0xA7, 0x00, 0x08, 0x1B, 0x04, 0xB8, 0x00,
+                                              0x00, 0x1B, 0x11, 0x01, 0xF5, 0xA1, 0xFF, 0xF7};
+    static const unsigned char kFixed[17] = {0x03, 0x3C, 0x1B, 0x04, 0xB8, 0x00, 0x00, 0x84, 0x01,
+                                             0x01, 0x1B, 0x11, 0x01, 0xF5, 0xA1, 0xFF, 0xF4};
+    int i, k;
+
+    if (class_info->name == 0 || class_info->name->bytes == 0 || strcmp(class_info->name->bytes, "ST0380") != 0) {
+        return;
+    }
+    for (i = 0; i < class_info->methodCount; i++) {
+        JavaMethod *method = &class_info->methods[i];
+        unsigned char *code = method->code;
+        int matches = 1;
+
+        if (method->name == 0 || strcmp(method->name->bytes, "init") != 0 || method->descriptor == 0 ||
+            strcmp(method->descriptor->bytes, "()V") != 0 || code == 0 || method->codeLength < sizeof(kBroken)) {
+            continue;
+        }
+        for (k = 0; k < (int)sizeof(kBroken); k++) {
+            /* Bytes 8 and 9 are the constant of setVisible. */
+            if (k != 8 && k != 9 && code[k] != kBroken[k]) {
+                matches = 0;
+            }
+        }
+        if (!matches) {
+            continue;
+        }
+        X1_ORIGINAL_DEFECT(B16, "ST0380.init() loops without its increment");
+        {
+            unsigned char constant[2] = {code[8], code[9]};
+            memcpy(code, kFixed, sizeof(kFixed));
+            code[5] = constant[0];
+            code[6] = constant[1];
+        }
+    }
+}
+
+/*
  * Finds the class file named by entry in the class-path volumes and reads it. Returns 0 when no volume has it.
  * A slot of classDB holds the reference of a volume's image, and the file's bytes are reached
  * through the volume's accessors.
@@ -92,7 +145,11 @@ JavaClass *x1_findClass(ClassCacheEntry *entry) {
                 }
                 class_info = x1_newClass();
                 x1_DataBuffer_init(&buffer, bytes, file->data_length, 1);
-                return x1_readClass(&buffer, class_info, 0);
+                class_info = x1_readClass(&buffer, class_info, 0);
+                if (class_info != 0) {
+                    fixCutRoomLoop(class_info);
+                }
+                return class_info;
             }
         }
     }

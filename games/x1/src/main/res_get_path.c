@@ -1947,6 +1947,27 @@ static char *command_loadface(int command, char *x1_cursor) {
 }
 
 /*
+ * The motions that early versions of rooms name and the disc does not hold, with the motion the
+ * same character takes in the rooms that shipped. cf0350, cf0380 and cf0410 (Ver 1.00 of 5/30)
+ * load EID_GUNO_001 with guno_301; every later room loads that character with guno_001. Without
+ * the motion the resource script stops placing its slots and the room has no map (B1).
+ */
+static void cut_motion_name(char *name) {
+    static const char *const kRenamed[][2] = {{"guno_301", "guno_001"}};
+    size_t i;
+
+    for (i = 0; i < sizeof(kRenamed) / sizeof(kRenamed[0]); i++) {
+        if (strcmp(name, kRenamed[i][0]) == 0) {
+            X1_ORIGINAL_DEFECT(B1, "a resource script names a motion that is not on the disc");
+            zlog_write(log_channel(), ZLOG_INFO, "motion %s is not on the disc: %s is loaded in its place",
+                       kRenamed[i][0], kRenamed[i][1]);
+            strcpy(name, kRenamed[i][1]);
+            return;
+        }
+    }
+}
+
+/*
  * Parses a motion name and its foot-step number, loads the named motion, and stores
  * the foot-step number in its resource.
  */
@@ -1970,6 +1991,7 @@ static char *command_loadmot(int command, char *x1_cursor) {
         value = character;
     }
     *dst = '\0';
+    cut_motion_name(name);
 
     for (;;) {
         first = (u8)character;
