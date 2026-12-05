@@ -169,8 +169,9 @@ enum NmlPass {
 /* ---- The library's functions ---- */
 
 /* Queues a function that draws with the frame services at the place of the
- * flush where direct data of the same mode is sent (nmlModelDirectSend). The
- * port's replacement for console drawing commands queued as direct data. */
+ * flush where the original sent direct data of the same mode
+ * (nmlModelDirectSend). Every sender of console drawing commands as direct
+ * data draws through such a function. */
 void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user);
 
 int x1_nmlModelLexDataCheck(NmlModel *model);

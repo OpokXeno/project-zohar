@@ -3,56 +3,85 @@
 #include "tya_draw_gauge.h"
 #include "main/tya_draw_gauge.h"
 #include "main/nml_model_set.h"
+#include "x1_field_screens.h"
+#include "x1_frame.h"
+#include "x1_nml.h"
 
-enum TyaGaugeVertexWord {
-    TYA_GAUGE_VERTEX_X,
-    TYA_GAUGE_VERTEX_Y,
-    TYA_GAUGE_VERTEX_ATTRIBUTE,
-    TYA_GAUGE_VERTEX_UNMODELED,
-    TYA_GAUGE_VERTEX_WORD_COUNT
-};
+extern void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user);
 
 enum { TYA_GAUGE_COORDINATE_SCALE = 0x10, TYA_GAUGE_X_ORIGIN = 0x6FF8, TYA_GAUGE_Y_ORIGIN = 0x71F7 };
 
-typedef struct TyaGaugePacket {
-    /* The upload starts with a VIF1 DIRECT command and the fixed GIF setup. */
-    u32 dma_vif_tag[4];
-    u32 vif_gif_setup[4];
-    u32 gif_control[4];
-    u32 filled_color[4];
-    u32 filled_vertices[2][TYA_GAUGE_VERTEX_WORD_COUNT];
-    u32 unfilled_color[4];
-    u32 unfilled_vertices[2][TYA_GAUGE_VERTEX_WORD_COUNT];
-} TyaGaugePacket;
+/* The two rectangles of one gauge in the drawing space of the field screens (4 fraction
+ * bits, origin included), their depth and colors. */
+typedef struct TyaGaugeRecord {
+    int left_x;
+    int top_y;
+    int fill_x;
+    int right_x;
+    int bottom_y;
+    u32 depth;
+    u32 filled_rgba;
+    u32 unfilled_rgba;
+    int anchor; /* the interface anchor current when the gauge was queued (x1_frame_anchor) */
+} TyaGaugeRecord;
 
-/* Packet template: tyaDrawGauge rewrites its color and vertex words on every call. */
-static TyaGaugePacket TestEnv_0_0036AC70[] = {{
-    {0, 0, 0, 0x51000008},
-    {0x00008001, 0x70034000, 0x0551551E, 0},
-    {0x00070000, 0, 0x00000047, 0},
-    {0x00000080, 0x000000C0, 0x00000080, 0x00000080},
-    {{0, 0, 0xFFFFFFFF, 0}, {0, 0, 0xFFFFFFFF, 0}},
-    {0x40, 0x40, 0x40, 0x80},
-    {{0, 0, 0xFFFFFFFF, 0}, {0, 0, 0xFFFFFFFF, 0}},
-}};
+/*
+ * The gauge at its place of the model library's flush. The original's direct data set the
+ * depth test "greater" without the alpha test (TEST 0x70000) and drew two sprites (PRIM 6:
+ * flat, untextured, no blending), each with its color and two corners at the given depth.
+ * The other registers (the depth buffer mask among them) were those of the flush at this
+ * place, which x1_nmlModelDirectState gives. Across a wide picture the gauge keeps the
+ * anchor of the screen that queued it.
+ */
+static void tya_gauge_draw(void *user) {
+    const TyaGaugeRecord *gauge = user;
+    ZrFrame *frame = x1_screen_frame();
+    Zr2dVertex corners[2];
+    ZrState state;
+    uint32_t depth;
+
+    if (frame == 0) {
+        return;
+    }
+    x1_nmlModelDirectState(&state);
+    state.blend = ZR_BLEND_NONE;
+    state.alpha_test = ZR_ATEST_ALWAYS;
+    state.depth_test = ZR_DEPTH_GREATER;
+    state.texture.kind = ZR_TEXTURE_NONE;
+    state.fog = 0;
+    /* The flush's state places by the picture's own coordinates: the gauge takes the anchor
+     * of its screen instead. */
+    state.anchor = ZR_ANCHOR_CENTRE;
+    x1_frame_anchor_apply(gauge->anchor);
+    zr_2d_set_state(frame, &state);
+    depth = x1_screen_depth(gauge->depth);
+    x1_screen_vertex(&corners[0], gauge->left_x, gauge->top_y, depth, gauge->filled_rgba, 0.0f, 0.0f);
+    x1_screen_vertex(&corners[1], gauge->fill_x, gauge->bottom_y, depth, gauge->filled_rgba, 0.0f, 0.0f);
+    zr_2d_sprite(frame, corners);
+    x1_screen_vertex(&corners[0], gauge->fill_x, gauge->top_y, depth, gauge->unfilled_rgba, 0.0f, 0.0f);
+    x1_screen_vertex(&corners[1], gauge->right_x, gauge->bottom_y, depth, gauge->unfilled_rgba, 0.0f, 0.0f);
+    zr_2d_sprite(frame, corners);
+    x1_frame_anchor_apply(x1_frame_anchor());
+}
 
 /*
  * Draws a horizontal gauge as two rectangles: a filled part whose width is current / maximum of the
  * gauge width (clamped to 0..width), and the unfilled rest. Coordinates are scaled by 0x10 and offset
- * by the gauge origin, and the packet goes out through nmlModelDirectSend.
+ * by the gauge origin. The original sent the two sprites as direct data of mode 1
+ * (nmlModelDirectSend), the gauge is queued for the same place of the flush.
  */
 void x1_tyaDrawGauge(TyaGaugeArgs *gauge) {
-    int left_x;
-    int top_y;
-    int right_x;
-    int bottom_y;
+    TyaGaugeRecord *record;
     int fill_width;
-    int fill_x;
 
-    left_x = (gauge->x * TYA_GAUGE_COORDINATE_SCALE) + TYA_GAUGE_X_ORIGIN;
-    top_y = (gauge->y * TYA_GAUGE_COORDINATE_SCALE) + TYA_GAUGE_Y_ORIGIN;
-    right_x = left_x + (gauge->width * TYA_GAUGE_COORDINATE_SCALE);
-    bottom_y = top_y + (gauge->height * TYA_GAUGE_COORDINATE_SCALE);
+    record = x1_nml_frame_alloc(sizeof(*record));
+    if (record == 0) {
+        return;
+    }
+    record->left_x = (gauge->x * TYA_GAUGE_COORDINATE_SCALE) + TYA_GAUGE_X_ORIGIN;
+    record->top_y = (gauge->y * TYA_GAUGE_COORDINATE_SCALE) + TYA_GAUGE_Y_ORIGIN;
+    record->right_x = record->left_x + (gauge->width * TYA_GAUGE_COORDINATE_SCALE);
+    record->bottom_y = record->top_y + (gauge->height * TYA_GAUGE_COORDINATE_SCALE);
     fill_width = (gauge->current * gauge->width) / gauge->maximum;
     if (fill_width < 0) {
         fill_width = 0;
@@ -60,29 +89,12 @@ void x1_tyaDrawGauge(TyaGaugeArgs *gauge) {
     if (gauge->width < fill_width) {
         fill_width = gauge->width;
     }
-    fill_x = left_x + (fill_width * TYA_GAUGE_COORDINATE_SCALE);
-
-    TestEnv_0_0036AC70[0].filled_color[0] = gauge->filled_color[0];
-    TestEnv_0_0036AC70[0].filled_color[1] = gauge->filled_color[1];
-    TestEnv_0_0036AC70[0].filled_color[2] = gauge->filled_color[2];
-    TestEnv_0_0036AC70[0].filled_color[3] = gauge->filled_color[3];
-    TestEnv_0_0036AC70[0].filled_vertices[0][TYA_GAUGE_VERTEX_X] = left_x;
-    TestEnv_0_0036AC70[0].filled_vertices[0][TYA_GAUGE_VERTEX_Y] = top_y;
-    TestEnv_0_0036AC70[0].filled_vertices[0][TYA_GAUGE_VERTEX_ATTRIBUTE] = gauge->vertex_attribute;
-    TestEnv_0_0036AC70[0].filled_vertices[1][TYA_GAUGE_VERTEX_X] = fill_x;
-    TestEnv_0_0036AC70[0].filled_vertices[1][TYA_GAUGE_VERTEX_Y] = bottom_y;
-    TestEnv_0_0036AC70[0].filled_vertices[1][TYA_GAUGE_VERTEX_ATTRIBUTE] = gauge->vertex_attribute;
-
-    TestEnv_0_0036AC70[0].unfilled_color[0] = gauge->unfilled_color[0];
-    TestEnv_0_0036AC70[0].unfilled_color[1] = gauge->unfilled_color[1];
-    TestEnv_0_0036AC70[0].unfilled_color[2] = gauge->unfilled_color[2];
-    TestEnv_0_0036AC70[0].unfilled_color[3] = gauge->unfilled_color[3];
-    TestEnv_0_0036AC70[0].unfilled_vertices[0][TYA_GAUGE_VERTEX_X] = fill_x;
-    TestEnv_0_0036AC70[0].unfilled_vertices[0][TYA_GAUGE_VERTEX_Y] = top_y;
-    TestEnv_0_0036AC70[0].unfilled_vertices[0][TYA_GAUGE_VERTEX_ATTRIBUTE] = gauge->vertex_attribute;
-    TestEnv_0_0036AC70[0].unfilled_vertices[1][TYA_GAUGE_VERTEX_X] = right_x;
-    TestEnv_0_0036AC70[0].unfilled_vertices[1][TYA_GAUGE_VERTEX_Y] = bottom_y;
-    TestEnv_0_0036AC70[0].unfilled_vertices[1][TYA_GAUGE_VERTEX_ATTRIBUTE] = gauge->vertex_attribute;
-
-    x1_nmlModelDirectSend(1, TestEnv_0_0036AC70, 9);
+    record->fill_x = record->left_x + (fill_width * TYA_GAUGE_COORDINATE_SCALE);
+    record->depth = gauge->vertex_attribute;
+    record->anchor = x1_frame_anchor();
+    record->filled_rgba = x1_screen_rgba(gauge->filled_color[0], gauge->filled_color[1], gauge->filled_color[2],
+                                         gauge->filled_color[3]);
+    record->unfilled_rgba = x1_screen_rgba(gauge->unfilled_color[0], gauge->unfilled_color[1],
+                                           gauge->unfilled_color[2], gauge->unfilled_color[3]);
+    x1_nmlModelDirectDraw(1, tya_gauge_draw, record);
 }

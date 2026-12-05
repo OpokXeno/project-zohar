@@ -445,7 +445,6 @@ union LayoutStore {
 
 typedef union LayoutStore LayoutStore;
 
-void x1_nmlModelDirectSend(int mode, const void *data, int count);
 void x1_nmlModelSetSortOffset(float offset);
 void x1_nmlModelSetGlobalPointLightCol(int index, const Vector4 *color);
 void x1_nmlModelSetGlobalPointLightPos(unsigned int index, const Vector4 *position);

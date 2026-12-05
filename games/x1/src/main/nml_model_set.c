@@ -131,12 +131,13 @@ struct NmlShadowTexture {
 
 /*
  * One queued piece of direct data. The flush inserts the records between its
- * passes by their attribute. A record of the callers' own data holds count
- * quadwords of 16 bytes. The two kinds that nmlModelDirectSendXtx queues for
- * each upload rectangle of a texture set point into the set instead.
+ * passes by their attribute. The original also queued the callers' own
+ * console drawing commands (nmlModelDirectSend): every sender of those draws
+ * through a function queued with nmlModelDirectDraw instead, so that kind is
+ * gone. The two kinds that nmlModelDirectSendXtx queues for each upload
+ * rectangle of a texture set point into the set.
  */
 enum NmlDirectKind {
-    NML_DIRECT_DATA = 0,         /* data: the caller's quadwords */
     NML_DIRECT_UPLOAD_SETUP = 1, /* data: the rectangle's record in the texture set */
     NML_DIRECT_UPLOAD_PIXELS = 2, /* data: the rectangle's pixels, count quadwords */
     NML_DIRECT_CALL = 3           /* draw: a function of the port that draws, data: its argument */
@@ -2222,9 +2223,9 @@ static void nml_emit_forget_texture_set(void) {}
 
 /* nmlPacketDirectData: added a reference to the queued direct data, count
  * quadwords that start with their own transfer tag. Returned nonzero when
- * the packet was full. A record of the port's own kind draws through the
- * frame services at this place of the order. The texture uploads of
- * nmlModelDirectSendXtx need nothing, the textures are twins. */
+ * the packet was full. A function queued with nmlModelDirectDraw draws
+ * through the frame services at this place of the order. The texture uploads
+ * of nmlModelDirectSendXtx need nothing, the textures are twins. */
 static int nml_emit_direct(const NmlDirectRecord *record) {
     if (s_flush.frame == 0) {
         return 0;
@@ -2238,10 +2239,6 @@ static int nml_emit_direct(const NmlDirectRecord *record) {
             record->draw((void *)record->data);
             X1_PICK_TAG(X1_PICK_TAG_MODELS);
         }
-        break;
-    case NML_DIRECT_DATA:
-        nml_not_drawn(2, "direct data of console drawing commands is not drawn: its sender has to queue a draw "
-                         "function with nmlModelDirectDraw");
         break;
     default: break;
     }
@@ -4089,7 +4086,8 @@ static int direct_attribute(int mode) {
 /*
  * The port's form of direct data: a function that draws with the frame
  * services, called by the flush where the original sent the data of the same
- * mode. It is queued under the same conditions as nmlModelDirectSend.
+ * mode. It is queued under the same conditions as the original's
+ * nmlModelDirectSend: no packet signal and room in the list.
  */
 void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user) {
     NmlDirectRecord *entry;
@@ -4121,46 +4119,6 @@ void x1_nmlModelDirectState(ZrState *state) {
 }
 
 /*
- * Appends a direct-data record for count quadwords of data to s_aDirect. Odd
- * modes copy the data into the frame's memory, even modes keep the pointer,
- * and the record's attribute is taken from mode.
- */
-void x1_nmlModelDirectSend(int mode, const void *data, int count) {
-    NmlDirectRecord *entry;
-
-    if (s_nPacketSignal != 0) {
-        return;
-    }
-
-    if (s_nDirect >= NML_DIRECT_MAX) {
-        return;
-    }
-
-    entry = &s_aDirect[s_nDirect];
-    entry->count = (s16)count;
-    entry->attribute = 1;
-    entry->kind = NML_DIRECT_DATA;
-    entry->data = 0;
-    entry->draw = 0;
-    switch (mode) {
-    case 1:
-    case 3:
-    case 5:
-    case 7:
-    case 9:
-    case 11: entry->data = x1_nml_frame_copy(data, (size_t)entry->count * 16); break;
-    case 2:
-    case 4:
-    case 6:
-    case 8:
-    case 10:
-    case 12: entry->data = data; break;
-    }
-    entry->attribute = (u16)direct_attribute(mode);
-    s_nDirect++;
-}
-
-/*
  * Queues the upload of every rectangle of a texture set. The original queued
  * two records per rectangle: a copied block of six quadwords that set up the
  * transfer (the destination page from the rectangle's third word plus the
@@ -4168,7 +4126,8 @@ void x1_nmlModelDirectSend(int mode, const void *data, int count) {
  * under modelId, and a reference to the pixels under nextModelId. The two
  * records are queued here as well, in the same order and with the same
  * attributes. The first names the rectangle's record in the set instead of
- * holding console transfer words.
+ * holding console transfer words. The second points at the pixels without
+ * the copy the original made for an odd mode, since nothing reads them.
  */
 static void nmlModelDirectXtxSub(const void *data, int modelId, int nextModelId) {
     const NmlDirectXtxBlock *block;
@@ -4178,8 +4137,6 @@ static void nmlModelDirectXtxSub(const void *data, int modelId, int nextModelId)
     block = data;
     entry = (const NmlDirectXtxEntry *)((const char *)data + block->entriesOffset);
     for (index = 0; index < block->entryCount; index++) {
-        int first;
-
         if (s_nPacketSignal == 0 && s_nDirect < NML_DIRECT_MAX) {
             NmlDirectRecord *setup = &s_aDirect[s_nDirect++];
 
@@ -4189,10 +4146,14 @@ static void nmlModelDirectXtxSub(const void *data, int modelId, int nextModelId)
             setup->attribute = (u16)direct_attribute(modelId);
             setup->kind = NML_DIRECT_UPLOAD_SETUP;
         }
-        first = s_nDirect;
-        x1_nmlModelDirectSend(nextModelId, (const char *)data + entry->dataOffset, entry->size);
-        if (s_nDirect > first) {
-            s_aDirect[first].kind = NML_DIRECT_UPLOAD_PIXELS;
+        if (s_nPacketSignal == 0 && s_nDirect < NML_DIRECT_MAX) {
+            NmlDirectRecord *pixels = &s_aDirect[s_nDirect++];
+
+            pixels->data = (const char *)data + entry->dataOffset;
+            pixels->draw = 0;
+            pixels->count = (u16)entry->size;
+            pixels->attribute = (u16)direct_attribute(nextModelId);
+            pixels->kind = NML_DIRECT_UPLOAD_PIXELS;
         }
         entry++;
     }
