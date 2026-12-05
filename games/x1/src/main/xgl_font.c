@@ -377,6 +377,25 @@ static struct {
     int x, y, width, height;
 } fontClip;
 
+/*
+ * The texture's region repeat that control code 19 sets (the CLAMP register of the original):
+ * on each axis that has it, a texel position t of a glyph samples (t & mask) | fix of its
+ * sheet. Control code 19 with zero operands, and every reset of the draw state, turn it off.
+ */
+static struct {
+    int u_on, u_mask, u_fix;
+    int v_on, v_mask, v_fix;
+} fontRegion;
+
+/* The random offsets that each control code 19 of a flush took, by its place in the flush. A
+ * frame that starts no logic frame takes no random numbers and uses those of the last one. */
+#define FONT_REGION_KEPT 64
+static struct {
+    int count;
+    unsigned short u_fix[FONT_REGION_KEPT];
+    unsigned short v_fix[FONT_REGION_KEPT];
+} fontRegionKept;
+
 static int font_log(void) {
     static int channel = -1;
     if (channel < 0)
@@ -996,6 +1015,7 @@ static void state_set_clip(void) {
  * frame, clipped to the same size. Nothing enters the debug mode.
  */
 static void state_reset(struct FontDrawCursor *x1_cursor) {
+    memset(&fontRegion, 0, sizeof(fontRegion));
     zr_state_default(&fontDraw.state);
     fontDraw.state.blend = ZR_BLEND_NONE;
     fontDraw.state.fixed_alpha = 0;
@@ -1093,8 +1113,124 @@ struct FontSprite {
     int sheet_width, sheet_height;
 };
 
+/*
+ * The runs of one axis of a glyph under the region repeat, from texel first on, count texels.
+ * In a run the texel sampled either follows the texel drawn or stays the same (the mask
+ * clears the low bits: neighbouring texels sample one texel). starts[i] is the first texel
+ * of run i, sources[i] the texel it samples first and steps[i] 1 or 0, starts[runs] the end.
+ */
+static int region_runs(int first, int count, int on, int mask, int fix, int *starts, int *sources, int *steps) {
+    int runs = 0;
+    int texel;
+
+    for (texel = first; texel < first + count; texel++) {
+        const int source = on ? ((texel & mask) | fix) : texel;
+
+        if (runs > 0) {
+            const int last = runs - 1;
+            const int expected = sources[last] + (texel - starts[last]) * steps[last];
+
+            if (source == expected) {
+                continue;
+            }
+            if (texel == starts[last] + 1 && (source == sources[last] || source == sources[last] + 1)) {
+                steps[last] = source - sources[last];
+                continue;
+            }
+        }
+        starts[runs] = texel;
+        sources[runs] = source;
+        steps[runs] = 1;
+        runs++;
+    }
+    starts[runs] = first + count;
+    return runs;
+}
+
+#define FONT_REGION_RUNS 257
+
+/*
+ * A glyph rectangle under the region repeat: one piece for each run of texels that samples
+ * a run of the sheet, placed where those texels lay. shift moves the top edge to the right
+ * by that many sixteenths of a pixel, as a slanted glyph has it, and the pieces are then
+ * drawn as strips.
+ */
+static void region_put(const struct FontDrawCursor *x1_cursor, const struct FontSprite *sprite, int shift) {
+    static int u_starts[FONT_REGION_RUNS], u_sources[FONT_REGION_RUNS], u_steps[FONT_REGION_RUNS];
+    static int v_starts[FONT_REGION_RUNS], v_sources[FONT_REGION_RUNS], v_steps[FONT_REGION_RUNS];
+    const int u_first = sprite->u0 >> 4;
+    const int v_first = sprite->v0 >> 4;
+    const int u_count = ((sprite->u1 + 15) >> 4) - u_first;
+    const int v_count = ((sprite->v1 + 15) >> 4) - v_first;
+    const int width = (int)(sprite->right - sprite->left);
+    const int height = (int)(sprite->bottom - sprite->top);
+    const int u_span = sprite->u1 - sprite->u0;
+    const int v_span = sprite->v1 - sprite->v0;
+    int u_runs;
+    int v_runs;
+    int i;
+    int j;
+
+    if (u_count <= 0 || v_count <= 0 || u_count >= FONT_REGION_RUNS || v_count >= FONT_REGION_RUNS || u_span <= 0 ||
+        v_span <= 0) {
+        return;
+    }
+    u_runs = region_runs(u_first, u_count, fontRegion.u_on, fontRegion.u_mask, fontRegion.u_fix, u_starts, u_sources,
+                         u_steps);
+    v_runs = region_runs(v_first, v_count, fontRegion.v_on, fontRegion.v_mask, fontRegion.v_fix, v_starts, v_sources,
+                         v_steps);
+    for (j = 0; j < v_runs; j++) {
+        const int va = v_starts[j] * 16 > sprite->v0 ? v_starts[j] * 16 : sprite->v0;
+        const int vb = v_starts[j + 1] * 16 < sprite->v1 ? v_starts[j + 1] * 16 : sprite->v1;
+        /* A run that samples one texel samples its middle from edge to edge. */
+        const int ta = v_steps[j] ? va + (v_sources[j] - v_starts[j]) * 16 : v_sources[j] * 16 + 8;
+        const int tb = v_steps[j] ? vb + (v_sources[j] - v_starts[j]) * 16 : ta;
+        const int ya = (va - sprite->v0) * height / v_span;
+        const int yb = (vb - sprite->v0) * height / v_span;
+
+        for (i = 0; i < u_runs; i++) {
+            const int ua = u_starts[i] * 16 > sprite->u0 ? u_starts[i] * 16 : sprite->u0;
+            const int ub = u_starts[i + 1] * 16 < sprite->u1 ? u_starts[i + 1] * 16 : sprite->u1;
+            const int sa = u_steps[i] ? ua + (u_sources[i] - u_starts[i]) * 16 : u_sources[i] * 16 + 8;
+            const int sb = u_steps[i] ? ub + (u_sources[i] - u_starts[i]) * 16 : sa;
+            const int xa = (ua - sprite->u0) * width / u_span;
+            const int xb = (ub - sprite->u0) * width / u_span;
+
+            if (shift == 0) {
+                Zr2dVertex corners[2];
+
+                glyph_corner(x1_cursor, &corners[0], sprite->left + xa, sprite->top + ya, sa, ta,
+                             sprite->depth, sprite->rgba, sprite->sheet_width, sprite->sheet_height);
+                glyph_corner(x1_cursor, &corners[1], sprite->left + xb, sprite->top + yb, sb, tb,
+                             sprite->depth, sprite->rgba, sprite->sheet_width, sprite->sheet_height);
+                zr_2d_sprite(x1_cursor->frame, corners);
+            } else {
+                /* The top edge is moved by shift, the bottom edge not: a row in between by its share. */
+                const int shift_a = shift * (height - ya) / height;
+                const int shift_b = shift * (height - yb) / height;
+                Zr2dVertex strip[4];
+
+                glyph_corner(x1_cursor, &strip[0], sprite->left + xa + shift_a, sprite->top + ya, sa,
+                             ta, sprite->depth, sprite->rgba, sprite->sheet_width, sprite->sheet_height);
+                glyph_corner(x1_cursor, &strip[1], sprite->left + xb + shift_a, sprite->top + ya, sb,
+                             ta, sprite->depth, sprite->rgba, sprite->sheet_width, sprite->sheet_height);
+                glyph_corner(x1_cursor, &strip[2], sprite->left + xa + shift_b, sprite->top + yb, sa,
+                             tb, sprite->depth, sprite->rgba, sprite->sheet_width, sprite->sheet_height);
+                glyph_corner(x1_cursor, &strip[3], sprite->left + xb + shift_b, sprite->top + yb, sb,
+                             tb, sprite->depth, sprite->rgba, sprite->sheet_width, sprite->sheet_height);
+                zr_2d_strip(x1_cursor->frame, strip, 4);
+            }
+        }
+    }
+}
+
 static void sprite_put(const struct FontDrawCursor *x1_cursor, const struct FontSprite *sprite) {
     Zr2dVertex corners[2];
+
+    if (fontRegion.u_on || fontRegion.v_on) {
+        region_put(x1_cursor, sprite, 0);
+        return;
+    }
 
     glyph_corner(x1_cursor, &corners[0], sprite->left, sprite->top, sprite->u0, sprite->v0, sprite->depth, sprite->rgba,
                  sprite->sheet_width, sprite->sheet_height);
@@ -1169,6 +1305,15 @@ static void xglFontFlushSub(int texture_u, int texture_v, int size, int flags) {
          * gets no effect copies. */
         unsigned int shifted_left = left + FS.horizontal_shift * 16;
         Zr2dVertex strip[4];
+
+        if (fontRegion.u_on || fontRegion.v_on) {
+            sprite.left = left;
+            sprite.top = top;
+            sprite.right = left + draw_width;
+            sprite.bottom = top + draw_height;
+            region_put(x1_cursor, &sprite, FS.horizontal_shift * 16);
+            return;
+        }
 
         glyph_corner(x1_cursor, &strip[0], shifted_left, top, sprite.u0, sprite.v0, sprite.depth, sprite.rgba,
                      sprite.sheet_width, sprite.sheet_height);
@@ -1511,28 +1656,39 @@ static void xglFontFlushCore(struct FontDrawCursor *x1_cursor, const unsigned ch
             break;
         case FONT_OP_EFFECT_PACKET: {
             /*
-             * The original made the glyph texture repeat inside a small region: each operand
-             * that is not zero gave the mask of one direction, and bit 0x80 added a random
-             * offset to the region, which made the text of some pages jitter. The render
-             * services have no repeating region, so the glyphs are drawn as they are. The
-             * random numbers are still taken, in the same order, to keep the sequence that
-             * other code draws from. A frame that starts no logic frame prints the page
-             * again and takes none, so that the sequence advances once per logic frame
-             * as it did at the original rate. The original tested the second operand and then used
-             * the first one for the vertical direction as well.
+             * The glyph texture repeats inside a region (REGION_REPEAT of the CLAMP register):
+             * an operand that is not zero turns it on for one direction, with the mask
+             * operand ^ 0x3ff, and bit 0x80 of the operand adds a random offset, the first
+             * operand and a random number, inside the bits the mask clears. The original
+             * tested the second operand for the vertical direction and then took the first
+             * one for its mask and its offset as well. The U.M.N. mail draws its hidden
+             * characters this way. A frame that starts no logic frame prints the text again
+             * and takes no random numbers: it takes the offsets of the last one, so that the
+             * sequence advances once per logic frame as it did at the original rate.
              */
-            static int reported;
+            const int kept = fontRegionKept.count < FONT_REGION_KEPT ? fontRegionKept.count++ : -1;
+            unsigned int u_fix = 0;
+            unsigned int v_fix = 0;
 
             if (x1_StepDrawTick) {
                 if (text[1] && (text[1] & 0x80))
-                    x1_xglSRand();
+                    u_fix = text[1] & x1_xglSRand();
                 if (text[2] && (text[2] & 0x80))
-                    x1_xglSRand();
+                    v_fix = text[1] & x1_xglSRand();
+                if (kept >= 0) {
+                    fontRegionKept.u_fix[kept] = (unsigned short)u_fix;
+                    fontRegionKept.v_fix[kept] = (unsigned short)v_fix;
+                }
+            } else if (kept >= 0) {
+                u_fix = fontRegionKept.u_fix[kept];
+                v_fix = fontRegionKept.v_fix[kept];
             }
-            if ((text[1] || text[2]) && !reported) {
-                reported = 1;
-                zlog_write(font_log(), ZLOG_INFO, "control code 19 asks for a repeating texture region, not drawn");
-            }
+            fontRegion.u_on = text[1] != 0;
+            fontRegion.u_mask = fontRegion.u_on ? (text[1] ^ 0x3ff) : 0;
+            fontRegion.u_fix = (int)u_fix;
+            fontRegion.v_on = text[2] != 0;
+            fontRegion.v_mask = fontRegion.v_on ? (text[1] ^ 0x3ff) : 0;
+            fontRegion.v_fix = (int)v_fix;
             text += 3;
             break;
         }
@@ -2075,6 +2231,7 @@ void x1_xglFontFlush(void) {
     /* Nothing is drawn without a session, for example in a program that only measures text. */
     x1_cursor->frame = x1_frame_session() != 0 ? x1_frame_current() : 0;
     fontClip.enabled = 0;
+    fontRegionKept.count = 0;
     x1_xglFontReloadTexture(x1_cursor, 0x80000001);
 
     /* Draw each bucket's record chain in bucket order. A frame that starts a logic frame keeps
