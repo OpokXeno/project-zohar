@@ -16,39 +16,29 @@ extern float x2_uwamonoSlopeFactorTable[];
 extern unsigned int x2_uwamonoSlopeDirectionTable[];
 extern unsigned char x2_uwamonoProbeTemplate[];
 
-/* One GS vertex: X and Y in 12.4 fixed point, then the attribute word. */
-typedef struct TyaGaugeVertex {
-    unsigned int x;
-    unsigned int y;
-    unsigned int attribute;
-    unsigned int unmodeled_0C;
-} TyaGaugeVertex;
-
-/* DMA/VIF/GIF packet of the two gauge sprites, uploaded as 9 quadwords. */
-typedef struct TyaGaugePacket {
-    unsigned int dma_vif_tag[4];
-    unsigned int vif_gif_setup[4];
-    unsigned int gif_control[4];
-    unsigned int filled_color[4];
-    TyaGaugeVertex filled_vertices[2];
-    unsigned int unfilled_color[4];
-    TyaGaugeVertex unfilled_vertices[2];
-} TyaGaugePacket;
-
+/* The gauge's corners in sixteenths of a pixel: the original's drawing origin (1792, 1824) less 8 and 9
+ * sixteenths, the bias of its 2D draws. */
 #define TYA_GAUGE_COORDINATE_SCALE 0x10
 #define TYA_GAUGE_X_ORIGIN 0x6FF8
 #define TYA_GAUGE_Y_ORIGIN 0x71F7
 
-extern TyaGaugePacket x2_tyaGaugePacket;
-
-/* Draws a horizontal gauge filled to current / maximum of its width. */
+/*
+ * Draws a horizontal gauge filled to current / maximum of its width: two sprites without texture,
+ * the filled part and the rest, each in its colour, at the depth vertex_attribute with the depth
+ * test "greater". The original queued them as one packet for the group the model library plays
+ * after its cameras (key 4), whose test register it set and whose depth write it left as the
+ * library had it: the port writes no depth.
+ */
 void x2_tyaDrawGauge(TyaGaugeArgs *gauge) {
+    X2DrawVertex corners[4];
+    ZrState state;
     int left_x;
     int top_y;
     int right_x;
     int bottom_y;
     int fill_width;
     int fill_x;
+    int i;
 
     left_x = (gauge->x * TYA_GAUGE_COORDINATE_SCALE) + TYA_GAUGE_X_ORIGIN;
     top_y = (gauge->y * TYA_GAUGE_COORDINATE_SCALE) + TYA_GAUGE_Y_ORIGIN;
@@ -63,36 +53,20 @@ void x2_tyaDrawGauge(TyaGaugeArgs *gauge) {
     }
     fill_x = left_x + (fill_width * TYA_GAUGE_COORDINATE_SCALE);
 
-    x2_tyaGaugePacket.filled_color[0] = gauge->filled_color[0];
-    x2_tyaGaugePacket.filled_color[1] = gauge->filled_color[1];
-    x2_tyaGaugePacket.filled_color[2] = gauge->filled_color[2];
-    x2_tyaGaugePacket.filled_color[3] = gauge->filled_color[3];
-    x2_tyaGaugePacket.filled_vertices[0].x = left_x;
-    x2_tyaGaugePacket.filled_vertices[0].y = top_y;
-    x2_tyaGaugePacket.filled_vertices[0].attribute = gauge->vertex_attribute;
-    x2_tyaGaugePacket.filled_vertices[1].x = fill_x;
-    x2_tyaGaugePacket.filled_vertices[1].y = bottom_y;
-    x2_tyaGaugePacket.filled_vertices[1].attribute = gauge->vertex_attribute;
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = X2_DRAW_X(left_x);
+    corners[1].x = X2_DRAW_X(fill_x);
+    corners[2].x = X2_DRAW_X(fill_x);
+    corners[3].x = X2_DRAW_X(right_x);
+    for (i = 0; i < 4; i++) {
+        const unsigned char *color = i < 2 ? gauge->filled_color : gauge->unfilled_color;
 
-    x2_tyaGaugePacket.unfilled_color[0] = gauge->unfilled_color[0];
-    x2_tyaGaugePacket.unfilled_color[1] = gauge->unfilled_color[1];
-    x2_tyaGaugePacket.unfilled_color[2] = gauge->unfilled_color[2];
-    x2_tyaGaugePacket.unfilled_color[3] = gauge->unfilled_color[3];
-    x2_tyaGaugePacket.unfilled_vertices[0].x = fill_x;
-    x2_tyaGaugePacket.unfilled_vertices[0].y = top_y;
-    x2_tyaGaugePacket.unfilled_vertices[0].attribute = gauge->vertex_attribute;
-    x2_tyaGaugePacket.unfilled_vertices[1].x = right_x;
-    x2_tyaGaugePacket.unfilled_vertices[1].y = bottom_y;
-    x2_tyaGaugePacket.unfilled_vertices[1].attribute = gauge->vertex_attribute;
-
-    x2_nmlModelDirectSend(4, &x2_tyaGaugePacket, 9);
+        corners[i].y = X2_DRAW_Y((i & 1) ? bottom_y : top_y);
+        corners[i].z = gauge->vertex_attribute & 0xFFFFFFu;
+        corners[i].rgba = (u32)color[0] | (u32)color[1] << 8 | (u32)color[2] << 16 | (u32)color[3] << 24;
+    }
+    x2_draw_state(&state);
+    x2_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 3);
+    x2_draw_depth_write(&state, 0);
+    x2_nmlModelDirectPrimitives(4, &state, X2_DRAW_SPRITES, corners, 4, 0, 0);
 }
-
-/* .data of this TU after the uwamono tables: address order. */
-TyaGaugePacket x2_tyaGaugePacket = {{0, 0, 0, 0x51000008u},
-                                 {32769, 0x70034000u, 0x551551Eu, 0},
-                                 {0x70000u, 0, 71, 0},
-                                 {128, 192, 128, 128},
-                                 {{0, 0, 0xFFFFFFFFu, 0}, {0, 0, 0xFFFFFFFFu, 0}},
-                                 {64, 64, 64, 128},
-                                 {{0, 0, 0xFFFFFFFFu, 0}, {0, 0, 0xFFFFFFFFu, 0}}};

@@ -2119,27 +2119,6 @@ void *x2_nmlPacketSetAttributeAlloc16N(int count) {
     return x2_nml_frame_alloc((size_t)count * 16 + 16);
 }
 
-/* Packets that callers of the library queued for a place in its passes. Their callers are not
- * ported yet, and what they queued were packets of the original's own form. */
-void x2_xglPacketAddRefOffset(const void *data, int count, int offset) {
-    (void)data;
-    (void)count;
-    (void)offset;
-}
-
-void x2_xglDirectQueueAppendFlushWide(XglDirectQueueSourceEntry *source, int count) {
-    (void)source;
-    (void)count;
-}
-
-void x2_xglDirectQueueSubmitRef(void) {
-}
-
-void x2_xglDirectQueueDefer(int flag, int key) {
-    (void)flag;
-    (void)key;
-}
-
 void x2_nmlPacketGsInit(void) {
 }
 

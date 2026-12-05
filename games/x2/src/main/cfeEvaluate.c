@@ -785,7 +785,8 @@ static void cfe_emit_line(int x0, int y0, int x1, int y1, unsigned int color0, u
     ends[1].y = (y1 + CFE_LINE_SHIFT_Y) << 4;
     ends[1].z = depth;
     ends[1].rgba = color1;
-    x2_draw_primitives(&state, X2_DRAW_LINES, ends, 2, 0, 0);
+    /* Queued for the group the model library plays with the hooks at the end of the frame (key 10). */
+    x2_nmlModelDirectPrimitives(10, &state, X2_DRAW_LINES, ends, 2, 0, 0);
 }
 
 /* Queues a Gouraud-shaded line from (x0, y0) in colour0 to (x1, y1) in colour1 at `depth` (pixels,
@@ -1080,8 +1081,8 @@ static void cfe_emit_movie_quad(const ScreenVector4 screen[4], const AlignedVect
         corners[i].t = q != 0.0f ? stq[i].y / q * scale_t : 0.0f;
         corners[i].fog = 255;
     }
-    zr_2d_set_state(frame, &state);
-    zr_2d_strip(frame, corners, 4);
+    /* Queued for the group the model library plays after its cameras (key 4), after the upload. */
+    x2_nmlModelDirectStrip(4, &state, corners, 4);
 }
 
 /* Draws the movie frame of the entry on its quad: the corners are moved by the entry's translation, rotation

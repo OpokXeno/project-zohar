@@ -9,6 +9,7 @@
 #include "main/pxy_debug_draw.h"
 #include "main/pxy_packet_state.h"
 #include "x2_draw.h"
+#include "main/nml_model_set.h"
 
 extern u8 *x2_pxyGlyphDigits[];
 extern u8 *x2_pxyGlyphUpper[];
@@ -30,9 +31,11 @@ extern u8 x2_pxyGlyphParenClose[];
  * One character of the debug text: line strips through the stroke points of the glyph, each point (glyph[0] * scale +
  * x, glyph[1] * scale + y) in whole pixels, at depth z, in color (red in the low byte), without blending, with the depth
  * test greater or equal and depth written. A 0xFE pair starts a new strip, a 0xFF byte ends the glyph. glyph points at
- * the first stroke byte pair. depthBase is the depth buffer the original named.
+ * the first stroke byte pair. depthBase is the depth buffer the original named. With deferred the strips are queued for
+ * the group the model library plays with the hooks at the end of the frame (key 10), else drawn at once.
  */
-static void pxy_debug_emit_glyph(const u8 *glyph, int x, int y, float scale, u32 color, u32 z, u32 depthBase) {
+static void pxy_debug_emit_glyph(const u8 *glyph, int x, int y, float scale, u32 color, u32 z, u32 depthBase,
+                                 int deferred) {
     X2DrawVertex strip[PXY_DEBUG_GLYPH_POINTS];
     ZrState state;
     int count = 0;
@@ -44,7 +47,11 @@ static void pxy_debug_emit_glyph(const u8 *glyph, int x, int y, float scale, u32
     memset(strip, 0, sizeof(strip));
     for (;; glyph += 2) {
         if (glyph[0] == PXY_DEBUG_STROKE_END || glyph[0] == PXY_DEBUG_STROKE_BREAK) {
-            x2_draw_primitives(&state, X2_DRAW_LINE_STRIP, strip, count, 0, 0);
+            if (deferred) {
+                x2_nmlModelDirectPrimitives(10, &state, X2_DRAW_LINE_STRIP, strip, count, 0, 0);
+            } else {
+                x2_draw_primitives(&state, X2_DRAW_LINE_STRIP, strip, count, 0, 0);
+            }
             count = 0;
             if (glyph[0] == PXY_DEBUG_STROKE_END) {
                 break;
@@ -89,13 +96,7 @@ u8 x2_pxyDebugDrawChar(u8 ch, int x, int y, float scale, u32 color, u32 z, int f
         return advance;
     }
     advance = *glyph++;
-    x2_nmlPacketGsInit();
-    pxy_debug_emit_glyph(glyph, x, y, scale, color, z, sRenderDepthBase);
-    if (flush != 0) {
-        x2_xglDirectQueueSubmitRef();
-    } else {
-        x2_xglDirectQueueDefer(0, 10);
-    }
+    pxy_debug_emit_glyph(glyph, x, y, scale, color, z, sRenderDepthBase, flush == 0);
     return advance;
 }
 

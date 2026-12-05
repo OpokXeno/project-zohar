@@ -1,5 +1,6 @@
 #include "common.h"
 #include "x2_frame.h"
+#include "x2_draw.h"
 #include "shared.h"
 #include "main/nml_model_set.h"
 #include "main/xgl_thread.h"
@@ -3152,11 +3153,7 @@ void x2_pxyPlayEntryGroup(int group) {
         for (i = 0; i < pxyEntryCount; i++) {
             entry = &pxyEntryQueue[i];
             if (entry->group == group) {
-                if (entry->draw != 0) {
-                    entry->draw(entry->data);
-                } else {
-                    x2_xglPacketAddRefOffset(entry->data, entry->value, entry->state);
-                }
+                entry->draw(entry->data);
             }
         }
     }
@@ -3173,13 +3170,7 @@ void x2_pxyPlayEntryGroupFiltered(int group, int filter) {
             entry = &pxyEntryQueue[i];
             if (entry->group == group) {
                 if (entry->flag == filter) {
-                    if (entry->draw != 0) {
-                        entry->draw(entry->data);
-                    } else if ((signed char)entry->row == 1) {
-                        x2_xglDirectQueueAppendFlushWide(entry->data, entry->value);
-                    } else {
-                        x2_xglPacketAddRefOffset(entry->data, entry->value, entry->state);
-                    }
+                    entry->draw(entry->data);
                 }
             }
         }
@@ -3201,60 +3192,88 @@ int x2_nmlModelQueueUsage(int queue, int *limit) {
     }
 }
 
-/* PORT: queues a draw function in the entry queue under key, as a packet is queued: it is called
- * with user when its group is played, so its draws fall where the packet's would have. */
+/*
+ * PORT: the entry queue. The original's callers queued packets of drawing registers under a key
+ * (nmlModelDirectSend), which the flush sent where it played the key's group: (key % 12) >> 1, the
+ * groups 0, 1 and 4 inside the passes of each camera (for the camera given as the entry's flag),
+ * group 3 before the cameras, group 2 after them and group 5 with the hooks at the end of the
+ * frame. Here a caller queues a draw function, which the flush calls at that place with user.
+ */
 void x2_nmlModelDirectDraw(int key, void (*draw)(void *user), void *user) {
     PxyEntry *entry;
 
-    if (pxyFlushDoneFlag != 0 || pxyEntryCount >= 3048) {
+    if (pxyFlushDoneFlag != 0 || pxyEntryCount >= 3048 || draw == 0) {
         return;
     }
     entry = &pxyEntryQueue[pxyEntryCount];
     entry->data = user;
     entry->draw = draw;
-    entry->value = 0;
     entry->flag = 0;
-    entry->state = 0;
     entry->group = (key % 12) >> 1;
     entry->row = key / 12;
     pxyEntryGroupMask |= 1 << entry->group;
     pxyEntryCount += 1;
 }
 
-void x2_nmlModelDirectSend(int key, void *data, int qwc) {
-    x2_nmlModelDirectSendFull(key, data, qwc, 0, 0);
+/* 2D draws queued under a key, kept in the library's frame memory until their group is played. */
+typedef struct PxyDirectDraws {
+    ZrState state;
+    int kind;  /* X2_DRAW_, or -1 for a strip of the render services' vertices */
+    int count; /* vertices */
+    int width, height;
+    X2DrawVertex *vertices;
+    Zr2dVertex *strip;
+} PxyDirectDraws;
+
+static void pxy_direct_draws_play(void *user) {
+    const PxyDirectDraws *draws = user;
+    ZrFrame *frame = x2_frame_current();
+
+    /* The parts of the open scene view come first. */
+    x2_pxyViewClose();
+    if (draws->kind >= 0) {
+        x2_draw_primitives(&draws->state, draws->kind, draws->vertices, draws->count, draws->width, draws->height);
+    } else if (frame != 0) {
+        zr_2d_set_state(frame, &draws->state);
+        zr_2d_strip(frame, draws->strip, (uint32_t)draws->count);
+    }
 }
 
-void x2_nmlModelDirectSendWithState(int key, void *data, int qwc, int offset) {
-    x2_nmlModelDirectSendFull(key, data, qwc, 0, offset);
-}
+void x2_nmlModelDirectPrimitives(int key, const ZrState *state, int kind, const X2DrawVertex *vertices, int count,
+                                 int width, int height) {
+    PxyDirectDraws *draws;
 
-void x2_nmlModelDirectSendFlagged(int key, void *data, int qwc, int flag) {
-    x2_nmlModelDirectSendFull(key, data, qwc, flag, 0);
-}
-
-void x2_nmlModelDirectSendFull(int key, void *data, int qwc, int flag, int state) {
-    PxyEntry *entry;
-
-    if (pxyFlushDoneFlag != 0) {
+    if (count <= 0 || (draws = x2_nml_frame_alloc(sizeof(*draws))) == 0) {
         return;
     }
-    if (pxyEntryCount < 3048) {
-        entry = &pxyEntryQueue[pxyEntryCount];
-        entry->draw = 0;
-        entry->value = qwc;
-        entry->flag = flag;
-        if ((key & 1) == 0) {
-            entry->data = x2_nmlPacketSetAttributeData16N(data, qwc);
-        } else {
-            entry->data = data;
-        }
-        entry->group = (key % 12) >> 1;
-        entry->row = key / 12;
-        entry->state = state;
-        pxyEntryGroupMask |= 1 << entry->group;
-        pxyEntryCount += 1;
+    memset(draws, 0, sizeof(*draws));
+    draws->vertices = x2_nml_frame_copy(vertices, (size_t)count * sizeof(*vertices));
+    if (draws->vertices == 0) {
+        return;
     }
+    draws->state = *state;
+    draws->kind = kind;
+    draws->count = count;
+    draws->width = width;
+    draws->height = height;
+    x2_nmlModelDirectDraw(key, pxy_direct_draws_play, draws);
+}
+
+void x2_nmlModelDirectStrip(int key, const ZrState *state, const Zr2dVertex *vertices, int count) {
+    PxyDirectDraws *draws;
+
+    if (count <= 0 || (draws = x2_nml_frame_alloc(sizeof(*draws))) == 0) {
+        return;
+    }
+    memset(draws, 0, sizeof(*draws));
+    draws->strip = x2_nml_frame_copy(vertices, (size_t)count * sizeof(*vertices));
+    if (draws->strip == 0) {
+        return;
+    }
+    draws->state = *state;
+    draws->kind = -1;
+    draws->count = count;
+    x2_nmlModelDirectDraw(key, pxy_direct_draws_play, draws);
 }
 
 int x2_pxyPartNotInIndexList(PxyPacket *packet, PxyDrawWork *work) {

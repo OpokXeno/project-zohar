@@ -15,12 +15,6 @@ typedef union XglDirectQueueEntry {
     u32 word[4];
 } XglDirectQueueEntry;
 
-/* One source entry of xglDirectQueueAppendFlushWide: the data doubleword and the register address. */
-typedef struct XglDirectQueueSourceEntry {
-    u64 data;
-    u32 address;
-    u8 unmodeled_0c[4];
-} XglDirectQueueSourceEntry;
 
 /* A "txy" texture block: the magic, the set table and the flag word. nmlModelSetTexture walks its bytes from +0x10 up
  * to size; the packet code reads the offsets of the texture sets from +0x10. */
@@ -248,15 +242,14 @@ typedef struct PxyDrawEntry {
 } PxyDrawEntry;
 
 /* One 16-byte record of the pxy entry table pxyEntryQueue. */
+/* An entry of the queue of draws that callers place in the library's passes (x2_nmlModelDirectDraw): the original
+ * kept a packet and its length there, the port the function that draws in its place. */
 typedef struct PxyEntry {
-    void *data;           /* +0x00: the packet data, copied to the attribute buffer when the key is even */
-    unsigned short value; /* +0x04: low half of the second argument */
-    unsigned char group;  /* +0x06: bit index into pxyEntryGroupMask */
-    unsigned char flag;   /* +0x07 */
-    int state;            /* +0x08 */
-    unsigned char row;    /* +0x0C: key / 12 */
-    unsigned char unmodeled_0d[3];
-    void (*draw)(void *user); /* PORT: an entry that draws at once when its group is played, with data as its argument */
+    void *data;              /* the argument of draw */
+    unsigned char group;     /* bit index into pxyEntryGroupMask */
+    unsigned char flag;      /* the camera of an entry of the groups played per camera */
+    unsigned char row;       /* key / 12 */
+    void (*draw)(void *user);
 } PxyEntry;
 
 /* The draw state while the batches are drawn: the entry, part and packet being drawn, which
@@ -327,7 +320,6 @@ int x2_xglRoundUpLog2(int size);
 int x2_xglPsmBufferWidthEven(int size, int psm);
 void x2_nmlPacketGsInit(void);
 void x2_packet_gs_entry64(u64 address, u64 data);
-void x2_xglDirectQueueDefer(int flag, int key);
 void x2_pxyUploadPacketState(int mode, PxyPacket *model);
 void x2_pxyUploadViewMatrices(void);
 void x2_pxyUploadPartState(void);
@@ -372,8 +364,5 @@ void *x2_nmlPacketSetAttributeData16N(void *matrices, int count);
 void *x2_nmlPacketSetAttributeAlloc16N(int count);
 void x2_pxySetAlphaRef(int value);
 void x2_xglPacketInitVuStateArg(int value);
-void x2_xglPacketAddRefOffset(const void *data, int count, int offset);
-void x2_xglDirectQueueAppendFlushWide(XglDirectQueueSourceEntry *source, int count);
-void x2_xglDirectQueueSubmitRef(void);
 
 #endif /* INCLUDE_MAIN_PXY_PACKET_STATE_H */

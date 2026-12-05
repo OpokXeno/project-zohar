@@ -10,6 +10,7 @@
 #include "main/xgl_thread.h"
 #include "engine/zgs_texture_set.h"
 #include "x2_draw.h"
+#include "main/nml_model_set.h"
 #include "x2_frame.h"
 #include "zohar/zlog.h"
 
@@ -979,6 +980,7 @@ void x2_fontObjSettleClose(struct FontObject *object) {
  */
 static void fontObjEmitBox(int x0, int y0, int x1, int y1, unsigned int depth, u32 rgb, unsigned int alpha,
                            int blended) {
+    X2DrawVertex corners[2];
     ZrState state;
 
     x2_draw_state(&state);
@@ -991,8 +993,15 @@ static void fontObjEmitBox(int x0, int y0, int x1, int y1, unsigned int depth, u
         x2_draw_depth_write(&state, 1);
     }
     x2_grScissorApply(&state);
-    x2_draw_fill(&state, x0, y0 - FONT_BOX_RAISE, x1, y1 - FONT_BOX_RAISE, depth & 0xFFFFFF,
-                 (rgb & 0xFFFFFF) | ((blended ? 0x80u : (alpha & 0xFF)) << 24));
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = x0 << 4;
+    corners[0].y = (y0 - FONT_BOX_RAISE) << 4;
+    corners[1].x = x1 << 4;
+    corners[1].y = (y1 - FONT_BOX_RAISE) << 4;
+    corners[0].z = corners[1].z = depth & 0xFFFFFF;
+    corners[0].rgba = corners[1].rgba = (rgb & 0xFFFFFF) | ((blended ? 0x80u : (alpha & 0xFF)) << 24);
+    /* Queued for the group the model library plays after its cameras (key 4). */
+    x2_nmlModelDirectPrimitives(4, &state, X2_DRAW_SPRITES, corners, 2, 0, 0);
 }
 
 /* Draws one box: rgba_bits is 0xAABBGGRR, z_bits the depth. An alpha below 0x80 draws it translucent. */

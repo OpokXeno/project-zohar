@@ -8,6 +8,7 @@
 #include "main/control_entry.h"
 #include "main/gr_screen.h"
 #include "x2_draw.h"
+#include "main/nml_model_set.h"
 #include "x2_picture.h"
 
 /* Offset of the scratch area past the destination in gameOverLoadFile. */
@@ -102,6 +103,7 @@ void x2_DrawImage_0020CAB0(u8 *framebuffer) {
  * with the depth test greater or equal (so only where nothing nearer was drawn) and depth not written. depthBase is
  * the depth buffer the original named. */
 static void game_over_emit_sprite(int depthBase, int x0, int y0, int x1, int y1) {
+    X2DrawVertex corners[2];
     ZrState state;
 
     (void)depthBase;
@@ -109,7 +111,14 @@ static void game_over_emit_sprite(int depthBase, int x0, int y0, int x1, int y1)
     x2_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 2);
     x2_draw_depth_write(&state, 0);
     x2_draw_blend(&state, 0, 1, 2, 1, 0x40);
-    x2_draw_fill(&state, x0, y0 - GAMEOVER_SPRITE_RAISE, x1, y1 - GAMEOVER_SPRITE_RAISE, 0, 0x80008000u);
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = x0 << 4;
+    corners[0].y = (y0 - GAMEOVER_SPRITE_RAISE) << 4;
+    corners[1].x = x1 << 4;
+    corners[1].y = (y1 - GAMEOVER_SPRITE_RAISE) << 4;
+    corners[0].rgba = corners[1].rgba = 0x80008000u;
+    /* Queued for the group the model library plays after its cameras (key 4). */
+    x2_nmlModelDirectPrimitives(4, &state, X2_DRAW_SPRITES, corners, 2, 0, 0);
 }
 
 /* Draws a translucent sprite between the corners (x0, y0) and (x1, y1) in pixels, queued with a deferred submit. */

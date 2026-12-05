@@ -4,6 +4,7 @@
 #include "shared.h"
 #include "main/pxy_packet_state.h"
 #include "main/xgl_light.h"
+#include "x2_draw.h"
 
 /* Functions of src/main/nml_model_set.c that other files call. */
 
@@ -31,14 +32,16 @@ void x2_nmlModelSetStencilAlpha(long long value);
 int x2_pxyGlowPendingGet(void);
 void x2_nmlModelSetDrawMatrix(Matrix4 matrix);
 void x2_nmlModelSetStencil(int enabled);
-void x2_nmlModelDirectSend(int key, void *data, int qwc);
-void x2_nmlModelDirectSendFlagged(int key, void *data, int qwc, int flag);
-void x2_nmlModelDirectSendFull(int key, void *data, int qwc, int flag, int state);
-/* The port's: queues a draw function where x2_nmlModelDirectSend would queue a packet of the same key (its group
- * (key % 12) >> 1, played for camera 0 as an unflagged packet is). The flush calls draw(user) at the place it sent the
- * packet, so the draw lands in the frame between the model draws as the packet did. user must stay valid until then:
- * memory of x2_nml_frame_alloc. */
+/* The port's: queues a draw function where the original's nmlModelDirectSend queued a packet of the same key (its
+ * group (key % 12) >> 1, played for camera 0 as an unflagged packet is). The flush calls draw(user) at the place it
+ * sent the packet, so the draw lands in the frame between the model draws as the packet did. user must stay valid
+ * until then: memory of x2_nml_frame_alloc. Nothing is queued once the flush of the frame is done. */
 void x2_nmlModelDirectDraw(int key, void (*draw)(void *user), void *user);
+/* The same for 2D draws: x2_draw_primitives with the state and vertices given (copied), or a strip of the render
+ * services' vertices (zr_2d_strip), drawn when the group of key is played. */
+void x2_nmlModelDirectPrimitives(int key, const ZrState *state, int kind, const X2DrawVertex *vertices, int count,
+                                 int width, int height);
+void x2_nmlModelDirectStrip(int key, const ZrState *state, const Zr2dVertex *vertices, int count);
 /* PORT, for the debug detectors: entries in use of a queue of the library and its limit. */
 int x2_nmlModelQueueUsage(int queue, int *limit);
 void x2_pxySetDefaultLight(XglLightSet *light);
