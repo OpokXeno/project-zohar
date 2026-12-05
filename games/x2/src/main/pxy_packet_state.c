@@ -27,11 +27,12 @@
  * The passes into the work page, the water's reflection picture (draw mode 1) and the glowing parts (draw mode 2), draw
  * into the page of the effects (x2_pxyWorkPassOpen).
  *
- * Not drawn yet, and recorded as such in the port's notes: the part styles 5 and 6 (the flattened shadow of draw
- * mode 3, the screen-sampled parts), the other screen passes made of sprites, the embossed routines
+ * Not drawn yet, and recorded as such in the port's notes: the part style 6 (the screen-sampled parts, header flag
+ * 0x400, which no model file of the game has) with its copy of the picture, the embossed routines
  * of the lit programs' kinds 9 and 12 and of the vertex colour program's kind 4, and its kind 13 (no
- * model of the game has them), and the break-up program. Over 357 places, four battles and the tour
- * of the menus none of them drew a part.
+ * model of the game has them), and the break-up program (renderStatus 0x8000, drawn by the lit
+ * program without its pieces). Over 357 places, four battles and the tour of the menus none of
+ * them drew a part.
  */
 #include "common.h"
 #include "main/xgl_thread.h"
