@@ -278,16 +278,52 @@ static int defocus_source(ZrFrame *frame, int type) {
 /* ---- The layer types ---- */
 
 /*
+ * The copy of a type 1 layer spread over the step it is moved or widened by, for a picture of more
+ * pixels than the original's (x1_frame_soft_copies): copies pieces, piece k moved and widened the
+ * part k / copies of the way. They all read the picture as it was before the layer. Each is mixed
+ * in with its fixed alpha, as (Cs - Cd) * FIX + Cd, the same mix as the alpha of the colour gives
+ * the one copy, and its vertices keep the layer's colour, so the target receives the colour's alpha
+ * as it does from the one copy.
+ */
+static void defocus_soft_copy(DefocusLayer *layer, ZrFrame *frame, int copies, int right, int bottom, u32 color) {
+    const int slot = defocus_source(frame, DEFOCUS_SOURCE_TARGET);
+    const int alpha = (int)(color >> 24);
+    int piece;
+
+    if (slot < 0) {
+        return;
+    }
+    for (piece = 1; piece <= copies; piece++) {
+        const float part = (float)piece / (float)copies;
+        ZrState state;
+
+        defocus_state(&state, ZR_BLEND_FIXED, x1_frame_soft_copy_alpha(alpha, copies, piece));
+        defocus_texture(&state, slot, 0, 1);
+        zr_2d_set_state(frame, &state);
+        defocus_sprite(frame, DEFOCUS_SCREEN_X_BIAS + (int)lroundf((float)(layer->parameters[4] << 4) * part),
+                       DEFOCUS_SCREEN_Y_BIAS + (int)lroundf((float)(layer->parameters[5] << 4) * part), 0, 0,
+                       DEFOCUS_SCREEN_X_END + (int)lroundf((float)(right << 4) * part),
+                       DEFOCUS_SCREEN_Y_END + (int)lroundf((float)(bottom << 4) * part), DEFOCUS_SCREEN_WIDTH_FIXED,
+                       DEFOCUS_SCREEN_HEIGHT_FIXED, layer->parameters[2], color);
+    }
+}
+
+/*
  * Draws picture source parameters[0] over the layer rect (parameters[4..7] widen the screen
  * rectangle), parameters[1] times, with the colour parameters[3] and at depth parameters[2].
  * Blended as (Cs - Cd) * As + Cd with the alpha of the colour, filtered linearly. Each pass
  * over source 0 reads the picture the pass before left.
+ *
+ * One pass over source 0 that moves or widens the rectangle, with an alpha of at most 1.0, is the
+ * soft copy of the picture that the defocus presets build their blur from. At a picture of more
+ * pixels it is spread over its step (defocus_soft_copy).
  */
 static void DefocusMainType01(DefocusLayer *layer, ZrFrame *frame) {
     ZrState state;
     int right;
     int bottom;
     int slot;
+    int copies;
     u32 repeat = 0;
     u32 color;
 
@@ -297,6 +333,13 @@ static void DefocusMainType01(DefocusLayer *layer, ZrFrame *frame) {
     right = layer->parameters[4] + layer->parameters[6];
     bottom = layer->parameters[5] + layer->parameters[7];
     color = (u32)layer->parameters[3];
+    copies = x1_frame_soft_copies();
+    if (copies > 1 && layer->parameters[0] == DEFOCUS_SOURCE_TARGET && layer->parameters[1] == 1 &&
+        (color >> 24) != 0 && (color >> 24) <= 0x80 &&
+        (layer->parameters[4] != 0 || layer->parameters[5] != 0 || right != 0 || bottom != 0)) {
+        defocus_soft_copy(layer, frame, copies, right, bottom, color);
+        return;
+    }
     do {
         repeat++;
         slot = defocus_source(frame, layer->parameters[0]);

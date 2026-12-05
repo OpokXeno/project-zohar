@@ -2754,6 +2754,10 @@ int zr_frame_picture_edge(const ZrFrame *f) {
     return f ? f->edge : 0;
 }
 
+int zr_frame_chosen_height(const ZrFrame *f) {
+    return f ? f->base_height : ZR_GAME_HEIGHT;
+}
+
 int zr_resolution_choose(int width, int height, int rect_width, int rect_height, int max_side, int out[2]) {
     int w = ZR_GAME_WIDTH, h = ZR_GAME_HEIGHT;
     if (width == ZR_RESOLUTION_WINDOW) {

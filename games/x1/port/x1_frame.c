@@ -104,6 +104,29 @@ int x1_frame_picture_extend(void) {
     return (x1_frame_picture_width() - ZR_GAME_WIDTH) / 2;
 }
 
+int x1_frame_soft_copies(void) {
+    const int copies = (zr_frame_chosen_height(frame_if_drawing()) + ZR_GAME_HEIGHT / 2) / ZR_GAME_HEIGHT;
+
+    if (copies < 1) {
+        return 1;
+    }
+    return copies > X1_FRAME_SOFT_COPIES_MAX ? X1_FRAME_SOFT_COPIES_MAX : copies;
+}
+
+int x1_frame_soft_copy_alpha(int alpha, int copies, int piece) {
+    int rest;
+
+    alpha = alpha < 0 ? 0 : alpha > 0x80 ? 0x80 : alpha;
+    copies = copies < 1 ? 1 : copies;
+    piece = piece < 1 ? 1 : piece > copies ? copies : piece;
+    /* Piece k of n mixed in with the alpha a = s / (1 - (n - k) s), where s = alpha / n is its share:
+     * the pieces drawn after it leave the product of their 1 - a of it, which is 1 - (n - k) s, so
+     * it keeps s. In levels of 0x80 that is 0x80 alpha / (0x80 n - (n - k) alpha), rounded. The
+     * divisor is at least 0x80. */
+    rest = 0x80 * copies - (copies - piece) * alpha;
+    return (2 * 0x80 * alpha + rest) / (2 * rest);
+}
+
 void x1_frame_anchor_set(int anchor) {
     current_anchor = applied_anchor = anchor;
     zr_frame_set_anchor(frame_if_drawing(), anchor);
