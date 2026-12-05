@@ -366,6 +366,24 @@ typedef struct ZrProjectionParams {
     float uv_window[4]; /* offset and scale of u, then of v */
 } ZrProjectionParams;
 
+/* The texture coordinates of a part that samples a copy of the picture (the screen-sampled parts
+ * of the model library of Episode II, ZrDrawItem.screen_sample). The coordinates of a vertex do not
+ * come from the twin but from a point near it on the screen. With p the position after the shape
+ * blend and the joints, n its normal (after the normalisation the block asks for, 0 without
+ * normals), c the camera of the item's lights (the origin without lights), d = p - c and
+ * r = 1 / |d|, the point is
+ *   e = ((n h) r + d r) + p,   h = ((c - p) . (n * -0.5)), summed as ((x + y) + z)
+ * one unit further from the camera along the line of sight and half the normal's share of that
+ * unit along the normal. e goes through the clip matrix, is divided by its own w and taken to the
+ * drawing coordinates (X, Y) with the view's screen scale and offset, and
+ *   u = X * uv_window[1] + uv_window[0], v = Y * uv_window[3] + uv_window[2]
+ * normalised over the item's state texture (a capture of the picture, ZR_ITEM_STATE_TEXTURE). The
+ * coordinates are interpolated with the perspective of the vertex itself. The clip test, the
+ * divide, the screen position and the fog are those of every family. */
+typedef struct ZrScreenSampleParams {
+    float uv_window[4]; /* offset and scale of u, then of v, over the drawing coordinates */
+} ZrScreenSampleParams;
+
 typedef struct ZrFogParams {
     float color[4]; /* red, green, blue as 0 to 255. Lane w: the one fog value of a skinned model */
     float params[4];
@@ -531,6 +549,9 @@ typedef struct ZrDrawItem {
      * vertex stage on the processor and lit per vertex, and the shape of its pieces has no motion of
      * the frame before. Read during zr_scene_draw only. */
     const ZrBreakUp *break_up;
+    /* The coordinates of a copy of the picture (ZrScreenSampleParams) in place of the twin's, or
+     * null. Not in the PROREAL family, whose coordinates come from its projector. */
+    const ZrScreenSampleParams *screen_sample;
 } ZrDrawItem;
 
 /* The lights of a light set as the caller keeps them in the world, before it brings them into

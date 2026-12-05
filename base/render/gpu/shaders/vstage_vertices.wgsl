@@ -115,6 +115,7 @@ const FLAG_PIXEL_LIGHT: u32 = 0x4000000u;
 const FLAG_ALPHA_FADE: u32 = 0x8000000u;
 const FLAG_PLANE_DROP: u32 = 0x10000000u;
 const FLAG_FACING_DROP: u32 = 0x20000000u;
+const FLAG_SCREEN_SAMPLE: u32 = 0x40000000u;
 // The color programs.
 const PROGRAM_LIGHT: u32 = 0u;
 const PROGRAM_HIGHLIGHT: u32 = 1u;
@@ -643,16 +644,41 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     let vx = drawn.x;
     let vy = drawn.y;
     let vz = x_depth(sz);
-    // s and t: the projected texture (x and y in the projector's space fitted into the window) or
-    // the coordinates with the UV scroll through the map.
+    // s and t: the projected texture (x and y in the projector's space fitted into the window), the
+    // copy of the picture (the place on the screen of a point near the vertex, ZrScreenSampleParams,
+    // fitted into the window) or the coordinates with the UV scroll through the map.
     let projected = (flags & FLAG_PROJECTOR) != 0u;
+    let screen_sampled = (flags & FLAG_SCREEN_SAMPLE) != 0u;
     let st = vec2<u32>(p.w, t);
+    var sampled = vec2<u32>(ZERO, ZERO);
+    if (screen_sampled) {
+        let LC = L + L_CAMERA;
+        let half = 0xbf000000u; // -0.5
+        let h = x_add(x_add(x_mul(x_sub(P[LC], p.x), x_mul(n.x, half)), x_mul(x_sub(P[LC + 1u], p.y), x_mul(n.y, half))),
+                      x_mul(x_sub(P[LC + 2u], p.z), x_mul(n.z, half)));
+        let d = vec3<u32>(x_sub(p.x, P[LC]), x_sub(p.y, P[LC + 1u]), x_sub(p.z, P[LC + 2u]));
+        let square = x_add(x_add(x_mul(d.x, d.x), x_mul(d.y, d.y)), x_mul(d.z, d.z));
+        let r = select(ZERO, x_div(ONE, x_sqrt(square)), x_gt(square, ZERO));
+        var e: vec3<u32>;
+        for (var k = 0u; k < 3u; k = k + 1u) {
+            e[k] = x_add(x_add(x_mul(x_mul(n[k], h), r), x_mul(d[k], r)), p[k]);
+        }
+        let ew = row(item + I_CLIP, 3u, e.x, e.y, e.z);
+        let eq = select(ZERO, x_div(ONE, ew), x_gt(x_abs(ew), ZERO));
+        for (var k = 0u; k < 2u; k = k + 1u) {
+            sampled[k] = x_add(x_mul(x_mul(row(item + I_CLIP, k, e.x, e.y, e.z), eq), P[view + k]), P[view + 3u + k]);
+        }
+    }
     var mapped: vec2<u32>;
     for (var r = 0u; r < 2u; r = r + 1u) {
         var value: u32;
         var scale: u32;
         var offset: u32;
-        if (projected) {
+        if (screen_sampled) {
+            value = sampled[r];
+            scale = P[X + X_PROJECTION_WINDOW + 2u * r + 1u];
+            offset = P[X + X_PROJECTION_WINDOW + 2u * r];
+        } else if (projected) {
             value = row(X + X_PROJECTOR, r, p.x, p.y, p.z);
             scale = P[X + X_PROJECTION_WINDOW + 2u * r + 1u];
             offset = P[X + X_PROJECTION_WINDOW + 2u * r];

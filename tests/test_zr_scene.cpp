@@ -2377,6 +2377,66 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(near(200, 150, 48, 0, 0, 5));
         ZTEST_CHECK(background(98, 150));
         ZTEST_CHECK(background(302, 150));
+
+        /* The same quad with the coordinates of a copy of the picture (ZrScreenSampleParams),
+         * without normals and without lights, so the camera is the origin: each corner p gives
+         * e = p + p / |p|, and u is e's column on the screen through the window. The quad keeps
+         * its place, the coordinates are interpolated with the corners' own w. */
+        ZrScreenSampleParams sample = {};
+        sample.uv_window[0] = -(1792.0f + 90.0f) / 240.0f;
+        sample.uv_window[1] = 1.0f / 240.0f;
+        sample.uv_window[2] = 0.5f;
+        sample.uv_window[3] = 0.0f;
+        f = begin_frame();
+        zr_scene_begin_view(f, &perspective);
+        zr_draw_item_default(&item, model, set, kBlockPerspective);
+        item.screen_sample = &sample;
+        zr_scene_draw(f, &item, 1);
+        zr_scene_end_view(f);
+        zr_frame_submit(f);
+        read();
+        struct Corner {
+            double x, y, q, u;
+        } corner[4];
+        const double cx[4] = {1, 1, 4, 4}, cy[4] = {(100 - 224) / 256.0, (200 - 224) / 256.0,
+                                                    (100 - 224) / 256.0 * 4, (200 - 224) / 256.0 * 4};
+        for (int k = 0; k < 4; k++) {
+            const double length = std::sqrt(cx[k] * cx[k] + cy[k] * cy[k]);
+            const double ex = cx[k] + cx[k] / length;
+            const double column = (a * ex + b) / ex * 256 + 2048;
+            corner[k].x = (a * cx[k] + b) / cx[k] * 256 + 2048 - 1792;
+            corner[k].y = cy[k] / cx[k] * 256 + 2048 - 1824;
+            corner[k].q = 1 / cx[k];
+            corner[k].u = column / 240.0 + sample.uv_window[0];
+        }
+        /* The corner A at w = 1 samples column 226 of the screen, not 100. */
+        ZTEST_CHECK(std::fabs(corner[0].u * 240 + 90 - 226.3) < 0.2);
+        /* u at a pixel's centre: the strip's triangles ABC and BCD, u * q and q affine on the
+         * screen. */
+        auto sampled_u = [&](double x, double y) {
+            const int tri[2][3] = {{0, 1, 2}, {1, 2, 3}};
+            for (const auto &t : tri) {
+                const Corner &p0 = corner[t[0]], &p1 = corner[t[1]], &p2 = corner[t[2]];
+                const double area = (p1.x - p0.x) * (p2.y - p0.y) - (p2.x - p0.x) * (p1.y - p0.y);
+                const double l1 = ((x - p0.x) * (p2.y - p0.y) - (p2.x - p0.x) * (y - p0.y)) / area;
+                const double l2 = ((p1.x - p0.x) * (y - p0.y) - (x - p0.x) * (p1.y - p0.y)) / area;
+                const double l0 = 1 - l1 - l2;
+                if (l0 < 0 || l1 < 0 || l2 < 0)
+                    continue;
+                return (l0 * p0.u * p0.q + l1 * p1.u * p1.q + l2 * p2.u * p2.q) / (l0 * p0.q + l1 * p1.q + l2 * p2.q);
+            }
+            return -1.0;
+        };
+        int sampled_checks = 0;
+        for (int x : {110, 150, 200, 250, 290})
+            for (int y : {110, 150, 190}) {
+                const double u = sampled_u(x + 0.5, y + 0.5);
+                if (u < 0)
+                    continue;
+                ZTEST_CHECK(near(x, y, std::floor(u * 64) * 4, 0, 0, 5));
+                sampled_checks++;
+            }
+        ZTEST_CHECK_EQ(sampled_checks, 15);
     }
 
     /* ---- A texture window, the UV scroll and a material change inside a block ---- */

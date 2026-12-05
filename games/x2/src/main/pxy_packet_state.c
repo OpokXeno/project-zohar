@@ -27,8 +27,10 @@
  * The passes into the work page, the water's reflection picture (draw mode 1) and the glowing parts (draw mode 2), draw
  * into the page of the effects (x2_pxyWorkPassOpen).
  *
- * Not drawn yet, and recorded as such in the port's notes: the part style 6 (the screen-sampled parts, header flag
- * 0x400, which no model file of the game has) with its copy of the picture, the embossed routines
+ * The parts of style 6 (a model with header flag 0x400) read a capture of the picture at the place
+ * of a point near each vertex (screen_sampled_part). No model file of the game has the flag.
+ *
+ * Not drawn yet, and recorded as such in the port's notes: the embossed routines
  * of the lit programs' kinds 9 and 12 and of the vertex colour program's kind 4, and its kind 13 (no
  * model of the game has them). Over 357 places, four battles and the tour of the menus none of them
  * drew a part.
@@ -151,6 +153,10 @@ static struct {
      * has flag 4 and kept for the models after it until the next such model (pxyUploadPacketState):
      * the parts of a model drawn in its parent's batch read the parent's. Null before the first. */
     const float *tracks;
+    /* The copy of the picture the screen-sampled parts (part style 6) read, taken before the parts
+     * of their batch (x2_pxyUploadScreenSampleParams), or -1, and the frame it was taken in. */
+    int screen_slot;
+    unsigned int screen_serial;
 } draw;
 
 /* The fog colour register: the original set it from the model with the upload of a texture set,
@@ -1935,6 +1941,81 @@ static void flat_shadow_part(PxyPacket *packet, PxyPart *part, const PxyPassValu
     zr_scene_draw(frame, &item, 1);
 }
 
+/* The state of a run of a screen-sampled part: the registers x2_pxyUploadScreenSampleParams sent
+ * (the test of depth greater or equal without the alpha test, no depth write, the copy of the
+ * picture as the texture with its alpha, modulated, filtered and repeated), on the blend and fog of
+ * the material. An untextured material drew without a texture. */
+static void screen_sampled_state(ZrState *state, int textured) {
+    x2_draw_test_word(state, 0x50000u);
+    x2_draw_depth_write(state, 0);
+    memset(&state->texture, 0, sizeof(state->texture));
+    if (!textured)
+        return;
+    state->texture.kind = ZR_TEXTURE_CAPTURE;
+    state->texture.slot = (uint8_t)draw.screen_slot;
+    state->texture_function = ZR_TFX_MODULATE;
+    state->texture_alpha = 1;
+    state->filter_linear = 1;
+    state->clamp_u = state->clamp_v = 0;
+}
+
+/*
+ * Part style 6, a part of a model with header flag 0x400 (pxyDrawScreenSampledParts), drawn by the
+ * lit programs' routine of the style whatever the material's kind: every vertex in 128 grey with
+ * alpha 128, textured with the copy of the picture at the place on the screen of a point near the
+ * vertex. That point is the vertex moved one unit away from the camera along the line of sight and
+ * by half its normal's share of that unit along the normal (not normalised), so the part shows the
+ * picture behind it bent by its shape (ZrScreenSampleParams). The original's coordinates covered the
+ * picture's window over the drawing coordinates, its width and its height, wrapped: here the capture,
+ * which holds the whole picture, wide or not, over its width and its 448 lines. The original
+ * interpolated the coordinates with the depth of the moved point, here with the vertex's own.
+ */
+static int screen_sampled_part(ZrDrawItem *item, ZrModel *model) {
+    ZrScreenSampleParams sample;
+    ZrState *states;
+    float width = (float)x2_frame_picture_width();
+    float origin_x = 2048.0f - (float)(x2_sRender.reso.frame_width / 2);
+    float origin_y = 2048.0f - (float)(x2_sRender.reso.frame_height / 2);
+    uint32_t i;
+    int k;
+
+    if (!(width > 0.0f))
+        return 0;
+    sample.uv_window[1] = zgs_console_div(1.0f, width);
+    sample.uv_window[0] = -origin_x * sample.uv_window[1];
+    sample.uv_window[3] = 1.0f / (float)ZR_GAME_HEIGHT;
+    sample.uv_window[2] = -origin_y * sample.uv_window[3];
+    item->screen_sample = x2_nml_frame_copy(&sample, sizeof(sample));
+    if (item->screen_sample == 0)
+        return 0;
+    item->flags |= ZR_ITEM_STATE_TEXTURE | ZR_ITEM_FLAT_COLOR;
+    item->flat_color = 0x80808080u;
+    screen_sampled_state(&item->state, 1);
+    if (item->material_states != 0) {
+        states = x2_nml_frame_alloc((size_t)item->material_count * sizeof(ZrState));
+        if (states == 0)
+            return 0;
+        for (i = 0; i < item->material_count; i++) {
+            ZrModelMaterialInfo material;
+
+            memset(&material, 0, sizeof(material));
+            zr_model_material(model, i, &material);
+            states[i] = item->material_states[i];
+            screen_sampled_state(&states[i], material.textured != 0);
+        }
+        item->material_states = states;
+    }
+    /* No routine of a material kind, no second strip, no light and no colour but the 128 grey. */
+    item->material_programs = 0;
+    item->material_lights = 0;
+    item->material_multiply = 0;
+    item->alpha_fade = 0;
+    for (k = 0; k < 4; k++)
+        item->multiply_color[k] = 1.0f;
+    item->transparency = 1.0f;
+    return 1;
+}
+
 void x2_pxyDrawPartData(void) {
     PxyPacket *packet = CURRENT_PXY;
     PxyPart *part = CURRENT_PART;
@@ -1980,8 +2061,13 @@ void x2_pxyDrawPartData(void) {
         return;
     }
     /* Style 2, the depth of the parts of an alpha group before their colour (pxyDrawZwriteParts),
-     * goes on below. */
-    if (x2_pxyPartStyle != 0 && x2_pxyPartStyle != 2)
+     * and style 6, the parts that read a copy of the picture (pxyDrawScreenSampledParts), go on
+     * below. */
+    if (x2_pxyPartStyle != 0 && x2_pxyPartStyle != 2 && x2_pxyPartStyle != 6)
+        return;
+    /* The vertex colour program had no routine for style 6: it drew nothing. */
+    if (x2_pxyPartStyle == 6 && (x2_xglPacketMode == 1 || casters_on || draw.screen_slot < 0 ||
+                                 draw.screen_serial != x2_nml_frame_serial() + 1u))
         return;
     if (pass->target != x2_sRender.display_buffer_base &&
         !(work_pass && pass->target == x2_sRender.vram.work_buffer_base))
@@ -2137,6 +2223,8 @@ void x2_pxyDrawPartData(void) {
         item.flat_color = 0x808080u | alpha << 24;
         item.role = ZR_ROLE_DEPTH_PREPASS;
     }
+    if (x2_pxyPartStyle == 6 && !screen_sampled_part(&item, model))
+        return;
     if (casters_on) {
         ZrCullBlock cull;
         Vector4 centre;
@@ -2437,7 +2525,20 @@ void x2_nmlPacketMakeCircleTexture(PxyPacket *model) {
     }
 }
 
+/*
+ * Before the screen-sampled parts of a batch (x2_pxyDrawScreenSampledParts): the original copied the
+ * picture as it stood, reduced to 256 by 256, into its texture page, and sent the window of that
+ * copy over the drawing coordinates with the texture, wrap, test and depth registers of the parts.
+ * Here the parts read a capture of the picture as it stands: the scene's parts before them are drawn
+ * first. The capture keeps the picture's resolution where the original's copy was reduced.
+ */
 void x2_pxyUploadScreenSampleParams(void) {
+    draw.screen_slot = -1;
+    if (x2_frame_session() == 0 || x2_frame_current() == 0)
+        return;
+    view_close();
+    draw.screen_slot = x2_gsPageTexture(X2_GS_PAGE_FRAME);
+    draw.screen_serial = x2_nml_frame_serial() + 1u;
 }
 
 void x2_pxySetBlackFogFlag(int flag) {

@@ -148,7 +148,10 @@ enum {
     kFlagPixelLight = 1u << 26,      /* lit per pixel: the surface's color before light is the vertex color */
     kFlagAlphaFade = 1u << 27,       /* the fade of the alpha by a plane (ZrDrawItem.alpha_fade): kExtFade */
     kFlagPlaneDrop = 1u << 28,       /* vertices beyond two planes are dropped (ZrDrawItem.plane_drop): kExtPlanes */
-    kFlagFacingDrop = 1u << 29       /* vertices turned away are dropped (ZrDrawItem.facing_drop): kExtFacing */
+    kFlagFacingDrop = 1u << 29,      /* vertices turned away are dropped (ZrDrawItem.facing_drop): kExtFacing */
+    /* s and t from the place on the screen of a point near the vertex (ZrDrawItem.screen_sample): the
+     * window in kExtProjectionWindow, the camera that of the item's light record */
+    kFlagScreenSample = 1u << 30
 };
 /* Words of an item's extension. */
 enum {

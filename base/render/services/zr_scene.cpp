@@ -1154,6 +1154,10 @@ struct StageInput {
     const float *projector;
     float projection_window[4];
     bool hard_step; /* the step instead of the light, see ZrProjectionParams */
+    /* The coordinates of a copy of the picture (ZrScreenSampleParams): the window over the drawing
+     * coordinates, offset and scale of u, then of v. */
+    bool screen_sample;
+    float screen_window[4];
     /* The block's space to the world (ZrDrawItem.world_matrix): rows 0 to 3 without lane w, and
      * the matrix of its normals (surface_matrices). */
     float world[12];
@@ -1372,6 +1376,29 @@ void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint
             float py = ((pm[1] * p[0] + pm[5] * p[1]) + pm[9] * p[2]) + pm[13];
             v.s = px * in.projection_window[1] + in.projection_window[0];
             v.t = py * in.projection_window[3] + in.projection_window[2];
+        } else if (in.screen_sample) {
+            /* A copy of the picture: the place on the screen of a point near the vertex, one unit
+             * further along the line of sight and moved along the normal (ZrScreenSampleParams). */
+            static const float kNoNormal[3] = {0.0f, 0.0f, 0.0f}, kOrigin[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            const float *n = in.normals ? in.normals + i * 3ull : kNoNormal;
+            const float *c = in.lights ? in.lights->camera : kOrigin;
+            float d[3], e[3];
+            const float h = ((c[0] - p[0]) * (n[0] * -0.5f) + (c[1] - p[1]) * (n[1] * -0.5f)) +
+                            (c[2] - p[2]) * (n[2] * -0.5f);
+            for (int k = 0; k < 3; k++)
+                d[k] = p[k] - c[k];
+            const float square = (d[0] * d[0] + d[1] * d[1]) + d[2] * d[2];
+            const float r = square > 0.0f ? 1.0f / std::sqrt(square) : 0.0f;
+            for (int k = 0; k < 3; k++)
+                e[k] = ((n[k] * h) * r + d[k] * r) + p[k];
+            const float ex = ((m[0] * e[0] + m[4] * e[1]) + m[8] * e[2]) + m[12];
+            const float ey = ((m[1] * e[0] + m[5] * e[1]) + m[9] * e[2]) + m[13];
+            const float ew = ((m[3] * e[0] + m[7] * e[1]) + m[11] * e[2]) + m[15];
+            const float eq = ew != 0.0f ? 1.0f / ew : 0.0f;
+            const float ux = ex * eq * view.screen_scale[0] + view.screen_offset[0];
+            const float uy = ey * eq * view.screen_scale[1] + view.screen_offset[1];
+            v.s = ux * in.screen_window[1] + in.screen_window[0];
+            v.t = uy * in.screen_window[3] + in.screen_window[2];
         } else {
             float s = p[3] + in.uv_scroll[0];
             float t = in.tex_t[i] + in.uv_scroll[1];
@@ -2433,7 +2460,8 @@ uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view
                     (in.no_clip_test ? kFlagNoClipTest : 0u) | (in.alpha_limit != 128.0f ? kFlagAlpha110 : 0u) |
                     (in.hard_step ? kFlagHardStep : 0u) | (in.projector ? kFlagProjector : 0u) |
                     (in.pixel_light ? kFlagPixelLight : 0u) | (in.alpha_fade ? kFlagAlphaFade : 0u) |
-                    (in.plane_drop ? kFlagPlaneDrop : 0u) | (in.facing_drop ? kFlagFacingDrop : 0u);
+                    (in.plane_drop ? kFlagPlaneDrop : 0u) | (in.facing_drop ? kFlagFacingDrop : 0u) |
+                    (in.screen_sample ? kFlagScreenSample : 0u);
     card_put(w + kItemWorld, in.world, 12);
     card_put(w + kItemNormalMatrix, in.normal_matrix, 9);
     w[kItemKey] = static_cast<uint32_t>(in.key);
@@ -2448,7 +2476,7 @@ uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view
     w[kItemFlatColor] = in.flat_color;
     w[kItemExtra] = kNone;
     if (!ci.skinned && !ci.blend && ci.program == kProgramLight && !in.projector && !in.alpha_fade && !in.plane_drop &&
-        !in.facing_drop)
+        !in.facing_drop && !in.screen_sample)
         return index;
 
     /* The extension: the joint matrices, the shape weight, the reflection, the projector. */
@@ -2487,6 +2515,9 @@ uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view
     if (in.projector) {
         card_put(x + kExtProjector, in.projector, 16);
         card_put(x + kExtProjectionWindow, in.projection_window, 4);
+    } else if (in.screen_sample) {
+        /* The window of a copy of the picture takes the projector's place. */
+        card_put(x + kExtProjectionWindow, in.screen_window, 4);
     }
     if (in.alpha_fade)
         card_put(x + kExtFade, in.alpha_fade, 7);
@@ -3665,7 +3696,7 @@ template <typename Sink> void prepare_inputs(const Scene &scene, const ZrDrawIte
                              (item.highlight ? 32u : 0u) | (item.alpha_fade ? 64u : 0u) |
                              (item.plane_drop ? 128u : 0u) | (item.facing_drop ? 256u : 0u) |
                              (item.material_states ? 512u : 0u) | (item.material_multiply ? 1024u : 0u) |
-                             (item.material_programs ? 2048u : 0u);
+                             (item.material_programs ? 2048u : 0u) | (item.screen_sample ? 4096u : 0u);
     w.value(present);
     w.state(item.state);
     w.value(scene.lighting);
@@ -4497,6 +4528,9 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             std::memcpy(projector, item.projection->matrix, sizeof(projector));
         in.projector = projector;
         std::memcpy(in.projection_window, item.projection->uv_window, sizeof(in.projection_window));
+    } else if (item.screen_sample) {
+        in.screen_sample = true;
+        std::memcpy(in.screen_window, item.screen_sample->uv_window, sizeof(in.screen_window));
     }
 
     /* The stage on the card: every family with every program, the shape blend and the joints, for
@@ -5764,14 +5798,15 @@ struct TestNumbers {
  * the projector with the hard step on joints and normals and on the table's normals; in TEX_ENV
  * the silhouette without the clip test and its flat color; in DROP the flat color with the
  * joints; in the six-light program the routines by material: the highlight, the highlight strip
- * with the fade factor and the environment strip; and the drop by two planes. Vertices fall inside
+ * with the fade factor and the environment strip; the drop by two planes; and the coordinates of
+ * a copy of the picture on joints with normals. Vertices fall inside
  * and outside the clip volume. In the stage's float mode, with the render thread idle. */
 bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
     using namespace zr_vstage;
     std::fenv_t saved;
     std::fegetenv(&saved);
     zrt_float_mode_enter();
-    const uint32_t kRuns = 31;
+    const uint32_t kRuns = 32;
     uint32_t run_start[kRuns], run_count[kRuns];
     uint32_t vertices_total = 0;
     for (uint32_t r = 0; r < kRuns; r++) {
@@ -6279,6 +6314,18 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
             in.plane_drop = planes;
             std::memcpy(in.world, world, sizeof(world));
             with_byte_colors();
+            break;
+        case 31:
+            /* A copy of the picture: the coordinates from the screen place of a point near the
+             * vertex, on joints with normals and their normalisation, with a flat color. */
+            in.family = ZR_FAMILY_ENV;
+            with_normals();
+            with_joints(2);
+            in.normalize = true;
+            in.screen_sample = true;
+            std::memcpy(in.screen_window, projection_window, sizeof(projection_window));
+            in.flat = true;
+            in.flat_color = 0x80808080u;
             break;
         default: {
             /* The drop shadow: one flat color from lane w of the ambient color. */
