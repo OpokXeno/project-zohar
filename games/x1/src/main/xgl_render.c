@@ -635,7 +635,8 @@ static void xglRenderGlobalFade(void) {
  *     u 0 to 512 and v 1 to 449 in texels
  *   - TEXFLUSH: the texture cache flush has no counterpart
  * The picture is copied into the work capture slot first (the original read the buffer it
- * drew into, which the port's targets cannot do).
+ * drew into, which the port's targets cannot do). A picture wider than the original's is
+ * covered from edge to edge, and in a picture of more pixels the copy is spread over the line.
  */
 #define RENDER_INTERP_WIDTH 512
 #define RENDER_INTERP_HEIGHT 448
@@ -645,7 +646,10 @@ static void xglRenderGlobalFade(void) {
 static void xglRenderScanLineInterpolate(void) {
     ZrFrame *frame;
     ZrState state;
+    ZrState piece_state;
     ZrFxRect rect;
+    int copies;
+    int piece;
 
     frame = x1_frame_current();
     if (frame == 0) {
@@ -662,6 +666,11 @@ static void xglRenderScanLineInterpolate(void) {
     state.filter_linear = 1;
     state.clamp_u = 1;
     state.clamp_v = 1;
+    /* The capture holds the whole of a picture wider than the original's, and the rectangle covers
+     * it from edge to edge, so that every column reads its own column (ZR_ANCHOR_COVER). Placed by
+     * the frame's anchor, the rectangle stayed on the original's 512 units in the middle, which
+     * then received the whole wide picture: a narrowed second picture over the first. */
+    state.anchor = ZR_ANCHOR_COVER;
     /* Corners with four fraction bits: x from -0.5 to 511.5, y from -0.5625 to 447.4375. */
     rect.x0 = -8;
     rect.y0 = -9;
@@ -675,7 +684,28 @@ static void xglRenderScanLineInterpolate(void) {
     rect.z = 0;
     /* The picture drawn over itself, interface included. */
     zr_frame_layer_begin(frame, ZR_LAYER_POST);
-    zr_fx_draw_capture_rects(frame, X1_FRAME_CAPTURE_SCREEN_WORK, &state, &rect, 1);
+    copies = x1_frame_soft_copies();
+    if (copies <= 1) {
+        zr_fx_draw_capture_rects(frame, X1_FRAME_CAPTURE_SCREEN_WORK, &state, &rect, 1);
+    } else {
+        /* In a picture of more pixels the copy one line higher is spread over that line
+         * (x1_frame_soft_copies): piece k reads the picture the part k / copies of a line lower.
+         * The pieces before the last mix in their colour alone. The last one is the original's
+         * copy and also writes the alpha and the mask, as the one copy does. */
+        for (piece = 1; piece <= copies; piece++) {
+            const float part = (float)piece / (float)copies;
+
+            piece_state = state;
+            piece_state.fixed_alpha = x1_frame_soft_copy_alpha(RENDER_INTERP_FIX, copies, piece);
+            if (piece < copies) {
+                piece_state.color_mask = ZR_WRITE_RGB;
+                piece_state.mask_write = ZR_MASK_KEEP;
+            }
+            rect.v0 = part / RENDER_INTERP_HEIGHT;
+            rect.v1 = (RENDER_INTERP_HEIGHT + part) / RENDER_INTERP_HEIGHT;
+            zr_fx_draw_capture_rects(frame, X1_FRAME_CAPTURE_SCREEN_WORK, &piece_state, &rect, 1);
+        }
+    }
     zr_frame_layer_end(frame);
 }
 

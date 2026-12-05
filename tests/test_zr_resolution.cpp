@@ -6,7 +6,9 @@
  * one texel per pixel has no seam and shows no texel of its atlas neighbours, a copy of the
  * picture drawn one picture pixel aside lands that many target pixels aside, a line keeps one
  * picture pixel of width, the game's read-back keeps picture units and the debug views and pick
- * follow the size. The backend comes from the second argument: default or vulkan. */
+ * follow the size. A capture of a 21:9 picture drawn back over the original's rectangle with
+ * ZR_ANCHOR_COVER covers it column for column. The backend comes from the second argument:
+ * default or vulkan. */
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "zohar/zr_views.h"
@@ -243,6 +245,76 @@ static void draw_offset_copy() {
     zr_frame_submit(f);
 }
 
+/* The first and the last lit column of a row between x0 and x1, or -1 for none. */
+static void lit_run(const Picture &p, int y, int x0, int x1, int *first, int *last) {
+    *first = *last = -1;
+    for (int x = x0; x < x1; x++) {
+        if (p.lit(x, y)) {
+            if (*first < 0)
+                *first = x;
+            *last = x;
+        }
+    }
+}
+
+/* A capture of a 21:9 picture drawn back over the original's rectangle from -0.5 to 511.5 with
+ * ZR_ANCHOR_COVER, as the scan line interpolation of Episode I draws it: the rectangle covers the
+ * whole wide picture, so a stripe beyond the original's picture on each side lands on its own
+ * columns again (with the frame's anchor in the middle it landed narrowed into the middle 512
+ * units). lines is 0 for the original size. */
+static void check_wide_copy(int lines) {
+    ZrPresentOptions present = {
+        ZR_SCALE_FIT, ZR_PRESENT_LINEAR, ZR_VSYNC_OFF, ZR_ASPECT_4_3, ZR_LINE_BLEND_GAME, 0, 0, 0, 0};
+    present.picture_width = zr_picture_width_for(64, 27);
+    zr_context_set_present(ctx, &present);
+    int w = 0, h = 0;
+    if (lines > 0)
+        zr_resolution_for_lines(lines, &w, &h);
+    zr_context_set_resolution(ctx, w, h);
+    const uint32_t white = rgba(255, 255, 255, 128);
+    /* Stripes from -150 to -50 and from 600 to 680 of the original picture's units. */
+    ZrFrame *f = begin_black();
+    sprite(f, -150 * 16, 0, -50 * 16, ZR_GAME_HEIGHT * 16, white);
+    sprite(f, 600 * 16, 0, 680 * 16, ZR_GAME_HEIGHT * 16, white);
+    zr_frame_submit(f);
+    const Picture before = read_frame();
+    f = begin_black();
+    sprite(f, -150 * 16, 0, -50 * 16, ZR_GAME_HEIGHT * 16, white);
+    sprite(f, 600 * 16, 0, 680 * 16, ZR_GAME_HEIGHT * 16, white);
+    zr_target_capture(f, 1);
+    zr_clear(f, 1, 1, rgba(0, 0, 0, 0));
+    ZrState state;
+    zr_state_default(&state);
+    state.texture_function = ZR_TFX_DECAL;
+    state.texture_alpha = 0;
+    state.anchor = ZR_ANCHOR_COVER;
+    ZrFxRect rect = {-8, 0, ZR_GAME_WIDTH * 16 - 8, ZR_GAME_HEIGHT * 16, 0, 0, 1, 1, rgba(128, 128, 128, 128), 0};
+    zr_fx_draw_capture_rects(f, 1, &state, &rect, 1);
+    zr_frame_submit(f);
+    const Picture after = read_frame();
+    ZTEST_CHECK(after.width == before.width && after.height == before.height);
+    ZTEST_CHECK(before.width > before.height * ZR_GAME_WIDTH / ZR_GAME_HEIGHT);
+    std::printf("21:9 copy at %d x %d\n", after.width, after.height);
+    /* Half a unit of the rectangle's place and one pixel of rounding. */
+    const int slack = after.width / present.picture_width + 1;
+    const int row = after.height / 2;
+    for (int side = 0; side < 2; side++) {
+        const int x0 = side == 0 ? 0 : after.width / 2, x1 = side == 0 ? after.width / 2 : after.width;
+        int first_before, last_before, first_after, last_after;
+        lit_run(before, row, x0, x1, &first_before, &last_before);
+        lit_run(after, row, x0, x1, &first_after, &last_after);
+        if (std::abs(first_after - first_before) > slack || std::abs(last_after - last_before) > slack)
+            std::fprintf(stderr, "  stripe %d: columns %d to %d, copied to %d to %d\n", side, first_before, last_before,
+                         first_after, last_after);
+        ZTEST_CHECK(first_before >= 0 && first_after >= 0);
+        ZTEST_CHECK(std::abs(first_after - first_before) <= slack);
+        ZTEST_CHECK(std::abs(last_after - last_before) <= slack);
+    }
+    present.picture_width = 0;
+    zr_context_set_present(ctx, &present);
+    zr_context_set_resolution(ctx, ZR_RESOLUTION_ORIGINAL, ZR_RESOLUTION_ORIGINAL);
+}
+
 /* The checks of one size: lines is 0 for the original. */
 static void check_size(int lines, ZrImage *image, ZrImage *frame_sheet) {
     int want_w = ZR_GAME_WIDTH, want_h = ZR_GAME_HEIGHT;
@@ -389,6 +461,8 @@ static bool run_backend(const std::string &backend) {
     const int sizes[] = {0, 240, 480, 720, 1080, 1440, 2160};
     for (int lines : sizes)
         check_size(lines, image, frame_sheet);
+    check_wide_copy(0);
+    check_wide_copy(1080);
     /* Sizes that are not of the list: a window of odd proportions with the picture stretched. */
     ZrPresentOptions present = {ZR_SCALE_STRETCH, ZR_PRESENT_LINEAR, ZR_VSYNC_OFF, ZR_ASPECT_4_3, ZR_LINE_BLEND_GAME, 0, 0, 0, 0};
     zr_context_set_present(ctx, &present);

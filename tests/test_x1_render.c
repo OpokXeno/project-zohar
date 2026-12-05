@@ -1,6 +1,8 @@
 /* The game's frame control on the render services: the render thread's step finishes the
  * frame that the control thread drew into, with the clears, the late layers and the global
- * fade in the original order, and paces the game on the frame clock. */
+ * fade in the original order, and paces the game on the frame clock. The scan line
+ * interpolation of mode 2 is checked at the original size, across a wider picture and in a
+ * picture of more lines. */
 #include "shared.h"
 #include "main/xgl_render.h"
 #include "main/xgl_thread.h"
@@ -9,6 +11,8 @@
 #include "zohar/zp.h"
 #include "zohar/zr.h"
 #include "zohar/zrt.h"
+
+#include <stdlib.h>
 
 #undef printf
 
@@ -39,6 +43,32 @@ static int near(int x, int y, int r, int g, int b) {
     int ok = abs(p[0] - r) <= 2 && abs(p[1] - g) <= 2 && abs(p[2] - b) <= 2;
     if (!ok)
         fprintf(stderr, "  pixel (%d,%d) is %d %d %d, expected %d %d %d\n", x, y, p[0], p[1], p[2], r, g, b);
+    return ok;
+}
+
+/* The game target read whole at its own size, for pictures wider or larger than the original's. */
+static unsigned char *whole;
+static int whole_width, whole_height;
+
+static void read_whole(void) {
+    free(whole);
+    whole = 0;
+    whole_width = whole_height = 0;
+    CHECK(zr_target_size(context, ZR_SOURCE_FRAME, 0, &whole_width, &whole_height) == 0);
+    whole = malloc((size_t)whole_width * (size_t)whole_height * 4);
+    CHECK(whole != 0);
+    CHECK(zr_target_read_from(context, ZR_SOURCE_FRAME, 0, 0, 0, whole_width, whole_height, whole) == 0);
+}
+
+/* The red of a pixel of the whole target. */
+static int whole_red(int x, int y) {
+    return whole[((size_t)y * (size_t)whole_width + (size_t)x) * 4];
+}
+
+static int whole_near(int x, int y, int red) {
+    int ok = abs(whole_red(x, y) - red) <= 2;
+    if (!ok)
+        fprintf(stderr, "  target pixel (%d,%d) is %d, expected %d\n", x, y, whole_red(x, y), red);
     return ok;
 }
 
@@ -204,10 +234,79 @@ void x1_ControlEntry(void *argument) {
     CHECK(near(100, 150, 255, 255, 255));
     CHECK(near(199, 150, 255, 255, 255));
     CHECK(near(200, 150, 0, 0, 0));
+
+    /* ---- Mode 2 in a picture wider than the original's (21:9): every column is mixed with its own
+     * column one line lower, out at the sides as in the middle, and no narrowed copy of the picture
+     * lands in the middle. A block lies beyond the original's picture on each side. ---- */
+    {
+        ZrPresentOptions present;
+        const int extend = (zr_picture_width_for(64, 27) - ZR_GAME_WIDTH) / 2;
+        int side;
+
+        memset(&present, 0, sizeof(present));
+        present.scale_mode = ZR_SCALE_FIT;
+        present.vsync = ZR_VSYNC_OFF;
+        present.picture_width = zr_picture_width_for(64, 27);
+        zr_context_set_present(context, &present);
+        for (i = 0; i < 3; i++) {
+            sprite(-150, 100, -50, 200, 0x80FFFFFFu);
+            sprite(560, 100, 700, 200, 0x80FFFFFFu);
+            x1_xglSleep();
+        }
+        read_whole();
+        CHECK(whole_width == ZR_GAME_WIDTH + 2 * extend && whole_height == ZR_GAME_HEIGHT);
+        for (side = 0; side < 2; side++) {
+            const int x = extend + (side == 0 ? -100 : 630);
+
+            CHECK(whole_near(x, 97, 0));
+            CHECK(whole_near(x, 98, 8));
+            CHECK(whole_near(x, 99, 128));
+            CHECK(whole_near(x, 150, 255));
+            CHECK(whole_near(x, 198, 247));
+            CHECK(whole_near(x, 199, 128));
+            CHECK(whole_near(x, 200, 0));
+        }
+        /* Where the blocks would land narrowed into the original's 512 units. */
+        CHECK(whole_near(extend + 256 - (100 + 256) * ZR_GAME_WIDTH / whole_width, 150, 0));
+        CHECK(whole_near(extend + 256 + (630 - 256) * ZR_GAME_WIDTH / whole_width, 150, 0));
+        present.picture_width = 0;
+        zr_context_set_present(context, &present);
+    }
+
+    /* ---- Mode 2 in a picture of four times the original's lines: the copy one line higher is
+     * spread over the four rows of that line. Above a block's top edge the rows climb to the half
+     * mix in steps, where one sharp copy four rows higher gives it to them at once. ---- */
+    {
+        int width = 0, height = 0, x, top, y, rise = 0;
+
+        zr_resolution_for_lines(ZR_GAME_HEIGHT * 4, &width, &height);
+        zr_context_set_resolution(context, width, height);
+        for (i = 0; i < 3; i++) {
+            sprite(100, 100, 200, 200, 0x80FFFFFFu);
+            x1_xglSleep();
+        }
+        read_whole();
+        CHECK(whole_width == width && whole_height == height);
+        x = whole_width * 150 / ZR_GAME_WIDTH;
+        top = 100 * 4;
+        CHECK(whole_near(x, top - 12, 0));
+        CHECK(abs(whole_red(x, top - 1) - 128) <= 8);
+        CHECK(whole_near(x, top + 50, 255));
+        for (y = top - 11; y < top; y++) {
+            if (whole_red(x, y) - whole_red(x, y - 1) > rise)
+                rise = whole_red(x, y) - whole_red(x, y - 1);
+        }
+        printf("mode 2 at four times the lines: largest rise between rows above the block %d\n", rise);
+        CHECK(rise <= 48);
+        zr_context_set_resolution(context, ZR_RESOLUTION_ORIGINAL, ZR_RESOLUTION_ORIGINAL);
+    }
+
     x1_ScanLineInterpolate = 0;
     x1_xglSleep();
     read_target();
     CHECK(near(150, 99, 0, 0, 0));
+    free(whole);
+    whole = 0;
 
     /* ---- Pacing: no late frame on the deterministic clock ---- */
     CHECK(x1_sRender.frame_count == 0);
