@@ -8,7 +8,9 @@
  *     their triangles, the triggers and the entrances at least one each, the characters one
  *     per character in use
  *   - the exits read from the scene scripts: cf0260's event 0 leads to ev1031, cf0230's floor
- *     areas 0 and 1 lead to cf0241 or cf0240 (the story decides which)
+ *     areas 0 and 1 lead to cf0241 or cf0240 (the story decides which), cf0411's (MC_VOK12B)
+ *     areas 0 and 2 to cf0381 and cf0380 (their jumps carry the flag that keeps the music,
+ *     which is not part of the scene number)
  *   - every layer is unavailable outside a field place
  * Exit code 77 when the user's pack is absent. */
 #include "main/Undulate.h"
@@ -170,6 +172,15 @@ int main(void) {
     printf("cf0230 area 1 -> %s\n", text);
     CHECK(strcmp(text, "cf0241:6 / cf0240:6") == 0);
     CHECK(x1_debug_world_exit_text(0, 2, text, sizeof(text)) == 0);
+
+    field(files, "MC_VOK12B", 411, stats);
+    CHECK(x1_debug_world_exit_text(0, 0, text, sizeof(text)) == 1);
+    printf("cf0411 area 0 -> %s\n", text);
+    CHECK(strcmp(text, "cf0381:2") == 0);
+    CHECK(x1_debug_world_exit_text(0, 2, text, sizeof(text)) == 1);
+    printf("cf0411 area 2 -> %s\n", text);
+    CHECK(strcmp(text, "cf0380:3") == 0);
+    field(files, "MC_VOK23", 230, stats);
 
     /* The other ground layers and the placement points of MC_VOK23: walls of the ground of other
      * characters, enemy territories, footstep materials, floor lights and effect points. */

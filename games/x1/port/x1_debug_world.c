@@ -554,8 +554,14 @@ static int load_of(const ZbcInstruction *in) {
     return -1;
 }
 
+/* The flags of a jumpCF destination above the scene number (runtime.c's RUNTIME_JUMP_FLAGS_MASK:
+ * 0x10000 keeps the music sequences playing). */
+#define JUMP_FLAGS_MASK 0xF0000
+
 static void add_destination(CaseExits *exits, int event, int scene, int entrance) {
     int i;
+    if (!event)
+        scene &= ~JUMP_FLAGS_MASK;
     for (i = 0; i < exits->count; i++) {
         if (exits->to[i].event == event && exits->to[i].scene == scene && exits->to[i].entrance == entrance)
             return;
