@@ -82,9 +82,10 @@
 #define CGP_MAT_FG_TEXTURE CGP_FILE("game\\mat_fg.xtx")
 #define CGP_CARD_INFO_TEXTURE CGP_FILE("CardInfo0.bin")
 
-/* Models of the information panel and the phase guide. The turn digits are the layouts o0.lex .. o9.lex,
- * which the original read 0x400 bytes apart. */
-#define CGP_TURN_DIGIT_MODEL(n) CGP_FILE(CGPTurnDigitLex[n])
+/* Models of the information panel and the phase guide. The turn digits are the small layouts from o0.lex
+ * on, which the original read 0x400 bytes apart and took by their index. A tens digit from 10 on (turn 100
+ * and later) takes the layouts read after o9.lex, s0.lex first, as the original did. */
+#define CGP_TURN_DIGIT_MODEL(n) x1_CardSmallLex(CARD_SMALL_LEX_O + (n))
 #define CGP_PHASE_LAMP_MODEL CGP_FILE("title\\window7.lex")  /* lit marker drawn over each entry of CPIPhaseMdlLst */
 #define CGP_TURN_PLATE_MODEL CGP_FILE("title\\window8.lex")  /* turn counter plate, lit with turnColor */
 #define CGP_TURN_NUMBER_MODEL CGP_FILE("game\\tern.lex")     /* turn counter number frame, 0.05 in front of the plate */
@@ -739,9 +740,7 @@ static const char *const CPISMdlLst[14] = {"game\\dlow.lex", "game\\move.lex", "
 
 static const char *const CPIPhaseMdlLst[14] = {"game\\phase1.lex", "game\\phase2.lex", "game\\phase4.lex", "game\\phase3.lex", "game\\phase5.lex", "game\\phase6.lex", "game\\phase7.lex", "game\\phase1.lex", "game\\phase2.lex", "game\\phase4.lex", "game\\phase3.lex", "game\\phase5.lex", "game\\phase6.lex", "game\\phase7.lex"};
 
-/* The digit layouts: o0..o9 the turn counter, L0..L9 and R0..R9 the two sets of the rising numbers. */
-static const char *const CGPTurnDigitLex[10] = {"o0.lex", "o1.lex", "o2.lex", "o3.lex", "o4.lex",
-                                                "o5.lex", "o6.lex", "o7.lex", "o8.lex", "o9.lex"};
+/* The digit layouts L0..L9 and R0..R9: the two sets of the rising numbers. */
 static const char *const CGPDigitLexL[10] = {"L0.lex", "L1.lex", "L2.lex", "L3.lex", "L4.lex",
                                              "L5.lex", "L6.lex", "L7.lex", "L8.lex", "L9.lex"};
 static const char *const CGPDigitLexR[10] = {"R0.lex", "R1.lex", "R2.lex", "R3.lex", "R4.lex",
@@ -1456,8 +1455,7 @@ void x1_CardPlayDispInfo(CardGameWork *workAddress) {
     CGPEntryCard(CGP_TURN_NUMBER_MODEL);
 
     tens = (work->command.turn + 1) / 10;
-    /* From turn 100 on the original took the layouts read after o9.lex for the tens; the port draws no tens digit then. */
-    if (tens != 0 && tens < 10) {
+    if (tens != 0) {
         model = CGP_TURN_DIGIT_MODEL(tens);
         pos[0] = 0.213f;
         pos[1] = -0.003f;
