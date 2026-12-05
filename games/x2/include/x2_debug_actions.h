@@ -50,6 +50,15 @@ int x2_debug_flags_copy_kept(void);
  * when no travel has left a place yet. */
 int x2_debug_travel_origin(int *place, int *entry);
 
+/* The maps of the game's map table (model\map) whose model is on the discs, as the choices of x2.map. */
+int x2_debug_map_choices(ZdbgChoice *out, int max);
+/* The script native mapChange: the map resource id that x2.map asked for, once, in place of id, the place's first
+ * map; id itself when none is asked for. */
+int x2_debug_map_swap(int id);
+/* The entry row the player starts at when the entry key is not on the map x2.map loaded: 0 once after that load
+ * when the map has entries, else -1. */
+int x2_debug_map_entry_fallback(void);
+
 /* A zstr key of why the field takes no request now, or null when it does. */
 const char *x2_debug_gate_wait_reason(void);
 

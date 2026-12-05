@@ -60,6 +60,7 @@
 #include "main/res_get_path.h"
 #include "x2_autosave.h"
 #include "x2_boot.h"
+#include "x2_debug_actions.h"
 
 extern unsigned char x2_mapSceneScriptBuffer[];
 extern unsigned char x2_elvActiveMask;
@@ -665,6 +666,9 @@ void x2_Game(void) {
                         CURRENT_ACTOR->direction.y = 0.0f;
                 } else {
                     found = x2_uwamonoFindEntry(x2_gameWork.entryKey);
+                    /* PORT: a map that x2.map loaded into the place has its own entries: without the key, the first. */
+                    if (found == -1)
+                        found = x2_debug_map_entry_fallback();
                     if (found != -1) {
                         x2_uwamonoRecords[x2_uwamonoCurrentIndex].positionCoords[0] = CURRENT_ACTOR->position.x =
                             x2_uwamonoEntries[found].x;

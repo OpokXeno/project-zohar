@@ -91,6 +91,35 @@ static void draw_travel(void *user) {
     } else {
         zdbg_text_colored(0xff909090u, "%s", text("x2.debug.travel.back_none"));
     }
+
+    /* A map alone, loaded into the place that runs (x2.map): the maps no place loads are seen only so. */
+    {
+        static ZdbgChoice maps[362];
+        static int sMapNumber = 1, sMapEntry = -1;
+        int i, name = -1;
+
+        zdbg_separator();
+        zdbg_text_wrapped("%s", text("x2.debug.travel.map_intro"));
+        count = x2_debug_map_choices(maps, (int)(sizeof(maps) / sizeof(maps[0])));
+        if (count > 0 && sMapNumber == 1)
+            sMapNumber = maps[0].value;
+        zdbg_combo(text("x2.debug.travel.map"), maps, count, &sMapNumber);
+        zdbg_tooltip(text("x2.debug.travel.map.help"));
+        zdbg_input_int(text("x2.debug.travel.map_entry"), &sMapEntry);
+        zdbg_tooltip(text("x2.debug.travel.map_entry.help"));
+        if (sMapEntry < -1)
+            sMapEntry = -1;
+        for (i = 0; i < count; i++) {
+            if (maps[i].value == sMapNumber)
+                name = i;
+        }
+        if (name >= 0) {
+            snprintf(line, sizeof(line), "x2.map map=%s entry=%d", maps[name].name, sMapEntry);
+            if (zdbg_button(text("x2.debug.travel.map_go")))
+                request("%s", line);
+            zdbg_tooltip(line);
+        }
+    }
 }
 
 /* ---- Collision ---- */

@@ -42,7 +42,7 @@ Panels for testers (group Test):
 | Panel | What it shows |
 | --- | --- |
 | `x2.where` | The mode of the game, the place, the next place, the entry key, the control word, whether the player is in control, the party with the members' names, the battle state, the play time, the money and, under Details, the disc, the frame, the waiting file requests and the threads |
-| `x2.travel` | The places of the game (every place that has a place script in the data) as a list, the entry key, Travel, and the way back to the place the last travel left |
+| `x2.travel` | The places of the game (every place that has a place script in the data) as a list, the entry key, Travel, and the way back to the place the last travel left. Below, a map of the game's map table, an entry key and Load the map (`x2.map`) |
 | `x2.tester` | The tester actions as buttons: flags, event flags, the money, recovery and the debug text |
 | `x2.party` | The members of the party with their level, HP and EP as the battle slot table keeps them |
 
@@ -51,6 +51,7 @@ The tester actions change the game. Each runs at the field gate, one point in th
 | Action | Parameters | What it does |
 | --- | --- | --- |
 | `x2.travel` | map 1 to 9999 (1010), entry -2 to 32767 (-1) | Writes the next place and the entry key, as a script's jump does, and the field loop leaves for the place. A map number that has no place script in the data (`cf\scNNNN.sb`) is refused with a result that says so, since the script machine would have no image to start for it. The Travel panel lists the places that exist |
+| `x2.map` | map: a name of the game's map table whose model is on the discs, entry -1 to 32767 (-1) | The original debug menu's map change: the place that runs loads again, and the first map its script asks for (the native `mapChange`, `games/x2/src/main/runtime.c`) is the chosen one. The player starts at the entry key on that map, or at its first entry for -1 or a key the map does not have (`x2_debug_map_entry_fallback`, called by `game_data.c`). It is the only way to see the maps no place uses (E2_KML10, E2_MOM16, E2_EVE27). E2_EVS02 and E2_EVS03 do not draw yet: the game asks for a model key the render pack does not hold |
 | `x2.flag` | offset 0 to 2047, count 1 to 31, value | Writes count bits of the script flag area from a bit offset, as the script call `setFlag` does. A range outside the area is refused |
 | `x2.event_flag` | index 0 to 511, value -128 to 127 | Writes one of the 512 event flags of the game work |
 | `x2.money` | amount 0 to 10000000 | Sets the party's money |

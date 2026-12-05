@@ -37,6 +37,7 @@
 #include "main/se_bank_load.h"
 #include "main/vibration.h"
 #include "x2_text.h"
+#include "x2_debug_actions.h"
 
 /* A bit of gameWork.control; game_camera.h cannot be included here, its record types clash with this file's. */
 #define CONTROL_SCRIPTED 0x8000 /* include/main/game_data.h */
@@ -748,6 +749,9 @@ int x2_runtimeMapChange(SbThread *call) {
         return 0;
     }
     id = x2_vmArgGet(call, 1);
+    /* PORT: the debug action x2.map gives the map the place loads in place of its first one, as the original debug
+     * menu's map change did, to see the maps no place loads. */
+    id = x2_debug_map_swap(id);
     x2_mapResourceSwitch(id, 1);
     return 1;
 }

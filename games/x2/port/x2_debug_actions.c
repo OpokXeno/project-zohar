@@ -31,11 +31,13 @@
 #include "main/xenoActor.h"
 #include "main/xgl_flags.h"
 #include "main/xgl_render.h"
+#include "main/undulate.h"
 #include "main/ytachi_test.h"
 #include "ov01/calc.h"
 #include "ov01/unit_cmd.h"
 
 #include "x2_files.h"
+#include "zohar/zfs.h"
 #include "zohar/zdbg_content.h"
 #include "zohar/zlog.h"
 #include "zohar/zstr.h"
@@ -154,6 +156,83 @@ int x2_debug_place_choices(ZdbgChoice *out, int max) {
     return sPlaceCount;
 }
 
+/* ---- Maps alone ---- */
+
+/* The game's table of map models: entry 0 is the folder, then one name per map number. */
+extern char *x2_xglCdMapModelNames[362];
+u8 *x2_resParseFileGroup(u8 *text, int kind, int *out);
+#define MAP_TABLE_SIZE 362
+/* The entry key x2.map asks for when it wants the map's first entry: no map has it. */
+#define MAP_FIRST_ENTRY 0x7fff
+static ZdbgChoice sMapChoices[MAP_TABLE_SIZE];
+static int sMapCount, sMapDiscs = -1;
+static const char *sMapSwap;
+static int sMapFallback;
+
+static int map_on_disc(const char *name) {
+    char path[64];
+    ZfsFile *file;
+
+    /* The model (.pxy): a set with only its script image (.bin), as E2_EVE63 to E2_EVE85, draws nothing. */
+    snprintf(path, sizeof(path), "model\\map\\%s.pxy", name);
+    file = zfs_open(x2_files_system(), path);
+    if (file == 0)
+        return 0;
+    zfs_close(file);
+    return 1;
+}
+
+int x2_debug_map_choices(ZdbgChoice *out, int max) {
+    int discs = x2_files_discs(), i;
+
+    if (x2_files_system() == 0)
+        return 0;
+    if (sMapDiscs != discs) {
+        sMapDiscs = discs;
+        sMapCount = 0;
+        for (i = 1; i < MAP_TABLE_SIZE && x2_xglCdMapModelNames[i] != 0; i++) {
+            if (!map_on_disc(x2_xglCdMapModelNames[i]))
+                continue;
+            sMapChoices[sMapCount].value = i;
+            sMapChoices[sMapCount].name = x2_xglCdMapModelNames[i];
+            sMapChoices[sMapCount].label = 0;
+            sMapCount++;
+        }
+    }
+    for (i = 0; i < sMapCount && i < max; i++)
+        out[i] = sMapChoices[i];
+    return sMapCount;
+}
+
+static int map_choices(void *user, ZdbgChoice *out, int max) {
+    (void)user;
+    return x2_debug_map_choices(out, max);
+}
+
+int x2_debug_map_swap(int id) {
+    const char *name = sMapSwap;
+    int swapped = id;
+
+    if (name == 0)
+        return id;
+    sMapSwap = 0;
+    sMapFallback = 1;
+    /* The resource id of a map is its group's base and its number in the table, as the resource lists name it. */
+    x2_resParseFileGroup((u8 *)name, 0x20000, &swapped);
+    zlog_write(zlog_channel("x2.debug"), ZLOG_INFO, "place %04d loads the map %s (resource 0x%x) in place of 0x%x",
+               x2_gameWork.mapId, name, (unsigned)swapped, (unsigned)id);
+    return swapped;
+}
+
+int x2_debug_map_entry_fallback(void) {
+    int fallback = sMapFallback;
+
+    sMapFallback = 0;
+    if (!fallback || x2_uwamonoEntryCountPtr == 0 || x2_uwamonoEntryCountPtr->recordCount == 0)
+        return -1;
+    return 0;
+}
+
 /* ---- The actions ---- */
 
 static int run_travel(void *user, const int *values, const char *const *texts, char *result, size_t size) {
@@ -175,10 +254,33 @@ static int run_travel(void *user, const int *values, const char *const *texts, c
     }
     x2_gameWork.nextMap = values[0];
     x2_gameWork.entryKey = values[1];
+    sMapSwap = 0;
     sGateTaken = 1;
     number_text(place, sizeof(place), values[0]);
     number_text(entry, sizeof(entry), values[1]);
     result_text(result, size, "x2.debug.travel.done", args, 2);
+    return Z_OK;
+}
+
+/* The original debug menu's map change, in Episode II's terms: the place that runs loads again, with the chosen
+ * map in place of its first one (x2_resCmdMap), and the player at the map's entry. */
+static int run_map(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    char place[16];
+    const char *args[2];
+    (void)user;
+    (void)texts;
+
+    if (values[0] < 1 || values[0] >= MAP_TABLE_SIZE || x2_xglCdMapModelNames[values[0]] == 0)
+        return Z_ERROR_INVALID_ARGUMENT;
+    sMapSwap = x2_xglCdMapModelNames[values[0]];
+    sMapFallback = 0;
+    x2_gameWork.nextMap = x2_gameWork.mapId;
+    x2_gameWork.entryKey = values[1] < 0 ? MAP_FIRST_ENTRY : values[1];
+    sGateTaken = 1;
+    number_text(place, sizeof(place), x2_gameWork.mapId);
+    args[0] = sMapSwap;
+    args[1] = place;
+    result_text(result, size, "x2.debug.map.done", args, 2);
     return Z_OK;
 }
 
@@ -855,6 +957,10 @@ void x2_debug_actions_register(void) {
         {"map", ZDBG_PARAM_INT, 1, 9999, 1010, 0},
         {"entry", ZDBG_PARAM_INT, -2, 32767, -1, 0},
     };
+    static const ZdbgParam map[] = {
+        {"map", ZDBG_PARAM_CHOICE, 0, 0, 0, map_choices},
+        {"entry", ZDBG_PARAM_INT, -1, 32767, -1, 0},
+    };
     static const ZdbgParam flag[] = {
         {"offset", ZDBG_PARAM_INT, 0, FLAG_AREA_BITS - 1, 0, 0},
         {"count", ZDBG_PARAM_INT, 1, FLAG_FIELD_MAX, 1, 0},
@@ -927,6 +1033,8 @@ void x2_debug_actions_register(void) {
 
     add("x2.travel", "x2.debug.action.travel", "x2.debug.action.travel.help", travel, 2, run_travel,
         ZDBG_AT_GAME_GATE, ZDBG_CHANGES_GAME);
+    add("x2.map", "x2.debug.action.map", "x2.debug.action.map.help", map, 2, run_map, ZDBG_AT_GAME_GATE,
+        ZDBG_CHANGES_GAME);
     add("x2.flag", "x2.debug.action.flag", "x2.debug.action.flag.help", flag, 3, run_flag, ZDBG_AT_GAME_GATE,
         ZDBG_CHANGES_GAME);
     add("x2.event_flag", "x2.debug.action.event_flag", "x2.debug.action.event_flag.help", event_flag, 2,
