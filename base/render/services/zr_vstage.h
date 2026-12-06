@@ -51,7 +51,7 @@ const uint32_t kItemWords = 56;
 const uint32_t kRunWords = 8;
 const uint32_t kItemExtraWords = 72;
 const uint32_t kLightWords = 92;
-const uint32_t kMaterialWords = 41;
+const uint32_t kMaterialWords = 42;
 const uint32_t kBlockWords = 12;
 const uint32_t kPreviousWords = 28;
 const uint32_t kHeaderWords = 20;
@@ -201,7 +201,7 @@ enum {
     /* The routine of the material in the six-light program (ZR_MATERIAL_PROGRAM_, ZrMaterialProgram):
      * the program, 1 when the strip highlight takes the vertex's fade factor, and the second strip's
      * scroll and scale. The specular factor is kMatSpecular. The vertex colour program has the
-     * environment routine (3) and the point highlight (5). */
+     * environment routine (3), the point highlight (5) and the emboss routine (6). */
     kMatSixProgram = 28,
     kMatFadeSpecular = 29,
     kMatSecondScroll = 30,
@@ -212,7 +212,9 @@ enum {
      * (ZrMaterialProgram.distance_fade, the vertex colour program). */
     kMatDistanceFade = 36,
     /* The point of the vertex colour program's point highlight (ZrMaterialProgram.point). */
-    kMatPoint = 38
+    kMatPoint = 38,
+    /* The scale of light 0's direction in the emboss routine's shift (ZrMaterialProgram.emboss_scale). */
+    kMatEmboss = 41
 };
 /* Words of a block record in the arena: where the block's arrays are (kNone for one it lacks). */
 enum {
@@ -226,7 +228,8 @@ enum {
     kBlockJointWeights = 7,
     kBlockMorph = 8,
     kBlockMorphQuadwords = 9, /* shape target quadwords per vertex */
-    kBlockNormalIndices = 10  /* a byte address (4 times the word), or kNone */
+    kBlockNormalIndices = 10, /* a byte address (4 times the word), or kNone */
+    kBlockEmboss = 11         /* the emboss vectors, 9 words per vertex, or kNone */
 };
 /* Words of a run record. */
 enum {

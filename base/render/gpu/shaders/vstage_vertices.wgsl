@@ -125,6 +125,9 @@ const PROGRAM_REFLECTION: u32 = 3u;
 const PROGRAM_SIX_HIGHLIGHT: u32 = 4u;
 const PROGRAM_SIX_STRIP: u32 = 5u;
 const PROGRAM_SIX_ENVIRONMENT: u32 = 6u;
+// The emboss routine of both programs (kMatSixProgram 6).
+const PROGRAM_SIX_EMBOSS: u32 = 7u;
+const SIX_EMBOSS: u32 = 6u;
 // An item's extension.
 const IX_WORDS: u32 = 72u;
 const X_BONES: u32 = 0u;
@@ -156,7 +159,7 @@ const L_AMBIENT_LOWER: u32 = 84u;
 const L_SPLIT_AXIS: u32 = 88u;
 const LIGHT_PROGRAM_SIX_SPLIT: u32 = 1u;
 // A material record.
-const MAT_WORDS: u32 = 41u;
+const MAT_WORDS: u32 = 42u;
 const M_COLOR: u32 = 0u;
 const M_MAP: u32 = 4u; // u scale, u offset, v scale, v offset
 const M_SPECULAR: u32 = 8u;
@@ -173,6 +176,7 @@ const M_SECOND_SCALE: u32 = 32u;
 const M_SCROLL: u32 = 34u; // the scroll of the run's first layer
 const M_DISTANCE_FADE: u32 = 36u; // start and range of the fade by the distance from the camera, range 0 for none
 const M_POINT: u32 = 38u; // the point of the vertex colour program's point highlight
+const M_EMBOSS: u32 = 41u; // the scale of light 0's direction in the emboss routine's shift
 // A block record, in the arena.
 const B_POSITIONS: u32 = 0u;
 const B_TEX_T: u32 = 1u;
@@ -184,6 +188,7 @@ const B_JOINT_WEIGHTS: u32 = 7u;
 const B_MORPH: u32 = 8u;
 const B_MORPH_QUADWORDS: u32 = 9u;
 const B_NORMAL_INDICES: u32 = 10u; // a byte address
+const B_EMBOSS: u32 = 11u; // the emboss vectors, 9 words per vertex
 // A run.
 const RUN_WORDS: u32 = 8u;
 const R_ITEM: u32 = 0u;
@@ -713,6 +718,8 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     var fade = ONE;
     // The color of the second strip of a routine of the six-light program.
     var six_second = 0u;
+    // The emboss routine of either program, which has no fade by the plane.
+    var emboss = false;
     let front = (flags & FLAG_FRONT_PROGRAMS) != 0u;
     let add_rigid = (flags & FLAG_ADD_RIGID) != 0u;
     let alpha_limit = select(F128, F110, (flags & FLAG_ALPHA110) != 0u);
@@ -746,9 +753,13 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
         if (blend == 1u) {
             c = shape_blend(c, i, lanes, shape);
         }
+        let lit = (flags & FLAG_LIT) != 0u;
+        let six_split = P[L + L_PROGRAM] == LIGHT_PROGRAM_SIX_SPLIT;
+        let six_program = P[M + M_SIX_PROGRAM];
+        emboss = six_program == SIX_EMBOSS && has_normals && (!lit || six_split);
         // alpha_fade: the alpha by the distance from the plane past the start, held to 0 to the length,
         // and the fade factor beside it.
-        if ((flags & FLAG_ALPHA_FADE) != 0u) {
+        if ((flags & FLAG_ALPHA_FADE) != 0u && !emboss) {
             let FX = X + X_FADE;
             var d = x_sub(x_add(dot3(load3(FX), p.xyz), P[FX + 3u]), P[FX + 4u]);
             c.w = x_mul(c.w, P[FX + 6u]);
@@ -759,11 +770,11 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
         }
         // The programs and routines that use the direction mirrored at the normal (m), and the
         // distance from the camera, which distance_fade and m share.
-        let lit = (flags & FLAG_LIT) != 0u;
-        let six_split = P[L + L_PROGRAM] == LIGHT_PROGRAM_SIX_SPLIT;
-        let six_program = P[M + M_SIX_PROGRAM];
         if (lit && six_split && has_normals && six_program >= 1u && six_program <= 3u) {
             program = PROGRAM_SIX_HIGHLIGHT + six_program - 1u;
+        }
+        if (lit && emboss) {
+            program = PROGRAM_SIX_EMBOSS;
         }
         let environment = !lit && has_normals && six_program == 3u;
         let point_highlight = !lit && has_normals && six_program == 5u;
@@ -870,6 +881,13 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             }
             for (var k = 0u; k < 3u; k = k + 1u) {
                 rgba = rgba | (x_color_byte(x_mul(x_mul(c[k], P[M + M_SPECULAR + k]), q), F255) << (k * 8u));
+            }
+            rgba = rgba | (x_color_byte(x_mul(c[3], P[M + M_MULTIPLY + 3u]), F255) << 24u);
+        } else if (emboss && !lit) {
+            // The emboss routine of the vertex colour program: c plus the point lights held to 255,
+            // the alpha c g.
+            for (var k = 0u; k < 3u; k = k + 1u) {
+                rgba = rgba | (x_color_byte(x_add(c[k], points[k]), F255) << (k * 8u));
             }
             rgba = rgba | (x_color_byte(x_mul(c[3], P[M + M_MULTIPLY + 3u]), F255) << 24u);
         } else if (!lit) {
@@ -982,6 +1000,9 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
                     // The routines of the six-light program by material.
                     value = x_add(x_add(lower, points[k]), upper);
                     six_lane = shine_by;
+                } else if (program == PROGRAM_SIX_EMBOSS) {
+                    // The emboss routine has no point lights.
+                    value = x_add(shine_by, x_lane_min(x_add(lower, upper), F255));
                 } else if (program >= PROGRAM_SIX_HIGHLIGHT) {
                     value = x_add(x_add(shine_by, points[k]), x_lane_min(x_add(lower, upper), F255));
                     six_lane = c[k];
@@ -1179,8 +1200,22 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             out[6] = highlight;
         } else if (second_kind == 3u) {
             // The second strip of a routine of the six-light program: the coordinates of the second
-            // layer, or those of the mirrored direction through the world matrix.
-            if (program == PROGRAM_SIX_STRIP) {
+            // layer, those of the first layer moved by the emboss shift, or those of the mirrored
+            // direction through the world matrix.
+            if (emboss) {
+                // e = (V0 L.x + V1 L.y) + V2 L.z, L light 0's direction times the emboss scale.
+                let V = A[B + B_EMBOSS] + j * 9u;
+                var l: vec3<u32>;
+                for (var k = 0u; k < 3u; k = k + 1u) {
+                    l[k] = x_mul(P[L + L_DIRECTION + k], P[M + M_EMBOSS]);
+                }
+                let st = vec2<u32>(p.w, t);
+                for (var k = 0u; k < 2u; k = k + 1u) {
+                    let e = x_add(x_add(x_mul(A[V + k], l.x), x_mul(A[V + 3u + k], l.y)), x_mul(A[V + 6u + k], l.z));
+                    uv[k] = x_mul(x_add(x_add(st[k], P[M + M_SCROLL + k]), e), P[M + M_SECOND_SCALE + k]);
+                }
+                six_second = 0x80808080u;
+            } else if (program == PROGRAM_SIX_STRIP) {
                 let st = vec2<u32>(p.w, t);
                 for (var k = 0u; k < 2u; k = k + 1u) {
                     uv[k] = x_mul(x_add(st[k], P[M + M_SECOND_SCROLL + k]), P[M + M_SECOND_SCALE + k]);

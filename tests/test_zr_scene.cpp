@@ -124,6 +124,10 @@ struct TestMaterial {
     float color[4] = {1, 1, 1, 0};
     float alpha_scale = 1;
     uint32_t bound_image = kNone; /* the image of the test set, for the binding */
+    /* A second register set (the reflection window) with the same window as the first, of the
+     * image second_image of the test set. */
+    bool second = false;
+    uint32_t second_image = kNone;
 };
 
 struct TestBlock {
@@ -136,12 +140,18 @@ struct TestBlock {
     float multiply_color[4] = {1, 1, 1, 1};
 };
 
-/* A model twin, version 2: a header of 0x108 bytes with a table of 16 sections. */
+/* A model twin, version 2: a header of 0x108 bytes with a table of 16 sections. With emboss vectors
+ * (9 per vertex) a twin of version 7: a header of 0x110 bytes, 17 sections, the longer material
+ * record of 0x160 bytes. */
 std::vector<uint8_t> build_model_twin(const uint8_t key[16], const std::vector<TestBlock> &blocks,
                                       const std::vector<TestMaterial> &materials, const uint8_t set_key[16],
-                                      uint32_t version = 2) {
-    std::vector<uint8_t> section[16];
-    uint32_t count[16] = {};
+                                      uint32_t version = 2, const std::vector<float> *emboss = nullptr) {
+    if (emboss)
+        version = 7;
+    const int sections = emboss ? 17 : 16;
+    const size_t material_size = emboss ? 0x160 : 0x100;
+    std::vector<uint8_t> section[17];
+    uint32_t count[17] = {};
     uint32_t vertex_total = 0, run_total = 0;
     auto grow = [&](int s, size_t bytes) {
         size_t at = section[s].size();
@@ -216,31 +226,35 @@ std::vector<uint8_t> build_model_twin(const uint8_t key[16], const std::vector<T
         }
     }
     for (const TestMaterial &m : materials) {
-        size_t at = grow(2, 0x100);
+        size_t at = grow(2, material_size);
         std::vector<uint8_t> &out = section[2];
         put_u32(out, at + 4, kNone);
         put_u32(out, at + 20, kNone);
         put_u32(out, at + 0x68 + 4, kNone);
         put_u32(out, at + 0x68 + 20, kNone);
-        if (m.textured) {
-            put_u32(out, at + 0, 1);
-            put_u32(out, at + 4, m.bound_image);
-            put_u32(out, at + 8, m.base_block);
-            put_u32(out, at + 12, m.buffer_width);
-            put_u32(out, at + 16, 0); /* 32-bit pixels */
-            put_u32(out, at + 24, m.log2_width);
-            put_u32(out, at + 28, m.log2_height);
-            put_u32(out, at + 32, m.wrap);
-            put_u32(out, at + 36, m.wrap);
-            put_u32(out, at + 56, m.x);
-            put_u32(out, at + 60, m.y);
-            put_u32(out, at + 64, m.width);
-            put_u32(out, at + 68, m.height);
-            put_u32(out, at + 72, m.filter);
-            put_u32(out, at + 76, 1); /* the texture's alpha takes part */
-            put_u32(out, at + 80, 0); /* modulate */
-            put_u32(out, at + 100, 1);
-        }
+        auto window = [&](size_t w, uint32_t image) {
+            put_u32(out, w + 0, 1);
+            put_u32(out, w + 4, image);
+            put_u32(out, w + 8, m.base_block);
+            put_u32(out, w + 12, m.buffer_width);
+            put_u32(out, w + 16, 0); /* 32-bit pixels */
+            put_u32(out, w + 24, m.log2_width);
+            put_u32(out, w + 28, m.log2_height);
+            put_u32(out, w + 32, m.wrap);
+            put_u32(out, w + 36, m.wrap);
+            put_u32(out, w + 56, m.x);
+            put_u32(out, w + 60, m.y);
+            put_u32(out, w + 64, m.width);
+            put_u32(out, w + 68, m.height);
+            put_u32(out, w + 72, m.filter);
+            put_u32(out, w + 76, 1); /* the texture's alpha takes part */
+            put_u32(out, w + 80, 0); /* modulate */
+            put_u32(out, w + 100, 1);
+        };
+        if (m.textured)
+            window(at, m.bound_image);
+        if (m.second)
+            window(at + 0x68, m.second_image);
         put_u32(out, at + 0xD0, m.textured ? 1 : 0);
         for (int k = 0; k < 4; k++)
             put_f32(out, at + 0xD8 + k * 4, m.color[k]);
@@ -264,12 +278,17 @@ std::vector<uint8_t> build_model_twin(const uint8_t key[16], const std::vector<T
         for (const TestMaterial &m : materials) {
             size_t pair = grow(15, 8);
             put_u32(section[15], pair, m.textured ? m.bound_image : kNone);
-            put_u32(section[15], pair + 4, kNone);
+            put_u32(section[15], pair + 4, m.second ? m.second_image : kNone);
             count[15]++;
         }
     }
 
-    std::vector<uint8_t> out(0x108);
+    if (emboss) {
+        for (float value : *emboss)
+            put_f32(section[16], grow(16, 4), value);
+        count[16] = static_cast<uint32_t>(emboss->size() / 9);
+    }
+    std::vector<uint8_t> out(emboss ? 0x110 : 0x108);
     put_u32(out, 0, 0x31444D5Au); /* "ZMD1" */
     put_u32(out, 4, version);
     std::memcpy(&out[8], key, 16);
@@ -281,7 +300,7 @@ std::vector<uint8_t> build_model_twin(const uint8_t key[16], const std::vector<T
     put_u32(out, 0x30, 0);
     put_f32(out, 0x58 + 12, 1.0f);
     std::snprintf(reinterpret_cast<char *>(&out[0x68]), 32, "/test");
-    for (int s = 0; s < 16; s++) {
+    for (int s = 0; s < sections; s++) {
         while (out.size() % 4)
             out.push_back(0);
         put_u32(out, 0x88 + s * 8, static_cast<uint32_t>(out.size()));
@@ -2066,6 +2085,108 @@ static bool count_assert(void *, int kind, const char *, int, const char *text) 
     if (kind == ZDBG_KIND_INVARIANT && std::strstr(text, "zrt_float_mode_active"))
         g_float_mode_asserts++;
     return true;
+}
+
+/* ---- The emboss routine ----
+ * A quad from (100, 100) to (300, 200) with s from 0 to 1 and the vertex color 128, its material
+ * untextured with a second register set of the red ramp (red = 4 times the column of 64). Every
+ * vertex has the emboss vectors V0 = (0.25, 0, 0), V1 = V2 = 0, and light 0 points along x with an
+ * emboss scale of 0.5: the shift is 0.125 in s, 8 columns. The first strip draws 128; the second
+ * takes away the ramp 8 columns on (its color 128 leaves the texture as it is, FIX 128); the third
+ * adds the ramp under the first strip's color. At the pixel (150, 150) s is 0.2525: column 16 (64)
+ * and 24 (96), red 128 - 96 + 64 = 96. At (250, 150), columns 48 (192) and 56 (224): the difference
+ * is held at 0 before the third strip adds 192. Green and blue stay 128. Both programs give that:
+ * the vertex colour routine (c alone) and the lit one with a split ambient of 1 above and below and
+ * no specular factor (U c + L c = 128). A twin without the vectors draws the plain routine: 128. */
+void emboss_routines(ZrTextureSet *set, const uint8_t set_key[16]) {
+    const int stage_before = zr_scene_vertex_stage(ctx);
+    std::vector<TestMaterial> materials(1);
+    materials[0].log2_width = 6;
+    materials[0].log2_height = 4;
+    materials[0].width = 64;
+    materials[0].height = 16;
+    materials[0].second = true;
+    materials[0].second_image = 0;
+    std::vector<TestBlock> blocks(1);
+    {
+        std::vector<TestVertex> v;
+        quad(v, 100, 100, 300, 200, 0, 1);
+        blocks[0] = {"emboss", true, false, ZR_FAMILY_PLAIN, ZR_VARIANT_LIGHT, {{0, v}}};
+    }
+    std::vector<float> vectors(4 * 9, 0.0f);
+    for (int v = 0; v < 4; v++)
+        vectors[v * 9] = 0.25f;
+    uint8_t key[16];
+    for (int i = 0; i < 16; i++)
+        key[i] = static_cast<uint8_t>(0xE0 + i);
+    const std::vector<uint8_t> twin = build_model_twin(key, blocks, materials, set_key, 2, &vectors);
+    key[0] ^= 1;
+    const std::vector<uint8_t> plain_twin = build_model_twin(key, blocks, materials, set_key);
+    ZrModel *model = zr_model_open_memory(ctx, twin.data(), twin.size());
+    ZrModel *plain = zr_model_open_memory(ctx, plain_twin.data(), plain_twin.size());
+    ZTEST_CHECK(model && plain);
+    if (!model || !plain)
+        return;
+    ZrViewParams view = pixel_view();
+    ZrLightParams lights = {};
+    lights.direction[0][0] = 1.0f;
+    lights.camera[0] = 150;
+    lights.camera[1] = 150;
+    lights.camera[2] = 400;
+    ZrLightParams six = lights;
+    six.program = ZR_LIGHT_PROGRAM_SIX_SPLIT;
+    for (int k = 0; k < 3; k++)
+        six.ambient[k] = six.ambient_lower[k] = 1.0f;
+    auto draw = [&](ZrModel *m, bool lit) {
+        ZrDrawItem it;
+        zr_draw_item_default(&it, m, set, 0);
+        it.key = 0x9400;
+        it.variant = lit ? ZR_VARIANT_LIGHT : ZR_VARIANT_VERTEX_COLOR;
+        it.lights = lit ? &six : &lights;
+        ZrMaterialProgram mp = {};
+        mp.program = ZR_MATERIAL_PROGRAM_EMBOSS;
+        mp.emboss_scale = 0.5f;
+        mp.second_scale[0] = mp.second_scale[1] = 1.0f;
+        mp.second_textured = 1;
+        mp.second_state = it.state;
+        mp.second_state.depth_write = 0;
+        mp.second_state.blend = ZR_BLEND_FIXED_SUBTRACT;
+        mp.second_state.fixed_alpha = 128;
+        mp.third_state = mp.second_state;
+        mp.third_state.blend = ZR_BLEND_FIXED_ADD;
+        it.material_programs = &mp;
+        it.material_count = 1;
+        ZrFrame *f = begin_frame();
+        zr_scene_begin_view(f, &view);
+        zr_scene_draw(f, &it, 1);
+        zr_scene_end_view(f);
+        zr_frame_submit(f);
+        read();
+    };
+    for (int stage : {ZR_VERTEX_STAGE_PRECISE, ZR_VERTEX_STAGE_FAST, ZR_VERTEX_STAGE_VERY_FAST}) {
+        if (zr_scene_set_vertex_stage(ctx, stage, 0) != stage)
+            continue;
+        for (int mode : {ZR_LIGHTING_VERTEX, ZR_LIGHTING_PIXEL}) {
+            ZTEST_CHECK_EQ(zr_scene_set_lighting(ctx, mode), mode);
+            for (int lit = 0; lit < 2; lit++) {
+                draw(model, lit != 0);
+                const bool ok = near(150, 150, 96, 128, 128) && near(250, 150, 192, 128, 128);
+                if (!ok) {
+                    const uint8_t *a = &pixels[(150 * ZR_GAME_WIDTH + 150) * 4];
+                    const uint8_t *b = &pixels[(150 * ZR_GAME_WIDTH + 250) * 4];
+                    std::fprintf(stderr, "  stage %d, mode %d, lit %d: emboss gives %d %d %d and %d %d %d\n", stage,
+                                 mode, lit, a[0], a[1], a[2], b[0], b[1], b[2]);
+                }
+                ZTEST_CHECK(ok);
+                draw(plain, lit != 0);
+                ZTEST_CHECK(near(150, 150, 128, 128, 128) && near(250, 150, 128, 128, 128));
+            }
+        }
+    }
+    zr_scene_set_lighting(ctx, ZR_LIGHTING_VERTEX);
+    zr_scene_set_vertex_stage(ctx, stage_before, 0);
+    zr_model_close(model);
+    zr_model_close(plain);
 }
 
 int main(int argc, char **argv) {
@@ -4021,6 +4142,8 @@ int main(int argc, char **argv) {
         zr_model_close(model);
         zr_texture_set_close(map_set);
     }
+
+    emboss_routines(set, set_key);
 
     /* ---- A caller outside the console's float mode is caught ---- */
     {

@@ -292,13 +292,28 @@ enum { ZR_LIGHT_PROGRAM_THREE = 0, ZR_LIGHT_PROGRAM_SIX_SPLIT = 1 };
  *                    (e.y + 1) / 2 second_scale[1]) of e = m through the 3 x 3 part of the item's
  *                    world matrix (world_matrix, else part_matrix)
  *   NONE             the runs of the material are not drawn
+ *   EMBOSS           three strips, one after the other, run by run, all drawn on both sides (no
+ *                    face test) and with the vertex stage's colors (never lit per pixel). First
+ *                    strip (H (c S)) + min(L c + U c, 255) with the alpha of the lit routine, no
+ *                    point lights and no alpha_fade. Second strip the color 128 in every lane
+ *                    with second_state, and the coordinates ((s + scroll[0]) + e.x) w[0],
+ *                    ((t + scroll[1]) + e.y) w[1] of the first layer's scroll moved by the
+ *                    emboss shift e (below), w = second_scale. Third strip the first strip's
+ *                    color and coordinates (s + scroll[0], t + scroll[1]) with third_state,
+ *                    both normalised over the image of the second register set (none without
+ *                    second_textured). The shift e = (V0 L.x + V1 L.y) + V2 L.z, with V0 to V2 the
+ *                    vertex's emboss vectors of the twin (version 7) and L light 0's direction
+ *                    times emboss_scale, in the block's space as the twin stores them (also on
+ *                    joints and shape blends). A block whose model has no emboss vectors takes
+ *                    LIGHT, and so does a run of an item that is broken up (ZrDrawItem.break_up)
+ *                    for its second and third strips.
  * The coordinates of a second strip are normalised over its image (the image of the material's
  * second register set when second_textured is set, none otherwise) and written times the vertex's
  * Q as the first strip's. The second strip goes over the first, run after run, with second_state
  * (its texture, filter, wrap and function are the renderer's: those of that image, or none), its
  * triangles those of the first. A material of a block without normals takes LIGHT.
  *
- * An item of the variant ZR_VARIANT_VERTEX_COLOR takes three of the routines, with g the multiply
+ * An item of the variant ZR_VARIANT_VERTEX_COLOR takes four of the routines, with g the multiply
  * color of the run and P the point lights of its lights:
  *   ENVIRONMENT      first strip min(c g, 255) without the point lights. Second strip
  *                    min(c g, 255) + P with the alpha of the first, and the coordinates of the
@@ -309,6 +324,9 @@ enum { ZR_LIGHT_PROGRAM_THREE = 0, ZR_LIGHT_PROGRAM_SIX_SPLIT = 1 };
  *                    material), m as above (from the camera of the item's lights) and
  *                    l = (o - p) / |o - p| the direction from the vertex p to the point o
  *                    (ZrMaterialProgram.point, in the block's space)
+ *   EMBOSS           the three strips of EMBOSS above, with the first and third strips'
+ *                    color min(c + P, 255) in red, green and blue and c g in alpha (the multiply
+ *                    color takes no part in red, green and blue), L light 0 of the item's lights
  * and the vertex colour program (c g + P) for every other value, and for ENVIRONMENT and
  * POINT_HIGHLIGHT on a block without normals. */
 enum {
@@ -317,7 +335,8 @@ enum {
     ZR_MATERIAL_PROGRAM_HIGHLIGHT_STRIP = 2,
     ZR_MATERIAL_PROGRAM_ENVIRONMENT = 3,
     ZR_MATERIAL_PROGRAM_NONE = 4,
-    ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT = 5
+    ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT = 5,
+    ZR_MATERIAL_PROGRAM_EMBOSS = 6
 };
 typedef struct ZrMaterialProgram {
     uint32_t program; /* ZR_MATERIAL_PROGRAM_ */
@@ -331,6 +350,10 @@ typedef struct ZrMaterialProgram {
      * 1 - |d - s| / r, held at 0. A start and a range r; a range of 0 is no fade. */
     float distance_fade[2];
     float point[3]; /* the point of POINT_HIGHLIGHT, in the block's space */
+    /* EMBOSS: the scale of the light direction in the shift (the material color's alpha in the
+     * original), and the state of the third strip. */
+    float emboss_scale;
+    ZrState third_state;
 } ZrMaterialProgram;
 
 /* What the programs with a highlight or a reflection map take besides the lights. An item

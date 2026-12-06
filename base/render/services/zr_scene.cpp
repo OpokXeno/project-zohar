@@ -258,6 +258,7 @@ struct CardBlock {
     uint32_t joint_indices = zr_vstage::kNone, joint_weights = zr_vstage::kNone, morph = zr_vstage::kNone;
     uint32_t morph_quadwords = 0;
     uint32_t normal_indices = zr_vstage::kNone; /* a byte address */
+    uint32_t emboss = zr_vstage::kNone;         /* the emboss vectors, 9 words per vertex */
     uint32_t max_joint = 0; /* the highest joint index of the block's vertices, 0xFF entries left out */
 };
 
@@ -1186,6 +1187,10 @@ struct StageInput {
     /* The fade of the alpha by the distance from the camera (ZrMaterialProgram.distance_fade): the
      * start and the range, a range of 0 for none. */
     float distance_fade[2];
+    /* The emboss routine (ZR_MATERIAL_PROGRAM_EMBOSS): the vertices' emboss vectors (9 per vertex)
+     * and the scale of light 0's direction in the shift. */
+    const float *emboss_vectors;
+    float emboss_scale;
 };
 
 /* The shape blend of the batch routines. The targets are pairs of quadwords, one pair per
@@ -1515,7 +1520,9 @@ enum ColorProgram : uint8_t {
     kProgramSixStrip,
     kProgramSixEnvironment,
     /* The point highlight of the vertex colour program (ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT). */
-    kProgramPointHighlight
+    kProgramPointHighlight,
+    /* The emboss routine of both programs (ZR_MATERIAL_PROGRAM_EMBOSS). */
+    kProgramEmboss
 };
 
 /* The color program of a run whose material has a routine of the six-light program, or the
@@ -1524,7 +1531,26 @@ ColorProgram six_color_program(uint32_t six_program, ColorProgram program) {
     return six_program == ZR_MATERIAL_PROGRAM_HIGHLIGHT         ? kProgramSixHighlight
            : six_program == ZR_MATERIAL_PROGRAM_HIGHLIGHT_STRIP ? kProgramSixStrip
            : six_program == ZR_MATERIAL_PROGRAM_ENVIRONMENT     ? kProgramSixEnvironment
+           : six_program == ZR_MATERIAL_PROGRAM_EMBOSS          ? kProgramEmboss
                                                                 : program;
+}
+
+/* The second strip of the emboss routine at vertex i (s at p[3]): the color 128 in every lane and
+ * the first layer's coordinates moved by the shift e = (V0 L.x + V1 L.y) + V2 L.z, L light 0's
+ * direction times the emboss scale, then times the second scale. */
+void emboss_second(const StageInput &in, const ZrLightParams &l, uint32_t i, const float *p, Zr2dVertex &second) {
+    const float *v = in.emboss_vectors + i * 9ull;
+    float light[3];
+    for (int k = 0; k < 3; k++)
+        light[k] = l.direction[0][k] * in.emboss_scale;
+    float e[2];
+    for (int k = 0; k < 2; k++)
+        e[k] = (v[k] * light[0] + v[3 + k] * light[1]) + v[6 + k] * light[2];
+    const float u = ((p[3] + in.uv_scroll[0]) + e[0]) * in.second_scale[0];
+    const float t = ((in.tex_t[i] + in.uv_scroll[1]) + e[1]) * in.second_scale[1];
+    second.rgba = 0x80808080u;
+    second.s = u * in.reflection_u_scale + in.reflection_u_offset;
+    second.t = t * in.reflection_v_scale + in.reflection_v_offset;
 }
 
 inline float lane_min(float value, float limit) {
@@ -1610,6 +1636,19 @@ void vertex_program(const StageInput &in, const ColorSetup &s, uint32_t i, const
         F v = ((e[1] + 1.0f) * 0.5f) * in.second_scale[1];
         second.s = host_float(u * in.reflection_u_scale + in.reflection_u_offset);
         second.t = host_float(v * in.reflection_v_scale + in.reflection_v_offset);
+        return;
+    }
+    if (!s.lit && program == kProgramEmboss) {
+        /* The emboss routine of the vertex colour program: c plus the point lights held to 255, the
+         * alpha c g. */
+        uint32_t rgba = color_byte(c[3] * in.multiply_color[3], 255.0f) << 24;
+        for (int k = 0; k < 3; k++)
+            rgba |= color_byte(c[k] + points[k], 255.0f) << (k * 8);
+        out[i].rgba = rgba;
+        if (reflection_out) {
+            reflection_out[i] = out[i];
+            emboss_second(in, l, i, p, reflection_out[i]);
+        }
         return;
     }
     if (!s.lit && program == kProgramPointHighlight && n) {
@@ -1726,11 +1765,14 @@ void vertex_program(const StageInput &in, const ColorSetup &s, uint32_t i, const
 
     uint32_t rgba = 0;
     F alpha = diffuse[3] * c[3];
-    if (program == kProgramSixHighlight || program == kProgramSixEnvironment || program == kProgramSixStrip) {
-        /* The routines of the six-light program by material. */
+    if (program == kProgramSixHighlight || program == kProgramSixEnvironment || program == kProgramSixStrip ||
+        program == kProgramEmboss) {
+        /* The routines of the six-light program by material. The emboss routine has no point lights. */
         for (int k = 0; k < 3; k++) {
-            F value = program == kProgramSixStrip
-                          ? (split_lower[k] * c[k] + points[k]) + split_upper[k] * c[k]
+            F value = program == kProgramSixStrip ? (split_lower[k] * c[k] + points[k]) + split_upper[k] * c[k]
+                      : program == kProgramEmboss
+                          ? shine[k] * (c[k] * in.specular[k]) +
+                                lane_min(split_lower[k] * c[k] + split_upper[k] * c[k], 255.0f)
                           : (shine[k] * (c[k] * in.specular[k]) + points[k]) +
                                 lane_min(split_lower[k] * c[k] + split_upper[k] * c[k], 255.0f);
             rgba |= color_byte(value, 255.0f) << (k * 8);
@@ -1741,7 +1783,9 @@ void vertex_program(const StageInput &in, const ColorSetup &s, uint32_t i, const
             return;
         Zr2dVertex &second = reflection_out[i];
         second = out[i];
-        if (program == kProgramSixStrip) {
+        if (program == kProgramEmboss) {
+            emboss_second(in, l, i, p, second);
+        } else if (program == kProgramSixStrip) {
             /* H (c S), S times the fade factor, with the coordinates of the second layer. */
             uint32_t color = alpha_byte << 24;
             for (int k = 0; k < 3; k++) {
@@ -1879,6 +1923,8 @@ void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2
         s.program = kProgramSixEnvironment;
     if (!s.lit && in.normals && in.six_program == ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT)
         s.program = kProgramPointHighlight;
+    if (!s.lit && in.normals && in.six_program == ZR_MATERIAL_PROGRAM_EMBOSS)
+        s.program = kProgramEmboss;
     s.add_rigid = in.family == ZR_FAMILY_ADD;
     s.add_skinned = in.family == ZR_FAMILY_ADD_ENV;
     s.front_programs = s.add_rigid && in.sides == ZR_SIDES_FRONT;
@@ -1902,7 +1948,8 @@ void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2
         float c[4];
         vertex_color(in, i, c);
         float fade = 1.0f;
-        if (in.alpha_fade)
+        /* The emboss routine has no fade by the plane. */
+        if (in.alpha_fade && s.program != kProgramEmboss)
             fade = alpha_fade(in.alpha_fade, in.positions + i * 4ull, c);
         if (in.distance_fade[1] != 0.0f)
             distance_fade(in.distance_fade, s.lights->camera, in.positions + i * 4ull, c);
@@ -2629,6 +2676,7 @@ uint32_t card_add_material(zr_vstage::Frame &cf, const StageInput &in) {
     card_put(material + kMatSecondScale, in.second_scale, 2);
     card_put(material + kMatDistanceFade, in.distance_fade, 2);
     card_put(material + kMatPoint, in.point, 3);
+    card_put(material + kMatEmboss, &in.emboss_scale, 1);
     return card_record(cf.materials, cf.material_index, material, kMaterialWords);
 }
 
@@ -2690,6 +2738,7 @@ void card_block_record(const CardBlock &cb, uint32_t out[zr_vstage::kBlockWords]
     out[kBlockMorph] = cb.morph;
     out[kBlockMorphQuadwords] = cb.morph_quadwords;
     out[kBlockNormalIndices] = cb.normal_indices;
+    out[kBlockEmboss] = cb.emboss;
 }
 
 /* The block's arrays in the card's model arena: copied there at its first draw with the stage on
@@ -2756,9 +2805,10 @@ CardBlock *card_block(ZrFrame *f, Scene &scene, ZrModel *model, uint32_t index, 
     const bool skin = (arrays & ZR_ARRAY_SKIN) != 0;
     const bool normal_indices = (arrays & ZR_ARRAY_NORMAL_INDICES) != 0;
     const uint64_t index_words = normal_indices ? (n + 3) / 4 : 0;
+    const bool emboss = model->section_count[kSecEmbossVectors] != 0;
     const uint64_t words = zr_vstage::kBlockWords + n * 4 + n + (normals ? n * 3 : 0) +
                            (float_colors ? n * 4 : byte_colors ? n : 0) + (face_normals ? n * 3 : 0) +
-                           (skin ? n * 5 : 0) + morph_words + index_words;
+                           (skin ? n * 5 : 0) + morph_words + index_words + (emboss ? n * 9 : 0);
     uint64_t offset = 0;
     cb.kept = ZR_ITEM_STAGE_ROOM;
     *kept = ZR_ITEM_STAGE_ROOM;
@@ -2809,6 +2859,8 @@ CardBlock *card_block(ZrFrame *f, Scene &scene, ZrModel *model, uint32_t index, 
         cb.morph = put(reinterpret_cast<const uint8_t *>(targets), morph_words);
         cb.morph_quadwords = block.morph_quadwords;
     }
+    if (emboss)
+        cb.emboss = put(model->section[kSecEmbossVectors] + block.first_vertex * 36ull, n * 9);
     if (normal_indices) {
         /* One byte per vertex, four to a word: the record holds the byte address. */
         const uint32_t at = static_cast<uint32_t>(offset + cursor);
@@ -3364,6 +3416,10 @@ void card_alpha_range(ZrModel *model, uint32_t run_index, const StageInput &in, 
         *low = *high = static_cast<int>(in.reflection_color >> 24);
         return;
     }
+    if (second && program == kProgramEmboss) {
+        *low = *high = 128;
+        return;
+    }
     const bool front_programs = in.family == ZR_FAMILY_ADD && in.sides == ZR_SIDES_FRONT;
     const bool lit = in.variant != ZR_VARIANT_VERTEX_COLOR;
     if (second && (!lit || program != kProgramTwoStrips))
@@ -3526,6 +3582,12 @@ struct PreparedRun {
     uint32_t six_program = ZR_MATERIAL_PROGRAM_LIGHT;
     bool fade_specular = false;
     float second_scale[2] = {}, distance_fade[2] = {}, point[3] = {};
+    /* The emboss routine (ZR_MATERIAL_PROGRAM_EMBOSS): the vectors of its vertices, or null, and the
+     * scale of the light. A third strip is a copy of the run after it, flagged third. */
+    const float *emboss_vectors = nullptr;
+    float emboss_scale = 0.0f;
+    bool third = false;
+    uint32_t run = 0; /* the index of the run in its block */
     /* The ranges of the alpha bytes of the strip and of its second strip on the card (card_alpha_range),
      * for a frame whose stage is on the card and not the comparison. */
     int range[4] = {0, 255, 0, 255};
@@ -3794,6 +3856,8 @@ template <typename Sink> void prepare_inputs(const Scene &scene, const ZrDrawIte
             w.state(program.second_state);
             w.bytes(program.distance_fade, sizeof(program.distance_fade));
             w.bytes(program.point, sizeof(program.point));
+            w.bytes(&program.emboss_scale, sizeof(program.emboss_scale));
+            w.state(program.third_state);
         }
     }
 }
@@ -3982,6 +4046,7 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
     const int margin = scene.card_mode == ZR_VERTEX_STAGE_VERY_FAST ? 1 : 0;
 
     p.runs.resize(block.info.run_count);
+    std::vector<PreparedRun> thirds;
     for (uint32_t r = 0; r < block.info.run_count; r++) {
         PreparedRun &pr = p.runs[r];
         pr = PreparedRun{};
@@ -3989,6 +4054,7 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
         const Material &material = model->materials[run.material];
         const uint32_t n = run.vertex_count;
         pr.material = run.material;
+        pr.run = r;
         pr.n = n;
         pr.local = run.first_vertex - block.first_vertex;
         if (item.material_states && run.material < item.material_count) {
@@ -4009,9 +4075,20 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
         }
         in.six_program = six ? six->program : ZR_MATERIAL_PROGRAM_LIGHT;
         if (vertex_color_routines ? in.six_program != ZR_MATERIAL_PROGRAM_ENVIRONMENT &&
-                                        in.six_program != ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT
-                                  : in.six_program > ZR_MATERIAL_PROGRAM_ENVIRONMENT)
+                                        in.six_program != ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT &&
+                                        in.six_program != ZR_MATERIAL_PROGRAM_EMBOSS
+                                  : in.six_program > ZR_MATERIAL_PROGRAM_ENVIRONMENT &&
+                                        in.six_program != ZR_MATERIAL_PROGRAM_EMBOSS)
             in.six_program = ZR_MATERIAL_PROGRAM_LIGHT;
+        /* The emboss routine needs the vectors of a twin of version 7. */
+        const bool emboss = in.six_program == ZR_MATERIAL_PROGRAM_EMBOSS;
+        if (emboss && model->section_count[kSecEmbossVectors] == 0)
+            in.six_program = ZR_MATERIAL_PROGRAM_LIGHT;
+        in.emboss_vectors = in.six_program == ZR_MATERIAL_PROGRAM_EMBOSS
+                                ? reinterpret_cast<const float *>(model->section[kSecEmbossVectors]) +
+                                      run.first_vertex * 9ull
+                                : nullptr;
+        in.emboss_scale = in.emboss_vectors ? six->emboss_scale : 0.0f;
         for (int k = 0; k < 3; k++)
             in.point[k] = in.six_program == ZR_MATERIAL_PROGRAM_POINT_HIGHLIGHT ? six->point[k] : 0.0f;
         in.fade_specular = six && six->fade_specular;
@@ -4141,7 +4218,7 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
         /* The second strip of a routine of the six-light program: its own state, and the image of the
          * material's second register set when it samples one. */
         const bool six_second = in.six_program == ZR_MATERIAL_PROGRAM_HIGHLIGHT_STRIP ||
-                                in.six_program == ZR_MATERIAL_PROGRAM_ENVIRONMENT;
+                                in.six_program == ZR_MATERIAL_PROGRAM_ENVIRONMENT || in.emboss_vectors;
         if (six_second) {
             reflection_state = six->second_state;
             finish_state(reflection_state, fog_color, scene.view, untextured, item.flags);
@@ -4165,7 +4242,7 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
         }
         /* A second strip lit per pixel: the highlight strips, except one whose highlight takes the
          * vertex's fade factor, which the pixel's light has not. */
-        pr.second_lit = !reflect && in.six_program != ZR_MATERIAL_PROGRAM_ENVIRONMENT &&
+        pr.second_lit = !reflect && in.six_program != ZR_MATERIAL_PROGRAM_ENVIRONMENT && !in.emboss_vectors &&
                         !(in.fade_specular && item.alpha_fade);
         pr.program = (six_split || vertex_color_routines) && (arrays & ZR_ARRAY_NORMALS)
                          ? six_color_program(in.six_program, p.card_program)
@@ -4219,6 +4296,47 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
         std::memcpy(pr.second_scale, in.second_scale, sizeof(pr.second_scale));
         std::memcpy(pr.distance_fade, in.distance_fade, sizeof(pr.distance_fade));
         std::memcpy(pr.point, in.point, sizeof(pr.point));
+        pr.emboss_vectors = in.emboss_vectors;
+        pr.emboss_scale = in.emboss_scale;
+        if (in.emboss_vectors) {
+            /* The third strip of the emboss routine: the first strip's colors over the image of the
+             * material's second register set at the first layer's coordinates, with its own state. */
+            PreparedRun third = pr;
+            third.third = true;
+            third.six_second = false;
+            third.untextured = 0;
+            third.reflect_share = 0;
+            third.state = six->third_state;
+            finish_state(third.state, fog_color, scene.view, untextured, item.flags);
+            third.state.texture = ZrTextureRef{};
+            third.map[0] = third.map[2] = 1.0f;
+            third.map[1] = third.map[3] = 0.0f;
+            third.levels = ZrGpuTextureLevels{};
+            third.image_index = kNone;
+            if (six->second_textured && material.reflection.mode != 0) {
+                const uint32_t index = bound ? bound->images[run.material * 2ull + 1] : kNone;
+                ZrImage *image = index != kNone ? zr_texture_set_image(item.texture_set, index) : nullptr;
+                if (image) {
+                    window_state(material.reflection, image, third.state, third.map);
+                    third.levels = texture_levels(material.reflection, item.texture_set->images[index].levels);
+                    third.image_index = index;
+                    third.linear = third.state.filter_linear != 0;
+                }
+            }
+            thirds.push_back(third);
+        }
+    }
+    /* The third strips of the emboss routine follow their runs. */
+    if (!thirds.empty()) {
+        std::vector<PreparedRun> runs;
+        runs.reserve(p.runs.size() + thirds.size());
+        size_t next = 0;
+        for (const PreparedRun &run : p.runs) {
+            runs.push_back(run);
+            if (next < thirds.size() && thirds[next].run == run.run && run.emboss_vectors)
+                runs.push_back(thirds[next++]);
+        }
+        p.runs = std::move(runs);
     }
     /* The runs take their own values: the item's input keeps those of no run. */
     std::memcpy(in.multiply_color, item.multiply_color, sizeof(in.multiply_color));
@@ -4516,6 +4634,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         in.reflection_v_scale = q.reflection_map[2];
         in.reflection_v_offset = q.reflection_map[3];
         in.reflection_color = q.reflection_color;
+        in.emboss_vectors = q.emboss_vectors;
+        in.emboss_scale = q.emboss_scale;
     };
     auto shade_run = [&](const PreparedRun &q) {
         const uint32_t material = q.material;
@@ -4650,9 +4770,13 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
      * or none: a run after it with the same draw continues that command (zr_frame_card_continue). */
     const PreparedRun *continued = nullptr;
     bool continued_second = false, continued_layered = false;
-    for (uint32_t r = 0; r < block.info.run_count; r++) {
+    for (size_t r = 0; r < p.runs.size(); r++) {
         const PreparedRun &pr = p.runs[r];
         const uint32_t n = pr.n;
+        /* A broken-up item draws the first strip of an emboss run alone (break_up_colors). */
+        const bool emboss = pr.emboss_vectors != nullptr;
+        if (pr.third && break_up)
+            continue;
         if (six_split && item.material_lights && pr.material < item.material_count) {
             const ZrLightParams *own = item.material_lights[pr.material];
             if (own) {
@@ -4682,7 +4806,9 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
          * item's input where something reads them (run_input). */
         const ZrState &state = pr.state;
         const uint32_t local = pr.local;
-        const bool reflect = pr.reflect, six_second = pr.six_second;
+        const bool reflect = pr.reflect, six_second = pr.six_second && !(emboss && break_up);
+        /* The emboss routine draws both sides. */
+        const uint32_t run_sides = emboss ? static_cast<uint32_t>(ZR_SIDES_BOTH) : sides;
         /* The strips whose second vertices carry their own color and coordinates. */
         const bool own_second = reflect || six_second;
         const bool two_strips = variant == ZR_VARIANT_SPECULAR_TWO_STRIPS;
@@ -4756,13 +4882,15 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                         scene.card_serial = cf.serial;
                     }
                 }
-                if (pr.material != card_material_of) {
+                /* A third strip has the image of the second register set: a record of its own. */
+                const uint32_t material_key = pr.material * 2 + (pr.third ? 1u : 0u);
+                if (material_key != card_material_of) {
                     run_input(pr);
                     card_material = card_add_material(cf, in);
-                    card_material_of = pr.material;
+                    card_material_of = material_key;
                 }
                 const CardPlace place =
-                    card_add_run(cf, static_cast<uint32_t>(card_item), *card, local, n, in, card_material, sides,
+                    card_add_run(cf, static_cast<uint32_t>(card_item), *card, local, n, in, card_material, run_sides,
                                  family, variant, second_strip ? (six_second ? 3u : reflect ? 2u : 1u) : 0u);
                 card_second = place.second;
                 cf.variant = scene.card_mode == ZR_VERTEX_STAGE_VERY_FAST ? zr_vstage::kNative : zr_vstage::kInteger;
@@ -4804,7 +4932,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                     zr_frame_scene_reflect(f, pr.reflect_share);
                     const ZrGpuTextureLevels levels = levels_for_run(scene, item, item.texture_set, pr);
                     zr_frame_scene_texture_levels(f, &levels);
-                    if (pixel_lit) {
+                    if (pixel_lit && !emboss) {
                         light_run(pr);
                         zr_frame_scene_lighting_number(f, lit_run);
                     }
@@ -4868,8 +4996,9 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         bad_joints += stage_prepare(scene, in, n, prepare);
         /* A break-up takes the strip apart into its triangles, three vertices each. */
         const uint32_t count =
-            break_up ? break_up_run(scene, in, n, *break_up, break_up->run_counts ? break_up->run_counts[r] : 0) : n;
-        const bool run_lit = pixel_lit && !run_has_wide_normal(in, count);
+            break_up ? break_up_run(scene, in, n, *break_up, break_up->run_counts ? break_up->run_counts[pr.run] : 0)
+                     : n;
+        const bool run_lit = pixel_lit && !emboss && !run_has_wide_normal(in, count);
         in.pixel_light = run_lit;
 
         scene.strip.resize(count);
@@ -4897,7 +5026,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             stage_colors(in, count, scene.clip.data(), scene.strip.data(), two_strips ? scene.highlight.data() : nullptr,
                          own_second ? scene.second.data() : nullptr);
         const uint8_t *skip = nullptr;
-        if (sides != ZR_SIDES_BOTH) {
+        if (run_sides != ZR_SIDES_BOTH) {
             scene.skip.resize(count);
             stage_face_test(in, count, scene.skip.data());
             skip = scene.skip.data();
@@ -5855,7 +5984,7 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
     std::fenv_t saved;
     std::fegetenv(&saved);
     zrt_float_mode_enter();
-    const uint32_t kRuns = 33;
+    const uint32_t kRuns = 35;
     uint32_t run_start[kRuns], run_count[kRuns];
     uint32_t vertices_total = 0;
     for (uint32_t r = 0; r < kRuns; r++) {
@@ -5867,7 +5996,7 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
     TestNumbers numbers;
     std::vector<float> positions(kVertices * 4), tex_t(kVertices), normals(kVertices * 3), colors(kVertices * 4),
         face_normals(kVertices * 3), weights(kVertices * 4), color_targets(kVertices * 8),
-        shape_targets(kVertices * 16);
+        shape_targets(kVertices * 16), emboss_vectors(kVertices * 9);
     std::vector<uint8_t> bytes(kVertices * 4), joints(kVertices * 4), normal_indices(kVertices);
     for (uint32_t i = 0; i < kVertices; i++) {
         /* Most inside the clip volume, some outside, a few behind the eye (the silhouette keeps
@@ -5894,6 +6023,8 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
         }
         for (int k = 0; k < 8; k++)
             color_targets[i * 8 + k] = numbers.range(0.0f, 255.0f);
+        for (int k = 0; k < 9; k++)
+            emboss_vectors[i * 9 + k] = numbers.range(-2.0f, 2.0f);
         for (int k = 0; k < 16; k++)
             shape_targets[i * 16 + k] =
                 (k / 4) % 2 == 0 && (k / 4) < 2 ? numbers.range(-300.0f, 300.0f) : numbers.range(-1.0f, 1.0f);
@@ -5972,7 +6103,7 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
 
     /* The arrays in the arena as card_block lays them out, and a block record per run. */
     const uint64_t index_words = (kVertices + 3) / 4;
-    const uint64_t words = kRuns * kBlockWords + kVertices * (4 + 1 + 3 + 4 + 1 + 3 + 1 + 4 + 8 + 16) + index_words;
+    const uint64_t words = kRuns * kBlockWords + kVertices * (4 + 1 + 3 + 4 + 1 + 3 + 1 + 4 + 8 + 16 + 9) + index_words;
     uint64_t base = 0;
     if (!arena_alloc(vc, words, &base, zr_context_submitted(c))) {
         std::fesetenv(&saved);
@@ -6001,6 +6132,7 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
     all.joint_weights = put(weights.data(), kVertices * 4);
     const uint32_t color_targets_at = put(color_targets.data(), kVertices * 8);
     const uint32_t shape_targets_at = put(shape_targets.data(), kVertices * 16);
+    const uint32_t emboss_at = put(emboss_vectors.data(), kVertices * 9);
     const uint32_t indices_at = static_cast<uint32_t>(base + cursor);
     std::memcpy(u.words.data() + cursor, normal_indices.data(), kVertices);
     frame.arena_words = arena_size_words(vc);
@@ -6095,6 +6227,12 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
             ci.blend = 1;
             cb.morph = color_targets_at;
             cb.morph_quadwords = 2;
+        };
+        auto with_emboss = [&](float scale) {
+            in.six_program = ZR_MATERIAL_PROGRAM_EMBOSS;
+            in.emboss_vectors = emboss_vectors.data() + start * 9;
+            in.emboss_scale = scale;
+            cb.emboss = emboss_at;
         };
         auto with_projector = [&](bool hard_step) {
             in.projector = projector;
@@ -6387,6 +6525,29 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
             with_normals();
             with_byte_colors();
             break;
+        case 33:
+            /* The emboss routine of the lit program on joints, with the lights of its material, a
+             * plane fade it leaves out, the second layer's scale and both sides drawn. */
+            in.family = ZR_FAMILY_ENV;
+            in.lights = &six[1];
+            in.alpha_fade = fade;
+            in.second_scale[0] = 0.5f;
+            in.second_scale[1] = 0.25f;
+            with_emboss(0.75f);
+            with_normals();
+            with_float_colors();
+            with_joints(2);
+            break;
+        case 34:
+            /* The emboss routine of the vertex colour program with the point lights. */
+            in.variant = ZR_VARIANT_VERTEX_COLOR;
+            in.point_lights = true;
+            in.second_scale[0] = 2.0f;
+            in.second_scale[1] = 1.0f;
+            with_emboss(0.5f);
+            with_normals();
+            with_byte_colors();
+            break;
         default: {
             /* The drop shadow: one flat color from lane w of the ambient color. */
             in.family = ZR_FAMILY_DROP;
@@ -6407,7 +6568,8 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
         ci.program = card_program(in.variant, in.normals != nullptr);
         const bool two_strips = in.variant == ZR_VARIANT_SPECULAR_TWO_STRIPS;
         const bool six_second = in.six_program == ZR_MATERIAL_PROGRAM_HIGHLIGHT_STRIP ||
-                                in.six_program == ZR_MATERIAL_PROGRAM_ENVIRONMENT;
+                                in.six_program == ZR_MATERIAL_PROGRAM_ENVIRONMENT ||
+                                in.six_program == ZR_MATERIAL_PROGRAM_EMBOSS;
         const bool reflect = in.variant == ZR_VARIANT_REFLECTION || six_second;
         /* The run's block record, behind the others in front of the arrays. */
         cb.record = static_cast<uint32_t>(base + run * kBlockWords);
