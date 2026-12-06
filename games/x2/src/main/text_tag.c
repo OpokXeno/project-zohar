@@ -107,8 +107,10 @@ void x2_textTagDrawActive(const char *text, int yOffset, MsgSlot *slot) {
     for (index = 0; index < TEXT_TAG_COUNT; index++) {
         tag = &x2_textTagTable[index];
         if (x2_textTagIsActive(tag, text)) {
-            /* PORT: beside the words as drawn with the Xbox names of the buttons. */
-            int narrowing = x2_textBoxXboxNarrowing(tag->key, slot->u.text.args, tag->position);
+            /* PORT: beside the words as drawn with the Xbox names of the buttons. The text before
+             * the tag is measured: the tag written at position is a font command, and one cut after
+             * its first byte makes the measuring read past the end of the line. */
+            int narrowing = x2_textBoxXboxNarrowing(tag->key, slot->u.text.args, tag->position - 1);
 
             x2_textTagDrawGlyph(tag->x - narrowing, tag->y - yOffset, tag->kind);
         }
