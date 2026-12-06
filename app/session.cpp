@@ -123,9 +123,10 @@ struct Session {
     int disc_wait = 0;               /* the disc the game waits for (1 for the first), 0 for none */
     ProgramControls *controls =
         nullptr;        /* the program's own controls: the keys and buttons of overlay, settings, ... */
-    std::string notice; /* a short line over the picture (a profile switched, a gamepad came) */
-    uint64_t notice_until_ns = 0;
-    std::string banner_shown;                 /* what the overlay's banner shows now */
+    /* The short lines over the picture (an automatic save, a profile switched, a gamepad came), in
+     * the order they came, each until its time. */
+    std::vector<std::pair<std::string, uint64_t>> notices;
+    std::vector<std::string> notices_shown;   /* what the overlay shows now */
     std::map<int, std::string> pad_names;     /* the connected gamepads by device, for the notice when one goes */
     AutosaveRuntime *game_autosave = nullptr; /* the automatic save of the game */
 };
@@ -146,29 +147,42 @@ bool game_binds(void *user, int device, const ZiBinding &source) {
     return false;
 }
 
-/* The overlay's banner: the disc the game waits for, else a notice that has not run out. */
-void refresh_banner(Session *s) {
+/* The overlay's notices, one under the other: the disc the game waits for, the notices that have not
+ * run out, and the free camera's speed for a moment after the wheel changed it. */
+void refresh_notices(Session *s) {
     if (!s->overlay)
         return;
-    std::string want;
+    const uint64_t now = zp_time_ns();
+    std::vector<std::string> want;
     if (s->disc_wait)
-        want = ui_format("session.disc_wait", {std::to_string(s->disc_wait)});
-    else if (!s->notice.empty() && zp_time_ns() < s->notice_until_ns)
-        want = s->notice;
+        want.push_back(ui_format("session.disc_wait", {std::to_string(s->disc_wait)}));
+    s->notices.erase(std::remove_if(s->notices.begin(), s->notices.end(),
+                                    [now](const std::pair<std::string, uint64_t> &n) { return now >= n.second; }),
+                     s->notices.end());
+    for (const auto &notice : s->notices)
+        want.push_back(notice.first);
     char camera[96];
-    /* The free camera's speed, for a moment after the wheel changed it. */
-    if (want.empty() && zdbg_freecam_notice(zp_time_ns(), camera, sizeof(camera)))
-        want = camera;
-    if (want != s->banner_shown) {
-        s->banner_shown = want;
-        zdbg_overlay_set_banner(s->overlay, want.c_str());
+    if (zdbg_freecam_notice(now, camera, sizeof(camera)))
+        want.push_back(camera);
+    if (want != s->notices_shown) {
+        s->notices_shown = want;
+        std::vector<const char *> texts;
+        for (const std::string &text : want)
+            texts.push_back(text.c_str());
+        zdbg_overlay_set_notices(s->overlay, texts.data(), static_cast<int>(texts.size()));
     }
 }
 
+/* A notice that is shown already keeps its place and starts its time again. */
 void show_notice(Session *s, const std::string &text) {
-    s->notice = text;
-    s->notice_until_ns = zp_time_ns() + kNoticeNs;
-    refresh_banner(s);
+    const uint64_t until = zp_time_ns() + kNoticeNs;
+    auto same = std::find_if(s->notices.begin(), s->notices.end(),
+                             [&text](const std::pair<std::string, uint64_t> &n) { return n.first == text; });
+    if (same != s->notices.end())
+        same->second = until;
+    else
+        s->notices.emplace_back(text, until);
+    refresh_notices(s);
 }
 
 void toggle_settings_page(Session *s) {
@@ -622,7 +636,7 @@ void wait_for_disc(void *user, int disc) {
         zlog_write(s->log, ZLOG_INFO, disc ? "the game waits for disc %d" : "the game does not wait for a disc now",
                    disc);
     s->disc_wait = disc;
-    refresh_banner(s);
+    refresh_notices(s);
 }
 
 /* ZGameRunArgs.save_anywhere_on. */
@@ -651,7 +665,7 @@ bool service(void *user) {
     zreport_frame();
     while (zp_poll_event(&event))
         keep_running = handle_event(s, event) && keep_running;
-    refresh_banner(s);
+    refresh_notices(s);
     /* A minimised or covered window is given no pictures: the game goes on and draws, and the
      * picture comes back with the window. */
     if (s->follow_window && s->window && s->render)

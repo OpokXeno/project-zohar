@@ -33,11 +33,12 @@ int zdbg_overlay_open_panels(ZdbgOverlay *o, const char *words);
 int zdbg_overlay_set_layout_file(ZdbgOverlay *o, const char *path);
 /* Writes the layout file now when the layout changed since it was last written. */
 void zdbg_overlay_save_layout(ZdbgOverlay *o);
-/* A short message over the game picture, under the text at its top left, for something the player
- * must read that the game itself cannot say: a line under a screen of the game. Empty or null removes it.
- * It is drawn only where the problems' notice is (zdbg_overlay_set_marks), also while the panels
+/* The short messages over the game picture, for what the player must read that the game itself
+ * cannot say (a disc to make ready, an automatic save, a gamepad that came). They stand at the top
+ * right, under the status line, one under the other in the order given. A count of 0 removes them.
+ * They are drawn only where the problems' notice is (zdbg_overlay_set_marks), also while the panels
  * are hidden. */
-void zdbg_overlay_set_banner(ZdbgOverlay *o, const char *text);
+void zdbg_overlay_set_notices(ZdbgOverlay *o, const char *const *texts, int count);
 /* Shows or hides the debug panels and their menu bar. */
 void zdbg_overlay_set_visible(ZdbgOverlay *o, bool visible);
 bool zdbg_overlay_visible(const ZdbgOverlay *o);

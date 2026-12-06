@@ -80,7 +80,7 @@ struct ZdbgOverlay {
     int picture_units = ZR_GAME_WIDTH; /* the picture's width in drawing units */
     bool pick_press = false;           /* the left button went down for the pick tool: its release is taken too */
 
-    std::string banner; /* zdbg_overlay_set_banner */
+    std::vector<std::string> notices; /* zdbg_overlay_set_notices */
     std::string status; /* zdbg_overlay_set_status, shown even with the panels hidden */
     ZdbgState status_state = ZDBG_STATE_PLAIN;
 
@@ -560,8 +560,12 @@ void zdbg_overlay_set_status(ZdbgOverlay *o, const char *text, ZdbgState state) 
     o->status_state = state;
 }
 
-void zdbg_overlay_set_banner(ZdbgOverlay *o, const char *text) {
-    o->banner = text ? text : "";
+void zdbg_overlay_set_notices(ZdbgOverlay *o, const char *const *texts, int count) {
+    o->notices.clear();
+    for (int i = 0; i < count; i++) {
+        if (texts[i] && texts[i][0])
+            o->notices.emplace_back(texts[i]);
+    }
 }
 
 void zdbg_overlay_set_marks(ZdbgOverlay *o, bool allowed) {
@@ -575,14 +579,14 @@ bool marks_wanted(const ZdbgOverlay *o) {
     return o->marks && !o->single && zdbg_problems_marks_wanted(zdbg_game_changes_allowed());
 }
 
-bool banner_wanted(const ZdbgOverlay *o) {
-    return o->marks && !o->single && !o->banner.empty();
+bool notices_wanted(const ZdbgOverlay *o) {
+    return o->marks && !o->single && !o->notices.empty();
 }
 
 } // namespace
 
 bool zdbg_overlay_drawn(const ZdbgOverlay *o) {
-    return zdbg_overlay_active(o) || !o->status.empty() || banner_wanted(o) || marks_wanted(o) ||
+    return zdbg_overlay_active(o) || !o->status.empty() || notices_wanted(o) || marks_wanted(o) ||
            (!o->single && zdbg_world_any_on());
 }
 
@@ -797,8 +801,8 @@ void draw_menu_bar(ZdbgOverlay *o) {
 }
 
 /* The status line at the top right, below the menu bar when it is shown, over every panel: a
- * dark box with a border and the text in the colour of its state. */
-void draw_status(ZdbgOverlay *o) {
+ * dark box with a border and the text in the colour of its state. Returns the y of its lower edge. */
+float draw_status(ZdbgOverlay *o) {
     const ImGuiViewport *viewport = ImGui::GetMainViewport();
     ImU32 colour;
     switch (o->status_state) {
@@ -816,38 +820,29 @@ void draw_status(ZdbgOverlay *o) {
     draw->AddRectFilled(low, high, IM_COL32(20, 20, 24, 210), 4.0f);
     draw->AddRect(low, high, colour, 4.0f);
     draw->AddText(ImVec2(low.x + padding.x, low.y + padding.y), colour, o->status.c_str());
+    return high.y;
 }
 
-/* The banner: a dark box with the text, under the text a game screen holds at the top left: from the
- * left edge of the game picture (the whole window without a picture rectangle) a twentieth of its
- * width in, a third of its height down, wrapped to half the picture's width. */
-void draw_banner(ZdbgOverlay *o) {
-    const ImGuiIO &io = ImGui::GetIO();
-    const ImVec2 scale = io.DisplayFramebufferScale;
-    const float sx = scale.x > 0 ? scale.x : 1.0f, sy = scale.y > 0 ? scale.y : 1.0f;
-    float left = 0, top = 0, width = io.DisplaySize.x, height = io.DisplaySize.y;
-    if (o->picture[2] > 0 && o->picture[3] > 0) {
-        left = o->picture[0] / sx;
-        top = o->picture[1] / sy;
-        width = o->picture[2] / sx;
-        height = o->picture[3] / sy;
-    }
-    const float font_size = ImGui::GetFontSize() * 1.4f;
-    const ImVec2 padding(12.0f, 8.0f);
-    const float wrap = width * 0.5f - 2 * padding.x;
-    /* CalcTextSize measures at the current font size: scale its answer to the size drawn. */
-    ImVec2 size = ImGui::CalcTextSize(o->banner.c_str(), nullptr, false, wrap / 1.4f);
-    size.x *= 1.4f;
-    size.y *= 1.4f;
-    if (size.x > wrap * 0.9f)
-        size.x = wrap; /* a wrapped text fills its width */
-    const ImVec2 low(left + width * 0.05f, top + height * 0.33f);
-    const ImVec2 high(low.x + size.x + 2 * padding.x, low.y + size.y + 2 * padding.y);
+/* The notices: boxes like the status line's, at the top right from top down, one under the other,
+ * each wrapped to two fifths of the window's width. */
+void draw_notices(ZdbgOverlay *o, float top) {
+    const ImGuiViewport *viewport = ImGui::GetMainViewport();
+    const ImVec2 padding(8.0f, 4.0f);
+    const float gap = 6.0f;
+    const float wrap = viewport->WorkSize.x * 0.4f;
+    const float right = viewport->WorkPos.x + viewport->WorkSize.x - 8.0f;
+    const ImU32 colour = ImGui::GetColorU32(ImGuiCol_Text);
     ImDrawList *draw = ImGui::GetForegroundDrawList();
-    draw->AddRectFilled(low, high, IM_COL32(20, 20, 24, 215), 4.0f);
-    draw->AddRect(low, high, IM_COL32(235, 199, 77, 255), 4.0f);
-    draw->AddText(ImGui::GetFont(), font_size, ImVec2(low.x + padding.x, low.y + padding.y), IM_COL32(255, 255, 255, 255),
-                  o->banner.c_str(), nullptr, wrap);
+    for (const std::string &text : o->notices) {
+        const ImVec2 size = ImGui::CalcTextSize(text.c_str(), nullptr, false, wrap);
+        const ImVec2 low(right - size.x - 2 * padding.x, top);
+        const ImVec2 high(right, top + size.y + 2 * padding.y);
+        draw->AddRectFilled(low, high, IM_COL32(20, 20, 24, 210), 4.0f);
+        draw->AddRect(low, high, colour, 4.0f);
+        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(low.x + padding.x, low.y + padding.y), colour,
+                      text.c_str(), nullptr, wrap);
+        top = high.y + gap;
+    }
 }
 
 /* The open panels, each in its window. A panel that cannot be used now says why instead. */
@@ -956,10 +951,12 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
     /* The problems' notice and mark, over the panels and also while they are hidden. */
     if (o->marks && !o->single)
         zdbg_problems_draw_marks(zdbg_game_changes_allowed(), menu_height);
+    /* The notices stand under the status line, or in its place when there is none. */
+    float notices_top = ImGui::GetMainViewport()->WorkPos.y + 8.0f;
     if (!o->single && !o->status.empty())
-        draw_status(o);
-    if (banner_wanted(o))
-        draw_banner(o);
+        notices_top = draw_status(o) + 6.0f;
+    if (notices_wanted(o))
+        draw_notices(o, notices_top);
     /* What the armed pick tool sees under the pointer, beside it. */
     if (!o->single && o->visible && zdbg_pick_hover_text()[0] && !ImGui::GetIO().WantCaptureMouse)
         ImGui::SetTooltip("%s", zdbg_pick_hover_text());
