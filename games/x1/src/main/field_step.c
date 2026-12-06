@@ -429,7 +429,7 @@ typedef struct {
     int state; /* 0 idle, 1 begun, 2 shown */
     unsigned int serial;
     int move; /* written on the logic frame before this one too */
-    int kept; /* wrote holds what the script left: the value is only shown along the frame if it still holds it */
+    int kept; /* wrote holds what the script left: a component is only shown along the frame if it still holds it */
     float wrote[SCRIPT_COMPONENTS];
     float theta;
     unsigned int live;
@@ -524,8 +524,8 @@ void x1_FieldStepScript(float *value, int count, int angles, float limit) {
     scriptBegin(value, value, 0, 0, 0, count, angles, limit);
 }
 
-/* Called after the write of a value that another owner may write too (the game's camera): the
- * value is shown along the logic frame only if nothing wrote it after the script. */
+/* Called after the write of a value that another owner may write too (the game's camera): each
+ * component is shown along the logic frame only if nothing wrote it after the script. */
 void x1_FieldStepScriptWrote(const float *value) {
     int slot;
     int i;
@@ -577,21 +577,14 @@ static void scriptShow(void) {
             record->state = 0;
             continue;
         }
-        if (record->kept) {
-            int same = 1;
-
-            for (i = 0; i < record->count; i++)
-                same = same && stepSame(scriptGet(record, i), record->wrote[i]);
-            if (!same) {
-                record->state = 0;
-                continue;
-            }
-        }
         record->live = 0;
         for (i = 0; i < record->count; i++) {
             float end = scriptGet(record, i);
 
             if (stepSame(end, record->start[i]))
+                continue;
+            /* Another owner wrote this one after the script: it is that owner's to show. */
+            if (record->kept && !stepSame(end, record->wrote[i]))
                 continue;
             record->end[i] = end;
             scriptPut(record, i, record->start[i] + scriptDifference(record, i, end) * record->theta);
