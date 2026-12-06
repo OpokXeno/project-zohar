@@ -4,6 +4,7 @@
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_problems.h"
 #include "zohar/zlog.h"
+#include "zohar/zmem.h"
 #include "zohar/zp.h"
 #include "zohar/zr_gpu.h"
 #include "zohar/zrt.h"
@@ -11,6 +12,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -253,7 +256,35 @@ const char kReadme[] =
     "data beyond the picture of the window.\n";
 
 /* base.problem_report: writes the folder. */
-int run_report(void *, const int *, const char *const *texts, char *result, size_t size) {
+/* The game's memory as a tester's state: the committed bytes of the game range, as pages of 4096 bytes with the
+ * all-zero ones left out. Only while the game's threads are held (zrt_clock_holding), so no page is half written. File:
+ * "ZSTATE01", base address, committed bytes, logic frame (each u64), then per page its index (u64) and its bytes. Raw:
+ * the host pointers inside are those of the run that wrote it. */
+bool write_state_file(const std::string &path) {
+    ZmemInfo info = {};
+    zmem_info(&info);
+    const uint8_t *base = static_cast<const uint8_t *>(zmem_range_base());
+    std::FILE *f = std::fopen(path.c_str(), "wb");
+    if (!f)
+        return false;
+    const uint64_t head[3] = {reinterpret_cast<uint64_t>(base), info.committed_bytes, zrt_clock_frame_count()};
+    bool ok = std::fwrite("ZSTATE01", 1, 8, f) == 8 && std::fwrite(head, 8, 3, f) == 3;
+    const size_t page = 4096;
+    for (size_t at = 0; ok && at < info.committed_bytes; at += page) {
+        size_t n = std::min(page, static_cast<size_t>(info.committed_bytes) - at);
+        const uint8_t *p = base + at;
+        bool zero = true;
+        for (size_t i = 0; i < n && zero; i++)
+            zero = p[i] == 0;
+        if (zero)
+            continue;
+        uint64_t index = at / page;
+        ok = std::fwrite(&index, 8, 1, f) == 1 && std::fwrite(p, 1, n, f) == n;
+    }
+    return std::fclose(f) == 0 && ok;
+}
+
+int save_report(const char *note, bool with_state, char *result, size_t size) {
     std::string folder = report_folder();
     if (folder.empty()) {
         const char *args[] = {"problem_reports"};
@@ -269,8 +300,13 @@ int run_report(void *, const int *, const char *const *texts, char *result, size
     std::snprintf(head, sizeof(head), "Written on %04d-%02d-%02d at %02d:%02d:%02d, at logic frame %llu.\n", t.year,
                   t.month, t.day, t.hour, t.minute, t.second, static_cast<unsigned long long>(zrt_clock_frame_count()));
     std::string readme = std::string(kReadme) + "\n" + head;
-    if (texts && texts[0] && texts[0][0])
-        readme += std::string("\nThe tester's note: ") + texts[0] + "\n";
+    if (note && note[0])
+        readme += std::string("\nThe tester's note: ") + note + "\n";
+    if (with_state)
+        readme +=
+            "\nstate.zstate holds the game's memory at the logic frame above, taken while the game's threads were "
+            "held (format in app/problem_report.cpp, write_state_file). It is raw: the host pointers inside are "
+            "those of this run, and nothing loads it yet.\n";
     ok = write_file(folder + "README.txt", problem_report_scrub(readme)) && ok;
     size_t length = zdbg_problems_text(nullptr, 0);
     std::string problems(length + 1, '\0');
@@ -292,9 +328,15 @@ int run_report(void *, const int *, const char *const *texts, char *result, size
         ok = read && write_file(folder + "log.txt", problem_report_scrub(log)) && ok;
     }
     ok = write_window_picture(folder + "window.png") && ok;
+    if (with_state)
+        ok = zrt_clock_holding() && write_state_file(folder + "state.zstate") && ok;
     const char *args[] = {folder.c_str()};
     zstr_format(result, size, ok ? "problems.report.saved" : "problems.report.partly", args, 1);
     return ok ? Z_OK : Z_ERROR_IO;
+}
+
+int run_report(void *, const int *, const char *const *texts, char *result, size_t size) {
+    return save_report(texts && texts[0] ? texts[0] : "", false, result, size);
 }
 
 /* base.problem: a problem made up for a test of the panel, the mark and the notice. */
@@ -391,6 +433,10 @@ void problem_where_text(const ZGameModule *game, char *out, size_t size) {
             state.pop_back();
         std::snprintf(out, size, "game state %s", state.c_str());
     }
+}
+
+int problem_report_save(const char *note, bool with_state, char *result, size_t size) {
+    return save_report(note, with_state, result, size);
 }
 
 void problem_report_register(const ProblemReportSources &sources) {

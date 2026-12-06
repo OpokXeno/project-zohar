@@ -91,6 +91,10 @@ struct Session {
     ZpWindow *window = nullptr;
     ZrContext *render = nullptr;
     ZdbgOverlay *overlay = nullptr;
+    const ZGameModule *game = nullptr;
+    bool bug_note_open = false, bug_note_focus = false, bug_note_paused = false;
+    int bug_note_close = 0; /* 1 save, 2 cancel: asked by a button, done at the next turn (outside the drawing) */
+    char bug_note_text[4096] = {};
     DebugWiring *debug = nullptr;
     DisplayRuntime *display = nullptr;
     int log = 0;
@@ -183,6 +187,76 @@ void show_notice(Session *s, const std::string &text) {
     else
         s->notices.emplace_back(text, until);
     refresh_notices(s);
+}
+
+/* The bug note: the overlay's page shows a text field instead of the settings while the note is open. */
+void draw_settings_page(void *user);
+void draw_bug_note_page(void *user);
+void close_bug_note(Session *s, bool save) {
+    if (!s->bug_note_open)
+        return;
+    s->bug_note_open = false;
+    zdbg_overlay_set_page(s->overlay, "settings.page.title", draw_settings_page, s);
+    zdbg_overlay_set_page_open(s->overlay, false);
+    if (save) {
+        char result[512] = {};
+        /* The state only while the game's threads are held: a running game could change its memory under the copy. */
+        const bool with_state = zrt_clock_holding();
+        int rc = problem_report_save(s->bug_note_text, with_state, result, sizeof(result));
+        zlog_write(s->log, ZLOG_INFO, "bug note saved (%s, %s): %s", rc == Z_OK ? "ok" : "partly",
+                   with_state ? "with the state" : "without the state, the game was not paused", result);
+        show_notice(s, result);
+    }
+    s->bug_note_text[0] = 0;
+    if (s->bug_note_paused && zrt_clock_paused())
+        zdbg_action_request("speed.resume");
+    s->bug_note_paused = false;
+}
+
+void open_bug_note(Session *s) {
+    s->bug_note_open = true;
+    s->bug_note_focus = true;
+    s->bug_note_paused = false;
+    if (!zrt_clock_paused() && zdbg_game_changes_allowed() && zrt_clock_mode() != ZRT_CLOCK_STEP) {
+        zdbg_action_request("speed.pause");
+        s->bug_note_paused = true;
+    }
+    zdbg_overlay_set_page(s->overlay, "bugnote.title", draw_bug_note_page, s);
+    zdbg_overlay_set_page_open(s->overlay, true);
+}
+
+void draw_bug_note_page(void *user) {
+    Session *s = static_cast<Session *>(user);
+    char where[256] = {};
+    problem_where_text(s->game, where, sizeof(where));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
+    ImGui::TextWrapped("%s", ui_text("bugnote.hint"));
+    ImGui::TextWrapped("%s", ui_format("bugnote.where", {where}).c_str());
+    ImGui::PopStyleColor();
+    ImGui::TextUnformatted(ui_text("bugnote.field"));
+    if (s->bug_note_focus) {
+        ImGui::SetKeyboardFocusHere();
+        s->bug_note_focus = false;
+    }
+    ImGui::InputTextMultiline("##bugnote", s->bug_note_text, sizeof(s->bug_note_text), ImVec2(-1.0f, 160.0f));
+    if (ImGui::Button(ui_text("bugnote.save")))
+        s->bug_note_close = 1;
+    ImGui::SameLine();
+    if (ImGui::Button(ui_text("bugnote.cancel")))
+        s->bug_note_close = 2;
+}
+
+/* Once per turn, also while the game is held: does what the note's buttons asked, and drops a note whose page was
+ * closed another way. */
+void bug_note_turn(Session *s) {
+    if (!s->bug_note_open)
+        return;
+    int ask = s->bug_note_close;
+    s->bug_note_close = 0;
+    if (ask == 0 && !zdbg_overlay_page_open(s->overlay))
+        ask = 2;
+    if (ask)
+        close_bug_note(s, ask == 1);
 }
 
 void toggle_settings_page(Session *s) {
@@ -595,6 +669,7 @@ bool hold_while_paused(Session *s) {
             keep_running = handle_event(s, event) && keep_running;
         debug_hold_turn(s->debug);
         detectors_held_turn();
+        bug_note_turn(s);
         zdbg_freecam_turn(zp_time_ns(), s->overlay && zdbg_overlay_takes_input(s->overlay));
         if (!debug_holding(s->debug))
             break;
@@ -675,6 +750,7 @@ bool service(void *user) {
     if (keep_running)
         keep_running = hold_while_paused(s);
     /* The free camera moves by the wall time since the last turn, whatever the game's speed. */
+    bug_note_turn(s);
     zdbg_freecam_turn(zp_time_ns(), s->overlay && zdbg_overlay_takes_input(s->overlay));
     if (s->overlay) {
         /* The settings page takes the input while it is open, and the game sees the pads at rest.
@@ -762,6 +838,15 @@ bool control_settings(void *user, bool down) {
     return true;
 }
 
+/* The bug note, like the speed keys only while the tester tools are on. */
+bool control_bug_note(void *user, bool down) {
+    Session *s = static_cast<Session *>(user);
+    if (!down || !s->overlay || s->bug_note_open || !zdbg_game_changes_allowed())
+        return false;
+    open_bug_note(s);
+    return true;
+}
+
 bool control_window_mode(void *user, bool down) {
     Session *s = static_cast<Session *>(user);
     if (!down || !s->display)
@@ -833,6 +918,7 @@ void install_program_controls(Session *s, const std::vector<ZcfgOption *> &optio
         {"slower", control_slower},
         {"faster", control_faster},
         {"freecam", control_freecam},
+        {"bug_note", control_bug_note},
         {"next_profile", control_next_profile},
         {"fast_forward", control_fast_forward},
     };
@@ -1200,6 +1286,7 @@ int app_run_session(const AppArgs &args) {
     speed_start_args.log = s.log;
     speed_start_args.player_layers = !args.step && args.replay.empty();
     speed_start(speed_start_args);
+    s.game = game;
     s.debug = debug_start(debug_start_args);
     s.overlay = debug_overlay(s.debug);
     if (s.overlay)

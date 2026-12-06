@@ -23,6 +23,9 @@ const ProgramControlDef kProgramControls[] = {
     {"slower", "key:F7", PROGRAM_CONTROL_ALWAYS},
     {"faster", "key:F8", PROGRAM_CONTROL_ALWAYS},
     {"freecam", "key:F9", PROGRAM_CONTROL_ALWAYS},
+    /* Not bound until the tester binds it: a bug note with the game's state, while the tester tools are on. It waits
+     * while a text is typed. */
+    {"bug_note", "", 0},
     /* Not bound until the player binds it: the next control profile. It waits while a text is typed. */
     {"next_profile", "", 0},
     /* The player's fast forward. The gamepad's defaults are the buttons that no control of the pad profile and no game
