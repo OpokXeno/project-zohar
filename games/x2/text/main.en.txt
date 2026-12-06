@@ -189,6 +189,22 @@ autosave_age_minutes "%d min ago"
 autosave_age_hours "%d h ago"
 autosave_age_days "%d days ago"
 save_anywhere_menu_help "Save the game where you stand."
+save_pc_folder_unusable "The save folder cannot be used."
+save_pc_folder_not_ready "The save folder is not ready."
+save_pc_check_folder "Please check the save folder."
+save_pc_checking_short "Checking save data."
+save_pc_do_not_close "Please do not close the game."
+save_pc_checking "Checking save data. Please do not close the game."
+save_pc_preparing "Preparing the save folder. Please do not close the game."
+save_pc_prepare_failed "The save folder could not be prepared."
+save_pc_prepare_question "The save folder is not ready. Do you want to prepare it?"
+save_pc_no_access "Unable to access the save folder."
+save_pc_no_space "Insufficient space in the save folder. Xenosaga Episode II requires 34KB of\nfree space to save data."
+save_pc_creating "Creating Xenosaga Episode II game data."
+save_pc_saving "Saving. Please do not close the game."
+save_pc_save_failed "Save failed. Check the save folder and try again."
+save_pc_loading "Loading. Please do not close the game."
+save_pc_load_failed "Load failed. Check the save folder and try again."
 
 # src/main/save_screen.c
 save_slot_level_label_text "/ Lv "
@@ -197,3 +213,6 @@ save_slot_no_data_text "NO DATA"
 
 # src/main/yg2path.c
 yg2_path_no_data_text "NO  DATA"
+
+# src/main/menu_scene.c
+menu_scene_selection "  Selection"

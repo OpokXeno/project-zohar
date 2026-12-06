@@ -4770,7 +4770,8 @@ static void menuConfigDrawTab(int x, int y) {
             windowX = x - 0x28 + 0x15E - menuConfigChoiceWidth;
         }
         x2_panelDrawNineSlice(x2_menuPanelFrame, windowX, windowY, menuConfigChoiceWidth, windowHeight);
-        x2_menuDrawTitledFrame(windowX + 4, windowY + 5, menuConfigChoiceWidth - 8, windowHeight - 10, "  Selection");
+        x2_menuDrawTitledFrame(windowX + 4, windowY + 5, menuConfigChoiceWidth - 8, windowHeight - 10,
+                               x2_text(X2_TEXT_MAIN_MENU_SCENE_SELECTION));
         if (choicePages >= 2) {
             x2_menuDrawPageCells(windowX + 0x10, windowY + windowHeight - 0x22, choiceFirst / choiceRows, choicePages,
                                  8);

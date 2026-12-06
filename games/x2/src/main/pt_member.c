@@ -4,6 +4,7 @@
 #include "main/game_camera.h"
 #include "main/pt_member.h"
 #include "main/txd_table_entry.h"
+#include "x2_text.h"
 #include "main/msg_state.h"
 #include "main/game_data.h"
 
@@ -1070,7 +1071,35 @@ void x2_padApplySaveSettings(void) {
 
 int menuMainTxdBuffer[16384 / sizeof(int)];
 
+/* PORT: the entries of the menu's text table that speak of the console's memory cards, and the text about the
+ * save folder of a computer that stands in for each (games/x2/text/main.en.txt). These texts carry no slot
+ * mark, so x2_saveMessageSetChoice leaves them as they are. */
+static const struct {
+    short index;
+    short text;
+} menuMainTxdSaveFolderText[] = {
+    {0xD0, X2_TEXT_MAIN_SAVE_PC_FOLDER_UNUSABLE},   {0xDA, X2_TEXT_MAIN_SAVE_PC_CHECKING_SHORT},
+    {0xDB, X2_TEXT_MAIN_SAVE_PC_DO_NOT_CLOSE},      {0xDC, X2_TEXT_MAIN_SAVE_PC_FOLDER_UNUSABLE},
+    {0xDD, X2_TEXT_MAIN_SAVE_PC_FOLDER_NOT_READY},  {0xDE, X2_TEXT_MAIN_SAVE_PC_FOLDER_UNUSABLE},
+    {0xDF, X2_TEXT_MAIN_SAVE_PC_FOLDER_NOT_READY},  {0xE0, X2_TEXT_MAIN_SAVE_PC_CHECK_FOLDER},
+    {0x213, X2_TEXT_MAIN_SAVE_PC_CHECKING_SHORT},   {0x214, X2_TEXT_MAIN_SAVE_PC_CHECKING_SHORT},
+    {0x21B, X2_TEXT_MAIN_SAVE_PC_PREPARING},        {0x21D, X2_TEXT_MAIN_SAVE_PC_PREPARE_FAILED},
+    {0x21F, X2_TEXT_MAIN_SAVE_PC_FOLDER_UNUSABLE},  {0x220, X2_TEXT_MAIN_SAVE_PC_CHECKING},
+    {0x221, X2_TEXT_MAIN_SAVE_PC_NO_ACCESS},        {0x222, X2_TEXT_MAIN_SAVE_PC_PREPARE_QUESTION},
+    {0x223, X2_TEXT_MAIN_SAVE_PC_NO_SPACE},         {0x224, X2_TEXT_MAIN_SAVE_PC_CREATING},
+    {0x225, X2_TEXT_MAIN_SAVE_PC_SAVING},           {0x227, X2_TEXT_MAIN_SAVE_PC_SAVE_FAILED},
+    {0x229, X2_TEXT_MAIN_SAVE_PC_FOLDER_NOT_READY}, {0x22D, X2_TEXT_MAIN_SAVE_PC_LOADING},
+    {0x22F, X2_TEXT_MAIN_SAVE_PC_LOAD_FAILED},
+};
+
 void *x2_menuMainTxdEntry(int index) {
+    unsigned int i;
+
+    for (i = 0; i < sizeof(menuMainTxdSaveFolderText) / sizeof(menuMainTxdSaveFolderText[0]); i++) {
+        if (menuMainTxdSaveFolderText[i].index == index) {
+            return (void *)x2_text((X2TextId)menuMainTxdSaveFolderText[i].text);
+        }
+    }
     return x2_txdTableEntry(menuMainTxdBuffer, index);
 }
 

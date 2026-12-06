@@ -617,6 +617,8 @@ extern unsigned char x2_saveUiState;
 
 extern signed char x2_saveMessageState;
 extern signed char x2_saveModePendingFlag;
+/* PORT: set once the save folder was taken in place of the choice of a card slot (x2_savePortSelectUpdate). */
+static int savePortAsked;
 extern unsigned char x2_saveHeaderSeparatorText[];
 
 /* Sets the save-screen mode (0, 2, 3 or 4; other values only reach the tail). Mode 2 keeps the three-row band
@@ -653,8 +655,7 @@ void x2_saveUiSetMode(unsigned char mode) {
             x2_fontTrackSetBoth(&saveSlotListTrack, 0x200, -(signed char)x2_saveListScroll * 0x73);
             saveSlotListTrack.target_pair.x = 0;
             x2_saveSlotRowsLayout();
-            x2_eucStrcat(saveHeaderText, x2_saveHeaderSeparatorText);
-            x2_eucStrcat(saveHeaderText, x2_menuMainTxdEntry(x2_savePort + 0x202));
+            /* PORT: the header keeps to "Save" or "Load": the original added the name of the card slot. */
             x2_saveUiState = 0x10;
             x2_saveSlotsDeactivateAll();
         } else {
@@ -749,37 +750,13 @@ void x2_saveUiInit(int isLoad) {
     x2_saveProgressFrame = 0;
     x2_saveProgressTotal = 0;
     x2_saveModePendingFlag = 0;
+    savePortAsked = 0;
     x2_xglPadSetRepeat(0, 0xF00F, 8, 4);
 }
 
-/* Draws the save screen frame and its three rows; row 0 is highlighted while saveCursor selects it. */
+/* Draws the option item of the first mode. PORT: the original also drew here the window with the two card slots
+ * and Cancel. The saves are in one folder, so the window is gone (x2_savePortSelectUpdate). */
 void x2_savePortSelectDraw(void) {
-    int index;
-    int flags;
-    unsigned short cardResult;
-
-    if (x2_saveUiState >= 0x11) {
-        x2_fontObjSetOpacity(0x20);
-    }
-    if (x2_saveMessageState >= 2) {
-        x2_fontObjSetOpacity(0);
-    }
-    x2_panelDrawNineSlice(x2_menuPanelFrame, 0xA8, 0xA2, 0xAF, 0x5B);
-    x2_menuDrawTitledFrame(0xAC, 0xA7, 0xA7, 0x51, x2_text(X2_TEXT_MAIN_SAVE_SELECT_TITLE_TEXT));
-    index = 0;
-    for (; index < 3; index++) {
-        flags = (index == saveCursor.list.cursor);
-        if (index < 2) {
-            cardResult = mcPortResult[index];
-            if (((unsigned int)(cardResult - 1) >= 2) && ((short)cardResult != 0x80)) {
-                flags |= 2;
-            }
-        }
-        x2_textDrawSegment(0xB6, 0xB6 + index * 0x14, x2_menuMainTxdEntry(index + 0x202), flags | 4);
-    }
-    x2_fontObjResetOpacity();
-    x2_xglFontFlush();
-    x2_fontObjResetAndBuild();
     x2_saveOptionItemDraw(saveUiOptionItem, 0xA5, 0x10A);
 }
 
@@ -1178,6 +1155,20 @@ extern signed char x2_saveOptionPromptFlag;
 
 int x2_savePortSelectUpdate(void) {
     signed char optionFlag;
+    int takePort = 0;
+    int leave = 0;
+
+    /* PORT: there is one save folder and no choice between two card slots. The first turn here takes the first
+     * slot as Circle on its row did, and any return to this mode leaves the screen as Cross did. */
+    if (x2_saveUiState == 0 && x2_saveMessageState == 0) {
+        if (!savePortAsked) {
+            savePortAsked = 1;
+            takePort = 1;
+            x2_cursorBufferSetOffset(&saveCursor.list, 0);
+        } else {
+            leave = 1;
+        }
+    }
 
     switch (x2_saveUiState) {
     case 0:
@@ -1202,14 +1193,7 @@ int x2_savePortSelectUpdate(void) {
             x2_saveMessageState = 0;
             break;
         }
-        if (x2_PadData[0].directionRepeated & PAD_UP) {
-            x2_cursorBufferMoveBy(&saveCursor.list, -1);
-        }
-        if (x2_PadData[0].directionRepeated & PAD_DOWN) {
-            x2_cursorBufferMoveBy(&saveCursor.list, 1);
-        }
-        if (x2_padCrossPressedAlone()) {
-            x2_seVoiceStartDefault(SAVE_SE_CANCEL);
+        if (leave) {
             optionFlag = x2_saveOptionPromptFlag;
             if (optionFlag != 0) {
                 x2_saveItemInit(saveUiOptionItem, 1, x2_menuMainTxdEntry(525));
@@ -1218,21 +1202,8 @@ int x2_savePortSelectUpdate(void) {
             }
             return 1;
         }
-        if (!x2_padCirclePressedAlone()) {
+        if (!takePort) {
             break;
-        }
-        if (x2_saveMessageState != 0) {
-            break;
-        }
-        if (saveCursor.list.cursor == 2) {
-            x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
-            optionFlag = x2_saveOptionPromptFlag;
-            if (optionFlag != 0) {
-                x2_saveItemInit(saveUiOptionItem, 1, x2_menuMainTxdEntry(525));
-                x2_saveUiState = 30;
-                break;
-            }
-            return 1;
         }
         if (mcPortResult[saveCursor.list.cursor] == 1 || mcPortResult[saveCursor.list.cursor] == 2) {
             if (mcPortResult[saveCursor.list.cursor] == 2) {
@@ -1329,9 +1300,11 @@ int x2_savePortSelectUpdate(void) {
         if (x2_PadData[0].directionRepeated & PAD_DOWN) {
             x2_cursorBufferMoveBy(&saveUiOptionItem[0].sub, 1);
         }
+        /* PORT: answering No to the exit question goes back to the list of saves (savePortAsked). */
         if (x2_padCrossPressedAlone()) {
             x2_seVoiceStartDefault(SAVE_SE_CANCEL);
             x2_saveUiState = 0;
+            savePortAsked = 0;
             x2_saveOptionItemFadeOut(saveUiOptionItem);
             break;
         }
@@ -1343,6 +1316,7 @@ int x2_savePortSelectUpdate(void) {
             return 1;
         }
         x2_saveUiState = 0;
+        savePortAsked = 0;
         x2_saveOptionItemFadeOut(saveUiOptionItem);
         break;
     default: break;
