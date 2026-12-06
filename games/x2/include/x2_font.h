@@ -34,6 +34,8 @@ int x2_font_twin_sheets(int *width, int *height);
  * three colors, alpha opaque on the original scale where the coverage is not zero. Made at
  * the first use. Null without a twin or a session. */
 ZrImage *x2_font_twin_image(int sheet);
+/* The game path of the current font, or null without a twin. */
+const char *x2_font_twin_path(void);
 /* The coverage of one sheet, row by row, or null. */
 const unsigned char *x2_font_twin_coverage(int sheet);
 

@@ -42,6 +42,14 @@ ZrImage *x1_battle_ui_texture_of_path(const char *game_path, unsigned int base_b
                                       unsigned int pixel_format, unsigned int palette_block, int *left, int *top,
                                       int *width, int *height);
 
+/* The image to draw a sprite from, for a sprite that reads the window texels u0, v0 to u1, v1
+ * (either corner first, the end beyond the last texel) of drawn, an image this file gave. With
+ * the Xbox set and a sprite inside a button of the picture (x1_buttons_picture_part), a copy
+ * of the picture with the Xbox buttons painted in (x1_buttons_paint), made at its first use and
+ * kept with the picture. Otherwise drawn itself. Ask it for every sprite: the set can change
+ * from one frame to the next. */
+ZrImage *x1_battle_ui_buttons(ZrImage *drawn, int u0, int v0, int u1, int v1);
+
 /* Forgets every image and twin, for a render context that goes away. */
 void x1_battle_ui_release(void);
 

@@ -396,6 +396,11 @@ if(TARGET zohar_x1_main AND ZOHAR_GAME_LINK_TESTS)
     get_target_property(_zohar_folder zohar BINARY_DIR)
     add_test(NAME test_x1_text COMMAND test_x1_text ${_zohar_folder}/x1.project.zpk ${CMAKE_CURRENT_BINARY_DIR})
 
+    # The Xbox button symbols: the rewrite of the texts, the glyphs and the painted pictures.
+    add_executable(test_x1_buttons test_x1_buttons.c)
+    target_link_libraries(test_x1_buttons PRIVATE zohar_x1_port zohar_x1_main zohar_x1_flags zohar_base)
+    add_test(NAME test_x1_buttons COMMAND test_x1_buttons)
+
     add_executable(test_x1_pad test_x1_pad.c)
     target_link_libraries(test_x1_pad PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
     add_test(NAME test_x1_pad COMMAND test_x1_pad)
@@ -1445,5 +1450,17 @@ if(TARGET zohar_x2_port)
         # The check for a finished Episode I at the start of a new game, on the game's card module.
         # The end of the frame on a graphics device: skipped without one.
         set_tests_properties(test_x2_render PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+        # The Xbox button symbols: the names of the buttons in the texts, the symbol glyphs of the font and the
+        # painted pictures of buttons, on the text table of the project pack.
+        add_executable(test_x2_symbols test_x2_symbols.c)
+        foreach(_unit port main ov01 ov02)
+            target_link_libraries(test_x2_symbols PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x2_${_unit}>")
+        endforeach()
+        target_link_libraries(test_x2_symbols PRIVATE zohar_x1_saves zohar_x1_convert zohar_x2_flags zohar_stb zohar_xxhash
+                              zohar_base zohar_lang zohar_warnings)
+        target_link_options(test_x2_symbols PRIVATE -Wl,--allow-multiple-definition)
+        add_dependencies(test_x2_symbols zohar_x2_project_pack)
+        get_target_property(_zohar_folder zohar BINARY_DIR)
+        add_test(NAME test_x2_symbols COMMAND test_x2_symbols ${_zohar_folder}/x2.project.zpk)
     endif()
 endif()

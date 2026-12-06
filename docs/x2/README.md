@@ -70,6 +70,7 @@ The build makes one library for each unit (`zohar_x2_main`, `zohar_x2_ov01`, `zo
 | [Sound](sound.md) | Sample banks, MIDI songs, ADX streams and the voice bank |
 | [Saves](saves.md) | The memory card module on save stores, and the check for Episode I's saves |
 | [The save block](save-block.md) | The layout and the checksum of the saved image |
+| [Button symbols](button-symbols.md) | The console's or the Xbox buttons in the font, the pictures and the words of the texts |
 | [Options and the defect register](options-and-defects.md) | The setting, the register, and where the module departs from the original's arithmetic |
 | [Automated runs of Episode II](automated-runs.md) | Game arguments, the report's section, ending a run |
 | [Debug tools of Episode II](debug-tools.md) | The module's panels, actions, world layers, free camera, picking, script debugger and detectors |

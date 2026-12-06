@@ -2,6 +2,7 @@
 #include "main/gr_screen.h"
 #include "x2_font.h"
 #include "x2_frame.h"
+#include "x2_symbols.h"
 #include "zohar/zlog.h"
 #include "engine/zgs_vec.h"
 #include "shared.h"
@@ -436,9 +437,14 @@ static void state_reset(FontDrawCursor *cursor) {
     fontDraw.changed = 1;
 }
 
-/* Makes the state current for a glyph of the given sheet. False when nothing can be drawn. */
-static int state_apply(FontDrawCursor *cursor, int sheet) {
-    ZrImage *image = x2_font_twin_image(sheet);
+/* Makes the state current for a glyph of the given sheet. A button symbol of the Xbox set
+ * (symbol not -1) is drawn from the sheet's copy with the Xbox buttons. False when nothing can be
+ * drawn. */
+static int state_apply(FontDrawCursor *cursor, int sheet, int symbol) {
+    ZrImage *image = symbol >= 0 ? x2_symbols_font_image(sheet) : 0;
+
+    if (image == 0)
+        image = x2_font_twin_image(sheet);
 
     if (image == 0 || cursor->frame == 0)
         return 0;
@@ -652,9 +658,50 @@ int x2_xglFontGetSPcodeSize(int code, const unsigned char *text) {
  * in each of the three cases (li in the branch delay slots) and runs one shared body. Three inlined copies, a
  * helper call or a radix expression in one case all change the size or the switch layout.
  */
+/*
+ * The Xbox names of the buttons in the text just queued from start, which ends with its zero at
+ * the queue cursor (x2_symbols.h). Only the characters between the commands change, and the text
+ * never grows; the cursor moves back by what it lost. The text was measured before it was queued,
+ * so this changes the picture alone.
+ */
+#define FONT_WORDS_BYTES 1024
+
+static void queue_button_words(unsigned char *start) {
+    unsigned char *read = start, *write = start;
+    unsigned char *end = fontStateFromWindow.queue_cursor - 1;
+
+    while (read < end) {
+        if (*read < 32) {
+            int size = x2_xglFontGetSPcodeSize(*read, read) + 1;
+
+            memmove(write, read, (size_t)size);
+            write += size;
+            read += size;
+        } else {
+            unsigned char *run = read;
+            char words[FONT_WORDS_BYTES];
+            size_t length;
+
+            while (read < end && *read >= 32)
+                read++;
+            length = (size_t)(read - run);
+            if (length < sizeof(words)) {
+                length = x2_symbols_words((const char *)run, length, words, sizeof(words));
+                memcpy(write, words, length);
+            } else {
+                memmove(write, run, length);
+            }
+            write += length;
+        }
+    }
+    *write++ = 0;
+    fontStateFromWindow.queue_cursor = write;
+}
+
 void x2_xglFontPrintSub(const FontPrintArgument *list) {
     const char *text = list[0].text;
     unsigned char ahead = *text;
+    unsigned char *queued = fontStateFromWindow.queue_cursor;
 
     list++;
     for (;;) {
@@ -752,9 +799,13 @@ void x2_xglFontPrintSub(const FontPrintArgument *list) {
         ahead = *text;
     }
     *fontStateFromWindow.queue_cursor++ = 0;
+    if (x2_symbols_xbox())
+        queue_button_words(queued);
 }
 
 void x2_xglFontPrintDirectCore(const char *text) {
+    unsigned char *queued = fontStateFromWindow.queue_cursor;
+
     while (*text != 0) {
         unsigned char code = *text;
 
@@ -769,6 +820,8 @@ void x2_xglFontPrintDirectCore(const char *text) {
         *fontStateFromWindow.queue_cursor++ = *text++;
     }
     *fontStateFromWindow.queue_cursor++ = 0;
+    if (x2_symbols_xbox())
+        queue_button_words(queued);
 }
 
 void x2_xglFontPrintf(int x, int y, unsigned int ot, const FontPrintArgument *arg) {
@@ -1783,6 +1836,14 @@ void x2_xglFontFlushSub(int texture_u, int texture_v, int size, int flags) {
     unsigned int left = (((short)cursor->offset_x + (short)cursor->x) * 16) - 8;
     unsigned int top = (((short)cursor->offset_y + (short)cursor->y) * 16) - 9;
     int attributes = flags & FONT_DRAW_ATTRIBUTE_MASK;
+    int symbol = x2_symbols_xbox() ? x2_symbols_font_glyph(attributes & 1, texture_u >> 4, texture_v >> 4) : -1;
+
+    if (symbol >= 0) {
+        const unsigned char rgb[3] = {cursor->red, cursor->green, cursor->blue};
+
+        if (!x2_symbols_font_names_button(rgb))
+            symbol = -1;
+    }
 
     texture_width = glyph_width * 16;
     texture_height = glyph_height * 16;
@@ -1812,11 +1873,18 @@ void x2_xglFontFlushSub(int texture_u, int texture_v, int size, int flags) {
     }
     /* The sheet of the glyph: the original chose one of the two colour tables of the font
      * texture with bit 0 of the attributes. */
-    if (!state_apply(cursor, attributes & 1)) {
+    if (!state_apply(cursor, attributes & 1, symbol)) {
         return;
     }
     x2_font_twin_sheets(&sprite.sheet_width, &sprite.sheet_height);
-    sprite.rgba = pack_color(cursor->red, cursor->green, cursor->blue, cursor->alpha);
+    if (symbol >= 0) {
+        unsigned char rgb[3] = {cursor->red, cursor->green, cursor->blue};
+
+        x2_symbols_font_color(symbol, rgb);
+        sprite.rgba = pack_color(rgb[0], rgb[1], rgb[2], cursor->alpha);
+    } else {
+        sprite.rgba = pack_color(cursor->red, cursor->green, cursor->blue, cursor->alpha);
+    }
     sprite.depth = cursor->depth;
     sprite.u0 = texture_u;
     sprite.v0 = texture_v;

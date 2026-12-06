@@ -3,6 +3,7 @@
 
 #include "x2_frame.h"
 #include "x2_picture.h"
+#include "x2_symbols.h"
 #include "zohar/zlog.h"
 
 #include <string.h>
@@ -164,6 +165,21 @@ void x2_draw_primitives(const ZrState *state, int kind, const X2DrawVertex *vert
             draw_vertex(&corners[1], &vertices[i + 1], width, height);
             corners[0].rgba = corners[1].rgba;
             corners[0].z = corners[1].z;
+            if (x2_symbols_xbox() && state->texture.kind == ZR_TEXTURE_IMAGE) {
+                /* A button of the console's set that the Xbox set shows from its copy of the picture. */
+                uint32_t rgba = corners[1].rgba;
+                ZrImage *copy = x2_symbols_sprite_image(state->texture.image, vertices[i].u >> 4, vertices[i].v >> 4,
+                                                        vertices[i + 1].u >> 4, vertices[i + 1].v >> 4, &rgba);
+                if (copy) {
+                    ZrState shown = *state;
+                    shown.texture.image = copy;
+                    corners[0].rgba = corners[1].rgba = rgba;
+                    zr_2d_set_state(frame, &shown);
+                    zr_2d_sprite(frame, corners);
+                    zr_2d_set_state(frame, state);
+                    continue;
+                }
+            }
             zr_2d_sprite(frame, corners);
         }
         break;

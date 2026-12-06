@@ -3,6 +3,7 @@
 
 #include "x2_files.h"
 #include "x2_frame.h"
+#include "x2_symbols.h"
 #include "zohar/zlog.h"
 
 #include <stdlib.h>
@@ -55,6 +56,7 @@ static void destroy_images(void) {
 }
 
 void x2_font_twin_drop(void) {
+    x2_symbols_forget();
     if (twin.data)
         zfs_twin_release(twin.files, twin.data);
     twin.data = 0;
@@ -129,6 +131,10 @@ int x2_font_twin_sheets(int *width, int *height) {
     if (height)
         *height = twin.data ? twin.sheet_height : 0;
     return twin.data ? twin.sheet_count : 0;
+}
+
+const char *x2_font_twin_path(void) {
+    return twin.data ? twin.path : 0;
 }
 
 const unsigned char *x2_font_twin_coverage(int sheet) {

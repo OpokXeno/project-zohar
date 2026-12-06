@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "x1_buttons.h"
 #include "x1_files.h"
 #include "x1_frame.h"
 #include "x1_picture.h"
@@ -34,6 +35,11 @@ typedef struct UiImage {
     const unsigned char *rgba;
     ZrImage *image;
     ZrContext *context;
+    /* The picture with the Xbox buttons (x1_battle_ui_buttons): made at its first use, in the
+     * context buttons_context. buttons_none is set when the picture holds no button to paint. */
+    ZrImage *buttons;
+    ZrContext *buttons_context;
+    int buttons_none;
 } UiImage;
 
 typedef struct UiSet {
@@ -71,9 +77,12 @@ static void set_close(UiSet *set) {
     const ZGameRunArgs *session = x1_frame_session();
     unsigned int i;
 
-    for (i = 0; i < set->count; i++)
+    for (i = 0; i < set->count; i++) {
         if (set->images[i].image && session && set->images[i].context == session->render)
             zr_image_destroy(set->images[i].image);
+        if (set->images[i].buttons && session && set->images[i].buttons_context == session->render)
+            zr_image_destroy(set->images[i].buttons);
+    }
     if (set->data)
         zfs_twin_release(set->files, set->data);
     free(set->images);
@@ -190,6 +199,17 @@ static void note_missing(const char *path, unsigned int base_block, unsigned int
                path, base_block, buffer_width, pixel_format, palette_block);
 }
 
+/* The twin's name of image i of set, for zr_image_update_twin. */
+static void twin_of(const UiSet *set, unsigned int i, char *window, size_t size, ZrTwinImage *twin) {
+    const UiImage *image = &set->images[i];
+
+    snprintf(window, size, "base 0x%X width %u format 0x%02X palette 0x%X", image->base_block, image->buffer_width,
+             image->pixel_format, image->palette_block);
+    twin->path = set->path;
+    twin->index = (int)i;
+    twin->window = window;
+}
+
 ZrImage *x1_battle_ui_texture(const void *buffer, unsigned int base_block, unsigned int buffer_width,
                               unsigned int pixel_format, unsigned int palette_block, int *width, int *height) {
     return x1_battle_ui_texture_at(buffer, base_block, buffer_width, pixel_format, palette_block, 0, 0, width, height);
@@ -229,11 +249,7 @@ ZrImage *x1_battle_ui_texture_of_path(const char *path, unsigned int base_block,
             ZrTwinImage twin;
 
             image->context = session->render;
-            snprintf(window, sizeof(window), "base 0x%X width %u format 0x%02X palette 0x%X", image->base_block,
-                     image->buffer_width, image->pixel_format, image->palette_block);
-            twin.path = set->path;
-            twin.index = (int)i;
-            twin.window = window;
+            twin_of(set, i, window, sizeof(window), &twin);
             zr_image_update_twin(image->image, image->rgba, &twin);
         }
         if (left)
@@ -248,6 +264,58 @@ ZrImage *x1_battle_ui_texture_of_path(const char *path, unsigned int base_block,
     }
     note_missing(path, base_block, buffer_width, pixel_format, palette_block);
     return 0;
+}
+
+ZrImage *x1_battle_ui_buttons(ZrImage *drawn, int u0, int v0, int u1, int v1) {
+    const ZGameRunArgs *session = x1_frame_session();
+    int s;
+
+    if (!drawn || !session || !session->render || !x1_buttons_xbox())
+        return drawn;
+    for (s = 0; s < SET_SLOTS; s++) {
+        UiSet *set = &sets[s];
+        unsigned int i;
+
+        for (i = 0; set->data && i < set->count; i++) {
+            UiImage *image = &set->images[i];
+            unsigned char *rgba;
+            size_t bytes;
+            char window[96];
+            ZrTwinImage twin;
+
+            if (image->image != drawn)
+                continue;
+            if (image->buttons_none ||
+                !x1_buttons_picture_part(set->path, image->base_block, image->palette_block, u0, v0, u1, v1))
+                return drawn;
+            if (image->buttons && image->buttons_context != session->render)
+                image->buttons = 0;
+            if (image->buttons)
+                return image->buttons;
+            bytes = (size_t)image->width * (size_t)image->height * 4;
+            rgba = malloc(bytes);
+            if (!rgba)
+                return drawn;
+            memcpy(rgba, image->rgba, bytes);
+            if (x1_buttons_paint(set->path, image->base_block, image->palette_block, image->left, image->top,
+                                 image->width, image->height, rgba) == 0) {
+                image->buttons_none = 1;
+                free(rgba);
+                return drawn;
+            }
+            image->buttons = zr_image_create(session->render, image->width, image->height);
+            if (image->buttons) {
+                /* Named as the picture it is painted from: a mod that replaces that picture
+                 * replaces this one too, so the mod's buttons are shown with either set. */
+                image->buttons_context = session->render;
+                twin_of(set, i, window, sizeof(window), &twin);
+                zr_image_update_twin(image->buttons, rgba, &twin);
+            }
+            free(rgba);
+            return image->buttons ? image->buttons : drawn;
+        }
+    }
+    return drawn;
 }
 
 void x1_battle_ui_release(void) {

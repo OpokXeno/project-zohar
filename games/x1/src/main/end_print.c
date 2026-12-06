@@ -527,16 +527,25 @@ static void print_state(ZrState *state, PrintTest test) {
     }
 }
 
-/* Sets the state on frame, with the texture of the last endPrintInfoSet when textured. */
-static void print_state_set(ZrFrame *frame, PrintTest test, int textured) {
+/* The test of the last print_state_set, for a sprite drawn from another image (print_sprite). */
+static PrintTest sStateTest;
+
+/* Sets the state of test on frame, with image as its texture when not 0. */
+static void print_state_image(ZrFrame *frame, PrintTest test, ZrImage *image) {
     ZrState state;
 
     print_state(&state, test);
-    if (textured && sTexture.image != 0) {
+    if (image != 0) {
         state.texture.kind = ZR_TEXTURE_IMAGE;
-        state.texture.image = sTexture.image;
+        state.texture.image = image;
     }
     zr_2d_set_state(frame, &state);
+}
+
+/* Sets the state on frame, with the texture of the last endPrintInfoSet when textured. */
+static void print_state_set(ZrFrame *frame, PrintTest test, int textured) {
+    sStateTest = test;
+    print_state_image(frame, test, textured ? sTexture.image : 0);
 }
 
 /* A vertex of the drawing space. u and v are texels of the window texture with 4 fraction
@@ -556,12 +565,22 @@ static void print_vertex(Zr2dVertex *vertex, int x, int y, unsigned int z, uint3
 static void print_sprite(ZrFrame *frame, int x0, int y0, int u0, int v0, int x1, int y1, int u1, int v1,
                          unsigned int z, uint32_t rgba) {
     Zr2dVertex corners[2];
+    ZrImage *image;
 
     if (sTexture.image == 0) {
         return;
     }
     print_vertex(&corners[0], x0, y0, z, rgba, u0, v0);
     print_vertex(&corners[1], x1, y1, z, rgba, u1, v1);
+    /* PORT: a button of the window texture is drawn from the picture with the buttons of the set
+     * the player chose (x1_battle_ui_buttons), the state put back after it. */
+    image = x1_battle_ui_buttons(sTexture.image, u0 / 16, v0 / 16, u1 / 16, v1 / 16);
+    if (image != sTexture.image) {
+        print_state_image(frame, sStateTest, image);
+        zr_2d_sprite(frame, corners);
+        print_state_image(frame, sStateTest, sTexture.image);
+        return;
+    }
     zr_2d_sprite(frame, corners);
 }
 

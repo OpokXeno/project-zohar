@@ -199,7 +199,9 @@ static void menuSprite(int x0, int y0, int x1, int y1, int u0, int v0, int u1, i
     if (frame == 0 || texture.image == 0) {
         return;
     }
-    menuDrawState(&state, texture.image);
+    /* PORT: a button of the status sheet is drawn from the picture with the buttons of the set
+     * the player chose (x1_battle_ui_buttons). */
+    menuDrawState(&state, x1_battle_ui_buttons(texture.image, u0, v0, u1, v1));
     zr_2d_set_state(frame, &state);
     menuVertex(&corners[0], x0 * 16, y0 * 16, rgba, &texture, (float)u0, (float)v0);
     menuVertex(&corners[1], x1 * 16, y1 * 16, rgba, &texture, (float)u1, (float)v1);

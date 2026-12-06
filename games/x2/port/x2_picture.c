@@ -7,6 +7,7 @@
 
 #include "x2_files.h"
 #include "x2_frame.h"
+#include "x2_symbols.h"
 #include "zohar/zlog.h"
 
 /* Pictures alive at the same time: the title picture, a logo, the thumbnails of a save
@@ -260,6 +261,7 @@ int x2_picture_read(int base, int x, int y, int width, int height, void *rgba_ou
 /* ---- Texture sets read to a buffer of the game ---- */
 
 int x2_picture_set_load(const void *buffer, const char *game_path) {
+    x2_symbols_forget();
     return zgs_texture_buffer_load(x2_files_system(), render_context(), buffer, game_path);
 }
 
@@ -270,10 +272,12 @@ ZrImage *x2_picture_set_image(const void *buffer, unsigned int base_block, unsig
 }
 
 void x2_picture_set_release(const void *buffer) {
+    x2_symbols_forget();
     zgs_texture_buffer_release(render_context(), buffer);
 }
 
 void x2_picture_set_release_range(const void *start, size_t size) {
+    x2_symbols_forget();
     zgs_texture_buffer_release_range(render_context(), start, size);
 }
 
@@ -313,8 +317,10 @@ ZrImage *x2_picture_uploaded_image(unsigned int base_block, unsigned int buffer_
             continue;
         image = zgs_texture_set_image(set, context, base_block, buffer_width, pixel_format, match_palette,
                                       palette_block, width, height);
-        if (image)
+        if (image) {
+            x2_symbols_note(image, set, base_block, buffer_width, pixel_format, match_palette, palette_block);
             return image;
+        }
     }
     return 0;
 }

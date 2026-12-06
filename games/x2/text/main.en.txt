@@ -216,3 +216,6 @@ yg2_path_no_data_text "NO  DATA"
 
 # src/main/menu_scene.c
 menu_scene_selection "  Selection"
+
+# port/x2_symbols.c: the Xbox names of the buttons, "from=to" pairs separated by "|"
+button_symbols_xbox_words "L1=LB|R1=RB|L2=LT|R2=RT|L3=LS|R3=RS|SELECT button=BACK button|left analog stick=left stick|" "right analog stick=right stick|Left analog stick=Left stick|Right analog stick=Right stick|" "analog controller (DUALSHOCK*)=controller|analog controller's=controller's"

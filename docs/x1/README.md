@@ -122,7 +122,7 @@ The files in `port/` are the module's own code around the game logic. Most have 
 
 **Math.** `engine/support/zgs_vec.c` with `engine/include/engine/zgs_vec.h` is the vector and matrix library, `x1_random.c` holds the game's random generators, and `engine/include/engine/zgs_console_float.h` writes down the float rules of the console. See [math](math.md).
 
-**Drawing.** `x1_nml.c` gives the model library its frame memory and its table of twins. `x1_picture.c`, `x1_window.c` and `x1_font.c` provide decoded pictures, the window texture and the font's glyph sheets. `x1_xrg_models.c`, `x1_bxx_pictures.c` and `x1_card_models.c` serve the shooting game and the card game. `x1_effect.c`, `x1_effect_image.c` and `x1_field_screens.c` serve the effect library and the field's screen effects, and `x1_battle_ui.c` the battle interface. See [rendering](rendering.md) and [effects](effects.md).
+**Drawing.** `x1_nml.c` gives the model library its frame memory and its table of twins. `x1_picture.c`, `x1_window.c` and `x1_font.c` provide decoded pictures, the window texture and the font's glyph sheets. `x1_xrg_models.c`, `x1_bxx_pictures.c` and `x1_card_models.c` serve the shooting game and the card game. `x1_effect.c`, `x1_effect_image.c` and `x1_field_screens.c` serve the effect library and the field's screen effects, and `x1_battle_ui.c` the battle interface. `x1_buttons.c` shows the Xbox button symbols in the texts and pictures ([button symbols](button-symbols.md)). See [rendering](rendering.md) and [effects](effects.md).
 
 **Sound and movies.** `x1_sound_hw.c` carries the sound driver's requests to the base's voices ([sound](sound.md)). `x1_movie.c` plays the game's movies on the base's movie module ([movies](movies.md)).
 
@@ -162,6 +162,7 @@ Two parts of the module are used outside a session. The launcher and `zconv` cal
 | [Saves](saves.md) | Save slots, the save screens and the console's memory card saves |
 | [The save block](save-block.md) | The layout of a save, field by field |
 | [Text](text.md) | The text tables and how they fill the game's text cells |
+| [Button symbols](button-symbols.md) | The console's or the Xbox buttons in texts, glyphs and pictures |
 | [Translations](translations.md) | Replacing the text and the font for another language |
 | [Data tables](data-tables.md) | The records of the game's data files as tables a mod edits: the battle data, shops, menus, field boxes and the terminal, field by field |
 | [Minigames](minigames.md) | The card game, the casino and the shooting game |
