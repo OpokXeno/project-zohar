@@ -2091,9 +2091,9 @@ static bool count_assert(void *, int kind, const char *, int, const char *text) 
  * A quad from (100, 100) to (300, 200) with s from 0 to 1 and the vertex color 128, its material
  * untextured with a second register set of the red ramp (red = 4 times the column of 64). Every
  * vertex has the emboss vectors V0 = (0.25, 0, 0), V1 = V2 = 0, and light 0 points along x with an
- * emboss scale of 0.5: the shift is 0.125 in s, 8 columns. The first strip draws 128; the second
- * takes away the ramp 8 columns on (its color 128 leaves the texture as it is, FIX 128); the third
- * adds the ramp under the first strip's color. At the pixel (150, 150) s is 0.2525: column 16 (64)
+ * emboss scale of 0.5: the shift is 0.125 in s, 8 columns. The first strip draws 128, the second
+ * takes away the ramp 8 columns on (its color 128 leaves the texture as it is, FIX 128), and the
+ * third adds the ramp under the first strip's color. At the pixel (150, 150) s is 0.2525: column 16 (64)
  * and 24 (96), red 128 - 96 + 64 = 96. At (250, 150), columns 48 (192) and 56 (224): the difference
  * is held at 0 before the third strip adds 192. Green and blue stay 128. Both programs give that:
  * the vertex colour routine (c alone) and the lit one with a split ambient of 1 above and below and

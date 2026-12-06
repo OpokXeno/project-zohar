@@ -88,11 +88,12 @@ A model file (`.pxy`, `x2_pxy.h`) has a header of 0x4B0 bytes with the offsets o
 
 ### The model twin
 
-`build_model_twin` (`x2_model_twin.h`) writes a model in the layout the scene renderer reads (`engine/zgc_model_twin.h`, version 6, which keeps the upper word of `TEX1`, the level bias K, of each material's texture):
+`build_model_twin` (`x2_model_twin.h`) writes a model in the layout the scene renderer reads (`engine/zgc_model_twin.h`, version 7, which keeps the upper word of `TEX1`, the level bias K, of each material's texture, and the emboss vectors):
 
 - A mesh is a block, in the file's order, and a part names its block by its mesh index.
 - A triangle strip is a run. A vertex batch whose vertices start new strips gives one run for each strip, and a run names the material that the last material batch before it stated.
 - A material batch is a material with its two texture windows, flags, colours, kind and blend, the scroll of its coordinates, the distance fade of the vertex colour program (the start and the range in the last two words of the fourth row after the flags) and, for flag 0x2000, the place of the track value whose complement is its opacity (the quadword the fourth register row names, turned by the last word of the row before the flags). Equal materials of a model are stored once. The frames of a texture animation follow their material as materials of their own.
+- A vertex batch of a material of kind 4, 9 or 12 (the embossed routines of the vertex programs) holds three quadwords per vertex from 6n + 1 on, n the batch's vertex count: the emboss vectors. The twin keeps their x, y and z for every vertex in its seventeenth section, zero for the vertices of other batches, and leaves the section empty for a model without such a batch. No model the port has run through has one.
 - A skinned block has joint indices and weights. Index 0 is the part's own matrix, and index n + 1 is the n-th joint matrix the model library gives for the part.
 - The matrices are the default part matrices (twice, one for each geometry record), then the joint base matrices and the default joint matrices.
 
