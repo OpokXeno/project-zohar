@@ -330,6 +330,46 @@ static Color row_color(const Image *image, const Cell *cell, int y) {
     return pixel(image, cell->style == STYLE_PLATE ? cell->aux_x : cell->x + 1, y);
 }
 
+/* Leaves marked only the symbol of a round button: the light and the shade on the rim of the
+ * button differ in hue from its face as the symbol does, in small groups of pixels apart from
+ * it. A group stays when it has at least a quarter of the pixels of the largest. */
+static void keep_symbol(Found *found) {
+    static const int around[8][2] = {{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}};
+    unsigned char group[CELL_MAX][CELL_MAX];
+    int sizes[CELL_MAX * CELL_MAX + 1];
+    int stack[CELL_MAX * CELL_MAX];
+    int groups = 0, largest = 0, row, column;
+
+    memset(group, 0, sizeof(group));
+    for (row = 0; row < found->h; row++)
+        for (column = 0; column < found->w; column++) {
+            int top = 0;
+            if (!found->mark[row][column] || group[row][column] || groups == 255)
+                continue;
+            groups++;
+            sizes[groups] = 0;
+            group[row][column] = (unsigned char)groups;
+            stack[top++] = row * CELL_MAX + column;
+            while (top > 0) {
+                const int at = stack[--top];
+                int i;
+                sizes[groups]++;
+                for (i = 0; i < 8; i++) {
+                    const int r = at / CELL_MAX + around[i][1], c = at % CELL_MAX + around[i][0];
+                    if (r < 0 || c < 0 || r >= found->h || c >= found->w || !found->mark[r][c] || group[r][c])
+                        continue;
+                    group[r][c] = (unsigned char)groups;
+                    stack[top++] = r * CELL_MAX + c;
+                }
+            }
+            largest = sizes[groups] > largest ? sizes[groups] : largest;
+        }
+    for (row = 0; row < found->h; row++)
+        for (column = 0; column < found->w; column++)
+            if (found->mark[row][column] && sizes[group[row][column]] * 4 < largest)
+                found->mark[row][column] = 0;
+}
+
 /* The color of a round button: the mean of the opaque pixels on the edge of its cell. */
 static Color disc_color(const Found *found) {
     Color sum = {0, 0, 0, 0};
@@ -394,6 +434,7 @@ static void find_symbol(const Image *image, const Cell *cell, Found *found) {
                 if (c.a != 0 && hue_distance(c, button) > 24)
                     found->mark[row][column] = 1;
             }
+        keep_symbol(found);
         for (row = 0; row < found->h; row++)
             for (column = 0; column < found->w; column++) {
                 Color c = found->background[row][column];
@@ -457,6 +498,9 @@ static void find_symbol(const Image *image, const Cell *cell, Found *found) {
         for (column = 0; column < found->w; column++)
             if (found->mark[row][column]) {
                 found->count++;
+                /* The box of a round button's symbol leaves out the pixels it only tints. */
+                if (cell->style == STYLE_DISC && found->mark[row][column] != 1)
+                    continue;
                 if (column < found->left)
                     found->left = column;
                 if (column > found->right)
@@ -688,8 +732,22 @@ static int paint_cell(Image *image, const Image *original, const Sheet *sheet, c
         y0 = cell->y + found->top + (outline ? 1 : 0);
         letter_draw(image, x0, y0, letter, &ramp, outline);
     } else {
-        x0 = cell->x + (found->left + found->right + 1) / 2 - letter_width(letter) / 2;
-        y0 = cell->y + (found->top + found->bottom + 1) / 2 - rows / 2;
+        int top = found->top, bottom = found->bottom;
+        if (cell->style == STYLE_DISC) {
+            /* On a round button the letter stands at the height of the button's middle, as the
+             * symbols do: a triangle is not as tall as a square, and a letter set by the
+             * symbol it replaces would stand at another height on each button. */
+            top = found->h;
+            bottom = -1;
+            for (row = 0; row < found->h; row++)
+                for (column = 0; column < found->w; column++)
+                    if (found->background[row][column].a != 0) {
+                        top = row < top ? row : top;
+                        bottom = row > bottom ? row : bottom;
+                    }
+        }
+        x0 = cell->x + (found->left + found->right + 1 - letter_width(letter)) / 2;
+        y0 = cell->y + (top + bottom + 1 - rows) / 2;
         if (cell->style == STYLE_CUT) {
             /* Cut out like the symbol was. */
             Ramp hole = ramp;
