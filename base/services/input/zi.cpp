@@ -181,8 +181,6 @@ struct ModeState {
     uint32_t frames = 0;    /* turbo: logic frames the source has been held */
 };
 
-enum { SYMBOLS_BY_NOBODY = 0, SYMBOLS_BY_KEYBOARD = 1, SYMBOLS_BY_GAMEPAD = 2 };
-
 struct State {
     std::mutex mutex;
     Port ports[ZI_PORTS];
@@ -204,12 +202,9 @@ struct State {
     bool replaying = false;
     bool replay_info_valid = false;
     ZiReplayInfo replay_info = {};
-    /* Button symbols (zi_button_symbols): the setting, whether auto follows the devices, and the
-     * device that last gave real input to pad 1. */
+    /* Button symbols (zi_button_symbols): the setting, and whether auto follows the devices. */
     int symbols_choice = ZI_SYMBOLS_AUTO;
     bool symbols_follow = true;
-    int symbols_by = SYMBOLS_BY_NOBODY;
-    int symbols_device = -1; /* the gamepad, with SYMBOLS_BY_GAMEPAD */
 };
 
 State g;
@@ -820,49 +815,15 @@ void symbols_update() {
     if (g.symbols_choice != ZI_SYMBOLS_AUTO) {
         symbols = g.symbols_choice;
     } else if (!g.replaying && g.symbols_follow) {
-        const Gamepad *pad = nullptr;
-        bool keyboard = g.symbols_by == SYMBOLS_BY_KEYBOARD && g.keyboard_port == 0;
-        if (g.symbols_by == SYMBOLS_BY_GAMEPAD) {
-            pad = find_pad(g.symbols_device);
-            if (pad && pad->port != 0)
-                pad = nullptr;
+        /* The gamepad that drives pad 1 decides, whether or not the keyboard is used beside it. */
+        for (const Gamepad &pad : g.pads) {
+            if (pad.port == 0) {
+                symbols = symbols_of_family(pad.family);
+                break;
+            }
         }
-        /* Before any input to pad 1, or once its device has left that pad, the gamepad that drives it. */
-        for (size_t i = 0; !keyboard && !pad && i < g.pads.size(); i++) {
-            if (g.pads[i].port == 0)
-                pad = &g.pads[i];
-        }
-        if (pad)
-            symbols = symbols_of_family(pad->family);
     }
     g_symbols.store(symbols, std::memory_order_relaxed);
-}
-
-/* A key, mouse button or wheel turn counts as input to pad 1 only when the keyboard drives that pad and
- * its profile binds the source: the program's own keys and keys bound to nothing do not change the symbols. */
-void symbols_keyboard_input(int source, int code) {
-    if (g.keyboard_port != 0)
-        return;
-    for (const ZiBinding &b : profile_of(nullptr).bindings) {
-        if ((b.source == source && b.code == code) || (b.source2 == source && b.code2 == code)) {
-            g.symbols_by = SYMBOLS_BY_KEYBOARD;
-            return;
-        }
-    }
-}
-
-/* Any button of a gamepad of pad 1 counts, and an axis pushed at least half way and past the dead zone
- * of the gamepad's profile, so that a stick resting off centre does not. */
-void symbols_gamepad_input(const Gamepad &pad, bool axis, int value) {
-    if (pad.port != 0)
-        return;
-    if (axis) {
-        int travel = std::max(kCaptureTravel, profile_of(&pad).tuning.dead_zone * kAxisFull / 100);
-        if (std::abs(value) < travel)
-            return;
-    }
-    g.symbols_by = SYMBOLS_BY_GAMEPAD;
-    g.symbols_device = pad.device;
 }
 
 } // namespace
@@ -967,8 +928,6 @@ void zi_shutdown(void) {
     g.replaying = false;
     g.symbols_choice = ZI_SYMBOLS_AUTO;
     g.symbols_follow = true;
-    g.symbols_by = SYMBOLS_BY_NOBODY;
-    g.symbols_device = -1;
     symbols_update();
 }
 
@@ -981,7 +940,6 @@ void zi_handle_event(const ZpEvent *event) {
         else if (capture_takes(nullptr) && !event->b)
             capture_found(ZI_SOURCE_KEY, event->a, -1);
         g.keys.insert(static_cast<uint16_t>(event->a));
-        symbols_keyboard_input(ZI_SOURCE_KEY, event->a);
         break;
     case ZP_EVENT_KEY_UP: g.keys.erase(static_cast<uint16_t>(event->a)); break;
     case ZP_EVENT_MOUSE_BUTTON:
@@ -989,7 +947,6 @@ void zi_handle_event(const ZpEvent *event) {
             if (capture_takes(nullptr))
                 capture_found(ZI_SOURCE_MOUSE_BUTTON, event->a, -1);
             g.mouse_buttons.insert(static_cast<uint16_t>(event->a));
-            symbols_keyboard_input(ZI_SOURCE_MOUSE_BUTTON, event->a);
         } else {
             g.mouse_buttons.erase(static_cast<uint16_t>(event->a));
         }
@@ -1005,7 +962,6 @@ void zi_handle_event(const ZpEvent *event) {
             g.wheel[code]++;
             if (capture_takes(nullptr))
                 capture_found(ZI_SOURCE_MOUSE_WHEEL, code, -1);
-            symbols_keyboard_input(ZI_SOURCE_MOUSE_WHEEL, code);
         }
         break;
     }
@@ -1024,11 +980,6 @@ void zi_handle_event(const ZpEvent *event) {
                 pad.family = zp_gamepad_family(pad.device); /* the platform's own knowledge, when the vendor is unknown */
             g.pads.push_back(pad);
             place(g.pads.back());
-            /* A gamepad plugged in during play is taken as the device in use from now on. */
-            if (g.pads.back().port == 0) {
-                g.symbols_by = SYMBOLS_BY_GAMEPAD;
-                g.symbols_device = g.pads.back().device;
-            }
         }
         break;
     case ZP_EVENT_GAMEPAD_REMOVED:
@@ -1043,7 +994,6 @@ void zi_handle_event(const ZpEvent *event) {
                 if (capture_takes(pad))
                     capture_found(ZI_SOURCE_PAD_BUTTON, event->b, pad->device);
                 pad->buttons.insert(static_cast<uint16_t>(event->b));
-                symbols_gamepad_input(*pad, false, 0);
             } else {
                 pad->buttons.erase(static_cast<uint16_t>(event->b));
             }
@@ -1060,7 +1010,6 @@ void zi_handle_event(const ZpEvent *event) {
                         capture_found(ZI_SOURCE_PAD_AXIS_MINUS, event->b, pad->device);
                 }
                 pad->axes[event->b] = now;
-                symbols_gamepad_input(*pad, true, now);
             }
         }
         break;

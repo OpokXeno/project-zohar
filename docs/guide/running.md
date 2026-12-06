@@ -378,12 +378,12 @@ A gamepad keeps its pad while it stays connected, and a pad that loses its gamep
 
 The games name and draw the console controller's buttons: cross, circle, square, triangle, L1 to R3, select and start. They can show the Xbox buttons in their place, A, B, X, Y, LB, RB, LT, RT, LS, RS, back and start, drawn in the same style. The Xbox symbols follow the default gamepad layout, which goes by position, so A stands where cross is, B where circle is, X where square is and Y where triangle is.
 
-`input.button_symbols` chooses them. `original` always shows the console's symbols and `xbox` always the Xbox ones. `auto`, the default, follows the device that was last used on pad 1:
+`input.button_symbols` chooses them. `original` always shows the console's symbols and `xbox` always the Xbox ones. `auto`, the default, goes by the gamepad that drives pad 1:
 
 - An Xbox gamepad or a gamepad of any other make that the program does not know shows the Xbox symbols.
-- A gamepad with cross and circle buttons, a Nintendo gamepad (whose letters sit in other places) and the keyboard and mouse show the console's symbols.
-- A press of a gamepad button counts, and so does a stick or trigger pushed at least half way and past the profile's dead zone. A key or mouse button counts only when the keyboard profile binds it, so the program's own keys, such as F1 or Tab, do not change the symbols.
-- Before anything is pressed, the gamepad that drives pad 1 decides, so a game started with an Xbox gamepad shows its symbols from the first screen. With no gamepad on pad 1 the console's symbols are shown.
+- A gamepad with cross and circle buttons and a Nintendo gamepad (whose letters sit in other places) show the console's symbols.
+- With no gamepad on pad 1 the console's symbols are shown.
+- The keyboard used beside a gamepad changes nothing. Plugging a gamepad in or out changes the symbols at that moment.
 
 The symbols change at once, also in the middle of a screen, and only what is shown changes: the controls, saves and input recordings stay the same. A recording played with `--replay` and a run with `--no-input` show the console's symbols unless the setting names a set. The choice is also on the Controls screen, under Profiles and gamepads, as Button symbols.
 

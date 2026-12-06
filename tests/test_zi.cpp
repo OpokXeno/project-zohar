@@ -26,66 +26,27 @@ static void pad_added(int device, const char *model) {
 /* Which button symbols the games show: the setting, and auto following the device that last gave
  * input to pad 1. */
 static void check_button_symbols(const std::string &path) {
-    enum { KEY_Z = 29, KEY_F1 = 58, PAD_SOUTH = 0, AXIS_LEFT_X = 0 };
+    enum { KEY_Z = 29, PAD_SOUTH = 0, AXIS_LEFT_X = 0 };
     const char kXbox[] = "pad-045e-028e", kShapes[] = "pad-054c-0ce6", kNintendo[] = "pad-057e-2009",
                kGeneric[] = "pad-1234-5678";
 
-    /* Before any device: the console's set. */
+    /* Without a gamepad: the console's set, whatever the keyboard does. */
     zi_init();
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
     event(ZP_EVENT_KEY_DOWN, KEY_Z);
     event(ZP_EVENT_KEY_UP, KEY_Z);
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
 
-    /* A gamepad plugged in after the keyboard was used takes over at once, and leaves the same way. */
-    zi_init();
-    event(ZP_EVENT_KEY_DOWN, KEY_Z);
-    event(ZP_EVENT_KEY_UP, KEY_Z);
+    /* An Xbox gamepad that takes pad 1 shows its set at once, also after the keyboard was used, and
+     * the keyboard used beside it does not take the set back. */
     pad_added(10, kXbox);
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
-    event(ZP_EVENT_GAMEPAD_REMOVED, 10);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
-
-    /* An Xbox gamepad on pad 1 shows its set at once, before any press. */
-    zi_init();
-    pad_added(10, kXbox);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
-    /* A bound key switches to the console's set, a key bound to nothing (F1) does not. */
     event(ZP_EVENT_KEY_DOWN, KEY_Z);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
     event(ZP_EVENT_KEY_UP, KEY_Z);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
+    event(ZP_EVENT_GAMEPAD_AXIS, 10, AXIS_LEFT_X, -30000);
     event(ZP_EVENT_GAMEPAD_BUTTON, 10, PAD_SOUTH, 1);
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
-    event(ZP_EVENT_GAMEPAD_BUTTON, 10, PAD_SOUTH, 0); /* a release is no input */
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
-    event(ZP_EVENT_KEY_DOWN, KEY_F1);
-    event(ZP_EVENT_KEY_UP, KEY_F1);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
-    event(ZP_EVENT_KEY_DOWN, KEY_Z);
-    event(ZP_EVENT_KEY_UP, KEY_Z);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
-    /* Stick noise does not count, a stick pushed past half way does. */
-    event(ZP_EVENT_GAMEPAD_AXIS, 10, AXIS_LEFT_X, 9000);
-    event(ZP_EVENT_GAMEPAD_AXIS, 10, AXIS_LEFT_X, -12000);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
-    event(ZP_EVENT_GAMEPAD_AXIS, 10, AXIS_LEFT_X, -30000);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
-    event(ZP_EVENT_GAMEPAD_AXIS, 10, AXIS_LEFT_X, 0);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
-    /* A large dead zone in the gamepad's profile raises the push that counts. */
-    {
-        ZiBinding b[ZI_MAX_BINDINGS];
-        ZiTuning tuning;
-        int count = zi_profile_defaults(false, b, ZI_MAX_BINDINGS, &tuning);
-        tuning.dead_zone = 80;
-        ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_GAMEPAD, b, count, &tuning), Z_OK);
-        event(ZP_EVENT_KEY_DOWN, KEY_Z);
-        event(ZP_EVENT_KEY_UP, KEY_Z);
-        event(ZP_EVENT_GAMEPAD_AXIS, 10, AXIS_LEFT_X, 24000);
-        ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
-        event(ZP_EVENT_GAMEPAD_AXIS, 10, AXIS_LEFT_X, 32000);
-        ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
-    }
     /* A gamepad of pad 2 does not change the symbols of pad 1. */
     pad_added(11, kShapes);
     event(ZP_EVENT_GAMEPAD_BUTTON, 11, PAD_SOUTH, 1);
@@ -108,10 +69,8 @@ static void check_button_symbols(const std::string &path) {
         zi_init();
         pad_added(20, f.model);
         ZTEST_CHECK_EQ(zi_button_symbols(), f.symbols);
-        event(ZP_EVENT_KEY_DOWN, KEY_Z);
+        event(ZP_EVENT_GAMEPAD_REMOVED, 20);
         ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
-        event(ZP_EVENT_GAMEPAD_BUTTON, 20, PAD_SOUTH, 1);
-        ZTEST_CHECK_EQ(zi_button_symbols(), f.symbols);
     }
 
     /* A gamepad that drives no pad, or pad 2, does not count. */
@@ -123,23 +82,13 @@ static void check_button_symbols(const std::string &path) {
     event(ZP_EVENT_GAMEPAD_BUTTON, 31, PAD_SOUTH, 1);
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION); /* 31 has no pad: pad 2 takes none */
     zi_port_set_gamepad(1, "auto");
-    event(ZP_EVENT_GAMEPAD_BUTTON, 31, PAD_SOUTH, 1);
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION); /* now on pad 2 */
+    /* The rule of pad 1 changes which gamepad drives it. */
+    zi_port_set_gamepad(0, kXbox);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
 
-    /* The keyboard counts only while it drives pad 1. */
     zi_init();
     pad_added(40, kXbox);
-    zi_keyboard_set_port(1);
-    event(ZP_EVENT_KEY_DOWN, KEY_Z);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
-    zi_keyboard_set_port(0);
-    event(ZP_EVENT_KEY_UP, KEY_Z);
-    event(ZP_EVENT_KEY_DOWN, KEY_Z);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
-    event(ZP_EVENT_KEY_UP, KEY_Z);
-    zi_keyboard_set_port(-1); /* the keyboard that was used last no longer drives pad 1 */
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
-    zi_keyboard_set_port(0);
 
     /* A forced set wins over every device, and auto follows them again. */
     zi_set_button_symbols(ZI_SYMBOLS_XBOX);
@@ -182,7 +131,7 @@ static void check_button_symbols(const std::string &path) {
     for (int frame = 0; frame < 4; frame++)
         zi_frame_advance();
     ZTEST_CHECK(!zi_replay_active());
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX); /* live again: the gamepad pressed last */
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX); /* live again */
     std::remove(path.c_str());
     zi_shutdown();
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
