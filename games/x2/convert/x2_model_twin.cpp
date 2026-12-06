@@ -74,7 +74,7 @@ bool fill_material(const PxyMaterial &m, ModelTwinMaterial &out, std::string &er
 
 bool build_model_twin(const PxyFile &file, const uint8_t *data, ModelTwin &twin, std::string &error) {
     twin = ModelTwin();
-    twin.version = kModelTwinVersionLevels;
+    twin.version = kModelTwinVersionEmboss;
     pxy_content_key(data, file.file_size, twin.content_key);
     twin.part_count = static_cast<uint32_t>(file.geometry.size());
     twin.joint_count = file.joint_count;
@@ -94,6 +94,9 @@ bool build_model_twin(const PxyFile &file, const uint8_t *data, ModelTwin &twin,
             mesh_geometry[part.mesh] = static_cast<int32_t>(part.geometry);
 
     std::map<std::string, uint32_t> material_index;
+    /* The emboss vectors of every vertex, kept when a mesh has some. */
+    std::vector<float> emboss;
+    bool any_emboss = false;
     for (size_t mi = 0; mi < file.meshes.size(); mi++) {
         const PxyMesh &mesh = file.meshes[mi];
         const std::string where = "mesh " + std::to_string(mi);
@@ -189,6 +192,8 @@ bool build_model_twin(const PxyFile &file, const uint8_t *data, ModelTwin &twin,
             twin.normals.insert(twin.normals.end(), normal, normal + 3);
             const uint8_t *color = &mesh.colors[static_cast<size_t>(v) * 4];
             twin.colors_byte.insert(twin.colors_byte.end(), color, color + 4);
+            const float *vectors = &mesh.emboss_vectors[static_cast<size_t>(v) * 9];
+            emboss.insert(emboss.end(), vectors, vectors + 9);
             if (mesh.has_face_vectors) {
                 const float *face = &mesh.face_vectors[static_cast<size_t>(v) * 4];
                 twin.face_normals.insert(twin.face_normals.end(), face, face + 3);
@@ -206,8 +211,11 @@ bool build_model_twin(const PxyFile &file, const uint8_t *data, ModelTwin &twin,
                 }
             }
         }
+        any_emboss = any_emboss || mesh.has_emboss_vectors;
         twin.blocks.push_back(block);
     }
+    if (any_emboss)
+        twin.emboss_vectors = std::move(emboss);
     return true;
 }
 

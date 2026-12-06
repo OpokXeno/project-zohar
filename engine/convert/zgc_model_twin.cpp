@@ -25,6 +25,7 @@ const size_t kSectionElement[kModelTwinSections] = {
     16,
     kModelTwinBindingSize,
     8,
+    36,
 };
 enum Section {
     kSectionBlocks,
@@ -43,7 +44,16 @@ enum Section {
     kSectionMorph,
     kSectionBindings,
     kSectionBindingImages,
+    kSectionEmbossVectors,
 };
+
+/* The sections and the header of a twin of a version. */
+uint32_t section_count(uint32_t version) {
+    return version >= kModelTwinVersionEmboss ? kModelTwinSections : kModelTwinSections - 1;
+}
+size_t header_size(uint32_t version) {
+    return version >= kModelTwinVersionEmboss ? kModelTwinHeaderSizeEmboss : kModelTwinHeaderSize;
+}
 
 /* Appends values to a byte vector. */
 struct Writer {
@@ -375,16 +385,22 @@ bool write_model_twin(const ModelTwin &twin, std::vector<uint8_t> &bytes, std::s
         twin.morph.size() / 4,
         twin.bindings.size(),
         twin.bindings.size() * twin.materials.size(),
+        twin.emboss_vectors.size() / 9,
     };
+    const uint32_t sections = section_count(twin.version);
+    if (sections < kModelTwinSections && !twin.emboss_vectors.empty()) {
+        error = "emboss vectors need a twin of version 7";
+        return false;
+    }
     for (const ModelTwinBinding &b : twin.bindings) {
         if (b.images.size() != twin.materials.size() * 2) {
             error = "a texture set binding does not have two images per material";
             return false;
         }
     }
-    uint64_t total = kModelTwinHeaderSize;
+    uint64_t total = header_size(twin.version);
     uint32_t offsets[kModelTwinSections];
-    for (uint32_t s = 0; s < kModelTwinSections; s++) {
+    for (uint32_t s = 0; s < sections; s++) {
         if (total > 0xFFFFFFFFu || counts[s] > 0xFFFFFFFFu) {
             error = "the twin is too large";
             return false;
@@ -413,7 +429,7 @@ bool write_model_twin(const ModelTwin &twin, std::vector<uint8_t> &bytes, std::s
     visit_floats(w, twin.box_min, 4);
     visit_floats(w, twin.sphere, 4);
     w.bytes(twin.name, 32);
-    for (uint32_t s = 0; s < kModelTwinSections; s++) {
+    for (uint32_t s = 0; s < sections; s++) {
         w.u32(offsets[s]);
         w.u32(static_cast<uint32_t>(counts[s]));
     }
@@ -451,6 +467,7 @@ bool write_model_twin(const ModelTwin &twin, std::vector<uint8_t> &bytes, std::s
     for (const ModelTwinBinding &b : twin.bindings)
         for (uint32_t image : b.images)
             w.u32(image);
+    visit_floats(w, twin.emboss_vectors.data(), twin.emboss_vectors.size());
     if (bytes.size() != total) {
         error = "an array of the twin does not hold whole elements";
         bytes.clear();
@@ -482,7 +499,7 @@ bool parse_model_twin(const uint8_t *bytes, size_t size, ModelTwin &twin, std::s
         return fail("not a model twin");
     if (twin.version != kModelTwinVersion && twin.version != kModelTwinVersionExtended &&
         twin.version != kModelTwinVersionScroll && twin.version != kModelTwinVersionFade &&
-        twin.version != kModelTwinVersionLevels)
+        twin.version != kModelTwinVersionLevels && twin.version != kModelTwinVersionEmboss)
         return fail("model twin version " + std::to_string(twin.version) + " is not supported");
     r.bytes(twin.content_key, 16);
     r.u32(total);
@@ -499,12 +516,16 @@ bool parse_model_twin(const uint8_t *bytes, size_t size, ModelTwin &twin, std::s
     r.bytes(twin.name, 32);
     if (total != size)
         return fail("the size in the twin's header is not the size of the twin");
-    uint32_t offsets[kModelTwinSections], counts[kModelTwinSections];
-    for (uint32_t s = 0; s < kModelTwinSections; s++) {
+    const uint32_t sections = section_count(twin.version);
+    const size_t header = header_size(twin.version);
+    if (size < header)
+        return fail("the twin is shorter than its header");
+    uint32_t offsets[kModelTwinSections] = {}, counts[kModelTwinSections] = {};
+    for (uint32_t s = 0; s < sections; s++) {
         r.u32(offsets[s]);
         r.u32(counts[s]);
         uint64_t length = static_cast<uint64_t>(counts[s]) * section_element(twin.version, s);
-        if (offsets[s] % 4 != 0 || offsets[s] < kModelTwinHeaderSize || offsets[s] > size || length > size - offsets[s])
+        if (offsets[s] % 4 != 0 || offsets[s] < header || offsets[s] > size || length > size - offsets[s])
             return fail("section " + std::to_string(s) + " of the twin is outside it");
     }
     if (counts[kSectionBlocks] != block_count || counts[kSectionRuns] != run_count ||
@@ -515,6 +536,8 @@ bool parse_model_twin(const uint8_t *bytes, size_t size, ModelTwin &twin, std::s
         return fail("the joint index and weight sections differ in size");
     if (counts[kSectionMatrices] != 2 * (static_cast<uint64_t>(twin.part_count) + twin.joint_count))
         return fail("the matrix section does not hold the matrices of the parts and joints");
+    if (counts[kSectionEmbossVectors] != 0 && counts[kSectionEmbossVectors] != vertex_count)
+        return fail("the emboss vector section does not hold one element per vertex");
 
     twin.blocks.resize(block_count);
     r.p = bytes + offsets[kSectionBlocks];
@@ -551,6 +574,7 @@ bool parse_model_twin(const uint8_t *bytes, size_t size, ModelTwin &twin, std::s
     read_bytes(kSectionJointIndices, twin.joint_indices);
     read_floats(kSectionJointWeights, twin.joint_weights);
     read_floats(kSectionMorph, twin.morph);
+    read_floats(kSectionEmbossVectors, twin.emboss_vectors);
     if (counts[kSectionBindingImages] != static_cast<uint64_t>(counts[kSectionBindings]) * material_count)
         return fail("the binding image section does not hold one element per binding and material");
     twin.bindings.resize(counts[kSectionBindings]);

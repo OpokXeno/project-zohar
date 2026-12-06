@@ -72,6 +72,7 @@ struct PxyBatch {
     uint32_t vertex_type = 0;  /* bit 0: a colour per vertex. The rest: 0 rigid, 1 one joint, 2 or 4 weights */
     uint32_t end_mark = 0;     /* 3 in the last batch of a mesh */
     bool face_vectors = false;
+    bool emboss_vectors = false;
 };
 
 struct PxyMesh {
@@ -87,9 +88,12 @@ struct PxyMesh {
     std::vector<uint8_t> restart;   /* 1 on the first vertex of a strip */
     std::vector<uint8_t> colors;    /* r, g, b, a: a batch with one colour repeats it */
     std::vector<float> face_vectors; /* x, y, z, w: zero for batches without them */
+    /* Three vectors of x, y, z per vertex, which the embossed routines (material kinds 4, 9 and 12)
+     * turn the light direction with: zero for batches without them. */
+    std::vector<float> emboss_vectors;
     std::vector<float> weights;     /* four per vertex: 1, 0, 0, 0 for one joint, zero for rigid batches */
     std::vector<uint8_t> joints;    /* four per vertex: the reference bytes, 0xff unused */
-    bool skinned = false, has_face_vectors = false;
+    bool skinned = false, has_face_vectors = false, has_emboss_vectors = false;
 };
 
 struct PxyGeometry {

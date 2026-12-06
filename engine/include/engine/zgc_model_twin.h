@@ -8,9 +8,10 @@
  * the same. Version 4 has a material record of 0x150 bytes, with the scroll of the texture
  * coordinates. Version 5 has a material record of 0x160 bytes, with the distance fade and the
  * track of the opacity. Version 6 has the same record with the upper words of the two TEX1 values,
- * which hold the level of detail of a mipmapped texture.
+ * which hold the level of detail of a mipmapped texture. Version 7 has a header of 0x110 bytes with a
+ * seventeenth section, the emboss vectors.
  *
- *   header, 0x108 bytes
+ *  header, 0x108 bytes (0x110 from version 7)
  *     +0x00 u32     magic "ZMD1"
  *     +0x04 u32     version
  *     +0x08 u8[16]  content key
@@ -23,7 +24,10 @@
  *     +0x88 16 sections, each u32 offset and u32 element count: blocks, runs, materials,
  *           matrices, positions, second coordinates, normals, float colors, byte colors,
  *           normal indices, face normals, joint indices, joint weights, morph targets,
- *           bindings, binding images (see games/x1/convert/x1_model_twin.h for each) */
+ *           bindings, binding images (see games/x1/convert/x1_model_twin.h for each), and from
+ *           version 7 the emboss vectors: three vectors of three floats per vertex of the twin, the
+ *           vectors that the embossed routines of Episode II's vertex programs turn the light
+ *           direction with, or none (an element count of 0) */
 #ifndef ZOHAR_ZGC_MODEL_TWIN_H
 #define ZOHAR_ZGC_MODEL_TWIN_H
 
@@ -42,14 +46,16 @@ const uint32_t kModelTwinVersionExtended = 3; /* with the longer material record
 const uint32_t kModelTwinVersionScroll = 4;   /* with the scroll in the material record */
 const uint32_t kModelTwinVersionFade = 5;     /* with the distance fade and the opacity track */
 const uint32_t kModelTwinVersionLevels = 6;   /* with the whole TEX1 values */
+const uint32_t kModelTwinVersionEmboss = 7;   /* with the section of the emboss vectors */
 const size_t kModelTwinHeaderSize = 0x108;
+const size_t kModelTwinHeaderSizeEmboss = 0x110;
 const size_t kModelTwinBlockSize = 0x148;
 const size_t kModelTwinRunSize = 12;
 const size_t kModelTwinMaterialSize = 0x100;
 const size_t kModelTwinMaterialSizeExtended = 0x140;
 const size_t kModelTwinMaterialSizeScroll = 0x150;
 const size_t kModelTwinMaterialSizeFade = 0x160;
-const uint32_t kModelTwinSections = 16;
+const uint32_t kModelTwinSections = 17; /* 16 before version 7 */
 const size_t kModelTwinBindingSize = 24;
 const uint32_t kModelTwinNone = 0xFFFFFFFFu;
 const uint32_t kModelTwinImageUnresolved = 0xFFFFFFFFu;
@@ -226,6 +232,7 @@ struct ModelTwin {
     std::vector<uint8_t> joint_indices; /* 4 per vertex */
     std::vector<float> joint_weights;   /* 4 per vertex */
     std::vector<float> morph;           /* 4 per quadword */
+    std::vector<float> emboss_vectors;  /* 9 per vertex of the twin, or none (version 7) */
     std::vector<ModelTwinBinding> bindings;
     uint32_t vertex_count() const { return static_cast<uint32_t>(tex_t.size()); }
 };

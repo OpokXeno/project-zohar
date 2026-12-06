@@ -322,6 +322,9 @@ set_tests_properties(test_disc_variants PROPERTIES SKIP_RETURN_CODE 77)
 # The smaller levels of Episode II's mipmapped textures, from the texture file into the twin.
 zohar_test(test_x2_texture_levels test_x2_texture_levels.cpp)
 target_link_libraries(test_x2_texture_levels PRIVATE zohar_x2_convert zohar_xxhash)
+# The emboss vectors of Episode II's models, from a model's batch stream into the model twin.
+zohar_test(test_x2_emboss_vectors test_x2_emboss_vectors.cpp)
+target_link_libraries(test_x2_emboss_vectors PRIVATE zohar_x2_convert zohar_xxhash)
 # The mods on the user's data of both games: every container split and joined back, and the twins
 # of a mod's texture set and model member built into the generated layer and found.
 zohar_test(test_mods_data test_mods_data.cpp)

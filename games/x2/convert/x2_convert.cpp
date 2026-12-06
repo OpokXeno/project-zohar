@@ -497,7 +497,7 @@ std::string render_manifest_text(const uint8_t main_identity[16], uint64_t twin_
     text += "container_version = " + std::to_string(ZPK_CONTAINER_VERSION) + "\n";
     text += "font_twin_version = " + std::to_string(zgc::kFontTwinVersion) + "\n";
     text += "texture_twin_version = " + std::to_string(zgc::kTextureTwinVersionLevels) + "\n";
-    text += "model_twin_version = " + std::to_string(zgc::kModelTwinVersionLevels) + "\n";
+    text += "model_twin_version = " + std::to_string(zgc::kModelTwinVersionEmboss) + "\n";
     text += "main_pack_identity = \"" + hash_text(main_identity) + "\"\n";
     text += "twin_count = " + std::to_string(twin_count) + "\n";
     text += "entry_count = " + std::to_string(entry_count) + "\n";

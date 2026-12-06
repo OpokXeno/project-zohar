@@ -217,6 +217,10 @@ bool PxyFile::read_mesh(const uint8_t *data, size_t size, PxyMesh &mesh, const s
         if (colors_at + (per_vertex_color ? n : 1) > kBatchQuadwords || !memory.written[colors_at])
             return fail(name + " has a vertex batch without colors");
         batch.face_vectors = skin == 0 && faces_at + n <= kBatchQuadwords && memory.written[faces_at] != 0;
+        /* The embossed routines read three quadwords per vertex after the joint references. */
+        const uint32_t emboss_at = 6 * n + 1, kind = mesh.materials[static_cast<size_t>(material)].kind;
+        batch.emboss_vectors = (kind == 4 || kind == 9 || kind == 12) && emboss_at + 3 * n <= kBatchQuadwords &&
+                               memory.written[emboss_at] != 0;
         if (skin != 0 && (joints_at + n > kBatchQuadwords || !memory.written[joints_at]))
             return fail(name + " has a skinned batch without joint references");
         if (skin >= 2 && (weights_at + n > kBatchQuadwords || !memory.written[weights_at]))
@@ -233,6 +237,10 @@ bool PxyFile::read_mesh(const uint8_t *data, size_t size, PxyMesh &mesh, const s
                 mesh.colors.push_back(static_cast<uint8_t>(color[l]));
             for (int l = 0; l < 4; l++)
                 mesh.face_vectors.push_back(batch.face_vectors ? as_float(memory.words[faces_at + v][l]) : 0.0f);
+            for (uint32_t k = 0; k < 3; k++)
+                for (int l = 0; l < 3; l++)
+                    mesh.emboss_vectors.push_back(
+                        batch.emboss_vectors ? as_float(memory.words[emboss_at + 3 * v + k][l]) : 0.0f);
             for (int l = 0; l < 4; l++) {
                 float weight = 0.0f;
                 if (skin == 1)
@@ -252,6 +260,7 @@ bool PxyFile::read_mesh(const uint8_t *data, size_t size, PxyMesh &mesh, const s
         }
         mesh.skinned = mesh.skinned || skin != 0;
         mesh.has_face_vectors = mesh.has_face_vectors || batch.face_vectors;
+        mesh.has_emboss_vectors = mesh.has_emboss_vectors || batch.emboss_vectors;
         mesh.vertex_count += n;
         mesh.batches.push_back(batch);
     }

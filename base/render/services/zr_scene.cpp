@@ -59,7 +59,9 @@ const uint32_t kModelVersionExtended = 3; /* with the longer material record */
 const uint32_t kModelVersionScroll = 4;   /* with the scroll in the material record */
 const uint32_t kModelVersionFade = 5;     /* with the distance fade and the opacity track */
 const uint32_t kModelVersionLevels = 6;   /* with the whole TEX1 values */
+const uint32_t kModelVersionEmboss = 7;   /* with the section of the emboss vectors */
 const size_t kModelHeaderSize = 0x108;
+const size_t kModelHeaderSizeEmboss = 0x110;
 const size_t kModelBlockSize = 0x148;
 const size_t kModelRunSize = 12;
 const size_t kModelMaterialSize = 0x100;
@@ -67,7 +69,7 @@ const size_t kModelMaterialSizeExtended = 0x140;
 const size_t kModelMaterialSizeScroll = 0x150;
 const size_t kModelMaterialSizeFade = 0x160;
 const size_t kModelBindingSize = 24;
-const uint32_t kModelSections = 16;
+const uint32_t kModelSections = 17; /* 16 before version 7 */
 const uint32_t kNone = 0xFFFFFFFFu;
 
 /* Sections of a model twin, in the order of its table, and the size of an element. */
@@ -87,10 +89,12 @@ enum {
     kSecJointWeights,
     kSecMorph,
     kSecBindings,
-    kSecBindingImages
+    kSecBindingImages,
+    kSecEmbossVectors /* three vectors of three floats per vertex of the twin, or none */
 };
 const size_t kSectionElement[kModelSections] = {
-    kModelBlockSize, kModelRunSize, kModelMaterialSize, 64, 16, 4, 12, 16, 4, 1, 12, 4, 16, 16, kModelBindingSize, 8};
+    kModelBlockSize, kModelRunSize, kModelMaterialSize, 64, 16, 4, 12, 16, 4, 1, 12, 4, 16, 16, kModelBindingSize, 8,
+    36};
 
 const uint32_t kTextureMagic = 0x3158545Au; /* "ZTX1" */
 const uint32_t kTextureVersion = 1;
@@ -383,13 +387,18 @@ bool parse_model(ZrModel &m, const char *&error) {
         return false;
     }
     const uint32_t version = get_u32(d + 4);
-    const size_t material_size = version == kModelVersionFade || version == kModelVersionLevels ? kModelMaterialSizeFade
+    const size_t material_size = version >= kModelVersionFade ? kModelMaterialSizeFade
                                  : version == kModelVersionScroll   ? kModelMaterialSizeScroll
                                  : version == kModelVersionExtended ? kModelMaterialSizeExtended
                                                                     : kModelMaterialSize;
     if (version != kModelVersion && version != kModelVersionExtended && version != kModelVersionScroll &&
-        version != kModelVersionFade && version != kModelVersionLevels) {
+        version != kModelVersionFade && version != kModelVersionLevels && version != kModelVersionEmboss) {
         error = "its version is not the one this renderer reads";
+        return false;
+    }
+    const uint32_t sections = version >= kModelVersionEmboss ? kModelSections : kModelSections - 1;
+    if (size < (version >= kModelVersionEmboss ? kModelHeaderSizeEmboss : kModelHeaderSize)) {
+        error = "it is shorter than its header";
         return false;
     }
     if (get_u32(d + 0x18) != size) {
@@ -408,7 +417,7 @@ bool parse_model(ZrModel &m, const char *&error) {
     std::memcpy(m.info.box_min, d + 0x48, 16);
     std::memcpy(m.info.sphere, d + 0x58, 16);
     copy_name(m.info.name, d + 0x68);
-    for (uint32_t i = 0; i < kModelSections; i++) {
+    for (uint32_t i = 0; i < sections; i++) {
         uint64_t offset = get_u32(d + 0x88 + i * 8);
         uint64_t count = get_u32(d + 0x88 + i * 8 + 4);
         uint64_t element = i == kSecMaterials ? material_size : kSectionElement[i];
@@ -423,6 +432,7 @@ bool parse_model(ZrModel &m, const char *&error) {
     if (m.section_count[kSecBlocks] != m.info.block_count || m.section_count[kSecRuns] != m.info.run_count ||
         m.section_count[kSecMaterials] != m.info.material_count || m.section_count[kSecPositions] != vertices ||
         m.section_count[kSecTexT] != vertices ||
+        (m.section_count[kSecEmbossVectors] != 0 && m.section_count[kSecEmbossVectors] != vertices) ||
         m.section_count[kSecMatrices] != (static_cast<uint64_t>(m.info.part_count) + m.info.joint_count) * 2) {
         error = "its section counts do not match its header";
         return false;
