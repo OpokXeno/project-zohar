@@ -427,11 +427,11 @@ static void nmlModelSetFilterStealth(const LayoutStore *model, int flags) {
         for (index = 0; index < 14; index++) {
             int point = s_aStealthStrip[index];
 
-            /* The texels count from the original picture's left edge, which lies the picture's
-             * extension inside a wider one. */
+            /* The texels count from the left edge of the picture, also a wider one: the part's
+             * builder takes the frame's own width out of them. */
             filter_vertex_wide(&points[index], geometry->xyz[point].x, geometry->xyz[point].y,
                                (u32)geometry->xyz[point].z, geometry->uv[point].u, geometry->uv[point].v, 0x00808080u,
-                               x1_frame_picture_extend() * 16, x1_frame_picture_width());
+                               0, x1_frame_picture_width());
         }
         /* A point whose three clip flags are all 4 ends a triangle that is drawn; 12
          * marks a point outside the picture, which only moves the strip on. */
@@ -497,6 +497,9 @@ static float _VectorLengthSQ(const Vector4 *first, const Vector4 *second) {
     lengthSq = zgs_vec_distance_squared_xyz(zgs_vec_load(first), zgs_vec_load(second));
     return lengthSq;
 }
+
+/* The bits kept of a stealth point's u: texels with four fraction bits, up to 2047 texels. */
+#define NML_STEALTH_U_MASK 0x7fff
 
 /* Offset one outline vertex across the bone by a signed width. */
 #define NML_STEALTH_EDGE(vertex, center, centerY, depth, sign, width)                                                  \
@@ -723,9 +726,10 @@ void x1_nmlFilterStealthMake(int partIndex, StudioCamera *camera, LayoutStore *m
         for (index = 0; index < 7; index++, xyz += 2, uv += 2) {
             int outside;
 
-            /* The sides of the picture, which lie its extension beyond the original's. */
-            clipBounds.left = 16 - x1_frame_picture_extend() * 16;
-            clipBounds.right = (frameWidth + x1_frame_picture_extend() - 1) << 4;
+            /* The frame's width is the picture's own, so the bounds are the sides of a wider
+             * picture too. */
+            clipBounds.left = 16;
+            clipBounds.right = (frameWidth - 1) << 4;
             clipBounds.bottom = (frameHeight - 1) << 4;
             clipBounds.top = 16;
             if (xyz[0].z < 0) {
@@ -771,9 +775,11 @@ void x1_nmlFilterStealthMake(int partIndex, StudioCamera *camera, LayoutStore *m
                 (outside = (uv[1].v > clipBounds.bottom && uv[0].v < clipBounds.bottom)) != 0) {
                 NML_STEALTH_CLIP_ENDPOINT(uv[outside].v - clipBounds.bottom, uv[outside].v - uv[1 - outside].v);
             }
-            uv[0].u &= 0x1fff;
+            /* The original kept 13 bits of both, the 512 texels of its picture's width. A wider
+             * picture has more texels across, so u keeps two bits more. */
+            uv[0].u &= NML_STEALTH_U_MASK;
             uv[0].v &= 0x1fff;
-            uv[1].u &= 0x1fff;
+            uv[1].u &= NML_STEALTH_U_MASK;
             uv[1].v &= 0x1fff;
         }
     }
