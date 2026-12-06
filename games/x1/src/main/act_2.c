@@ -1170,6 +1170,20 @@ void x1_ACT_stepMotionActor(Actor *root, float reached) {
     }
 }
 
+/* Poses again the actors that x1_FieldStepShow moved after their motion update (field_step.c). */
+void x1_ACT_stepMotionMoved(void) {
+    int index;
+
+    for (index = 0; index < ACTOR_COUNT; index++) {
+        Actor *moved = &sActors[index];
+        float reached;
+
+        if (moved->inUseId != 0 && x1_ActStepPoseAgain(moved, &reached)) {
+            x1_ACT_stepMotionActor(moved->parent != 0 ? moved->parent : moved, reached);
+        }
+    }
+}
+
 /*
  * Produces the pose of every actor whose motion the last logic frame updated, for a picture
  * that shows the part `reached` of the logic frame: the motion's clock stays the logic's, and

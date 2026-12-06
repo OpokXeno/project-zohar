@@ -43,6 +43,10 @@ void x1_FieldStepScript(float *value, int count, int angles, float limit);
 
 /* The same rule for a single integer that a script writes (an alpha). The shown value is rounded to
  * the nearest integer. limit is the longest step. */
+/* Whether the show of this logic frame moved the actor after its motion update: it is posed again. */
+int x1_ActStepPoseAgain(const Actor *x1_actor, float *reached);
+/* After the write, for a value that another owner may write later in the logic frame. */
+void x1_FieldStepScriptWrote(const float *value);
 void x1_FieldStepScriptInt(int *value, float limit);
 void x1_FieldStepScriptShort(short *value, float limit);
 

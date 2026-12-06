@@ -189,8 +189,10 @@ void x1_TCAMERA_viewMPack(TCamera *camera, void *source, float frame) {}
 /*
  * The values that a script writes directly to a camera are shown along the logic frame when it
  * moves them on every logic frame (x1_FieldStepScript). A step longer than these limits is a cut:
- * a distance in world units, an angle in radians. A camera that the game's own camera code or
- * another owner drives is left to them.
+ * a distance in world units, an angle in radians. A camera that another owner drives is left to
+ * it. While the game's own camera code drives the camera a script can still write it on every
+ * logic frame (the long elevators carry the camera that way): the value is then shown along the
+ * logic frame only if the game's camera code did not write it after the script.
  */
 #define CAMERA_MOVE_DISTANCE 2.0f
 #define CAMERA_MOVE_TURN 0.5f
@@ -199,7 +201,15 @@ void x1_TCAMERA_viewMPack(TCamera *camera, void *source, float frame) {}
 static int cameraWritten(const TCamera *camera) {
     const StudioCamera *studioCamera = (const StudioCamera *)camera;
 
-    return studioCamera->state != STUDIO_CAMERA_STATE_GAME && studioCamera->state != STUDIO_CAMERA_STATE_EXTERNAL;
+    return studioCamera->state != STUDIO_CAMERA_STATE_EXTERNAL;
+}
+
+static void cameraWrote(const TCamera *camera, const float *value) {
+    const StudioCamera *studioCamera = (const StudioCamera *)camera;
+
+    if (studioCamera->state == STUDIO_CAMERA_STATE_GAME) {
+        x1_FieldStepScriptWrote(value);
+    }
 }
 
 static void cameraWillWrite(TCamera *camera, float *value, int count, int angles, float limit) {
@@ -215,16 +225,19 @@ void x1_TCAMERA_setTranslate(TCamera *camera, float x, float y, float z) {
     translation->x = x;
     translation->y = y;
     translation->z = z;
+    cameraWrote(camera, &translation->x);
 }
 
 void x1_TCAMERA_setFov(TCamera *camera, float degrees) {
     cameraWillWrite(camera, &TCAMERA_FOV(camera), 1, 0, CAMERA_MOVE_FOV);
     TCAMERA_FOV(camera) = degrees / 180.0f * 3.1415927f;
+    cameraWrote(camera, &TCAMERA_FOV(camera));
 }
 
 void x1_TCAMERA_setRoll(TCamera *camera, float degrees) {
     cameraWillWrite(camera, &TCAMERA_ROTATION(camera)->x, 3, 1, CAMERA_MOVE_TURN);
     TCAMERA_ROTATION(camera)->z = degrees / 180.0f * 3.1415927f;
+    cameraWrote(camera, &TCAMERA_ROTATION(camera)->x);
 }
 
 void x1_TCAMERA_setRotate(TCamera *camera, float pitchDegrees, float yawDegrees, float rollDegrees) {
@@ -234,6 +247,7 @@ void x1_TCAMERA_setRotate(TCamera *camera, float pitchDegrees, float yawDegrees,
     rotation->x = pitchDegrees / 180.0f * 3.1415927f;
     rotation->y = yawDegrees / 180.0f * 3.1415927f;
     rotation->z = rollDegrees / 180.0f * 3.1415927f;
+    cameraWrote(camera, &rotation->x);
 }
 
 /* Turns the camera to look at (x, y, z): sets yaw and pitch from the translation to that point. */
@@ -260,6 +274,7 @@ void x1_TCAMERA_setView(TCamera *camera, float x, float y, float z) {
     cosine = x1_xglCos(rotation->y);
     denom = dir.x * sine + dir.z * cosine;
     rotation->x = -x1_xglAtan2(dir.y, denom);
+    cameraWrote(camera, &rotation->x);
 }
 
 void x1_TCAMERA_transSPL(TCamera *camera, void *spline, float frame) {

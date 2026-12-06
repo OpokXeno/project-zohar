@@ -24,8 +24,12 @@ extern MapUnitRecord x1_MapUnit[MAP_UNIT_COUNT];
  * of the actor's hook builds the pose at the fraction reached by the piece that starts the logic
  * frame. When the tick code of that piece ends, the transform is set to the same fraction. Every
  * further piece of the logic frame advances it by the piece's length. The next logic frame
- * starts from the exact logical transform. A component that something else wrote in the
- * meantime (a script placing the actor, a reset) is left as written: the step does not cover it.
+ * starts from the exact logical transform. A component that something else wrote after the
+ * motion update (a script placing the actor, a reset) is left as written: the step does not
+ * cover it. A component written that way on two logic frames in a row is a move (a script that
+ * carries the actor on an elevator writes its height on every logic frame) and is shown along
+ * the step like the others. The motion update posed the actor before that write, so the field
+ * loop poses it again where it is shown (x1_ActStepPoseAgain).
  *
  * With pieces of a whole logic frame nothing is recorded and every transform is the original's.
  */
@@ -50,6 +54,9 @@ typedef struct {
     float end[STEP_COMPONENTS];
     float shown[STEP_COMPONENTS];
     float mark[STEP_COMPONENTS];
+    unsigned int late;        /* one bit per component that was written after the motion update */
+    unsigned int late_serial; /* the logic frame that late is of */
+    unsigned int pose_again;  /* the logic frame in which such a component was shown along the step, 0 for none */
 } StepRecord;
 
 static StepRecord sActorStep[ACTOR_COUNT];
@@ -183,17 +190,24 @@ static void stepMark(StepRecord *record, Vector4 *position, Vector4 *rotation, V
     record->marked = 1;
 }
 
-static void stepShow(StepRecord *record, int owner, Vector4 *position, Vector4 *rotation, Vector4 *scale) {
+/* Returns whether a component that was written after the motion update is shown along the step. */
+static int stepShow(StepRecord *record, int owner, Vector4 *position, Vector4 *rotation, Vector4 *scale) {
+    const unsigned int lateBefore = record->late_serial + 1 == sStepSerial ? record->late : 0;
+    unsigned int late = 0;
+    int moved = 0;
     int i;
+
+    record->late = 0;
+    record->late_serial = sStepSerial;
 
     if (!stepBegun(record) || record->owner != owner) {
         record->state = STEP_IDLE;
-        return;
+        return 0;
     }
     /* A placement is not a step: it shows at once. */
     if (stepPlaced(record, position, rotation)) {
         record->state = STEP_IDLE;
-        return;
+        return 0;
     }
     record->live = 0;
     for (i = 0; i < STEP_COMPONENTS; i++) {
@@ -202,14 +216,20 @@ static void stepShow(StepRecord *record, int owner, Vector4 *position, Vector4 *
 
         if (stepSame(end, record->start[i]))
             continue;
-        if (record->marked && !stepSame(end, record->mark[i]))
-            continue;
+        if (record->marked && !stepSame(end, record->mark[i])) {
+            late |= 1u << i;
+            if (!(lateBefore & (1u << i)))
+                continue;
+            moved = 1;
+        }
         record->end[i] = end;
         record->shown[i] = stepAt(record, i, end, record->theta);
         *component = record->shown[i];
         record->live |= 1u << i;
     }
+    record->late = late;
     record->state = record->live != 0 ? STEP_SHOWN : STEP_IDLE;
+    return moved;
 }
 
 static void stepPiece(StepRecord *record, Vector4 *position, Vector4 *rotation, Vector4 *scale) {
@@ -409,6 +429,8 @@ typedef struct {
     int state; /* 0 idle, 1 begun, 2 shown */
     unsigned int serial;
     int move; /* written on the logic frame before this one too */
+    int kept; /* wrote holds what the script left: the value is only shown along the frame if it still holds it */
+    float wrote[SCRIPT_COMPONENTS];
     float theta;
     unsigned int live;
     float start[SCRIPT_COMPONENTS];
@@ -488,6 +510,7 @@ static void scriptBegin(const void *key, float *value, int *integer, short *half
     record->written = 1;
     record->written_serial = sStepSerial;
     record->state = 0;
+    record->kept = 0;
     if (!stepActive())
         return;
     record->state = 1;
@@ -499,6 +522,24 @@ static void scriptBegin(const void *key, float *value, int *integer, short *half
 
 void x1_FieldStepScript(float *value, int count, int angles, float limit) {
     scriptBegin(value, value, 0, 0, 0, count, angles, limit);
+}
+
+/* Called after the write of a value that another owner may write too (the game's camera): the
+ * value is shown along the logic frame only if nothing wrote it after the script. */
+void x1_FieldStepScriptWrote(const float *value) {
+    int slot;
+    int i;
+
+    for (slot = 0; slot < SCRIPT_SLOTS; slot++) {
+        ScriptRecord *record = &sScript[slot];
+
+        if (record->key == value && record->value != 0) {
+            for (i = 0; i < record->count; i++)
+                record->wrote[i] = record->value[i];
+            record->kept = 1;
+            return;
+        }
+    }
 }
 
 void x1_FieldStepScriptInt(int *value, float limit) {
@@ -535,6 +576,16 @@ static void scriptShow(void) {
         if (length > record->limit * record->limit) {
             record->state = 0;
             continue;
+        }
+        if (record->kept) {
+            int same = 1;
+
+            for (i = 0; i < record->count; i++)
+                same = same && stepSame(scriptGet(record, i), record->wrote[i]);
+            if (!same) {
+                record->state = 0;
+                continue;
+            }
         }
         record->live = 0;
         for (i = 0; i < record->count; i++) {
@@ -634,6 +685,17 @@ int x1_ActStepPlaced(const Actor *x1_actor) {
     return stepBegun(record) && stepPlaced(record, &x1_actor->position, &x1_actor->rotation);
 }
 
+/* Whether x1_FieldStepShow of this logic frame moved the actor after its motion update posed it. reached
+ * receives the part of the logic frame it is shown at. */
+int x1_ActStepPoseAgain(const Actor *x1_actor, float *reached) {
+    const StepRecord *record = &sActorStep[x1_actor->number];
+
+    if (record->pose_again != sStepSerial || sStepSerial == 0 || record->state != STEP_SHOWN)
+        return 0;
+    *reached = record->theta;
+    return 1;
+}
+
 void x1_ActStepCancel(Actor *x1_actor) {
     sActorStep[x1_actor->number].state = STEP_IDLE;
 }
@@ -702,8 +764,12 @@ void x1_FieldStepShow(void) {
 
     valueShow();
     scriptShow();
-    for (i = 0; i < ACTOR_COUNT; i++)
-        stepShow(&sActorStep[i], x1_actor[i].inUseId, &x1_actor[i].position, &x1_actor[i].rotation, &x1_actor[i].scale);
+    for (i = 0; i < ACTOR_COUNT; i++) {
+        sActorStep[i].pose_again = stepShow(&sActorStep[i], x1_actor[i].inUseId, &x1_actor[i].position,
+                                            &x1_actor[i].rotation, &x1_actor[i].scale)
+                                       ? sStepSerial
+                                       : 0;
+    }
     for (i = 0; i < MAP_UNIT_COUNT; i++)
         stepShow(&sUnitStep[i], x1_MapUnit[i].serial, &x1_MapUnit[i].position, &x1_MapUnit[i].rotation, &x1_MapUnit[i].scale);
 }
