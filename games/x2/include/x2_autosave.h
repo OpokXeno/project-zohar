@@ -37,6 +37,8 @@ int x2_save_anywhere_on(void);
 extern int x2_menuSaveChosen;
 /* main/save_screen.c: 1 while the save screen writes saves that load where the party stood. */
 extern int x2_saveKeepPosition;
+/* main/save_screen.c: 1 while the load screen is opened over a running field and must leave its resources alone. */
+extern int x2_loadOverField;
 /* main/game_data.c: opens the save screen where the player stands. anywhere 0 is a save point's (the save keeps the
  * original's data), 1 the menu's Save card or the debug tools' save (the save loads where the party stood). */
 void x2_GameSaveScreenOpen(int anywhere);

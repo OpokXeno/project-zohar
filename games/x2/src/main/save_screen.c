@@ -1866,6 +1866,11 @@ unsigned int x2_saveThumbnailEncode(int quality, void *output_buffer) {
  * load of it puts the party where it stood (game_data.c). The checksum is made again. */
 int x2_saveKeepPosition;
 
+/* PORT: the load screen opened over a running field (the debug tools). The original opens it from the title only,
+ * where no place is loaded, and gives it the game's resource area for its files. Over a field that area holds the
+ * player models and the block table still names them, so the screen takes free memory as the save screen does. */
+int x2_loadOverField;
+
 static void save_image_keep_position(struct x2_SaveData *save) {
     const float *position = x2_uwamonoRecords[x2_uwamonoCurrentIndex].positionCoords;
     long long sum;
@@ -1936,7 +1941,7 @@ int x2_MenuFileMain(int entryMode) {
     x2_ClearEnv.value.color_b = 0;
     x2_ClearEnv.value.color_a = 0;
     x2_xglRenderClearFrame();
-    if (mode != 0) {
+    if (mode != 0 && !x2_loadOverField) {
         x2_xglCdArenaOpen(x2_GameResourceArea(), 0x200000);
     } else {
         x2_xglCdArenaOpen(0, 0x200000);

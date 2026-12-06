@@ -310,7 +310,9 @@ static int run_load(void *user, const int *values, const char *const *texts, cha
     x2_resResetScriptState();
     x2_GameCameraStateSave();
     x2_soundSetMuted(1);
+    x2_loadOverField = 1;
     loaded = x2_MenuFileMain(1) == 1;
+    x2_loadOverField = 0;
     x2_soundSetMuted(0);
     x2_GameCameraStateRestore();
     if (loaded) {
