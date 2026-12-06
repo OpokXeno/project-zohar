@@ -722,6 +722,13 @@ static unsigned char nml_blend_of(u64 word) {
     return ZR_BLEND_NORMAL;
 }
 
+/* The scissor of the whole picture. The original's was 512 by 448 pixels (NML_SCISSOR_WHOLE_PICTURE).
+ * The states count from the left edge of a wider picture (ZR_ANCHOR_PICTURE), so it runs over the
+ * picture's own width. */
+static u64 nml_scissor_whole_picture(void) {
+    return ((u64)NML_SCISSOR_LAST_Y << 48) | ((u64)(x1_frame_picture_width() - 1) << 16);
+}
+
 /* The state of a drawing context, with the primitive tag's blend switch. */
 static void nml_state_of(ZrState *state, const NmlFlushContext *context, int blended) {
     static const unsigned char depthTests[4] = {ZR_DEPTH_NEVER, ZR_DEPTH_ALWAYS, ZR_DEPTH_GEQUAL, ZR_DEPTH_GREATER};
@@ -991,7 +998,7 @@ static void nml_flush_begin(void) {
     s_flush.viewport = 0;
     s_flush.projectedTexture = NML_PROJECTED_NONE;
     for (index = 0; index < 2; index++) {
-        s_flush.context[index].scissor = NML_SCISSOR_WHOLE_PICTURE;
+        s_flush.context[index].scissor = nml_scissor_whole_picture();
         s_flush.context[index].test = NML_TEST_DEPTH_GEQUAL;
     }
 }
@@ -6060,7 +6067,7 @@ render_body:
             nml_emit_filter_texture_fill(frameBase, firstLayout);
         }
         nml_emit_state_begin();
-        nml_emit_scissor(NML_SCISSOR_WHOLE_PICTURE);
+        nml_emit_scissor(nml_scissor_whole_picture());
         nml_emit_state_flush();
         if (firstLayout != 0) {
             result = nmlModelRenderProreal(firstLayout, frame);
@@ -6661,8 +6668,8 @@ static int nmlModelFlushSub(int viewport) {
         }
     }
     nml_emit_state_begin();
-    nml_emit_scissor(((u64)NML_SCISSOR_LAST_Y << 48) | ((u64)NML_SCISSOR_LAST_X << 16));
-    nml_emit_scissor_2(((u64)NML_SCISSOR_LAST_Y << 48) | ((u64)NML_SCISSOR_LAST_X << 16));
+    nml_emit_scissor(nml_scissor_whole_picture());
+    nml_emit_scissor_2(nml_scissor_whole_picture());
     nml_emit_state_flush();
     nml_emit_forget_texture_set();
     return result;

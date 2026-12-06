@@ -50,8 +50,10 @@ static void tya_gauge_draw(void *user) {
     state.texture.kind = ZR_TEXTURE_NONE;
     state.fog = 0;
     /* The flush's state places by the picture's own coordinates: the gauge takes the anchor
-     * of its screen instead. */
+     * of its screen instead. The flush's scissor, the whole picture here, does not go with
+     * that anchor and is left out. */
     state.anchor = ZR_ANCHOR_CENTRE;
+    state.scissor_enable = 0;
     x1_frame_anchor_apply(gauge->anchor);
     zr_2d_set_state(frame, &state);
     depth = x1_screen_depth(gauge->depth);

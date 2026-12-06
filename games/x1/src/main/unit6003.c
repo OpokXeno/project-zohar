@@ -124,7 +124,14 @@ typedef struct Unit6003Corner {
 typedef struct Unit6003Quad {
     Zr2dVertex vertices[4];
     ZrImage *image;
+    /* The black sides of a quad that covers the original picture, on a wider picture. */
+    Zr2dVertex sides[2][4];
+    int has_sides;
 } Unit6003Quad;
+
+/* A quad covers the original picture when each of its edges lies within this many pixels of
+ * the picture's edge or beyond it. */
+#define UNIT6003_COVER_MARGIN 16
 
 /* The placement of the quad: a rectangle in the unit's space or on the screen. */
 typedef struct Unit6003Placement {
@@ -194,6 +201,25 @@ static void unit6003_emit(void *user) {
     state.texture.image = quad->image;
     zr_2d_set_state(frame, &state);
     zr_2d_strip(frame, quad->vertices, 4);
+    if (quad->has_sides) {
+        state.texture.kind = ZR_TEXTURE_NONE;
+        state.texture.image = 0;
+        zr_2d_set_state(frame, &state);
+        zr_2d_strip(frame, quad->sides[0], 4);
+        zr_2d_strip(frame, quad->sides[1], 4);
+    }
+}
+
+/* Whether the corners cover the original picture, see UNIT6003_COVER_MARGIN. */
+static int unit6003_covers_picture(const Unit6003Corner *corners) {
+    const int margin = UNIT6003_COVER_MARGIN * 16;
+    const int left = X1_SCREEN_ORIGIN_X + margin;
+    const int right = X1_SCREEN_ORIGIN_X + ZR_GAME_WIDTH * 16 - margin;
+    const int top = X1_SCREEN_ORIGIN_Y + margin;
+    const int bottom = X1_SCREEN_ORIGIN_Y + ZR_GAME_HEIGHT * 16 - margin;
+
+    return corners[0].x <= left && corners[2].x <= left && corners[1].x >= right && corners[3].x >= right &&
+           corners[0].y <= top && corners[1].y <= top && corners[2].y >= bottom && corners[3].y >= bottom;
 }
 
 /*
@@ -247,6 +273,7 @@ static void unit6003_draw(MapUnitRecord *unit) {
     int image_top;
     int image_width = 0;
     int image_height = 0;
+    int picture_shift;
     ZrImage *image;
 
     /* Send the sheet or the current movie frame's XTX data. */
@@ -359,6 +386,25 @@ static void unit6003_draw(MapUnitRecord *unit) {
     if (quad == 0)
         return;
     quad->image = image;
+    /* The corners are those of the original picture, which lies in the middle of a wider one.
+     * The state of the flush counts from the wide picture's left edge. */
+    picture_shift = x1_frame_picture_extend() * 16;
+    quad->has_sides = picture_shift != 0 && unit6003_covers_picture(corners);
+    if (quad->has_sides) {
+        /* A picture made to fill the screen (a memory shown over the scene) cannot grow: its
+         * sides are black, with the picture's own alpha and depth. */
+        const uint32_t black = x1_screen_rgba(0, 0, 0, corners[0].alpha);
+        int side;
+
+        for (side = 0; side < 2; ++side) {
+            const int left = side == 0 ? 0 : picture_shift + ZR_GAME_WIDTH * 16;
+
+            for (corner = 0; corner < 4; ++corner)
+                x1_screen_vertex_local(&quad->sides[side][corner], left + ((corner & 1) != 0 ? picture_shift : 0),
+                                       (corner & 2) != 0 ? ZR_GAME_HEIGHT * 16 : 0, (uint32_t)corners[corner].z, black,
+                                       0.0f, 0.0f);
+        }
+    }
     for (corner = 0; corner < 4; ++corner) {
         Zr2dVertex *out = &quad->vertices[corner];
         const Unit6003Corner *in = &corners[corner];
@@ -367,7 +413,7 @@ static void unit6003_draw(MapUnitRecord *unit) {
         float u = zgs_console_div(in->texture_s, in->texture_q) * texture_size;
         float v = zgs_console_div(in->texture_t, in->texture_q) * texture_size;
 
-        x1_screen_vertex(out, in->x, in->y, (uint32_t)in->z,
+        x1_screen_vertex(out, in->x + picture_shift, in->y, (uint32_t)in->z,
                          x1_screen_rgba(in->red, in->green, in->blue, in->alpha), (u - (float)image_left) / (float)image_width,
                          (v - (float)image_top) / (float)image_height);
         out->q = in->texture_q;
