@@ -30,9 +30,10 @@
  * The parts of style 6 (a model with header flag 0x400) read a capture of the picture at the place
  * of a point near each vertex (screen_sampled_part). No model file of the game has the flag.
  *
- * Not drawn yet, and recorded as such in the port's notes: the embossed routines
- * of the lit programs' kinds 9 and 12 and of the vertex colour program's kind 4 (no model of the
- * game has them). Over 357 places, four battles and the tour of the menus none of them drew a part.
+ * The embossed routines of the lit programs' kinds 9 and 12 and of the vertex colour program's kind 4
+ * (ZR_MATERIAL_PROGRAM_EMBOSS) draw from the three vectors per vertex that the converter keeps in the
+ * model twin. No model the port has run through uses them: over 357 places, four battles and the
+ * tour of the menus none of them drew a part.
  *
  * The break-up program (a model with status bit 0x8000, see x2_pxySetClipPlaneMasked) is drawn by the
  * scene renderer's break-up (ZrBreakUp, break_up_item below): the part's strips taken apart into loose
@@ -906,13 +907,21 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
  * texture when it has flag 8 (no texture otherwise), its second blend register (the colour times the
  * fixed value plus the picture) with the fixed value times the material's value and the model's alpha
  * (0 under the black fog switch unless the material has flag 0x400), no fog, no depth write, and the
- * test and the write mask of the second register set. Kinds 9 and 12 have no material in the game's
- * models and take the lit routine here. They drew three strips with the colour of kind 7 without the
- * point lights and the clip plane fade, S the specular color times the fade (0 for kind 12): the
- * first texture as usual, then the second texture subtracted from the picture at the coordinates
- * moved by the material colour's alpha times light 0's direction through three vectors per vertex
- * (the stream's quadwords from 6n on) and scaled by the first two values of the window row, then the
- * second texture added at the coordinates as they are. The model twins do not carry those vectors. The vertex program drew nothing for any other kind. A part of
+ * test and the write mask of the second register set.
+ *   9, 12 the embossed routine (ZR_MATERIAL_PROGRAM_EMBOSS): three strips with the colour of kind 7
+ *       without the point lights and the clip plane fade, S the specular color times the fade (0
+ *       for kind 12), drawn on both sides: the first texture as usual, then the second texture
+ *       taken from the picture (the second blend register 0x62 with the fixed value 128) at the
+ *       coordinates moved by the material colour's alpha times light 0's direction through three
+ *       vectors per vertex (the stream's quadwords from 6n on) and scaled by the first two values of
+ *       the window row, then the second texture added (0x68, 128) at the coordinates as they are,
+ *       under the first strip's colour. Neither strip had fog or depth write. The program read the
+ *       second strip's colour from the quadword that holds the coordinates as they are, so its colour
+ *       was not one the program computed: the port draws it with the colour 128 (the texture as it
+ *       is). The program's joint routine for these kinds turned the vectors it found at 5n, the joint
+ *       references: the port keeps the vectors as stored on joints too. No model of the game has a
+ *       material of these kinds.
+ * The vertex program drew nothing for any other kind. A part of
  * style word 1 (a model whose reflection transparency is 0, or with draw flag 0x800) took the lit
  * routine for every kind.
  *
@@ -926,8 +935,10 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
  * q = max(0, m . l) squared k + 1 times, m the mirrored camera direction and l the direction from
  * the vertex to the point that the first three values of the material's window row give. The alpha
  * is that of the plain routine. A block without normals takes the plain routine for it. Its embossed
- * kind 4 (the three strips of the lit kind 9 with the vertex colour as it is) takes the
- * plain routine here. Neither kind has a material in the game's models. A part of
+ * kind 4 drew the three strips of the lit kind 9 with the colour c + P held to 255, without the
+ * global colour, the alpha c times the global alpha, and no distance fade. The program wrote no fog
+ * value for its vertices, which leaves the fog of its first strip unknown: the port keeps the
+ * material state's. Neither kind 13 nor kind 4 has a material in the game's models. A part of
  * style word 1 drew nothing. Every routine
  * of the vertex colour program faded the vertex alpha of a material with flag 0x4000 by the
  * distance from the camera, past the start and over the range of the material batch.
@@ -938,6 +949,37 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
  * environment map. The scene renderer's break-up draws them from the
  * same routine numbers (ZrBreakUp).
  */
+/* The embossed routine of a material: S the specular color times the fade (or 0), the shift by the
+ * material colour's alpha, the scale of the window row's first two values, and the two strips of the
+ * second register set, one taking the second texture from the picture and one adding it, each with
+ * the fixed value 128, the test and the write mask of that set, no fog and no depth write. */
+static void emboss_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *info, const ZrState *base,
+                           int specular) {
+    const PxyPassValues *second = &draw.pass[2];
+    int k;
+
+    out->program = ZR_MATERIAL_PROGRAM_EMBOSS;
+    for (k = 0; k < 3; k++)
+        out->specular[k] = specular ? info->specular[k] * draw.fade : 0.0f;
+    out->emboss_scale = info->color[3];
+    out->second_scale[0] = info->window[0];
+    out->second_scale[1] = info->window[1];
+    out->second_textured = (info->flags & 8) != 0 && info->second_textured;
+    out->second_state = *base;
+    out->second_state.color_mask =
+        (uint8_t)(((second->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
+                  ((second->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
+    x2_draw_test(&out->second_state, second->alpha_test, second->alpha_method, second->alpha_reference,
+                 second->alpha_fail, second->dest_test, second->dest_mode, second->depth_test, second->depth_method);
+    x2_draw_depth_write(&out->second_state, 0);
+    out->second_state.fog = 0;
+    out->third_state = out->second_state;
+    /* ALPHA 0x62: the picture less the colour times the fixed value. 0x68: the colour times the
+     * fixed value plus the picture. */
+    x2_draw_blend(&out->second_state, 2, 0, 2, 1, 128);
+    x2_draw_blend(&out->third_state, 0, 2, 2, 1, 128);
+}
+
 static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *info, const ZrState *base,
                              int vertex_color) {
     const PxyPassValues *second = &draw.pass[2];
@@ -979,6 +1021,13 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
             }
             return;
         }
+        if (kind == 4) {
+            /* Kind 4: the embossed routine with the colour of the vertex colour program, without the
+             * distance fade. */
+            out->distance_fade[0] = out->distance_fade[1] = 0.0f;
+            emboss_program(out, info, base, 0);
+            return;
+        }
         if (kind != 3 && kind != 8)
             return;
         /* The second strip of the lit programs' kind 11. */
@@ -1006,8 +1055,10 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
         out->second_scale[1] = info->window[3];
         break;
     case 9:
-    case 10:
     case 12:
+        emboss_program(out, info, base, kind == 9);
+        return;
+    case 10:
         return;
     default:
         out->program = ZR_MATERIAL_PROGRAM_NONE;
@@ -2203,6 +2254,8 @@ void x2_pxyDrawPartData(void) {
 
             memset(&lights, 0, sizeof(lights));
             memcpy(lights.camera, draw.lights.camera, sizeof(lights.camera));
+            /* The embossed routine of kind 4 moves its coordinates along light 0. */
+            memcpy(lights.direction[0], draw.lights.direction[0], sizeof(lights.direction[0]));
             item.lights = x2_nml_frame_copy(&lights, sizeof(lights));
         }
     } else {
