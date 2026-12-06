@@ -719,8 +719,8 @@ static const FacePart face_parts[] = {
     {"endou\\cfwin.xtx", ONE_PALETTE, 0x378, 0, 232, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}, 0, 0, 0.0f, 1},
     {"endou\\menu01.xtx", ONE_PALETTE, 0x378, 0, 232, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}, 0, 0, 0.0f, 1},
     /* The key guide of the battle menus (menu.c uvTbl), bright and dim, in every palette. */
-    {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, 0, 192, 24, 24, {6.5f, 5.0f, 16.5f, 18.0f}, 0, 0, 0.0f, 0, 0.0f, 1.2f, 1},
-    {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, 0, 216, 24, 24, {6.5f, 5.0f, 16.5f, 18.0f}, 0, 0, 0.0f, 0, 0.0f, 1.2f},
+    {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, 0, 192, 24, 24, {5.5f, 5.5f, 16.5f, 19.0f}, 0, 0, 0.0f, 0, 0.0f, 0.95f, 1},
+    {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, 0, 216, 24, 24, {5.5f, 5.5f, 16.5f, 19.0f}, 0, 0, 0.0f, 0, 0.0f, 0.95f},
     /* The face buttons of the window texture's icons (end_print.c btl_msg_uv2 0 to 3, palette
      * block 0x35C), shown in texts by the icon codes 27 to 30. */
     {"endou\\cfwin.xtx", ONE_PALETTE, 0x35C, 353, 143, 22, 24, {6.5f, 6.0f, 15.5f, 17.5f}},
