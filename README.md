@@ -1,8 +1,10 @@
 # Project Zohar
 
-Project Zohar is an unofficial PC port of the *Xenosaga* trilogy for the PlayStation 2: *Episode I: Der Wille zur Macht*, *Episode II: Jenseits von Gut und Böse*, and *Episode III: Also sprach Zarathustra*. A single program (`zohar`) runs each game natively on Linux, Windows, and macOS from data converted from your own discs.
+Project Zohar is an unofficial PC port of the *Xenosaga* trilogy for the PlayStation 2: *Episode I: Der Wille zur Macht*, *Episode II: Jenseits von Gut und Böse*, and *Episode III: Also sprach Zarathustra*.
 
 > **No game data is included in this repository or in any release.** You need your own legally obtained copy of the games. Project Zohar is an independent project and is not affiliated with the games' developers or publishers.
+> 
+> This project is developed with AI assistance.
 
 ## Features
 
