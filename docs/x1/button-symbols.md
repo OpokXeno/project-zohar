@@ -51,7 +51,7 @@ The buttons that are pictures are sprites of three texture sets. With the Xbox s
 | `data\endou\menu01.xtx` | palette block 0x37C | The text icons R1, L1, R2 and L2 (`pad2_uv` 12, 13, 18 and 19), shown in texts by the icon code 30 |
 | `data\endou\menu01.xtx` | palette block 0x37C | The dim text icons R1, L1, R2 and L2 (`pad2_uv` 14, 15, 20 and 21), and SLCT and its dim icon (`pad2_uv` 0 and 6), which become BACK. STRT is the Xbox name already |
 | `data\endou\cfwin.xtx` | palette block 0x35C | The four face buttons of `btl_msg_uv2`, shown in texts by the icon codes 27 to 30 |
-| `data\yamamoto\stat\stat.xtx` | every palette, block 0 | The key guide of the battle menus, bright and dim, and L1 and R1 of the boost line under it |
+| `data\yamamoto\stat\stat.xtx` | every palette, block 0 | The key guide of the battle menus, bright and dim, and L1 and R1 of the boost line under it. Its letters are drawn in broad lines like the shapes they replace, and those of the bright row all take the strongest colour of the row, with the blue X made paler against the blue button |
 | `data\tanaka\help_all.xtx` | palette block 0x1FC | The round circle and cross buttons of the casino's help pages (`mini_g.c` `SlHelpMode`, `NgHelpMode`) |
 | `data\nisimori\help.npr`, member at 6368064 | palette block 0x83 | The names L1, L2, R1, R2, L3, R3 and "Left Analog Stick", "Right Analog Stick" of the A.G.W.S. battle's controller page |
 | `data\nisimori\help.npr`, member at 9550656 | palette block 0x558 | The face buttons of the controller drawn on that page |

@@ -674,6 +674,13 @@ typedef struct FacePart {
     /* The least saturation of shapes with colours of their own, for pale shapes. 0 for
      * FACE_HUE_SATURATION. */
     float saturation;
+    /* Half the width of the letter's lines in texels, for shapes drawn in broad lines. 0 for
+     * FACE_LINE_HALF_WIDTH. */
+    float line;
+    /* 1 for a row of glowing shapes: every letter takes the strongest colour of the row, its
+     * highest and its lowest channel value, so that none comes out duller than the shapes were, and
+     * a letter whose hue is near that of the button under it is made paler to stand out. */
+    int vivid;
 } FacePart;
 
 /* The Xbox buttons of the cells, by position: circle B, square X, triangle Y, cross A. */
@@ -712,8 +719,8 @@ static const FacePart face_parts[] = {
     {"endou\\cfwin.xtx", ONE_PALETTE, 0x378, 0, 232, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}, 0, 0, 0.0f, 1},
     {"endou\\menu01.xtx", ONE_PALETTE, 0x378, 0, 232, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}, 0, 0, 0.0f, 1},
     /* The key guide of the battle menus (menu.c uvTbl), bright and dim, in every palette. */
-    {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, 0, 192, 24, 24, {7.0f, 6.0f, 16.0f, 17.5f}},
-    {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, 0, 216, 24, 24, {7.0f, 6.0f, 16.0f, 17.5f}},
+    {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, 0, 192, 24, 24, {6.5f, 5.0f, 16.5f, 18.0f}, 0, 0, 0.0f, 0, 0.0f, 1.2f, 1},
+    {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, 0, 216, 24, 24, {6.5f, 5.0f, 16.5f, 18.0f}, 0, 0, 0.0f, 0, 0.0f, 1.2f},
     /* The face buttons of the window texture's icons (end_print.c btl_msg_uv2 0 to 3, palette
      * block 0x35C), shown in texts by the icon codes 27 to 30. */
     {"endou\\cfwin.xtx", ONE_PALETTE, 0x35C, 353, 143, 22, 24, {6.5f, 6.0f, 15.5f, 17.5f}},
@@ -1113,6 +1120,7 @@ static int paint_faces(const Picture *picture, const FacePart *part) {
     int lefts[FACE_CELLS_MAX], tops[FACE_CELLS_MAX], buttons[FACE_CELLS_MAX];
     const int count = part->cells ? part->cell_count : FACE_CELLS;
     const float least = part->saturation > 0.0f ? part->saturation : FACE_HUE_SATURATION;
+    const float line = part->line > 0.0f ? part->line : FACE_LINE_HALF_WIDTH;
     int coloured, c, i, k, x, y, box_left, box_top, box_right, box_bottom;
 
     if (w > CELL_MAX || h > CELL_MAX || count > FACE_CELLS_MAX)
@@ -1457,6 +1465,29 @@ static int paint_faces(const Picture *picture, const FacePart *part) {
         const int button = buttons[c];
         float ink[3] = {inks[c][0], inks[c][1], inks[c][2]};
 
+        if (coloured && part->vivid) {
+            float high = 0.0f, low = 1.0f, under[3] = {0.0f, 0.0f, 0.0f}, apart;
+            int n = 0;
+
+            for (i = 0; i < count; i++)
+                for (k = 0; k < 3; k++) {
+                    high = inks[i][k] > high ? inks[i][k] : high;
+                    low = inks[i][k] < low ? inks[i][k] : low;
+                }
+            for (i = 0; i < w * h; i++)
+                if (within[i]) {
+                    for (k = 0; k < 3; k++)
+                        under[k] += bare[c][i][k] / 255.0f;
+                    n++;
+                }
+            for (k = 0; k < 3; k++)
+                under[k] /= (float)(n > 0 ? n : 1);
+            apart = fabsf(hue_of(under, 0.0f) - button_hues[button]);
+            apart = apart > 180.0f ? 360.0f - apart : apart;
+            if (apart < FACE_HUES_APART)
+                low = (high + low) / 2.0f;
+            ink[0] = high, ink[1] = low, ink[2] = low;
+        }
         if (coloured)
             set_hue(ink, button_hues[button]);
         for (y = 0; y < h; y++)
@@ -1473,7 +1504,7 @@ static int paint_faces(const Picture *picture, const FacePart *part) {
                         const float px = (float)x + ((float)sx + 0.5f) / SAMPLES;
                         const float py = (float)y + ((float)sy + 0.5f) / SAMPLES;
 
-                        inside += letter_distance(button, &part->letter_box, px, py) <= FACE_LINE_HALF_WIDTH;
+                        inside += letter_distance(button, &part->letter_box, px, py) <= line;
                     }
                 share = (float)inside / (SAMPLES * SAMPLES);
                 for (k = 0; k < 3; k++)
