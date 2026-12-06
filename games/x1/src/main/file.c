@@ -47,14 +47,17 @@
  * slots, and the store does not change while the screen is open. So the screens of an
  * unformatted card (CARD_UNFORMATTED to FORMAT_FAILED), of a card without room
  * (NO_CARD_SPACE) and of a card taken out during the screen cannot be reached. The screens
- * of the empty port 2 (the buzzer and "No Memory Card (PS2) in MEMORY CARD slot 2."), of a
- * device without saves (NO_SAVE_DATA) and of a failed read or write of the store
+ * of a device without saves (NO_SAVE_DATA) and of a failed read or write of the store
  * (ERROR_REQUEST_FAILED, ERROR_NO_CARD after a failed directory read, ERROR_CANNOT_ACCESS
  * after a failed slot read) are reached as on the console. The hard disk states are reached
  * through FileWork->use_hdd, which nothing sets, as in the original.
+ *
+ * The list of the two card slots is not shown: SELECT_DEVICE takes the card of port 0 at once
+ * and closes the screen when a later state comes back to it. The messages name no card and no
+ * console (games/x1/text/main.en.txt): the saves are files in a folder of the computer.
  */
 enum FileMenuState {
-    FILE_STATE_SELECT_DEVICE = 0x24, /* memory card 1, memory card 2 or Cancel */
+    FILE_STATE_SELECT_DEVICE = 0x24, /* takes the save folder, or closes the screen on a way back */
     FILE_STATE_CHECK_DEVICE = 0x25,  /* free space and save directory */
     FILE_STATE_LOAD_SLOTS = 0x27,    /* read the save data of every existing slot */
     FILE_STATE_SLOT_LIST = 0x28,     /* browse the three-panel slot list */
@@ -510,9 +513,15 @@ int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
 void *x1_MenuSaveMapTextLoad(void *work, int mode);
 void x1_xglFontDebugPrintf(int x, int y, const char *format, ...);
 
+/* PORT: the saves are in one folder, which the messages do not name: the names of the two card
+ * slots ("slot 1", "slot 2"), which the original put into its messages, are empty. */
+static char fileNoDeviceName[1] = "";
+/* Whether this opening of the screen has taken its device, see FILE_STATE_SELECT_DEVICE. */
+static int fileDeviceTaken = 0;
+
 static char *name_0_0036D628[3] = {
-    x1_MenuFileSlot1Text,
-    x1_MenuFileSlot2Text,
+    fileNoDeviceName,
+    fileNoDeviceName,
     x1_MenuFileHardDiskDriveText,
 };
 
@@ -1316,11 +1325,10 @@ static void MenuFilePas(TskObject *task, void *data) {
         case FILE_STATE_NO_CARD_SPACE:
         case FILE_STATE_NO_SAVE_DATA:
             targets[x1_FileWork->text_index] = FILE_PAS_X_SHOWN;
+            /* PORT: the banner names the device only for the hard disk. The original put
+             * "/MEMORY CARD slot 1" or 2 behind "Save" or "Load". */
             if (x1_FileWork->use_hdd)
                 targets[FILE_PAS_HDD] = targets[x1_FileWork->text_index] + (unsigned short)lengths[x1_FileWork->text_index];
-            else
-                targets[FILE_PAS_CARD + x1_FileWork->card_number] =
-                    targets[x1_FileWork->text_index] + (unsigned short)lengths[x1_FileWork->text_index];
             break;
         case FILE_STATE_FORMAT:
         case FILE_STATE_FORMAT_DONE:
@@ -1433,25 +1441,8 @@ static void MenuFileInfo(TskObject *task, void *data) {
         /* A draw run keeps the text and the targets of the last pass: the slides below show again. */
         switch (x1_StepDrawRun ? -1 : x1_FileWork->state) {
         case FILE_STATE_SELECT_DEVICE:
-            x1_eMessageCpy(view->text, selection_text.text[x1_FileWork->text_index]);
-            switch (x1_FileWork->device_selection) {
-            case 0:
-            case 1: {
-                unsigned short *card_statuses = x1_FileWork->card.status;
-
-                switch (card_statuses[x1_FileWork->device_selection]) {
-                case MC_STATUS_NONE:
-                case MC_STATUS_PS1_CARD:
-                case MC_STATUS_POCKETSTATION:
-                    x1_eMessageCpy(view->text, selection_text.text[2]);
-                    x1_eMessageCat(x1_FileSlotNameGet(x1_FileWork->device_selection));
-                    x1_eMessageCat(x1_periodText);
-                    break;
-                }
-                break;
-            }
-            case FILE_DEVICE_CANCEL: x1_eMessageCpy(view->text, device_text.text[0]); break;
-            }
+            /* PORT: the state passes at once, without its message. */
+            target_y = 480;
             break;
         case FILE_STATE_CHECK_DEVICE:
         case 38:
@@ -1781,18 +1772,12 @@ static void tskFileSelect(TskObject *task, void *data) {
         /* A draw run changes no window or cursor: the slides below show the last pass again. */
         switch (x1_StepDrawRun ? -1 : x1_FileWork->state) {
         case FILE_STATE_SELECT_DEVICE:
-            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
-                view->windows[0].x = FILE_SLIDE_IN_X;
-                view->windows[0].y = 176;
-            }
-            view->lists[0].x1_cursor = x1_FileWork->device_selection;
-            ListColorChage(view);
-            /* fall through */
         case FILE_STATE_CHECK_DEVICE:
         case 38:
         case FILE_STATE_LOAD_SLOTS:
-            if (!x1_FileWork->hide_selection)
-                targets[0] = 128;
+            /* PORT: the list of the two card slots is never shown (see FILE_STATE_SELECT_DEVICE
+             * in x1_MenuFile): its window stays at its hidden place. The original slid it in
+             * for the choice and kept it through the check of the chosen card. */
             break;
         case FILE_STATE_CONFIRM_SLOT:
             if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
@@ -2397,71 +2382,27 @@ void x1_MenuFile(void) {
     }
     state = x1_FileWork->state;
     switch (state) {
-    case FILE_STATE_SELECT_DEVICE: {
-        signed char selection;
-        unsigned char input_flags = x1_FileWork->input_flags;
-        if (input_flags & FILE_INPUT_ENTER) {
-            if (x1_FileWork->use_hdd) {
-                x1_FileWork->device_selection = FILE_DEVICE_CANCEL;
+    case FILE_STATE_SELECT_DEVICE:
+        if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+            /* PORT: there is no device to choose. The saves are in one folder, the card of
+             * port 0 (see FileMenuState), so the first time the screen takes it without showing
+             * the list of the two card slots. Every way back to that list (Cancel in the slot
+             * list, the end of an error message) closes the screen, as its Cancel row did. */
+            x1_FileWork->use_hdd = 0;
+            x1_FileWork->card_number = 0;
+            x1_FileWork->device_selection = 0;
+            x1_FileWork->hide_selection = 1;
+            if (!fileDeviceTaken) {
+                fileDeviceTaken = 1;
+                x1_FileWork->command = FILE_STATE_CHECK_DEVICE;
             } else {
-                x1_FileWork->device_selection = x1_FileWork->card_number;
-            }
-            x1_FileWork->hdd_status = (unsigned short)x1_xglHddCheck();
-            x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
-            x1_FileWork->hide_selection = 0;
-            break;
-        } else if (input_flags & FILE_INPUT_SKIP) {
-            break;
-        } else {
-            x1_FileWork->device_selection = x1_MenuSelectMove(x1_FileWork->device_selection, FILE_DEVICE_ROWS, 0);
-            if (x1_PadData[0].pressed & PAD_CIRCLE) {
-                selection = x1_FileWork->device_selection;
-                switch (selection) {
-                case 0:
-                case 1:
-                    x1_FileWork->use_hdd = 0;
-                    x1_FileWork->card_number = x1_FileWork->device_selection;
-                    card = &x1_FileWork->card;
-                    card_status = card->status[x1_FileWork->card_number];
-                    switch (card_status) {
-                    case MC_STATUS_NONE:
-                    case MC_STATUS_PS1_CARD:
-                    case MC_STATUS_POCKETSTATION: x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0); break;
-                    case MC_STATUS_UNFORMATTED:
-                        if (x1_FileWork->text_index == FILE_MODE_SAVE) {
-                            x1_FileWork->command = FILE_STATE_CARD_UNFORMATTED;
-                        } else {
-                            x1_FileWork->command = FILE_STATE_NO_SAVE_DATA;
-                        }
-                        x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
-                        break;
-                    case MC_STATUS_BUSY: break;
-                    default:
-                        x1_FileWork->command = FILE_STATE_CHECK_DEVICE;
-                        x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
-                        break;
-                    }
-                    break;
-                case FILE_DEVICE_CANCEL:
-                    x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
-                    x1_FileWork->command = FILE_STATE_CLOSING;
-                    if (x1_FileWork->text_index == FILE_MODE_LOAD) {
-                        x1_FileWork->result = 1;
-                    }
-                    break;
-                default: break;
-                }
-            }
-            if (x1_PadData[0].pressed & PAD_CROSS) {
                 x1_FileWork->command = FILE_STATE_CLOSING;
-                x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
                 if (x1_FileWork->text_index == FILE_MODE_LOAD) {
                     x1_FileWork->result = 1;
                 }
             }
         }
         break;
-    }
     /* Reads the free space and save directory of the chosen device, then picks the next state. */
     case FILE_STATE_CHECK_DEVICE: {
         int hdd_slot;
@@ -3389,9 +3330,12 @@ void x1_MenuFile(void) {
         if (x1_FileWork->dispatch_delay != 0) {
             break;
         }
-        if (x1_PadData[0].pressed & PAD_CIRCLE) {
-            x1_FileWork->command = FILE_STATE_CANCEL_CONFIRM;
-            x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+        /* PORT: with no other device to try, the message ends the screen, on Cross as well.
+         * The original asked "Cancel load." and went back to the list of the card slots on No. */
+        if (x1_PadData[0].pressed & (PAD_CIRCLE | PAD_CROSS)) {
+            x1_FileWork->result = 1;
+            x1_FileWork->command = FILE_STATE_CLOSING;
+            x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
         }
         break;
     case FILE_STATE_CLOSING:
@@ -3633,6 +3577,7 @@ int x1_MenuFileMain(int menu_mode) {
     x1_StepPassLeave(&filePass);
     filePass = (X1StepPass)X1_STEP_PASS_INIT;
     x1_FileWork->text_index = menu_mode;
+    fileDeviceTaken = 0;
     x1_FileWork->command = FILE_STATE_SELECT_DEVICE;
     x1_FileWork->input_flags = FILE_INPUT_SKIP;
     x1_FileWork->result = 0;
