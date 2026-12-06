@@ -556,16 +556,24 @@ static void test_matrices(void) {
         CHECK(mat_close(out, expected, EPS));
     }
 
+    /* The expected products are computed when the test runs, through volatile operands: a product
+     * the compiler worked out would be rounded to nearest, and the game's float mode rounds toward
+     * zero. */
     x1_MMathScaleMatrix(&out, &in, &A);
     for (int i = 0; i < 4; i++) {
-        float scale = i == 0 ? A.x : i == 1 ? A.y : i == 2 ? A.z : A.w;
-        for (int k = 0; k < 4; k++)
-            CHECK(out[i][k] == M[i][k] * scale);
+        volatile float scale = i == 0 ? A.x : i == 1 ? A.y : i == 2 ? A.z : A.w;
+        for (int k = 0; k < 4; k++) {
+            volatile float element = M[i][k];
+            CHECK(out[i][k] == element * scale);
+        }
     }
     x1_MMathScaleMatrixS(&out, &in, 1.7f);
     for (int i = 0; i < 4; i++)
-        for (int k = 0; k < 4; k++)
-            CHECK(out[i][k] == M[i][k] * 1.7f);
+        for (int k = 0; k < 4; k++) {
+            volatile float element = M[i][k];
+            volatile float scale = 1.7f;
+            CHECK(out[i][k] == element * scale);
+        }
 
     {
         double v[4] = {A.x, A.y, A.z, 1.0}, r[4];
