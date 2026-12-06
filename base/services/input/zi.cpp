@@ -1024,6 +1024,11 @@ void zi_handle_event(const ZpEvent *event) {
                 pad.family = zp_gamepad_family(pad.device); /* the platform's own knowledge, when the vendor is unknown */
             g.pads.push_back(pad);
             place(g.pads.back());
+            /* A gamepad plugged in during play is taken as the device in use from now on. */
+            if (g.pads.back().port == 0) {
+                g.symbols_by = SYMBOLS_BY_GAMEPAD;
+                g.symbols_device = g.pads.back().device;
+            }
         }
         break;
     case ZP_EVENT_GAMEPAD_REMOVED:

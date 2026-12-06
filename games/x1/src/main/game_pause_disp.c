@@ -11,6 +11,7 @@
 #include "x1_window.h"
 #include "zohar/zlog.h"
 #include "x1_text.h"
+#include "x1_buttons.h"
 
 /* GameLoopState.debug_menu.fields.page is the pause mode: 0 shows the pause screen; once the
  * credit overlay has been drawn for two frames, 102 saves the snapshot and returns to 0. */
@@ -201,6 +202,31 @@ void x1_GamePauseDispBG(void) {
 void x1_GamePauseDispCf(void) {
     x1_xglFontPrint(256 - x1_xglFontGetStringWidth(pause_0) / 2, 200, PAUSE_TEXT_ORDER, pause_0);
     x1_GamePauseDispBG();
+}
+
+/* PORT: the pause screens of events and movies are drawn when they open and then stand as a
+ * picture. So that they follow the button symbols shown (x1_buttons.h), the picture under the
+ * pause screen is kept when it opens, and when the set of symbols changes the screen is drawn
+ * again over it, on two frames as when it opened. */
+static int sKeptSymbols;
+static int sDrawAgain;
+
+void x1_GamePauseDispKeep(void) {
+    zr_target_capture(x1_frame_current(), X1_FRAME_CAPTURE_PAUSE);
+    sKeptSymbols = x1_buttons_xbox();
+    sDrawAgain = 0;
+}
+
+void x1_GamePauseDispFollow(void) {
+    if (x1_buttons_xbox() != sKeptSymbols) {
+        sKeptSymbols = x1_buttons_xbox();
+        sDrawAgain = 2;
+        zr_fx_draw_capture(x1_frame_current(), X1_FRAME_CAPTURE_PAUSE, 0, 0, 0x80808080u);
+    }
+    if (sDrawAgain != 0) {
+        sDrawAgain--;
+        x1_GamePauseDispEvent();
+    }
 }
 
 /* Draws the pause caption and the two button messages. */

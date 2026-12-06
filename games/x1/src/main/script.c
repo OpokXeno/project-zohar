@@ -1224,6 +1224,7 @@ static int PauseSkipCheck(void) {
     x1_sRender.scene_disabled = 1;
     x1_xglSleep();
     x1_xglRenderCopyDisp2Draw();
+    x1_GamePauseDispKeep();
     x1_GamePauseDispEvent();
     x1_xglSleep();
     x1_GamePauseDispEvent();
@@ -1238,6 +1239,7 @@ static int PauseSkipCheck(void) {
             } else if ((x1_PadData[0].pressed & PAD_START) != 0) {
                 break;
             }
+            x1_GamePauseDispFollow();
             x1_xglSleep();
             if (x1_PadData[0].pressed & PAD_TRIANGLE)
                 break;

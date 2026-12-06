@@ -158,7 +158,8 @@ enum { ZI_SYMBOLS_PLAYSTATION = 0, ZI_SYMBOLS_XBOX = 1 };
  * whose letters sit in other places) and the keyboard and mouse give the console's set. Real input is a key,
  * mouse button or wheel turn that the keyboard profile binds, any button of a gamepad, or a gamepad axis
  * pushed at least half way and past its profile's dead zone, so that stick noise and the program's own
- * keys (F1, Tab and so on) do not count. Until such input comes, or after the device that gave it leaves
+ * keys (F1, Tab and so on) do not count. A gamepad that is plugged in and takes pad 1 counts as the device in
+ * use at once. Until such input comes, or after the device that gave it leaves
  * pad 1, the first gamepad assigned to pad 1 decides, and with none the answer is the console's set.
  * During a replay, and while the devices do not drive the game (zi_set_symbols_follow_devices), auto
  * answers the console's set. A forced set (zi_set_button_symbols) is answered always. */

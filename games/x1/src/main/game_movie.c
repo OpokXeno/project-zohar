@@ -415,6 +415,7 @@ void x1_GameMpeg2Play(char *name, int mode) {
                         x1_xglSoundEffectNormalDirect(MOVIE_SE_PAUSE);
                         x1_sRender.scene_disabled = 1;
                         x1_xglRenderCopyDisp2Draw();
+                        x1_GamePauseDispKeep();
                         x1_GamePauseDispEvent();
                         x1_xglSleep();
                         x1_GamePauseDispEvent();
@@ -432,6 +433,7 @@ void x1_GameMpeg2Play(char *name, int mode) {
                                 /* START resumes without skipping the movie. */
                                 goto finish_movie_pause;
                             }
+                            x1_GamePauseDispFollow();
                             x1_xglSleep();
                         }
                     finish_movie_pause:

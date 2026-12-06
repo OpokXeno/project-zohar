@@ -37,6 +37,15 @@ static void check_button_symbols(const std::string &path) {
     event(ZP_EVENT_KEY_UP, KEY_Z);
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
 
+    /* A gamepad plugged in after the keyboard was used takes over at once, and leaves the same way. */
+    zi_init();
+    event(ZP_EVENT_KEY_DOWN, KEY_Z);
+    event(ZP_EVENT_KEY_UP, KEY_Z);
+    pad_added(10, kXbox);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
+    event(ZP_EVENT_GAMEPAD_REMOVED, 10);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+
     /* An Xbox gamepad on pad 1 shows its set at once, before any press. */
     zi_init();
     pad_added(10, kXbox);

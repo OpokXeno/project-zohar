@@ -69,3 +69,7 @@ No line that the game centres or right-aligns by its width holds a word that cha
 It also checks a name split by a line break, in both places the break can go.
 
 Step runs show the words and the round buttons on screen (`out/x2/shots/button-symbols/`): the save point's talk window of place 1010, the GS Path and Segment File pages of the main menu with their help lines (their entries come with the flags 231 and 232 of the script flag area, `x2.flag` of the [debug tools](debug-tools.md)), and the same talk window and help line with test texts from a mod that hold the words, a name split over two lines and round buttons after shortened words. Step runs of the title, the options, the controller screen, a battle and its result, with `--picture-hashes` and `--state-hash`, give the same picture hash on every frame with the console's set as the program had before the Xbox set existed, and the same game memory with either set.
+
+## The pause screen of a movie
+
+The pause screen of a movie is drawn when it opens and then stands as a picture while the game waits. The picture under it is kept in a capture slot when it opens (`x2_GamePauseDispKeep`). When the set of symbols changes while the screen stands, the kept picture is drawn back and the screen is drawn again over it, on two frames as when it opened (`x2_GamePauseDispFollow`). The pause screen of an event is drawn on every frame and needs none of this.

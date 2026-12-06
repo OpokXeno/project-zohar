@@ -107,3 +107,7 @@ The painted copy is a twin of its own ([texture replacement](../base/texture-rep
 ## How it is checked
 
 `tests/test_x1_buttons.c` checks the rewrite of the texts (each rule, the texts that must stay, texts stored as two-byte codes, lines cut off while they are typed, the console's set), the glyph cells and their coverage levels, and the painting of a synthetic row of face buttons: which sprites read a painted part (also for a part that names two files), the colours of the letters, a row of one colour, and pictures that are not painted. The headless runs of the menus, the minigames (with the card game's deck screen and tutorial, the casino's data viewer and the A.G.W.S. weapon screens), the save question and a battle give the same frames as the program before the change with the console's set, and show the Xbox set with `--set input.button_symbols=xbox` ([automated runs](automated-runs.md)).
+
+## Pause screens that stand as a picture
+
+The pause screen of an event or a movie is drawn when it opens and then stands as a picture while the game waits. The picture under it is kept in a capture slot when it opens (`x1_GamePauseDispKeep`). When the set of symbols changes while the screen stands, the kept picture is drawn back and the screen is drawn again over it, on two frames as when it opened (`x1_GamePauseDispFollow`).

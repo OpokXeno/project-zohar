@@ -29,6 +29,8 @@
 /* Capture slot that stands for the back buffer of the 2D print module (end_print.c): the
  * picture endPrintDirectFrameCopy copies and the back sprites read. */
 #define X1_FRAME_CAPTURE_END_BACK 4
+/* The picture under the pause screen of an event or a movie (game_pause_disp.c). */
+#define X1_FRAME_CAPTURE_PAUSE 8
 
 /* The session the frame code draws for: the one given to x1_frame_session_set, or else the
  * running module's session. */
