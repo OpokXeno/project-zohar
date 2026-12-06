@@ -94,7 +94,8 @@ int main(int argc, char **argv) {
                             "input.profiles.default.gamepad.dead_zone", "input.profiles.default.gamepad.threshold",
                             "input.profiles.default.gamepad.sensitivity", "input.profiles.default.gamepad.swap_sticks",
                             "input.profiles.default.name", "input.profiles.default.turbo_frames", "input.active_profile",
-                            "input.game.x1.profile", "input.program.overlay", "input.keyboard.pad", "input.pad1.gamepad"}) {
+                            "input.game.x1.profile", "input.program.overlay", "input.keyboard.pad", "input.pad1.gamepad",
+                            "input.button_symbols"}) {
         ZcfgOption *option = zcfg_find(r, key);
         ZTEST_CHECK(option && zcfg_description(option) && zcfg_description_key(option));
     }
@@ -287,6 +288,19 @@ int main(int argc, char **argv) {
     event(ZP_EVENT_KEY_UP, KEY_X);
     display_restore_overrides(&overridden);
     ZTEST_CHECK_EQ(zi_keyboard_port(), 0);
+
+    /* ---- The button symbols: auto by default, forced from the command line and the screen at once ---- */
+    ZTEST_CHECK_EQ(input_button_symbols(rt), INPUT_SYMBOLS_AUTO);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+    ZTEST_CHECK_EQ(display_apply_overrides(r, {"input.button_symbols=xbox"}, &overridden, log), 0);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
+    display_restore_overrides(&overridden);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+    ZTEST_CHECK_EQ(input_set_button_symbols(rt, INPUT_SYMBOLS_XBOX), Z_OK);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
+    ZTEST_CHECK_EQ(input_set_button_symbols(rt, INPUT_SYMBOLS_COUNT), Z_ERROR_INVALID_ARGUMENT);
+    ZTEST_CHECK_EQ(input_set_button_symbols(rt, INPUT_SYMBOLS_AUTO), Z_OK);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
     ZTEST_CHECK(contains(zcfg_get_string(o2.schemes[0]->profiles[0]->bindings), "circle=key:Q"));
 
     /* ---- Reset: the built-in profiles, a model back to the gamepad profile ---- */

@@ -1308,6 +1308,8 @@ int app_run_session(const AppArgs &args) {
     ui_start(ui_options, s.overlay, s.log);
     zi_init();
     zi_set_blocked(args.no_input);
+    /* The button symbols of a run whose pads stay at rest do not follow what is plugged in. */
+    zi_set_symbols_follow_devices(!args.no_input);
     /* The free camera's relative mouse, and the game's input for the sticks it gives back. */
     zdbg_freecam_set_platform(s.window, zi_handle_event);
     /* The profiles and pad assignments, followed from now on. A replay replaces the devices

@@ -143,6 +143,33 @@ enum { ZI_FAMILY_GENERIC = 0, ZI_FAMILY_XBOX = 1, ZI_FAMILY_SHAPES = 2, ZI_FAMIL
  * for a profile whose gamepad is not connected now. */
 int zi_model_family(const char *model);
 
+/* Button symbols. The games name and draw the console controller's buttons (cross, circle,
+ * square, triangle, L1 to R3, select, start). A game asks zi_button_symbols which set to show at
+ * this moment: the console's own, or the Xbox one (A, B, X, Y, LB, RB, LT, RT, LS, RS, back,
+ * start) in the same places by position, as the default gamepad bindings put them. It is a display
+ * matter only: the answer never reaches the pad states or a recording, and game logic must not read
+ * it. The answer can change from one call to the next, so a game asks each time it draws. */
+enum { ZI_SYMBOLS_PLAYSTATION = 0, ZI_SYMBOLS_XBOX = 1 };
+/* The set to show now: ZI_SYMBOLS_PLAYSTATION or ZI_SYMBOLS_XBOX. One atomic read, safe from any
+ * thread and cheap enough for every symbol of every frame.
+ *
+ * With the choice ZI_SYMBOLS_AUTO it follows the device that last gave real input to pad 1 (port 0):
+ * a gamepad of family XBOX or GENERIC gives the Xbox set, any other gamepad (SHAPES, and NINTENDO,
+ * whose letters sit in other places) and the keyboard and mouse give the console's set. Real input is a key,
+ * mouse button or wheel turn that the keyboard profile binds, any button of a gamepad, or a gamepad axis
+ * pushed at least half way and past its profile's dead zone, so that stick noise and the program's own
+ * keys (F1, Tab and so on) do not count. Until such input comes, or after the device that gave it leaves
+ * pad 1, the first gamepad assigned to pad 1 decides, and with none the answer is the console's set.
+ * During a replay, and while the devices do not drive the game (zi_set_symbols_follow_devices), auto
+ * answers the console's set. A forced set (zi_set_button_symbols) is answered always. */
+int zi_button_symbols(void);
+/* The setting input.button_symbols: ZI_SYMBOLS_AUTO, or a set to show always. zi_init sets auto. */
+enum { ZI_SYMBOLS_AUTO = -1 };
+void zi_set_button_symbols(int choice);
+/* Whether auto may follow the devices (on after zi_init). The program turns it off for a run whose
+ * pads stay at rest (--no-input), so that its pictures do not depend on what is plugged in. */
+void zi_set_symbols_follow_devices(bool follow);
+
 /* Resets the pads, the devices, the profiles to the built-in ones and the pad rules to "auto".
  * The action table is kept. */
 void zi_init(void);

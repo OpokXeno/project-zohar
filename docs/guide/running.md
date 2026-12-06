@@ -367,11 +367,25 @@ The game sees the console's pads, two of them. The program maps the computer's d
 | `input.keyboard.pad` | `pad1` | The pad that the keyboard and mouse drive: `pad1`, `pad2` or `none` |
 | `input.pad1.gamepad` | `auto` | The gamepad that drives pad 1: `auto` for the first connected one that pad 2 does not have, `none`, or a model id such as `pad-045e-028e` for the first gamepad of that model |
 | `input.pad2.gamepad` | `auto` | The gamepad that drives pad 2, by default the second one connected |
+| `input.button_symbols` | `auto` | The button symbols and names the games show: `auto`, `original` or `xbox`, see below |
 | `input.active_profile` | `default` | The control profile for all games |
 | `input.game.GAME.profile` | empty | One game's control profile, for example `input.game.x2.profile`. Empty means the one for all games |
 | `input.program.NAME` | per control | The sources of a program control, see below |
 
 A gamepad keeps its pad while it stays connected, and a pad that loses its gamepad takes the next one.
+
+### Button symbols
+
+The games name and draw the console controller's buttons: cross, circle, square, triangle, L1 to R3, select and start. They can show the Xbox buttons in their place, A, B, X, Y, LB, RB, LT, RT, LS, RS, back and start, drawn in the same style. The Xbox symbols follow the default gamepad layout, which goes by position, so A stands where cross is, B where circle is, X where square is and Y where triangle is.
+
+`input.button_symbols` chooses them. `original` always shows the console's symbols and `xbox` always the Xbox ones. `auto`, the default, follows the device that was last used on pad 1:
+
+- An Xbox gamepad or a gamepad of any other make that the program does not know shows the Xbox symbols.
+- A gamepad with cross and circle buttons, a Nintendo gamepad (whose letters sit in other places) and the keyboard and mouse show the console's symbols.
+- A press of a gamepad button counts, and so does a stick or trigger pushed at least half way and past the profile's dead zone. A key or mouse button counts only when the keyboard profile binds it, so the program's own keys, such as F1 or Tab, do not change the symbols.
+- Before anything is pressed, the gamepad that drives pad 1 decides, so a game started with an Xbox gamepad shows its symbols from the first screen. With no gamepad on pad 1 the console's symbols are shown.
+
+The symbols change at once, also in the middle of a screen, and only what is shown changes: the controls, saves and input recordings stay the same. A recording played with `--replay` and a run with `--no-input` show the console's symbols unless the setting names a set. The choice is also on the Controls screen, under Profiles and gamepads, as Button symbols.
 
 ### Profiles
 

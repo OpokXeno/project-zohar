@@ -3,6 +3,7 @@
 #include "zohar/zlog.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -180,6 +181,8 @@ struct ModeState {
     uint32_t frames = 0;    /* turbo: logic frames the source has been held */
 };
 
+enum { SYMBOLS_BY_NOBODY = 0, SYMBOLS_BY_KEYBOARD = 1, SYMBOLS_BY_GAMEPAD = 2 };
+
 struct State {
     std::mutex mutex;
     Port ports[ZI_PORTS];
@@ -201,9 +204,18 @@ struct State {
     bool replaying = false;
     bool replay_info_valid = false;
     ZiReplayInfo replay_info = {};
+    /* Button symbols (zi_button_symbols): the setting, whether auto follows the devices, and the
+     * device that last gave real input to pad 1. */
+    int symbols_choice = ZI_SYMBOLS_AUTO;
+    bool symbols_follow = true;
+    int symbols_by = SYMBOLS_BY_NOBODY;
+    int symbols_device = -1; /* the gamepad, with SYMBOLS_BY_GAMEPAD */
 };
 
 State g;
+/* The answer of zi_button_symbols, worked out under the mutex whenever something it depends on
+ * changes, so that reading it takes no lock. */
+std::atomic<int> g_symbols{ZI_SYMBOLS_PLAYSTATION};
 
 ZiPadState rest_state(bool connected) {
     ZiPadState s = {};
@@ -795,6 +807,64 @@ bool binding_valid(const ZiBinding &b, bool keyboard) {
     return source_valid(b.source, b.code, keyboard);
 }
 
+/* ---- Button symbols ---- */
+
+int symbols_of_family(int family) {
+    return family == ZI_FAMILY_XBOX || family == ZI_FAMILY_GENERIC ? ZI_SYMBOLS_XBOX : ZI_SYMBOLS_PLAYSTATION;
+}
+
+/* Works out the answer of zi_button_symbols again. Called with the mutex held after every change
+ * that it depends on. */
+void symbols_update() {
+    int symbols = ZI_SYMBOLS_PLAYSTATION;
+    if (g.symbols_choice != ZI_SYMBOLS_AUTO) {
+        symbols = g.symbols_choice;
+    } else if (!g.replaying && g.symbols_follow) {
+        const Gamepad *pad = nullptr;
+        bool keyboard = g.symbols_by == SYMBOLS_BY_KEYBOARD && g.keyboard_port == 0;
+        if (g.symbols_by == SYMBOLS_BY_GAMEPAD) {
+            pad = find_pad(g.symbols_device);
+            if (pad && pad->port != 0)
+                pad = nullptr;
+        }
+        /* Before any input to pad 1, or once its device has left that pad, the gamepad that drives it. */
+        for (size_t i = 0; !keyboard && !pad && i < g.pads.size(); i++) {
+            if (g.pads[i].port == 0)
+                pad = &g.pads[i];
+        }
+        if (pad)
+            symbols = symbols_of_family(pad->family);
+    }
+    g_symbols.store(symbols, std::memory_order_relaxed);
+}
+
+/* A key, mouse button or wheel turn counts as input to pad 1 only when the keyboard drives that pad and
+ * its profile binds the source: the program's own keys and keys bound to nothing do not change the symbols. */
+void symbols_keyboard_input(int source, int code) {
+    if (g.keyboard_port != 0)
+        return;
+    for (const ZiBinding &b : profile_of(nullptr).bindings) {
+        if ((b.source == source && b.code == code) || (b.source2 == source && b.code2 == code)) {
+            g.symbols_by = SYMBOLS_BY_KEYBOARD;
+            return;
+        }
+    }
+}
+
+/* Any button of a gamepad of pad 1 counts, and an axis pushed at least half way and past the dead zone
+ * of the gamepad's profile, so that a stick resting off centre does not. */
+void symbols_gamepad_input(const Gamepad &pad, bool axis, int value) {
+    if (pad.port != 0)
+        return;
+    if (axis) {
+        int travel = std::max(kCaptureTravel, profile_of(&pad).tuning.dead_zone * kAxisFull / 100);
+        if (std::abs(value) < travel)
+            return;
+    }
+    g.symbols_by = SYMBOLS_BY_GAMEPAD;
+    g.symbols_device = pad.device;
+}
+
 } // namespace
 
 int zi_profile_defaults(bool keyboard, ZiBinding *out, int max, ZiTuning *tuning) {
@@ -895,6 +965,11 @@ void zi_shutdown(void) {
     g.replay.clear();
     g.replay_pos = 0;
     g.replaying = false;
+    g.symbols_choice = ZI_SYMBOLS_AUTO;
+    g.symbols_follow = true;
+    g.symbols_by = SYMBOLS_BY_NOBODY;
+    g.symbols_device = -1;
+    symbols_update();
 }
 
 void zi_handle_event(const ZpEvent *event) {
@@ -906,6 +981,7 @@ void zi_handle_event(const ZpEvent *event) {
         else if (capture_takes(nullptr) && !event->b)
             capture_found(ZI_SOURCE_KEY, event->a, -1);
         g.keys.insert(static_cast<uint16_t>(event->a));
+        symbols_keyboard_input(ZI_SOURCE_KEY, event->a);
         break;
     case ZP_EVENT_KEY_UP: g.keys.erase(static_cast<uint16_t>(event->a)); break;
     case ZP_EVENT_MOUSE_BUTTON:
@@ -913,6 +989,7 @@ void zi_handle_event(const ZpEvent *event) {
             if (capture_takes(nullptr))
                 capture_found(ZI_SOURCE_MOUSE_BUTTON, event->a, -1);
             g.mouse_buttons.insert(static_cast<uint16_t>(event->a));
+            symbols_keyboard_input(ZI_SOURCE_MOUSE_BUTTON, event->a);
         } else {
             g.mouse_buttons.erase(static_cast<uint16_t>(event->a));
         }
@@ -928,6 +1005,7 @@ void zi_handle_event(const ZpEvent *event) {
             g.wheel[code]++;
             if (capture_takes(nullptr))
                 capture_found(ZI_SOURCE_MOUSE_WHEEL, code, -1);
+            symbols_keyboard_input(ZI_SOURCE_MOUSE_WHEEL, code);
         }
         break;
     }
@@ -960,6 +1038,7 @@ void zi_handle_event(const ZpEvent *event) {
                 if (capture_takes(pad))
                     capture_found(ZI_SOURCE_PAD_BUTTON, event->b, pad->device);
                 pad->buttons.insert(static_cast<uint16_t>(event->b));
+                symbols_gamepad_input(*pad, false, 0);
             } else {
                 pad->buttons.erase(static_cast<uint16_t>(event->b));
             }
@@ -976,11 +1055,13 @@ void zi_handle_event(const ZpEvent *event) {
                         capture_found(ZI_SOURCE_PAD_AXIS_MINUS, event->b, pad->device);
                 }
                 pad->axes[event->b] = now;
+                symbols_gamepad_input(*pad, true, now);
             }
         }
         break;
     default: break;
     }
+    symbols_update();
 }
 
 void zi_set_blocked(bool blocked) {
@@ -1009,6 +1090,7 @@ void zi_frame_advance(void) {
         }
         if (g.replay_pos + 34 > g.replay.size()) {
             g.replaying = false;
+            symbols_update();
             zlog_write(zlog_channel("input"), ZLOG_INFO, "the replay ended after %llu frames",
                        static_cast<unsigned long long>(g.frames));
         }
@@ -1228,6 +1310,22 @@ int zi_model_family(const char *model) {
     }
 }
 
+int zi_button_symbols(void) {
+    return g_symbols.load(std::memory_order_relaxed);
+}
+
+void zi_set_button_symbols(int choice) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    g.symbols_choice = choice == ZI_SYMBOLS_PLAYSTATION || choice == ZI_SYMBOLS_XBOX ? choice : ZI_SYMBOLS_AUTO;
+    symbols_update();
+}
+
+void zi_set_symbols_follow_devices(bool follow) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    g.symbols_follow = follow;
+    symbols_update();
+}
+
 int zi_gamepad_list(ZiDeviceInfo *out, int max) {
     std::lock_guard<std::mutex> lock(g.mutex);
     for (int i = 0; out && i < max && i < static_cast<int>(g.pads.size()); i++) {
@@ -1243,6 +1341,7 @@ int zi_gamepad_list(ZiDeviceInfo *out, int max) {
 void zi_keyboard_set_port(int port) {
     std::lock_guard<std::mutex> lock(g.mutex);
     g.keyboard_port = port >= 0 && port < ZI_PORTS ? port : -1;
+    symbols_update();
 }
 
 int zi_keyboard_port(void) {
@@ -1260,6 +1359,7 @@ int zi_port_set_gamepad(int port, const char *rule) {
     for (Gamepad &pad : g.pads)
         pad.port = -1;
     place_unassigned();
+    symbols_update();
     return Z_OK;
 }
 
@@ -1381,6 +1481,7 @@ int zi_replay_start(const char *path) {
     g.replay.assign(data.begin() + static_cast<std::ptrdiff_t>(kHeaderSize), data.end());
     g.replay_pos = 0;
     g.replaying = g.replay.size() >= 34;
+    symbols_update();
     return Z_OK;
 }
 
