@@ -51,6 +51,7 @@ add_library(zohar_base STATIC
     render/services/zr_reflect.cpp
     render/services/zr_scene.cpp
     render/services/zr_scene_history.cpp
+    render/services/zr_step_scan.cpp
     render/services/zr_vstage.cpp
     render/services/zr_views.cpp
     runtime/zmem.cpp

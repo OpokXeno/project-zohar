@@ -18,6 +18,7 @@
 #include "zohar/zr_views.h"
 
 #include "zr_scene_history.h"
+#include "zr_step_scan.h"
 #include "zr_contact.h"
 #include "zr_picture.h"
 #include "zr_replace.h"
@@ -4749,6 +4750,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         now.shape_weight = blend_shape ? shape_weight : 0.0f;
         now.mirror = mirror;
         previous = zr_history::note_item(scene.view, scene.view_continues, item.key, item.pass, now);
+        if (zr_step_scan::on())
+            zr_step_scan::item(item.key, item.pass, scene.view.camera.id, model->info.name, block.info.name, item.part_matrix,
+                               now.bones, now.bone_count, now.shape_weight, item.uv_scroll, item.transparency,
+                               item.multiply_color);
     }
     if (previous.kind == zr_history::kNone)
         stats.items_without_previous++;
@@ -5548,6 +5553,11 @@ void zr_scene_begin_view(ZrFrame *f, const ZrViewParams *view) {
     scene->stats.views++;
     scene->view_continues = false;
     zr_history::begin_view(zr_frame_context(f), zr_context_submitted(zr_frame_context(f)), *view);
+    if (zr_step_scan::on()) {
+        zr_step_scan::frame(zr_context_submitted(zr_frame_context(f)));
+        if (view->camera.id != 0)
+            zr_step_scan::camera(view->camera.id, view->camera.view, view->camera.position, view->camera.tan_half_fov);
+    }
     if (view->camera.id != 0) {
         ZrContext *context = zr_frame_context(f);
         const uint64_t frame = zr_context_submitted(context);
