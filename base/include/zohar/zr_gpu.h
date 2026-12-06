@@ -724,6 +724,19 @@ typedef struct ZrGpuStats {
 enum { ZR_GPU_SLOW_UPLOAD_MIB_S = 512 };
 /* The counters of the last present or flush of any device. Safe from any thread. */
 void zr_gpu_last_stats(ZrGpuStats *out);
+/* Summed wall time of the frame's phases (bench summary): encoding, asking the window for its
+ * picture, the queue submit, the present call, the wait for the device. Nothing is timed until
+ * zr_gpu_set_phase_timing(true); the sums stay zero while it is off. Safe from any thread. */
+enum {
+    ZR_GPU_PHASE_ENCODE,
+    ZR_GPU_PHASE_ACQUIRE,
+    ZR_GPU_PHASE_SUBMIT,
+    ZR_GPU_PHASE_PRESENT,
+    ZR_GPU_PHASE_WAIT,
+    ZR_GPU_PHASES
+};
+void zr_gpu_set_phase_timing(bool on);
+void zr_gpu_phase_ns(uint64_t out[ZR_GPU_PHASES]);
 /* The time spent in the larger uploads (vertex, index and parameter streams, buffers and
  * textures, each write of at least ZR_GPU_TIMED_UPLOAD_BYTES), summed over every device since
  * the start. Running totals, read by differences. Safe from any thread. The time of a write is
