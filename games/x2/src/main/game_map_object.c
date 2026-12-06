@@ -1232,6 +1232,96 @@ void x2_mapObjectsDraw(void) {
     x2_gameWork.fogColor = fogColor;
 }
 
+/*
+ * PORT: the parts of the map itself between two logic frames. The second model of the map (x2_mapObjectTable) is
+ * drawn with its own entry matrices, and the map's records of the model kind that name one of its entries write
+ * their transform there once per logic frame: the fans, the gears, the doors and the platforms that are parts of
+ * the map. The first draw of a logic frame keeps the entry matrices, and the ones it kept in the logic frame before
+ * become their start. A picture at the part r below 1 of the logic frame (x2_StepShown) draws the model with a copy
+ * of the matrices in which every entry that moved is on its way from its start (x2_XenoActorStepMatrixAt). The
+ * model's own matrices stay the logic frame's, so the game's code reads what the original's reads. An entry is
+ * shown at once when its move is far larger than its move in the logic frame before (twice it and a small step
+ * more), as the map's other models are.
+ */
+static struct {
+    PxyHeader *table;
+    int count;
+    unsigned long long logic, logicBefore;
+    Matrix4 *now, *before;
+    float *move;
+    unsigned char *paired;
+} mapParts = {0, 0, ~0ull, ~0ull, 0, 0, 0, 0};
+
+static void mapPartsStepKeep(void) {
+    const unsigned long long logic = x2_xglStepLogicFrame();
+    PxyHeader *table = x2_mapObjectTable;
+    const Matrix4 *entries = (const Matrix4 *)((u8 *)table + table->entryMatrixOffset);
+    const int count = table->entryCount;
+    Matrix4 *swap;
+    int i;
+
+    if (mapParts.table != table || mapParts.count != count) {
+        free(mapParts.now);
+        free(mapParts.before);
+        free(mapParts.move);
+        free(mapParts.paired);
+        mapParts.now = count > 0 ? calloc((size_t)count, sizeof(Matrix4)) : 0;
+        mapParts.before = count > 0 ? calloc((size_t)count, sizeof(Matrix4)) : 0;
+        mapParts.move = count > 0 ? calloc((size_t)count, sizeof(float)) : 0;
+        mapParts.paired = count > 0 ? calloc((size_t)count, 1) : 0;
+        mapParts.table = table;
+        mapParts.count = mapParts.now != 0 && mapParts.before != 0 && mapParts.move != 0 && mapParts.paired != 0 ? count : 0;
+        mapParts.logic = mapParts.logicBefore = ~0ull;
+    }
+    if (mapParts.count == 0 || mapParts.logic == logic) {
+        return;
+    }
+    swap = mapParts.before;
+    mapParts.before = mapParts.now;
+    mapParts.now = swap;
+    mapParts.logicBefore = mapParts.logic;
+    mapParts.logic = logic;
+    memcpy(mapParts.now, entries, (size_t)count * sizeof(Matrix4));
+    for (i = 0; i < count; i++) {
+        const int follows = mapParts.logicBefore != ~0ull && mapParts.logicBefore + 1 == logic;
+        const float move = follows ? mapObjectFormDistance(mapParts.before[i], mapParts.now[i]) : 0.0f;
+
+        mapParts.paired[i] = follows && move <= 2.0f * mapParts.move[i] + MAP_STEP_PLACE;
+        mapParts.move[i] = move;
+    }
+}
+
+/* The matrices to draw the map's second model with at the part of the logic frame that the picture shows, or null
+ * for the model's own. */
+static Matrix *mapPartsStepShown(void) {
+    const float r = x2_StepShown;
+    Matrix4 *shown;
+    int moved = 0;
+    int i;
+
+    if (mapParts.count == 0 || !(r < 1.0f) || mapParts.logic != x2_xglStepLogicFrame()) {
+        return 0;
+    }
+    for (i = 0; i < mapParts.count && !moved; i++) {
+        moved = mapParts.paired[i] && memcmp(mapParts.before[i], mapParts.now[i], sizeof(Matrix4)) != 0;
+    }
+    if (!moved) {
+        return 0;
+    }
+    shown = x2_nmlPacketSetAttributeAlloc16N(mapParts.count * (int)(sizeof(Matrix4) / 16));
+    if (shown == 0) {
+        return 0;
+    }
+    for (i = 0; i < mapParts.count; i++) {
+        if (mapParts.paired[i] && memcmp(mapParts.before[i], mapParts.now[i], sizeof(Matrix4)) != 0) {
+            x2_XenoActorStepMatrixAt(shown[i], mapParts.before[i], mapParts.now[i], r);
+        } else {
+            memcpy(shown[i], mapParts.now[i], sizeof(Matrix4));
+        }
+    }
+    return (Matrix *)shown;
+}
+
 static void mapObjectsDrawBody(void) {
     if (x2_mainObject == 0) {
         return;
@@ -1258,6 +1348,15 @@ static void mapObjectsDrawBody(void) {
         x2_pxySetSecondPartMask(x2_mapMaskBlock.part);
         x2_nmlModelSetTexture((TxyBlock *)x2_mapTextureData);
         x2_pxySetColorScale(&x2_gameWork.mapColor);
+        {
+            Matrix *shown;
+
+            mapPartsStepKeep();
+            shown = mapPartsStepShown();
+            if (shown != 0) {
+                x2_pxySetPartMatrices(shown);
+            }
+        }
         x2_pxySubmitModel(x2_mapObjectTable);
     }
 }
