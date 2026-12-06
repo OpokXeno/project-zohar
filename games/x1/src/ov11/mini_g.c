@@ -37,6 +37,7 @@
 #include "ov11/cajino_get.h"
 #include "ov11/mini_g.h"
 #include "mini_g_private.h"
+#include "x1_battle_ui.h"
 #include "x1_boot.h"
 #include "x1_frame.h"
 #include "zohar/zlog.h"
@@ -462,6 +463,9 @@ static void MakeSpritePlain(const struct SpriteTex *tex, const struct SpriteRect
         }
         return;
     }
+    /* PORT: with the Xbox set, the help pages' buttons come from a painted copy. */
+    image = x1_texture_set_buttons(set, image, base, buffer_width, pixel_format, (unsigned int)tex->clut_base, u0, v0,
+                                   u0 + du, v0 + dv);
     ul = (float)u0 / (float)width;
     ur = (float)(u0 + du) / (float)width;
     vt = (float)v0 / (float)height;

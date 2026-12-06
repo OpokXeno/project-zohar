@@ -13,7 +13,7 @@ The buttons map by position:
 | cross | A | L1, R1 | LB, RB |
 | circle | B | L2, R2 | LT, RT |
 | square | X | L3, R3 | LS, RS |
-| triangle | Y | SELECT | Back |
+| triangle | Y | SELECT | BACK |
 | START | START | left analog stick | left stick |
 
 A symbol in a colour takes the colour of its Xbox button: A green, B red, X blue, Y yellow, in the shading the original gave the symbol at that place. A symbol in one colour stays in that colour.
@@ -35,10 +35,14 @@ The buttons that are pictures are sprites of five texture sets. The places that 
 | `stat.xtx`, palette 0x328 | The command icons of the battle, the coloured row and the grey row | Tiles: each row of a tile has one colour, read beside its frame. The letter is drawn in the colours of the symbol it replaces |
 | `omiya\botan.xtx` | The round buttons of the talk windows and the lists, and the R3 plate | Discs: the button is filled in again from the pixels beside the symbol in each row, and the letter is drawn in the symbol's colours |
 | `font.xtx`, palettes 0x340 to 0x34C | The round buttons of the menus, large and small, each drawn with the palette of its colour | Discs, with the colours of each letter taken from the palette of the symbol it stands for |
-| `ctrl01.xtx` | The controller screen: the four white buttons, the L1, R1, L2 and R2 plates, the labels | The letters are cut out of the white buttons as the symbols were, and the screen's tint of each button turns to the hue of its Xbox button. The digits of the plates become B and T. The labels are rewritten from letters the picture has: "LT / RT button", "LB / RB button", "Back button", "Left stick", "Right stick" |
+| `ctrl01.xtx` | The controller screen: the four white buttons, the L1, R1, L2 and R2 plates, the labels | The letters are cut out of the white buttons as the symbols were, and the screen's tint of each button turns to the hue of its Xbox button. The digits of the plates become B and T. The labels are rewritten from letters the picture has: "LT / RT button", "LB / RB button", "BACK button", "Left stick", "Right stick". "BACK" is in capitals as "SELECT" was, with the B of "Back", the A of "START", the C of "SELECT" and a K drawn in the style of the label's letters, which the picture lacks |
 | `ctrl_pic.xtx`, palette 0x28C | The face buttons of the controller drawn on the controller screen | Discs |
 
 The letters of the Xbox set are drawn by code from small masks in three weights, so no image file is read. The colours of a letter come from the symbol of the same place on the controller: B takes those of the circle, A those of the triangle (green), X those of the cross (blue), and Y a yellow mixed from the circle and the triangle. A symbol drawn with another palette is read with that palette through `zgs_texture_set_pixels` (`engine/include/engine/zgs_texture_set.h`). The copy is made from the picture's own pixels the first time a button of it is drawn, and forgotten when the set is released. It has the size of the picture, so it follows the internal resolution as the picture does.
+
+### Parts of stat.xtx that are never drawn
+
+`stat.xtx` holds four more pictures of buttons: an "R1 BOOST" label in the fourth cell of the row of the target cursor's labels, an R2 plate below the arrow of the step icons, a set of small round symbols and an R3 plate beside the SC mark. They are left as they are, because no code of the game draws them. Every sprite of `stat.xtx` goes through the four drawing functions of `games/x2/src/ov01/menu_panel.c` (`x2_menuStatSprite`, `x2_menuStatSprite2` and their RGB forms), and the places that call them take their cells from fixed tables: the target cursor takes only the first three label cells (FRONT, SELECT, BACK, `objDispCurSubEn` of `battle_init.c`), and the step icons, the arrow, the SC and boost marks, the key guide and the status icons read other windows. A trace of every `stat.xtx` sprite through a whole battle, once with R1 and R2 held and once with the pilot playing it, met none of the four windows. The BACK of the cursor's labels is the back of a unit, not a button, and stays.
 
 ### Texture replacement
 
@@ -46,18 +50,22 @@ The copy is a twin of its own: the path of the picture with `#xbox` after it, wi
 
 ## Words
 
-The texts also name the buttons in words: "Press the R1 button", "the left analog stick", "Set analog controller (DUALSHOCK®2) vibration." The pairs of words are the game text entry `button_symbols_xbox_words` of `games/x2/text/main.en.txt`, a list of `from=to` separated by `|`, so that a translation of the game's texts gives its own pairs ([text](text.md)). A pair matches whole words only, with the case as written, and `*` in a `from` stands for any characters up to the one that follows it. A `to` longer than its `from` is refused, so a text never grows. START is the same on both controllers and has no pair.
+The texts also name the buttons in words: "Press the R1 button", "the left analog stick", "Set analog controller (DUALSHOCK®2) vibration." The pairs of words are the game text entry `button_symbols_xbox_words` of `games/x2/text/main.en.txt`, a list of `from=to` separated by `|`, so that a translation of the game's texts gives its own pairs ([text](text.md)). A pair matches whole words only, with the case as written, and `*` in a `from` stands for any characters up to the one that follows it. A space of a `from` also matches the line break that wrapping put between two of its words ("left analog" at the end of a line and "stick" at the start of the next), and the `to` keeps a line break in its place: before as many of its last words as followed the break, or in place of the space before it. A `to` longer than its `from` is refused, so a text never grows. START is the same on both controllers and has no pair. A name in capitals keeps its capitals: "SELECT button" becomes "BACK button", as on the controller screen.
 
 The words change as the text is drawn, never where it is measured, wrapped or revealed:
 
-- The font module (`x2_xglFontPrintSub`, `x2_xglFontPrintDirectCore`) rewrites the text it has just queued, between its commands. The help lines of the menus and the options go this way.
+- The font module (`x2_xglFontPrintSub`, `x2_xglFontPrintDirectCore`) rewrites the text it has just queued, between its commands (a line break counts as a character there). The help lines of the menus and the options go this way.
 - The talk windows (`x2_talkDrawTextBox`, `games/x2/src/main/talk_text_box.c`) draw a copy of the text with `x2_symbols_words_shown`, which also says how much of the copy shows as much as the reveal has reached. A word shown in part is shown in the same part.
 - The messages revealed one token at a time (`x2_msgRangeDrawRevealed`, `games/x2/src/main/menu_draw.c`), the battle's tutorial among them, draw a copy too. The counts of the reveal stay those of the original text and are carried over to the copy.
 
-A shorter text is drawn shorter. A window keeps the size the game gave it from the original text.
+A shorter text is drawn shorter. A window keeps the size the game gave it from the original text. The talk window places its round buttons (the glyph tags of `games/x2/src/main/text_tag.c`) and its page cursor (`x2_talkWindowCursorPos`) by the width of the original text, so with the Xbox set both move left by what the words before them on their line lost (`x2_textBoxXboxNarrowing`, `games/x2/src/main/msg_text_draw.c`). The revealed messages draw their round buttons inline from the copy, so they follow the words already.
+
+No line that the game centres or right-aligns by its width holds a word that changes. The texts with such words are the talk windows and the revealed messages, which start their lines at the left, and the help lines of the menus, which do too. The centred texts (the pause hints, the save questions, the captions, the cut-scene lines, the labels of the main menu) change only symbols of the font, which keep their width, or nothing. The controller screen's labels are pictures and are centred where the old words were.
 
 ## Checks
 
 `tests/test_x2_symbols.c` checks the pairs of the text table on sample lines (whole words only, the symbols of two bytes kept, a text never longer), the part of a rewritten text that shows during a reveal, the four symbol glyphs and the colours, the painting of the font's cells, and the painting of a synthetic `botan.xtx`: the four discs change and nothing outside the cells does.
 
-Step runs of the title, the options, the controller screen, a battle and its result, with `--picture-hashes` and `--state-hash`, give the same picture hash on every frame with the console's set as the program had before the Xbox set existed, and the same game memory with either set.
+It also checks a name split by a line break, in both places the break can go.
+
+Step runs show the words and the round buttons on screen (`out/x2/shots/button-symbols/`): the save point's talk window of place 1010, the GS Path and Segment File pages of the main menu with their help lines (their entries come with the flags 231 and 232 of the script flag area, `x2.flag` of the [debug tools](debug-tools.md)), and the same talk window and help line with test texts from a mod that hold the words, a name split over two lines and round buttons after shortened words. Step runs of the title, the options, the controller screen, a battle and its result, with `--picture-hashes` and `--state-hash`, give the same picture hash on every frame with the console's set as the program had before the Xbox set existed, and the same game memory with either set.

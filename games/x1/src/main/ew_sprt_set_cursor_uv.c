@@ -521,7 +521,9 @@ void x1_EW_drawComoponent(FontDrawCursor *x1_cursor, EwWidget *widget) {
             if (lines[i] != 0) {
                 if (lineWidths != 0) {
                     centeredX = x + label->width / 2;
-                    centeredX -= (short)lineWidths[i] / 2;
+                    /* PORT: centred by the width of the line as it is shown, which the button
+                     * names of the Xbox set can make shorter than the game measured it. */
+                    centeredX -= ((short)lineWidths[i] + x1_xglFontButtonsWidthChange(lines[i])) / 2;
                     x1_xglFontPrint(centeredX, y, label->z, lines[i]);
                 } else {
                     x1_xglFontPrint(x, y, label->z, lines[i]);

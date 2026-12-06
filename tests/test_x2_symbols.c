@@ -59,6 +59,11 @@ static void test_words(void) {
     check_words("\xa1\xfb : End  L1", "\xa1\xfb : End  LB");
     check_words("START button: Cancel Pause", "START button: Cancel Pause");
     check_words("", "");
+    /* A name that a wrapped text split over two lines keeps a line break in its place. */
+    check_words("Use the left analog\nstick to move.", "Use the left\nstick to move.");
+    check_words("Use the left\nanalog stick, then", "Use the\nleft stick, then");
+    check_words("press the L1\nbutton", "press the LB\nbutton");
+    check_words("Set analog\ncontroller (DUALSHOCK\xa1\xa9" "2) vibration.", "Set\ncontroller vibration.");
 
     /* A reveal: what shows of a word that shows in part. */
     check_shown("Press L1 now", 0, "");

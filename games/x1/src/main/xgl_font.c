@@ -2399,6 +2399,36 @@ int x1_xglFontGetStringWidth(const char *text) {
     return x1_xglFontGetStringWidth2(x1_buttons_text(x1_debug_text(text), button_text, sizeof(button_text)), 0);
 }
 
+/* PORT: how much wider the line of a message window is shown than the game measured it, below 0
+ * when narrower: the shown text against the text itself, both measured as the window measures
+ * its characters (proportional, from English letters). 0 with the console's set, and when the
+ * text names no button. The measures leave the font's width state as it was, so the game's own
+ * measures are the same with either set. */
+int x1_xglFontButtonsWidthChange(const char *text) {
+    char button_text[FONT_BUTTON_TEXT_BYTES];
+    const char *shown;
+    unsigned char style, default_width, proportional_mode;
+    int written, now;
+
+    if (!text || !x1_buttons_xbox())
+        return 0;
+    text = x1_debug_text(text);
+    shown = x1_buttons_text(text, button_text, sizeof(button_text));
+    if (shown == text)
+        return 0;
+    style = FS.measure_style;
+    default_width = FS.default_width;
+    proportional_mode = FS.proportional_mode;
+    FS.measure_style = 3;
+    written = x1_xglFontGetStringWidth2(text, 0);
+    FS.measure_style = 3;
+    now = x1_xglFontGetStringWidth2(shown, 0);
+    FS.measure_style = style;
+    FS.default_width = default_width;
+    FS.proportional_mode = proportional_mode;
+    return now - written;
+}
+
 /* The buffer the font file is loaded into. */
 void *x1_xglFontGetLoadAddress(void) {
     return FS.font_image;

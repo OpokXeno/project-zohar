@@ -59,6 +59,21 @@ static void test_texts(void) {
     check_text("the analog sticks", "the sticks");
     check_text("Directional Buttons", "Directional Pad");
     check_text("Directional\nButton", "Directional\nPad");
+    /* The message windows store English letters as two-byte codes (L1 Button, Select Button and
+     * L1/R1 with the code of the slash), and the rewrite keeps them in that form. */
+    check_text("\xa3\xcc\xa3\xb1\xa1\xa1\xa3\xc2\xa3\xf5\xa3\xf4\xa3\xf4\xa3\xef\xa3\xee",
+               "\xa3\xcc\xa3\xc2\xa1\xa1\xa3\xc2\xa3\xf5\xa3\xf4\xa3\xf4\xa3\xef\xa3\xee");
+    check_text("\xa3\xd3\xa3\xe5\xa3\xec\xa3\xe5\xa3\xe3\xa3\xf4\xa1\xa1\xa3\xc2\xa3\xf5\xa3\xf4\xa3\xf4\xa3\xef\xa3\xee",
+               "\xa3\xc2\xa3\xe1\xa3\xe3\xa3\xeb\xa1\xa1\xa3\xc2\xa3\xf5\xa3\xf4\xa3\xf4\xa3\xef\xa3\xee");
+    check_text("\xa3\xcc\xa3\xb1\xd1\xd4\xa3\xd2\xa3\xb1\xa1\xa1\xa3\xc2\xa3\xf5",
+               "\xa3\xcc\xa3\xc2\xd1\xd4\xa3\xd2\xa3\xc2\xa1\xa1\xa3\xc2\xa3\xf5");
+    /* A line while a message window types it: the names change before their word is whole. */
+    check_text("Press the L1/R1 Bu", "Press the LB/RB Bu");
+    check_text("use the L1 an", "use the LB an");
+    check_text("Press the SELECT B", "Press the BACK B");
+    check_text("the Left Analog", "the Left ");
+    check_text("the Left Analog St", "the Left St");
+    check_text("\xa1\xfb Butt", "\xa2\xb1 Butt");
     /* A shoulder name that is not a button. */
     check_text("Level L1 reached", "Level L1 reached");
     check_text(same, same);

@@ -8,6 +8,7 @@
 #include "main/twsys_init.h"
 #include "twsys_init.h"
 #include "main/xgl_sound.h"
+#include "main/xgl_font.h"
 #include "x1_release.h"
 #include "main/step_loop.h"
 #include "x1_script_mem.h"
@@ -1256,7 +1257,9 @@ void x1_TWIN_draw2(TComponent *window) {
     if (window->state == TCOMP_STATE_WAIT_CLEAR || window->state == TCOMP_STATE_WAIT_RESULT ||
         window->state == TCOMP_STATE_WAIT_SCROLL) {
         /* Place the cursor after the current line's text, wrapping when it does not fit. */
-        x = (short)window->lineWidths[window->currentLineIndex];
+        /* PORT: the end of the line as it is shown (x1_xglFontButtonsWidthChange). */
+        x = (short)window->lineWidths[window->currentLineIndex] +
+            x1_xglFontButtonsWidthChange(window->lineBufferPointers[window->currentLineIndex]);
         y = window->currentLineIndex * TWIN_CF_LINE_PITCH;
         if (x + 16 > window->queue.limit) {
             x = 0 - 8;
@@ -1339,7 +1342,11 @@ void x1_TWIN_drawScene2(TComponent *window) {
             window->state == TCOMP_STATE_WAIT_SCENE || window->state == TCOMP_STATE_WAIT_SCROLL) {
             float cursorOriginX = 16.0f + (window->x + 4.0f);
             float cursorOriginY = 16.0f + (window->y + 12.0f);
-            x = (short)window->pixelWidth / 2 + (short)window->lineWidths[window->currentLineIndex] / 2;
+            /* PORT: the end of the centred line as it is shown (x1_xglFontButtonsWidthChange). */
+            x = (short)window->pixelWidth / 2 +
+                ((short)window->lineWidths[window->currentLineIndex] +
+                 x1_xglFontButtonsWidthChange(window->lineBufferPointers[window->currentLineIndex])) /
+                    2;
             y = window->currentLineIndex * window->line_pitch;
             y = (int)((float)y + cursorOriginY);
             x = (int)((float)x + cursorOriginX);

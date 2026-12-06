@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "x1_buttons.h"
 #include "x1_files.h"
 #include "x1_frame.h"
 #include "engine/zgs_loaded.h"
@@ -38,6 +39,13 @@ typedef struct BxxSet {
     ZrTextureSet *set;
     unsigned int count;
     Window *windows;
+    /* For the Xbox buttons (x1_buttons.h): the twin's key, the game path of the pictures (asked
+     * once, path_asked) and per window the copy with the buttons painted, or that it has none. */
+    unsigned char key[TWIN_KEY_BYTES];
+    char path[ZGS_LOADED_PATH_BYTES];
+    int path_asked;
+    ZrImage **buttons;
+    unsigned char *buttons_none;
 } BxxSet;
 
 /* The hash of the set that a pointer led to in the frame that was last drawn: the pictures
@@ -109,10 +117,17 @@ static uint64_t memo_hash(const void *xtx) {
 
 static void set_close(BxxSet *set) {
     const ZGameRunArgs *session = x1_frame_session();
+    unsigned int i;
 
     /* A set of a context that went away went with it. */
-    if (set->set && session && set->context == session->render)
+    if (set->set && session && set->context == session->render) {
         zr_texture_set_close(set->set);
+        for (i = 0; set->buttons && i < set->count; i++)
+            if (set->buttons[i])
+                zr_image_destroy(set->buttons[i]);
+    }
+    free(set->buttons);
+    free(set->buttons_none);
     free(set->windows);
     memset(set, 0, sizeof(*set));
 }
@@ -184,7 +199,78 @@ static int set_open(BxxSet *set, uint64_t hash, const void *xtx) {
     set->context = session->render;
     set->count = count;
     set->hash = hash;
+    memcpy(set->key, key, TWIN_KEY_BYTES);
     return 0;
+}
+
+/* PORT: the picture of window i with the buttons of the Xbox set painted in (x1_buttons_paint),
+ * made at its first use, or drawn when it has no button. The copy is the twin "<path>#xbox" with
+ * the window's index, which a mod replaces apart from the picture. */
+static ZrImage *buttons_image(BxxSet *set, unsigned int i, const void *xtx, ZrImage *drawn) {
+    const ZGameRunArgs *session = x1_frame_session();
+    const Window *window = &set->windows[i];
+    const void *twin = 0;
+    const unsigned char *record;
+    unsigned char *rgba;
+    size_t twin_size = 0, offset, bytes;
+    int painted;
+
+    if (!session || session->render != set->context)
+        return drawn;
+    if (!set->buttons) {
+        set->buttons = calloc(set->count ? set->count : 1, sizeof(set->buttons[0]));
+        set->buttons_none = calloc(set->count ? set->count : 1, 1);
+        if (!set->buttons || !set->buttons_none)
+            return drawn;
+    }
+    if (set->buttons[i])
+        return set->buttons[i];
+    if (set->buttons_none[i])
+        return drawn;
+    set->buttons_none[i] = 1;
+    if (!set->path_asked) {
+        set->path_asked = 1;
+        if (zgs_loaded_path(session->files, xtx, get32((const unsigned char *)xtx + 4), set->path, sizeof(set->path)) !=
+            0)
+            set->path[0] = 0;
+    }
+    if (!set->path[0] || !x1_buttons_picture_part(set->path, 0, window->palette_block, (int)window->x, (int)window->y,
+                                                  (int)(window->x + window->width), (int)(window->y + window->height)))
+        return drawn;
+    if (zfs_twin_open(session->files, set->key, &twin, &twin_size) != 0)
+        return drawn;
+    record = (const unsigned char *)twin + TWIN_HEADER_BYTES + (size_t)i * TWIN_RECORD_BYTES;
+    offset = get32(record + 16);
+    bytes = (size_t)window->width * window->height * 4;
+    rgba = twin_size >= TWIN_HEADER_BYTES + (size_t)(i + 1) * TWIN_RECORD_BYTES && offset <= twin_size &&
+                   twin_size - offset >= bytes
+               ? malloc(bytes)
+               : 0;
+    if (rgba)
+        memcpy(rgba, (const unsigned char *)twin + offset, bytes);
+    zfs_twin_release(session->files, twin);
+    if (!rgba)
+        return drawn;
+    painted = x1_buttons_paint(set->path, 0, window->palette_block, (int)window->x, (int)window->y, (int)window->width,
+                               (int)window->height, rgba);
+    if (painted > 0)
+        set->buttons[i] = zr_image_create(session->render, (int)window->width, (int)window->height);
+    if (set->buttons[i]) {
+        char name[ZGS_LOADED_PATH_BYTES + 8];
+        char description[96];
+        ZrTwinImage image;
+
+        snprintf(name, sizeof(name), "%s#xbox", set->path);
+        snprintf(description, sizeof(description), "width %u format 0x%02X x %u y %u palette 0x%X",
+                 window->buffer_width, window->pixel_format, window->x, window->y, window->palette_block);
+        image.path = name;
+        image.index = (int)i;
+        image.window = description;
+        zr_image_update_twin(set->buttons[i], rgba, &image);
+        set->buttons_none[i] = 0;
+    }
+    free(rgba);
+    return set->buttons[i] ? set->buttons[i] : drawn;
 }
 
 static BxxSet *set_find(uint64_t hash, const void *xtx) {
@@ -240,8 +326,12 @@ ZrImage *x1_bxx_picture_image(const void *xtx, unsigned int pixel_format, unsign
 
         if (window->pixel_format == pixel_format && window->buffer_width == buffer_width && window->x == x &&
             window->y == y && window->width == width && window->height == height &&
-            window->palette_block == palette_block)
-            return zr_texture_set_image(set->set, i);
+            window->palette_block == palette_block) {
+            ZrImage *image = zr_texture_set_image(set->set, i);
+
+            /* PORT: with the Xbox set, a picture that shows buttons comes from a painted copy. */
+            return image && x1_buttons_xbox() ? buttons_image(set, i, xtx, image) : image;
+        }
     }
     note_missing(hash, "window");
     return 0;

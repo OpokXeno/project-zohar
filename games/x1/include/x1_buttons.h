@@ -4,8 +4,8 @@
  * The game names a pad button in two ways. Its texts write the face buttons as the font's
  * shape characters (circle, cross, triangle, square), mostly behind a colour code, and the
  * other buttons as words (L1, R2, START, SELECT, Left Analog Stick, Directional Buttons). Its
- * window texture and the battle's status sheet hold pictures of the buttons, which menus, help
- * lines and the battle's key guide draw as sprites.
+ * window texture, the battle's status sheet and the help pages and button pictures of the
+ * minigames hold pictures of the buttons, which are drawn as sprites or by models.
  *
  * With the Xbox set chosen, each kind is changed where it is drawn, so that the choice can change
  * from one frame to the next and nothing the game keeps or decides depends on it:
@@ -15,9 +15,10 @@
  *   the words the Xbox names. The bytes the game keeps, wraps and types out stay the original's.
  * - x1_buttons_glyph_image is the picture of those glyphs, drawn by code in the style of the
  *   font's own shapes.
- * - x1_buttons_paint draws the Xbox buttons into a copy of a picture of the window textures or
- *   the battle's status sheet, from the picture's own pixels, and x1_buttons_picture_part says
- *   which sprites are to be drawn from that copy (x1_battle_ui_buttons in x1_battle_ui.h).
+ * - x1_buttons_paint draws the Xbox buttons into a copy of a picture, from the picture's own
+ *   pixels, and x1_buttons_picture_part says which sprites are to be drawn from that copy
+ *   (x1_battle_ui_buttons and x1_texture_set_buttons in x1_battle_ui.h, the picture archives in
+ *   x1_bxx_pictures.c, the texture sets of models in x1_nml.c).
  *
  * With the console's set chosen every function here leaves what it is given as it is. */
 #ifndef X1_BUTTONS_H
@@ -62,14 +63,15 @@ ZrImage *x1_buttons_glyph_image(int *width, int *height);
 
 /* Whether the sprite that reads the window texels u0, v0 to u1, v1 (either corner first, the
  * end beyond the last texel) of a picture of the set at game_path, whose texels start at
- * base_block of the set and which is read through palette_block, lies in a part that
+ * base_block of the set and which is read through palette_block, shows a part that
  * x1_buttons_paint changes. */
 int x1_buttons_picture_part(const char *game_path, unsigned int base_block, unsigned int palette_block, int u0, int v0,
                             int u1, int v1);
 /* Draws the Xbox buttons over the console's in rgba, the width by height pixels of that picture
- * of the set at game_path, whose top left pixel is texel (left, top) of its window. Each part is checked before it is
- * painted (the shapes must differ between the cells, the digit must be where it is expected) and left as it is
- * otherwise. The number of parts painted, 0 when the picture holds none. */
+ * of the set at game_path, whose top left pixel is texel (left, top) of its window. Each part is
+ * checked before it is painted (the shapes must differ between the cells, the digit or the word
+ * must be where it is expected, the gaps around a word to take out must be clear) and left as it
+ * is otherwise. The number of parts painted, 0 when the picture holds none. */
 int x1_buttons_paint(const char *game_path, unsigned int base_block, unsigned int palette_block, int left, int top,
                      int width, int height, unsigned char *rgba);
 

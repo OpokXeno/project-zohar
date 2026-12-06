@@ -116,13 +116,26 @@ typedef struct Cell {
     unsigned int palette; /* the palette the cell is drawn with, or SAME for any */
 } Cell;
 
-/* A change of a picture of text: a rectangle cleared, or copied from another place of the
- * picture as it was. The words of the controller screen are rewritten this way from the
- * letters the picture has. */
+/* A change of a picture of text: a rectangle cleared, copied from another place of the picture
+ * as it was, or given the capital K the picture lacks. The words of the controller screen are
+ * rewritten this way from the letters the picture has. */
 typedef struct Patch {
     short x, y, w, h;   /* the rectangle written */
-    short from_x, from_y; /* the place it is copied from, or -1 to clear it */
+    short from_x, from_y; /* the place it is copied from, PATCH_CLEAR or PATCH_CAPITAL_K */
 } Patch;
+
+#define PATCH_CLEAR (-1)
+#define PATCH_CAPITAL_K (-2)
+
+/* The capital K in the style of the controller screen's letters: white, with the coverage of
+ * their strokes, two texels wide, and their faint first and last rows. 8 x 12 texels, the
+ * coverage on the ordinary scale of 255 (the picture's alpha is half of it). */
+static const unsigned char capitalK[12][8] = {
+    {66, 118, 0, 0, 0, 0, 102, 46},     {118, 255, 0, 0, 0, 102, 255, 118}, {118, 255, 0, 0, 102, 255, 118, 0},
+    {118, 255, 0, 102, 255, 118, 0, 0}, {118, 255, 102, 255, 118, 0, 0, 0}, {118, 255, 255, 255, 46, 0, 0, 0},
+    {118, 255, 185, 255, 153, 0, 0, 0}, {118, 255, 0, 153, 255, 66, 0, 0},  {118, 255, 0, 46, 255, 167, 0, 0},
+    {118, 255, 0, 0, 153, 255, 66, 0},  {118, 255, 0, 0, 46, 255, 167, 0},  {66, 118, 0, 0, 0, 102, 118, 30},
+};
 
 typedef struct Sheet {
     const char *path;
@@ -182,12 +195,13 @@ static const Cell menuCells[] = {
 
 /* The labels of the controller screen (ctrl01.xtx, the first of its two pictures of text):
  * "L2 / R2 button" becomes "LT / RT button" with the T of "SELECT", "L1 / R1 button" "LB / RB
- * button" with the B of "Back", "SELECT button" "Back button", and the two analog sticks "Left
+ * button" with the B of "Back", "SELECT button" "BACK button", in capitals as SELECT is, with the A of "START", the C of "SELECT" and a K drawn in their style,, and the two analog sticks "Left
  * stick" and "Right stick", centered where the old words were. */
 static const Patch controlPatches[] = {
     {49, 25, 6, 12, -1, -1},     {49, 25, 6, 12, 76, 159},    {75, 25, 6, 12, -1, -1},     {75, 25, 6, 12, 76, 159},
     {50, 67, 3, 12, -1, -1},     {49, 67, 7, 12, 445, 412},   {76, 67, 3, 12, -1, -1},     {75, 67, 7, 12, 445, 412},
-    {39, 159, 83, 12, -1, -1},   {47, 159, 26, 12, 445, 412}, {78, 159, 35, 12, 87, 159},  {36, 205, 94, 13, -1, -1},
+    {39, 159, 83, 12, -1, -1},   {44, 159, 7, 12, 445, 412},  {52, 159, 8, 12, 232, 225},  {60, 159, 8, 12, 68, 159},
+    {68, 159, 8, 12, PATCH_CAPITAL_K, 0}, {81, 159, 35, 12, 87, 159}, {36, 205, 94, 13, -1, -1},
     {55, 205, 22, 13, 36, 205},  {83, 205, 26, 13, 104, 205}, {375, 205, 101, 13, -1, -1}, {395, 205, 29, 13, 375, 205},
     {430, 205, 26, 13, 450, 205},
 };
@@ -719,8 +733,15 @@ int x2_symbols_paint(const char *path, unsigned int base_block, unsigned int buf
         int row, column;
         for (row = 0; row < patch->h; row++)
             for (column = 0; column < patch->w; column++)
-                put(&image, patch->x + column, patch->y + row,
-                    patch->from_x < 0 ? clear : pixel(&original, patch->from_x + column, patch->from_y + row));
+                if (patch->from_x == PATCH_CAPITAL_K) {
+                    Color white = {255, 255, 255, 255};
+                    white.a = (capitalK[row][column] * 128 + 127) / 255;
+                    if (row < 12 && column < 8 && white.a)
+                        put(&image, patch->x + column, patch->y + row, white);
+                } else {
+                    put(&image, patch->x + column, patch->y + row,
+                        patch->from_x == PATCH_CLEAR ? clear : pixel(&original, patch->from_x + column, patch->from_y + row));
+                }
         painted++;
     }
     free(original.rgba);
@@ -1088,7 +1109,10 @@ ZrImage *x2_symbols_sprite_image(const ZrImage *image, int u0, int v0, int u1, i
  * names. The pairs come from the game text entry button_symbols_xbox_words, a list of "from=to"
  * separated by "|", so that a translation replaces them with its own. A pair matches whole words
  * only, with the case as written, and "*" in a "from" stands for any characters up to the one
- * that follows it. A "to" is never longer than its "from", so a text never grows. */
+ * that follows it. A space of a "from" also matches the line break that a wrapped text put
+ * between two of its words ("left analog" at the end of a line, "stick" at the start of the
+ * next), and the "to" then keeps a line break in its place, so the text keeps its lines. A "to" is
+ * never longer than its "from", so a text never grows. */
 
 #define WORD_PAIRS 32
 #define WORD_BYTES 512
@@ -1145,6 +1169,34 @@ static int word_character(unsigned char c) {
     return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 }
 
+/* Writes the to of a pair whose match of from crossed a line break at out + o and returns its
+ * length: the break goes before as many of the last words of to as followed it in the text, or
+ * before the whole of to when to has fewer words. Then the space before to, when there is one,
+ * becomes the break, so that the line before does not end with a space. */
+static size_t words_write_broken(const WordPair *pair, const unsigned char *match, size_t matched, unsigned char *out,
+                                 size_t o) {
+    size_t i, words_after = 1;
+    int seen = 0;
+
+    for (i = 0; i < matched; i++) {
+        if (match[i] == '\n')
+            seen = 1;
+        else if (seen && match[i] == ' ')
+            words_after++;
+    }
+    memcpy(out + o, pair->to, (size_t)pair->to_length);
+    /* The space of to that has words_after words after it. */
+    for (i = (size_t)pair->to_length; i-- > 0;) {
+        if (pair->to[i] == ' ' && --words_after == 0) {
+            out[o + i] = '\n';
+            return (size_t)pair->to_length;
+        }
+    }
+    if (o > 0 && out[o - 1] == ' ')
+        out[o - 1] = '\n';
+    return (size_t)pair->to_length;
+}
+
 /* The number of bytes of text from at that the pair matches, or 0. */
 static size_t pair_match(const WordPair *pair, const unsigned char *text, size_t length, size_t at) {
     size_t i = at;
@@ -1162,7 +1214,9 @@ static size_t pair_match(const WordPair *pair, const unsigned char *text, size_t
                 return 0;
             continue;
         }
-        if (i >= length || text[i] != (unsigned char)pair->from[p])
+        if (i >= length)
+            return 0;
+        if (text[i] != (unsigned char)pair->from[p] && !(pair->from[p] == ' ' && text[i] == '\n'))
             return 0;
         i++;
     }
@@ -1221,9 +1275,14 @@ static size_t words_apply(const unsigned char *text, size_t length, size_t shown
                     *out_shown = o + words_shown_part(text + i, matched, pair->to, (size_t)pair->to_length, shown - i);
                     mapped = 1;
                 }
-                memcpy(out + o, pair->to, (size_t)pair->to_length);
-                o += (size_t)pair->to_length;
-                i += matched;
+                if (memchr(text + i, '\n', matched)) {
+                    o += words_write_broken(pair, text + i, matched, out, o);
+                    i += matched;
+                } else {
+                    memcpy(out + o, pair->to, (size_t)pair->to_length);
+                    o += (size_t)pair->to_length;
+                    i += matched;
+                }
             }
         }
         if (!matched)

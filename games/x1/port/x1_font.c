@@ -123,6 +123,10 @@ int x1_font_twin_ready(void) {
     return twin.data != 0;
 }
 
+const char *x1_font_twin_path(void) {
+    return twin.data ? twin.path : 0;
+}
+
 int x1_font_twin_sheets(int *width, int *height) {
     if (width)
         *width = twin.data ? twin.sheet_width : 0;

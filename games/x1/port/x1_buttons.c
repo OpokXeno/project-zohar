@@ -2,6 +2,7 @@
 #include "x1_buttons.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -17,24 +18,22 @@ int x1_buttons_xbox(void) {
 /* The Xbox buttons, in the order of their glyph cells. */
 enum { BUTTON_A, BUTTON_B, BUTTON_X, BUTTON_Y };
 
-/* Two-byte codes of the font: the shapes of the face buttons, the full-width space and the
- * full-width X that one dialogue line of the original writes for the cross. */
+/* Two-byte codes of the font: the shapes of the face buttons and the full-width space. */
 #define CODE_CROSS 0xA1DFu
 #define CODE_CIRCLE 0xA1FBu
 #define CODE_SQUARE 0xA2A2u
 #define CODE_TRIANGLE 0xA2A4u
-#define CODE_WIDE_X 0xA3D8u
 #define CODE_WIDE_SPACE 0xA1A1u
 #define FONT_CODE_COLOR 12
 
 /* ---- Texts ---------------------------------------------------------------------------------- */
 
-static int is_alnum(unsigned char c) {
-    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+static int lower(int c) {
+    return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c;
 }
 
-static int lower(unsigned char c) {
-    return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c;
+static int is_alnum(int c) {
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 }
 
 /* The two-byte code at p, or 0. */
@@ -53,38 +52,95 @@ static int shape_button(const unsigned char *p) {
     }
 }
 
-static size_t word_length(const unsigned char *p) {
-    size_t length = 0;
+/* The two-byte codes that the font's tables of English characters (main/xgl_font.c ascii2euc and
+ * ascii2eucJapan) give the signs the rules read. The message windows store a text's characters
+ * as these codes. */
+static const struct {
+    unsigned int code;
+    char ascii;
+} wide_signs[] = {
+    {0xD1D4u, '/'}, {0xD1BAu, ','}, {0xD2A8u, '&'}, {0xA1BFu, '/'}, {0xA1A4u, ','}, {0xA1F5u, '&'},
+};
 
-    while (is_alnum(p[length]))
-        length++;
-    return length;
-}
-
-/* True when the word of `length` bytes at p is `word`, in any case. */
-static int word_is(const unsigned char *p, size_t length, const char *word) {
+/* The character at p as ASCII: a byte of ASCII, or the two-byte code of a letter, digit, space or
+ * sign, as the message windows store a text. *size receives its bytes (0 at the end of the text).
+ * 0 for anything else, control codes included. */
+static int char_at(const unsigned char *p, size_t *size) {
+    const unsigned int code = code_at(p);
     size_t i;
 
-    if (strlen(word) != length)
-        return 0;
-    for (i = 0; i < length; i++)
-        if (lower(p[i]) != (unsigned char)word[i])
+    if (code == 0) {
+        *size = *p != 0;
+        return *p >= 32 && *p < 0x80 ? *p : 0;
+    }
+    *size = 2;
+    if (code >= 0xA3B0u && code <= 0xA3B9u)
+        return '0' + (int)(code - 0xA3B0u);
+    if (code >= 0xA3C1u && code <= 0xA3DAu)
+        return 'A' + (int)(code - 0xA3C1u);
+    if (code >= 0xA3E1u && code <= 0xA3FAu)
+        return 'a' + (int)(code - 0xA3E1u);
+    if (code == CODE_WIDE_SPACE)
+        return ' ';
+    for (i = 0; i < sizeof(wide_signs) / sizeof(wide_signs[0]); i++)
+        if (wide_signs[i].code == code)
+            return wide_signs[i].ascii;
+    return 0;
+}
+
+/* The bytes of the word (letters and digits) at p, and its characters in *count. */
+static size_t word_bytes(const unsigned char *p, size_t *count) {
+    size_t bytes = 0, size, n = 0;
+
+    while (is_alnum(char_at(p + bytes, &size))) {
+        bytes += size;
+        n++;
+    }
+    if (count)
+        *count = n;
+    return bytes;
+}
+
+/* True when the word at p is the given word (in small letters), in any case and either encoding. */
+static int word_is(const unsigned char *p, const char *word) {
+    size_t size, i;
+
+    for (i = 0; word[i] != 0; i++) {
+        if (lower(char_at(p, &size)) != word[i])
             return 0;
-    return 1;
+        p += size;
+    }
+    return !is_alnum(char_at(p, &size));
+}
+
+/* True when the text from p to its end is a part of the given word (in small letters) that a
+ * message window has typed so far: its first letters, at least one. */
+static int word_begun(const unsigned char *p, const char *word) {
+    size_t size, i;
+
+    for (i = 0; *p != 0; i++) {
+        if (word[i] == 0 || lower(char_at(p, &size)) != word[i])
+            return 0;
+        p += size;
+    }
+    return i > 0;
 }
 
 /* The shoulder and stick buttons the texts name as words, with their Xbox names. */
 static const char *const shoulder_words[][2] = {
-    {"L1", "LB"}, {"R1", "RB"}, {"L2", "LT"}, {"R2", "RT"}, {"L3", "LS"}, {"R3", "RS"},
+    {"l1", "LB"}, {"r1", "RB"}, {"l2", "LT"}, {"r2", "RT"}, {"l3", "LS"}, {"r3", "RS"},
 };
 #define SHOULDER_WORDS (sizeof(shoulder_words) / sizeof(shoulder_words[0]))
 
-static int shoulder_word(const unsigned char *p, size_t length) {
-    size_t i;
+/* The shoulder button the word at p names, written with a capital as the texts write it, or -1. */
+static int shoulder_word(const unsigned char *p) {
+    size_t i, size;
+    const int first = char_at(p, &size);
 
+    if (first != 'L' && first != 'R')
+        return -1;
     for (i = 0; i < SHOULDER_WORDS; i++)
-        if (length == 2 && p[0] == (unsigned char)shoulder_words[i][0][0] &&
-            p[1] == (unsigned char)shoulder_words[i][0][1])
+        if (word_is(p, shoulder_words[i][0]))
             return (int)i;
     return -1;
 }
@@ -92,20 +148,21 @@ static int shoulder_word(const unsigned char *p, size_t length) {
 /* "Button" or "Buttons" in any case, or the Japanese word for button. */
 static int button_word(const unsigned char *p) {
     static const unsigned char japanese[] = {0xA5, 0xDC, 0xA5, 0xBF, 0xA5, 0xF3};
-    size_t length = word_length(p);
 
-    if (word_is(p, length, "button") || word_is(p, length, "buttons"))
+    if (word_is(p, "button") || word_is(p, "buttons"))
         return 1;
     return memcmp(p, japanese, sizeof(japanese)) == 0;
 }
 
 /* Steps over spaces, line breaks and control codes. */
 static const unsigned char *skip_gap(const unsigned char *p) {
+    size_t size;
+
     for (;;) {
-        if (*p == ' ' || *p == '\n')
+        if (*p == '\n')
             p++;
-        else if (code_at(p) == CODE_WIDE_SPACE)
-            p += 2;
+        else if (char_at(p, &size) == ' ')
+            p += size;
         else if (*p != 0 && *p < 32)
             p += 1 + x1_debug_text_operands(p);
         else
@@ -113,37 +170,52 @@ static const unsigned char *skip_gap(const unsigned char *p) {
     }
 }
 
-/* What follows a button's name: 1 when the word Button ends a list of button names ("the L1 and
- * R1 Buttons", "the R1/L1 Buttons", "the {colour}○ Button"), 2 when the text ends first (a
- * message window prints each line alone, and a line may end between a name and its word), 0
- * otherwise. */
+/* What follows a button's name. FOLLOWS_BUTTON: the word Button ends a list of button names ("the
+ * L1 and R1 Buttons", "the R1/L1 Buttons", "the {colour}○ Button"). FOLLOWS_BUTTON_BEGUN: the
+ * text ends inside such a word, as a message window shows a line while it types it. FOLLOWS_END:
+ * the text ends first, or inside a word of the list (a message window prints each line alone, and
+ * a line may end between a name and its word). FOLLOWS_NOTHING otherwise. */
+enum { FOLLOWS_NOTHING, FOLLOWS_BUTTON, FOLLOWS_END, FOLLOWS_BUTTON_BEGUN };
+
 static int button_list_follows(const unsigned char *p) {
     int step;
 
     for (step = 0; step < 16; step++) {
-        size_t length;
+        size_t size;
+        int c;
 
         p = skip_gap(p);
         if (*p == 0)
-            return 2;
+            return FOLLOWS_END;
         if (button_word(p))
-            return 1;
-        if (*p == '/' || *p == ',' || *p == '&') {
-            p++;
+            return FOLLOWS_BUTTON;
+        if (word_begun(p, "buttons"))
+            return FOLLOWS_BUTTON_BEGUN;
+        c = char_at(p, &size);
+        if (c == '/' || c == ',' || c == '&') {
+            p += size;
             continue;
         }
         if (shape_button(p) >= 0) {
             p += 2;
             continue;
         }
-        length = word_length(p);
-        if (word_is(p, length, "and") || word_is(p, length, "or") || shoulder_word(p, length) >= 0) {
-            p += length;
+        if (word_is(p, "and") || word_is(p, "or") || shoulder_word(p) >= 0) {
+            p += word_bytes(p, 0);
             continue;
         }
-        return 0;
+        if (word_begun(p, "and") || word_begun(p, "or") || word_begun(p, "l1") || word_begun(p, "r1"))
+            return FOLLOWS_END;
+        return FOLLOWS_NOTHING;
     }
-    return 0;
+    return FOLLOWS_NOTHING;
+}
+
+/* True when the word Button follows or is being typed. */
+static int button_follows(const unsigned char *p) {
+    const int follows = button_list_follows(p);
+
+    return follows == FOLLOWS_BUTTON || follows == FOLLOWS_BUTTON_BEGUN;
 }
 
 /* The colour of an Xbox button made from the colour the original gave the shape at its place:
@@ -164,23 +236,46 @@ static void button_colour(int button, unsigned char *rgb) {
     rgb[2] = button == BUTTON_X ? high : low;
 }
 
-/* Writes `word` in the case pattern of the `length` bytes at `model`: all capitals, a capital
- * first, or all small letters. */
-static unsigned char *put_cased(unsigned char *out, const char *word, const unsigned char *model, size_t length) {
+/* Writes the given word in the case pattern of the word of count characters at model: all
+ * capitals, a capital first, or all small letters. A model stored as two-byte codes gives the word
+ * in them. */
+static unsigned char *put_cased(unsigned char *out, const char *word, const unsigned char *model, size_t count) {
+    size_t size, i;
+    const int wide = code_at(model) != 0;
+    const int first = char_at(model, &size);
     int all_capitals = 1;
-    size_t i;
+    const unsigned char *p = model;
 
-    for (i = 0; i < length; i++)
-        if (model[i] >= 'a' && model[i] <= 'z')
+    for (i = 0; i < count; i++) {
+        const int c = char_at(p, &size);
+
+        if (c >= 'a' && c <= 'z')
             all_capitals = 0;
+        p += size;
+    }
     for (i = 0; word[i] != 0; i++) {
-        unsigned char c = (unsigned char)word[i];
+        int c = (unsigned char)word[i];
 
-        if (all_capitals || (i == 0 && model[0] >= 'A' && model[0] <= 'Z'))
+        if (all_capitals || (i == 0 && first >= 'A' && first <= 'Z'))
             c = c >= 'a' && c <= 'z' ? c - ('a' - 'A') : c;
-        *out++ = c;
+        else
+            c = lower(c);
+        if (wide) {
+            const unsigned int code = c >= '0' && c <= '9'   ? 0xA3B0u + (unsigned int)(c - '0')
+                                      : c >= 'A' && c <= 'Z' ? 0xA3C1u + (unsigned int)(c - 'A')
+                                                             : 0xA3E1u + (unsigned int)(c - 'a');
+            *out++ = (unsigned char)(code >> 8);
+            *out++ = (unsigned char)code;
+        } else {
+            *out++ = (unsigned char)c;
+        }
     }
     return out;
+}
+
+/* The bytes put_cased writes for the given word after the model at p. */
+static size_t cased_bytes(const char *word, const unsigned char *model) {
+    return strlen(word) * (code_at(model) != 0 ? 2 : 1);
 }
 
 const char *x1_buttons_text_xbox(const char *text, char *buffer, size_t size) {
@@ -191,7 +286,6 @@ const char *x1_buttons_text_xbox(const char *text, char *buffer, size_t size) {
     unsigned char *colour = 0;
     /* The word before, when only spaces and control codes lie between it and here. */
     const unsigned char *last_word = 0;
-    size_t last_length = 0;
     /* Shapes still to come of a run of different shapes: a button sequence such as a tech
      * attack's. A run of one shape is a placeholder of a hidden word ("○○○○G"). */
     int run = 0;
@@ -201,6 +295,9 @@ const char *x1_buttons_text_xbox(const char *text, char *buffer, size_t size) {
         return text;
     end = out + size - 1;
     while (*p != 0) {
+        size_t char_size;
+        int c;
+
         if (*p < 32) {
             size_t length = 1 + x1_debug_text_operands(p);
 
@@ -212,7 +309,8 @@ const char *x1_buttons_text_xbox(const char *text, char *buffer, size_t size) {
             p += length;
             continue;
         }
-        if (code_at(p) != 0) {
+        c = char_at(p, &char_size);
+        if (code_at(p) != 0 && c == 0) {
             int button = shape_button(p);
 
             if ((size_t)(end - out) < 2)
@@ -230,12 +328,8 @@ const char *x1_buttons_text_xbox(const char *text, char *buffer, size_t size) {
                 if (count >= 2 && (shapes & (shapes - 1)) != 0)
                     run = count;
             }
-            if (button < 0 && code_at(p) == CODE_WIDE_X && button_list_follows(p + 2) == 1)
-                button = BUTTON_A;
-            else if (button >= 0 && run == 0 && !colour &&
-                     !(last_word &&
-                       (word_is(last_word, last_length, "press") || word_is(last_word, last_length, "the"))) &&
-                     button_list_follows(p + 2) != 1)
+            if (button >= 0 && run == 0 && !colour &&
+                !(last_word && (word_is(last_word, "press") || word_is(last_word, "the"))) && !button_follows(p + 2))
                 button = -1;
             if (run > 0)
                 run--;
@@ -251,8 +345,7 @@ const char *x1_buttons_text_xbox(const char *text, char *buffer, size_t size) {
                 out[0] = p[0];
                 out[1] = p[1];
             }
-            if (code_at(p) != CODE_WIDE_SPACE)
-                last_word = 0;
+            last_word = 0;
             out += 2;
             p += 2;
             colour = 0;
@@ -260,38 +353,48 @@ const char *x1_buttons_text_xbox(const char *text, char *buffer, size_t size) {
         }
         colour = 0;
         run = 0;
-        if (is_alnum(*p)) {
+        if (is_alnum(c)) {
             const unsigned char *word = p;
-            size_t length = word_length(p);
+            size_t count;
+            const size_t length = word_bytes(p, &count);
             const unsigned char *next = p + length;
-            int shoulder = shoulder_word(word, length);
+            const int shoulder = shoulder_word(word);
+            size_t space = 0;
+            const int spaced = *next == '\n' || char_at(next, &space) == ' ';
+            const unsigned char *second = spaced ? next + (*next == '\n' ? 1 : space) : next;
 
             if ((size_t)(end - out) < length)
                 return text;
-            if (shoulder >= 0 && button_list_follows(next) != 0) {
-                memcpy(out, shoulder_words[shoulder][1], 2);
+            if (shoulder >= 0 && button_list_follows(next) != FOLLOWS_NOTHING) {
+                out = put_cased(out, shoulder_words[shoulder][1], word, count);
+                changed = 1;
+            } else if (word_is(word, "x") && button_follows(next)) {
+                /* The cross, which one line writes as the full-width letter X. */
+                out[0] = (unsigned char)((X1_BUTTONS_GLYPH_FIRST + BUTTON_A) >> 8);
+                out[1] = (unsigned char)(X1_BUTTONS_GLYPH_FIRST + BUTTON_A);
                 out += 2;
                 changed = 1;
-            } else if (word_is(word, length, "select") && button_list_follows(next) == 1) {
-                out = put_cased(out, "back", word, length);
+            } else if (word_is(word, "select") && button_follows(next)) {
+                out = put_cased(out, "back", word, count);
                 changed = 1;
-            } else if (word_is(word, length, "analog") && *next == ' ' &&
-                       (word_is(next + 1, word_length(next + 1), "stick") ||
-                        word_is(next + 1, word_length(next + 1), "sticks"))) {
-                /* "Left Analog Stick": the Xbox controller's sticks are just sticks. */
-                next++;
+            } else if (word_is(word, "analog") &&
+                       (*next == 0 || (spaced && (*second == 0 || word_is(second, "stick") ||
+                                                  word_is(second, "sticks") || word_begun(second, "sticks"))))) {
+                /* "Left Analog Stick": the Xbox controller's sticks are just sticks. While a
+                 * message window types the words, the stick is taken as coming. */
+                next = second;
                 changed = 1;
-            } else if (word_is(word, length, "directional") && (*next == ' ' || *next == '\n') &&
-                       (word_is(next + 1, word_length(next + 1), "button") ||
-                        word_is(next + 1, word_length(next + 1), "buttons"))) {
+            } else if (word_is(word, "directional") && spaced &&
+                       (word_is(second, "button") || word_is(second, "buttons") || word_begun(second, "buttons"))) {
                 /* "Directional Buttons", which the help pages may break between the two words. */
-                const unsigned char *second = next + 1;
-                const size_t second_length = word_length(second);
+                size_t second_count;
+                const size_t second_length = word_bytes(second, &second_count);
 
-                memcpy(out, word, length);
-                out += length;
-                *out++ = *next;
-                out = put_cased(out, "pad", second, second_length);
+                if ((size_t)(end - out) < (size_t)(second - word) + cased_bytes("pad", second))
+                    return text;
+                memcpy(out, word, (size_t)(second - word));
+                out += second - word;
+                out = put_cased(out, "pad", second, second_count);
                 next = second + second_length;
                 changed = 1;
             } else {
@@ -299,15 +402,16 @@ const char *x1_buttons_text_xbox(const char *text, char *buffer, size_t size) {
                 out += length;
             }
             last_word = word;
-            last_length = length;
             p = next;
             continue;
         }
-        if (out == end)
+        if ((size_t)(end - out) < char_size)
             return text;
-        if (*p != ' ')
+        if (c != ' ')
             last_word = 0;
-        *out++ = *p++;
+        memcpy(out, p, char_size);
+        out += char_size;
+        p += char_size;
     }
     *out = 0;
     return changed ? buffer : text;
@@ -469,10 +573,12 @@ const unsigned char *x1_buttons_glyph_coverage(int *width, int *height) {
 static struct {
     ZrContext *context;
     ZrImage *image;
+    char path[72]; /* the twin's name it was made with */
 } glyph_image;
 
 ZrImage *x1_buttons_glyph_image(int *width, int *height) {
     const ZGameRunArgs *session = x1_frame_session();
+    char name[sizeof(glyph_image.path)];
     int w, h;
     const unsigned char *coverage = x1_buttons_glyph_coverage(&w, &h);
 
@@ -482,11 +588,17 @@ ZrImage *x1_buttons_glyph_image(int *width, int *height) {
         *height = h;
     if (!session || !session->render)
         return 0;
-    /* An image of another session belongs to a context that is gone. */
-    if (glyph_image.context != session->render)
+    /* A twin of its own, the font's path with #xbox after it, so that a mod can replace the
+     * glyphs. A font of another path, or a session's new context, makes the image again. */
+    snprintf(name, sizeof(name), "%s#xbox", x1_font_twin_path() ? x1_font_twin_path() : "");
+    if (glyph_image.context != session->render || strcmp(glyph_image.path, name) != 0) {
+        if (glyph_image.image && glyph_image.context == session->render)
+            zr_image_destroy(glyph_image.image);
         glyph_image.image = 0;
+    }
     if (!glyph_image.image) {
         unsigned char *rgba = malloc((size_t)w * (size_t)h * 4);
+        ZrTwinImage twin;
         int i;
 
         if (!rgba)
@@ -503,7 +615,11 @@ ZrImage *x1_buttons_glyph_image(int *width, int *height) {
             rgba[i * 4 + 2] = coverage[i];
             rgba[i * 4 + 3] = coverage[i] ? X1_FONT_OPAQUE_ALPHA : 0;
         }
-        zr_image_update(glyph_image.image, rgba);
+        memcpy(glyph_image.path, name, sizeof(name));
+        twin.path = glyph_image.path;
+        twin.index = 0;
+        twin.window = "button glyphs";
+        zr_image_update_twin(glyph_image.image, rgba, &twin);
         free(rgba);
     }
     return glyph_image.image;
@@ -515,30 +631,81 @@ ZrImage *x1_buttons_glyph_image(int *width, int *height) {
  * picture's texels in the set and the palette it is read through (ANY_PALETTE: any). Windows are
  * texels of the window the picture lies in. All the pictures named here start at block 0. */
 #define ANY_PALETTE 0
+/* The picture archive of the A.G.W.S. battle's help pages, by the member the pictures are read
+ * from: the layer of the names of the controller page, and the controller. */
+#define AGWS_HELP_NAMES "nisimori\\help.npr@6368064"
+#define AGWS_HELP_CONTROLLER "nisimori\\help.npr@9550656"
+/* The card game's pictures of its buttons, read by the models of its help pages and screens
+ * through palette block 0x90, at window texel (256, 64). */
+#define CARD_BUTTONS "carddata\\help\\help2.xtx"
 #define ONE_PALETTE 1
 #define FACE_CELLS 4
+#define FACE_CELLS_MAX 16
 #define CELL_MAX 24
 
 /* A row of the four face buttons, cells side by side in the order circle, square, triangle,
  * cross. The letter is drawn in letter_box of each cell. */
+typedef struct IconCell {
+    int left, top, button;
+} IconCell;
+
 typedef struct FacePart {
     const char *file;
     int palette_rule;
     unsigned int palette_block;
     int left, top, cell_width, cell_height;
     Box letter_box;
+    /* Cells placed one by one instead (cell_count of them, of any of the buttons, at least two
+     * buttons), as the help pages show the buttons. Null for the row of four. */
+    const IconCell *cells;
+    int cell_count;
+    /* For round buttons on backgrounds that differ from cell to cell: only the texels within this
+     * distance of a cell's centre are compared and painted. 0 for the whole cell. */
+    float radius;
+    /* 1 for a row of dark shapes of one colour on one button, where the shapes that overlap
+     * cannot be told apart by comparing the cells: the bare button is the brightest of the cells
+     * at each texel. */
+    int dark;
 } FacePart;
 
 /* The Xbox buttons of the cells, by position: circle B, square X, triangle Y, cross A. */
 static const int face_buttons[FACE_CELLS] = {BUTTON_B, BUTTON_X, BUTTON_Y, BUTTON_A};
 
+static const IconCell casino_help_cells[] = {
+    {130, 68, BUTTON_B},  {130, 131, BUTTON_B}, {434, 158, BUTTON_B}, {251, 231, BUTTON_B}, {23, 299, BUTTON_B},
+    {123, 334, BUTTON_B}, {404, 286, BUTTON_B}, {378, 324, BUTTON_B}, {135, 438, BUTTON_B}, {130, 167, BUTTON_A},
+};
+
+static const IconCell agws_controller_cells[] = {
+    {315, 65, BUTTON_Y}, {296, 86, BUTTON_X}, {334, 86, BUTTON_B}, {315, 106, BUTTON_A},
+};
+
+static const IconCell card_button_cells[] = {
+    {257, 65, BUTTON_X}, {277, 65, BUTTON_B}, {297, 65, BUTTON_A}, {257, 84, BUTTON_Y},
+};
+
 static const FacePart face_parts[] = {
     /* The pad buttons of the window textures (end_print.c pad_uv 0 to 3, palette block 0x378). */
     {"endou\\cfwin.xtx", ONE_PALETTE, 0x378, 0, 208, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}},
     {"endou\\menu01.xtx", ONE_PALETTE, 0x378, 0, 208, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}},
+    /* Their dim row under them, which a text's icon shows when its colour code is not white
+     * (e_message.c sets the sprite's row). */
+    {"endou\\cfwin.xtx", ONE_PALETTE, 0x378, 0, 232, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}, 0, 0, 0.0f, 1},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x378, 0, 232, 22, 24, {6.0f, 5.5f, 15.0f, 17.0f}, 0, 0, 0.0f, 1},
     /* The key guide of the battle menus (menu.c uvTbl), bright and dim, in every palette. */
     {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, 0, 192, 24, 24, {7.0f, 6.0f, 16.0f, 17.5f}},
     {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, 0, 216, 24, 24, {7.0f, 6.0f, 16.0f, 17.5f}},
+    /* The face buttons of the window texture's icons (end_print.c btl_msg_uv2 0 to 3, palette
+     * block 0x35C), shown in texts by the icon codes 27 to 30. */
+    {"endou\\cfwin.xtx", ONE_PALETTE, 0x35C, 353, 143, 22, 24, {6.5f, 6.0f, 15.5f, 17.5f}},
+    /* The round buttons of the casino's help pages (mini_g.c SlHelpMode and NgHelpMode): circle
+     * buttons on the slot machines' page and the nine reels' page, and the cross button. */
+    {"tanaka\\help_all.xtx", ONE_PALETTE, 0x1FC, 0, 0, 18, 18, {6.0f, 5.0f, 12.0f, 13.0f}, casino_help_cells,
+     sizeof(casino_help_cells) / sizeof(casino_help_cells[0]), 7.5f},
+    /* The face buttons of the controller of the A.G.W.S. battle's controller page. */
+    {AGWS_HELP_CONTROLLER, ONE_PALETTE, 0x558, 0, 0, 17, 17, {5.5f, 5.0f, 11.5f, 12.5f}, agws_controller_cells, 4, 6.5f},
+    /* The face buttons of the card game's button pictures. */
+    {CARD_BUTTONS, ONE_PALETTE, 0x90, 0, 0, 17, 17, {5.5f, 4.5f, 11.5f, 12.5f}, card_button_cells, 4, 7.0f},
 };
 
 /* A shoulder button's name, L1 for instance, whose digit becomes the letter of the Xbox name
@@ -556,6 +723,10 @@ typedef struct LabelPart {
     char letter;
     int letter_x, letter_y, letter_width, letter_height, stroke;
     int core_level;
+    /* The height of the letter's level lines (0 for 1), and 1 for letters without an outline
+     * on a clear ground, where only the digit's own texels are cleared. */
+    int level;
+    int plain;
 } LabelPart;
 
 static const LabelPart label_parts[] = {
@@ -569,12 +740,83 @@ static const LabelPart label_parts[] = {
     {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {278, 115, 22, 24}, {289, 127, 297, 137}, 'B', 290, 128, 6, 9, 2, 180},
     {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {256, 139, 22, 24}, {268, 151, 275, 161}, 'T', 269, 152, 6, 9, 2, 180},
     {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {278, 139, 22, 24}, {289, 151, 297, 161}, 'T', 290, 152, 6, 9, 2, 180},
+    /* The dim shoulder buttons of the text icons (pad2_uv 14, 15, 20 and 21), whose names are
+     * embossed in the plate with thin light strokes. */
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {300, 115, 22, 24}, {312, 127, 315, 134}, 'B', 312, 127, 5, 8, 1, 130},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {322, 115, 22, 24}, {334, 127, 337, 134}, 'B', 334, 127, 5, 8, 1, 130},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {300, 139, 22, 24}, {312, 151, 317, 158}, 'T', 312, 151, 5, 8, 1, 130},
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {322, 139, 22, 24}, {334, 151, 339, 158}, 'T', 334, 151, 5, 8, 1, 130},
     /* L1 and R1 of the boost line under the battle menu (menu.c, "L1 CHANGE BOOST R1"). */
     {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, {76, 175, 179, 12}, {88, 175, 95, 185}, 'B', 89, 176, 6, 9, 1, 150},
     {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, {76, 175, 179, 12}, {245, 175, 252, 185}, 'B', 245, 176, 6, 9, 1, 150},
+    /* The names of the controller page of the A.G.W.S. battle (rg_help.c): bold letters on a
+     * clear layer over their plates. L1, L2, R2, R1, then L3 and R3. */
+    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {56, 356, 48, 24}, {78, 362, 82, 373}, 'B', 79, 362, 8, 12, 3, 200, 2, 1},
+    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {114, 356, 48, 24}, {136, 362, 141, 373}, 'T', 136, 362, 7, 12, 3, 200, 3, 1},
+    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {354, 356, 48, 24}, {377, 362, 382, 373}, 'T', 377, 362, 7, 12, 3, 200, 3, 1},
+    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {412, 356, 48, 24}, {435, 362, 439, 373}, 'B', 435, 362, 8, 12, 3, 200, 2, 1},
+    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {172, 389, 48, 24}, {194, 395, 199, 406}, 'S', 194, 395, 7, 12, 3, 200, 2, 1},
+    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {296, 389, 48, 24}, {319, 395, 324, 406}, 'S', 319, 395, 7, 12, 3, 200, 2, 1},
+    /* L1 and R1 of the card game's button pictures. */
+    {CARD_BUTTONS, ONE_PALETTE, 0x90, {342, 67, 37, 18}, {364, 70, 368, 82}, 'B', 363, 70, 7, 13, 2, 180, 2, 0},
+    {CARD_BUTTONS, ONE_PALETTE, 0x90, {342, 89, 37, 18}, {364, 92, 368, 104}, 'B', 363, 92, 7, 13, 2, 180, 2, 0},
+};
+
+/* A button's name written in full under its picture, SLCT for instance, replaced by the Xbox
+ * name in letters of the same size. The old letters are the texels of at least core_level inside
+ * box (left, top, right, bottom, inclusive). The new letters are drawn from word_letters at
+ * letter_x, top, height texels high. */
+#define WORD_LETTERS 4
+
+typedef struct WordPart {
+    const char *file;
+    int palette_rule;
+    unsigned int palette_block;
+    int part[4];
+    int box[4];
+    const char *word;
+    int letter_x[WORD_LETTERS];
+    int top, height;
+    int core_level;
+    /* 1: the letters have outlines, which are cleared and drawn with them. 0: thin strokes in the
+     * plate, where only the strokes are cleared, each from the plate beside it on its row. 2:
+     * letters on a clear layer, where the whole box is cleared. */
+    int outline;
+    /* 1: the letters' upright strokes are two texels wide. */
+    int bold;
+} WordPart;
+
+static const WordPart word_parts[] = {
+    /* SLCT of the text icons (end_print.c pad2_uv 0) becomes BACK. STRT is the Xbox name too. */
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {256, 67, 22, 24}, {258, 82, 275, 87}, "BACK", {258, 263, 268, 272}, 82, 6, 200, 1},
+    /* Its dim icon (pad2_uv 6), the name embossed in the plate with thin light strokes. */
+    {"endou\\menu01.xtx", ONE_PALETTE, 0x37C, {256, 91, 22, 24}, {258, 106, 275, 111}, "BACK", {258, 263, 268, 272}, 106, 6, 135, 0},
+    /* SELECT of the card game's button pictures (help pages and screens). */
+    {CARD_BUTTONS, ONE_PALETTE, 0x90, {277, 117, 41, 9}, {279, 119, 317, 125}, "BACK", {285, 292, 299, 306}, 119, 6, 200, 2,
+     1},
+};
+
+/* A name with a word to take out, "Left Analog Stick" for instance, written alone on its layer:
+ * the columns cut[0] to cut[1] (the word and the space after it) are taken out of the text in box
+ * (left, top, right, bottom, inclusive), and the two sides close up around the text's centre.
+ * The columns just before each end of the cut must be clear, as spaces between words are. */
+typedef struct SplicePart {
+    const char *file;
+    int palette_rule;
+    unsigned int palette_block;
+    int box[4];
+    int cut[2];
+} SplicePart;
+
+static const SplicePart splice_parts[] = {
+    /* "Left Analog Stick" and "Right Analog Stick" of the A.G.W.S. controller page. */
+    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {64, 395, 150, 408}, {87, 125}},
+    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {358, 395, 451, 408}, {388, 426}},
 };
 
 #define FACE_PARTS (sizeof(face_parts) / sizeof(face_parts[0]))
+#define SPLICE_PARTS (sizeof(splice_parts) / sizeof(splice_parts[0]))
+#define WORD_PARTS (sizeof(word_parts) / sizeof(word_parts[0]))
 #define LABEL_PARTS (sizeof(label_parts) / sizeof(label_parts[0]))
 
 /* Whether game_path names file: the end of the path, without regard to case or to the kind of
@@ -611,6 +853,14 @@ static int rectangle_inside(int u0, int v0, int u1, int v1, int left, int top, i
     return low_u >= left && low_v >= top && high_u <= left + width + 1 && high_v <= top + height + 1;
 }
 
+/* Whether the rectangle u0, v0 to u1, v1 and the window left, top, width by height share texels. */
+static int rectangles_meet(int u0, int v0, int u1, int v1, int left, int top, int width, int height) {
+    int low_u = u0 < u1 ? u0 : u1, high_u = u0 < u1 ? u1 : u0;
+    int low_v = v0 < v1 ? v0 : v1, high_v = v0 < v1 ? v1 : v0;
+
+    return low_u < left + width && high_u > left && low_v < top + height && high_v > top;
+}
+
 int x1_buttons_picture_part(const char *game_path, unsigned int base_block, unsigned int palette_block, int u0, int v0,
                             int u1, int v1) {
     size_t i;
@@ -620,15 +870,38 @@ int x1_buttons_picture_part(const char *game_path, unsigned int base_block, unsi
     for (i = 0; i < FACE_PARTS; i++) {
         const FacePart *p = &face_parts[i];
 
-        if (part_applies(game_path, base_block, palette_block, p->file, p->palette_rule, p->palette_block) &&
-            rectangle_inside(u0, v0, u1, v1, p->left, p->top, p->cell_width * FACE_CELLS, p->cell_height))
+        if (!part_applies(game_path, base_block, palette_block, p->file, p->palette_rule, p->palette_block))
+            continue;
+        if (p->cells) {
+            /* A page drawn whole or in parts: any part that shows one of the cells. */
+            int c;
+
+            for (c = 0; c < p->cell_count; c++)
+                if (rectangles_meet(u0, v0, u1, v1, p->cells[c].left, p->cells[c].top, p->cell_width, p->cell_height))
+                    return 1;
+        } else if (rectangle_inside(u0, v0, u1, v1, p->left, p->top, p->cell_width * FACE_CELLS, p->cell_height)) {
             return 1;
+        }
     }
     for (i = 0; i < LABEL_PARTS; i++) {
         const LabelPart *p = &label_parts[i];
 
         if (part_applies(game_path, base_block, palette_block, p->file, p->palette_rule, p->palette_block) &&
-            rectangle_inside(u0, v0, u1, v1, p->part[0], p->part[1], p->part[2], p->part[3]))
+            rectangles_meet(u0, v0, u1, v1, p->part[0], p->part[1], p->part[2], p->part[3]))
+            return 1;
+    }
+    for (i = 0; i < SPLICE_PARTS; i++) {
+        const SplicePart *p = &splice_parts[i];
+
+        if (part_applies(game_path, base_block, palette_block, p->file, p->palette_rule, p->palette_block) &&
+            rectangles_meet(u0, v0, u1, v1, p->box[0], p->box[1], p->box[2] - p->box[0] + 1, p->box[3] - p->box[1] + 1))
+            return 1;
+    }
+    for (i = 0; i < WORD_PARTS; i++) {
+        const WordPart *p = &word_parts[i];
+
+        if (part_applies(game_path, base_block, palette_block, p->file, p->palette_rule, p->palette_block) &&
+            rectangles_meet(u0, v0, u1, v1, p->part[0], p->part[1], p->part[2], p->part[3]))
             return 1;
     }
     return 0;
@@ -694,6 +967,9 @@ static void set_hue(float *rgb, float hue) {
 
 /* Two texels differ when their channels differ by more than this in sum. */
 #define FACE_DIFFERENCE 24
+/* In a row of dark shapes, a texel near the shapes belongs to one when it differs from the bare
+ * button by more than this, so that no faint edge of a shape stays around the letter. */
+#define FACE_EDGE_DIFFERENCE 8
 /* A shape is the texels of a cell that differ from the same texel of every other cell: a cell
  * with fewer than this many is not a button. */
 #define FACE_SHAPE_LEAST 12
@@ -725,6 +1001,24 @@ static float hue_of(const float *rgb) {
 /* The hues of the Xbox buttons, in degrees: green A, red B, blue X, yellow Y. */
 static const float button_hues[X1_BUTTONS_GLYPH_COUNT] = {120.0f, 0.0f, 215.0f, 52.0f};
 
+/* Reads the cells of a row into cells. 0 when one is outside the picture. */
+static int load_cells(const Picture *picture, int count, const int *lefts, const int *tops, int w, int h,
+                      float cells[][CELL_MAX * CELL_MAX][4]) {
+    int c, k, x, y;
+
+    for (c = 0; c < count; c++)
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++) {
+                const unsigned char *p = texel(picture, lefts[c] + x, tops[c] + y);
+
+                if (!p)
+                    return 0;
+                for (k = 0; k < 4; k++)
+                    cells[c][y * w + x][k] = p[k];
+            }
+    return 1;
+}
+
 /* Paints the letters of the Xbox buttons over the shapes of a row of face buttons. The cells
  * show one button with four shapes, so the bare button is what the four agree on: a texel of a
  * cell's shape takes the texel of a cell whose shape does not cover it, or the mean of its
@@ -733,103 +1027,203 @@ static const float button_hues[X1_BUTTONS_GLYPH_COUNT] = {120.0f, 0.0f, 215.0f, 
  * buttons. */
 static int paint_faces(const Picture *picture, const FacePart *part) {
     const int w = part->cell_width, h = part->cell_height;
-    static float cells[FACE_CELLS][CELL_MAX * CELL_MAX][4];
-    static float bare[FACE_CELLS][CELL_MAX * CELL_MAX][4];
-    static unsigned char shape[FACE_CELLS][CELL_MAX * CELL_MAX];
+    static float cells[FACE_CELLS_MAX][CELL_MAX * CELL_MAX][4];
+    static float bare[FACE_CELLS_MAX][CELL_MAX * CELL_MAX][4];
+    static unsigned char shape[FACE_CELLS_MAX][CELL_MAX * CELL_MAX];
     static unsigned char known[CELL_MAX * CELL_MAX];
+    static unsigned char within[CELL_MAX * CELL_MAX];
     static float distances[CELL_MAX * CELL_MAX];
     static float channel[CELL_MAX * CELL_MAX];
-    float inks[FACE_CELLS][3];
-    int shapes[FACE_CELLS];
-    int coloured, c, i, k, x, y;
+    float inks[FACE_CELLS_MAX][3];
+    int shapes[FACE_CELLS_MAX];
+    int lefts[FACE_CELLS_MAX], tops[FACE_CELLS_MAX], buttons[FACE_CELLS_MAX];
+    const int count = part->cells ? part->cell_count : FACE_CELLS;
+    int coloured, c, i, k, x, y, box_left, box_top, box_right, box_bottom;
 
-    if (w > CELL_MAX || h > CELL_MAX)
+    if (w > CELL_MAX || h > CELL_MAX || count > FACE_CELLS_MAX)
         return 0;
-    for (c = 0; c < FACE_CELLS; c++)
-        for (y = 0; y < h; y++)
-            for (x = 0; x < w; x++) {
-                const unsigned char *p = texel(picture, part->left + c * w + x, part->top + y);
+    for (c = 0; c < count; c++) {
+        lefts[c] = part->cells ? part->cells[c].left : part->left + c * w;
+        tops[c] = part->cells ? part->cells[c].top : part->top;
+        buttons[c] = part->cells ? part->cells[c].button : face_buttons[c];
+    }
+    if (!load_cells(picture, count, lefts, tops, w, h, cells))
+        return 0;
+    for (i = 0; i < w * h; i++) {
+        const float dx = (float)(i % w) + 0.5f - (float)w / 2.0f, dy = (float)(i / w) + 0.5f - (float)h / 2.0f;
 
-                if (!p)
-                    return 0;
-                for (k = 0; k < 4; k++)
-                    cells[c][y * w + x][k] = p[k];
-            }
-    for (c = 0; c < FACE_CELLS; c++) {
-        int count = 0;
-
+        within[i] = part->radius <= 0.0f || dx * dx + dy * dy <= part->radius * part->radius;
+    }
+    if (part->dark) {
+        /* Dark shapes on one button: the button is the brightest cell at each texel, and a shape
+         * is where its cell is darker than that. */
         for (i = 0; i < w * h; i++) {
-            float least = 1e9f;
-            int other;
+            int brightest = 0;
 
-            for (other = 0; other < FACE_CELLS; other++) {
+            for (c = 1; c < count; c++)
+                if (cells[c][i][0] + cells[c][i][1] + cells[c][i][2] >
+                    cells[brightest][i][0] + cells[brightest][i][1] + cells[brightest][i][2])
+                    brightest = c;
+            for (c = 0; c < count; c++) {
                 float d = 0.0f;
 
-                if (other == c)
-                    continue;
                 for (k = 0; k < 4; k++)
-                    d += fabsf(cells[c][i][k] - cells[other][i][k]);
-                least = d < least ? d : least;
+                    d += fabsf(cells[c][i][k] - cells[brightest][i][k]);
+                memcpy(bare[c][i], cells[brightest][i], sizeof(bare[c][i]));
+                shape[c][i] = within[i] && d > FACE_DIFFERENCE;
             }
-            shape[c][i] = least > FACE_DIFFERENCE;
-            count += shape[c][i];
         }
-        if (count < FACE_SHAPE_LEAST)
-            return 0;
-        shapes[c] = count;
-    }
-    for (c = 0; c < FACE_CELLS; c++) {
-        int pass;
-
-        for (i = 0; i < w * h; i++) {
-            int other;
-
-            /* The cell's own texel first, so that the bare button is the cell where its shape is not. */
-            known[i] = !shape[c][i];
-            if (known[i])
-                memcpy(bare[c][i], cells[c][i], sizeof(bare[c][i]));
-            for (other = 0; other < FACE_CELLS && !known[i]; other++)
-                if (!shape[other][i]) {
-                    memcpy(bare[c][i], cells[other][i], sizeof(bare[c][i]));
-                    known[i] = 1;
+        /* Where every shape is dark (their corners meet), the texel takes the mean of the brighter
+         * opaque texels around it, read from the button as it was before this pass. */
+        memcpy(cells[FACE_CELLS_MAX - 1], bare[0], sizeof(bare[0]));
+        box_left = w, box_top = h, box_right = -1, box_bottom = -1;
+        for (c = 0; c < count; c++)
+            for (i = 0; i < w * h; i++)
+                if (shape[c][i]) {
+                    box_left = i % w < box_left ? i % w : box_left;
+                    box_right = i % w > box_right ? i % w : box_right;
+                    box_top = i / w < box_top ? i / w : box_top;
+                    box_bottom = i / w > box_bottom ? i / w : box_bottom;
                 }
-        }
-        for (pass = 0; pass < CELL_MAX; pass++) {
-            int unknown = 0;
+        box_left--, box_top--, box_right++, box_bottom++;
+        for (c = 0; c < count; c++)
+            for (i = 0; i < w * h; i++) {
+                const int inside = i % w >= box_left && i % w <= box_right && i / w >= box_top && i / w <= box_bottom;
+                float d = 0.0f;
 
-            for (y = 0; y < h; y++)
-                for (x = 0; x < w; x++) {
-                    float sum[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-                    int n = 0, j;
-                    const int around[4][2] = {{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}};
+                for (k = 0; k < 4; k++)
+                    d += fabsf(cells[c][i][k] - bare[c][i][k]);
+                if (!inside) {
+                    memcpy(bare[c][i], cells[c][i], sizeof(bare[c][i]));
+                    shape[c][i] = 0;
+                } else {
+                    shape[c][i] = within[i] && d > FACE_EDGE_DIFFERENCE;
+                }
+            }
+        memcpy(cells[FACE_CELLS_MAX - 1], bare[0], sizeof(bare[0]));
+        for (i = 0; i < w * h; i++) {
+            const float *before = cells[FACE_CELLS_MAX - 1][0];
+            const float own = before[i * 4] + before[i * 4 + 1] + before[i * 4 + 2];
+            float sum[4] = {0.0f, 0.0f, 0.0f, 0.0f}, top = own;
+            int n = 0, dx, dy;
 
-                    if (known[y * w + x])
-                        continue;
-                    for (j = 0; j < 4; j++) {
-                        const int ax = around[j][0], ay = around[j][1];
+            for (dy = -1; dy <= 1; dy++)
+                for (dx = -1; dx <= 1; dx++) {
+                    const int ax = i % w + dx, ay = i / w + dy;
 
-                        if (ax < 0 || ay < 0 || ax >= w || ay >= h || known[ay * w + ax] != 1)
-                            continue;
+                    const float *p = before + (ay * w + ax) * 4;
+
+                    if (ax >= 0 && ay >= 0 && ax < w && ay < h && p[3] >= 128.0f)
+                        top = fmaxf(top, p[0] + p[1] + p[2]);
+                }
+            if (!within[i] || before[i * 4 + 3] < 128.0f || top - own <= (float)FACE_DIFFERENCE ||
+                (float)(i % w) < part->letter_box.left - 1.0f || (float)(i % w) > part->letter_box.right + 1.0f ||
+                (float)(i / w) < part->letter_box.top - 1.0f || (float)(i / w) > part->letter_box.bottom + 1.0f)
+                continue;
+            for (dy = -1; dy <= 1; dy++)
+                for (dx = -1; dx <= 1; dx++) {
+                    const int ax = i % w + dx, ay = i / w + dy;
+                    const float *p = ax >= 0 && ay >= 0 && ax < w && ay < h ? before + (ay * w + ax) * 4 : 0;
+
+                    if (p && p[3] >= 128.0f && top - (p[0] + p[1] + p[2]) <= (float)FACE_DIFFERENCE) {
                         for (k = 0; k < 4; k++)
-                            sum[k] += bare[c][ay * w + ax][k];
+                            sum[k] += p[k];
                         n++;
                     }
-                    if (n == 0) {
-                        unknown = 1;
-                        continue;
-                    }
-                    for (k = 0; k < 4; k++)
-                        bare[c][y * w + x][k] = sum[k] / (float)n;
-                    known[y * w + x] = 2;
                 }
-            /* Filled texels count as known from the next pass on. */
+            for (c = 0; c < count; c++)
+                for (k = 0; k < 4; k++)
+                    bare[c][i][k] = sum[k] / (float)n;
+        }
+        for (c = 0; c < count; c++) {
+            shapes[c] = 0;
             for (i = 0; i < w * h; i++)
-                known[i] = known[i] ? 1 : 0;
-            if (!unknown)
-                break;
+                shapes[c] += shape[c][i];
+            if (shapes[c] < FACE_SHAPE_LEAST)
+                return 0;
+        }
+    } else {
+        for (c = 0; c < count; c++) {
+            int covered = 0;
+
+            for (i = 0; i < w * h; i++) {
+                float least = 1e9f;
+                int other;
+
+                if (!within[i]) {
+                    shape[c][i] = 0;
+                    continue;
+                }
+                /* Compared with the cells of the other buttons only: cells of one button agree. */
+                for (other = 0; other < count; other++) {
+                    float d = 0.0f;
+
+                    if (buttons[other] == buttons[c])
+                        continue;
+                    for (k = 0; k < 4; k++)
+                        d += fabsf(cells[c][i][k] - cells[other][i][k]);
+                    least = d < least ? d : least;
+                }
+                shape[c][i] = least > FACE_DIFFERENCE && least < 1e9f;
+                covered += shape[c][i];
+            }
+            if (covered < FACE_SHAPE_LEAST)
+                return 0;
+            shapes[c] = covered;
+        }
+        for (c = 0; c < count; c++) {
+            int pass;
+
+            for (i = 0; i < w * h; i++) {
+                int other;
+
+                /* The cell's own texel first, so that the bare button is the cell where its shape is not. */
+                known[i] = !shape[c][i];
+                if (known[i])
+                    memcpy(bare[c][i], cells[c][i], sizeof(bare[c][i]));
+                for (other = 0; other < count && !known[i]; other++)
+                    if (buttons[other] != buttons[c] && !shape[other][i]) {
+                        memcpy(bare[c][i], cells[other][i], sizeof(bare[c][i]));
+                        known[i] = 1;
+                    }
+            }
+            for (pass = 0; pass < CELL_MAX; pass++) {
+                int unknown = 0;
+
+                for (y = 0; y < h; y++)
+                    for (x = 0; x < w; x++) {
+                        float sum[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+                        int n = 0, j;
+                        const int around[4][2] = {{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}};
+
+                        if (known[y * w + x])
+                            continue;
+                        for (j = 0; j < 4; j++) {
+                            const int ax = around[j][0], ay = around[j][1];
+
+                            if (ax < 0 || ay < 0 || ax >= w || ay >= h || known[ay * w + ax] != 1)
+                                continue;
+                            for (k = 0; k < 4; k++)
+                                sum[k] += bare[c][ay * w + ax][k];
+                            n++;
+                        }
+                        if (n == 0) {
+                            unknown = 1;
+                            continue;
+                        }
+                        for (k = 0; k < 4; k++)
+                            bare[c][y * w + x][k] = sum[k] / (float)n;
+                        known[y * w + x] = 2;
+                    }
+                /* Filled texels count as known from the next pass on. */
+                for (i = 0; i < w * h; i++)
+                    known[i] = known[i] ? 1 : 0;
+                if (!unknown)
+                    break;
+            }
         }
     }
-    for (c = 0; c < FACE_CELLS; c++) {
+    for (c = 0; c < count; c++) {
         /* The colour of the shape: the middle colour of the half of its texels farthest from the
          * bare button, its core without the edges blended into the button. */
         const int ink_count = shapes[c] / 2 > 0 ? shapes[c] / 2 : 1;
@@ -855,28 +1249,33 @@ static int paint_faces(const Picture *picture, const FacePart *part) {
     }
     /* A row whose shapes have colours of their own (the bright row) gets the Xbox colours. A row
      * of one colour (the dim row of the key guide) keeps it. */
-    coloured = 1;
-    for (c = 0; c < FACE_CELLS; c++)
-        for (i = c + 1; i < FACE_CELLS; i++) {
-            float a = hue_of(inks[c]), b = hue_of(inks[i]), apart = fabsf(a - b);
+    coloured = 0;
+    for (c = 0; c < count; c++)
+        if (hue_of(inks[c]) < 0.0f)
+            break;
+    for (i = 0; c == count && i < count; i++)
+        for (k = i + 1; k < count; k++) {
+            float apart = fabsf(hue_of(inks[i]) - hue_of(inks[k]));
 
             apart = apart > 180.0f ? 360.0f - apart : apart;
-            if (a < 0.0f || b < 0.0f || apart < FACE_HUES_APART)
-                coloured = 0;
+            if (buttons[i] != buttons[k] && apart >= FACE_HUES_APART)
+                coloured = 1;
         }
-    for (c = 0; c < FACE_CELLS; c++) {
-        const int button = face_buttons[c];
+    for (c = 0; c < count; c++) {
+        const int button = buttons[c];
         float ink[3] = {inks[c][0], inks[c][1], inks[c][2]};
 
         if (coloured)
             set_hue(ink, button_hues[button]);
         for (y = 0; y < h; y++)
             for (x = 0; x < w; x++) {
-                unsigned char *p = texel(picture, part->left + c * w + x, part->top + y);
+                unsigned char *p = texel(picture, lefts[c] + x, tops[c] + y);
                 const float *b = bare[c][y * w + x];
                 int inside = 0, sx, sy;
                 float share;
 
+                if (!within[y * w + x])
+                    continue;
                 for (sy = 0; sy < SAMPLES; sy++)
                     for (sx = 0; sx < SAMPLES; sx++) {
                         const float px = (float)x + ((float)sx + 0.5f) / SAMPLES;
@@ -893,14 +1292,19 @@ static int paint_faces(const Picture *picture, const FacePart *part) {
     return 1;
 }
 
-/* Whether texel (x, y) of letter (B or T) of width by height is part of its core. */
-static int letter_texel(char letter, int width, int height, int stroke, int x, int y) {
-    const int last = height - 1, middle = (height - 1) / 2;
+/* Whether texel (x, y) of letter (B, T or S) of width by height is part of its core: upright
+ * strokes stroke texels wide, level lines level texels high (0 for 1). */
+static int letter_texel(char letter, int width, int height, int stroke, int level, int x, int y) {
+    const int rows = level > 0 ? level : 1;
+    const int middle = (height - rows) / 2;
+    const int top = y < rows, centre = y >= middle && y < middle + rows, bottom = y >= height - rows;
 
     if (letter == 'T')
-        return y == 0 || (x >= (width - stroke) / 2 && x < (width - stroke) / 2 + stroke);
+        return top || (x >= (width - stroke) / 2 && x < (width - stroke) / 2 + stroke);
+    if (letter == 'S')
+        return top || centre || bottom || (y < middle && x < stroke) || (y >= middle + rows && x >= width - stroke);
     /* B: three level lines that stop one texel short of the right, joined by upright strokes. */
-    if (y == 0 || y == middle || y == last)
+    if (top || centre || bottom)
         return x < width - 1;
     return x < stroke || x >= width - stroke;
 }
@@ -938,8 +1342,8 @@ static int paint_label(const Picture *picture, const LabelPart *part) {
     for (y = 1; y < height - 1; y++)
         for (x = 1; x < width - 1; x++)
             if (core[y][x])
-                for (dy = -1; dy <= 1; dy++)
-                    for (dx = -1; dx <= 1; dx++)
+                for (dy = part->plain ? 0 : -1; dy <= (part->plain ? 0 : 1); dy++)
+                    for (dx = part->plain ? 0 : -1; dx <= (part->plain ? 0 : 1); dx++)
                         clear[y + dy][x + dx] = 1;
     for (y = 0; y < height; y++)
         for (x = 0; x < width; x++) {
@@ -964,11 +1368,23 @@ static int paint_label(const Picture *picture, const LabelPart *part) {
             else if (!core[y][x])
                 edge_count++;
         }
-    if (core_count < part->letter_height || edge_count == 0)
+    if (core_count < part->letter_height || (edge_count == 0 && !part->plain))
         return 0;
     for (k = 0; k < 4; k++) {
         core_colour[k] = middle_value(core_values[k], core_count);
-        edge_colour[k] = middle_value(edge_values[k], edge_count);
+        edge_colour[k] = edge_count > 0 ? middle_value(edge_values[k], edge_count) : 0.0f;
+    }
+    if (part->plain) {
+        /* Letters on a clear layer soften their edges with coverage: the letter takes the colour
+         * of the digit's most covered texel. */
+        int best = -1;
+
+        for (y = 1; y < height - 1; y++)
+            for (x = 1; x < width - 1; x++)
+                if (core[y][x] && (best < 0 || before[y][x][3] > before[best / LABEL_SPAN][best % LABEL_SPAN][3]))
+                    best = y * LABEL_SPAN + x;
+        for (k = 0; k < 4 && best >= 0; k++)
+            core_colour[k] = before[best / LABEL_SPAN][best % LABEL_SPAN][k];
     }
     /* The plate under the digit, row by row from the nearest plate texels on either side. */
     for (y = 0; y < height; y++)
@@ -1022,7 +1438,7 @@ static int paint_label(const Picture *picture, const LabelPart *part) {
         for (x = -1; x <= part->letter_width; x++) {
             unsigned char *p = texel(picture, part->letter_x + x, part->letter_y + y);
             int is_core = x >= 0 && y >= 0 && x < part->letter_width && y < part->letter_height &&
-                          letter_texel(part->letter, part->letter_width, part->letter_height, part->stroke, x, y);
+                          letter_texel(part->letter, part->letter_width, part->letter_height, part->stroke, part->level, x, y);
             int is_edge = 0;
 
             if (!p)
@@ -1032,15 +1448,218 @@ static int paint_label(const Picture *picture, const LabelPart *part) {
                     const int lx = x + dx, ly = y + dy;
 
                     is_edge = lx >= 0 && ly >= 0 && lx < part->letter_width && ly < part->letter_height &&
-                              letter_texel(part->letter, part->letter_width, part->letter_height, part->stroke, lx, ly);
+                              letter_texel(part->letter, part->letter_width, part->letter_height, part->stroke, part->level, lx, ly);
                 }
             if (is_core)
                 for (k = 0; k < 4; k++)
                     p[k] = (unsigned char)lroundf(core_colour[k]);
-            else if (is_edge && brightness(p) < part->core_level)
+            else if (is_edge && !part->plain && brightness(p) < part->core_level)
                 for (k = 0; k < 4; k++)
                     p[k] = (unsigned char)lroundf(edge_colour[k]);
         }
+    return 1;
+}
+
+/* The letters of the Xbox names written in full, six texels high, in the square shapes of the
+ * letters they replace. */
+static const struct {
+    char letter;
+    int bold;
+    const char *rows[6];
+} word_glyphs[] = {
+    {'B', 0, {"###.", "#..#", "###.", "#..#", "#..#", "###."}},
+    {'A', 0, {"####", "#..#", "#..#", "####", "#..#", "#..#"}},
+    {'C', 0, {"###", "#..", "#..", "#..", "#..", "###"}},
+    {'K', 0, {"#..#", "#.#.", "##..", "#.#.", "#..#", "#..#"}},
+    {'B', 1, {"#####.", "##..##", "#####.", "##..##", "##..##", "#####."}},
+    {'A', 1, {".####.", "##..##", "##..##", "######", "##..##", "##..##"}},
+    {'C', 1, {".#####", "##....", "##....", "##....", "##....", ".#####"}},
+    {'K', 1, {"##..##", "##.##.", "####..", "####..", "##.##.", "##..##"}},
+};
+
+/* Whether texel x, y of the letters of a word part is a letter's core. */
+static int word_texel(const WordPart *part, int u, int v) {
+    size_t i, g;
+
+    if (v < part->top || v >= part->top + part->height || part->height != 6)
+        return 0;
+    for (i = 0; i < WORD_LETTERS && part->word[i] != 0; i++)
+        for (g = 0; g < sizeof(word_glyphs) / sizeof(word_glyphs[0]); g++)
+            if (word_glyphs[g].letter == part->word[i] && word_glyphs[g].bold == part->bold) {
+                const char *row = word_glyphs[g].rows[v - part->top];
+                const int x = u - part->letter_x[i];
+
+                if (x >= 0 && x < (int)strlen(row) && row[x] == '#')
+                    return 1;
+            }
+    return 0;
+}
+
+/* Paints the Xbox name over a name written in full. The old letters and their outlines become the
+ * plate's colour, the middle of the box's other texels, and the new letters are drawn in the
+ * colour of the old letters' cores with an outline in the colour of their outlines. 1 when
+ * painted, 0 when the old letters are not found. */
+#define WORD_SPAN 48
+
+static int paint_word(const Picture *picture, const WordPart *part) {
+    const int left = part->box[0] - 1, top = part->box[1] - 1;
+    const int width = part->box[2] - part->box[0] + 3, height = part->box[3] - part->box[1] + 3;
+    static unsigned char core[WORD_SPAN][WORD_SPAN], near_core[WORD_SPAN][WORD_SPAN];
+    static float values[3][4][WORD_SPAN * WORD_SPAN];
+    float colour[3][4];
+    int count[3] = {0, 0, 0}, x, y, k, dx, dy;
+
+    if (width > WORD_SPAN || height > WORD_SPAN)
+        return 0;
+    for (y = 0; y < height; y++)
+        for (x = 0; x < width; x++) {
+            const unsigned char *p = texel(picture, left + x, top + y);
+
+            if (!p)
+                return 0;
+            core[y][x] = y > 0 && x > 0 && y < height - 1 && x < width - 1 && brightness(p) >= part->core_level &&
+                         p[3] != 0;
+        }
+    /* The texels of the box by kind: 0 a letter's core, 1 its outline, 2 the plate. */
+    for (y = 0; y < height; y++)
+        for (x = 0; x < width; x++) {
+            const unsigned char *p = texel(picture, left + x, top + y);
+            int kind;
+
+            near_core[y][x] = 0;
+            for (dy = -1; dy <= 1; dy++)
+                for (dx = -1; dx <= 1; dx++)
+                    if (y + dy >= 0 && y + dy < height && x + dx >= 0 && x + dx < width && core[y + dy][x + dx])
+                        near_core[y][x] = 1;
+            kind = core[y][x] ? 0 : near_core[y][x] ? 1 : 2;
+            for (k = 0; k < 4; k++)
+                values[kind][k][count[kind]] = p[k];
+            count[kind]++;
+        }
+    if (count[0] < part->height * 2 || count[1] == 0 || count[2] == 0)
+        return 0;
+    for (k = 0; k < 4; k++) {
+        colour[0][k] = middle_value(values[0][k], count[0]);
+        colour[1][k] = middle_value(values[1][k], count[1]);
+        colour[2][k] = middle_value(values[2][k], count[2]);
+    }
+    if (part->outline == 2) {
+        /* A clear layer: the box is cleared and the letters take the colour of the old letters'
+         * most covered texel. */
+        int best = -1;
+
+        for (y = 1; y < height - 1; y++)
+            for (x = 1; x < width - 1; x++) {
+                unsigned char *p = texel(picture, left + x, top + y);
+
+                if (core[y][x] && (best < 0 || p[3] > colour[2][3]))
+                    for (k = 0, best = 1; k < 4; k++)
+                        colour[2][k] = p[k];
+            }
+        for (y = 1; y < height - 1; y++)
+            for (x = 1; x < width - 1; x++) {
+                unsigned char *p = texel(picture, left + x, top + y);
+                const int letter = word_texel(part, left + x, top + y);
+
+                for (k = 0; k < 4; k++)
+                    p[k] = letter ? (unsigned char)lroundf(colour[2][k]) : 0;
+            }
+        return 1;
+    }
+    if (!part->outline) {
+        /* Each stroke texel from the nearest texels of the plate on either side of it. */
+        static unsigned char before[WORD_SPAN][WORD_SPAN][4];
+
+        for (y = 0; y < height; y++)
+            for (x = 0; x < width; x++)
+                memcpy(before[y][x], texel(picture, left + x, top + y), 4);
+        for (y = 1; y < height - 1; y++)
+            for (x = 1; x < width - 1; x++) {
+                unsigned char *p = texel(picture, left + x, top + y);
+                int a = x - 1, b = x + 1;
+
+                if (!core[y][x])
+                    continue;
+                while (a > 0 && core[y][a])
+                    a--;
+                while (b < width - 1 && core[y][b])
+                    b++;
+                for (k = 0; k < 4; k++)
+                    p[k] = (unsigned char)((before[y][a][k] * (b - x) + before[y][b][k] * (x - a) + (b - a) / 2) /
+                                           (b - a));
+            }
+        for (y = 0; y < height; y++)
+            for (x = 0; x < width; x++)
+                if (word_texel(part, left + x, top + y)) {
+                    unsigned char *p = texel(picture, left + x, top + y);
+
+                    for (k = 0; k < 4; k++)
+                        p[k] = (unsigned char)lroundf(colour[0][k]);
+                }
+        return 1;
+    }
+    for (y = 0; y < height; y++)
+        for (x = 0; x < width; x++) {
+            unsigned char *p = texel(picture, left + x, top + y);
+            const int u = left + x, v = top + y;
+            int kind = 2, is_core = word_texel(part, u, v), is_edge = 0;
+
+            for (dy = -1; dy <= 1 && !is_core && !is_edge; dy++)
+                for (dx = -1; dx <= 1 && !is_edge; dx++)
+                    is_edge = word_texel(part, u + dx, v + dy);
+            if (is_core)
+                kind = 0;
+            else if (is_edge)
+                kind = 1;
+            else if (!near_core[y][x])
+                continue;
+            for (k = 0; k < 4; k++)
+                p[k] = (unsigned char)lroundf(colour[kind][k]);
+        }
+    return 1;
+}
+
+/* Whether column u of the rows top to bottom holds nothing but the ground: clear texels. */
+static int column_clear(const Picture *picture, int u, int top, int bottom) {
+    int v;
+
+    for (v = top; v <= bottom; v++) {
+        const unsigned char *p = texel(picture, u, v);
+
+        if (!p || p[3] != 0)
+            return 0;
+    }
+    return 1;
+}
+
+/* Takes a word out of a name written on a clear layer (SplicePart). 1 when painted, 0 when the
+ * columns around the cut are not clear. */
+static int paint_splice(const Picture *picture, const SplicePart *part) {
+    const int left = part->box[0], right = part->box[2], top = part->box[1], bottom = part->box[3];
+    const int cut = part->cut[1] - part->cut[0], to_right = cut / 2, to_left = cut - to_right;
+    unsigned char row[LABEL_SPAN * 8][4];
+    int u, v, k;
+
+    if (right - left + 1 > LABEL_SPAN * 8 || cut <= 0 || !column_clear(picture, part->cut[0] - 1, top, bottom) ||
+        !column_clear(picture, part->cut[1] - 1, top, bottom) || column_clear(picture, part->cut[0], top, bottom))
+        return 0;
+    for (v = top; v <= bottom; v++) {
+        for (u = left; u <= right; u++)
+            memcpy(row[u - left], texel(picture, u, v), 4);
+        for (u = left; u <= right; u++) {
+            unsigned char *p = texel(picture, u, v);
+            int from;
+
+            if (u >= left + to_right && u < part->cut[0] + to_right)
+                from = u - to_right;
+            else if (u >= part->cut[1] - to_left && u <= right - to_left)
+                from = u + to_left;
+            else
+                from = -1;
+            for (k = 0; k < 4; k++)
+                p[k] = from >= 0 ? row[from - left][k] : 0;
+        }
+    }
     return 1;
 }
 
@@ -1060,5 +1679,13 @@ int x1_buttons_paint(const char *game_path, unsigned int base_block, unsigned in
         if (part_applies(game_path, base_block, palette_block, label_parts[i].file, label_parts[i].palette_rule,
                          label_parts[i].palette_block))
             painted += paint_label(&picture, &label_parts[i]);
+    for (i = 0; i < WORD_PARTS; i++)
+        if (part_applies(game_path, base_block, palette_block, word_parts[i].file, word_parts[i].palette_rule,
+                         word_parts[i].palette_block))
+            painted += paint_word(&picture, &word_parts[i]);
+    for (i = 0; i < SPLICE_PARTS; i++)
+        if (part_applies(game_path, base_block, palette_block, splice_parts[i].file, splice_parts[i].palette_rule,
+                         splice_parts[i].palette_block))
+            painted += paint_splice(&picture, &splice_parts[i]);
     return painted;
 }

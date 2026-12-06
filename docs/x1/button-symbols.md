@@ -31,7 +31,9 @@ The font module (`games/x1/src/main/xgl_font.c`) passes every text it prints or 
 - SELECT becomes BACK, in the same case, when "Button" follows it.
 - "Analog " goes before "Stick" or "Sticks", and "Directional Button" or "Directional Buttons" becomes "Directional Pad".
 
-The rewrite never makes a text longer. Each text is drawn with the widths of the rewritten text, so a shorter line is drawn shorter. A message window keeps the size the game gave it from the original text, so a line centred in a window by the game's stored widths is a few pixels left of the centre when it was shortened.
+The message windows store the English letters of a text as two-byte codes of the font (`ascii2euc` in `xgl_font.c`), and they print a line while they type it. The rules read those codes as the letters, digits, spaces and signs they stand for, and write a new name in the same form. A line that ends inside "Button", or inside a list of names, counts as followed by the word, so a name does not change from the console's to the Xbox one while its line is typed.
+
+The rewrite never makes a text longer. Each text is drawn with the widths of the rewritten text, so a shorter line is drawn shorter. A message window keeps the size the game gave it from the original text. Where a window centres its lines by the widths it stored (`ew_sprt_set_cursor_uv.c`) and puts the cursor at the end of a line (`twsys_init.c`), `x1_xglFontButtonsWidthChange` gives the difference between the shown and the stored text, so a shortened line stays centred and the cursor follows its end. With the console's set the difference is 0.
 
 The Xbox glyphs are four codes of the font's shape row that the character set leaves unassigned (`X1_BUTTONS_GLYPH_FIRST`). They are drawn by code into one small image of the font's cell size: a ring like the font's circle with the letter inside, with the four coverage levels of the font's sheets, so that the font's outline, shading and colour codes treat them as they treat the shapes. The font module draws them from that image as if it were one more sheet.
 
@@ -43,29 +45,45 @@ The buttons that are pictures are sprites of three texture sets. With the Xbox s
 
 | Set | Picture | What is painted |
 | --- | --- | --- |
-| `data\endou\cfwin.xtx`, `data\endou\menu01.xtx` | palette block 0x378 | The four face buttons of the windows (print module `pad_uv` 0 to 3): the save and load screens, the settlement, the character pages |
+| `data\endou\cfwin.xtx`, `data\endou\menu01.xtx` | palette block 0x378 | The four face buttons of the windows (print module `pad_uv` 0 to 3): the save and load screens, the settlement, the character pages, the icons of the texts (icon codes 0 to 3) |
+| `data\endou\cfwin.xtx`, `data\endou\menu01.xtx` | palette block 0x378 | The dim row under them, which a text's icon shows when its colour code is not white (`e_message.c` sets the sprite's row), as the sort hint of the items page does |
 | `data\endou\menu01.xtx` | palette block 0x378 | The tabs R1, L1, R2 and L2 of the menu pages (`others_uv` 16, 18, 20 and 22) |
 | `data\endou\menu01.xtx` | palette block 0x37C | The text icons R1, L1, R2 and L2 (`pad2_uv` 12, 13, 18 and 19), shown in texts by the icon code 30 |
+| `data\endou\menu01.xtx` | palette block 0x37C | The dim text icons R1, L1, R2 and L2 (`pad2_uv` 14, 15, 20 and 21), and SLCT and its dim icon (`pad2_uv` 0 and 6), which become BACK. STRT is the Xbox name already |
+| `data\endou\cfwin.xtx` | palette block 0x35C | The four face buttons of `btl_msg_uv2`, shown in texts by the icon codes 27 to 30 |
 | `data\yamamoto\stat\stat.xtx` | every palette, block 0 | The key guide of the battle menus, bright and dim, and L1 and R1 of the boost line under it |
+| `data\tanaka\help_all.xtx` | palette block 0x1FC | The round circle and cross buttons of the casino's help pages (`mini_g.c` `SlHelpMode`, `NgHelpMode`) |
+| `data\nisimori\help.npr`, member at 6368064 | palette block 0x83 | The names L1, L2, R1, R2, L3, R3 and "Left Analog Stick", "Right Analog Stick" of the A.G.W.S. battle's controller page |
+| `data\nisimori\help.npr`, member at 9550656 | palette block 0x558 | The face buttons of the controller drawn on that page |
+| `data\carddata\help\help2.xtx` | palette block 0x90 | The card game's button pictures under its help pages: the four face buttons, L1, R1 and SELECT |
 
-The copy is made by `x1_buttons_paint` from the picture's own pixels the first time a button of it is drawn, and kept with the picture.
+The copy is made by `x1_buttons_paint` from the picture's own pixels the first time a button of it is drawn, and kept with the picture. The pictures reach the screen in four ways, and each asks for the copy where it takes the picture:
+
+- the sprites of the print module and the battle interface, through `x1_battle_ui_buttons`,
+- the casino's sprites, through `x1_texture_set_buttons` (`games/x1/port/x1_battle_ui.c`),
+- the picture archives of the A.G.W.S. battle, in `x1_bxx_picture_image` (`games/x1/port/x1_bxx_pictures.c`),
+- the models of the card game, which draw the images of their texture sets themselves. `games/x1/port/x1_nml.c` paints the pictures of an open set once and, at each frame flip, gives the set's images the painted pixels while the Xbox set is chosen and the twin's pixels again when the console's set is chosen.
 
 - **Face buttons.** The four cells of a row show one button with four shapes. The bare button is what the four cells agree on: a texel of a shape takes the same texel of a cell whose shape does not cover it, and a texel that every shape covers takes the mean of its neighbours. The letter is drawn over the bare button with lines about 1.7 texels wide, in the colour of the shape it replaces turned to the hue of the Xbox button.
-- **Shoulder names.** The digit of the name becomes the plate around it, each row filled between the nearest texels of the plate on either side, and the letter B or T is drawn in the digit's place in the colour of the digit's core, with an outline in the colour of the digit's outline, its strokes as wide as those of the letters beside it.
+- **Dark shapes of one colour.** In the dim row the four dark shapes overlap where their corners meet, so the cells cannot tell the shapes apart there. The bare button is the brightest of the four cells at each texel, a texel that all four keep dark near the letter takes the mean of the brighter texels around it, and the letter is drawn in the dark colour of the shapes.
+- **Face buttons placed one by one.** The help pages place their buttons apart, on backgrounds that differ. The same rule takes the bare button from the cells of the other buttons, inside a circle around each cell's centre only. Cells of one button are not compared with each other.
+- **Shoulder names.** The digit of the name becomes the plate around it, each row filled between the nearest texels of the plate on either side, and the letter B, T or S is drawn in the digit's place in the colour of the digit's core, with an outline in the colour of the digit's outline, its strokes as wide as those of the letters beside it. Names written on a clear layer (the A.G.W.S. page) have no outline, and only the digit's texels are cleared.
+- **Names written in full.** SLCT and SELECT become BACK in letters of the same height and stroke, at the same centre.
+- **A word taken out.** "Analog " is cut out of "Left Analog Stick" and "Right Analog Stick", and the two sides close up around the same centre.
 
-Each part is checked before it is painted: the four shapes must differ from each other, and the digit must be found where the table expects it. A part that fails is left as it is. The painted copy is drawn at the same size as the picture, so it follows the internal resolution as the picture does.
+Each part is checked before it is painted: the shapes must differ from each other, the digit or the word must be found where the table expects it, and the gaps around a word to take out must be clear. A part that fails is left as it is. The painted copy is drawn at the same size as the picture, so it follows the internal resolution as the picture does.
 
 ### Texture replacement
 
-The painted copy carries the name of the picture it is made from ([texture replacement](../base/texture-replacement.md)). When a mod replaces that picture, the copy is replaced by the same file, and the mod's buttons are shown with either set. The glyph image of the font is made by code and has no name, so no mod replaces it.
+The painted copy is a twin of its own ([texture replacement](../base/texture-replacement.md)): the path of the picture it is made from with `#xbox` after it, and the picture's index. A mod that replaces the console's picture does not touch the Xbox copy, so the console's buttons of the mod are not shown with the Xbox set, and a mod replaces the Xbox copy apart with `textures/<path as folders>#xbox/NN.png`, for instance `textures/data/endou/menu01.xtx#xbox/02.png`. The glyph image of the font is the twin `<font path>#xbox`, index 0, window "button glyphs". `--dump-textures` writes the copies that a run draws beside the pictures, with these names.
 
 ## What is not changed
 
 | Place | Why |
 | --- | --- |
-| The dim text icons and the SLCT and STRT icons of `data\endou\menu01.xtx` (`pad2_uv` 0, 1, 6, 7, 14, 15, 20, 21) | No English text shows them |
-| The window face buttons of `btl_msg_uv2` in `data\endou\cfwin.xtx` | No English text uses their icon codes (27 to 30), and no code draws them |
-| The pictures of the help screens of the casino and the card game, and the controller picture of the A.G.W.S. battle game | They are pages of pictures and text drawn as one image, and the words on them are part of the picture |
+| The controller drawn on the card game's help page on its controls (`data\carddata\help\help5.xtx`, image 12) | Its face buttons are about 10 texels across. The shapes' fills stay behind the letters, and letters of 5 texels cannot be read, so the page keeps the console's shapes |
+| The shape of the controllers drawn on the help pages | They are drawings of the console's controller. Only the buttons and their names on them are changed |
+| The pictures of the card game's other screens that show buttons (SELECT HELP, START EXIT and the triangle of DETAIL on the deck screen) | Not part of this work: they come from other texture sets of the card game |
 | The shapes of the battle's 10 by 18 font | The battle prints only names and attributes with that font (`x1_menuFontPut`), and none holds a shape. The ether descriptions that name buttons ("Press △ at AP6") are printed by the main menu's ether page through the font module, which converts them |
 
 ## Where the code is
@@ -73,10 +91,13 @@ The painted copy carries the name of the picture it is made from ([texture repla
 | File | What it holds |
 | --- | --- |
 | `games/x1/port/x1_buttons.c`, `games/x1/include/x1_buttons.h` | The text rewrite, the glyphs and the painting of the pictures |
-| `games/x1/port/x1_battle_ui.c` | `x1_battle_ui_buttons`: the painted copy of a picture, made at its first use |
+| `games/x1/port/x1_battle_ui.c` | `x1_battle_ui_buttons` and `x1_texture_set_buttons`: the painted copy of a picture, made at its first use |
+| `games/x1/port/x1_bxx_pictures.c`, `games/x1/port/x1_nml.c` | The painted copies of the A.G.W.S. pictures and of the pictures of the models' texture sets |
+| `games/x1/src/ov11/mini_g.c` | The casino's sprites drawn from the painted copy |
+| `games/x1/src/main/ew_sprt_set_cursor_uv.c`, `games/x1/src/main/twsys_init.c` | The centring and the cursor of the message windows by the shown text |
 | `games/x1/src/main/xgl_font.c` | The rewrite of the texts it prints and measures, and the glyph image as a fifth sheet |
 | `games/x1/src/main/end_print.c`, `games/x1/src/ov01/menu.c` | The sprites drawn from the painted copy |
 
 ## How it is checked
 
-`tests/test_x1_buttons.c` checks the rewrite of the texts (each rule, the texts that must stay, the console's set), the glyph cells and their coverage levels, and the painting of a synthetic row of face buttons: which sprites read a painted part, the colours of the letters, a row of one colour, and pictures that are not painted. The headless runs of the menus, the minigames, the save question and a battle give the same frames as the program before the change with the console's set, and show the Xbox set with `--set input.button_symbols=xbox` ([automated runs](automated-runs.md)).
+`tests/test_x1_buttons.c` checks the rewrite of the texts (each rule, the texts that must stay, texts stored as two-byte codes, lines cut off while they are typed, the console's set), the glyph cells and their coverage levels, and the painting of a synthetic row of face buttons: which sprites read a painted part, the colours of the letters, a row of one colour, and pictures that are not painted. The headless runs of the menus, the minigames, the save question and a battle give the same frames as the program before the change with the console's set, and show the Xbox set with `--set input.button_symbols=xbox` ([automated runs](automated-runs.md)).

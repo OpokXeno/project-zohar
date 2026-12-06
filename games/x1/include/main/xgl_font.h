@@ -152,6 +152,9 @@ unsigned int x1_xglFontAscii2Euc(signed char character, signed char **text);
 
 /* Functions and data used by other translation units. */
 int x1_xglFontGetStringWidth(const char *text);
+/* PORT: how much wider a line of a message window is shown than written, for the button
+ * symbols chosen (x1_buttons.h). 0 with the console's set. */
+int x1_xglFontButtonsWidthChange(const char *text);
 int x1_xglFontGetSPcodeSize(int code, const unsigned char *text);
 unsigned short x1_xglFontGetFlags(void);
 void x1_xglFontPrintDirect(const char *text);

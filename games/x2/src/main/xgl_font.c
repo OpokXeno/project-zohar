@@ -660,7 +660,8 @@ int x2_xglFontGetSPcodeSize(int code, const unsigned char *text) {
  */
 /*
  * The Xbox names of the buttons in the text just queued from start, which ends with its zero at
- * the queue cursor (x2_symbols.h). Only the characters between the commands change, and the text
+ * the queue cursor (x2_symbols.h). Only the characters between the commands change (a line break
+ * is one of the characters, so that a name split over two lines is found), and the text
  * never grows; the cursor moves back by what it lost. The text was measured before it was queued,
  * so this changes the picture alone.
  */
@@ -671,7 +672,7 @@ static void queue_button_words(unsigned char *start) {
     unsigned char *end = fontStateFromWindow.queue_cursor - 1;
 
     while (read < end) {
-        if (*read < 32) {
+        if (*read < 32 && *read != '\n') {
             int size = x2_xglFontGetSPcodeSize(*read, read) + 1;
 
             memmove(write, read, (size_t)size);
@@ -682,7 +683,7 @@ static void queue_button_words(unsigned char *start) {
             char words[FONT_WORDS_BYTES];
             size_t length;
 
-            while (read < end && *read >= 32)
+            while (read < end && (*read >= 32 || *read == '\n'))
                 read++;
             length = (size_t)(read - run);
             if (length < sizeof(words)) {
