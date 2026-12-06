@@ -177,6 +177,12 @@ static void test_pictures(void) {
     CHECK(!x1_buttons_picture_part(window, 0, 0x378, 0, 0, 128, 128));
     CHECK(!x1_buttons_picture_part("data\\endou\\xcfwin.xtx", 0, 0x378, 0, 208, 22, 232));
     CHECK(!x1_buttons_picture_part(0, 0, 0x378, 0, 208, 22, 232));
+    /* A part that names two files: the card game's button pictures of the help pages and the
+     * tutorial, and neither name cut short. */
+    CHECK(x1_buttons_picture_part("data\\carddata\\help\\help2.xtx", 0, 0x90, 342, 67, 379, 85));
+    CHECK(x1_buttons_picture_part("data\\carddata\\tuto\\Tutorial.xtx", 0, 0x90, 342, 67, 379, 85));
+    CHECK(!x1_buttons_picture_part("data\\carddata\\tuto\\Tutorial.xt", 0, 0x90, 342, 67, 379, 85));
+    CHECK(!x1_buttons_picture_part("data\\carddata\\help\\help2.xtx|", 0, 0x90, 342, 67, 379, 85));
 
     /* The face buttons get letters in the colours of the Xbox buttons: the circle's cell, now
      * B, stays red, and only the cells change. */

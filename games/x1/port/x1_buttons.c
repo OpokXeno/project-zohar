@@ -637,7 +637,9 @@ ZrImage *x1_buttons_glyph_image(int *width, int *height) {
 #define AGWS_HELP_CONTROLLER "nisimori\\help.npr@9550656"
 /* The card game's pictures of its buttons, read by the models of its help pages and screens
  * through palette block 0x90, at window texel (256, 64). */
-#define CARD_BUTTONS "carddata\\help\\help2.xtx"
+/* The card game's button pictures, the same in the help pages and the tutorial. */
+#define CARD_BUTTONS "carddata\\help\\help2.xtx|carddata\\tuto\\Tutorial.xtx"
+#define CARD_DECK "carddata\\deckmake\\deck_gra.bin#0"
 #define ONE_PALETTE 1
 #define FACE_CELLS 4
 #define FACE_CELLS_MAX 16
@@ -660,12 +662,18 @@ typedef struct FacePart {
     const IconCell *cells;
     int cell_count;
     /* For round buttons on backgrounds that differ from cell to cell: only the texels within this
-     * distance of a cell's centre are compared and painted. 0 for the whole cell. */
+     * distance of a cell's centre are compared and painted. Less than 0 for square buttons: the
+     * texels within the square of that half side. 0 for the whole cell. */
     float radius;
-    /* 1 for a row of dark shapes of one colour on one button, where the shapes that overlap
-     * cannot be told apart by comparing the cells: the bare button is the brightest of the cells
-     * at each texel. */
+    /* 1 for dark shapes on one kind of button, where the shapes that overlap cannot be told apart
+     * by comparing the cells: the bare button is the brightest of the cells at each texel. -1 for
+     * light shapes on buttons shaded each its own way: a shape is what is brighter than the rest
+     * of its cell, and the button under it is filled from the cell's own texels around it. 0 to
+     * compare the cells. */
     int dark;
+    /* The least saturation of shapes with colours of their own, for pale shapes. 0 for
+     * FACE_HUE_SATURATION. */
+    float saturation;
 } FacePart;
 
 /* The Xbox buttons of the cells, by position: circle B, square X, triangle Y, cross A. */
@@ -683,6 +691,17 @@ static const IconCell agws_controller_cells[] = {
 static const IconCell card_button_cells[] = {
     {257, 65, BUTTON_X}, {277, 65, BUTTON_B}, {297, 65, BUTTON_A}, {257, 84, BUTTON_Y},
 };
+
+static const IconCell card_deck_cells[] = {
+    {40, 73, BUTTON_B}, {40, 96, BUTTON_A}, {6, 121, BUTTON_Y}, {6, 144, BUTTON_X},
+};
+
+static const IconCell data_viewer_cells[] = {
+    {230, 392, BUTTON_Y}, {381, 392, BUTTON_A}, {292, 459, BUTTON_A},
+};
+
+static const IconCell agws_confirm_cell[] = {{96, 307, BUTTON_B}};
+static const IconCell agws_cancel_cell[] = {{112, 307, BUTTON_A}};
 
 static const FacePart face_parts[] = {
     /* The pad buttons of the window textures (end_print.c pad_uv 0 to 3, palette block 0x378). */
@@ -706,6 +725,18 @@ static const FacePart face_parts[] = {
     {AGWS_HELP_CONTROLLER, ONE_PALETTE, 0x558, 0, 0, 17, 17, {5.5f, 5.0f, 11.5f, 12.5f}, agws_controller_cells, 4, 6.5f},
     /* The face buttons of the card game's button pictures. */
     {CARD_BUTTONS, ONE_PALETTE, 0x90, 0, 0, 17, 17, {5.5f, 4.5f, 11.5f, 12.5f}, card_button_cells, 4, 7.0f},
+    /* The buttons of Confirm and Cancel and of OK in the A.G.W.S. weapon screens, a picture each. */
+    {"nisimori\\select.bxx@6256", ONE_PALETTE, 0x718, 0, 0, 16, 20, {4.5f, 5.0f, 11.5f, 15.5f}, agws_confirm_cell, 1,
+     9.5f, -1},
+    {"nisimori\\select.bxx@6256", ONE_PALETTE, 0x718, 0, 0, 16, 20, {4.5f, 5.0f, 11.5f, 15.5f}, agws_cancel_cell, 1,
+     9.5f, -1},
+    /* The buttons of the casino's data viewer: triangle of ZOOM and cross of EXIT. */
+    {"tanaka\\dataviewer.xtx", ONE_PALETTE, 0x3F4, 0, 0, 24, 24, {6.5f, 5.5f, 17.5f, 18.5f}, data_viewer_cells, 3,
+     10.8f, -1},
+    /* The square buttons of the card game's deck screen: circle and cross between the arrows of
+     * the deck, triangle of DETAIL and square of SAVE. */
+    {CARD_DECK, ONE_PALETTE, 0x260, 0, 0, 20, 20, {6.0f, 5.0f, 14.0f, 15.5f}, card_deck_cells, 4, -7.5f, -1,
+     0.1f},
 };
 
 /* A shoulder button's name, L1 for instance, whose digit becomes the letter of the Xbox name
@@ -727,7 +758,30 @@ typedef struct LabelPart {
      * on a clear ground, where only the digit's own texels are cleared. */
     int level;
     int plain;
+    /* The letter drawn with soft edges in the style of the letters beside it instead: one string
+     * per row, letter_width digits each, the share of the letter at each texel from 0 to 9. Null
+     * for the letter drawn of strokes. With plain 2, the letters drop a shadow one texel down and
+     * left on a flat plate, and the whole digit box is cleared. */
+    const char *const *glyph;
 } LabelPart;
+
+/* Letters with soft edges, made from the R of the same pictures. On the A.G.W.S. controller
+ * page, 12 rows high, its strokes two texels wide with a faint edge. */
+static const char *const agws_b[] = {"15555500", "39999970", "39856992", "39700793", "39834992", "39999970",
+                                     "39856992", "39700793", "39700793", "39834992", "39999970", "13333310"};
+static const char *const agws_t[] = {"1555551", "7999997", "0139710", "0039700", "0039700", "0039700",
+                                     "0039700", "0039700", "0039700", "0039700", "0039700", "0013200"};
+static const char *const agws_s[] = {"0157730", "1899981", "5985795", "3970151", "1897300", "0489971",
+                                     "0015895", "1410397", "5940497", "2985895", "0799981", "0155510"};
+/* On the side labels of the card game's deck screen, 9 rows high, in the square lettering of their
+ * L and R (9 a full texel, 5 the light texel of a corner), which drop a shadow down and left. */
+static const char *const deck_b[] = {"999950", "999995", "990099", "999950", "999995",
+                                     "990099", "990099", "999995", "999950"};
+static const char *const deck_t[] = {"999999", "999999", "009900", "009900", "009900",
+                                     "009900", "009900", "009900", "009900"};
+/* On the card game's L1 and R1 plates, 13 rows high. */
+static const char *const card_b[] = {"9999600", "9999980", "9900691", "9900195", "9900193", "9900690", "9999950",
+                                     "9999981", "9900396", "9900099", "9900396", "9999991", "9999950"};
 
 static const LabelPart label_parts[] = {
     /* The tabs of the menu pages (end_print.c others_uv 16, 18, 20 and 22). */
@@ -751,15 +805,20 @@ static const LabelPart label_parts[] = {
     {"yamamoto\\stat\\stat.xtx", ANY_PALETTE, 0, {76, 175, 179, 12}, {245, 175, 252, 185}, 'B', 245, 176, 6, 9, 1, 150},
     /* The names of the controller page of the A.G.W.S. battle (rg_help.c): bold letters on a
      * clear layer over their plates. L1, L2, R2, R1, then L3 and R3. */
-    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {56, 356, 48, 24}, {78, 362, 82, 373}, 'B', 79, 362, 8, 12, 3, 200, 2, 1},
-    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {114, 356, 48, 24}, {136, 362, 141, 373}, 'T', 136, 362, 7, 12, 3, 200, 3, 1},
-    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {354, 356, 48, 24}, {377, 362, 382, 373}, 'T', 377, 362, 7, 12, 3, 200, 3, 1},
-    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {412, 356, 48, 24}, {435, 362, 439, 373}, 'B', 435, 362, 8, 12, 3, 200, 2, 1},
-    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {172, 389, 48, 24}, {194, 395, 199, 406}, 'S', 194, 395, 7, 12, 3, 200, 2, 1},
-    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {296, 389, 48, 24}, {319, 395, 324, 406}, 'S', 319, 395, 7, 12, 3, 200, 2, 1},
+    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {56, 356, 48, 24}, {78, 362, 82, 373}, 'B', 79, 362, 8, 12, 3, 200, 2, 1, agws_b},
+    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {114, 356, 48, 24}, {136, 362, 141, 373}, 'T', 136, 362, 7, 12, 3, 200, 3, 1, agws_t},
+    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {354, 356, 48, 24}, {377, 362, 382, 373}, 'T', 377, 362, 7, 12, 3, 200, 3, 1, agws_t},
+    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {412, 356, 48, 24}, {435, 362, 439, 373}, 'B', 435, 362, 8, 12, 3, 200, 2, 1, agws_b},
+    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {172, 389, 48, 24}, {194, 395, 199, 406}, 'S', 194, 395, 7, 12, 3, 200, 2, 1, agws_s},
+    {AGWS_HELP_NAMES, ONE_PALETTE, 0x83, {296, 389, 48, 24}, {319, 395, 324, 406}, 'S', 319, 395, 7, 12, 3, 200, 2, 1, agws_s},
     /* L1 and R1 of the card game's button pictures. */
-    {CARD_BUTTONS, ONE_PALETTE, 0x90, {342, 67, 37, 18}, {364, 70, 368, 82}, 'B', 363, 70, 7, 13, 2, 180, 2, 0},
-    {CARD_BUTTONS, ONE_PALETTE, 0x90, {342, 89, 37, 18}, {364, 92, 368, 104}, 'B', 363, 92, 7, 13, 2, 180, 2, 0},
+    {CARD_BUTTONS, ONE_PALETTE, 0x90, {342, 67, 37, 18}, {364, 70, 368, 82}, 'B', 363, 70, 7, 13, 2, 180, 2, 0, card_b},
+    /* The side labels L1, R1, L2 and R2 of the card game's deck screen, written top to bottom. */
+    {CARD_DECK, ONE_PALETTE, 0x260, {2, 21, 10, 24}, {4, 33, 10, 42}, 'B', 5, 33, 6, 9, 2, 200, 0, 2, deck_b},
+    {CARD_DECK, ONE_PALETTE, 0x260, {86, 21, 11, 24}, {88, 33, 95, 42}, 'B', 89, 33, 6, 9, 2, 200, 0, 2, deck_b},
+    {CARD_DECK, ONE_PALETTE, 0x260, {2, 46, 10, 24}, {4, 58, 10, 67}, 'T', 5, 58, 6, 9, 2, 200, 0, 2, deck_t},
+    {CARD_DECK, ONE_PALETTE, 0x260, {86, 46, 11, 24}, {88, 58, 95, 67}, 'T', 89, 58, 6, 9, 2, 200, 0, 2, deck_t},
+    {CARD_BUTTONS, ONE_PALETTE, 0x90, {342, 89, 37, 18}, {364, 92, 368, 104}, 'B', 363, 92, 7, 13, 2, 180, 2, 0, card_b},
 };
 
 /* A button's name written in full under its picture, SLCT for instance, replaced by the Xbox
@@ -780,9 +839,13 @@ typedef struct WordPart {
     int core_level;
     /* 1: the letters have outlines, which are cleared and drawn with them. 0: thin strokes in the
      * plate, where only the strokes are cleared, each from the plate beside it on its row. 2:
-     * letters on a clear layer, where the whole box is cleared. */
+     * letters on a clear layer, where the whole box is cleared. 3: letters with a soft edge under
+     * them on a shaded plate, the box filled from the plate on either side, the row under the
+     * box's last row the letters' edge. */
     int outline;
-    /* 1: the letters' upright strokes are two texels wide. */
+    /* 1: the letters' upright strokes are two texels wide. 2: the same, five rows high. With
+     * outline 3, the letters lie on a shaded plate with a soft edge under them: the box is filled
+     * row by row from the plate beside it. */
     int bold;
 } WordPart;
 
@@ -794,6 +857,8 @@ static const WordPart word_parts[] = {
     /* SELECT of the card game's button pictures (help pages and screens). */
     {CARD_BUTTONS, ONE_PALETTE, 0x90, {277, 117, 41, 9}, {279, 119, 317, 125}, "BACK", {285, 292, 299, 306}, 119, 6, 200, 2,
      1},
+    /* SELECT of HELP on the card game's deck screen, five rows high on a shaded plate. */
+    {CARD_DECK, ONE_PALETTE, 0x260, {104, 20, 50, 26}, {114, 35, 148, 39}, "BACK", {120, 126, 132, 138}, 35, 5, 200, 3, 2},
 };
 
 /* A name with a word to take out, "Left Analog Stick" for instance, written alone on its layer:
@@ -820,22 +885,29 @@ static const SplicePart splice_parts[] = {
 #define LABEL_PARTS (sizeof(label_parts) / sizeof(label_parts[0]))
 
 /* Whether game_path names file: the end of the path, without regard to case or to the kind of
- * slash. */
+ * slash. file may name several files, separated by '|'. */
 static int path_is(const char *game_path, const char *file) {
-    size_t path_length = strlen(game_path), file_length = strlen(file), i;
+    const size_t path_length = strlen(game_path);
 
-    if (path_length < file_length)
-        return 0;
-    game_path += path_length - file_length;
-    if (path_length > file_length && game_path[-1] != '\\' && game_path[-1] != '/')
-        return 0;
-    for (i = 0; i < file_length; i++) {
-        char a = game_path[i] == '/' ? '\\' : game_path[i];
+    while (*file) {
+        const char *bar = strchr(file, '|');
+        const size_t file_length = bar ? (size_t)(bar - file) : strlen(file);
+        const char *end = game_path + path_length - file_length;
+        size_t i;
 
-        if (lower((unsigned char)a) != lower((unsigned char)file[i]))
-            return 0;
+        if (path_length >= file_length && (path_length == file_length || end[-1] == '\\' || end[-1] == '/')) {
+            for (i = 0; i < file_length; i++) {
+                char a = end[i] == '/' ? '\\' : end[i];
+
+                if (lower((unsigned char)a) != lower((unsigned char)file[i]))
+                    break;
+            }
+            if (i == file_length)
+                return 1;
+        }
+        file += file_length + (bar != 0);
     }
-    return 1;
+    return 0;
 }
 
 static int part_applies(const char *game_path, unsigned int base_block, unsigned int palette_block, const char *file,
@@ -970,6 +1042,8 @@ static void set_hue(float *rgb, float hue) {
 /* In a row of dark shapes, a texel near the shapes belongs to one when it differs from the bare
  * button by more than this, so that no faint edge of a shape stays around the letter. */
 #define FACE_EDGE_DIFFERENCE 8
+/* A texel whose channels differ by at most this is grey. */
+#define FACE_GREY 10
 /* A shape is the texels of a cell that differ from the same texel of every other cell: a cell
  * with fewer than this many is not a button. */
 #define FACE_SHAPE_LEAST 12
@@ -980,14 +1054,14 @@ static void set_hue(float *rgb, float hue) {
 /* Half the width of the letter's lines, in texels. */
 #define FACE_LINE_HALF_WIDTH 0.85f
 
-/* The hue of rgb (0 to 1) in degrees, or -1 when it is less saturated than FACE_HUE_SATURATION. */
-static float hue_of(const float *rgb) {
+/* The hue of rgb (0 to 1) in degrees, or -1 when it is less saturated than least. */
+static float hue_of(const float *rgb, float least) {
     const float high = fmaxf(rgb[0], fmaxf(rgb[1], rgb[2]));
     const float low = fminf(rgb[0], fminf(rgb[1], rgb[2]));
     const float chroma = high - low;
     float hue;
 
-    if (high <= 0.0f || chroma / high < FACE_HUE_SATURATION)
+    if (high <= 0.0f || chroma / high < least)
         return -1.0f;
     if (high == rgb[0])
         hue = fmodf((rgb[1] - rgb[2]) / chroma + 6.0f, 6.0f);
@@ -1038,6 +1112,7 @@ static int paint_faces(const Picture *picture, const FacePart *part) {
     int shapes[FACE_CELLS_MAX];
     int lefts[FACE_CELLS_MAX], tops[FACE_CELLS_MAX], buttons[FACE_CELLS_MAX];
     const int count = part->cells ? part->cell_count : FACE_CELLS;
+    const float least = part->saturation > 0.0f ? part->saturation : FACE_HUE_SATURATION;
     int coloured, c, i, k, x, y, box_left, box_top, box_right, box_bottom;
 
     if (w > CELL_MAX || h > CELL_MAX || count > FACE_CELLS_MAX)
@@ -1052,88 +1127,115 @@ static int paint_faces(const Picture *picture, const FacePart *part) {
     for (i = 0; i < w * h; i++) {
         const float dx = (float)(i % w) + 0.5f - (float)w / 2.0f, dy = (float)(i / w) + 0.5f - (float)h / 2.0f;
 
-        within[i] = part->radius <= 0.0f || dx * dx + dy * dy <= part->radius * part->radius;
+        within[i] = part->radius == 0.0f ||
+                    (part->radius > 0.0f ? dx * dx + dy * dy <= part->radius * part->radius
+                                         : fabsf(dx) <= -part->radius && fabsf(dy) <= -part->radius);
     }
     if (part->dark) {
-        /* Dark shapes on one button: the button is the brightest cell at each texel, and a shape
-         * is where its cell is darker than that. */
-        for (i = 0; i < w * h; i++) {
-            int brightest = 0;
-
-            for (c = 1; c < count; c++)
-                if (cells[c][i][0] + cells[c][i][1] + cells[c][i][2] >
-                    cells[brightest][i][0] + cells[brightest][i][1] + cells[brightest][i][2])
-                    brightest = c;
-            for (c = 0; c < count; c++) {
-                float d = 0.0f;
-
-                for (k = 0; k < 4; k++)
-                    d += fabsf(cells[c][i][k] - cells[brightest][i][k]);
-                memcpy(bare[c][i], cells[brightest][i], sizeof(bare[c][i]));
-                shape[c][i] = within[i] && d > FACE_DIFFERENCE;
-            }
-        }
-        /* Where every shape is dark (their corners meet), the texel takes the mean of the brighter
-         * opaque texels around it, read from the button as it was before this pass. */
-        memcpy(cells[FACE_CELLS_MAX - 1], bare[0], sizeof(bare[0]));
-        box_left = w, box_top = h, box_right = -1, box_bottom = -1;
-        for (c = 0; c < count; c++)
-            for (i = 0; i < w * h; i++)
-                if (shape[c][i]) {
-                    box_left = i % w < box_left ? i % w : box_left;
-                    box_right = i % w > box_right ? i % w : box_right;
-                    box_top = i / w < box_top ? i / w : box_top;
-                    box_bottom = i / w > box_bottom ? i / w : box_bottom;
-                }
-        box_left--, box_top--, box_right++, box_bottom++;
-        for (c = 0; c < count; c++)
+        if (part->dark > 0) {
+            /* Dark shapes on one kind of button: the button is the brightest cell at each texel, and
+             * a shape is where its cell is darker than that. Light shapes the other way round. */
             for (i = 0; i < w * h; i++) {
-                const int inside = i % w >= box_left && i % w <= box_right && i / w >= box_top && i / w <= box_bottom;
-                float d = 0.0f;
+                int brightest = 0;
 
-                for (k = 0; k < 4; k++)
-                    d += fabsf(cells[c][i][k] - bare[c][i][k]);
-                if (!inside) {
-                    memcpy(bare[c][i], cells[c][i], sizeof(bare[c][i]));
-                    shape[c][i] = 0;
-                } else {
-                    shape[c][i] = within[i] && d > FACE_EDGE_DIFFERENCE;
+                for (c = 1; c < count; c++)
+                    if ((float)part->dark * (cells[c][i][0] + cells[c][i][1] + cells[c][i][2]) >
+                        (float)part->dark * (cells[brightest][i][0] + cells[brightest][i][1] + cells[brightest][i][2]))
+                        brightest = c;
+                for (c = 0; c < count; c++) {
+                    float d = 0.0f;
+
+                    for (k = 0; k < 4; k++)
+                        d += fabsf(cells[c][i][k] - cells[brightest][i][k]);
+                    memcpy(bare[c][i], cells[brightest][i], sizeof(bare[c][i]));
+                    shape[c][i] = within[i] && d > FACE_DIFFERENCE;
                 }
             }
-        memcpy(cells[FACE_CELLS_MAX - 1], bare[0], sizeof(bare[0]));
-        for (i = 0; i < w * h; i++) {
-            const float *before = cells[FACE_CELLS_MAX - 1][0];
-            const float own = before[i * 4] + before[i * 4 + 1] + before[i * 4 + 2];
-            float sum[4] = {0.0f, 0.0f, 0.0f, 0.0f}, top = own;
-            int n = 0, dx, dy;
+            /* Where every shape covers the texel (their corners meet), it takes the mean of the brighter
+             * opaque texels around it, read from the button as it was before this pass. */
+            memcpy(cells[FACE_CELLS_MAX - 1], bare[0], sizeof(bare[0]));
+            box_left = w, box_top = h, box_right = -1, box_bottom = -1;
+            for (c = 0; c < count; c++)
+                for (i = 0; i < w * h; i++)
+                    if (shape[c][i]) {
+                        box_left = i % w < box_left ? i % w : box_left;
+                        box_right = i % w > box_right ? i % w : box_right;
+                        box_top = i / w < box_top ? i / w : box_top;
+                        box_bottom = i / w > box_bottom ? i / w : box_bottom;
+                    }
+            box_left--, box_top--, box_right++, box_bottom++;
+            for (c = 0; c < count; c++)
+                for (i = 0; i < w * h; i++) {
+                    const int inside = i % w >= box_left && i % w <= box_right && i / w >= box_top && i / w <= box_bottom;
+                    float d = 0.0f;
 
-            for (dy = -1; dy <= 1; dy++)
-                for (dx = -1; dx <= 1; dx++) {
-                    const int ax = i % w + dx, ay = i / w + dy;
-
-                    const float *p = before + (ay * w + ax) * 4;
-
-                    if (ax >= 0 && ay >= 0 && ax < w && ay < h && p[3] >= 128.0f)
-                        top = fmaxf(top, p[0] + p[1] + p[2]);
-                }
-            if (!within[i] || before[i * 4 + 3] < 128.0f || top - own <= (float)FACE_DIFFERENCE ||
-                (float)(i % w) < part->letter_box.left - 1.0f || (float)(i % w) > part->letter_box.right + 1.0f ||
-                (float)(i / w) < part->letter_box.top - 1.0f || (float)(i / w) > part->letter_box.bottom + 1.0f)
-                continue;
-            for (dy = -1; dy <= 1; dy++)
-                for (dx = -1; dx <= 1; dx++) {
-                    const int ax = i % w + dx, ay = i / w + dy;
-                    const float *p = ax >= 0 && ay >= 0 && ax < w && ay < h ? before + (ay * w + ax) * 4 : 0;
-
-                    if (p && p[3] >= 128.0f && top - (p[0] + p[1] + p[2]) <= (float)FACE_DIFFERENCE) {
-                        for (k = 0; k < 4; k++)
-                            sum[k] += p[k];
-                        n++;
+                    for (k = 0; k < 4; k++)
+                        d += fabsf(cells[c][i][k] - bare[c][i][k]);
+                    if (!inside) {
+                        memcpy(bare[c][i], cells[c][i], sizeof(bare[c][i]));
+                        shape[c][i] = 0;
+                    } else {
+                        shape[c][i] = within[i] && d > FACE_EDGE_DIFFERENCE;
                     }
                 }
-            for (c = 0; c < count; c++)
-                for (k = 0; k < 4; k++)
-                    bare[c][i][k] = sum[k] / (float)n;
+            memcpy(cells[FACE_CELLS_MAX - 1], bare[0], sizeof(bare[0]));
+            for (i = 0; i < w * h; i++) {
+                const float *before = cells[FACE_CELLS_MAX - 1][0];
+                const float own = before[i * 4] + before[i * 4 + 1] + before[i * 4 + 2];
+                float sum[4] = {0.0f, 0.0f, 0.0f, 0.0f}, top = own;
+                int n = 0, dx, dy;
+
+                for (dy = -1; dy <= 1; dy++)
+                    for (dx = -1; dx <= 1; dx++) {
+                        const int ax = i % w + dx, ay = i / w + dy;
+
+                        const float *p = before + (ay * w + ax) * 4;
+
+                        if (ax >= 0 && ay >= 0 && ax < w && ay < h && p[3] >= 128.0f)
+                            top = fmaxf(top, p[0] + p[1] + p[2]);
+                    }
+                if (!within[i] || before[i * 4 + 3] < 128.0f || top - own <= (float)FACE_DIFFERENCE)
+                    continue;
+                if (part->radius <= 0.0f &&
+                    ((float)(i % w) < part->letter_box.left - 1.0f || (float)(i % w) > part->letter_box.right + 1.0f ||
+                     (float)(i / w) < part->letter_box.top - 1.0f || (float)(i / w) > part->letter_box.bottom + 1.0f))
+                    continue;
+                for (dy = -1; dy <= 1; dy++)
+                    for (dx = -1; dx <= 1; dx++) {
+                        const int ax = i % w + dx, ay = i / w + dy;
+                        const float *p = ax >= 0 && ay >= 0 && ax < w && ay < h ? before + (ay * w + ax) * 4 : 0;
+
+                        if (p && p[3] >= 128.0f && top - (p[0] + p[1] + p[2]) <= (float)FACE_DIFFERENCE) {
+                            for (k = 0; k < 4; k++)
+                                sum[k] += p[k];
+                            n++;
+                        }
+                    }
+                for (c = 0; c < count; c++)
+                    for (k = 0; k < 4; k++)
+                        bare[c][i][k] = sum[k] / (float)n;
+            }
+        } else {
+            /* Light shapes: a texel of a cell is a shape when it has some colour and is brighter
+             * than the middle brightness of the cell by more than FACE_DIFFERENCE, or more coloured
+             * than that, as the grey rim of the button is neither. */
+            for (c = 0; c < count; c++) {
+                int n = 0;
+                float middle;
+
+                for (i = 0; i < w * h; i++)
+                    if (within[i])
+                        channel[n++] = cells[c][i][0] * 0.3f + cells[c][i][1] * 0.6f + cells[c][i][2] * 0.1f;
+                middle = middle_value(channel, n);
+                for (i = 0; i < w * h; i++) {
+                    const float *q = cells[c][i];
+                    const float chroma = fmaxf(q[0], fmaxf(q[1], q[2])) - fminf(q[0], fminf(q[1], q[2]));
+
+                    shape[c][i] = within[i] && q[3] >= 128.0f && chroma > (float)FACE_GREY &&
+                                  (q[0] * 0.3f + q[1] * 0.6f + q[2] * 0.1f - middle > (float)FACE_DIFFERENCE ||
+                                   chroma > (float)FACE_DIFFERENCE);
+                }
+            }
         }
         for (c = 0; c < count; c++) {
             shapes[c] = 0;
@@ -1141,6 +1243,93 @@ static int paint_faces(const Picture *picture, const FacePart *part) {
                 shapes[c] += shape[c][i];
             if (shapes[c] < FACE_SHAPE_LEAST)
                 return 0;
+        }
+        if (part->dark < 0) {
+            /* Light shapes on buttons whose shading differs from cell to cell: each shape, grown by
+             * one texel for its soft edge, is filled from the cell's own opaque texels around it, the
+             * mean of the fill along its row and along its column. */
+            static unsigned char grown[CELL_MAX * CELL_MAX];
+
+            for (c = 0; c < count; c++) {
+                for (i = 0; i < w * h; i++) {
+                    int dx, dy;
+
+                    grown[i] = 0;
+                    if (cells[c][i][3] < 128.0f)
+                        continue;
+                    for (dy = -1; dy <= 1; dy++)
+                        for (dx = -1; dx <= 1; dx++) {
+                            const int ax = i % w + dx, ay = i / w + dy;
+
+                            if (ax >= 0 && ay >= 0 && ax < w && ay < h && shape[c][ay * w + ax])
+                                grown[i] = 1;
+                        }
+                }
+                for (i = 0; i < w * h; i++) {
+                    const int x0 = i % w, y0 = i / w;
+                    int a = x0, b = x0, t = y0, d = y0;
+
+                    memcpy(bare[c][i], cells[c][i], sizeof(bare[c][i]));
+                    if (!grown[i])
+                        continue;
+                    while (a > 0 && grown[y0 * w + a])
+                        a--;
+                    while (b < w - 1 && grown[y0 * w + b])
+                        b++;
+                    while (t > 0 && grown[t * w + x0])
+                        t--;
+                    while (d < h - 1 && grown[d * w + x0])
+                        d++;
+                    {
+                        /* The ends of the run along the row and along the column, each weighed by
+                         * its nearness, an end that is a clear texel left out. */
+                        const int ends[4] = {y0 * w + a, y0 * w + b, t * w + x0, d * w + x0};
+                        const float weights[4] = {(float)(b - x0), (float)(x0 - a), (float)(d - y0), (float)(y0 - t)};
+                        float sum[4] = {0.0f, 0.0f, 0.0f, 0.0f}, total[2] = {0.0f, 0.0f};
+                        int e, line = 0;
+
+                        for (e = 0; e < 4; e++)
+                            if (!grown[ends[e]] && cells[c][ends[e]][3] >= 128.0f)
+                                total[e / 2] += weights[e] > 0.0f ? weights[e] : 1.0f;
+                        for (e = 0; e < 4; e++)
+                            if (!grown[ends[e]] && cells[c][ends[e]][3] >= 128.0f)
+                                for (k = 0; k < 4; k++)
+                                    sum[k] += cells[c][ends[e]][k] * (weights[e] > 0.0f ? weights[e] : 1.0f) / total[e / 2];
+                        line = (total[0] > 0.0f) + (total[1] > 0.0f);
+                        if (line > 0)
+                            for (k = 0; k < 4; k++)
+                                bare[c][i][k] = sum[k] / (float)line;
+                    }
+                }
+                /* Then smoothed, each filled texel the mean of the four around it, so that the fill
+                 * shows no row or column of its own. */
+                for (k = 0; k < 24; k++) {
+                    int j;
+
+                    for (i = 0; i < w * h; i++) {
+                        const int x0 = i % w, y0 = i / w;
+                        float sum[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+                        int n = 0, m;
+
+                        if (!grown[i])
+                            continue;
+                        if (x0 > 0 && bare[c][i - 1][3] >= 128.0f)
+                            for (m = 0, n++; m < 4; m++)
+                                sum[m] += bare[c][i - 1][m];
+                        if (x0 < w - 1 && bare[c][i + 1][3] >= 128.0f)
+                            for (m = 0, n++; m < 4; m++)
+                                sum[m] += bare[c][i + 1][m];
+                        if (y0 > 0 && bare[c][i - w][3] >= 128.0f)
+                            for (m = 0, n++; m < 4; m++)
+                                sum[m] += bare[c][i - w][m];
+                        if (y0 < h - 1 && bare[c][i + w][3] >= 128.0f)
+                            for (m = 0, n++; m < 4; m++)
+                                sum[m] += bare[c][i + w][m];
+                        for (j = 0; n > 0 && j < 4; j++)
+                            bare[c][i][j] = sum[j] / (float)n;
+                    }
+                }
+            }
         }
     } else {
         for (c = 0; c < count; c++) {
@@ -1248,14 +1437,17 @@ static int paint_faces(const Picture *picture, const FacePart *part) {
         }
     }
     /* A row whose shapes have colours of their own (the bright row) gets the Xbox colours. A row
-     * of one colour (the dim row of the key guide) keeps it. */
+     * of one colour (the dim row of the key guide) keeps it. A lone button with a colour of its own
+     * gets its Xbox colour. */
     coloured = 0;
     for (c = 0; c < count; c++)
-        if (hue_of(inks[c]) < 0.0f)
+        if (hue_of(inks[c], least) < 0.0f)
             break;
+    if (c == count && count == 1)
+        coloured = 1;
     for (i = 0; c == count && i < count; i++)
         for (k = i + 1; k < count; k++) {
-            float apart = fabsf(hue_of(inks[i]) - hue_of(inks[k]));
+            float apart = fabsf(hue_of(inks[i], least) - hue_of(inks[k], least));
 
             apart = apart > 180.0f ? 360.0f - apart : apart;
             if (buttons[i] != buttons[k] && apart >= FACE_HUES_APART)
@@ -1311,6 +1503,65 @@ static int letter_texel(char letter, int width, int height, int stroke, int leve
 
 #define LABEL_SPAN 32
 
+/* The share (0 to 9) of a soft letter at texel x, y of its cell, 0 outside it. */
+static int glyph_share(const LabelPart *part, int x, int y) {
+    if (x < 0 || y < 0 || x >= part->letter_width || y >= part->letter_height)
+        return 0;
+    return part->glyph[y][x] - '0';
+}
+
+/* Paints the letter of a name whose letters drop a shadow down and left on a flat plate
+ * (LabelPart plain 2). The digit box is filled row by row from the plate beside it, then the
+ * letter is drawn in the colour of the digit's brightest texel with its shadow in the colour of
+ * the digit's darkest. 1 when painted, 0 when the digit is not found. */
+static int paint_shadow_label(const Picture *picture, const LabelPart *part) {
+    const int left = part->digit_box[0], top = part->digit_box[1];
+    const int right = part->digit_box[2], bottom = part->digit_box[3];
+    unsigned char light[4], dark[4];
+    int lightest = -1, darkest = 256, cores = 0, u, v, k;
+
+    for (v = top; v <= bottom; v++)
+        for (u = left; u <= right; u++) {
+            const unsigned char *p = texel(picture, u, v);
+            const int b = p ? brightness(p) : 0;
+
+            if (!p)
+                return 0;
+            cores += b >= part->core_level;
+            if (b > lightest)
+                lightest = b, memcpy(light, p, 4);
+            if (b < darkest)
+                darkest = b, memcpy(dark, p, 4);
+        }
+    if (cores < part->letter_height || !texel(picture, left - 1, top) || !texel(picture, right + 1, bottom))
+        return 0;
+    for (v = top; v <= bottom; v++) {
+        const unsigned char *a = texel(picture, left - 1, v), *b = texel(picture, right + 1, v);
+
+        for (u = left; u <= right; u++) {
+            unsigned char *p = texel(picture, u, v);
+            const int from_a = right + 1 - u, from_b = u - (left - 1);
+
+            for (k = 0; k < 4; k++)
+                p[k] = (unsigned char)((a[k] * from_a + b[k] * from_b + (from_a + from_b) / 2) / (from_a + from_b));
+        }
+    }
+    for (v = top; v <= bottom; v++)
+        for (u = left; u <= right; u++) {
+            unsigned char *p = texel(picture, u, v);
+            const int x = u - part->letter_x, y = v - part->letter_y, share = glyph_share(part, x, y);
+
+            if (share > 0) {
+                for (k = 0; k < 4; k++)
+                    p[k] = (unsigned char)lroundf((float)p[k] * (1.0f - (float)share / 9.0f) +
+                                                  (float)light[k] * (float)share / 9.0f);
+            } else if (glyph_share(part, x + 1, y - 1) == 9) {
+                memcpy(p, dark, 4);
+            }
+        }
+    return 1;
+}
+
 /* Paints the letter of the Xbox name over the digit of a shoulder button's name. The digit's
  * core and outline become the plate around them, each row filled between the nearest texels of
  * the plate on either side. The letter is then drawn in the colour of the digit's core with an
@@ -1325,6 +1576,8 @@ static int paint_label(const Picture *picture, const LabelPart *part) {
     float core_colour[4], edge_colour[4];
     int core_count = 0, edge_count = 0, x, y, k, dx, dy;
 
+    if (part->plain == 2)
+        return part->glyph ? paint_shadow_label(picture, part) : 0;
     if (width > LABEL_SPAN || height > LABEL_SPAN)
         return 0;
     /* The texels around the digit box, one more each side, before painting. */
@@ -1433,6 +1686,41 @@ static int paint_label(const Picture *picture, const LabelPart *part) {
                     p[k] = (from[0] ? from[0] : from[1])[k];
             }
         }
+    /* A letter with soft edges: each texel takes the letter's colour by its share, the colour of
+     * the digit's row on a plate whose letters shade from row to row, the core colour on a clear
+     * layer, where the texel's cover is the larger of the two. */
+    if (part->glyph) {
+        for (y = 0; y < part->letter_height; y++)
+            for (x = 0; x < part->letter_width; x++) {
+                unsigned char *p = texel(picture, part->letter_x + x, part->letter_y + y);
+                const float share = (float)(part->glyph[y][x] - '0') / 9.0f;
+                const int row = part->letter_y + y - top;
+                float colour[4];
+                int best = -1;
+
+                if (!p || share <= 0.0f)
+                    continue;
+                memcpy(colour, core_colour, sizeof(colour));
+                for (dx = 1; !part->plain && row > 0 && row < height - 1 && dx < width - 1; dx++)
+                    if (core[row][dx] && (best < 0 || brightness(before[row][dx]) > brightness(before[row][best])))
+                        best = dx;
+                for (k = 0; k < 4 && best >= 0; k++)
+                    colour[k] = before[row][best][k];
+                if (part->plain) {
+                    const float cover = share * colour[3];
+
+                    if (cover > (float)p[3]) {
+                        for (k = 0; k < 3; k++)
+                            p[k] = (unsigned char)lroundf(colour[k]);
+                        p[3] = (unsigned char)lroundf(cover);
+                    }
+                } else {
+                    for (k = 0; k < 4; k++)
+                        p[k] = (unsigned char)lroundf((float)p[k] * (1.0f - share) + colour[k] * share);
+                }
+            }
+        return 1;
+    }
     /* The letter, then its outline where nothing else of the name is. */
     for (y = -1; y <= part->letter_height; y++)
         for (x = -1; x <= part->letter_width; x++) {
@@ -1475,13 +1763,19 @@ static const struct {
     {'A', 1, {".####.", "##..##", "##..##", "######", "##..##", "##..##"}},
     {'C', 1, {".#####", "##....", "##....", "##....", "##....", ".#####"}},
     {'K', 1, {"##..##", "##.##.", "####..", "####..", "##.##.", "##..##"}},
+    /* Five rows high with strokes two texels wide. */
+    {'B', 2, {"####.", "##.##", "####.", "##.##", "####."}},
+    {'A', 2, {".###.", "##.##", "#####", "##.##", "##.##"}},
+    {'C', 2, {".####", "##...", "##...", "##...", ".####"}},
+    {'K', 2, {"##.##", "####.", "###..", "####.", "##.##"}},
 };
 
 /* Whether texel x, y of the letters of a word part is a letter's core. */
 static int word_texel(const WordPart *part, int u, int v) {
     size_t i, g;
 
-    if (v < part->top || v >= part->top + part->height || part->height != 6)
+    if (v < part->top || v >= part->top + part->height || part->height > 6 ||
+        part->height != (part->bold == 2 ? 5 : 6))
         return 0;
     for (i = 0; i < WORD_LETTERS && part->word[i] != 0; i++)
         for (g = 0; g < sizeof(word_glyphs) / sizeof(word_glyphs[0]); g++)
@@ -1542,6 +1836,44 @@ static int paint_word(const Picture *picture, const WordPart *part) {
         colour[0][k] = middle_value(values[0][k], count[0]);
         colour[1][k] = middle_value(values[1][k], count[1]);
         colour[2][k] = middle_value(values[2][k], count[2]);
+    }
+    if (part->outline == 3) {
+        /* The edge under the old letters: the middle colour of the texels below their cores. */
+        float edge[4][WORD_SPAN];
+        int edges = 0;
+
+        for (x = 1; x < width - 1; x++)
+            if (core[height - 2][x] || core[height - 3][x])
+                for (k = 0; k < 4; k++)
+                    edge[k][edges] = texel(picture, left + x, top + height - 1)[k], edges += k == 3;
+        for (k = 0; k < 4 && edges > 0; k++)
+            colour[1][k] = middle_value(edge[k], edges);
+        for (y = 1; y < height; y++) {
+            const unsigned char *a = texel(picture, left, top + y), *b = texel(picture, left + width - 1, top + y);
+            unsigned char from[2][4];
+
+            memcpy(from[0], a, 4);
+            memcpy(from[1], b, 4);
+            for (x = 1; x < width - 1; x++) {
+                unsigned char *p = texel(picture, left + x, top + y);
+
+                for (k = 0; k < 4; k++)
+                    p[k] = (unsigned char)((from[0][k] * (width - 1 - x) + from[1][k] * x + (width - 1) / 2) /
+                                           (width - 1));
+            }
+        }
+        for (y = 1; y < height; y++)
+            for (x = 1; x < width - 1; x++) {
+                unsigned char *p = texel(picture, left + x, top + y);
+
+                if (word_texel(part, left + x, top + y))
+                    for (k = 0; k < 4; k++)
+                        p[k] = (unsigned char)lroundf(colour[0][k]);
+                else if (word_texel(part, left + x, top + y - 1))
+                    for (k = 0; k < 4; k++)
+                        p[k] = (unsigned char)lroundf(colour[1][k]);
+            }
+        return 1;
     }
     if (part->outline == 2) {
         /* A clear layer: the box is cleared and the letters take the colour of the old letters'
