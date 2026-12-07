@@ -2571,9 +2571,27 @@ unsigned short x3_xglFontGetFlags(void) {
     return xglFontState.fontFlags;
 }
 
-/* Stores the FontState flags halfword, keeping the debug-print bit (FONT_STATE_DEBUG_PRINT) unchanged. */
+/* PORT: true while the program's debug option asks for the game's debug text (x3_xglFontDebugPrintEnable). */
+static int debugPrintAllowed;
+
+/* Stores the FontState flags halfword. The retail build masks the debug-print bit (FONT_STATE_DEBUG_PRINT) here, which
+ * silences the game's debug print. PORT: while the debug option allows the debug text, the bit is kept set, as in the
+ * developers' builds. */
 void x3_xglFontSetFlags(int fontFlags) {
-    xglFontState.fontFlags = fontFlags & (0xFFFF & ~FONT_STATE_DEBUG_PRINT);
+    if (debugPrintAllowed)
+        xglFontState.fontFlags = (fontFlags & 0xFFFF) | FONT_STATE_DEBUG_PRINT;
+    else
+        xglFontState.fontFlags = fontFlags & (0xFFFF & ~FONT_STATE_DEBUG_PRINT);
+}
+
+/* PORT: the switch of the debug option (x3_debug_tools.h): sets or clears the debug-print bit now and in every later
+ * xglFontSetFlags and xglFontInitial. */
+void x3_xglFontDebugPrintEnable(int enable) {
+    debugPrintAllowed = enable != 0;
+    if (debugPrintAllowed)
+        xglFontState.fontFlags |= FONT_STATE_DEBUG_PRINT;
+    else
+        xglFontState.fontFlags &= ~FONT_STATE_DEBUG_PRINT;
 }
 
 /* Sets the four colours of the glyph levels. The original filled four 16 x 16 colour patterns from them (the palettes
@@ -2635,7 +2653,8 @@ void x3_xglFontInitial(void) {
     xglFontState.texture_buffer = fontTextureBuffer;
     x3_xglFontLoad(FONT_DEFAULT_FONT, CD_NOTIFY_CURRENT);
     x3_xglFontBufferReset();
-    xglFontState.fontFlags = FONT_STATE_SCALE;
+    /* PORT: the debug-print bit of the debug option survives the reset. */
+    xglFontState.fontFlags = FONT_STATE_SCALE | (debugPrintAllowed ? FONT_STATE_DEBUG_PRINT : 0);
     xglFontState.default_width = 24;
     xglFontState.glyph_default_width = 4;
     xglFontState.depth_test = 1;

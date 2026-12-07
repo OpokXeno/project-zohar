@@ -28,8 +28,11 @@
 __attribute__((weak)) void x3_debug_register(void);
 __attribute__((weak)) void x3_debug_where_text(char *buffer, int size);
 __attribute__((weak)) void x3_debug_state_text(char *buffer, int size, int detail);
+__attribute__((weak)) void x3_debug_stats_text(char *buffer, int size);
 __attribute__((weak)) bool x3_debug_in_battle(void);
 __attribute__((weak)) int x3_debug_tools_read_option(void);
+__attribute__((weak)) void x3_script_debug_reset(void);
+__attribute__((weak)) int x3_script_debug_set_break(const char *text);
 __attribute__((weak)) void x3_run_report_start(const char *path);
 __attribute__((weak)) void x3_run_report_frame(void);
 __attribute__((weak)) const char *x3_autosave_wait_reason(void);
@@ -51,8 +54,10 @@ static void main_turn(void *user) {
     /* The run report counts logic frames: it runs when the frame that the game has just built (the
      * one the render step hands over in this round) holds the start of a logic frame, and sees the
      * state that the logic frame left. */
-    if (x3_xglStepHandedSpan().ticks && x3_run_report_frame)
-        x3_run_report_frame();
+    if (x3_xglStepHandedSpan().ticks) {
+        if (x3_run_report_frame)
+            x3_run_report_frame();
+    }
     if (session && session->service && !session->service(session->service_user))
         zrt_coop_request_exit(Z_EXIT_QUIT);
     /* The game waits for this turn to end: the debug actions that touch no game record run here. */
@@ -81,8 +86,15 @@ static int run(const ZGameRunArgs *args) {
     if (x3_debug_tools_read_option && x3_debug_tools_read_option())
         zlog_write(zlog_channel("x3"), ZLOG_INFO, "the debug option is on (game.x3.debug.menus)");
     x3_boot_read_arguments(args->argc, args->argv);
-    if (args->debug_break)
-        zlog_write(zlog_channel("x3"), ZLOG_WARN, "the script debugger is not in this build: --debug-break is ignored");
+    if (x3_script_debug_reset)
+        x3_script_debug_reset();
+    if (args->debug_break) {
+        if (!x3_script_debug_set_break)
+            zlog_write(zlog_channel("x3"), ZLOG_WARN,
+                       "the script debugger is not in this build: --debug-break is ignored");
+        else if (x3_script_debug_set_break(args->debug_break) < 0)
+            zlog_write(zlog_channel("x3"), ZLOG_WARN, "the breakpoint '%s' is not understood", args->debug_break);
+    }
     if (x3_run_report_start)
         x3_run_report_start(args->report_path);
     x3_saves_set_program(args->program);
@@ -100,7 +112,11 @@ static int run(const ZGameRunArgs *args) {
 /* The game's counters for the program's statistics line: whether the play session runs (the
  * state, before the bar) and how many sessions returned to the title. */
 static void stats_text(char *buffer, int size) {
-    snprintf(buffer, (size_t)size, "%s | sessions=%u", x3_boot_in_game() ? "game" : "title", x3_boot_session_ends());
+    if (x3_debug_stats_text)
+        x3_debug_stats_text(buffer, size);
+    else
+        snprintf(buffer, (size_t)size, "%s | sessions=%u", x3_boot_in_game() ? "game" : "title",
+                 x3_boot_session_ends());
 }
 
 /* The game's converter (games/x3/convert): the program converts the discs through it. */
@@ -128,7 +144,26 @@ static const char argument_help[] =
     "                         ANIM, SCIS, NARR, AMURO, AMURO 2, GUNDAM, MODEL VIEWER, CF LIGHT). The\n"
     "                         title comes back when the program returns. Switches the debug text on\n"
     "  sound=SPEC             play one sound for a step run with --audio-out, in place of the logos and\n"
-    "                         the title (x3_sound_probe.h)\n";
+    "                         the title (x3_sound_probe.h)\n"
+    "  battle=N[,KEY=VALUE...]\n"
+    "                         start a battle with the enemy formation N (1 to 400) the first time the\n"
+    "                         field gives the player control, as a place script's encounter starts.\n"
+    "                         Keys of a battle (also arguments of their own, KEY=VALUE): pilot=1 (the\n"
+    "                         battle pilot plays the party through the pad, so that an unattended run\n"
+    "                         finishes a battle), turns=N (end the program when N turns are done),\n"
+    "                         invincible=party|enemy|both|off (hit points do not fall), ichigeki=1 (the\n"
+    "                         party's hits take all the hit points), defeat=1 (a hit on a party member\n"
+    "                         takes all its hit points: the party loses), stock=1 (the Boost stock is\n"
+    "                         full), quit=1 (end the program when the battle is over). With --report\n"
+    "                         every battle has a section with its turns, commands, damage, effects,\n"
+    "                         result and end\n"
+    "  effect=LIST[,wait=N,slot=N,gap=N,from=party|enemy,quit=1]\n"
+    "                         in a battle, play effects one after another through the game's own effect\n"
+    "                         calls, with one log line each (channel x3.effect_probe). LIST is\n"
+    "                         CATEGORY.EVENT, CATEGORY or A-B joined by +\n"
+    "  end=1[,stall=N,settle=N]\n"
+    "                         with --report, end the program when the place's event ends and say how\n"
+    "                         in the report's end section\n";
 
 /* The controls the game reads through xglPadRead: the console pad's sixteen buttons (by their
  * bit in the logical pad, which xgl_pad.c turns into the game's button word) and the two sticks,
@@ -182,6 +217,5 @@ const ZGameModule x3_game_module = {
     x3_autosave_write,
     &x3_game_modding,
     &x3_save_transfer,
-    /* The picture additions that need the game's own calls are named here as its draws make them. */
-    0,
+    ZGAME_PICTURE_REFLECTIONS,
 };

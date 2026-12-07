@@ -52,6 +52,8 @@ typedef struct XcPayloadLinks {
 void x3_xcBlockClear(void *clearedBlock);
 /* The name of the key in its table, without folder and suffix, or 0. */
 char *x3_xcKeyRecordName(int requestId);
+/* PORT: the number of entries in the table matching the id bits of tableKey (valid indices are 1..count-1), or 0. */
+s32 x3_xcKeyTableEntryCount(u32 tableKey);
 /* The key of a name in one table (or in all for 0), or 0. */
 int x3_xcKeyFindByName(const char *name, unsigned int key);
 /* The suffix of the key's table, or 0. */

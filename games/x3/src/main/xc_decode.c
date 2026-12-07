@@ -143,6 +143,19 @@ char *x3_xcKeyRecordName(int key) {
     return 0;
 }
 
+/* PORT: returns the entry count of the key table whose id matches the id bits of tableKey, or 0 when unmatched. */
+s32 x3_xcKeyTableEntryCount(u32 tableKey) {
+    u32 recordId = tableKey & XC_KEY_ID_MASK;
+    u32 i;
+
+    for (i = 0; i < XC_KEY_RECORD_COUNT; i++) {
+        if (x3_gXcKeyRecords[i].key == recordId) {
+            return x3_gXcKeyRecords[i].tableEntries;
+        }
+    }
+    return 0;
+}
+
 static char sXcNameBuffer[64];
 
 /* Copies the first string of the key record's table into sXcNameBuffer and appends the packed text when the record flag

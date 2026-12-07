@@ -398,6 +398,11 @@ void x3_gameLoadMapStep(GameRoutineFrame *frame) {
 }
 
 
+/* PORT: the debug overlay's field gate and map swap (port/x3_debug_actions.c). Weak: a program without the debug
+ * files has neither. */
+__attribute__((weak)) int x3_debug_gate(void);
+__attribute__((weak)) int x3_debug_map_swap(int key);
+
 /* Waits for the load, sets loop flag 0x20000000 from the scene transition and commits the state block. Before the
  * commit, the committed list is the place being left and the pending list the place being entered. */
 void x3_gameWaitSceneLoad(GameRoutineFrame *frame) {
@@ -438,6 +443,10 @@ void x3_gameWaitSceneLoad(GameRoutineFrame *frame) {
         gGameLoopRuntime.musicKey = 0;
     }
     x3_stateBlockCommit();
+    /* PORT: the map that the debug overlay's x3.map asked for, in place of the one the place's list names. */
+    if (x3_debug_map_swap) {
+        sceneRecord->mapKey = x3_debug_map_swap(sceneRecord->mapKey);
+    }
     x3_gameRoutineReplace(x3_gameSetupSceneMemory, 1);
 }
 
@@ -831,6 +840,11 @@ void x3_gameMainPlayStep(GameRoutineFrame *frame) {
     if (gGameLoopRuntime.loopFlags & 0x10000) {
         gGameLoopRuntime.loopFlags |= LOOP_FLAG_BUSY;
         x3_gameRoutineStackPush(x3_gameRequestScriptedBattle, 0);
+        return;
+    }
+    /* PORT: the field gate of the debug overlay (x3_debug_actions.h): the debug option's pad chords and the tester's
+     * requests. A request that changes the field's course (a travel, a battle, a screen) ends the step here. */
+    if (x3_debug_gate && x3_debug_gate()) {
         return;
     }
     if (gGameLoopRuntime.loopFlags & 1) {
