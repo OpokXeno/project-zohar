@@ -179,6 +179,7 @@ enum {
     kLightPointColor = 44,
     kLightPointCount = 56,
     kLightProgram = 57, /* ZR_LIGHT_PROGRAM_ */
+    kLightFlags = 58,   /* ZrLightParams.flags (ZR_LIGHT_ bits) */
     /* The program of six lights and the split ambient (ZR_LIGHT_PROGRAM_SIX_SPLIT): the lights 3 to
      * 5 (3 directions, then 3 colors, of 4 words), the lower ambient and the split axis. */
     kLightDirectionMore = 60,
@@ -197,6 +198,9 @@ enum {
     kMatReflectionColor = 19,
     /* The light record of the run's material (ZrDrawItem.material_lights), or kNone for the item's. */
     kMatLight = 20,
+    /* Added to the offset of the screen depth: the map program's move of a material toward the
+     * camera (StageInput.depth_offset). */
+    kMatDepthOffset = 21,
     kMatMultiply = 24, /* the run's multiply color (ZrDrawItem.material_multiply or multiply_color) */
     /* The routine of the material in the six-light program (ZR_MATERIAL_PROGRAM_, ZrMaterialProgram):
      * the program, 1 when the strip highlight takes the vertex's fade factor, and the second strip's

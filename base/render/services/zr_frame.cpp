@@ -149,6 +149,7 @@ const BlendMap kBlend[ZR_BLEND_COUNT] = {
     {1, ZR_SEL_CS, ZR_SEL_CD, ZR_SEL_AD, ZR_SEL_CD, ZR_PREMULTIPLY_NONE},       /* by destination alpha */
     {1, ZR_SEL_CS, ZR_SEL_ZERO, ZR_SEL_AD, ZR_SEL_CD, ZR_PREMULTIPLY_NONE},     /* add by destination alpha */
     {1, ZR_SEL_ZERO, ZR_SEL_CS, ZR_SEL_AD, ZR_SEL_CD, ZR_PREMULTIPLY_NONE},     /* subtract by destination alpha */
+    {1, ZR_SEL_CS, ZR_SEL_ZERO, ZR_SEL_AS, ZR_SEL_ZERO, ZR_PREMULTIPLY_NONE},   /* source by alpha */
 };
 
 int log_channel() {

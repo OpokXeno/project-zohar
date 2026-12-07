@@ -65,6 +65,7 @@ const LIGHT_FRONT: u32 = 8u;
 const LIGHT_SHADOW: u32 = 16u;
 const LIGHT_SHADOW_SHARE: u32 = 32u;
 const LIGHT_SIX_SPLIT: u32 = 64u;
+const LIGHT_FIELD: u32 = 128u;
 // The weights of the filter's rows and columns of samples, at -1.5, -0.5, 0.5 and 1.5 spacings from
 // the point: a Gaussian of a deviation of one spacing.
 const SHADOW_WEIGHTS = array<f32, 4>(0.368, 1.0, 1.0, 0.368);
@@ -220,6 +221,11 @@ fn key_share(i: u32, n: vec3f) -> vec3f {
         m = vec3f(1.0);
         all = upper + sum + (1.0 - h) * lighting[i].ambient_lower.rgb;
     }
+    // The field program (LIGHT_FIELD): the three lights and the ambient, without M.
+    if ((lighting[i].modes.y & LIGHT_FIELD) != 0u) {
+        m = vec3f(1.0);
+        all = sum + lighting[i].ambient.rgb;
+    }
     let key = w[min(lighting[i].shadow.y, 2u)] * lighting[i].color[min(lighting[i].shadow.y, 2u)].rgb * m;
     return select(vec3f(0.0), clamp(key / max(all, vec3f(1e-6)), vec3f(0.0), vec3f(1.0)), all > vec3f(0.0));
 }
@@ -263,6 +269,10 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
         }
         diffuse = upper + lower;
     }
+    // The field program: D = W + A without M, no point lights (the record has none).
+    if ((flags & LIGHT_FIELD) != 0u) {
+        diffuse = sum + lighting[i].ambient.rgb;
+    }
     if (program == LIGHT_PROGRAM_LIGHT) {
         return points + diffuse * c;
     }
@@ -287,7 +297,7 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
     let shine = (power.x * lighting[i].color[0].rgb + power.y * lighting[i].color[1].rgb) +
                 power.z * lighting[i].color[2].rgb;
     let s = lighting[i].specular.rgb;
-    if ((flags & LIGHT_SIX_SPLIT) != 0u && program == LIGHT_PROGRAM_HIGHLIGHT) {
+    if ((flags & (LIGHT_SIX_SPLIT | LIGHT_FIELD)) != 0u && program == LIGHT_PROGRAM_HIGHLIGHT) {
         // The highlight routine of the six-light program: ((H (c S)) + P) + min(L c + U c, 255).
         return (shine * (c * s) + points) + min(diffuse * c, vec3f(255.0));
     }

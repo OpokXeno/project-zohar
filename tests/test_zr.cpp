@@ -163,6 +163,22 @@ int main(int argc, char **argv) {
         }
     }
 
+    /* ---- The source scaled by its alpha, with nothing of the destination ---- */
+    {
+        for (int as : {96, 200}) {
+            ZrFrame *f = zr_frame_begin(ctx);
+            zr_clear(f, 1, 1, rgba(64, 128, 191, 0));
+            zr_state_default(&state);
+            state.blend = ZR_BLEND_SOURCE_BY_ALPHA;
+            zr_2d_set_state(f, &state);
+            sprite(f, 0, 0, 64, 64, 0, rgba(200, 100, 40, as));
+            zr_frame_submit(f);
+            read();
+            const double an = as / 128.0;
+            ZTEST_CHECK(near(32, 32, clamp255(200 * an), clamp255(100 * an), clamp255(40 * an), as > 128 ? 3 : 2));
+        }
+    }
+
     /* ---- Alpha test fail actions ---- */
     {
         ZrFrame *f = zr_frame_begin(ctx);

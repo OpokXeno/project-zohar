@@ -253,7 +253,8 @@ typedef struct ZrLightParams {
     /* Point lights of the families ADD and ADD_ENV: positions in the part's space. Each adds
      * its color times max(0, normal . offset) / |offset|^2 to the vertex color, where offset
      * runs from the vertex to the light, so the colors are on the scale of vertex colors
-     * (128 is full intensity) at distance 1. */
+     * (128 is full intensity) at distance 1. With ZR_LIGHT_POINTS_BY_DISTANCE the weight is
+     * 1 / |offset|^2 alone. */
     int point_count;
     float point_position[3][4], point_color[3][4];
     /* The light program (ZR_LIGHT_PROGRAM_). The second one, that of the model programs with six
@@ -266,11 +267,47 @@ typedef struct ZrLightParams {
     float direction_more[3][4], color_more[3][4]; /* the lights 3 to 5, in the part's own space */
     float ambient_lower[4];
     float split_axis[4]; /* in the part's own space, length 1 */
+    uint32_t flags;      /* ZR_LIGHT_ bits below */
 } ZrLightParams;
-/* The light programs. Both run in either vertex stage, and both are lit per pixel in the lighting
- * mode ZR_LIGHTING_PIXEL: the second one from the item's own lights (the run's, with
- * material_lights) brought into the world, so that it needs no light set of the scene. */
-enum { ZR_LIGHT_PROGRAM_THREE = 0, ZR_LIGHT_PROGRAM_SIX_SPLIT = 1 };
+/* The light programs. All run in either vertex stage, and all are lit per pixel in the lighting
+ * mode ZR_LIGHTING_PIXEL: the second and the third from the item's own lights (the run's, with
+ * material_lights) brought into the world, so that they need no light set of the scene.
+ *
+ * The third one, ZR_LIGHT_PROGRAM_FIELD, is the console's program of the field models (draw mode 3
+ * of Episode II and Episode III, and the reflection kinds 8 and 11 of Episode III's mode 4). It
+ * takes the lights 0 to 2 and the ambient A, no point lights and no material color, and chooses
+ * its routine per material (ZrDrawItem.material_programs) as the second one does. Per vertex, with
+ * c the vertex color, wk = max(0, n . Lk), Ck the light colors and
+ *   D = ((C0 w0 + C1 w1) + C2 w2) + A,
+ * m the camera direction mirrored about the normal, qk = max(0, m . Lk) squared the material's
+ * number of times, S the routine's specular factor and
+ *   H = ((C0 (c S)) q0 + (C1 (c S)) q1) + (C2 (c S)) q2,
+ * the routines are, every lane held to 255 and cut:
+ *   LIGHT            (((C0 c) w0 + (C1 c) w1) + (C2 c) w2) + A c
+ *   HIGHLIGHT        H + min(D c, 255)
+ *   HIGHLIGHT_STRIP  first strip D c. Second strip H with the first strip's alpha and the
+ *                    coordinates of the second layer (as in the second program, without the fade
+ *                    factor: fade_specular takes no part)
+ *   ENVIRONMENT      first strip D c. Second strip the vertex color c with the unheld alpha below,
+ *                    and the coordinates of the mirrored direction through the world matrix (as in
+ *                    the second program)
+ *   EMBOSS           the routine of the second program, from the lights 3 to 5, the lower ambient
+ *                    and the split axis the record also carries
+ * The alpha is c.w times the material alpha, held to 255 (not 128). The fade of the alpha by a
+ * plane (ZrDrawItem.alpha_fade) comes after that product, in the console's order:
+ *   (alpha (1 / l)) clamp(((a x + b y) + k z) + d - s, 0, l)
+ * with k = c of the plane, except in the LIGHT routine, whose console loop reads the length l
+ * there (a defect of the console's program, kept unless ZR_LIGHT_FIX_FADE_PLANE is set). */
+enum { ZR_LIGHT_PROGRAM_THREE = 0, ZR_LIGHT_PROGRAM_SIX_SPLIT = 1, ZR_LIGHT_PROGRAM_FIELD = 2 };
+/* ZrLightParams.flags. */
+enum {
+    /* ZR_LIGHT_PROGRAM_FIELD: the LIGHT routine's fade by a plane takes the plane's c for z, not the
+     * length the console's loop read there. */
+    ZR_LIGHT_FIX_FADE_PLANE = 1u << 0,
+    /* The point lights weigh 1 / |offset|^2 alone, without max(0, normal . offset): the map program
+     * of Episode III. Such point lights need no normal, so a block without normals has them too. */
+    ZR_LIGHT_POINTS_BY_DISTANCE = 1u << 1
+};
 
 /* The routines of the program of six lights and the split ambient, chosen per material
  * (ZrDrawItem.material_programs). Terms as in ZR_LIGHT_PROGRAM_SIX_SPLIT, per vertex: c the vertex
@@ -542,16 +579,18 @@ typedef struct ZrDrawItem {
      * and the scissor and the fog color as for state). Null: every run takes state. The vertices
      * carry fog values when state has fog on. Read during zr_scene_draw only. */
     const ZrState *material_states;
-    /* For an item whose lights use ZR_LIGHT_PROGRAM_SIX_SPLIT: the lights of the runs of each
-     * material in place of lights, by the same index, or null (an entry null: lights). The camera
-     * position stays that of lights. */
+    /* For an item whose lights use ZR_LIGHT_PROGRAM_SIX_SPLIT or ZR_LIGHT_PROGRAM_FIELD: the lights
+     * of the runs of each material in place of lights, by the same index, or null (an entry null:
+     * lights). An entry may name the other of these two programs: the run is then drawn by it (the
+     * reflection kinds of Episode III's mode 4 take the field program inside an item of the second
+     * program). The camera position stays that of lights. */
     const ZrLightParams *const *material_lights;
     uint32_t material_count; /* entries of material_states, material_lights, material_multiply, material_programs and material_scroll */
     /* The multiply color of the runs of each material in place of multiply_color, 4 floats per
      * material by the twin's material index, or null. */
     const float *material_multiply;
-    /* For an item whose lights use ZR_LIGHT_PROGRAM_SIX_SPLIT and whose variant is ZR_VARIANT_LIGHT,
-     * and for an item of the variant ZR_VARIANT_VERTEX_COLOR: the routine of the runs of each
+    /* For an item whose lights use ZR_LIGHT_PROGRAM_SIX_SPLIT or ZR_LIGHT_PROGRAM_FIELD and whose
+     * variant is ZR_VARIANT_LIGHT, and for an item of the variant ZR_VARIANT_VERTEX_COLOR: the routine of the runs of each
      * material (ZrMaterialProgram), by the same index, or null for the item's routine everywhere. */
     const ZrMaterialProgram *material_programs;
     /* The scroll of the texture coordinates of the runs of each material, 4 floats per material by

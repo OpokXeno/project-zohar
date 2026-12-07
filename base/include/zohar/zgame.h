@@ -28,6 +28,10 @@ typedef struct ZGameDiscSpec {
      * (1 for the first disc of the list), and the game selects the disc in play with
      * zfs_set_disc. Null when the main pack holds everything. */
     const char *pack;
+    /* For such a disc whose own files get twins: the file name of the render pack built from the
+     * disc's pack, beside it. The program mounts it with the disc's pack and counts the disc as there
+     * only when both are mounted. Null when the main render pack holds every twin. */
+    const char *render_pack;
 } ZGameDiscSpec;
 
 /* ---- Conversion ----

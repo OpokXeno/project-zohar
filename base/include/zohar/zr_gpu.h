@@ -347,7 +347,11 @@ enum {
      * vk = max(0, n . direction_more k), Kk = color_more k, and the light program is (U c + P) + V c.
      * D is U + V for the other programs. M takes no part in the light. The highlight program is the
      * routine of ZR_MATERIAL_PROGRAM_HIGHLIGHT: ((H (c S)) + P) + min(D c, 255). */
-    ZR_GPU_LIGHT_SIX_SPLIT = 1 << 6
+    ZR_GPU_LIGHT_SIX_SPLIT = 1 << 6,
+    /* The field program (ZR_LIGHT_PROGRAM_FIELD of zr_scene.h) in place of D: D = W + A with
+     * W = (w0 C0 + w1 C1) + w2 C2, no point lights, and M takes no part in the light. The light
+     * program is D c, the highlight program H (c S) + min(D c, 255). */
+    ZR_GPU_LIGHT_FIELD = 1 << 7
 };
 typedef struct ZrGpuLighting {
     float direction[3][4]; /* unit vectors from a surface toward each directional light */

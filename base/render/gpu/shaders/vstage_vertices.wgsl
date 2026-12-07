@@ -152,12 +152,17 @@ const L_CAMERA: u32 = 28u;
 const L_POINT_POSITION: u32 = 32u;
 const L_POINT_COLOR: u32 = 44u;
 const L_POINT_COUNT: u32 = 56u;
-const L_PROGRAM: u32 = 57u; // 1: six lights and the split ambient
+const L_PROGRAM: u32 = 57u; // 1: six lights and the split ambient, 2: the field program
+const L_FLAGS: u32 = 58u; // ZrLightParams.flags
 const L_DIRECTION_MORE: u32 = 60u;
 const L_COLOR_MORE: u32 = 72u;
 const L_AMBIENT_LOWER: u32 = 84u;
 const L_SPLIT_AXIS: u32 = 88u;
 const LIGHT_PROGRAM_SIX_SPLIT: u32 = 1u;
+const LIGHT_PROGRAM_FIELD: u32 = 2u;
+// ZrLightParams.flags: ZR_LIGHT_FIX_FADE_PLANE and ZR_LIGHT_POINTS_BY_DISTANCE.
+const LIGHT_FIX_FADE_PLANE: u32 = 1u;
+const LIGHT_POINTS_BY_DISTANCE: u32 = 2u;
 // A material record.
 const MAT_WORDS: u32 = 42u;
 const M_COLOR: u32 = 0u;
@@ -168,6 +173,7 @@ const M_SPECULAR_COLOR: u32 = 12u;
 const M_REFLECTION_MAP: u32 = 15u;
 const M_REFLECTION_COLOR: u32 = 19u;
 const M_LIGHT: u32 = 20u; // the run's own light record, or NONE for the item's
+const M_DEPTH_OFFSET: u32 = 21u; // added to the offset of the screen depth (the map program's move)
 const M_MULTIPLY: u32 = 24u; // the run's multiply color
 const M_SIX_PROGRAM: u32 = 28u; // the routine of the six-light program, 0 for the item's program
 const M_FADE_SPECULAR: u32 = 29u; // 1: the strip highlight takes the vertex's fade factor
@@ -225,6 +231,8 @@ const F128: u32 = 0x43000000u;
 // stage_positions's kClipGuard (256).
 const CLIP_GUARD: u32 = 0x43800000u;
 const F255: u32 = 0x437f0000u;
+// The largest float, which the console's division by 0 gives.
+const LARGEST: u32 = 0x7f7fffffu;
 const NORMAL_TABLE_SIZE: u32 = 114u;
 // A ZrGpuSurface: the motion, the position in the world, the normal as four 16-bit fractions, the
 // color before light as four bytes, the identity.
@@ -354,17 +362,23 @@ fn skin(s: Skin, value: vec3<u32>, translate: bool) -> vec3<u32> {
 }
 
 // P of vertex_program: the point lights of the light record L for the normal n at the position p.
+// LIGHT_POINTS_BY_DISTANCE: 1 / |o|^2 alone, the normal not read.
 fn point_sum(L: u32, n: vec3<u32>, p: vec3<u32>) -> vec3<u32> {
     var weight = vec3<u32>(ZERO, ZERO, ZERO);
     let count = bitcast<i32>(P[L + L_POINT_COUNT]);
+    let by_distance = (P[L + L_FLAGS] & LIGHT_POINTS_BY_DISTANCE) != 0u;
     for (var k = 0u; k < 3u; k = k + 1u) {
         if (i32(k) >= count) {
             break;
         }
         let o = sub3(load3(L + L_POINT_POSITION + k * 4u), p);
         let square = dot3(o, o);
-        let d = positive(dot3(o, n));
-        weight[k] = select(ZERO, x_mul(d, x_div(ONE, square)), x_gt(square, ZERO));
+        if (by_distance) {
+            weight[k] = select(LARGEST, x_div(ONE, square), x_gt(square, ZERO));
+        } else {
+            let d = positive(dot3(o, n));
+            weight[k] = select(ZERO, x_mul(d, x_div(ONE, square)), x_gt(square, ZERO));
+        }
     }
     var out: vec3<u32>;
     let E = L + L_POINT_COLOR;
@@ -631,6 +645,10 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     for (var r = 0u; r < 3u; r = r + 1u) {
         screen[r] = x_add(x_mul(x_mul(clip[r], q), P[view + r]), P[view + 3u + r]);
     }
+    // The map program's move toward the camera: the offset plus 4 first, as the console sums them.
+    if (P[M + M_DEPTH_OFFSET] != ZERO) {
+        screen.z = x_add(x_mul(x_mul(clip.z, q), P[view + 2u]), x_add(P[view + 5u], P[M + M_DEPTH_OFFSET]));
+    }
     let sz = screen.z;
     let lo = 0xc9742400u; // -1.0e6
     let hi = 0x49742400u; // 1.0e6
@@ -755,11 +773,16 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
         }
         let lit = (flags & FLAG_LIT) != 0u;
         let six_split = P[L + L_PROGRAM] == LIGHT_PROGRAM_SIX_SPLIT;
+        // The field program: its routines, and its emboss routine, which is the second program's
+        // (split: the lights 3 to 5 and the split ambient).
+        let field_lit = lit && P[L + L_PROGRAM] == LIGHT_PROGRAM_FIELD;
         let six_program = P[M + M_SIX_PROGRAM];
-        emboss = six_program == SIX_EMBOSS && has_normals && (!lit || six_split);
+        emboss = six_program == SIX_EMBOSS && has_normals && (!lit || six_split || field_lit);
+        let field_routines = field_lit && !emboss;
+        let split = six_split || (field_lit && emboss);
         // alpha_fade: the alpha by the distance from the plane past the start, held to 0 to the length,
-        // and the fade factor beside it.
-        if ((flags & FLAG_ALPHA_FADE) != 0u && !emboss) {
+        // and the fade factor beside it. The field program fades in its own order, below.
+        if ((flags & FLAG_ALPHA_FADE) != 0u && !emboss && !field_routines) {
             let FX = X + X_FADE;
             var d = x_sub(x_add(dot3(load3(FX), p.xyz), P[FX + 3u]), P[FX + 4u]);
             c.w = x_mul(c.w, P[FX + 6u]);
@@ -770,8 +793,12 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
         }
         // The programs and routines that use the direction mirrored at the normal (m), and the
         // distance from the camera, which distance_fade and m share.
-        if (lit && six_split && has_normals && six_program >= 1u && six_program <= 3u) {
+        if (lit && (six_split || field_lit) && has_normals && six_program >= 1u && six_program <= 3u) {
             program = PROGRAM_SIX_HIGHLIGHT + six_program - 1u;
+        }
+        // The field program has no routines by the variant: they are its LIGHT routine.
+        if (field_routines && program < PROGRAM_SIX_HIGHLIGHT) {
+            program = PROGRAM_LIGHT;
         }
         if (lit && emboss) {
             program = PROGRAM_SIX_EMBOSS;
@@ -837,7 +864,8 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             }
         }
         var points = vec3<u32>(ZERO, ZERO, ZERO);
-        if ((flags & FLAG_POINT_LIGHTS) != 0u && (has_normals || has_table)) {
+        if ((flags & FLAG_POINT_LIGHTS) != 0u &&
+            (has_normals || has_table || (P[L + L_FLAGS] & LIGHT_POINTS_BY_DISTANCE) != 0u)) {
             let point_normal = select(table_normal, select(n, raw_normal, (flags & FLAG_RAW_POINT_NORMALS) != 0u), has_normals);
             points = point_sum(L, point_normal, p.xyz);
         }
@@ -901,7 +929,7 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             var weight = vec3<u32>(ZERO, ZERO, ZERO);
             var more = vec3<u32>(ZERO, ZERO, ZERO);
             if (has_normals) {
-                for (var k = 0u; k < select(3u, 6u, six_split); k = k + 1u) {
+                for (var k = 0u; k < select(3u, 6u, split); k = k + 1u) {
                     let direction = L + select(L_DIRECTION + k * 4u, L_DIRECTION_MORE + (k - 3u) * 4u, k >= 3u);
                     let w = positive(dot3(n, load3(direction)));
                     if (k < 3u) {
@@ -919,7 +947,7 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             // 5 with the upper ambient times h, and the lights 0 to 2 with the lower ambient times
             // 1 - h.
             var h = HALF;
-            if (six_split && has_normals) {
+            if (split && has_normals) {
                 h = x_mul(x_add(dot3(n, load3(L + L_SPLIT_AXIS)), ONE), HALF);
             }
             let low = x_add(x_mul(h, 0xbf800000u), ONE);
@@ -928,18 +956,18 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
                 // upper ambient.
                 var lower_sum = ZERO;
                 var upper_sum = ZERO;
-                for (var half = 0u; half < select(1u, 2u, six_split); half = half + 1u) {
+                for (var half = 0u; half < select(1u, 2u, split); half = half + 1u) {
                     let upper = half == 1u;
                     let sum = weighted(select(weight, more, upper), select(C, L + L_COLOR_MORE, upper), k);
                     let ambient = x_mul(select(low, h, upper), P[select(L + L_AMBIENT_LOWER, L + L_AMBIENT, upper) + k]);
-                    let value = select(sum, x_add(sum, ambient), six_split);
+                    let value = select(sum, x_add(sum, ambient), split);
                     if (upper) {
                         upper_sum = value;
                     } else {
                         lower_sum = value;
                     }
                 }
-                if (six_split) {
+                if (split) {
                     split_upper[k] = upper_sum;
                     split_lower[k] = lower_sum;
                     diffuse[k] = x_add(split_upper[k], split_lower[k]);
@@ -952,9 +980,9 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             // The color of each lane by the program. The products the programs share are computed
             // once for every program, so that the card's compilers keep one copy of each.
             var shine: vec3<u32>;
+            var power = vec3<u32>(ZERO, ZERO, ZERO);
             if (program != PROGRAM_LIGHT) {
                 // m, d and H: mirrored, computed above.
-                var power: vec3<u32>;
                 let squarings = P[M + M_SQUARINGS];
                 for (var k = 0u; k < 3u; k = k + 1u) {
                     in_lights[k] = dot3(mirrored, load3(L + L_DIRECTION + k * 4u));
@@ -991,7 +1019,30 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
                 var value = x_add(points[k], lit_color);
                 var six_lane = ZERO;
                 var highlight_lane = ZERO;
-                if (program == PROGRAM_LIGHT && six_split) {
+                if (field_routines) {
+                    // The field program in the console's order (ZR_LIGHT_PROGRAM_FIELD of zr_scene.h).
+                    if (program == PROGRAM_LIGHT) {
+                        // (((C0 c) w0 + (C1 c) w1) + (C2 c) w2) + A c.
+                        var acc = ZERO;
+                        for (var e = 0u; e < 3u; e = e + 1u) {
+                            let prod = x_mul(weight[e], x_mul(P[C + 4u * e + k], c[k]));
+                            acc = select(x_add(acc, prod), prod, e == 0u);
+                        }
+                        value = x_add(acc, x_mul(P[L + L_AMBIENT + k], c[k]));
+                    } else {
+                        // min(D c, 255) with D = ((C0 w0 + C1 w1) + C2 w2) + A, and
+                        // H = ((C0 (c S)) q0 + (C1 (c S)) q1) + (C2 (c S)) q2.
+                        let held = x_lane_min(x_mul(x_add(weighted(weight, C, k), P[L + L_AMBIENT + k]), c[k]), F255);
+                        let cs = x_mul(c[k], P[spec + k]);
+                        var h_sum = ZERO;
+                        for (var e = 0u; e < 3u; e = e + 1u) {
+                            let prod = x_mul(power[e], x_mul(P[C + 4u * e + k], cs));
+                            h_sum = select(x_add(h_sum, prod), prod, e == 0u);
+                        }
+                        value = select(held, x_add(h_sum, held), program == PROGRAM_SIX_HIGHLIGHT);
+                        six_lane = select(h_sum, c[k], program == PROGRAM_SIX_ENVIRONMENT);
+                    }
+                } else if (program == PROGRAM_LIGHT && split) {
                     // That program sums the upper half times c, the point lights and the lower half times c.
                     value = x_add(x_add(upper, points[k]), lower);
                 } else if (program == PROGRAM_LIGHT) {
@@ -1035,10 +1086,22 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
                     highlight = highlight | (x_color_byte(highlight_lane, F255) << (k * 8u));
                 }
             }
-            if (add_rigid && program == PROGRAM_HIGHLIGHT && !front) {
+            if (add_rigid && program == PROGRAM_HIGHLIGHT && !front && !field_routines) {
                 alpha = x_mul(x_lane_min(diffuse_alpha, ONE), c[3]);
             }
-            let alpha_byte = x_color_byte(alpha, alpha_limit);
+            // The field program: the fade by the plane after the material alpha, the LIGHT routine
+            // with the length l for the plane's c (the console's defect) unless LIGHT_FIX_FADE_PLANE.
+            if (field_routines && (flags & FLAG_ALPHA_FADE) != 0u) {
+                let FX = X + X_FADE;
+                let kept_defect = program == PROGRAM_LIGHT && (P[L + L_FLAGS] & LIGHT_FIX_FADE_PLANE) == 0u;
+                let kz = select(P[FX + 2u], P[FX + 5u], kept_defect);
+                var d = x_sub(x_add(dot3(vec3<u32>(P[FX], P[FX + 1u], kz), p.xyz), P[FX + 3u]), P[FX + 4u]);
+                alpha = x_mul(alpha, P[FX + 6u]);
+                d = positive(d);
+                d = select(P[FX + 5u], d, x_lt(d, P[FX + 5u]));
+                alpha = x_mul(alpha, d);
+            }
+            let alpha_byte = x_color_byte(alpha, select(alpha_limit, F255, field_routines));
             rgba = rgba | (alpha_byte << 24u);
             six_second = six_second | (alpha_byte << 24u);
         }
