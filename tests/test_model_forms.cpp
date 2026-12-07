@@ -64,10 +64,15 @@ namespace fs = std::filesystem;
 
 namespace {
 
-using ImportFn = std::function<int(
-    ZfsSystem *, const std::string &, const uint8_t *, size_t, const std::vector<zgc::FormFile> &, bool,
-    std::vector<std::pair<zgc::ModelTwin, zgc::ModelTwin>> &,
-    std::vector<std::pair<std::string, std::vector<uint8_t>>> &, bool &, std::vector<uint8_t> &, std::string &)>;
+struct TwinPair {
+    zgc::ModelTwin first, second;
+    std::vector<uint32_t> block_joint_limit;
+};
+
+using ImportFn = std::function<int(ZfsSystem *, const std::string &, const uint8_t *, size_t,
+                                   const std::vector<zgc::FormFile> &, bool, std::vector<TwinPair> &,
+                                   std::vector<std::pair<std::string, std::vector<uint8_t>>> &, bool &,
+                                   std::vector<uint8_t> &, std::string &)>;
 
 struct Game {
     const char *id;
@@ -78,15 +83,14 @@ struct Game {
 };
 
 int x1_import(ZfsSystem *files, const std::string &path, const uint8_t *data, size_t size,
-              const std::vector<zgc::FormFile> &forms, bool rebuild,
-              std::vector<std::pair<zgc::ModelTwin, zgc::ModelTwin>> &twins,
+              const std::vector<zgc::FormFile> &forms, bool rebuild, std::vector<TwinPair> &twins,
               std::vector<std::pair<std::string, std::vector<uint8_t>>> &entries, bool &replaced,
               std::vector<uint8_t> &bytes, std::string &error) {
     x1::ModelFormsImport out;
     std::vector<x1::ModelFormTwins> list;
     const int r = x1::import_model_forms(files, path, data, size, forms, out, error, rebuild, &list);
     for (auto &t : list)
-        twins.push_back({std::move(t.original), std::move(t.imported)});
+        twins.push_back({std::move(t.original), std::move(t.imported), {}});
     entries = std::move(out.entries);
     replaced = out.replaced;
     bytes = std::move(out.bytes);
@@ -94,15 +98,14 @@ int x1_import(ZfsSystem *files, const std::string &path, const uint8_t *data, si
 }
 
 int x2_import(ZfsSystem *files, const std::string &path, const uint8_t *data, size_t size,
-              const std::vector<zgc::FormFile> &forms, bool rebuild,
-              std::vector<std::pair<zgc::ModelTwin, zgc::ModelTwin>> &twins,
+              const std::vector<zgc::FormFile> &forms, bool rebuild, std::vector<TwinPair> &twins,
               std::vector<std::pair<std::string, std::vector<uint8_t>>> &entries, bool &replaced,
               std::vector<uint8_t> &bytes, std::string &error) {
     x2::ModelFormsImport out;
     std::vector<x2::ModelFormTwins> list;
     const int r = x2::import_model_forms(files, path, data, size, forms, out, error, rebuild, &list);
     for (auto &t : list)
-        twins.push_back({std::move(t.original), std::move(t.imported)});
+        twins.push_back({std::move(t.original), std::move(t.imported), {}});
     entries = std::move(out.entries);
     replaced = out.replaced;
     bytes = std::move(out.bytes);
@@ -232,8 +235,7 @@ zgc::ModelGltfDescription x3_describe(const std::string &path, uint32_t offset, 
 }
 
 int x3_import(ZfsSystem *files, const std::string &path, const uint8_t *data, size_t size,
-              const std::vector<zgc::FormFile> &forms, bool rebuild,
-              std::vector<std::pair<zgc::ModelTwin, zgc::ModelTwin>> &twins,
+              const std::vector<zgc::FormFile> &forms, bool rebuild, std::vector<TwinPair> &twins,
               std::vector<std::pair<std::string, std::vector<uint8_t>>> &entries, bool &replaced,
               std::vector<uint8_t> &bytes, std::string &error) {
     replaced = false;
@@ -286,7 +288,11 @@ int x3_import(ZfsSystem *files, const std::string &path, const uint8_t *data, si
         zgc::ModelGltfImport imported;
         if (!zgc::read_model_gltf(original, d, form.data.data(), form.data.size(), resource, imported, error, rebuild))
             return Z_ERROR_FORMAT;
-        twins.push_back({std::move(original), std::move(imported.twin)});
+        std::vector<uint32_t> joint_limit;
+        joint_limit.reserve(d.block_joints.size());
+        for (const auto &list : d.block_joints)
+            joint_limit.push_back(static_cast<uint32_t>(list.size()));
+        twins.push_back({std::move(original), std::move(imported.twin), std::move(joint_limit)});
     }
     return Z_OK;
 }
@@ -341,7 +347,7 @@ void unit(const float *in, float *out) {
     out[2] = static_cast<float>(z / l);
 }
 
-Corner corner_of(const zgc::ModelTwin &t, const zgc::ModelTwinBlock &b, uint32_t g) {
+Corner corner_of(const zgc::ModelTwin &t, const zgc::ModelTwinBlock &b, uint32_t g, uint32_t joint_limit = 0) {
     Corner c{};
     const uint32_t l = g - b.first_vertex;
     std::memcpy(c.p, &t.positions[g * 4ull], 12);
@@ -366,6 +372,8 @@ Corner corner_of(const zgc::ModelTwin &t, const zgc::ModelTwinBlock &b, uint32_t
                     break;
                 continue;
             }
+            if (joint_limit != 0 && index >= joint_limit)
+                continue;
             const float w = b.joint_mode == 1 ? 1.0f : t.joint_weights[(b.first[6] + l) * 4ull + k];
             if (w > 0.0f)
                 c.joints.push_back({index, w});
@@ -382,7 +390,7 @@ Corner corner_of(const zgc::ModelTwin &t, const zgc::ModelTwinBlock &b, uint32_t
     return c;
 }
 
-std::vector<Triangle> triangles(const zgc::ModelTwin &t, uint32_t block) {
+std::vector<Triangle> triangles(const zgc::ModelTwin &t, uint32_t block, uint32_t joint_limit = 0) {
     const zgc::ModelTwinBlock &b = t.blocks[block];
     std::vector<Triangle> list;
     for (uint32_t r = 0; r < b.run_count; r++) {
@@ -393,9 +401,9 @@ std::vector<Triangle> triangles(const zgc::ModelTwin &t, uint32_t block) {
                 std::swap(a, c);
             Triangle tri;
             tri.material = run.material;
-            tri.corner[0] = corner_of(t, b, a);
-            tri.corner[1] = corner_of(t, b, c);
-            tri.corner[2] = corner_of(t, b, run.first_vertex + i);
+            tri.corner[0] = corner_of(t, b, a, joint_limit);
+            tri.corner[1] = corner_of(t, b, c, joint_limit);
+            tri.corner[2] = corner_of(t, b, run.first_vertex + i, joint_limit);
             /* The corner with the smallest position first, the winding kept. */
             int first = 0;
             for (int k = 1; k < 3; k++)
@@ -508,7 +516,7 @@ void round_trips(const Game &g) {
         for (const zgc::FormFile &f : forms)
             if (f.name.rfind("model", 0) == 0)
                 gltf_bytes += f.data.size();
-        std::vector<std::pair<zgc::ModelTwin, zgc::ModelTwin>> twins;
+        std::vector<TwinPair> twins;
         std::vector<std::pair<std::string, std::vector<uint8_t>>> entries;
         bool replaced = false;
         std::vector<uint8_t> bytes;
@@ -547,7 +555,8 @@ void round_trips(const Game &g) {
                 blocks++;
                 if (original.blocks[b].arrays & zgc::kModelTwinMorph)
                     continue; /* kept: shape targets are not built */
-                const std::vector<Triangle> x = triangles(original, b), y = triangles(built, b);
+                const uint32_t jl = b < pair.block_joint_limit.size() ? pair.block_joint_limit[b] : 0;
+                const std::vector<Triangle> x = triangles(original, b, jl), y = triangles(built, b, jl);
                 triangles_total += x.size();
                 if (!same_triangles(x, y)) {
                     same = false;
@@ -754,7 +763,7 @@ void edited_model(const Game &g, const std::string &path, int only_block, const 
         2);
     const int block = edit_gltf(forms, "model.gltf", "model.bin", only_block);
     ZTEST_CHECK(block >= 0);
-    std::vector<std::pair<zgc::ModelTwin, zgc::ModelTwin>> twins;
+    std::vector<TwinPair> twins;
     std::vector<std::pair<std::string, std::vector<uint8_t>>> entries;
     bool replaced = false;
     std::vector<uint8_t> bytes;
