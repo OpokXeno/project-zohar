@@ -6,6 +6,7 @@
 #include "main/xglDebugFile.h"
 #include "main/xgl_font_codes.h"
 #include "x3_font.h"
+#include "x3_frame.h"
 #include "x3_symbols.h"
 #include "x3_ui2d.h"
 #include "zohar/zlog.h"
@@ -420,6 +421,15 @@ static int fontQueueRoom(int size) {
     return 0;
 }
 
+/* PORT: the anchor of the interface element that queued each text (x3_frame_anchor), kept by the place of the text's
+ * first byte in the queue, so that the flush draws each text where the element that printed it lies in a wider
+ * picture. Every function that appends to the queue notes it, and the flush reads the one at a text's start. */
+static unsigned char fontQueueAnchor[sizeof(xglFontState.queue)];
+
+static void fontQueueAnchorNote(void) {
+    fontQueueAnchor[xglFontState.queue_cursor - xglFontState.queue] = (unsigned char)x3_frame_anchor();
+}
+
 /* Appends a 9-byte FONT_OP_POSITION command (x, y and depth) to the queue. */
 void x3_xglFontAppendPosition(int x, int y, int depth) {
     struct FontPositionCommand *command = (struct FontPositionCommand *)xglFontState.queue_cursor;
@@ -427,6 +437,7 @@ void x3_xglFontAppendPosition(int x, int y, int depth) {
     if (!fontQueueRoom(sizeof(*command))) {
         return;
     }
+    fontQueueAnchorNote();
 
     command->opcode = FONT_OP_POSITION;
     command->presentFlags = FONT_POS_SET_X | FONT_POS_SET_Y | FONT_POS_SET_DEPTH;
@@ -536,6 +547,7 @@ void x3_xglFontPrintSub(const FontPrintArgument *arguments) {
     unsigned char currentByte = *text;
     unsigned char *queued = xglFontState.queue_cursor;
 
+    fontQueueAnchorNote();
     argumentWords++;
     for (;;) {
         unsigned int character;
@@ -665,6 +677,7 @@ void x3_xglFontPrintSub(const FontPrintArgument *arguments) {
 void x3_xglFontPrintDirectCore(const char *text) {
     unsigned char *queued = xglFontState.queue_cursor;
 
+    fontQueueAnchorNote();
     while (*text != 0) {
         unsigned char character = *text;
 
@@ -776,6 +789,7 @@ void x3_xglFontPrintExtFunc(int ot, FontExtFunc function, void *argument) {
     if (!fontQueueRoom(sizeof(*record) - 1)) {
         return;
     }
+    fontQueueAnchorNote();
     call = fontQueuedCallCount++;
     fontQueuedCalls[call].function = function;
     fontQueuedCalls[call].argument = argument;
@@ -2540,8 +2554,10 @@ void x3_xglFontFlush(void) {
     xglFontState.glyph_upload_count = 0;
     text = xglFontState.queue;
     while (*text != 0) {
+        x3_frame_anchor_apply(fontQueueAnchor[text - xglFontState.queue]);
         text = x3_xglFontFlushCore(cursor, text) + 1;
     }
+    x3_frame_anchor_apply(x3_frame_anchor());
     x3_xglFontBufferReset();
 }
 

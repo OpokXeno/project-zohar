@@ -10,6 +10,7 @@
 #include "main/xgl_font.h"
 #include "main/xgl_render.h"
 #include "main/gs_packet_setup.h"
+#include "x3_frame.h"
 int x3_bannerDraw(void);
 void x3_bannerSetPhase(signed char sceneStage);
 void x3_bannerSlideUpdate(void);
@@ -325,7 +326,11 @@ void x3_layoutDrawCounterBox(void);
 void x3_layoutDrawCaptionBox(void);
 
 /* Per-frame dispatch: each sequenceFlags bit runs one subsystem when sequenceEnable is set; the bits are tested in this
- * order. */
+ * order.
+ *
+ * PORT: each layer has its anchor in a wider picture (x3_frame_anchor_set), as in x3_sceneDrawLayers: the turn order,
+ * the energy gauge, the command list, the hit readout and the caption box keep to the left edge, the counter box and
+ * the party panels to the right edge. */
 void x3_sceneDispatchFrame(XglPacket *packet) {
     int savedAlphaScale;
 
@@ -350,17 +355,21 @@ void x3_sceneDispatchFrame(XglPacket *packet) {
         x3_slotSetWordA(3, 0);
     }
     x3_xglFontBindAtlas();
+    x3_frame_anchor_set(ZR_ANCHOR_LEFT);
     if ((x3_gMainGlobals->sequenceFlags & 0x20) != 0 && x3_gMainGlobals->sequenceEnable != 0) {
         x3_sceneDispatchGroupUpdate();
     }
+    x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
     if ((x3_gMainGlobals->sequenceFlags & 8) != 0 && x3_gMainGlobals->sequenceEnable != 0) {
         x3_layoutDrawCounterBox();
     }
+    x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
     if ((x3_gMainGlobals->sequenceFlags & 0x10) != 0 && x3_gMainGlobals->sequenceEnable != 0) {
         x3_effectPoolPlanePass();
     } else {
         x3_reticlesClearActors();
     }
+    x3_frame_anchor_set(ZR_ANCHOR_LEFT);
     if ((x3_gMainGlobals->sequenceFlags & 2) != 0 && x3_gMainGlobals->sequenceEnable != 0) {
         x3_esEnGaugeDraw();
     }
@@ -368,7 +377,9 @@ void x3_sceneDispatchFrame(XglPacket *packet) {
         x3_commandListTickModeBOff();
         x3_commandListTickModeB();
     }
+    x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x3_hudSlotPanelsDraw(1);
+    x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x3_targetPanelDraw(1);
     x3_actionBannerDraw();
     x3_xglFontBindAtlas();
@@ -385,10 +396,14 @@ void x3_sceneDispatchFrame(XglPacket *packet) {
         x3_damageMarkerATexts();
         x3_damageNumbersDraw();
     }
+    x3_frame_anchor_set(ZR_ANCHOR_LEFT);
     x3_hitReadoutDraw();
+    x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x3_unitMarkersDraw();
     if ((x3_gMainGlobals->sequenceFlags & 0x2000) != 0 && x3_gMainGlobals->sequenceEnable != 0) {
+        x3_frame_anchor_set(ZR_ANCHOR_LEFT);
         x3_layoutDrawCaptionBox();
+        x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
     x3_analysisPanelDraw(1);
     x3_battleMessageDraw();

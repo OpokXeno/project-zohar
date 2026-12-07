@@ -227,6 +227,9 @@ void x3_titleVifPacketReopen(FontDrawCursor *cursor, void *argument) {
     (void)argument;
     x3_frame_layer_begin(ZR_LAYER_INTERFACE);
     x3_titleSendBackground(&gTitleState.titlePicture, 0xFFFFFFu);
+    /* PORT: the title is two pictures of the original's width with the models between them. Beside them a wider
+     * picture is black. */
+    x3_picture_black_sides();
     x3_frame_layer_end();
 }
 

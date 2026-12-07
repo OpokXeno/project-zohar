@@ -746,6 +746,10 @@ void x3_xglCameraSetWindow(XglCamera *camera, int left, int top, int right, int 
     if (bottom >= x3_gRenderStateBlock.frame_height) {
         bottom = x3_gRenderStateBlock.frame_height;
     }
+    /* PORT: a window over the whole original picture covers the whole wider picture. */
+    if (left == 0 && right == ZR_GAME_WIDTH && x3_gRenderStateBlock.frame_width > ZR_GAME_WIDTH) {
+        right = x3_gRenderStateBlock.frame_width;
+    }
     screen->window.vector.x = left;
     screen->window.vector.y = top;
     screen->window.vector.z = right;

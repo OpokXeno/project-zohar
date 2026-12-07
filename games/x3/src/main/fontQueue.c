@@ -5,7 +5,10 @@
 #include "main/xgl_font.h"
 #include "main/xgl_font_codes.h"
 #include "main/xgl_render.h"
+#include "x3_frame.h"
 #include "x3_ui2d.h"
+
+#include "zohar/zr.h"
 
 /* The 2D primitives of the menus and windows (boxes, frames, lines, gauges) and the font's colour, depth and scale
  * state. The original wrote each primitive as drawing register records into the shared direct queue. The port sets
@@ -89,6 +92,16 @@ void x3_fontQueueAlphaBlend(int alphaBlendMode) {
 #define FONT_SCREEN_RIGHT 0x8FF8
 #define FONT_SCREEN_BOTTOM 0x8DF8
 
+/* PORT: draws a sprite that covers the original picture over the whole of a wider one, whatever anchor the caller's
+ * element has. */
+static void primWholePicture(const FontPrim *prim) {
+    const int anchor = x3_frame_anchor();
+
+    x3_frame_anchor_set(ZR_ANCHOR_FILL);
+    x3_ui2d_draw(X3_DRAW_SPRITES, 0, prim->vertices, prim->count);
+    x3_frame_anchor_set(anchor);
+}
+
 /* Covers the whole picture with black at depth 0 (no test, depth written, no blend), then turns the depth test off
  * and sets gFontDepthIndex back to 1. */
 void x3_fontQueueSpriteReset(void) {
@@ -101,7 +114,7 @@ void x3_fontQueueSpriteReset(void) {
     prim.count = 0;
     primVertex(&prim, FONT_SCREEN_LEFT, FONT_SCREEN_TOP, 0);
     primVertex(&prim, FONT_SCREEN_RIGHT, FONT_SCREEN_BOTTOM, 0);
-    x3_ui2d_draw(X3_DRAW_SPRITES, 0, prim.vertices, prim.count);
+    primWholePicture(&prim);
     x3_fontQueueDepthTest(0);
     x3_gFontDepthIndex = 1;
 }
@@ -118,7 +131,7 @@ void x3_fontQueueSpriteBlack(void) {
     prim.count = 0;
     primVertex(&prim, FONT_SCREEN_LEFT, FONT_SCREEN_TOP, 0);
     primVertex(&prim, FONT_SCREEN_RIGHT, FONT_SCREEN_BOTTOM, 0);
-    x3_ui2d_draw(X3_DRAW_SPRITES, 0, prim.vertices, prim.count);
+    primWholePicture(&prim);
     x3_fontQueueDepthTest(0);
 }
 

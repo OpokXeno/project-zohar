@@ -4,6 +4,9 @@
 #include "main/fontQueue.h"
 #include "main/helpLine.h"
 #include "main/xglFontDraw.h"
+#include "x3_frame.h"
+
+#include "zohar/zr.h"
 
 /* The pending button glyph, set by fontQueue.c (xglFontQueueButtonGlyph) and drawn, then cleared, by helpLineDraw:
    the request flag, the button kind, the shade (alpha) and the cell position. */
@@ -51,7 +54,10 @@ void x3_helpLineDraw(s32 x, s32 y, const char *text, s32 reveal, s32 withBackgro
     } else {
         reveal = 0;
     }
+    /* PORT: in a wider picture the band and its strip run from edge to edge, and the text with its corner glyph, its
+     * button picture and the scissor of its reveal keep to the left edge. */
     if (withBackground != 0) {
+        x3_frame_anchor_set(ZR_ANCHOR_SPAN);
         x3_fontQueueColorState(0x80141414);
         x3_fontQueueSprite(CELL_GS_X(0), CELL_GS_Y_SNAPPED(y), CELL_GS_X(0x200), CELL_GS_Y(0x1C0));
         colours[0] = 0x80AC5B5A;
@@ -69,6 +75,7 @@ void x3_helpLineDraw(s32 x, s32 y, const char *text, s32 reveal, s32 withBackgro
         rect.right = CELL_GS_X(0x1F3);
         x3_fontQueueRectFourColors(&rect, colours, 0x101);
     }
+    x3_frame_anchor_set(ZR_ANCHOR_LEFT);
     x3_xglFontPrintTitle();
     x3_xglFontPrintScaleEscape(0xF);
     x3_xglFontPrintIndexed(0, 0, x3_gHelpLineTextPrefix);
@@ -103,6 +110,7 @@ void x3_helpLineDraw(s32 x, s32 y, const char *text, s32 reveal, s32 withBackgro
         x3_gPendingGlyphRequest = 0;
     }
     x3_fontQueueFullScissor();
+    x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* Clears the help line state: no help line, draw limit and offsets zero, no pending glyph. */

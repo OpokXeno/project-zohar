@@ -5,6 +5,9 @@
 #include "main/xglFontEscape.h"
 #include "main/fontQueue.h"
 #include "main/xglFontDraw.h"
+#include "x3_frame.h"
+
+#include "zohar/zr.h"
 
 /* One button-guide entry: the button glyph mask and the text drawn beside it. */
 typedef struct KeyGuideEntry {
@@ -169,6 +172,8 @@ void x3_keyGuideDraw(s32 scrollX, s32 y) {
     s32 commonPrefixLength;
     s32 i;
 
+    /* PORT: the guide is laid out from the right, so in a wider picture it keeps to the right edge. */
+    x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x3_xglFontBindAtlas();
     x3_xglFontPrintTitle();
     x3_xglFontPrintScaleEscape(0xC);
@@ -209,6 +214,7 @@ void x3_keyGuideDraw(s32 scrollX, s32 y) {
             rightX -= x3_keyGuideEntryDraw(rightX, y, &gKeyGuidePrevEntries[i], 0x80);
         }
     }
+    x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* Draws the key guide on row y at the scroll offset; while it scrolls, a second copy is drawn one total width

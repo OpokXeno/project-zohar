@@ -13,6 +13,7 @@ s32 x3_battleHudBenchOpen(void);
 #include "main/hudSceneCalls.h"
 #include "main/xgl_render.h"
 #include "main/gs_packet_setup.h"
+#include "x3_frame.h"
 
 s32 x3_databaseReturnFalse(void);
 void x3_databaseNoop(void);
@@ -340,7 +341,12 @@ void x3_pointerRingDraw(void);
 s32 x3_bannerDraw(void);
 void x3_sceneHookRunStep(void);
 
-/* Runs the per-frame scene layers; most are gated by a sceneFlags bit and a non-zero mask. */
+/* Runs the per-frame scene layers; most are gated by a sceneFlags bit and a non-zero mask.
+ *
+ * PORT: each layer has its anchor in a wider picture (x3_frame_anchor_set). The turn order and its wave, the command
+ * list with its help line and the hit readout keep to the left edge. The boost gauge, the party panels with their
+ * boost prompts and break glows and the key guide keep to the right edge. What follows a unit of the scene (the
+ * reticles, the target panel, the markers and the damage numbers) and the banners and messages stay as placed. */
 void x3_sceneDrawLayers(XglPacket *packet) {
     x3_xglFontBindAtlas();
     if ((x3_sceneMaskBits[1] & 0x200) != 0 && x3_sceneMaskBits[0] != 0) {
@@ -364,13 +370,16 @@ void x3_sceneDrawLayers(XglPacket *packet) {
         x3_slotSetWordA(3, 0);
     }
     x3_xglFontBindAtlas();
+    x3_frame_anchor_set(ZR_ANCHOR_LEFT);
     if ((x3_sceneMaskBits[1] & 0x8) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_sceneDispatchGroupUpdate();
         x3_wavePlaneDraw();
     }
+    x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
     if ((x3_sceneMaskBits[1] & 0x20) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_boostGaugeDraw();
     }
+    x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
     if ((x3_sceneMaskBits[1] & 0x40) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_effectPoolPlanePass();
         x3_targetPanelDraw(0);
@@ -380,6 +389,7 @@ void x3_sceneDrawLayers(XglPacket *packet) {
     if ((x3_sceneMaskBits[1] & 0x1) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_commandListTickModeBOff();
     }
+    x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x3_hudSlotPanelsDraw(0);
     if ((x3_sceneMaskBits[1] & 0x2000) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_boostPromptDraw();
@@ -397,11 +407,14 @@ void x3_sceneDrawLayers(XglPacket *packet) {
         x3_breakGlowDraw(3);
     }
     if ((x3_sceneMaskBits[1] & 0x2) != 0 && x3_sceneMaskBits[0] != 0) {
+        x3_frame_anchor_set(ZR_ANCHOR_LEFT);
         x3_commandListModeBDraw();
         x3_hudSheetFrameDraw();
     } else if ((x3_sceneMaskBits[1] & 0x1) != 0 && x3_sceneMaskBits[0] != 0) {
+        x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
         x3_sceneCellUpdateIfEnabled();
     }
+    x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
     if ((x3_sceneMaskBits[1] & 0x4000) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_actionBannerDraw();
     }
@@ -410,7 +423,9 @@ void x3_sceneDrawLayers(XglPacket *packet) {
         x3_damageNumbersDraw();
         x3_damageMarkerBTexts();
     }
+    x3_frame_anchor_set(ZR_ANCHOR_LEFT);
     x3_hitReadoutDraw();
+    x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
     if ((x3_sceneMaskBits[1] & 0x10) != 0 && x3_sceneMaskBits[0] != 0) {
         s32 savedAlpha = x3_xglFontGetAlphaScale();
         x3_xglFontSetAlphaScale((u8)x3_gCellMarker.hudWords[2]);
