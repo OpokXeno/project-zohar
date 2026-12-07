@@ -1,11 +1,11 @@
-#include "x2_txy.h"
+#include "engine/zgc_txy.h"
 
 #include "engine/zgc_font_twin.h"
 
 #include <algorithm>
 #include <cstring>
 
-namespace x2 {
+namespace zgc {
 
 namespace {
 
@@ -201,4 +201,4 @@ void txy_windows(const TxyFile &file, const TxySetSource &source, uint32_t set,
         levels->swap(sorted_levels);
 }
 
-} // namespace x2
+} // namespace zgc

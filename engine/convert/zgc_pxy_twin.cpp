@@ -1,14 +1,13 @@
-#include "x2_model_twin.h"
+#include "engine/zgc_pxy_twin.h"
 
 #include "engine/zgc_font_twin.h"
 
 #include <cstdio>
+#include <algorithm>
 #include <cstring>
 #include <map>
 
-namespace x2 {
-
-using namespace zgc;
+namespace zgc {
 
 void pxy_content_key(const uint8_t *data, size_t length, uint8_t key[16]) {
     /* The header's name, counts and offsets (+0x10 to +0x80) and the mesh data, from its start
@@ -67,6 +66,7 @@ bool fill_material(const PxyMaterial &m, ModelTwinMaterial &out, std::string &er
     out.fade_start = m.fade_start;
     out.fade_range = m.fade_range;
     out.opacity_slot = (m.flags & 0x2000) ? m.opacity_slot : kPxyScrollNone;
+    out.vertex_format = m.vertex_format;
     return true;
 }
 
@@ -219,4 +219,53 @@ bool build_model_twin(const PxyFile &file, const uint8_t *data, ModelTwin &twin,
     return true;
 }
 
-} // namespace x2
+
+uint64_t model_level_requests(const PxyFile &model, std::vector<TextureLevelRequest> &requests) {
+    uint64_t conflicts = 0;
+    for (const PxyMesh &mesh : model.meshes) {
+        for (const PxyMaterial &m : mesh.materials) {
+            if (!(m.flags & kPxyMaterialMipmaps) || !(m.flags & kPxyMaterialTextured) || m.tex0 == 0)
+                continue;
+            ModelTwinTexture texture;
+            TextureWindow base;
+            std::string why;
+            if (!model_twin_texture(texture, m.tex0, m.tex1, m.clamp, kPxyTextureAreaBlock, why) ||
+                !model_texture_window(texture, base))
+                continue;
+            TextureLevelRequest request;
+            request.base = base;
+            const uint32_t levels = std::min<uint32_t>((m.tex1 >> 2) & 7u, kTextureTwinMaxLevels);
+            for (uint32_t level = 1; level <= levels; level++) {
+                const uint64_t registers = level <= 3 ? m.miptbp1 : m.miptbp2;
+                const uint32_t shift = ((level - 1) % 3) * 20;
+                const uint32_t block = static_cast<uint32_t>((registers >> shift) & 0x3FFF);
+                if (block < kPxyTextureAreaBlock)
+                    break;
+                TextureWindow w = base;
+                w.base_block = block - kPxyTextureAreaBlock;
+                w.buffer_width = static_cast<uint32_t>((registers >> (shift + 14)) & 0x3F);
+                w.x = w.y = 0;
+                texture_twin_level_size(base.width, base.height, level, w.width, w.height);
+                request.levels.push_back(w);
+            }
+            if (request.levels.empty())
+                continue;
+            bool known = false;
+            for (const TextureLevelRequest &before : requests) {
+                if (!texture_window_equal(before.base, base))
+                    continue;
+                known = true;
+                bool same = before.levels.size() == request.levels.size();
+                for (size_t n = 0; same && n < request.levels.size(); n++)
+                    same = texture_window_equal(before.levels[n], request.levels[n]);
+                conflicts += same ? 0 : 1;
+                break;
+            }
+            if (!known)
+                requests.push_back(std::move(request));
+        }
+    }
+    return conflicts;
+}
+
+} // namespace zgc

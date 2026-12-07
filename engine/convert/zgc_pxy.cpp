@@ -1,8 +1,10 @@
-#include "x2_pxy.h"
+#include "engine/zgc_pxy.h"
+
+#include <cmath>
 
 #include <cstring>
 
-namespace x2 {
+namespace zgc {
 
 namespace {
 
@@ -52,6 +54,24 @@ struct BatchMemory {
     }
 };
 
+/* ITOF12 of the vector unit: the word as a signed integer with 12 fraction bits. Exact for the
+ * 16-bit values the files hold. */
+float itof12(uint32_t bits) {
+    return static_cast<float>(static_cast<int32_t>(bits)) * (1.0f / 4096.0f);
+}
+
+/* A product as the vector unit gives it: rounded toward zero, and zero below the smallest normal
+ * magnitude (engine/zgs_console_float.h, rules R2 and R7). The double product of two floats is exact. */
+float console_multiply(float a, float b) {
+    const double exact = static_cast<double>(a) * static_cast<double>(b);
+    float result = static_cast<float>(exact);
+    if (std::fabs(static_cast<double>(result)) > std::fabs(exact))
+        result = std::nextafter(result, 0.0f);
+    if (std::fabs(result) < 1.17549435e-38f)
+        result = 0.0f;
+    return result;
+}
+
 uint64_t row_value(const uint32_t row[4]) {
     return row[0] | static_cast<uint64_t>(row[1]) << 32;
 }
@@ -95,6 +115,8 @@ bool PxyFile::read_mesh(const uint8_t *data, size_t size, PxyMesh &mesh, const s
             uint32_t rows = count ? count : 256, address = immediate & 0x3ff;
             if (!open || shift > 2 || (command & 0x10))
                 return fail(name + " has an unpack the reader does not know");
+            /* Bit 14 of the immediate: the 16-bit and 8-bit lanes widen without their sign. */
+            const bool widen_unsigned = (immediate & 0x4000) != 0;
             uint32_t lane_bytes = 4u >> shift;
             size_t bytes = (static_cast<size_t>(rows) * lanes * lane_bytes + 3) & ~static_cast<size_t>(3);
             if (at + bytes > end || address + rows > kBatchQuadwords)
@@ -106,8 +128,17 @@ bool PxyFile::read_mesh(const uint8_t *data, size_t size, PxyMesh &mesh, const s
                     row[l] = 0;
                 for (uint32_t l = 0; l < lanes; l++) {
                     const uint8_t *p = source + (static_cast<size_t>(r) * lanes + l) * lane_bytes;
-                    row[l] = lane_bytes == 4 ? u32_at(p) : lane_bytes == 2 ? (p[0] | p[1] << 8) : p[0];
+                    if (lane_bytes == 4)
+                        row[l] = u32_at(p);
+                    else if (lane_bytes == 2)
+                        row[l] = widen_unsigned ? static_cast<uint32_t>(p[0] | p[1] << 8)
+                                                : static_cast<uint32_t>(static_cast<int32_t>(static_cast<int16_t>(p[0] | p[1] << 8)));
+                    else
+                        row[l] = widen_unsigned ? p[0] : static_cast<uint32_t>(static_cast<int32_t>(static_cast<int8_t>(p[0])));
                 }
+                /* One lane (S-32, S-16, S-8) is written to all four. */
+                if (lanes == 1)
+                    row[1] = row[2] = row[3] = row[0];
                 memory.written[address + r] = static_cast<uint8_t>(lanes);
             }
             if (address + rows > memory.top)
@@ -160,6 +191,7 @@ bool PxyFile::read_mesh(const uint8_t *data, size_t size, PxyMesh &mesh, const s
             }
             const uint32_t(*tail)[4] = memory.words + second + 1;
             m.flags = tail[0][0];
+            m.vertex_format = tail[0][1];
             m.value1 = as_float(tail[0][2]);
             m.opacity = as_float(tail[0][3]);
             for (int i = 0; i < 3; i++)
@@ -225,13 +257,27 @@ bool PxyFile::read_mesh(const uint8_t *data, size_t size, PxyMesh &mesh, const s
             return fail(name + " has a skinned batch without joint references");
         if (skin >= 2 && (weights_at + n > kBatchQuadwords || !memory.written[weights_at]))
             return fail(name + " has a skinned batch without weights");
+        /* The two new forms of Episode III (see zgc_pxy.h). */
+        batch.fixed_point = (mesh.materials[static_cast<size_t>(material)].vertex_format & kPxyVertexFixedPoint) != 0;
+        batch.no_normals = memory.written[n + 1] == 1;
+        const float scale = as_float(head[2]);
         for (uint32_t v = 0; v < n; v++) {
             const uint32_t *position = memory.words[1 + v], *normal = memory.words[n + 1 + v];
+            uint32_t normal_bits[4];
             for (int l = 0; l < 4; l++) {
-                mesh.positions.push_back(as_float(position[l]));
-                mesh.normals.push_back(as_float(normal[l]));
+                if (batch.fixed_point) {
+                    /* ITOF12 of both, then the position's x, y and z times the header's scale. */
+                    float p = itof12(position[l]), q = itof12(normal[l]);
+                    mesh.positions.push_back(l < 3 ? console_multiply(p, scale) : p);
+                    mesh.normals.push_back(q);
+                    std::memcpy(&normal_bits[l], &q, 4);
+                } else {
+                    mesh.positions.push_back(as_float(position[l]));
+                    mesh.normals.push_back(as_float(normal[l]));
+                    normal_bits[l] = normal[l];
+                }
             }
-            mesh.restart.push_back(static_cast<uint8_t>(normal[3] & 1));
+            mesh.restart.push_back(static_cast<uint8_t>(normal_bits[3] & 1));
             const uint32_t *color = memory.words[colors_at + (per_vertex_color ? v : 0)];
             for (int l = 0; l < 4; l++)
                 mesh.colors.push_back(static_cast<uint8_t>(color[l]));
@@ -261,6 +307,8 @@ bool PxyFile::read_mesh(const uint8_t *data, size_t size, PxyMesh &mesh, const s
         mesh.skinned = mesh.skinned || skin != 0;
         mesh.has_face_vectors = mesh.has_face_vectors || batch.face_vectors;
         mesh.has_emboss_vectors = mesh.has_emboss_vectors || batch.emboss_vectors;
+        mesh.fixed_point_batches += batch.fixed_point ? 1 : 0;
+        mesh.no_normal_batches += batch.no_normals ? 1 : 0;
         mesh.vertex_count += n;
         mesh.batches.push_back(batch);
     }
@@ -360,4 +408,4 @@ bool PxyFile::parse(const uint8_t *data, size_t size) {
     return true;
 }
 
-} // namespace x2
+} // namespace zgc

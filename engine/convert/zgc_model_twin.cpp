@@ -188,7 +188,7 @@ template <typename IO, typename T> void visit_material(IO &io, T &m, uint32_t ve
     io.f32(m.fade_range);
     io.bytes(&m.opacity_slot, 1);
     io.bytes(m.padding, 3);
-    io.u32(m.reserved_fade);
+    io.u32(m.vertex_format);
 }
 
 /* The size of an element of a section in a twin of a version. */

@@ -1,4 +1,4 @@
-#include "x2_effect_twin.h"
+#include "engine/zgc_effect_twin.h"
 
 #include "engine/zgc_font_twin.h"
 
@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace x2 {
+namespace zgc {
 
 namespace {
 
@@ -320,7 +320,7 @@ void effect_script_pairs(const uint8_t *data, size_t size, std::vector<EffectPai
 
 namespace {
 
-/* The windows of a loaded effect file by the three rules of the top of x2_effect_twin.h, sorted,
+/* The windows of a loaded effect file by the three rules of the top of engine/zgc_effect_twin.h, sorted,
  * with the flags of each. */
 void effect_windows(const EffectSource &source, const std::vector<EffectPair> &pairs, uint32_t area_block,
                     std::vector<zgc::TextureWindow> &windows, std::vector<uint32_t> &flags, EffectTwinReport &report) {
@@ -447,4 +447,4 @@ bool build_effect_twin(const uint8_t *data, size_t size, const std::vector<Effec
     return zgc::build_texture_twin(source, windows.data(), flags.data(), windows.size(), twin, error);
 }
 
-} // namespace x2
+} // namespace zgc
