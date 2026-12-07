@@ -37,6 +37,7 @@ __attribute__((weak)) void x3_run_report_start(const char *path);
 __attribute__((weak)) void x3_run_report_frame(void);
 __attribute__((weak)) void x3_battle_report_frame(void);
 __attribute__((weak)) void x3_battle_tools_main_turn(void);
+__attribute__((weak)) void x3_battle_tools_battle_start(void);
 __attribute__((weak)) const char *x3_autosave_wait_reason(void);
 __attribute__((weak)) int x3_autosave_write(void);
 extern const ZGameModding x3_game_modding;
@@ -53,15 +54,23 @@ static void main_turn(void *user) {
     /* How long the frame of the next round lasts is decided here, before the program latches
      * the pads for it. */
     x3_xglStepRound();
-    /* The run report counts logic frames: it runs when the frame that the game has just built (the
-     * one the render step hands over in this round) holds the start of a logic frame, and sees the
-     * state that the logic frame left. */
+    /* The reports count logic frames: they run when the frame that the game has just built (the
+     * one the render step hands over in this round) holds the start of a logic frame, and see the
+     * state that the logic frame left. What they start in the game starts on the boundary of a
+     * logic frame: the battle of battle= is decided there and begins before the frame that holds
+     * the next start of a logic frame (x3_xglStepRoundTick), after the pictures of the rest of
+     * the logic frame. */
     if (x3_xglStepHandedSpan().ticks) {
         if (x3_battle_report_frame)
             x3_battle_report_frame();
-        /* The battle of battle= is asked for here, when the field gives the player control. */
         if (x3_battle_tools_main_turn)
             x3_battle_tools_main_turn();
+    }
+    if (x3_xglStepRoundTick()) {
+        if (x3_battle_tools_battle_start)
+            x3_battle_tools_battle_start();
+    }
+    if (x3_xglStepHandedSpan().ticks) {
         if (x3_run_report_frame)
             x3_run_report_frame();
     }
@@ -151,19 +160,27 @@ static const char argument_help[] =
     "                         ANIM, SCIS, NARR, AMURO, AMURO 2, GUNDAM, MODEL VIEWER, CF LIGHT). The\n"
     "                         title comes back when the program returns. Switches the debug text on\n"
     "  sound=SPEC             play one sound for a step run with --audio-out, in place of the logos and\n"
-    "                         the title (x3_sound_probe.h)\n"
+    "                         the title: number,N[,MODE[,REPEAT]][,repeat=N][,reverb=N] (sound number N\n"
+    "                         of the master bank in layout mode MODE, 0 by default) | bank,PATH[,SLOT[,FRAMES]]\n"
+    "                         (install bank PATH at SLOT, 16 by default, then play every sound of its slots\n"
+    "                         for FRAMES frames each, 45 by default, one log line each) | music,NAME (play\n"
+    "                         snd\\adx\\NAME.adx on sound slot 0) | stream,PATH (play an ADX file by its\n"
+    "                         game path on sound slot 1) | movie,NAME (play mov\\NAME.sfd)\n"
     "  battle=N[,KEY=VALUE...]\n"
     "                         start a battle with the enemy formation N (1 to 400) the first time the\n"
     "                         field gives the player control, as a place script's encounter starts.\n"
     "                         Keys of a battle (also arguments of their own, KEY=VALUE): pilot=1 (the\n"
     "                         battle pilot plays the party through the pad, so that an unattended run\n"
     "                         finishes a battle), turns=N (end the program when N turns are done),\n"
+    "                         party=A+B+C (the characters of the party, 1 to 10, or E.S. units 13 to\n"
+    "                         16, 0 for an empty slot), level=N (raise the party to level N),\n"
     "                         invincible=party|enemy|both|off (hit points do not fall), ichigeki=1 (the\n"
     "                         party's hits take all the hit points), defeat=1 (a hit on a party member\n"
     "                         takes all its hit points: the party loses), stock=1 (the Boost stock is\n"
-    "                         full), quit=1 (end the program when the battle is over). With --report\n"
-    "                         every battle has a section with its turns, commands, damage, effects,\n"
-    "                         result and end\n"
+    "                         full), learn=1 (unlock every skill board node, level-up ether, tech,\n"
+    "                         special attack, skill and consumable item), quit=1 (end the program when\n"
+    "                         the battle is over). With --report every battle has a section with its\n"
+    "                         turns, commands, damage, effects, result and end\n"
     "  effect=LIST[,wait=N,slot=N,gap=N,from=party|enemy,quit=1]\n"
     "                         in a battle, play effects one after another through the game's own effect\n"
     "                         calls, with one log line each (channel x3.effect_probe). LIST is\n"

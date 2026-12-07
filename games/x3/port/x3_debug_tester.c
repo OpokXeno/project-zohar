@@ -8,28 +8,52 @@ __attribute__((weak)) int x3_battle_tools_place_has_map(void);
 __attribute__((weak)) int x3_battle_tools_request_fits(int count, const int *enemies);
 #include "x3_debug_data.h"
 #include "x3_debug_tools.h"
+#include "x3_script_flags.h"
+#include "x3_sound_internal.h"
+#define X3_TEXT_KEYS
+#include "x3_text.h"
 #include "main/battle_shared.h"
 #include "main/game_camera.h"
 #include "main/gameLoop.h"
 #include "main/gameLoopRuntime.h"
 #include "main/mcSaveImage.h"
 #include "main/partyRoster.h"
+#include "main/rg_dispmodel.h"
 #include "main/saveScreen.h"
+#include "main/sefSystemReset.h"
 #include "main/sound_driver.h"
+#include "main/stageState.h"
+#include "main/xenoActor.h"
 #include "main/xgl_cd.h"
+#include "main/xgl_render.h"
 #include "ov02/battle_unit_slots.h"
 #include "ov02/calc.h"
 #include "ov02/exp_record.h"
 
+#include "zohar/za.h"
+#include "zohar/zdbg.h"
 #include "zohar/zdbg_content.h"
+#include "zohar/zdbg_world.h"
 #include "zohar/zstr.h"
 
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
 void x3_battleRequestSet(s32 effectMode, s32 first, s32 second, s32 third, s32 audibleFlag);
 void x3_placeChangeToPosition(s16 place, DoublewordVector4 *position);
+void x3_slotActorFogOverrideStore(XenoActor *slotActor, const Vector4 *fogParams, const Vector4 *fogColor);
+void x3_soundSlotStartFile(int soundSlotNumber, const char *fileKey);
+void x3_tiWindDirSetEnabled(u32 windIndex, int enabled);
+void x3_tiWindDirSetDirection(u32 windIndex, float x, float y, float z);
+void x3_tiWindDirSetPosition(u32 windIndex, const float *position);
+void x3_tiWindDirSetSpeed(u32 windIndex, float speed);
+void x3_tiWindDirSetRadius(u32 windIndex, float radius, int isGlobalWind);
+void x3_tiWindPointSetEnabled(u32 windIndex, int enabled);
+void x3_tiWindPointSetPosition(u32 windIndex, const float *position);
+void x3_tiWindPointSetSpeed(u32 windIndex, float speed);
+void x3_tiWindPointSetRadius(u32 windIndex, float radius, int isGlobalWind);
 
 /* The rosters: the characters and guests, then the E.S. units (partyRoster.c). */
 #define MEMBER_FIRST 1
@@ -173,6 +197,7 @@ static int run_leader(void *user, const int *values, const char *const *texts, c
         x3_battleRosterEntrySwap(0, index, id >= MEMBER_FIRST_ES);
         index = 0;
     }
+    x3_battleCurrentRosterIndexSet(id >= MEMBER_FIRST_ES);
     x3_battleRosterCursorSet(index, (id < MEMBER_FIRST_ES) ^ 1);
     x3_partyResourcesUpdate();
     x3_debug_action_take_frame();
@@ -431,6 +456,193 @@ static int run_battle(void *user, const int *values, const char *const *texts, c
     x3_battleRequestSet(count, values[0], count >= 2 ? values[1] : 0, count >= 3 ? values[2] : 0, values[3]);
     x3_debug_action_take_frame();
     result_text(result, size, "x3.debug.battle.started", args, 2);
+    return Z_OK;
+}
+
+/* ---- Look (map color, clear color, fog, light, wind) ---- */
+
+static const char *need_in_game_plain(void *user) {
+    (void)user;
+    return x3_debug_in_game() ? 0 : "Only during a play session.";
+}
+
+static int run_map_color(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    GameStateBlock *state = x3_stateBlockGet();
+    (void)user;
+    (void)texts;
+
+    state->vector850.x = (float)values[0] / 255.0f;
+    state->vector850.y = (float)values[1] / 255.0f;
+    state->vector850.z = (float)values[2] / 255.0f;
+    snprintf(result, size, "Map colour set to %d %d %d.", values[0], values[1], values[2]);
+    return Z_OK;
+}
+
+static int run_clear_color(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    (void)user;
+    (void)texts;
+
+    x3_gEnvFlags.color.red = (unsigned char)values[0];
+    x3_gEnvFlags.color.green = (unsigned char)values[1];
+    x3_gEnvFlags.color.blue = (unsigned char)values[2];
+    GAME_LOOP_BLOCK->colorRed = (unsigned char)values[0];
+    GAME_LOOP_BLOCK->colorGreen = (unsigned char)values[1];
+    GAME_LOOP_BLOCK->colorBlue = (unsigned char)values[2];
+    snprintf(result, size, "Clear colour set to %d %d %d.", values[0], values[1], values[2]);
+    return Z_OK;
+}
+
+static int run_fog(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    GameStateBlock *state = x3_stateBlockGet();
+    RgDispModel *slot = 0;
+    (void)user;
+    (void)texts;
+
+    if (!values[0]) {
+        if (state->stageModel != 0)
+            state->stageModel->drawFlags &= ~1;
+        while ((slot = x3_RgDispModelNextByKind(0xfffff, slot)) != 0) {
+            if (slot->actor != 0)
+                slot->actor->drawFlags &= ~1;
+        }
+        x3_sefSetFogOverride(0, 0);
+        snprintf(result, size, "Fog override cleared.");
+        return Z_OK;
+    }
+    {
+        Vector4 fogParams, fogColor;
+
+        fogParams.x = (float)values[1] * 0.01f;
+        fogParams.y = (float)values[2] * 0.01f;
+        fogParams.z = (float)values[3] * 0.01f;
+        fogParams.w = (float)values[4] * 0.01f;
+        fogColor.x = (float)values[5];
+        fogColor.y = (float)values[6];
+        fogColor.z = (float)values[7];
+        fogColor.w = 128.0f;
+        x3_slotActorFogOverrideStore(state->stageModel, &fogParams, &fogColor);
+        x3_sefSetFogOverride(&fogParams, &fogColor);
+        while ((slot = x3_RgDispModelNextByKind(0xfffff, slot)) != 0)
+            x3_slotActorFogOverrideStore(slot->actor, &fogParams, &fogColor);
+    }
+    snprintf(result, size, "Fog set to near %d far %d min %d max %d, colour %d %d %d.", values[1], values[2],
+             values[3], values[4], values[5], values[6], values[7]);
+    return Z_OK;
+}
+
+static void apply_light_to(XenoLight *light, int kind, int r, int g, int b, int dx, int dy, int dz) {
+    if (light == 0)
+        return;
+    if (kind == 0) {
+        light->ambient[0] = (float)r / 255.0f;
+        light->ambient[1] = (float)g / 255.0f;
+        light->ambient[2] = (float)b / 255.0f;
+    } else if (kind >= 1 && kind <= 3) {
+        int idx = kind - 1;
+        float fx = (float)dx * 0.01f, fy = (float)dy * 0.01f, fz = (float)dz * 0.01f;
+        float len = sqrtf(fx * fx + fy * fy + fz * fz);
+
+        light->colors[idx][0] = (float)r / 255.0f;
+        light->colors[idx][1] = (float)g / 255.0f;
+        light->colors[idx][2] = (float)b / 255.0f;
+        if (len > 0.0001f) {
+            light->directions[idx][0] = fx / len;
+            light->directions[idx][1] = fy / len;
+            light->directions[idx][2] = fz / len;
+        }
+    }
+}
+
+static int run_light(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    GameStateBlock *state = x3_stateBlockGet();
+    RgDispModel *player = x3_RgDispModelFindByKey(0);
+    (void)user;
+    (void)texts;
+
+    apply_light_to((XenoLight *)state->light, values[0], values[1], values[2], values[3], values[4], values[5],
+                   values[6]);
+    if (player != 0 && player->actor != 0)
+        apply_light_to(&player->actor->light, values[0], values[1], values[2], values[3], values[4], values[5],
+                       values[6]);
+    snprintf(result, size, "Light %d updated to colour %d %d %d.", values[0], values[1], values[2], values[3]);
+    return Z_OK;
+}
+
+static int run_wind(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    const int kind = values[0], index = values[1], on = values[2];
+    const float speed = (float)values[3] * 0.01f;
+    const float vec[3] = {(float)values[4] * 0.01f, (float)values[5] * 0.01f, (float)values[6] * 0.01f};
+    const int global = values[7] != 0;
+    (void)user;
+    (void)texts;
+
+    if (kind == 0) {
+        x3_tiWindDirSetEnabled((u32)index, on ? 1 : 0);
+        if (on) {
+            x3_tiWindDirSetDirection((u32)index, vec[0], vec[1], vec[2]);
+            x3_tiWindDirSetSpeed((u32)index, speed);
+            x3_tiWindDirSetRadius((u32)index, global ? 0.0f : 10.0f, global);
+        }
+    } else {
+        x3_tiWindPointSetEnabled((u32)index, on ? 1 : 0);
+        if (on) {
+            x3_tiWindPointSetPosition((u32)index, vec);
+            x3_tiWindPointSetSpeed((u32)index, speed);
+            x3_tiWindPointSetRadius((u32)index, global ? 0.0f : 10.0f, global);
+        }
+    }
+    snprintf(result, size, "%s wind slot %d %s.", kind ? "Point" : "Directional", index, on ? "enabled" : "disabled");
+    return Z_OK;
+}
+
+/* ---- Sound test actions ---- */
+
+static int run_sound_number(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    (void)user;
+    (void)texts;
+
+    if (values[1] >= 0)
+        x3_soundLayoutModeSelect(values[1]);
+    x3_seVoiceStartDefault((unsigned int)values[0]);
+    snprintf(result, size, "Started sound number %d.", values[0]);
+    return Z_OK;
+}
+
+static int run_sound_music(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    (void)user;
+    (void)values;
+
+    if (!texts[0] || !texts[0][0]) {
+        snprintf(result, size, "Give a music name.");
+        return Z_ERROR_INVALID_ARGUMENT;
+    }
+    x3_soundSlotStartNumbered(0, texts[0]);
+    snprintf(result, size, "Started music %s on slot 0.", texts[0]);
+    return Z_OK;
+}
+
+static int run_sound_stream(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    (void)user;
+    (void)values;
+
+    if (!texts[0] || !texts[0][0]) {
+        snprintf(result, size, "Give a stream path.");
+        return Z_ERROR_INVALID_ARGUMENT;
+    }
+    x3_soundSlotStartFile(1, texts[0]);
+    snprintf(result, size, "Started stream %s on slot 1.", texts[0]);
+    return Z_OK;
+}
+
+static int run_sound_stop(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    (void)user;
+    (void)values;
+    (void)texts;
+
+    x3_soundChannelsReset();
+    x3_soundSlotStop(0);
+    x3_soundSlotStop(1);
+    snprintf(result, size, "Stopped sound channels and stream slots.");
     return Z_OK;
 }
 
@@ -736,6 +948,451 @@ static void draw_battle_start(void *user) {
     zdbg_tooltip(text("x3.debug.action.battle.help"));
 }
 
+/* ---- Look panel ---- */
+
+static int sMapR = 255, sMapG = 255, sMapB = 255;
+static int sClearR, sClearG, sClearB;
+static int sFogNear = 1000, sFogFar = 10000, sFogMin = 0, sFogMax = 100;
+static int sFogR = 128, sFogG = 128, sFogB = 128;
+static int sLightKind, sLightR = 255, sLightG = 255, sLightB = 255;
+static int sLightX = 100, sLightY = -100, sLightZ = 100;
+static int sWindKind, sWindIndex, sWindSpeed = 100, sWindX = 100, sWindY, sWindZ;
+static bool sWindOn = true, sWindGlobal = true;
+
+static void draw_look(void *user) {
+    static const ZdbgChoice light_kinds[4] = {
+        {0, "ambient", "Ambient"},
+        {1, "light1", "Directional 1"},
+        {2, "light2", "Directional 2"},
+        {3, "light3", "Directional 3"},
+    };
+    static const ZdbgChoice wind_kinds[2] = {
+        {0, "dir", "Directional"},
+        {1, "point", "Point"},
+    };
+    static const struct {
+        const char *id;
+        const char *label;
+    } layers[4] = {
+        {"x3.units", "x3.world.units.title"},
+        {"x3.camera", "x3.world.camera.title"},
+        {"x3.lights", "Lights"},
+        {"x3.skeletons", "Skeletons"},
+    };
+    const GameStateBlock *state = x3_stateBlockGet();
+    const XenoLight *stage_light = (const XenoLight *)state->light;
+    int i;
+    (void)user;
+
+    if (!x3_debug_in_game()) {
+        zdbg_text_state(ZDBG_STATE_INACTIVE, "%s", text("x3.debug.where.outside"));
+        return;
+    }
+    zdbg_text_wrapped("Inspect and adjust map colour, clear colour, fog override, stage lighting, wind and display "
+                      "layers.");
+    if (zdbg_collapsing_header("Map and clear colour", true)) {
+        zdbg_text("Map colour now: %d %d %d", (int)(state->vector850.x * 255.0f + 0.5f),
+                  (int)(state->vector850.y * 255.0f + 0.5f), (int)(state->vector850.z * 255.0f + 0.5f));
+        zdbg_input_int("Map R", &sMapR);
+        zdbg_input_int("Map G", &sMapG);
+        zdbg_input_int("Map B", &sMapB);
+        if (zdbg_button("Set map colour"))
+            request("x3.map_color r=%d g=%d b=%d", sMapR, sMapG, sMapB);
+        zdbg_separator();
+        zdbg_text("Clear colour now: %d %d %d", (int)x3_gEnvFlags.color.red, (int)x3_gEnvFlags.color.green,
+                  (int)x3_gEnvFlags.color.blue);
+        zdbg_input_int("Clear R", &sClearR);
+        zdbg_input_int("Clear G", &sClearG);
+        zdbg_input_int("Clear B", &sClearB);
+        if (zdbg_button("Set clear colour"))
+            request("x3.clear_color r=%d g=%d b=%d", sClearR, sClearG, sClearB);
+    }
+    if (zdbg_collapsing_header("Fog", false)) {
+        if (state->stageModel != 0) {
+            const XenoActor *m = state->stageModel;
+
+            zdbg_text("Stage fog override: %s, dist %.2f %.2f %.2f %.2f, colour %.0f %.0f %.0f",
+                      (m->drawFlags & 1) ? "on" : "off", (double)m->fogDistances[0], (double)m->fogDistances[1],
+                      (double)m->fogDistances[2], (double)m->fogDistances[3], (double)m->fogColour.x,
+                      (double)m->fogColour.y, (double)m->fogColour.z);
+        }
+        zdbg_input_int("Near (x0.01)", &sFogNear);
+        zdbg_input_int("Far (x0.01)", &sFogFar);
+        zdbg_input_int("Min (x0.01)", &sFogMin);
+        zdbg_input_int("Max (x0.01)", &sFogMax);
+        zdbg_input_int("Fog R", &sFogR);
+        zdbg_input_int("Fog G", &sFogG);
+        zdbg_input_int("Fog B", &sFogB);
+        if (zdbg_button("Apply fog override"))
+            request("x3.fog on=1 near=%d far=%d min=%d max=%d r=%d g=%d b=%d", sFogNear, sFogFar, sFogMin, sFogMax,
+                    sFogR, sFogG, sFogB);
+        zdbg_same_line();
+        if (zdbg_button("Clear fog override"))
+            request("x3.fog on=0");
+    }
+    if (zdbg_collapsing_header("Lighting", false)) {
+        zdbg_text("Stage ambient: %d %d %d (shadow %.2f)", (int)(stage_light->ambient[0] * 255.0f),
+                  (int)(stage_light->ambient[1] * 255.0f), (int)(stage_light->ambient[2] * 255.0f),
+                  (double)state->shadowStrength);
+        for (i = 0; i < 3; i++) {
+            zdbg_text("Light %d: rgb %d %d %d, dir %.2f %.2f %.2f", i + 1,
+                      (int)(stage_light->colors[i][0] * 255.0f), (int)(stage_light->colors[i][1] * 255.0f),
+                      (int)(stage_light->colors[i][2] * 255.0f), (double)stage_light->directions[i][0],
+                      (double)stage_light->directions[i][1], (double)stage_light->directions[i][2]);
+        }
+        zdbg_combo("Light target", light_kinds, 4, &sLightKind);
+        zdbg_input_int("Light R", &sLightR);
+        zdbg_input_int("Light G", &sLightG);
+        zdbg_input_int("Light B", &sLightB);
+        zdbg_input_int("Dir X (x0.01)", &sLightX);
+        zdbg_input_int("Dir Y (x0.01)", &sLightY);
+        zdbg_input_int("Dir Z (x0.01)", &sLightZ);
+        if (zdbg_button("Set light"))
+            request("x3.light kind=%d r=%d g=%d b=%d dx=%d dy=%d dz=%d", sLightKind, sLightR, sLightG, sLightB,
+                    sLightX, sLightY, sLightZ);
+    }
+    if (zdbg_collapsing_header("Wind", false)) {
+        zdbg_combo("Wind kind", wind_kinds, 2, &sWindKind);
+        zdbg_input_int("Wind slot (0 to 3)", &sWindIndex);
+        if (sWindIndex < 0)
+            sWindIndex = 0;
+        if (sWindIndex > 3)
+            sWindIndex = 3;
+        zdbg_checkbox("Wind enabled", &sWindOn);
+        zdbg_input_int("Speed (x0.01)", &sWindSpeed);
+        zdbg_input_int("X (x0.01)", &sWindX);
+        zdbg_input_int("Y (x0.01)", &sWindY);
+        zdbg_input_int("Z (x0.01)", &sWindZ);
+        zdbg_checkbox("Global (no falloff)", &sWindGlobal);
+        if (zdbg_button("Apply wind"))
+            request("x3.wind kind=%d index=%d on=%d speed=%d dx=%d dy=%d dz=%d global=%d", sWindKind, sWindIndex,
+                    sWindOn ? 1 : 0, sWindSpeed, sWindX, sWindY, sWindZ, sWindGlobal ? 1 : 0);
+    }
+    zdbg_separator();
+    zdbg_text("World display layers");
+    for (i = 0; i < 4; i++) {
+        bool on = zdbg_world_layer_on(layers[i].id);
+
+        if (zdbg_checkbox(text(layers[i].label), &on))
+            request("world.layer name=%s on=%d", layers[i].id, on ? 1 : 0);
+    }
+}
+
+/* ---- Audio panel (developer) ---- */
+
+static float sPeakHold[2];
+static float sPeakHistory[120];
+static int sPeakNext;
+static int sOnlyActive = 1;
+
+static const char *phase_name(int phase) {
+    static const char *const names[] = {"off", "attack", "decay", "sustain", "release"};
+
+    return phase >= 0 && phase < 5 ? names[phase] : "?";
+}
+
+static void peak_bar(const char *side, int peak, float *hold) {
+    char line[64];
+    const float level = (float)peak / 32768.0f;
+    const float db = peak > 0 ? 20.0f * (float)log10((double)level) : -99.0f;
+
+    if (level > *hold)
+        *hold = level;
+    else
+        *hold *= 0.97f;
+    snprintf(line, sizeof(line), "%s %6.1f dB  (%.0f %%)", side, (double)db, (double)(*hold * 100.0f));
+    zdbg_progress_bar(level > 1.0f ? 1.0f : level, 0, line);
+}
+
+static void draw_audio(void *user) {
+    ZaBank *bank = x3_snd_bank();
+    int peak[2];
+    int voices, v, stream, active = 0;
+    bool only_active = sOnlyActive != 0;
+    (void)user;
+
+    if (bank == 0) {
+        zdbg_text("The sound system is not initialized yet.");
+        return;
+    }
+    voices = za_bank_voice_count(bank);
+    za_bank_take_peak(bank, &peak[0], &peak[1]);
+    peak_bar("L", peak[0], &sPeakHold[0]);
+    peak_bar("R", peak[1], &sPeakHold[1]);
+    sPeakHistory[sPeakNext] = (float)(peak[0] > peak[1] ? peak[0] : peak[1]) / 32768.0f;
+    sPeakNext = (sPeakNext + 1) % 120;
+    zdbg_plot_lines("##peak", sPeakHistory, 120, sPeakNext, 0.0f, 1.0f, 40.0f);
+    for (stream = 0; stream < ZA_PCM_STREAMS; stream++) {
+        ZaPcmStreamInfo info;
+
+        za_pcm_stream_info(bank, stream, &info);
+        if (info.pulled || info.queued > 0)
+            zdbg_text("Stream %d: active (%.2f s queued)", stream + 1, (double)info.queued / 48000.0);
+        else
+            zdbg_text_state(ZDBG_STATE_INACTIVE, "Stream %d: idle", stream + 1);
+    }
+    for (v = 0; v < voices; v++) {
+        ZaVoiceInfo info;
+
+        za_voice_info(bank, v, &info);
+        if (info.active)
+            active++;
+    }
+    zdbg_text("Active voices: %d of %d (layout mode %u)", active, voices, (unsigned)x3_gSoundRecordBlock.layoutMode);
+    if (zdbg_checkbox("Only active voices", &only_active))
+        sOnlyActive = only_active;
+    if (!zdbg_begin_table("x3voices", 6, 0))
+        return;
+    zdbg_table_column("Voice");
+    zdbg_table_column("Cue");
+    zdbg_table_column("Envelope");
+    zdbg_table_column("Channel");
+    zdbg_table_column("Pitch");
+    zdbg_table_column("Volume L/R");
+    zdbg_table_headers();
+    for (v = 0; v < voices; v++) {
+        ZaVoiceInfo info;
+        X3SndVoice driver;
+        char line[64];
+
+        za_voice_info(bank, v, &info);
+        if (sOnlyActive && !info.active && info.phase == ZA_PHASE_OFF)
+            continue;
+        memset(&driver, 0, sizeof(driver));
+        x3_snd_lock();
+        if (v < X3_SND_VOICES)
+            driver = x3_snd.voices[v];
+        x3_snd_unlock();
+        zdbg_table_next_row();
+        zdbg_table_next_column();
+        zdbg_text("%d", v);
+        zdbg_table_next_column();
+        if (driver.used)
+            zdbg_text("slot %u, note %u%s", (unsigned)driver.slot, (unsigned)driver.note,
+                      driver.sequence ? " (seq)" : " (tone)");
+        else
+            zdbg_text_state(ZDBG_STATE_INACTIVE, "-");
+        zdbg_table_next_column();
+        snprintf(line, sizeof(line), "%s %.0f %%", info.active ? phase_name(info.phase) : "idle",
+                 100.0 * (double)info.envelope / ZA_ENVELOPE_MAX);
+        zdbg_push_id(v);
+        zdbg_progress_bar((float)info.envelope / (float)ZA_ENVELOPE_MAX, 140.0f, line);
+        zdbg_pop_id();
+        zdbg_table_next_column();
+        if (driver.used)
+            zdbg_text("ch %u / midi %u", (unsigned)driver.channel, (unsigned)driver.midi);
+        else
+            zdbg_text("-");
+        zdbg_table_next_column();
+        zdbg_text("%.2f x", info.pitch > 0 ? (double)info.pitch / (double)ZA_PITCH_UNITY : 0.0);
+        zdbg_table_next_column();
+        zdbg_text("%.0f %% / %.0f %%", 100.0 * fabs((double)info.volume_left) / 0x7FFF,
+                  100.0 * fabs((double)info.volume_right) / 0x7FFF);
+    }
+    zdbg_end_table();
+}
+
+/* ---- Sound test panel ---- */
+
+static int sSoundNumber = 1, sSoundMode = -1;
+static char sMusicName[48] = "bgm001";
+static char sStreamPath[96] = "snd\\adx\\bgm001.adx";
+
+static void draw_sound_test(void *user) {
+    char line[160];
+    (void)user;
+
+    zdbg_text_wrapped("Play a sound effect number, a music track (snd\\adx\\NAME.adx on slot 0) or an ADX stream "
+                      "(on slot 1), or stop playback.");
+    zdbg_input_int("Sound number (1 to 279)", &sSoundNumber);
+    zdbg_input_int("Layout mode (-1 keep, 0 to 4)", &sSoundMode);
+    if (sSoundNumber < 1)
+        sSoundNumber = 1;
+    if (sSoundNumber >= SOUND_ASSIGN_COUNT)
+        sSoundNumber = SOUND_ASSIGN_COUNT - 1;
+    if (sSoundMode < -1)
+        sSoundMode = -1;
+    if (sSoundMode > 4)
+        sSoundMode = 4;
+    snprintf(line, sizeof(line), "x3.sound_number number=%d mode=%d", sSoundNumber, sSoundMode);
+    if (zdbg_button("Play sound effect"))
+        request("%s", line);
+    zdbg_tooltip(line);
+    zdbg_separator();
+    zdbg_input_text("Music name", sMusicName, sizeof(sMusicName));
+    snprintf(line, sizeof(line), "x3.sound_music name=\"%s\"", sMusicName);
+    if (zdbg_button("Play music") && sMusicName[0])
+        request("%s", line);
+    zdbg_tooltip(line);
+    zdbg_separator();
+    zdbg_input_text("Stream path", sStreamPath, sizeof(sStreamPath));
+    snprintf(line, sizeof(line), "x3.sound_stream path=\"%s\"", sStreamPath);
+    if (zdbg_button("Play stream") && sStreamPath[0])
+        request("%s", line);
+    zdbg_tooltip(line);
+    zdbg_same_line();
+    if (zdbg_button("Stop all sound"))
+        request("x3.sound_stop");
+}
+
+/* ---- Story flags panel ---- */
+
+static int sStoryFlagNum;
+static bool sStoryFlagByte;
+static int sStoryFlagVal = 1;
+static bool sStoryOnlySet;
+
+static void draw_story_flags(void *user) {
+    char refs[256], line[160];
+    int calls, i, shown = 0, full_num, kind, limit, now;
+    (void)user;
+
+    x3_debug_gate_line();
+    if (!x3_debug_in_game()) {
+        zdbg_text_state(ZDBG_STATE_INACTIVE, "%s", text("x3.debug.where.outside"));
+        return;
+    }
+    calls = x3_script_flags_scan();
+    zdbg_text("Scenario number: %d", x3_storyProgressGet());
+    zdbg_text_wrapped("Scanned %d constant flag references across %d loaded script images (%d computed references not "
+                      "listed).",
+                      calls, x3_script_flags_images(), x3_script_flags_computed());
+    zdbg_separator();
+    zdbg_checkbox("Save byte flag (0x1000 area, 0 to 31)", &sStoryFlagByte);
+    zdbg_input_int("Flag number", &sStoryFlagNum);
+    kind = sStoryFlagByte ? X3_DEBUG_FLAG_BYTE : X3_DEBUG_FLAG_BIT;
+    limit = x3_debug_flag_count(kind);
+    if (sStoryFlagNum < 0)
+        sStoryFlagNum = 0;
+    if (sStoryFlagNum >= limit)
+        sStoryFlagNum = limit - 1;
+    now = x3_debug_flag_get(kind, sStoryFlagNum);
+    full_num = sStoryFlagByte ? (X3_SCRIPT_FLAG_SAVE_BYTE | sStoryFlagNum) : sStoryFlagNum;
+    zdbg_text("Current value: %d", now);
+    if (x3_script_flags_text(full_num, 1, refs, sizeof(refs)) > 0)
+        zdbg_text_wrapped("Used by scripts: %s", refs);
+    else
+        zdbg_text_state(ZDBG_STATE_INACTIVE, "No loaded script names this flag as a constant.");
+    zdbg_input_int("New value", &sStoryFlagVal);
+    snprintf(line, sizeof(line), "x3.flag kind=%s index=%d value=%d", x3_debug_flag_kind_name(kind), sStoryFlagNum,
+             sStoryFlagVal);
+    if (zdbg_button("Set flag"))
+        request("%s", line);
+    zdbg_tooltip(line);
+    zdbg_same_line();
+    snprintf(line, sizeof(line), "x3.flag kind=%s index=%d value=0", x3_debug_flag_kind_name(kind), sStoryFlagNum);
+    if (zdbg_button("Clear flag"))
+        request("%s", line);
+    zdbg_tooltip(line);
+    if (zdbg_button("Keep copy of flags"))
+        request("x3.flags_copy keep=1");
+    zdbg_same_line();
+    zdbg_begin_disabled(x3_debug_flags_copy_kept() ? 0 : "Keep a copy first.");
+    if (zdbg_button("Restore copied flags"))
+        request("x3.flags_copy keep=0");
+    zdbg_end_disabled();
+    if (zdbg_collapsing_header("Flags used by loaded scripts", true)) {
+        zdbg_checkbox("Only non-zero flags", &sStoryOnlySet);
+        if (zdbg_begin_table("story_flags", 3, 240.0f)) {
+            zdbg_table_column("Flag");
+            zdbg_table_column("Value");
+            zdbg_table_column("Scripts");
+            zdbg_table_headers();
+            for (i = 0; i < calls && shown < 500; i++) {
+                int image, pos, bit, count, write, again = 0, k, is_byte, idx, val;
+
+                if (!x3_script_flags_get(i, &image, &pos, &bit, &count, &write))
+                    break;
+                for (k = 0; k < i && !again; k++) {
+                    int oi, op, ob, oc, ow;
+
+                    again = x3_script_flags_get(k, &oi, &op, &ob, &oc, &ow) && ob == bit;
+                }
+                if (again)
+                    continue;
+                is_byte = (bit & X3_SCRIPT_FLAG_SAVE_BYTE) != 0;
+                idx = is_byte ? (bit & 0x1F) : bit;
+                if (idx < 0 || idx >= x3_debug_flag_count(is_byte ? X3_DEBUG_FLAG_BYTE : X3_DEBUG_FLAG_BIT))
+                    continue;
+                val = x3_debug_flag_get(is_byte ? X3_DEBUG_FLAG_BYTE : X3_DEBUG_FLAG_BIT, idx);
+                if (sStoryOnlySet && val == 0)
+                    continue;
+                zdbg_push_id(i);
+                zdbg_table_next_row();
+                zdbg_table_next_column();
+                if (is_byte)
+                    snprintf(line, sizeof(line), "byte %d", idx);
+                else
+                    snprintf(line, sizeof(line), "bit %d", idx);
+                if (zdbg_selectable(line, bit == full_num)) {
+                    sStoryFlagByte = is_byte != 0;
+                    sStoryFlagNum = idx;
+                }
+                zdbg_table_next_column();
+                zdbg_text("%d", val);
+                zdbg_table_next_column();
+                x3_script_flags_text(bit, 1, refs, sizeof(refs));
+                zdbg_text("%s", refs);
+                zdbg_pop_id();
+                shown++;
+            }
+            zdbg_end_table();
+        }
+    }
+}
+
+/* ---- Text check panel ---- */
+
+static char sTextFilter[48] = "";
+
+static void written_out(const char *source, char *out, size_t size) {
+    size_t used = 0;
+
+    for (; *source != 0 && used + 8 < size; source++) {
+        unsigned char c = (unsigned char)*source;
+
+        if (c < 32)
+            used += (size_t)snprintf(out + used, size - used, "{%d}", c);
+        else if (c > 126)
+            used += (size_t)snprintf(out + used, size - used, "{x%02x}", c);
+        else
+            out[used++] = (char)c;
+    }
+    out[used] = 0;
+}
+
+static void draw_text_check(void *user) {
+    char shown[512];
+    int id, rows = 0;
+    (void)user;
+
+    zdbg_text_wrapped("Every entry of the Episode III text tables with control bytes written out.");
+    zdbg_input_text("Filter", sTextFilter, sizeof(sTextFilter));
+    if (!zdbg_begin_table("x3texts", 3, 360.0f))
+        return;
+    zdbg_table_column("Id");
+    zdbg_table_column("Unit");
+    zdbg_table_column("Text");
+    zdbg_table_headers();
+    for (id = 0; id < X3_TEXT_COUNT && rows < 4000; id++) {
+        const char *string = x3_text((X3TextId)id);
+
+        written_out(string, shown, sizeof(shown));
+        if (sTextFilter[0] && strstr(shown, sTextFilter) == 0)
+            continue;
+        zdbg_table_next_row();
+        zdbg_table_next_column();
+        zdbg_text("%d", id);
+        zdbg_table_next_column();
+        zdbg_text("%s", x3_text_units[x3_text_keys[id].unit]);
+        zdbg_table_next_column();
+        zdbg_text_wrapped("%s", shown);
+        rows++;
+    }
+    zdbg_end_table();
+    zdbg_text_state(ZDBG_STATE_INACTIVE, "%d / %d", rows, X3_TEXT_COUNT);
+}
+
 /* ---- Registration ---- */
 
 static void add(const char *id, const char *label_key, const ZdbgParam *params, int count,
@@ -758,18 +1415,42 @@ static void add(const char *id, const char *label_key, const ZdbgParam *params, 
     zdbg_add_action(&a);
 }
 
-static void add_panel(const char *id, const char *title, const char *help, void (*draw)(void *), unsigned flags) {
+static void add_plain_action(const char *id, const char *label, const char *help, const ZdbgParam *params, int count,
+                             int (*run)(void *, const int *, const char *const *, char *, size_t),
+                             const char *(*unavailable)(void *), unsigned flags) {
+    ZdbgActionDesc a;
+
+    memset(&a, 0, sizeof(a));
+    a.id = id;
+    a.label_key = label;
+    a.help_key = help;
+    a.audience = ZDBG_FOR_TESTER;
+    a.params = params;
+    a.param_count = count;
+    a.safe_point = ZDBG_AT_ANY_FRAME;
+    a.unavailable = unavailable;
+    a.run = run;
+    a.flags = flags;
+    zdbg_add_action(&a);
+}
+
+static void add_panel_in(const char *id, const char *title, const char *group, ZdbgAudience audience, const char *help,
+                         void (*draw)(void *), unsigned flags) {
     ZdbgPanelDesc desc;
 
     memset(&desc, 0, sizeof(desc));
     desc.id = id;
     desc.title_key = title;
-    desc.group = ZDBG_GROUP_TEST;
-    desc.audience = ZDBG_FOR_TESTER;
+    desc.group = group;
+    desc.audience = audience;
     desc.help_key = help;
     desc.draw = draw;
     desc.flags = flags;
     zdbg_add_panel(&desc);
+}
+
+static void add_panel(const char *id, const char *title, const char *help, void (*draw)(void *), unsigned flags) {
+    add_panel_in(id, title, ZDBG_GROUP_TEST, ZDBG_FOR_TESTER, help, draw, flags);
 }
 
 void x3_debug_tester_register(void) {
@@ -824,4 +1505,72 @@ void x3_debug_tester_register(void) {
               ZDBG_CHANGES_GAME);
     add_panel("x3.battle_start", "x3.debug.panel.battle_start", "x3.debug.panel.battle_start.help", draw_battle_start,
               ZDBG_CHANGES_GAME);
+
+    {
+        static const ZdbgParam rgb[] = {
+            {"r", ZDBG_PARAM_INT, 0, 255, 255, 0},
+            {"g", ZDBG_PARAM_INT, 0, 255, 255, 0},
+            {"b", ZDBG_PARAM_INT, 0, 255, 255, 0},
+        };
+        static const ZdbgParam fog[] = {
+            {"on", ZDBG_PARAM_BOOL, 0, 0, 1, 0},       {"near", ZDBG_PARAM_INT, 0, 100000, 1000, 0},
+            {"far", ZDBG_PARAM_INT, 0, 100000, 10000, 0}, {"min", ZDBG_PARAM_INT, 0, 100, 0, 0},
+            {"max", ZDBG_PARAM_INT, 0, 100, 100, 0},   {"r", ZDBG_PARAM_INT, 0, 255, 128, 0},
+            {"g", ZDBG_PARAM_INT, 0, 255, 128, 0},     {"b", ZDBG_PARAM_INT, 0, 255, 128, 0},
+        };
+        static const ZdbgParam light[] = {
+            {"kind", ZDBG_PARAM_INT, 0, 3, 0, 0},     {"r", ZDBG_PARAM_INT, 0, 255, 255, 0},
+            {"g", ZDBG_PARAM_INT, 0, 255, 255, 0},    {"b", ZDBG_PARAM_INT, 0, 255, 255, 0},
+            {"dx", ZDBG_PARAM_INT, -1000, 1000, 100, 0}, {"dy", ZDBG_PARAM_INT, -1000, 1000, -100, 0},
+            {"dz", ZDBG_PARAM_INT, -1000, 1000, 100, 0},
+        };
+        static const ZdbgParam wind[] = {
+            {"kind", ZDBG_PARAM_INT, 0, 1, 0, 0},     {"index", ZDBG_PARAM_INT, 0, 3, 0, 0},
+            {"on", ZDBG_PARAM_BOOL, 0, 0, 1, 0},      {"speed", ZDBG_PARAM_INT, 0, 10000, 100, 0},
+            {"dx", ZDBG_PARAM_INT, -10000, 10000, 100, 0}, {"dy", ZDBG_PARAM_INT, -10000, 10000, 0, 0},
+            {"dz", ZDBG_PARAM_INT, -10000, 10000, 0, 0}, {"global", ZDBG_PARAM_BOOL, 0, 0, 1, 0},
+        };
+        static const ZdbgParam sound_num[] = {
+            {"number", ZDBG_PARAM_INT, 1, SOUND_ASSIGN_COUNT - 1, 1, 0},
+            {"mode", ZDBG_PARAM_INT, -1, 4, -1, 0},
+        };
+        static const ZdbgParam music_name[] = {{"name", ZDBG_PARAM_TEXT, 0, 0, 0, 0}};
+        static const ZdbgParam stream_path[] = {{"path", ZDBG_PARAM_TEXT, 0, 0, 0, 0}};
+
+        add_plain_action("x3.map_color", "Set map colour", "Sets the stage colour scale (0 to 255 per channel).", rgb,
+                         3, run_map_color, need_in_game_plain, ZDBG_CHANGES_GAME);
+        add_plain_action("x3.clear_color", "Set clear colour", "Sets the frame clear colour (0 to 255 per channel).",
+                         rgb, 3, run_clear_color, need_in_game_plain, ZDBG_CHANGES_GAME);
+        add_plain_action("x3.fog", "Set fog override",
+                         "Applies or clears the stage and actor fog override (distances in hundredths, RGB 0 to 255).",
+                         fog, 8, run_fog, need_in_game_plain, ZDBG_CHANGES_GAME);
+        add_plain_action("x3.light", "Set stage light",
+                         "Sets ambient (kind 0) or directional light 1 to 3 of the stage and player actor.", light, 7,
+                         run_light, need_in_game_plain, ZDBG_CHANGES_GAME);
+        add_plain_action("x3.wind", "Set wind",
+                         "Configures directional (kind 0) or point (kind 1) wind in slots 0 to 3.", wind, 8, run_wind,
+                         need_in_game_plain, ZDBG_CHANGES_GAME);
+        add_plain_action("x3.sound_number", "Play sound effect",
+                         "Starts sound number N (with optional layout mode 0 to 4) through seVoiceStartDefault.",
+                         sound_num, 2, run_sound_number, 0, 0);
+        add_plain_action("x3.sound_music", "Play music", "Plays snd\\adx\\NAME.adx on sound slot 0.", music_name, 1,
+                         run_sound_music, 0, 0);
+        add_plain_action("x3.sound_stream", "Play stream", "Plays an ADX file by game path on sound slot 1.",
+                         stream_path, 1, run_sound_stream, 0, 0);
+        add_plain_action("x3.sound_stop", "Stop sound", "Stops sound effect channels and stream slots 0 and 1.", 0, 0,
+                         run_sound_stop, 0, 0);
+    }
+
+    add_panel("x3.look", "Look",
+              "Inspect and adjust map colour, clear colour, fog, lighting, wind and world display layers.", draw_look,
+              ZDBG_CHANGES_GAME);
+    add_panel_in("x3.audio", "Audio", ZDBG_GROUP_SOUND, ZDBG_FOR_DEVELOPER,
+                 "Output peak levels, PCM stream queues and active sound driver voices.", draw_audio, 0);
+    add_panel("x3.sound_test", "Sound test", "Play sound effect numbers, music tracks and ADX streams, or stop audio.",
+              draw_sound_test, ZDBG_CHANGES_GAME);
+    add_panel("x3.story_flags", "Story flags",
+              "Inspect script flag references from loaded scripts, edit flag values and keep or restore flag snapshots.",
+              draw_story_flags, ZDBG_CHANGES_GAME);
+    add_panel("x3.text_check", "Text check",
+              "Browse every entry of the Episode III text tables with control bytes written out.", draw_text_check, 0);
 }

@@ -1,7 +1,7 @@
 # The launcher's conversion driven from the command line (--launcher-open convert=DISC), in hidden
 # runs on small folders written here: a file that is not a disc, a disc of no game the program
-# has, a disc of Episode II without the game's archives, a disc of Episode II given to
-# Episode I's section, and a render pack asked for a game without data. Each run must end with an
+# has, discs of Episode II and Episode III without the game's archives, those discs given to
+# Episode I's section, and render packs asked for games without data. Each run must end with an
 # error status, say why in the log and leave no pack. Last the page of the games is drawn with
 # no data. Needs -DPROGRAM=<zohar> -DOUT=<folder>.
 set(ENV{SDL_AUDIODRIVER} dummy)
@@ -15,6 +15,7 @@ function(folder_disc dir name)
 endfunction()
 folder_disc("${_root}/discs/other_game" "SLUS_999.99")
 folder_disc("${_root}/discs/x2_disc2" "SLUS_211.33")
+folder_disc("${_root}/discs/x3_disc2" "SLUS_214.17")
 file(WRITE "${_root}/discs/not_a_disc.iso" "not a disc image")
 
 # launcher(NAME OPEN): one hidden run of the launcher with --launcher-open OPEN on a data folder of
@@ -53,8 +54,13 @@ refused(incomplete "convert=${_root}/discs/x2_disc2"
 refused(wrong_game "game=x1,convert=${_root}/discs/x2_disc2"
         "This is Disc 2 of Episode II. Convert it in the Episode II section.")
 refused(render_without_data "render=x2" "The graphics could not be prepared:")
+refused(x3_incomplete "convert=${_root}/discs/x3_disc2"
+        "This is Disc 2 of this game, but some files are missing or cannot be read")
+refused(x3_wrong_game "game=x1,convert=${_root}/discs/x3_disc2"
+        "This is Disc 2 of Episode III. Convert it in the Episode III section.")
+refused(x3_render_without_data "render=x3" "The graphics could not be prepared:")
 
-# The page of the games without any data: both games ask for their discs.
+# The page of the games without any data: all games ask for their discs.
 launcher(page "" --launcher-frames 30 --capture "${_root}/page/page.png")
 if(NOT _result EQUAL 0 OR NOT EXISTS "${_root}/page/page.png")
     message(FATAL_ERROR "the page of the games was not drawn (${_result}); log in ${_root}/page/log.txt")

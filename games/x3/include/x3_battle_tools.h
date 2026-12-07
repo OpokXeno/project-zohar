@@ -11,15 +11,16 @@
  * The keys, given after the number or as arguments of their own:
  *   pilot=1            the battle pilot plays the party through the pad (x3_battle_pilot.h)
  *   turns=N            end the program when N turns (both sides together) are done
+ *   party=A+B+C        the members of the party (characters 1 to 10, or E.S. units 13 to 16, 0 for an empty slot)
+ *   level=N            raise every party member to level N (1 to 99) before the battle starts
  *   invincible=party|enemy|both|off
  *                      the hit points of those units do not fall
  *   ichigeki=1|0       the party's hits take all the hit points of the enemy they hit
  *   defeat=1|0         an enemy's hit on a party member takes all its hit points, so that the party loses
  *   stock=1|0          the party's Boost stock is full at all times
+ *   learn=1|0          unlock every skill board node, level-up ether, tech, special attack, skill and consumable item
  *   quit=1|0           end the program when the battle is over and the field has the control again (or the session
  *                      went back to the title after a defeat)
- * Episode II's keys party=, level= and learn= have no counterpart yet: Episode III's party comes from the roster of the
- * story and its growth records are other than Episode II's.
  *
  * The report of a run (--report) has the battle's section (x3_battle_report.h) for any battle, also one the game
  * started by itself. The E.S. battles (roboBattleMainLoop) have their own loop and are not hooked: they get no section
@@ -81,9 +82,12 @@ void x3_battle_tools_hit_end(void);
 int x3_battle_tools_hp(struct BattleUnit *unit, int before, int after);
 /* An effect of a unit starts (unitSpawnSef): key is category << 12 | event. */
 void x3_battle_tools_effect(int key);
-/* The program's turn, once per frame (x3_module.c main_turn): starts the battle of battle= when the field gives
- * control, notes the levels the battle gave and ends the program for quit=1. */
+/* The program's turn, on logic-frame ticks (x3_module.c main_turn): decides whether the battle of battle= is due,
+ * notes the levels the battle gave and ends the program for quit=1. */
 void x3_battle_tools_main_turn(void);
+/* Starts the battle that x3_battle_tools_main_turn decided was due, on the boundary of the next logic frame
+ * (x3_xglStepRoundTick), after the subframes of the current logic frame finish. */
+void x3_battle_tools_battle_start(void);
 
 /* The battle panel and actions (x3.battle_units, x3.battle_win, x3.battle_lose, x3.battle_set_hp,
  * x3.battle_switches). Called by x3_debug_register. */
@@ -101,6 +105,14 @@ void x3_battle_tools_set_stock(int on);
 int x3_battle_tools_stock(void);
 /* The turn limit of turns=, 0 for none. */
 int x3_battle_tools_turn_limit(void);
+/* The level of level= (0 for none) and the learn= switch. */
+int x3_battle_tools_level(void);
+int x3_battle_tools_learn(void);
+/* Raises a member (1..10 or 13..16) to level through expAdd and groupEntryApply and restores HP/EP to the new maxima.
+ * Returns the level reached, or -1 if the member id is invalid. */
+int x3_battle_tools_raise_member(int id, int level);
+/* Sets the party, level and learn options for the next battle. Returns 0 when party is malformed. */
+int x3_battle_tools_set_start(const char *party, int level, int learn);
 
 /* Ends the battle that runs: the hit points of every living unit of the losing side go to 0 through the game's calcHp.
  * The game's own steps do the rest after the next command (battleExecDead takes the units out, advanceCheckResult

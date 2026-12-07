@@ -120,7 +120,9 @@ static void test_tools(void) {
     check(x3_battle_tools_read_argument("pilot=2") == 1 && x3_battle_pilot_enabled() == 0, "pilot=2 is refused");
     check(x3_battle_tools_read_argument("turns=12") == 1 && x3_battle_tools_turn_limit() == 12, "turns=12");
     check(x3_battle_tools_read_argument("turns=-1") == 1 && x3_battle_tools_turn_limit() == 12, "turns=-1 is refused");
-    check(x3_battle_tools_read_argument("party=1+2+3") == 0, "party= is not a key of Episode III");
+    check(x3_battle_tools_read_argument("party=1+2+3") == 1, "party=1+2+3");
+    check(x3_battle_tools_read_argument("level=50") == 1 && x3_battle_tools_level() == 50, "level=50");
+    check(x3_battle_tools_read_argument("learn=1") == 1 && x3_battle_tools_learn() == 1, "learn=1");
     check(x3_battle_tools_read_argument("scene=7001") == 0, "a key of another tool is not the battle's");
     check(x3_battle_tools_read_argument("nothing") == 0, "no equals sign");
     check(x3_battle_tools_read_list("pilot=1,invincible=party,stock=1") == 1, "a list of keys");

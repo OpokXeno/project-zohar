@@ -1,10 +1,11 @@
-/* The models of both games as glTF, their editable form (engine/zgc_model_gltf.h,
- * games/x1/convert/x1_model_forms.h, games/x2/convert/x2_model_forms.h), on the user's converted data:
+/* The models of all three games as glTF, their editable form (engine/zgc_model_gltf.h,
+ * games/x1/convert/x1_model_forms.h, games/x2/convert/x2_model_forms.h,
+ * games/x3/convert/x3_model_forms.h), on the user's converted data:
  *
- *   - every model of the packs (model files, the second models of Episode II's files, the models
- *     inside containers and their members, the model chunks of effect files) is exported through
- *     the game's export_forms; the unedited export imports back to the twin the game draws, byte
- *     for byte, and gives no entries;
+ *   - every model of the packs (model files, the second models of Episode II's and Episode III's
+ *     files, the models inside containers and their members, the model chunks of effect files) is
+ *     exported through the game's export_forms; the unedited export imports back to the twin the
+ *     game draws, byte for byte, and gives no entries;
  *   - the same export with every block built from the file (rebuild_all) draws the same: in each
  *     block the same triangles with the same material, positions, texture coordinates, unit
  *     normals, colours, normal indices and joints with their weights (face normals are computed
@@ -15,11 +16,16 @@
  *
  *   test_model_forms <output folder>
  *
- * A game whose packs are absent is skipped; with neither, the test exits with 77. */
+ * A game whose packs are absent is skipped; with none, the test exits with 77. */
 #include "x1_convert.h"
 #include "x1_model_forms.h"
 #include "x2_convert.h"
 #include "x2_model_forms.h"
+#include "x3_convert.h"
+#include "x3_model_forms.h"
+#include "x3_model_twin.h"
+#include "x3_pxy.h"
+#include "x3_xc.h"
 
 #include "engine/zgc_json.h"
 #include "engine/zgc_model_gltf.h"
@@ -48,6 +54,11 @@
 #ifndef ZOHAR_X2_DATA_DIR
 #define ZOHAR_X2_DATA_DIR "out/x2"
 #endif
+#ifndef ZOHAR_X3_DATA_DIR
+#define ZOHAR_X3_DATA_DIR "out/x3"
+#endif
+
+extern "C" const ZGameModding x3_game_modding;
 
 namespace fs = std::filesystem;
 
@@ -135,6 +146,149 @@ bool read_file(ZfsSystem *files, const std::string &key, std::vector<uint8_t> &d
     const bool ok = zfs_read(f, 0, data.data(), static_cast<int64_t>(data.size())) == Z_OK;
     zfs_close(f);
     return ok;
+}
+
+bool x3_model_bytes(const std::string &path, const uint8_t *data, size_t size, std::vector<uint8_t> &payload,
+                    const uint8_t *&out_data, size_t &out_size, std::vector<x3::ModelPlace> &places) {
+    out_data = nullptr;
+    out_size = 0;
+    places.clear();
+    if (!data)
+        return false;
+    if (lower_ends(path, ".pxy")) {
+        out_data = data;
+        out_size = size;
+        x3::model_chain(data, size, places);
+        return !places.empty();
+    }
+    if (!lower_ends(path, ".chr") && !lower_ends(path, ".wpn") && !lower_ends(path, ".map") &&
+        !lower_ends(path, ".bin"))
+        return false;
+    if (!x3::is_xc(data, size))
+        return false;
+    std::string why;
+    x3::XcHeader header;
+    if (!x3::xc_unpack(data, size, payload, why, &header))
+        return false;
+    std::vector<x3::XcSection> sections;
+    if (!x3::xc_sections(header, payload.data(), payload.size(), sections, why))
+        return false;
+    for (const x3::XcSection &s : sections)
+        if (s.name == "pxy" && s.size != 0) {
+            out_data = payload.data() + s.offset;
+            out_size = s.size;
+            x3::model_chain(out_data, out_size, places);
+            return !places.empty();
+        }
+    return false;
+}
+
+zgc::ModelGltfDescription x3_describe(const std::string &path, uint32_t offset, const zgc::PxyFile &file,
+                                      const zgc::ModelTwin &twin) {
+    zgc::ModelGltfDescription d;
+    d.game = "x3";
+    d.path = path;
+    d.offset = offset;
+    const size_t geometries = file.geometry.size();
+    for (size_t g = 0; g < geometries; g++) {
+        zgc::GltfJoint j;
+        char name[64];
+        std::snprintf(name, sizeof(name), "part %02zu %s", g, file.geometry[g].name.c_str());
+        j.name = name;
+        if ((g + 1) * 16 <= file.part_default.size())
+            std::memcpy(j.matrix, &file.part_default[g * 16], sizeof(j.matrix));
+        d.joints.push_back(j);
+    }
+    for (uint32_t k = 0; k < file.joint_count; k++) {
+        zgc::GltfJoint j;
+        char name[32];
+        std::snprintf(name, sizeof(name), "joint %02u", k);
+        j.name = name;
+        if ((k + 1) * 16ull <= file.joint_default.size())
+            std::memcpy(j.matrix, &file.joint_default[k * 16ull], sizeof(j.matrix));
+        d.joints.push_back(j);
+    }
+    std::vector<int32_t> first_part(file.meshes.size(), -1);
+    for (size_t p = 0; p < file.parts.size(); p++)
+        if (file.parts[p].mesh < first_part.size() && first_part[file.parts[p].mesh] < 0)
+            first_part[file.parts[p].mesh] = static_cast<int32_t>(p);
+    for (size_t b = 0; b < twin.blocks.size(); b++) {
+        std::vector<int32_t> list;
+        const int32_t part = b < first_part.size() ? first_part[b] : -1;
+        if (part >= 0 && file.parts[static_cast<size_t>(part)].geometry < geometries) {
+            const uint32_t g = file.parts[static_cast<size_t>(part)].geometry;
+            list.push_back(static_cast<int32_t>(g));
+            if (file.joint_count <= 0x40)
+                for (uint32_t joint = 0; joint < file.joint_count; joint++)
+                    list.push_back(static_cast<int32_t>(geometries + joint));
+            else
+                for (uint8_t joint : file.geometry[g].joints)
+                    list.push_back(joint < file.joint_count ? static_cast<int32_t>(geometries + joint) : -1);
+        }
+        d.block_place.push_back(list.empty() ? -1 : list[0]);
+        d.block_joints.push_back(std::move(list));
+    }
+    return d;
+}
+
+int x3_import(ZfsSystem *files, const std::string &path, const uint8_t *data, size_t size,
+              const std::vector<zgc::FormFile> &forms, bool rebuild,
+              std::vector<std::pair<zgc::ModelTwin, zgc::ModelTwin>> &twins,
+              std::vector<std::pair<std::string, std::vector<uint8_t>>> &entries, bool &replaced,
+              std::vector<uint8_t> &bytes, std::string &error) {
+    replaced = false;
+    bytes.clear();
+    entries.clear();
+    if (!rebuild) {
+        x3::ModelFormsImport out;
+        const int r = x3::import_model_forms(files, path, data, size, forms, out, error);
+        if (r != Z_OK)
+            return r;
+        entries = std::move(out.entries);
+    }
+    std::map<uint32_t, const zgc::FormFile *> chosen;
+    for (const zgc::FormFile &f : forms) {
+        uint32_t o = 0;
+        if (zgc::model_form_offset(f.name, o) && f.name.find('/') == std::string::npos)
+            chosen[o] = &f;
+    }
+    if (chosen.empty())
+        return Z_ERROR_UNSUPPORTED;
+    std::vector<uint8_t> payload;
+    const uint8_t *model_data = nullptr;
+    size_t model_size = 0;
+    std::vector<x3::ModelPlace> places;
+    if (!x3_model_bytes(path, data, size, payload, model_data, model_size, places)) {
+        error = path + ": holds no model";
+        return Z_ERROR_FORMAT;
+    }
+    auto resource = [&](const std::string &uri, std::vector<uint8_t> &out_bytes) {
+        for (const zgc::FormFile &f : forms)
+            if (f.name == uri) {
+                out_bytes = f.data;
+                return true;
+            }
+        return false;
+    };
+    for (const auto &entry : chosen) {
+        const uint32_t offset = entry.first;
+        const zgc::FormFile &form = *entry.second;
+        x3::ModelTwinResult built;
+        if (!x3::build_model_twin(model_data + offset, model_size - offset, built, error))
+            return Z_ERROR_FORMAT;
+        zgc::ModelTwin original;
+        std::vector<uint8_t> twin_bytes;
+        if (!(read_file(files, x3::hash_text(built.key), twin_bytes) &&
+              zgc::parse_model_twin(twin_bytes.data(), twin_bytes.size(), original, error)) &&
+            !zgc::parse_model_twin(built.twin.data(), built.twin.size(), original, error))
+            return Z_ERROR_FORMAT;
+        const zgc::ModelGltfDescription d = x3_describe(path, offset, built.model, original);
+        zgc::ModelGltfImport imported;
+        if (!zgc::read_model_gltf(original, d, form.data.data(), form.data.size(), resource, imported, error, rebuild))
+            return Z_ERROR_FORMAT;
+        twins.push_back({std::move(original), std::move(imported.twin)});
+    }
+    return Z_OK;
 }
 
 void write_file(const fs::path &path, const void *data, size_t size) {
@@ -407,7 +561,7 @@ void round_trips(const Game &g) {
         }
     };
     for (const std::string &pack_name : g.packs) {
-        if (pack_name == "render.zpk")
+        if (pack_name.rfind("render", 0) == 0)
             continue;
         int error = 0;
         ZpkPack *pack = zpk_open((g.folder + "/" + pack_name).c_str(), &error);
@@ -418,10 +572,14 @@ void round_trips(const Game &g) {
             if (zpk_entry_info(pack, i, &info) != Z_OK)
                 continue;
             const std::string path = info.key;
-            const bool container = g.modding->is_container(path.c_str());
-            const bool x1 = std::strcmp(g.id, "x1") == 0;
+            const bool x1 = std::strcmp(g.id, "x1") == 0, x3 = std::strcmp(g.id, "x3") == 0;
+            const bool container = !x3 && g.modding->is_container(path.c_str());
             const bool wanted =
-                container || (x1 ? lower_ends(path, ".lex") : lower_ends(path, ".pxy") || lower_ends(path, ".bin"));
+                container || (x1 ? lower_ends(path, ".lex")
+                                 : x3 ? lower_ends(path, ".pxy") || lower_ends(path, ".chr") ||
+                                            lower_ends(path, ".wpn") || lower_ends(path, ".map") ||
+                                            lower_ends(path, ".bin")
+                                      : lower_ends(path, ".pxy") || lower_ends(path, ".bin"));
             if (!wanted)
                 continue;
             std::vector<uint8_t> data(static_cast<size_t>(info.size));
@@ -642,9 +800,11 @@ void edited_model(const Game &g, const std::string &path, int only_block, const 
     const ZGameDiscSpec x1_discs[] = {{"disc 1", "SLUS_204.69", "SLUS-20469", 59940, nullptr, nullptr}};
     const ZGameDiscSpec x2_discs[] = {{"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk", nullptr},
                                       {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk", nullptr}};
-    const bool x1 = std::strcmp(g.id, "x1") == 0;
+    const ZGameDiscSpec x3_discs[] = {{"disc 1", "SLUS_213.89", "SLUS-21389", 59940, "disc1.zpk", "render1.zpk"},
+                                      {"disc 2", "SLUS_214.17", "SLUS-21417", 59940, "disc2.zpk", "render2.zpk"}};
+    const bool x1 = std::strcmp(g.id, "x1") == 0, x3 = std::strcmp(g.id, "x3") == 0;
     module.id = g.id;
-    module.discs = x1 ? x1_discs : x2_discs;
+    module.discs = x1 ? x1_discs : x3 ? x3_discs : x2_discs;
     module.disc_count = x1 ? 1 : 2;
     module.main_pack = "main.zpk";
     module.modding = g.modding;
@@ -690,12 +850,13 @@ int main(int argc, char **argv) {
     std::error_code ec;
     fs::remove_all(out, ec);
     fs::create_directories(out, ec);
-    const bool x1 = packs_present(ZOHAR_X1_DATA_DIR), x2 = packs_present(ZOHAR_X2_DATA_DIR);
-    if (!x1 && !x2) {
-        std::printf("no converted data of either game: skipped\n");
+    const bool x1 = packs_present(ZOHAR_X1_DATA_DIR), x2 = packs_present(ZOHAR_X2_DATA_DIR),
+               x3 = packs_present(ZOHAR_X3_DATA_DIR);
+    if (!x1 && !x2 && !x3) {
+        std::printf("no converted data of any game: skipped\n");
         return 77;
     }
-    const char *only = argc > 2 ? argv[2] : nullptr; /* "x1" or "x2" */
+    const char *only = argc > 2 ? argv[2] : nullptr; /* "x1", "x2" or "x3" */
     if (x1 && (!only || std::strcmp(only, "x1") == 0)) {
         const Game g = {"x1", ZOHAR_X1_DATA_DIR, {"main.zpk", "render.zpk"}, &x1_game_modding, x1_import};
         edited_model(g, "data\\map\\MC_KUK13.lex", 3, out); /* the ground of the town of cf2130 */
@@ -705,6 +866,15 @@ int main(int argc, char **argv) {
         const Game g = {
             "x2", ZOHAR_X2_DATA_DIR, {"main.zpk", "disc1.zpk", "disc2.zpk", "render.zpk"}, &x2_game_modding, x2_import};
         edited_model(g, "model\\char\\pc\\chaos01.pxy", -1, out); /* the face of the first place's cut scene */
+        round_trips(g);
+    }
+    if (x3 && (!only || std::strcmp(only, "x3") == 0)) {
+        const Game g = {"x3",
+                        ZOHAR_X3_DATA_DIR,
+                        {"main.zpk", "disc1.zpk", "disc2.zpk", "render.zpk", "render1.zpk", "render2.zpk"},
+                        &x3_game_modding,
+                        x3_import};
+        edited_model(g, "mdl\\chr\\cfn\\C3brealm00.chr", -1, out);
         round_trips(g);
     }
     ZTEST_END();

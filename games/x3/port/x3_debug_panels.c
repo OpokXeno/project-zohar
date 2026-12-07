@@ -7,12 +7,16 @@
 #include "x3_debug_tester.h"
 #include "x3_debug_tools.h"
 #include "x3_files.h"
+#include "x3_freecam.h"
 #include "main/gameLoop.h"
 #include "main/gameLoopRuntime.h"
 #include "main/gameRoutineStack.h"
 #include "main/gameScene.h"
+#include "main/nml_model_set.h"
 #include "main/partyRoster.h"
 #include "main/rg_dispmodel.h"
+#include "main/xenoActor.h"
+#include "main/xgl_2.h"
 #include "ov02/calc.h"
 
 #include "zohar/zdbg_content.h"
@@ -22,8 +26,10 @@
 #include <stdio.h>
 #include <string.h>
 
-/* The map unit table (main/rg_dispmodel.c). */
+/* The map unit table (main/rg_dispmodel.c) and actor pool (main/xenoActor.c). */
 extern RgDispModel x3_gMapUnitTable[RG_DISPMODEL_SLOT_COUNT];
+extern XenoActor **x3_XenoActorActiveTable;
+extern int x3_XenoActorPoolCount;
 /* The step stack's top routine (main/gameRoutineStack.c). Weak, as the automatic save takes it. */
 __attribute__((weak)) GameRoutine x3_gameRoutineCurrent(void);
 /* The battle tools' own reading of a running battle (x3_battle_tools.h). Weak: the debug files stand without them. */
@@ -467,6 +473,103 @@ static void draw_units(void *user) {
     zdbg_text("%d of %d units in use (* the player's, key 0)", units_in_use(), RG_DISPMODEL_SLOT_COUNT);
 }
 
+/* ---- Actor pool (developer) ---- */
+
+static int unit_of_actor(const XenoActor *actor) {
+    int i;
+
+    for (i = 0; i < RG_DISPMODEL_SLOT_COUNT; i++) {
+        if ((x3_gMapUnitTable[i].modelFlags & UNIT_LIVE) && x3_gMapUnitTable[i].actor == actor)
+            return i;
+    }
+    return -1;
+}
+
+static void draw_actors(void *user) {
+    int i, used = 0;
+    (void)user;
+
+    if (!x3_debug_in_game()) {
+        zdbg_text("The game is not in a play session.");
+        return;
+    }
+    if (x3_XenoActorActiveTable == 0) {
+        zdbg_text("The actor pool is not initialized.");
+        return;
+    }
+    if (!zdbg_begin_table("actors", 7, 0))
+        return;
+    zdbg_table_column("slot");
+    zdbg_table_column("unit");
+    zdbg_table_column("position");
+    zdbg_table_column("facing");
+    zdbg_table_column("draw flags");
+    zdbg_table_column("parent");
+    zdbg_table_column("model");
+    zdbg_table_headers();
+    for (i = 0; i < x3_XenoActorPoolCount; i++) {
+        const XenoActor *a = x3_XenoActorActiveTable[i];
+        const PxyModelHeader *model;
+
+        if (a == 0)
+            continue;
+        used++;
+        model = (const PxyModelHeader *)a->rsrc[XAct_Rsrc_MDL];
+        zdbg_table_next_row();
+        zdbg_table_next_column();
+        zdbg_text("%d", i);
+        zdbg_table_next_column();
+        zdbg_text("%d", unit_of_actor(a));
+        zdbg_table_next_column();
+        zdbg_text("%.2f %.2f %.2f", (double)a->position.x, (double)a->position.y, (double)a->position.z);
+        zdbg_table_next_column();
+        zdbg_text("%.2f", (double)a->rotation.y);
+        zdbg_table_next_column();
+        zdbg_text("0x%x", (unsigned int)a->drawFlags);
+        zdbg_table_next_column();
+        zdbg_text("%s", a->parent != 0 ? "yes" : "-");
+        zdbg_table_next_column();
+        zdbg_text("%.32s", model != 0 ? model->name : "");
+    }
+    zdbg_end_table();
+    zdbg_text("%d of %d pool slots in use", used, x3_XenoActorPoolCount);
+}
+
+/* ---- Camera (developer) ---- */
+
+static void draw_camera(void *user) {
+    char label[48], value[96];
+    int id;
+    (void)user;
+
+    if (!x3_debug_in_game()) {
+        zdbg_text("The game is not in a play session.");
+        return;
+    }
+    if (!zdbg_begin_table("camera", 2, 0))
+        return;
+    for (id = 0; id < 2; id++) {
+        const XglCamera *studio = x3_xglStudioGetCamera2(id);
+
+        if (studio == 0)
+            continue;
+        snprintf(label, sizeof(label), "studio camera %d", id);
+        snprintf(value, sizeof(value), "state %u, active %u", studio->cameraState, studio->active);
+        zdbg_value_row(label, value, studio->active == 1 ? ZDBG_STATE_GOOD : ZDBG_STATE_PLAIN);
+        snprintf(label, sizeof(label), "camera %d position", id);
+        snprintf(value, sizeof(value), "%.3f %.3f %.3f", (double)studio->travel.position.x,
+                 (double)studio->travel.position.y, (double)studio->travel.position.z);
+        zdbg_value_row(label, value, ZDBG_STATE_PLAIN);
+        snprintf(label, sizeof(label), "camera %d rotation / fov", id);
+        snprintf(value, sizeof(value), "%.3f %.3f %.3f, fov %.3f", (double)studio->travel.rotation.x,
+                 (double)studio->travel.rotation.y, (double)studio->travel.rotation.z, (double)studio->travel.fov);
+        zdbg_value_row(label, value, ZDBG_STATE_PLAIN);
+    }
+    zdbg_value_row("free camera replaces the picture", x3_freecam_replacing() ? "yes" : "no",
+                   x3_freecam_replacing() ? ZDBG_STATE_WARNING : ZDBG_STATE_PLAIN);
+    zdbg_end_table();
+}
+
 /* ---- Watch values ---- */
 
 static double watch_place(void *user) {
@@ -561,6 +664,13 @@ void x3_debug_panels_register(void) {
               "The map units of the place (gMapUnitTable): the player, the characters, the enemies, the objects and "
               "the effects, with their keys and positions.",
               draw_units);
+    add_panel("x3.actors", "Actor pool", ZDBG_GROUP_STATE, ZDBG_FOR_DEVELOPER,
+              "The actors of the pool (XenoActorActiveTable) with their map units, positions, flags and models.",
+              draw_actors);
+    add_panel("x3.camera", "Camera", ZDBG_GROUP_GRAPHICS, ZDBG_FOR_DEVELOPER,
+              "The studio cameras that draw the picture, with their positions, rotations, field of view and free camera "
+              "status.",
+              draw_camera);
 
     /* A check of the program's turn that only reads: the flag changes. */
     memset(&detector, 0, sizeof(detector));

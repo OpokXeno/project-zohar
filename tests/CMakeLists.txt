@@ -6,7 +6,9 @@ cmake_language(DEFER CALL zohar_ffmpeg_copy_dlls)
 
 set(ZOHAR_X1_DATA_DIR "${PROJECT_SOURCE_DIR}/out/x1" CACHE PATH "Folder of the converted game data the tests read")
 set(ZOHAR_X2_DATA_DIR "${PROJECT_SOURCE_DIR}/out/x2" CACHE PATH "Folder of Episode II's converted data the tests read")
+set(ZOHAR_X3_DATA_DIR "${PROJECT_SOURCE_DIR}/out/x3" CACHE PATH "Folder of Episode III's converted data the tests read")
 add_compile_definitions(ZOHAR_X1_DATA_DIR="${ZOHAR_X1_DATA_DIR}" ZOHAR_X2_DATA_DIR="${ZOHAR_X2_DATA_DIR}"
+                        ZOHAR_X3_DATA_DIR="${ZOHAR_X3_DATA_DIR}"
                         ZOHAR_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}/output")
 
 # Most tests of the game code replace functions of the game at link time with the options --wrap and
@@ -117,7 +119,7 @@ set_tests_properties(test_zv_movie_sound PROPERTIES SKIP_RETURN_CODE 77)
 # The editable form of the games' movies on the user's packs, and mods made of it for the step runs
 # of check_movie_forms.cmake.
 zohar_test(test_movie_forms test_movie_forms.cpp)
-target_link_libraries(test_movie_forms PRIVATE zohar_x1_convert zohar_x2_convert)
+target_link_libraries(test_movie_forms PRIVATE zohar_x1_convert zohar_x2_convert zohar_x3_convert)
 set_tests_properties(test_movie_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 FIXTURES_SETUP movie_forms)
 # The forms played in the movies' place, in step runs of the program with the sound written out.
 if(TARGET zohar AND TARGET zaudcmp)
@@ -315,7 +317,7 @@ target_link_libraries(test_x1_convert PRIVATE zohar_x1_convert zohar_app_convert
 # The conversion of every game's discs through the game's converter, as the launcher and zconv
 # run it, on small discs in the layouts of both games.
 zohar_test(test_game_convert test_game_convert.cpp)
-target_link_libraries(test_game_convert PRIVATE zohar_app_convert zohar_x1_convert zohar_x2_convert)
+target_link_libraries(test_game_convert PRIVATE zohar_app_convert zohar_x1_convert zohar_x2_convert zohar_x3_convert)
 # The user's own discs identified by their structure and named by the catalog: VARIANT=PATH items,
 # for example "SLUS-20469=/discs/episode1.iso;Undub v1.0b=/discs/episode1-undub.iso". Skipped without.
 set(ZOHAR_TEST_DISCS "" CACHE STRING "Discs the data test identifies, as VARIANT=PATH items")
@@ -335,32 +337,28 @@ target_link_libraries(test_x2_emboss_vectors PRIVATE zohar_x2_convert zohar_xxha
 # they are there.
 zohar_test(test_x3_xc test_x3_xc.cpp)
 target_link_libraries(test_x3_xc PRIVATE zohar_x3_convert)
-target_compile_definitions(test_x3_xc PRIVATE ZOHAR_X3_DATA_DIR="${PROJECT_SOURCE_DIR}/out/x3")
 set_tests_properties(test_x3_xc PROPERTIES SKIP_RETURN_CODE 77)
 # Episode III's text as text tables: the readable form without data, and on the user's packs every
 # row imported back unedited without a change, edited rows read back, refused rows.
 zohar_test(test_x3_text_forms test_x3_text_forms.cpp)
 target_link_libraries(test_x3_text_forms PRIVATE zohar_x3_convert)
 add_dependencies(test_x3_text_forms zohar_x3_project_pack)
-target_compile_definitions(test_x3_text_forms PRIVATE ZOHAR_X3_DATA_DIR="${PROJECT_SOURCE_DIR}/out/x3"
-    X3_PROJECT_PACK="$<TARGET_FILE_DIR:zohar>/x3.project.zpk")
+target_compile_definitions(test_x3_text_forms PRIVATE X3_PROJECT_PACK="$<TARGET_FILE_DIR:zohar>/x3.project.zpk")
 set_tests_properties(test_x3_text_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 # Episode III's data tables on the user's packs: every cell imported back unedited without a change,
 # edited cells read back, refused cells, and a glyph patch on a made font.
 zohar_test(test_x3_table_forms test_x3_table_forms.cpp)
 target_link_libraries(test_x3_table_forms PRIVATE zohar_x3_convert)
-target_compile_definitions(test_x3_table_forms PRIVATE ZOHAR_X3_DATA_DIR="${PROJECT_SOURCE_DIR}/out/x3")
 set_tests_properties(test_x3_table_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 # Episode III's model twins: the fixed point and the map vertex forms on made data, and the models of
 # the converted packs in out/x3 when they are there.
 zohar_test(test_x3_model_twin test_x3_model_twin.cpp)
 target_link_libraries(test_x3_model_twin PRIVATE zohar_x3_convert zohar_xxhash)
-target_compile_definitions(test_x3_model_twin PRIVATE ZOHAR_X3_DATA_DIR="${PROJECT_SOURCE_DIR}/out/x3")
 set_tests_properties(test_x3_model_twin PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 # The mods on the user's data of both games: every container split and joined back, and the twins
 # of a mod's texture set and model member built into the generated layer and found.
 zohar_test(test_mods_data test_mods_data.cpp)
-target_link_libraries(test_mods_data PRIVATE zohar_x1_convert zohar_x2_convert)
+target_link_libraries(test_mods_data PRIVATE zohar_x1_convert zohar_x2_convert zohar_x3_convert)
 set_tests_properties(test_mods_data PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 zohar_test(test_zmod_data test_zmod_data.cpp)
 target_link_libraries(test_zmod_data PRIVATE zohar_zmod_tool zohar_zmod_games)
@@ -368,7 +366,7 @@ set_tests_properties(test_zmod_data PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 # The editable forms of sound of both games: the codecs, every sound file of the user's data exported
 # and imported back byte for byte, edited samples and streams, and their mods' generated layer.
 zohar_test(test_sound_forms test_sound_forms.cpp)
-target_link_libraries(test_sound_forms PRIVATE zohar_x1_convert zohar_x2_convert)
+target_link_libraries(test_sound_forms PRIVATE zohar_x1_convert zohar_x2_convert zohar_x3_convert)
 set_tests_properties(test_sound_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
 
 # The sizes of the text cells that the text hooks of mods check are those of the game sources.
@@ -407,7 +405,7 @@ set_tests_properties(test_x2_table_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 
 # The models of both games as glTF on the user's data: every model exported and imported back to its
 # twin, built again from the file block by block, and an edited model's twin in a mod's layer.
 zohar_test(test_model_forms test_model_forms.cpp)
-target_link_libraries(test_model_forms PRIVATE zohar_x1_convert zohar_x2_convert)
+target_link_libraries(test_model_forms PRIVATE zohar_x1_convert zohar_x2_convert zohar_x3_convert)
 set_tests_properties(test_model_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1800)
 
 # The packs of a game's discs while a session runs: a pack that appears whole is mounted once, one
@@ -1499,13 +1497,16 @@ endif()
 
 # ---- Episode III --------------------------------------------------------------------------------
 if(TARGET zohar_x3_port)
+    # Episode III's saves on the console's memory cards, on synthetic data and on out/x3/main.zpk when present.
+    zohar_test(test_x3_save_card test_x3_save_card.c)
+    target_link_libraries(test_x3_save_card PRIVATE zohar_x3_port)
     # The sound system of Episode III on a voice bank of the test, rendered offline.
     zohar_test(test_x3_sound test_x3_sound.c)
     target_link_libraries(test_x3_sound PRIVATE zohar_x3_port)
     zohar_test(test_x3_boot test_x3_boot.c)
     target_link_libraries(test_x3_boot PRIVATE zohar_x3_port)
 
-    if(TARGET zohar_x3_main AND TARGET zohar_x3_ov01 AND TARGET zohar_x3_ov02 AND TARGET zohar_x3_ov04)
+    if(TARGET zohar_x3_main AND TARGET zohar_x3_ov01 AND TARGET zohar_x3_ov02 AND TARGET zohar_x3_ov04 AND ZOHAR_GAME_LINK_TESTS)
         # The Xbox button symbols: the names of the buttons in the texts, the symbols of the font that name a button
         # and the painted menu atlas, on the text table of the project pack.
         add_executable(test_x3_symbols test_x3_symbols.c)
@@ -1518,8 +1519,9 @@ if(TARGET zohar_x3_port)
         add_dependencies(test_x3_symbols zohar_x3_project_pack)
         get_target_property(_zohar_folder zohar BINARY_DIR)
         add_test(NAME test_x3_symbols COMMAND test_x3_symbols ${_zohar_folder}/x3.project.zpk)
-        # The script debugger, debug actions and probes on the game's own code.
-        foreach(_test test_x3_script_debug test_x3_debug_actions test_x3_probes test_x3_step)
+        # The script debugger, detectors, debug actions, probes, step, render, and Episode II clear-data check
+        # on the game's own code.
+        foreach(_test test_x3_script_debug test_x3_detectors test_x3_debug_actions test_x3_probes test_x3_step test_x3_render test_x3_episode2_saves)
             zohar_test(${_test} ${_test}.c)
             foreach(_unit port main ov01 ov02 ov04)
                 target_link_libraries(${_test} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x3_${_unit}>")
@@ -1527,7 +1529,10 @@ if(TARGET zohar_x3_port)
             target_link_libraries(${_test} PRIVATE zohar_x3_flags zohar_stb zohar_xxhash)
             target_link_options(${_test} PRIVATE -Wl,--allow-multiple-definition)
         endforeach()
+        target_compile_definitions(test_x3_detectors PRIVATE SOURCE_DIR="${PROJECT_SOURCE_DIR}")
         target_compile_definitions(test_x3_debug_actions PRIVATE SOURCE_DIR="${PROJECT_SOURCE_DIR}")
         target_include_directories(test_x3_script_debug PRIVATE ${PROJECT_SOURCE_DIR}/games/x3/src/main)
+        # The end of the frame on a graphics device: skipped without one.
+        set_tests_properties(test_x3_render PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
     endif()
 endif()

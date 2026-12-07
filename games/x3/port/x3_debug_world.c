@@ -3,28 +3,35 @@
 
 #include "x3_battle_tools.h"
 #include "x3_boot.h"
+#include "main/battle_shared.h"
 #include "main/battle_stats.h"
 #include "main/fieldAiSlots.h"
 #include "main/mapUnitKinds.h"
 #include "main/nml_model_set.h"
 #include "main/rg_dispmodel.h"
 #include "main/stageState.h"
+#include "main/TiMRPackage.h"
+#include "main/TiXacAnimCurve.h"
 #include "main/undulate.h"
 #include "main/xenoActor.h"
 #include "main/xgl_2.h"
 #include "main/xgl_render.h"
+#include "ov02/formation_records.h"
 #include "ov02/unit_tbl.h"
 
+#include "zohar/zdbg.h"
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_world.h"
 #include "zohar/zlog.h"
 #include "zohar/zstr.h"
 
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
 extern RgDispModel x3_gMapUnitTable[RG_DISPMODEL_SLOT_COUNT];
+extern XenoActor **x3_XenoActorActiveTable;
 extern int x3_XenoActorPoolCount;
 XenoActor *x3_XenoActorPoolGet(int pooledActorIndex);
 
@@ -48,7 +55,82 @@ XenoActor *x3_XenoActorPoolGet(int pooledActorIndex);
 #define TAG_LAYER(tag) ((int)((tag) >> 40))
 #define TAG_ENTRY(tag) ((int)(((tag) >> 24) & 0xFFFF) - 1)
 #define TAG_INDEX(tag) ((int)((tag) & 0xFFFFFF) - 1)
-enum { LAYER_UNITS = 1, LAYER_MESH, LAYER_EXITS, LAYER_MARKERS, LAYER_TRIGGERS, LAYER_ENEMIES, LAYER_BATTLE };
+enum {
+    LAYER_UNITS = 1,
+    LAYER_MESH,
+    LAYER_EXITS,
+    LAYER_MARKERS,
+    LAYER_TRIGGERS,
+    LAYER_ENEMIES,
+    LAYER_BATTLE,
+    LAYER_ACTOR,
+    LAYER_BATTLE_POS
+};
+
+static int sLabelRange = 30;
+
+static void set3(float *out, float x, float y, float z) {
+    out[0] = x;
+    out[1] = y;
+    out[2] = z;
+}
+
+static const XenoActor *player_actor(void) {
+    const RgDispModel *player = x3_RgDispModelFindByKey(0);
+
+    return player != 0 ? player->actor : 0;
+}
+
+static int reference_point(float out[3]) {
+    const XenoActor *player = player_actor();
+    int id;
+
+    if (player != 0) {
+        set3(out, player->position.x, player->position.y, player->position.z);
+        return 1;
+    }
+    for (id = 0; id < STUDIO_CAMERAS; id++) {
+        const XglCamera *camera = x3_xglStudioGetCamera2(id);
+
+        if (camera != 0 && camera->active == 1) {
+            set3(out, camera->travel.position.x, camera->travel.position.y, camera->travel.position.z);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void world_label(const float at[3], uint32_t colour, const char *format, ...) ZOHAR_PRINTF(3, 4);
+static void world_label(const float at[3], uint32_t colour, const char *format, ...) {
+    char buffer[128];
+    va_list args;
+
+    if (sLabelRange > 0) {
+        float ref[3];
+
+        if (reference_point(ref)) {
+            const float dx = at[0] - ref[0], dy = at[1] - ref[1], dz = at[2] - ref[2];
+            const float limit = (float)sLabelRange;
+
+            if (dx * dx + dy * dy + dz * dz > limit * limit)
+                return;
+        }
+    }
+    va_start(args, format);
+    vsnprintf(buffer, sizeof(buffer), format, args);
+    va_end(args);
+    zdbg_world_text(at, colour, "%s", buffer);
+}
+
+static uint32_t palette(int index, int alpha) {
+    static const unsigned char rgb[8][3] = {
+        {100, 220, 255}, {255, 190, 80},  {120, 255, 140}, {255, 120, 180},
+        {190, 150, 255}, {255, 240, 100}, {100, 255, 220}, {255, 140, 100},
+    };
+    const unsigned char *c = rgb[(unsigned)index & 7u];
+
+    return RGBA(c[0], c[1], c[2], alpha);
+}
 
 /* The behaviour record of a field slot (section 7, BehaviourRecord of slotBehaviours.c): the home point, its facing and
  * the radius the slot keeps to. */
@@ -58,12 +140,6 @@ typedef struct BehaviourView {
     float homeFacing;      /* +0x20 */
     float territoryRadius; /* +0x24 */
 } BehaviourView;
-
-static void set3(float *out, float x, float y, float z) {
-    out[0] = x;
-    out[1] = y;
-    out[2] = z;
-}
 
 /* ---- The view ---- */
 
@@ -126,6 +202,22 @@ static void add_layer(const char *id, const char *key, void (*emit)(void *),
     memset(&d, 0, sizeof(d));
     snprintf(title, sizeof(title), "x3.world.%s.title", key);
     snprintf(help, sizeof(help), "x3.world.%s.help", key);
+    d.id = id;
+    d.title_key = title;
+    d.help_key = help;
+    d.emit = emit;
+    d.user = user;
+    d.unavailable = unavailable;
+    d.describe = describe;
+    zdbg_add_world_layer(&d);
+}
+
+static void add_plain_layer(const char *id, const char *title, const char *help, void (*emit)(void *),
+                            void (*describe)(void *, uint64_t, char *, size_t), const char *(*unavailable)(void *),
+                            void *user) {
+    ZdbgWorldLayerDesc d;
+
+    memset(&d, 0, sizeof(d));
     d.id = id;
     d.title_key = title;
     d.help_key = help;
@@ -218,7 +310,7 @@ static void emit_units(void *user) {
         zdbg_world_line(at, tip, colour);
         if (actor->height != 0.0f)
             zdbg_world_line(at, top, colour);
-        zdbg_world_text(at, colour, "%d %s", unit->lookupKey, x3_debug_world_kind_name(unit->spawnKind));
+        world_label(at, colour, "%d %s", unit->lookupKey, x3_debug_world_kind_name(unit->spawnKind));
     }
     zdbg_world_pick_tag(0);
 }
@@ -250,7 +342,7 @@ static void emit_camera(void *user) {
          at[1] + sinf(travel->rotation.x) * 2.0f, at[2] - cosf(travel->rotation.y) * cosf(travel->rotation.x) * 2.0f);
     zdbg_world_sphere(at, 0.2f, colour);
     zdbg_world_line(at, ahead, colour);
-    zdbg_world_text(at, colour, "fov %.2f", (double)travel->fov);
+    world_label(at, colour, "fov %.2f", (double)travel->fov);
 }
 
 /* ---- The collision block ---- */
@@ -338,7 +430,7 @@ static void draw_records(const Vector4 *vertices, const MapRecord *records, int 
             float mid[3];
 
             set3(mid, (a[0] + b[0] + c[0]) / 3.0f, (a[1] + b[1] + c[1]) / 3.0f, (a[2] + b[2] + c[2]) / 3.0f);
-            zdbg_world_text(mid, line, "%d", (code & 0xFF) + 1);
+            world_label(mid, line, "%d", (code & 0xFF) + 1);
         }
     }
     zdbg_world_pick_tag(0);
@@ -386,7 +478,7 @@ static void visit_camera_area(const unsigned char *block, const MapFixupGroup *g
     set3(low, corners[1].x, corners[1].y, corners[1].z);
     set3(mid, (low[0] + high[0]) / 2.0f, (low[1] + high[1]) / 2.0f, (low[2] + high[2]) / 2.0f);
     zdbg_world_box(low, high, colour);
-    zdbg_world_text(mid, colour, "%04x.%d", group->groupType, area->keepId);
+    world_label(mid, colour, "%04x.%d", group->groupType, area->keepId);
 }
 
 static void emit_mesh(void *user) {
@@ -458,7 +550,7 @@ static void emit_jump_points(void *user) {
         set3(at, point->x, point->y, point->z);
         zdbg_world_pick_tag(TAG(LAYER_EXITS, 0, i));
         zdbg_world_sphere(at, 0.3f, colour);
-        zdbg_world_text(at, colour, "%d > %d.%d", point->id, point->destinationPlace, point->destinationEntry);
+        world_label(at, colour, "%d > %d.%d", point->id, point->destinationPlace, point->destinationEntry);
     }
     zdbg_world_pick_tag(0);
 }
@@ -494,7 +586,7 @@ static void emit_markers(void *user) {
         zdbg_world_pick_tag(TAG(LAYER_MARKERS, 0, i));
         zdbg_world_line(at, top, colour);
         zdbg_world_circle(at, 0.2f, 1, colour);
-        zdbg_world_text(top, colour, "%d", marker->id);
+        world_label(top, colour, "%d", marker->id);
     }
     zdbg_world_pick_tag(0);
 }
@@ -541,7 +633,7 @@ static void emit_triggers(void *user) {
         zdbg_world_line(b, b_top, colour);
         set3(a_top, (a[0] + b[0]) / 2.0f, locator->pointA.y, (a[2] + b[2]) / 2.0f);
         zdbg_world_line(a_top, facing, colour);
-        zdbg_world_text(a_top, colour, "%d k%d", unit->lookupKey, locator->triggerKind);
+        world_label(a_top, colour, "%d k%d", unit->lookupKey, locator->triggerKind);
     }
     zdbg_world_pick_tag(0);
 }
@@ -585,7 +677,7 @@ static void emit_enemies(void *user) {
         if (behaviour->territoryRadius > 0.0f)
             zdbg_world_circle(home, behaviour->territoryRadius, 1, colour);
         zdbg_world_line(home, ahead, colour);
-        zdbg_world_text(home, colour, "%u", n);
+        world_label(home, colour, "%u", n);
         if (actor) {
             set3(at, actor->position.x, actor->position.y, actor->position.z);
             zdbg_world_line(home, at, RGBA(255, 160, 160, 120));
@@ -631,7 +723,7 @@ static void emit_battle_units(void *user) {
         set3(at, actor->position.x, actor->position.y, actor->position.z);
         zdbg_world_pick_tag(TAG(LAYER_BATTLE, 0, slot));
         zdbg_world_circle(at, actor->radius > 0.0f ? actor->radius : 0.5f, 1, colour);
-        zdbg_world_text(at, colour, "%d: %d/%d", unit->stats->lookupKey, unit->stats->hp, unit->stats->maxHp);
+        world_label(at, colour, "%d: %d/%d", unit->stats->lookupKey, unit->stats->hp, unit->stats->maxHp);
     }
     zdbg_world_pick_tag(0);
 }
@@ -646,6 +738,311 @@ static void describe_battle_unit(void *user, uint64_t tag, char *out, size_t siz
     snprintf(out, size, "Battle slot %d: key %d, hit points %d of %d, ether points %d of %d, flags 0x%x",
              TAG_INDEX(tag), unit->stats->lookupKey, unit->stats->hp, unit->stats->maxHp, unit->stats->ep,
              unit->stats->maxEp, (unsigned)unit->targetingFlags);
+}
+
+/* ---- Actor ground ---- */
+
+typedef struct GroundWork {
+    unsigned short keep_id[64];
+    int owner[64];
+    int count;
+} GroundWork;
+
+static void visit_actor_ground(const unsigned char *block, const MapFixupGroup *group, int entry_number,
+                               const unsigned char *entry, void *user) {
+    const GroundWork *w = (const GroundWork *)user;
+    const MapFixupEntryData *mesh = (const MapFixupEntryData *)entry;
+    int k;
+
+    (void)group;
+    if (mesh->verticesOffset == 0)
+        return;
+    for (k = 0; k < w->count; k++) {
+        if (w->keep_id[k] == mesh->keepId) {
+            const Vector4 *vertices = (const Vector4 *)(block + mesh->verticesOffset);
+            uint32_t line = palette(w->owner[k], 220);
+            uint32_t fill = palette(w->owner[k], 55);
+            int r;
+
+            for (r = 0; r < mesh->recordCount; r++) {
+                const MapRecord *record = &mesh->records[r];
+                float a[3], b[3], c[3];
+
+                set3(a, vertices[record->vertexIndex[0]].x, vertices[record->vertexIndex[0]].y,
+                     vertices[record->vertexIndex[0]].z);
+                set3(b, vertices[record->vertexIndex[1]].x, vertices[record->vertexIndex[1]].y,
+                     vertices[record->vertexIndex[1]].z);
+                set3(c, vertices[record->vertexIndex[2]].x, vertices[record->vertexIndex[2]].y,
+                     vertices[record->vertexIndex[2]].z);
+                zdbg_world_pick_tag(TAG(LAYER_MESH, entry_number, r));
+                zdbg_world_triangle(a, b, c, line, fill);
+            }
+            zdbg_world_pick_tag(0);
+            return;
+        }
+    }
+}
+
+static void emit_actor_ground(void *user) {
+    GroundWork w;
+    const XenoActor *player = player_actor();
+    int i, k;
+    (void)user;
+
+    memset(&w, 0, sizeof(w));
+    if (x3_XenoActorActiveTable == 0)
+        return;
+    for (i = 0; i < x3_XenoActorPoolCount && w.count < 64; i++) {
+        const XenoActor *a = x3_XenoActorActiveTable[i];
+        int again = 0;
+
+        if (a == 0 || a == player || a->parent != 0 || a->collision[0].block == 0)
+            continue;
+        for (k = 0; k < w.count; k++)
+            again |= w.keep_id[k] == a->collision[0].block->keepId;
+        if (again)
+            continue;
+        w.keep_id[w.count] = a->collision[0].block->keepId;
+        w.owner[w.count++] = i;
+    }
+    if (w.count > 0)
+        each_entry(GROUP_FLOOR, 1, visit_actor_ground, &w);
+}
+
+/* ---- Lights of the player's actor ---- */
+
+static void emit_lights(void *user) {
+    const XenoActor *a = player_actor();
+    float chest[3];
+    int i;
+    (void)user;
+
+    if (a == 0)
+        return;
+    set3(chest, a->position.x, a->position.y + (a->height > 0.0f && a->height < 20.0f ? a->height * 0.6f : 1.0f),
+         a->position.z);
+    for (i = 0; i < 3; i++) {
+        const float *d = a->light.directions[i];
+        const float *c = a->light.colors[i];
+        float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        float from[3];
+        int r = (int)(fminf(fmaxf(c[0], 0.0f), 1.0f) * 255.0f);
+        int g = (int)(fminf(fmaxf(c[1], 0.0f), 1.0f) * 255.0f);
+        int b = (int)(fminf(fmaxf(c[2], 0.0f), 1.0f) * 255.0f);
+        uint32_t colour;
+
+        if (len < 0.001f || (r | g | b) == 0)
+            continue;
+        colour = RGBA(r < 60 ? 60 : r, g < 60 ? 60 : g, b < 60 ? 60 : b, 255);
+        set3(from, chest[0] - d[0] / len * 2.0f, chest[1] - d[1] / len * 2.0f, chest[2] - d[2] / len * 2.0f);
+        zdbg_world_line(from, chest, colour);
+        zdbg_world_sphere(from, 0.15f, colour);
+        world_label(from, RGBA(255, 255, 255, 255), "light %d (%.2f %.2f %.2f)", i + 1, (double)c[0], (double)c[1],
+                    (double)c[2]);
+    }
+    world_label(chest, RGBA(200, 200, 200, 255), "ambient (%.2f %.2f %.2f)", (double)a->light.ambient[0],
+                (double)a->light.ambient[1], (double)a->light.ambient[2]);
+}
+
+/* ---- Skeletons and joint numbers ---- */
+
+#define NODE_MAX 512
+enum { NODE_LOCATOR, NODE_JOINT, NODE_SKIP, NODE_DYNAMICS, NODE_STATIC };
+
+static int node_table(const TiHrcData *hrc, int *parents, unsigned char *kinds) {
+    const TiHrcJoint *joints = (const TiHrcJoint *)&hrc->locators[1];
+    const TiHrcJoint *joint2 = (const TiHrcJoint *)((const char *)hrc + hrc->joint2Offset);
+    const TiHrcJoint *joint3 = (const TiHrcJoint *)((const char *)hrc + hrc->joint3Offset);
+    const TiHrcSkip *skips = (const TiHrcSkip *)((const char *)hrc + hrc->skipOffset);
+    const TiHrcDynamics *dynamics = (const TiHrcDynamics *)((const char *)hrc + hrc->dynamicsOffset);
+    const TiHrcLocator *statics = (const TiHrcLocator *)((const char *)hrc + hrc->staticOffset);
+    int n = 0, i;
+    const int total = hrc->jointCount + hrc->joint2Count + hrc->joint3Count + hrc->skipCount + hrc->dynamicsCount +
+                      hrc->staticCount;
+
+    if (hrc->jointCount < 1 || total > NODE_MAX || total > (int)hrc->transformCount)
+        return 0;
+    parents[n] = hrc->locators[0].parent;
+    kinds[n++] = NODE_LOCATOR;
+    for (i = 0; i < hrc->jointCount - 1; i++, n++) {
+        parents[n] = joints[i].parent;
+        kinds[n] = NODE_JOINT;
+    }
+    for (i = 0; i < hrc->joint2Count; i++, n++) {
+        parents[n] = joint2[i].parent;
+        kinds[n] = NODE_JOINT;
+    }
+    for (i = 0; i < hrc->joint3Count; i++, n++) {
+        parents[n] = joint3[i].parent;
+        kinds[n] = NODE_JOINT;
+    }
+    for (i = 0; i < hrc->skipCount; i++, n++) {
+        parents[n] = skips[i].parent;
+        kinds[n] = NODE_SKIP;
+    }
+    for (i = 0; i < hrc->dynamicsCount; i++, n++) {
+        parents[n] = dynamics->parent;
+        kinds[n] = NODE_DYNAMICS;
+        dynamics = (const TiHrcDynamics *)((const char *)(dynamics + 1) +
+                                           ((dynamics->sphereCount + dynamics->matrixCount + dynamics->capsuleCount)
+                                            << 4));
+    }
+    for (i = 0; i < hrc->staticCount; i++, n++) {
+        parents[n] = statics[i].parent;
+        kinds[n] = NODE_STATIC;
+    }
+    return n;
+}
+
+static int joint_point(const XenoActor *a, int t, float out[3]) {
+    const XenoMatrix *global = a->jointMatrices;
+    const float *m = a->localMatrix[0];
+    const float *g;
+    float x, y, z;
+
+    if (global == 0)
+        return 0;
+    g = global[t].m[3];
+    x = g[0];
+    y = g[1];
+    z = g[2];
+    out[0] = x * m[0] + y * m[4] + z * m[8] + m[12];
+    out[1] = x * m[1] + y * m[5] + z * m[9] + m[13];
+    out[2] = x * m[2] + y * m[6] + z * m[10] + m[14];
+    return isfinite(out[0]) && isfinite(out[1]) && isfinite(out[2]);
+}
+
+static void emit_joints(int numbers) {
+    int i;
+
+    if (x3_XenoActorActiveTable == 0)
+        return;
+    for (i = 0; i < x3_XenoActorPoolCount; i++) {
+        const XenoActor *a = x3_XenoActorActiveTable[i];
+        int parents[NODE_MAX], count, t;
+        unsigned char kinds[NODE_MAX];
+        uint32_t colour = palette(i, 255);
+
+        if (a == 0 || a->parent != 0 || (a->drawFlags & ACTOR_STATE_HIDDEN) || a->jointMatrices == 0 ||
+            a->motionPack.hrcData == 0)
+            continue;
+        count = node_table(a->motionPack.hrcData, parents, kinds);
+        zdbg_world_pick_tag(TAG(LAYER_ACTOR, 0, i));
+        for (t = 0; t < count; t++) {
+            float p[3], q[3];
+            uint32_t node_colour = kinds[t] == NODE_DYNAMICS ? RGBA(255, 255, 255, 255)
+                                   : kinds[t] == NODE_STATIC ? RGBA(255, 220, 120, 255)
+                                                             : colour;
+
+            if (!joint_point(a, t, p))
+                continue;
+            if (numbers) {
+                world_label(p, node_colour, "%d", t);
+                continue;
+            }
+            zdbg_world_sphere(p, 0.03f, node_colour);
+            if (parents[t] >= 0 && parents[t] < count && parents[t] != t && joint_point(a, parents[t], q))
+                zdbg_world_line(q, p,
+                                kinds[t] == NODE_JOINT || kinds[t] == NODE_LOCATOR ? palette(i, 200) : node_colour);
+        }
+    }
+    zdbg_world_pick_tag(0);
+}
+
+static void emit_skeletons(void *user) {
+    (void)user;
+    emit_joints(0);
+}
+
+static void emit_joint_numbers(void *user) {
+    (void)user;
+    emit_joints(1);
+}
+
+static void describe_actor(void *user, uint64_t tag, char *out, size_t size) {
+    const int slot = TAG_INDEX(tag);
+    const XenoActor *a;
+    const PxyModelHeader *model;
+
+    (void)user;
+    out[0] = 0;
+    if (x3_XenoActorActiveTable == 0 || slot < 0 || slot >= x3_XenoActorPoolCount)
+        return;
+    a = x3_XenoActorActiveTable[slot];
+    if (a == 0)
+        return;
+    model = (const PxyModelHeader *)a->rsrc[XAct_Rsrc_MDL];
+    snprintf(out, size, "Actor pool slot %d at %.2f %.2f %.2f, facing %.2f, model %.32s", slot, (double)a->position.x,
+             (double)a->position.y, (double)a->position.z, (double)a->rotation.y, model ? model->name : "(none)");
+}
+
+/* ---- Battle formation positions ---- */
+
+static void draw_cross(const float at[3], float half, uint32_t colour) {
+    float a[3], b[3];
+
+    set3(a, at[0] - half, at[1], at[2]);
+    set3(b, at[0] + half, at[1], at[2]);
+    zdbg_world_line(a, b, colour);
+    set3(a, at[0], at[1], at[2] - half);
+    set3(b, at[0], at[1], at[2] + half);
+    zdbg_world_line(a, b, colour);
+}
+
+static void emit_formation_side(const FormationRecord *records, int count, int side) {
+    const uint32_t colour = side == 0 ? RGBA(90, 220, 255, 240) : RGBA(255, 130, 90, 240);
+    int i, slot;
+
+    if (records == 0)
+        return;
+    for (i = 0; i < count; i++) {
+        const FormationRecord *r = &records[i];
+        float at[3], tip[3], label[3];
+
+        if (r->entryId == 0)
+            continue;
+        set3(at, (float)r->x / 100.0f, 0.0f, (float)r->z / 100.0f);
+        set3(tip, at[0] + sinf(r->facing) * 0.9f, at[1], at[2] + cosf(r->facing) * 0.9f);
+        set3(label, at[0], at[1] + 0.25f, at[2]);
+        zdbg_world_pick_tag(TAG(LAYER_BATTLE_POS, side, i));
+        draw_cross(at, 0.5f, colour);
+        zdbg_world_circle(at, 0.8f, 1, colour);
+        zdbg_world_line(at, tip, colour);
+        world_label(label, colour, "%s %d (id %d)", side == 0 ? "P" : "E", i, r->entryId);
+        for (slot = 0; slot < 8; slot++) {
+            const BattleUnit *u = x3_battle_tools_unit_at(slot);
+
+            if (u != 0 && u->motionActor != 0 && u->stats != 0 && u->stats->lookupKey == r->entryId) {
+                float from[3];
+
+                set3(from, u->motionActor->position.x, u->motionActor->position.y, u->motionActor->position.z);
+                zdbg_world_line(from, at, (colour & 0x00ffffffu) | (120u << 24));
+                break;
+            }
+        }
+    }
+    zdbg_world_pick_tag(0);
+}
+
+static void emit_battle_positions(void *user) {
+    (void)user;
+    emit_formation_side(x3_partyRecordTableGet(), PARTY_RECORD_COUNT, 0);
+    emit_formation_side(x3_enemyRecordTableGet(), ENEMY_RECORD_COUNT, 1);
+}
+
+static void describe_battle_position(void *user, uint64_t tag, char *out, size_t size) {
+    const int side = TAG_ENTRY(tag);
+    const int index = TAG_INDEX(tag);
+    const FormationRecord *records = side == 0 ? x3_partyRecordTableGet() : x3_enemyRecordTableGet();
+    const int count = side == 0 ? PARTY_RECORD_COUNT : ENEMY_RECORD_COUNT;
+
+    (void)user;
+    out[0] = 0;
+    if (records == 0 || index < 0 || index >= count)
+        return;
+    snprintf(out, size, "%s formation slot %d: unit id %d at %.2f, %.2f, facing %.2f",
+             side == 0 ? "Party" : "Enemy", index, records[index].entryId, (double)records[index].x / 100.0,
+             (double)records[index].z / 100.0, (double)records[index].facing);
 }
 
 /* ---- Actions ---- */
@@ -703,7 +1100,35 @@ static int run_unit_pixel(void *user, const int *values, const char *const *text
     return Z_OK;
 }
 
+static int run_label_range(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    (void)user;
+    (void)texts;
+    sLabelRange = values[0];
+    if (values[0] > 0)
+        snprintf(result, size, "World labels shown within %d metres.", values[0]);
+    else
+        snprintf(result, size, "All world labels shown without distance limit.");
+    return Z_OK;
+}
+
+static void panel_extra(void *user) {
+    int range = sLabelRange;
+    (void)user;
+
+    if (zdbg_input_int("Label range (metres, 0 all)", &range)) {
+        if (range < 0)
+            range = 0;
+        if (range > 1000)
+            range = 1000;
+        sLabelRange = range;
+    }
+    zdbg_tooltip("Only draw 3D text labels within this distance from the player or camera. Zero shows all labels.");
+    if (zdbg_button("Open Collision panel"))
+        zdbg_action_request("base.panel panel=x3.collision open=1");
+}
+
 void x3_debug_world_register(void) {
+    static const ZdbgParam range[] = {{"metres", ZDBG_PARAM_INT, 0, 1000, 30, 0}};
     static const ZdbgParam slot[] = {{"slot", ZDBG_PARAM_INT, 0, RG_DISPMODEL_SLOT_COUNT - 1, 0, 0}};
     static MeshDraw walk = {100, 1, 0, 0}, exits = {100, 0, 1, 0};
     static MeshDraw camera_mesh = {101, 0, 0, RGBA(120, 200, 255, 160)};
@@ -714,6 +1139,16 @@ void x3_debug_world_register(void) {
     ZdbgActionDesc a;
 
     zdbg_world_set_view_source(view_source, 0);
+    memset(&a, 0, sizeof(a));
+    a.id = "x3.world_label_range";
+    a.label_key = "Set world label range";
+    a.help_key = "Sets the maximum distance in metres for 3D world labels (0 shows all labels).";
+    a.audience = ZDBG_FOR_TESTER;
+    a.params = range;
+    a.param_count = 1;
+    a.safe_point = ZDBG_AT_ANY_FRAME;
+    a.run = run_label_range;
+    zdbg_add_action(&a);
     memset(&a, 0, sizeof(a));
     a.id = "x3.world_measure";
     a.label_key = "Write what each world layer gives to the log";
@@ -730,9 +1165,13 @@ void x3_debug_world_register(void) {
     a.safe_point = ZDBG_AT_ANY_FRAME;
     a.run = run_unit_pixel;
     zdbg_add_action(&a);
+    zdbg_world_set_panel_extra(panel_extra, 0);
     add_layer("x3.units", "units", emit_units, describe_unit, need_game, 0);
     add_layer("x3.camera", "camera", emit_camera, 0, need_game, 0);
     add_layer("x3.walk_mesh", "walk_mesh", emit_mesh, describe_mesh, need_place, &walk);
+    add_plain_layer("x3.actor_ground", "Actor ground",
+                    "Floor collision groups currently bound to live non-player actors.", emit_actor_ground,
+                    describe_mesh, need_place, &walk);
     add_layer("x3.exits", "exits", emit_mesh, describe_mesh, need_place, &exits);
     add_layer("x3.jump_points", "jump_points", emit_jump_points, describe_jump_point, need_place, 0);
     add_layer("x3.markers", "markers", emit_markers, describe_marker, need_place, 0);
@@ -744,5 +1183,17 @@ void x3_debug_world_register(void) {
     add_layer("x3.light_areas", "light_areas", emit_mesh, describe_mesh, need_place, &light);
     add_layer("x3.triggers", "triggers", emit_triggers, describe_trigger, need_game, 0);
     add_layer("x3.enemies", "enemies", emit_enemies, describe_enemy, need_game, 0);
+    add_plain_layer("x3.lights", "Lights",
+                    "Directional light vectors and ambient colour currently applied to the player actor.", emit_lights,
+                    0, need_game, 0);
+    add_plain_layer("x3.skeletons", "Skeletons",
+                    "Joint hierarchies and bone links of every live visible root actor.", emit_skeletons,
+                    describe_actor, need_game, 0);
+    add_plain_layer("x3.joint_numbers", "Joint numbers",
+                    "Numeric joint indices drawn at each bone transform of live visible root actors.",
+                    emit_joint_numbers, describe_actor, need_game, 0);
     add_layer("x3.battle_units", "battle_units", emit_battle_units, describe_battle_unit, need_battle, 0);
+    add_plain_layer("x3.battle_positions", "Battle positions",
+                    "Party and enemy battle formation spots with facing arrows and links to active battle units.",
+                    emit_battle_positions, describe_battle_position, need_battle, 0);
 }

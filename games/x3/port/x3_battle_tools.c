@@ -10,12 +10,20 @@
 #include "x3_debug_tools.h"
 #include "x3_effect_probe.h"
 #include "main/battle_shared.h"
+#include "main/characterResourceTable.h"
+#include "main/equipSkill.h"
 #include "main/gameLoop.h"
+#include "main/gameLoopRuntime.h"
+#include "main/partyRoster.h"
 #include "main/rg_dispmodel.h"
 #include "ov02/battle_advance.h"
 #include "ov02/battle_data_records.h"
 #include "ov02/battle_drops.h"
+#include "ov02/battle_unit_slots.h"
 #include "ov02/boost_gauge.h"
+#include "ov02/calc.h"
+#include "ov02/exp_record.h"
+#include "ov02/formation_records.h"
 #include "ov02/unit_tbl.h"
 
 #include "zohar/zdbg_content.h"
@@ -45,11 +53,26 @@ void x3_battleRequestSet(s32 effectMode, s32 first, s32 second, s32 third, s32 a
 #define MODEL_PLAYER_CONTROLLED 0x400000
 /* The party's units, by key: 1 to 17. */
 #define PARTY_KEYS 17
+#define PARTY_SIZE 3
+#define MEMBER_FIRST 1
+#define MEMBER_LAST_CHARACTER 10
+#define MEMBER_FIRST_ES BATTLE_ROSTER1_FIRST_ENTRY_ID
+#define MEMBER_LAST_ES BATTLE_ROSTER1_LAST_ENTRY_ID
+/* Player model flag bit 0x100: enlarged E.S. field unit (sets battleFlags |= 1 in gameRequestScriptedBattle). */
+#define MODEL_ES_FLAG 0x100
+/* Skill board unlock bits (0x04 | 0x08 | 0x10) opening rows 1-6 of pages 2 and 3. */
+#define SKILL_BOARD_UNLOCK_ALL 0x1C
 
 static struct {
     int pilot, turn_limit, invincible, ichigeki, defeat, stock, quit;
-    int pending; /* the formation of battle= not yet requested */
-    int asked;   /* the formation the next battle was asked with, 0 for one the game started */
+    int party[PARTY_SIZE];
+    int party_set;
+    int level;
+    int learn;
+    int pending;       /* the formation of battle= not yet requested */
+    int battle_due;    /* main_turn decided the field is ready for battle= */
+    int asked;         /* the formation the next battle was asked with, 0 for one the game started */
+    int setup_applied; /* party=/level=/learn= already applied by request before battle_tools_begin */
     int in_battle, after_battle;
     int levels[PARTY_KEYS + 1]; /* the levels of the party when the battle began */
 } tools;
@@ -106,6 +129,42 @@ static int read_invincible(const char *text, int *out) {
     return 0;
 }
 
+static int member_id_valid(int id) {
+    return (id >= MEMBER_FIRST && id <= MEMBER_LAST_CHARACTER) || (id >= MEMBER_FIRST_ES && id <= MEMBER_LAST_ES);
+}
+
+static int read_party(const char *text) {
+    int party[PARTY_SIZE] = {0, 0, 0};
+    int count = 0, has_char = 0, has_es = 0;
+    char copy[64];
+    char *field, *next;
+
+    if (!text || !*text || strlen(text) >= sizeof(copy))
+        return 0;
+    strcpy(copy, text);
+    for (field = copy; field; field = next) {
+        int id = 0;
+
+        if (count >= PARTY_SIZE)
+            return 0;
+        next = strchr(field, '+');
+        if (next)
+            *next++ = 0;
+        if (!read_int(field, &id) || (id != 0 && !member_id_valid(id)))
+            return 0;
+        if (id >= MEMBER_FIRST && id <= MEMBER_LAST_CHARACTER)
+            has_char = 1;
+        else if (id >= MEMBER_FIRST_ES && id <= MEMBER_LAST_ES)
+            has_es = 1;
+        party[count++] = id;
+    }
+    if (has_char && has_es)
+        return 0;
+    memcpy(tools.party, party, sizeof(party));
+    tools.party_set = 1;
+    return 1;
+}
+
 int x3_battle_tools_read(const char *key, const char *value) {
     int number, ok;
     int *flag = 0;
@@ -120,6 +179,12 @@ int x3_battle_tools_read(const char *key, const char *value) {
         ok = read_int(value, &number) && number >= 0;
         if (ok)
             tools.turn_limit = number;
+    } else if (!strcmp(key, "party")) {
+        ok = read_party(value);
+    } else if (!strcmp(key, "level")) {
+        ok = read_int(value, &number) && number >= 1 && number <= EXP_LEVEL_LIMIT;
+        if (ok)
+            tools.level = number;
     } else if (!strcmp(key, "invincible")) {
         ok = read_invincible(value, &number);
         if (ok)
@@ -131,6 +196,8 @@ int x3_battle_tools_read(const char *key, const char *value) {
             flag = &tools.defeat;
         else if (!strcmp(key, "stock"))
             flag = &tools.stock;
+        else if (!strcmp(key, "learn"))
+            flag = &tools.learn;
         else if (!strcmp(key, "quit"))
             flag = &tools.quit;
         else
@@ -235,6 +302,175 @@ int x3_battle_tools_stock(void) {
 }
 int x3_battle_tools_turn_limit(void) {
     return tools.turn_limit;
+}
+int x3_battle_tools_level(void) {
+    return tools.level;
+}
+int x3_battle_tools_learn(void) {
+    return tools.learn;
+}
+
+int x3_battle_tools_raise_member(int id, int level) {
+    BattleStats *slot;
+    const BattleStats *total;
+    int current;
+
+    if (!member_id_valid(id) || !x3_debug_data_ready())
+        return -1;
+    slot = x3_battleEntrySlot(id);
+    if (!slot)
+        return -1;
+    if (level > EXP_LEVEL_LIMIT)
+        level = EXP_LEVEL_LIMIT;
+    current = slot->expLevel;
+    while (current < level && current < EXP_LEVEL_LIMIT) {
+        const ExpRecord *record = x3_expRecordGet(id);
+        int start = current, gained, lv;
+
+        if (!record)
+            break;
+        gained = x3_expAdd(id, record->expToNext > 0 ? record->expToNext : 1);
+        if (gained <= 0)
+            break;
+        for (lv = start + 1; lv <= start + gained; lv++)
+            x3_groupEntryApply(id, lv);
+        current = slot->expLevel;
+    }
+    total = x3_unitGetValueById(id);
+    if (total) {
+        slot->hp = total->maxHp;
+        slot->ep = total->maxEp;
+    }
+    return slot->expLevel;
+}
+
+int x3_battle_tools_set_start(const char *party, int level, int learn) {
+    int ok = 1;
+
+    tools.level = level < 0 ? 0 : level > EXP_LEVEL_LIMIT ? EXP_LEVEL_LIMIT : level;
+    tools.learn = learn != 0;
+    tools.party_set = 0;
+    if (party != 0 && party[0] != 0)
+        ok = read_party(party);
+    return ok;
+}
+
+static void learn_all(void) {
+    int id, lv, page, row, col, item, last;
+
+    if (!x3_debug_data_ready())
+        return;
+    x3_gBattleRosterTable.unlockFlags |= SKILL_BOARD_UNLOCK_ALL;
+    for (id = MEMBER_FIRST; id <= MEMBER_LAST_CHARACTER; id++) {
+        for (lv = 1; lv <= EXP_LEVEL_LIMIT; lv++)
+            x3_groupEntryApply(id, lv);
+    }
+    for (id = MEMBER_FIRST; id < BATTLE_ROSTER0_CURSOR_ENTRY_ID_LIMIT; id++) {
+        for (page = 0; page < 4; page++) {
+            for (row = 0; row < 8; row++) {
+                int cols;
+
+                if (!x3_skillBoardRowVisible(id, page, row))
+                    continue;
+                cols = row == 7 ? 1 : 4;
+                for (col = 0; col < cols; col++) {
+                    if (!x3_skillBoardRowBitTest(id, page, row, col) &&
+                        x3_skillBoardNodeValueGet(id, page, row, col) != 0)
+                        x3_skillBoardNodeLearn(id, page, row, col);
+                }
+            }
+        }
+    }
+    last = x3_debug_item_last(0);
+    for (item = 1; item <= last; item++) {
+        if (x3_itemCountGet(0, item) < 99)
+            x3_itemCountSet(0, item, 99);
+    }
+    for (id = MEMBER_FIRST; id <= MEMBER_LAST_ES; id++) {
+        BattleStats *slot;
+        const BattleStats *total;
+
+        if (!member_id_valid(id))
+            continue;
+        slot = x3_battleEntrySlot(id);
+        total = x3_unitGetValueById(id);
+        if (slot && total) {
+            slot->hp = total->maxHp;
+            slot->ep = total->maxEp;
+        }
+    }
+}
+
+static int party_is_es(void) {
+    int i;
+
+    for (i = 0; i < PARTY_SIZE; i++) {
+        const int id = tools.party[i];
+
+        if (id != 0 && (id >= MEMBER_FIRST_ES || x3_characterInfoHasFlag800(id)))
+            return 1;
+    }
+    return 0;
+}
+
+static void apply_party_setup(int rebuild_player) {
+    int i, roster_index;
+
+    if (tools.party_set) {
+        const int es_roster = party_is_es();
+        BattleRoster *roster = x3_battleRosterGet(es_roster);
+        int cursor = 0, count = 0;
+
+        roster->entryIdCount = 0;
+        roster->cursor = 0;
+        for (i = 0; i < PARTY_SIZE; i++) {
+            const int id = tools.party[i];
+
+            if (id == 0)
+                continue;
+            if ((id >= MEMBER_FIRST_ES) != es_roster)
+                continue;
+            x3_battleRosterEntryIdAdd(id);
+            if (!es_roster && count == 0 && id >= BATTLE_ROSTER0_CURSOR_ENTRY_ID_LIMIT)
+                cursor = -1;
+            if (!es_roster && cursor < 0 && id < BATTLE_ROSTER0_CURSOR_ENTRY_ID_LIMIT)
+                cursor = count;
+            count++;
+        }
+        if (count > 0) {
+            x3_battleCurrentRosterIndexSet(es_roster);
+            x3_battleRosterCursorSet(cursor >= 0 ? cursor : 0, es_roster);
+            if (rebuild_player) {
+                RgDispModel *player;
+
+                x3_battleRosterCacheRefresh();
+                player = x3_RgDispModelFindByKey(0);
+                if (player != 0) {
+                    if (es_roster)
+                        player->modelFlags |= MODEL_ES_FLAG;
+                    else
+                        player->modelFlags &= ~MODEL_ES_FLAG;
+                }
+                if (es_roster)
+                    x3_gBattleRequest.battleFlags |= 1;
+            } else if (!es_roster) {
+                x3_formationBuild();
+            }
+        }
+    }
+    roster_index = x3_battleCurrentRosterIndexGet();
+    if (tools.level > 0) {
+        const int count = x3_battleRosterEntryIdCountGet(roster_index);
+
+        for (i = 0; i < count; i++) {
+            const int id = x3_battleRosterEntryIdGet(i, roster_index);
+
+            if (member_id_valid(id))
+                x3_battle_tools_raise_member(id, tools.level);
+        }
+    }
+    if (tools.learn)
+        learn_all();
 }
 
 /* ---- The state of the game ---- */
@@ -390,6 +626,8 @@ int x3_battle_tools_request(int formation, char *why, size_t size) {
         return 0;
     }
     tools.asked = formation;
+    apply_party_setup(1);
+    tools.setup_applied = !(tools.party_set && party_is_es());
     x3_battleRequestSet(count, ids[0], ids[1], ids[2], 1);
     zlog_write(log_channel(), ZLOG_INFO,
                "battle: formation %d requested with enemies %d %d %d (rank %d, the place's battle map 0x%X)", formation,
@@ -417,6 +655,9 @@ void x3_battle_tools_begin(void) {
     tools.in_battle = 1;
     tools.after_battle = 0;
     seen_count = 0;
+    if (!tools.setup_applied && (tools.party_set || tools.level > 0 || tools.learn))
+        apply_party_setup(0);
+    tools.setup_applied = 0;
     for (key = 1; key <= PARTY_KEYS; key++)
         tools.levels[key] = x3_gBattleKeySlots[key - 1].expLevel;
     x3_battle_report_begin(tools.asked, x3_advanceBlockGet()->blockEntryNumber, x3_gBattleRequest.battleFlags,
@@ -539,14 +780,23 @@ void x3_battle_tools_main_turn(void) {
         }
         return;
     }
-    if (tools.pending) {
-        char why[160];
-        const int formation = tools.pending;
+    if (tools.pending)
+        tools.battle_due = 1;
+}
 
-        tools.pending = 0;
-        if (!x3_battle_tools_request(formation, why, sizeof(why)))
-            zlog_write(log_channel(), ZLOG_WARN, "battle=%d: %s", formation, why);
-    }
+void x3_battle_tools_battle_start(void) {
+    char why[160];
+    int formation;
+
+    if (!tools.battle_due)
+        return;
+    tools.battle_due = 0;
+    if (!tools.pending)
+        return;
+    formation = tools.pending;
+    tools.pending = 0;
+    if (!x3_battle_tools_request(formation, why, sizeof(why)))
+        zlog_write(log_channel(), ZLOG_WARN, "battle=%d: %s", formation, why);
 }
 
 /* ---- The actions ---- */

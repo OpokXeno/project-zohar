@@ -5,11 +5,12 @@
  * the middle and a run that continues it, a second disc converted beside the first, a disc of
  * another program converted over the data of the first, a conversion done again, and what of a
  * game's data is in its folder. The discs are small folders written by the test in the layouts of
- * the two games. */
+ * the three games. */
 #include "conversion.h"
 #include "synthetic_iso.h"
 #include "x1_convert.h"
 #include "x2_convert.h"
+#include "x3_convert.h"
 #include "zohar/zfs.h"
 #include "ztest.h"
 
@@ -134,9 +135,36 @@ void episode2_disc(const std::filesystem::path &dir, const char *boot_file, int 
     story.write(dir, story_group);
 }
 
+/* A disc of Episode III's layout: the common group, with the files the game's code reads on its way
+ * to the title screen, and one story group. */
+void episode3_disc(const std::filesystem::path &dir, const char *boot_file, int story_group, uint32_t seed = 0) {
+    boot(dir, boot_file);
+    Group common(false), story(false);
+    common.folder(0, "mnu");
+    common.add("credit.bin", synthetic_iso::pattern(300, 41 + seed));
+    common.folder(0, "us");
+    common.add("font1.bin", synthetic_iso::pattern(6000, 42));
+    common.add("menutext.txd", synthetic_iso::pattern(300, 43));
+    common.add("devchk.txd", synthetic_iso::pattern(300, 44));
+    common.add("titleobj.xtx", synthetic_iso::pattern(300, 45));
+    common.add("title1.png", synthetic_iso::pattern(8000, 46));
+    common.folder(2, "snd");
+    common.folder(0, "dat");
+    common.add("Master.dap", synthetic_iso::pattern(6000, 47));
+    common.folder(2, "mov");
+    common.add("titlebg1.sfd", synthetic_iso::pattern(12000, 48));
+    common.write(dir, 0);
+    story.folder(0, "mov");
+    story.add(story_group == 1 ? "s000300.sfd" : "s080022.sfd", synthetic_iso::pattern(20000, 50 + story_group));
+    story.add("story.adx", synthetic_iso::pattern(30000, 52 + story_group));
+    story.write(dir, story_group);
+}
+
 const ZGameDiscSpec kX1Discs[] = {{"disc 1", "SLUS_204.69", "SLUS-20469", 59940, nullptr, nullptr}};
 const ZGameDiscSpec kX2Discs[] = {{"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk", nullptr},
                                   {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk", nullptr}};
+const ZGameDiscSpec kX3Discs[] = {{"disc 1", "SLUS_213.89", "SLUS-21389", 59940, "disc1.zpk", "render1.zpk"},
+                                  {"disc 2", "SLUS_214.17", "SLUS-21417", 59940, "disc2.zpk", "render2.zpk"}};
 
 ZGameModule module(const char *id, const ZGameDiscSpec *discs, int count, const ZGameConverter *converter) {
     ZGameModule m = {};
@@ -158,9 +186,10 @@ bool has(const char *text, const char *part) {
 int main(int argc, char **argv) {
     std::filesystem::path dir = std::filesystem::path(argc > 1 ? argv[1] : ".") / "test_game_convert_work";
     std::filesystem::remove_all(dir);
-    const std::vector<const ZGameConverter *> games = {&x1_game_converter, &x2_game_converter};
+    const std::vector<const ZGameConverter *> games = {&x1_game_converter, &x2_game_converter, &x3_game_converter};
     const ZGameModule x1 = module("x1", kX1Discs, 1, &x1_game_converter);
     const ZGameModule x2 = module("x2", kX2Discs, 2, &x2_game_converter);
+    const ZGameModule x3 = module("x3", kX3Discs, 2, &x3_game_converter);
 
     episode1_disc(dir / "x1", "SLUS_204.69");
     episode1_disc(dir / "x1_japan", "SLPS_290.02");           /* another program the code plays */
@@ -171,6 +200,10 @@ int main(int argc, char **argv) {
     episode2_disc(dir / "x2_disc2", "SLUS_211.33", 2);
     episode2_disc(dir / "x2_mixed", "SLUS_208.92", 2); /* disc 1's boot program with disc 2's story */
     episode2_disc(dir / "x2_japan_disc1", "SLPS_253.68", 1, 100);
+    episode3_disc(dir / "x3_disc1", "SLUS_213.89", 1);
+    episode3_disc(dir / "x3_disc2", "SLUS_214.17", 2);
+    episode3_disc(dir / "x3_mixed", "SLUS_213.89", 2); /* disc 1's boot program with disc 2's story */
+    episode3_disc(dir / "x3_japan_disc1", "SLPS_256.40", 1, 100);
     episode2_disc(dir / "other_game", "SLUS_999.99", 1);
     write_file(dir / "not_a_disc.iso", synthetic_iso::pattern(5000, 12));
 
@@ -209,6 +242,16 @@ int main(int argc, char **argv) {
             {"Test disc 2", "SLUS_211.33", boot2.c_str(), 2, {c0.c_str(), c1.c_str()}, {0, 0}}};
         ZTEST_CHECK_EQ(x2::identify(disc, id2, catalog2, 1), Z_OK);
         ZTEST_CHECK(id2.complete && id2.supported && id2.variant == "Test disc 2");
+        zd_close(disc);
+        disc = zd_open((dir / "x3_disc2").string().c_str(), &error);
+        x3::DiscIdentity id3;
+        ZTEST_CHECK_EQ(x3::identify(disc, id3), Z_OK);
+        const std::string boot3 = x3::hash_text(id3.boot_hash), e0 = x3::hash_text(id3.directory_hash[0]),
+                          e1 = x3::hash_text(id3.directory_hash[1]);
+        const x3::Variant catalog3[] = {
+            {"Test x3 disc 2", "SLUS_214.17", boot3.c_str(), 2, {e0.c_str(), e1.c_str()}, {0, 0}}};
+        ZTEST_CHECK_EQ(x3::identify(disc, id3, catalog3, 1), Z_OK);
+        ZTEST_CHECK(id3.complete && id3.supported && id3.variant == "Test x3 disc 2");
         zd_close(disc);
     }
     {
@@ -266,6 +309,31 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(m.identity.complete && !m.identity.supported);
     }
     {
+        DiscMatch m;
+        match_disc((dir / "x3_disc2").string(), games, m);
+        ZTEST_CHECK_EQ(m.game, 2);
+        ZTEST_CHECK_EQ(m.identity.disc, 1);
+        ZTEST_CHECK_STR(m.identity.release, "SLUS-21417");
+        ZTEST_CHECK_STR(m.identity.program, "SLUS-21389"); /* the program of the release's first disc */
+        ZTEST_CHECK(m.identity.complete && m.identity.supported && m.identity.variant[0] == 0);
+    }
+    {
+        /* The wrong story on an Episode III disc is a broken disc. */
+        DiscMatch m;
+        match_disc((dir / "x3_mixed").string(), games, m);
+        ZTEST_CHECK_EQ(m.game, 2);
+        ZTEST_CHECK_EQ(m.identity.disc, 0);
+        ZTEST_CHECK(!m.identity.complete && has(m.identity.notes, "archive group 20"));
+    }
+    {
+        DiscMatch m;
+        match_disc((dir / "x3_japan_disc1").string(), games, m);
+        ZTEST_CHECK_EQ(m.game, 2);
+        ZTEST_CHECK_EQ(m.identity.disc, 0);
+        ZTEST_CHECK_STR(m.identity.program, "SLPS-25640");
+        ZTEST_CHECK(m.identity.complete && !m.identity.supported);
+    }
+    {
         /* A disc of a game the program does not have, and a file that is not a disc. */
         DiscMatch m;
         match_disc((dir / "other_game").string(), games, m);
@@ -277,7 +345,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(none.game, -1);
     }
     {
-        /* Each converter refuses the other game's disc, whatever the caller allows. */
+        /* Each converter refuses another game's disc, whatever the caller allows. */
         DiscMatch m;
         match_disc((dir / "x1").string(), games, m);
         ZGameConvertJob job = {};
@@ -285,12 +353,30 @@ int main(int argc, char **argv) {
         job.folder = folder.c_str();
         job.skip_checks = true;
         ZTEST_CHECK_EQ(x2_game_converter.convert_disc(m.disc, &job), Z_ERROR_NOT_FOUND);
+        job = {};
+        job.folder = folder.c_str();
+        job.skip_checks = true;
+        ZTEST_CHECK_EQ(x3_game_converter.convert_disc(m.disc, &job), Z_ERROR_NOT_FOUND);
         DiscMatch other;
         match_disc((dir / "x2_disc1").string(), games, other);
         job = {};
         job.folder = folder.c_str();
         job.skip_checks = true;
         ZTEST_CHECK_EQ(x1_game_converter.convert_disc(other.disc, &job), Z_ERROR_NOT_FOUND);
+        job = {};
+        job.folder = folder.c_str();
+        job.skip_checks = true;
+        ZTEST_CHECK_EQ(x3_game_converter.convert_disc(other.disc, &job), Z_ERROR_NOT_FOUND);
+        DiscMatch third;
+        match_disc((dir / "x3_disc1").string(), games, third);
+        job = {};
+        job.folder = folder.c_str();
+        job.skip_checks = true;
+        ZTEST_CHECK_EQ(x1_game_converter.convert_disc(third.disc, &job), Z_ERROR_NOT_FOUND);
+        job = {};
+        job.folder = folder.c_str();
+        job.skip_checks = true;
+        ZTEST_CHECK_EQ(x2_game_converter.convert_disc(third.disc, &job), Z_ERROR_NOT_FOUND);
         ZTEST_CHECK(!std::filesystem::exists(dir / "refused" / "main.zpk"));
     }
     {
@@ -423,6 +509,122 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_STR(state.identity.program, "SLPS-25368");
     }
 
+    /* ---- Episode III: an untested variant, disc 2 first with a stop, then disc 1 ---- */
+    const std::filesystem::path x3_folder = dir / "data" / "x3";
+    std::filesystem::create_directories(x3_folder);
+    {
+        GameDataState state = game_data_state(&x3, x3_folder.string());
+        ZTEST_CHECK(!state.main && !state.render && !state.any_disc() && !state.can_start() && !state.identified);
+        ZTEST_CHECK_EQ(state.discs.size(), 2);
+    }
+    {
+        DiscMatch m;
+        match_disc((dir / "x3_disc2").string(), games, m);
+        ConvertControl control;
+
+        /* Stopped after a few files: nothing opens, and the next run continues. */
+        int files = 0;
+        control.progress = [&](const ZGameConvertProgress &p) { files += std::strcmp(p.stage, "convert") == 0; };
+        control.stop_requested = [&]() { return files >= 2; };
+        ConvertResult result = convert_game_disc(m, &x3_game_converter, x3_folder.string(), control);
+        ZTEST_CHECK(result.outcome == ConvertOutcome::Stopped);
+        ZTEST_CHECK(!std::filesystem::exists(x3_folder / "main.zpk") && !std::filesystem::exists(x3_folder / "disc2.zpk"));
+        ZTEST_CHECK(!game_data_state(&x3, x3_folder.string()).main);
+
+        control.stop_requested = nullptr;
+        std::vector<std::string> stages;
+        control.progress = [&](const ZGameConvertProgress &p) {
+            if (stages.empty() || stages.back() != p.stage)
+                stages.push_back(p.stage);
+        };
+        result = convert_game_disc(m, &x3_game_converter, x3_folder.string(), control);
+        ZTEST_CHECK(result.outcome == ConvertOutcome::Ready);
+        ZTEST_CHECK_EQ(result.files_resumed, 2);
+        ZTEST_CHECK_EQ(result.packs.size(), 2); /* the common pack and disc 2's */
+        ZTEST_CHECK(result.render_built);
+        ZTEST_CHECK((stages == std::vector<std::string>{"convert", "verify", "render"}));
+        ZTEST_CHECK(std::filesystem::exists(x3_folder / "render.zpk") &&
+                    std::filesystem::exists(x3_folder / "render2.zpk") &&
+                    !std::filesystem::exists(x3_folder / "render1.zpk"));
+
+        GameDataState state = game_data_state(&x3, x3_folder.string());
+        ZTEST_CHECK(state.main && state.render && state.render_current);
+        ZTEST_CHECK(!state.discs[0] && state.discs[1]);
+        ZTEST_CHECK(state.can_start() && state.any_disc() && !state.every_disc());
+        ZTEST_CHECK(state.identified && !state.unsupported());
+        ZTEST_CHECK_STR(state.identity.program, "SLUS-21389");
+        ZTEST_CHECK(state.identity.variant[0] == 0); /* untested data */
+    }
+    {
+        /* Disc 1 beside it: the common pack and its render pack stay, and disc 1's render pack is built. */
+        DiscMatch m;
+        match_disc((dir / "x3_disc1").string(), games, m);
+        ZTEST_CHECK_EQ(m.identity.disc, 0);
+        ConvertControl control;
+        auto render_written = std::filesystem::last_write_time(x3_folder / "render.zpk");
+        auto render2_written = std::filesystem::last_write_time(x3_folder / "render2.zpk");
+        ConvertResult result = convert_game_disc(m, &x3_game_converter, x3_folder.string(), control);
+        ZTEST_CHECK(result.outcome == ConvertOutcome::Ready);
+        ZTEST_CHECK_EQ(result.packs.size(), 1);
+        ZTEST_CHECK(result.packs.size() == 1 && std::filesystem::path(result.packs[0]) == x3_folder / "disc1.zpk");
+        ZTEST_CHECK(result.render_built);
+        ZTEST_CHECK(std::filesystem::exists(x3_folder / "render1.zpk"));
+        ZTEST_CHECK(std::filesystem::last_write_time(x3_folder / "render.zpk") == render_written);
+        ZTEST_CHECK(std::filesystem::last_write_time(x3_folder / "render2.zpk") == render2_written);
+        GameDataState state = game_data_state(&x3, x3_folder.string());
+        ZTEST_CHECK(state.every_disc() && state.can_start());
+
+        /* The same disc again: its pack is written again with the same identity, so every render pack stays. */
+        result = convert_game_disc(m, &x3_game_converter, x3_folder.string(), control);
+        ZTEST_CHECK(result.outcome == ConvertOutcome::Ready);
+        ZTEST_CHECK_EQ(result.packs.size(), 1);
+        ZTEST_CHECK(!result.render_built);
+        ZTEST_CHECK(game_data_state(&x3, x3_folder.string()).can_start());
+
+        /* The files of the two halves of the story are in the packs of their discs. */
+        ZfsSystem *fs = zfs_create(1);
+        ZTEST_CHECK_EQ(zfs_mount_pack(fs, (x3_folder / "disc1.zpk").string().c_str(), 0, nullptr), Z_OK);
+        ZTEST_CHECK_EQ(zfs_mount_pack(fs, (x3_folder / "disc2.zpk").string().c_str(), 0, nullptr), Z_OK);
+        zfs_set_disc(fs, 1);
+        ZfsFile *f = zfs_open(fs, "mov\\s000300.sfd");
+        ZTEST_CHECK(f != nullptr);
+        zfs_close(f);
+        zfs_set_disc(fs, 2);
+        f = zfs_open(fs, "mov\\s080022.sfd");
+        ZTEST_CHECK(f != nullptr);
+        zfs_close(f);
+        zfs_destroy(fs);
+    }
+    {
+        /* A render pack stopped in its build leaves none, and the game cannot start until it is
+         * built again. */
+        ConvertControl control;
+        control.stop_requested = []() { return true; };
+        ConvertResult result = build_game_render_pack(&x3_game_converter, x3_folder.string(), control);
+        ZTEST_CHECK(result.outcome == ConvertOutcome::RenderStopped);
+        ZTEST_CHECK(!std::filesystem::exists(x3_folder / "render.zpk"));
+        GameDataState state = game_data_state(&x3, x3_folder.string());
+        ZTEST_CHECK(state.main && state.every_disc() && !state.render && !state.can_start());
+        control.stop_requested = nullptr;
+        result = build_game_render_pack(&x3_game_converter, x3_folder.string(), control);
+        ZTEST_CHECK(result.outcome == ConvertOutcome::Ready && result.render_built);
+        ZTEST_CHECK(game_data_state(&x3, x3_folder.string()).can_start());
+    }
+    {
+        /* A disc of another program over them, in a folder of its own copy: its common pack replaces
+         * the other's, the disc packs of the other program go, and the data are not started. */
+        const std::filesystem::path folder = dir / "data" / "x3_other_program";
+        std::filesystem::copy(x3_folder, folder, std::filesystem::copy_options::recursive);
+        DiscMatch m;
+        match_disc((dir / "x3_japan_disc1").string(), games, m);
+        ConvertResult result = convert_game_disc(m, &x3_game_converter, folder.string(), ConvertControl{});
+        ZTEST_CHECK(result.outcome == ConvertOutcome::Ready);
+        ZTEST_CHECK(std::filesystem::exists(folder / "disc1.zpk") && !std::filesystem::exists(folder / "disc2.zpk"));
+        GameDataState state = game_data_state(&x3, folder.string());
+        ZTEST_CHECK(state.can_start() && state.unsupported());
+        ZTEST_CHECK_STR(state.identity.program, "SLPS-25640");
+    }
+
     /* ---- Episode I: one disc, stopped and continued ---- */
     const std::filesystem::path x1_folder = dir / "data" / "x1";
     std::filesystem::create_directories(x1_folder);
@@ -479,10 +681,14 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_STR(state.identity.program, "SLPS-29005");
     }
     {
-        /* Episode I's render pack in Episode II's folder was built from other data. */
+        /* Episode I's render pack in Episode II's or Episode III's folder was built from other data. */
         std::filesystem::copy_file(x1_folder / "render.zpk", x2_folder / "render.zpk",
                                    std::filesystem::copy_options::overwrite_existing);
         GameDataState state = game_data_state(&x2, x2_folder.string());
+        ZTEST_CHECK(state.render && !state.render_current && !state.can_start());
+        std::filesystem::copy_file(x1_folder / "render.zpk", x3_folder / "render.zpk",
+                                   std::filesystem::copy_options::overwrite_existing);
+        state = game_data_state(&x3, x3_folder.string());
         ZTEST_CHECK(state.render && !state.render_current && !state.can_start());
     }
 
@@ -491,6 +697,7 @@ int main(int argc, char **argv) {
         ConvertControl control;
         std::string error;
         ZTEST_CHECK_EQ(verify_pack((x2_folder / "disc1.zpk").string(), control, error), Z_OK);
+        ZTEST_CHECK_EQ(verify_pack((x3_folder / "disc1.zpk").string(), control, error), Z_OK);
         std::ifstream in(x2_folder / "disc1.zpk", std::ios::binary);
         std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         in.close();

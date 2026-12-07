@@ -1,20 +1,22 @@
-/* The mod support on the user's converted data of both games (zgame.h ZGameModding, zmod.h):
+/* The mod support on the user's converted data of all three games (zgame.h ZGameModding, zmod.h):
  *
  *   - every container of each game splits into its members and joins back byte for byte, and a
  *     member replaced by other bytes comes back from a split of the joined file with the others kept;
  *   - a mod that replaces one texture set file and one model member gets their twins built into the
  *     generated layer, found by the lookups the game makes: Episode I by "twin:<path>" entries,
- *     Episode II by the content keys of the bytes it holds.
+ *     Episode II and Episode III by the content keys of the bytes they hold.
  *
  *   test_mods_data <output folder>
  *
- * A game whose packs are absent is skipped; with neither, the test exits with 77. */
+ * A game whose packs are absent is skipped; with none, the test exits with 77. */
 #include "x1_convert.h"
 #include "x1_lex.h"
 #include "x1_model_twin.h"
 #include "x2_convert.h"
 #include "x2_model_twin.h"
 #include "x2_pxy.h"
+#include "x3_convert.h"
+#include "x3_model_twin.h"
 
 #include "engine/zgc_font_twin.h"
 #include "engine/zgc_model_twin.h"
@@ -39,6 +41,11 @@
 #ifndef ZOHAR_X2_DATA_DIR
 #define ZOHAR_X2_DATA_DIR "out/x2"
 #endif
+#ifndef ZOHAR_X3_DATA_DIR
+#define ZOHAR_X3_DATA_DIR "out/x3"
+#endif
+
+extern "C" const ZGameModding x3_game_modding;
 
 namespace fs = std::filesystem;
 
@@ -419,6 +426,89 @@ void x2_mod(const std::string &folder, const fs::path &out) {
     zpk_close(render);
 }
 
+void x3_mod(const std::string &folder, const fs::path &out) {
+    const ZGameDiscSpec discs[] = {{"disc 1", "SLUS_213.89", "SLUS-21389", 59940, "disc1.zpk", "render1.zpk"},
+                                   {"disc 2", "SLUS_214.17", "SLUS-21417", 59940, "disc2.zpk", "render2.zpk"}};
+    ZGameModule module = {};
+    module.id = "x3";
+    module.discs = discs;
+    module.disc_count = 2;
+    module.main_pack = "main.zpk";
+    module.modding = &x3_game_modding;
+    int error = 0;
+    ZpkPack *main = zpk_open((folder + "/main.zpk").c_str(), &error);
+    ZpkPack *render = zpk_open((folder + "/render.zpk").c_str(), &error);
+    ZTEST_CHECK(main && render);
+    if (!main || !render)
+        return;
+    std::vector<std::string> paths;
+    for (uint64_t i = 0, n = zpk_entry_count(main); i < n; i++) {
+        ZpkEntryInfo info;
+        if (zpk_entry_info(main, i, &info) == Z_OK && info.tag == 0)
+            paths.push_back(info.key);
+    }
+    std::sort(paths.begin(), paths.end());
+    std::string set_path;
+    std::vector<uint8_t> set, key_bytes;
+    for (const std::string &p : paths)
+        if (set_path.empty() && p.size() > 4 && p.compare(p.size() - 4, 4, ".xtx") == 0 &&
+            read_entry(render, "twin:" + p, key_bytes))
+            set_path = p;
+    const std::string archive_path = "ef\\esd\\ee100\\ee109_010.esd";
+    std::vector<uint8_t> archive;
+    Members members;
+    int member = -1;
+    if (read_entry(main, archive_path, archive) && split(x3_game_modding, archive_path, archive, members))
+        for (size_t k = 0; k < members.list.size() && member < 0; k++)
+            if (members.list[k].size() > 0x40 + 0x4B0 && std::memcmp(members.list[k].data() + 0x40, "pxy", 4) == 0)
+                member = static_cast<int>(k);
+    ZTEST_CHECK(!set_path.empty() && member >= 0);
+    if (set_path.empty() || member < 0) {
+        zpk_close(main);
+        zpk_close(render);
+        return;
+    }
+    read_entry(main, set_path, set);
+    set.back() ^= 0x5A;
+    std::vector<uint8_t> model = members.list[static_cast<size_t>(member)];
+    model[0x40 + 0x10] = static_cast<uint8_t>(model[0x40 + 0x10] == 'Z' ? 'Y' : 'Z'); /* first letter of model name */
+
+    const fs::path mod = out / "x3-mod";
+    fs::remove_all(mod);
+    const std::string manifest = "id = \"test\"\nname = \"Test\"\nversion = \"1\"\ngame = \"x3\"\n";
+    write_file(mod / "mod.toml", manifest.data(), manifest.size());
+    write_file(mod / mod_file(set_path), set.data(), set.size());
+    const std::string member_path = archive_path + "#" + std::to_string(member);
+    write_file(mod / mod_file(member_path), model.data(), model.size());
+
+    ZmodLayerJob job;
+    ZfsSystem *files = mount_with_layer(module, folder, mod, out / "x3-cache", job);
+    std::printf("x3: the layer of a texture set (%s) and a model member (%s) took %.2f s: %llu containers, %llu "
+                "twins, %llu paths\n",
+                set_path.c_str(), member_path.c_str(), job.seconds, static_cast<unsigned long long>(job.containers),
+                static_cast<unsigned long long>(job.twins), static_cast<unsigned long long>(job.paths));
+    ZTEST_CHECK(job.built && job.containers == 1);
+    /* The run time finds both by the content keys of the bytes it holds. */
+    uint8_t key[16];
+    zgc::content_key(set.data(), set.size(), key);
+    ZTEST_CHECK(has_twin(files, key));
+    std::vector<uint8_t> entry;
+    ZTEST_CHECK(read_file(files, "twin:" + set_path, entry) && entry.size() == 16 &&
+                std::memcmp(entry.data(), key, 16) == 0);
+    x3::ModelTwinResult built;
+    std::string why;
+    ZTEST_CHECK(x3::build_model_twin(model.data() + 0x40, model.size() - 0x40, built, why));
+    ZTEST_CHECK(has_twin(files, built.key));
+    std::vector<uint8_t> recomposed;
+    Members again;
+    ZTEST_CHECK(read_file(files, archive_path, recomposed) && split(x3_game_modding, archive_path, recomposed, again) &&
+                again.list.size() == members.list.size() &&
+                std::equal(model.begin(), model.end(), again.list[static_cast<size_t>(member)].begin()));
+    zfs_destroy(files);
+    zpk_close(main);
+    zpk_close(render);
+}
+
 bool packs_present(const std::string &folder) {
     std::error_code ec;
     return fs::exists(folder + "/main.zpk", ec) && fs::exists(folder + "/render.zpk", ec);
@@ -431,9 +521,10 @@ int main(int argc, char **argv) {
     std::error_code ec;
     fs::remove_all(out, ec);
     fs::create_directories(out, ec);
-    const bool x1 = packs_present(ZOHAR_X1_DATA_DIR), x2 = packs_present(ZOHAR_X2_DATA_DIR);
-    if (!x1 && !x2) {
-        std::printf("no converted data of either game: skipped\n");
+    const bool x1 = packs_present(ZOHAR_X1_DATA_DIR), x2 = packs_present(ZOHAR_X2_DATA_DIR),
+               x3 = packs_present(ZOHAR_X3_DATA_DIR);
+    if (!x1 && !x2 && !x3) {
+        std::printf("no converted data of any game: skipped\n");
         return 77;
     }
     if (x1) {
@@ -443,6 +534,10 @@ int main(int argc, char **argv) {
     if (x2) {
         round_trips(x2_game_modding, ZOHAR_X2_DATA_DIR "/main.zpk", "x2");
         x2_mod(ZOHAR_X2_DATA_DIR, out);
+    }
+    if (x3) {
+        round_trips(x3_game_modding, ZOHAR_X3_DATA_DIR "/main.zpk", "x3");
+        x3_mod(ZOHAR_X3_DATA_DIR, out);
     }
     ZTEST_END();
 }

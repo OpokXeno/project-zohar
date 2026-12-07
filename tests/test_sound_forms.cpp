@@ -1,26 +1,29 @@
-/* The editable forms of sound of both games (x1_sound_forms.h, x2_sound_forms.h, engine/zgc_sound.h):
+/* The editable forms of sound of all three games (x1_sound_forms.h, x2_sound_forms.h,
+ * x3_sound_forms.h, engine/zgc_sound.h):
  *
  *   - the codecs alone: WAV files with their loop, the 4-bit ADPCM of the sound chip and ADX frames
  *     encoded and decoded back near the input, the loop rules of a bank's sample;
- *   - on the user's converted data, every sound file and member of both games: its forms exported and
+ *   - on the user's converted data, every sound file and member of the games: its forms exported and
  *     imported back unedited give its bytes back byte for byte, and the table of the rooms of
  *     Episode I's wave banks is the largest bank of the game at each address;
  *   - edits: a sample of a bank and a stream replaced by a tone come back as that tone, the others
- *     unchanged, a sample at another rate changes the pitch it is played at, and what a format
- *     cannot hold is refused with the name of the form; a mod with such a form gets the rebuilt file
- *     in its generated layer.
+ *     unchanged, a sample at another rate changes the pitch it is played at (or is refused where the
+ *     tones ignore the record's rate), and what a format cannot hold is refused with the name of the
+ *     form; a mod with such a form gets the rebuilt file in its generated layer.
  *
  *   test_sound_forms <output folder>
  *
- * The data is read where a scan of every file of both games found sound: Episode I's data\sound\,
+ * The data is read where a scan of every file of the games found sound: Episode I's data\sound\,
  * data\yamamoto\snd\, data\yajima\ and the members of the scene archives, Episode II's .vsf and
- * .adx files of every pack. The mods of the edits stay below the output folder (x1-tone, x2-tone),
- * for runs of the games. A game whose packs are absent is skipped; with neither, after the codec
- * checks, the test exits with 77. */
+ * .adx files of every pack, Episode III's .dap, .dat and .adx files of every pack. The mods of the
+ * edits stay below the output folder (x1-tone, x2-tone, x3-tone), for runs of the games. A game
+ * whose packs are absent is skipped; with none, after the codec checks, the test exits with 77. */
 #include "x1_convert.h"
 #include "x1_sound_forms.h"
 #include "x2_convert.h"
 #include "x2_sound_forms.h"
+#include "x3_convert.h"
+#include "x3_sound_forms.h"
 
 #include "engine/zgc_sound.h"
 #include "ztest.h"
@@ -45,6 +48,11 @@
 #ifndef ZOHAR_X2_DATA_DIR
 #define ZOHAR_X2_DATA_DIR "out/x2"
 #endif
+#ifndef ZOHAR_X3_DATA_DIR
+#define ZOHAR_X3_DATA_DIR "out/x3"
+#endif
+
+extern "C" const ZGameModding x3_game_modding;
 
 namespace fs = std::filesystem;
 
@@ -650,6 +658,144 @@ void x2_data(const std::string &folder, const fs::path &out) {
     zfs_destroy(files);
 }
 
+/* ---- Episode III ---- */
+
+void x3_data(const std::string &folder, const fs::path &out) {
+    const ZGameModding &m = x3_game_modding;
+    Totals totals;
+    ZfsSystem *files = zfs_create(1);
+    for (const char *p : {"main.zpk", "disc1.zpk", "disc2.zpk"})
+        zfs_mount_pack(files, (folder + "/" + p).c_str(), 0, nullptr);
+    zfs_set_disc(files, ZFS_DISC_ALL);
+    for (const char *p : {"main.zpk", "disc1.zpk", "disc2.zpk"}) {
+        int error = 0;
+        ZpkPack *pack = zpk_open((folder + "/" + p).c_str(), &error);
+        if (!pack)
+            continue;
+        std::vector<uint8_t> data;
+        for (uint64_t i = 0, n = zpk_entry_count(pack); i < n; i++) {
+            ZpkEntryInfo info;
+            if (zpk_entry_info(pack, i, &info) != Z_OK)
+                continue;
+            const std::string key = info.key, l = lower(key);
+            if ((!ends(l, ".dap") && !ends(l, ".dat") && !ends(l, ".adx")) || !read_entry(pack, i, data))
+                continue;
+            if (data.empty()) /* empty placeholder file on disc 1 (e.g. snd\adx\mev\s050200_02_2shi.adx) */
+                continue;
+            round_trip(m, files, key, data, totals);
+        }
+        zpk_close(pack);
+    }
+    report("x3 files", totals);
+
+    /* A DTPK bank list: the first sample becomes a tone, the others stay, and invalid edits are refused. */
+    int error = 0;
+    ZpkPack *main = zpk_open((folder + "/main.zpk").c_str(), &error);
+    ZTEST_CHECK(main != nullptr);
+    if (!main) {
+        zfs_destroy(files);
+        return;
+    }
+    const std::string dap_path = "snd\\dat\\Master.dap";
+    std::vector<uint8_t> bank, rebuilt;
+    ZTEST_CHECK(read_key(main, dap_path, bank));
+    Forms forms, again;
+    ZTEST_CHECK(export_forms(m, files, dap_path, bank, forms) > 1);
+    std::string first_name;
+    for (const auto &f : forms)
+        if (first_name.empty() && contains(f.first, ".wav"))
+            first_name = f.first;
+    const std::string index(forms["index.txt"].begin(), forms["index.txt"].end());
+    ZTEST_CHECK(contains(index, "tone "));
+    zgc::Sound first = sound_of(forms[first_name]);
+    zgc::Sound tone_sound = first;
+    tone_sound.samples = tone(first.frames(), 1, 1000.0, first.rate);
+    std::string why;
+    ZTEST_CHECK_EQ(import_forms(m, dap_path, bank, {{first_name, wav_of(tone_sound)}}, rebuilt, why), Z_OK);
+    ZTEST_CHECK(rebuilt.size() == bank.size() && rebuilt != bank);
+    ZTEST_CHECK(export_forms(m, files, dap_path, rebuilt, again) == static_cast<int>(forms.size()));
+    const double bank_snr = snr(tone_sound.samples, samples_of(again, first_name));
+    std::printf("x3 %s: the tone of sample %s comes back at %.1f dB\n", dap_path.c_str(), first_name.c_str(), bank_snr);
+    ZTEST_CHECK(bank_snr > 20.0);
+    for (const auto &f : forms)
+        if (f.first != first_name && f.first != "index.txt")
+            ZTEST_CHECK(again[f.first] == f.second);
+    zgc::Sound longer = first;
+    const size_t extra = 28 * 4000;
+    longer.samples = tone(first.frames() + extra, 1, 1000.0, first.rate);
+    if (longer.looped)
+        longer.loop_end += static_cast<uint32_t>(extra);
+    ZTEST_CHECK(import_forms(m, dap_path, bank, {{first_name, wav_of(longer)}}, rebuilt, why) == Z_ERROR_RANGE);
+    ZTEST_CHECK(contains(why, "Master.dap") && contains(why, "more than"));
+    std::printf("x3: refused as it should: %s\n", why.c_str());
+    zgc::Sound other_rate = first;
+    other_rate.rate = first.rate == 48000 ? 24000 : 48000;
+    ZTEST_CHECK_EQ(import_forms(m, dap_path, bank, {{first_name, wav_of(other_rate)}}, rebuilt, why), Z_ERROR_FORMAT);
+    ZTEST_CHECK(contains(why, "rate"));
+    zgc::Sound stereo = first;
+    stereo.channels = 2;
+    stereo.samples = tone(first.frames(), 2, 500.0, first.rate);
+    ZTEST_CHECK_EQ(import_forms(m, dap_path, bank, {{first_name, wav_of(stereo)}}, rebuilt, why), Z_ERROR_FORMAT);
+    ZTEST_CHECK(contains(why, "mono"));
+    ZTEST_CHECK_EQ(import_forms(m, dap_path, bank, {{"e0-99.wav", wav_of(first)}}, rebuilt, why), Z_ERROR_FORMAT);
+    ZTEST_CHECK(contains(why, "no such sample"));
+
+    /* A looping stream: its first ten seconds become a tone, the rest and the loop stay. */
+    const std::string adx_path = "snd\\adx\\B15.adx";
+    std::vector<uint8_t> adx, adx_rebuilt;
+    ZTEST_CHECK(read_key(main, adx_path, adx));
+    Forms adx_forms, adx_again;
+    ZTEST_CHECK(export_forms(m, files, adx_path, adx, adx_forms) == 1);
+    const zgc::Sound music = sound_of(adx_forms["sound.wav"]);
+    ZTEST_CHECK(music.looped && music.channels == 2);
+    zgc::Sound music_tone = music;
+    const size_t edited = std::min<size_t>(music.frames(), 480000);
+    for (size_t i = 0; i < edited; i++)
+        for (int c = 0; c < 2; c++)
+            music_tone.samples[i * 2 + static_cast<size_t>(c)] = static_cast<int16_t>(
+                std::lrint(10000.0 * std::sin(2.0 * kPi * (c ? 880.0 : 440.0) * i / music.rate)));
+    ZTEST_CHECK_EQ(import_forms(m, adx_path, adx, {{"sound.wav", wav_of(music_tone)}}, adx_rebuilt, why), Z_OK);
+    ZTEST_CHECK(adx_rebuilt.size() == adx.size());
+    size_t same_tail = 0;
+    const size_t start = adx.size() / 2;
+    for (size_t i = start; i < adx.size() && i < adx_rebuilt.size(); i++)
+        same_tail += adx[i] == adx_rebuilt[i] ? 1 : 0;
+    std::printf("x3 %s: %.1f%% of the second half of the file kept byte for byte\n", adx_path.c_str(),
+                100.0 * same_tail / (adx.size() - start));
+    ZTEST_CHECK(same_tail * 100 > (adx.size() - start) * 99);
+    ZTEST_CHECK(export_forms(m, files, adx_path, adx_rebuilt, adx_again) == 1);
+    const zgc::Sound music_back = sound_of(adx_again["sound.wav"]);
+    ZTEST_CHECK(music_back.looped && music_back.loop_start == music.loop_start &&
+                music_back.loop_end == music.loop_end);
+    std::vector<int16_t> head(music_tone.samples.begin(), music_tone.samples.begin() + static_cast<long>(edited * 2));
+    const double adx_snr = snr(head, music_back.samples);
+    std::printf("x3 %s: the tone comes back at %.1f dB\n", adx_path.c_str(), adx_snr);
+    ZTEST_CHECK(adx_snr > 20.0);
+
+    const fs::path mod = out / "x3-tone";
+    write_manifest(mod, "x3-tone", "x3");
+    write_file(mod_path(mod, dap_path + ".edit/" + first_name), wav_of(tone_sound));
+    write_file(mod_path(mod, adx_path + ".edit/sound.wav"), wav_of(music_tone));
+    const ZGameDiscSpec discs[] = {{"disc 1", "SLUS_213.89", "SLUS-21389", 59940, "disc1.zpk", "render1.zpk"},
+                                   {"disc 2", "SLUS_214.17", "SLUS-21417", 59940, "disc2.zpk", "render2.zpk"}};
+    ZGameModule module = {};
+    module.id = "x3";
+    module.discs = discs;
+    module.disc_count = 2;
+    module.main_pack = "main.zpk";
+    module.modding = &m;
+    std::vector<uint8_t> from_layer, direct;
+    fs::path only_bank = out / "x3-bank";
+    write_manifest(only_bank, "x3-bank", "x3");
+    write_file(mod_path(only_bank, dap_path + ".edit/" + first_name), wav_of(tone_sound));
+    ZTEST_CHECK(
+        layer_file(module, folder, only_bank, out / "x3-cache", {"main.zpk", "render.zpk"}, dap_path, from_layer));
+    ZTEST_CHECK_EQ(import_forms(m, dap_path, bank, {{first_name, wav_of(tone_sound)}}, direct, why), Z_OK);
+    ZTEST_CHECK(from_layer == direct);
+    zpk_close(main);
+    zfs_destroy(files);
+}
+
 bool packs_present(const std::string &folder) {
     std::error_code ec;
     return fs::exists(folder + "/main.zpk", ec) && fs::exists(folder + "/render.zpk", ec);
@@ -663,14 +809,17 @@ int main(int argc, char **argv) {
     fs::remove_all(out, ec);
     fs::create_directories(out, ec);
     codec_checks();
-    const bool x1 = packs_present(ZOHAR_X1_DATA_DIR), x2 = packs_present(ZOHAR_X2_DATA_DIR);
-    if (!x1 && !x2) {
-        std::printf("no converted data of either game: skipped\n");
+    const bool x1 = packs_present(ZOHAR_X1_DATA_DIR), x2 = packs_present(ZOHAR_X2_DATA_DIR),
+               x3 = packs_present(ZOHAR_X3_DATA_DIR);
+    if (!x1 && !x2 && !x3) {
+        std::printf("no converted data of any game: skipped\n");
         return ztest_failures ? 1 : 77;
     }
     if (x1)
         x1_data(ZOHAR_X1_DATA_DIR, out);
     if (x2)
         x2_data(ZOHAR_X2_DATA_DIR, out);
+    if (x3)
+        x3_data(ZOHAR_X3_DATA_DIR, out);
     ZTEST_END();
 }

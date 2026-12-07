@@ -1,19 +1,78 @@
 /* The detectors of Episode III, see x3_detectors.h. */
 #include "x3_detectors.h"
 
+#include "x3_boot.h"
+#include "x3_memory.h"
 #include "x3_script_debug.h"
 #include "x3_script_hooks.h"
+#include "x3_sound.h"
+#include "main/gameLoop.h"
+#include "main/heap_test.h"
+#include "main/poolBlock.h"
+#include "main/rg_dispmodel.h"
 #include "main/sb_vm.h"
+#include "main/sefGeometry.h"
+#include "main/xenoActor.h"
+#include "main/xglCdReadQueue.h"
+#include "main/xgl_2.h"
 
+#include "zohar/za.h"
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_problems.h"
 #include "zohar/zlog.h"
+#include "zohar/zmem.h"
 #include "zohar/zrt.h"
 #include "zohar/zstr.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+
+/* Read-only views of main/heap_test.c, main/poolBlock.c, main/xenoActor.c, main/sefEffectRuntime.c. */
+#define HEAP_COUNT 6
+#define POOL_BLOCK_MAGIC_LIVE 0xAAAA
+#define POOL_BLOCK_MAGIC_FREE 0x1111
+#define POOL_BLOCK_UNIT_SHIFT 6
+#define STUDIO_CAMERAS 2
+
+struct RgHeapBlock {
+    struct RgHeapBlock *chainPrev;
+    struct RgHeapBlock *chainNext;
+    u32 blockLength;
+    u16 mark;
+    u16 line;
+    char module[32];
+    u8 magic[16];
+} __attribute__((aligned(16)));
+
+struct RgHeap {
+    void *top;
+    u32 arenaSize;
+    struct RgHeapBlock *freeHead;
+    struct RgHeapBlock *allocHead;
+    int mapStride;
+};
+
+typedef struct PoolBlockTag {
+    u16 magic;
+    u8 unk_02[2];
+    s32 blockUnits;
+    zref prevRef;
+    zref nextRef;
+    s32 tagWords[12];
+} PoolBlockTag;
+
+_Static_assert(sizeof(PoolBlockTag) == 0x40, "pool block header size");
+
+extern int x3_heapArenaInitialized[HEAP_COUNT];
+extern PoolBlockTag *x3_gPoolActiveTagHead;
+extern s32 x3_gPoolTotalUnits;
+extern XenoActor **x3_XenoActorActiveTable;
+extern int x3_XenoActorPoolCount;
+extern SefEffectRecord *x3_sefEffectRecords;
+extern int x3_sefEffectRecordCount;
+extern RgDispModel x3_gMapUnitTable[RG_DISPMODEL_SLOT_COUNT];
+__attribute__((weak)) int x3_battle_tools_in_battle(void);
 
 /* The game runs 30 logic frames per second: the thresholds are in logic frames. */
 #define SECONDS(n) ((uint64_t)(n) * 30u)
@@ -246,6 +305,11 @@ void x3_detect_load_step(uint64_t frame, int in_scene, int reading, int map_id) 
     }
 }
 
+static void check_load(void *user, const ZdbgDetectorContext *context) {
+    (void)user;
+    x3_detect_load_step(context->frame, x3_boot_in_game(), x3_xglCdReadQueuedCount(0) > 0, map_id_now());
+}
+
 /* ---- A battle that does not go on ----
  *
  * An enemy's turn began and for a minute of game time no turn began or ended: the battle waits for
@@ -271,6 +335,14 @@ void x3_detect_battle_step(uint64_t frame, int in_battle, uint64_t progress_fram
         zdbg_problem(&kBattle, "battle with enemy group %d: nothing went on for %llu s after an enemy turn began",
                      monster_set, (unsigned long long)((frame - progress_frame) / 30u));
     }
+}
+
+static void check_battle(void *user, const ZdbgDetectorContext *context) {
+    const int in_battle = x3_boot_in_game() && x3_battle_tools_in_battle != 0 && x3_battle_tools_in_battle() != 0;
+
+    (void)user;
+    x3_detect_battle_step(context->frame, in_battle, x3_detect_battle_progress_frame(), x3_detect_battle_turn_side(),
+                          GAME_LOOP_BLOCK->param160);
 }
 
 /* ---- Heaps and tables of the original ----
@@ -321,6 +393,98 @@ void x3_detect_limit_step(const char *name, int map_id, double used, double limi
     }
 }
 
+static int pool_usage(int *total_out, int *blocks_out) {
+    const PoolBlockTag *tag = x3_gPoolActiveTagHead;
+    int used_units = 0, blocks = 0, guard = 0;
+
+    if (total_out)
+        *total_out = x3_gPoolTotalUnits > 0 ? (x3_gPoolTotalUnits << POOL_BLOCK_UNIT_SHIFT) : 0;
+    if (blocks_out)
+        *blocks_out = 0;
+    if (tag == 0 || x3_gPoolTotalUnits <= 0)
+        return -1;
+    while (tag != 0 && guard++ < 65536) {
+        if (tag->magic == POOL_BLOCK_MAGIC_LIVE) {
+            used_units += tag->blockUnits + 1;
+            blocks++;
+        } else if (tag->magic != POOL_BLOCK_MAGIC_FREE) {
+            break;
+        }
+        tag = tag->nextRef != 0 ? (const PoolBlockTag *)zref_to_ptr(tag->nextRef) : 0;
+    }
+    if (blocks_out)
+        *blocks_out = blocks;
+    return used_units << POOL_BLOCK_UNIT_SHIFT;
+}
+
+static int rg_heap_usage(unsigned heap_id, int *size_out, int *blocks_out) {
+    const struct RgHeap *heap;
+    const struct RgHeapBlock *head, *cur;
+    u32 used = 0;
+    int blocks = 0, guard = 0;
+
+    if (size_out)
+        *size_out = 0;
+    if (blocks_out)
+        *blocks_out = 0;
+    if (heap_id >= HEAP_COUNT || x3_heapArenaInitialized[heap_id] == 0)
+        return -1;
+    heap = x3_InstanceOfRgHeapById(heap_id);
+    if (heap == 0 || heap->arenaSize == 0)
+        return -1;
+    if (size_out)
+        *size_out = (int)heap->arenaSize;
+    head = heap->allocHead;
+    if (head != 0) {
+        cur = head;
+        do {
+            used += cur->blockLength;
+            blocks++;
+            cur = cur->chainNext;
+        } while (cur != 0 && cur != head && guard++ < 65536);
+    }
+    if (blocks_out)
+        *blocks_out = blocks;
+    return (int)used;
+}
+
+static int actors_in_use(void) {
+    int i, count = 0;
+
+    if (x3_XenoActorActiveTable == 0)
+        return 0;
+    for (i = 0; i < x3_XenoActorPoolCount; i++)
+        count += x3_XenoActorActiveTable[i] != 0;
+    return count;
+}
+
+static int effects_in_use(void) {
+    int i, count = 0;
+
+    if (x3_sefEffectRecords == 0)
+        return 0;
+    for (i = 0; i < x3_sefEffectRecordCount; i++)
+        count += x3_sefEffectRecords[i].inUse != 0;
+    return count;
+}
+
+static int voices_sounding(int *total) {
+    ZaBank *bank = x3_snd_bank();
+    int i, count = 0;
+
+    *total = 0;
+    if (bank == 0)
+        return 0;
+    *total = za_bank_voice_count(bank);
+    for (i = 0; i < *total; i++) {
+        ZaVoiceInfo info;
+
+        za_voice_info(bank, i, &info);
+        count += info.active;
+    }
+    return count;
+}
+
 static int threads_in_use(void) {
     const SbThread *thread;
     int count = 0;
@@ -342,15 +506,66 @@ static int stack_deepest(void) {
     return deepest;
 }
 
-/* The tables of the script machine: the stack of the deepest thread and the thread records. The heaps, the actor
- * pool and the other tables of the original join when their owners are ported (they call x3_detect_limit_step). */
 static void check_limits(void *user, const ZdbgDetectorContext *context) {
+    char name[40];
     int map_id = map_id_now();
+    int heap, size, blocks, used, total;
 
     (void)user;
     (void)context;
+    used = pool_usage(&size, &blocks);
+    if (used >= 0 && size > 0)
+        x3_detect_limit_step("the upper memory pool", map_id, used, size, 1);
+    for (heap = 0; heap < HEAP_COUNT; heap++) {
+        used = rg_heap_usage((unsigned)heap, &size, &blocks);
+        if (used >= 0 && size > 0) {
+            snprintf(name, sizeof(name), "the original's heap %d", heap);
+            x3_detect_limit_step(name, map_id, used, size, 1);
+        }
+    }
     x3_detect_limit_step("the deepest script stack (words)", map_id, stack_deepest(), X3_SB_STACK_WORDS, 1);
     x3_detect_limit_step("the script threads", map_id, threads_in_use(), X3_SB_THREAD_COUNT, 0);
+    if (!x3_boot_in_game())
+        return;
+    x3_detect_limit_step("the actor pool", map_id, actors_in_use(), x3_XenoActorPoolCount, 0);
+    x3_detect_limit_step("the effect records", map_id, effects_in_use(), x3_sefEffectRecordCount, 0);
+    used = voices_sounding(&total);
+    x3_detect_limit_step("the sound voices", map_id, used, total, 0);
+}
+
+static double watch_pool(void *user) {
+    int size, blocks, used = pool_usage(&size, &blocks);
+
+    (void)user;
+    return used >= 0 ? (double)used : 0.0;
+}
+
+static double watch_heap(void *user) {
+    int size, blocks, used = rg_heap_usage((unsigned)(intptr_t)user, &size, &blocks);
+
+    return used >= 0 ? (double)used : 0.0;
+}
+
+static double watch_actors(void *user) {
+    (void)user;
+    return x3_boot_in_game() ? (double)actors_in_use() : 0.0;
+}
+
+static double watch_effects(void *user) {
+    (void)user;
+    return x3_boot_in_game() ? (double)effects_in_use() : 0.0;
+}
+
+static double watch_voices(void *user) {
+    int total;
+
+    (void)user;
+    return (double)voices_sounding(&total);
+}
+
+static double watch_threads(void *user) {
+    (void)user;
+    return (double)threads_in_use();
 }
 
 static double watch_stack(void *user) {
@@ -424,6 +639,33 @@ void x3_detect_values_end_turn(void) {
             sValues.far_now[kind][index] = 0;
         }
     }
+}
+
+static void check_values(void *user, const ZdbgDetectorContext *context) {
+    int map_id = map_id_now();
+    int i;
+
+    (void)user;
+    (void)context;
+    if (!x3_boot_in_game() || x3_XenoActorActiveTable == 0)
+        return;
+    for (i = 0; i < x3_XenoActorPoolCount && i < VALUE_SLOTS - 8; i++) {
+        const XenoActor *actor = x3_XenoActorActiveTable[i];
+
+        if (actor == 0)
+            continue;
+        x3_detect_values(0, i, "position", &actor->position.x, 3, map_id, 1);
+        x3_detect_values(0, i, "rotation", &actor->rotation.x, 3, map_id, 0);
+    }
+    for (i = 0; i < STUDIO_CAMERAS; i++) {
+        const XglCamera *camera = x3_xglStudioGetCamera2(i);
+
+        if (camera == 0)
+            continue;
+        x3_detect_values(1, VALUE_SLOTS - 8 + i, "position", &camera->travel.position.x, 3, map_id, 1);
+        x3_detect_values(1, VALUE_SLOTS - 8 + i, "rotation", &camera->travel.rotation.x, 3, map_id, 0);
+    }
+    x3_detect_values_end_turn();
 }
 
 /* ---- A fall out of the place ----
@@ -575,6 +817,14 @@ void x3_detect_voices_step(uint64_t frame, int sounding, int total, int map_id) 
     }
 }
 
+static void check_voices(void *user, const ZdbgDetectorContext *context) {
+    int total;
+    int sounding = voices_sounding(&total);
+
+    (void)user;
+    x3_detect_voices_step(context->frame, sounding, total, map_id_now());
+}
+
 /* ---- Registration ---- */
 
 void x3_detectors_reset(void) {
@@ -615,7 +865,11 @@ static const DetectorEntry kDetectors[] = {
     {"x3.save.read", arm, &kHookIds[X3_HOOK_SAVE]},
     {"x3.script.wait", check_waits, 0},
     {"x3.scene.stall", check_stall, 0},
+    {"x3.scene.load", check_load, 0},
+    {"x3.battle.stall", check_battle, 0},
     {"x3.limits", check_limits, 0},
+    {"x3.values", check_values, 0},
+    {"x3.sound.voices", check_voices, 0},
 };
 
 #define DETECTOR_COUNT ((int)(sizeof(kDetectors) / sizeof(kDetectors[0])))
@@ -669,7 +923,7 @@ static void add_switch_action(void) {
     memset(&a, 0, sizeof(a));
     a.id = "x3.detectors";
     a.label_key = "Switch the game's detectors";
-    a.help_key = "x3.detectors name=x3.script.wait on=0 switches one detector off; name=all switches all of them.";
+    a.help_key = "x3.detectors name=x3.script.wait on=0 switches one detector off, name=all switches all of them.";
     a.audience = ZDBG_FOR_DEVELOPER;
     a.params = kSwitchParams;
     a.param_count = 2;
@@ -708,11 +962,34 @@ static void limit_row(const char *label, double used, double limit, ZdbgUnit uni
 }
 
 static void draw_limits(void *user) {
+    char name[64];
+    int heap, size, blocks, used, total;
     (void)user;
+
     zdbg_text_wrapped("%s", zstr_get("x3.debug.limits.intro"));
+    zdbg_text("Heaps and pools");
+    used = pool_usage(&size, &blocks);
+    if (used >= 0 && size > 0) {
+        snprintf(name, sizeof(name), "Upper memory pool (%d blocks)", blocks);
+        limit_row(name, used, size, ZDBG_UNIT_BYTES);
+    }
+    for (heap = 0; heap < HEAP_COUNT; heap++) {
+        used = rg_heap_usage((unsigned)heap, &size, &blocks);
+        if (used < 0 || size <= 0)
+            continue;
+        snprintf(name, sizeof(name), "Heap %d (%d blocks)", heap, blocks);
+        limit_row(name, used, size, ZDBG_UNIT_BYTES);
+    }
+    zdbg_separator();
     zdbg_text("%s", zstr_get("x3.debug.limits.tables"));
     limit_row(zstr_get("x3.debug.limits.stack"), stack_deepest(), X3_SB_STACK_WORDS, ZDBG_UNIT_COUNT);
     limit_row(zstr_get("x3.debug.limits.threads"), threads_in_use(), X3_SB_THREAD_COUNT, ZDBG_UNIT_COUNT);
+    if (!x3_boot_in_game())
+        return;
+    limit_row("Actor pool", actors_in_use(), x3_XenoActorPoolCount, ZDBG_UNIT_COUNT);
+    limit_row("Effect records", effects_in_use(), x3_sefEffectRecordCount, ZDBG_UNIT_COUNT);
+    used = voices_sounding(&total);
+    limit_row("Sound voices", used, total, ZDBG_UNIT_COUNT);
 }
 
 static void add_limits_panel(void) {
@@ -735,5 +1012,13 @@ void x3_detectors_register(void) {
     for (i = 0; i < DETECTOR_COUNT; i++)
         add_detector(&kDetectors[i]);
     add_switch_action();
+    add_watch("x3.pool", "Upper memory pool", ZDBG_UNIT_BYTES, X3_MEM_UPPER_SIZE, watch_pool, 0);
+    add_watch("x3.heap5", "Actor matrix heap 5", ZDBG_UNIT_BYTES, 0, watch_heap, 5);
+    add_watch("x3.actors_in_use", "Actor pool slots in use", ZDBG_UNIT_COUNT, 128, watch_actors, 0);
+    add_watch("x3.effect_records", "Active effect records", ZDBG_UNIT_COUNT, SEF_EFFECT_RECORD_POOL_COUNT,
+              watch_effects, 0);
+    add_watch("x3.voices", "Active sound voices", ZDBG_UNIT_COUNT, X3_SND_VOICES, watch_voices, 0);
+    add_watch("x3.script_threads_in_use", "Script threads in use", ZDBG_UNIT_COUNT, X3_SB_THREAD_COUNT, watch_threads,
+              0);
     add_watch("x3.script_stack", "x3.watch.script_stack", ZDBG_UNIT_COUNT, X3_SB_STACK_WORDS, watch_stack, 0);
 }

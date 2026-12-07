@@ -4,9 +4,15 @@
 #include "x3_debug_actions.h"
 #include "x3_debug_tools.h"
 #include "x3_files.h"
+#include "main/rg_dispmodel.h"
+#include "main/stageState.h"
+#include "main/undulate.h"
 #include "main/xc_decode.h"
+#include "main/xenoActor.h"
 
+#include "zohar/zdbg.h"
 #include "zohar/zdbg_content.h"
+#include "zohar/zdbg_world.h"
 #include "zohar/zfs.h"
 #include "zohar/zstr.h"
 
@@ -283,6 +289,108 @@ static void draw_travel(void *user) {
     }
 }
 
+/* ---- Collision ---- */
+
+static void collision_row(const char *label, const char *value) {
+    zdbg_table_next_row();
+    zdbg_table_next_column();
+    zdbg_text("%s", label);
+    zdbg_table_next_column();
+    zdbg_text("%s", value);
+}
+
+static void draw_collision(void *user) {
+    static const struct {
+        const char *id;
+        const char *label;
+    } kLayers[] = {
+        {"x3.walk_mesh", "x3.world.walk_mesh.title"},
+        {"x3.actor_ground", "Actor ground"},
+        {"x3.exits", "x3.world.exits.title"},
+        {"x3.keep_off", "x3.world.keep_off.title"},
+        {"x3.triggers", "x3.world.triggers.title"},
+        {"x3.camera_areas", "x3.world.camera_areas.title"},
+        {"x3.sound_areas", "x3.world.sound_areas.title"},
+        {"x3.light_areas", "x3.world.light_areas.title"},
+    };
+    const RgDispModel *unit = x3_debug_in_game() ? x3_RgDispModelFindByKey(0) : 0;
+    const XenoActor *player = unit != 0 ? unit->actor : 0;
+    char value[160];
+    size_t i;
+    (void)user;
+
+    zdbg_text_wrapped("Ground and walk collision state under the player, plus quick switches for the map collision "
+                      "world layers.");
+    if (player == 0) {
+        zdbg_text_state(ZDBG_STATE_INACTIVE, "%s", text("x3.debug.where.outside"));
+    } else if (zdbg_begin_table("probe", 2, 0)) {
+        MapCollisionObject probe;
+        MapRecordSet record_set;
+        Vector4 at;
+        float height = MAP_HEIGHT_NONE;
+        const MapRecordGroup *block = player->collision[0].block;
+
+        if (x3_stateBlockGet()->collisionData != 0) {
+            memset(&record_set, 0, sizeof(record_set));
+            x3_mapCollisionObjectInit(&probe);
+            probe.recordSet = &record_set;
+            probe.record = 0;
+            probe.bits = 0;
+            if (block != 0)
+                probe.block = (MapRecordGroup *)block;
+            at.x = player->position.x;
+            at.y = player->position.y;
+            at.z = player->position.z;
+            at.w = 1.0f;
+            height = x3_UnduCheck(&at, 0, &probe);
+            if (block == 0)
+                block = probe.block != 0 ? probe.block : x3_mapRecordGroupFind(0x100, -1);
+        } else {
+            memset(&probe, 0, sizeof(probe));
+        }
+        snprintf(value, sizeof(value), "%.2f %.2f %.2f", (double)player->position.x, (double)player->position.y,
+                 (double)player->position.z);
+        collision_row("Player position", value);
+        if (height == MAP_HEIGHT_NONE)
+            snprintf(value, sizeof(value), "No ground");
+        else
+            snprintf(value, sizeof(value), "%.2f", (double)height);
+        collision_row("Probed ground height", value);
+        snprintf(value, sizeof(value), "0x%x", (unsigned int)probe.kind);
+        collision_row("Probed triangle kind", value);
+        if (block != 0 && probe.record != 0 && probe.record >= block->records &&
+            probe.record < block->records + block->recordCount)
+            snprintf(value, sizeof(value), "keep %d (triangle %d of %d)", (int)block->keepId,
+                     (int)(probe.record - block->records), (int)block->recordCount);
+        else if (block != 0)
+            snprintf(value, sizeof(value), "keep %d (%d triangles)", (int)block->keepId, (int)block->recordCount);
+        else
+            snprintf(value, sizeof(value), "-");
+        collision_row("Floor group", value);
+        snprintf(value, sizeof(value), "0x%x (bits 0x%x, miss %u)", (unsigned int)player->collision[0].kind,
+                 (unsigned int)player->collision[0].bits, (unsigned int)player->collision[0].missCount);
+        collision_row("Actor walk state", value);
+        if (player->collision[0].distance == MAP_HEIGHT_NONE)
+            snprintf(value, sizeof(value), "No ground (moving floor %u)",
+                     (unsigned int)player->collision[0].movingFloorKeepId);
+        else
+            snprintf(value, sizeof(value), "%.2f (moving floor %u)", (double)player->collision[0].distance,
+                     (unsigned int)player->collision[0].movingFloorKeepId);
+        collision_row("Actor ground height", value);
+        zdbg_end_table();
+    }
+    zdbg_separator();
+    zdbg_text("Map collision world layers");
+    for (i = 0; i < sizeof(kLayers) / sizeof(kLayers[0]); i++) {
+        bool on = zdbg_world_layer_on(kLayers[i].id);
+
+        if (zdbg_checkbox(text(kLayers[i].label), &on))
+            request("world.layer name=%s on=%d", kLayers[i].id, on ? 1 : 0);
+    }
+    if (zdbg_button("Open World drawing"))
+        zdbg_action_request("base.panel panel=base.world open=1");
+}
+
 void x3_debug_places_register(void) {
     ZdbgPanelDesc desc;
 
@@ -294,5 +402,15 @@ void x3_debug_places_register(void) {
     desc.help_key = "x3.debug.panel.travel.help";
     desc.draw = draw_travel;
     desc.flags = ZDBG_CHANGES_GAME;
+    zdbg_add_panel(&desc);
+
+    memset(&desc, 0, sizeof(desc));
+    desc.id = "x3.collision";
+    desc.title_key = "Collision";
+    desc.group = ZDBG_GROUP_TEST;
+    desc.audience = ZDBG_FOR_TESTER;
+    desc.help_key = "Ground height, triangle kind and floor group under the player, with map collision layer toggles.";
+    desc.draw = draw_collision;
+    desc.flags = 0;
     zdbg_add_panel(&desc);
 }
