@@ -5,6 +5,10 @@
  *   debug=1|0          the original's debug text
  *   test=NAME|INDEX    a test program of the developers runs once before the title screen
  *   sound=SPEC         one sound played alone in place of the title (x3_sound_probe.h)
+ *   battle=N[,KEY=...] start a battle in a field place with optional pilot and switches (x3_battle_tools.h)
+ *   effect=LIST[,...]  play battle effects one after another (x3_effect_probe.h)
+ *   end=1[,stall=N,settle=N]
+ *                      with --report, end the run when the place's event ends (x3_run_report.h)
  * Unknown keys and bad values are logged and ignored. */
 #ifndef X3_BOOT_H
 #define X3_BOOT_H
@@ -24,6 +28,8 @@ void x3_boot_read_arguments(int argc, const char *const *argv);
  * the requested one in place of 7000. */
 /* The place number of a decimal or hexadecimal number, -1 when the text is none. */
 int x3_boot_scene_id(const char *text);
+/* True when the place has a resource list (cf\NNNN.t) in the mounted files, or when no files are mounted. */
+int x3_boot_place_exists(int place);
 /* Runs the play session in the requested place when scene= was given (once) and returns 1.
  * Returns 0 when it was not given or already used: the caller shows the logos and the title. */
 int x3_boot_run_start_scene(void);

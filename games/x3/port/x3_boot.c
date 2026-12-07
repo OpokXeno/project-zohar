@@ -6,13 +6,16 @@
 #include "main/messageRuntime.h"
 #include "main/xglCdReadQueue.h"
 #include "main/xgl_cd.h"
+#include "zohar/zfs.h"
 #include "zohar/zlog.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 /* The readers and switches of other port files are weak references: a program that links only
  * part of the game (the tests) does not pull them in. */
+__attribute__((weak)) ZfsSystem *x3_files_system(void);
 __attribute__((weak)) int x3_sound_probe_read(const char *spec);
 __attribute__((weak)) void x3_debug_tools_set_enabled(int enabled);
 __attribute__((weak)) int x3_battle_tools_read_battle(const char *text);
@@ -167,10 +170,35 @@ static int read_scene(const char *text) {
     return 1;
 }
 
+int x3_boot_place_exists(int place) {
+    ZfsSystem *files;
+    ZfsFile *file;
+    char path[32];
+
+    if (place < 0 || place > PLACE_LIMIT)
+        return 0;
+    if (!x3_files_system)
+        return 1;
+    files = x3_files_system();
+    if (!files)
+        return 1;
+    snprintf(path, sizeof(path), "cf\\%04d.t", place);
+    file = zfs_open(files, path);
+    if (!file)
+        return 0;
+    zfs_close(file);
+    return 1;
+}
+
 int x3_boot_run_start_scene(void) {
     if (!start_asked)
         return 0;
     start_asked = 0;
+    if (!x3_boot_place_exists(start_place)) {
+        zlog_write(log_channel(), ZLOG_ERROR, "scene=%d has no resource list cf\\%04d.t in the game files", start_place,
+                   start_place);
+        return 0;
+    }
     start_pending = 1;
     /* What the title's New Game leaves: the boot mode of a new game, which starts the session in
      * x3_gameStartDefaultMap. The screen that looks for a save of Episode II is not shown. */

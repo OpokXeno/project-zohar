@@ -57,13 +57,13 @@ static void main_turn(void *user) {
      * one the render step hands over in this round) holds the start of a logic frame, and sees the
      * state that the logic frame left. */
     if (x3_xglStepHandedSpan().ticks) {
-        if (x3_run_report_frame)
-            x3_run_report_frame();
         if (x3_battle_report_frame)
             x3_battle_report_frame();
         /* The battle of battle= is asked for here, when the field gives the player control. */
         if (x3_battle_tools_main_turn)
             x3_battle_tools_main_turn();
+        if (x3_run_report_frame)
+            x3_run_report_frame();
     }
     if (session && session->service && !session->service(session->service_user))
         zrt_coop_request_exit(Z_EXIT_QUIT);
@@ -170,7 +170,10 @@ static const char argument_help[] =
     "                         CATEGORY.EVENT, CATEGORY or A-B joined by +\n"
     "  end=1[,stall=N,settle=N]\n"
     "                         with --report, end the program when the place's event ends and say how\n"
-    "                         in the report's end section\n";
+    "                         in the report's end section: a jump to another place, a battle, the\n"
+    "                         field giving the player control (not before settle frames in the place,\n"
+    "                         60 by default), an abort, returning to the title, or a stall (no fade,\n"
+    "                         load, event or runnable script for stall frames, 1800 by default)\n";
 
 /* The controls the game reads through xglPadRead: the console pad's sixteen buttons (by their
  * bit in the logical pad, which xgl_pad.c turns into the game's button word) and the two sticks,

@@ -71,6 +71,9 @@ void x3_scene_report_write_end(ZreportWriter *w, unsigned long frames_now) {
         zreport_int(w, "target", endA);
         zreport_stringf(w, "target_name", "%04d", endA % 10000);
         zreport_int(w, "entry_marker", endB);
+    } else if (endReason == X3_SCENE_END_BATTLE && (endA != 0 || endB != 0)) {
+        zreport_int(w, "encounter_param", endA);
+        zreport_int(w, "encounter_mode", endB);
     }
     zreport_uint(w, "stall_frames", endStall);
     zreport_uint(w, "settle_frames", endSettle);

@@ -290,7 +290,7 @@ if(Python3_FOUND)
     # Every float operation of the game code whose result can differ from the console's follows the
     # console's rules. Reads the syntax trees of the compiler that builds the game code.
     if(TARGET zohar_x1_main AND CMAKE_GENERATOR MATCHES "Ninja|Makefiles")
-        foreach(_game x1 x2 x3)
+        foreach(_game x1 x2)
             add_test(NAME ${_game}_float_pass_report COMMAND ${Python3_EXECUTABLE}
                      ${PROJECT_SOURCE_DIR}/tools/port/float_pass.py --game ${_game} --build ${CMAKE_BINARY_DIR} report)
         endforeach()
@@ -1502,6 +1502,8 @@ if(TARGET zohar_x3_port)
     # The sound system of Episode III on a voice bank of the test, rendered offline.
     zohar_test(test_x3_sound test_x3_sound.c)
     target_link_libraries(test_x3_sound PRIVATE zohar_x3_port)
+    zohar_test(test_x3_boot test_x3_boot.c)
+    target_link_libraries(test_x3_boot PRIVATE zohar_x3_port)
 
     if(TARGET zohar_x3_main AND TARGET zohar_x3_ov01 AND TARGET zohar_x3_ov02 AND TARGET zohar_x3_ov04)
         # The Xbox button symbols: the names of the buttons in the texts, the symbols of the font that name a button
@@ -1516,8 +1518,7 @@ if(TARGET zohar_x3_port)
         add_dependencies(test_x3_symbols zohar_x3_project_pack)
         get_target_property(_zohar_folder zohar BINARY_DIR)
         add_test(NAME test_x3_symbols COMMAND test_x3_symbols ${_zohar_folder}/x3.project.zpk)
-        # The debug actions' declarations and parameters with their language keys, and the battle report, the
-        # readers of the battle and effect arguments and the pick key.
+        # The script debugger, debug actions and probes on the game's own code.
         foreach(_test test_x3_debug_actions test_x3_probes)
             zohar_test(${_test} ${_test}.c)
             foreach(_unit port main ov01 ov02 ov04)

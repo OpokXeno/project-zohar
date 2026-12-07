@@ -18,6 +18,9 @@
 /* The step stack's top routine (see x3_autosave.c). Weak: without it the battle is told by loop flag 0x10000 alone and
  * the report leaves out its frames by mode. */
 __attribute__((weak)) GameRoutine x3_gameRoutineCurrent(void);
+/* Script machine counters (x3_script_debug.h). Weak: tests without the debugger omit them cleanly. */
+__attribute__((weak)) unsigned long x3_script_native_calls(void);
+__attribute__((weak)) unsigned int x3_script_fault_count(void);
 /* The script machine's threads (main/sb_vm.c). */
 struct SbThread *x3_sbThreadTableGet(void);
 /* Frames left of the cross fade or wipe (fixed slot 1) and of the global fade (fixed slot 2) (main/filter.c). */
@@ -82,7 +85,8 @@ static int battle_running(void) {
     if (GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_BATTLE_REQUEST)
         return 1;
     return routine == x3_gameRequestContactBattle || routine == x3_gameRequestScriptedBattle ||
-           routine == x3_gameRunBattle || routine == x3_gameSuspendPlaceScript;
+           routine == x3_gameRunBattle || routine == x3_gameSuspendPlaceScript ||
+           routine == x3_gameActorSetupStep;
 }
 
 /* The fades of the filters or the global fade hold the picture. */
@@ -115,15 +119,15 @@ static void check_end(void) {
         return;
     }
     if (flags & LOOP_FLAG_SLOT_CHANGE_PENDING) {
-        x3_scene_report_end(X3_SCENE_END_JUMP, GAME_LOOP_BLOCK->placeNumber, GAME_LOOP_BLOCK->entryMarker);
+        x3_scene_report_end(X3_SCENE_END_JUMP, GAME_LOOP_BLOCK->placeNumber, (s16)GAME_LOOP_BLOCK->entryMarker);
         return;
     }
     if (visitCount > 1) {
-        x3_scene_report_end(X3_SCENE_END_JUMP, visits[visitCount - 1].place, GAME_LOOP_BLOCK->entryMarker);
+        x3_scene_report_end(X3_SCENE_END_JUMP, visits[visitCount - 1].place, (s16)GAME_LOOP_BLOCK->entryMarker);
         return;
     }
     if (battle_running()) {
-        x3_scene_report_end(X3_SCENE_END_BATTLE, 0, 0);
+        x3_scene_report_end(X3_SCENE_END_BATTLE, GAME_LOOP_BLOCK->param160, GAME_LOOP_BLOCK->effectMode);
         return;
     }
     if (frames - sceneEntryFrame >= x3_scene_report_settle_frames() && x3_autosave_wait_reason() == 0) {
@@ -131,7 +135,9 @@ static void check_end(void) {
         return;
     }
     player = x3_RgDispModelFindByKey(0);
-    if (fading() || !place_ready() || (player && !(player->modelFlags & MODEL_PLAYER_CONTROLLED)))
+    if (fading() || !place_ready() ||
+        (player ? (!(player->modelFlags & MODEL_PLAYER_CONTROLLED) || player->block.player.mode != 0)
+                : lastRunnable > 0))
         lastBusyFrame = frames;
     if (frames - lastBusyFrame >= x3_scene_report_stall_frames())
         x3_scene_report_end(X3_SCENE_END_STALL, 0, 0);
@@ -202,9 +208,10 @@ static void write_section(ZreportWriter *w, void *user) {
     zreport_uint(w, "session_ends", x3_boot_session_ends());
     zreport_int(w, "final_place", GAME_LOOP_BLOCK->placeNumber);
     zreport_int(w, "final_previous_place", GAME_LOOP_BLOCK->previousPlaceNumber);
-    zreport_int(w, "final_entry_marker", GAME_LOOP_BLOCK->entryMarker);
+    zreport_int(w, "final_entry_marker", (s16)GAME_LOOP_BLOCK->entryMarker);
     zreport_uint(w, "final_loop_flags", (unsigned int)GAME_LOOP_BLOCK->loopFlags);
     zreport_uint(w, "final_sub_flags", (unsigned int)GAME_LOOP_BLOCK->subFlags);
+    zreport_int(w, "battle_script", GAME_LOOP_BLOCK->pendingHandle != 0);
     zreport_begin_array(w, "scenes", 0);
     for (i = 0; i < visitCount; i++) {
         zreport_begin_object(w, 0, 0);
@@ -234,6 +241,13 @@ static void write_section(ZreportWriter *w, void *user) {
     zreport_int(w, "max_runnable", maxRunnable);
     zreport_uint(w, "frames_runnable", framesRunnable);
     zreport_end_object(w);
+    if (x3_script_native_calls) {
+        zreport_begin_object(w, "natives", 0);
+        zreport_uint(w, "calls", (unsigned int)x3_script_native_calls());
+        zreport_end_object(w);
+    }
+    if (x3_script_fault_count)
+        zreport_uint(w, "script_faults", x3_script_fault_count());
     /* The pacing by kind of loop: the pictures, the logic frames they counted and the display fields they
      * lasted. Whole logic frames and pieces last two fields per logic frame at every rate. */
     zreport_begin_object(w, "pacing", 0);
@@ -247,8 +261,8 @@ static void write_section(ZreportWriter *w, void *user) {
         zreport_end_object(w);
     }
     zreport_end_object(w);
-    x3_battle_report_write(w);
     x3_scene_report_write_end(w, frames);
+    x3_battle_report_write(w);
 }
 
 void x3_run_report_write(int exit_reason) {
