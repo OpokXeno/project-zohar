@@ -6,6 +6,15 @@
 
 #include "shared.h"
 
+/* The pending button picture, asked for by a "%button<digit>" of a text (xglFontQueueButtonGlyph in fontQueue.c) and
+   drawn, then cleared, by the help line or the title text: the request flag, the button kind, the shade (alpha) and
+   the cell position. */
+extern u8 x3_gPendingGlyphRequest;
+extern u8 x3_gPendingGlyphButton;
+extern u8 x3_gPendingGlyphShade;
+extern u16 x3_gPendingGlyphX;
+extern u16 x3_gPendingGlyphY;
+
 /* Clears the help line state: no text, draw limit and offsets zero, no pending glyph. */
 void x3_helpLineReset(void);
 /* Sets the text the help line shows (0 = none) and measures its lines and width. */

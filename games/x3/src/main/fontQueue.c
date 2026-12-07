@@ -1,6 +1,7 @@
 #include "common.h"
 
 #include "main/fontQueue.h"
+#include "main/helpLine.h"
 #include "main/xgl_font.h"
 #include "main/xgl_font_codes.h"
 #include "main/xgl_render.h"
@@ -584,13 +585,8 @@ s32 x3_xglFontGetStateMask(void) {
     return x3_gFontStateMask;
 }
 
-/* The button picture a text asks for with "%button<digit>": the font draws it at the end of the title text
- * (xglFontPrintTitledText). */
-static unsigned char pendingGlyphRequest;
-static unsigned char pendingGlyphButton;
-static unsigned char pendingGlyphShade;
-static unsigned short pendingGlyphX;
-static unsigned short pendingGlyphY;
+/* The button picture a text asks for with "%button<digit>" (gPendingGlyphRequest and its fellows, main/helpLine.h):
+ * the font draws it at the end of the title text (xglFontPrintTitledText), and the help line at the end of its own. */
 
 /* Text callback of "%button<digit>": records a pending button picture of kind buttonKind at the cursor (its x and
  * y + 4, and the cursor's alpha as its shade), then moves the cursor past it (15 pixels for kinds 4 and up, 20
@@ -599,18 +595,18 @@ void x3_xglFontQueueButtonGlyph(FontDrawCursor *cursor, unsigned int buttonKind)
     unsigned short positionX;
     unsigned short positionY;
 
-    pendingGlyphButton = (unsigned char)buttonKind;
+    x3_gPendingGlyphButton = (unsigned char)buttonKind;
     positionY = cursor->y;
     positionX = cursor->x;
-    pendingGlyphY = positionY + 4;
-    pendingGlyphShade = cursor->alpha;
-    pendingGlyphX = positionX;
+    x3_gPendingGlyphY = positionY + 4;
+    x3_gPendingGlyphShade = cursor->alpha;
+    x3_gPendingGlyphX = positionX;
     if ((unsigned char)buttonKind >= 4u) {
         cursor->x = positionX + 0xF;
     } else {
         cursor->x = positionX + 0x14;
     }
-    pendingGlyphRequest = 1;
+    x3_gPendingGlyphRequest = 1;
 }
 
 /* Rewrites each "%button<digit>" in text, in place, into the callback code that calls xglFontQueueButtonGlyph with
@@ -737,12 +733,12 @@ void x3_xglFontPrintTitledText(s32 x, s32 y, char *text, s32 labelValue) {
         escapedText = x3_xglFontCopyWithLineBreaks(text);
         x3_xglFontPrintIndexed(x, y, escapedText);
         x3_xglFontResetState();
-        fadeLevel = pendingGlyphShade;
-        if (pendingGlyphRequest != 0) {
+        fadeLevel = x3_gPendingGlyphShade;
+        if (x3_gPendingGlyphRequest != 0) {
             x3_fontQueueColorState((s32)((u32)fadeLevel << 24 | 0x808080));
-            x3_xglFontQueueFlaggedRow(((pendingGlyphX * 16) + 0x6FF8) & 0xFFF8, ((pendingGlyphY * 16) + 0x71F8) & 0xFFF8,
-                                      1 << pendingGlyphButton);
-            pendingGlyphRequest = 0;
+            x3_xglFontQueueFlaggedRow(((x3_gPendingGlyphX * 16) + 0x6FF8) & 0xFFF8, ((x3_gPendingGlyphY * 16) + 0x71F8) & 0xFFF8,
+                                      1 << x3_gPendingGlyphButton);
+            x3_gPendingGlyphRequest = 0;
         }
     }
 }
