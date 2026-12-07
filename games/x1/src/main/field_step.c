@@ -101,9 +101,9 @@ static float stepAt(const StepRecord *record, int index, float end, float theta)
     float difference = end - record->start[index];
 
     if (index >= STEP_ANGLE_FIRST && index <= STEP_ANGLE_LAST) {
-        if (difference > 3.1415927f)
+        while (difference > 3.1415927f)
             difference -= 6.2831855f;
-        else if (difference < -3.1415927f)
+        while (difference < -3.1415927f)
             difference += 6.2831855f;
     }
     return record->start[index] + difference * theta;
@@ -164,9 +164,19 @@ static void stepBegin(StepRecord *record, int owner, Vector4 *position, Vector4 
     record->state = STEP_IDLE;
     if (!stepActive())
         return;
-    if (record->serial + 1 == sStepSerial && record->owner == owner) {
+    if (record->serial != 0 && record->serial + 1 == sStepSerial && record->owner == owner &&
+        record->placed != record->serial) {
+        float moved;
+        float turned;
+
         /* What the logic frame before made of it, up to this one's start. */
-        stepLengths(record, position, rotation, &record->moved, &record->turned);
+        stepLengths(record, position, rotation, &moved, &turned);
+        if (record->jump > 0.0f && moved > record->jump) {
+            record->moved = record->turned = 0.0f;
+        } else {
+            record->moved = moved;
+            record->turned = turned;
+        }
     } else if (record->serial != sStepSerial) {
         record->moved = record->turned = 0.0f;
     }
@@ -467,9 +477,9 @@ static float scriptDifference(const ScriptRecord *record, int index, float end) 
     float difference = end - record->start[index];
 
     if (record->angles) {
-        if (difference > 3.1415927f)
+        while (difference > 3.1415927f)
             difference -= 6.2831855f;
-        else if (difference < -3.1415927f)
+        while (difference < -3.1415927f)
             difference += 6.2831855f;
     }
     return difference;

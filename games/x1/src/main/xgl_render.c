@@ -182,8 +182,12 @@ void x1_xglRenderCopyDisp2Draw(void) {}
  * has drawn so far.
  */
 void x1_xglRenderDrawFlipPk(XglPacket *packet) {
+    ZrFrame *frame = x1_frame_current();
+
     (void)packet;
-    zr_target_capture(x1_frame_current(), X1_FRAME_CAPTURE_FLIP);
+    if (frame != 0) {
+        zr_target_capture(frame, X1_FRAME_CAPTURE_FLIP);
+    }
 }
 
 static void xglRenderSyncInit(void) {
@@ -361,7 +365,7 @@ void x1_xglRenderDispEnvMove(void) {
         break;
     }
     /* Without a session there is no picture to hold (a run that has no graphics device). */
-    if (x1_frame_session() != 0) {
+    if (x1_frame_session() != 0 && x1_frame_session()->render != 0) {
         zr_frame_hold(x1_frame_session()->render, x1_DispEnv.pmode.en2 == 0);
         xglRenderDispBlendMove();
     }
@@ -621,14 +625,16 @@ static void xglRenderGlobalFade(void) {
     }
     if (alpha != 0 && s_nGblFadeInit != 0) {
         frame = x1_frame_current();
-        zr_state_default(&state);
-        state.blend = ZR_BLEND_FIXED;
-        state.fixed_alpha = alpha;
-        state.depth_test = ZR_DEPTH_ALWAYS;
-        state.depth_write = 1;
-        zr_2d_set_state(frame, &state);
-        xglRenderScreenSprite(corners, (u32)s_nGblFade & 0xFFFFFF, 0);
-        zr_2d_sprite(frame, corners);
+        if (frame != 0) {
+            zr_state_default(&state);
+            state.blend = ZR_BLEND_FIXED;
+            state.fixed_alpha = alpha;
+            state.depth_test = ZR_DEPTH_ALWAYS;
+            state.depth_write = 1;
+            zr_2d_set_state(frame, &state);
+            xglRenderScreenSprite(corners, (u32)s_nGblFade & 0xFFFFFF, 0);
+            zr_2d_sprite(frame, corners);
+        }
     }
     x1_frame_layer_end();
 }
@@ -654,6 +660,9 @@ static void xglRenderClear(void) {
     Zr2dVertex corners[2];
 
     frame = x1_frame_current();
+    if (frame == 0) {
+        return;
+    }
     zr_state_default(&state);
     state.blend = ZR_BLEND_NONE;
     state.depth_test = ZR_DEPTH_GREATER;

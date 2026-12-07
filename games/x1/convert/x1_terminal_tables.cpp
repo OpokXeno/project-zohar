@@ -304,18 +304,32 @@ std::string message_bytes(const std::vector<uint8_t> &data, size_t at, size_t en
 }
 
 /* The source of a message's bytes: a byte below 0x20 other than a line break, '\' and '<' as an
- * octal escape, a line break after each wait for a button. */
+ * octal escape, a line break after each wait for a button. Because the game's octal reader
+ * consumes every following '0'..'7' digit (and skips every '\n' after 0x1F), any such following
+ * byte is escaped too so the source parses back to the exact bytes. */
 std::string message_source(const std::string &bytes) {
     std::string out;
+    bool after_octal = false;
+    bool after_waitkey = false;
     for (unsigned char c : bytes) {
-        if ((c < 0x20 && c != '\n') || c == '\\' || c == '<') {
+        const bool needs_escape = (c < 0x20 && c != '\n') || c == '\\' || c == '<' ||
+                                  (after_octal && c >= '0' && c <= '7') || (after_waitkey && c == '\n');
+        if (needs_escape) {
             char escape[8];
-            std::snprintf(escape, sizeof(escape), "\\%o", c);
+            std::snprintf(escape, sizeof(escape), "\\%03o", c);
             out += escape;
-            if (c == 0x1F)
+            if (c == 0x1F) {
                 out += '\n';
+                after_octal = false;
+                after_waitkey = true;
+            } else {
+                after_octal = true;
+                after_waitkey = false;
+            }
         } else {
             out += static_cast<char>(c);
+            after_octal = false;
+            after_waitkey = false;
         }
     }
     return out;

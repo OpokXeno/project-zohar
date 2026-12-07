@@ -60,6 +60,8 @@ struct ZgsTextureSet;
 ZrImage *x1_texture_set_buttons(struct ZgsTextureSet *set, ZrImage *drawn, unsigned int base_block,
                                 unsigned int buffer_width, unsigned int pixel_format, unsigned int palette_block,
                                 int u0, int v0, int u1, int v1);
+/* Forgets any painted button copies cached for set, when set is closed. */
+void x1_texture_set_buttons_release(const struct ZgsTextureSet *set);
 
 /* Forgets every image and twin, for a render context that goes away. */
 void x1_battle_ui_release(void);

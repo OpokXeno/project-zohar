@@ -247,6 +247,7 @@ void x1_battleProc(void) {
     for (;;) {
         ZstepPiece pieces[2];
         int piece_count = x1_xglStepPieces(pieces);
+        const uint64_t frame_start = zstep_frames();
         int piece;
         int leave = 0;
 
@@ -337,9 +338,18 @@ void x1_battleProc(void) {
         if (leave) {
             break;
         }
-        /* A loop that ran inside the logic slept whole logic frames and left this frame behind. */
-        x1_StepDrawTick = pieces[piece_count - 1].tick;
-        x1_StepFrameDt = piece_count == 1 ? pieces[0].dt : pieces[0].dt + pieces[1].dt;
+        if (zstep_frames() != frame_start) {
+            /* A loop that ran inside the logic slept whole frames: this frame is a whole one. */
+            x1_StepDrawTick = 1;
+            x1_StepFrameDt = 1.0f;
+        } else {
+            x1_StepDrawTick = pieces[piece_count - 1].tick;
+            if (x1_step_freeze()) {
+                x1_StepFrameDt = x1_StepDrawTick ? 1.0f : 0.0f;
+            } else {
+                x1_StepFrameDt = piece_count == 1 ? pieces[0].dt : pieces[0].dt + pieces[1].dt;
+            }
+        }
         battleReached = x1_StepPhase;
         /* The particles and the effects are placed where the frame reaches along the step of
          * their logic frame, as the units are (x1_StepPhase is the frame's reach here). */
@@ -1285,7 +1295,7 @@ void x1_fadeOutObj(FadeObjTask *self) {
 /* The life of a fade that a picture shows: while the logic frame that stepped the fade is
  * drawn, the part of the step that the picture reaches, from the life before the step. */
 static int fadeLifeShown(const FadeObjTask *self) {
-    if (self == fadeStepped && fadeStepFrame == x1_xglStepLogicFrame() + 1 && x1_StepPhase > 0.0f &&
+    if (self == fadeStepped && fadeStepFrame == x1_xglStepDrawLogicFrame() + 1 && x1_StepPhase > 0.0f &&
         x1_StepPhase < 1.0f) {
         return self->life - fadeStepSign * (int)((float)self->speed * (1.0f - x1_StepPhase));
     }
@@ -1628,7 +1638,7 @@ void x1_encEffObj(ObjectTask *task) {
 /* Whether the picture being drawn lies inside the logic frame that stepped the effect, and the
  * part of it that the picture reaches. */
 static int encEffShown(float *reached) {
-    if (encStepFrame != x1_xglStepLogicFrame() + 1 || !(x1_StepPhase > 0.0f && x1_StepPhase < 1.0f)) {
+    if (encStepFrame != x1_xglStepDrawLogicFrame() + 1 || !(x1_StepPhase > 0.0f && x1_StepPhase < 1.0f)) {
         return 0;
     }
     *reached = x1_StepPhase;

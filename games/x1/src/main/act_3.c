@@ -291,6 +291,9 @@ static void shadow_begin_draw(void *user) {
     ZrState state;
 
     (void)user;
+    if (frame == 0) {
+        return;
+    }
     zr_state_default(&state);
     state.depth_test = ZR_DEPTH_GREATER;
     state.depth_write = 0;
@@ -314,6 +317,9 @@ static void shadow_circle_draw(void *user) {
     ZrFrame *frame = x1_frame_current();
     ZrState state;
 
+    if (frame == 0) {
+        return;
+    }
     shadow_flat_state(&state);
     zr_2d_set_state(frame, &state);
     zr_2d_fan(frame, &draw->points[0], 8);
@@ -325,6 +331,9 @@ static void shadow_zelda_draw(void *user) {
     ZrFrame *frame = x1_frame_current();
     ZrState state;
 
+    if (frame == 0) {
+        return;
+    }
     shadow_flat_state(&state);
     zr_2d_set_state(frame, &state);
     zr_2d_fan(frame, draw->points, 6);
@@ -388,6 +397,9 @@ static void shadow_volume_draw(void *user) {
     ZrFrame *frame = x1_frame_current();
     ZrState state;
 
+    if (frame == 0) {
+        return;
+    }
     zr_state_default(&state);
     state.depth_test = ZR_DEPTH_GREATER;
     state.depth_write = 0;

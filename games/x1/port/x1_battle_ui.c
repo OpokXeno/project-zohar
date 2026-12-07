@@ -331,6 +331,8 @@ typedef struct EngineCopy {
     const ZgsTextureSet *set;
     const ZrImage *drawn;
     ZrContext *context;
+    char path[SET_PATH_BYTES];
+    unsigned int base_block, buffer_width, pixel_format, palette_block;
     ZrImage *buttons;
     int none;
 } EngineCopy;
@@ -357,16 +359,34 @@ ZrImage *x1_texture_set_buttons(ZgsTextureSet *set, ZrImage *drawn, unsigned int
     if (!drawn || !path || !session || !session->render || !x1_buttons_xbox() ||
         !x1_buttons_picture_part(path, base_block, palette_block, u0, v0, u1, v1))
         return drawn;
-    for (i = 0; i < ENGINE_COPIES; i++)
+    for (i = 0; i < ENGINE_COPIES; i++) {
+        if (engine_copies[i].set == set && engine_copies[i].context == session->render &&
+            strcmp(engine_copies[i].path, path) != 0) {
+            /* The set pointer was reused after its previous owner closed: drop stale entries. */
+            engine_copy_clear(&engine_copies[i]);
+            if (!copy)
+                copy = &engine_copies[i];
+            continue;
+        }
         if (engine_copies[i].set == set && engine_copies[i].drawn == drawn &&
-            engine_copies[i].context == session->render)
+            engine_copies[i].context == session->render && engine_copies[i].base_block == base_block &&
+            engine_copies[i].buffer_width == buffer_width && engine_copies[i].pixel_format == pixel_format &&
+            engine_copies[i].palette_block == palette_block && strcmp(engine_copies[i].path, path) == 0)
             return engine_copies[i].none || !engine_copies[i].buttons ? drawn : engine_copies[i].buttons;
-    copy = &engine_copies[engine_copy_next];
-    engine_copy_next = (engine_copy_next + 1) % ENGINE_COPIES;
-    engine_copy_clear(copy);
+    }
+    if (!copy) {
+        copy = &engine_copies[engine_copy_next];
+        engine_copy_next = (engine_copy_next + 1) % ENGINE_COPIES;
+        engine_copy_clear(copy);
+    }
     copy->set = set;
     copy->drawn = drawn;
     copy->context = session->render;
+    snprintf(copy->path, sizeof(copy->path), "%s", path);
+    copy->base_block = base_block;
+    copy->buffer_width = buffer_width;
+    copy->pixel_format = pixel_format;
+    copy->palette_block = palette_block;
     rgba = zgs_texture_set_pixels(set, base_block, buffer_width, pixel_format, 1, palette_block, &index, &width,
                                   &height);
     /* The pictures painted this way lie at the start of their window. */
@@ -393,6 +413,16 @@ ZrImage *x1_texture_set_buttons(ZgsTextureSet *set, ZrImage *drawn, unsigned int
     return copy->buttons ? copy->buttons : drawn;
 }
 
+void x1_texture_set_buttons_release(const ZgsTextureSet *set) {
+    int i;
+
+    if (!set)
+        return;
+    for (i = 0; i < ENGINE_COPIES; i++)
+        if (engine_copies[i].set == set)
+            engine_copy_clear(&engine_copies[i]);
+}
+
 void x1_battle_ui_release(void) {
     int i;
 
@@ -401,5 +431,6 @@ void x1_battle_ui_release(void) {
             set_close(&sets[i]);
     for (i = 0; i < ENGINE_COPIES; i++)
         engine_copy_clear(&engine_copies[i]);
+    engine_copy_next = 0;
     missing_count = 0;
 }

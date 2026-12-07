@@ -286,6 +286,8 @@ void x1_movie_stream_stats(X1MovieStreamStats *out) {
 
 /* Makes the image fit a picture of the given size. */
 static int fit_image(Movie *movie, int width, int height) {
+    const ZGameRunArgs *session = x1_frame_session();
+
     if (movie->image != 0 && movie->width == width && movie->height == height)
         return 0;
     if (movie->image != 0)
@@ -296,9 +298,9 @@ static int fit_image(Movie *movie, int width, int height) {
     movie->has_picture = 0;
     movie->width = width;
     movie->height = height;
-    if (width <= 0 || height <= 0)
+    if (width <= 0 || height <= 0 || session == 0 || session->render == 0)
         return -1;
-    movie->image = zr_image_create(x1_frame_session()->render, width, height);
+    movie->image = zr_image_create(session->render, width, height);
     return movie->image != 0 ? 0 : -1;
 }
 
@@ -425,6 +427,8 @@ int x1_movie_open_memory(const void *work, const void *data, int64_t size, X1Mov
         if (open_decoder(movie->key, &movie->decoder, &local, &movie->replacement) != 0)
             return -1;
         movie->work = work;
+        movie->memory = data;
+        movie->memory_size = size;
         movie->replacement = 1;
         if (zv_display_aspect(movie->decoder.pictures, &movie->aspect_num, &movie->aspect_den) != Z_OK)
             movie->aspect_num = movie->aspect_den = 0;
@@ -582,13 +586,16 @@ int x1_movie_rewind(const void *work) {
     if (movie == 0)
         return -1;
     /* A fresh decoder on the same file or bytes. The image and its picture stay. */
-    if (movie->memory != 0) {
+    if (movie->memory != 0 && !movie->replacement) {
         if (open_memory_decoder(movie->memory, movie->memory_size, &decoder, 0) != 0)
             return -1;
     } else if (open_decoder(movie->key, &decoder, 0, 0) != 0) {
         return -1;
     }
     close_decoder(&movie->decoder);
+    sound_free(movie);
+    if (movie->replacement)
+        movie->has_sound = 0;
     movie->decoder = decoder;
     movie->calls = 0;
     return 0;
@@ -743,6 +750,9 @@ static void draw_replacement(const Movie *movie, const X1MovieSprite *sprite) {
     int area[4];
     int fit[4];
 
+    if (frame == 0)
+        return;
+
     area[0] = sprite->x0;
     area[1] = sprite->y0;
     area[2] = sprite->x1;
@@ -840,9 +850,12 @@ void x1_movie_draw(const void *work, const X1MovieSprite *sprite) {
     state.texture.kind = ZR_TEXTURE_IMAGE;
     state.texture.image = movie->image;
     frame = x1_frame_current();
+    if (frame == 0)
+        return;
     if (x1_frame_picture_extend() != 0 &&
-        (sprite->whole || (sprite->blend == ZR_BLEND_NONE && !sprite->alpha_greater && sprite->x0 <= 0 &&
-                           sprite->y0 <= 0 && sprite->x1 >= ZR_GAME_WIDTH * 16 && sprite->y1 >= ZR_GAME_HEIGHT * 16))) {
+        (sprite->whole ||
+         (sprite->blend == ZR_BLEND_NONE && !sprite->alpha_greater && sprite->x0 <= 16 && sprite->y0 <= 16 &&
+          sprite->x1 >= (ZR_GAME_WIDTH - 1) * 16 && sprite->y1 >= (ZR_GAME_HEIGHT - 1) * 16))) {
         /* A movie that replaces the whole original picture keeps its shape in the middle of a
          * wider one, and the sides beside it are black. */
         const int extend = x1_frame_picture_extend();

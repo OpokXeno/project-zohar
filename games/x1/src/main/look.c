@@ -75,6 +75,9 @@ float x1_xglAsin(float value) {
 void x1_look_limit(float *angle, float limit) {
     /* A step per logic frame, taken by the part of one since the pose before. */
     limit *= x1_StepSince;
+    if (limit <= 0.0f) {
+        return;
+    }
     if (__builtin_fabsf(*angle) < limit) {
         *angle = 0.0f;
         return;
@@ -94,6 +97,9 @@ void x1_look_limit_add(float *angle, float target, float step) {
     /* The steps are per logic frame, and the angles turn with every pose: a pose that follows
      * the one before by a part of a logic frame turns by that part. */
     step *= x1_StepSince;
+    if (step <= 0.0f) {
+        return;
+    }
 
     if (__builtin_fabsf(delta) < step) {
         *angle = target;

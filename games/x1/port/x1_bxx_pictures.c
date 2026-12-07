@@ -220,8 +220,13 @@ static ZrImage *buttons_image(BxxSet *set, unsigned int i, const void *xtx, ZrIm
     if (!set->buttons) {
         set->buttons = calloc(set->count ? set->count : 1, sizeof(set->buttons[0]));
         set->buttons_none = calloc(set->count ? set->count : 1, 1);
-        if (!set->buttons || !set->buttons_none)
+        if (!set->buttons || !set->buttons_none) {
+            free(set->buttons);
+            free(set->buttons_none);
+            set->buttons = 0;
+            set->buttons_none = 0;
             return drawn;
+        }
     }
     if (set->buttons[i])
         return set->buttons[i];

@@ -40,10 +40,7 @@ void x1_StepFrameBegin(X1StepFrame *frame) {
         frame->reached = 1.0f;
     }
     x1_Step = *last;
-    x1_StepPhase = frame->reached - last->dt;
-    if (x1_StepPhase < 0.0f) {
-        x1_StepPhase = 0.0f;
-    }
+    x1_StepPhase = frame->reached;
 }
 
 void x1_StepFrameEnd(X1StepFrame *frame) {
@@ -147,6 +144,7 @@ static void passClear(X1StepPass *pass) {
  */
 int x1_StepDrawRun = 0;
 float x1_StepDrawReached = 1.0f;
+float x1_StepDrawDt = 0.0f;
 
 #define STEP_SHOWN_MAX 256
 
@@ -282,6 +280,7 @@ int x1_StepPassBegin(X1StepPass *pass) {
         x1_StepSince = 1.0f;
         x1_StepFrameDt = 1.0f;
         x1_StepDrawTick = 1;
+        x1_StepDrawDt = 0.0f;
     }
     pass->ran = run;
     return run;
@@ -306,6 +305,7 @@ void x1_StepPassEnd(X1StepPass *pass) {
      * again. */
     x1_xglRenderRepeat = !pass->ran && !pass->drawn;
     x1_StepDrawRun = 0;
+    x1_StepDrawDt = 0.0f;
     x1_xglSleepFrame();
 }
 
@@ -313,6 +313,7 @@ int x1_StepPassDrawable(X1StepPass *pass, int drawable) {
     if (!zstep_active() || !drawable) {
         pass->reached = 1.0f;
         pass->drawable = 0;
+        x1_StepDrawDt = 0.0f;
     } else {
         if (pass->ran) {
             /* A pass at the start of a logic frame has the part of the frame after it behind
@@ -325,6 +326,7 @@ int x1_StepPassDrawable(X1StepPass *pass, int drawable) {
             pass->reached = 1.0f;
         }
         pass->drawable = 1;
+        x1_StepDrawDt = pass->frame_dt;
     }
     x1_StepDrawReached = pass->reached;
     if (!pass->ran && pass->drawable) {
@@ -337,6 +339,7 @@ int x1_StepPassDrawable(X1StepPass *pass, int drawable) {
 void x1_StepPassLeave(X1StepPass *pass) {
     (void)pass;
     x1_StepDrawReached = 1.0f;
+    x1_StepDrawDt = 0.0f;
     stepShownRestore();
     x1_StepDrawRun = 0;
     x1_xglRenderRepeat = 0;

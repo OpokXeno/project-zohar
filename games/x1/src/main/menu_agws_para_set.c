@@ -9,6 +9,7 @@
 #include "main/menu_top_command_check.h"
 #include "main/open_close_main.h"
 #include "main/party.h"
+#include "main/xgl_camera.h"
 #include "main/xgl_font.h"
 #include "main/menu_para_pt_rate_get.h"
 #include "main/data.h"
@@ -2017,7 +2018,8 @@ void x1_MenuAgwsCameraSet(void) {
  * shows the part of the step that the picture has reached. A draw run only shows it again.
  */
 void x1_MenuAgwsCameraMove(void) {
-    Vector4 *position = &x1_xglStudioGetCamera2(0)->position.vector;
+    StudioCamera *camera = x1_xglStudioGetCamera2(0);
+    Vector4 *position = &camera->position.vector;
     AgwsCameraTargets targets = x1_cameraMoveTargets;
     int target;
 
@@ -2033,6 +2035,7 @@ void x1_MenuAgwsCameraMove(void) {
                 x1_StepBetweenF(agwsCameraShown.from.y, agwsCameraShown.to.y, x1_StepDrawReached);
             position->z = agwsCameraShown.shown.z =
                 x1_StepBetweenF(agwsCameraShown.from.z, agwsCameraShown.to.z, x1_StepDrawReached);
+            x1_xglCameraMove(camera);
         }
         return;
     }
@@ -2064,6 +2067,7 @@ void x1_MenuAgwsCameraMove(void) {
             x1_StepBetweenF(agwsCameraShown.from.y, agwsCameraShown.to.y, x1_StepDrawReached);
         position->z = agwsCameraShown.shown.z =
             x1_StepBetweenF(agwsCameraShown.from.z, agwsCameraShown.to.z, x1_StepDrawReached);
+        x1_xglCameraMove(camera);
     }
 }
 

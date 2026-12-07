@@ -117,6 +117,9 @@ extern int x1_StepDrawRun;
 /* The part of the logic frame since the last pass that the picture shows: 1 outside the loops
  * that draw between passes, and always at the original rate. */
 extern float x1_StepDrawReached;
+/* The full length in logic frames of the rendered frame in a drawable pass loop (including the
+ * first piece on a two-piece tick frame): 0 outside drawable pass loops and at the original rate. */
+extern float x1_StepDrawDt;
 /* A short that a pass moves from from to to: the field shows the value reached of the way and
  * gets to back before the next pass. Returns the value shown. */
 short x1_StepShownMove(short *field, short from, short to);

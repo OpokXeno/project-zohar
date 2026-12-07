@@ -34,6 +34,9 @@ int x1_xglStepPieces(ZstepPiece pieces[2]);
  * the piece starting a logic frame did, for the other pieces of that logic frame, checks with it
  * that its record is of the same logic frame. */
 uint64_t x1_xglStepLogicFrame(void);
+/* The number of the logic frame that the frame being drawn by the render thread belongs to:
+ * captured before x1_xglStepRound advances zstep_ticks() for the next round. */
+uint64_t x1_xglStepDrawLogicFrame(void);
 /* Decides how long the frame of the next round lasts, at the program's turn that ends a round. */
 void x1_xglStepRound(void);
 /* What the render thread measured the last frame to last, in millionths of a logic frame: for a

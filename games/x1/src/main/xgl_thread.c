@@ -90,8 +90,10 @@ void x1_xglYield(void) {
 }
 
 /* The frame decided last, and the one decided before it: the render thread hands that one over
- * during the round of the last. */
+ * during the round of the last. sDrawLogic keeps the logic frame of that handed frame before
+ * x1_xglStepRound advances zstep_ticks() for the next round. */
 static ZstepSpan sSpan = {1, 1, 1}, sHandedSpan = {1, 1, 1};
+static uint64_t sDrawLogic = 0;
 static unsigned int sElapsedMillionths = 0;
 
 void x1_xglStepElapsed(unsigned int millionths) {
@@ -106,6 +108,7 @@ void x1_xglStepRound(void) {
     const unsigned int elapsed_millionths = sElapsedMillionths;
 
     sHandedSpan = sSpan;
+    sDrawLogic = zstep_ticks();
     if (sWholeLoop || !zstep_active()) {
         zstep_frame_whole();
         sPieces[0].dt = 1.0f;
@@ -132,6 +135,10 @@ uint64_t x1_xglStepLogicFrame(void) {
     if (!x1_Step.tick && x1_StepDrawTick)
         return zstep_ticks() - 1;
     return zstep_ticks();
+}
+
+uint64_t x1_xglStepDrawLogicFrame(void) {
+    return sDrawLogic;
 }
 
 int x1_xglStepPieces(ZstepPiece pieces[2]) {

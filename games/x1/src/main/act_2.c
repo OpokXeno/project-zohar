@@ -769,11 +769,19 @@ static void ACT_mixPose(JntMatrix *matrices, const JntMatrix *before, int joints
  */
 static void ACT_poseBetween(Actor *x1_actor, ActorPoseRecord *record, float reached, int joints) {
     Vector4 rootBefore;
+    const float since = x1_StepSince;
+    const int tick = x1_Step.tick;
 
+    /* Advance look tracking once on the first pose, then hold it fixed for the second so
+     * ACT_mixPose blends the two skeleton poses without double-advancing look angles. */
     ACT_producePose(x1_actor, record->slotFlags, record->animFlags, record->from, 0);
     memcpy(sPoseBefore, x1_actor->jointMatrices, (size_t)joints * sizeof(JntMatrix));
     rootBefore = x1_actor->rootTranslation;
+    x1_StepSince = 0.0f;
+    x1_Step.tick = 0;
     ACT_producePose(x1_actor, record->slotFlags, record->animFlags, record->frame, 0);
+    x1_StepSince = since;
+    x1_Step.tick = tick;
     ACT_mixPose(x1_actor->jointMatrices, sPoseBefore, joints, reached);
     x1_actor->rootTranslation.x = rootBefore.x + (x1_actor->rootTranslation.x - rootBefore.x) * reached;
     x1_actor->rootTranslation.y = rootBefore.y + (x1_actor->rootTranslation.y - rootBefore.y) * reached;

@@ -1775,12 +1775,12 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
         prim = SGS_PRIM_STRIP | SGS_PRIM_SHADED | SGS_PRIM_TEXTURED | SGS_PRIM_BLENDED;
         if (x1_StepDrawTick) {
             alter->parameters.image_timer++;
-        }
-        if (alter->parameters.image_timer >= alter->parameters.image_frames) {
-            alter->parameters.image_timer = 0;
-            alter->parameters.image_index++;
-            if (alter->parameters.image_index >= alter->parameters.image_count) {
-                alter->parameters.image_index = 0;
+            if (alter->parameters.image_timer >= alter->parameters.image_frames) {
+                alter->parameters.image_timer = 0;
+                alter->parameters.image_index++;
+                if (alter->parameters.image_index >= alter->parameters.image_count) {
+                    alter->parameters.image_index = 0;
+                }
             }
         }
         image = &alter->parameters.images[alter->parameters.image_index];

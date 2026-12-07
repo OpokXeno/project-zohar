@@ -1384,13 +1384,15 @@ static void nml_emit_reflection_rotation(NmlModelBlock *block, LayoutStore *layo
     if (type == 2) {
         x1_xglMatrixStackUnit();
         float angleY = s_inReflRotY;
+        float angleX = s_inReflRotX;
         float reached = nmlShownReached();
 
         if (reached < 1.0f && (x1_GameLoopState.flags & 1) == 0) {
             angleY -= x1_inReflRotYStep * (1.0f - reached);
+            angleX = x1_xglSin(angleY - x1_inReflRotYStep);
         }
         x1_xglMatrixStackRotY(angleY);
-        x1_xglMatrixStackRotX(s_inReflRotX);
+        x1_xglMatrixStackRotX(angleX);
         x1_xglMatrixStackSave(matrix);
     } else {
         x1_xglMatrixUnit(matrix);
@@ -4536,9 +4538,12 @@ static void nmlModelLexBlockDoit(NmlModel *model) {
                 /* The steps are per logic frame: a drawn frame scrolls by its share of one. */
                 float scrollDt = x1_StepFrameDt;
 
-                /* In a loop of passes a pass scrolls the part of the logic frame it shows and a
-                 * draw run its frame's length, so a logic frame scrolls one step in all. */
-                if (!x1_StepDrawRun && x1_StepDrawReached < 1.0f) {
+                /* In a drawable pass loop the pass sets x1_StepFrameDt to 1.0 for logic; scroll
+                 * by the rendered frame's full length (including pieces[0].dt on two-piece tick
+                 * frames). */
+                if (!x1_StepDrawRun && x1_StepDrawDt > 0.0f) {
+                    scrollDt = x1_StepDrawDt;
+                } else if (!x1_StepDrawRun && x1_StepDrawReached < 1.0f && scrollDt == 1.0f) {
                     scrollDt = x1_StepDrawReached;
                 }
                 block->translationX += block->translationStepX * scrollDt;

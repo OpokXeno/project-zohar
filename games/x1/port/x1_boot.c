@@ -1,6 +1,7 @@
 /* Start-up glue of the port, see x1_boot.h: the destinations of the title screen, the game
  * arguments of a session, the table of the developers' test programs, and the pictures of
  * standalone texture sets. */
+#include "x1_battle_ui.h"
 #include "x1_boot.h"
 
 #include "engine/zgs_texture_set.h"
@@ -560,5 +561,6 @@ ZrImage *x1_texture_set_image_palette(X1TextureSet *set, unsigned int base_block
 }
 
 void x1_texture_set_close(X1TextureSet *set) {
+    x1_texture_set_buttons_release(set);
     zgs_texture_set_close(set, texture_context());
 }
