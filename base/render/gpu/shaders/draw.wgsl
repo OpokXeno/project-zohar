@@ -238,7 +238,8 @@ fn texture_level(q: f32) -> f32 {
 // of the longer side of its footprint in texels of level 0.
 fn card_level(dx: vec2f, dy: vec2f) -> f32 {
     let size = vec2f(textureDimensions(tex, 0));
-    return log2(max(length(dx * size), length(dy * size)));
+    let rate = max(length(dx * size), length(dy * size));
+    return log2(max(rate, 1e-12));
 }
 
 // The level a draw with the card's level samples at the card's level c (ZR_GPU_LEVELS_CARD): below

@@ -282,6 +282,7 @@ void set_size(State *s, int width, int height, int space) {
         g = 0;
     s->width = width;
     s->height = height;
+    s->space = space;
     s->shown = nullptr;
     s->pick_ready = false;
     s->has_kept = false;

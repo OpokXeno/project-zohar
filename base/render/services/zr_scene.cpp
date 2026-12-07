@@ -4715,8 +4715,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                 shade.material[c] = 1.0f;
             shade.program = ZR_GPU_LIGHT_PROGRAM_SHADE;
             const uint32_t own_flag =
-                item.lights->program == ZR_LIGHT_PROGRAM_FIELD ? ZR_GPU_LIGHT_FIELD : ZR_GPU_LIGHT_SIX_SPLIT;
-            shade.flags = ZR_GPU_LIGHT_SHADOW | share_flags | (share && six_split ? own_flag : 0u);
+                (share && six_split && item.lights)
+                    ? (item.lights->program == ZR_LIGHT_PROGRAM_FIELD ? ZR_GPU_LIGHT_FIELD : ZR_GPU_LIGHT_SIX_SPLIT)
+                    : 0u;
+            shade.flags = ZR_GPU_LIGHT_SHADOW | share_flags | own_flag;
             shade.point_count = 0;
             shade.shadow_owner = owner;
             shade.shadow_key = key;

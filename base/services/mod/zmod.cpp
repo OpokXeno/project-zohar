@@ -1229,6 +1229,11 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
             job.note(job.user, text.c_str());
     };
     auto stopped = [&]() { return job.stop_requested && job.stop_requested(job.user); };
+    auto abort_stopped = [&]() {
+        zfs_destroy(view);
+        copy_text(job.error, sizeof(job.error), "stopped");
+        return Z_ERROR_BUSY;
+    };
     auto progress = [&](const char *stage, const std::string &current, uint64_t done, uint64_t total) {
         if (!job.progress)
             return;
@@ -1278,7 +1283,7 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
     uint64_t done = 0;
     for (const auto &owner : forms) {
         if (stopped())
-            return Z_ERROR_BUSY;
+            return abort_stopped();
         progress("forms", owner.first, ++done, forms.size());
         int top = -1;
         std::vector<std::vector<uint8_t>> bytes;
@@ -1364,7 +1369,7 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
         std::map<std::string, std::map<std::string, Merged>> rows; /* table, id */
         for (const auto &t : texts) {
             if (stopped())
-                return Z_ERROR_BUSY;
+                return abort_stopped();
             const ModFile &f = *t.second;
             std::vector<uint8_t> data;
             const std::string place = job.mods->mods[static_cast<size_t>(t.first)].manifest.id + std::string(": ") +
@@ -1436,6 +1441,13 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
             for (auto &f : results.files) {
                 if (modding->feeds_twins(f.first.c_str()) || modding->is_container(f.first.c_str()))
                     changed.insert(f.first);
+                auto same = std::find_if(imported_whole.begin(), imported_whole.end(),
+                                         [&](const auto &e) { return e.first == f.first; });
+                if (same != imported_whole.end()) {
+                    note(f.first + " is written by the text tables over what the forms of the mods made of it");
+                    same->second = std::move(f.second);
+                    continue;
+                }
                 imported_whole.push_back(std::move(f));
             }
         }
@@ -1462,7 +1474,7 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
         std::map<std::string, std::map<std::pair<std::string, std::string>, Merged>> cells; /* table, (id, column) */
         for (const auto &t : tables) {
             if (stopped())
-                return Z_ERROR_BUSY;
+                return abort_stopped();
             const ModFile &f = *t.second;
             std::vector<uint8_t> data;
             const std::string place = job.mods->mods[static_cast<size_t>(t.first)].manifest.id + std::string(": ") +
@@ -1630,8 +1642,16 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
             if (write_pack(pack, job.identity, font_files) == Z_OK)
                 zfs_mount_pack(view, pack.c_str(), ZMOD_LAYER_PRIORITY + 500 + patch_number, nullptr);
         }
-        for (auto &font : fonts)
+        for (auto &font : fonts) {
+            auto same = std::find_if(imported_whole.begin(), imported_whole.end(),
+                                     [&](const auto &e) { return e.first == font.first; });
+            if (same != imported_whole.end()) {
+                note(font.first + " is written by the glyph patches over what earlier imports of the mods made of it");
+                same->second = std::move(font.second);
+                continue;
+            }
             imported_whole.push_back({font.first, std::move(font.second)});
+        }
     }
 
     /* The imported whole files go above the mods for what follows. */
@@ -1758,7 +1778,7 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
         }
     }
 
-    /* The layer: the imported files, the recomposed containers, the imports' entries, the twins. */
+    /* The layer: the recomposed containers, the imported files, the imports' entries, the twins. */
     const std::string part = path + ".part";
     ZpkWriter *writer = result == Z_OK ? zpk_writer_create(part.c_str(), ZPK_KIND_OVERRIDE, job.identity, 3) : nullptr;
     if (result == Z_OK && !writer) {
@@ -1770,9 +1790,9 @@ int build_layer(ZmodLayerJob &job, ZfsSystem *view, const LayerPlan &plan, const
         if (result == Z_OK && keys.insert(key).second)
             result = zpk_writer_add(writer, key.c_str(), data, size, 0, 0);
     };
-    for (const auto &e : imported_whole)
-        add(e.first, e.second.data(), e.second.size());
     for (const auto &e : recomposed)
+        add(e.first, e.second.data(), e.second.size());
+    for (const auto &e : imported_whole)
         add(e.first, e.second.data(), e.second.size());
     for (const auto &e : written)
         add(e.first, e.second.data(), e.second.size());
@@ -1833,7 +1853,9 @@ int zmod_layer_prepare(ZmodLayerJob *job) {
         return Z_ERROR_INVALID_ARGUMENT;
     job->needed = job->built = false;
     job->path[0] = job->error[0] = 0;
-    job->containers = job->forms = job->twins = job->paths = 0;
+    std::memset(job->identity, 0, sizeof(job->identity));
+    job->containers = job->forms = job->texts = job->text_files = job->glyph_patches = 0;
+    job->cells = job->table_files = job->twins = job->paths = 0;
     job->seconds = 0.0;
     const ZGameModding *modding = job->game->modding;
     if (!modding || zmod_list_count(job->mods) == 0)

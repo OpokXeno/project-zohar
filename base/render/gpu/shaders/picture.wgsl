@@ -292,7 +292,12 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
         dy = p - view_point(h - vec2f(0.0, 1.0), zu);
     }
     let v = normalize(-p);
-    var n = normalize(cross(dy, dx));
+    let raw_n = cross(dy, dx);
+    let n2 = dot(raw_n, raw_n);
+    if (!(n2 > 1e-20)) {
+        return vec4f(1.0, z, 0.0, 0.0);
+    }
+    var n = raw_n * inverseSqrt(n2);
     if (dot(n, v) < 0.0) {
         n = -n;
     }

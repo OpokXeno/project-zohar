@@ -1435,7 +1435,8 @@ ZsvCard *read_memory(const void *data, size_t size, const ZsvCardTime &stamp, Zs
         image.decode();
         /* The superblock after repair must say what it said before. */
         Geometry repaired;
-        if (!parse_superblock(image.cluster(0), repaired, why) || repaired.clusters != image.g.clusters ||
+        if (!parse_superblock(image.cluster(0), repaired, why) || repaired.page_size != image.g.page_size ||
+            repaired.pages_per_cluster != image.g.pages_per_cluster || repaired.clusters != image.g.clusters ||
             image.state[0] == PAGE_BAD) {
             set_message(info, "the superblock is damaged");
             *error = Z_ERROR_CORRUPT;

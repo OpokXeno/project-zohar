@@ -10,6 +10,7 @@
 #include "zohar/zr_gpu.h"
 #include "zohar/zr_scene.h"
 #include "zohar/zrt.h"
+#include "zohar/zstep.h"
 #include "zohar/zstr.h"
 
 #include <algorithm>
@@ -414,13 +415,17 @@ void stats_turn(PerfStats *s) {
         const double seconds = static_cast<double>(now - s->stats_start_ns) / 1e9;
         const double kib = 1.0 / 1024.0, mib = 1.0 / 1048576.0;
         const bool deterministic = zrt_clock_mode() == ZRT_CLOCK_STEP;
-        /* The time a logic frame may take: the fields it asks for at the current speed. */
+        /* The time a logic frame may take: the fields it asks for at the current speed, and the
+         * time a rendered frame may take when rendered frames are shorter than logic frames. */
         const int fields = zrt_clock_frame_fields();
         const int speed = zrt_clock_speed();
-        const double budget = fields > 0
-                                  ? static_cast<double>(fields) * static_cast<double>(zrt_clock_field_period_ns()) /
-                                        1e6 * ZRT_SPEED_NORMAL / static_cast<double>(speed)
-                                  : 0.0;
+        const double logic_budget = fields > 0
+                                        ? static_cast<double>(fields) * static_cast<double>(zrt_clock_field_period_ns()) /
+                                              1e6 * ZRT_SPEED_NORMAL / static_cast<double>(speed)
+                                        : 0.0;
+        const double budget = logic_budget > 0.0 && zstep_active() && !zstep_measured()
+                                  ? logic_budget * static_cast<double>(zstep_frame_millionths()) / 1000000.0
+                                  : logic_budget;
         s->budget_ms = static_cast<float>(budget);
         auto &rows = s->perf_rows;
         rows.clear();
@@ -436,8 +441,8 @@ void stats_turn(PerfStats *s) {
                 ZDBG_STATE_WARNING);
         {
             const double rate = static_cast<double>(logic - s->stats_logic_start) / seconds;
-            if (budget > 0 && !deterministic) {
-                const double expected = 1000.0 / budget;
+            if (logic_budget > 0 && !deterministic) {
+                const double expected = 1000.0 / logic_budget;
                 ZdbgState state = rate >= expected * 0.97  ? ZDBG_STATE_GOOD
                                   : rate >= expected * 0.9 ? ZDBG_STATE_WARNING
                                                            : ZDBG_STATE_ERROR;

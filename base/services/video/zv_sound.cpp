@@ -194,10 +194,8 @@ int zv_sound_read(ZvSound *s, int16_t *stereo, int frames) {
         if (result < -1)
             return done > 0 ? done : result;
         /* The decoder wants more data. */
-        if (s->draining) {
-            avcodec_send_packet(s->codec, nullptr);
-            continue;
-        }
+        if (s->draining)
+            break;
         if (av_read_frame(s->format, s->packet) < 0) {
             avcodec_send_packet(s->codec, nullptr);
             s->draining = true;

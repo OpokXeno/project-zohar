@@ -441,10 +441,19 @@ void zrt_watchdog_busy_begin(const char *why) {
 
 void zrt_watchdog_busy_end(void) {
     Watchdog &w = dog();
-    if (w.busy.fetch_sub(1, std::memory_order_relaxed) <= 1) {
-        w.busy.store(0, std::memory_order_relaxed);
-        /* The work ended: the time until the next turn counts from now. */
-        zrt_watchdog_beat();
+    int cur = w.busy.load(std::memory_order_relaxed);
+    for (;;) {
+        if (cur <= 0) {
+            zrt_watchdog_beat();
+            return;
+        }
+        if (w.busy.compare_exchange_weak(cur, cur - 1, std::memory_order_relaxed, std::memory_order_relaxed)) {
+            if (cur == 1) {
+                /* The work ended: the time until the next turn counts from now. */
+                zrt_watchdog_beat();
+            }
+            return;
+        }
     }
 }
 

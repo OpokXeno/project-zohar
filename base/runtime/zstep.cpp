@@ -1,8 +1,10 @@
 /* The step service, see zohar/zstep.h. */
 #include "zohar/zstep.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numeric>
 
 namespace {
 
@@ -21,6 +23,7 @@ struct Step {
 };
 
 Step g_step;
+const uint32_t kMeasuredUnits = 1000000;
 
 } // namespace
 
@@ -29,9 +32,18 @@ namespace {
 /* The length of a rendered frame in logic frames, num / den, from the rates and the length of a
  * logic frame: one whole logic frame when pictures come no faster than logic frames. */
 void set_ratio(Step &s) {
-    const uint64_t num = static_cast<uint64_t>(s.logic) * s.length_den;
-    const uint64_t den = static_cast<uint64_t>(s.picture) * s.length_num;
-    if (num == 0 || den <= num || den > UINT32_MAX) {
+    uint64_t num = static_cast<uint64_t>(s.logic) * s.length_den;
+    uint64_t den = static_cast<uint64_t>(s.picture) * s.length_num;
+    if (num == 0 || den <= num) {
+        s.num = s.den = 1;
+        return;
+    }
+    if (den > UINT32_MAX) {
+        const uint64_t g = std::gcd(num, den);
+        num /= g;
+        den /= g;
+    }
+    if (den > UINT32_MAX) {
         s.num = s.den = 1;
     } else {
         s.num = static_cast<uint32_t>(num);
@@ -48,8 +60,16 @@ void zstep_set_rates(uint32_t logic_millihertz, uint32_t picture_millihertz) {
     set_ratio(s);
     s.phase = 0;
     s.measured = false;
-    s.span = {1, 1, 1};
     s.frames = s.ticks = 0;
+}
+
+void zstep_change_rates(uint32_t logic_millihertz, uint32_t picture_millihertz) {
+    Step &s = g_step;
+    s.logic = logic_millihertz;
+    s.picture = picture_millihertz;
+    set_ratio(s);
+    s.phase = 0;
+    s.measured = false;
 }
 
 uint32_t zstep_logic_millihertz(void) {
@@ -92,9 +112,13 @@ int zstep_measured(void) {
 
 int zstep_next_ticks(void) {
     const Step &s = g_step;
-    if (s.unfixed || s.measured)
+    if (s.unfixed)
         return 1;
-    return s.phase == 0 || s.phase + s.num > s.den;
+    if (s.measured) {
+        return s.phase == 0 ||
+               static_cast<uint64_t>(s.phase) + static_cast<uint64_t>(kMeasuredUnits) * s.num / s.den > kMeasuredUnits;
+    }
+    return s.phase == 0 || static_cast<uint64_t>(s.phase) + s.num > s.den;
 }
 
 namespace {
@@ -112,11 +136,11 @@ int begin(Step &s, uint32_t num, uint32_t den_units, ZstepPiece pieces[2]) {
         s.ticks++;
         return 1;
     }
-    const uint32_t end = s.phase + num;
+    const uint64_t end = static_cast<uint64_t>(s.phase) + num;
     if (end <= den_units) {
         pieces[0].dt = static_cast<float>(num) / den;
         pieces[0].tick = 0;
-        s.phase = end == den_units ? 0 : end;
+        s.phase = end == den_units ? 0 : static_cast<uint32_t>(end);
         s.span = {num, den_units, 0};
         return 1;
     }
@@ -125,21 +149,28 @@ int begin(Step &s, uint32_t num, uint32_t den_units, ZstepPiece pieces[2]) {
     pieces[0].tick = 0;
     pieces[1].dt = static_cast<float>(end - den_units) / den;
     pieces[1].tick = 1;
-    s.phase = end - den_units;
+    s.phase = static_cast<uint32_t>(end - den_units);
     s.span = {num, den_units, 1};
     s.ticks++;
     return 2;
 }
-
-const uint32_t kMeasuredUnits = 1000000;
 
 } // namespace
 
 int zstep_frame_begin(ZstepPiece pieces[2]) {
     Step &s = g_step;
     if (s.measured) {
-        /* The phase was kept in millionths: bring it back to this rate's units. */
-        s.phase = static_cast<uint32_t>(static_cast<uint64_t>(s.phase) * s.den / kMeasuredUnits);
+        /* The phase was kept in millionths: bring it back to this rate's units without collapsing
+         * a non-zero phase back onto a logic frame boundary. */
+        if (s.phase > 0) {
+            if (s.den <= 1) {
+                s.phase = 0;
+            } else {
+                const uint64_t scaled =
+                    (static_cast<uint64_t>(s.phase) * s.den + kMeasuredUnits / 2) / kMeasuredUnits;
+                s.phase = static_cast<uint32_t>(std::clamp<uint64_t>(scaled, 1, s.den - 1));
+            }
+        }
         s.measured = false;
     }
     return begin(s, s.num, s.den, pieces);
@@ -148,7 +179,11 @@ int zstep_frame_begin(ZstepPiece pieces[2]) {
 int zstep_frame_begin_measured(uint32_t millionths, ZstepPiece pieces[2]) {
     Step &s = g_step;
     if (!s.measured) {
-        s.phase = static_cast<uint32_t>(static_cast<uint64_t>(s.phase) * kMeasuredUnits / s.den);
+        if (s.phase > 0) {
+            const uint64_t scaled =
+                (static_cast<uint64_t>(s.phase) * kMeasuredUnits + s.den / 2) / s.den;
+            s.phase = static_cast<uint32_t>(std::clamp<uint64_t>(scaled, 1, kMeasuredUnits - 1));
+        }
         s.measured = true;
     }
     if (millionths < 1)

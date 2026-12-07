@@ -849,6 +849,10 @@ uint64_t handle_key(const ZrGpuPipelineDesc &desc) {
     return pipeline_key(shared);
 }
 
+uint64_t pipeline_handle_key(const ZrGpuPipelineDesc &desc, int part, bool discards) {
+    return (handle_key(desc) * 3 + static_cast<uint64_t>(part)) * 2 + (discards ? 0 : 1);
+}
+
 /* The draw program's source, with its parameter block as immediate data where the device takes
  * them so. */
 std::string draw_source(ZrGpuDevice *d) {
@@ -1306,7 +1310,7 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc, co
     pd.multisample.count = 1;
     pd.multisample.mask = 0xFFFFFFFFu;
     pd.fragment = &fragment;
-    const uint64_t key = (handle_key(desc) * 3 + static_cast<uint64_t>(part)) * 2 + (p->discards ? 0 : 1);
+    const uint64_t key = pipeline_handle_key(desc, part, p->discards);
     auto it = d->handles.find(key);
     if (it != d->handles.end()) {
         p->pipeline = it->second;
@@ -2871,11 +2875,16 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
     if (!d)
         return;
     if (d->device) {
+        for (const Cmd &cmd : d->commands) {
+            if (cmd.group)
+                wgpuBindGroupRelease(cmd.group);
+        }
         d->commands.clear();
         for (auto &entry : d->pipelines)
             delete entry.second;
         for (auto &entry : d->handles)
-            wgpuRenderPipelineRelease(entry.second);
+            if (entry.second)
+                wgpuRenderPipelineRelease(entry.second);
         if (d->white)
             zr_gpu_texture_destroy(d, d->white);
         if (d->blit_pipeline)
@@ -3588,7 +3597,7 @@ bool zr_gpu_outputs_supported(ZrGpuDevice *d, int outputs) {
                 delete it->second;
                 d->pipelines.erase(it);
             }
-            auto handle = d->handles.find(handle_key(desc));
+            auto handle = d->handles.find(pipeline_handle_key(desc, 0, true));
             if (handle != d->handles.end()) {
                 if (handle->second)
                     wgpuRenderPipelineRelease(handle->second);
@@ -3619,7 +3628,7 @@ bool zr_gpu_lighting_supported(ZrGpuDevice *d) {
             delete it->second;
             d->pipelines.erase(it);
         }
-        auto handle = d->handles.find(handle_key(desc));
+        auto handle = d->handles.find(pipeline_handle_key(desc, 0, true));
         if (handle != d->handles.end()) {
             if (handle->second)
                 wgpuRenderPipelineRelease(handle->second);
@@ -4926,15 +4935,20 @@ ZrGpuBuffer *zr_gpu_buffer_create_for(ZrGpuDevice *d, uint64_t size, int uses) {
 }
 
 void zr_gpu_buffer_write_changed(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, const void *data, uint64_t size) {
-    if (size == 0 || offset + size > b->size)
+    if (size == 0 || offset > b->size || size > b->size - offset)
         return;
+    const uint64_t known = b->shadow.size();
+    d->stats.storage_bytes += size;
+    if (offset > known) {
+        /* Leaving an unshadowed gap [known, offset) out of shadow so we never assume it is zero. */
+        write_buffer(d->queue, b->buffer, offset, data, size);
+        return;
+    }
     const uint64_t kBlock = 16 * 1024;
     const uint8_t *bytes = static_cast<const uint8_t *>(data);
-    const uint64_t known = b->shadow.size();
     if (offset + size > known)
         b->shadow.resize(offset + size);
     uint8_t *shadow = b->shadow.data();
-    d->stats.storage_bytes += size;
     uint64_t dirty_from = UINT64_MAX;
     for (uint64_t at = 0; at < size; at += kBlock) {
         const uint64_t n = std::min(kBlock, size - at);

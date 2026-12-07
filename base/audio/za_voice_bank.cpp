@@ -514,11 +514,13 @@ void mix_frame(ZaBank *b, const int16_t *stream_in, int16_t *out) {
             }
             const uint32_t bit = 1u << n;
 
-            int32_t step = v.pitch;
+            int64_t step = v.pitch;
             if (n > 0 && (c.pitch_mod & bit))
-                step = (step * (previous_output + 0x8000)) >> 15;
-            /* The hardware replaces any step above 0x3FFF by 0x4000. */
-            if (step > ZA_PITCH_MAX)
+                step = (step * (static_cast<int64_t>(previous_output) + 0x8000)) >> 15;
+            /* The hardware replaces any step above 0x3FFF by 0x4000, and never steps backwards. */
+            if (step < 0)
+                step = 0;
+            else if (step > ZA_PITCH_MAX)
                 step = ZA_PITCH_MAX + 1;
 
             v.sample = (c.noise & bit) ? static_cast<int16_t>(c.noise_level) : interpolate(b, v);

@@ -352,6 +352,14 @@ void apply_present(void *user) {
     zr_context_set_present(d->render, &p);
 }
 
+int current_display_refresh_millihertz(const DisplayRuntime *d) {
+    ZpDisplayInfo displays[16];
+    const int count = zp_display_list(displays, 16);
+    const int shown = count < 16 ? count : 16;
+    const int index = d->window ? zp_window_display(d->window) : 0;
+    return index >= 0 && index < shown ? displays[index].refresh_millihertz : 0;
+}
+
 /* video.frame_rate: the rates of the step service. The game's logic rate is its field rate over
  * its fields per frame, the same whichever field rate runs, so a numbered value keeps its
  * proportion to it: 60 is twice the logic rate. */
@@ -367,10 +375,7 @@ void apply_frame_rate(void *user) {
     if (choice == DISPLAY_FRAME_RATE_UNLIMITED && !d->step) {
         measured = true;
     } else if (choice == DISPLAY_FRAME_RATE_DISPLAY && !d->step) {
-        ZpDisplayInfo displays[16];
-        const int count = zp_display_list(displays, 16);
-        const int index = d->window ? zp_window_display(d->window) : 0;
-        const int refresh = index >= 0 && index < count ? displays[index].refresh_millihertz : 0;
+        const int refresh = current_display_refresh_millihertz(d);
         /* The logic rate that runs: the field rate chosen, over the fields per frame. */
         uint64_t num = 0, den = 0;
         display_field_period(d->field_rate_millihertz, zcfg_get_int(d->options.field_rate), &num, &den);
@@ -381,14 +386,12 @@ void apply_frame_rate(void *user) {
         const uint32_t multiple = (picture + logic / 2) / logic;
         const uint32_t exact = multiple * logic;
         const uint32_t off = picture > exact ? picture - exact : exact - picture;
-        if (multiple >= 1 && static_cast<uint64_t>(off) * 200 <= exact) {
-            logic = 1;
-            picture = multiple;
-        }
+        if (multiple >= 1 && static_cast<uint64_t>(off) * 200 <= exact)
+            picture = exact;
     } else if (choice > DISPLAY_FRAME_RATE_ORIGINAL && choice < DISPLAY_FRAME_RATE_DISPLAY) {
         picture = static_cast<uint32_t>(kFrameRateValues[choice]) * 1000;
     }
-    zstep_set_rates(logic, picture);
+    zstep_change_rates(logic, picture);
     zstep_set_measured(measured);
     zlog_write(d->log, ZLOG_INFO, "frame rate %s: %s", zcfg_enum_name(d->options.frame_rate, choice),
                measured         ? "no limit"
@@ -490,11 +493,16 @@ void apply_picture(void *user) {
     p.bounce_strength = o.bounce_light_strength ? zcfg_get_float(o.bounce_light_strength) : 1.0f;
     p.bounce_radius = o.bounce_light_radius ? zcfg_get_float(o.bounce_light_radius) : 3.0f;
     p.bounce_scenery = o.bounce_light_scenery && zcfg_get_bool(o.bounce_light_scenery) ? 1 : 0;
-    /* The pictures per second: the numbered frame rates, or the display's at most. */
+    /* The pictures per second: the numbered frame rates, or the display's refresh rate. */
     const int rate = o.frame_rate ? zcfg_get_int(o.frame_rate) : DISPLAY_FRAME_RATE_ORIGINAL;
-    p.picture_rate = rate >= 0 && rate < static_cast<int>(sizeof(kFrameRateValues) / sizeof(kFrameRateValues[0]))
-                         ? kFrameRateValues[rate]
-                         : 144;
+    if (rate >= 0 && rate < static_cast<int>(sizeof(kFrameRateValues) / sizeof(kFrameRateValues[0]))) {
+        p.picture_rate = kFrameRateValues[rate];
+    } else if (rate == DISPLAY_FRAME_RATE_DISPLAY) {
+        const int refresh = current_display_refresh_millihertz(d);
+        p.picture_rate = refresh > 0 ? std::clamp((refresh + 500) / 1000, 30, 480) : 144;
+    } else {
+        p.picture_rate = 144;
+    }
     zr_context_set_picture_options(d->render, &p);
     zlog_write(d->log, ZLOG_INFO, "picture: dither %s, occlusion %s, glow %s, anti-aliasing %s %s, bounce light %s",
                p.dither ? "on" : "off", p.occlusion ? "on" : "off", p.glow ? "on" : "off",
@@ -540,6 +548,16 @@ void apply_window(void *user) {
     /* The mode the system gave is what the file keeps: a refused exclusive mode stays borderless. */
     zcfg_set_int(d->options.window_mode, set);
     d->applying_window = false;
+}
+
+void apply_display_change(void *user) {
+    DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
+    if (!d || d->stopped || d->applying_window)
+        return;
+    if (d->options.frame_rate && zcfg_get_int(d->options.frame_rate) == DISPLAY_FRAME_RATE_DISPLAY) {
+        apply_frame_rate(d);
+        apply_picture(d);
+    }
 }
 
 } // namespace
@@ -599,8 +617,16 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
                 zcfg_on_change(option, apply_picture, d);
         apply_picture(d);
     }
-    for (ZcfgOption *option : {o.window_mode, o.display, o.display_name, o.exclusive_resolution})
-        zcfg_on_change(option, apply_window, d);
+    for (ZcfgOption *option : {o.window_mode, o.display, o.display_name, o.exclusive_resolution}) {
+        if (option)
+            zcfg_on_change(option, apply_window, d);
+    }
+    if (o.frame_rate) {
+        for (ZcfgOption *option : {o.window_mode, o.display, o.display_name, o.exclusive_resolution}) {
+            if (option)
+                zcfg_on_change(option, apply_display_change, d);
+        }
+    }
     apply_rate(d); /* and the present options */
     return d;
 }
@@ -687,4 +713,8 @@ bool display_vertex_stage_replaced() {
 
 void display_cycle_window_mode(DisplayRuntime *d) {
     display_set_window_mode(d, (zp_window_get_mode(d->window) + 1) % 3);
+}
+
+void display_on_display_changed(DisplayRuntime *d) {
+    apply_display_change(d);
 }

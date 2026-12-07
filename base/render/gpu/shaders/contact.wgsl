@@ -158,7 +158,12 @@ fn contact_trace(in: ImageOut) -> @location(0) vec4f {
     if (zd <= 0.0 || (zu > 0.0 && abs(zu - z) < abs(zd - z))) {
         dy = p - view_point(t - vec2f(0.0, 1.0), zu, centre, pixel);
     }
-    var n = normalize(cross(dy, dx));
+    let raw_n = cross(dy, dx);
+    let n2 = dot(raw_n, raw_n);
+    if (!(n2 > 1e-20)) {
+        return vec4f(0.0, z, f32(found.z), 0.0);
+    }
+    var n = raw_n * inverseSqrt(n2);
     if (dot(n, -p) < 0.0) {
         n = -n;
     }
@@ -254,11 +259,14 @@ fn contact_trace(in: ImageOut) -> @location(0) vec4f {
 @group(0) @binding(6) var occlusion: texture_2d<f32>;
 @group(0) @binding(7) var occlusion_depth: texture_2d<f32>;
 
-// The occlusion's factor at a pixel at distance z, from its half-size texels as occlusion_apply of
+// The occlusion's factor at a pixel at distance z, from its reduced texels as occlusion_apply of
 // picture.wgsl takes it.
 fn occlusion_at(position: vec2f, z: f32) -> vec3f {
-    let size = vec2i(textureDimensions(occlusion)) - vec2i(1);
-    let h = (position - 1.0) * 0.5;
+    let occ_dim = textureDimensions(occlusion);
+    let depth_dim = textureDimensions(target_depth);
+    let size = vec2i(occ_dim) - vec2i(1);
+    let cell = max(1.0, round(f32(depth_dim.y) / f32(occ_dim.y)));
+    let h = position / cell - 0.5;
     let base = vec2i(floor(h));
     let t = h - floor(h);
     var sum = vec3f(0.0);
@@ -510,7 +518,12 @@ fn contact_apply(in: ImageOut) -> @location(0) vec4f {
     if (zd <= 0.0 || (zu > 0.0 && abs(zu - z) < abs(zd - z))) {
         dy = v - view_point(tc - vec2f(0.0, 1.0), zu, centre, pixel);
     }
-    var nv = normalize(cross(dy, dx));
+    let raw_nv = cross(dy, dx);
+    let nv2 = dot(raw_nv, raw_nv);
+    if (!(nv2 > 1e-20)) {
+        return vec4f(1.0);
+    }
+    var nv = raw_nv * inverseSqrt(nv2);
     if (dot(nv, -v) < 0.0) {
         nv = -nv;
     }

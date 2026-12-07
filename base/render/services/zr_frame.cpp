@@ -2899,10 +2899,30 @@ void zr_frame_keep_end(ZrFrame *f, int slot) {
     kept.indices.assign(f->indices.begin() + static_cast<std::ptrdiff_t>(f->keep_index), f->indices.end());
     for (uint32_t &index : kept.indices)
         index -= static_cast<uint32_t>(f->keep_vertex);
+    bool aux_open = false;
     for (size_t i = first_command; i < f->commands.size(); i++) {
         Cmd cmd = f->commands[i];
-        /* Plain 2D draws of the kept stretch only: a scene draw, a draw of the card's vertex
-         * stage, a capture or a clear belongs to its own frame. */
+        if (cmd.type == CmdType::AuxBegin) {
+            if (aux_open)
+                continue;
+            aux_open = true;
+            kept.commands.push_back(cmd);
+            continue;
+        }
+        if (cmd.type == CmdType::AuxEnd) {
+            if (!aux_open)
+                continue;
+            aux_open = false;
+            kept.commands.push_back(cmd);
+            continue;
+        }
+        if (cmd.type == CmdType::Clear && aux_open) {
+            kept.commands.push_back(cmd);
+            continue;
+        }
+        /* Plain 2D draws of the kept stretch (and their auxiliary-target passes) only: a scene
+         * draw, a draw of the card's vertex stage, a capture or a main-target clear belongs to its
+         * own frame. */
         if (cmd.type != CmdType::Draw || cmd.card || cmd.scene || cmd.surface)
             continue;
         const size_t base = cmd.indexed ? f->keep_index : f->keep_vertex;
@@ -2910,6 +2930,11 @@ void zr_frame_keep_end(ZrFrame *f, int slot) {
             continue;
         cmd.first -= static_cast<uint32_t>(base);
         kept.commands.push_back(cmd);
+    }
+    if (aux_open) {
+        Cmd end;
+        end.type = CmdType::AuxEnd;
+        kept.commands.push_back(end);
     }
 }
 
@@ -2924,8 +2949,28 @@ void zr_frame_keep_replay(ZrFrame *f, int slot) {
     f->vertices.insert(f->vertices.end(), kept.vertices.begin(), kept.vertices.end());
     for (uint32_t index : kept.indices)
         f->indices.push_back(index + vertex_base);
+    bool skip_aux = false;
     for (Cmd cmd : kept.commands) {
-        cmd.first += cmd.indexed ? index_base : vertex_base;
+        if (cmd.type == CmdType::AuxBegin) {
+            if (f->aux_open) {
+                skip_aux = true;
+                continue;
+            }
+            f->commands.push_back(cmd);
+            continue;
+        }
+        if (cmd.type == CmdType::AuxEnd) {
+            if (skip_aux) {
+                skip_aux = false;
+                continue;
+            }
+            f->commands.push_back(cmd);
+            continue;
+        }
+        if (skip_aux)
+            continue;
+        if (cmd.type == CmdType::Draw)
+            cmd.first += cmd.indexed ? index_base : vertex_base;
         f->commands.push_back(cmd);
     }
 }

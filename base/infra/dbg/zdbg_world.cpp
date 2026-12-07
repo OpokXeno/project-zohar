@@ -15,6 +15,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <string>
 #include <utility>
@@ -708,12 +709,25 @@ int zdbg_world_pick(float x, float y, float radius, ZdbgWorldHit *out, int max) 
         layer.emit(layer.user);
         g_pass = nullptr;
     }
-    /* Nearest first, and of two at about the same distance the smaller shape. */
-    std::stable_sort(pick.hits.begin(), pick.hits.end(), [](const Hit &a, const Hit &b) {
-        const float tolerance = 0.02f * std::max(a.distance, b.distance);
-        if (std::fabs(a.distance - b.distance) > tolerance)
-            return a.distance < b.distance;
-        return a.area < b.area;
+    /* Nearest first, and of two at about the same distance (~2% logarithmic bucket) the smaller
+     * shape. Using a per-hit key ensures strict weak ordering. */
+    auto distance_bucket = [](float d) -> int64_t {
+        if (!std::isfinite(d))
+            return std::numeric_limits<int64_t>::max();
+        if (d <= 0.0f)
+            return std::numeric_limits<int64_t>::min();
+        return static_cast<int64_t>(std::floor(std::log(static_cast<double>(d)) / std::log(1.02)));
+    };
+    std::stable_sort(pick.hits.begin(), pick.hits.end(), [&](const Hit &a, const Hit &b) {
+        const int64_t ba = distance_bucket(a.distance);
+        const int64_t bb = distance_bucket(b.distance);
+        if (ba != bb)
+            return ba < bb;
+        const bool fa = std::isfinite(a.area);
+        const bool fb = std::isfinite(b.area);
+        if (fa != fb)
+            return fa;
+        return fa && a.area < b.area;
     });
     int n = 0;
     std::vector<std::pair<size_t, uint64_t>> seen;

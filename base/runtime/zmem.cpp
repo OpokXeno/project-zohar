@@ -331,8 +331,9 @@ int zmem_reserve(size_t range_size) {
     std::lock_guard<std::mutex> lock(g.mutex);
     if (g.base)
         return Z_ERROR_BUSY;
-    /* References are 32 bits wide. */
-    if (range_size < (1u << 20) || range_size > (static_cast<size_t>(1) << 32) - 65536)
+    /* References are 32 bits wide; rounded to kCommitStep the range must still stay below 2^32. */
+    const size_t max_range = (static_cast<size_t>(1) << 32) - kCommitStep;
+    if (range_size < kCommitStep || range_size > max_range)
         return Z_ERROR_INVALID_ARGUMENT;
     range_size = (range_size + kCommitStep - 1) / kCommitStep * kCommitStep;
     /* The range is asked for at the same address in every run. Game records keep addresses of
@@ -481,13 +482,13 @@ void *zmem_linear_alloc(ZmemLinear *l, size_t size, size_t align) {
     }
     /* A new chunk. Earlier chunks stay where they are, so pointers into them stay valid. */
     size_t chunk_size = std::max(l->initial, size + align + kLinearGuard);
-    if (!l->chunks.empty()) {
+    if (!l->chunks.empty())
         chunk_size = std::max(chunk_size, l->chunks.back().size * 2);
-        l->total_before_last += l->chunks.back().used;
-    }
     uint8_t *base = static_cast<uint8_t *>(alloc_locked(l->scope, chunk_size, 4096, l->tag));
     if (!base)
         return nullptr;
+    if (!l->chunks.empty())
+        l->total_before_last += l->chunks.back().used;
     l->chunks.push_back({base, chunk_size, 0});
     ZmemLinear::Chunk &chunk = l->chunks.back();
     uintptr_t start = (reinterpret_cast<uintptr_t>(chunk.base) + align - 1) & ~(align - 1);
