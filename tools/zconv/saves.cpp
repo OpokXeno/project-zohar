@@ -2,9 +2,12 @@
 #include "saves.h"
 
 #include "x1_save_card.h"
+#include "x2_save_card.h"
+#include "x3_save_card.h"
 #include "zohar/zp.h"
 #include "zohar/zsv.h"
 #include "zohar/zsv_card.h"
+#include "zohar/zsv_transfer.h"
 
 #include <cctype>
 #include <cstdio>
@@ -87,15 +90,37 @@ bool parse(int argc, char **argv, int first, Options &o) {
     return true;
 }
 
-/* The store of the game: only x1 has one. */
-ZsvStore *open_store(const Options &o) {
-    if (o.game != "x1") {
-        std::fprintf(stderr, "zconv: --game x1 is required (the only game with saves)\n");
-        return nullptr;
+struct SaveGame {
+    const char *id;
+    const ZsvTransfer *transfer;
+};
+
+const SaveGame kGames[] = {
+    {"x1", &x1_save_transfer},
+    {"x2", &x2_save_transfer},
+    {"x3", &x3_save_transfer},
+};
+
+const SaveGame *find_game(const std::string &id) {
+    for (const SaveGame &g : kGames) {
+        if (id == g.id)
+            return &g;
     }
+    return nullptr;
+}
+
+const SaveGame *require_game(const Options &o) {
+    const SaveGame *g = find_game(o.game);
+    if (!g)
+        std::fprintf(stderr, "zconv: --game must be x1, x2 or x3\n");
+    return g;
+}
+
+/* The store of the chosen game. */
+ZsvStore *open_store(const Options &o, const SaveGame *g) {
     if (!o.data_dir.empty())
         zp_set_data_root(o.data_dir.c_str());
-    ZsvStore *store = x1_save_card_store_open();
+    ZsvStore *store = g->transfer->store_open(nullptr);
     if (!store)
         std::fprintf(stderr, "zconv: cannot open the save folder of the user's data\n");
     return store;
@@ -119,11 +144,19 @@ int cmd_list(const char *source) {
         std::printf("note: %s\n", info.message);
     for (int i = 0; i < zsv_card_folder_count(card); i++) {
         const ZsvCardFolder *folder = zsv_card_folder(card, i);
-        int slot = x1_save_card_slot_of(folder->name);
+        const char *matched_game = nullptr;
+        int slot = -1;
+        for (const SaveGame &g : kGames) {
+            slot = zsv_transfer_slot_of(g.transfer, folder->name);
+            if (slot >= 0) {
+                matched_game = g.id;
+                break;
+            }
+        }
         std::printf("  %-32s %s%s", folder->name, time_text(folder->modified).c_str(),
                     folder->damaged ? " damaged" : "");
-        if (slot >= 0)
-            std::printf("  (game x1, slot %d)", slot);
+        if (matched_game)
+            std::printf("  (game %s, slot %d)", matched_game, slot);
         std::printf("\n");
         for (int j = 0; j < folder->file_count; j++) {
             const ZsvCardFile &f = folder->files[j];
@@ -188,11 +221,15 @@ int cmd_check(const char *path) {
 }
 
 int cmd_slots(const Options &o) {
-    ZsvStore *store = open_store(o);
+    const SaveGame *g = require_game(o);
+    if (!g)
+        return 1;
+    ZsvStore *store = open_store(o, g);
     if (!store)
         return 1;
+    const ZsvTransfer *t = g->transfer;
     int shown = 0;
-    for (int slot = 0; slot < zsv_slot_count(store); slot++) {
+    for (int slot = t->slot_first; slot < t->slot_first + t->slot_count; slot++) {
         ZsvSlotInfo info;
         if (zsv_slot_info(store, slot, &info) != Z_OK || info.state == ZSV_SLOT_ABSENT)
             continue;
@@ -205,10 +242,10 @@ int cmd_slots(const Options &o) {
             std::printf("  slot %2d  a save of another data set, not read\n", slot);
             continue;
         }
-        std::time_t t = static_cast<std::time_t>(info.write_time);
+        std::time_t t_write = static_cast<std::time_t>(info.write_time);
         char when[32] = "";
         std::tm tm_utc;
-        if (utc_time(t, &tm_utc))
+        if (utc_time(t_write, &tm_utc))
             std::strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S UTC", &tm_utc);
         std::printf("  slot %2d  %s  %u bytes%s\n", slot, when, info.size,
                     info.from_backup ? "  (from the backup)" : "");
@@ -220,10 +257,10 @@ int cmd_slots(const Options &o) {
         if (autosave.state != ZSV_SLOT_VALID) {
             std::printf("  autosave damaged\n");
         } else {
-            std::time_t t = static_cast<std::time_t>(autosave.write_time);
+            std::time_t t_write = static_cast<std::time_t>(autosave.write_time);
             char when[32] = "";
             std::tm tm_utc;
-            if (utc_time(t, &tm_utc))
+            if (utc_time(t_write, &tm_utc))
                 std::strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S UTC", &tm_utc);
             std::printf("  autosave %s  %u bytes%s\n", when, autosave.size,
                         autosave.from_backup ? "  (from the backup)" : "");
@@ -240,11 +277,14 @@ int cmd_import(const Options &o) {
         std::fprintf(stderr, "zconv: saves import takes one source\n");
         return 2;
     }
-    ZsvStore *store = open_store(o);
+    const SaveGame *g = require_game(o);
+    if (!g)
+        return 1;
+    ZsvStore *store = open_store(o, g);
     if (!store)
         return 1;
-    std::unique_ptr<X1SaveImportReport> report(new X1SaveImportReport());
-    int result = x1_save_card_import(store, o.positional[0], o.overwrite ? 1 : 0, report.get());
+    std::unique_ptr<ZsvTransferReport> report(new ZsvTransferReport());
+    int result = zsv_transfer_import(g->transfer, store, o.positional[0], o.overwrite ? 1 : 0, report.get());
     zsv_store_close(store);
     if (result != Z_OK) {
         std::fprintf(stderr, "zconv: cannot read '%s': %s\n", o.positional[0], report->message);
@@ -257,7 +297,7 @@ int cmd_import(const Options &o) {
         std::printf("pages repaired by the error correction: %u, beyond repair: %u\n", report->pages_corrected,
                     report->pages_unreadable);
     for (int i = 0; i < report->entry_count; i++) {
-        const X1SaveImportEntry &e = report->entries[i];
+        const ZsvTransferEntry &e = report->entries[i];
         std::printf("  %-20s slot %2d  %s\n", e.folder, e.slot, result_text(e.result));
     }
     if (report->folders_other)
@@ -281,46 +321,54 @@ int cmd_export(const Options &o) {
         std::fprintf(stderr, "zconv: saves export takes a slot and a target\n");
         return 2;
     }
+    const SaveGame *g = require_game(o);
+    if (!g)
+        return 1;
+    const ZsvTransfer *t = g->transfer;
+    const int last_slot = t->slot_first + t->slot_count - 1;
     char *end = nullptr;
     long slot = std::strtol(o.positional[0], &end, 10);
-    if (!end || *end || slot < 0 || slot >= X1_SAVE_CARD_SLOTS) {
-        std::fprintf(stderr, "zconv: '%s' is not a slot number (0 to %d)\n", o.positional[0], X1_SAVE_CARD_SLOTS - 1);
+    if (!end || *end || slot < t->slot_first || slot > last_slot) {
+        std::fprintf(stderr, "zconv: '%s' is not a slot number for %s (%d to %d)\n", o.positional[0], g->id,
+                     t->slot_first, last_slot);
         return 2;
     }
-    ZsvStore *store = open_store(o);
+    ZsvStore *store = open_store(o, g);
     if (!store)
         return 1;
+    ZsvSlotInfo slot_info = {};
+    if (zsv_slot_info(store, static_cast<int>(slot), &slot_info) != Z_OK || slot_info.state == ZSV_SLOT_ABSENT) {
+        std::fprintf(stderr, "zconv: cannot export slot %ld (the slot is empty)\n", slot);
+        zsv_store_close(store);
+        return 1;
+    }
     std::string pack = o.pack;
     if (pack.empty()) {
         char folder[1024];
         if (zp_path(ZP_PATH_USER_DATA, folder, sizeof(folder)) == Z_OK)
-            pack = std::string(folder) + "x1/main.zpk";
-    }
-    std::unique_ptr<X1SaveIcons> icons(new X1SaveIcons());
-    int result = x1_save_icons_load(pack.c_str(), icons.get());
-    if (result != Z_OK) {
-        std::fprintf(stderr,
-                     "zconv: the icon files come from the converted disc data, and '%s' has no usable "
-                     "data\\carddata.new (%d). Give the main pack with --pack.\n",
-                     pack.c_str(), result);
-        zsv_store_close(store);
-        return 1;
+            pack = std::string(folder) + g->id + "/main.zpk";
     }
     std::string target = o.positional[1];
-    int format = ends_with(target, ".psu") ? X1_SAVE_CARD_PSU : X1_SAVE_CARD_IMAGE;
-    result = x1_save_card_export(store, static_cast<int>(slot), target.c_str(), format, icons.get());
+    int format = ends_with(target, ".psu") ? ZSV_TRANSFER_PSU : ZSV_TRANSFER_IMAGE;
+    int result = zsv_transfer_export(t, store, static_cast<int>(slot), target.c_str(), format, pack.c_str());
     zsv_store_close(store);
     if (result != Z_OK) {
-        std::fprintf(stderr, "zconv: cannot export slot %ld (%s)\n", slot,
-                     result == Z_ERROR_NOT_FOUND ? "the slot is empty"
-                     : result == Z_ERROR_CORRUPT ? "the slot, its block or the card image is damaged"
-                     : result == Z_ERROR_RANGE   ? "the card has no room"
-                     : result == Z_ERROR_FORMAT  ? "the target is not a card image"
-                                                 : "write error");
+        if (result == Z_ERROR_NOT_FOUND) {
+            std::fprintf(stderr,
+                         "zconv: the icon files come from the converted disc data, and '%s' could not be read. "
+                         "Give the main pack with --pack.\n",
+                         pack.c_str());
+        } else {
+            std::fprintf(stderr, "zconv: cannot export slot %ld (%s)\n", slot,
+                         result == Z_ERROR_CORRUPT ? "the slot, its block or the card image is damaged"
+                         : result == Z_ERROR_RANGE ? "the card has no room"
+                         : result == Z_ERROR_FORMAT ? "the target is not a card image"
+                                                    : "write error");
+        }
         return 1;
     }
     std::printf("slot %ld written to %s (%s)\n", slot, target.c_str(),
-                format == X1_SAVE_CARD_PSU ? ".psu file" : "card image");
+                format == ZSV_TRANSFER_PSU ? ".psu file" : "card image");
     return 0;
 }
 
@@ -331,15 +379,16 @@ const char zconv_saves_usage[] =
     "  zconv saves check <card image or .max file>\n"
     "                               walk a card image: error correction codes, chains, clusters. A .max\n"
     "                               file is decoded whole and its checksum compared\n"
-    "  zconv saves slots --game x1 --data-dir <dir>  list the port's save slots\n"
-    "  zconv saves import <source> --game x1 --data-dir <dir> [--overwrite]\n"
+    "  zconv saves slots --game <x1|x2|x3> --data-dir <dir>\n"
+    "                               list the port's save slots\n"
+    "  zconv saves import <source> --game <x1|x2|x3> --data-dir <dir> [--overwrite]\n"
     "                               copy the game's saves of a card image, folder card, .psu or .max file\n"
     "                               into the slots of the same numbers\n"
-    "  zconv saves export <slot> <target> --game x1 --data-dir <dir> [--pack <main.zpk>]\n"
-    "                               write a slot (0 to 98, the folder's number) as a .psu file, or into a\n"
-    "                               card image (created when it does not exist). The icon files come from\n"
-    "                               the main pack, by default the one in the data folder. A .max file is\n"
-    "                               read only, never written\n"
+    "  zconv saves export <slot> <target> --game <x1|x2|x3> --data-dir <dir> [--pack <main.zpk>]\n"
+    "                               write a slot (x1: 0 to 98, x2: 1 to 20, x3: 0 to 49, the folder's number)\n"
+    "                               as a .psu file, or into a card image (created when it does not exist).\n"
+    "                               The icon files come from the main pack, by default the one in the data\n"
+    "                               folder. A .max file is read only, never written\n"
     "        <dir> is the root of the user folders, as the program's --data-dir\n";
 
 int zconv_saves(int argc, char **argv) {

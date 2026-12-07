@@ -199,9 +199,14 @@ GameDataState game_data_state(const ZGameModule *game, const std::string &folder
     GameDataState state;
     state.main = pack_present(folder + "/" + game->main_pack, ZPK_KIND_MAIN, &state.entries);
     for (int i = 0; i < game->disc_count; i++) {
-        /* A disc without a pack of its own has its data in the main pack. */
+        /* A disc without a pack of its own has its data in the main pack. A disc with its own
+         * render pack counts as present only when both packs are there (app/disc_packs.cpp). */
         const char *pack = game->discs[i].pack;
-        state.discs.push_back(pack ? pack_present(folder + "/" + pack, ZPK_KIND_MAIN, &state.entries) : state.main);
+        const char *render_pack = game->discs[i].render_pack;
+        bool present = pack ? pack_present(folder + "/" + pack, ZPK_KIND_MAIN, &state.entries) : state.main;
+        if (present && render_pack)
+            present = pack_present(folder + "/" + render_pack, ZPK_KIND_RENDER, nullptr);
+        state.discs.push_back(present);
     }
     state.render = pack_present(folder + "/render.zpk", ZPK_KIND_RENDER, nullptr);
     state.render_current = state.render && state.main && game->converter &&

@@ -1,13 +1,16 @@
 Project Zohar @PROJECT_VERSION@
 ====================
 
-A native program that plays a role-playing game of a home console from the data
-of a disc that you own. This archive contains no game data. You convert your
-own disc once, and the program plays from the converted files.
+A native program that plays a three-episode role-playing series of a home
+console from the data of discs that you own. This archive contains no game data.
+You convert your own discs once, and the program plays from the converted files.
 
-Supported disc: the game with the product code SLUS-20469 (the folder name in the
-program is x1). Disc images: .iso, .chd, .cso, .zso, or a folder with the files
-of the disc.
+Supported games:
+  x1  Episode I    SLUS-20469 (also SLPS-29002)
+  x2  Episode II   SLUS-20892 (disc 1), SLUS-21133 (disc 2)
+  x3  Episode III  SLUS-21389 (disc 1), SLUS-21417 (disc 2)
+
+Disc images: .iso, .chd, .cso, .zso, or a folder with the files of a disc.
 
 
 1. Where your files live
@@ -20,12 +23,15 @@ folder:
   Windows   %APPDATA%\zohar\
   macOS     ~/Library/Application Support/zohar/
 
-Inside it:
+Inside it, with <game> as x1, x2 or x3:
 
-  data/x1/main.zpk      the game files converted from your disc
-  data/x1/render.zpk    pictures, fonts and models decoded for drawing
-  data/x1/saves/        your saves
-  config/settings.toml  your settings (a setting you did not change is a comment)
+  data/<game>/main.zpk        the game files converted from your disc
+  data/<game>/disc1.zpk       disc 1 data for multi-disc games (x2, x3)
+  data/<game>/disc2.zpk       disc 2 data for multi-disc games (x2, x3)
+  data/<game>/render.zpk      pictures, fonts and models decoded for drawing
+  data/<game>/render1.zpk     decoded disc 1 assets for x3 (render2.zpk for disc 2)
+  data/<game>/saves/          your saves
+  config/settings.toml        your settings (a setting you did not change is a comment)
 
 Portable use: an empty file named portable.txt beside the program makes the
 program's own folder the user folder, so that everything stays in the folder
@@ -33,27 +39,30 @@ of this archive. The option --data-dir FOLDER names any other folder for one
 run.
 
 
-2. Converting your disc
------------------------
+2. Converting your discs
+------------------------
 
 Run the converter from a terminal in the folder of this archive, with your disc
-image and the game folder inside the user folder. The converter makes that
-folder when it is not there.
+image and the game folder (x1, x2 or x3) inside the user folder. The converter
+makes that folder when it is not there. For a two-disc game (x2 or x3), run it
+once per disc into the same game folder.
 
   Linux     ./zconv convert /path/to/your-disc.iso ~/.local/share/zohar/data/x1
   Windows   zconv.exe convert C:\path\to\your-disc.iso "%APPDATA%\zohar\data\x1"
   macOS     ./zconv convert /path/to/your-disc.iso "$HOME/Library/Application Support/zohar/data/x1"
 
-The converter checks that the disc is the supported one, writes main.zpk,
-verifies it by reading it back, and then writes render.zpk. It can be stopped:
+Replace x1 with x2 or x3 for Episode II or Episode III.
+
+The converter checks that the disc is complete, writes the game packs, verifies
+them by reading them back, and then builds the render packs. It can be stopped:
 a second run continues where the first one ended.
-An unknown or modified disc is refused (zconv identify <disc> tells what it is).
+An unknown or incomplete disc is refused (zconv identify <disc> tells what it is).
 
-The launcher's "Add disc" screen does the same conversion and writes both
-files.
+The launcher's "Add disc" screen does the same conversion and writes all
+required packs.
 
-Saves of a memory card image, a folder card or a .psu file can be copied into
-the program's slots with
+Saves of a memory card image, a folder card, a .psu or a .max file can be
+copied into the program's slots with (using x1, x2 or x3):
   zconv saves import <card image> --game x1 --data-dir <user folder>
 
 
@@ -61,7 +70,7 @@ the program's slots with
 -----------
 
   Linux, macOS   ./zohar              opens the launcher
-                 ./zohar --game x1    starts the game at once
+                 ./zohar --game x1    starts Episode I at once (or x2, x3)
   Windows        zohar.exe            (the same options)
 
 Windows needs the Microsoft Visual C++ Redistributable (x64, version 2015 to

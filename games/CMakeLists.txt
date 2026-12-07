@@ -24,12 +24,23 @@ add_library(zohar_x3_convert STATIC x3/convert/x3_convert.cpp x3/convert/x3_text
 target_include_directories(zohar_x3_convert PUBLIC x3/convert)
 target_link_libraries(zohar_x3_convert PUBLIC zohar_base zohar_engine_convert PRIVATE zohar_warnings zohar_xxhash)
 
-# The game's save store (x1/include/x1_saves.h) and its saves on the console's memory cards: import
-# into the save slots and export from them (x1/include/x1_save_card.h). New code, built with every
+# Each game's save store (xN/include/xN_saves.h) and its saves on the console's memory cards: import
+# into the save slots and export from them (xN/include/xN_save_card.h). New code, built with every
 # compiler, used by the program and by zconv.
 add_library(zohar_x1_saves STATIC x1/port/x1_saves.c x1/port/x1_save_card.c)
 target_include_directories(zohar_x1_saves PUBLIC x1/include)
 target_link_libraries(zohar_x1_saves PUBLIC zohar_base zohar_engine_saves PRIVATE zohar_warnings zohar_fp_strict)
+
+add_library(zohar_x2_saves STATIC x2/port/x2_saves.c x2/port/x2_save_card.c)
+target_include_directories(zohar_x2_saves PUBLIC x2/include)
+target_link_libraries(zohar_x2_saves PUBLIC zohar_base zohar_engine_saves PRIVATE zohar_warnings zohar_fp_strict)
+
+add_library(zohar_x3_saves STATIC x3/port/x3_saves.c x3/port/x3_save_card.c)
+target_include_directories(zohar_x3_saves PUBLIC x3/include)
+# x3_save_card.c only uses its own offset constants and zohar/zfs.h, not any type of
+# main/mcSaveImage.h, whose transitive game headers rely on Clang-only layout attributes.
+target_compile_definitions(zohar_x3_saves PRIVATE INCLUDE_MAIN_MCSAVEIMAGE_H)
+target_link_libraries(zohar_x3_saves PUBLIC zohar_base zohar_engine_saves PRIVATE zohar_warnings zohar_fp_strict)
 
 # ---- Episode I game code -------------------------------------------------
 # The copied tree is ported file by file. A file joins the build when it is
@@ -172,7 +183,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     endfunction()
 
     # Code written for the port.
-    add_library(zohar_x2_port STATIC x2/port/x2_overlay.c x2/port/x2_files.c x2/port/x2_frame.c x2/port/x2_module.c x2/port/x2_pending.c x2/port/x2_font.c x2/port/x2_picture.c x2/port/x2_text.c x2/port/x2_models.c x2/port/x2_nml.c x2/port/x2_sb_ref.c x2/port/x2_saves.c x2/port/x2_save_card.c x2/port/x2_autosave.c x2/port/x2_save_picture.c x2/port/x2_draw.c x2/port/x2_symbols.c x2/port/x2_sound.c x2/port/x2_sound_bank.c x2/port/x2_sound_seq.c x2/port/x2_sound_adx.c x2/port/x2_movie.c x2/port/x2_effect.c
+    add_library(zohar_x2_port STATIC x2/port/x2_overlay.c x2/port/x2_files.c x2/port/x2_frame.c x2/port/x2_module.c x2/port/x2_pending.c x2/port/x2_font.c x2/port/x2_picture.c x2/port/x2_text.c x2/port/x2_models.c x2/port/x2_nml.c x2/port/x2_sb_ref.c x2/port/x2_autosave.c x2/port/x2_save_picture.c x2/port/x2_draw.c x2/port/x2_symbols.c x2/port/x2_sound.c x2/port/x2_sound_bank.c x2/port/x2_sound_seq.c x2/port/x2_sound_adx.c x2/port/x2_movie.c x2/port/x2_effect.c
     x2/port/x2_boot.c x2/port/x2_options.c x2/port/x2_debug_tools.c x2/port/x2_run_report.c x2/port/x2_scene_report.c
     x2/port/x2_debug_content.c x2/port/x2_debug_data.c x2/port/x2_debug_actions.c x2/port/x2_debug_panels.c x2/port/x2_debug_world.c x2/port/x2_debug_world_map.c x2/port/x2_debug_world_stage.c x2/port/x2_debug_places.c x2/port/x2_debug_tester2.c x2/port/x2_freecam.c x2/port/x2_pick.c
     x2/port/x2_script_debug.c x2/port/x2_script_flags.c x2/port/x2_detectors.c x2/port/x2_detector_hooks.c
@@ -183,7 +194,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     # The module's descriptor names the game's converter.
     target_link_libraries(zohar_x2_port PUBLIC zohar_x2_convert)
     # Its saves and those of Episode I, which it reads (engine/zgs_saves.h).
-    target_link_libraries(zohar_x2_port PUBLIC zohar_engine_saves)
+    target_link_libraries(zohar_x2_port PUBLIC zohar_x2_saves)
 
     zohar_x2_unit(main 0)
     zohar_x2_unit(ov01 1)
@@ -245,7 +256,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         x3/port/x3_files.c x3/port/x3_flare.c x3/port/x3_font.c x3/port/x3_frame.c x3/port/x3_gs_page.c x3/port/x3_last_save.c
         x3/port/x3_memory.c x3/port/x3_models.c x3/port/x3_module.c x3/port/x3_movie.c x3/port/x3_nj_draw.c
         x3/port/x3_nml.c x3/port/x3_options.c x3/port/x3_options_tabs.c x3/port/x3_overlay.c x3/port/x3_page.c x3/port/x3_picture.c
-        x3/port/x3_png.c x3/port/x3_run_report.c x3/port/x3_save_card.c x3/port/x3_save_picture.c x3/port/x3_saves.c
+        x3/port/x3_png.c x3/port/x3_run_report.c x3/port/x3_save_picture.c
         x3/port/x3_sb_ref.c x3/port/x3_scene_report.c x3/port/x3_shard.c
         x3/port/x3_sound_adx.c x3/port/x3_sound_bank.c x3/port/x3_sound.c x3/port/x3_sound_probe.c
         x3/port/x3_sound_seq.c x3/port/x3_step_audit.c x3/port/x3_symbols.c x3/port/x3_text.c x3/port/x3_ui2d.c
@@ -258,7 +269,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     # The module's descriptor names the game's converter.
     target_link_libraries(zohar_x3_port PUBLIC zohar_x3_convert)
     # Its saves and those of Episode II, which it reads (engine/zgs_saves.h).
-    target_link_libraries(zohar_x3_port PUBLIC zohar_engine_saves)
+    target_link_libraries(zohar_x3_port PUBLIC zohar_x3_saves)
 
     zohar_x3_unit(main 0)
     zohar_x3_unit(ov01 1)
