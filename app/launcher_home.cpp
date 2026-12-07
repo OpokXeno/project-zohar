@@ -9,8 +9,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
-#include <system_error>
 
 namespace {
 
@@ -97,7 +95,6 @@ struct LauncherHome {
     PointerListener *listener = nullptr;
     int log = 0;
     Codes codes = {};
-    std::string art_folder; /* the player's own art, beside the program */
 
     std::vector<HomeEpisode> episodes;
     int selected = 0;
@@ -138,25 +135,10 @@ void apply_scale(LauncherHome *h, int width, int height) {
                                  Rml::CreateString("%dpx", std::max(1, static_cast<int>(std::lround(e.rem * unit)))));
 }
 
-void show_art(LauncherHome *h) {
-    bool exists = false;
-    if (h->selected >= 0 && h->selected < static_cast<int>(h->episodes.size()) && !h->art_folder.empty()) {
-        const std::string &id = h->episodes[static_cast<size_t>(h->selected)].id;
-        std::error_code ec;
-        exists = std::filesystem::is_regular_file(h->art_folder + id + ".png", ec);
-        /* Paths in the style sheet are relative to the document, which is in ui/. */
-        if (exists)
-            h->document->GetElementById("art")->SetProperty("decorator",
-                                                            "image(\"../art/" + id + ".png\" cover right top)");
-    }
-    h->document->SetClass("has-art", exists);
-}
-
 void mark_selected(LauncherHome *h) {
     Rml::Element *list = h->document->GetElementById("episodes");
     for (int i = 0; i < list->GetNumChildren(); i++)
         list->GetChild(i)->SetClass("is-selected", i == h->selected);
-    show_art(h);
 }
 
 void select_step(LauncherHome *h, int step) {
@@ -316,7 +298,6 @@ LauncherHome *home_create(ZrGpuDevice *gpu, int width, int height, int log) {
     h->document = document;
     h->log = log;
     h->codes = read_codes();
-    h->art_folder = base + "art/";
     h->listener = new PointerListener(h);
     document->AddEventListener(Rml::EventId::Mouseover, h->listener);
     document->AddEventListener(Rml::EventId::Click, h->listener);

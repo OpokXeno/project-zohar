@@ -20,7 +20,7 @@ enum HomeAction { HOME_NONE = 0, HOME_PLAY, HOME_SETTINGS, HOME_MODS, HOME_QUIT 
 
 /* One line of the episode list. */
 struct HomeEpisode {
-    std::string id;    /* the game module's id, which names the player's art: art/<id>.png */
+    std::string id;    /* the game module's id */
     std::string title; /* the game's label */
     std::string state; /* one short line under the title */
     bool selectable = true;

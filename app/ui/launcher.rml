@@ -3,11 +3,10 @@
   <title>launcher</title>
   <link type="text/rcss" href="launcher.rcss"/>
 </head>
-<!-- The launcher's main screen. app/launcher_home.cpp fills in the episodes, the words of the menu
-     and of the bar in the interface language, and the episode's art when the player has some. -->
+<!-- The launcher's main screen. app/launcher_home.cpp fills in the episodes and the words of the menu
+     and of the bar in the interface language. -->
 <body id="body">
   <div id="backdrop"/>
-  <div id="art"><div id="art-fade"/></div>
 
   <div class="launcher">
     <div class="episodes" id="episodes"/>

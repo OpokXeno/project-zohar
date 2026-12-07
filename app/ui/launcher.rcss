@@ -36,30 +36,6 @@ body {
   left: 0; top: 0; right: 0; bottom: 0;
 }
 
-/* ===== episode art =====
-   The selected episode's art fills the right of the screen and fades into the dark on the
-   left and at the bottom. The demo faded the picture itself with mask-image. Here a dark
-   overlay in the backdrop's navy does the fading (and the 0.8 brightness), which looks the
-   same on this background and needs nothing special from the renderer.
-   The art is never shipped: the program looks for the player's own art/<game id>.png beside it. */
-#art {
-  position: absolute;
-  left: 0; top: 0; right: 0; bottom: 0;
-  opacity: 0;
-  transition: opacity 0.4s cubic-out;
-}
-#art-fade {
-  position: absolute;
-  left: 0; top: 0; right: 0; bottom: 0;
-  background-color: #00000033;
-  decorator:
-    linear-gradient(90deg, #090e24 16%, #090e2400 50%),
-    linear-gradient(0deg, #090e24 4rem, #090e2400 30%);
-}
-body.has-art #art { opacity: 1; }
-#backdrop { transition: opacity 0.4s cubic-out; }
-body.has-art #backdrop { opacity: 0; }   /* the curves step aside while art is showing */
-
 /* ===== launcher ===== */
 .launcher {
   position: absolute;
@@ -305,5 +281,4 @@ body.has-art #backdrop { opacity: 0; }   /* the curves step aside while art is s
   .plate, .rim, .episode-title, .episode-sub, .menu-item, .menu-item .fill { transition: none; }
   .menu-item:focus .shine { animation: none; opacity: 0; }
   .menu-item.is-pressed { transform: none; }
-  #art, #backdrop { transition: none; }
 }
