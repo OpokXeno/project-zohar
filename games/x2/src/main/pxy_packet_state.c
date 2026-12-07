@@ -2002,7 +2002,7 @@ static void flat_shadow_part(PxyPacket *packet, PxyPart *part, const PxyPassValu
     item.variant = ZR_VARIANT_LIGHT;
     item.role = ZR_ROLE_FAKE_SHADOW;
     item.pass = (uint16_t)x2_pxyCurrentDrawPass;
-    item.sides = draw.style_level == 0 ? ZR_SIDES_BOTH : draw.style_level == 1 ? ZR_SIDES_BACK : ZR_SIDES_FRONT;
+    item.sides = draw.style_level == 0 ? ZR_SIDES_BOTH : draw.style_level == 1 ? ZR_SIDES_FRONT : ZR_SIDES_BACK;
     x2_draw_state(&item.state);
     item.state.color_mask = (uint8_t)(((pass->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
                                       ((pass->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
@@ -2186,7 +2186,7 @@ void x2_pxyDrawPartData(void) {
     item.key = ((uint64_t)(uintptr_t)packet->header << 16) ^ (uint64_t)(part - packet->parts);
     item.variant = vertex_color ? ZR_VARIANT_VERTEX_COLOR : ZR_VARIANT_LIGHT;
     item.pass = (uint16_t)x2_pxyCurrentDrawPass;
-    item.sides = draw.style_level == 0 ? ZR_SIDES_BOTH : draw.style_level == 1 ? ZR_SIDES_BACK : ZR_SIDES_FRONT;
+    item.sides = draw.style_level == 0 ? ZR_SIDES_BOTH : draw.style_level == 1 ? ZR_SIDES_FRONT : ZR_SIDES_BACK;
 
     /* The state the materials start from: the picture's write masks of the pass, its alpha
      * correction and the camera's window. */
