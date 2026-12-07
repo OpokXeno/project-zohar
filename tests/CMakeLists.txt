@@ -337,6 +337,20 @@ zohar_test(test_x3_xc test_x3_xc.cpp)
 target_link_libraries(test_x3_xc PRIVATE zohar_x3_convert)
 target_compile_definitions(test_x3_xc PRIVATE ZOHAR_X3_DATA_DIR="${PROJECT_SOURCE_DIR}/out/x3")
 set_tests_properties(test_x3_xc PROPERTIES SKIP_RETURN_CODE 77)
+# Episode III's text as text tables: the readable form without data, and on the user's packs every
+# row imported back unedited without a change, edited rows read back, refused rows.
+zohar_test(test_x3_text_forms test_x3_text_forms.cpp)
+target_link_libraries(test_x3_text_forms PRIVATE zohar_x3_convert)
+add_dependencies(test_x3_text_forms zohar_x3_project_pack)
+target_compile_definitions(test_x3_text_forms PRIVATE ZOHAR_X3_DATA_DIR="${PROJECT_SOURCE_DIR}/out/x3"
+    X3_PROJECT_PACK="$<TARGET_FILE_DIR:zohar>/x3.project.zpk")
+set_tests_properties(test_x3_text_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+# Episode III's data tables on the user's packs: every cell imported back unedited without a change,
+# edited cells read back, refused cells, and a glyph patch on a made font.
+zohar_test(test_x3_table_forms test_x3_table_forms.cpp)
+target_link_libraries(test_x3_table_forms PRIVATE zohar_x3_convert)
+target_compile_definitions(test_x3_table_forms PRIVATE ZOHAR_X3_DATA_DIR="${PROJECT_SOURCE_DIR}/out/x3")
+set_tests_properties(test_x3_table_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 # Episode III's model twins: the fixed point and the map vertex forms on made data, and the models of
 # the converted packs in out/x3 when they are there.
 zohar_test(test_x3_model_twin test_x3_model_twin.cpp)

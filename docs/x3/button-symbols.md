@@ -2,7 +2,7 @@
 
 Episode III shows the buttons of the console's controller in three ways: as pictures of its menu atlas (the key guide, the help line, the gauges, the tags of the talk windows), as symbols of its font inside texts, and as words in texts (the L3 button, the left analog stick). The setting `input.button_symbols` of the program ([running the program](../guide/running.md)) chooses between the console's set and the Xbox set, or follows the device in use. The code is `games/x3/port/x3_symbols.c`, built on the same parts as Episode II's ([button symbols of Episode II](../x2/button-symbols.md)).
 
-[← Back to the index](../README.md)
+[← Back to the index](README.md)
 
 ## What changes
 

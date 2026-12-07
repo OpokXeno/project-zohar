@@ -19,7 +19,8 @@ target_link_libraries(zohar_x2_convert PUBLIC zohar_base zohar_engine_convert PR
 # engine's readers (engine/zgc_txy.h, engine/zgc_effect_twin.h).
 add_library(zohar_x3_convert STATIC x3/convert/x3_convert.cpp x3/convert/x3_texture_windows.cpp x3/convert/x3_xc.cpp x3/convert/x3_font_twin.cpp
     x3/convert/x3_pxy.cpp x3/convert/x3_model_twin.cpp x3/convert/x3_effect_twin.cpp x3/convert/x3_sound_forms.cpp
-    x3/convert/x3_model_forms.cpp x3/convert/x3_modding.cpp)
+    x3/convert/x3_model_forms.cpp x3/convert/x3_text_forms.cpp x3/convert/x3_tables.cpp
+    x3/convert/x3_glyph_patch.cpp x3/convert/x3_movie_form.cpp x3/convert/x3_modding.cpp)
 target_include_directories(zohar_x3_convert PUBLIC x3/convert)
 target_link_libraries(zohar_x3_convert PUBLIC zohar_base zohar_engine_convert PRIVATE zohar_warnings zohar_xxhash)
 

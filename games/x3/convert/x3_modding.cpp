@@ -4,13 +4,21 @@
  *   sound   the samples of the DTPK banks and the ADX streams as WAV files (x3_sound_forms.h)
  *   models  the models of a loose model file and of the section "pxy" of a container as glTF
  *           (x3_model_forms.h)
+ *   movies  the movies as MKV files (x3_movie_form.h)
+ *   text    the texts of the scripts, the menus, the Database, the narrations, the captions and the
+ *           puzzle game as text tables (x3_text_forms.h)
+ *   tables  the records of the battle data and of the shops as data tables (x3_tables.h)
+ *   glyphs  the glyphs a text mod adds to the font (x3_glyph_patch.h)
  *
  * The pictures of a twin (<path>.edit/NN.png) are read by the renderer itself and are no form here.
- * No container is split into members yet: the Xc containers are packed, and a mod replaces one whole.
- * The game's text and data tables have no reader yet, so their hooks are null. */
+ * No container is split into members yet: the Xc containers are packed, and a mod replaces one whole. */
 #include "x3_convert.h"
+#include "x3_glyph_patch.h"
 #include "x3_model_forms.h"
+#include "x3_movie_form.h"
 #include "x3_sound_forms.h"
+#include "x3_tables.h"
+#include "x3_text_forms.h"
 
 #include "zohar/zgame.h"
 
@@ -76,13 +84,19 @@ int hook_build_twins(ZGameTwinJob *job) {
     return result;
 }
 
-/* The editable forms: sound first, then the models. */
+/* The editable forms: a movie's, else sound and then the models. */
 int hook_export_forms(ZfsSystem *files, const char *path, const void *data, size_t size,
                       void (*form)(void *user, const char *name, const void *data, size_t size), void *user,
                       char *error, size_t error_size) {
     if (!path || !form)
         return Z_ERROR_INVALID_ARGUMENT;
     std::string why;
+    const int movie = export_movie_form(files, path, data, size, form, user, why);
+    if (movie != 0) {
+        if (movie < 0)
+            copy_error(error, error_size, why);
+        return movie;
+    }
     const uint8_t *bytes = static_cast<const uint8_t *>(data);
     const int count = sound_export_forms(
         path, bytes, size,
@@ -111,6 +125,16 @@ int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size
                       char *error, size_t error_size) {
     if (!path || count < 0 || (count > 0 && !forms) || !replace)
         return Z_ERROR_INVALID_ARGUMENT;
+    /* A movie's form is played by the game itself: the import only checks that it plays. */
+    {
+        std::string why;
+        const int movie = import_movie_form(path, data, size, forms, count, why);
+        if (movie != Z_ERROR_UNSUPPORTED) {
+            if (movie != Z_OK)
+                copy_error(error, error_size, why);
+            return movie;
+        }
+    }
     /* The models first: a path whose forms hold no model file goes on to sound. */
     std::vector<zgc::FormFile> list;
     for (int i = 0; i < count; i++) {
@@ -147,7 +171,7 @@ int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size
 } // namespace x3
 
 extern "C" const ZGameModding x3_game_modding = {
-    1,
+    2,
     x3::hook_is_container,
     x3::hook_split,
     x3::hook_join,
@@ -155,9 +179,9 @@ extern "C" const ZGameModding x3_game_modding = {
     x3::hook_build_twins,
     x3::hook_export_forms,
     x3::hook_import_forms,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
+    x3::text_export,
+    x3::text_import,
+    x3::glyph_patch,
+    x3::table_export,
+    x3::table_import,
 };
