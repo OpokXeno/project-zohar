@@ -74,6 +74,11 @@ Panels for testers (group Test):
 | `x3.time_save` | Current play time, hour/minute/second inputs, and buttons to open the game's Save and Load screens |
 | `x3.battle_start` | Three enemy pickers (keys 18 to 186 with names from `batdat.bin`, enemy 2 and 3 optional), Game Over checkbox, and Start button (`x3.battle`) |
 | `x3.battle_units` | Outside a battle: formation input, Pilot checkbox, and Start button (`x3.battle_start`). During a character battle: formation number, round count, table of battle units (slot, key and name, HP, EP, alive or down), confirmed Win and Lose buttons (`x3.battle_win`, `x3.battle_lose`), and a slot/HP editor (`x3.battle_set_hp`) |
+| `x3.collision` | Live ground probe under the player (`x3_UnduCheck`, `port/x3_debug_places.c`) showing player position, probed ground height, triangle kind, floor group (keep id and triangle index), actor walk state, actor ground height and moving floor id, plus toggles for eight map collision world layers (`x3.walk_mesh`, `x3.actor_ground`, `x3.exits`, `x3.keep_off`, `x3.triggers`, `x3.camera_areas`, `x3.sound_areas`, `x3.light_areas`) |
+| `x3.look` | Live map colour, clear colour, stage fog override, stage ambient and directional lights 1 to 3, directional and point wind slots 0 to 3, buttons for the look actions below, and toggles for `x3.units`, `x3.camera`, `x3.lights` and `x3.skeletons` |
+| `x3.sound_test` | Plays sound effect numbers 1 to 279 with optional layout mode (`x3.sound_number`), music tracks (`x3.sound_music`) or ADX streams (`x3.sound_stream`), or stops all sound (`x3.sound_stop`) |
+| `x3.story_flags` | Scans loaded script images (`x3_script_flags_scan`) for constant flag references, shows the scenario number and reference counts, edits bit or save-byte (`0x1000` area, 0 to 31) flags with the scripts that name them, keeps and restores flag snapshots, and lists flags used by loaded scripts |
+| `x3.text_check` | Filterable table of every entry in the Episode III text tables (`X3_TEXT_COUNT`) with control bytes written out as `{N}` or `{xHH}` |
 
 The name lookups in `port/x3_debug_data.c` read party members (1 to 17), enemies (18 to 186), the nine inventory categories (ids 1 to 191), ethers, tech attacks, special attacks, and passive skills directly from the loaded battle data (`batdat.bin`, `x3_battleDataSectionTable`) through the same getters the menus use, stripping control codes and font markup so no game text is embedded in the program. Before `batdat.bin` loads, the name calls return empty strings.
 
@@ -108,6 +113,20 @@ Actions declared by `port/x3_debug_tester.c` (all run at the field gate):
 | `x3.save`, `x3.load` | none (`x3.load` asks for confirmation) | Saves camera slots and lowers field sound like a save terminal, then runs `x3_saveScreenRun(0)` or `x3_saveScreenRun(1)`. On a successful load, unpacks the save image and relocates the party just as Continue does (including the place 7600 to 1440 placement rule) |
 | `x3.battle` | `enemy1` 18 to 186, `enemy2` 0 or 18 to 186, `enemy3` 0 or 18 to 186, `game_over` bool (1) | Requests a battle with those enemies (`x3_battleRequestSet`) after checking that the place has a battle map and a matching formation |
 
+`port/x3_debug_tester.c` also declares nine plain-record look and sound actions that run between two frames (`ZDBG_AT_ANY_FRAME`):
+
+| Action | Parameters | What it does |
+| --- | --- | --- |
+| `x3.map_color` | `r`, `g`, `b` 0 to 255 | Sets the stage colour scale (`state->vector850`) |
+| `x3.clear_color` | `r`, `g`, `b` 0 to 255 | Sets the frame clear colour (`x3_gEnvFlags.color`) |
+| `x3.fog` | `on` bool, `near`, `far` 0 to 100,000, `min`, `max` 0 to 100, `r`, `g`, `b` 0 to 255 | Applies or clears the stage and actor fog override (distances and min/max in hundredths) |
+| `x3.light` | `kind` 0 to 3 (`ambient`, `light1` to `light3`), `r`, `g`, `b` 0 to 255, `dx`, `dy`, `dz` -1000 to 1000 | Sets ambient or directional light 1 to 3 of the stage and player actor |
+| `x3.wind` | `kind` 0 to 1 (`dir`, `point`), `index` 0 to 3, `on` bool, `speed` 0 to 10,000, `dx`, `dy`, `dz` -10,000 to 10,000, `global` bool | Configures directional or point wind in slots 0 to 3 |
+| `x3.sound_number` | `number` 1 to 279, `mode` -1 to 4 (-1 keeps) | Starts sound number N through `x3_seVoiceStartDefault` with an optional layout mode |
+| `x3.sound_music` | `name` | Starts `snd\adx\NAME.adx` on sound slot 0 |
+| `x3.sound_stream` | `path` | Starts an ADX file by game path on sound slot 1 |
+| `x3.sound_stop` | none | Stops sound effect channels and stream slots 0 and 1 |
+
 Actions declared by `port/x3_battle_tools.c`:
 
 | Action | Parameters | What it does |
@@ -119,23 +138,27 @@ Actions declared by `port/x3_battle_tools.c`:
 
 ### Developer panels and watch values
 
-Three developer panels sit in group State:
+Six developer panels cover state, graphics and sound:
 
-- `x3.flags` (`port/x3_debug_panels.c`): Shows the scenario number (`getSceneFlag`), a selector for the five flag kinds (`bit`, `byte`, `enemy`, `enemy2`, `treasure`), a number lookup with a "show its page" button, either non-zero byte values or 256-bit pages, and a 64-entry ring log of flag and scenario changes recorded by the developer detector `x3.flags.changes`.
-- `x3.units` (`port/x3_debug_panels.c`): Lists all live map units in `x3_gMapUnitTable` (up to 255 slots), showing slot (with `*` on key 0, the player), lookup key, spawn kind, model flags, position, facing turn, and owner slot index.
-- `x3.limits` (`port/x3_detectors.c`, "Limits of the original"): Shows usage bars for the deepest script operand stack (of 128 words) and script threads in use (of 32).
+- `x3.flags` (`port/x3_debug_panels.c`, group State): Shows the scenario number (`getSceneFlag`), a selector for the five flag kinds (`bit`, `byte`, `enemy`, `enemy2`, `treasure`), a number lookup with a "show its page" button, either non-zero byte values or 256-bit pages, and a 64-entry ring log of flag and scenario changes recorded by the developer detector `x3.flags.changes`.
+- `x3.units` (`port/x3_debug_panels.c`, group State): Lists all live map units in `x3_gMapUnitTable` (up to 255 slots), showing slot (with `*` on key 0, the player), lookup key, spawn kind, model flags, position, facing turn, and owner slot index.
+- `x3.actors` (`port/x3_debug_panels.c`, group State): Lists active actors in `x3_XenoActorActiveTable` with pool slot, owning map unit, position, facing, draw flags, parent link status and model name.
+- `x3.camera` (`port/x3_debug_panels.c`, group Graphics): Shows studio cameras 0 and 1 (state, active flag, position, rotation and FOV) and whether the free camera is replacing the picture.
+- `x3.audio` (`port/x3_debug_tester.c`, group Sound): Shows left and right output peak meters with a 120-sample history plot, active PCM stream queues, active voice count and layout mode, and a table of sound driver voices (slot, note, sequence or tone, ADSR envelope bar, channel/MIDI, pitch and L/R volume).
+- `x3.limits` (`port/x3_detectors.c`, group State, "Limits of the original"): Shows usage bars for the upper memory pool, active heaps, deepest script operand stack (of 128 words), script threads in use (of 32), actor pool slots, effect records and sound voices.
 
-The watch values (group State) are `x3.place`, `x3.previous_place`, `x3.entry_marker`, `x3.loop_flags`, `x3.money`, `x3.units_in_use` (of 255), and `x3.script_stack` (of 128 words).
+The watch values (group State) are `x3.place`, `x3.previous_place`, `x3.entry_marker`, `x3.loop_flags`, `x3.money`, `x3.units_in_use` (of 255), `x3.pool` (upper memory pool bytes of `X3_MEM_UPPER_SIZE`), `x3.heap5` (actor matrix heap 5 bytes), `x3.actors_in_use` (of 128), `x3.effect_records` (`SEF_EFFECT_RECORD_POOL_COUNT`), `x3.voices` (`X3_SND_VOICES`), `x3.script_threads_in_use` (of 32), and `x3.script_stack` (of 128 words).
 
 ### World layers
 
-`port/x3_debug_world.c` declares fifteen read-only layers for the base's world drawing. The view comes from the first active studio camera (0 or 1): its view matrix, screen scale, and screen offset relative to the 4096-unit drawing space centred on 2048. While the free camera draws, that camera holds the free pose so the shapes match the picture. Most layers carry pick tags so picking in the world describes the underlying unit, collision record, jump point, marker, locator, field AI slot, or battle unit.
+`port/x3_debug_world.c` declares twenty read-only layers for the base's world drawing. The view comes from the first active studio camera (0 or 1): its view matrix, screen scale, and screen offset relative to the 4096-unit drawing space centred on 2048. While the free camera draws, that camera holds the free pose so the shapes match the picture. Most layers carry pick tags so picking in the world describes the underlying unit, actor, collision record, jump point, marker, locator, field AI slot, battle unit or battle formation slot.
 
 | Layer | What it draws |
 | --- | --- |
 | `x3.units` | Live map units (`x3_gMapUnitTable`): collision circle, facing line, height line, and key/kind label, coloured by spawn kind (player green, cast red, person blue, door/box/pickup/save point yellow, locator magenta, others grey) |
 | `x3.camera` | Studio camera 0's travel position, look direction line, and FOV label |
 | `x3.walk_mesh` | Floor collision triangles (group `0x0100`), coloured by kind code (plain floor green, walls red, no floor grey, exits magenta, elevators orange, special grounds yellow, code 4 blue) |
+| `x3.actor_ground` | Floor collision groups currently bound to live non-player actors |
 | `x3.exits` | Exit floor triangles (kind codes `0x0100` to `0x01FF`) labeled with their jump number |
 | `x3.jump_points` | Active jump points (`state->jumpPoints`) as magenta spheres labeled with id, destination place, and destination entry |
 | `x3.markers` | Map marker table (`state->markerEntries`) as yellow pins and circles labeled with marker id |
@@ -147,15 +170,19 @@ The watch values (group State) are `x3.place`, `x3.previous_place`, `x3.entry_ma
 | `x3.light_areas` | Floor light area triangles (group `0x0A00`) |
 | `x3.triggers` | Locator map units (spawn kind bit `0x1000`) as vertical wall quads between their two endpoints with facing line and trigger kind label (magenta while armed, grey once cleared) |
 | `x3.enemies` | Field AI slots with behaviour section 7: territory radius circle, home facing line, slot number, and a link line to the live actor |
+| `x3.lights` | Directional light vectors (lights 1 to 3) and ambient colour currently applied to the player actor |
+| `x3.skeletons` | Joint hierarchies and bone links of every live visible root actor, distinguishing locators/joints, dynamics nodes (white) and static nodes (gold) |
+| `x3.joint_numbers` | Numeric joint indices drawn at each bone transform of live visible root actors |
 | `x3.battle_units` | Active battle units (slots 0 to 2 party green, 3 to 7 enemies red, untargetable grey) with radius circle and key/HP label. Available only during a battle |
+| `x3.battle_positions` | Party and enemy battle formation spots (`x3_partyRecordTableGet`, `x3_enemyRecordTableGet`) with cross, circle, facing arrow, unit id label and link line to the matching active battle unit. Available only during a battle |
 
-Two developer actions in `port/x3_debug_world.c` run between two frames for command-line checks: `x3.world_measure` writes the submitted, drawn, and label counts of every `x3.*` world layer (including disabled layers) to channel `x3.world`, and `x3.unit_pixel` (`slot` 0 to 254) projects a live map unit's feet and top point into game picture pixels and logs them.
+Three actions in `port/x3_debug_world.c` run between two frames: `x3.world_label_range` (`metres` 0 to 1000, default 30, also exposed in the World drawing panel) limits 3D world labels to that distance from the player or camera (0 shows all labels), `x3.world_measure` writes the submitted, drawn, and label counts of every `x3.*` world layer (including disabled layers) to channel `x3.world`, and `x3.unit_pixel` (`slot` 0 to 254) projects a live map unit's feet and top point into game picture pixels and logs them.
 
 ### The free camera
 
 `port/x3_freecam.c` replaces studio camera 0 during drawing without altering the game's own camera logic. `x3_freecam_apply`, called right after `x3_xglCameraMove` in `x3_cameraSyncMove` (`src/main/game_camera.c`), saves the game's travel pose (position, XYZ angles in radians, and FOV). While the free camera is active and not attached, it writes the controller's pose into the travel record and calls `x3_xglCameraMove` again while saving and restoring `x3_xglMatrixStack`, so the entire draw pass uses the free pose. `x3_freecam_restore`, called at the start of `x3_cameraUpdateFrame` (`src/main/game_camera.c`), `src/main/battleMode.c`, and `src/ov04/minigame_main.c`, puts the game's pose back before the next frame reads it.
 
-"Go to the player" targets the player unit's feet in the field (map unit key 0) or the first living party unit's feet in a character battle. `x3_freecam_draw_switches` returns the controller's draw switches while the free pose is active ([field](field.md)).
+"Go to the player" targets the player unit's feet in the field (map unit key 0) or the first living party unit's feet in a character battle. While the free pose is active, `x3_freecam_draw_switches` and `x3_freecam_draws_all` apply the controller's draw switches: `ZDBG_FREECAM_NO_FOG` disables model fog, `ZDBG_FREECAM_NO_FILTERS` skips glow work passes and echo blur or glow, and `ZDBG_FREECAM_NO_CULLING` bypasses view culling ([field](field.md)).
 
 ### Picking
 
@@ -192,7 +219,7 @@ The program option `--debug-break` sets a breakpoint at start. The developer act
 
 Detectors are read-only checks that report problems through the base's problems hub for manual testing and automated runs ([problems, detectors, stand-ins and the run report](../base/problems-and-reports.md)). None changes the game, and each can be toggled by id or all at once through the developer action `x3.detectors name=ID|all on=0|1`. Thresholds are in logic frames, 30 to a second.
 
-Ten tester detectors are registered by `x3_detectors_register` (`port/x3_detectors.c`), in addition to the developer detector `x3.flags.changes` (`port/x3_debug_panels.c`) that feeds the Flags panel:
+Fourteen tester detectors are registered by `x3_detectors_register` (`port/x3_detectors.c`), in addition to the developer detector `x3.flags.changes` (`port/x3_debug_panels.c`) that feeds the Flags panel:
 
 | Detector | What it reports |
 | --- | --- |
@@ -205,11 +232,13 @@ Ten tester detectors are registered by `x3_detectors_register` (`port/x3_detecto
 | `x3.save.read` | A saved game could not be read back from the save store |
 | `x3.script.wait` | A thread waited for a minute of game time in a non-`talk` native call |
 | `x3.scene.stall` | No script native was called for a minute of game time while a script held the place and no `talk` native waited for the player |
-| `x3.limits` | The deepest script operand stack reached 90 percent of 128 words (`x3.heap.close`) or all 32 script threads were in use (`x3.pool.full`) |
+| `x3.scene.load` | The file layer read continuously for 20 seconds |
+| `x3.battle.stall` | An enemy turn lasted a minute without a turn beginning or ending |
+| `x3.limits` | A heap, pool, script stack, script thread table, actor pool, effect record table or voice bank reached 90 percent or full capacity |
+| `x3.values` | An actor or camera position or matrix row became non-finite (`x3.nan`) or moved past 1,000,000 units (`x3.runaway`) |
+| `x3.sound.voices` | Every voice of the sound bank sounded continuously for a second |
 
-The first seven are fed by hooks called directly from the game where the fault happens (`port/x3_detector_hooks.c`). Their per-turn checks arm each hook for the next four frames while the detector is enabled (all seven start armed before the first turn). The last three run once per turn using `X3DetectGameView` from `port/x3_debug_panels.c`.
-
-`port/x3_detectors.c` also holds six step functions ready to be wired to per-turn checks (`x3_detect_load_step`, `x3_detect_battle_step`, `x3_detect_values`, `x3_detect_fall_step`, `x3_detect_softlock_step`, and `x3_detect_voices_step`), alongside `x3_detect_battle_turn` in `port/x3_detector_hooks.c`, covering 20-second file loads (`x3.scene.load`), 60-second enemy turns (`x3.battle.stall`), non-finite or runaway actor/camera coordinates past 1,000,000 units (`x3.nan`, `x3.runaway`), 3-second falls past 2000 units in control (`x3.fell`), 30-second soft locks after 10 direction and button presses (`x3.softlock`), and 1-second full-voice saturation (`x3.sound.voices`).
+The first seven are fed by hooks called directly from the game where the fault happens (`port/x3_detector_hooks.c`). Their per-turn checks arm each hook for the next four frames while the detector is enabled (all seven start armed before the first turn). The remaining seven run once per turn using `X3DetectGameView` from `port/x3_debug_panels.c`. `port/x3_detectors.c` also holds `x3_detect_fall_step` and `x3_detect_softlock_step` ready to be wired for 3-second falls past 2000 units (`x3.fell`) and 30-second soft locks (`x3.softlock`).
 
 ### Endless loops of the original
 

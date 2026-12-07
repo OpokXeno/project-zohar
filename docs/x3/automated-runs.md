@@ -16,7 +16,7 @@ Game arguments are given to the program as `--game-arg KEY=VALUE`, as many times
 | `debug=1` or `debug=0` | Switches the original's debug text and field debug pad chords on or off for this run |
 | `test=NAME` or `test=INDEX` | Runs a developers' test program once, after the logos in place of the first title screen |
 | `sound=SPEC` | Plays one sound or bank in isolation for a step run with `--audio-out`, in place of the logos and the title |
-| `battle=N[,KEY=VALUE...]` | Starts a battle with enemy formation N (1 to 400) the first time the field gives the player control. The keys are `pilot=1` (a pilot plays the party through the pad), `turns=N`, `invincible=party\|enemy\|both\|off`, `ichigeki=1` (the party's hits take all hit points), `defeat=1` (an enemy hit on a party member takes all its hit points, so the party loses), `stock=1` (Boost stock stays full), and `quit=1`. Each key is also an argument of its own |
+| `battle=N[,KEY=VALUE...]` | Starts a battle with enemy formation N (1 to 400) the first time the field gives the player control. The keys are `pilot=1` (a pilot plays the party through the pad), `turns=N`, `party=A+B+C` (character ids 1 to 10 or E.S. unit ids 13 to 16, 0 for an empty slot), `level=N` (1 to 99), `invincible=party\|enemy\|both\|off`, `ichigeki=1` (the party's hits take all hit points), `defeat=1` (an enemy hit on a party member takes all its hit points, so the party loses), `stock=1` (Boost stock stays full), `learn=1` (unlocks skill board nodes, level-up skills and consumable items), and `quit=1`. Each key is also an argument of its own |
 | `effect=LIST[,wait=N,slot=N,gap=N,from=party\|enemy,quit=1]` | In a character battle, plays effects one after another through the game's own effect calls, with one log line each on channel `x3.effect_probe` |
 | `end=1[,stall=N,settle=N]` | With `--report`: ends the program when the place's event ends |
 
@@ -36,13 +36,16 @@ The battle keys control how the battle plays and ends:
 
 - `pilot=1` enables the battle pilot (`games/x3/port/x3_battle_pilot.c`), which drives port 0's pad during character battles and their result screen. On a living, non-broken party unit's turn, it waits 20 frames, chooses Items if any living party member is below 35 percent HP (up to 3 item uses per battle), and otherwise chooses Attack. If a menu step stalls past 120 frames it backs out and falls back to Attack or Defend, and if a single unit's input lasts past 900 frames it backs out to Defend. Outside a party unit's command input and on the result screen, it taps Circle every 12 frames.
 - `turns=N` ends the program when turn N + 1 starts (counting party and enemy turns together).
+- `party=A+B+C` sets up to three battle party members before the encounter begins, using character ids 1 to 10 or E.S. unit ids 13 to 16 (`0` leaves a slot empty, and mixing character and E.S. ids is refused). Choosing E.S. units activates roster 1, sets the player's E.S. model flag (`0x100`) and sets bit 0 of `x3_gBattleRequest.battleFlags` so the game starts an E.S. battle.
+- `level=N` raises every member of the active roster to level N (1 to 99) through `x3_battle_tools_raise_member`, applying level-up learning (`x3_groupEntryApply`) and refilling HP and EP.
 - `invincible=party|enemy|both|off` (also accepting `none` or `0`) keeps hit points from falling on the chosen side.
 - `ichigeki=1` makes any damaging hit from a party unit drop the target enemy to 0 HP.
 - `defeat=1` makes any damaging hit from an enemy drop the target party unit to 0 HP.
 - `stock=1` refills the party Boost gauge (`x3_boostGaugeAt(0)`) to its maximum every battle frame.
+- `learn=1` unlocks all skill board rows (`SKILL_BOARD_UNLOCK_ALL`), applies level-up learning through level 99 for every character, learns every visible skill board node, sets every consumable item count to 99, and refills HP and EP across all party units.
 - `quit=1` ends the program when the battle finishes and the field regains control, or when a defeat returns the session to the title screen.
 
-The battle tools and battle report hook character battles only. E.S. battles (`roboBattleMainLoop`) run their own loop, receive no battle section in the report, and are not driven by the pilot. Episode II's `party=`, `level=` and `learn=` keys have no counterpart in Episode III.
+The battle pilot, switches and battle report hook character battles only. E.S. battles (`roboBattleMainLoop`) can be started with `party=` E.S. ids (13 to 16), but run their own loop, receive no battle section in the report, and are not driven by the pilot.
 
 ### Playing battle effects
 
@@ -64,10 +67,11 @@ The probe waits until `wait` battle frames have elapsed and a party unit has com
 
 | Form | What it plays |
 | --- | --- |
-| `sound=number,N[,MODE]` | Starts sound number N (1 to 279) from the master bank (`snd\dat\Master.dap`) through `x3_seVoiceStartDefault`, optionally selecting layout mode `MODE` (0 to 4) first |
+| `sound=number,N[,MODE[,REPEAT]][,repeat=N][,reverb=N]` | Starts sound number N (1 to 279) from the master bank (`snd\dat\Master.dap`) through `x3_seVoiceStartDefault`, optionally selecting layout mode `MODE` (0 to 4), setting the reverb effect return with `reverb=N` (`x3_soundEffectReturnSet`), and re-triggering the sound every `N` frames with `repeat=N` (or the fourth positional field `REPEAT`) |
 | `sound=bank,PATH[,SLOT[,FRAMES]]` | Reads bank file `PATH` and installs it at slot `SLOT` (0 to 47, 16 by default) through `x3_seBankInstall`, then plays every assigned sound number belonging to the filled slots in turn for `FRAMES` frames each (45 by default, followed by a reset and 8 settle frames), logging active voices and peak amplitude for each |
 | `sound=music,NAME` | Starts `snd\adx\NAME.adx` on sound slot 0 through `x3_soundSlotStartNumbered` |
 | `sound=stream,PATH` | Starts the ADX file at game path `PATH` on sound slot 1 through `x3_soundSlotStartFile` |
+| `sound=movie,NAME` | Plays movie `NAME` (appending `.sfd` when no extension is given) through `MoviePlayerRecord` (`x3_moviePlayerStartFile`, `x3_moviePlayerUpdate`) at 60 Hz (`x3_gVsyncsPerFrame = 1`) and logs total frames when it ends |
 
 ### Test programs
 
