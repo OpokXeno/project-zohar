@@ -6,6 +6,12 @@
 #include "ov04/main_calls.h"
 #include "ov04/edge_buffer.h"
 #include "ov04/get.h"
+#include "main/xgl_thread.h"
+#include "zohar/zstep.h"
+
+/* PORT: previous logic-frame current light set for smooth interpolation at 120+ fps. */
+static HakoxLightSet sLightPrev;
+static uint64_t sLightLogic = ~(uint64_t)0;
 
 /* The three light sets (edgeBuffers): the current one, its target and the characters' light set (the third also
  * receives the background light presets). */
@@ -46,6 +52,7 @@ void x3_lightSetApproachTarget(void) {
     s32 i;
 
     currentLights = &x3_gScreenModeControlStorage.lightSets[EDGE_BUFFER_CURRENT];
+    sLightPrev = *currentLights;
     targetLights = currentLights + 1;
     for (i = 0; i < EDGE_LIGHT_VECTOR_COUNT; i++) {
         currentLights->lightVectors[i][0] =
@@ -65,6 +72,34 @@ void x3_lightSetApproachTarget(void) {
         currentLights->light.colors[i][3] =
             x3_floatApproach(currentLights->light.colors[i][3], targetLights->light.colors[i][3], 4.0f);
     }
+    sLightLogic = x3_xglStepLogicFrame();
+}
+
+/* PORT: returns the board light set interpolated at r (0..1) within the current logic frame. */
+void x3_lightSetShown(XglLightSet *out, f32 r) {
+    const HakoxLightSet *cur = &x3_gScreenModeControlStorage.lightSets[EDGE_BUFFER_CURRENT];
+    HakoxLightSet blended;
+    s32 i;
+    s32 c;
+
+    if (!zstep_active() || r >= 1.0f || sLightLogic != x3_xglStepLogicFrame()) {
+        *out = cur->light;
+        return;
+    }
+    blended = *cur;
+    for (i = 0; i < EDGE_LIGHT_VECTOR_COUNT; i++) {
+        for (c = 0; c < 3; c++) {
+            blended.lightVectors[i][c] =
+                sLightPrev.lightVectors[i][c] + (cur->lightVectors[i][c] - sLightPrev.lightVectors[i][c]) * r;
+        }
+    }
+    for (i = 0; i < EDGE_LIGHT_COLOR_COUNT; i++) {
+        for (c = 0; c < 4; c++) {
+            blended.light.colors[i][c] =
+                sLightPrev.light.colors[i][c] + (cur->light.colors[i][c] - sLightPrev.light.colors[i][c]) * r;
+        }
+    }
+    *out = blended.light;
 }
 
 /* Normalizes (x, y, z) and stores it as direction index of the target light set (edgeBuffers[1]), with w = 1. */

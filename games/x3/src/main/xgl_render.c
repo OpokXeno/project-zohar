@@ -42,6 +42,7 @@ void x3_xglFontUpdateState(void);
 void x3_pxyResetAndDisablePending(void);
 void x3_soundApplySettings(void);
 void x3_xglPadRead(void);
+void x3_xglPadPollBetween(void);
 void x3_moviePlayerInit(void);
 void x3_xglStudioReset(void);
 void x3_xglStudioMainCameraInit(void);
@@ -587,6 +588,7 @@ void x3_narrEvDrawHud(XglPacket *packet);
 void x3_sceneDrawLayers(XglPacket *packet);
 void x3_sceneDispatchFrame(XglPacket *packet);
 void x3_sceneShatterTransitionUpdate(XglPacket *packet);
+void x3_placedRecordsDrawCallback(XglPacket *packet);
 
 /* The slots that draw again in a draw run: the effects' glow, 2D and 3D passes (slots 1, 4, 8 and 16, seft.c),
  * the model library's entry group five (slot 13), the screen effects and filters (gifState, filter, shatter,
@@ -603,7 +605,7 @@ static int renderHookDrawsAgain(int index, XglRenderFadeCallback function) {
            function == x3_gifStateDrawEchoBlur || function == x3_gifStateModeDraw || function == x3_slotSendFrame ||
            function == x3_slotSetFixedValue || function == x3_sceneShatterTransitionUpdate ||
            function == x3_gifFadeFrameCallback || function == x3_sceneDrawLayers ||
-           function == x3_sceneDispatchFrame;
+           function == x3_sceneDispatchFrame || function == x3_placedRecordsDrawCallback;
 }
 
 static void xglRenderFinalPacketAgain(void) {
@@ -744,18 +746,25 @@ static int xglRenderGlobalFadeShown(void) {
         return x3_xglRenderGlobalFadeValue;
     }
     {
-        const unsigned int from = ((unsigned int)renderFadeKept[0].color >> 24) & 0xff;
-        const unsigned int to = ((unsigned int)renderFadeKept[1].color >> 24) & 0xff;
+        const unsigned int oldAlpha = ((unsigned int)renderFadeKept[0].color >> 24) & 0xff;
+        const unsigned int newAlpha = ((unsigned int)renderFadeKept[1].color >> 24) & 0xff;
 
-        if ((from == 0 && to >= 0x80) || (from >= 0x80 && to == 0)) {
+        if ((oldAlpha == 0 && newAlpha >= 0x80) || (oldAlpha >= 0x80 && newAlpha == 0)) {
             return x3_xglRenderGlobalFadeValue;
         }
-    }
-    for (shift = 0; shift < 32; shift += 8) {
-        const int from = (int)(((unsigned int)renderFadeKept[0].color >> shift) & 0xff);
-        const int to = (int)(((unsigned int)renderFadeKept[1].color >> shift) & 0xff);
+        for (shift = 0; shift < 32; shift += 8) {
+            int from = (int)(((unsigned int)renderFadeKept[0].color >> shift) & 0xff);
+            int to = (int)(((unsigned int)renderFadeKept[1].color >> shift) & 0xff);
 
-        shown |= (x3_StepShownBetween(from, to, x3_StepShown) & 0xff) << shift;
+            if (shift < 24) {
+                if (oldAlpha == 0) {
+                    from = to;
+                } else if (newAlpha == 0) {
+                    to = from;
+                }
+            }
+            shown |= (x3_StepShownBetween(from, to, x3_StepShown) & 0xff) << shift;
+        }
     }
     return shown;
 }
@@ -928,6 +937,8 @@ void x3_xglRenderFrame(void) {
         x3_xglPadRead();
         /* PORT: the battle pilot of unattended runs (pilot=1) writes its buttons over the pads just read. */
         x3_battle_pilot_pad();
+    } else {
+        x3_xglPadPollBetween();
     }
 }
 

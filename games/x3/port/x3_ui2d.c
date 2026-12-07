@@ -61,7 +61,7 @@ void x3_ui2d_depth_write(int on) {
 void x3_ui2d_scissor(int x0, int y0, int x1, int y1) {
     ui_init();
     ui.state.scissor_enable = 0;
-    if (x0 <= 0 && y0 <= 0 && x1 >= ZR_GAME_WIDTH - 1 && y1 >= ZR_GAME_HEIGHT - 1) {
+    if (x0 <= 0 && y0 <= 0 && x1 >= ZR_GAME_WIDTH - 1 + x3_frame_span_widening() && y1 >= ZR_GAME_HEIGHT - 1) {
         return;
     }
     x3_draw_scissor(&ui.state, x0, x1, y0, y1);

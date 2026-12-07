@@ -119,6 +119,13 @@ static int padRead(int port, int slot, unsigned char *packet) {
 
 /* PORT: 1 while x3_xglPadReadNow reads: the motors keep what the logic frame's read gave them. */
 static int padReadingNow;
+/* PORT: newly pressed edges seen on rendered frames between logic ticks so brief taps are not dropped. */
+static unsigned short sPressedBetween[2];
+static unsigned short sDirectionPressedBetween[2];
+static unsigned short sGroupPressedBetween[2];
+static unsigned short sLastPolledButtons[2];
+static unsigned short sLastPolledDirections[2];
+static unsigned short sLastPolledGroup[2];
 
 /* With the alignment set at setup, byte 0 switches the small motor and byte 1 is the large motor's strength. */
 static void padSetActDirect(int port, int slot, unsigned char *actuator) {
@@ -162,6 +169,12 @@ void x3_xglPadInitial(void) {
         x3_PadData[0].axisDeadZone[deadZoneIndex] = 32;
         x3_PadData[1].axisDeadZone[deadZoneIndex] = 32;
     }
+    memset(sPressedBetween, 0, sizeof(sPressedBetween));
+    memset(sDirectionPressedBetween, 0, sizeof(sDirectionPressedBetween));
+    memset(sGroupPressedBetween, 0, sizeof(sGroupPressedBetween));
+    memset(sLastPolledButtons, 0, sizeof(sLastPolledButtons));
+    memset(sLastPolledDirections, 0, sizeof(sLastPolledDirections));
+    memset(sLastPolledGroup, 0, sizeof(sLastPolledGroup));
 }
 
 /* Sets the auto-repeat of one port (both ports for -1): mask, interval (capped at 127) and delay (capped at 128), with
@@ -571,6 +584,102 @@ void x3_xglPadRead(void) {
                 pad->repeatCounter = -pad->repeatDelay;
             }
         }
+        if (!padReadingNow) {
+            if (sPressedBetween[port] != 0) {
+                pad->pressed |= sPressedBetween[port];
+                pad->repeated |= sPressedBetween[port];
+                sPressedBetween[port] = 0;
+            }
+            if (sDirectionPressedBetween[port] != 0) {
+                pad->directionPressed |= sDirectionPressedBetween[port];
+                pad->directionRepeated |= sDirectionPressedBetween[port];
+                sDirectionPressedBetween[port] = 0;
+            }
+            if (sGroupPressedBetween[port] != 0) {
+                pad->groupPressed |= sGroupPressedBetween[port];
+                pad->groupRepeated |= sGroupPressedBetween[port];
+                sGroupPressedBetween[port] = 0;
+            }
+            sLastPolledButtons[port] = pad->held;
+            sLastPolledDirections[port] = pad->directionHeld;
+            sLastPolledGroup[port] = pad->groupHeld;
+        }
+    }
+}
+
+/* PORT: polls raw pad state on rendered frames between logic ticks without mutating PadData or rumble,
+ * latching newly pressed edges so brief taps between 30 Hz logic ticks are not dropped. Skipped during
+ * recording and replay so deterministic runs depend only on logic-tick latches. */
+void x3_xglPadPollBetween(void) {
+    int port;
+
+    if (zi_replay_active() || zi_record_active()) {
+        return;
+    }
+    for (port = 0; port < PAD_PORT_COUNT; ++port) {
+        const PadRecord *pad = &x3_PadData[port];
+        unsigned char packet[32];
+        unsigned char button_bits;
+        unsigned char mapped;
+        signed char pos[4];
+        int buttons;
+        int directions;
+        unsigned short stick;
+        int button_index;
+
+        if (pad->setupState != PAD_SETUP_READY || padGetState(port, 0) != PAD_STATE_STABLE) {
+            sLastPolledButtons[port] = 0;
+            sLastPolledDirections[port] = 0;
+            sLastPolledGroup[port] = 0;
+            continue;
+        }
+        padRead(port, 0, packet);
+        pos[0] = (signed char)(packet[4] + PAD_ANALOG_CENTER);
+        pos[1] = (signed char)(packet[5] + PAD_ANALOG_CENTER);
+        pos[2] = (signed char)(packet[6] + PAD_ANALOG_CENTER);
+        pos[3] = (signed char)(packet[7] + PAD_ANALOG_CENTER);
+        buttons = ~(packet[3] + (packet[2] << 8)) & 0xffff;
+        stick = (pos[2] < -pad->horizontalDeadZone) ? PAD_LEFT : 0;
+        if (pos[2] > pad->horizontalDeadZone) {
+            stick |= PAD_RIGHT;
+        }
+        if (pos[3] < -pad->verticalDeadZone) {
+            stick |= PAD_UP;
+        }
+        if (pos[3] > pad->verticalDeadZone) {
+            stick |= PAD_DOWN;
+        }
+        if (pos[0] < -pad->horizontalDeadZone) {
+            stick |= 0x80;
+        }
+        if (pad->horizontalDeadZone < pos[0]) {
+            stick |= 0x20;
+        }
+        if (pos[1] < -pad->verticalDeadZone) {
+            stick |= 0x10;
+        }
+        if (pad->verticalDeadZone < pos[1]) {
+            stick |= 0x40;
+        }
+        directions = buttons | (stick & 0xf000);
+        button_bits = (unsigned char)(buttons & 0xff);
+        buttons &= 0xff00;
+        directions &= 0xff00;
+        mapped = 0;
+        for (button_index = 0; button_index < (int)sizeof(pad->buttonMap); ++button_index) {
+            if (button_bits & 1) {
+                mapped |= pad->buttonMap[button_index];
+            }
+            button_bits >>= 1;
+        }
+        buttons |= mapped;
+        directions |= mapped;
+        sPressedBetween[port] |= (unsigned short)(buttons & ~sLastPolledButtons[port]);
+        sDirectionPressedBetween[port] |= (unsigned short)(directions & ~sLastPolledDirections[port]);
+        sGroupPressedBetween[port] |= (unsigned short)(stick & ~sLastPolledGroup[port]);
+        sLastPolledButtons[port] = (unsigned short)buttons;
+        sLastPolledDirections[port] = (unsigned short)directions;
+        sLastPolledGroup[port] = stick;
     }
 }
 

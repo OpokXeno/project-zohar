@@ -28,6 +28,7 @@ typedef unsigned short u16;
 #include "main/fontQueue.h"
 #include "main/fontSprite.h"
 #include "main/xglFontQueue.h"
+#include "main/xgl_thread.h"
 
 /* The battle message window state block at gBattleMessageBytes. */
 typedef struct BattleMessage {
@@ -372,7 +373,9 @@ void x3_battleMessageDraw(void) {
     openState = message->flags[0];
     textString = &message->textString;
     if (openState != 0) {
-        x3_battleMessageStep();
+        if (!x3_StepDrawRun) {
+            x3_battleMessageStep();
+        }
         x3_listFrameDraw(&message->frame);
         x3_njStringSetLineText(textString, (const char *)message->stringBuffer);
         x3_njStringDraw(textString);
@@ -1004,13 +1007,15 @@ void x3_analysisPanelDraw(s8 compact) {
             }
         }
 
-        x3_gAnalysisPanelBlock->pageTimer++;
-        if (x3_gAnalysisPanelBlock->pageTimer >= 31) {
-            x3_gAnalysisPanelBlock->page++;
-            if (x3_gAnalysisPanelBlock->page > pageCount - 1) {
-                x3_gAnalysisPanelBlock->page = 0;
+        if (!x3_StepDrawRun) {
+            x3_gAnalysisPanelBlock->pageTimer++;
+            if (x3_gAnalysisPanelBlock->pageTimer >= 31) {
+                x3_gAnalysisPanelBlock->page++;
+                if (x3_gAnalysisPanelBlock->page > pageCount - 1) {
+                    x3_gAnalysisPanelBlock->page = 0;
+                }
+                x3_gAnalysisPanelBlock->pageTimer = 0;
             }
-            x3_gAnalysisPanelBlock->pageTimer = 0;
         }
     }
 

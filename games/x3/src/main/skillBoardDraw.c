@@ -482,15 +482,52 @@ void x3_skillBoardAnchorUpdate(CameraActor *record) {
     x3_skillBoardSpringStep(&camera->travel.rotation, previousRotation, offset, scale);
 }
 
+/* PORT: previous and current logic-frame camera 1 spring pose for smooth interpolation at 120+ fps. */
+static Vector4 sSkillCamPrevPos;
+static Vector4 sSkillCamPrevRot;
+static Vector4 sSkillCamCurPos;
+static Vector4 sSkillCamCurRot;
+static uint64_t sSkillCamLogic = ~(uint64_t)0;
+
 /* Draws the skill board of the main menu: both passes (cells into the offscreen page, then the lines and quads),
  * keeping the alpha scale saved around the cell renders. */
 void x3_skillBoardDrawPasses(CameraActor *board) {
     s32 savedAlphaScale;
+    XglCamera *camera;
+    XglCamera savedCamera;
+    int restoredCamera = 0;
 
     savedAlphaScale = x3_xglFontGetAlphaScale();
-    /* PORT: a draw run between two logic frames (x3_StepDrawRun) keeps the skill board camera spring. */
+    camera = x3_xglStudioGetCamera2(1);
+    /* PORT: advance the skill board camera spring once per logic frame and interpolate camera 1 smoothly across
+     * rendered sub-frames without mutating studioMovedPose or the logical camera state. */
     if (!x3_StepDrawRun) {
+        if (zstep_active() && camera != 0) {
+            sSkillCamPrevPos = camera->travel.position;
+            sSkillCamPrevRot = camera->travel.rotation;
+        }
         x3_skillBoardAnchorUpdate(board);
+        if (zstep_active() && camera != 0) {
+            sSkillCamCurPos = camera->travel.position;
+            sSkillCamCurRot = camera->travel.rotation;
+            sSkillCamLogic = x3_xglStepPictureLogicFrame();
+        }
+    }
+    if (zstep_active() && camera != 0 && sSkillCamLogic == x3_xglStepPictureLogicFrame()) {
+        const float r = x3_StepShown >= 1.0f ? 1.0f : x3_StepShown;
+        XglCamera tempCam;
+
+        savedCamera = *camera;
+        tempCam = savedCamera;
+        tempCam.travel.position.x = sSkillCamPrevPos.x + (sSkillCamCurPos.x - sSkillCamPrevPos.x) * r;
+        tempCam.travel.position.y = sSkillCamPrevPos.y + (sSkillCamCurPos.y - sSkillCamPrevPos.y) * r;
+        tempCam.travel.position.z = sSkillCamPrevPos.z + (sSkillCamCurPos.z - sSkillCamPrevPos.z) * r;
+        tempCam.travel.rotation.x = sSkillCamPrevRot.x + (sSkillCamCurRot.x - sSkillCamPrevRot.x) * r;
+        tempCam.travel.rotation.y = sSkillCamPrevRot.y + (sSkillCamCurRot.y - sSkillCamPrevRot.y) * r;
+        tempCam.travel.rotation.z = sSkillCamPrevRot.z + (sSkillCamCurRot.z - sSkillCamPrevRot.z) * r;
+        x3_xglCameraMove(&tempCam);
+        *camera = tempCam;
+        restoredCamera = 1;
     }
     x3_skillBoardCellsRender(board, 0);
     x3_xglFontSetAlphaScale(savedAlphaScale);
@@ -498,5 +535,8 @@ void x3_skillBoardDrawPasses(CameraActor *board) {
     x3_skillBoardCellsRender(board, 1);
     x3_xglFontSetAlphaScale(savedAlphaScale);
     x3_skillBoardGridDraw(board, 1);
+    if (restoredCamera) {
+        *camera = savedCamera;
+    }
     x3_fontQueueSpriteBlack();
 }

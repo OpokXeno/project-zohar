@@ -187,7 +187,7 @@ void x3_mapUnitPartsStepKeep(unsigned long long logic) {
         const float move = follows ? mapPartMatrixDistance(mapParts.before[i], mapParts.now[i]) : 0.0f;
 
         mapParts.paired[i] = (unsigned char)(follows && move <= 2.0f * mapParts.move[i] + MAP_PART_STEP_PLACE);
-        mapParts.move[i] = move;
+        mapParts.move[i] = mapParts.paired[i] ? move : 0.0f;
     }
 }
 

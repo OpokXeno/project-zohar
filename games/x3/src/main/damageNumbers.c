@@ -15,10 +15,37 @@
 #include "main/fontQueue.h"
 #include "main/keyGuide.h"
 #include "main/battleHudWidgets.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
+#include "zohar/zstep.h"
 
 #define gDamageNumbers x3_gDamageNumbers
 
 DamageNumberTable x3_gDamageNumbers;
+
+/* PORT: per-slot logic-frame snapshot so damage numbers re-project with the interpolated camera
+ * and smoothly interpolate rising Y, scale (animFrame), alpha and word marks at 120+ fps. */
+typedef struct DamageNumberStepSnap {
+    s32 valid;
+    s32 drawFrame;
+    f32 prevRise;
+    f32 curRise;
+    f32 prevLevel;
+    f32 curLevel;
+    s32 prevAnimFrame;
+    s32 curAnimFrame;
+    f32 prevMarkFrames[3];
+    f32 curMarkFrames[3];
+    f32 prevMarkLevel[3];
+    f32 curMarkLevel[3];
+} DamageNumberStepSnap;
+
+static DamageNumberStepSnap sDamageStep[5][32];
+static uint64_t sDamageStepLogic = ~(uint64_t)0;
+
+static s32 damageRound(f32 value) {
+    return value < 0.0f ? -(s32)(0.5f - value) : (s32)(value + 0.5f);
+}
 
 /* Clears the 0x110-byte damage number slot at planeSlot. */
 void x3_blockClear110(void *planeSlot) {
@@ -37,6 +64,8 @@ void x3_damageNumbersReset(void) {
             gDamageNumbers.groups[groupNumber][slotNumber].actor = 0;
         }
     }
+    memset(sDamageStep, 0, sizeof(sDamageStep));
+    sDamageStepLogic = ~(uint64_t)0;
 }
 
 /* Group world position (4 floats) of each group, read by damageNumberGroupPositionGet. They and the group actors are
@@ -153,6 +182,7 @@ void x3_damageNumberSubmit(struct XenoActor *actor, s32 amount, s8 style, s32 ma
             if (planeSlot->markMask & 1) {
                 planeSlot->markLevel[2] = 128.0f;
             }
+            memset(&sDamageStep[planeGroup][slotNumber], 0, sizeof(sDamageStep[planeGroup][slotNumber]));
             return;
         }
     }
@@ -212,72 +242,99 @@ void x3_damageNumbersStep(s32 drawFrame) {
     } cursor;
     XglCamera *camera;
 
+    if (x3_StepDrawRun) {
+        return;
+    }
     for (planeGroup = 0; planeGroup < 5; planeGroup++) {
         for (slotNumber = 0; slotNumber < 32; slotNumber++) {
-            if (gDamageNumbers.groups[planeGroup][slotNumber].actor == 0) {
-                gDamageNumbers.groups[planeGroup][slotNumber].liveState = 0;
+            DamageNumberSlot *slot = &gDamageNumbers.groups[planeGroup][slotNumber];
+            DamageNumberStepSnap *snap = &sDamageStep[planeGroup][slotNumber];
+
+            if (slot->actor == 0) {
+                slot->liveState = 0;
             }
-            if (gDamageNumbers.groups[planeGroup][slotNumber].liveState != 0) {
-                gDamageNumbers.groups[planeGroup][slotNumber].lifeFrames -= 1;
+            if (slot->liveState != 0) {
+                const f32 prevRise = (f32)(30 - slot->lifeFrames);
+                const f32 prevLevel = slot->level;
+                const s32 prevAnimFrame = slot->animFrame;
+                f32 prevMarkFrames[3];
+                f32 prevMarkLevel[3];
+
+                for (markIndex = 0; markIndex < 3; markIndex++) {
+                    prevMarkFrames[markIndex] = (f32)slot->markFrames[markIndex];
+                    prevMarkLevel[markIndex] = slot->markLevel[markIndex];
+                }
+                slot->lifeFrames -= 1;
                 firstActiveMark = 3;
                 for (markIndex = 2; markIndex >= 0; markIndex--) {
-                    if (gDamageNumbers.groups[planeGroup][slotNumber].markLevel[markIndex] > 0.0f) {
+                    if (slot->markLevel[markIndex] > 0.0f) {
                         firstActiveMark = markIndex;
                     }
                 }
-                if (firstActiveMark == 2 && gDamageNumbers.groups[planeGroup][slotNumber].lifeFrames <= 0) {
-                    x3_blockClear110(&gDamageNumbers.groups[planeGroup][slotNumber]);
+                if (firstActiveMark == 2 && slot->lifeFrames <= 0) {
+                    x3_blockClear110(slot);
+                    memset(snap, 0, sizeof(*snap));
                     continue;
                 }
-                if (gDamageNumbers.groups[planeGroup][slotNumber].lifeFrames >= 21) {
-                    gDamageNumbers.groups[planeGroup][slotNumber].animFrame -= 1;
+                if (slot->lifeFrames >= 21) {
+                    slot->animFrame -= 1;
                 } else {
-                    gDamageNumbers.groups[planeGroup][slotNumber].animFrame = 24;
+                    slot->animFrame = 24;
                 }
-                if (gDamageNumbers.groups[planeGroup][slotNumber].lifeFrames < 20) {
-                    gDamageNumbers.groups[planeGroup][slotNumber].level =
-                        gDamageNumbers.groups[planeGroup][slotNumber].lifeFrames * 6.0f;
+                if (slot->lifeFrames < 20) {
+                    slot->level = slot->lifeFrames * 6.0f;
                 }
-                if (gDamageNumbers.groups[planeGroup][slotNumber].level >= 128.0f) {
-                    gDamageNumbers.groups[planeGroup][slotNumber].level = 128.0f;
+                if (slot->level >= 128.0f) {
+                    slot->level = 128.0f;
                 }
-                if (gDamageNumbers.groups[planeGroup][slotNumber].level < 0.0f) {
-                    gDamageNumbers.groups[planeGroup][slotNumber].level = 0.0f;
+                if (slot->level < 0.0f) {
+                    slot->level = 0.0f;
                 }
-                x3_njPlaneSetLevel(&gDamageNumbers.groups[planeGroup][slotNumber].plane,
-                                gDamageNumbers.groups[planeGroup][slotNumber].level);
+                x3_njPlaneSetLevel(&slot->plane, slot->level);
                 for (markIndex = 2; markIndex >= 0; markIndex--) {
-                    if (gDamageNumbers.groups[planeGroup][slotNumber].markLevel[markIndex] != 0.0f) {
-                        if (gDamageNumbers.groups[planeGroup][slotNumber].markFrames[markIndex] >= 4) {
-                            gDamageNumbers.groups[planeGroup][slotNumber].markLevel[markIndex] -= 8.0f;
+                    if (slot->markLevel[markIndex] != 0.0f) {
+                        if (slot->markFrames[markIndex] >= 4) {
+                            slot->markLevel[markIndex] -= 8.0f;
                         }
-                        gDamageNumbers.groups[planeGroup][slotNumber].markFrames[markIndex] += 1;
-                        if (gDamageNumbers.groups[planeGroup][slotNumber].markLevel[markIndex] < 0.0f) {
-                            gDamageNumbers.groups[planeGroup][slotNumber].markLevel[markIndex] = 0.0f;
+                        slot->markFrames[markIndex] += 1;
+                        if (slot->markLevel[markIndex] < 0.0f) {
+                            slot->markLevel[markIndex] = 0.0f;
                         }
-                        if (gDamageNumbers.groups[planeGroup][slotNumber].markFrames[markIndex] < 8) {
+                        if (slot->markFrames[markIndex] < 8) {
                             break;
                         }
                     }
                 }
+                snap->valid = 1;
+                snap->drawFrame = drawFrame;
+                snap->prevRise = prevRise;
+                snap->curRise = (f32)(30 - slot->lifeFrames);
+                snap->prevLevel = prevLevel;
+                snap->curLevel = slot->level;
+                snap->prevAnimFrame = prevAnimFrame;
+                snap->curAnimFrame = slot->animFrame;
+                for (markIndex = 0; markIndex < 3; markIndex++) {
+                    snap->prevMarkFrames[markIndex] = prevMarkFrames[markIndex];
+                    snap->curMarkFrames[markIndex] = (f32)slot->markFrames[markIndex];
+                    snap->prevMarkLevel[markIndex] = prevMarkLevel[markIndex];
+                    snap->curMarkLevel[markIndex] = slot->markLevel[markIndex];
+                }
                 camera = x3_xglStudioGetActiveCamera();
                 x3__CurMatrixSet(&camera->volume[0].viewMatrix);
                 x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
-                if (x3__CurRotTransPersClipScreen(
-                        &screen, (Vector4 *)&gDamageNumbers.groups[planeGroup][slotNumber].actor->position) != 0) {
-                    gDamageNumbers.groups[planeGroup][slotNumber].onScreen = 0;
+                if (x3__CurRotTransPersClipScreen(&screen, (Vector4 *)&slot->actor->position) != 0) {
+                    slot->onScreen = 0;
                     if (drawFrame == 0) {
                         continue;
                     }
                 }
-                if (x3__CurRotTransPersClipScreen(&screen, &gDamageNumbers.groups[planeGroup][slotNumber].worldPosition) !=
-                    0) {
-                    gDamageNumbers.groups[planeGroup][slotNumber].onScreen = 0;
+                if (x3__CurRotTransPersClipScreen(&screen, &slot->worldPosition) != 0) {
+                    slot->onScreen = 0;
                     if (drawFrame == 0) {
                         continue;
                     }
                 }
-                gDamageNumbers.groups[planeGroup][slotNumber].onScreen = 1;
+                slot->onScreen = 1;
                 /* Screen values are in 1/16 pixel; 1792 and 1824 are subtracted as literal offsets. */
                 cursor.x = screen.x / 16 - 1792;
                 if ((f32)cursor.x < 60.0f) {
@@ -286,25 +343,26 @@ void x3_damageNumbersStep(s32 drawFrame) {
                     cursor.x = 452;
                 }
                 cursor.y = screen.y / 16 - 1824;
-                if (gDamageNumbers.groups[planeGroup][slotNumber].style == 0) {
+                if (slot->style == 0) {
                     if ((f32)cursor.y < 130.0f) {
                         cursor.y = 130;
                     } else if ((f32)cursor.y > 318.0f) {
                         cursor.y = 318;
                     }
                 }
-                gDamageNumbers.groups[planeGroup][slotNumber].screenPos[0] = cursor.x;
-                gDamageNumbers.groups[planeGroup][slotNumber].screenPos[1] =
-                    (f32)(cursor.y - 16) - (f32)(30 - gDamageNumbers.groups[planeGroup][slotNumber].lifeFrames);
-                if (gDamageNumbers.groups[planeGroup][slotNumber].lifeFrames < 0) {
-                    gDamageNumbers.groups[planeGroup][slotNumber].liveState = 0;
+                slot->screenPos[0] = cursor.x;
+                slot->screenPos[1] = (f32)(cursor.y - 16) - (f32)(30 - slot->lifeFrames);
+                if (slot->lifeFrames < 0) {
+                    slot->liveState = 0;
                 }
             } else {
-                x3_blockClear110(&gDamageNumbers.groups[planeGroup][slotNumber]);
+                x3_blockClear110(slot);
+                memset(snap, 0, sizeof(*snap));
             }
         }
         x3_damageNumberGroupSortByLife(planeGroup);
     }
+    sDamageStepLogic = x3_xglStepLogicFrame();
 }
 
 /* Sorts one group's 32 slots by lifeFrames (ascending selection sort); the slot with the most life is state 2. */
@@ -312,6 +370,7 @@ void x3_damageNumberGroupSortByLife(s32 planeGroup) {
     s32 i;
     s32 j;
     DamageNumberSlot swapSlot;
+    DamageNumberStepSnap swapSnap;
 
     for (i = 0; i < 31; i++) {
         for (j = i + 1; j < 32; j++) {
@@ -319,6 +378,9 @@ void x3_damageNumberGroupSortByLife(s32 planeGroup) {
                 swapSlot = gDamageNumbers.groups[planeGroup][i];
                 gDamageNumbers.groups[planeGroup][i] = gDamageNumbers.groups[planeGroup][j];
                 gDamageNumbers.groups[planeGroup][j] = swapSlot;
+                swapSnap = sDamageStep[planeGroup][i];
+                sDamageStep[planeGroup][i] = sDamageStep[planeGroup][j];
+                sDamageStep[planeGroup][j] = swapSnap;
             }
         }
     }
@@ -339,71 +401,129 @@ const char x3_gPlaneSlotDebugFormat[24] = "[%d][%02d]";
 
 /* Draws one group's live numbers: tint by style, offset the plane, then one word mark per shown mark bit. */
 void x3_damageNumberGroupDraw(s32 planeGroup) {
+    const int stepping = zstep_active();
+    const int interp = stepping && x3_StepShown < 1.0f && sDamageStepLogic == x3_xglStepPictureLogicFrame();
+    const f32 r = x3_StepShown;
     s32 slotNumber;
-    s32 screenX;
-    s32 screenY;
+    f32 screenX;
+    f32 screenY;
     s32 amount;
     HudLabel mark;
 
     for (slotNumber = 0; slotNumber < 32; slotNumber++) {
-        if (gDamageNumbers.groups[planeGroup][slotNumber].liveState > 0) {
-            screenX = gDamageNumbers.groups[planeGroup][slotNumber].screenPos[0];
-            screenY = gDamageNumbers.groups[planeGroup][slotNumber].screenPos[1];
-            amount = gDamageNumbers.groups[planeGroup][slotNumber].amount;
-            if (gDamageNumbers.groups[planeGroup][slotNumber].onScreen != 0) {
-                switch (gDamageNumbers.groups[planeGroup][slotNumber].style) {
-                case 1:
-                    x3_njPlaneSetTint(&gDamageNumbers.groups[planeGroup][slotNumber].plane, 68.0f, 203.0f, 68.0f);
-                    break;
-                case 2:
-                    x3_njPlaneSetTint(&gDamageNumbers.groups[planeGroup][slotNumber].plane, 68.0f, 203.0f, 183.0f);
-                    break;
-                case 3:
-                    x3_njPlaneSetTint(&gDamageNumbers.groups[planeGroup][slotNumber].plane, 169.0f, 108.0f, 120.0f);
-                    break;
-                case 4:
-                    x3_njPlaneSetTint(&gDamageNumbers.groups[planeGroup][slotNumber].plane, 248.0f, 122.0f, 0.0f);
-                    break;
-                case 5:
-                    x3_njPlaneSetTint(&gDamageNumbers.groups[planeGroup][slotNumber].plane, 148.0f, 117.0f, 167.0f);
-                    break;
-                default:
-                    if (gDamageNumbers.groups[planeGroup][slotNumber].liveState == 2) {
-                        x3_njPlaneSetTint(&gDamageNumbers.groups[planeGroup][slotNumber].plane, 196.0f, 196.0f, 196.0f);
+        DamageNumberSlot *slot = &gDamageNumbers.groups[planeGroup][slotNumber];
+
+        if (slot->liveState > 0) {
+            const DamageNumberStepSnap *snap = &sDamageStep[planeGroup][slotNumber];
+            int visible = slot->onScreen != 0;
+            f32 drawLevel = slot->level;
+            s32 drawAnimFrame = slot->animFrame;
+            f32 markFrames[3];
+            f32 markLevel[3];
+            s32 markIndex;
+
+            screenX = slot->screenPos[0];
+            screenY = slot->screenPos[1];
+            amount = slot->amount;
+            for (markIndex = 0; markIndex < 3; markIndex++) {
+                markFrames[markIndex] = (f32)slot->markFrames[markIndex];
+                markLevel[markIndex] = slot->markLevel[markIndex];
+            }
+            if (stepping && snap->valid && sDamageStepLogic == x3_xglStepPictureLogicFrame()) {
+                XglCamera *camera = x3_xglStudioGetActiveCamera();
+
+                if (interp) {
+                    drawLevel = snap->prevLevel + (snap->curLevel - snap->prevLevel) * r;
+                    drawAnimFrame = x3_StepShownBetween(snap->prevAnimFrame, snap->curAnimFrame, r);
+                    for (markIndex = 0; markIndex < 3; markIndex++) {
+                        markFrames[markIndex] =
+                            snap->prevMarkFrames[markIndex] +
+                            (snap->curMarkFrames[markIndex] - snap->prevMarkFrames[markIndex]) * r;
+                        markLevel[markIndex] =
+                            snap->prevMarkLevel[markIndex] +
+                            (snap->curMarkLevel[markIndex] - snap->prevMarkLevel[markIndex]) * r;
+                    }
+                }
+                if (slot->actor != 0 && camera != 0) {
+                    ScreenVector4 screen;
+                    int clipped = 0;
+
+                    x3__CurMatrixSet(&camera->volume[0].viewMatrix);
+                    x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
+                    if (x3__CurRotTransPersClipScreen(&screen, (Vector4 *)&slot->actor->position) != 0) {
+                        clipped = 1;
+                    }
+                    if ((!clipped || snap->drawFrame != 0) &&
+                        x3__CurRotTransPersClipScreen(&screen, &slot->worldPosition) != 0) {
+                        clipped = 1;
+                    }
+                    if (clipped && snap->drawFrame == 0) {
+                        visible = 0;
                     } else {
-                        x3_njPlaneSetTint(&gDamageNumbers.groups[planeGroup][slotNumber].plane, 101.0f, 101.0f, 101.0f);
+                        f32 cx = (f32)screen.x / 16.0f - 1792.0f;
+                        f32 cy = (f32)screen.y / 16.0f - 1824.0f;
+                        f32 rise = interp ? snap->prevRise + (snap->curRise - snap->prevRise) * r : snap->curRise;
+
+                        if (cx < 60.0f) {
+                            cx = 60.0f;
+                        } else if (cx > 452.0f) {
+                            cx = 452.0f;
+                        }
+                        if (slot->style == 0) {
+                            if (cy < 130.0f) {
+                                cy = 130.0f;
+                            } else if (cy > 318.0f) {
+                                cy = 318.0f;
+                            }
+                        }
+                        screenX = cx;
+                        screenY = (cy - 16.0f) - rise;
+                        visible = 1;
+                    }
+                }
+            }
+            if (visible) {
+                switch (slot->style) {
+                case 1: x3_njPlaneSetTint(&slot->plane, 68.0f, 203.0f, 68.0f); break;
+                case 2: x3_njPlaneSetTint(&slot->plane, 68.0f, 203.0f, 183.0f); break;
+                case 3: x3_njPlaneSetTint(&slot->plane, 169.0f, 108.0f, 120.0f); break;
+                case 4: x3_njPlaneSetTint(&slot->plane, 248.0f, 122.0f, 0.0f); break;
+                case 5: x3_njPlaneSetTint(&slot->plane, 148.0f, 117.0f, 167.0f); break;
+                default:
+                    if (slot->liveState == 2) {
+                        x3_njPlaneSetTint(&slot->plane, 196.0f, 196.0f, 196.0f);
+                    } else {
+                        x3_njPlaneSetTint(&slot->plane, 101.0f, 101.0f, 101.0f);
                     }
                     break;
                 }
-                x3_njPlaneSetOffset(&gDamageNumbers.groups[planeGroup][slotNumber].plane, screenX, screenY);
-                x3_njPlaneDrawNumberCentred(&gDamageNumbers.groups[planeGroup][slotNumber].plane, amount,
-                                         gDamageNumbers.groups[planeGroup][slotNumber].animFrame);
-                if ((gDamageNumbers.groups[planeGroup][slotNumber].markMask & 4) &&
-                    gDamageNumbers.groups[planeGroup][slotNumber].markFrames[0] != 0) {
-                    mark.draw.x = screenX;
-                    mark.draw.y = screenY - gDamageNumbers.groups[planeGroup][slotNumber].markFrames[0] * 2 - 16;
+                x3_njPlaneSetLevel(&slot->plane, drawLevel);
+                x3_njPlaneSetOffset(&slot->plane, screenX, screenY);
+                x3_njPlaneDrawNumberCentred(&slot->plane, amount, drawAnimFrame);
+                x3_njPlaneSetLevel(&slot->plane, slot->level);
+                if ((slot->markMask & 4) && slot->markFrames[0] != 0) {
+                    mark.draw.x = damageRound(screenX);
+                    mark.draw.y = damageRound(screenY - markFrames[0] * 2.0f - 16.0f);
                     mark.draw.planeMode = 0;
-                    mark.draw.level = gDamageNumbers.groups[planeGroup][slotNumber].markLevel[0];
+                    mark.draw.level = markLevel[0];
                     mark.draw.fontSize = 18;
                     mark.kind = 5;
                     x3_hudLabelDraw(&mark);
                 }
-                if ((gDamageNumbers.groups[planeGroup][slotNumber].markMask & 2) &&
-                    gDamageNumbers.groups[planeGroup][slotNumber].markFrames[1] != 0) {
-                    mark.draw.x = screenX;
-                    mark.draw.y = screenY - gDamageNumbers.groups[planeGroup][slotNumber].markFrames[1] * 2 - 16;
+                if ((slot->markMask & 2) && slot->markFrames[1] != 0) {
+                    mark.draw.x = damageRound(screenX);
+                    mark.draw.y = damageRound(screenY - markFrames[1] * 2.0f - 16.0f);
                     mark.draw.planeMode = 0;
-                    mark.draw.level = gDamageNumbers.groups[planeGroup][slotNumber].markLevel[1];
+                    mark.draw.level = markLevel[1];
                     mark.draw.fontSize = 18;
                     mark.kind = 2;
                     x3_hudLabelDraw(&mark);
                 }
-                if ((gDamageNumbers.groups[planeGroup][slotNumber].markMask & 1) &&
-                    gDamageNumbers.groups[planeGroup][slotNumber].markFrames[2] != 0) {
-                    mark.draw.x = screenX;
-                    mark.draw.y = screenY - gDamageNumbers.groups[planeGroup][slotNumber].markFrames[2] * 2 - 16;
+                if ((slot->markMask & 1) && slot->markFrames[2] != 0) {
+                    mark.draw.x = damageRound(screenX);
+                    mark.draw.y = damageRound(screenY - markFrames[2] * 2.0f - 16.0f);
                     mark.draw.planeMode = 0;
-                    mark.draw.level = gDamageNumbers.groups[planeGroup][slotNumber].markLevel[2];
+                    mark.draw.level = markLevel[2];
                     mark.draw.fontSize = 18;
                     mark.kind = 1;
                     x3_hudLabelDraw(&mark);

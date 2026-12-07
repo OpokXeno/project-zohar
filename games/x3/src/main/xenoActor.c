@@ -12,6 +12,7 @@
 #include "main/xgl_thread.h"
 #include "engine/zgs_console_float.h"
 #include "x3_step_audit.h"
+#include "x3_frame.h"
 #include "vu0_macro.h"
 
 #include <math.h>
@@ -2354,12 +2355,16 @@ typedef struct XenoStepForm {
     const void *pack;
     XenoMatrix local;
     Vector4 root;
+    Vector4 position;
+    Vector4 rotation;
+    float groundHeight;
     int joints;
     /* The same actor's form in the logic frame before, or -1 when it is shown at once. */
     int before;
     float move;
     /* What the actor held before its form at r was put in, given back after the draw. */
     XenoMatrix *logicJoints;
+    XenoMatrix *shownJoints;
     float logicShadowHeight;
     int shown;
 } XenoStepForm;
@@ -2409,9 +2414,13 @@ static void xenoStepKeep(XenoActor *actor, int index) {
     form->pack = XenoActorModelPack(actor);
     memcpy(form->local.m, actor->localMatrix, sizeof(form->local.m));
     form->root = actor->vector70;
+    form->position = actor->position;
+    form->rotation = actor->rotation;
+    form->groundHeight = actor->collision[0].distance;
     form->joints = 0;
     form->before = -1;
     form->move = 0.0f;
+    form->shownJoints = 0;
     if (actor->pHrcData != 0 && actor->jointMatrices != 0) {
         form->joints = (int)actor->pHrcData->numTransform;
     }
@@ -2678,6 +2687,7 @@ static void xenoStepShow(XenoActor *actor, XenoStepForm *form, float r) {
     const int other = xenoStepBank ^ 1;
     const XenoPoseRecord *record;
 
+    form->shownJoints = 0;
     if (r >= 1.0f || form->before < 0 || form->before >= xenoStepCount[other]) {
         return;
     }
@@ -2695,6 +2705,7 @@ static void xenoStepShow(XenoActor *actor, XenoStepForm *form, float r) {
         }
         xenoPoseSolve(record, r, joints, form->logicJoints);
         if (joints != 0) {
+            form->shownJoints = joints;
             actor->jointMatrices = joints;
             if (form->joints > 1) {
                 actor->vector70.x = joints[1].m[3][0];
@@ -2793,9 +2804,14 @@ void x3_XenoActorStepAudit(unsigned long long logic, float reached) {
 }
 
 void x3_XenoActorDrawAgainBegin(void) {
+    int i;
+
     xenoTickDrawCursor = 0;
     xenoStepShownPool ^= 1;
     xenoStepShownCount = 0;
+    for (i = 0; i < xenoStepCount[xenoStepBank]; i++) {
+        xenoStepForms[xenoStepBank][i].shownJoints = 0;
+    }
 }
 
 void x3_XenoActorStepRestore(void) {
@@ -3293,6 +3309,85 @@ void x3_ACT_DrawShadowBegin(void);
 void x3_ACT_DrawShadowEnd(void);
 void x3_actorDrawShadowByType(XenoActor *actor);
 
+/* PORT: shortest-angle interpolation for an actor's Euler rotation during the classic shadow pass. */
+static float xenoStepAngleAt(float from, float to, float r) {
+    const float pi = 3.14159265f;
+    float turn = to - from;
+
+    while (turn > pi) {
+        turn -= 2.0f * pi;
+    }
+    while (turn < -pi) {
+        turn += 2.0f * pi;
+    }
+    return from + turn * r;
+}
+
+/* PORT: draws one actor's classic ground shadow from its interpolated pose at x3_StepShown and
+ * restores the logical pose immediately after so shadows stay attached to moving actors above 30 fps. */
+static void xenoStepDrawShadow(XenoActor *actor) {
+    const float r = x3_StepShown;
+    const int other = xenoStepBank ^ 1;
+    const Vector4 savedPosition = actor->position;
+    const Vector4 savedRotation = actor->rotation;
+    const Vector4 savedRoot = actor->vector70;
+    const float savedGroundHeight = actor->collision[0].distance;
+    XenoMatrix *const savedJoints = actor->jointMatrices;
+    float savedLocal[4][4];
+    int placed = 0;
+    int i;
+
+    memcpy(savedLocal, actor->localMatrix, sizeof(savedLocal));
+    for (i = 0; i < xenoStepPlaceCount; i++) {
+        if (xenoStepPlaceActors[i] == actor) {
+            actor->position = xenoStepPlacePositions[i];
+            actor->rotation = xenoStepPlaceRotations[i];
+            x3_XenoActorPushMatrix(actor);
+            placed = 1;
+            break;
+        }
+    }
+    for (i = 0; i < xenoStepCount[xenoStepBank]; i++) {
+        if (xenoStepActors[xenoStepBank][i] == actor) {
+            const XenoStepForm *form = &xenoStepForms[xenoStepBank][i];
+
+            if (form->before >= 0 && form->before < xenoStepCount[other]) {
+                const XenoStepForm *old = &xenoStepForms[other][form->before];
+
+                if (!placed) {
+                    actor->position.x = old->position.x + (form->position.x - old->position.x) * r;
+                    actor->position.y = old->position.y + (form->position.y - old->position.y) * r;
+                    actor->position.z = old->position.z + (form->position.z - old->position.z) * r;
+                    actor->rotation.x = xenoStepAngleAt(old->rotation.x, form->rotation.x, r);
+                    actor->rotation.y = xenoStepAngleAt(old->rotation.y, form->rotation.y, r);
+                    actor->rotation.z = xenoStepAngleAt(old->rotation.z, form->rotation.z, r);
+                    xenoStepMatrixAt(actor->localMatrix, old->local.m, form->local.m, r);
+                }
+                if (old->groundHeight != -1000.0f && form->groundHeight != -1000.0f &&
+                    fabsf(form->groundHeight - old->groundHeight) <= XENO_STEP_PLACE) {
+                    actor->collision[0].distance = old->groundHeight + (form->groundHeight - old->groundHeight) * r;
+                }
+                if (form->shownJoints != 0) {
+                    actor->jointMatrices = form->shownJoints;
+                    if (form->joints > 1) {
+                        actor->vector70.x = form->shownJoints[1].m[3][0];
+                        actor->vector70.y = form->shownJoints[1].m[3][1];
+                        actor->vector70.z = form->shownJoints[1].m[3][2];
+                    }
+                }
+            }
+            break;
+        }
+    }
+    x3_actorDrawShadowByType(actor);
+    actor->position = savedPosition;
+    actor->rotation = savedRotation;
+    actor->vector70 = savedRoot;
+    actor->collision[0].distance = savedGroundHeight;
+    actor->jointMatrices = savedJoints;
+    memcpy(actor->localMatrix, savedLocal, sizeof(savedLocal));
+}
+
 /* Draws the root records of the active table (XenoActorDrawMotion), then their shadows when one has shadow mode 6 or 7
  * (ACT_DrawShadowBegin and ACT_DrawShadowEnd around actorDrawShadowByType). Clears gXenoActorSuppressFogFlag at the
  * end. */
@@ -3320,11 +3415,17 @@ void x3_XenoActorDisp(void) {
         }
     }
     if (drawShadows) {
+        const int interpShadow = zstep_active() && x3_StepShown < 1.0f && !x3_frame_dynamic_shadows();
+
         x3_ACT_DrawShadowBegin();
         for (i = 0; i < x3_XenoActorPoolCount; i++) {
             actor = ((XenoActor **)x3_XenoActorActiveTable)[i];
             if (actor != 0 && !(actor->attr & 0x8)) {
-                x3_actorDrawShadowByType(actor);
+                if (interpShadow) {
+                    xenoStepDrawShadow(actor);
+                } else {
+                    x3_actorDrawShadowByType(actor);
+                }
             }
         }
         x3_ACT_DrawShadowEnd();

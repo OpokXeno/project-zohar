@@ -320,8 +320,8 @@ static void replacement_draw(const MoviePlayerRecord *player) {
     const int y1 = player->origin_y + x3_moviePlayerHeight;
     int fit[4];
 
-    zv_fit_picture(movie->aspect_num, movie->aspect_den, x0, y0, x1, y1, 4 * (x1 - x0) * x3_moviePlayerHeight,
-                   3 * MOVIE_SCREEN_WIDTH * MOVIE_SCREEN_HEIGHT, fit);
+    zv_fit_picture(movie->aspect_num, movie->aspect_den, x0, y0, x1, y1, 4 * (x1 - x0) * MOVIE_SCREEN_HEIGHT,
+                   3 * MOVIE_SCREEN_WIDTH * x3_moviePlayerHeight, fit);
     x3_picture_black(x0, y0, x1, y1);
     x3_picture_draw(movie->image, fit[0], fit[1], fit[2] - fit[0], fit[3] - fit[1], 0, 0);
 }

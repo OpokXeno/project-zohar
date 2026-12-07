@@ -151,22 +151,25 @@ void x3_fontQueueDisplayFrameBuffer(void) {
 #define SCISSOR_MIN(a, b) ((a) < (b) ? (a) : (b))
 
 /* The scissor for the rectangle (left, top) to (right, bottom): an empty or inverted rectangle becomes an empty
- * scissor (nothing drawn) and the corners clamp to the frame (right at most 511, bottom at most 447). */
+ * scissor (nothing drawn) and the corners clamp to the frame (right at most 511 + widening, bottom at most 447). */
 void x3_fontQueueScissor(int scissorLeft, int scissorTop, int scissorRight, int scissorBottom) {
+    int maxRight;
+
     if (scissorLeft >= scissorRight || scissorTop >= scissorBottom) {
         x3_ui2d_scissor(0, 0, -1, -1);
         return;
     }
+    maxRight = 0x1FF + x3_frame_span_widening();
     scissorLeft = SCISSOR_MAX(scissorLeft, 0);
     scissorTop = SCISSOR_MAX(scissorTop, 0);
-    scissorRight = SCISSOR_MIN(scissorRight, 0x1FF);
+    scissorRight = SCISSOR_MIN(scissorRight, maxRight);
     scissorBottom = SCISSOR_MIN(scissorBottom, 0x1BF);
     x3_ui2d_scissor(scissorLeft, scissorTop, scissorRight, scissorBottom);
 }
 
-/* The scissor of the whole 512 x 448 frame. */
+/* The scissor of the whole frame. */
 void x3_fontQueueFullScissor(void) {
-    x3_ui2d_scissor(0, 0, 512 - 1, 448 - 1);
+    x3_ui2d_scissor(0, 0, 512 - 1 + x3_frame_span_widening(), 448 - 1);
 }
 
 /* One blended line from (startX, startY) to (endX, endY) at the font depth, in the current colour. */

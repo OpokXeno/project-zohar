@@ -172,8 +172,12 @@ bool dtpk_parse(const uint8_t *b, size_t size, std::vector<DtpkSample> &out, std
     }
     if (tables[8] == 0 || sample_size == 0)
         return true;
+    if (static_cast<uint64_t>(tables[8]) + 4 > table_size) {
+        error = "its sample table lies outside the tables";
+        return false;
+    }
     const uint64_t count = static_cast<uint64_t>(get_u32(b + tables[8])) + 1;
-    if (tables[8] + 4 + count * kSampleRecord > table_size) {
+    if (static_cast<uint64_t>(tables[8]) + 4 + count * kSampleRecord > table_size) {
         error = "its sample table lies outside the tables";
         return false;
     }
@@ -244,7 +248,7 @@ bool dtpk_banks(const uint8_t *data, size_t size, std::vector<DtpkBank> &banks, 
         DtpkBank bank;
         bank.start = start;
         if (end > start) {
-            if (end > size + kListAlign || !dtpk_is(data + start, std::min(end, size) - start)) {
+            if (start >= size || end > size + kListAlign || !dtpk_is(data + start, std::min(end, size) - start)) {
                 banks.clear();
                 list = false;
                 return false;

@@ -988,12 +988,16 @@ int x3_Title(void) {
         x3_nmlModelSetFlagBit80000();
         x3_pxyEnableFlag8();
         x3_XenoActorDoit();
+        /* PORT: keep the model library's pre-draw frame settings before XenoActorDisp so per-actor
+         * drawFlags bits are not leaked into the start of draw runs. */
+        if (zstep_active()) {
+            x3_pxyFrameSettingsKeep();
+        }
         x3_XenoActorDisp();
         x3_titleDrawMenu();
         x3_frameEndHook();
-        /* PORT: what the logic frame set in the model library and the cameras it left, for the
-         * pictures of the rest of the logic frame, and the cameras of this picture. */
-        x3_pxyFrameSettingsKeep();
+        /* PORT: the cameras the logic frame left, for the pictures of the rest of the logic frame,
+         * and the cameras of this picture. */
         x3_xglStudioStepKeep(x3_xglStepLogicFrame());
         x3_xglStudioStepShow(x3_StepReached);
         x3_xglSleepFrame();

@@ -15,7 +15,10 @@
 #include "ov04/minigame_main.h"
 #include "ov04/text_util.h"
 #include "main/pxy_packet_state.h"
+#include "main/xgl_thread.h"
+#include "x3_frame.h"
 #include "zohar/zr.h"
+#include "zohar/zstep.h"
 
 #include "main/xenoActor.h"
 extern char x3_gRankTextPrefix[];
@@ -266,17 +269,13 @@ extern s32 x3_gFontStateMask;
 int x3_fontColorModulateRgba(int mask);
 
 /* Converts a pixel X to GS 12.4 fixed point and adds the constant offset 0x7000. */
-static inline int gsPrimitiveX(int pixelX) {
-    pixelX <<= 4;
-    pixelX += 0x7000;
-    return pixelX;
+static inline int gsPrimitiveX(f32 pixelX) {
+    return (int)(pixelX * 16.0f) + 0x7000;
 }
 
 /* Converts a pixel Y to GS 12.4 fixed point and adds the constant offset 0x7200. */
-static inline int gsPrimitiveY(int pixelY) {
-    pixelY <<= 4;
-    pixelY += 0x7200;
-    return pixelY;
+static inline int gsPrimitiveY(f32 pixelY) {
+    return (int)(pixelY * 16.0f) + 0x7200;
 }
 
 /* Converts a texel coordinate to GS 12.4 fixed point. */
@@ -285,10 +284,28 @@ static inline int gsTexel(int texel) {
     return texel;
 }
 
-/* Steps and draws the placed records: each one is a sprite of the font texture, queued as GS packets. */
-void x3_placedRecordsDraw(void) {
-    s32 i;
-    PlacedRecord *placedRecord;
+/* PORT: per-slot logic-frame snapshot of placed records so flying letters, HUD counters and fades
+ * interpolate smoothly on draw runs without mutating record state or re-running fades/wave updates. */
+typedef struct PlacedRecordSnap {
+    s16 kind;
+    int depth;
+    f32 fromX;
+    f32 toX;
+    f32 fromY;
+    f32 toY;
+    f32 fromScale;
+    f32 toScale;
+    f32 fromAlpha;
+    f32 toAlpha;
+    f32 fromColor[4];
+    f32 toColor[4];
+} PlacedRecordSnap;
+
+static PlacedRecordSnap sPlacedSnap[PLACED_RECORD_COUNT];
+static uint64_t sPlacedSnapLogic = ~(uint64_t)0;
+
+static void placedRecordEmitSprite(s32 index, s16 kind, int depth, f32 x, f32 y, f32 scale, s32 alpha,
+                                   const f32 color[4]) {
     RecordSprite sprite;
     ZrState state;
     X2DrawVertex corners[2];
@@ -299,17 +316,153 @@ void x3_placedRecordsDraw(void) {
     s32 spriteColor;
     f32 spriteWidth;
     f32 spriteHeight;
+    const RecordImage *image = x3_gRecordImages + kind;
 
-    x3_gsLetterboxFadeDraw();
-    x3_gsMenuDimFadeDraw();
+    if (alpha < 0) {
+        alpha = 0;
+    } else if (alpha > 255) {
+        alpha = 255;
+    }
+    /* Preserve sub-pixel precision in 12.4 GS coordinates when interpolating above 30 fps. */
+    sprite.x = (unsigned short)(gsPrimitiveX(x - image->width * scale * 0.5f) - 8);
+    sprite.y = (unsigned short)(gsPrimitiveY(y - image->height * scale * 0.5f) - 8);
+    sprite.u = gsTexel(image->u);
+    sprite.v = gsTexel(image->v);
+    sprite.width = gsTexel(image->width);
+    sprite.height = gsTexel(image->height);
+    sprite.clut = image->clut;
+    sprite.z = depth;
+    spriteColor = (s32)color[0] + ((s32)color[1] << 8) + ((s32)color[2] << 16) + ((s32)color[3] << 24);
+    x3_xglFontSetAlphaScale((u8)alpha);
+    x3_gFontStateMask = spriteColor;
+    spriteRgba = (u32)x3_fontColorModulateRgba(spriteColor);
+    x3_xglFontSetDepthIndex(-1);
+    x3_xglFontSetColorScale(0x80);
+    spriteWidth = sprite.width * scale;
+    spriteHeight = sprite.height * scale;
+    x3_draw_state(&state);
+    if ((index >= 102 && index <= 104) || (index >= 107 && index <= 116)) {
+        state.anchor = ZR_ANCHOR_LEFT;
+    } else if (index == 106 || (index >= 117 && index <= 125)) {
+        state.anchor = ZR_ANCHOR_RIGHT;
+    } else {
+        state.anchor = ZR_ANCHOR_CENTRE;
+    }
+    x3_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
+    x3_draw_depth_write(&state, 0);
+    x3_draw_blend(&state, 0, 1, 0, 1, 0x80);
+    x3_draw_filter(&state, 1);
+    fontBase = (unsigned int)x3_gRenderStateBlock.texture_base << 5;
+    if (x3_draw_texture(&state, fontBase, FONT_ATLAS_BUFFER_WIDTH, FONT_ATLAS_PIXEL_FORMAT,
+                        (x3_gRenderStateBlock.texture_base << 5) + sprite.clut, 1, 0, &atlasWidth, &atlasHeight)) {
+        state.clamp_u = 1;
+        state.clamp_v = 1;
+        memset(corners, 0, sizeof(corners));
+        corners[0].x = X3_DRAW_X(sprite.x);
+        corners[0].y = X3_DRAW_Y(sprite.y);
+        corners[0].z = (u32)x3_xglFontGetDepthIndex() & 0xFFFFFF;
+        corners[0].rgba = spriteRgba;
+        corners[0].u = sprite.u;
+        corners[0].v = sprite.v;
+        corners[1].x = X3_DRAW_X((int)(sprite.x + spriteWidth));
+        corners[1].y = X3_DRAW_Y((int)(sprite.y + spriteHeight));
+        corners[1].z = corners[0].z;
+        corners[1].rgba = spriteRgba;
+        corners[1].u = sprite.u + sprite.width;
+        corners[1].v = sprite.v + sprite.height;
+        x3_draw_primitives(&state, X3_DRAW_SPRITES, corners, 2, atlasWidth, atlasHeight);
+    }
+}
+
+/* Steps and draws the placed records: each one is a sprite of the font texture, queued as GS packets. */
+void x3_placedRecordsDraw(void) {
+    const int stepping = zstep_active();
+    const uint64_t picLogic = x3_xglStepPictureLogicFrame();
+    const int interp = stepping && x3_StepShown < 1.0f;
+    const f32 r = interp ? x3_StepShown : 1.0f;
+    s32 i;
+    PlacedRecord *placedRecord;
+
+    if (x3_StepDrawRun) {
+        x3_frame_keep_replay(X3_KEEP_RENDER_HOOKS + FINAL_PACKET_CALLBACK_PLACED_RECORDS);
+        x3_xglFontQueueTextureBind(x3_gLoadedResources[1]);
+        if (sPlacedSnapLogic != picLogic) {
+            return;
+        }
+        for (i = 0; i < PLACED_RECORD_COUNT; i++) {
+            const PlacedRecordSnap *snap = &sPlacedSnap[i];
+            f32 drawColor[4];
+            f32 drawX;
+            f32 drawY;
+            f32 drawScale;
+            s32 drawAlpha;
+
+            if (snap->kind == -1) {
+                continue;
+            }
+            if (interp) {
+                drawX = snap->fromX + (snap->toX - snap->fromX) * r;
+                drawY = snap->fromY + (snap->toY - snap->fromY) * r;
+                drawScale = snap->fromScale + (snap->toScale - snap->fromScale) * r;
+                drawAlpha = (s32)(snap->fromAlpha + (snap->toAlpha - snap->fromAlpha) * r + 0.5f);
+                drawColor[0] = snap->fromColor[0] + (snap->toColor[0] - snap->fromColor[0]) * r;
+                drawColor[1] = snap->fromColor[1] + (snap->toColor[1] - snap->fromColor[1]) * r;
+                drawColor[2] = snap->fromColor[2] + (snap->toColor[2] - snap->fromColor[2]) * r;
+                drawColor[3] = snap->fromColor[3] + (snap->toColor[3] - snap->fromColor[3]) * r;
+            } else {
+                drawX = snap->toX;
+                drawY = snap->toY;
+                drawScale = snap->toScale;
+                drawAlpha = (s32)snap->toAlpha;
+                drawColor[0] = snap->toColor[0];
+                drawColor[1] = snap->toColor[1];
+                drawColor[2] = snap->toColor[2];
+                drawColor[3] = snap->toColor[3];
+            }
+            placedRecordEmitSprite(i, snap->kind, snap->depth, drawX, drawY, drawScale, drawAlpha, drawColor);
+        }
+        return;
+    }
+
+    if (stepping) {
+        x3_frame_keep_begin();
+        x3_gsLetterboxFadeDraw();
+        x3_gsMenuDimFadeDraw();
+        x3_frame_keep_end(X3_KEEP_RENDER_HOOKS + FINAL_PACKET_CALLBACK_PLACED_RECORDS);
+    } else {
+        x3_gsLetterboxFadeDraw();
+        x3_gsMenuDimFadeDraw();
+    }
     x3_xglRenderClearFrame();
     x3_backgroundNetUpdate();
     x3_xglFontQueueTextureBind(x3_gLoadedResources[1]);
     for (i = 0; i < PLACED_RECORD_COUNT; i++) {
+        PlacedRecordSnap *snap = &sPlacedSnap[i];
+        f32 fromX;
+        f32 fromY;
+        f32 fromScale;
+        f32 fromAlpha;
+        f32 fromColor[4];
+        f32 drawColor[4];
+        f32 drawX;
+        f32 drawY;
+        f32 drawScale;
+        s32 drawAlpha;
+
         placedRecord = &x3_gPlacedRecordTable[i];
         if (placedRecord->kind == -1) {
+            snap->kind = -1;
             continue;
         }
+        fromX = placedRecord->currentX;
+        fromY = placedRecord->currentY;
+        fromScale = placedRecord->pulseScale;
+        fromAlpha = (f32)placedRecord->alpha;
+        fromColor[0] = placedRecord->color.vector.x;
+        fromColor[1] = placedRecord->color.vector.y;
+        fromColor[2] = placedRecord->color.vector.z;
+        fromColor[3] = placedRecord->color.vector.w;
+
         placedRecord->currentX = x3_floatApproach(placedRecord->currentX, placedRecord->targetX, placedRecord->speedX);
         placedRecord->currentY = x3_floatApproach(placedRecord->currentY, placedRecord->targetY, placedRecord->speedY);
         placedRecord->pulseScale =
@@ -333,71 +486,53 @@ void x3_placedRecordsDraw(void) {
         } else {
             placedRecord->alpha = (int)(x3_floatApproach(placedRecord->alpha, 0.0f, 4.0f));
         }
-        /* kept: (gRecordImages + kind), not gRecordImages[kind], decides the address computation. */
-        sprite.x = gsPrimitiveX(placedRecord->currentX -
-                                (x3_gRecordImages + placedRecord->kind)->width * placedRecord->pulseScale * 0.5f) -
-                   8;
-        sprite.y = gsPrimitiveY(placedRecord->currentY -
-                                (x3_gRecordImages + placedRecord->kind)->height * placedRecord->pulseScale * 0.5f) -
-                   8;
-        sprite.u = gsTexel((x3_gRecordImages + placedRecord->kind)->u);
-        sprite.v = gsTexel((x3_gRecordImages + placedRecord->kind)->v);
-        sprite.width = gsTexel((x3_gRecordImages + placedRecord->kind)->width);
-        sprite.height = gsTexel((x3_gRecordImages + placedRecord->kind)->height);
-        sprite.clut = (x3_gRecordImages + placedRecord->kind)->clut;
-        sprite.z = placedRecord->depth;
-        spriteColor = (s32)placedRecord->color.vector.x + ((s32)placedRecord->color.vector.y << 8) +
-                      ((s32)placedRecord->color.vector.z << 16) + ((s32)placedRecord->color.vector.w << 24);
-        /* The sprite is drawn through the 2D interface instead of a packet of the direct queue. It samples the font
-           atlas bound by the font queue (the 1024 wide 8-bit sheet at the font base block, 16 buffer widths of 64
-           pixels) with the palette that the record's clut selects, linear filtering, edge clamping, alpha blending
-           (source alpha) and a depth test that always passes without a depth write, as the queue's depth test and
-           colour state set it. */
-        x3_xglFontSetAlphaScale((u8)placedRecord->alpha);
-        x3_gFontStateMask = spriteColor;
-        spriteRgba = (u32)x3_fontColorModulateRgba(spriteColor);
-        x3_xglFontSetDepthIndex(-1);
-        x3_xglFontSetColorScale(0x80);
-        spriteWidth = sprite.width * placedRecord->pulseScale;
-        spriteHeight = sprite.height * placedRecord->pulseScale;
-        x3_draw_state(&state);
-        if ((i >= 102 && i <= 104) || (i >= 107 && i <= 116)) {
-            state.anchor = ZR_ANCHOR_LEFT;
-        } else if (i == 106 || (i >= 117 && i <= 125)) {
-            state.anchor = ZR_ANCHOR_RIGHT;
+
+        snap->kind = placedRecord->kind;
+        snap->depth = placedRecord->depth;
+        snap->fromX = fromX;
+        snap->toX = placedRecord->currentX;
+        snap->fromY = fromY;
+        snap->toY = placedRecord->currentY;
+        snap->fromScale = fromScale;
+        snap->toScale = placedRecord->pulseScale;
+        snap->fromAlpha = fromAlpha;
+        snap->toAlpha = (f32)placedRecord->alpha;
+        snap->fromColor[0] = fromColor[0];
+        snap->fromColor[1] = fromColor[1];
+        snap->fromColor[2] = fromColor[2];
+        snap->fromColor[3] = fromColor[3];
+        snap->toColor[0] = placedRecord->color.vector.x;
+        snap->toColor[1] = placedRecord->color.vector.y;
+        snap->toColor[2] = placedRecord->color.vector.z;
+        snap->toColor[3] = placedRecord->color.vector.w;
+
+        if (interp) {
+            drawX = snap->fromX + (snap->toX - snap->fromX) * r;
+            drawY = snap->fromY + (snap->toY - snap->fromY) * r;
+            drawScale = snap->fromScale + (snap->toScale - snap->fromScale) * r;
+            drawAlpha = (s32)(snap->fromAlpha + (snap->toAlpha - snap->fromAlpha) * r + 0.5f);
+            drawColor[0] = snap->fromColor[0] + (snap->toColor[0] - snap->fromColor[0]) * r;
+            drawColor[1] = snap->fromColor[1] + (snap->toColor[1] - snap->fromColor[1]) * r;
+            drawColor[2] = snap->fromColor[2] + (snap->toColor[2] - snap->fromColor[2]) * r;
+            drawColor[3] = snap->fromColor[3] + (snap->toColor[3] - snap->fromColor[3]) * r;
         } else {
-            state.anchor = ZR_ANCHOR_CENTRE;
+            drawX = snap->toX;
+            drawY = snap->toY;
+            drawScale = snap->toScale;
+            drawAlpha = (s32)snap->toAlpha;
+            drawColor[0] = snap->toColor[0];
+            drawColor[1] = snap->toColor[1];
+            drawColor[2] = snap->toColor[2];
+            drawColor[3] = snap->toColor[3];
         }
-        x3_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
-        x3_draw_depth_write(&state, 0);
-        x3_draw_blend(&state, 0, 1, 0, 1, 0x80);
-        x3_draw_filter(&state, 1);
-        fontBase = (unsigned int)x3_gRenderStateBlock.texture_base << 5;
-        if (x3_draw_texture(&state, fontBase, FONT_ATLAS_BUFFER_WIDTH, FONT_ATLAS_PIXEL_FORMAT,
-                            (x3_gRenderStateBlock.texture_base << 5) + sprite.clut, 1, 0, &atlasWidth, &atlasHeight)) {
-            state.clamp_u = 1;
-            state.clamp_v = 1;
-            memset(corners, 0, sizeof(corners));
-            corners[0].x = X3_DRAW_X(sprite.x);
-            corners[0].y = X3_DRAW_Y(sprite.y);
-            corners[0].z = (u32)x3_xglFontGetDepthIndex() & 0xFFFFFF;
-            corners[0].rgba = spriteRgba;
-            corners[0].u = sprite.u;
-            corners[0].v = sprite.v;
-            corners[1].x = X3_DRAW_X((int)(sprite.x + spriteWidth));
-            corners[1].y = X3_DRAW_Y((int)(sprite.y + spriteHeight));
-            corners[1].z = corners[0].z;
-            corners[1].rgba = spriteRgba;
-            corners[1].u = sprite.u + sprite.width;
-            corners[1].v = sprite.v + sprite.height;
-            x3_draw_primitives(&state, X3_DRAW_SPRITES, corners, 2, atlasWidth, atlasHeight);
-        }
+        placedRecordEmitSprite(i, snap->kind, snap->depth, drawX, drawY, drawScale, drawAlpha, drawColor);
         if (placedRecord->fadeFrames != -1) {
             if (placedRecord->fadeFrames-- <= 1) {
                 placedRecord->kind = -1;
             }
         }
     }
+    sPlacedSnapLogic = picLogic;
 }
 
 /* OV04 data of this TU, in address order. */

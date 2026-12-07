@@ -262,7 +262,7 @@ static void play_movie(void) {
 
     zlog_write(log_channel(), ZLOG_INFO, "sound probe: movie %s", probe.name);
     memset(&player, 0, sizeof(player));
-    x3_moviePlayerSetDimensions(512, 448);
+    x3_moviePlayerSetDimensions(512, 320);
     x3_moviePlayerSetupObject(&player, 0, 0);
     opened = x3_moviePlayerStartFile(&player, probe.name);
     if (opened < 0 && strchr(probe.name, '.') == NULL) {

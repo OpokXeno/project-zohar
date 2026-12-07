@@ -189,6 +189,7 @@ void x3_sbClearVmTables(void) {
     memset(x3_sbThreadSlotTables, 0, sizeof(x3_sbThreadSlotTables));
     memset(x3_sbChains, 0, sizeof(x3_sbChains));
     x3_sbNativeTablesReset();
+    x3_sb_ref_reset();
 }
 
 static int sbNativeMethodCount;

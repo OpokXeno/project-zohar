@@ -96,6 +96,8 @@ static int sIgnorePosition = -1;
 static unsigned int sHits, sPasses, sHeld;
 static unsigned long sNativeCalls, sSteps;
 static const struct SbImageHeader *sImages[IMAGE_MAX];
+static unsigned int sImageSeen[IMAGE_MAX];
+static unsigned int sImageTick;
 static int sImageCount;
 static const struct SbThread *sLastRun;
 static unsigned long sRunSteps;
@@ -217,23 +219,56 @@ int x3_script_thread_valid(const struct SbThread *thread) {
     return x3_script_thread_index(thread) >= 0 && thread->image != 0;
 }
 
+static int image_is_live(const struct SbImageHeader *image) {
+    const SbThread *thread;
+
+    if (image == 0)
+        return 0;
+    for (thread = x3_script_thread_next(0); thread != 0; thread = x3_script_thread_next(thread)) {
+        if (thread->image == image)
+            return 1;
+    }
+    return 0;
+}
+
 int x3_script_image_number(const struct SbImageHeader *image) {
-    int i;
+    int i, victim = -1;
 
     if (image == 0)
         return 0;
     for (i = 0; i < sImageCount; i++) {
-        if (sImages[i] == image)
+        if (sImages[i] == image) {
+            sImageSeen[i] = ++sImageTick;
             return i + 1;
+        }
     }
-    if (sImageCount >= IMAGE_MAX)
-        return 0;
-    sImages[sImageCount++] = image;
-    return sImageCount;
+    if (sImageCount < IMAGE_MAX) {
+        sImages[sImageCount] = image;
+        sImageSeen[sImageCount] = ++sImageTick;
+        return ++sImageCount;
+    }
+    for (i = 0; i < IMAGE_MAX; i++) {
+        if (!image_is_live(sImages[i]) && (victim < 0 || sImageSeen[i] < sImageSeen[victim]))
+            victim = i;
+    }
+    if (victim < 0) {
+        victim = 0;
+        for (i = 1; i < IMAGE_MAX; i++) {
+            if (sImageSeen[i] < sImageSeen[victim])
+                victim = i;
+        }
+    }
+    sImages[victim] = image;
+    sImageSeen[victim] = ++sImageTick;
+    return victim + 1;
 }
 
 struct SbImageHeader *x3_script_image_by_number(int number) {
-    return number >= 1 && number <= sImageCount ? (struct SbImageHeader *)sImages[number - 1] : 0;
+    if (number < 1 || number > sImageCount)
+        return 0;
+    if (!image_is_live(sImages[number - 1]))
+        return 0;
+    return (struct SbImageHeader *)sImages[number - 1];
 }
 
 int x3_script_opcode_at(const struct SbThread *thread, int position) {
@@ -921,6 +956,8 @@ const char *x3_script_last_fault(void) {
 
 void x3_script_debug_reset(void) {
     memset(sImages, 0, sizeof(sImages));
+    memset(sImageSeen, 0, sizeof(sImageSeen));
+    sImageTick = 0;
     sImageCount = 0;
     x3_script_trace_clear();
     sPendingOpen = 0;

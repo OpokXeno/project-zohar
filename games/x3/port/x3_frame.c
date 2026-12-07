@@ -80,7 +80,12 @@ void x3_frame_set_clear(int color, int depth, uint32_t rgba) {
 void x3_frame_flip(void) {
     const ZGameRunArgs *session = x3_frame_session();
 
-    zr_frame_submit(x3_frame_current());
+    if (!current)
+        begin();
+    if (current) {
+        zr_frame_submit(current);
+        current = 0;
+    }
     flips++;
     drawn++;
     if (x3_StepDrawTick)
@@ -220,5 +225,5 @@ uint32_t x3_frame_drawn(void) {
 }
 
 uint32_t x3_frame_drawn_logic(void) {
-    return x3_StepDrawRun ? drawn_logic - 1 : drawn_logic;
+    return x3_StepDrawRun && drawn_logic > 0 ? drawn_logic - 1 : drawn_logic;
 }

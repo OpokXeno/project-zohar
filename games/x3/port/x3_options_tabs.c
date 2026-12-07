@@ -544,7 +544,12 @@ void x3_options_tabs_list_draw(int y) {
     x3_xglFontPrintShadowEffect(0, 0, 0);
     text_grey();
     for (i = 0; i < count; i++) {
-        x3_xglFontPrintIndexed(x + 0x11, y + 0xF + i * TAB_ROW_HEIGHT, tab_label[first + i]);
+        row_y = y + 0xF + i * TAB_ROW_HEIGHT;
+        if (choice_showing && popup_x < x + TAB_NAME_WIDTH && row_y + TAB_ROW_HEIGHT > popup_y &&
+            row_y < popup_y + popup_h) {
+            continue;
+        }
+        x3_xglFontPrintIndexed(x + 0x11, row_y, tab_label[first + i]);
     }
     for (i = 0; i < count; i++) {
         row_y = y + 0xF + i * TAB_ROW_HEIGHT;

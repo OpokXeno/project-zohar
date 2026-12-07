@@ -261,6 +261,46 @@ int x3_picture_read(int base, int x, int y, int width, int height, void *rgba_ou
 
 /* ---- Texture sets read to a buffer of the game ---- */
 
+#define UPLOAD_SLOTS 16
+
+/* The buffers of the sets uploaded and their block offsets from the texture area base, the last one first. */
+static struct {
+    const void *buffer;
+    unsigned int base_offset;
+} uploads[UPLOAD_SLOTS];
+
+static void uploads_remove(const void *buffer) {
+    int i, out = 0;
+
+    if (!buffer)
+        return;
+    for (i = 0; i < UPLOAD_SLOTS && uploads[i].buffer; i++) {
+        if (uploads[i].buffer != buffer)
+            uploads[out++] = uploads[i];
+    }
+    for (; out < UPLOAD_SLOTS; out++) {
+        uploads[out].buffer = 0;
+        uploads[out].base_offset = 0;
+    }
+}
+
+static void uploads_remove_range(const void *start, size_t size) {
+    const unsigned char *low = start;
+    int i, out = 0;
+
+    if (!start || size == 0)
+        return;
+    for (i = 0; i < UPLOAD_SLOTS && uploads[i].buffer; i++) {
+        const unsigned char *address = uploads[i].buffer;
+        if (!(address >= low && (size_t)(address - low) < size))
+            uploads[out++] = uploads[i];
+    }
+    for (; out < UPLOAD_SLOTS; out++) {
+        uploads[out].buffer = 0;
+        uploads[out].base_offset = 0;
+    }
+}
+
 int x3_picture_set_load(const void *buffer, const char *game_path) {
     x3_symbols_forget();
     return zgs_texture_buffer_load(x3_files_system(), render_context(), buffer, game_path);
@@ -274,23 +314,17 @@ ZrImage *x3_picture_set_image(const void *buffer, unsigned int base_block, unsig
 
 void x3_picture_set_release(const void *buffer) {
     x3_symbols_forget();
+    uploads_remove(buffer);
     zgs_texture_buffer_release(render_context(), buffer);
 }
 
 void x3_picture_set_release_range(const void *start, size_t size) {
     x3_symbols_forget();
+    uploads_remove_range(start, size);
     zgs_texture_buffer_release_range(render_context(), start, size);
 }
 
 /* ---- The texture sets uploaded ---- */
-
-#define UPLOAD_SLOTS 16
-
-/* The buffers of the sets uploaded and their block offsets from the texture area base, the last one first. */
-static struct {
-    const void *buffer;
-    unsigned int base_offset;
-} uploads[UPLOAD_SLOTS];
 
 /* 24-bit texels, the format a later draw of a loaded picture may name (its alpha came from elsewhere). */
 #define PICTURE_FORMAT_24 0x01

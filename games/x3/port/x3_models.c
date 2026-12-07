@@ -8,6 +8,7 @@
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -27,6 +28,7 @@ typedef struct ModelSlot {
     unsigned char header[KEY_BYTES]; /* the content key of the header */
     ZrModel *model;                  /* null: looked for and not found */
     ZrContext *context;
+    uint64_t used;
 } ModelSlot;
 
 typedef struct SetSlot {
@@ -38,10 +40,12 @@ typedef struct SetSlot {
     ZrTextureSet *xbox_textures;
     int xbox_checked;
     ZrContext *context;
+    uint64_t used;
 } SetSlot;
 
 static ModelSlot models[MODEL_SLOTS];
 static SetSlot sets[SET_SLOTS];
+static uint64_t use_tick;
 
 static int log_channel(void) {
     static int channel = -1;
@@ -93,7 +97,7 @@ ZrModel *x3_model_twin(const void *model) {
     ZrContext *context = render_context();
     ZfsSystem *files = x3_files_system();
     unsigned char header[KEY_BYTES], key[KEY_BYTES];
-    ModelSlot *slot = 0, *free_slot = 0;
+    ModelSlot *slot = 0, *free_slot = 0, *oldest_slot = 0;
     int i;
 
     if (!bytes || !context || !files || memcmp(bytes, "pxy", 4) != 0)
@@ -104,18 +108,24 @@ ZrModel *x3_model_twin(const void *model) {
             slot = &models[i];
             break;
         }
-        if (!models[i].address && !free_slot)
-            free_slot = &models[i];
+        if (!models[i].address) {
+            if (!free_slot)
+                free_slot = &models[i];
+        } else if (!oldest_slot || models[i].used < oldest_slot->used) {
+            oldest_slot = &models[i];
+        }
     }
-    if (slot && memcmp(slot->header, header, KEY_BYTES) == 0 && slot->context == context)
+    if (slot && memcmp(slot->header, header, KEY_BYTES) == 0 && slot->context == context) {
+        slot->used = ++use_tick;
         return slot->model;
-    if (slot)
+    }
+    if (slot) {
         close_model(slot);
-    else
+    } else if (free_slot) {
         slot = free_slot;
-    if (!slot) {
-        zlog_write(log_channel(), ZLOG_ERROR, "no room for the twin of another model");
-        return 0;
+    } else {
+        slot = oldest_slot;
+        close_model(slot);
     }
     {
         /* The key of a model: its header from +0x10 to +0x80 and its mesh data, the parts the
@@ -132,6 +142,7 @@ ZrModel *x3_model_twin(const void *model) {
     slot->address = model;
     memcpy(slot->header, header, KEY_BYTES);
     slot->context = context;
+    slot->used = ++use_tick;
     slot->model = zr_model_open(context, files, key);
     if (!slot->model)
         zlog_write(log_channel(), ZLOG_ERROR, "the render pack has no twin of the model '%.32s'",
@@ -144,7 +155,7 @@ ZrTextureSet *x3_texture_set_twin(const void *textures, unsigned int set) {
     ZrContext *context = render_context();
     ZfsSystem *files = x3_files_system();
     unsigned char header[KEY_BYTES], seed[KEY_BYTES + 4], key[KEY_BYTES];
-    SetSlot *slot = 0, *free_slot = 0;
+    SetSlot *slot = 0, *free_slot = 0, *oldest_slot = 0;
     int i;
 
     if (!bytes || !context || !files || memcmp(bytes, "txy", 4) != 0 || set >= TEXTURE_SET_SLOTS ||
@@ -156,18 +167,24 @@ ZrTextureSet *x3_texture_set_twin(const void *textures, unsigned int set) {
             slot = &sets[i];
             break;
         }
-        if (!sets[i].address && !free_slot)
-            free_slot = &sets[i];
+        if (!sets[i].address) {
+            if (!free_slot)
+                free_slot = &sets[i];
+        } else if (!oldest_slot || sets[i].used < oldest_slot->used) {
+            oldest_slot = &sets[i];
+        }
     }
-    if (slot && memcmp(slot->header, header, KEY_BYTES) == 0 && slot->context == context)
+    if (slot && memcmp(slot->header, header, KEY_BYTES) == 0 && slot->context == context) {
+        slot->used = ++use_tick;
         return select_set(slot, context, files);
-    if (slot)
+    }
+    if (slot) {
         close_set(slot);
-    else
+    } else if (free_slot) {
         slot = free_slot;
-    if (!slot) {
-        zlog_write(log_channel(), ZLOG_ERROR, "no room for the twin of another texture set");
-        return 0;
+    } else {
+        slot = oldest_slot;
+        close_set(slot);
     }
     /* The key of a set: the file's content key, then the set's index as four bytes. */
     zfs_content_key(bytes, get_u32(bytes + TEXTURE_SIZE_OFFSET), seed);
@@ -181,6 +198,7 @@ ZrTextureSet *x3_texture_set_twin(const void *textures, unsigned int set) {
     memcpy(slot->header, header, KEY_BYTES);
     memcpy(slot->key, key, KEY_BYTES);
     slot->context = context;
+    slot->used = ++use_tick;
     slot->textures = zr_texture_set_open(context, files, key);
     /* The images are replaced by the game path of the texture file the game read and the set's
      * index in it, the name of the twin's path entry (<path>#<set>). */
@@ -204,7 +222,7 @@ void x3_models_release_range(const void *start, size_t size) {
     const unsigned char *low = start;
     int i;
 
-    if (!start)
+    if (!start || size == 0)
         return;
     for (i = 0; i < MODEL_SLOTS; i++) {
         const unsigned char *address = models[i].address;

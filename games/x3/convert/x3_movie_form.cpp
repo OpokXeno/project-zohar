@@ -7,6 +7,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -82,6 +83,21 @@ int export_movie_form(ZfsSystem *files, const char *path, const void *data, size
     job.rate_den = kEventRateDen;
     job.aspect_num = 4;
     job.aspect_den = 3;
+    if (system) {
+        ZvOpenParams probe_params = {};
+        probe_params.kind = ZV_KIND_PSS;
+        if (ZvMovie *probe = zv_open_memory(data, static_cast<int64_t>(size), &probe_params)) {
+            int w = 0, h = 0;
+            if (zv_info(probe, &w, &h, nullptr, nullptr, nullptr) == Z_OK && w > 0 && h > 0) {
+                const int num = 4 * w * 448;
+                const int den = 3 * 512 * h;
+                const int g = std::gcd(num, den);
+                job.aspect_num = num / g;
+                job.aspect_den = den / g;
+            }
+            zv_close(probe);
+        }
+    }
     job.check = true;
     std::vector<int16_t> samples;
     ZvExportSound sound = {};

@@ -195,6 +195,7 @@ int write_group(const zgc::ArchiveGroup &archive, const DiscIdentity &id, int gr
         if (result == Z_OK)
             result = end;
         if (result != Z_OK) {
+            zpk_writer_suspend(writer);
             report.error = "cannot convert " + f.path;
             return result; /* the journal keeps what was complete */
         }
@@ -212,6 +213,7 @@ int write_group(const zgc::ArchiveGroup &archive, const DiscIdentity &id, int gr
         if (result == Z_OK)
             result = zpk_writer_add(writer, piece_name.c_str(), directory.data(), directory.size(), tag, 0);
         if (result != Z_OK) {
+            zpk_writer_suspend(writer);
             report.error = "cannot convert " + piece_name;
             return result;
         }
@@ -219,8 +221,10 @@ int write_group(const zgc::ArchiveGroup &archive, const DiscIdentity &id, int gr
     std::string manifest = manifest_text(id, group, archive.files().size() + 1);
     if (!zpk_writer_has(writer, ".manifest", 0)) {
         result = zpk_writer_add(writer, ".manifest", manifest.data(), manifest.size(), 0, 0);
-        if (result != Z_OK)
+        if (result != Z_OK) {
+            zpk_writer_suspend(writer);
             return result;
+        }
     }
     result = zpk_writer_finish(writer);
     if (result != Z_OK)

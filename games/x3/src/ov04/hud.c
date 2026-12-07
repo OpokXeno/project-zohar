@@ -14,7 +14,9 @@
 #include "ov04/minigame_main.h"
 #include "ov04/actor.h"
 #include "main/pxy_packet_state.h"
+#include "main/xgl_thread.h"
 #include "ov04/main_calls.h"
+#include "zohar/zstep.h"
 
 /* Text placement: the width of the record coordinate space (text centres on it), and the default-position sentinels
    of the text table (below TEXT_DEFAULT_POSITION_MIN there is no default position). */
@@ -525,6 +527,13 @@ extern s16 x3_gBackgroundNetCurrent;
 extern f32 x3_gBackgroundNetHeights[2][BACKGROUND_GRID_SIZE][BACKGROUND_GRID_SIZE];
 extern s16 x3_gBackgroundNetDelays[BACKGROUND_GRID_SIZE][BACKGROUND_GRID_SIZE];
 
+/* PORT: previous and current logic-frame grid wave heights and colour for smooth 120+ fps grid rendering. */
+static f32 sNetShownPrev[BACKGROUND_GRID_SIZE][BACKGROUND_GRID_SIZE];
+static f32 sNetShownCur[BACKGROUND_GRID_SIZE][BACKGROUND_GRID_SIZE];
+static uint64_t sNetDrawLogic = ~(uint64_t)0;
+static f32 sNetColorPrev[4];
+static uint64_t sNetColorLogic = ~(uint64_t)0;
+
 /* Resets the background grid: both height planes 1.5, zero velocities, and a random start delay of 1..59 frames per
    cell (backgroundNetDraw skips a line until backgroundFrame reaches the delay of its cell). */
 void x3_backgroundNetReset(void) {
@@ -534,10 +543,13 @@ void x3_backgroundNetReset(void) {
     x3_gScreenModeControlStorage.backgroundEnabled = 1;
     x3_gScreenModeControlStorage.backgroundFrame = 0;
     x3_gBackgroundNetCurrent = 0;
+    sNetDrawLogic = ~(uint64_t)0;
     for (row = 0; row < BACKGROUND_GRID_SIZE; row++) {
         for (column = 0; column < BACKGROUND_GRID_SIZE; column++) {
             x3_gBackgroundNetHeights[0][row][column] = 1.5f;
             x3_gBackgroundNetHeights[1][row][column] = 1.5f;
+            sNetShownPrev[row][column] = 1.5f;
+            sNetShownCur[row][column] = 1.5f;
             x3_gBackgroundNetVelocities[row][column] = 0;
             x3_gBackgroundNetDelays[row][column] = x3_Get_Rnd(1, BACKGROUND_DELAY_MAX);
         }
@@ -610,36 +622,78 @@ void x3_backgroundNetImpulse(s16 row, s16 column, f32 strength) {
 /* Draws the lines of the background grid: from each cell to the next row and to the next column, each once the delay
    of that neighbour has passed backgroundFrame. */
 void x3_backgroundNetDraw(void) {
+    const int stepping = zstep_active();
+    const uint64_t logic = x3_xglStepLogicFrame();
+    const int interp = stepping && x3_StepShown < 1.0f;
+    const f32 r = x3_StepShown;
     Vector4 lineStart;
     Vector4 lineEnd;
     LineColor color;
     s32 row;
     s32 column;
 
-    color.red = x3_gBackgroundNetColor[0];
-    color.green = x3_gBackgroundNetColor[1];
-    color.blue = x3_gBackgroundNetColor[2];
-    color.alpha = x3_gBackgroundNetColor[3];
+    if (!x3_StepDrawRun && stepping && sNetDrawLogic != logic) {
+        if (sNetDrawLogic == ~(uint64_t)0 || sNetDrawLogic + 1 != logic) {
+            memcpy(sNetShownPrev, x3_gBackgroundNetHeights[x3_gBackgroundNetCurrent], sizeof(sNetShownPrev));
+        } else {
+            memcpy(sNetShownPrev, sNetShownCur, sizeof(sNetShownPrev));
+        }
+        memcpy(sNetShownCur, x3_gBackgroundNetHeights[x3_gBackgroundNetCurrent], sizeof(sNetShownCur));
+        sNetDrawLogic = logic;
+    }
+    if (interp && sNetColorLogic == logic) {
+        color.red = (int)(sNetColorPrev[0] + (x3_gBackgroundNetColor[0] - sNetColorPrev[0]) * r);
+        color.green = (int)(sNetColorPrev[1] + (x3_gBackgroundNetColor[1] - sNetColorPrev[1]) * r);
+        color.blue = (int)(sNetColorPrev[2] + (x3_gBackgroundNetColor[2] - sNetColorPrev[2]) * r);
+        color.alpha = (int)(sNetColorPrev[3] + (x3_gBackgroundNetColor[3] - sNetColorPrev[3]) * r);
+    } else {
+        color.red = (int)x3_gBackgroundNetColor[0];
+        color.green = (int)x3_gBackgroundNetColor[1];
+        color.blue = (int)x3_gBackgroundNetColor[2];
+        color.alpha = (int)x3_gBackgroundNetColor[3];
+    }
     for (row = 0; row < BACKGROUND_GRID_SIZE; row++) {
         for (column = 0; column < BACKGROUND_GRID_SIZE; column++) {
+            const f32 startY =
+                (interp && sNetDrawLogic == logic)
+                    ? sNetShownPrev[row][column] + (sNetShownCur[row][column] - sNetShownPrev[row][column]) * r
+                    : (stepping && sNetDrawLogic == logic ? sNetShownCur[row][column]
+                                                          : x3_gBackgroundNetHeights[x3_gBackgroundNetCurrent][row][column]);
+
             if (row != BACKGROUND_GRID_LAST &&
                 x3_gScreenModeControlStorage.backgroundFrame >= x3_gBackgroundNetDelays[row + 1][column]) {
+                const f32 endY =
+                    (interp && sNetDrawLogic == logic)
+                        ? sNetShownPrev[row + 1][column] +
+                              (sNetShownCur[row + 1][column] - sNetShownPrev[row + 1][column]) * r
+                        : (stepping && sNetDrawLogic == logic
+                               ? sNetShownCur[row + 1][column]
+                               : x3_gBackgroundNetHeights[x3_gBackgroundNetCurrent][row + 1][column]);
+
                 lineStart.x = x3_gScreenModeControlStorage.boardOrigin.vector.x + row - 1.0f;
                 lineEnd.z = x3_gScreenModeControlStorage.boardOrigin.vector.z + column - 1.0f;
                 lineStart.z = x3_gScreenModeControlStorage.boardOrigin.vector.z + column - 1.0f;
                 lineEnd.x = x3_gScreenModeControlStorage.boardOrigin.vector.x + row - 1.0f + 1.0f;
-                lineStart.y = x3_gBackgroundNetHeights[x3_gBackgroundNetCurrent][row][column];
-                lineEnd.y = x3_gBackgroundNetHeights[x3_gBackgroundNetCurrent][row + 1][column];
+                lineStart.y = startY;
+                lineEnd.y = endY;
                 x3_worldLineDraw(&lineStart, &lineEnd, &color);
             }
             if (column != BACKGROUND_GRID_LAST &&
                 x3_gScreenModeControlStorage.backgroundFrame >= x3_gBackgroundNetDelays[row][column + 1]) {
+                const f32 endY =
+                    (interp && sNetDrawLogic == logic)
+                        ? sNetShownPrev[row][column + 1] +
+                              (sNetShownCur[row][column + 1] - sNetShownPrev[row][column + 1]) * r
+                        : (stepping && sNetDrawLogic == logic
+                               ? sNetShownCur[row][column + 1]
+                               : x3_gBackgroundNetHeights[x3_gBackgroundNetCurrent][row][column + 1]);
+
                 lineEnd.x = x3_gScreenModeControlStorage.boardOrigin.vector.x + row - 1.0f;
                 lineStart.x = x3_gScreenModeControlStorage.boardOrigin.vector.x + row - 1.0f;
                 lineStart.z = x3_gScreenModeControlStorage.boardOrigin.vector.z + column - 1.0f;
                 lineEnd.z = lineStart.z + 1.0f;
-                lineStart.y = x3_gBackgroundNetHeights[x3_gBackgroundNetCurrent][row][column];
-                lineEnd.y = x3_gBackgroundNetHeights[x3_gBackgroundNetCurrent][row][column + 1];
+                lineStart.y = startY;
+                lineEnd.y = endY;
                 x3_worldLineDraw(&lineStart, &lineEnd, &color);
             }
         }
@@ -709,6 +763,20 @@ void x3_backgroundNetColorReset(void) {
     x3_gBackgroundNetColorTarget[2] = 0.0f;
     x3_gBackgroundNetColor[3] = 128.0f;
     x3_gBackgroundNetColorTarget[3] = 128.0f;
+    sNetColorPrev[0] = 0.0f;
+    sNetColorPrev[1] = 0.0f;
+    sNetColorPrev[2] = 0.0f;
+    sNetColorPrev[3] = 128.0f;
+    sNetColorLogic = ~(uint64_t)0;
+}
+
+/* PORT: latches the background grid colour before minigame_main approaches it on a logic frame. */
+void x3_backgroundNetColorLatch(void) {
+    sNetColorPrev[0] = x3_gBackgroundNetColor[0];
+    sNetColorPrev[1] = x3_gBackgroundNetColor[1];
+    sNetColorPrev[2] = x3_gBackgroundNetColor[2];
+    sNetColorPrev[3] = x3_gBackgroundNetColor[3];
+    sNetColorLogic = x3_xglStepLogicFrame();
 }
 
 /* Sets the target red, green and blue of the background grid colour (gBackgroundNetColorTarget). */

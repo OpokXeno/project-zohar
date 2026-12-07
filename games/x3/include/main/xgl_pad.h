@@ -154,6 +154,8 @@ void x3_xglPadSetDefaults(void);
 void x3_xglPadSetGroupRepeat(int port, unsigned short mask);
 /* Reads both ports once per logic frame (the render step, main/xgl_render.c). */
 void x3_xglPadRead(void);
+/* PORT: polls raw buttons on rendered frames between logic ticks and latches newly pressed edges for the next tick. */
+void x3_xglPadPollBetween(void);
 /* PORT: the pad of a port as it is now, without changing the records the logic frame read. */
 void x3_xglPadReadNow(int port, PadRecord *out);
 

@@ -217,7 +217,6 @@ void x3_Game(void) {
                 x3_gameLoopSceneDisplay();
                 if (!(loopBlock->loopFlags & LOOP_FLAG_BUSY) && x3_xglStepLogicFrame() == fieldBeginLogic) {
                     if (zstep_active()) {
-                        x3_pxyFrameSettingsKeep();
                         x3_xglStudioStepKeep(fieldBeginLogic);
                         x3_xglStudioStepShow(x3_StepReached);
                     }
@@ -341,6 +340,9 @@ void x3_gameLoopSceneDisplay(void) {
         x3_mapUnitPartsStepKeep(x3_xglStepLogicFrame());
         x3_mapUnitPartsStepShow(x3_StepShown);
         x3_elevatorStepShow(x3_StepShown);
+        /* PORT: keep the model library's pre-draw frame settings before XenoActorDisp so per-actor
+         * drawFlags bits are not leaked into the start of draw runs. */
+        x3_pxyFrameSettingsKeep();
     }
     x3_pxyProfileBegin(x3_gProfileActorDispLabel);
     x3_XenoActorDisp();

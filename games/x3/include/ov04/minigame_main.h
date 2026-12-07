@@ -4,6 +4,11 @@
 
 #include "shared.h"
 
+struct XglPacket;
+
+/* PORT: exported final-packet callback so xgl_render.c re-runs placed records with interpolation on draw runs. */
+void x3_placedRecordsDrawCallback(struct XglPacket *packet);
+
 /* The OV04 text table: entry n is the string at gTextData + gTextOffsets[n]. */
 extern int *x3_gTextOffsets;
 extern unsigned char *x3_gTextData;

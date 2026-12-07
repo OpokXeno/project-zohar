@@ -144,6 +144,13 @@ int x3_xglStepFinishPiece(void) {
         return -1;
     }
     x3_Step = pieces[count - 1];
+    if (x3_step_freeze()) {
+        x3_Step.dt = 0.0f;
+        x3_StepFrameDt = 0.0f;
+        x3_StepReached = 1.0f;
+        x3_StepShown = 1.0f;
+        return zstep_next_ticks();
+    }
     x3_StepPhase += pieces[0].dt;
     x3_StepReached += x3_Step.dt;
     /* The picture before the one that holds the next logic frame's start shows all of it. */
@@ -155,7 +162,8 @@ int x3_xglStepFinishPiece(void) {
 }
 
 void x3_xglSleepFinish(void (*drawAgain)(void)) {
-    if (sWholeLoop || !zstep_active() || x3_StepDrawRun || x3_StepReached >= 1.0f || drawAgain == 0) {
+    if (sWholeLoop || !zstep_active() || x3_StepDrawRun ||
+        (x3_step_freeze() ? zstep_next_ticks() : x3_StepReached >= 1.0f) || drawAgain == 0) {
         x3_xglSleep();
         return;
     }
@@ -165,7 +173,8 @@ void x3_xglSleepFinish(void (*drawAgain)(void)) {
 }
 
 void x3_xglStepFinishRest(void (*drawAgain)(void)) {
-    if (sWholeLoop || !zstep_active() || x3_StepDrawRun || x3_StepReached >= 1.0f || drawAgain == 0) {
+    if (sWholeLoop || !zstep_active() || x3_StepDrawRun ||
+        (x3_step_freeze() ? x3_xglStepRoundTick() : x3_StepReached >= 1.0f) || drawAgain == 0) {
         return;
     }
     for (;;) {
@@ -294,12 +303,13 @@ int x3_xglStepFrameBegin(void) {
 
     if (!pieces[count - 1].tick) {
         x3_Step = pieces[count - 1];
-        x3_StepPhase += pieces[0].dt;
         /* The developer's check X3_STEP_FREEZE: no time goes by on a frame without a logic frame. */
         if (x3_step_freeze()) {
             x3_Step.dt = 0.0f;
             x3_StepFrameDt = 0.0f;
+            return 0;
         }
+        x3_StepPhase += pieces[0].dt;
         x3_StepReached += x3_Step.dt;
         return 0;
     }

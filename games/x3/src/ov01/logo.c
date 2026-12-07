@@ -296,13 +296,13 @@ extern u32 x3_gButtonIconTextureB[BUTTON_ICON_WORDS];
 
 /* The image of a button picture, made from its texels when it is first drawn. */
 static ZrImage *logoButtonIconImage(const u32 *texture) {
-    static const u32 *filled[2];
+    static ZrImage *logo_image[2];
     static unsigned char pixels[BUTTON_ICON_WIDTH * BUTTON_ICON_HEIGHT * 4];
     ZrImage *image = x3_picture_image(texture, BUTTON_ICON_WIDTH, BUTTON_ICON_HEIGHT);
     int which = texture == x3_gButtonIconTextureB;
     int i;
 
-    if (image == 0 || filled[which] == texture) {
+    if (image == 0 || logo_image[which] == image) {
         return image;
     }
     for (i = 0; i < BUTTON_ICON_WIDTH * BUTTON_ICON_HEIGHT; i++) {
@@ -315,7 +315,7 @@ static ZrImage *logoButtonIconImage(const u32 *texture) {
         pixels[i * 4 + 3] = BUTTON_ICON_ALPHA;
     }
     zr_image_update(image, pixels);
-    filled[which] = texture;
+    logo_image[which] = image;
     return image;
 }
 

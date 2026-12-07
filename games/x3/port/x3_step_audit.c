@@ -6,11 +6,17 @@
 
 #include "zohar/zp.h"
 
+static int step_env_flag(const char *name) {
+    const char *value = getenv(name);
+
+    return value != 0 && value[0] != '\0' && !(value[0] == '0' && value[1] == '\0');
+}
+
 int x3_step_freeze(void) {
     static int freeze = -1;
 
     if (freeze < 0)
-        freeze = getenv("X3_STEP_FREEZE") != 0;
+        freeze = step_env_flag("X3_STEP_FREEZE");
     return freeze;
 }
 
@@ -18,7 +24,7 @@ int x3_step_pose(void) {
     static int pose = -1;
 
     if (pose < 0)
-        pose = getenv("X3_STEP_POSE") != 0;
+        pose = step_env_flag("X3_STEP_POSE");
     return pose;
 }
 

@@ -7,6 +7,7 @@
 /* Functions of ov04/backgroundModel.c that other OV04 files call. */
 void x3_backgroundModelSet(short kind);
 void x3_backgroundFadeUpdate(void);
+void x3_backgroundFadeColorShown(Vector4 *out, f32 r);
 void x3_edgeBuffersReset(void);
 
 #endif

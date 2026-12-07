@@ -39,6 +39,10 @@
 #include "ov04/board_script.h"
 #include "x3_text.h"
 #include "x3_freecam.h"
+#include "engine/zgs_console_float.h"
+#include "zohar/zstep.h"
+
+#include <string.h>
 
 /* The values the messages show: "PHOTO MODE!" sets the photo bit of the options, "DEBUG MODE!" is master code 1. */
 #define OPTION_PHOTO_MODE 0x100
@@ -194,38 +198,132 @@ void x3_minigameStart(void) {
 }
 
 /* The final packet callback of the render state takes the packet the render run hands over. The placed records draw
-   into the 2D interface and need none. */
-static void placedRecordsDrawCallback(XglPacket *packet) {
+   into the 2D interface and need none. Exported so xgl_render.c re-runs it with interpolation on draw runs. */
+void x3_placedRecordsDrawCallback(XglPacket *packet) {
     (void)packet;
     x3_placedRecordsDraw();
 }
 
-/*
- * PORT: re-submits every live transform pool slot during a draw run between two logic frames
- * (x3_StepDrawRun), without advancing its physics, lifetime or animation phase.
- */
-static void minigameTransformPoolDrawAgain(void) {
+/* PORT: double-buffered logic-frame snapshots of x3_gTransformPool so moving board lifts, blocks and
+ * falling particles interpolate smoothly at 120+ fps without mutating pool state on draw runs. */
+#define TRANSFORM_STEP_PLACE 4.0f
+
+typedef struct TransformStepEntry {
+    s16 kind;
+    s16 phase;
+    f32 opacity;
+    Vector4 position;
+    Matrix4 matrix;
+    f32 move;
+    unsigned char paired;
+} TransformStepEntry;
+
+static TransformStepEntry sTransformStep[2][TRANSFORM_POOL_COUNT];
+static int sTransformStepBank;
+static uint64_t sTransformStepLogic = ~(uint64_t)0;
+
+static void minigameTransformStepReset(void) {
+    s32 i;
+
+    sTransformStepBank = 0;
+    sTransformStepLogic = ~(uint64_t)0;
+    for (i = 0; i < TRANSFORM_POOL_COUNT; i++) {
+        sTransformStep[0][i].kind = -1;
+        sTransformStep[0][i].move = 0.0f;
+        sTransformStep[0][i].paired = 0;
+        sTransformStep[1][i].kind = -1;
+        sTransformStep[1][i].move = 0.0f;
+        sTransformStep[1][i].paired = 0;
+    }
+}
+
+static f32 transformMatrixDistance(const Matrix4 a, const Matrix4 b) {
+    const f32 dx = a[3][0] - b[3][0];
+    const f32 dy = a[3][1] - b[3][1];
+    const f32 dz = a[3][2] - b[3][2];
+
+    return zgs_console_sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+/* PORT: submits every live transform pool slot at interpolation fraction r (0..1) using the
+ * snapshotted previous and current logic frames, interpolated fade colour and interpolated light set. */
+static void minigameTransformPoolDrawShown(f32 r) {
+    const uint64_t logic = x3_xglStepLogicFrame();
+    const int hasSnap = zstep_active() && sTransformStepLogic == logic;
+    const int curBank = sTransformStepBank;
+    const int prevBank = curBank ^ 1;
+    Vector4 fadeColor;
+    XglLightSet lightSet;
     s32 transformSlotIndex;
     TransformSlot *transform;
-    float distance;
+    f32 distance;
 
-    x3_pxySetColorScale(&x3_gScreenModeControlStorage.fadeColor);
+    x3_backgroundFadeColorShown(&fadeColor, r);
+    x3_lightSetShown(&lightSet, r);
+    x3_pxySetColorScale(&fadeColor);
     for (transformSlotIndex = 0; transformSlotIndex < TRANSFORM_POOL_COUNT; transformSlotIndex++) {
+        Matrix4 shownMatrix;
+        Vector4 shownPosition;
+        f32 shownOpacity;
+        f32 shownPhase;
+        s16 kind;
+
         transform = &x3_gTransformPool->slots[transformSlotIndex];
-        if (transform->kind < 0) {
-            continue;
+        if (hasSnap) {
+            const TransformStepEntry *cur = &sTransformStep[curBank][transformSlotIndex];
+            const TransformStepEntry *prev = &sTransformStep[prevBank][transformSlotIndex];
+
+            if (cur->kind < 0) {
+                continue;
+            }
+            kind = cur->kind;
+            if (r < 1.0f && cur->paired && prev->kind == cur->kind) {
+                f32 deltaPhase = (f32)(cur->phase - prev->phase);
+
+                if (deltaPhase < -0x4000) {
+                    deltaPhase += (f32)0x8000;
+                } else if (deltaPhase > 0x4000) {
+                    deltaPhase -= (f32)0x8000;
+                }
+                x3_XenoActorStepMatrixAt(shownMatrix, prev->matrix, cur->matrix, r);
+                shownPosition.x = prev->position.x + (cur->position.x - prev->position.x) * r;
+                shownPosition.y = prev->position.y + (cur->position.y - prev->position.y) * r;
+                shownPosition.z = prev->position.z + (cur->position.z - prev->position.z) * r;
+                shownPosition.w = cur->position.w;
+                shownOpacity = prev->opacity + (cur->opacity - prev->opacity) * r;
+                shownPhase = (f32)prev->phase + deltaPhase * r;
+                if (shownPhase >= (f32)0x8000) {
+                    shownPhase -= (f32)0x8000;
+                } else if (shownPhase < 0.0f) {
+                    shownPhase += (f32)0x8000;
+                }
+            } else {
+                memcpy(shownMatrix, cur->matrix, sizeof(shownMatrix));
+                shownPosition = cur->position;
+                shownOpacity = cur->opacity;
+                shownPhase = (f32)cur->phase;
+            }
+        } else {
+            if (transform->kind < 0) {
+                continue;
+            }
+            kind = transform->kind;
+            memcpy(shownMatrix, transform->matrix, sizeof(shownMatrix));
+            shownPosition = transform->position.vector;
+            shownOpacity = transform->opacity;
+            shownPhase = (f32)transform->phase;
         }
-        x3_nmlModelSetLight(&x3_gScreenModeControlStorage.lightSets[0].light);
-        distance = x3_Get_Distance3D(&transform->position.vector, &x3_gScreenModeControlStorage.cameraPosition);
-        if (transform->opacity < 1.0f) {
+        x3_nmlModelSetLight(&lightSet);
+        distance = x3_Get_Distance3D(&shownPosition, &x3_gScreenModeControlStorage.cameraPosition);
+        if (shownOpacity < 1.0f) {
             if (distance < 1.0f) {
                 continue;
             }
             x3_nmlModelSetStencil(1);
             if (distance < 3.0f) {
-                x3_nmlModelSetTransparency(transform->opacity * (distance - 1.0f) * 0.5f);
+                x3_nmlModelSetTransparency(shownOpacity * (distance - 1.0f) * 0.5f);
             } else {
-                x3_nmlModelSetTransparency(transform->opacity);
+                x3_nmlModelSetTransparency(shownOpacity);
             }
             x3_nmlModelSetZwrite(1);
         } else if (transformSlotIndex != 5) {
@@ -238,11 +336,95 @@ static void minigameTransformPoolDrawAgain(void) {
                 x3_nmlModelSetZwrite(1);
             }
         }
-        x3_nmlModelSetDrawMatrix(transform->matrix);
-        x3_nmlModelSetTexture(x3_gLoadedResources[RESOURCE_TEXTURE(transform->kind)]);
-        x3_pxySetAnimTime((float)transform->phase);
-        x3_pxySubmitModel(x3_gLoadedResources[RESOURCE_MODEL(transform->kind)]);
+        x3_nmlModelSetDrawMatrix(shownMatrix);
+        x3_nmlModelSetTexture(x3_gLoadedResources[RESOURCE_TEXTURE(kind)]);
+        x3_pxySetAnimTime(shownPhase);
+        x3_pxySubmitModel(x3_gLoadedResources[RESOURCE_MODEL(kind)]);
     }
+}
+
+/* PORT: runs the logic-frame transform pool physics/matrix/phase update (matching x3_transformPoolUpdateDraw),
+ * snapshots previous/current entries with cut detection, and submits the interpolated frame at x3_StepShown. */
+static void minigameTransformPoolStepAndDraw(void) {
+    const uint64_t logic = x3_xglStepLogicFrame();
+    const int follows = sTransformStepLogic != ~(uint64_t)0 && sTransformStepLogic + 1 == logic;
+    const int prevBank = sTransformStepBank;
+    const int curBank = prevBank ^ 1;
+    s32 transformSlotIndex;
+
+    if (!zstep_active()) {
+        x3_transformPoolUpdateDraw();
+        return;
+    }
+    for (transformSlotIndex = 0; transformSlotIndex < TRANSFORM_POOL_COUNT; transformSlotIndex++) {
+        TransformSlot *transform = &x3_gTransformPool->slots[transformSlotIndex];
+        TransformStepEntry *cur = &sTransformStep[curBank][transformSlotIndex];
+        const TransformStepEntry *prev = &sTransformStep[prevBank][transformSlotIndex];
+        f32 distance;
+
+        if (transform->kind < 0) {
+            cur->kind = -1;
+            cur->move = 0.0f;
+            cur->paired = 0;
+            continue;
+        }
+        if (!(x3_gScreenModeControlStorage.modeBits & SCREEN_MODE_PAUSED) &&
+            x3_gScreenModeControlStorage.inputDelayTicks <= 0) {
+            if (transform->flags & TRANSFORM_FLAG_FALLING) {
+                transform->velocity.y -= 0.02f;
+                transform->velocity.x *= 0.95f;
+                transform->velocity.z *= 0.95f;
+            }
+            transform->position.vector.x += transform->velocity.x;
+            transform->position.vector.y += transform->velocity.y;
+            transform->position.vector.z += transform->velocity.z;
+            if (transform->flags & TRANSFORM_FLAG_SPINNING) {
+                transform->rotation.vector.y += 0.2f;
+            }
+            if (transform->flags & TRANSFORM_FLAG_SHRINKING) {
+                transform->scale.vector.x = transform->scale.vector.y = transform->scale.vector.z =
+                    x3_floatApproach(transform->scale.vector.x, 0.0f, 8.0f);
+                if (--transform->lifetime <= 0) {
+                    transform->kind = -1;
+                }
+            }
+        }
+        if (transform->kind < 0) {
+            cur->kind = -1;
+            cur->move = 0.0f;
+            cur->paired = 0;
+            continue;
+        }
+        x3_xglMatrixStackUnit();
+        x3_xglMatrixStackTrans(&transform->position.vector);
+        x3_xglMatrixStackRotZ(transform->rotation.vector.z);
+        x3_xglMatrixStackRotY(transform->rotation.vector.y);
+        x3_xglMatrixStackRotX(transform->rotation.vector.x);
+        x3_xglMatrixStackScale(&transform->scale.vector);
+        x3_xglMatrixStackSave(transform->matrix);
+        distance = x3_Get_Distance3D(&transform->position.vector, &x3_gScreenModeControlStorage.cameraPosition);
+        if (!(distance < 1.0f && (transform->opacity < 1.0f || transformSlotIndex != 5))) {
+            transform->phase = (transform->phase + 1) % 0x8000;
+        }
+        cur->kind = transform->kind;
+        cur->phase = transform->phase;
+        cur->opacity = transform->opacity;
+        cur->position = transform->position.vector;
+        memcpy(cur->matrix, transform->matrix, sizeof(cur->matrix));
+        if (follows && prev->kind == cur->kind) {
+            const f32 move = transformMatrixDistance(prev->matrix, cur->matrix);
+            const int paired = move <= 2.0f * prev->move + TRANSFORM_STEP_PLACE;
+
+            cur->paired = (unsigned char)paired;
+            cur->move = paired ? move : 0.0f;
+        } else {
+            cur->paired = 0;
+            cur->move = 0.0f;
+        }
+    }
+    sTransformStepBank = curBank;
+    sTransformStepLogic = logic;
+    minigameTransformPoolDrawShown(x3_StepShown);
 }
 
 /*
@@ -257,7 +439,7 @@ static void minigameDrawRun(void) {
     x3_xglStudioStepShow(x3_StepReached);
     x3_pxyFrameSettingsAgain();
     x3_backgroundNetDraw();
-    minigameTransformPoolDrawAgain();
+    minigameTransformPoolDrawShown(x3_StepShown);
     x3_XenoActorDrawAgainBegin();
     x3_XenoActorDisp();
     x3_xglSleepFrame();
@@ -365,6 +547,7 @@ void x3_minigameMainLoop(void) {
         x3_messageTableClear();
         x3_actorTableReset();
         x3_transformPoolInit();
+        minigameTransformStepReset();
         x3_initPlacedRecordTable();
         x3_Vibration_Stop();
         x3_backgroundNetColorReset();
@@ -506,6 +689,7 @@ void x3_minigameMainLoop(void) {
                 }
                 break;
             }
+            x3_backgroundNetColorLatch();
             x3_gBackgroundNetColor[0] =
                 x3_floatApproach(x3_gBackgroundNetColor[0], x3_gBackgroundNetColorTarget[0], 12.0f);
             x3_gBackgroundNetColor[1] =
@@ -521,22 +705,27 @@ void x3_minigameMainLoop(void) {
             if (x3_gMasterCodeActive == MASTER_CODE_DEBUG) {
                 x3_debugDrawReset();
             }
-            x3_backgroundNetDraw();
-            x3_transformPoolUpdateDraw();
+            minigameTransformPoolStepAndDraw();
             x3_actorTableUpdate();
             x3_XenoActorDoit();
+            /* PORT: keep the model library's pre-draw frame settings before XenoActorDisp so per-actor
+             * drawFlags bits are not leaked into the start of draw runs. */
+            if (zstep_active()) {
+                x3_pxyFrameSettingsKeep();
+            }
             x3_XenoActorDisp();
             x3_messageSystemStep();
-            x3_gRenderStateBlock.finalPacketCallbacks[FINAL_PACKET_CALLBACK_PLACED_RECORDS] = placedRecordsDrawCallback;
+            x3_gRenderStateBlock.finalPacketCallbacks[FINAL_PACKET_CALLBACK_PLACED_RECORDS] =
+                x3_placedRecordsDrawCallback;
             x3_cdReadSlotsUpdate();
             x3_messageLogUpdate();
             x3_messageTableUpdate();
             x3_cameraSyncMove();
-            /* PORT: what the logic frame set in the model library and the cameras it left, for the
-             * pictures of the rest of the logic frame, and the cameras of this picture. */
-            x3_pxyFrameSettingsKeep();
+            /* PORT: keep the logic frame's cameras, apply the interpolated camera at x3_StepReached, and
+             * project the background grid with that current camera (matching minigameDrawRun). */
             x3_xglStudioStepKeep(x3_xglStepLogicFrame());
             x3_xglStudioStepShow(x3_StepReached);
+            x3_backgroundNetDraw();
             x3_xglSleepFrame();
             x3_gScreenModeControlStorage.previousModeBits = x3_gScreenModeControlStorage.modeBits;
             x3_gScreenModeControlStorage.frameParity = (x3_gScreenModeControlStorage.frameParity + 1) % 2;

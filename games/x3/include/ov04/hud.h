@@ -37,6 +37,7 @@ void x3_worldLineDraw(Vector4 *start, Vector4 *end, LineColor *lineColor);
 void x3_initPlacedRecordTable(void);
 void x3_backgroundNetDraw(void);
 void x3_backgroundNetColorReset(void);
+void x3_backgroundNetColorLatch(void);
 void x3_hudUpdateTimer(void);
 void x3_hudShowComboMessage(void);
 

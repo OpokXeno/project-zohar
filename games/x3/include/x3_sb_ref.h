@@ -1,6 +1,8 @@
 #ifndef X3_SB_REF_H
 #define X3_SB_REF_H
 
+#include <stddef.h>
+
 /*
  * Script values that name an object of the program.
  *
@@ -14,6 +16,8 @@
 int x3_sb_ref(void *object);
 /* The object of a reference number; null for 0 or for a number that was never handed out. */
 void *x3_sb_deref(int reference);
+/* Forgets references to objects inside [start, start + size): memory overwritten or freed. */
+void x3_sb_ref_release_range(const void *start, size_t size);
 /* Forgets every reference: the scripts that held them are gone. */
 void x3_sb_ref_reset(void);
 

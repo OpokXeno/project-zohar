@@ -18,8 +18,10 @@
 #include "main/xgl_cd.h"
 #include "engine/zgs_loaded.h"
 #include "x3_files.h"
+#include "x3_models.h"
 #include "x3_overlay.h"
 #include "x3_picture.h"
+#include "x3_sb_ref.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
@@ -629,6 +631,8 @@ int x3_xglCdReadFilePart(const char *name, void *transferBuffer, int readOptions
         size_t name_length = strlen(LookupName);
 
         x3_picture_set_release_range(transferBuffer, (size_t)read_bytes);
+        x3_models_release_range(transferBuffer, (size_t)read_bytes);
+        x3_sb_ref_release_range(transferBuffer, (size_t)read_bytes);
         if (name_length > 4 && strcmp(LookupName + name_length - 4, ".xtx") == 0)
             x3_picture_set_load(transferBuffer, LookupName[0] == '\\' ? LookupName + 1 : LookupName);
     }

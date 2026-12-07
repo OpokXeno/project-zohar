@@ -21,6 +21,8 @@
 #include "main/xglDebugFile.h"
 #include "main/xgl_2.h"
 #include "main/xgl_matrix_stack.h"
+#include "main/xgl_thread.h"
+#include "zohar/zstep.h"
 
 typedef signed char s8;
 
@@ -94,6 +96,18 @@ typedef struct FaceCutInTable {
 static FaceCutInTable gFaceCutIns;
 extern s32 x3_gLetterboxFlag;
 
+/* PORT: previous/current scale and fade of each face cut-in for smooth 120+ fps pop-in/out. */
+typedef struct FaceCutInStepSnap {
+    s32 valid;
+    Vector4 prevScale;
+    Vector4 curScale;
+    f32 prevFade;
+    f32 curFade;
+    uint64_t logic;
+} FaceCutInStepSnap;
+
+static FaceCutInStepSnap sFaceCutInStep[FACE_CUT_IN_COUNT];
+
 /* Read-only tables of this TU (read by asm functions and by the C ones below), in address order. */
 const FaceCutInPlacement x3_gFaceCutInPlacements[3] = {
     {{0.0f, 1.5f, -10.0f, 1.0f}, {0.0f, 0.34906587f, 0.0f, 0.0f}},
@@ -163,6 +177,7 @@ static void x3_faceCutInVoiceTapSet(X3SndStreamTap tap) {
 
 void x3_faceCutInsInit(void) {
     memset(&gFaceCutIns, 0, sizeof(FaceCutInTable));
+    memset(sFaceCutInStep, 0, sizeof(sFaceCutInStep));
     gFaceCutIns.cutIns[0].jpegBytes = x3_memWindowAt(X3_WIN_FACE_FILE_0);
     gFaceCutIns.cutIns[1].jpegBytes = x3_memWindowAt(X3_WIN_FACE_FILE_1);
     gFaceCutIns.cutIns[0].decodedBuffer = x3_memWindowAt(X3_WIN_FACE_DECODE_0);
@@ -270,7 +285,11 @@ void x3_faceCutInsUpdate(void) {
     x3_faceCutInsAllFree();
     cutIn = cutInTable->cutIns;
     for (slotIndex = 0; slotIndex < FACE_CUT_IN_COUNT; slotIndex++, cutIn++) {
-        if (cutIn->inUse != 0 && cutIn->enabled == 1) {
+        const s32 wasVisible = cutIn->inUse != 0 && cutIn->enabled == 1;
+        const Vector4 prevScale = cutIn->unk_40;
+        const f32 prevFade = cutIn->unk_7C;
+
+        if (wasVisible) {
             if (cutIn->playState == 0) {
                 if (cutIn->timer < 12) {
                     scaleX = x3_gFaceCutInKeyframes[cutIn->timer * 3];
@@ -301,6 +320,16 @@ void x3_faceCutInsUpdate(void) {
                 }
             }
             cutIn->timer++;
+        }
+        if (wasVisible && cutIn->inUse != 0 && cutIn->enabled == 1) {
+            sFaceCutInStep[slotIndex].prevScale = prevScale;
+            sFaceCutInStep[slotIndex].curScale = cutIn->unk_40;
+            sFaceCutInStep[slotIndex].prevFade = prevFade;
+            sFaceCutInStep[slotIndex].curFade = cutIn->unk_7C;
+            sFaceCutInStep[slotIndex].valid = 1;
+            sFaceCutInStep[slotIndex].logic = x3_xglStepLogicFrame();
+        } else {
+            sFaceCutInStep[slotIndex].valid = 0;
         }
     }
 }
@@ -381,6 +410,20 @@ void x3_faceCutInsDraw(void) {
     for (slotIndex = 0; slotIndex < FACE_CUT_IN_COUNT; slotIndex++) {
         cutIn = &cutInTable->cutIns[slotIndex];
         if (cutIn->inUse != 0 && cutIn->enabled == 1 && cutIn->image != 0) {
+            const FaceCutInStepSnap *snap = &sFaceCutInStep[slotIndex];
+            const int interp =
+                zstep_active() && x3_StepShown < 1.0f && snap->valid && snap->logic == x3_xglStepPictureLogicFrame();
+            Vector4 drawScale = cutIn->unk_40;
+            f32 drawFade = cutIn->unk_7C;
+
+            if (interp) {
+                const f32 r = x3_StepShown;
+
+                drawScale.x = snap->prevScale.x + (snap->curScale.x - snap->prevScale.x) * r;
+                drawScale.y = snap->prevScale.y + (snap->curScale.y - snap->prevScale.y) * r;
+                drawScale.z = snap->prevScale.z + (snap->curScale.z - snap->prevScale.z) * r;
+                drawFade = snap->prevFade + (snap->curFade - snap->prevFade) * r;
+            }
             if (cutIn->tag & FACE_CUT_IN_FLAG_LEFT) {
                 x3_frame_anchor_set(ZR_ANCHOR_LEFT);
             } else if (cutIn->tag & FACE_CUT_IN_FLAG_RIGHT) {
@@ -388,7 +431,7 @@ void x3_faceCutInsDraw(void) {
             } else {
                 x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
             }
-            alpha = cutIn->unk_80 * cutIn->unk_7C;
+            alpha = (s32)(cutIn->unk_80 * drawFade);
             rectPrim.left = -FACE_RECT_EDGE;
             rectPrim.top = FACE_RECT_EDGE;
             rectPrim.right = FACE_RECT_EDGE;
@@ -409,7 +452,7 @@ void x3_faceCutInsDraw(void) {
             x3_xglMatrixStackUnit();
             x3_xglMatrixStackMul(camera->travel.transform.rows);
             x3_xglMatrixStackMul(cutIn->matrix);
-            x3_xglMatrixStackScale(&cutIn->unk_40);
+            x3_xglMatrixStackScale(&drawScale);
             x3_xglMatrixStackTrans(&x3_gFaceCutInDefaultRect.vector);
             x3_xglMatrixStackSave(savedMatrix);
             x3_spriteRectDraw(&rectPrim, savedMatrix);

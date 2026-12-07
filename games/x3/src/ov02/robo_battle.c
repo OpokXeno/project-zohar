@@ -346,6 +346,7 @@ static void roboBattleDrawRun(void) {
     x3_pxyLoadCurrentLight();
     x3_XenoActorDrawAgainBegin();
     x3_XenoActorDisp();
+    x3_sefFrameUpdate();
     x3_xglSleepFrame();
     x3_StepDrawRun = 0;
 }
@@ -365,7 +366,7 @@ void x3_roboBattleMainLoop(void) {
     x3_roboBattleStart();
     ranFrame = 0;
     for (;;) {
-        if (!x3_xglStepFrameBegin()) {
+        if (!x3_GameStepFrameBegin()) {
             roboBattleDrawRun();
             continue;
         }
@@ -422,10 +423,14 @@ void x3_roboBattleMainLoop(void) {
         }
         x3_pxyEnableFlag80000();
         x3_pxyLoadCurrentLight();
+        /* PORT: keep the model library's pre-draw frame settings before XenoActorDisp so per-actor
+         * drawFlags bits are not leaked into the start of draw runs. */
+        if (zstep_active()) {
+            x3_pxyFrameSettingsKeep();
+        }
         x3_XenoActorDisp();
-        /* PORT: what the logic frame set in the model library and the cameras it left, for the
-         * pictures of the rest of the logic frame, and the cameras of this picture. */
-        x3_pxyFrameSettingsKeep();
+        /* PORT: the cameras the logic frame left, for the pictures of the rest of the logic frame,
+         * and the cameras of this picture. */
         x3_xglStudioStepKeep(x3_xglStepLogicFrame());
         x3_xglStudioStepShow(x3_StepReached);
         ranFrame = 1;

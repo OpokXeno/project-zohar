@@ -40,6 +40,7 @@ typedef struct Images {
 typedef struct Mapper {
     const void *file;
     unsigned int area_block;
+    uint64_t key;
     Images *images;
     int tried;
 } Mapper;
@@ -253,30 +254,36 @@ static Images *images_open(const void *file) {
     return images;
 }
 
-static void images_close(Images *images) {
+static ZrContext *render_context(void) {
     const ZGameRunArgs *session = x3_frame_session();
+    return session ? session->render : 0;
+}
 
+static void images_close(Images *images) {
     if (!images)
         return;
     /* A set of a session that ended went with the session's render services. */
-    if (session && session->render == images->context)
+    if (render_context() == images->context)
         zr_texture_set_close(images->set);
     free(images);
 }
 
 void x3_effect_mapper_set(int mapper, const void *file, unsigned int area_block) {
     Mapper *m;
+    uint64_t key;
 
     if (mapper < 0 || mapper >= EFFECT_MAPPERS)
         return;
     m = &effect.mappers[mapper];
-    if (m->file == file && m->area_block == area_block)
+    key = file ? x3_effect_file_key(file) : 0;
+    if (m->file == file && m->area_block == area_block && m->key == key)
         return;
     images_close(m->images);
     m->images = 0;
     m->tried = 0;
     m->file = file;
     m->area_block = area_block;
+    m->key = key;
 }
 
 void x3_effect_mapper_uploaded(int mapper) {
@@ -286,12 +293,18 @@ void x3_effect_mapper_uploaded(int mapper) {
 
 static ZrImage *mapper_find(Mapper *m, unsigned int base_block, unsigned int palette_block, int *width,
                             int *height) {
+    ZrContext *context = render_context();
     unsigned int image_block = base_block - m->area_block;
     unsigned int clut_block = palette_block - m->area_block;
     int i;
 
-    if (!m->file)
+    if (!m->file || !context)
         return 0;
+    if (m->images && m->images->context != context) {
+        images_close(m->images);
+        m->images = 0;
+        m->tried = 0;
+    }
     if (!m->tried) {
         m->tried = 1;
         m->images = images_open(m->file);

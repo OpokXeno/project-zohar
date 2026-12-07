@@ -2097,8 +2097,10 @@ void x3_pxyDrawSoftOutline(void) {
     soft_outline_sprite(frame, &state, 0, 0, w16, h16, 0, 0, 0, 0, 0);
     /* What the steps read: a copy of that page. */
     slot = x3_gsPageTexture(X3_GS_PAGE_TEXTURE);
-    if (slot < 0)
+    if (slot < 0) {
+        x3_gsPageDone();
         return;
+    }
     /* The picture with its alpha cleared. */
     x3_gsPageState(&state, slot, 1, 0);
     soft_outline_sprite(frame, &state, 0, 0, w16, h16, 0, 0, w16, h16, 0x00808080u);
@@ -2123,8 +2125,10 @@ void x3_pxyDrawSoftOutline(void) {
     soft_outline_sprite(frame, &state, 0, 0, w16, h16, 0, 0, w16, h16, 0x80808080u);
     /* The page back over the picture where it is marked and the picture's mask is clear, which
      * sets it. */
-    if (!x3_gsPageTarget(X3_GS_PAGE_FRAME) || (slot = x3_gsPageTexture(X3_GS_PAGE_TEXTURE)) < 0)
+    if (!x3_gsPageTarget(X3_GS_PAGE_FRAME) || (slot = x3_gsPageTexture(X3_GS_PAGE_TEXTURE)) < 0) {
+        x3_gsPageDone();
         return;
+    }
     x3_gsPageState(&state, slot, 1, 1);
     x3_draw_test(&state, 1, 5, 0x80, 0, 1, 0, 1, 1);
     state.mask_write = ZR_MASK_SET;

@@ -55,7 +55,10 @@ typedef short s16;
 #include "main/fontQueue.h"
 #include "main/fontSprite.h"
 #include "main/sineWaves.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
 #include "ov02/battle_text.h"
+#include "zohar/zstep.h"
 
 void x3_drawEntryReset(DrawEntry *drawEntry);
 void x3_drawEntrySetPosition(DrawEntry *drawEntry, s32 x, s32 y);
@@ -5036,6 +5039,48 @@ void x3_xenoActorJointPointTransform(XenoActor *actor, AlignedVector4 *result, s
 
 static f32 sReticleSpinA;
 static f32 sReticleSpinB;
+/* PORT: logic-frame snapshots of target reticle spin/position/fade and damage markers A/B so
+ * draw runs re-project with the interpolated camera and animate smoothly at 120+ fps. */
+typedef struct ReticleStepSnap {
+    s32 valid;
+    Vector4 prevViewVector;
+    s32 prevFadeLevel;
+    s32 curFadeLevel;
+    uint64_t logic;
+} ReticleStepSnap;
+
+typedef struct MarkerAStepSnap {
+    s32 valid;
+    f32 prevCount[3];
+    f32 curCount[3];
+    f32 prevTimer[3];
+    f32 curTimer[3];
+} MarkerAStepSnap;
+
+typedef struct MarkerBStepSnap {
+    s32 valid;
+    f32 prevCount[4];
+    f32 curCount[4];
+    f32 prevTimer[4];
+    f32 curTimer[4];
+} MarkerBStepSnap;
+
+static f32 sReticleSpinAPrev;
+static f32 sReticleSpinACur;
+static f32 sReticleSpinBPrev;
+static f32 sReticleSpinBCur;
+static uint64_t sReticleSpinLogic = ~(uint64_t)0;
+static ReticleStepSnap sReticleStep[8];
+static MarkerAStepSnap sMarkerAStep[5];
+static uint64_t sMarkerALogic = ~(uint64_t)0;
+static MarkerBStepSnap sMarkerBStep[5];
+static uint64_t sMarkerBLogic = ~(uint64_t)0;
+
+static s32 hudMarkerRound(f32 value) {
+    return value < 0.0f ? -(s32)(0.5f - value) : (s32)(value + 0.5f);
+}
+
+static void reticleApplyPose(ReticleRecord *effect, f32 screenX, f32 screenY, f32 spinA, f32 spinB, s32 fadeLevel);
 void x3_reticleInit(ReticleRecord *reticle);
 
 /* Initialises the eight reticles with reticleInit and clears the reticle spin angles
@@ -5049,6 +5094,12 @@ void x3_reticlesInit(void) {
 
     sReticleSpinA = 0;
     sReticleSpinB = 0;
+    sReticleSpinAPrev = 0.0f;
+    sReticleSpinACur = 0.0f;
+    sReticleSpinBPrev = 0.0f;
+    sReticleSpinBCur = 0.0f;
+    sReticleSpinLogic = ~(uint64_t)0;
+    memset(sReticleStep, 0, sizeof(sReticleStep));
 }
 
 /* Clears the follow flag of the eight reticles. */
@@ -5081,21 +5132,34 @@ void x3_reticleUpdate(ReticleRecord *obj);
 /* Reticle tick: sReticleSpinB rises and sReticleSpinA falls by 3 degrees per call (wrapped to 0..2pi). Records that
    follow an actor run reticleUpdate, the others get their counter cleared. */
 void x3_reticlesTick(void) {
+    const f32 spinStep = 0.05235987902f;
+    const f32 twoPi = 6.283185482f;
     s32 reticleIndex;
 
-    sReticleSpinB = sReticleSpinB + 0.05235987902f;
-    if (sReticleSpinB > 6.283185482f) {
-        sReticleSpinB = 0;
+    if (x3_StepDrawRun) {
+        return;
     }
-    sReticleSpinA = sReticleSpinA - 0.05235987902f;
-    if (sReticleSpinA < 0) {
-        sReticleSpinA = 6.283185482f;
+    sReticleSpinBPrev = sReticleSpinB;
+    sReticleSpinB = sReticleSpinB + spinStep;
+    if (sReticleSpinB > twoPi) {
+        sReticleSpinB = 0.0f;
+        sReticleSpinBPrev = -spinStep;
     }
+    sReticleSpinBCur = sReticleSpinB;
+    sReticleSpinAPrev = sReticleSpinA;
+    sReticleSpinA = sReticleSpinA - spinStep;
+    if (sReticleSpinA < 0.0f) {
+        sReticleSpinA = twoPi;
+        sReticleSpinAPrev = twoPi + spinStep;
+    }
+    sReticleSpinACur = sReticleSpinA;
+    sReticleSpinLogic = x3_xglStepLogicFrame();
     for (reticleIndex = 0; reticleIndex < 8; reticleIndex++) {
         if (x3_gEffectPool[reticleIndex].refreshFlag != 0 && x3_gEffectPool[reticleIndex].actor != 0) {
             x3_reticleUpdate(&x3_gEffectPool[reticleIndex]);
         } else {
             x3_gEffectPool[reticleIndex].counter = 0;
+            sReticleStep[reticleIndex].valid = 0;
         }
     }
 }
@@ -5105,12 +5169,54 @@ void x3_reticleDraw(ReticleRecord *reticle);
 /* Plane pass over the reticles of gEffectPool, from the last record (index 7) down: a record that follows an actor and
    has its position projected and its view vector refreshed gets reticleDraw. */
 void x3_effectPoolPlanePass(void) {
+    const int stepping = zstep_active();
+    const uint64_t picLogic = x3_xglStepPictureLogicFrame();
+    const int interpSpin = stepping && x3_StepShown < 1.0f && sReticleSpinLogic == picLogic;
+    const f32 r = x3_StepShown;
+    const f32 spinA = interpSpin ? sReticleSpinAPrev + (sReticleSpinACur - sReticleSpinAPrev) * r : sReticleSpinA;
+    const f32 spinB = interpSpin ? sReticleSpinBPrev + (sReticleSpinBCur - sReticleSpinBPrev) * r : sReticleSpinB;
+    XglCamera *camera = stepping ? x3_xglStudioGetActiveCamera() : 0;
+    int laidOutTarget = 0;
     s32 reticleIndex;
 
     for (reticleIndex = 7; reticleIndex >= 0; reticleIndex--) {
         ReticleRecord *reticle = &x3_gEffectPool[reticleIndex];
 
         if (reticle->refreshFlag != 0 && reticle->projected != 0 && reticle->changed != 0) {
+            if (stepping && camera != 0) {
+                const ReticleStepSnap *snap = &sReticleStep[reticleIndex];
+                const int interpReticle = x3_StepShown < 1.0f && snap->valid && snap->logic == picLogic;
+                Vector4 viewPos = reticle->viewVector;
+                ScreenVector4 screenPoint;
+                f32 screenX;
+                f32 screenY;
+                s32 fadeLevel;
+
+                if (interpReticle) {
+                    viewPos.x = snap->prevViewVector.x + (reticle->viewVector.x - snap->prevViewVector.x) * r;
+                    viewPos.y = snap->prevViewVector.y + (reticle->viewVector.y - snap->prevViewVector.y) * r;
+                    viewPos.z = snap->prevViewVector.z + (reticle->viewVector.z - snap->prevViewVector.z) * r;
+                    fadeLevel = x3_StepShownBetween(snap->prevFadeLevel, snap->curFadeLevel, r);
+                } else {
+                    fadeLevel = reticle->counter * 8 - 0x78;
+                    if (fadeLevel < 0) {
+                        fadeLevel = 0;
+                    }
+                    if (fadeLevel >= 0x81) {
+                        fadeLevel = 0x80;
+                    }
+                }
+                x3__CurMatrixSet(&camera->volume[0].viewMatrix);
+                x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
+                x3__CurRotTransPersClipScreen(&screenPoint, &viewPos);
+                screenX = (f32)screenPoint.x / 16.0f - 1792.0f;
+                screenY = (f32)screenPoint.y / 16.0f - 1824.0f;
+                reticleApplyPose(reticle, screenX, screenY, spinA, spinB, fadeLevel);
+                if (!laidOutTarget && reticle->actor != 0) {
+                    x3_targetPanelLayout(screenX, screenY);
+                    laidOutTarget = 1;
+                }
+            }
             x3_reticleDraw(reticle);
         }
     }
@@ -5232,6 +5338,68 @@ static void x3_reticleSetTints(ReticleRecord *reticle, u32 glyphTint, u32 fadeCo
     x3_njPlaneSetTintWord(&reticle->cells[13].plane, innerLineTint);
 }
 
+/* Applies screen position, spin angles and fade tint to a reticle's 14 cells without advancing state. */
+static void reticleApplyPose(ReticleRecord *effect, f32 screenX, f32 screenY, f32 spinA, f32 spinB, s32 fadeLevel) {
+    s32 blockIndex;
+    s32 rowIndex;
+
+    for (blockIndex = 0; blockIndex < 4; blockIndex++) {
+        for (rowIndex = 0; rowIndex < 4; rowIndex++) {
+            effect->spinB[blockIndex].vectors[rowIndex].x = effect->spinA[blockIndex].vectors[rowIndex].x =
+                effect->corners[blockIndex].vectors[rowIndex].x;
+            effect->spinB[blockIndex].vectors[rowIndex].y = effect->spinA[blockIndex].vectors[rowIndex].y =
+                effect->corners[blockIndex].vectors[rowIndex].y;
+        }
+    }
+
+    x3_xglMatrixUnit(effect->spinMatrixA);
+    x3_xglMatrixRotZ(effect->spinMatrixA, effect->spinMatrixA, spinA);
+    x3_xglMatrixUnit(effect->spinMatrixB);
+    x3_xglMatrixRotZ(effect->spinMatrixB, effect->spinMatrixB, spinB);
+
+    for (blockIndex = 0; blockIndex < 4; blockIndex++) {
+        for (rowIndex = 0; rowIndex < 4; rowIndex++) {
+            x3_xglVectorMulMat(&effect->spinA[blockIndex].vectors[rowIndex], effect->spinMatrixA,
+                               &effect->spinA[blockIndex].vectors[rowIndex]);
+        }
+        for (rowIndex = 0; rowIndex < 4; rowIndex++) {
+            effect->spinA[blockIndex].vectors[rowIndex].x = effect->spinA[blockIndex].vectors[rowIndex].x + screenX;
+            effect->spinA[blockIndex].vectors[rowIndex].y = effect->spinA[blockIndex].vectors[rowIndex].y + screenY;
+        }
+        for (rowIndex = 0; rowIndex < 4; rowIndex++) {
+            x3_xglVectorMulMat(&effect->spinB[blockIndex].vectors[rowIndex], effect->spinMatrixB,
+                               &effect->spinB[blockIndex].vectors[rowIndex]);
+        }
+        for (rowIndex = 0; rowIndex < 4; rowIndex++) {
+            effect->spinB[blockIndex].vectors[rowIndex].x = effect->spinB[blockIndex].vectors[rowIndex].x + screenX;
+            effect->spinB[blockIndex].vectors[rowIndex].y = effect->spinB[blockIndex].vectors[rowIndex].y + screenY;
+        }
+    }
+
+    x3_njPlaneSetMatrix(&effect->cells[4].plane, &effect->spinA[0].matrix);
+    x3_njPlaneSetMatrix(&effect->cells[5].plane, &effect->spinA[1].matrix);
+    x3_njPlaneSetMatrix(&effect->cells[6].plane, &effect->spinA[2].matrix);
+    x3_njPlaneSetMatrix(&effect->cells[7].plane, &effect->spinA[3].matrix);
+    x3_njPlaneSetMatrix(&effect->cells[8].plane, &effect->spinB[1].matrix);
+    x3_njPlaneSetMatrix(&effect->cells[9].plane, &effect->spinB[2].matrix);
+
+    x3_njPlaneSetOffset(&effect->cells[10].plane, screenX - 34.0f, screenY - 1.0f);
+    x3_njPlaneSetOffset(&effect->cells[11].plane, screenX - 1.0f, screenY - 34.0f);
+    x3_njPlaneSetOffset(&effect->cells[12].plane, screenX - 6.0f, screenY - 1.0f);
+    x3_njPlaneSetOffset(&effect->cells[13].plane, screenX - 1.0f, screenY - 7.0f);
+    for (blockIndex = 0; blockIndex < 4; blockIndex++) {
+        x3_njPlaneSetOffset(&effect->cells[blockIndex].plane, screenX + effect->corners[blockIndex].vectors[0].x,
+                            screenY + effect->corners[blockIndex].vectors[0].y);
+    }
+
+    switch (effect->colourSet) {
+    case 1: x3_reticleSetTints(effect, 0x731FA3BF, 0x1FA3BF, 0x1A5FE3FF, 0x335FE3FF, fadeLevel); break;
+    case 2: x3_reticleSetTints(effect, 0x73BF401F, 0xBF401F, 0x1AFF805F, 0x33FF805F, fadeLevel); break;
+    case 0:
+    default: x3_reticleSetTints(effect, 0x73A3BF1F, 0xA3BF1F, 0x1AE3FF5F, 0x33E3FF5F, fadeLevel); break;
+    }
+}
+
 /* Per-tick update of one reticle: advances its counter (capped at 0x1E) and the fade clamp, re-reads the joint point of
    the actor when the follow flag is set, spins two 4x4 matrices by the pool angles sReticleSpinA / sReticleSpinB,
    moves the corner vectors and the plane cell offsets to the projected screen point, then sets the cell tints for
@@ -5239,11 +5407,23 @@ static void x3_reticleSetTints(ReticleRecord *reticle, u32 glyphTint, u32 fadeCo
 void x3_reticleUpdate(ReticleRecord *effect) {
     ScreenVector4 screenPoint;
     struct XglCamera *camera;
-    s32 blockIndex;
-    s32 rowIndex;
     s32 fadeLevel;
+    s32 prevFadeLevel;
+    Vector4 prevViewVector;
+    int sameActor;
     f32 screenX;
     f32 screenY;
+    s32 poolIndex;
+
+    prevFadeLevel = effect->counter * 8 - 0x78;
+    if (prevFadeLevel < 0) {
+        prevFadeLevel = 0;
+    }
+    if (prevFadeLevel >= 0x81) {
+        prevFadeLevel = 0x80;
+    }
+    prevViewVector = effect->viewVector;
+    sameActor = effect->actor != 0 && effect->actor == effect->prevActor && effect->projected != 0;
 
     effect->counter = effect->counter + 1;
     if (effect->counter >= 0x1F) {
@@ -5270,78 +5450,28 @@ void x3_reticleUpdate(ReticleRecord *effect) {
             effect->changed = 1;
         }
     }
+    poolIndex = (s32)(effect - x3_gEffectPool);
+    if (poolIndex >= 0 && poolIndex < 8) {
+        sReticleStep[poolIndex].prevViewVector = sameActor ? prevViewVector : effect->viewVector;
+        sReticleStep[poolIndex].prevFadeLevel = sameActor ? prevFadeLevel : fadeLevel;
+        sReticleStep[poolIndex].curFadeLevel = fadeLevel;
+        sReticleStep[poolIndex].valid = 1;
+        sReticleStep[poolIndex].logic = x3_xglStepLogicFrame();
+    }
     camera = x3_xglStudioGetActiveCamera();
     x3__CurMatrixSet(&camera->volume[0].viewMatrix);
     x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
     x3__CurRotTransPersClipScreen(&screenPoint, &effect->viewVector);
 
-    for (blockIndex = 0; blockIndex < 4; blockIndex++) {
-        for (rowIndex = 0; rowIndex < 4; rowIndex++) {
-            effect->spinB[blockIndex].vectors[rowIndex].x = effect->spinA[blockIndex].vectors[rowIndex].x =
-                effect->corners[blockIndex].vectors[rowIndex].x;
-            effect->spinB[blockIndex].vectors[rowIndex].y = effect->spinA[blockIndex].vectors[rowIndex].y =
-                effect->corners[blockIndex].vectors[rowIndex].y;
-        }
-    }
-
-    x3_xglMatrixUnit(effect->spinMatrixA);
-    x3_xglMatrixRotZ(effect->spinMatrixA, effect->spinMatrixA, sReticleSpinA);
-    x3_xglMatrixUnit(effect->spinMatrixB);
-    x3_xglMatrixRotZ(effect->spinMatrixB, effect->spinMatrixB, sReticleSpinB);
-
-    for (blockIndex = 0; blockIndex < 4; blockIndex++) {
-        for (rowIndex = 0; rowIndex < 4; rowIndex++) {
-            x3_xglVectorMulMat(&effect->spinA[blockIndex].vectors[rowIndex], effect->spinMatrixA,
-                               &effect->spinA[blockIndex].vectors[rowIndex]);
-        }
-        for (rowIndex = 0; rowIndex < 4; rowIndex++) {
-            effect->spinA[blockIndex].vectors[rowIndex].x =
-                effect->spinA[blockIndex].vectors[rowIndex].x + (f32)(screenPoint.x / 16 - 0x700);
-            effect->spinA[blockIndex].vectors[rowIndex].y =
-                effect->spinA[blockIndex].vectors[rowIndex].y + (f32)(screenPoint.y / 16 - 0x720);
-        }
-        for (rowIndex = 0; rowIndex < 4; rowIndex++) {
-            x3_xglVectorMulMat(&effect->spinB[blockIndex].vectors[rowIndex], effect->spinMatrixB,
-                               &effect->spinB[blockIndex].vectors[rowIndex]);
-        }
-        for (rowIndex = 0; rowIndex < 4; rowIndex++) {
-            effect->spinB[blockIndex].vectors[rowIndex].x =
-                effect->spinB[blockIndex].vectors[rowIndex].x + (f32)(screenPoint.x / 16 - 0x700);
-            effect->spinB[blockIndex].vectors[rowIndex].y =
-                effect->spinB[blockIndex].vectors[rowIndex].y + (f32)(screenPoint.y / 16 - 0x720);
-        }
-    }
-
-    x3_njPlaneSetMatrix(&effect->cells[4].plane, &effect->spinA[0].matrix);
-    x3_njPlaneSetMatrix(&effect->cells[5].plane, &effect->spinA[1].matrix);
-    x3_njPlaneSetMatrix(&effect->cells[6].plane, &effect->spinA[2].matrix);
-    x3_njPlaneSetMatrix(&effect->cells[7].plane, &effect->spinA[3].matrix);
-    x3_njPlaneSetMatrix(&effect->cells[8].plane, &effect->spinB[1].matrix);
-    x3_njPlaneSetMatrix(&effect->cells[9].plane, &effect->spinB[2].matrix);
-
     screenX = (f32)(screenPoint.x / 16 - 0x700);
     screenY = (f32)(screenPoint.y / 16 - 0x720);
-    x3_njPlaneSetOffset(&effect->cells[10].plane, screenX - 34.0f, screenY - 1.0f);
-    x3_njPlaneSetOffset(&effect->cells[11].plane, screenX - 1.0f, screenY - 34.0f);
-    x3_njPlaneSetOffset(&effect->cells[12].plane, screenX - 6.0f, screenY - 1.0f);
-    x3_njPlaneSetOffset(&effect->cells[13].plane, screenX - 1.0f, screenY - 7.0f);
-    for (blockIndex = 0; blockIndex < 4; blockIndex++) {
-        x3_njPlaneSetOffset(&effect->cells[blockIndex].plane, screenX + effect->corners[blockIndex].vectors[0].x,
-                            screenY + effect->corners[blockIndex].vectors[0].y);
-    }
-
-    switch (effect->colourSet) {
-    case 1: x3_reticleSetTints(effect, 0x731FA3BF, 0x1FA3BF, 0x1A5FE3FF, 0x335FE3FF, fadeLevel); break;
-    case 2: x3_reticleSetTints(effect, 0x73BF401F, 0xBF401F, 0x1AFF805F, 0x33FF805F, fadeLevel); break;
-    case 0:
-    default: x3_reticleSetTints(effect, 0x73A3BF1F, 0xA3BF1F, 0x1AE3FF5F, 0x33E3FF5F, fadeLevel); break;
-    }
+    reticleApplyPose(effect, screenX, screenY, sReticleSpinA, sReticleSpinB, fadeLevel);
 
     effect->projected = 1;
     effect->prevActor = effect->actor;
     if (effect->refreshFlag != 0) {
         if (effect->actor != 0 && effect->changed != 0) {
-            x3_targetPanelLayout((f32)(screenPoint.x / 16 - 0x700), (f32)(screenPoint.y / 16 - 0x720));
+            x3_targetPanelLayout(screenX, screenY);
         }
     }
 }
@@ -5398,6 +5528,7 @@ void x3_damageMarkerARegisterActor(XenoActor *actor, s32 channelMask) {
                 x3_gDamageMarkerTableA[slot].count[2] = 0;
             }
             x3_gDamageMarkerTableA[slot].active = 1;
+            memset(&sMarkerAStep[slot], 0, sizeof(sMarkerAStep[slot]));
             break;
         }
     }
@@ -5406,6 +5537,8 @@ void x3_damageMarkerARegisterActor(XenoActor *actor, s32 channelMask) {
 /* Clears the 0x140-byte damage marker table A (gDamageMarkerTableA). */
 void x3_damageMarkerAClear(void) {
     memset(x3_gDamageMarkerTableA, 0, 0x140);
+    memset(sMarkerAStep, 0, sizeof(sMarkerAStep));
+    sMarkerALogic = ~(uint64_t)0;
 }
 
 /* Damage marker table A tick: an active slot whose channels all have timer 0 (lowestLiveChannel == 3) is cleared;
@@ -5421,6 +5554,9 @@ void x3_damageMarkerATick(void) {
     s32 slotIndex;
     s32 channelIndex;
 
+    if (x3_StepDrawRun) {
+        return;
+    }
     damageMarkersA = x3_gDamageMarkerTableA;
     for (slotIndex = 0; slotIndex < 5; slotIndex++) {
         if (damageMarkersA[slotIndex].active != 0) {
@@ -5432,7 +5568,14 @@ void x3_damageMarkerATick(void) {
             }
             if (lowestLiveChannel == 3) {
                 memset(&x3_gDamageMarkerTableA[slotIndex], 0, 0x40);
+                memset(&sMarkerAStep[slotIndex], 0, sizeof(sMarkerAStep[slotIndex]));
             } else {
+                for (channelIndex = 0; channelIndex < 3; channelIndex++) {
+                    sMarkerAStep[slotIndex].prevCount[channelIndex] =
+                        (f32)x3_gDamageMarkerTableA[slotIndex].count[channelIndex];
+                    sMarkerAStep[slotIndex].prevTimer[channelIndex] =
+                        x3_gDamageMarkerTableA[slotIndex].timer[channelIndex];
+                }
                 for (channelIndex = 2; channelIndex >= 0; channelIndex--) {
                     if (x3_gDamageMarkerTableA[slotIndex].timer[channelIndex] != 0.0f) {
                         if (x3_gDamageMarkerTableA[slotIndex].count[channelIndex] >= 4) {
@@ -5451,6 +5594,14 @@ void x3_damageMarkerATick(void) {
                         }
                     }
                 }
+                for (channelIndex = 0; channelIndex < 3; channelIndex++) {
+                    sMarkerAStep[slotIndex].curCount[channelIndex] =
+                        (f32)x3_gDamageMarkerTableA[slotIndex].count[channelIndex];
+                    sMarkerAStep[slotIndex].curTimer[channelIndex] =
+                        x3_gDamageMarkerTableA[slotIndex].timer[channelIndex];
+                }
+                sMarkerAStep[slotIndex].valid = 1;
+                sMarkerALogic = x3_xglStepLogicFrame();
                 camera = ((struct XglCamera * (*)(void)) x3_xglStudioGetActiveCamera)();
                 x3__CurMatrixSet(&camera->volume[0].viewMatrix);
                 x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
@@ -5465,47 +5616,78 @@ void x3_damageMarkerATick(void) {
             }
         } else {
             memset(&x3_gDamageMarkerTableA[slotIndex], 0, 0x40);
+            memset(&sMarkerAStep[slotIndex], 0, sizeof(sMarkerAStep[slotIndex]));
         }
     }
+    sMarkerALogic = x3_xglStepLogicFrame();
 }
 
 /* Damage marker texts of table A: for each active slot, one hudLabelDraw call per channel bit whose count is non-zero
    (4 -> channel 0, kind 6; 2 -> channel 1, kind 4; 1 -> channel 2, kind 3), at (markerX, markerY - count * 2 - 16),
    priority 18, value = the channel timer. */
 void x3_damageMarkerATexts(void) {
+    const int stepping = zstep_active();
+    const uint64_t picLogic = x3_xglStepPictureLogicFrame();
+    const int interp = stepping && x3_StepShown < 1.0f && sMarkerALogic == picLogic;
+    const f32 r = x3_StepShown;
+    XglCamera *camera = stepping ? x3_xglStudioGetActiveCamera() : 0;
     HudLabel text = {0};
     s32 slotIndex;
-    s32 markerX;
-    s32 markerY;
+    f32 markerX;
+    f32 markerY;
 
     for (slotIndex = 0; slotIndex < 5; slotIndex++) {
         if (x3_gDamageMarkerTableA[slotIndex].active != 0) {
+            const MarkerAStepSnap *snap = &sMarkerAStep[slotIndex];
+            f32 countVal[3];
+            f32 timerVal[3];
+            s32 ch;
+
             markerX = x3_gDamageMarkerTableA[slotIndex].screenX;
             markerY = x3_gDamageMarkerTableA[slotIndex].screenY;
+            if (stepping && camera != 0) {
+                ScreenVector4 screenPoint;
+
+                x3__CurMatrixSet(&camera->volume[0].viewMatrix);
+                x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
+                if (x3__CurRotTransPersClipScreen(&screenPoint, &x3_gDamageMarkerTableA[slotIndex].position) == 0) {
+                    markerX = (f32)screenPoint.x / 16.0f - 1792.0f;
+                    markerY = (f32)screenPoint.y / 16.0f - 1824.0f - 17.0f;
+                }
+            }
+            for (ch = 0; ch < 3; ch++) {
+                if (interp && snap->valid) {
+                    countVal[ch] = snap->prevCount[ch] + (snap->curCount[ch] - snap->prevCount[ch]) * r;
+                    timerVal[ch] = snap->prevTimer[ch] + (snap->curTimer[ch] - snap->prevTimer[ch]) * r;
+                } else {
+                    countVal[ch] = (f32)x3_gDamageMarkerTableA[slotIndex].count[ch];
+                    timerVal[ch] = x3_gDamageMarkerTableA[slotIndex].timer[ch];
+                }
+            }
             if ((x3_gDamageMarkerTableA[slotIndex].flags & 4) && x3_gDamageMarkerTableA[slotIndex].count[0] != 0) {
-                text.draw.x = markerX;
-                text.draw.y = markerY - x3_gDamageMarkerTableA[slotIndex].count[0] * 2 - 16;
+                text.draw.x = hudMarkerRound(markerX);
+                text.draw.y = hudMarkerRound(markerY - countVal[0] * 2.0f - 16.0f);
                 text.draw.planeMode = 0;
                 text.draw.fontSize = 18;
-                text.draw.level = x3_gDamageMarkerTableA[slotIndex].timer[0];
+                text.draw.level = timerVal[0];
                 text.kind = 6;
                 x3_hudLabelDraw(&text);
             }
             if ((x3_gDamageMarkerTableA[slotIndex].flags & 2) && x3_gDamageMarkerTableA[slotIndex].count[1] != 0) {
-                text.draw.x = markerX;
-                text.draw.y = markerY - x3_gDamageMarkerTableA[slotIndex].count[1] * 2 - 16;
+                text.draw.x = hudMarkerRound(markerX);
+                text.draw.y = hudMarkerRound(markerY - countVal[1] * 2.0f - 16.0f);
                 text.draw.planeMode = 0;
                 text.draw.fontSize = 18;
-                text.draw.level = x3_gDamageMarkerTableA[slotIndex].timer[1];
+                text.draw.level = timerVal[1];
                 text.kind = 4;
                 x3_hudLabelDraw(&text);
             }
             if ((x3_gDamageMarkerTableA[slotIndex].flags & 1) && x3_gDamageMarkerTableA[slotIndex].count[2] != 0) {
-                text.draw.x = markerX;
-                text.draw.y = markerY - x3_gDamageMarkerTableA[slotIndex].count[2] * 2 - 16;
+                text.draw.x = hudMarkerRound(markerX);
+                text.draw.y = hudMarkerRound(markerY - countVal[2] * 2.0f - 16.0f);
                 text.draw.planeMode = 0;
                 text.draw.fontSize = 18;
-                text.draw.level = x3_gDamageMarkerTableA[slotIndex].timer[2];
+                text.draw.level = timerVal[2];
                 text.kind = 3;
                 x3_hudLabelDraw(&text);
             }
@@ -5547,6 +5729,7 @@ void x3_damageMarkerBRegisterActor(XenoActor *actor, s32 channelMask) {
                     x3_gDamageMarkerSetB[slotIndex].count[0] = 0;
                 }
                 x3_gDamageMarkerSetB[slotIndex].last.active = 1;
+                memset(&sMarkerBStep[slotIndex], 0, sizeof(sMarkerBStep[slotIndex]));
                 break;
             }
         }
@@ -5556,6 +5739,8 @@ void x3_damageMarkerBRegisterActor(XenoActor *actor, s32 channelMask) {
 /* Clears the 0x140-byte damage marker table B (gDamageMarkerSetB). */
 void x3_damageMarkerBClear(void) {
     memset(x3_gDamageMarkerSetB, 0, 0x140);
+    memset(sMarkerBStep, 0, sizeof(sMarkerBStep));
+    sMarkerBLogic = ~(uint64_t)0;
 }
 
 typedef struct MarkerPoint {
@@ -5574,6 +5759,9 @@ void x3_damageMarkerBTick(void) {
     s32 channelIndex;
     s32 firstLiveChannel;
 
+    if (x3_StepDrawRun) {
+        return;
+    }
     for (slotIndex = 0; slotIndex < 5; slotIndex++) {
         MarkerSlot *slot = &x3_gDamageMarkerSetB[slotIndex];
         f32 *timers[4] = {&slot->timer[0], &slot->timer[1], &slot->timer[2], &slot->last.timer3};
@@ -5588,7 +5776,13 @@ void x3_damageMarkerBTick(void) {
             }
             if (firstLiveChannel == 4) {
                 memset(slot, 0, 0x40);
+                memset(&sMarkerBStep[slotIndex], 0, sizeof(sMarkerBStep[slotIndex]));
+                sMarkerBLogic = x3_xglStepLogicFrame();
                 return;
+            }
+            for (channelIndex = 0; channelIndex < 4; channelIndex++) {
+                sMarkerBStep[slotIndex].prevCount[channelIndex] = (f32)*counts[channelIndex];
+                sMarkerBStep[slotIndex].prevTimer[channelIndex] = *timers[channelIndex];
             }
             for (channelIndex = 3; channelIndex >= 0; channelIndex--) {
                 f32 *timer = timers[channelIndex];
@@ -5611,6 +5805,12 @@ void x3_damageMarkerBTick(void) {
                     break;
                 }
             }
+            for (channelIndex = 0; channelIndex < 4; channelIndex++) {
+                sMarkerBStep[slotIndex].curCount[channelIndex] = (f32)*counts[channelIndex];
+                sMarkerBStep[slotIndex].curTimer[channelIndex] = *timers[channelIndex];
+            }
+            sMarkerBStep[slotIndex].valid = 1;
+            sMarkerBLogic = x3_xglStepLogicFrame();
             camera = x3_xglStudioGetActiveCamera();
             x3__CurMatrixSet(&camera->volume[0].viewMatrix);
             x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
@@ -5623,58 +5823,95 @@ void x3_damageMarkerBTick(void) {
             slot->screenY = screenPixel.y - 1.0f;
         } else {
             memset(slot, 0, 0x40);
+            memset(&sMarkerBStep[slotIndex], 0, sizeof(sMarkerBStep[slotIndex]));
         }
     }
+    sMarkerBLogic = x3_xglStepLogicFrame();
 }
 
 /* Damage marker texts of table B (gDamageMarkerSetB): for each active slot, one hudLabelDraw call per channel bit, at
    (markerX, markerY - n * 2 - 16) with priority 18: bit 2 uses last.timer3 and kind 12 (n = flags), bit 4 channel 2
    (kind 13), bit 8 channel 1 (kind 14), bit 0x10 channel 0 (kind 15). */
 void x3_damageMarkerBTexts(void) {
+    const int stepping = zstep_active();
+    const uint64_t picLogic = x3_xglStepPictureLogicFrame();
+    const int interp = stepping && x3_StepShown < 1.0f && sMarkerBLogic == picLogic;
+    const f32 r = x3_StepShown;
+    XglCamera *camera = stepping ? x3_xglStudioGetActiveCamera() : 0;
     HudLabel text = {0};
     MarkerSlot *slot;
     s32 slotIndex;
-    s32 markerX;
-    s32 markerY;
+    f32 markerX;
+    f32 markerY;
 
     for (slotIndex = 0; slotIndex < 5; slotIndex++) {
         if (x3_gDamageMarkerSetB[slotIndex].last.active != 0) {
+            const MarkerBStepSnap *snap = &sMarkerBStep[slotIndex];
+            f32 countVal[4];
+            f32 timerVal[4];
+            s32 ch;
+
             slot = &x3_gDamageMarkerSetB[slotIndex];
             markerX = slot->screenX;
             markerY = slot->screenY;
-            if ((x3_gDamageMarkerSetB[slotIndex].flags & 2) && x3_gDamageMarkerSetB[slotIndex].flags != 0) {
-                text.draw.x = markerX;
-                text.draw.y = markerY - x3_gDamageMarkerSetB[slotIndex].flags * 2 - 16;
+            if (stepping && camera != 0) {
+                ScreenVector4 screenPoint;
+
+                x3__CurMatrixSet(&camera->volume[0].viewMatrix);
+                x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
+                if (x3__CurRotTransPersClipScreen(&screenPoint, &slot->position) == 0) {
+                    markerX = (f32)screenPoint.x / 16.0f - 1792.0f;
+                    markerY = (f32)screenPoint.y / 16.0f - 1824.0f - 1.0f;
+                }
+            }
+            if (interp && snap->valid) {
+                for (ch = 0; ch < 4; ch++) {
+                    countVal[ch] = snap->prevCount[ch] + (snap->curCount[ch] - snap->prevCount[ch]) * r;
+                    timerVal[ch] = snap->prevTimer[ch] + (snap->curTimer[ch] - snap->prevTimer[ch]) * r;
+                }
+            } else {
+                countVal[0] = (f32)slot->count[0];
+                countVal[1] = (f32)slot->count[1];
+                countVal[2] = (f32)slot->count[2];
+                countVal[3] = (f32)slot->flags;
+                timerVal[0] = slot->timer[0];
+                timerVal[1] = slot->timer[1];
+                timerVal[2] = slot->timer[2];
+                timerVal[3] = slot->last.timer3;
+            }
+            if ((slot->flags & 2) && slot->flags != 0) {
+                text.draw.x = hudMarkerRound(markerX);
+                text.draw.y = hudMarkerRound(markerY - countVal[3] * 2.0f - 16.0f);
                 text.draw.planeMode = 0;
                 text.draw.fontSize = 18;
-                text.draw.level = x3_gDamageMarkerSetB[slotIndex].last.timer3;
+                text.draw.level = timerVal[3];
                 text.kind = 12;
                 x3_hudLabelDraw(&text);
             }
-            if ((x3_gDamageMarkerSetB[slotIndex].flags & 4) && x3_gDamageMarkerSetB[slotIndex].count[2] != 0) {
-                text.draw.x = markerX;
-                text.draw.y = markerY - x3_gDamageMarkerSetB[slotIndex].count[2] * 2 - 16;
+            if ((slot->flags & 4) && slot->count[2] != 0) {
+                text.draw.x = hudMarkerRound(markerX);
+                text.draw.y = hudMarkerRound(markerY - countVal[2] * 2.0f - 16.0f);
                 text.draw.planeMode = 0;
                 text.draw.fontSize = 18;
-                text.draw.level = x3_gDamageMarkerSetB[slotIndex].timer[2];
+                text.draw.level = timerVal[2];
                 text.kind = 13;
                 x3_hudLabelDraw(&text);
             }
-            if ((x3_gDamageMarkerSetB[slotIndex].flags & 8) && x3_gDamageMarkerSetB[slotIndex].count[1] != 0) {
-                text.draw.x = markerX;
-                text.draw.y = markerY - x3_gDamageMarkerSetB[slotIndex].count[1] * 2 - 16;
+            if ((slot->flags & 8) && slot->count[1] != 0) {
+                text.draw.x = hudMarkerRound(markerX);
+                text.draw.y = hudMarkerRound(markerY - countVal[1] * 2.0f - 16.0f);
                 text.draw.planeMode = 0;
                 text.draw.fontSize = 18;
-                text.draw.level = x3_gDamageMarkerSetB[slotIndex].timer[1];
+                text.draw.level = timerVal[1];
                 text.kind = 14;
                 x3_hudLabelDraw(&text);
             }
-            if ((x3_gDamageMarkerSetB[slotIndex].flags & 0x10) && x3_gDamageMarkerSetB[slotIndex].count[0] != 0) {
-                text.draw.x = markerX;
-                text.draw.y = markerY - x3_gDamageMarkerSetB[slotIndex].count[0] * 2 - 16;
+            if ((slot->flags & 0x10) && slot->count[0] != 0) {
+                text.draw.x = hudMarkerRound(markerX);
+                text.draw.y = hudMarkerRound(markerY - countVal[0] * 2.0f - 16.0f);
                 text.draw.planeMode = 0;
                 text.draw.fontSize = 18;
-                text.draw.level = x3_gDamageMarkerSetB[slotIndex].timer[0];
+                text.draw.level = timerVal[0];
                 text.kind = 15;
                 x3_hudLabelDraw(&text);
             }

@@ -297,10 +297,13 @@ static const char *bank_read(int slot, const uint8_t *b) {
 
     /* T1: one list of tones. */
     if (tables[T1] != 0) {
-        uint32_t inner = tables[T1] + x3_snd_le16(b + tables[T1] + 2);
+        uint32_t inner;
         int count;
 
-        if (inner + 2 > table_size)
+        if ((uint64_t)tables[T1] + 4 > table_size)
+            return "its tone list lies outside the tables";
+        inner = tables[T1] + x3_snd_le16(b + tables[T1] + 2);
+        if ((uint64_t)inner + 2 > table_size)
             return "its tone list lies outside the tables";
         count = x3_snd_le16(b + inner) + 1;
         s->tones = alloc_zero(sizeof(X3SndTone) * (size_t)count, "sound tones");
@@ -309,10 +312,10 @@ static const char *bank_read(int slot, const uint8_t *b) {
         for (i = 0; i < count; i++) {
             uint32_t at;
 
-            if (inner + 2 + 2 * (uint32_t)i + 2 > table_size)
+            if ((uint64_t)inner + 2 + 2 * (uint64_t)i + 2 > table_size)
                 return "its tone list lies outside the tables";
             at = inner + x3_snd_le16(b + inner + 2 + 2 * i);
-            if (at + TONE_BYTES > table_size)
+            if ((uint64_t)at + TONE_BYTES > table_size)
                 return "a tone lies outside the tables";
             tone_read(b + at, &s->tones[i]);
         }
@@ -320,9 +323,12 @@ static const char *bank_read(int slot, const uint8_t *b) {
     }
     /* T4: the key records of tone cues. */
     if (tables[T4] != 0) {
-        int count = b[tables[T4] + KEYS_LAST] + 1;
+        int count;
 
-        if (tables[T4] + KEYS_FIRST + (uint32_t)count * KEY_BYTES > table_size)
+        if ((uint64_t)tables[T4] + KEYS_LAST >= table_size)
+            return "its key records lie outside the tables";
+        count = b[tables[T4] + KEYS_LAST] + 1;
+        if ((uint64_t)tables[T4] + KEYS_FIRST + (uint64_t)count * KEY_BYTES > table_size)
             return "its key records lie outside the tables";
         s->keys = alloc_zero(sizeof(X3SndTone) * (size_t)count, "sound keys");
         if (s->keys == NULL)
@@ -333,11 +339,14 @@ static const char *bank_read(int slot, const uint8_t *b) {
     }
     /* T8 and the sample area. */
     if (tables[T8] != 0 && sample_size != 0) {
-        int count = (int)x3_snd_le32(b + tables[T8]) + 1;
+        int count;
 
-        if (count <= 0 || tables[T8] + 4 + (uint64_t)count * SAMPLE_RECORD_BYTES > table_size)
+        if ((uint64_t)tables[T8] + 4 > table_size)
             return "its sample table lies outside the tables";
-        if (!has_mark(b + table_area, "VAGD"))
+        count = (int)x3_snd_le32(b + tables[T8]) + 1;
+        if (count <= 0 || (uint64_t)tables[T8] + 4 + (uint64_t)count * SAMPLE_RECORD_BYTES > table_size)
+            return "its sample table lies outside the tables";
+        if (sample_size < 8 || !has_mark(b + table_area, "VAGD"))
             return "its sample area has no header";
         s->samples = alloc_zero(sizeof(X3SndSample) * (size_t)count, "sound samples");
         if (s->samples == NULL)

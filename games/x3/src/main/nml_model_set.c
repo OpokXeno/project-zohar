@@ -4688,7 +4688,7 @@ void x3_pxyFlush(void) {
     x3_pxyPacketQueueDefaultDrawState();
     x3_pxyPlayEntryGroup(3);
     if ((pxyState.batchedModelCount != 0) || (pxyState.entryCount != 0) || (pxyState.drawCallbackCount != 0)) {
-        if (x3_frame_dynamic_shadows()) {
+        if (x3_frame_dynamic_shadows() && !(pxyState.drawFlags & 0x100)) {
             pxy_draw_shadow_casters();
         }
         for (pxyState.camera = 0; pxyState.camera < 4; pxyState.camera += 1) {

@@ -805,10 +805,12 @@ int x3_symbols_paint(const char *path, unsigned int base_block, unsigned int buf
         for (row = 0; row < patch->h; row++)
             for (column = 0; column < patch->w; column++)
                 if (patch->from_x == PATCH_CAPITAL_K) {
-                    Color white = {255, 255, 255, 255};
-                    white.a = (capitalK[row][column] * 128 + 127) / 255;
-                    if (row < 12 && column < 8 && white.a)
-                        put(&image, patch->x + column, patch->y + row, white);
+                    if (row < 12 && column < 8) {
+                        Color white = {255, 255, 255, 255};
+                        white.a = (capitalK[row][column] * 128 + 127) / 255;
+                        if (white.a)
+                            put(&image, patch->x + column, patch->y + row, white);
+                    }
                 } else {
                     put(&image, patch->x + column, patch->y + row,
                         patch->from_x == PATCH_CLEAR ? clear
@@ -1534,8 +1536,8 @@ static int break_at(const unsigned char *text, size_t length, size_t at) {
  * before the whole of to when to has fewer words. Then the space before to, when there is one,
  * becomes the break, so that the line before does not end with a space. The break is written as
  * the text wrote it. */
-static size_t words_write_broken(const WordPair *pair, const unsigned char *match, size_t matched, unsigned char *out,
-                                 size_t o) {
+static int words_write_broken(const WordPair *pair, const unsigned char *match, size_t matched, unsigned char *out,
+                              size_t o, size_t size, size_t *written) {
     size_t i, words_after = 1;
     int form = 0;
 
@@ -1550,6 +1552,9 @@ static size_t words_write_broken(const WordPair *pair, const unsigned char *matc
     /* The space of to that has words_after words after it. */
     for (i = (size_t)pair->to_length; i-- > 0;) {
         if (pair->to[i] == ' ' && --words_after == 0) {
+            size_t needed = (size_t)pair->to_length - 1 + (size_t)form;
+            if (needed >= size - o)
+                return 0;
             memcpy(out + o, pair->to, i);
             if (form == 2) {
                 out[o + i] = '\\';
@@ -1558,20 +1563,33 @@ static size_t words_write_broken(const WordPair *pair, const unsigned char *matc
                 out[o + i] = '\n';
             }
             memcpy(out + o + i + (size_t)form, pair->to + i + 1, (size_t)pair->to_length - i - 1);
-            return (size_t)pair->to_length - 1 + (size_t)form;
+            *written = needed;
+            return 1;
         }
     }
     if (o > 0 && out[o - 1] == ' ') {
         if (form == 2) {
+            size_t needed = (size_t)pair->to_length + 1;
+            if (needed >= size - o)
+                return 0;
             out[o - 1] = '\\';
             out[o] = 'n';
             memcpy(out + o + 1, pair->to, (size_t)pair->to_length);
-            return (size_t)pair->to_length + 1;
+            *written = needed;
+            return 1;
         }
+        if ((size_t)pair->to_length >= size - o)
+            return 0;
         out[o - 1] = '\n';
+        memcpy(out + o, pair->to, (size_t)pair->to_length);
+        *written = (size_t)pair->to_length;
+        return 1;
     }
+    if ((size_t)pair->to_length >= size - o)
+        return 0;
     memcpy(out + o, pair->to, (size_t)pair->to_length);
-    return (size_t)pair->to_length;
+    *written = (size_t)pair->to_length;
+    return 1;
 }
 
 /* The number of bytes of text from at that the pair matches, or 0. */
@@ -1666,17 +1684,32 @@ static size_t words_apply(const unsigned char *text, size_t length, size_t shown
             matched = pair_match(&words.pairs[k], text, length, i);
             if (matched) {
                 const WordPair *pair = &words.pairs[k];
-                if (!mapped && shown < i + matched) {
-                    *out_shown = o + words_shown_part(text + i, matched, pair->to, (size_t)pair->to_length, shown - i);
-                    mapped = 1;
-                }
                 size_t broken = 0, b;
                 for (b = 0; b < matched && !broken; b++)
                     broken = (size_t)break_at(text + i, matched, b);
                 if (broken) {
-                    o += words_write_broken(pair, text + i, matched, out, o);
+                    size_t written = 0;
+                    if (!words_write_broken(pair, text + i, matched, out, o, size, &written)) {
+                        i = length;
+                        break;
+                    }
+                    if (!mapped && shown < i + matched) {
+                        *out_shown =
+                            o + words_shown_part(text + i, matched, pair->to, (size_t)pair->to_length, shown - i);
+                        mapped = 1;
+                    }
+                    o += written;
                     i += matched;
                 } else {
+                    if ((size_t)pair->to_length >= size - o) {
+                        i = length;
+                        break;
+                    }
+                    if (!mapped && shown < i + matched) {
+                        *out_shown =
+                            o + words_shown_part(text + i, matched, pair->to, (size_t)pair->to_length, shown - i);
+                        mapped = 1;
+                    }
                     memcpy(out + o, pair->to, (size_t)pair->to_length);
                     o += (size_t)pair->to_length;
                     i += matched;

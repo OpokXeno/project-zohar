@@ -11,6 +11,7 @@
 #include "main/sound_driver.h"
 #include "shared.h"
 #include "main/se_volume.h"
+#include "main/xgl_thread.h"
 #include "x3_sound.h"
 #include "x3_original_defect.h"
 
@@ -894,47 +895,54 @@ int x3_seVolumeRampStep(VolumeRamp *ramp);
 void x3_soundEffectReturnWrite(s32 outputVolume);
 
 /* Per frame: steps the ramps of the open sound slots and the output volume ramp, runs the driver
- * services and advances every channel's state. */
+ * services and advances every channel's state.
+ * PORT: ramps and channel state counters advance once per logic frame (x3_xglStepRoundTick), while
+ * x3_sndf_drain and x3_snd_update run every display frame so audio streams stay fed. */
 void x3_soundApplySettings(void) {
     SoundSlot *soundSlot;
     SoundChannelState *channel;
+    const int stepTick = x3_xglStepRoundTick();
     int i;
     int level;
 
-    soundSlot = x3_gSoundRecordBlock.soundSlotRecords;
-    for (i = 0; i < 4; i++) {
-        if (soundSlot->voiceWork.voiceWorkBuffer != 0) {
-            if (x3_seVolumeRampStep(&soundSlot->ramp) >= 0) {
-                x3_soundSlotApply(soundSlot);
+    if (stepTick) {
+        soundSlot = x3_gSoundRecordBlock.soundSlotRecords;
+        for (i = 0; i < 4; i++) {
+            if (soundSlot->voiceWork.voiceWorkBuffer != 0) {
+                if (x3_seVolumeRampStep(&soundSlot->ramp) >= 0) {
+                    x3_soundSlotApply(soundSlot);
+                }
             }
+            soundSlot++;
         }
-        soundSlot++;
-    }
-    level = x3_seVolumeRampStep(&x3_gSoundRecordBlock.effectReturnRamp);
-    if (level >= 0) {
-        x3_soundEffectReturnWrite(level * 0x102);
+        level = x3_seVolumeRampStep(&x3_gSoundRecordBlock.effectReturnRamp);
+        if (level >= 0) {
+            x3_soundEffectReturnWrite(level * 0x102);
+        }
     }
     x3_sndf_drain();
     x3_snd_update();
-    channel = &x3_gSoundRecordBlock.channelStates[1];
-    for (i = 1; i < SOUND_CHANNEL_COUNT; i++) {
-        if (channel->half != 0) {
-            switch (channel->half >> 8) {
-            case SOUND_CHANNEL_STARTING: channel->bytes.state++; break;
-            case SOUND_CHANNEL_PLAYING:
-                if (channel->half == SOUND_CHANNEL_PLAYING_IDLE) {
-                    channel->word = 0;
-                } else if (x3_sndf_playing(i) == 0) {
-                    channel->word = 0;
+    if (stepTick) {
+        channel = &x3_gSoundRecordBlock.channelStates[1];
+        for (i = 1; i < SOUND_CHANNEL_COUNT; i++) {
+            if (channel->half != 0) {
+                switch (channel->half >> 8) {
+                case SOUND_CHANNEL_STARTING: channel->bytes.state++; break;
+                case SOUND_CHANNEL_PLAYING:
+                    if (channel->half == SOUND_CHANNEL_PLAYING_IDLE) {
+                        channel->word = 0;
+                    } else if (x3_sndf_playing(i) == 0) {
+                        channel->word = 0;
+                    }
+                    break;
+                case SOUND_BANK_MODE_2:
+                    x3_sndf_key_off(i);
+                    channel->word = SOUND_CHANNEL_PLAYING_IDLE;
+                    break;
                 }
-                break;
-            case SOUND_BANK_MODE_2:
-                x3_sndf_key_off(i);
-                channel->word = SOUND_CHANNEL_PLAYING_IDLE;
-                break;
             }
+            channel++;
         }
-        channel++;
     }
 }
 

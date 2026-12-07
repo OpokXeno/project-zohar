@@ -293,6 +293,7 @@ int x3_StepLoopFrameBegin(void) {
 
     if (!zstep_active()) {
         stepLoopOn = 0;
+        stepLoopFrame = ~0ull;
         stepShownCount = 0;
         x3_StepReached = 1.0f;
         x3_StepShown = 1.0f;
@@ -300,7 +301,9 @@ int x3_StepLoopFrameBegin(void) {
     }
     /* A loop that follows another in the same frame (the other left it in its logic frame) goes on
      * with the frame as it was begun. */
-    if (stepLoopOn && stepLoopFrame == zstep_frames()) {
+    if (stepLoopFrame == zstep_frames()) {
+        stepLoopOn = 1;
+        x3_StepShown = x3_StepReached > STEP_REACHED_END ? 1.0f : x3_StepReached;
         return stepLoopTick;
     }
     stepLoopOn = 1;

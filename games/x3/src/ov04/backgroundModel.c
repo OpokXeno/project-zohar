@@ -10,6 +10,12 @@
 #include "ov04/transform_pool.h"
 #include "ov04/lights.h"
 #include "ov04/backgroundModel.h"
+#include "main/xgl_thread.h"
+#include "zohar/zstep.h"
+
+/* PORT: previous logic-frame background fade colour for smooth interpolation at 120+ fps. */
+static Vector4 sFadeColorPrev = {1.0f, 1.0f, 1.0f, 1.0f};
+static uint64_t sFadeColorLogic = ~(uint64_t)0;
 
 /* The background fade lasts BACKGROUND_FADE_END frames; at BACKGROUND_FADE_MIDPOINT the next model replaces the old. */
 #define BACKGROUND_FADE_MIDPOINT 30
@@ -29,6 +35,7 @@
 void x3_backgroundFadeUpdate(void) {
     Vector4 spawnPosition;
 
+    sFadeColorPrev = x3_gScreenModeControlStorage.fadeColor;
     if (x3_gScreenModeControlStorage.fadeFrame != -1) {
         spawnPosition.x = 9.5f;
         spawnPosition.y = 0.0f;
@@ -53,6 +60,21 @@ void x3_backgroundFadeUpdate(void) {
             }
         }
     }
+    sFadeColorLogic = x3_xglStepLogicFrame();
+}
+
+/* PORT: returns the background fade colour interpolated at r (0..1) within the current logic frame. */
+void x3_backgroundFadeColorShown(Vector4 *out, f32 r) {
+    const Vector4 *cur = &x3_gScreenModeControlStorage.fadeColor;
+
+    if (!zstep_active() || r >= 1.0f || sFadeColorLogic != x3_xglStepLogicFrame()) {
+        *out = *cur;
+        return;
+    }
+    out->x = sFadeColorPrev.x + (cur->x - sFadeColorPrev.x) * r;
+    out->y = sFadeColorPrev.y + (cur->y - sFadeColorPrev.y) * r;
+    out->z = sFadeColorPrev.z + (cur->z - sFadeColorPrev.z) * r;
+    out->w = sFadeColorPrev.w + (cur->w - sFadeColorPrev.w) * r;
 }
 
 /*
@@ -81,6 +103,8 @@ void x3_backgroundModelSet(short modelKind) {
 void x3_edgeBuffersReset(void) {
     HakoxLightSet *edgeBuffer;
     s32 lightSetIndex;
+
+    sFadeColorLogic = ~(uint64_t)0;
 
     edgeBuffer = 0;
     lightSetIndex = 0;
