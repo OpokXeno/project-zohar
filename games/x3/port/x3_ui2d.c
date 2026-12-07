@@ -35,6 +35,7 @@ static void ui_init(void) {
         return;
     }
     x3_draw_state(&ui.state);
+    x3_draw_blend(&ui.state, 0, 1, 0, 1, 0);
     ui.state.depth_write = 0;
     ui.clamp[0] = ui.clamp[1] = 1;
     ui.color = 0x80808080u;

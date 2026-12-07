@@ -146,12 +146,10 @@ typedef struct EntryTemplate {
 } EntryTemplate;
 
 /* .rodata: the named data of this file in address order: the tables and strings that the asm functions read. */
-const EntryTemplate x3_gEntryTemplateTable[21] = {
-    {-1, -1, 0},  {-1, -1, 1},  {-1, -1, 2},  {-1, -1, 3},  {32, 33, 4},  {34, 35, 5},  {-1, -1, 6},
-    {-1, -1, 7},  {-1, -1, 8},  {-1, -1, 9},  {-1, -1, 10}, {-1, -1, 11}, {25, 26, 12}, {27, 28, 13},
-    {29, 30, 14}, {-1, -1, 15}, {-1, -1, 16}, {-1, -1, 17}, {-1, -1, 18}, {15, 16, 19}, {17, 18, 20}};
-
-const int x3_gEntryFrameTable[9] = {19, 20, 21, 21, 22, 22, 23, 24, 23};
+const EntryTemplate x3_gEntryTemplateTable[24] = {
+    {-1, -1, 0},  {-1, -1, 1},  {-1, -1, 2},  {-1, -1, 3},  {32, 33, 4},  {34, 35, 5},  {-1, -1, 6},  {-1, -1, 7},
+    {-1, -1, 8},  {-1, -1, 9},  {-1, -1, 10}, {-1, -1, 11}, {25, 26, 12}, {27, 28, 13}, {29, 30, 14}, {-1, -1, 15},
+    {-1, -1, 16}, {-1, -1, 17}, {-1, -1, 18}, {15, 16, 19}, {17, 18, 20}, {19, 20, 21}, {21, 22, 22}, {23, 24, 23}};
 
 const char x3_gEntryPadName[8] = "pPad";
 
@@ -963,7 +961,6 @@ void x3_battleActionMenuOpen(BattleActor *actor) {
  * string 31 when the points are fixed (else 20), and the uses-flag from the mode checks. */
 void x3_battleActionTextRecordUpdate(BattleActor *actor) {
     extern BattleSourceTable x3_gBattleSourceTable;
-    extern const int x3_gEntryFrameTable[9];
     extern BattleTextRecordTable x3_gEntryRecordTableA;
     extern void x3_setBattleEntryRecord(BattleTextRecord * textRecords, s32 textRecordIndex, const char *firstText,
                                      const char *secondText, s32 thirdValue, s32 flaggedValue, s32 fallbackValue,
@@ -973,7 +970,7 @@ void x3_battleActionTextRecordUpdate(BattleActor *actor) {
     s32 usesFlagValue;
     const char *firstText;
     const char *secondText;
-    const int *frameTable;
+    const EntryTemplate *modeTemplate;
 
     if (activeSourceTable->textRecordIndex == -1) {
         return;
@@ -983,16 +980,16 @@ void x3_battleActionTextRecordUpdate(BattleActor *actor) {
         x3_roboParamCanStartMode(actor, 3) != 0) {
         usesFlagValue = 1;
     }
-    frameTable = x3_gEntryFrameTable;
+    modeTemplate = &x3_gEntryTemplateTable[21];
     if (x3_roboParamPointsAreFixed(actor) != 0) {
         secondText = x3_stringTableEntryGet(31);
     } else {
         secondText = x3_stringTableEntryGet(20);
     }
-    firstText = x3_stringTableEntryGet(frameTable[0]);
+    firstText = x3_stringTableEntryGet(modeTemplate->firstTextIndex);
     textRecords = x3_gEntryRecordTableA.records;
-    x3_setBattleEntryRecord(textRecords, activeSourceTable->textRecordIndex, firstText, secondText, 0, frameTable[2], 0,
-                         usesFlagValue);
+    x3_setBattleEntryRecord(textRecords, activeSourceTable->textRecordIndex, firstText, secondText, 0,
+                         modeTemplate->flaggedValue, 0, usesFlagValue);
     x3_packAppendCallsModeA((PackCall *)textRecords, x3_gEntryRecordTableA.recordCount);
 }
 

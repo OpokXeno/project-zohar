@@ -66,6 +66,8 @@ void x3_spriteRectDraw(const SpriteRectPrim *prim, Matrix4 matrix) {
     x3_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
     x3_draw_depth_write(&state, 0);
     x3_draw_filter(&state, 0);
+    /* PORT: carry the active wide-picture anchor on the draw state (left/right/centre face cut-ins). */
+    state.anchor = (uint8_t)x3_frame_anchor();
     state.texture_function = ZR_TFX_MODULATE;
     state.texture_alpha = 1;
     state.clamp_u = 1;

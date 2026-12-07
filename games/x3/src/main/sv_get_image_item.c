@@ -728,6 +728,8 @@ struct XglCamera *x3_xglStudioGetActiveCamera(void);
 extern SvViewUpload x3_svViewUpload;
 DrawListWithCapacity x3_svDrawList;
 
+extern SefEffectRecord *x3_sefCurrentEffectRecord;
+
 /* Takes the view setup as the program did: the screen scale and offset (z scaled by 1/16) and the texture corners of
  * the unit quad, and the clamp of the original's setup block (CLAMP_1 5: clamped in u and v), which the particles of
  * sdv.c draw with. The screen of a camera spans the picture's own width, the default screen of the 2D sprites
@@ -735,8 +737,13 @@ DrawListWithCapacity x3_svDrawList;
 static void sv_emit_view_setup(const SvViewUpload *view) {
     svProgramView = *view;
     if (x3__draw3D == 1) {
+        int anchor = ZR_ANCHOR_CENTRE;
+        /* PORT: ce100_047.esd is the field DATABASE UPDATE notice, laid out at the left edge. */
+        if (x3_sefCurrentEffectRecord != 0 && x3_sefCurrentEffectRecord->effectKey == 0x1006402Fu) {
+            anchor = ZR_ANCHOR_LEFT;
+        }
         x3_effect_view_set_screen(&view->scale.x, &view->offset.x, (float)X3_DRAW_ORIGIN_X, (float)X3_DRAW_ORIGIN_Y,
-                                  ZR_ANCHOR_CENTRE);
+                                  anchor);
     } else {
         x3_effect_view_set_screen(&view->scale.x, &view->offset.x,
                                   2048.0f - (float)(x3_gRenderStateBlock.frame_width / 2),
@@ -771,8 +778,31 @@ void x3_svUploadViewFrame(void) {
 
     camera = x3_xglStudioGetActiveCamera();
     sv_emit_view_target();
-    /* PORT: the original also set SCISSOR_1 from the camera's window (+0x60). The effect draws are not cut to it,
-     * the picture's own edges cut them. */
+    /* PORT: match the original's SCISSOR_1 from the camera's window (+0x60) so event letterbox bands
+     * clip smoke, rain, sky and fire effects. Full-frame windows leave scissor off so wide-picture
+     * effect_cover draws span the sides; vertical-only letterbox windows in 2D sprite mode span
+     * horizontally after anchor placement while still clipping top and bottom bands. */
+    if (camera != 0) {
+        const Vector4 *window = &camera->screen.window.vector;
+        int sx0 = (int)window->x;
+        int sy0 = (int)window->y;
+        int sx1 = (int)window->z;
+        int sy1 = (int)window->w;
+        int fullWidth = sx0 <= 0 && sx1 >= x3_gRenderStateBlock.frame_width;
+        int fullHeight = sy0 <= 0 && sy1 >= x3_gRenderStateBlock.frame_height;
+
+        if (sx1 > sx0 && sy1 > sy0 && !(fullWidth && fullHeight)) {
+            if (x3__draw3D == 1 && fullWidth) {
+                sx0 = -1024;
+                sx1 = 1536;
+            }
+            x3_effect_view_set_scissor(1, sx0, sy0, sx1 - sx0, sy1 - sy0);
+        } else {
+            x3_effect_view_set_scissor(0, 0, 0, 0, 0);
+        }
+    } else {
+        x3_effect_view_set_scissor(0, 0, 0, 0, 0);
+    }
     Vu0CopyUnitMatrix(x3_svViewUpload.unitRotation, x3_MMathUnitMatrix);
     memcpy(x3_svViewUpload.viewMatrix, x3_svUnitQuadCornerMatrix, sizeof(Matrix4));
     if (x3__draw3D == 1) {
@@ -3097,11 +3127,11 @@ void x3_svDrawEntry(int recordIndex) {
     if (record->inUse == 0 || record->gate == 0) {
         return;
     }
+    x3_sefCurrentEffectRecord = record;
     if (x3__draw3D != SV_RENDER_3D_MODEL) {
         x3_svUploadViewFrame();
         x3_svSetZTestEnv(!((record->ownerGroupFlags >> 2) & 1));
     }
-    x3_sefCurrentEffectRecord = record;
     svRecordFlagOwner = record->actors[0];
     svRecordOwnedObject = record->actors[1];
     requestBlock = x3_sefGetRequestKeys();
@@ -3317,6 +3347,7 @@ void x3_svDrawScene(void) {
     }
     x3_svDrawSendStaticRef();
     hasEntries = 0;
+    x3_sefCurrentEffectRecord = 0;
     x3_svUploadViewFrame();
     x3_svSetZTestEnv(1);
     if ((drawMode == SV_RENDER_2D && drawCounts[0].counts[0] != 0) ||

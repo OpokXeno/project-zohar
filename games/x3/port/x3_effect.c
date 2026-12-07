@@ -49,6 +49,8 @@ static struct {
     float scale[4], offset[4];
     float origin[2];
     int anchor;
+    int scissor_enable;
+    int16_t scissor[4];
     unsigned int clamp;
     Mapper mappers[EFFECT_MAPPERS];
     int uploaded;
@@ -74,6 +76,14 @@ void x3_effect_view_set_screen(const float scale[4], const float offset[4], floa
     effect.origin[0] = origin_x;
     effect.origin[1] = origin_y;
     effect.anchor = anchor;
+}
+
+void x3_effect_view_set_scissor(int enable, int x, int y, int width, int height) {
+    effect.scissor_enable = enable != 0 && width > 0 && height > 0;
+    effect.scissor[0] = (int16_t)x;
+    effect.scissor[1] = (int16_t)y;
+    effect.scissor[2] = (int16_t)width;
+    effect.scissor[3] = (int16_t)height;
 }
 
 const float *x3_effect_view_clip(void) {
@@ -339,6 +349,13 @@ int x3_effect_state(ZrState *state, uint64_t tex0, uint64_t test, uint64_t alpha
     state->clamp_u = (clamp & 3) == 1;
     state->clamp_v = ((clamp >> 2) & 3) == 1;
     state->anchor = (uint8_t)effect.anchor;
+    if (effect.scissor_enable) {
+        state->scissor_enable = 1;
+        state->scissor[0] = effect.scissor[0];
+        state->scissor[1] = effect.scissor[1];
+        state->scissor[2] = effect.scissor[2];
+        state->scissor[3] = effect.scissor[3];
+    }
     st_scale[0] = st_scale[1] = 1.0f;
     if (tex0 == 0)
         return 1;

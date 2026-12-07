@@ -7,6 +7,7 @@
  */
 #include "common.h"
 #include "ov02/ksprite.h"
+#include "x3_frame.h"
 #include "x3_memory.h"
 #include "x3_picture.h"
 #include "x3_sound.h"
@@ -354,7 +355,10 @@ static ZrImage *faceCutInImage(FaceCutInRecord *cutIn) {
 
 /* Draws the caption text and each face cut-in that is in use, enabled and has an image: a textured rectangle
  * transformed by the camera, the cut-in's matrix, its scale and its translation. The caption control codes are drawn
- * while startConfirmState is 3. */
+ * while startConfirmState is 3.
+ *
+ * PORT: captions stay centred in a wider picture (ZR_ANCHOR_CENTRE), while left and right face cut-ins keep to the
+ * interface edges (ZR_ANCHOR_LEFT / ZR_ANCHOR_RIGHT) and centre cut-ins stay centred. */
 void x3_faceCutInsDraw(void) {
     SpriteRectPrim rectPrim;
     Matrix4 savedMatrix;
@@ -363,10 +367,13 @@ void x3_faceCutInsDraw(void) {
     FaceCutInTable *cutInTable;
     s32 slotIndex;
     s32 alpha;
+    int savedAnchor;
 
+    savedAnchor = x3_frame_anchor();
     cutInTable = &gFaceCutIns;
     camera = x3_xglStudioGetCamera2(0);
     if (cutInTable->startConfirmState == 3) {
+        x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
         x3_xglFontPrint(0, 0, 0xFFFFFF, x3_gCaptionControlCodes);
         x3_captionPlayIndex(cutInTable->unk_128);
     }
@@ -374,6 +381,13 @@ void x3_faceCutInsDraw(void) {
     for (slotIndex = 0; slotIndex < FACE_CUT_IN_COUNT; slotIndex++) {
         cutIn = &cutInTable->cutIns[slotIndex];
         if (cutIn->inUse != 0 && cutIn->enabled == 1 && cutIn->image != 0) {
+            if (cutIn->tag & FACE_CUT_IN_FLAG_LEFT) {
+                x3_frame_anchor_set(ZR_ANCHOR_LEFT);
+            } else if (cutIn->tag & FACE_CUT_IN_FLAG_RIGHT) {
+                x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
+            } else {
+                x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
+            }
             alpha = cutIn->unk_80 * cutIn->unk_7C;
             rectPrim.left = -FACE_RECT_EDGE;
             rectPrim.top = FACE_RECT_EDGE;
@@ -401,6 +415,7 @@ void x3_faceCutInsDraw(void) {
             x3_spriteRectDraw(&rectPrim, savedMatrix);
         }
     }
+    x3_frame_anchor_set(savedAnchor);
 }
 
 extern const FaceCutInPlacement x3_gFaceCutInPlacements[];

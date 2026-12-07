@@ -2,6 +2,7 @@
 
 #include "x3_frame.h"
 #include "x3_nj_draw.h"
+#include "x3_ui2d.h"
 
 typedef unsigned char u8;
 
@@ -1313,6 +1314,7 @@ void x3_njPlaneDrawRangeIndicator(XglPacket *packet) {
     x3_njPlaneSetLevel(&plateFront.plane, 128.0f);
     x3_njPlaneSubmitGsRecords(&plateBack.plane);
     x3_njPlaneSubmitGsRecords(&plateFront.plane);
+    x3_ui2d_blend(0, 1, 0, 1, 0);
     x3_xglFontSetDepthIndex(0xFFFF01);
     rect.left = njFontRectX((u16)rangeLayout[6] + 300);
     rect.top = njFontRectY((u16)rangeLayout[1] + (u16)rangeLayout[7]);
