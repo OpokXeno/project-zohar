@@ -23,6 +23,7 @@
 #include "main/xglFontQueue.h"
 #include "main/portraitCell.h"
 #include "ov02/exp_record.h"
+#include "x3_frame.h"
 
 /* A colour word of the status card fills: red, green, blue and alpha in the four bytes, low to high. */
 #define STATUS_CARD_COLOUR(red, green, blue, alpha)                                                                    \
@@ -351,7 +352,9 @@ void x3_helpBarDraw(s32 x, s32 y, const char *text, s32 minWidth) {
     s32 width;
     s32 textWidth;
     s32 left;
+    int savedAnchor = x3_frame_anchor();
 
+    x3_frame_anchor_set(ZR_ANCHOR_LEFT);
     width = (minWidth != 0) ? minWidth : 0x90;
     if (text != 0) {
         textWidth = (x3_xglFontGetFormattedWidth(text) * 14 >> 4) + 0x20;
@@ -378,6 +381,7 @@ void x3_helpBarDraw(s32 x, s32 y, const char *text, s32 minWidth) {
         x3_xglFontPrintShadowEffect(0, 0, 0);
         x3_xglFontPrintIndexed(x + 0x2C, y + 2, text);
     }
+    x3_frame_anchor_set(savedAnchor);
 }
 
 /* Sets the help-bar text that helpBarTextFlush draws; null clears it. */

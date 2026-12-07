@@ -23,6 +23,7 @@
 #include "main/cameraShared.h"
 #include "main/shardField.h"
 #include "main/xgl_font.h"
+#include "x3_frame.h"
 
 
 /* The scene state of the battle (the rewards of the fight, 0x6C bytes, sceneStateGet): experience, skill points, money,
@@ -445,29 +446,35 @@ void x3_battleResultDrawPage(void) {
     text = x3_messageTextGet(156);
     x3_helpBarDraw(0, 11, text, 0);
     x3_keyGuideDrawAt(418);
-    text = x3_messageTextGet(157);
-    yPos = x3_xglFontTextWidth(text, 15);
-    rect.left = 16 * (373 - yPos) + 28664;
-    rect.top = 29352;
-    rect.right = -29128;
-    rect.bottom = 29752;
-    x3_fontQueueColorState(0x73221E1D);
-    x3_xglFontDrawBoxBlend(&rect, 2, 0x73312A29, 1);
-    x3_fontQueueColorState(0x80562E2D);
-    text = x3_messageTextGet(157);
-    x3_xglFontDrawStringScaled((u16)(rect.left - yPos + 192), (u16)(rect.top + 96), text, 15);
-    rect.left = -32504;
-    x3_fontQueueColorState(0x80626262);
-    if (totalSeconds > 0x57E3F) {
-        totalSeconds = 0x57E3F;
+    {
+        int savedAnchor = x3_frame_anchor();
+
+        x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
+        text = x3_messageTextGet(157);
+        yPos = x3_xglFontTextWidth(text, 15);
+        rect.left = 16 * (373 - yPos) + 28664;
+        rect.top = 29352;
+        rect.right = -29128;
+        rect.bottom = 29752;
+        x3_fontQueueColorState(0x73221E1D);
+        x3_xglFontDrawBoxBlend(&rect, 2, 0x73312A29, 1);
+        x3_fontQueueColorState(0x80562E2D);
+        text = x3_messageTextGet(157);
+        x3_xglFontDrawStringScaled((u16)(rect.left - yPos + 192), (u16)(rect.top + 96), text, 15);
+        rect.left = -32504;
+        x3_fontQueueColorState(0x80626262);
+        if (totalSeconds > 0x57E3F) {
+            totalSeconds = 0x57E3F;
+        }
+        x3_xglFontDrawDigitsMinTwo((u16)(rect.left + 3216), (u16)(rect.top + 64), totalSeconds % 60, 16);
+        minutesTotal = totalSeconds / 60;
+        x3_xglFontDrawDigitsMinTwo((u16)(rect.left + 2704), (u16)(rect.top + 64), minutesTotal % 60, 16);
+        hoursTotal = minutesTotal / 60;
+        x3_xglFontDrawDigits((u16)(rect.left + 2176), (u16)(rect.top + 64), hoursTotal, 16);
+        x3_xglFontDrawCharScaled((u16)(rect.left + 2224), (u16)(rect.top + 80), 58, 16);
+        x3_xglFontDrawCharScaled((u16)(rect.left + 2752), (u16)(rect.top + 80), 58, 16);
+        x3_frame_anchor_set(savedAnchor);
     }
-    x3_xglFontDrawDigitsMinTwo((u16)(rect.left + 3216), (u16)(rect.top + 64), totalSeconds % 60, 16);
-    minutesTotal = totalSeconds / 60;
-    x3_xglFontDrawDigitsMinTwo((u16)(rect.left + 2704), (u16)(rect.top + 64), minutesTotal % 60, 16);
-    hoursTotal = minutesTotal / 60;
-    x3_xglFontDrawDigits((u16)(rect.left + 2176), (u16)(rect.top + 64), hoursTotal, 16);
-    x3_xglFontDrawCharScaled((u16)(rect.left + 2224), (u16)(rect.top + 80), 58, 16);
-    x3_xglFontDrawCharScaled((u16)(rect.left + 2752), (u16)(rect.top + 80), 58, 16);
     x3_xglFontSetAlphaScale(128);
 }
 

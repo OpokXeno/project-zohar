@@ -659,15 +659,41 @@ void x3_xglPacketSendFixedHeader(void) {
 
 XglCamera *x3_xglStudioSelectGetActiveCamera(int studioIndex);
 
+/* PORT: camera->screen.window is widened to frame_width pixels for 3D projection, while the page layer (x3_page.h)
+ * works in the original 512 x 448 coordinates and widens its draws through ZR_ANCHOR_FILL. Map the window's horizontal
+ * bounds back to [0, 512] when wider than 4:3, leaving 4:3 untouched. */
+static void cameraPageWindow(const XglCamera *camera, float out[4]) {
+    const int frameWidth = x3_gRenderStateBlock.frame_width;
+
+    out[0] = camera->screen.window.component[0];
+    out[1] = camera->screen.window.component[1];
+    out[2] = camera->screen.window.component[2];
+    out[3] = camera->screen.window.component[3];
+    if (frameWidth <= ZR_GAME_WIDTH) {
+        return;
+    }
+    if (out[0] == 0.0f && out[2] == (float)frameWidth) {
+        out[0] = 0.0f;
+        out[2] = (float)ZR_GAME_WIDTH;
+    } else {
+        const float scale = zgs_console_div((float)ZR_GAME_WIDTH, (float)frameWidth);
+
+        out[0] *= scale;
+        out[2] *= scale;
+    }
+}
+
 /* Sets the filters' scissor to the active camera window: left to right - 1, top to bottom - 1. */
 void x3_drawEnvSetCameraScissor(void) {
     XglCamera *camera;
+    float win[4];
 
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    filterScissor[0] = (s32)camera->screen.window.component[0];
-    filterScissor[1] = (s32)camera->screen.window.component[2] - 1;
-    filterScissor[2] = (s32)camera->screen.window.component[1];
-    filterScissor[3] = (s32)camera->screen.window.component[3] - 1;
+    cameraPageWindow(camera, win);
+    filterScissor[0] = (s32)win[0];
+    filterScissor[1] = (s32)win[2] - 1;
+    filterScissor[2] = (s32)win[1];
+    filterScissor[3] = (s32)win[3] - 1;
 }
 
 extern f32 x3_gXglPacketBudgetMargin;
@@ -824,26 +850,29 @@ void x3_filterBlurDraw(WindowCopy *copy) {
     if (copy->large || !fromDisplay) {
         x3_drawEnvSetLarge();
     }
-    if (x3_xglRenderScaledModeIsOn()) {
-        if (fromDisplay) {
-            textureLeft =
-                ZGS_DOUBLE(zgs_console_to_uint(camera->screen.window.vector.x) * 1.25 * 16.0 + (insetLeft << 4));
-            textureRight =
-                ZGS_DOUBLE(zgs_console_to_uint(camera->screen.window.vector.z) * 1.25 * 16.0 - (insetRight << 4));
+    {
+        float win[4];
+
+        cameraPageWindow(camera, win);
+        if (x3_xglRenderScaledModeIsOn()) {
+            if (fromDisplay) {
+                textureLeft = ZGS_DOUBLE(zgs_console_to_uint(win[0]) * 1.25 * 16.0 + (insetLeft << 4));
+                textureRight = ZGS_DOUBLE(zgs_console_to_uint(win[2]) * 1.25 * 16.0 - (insetRight << 4));
+            } else {
+                textureLeft = (zgs_console_to_uint(win[0]) + insetLeft) << 4;
+                textureRight = (zgs_console_to_uint(win[2]) - insetRight) << 4;
+            }
         } else {
-            textureLeft = (zgs_console_to_uint(camera->screen.window.vector.x) + insetLeft) << 4;
-            textureRight = (zgs_console_to_uint(camera->screen.window.vector.z) - insetRight) << 4;
+            textureLeft = (zgs_console_to_uint(win[0]) + insetLeft) << 4;
+            textureRight = (zgs_console_to_uint(win[2]) - insetRight) << 4;
         }
-    } else {
-        textureLeft = (zgs_console_to_uint(camera->screen.window.vector.x) + insetLeft) << 4;
-        textureRight = (zgs_console_to_uint(camera->screen.window.vector.z) - insetRight) << 4;
+        textureTop = (zgs_console_to_uint(win[1]) + insetTop) << 4;
+        textureBottom = (zgs_console_to_uint(win[3]) - insetBottom) << 4;
+        left = (zgs_console_to_uint(win[0]) << 4) + (offsetX << 4) + DRAW_VERTEX_ORIGIN_X;
+        right = (zgs_console_to_uint(win[2]) << 4) + (offsetX << 4) + DRAW_VERTEX_ORIGIN_X;
+        top = (zgs_console_to_uint(win[1]) << 4) + (offsetY << 4) + DRAW_VERTEX_ORIGIN_Y;
+        bottom = (zgs_console_to_uint(win[3]) << 4) + (offsetY << 4) + DRAW_VERTEX_ORIGIN_Y;
     }
-    textureTop = (zgs_console_to_uint(camera->screen.window.vector.y) + insetTop) << 4;
-    textureBottom = (zgs_console_to_uint(camera->screen.window.vector.w) - insetBottom) << 4;
-    left = (zgs_console_to_uint(camera->screen.window.vector.x) << 4) + (offsetX << 4) + DRAW_VERTEX_ORIGIN_X;
-    right = (zgs_console_to_uint(camera->screen.window.vector.z) << 4) + (offsetX << 4) + DRAW_VERTEX_ORIGIN_X;
-    top = (zgs_console_to_uint(camera->screen.window.vector.y) << 4) + (offsetY << 4) + DRAW_VERTEX_ORIGIN_Y;
-    bottom = (zgs_console_to_uint(camera->screen.window.vector.w) << 4) + (offsetY << 4) + DRAW_VERTEX_ORIGIN_Y;
     /* The source: the picture before (the scaled mode's display page, 640 wide) or the work page. */
     if (!fromDisplay) {
         textureBase = RENDER_PAGES.work_buffer_base;
@@ -1275,10 +1304,15 @@ void x3_filterSwell2Draw(WaveFilter *filter, XglPacket *packet) {
 
     (void)packet;
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    windowLeft = camera->screen.window.vector.x;
-    windowTop = camera->screen.window.vector.y;
-    windowRight = camera->screen.window.vector.z;
-    windowBottom = camera->screen.window.vector.w;
+    {
+        float win[4];
+
+        cameraPageWindow(camera, win);
+        windowLeft = win[0];
+        windowTop = win[1];
+        windowRight = win[2];
+        windowBottom = win[3];
+    }
     if (!(filter->frozen || filter->stopped)) {
         *offsetX = (*offsetX + offsetStepX) & 0xFFF;
         *offsetY = (*offsetY + offsetStepY) & 0xFFF;
@@ -1415,10 +1449,15 @@ void x3_filterWavyBlurDraw(WavyBlurParams *params, XglPacket *packet) {
     mode = params->mode;
     useFieldAreas = params->useFieldAreas;
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    windowLeft = camera->screen.window.vector.x;
-    windowTop = camera->screen.window.vector.y;
-    windowRight = camera->screen.window.vector.z;
-    windowBottom = camera->screen.window.vector.w;
+    {
+        float win[4];
+
+        cameraPageWindow(camera, win);
+        windowLeft = win[0];
+        windowTop = win[1];
+        windowRight = win[2];
+        windowBottom = win[3];
+    }
     if (step < 4) {
         step = 4;
     }
@@ -1708,10 +1747,15 @@ void x3_filterWavyBlur2Draw(RadialBlur *blur) {
     blendMode = blur->blendMode;
     field = blur->field;
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    windowLeft = camera->screen.window.vector.x;
-    windowTop = camera->screen.window.vector.y;
-    windowRight = camera->screen.window.vector.z;
-    windowBottom = camera->screen.window.vector.w;
+    {
+        float win[4];
+
+        cameraPageWindow(camera, win);
+        windowLeft = win[0];
+        windowTop = win[1];
+        windowRight = win[2];
+        windowBottom = win[3];
+    }
     if (x3_xglFilterShouldSkip()) {
         return;
     }
@@ -1866,10 +1910,15 @@ void x3_filterDirBlurDraw(ScreenQuadRecord *quad, XglPacket *packet) {
     X3PageDraw draw;
 
     (void)packet;
-    windowLeft = camera->screen.window.component[0];
-    windowTop = camera->screen.window.component[1];
-    windowRight = camera->screen.window.component[2];
-    windowBottom = camera->screen.window.component[3];
+    {
+        float win[4];
+
+        cameraPageWindow(camera, win);
+        windowLeft = win[0];
+        windowTop = win[1];
+        windowRight = win[2];
+        windowBottom = win[3];
+    }
     if (x3_xglFilterShouldSkip()) {
         return;
     }
@@ -2038,11 +2087,13 @@ void x3_filterTorusDraw(TwistRingFilter *filter, XglPacket *vifPacket) {
 
     {
         XglCamera *camera = x3_xglStudioSelectGetActiveCamera(0);
+        float win[4];
 
-        left = (s32)camera->screen.window.vector.x;
-        top = (s32)camera->screen.window.vector.y;
-        right = (s32)camera->screen.window.vector.z;
-        bottom = (s32)camera->screen.window.vector.w;
+        cameraPageWindow(camera, win);
+        left = (s32)win[0];
+        top = (s32)win[1];
+        right = (s32)win[2];
+        bottom = (s32)win[3];
     }
     if (x3_xglFilterShouldSkip()) {
         return;
@@ -2307,11 +2358,13 @@ void x3_xglObjectRippleDraw(XglObject *object, XglPacket *vifPacket) {
 
         {
             XglCamera *camera = x3_xglStudioSelectGetActiveCamera(0);
+            float win[4];
 
-            left = (s32)camera->screen.window.vector.x;
-            top = (s32)camera->screen.window.vector.y;
-            right = (s32)camera->screen.window.vector.z;
-            bottom = (s32)camera->screen.window.vector.w;
+            cameraPageWindow(camera, win);
+            left = (s32)win[0];
+            top = (s32)win[1];
+            right = (s32)win[2];
+            bottom = (s32)win[3];
         }
         scaleX = (extentX < extentY) ? zgs_console_div((float)extentX, (float)extentY) : 1.0f;
         scaleY = (extentY < extentX) ? zgs_console_div((float)extentY, (float)extentX) : 1.0f;
@@ -2582,10 +2635,15 @@ void x3_filterDistortDraw(ScrollWaveFilter *filter, XglPacket *packet) {
     blendMode = filter->blendMode;
     field = filter->field;
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    left = camera->screen.window.vector.x;
-    top = camera->screen.window.vector.y;
-    right = camera->screen.window.vector.z;
-    bottom = camera->screen.window.vector.w;
+    {
+        float win[4];
+
+        cameraPageWindow(camera, win);
+        left = win[0];
+        top = win[1];
+        right = win[2];
+        bottom = win[3];
+    }
     if ((filter->flags & 0x18) == 0) { /* bits 3 and 4: frozen */
         *scrollX += speedX;
         *scrollY += speedY;
@@ -2710,10 +2768,15 @@ void x3_filterSwellDraw(GlobalScrollWaveFilter *filter, XglPacket *packet) {
     blendMode = filter->blendMode;
     field = filter->field;
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    left = camera->screen.window.vector.x;
-    top = camera->screen.window.vector.y;
-    right = camera->screen.window.vector.z;
-    bottom = camera->screen.window.vector.w;
+    {
+        float win[4];
+
+        cameraPageWindow(camera, win);
+        left = win[0];
+        top = win[1];
+        right = win[2];
+        bottom = win[3];
+    }
 
     if (!(filter->stopped || filter->paused)) {
         x3_gXglWaveScrollX += speedX;
@@ -3009,10 +3072,15 @@ void x3_filterNoiseDraw(NoiseFilter *filter, XglPacket *packet) {
     }
 
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    windowLeft = camera->screen.window.vector.x;
-    windowTop = camera->screen.window.vector.y;
-    windowRight = camera->screen.window.vector.z;
-    windowBottom = camera->screen.window.vector.w;
+    {
+        float win[4];
+
+        cameraPageWindow(camera, win);
+        windowLeft = win[0];
+        windowTop = win[1];
+        windowRight = win[2];
+        windowBottom = win[3];
+    }
     /* The work page tiled with random quarters of the points' corner, 64 pixels a tile, within the window. */
     x3_drawEnvSetCameraScissor();
     filterDrawValues(&draw, RENDER_PAGES.work_buffer_base, RENDER_PAGES.texture_base, 1);
@@ -3620,10 +3688,15 @@ void x3_filterShimmerDraw(ParticleEmitter *emitter) {
     X3PageDraw backDraw;
 
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    clipLeft = (s32)camera->screen.window.vector.x;
-    clipTop = (s32)camera->screen.window.vector.y;
-    clipRight = (s32)camera->screen.window.vector.z;
-    clipBottom = (s32)camera->screen.window.vector.w;
+    {
+        float win[4];
+
+        cameraPageWindow(camera, win);
+        clipLeft = (s32)win[0];
+        clipTop = (s32)win[1];
+        clipRight = (s32)win[2];
+        clipBottom = (s32)win[3];
+    }
     if ((*slotIdPtr) <= 0) {
         (*slotIdPtr) = x3_xglEffectSlotAlloc();
         if ((*slotIdPtr) <= 0) {
@@ -3991,10 +4064,15 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
     X3PageDraw backDraw;
 
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    clipLeft = (s32)camera->screen.window.vector.x;
-    clipTop = (s32)camera->screen.window.vector.y;
-    clipRight = (s32)camera->screen.window.vector.z;
-    clipBottom = (s32)camera->screen.window.vector.w;
+    {
+        float win[4];
+
+        cameraPageWindow(camera, win);
+        clipLeft = (s32)win[0];
+        clipTop = (s32)win[1];
+        clipRight = (s32)win[2];
+        clipBottom = (s32)win[3];
+    }
     emitter->flags.word |= MIST_FLAG_DRAWN;
     if (*slotIdPtr <= 0) {
         *slotIdPtr = x3_xglEffectSlotAlloc();
@@ -4264,10 +4342,15 @@ void x3_filterRefractDraw(RefractParams *params, XglPacket *packet) {
     ringSteps = ((ratioX < ratioY) ? ratioY : ratioX) / 16;
 
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    camLeft = camera->screen.window.vector.x;
-    camTop = camera->screen.window.vector.y;
-    camRight = camera->screen.window.vector.z;
-    camBottom = camera->screen.window.vector.w;
+    {
+        float win[4];
+
+        cameraPageWindow(camera, win);
+        camLeft = win[0];
+        camTop = win[1];
+        camRight = win[2];
+        camBottom = win[3];
+    }
 
     if (x3_xglFilterShouldSkip() == 0) {
         if (x3_xglRenderScaledModeIsOn() != 0) {
@@ -4679,12 +4762,12 @@ XglCamera *x3_xglStudioSelectGetActiveCamera(int studio_index);
 #define BLUR_MIN_SHRUNK_WIDTH 64
 #define BLUR_MIN_SHRUNK_HEIGHT 56
 #define BLUR_X(x) (((2048 - WAVE_CELL / 2 + (x)) << 4) - 8)
-/* Camera window corners as vertex words. */
-#define BLUR_WINDOW_LEFT_X(camera) BLUR_X((int)(camera)->screen.window.vector.x)
+/* Camera window corners as vertex words, from cameraPageWindow(). */
+#define BLUR_WINDOW_LEFT_X(win) BLUR_X((int)(win)[0])
 #define BLUR_Y(y) (((2048 - BLUR_HEIGHT / 2 + (y)) << 4) - 9)
-#define BLUR_WINDOW_TOP_Y(camera) BLUR_Y((int)(camera)->screen.window.vector.y)
-#define BLUR_WINDOW_RIGHT_X(camera) BLUR_X((int)(camera)->screen.window.vector.z)
-#define BLUR_WINDOW_BOTTOM_Y(camera) BLUR_Y((int)(camera)->screen.window.vector.w)
+#define BLUR_WINDOW_TOP_Y(win) BLUR_Y((int)(win)[1])
+#define BLUR_WINDOW_RIGHT_X(win) BLUR_X((int)(win)[2])
+#define BLUR_WINDOW_BOTTOM_Y(win) BLUR_Y((int)(win)[3])
 
 /* The state of the sprites of one blend pass of the soft focus. */
 static X3PageDraw blurDraw;
@@ -4771,6 +4854,7 @@ void x3_filterSoftFocusDraw(BlurParams *blurParams, XglPacket *packet) {
     int height;
     int passIndex;
     X3PageDraw draw;
+    float win[4];
 
     alpha = blurParams->alpha;
     offsetPattern = blurParams->offsetPattern;
@@ -4780,16 +4864,15 @@ void x3_filterSoftFocusDraw(BlurParams *blurParams, XglPacket *packet) {
     if (x3_xglFilterShouldSkip() != 0) {
         return;
     }
-    fullWidth = (camera->screen.window.vector.z - camera->screen.window.vector.x) / WAVE_CELL * 256.0f;
-    fullHeight = (camera->screen.window.vector.w - camera->screen.window.vector.y) * (1.0f / BLUR_HEIGHT) * 224.0f;
+    cameraPageWindow(camera, win);
+    fullWidth = (win[2] - win[0]) / WAVE_CELL * 256.0f;
+    fullHeight = (win[3] - win[1]) * (1.0f / BLUR_HEIGHT) * 224.0f;
 
     /* The camera window of the display shrunk into the spare page's corner, colours only, without blending. */
     blurDrawValues(&draw, BLUR_SPARE_PAGE, BLUR_DRAW_PAGE);
     draw.colorMask = ZR_WRITE_RGB;
-    x3_pageDrawSprite(&draw, BLUR_X(0), BLUR_Y(0), BLUR_X(fullWidth), BLUR_Y(fullHeight),
-                      (s32)(camera->screen.window.vector.x * 16.0f), (s32)(camera->screen.window.vector.y * 16.0f),
-                      (s32)(camera->screen.window.vector.z * 16.0f), (s32)(camera->screen.window.vector.w * 16.0f), 0,
-                      DRAW_RGBA_NEUTRAL);
+    x3_pageDrawSprite(&draw, BLUR_X(0), BLUR_Y(0), BLUR_X(fullWidth), BLUR_Y(fullHeight), (s32)(win[0] * 16.0f),
+                      (s32)(win[1] * 16.0f), (s32)(win[2] * 16.0f), (s32)(win[3] * 16.0f), 0, DRAW_RGBA_NEUTRAL);
 
     /* The work page's corner filled black, colours only (the blend set for it is not enabled). */
     blurDrawValues(&draw, BLUR_WORK_PAGE, -1);
@@ -4854,12 +4937,11 @@ void x3_filterSoftFocusDraw(BlurParams *blurParams, XglPacket *packet) {
     /* The work page's corner added back over the camera window of the display, its texels held to the corner. */
     blurDrawValues(&draw, BLUR_DRAW_PAGE, BLUR_WORK_PAGE);
     draw.colorMask = ZR_WRITE_RGB;
-    x3_pageDrawScissor(&draw, (s32)camera->screen.window.vector.x, (s32)camera->screen.window.vector.z,
-                       (s32)camera->screen.window.vector.y, (s32)camera->screen.window.vector.w);
+    x3_pageDrawScissor(&draw, (s32)win[0], (s32)win[2], (s32)win[1], (s32)win[3]);
     x3_pageDrawClamp(&draw, 0, BLUR_SHRUNK_WIDTH, 0, BLUR_SHRUNK_HEIGHT);
     x3_pageDrawBlend(&draw, 0, 2, 2, 1, 0x80);
-    x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), BLUR_WINDOW_RIGHT_X(camera),
-                      BLUR_WINDOW_BOTTOM_Y(camera), 0, 0, BLUR_SHRUNK_WIDTH * 16, BLUR_SHRUNK_HEIGHT * 16, 0,
+    x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(win), BLUR_WINDOW_TOP_Y(win), BLUR_WINDOW_RIGHT_X(win),
+                      BLUR_WINDOW_BOTTOM_Y(win), 0, 0, BLUR_SHRUNK_WIDTH * 16, BLUR_SHRUNK_HEIGHT * 16, 0,
                       DRAW_RGBA_NEUTRAL);
     x3_pageDone();
 }
@@ -4904,6 +4986,7 @@ void x3_filterScreenBlurDraw(FocusBlurParams *blurParams, XglPacket *packet) {
     int width;
     int height;
     X3PageDraw draw;
+    float win[4];
 
     (void)packet;
     depth = blurParams->depth;
@@ -4916,6 +4999,7 @@ void x3_filterScreenBlurDraw(FocusBlurParams *blurParams, XglPacket *packet) {
     if (x3_xglFilterShouldSkip() != 0) {
         return;
     }
+    cameraPageWindow(camera, win);
 
     if (depthTest) {
         /* The mask of the camera window cleared, then set where the plane at depth passes "greater or equal". The
@@ -4923,18 +5007,17 @@ void x3_filterScreenBlurDraw(FocusBlurParams *blurParams, XglPacket *packet) {
         blurDrawValues(&draw, BLUR_DRAW_PAGE, -1);
         draw.colorMask = ZR_WRITE_A;
         draw.maskWrite = ZR_MASK_CLEAR;
-        x3_pageDrawFill(&draw, BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), BLUR_WINDOW_RIGHT_X(camera),
-                        BLUR_WINDOW_BOTTOM_Y(camera), 0xFFFFFF, 0);
+        x3_pageDrawFill(&draw, BLUR_WINDOW_LEFT_X(win), BLUR_WINDOW_TOP_Y(win), BLUR_WINDOW_RIGHT_X(win),
+                        BLUR_WINDOW_BOTTOM_Y(win), 0xFFFFFF, 0);
         draw.maskWrite = ZR_MASK_KEEP;
         draw.fba = 1;
         draw.test = DRAW_TEST_GEQUAL;
-        x3_pageDrawFill(&draw, BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), BLUR_WINDOW_RIGHT_X(camera),
-                        BLUR_WINDOW_BOTTOM_Y(camera), depth, DRAW_RGBA_NEUTRAL);
+        x3_pageDrawFill(&draw, BLUR_WINDOW_LEFT_X(win), BLUR_WINDOW_TOP_Y(win), BLUR_WINDOW_RIGHT_X(win),
+                        BLUR_WINDOW_BOTTOM_Y(win), depth, DRAW_RGBA_NEUTRAL);
     }
     /* The camera window of the display shrunk into the spare page's 256 x 224 corner. */
-    screenBlurCopy(BLUR_SPARE_PAGE, BLUR_DRAW_PAGE, 266, 234, (s32)(camera->screen.window.vector.x * 16.0f),
-                   (s32)(camera->screen.window.vector.y * 16.0f), (s32)(camera->screen.window.vector.z * 16.0f),
-                   (s32)(camera->screen.window.vector.w * 16.0f), 256, 224, 0);
+    screenBlurCopy(BLUR_SPARE_PAGE, BLUR_DRAW_PAGE, 266, 234, (s32)(win[0] * 16.0f), (s32)(win[1] * 16.0f),
+                   (s32)(win[2] * 16.0f), (s32)(win[3] * 16.0f), 256, 224, 0);
 
     /* The work page's corner filled black. */
     blurDrawValues(&draw, BLUR_WORK_PAGE, -1);
@@ -4956,8 +5039,7 @@ void x3_filterScreenBlurDraw(FocusBlurParams *blurParams, XglPacket *packet) {
     /* The blurred corner over the camera window of the display, where the mask is clear or by depth. */
     blurDrawValues(&draw, BLUR_DRAW_PAGE, BLUR_SPARE_PAGE);
     draw.colorMask = ZR_WRITE_RGB;
-    x3_pageDrawScissor(&draw, (s32)camera->screen.window.vector.x, (s32)camera->screen.window.vector.z,
-                       (s32)camera->screen.window.vector.y, (s32)camera->screen.window.vector.w);
+    x3_pageDrawScissor(&draw, (s32)win[0], (s32)win[2], (s32)win[1], (s32)win[3]);
     x3_pageDrawClamp(&draw, 0, 319, 0, 279);
     draw.test = depthTest ? 0x34000 : DRAW_TEST_GEQUAL;
     switch (blendMode) {
@@ -4965,8 +5047,8 @@ void x3_filterScreenBlurDraw(FocusBlurParams *blurParams, XglPacket *packet) {
     case 2: x3_pageDrawBlendMode(&draw, 2, alpha); break;
     default: x3_pageDrawBlendMode(&draw, 0, alpha); break;
     }
-    x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), BLUR_WINDOW_RIGHT_X(camera),
-                      BLUR_WINDOW_BOTTOM_Y(camera), 0, 0, 256 * 16, 224 * 16, depth, DRAW_RGBA_NEUTRAL);
+    x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(win), BLUR_WINDOW_TOP_Y(win), BLUR_WINDOW_RIGHT_X(win),
+                      BLUR_WINDOW_BOTTOM_Y(win), 0, 0, 256 * 16, 224 * 16, depth, DRAW_RGBA_NEUTRAL);
     x3_pageDone();
 }
 
@@ -4998,6 +5080,7 @@ void x3_filterColorDraw(ColorTintParams *tint, XglPacket *packet) {
     s32 top;
     s32 right;
     s32 bottom;
+    float win[4];
 
     (void)packet;
     red = tint->red;
@@ -5009,18 +5092,19 @@ void x3_filterColorDraw(ColorTintParams *tint, XglPacket *packet) {
     if (x3_xglFilterShouldSkip() != 0) {
         return;
     }
-    left = (s32)camera->screen.window.vector.x;
-    top = (s32)camera->screen.window.vector.y;
-    right = (s32)camera->screen.window.vector.z;
-    bottom = (s32)camera->screen.window.vector.w;
+    cameraPageWindow(camera, win);
+    left = (s32)win[0];
+    top = (s32)win[1];
+    right = (s32)win[2];
+    bottom = (s32)win[3];
 
     /* The camera window of the display copied into the work page, colours only. */
     filterDrawValues(&draw, RENDER_PAGES.work_buffer_base, RENDER_PAGES.display_buffer_base, 1);
     draw.test = DRAW_TEST_ALWAYS;
     draw.colorMask = ZR_WRITE_RGB;
     x3_pageDrawScissor(&draw, left, right, top, bottom);
-    x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), BLUR_WINDOW_RIGHT_X(camera),
-                      BLUR_WINDOW_BOTTOM_Y(camera), left * 16, top * 16, right * 16, bottom * 16, 0, DRAW_RGBA_NEUTRAL);
+    x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(win), BLUR_WINDOW_TOP_Y(win), BLUR_WINDOW_RIGHT_X(win),
+                      BLUR_WINDOW_BOTTOM_Y(win), left * 16, top * 16, right * 16, bottom * 16, 0, DRAW_RGBA_NEUTRAL);
 
     /* Drawn back tinted. The original's test word here has the depth test off, which draws as "always". */
     filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 1);
@@ -5032,8 +5116,8 @@ void x3_filterColorDraw(ColorTintParams *tint, XglPacket *packet) {
     case 2: x3_pageDrawBlendMode(&draw, 2, fix); break;
     default: x3_pageDrawBlendMode(&draw, 0, fix); break;
     }
-    x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), BLUR_WINDOW_RIGHT_X(camera),
-                      BLUR_WINDOW_BOTTOM_Y(camera), left * 16, top * 16, right * 16, bottom * 16, 0,
+    x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(win), BLUR_WINDOW_TOP_Y(win), BLUR_WINDOW_RIGHT_X(win),
+                      BLUR_WINDOW_BOTTOM_Y(win), left * 16, top * 16, right * 16, bottom * 16, 0,
                       (u32)red | ((u32)green << 8) | ((u32)blue << 16) | 0x80000000u);
     x3_pageDone();
 }
@@ -5318,10 +5402,15 @@ void x3_filterGradationDraw(GradationParams *gradation) {
     halfWidth = gradation->width >> 1;
     halfHeight = gradation->height >> 1;
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    screenLeft = camera->screen.window.component[0];
-    screenTop = camera->screen.window.component[1];
-    screenRight = camera->screen.window.component[2];
-    screenBottom = camera->screen.window.component[3];
+    {
+        float win[4];
+
+        cameraPageWindow(camera, win);
+        screenLeft = win[0];
+        screenTop = win[1];
+        screenRight = win[2];
+        screenBottom = win[3];
+    }
     if (x3_xglFilterShouldSkip()) {
         return;
     }
@@ -6291,7 +6380,24 @@ void x3_slotInvokeHandler(SlotControlBlock *slotControl, XglPacket *packet) {
         return;
     }
     x3_drawEnvSetCameraScissor();
+    switch (slotControl->filterNumber) {
+    case 13:
+    case 17:
+    case 18:
+    case 28:
+    case 38:
+        x3_pageRoundSet(1);
+        break;
+    case 4:
+    case 14:
+        x3_pageAnchorSet(ZR_ANCHOR_COVER);
+        break;
+    default:
+        break;
+    }
     x3_gSlotHandlers[slotControl->filterNumber](slotControl, packet);
+    x3_pageRoundSet(0);
+    x3_pageAnchorSet(ZR_ANCHOR_FILL);
     if (slotControl->unk01 == 0) {
         slotControl->unk01++;
     }

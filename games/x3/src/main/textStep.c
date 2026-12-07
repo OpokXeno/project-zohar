@@ -7,6 +7,7 @@
 #include "main/textStepRows.h"
 #include "main/textStepState.h"
 #include "gs.h"
+#include "x3_frame.h"
 #include "x3_original_defect.h"
 
 #include "main/textPacketWrite.h"
@@ -524,6 +525,8 @@ void x3_textStepDrawPath(TextStep *textStep);
  * calls run. */
 void x3_stepStateDraw(TextStep *textStep) {
     s32 textFlags;
+    int savedAnchor = 0;
+    int anchorLeft = 0;
 
     textFlags = textStep->textFlags;
     if (textFlags & 1) {
@@ -534,6 +537,11 @@ void x3_stepStateDraw(TextStep *textStep) {
         }
         x3_balloonQueueDraw(textStep);
     } else {
+        if ((textFlags & 0x80) && textStep->rectRight <= 256.0f) {
+            savedAnchor = x3_frame_anchor();
+            anchorLeft = 1;
+            x3_frame_anchor_set(ZR_ANCHOR_LEFT);
+        }
         x3_messageParamsSet(0, textStep->rectLeft, textStep->rectTop);
         x3_textStepDrawPath(textStep);
     }
@@ -551,6 +559,9 @@ void x3_stepStateDraw(TextStep *textStep) {
         }
     }
     x3_scratchBatchRunCallbacks();
+    if (anchorLeft) {
+        x3_frame_anchor_set(savedAnchor);
+    }
 }
 
 /* Fade amount (openTimer * visibility) passed by address to fadeLayerPacketWrite. */

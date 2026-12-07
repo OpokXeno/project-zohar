@@ -16,6 +16,7 @@
 #include "main/xgl_render.h"
 #include "main/mcSaveImage.h"
 #include "x3_draw.h"
+#include "x3_frame.h"
 #include "x3_original_defect.h"
 #include "main/sound_driver.h"
 
@@ -550,9 +551,13 @@ void x3_messageModeLabelDraw(void) {
     }
     if (x3_gameStateIsPlace()) {
         if (gMessageBlock.modeFadeTimer != 0) {
+            int savedAnchor = x3_frame_anchor();
+
             sMessageModeLabel[12] = (char)(gMessageBlock.modeFadeTimer & 0xFF);
+            x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
             x3_xglFontPrint(375, 405, 0x00FFFFFF, sMessageModeLabel);
             x3_xglFontPrintDirect(x3_messageTextGet(x3_messageModeGet() + 25));
+            x3_frame_anchor_set(savedAnchor);
         }
     }
 }

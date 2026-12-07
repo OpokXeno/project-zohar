@@ -215,14 +215,16 @@ void x3_fontQueueSprite(u16 startX, u16 startY, u16 endX, u16 endY) {
     FontPrim prim;
     const int anchor = x3_frame_anchor();
     /* PORT: a sprite that runs across the whole original picture (a dim over the screen, a bar) runs across a wider
-     * one, unless the element that draws it has an anchor of its own. */
+     * one, unless the element that draws it has an anchor of its own. Full-screen sprites use ZR_ANCHOR_FILL so they
+     * cover ultra-wide edges; horizontal bars use ZR_ANCHOR_SPAN. */
     const int across = anchor == ZR_ANCHOR_CENTRE && startX <= CELL_GS_X(0) && endX >= CELL_GS_X(0x200);
+    const int fullScreen = across && startY <= CELL_GS_Y(0) && endY >= CELL_GS_Y(0x1C0);
 
     prim.count = 0;
     primVertex(&prim, startX, startY, x3_gFontDepthIndex);
     primVertex(&prim, endX, endY, x3_gFontDepthIndex);
     if (across) {
-        x3_frame_anchor_set(ZR_ANCHOR_SPAN);
+        x3_frame_anchor_set(fullScreen ? ZR_ANCHOR_FILL : ZR_ANCHOR_SPAN);
     }
     x3_ui2d_draw(X3_DRAW_SPRITES, X3_UI2D_BLEND, prim.vertices, prim.count);
     if (across) {

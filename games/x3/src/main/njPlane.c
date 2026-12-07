@@ -1,5 +1,6 @@
 #include "common.h"
 
+#include "x3_frame.h"
 #include "x3_nj_draw.h"
 
 typedef unsigned char u8;
@@ -1204,7 +1205,9 @@ void x3_njPlaneDrawRangeGauge(void) {
     s32 i;
     s32 barX;
     s32 barWidth;
+    int savedAnchor = x3_frame_anchor();
 
+    x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
     extent = x3_gNjPlaneSpriteRecordTable[131].width * (gNjPlaneRequestedRange + 1);
     x3_njPlaneInit(&planeA.plane);
     barX = 506 - extent;
@@ -1252,6 +1255,7 @@ void x3_njPlaneDrawRangeGauge(void) {
         x3_njPlaneDrawGlyph(&planeC.plane, 0x83, 0);
         x3_njPlaneDrawGlyph(&planeD.plane, 0x77, 0);
     }
+    x3_frame_anchor_set(savedAnchor);
 }
 
 /* FontRect left/right of an x in plane units: 16 per unit from NJ_FONT_RECT_ORIGIN_X (1/16 pixel). */
@@ -1285,10 +1289,12 @@ void x3_njPlaneDrawRangeIndicator(XglPacket *packet) {
     s32 markerShift;
     s32 plateBottom;
     s32 labelX;
+    int savedAnchor = x3_frame_anchor();
 
     (void)packet;
     s32 *rangeLayout = x3_njRangeIndicatorLayout;
 
+    x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
     markerShift = 0;
     rangeIndex = 0;
     labelX = 0x200;
@@ -1362,6 +1368,7 @@ void x3_njPlaneDrawRangeIndicator(XglPacket *packet) {
     } while (rangeIndex < 10);
     x3_fontQueueColorState(savedStateMask);
     x3_xglFontSetDepthIndex(savedColorIndex);
+    x3_frame_anchor_set(savedAnchor);
 }
 
 /* Spawns two planes at (baseX, baseY) with size 12x12 and draws glyphs 0x87 and 0x88 into them; the first
@@ -1403,19 +1410,25 @@ static void njPlaneDrawDarkenedMessage(s32 messageId, uint32_t testWord) {
     x3_njStringSetTint(&string, 0x80808080);
     x3_njStringSetPosition(&string, 256.0f, 224.0f);
     x3_njStringSetDepth(&string, 0x00FFFFFF);
-    x3_njb_init(&builder);
-    builder.state.clamp_u = 1;
-    builder.state.clamp_v = 1;
-    if (testWord != 0) {
-        x3_njb_test_word(&builder, testWord);
+    {
+        int savedAnchor = x3_frame_anchor();
+
+        x3_frame_anchor_set(ZR_ANCHOR_FILL);
+        x3_njb_init(&builder);
+        builder.state.clamp_u = 1;
+        builder.state.clamp_v = 1;
+        if (testWord != 0) {
+            x3_njb_test_word(&builder, testWord);
+        }
+        /* (Cd - 0) * 0x40 / 128 + 0: the picture at half brightness. */
+        x3_njb_blend_word(&builder, 0x40000000A9ULL);
+        x3_njb_begin(&builder, X3_NJB_SPRITES, 0);
+        x3_njb_color(&builder, 0x80808080u);
+        x3_njb_vertex_held(&builder, 0x7000, 0x7200, 0xFFFFFF);
+        x3_njb_vertex(&builder, 0x9000, 0x8E00, 0xFFFFFF);
+        x3_njb_end(&builder);
+        x3_frame_anchor_set(savedAnchor);
     }
-    /* (Cd - 0) * 0x40 / 128 + 0: the picture at half brightness. */
-    x3_njb_blend_word(&builder, 0x40000000A9ULL);
-    x3_njb_begin(&builder, X3_NJB_SPRITES, 0);
-    x3_njb_color(&builder, 0x80808080u);
-    x3_njb_vertex_held(&builder, 0x7000, 0x7200, 0xFFFFFF);
-    x3_njb_vertex(&builder, 0x9000, 0x8E00, 0xFFFFFF);
-    x3_njb_end(&builder);
     x3_njStringDraw(&string);
 }
 

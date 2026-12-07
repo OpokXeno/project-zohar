@@ -1959,6 +1959,9 @@ int x3_GameSynopsisCrossfadeWait(void) {
     synopsisCrossfadeState.imageAddress = 0;
     x3_seVoiceStartDefault(4);
     for (;;) {
+        x3_frame_layer_begin(ZR_LAYER_INTERFACE);
+        x3_picture_black_sides();
+        x3_frame_layer_end();
         x3_GameSynopsisDrawPanel(&synopsisCrossfadeState.panel, 512 - synopsisCrossfadeState.panel.width,
                                  448 - synopsisCrossfadeState.panel.height, 128);
         alpha += 4;
@@ -1980,9 +1983,15 @@ int x3_GameSynopsisCrossfadeWait(void) {
         }
     }
     x3_seVoiceStartDefault(2);
+    x3_frame_layer_begin(ZR_LAYER_INTERFACE);
+    x3_picture_black_sides();
+    x3_frame_layer_end();
     x3_GameSynopsisDrawPanel(&synopsisCrossfadeState.panel, 512 - synopsisCrossfadeState.panel.width,
                              448 - synopsisCrossfadeState.panel.height, 128);
     x3_xglSleep();
+    x3_frame_layer_begin(ZR_LAYER_INTERFACE);
+    x3_picture_black_sides();
+    x3_frame_layer_end();
     x3_GameSynopsisDrawPanel(&synopsisCrossfadeState.panel, 512 - synopsisCrossfadeState.panel.width,
                              448 - synopsisCrossfadeState.panel.height, 128);
     x3_xglSleep();

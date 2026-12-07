@@ -15,6 +15,7 @@
 #include "ov04/minigame_main.h"
 #include "ov04/text_util.h"
 #include "main/pxy_packet_state.h"
+#include "zohar/zr.h"
 
 #include "main/xenoActor.h"
 extern char x3_gRankTextPrefix[];
@@ -360,6 +361,13 @@ void x3_placedRecordsDraw(void) {
         spriteWidth = sprite.width * placedRecord->pulseScale;
         spriteHeight = sprite.height * placedRecord->pulseScale;
         x3_draw_state(&state);
+        if ((i >= 102 && i <= 104) || (i >= 107 && i <= 116)) {
+            state.anchor = ZR_ANCHOR_LEFT;
+        } else if (i == 106 || (i >= 117 && i <= 125)) {
+            state.anchor = ZR_ANCHOR_RIGHT;
+        } else {
+            state.anchor = ZR_ANCHOR_CENTRE;
+        }
         x3_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
         x3_draw_depth_write(&state, 0);
         x3_draw_blend(&state, 0, 1, 0, 1, 0x80);

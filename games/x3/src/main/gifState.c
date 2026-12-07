@@ -781,17 +781,42 @@ void x3_gifStateRestorePageBorder(XglPacket *packet, int width, int height) {
 extern int x3_gifStateEchoOffsetStep;
 extern int x3_gifStateEchoDarkenDivisor;
 
+/* PORT: camera->screen.window is widened to frame_width pixels for 3D projection, while the page layer (x3_page.h)
+ * works in the original 512 x 448 coordinates and widens its draws through ZR_ANCHOR_FILL. Map the window's horizontal
+ * bounds back to [0, 512] when wider than 4:3, leaving 4:3 untouched. */
+static void cameraPageWindow(const XglCamera *camera, float out[4]) {
+    const int frameWidth = x3_gRenderStateBlock.frame_width;
+
+    out[0] = camera->screen.window.component[0];
+    out[1] = camera->screen.window.component[1];
+    out[2] = camera->screen.window.component[2];
+    out[3] = camera->screen.window.component[3];
+    if (frameWidth <= ZR_GAME_WIDTH) {
+        return;
+    }
+    if (out[0] == 0.0f && out[2] == (float)frameWidth) {
+        out[0] = 0.0f;
+        out[2] = (float)ZR_GAME_WIDTH;
+    } else {
+        const float scale = zgs_console_div((float)ZR_GAME_WIDTH, (float)frameWidth);
+
+        out[0] *= scale;
+        out[2] *= scale;
+    }
+}
+
 /* The first steps of both echo blurs: the camera window of the shown page reduced into the corner of the glow's
  * source page (fullWidth x fullHeight), then copied with black border strips into the window at (100, 100) of the
  * work page, and the corner of size darkW x darkH of darkPage filled with black (the original set the blend of its
  * darkening, but drew it without blending). */
 static void gif_echo_shrink_window(const XglCamera *camera, int fullWidth, int fullHeight, int darkPage, int darkW,
                                    int darkH) {
+    float win[4];
+
+    cameraPageWindow(camera, win);
     gif_echo_values(X3_PAGE_TEXTURE, X3_PAGE_WORK);
-    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(fullWidth), FX_Y(fullHeight),
-                      (int)(camera->screen.window.vector.x * 16.0f), (int)(camera->screen.window.vector.y * 16.0f),
-                      (int)(camera->screen.window.vector.z * 16.0f), (int)(camera->screen.window.vector.w * 16.0f), 0,
-                      FX_RGBA_NEUTRAL);
+    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(fullWidth), FX_Y(fullHeight), (int)(win[0] * 16.0f),
+                      (int)(win[1] * 16.0f), (int)(win[2] * 16.0f), (int)(win[3] * 16.0f), 0, FX_RGBA_NEUTRAL);
     gif_echo_values(X3_PAGE_WORK, X3_PAGE_TEXTURE);
     /* The original takes the echoWidth for both coordinates of these border strips. */
     x3_pageDrawFill(&gifDraw, FX_X(100), FX_Y(fullWidth + 99), FX_X(fullWidth + 101), FX_Y(fullWidth + 101), 0,
@@ -807,13 +832,14 @@ static void gif_echo_shrink_window(const XglCamera *camera, int fullWidth, int f
 /* The last step of both echo blurs: the 128 x 112 corner of texturePage stretched over the camera window of the shown
  * page and added, Cs * 0x80 + Cd, within the camera window. */
 static void gif_echo_add_back(const XglCamera *camera, int texturePage) {
+    float win[4];
+
+    cameraPageWindow(camera, win);
     gif_echo_values(X3_PAGE_FRAME, texturePage);
-    x3_pageDrawScissor(&gifDraw, (int)camera->screen.window.vector.x, (int)camera->screen.window.vector.z,
-                       (int)camera->screen.window.vector.y, (int)camera->screen.window.vector.w);
+    x3_pageDrawScissor(&gifDraw, (int)win[0], (int)win[2], (int)win[1], (int)win[3]);
     x3_pageDrawClamp(&gifDraw, 0, FX_QUARTER_WIDTH, 0, FX_QUARTER_HEIGHT);
     x3_pageDrawBlend(&gifDraw, 0, 2, 2, 1, 0x80);
-    x3_pageDrawSprite(&gifDraw, FX_X(camera->screen.window.vector.x), FX_Y(camera->screen.window.vector.y),
-                      FX_X(camera->screen.window.vector.z), FX_Y(camera->screen.window.vector.w), 0, 0,
+    x3_pageDrawSprite(&gifDraw, FX_X(win[0]), FX_Y(win[1]), FX_X(win[2]), FX_Y(win[3]), 0, 0,
                       FX_QUARTER_WIDTH * 16, FX_QUARTER_HEIGHT * 16, 0, FX_RGBA_NEUTRAL);
     x3_pageDone();
 }
@@ -832,25 +858,25 @@ void x3_gifStateDrawEchoBlur(XglPacket *packet) {
     int stripOrPass;
     int echoWidth;
     int echoHeight;
+    float win[4];
 
+    cameraPageWindow(camera, win);
     if (x3_gifStateEchoPattern != 0) {
         echoAlpha = x3_gifStateEchoAlphaBase / x3_gifStateEchoPassCount;
     }
     /* The work page added to the shown page in strips 64 pixels wide, within the camera window, nearest sampling. */
     gif_echo_values(X3_PAGE_FRAME, X3_PAGE_WORK);
     gifDraw.linear = 0;
-    x3_pageDrawScissor(&gifDraw, (int)camera->screen.window.vector.x, (int)camera->screen.window.vector.z,
-                       (int)camera->screen.window.vector.y, (int)camera->screen.window.vector.w);
+    x3_pageDrawScissor(&gifDraw, (int)win[0], (int)win[2], (int)win[1], (int)win[3]);
     x3_pageDrawBlend(&gifDraw, 0, 2, 2, 1, 0x80);
     for (stripOrPass = 0; stripOrPass < FX_STATE_WIDTH; stripOrPass += 64) {
-        x3_pageDrawSprite(&gifDraw, FX_X(stripOrPass), (int)FX_Y(camera->screen.window.vector.y),
-                          FX_X(stripOrPass + 64), (int)FX_Y(camera->screen.window.vector.w), stripOrPass * 16,
-                          (int)(camera->screen.window.vector.y * 16.0f), (stripOrPass + 64) * 16,
-                          (int)(camera->screen.window.vector.w * 16.0f), 0, FX_RGBA_NEUTRAL);
+        x3_pageDrawSprite(&gifDraw, FX_X(stripOrPass), (int)FX_Y(win[1]), FX_X(stripOrPass + 64), (int)FX_Y(win[3]),
+                          stripOrPass * 16, (int)(win[1] * 16.0f), (stripOrPass + 64) * 16, (int)(win[3] * 16.0f), 0,
+                          FX_RGBA_NEUTRAL);
     }
 
-    fullWidth = (camera->screen.window.vector.z - camera->screen.window.vector.x) / FX_STATE_WIDTH * 256.0f;
-    fullHeight = (camera->screen.window.vector.w - camera->screen.window.vector.y) * (1.0f / FX_STATE_HEIGHT) * 224.0f;
+    fullWidth = (win[2] - win[0]) / FX_STATE_WIDTH * 256.0f;
+    fullHeight = (win[3] - win[1]) * (1.0f / FX_STATE_HEIGHT) * 224.0f;
     gif_echo_shrink_window(camera, fullWidth, fullHeight, X3_PAGE_TEXTURE, 129, 113);
 
     echoWidth = fullWidth;
@@ -1131,18 +1157,20 @@ static void gif_custom_echo_restore(int width, int height) {
  * the echo blur leaves is taken. */
 void x3_gifStateDrawCustomEchoBlur(XglPacket *packet, int echoPattern, int echoAlpha, int echoPassCount) {
     XglCamera *camera = x3_xglStudioSelectGetActiveCamera(0);
-    int fullWidth = (camera->screen.window.vector.z - camera->screen.window.vector.x) / FX_STATE_WIDTH * 256.0f;
-    int fullHeight =
-        (camera->screen.window.vector.w - camera->screen.window.vector.y) * (1.0f / FX_STATE_HEIGHT) * 224.0f;
+    float win[4];
+    int fullWidth;
+    int fullHeight;
     int echoWidth;
     int echoHeight;
     int passIndex;
 
+    cameraPageWindow(camera, win);
+    fullWidth = (win[2] - win[0]) / FX_STATE_WIDTH * 256.0f;
+    fullHeight = (win[3] - win[1]) * (1.0f / FX_STATE_HEIGHT) * 224.0f;
+
     gif_echo_values(X3_PAGE_TEXTURE, X3_PAGE_FRAME);
-    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(fullWidth), FX_Y(fullHeight),
-                      (int)(camera->screen.window.vector.x * 16.0f), (int)(camera->screen.window.vector.y * 16.0f),
-                      (int)(camera->screen.window.vector.z * 16.0f), (int)(camera->screen.window.vector.w * 16.0f), 0,
-                      FX_RGBA_NEUTRAL);
+    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(fullWidth), FX_Y(fullHeight), (int)(win[0] * 16.0f),
+                      (int)(win[1] * 16.0f), (int)(win[2] * 16.0f), (int)(win[3] * 16.0f), 0, FX_RGBA_NEUTRAL);
     /* The original set the blend of its darkening and drew it without blending: a black fill. */
     gif_echo_values(X3_PAGE_WORK, -1);
     x3_pageDrawFill(&gifDraw, FX_X(0), FX_Y(0), FX_X(148), FX_Y(132), 0, FX_RGBA_BLACK);

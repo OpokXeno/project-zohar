@@ -249,8 +249,10 @@ extern char x3_gNarrEvTestTextBuffer[];
 /* An untextured sprite over the 512 x 448 picture from the drawing origin (corners -8 and -9 sixteenths off, as the
  * original's), with the state given. */
 static void narrEvFillScreen(const ZrState *state, uint32_t rgba) {
+    ZrState fillState = *state;
     X3DrawVertex corners[2];
 
+    fillState.anchor = ZR_ANCHOR_FILL;
     memset(corners, 0, sizeof(corners));
     corners[0].x = X3_DRAW_X((x3_gNarrEvOriginX * 16) - 8);
     corners[0].y = X3_DRAW_Y((x3_gNarrEvOriginY * 16) - 9);
@@ -260,7 +262,7 @@ static void narrEvFillScreen(const ZrState *state, uint32_t rgba) {
     corners[1].y = X3_DRAW_Y((x3_gNarrEvOriginY * 16) + 0x1BF7);
     corners[1].z = NARR_EV_DEPTH;
     corners[1].rgba = rgba;
-    x3_draw_primitives(state, X3_DRAW_SPRITES, corners, 2, 0, 0);
+    x3_draw_primitives(&fillState, X3_DRAW_SPRITES, corners, 2, 0, 0);
 }
 
 /* Test loop of the cat pictures (_prog/iwase): clears the screen, then streams cat.jpg and cat2.jpg while it types
@@ -929,6 +931,7 @@ void x3_narrEvDrawHud(XglPacket *packet) {
 
     (void)packet;
     x3_narrEvEnvelopeTableUpdate(&episode->cuts[episode->cutIndex], episode->elapsedTicks);
+    x3_picture_black_sides();
     textSrc = episode->messages + episode->cutIndex * NARR_EV_TEXT_STRIDE;
     memset(episode->textWork, 0, 0x1000);
     textOut = episode->textWork;

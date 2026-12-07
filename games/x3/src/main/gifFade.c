@@ -26,6 +26,7 @@ void x3_gifFadeFrameCallback(XglPacket *packet) {
     (void)packet;
     if (x3_gGtestEffectFrames > 0) {
         if (x3_pageDrawState(&state, X3_PAGE_FRAME, X3_PAGE_LAST, 1, 1)) {
+            state.anchor = ZR_ANCHOR_COVER;
             x3_draw_blend(&state, 0, 1, 2, 1, x3_gGtestEffectFrames & 0xFF);
             x3_draw_test_word(&state, 0x30000);
             state.mask_write = ZR_MASK_SET;

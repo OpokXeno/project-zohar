@@ -4,6 +4,7 @@
 #include "shared.h"
 #include "main/njPlane.h"
 #include "main/xglCdReadQueue.h"
+#include "x3_frame.h"
 typedef signed char s8;
 
 typedef int s32;
@@ -133,9 +134,13 @@ s32 x3_bannerDraw(void) {
     drawStatus = gBannerState.enabled;
     /* kept: the do/while(0) with break keeps the early-exit order. */
     do {
+        int savedAnchor;
+
         if (drawStatus == 0) {
             break;
         }
+        savedAnchor = x3_frame_anchor();
+        x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
         x3_njPlaneInit(&frame.plane);
         x3_njPlaneSetOffset(&frame.plane, gBannerState.fromX + 10.0f, gBannerState.fromY);
         x3_njPlaneSetMode(&frame.plane, 2);
@@ -164,6 +169,7 @@ s32 x3_bannerDraw(void) {
         }
         x3_njPlaneDrawGlyph(&frame.plane, gBannerState.iconNumber + 0x35, 0);
         x3_njPlaneDrawTextRecordRight(&frame.record);
+        x3_frame_anchor_set(savedAnchor);
         drawStatus = 1;
     } while (0);
     return drawStatus;

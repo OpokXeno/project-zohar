@@ -37,6 +37,7 @@
 #include "main/saveScreen.h"
 #include "main/sineWaves.h"
 #include "main/listCursor.h"
+#include "x3_frame.h"
 
 extern s32 (*x3_gRenderCallback)(void);
 s32 x3_battleHudBenchOpen(void);
@@ -582,7 +583,9 @@ void x3_dataModeTitleBoxDraw(void) {
     NjString titleString;
     s32 savedColorIndex;
     s32 savedStateMask;
+    int savedAnchor = x3_frame_anchor();
 
+    x3_frame_anchor_set(ZR_ANCHOR_LEFT);
     savedColorIndex = x3_xglFontGetDepthIndex();
     savedStateMask = x3_xglFontGetStateMask();
     x3_fontQueueDepthTest(0);
@@ -611,6 +614,7 @@ void x3_dataModeTitleBoxDraw(void) {
     x3_njStringDraw(&titleString);
     x3_fontQueueColorState(savedStateMask);
     x3_xglFontSetDepthIndex(savedColorIndex);
+    x3_frame_anchor_set(savedAnchor);
 }
 
 /* The shard field of the Data mode background (a 0x340-byte block). */

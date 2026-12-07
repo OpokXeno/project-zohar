@@ -21,6 +21,7 @@ static struct {
     int region[4];       /* u min, u max, v min, v max of a region */
     unsigned int page;   /* the page drawn into, as the original named it */
     int page_known;      /* 0 before the first x3_ui2d_target: the frame */
+    uint32_t page_drawn; /* x3_frame_drawn() when x3_ui2d_target set ui.page */
     uint32_t color;
     int ready;
 } ui;
@@ -105,6 +106,7 @@ void x3_ui2d_target(unsigned int page) {
     ui_init();
     ui.page = page;
     ui.page_known = 1;
+    ui.page_drawn = x3_frame_drawn();
 }
 
 void x3_ui2d_color(uint32_t rgba) {
@@ -121,6 +123,9 @@ uint32_t x3_ui2d_current_color(void) {
 static int ui_target(void) {
     int page = X3_PAGE_FRAME;
 
+    if (ui.page_known && ui.page_drawn != x3_frame_drawn()) {
+        ui.page_known = 0;
+    }
     if (x3_frame_current() == 0) {
         return 0;
     }

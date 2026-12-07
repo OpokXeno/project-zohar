@@ -10,6 +10,7 @@
 #include "main/xgl_render.h"
 #include "shared.h"
 #include "x3_balloon.h"
+#include "x3_frame.h"
 #include "x3_nj_draw.h"
 #include "x3_picture.h"
 #include "x3_ui2d.h"
@@ -123,7 +124,13 @@ void x3_dialogueBandDraw(const WindowBoxView *sprite) {
     channelAlphas[0] = zgs_console_to_uint((sprite->fontMask >> 24) * alphaScale);
     channelAlphas[1] = zgs_console_to_uint((sprite->boxColour >> 24) * alphaScale);
     windowBoxQueueState((sprite->fontMask & 0x00FFFFFF) | (channelAlphas[0] << 24));
-    x3_xglFontDrawBoxBlend(&rect, 4, (sprite->boxColour & 0x00FFFFFF) | (channelAlphas[1] << 24), 1);
+    {
+        int savedAnchor = x3_frame_anchor();
+
+        x3_frame_anchor_set(ZR_ANCHOR_SPAN);
+        x3_xglFontDrawBoxBlend(&rect, 4, (sprite->boxColour & 0x00FFFFFF) | (channelAlphas[1] << 24), 1);
+        x3_frame_anchor_set(savedAnchor);
+    }
 }
 
 /* The GS 12.4 rect of a window box from its coords (0x7000/0x7200 origin). */
@@ -193,11 +200,12 @@ void x3_windowBoxAnimatedDraw(const WindowBoxView *sprite) {
     }
 }
 
-/* Draws the full-picture black layer with the alpha in the top byte of colour. Wide picture: the layer is the 512 by
- * 448 picture of the original. */
+/* Draws the full-picture black layer with the alpha in the top byte of colour. */
 static void fadeLayerDraw(u32 colour) {
     X3NjBuilder builder;
+    int savedAnchor = x3_frame_anchor();
 
+    x3_frame_anchor_set(ZR_ANCHOR_FILL);
     x3_njb_init(&builder);
     x3_njb_depth_write(&builder, 0);
     x3_njb_blend_word(&builder, 0x44);
@@ -206,6 +214,7 @@ static void fadeLayerDraw(u32 colour) {
     x3_njb_vertex_held(&builder, 0x7000, 0x7200, 0xFFFFFF);
     x3_njb_vertex(&builder, 0x9000, 0x8E00, 0xFFFFFF);
     x3_njb_end(&builder);
+    x3_frame_anchor_set(savedAnchor);
 }
 
 /* Draws the fade layer of the balloon batch, its colour alpha being fadeAmount * 70 in the top byte. */
