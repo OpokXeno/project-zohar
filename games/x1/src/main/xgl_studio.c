@@ -48,6 +48,8 @@ StudioCamera *x1_xglStudioGetActiveCamera(void) {
     int camera_index = 0;
     StudioCamera *camera;
 
+    if (pCurrentStudio == 0)
+        return 0;
     for (;;) {
         camera = x1_xglStudioGetCamera2(camera_index);
         camera_index++;

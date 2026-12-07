@@ -221,8 +221,7 @@ static int transfer_folder_files(const char *main_pack, int slot, const uint8_t 
 }
 
 static ZsvStore *transfer_store_open(const char *program) {
-    x1_saves_set_program(program);
-    return x1_save_card_store_open();
+    return zgs_saves_open(&zgs_save_home_x1, program);
 }
 
 const ZsvTransfer x1_save_transfer = {kFolderPrefix,         0, X1_SAVE_CARD_SLOTS, x1_save_card_block_check,

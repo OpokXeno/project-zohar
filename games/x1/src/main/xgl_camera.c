@@ -685,6 +685,15 @@ void x1_xglCameraViewParams(const StudioCamera *camera, unsigned int id, ZrViewP
     }
 }
 
+void x1_xglCameraWindow(const StudioCamera *studio, Vector4 *out) {
+    const XglCamera *camera = (const XglCamera *)studio;
+
+    if (studio == 0 || out == 0) {
+        return;
+    }
+    *out = camera->screen.window;
+}
+
 /* Updates the camera's screen, travel and view volume with no offset. */
 void x1_xglCameraMove(StudioCamera *camera) {
     Vector4 offset;

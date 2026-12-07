@@ -384,6 +384,7 @@ static void DefocusMainType02(DefocusLayer *layer, ZrFrame *frame) {
     state.depth_test = ZR_DEPTH_ALWAYS;
     state.depth_write = 0;
     state.color_mask = ZR_WRITE_A;
+    state.area_scaled = 1;
     zr_2d_set_state(frame, &state);
     x1_screen_vertex(&corners[0], DEFOCUS_SCREEN_X_BIAS, DEFOCUS_SCREEN_Y_BIAS, 0, opaque, 0.0f, 0.0f);
     x1_screen_vertex(&corners[1], DEFOCUS_SCREEN_X_END, DEFOCUS_SCREEN_Y_END, 0, opaque, 0.0f, 0.0f);
@@ -393,6 +394,7 @@ static void DefocusMainType02(DefocusLayer *layer, ZrFrame *frame) {
         zr_state_default(&state);
         state.depth_test = ZR_DEPTH_GREATER;
         state.depth_write = 0;
+        state.area_scaled = 1;
         zr_2d_set_state(frame, &state);
         x1_screen_vertex(&corners[0], DEFOCUS_SCREEN_X_BIAS, DEFOCUS_SCREEN_Y_BIAS, tint_depth, black, 0.0f, 0.0f);
         x1_screen_vertex(&corners[1], DEFOCUS_SCREEN_X_END, DEFOCUS_SCREEN_Y_END, tint_depth, black, 0.0f, 0.0f);
@@ -411,6 +413,7 @@ static void DefocusMainType02(DefocusLayer *layer, ZrFrame *frame) {
     state.texture_alpha = 1;
     state.clamp_u = 1;
     state.clamp_v = 1;
+    state.area_scaled = 1;
     zr_2d_set_state(frame, &state);
     defocus_sprite(frame, DEFOCUS_SCREEN_X_BIAS, DEFOCUS_SCREEN_Y_BIAS, 0, 0, DEFOCUS_SCREEN_X_END,
                    DEFOCUS_SCREEN_Y_END, DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED, 0,

@@ -30,6 +30,7 @@ void x1_frame_session_set(const ZGameRunArgs *args) {
     current = 0;
     flips = 0;
     logic_flips = 0;
+    camera_cuts = 0;
 }
 
 
@@ -39,9 +40,15 @@ static int applied_anchor; /* the one the draws take now (x1_frame_anchor_apply)
 /* The clear comes first in the frame, so everything drawn later lands on top of it. The
  * original sent its clear sprite to the hardware ahead of the frame's packet list. */
 static void begin(void) {
-    current = zr_frame_begin(x1_frame_session()->render);
+    const ZGameRunArgs *session = x1_frame_session();
+
+    /* A test without a render context draws nothing. */
+    if (session == 0 || session->render == 0)
+        return;
+    current = zr_frame_begin(session->render);
     if (clear_color || clear_depth)
-        zr_clear(current, clear_color, clear_depth, clear_rgba);}
+        zr_clear(current, clear_color, clear_depth, clear_rgba);
+}
 
 ZrFrame *x1_frame_current(void) {
     if (!current)
@@ -57,8 +64,10 @@ void x1_frame_set_clear(int color, int depth, uint32_t rgba) {
 
 void x1_frame_flip(void) {
     const ZGameRunArgs *session = x1_frame_session();
+    ZrFrame *frame = x1_frame_current();
 
-    zr_frame_submit(x1_frame_current());
+    if (frame != 0)
+        zr_frame_submit(frame);
     flips++;
     /* A frame starts with its draws in the middle of the picture. */
     current_anchor = applied_anchor = ZR_ANCHOR_CENTRE;
@@ -66,8 +75,9 @@ void x1_frame_flip(void) {
      * at every frame rate. */
     if (x1_StepDrawTick)
         logic_flips++;
+    current = 0;
     begin();
-    if (session->frame_limit > 0 && logic_flips >= (uint32_t)session->frame_limit)
+    if (session != 0 && session->frame_limit > 0 && logic_flips >= (uint32_t)session->frame_limit)
         zrt_coop_request_exit(Z_EXIT_QUIT);
 }
 
