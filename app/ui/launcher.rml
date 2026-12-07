@@ -32,5 +32,20 @@
       <span><span class="key" id="select-key">A</span><span id="prompt-select"/></span>
     </div>
   </div>
+
+  <!-- The steps of setting a game up: choosing the disc, converting it, what went wrong. -->
+  <div id="dialog">
+    <div class="confirm">
+      <div class="dialog-title" id="dialog-title"/>
+      <div class="dialog-part" id="dialog-text"/>
+      <div class="dialog-part" id="dialog-rows"/>
+      <div class="dialog-part" id="dialog-progress">
+        <div class="convert-track"><div class="convert-fill" id="dialog-fill"/></div>
+        <span class="convert-step" id="dialog-step"/>
+      </div>
+      <div class="dialog-part" id="dialog-message"/>
+      <div class="confirm-actions" id="dialog-actions"/>
+    </div>
+  </div>
 </body>
 </rml>

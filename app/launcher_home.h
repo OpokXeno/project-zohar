@@ -4,7 +4,11 @@
  *
  * Input: Up and Down (keys, D-pad, left stick) change the episode, Left and Right move along the
  * menu, Enter or the bottom face button chooses. The pointer focuses a menu entry by pointing at it
- * and chooses it by a click; a click on an episode selects it. */
+ * and chooses it by a click; a click on an episode selects it.
+ *
+ * A dialog over the main screen leads through setting a game up (the launcher says what it shows).
+ * While it is open it takes all the input: Left and Right move along its buttons, Enter or the bottom
+ * face button chooses, Escape or the right face button goes back. */
 #ifndef ZOHAR_APP_LAUNCHER_HOME_H
 #define ZOHAR_APP_LAUNCHER_HOME_H
 
@@ -16,7 +20,14 @@
 
 struct LauncherHome;
 
-enum HomeAction { HOME_NONE = 0, HOME_PLAY, HOME_SETTINGS, HOME_MODS, HOME_QUIT };
+enum HomeAction {
+    HOME_NONE = 0,
+    HOME_PLAY,
+    HOME_SETTINGS,
+    HOME_MODS,
+    HOME_QUIT,
+    HOME_EPISODE /* an episode was clicked */
+};
 
 /* One line of the episode list. */
 struct HomeEpisode {
@@ -24,7 +35,27 @@ struct HomeEpisode {
     std::string title;    /* the game's label */
     std::string subtitle; /* the line under the title */
     bool selectable = true;
+    bool greyed = false; /* drawn dim, and still selectable: the game has no data and no disc */
 };
+
+/* What the dialog shows. A part that is empty is left out. */
+struct HomeDialogRow {
+    std::string name, value;
+    bool good = false; /* the value is in the colour of what is done */
+};
+struct HomeDialogButton {
+    int id; /* the caller's, from 1 */
+    std::string label;
+};
+struct HomeDialog {
+    std::string title, text;
+    std::vector<HomeDialogRow> rows;
+    float progress = -1.0f; /* 0 to 1, less than 0 for no bar */
+    std::string step;       /* beside the bar */
+    std::string message;    /* what went wrong, or a warning */
+    std::vector<HomeDialogButton> buttons;
+};
+enum { HOME_DIALOG_NONE = 0, HOME_DIALOG_BACK = -1 };
 
 /* Null when the document or its fonts cannot be loaded: the launcher then keeps its ImGui pages. */
 LauncherHome *home_create(ZrGpuDevice *gpu, int width, int height, int log);
@@ -39,6 +70,14 @@ void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, cons
 int home_selected(const LauncherHome *h);
 /* The entry chosen since the last call, once. */
 HomeAction home_take_action(LauncherHome *h);
+/* Shows the dialog or, with null, closes it. Changes the document only where something changed, so
+ * it can be called every frame. The focus stays on its button while that button is there, and goes
+ * to the first one otherwise. */
+void home_set_dialog(LauncherHome *h, const HomeDialog *dialog);
+/* The id of the dialog's button chosen since the last call, once, or HOME_DIALOG_BACK. */
+int home_take_dialog(LauncherHome *h);
+/* Selects an episode by its index in the list. */
+void home_select(LauncherHome *h, int index);
 /* Focuses Play again, for when the main screen shows after another page. */
 void home_reset_focus(LauncherHome *h);
 /* Updates and draws the document into a list for zr_context_set_interface. */

@@ -6,7 +6,7 @@ cmake_language(DEFER CALL zohar_ffmpeg_copy_dlls)
 
 # The steps that convert any game's disc through its converter (conversion.h), shared by the
 # launcher, zconv and the tests. It knows no game: the converters are given to it.
-add_library(zohar_app_convert STATIC conversion.cpp disc_packs.cpp)
+add_library(zohar_app_convert STATIC conversion.cpp disc_choice.cpp disc_packs.cpp)
 target_include_directories(zohar_app_convert PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(zohar_app_convert PUBLIC zohar_base PRIVATE zohar_warnings)
 

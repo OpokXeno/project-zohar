@@ -13,7 +13,7 @@
 
 namespace {
 
-enum Move { MOVE_NONE = 0, MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT, MOVE_SELECT };
+enum Move { MOVE_NONE = 0, MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT, MOVE_SELECT, MOVE_BACK };
 
 /* A held direction repeats like a held key: first after 0.4 s, then every 0.12 s. */
 const uint64_t kRepeatFirstNs = 400000000ull, kRepeatNextNs = 120000000ull;
@@ -28,8 +28,8 @@ int source_code(const char *text) {
 }
 
 struct Codes {
-    int up, down, left, right, enter, keypad_enter, space;
-    int pad_up, pad_down, pad_left, pad_right, pad_south;
+    int up, down, left, right, enter, keypad_enter, space, escape;
+    int pad_up, pad_down, pad_left, pad_right, pad_south, pad_east;
     int axis_x, axis_y;
 };
 
@@ -42,11 +42,13 @@ Codes read_codes() {
     c.enter = source_code("key:Return");
     c.keypad_enter = source_code("key:KeypadEnter");
     c.space = source_code("key:Space");
+    c.escape = source_code("key:Escape");
     c.pad_up = source_code("pad:dpup");
     c.pad_down = source_code("pad:dpdown");
     c.pad_left = source_code("pad:dpleft");
     c.pad_right = source_code("pad:dpright");
     c.pad_south = source_code("pad:south");
+    c.pad_east = source_code("pad:east");
     c.axis_x = source_code("axis:leftx+");
     c.axis_y = source_code("axis:lefty+");
     return c;
@@ -102,6 +104,12 @@ struct LauncherHome {
     std::string status, texts_language;
     HomeAction action = HOME_NONE;
 
+    bool dialog_open = false;
+    HomeDialog dialog;       /* what the document shows of it */
+    std::string dialog_rows; /* and its rows, as the document's text */
+    int dialog_choice = HOME_DIALOG_NONE;
+    std::string menu_focus = "play"; /* the menu entry that gets the focus back */
+
     Move held = MOVE_NONE; /* a held key or button, repeated */
     uint64_t repeat_ns = 0;
     Move stick = MOVE_NONE;
@@ -130,9 +138,9 @@ void apply_scale(LauncherHome *h, int width, int height) {
     const struct {
         const char *name;
         float rem;
-    } kEffects[] = {{"--fx-0-15", 0.15f},  {"--fx-0-2", 0.2f},    {"--fx-0-3", 0.3f},
-                    {"--fx-0-6", 0.6f},    {"--fx-0-9", 0.9f},    {"--fx-1-9", 1.9f},
-                    {"--ls-title", 0.18f}, {"--ls-menu", 0.128f}, {"--ls-brand", 0.31f}};
+    } kEffects[] = {{"--fx-0-15", 0.15f},  {"--fx-0-2", 0.2f},     {"--fx-0-3", 0.3f},    {"--fx-0-6", 0.6f},
+                    {"--fx-0-9", 0.9f},    {"--fx-1-9", 1.9f},     {"--ls-title", 0.18f}, {"--ls-menu", 0.128f},
+                    {"--ls-brand", 0.31f}, {"--ls-button", 0.096f}};
     for (const auto &e : kEffects)
         h->document->SetProperty(e.name,
                                  Rml::CreateString("%dpx", std::max(1, static_cast<int>(std::lround(e.rem * unit)))));
@@ -171,7 +179,41 @@ void press_key(Rml::Context *c, Rml::Input::KeyIdentifier key) {
     c->ProcessKeyUp(key, 0);
 }
 
+Rml::Element *dialog_buttons(LauncherHome *h) {
+    return h->document->GetElementById("dialog-actions");
+}
+
+/* The index of the focused button of the dialog, -1 for none. */
+int dialog_focus(LauncherHome *h) {
+    Rml::Element *row = dialog_buttons(h), *focused = h->context->GetFocusElement();
+    for (int i = 0; i < row->GetNumChildren(); i++)
+        if (row->GetChild(i) == focused)
+            return i;
+    return -1;
+}
+
+void dialog_choose(LauncherHome *h, int index) {
+    if (index >= 0 && index < static_cast<int>(h->dialog.buttons.size()))
+        h->dialog_choice = h->dialog.buttons[static_cast<size_t>(index)].id;
+}
+
+/* The dialog's own moves: nothing behind it is reached. */
+void dialog_move(LauncherHome *h, Move move) {
+    Rml::Element *row = dialog_buttons(h);
+    const int focus = dialog_focus(h), count = row->GetNumChildren();
+    if (move == MOVE_BACK)
+        h->dialog_choice = HOME_DIALOG_BACK;
+    else if (move == MOVE_SELECT)
+        dialog_choose(h, focus);
+    else if ((move == MOVE_LEFT || move == MOVE_RIGHT) && count > 0)
+        row->GetChild(std::clamp(focus + (move == MOVE_LEFT ? -1 : 1), 0, count - 1))->Focus();
+}
+
 void do_move(LauncherHome *h, Move move) {
+    if (h->dialog_open) {
+        dialog_move(h, move);
+        return;
+    }
     switch (move) {
     case MOVE_UP: select_step(h, -1); break;
     case MOVE_DOWN: select_step(h, 1); break;
@@ -179,13 +221,14 @@ void do_move(LauncherHome *h, Move move) {
     case MOVE_LEFT: press_key(h->context, Rml::Input::KI_LEFT); break;
     case MOVE_RIGHT: press_key(h->context, Rml::Input::KI_RIGHT); break;
     case MOVE_SELECT: choose(h, h->context->GetFocusElement()); break;
+    case MOVE_BACK:
     case MOVE_NONE: break;
     }
 }
 
 void start_held(LauncherHome *h, Move move) {
     do_move(h, move);
-    if (move == MOVE_SELECT)
+    if (move == MOVE_SELECT || move == MOVE_BACK)
         return;
     h->held = move;
     h->repeat_ns = zp_time_ns() + kRepeatFirstNs;
@@ -207,6 +250,8 @@ Move key_move(const Codes &c, int code) {
         return MOVE_RIGHT;
     if (code == c.enter || code == c.keypad_enter || code == c.space)
         return MOVE_SELECT;
+    if (code == c.escape)
+        return MOVE_BACK;
     return MOVE_NONE;
 }
 
@@ -221,6 +266,8 @@ Move pad_move(const Codes &c, int code) {
         return MOVE_RIGHT;
     if (code == c.pad_south)
         return MOVE_SELECT;
+    if (code == c.pad_east)
+        return MOVE_BACK;
     return MOVE_NONE;
 }
 
@@ -236,9 +283,22 @@ const char *select_key(int family) {
 
 void PointerListener::ProcessEvent(Rml::Event &event) {
     Rml::Element *target = event.GetTargetElement();
-    while (target && !target->IsClassSet("menu-item") && !target->IsClassSet("episode"))
+    while (target && !target->IsClassSet("menu-item") && !target->IsClassSet("episode") &&
+           !target->IsClassSet("dialog-button"))
         target = target->GetParentNode();
     if (!target)
+        return;
+    if (target->IsClassSet("dialog-button")) {
+        if (event.GetId() == Rml::EventId::Mouseover)
+            target->Focus();
+        else if (event.GetId() == Rml::EventId::Click)
+            for (int i = 0; i < target->GetParentNode()->GetNumChildren(); i++)
+                if (target->GetParentNode()->GetChild(i) == target)
+                    dialog_choose(home_, i);
+        return;
+    }
+    /* The dialog's backdrop covers the rest; a click that still gets here is not for it. */
+    if (home_->dialog_open)
         return;
     if (target->IsClassSet("menu-item")) {
         if (event.GetId() == Rml::EventId::Mouseover)
@@ -254,6 +314,7 @@ void PointerListener::ProcessEvent(Rml::Event &event) {
         if (list->GetChild(i) == target && home_->episodes[static_cast<size_t>(i)].selectable) {
             home_->selected = i;
             mark_selected(home_);
+            home_->action = HOME_EPISODE;
         }
     }
 }
@@ -266,6 +327,7 @@ void rebuild_list(LauncherHome *h) {
         Rml::ElementPtr item = h->document->CreateElement("div");
         item->SetClass("episode", true);
         item->SetClass("disabled", !e.selectable);
+        item->SetClass("greyed", e.greyed);
         item->SetInnerRML("<div class=\"rim\"/><div class=\"plate\"/><span class=\"episode-title\">" +
                           Rml::StringUtilities::EncodeRml(e.title) + "</span><span class=\"episode-sub\">" +
                           Rml::StringUtilities::EncodeRml(e.subtitle) + "</span>");
@@ -336,7 +398,10 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
         if (move == MOVE_NONE)
             return false;
         h->pad_family = -1;
-        /* The system repeats a held key itself. */
+        /* The system repeats a held key itself. A held Enter chooses once: it must not run through
+         * the steps of the dialog. */
+        if (event->b && (move == MOVE_SELECT || move == MOVE_BACK))
+            return true;
         do_move(h, move);
         return true;
     }
@@ -381,7 +446,8 @@ void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, cons
     bool layout = episodes.size() != h->episodes.size();
     for (size_t i = 0; !layout && i < episodes.size(); i++)
         layout = episodes[i].title != h->episodes[i].title || episodes[i].subtitle != h->episodes[i].subtitle ||
-                 episodes[i].selectable != h->episodes[i].selectable || episodes[i].id != h->episodes[i].id;
+                 episodes[i].selectable != h->episodes[i].selectable || episodes[i].greyed != h->episodes[i].greyed ||
+                 episodes[i].id != h->episodes[i].id;
     if (layout) {
         h->episodes = episodes;
         rebuild_list(h);
@@ -406,6 +472,91 @@ int home_selected(const LauncherHome *h) {
     return h->selected;
 }
 
+void home_select(LauncherHome *h, int index) {
+    if (index < 0 || index >= static_cast<int>(h->episodes.size()) || index == h->selected)
+        return;
+    h->selected = index;
+    mark_selected(h);
+}
+
+void home_set_dialog(LauncherHome *h, const HomeDialog *dialog) {
+    Rml::ElementDocument *d = h->document;
+    if (!dialog) {
+        if (!h->dialog_open)
+            return;
+        h->dialog_open = false;
+        h->dialog = HomeDialog();
+        h->dialog_choice = HOME_DIALOG_NONE;
+        h->held = MOVE_NONE;
+        d->GetElementById("dialog")->SetClass("is-open", false);
+        if (Rml::Element *item = d->GetElementById(h->menu_focus))
+            item->Focus();
+        return;
+    }
+    const bool opened = !h->dialog_open;
+    if (opened) {
+        h->dialog_open = true;
+        h->held = MOVE_NONE;
+        h->dialog_choice = HOME_DIALOG_NONE;
+        if (Rml::Element *focused = h->context->GetFocusElement())
+            if (focused->IsClassSet("menu-item"))
+                h->menu_focus = focused->GetId();
+        d->GetElementById("dialog")->SetClass("is-open", true);
+    }
+    const auto show = [d](const char *id, bool shown) { d->GetElementById(id)->SetClass("is-shown", shown); };
+    set_text(d, "dialog-title", dialog->title);
+    set_text(d, "dialog-text", dialog->text);
+    set_text(d, "dialog-message", dialog->message);
+    set_text(d, "dialog-step", dialog->step);
+    show("dialog-text", !dialog->text.empty());
+    show("dialog-message", !dialog->message.empty());
+    show("dialog-progress", dialog->progress >= 0.0f);
+    if (dialog->progress >= 0.0f)
+        d->GetElementById("dialog-fill")
+            ->SetProperty("width", Rml::CreateString("%.1f%%", static_cast<double>(dialog->progress) * 100.0));
+
+    std::string rows;
+    for (const HomeDialogRow &row : dialog->rows)
+        rows += "<div class=\"dialog-row\"><span class=\"dialog-name\">" + Rml::StringUtilities::EncodeRml(row.name) +
+                "</span><span class=\"dialog-value" + (row.good ? " is-good" : "") + "\">" +
+                Rml::StringUtilities::EncodeRml(row.value) + "</span></div>";
+    show("dialog-rows", !rows.empty());
+    if (rows != h->dialog_rows) {
+        h->dialog_rows = rows;
+        d->GetElementById("dialog-rows")->SetInnerRML(rows);
+    }
+
+    bool same = !opened && dialog->buttons.size() == h->dialog.buttons.size();
+    for (size_t i = 0; same && i < dialog->buttons.size(); i++)
+        same =
+            dialog->buttons[i].id == h->dialog.buttons[i].id && dialog->buttons[i].label == h->dialog.buttons[i].label;
+    if (!same) {
+        const int focus = opened ? -1 : dialog_focus(h);
+        const int focused_id = focus >= 0 ? h->dialog.buttons[static_cast<size_t>(focus)].id : HOME_DIALOG_NONE;
+        Rml::Element *actions = dialog_buttons(h), *next = nullptr;
+        while (actions->GetNumChildren() > 0)
+            actions->RemoveChild(actions->GetChild(0));
+        for (const HomeDialogButton &button : dialog->buttons) {
+            Rml::ElementPtr item = d->CreateElement("div");
+            item->SetClass("dialog-button", true);
+            item->SetInnerRML("<div class=\"fill\"/><span>" + Rml::StringUtilities::EncodeRml(button.label) +
+                              "</span>");
+            Rml::Element *added = actions->AppendChild(std::move(item));
+            if (!next || button.id == focused_id)
+                next = added;
+        }
+        if (next)
+            next->Focus();
+    }
+    h->dialog = *dialog;
+}
+
+int home_take_dialog(LauncherHome *h) {
+    const int choice = h->dialog_choice;
+    h->dialog_choice = HOME_DIALOG_NONE;
+    return choice;
+}
+
 HomeAction home_take_action(LauncherHome *h) {
     const HomeAction action = h->action;
     h->action = HOME_NONE;
@@ -413,6 +564,7 @@ HomeAction home_take_action(LauncherHome *h) {
 }
 
 void home_reset_focus(LauncherHome *h) {
+    h->menu_focus = "play";
     if (Rml::Element *play = h->document->GetElementById("play"))
         play->Focus();
     h->held = MOVE_NONE;

@@ -18,7 +18,7 @@ body {
   /* font effect sizes in whole pixels; the program replaces these on every resize */
   --fx-0-15: 2px; --fx-0-2: 3px; --fx-0-3: 4px; --fx-0-6: 8px; --fx-0-9: 12px; --fx-1-9: 24px;
   /* letter spacing too: RmlUi cuts it to whole pixels, the program rounds it */
-  --ls-title: 3px; --ls-menu: 2px; --ls-brand: 4px;
+  --ls-title: 3px; --ls-menu: 2px; --ls-brand: 4px; --ls-button: 1px;
 
   width: 100%;
   height: 100%;
@@ -127,6 +127,9 @@ body {
   font-effect: glow(0px var(--fx-0-3) 0px var(--fx-0-15) #050814);
 }
 .episode.disabled { opacity: 0.4; }
+/* a game without data and without a disc: its words are dim, and it can still be selected */
+.episode.greyed .episode-title, .episode.greyed .episode-sub { opacity: 0.4; }
+.episode.greyed.is-selected .episode-title, .episode.greyed.is-selected .episode-sub { opacity: 0.55; font-effect: none; }
 
 /* ===== menu: the outlined, rounded tabs ===== */
 .menu {
@@ -282,12 +285,85 @@ body {
   margin-right: 0.6rem;
 }
 
+/* ===== dialog: the demo's .confirm window, its convert bar and its outlined buttons ===== */
+#dialog {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  z-index: 10;
+  display: none;
+  justify-content: center;
+  align-items: center;
+  background-color: #03051099;
+}
+#dialog.is-open { display: flex; }
+.confirm {
+  box-sizing: border-box;
+  width: 66rem;
+  padding: 3rem 4rem;
+  background-color: #090e24f7;
+  border: 0.2rem var(--line);
+  border-radius: 1rem;
+  box-shadow: #3c50c859 0px 0px 1.6rem;
+  font-size: 1.5rem;
+  line-height: 1.4;
+  color: #d8e2ff;
+}
+.dialog-title { display: block; font-size: 1.9rem; color: var(--hi); }
+.dialog-part { display: none; margin-top: 1.4rem; }
+.dialog-part.is-shown { display: block; }
+#dialog-message { color: #d4abc4; }   /* the demo's --magenta */
+.dialog-row { display: flex; gap: 2rem; padding: 0.3rem 0; }
+.dialog-name { width: 7rem; font-family: Saira; font-weight: 600; color: var(--hi); }
+.dialog-value { flex: 1; font-family: Saira; font-weight: 500; color: var(--mid); }
+.dialog-value.is-good { color: #6fe6f0; }
+#dialog-progress.is-shown { display: flex; align-items: center; gap: 1.6rem; margin-top: 2rem; }
+.convert-track { flex: 1; height: 0.5rem; border-radius: 0.25rem; background-color: #17208499; }
+.convert-fill { width: 0; height: 0.5rem; border-radius: 0.25rem; background-color: var(--line-hi); box-shadow: #5257ffcc 0px 0px 0.6rem; }
+.convert-step { font-family: Saira; font-weight: 600; font-size: 1.5rem; color: #6fe6f0; white-space: nowrap; }
+.confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 1rem; margin-top: 2.4rem; }
+.dialog-button {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  padding: 0.95rem 2rem 0.65rem;   /* 0.15rem lower than the middle, for how RmlUi sets Orbitron */
+  border: 0.2rem var(--line);
+  border-radius: 1rem;
+  z-index: 0;
+  decorator: linear-gradient(180deg, #0a1230, #060d1d);
+  box-shadow: #05081a 0px 0px 0px 0.15rem inset;
+  font-family: Orbitron;
+  font-weight: 900;
+  font-size: 1.2rem;
+  letter-spacing: var(--ls-button);   /* 0.08em */
+  white-space: nowrap;
+  color: var(--dim);
+  font-effect: glow(0px var(--fx-0-6) 0px 0px #505fffcc);
+  tab-index: auto;
+  transition: border-color color 0.22s cubic-out;
+}
+.dialog-button:focus {
+  color: var(--hi);
+  border-color: var(--line-hi);
+  box-shadow: #5257ff99 0px 0px 1rem 0.2rem, #05081a 0px 0px 0px 0.15rem inset;
+}
+.dialog-button .fill {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  z-index: -1;
+  border-radius: 0.8rem;
+  decorator: linear-gradient(180deg, #2a3168, #222649);
+  box-shadow: #05081a 0px 0px 0px 0.15rem inset, #5257ff59 0px 0px 0.8rem inset;
+  opacity: 0;
+  transition: opacity 0.22s cubic-out;
+}
+.dialog-button:focus .fill { opacity: 1; }
+
 /* ===== reduced motion =====
    RmlUi can't read the system setting, so the program switches this theme on from
    its own setting. Highlights then switch instantly, the shine
    stops, and pressed tabs don't squeeze. */
 @media (theme: reduced-motion) {
-  .plate, .rim, .episode-title, .episode-sub, .menu-item, .menu-item .fill { transition: none; }
+  .plate, .rim, .episode-title, .episode-sub, .menu-item, .menu-item .fill, .dialog-button, .dialog-button .fill { transition: none; }
   .menu-item:focus .shine { animation: none; opacity: 0; }
   .menu-item.is-pressed { transform: none; }
 }

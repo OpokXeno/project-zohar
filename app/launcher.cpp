@@ -4,6 +4,7 @@
 #include "autosave.h"
 #include "conversion.h"
 #include "debug_wiring.h"
+#include "disc_choice.h"
 #include "problem_report.h"
 #include "audio_options.h"
 #include "display.h"
@@ -151,6 +152,41 @@ struct ModsScreen {
     bool test_yes = false;
 };
 
+/* A disc chosen in the system's dialog, whose callback may run on another thread. */
+struct SetupPick {
+    std::mutex mutex;
+    bool open = false;  /* the dialog is on the screen */
+    bool ready = false; /* it ended: path is its choice, empty when cancelled */
+    std::string path;
+    size_t game = 0; /* the game it was opened for */
+};
+/* Which disc a chosen path is, read on a thread of its own. The results are the main thread's once
+ * running is false. */
+struct SetupCheck {
+    std::thread thread;
+    std::atomic<bool> running{false};
+    bool started = false; /* running, or its results not taken yet */
+    size_t game = 0;
+    std::string path;
+    bool readable = false;
+    int owner = -1; /* the game the disc is of, -1 for none */
+    ZGameDiscIdentity identity = {};
+};
+/* Setting a game up from the main screen: the discs chosen for each game, by its index in
+ * app_games(), and the dialog that asks for them and converts them. */
+struct SetupScreen {
+    std::vector<std::vector<std::string>> chosen; /* the path of each disc, empty for none (disc_choice.h) */
+    std::vector<std::vector<bool>> present;       /* and whether it is there now */
+    bool open = false;                            /* the dialog shows */
+    size_t game = 0;                              /* for this game */
+    std::string message;                          /* what went wrong in the last step, or a warning */
+    bool converting = false;                      /* a conversion started here has not been reported */
+    size_t converting_game = 0;
+    int waiting_before = 0; /* the discs that waited when the last one was started */
+    SetupPick pick;
+    SetupCheck check;
+};
+
 /* The pages of the launcher's window, chosen in the bar at its left. */
 enum Page { PAGE_PLAY = 0, PAGE_SAVES, PAGE_MODS, PAGE_SETTINGS, PAGE_ABOUT, PAGE_COUNT };
 
@@ -196,6 +232,7 @@ struct Launcher {
      * files are missing: the pages show alone, as before. */
     LauncherHome *home = nullptr;
     bool on_home = true;
+    SetupScreen setup;
 };
 
 /* The game's data folder, where its packs are. */
@@ -229,19 +266,20 @@ std::string message_text(const std::string &key, const std::vector<std::string> 
 }
 
 /* Reads again what of each game's data is there: after a conversion, at the start and every few
- * seconds, for packs that were put in place by hand. */
-void read_data_state(Launcher *l, bool now) {
+ * seconds, for packs that were put in place by hand. Returns whether it read them. */
+bool read_data_state(Launcher *l, bool now) {
     const uint64_t t = zp_time_ns();
     if (l->data_stale && !l->conversion.running.load()) {
         l->data_stale = false;
         now = true;
     }
     if (!now && l->data_read_ns != 0 && t - l->data_read_ns < 3000000000ull)
-        return;
+        return false;
     l->data_read_ns = t;
     l->data.clear();
     for (const ZGameModule *game : app_games())
         l->data.push_back(game_data_state(game, game_folder(game)));
+    return true;
 }
 
 /* Converts a disc into the data of its game, or with an empty disc path builds the render pack
@@ -716,6 +754,16 @@ void apply_open_words(Launcher *l) {
     std::string mouse;
     if (open_word(l->args.launcher_open, "mouse", &mouse))
         std::sscanf(mouse.c_str(), "%fx%f", &l->test_mouse_x, &l->test_mouse_y);
+    std::string setup_game;
+    if (open_word(l->args.launcher_open, "setup", &setup_game)) {
+        for (size_t i = 0; i < app_games().size(); i++) {
+            if (setup_game == app_games()[i]->id) {
+                l->setup.open = true;
+                l->setup.game = l->setup.pick.game = i;
+            }
+        }
+        l->setup.pick.ready = l->setup.pick.open = open_word(l->args.launcher_open, "disc", &l->setup.pick.path);
+    }
     open_word(l->args.launcher_open, "import", &l->saves_test_import);
     open_word(l->args.launcher_open, "export", &l->saves_test_export);
     if (!open.empty() || open_word(l->args.launcher_open, "settings", nullptr))
@@ -1839,61 +1887,495 @@ int start_session(Launcher *l, const ZGameModule *game, bool wait) {
     return exit_code;
 }
 
+/* ---- Setting a game up from the main screen ----
+ *
+ * A game without data asks for the player's disc, then offers to convert it, shows the conversion
+ * and what went wrong, and then plays. The dialog of the main screen shows the step the selected
+ * game is at: the step follows from its data, the discs chosen and the conversion, and is worked out
+ * again every frame. */
+
+/* How far a game is. */
+enum SetupStep {
+    SETUP_CONVERTING = 0, /* its data are being made, or its mods prepared */
+    SETUP_READY,
+    SETUP_UNSUPPORTED,   /* the data are of a release the game does not start from */
+    SETUP_GRAPHICS,      /* only the render pack is missing or old */
+    SETUP_NOT_CONVERTED, /* a disc was chosen and not converted */
+    SETUP_NO_DISC        /* no data and no disc: greyed in the list */
+};
+
+enum SetupButton {
+    SETUP_BUTTON_FILE = 1,
+    SETUP_BUTTON_FOLDER,
+    SETUP_BUTTON_CONVERT,
+    SETUP_BUTTON_GRAPHICS,
+    SETUP_BUTTON_PLAY,
+    SETUP_BUTTON_STOP,
+    SETUP_BUTTON_HIDE, /* Close, while a conversion goes on */
+    SETUP_BUTTON_CLOSE
+};
+
+/* The data are there and the game does not start from them. */
+bool setup_refused(const Launcher *l, size_t index) {
+    const GameDataState &state = l->data[index];
+    return state.can_start() && state.unsupported() && !l->args.start_unsupported;
+}
+
+bool setup_disc_converted(const Launcher *l, size_t index, int disc) {
+    return l->data[index].discs[static_cast<size_t>(disc)] && !setup_refused(l, index);
+}
+
+/* The chosen discs that are there and not converted, in their order. */
+std::vector<int> setup_waiting_discs(const Launcher *l, size_t index) {
+    std::vector<int> discs;
+    for (int disc = 0; disc < app_games()[index]->disc_count; disc++)
+        if (l->setup.present[index][static_cast<size_t>(disc)] && !setup_disc_converted(l, index, disc))
+            discs.push_back(disc);
+    return discs;
+}
+
+/* The game whose data are being made now, null for none. A disc asked for on the command line has
+ * no game until it was read. */
+const ZGameModule *setup_converting_game(Launcher *l) {
+    if (!l->conversion.running.load())
+        return nullptr;
+    std::lock_guard<std::mutex> lock(l->conversion.mutex);
+    return l->conversion.game;
+}
+
+SetupStep setup_step(Launcher *l, size_t index) {
+    const GameDataState &state = l->data[index];
+    if (setup_converting_game(l) == app_games()[index])
+        return SETUP_CONVERTING;
+    if (state.can_start() && !setup_refused(l, index))
+        return SETUP_READY;
+    if (!setup_waiting_discs(l, index).empty())
+        return SETUP_NOT_CONVERTED;
+    if (state.can_start())
+        return SETUP_UNSUPPORTED;
+    return state.main && state.any_disc() ? SETUP_GRAPHICS : SETUP_NO_DISC;
+}
+
+/* The discs of a game of several that are not converted: "Disc 2", empty for none. */
+std::string setup_missing_discs(const Launcher *l, size_t index) {
+    std::string missing;
+    for (int disc = 0; disc < app_games()[index]->disc_count; disc++)
+        if (!setup_disc_converted(l, index, disc))
+            missing += (missing.empty() ? "" : ", ") + disc_name(disc);
+    return missing;
+}
+
+/* The part of the conversion's present stage that is done, 0 to 1. */
+float setup_progress(const Conversion &c) {
+    const uint64_t done = c.bytes_done.load(), total = c.bytes_total.load();
+    return total ? std::min(1.0f, static_cast<float>(static_cast<double>(done) / static_cast<double>(total))) : 0.0f;
+}
+
+std::string setup_percent(const Conversion &c) {
+    return std::to_string(static_cast<int>(setup_progress(c) * 100.0f)) + "%";
+}
+
+const char *setup_stage_key(const std::string &stage) {
+    return stage == "verify"   ? "launcher.convert.verifying"
+           : stage == "render" ? "launcher.convert.rendering"
+           : stage == "mods"   ? "launcher.mods.building"
+                               : "launcher.convert.reading";
+}
+
+/* The line of the bar for a game. */
+std::string setup_status(Launcher *l, size_t index) {
+    const ZGameModule *game = app_games()[index];
+    const bool several = game->disc_count > 1;
+    const std::string missing = setup_missing_discs(l, index);
+    switch (setup_step(l, index)) {
+    case SETUP_CONVERTING: {
+        if (l->play_requested)
+            return ui_text("launcher.mods.building");
+        return std::string(ui_text("launcher.home.converting")) + " " + setup_percent(l->conversion);
+    }
+    case SETUP_READY:
+        if (l->session && l->play_game == game)
+            return ui_text("launcher.home.playing");
+        return missing.empty() ? ui_text("launcher.home.ready") : ui_format("launcher.home.ready_missing", {missing});
+    case SETUP_UNSUPPORTED: return ui_text("launcher.home.unsupported");
+    case SETUP_GRAPHICS: return ui_text("launcher.home.not_finished");
+    case SETUP_NOT_CONVERTED:
+        return ui_text(several ? "launcher.home.not_converted_discs" : "launcher.home.not_converted");
+    case SETUP_NO_DISC: break;
+    }
+    return ui_text(several ? "launcher.home.no_discs" : "launcher.home.no_disc");
+}
+
+/* Which of the chosen discs are there now. */
+void setup_look(Launcher *l) {
+    SetupScreen &s = l->setup;
+    for (size_t i = 0; i < s.chosen.size(); i++)
+        for (size_t disc = 0; disc < s.chosen[i].size(); disc++)
+            s.present[i][disc] = disc_choice_present(s.chosen[i][disc]);
+}
+
+void setup_start(Launcher *l) {
+    SetupScreen &s = l->setup;
+    for (const ZGameModule *game : app_games()) {
+        s.chosen.push_back(disc_choices_read(game_folder(game), game->disc_count));
+        s.present.emplace_back(static_cast<size_t>(game->disc_count), false);
+    }
+    setup_look(l);
+}
+
+void setup_open(Launcher *l, size_t index) {
+    SetupScreen &s = l->setup;
+    if (!s.open || s.game != index)
+        s.message.clear();
+    s.open = true;
+    s.game = index;
+}
+
+/* The system's dialog may answer on another thread: it leaves the path for setup_poll. */
+void setup_chosen(void *user, const char *path) {
+    SetupPick *pick = static_cast<SetupPick *>(user);
+    std::lock_guard<std::mutex> lock(pick->mutex);
+    pick->path = path ? path : "";
+    pick->ready = true;
+}
+
+void setup_choose(Launcher *l, bool folder) {
+    SetupPick &pick = l->setup.pick;
+    {
+        std::lock_guard<std::mutex> lock(pick.mutex);
+        if (pick.open)
+            return;
+        pick.open = true;
+        pick.ready = false;
+        pick.game = l->setup.game;
+    }
+    if (folder)
+        zp_open_folder_dialog(l->window, ui_text("launcher.disc_dialog"), setup_chosen, &pick);
+    else
+        zp_open_file_dialog_filtered(l->window, ui_text("launcher.disc_dialog"), ui_text("launcher.setup.filter"),
+                                     "iso;chd;cso;zso", setup_chosen, &pick);
+}
+
+/* Reads on a thread of its own which disc the path is: a drive or a network folder can be slow. */
+void setup_check(Launcher *l, size_t index, const std::string &path) {
+    SetupCheck &check = l->setup.check;
+    if (check.thread.joinable())
+        check.thread.join();
+    check.game = index;
+    check.path = path;
+    check.started = true;
+    check.running.store(true);
+    check.thread = std::thread([&check]() {
+        zp_thread_set_name("disc check");
+        DiscMatch match;
+        match_disc(check.path, game_converters(), match);
+        check.readable = match.disc != nullptr;
+        check.owner = match.game;
+        check.identity = match.identity;
+        check.running.store(false);
+    });
+}
+
+/* The converter's words, at a length the dialog holds. The log has all of them. */
+std::string setup_detail(const Launcher *l, std::string text) {
+    while (!text.empty() && (text.back() == '\n' || text.back() == ' '))
+        text.pop_back();
+    if (text.empty())
+        return text;
+    zlog_write(l->log, ZLOG_WARN, "setup: %s", text.c_str());
+    const size_t kLongest = 240;
+    if (text.size() > kLongest) {
+        size_t end = kLongest;
+        while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80)
+            end--;
+        text = text.substr(0, end) + "\xE2\x80\xA6";
+    }
+    std::replace(text.begin(), text.end(), '\n', ';');
+    return " (" + text + ")";
+}
+
+/* Takes the disc that was read when it is one of the game's, and says why not otherwise. */
+void setup_take_disc(Launcher *l) {
+    SetupScreen &s = l->setup;
+    const SetupCheck &check = s.check;
+    const ZGameModule *game = app_games()[check.game];
+    const ZGameDiscIdentity &identity = check.identity;
+    setup_open(l, check.game);
+    if (!check.readable) {
+        s.message = ui_text("launcher.convert.not_a_disc");
+    } else if (check.owner < 0) {
+        s.message = ui_text("launcher.convert.no_game");
+    } else if (check.owner != static_cast<int>(check.game)) {
+        const ZGameModule *owner = app_games()[static_cast<size_t>(check.owner)];
+        s.message = ui_format("launcher.setup.other_game", {disc_name(identity.disc), owner->label, game->label});
+    } else if (!identity.complete) {
+        s.message =
+            ui_format("launcher.setup.incomplete", {disc_name(identity.disc)}) + setup_detail(l, identity.notes);
+    } else if (!identity.supported && !l->args.start_unsupported) {
+        s.message = ui_format("launcher.setup.unsupported", {identity.release});
+    } else {
+        const size_t disc = static_cast<size_t>(identity.disc);
+        s.chosen[check.game][disc] = check.path;
+        setup_look(l);
+        s.message = identity.variant[0] == '\0' ? ui_text("launcher.convert.untested") : "";
+        if (!disc_choices_write(game_folder(game), s.chosen[check.game]))
+            zlog_write(l->log, ZLOG_WARN, "setup: the chosen disc of %s could not be remembered", game->id);
+        if (setup_disc_converted(l, check.game, identity.disc))
+            s.message = ui_format("launcher.setup.already", {disc_name(identity.disc)});
+    }
+}
+
+/* Converts the chosen discs of the game one after the other. */
+void setup_convert(Launcher *l, size_t index) {
+    SetupScreen &s = l->setup;
+    const std::vector<int> waiting = setup_waiting_discs(l, index);
+    if (l->conversion.running.load() || waiting.empty())
+        return;
+    s.message.clear();
+    s.converting = true;
+    s.converting_game = index;
+    start_conversion(l, app_games()[index], s.chosen[index][static_cast<size_t>(waiting.front())]);
+}
+
+/* What happened since the last frame, on whichever page: a disc was chosen, read or converted. */
+void setup_poll(Launcher *l) {
+    SetupScreen &s = l->setup;
+    std::string path;
+    size_t game = 0;
+    {
+        std::lock_guard<std::mutex> lock(s.pick.mutex);
+        if (s.pick.ready && !s.check.started) {
+            s.pick.ready = s.pick.open = false;
+            path.swap(s.pick.path);
+            game = s.pick.game;
+        }
+    }
+    if (!path.empty())
+        setup_check(l, game, path);
+    if (s.check.started && !s.check.running.load()) {
+        s.check.thread.join();
+        s.check.started = false;
+        read_data_state(l, true);
+        setup_take_disc(l);
+    }
+    if (!s.converting || l->conversion.running.load())
+        return;
+    s.converting = false;
+    bool succeeded = false;
+    std::string message, detail;
+    {
+        std::lock_guard<std::mutex> lock(l->conversion.mutex);
+        succeeded = l->conversion.succeeded;
+        message = message_text(l->conversion.message, l->conversion.message_args);
+        detail = l->conversion.detail;
+    }
+    read_data_state(l, true);
+    setup_look(l);
+    if (!succeeded) {
+        s.message.clear();
+        setup_open(l, s.converting_game);
+        s.message = message + setup_detail(l, detail);
+        return;
+    }
+    /* The next disc, when it was not this one that stays unconverted. */
+    const std::vector<int> waiting = setup_waiting_discs(l, s.converting_game);
+    if (!waiting.empty() && static_cast<int>(waiting.size()) < s.waiting_before) {
+        s.waiting_before = static_cast<int>(waiting.size());
+        setup_convert(l, s.converting_game);
+        return;
+    }
+}
+
+/* The dialog for the step the game is at. */
+HomeDialog setup_dialog(Launcher *l) {
+    SetupScreen &s = l->setup;
+    Conversion &c = l->conversion;
+    const ZGameModule *game = app_games()[s.game];
+    const GameDataState &state = l->data[s.game];
+    const bool several = game->disc_count > 1;
+    HomeDialog d;
+    const auto button = [&d](int id, const char *key) { d.buttons.push_back({id, ui_text(key)}); };
+    const SetupStep step = setup_step(l, s.game);
+    if (step == SETUP_CONVERTING) {
+        std::string stage;
+        int disc = -1;
+        {
+            std::lock_guard<std::mutex> lock(c.mutex);
+            stage = c.stage;
+            disc = c.disc;
+        }
+        d.title = ui_format("launcher.setup.converting", {game->label});
+        d.text = ui_text("launcher.setup.converting_text");
+        d.progress = setup_progress(c);
+        d.step = std::string(ui_text(setup_stage_key(stage))) + "  " + setup_percent(c);
+        if (several && disc >= 0)
+            d.step = disc_name(disc) + "  " + d.step;
+        button(SETUP_BUTTON_HIDE, "launcher.setup.hide");
+        button(SETUP_BUTTON_STOP, "launcher.convert.stop");
+        return d;
+    }
+    d.message = s.message;
+    if (s.check.started) {
+        d.title = ui_text("launcher.setup.checking");
+        d.message.clear();
+        return d;
+    }
+    const std::vector<int> waiting = setup_waiting_discs(l, s.game);
+    const std::string missing = setup_missing_discs(l, s.game);
+    if (several || !waiting.empty()) {
+        for (int disc = 0; disc < game->disc_count; disc++) {
+            const size_t i = static_cast<size_t>(disc);
+            HomeDialogRow row;
+            row.name = several ? disc_name(disc) : ui_text("launcher.disc");
+            const std::string name = disc_choice_name(s.chosen[s.game][i], 44);
+            if (setup_disc_converted(l, s.game, disc)) {
+                row.value = ui_text("launcher.disc_converted");
+                row.good = true;
+            } else if (s.present[s.game][i]) {
+                row.value = name;
+            } else {
+                row.value = s.chosen[s.game][i].empty() ? std::string(ui_text("launcher.setup.not_chosen"))
+                                                        : ui_format("launcher.setup.not_found", {name});
+            }
+            d.rows.push_back(row);
+        }
+    }
+    const bool other_running = c.running.load();
+    switch (step) {
+    case SETUP_READY:
+        d.title = ui_format("launcher.setup.ready", {game->label});
+        if (!missing.empty())
+            d.text = ui_format("launcher.setup.missing_text", {missing});
+        else
+            d.rows.clear();
+        if (!l->session && !other_running)
+            button(SETUP_BUTTON_PLAY, "launcher.play");
+        break;
+    case SETUP_NOT_CONVERTED:
+        d.title = ui_format(several ? "launcher.setup.convert_discs" : "launcher.setup.convert_disc", {game->label});
+        d.text = ui_text("launcher.setup.convert_text");
+        break;
+    case SETUP_GRAPHICS:
+        d.title = ui_format("launcher.setup.graphics", {game->label});
+        d.text = ui_text(state.render ? "launcher.render_pack_old" : "launcher.no_render_pack");
+        d.rows.clear();
+        if (!other_running)
+            button(SETUP_BUTTON_GRAPHICS, "launcher.build_render_pack");
+        break;
+    case SETUP_UNSUPPORTED:
+    case SETUP_NO_DISC:
+    case SETUP_CONVERTING: {
+        d.title = ui_format(several ? "launcher.setup.choose_discs" : "launcher.setup.choose_disc", {game->label});
+        std::string codes;
+        for (int disc = 0; disc < game->disc_count; disc++)
+            codes += std::string(disc ? ", " : "") + game->discs[disc].product_code;
+        d.text = step == SETUP_UNSUPPORTED
+                     ? ui_format("launcher.unsupported_program", {state.identity.program, game->discs[0].product_code})
+                     : ui_format(several ? "launcher.setup.choose_discs_text" : "launcher.setup.choose_disc_text", {codes});
+        /* A disc chosen before that is gone. */
+        const std::string &before = s.chosen[s.game][0];
+        if (!several && step == SETUP_NO_DISC && !before.empty() && d.message.empty())
+            d.message = ui_format("launcher.setup.not_found", {disc_choice_name(before, 44)});
+        break;
+    }
+    }
+    if (!waiting.empty() && !other_running)
+        button(SETUP_BUTTON_CONVERT, waiting.size() > 1 ? "launcher.setup.convert_all" : "launcher.convert");
+    if (other_running && d.message.empty())
+        d.message = ui_text("launcher.setup.other_running");
+    /* A finished game asks for no disc, and one whose graphics are missing has its discs. */
+    if (step != SETUP_GRAPHICS && (step != SETUP_READY || !missing.empty())) {
+        button(SETUP_BUTTON_FILE, waiting.empty() ? "launcher.setup.choose_file" : "launcher.setup.choose_another");
+        button(SETUP_BUTTON_FOLDER, "launcher.setup.choose_folder");
+    }
+    button(SETUP_BUTTON_CLOSE, "launcher.setup.close");
+    return d;
+}
+
+void setup_play(Launcher *l, size_t index) {
+    l->setup.open = false;
+    l->play_requested = true;
+    l->play_game = app_games()[index];
+}
+
+/* Play on the main screen: starts a game that is ready and opens the dialog of one that is not. */
+void setup_press_play(Launcher *l, size_t index) {
+    if (l->play_requested)
+        return;
+    const bool ready = setup_step(l, index) == SETUP_READY;
+    if (ready && setup_missing_discs(l, index).empty()) {
+        if (l->session)
+            return;
+        /* One conversion at a time, and the mods of a game are prepared on its thread. */
+        if (!l->conversion.running.load()) {
+            setup_play(l, index);
+            return;
+        }
+    }
+    setup_open(l, index);
+}
+
+void setup_button(Launcher *l, int id) {
+    SetupScreen &s = l->setup;
+    switch (id) {
+    case SETUP_BUTTON_FILE: setup_choose(l, false); break;
+    case SETUP_BUTTON_FOLDER: setup_choose(l, true); break;
+    case SETUP_BUTTON_CONVERT:
+        s.waiting_before = static_cast<int>(setup_waiting_discs(l, s.game).size());
+        setup_convert(l, s.game);
+        break;
+    case SETUP_BUTTON_GRAPHICS:
+        if (l->conversion.running.load())
+            break;
+        s.message.clear();
+        s.converting = true;
+        s.waiting_before = 0;
+        s.converting_game = s.game;
+        start_conversion(l, app_games()[s.game], std::string());
+        break;
+    case SETUP_BUTTON_PLAY:
+        if (!l->session && !l->play_requested && !l->conversion.running.load())
+            setup_play(l, s.game);
+        break;
+    case SETUP_BUTTON_STOP: l->conversion.cancel.store(true); break;
+    case SETUP_BUTTON_HIDE:
+    case SETUP_BUTTON_CLOSE:
+    case HOME_DIALOG_BACK: s.open = false; break;
+    default: break;
+    }
+}
+
 } // namespace
 
-/* The main screen's frame: its list of episodes from the games' data, and what was chosen on it. */
+/* The main screen's frame: its list of episodes from the games' data, the dialog that sets a game up,
+ * and what was chosen on them. */
 void home_frame(Launcher *l) {
-    Conversion &c = l->conversion;
-    const bool running = c.running.load();
-    const ZGameModule *converting = nullptr;
-    if (running) {
-        std::lock_guard<std::mutex> lock(c.mutex);
-        converting = c.game;
-    }
-    read_data_state(l, false);
+    if (read_data_state(l, false))
+        setup_look(l);
     const std::vector<const ZGameModule *> &games = app_games();
     std::vector<HomeEpisode> episodes;
-    std::vector<std::string> states;
     for (size_t i = 0; i < games.size(); i++) {
-        const ZGameModule *game = games[i];
-        const GameDataState &state = l->data[i];
-        const char *key = nullptr;
-        if (running && converting == game)
-            key = "launcher.home.converting";
-        else if (l->session && l->play_game == game)
-            key = "launcher.home.playing";
-        else if (state.can_start())
-            key =
-                state.unsupported() && !l->args.start_unsupported ? "launcher.home.unsupported" : "launcher.home.ready";
-        else if (state.main && state.any_disc())
-            key = "launcher.home.not_finished";
-        else
-            key = game->disc_count > 1 ? "launcher.home.not_converted_discs" : "launcher.home.not_converted";
-        const std::string subtitle_key = std::string("launcher.home.subtitle.") + game->id;
+        const std::string subtitle_key = std::string("launcher.home.subtitle.") + games[i]->id;
         const std::string subtitle = zstr_known(subtitle_key.c_str()) ? ui_text(subtitle_key.c_str()) : "";
-        episodes.push_back({game->id, game->label, subtitle, true});
-        states.push_back(ui_text(key));
+        episodes.push_back({games[i]->id, games[i]->label, subtitle, true, setup_step(l, i) == SETUP_NO_DISC});
     }
     /* The bar at the bottom shows the state of the selected episode. */
     const int selected = home_selected(l->home);
-    const bool listed = selected >= 0 && selected < static_cast<int>(states.size());
-    home_update(l->home, episodes, listed ? states[static_cast<size_t>(selected)] : std::string());
+    const bool listed = selected >= 0 && selected < static_cast<int>(games.size());
+    const size_t index = listed ? static_cast<size_t>(selected) : 0;
+    home_update(l->home, episodes, listed ? setup_status(l, index) : std::string());
 
+    setup_button(l, home_take_dialog(l->home));
     switch (home_take_action(l->home)) {
-    case HOME_PLAY: {
-        if (selected < 0 || selected >= static_cast<int>(games.size()) || l->session || l->play_requested)
-            break;
-        const GameDataState &state = l->data[static_cast<size_t>(selected)];
-        if (state.can_start() && !(state.unsupported() && !l->args.start_unsupported) && !running) {
-            l->play_requested = true;
-            l->play_game = games[static_cast<size_t>(selected)];
-        } else {
-            /* The Play page has the disc to convert and what the data lack. */
-            l->on_home = false;
-            l->page = PAGE_PLAY;
-        }
+    case HOME_PLAY:
+        if (listed)
+            setup_press_play(l, index);
         break;
-    }
+    case HOME_EPISODE:
+        /* A click on a game that cannot be played yet goes on with setting it up. */
+        if (listed && setup_step(l, index) != SETUP_READY)
+            setup_open(l, index);
+        break;
     case HOME_SETTINGS:
         l->on_home = false;
         l->page = PAGE_SETTINGS;
@@ -1906,6 +2388,13 @@ void home_frame(Launcher *l) {
         break;
     case HOME_QUIT: l->quit = true; break;
     case HOME_NONE: break;
+    }
+    if (l->setup.open && l->on_home) {
+        home_select(l->home, static_cast<int>(l->setup.game));
+        const HomeDialog dialog = setup_dialog(l);
+        home_set_dialog(l->home, &dialog);
+    } else {
+        home_set_dialog(l->home, nullptr);
     }
 }
 
@@ -1972,6 +2461,7 @@ int app_run_launcher(const AppArgs &args) {
     ui_strings_register();
     apply_style();
     settings_open(l.settings, l.log);
+    setup_start(&l);
     apply_open_words(&l);
     /* The interface language and the overlay's font, followed from now on. */
     ui_start(l.settings.ui, l.overlay, l.log);
@@ -1999,7 +2489,7 @@ int app_run_launcher(const AppArgs &args) {
         /* The main screen moves by itself (its highlight's shine), so it is drawn all the time. */
         const bool home_shown = l.home && l.on_home;
         bool busy = l.automatic || l.conversion.running.load() || l.play_requested ||
-                    l.mods.stage == MODS_STAGE_COPYING || home_shown;
+                    l.mods.stage == MODS_STAGE_COPYING || l.setup.check.started || home_shown;
         if (!busy && settle == 0)
             zp_wait_event(kIdleRedrawNs);
         if (last_draw_ns)
@@ -2030,6 +2520,7 @@ int app_run_launcher(const AppArgs &args) {
             zdbg_overlay_event(l.overlay, &event);
             zi_handle_event(&event);
         }
+        setup_poll(&l);
         /* Nothing is drawn while the window cannot be seen: it is minimised, or wholly covered. */
         if (!args.hidden && !zp_window_shown(l.window)) {
             settle = 0;
@@ -2086,6 +2577,8 @@ int app_run_launcher(const AppArgs &args) {
     l.conversion.cancel.store(true);
     if (l.conversion.thread.joinable())
         l.conversion.thread.join();
+    if (l.setup.check.thread.joinable())
+        l.setup.check.thread.join();
     /* A game still playing goes on without the launcher. */
     if (l.session)
         zp_process_free(l.session);
