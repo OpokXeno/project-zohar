@@ -302,6 +302,10 @@ void zr_context_picture_rect(ZrContext *c, int *x, int *y, int *width, int *heig
  * zr_context_finish, with no frame submitted meanwhile), so that a present never sees a
  * texture of an overlay change half done. */
 void zr_context_set_overlay(ZrContext *c, const ZrGpuUiList *list);
+/* The player's menus (zui.h) drawn over the next presented frames, under the overlay, or null for
+ * none. Copied, and waits for the submitted frames, as zr_context_set_overlay does; their textures
+ * follow the same rule. */
+void zr_context_set_interface(ZrContext *c, const ZrGpuStyledList *list);
 /* Shows the picture on screen again with the overlay set last, while the game submits no frame
  * (a paused game whose overlay still changes). Waits for the submitted frames first. Nothing
  * happens before the first picture or in a context without a window. */

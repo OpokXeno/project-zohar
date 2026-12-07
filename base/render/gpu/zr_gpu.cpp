@@ -1,5 +1,6 @@
 /* The GPU device layer on wgpu-native. The only file that includes the graphics library's header. */
 #include "zohar/zr_gpu.h"
+#include "zr_gpu_styled.h"
 
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_problems.h"
@@ -298,6 +299,7 @@ struct ZrGpuDevice {
     WGPUQueue queue = nullptr;
     WGPUTextureFormat surface_format = WGPUTextureFormat_Undefined;
     int surface_width = 0, surface_height = 0;
+    ZrGpuStyled *styled = nullptr; /* draws the player's menus, made at their first present */
     int vsync = ZR_VSYNC_ON;
     int present_mode = -1; /* ZR_GPU_PRESENT_ in use */
     bool surface_configured = false;
@@ -2872,6 +2874,8 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
         return;
     if (d->device) {
         d->commands.clear();
+        zr_gpu_styled_destroy(d->styled);
+        d->styled = nullptr;
         for (auto &entry : d->pipelines)
             delete entry.second;
         for (auto &entry : d->handles)
@@ -3277,6 +3281,14 @@ ZrGpuTexture *zr_gpu_texture_try_create(ZrGpuDevice *d, int width, int height, i
         return nullptr;
     }
     return t;
+}
+
+WGPUTexture zr_gpu_texture_object(ZrGpuTexture *t) {
+    return t ? t->texture : nullptr;
+}
+
+WGPUTextureView zr_gpu_texture_view(ZrGpuTexture *t) {
+    return t ? t->view : nullptr;
 }
 
 void zr_gpu_texture_size(const ZrGpuTexture *t, int *width, int *height) {
@@ -4568,6 +4580,19 @@ void record_present(ZrGpuDevice *d, WGPUCommandEncoder encoder, WGPUTextureView 
         wgpuRenderPassEncoderSetViewport(pass, static_cast<float>(x), static_cast<float>(y), static_cast<float>(w),
                                          static_cast<float>(h), 0.0f, 1.0f);
         wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+    }
+    /* The player's menus go over the picture in passes of their own, and the overlay over them in a
+     * pass that keeps what is drawn. */
+    const ZrGpuStyledList *styled = desc ? desc->styled : nullptr;
+    if (styled && styled->op_count > 0) {
+        wgpuRenderPassEncoderEnd(pass);
+        wgpuRenderPassEncoderRelease(pass);
+        if (!d->styled)
+            d->styled = zr_gpu_styled_create(d->device, d->queue);
+        zr_gpu_styled_record(d->styled, encoder, view, d->surface_format, d->surface_width, d->surface_height, styled);
+        color.loadOp = WGPULoadOp_Load;
+        rp.timestampWrites = nullptr;
+        pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
     }
     if (ui && ui->command_count > 0) {
         wgpuRenderPassEncoderSetViewport(pass, 0, 0, static_cast<float>(d->surface_width),

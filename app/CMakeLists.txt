@@ -14,9 +14,9 @@ if(NOT TARGET zohar_x1_main)
     return()
 endif()
 add_executable(zohar main.cpp session.cpp perf_stats.cpp debug_wiring.cpp detector_wiring.cpp float_trap.cpp problem_report.cpp launcher.cpp display.cpp audio_options.cpp input_options.cpp
-    program_controls.cpp input_screen.cpp mods.cpp speed_control.cpp texture_dump.cpp
+    program_controls.cpp input_screen.cpp launcher_home.cpp mods.cpp speed_control.cpp texture_dump.cpp
     settings_view.cpp ui_strings.cpp ui_widgets.cpp autosave.cpp heap_trim.cpp)
-target_link_libraries(zohar PRIVATE zohar_app_convert zohar_x1_saves zohar_lang zohar_base zohar_imgui zohar_stb zohar_xxhash zohar_warnings)
+target_link_libraries(zohar PRIVATE zohar_app_convert zohar_x1_saves zohar_lang zohar_base zohar_imgui zohar_rmlui zohar_stb zohar_xxhash zohar_warnings)
 
 # The About section of the launcher shows the program's version and, for each third-party
 # component, the version it is pinned at and the license and notice texts the release carries for
@@ -81,4 +81,8 @@ endif()
 # The interface language files go beside the program, in the folder where it looks for them.
 add_custom_command(TARGET zohar POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/lang $<TARGET_FILE_DIR:zohar>/lang
+    VERBATIM)
+# The launcher's main screen (launcher_home.cpp): its document, style sheet and fonts.
+add_custom_command(TARGET zohar POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/ui $<TARGET_FILE_DIR:zohar>/ui
     VERBATIM)

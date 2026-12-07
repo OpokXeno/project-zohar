@@ -429,10 +429,94 @@ typedef struct ZrGpuUiList {
     uint32_t command_count;
 } ZrGpuUiList;
 
+/* The player's menus (zui.h): what RmlUi draws, recorded as a list of operations and drawn over
+ * the presented picture, under the debug overlay. Positions are window pixels, 0 at the top left.
+ * Colors are premultiplied. The operations follow RmlUi's render interface: draws into layers,
+ * clip masks in a stencil buffer, layers composited with filters (docs/base/render-device.md). */
+typedef struct ZrGpuStyledVertex {
+    float x, y;
+    uint32_t color; /* r, g, b, a bytes in memory order, premultiplied */
+    float u, v;
+} ZrGpuStyledVertex;
+enum {
+    ZR_STYLED_DRAW = 0,         /* the op's triangles, with its texture or gradient */
+    ZR_STYLED_CLIP_SET,         /* the clip mask becomes the op's triangles (in the scissor area) */
+    ZR_STYLED_CLIP_SET_INVERSE, /* the clip mask becomes everything but the op's triangles */
+    ZR_STYLED_CLIP_INTERSECT,   /* the clip mask keeps only what the op's triangles also cover */
+    ZR_STYLED_PUSH_LAYER,       /* a new layer, cleared, takes the draws */
+    ZR_STYLED_COMPOSITE,        /* layer_source through the op's filters onto layer_dest */
+    ZR_STYLED_POP_LAYER,        /* the layer under the top takes the draws again */
+    ZR_STYLED_SAVE_TEXTURE,     /* the scissor area of the top layer is copied into the op's texture */
+    ZR_STYLED_SAVE_MASK         /* the top layer becomes the mask of the next ZR_STYLED_FILTER_MASK */
+};
+enum {
+    ZR_STYLED_FILTER_OPACITY = 0, /* value: 0 to 1 */
+    ZR_STYLED_FILTER_BLUR,        /* sigma in pixels */
+    ZR_STYLED_FILTER_DROP_SHADOW, /* sigma, offset, color */
+    ZR_STYLED_FILTER_COLOR,       /* matrix: a 4 x 4 color matrix, column by column */
+    ZR_STYLED_FILTER_MASK         /* the mask saved last */
+};
+typedef struct ZrGpuStyledFilter {
+    int kind; /* ZR_STYLED_FILTER_ */
+    float value, sigma;
+    float offset[2];
+    float color[4]; /* premultiplied */
+    float matrix[16];
+} ZrGpuStyledFilter;
+enum {
+    ZR_STYLED_GRADIENT_LINEAR = 0,
+    ZR_STYLED_GRADIENT_RADIAL,
+    ZR_STYLED_GRADIENT_CONIC,
+    ZR_STYLED_GRADIENT_REPEATING_LINEAR,
+    ZR_STYLED_GRADIENT_REPEATING_RADIAL,
+    ZR_STYLED_GRADIENT_REPEATING_CONIC
+};
+#define ZR_STYLED_GRADIENT_STOPS 16
+typedef struct ZrGpuStyledGradient {
+    int function; /* ZR_STYLED_GRADIENT_ */
+    int stop_count;
+    /* Linear: the start point and the vector to the end. Radial: the center and the inverse of the
+     * radii. Conic: the center and the unit vector of the start angle. In texture coordinates. */
+    float p[2], v[2];
+    float stop_positions[ZR_STYLED_GRADIENT_STOPS];
+    float stop_colors[ZR_STYLED_GRADIENT_STOPS][4]; /* premultiplied */
+} ZrGpuStyledGradient;
+typedef struct ZrGpuStyledOp {
+    uint8_t kind;    /* ZR_STYLED_ */
+    uint8_t clip;    /* draws and composites: only where the clip mask is set */
+    uint8_t replace; /* composite: replace the destination instead of blending over it */
+    uint8_t scissor; /* the scissor rectangle applies */
+    int scissor_x, scissor_y, scissor_w, scissor_h;
+    /* Triangles of draws and clip operations. */
+    uint32_t first_index, index_count;
+    int32_t base_vertex;
+    float translate[2];
+    uint32_t transform;    /* 0: none, else 1 + the index of a matrix of the list's transforms */
+    ZrGpuTexture *texture; /* draws: null for untextured. Saves: the texture written */
+    uint32_t gradient;     /* draws: 0 for none, else 1 + the index of a gradient of the list */
+    uint32_t layer_source, layer_dest;
+    uint32_t first_filter, filter_count;
+} ZrGpuStyledOp;
+typedef struct ZrGpuStyledList {
+    const ZrGpuStyledVertex *vertices;
+    uint32_t vertex_count;
+    const uint32_t *indices;
+    uint32_t index_count;
+    const ZrGpuStyledOp *ops;
+    uint32_t op_count;
+    const float *transforms; /* 16 floats each, column by column */
+    uint32_t transform_count;
+    const ZrGpuStyledFilter *filters;
+    uint32_t filter_count;
+    const ZrGpuStyledGradient *gradients;
+    uint32_t gradient_count;
+} ZrGpuStyledList;
+
 typedef struct ZrGpuPresentDesc {
     int filter;                         /* ZR_PRESENT_ */
     int dest_x, dest_y, dest_w, dest_h; /* rectangle of the window in pixels, 0 size = whole window */
     const ZrGpuUiList *ui;              /* may be null */
+    const ZrGpuStyledList *styled;      /* the player's menus, under ui; may be null */
     /* The picture is mixed with a copy of itself moved up by blend_lines rows of the game
      * target (a fraction for a target larger than the game's drawing space, sampled with the
      * present filter), the copy with the share blend_copy (0 to 1). Below the copy's last row it

@@ -9,6 +9,7 @@
 #include "display.h"
 #include "input_options.h"
 #include "input_screen.h"
+#include "launcher_home.h"
 #include "mods.h"
 #include "perf_stats.h"
 #include "settings_view.h"
@@ -191,6 +192,10 @@ struct Launcher {
      * launcher starts it on its first frame and quits when it ends, with its outcome as the
      * exit status. */
     bool automatic = false, automatic_started = false;
+    /* The main screen, drawn with RmlUi, and whether it shows rather than the pages. Null when its
+     * files are missing: the pages show alone, as before. */
+    LauncherHome *home = nullptr;
+    bool on_home = true;
 };
 
 /* The game's data folder, where its packs are. */
@@ -721,6 +726,10 @@ void apply_open_words(Launcher *l) {
         l->page = PAGE_SAVES;
     else if (open_word(l->args.launcher_open, "about", nullptr))
         l->page = PAGE_ABOUT;
+    else if (!open_word(l->args.launcher_open, "play", nullptr))
+        return;
+    /* A page named opens that page rather than the main screen. */
+    l->on_home = false;
 }
 
 void start_conversion(Launcher *l, const ZGameModule *game, std::string disc) {
@@ -1590,6 +1599,11 @@ void draw_mods(Launcher *l) {
 }
 
 /* An entry of the page bar: the whole row is its hit area. Returns whether it was chosen. */
+void go_home(Launcher *l) {
+    l->on_home = true;
+    home_reset_focus(l->home);
+}
+
 bool bar_entry(const std::string &label, const char *id, bool selected, float height, float indent) {
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + indent);
     return ImGui::Selectable((label + "###" + id).c_str(), selected, 0, ImVec2(0.0f, height));
@@ -1623,9 +1637,9 @@ void draw(void *user) {
     /* The entries are as tall as the window lets them be, so that Quit stays in sight in a low window. */
     const int sub_entries = l->page == PAGE_SETTINGS ? static_cast<int>(groups.size()) : 0;
     const float header = ImGui::GetFontSize() * 6.0f;
-    const float room =
-        (ImGui::GetContentRegionAvail().y - header - 2.0f * static_cast<float>(PAGE_COUNT + 1 + sub_entries)) /
-        (static_cast<float>(PAGE_COUNT + 1) + 0.8f * static_cast<float>(sub_entries));
+    const int entries = PAGE_COUNT + 1 + (l->home ? 1 : 0);
+    const float room = (ImGui::GetContentRegionAvail().y - header - 2.0f * static_cast<float>(entries + sub_entries)) /
+                       (static_cast<float>(entries) + 0.8f * static_cast<float>(sub_entries));
     const float kEntryHeight =
         std::clamp(room, ImGui::GetFontSize() + 6.0f, std::max(30.0f, ImGui::GetFontSize() + 14.0f));
     const float kSubEntryHeight =
@@ -1639,6 +1653,15 @@ void draw(void *user) {
     ImGui::Dummy(ImVec2(0.0f, kUiSpace));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(style.ItemSpacing.x, 2.0f));
+    /* Back to the main screen: its entry, Escape or the right face button, unless a text is typed or
+     * a dialog is open. */
+    if (l->home) {
+        const bool back =
+            !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) &&
+            (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false));
+        if (bar_entry(std::string("  ") + ui_text("launcher.home"), "home", false, kEntryHeight, 0.0f) || back)
+            go_home(l);
+    }
     for (int page = 0; page < PAGE_COUNT; page++) {
         const std::string id = "page" + std::to_string(page);
         /* Settings stays marked by its open categories rather than by a bar of its own. */
@@ -1818,6 +1841,68 @@ int start_session(Launcher *l, const ZGameModule *game, bool wait) {
 
 } // namespace
 
+/* The main screen's frame: its list of episodes from the games' data, and what was chosen on it. */
+void home_frame(Launcher *l) {
+    Conversion &c = l->conversion;
+    const bool running = c.running.load();
+    const ZGameModule *converting = nullptr;
+    if (running) {
+        std::lock_guard<std::mutex> lock(c.mutex);
+        converting = c.game;
+    }
+    read_data_state(l, false);
+    const std::vector<const ZGameModule *> &games = app_games();
+    std::vector<HomeEpisode> episodes;
+    for (size_t i = 0; i < games.size(); i++) {
+        const ZGameModule *game = games[i];
+        const GameDataState &state = l->data[i];
+        const char *key = nullptr;
+        if (running && converting == game)
+            key = "launcher.home.converting";
+        else if (l->session && l->play_game == game)
+            key = "launcher.home.playing";
+        else if (state.can_start())
+            key =
+                state.unsupported() && !l->args.start_unsupported ? "launcher.home.unsupported" : "launcher.home.ready";
+        else if (state.main && state.any_disc())
+            key = "launcher.home.not_finished";
+        else
+            key = game->disc_count > 1 ? "launcher.home.not_converted_discs" : "launcher.home.not_converted";
+        episodes.push_back({game->id, game->label, ui_text(key), true});
+    }
+    home_update(l->home, episodes, std::string());
+
+    const int selected = home_selected(l->home);
+    switch (home_take_action(l->home)) {
+    case HOME_PLAY: {
+        if (selected < 0 || selected >= static_cast<int>(games.size()) || l->session || l->play_requested)
+            break;
+        const GameDataState &state = l->data[static_cast<size_t>(selected)];
+        if (state.can_start() && !(state.unsupported() && !l->args.start_unsupported) && !running) {
+            l->play_requested = true;
+            l->play_game = games[static_cast<size_t>(selected)];
+        } else {
+            /* The Play page has the disc to convert and what the data lack. */
+            l->on_home = false;
+            l->page = PAGE_PLAY;
+        }
+        break;
+    }
+    case HOME_SETTINGS:
+        l->on_home = false;
+        l->page = PAGE_SETTINGS;
+        break;
+    case HOME_MODS:
+        l->on_home = false;
+        l->page = PAGE_MODS;
+        if (selected >= 0)
+            l->mods.select = selected;
+        break;
+    case HOME_QUIT: l->quit = true; break;
+    case HOME_NONE: break;
+    }
+}
+
 int app_run_launcher(const AppArgs &args) {
     Launcher l;
     l.args = args;
@@ -1884,6 +1969,8 @@ int app_run_launcher(const AppArgs &args) {
     apply_open_words(&l);
     /* The interface language and the overlay's font, followed from now on. */
     ui_start(l.settings.ui, l.overlay, l.log);
+    if (!l.automatic)
+        l.home = home_create(zr_context_gpu(l.render), w, h, l.log);
 
     int automatic_status = Z_EXIT_QUIT;
     /* The launcher draws when something can have changed: for the first second, after an event
@@ -1903,8 +1990,10 @@ int app_run_launcher(const AppArgs &args) {
             l.session = nullptr;
             settle = std::max(settle, kSettleFrames);
         }
+        /* The main screen moves by itself (its highlight's shine), so it is drawn all the time. */
+        const bool home_shown = l.home && l.on_home;
         bool busy = l.automatic || l.conversion.running.load() || l.play_requested ||
-                    l.mods.stage == MODS_STAGE_COPYING;
+                    l.mods.stage == MODS_STAGE_COPYING || home_shown;
         if (!busy && settle == 0)
             zp_wait_event(kIdleRedrawNs);
         if (last_draw_ns)
@@ -1917,14 +2006,23 @@ int app_run_launcher(const AppArgs &args) {
             settle = std::max(settle, kSettleFrames);
             /* A capture of a new binding takes the presses; everything else reaches both the
              * overlay and the input module, which follows the devices for the screen. */
+            if (event.type == ZP_EVENT_QUIT)
+                l.quit = true;
+            if (event.type == ZP_EVENT_RESIZED) {
+                zr_context_resize(l.render, event.a, event.b);
+                if (l.home)
+                    home_resize(l.home, event.a, event.b);
+            }
+            /* The main screen takes the menu's keys, buttons and the pointer. */
+            if (l.home && l.on_home) {
+                home_event(l.home, &event);
+                zi_handle_event(&event);
+                continue;
+            }
             if (settings_view_route_event(&l.settings.view, &event))
                 continue;
             zdbg_overlay_event(l.overlay, &event);
             zi_handle_event(&event);
-            if (event.type == ZP_EVENT_QUIT)
-                l.quit = true;
-            if (event.type == ZP_EVENT_RESIZED)
-                zr_context_resize(l.render, event.a, event.b);
         }
         /* Nothing is drawn while the window cannot be seen: it is minimised, or wholly covered. */
         if (!args.hidden && !zp_window_shown(l.window)) {
@@ -1933,7 +2031,14 @@ int app_run_launcher(const AppArgs &args) {
             continue;
         }
         watch_memory(&l);
-        zr_context_set_overlay(l.render, zdbg_overlay_build(l.overlay));
+        if (l.home && l.on_home) {
+            home_frame(&l);
+            zr_context_set_overlay(l.render, nullptr);
+            zr_context_set_interface(l.render, home_build(l.home));
+        } else {
+            zr_context_set_interface(l.render, nullptr);
+            zr_context_set_overlay(l.render, zdbg_overlay_build(l.overlay));
+        }
         ZrFrame *frame = zr_frame_begin(l.render);
         zr_clear(frame, 1, 1, 0x00181410u);
         zr_frame_submit(frame); /* waits for the display, so the loop does not spin */
@@ -1980,6 +2085,7 @@ int app_run_launcher(const AppArgs &args) {
         zp_process_free(l.session);
     settings_autosave_flush(l.settings.autosave);
     input_stop(l.settings.input_runtime);
+    home_destroy(l.home);
     zdbg_overlay_destroy(l.overlay);
     zr_context_destroy(l.render);
     zp_window_destroy(l.window);

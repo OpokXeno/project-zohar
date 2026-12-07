@@ -23,7 +23,8 @@ with fewer than three letters are not looked for, they match words of the code b
 The archive check unpacks a release archive (.zip, .tar.gz or an unpacked folder) into a
 temporary folder and runs every check of the release checklist that a program can run, each
 with its own result line: the files are only those a release holds (programs, their shared
-libraries, project data packs, language files, license texts and the player's README), no
+libraries, project data packs, language files, the launcher's interface documents and fonts,
+license texts and the player's README), no
 file is disc data or converted from a disc (known first bytes, packs other than the project
 data pack, pictures, sounds, movies, saves and recordings), no development kit name, no
 title, publisher or character name and no emulator name in any file or file name (the
@@ -233,8 +234,9 @@ def table_strings(folders):
 # with exactly these bytes is not a trace of the game in the program. Selection and Result come
 # from the debug panels, Cancel from SDL's key names and Location from the symbol names of the
 # graphics library, when SDL and the graphics library are linked in statically.
-# (Select is the name of a key in SDL's table of key names.)
-LIBRARY_WORDS = {b"Selection", b"Result", b"Cancel", b"Location", b"Vibration", b"Select"}
+# (Select is the name of a key in SDL's table of key names. Characters is a keyword of FreeType's
+# reader of font metrics files, src/psaux/afmparse.c.)
+LIBRARY_WORDS = {b"Selection", b"Result", b"Cancel", b"Location", b"Vibration", b"Select", b"Characters"}
 
 
 # Whole strings that linked third-party libraries hold and that name the hardware and formats
@@ -349,6 +351,8 @@ ALLOWED_FILES = [
     (re.compile(r"(zohar|zconv|zmod)(\.exe)?"), "program"),
     (re.compile(r"[a-z0-9]+\.project\.zpk"), "project data pack"),
     (re.compile(r"lang/[A-Za-z0-9_-]+\.toml"), "language file"),
+    (re.compile(r"ui/[A-Za-z0-9_-]+\.(rml|rcss)"), "interface document"),
+    (re.compile(r"ui/fonts/[A-Za-z0-9_-]+\.ttf"), "font"),
     (re.compile(r"lib/[A-Za-z0-9_.+-]+\.(so(\.[0-9]+)*|dylib)"), "shared library"),
     (re.compile(r"[A-Za-z0-9_.+-]+\.dll"), "shared library"),
     (re.compile(r"(LICENSE|README)\.txt"), "text"),
@@ -685,7 +689,8 @@ def scan_archive(path, repo=None, text_folders=(), forbid=(), listing=False, exp
                         f"{rel}: contains the name '{name}'")
                 # Whole strings only (text files, and the zero-ended strings and symbol names of
                 # programs): runs of printable bytes inside machine code match by chance.
-                pieces = [data] if kinds[rel] in ("text", "language file", "license text", "license index") \
+                pieces = [data] if kinds[rel] in ("text", "language file", "interface document", "license text",
+                                                  "license index") \
                     else data.split(b"\0")
                 for run in pieces:
                     if len(run) < 4 or not re.fullmatch(rb"[\x20-\x7e\t\r\n]+", run):

@@ -1,0 +1,309 @@
+/*
+  The launcher's main screen, in the Episode II look of the design demo.
+
+  Size: 1rem = 1% of the window width at 16:9. RmlUi has no min(), so app/launcher_home.cpp works
+  it out on every resize and sets the body's font-size; rem is the body's font-size.
+
+  Fonts, loaded by app/launcher_home.cpp from ui/fonts (licenses/fonts): Orbitron 700/900,
+  Questrial 400 (also the fallback for symbols such as the arrows), Saira 500/600/700.
+*/
+
+body {
+  /* colours, as in the demo */
+  --line: #1c2690;
+  --line-hi: #5257ff;
+  --dim: #6274f5;
+  --mid: #6b80d8;
+  --hi: #ffffff;
+  /* font effect sizes in whole pixels; the program replaces these on every resize */
+  --fx-0-15: 2px; --fx-0-2: 3px; --fx-0-3: 4px; --fx-0-6: 8px; --fx-0-9: 12px; --fx-1-9: 24px;
+
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  font-family: Questrial;
+  font-weight: normal;
+  color: var(--mid);
+  /* the demo's --backdrop: navy, darkening toward the edges */
+  background-color: #090e24;
+  decorator: radial-gradient(closest-side, #00000000 35%, #010208b3 130%);
+}
+
+/* A layer for a backdrop picture behind everything. The demo's curves are a picture, and the
+   release holds no pictures yet, so it is empty for now. */
+#backdrop {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+}
+
+/* ===== episode art =====
+   The selected episode's art fills the right of the screen and fades into the dark on the
+   left and at the bottom. The demo faded the picture itself with mask-image. Here a dark
+   overlay in the backdrop's navy does the fading (and the 0.8 brightness), which looks the
+   same on this background and needs nothing special from the renderer.
+   The art is never shipped: the program looks for the player's own art/<game id>.png beside it. */
+#art {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  opacity: 0;
+  transition: opacity 0.4s cubic-out;
+}
+#art-fade {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  background-color: #00000033;
+  decorator:
+    linear-gradient(90deg, #090e24 16%, #090e2400 50%),
+    linear-gradient(0deg, #090e24 4rem, #090e2400 30%);
+}
+body.has-art #art { opacity: 1; }
+#backdrop { transition: opacity 0.4s cubic-out; }
+body.has-art #backdrop { opacity: 0; }   /* the curves step aside while art is showing */
+
+/* ===== launcher ===== */
+.launcher {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;   /* the list is as wide as its longest entry */
+  padding: 0 6rem 11rem;
+  font-size: 1.55rem;
+  line-height: 1.35;
+}
+
+/* episode list */
+.episodes {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;      /* every plate fills the list's width */
+  gap: 1.6rem;
+}
+
+.episode {
+  position: relative;
+  display: block;
+  padding: 0.6rem 4rem 0.6rem 2rem;
+  margin-left: -2rem;
+  z-index: 0;
+}
+
+/* The demo drew the violet plate and its rim with ::before and ::after, cut to a slant
+   with clip-path. RmlUi has neither, so they are two real elements (.rim, .plate),
+   slanted with transform: skewX. Their right ends fade out, so the slant there never shows. */
+.plate, .rim {
+  position: absolute;
+  top: -0.25rem;
+  bottom: 0;
+  left: 0.7rem;    /* the slant leans the top 1.4rem to the right; this keeps the bottom where the demo has it */
+  right: 0;
+  transform: skewX(-12deg);
+  transform-origin: 0 100%;
+  opacity: 0;
+  transition: opacity 0.22s cubic-out;
+}
+.plate {
+  z-index: -1;
+  decorator: linear-gradient(90deg, #4a1cb0 0%, #3c0b8e 18%, #36107a 55%, #2a1868 80%, #241d6800 100%);
+}
+/* the rim: the same shape, a little bigger on the left and top, in brighter purple */
+.rim {
+  z-index: -2;
+  top: -0.5rem;
+  left: 0.25rem;
+  decorator: linear-gradient(90deg, #6a22e0 0%, #5a14c9 50%, #5a14c9b3 70%, #5a14c900 92%);   /* fades out before the right end, so its slant never shows there */
+}
+.episode.is-selected .plate,
+.episode.is-selected .rim { opacity: 1; }
+
+.episode-title {
+  display: block;
+  font-family: Orbitron;
+  font-weight: 900;
+  font-size: 3rem;
+  line-height: 1.1;
+  letter-spacing: 0.06em;
+  color: var(--dim);
+  transition: color 0.22s cubic-out;
+}
+.episode-sub {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 1.35rem;
+  color: var(--dim);
+  transition: color 0.22s cubic-out;
+}
+/* text-shadow becomes font-effect: glow(outline blur x y colour).
+   Font effects only take whole pixels, not rem, so the program works out the sizes on each
+   resize and sets them as variables: --fx-0-6 means 0.6rem in pixels. */
+.episode.is-selected .episode-title {
+  color: var(--hi);
+  font-effect: glow(0px var(--fx-0-2) 0px 0px #ffffffd9), glow(0px var(--fx-0-9) 0px 0px #788cffd9), glow(0px var(--fx-1-9) 0px 0px #5a6effa6);
+}
+.episode.is-selected .episode-sub {
+  color: var(--hi);
+  font-effect: glow(0px var(--fx-0-3) 0px var(--fx-0-15) #050814);
+}
+.episode.disabled { opacity: 0.4; }
+
+/* ===== menu: the outlined, rounded tabs ===== */
+.menu {
+  position: absolute;
+  left: 6rem;
+  bottom: 5.3rem;
+  display: flex;
+  gap: 0.8rem;
+}
+
+.menu-item {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  min-width: 12.5rem;
+  padding: 1.1rem 2.4rem;
+  border: 0.2rem var(--line);
+  border-radius: 1rem;
+  z-index: 0;   /* keeps the fill and shine inside the tab, above its background (the demo's isolation: isolate) */
+  decorator: linear-gradient(180deg, #0a1230, #060d1d);
+  box-shadow: #05081a 0px 0px 0px 0.15rem inset;
+  font-family: Orbitron;
+  font-weight: 900;
+  font-size: 1.6rem;
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: var(--dim);
+  font-effect: glow(0px var(--fx-0-6) 0px 0px #505fffcc);
+  tab-index: auto;
+  nav: horizontal;
+  transition: border-color color 0.22s cubic-out;   /* RmlUi can't animate box-shadow, so the glow switches at once */
+}
+.menu-item:focus {
+  color: var(--hi);
+  border-color: var(--line-hi);
+  box-shadow: #5257ffcc 0px 0px 1.4rem 0.35rem, #05081a 0px 0px 0px 0.15rem inset;   /* RmlUi's blur is softer than the browser's, so the glow is spread a little */
+}
+
+/* the brighter fill cross-fades in place (the demo's ::before) */
+.menu-item .fill {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  z-index: -1;
+  border-radius: 0.8rem;
+  decorator: linear-gradient(180deg, #2a3168, #222649);
+  box-shadow: #05081a 0px 0px 0px 0.15rem inset, #5257ff59 0px 0px 0.8rem inset;
+  overflow: hidden;   /* clips the shine to the tab (on the tab itself it would also cut off the outer glow) */
+  opacity: 0;
+  transition: opacity 0.22s cubic-out;
+}
+.menu-item:focus .fill { opacity: 1; }
+
+/* the shine that sweeps across the focused tab (the demo's ::after) */
+.menu-item .shine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -40%;
+  width: 30%;
+  decorator: linear-gradient(100deg, #b4c8ff00, #b4c8ff33, #b4c8ff00);
+  opacity: 0;
+}
+.menu-item:focus .shine {
+  opacity: 1;
+  animation: 3.2s quadratic-in-out infinite shine;
+}
+@keyframes shine {
+  0%   { left: -40%; }
+  55%  { left: -40%; }
+  100% { left: 120%; }
+}
+
+/* pressed: a short dip in brightness, and the tab squeezes slightly */
+.menu-item.is-pressed { transform: scale(0.96); filter: brightness(0.75); }
+
+/* ===== brand mark ===== */
+.brand {
+  position: absolute;
+  right: 4rem;
+  bottom: 6rem;
+  display: flex;
+  align-items: center;
+  gap: 1.4rem;
+}
+.brand-logo {
+  width: 3.4rem;
+  height: 3.4rem;
+  border: 1px var(--mid);   /* placeholder marker only (RmlUi has no dashed borders) */
+  font-size: 1.1rem;
+  line-height: 3.4rem;
+  text-align: center;
+  color: var(--mid);
+}
+.brand-name {
+  font-family: Orbitron;
+  font-weight: 700;
+  font-size: 1.4rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #d8e2ff;
+  font-effect: glow(0px var(--fx-0-6) 0px 0px #505fffcc);
+}
+/* Orbitron has no italic. The browser slanted it artificially; skewX does the same here. */
+.brand-name { transform: skewX(-10deg); }
+.brand-version { font-family: Saira; font-weight: 600; font-size: 1.3rem; color: var(--mid); }
+
+/* ===== bottom bar: the help band with a faint square grid ===== */
+.bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4rem;
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  padding: 0 5rem;
+  border-top: 0.2rem #4050a8;
+  border-bottom: 0.2rem #4050a8;
+  background-color: #282f4799;
+  /* color-mix() isn't available, so the grid colour is written out: #2a38b8 at 50% */
+  decorator:
+    repeating-linear-gradient(90deg, #00000000 0rem, #00000000 1.3rem, #2a38b880 1.3rem, #2a38b880 1.4rem),
+    repeating-linear-gradient(0deg, #00000000 0rem, #00000000 1.3rem, #2a38b880 1.3rem, #2a38b880 1.4rem);
+  font-size: 1.2rem;
+  color: var(--hi);
+}
+.status {
+  font-size: 1.5rem;
+  letter-spacing: 0.04em;
+  color: var(--hi);
+  font-effect: shadow(var(--fx-0-2) var(--fx-0-2) #050814);
+}
+.prompts {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2.2rem;
+  white-space: nowrap;
+}
+.key {
+  font-family: Orbitron;
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: var(--hi);
+  border: 0.15rem var(--mid);
+  border-radius: 0.4rem;
+  padding: 0.1rem 0.5rem;
+  margin-right: 0.6rem;
+}
+
+/* ===== reduced motion =====
+   RmlUi can't read the system setting, so the program switches this theme on from
+   its own setting. Highlights then switch instantly, the shine
+   stops, and pressed tabs don't squeeze. */
+@media (theme: reduced-motion) {
+  .plate, .rim, .episode-title, .episode-sub, .menu-item, .menu-item .fill { transition: none; }
+  .menu-item:focus .shine { animation: none; opacity: 0; }
+  .menu-item.is-pressed { transform: none; }
+  #art, #backdrop { transition: none; }
+}

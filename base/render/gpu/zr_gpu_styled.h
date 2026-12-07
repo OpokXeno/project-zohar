@@ -1,0 +1,24 @@
+/* Draws the player's menus (ZrGpuStyledList, zr_gpu.h) with the graphics library. Internal to
+ * base/render/gpu/: zr_gpu.cpp calls it while it records a present. */
+#ifndef ZOHAR_ZR_GPU_STYLED_H
+#define ZOHAR_ZR_GPU_STYLED_H
+
+#include "zohar/zr_gpu.h"
+
+#include <webgpu/webgpu.h>
+
+struct ZrGpuStyled;
+
+ZrGpuStyled *zr_gpu_styled_create(WGPUDevice device, WGPUQueue queue);
+void zr_gpu_styled_destroy(ZrGpuStyled *s);
+/* Records the list's drawing over target (width x height pixels of format, already holding the
+ * picture). The list's parameters are written to the queue at once, so the commands must be
+ * submitted after this call and before the next. */
+void zr_gpu_styled_record(ZrGpuStyled *s, WGPUCommandEncoder encoder, WGPUTextureView target, WGPUTextureFormat format,
+                          int width, int height, const ZrGpuStyledList *list);
+
+/* From zr_gpu.cpp: the graphics library's objects of a texture. */
+WGPUTexture zr_gpu_texture_object(ZrGpuTexture *t);
+WGPUTextureView zr_gpu_texture_view(ZrGpuTexture *t);
+
+#endif
