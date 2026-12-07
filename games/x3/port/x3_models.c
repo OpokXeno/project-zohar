@@ -4,6 +4,7 @@
 #include "engine/zgs_loaded.h"
 #include "x3_files.h"
 #include "x3_frame.h"
+#include "x3_symbols.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
 
@@ -32,7 +33,10 @@ typedef struct SetSlot {
     const void *address;
     unsigned int set;
     unsigned char header[KEY_BYTES];
+    unsigned char key[KEY_BYTES];
     ZrTextureSet *textures;
+    ZrTextureSet *xbox_textures;
+    int xbox_checked;
     ZrContext *context;
 } SetSlot;
 
@@ -63,9 +67,25 @@ static void close_model(ModelSlot *slot) {
 }
 
 static void close_set(SetSlot *slot) {
-    if (slot->textures && slot->context == render_context())
-        zr_texture_set_close(slot->textures);
+    if (slot->context == render_context()) {
+        if (slot->textures)
+            zr_texture_set_close(slot->textures);
+        if (slot->xbox_textures)
+            zr_texture_set_close(slot->xbox_textures);
+    }
     memset(slot, 0, sizeof(*slot));
+}
+
+static ZrTextureSet *select_set(SetSlot *slot, ZrContext *context, ZfsSystem *files) {
+    if (slot->textures && x3_symbols_xbox()) {
+        if (!slot->xbox_checked) {
+            slot->xbox_checked = 1;
+            slot->xbox_textures = x3_symbols_model_set(context, files, slot->key);
+        }
+        if (slot->xbox_textures)
+            return slot->xbox_textures;
+    }
+    return slot->textures;
 }
 
 ZrModel *x3_model_twin(const void *model) {
@@ -140,7 +160,7 @@ ZrTextureSet *x3_texture_set_twin(const void *textures, unsigned int set) {
             free_slot = &sets[i];
     }
     if (slot && memcmp(slot->header, header, KEY_BYTES) == 0 && slot->context == context)
-        return slot->textures;
+        return select_set(slot, context, files);
     if (slot)
         close_set(slot);
     else
@@ -159,6 +179,7 @@ ZrTextureSet *x3_texture_set_twin(const void *textures, unsigned int set) {
     slot->address = textures;
     slot->set = set;
     memcpy(slot->header, header, KEY_BYTES);
+    memcpy(slot->key, key, KEY_BYTES);
     slot->context = context;
     slot->textures = zr_texture_set_open(context, files, key);
     /* The images are replaced by the game path of the texture file the game read and the set's
@@ -176,7 +197,7 @@ ZrTextureSet *x3_texture_set_twin(const void *textures, unsigned int set) {
     }
     if (!slot->textures)
         zlog_write(log_channel(), ZLOG_ERROR, "the render pack has no twin of set %u of a texture file", set);
-    return slot->textures;
+    return select_set(slot, context, files);
 }
 
 void x3_models_release_range(const void *start, size_t size) {

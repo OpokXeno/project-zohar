@@ -3,23 +3,18 @@
 
 #include "x3_font.h"
 #include "x3_frame.h"
-#include "x3_overlay.h"
 #include "x3_text.h"
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "main/xgl_font.h"
 
-#define X3_SYMBOLS_PUZZLE_OVERLAY 4
-
 int x3_symbols_xbox(void) {
-    /* The puzzle game (overlay 4) writes the four symbols on its blocks, which are textures of models that this
-     * module does not paint. It keeps the console's set in all it draws, so that its texts name the blocks as they
-     * look. */
-    return zi_button_symbols() == ZI_SYMBOLS_XBOX && x3_overlay_current() != X3_SYMBOLS_PUZZLE_OVERLAY;
+    return zi_button_symbols() == ZI_SYMBOLS_XBOX;
 }
 
 /* ---- Letters ----
@@ -572,7 +567,7 @@ static void ramp_of(const Image *image, const Found *found, int rows, Ramp *ramp
 
 /* The ramp of a source cell, in the picture painted or in another palette of its window. */
 static void source_ramp(const Image *original, const Cell *cell, const Source *source, unsigned int palette_block,
-                        X2SymbolsSource source_pixels, void *source_context, int rows, Ramp *ramp) {
+                        X3SymbolsSource source_pixels, void *source_context, int rows, Ramp *ramp) {
     Cell at = *cell;
     Image other = {0, 0, 0};
     const Image *from = original;
@@ -691,7 +686,7 @@ static int paint_engraved(Image *image, const Image *original, const Cell *cell,
 /* Paints one cell of image. The symbols and the colors are read from original, the picture as it
  * was before any cell was painted. */
 static int paint_cell(Image *image, const Image *original, const Sheet *sheet, const Cell *cell,
-                      unsigned int palette_block, X2SymbolsSource source_pixels, void *source_context) {
+                      unsigned int palette_block, X3SymbolsSource source_pixels, void *source_context) {
     Found *found = malloc(sizeof(*found));
     char name = cell->style == STYLE_PLATE || cell->style == STYLE_ENGRAVED ? cell->mark : face_letter(cell->mark);
     const Letter *letter = letter_find(name, cell->weight);
@@ -784,7 +779,7 @@ static int paint_cell(Image *image, const Image *original, const Sheet *sheet, c
 
 int x3_symbols_paint(const char *path, unsigned int base_block, unsigned int buffer_width, unsigned int pixel_format,
                      unsigned int palette_block, unsigned char *rgba, int width, int height,
-                     X2SymbolsSource source_pixels, void *source_context) {
+                     X3SymbolsSource source_pixels, void *source_context) {
     const Sheet *sheet = sheet_find(path, base_block, buffer_width, pixel_format);
     size_t bytes = (size_t)width * (size_t)height * 4;
     Image image, original;
@@ -885,7 +880,7 @@ int x3_symbols_font_button(const unsigned char *text, unsigned char before) {
             break;
     if (button == 4)
         return -1;
-    if (before == '<' && text[2] == '>')
+    if ((before == '<' && text[2] == '>') || (before == '(' && text[2] == ')'))
         return button;
     return strncmp((const char *)text + 2, " button", 7) == 0 ? button : -1;
 }
@@ -1015,8 +1010,10 @@ ZrImage *x3_symbols_font_sheet(int *width, int *height) {
         fontCopy.image = zr_image_create(context, FONT_SHEET_WIDTH, FONT_SHEET_HEIGHT);
     fontCopy.context = context;
     fontCopy.generation = x3_font_generation();
-    if (fontCopy.image)
-        zr_image_update(fontCopy.image, rgba);
+    if (fontCopy.image) {
+        static const ZrTwinImage img = {"mnu\\us\\font1.bin#xbox", 0, "xbox font symbols"};
+        zr_image_update_twin(fontCopy.image, rgba, &img);
+    }
     free(rgba);
     return fontCopy.image;
 }
@@ -1193,6 +1190,264 @@ ZrImage *x3_symbols_sprite_image(const ZrImage *image, int u0, int v0, int u1, i
         return 0;
     }
     return 0;
+}
+
+/* ---- HaKox puzzle blocks ----
+ *
+ * The four gimmick blocks of overlay 4 (mg1\com\ModelExt\gimic01.txy to gimic04.txy) are 64 x 64
+ * RGBA tiles with a dark outer margin, a 1-px dark inner frame at 4 and 59, a bright trapezoid
+ * orientation notch at the bottom (y in 55..59), and a bold colored button symbol in the middle.
+ * Each block keeps its original tile colors and receives the crisp Xbox letter for its button. */
+
+static float fmin2(float a, float b) {
+    return a < b ? a : b;
+}
+
+static float fmax2(float a, float b) {
+    return a > b ? a : b;
+}
+
+static float sd_box(float x, float y, float x0, float x1, float y0, float y1) {
+    float cx = 0.5f * (x0 + x1), cy = 0.5f * (y0 + y1);
+    float hx = 0.5f * (x1 - x0), hy = 0.5f * (y1 - y0);
+    float dx = fabsf(x - cx) - hx, dy = fabsf(y - cy) - hy;
+    float ox = dx > 0.0f ? dx : 0.0f, oy = dy > 0.0f ? dy : 0.0f;
+    float inner = fmax2(dx, dy);
+    return sqrtf(ox * ox + oy * oy) + (inner < 0.0f ? inner : 0.0f);
+}
+
+/* A flat-capped slanted bar around the line from (x0, y0) to (x1, y1), clipped to [clip_y0, clip_y1]. */
+static float sd_bar(float x, float y, float x0, float y0, float x1, float y1, float half_w, float clip_y0,
+                    float clip_y1) {
+    float dx = x1 - x0, dy = y1 - y0;
+    float len = sqrtf(dx * dx + dy * dy);
+    float d_strip = fabsf((x - x0) * (-dy) + (y - y0) * dx) / len - half_w;
+    float d_y = fmax2(clip_y0 - y, y - clip_y1);
+    return fmax2(d_strip, d_y);
+}
+
+/* A D-shaped bowl spanning [x0, x1] x [y0, y1] with a semicircle on the right. */
+static float sd_dshape(float x, float y, float x0, float x1, float y0, float y1) {
+    float radius = 0.5f * (y1 - y0);
+    float cx = x1 - radius, cy = 0.5f * (y0 + y1);
+    float dx = x - cx, dy = y - cy;
+    return fmin2(sd_box(x, y, x0, cx, y0, y1), sqrtf(dx * dx + dy * dy) - radius);
+}
+
+static float block_letter_sdf(int button, float x, float y) {
+    switch (button) {
+    case X3_SYMBOL_CROSS: { /* A */
+        float left = fmax2(sd_bar(x, y, 30.5f, 12.5f, 19.5f, 50.5f, 2.85f, 12.5f, 50.5f), x - 31.5f);
+        float right = fmax2(sd_bar(x, y, 32.5f, 12.5f, 43.5f, 50.5f, 2.85f, 12.5f, 50.5f), 31.5f - x);
+        float bar = sd_box(x, y, 23.8f, 39.2f, 35.5f, 40.5f);
+        return fmin2(fmin2(left, right), bar);
+    }
+    case X3_SYMBOL_CIRCLE: { /* B */
+        float outer =
+            fmin2(sd_dshape(x, y, 17.5f, 44.0f, 12.5f, 33.5f), sd_dshape(x, y, 17.5f, 45.5f, 28.5f, 50.5f));
+        float inner =
+            fmin2(sd_dshape(x, y, 23.5f, 38.3f, 17.5f, 28.5f), sd_dshape(x, y, 23.5f, 39.8f, 33.5f, 45.5f));
+        return fmax2(outer, -inner);
+    }
+    case X3_SYMBOL_SQUARE: { /* X */
+        float d1 = sd_bar(x, y, 19.5f, 12.5f, 43.5f, 50.5f, 2.85f, 12.5f, 50.5f);
+        float d2 = sd_bar(x, y, 43.5f, 12.5f, 19.5f, 50.5f, 2.85f, 12.5f, 50.5f);
+        return fmin2(d1, d2);
+    }
+    case X3_SYMBOL_TRIANGLE: { /* Y */
+        float left = fmax2(sd_bar(x, y, 19.5f, 12.5f, 31.5f, 33.5f, 2.85f, 12.5f, 34.0f), x - 31.5f);
+        float right = fmax2(sd_bar(x, y, 43.5f, 12.5f, 31.5f, 33.5f, 2.85f, 12.5f, 34.0f), 31.5f - x);
+        float stem = sd_box(x, y, 28.5f, 34.5f, 32.5f, 50.5f);
+        return fmin2(fmin2(left, right), stem);
+    }
+    default: return 1.0f;
+    }
+}
+
+int x3_symbols_paint_block(int button, unsigned char *rgba, int width, int height) {
+    Image image;
+    Color bg, fg;
+    int x0 = 5, x1 = width - 6, y0 = 5, y1 = height - 10;
+    int best_luma, x, y;
+
+    if (!rgba || width < 16 || height < 16 || button < X3_SYMBOL_CIRCLE || button > X3_SYMBOL_TRIANGLE)
+        return 0;
+    image.rgba = rgba;
+    image.width = width;
+    image.height = height;
+    bg = pixel(&image, 0, 0);
+    fg = bg;
+    best_luma = luma(bg);
+    for (y = y0; y <= y1; y++)
+        for (x = x0; x <= x1; x++) {
+            Color c = pixel(&image, x, y);
+            int lv = luma(c);
+            if (lv > best_luma) {
+                best_luma = lv;
+                fg = c;
+            }
+        }
+    if (best_luma <= luma(bg))
+        return 0;
+    for (y = y0; y <= y1; y++)
+        for (x = x0; x <= x1; x++) {
+            int hits = 0, iy, ix;
+            float cov;
+            Color c;
+
+            for (iy = 0; iy < 4; iy++) {
+                float py = ((float)y + ((float)iy + 0.5f) * 0.25f) * 64.0f / (float)height - 0.5f;
+                for (ix = 0; ix < 4; ix++) {
+                    float px = ((float)x + ((float)ix + 0.5f) * 0.25f) * 64.0f / (float)width - 0.5f;
+                    if (block_letter_sdf(button, px, py) <= 0.0f)
+                        hits++;
+                }
+            }
+            cov = (float)hits / 16.0f;
+            c.r = (int)((float)bg.r + (float)(fg.r - bg.r) * cov + 0.5f);
+            c.g = (int)((float)bg.g + (float)(fg.g - bg.g) * cov + 0.5f);
+            c.b = (int)((float)bg.b + (float)(fg.b - bg.b) * cov + 0.5f);
+            c.a = bg.a;
+            put(&image, x, y, c);
+        }
+    return 1;
+}
+
+typedef struct BlockEntry {
+    const char *twin_path;
+    const char *xbox_path;
+    int button;
+    uint8_t key[16];
+    int valid;
+} BlockEntry;
+
+static BlockEntry blockEntries[4] = {
+    {"twin:mg1\\com\\ModelExt\\gimic01.txy#0", "mg1\\com\\ModelExt\\gimic01.txy#0#xbox", X3_SYMBOL_TRIANGLE, {0}, 0},
+    {"twin:mg1\\com\\ModelExt\\gimic02.txy#0", "mg1\\com\\ModelExt\\gimic02.txy#0#xbox", X3_SYMBOL_CIRCLE, {0}, 0},
+    {"twin:mg1\\com\\ModelExt\\gimic03.txy#0", "mg1\\com\\ModelExt\\gimic03.txy#0#xbox", X3_SYMBOL_CROSS, {0}, 0},
+    {"twin:mg1\\com\\ModelExt\\gimic04.txy#0", "mg1\\com\\ModelExt\\gimic04.txy#0#xbox", X3_SYMBOL_SQUARE, {0}, 0},
+};
+static ZfsSystem *blockFiles;
+
+static uint32_t read_u16(const unsigned char *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8;
+}
+
+static uint32_t read_u32(const unsigned char *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static uint64_t read_u64(const unsigned char *p) {
+    return (uint64_t)read_u32(p) | (uint64_t)read_u32(p + 4) << 32;
+}
+
+static void downsample_levels(unsigned char *pixels, uint32_t width, uint32_t height, uint32_t levels) {
+    unsigned char *src = pixels;
+    uint32_t sw = width, sh = height, level;
+
+    for (level = 1; level <= levels; level++) {
+        uint32_t dw = sw > 1 ? sw >> 1 : 1, dh = sh > 1 ? sh >> 1 : 1;
+        unsigned char *dst = src + (size_t)sw * (size_t)sh * 4;
+        uint32_t y, x;
+
+        for (y = 0; y < dh; y++) {
+            uint32_t sy0 = y * 2, sy1 = sy0 + 1 < sh ? sy0 + 1 : sy0;
+            for (x = 0; x < dw; x++) {
+                uint32_t sx0 = x * 2, sx1 = sx0 + 1 < sw ? sx0 + 1 : sx0;
+                const unsigned char *p00 = src + ((size_t)sy0 * sw + sx0) * 4;
+                const unsigned char *p10 = src + ((size_t)sy0 * sw + sx1) * 4;
+                const unsigned char *p01 = src + ((size_t)sy1 * sw + sx0) * 4;
+                const unsigned char *p11 = src + ((size_t)sy1 * sw + sx1) * 4;
+                unsigned char *out = dst + ((size_t)y * dw + x) * 4;
+                int ch;
+                for (ch = 0; ch < 4; ch++)
+                    out[ch] = (unsigned char)((p00[ch] + p10[ch] + p01[ch] + p11[ch] + 2) / 4);
+            }
+        }
+        src = dst;
+        sw = dw;
+        sh = dh;
+    }
+}
+
+static void block_resolve_keys(ZfsSystem *files) {
+    int i;
+    if (blockFiles == files)
+        return;
+    blockFiles = files;
+    for (i = 0; i < COUNT(blockEntries); i++) {
+        ZfsFile *file = zfs_open(files, blockEntries[i].twin_path);
+        blockEntries[i].valid = 0;
+        if (file) {
+            if (zfs_size(file) == 16 && zfs_read(file, 0, blockEntries[i].key, 16) == Z_OK)
+                blockEntries[i].valid = 1;
+            zfs_close(file);
+        }
+    }
+}
+
+ZrTextureSet *x3_symbols_model_set(ZrContext *context, ZfsSystem *files, const uint8_t key[16]) {
+    const BlockEntry *entry = 0;
+    const void *data = 0;
+    size_t size = 0;
+    unsigned char *copy;
+    ZrTextureSet *set = 0;
+    uint32_t version, count, width, height, format, levels;
+    uint64_t offset, total_bytes;
+    int i;
+
+    if (!context || !files || !key)
+        return 0;
+    block_resolve_keys(files);
+    for (i = 0; i < COUNT(blockEntries); i++)
+        if (blockEntries[i].valid && memcmp(blockEntries[i].key, key, 16) == 0) {
+            entry = &blockEntries[i];
+            break;
+        }
+    if (!entry)
+        return 0;
+    if (zfs_twin_open(files, key, &data, &size) != Z_OK || !data || size < 32 + 48) {
+        if (data)
+            zfs_twin_release(files, data);
+        return 0;
+    }
+    copy = malloc(size);
+    if (!copy) {
+        zfs_twin_release(files, data);
+        return 0;
+    }
+    memcpy(copy, data, size);
+    version = read_u32(copy + 4);
+    count = read_u32(copy + 28);
+    if (read_u32(copy) == 0x3158545Au && (version == 1 || version == 2) && count >= 1 &&
+        (uint64_t)count * 48 <= size - 32) {
+        const unsigned char *rec = copy + 32;
+        width = read_u16(rec);
+        height = read_u16(rec + 2);
+        format = read_u32(rec + 4);
+        levels = version == 2 ? read_u32(rec + 8) : 0;
+        offset = read_u64(rec + 16);
+        total_bytes = 0;
+        if (levels <= 6) {
+            uint32_t level;
+            for (level = 0; level <= levels; level++) {
+                uint32_t lw = width >> level ? width >> level : 1;
+                uint32_t lh = height >> level ? height >> level : 1;
+                total_bytes += (uint64_t)lw * (uint64_t)lh * 4;
+            }
+        }
+        if (format == 3 && width > 0 && height > 0 && levels <= 6 && offset <= size && total_bytes <= size - offset &&
+            x3_symbols_paint_block(entry->button, copy + (size_t)offset, (int)width, (int)height)) {
+            if (levels > 0)
+                downsample_levels(copy + (size_t)offset, width, height, levels);
+            set = zr_texture_set_open_memory(context, copy, size);
+            if (set)
+                zr_texture_set_set_path(set, entry->xbox_path);
+        }
+    }
+    free(copy);
+    zfs_twin_release(files, data);
+    return set;
 }
 
 /* ---- Words ----

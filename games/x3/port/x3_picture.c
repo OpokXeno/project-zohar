@@ -286,8 +286,11 @@ void x3_picture_set_release_range(const void *start, size_t size) {
 
 #define UPLOAD_SLOTS 16
 
-/* The buffers of the sets uploaded, the last one first. */
-static const void *uploads[UPLOAD_SLOTS];
+/* The buffers of the sets uploaded and their block offsets from the texture area base, the last one first. */
+static struct {
+    const void *buffer;
+    unsigned int base_offset;
+} uploads[UPLOAD_SLOTS];
 
 /* 24-bit texels, the format a later draw of a loaded picture may name (its alpha came from elsewhere). */
 #define PICTURE_FORMAT_24 0x01
@@ -317,21 +320,26 @@ void x3_picture_load(unsigned int base_block, const void *rgba, int width, int h
     loaded.valid = 1;
 }
 
-void x3_picture_set_uploaded(const void *buffer) {
+void x3_picture_set_uploaded_at(const void *buffer, unsigned int base_offset) {
     int i, at = UPLOAD_SLOTS - 1;
 
     if (!buffer)
         return;
     for (i = 0; i < UPLOAD_SLOTS; i++) {
-        if (uploads[i] == buffer || !uploads[i]) {
+        if (!uploads[i].buffer || (uploads[i].buffer == buffer && uploads[i].base_offset == base_offset)) {
             at = i;
             break;
         }
     }
     for (i = at; i > 0; i--)
         uploads[i] = uploads[i - 1];
-    uploads[0] = buffer;
+    uploads[0].buffer = buffer;
+    uploads[0].base_offset = base_offset;
     loaded.valid = 0;
+}
+
+void x3_picture_set_uploaded(const void *buffer) {
+    x3_picture_set_uploaded_at(buffer, 0);
 }
 
 ZrImage *x3_picture_uploaded_image(unsigned int base_block, unsigned int buffer_width, unsigned int pixel_format,
@@ -350,16 +358,24 @@ ZrImage *x3_picture_uploaded_image(unsigned int base_block, unsigned int buffer_
             return image;
         }
     }
-    for (i = 0; i < UPLOAD_SLOTS && uploads[i]; i++) {
-        ZgsTextureSet *set = zgs_texture_buffer_set(uploads[i]);
+    for (i = 0; i < UPLOAD_SLOTS && uploads[i].buffer; i++) {
+        unsigned int offset = uploads[i].base_offset;
+        unsigned int rel_base;
+        unsigned int rel_palette;
+        ZgsTextureSet *set;
         ZrImage *image;
 
+        if (base_block < offset || (match_palette && palette_block < offset))
+            continue;
+        set = zgs_texture_buffer_set(uploads[i].buffer);
         if (!set)
             continue;
-        image = zgs_texture_set_image(set, context, base_block, buffer_width, pixel_format, match_palette,
-                                      palette_block, width, height);
+        rel_base = base_block - offset;
+        rel_palette = match_palette ? palette_block - offset : 0;
+        image = zgs_texture_set_image(set, context, rel_base, buffer_width, pixel_format, match_palette,
+                                      rel_palette, width, height);
         if (image) {
-            x3_symbols_note(image, set, base_block, buffer_width, pixel_format, match_palette, palette_block);
+            x3_symbols_note(image, set, rel_base, buffer_width, pixel_format, match_palette, rel_palette);
             return image;
         }
     }

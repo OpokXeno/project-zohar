@@ -54,6 +54,7 @@ static void test_words(void) {
     check_words("Pressing the L3 button will\\nreturn it to", "Pressing the LS button will\\nreturn it to");
     check_words("Hold R3 and use the right analog stick to zoom.", "Hold RS and use the right stick to zoom.");
     check_words("Press the SELECT button to show hints.", "Press the BACK button to show hints.");
+    check_words("SELECT menu", "BACK menu");
     check_words("L1 button", "LB button");
     check_words("R2 button", "RT button");
     check_words("Set analog controller (DUALSHOCK\xa2\xe7"
@@ -87,15 +88,30 @@ static void test_words(void) {
     check_shown("SELECT button", 6, "BACK");
 }
 
-/* A symbol names a button between angle brackets or before the word "button". Alone it is a mark. */
+/* A symbol names a button between angle brackets, between parentheses or before the word "button". Alone it is a mark. */
 static void test_font_buttons(void) {
     static const unsigned char tag[] = "<\xa1\xfb> button: cancel";
+    static const unsigned char paren[] = "Gimmick (\xa1\xfb)";
+    static const unsigned char paren_cross[] = "Gimmick (\xa1\xdf)";
+    static const unsigned char paren_square[] = "Gimmick (\xa2\xa2)";
+    static const unsigned char paren_tri[] = "Gimmick (\xa2\xa4)";
+    static const unsigned char paren_open[] = "Gimmick (\xa1\xfb ";
     static const unsigned char word[] = "Press the \xa2\xa2 button when selecting";
     static const unsigned char mark[] = "\xa1\xfb Weak  \xa2\xa4 Strong  \xa1\xdf Nullify";
     static const unsigned char open[] = "<\xa2\xa4 and more";
     static const unsigned char other[] = "<\xa1\xa1>";
 
     check(x3_symbols_font_button(tag + 1, '<') == X3_SYMBOL_CIRCLE, "a circle between angle brackets is the B button");
+    check(x3_symbols_font_button(paren + 9, '(') == X3_SYMBOL_CIRCLE, "a circle between parentheses is the B button");
+    check(x3_symbols_font_button(paren_cross + 9, '(') == X3_SYMBOL_CROSS,
+          "a cross between parentheses is the A button");
+    check(x3_symbols_font_button(paren_square + 9, '(') == X3_SYMBOL_SQUARE,
+          "a square between parentheses is the X button");
+    check(x3_symbols_font_button(paren_tri + 9, '(') == X3_SYMBOL_TRIANGLE,
+          "a triangle between parentheses is the Y button");
+    check(x3_symbols_font_button(paren_open + 9, '(') < 0,
+          "a parenthesized symbol without a closing parenthesis is no button");
+    check(x3_symbols_font_button(paren + 9, '<') < 0, "mismatched brackets around a symbol are no button");
     check(x3_symbols_font_button(word + 10, ' ') == X3_SYMBOL_SQUARE,
           "a square before the word button is the X button");
     check(x3_symbols_font_button(mark, 0) < 0, "a circle that stands alone is a mark");
@@ -260,6 +276,110 @@ static void test_atlas_paint(void) {
     free(before);
 }
 
+#define BLOCK_SIZE 64
+
+static void fill_block_tile(unsigned char *rgba, const unsigned char bg[4], const unsigned char fg[4]) {
+    static const unsigned char frame[4] = {0x0C, 0x0C, 0x10, 0x80};
+    int x, y;
+
+    for (y = 0; y < BLOCK_SIZE; y++)
+        for (x = 0; x < BLOCK_SIZE; x++) {
+            unsigned char *p = rgba + ((size_t)y * BLOCK_SIZE + x) * 4;
+            const unsigned char *src = bg;
+
+            if (y >= 55 && y <= 59 && x >= 22 + (y - 55) && x <= 41 - (y - 55))
+                src = fg;
+            else if ((x == 4 || x == 59) && y >= 4 && y <= 59)
+                src = frame;
+            else if ((y == 4 || y == 59) && x >= 4 && x <= 59)
+                src = frame;
+            else if (x >= 20 && x <= 43 && y >= 20 && y <= 43 && (x == 20 || x == 43 || y == 20 || y == 43))
+                src = fg;
+            memcpy(p, src, 4);
+        }
+}
+
+/* The four HaKox gimmick block tiles: outer margin, 1-px inner frame at 4 and 59, and the bottom
+ * orientation notch at y in 55..59 stay untouched, original tile colors are preserved, and each of
+ * the four buttons paints a distinct Xbox letter. */
+static void test_block_paint(void) {
+    static const unsigned char bgs[4][4] = {
+        {0x38, 0x10, 0x14, 0x80},
+        {0x10, 0x18, 0x3C, 0x80},
+        {0x34, 0x12, 0x2C, 0x80},
+        {0x10, 0x34, 0x1C, 0x80},
+    };
+    static const unsigned char fgs[4][4] = {
+        {0xF0, 0x60, 0x70, 0x80},
+        {0x60, 0xA8, 0xF8, 0x80},
+        {0xEC, 0x78, 0xC8, 0x80},
+        {0x58, 0xEC, 0x88, 0x80},
+    };
+    static const unsigned char shared_bg[4] = {0x14, 0x18, 0x28, 0x80};
+    static const unsigned char shared_fg[4] = {0x80, 0xE0, 0xFF, 0x80};
+    unsigned char before[BLOCK_SIZE * BLOCK_SIZE * 4];
+    unsigned char tile[BLOCK_SIZE * BLOCK_SIZE * 4];
+    unsigned char shapes[4][BLOCK_SIZE * BLOCK_SIZE * 4];
+    unsigned char flat[BLOCK_SIZE * BLOCK_SIZE * 4];
+    int button, other, x, y;
+
+    for (button = 0; button < 4; button++) {
+        int untouched = 1, alpha_ok = 1, bounds_ok = 1, changed = 0, full_fg = 0, pure_bg = 0;
+
+        fill_block_tile(tile, bgs[button], fgs[button]);
+        memcpy(before, tile, sizeof(tile));
+        check(x3_symbols_paint_block(button, tile, BLOCK_SIZE, BLOCK_SIZE) == 1,
+              "painting a HaKox block tile succeeds");
+        for (y = 0; y < BLOCK_SIZE; y++)
+            for (x = 0; x < BLOCK_SIZE; x++) {
+                const size_t at = ((size_t)y * BLOCK_SIZE + x) * 4;
+                const int interior = x >= 5 && x <= BLOCK_SIZE - 6 && y >= 5 && y <= BLOCK_SIZE - 10;
+
+                if (!interior) {
+                    if (memcmp(tile + at, before + at, 4) != 0)
+                        untouched = 0;
+                } else {
+                    int ch;
+                    if (memcmp(tile + at, before + at, 4) != 0)
+                        changed++;
+                    if (tile[at + 3] != bgs[button][3])
+                        alpha_ok = 0;
+                    for (ch = 0; ch < 3; ch++) {
+                        unsigned char lo = bgs[button][ch] < fgs[button][ch] ? bgs[button][ch] : fgs[button][ch];
+                        unsigned char hi = bgs[button][ch] > fgs[button][ch] ? bgs[button][ch] : fgs[button][ch];
+                        if (tile[at + ch] < lo || tile[at + ch] > hi)
+                            bounds_ok = 0;
+                    }
+                    if (memcmp(tile + at, fgs[button], 4) == 0)
+                        full_fg++;
+                    if (memcmp(tile + at, bgs[button], 4) == 0)
+                        pure_bg++;
+                }
+            }
+        check(untouched, "outer pixels, inner frame and bottom orientation notch stay untouched");
+        check(alpha_ok, "painted interior pixels keep the original background alpha");
+        check(bounds_ok, "painted interior pixels blend linearly between original bg and fg");
+        check(changed >= 50, "the interior changes cleanly to the Xbox letter");
+        check(full_fg >= 50 && pure_bg >= 50, "original fg and bg tile colors are preserved in the interior");
+
+        fill_block_tile(shapes[button], shared_bg, shared_fg);
+        check(x3_symbols_paint_block(button, shapes[button], BLOCK_SIZE, BLOCK_SIZE) == 1,
+              "painting a shared-color HaKox block tile succeeds");
+    }
+    for (button = 0; button < 4; button++)
+        for (other = button + 1; other < 4; other++)
+            check(memcmp(shapes[button], shapes[other], sizeof(shapes[0])) != 0,
+                  "all four HaKox block letters produce distinct outputs");
+
+    check(x3_symbols_paint_block(X3_SYMBOL_CROSS, 0, BLOCK_SIZE, BLOCK_SIZE) == 0, "null block buffer fails");
+    check(x3_symbols_paint_block(X3_SYMBOL_CROSS, tile, 12, BLOCK_SIZE) == 0, "too-narrow block tile fails");
+    check(x3_symbols_paint_block(X3_SYMBOL_CROSS, tile, BLOCK_SIZE, 12) == 0, "too-short block tile fails");
+    for (x = 0; x < BLOCK_SIZE * BLOCK_SIZE; x++)
+        memcpy(flat + (size_t)x * 4, shared_bg, 4);
+    check(x3_symbols_paint_block(X3_SYMBOL_CROSS, flat, BLOCK_SIZE, BLOCK_SIZE) == 0,
+          "a uniform block tile with no brighter foreground is not painted");
+}
+
 /* Prints the four glyphs made from a font file of the game (mnu\\us\\font0.bin), to look at them. */
 static void print_font_plane(const char *path) {
     FILE *file = fopen(path, "rb");
@@ -294,6 +414,7 @@ int main(int argc, char **argv) {
     test_font_buttons();
     test_font_plane();
     test_atlas_paint();
+    test_block_paint();
     if (argc > 2)
         print_font_plane(argv[2]);
     zfs_destroy(fs);

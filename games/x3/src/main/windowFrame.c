@@ -246,12 +246,14 @@ s32 x3_fontTexturePrepare(void) {
     return 1;
 }
 
-/* Makes the pictures of a texture set the ones that later draws find at their places in texture memory. The original
- * built one transfer packet per entry of the set (the pixels and a reference to them). The port holds the set's
- * pictures with the buffer the file was read to, so the set is noted as the last one uploaded, as
- * xglPacketTextureTrans does. */
+/* Makes the pictures of the minigame's secondary texture set (Picture.xtx) the ones that later draws find at
+ * aux_page2 (1024 blocks past texture_base), leaving the menu atlas (window0.xtx) untouched at texture_base for
+ * button icons and frames. */
 void x3_xglTextureTransSetUpload(struct XglTextureTransSet *textureSet) {
-    x3_picture_set_uploaded(textureSet);
+    unsigned int offset =
+        (unsigned int)(x3_gRenderStateBlock.aux_page2 - x3_gRenderStateBlock.texture_base) * WINDOW_ATLAS_BLOCKS_PER_BASE;
+
+    x3_picture_set_uploaded_at(textureSet, offset);
 }
 
 /* The place in the atlas of the window pieces of one display mode: the texel origin of the frame and the offset of

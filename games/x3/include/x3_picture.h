@@ -81,8 +81,11 @@ void x3_picture_set_release_range(const void *start, size_t size);
  * what the last upload had put there. The port keeps the order of the uploads (xglPacketTextureTrans
  * of a buffer that holds a set) and looks a place up in the sets, the last one uploaded first. */
 
-/* Notes the set of buffer as the last one uploaded. */
+/* Notes the set of buffer as the last one uploaded at the base of the texture area. */
 void x3_picture_set_uploaded(const void *buffer);
+/* Notes the set of buffer as the last one uploaded at base_offset blocks from the base of the
+ * texture area (for example aux_page2, 1024 blocks past texture_base). */
+void x3_picture_set_uploaded_at(const void *buffer, unsigned int base_offset);
 /* The image at a place of texture memory, by the values the original sampled it with (see
  * zgs_texture_set_image; base_block and palette_block count from the base of the texture area).
  * Null when no uploaded set has such an image. */

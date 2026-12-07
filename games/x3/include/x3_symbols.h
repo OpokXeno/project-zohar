@@ -16,7 +16,7 @@
 #define X3_SYMBOLS_H
 
 #include "engine/zgs_texture_set.h"
-#include "zohar/zr.h"
+#include "zohar/zr_scene.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -40,9 +40,9 @@ ZrImage *x3_symbols_sprite_image(const ZrImage *image, int u0, int v0, int u1, i
 void x3_symbols_forget(void);
 
 /* The button that a symbol glyph of a text names, or -1: text points at the two bytes of a character and before is
- * the character drawn before it, or 0. The texts write a button between angle brackets or before the word
- * "button". A symbol that stands alone is a mark, as the circle and the triangle of the attribute tables, and stays
- * as it is. */
+ * the character drawn before it, or 0. The texts write a button between angle brackets, between parentheses, or before
+ * the word "button". A symbol that stands alone is a mark, as the circle and the triangle of the attribute tables, and
+ * stays as it is. */
 int x3_symbols_font_button(const unsigned char *text, unsigned char before);
 /* The picture that holds the four glyphs of the Xbox buttons in the current font and colors, and the texel corner of
  * a button's glyph in it. The glyphs lie in their cells as the symbols they replace do in the font's. */
@@ -57,6 +57,11 @@ size_t x3_symbols_words(const char *text, size_t length, char *out, size_t size)
  * bytes of out show as much of it. */
 size_t x3_symbols_words_shown(const char *text, size_t length, size_t shown, char *out, size_t size, size_t *out_shown);
 
+/* The Xbox copy of a model texture set whose textures carry button symbols (the HaKox gimmick
+ * blocks), or null for any other set. The returned set is named with "#xbox" for texture
+ * replacement and belongs to the caller (zr_texture_set_close). */
+ZrTextureSet *x3_symbols_model_set(ZrContext *context, ZfsSystem *files, const uint8_t key[16]);
+
 /* The buttons, in the order of the console's face buttons. */
 enum { X3_SYMBOL_CIRCLE, X3_SYMBOL_CROSS, X3_SYMBOL_SQUARE, X3_SYMBOL_TRIANGLE };
 
@@ -66,10 +71,14 @@ enum { X3_SYMBOL_CIRCLE, X3_SYMBOL_CROSS, X3_SYMBOL_SQUARE, X3_SYMBOL_TRIANGLE }
  * width x height pixels and source_pixels gives the pixels of another palette of the same window
  * (for the colors of the buttons drawn with other palettes), or null. Returns the number of cells
  * painted. */
-typedef unsigned char *(*X2SymbolsSource)(void *context, unsigned int palette_block, int *width, int *height);
+typedef unsigned char *(*X3SymbolsSource)(void *context, unsigned int palette_block, int *width, int *height);
 int x3_symbols_paint(const char *path, unsigned int base_block, unsigned int buffer_width, unsigned int pixel_format,
                      unsigned int palette_block, unsigned char *rgba, int width, int height,
-                     X2SymbolsSource source_pixels, void *source_context);
+                     X3SymbolsSource source_pixels, void *source_context);
+/* Paints the Xbox letter for button (X3_SYMBOL_*) onto a HaKox block tile in its original tile
+ * colors, keeping the outer margin, the inner frame and the bottom orientation notch untouched.
+ * Returns 1 when painted, 0 otherwise. */
+int x3_symbols_paint_block(int button, unsigned char *rgba, int width, int height);
 /* The levels (0 to 3) of the four glyphs of the Xbox buttons made from the font's bytes: a plane of four glyphs side
  * by side, 4 * X3_FONT_GLYPH_WIDTH wide and X3_FONT_GLYPH_HEIGHT high. */
 void x3_symbols_font_plane(const unsigned char *font_bytes, unsigned char *plane);
