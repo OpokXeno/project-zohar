@@ -43,11 +43,15 @@ struct SbImageHeader {
     int globalSection;   /* +0x0C: offset of the global section (its first word is the offset of the values) */
     int stringTable;     /* +0x10: offset of the string table (read by vmStringGet) */
     int name_table;      /* +0x14: offset of the name table (sbNameTableFind) */
-    unsigned char importSection[0x4]; /* +0x18: offset of the import section */
-    int keyed_table;                  /* +0x1C: offset of the keyed codeTableOffset table */
-    struct SbImageHeader *library;    /* +0x20: the SBL library image linked in (sbLibraryLink stores it) */
-    unsigned char unmodeled_24[0x8];  /* +0x24 */
+    int importSection;   /* +0x18: offset of the import section */
+    int keyed_table;     /* +0x1C: offset of the keyed codeTableOffset table */
+    /* +0x20: the SBL library image linked in (sbLibraryLink stores it). The header is file data with a 4-byte word
+     * here, so the word holds the library's reference number (x3_sb_ref), read back with x3_sb_deref. */
+    int library;
+    unsigned char unmodeled_24[0x8]; /* +0x24 */
 };
+
+_Static_assert(sizeof(struct SbImageHeader) == 0x2C, "SbImageHeader is the 0x2C-byte header of the image file");
 
 /* One 0x10-byte message of a thread's queue (sbThreadEnqueue): the caller's
  * words, with sender replaced by the sending thread's value (-1 for none). */
@@ -57,12 +61,17 @@ struct SbMessage {
     int args[2]; /* +0x08 */
 };
 
-/* One native method record (12 bytes, the sbNativeOwnerAdd copy moves it whole): name, the function and the minimum
- * argument count that sbOpCallNative checks. */
+/* A native method: it reads its arguments from the thread's stack (sb_natives.h) and returns its result, which
+ * sbOpCallNative stores in the thread's result word. Setting *status to 1 makes the thread wait: the call repeats on
+ * the next run with the arguments still on the stack. */
+typedef int (*SbNativeFunc)(SbThread *thread, int *status);
+
+/* One native method record (the sbNativeOwnerAdd copy moves it whole): name, the function and the minimum argument
+ * count that sbOpCallNative checks. */
 struct SbNativeMethod {
-    const char *name;                    /* +0x00: a table ends with a null name */
-    int (*func)();                       /* +0x04: native; unprototyped (thread, status word or nothing) */
-    unsigned char minimumArguments[0x4]; /* +0x08: minimum argument count (checked by sbOpCallNative) */
+    const char *name;     /* a table ends with a null name */
+    SbNativeFunc func;    /* the native */
+    int minimumArguments; /* minimum argument count (checked by sbOpCallNative) */
 };
 
 /* A thread's message queue (sbQueueGet, 0x114 bytes): a ring of message indices from
@@ -96,7 +105,7 @@ struct SbThread {
     int pc;                      /* +0x00 */
     int sp;                      /* +0x04: stack words in use */
     int frame;                   /* +0x08: stack index of the local frame */
-    unsigned char result[0x4];   /* +0x0C: result word of the last native call (read by opcode 0x4B) */
+    int result;                  /* +0x0C: result word of the last native call (read by opcode 0x4B) */
     int jumpKey;                 /* +0x10: pending slot jump */
     int jumpPosition;            /* +0x14 */
     struct SbImageHeader *image; /* +0x18: key (0 marks a free record) */
@@ -118,13 +127,20 @@ typedef struct SbNativeOwner {
 } SbNativeOwner;
 
 extern SbNativeOwner x3_sbNativeOwners[];
-/* The methods words of the owner records, one 12-byte record per row (label 0x616CC4). */
-extern SbNativeMethod *gSbNativeMethodLists[][3];
 
 /*
  * Registers a native owner: appends its methods (a table ending with a null name) to sbNativeMethodTable and
  * the owner to sbNativeOwners. Returns 0 when there are 128 owners or 1024 methods already.
  */
 int x3_sbNativeOwnerAdd(const char *name, SbNativeMethod *methods);
+int x3_sbThreadEnqueueByName(struct SbImageHeader *image, const char *name, SbMessage *message);
+
+/* Address of the move script buffer of the robot battles (bat\robo_mvs.bin is read into it). */
+u8 *x3_moveScriptBufferGet(void);
+
+/* Runs one whole battle for the request in gBattleRequest (flag 1: E.S. battle, else normal battle; flag 0x10 is passed
+   on): resets render and sound state, sets up the battle, runs it unless a soft reset was pressed, and returns when it
+   is over. Not a soft reset. */
+void x3_battleRequestRun(void);
 
 #endif

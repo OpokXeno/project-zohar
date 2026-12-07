@@ -737,5 +737,5 @@ s16 x3_gBoardScriptButtonOperand = 0;
 s16 x3_gBoardScriptButtonWaitMode = 0;
 s16 x3_gBoardScriptWaitActorSlot = 0;
 s16 x3_gBoardScriptWaitCell[10] = {0};
-MovingActorTable x3_gMovingActorSlots = {(MovingActorSlot *)MINIGAME_WORK_AREA->movingActorSlots};
-ActorFileSet *x3_gActorFiles = (ActorFileSet *)MINIGAME_WORK_AREA->actorFiles;
+MovingActorTable x3_gMovingActorSlots = {MINIGAME_WORK_AREA->movingActorSlots};
+ActorFileSet *x3_gActorFiles = MINIGAME_WORK_AREA->actorFiles;

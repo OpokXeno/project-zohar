@@ -23,6 +23,7 @@
 #include "ov04/pad.h"
 #include "ov04/main_calls.h"
 #include "main/xgl_cd.h"
+#include "x3_text.h"
 
 s32 x3_boardCheckSpaceAbove(EntryCoord *coord, s16 cellValue);
 s32 x3_boardCheckHeadroomBelow(EntryCoord *coord);
@@ -385,8 +386,9 @@ void x3_boardCellCenter(EntryCoord *coord, TransformPosition *position) {
 void x3_boardPlayStart(void) {
     EntryCoord coord;
     TransformPosition center;
-    char stageText[] = "...WORLD 0-00";
-    char customText[] = "EDIT STAGE 00";
+    /* Port: the two texts come from the text table, the code below writes the stage digits into its own copies. */
+    char stageText[14];
+    char customText[14];
     s16 spawnIndex = 0;
     s32 cellGroupIndex;
     s32 rowIndex;
@@ -396,6 +398,8 @@ void x3_boardPlayStart(void) {
     int newModeBits;
     int modeBitsBeforeEntry;
 
+    snprintf(stageText, sizeof(stageText), "%s", x3_text(X3_TEXT_OV04_BOARD_PLAY_WORLD_0_00));
+    snprintf(customText, sizeof(customText), "%s", x3_text(X3_TEXT_OV04_BOARD_PLAY_EDIT_STAGE_00));
     {
         s32 i;
 
@@ -543,8 +547,8 @@ void x3_boardPlayStart(void) {
     }
     if (x3_gScreenModeControlStorage.stageNumber >= 60 && x3_gScreenModeControlStorage.stageNumber < 80) {
         x3_gScreenModeControlStorage.liftStrokeFrames = 6;
-        x3_messageLogAdd("This Stage's GimmickSpeed is the same as -");
-        x3_messageLogAdd("the Japanese edition. With a thing!");
+        x3_messageLogAdd(x3_text(X3_TEXT_OV04_BOARD_PLAY_THIS_STAGE_S_GIMMICKSPEED_IS));
+        x3_messageLogAdd(x3_text(X3_TEXT_OV04_BOARD_PLAY_THE_JAPANESE_EDITION_WITH_A));
     } else {
         x3_gScreenModeControlStorage.liftStrokeFrames = 7;
     }
@@ -2142,116 +2146,25 @@ s16 x3_effectPairFind(u8 *effectBytePair) {
 /* Copies the first effect byte pair of effect record effectRecordId into effectBytePairOut. */
 void x3_copyEffectRecordPair(s32 effectRecordId, u8 *effectBytePairOut) {
     s32 effectRecordOffset = (effectRecordId << 16) >> 15;
+    const WorldTable *entry = (const WorldTable *)((const char *)x3_gWorldTable + effectRecordOffset);
 
-    /* kept: the table header displacement stays on each byte load; array indexing adds an address instruction. */
-    effectBytePairOut[0] = ((WorldTable *)(effectRecordOffset + (s32)x3_gWorldTable))->groupCodes[0].effectByteA;
-    effectBytePairOut[1] = ((WorldTable *)(effectRecordOffset + (s32)x3_gWorldTable))->groupCodes[0].effectByteB;
+    effectBytePairOut[0] = entry->groupCodes[0].effectByteA;
+    effectBytePairOut[1] = entry->groupCodes[0].effectByteB;
 }
 
-/* Byte offset of a CellKindEntry field. */
-#define ENTRY_FIELD_OFFSET(field) ((s32) & ((CellKindEntry *)0)->field)
-
-/* A byte of the cell-kind table entry at word index 'word' (kind * words per entry, truncated to s16 as the original
-   does), at the byte offset of a field. The offset is a parameter so the table address stays in one register. */
-static inline u8 cellKindByte(s16 cellKindWordIndex, s32 cellKindFieldOffset) {
-    return ((u8 *)((int *)x3_gBoardCellKindTable + cellKindWordIndex))[cellKindFieldOffset];
-}
-
-/* Writes board source to the stage file of stage: a 48x48 preview bitmap, then the board. */
+/* Saves board sourceBoard as stage stageNumber. The board editor wrote a bitmap preview and the board to a stage file on
+   the development host (host0:). The released game has no such device, its open and write calls fail and leave nothing
+   behind, so only the copy of the board into the stage cache remains, as the released game does. */
 void x3_boardSaveStageFile(s16 sourceBoard, s16 stageNumber) {
-    char path[] = "host0:/home/xeno/vcd-f/x3u/mg1/com/Stage/Stage_0000.BMP";
-    unsigned char pixels[STAGE_FILE_PIXELS_SIZE];
-    BoardBitmapHeader bitmapHeader;
-    s32 fileDescriptor;
-    s32 i;
-    unsigned char *clearPixel;
-    s32 cellGroupIndex;
-    s32 rowIndex;
-    s32 columnIndex;
-    long long pixelByteOffset;
-    s16 cellKind;
-    s16 colorWord;
-
-    path[47] = stageNumber / 100 + '0';
-    path[48] = stageNumber / 10 % 10 + '0';
-    path[49] = '0';
-    path[50] = stageNumber % 10 + '0';
-    sceRemove(path);
-    fileDescriptor = sceOpen(path, 0x602, 0x1FF);
-    bitmapHeader.signature = BMP_SIGNATURE;
-    bitmapHeader.fileSize = STAGE_FILE_BOARD_OFFSET;
-    bitmapHeader.reservedA = bitmapHeader.reservedB = 0;
-    bitmapHeader.pixelOffset = STAGE_FILE_HEADER_SIZE;
-    bitmapHeader.headerSize = BMP_INFO_HEADER_SIZE;
-    bitmapHeader.width = STAGE_IMAGE_SIZE;
-    bitmapHeader.height = STAGE_IMAGE_SIZE;
-    bitmapHeader.planes = 1;
-    bitmapHeader.bitsPerPixel = STAGE_IMAGE_BITS_PER_PIXEL;
-    bitmapHeader.compression = 0;
-    bitmapHeader.imageSize = STAGE_FILE_PIXELS_SIZE;
-    bitmapHeader.horizontalResolution = 0;
-    bitmapHeader.verticalResolution = 0;
-    bitmapHeader.colorCount = 0;
-    bitmapHeader.importantColorCount = 0;
-    for (i = (STAGE_FILE_PIXELS_SIZE - 1), clearPixel = pixels + (STAGE_FILE_PIXELS_SIZE - 1); i >= 0; i--) {
-        *clearPixel-- = 0;
-    }
-    for (rowIndex = 0; rowIndex < BOARD_ROWS; rowIndex++) {
-        for (cellGroupIndex = 0; cellGroupIndex < BOARD_CELL_GROUPS; cellGroupIndex++) {
-            for (columnIndex = 0; columnIndex < BOARD_COLUMNS; columnIndex++) {
-                cellKind = x3_gBoardTable[sourceBoard].cells[BOARD_CELL_INDEX(cellGroupIndex, rowIndex, columnIndex)];
-                pixelByteOffset = 0x1A70 - rowIndex * 141 + cellGroupIndex * 6 - columnIndex * 288;
-                colorWord = cellKind * (sizeof(CellKindEntry) / sizeof(int));
-                if (cellKind != 0) {
-                    u8 red;
-                    u8 green;
-                    u8 blue;
-                    red = cellKindByte(colorWord, ENTRY_FIELD_OFFSET(red));
-                    green = cellKindByte(colorWord, ENTRY_FIELD_OFFSET(green));
-                    blue = cellKindByte(colorWord, ENTRY_FIELD_OFFSET(blue));
-                    pixels[pixelByteOffset + 2] = red;
-                    pixels[pixelByteOffset + 1] = green;
-                    pixels[pixelByteOffset] = blue;
-                    pixels[pixelByteOffset + 5] = red;
-                    pixels[pixelByteOffset + 4] = green;
-                    pixels[pixelByteOffset + 3] = blue;
-                    pixels[pixelByteOffset - 142] = red;
-                    pixels[pixelByteOffset - 143] = green;
-                    pixels[pixelByteOffset - 144] = blue;
-                    pixels[pixelByteOffset - 139] = red;
-                    pixels[pixelByteOffset - 140] = green;
-                    pixels[pixelByteOffset - 141] = blue;
-                }
-            }
-        }
-    }
-    sceWrite(fileDescriptor, &bitmapHeader.signature, sizeof(bitmapHeader.signature));
-    sceWrite(fileDescriptor, &bitmapHeader.fileSize, 4);
-    sceWrite(fileDescriptor, &bitmapHeader.reservedA, sizeof(bitmapHeader.reservedA));
-    sceWrite(fileDescriptor, &bitmapHeader.reservedB, sizeof(bitmapHeader.reservedB));
-    sceWrite(fileDescriptor, &bitmapHeader.pixelOffset, 4);
-    sceWrite(fileDescriptor, &bitmapHeader.headerSize, 4);
-    sceWrite(fileDescriptor, &bitmapHeader.width, 4);
-    sceWrite(fileDescriptor, &bitmapHeader.height, 4);
-    sceWrite(fileDescriptor, &bitmapHeader.planes, sizeof(bitmapHeader.planes));
-    sceWrite(fileDescriptor, &bitmapHeader.bitsPerPixel, sizeof(bitmapHeader.bitsPerPixel));
-    sceWrite(fileDescriptor, &bitmapHeader.compression, 4);
-    sceWrite(fileDescriptor, &bitmapHeader.imageSize, 4);
-    sceWrite(fileDescriptor, &bitmapHeader.horizontalResolution, 4);
-    sceWrite(fileDescriptor, &bitmapHeader.verticalResolution, 4);
-    sceWrite(fileDescriptor, &bitmapHeader.colorCount, 4);
-    sceWrite(fileDescriptor, &bitmapHeader.importantColorCount, 4);
-    sceWrite(fileDescriptor, pixels, sizeof(pixels));
     x3_gBoardTable[sourceBoard].cameraFocus = x3_gScreenModeControlStorage.cameraFocus;
     x3_gBoardTable[sourceBoard].cameraPitch = x3_gScreenModeControlStorage.cameraPitch;
     x3_gBoardTable[sourceBoard].cameraYaw = x3_gScreenModeControlStorage.cameraYaw;
     x3_gBoardTable[sourceBoard].cameraDistance = x3_gScreenModeControlStorage.cameraDistance;
-    sceWrite(fileDescriptor, &x3_gBoardTable[sourceBoard], sizeof(BoardImage));
-    sceClose(fileDescriptor);
     x3_gBoardTable[stageNumber + STAGE_CACHE_BOARD_BASE] = x3_gBoardTable[sourceBoard];
     x3_gScreenModeControlStorage.stageCacheLoaded[stageNumber] = 1;
     x3_optionStageBitClear(stageNumber);
 }
+
 /* Loads saved stage `stage` into board `destination` of gBoardTable (-1: only check that it exists). The
    stage file is read into the board at gSpareBoard, its board data moved to the start of that buffer, and kept as
    board stage + 2 so the next load needs no CD read. Returns 0 when the file is missing. */

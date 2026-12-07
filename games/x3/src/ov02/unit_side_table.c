@@ -29,30 +29,22 @@ struct ObjSlot {
 
 extern struct ObjSlot objSlotTable[OBJ_SLOT_COUNT];
 void objSlotClearAll(void);
-void x3_battleSlotRelease();
+struct BattleMapRecord;
 struct BattleUnit;
 
 /*
- * Releases one battle map record slot (battleMapRecordRelease): the only caller is battleMapRelease
- * (battleMapRecord.c), which calls it before it releases the actor. It takes no argument, so battleSlotRelease frees
- * whatever slot the caller left in the argument register (the record being released). Same body as the other release
- * wrappers.
+ * Releases the slot of one battle map record (battleMapRecordRelease): the only caller is battleMapRelease
+ * (battleMapRecord.c), which calls it before it releases the actor. The original passed no argument and so released
+ * whatever the caller's argument register held, which was the record being released. The port passes the record.
  */
-void x3_battleMapRecordRelease(void) {
-    x3_battleSlotRelease();
+void x3_battleMapRecordRelease(struct BattleMapRecord *mapRecord) {
+    x3_battleSlotRelease(mapRecord);
 }
 
 /* Entries in the unit side table gUnitSideSlotTable (the unit-side slots of the battle units). */
 #define UNIT_SIDE_COUNT 9
 
-struct UnitSideSlot {
-    int claimAndSkipFlags;
-    void (*update)(struct UnitSideSlot *);
-    void (*draw)(struct UnitSideSlot *);
-    unsigned char unmodeled_0c[0x304];
-};
-
-static struct UnitSideSlot gUnitSideSlotTable[UNIT_SIDE_COUNT];
+static BattleUnit gUnitSideSlotTable[UNIT_SIDE_COUNT];
 
 /* Clears every unit side slot (battleSlotClear on each). */
 void x3_unitSideClearAll(void) {
@@ -65,12 +57,12 @@ void x3_unitSideClearAll(void) {
 
 /* Update sweep over the unit side table: runs each slot's update unless flags & UNIT_SIDE_SKIP_UPDATE. */
 void x3_unitSideRunUpdate(void) {
-    struct UnitSideSlot *unitSideSlot;
+    BattleUnit *unitSideSlot;
     int i;
 
     unitSideSlot = gUnitSideSlotTable;
     for (i = 0; i < UNIT_SIDE_COUNT; i++) {
-        if (unitSideSlot->update != 0 && !(unitSideSlot->claimAndSkipFlags & UNIT_SIDE_SKIP_UPDATE)) {
+        if (unitSideSlot->update != 0 && !(unitSideSlot->slotFlags & UNIT_SIDE_SKIP_UPDATE)) {
             unitSideSlot->update(unitSideSlot);
         }
         unitSideSlot++;
@@ -79,12 +71,12 @@ void x3_unitSideRunUpdate(void) {
 
 /* Draw sweep over the unit side table: runs each slot's draw unless flags & UNIT_SIDE_SKIP_DRAW. */
 void x3_unitSideRunDraw(void) {
-    struct UnitSideSlot *unitSideSlot;
+    BattleUnit *unitSideSlot;
     int i;
 
     unitSideSlot = gUnitSideSlotTable;
     for (i = 0; i < UNIT_SIDE_COUNT; i++) {
-        if (unitSideSlot->draw != 0 && !(unitSideSlot->claimAndSkipFlags & UNIT_SIDE_SKIP_DRAW)) {
+        if (unitSideSlot->draw != 0 && !(unitSideSlot->slotFlags & UNIT_SIDE_SKIP_DRAW)) {
             unitSideSlot->draw(unitSideSlot);
         }
         unitSideSlot++;
@@ -93,13 +85,13 @@ void x3_unitSideRunDraw(void) {
 
 /* Claims the first free unit side slot and returns it as a unit, or 0 when all slots are claimed. */
 BattleUnit *x3_unitSideClaim(void) {
-    struct UnitSideSlot *unitSideSlot;
+    BattleUnit *unitSideSlot;
     int i;
 
     unitSideSlot = gUnitSideSlotTable;
     for (i = 0; i < UNIT_SIDE_COUNT; i++) {
-        if (x3_battleSlotClaim(&unitSideSlot->claimAndSkipFlags)) {
-            return (BattleUnit *)unitSideSlot;
+        if (x3_battleSlotClaim((int *)&unitSideSlot->slotFlags)) {
+            return unitSideSlot;
         }
         unitSideSlot++;
     }

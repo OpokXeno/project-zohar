@@ -4,6 +4,7 @@
 #include "main/xgl_pad.h"
 #include "main/xenoActor.h"
 #include "main/xgl_2.h"
+#include "main/test.h"
 
 typedef struct CullingTestPaths {
     const char *mdl;
@@ -19,10 +20,9 @@ typedef struct CullingTestPathTable {
 extern PadRecord x3_PadData[2];
 XenoActor *x3_XenoActorAlloc(void);
 int x3_XenoActorRebuildBuffers(XenoActor *actor);
-void x3_xglCullingMapLoad(int rsrc);
+void x3_xglCullingMapLoad(void *mapRecord);
 void x3_XenoActorDoit(void);
 void x3_XenoActorDisp(void);
-void x3_XenoActorPoolInitDefault(void);
 void x3_XenoActorReleaseAll(void);
 void x3_XenoActorSetHoldFlag(void);
 void x3_XenoActorClearHoldFlag(void);
@@ -35,11 +35,9 @@ void x3_xglCameraSetPadPort(XglCamera *camera, int port);
 void x3_xglCullingMapClear(void);
 void x3_xglRenderClearFrame(void);
 void x3_xglSleep(void);
-u32 x3_xglSRand(void);
 void x3_setCurrentStudio(int studio);
 void x3_studioCameraAt(XglCamera **camera, int index);
-void x3_pxySetFieldMode(int enabled);
-int x3_testLoadFile(int *loadAddr, const char *path);
+void x3_pxySetFieldMode(s32 enabled);
 
 /* Culling test: loads the test map and two actors, then runs the pad loop until SELECT+START. */
 void x3_cullingTestMain(void) {
@@ -48,7 +46,7 @@ void x3_cullingTestMain(void) {
           "host0:/home/xeno/work/iwase/boy400.xhr", "host0:/home/xeno/work/iwase/kosmos01.xap"},
          {"host0:/home/xeno/work/iwase/kosmos01.pxy", "host0:/home/xeno/work/iwase/kosmos01.txy",
           "host0:/home/xeno/work/iwase/kosmos01.xhr", "host0:/home/xeno/work/iwase/kosmos01.xap"}}};
-    int loadCursor;
+    unsigned char *loadCursor;
     XglCamera *camera;
     XenoActor *mapActor;
     XenoActor *actors[2];
@@ -57,7 +55,7 @@ void x3_cullingTestMain(void) {
     u32 i;
     int holdMode;
 
-    loadCursor = 0xE00000;
+    loadCursor = x3_testHeapBase();
     holdMode = 0;
     x3_XenoActorPoolInitDefault();
     x3_xglStudioReset();
@@ -101,7 +99,7 @@ void x3_cullingTestMain(void) {
         if ((*actorSlot)->rsrc[XAct_Rsrc_XAP] == 0) {
             x3_assertFailed("pAct[i]->rsrc[XAct_Rsrc_XAP] != NULL", "CullingTest.euc.c", 84);
         }
-        ((DoublewordVector4 *)&(*actorSlot)->position)->vector.x += (float)i;
+        (*actorSlot)->position.x += (float)i;
         x3_XenoActorRebuildBuffers(*actorSlot);
         actorSlot++;
         actorPaths++;

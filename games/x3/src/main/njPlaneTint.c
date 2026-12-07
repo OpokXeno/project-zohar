@@ -55,25 +55,6 @@ void x3_njPlaneTintVectorSetRgba(f32 *tint, s32 red, s32 green, s32 blue, s32 al
     tint[3] = (f32)alpha;
 }
 
-typedef struct QueueRecord {
-    u64 registerValue;
-    u64 registerAddress;
-} QueueRecord;
-
-/* Copies three 64-bit values into gifPairsOut[0..2] through a staging array; kept: the staging order decides the
- * emitted stores. */
-void x3_gifPairsWriteStaged(QueueRecord *gifPairsOut, u64 firstRegisterWord, u64 secondRegisterWord,
-                         u64 lastRegisterWord) {
-    QueueRecord stagedGifPairs[3];
-
-    stagedGifPairs[0].registerValue = firstRegisterWord;
-    stagedGifPairs[1].registerValue = secondRegisterWord;
-    stagedGifPairs[2].registerValue = lastRegisterWord;
-    gifPairsOut[0].registerValue = stagedGifPairs[0].registerValue;
-    gifPairsOut[1].registerValue = stagedGifPairs[1].registerValue;
-    gifPairsOut[2].registerValue = stagedGifPairs[2].registerValue;
-}
-
 typedef struct Axis {
     f32 position;
     u8 unmodeled_04[0xC];

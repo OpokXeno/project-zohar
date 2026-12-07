@@ -27,23 +27,44 @@ enum {
 };
 
 typedef struct BattleUnit BattleUnit;
+typedef struct BattleUnitCommand BattleUnitCommand;
+struct CombatCommand;
 
-/* A battle unit. */
+/* The command queue item every handler of the unit command table receives. The port gives each meaning its own member
+ * where the original kept one 32-bit word that held a pointer in some commands and a number in others: state and
+ * combatCommand, code and codeUnit, wait and owner, faceTarget and faceFlags. The queue copies the whole item. */
+struct BattleUnitCommand {
+    int command; /* +0x0: the table index unitRunCommands dispatches on; the move dispatchers store the command they run
+                  */
+    int state;   /* +0x4: the motion code of unitCmdStartCode */
+    struct CombatCommand *combatCommand; /* the record the slot commands read (unitCmdStartSlotCode and others) */
+    int code;                            /* the key, id or motion code the command carries */
+    BattleUnit *codeUnit;                /* the record's unit of unitCmdSlotMotionStep */
+    int wait;                            /* the wait flag of the mode commands */
+    BattleUnit *owner;                   /* compared with the object by unitCmdPlayVoice, the target of an item */
+    BattleUnit *faceTarget;              /* the unit to face */
+    int faceFlags;                       /* the packed kind and flag word of unitCmdSlotMotionStep */
+    int poseIndex;                       /* the index unitPoseRamp takes (also the goal-key flag unit_cmd.c reads) */
+};
+
+/* Entries of BattleUnit.commandQueueStorage. */
+#define BATTLE_UNIT_COMMAND_CAPACITY 32
+
+/* A battle unit. It is also the slot of the unit side table (unit_side_table.c): the slot flags, the update and the draw
+ * callback come first. */
 struct BattleUnit {
-    unsigned char unmodeled_00[0xC]; /* +0x00 */
-    unsigned int targetingFlags;     /* +0x0C: BATTLE_UNIT_* */
-    CommandQueue commandQueue;       /* +0x10: the command queue header */
-    unsigned char unmodeled_28[0x30 - 0x28];
-    unsigned char commandQueueStorage[0x20]; /* +0x30: the queue storage; the code uses 32 entries of 0x14 bytes, the
-                                                declared 0x20 bytes are too small */
-    unsigned char unmodeled_50[0x2B0 - 0x50];
-    struct BattleStats *stats;                          /* +0x2B0 (ov02/robo.h) */
-    struct XenoActor *motionActor;                      /* +0x2B4: zero when the unit has no motion actor */
-    struct XenoActor *children[UNIT_CHILD_ACTOR_COUNT]; /* +0x2B8 */
-    unsigned char unmodeled_2C8[0x2D0 - 0x2C8];
-    /* +0x2D0: the short z move set up by unitSetupShortStep, indexed by BATTLE_UNIT_STEP_*. */
+    unsigned int slotFlags;              /* +0x00: BATTLE_SLOT_CLAIM and the skip bits (battle_slot.h) */
+    s32 (*update)(BattleUnit *unit);     /* +0x04: unitTickCommandQueues (unitCreate) */
+    void (*draw)(BattleUnit *unit);      /* +0x08: unitActorSetKey (unitCreate) */
+    unsigned int targetingFlags;         /* +0x0C: BATTLE_UNIT_* */
+    CommandQueue commandQueue;           /* +0x10: the command queue header */
+    BattleUnitCommand commandQueueStorage[BATTLE_UNIT_COMMAND_CAPACITY]; /* the queue storage */
+    struct BattleStats *stats;                          /* ov02/robo.h */
+    struct XenoActor *motionActor;                      /* zero when the unit has no motion actor */
+    struct XenoActor *children[UNIT_CHILD_ACTOR_COUNT]; /* the child actors */
+    /* The short z move set up by unitSetupShortStep, indexed by BATTLE_UNIT_STEP_*. */
     AlignedVector4 stepVectors[3];
-    struct FadeTask *fade; /* +0x300: the running fade task, 0 when none runs */
+    struct FadeTask *fade; /* the running fade task, 0 when none runs */
 };
 
 void x3_unitInit(void);

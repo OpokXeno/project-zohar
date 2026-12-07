@@ -7,6 +7,7 @@
 #include "main/optionsSceneReturn.h"
 #include "main/systemMessageTable.h"
 #include "main/padStatus.h"
+#include "main/xgl_pad.h"
 #include "main/fontQueue.h"
 #include "main/xglFontDraw.h"
 #include "main/battle_stats.h"
@@ -36,6 +37,11 @@
 #include "main/xgl_font.h"
 #include "main/xgl_light.h"
 #include "main/xgl_render.h"
+
+/* The clear colour of the main menu: black with the scene's own alpha, which the menu never changed. */
+#define MAIN_MENU_CLEAR_COLOR 0x80000000u
+#include "main/memPool.h"
+#include "x3_memory.h"
 #include "ov02/battle_data_records.h"
 #include "ov02/battle_text.h"
 #include "ov02/battle_unit_slots.h"
@@ -48,11 +54,7 @@
 void x3_systemMessageTableDisable(void);
 void x3_menuBgClearSections(void);
 
-/* The pool functions are defined over s32 addresses; the menu block is handed over as a pointer. */
-void *x3_memPoolAlloc(s32 size);
-void x3_memPoolFree(void *block);
-void x3_memPoolInit(s32 address, s32 size);
-void x3_memPoolReset(void);
+/* The menu pool lives in the fixed window of the game memory layer (x3_memory.h). */
 /* Defined over a partial view of the skill-board camera actor. */
 void x3_skillBoardFadeIn(CameraActor *cameraActor);
 void x3_skillBoardFadeOut(CameraActor *cameraActor);
@@ -60,11 +62,9 @@ void x3_skillBoardFadeUpdate(CameraActor *cameraActor);
 void x3_skillBoardDrawModel(CameraActor *cameraActor);
 void x3_skillBoardDrawPasses(CameraActor *cameraActor);
 
-extern u16 gPadDataPressed[];
 extern s8 x3_gVsyncsPerFrame;
 /* Read as an array: a u8 scalar is reached gp-relative, the original addresses it with lui. */
-extern u8 x3_gCursorMemoryOff[];
-extern s32 gSavedStoryProgress[];
+#include "main/mcSaveImage.h" /* the option bytes are bytes of the save image */
 
 /* An entry of gInventoryListEntries: the inventory category and the range of its item ids the list shows (items
    1..0x6B and 0x6C.. of category 1; 1..0x30, 0x31..0x60 and 0x61..0x80 of category 3). */
@@ -397,9 +397,7 @@ void x3_mainMenuInit(s32 startOptions) {
     if (autoplay) {
         x3_gBattleRosterTable.unlockFlags |= 2;
     }
-    x3_gEnvFlags.color.red = 0;
-    x3_gEnvFlags.color.green = 0;
-    x3_gEnvFlags.color.blue = 0;
+    x3_xglRenderClearColor(MAIN_MENU_CLEAR_COLOR);
     gMainMenu->pageUpdate = 0;
     gMainMenu->activeRecord = 0;
     x3_pagedTableInit(&gMainMenu->rosterTable[0], 7);
@@ -407,8 +405,8 @@ void x3_mainMenuInit(s32 startOptions) {
     x3_pagedTableInit(&gMainMenu->rosterPickTable[0], 7);
     x3_pagedTableSetPageSizes(&gMainMenu->rosterPickTable[0], 7, 0);
     for (i = 0; i < x3_battleRosterEntryIdCountGet(0); i++) {
-        x3_pagedTableAppend(&gMainMenu->rosterTable[0], (void *)i, 2);
-        x3_pagedTableAppend(&gMainMenu->rosterPickTable[0], (void *)i, 2);
+        x3_pagedTableAppend(&gMainMenu->rosterTable[0], PAGED_TABLE_VALUE(i), 2);
+        x3_pagedTableAppend(&gMainMenu->rosterPickTable[0], PAGED_TABLE_VALUE(i), 2);
     }
     rosterTablePairFlagsSet(&gMainMenu->rosterTable[0], &gMainMenu->rosterPickTable[0]);
     x3_pagedTableInit(&gMainMenu->rosterTable[1], 4);
@@ -416,8 +414,8 @@ void x3_mainMenuInit(s32 startOptions) {
     x3_pagedTableInit(&gMainMenu->rosterPickTable[1], 4);
     x3_pagedTableSetPageSizes(&gMainMenu->rosterPickTable[1], 4, 0);
     for (i = 0; i < x3_battleRosterEntryIdCountGet(1); i++) {
-        x3_pagedTableAppend(&gMainMenu->rosterTable[1], (void *)i, 2);
-        x3_pagedTableAppend(&gMainMenu->rosterPickTable[1], (void *)i, 2);
+        x3_pagedTableAppend(&gMainMenu->rosterTable[1], PAGED_TABLE_VALUE(i), 2);
+        x3_pagedTableAppend(&gMainMenu->rosterPickTable[1], PAGED_TABLE_VALUE(i), 2);
     }
     rosterTablePairFlagsSet(&gMainMenu->rosterTable[1], &gMainMenu->rosterPickTable[1]);
     openRoster = startOptions & MAIN_MENU_START_ROSTER;
@@ -479,8 +477,7 @@ void x3_mainMenuInit(s32 startOptions) {
     }
     x3_pagedTableSetTextBox(pageTable, 0, 0xAC, 0x19);
     pageTable->navOptions |= 0x100;
-    /* called as returning nothing: with pagedTableSeek's u16 return the next menu load takes another register */
-    ((void (*)(PagedTable *, s32))x3_pagedTableSeek)(pageTable, x3_gSaveGameHeader.menuCursors[0]);
+    x3_pagedTableSeek(pageTable, x3_gSaveGameHeader.menuCursors[0]);
 
     pageTable = &gMainMenu->pages[MAIN_MENU_PAGE_OPTIONS].lists[0].table;
     x3_pagedTableSetPageSizes(pageTable, 10, 0);
@@ -499,7 +496,7 @@ void x3_mainMenuInit(s32 startOptions) {
     for (i = 0; i < 0x7F; i++) {
         itemId = i + 1;
         if (x3_itemCountGet(8, itemId) > 0) {
-            x3_pagedTableAppend(pageTable, (void *)itemId, 2);
+            x3_pagedTableAppend(pageTable, PAGED_TABLE_VALUE(itemId), 2);
         }
     }
     for (i = pageTable->filledEntryCount; i < 0x38; i++) {
@@ -544,9 +541,7 @@ void x3_mainMenuInit(s32 startOptions) {
         return;
     }
     if (startOptions & (MAIN_MENU_START_SEGMENT_FILE | MAIN_MENU_START_DATABASE)) {
-        /* called as returning nothing, as above */
-        ((void (*)(PagedTable *, s32))x3_pagedTableSeek)(&gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table,
-                                                      startCursor & 0xFFFF);
+        x3_pagedTableSeek(&gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table, startCursor & 0xFFFF);
         if (startOptions & MAIN_MENU_START_SEGMENT_FILE) {
             gMainMenu->messageDraw = x3_sceneShowMsgPair167;
             x3_sceneSetActiveRecord(0);
@@ -571,9 +566,7 @@ void x3_mainMenuFree(void) {
     x3_memPoolFree(gMainMenu);
     gMainMenu = 0;
     x3_statusCardShownStatSet(0);
-    x3_gEnvFlags.color.red = 0;
-    x3_gEnvFlags.color.green = 0;
-    x3_gEnvFlags.color.blue = 0;
+    x3_xglRenderClearColor(MAIN_MENU_CLEAR_COLOR);
 }
 
 /* Draws one frame of the menu: the skill-board camera or the shard field, every page that still fades out, the
@@ -687,7 +680,7 @@ void x3_mainMenuDraw(void) {
         if (gMainMenu->currentPage != MAIN_MENU_PAGE_MAIN) {
             x3_pageTabsDraw(
                 &position, gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table.cursor, pageCount,
-                x3_messageTextGet((s32)x3_pagedTableGetCurrentEntry(&gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table) +
+                x3_messageTextGet(PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(&gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table)) +
                                0x32));
         } else {
             x3_pageTabsDraw(&position, 0, pageCount, 0);
@@ -973,7 +966,7 @@ void x3_saveLoadMenuSwitchPage(s32 page) {
    the message window shown it only waits for it to be closed, with the prompt open for the answer. */
 void x3_mainPageUpdate(s32 status, s32 statusBits) {
     PagedTable *table = &gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table;
-    s32 entry = (s32)x3_pagedTableGetCurrentEntry(table);
+    s32 entry = PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(table));
 
     if (gMainMenu->messageDraw != 0) {
         x3_pagedTableAnimateSlots(table);
@@ -1020,7 +1013,7 @@ void x3_mainPageUpdate(s32 status, s32 statusBits) {
         }
         if (gMainMenu->controlBits & MAIN_MENU_CONTROL_SYNOPSIS) {
             if ((x3_menuPadStatusGet()->pressed & (PAD_L2 | PAD_R2)) && !x3_xglCdGetServicePending()) {
-                gSavedStoryProgress[0] = x3_storyProgressGet();
+                x3_gSaveImage.savedState.storyProgress = x3_storyProgressGet();
                 x3_synopsisViewer(0);
             }
         }
@@ -1121,7 +1114,7 @@ void x3_inventoryTableBuild(PagedTable *table, s32 recentOnly, s32 roster) {
                 break;
             }
             if (x3_itemCountGet(entry.category, entry.itemId) > 0 || x3_equipItemWornByParty(entry.category, entry.itemId)) {
-                x3_pagedTableAppend(table, (void *)((entry.category << 8) | entry.itemId), 2);
+                x3_pagedTableAppend(table, PAGED_TABLE_VALUE(((entry.category << 8) | entry.itemId)), 2);
             }
         }
     } else {
@@ -1149,7 +1142,7 @@ void x3_inventoryTableBuild(PagedTable *table, s32 recentOnly, s32 roster) {
             }
             for (itemId = firstItemId; itemId < lastItemId; itemId++) {
                 if (x3_itemCountGet(category, itemId) > 0 || x3_equipItemWornByParty(category, itemId)) {
-                    x3_pagedTableAppend(table, (void *)((category << 8) | itemId), 2);
+                    x3_pagedTableAppend(table, PAGED_TABLE_VALUE(((category << 8) | itemId)), 2);
                 }
             }
         }
@@ -1170,7 +1163,7 @@ void x3_rosterEntriesMarkApplicable(PagedTable *table) {
     if (table != 0 && table->filledEntryCount != 0) {
         x3_rosterEntriesMarkApplicable(0);
         /* itemId holds the whole key first: a separate key local moves the item id to another register */
-        itemId = (s32)x3_pagedTableGetCurrentEntry(table);
+        itemId = PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(table));
         category = itemId >> 8;
         itemId &= 0xFF;
         roster = x3_itemEquipSlotGet(category, itemId) >= EQUIP_SLOTS_PER_ROSTER;
@@ -1250,7 +1243,7 @@ void x3_equipPageSelectItem(u32 itemKey) {
     entryCount = page->lists[1].table.filledEntryCount;
     detailTable = &page->lists[1].table;
     while (i < entryCount) {
-        if (itemId == (s32)x3_pagedTableGetEntryAt(detailTable, i)) {
+        if (itemId == PAGED_TABLE_INT(x3_pagedTableGetEntryAt(detailTable, i))) {
             x3_pagedTableSeek(detailTable, i & 0xFFFF);
             break;
         }
@@ -1278,7 +1271,7 @@ void x3_equipPairSlotOpenStore(u8 *statusOut, s32 statusIndex) {
 
 /* 1 when enabled is nonzero and pad 0 holds L2, R2, L1, R1 or Triangle, else 0. */
 s32 x3_padButtonPressedIf(s32 enabled) {
-    if (enabled && (gPadDataPressed[0] & (PAD_L2 | PAD_R2 | PAD_L1 | PAD_R1 | PAD_TRIANGLE))) {
+    if (enabled && (x3_padGetPortData(0)->pressed & (PAD_L2 | PAD_R2 | PAD_L1 | PAD_R1 | PAD_TRIANGLE))) {
         return 1;
     }
     return 0;
@@ -1475,7 +1468,7 @@ void x3_equipPageUpdate(s32 status, s32 statusBits) {
             if (slot == 5) {
                 previousPartId = *x3_equipSlotGet(character, 6);
             }
-            if (x3_equipSlotCommand(character, slot, (s32)x3_pagedTableGetCurrentEntry(&page->lists[1].table)) != 0) {
+            if (x3_equipSlotCommand(character, slot, PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(&page->lists[1].table))) != 0) {
                 x3_seVoiceStartDefault(2);
                 x3_gMainMenuExitActions |= 1;
                 x3_tiSheetCopyTrailingField(&page->sheet, &page->lists[1].table);
@@ -1563,7 +1556,7 @@ void x3_equipPageUpdate(s32 status, s32 statusBits) {
                             x3_equipPageSetStep(7);
                         } else {
                             x3_seVoiceStartDefault(2);
-                            x3_equipPageSelectItem((u32)x3_pagedTableGetCurrentEntry(&gMainMenu->inventoryTable));
+                            x3_equipPageSelectItem(PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(&gMainMenu->inventoryTable)));
                         }
                         break;
                     }
@@ -1601,7 +1594,7 @@ void x3_equipPageUpdate(s32 status, s32 statusBits) {
                 x3_equipPageSetStep(7);
             } else {
                 x3_seVoiceStartDefault(2);
-                x3_equipPageSelectItem((u32)x3_pagedTableGetCurrentEntry(&gMainMenu->inventoryTable));
+                x3_equipPageSelectItem(PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(&gMainMenu->inventoryTable)));
             }
         } else if (status < 0) {
             x3_equipPageSetStep(9);
@@ -1680,7 +1673,7 @@ void x3_equipPageSetStep(s32 step) {
             count = page->roster ? 6 : 5;
             x3_pagedTableSetPageSizes(&page->lists[0].table, count, 0);
             for (i = 0; i < count; i++) {
-                x3_pagedTableAppend(&page->lists[0].table, (void *)i, 2);
+                x3_pagedTableAppend(&page->lists[0].table, PAGED_TABLE_VALUE(i), 2);
             }
             x3_pagedTableSetTextBox(&page->lists[0].table, 0, 0xE0, 0x2F);
         }
@@ -1895,7 +1888,7 @@ void x3_equipPageDrawPanel(u8 rawAlpha, MainMenuPage *page, PagedTable *rosterTa
             x3_sheetFrameDrawGrid(&page->sheet);
             x3_sheetFrameDrawBox(&page->sheet);
             for (i = 0; i < page->lists[1].table.filledEntryCount; i++) {
-                itemId = (s32)x3_pagedTableGetEntryAt(&page->lists[1].table, i);
+                itemId = PAGED_TABLE_INT(x3_pagedTableGetEntryAt(&page->lists[1].table, i));
                 if (x3_sheetFramePosition(0, &page->sheet, i) != 0) {
                     /* a first slot-byte read whose value is not used precedes the colour choice */
                     x3_pagedTableGetSlotByte(&page->lists[1].table, i);
@@ -2005,7 +1998,7 @@ void x3_equipPageDrawPanel(u8 rawAlpha, MainMenuPage *page, PagedTable *rosterTa
             liveStats = x3_battleEntrySlot(character);
             *savedStats = *x3_unitGetValueById(character);
             wornItem = x3_equipSlotGet(character, slot)[0];
-            shownItem = (s32)x3_pagedTableGetEntryAt(&page->lists[1].table, page->lists[1].table.cursor);
+            shownItem = PAGED_TABLE_INT(x3_pagedTableGetEntryAt(&page->lists[1].table, page->lists[1].table.cursor));
             if (slot == 5) {
                 pairedItem = x3_equipSlotGet(character, 6)[0];
             }
@@ -2116,7 +2109,7 @@ void x3_equipPageDraw(s32 rawAlpha) {
     x3_xglFontSetAlphaScale(((alpha * gMainMenu->inventoryFade.level) >> 7) & 0xFF);
     x3_xglFontResetState();
     if (inventoryTable->filledEntryCount != 0) {
-        itemId = (s32)x3_pagedTableGetCurrentEntry(inventoryTable);
+        itemId = PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(inventoryTable));
     } else {
         itemId = 0;
     }
@@ -2132,7 +2125,7 @@ void x3_equipPageDraw(s32 rawAlpha) {
     x3_sheetFrameDrawGrid(&gMainMenu->inventorySheet);
     x3_sheetFrameDrawBox(&gMainMenu->inventorySheet);
     for (entry = 0; entry < inventoryTable->filledEntryCount; entry++) {
-        itemId = (s32)x3_pagedTableGetEntryAt(inventoryTable, entry);
+        itemId = PAGED_TABLE_INT(x3_pagedTableGetEntryAt(inventoryTable, entry));
         category = itemId >> 8;
         itemId &= 0xFF;
         if (x3_sheetFramePosition(0, &gMainMenu->inventorySheet, entry) == 0) {
@@ -2249,7 +2242,7 @@ void x3_statusPageListBuild(s32 listKind) {
     /* list kind 0 and any other: a case 0 label next to default changes the switch dispatch */
     default:
         for (i = 0; i < 5; i++) {
-            x3_pagedTableSetEntry(detailTable, entryCount++, (void *)(page->roster ? i + 5 : i), 2);
+            x3_pagedTableSetEntry(detailTable, entryCount++, PAGED_TABLE_VALUE((page->roster ? i + 5 : i)), 2);
         }
         break;
     case 1:
@@ -2257,7 +2250,7 @@ void x3_statusPageListBuild(s32 listKind) {
             baseKey = 2;
             fixedKey = baseKey | PAGED_TABLE_KEY_FIXED_FRAME;
             if (x3_etherIsLearned(character, i)) {
-                x3_pagedTableSetEntry(detailTable, entryCount++, (void *)i,
+                x3_pagedTableSetEntry(detailTable, entryCount++, PAGED_TABLE_VALUE(i),
                                    x3_learnGroupHasEntry(character, GROUP_KIND_ETHER, i) == 0 ? baseKey : fixedKey);
             }
         }
@@ -2267,7 +2260,7 @@ void x3_statusPageListBuild(s32 listKind) {
             baseKey = 2;
             fixedKey = baseKey | PAGED_TABLE_KEY_FIXED_FRAME;
             if (x3_techAttackIsLearned(character, i)) {
-                x3_pagedTableSetEntry(detailTable, entryCount++, (void *)i,
+                x3_pagedTableSetEntry(detailTable, entryCount++, PAGED_TABLE_VALUE(i),
                                    x3_learnGroupHasEntry(character, GROUP_KIND_TECH_ATTACK, i) == 0 ? baseKey : fixedKey);
             }
         }
@@ -2277,7 +2270,7 @@ void x3_statusPageListBuild(s32 listKind) {
         for (i = 1; i < 0x3D; i++) {
             group = x3_battleLevelLearnEntryGet(i);
             if (group != 0 && group->entries[character - 1].kind == GROUP_KIND_SKILL && i <= stats->expLevel) {
-                x3_pagedTableSetEntry(detailTable, entryCount++, (void *)(s32)group->entries[character - 1].id,
+                x3_pagedTableSetEntry(detailTable, entryCount++, PAGED_TABLE_VALUE(group->entries[character - 1].id),
                                    PAGED_TABLE_KEY_FIXED_FRAME | 2);
             }
         }
@@ -2288,7 +2281,7 @@ void x3_statusPageListBuild(s32 listKind) {
                         x3_skillBoardNodeValueGet(character, i, row, column) > 0 &&
                         x3_skillBoardRowBitTest(character, i, row, column)) {
                         x3_pagedTableSetEntry(detailTable, entryCount++,
-                                           (void *)x3_skillBoardNodeValueGet(character, i, row, column), 2);
+                                           PAGED_TABLE_VALUE(x3_skillBoardNodeValueGet(character, i, row, column)), 2);
                     }
                 }
             }
@@ -2299,7 +2292,7 @@ void x3_statusPageListBuild(s32 listKind) {
             baseKey = 2;
             fixedKey = baseKey | PAGED_TABLE_KEY_FIXED_FRAME;
             if (x3_specialAttackIsLearned(character, i)) {
-                x3_pagedTableSetEntry(detailTable, entryCount++, (void *)i,
+                x3_pagedTableSetEntry(detailTable, entryCount++, PAGED_TABLE_VALUE(i),
                                    x3_learnGroupHasEntry(character, GROUP_KIND_SPECIAL_ATTACK, i) == 0 ? baseKey
                                                                                                     : fixedKey);
             }
@@ -2310,7 +2303,7 @@ void x3_statusPageListBuild(s32 listKind) {
             s16 *slot = x3_equipSlotGet(character, i + 10);
 
             if (*slot != 0) {
-                x3_pagedTableSetEntry(detailTable, entryCount++, (void *)(s32)*slot, 2);
+                x3_pagedTableSetEntry(detailTable, entryCount++, PAGED_TABLE_VALUE(*slot), 2);
             }
         }
         break;
@@ -2674,7 +2667,7 @@ void x3_statusPageDraw(s32 rawAlpha) {
             x3_sheetFrameDrawBox(&menu->pages[MAIN_MENU_PAGE_STATUS].sheet);
             for (i = 0; i < detailTable->filledEntryCount; i++) {
                 color = x3_pagedTableGetSlotByte(detailTable, i);
-                entryNumber = (s32)x3_pagedTableGetEntryAt(detailTable, i);
+                entryNumber = PAGED_TABLE_INT(x3_pagedTableGetEntryAt(detailTable, i));
                 x3_sheetFrameSetCellAlpha(&page->sheet, i, (u8)(color >> 1));
                 color = color > 0x10 ? 0x80767B5D : 0x80626262;
                 if (x3_pagedTableGetKeyAt(detailTable, i) & PAGED_TABLE_KEY_FIXED_FRAME) {
@@ -2808,7 +2801,7 @@ void x3_statusPageDraw(s32 rawAlpha) {
                 if (page->choice == 1) {
                     slideX = *x3_equipSlotGet(character, page->lists[1].table.cursor);
                 } else {
-                    slideX = (s32)x3_pagedTableGetCurrentEntry(&page->lists[1].table);
+                    slideX = PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(&page->lists[1].table));
                     if (page->lists[1].table.filledEntryCount == 0) {
                         slideX = 0;
                     }
@@ -3025,7 +3018,7 @@ void x3_itemPageListBuild(void) {
                 heldItem = x3_itemDataGet(0, gMainMenu->collectedIds[i]);
                 if ((heldItem->consumable.readyFlags & 0x10) && x3_battleRosterEntryIdCountGet(1) > 0 &&
                     (heldItem->consumable.readyFlags & 0x1)) {
-                    x3_pagedTableSetEntry(detailTable, placedIndex++, (void *)(s32)gMainMenu->collectedIds[i], 2);
+                    x3_pagedTableSetEntry(detailTable, placedIndex++, PAGED_TABLE_VALUE(gMainMenu->collectedIds[i]), 2);
                     gMainMenu->collectedIds[i] = 0;
                 }
             }
@@ -3054,7 +3047,7 @@ void x3_itemPageListBuild(void) {
                     key &= ~PAGED_TABLE_KEY_DISABLED;
                     key |= PAGED_TABLE_KEY_FIXED_FRAME;
                 }
-                x3_pagedTableSetEntry(detailTable, placedIndex++, (void *)(s32)gMainMenu->collectedIds[i], (u16)key);
+                x3_pagedTableSetEntry(detailTable, placedIndex++, PAGED_TABLE_VALUE(gMainMenu->collectedIds[i]), (u16)key);
             }
         }
         x3_pagedTableSetTextBox(detailTable, 0, 0xA0, 0x19);
@@ -3091,7 +3084,7 @@ void x3_itemPageUpdate(s32 menuAction, s32 statusBits) {
         detailTable = &page->lists[1].table;
         x3_tiSheetCopyTrailingField(&page->sheet, detailTable);
         if (page->lists[1].table.filledEntryCount != 0) {
-            shownItem = x3_itemDataGet(0, (s32)x3_pagedTableGetCurrentEntry(detailTable));
+            shownItem = x3_itemDataGet(0, PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(detailTable)));
             /* readyFlags bits 0x08 and 0x10: 0x10 alone marks an item for roster 1, shown while roster 1 has entries */
             if ((shownItem->consumable.readyFlags & 0x18) == 0x10 && x3_battleRosterEntryIdCountGet(1) > 0) {
                 page->roster = 1;
@@ -3132,7 +3125,7 @@ void x3_itemPageUpdate(s32 menuAction, s32 statusBits) {
         }
         if (menuAction != 0) {
             if (menuAction > 0) {
-                itemId = (s32)x3_pagedTableGetCurrentEntry(detailTable);
+                itemId = PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(detailTable));
                 if (x3_pagedTableGetKeyAt(detailTable, detailTable->cursor) & PAGED_TABLE_KEY_FIXED_FRAME) {
                     x3_seVoiceStartDefault(0x1E);
                     x3_inventoryCountAdd(0, itemId, -1);
@@ -3180,7 +3173,7 @@ void x3_itemPageUpdate(s32 menuAction, s32 statusBits) {
     case 5:
     case 6:
         detailTable = &page->lists[1].table;
-        itemId = (s32)x3_pagedTableGetCurrentEntry(detailTable);
+        itemId = PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(detailTable));
         if (menuAction == 0) {
             return;
         }
@@ -3355,12 +3348,12 @@ void x3_itemPageDraw(s32 rawAlpha) {
             if (x3_pagedTableGetKeyAt(detailTable, i) & PAGED_TABLE_KEY_DISABLED) {
                 color = x3_colorBlendAverage(0x80000000, color);
             }
-            x3_sheetFrameDrawText(&page->sheet, i, color, x3_itemTextGet(0, (s32)x3_pagedTableGetEntryAt(detailTable, i), 0));
+            x3_sheetFrameDrawText(&page->sheet, i, color, x3_itemTextGet(0, PAGED_TABLE_INT(x3_pagedTableGetEntryAt(detailTable, i)), 0));
             x3_sheetFrameDrawValue(&page->sheet, i, color,
-                                x3_inventoryCountGet(0, (s32)x3_pagedTableGetEntryAt(detailTable, i)));
+                                x3_inventoryCountGet(0, PAGED_TABLE_INT(x3_pagedTableGetEntryAt(detailTable, i))));
         }
         x3_fontQueueColorState(0x80626262);
-        x3_entryTextBoxDrawKeepColour(0x10, 0x12A, x3_itemTextGet(0, (s32)x3_pagedTableGetCurrentEntry(detailTable), 1), 0xD8);
+        x3_entryTextBoxDrawKeepColour(0x10, 0x12A, x3_itemTextGet(0, PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(detailTable)), 1), 0xD8);
     }
     x3_xglFontResetState();
     x3_fontQueueColorState(0x80808080);
@@ -3389,7 +3382,7 @@ void x3_itemPageDraw(s32 rawAlpha) {
                 x3_sheetFrameDrawText(&targetSheet, i, color, x3_messageTextGet(0x165));
             } else {
                 x3_sheetFrameDrawText(&targetSheet, i, color,
-                                   x3_itemTextGet(8, (s32)x3_pagedTableGetEntryAt(&page->lists[0].table, i), 0));
+                                   x3_itemTextGet(8, PAGED_TABLE_INT(x3_pagedTableGetEntryAt(&page->lists[0].table, i)), 0));
             }
         }
         x3_fontQueueColorState(0x80626262);
@@ -3397,7 +3390,7 @@ void x3_itemPageDraw(s32 rawAlpha) {
             0x10, 0x120,
             (x3_pagedTableGetKeyAt(&page->lists[0].table, page->lists[0].table.cursor) & PAGED_TABLE_KEY_DISABLED)
                 ? 0
-                : x3_itemTextGet(8, (s32)x3_pagedTableGetCurrentEntry(&page->lists[0].table), 1),
+                : x3_itemTextGet(8, PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(&page->lists[0].table)), 1),
             0x1DE);
     }
     x3_xglFontSetAlphaScale(alpha);
@@ -3419,7 +3412,7 @@ void x3_etherPageListBuild(void) {
     } else {
         rosterTable = &gMainMenu->rosterPickTable[page->roster];
     }
-    character = x3_battleRosterEntryIdGet((s32)x3_pagedTableGetCurrentEntry(rosterTable), 0);
+    character = x3_battleRosterEntryIdGet(PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(rosterTable)), 0);
     characterStats = x3_unitGetValueById(character);
     etherCount = x3_characterSlotValuesCollect(character, gMainMenu->collectedIds);
     x3_pagedTableSetCount(&page->lists[0].table, etherCount);
@@ -3429,7 +3422,7 @@ void x3_etherPageListBuild(void) {
             if (characterStats->ep < x3_battleEtherEntryGet(gMainMenu->collectedIds[i])->baseCost) {
                 key |= PAGED_TABLE_KEY_DISABLED;
             }
-            x3_pagedTableSetEntry(&page->lists[0].table, i, (void *)(s32)gMainMenu->collectedIds[i], key);
+            x3_pagedTableSetEntry(&page->lists[0].table, i, PAGED_TABLE_VALUE(gMainMenu->collectedIds[i]), key);
         }
         x3_pagedTableSetTextBox(&page->lists[0].table, 0, 0xA0, 0x19);
         page->lists[0].table.flags |= 4;
@@ -3490,7 +3483,7 @@ void x3_etherPageUpdate(s32 menuAction, s32 statusBits) {
             return;
         }
         if (menuAction > 0) {
-            if (x3_battleEtherEntryGet((s32)x3_pagedTableGetEntryAt(&page->lists[0].table, menuAction - 1))->flags &
+            if (x3_battleEtherEntryGet(PAGED_TABLE_INT(x3_pagedTableGetEntryAt(&page->lists[0].table, menuAction - 1)))->flags &
                 ITEM_TARGETS_PARTY) {
                 x3_etherPageSetStep(6);
             } else {
@@ -3510,16 +3503,16 @@ void x3_etherPageUpdate(s32 menuAction, s32 statusBits) {
                 targetRosterId = x3_battleRosterEntryIdGet(gMainMenu->rosterTable[page->roster].cursor, page->roster);
                 casterRosterId = x3_battleRosterEntryIdGet(gMainMenu->rosterPickTable[page->roster].cursor, page->roster);
                 if (x3_etherHealUse(casterRosterId, targetRosterId,
-                                 (s32)x3_pagedTableGetCurrentEntry(&page->lists[0].table))) {
+                                 PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(&page->lists[0].table)))) {
                     casterStats = x3_unitGetValueById(casterRosterId);
                     if (page->step == 2) {
                         casterTable = &gMainMenu->rosterTable[page->roster];
                     } else {
                         casterTable = &gMainMenu->rosterPickTable[page->roster];
                     }
-                    etherId = (s32)x3_pagedTableGetCurrentEntry(&page->lists[0].table);
+                    etherId = PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(&page->lists[0].table));
                     if (casterStats->ep <
-                        x3_unitEtherCostGet(x3_battleRosterEntryIdGet((s32)x3_pagedTableGetCurrentEntry(casterTable), 0),
+                        x3_unitEtherCostGet(x3_battleRosterEntryIdGet(PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(casterTable)), 0),
                                          etherId)) {
                         x3_etherPageSetStep(4);
                         x3_pagedTableSetSlotByte(&page->lists[0].table, page->lists[0].table.cursor, 0x80);
@@ -3658,19 +3651,19 @@ void x3_etherPageDraw(s32 rawAlpha) {
             if (x3_pagedTableGetKeyAt(&page->lists[0].table, i) & PAGED_TABLE_KEY_DISABLED) {
                 colour = x3_colorBlendAverage(0x80000000, colour);
             }
-            etherId = (s32)x3_pagedTableGetEntryAt(&page->lists[0].table, i);
+            etherId = PAGED_TABLE_INT(x3_pagedTableGetEntryAt(&page->lists[0].table, i));
             /* the record itself is not used: only its name is drawn */
             x3_battleEtherEntryGet(etherId);
             x3_sheetFrameDrawText(&page->sheet, i, colour, x3_battleEtherEntryTextGet(etherId, 0));
             x3_sheetFrameDrawValue(
                 &page->sheet, i, colour,
-                x3_unitEtherCostGet(x3_battleRosterEntryIdGet((s32)x3_pagedTableGetCurrentEntry(casterTable), 0), etherId));
+                x3_unitEtherCostGet(x3_battleRosterEntryIdGet(PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(casterTable)), 0), etherId));
         }
     }
     if (page->alpha.level != 0) {
         fadedAlpha = (alpha * page->alpha.level) >> 7;
         x3_xglFontSetAlphaScale(fadedAlpha & 0xFF);
-        etherId = (s32)x3_pagedTableGetCurrentEntry(&page->lists[0].table);
+        etherId = PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(&page->lists[0].table));
         x3_fontQueueColorState(0x80626262);
         x3_entryTextBoxDrawKeepColour(0x10, 0x12A, x3_battleEtherEntryTextGet(etherId, 1), 0xD8);
     }
@@ -4168,7 +4161,7 @@ void x3_optionsPageUpdate(s32 status, s32 statusBits) {
         if (status < 0) {
             x3_mainMenuSetPage(MAIN_MENU_PAGE_MAIN);
         } else {
-            entry = (s32)x3_pagedTableGetCurrentEntry(&page->lists[0].table);
+            entry = PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(&page->lists[0].table));
             x3_helpLineSetText(x3_messageTextGet(entry + 0x1A4));
             if (x3_menuPadConfirmPressed()) {
                 switch (entry) {
@@ -4346,14 +4339,14 @@ void x3_mainMenuScreenUpdate(void) {
             x3_pagedTableStepCursorUnmasked(&gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table, -1,
                                          PAGED_TABLE_KEY_FIXED_FRAME | PAGED_TABLE_KEY_DISABLED);
             x3_saveLoadMenuSwitchPage(
-                (s32)x3_pagedTableGetCurrentEntry(&gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table) + 1);
+                PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(&gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table)) + 1);
             x3_seVoiceStartDefault(6);
         }
         if (x3_menuPadStatusGet()->pressed & PAD_R2) {
             x3_pagedTableStepCursorUnmasked(&gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table, 1,
                                          PAGED_TABLE_KEY_FIXED_FRAME | PAGED_TABLE_KEY_DISABLED);
             x3_saveLoadMenuSwitchPage(
-                (s32)x3_pagedTableGetCurrentEntry(&gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table) + 1);
+                PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(&gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table)) + 1);
             x3_seVoiceStartDefault(6);
         }
     }
@@ -4433,7 +4426,7 @@ s32 x3_mainMenuRun(s32 startOptions) {
 
     savedVsyncsPerFrame = x3_gVsyncsPerFrame;
     x3_gVsyncsPerFrame = 1;
-    x3_memPoolInit(0x980000, 0x100000);
+    x3_memPoolInit(x3_memWindowAt(X3_WIN_MENU_POOL), X3_MEM_WINDOW_SIZE);
     sequenceResult = x3_mainMenuScreenOpen(startOptions);
     x3_pagedTablePoolShutdown();
     x3_memPoolReset();

@@ -21,6 +21,7 @@
 #include "ov04/backgroundModel.h"
 #include "ov04/helpers.h"
 #include "ov04/cd_read.h"
+#include "x3_text.h"
 
 /* Frames and counts. Timers count frames unless the comment says otherwise. */
 #define COUNTDOWN_ENDED -1              /* countdownTicks once the countdown has ended */
@@ -418,13 +419,15 @@ void x3_titleScreenUpdate(void) {
             x3_characterVoicePlay(0, 3);
             x3_buttonHistoryClear();
             x3_gScreenModeControlStorage.unlockedStages = STAGE_UNLOCK_COUNT;
-            x3_recordTextShow("FREE ALL STAGE!", 0x54, 0x4C, 0x40, 0x18, 0.75f, 0, 0x78);
+            x3_recordTextShow(x3_text(X3_TEXT_OV04_SCREEN_MODES_FREE_ALL_STAGE), 0x54, 0x4C, 0x40, 0x18, 0.75f, 0,
+                              0x78);
             x3_messageLogAddEntry(0x236);
         }
         if (x3_buttonHistoryMatches("UDLR8246Z") == 1) {
             x3_characterVoicePlay(0, 4);
             x3_gScreenModeControlStorage.modeBits |= SCREEN_MODE_SOUND_TEST;
-            x3_recordTextShow("NOW SOUND TEST!", 0x54, 0x4C, 0x40, 0x18, 0.75f, 0, 0x78);
+            x3_recordTextShow(x3_text(X3_TEXT_OV04_SCREEN_MODES_NOW_SOUND_TEST), 0x54, 0x4C, 0x40, 0x18, 0.75f, 0,
+                              0x78);
             x3_gScreenModeControlStorage.menuCursor = 0;
             x3_gScreenModeControlStorage.unlockStep = UNLOCK_STEP_COUNT;
             x3_messageLogAddEntry(0x233);
@@ -434,30 +437,34 @@ void x3_titleScreenUpdate(void) {
             if (x3_gOptionWords.flags & OPTION_EDIT_UNLIMITED) {
                 x3_characterVoicePlay(1, 2);
                 x3_gOptionWords.flags &= ~OPTION_EDIT_UNLIMITED;
-                x3_recordTextShow("EDIT LIMITED!", 0x54, 0x64, 0x40, 0x18, 0.75f, 0, 0x78);
+                x3_recordTextShow(x3_text(X3_TEXT_OV04_SCREEN_MODES_EDIT_LIMITED), 0x54, 0x64, 0x40, 0x18, 0.75f, 0,
+                                  0x78);
                 x3_messageLogAddEntry(0x238);
             } else {
                 x3_characterVoicePlay(1, 1);
                 x3_gOptionWords.flags |= OPTION_EDIT_UNLIMITED;
-                x3_recordTextShow("EDIT UNLIMITED!", 0x54, 0x4C, 0x40, 0x18, 0.75f, 0, 0x78);
+                x3_recordTextShow(x3_text(X3_TEXT_OV04_SCREEN_MODES_EDIT_UNLIMITED), 0x54, 0x4C, 0x40, 0x18, 0.75f, 0,
+                                  0x78);
                 x3_messageLogAddEntry(0x237);
             }
         }
         if (x3_buttonHistoryMatches("UUDDLRLR62") == 1) {
             x3_characterVoicePlay(1, 7);
             x3_gScreenModeControlStorage.unlockedStages = x3_intMaxCapped(x3_gScreenModeControlStorage.unlockedStages, 0, 8);
-            x3_recordTextShow("SECRET STAGE!", 0x54, 0x64, 0x40, 0x18, 0.75f, 0, 0x78);
+            x3_recordTextShow(x3_text(X3_TEXT_OV04_SCREEN_MODES_SECRET_STAGE), 0x54, 0x64, 0x40, 0x18, 0.75f, 0, 0x78);
         }
         if (x3_buttonHistoryMatches("2648LLLLRRRRZ") == 1) {
             if (x3_gOptionWords.flags & OPTION_STAGE_ONMEMORY) {
                 x3_characterVoicePlay(1, 6);
                 x3_gOptionWords.flags &= ~OPTION_STAGE_ONMEMORY;
-                x3_recordTextShow("STAGE RAPIDLOAD!", 0x54, 0x40, 0x40, 0x18, 0.75f, 0, 0x78);
+                x3_recordTextShow(x3_text(X3_TEXT_OV04_SCREEN_MODES_STAGE_RAPIDLOAD), 0x54, 0x40, 0x40, 0x18, 0.75f, 0,
+                                  0x78);
                 x3_messageLogAddEntry(0x234);
             } else {
                 x3_characterVoicePlay(0, 5);
                 x3_gOptionWords.flags |= OPTION_STAGE_ONMEMORY;
-                x3_recordTextShow("STAGE ONMEMORY!", 0x54, 0x4C, 0x40, 0x18, 0.75f, 0, 0x78);
+                x3_recordTextShow(x3_text(X3_TEXT_OV04_SCREEN_MODES_STAGE_ONMEMORY), 0x54, 0x4C, 0x40, 0x18, 0.75f, 0,
+                                  0x78);
                 x3_messageLogAddEntry(0x235);
             }
         }
@@ -467,7 +474,8 @@ void x3_titleScreenUpdate(void) {
             x3_gMasterCodeActive = 1;
             x3_gOptionWords.flags |= OPTION_MASTER_CODE;
             x3_optionUnlocksUpdate(1);
-            x3_recordTextShow("MASTER CODE ON!", 0x54, 0x4C, 0x40, 0x18, 0.75f, 0, 0x78);
+            x3_recordTextShow(x3_text(X3_TEXT_OV04_SCREEN_MODES_MASTER_CODE_ON), 0x54, 0x4C, 0x40, 0x18, 0.75f, 0,
+                              0x78);
         }
     }
     if (x3_PadData[0].pressed & PAD_START) {

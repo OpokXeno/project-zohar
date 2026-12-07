@@ -3,35 +3,34 @@
 #include "shared.h"
 typedef float f32;
 
-void x3_xglMatrixUnit(f32 *matrix);
-void x3_xglMatrixRotX(f32 *matrix, f32 *source, f32 angle);
-void x3_xglMatrixRotY(f32 *matrix, f32 *source, f32 angle);
-void x3_xglVectorMulMat(f32 *destination, f32 *matrix, f32 *vector);
+#include "engine/zgs_vec.h"
+
+void x3_xglMatrixUnit(Matrix4 destination);
+void x3_xglMatrixRotX(Matrix4 destination, const Matrix4 source, float angle);
+void x3_xglMatrixRotY(Matrix4 destination, const Matrix4 source, float angle);
+void x3_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
 
 /*
  * Writes into resultPoint basePoint plus the offset (0, 0, offsetZ) turned by angles[1] about Y and then by angles[0]
  * about X.
  */
 void x3_xglPointAddRotatedOffset(void *resultPoint, void *basePoint, f32 *angles, f32 offsetZ) {
-    f32 unrotatedOffset[4];
-    f32 rotatedOffset[4];
-    f32 rotation[0x10];
-    f32 rotationY[0x10];
+    Vector4 unrotatedOffset;
+    Vector4 rotatedOffset;
+    Matrix4 rotation;
+    Matrix4 rotationY;
 
-    memset(&unrotatedOffset[0], 0, 0x10);
-    unrotatedOffset[2] = offsetZ;
-    x3_xglMatrixUnit(&rotation[0]);
-    x3_xglMatrixRotY(&rotationY[0], &rotation[0], angles[1]);
-    x3_xglMatrixRotX(&rotation[0], &rotationY[0], angles[0]);
-    x3_xglVectorMulMat(&rotatedOffset[0], &rotation[0], &unrotatedOffset[0]);
-    __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(basePoint) : "memory");
-    __asm__ __volatile__("lqc2 vf21, 0(%0)" : : "r"(&rotatedOffset[0]) : "memory");
-    __asm__ __volatile__("vadd.xyzw vf20, vf20, vf21" : : : "memory");
-    __asm__ __volatile__("sqc2 vf20, 0(%0)" : : "r"(resultPoint) : "memory");
+    memset(&unrotatedOffset, 0, 0x10);
+    unrotatedOffset.z = offsetZ;
+    x3_xglMatrixUnit(rotation);
+    x3_xglMatrixRotY(rotationY, rotation, angles[1]);
+    x3_xglMatrixRotX(rotation, rotationY, angles[0]);
+    x3_xglVectorMulMat(&rotatedOffset, rotation, &unrotatedOffset);
+    zgs_vec_store(resultPoint, zgs_vec_add(zgs_vec_load(basePoint), rotatedOffset));
 }
 
-f32 x3_xglPointLength(f32 *firstPoint, f32 *secondPoint);
-void x3_xglVectorNormal(f32 *destination, f32 *source);
+f32 x3_xglPointLength(Vector4 *startPoint, Vector4 *endPoint);
+void x3_xglVectorNormal(Vector4 *destination, const Vector4 *source);
 void x3_xglPointProjectOnLine(f32 *resultPoint, f32 *linePoint, f32 *unitDirection, f32 *point);
 
 /*
@@ -40,15 +39,12 @@ void x3_xglPointProjectOnLine(f32 *resultPoint, f32 *linePoint, f32 *unitDirecti
  * the end point nearer to referencePoint is written instead.
  */
 void x3_xglPointClampToSegment(f32 *resultPoint, f32 *startPoint, f32 *endPoint, f32 *referencePoint) {
-    f32 toPoint[4];
+    Vector4 toPoint;
     f32 startDistance;
 
-    __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(endPoint) : "memory");
-    __asm__ __volatile__("lqc2 vf21, 0(%0)" : : "r"(startPoint) : "memory");
-    __asm__ __volatile__("vsub.xyzw vf20, vf20, vf21" : : : "memory");
-    __asm__ __volatile__("sqc2 vf20, 0(%0)" : : "r"(toPoint) : "memory");
-    x3_xglVectorNormal(&toPoint[0], &toPoint[0]);
-    x3_xglPointProjectOnLine(resultPoint, startPoint, &toPoint[0], referencePoint);
+    toPoint = zgs_vec_sub(zgs_vec_load(endPoint), zgs_vec_load(startPoint));
+    x3_xglVectorNormal(&toPoint, &toPoint);
+    x3_xglPointProjectOnLine(resultPoint, startPoint, &toPoint.x, referencePoint);
     if (startPoint[0] < resultPoint[0] && resultPoint[0] < endPoint[0]) {
         return;
     }
@@ -67,32 +63,30 @@ void x3_xglPointClampToSegment(f32 *resultPoint, f32 *startPoint, f32 *endPoint,
     if (endPoint[2] < resultPoint[2] && resultPoint[2] < startPoint[2]) {
         return;
     }
-    startDistance = x3_xglPointLength(startPoint, referencePoint);
-    if (startDistance < x3_xglPointLength(endPoint, referencePoint)) {
+    startDistance = x3_xglPointLength((Vector4 *)startPoint, (Vector4 *)referencePoint);
+    if (startDistance < x3_xglPointLength((Vector4 *)endPoint, (Vector4 *)referencePoint)) {
         *(Vector4 *)resultPoint = *(Vector4 *)startPoint;
     } else {
         *(Vector4 *)resultPoint = *(Vector4 *)endPoint;
     }
 }
 
-void x3_xglVectorInner(f32 *destination, f32 *left, f32 *right);
-void x3_xglVectorScaleAddXYZ(f32 *destination, f32 *first, f32 *addend, f32 scale);
+void x3_xglVectorInner(float *dotProduct, const Vector4 *left, const Vector4 *right);
+void x3_xglVectorScaleAddXYZ(Vector4 *scaledSum, const Vector4 *vector, const Vector4 *addend, float scale);
 
 /*
  * Projects point on the line through linePoint with the unit direction unitDirection and writes the foot to
  * resultPoint: linePoint + unitDirection * (|point - linePoint| * dot(unitDirection, normalize(point - linePoint))).
  */
 void x3_xglPointProjectOnLine(f32 *resultPoint, f32 *linePoint, f32 *unitDirection, f32 *point) {
-    f32 toPoint[4];
+    Vector4 toPoint;
     f32 projectionDot;
     f32 distanceToPoint;
 
-    __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(point) : "memory");
-    __asm__ __volatile__("lqc2 vf21, 0(%0)" : : "r"(linePoint) : "memory");
-    __asm__ __volatile__("vsub.xyzw vf20, vf20, vf21" : : : "memory");
-    __asm__ __volatile__("sqc2 vf20, 0(%0)" : : "r"(toPoint) : "memory");
-    x3_xglVectorNormal(&toPoint[0], &toPoint[0]);
-    distanceToPoint = x3_xglPointLength(linePoint, point);
-    x3_xglVectorInner(&projectionDot, unitDirection, &toPoint[0]);
-    x3_xglVectorScaleAddXYZ(resultPoint, unitDirection, linePoint, distanceToPoint * projectionDot);
+    toPoint = zgs_vec_sub(zgs_vec_load(point), zgs_vec_load(linePoint));
+    x3_xglVectorNormal(&toPoint, &toPoint);
+    distanceToPoint = x3_xglPointLength((Vector4 *)linePoint, (Vector4 *)point);
+    x3_xglVectorInner(&projectionDot, (const Vector4 *)unitDirection, &toPoint);
+    x3_xglVectorScaleAddXYZ((Vector4 *)resultPoint, (const Vector4 *)unitDirection, (const Vector4 *)linePoint,
+                            distanceToPoint * projectionDot);
 }

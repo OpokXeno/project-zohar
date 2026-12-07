@@ -31,7 +31,7 @@ static u32 tiWatSimCursorRow;
 static u32 tiWatSimCursorCol;
 
 /* Water cursor: the held L2 button moves the cursor cell (random cell on press, otherwise one cell per d-pad step
- * within the interior) and lowers that cell of height_buffer_a by drop_amount. */
+ * within the interior) and lowers that cell of height buffer A by drop_amount. */
 void x3_tiWatSimDropAtCursor(TiWatSimItem *waterGrid) {
     u32 cell_index;
 
@@ -77,12 +77,12 @@ void x3_tiWatSimDropAtCursor(TiWatSimItem *waterGrid) {
         }
     }
     cell_index = tiWatSimCursorRow * waterGrid->cols + tiWatSimCursorCol;
-    waterGrid->height_buffer_a[cell_index] = waterGrid->height_buffer_a[cell_index] - waterGrid->drop_amount;
+    TI_WAT_HEIGHT_A(waterGrid)[cell_index] = TI_WAT_HEIGHT_A(waterGrid)[cell_index] - waterGrid->drop_amount;
 }
 
 /* Normal of each interior cell from the height differences of buffer B, scaled by the cell spacing. */
 void x3_tiWatSimComputeNormals(TiWatSimItem *waterGrid) {
-    DoublewordVector4 *normals; /* stores through the union carry alias set 0, like the original */
+    Vector4 *normals; /* in the item's block, which a file places at any multiple of four */
     u32 x;
     u32 y;
     u32 cellIndex;
@@ -93,22 +93,22 @@ void x3_tiWatSimComputeNormals(TiWatSimItem *waterGrid) {
     float length_squared;
     float inverse;
 
-    normals = (DoublewordVector4 *)(waterGrid->block + waterGrid->normals_offset);
+    normals = (Vector4 *)(TI_WAT_BLOCK(waterGrid) + waterGrid->normals_offset);
     for (y = 1; y < waterGrid->rows - 1; y++) {
         row = y * waterGrid->cols;
         for (x = 1; x < waterGrid->cols - 1; x++) {
             cellIndex = row + x;
-            dx = waterGrid->height_buffer_b[cellIndex - 1] - waterGrid->height_buffer_b[cellIndex + 1];
-            normals[cellIndex].vector.x = dx;
-            dz = waterGrid->height_buffer_b[row - waterGrid->cols + x] -
-                 waterGrid->height_buffer_b[row + waterGrid->cols + x];
-            normals[cellIndex].vector.z = dz;
+            dx = TI_WAT_HEIGHT_B(waterGrid)[cellIndex - 1] - TI_WAT_HEIGHT_B(waterGrid)[cellIndex + 1];
+            normals[cellIndex].x = dx;
+            dz = TI_WAT_HEIGHT_B(waterGrid)[row - waterGrid->cols + x] -
+                 TI_WAT_HEIGHT_B(waterGrid)[row + waterGrid->cols + x];
+            normals[cellIndex].z = dz;
             dy = waterGrid->cell_spacing + waterGrid->cell_spacing;
             length_squared = dx * dx + dy * dy + dz * dz;
             inverse = 1.0f / length_squared;
-            normals[cellIndex].vector.x = dx * inverse;
-            normals[cellIndex].vector.y = dy * inverse;
-            normals[cellIndex].vector.z = dz * inverse;
+            normals[cellIndex].x = dx * inverse;
+            normals[cellIndex].y = dy * inverse;
+            normals[cellIndex].z = dz * inverse;
         }
     }
 }
@@ -123,7 +123,7 @@ void x3_tiWatSimStepRain(TiWatSimItem *waterGrid) {
         col = x3_xglSRand() % waterGrid->cols;
         row = x3_xglSRand() % waterGrid->rows;
         if (col != 0 && row != 0 && col != waterGrid->cols - 1 && row != waterGrid->rows - 1) {
-            waterGrid->height_buffer_a[row * waterGrid->cols + col] -= waterGrid->drop_amount * 4.0f;
+            TI_WAT_HEIGHT_A(waterGrid)[row * waterGrid->cols + col] -= waterGrid->drop_amount * 4.0f;
         }
         x3_tiWatSimRainCountdown = x3_xglSRand() % TIWATSIM_RAIN_WAIT_SPREAD + TIWATSIM_RAIN_MIN_WAIT;
     }
@@ -141,7 +141,7 @@ void x3_tiWatSimDisturbAt(TiWatSimItem *waterGrid, Vector4 *pPos) {
     int cellIndex;
 
     neighbourDrop = waterGrid->drop_amount * 0.5f;
-    mask = (float *)(waterGrid->block + waterGrid->mask_offset);
+    mask = (float *)(TI_WAT_BLOCK(waterGrid) + waterGrid->mask_offset);
     if (waterGrid == NULL) {
         x3_assertFailed("pWater", "TiWatSim.euc.c", 218);
     }
@@ -156,20 +156,20 @@ void x3_tiWatSimDisturbAt(TiWatSimItem *waterGrid, Vector4 *pPos) {
     if (col > 0 && col < waterGrid->cols - 1 && row > 0 && row < waterGrid->rows - 1) {
         cellIndex = row * waterGrid->cols + col;
         if (mask[cellIndex] != 0.0f) {
-            waterGrid->height_buffer_a[cellIndex] = waterGrid->height_buffer_a[cellIndex] - waterGrid->drop_amount;
+            TI_WAT_HEIGHT_A(waterGrid)[cellIndex] = TI_WAT_HEIGHT_A(waterGrid)[cellIndex] - waterGrid->drop_amount;
             if (col - 1 >= 0) {
-                waterGrid->height_buffer_a[cellIndex - 1] = waterGrid->height_buffer_a[cellIndex - 1] - neighbourDrop;
+                TI_WAT_HEIGHT_A(waterGrid)[cellIndex - 1] = TI_WAT_HEIGHT_A(waterGrid)[cellIndex - 1] - neighbourDrop;
             }
             if (row - 1 >= 0) {
-                waterGrid->height_buffer_a[(row - 1) * waterGrid->cols + col] =
-                    waterGrid->height_buffer_a[(row - 1) * waterGrid->cols + col] - neighbourDrop;
+                TI_WAT_HEIGHT_A(waterGrid)[(row - 1) * waterGrid->cols + col] =
+                    TI_WAT_HEIGHT_A(waterGrid)[(row - 1) * waterGrid->cols + col] - neighbourDrop;
             }
             if (col + 1 < waterGrid->cols) {
-                waterGrid->height_buffer_a[cellIndex + 1] = waterGrid->height_buffer_a[cellIndex + 1] - neighbourDrop;
+                TI_WAT_HEIGHT_A(waterGrid)[cellIndex + 1] = TI_WAT_HEIGHT_A(waterGrid)[cellIndex + 1] - neighbourDrop;
             }
             if (row + 1 < waterGrid->rows) {
-                waterGrid->height_buffer_a[(row + 1) * waterGrid->cols + col] =
-                    waterGrid->height_buffer_a[(row + 1) * waterGrid->cols + col] - neighbourDrop;
+                TI_WAT_HEIGHT_A(waterGrid)[(row + 1) * waterGrid->cols + col] =
+                    TI_WAT_HEIGHT_A(waterGrid)[(row + 1) * waterGrid->cols + col] - neighbourDrop;
             }
         }
     }
@@ -192,11 +192,11 @@ void x3_tiWatSimRandomizeItem(TiWatSimItem *waterGrid, int heightRange) {
     float *mask;
     u32 i;
 
-    mask = (float *)(waterGrid->block + waterGrid->mask_offset);
+    mask = (float *)(TI_WAT_BLOCK(waterGrid) + waterGrid->mask_offset);
     for (i = 0; i < waterGrid->cell_count; i++) {
         if (mask[i] != 0.0f) {
-            waterGrid->height_buffer_a[i] = (x3_xglSRand() % heightRange) * 0.01f - heightRange * 0.005f;
-            waterGrid->height_buffer_b[i] = 0.0f;
+            TI_WAT_HEIGHT_A(waterGrid)[i] = (x3_xglSRand() % heightRange) * 0.01f - heightRange * 0.005f;
+            TI_WAT_HEIGHT_B(waterGrid)[i] = 0.0f;
         }
     }
 }
@@ -224,7 +224,8 @@ void x3_tiWatSimStoreSecondSourcePos(const Vector4 *position) {
 }
 
 Vector4 x3_tiWatSimSourcePos = {0.0f, 0.0f, 0.0f, 1.0f};
-Vector4 x3_tiWatSimDefaultSourcePos = {5.0f, 0.0f, 5.0f, 1.0f};
+/* The first source position in the space of the grid being sent (tiWaterSendGrid writes it). */
+Vector4 x3_tiWatSimSourcePosTransformed = {5.0f, 0.0f, 5.0f, 1.0f};
 Vector4 x3_tiWatSimSecondSourcePos = {0.0f, 0.0f, 0.0f, 0.0f};
 
 int x3_tiWatSimRainCountdown = 0;

@@ -55,10 +55,9 @@ typedef struct BattleStats {
     short activeMode;         /* +0x8C: 1..3, positive while a mode runs */
     short unk_8E;             /* +0x8E: roboActorIsSettled compares it with 3 */
     signed char byBit[2][32]; /* +0x90 */
-    /* +0xD0: the BattleUnit of the last hit and its CombatCommand, ints: calcHitDmg matches neither with pointers nor
-     * with a union of both. */
-    int mainEntryUnit; /* +0xD0 */
-    int mainEntryLink; /* +0xD4 */
+    /* The BattleUnit of the last hit and its CombatCommand. */
+    struct BattleUnit *mainEntryUnit;
+    struct CombatCommand *mainEntryLink;
     short unk_D8;      /* +0xD8 */
     short soundSlot;   /* +0xDA: -1 when the unit is attached */
     unsigned char unmodeled_DC[0xE0 - 0xDC];

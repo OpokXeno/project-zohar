@@ -2,6 +2,23 @@
  * Original TU 95: 0x00ab4ab8..0x00ab6298 (28 functions)
  */
 #include "common.h"
+#include "main/sceneEntryLayout.h"
+#include "ov02/item_pool_bonus.h"
+#include "ov02/battle_stat_flags.h"
+#include "ov02/robo_param.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_motion.h"
+#include "ov02/robo_order.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_menu.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 #include "main/assert_fail.h"
 #include "main/xgl_pad.h"
 #include "ov02/kaogura.h"
@@ -9,6 +26,10 @@
 #include "ov02/robo_cmd.h"
 #include "ov02/robo_state.h"
 #include "ov02/robo_attackseq.h"
+#include "ov02/robo_battle.h"
+#include "ov02/robo_battle_table.h"
+#include "main/sefEffectRuntime.h"
+#include "ov02/sound_effect.h"
 
 typedef signed char s8;
 
@@ -20,12 +41,13 @@ typedef struct RoboBattleFlowState {
     s32 stateFrames;           /* 0x00 */
     s32 isStartState;          /* 0x04 */
     s32 isStartStateCopy;      /* 0x08 */
-    const void *enterCallback; /* 0x0C */
-    const void *leaveCallback; /* 0x10 */
+    void (*enterCallback)(void *);
+    void (*leaveCallback)(void *);
     s32 flowPhase;             /* 0x14 */
     s32 flowSlots[3];          /* 0x18 */
     s32 active;                /* 0x24 */
-    u8 unk_28[0x88];
+    u8 unk_28[8];
+    PadRecord idlePad; /* an all-zero pad record: the pad the entry callbacks read while the flow is idle */
 } RoboBattleFlowState;
 
 static RoboBattleFlowState gRoboBattleFlowState;
@@ -44,7 +66,6 @@ const char x3_gRoboEffectSkipText[16] = "\261\351\275\320\245\271\245\255\245\30
 
 /* Clears the battle flow block, activates it and sets the state to 0. */
 void x3_roboBattleFlowInit(void) {
-    extern void x3_roboBattleFlowSetState(s32 level, const char *file, s32 line);
 
     memset(&gRoboBattleFlowState, 0, sizeof(RoboBattleFlowState));
     gRoboBattleFlowState.active = 1;
@@ -58,26 +79,10 @@ void x3_roboBattleFlowInit(void) {
 
 /* Flow step: runs the enter callback, dispatches on the flow phase, then runs the leave callback and the
  * per-unit update for the flow. */
-void x3_roboBattleFlowStep(s32 voiceFlags) {
-    extern s32 x3_roboFlowPhaseGet(void);
-    extern void x3_roboBattleFlowResetSlots(void);
-    extern void x3_roboBattleFlowDeadWaitStart(void);
-    extern void x3_roboBattleFlowDeadWaitTick(void);
-    extern void x3_roboBattleFlowSelectEndState(void);
-    extern void x3_roboBattleFlowReserveUnits(void);
-    extern void x3_roboBattleFlowFinishAllUnits(void);
-    extern s32 x3_roboOrderAdvanceDefault(void);
-    extern void x3_roboBattleFlowEndTurnUnits(void);
-    extern void x3_roboBattleTurnBegin(void);
-    extern void x3_roboScriptRunThreads(void);
-    extern void x3_battleSourceCallbacksRun(void *slot);
-    extern void x3_battleMessageUpdateFlags(s32 flags);
-    extern s32 x3_roboOrderCursorKey(void);
-    extern void x3_queueExecuteCurrent(BattleActor * unit);
-    extern void *x3_roboBattleUnitGet(u32 unitId, const char *file, s32 line);
+void x3_roboBattleFlowStep(PadRecord *voiceFlags) {
     RoboBattleFlowState *flow = &gRoboBattleFlowState;
 
-    ((void (*)(void *))flow->enterCallback)(flow);
+    flow->enterCallback(flow);
     if (x3_roboFlowPhaseGet() == 1) {
         x3_roboBattleFlowResetSlots();
     }
@@ -90,7 +95,7 @@ void x3_roboBattleFlowStep(s32 voiceFlags) {
     if (x3_roboFlowPhaseGet() == 4) {
         x3_roboBattleFlowSelectEndState();
     }
-    ((void (*)(void *))flow->leaveCallback)(flow);
+    flow->leaveCallback(flow);
     if (x3_roboFlowPhaseGet() == 5) {
         x3_roboBattleFlowReserveUnits();
     }
@@ -111,7 +116,7 @@ void x3_roboBattleFlowStep(s32 voiceFlags) {
         if (flow->isStartState != 0 && flow->active != 0) {
             x3_battleSourceCallbacksRun(voiceFlags);
         } else {
-            x3_battleSourceCallbacksRun(flow->unk_28 + 8);
+            x3_battleSourceCallbacksRun(&flow->idlePad);
         }
     }
     x3_battleMessageUpdateFlags(voiceFlags);
@@ -123,11 +128,8 @@ void x3_roboBattleFlowStep(s32 voiceFlags) {
 /* Resets the music slots 0 and 1 and the sound playback when resetSound is set and leaves input inactive; otherwise
  * arms camera mode 1 for the current unit and makes the flow active, which enables pad input. */
 void x3_roboBattleFlowSetInputActive(s32 resetSound) {
-    extern s32 x3_roboOrderCursorKey();
-    extern void *x3_roboBattleUnitGet(u32 unitId, const char *file, s32 line);
     extern void x3_faceCutInRelease(s32 slot);
     extern void x3_faceCutInsReset(void);
-    extern void x3_battleCameraShotSet(s32 mode, BattleActor * actor, BattleActor * target, const char *file, s32 line);
     RoboBattleFlowState *flow = &gRoboBattleFlowState;
     BattleActor *actor;
     s32 unitId;
@@ -140,32 +142,19 @@ void x3_roboBattleFlowSetInputActive(s32 resetSound) {
         x3_faceCutInsReset();
         flow->active = 0;
     } else {
-        x3_battleCameraShotSet(1, actor, x3_roboBattleUnitGet(actor->targetSlot, x3_gRoboBattleFlowSourceFile, 215),
-                            x3_gRoboBattleFlowSourceFile, 215);
+        x3_battleCameraShotSet(1, actor, x3_roboBattleUnitGet(actor->targetSlot, x3_gRoboBattleFlowSourceFile, 215));
         flow->active = 1;
     }
 }
 
 /* Does nothing. */
-void x3_roboBattleFlowStubEnter(void) {}
+void x3_roboBattleFlowStubEnter(void *flowState) {}
 
 /* Battle phase step 4D98: phase 0 releases the sound, phase 15 spends the Anima bonus of the units, then the phase
  * counts up (phase 20 on a skip request, phase 50 turns the battle begin, every call adds one). */
-void x3_roboBattleFlowAnimaBonusStep(s32 *flowStep) {
+void x3_roboBattleFlowAnimaBonusStep(void *flowState) {
+    s32 *flowStep = &((RoboBattleFlowState *)flowState)->stateFrames;
     extern unsigned short x3_xglSRand(void);
-    extern s32 x3_roboStartModeGet(void);
-    extern void x3_roboBattleTurnBegin(void);
-    extern void x3_esBonusBannerShow(s32 bonusLevel);
-    extern int x3_roboParamCanStartMode(BattleActor * actor, s32 startActionMode);
-    extern s32 x3_roboModeCostGet(BattleActor * actor, s32 startActionMode);
-    extern void x3_roboParamAdjustCurrent(BattleActor * actor, s32 delta);
-    extern void x3_seReleaseIfReady(void);
-    extern void x3_publishEntryRecordsAndSync(void);
-    extern s32 x3_battleActorHasUnitHandle(BattleActor * actor);
-    extern void *x3_roboBattleUnitGet(u32 unitId, const char *file, s32 line);
-    extern void x3_battleCameraShotSet(s32 startActionMode, BattleActor * actor, BattleActor * targetActor,
-                                    const char *file, s32 line);
-    extern s32 x3_roboBattleFlowSkipRequested(void);
     BattleActor *actor;
     BattleActor *targetActor;
     BattleUnit *battle;
@@ -178,7 +167,7 @@ void x3_roboBattleFlowAnimaBonusStep(s32 *flowStep) {
     s32 i;
 
     if (*flowStep == 0) {
-        x3_battleCameraShotSet(24, 0, 0, x3_gRoboBattleFlowSourceFile, 232);
+        x3_battleCameraShotSet(24, 0, 0);
         x3_seReleaseIfReady();
     }
     if (*flowStep == 15) {
@@ -247,11 +236,9 @@ void x3_roboBattleFlowAnimaBonusStep(s32 *flowStep) {
     (*flowStep)++;
 }
 
-s32 x3_roboAttackSeqIsActive();
 
 /* Sets the state to 0 while no attack sequence is active. */
-void x3_roboBattleFlowTraceAttackIdle(void) {
-    extern void x3_roboBattleFlowSetState(s32 level, const char *file, s32 line);
+void x3_roboBattleFlowTraceAttackIdle(void *flowState) {
 
     if (x3_roboAttackSeqIsActive() == 0) {
         x3_roboBattleFlowSetState(0, x3_gRoboBattleFlowSourceFile, 0x14D);
@@ -260,13 +247,14 @@ void x3_roboBattleFlowTraceAttackIdle(void) {
 
 #include "ov02/robo_battle.h"
 
-s32 x3_roboOrderCursorKey();
-s32 x3_battleActorIsStateActive(BattleActor *actor);
-s32 x3_roboActorStartEntry(BattleActor *currentBattleUnit);
+/* Declarations of functions of other files that have no header yet. */
+void x3_roboBattleTurnBegin(void);
+void *x3_roboBattleUnitGet(u32 battleSlotIndex, const char *callerFile, s32 callerLine);
+s32 x3_roboStartModeGet(void);
+
 
 /* Finishes the current unit: clears its commands, runs roboActorStartEntry and sets the state to 0. */
-void x3_roboBattleFlowFinishUnit(void) {
-    extern void x3_roboBattleFlowSetState(s32 level, const char *file, s32 line);
+void x3_roboBattleFlowFinishUnit(void *flowState) {
     BattleActor *currentBattleUnit;
     s32 currentUnitId;
 
@@ -284,17 +272,8 @@ void x3_roboBattleFlowFinishUnit(void) {
 }
 
 /* Does nothing. */
-void x3_roboBattleFlowStubLeave(void) {}
+void x3_roboBattleFlowStubLeave(void *flowState) {}
 
-void x3_roboBattleFlowAnimaBonusStep(s32 *phase);
-void x3_roboBattleFlowChargeNext(void);
-void x3_roboBattleFlowPlayerWin(s32 *phase);
-void x3_roboBattleFlowPlayerLose(s32 *phase);
-void x3_roboBattleFlowPlayerEscape(s32 *phase);
-void x3_roboBattleFlowSetScriptIfActive(void);
-void x3_roboBattleFlowSetScriptOnIdle(void);
-void x3_roboBattleFlowRunSeqSetScript(void);
-void x3_roboBattleFlowSetScriptOnFlag(void);
 extern const char x3_gRoboStateNameInput[];
 extern const char x3_gRoboStateNameBattleStart[];
 extern const char x3_gRoboStateNameAttackWait[];
@@ -323,46 +302,29 @@ const float x3_gRoboFlowEscapeKeys[4] = {0.0f, 0.0f, 50.0f, -75.0f};
 
 const float x3_gRoboFlowAdvanceKeys[4] = {0.0f, 0.0f, 75.0f, 75.0f};
 
-const void *const x3_gRoboBattleFlowStateTable[40] = {x3_roboBattleFlowStubEnter,
-                                                   x3_roboBattleFlowStubLeave,
-                                                   x3_gRoboStateNameInput,
-                                                   x3_roboBattleFlowAnimaBonusStep,
-                                                   x3_roboBattleFlowStubLeave,
-                                                   x3_gRoboStateNameBattleStart,
-                                                   x3_roboBattleFlowTraceAttackIdle,
-                                                   x3_roboBattleFlowStubLeave,
-                                                   x3_gRoboStateNameAttackWait,
-                                                   x3_roboBattleFlowFinishUnit,
-                                                   x3_roboBattleFlowStubLeave,
-                                                   x3_gRoboStateNameMotionStandWait,
-                                                   x3_roboBattleFlowStubLeave,
-                                                   x3_roboBattleFlowStubLeave,
-                                                   x3_gRoboStateNameWait,
-                                                   x3_roboBattleFlowSetScriptIfActive,
-                                                   x3_roboBattleFlowStubLeave,
-                                                   x3_gRoboStateNameMotionStandNext,
-                                                   x3_roboBattleFlowChargeNext,
-                                                   x3_roboBattleFlowStubLeave,
-                                                   x3_gRoboStateNameChargeNext,
-                                                   x3_roboBattleFlowSetScriptOnIdle,
-                                                   x3_roboBattleFlowStubLeave,
-                                                   x3_gRoboStateNameFadeCompleteNext,
-                                                   x3_roboBattleFlowRunSeqSetScript,
-                                                   x3_roboBattleFlowStubLeave,
-                                                   x3_gRoboStateNameAttackFinalNext,
-                                                   x3_roboBattleFlowSetScriptOnFlag,
-                                                   x3_roboBattleFlowStubLeave,
-                                                   x3_gRoboStateNameKaoguraCompleteNext,
-                                                   x3_roboBattleFlowStubLeave,
-                                                   x3_roboBattleFlowPlayerWin,
-                                                   x3_gRoboStateNamePlayerWin,
-                                                   x3_roboBattleFlowStubLeave,
-                                                   x3_roboBattleFlowPlayerLose,
-                                                   x3_gRoboStateNamePlayerLose,
-                                                   x3_roboBattleFlowStubLeave,
-                                                   x3_roboBattleFlowPlayerEscape,
-                                                   x3_gRoboStateNamePlayerEscape,
-                                                   0};
+/* One flow state: the callback run before the phase dispatch of roboBattleFlowStep, the callback run after it and the
+ * state's name. */
+typedef struct RoboFlowStateRow {
+    void (*enterCallback)(void *);
+    void (*leaveCallback)(void *);
+    const char *name;
+} RoboFlowStateRow;
+
+const RoboFlowStateRow x3_gRoboBattleFlowStateTable[13] = {
+    {x3_roboBattleFlowStubEnter, x3_roboBattleFlowStubLeave, x3_gRoboStateNameInput},
+    {x3_roboBattleFlowAnimaBonusStep, x3_roboBattleFlowStubLeave, x3_gRoboStateNameBattleStart},
+    {x3_roboBattleFlowTraceAttackIdle, x3_roboBattleFlowStubLeave, x3_gRoboStateNameAttackWait},
+    {x3_roboBattleFlowFinishUnit, x3_roboBattleFlowStubLeave, x3_gRoboStateNameMotionStandWait},
+    {x3_roboBattleFlowStubLeave, x3_roboBattleFlowStubLeave, x3_gRoboStateNameWait},
+    {x3_roboBattleFlowSetScriptIfActive, x3_roboBattleFlowStubLeave, x3_gRoboStateNameMotionStandNext},
+    {x3_roboBattleFlowChargeNext, x3_roboBattleFlowStubLeave, x3_gRoboStateNameChargeNext},
+    {x3_roboBattleFlowSetScriptOnIdle, x3_roboBattleFlowStubLeave, x3_gRoboStateNameFadeCompleteNext},
+    {x3_roboBattleFlowRunSeqSetScript, x3_roboBattleFlowStubLeave, x3_gRoboStateNameAttackFinalNext},
+    {x3_roboBattleFlowSetScriptOnFlag, x3_roboBattleFlowStubLeave, x3_gRoboStateNameKaoguraCompleteNext},
+    {x3_roboBattleFlowStubLeave, x3_roboBattleFlowPlayerWin, x3_gRoboStateNamePlayerWin},
+    {x3_roboBattleFlowStubLeave, x3_roboBattleFlowPlayerLose, x3_gRoboStateNamePlayerLose},
+    {x3_roboBattleFlowStubLeave, x3_roboBattleFlowPlayerEscape, x3_gRoboStateNamePlayerEscape},
+};
 
 const char x3_gRoboStateNamePlayerEscape[24] = "state_player_escape";
 
@@ -398,12 +360,8 @@ const char x3_gRoboAllUnitsDoneText[32] =
     "\301\264\260\367\271\324\306\260\275\252\316\273\241\243\245\352\245\271\245\310\271\271\277\267";
 
 const char x3_gRoboReserveRequestFormat[16] = "reserver req %d";
-
-extern s32 gRoboFlowPhase;
-
 /* Sets the flow phase to 1 and the flow state to 0 while the current unit's state is active. */
-void x3_roboBattleFlowSetScriptIfActive(void) {
-    extern void x3_roboBattleFlowSetState(s32 level, const char *file, s32 line);
+void x3_roboBattleFlowSetScriptIfActive(void *flowState) {
     BattleActor *currentBattleUnit;
     s32 currentUnitId;
 
@@ -413,23 +371,17 @@ void x3_roboBattleFlowSetScriptIfActive(void) {
         x3_assertFailed("RoboIsEnable(pRobo)", x3_gRoboBattleFlowSourceFile, 0x16F);
     }
     if (x3_battleActorIsStateActive(currentBattleUnit) != 0) {
-        gRoboFlowPhase = 1;
+        gRoboBattleFlowState.flowPhase = 1;
         x3_roboBattleFlowSetState(0, x3_gRoboBattleFlowSourceFile, 0x173);
     }
 }
 
 /* Charge step: when the unit's effect flags (not motion flags) have bit 1, it pays the charge (EN to 0, HP restored,
  * statuses cleared); with bit 2 it clears flag 0x20000, sets the flow phase to 1 and returns to flow state 0. */
-void x3_roboBattleFlowChargeNext(void) {
-    extern s32 x3_roboOrderCursorKey(void);
-    extern long long x3_sefActorFlagsGet(struct XenoActor * actor);
-    extern s32 x3_roboParamGetScaledValue(BattleActor * actor);
-    extern void x3_actorOwnerHandleRelease(BattleActor * actor, s32 scaledValue, s32 zero, s32 one);
+void x3_roboBattleFlowChargeNext(void *flowState) {
     extern void x3_counterBlockIncrementCharge(void);
     extern void x3_battleEpAddClamped(BattleActor * actor, s32 delta);
     extern void x3_battleHpAddClamped(BattleActor * actor, s32 delta);
-    extern void x3_battleActorPostResetEvents(BattleActor * actor);
-    extern s32 gRoboFlowPhase;
     BattleActor *actor;
     BattleStats *battleStats;
     s32 poolBonus;
@@ -438,11 +390,11 @@ void x3_roboBattleFlowChargeNext(void) {
 
     actor = x3_roboBattleUnitGet(x3_roboOrderCursorKey(), x3_gRoboBattleFlowSourceFile, 379);
     effectFlags =
-        ((u64)(x3_sefActorFlagsGet(actor->battleUnit != 0 ? actor->battleUnit->motionActor : 0) << 0x20)) >> 0x20;
+        (u32)x3_sefActorFlagsGet(actor->battleUnit != 0 ? actor->battleUnit->motionActor : 0);
     if (effectFlags & 1) {
         if ((actor->actorFlags & 0x20000) == 0) {
             scaledValue = x3_roboParamGetScaledValue(actor);
-            x3_actorOwnerHandleRelease(actor, scaledValue, 0, 1);
+            x3_actorOwnerHandleRelease(actor, scaledValue, 0);
             x3_counterBlockIncrementCharge();
             actor->battleUnit->targetingFlags |= 0x2000;
             battleStats = actor->battleUnit != 0 ? actor->battleUnit->stats : 0;
@@ -458,60 +410,42 @@ void x3_roboBattleFlowChargeNext(void) {
     }
     if (effectFlags & 2) {
         actor->actorFlags &= ~0x20000;
-        gRoboFlowPhase = 1;
+        gRoboBattleFlowState.flowPhase = 1;
         x3_roboBattleFlowSetState(0, x3_gRoboBattleFlowSourceFile, 421);
     }
 }
 
-s32 x3_entryQueueHasItems();
 
 /* Sets the flow phase to 1 and the flow state to 0 when the entry queue is empty. */
-void x3_roboBattleFlowSetScriptOnIdle(void) {
-    extern void x3_roboBattleFlowSetState(s32 level, const char *file, s32 line);
+void x3_roboBattleFlowSetScriptOnIdle(void *flowState) {
 
     if (x3_entryQueueHasItems() == 0) {
-        gRoboFlowPhase = 1;
+        gRoboBattleFlowState.flowPhase = 1;
         x3_roboBattleFlowSetState(0, x3_gRoboBattleFlowSourceFile, 0x1AF);
     }
 }
 
 /* Ends the attack sequence, sets the movie script state to 1 and the flow state to 0. */
-void x3_roboBattleFlowRunSeqSetScript(void) {
-    extern void x3_roboBattleFlowSetState(s32 level, const char *file, s32 line);
+void x3_roboBattleFlowRunSeqSetScript(void *flowState) {
 
     x3_roboAttackSeqEnd();
-    gRoboFlowPhase = 1;
+    gRoboBattleFlowState.flowPhase = 1;
     x3_roboBattleFlowSetState(0, x3_gRoboBattleFlowSourceFile, 0x1BA);
 }
 
 /* Sets the flow phase to 1 and the flow state to 0 when no sound slot is busy. */
-void x3_roboBattleFlowSetScriptOnFlag(void) {
-    extern void x3_roboBattleFlowSetState(s32 level, const char *file, s32 line);
+void x3_roboBattleFlowSetScriptOnFlag(void *flowState) {
 
     if (x3_faceCutInsAllFree() != 0) {
-        gRoboFlowPhase = 1;
+        gRoboBattleFlowState.flowPhase = 1;
         x3_roboBattleFlowSetState(0, x3_gRoboBattleFlowSourceFile, 0x1C3);
     }
 }
 
 /* Battle phase step: the first phase either asserts on the flag word or sets up the units; the later phases skip,
  * flush the entry queue or resume once the phase reaches 60, and every call counts the phase up. */
-void x3_roboBattleFlowPlayerWin(s32 *flowStep) {
-    extern s32 x3_roboBattleFlowSkipRequested(void);
-    extern void x3_roboEffectsCleanup(s32 active);
-    extern void x3_entryDrainThenTeardown(void);
-    extern s32 x3_roboOrderCursorKey(void);
-    extern void *x3_roboBattleUnitGet(u32 unitId, const char *file, s32 line);
-    extern int x3_roboCurrentIsPlayer(BattleActor * actor);
-    extern s32 x3_battleActorHasUnitHandle(BattleActor * actor);
-    extern void x3_battleCameraShotSet(s32 mode, BattleActor * actor, BattleActor * target, const char *file, s32 line);
-    extern void x3_battleActorSetPosition(BattleActor * actor, const Vector4 *src);
-    extern void x3_battleActorFaceHome(BattleActor * actor, s32 mode);
-    extern void x3_battleActorHide(BattleActor * actor);
-    extern void x3_battleActorApplyModeFlags(BattleActor * actor, s32 actionFlags);
-    extern void x3_battleActorStateSet(BattleActor * actor, s32 state, const char *file, s32 line);
-    extern void x3_entryQueueFlushDefault(void);
-    extern void x3_roboResumeRequest(s32 request);
+void x3_roboBattleFlowPlayerWin(void *flowState) {
+    s32 *flowStep = &((RoboBattleFlowState *)flowState)->stateFrames;
     BattleActor *actor;
     Vector4 pos;
     s32 i;
@@ -538,7 +472,7 @@ void x3_roboBattleFlowPlayerWin(s32 *flowStep) {
                     }
                 }
             }
-            x3_battleCameraShotSet(25, actor, 0, x3_gRoboBattleFlowSourceFile, 489);
+            x3_battleCameraShotSet(25, actor, 0);
             for (i = 0; i < 4; i++) {
                 actor = x3_roboBattleUnitGet(i, x3_gRoboBattleFlowSourceFile, 493);
                 if (x3_battleActorHasUnitHandle(actor) != 0) {
@@ -573,20 +507,8 @@ void x3_roboBattleFlowPlayerWin(s32 *flowStep) {
 
 /* Battle phase step: the first phase activates the flow, drains the entries, picks the target and resets the units;
  * later phases count up to 60 and then resume and set state 4. */
-void x3_roboBattleFlowPlayerLose(s32 *flowStep) {
-    extern void x3_roboEffectsCleanup(s32 active);
-    extern void x3_entryDrainThenTeardown(void);
-    extern s32 x3_roboOrderCursorKey(void);
-    extern void *x3_roboBattleUnitGet(u32 unitId, const char *file, s32 line);
-    extern s32 x3_roboCurrentIsEnemy(BattleActor * actor);
-    extern s32 x3_battleActorHasUnitHandle(BattleActor * actor);
-    extern void x3_battleCameraShotSet(s32 mode, BattleActor * actor, BattleActor * target, const char *file, s32 line);
-    extern void x3_battleActorSetPosition(BattleActor * actor, const Vector4 *src);
-    extern void x3_battleActorFaceHome(BattleActor * actor, s32 mode);
-    extern void x3_battleActorHide(BattleActor * actor);
-    extern void x3_battleActorApplyModeFlags(BattleActor * actor, s32 actionFlags);
-    extern void x3_battleActorStateSet(BattleActor * actor, s32 state, const char *file, s32 line);
-    extern void x3_roboResumeRequest(s32 request);
+void x3_roboBattleFlowPlayerLose(void *flowState) {
+    s32 *flowStep = &((RoboBattleFlowState *)flowState)->stateFrames;
     BattleActor *actor;
     Vector4 pos;
     s32 i;
@@ -609,7 +531,7 @@ void x3_roboBattleFlowPlayerLose(s32 *flowStep) {
                 }
             }
         }
-        x3_battleCameraShotSet(26, actor, 0, x3_gRoboBattleFlowSourceFile, 567);
+        x3_battleCameraShotSet(26, actor, 0);
         for (i = 4; i < 13; i++) {
             actor = x3_roboBattleUnitGet(i, x3_gRoboBattleFlowSourceFile, 571);
             if (x3_battleActorHasUnitHandle(actor) != 0) {
@@ -635,9 +557,8 @@ void x3_roboBattleFlowPlayerLose(s32 *flowStep) {
 
 /* Phase 0 drains the entry queue and starts the default entry, then sets up the four battle units; later phases step
  * the phase counter up to 30, then resume and set state 4. */
-void x3_roboBattleFlowPlayerEscape(s32 *flowStep) {
-    extern void x3_entryDrainThenTeardown(void);
-    extern void x3_roboResumeRequest(s32 request);
+void x3_roboBattleFlowPlayerEscape(void *flowState) {
+    s32 *flowStep = &((RoboBattleFlowState *)flowState)->stateFrames;
     BattleActor *actor;
     Vector4 homeCopy;
     s32 i;
@@ -650,7 +571,7 @@ void x3_roboBattleFlowPlayerEscape(s32 *flowStep) {
             if (x3_battleActorHasUnitHandle(actor) != 0) {
                 x3_battleActorApplyPendingHalfTurn(actor);
                 QuadwordCopy(&homeCopy, &actor->homeRotation.vector);
-                x3_vectorRowsInit(&actor->vectorRows, x3_gRoboFlowEscapeKeys, 2, &homeCopy, 1.0f);
+                x3_vectorRowsInit(&actor->vectorRows, (void *)x3_gRoboFlowEscapeKeys, 2, &homeCopy, 1.0f);
                 x3_battleActorFaceHome(actor, 1);
                 x3_battleActorStateSet(actor, 34, 0, 0);
             }
@@ -668,7 +589,6 @@ void x3_roboBattleFlowPlayerEscape(s32 *flowStep) {
  * handle gets its pending half turn applied, its vector rows initialized and its dispatch mode set. Later phases step
  * the phase counter up to 21, then resume and set state 4. */
 void x3_roboBattleFlowPlayerAdvance(s32 *flowStep) {
-    extern void x3_roboResumeRequest(s32 request);
     BattleActor *actor;
     Vector4 homeCopy;
     s32 i;
@@ -679,7 +599,7 @@ void x3_roboBattleFlowPlayerAdvance(s32 *flowStep) {
             if (x3_battleActorHasUnitHandle(actor) != 0) {
                 x3_battleActorApplyPendingHalfTurn(actor);
                 QuadwordCopy(&homeCopy, &actor->homeRotation.vector);
-                x3_vectorRowsInit(&actor->vectorRows, x3_gRoboFlowAdvanceKeys, 2, &homeCopy, 1.0f);
+                x3_vectorRowsInit(&actor->vectorRows, (void *)x3_gRoboFlowAdvanceKeys, 2, &homeCopy, 1.0f);
                 x3_battleActorFaceHome(actor, 1);
             }
         }
@@ -701,9 +621,8 @@ void x3_roboBattleFlowSetState(s32 level, const char *file, s32 line) {
         x3_assertFailed(x3_gRoboStateAssertMessage, x3_gRoboBattleFlowSourceFile, 711);
     }
     flow->stateFrames = 0;
-    flow->enterCallback = x3_gRoboBattleFlowStateTable[level * 3];
-    /* kept: the parenthesized [1] of the table row decides the emitted load (level * 3 + 1 is not STRICT). */
-    flow->leaveCallback = (&x3_gRoboBattleFlowStateTable[level * 3])[1];
+    flow->enterCallback = x3_gRoboBattleFlowStateTable[level].enterCallback;
+    flow->leaveCallback = x3_gRoboBattleFlowStateTable[level].leaveCallback;
     if (level == 0) {
         flow->isStartState = 1;
         flow->isStartStateCopy = 1;
@@ -715,8 +634,6 @@ void x3_roboBattleFlowSetState(s32 level, const char *file, s32 line) {
 
 /* Clears the 0x8000 flag of each battle unit, applies its pending half turn, then ends the turn. */
 void x3_roboBattleFlowEndTurnUnits(void) {
-    extern void x3_battleActiveRecordsRebuild(void);
-    extern void x3_roboUnitTableSerialBump(void);
     s32 i;
     BattleActor *actor;
 
@@ -767,10 +684,6 @@ typedef struct RoboBattleDeadWait {
 
 /* Starts the dead sequence wait for the current unit when no dead sequence is in progress. */
 void x3_roboBattleFlowDeadWaitStart(void) {
-    extern s32 x3_roboOrderCursorKey(void);
-    extern s32 x3_roboDeadseqNoneInProgress(void);
-    extern s32 x3_battleActorCountdownCheck(BattleActor * actor);
-    extern void x3_battleActorEndAction(BattleActor * actor);
     RoboBattleDeadWait *wait;
     BattleActor *actor;
 
@@ -794,9 +707,6 @@ void x3_roboBattleFlowDeadWaitStart(void) {
 /* Runs the dead-seq wait of the battle flow block: the timer shrinks by the camera scale, then the dead sequence
  * starts. */
 void x3_roboBattleFlowDeadWaitTick(void) {
-    extern float x3_xglCameraGetFrameStep(void);
-    extern s32 x3_roboDeadseqNoneInProgress(void);
-    extern void x3_roboDeadseqStart(BattleActor * actor);
     RoboBattleDeadWait *wait;
     BattleActor *actor;
     float scale;
@@ -824,9 +734,6 @@ void x3_roboBattleFlowDeadWaitTick(void) {
 
 /* Starts the dead-seq wait for the units that have no pending record; the flagged units pick the next flow state. */
 void x3_roboBattleFlowSelectEndState(void) {
-    extern void x3_battleActorRetireDeadSeq(BattleActor * actor);
-    extern void *x3_roboBattleUnitGet(u32 battleSlotIndex, const char *callerFile, s32 callerLine);
-    extern s32 gRoboFlowPhase;
     s32 i;
     s32 flaggedFront;
     s32 flaggedBack;
@@ -839,7 +746,7 @@ void x3_roboBattleFlowSelectEndState(void) {
     }
     for (i = 0; i < 13; i++) {
         actor = x3_roboBattleUnitGet(i, x3_gRoboBattleFlowSourceFile, 0x35D);
-        if ((*(u64 *)&actor->name & 0x40100000000ULL) == 0x100000000ULL) {
+        if ((actor->actorFlags & 0x401) == 0x1) {
             if (i < 4) {
                 flaggedFront = 1;
             } else {
@@ -848,13 +755,13 @@ void x3_roboBattleFlowSelectEndState(void) {
         }
     }
     if (flaggedFront == 0) {
-        gRoboFlowPhase = 8;
+        gRoboBattleFlowState.flowPhase = 8;
         x3_roboBattleFlowSetState(11, x3_gRoboBattleFlowSourceFile, 0x371);
     } else if (flaggedBack == 0) {
-        gRoboFlowPhase = 8;
+        gRoboBattleFlowState.flowPhase = 8;
         x3_roboBattleFlowSetState(10, x3_gRoboBattleFlowSourceFile, 0x37A);
     } else {
-        gRoboFlowPhase = 5;
+        gRoboBattleFlowState.flowPhase = 5;
         x3_roboBattleFlowSetState(0, x3_gRoboBattleFlowSourceFile, 0x383);
     }
 }
@@ -867,15 +774,7 @@ typedef struct RoboBattleUnitMotion {
 
 /* Sorts the battle units with a motion actor into the front and back counters, then records the flagged units. */
 void x3_roboBattleFlowReserveUnits(void) {
-    extern void x3_roboSoftResetAllowClear(void);
-    extern void x3_battleSourceIdListClear(void);
-    extern void *x3_roboBattleUnitGet(u32 battleSlotIndex, const char *callerFile, s32 callerLine);
-    extern void x3_roboActorBindGameOverEntry(BattleActor * actor);
-    extern void x3_appendEntryRecord(void *record);
-    extern void x3_flushRecordList(void);
-    extern void x3_debugLogSourcePosition(const char *file, s32 line, const char *format, ...);
     extern const char x3_gRoboReserveRequestFormat[];
-    extern s32 gRoboFlowPhase;
     s32 i;
     s32 battleSlot;
     s32 remainingFront;
@@ -933,11 +832,9 @@ void x3_roboBattleFlowReserveUnits(void) {
         }
     }
     x3_flushRecordList();
-    gRoboFlowPhase = 6;
+    gRoboBattleFlowState.flowPhase = 6;
 }
 
-void x3_roboSoftResetAllowSet();
-s32 x3_RgDispModelIsBusy();
 
 /* Once the display model is idle, reserves every battle unit, marks the battle ended and sets the flow
  * phase to 7 (kept: the state value is the original's). */
@@ -951,16 +848,15 @@ void x3_roboBattleFlowFinishAllUnits(void) {
             x3_roboBattleReserveReplace(battleUnit);
         }
         x3_roboSoftResetAllowSet();
-        gRoboFlowPhase = 7;
+        gRoboBattleFlowState.flowPhase = 7;
     }
 }
 
 /* The flow phase: the after-action phase of the flow record. */
 s32 x3_roboFlowPhaseGet(void) {
-    return gRoboFlowPhase;
+    return gRoboBattleFlowState.flowPhase;
 }
 
-s32 x3_roboFlowPhaseGet(void);
 
 /* 1 when the flow phase is 0 (no after-action phase is running). */
 s32 x3_roboFlowPhaseIsIdle(void) {

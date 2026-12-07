@@ -1,14 +1,15 @@
 #include "common.h"
 #include "shared.h"
 #include "ov02/battle_slot.h"
+#include "ov02/battle_turn_order.h"
 
 /* Bits of a slot record's flags word (CallbackSlot, TaskRecord, MonsActorRecord, UnitSideSlot, DataObjectSlot,
  * ObjSlot): the claim bit of battleSlotClaim, the update sweep skips a record with SKIP_UPDATE, the draw sweep with
  * SKIP_DRAW. */
 
-/* Entries in the two-entry callback slot table. */
-
-static CallbackSlot battleCallbackSlotTable[BATTLE_CALLBACK_SLOT_COUNT];
+/* The two-entry callback slot table. Its slots are the step stacks of the battle's step chains (battleStackNew is the
+ * only claimer), which begin with the three words of a slot record. */
+static struct SaveStack battleCallbackSlotTable[BATTLE_CALLBACK_SLOT_COUNT];
 
 /* Clears one slot record: the claim word and both hooks. Used on every slot table of this overlay. */
 void x3_battleSlotClear(void *callbackSlot) {
@@ -29,7 +30,9 @@ int x3_battleSlotClaim(int *claimFlags) {
 }
 
 /* Releases one slot: clears the claim bit and both callbacks. Same body as battleSlotClear. */
-void x3_battleSlotRelease(CallbackSlot *callbackSlot) {
+void x3_battleSlotRelease(void *slot) {
+    CallbackSlot *callbackSlot = slot;
+
     callbackSlot->claimAndSkipFlags = 0;
     callbackSlot->updateHook = 0;
     callbackSlot->drawHook = 0;
@@ -54,11 +57,11 @@ void x3_battleCallbackSlotsClear(void) {
 
 /* Update sweep over the two-entry table: runs each slot's update unless flags & 2. */
 void x3_battleCallbackSlotsRunUpdate(void) {
-    SlotCallback updateHook;
+    SaveStackStep updateHook;
     int i;
 
     for (i = 0; i < BATTLE_CALLBACK_SLOT_COUNT; i++) {
-        updateHook = battleCallbackSlotTable[i].updateHook;
+        updateHook = battleCallbackSlotTable[i].step;
         if (updateHook != 0 && !(battleCallbackSlotTable[i].claimAndSkipFlags & BATTLE_SLOT_SKIP_UPDATE)) {
             updateHook(&battleCallbackSlotTable[i]);
         }
@@ -67,7 +70,7 @@ void x3_battleCallbackSlotsRunUpdate(void) {
 
 /* Draw sweep over the two-entry table: runs each slot's draw unless flags & 4. */
 void x3_battleCallbackSlotsRunDraw(void) {
-    SlotCallback drawHook;
+    SaveStackStep drawHook;
     int i;
 
     for (i = 0; i < BATTLE_CALLBACK_SLOT_COUNT; i++) {

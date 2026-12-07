@@ -2,10 +2,30 @@
 #ifndef INCLUDE_MAIN_UNDULATE_H
 #define INCLUDE_MAIN_UNDULATE_H
 
-/* Types of the map collision (undulate.c), shared with the other map files (unified 2026-11-20 from the TU-local
- * copies; offsets measured with the compiler). */
+/*
+ * Types of the map collision (undulate.c), shared with the other map files. The file layouts (the map block and the
+ * entries in it) keep their original size, every table reference in them is a byte offset from the start of the block.
+ * The host objects (MapFixupEntry, MapSweepBlock, MapMovingFloor, MapRecordSet, MapCollisionObject) hold real pointers.
+ */
+
+#include <stddef.h>
+#include <stdint.h>
 
 #include "shared.h"
+
+/* Height of a probe before any record is hit: the start value of resultHeight and of collisionHeight. */
+#define MAP_HEIGHT_NONE (-1000.0f)
+
+/* Block flags: 0x80 fixed up, 3 valid before fixup, 0x83 loaded. Group types: 0x04xx camera areas, 0x05xx moving
+ * floors, 0x0Bxx keep-off blocks, 0x0F00 the grid index. */
+#define MAP_BLOCK_FIXED_UP 0x80
+#define MAP_BLOCK_VALID 3
+#define MAP_BLOCK_LOADED 0x83
+#define MAP_GROUP_KEEP_OFF 0x0B00
+#define MAP_GROUP_GRID_INDEX 0x0F00
+
+/* Number of keep-off flags (x3_gKeepOffFlags). */
+#define MAP_KEEP_OFF_COUNT 32
 
 /* One collision triangle: three vertices, a plane vector and a kind. */
 typedef struct MapRecord {
@@ -22,110 +42,200 @@ typedef struct MapRecordKind {
 } MapRecordKind;
 
 /*
- * One mesh of a block group, which is also a collision group: record count at +0x00, keep id at +0x02, vertex array at
- * +0x04 (vertices[0] gives the Y range of the group), planes, kinds, records from +0x10. UnduInit relocates the three
- * pointers through MapFixupEntryWords. The tag keeps its fixup-entry name because xenoActor.h names it; MapRecordGroup
- * is the same type.
+ * The map block file as loaded. The original replaced the offsets in it by addresses in place (mapFixupBlockRelocate).
+ * Here the file keeps its offsets and the relocation builds a host object for each entry (an index per block, see
+ * undulate.c). The first four bytes of an entry, the record count and the keep id, are the same in every entry layout.
+ *
+ * Map block header: flags at +0x00 (0x80 = fixed up, 3 = valid), group count at +0x01, group offsets from +0x04.
+ */
+typedef struct MapFixupBlock {
+    unsigned char flags;      /* +0x00 */
+    unsigned char groupCount; /* +0x01 */
+    unsigned short headerWord; /* +0x02: no code reads it */
+    unsigned int groupOffsets[]; /* +0x04 */
+} MapFixupBlock;
+
+/* Group of entries: type word at +0x00, entry count at +0x02, relocation byte at +0x03 (0: mesh entries, 1 and the
+ * others: nothing to relocate, 3: the word at +0x04 of each entry is an offset), entry offsets from +0x04. In the grid
+ * index group the index header starts at +0x04 instead. */
+typedef struct MapFixupGroup {
+    unsigned short groupType;    /* +0x00 */
+    unsigned char entryCount;    /* +0x02 */
+    unsigned char relocated;     /* +0x03 */
+    unsigned int entryOffsets[]; /* +0x04 */
+} MapFixupGroup;
+
+/* A mesh entry of the file: record count, keep id, the offsets of the vertex, plane and kind tables, then the records
+ * from +0x10. */
+typedef struct MapFixupEntryData {
+    unsigned short recordCount;   /* +0x00 */
+    unsigned short keepId;        /* +0x02 */
+    unsigned int verticesOffset;  /* +0x04 */
+    unsigned int planesOffset;    /* +0x08 */
+    unsigned int kindTableOffset; /* +0x0C */
+    MapRecord records[1];         /* +0x10 */
+} MapFixupEntryData;
+
+/* A keep-off block entry of the file (group 0x0Bxx): only the vertex offset is an offset, the words at +0x08 to +0x1C
+ * are the bounding box, the records start at +0x20. */
+typedef struct MapSweepEntryData {
+    unsigned short recordCount;  /* +0x00 */
+    unsigned short keepId;       /* +0x02 */
+    unsigned int verticesOffset; /* +0x04 */
+    float yMax;                  /* +0x08 */
+    float yMin;                  /* +0x0C */
+    float xMax;                  /* +0x10 */
+    float xMin;                  /* +0x14 */
+    float zMax;                  /* +0x18 */
+    float zMin;                  /* +0x1C */
+    MapRecord records[1];        /* +0x20 */
+} MapSweepEntryData;
+
+/* A moving floor entry of the file (group 0x05xx): the mesh entry words, then the bounds, the base position and the
+ * moved position, the records start at +0x60. */
+typedef struct MapMovingFloorData {
+    unsigned short recordCount;   /* +0x00 */
+    unsigned short keepId;        /* +0x02 */
+    unsigned int verticesOffset;  /* +0x04 */
+    unsigned int planesOffset;    /* +0x08 */
+    unsigned int kindTableOffset; /* +0x0C */
+    Vector4 maxBounds;            /* +0x10 */
+    Vector4 minBounds;            /* +0x20 */
+    Vector4 basePosition;         /* +0x30 */
+    unsigned char unmodeled_40[0x10];
+    Vector4 movedPosition; /* +0x50 */
+    MapRecord records[1];  /* +0x60 */
+} MapMovingFloorData;
+
+/*
+ * One mesh of a block group, which is also a collision group: record count, keep id, vertex array (vertices[0] gives the
+ * Y range of the group), planes, kinds and records. The relocation builds one for each mesh entry of the file with the
+ * addresses of its tables in the loaded block. For the camera area groups (0x04xx) planes points at two vectors, the
+ * upper and the lower corner of the area. The tag keeps its fixup-entry name because xenoActor.h names it;
+ * MapRecordGroup is the same type.
  */
 typedef struct MapFixupEntry {
-    unsigned short recordCount; /* +0x00 */
-    unsigned short keepId;      /* +0x02 */
-    Vector4 *vertices;          /* +0x04 */
-    Vector4 *planes;            /* +0x08 */
-    MapRecordKind *kindTable;   /* +0x0C: the wall edge touched last, two vertex numbers */
-    MapRecord records[1];       /* +0x10, recordCount entries */
+    unsigned short recordCount;
+    unsigned short keepId;
+    Vector4 *vertices;
+    Vector4 *planes;
+    MapRecordKind *kindTable;
+    MapRecord *records;
 } MapFixupEntry;
 
 typedef MapFixupEntry MapRecordGroup;
 
+/* A keep-off block (group 0x0Bxx) as the relocation builds it: the entry with its bounding box. */
+typedef struct MapSweepBlock {
+    unsigned short recordCount;
+    unsigned short keepId;
+    Vector4 *vertices;
+    float yMax;
+    float yMin;
+    float xMax;
+    float xMin;
+    float zMax;
+    float zMin;
+    MapRecord *records;
+} MapSweepBlock;
+
+/* A moving floor mesh (group 0x05xx) as the relocation builds it. movedPosition is state: the elevator code sets it
+ * through mapMovingFloorSetOrigin. */
+typedef struct MapMovingFloor {
+    unsigned short recordCount;
+    unsigned short keepId;
+    Vector4 *vertices;
+    Vector4 *planes;
+    MapRecordKind *kindTable;
+    Vector4 maxBounds;
+    Vector4 minBounds;
+    Vector4 basePosition;
+    Vector4 movedPosition;
+    MapRecord *records;
+} MapMovingFloor;
+
 struct MapCollisionObject;
 
 /*
- * The probe state (record set) a probe works in, 0x1A0 bytes, on the scratchpad by default; the mapRegisterBlock set is
- * built on its stack. The X3 layout is measured from the asm (mapRecordPlaneDistance, UnduCheckSubCrossCheck,
- * UnduCheck): the vertex and plane arrays at +0x60/+0x64 and the two point pointers at +0x140/+0x144; the remaining
- * fields keep unmodeled names until read.
+ * The probe state (record set) a probe works in. The original kept it, 0x1A0 bytes, on the scratchpad by default.
+ * start and end are the probe's two end points (probeStart and origin point at them or at the work copies of the
+ * moving floor probe), step is the end minus the start in x and z.
  */
 typedef struct MapRecordSet {
-    unsigned char unmodeled_00[0x40];
-    f32 pointX; /* +0x40 */
-    unsigned char unmodeled_44[0x4];
-    f32 pointZ; /* +0x48 */
-    unsigned char unmodeled_4C[0x8];
-    Vector4 *motion;                            /* +0x54: displacement the probe moves by, or 0 */
-    struct MapCollisionObject *collisionObject; /* +0x58 */
-    int triangleCount;                          /* +0x5C */
-    Vector4 *vertices;                          /* +0x60 */
-    Vector4 *planes;                            /* +0x64 */
-    MapRecord *records;                         /* +0x68 */
-    MapRecordKind *kindTable;                   /* +0x6C */
-    f32 heightTolerance;                        /* +0x70 */
-    f32 collisionHeight;                        /* +0x74: MAP_HEIGHT_NONE until a record is hit */
-    MapRecord *collisionRecord;                 /* +0x78 */
-    unsigned char unmodeled_7C[0x8];
-    int hitKind;            /* +0x84 */
-    unsigned int countWord; /* +0x88 */
-    unsigned char unmodeled_8C[0x4];
-    Vector4 *edgeStart; /* +0x90 */
-    Vector4 *edgeEnd;   /* +0x94 */
-    unsigned char unmodeled_98[0xC];
-    f32 heightBase; /* +0xA4 */
-    unsigned char unmodeled_A8[0x4];
-    unsigned short mask; /* +0xAC */
-    unsigned char unmodeled_AE[0x2];
-    f32 planeA[4];              /* +0xB0 */
-    f32 planeB[4];              /* +0xC0 */
-    Vector4 *triangleVertex[3]; /* +0xD0 */
-    unsigned char unmodeled_DC[0x24];
-    float probePoint[3]; /* +0x100 */
-    unsigned char unmodeled_10C[0x4];
-    Vector4 elv; /* +0x110: elevator position of the hit record */
-    unsigned char unmodeled_120[0x20];
-    Vector4 *probeStart; /* +0x140 */
-    Vector4 *origin;     /* +0x144 */
-    unsigned char unmodeled_148[0x58];
+    Vector4 workStart;  /* the moving floor probe's copy of the start, in the frame of the floor */
+    Vector4 workOrigin; /* and of the end */
+    Vector4 start;
+    Vector4 end;
+    Vector4 step;               /* x and z: end minus start, set by the triangle walk */
+    const Vector4 *motion;      /* displacement the probe moves by, or 0 */
+    struct MapCollisionObject *collisionObject;
+    int triangleCount;
+    Vector4 *vertices;
+    Vector4 *planes;
+    MapRecord *records;
+    MapRecordKind *kindTable;
+    f32 heightTolerance;
+    f32 collisionHeight; /* MAP_HEIGHT_NONE until a record is hit */
+    MapRecord *collisionRecord;
+    unsigned char blockCount;
+    unsigned char loopCount;
+    int hitKind;
+    unsigned int hitEdge; /* vertex numbers of the hit edge, low | high << 16 */
+    Vector4 *edgeStart;
+    Vector4 *edgeEnd;
+    f32 radius;
+    f32 heightBase;
+    unsigned short activeKeepId;
+    f32 planeA[4];
+    f32 planeB[4];
+    Vector4 *triangleVertex[3];
+    Vector4 hit;
+    f32 passX;
+    f32 passZ;
+    Vector4 elevatorPosition;
+    Vector4 elv; /* elevator position of the hit record */
+    Vector4 *probeStart;
+    Vector4 *origin;
 } MapRecordSet;
 
 int x3_mapRecordBlocksProbe(MapRecordSet *set, MapRecord *record);
 int x3_mapRecordEdgeMissesSegment(MapRecordSet *set, MapRecord *record);
 
 /*
- * Collision object (48 bytes), also the request block of the map probes: it remembers the triangle under its owner from
- * frame to frame (the current and previous record), the keep id of the moving floor, the behaviour bits of the probe,
- * the walk counts, the floor height of the last probe, the mesh to probe, the record set and the kind of the triangle.
- * mapCollisionObjectInit stores the defaults at +0x00..+0x2C. Actors carry one at +0x6A0; the 48-byte storages of
- * mapProbe.c, mapProbeCollision.c and undulate.c are objects of their own.
+ * Collision object, also the request block of the map probes: it remembers the triangle under its owner from frame to
+ * frame (the current and previous record), the keep id of the moving floor, the behaviour bits of the probe, the walk
+ * counts, the floor height of the last probe, the mesh to probe, the record set and the kind of the triangle.
+ * mapCollisionObjectInit stores the defaults. Actors carry one by value. The 32-bit original was 48 bytes, this one
+ * holds real pointers.
  */
 typedef struct MapCollisionObject {
-    MapRecord *record;                /* +0x00: the hit record, 0 for none */
-    MapRecord *previousRecord;        /* +0x04 */
-    unsigned short movingFloorKeepId; /* +0x08: the keep id of the moving floor the owner stands on, 0 for none */
-    unsigned short bits;     /* +0x0A: the behaviour bits of the probe (slide mode, steepness, retry, wall push, full
+    MapRecord *record;                /* the hit record, 0 for none */
+    MapRecord *previousRecord;
+    unsigned short movingFloorKeepId; /* the keep id of the moving floor the owner stands on, 0 for none */
+    unsigned short bits;     /* the behaviour bits of the probe (slide mode, steepness, retry, wall push, full
                                 search, probing off) */
-    unsigned int hitEdge;    /* +0x0C */
-    unsigned char passCount; /* +0x10: number of passes of the triangle walk (default 4) */
-    unsigned char stepLimit; /* +0x11: number of triangles one pass may cross (default 200) */
-    unsigned char missCount; /* +0x12: probes in a row without a triangle */
-    unsigned char wallClass; /* +0x13: the class of the owner for class walls, 0xFF matches no wall */
-    float heightTolerance;   /* +0x14: how far above the owner a floor may be and still be taken */
-    float distance;          /* +0x18: the floor height of the last probe, MAP_HEIGHT_NONE for no floor */
-    MapRecordGroup *block;   /* +0x1C: the mesh to probe, 0 means the first mesh of group 0x100 */
-    MapRecordSet *recordSet; /* +0x20: where the probe keeps its work state, the scratchpad by default */
-    int kind;                /* +0x24: the kind code of the triangle under the owner */
-    float unitWeight;        /* +0x28: a movement factor computed from the steepness of the step */
-    float radius;            /* +0x2C: radius of the owner for the push out of walls */
+    unsigned int hitEdge;
+    unsigned char passCount; /* number of passes of the triangle walk (default 4) */
+    unsigned char stepLimit; /* number of triangles one pass may cross (default 200) */
+    unsigned char missCount; /* probes in a row without a triangle */
+    unsigned char wallClass; /* the class of the owner for class walls, 0xFF matches no wall */
+    float heightTolerance;   /* how far above the owner a floor may be and still be taken */
+    float distance;          /* the floor height of the last probe, MAP_HEIGHT_NONE for no floor */
+    MapRecordGroup *block;   /* the mesh to probe, 0 means the first mesh of group 0x100 */
+    MapRecordSet *recordSet; /* where the probe keeps its work state */
+    int kind;                /* the kind code of the triangle under the owner */
+    float unitWeight;        /* a movement factor computed from the steepness of the step */
+    float radius;            /* radius of the owner for the push out of walls */
 } MapCollisionObject;
-
-/* Map block header: flags at +0x00 (0x80 = fixed up, 3 = valid), group count at +0x01, group offsets from +0x04. */
-typedef struct MapFixupBlock {
-    unsigned char flags;         /* +0x00 */
-    unsigned char groupCount;    /* +0x01 */
-    unsigned short unmodeled_02; /* +0x02 */
-    unsigned int firstGroup;     /* +0x04 */
-} MapFixupBlock;
 
 /* Map collision entry points defined in undulate.c. */
 MapRecordGroup *x3_mapRecordGroupFind(int groupType, int keepId);
 void x3_mapCollisionObjectInit(MapCollisionObject *collisionObject);
+void x3_mapCollisionInit(MapFixupBlock *block);
+void x3_mapFixupBlockRelocate(MapFixupBlock *block);
+f32 x3_UnduCheck(Vector4 *position, const Vector4 *delta, MapCollisionObject *object);
+f32 x3_mapProbeScratchMove(Vector4 *position);
+void x3_mapBindAndSnapObject(Vector4 *position, MapCollisionObject *collisionObject);
+void x3_mapMovingFloorSetOrigin(s32 keepId, Vector4 *delta);
 
 #endif

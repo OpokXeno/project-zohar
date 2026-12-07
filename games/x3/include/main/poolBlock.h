@@ -7,6 +7,14 @@
 /* The best-fit memory pool of the game. A pool block's tag header sits 0x40 bytes before its payload; these take and
  * return the payload address. Tag word 1 holds the role of the block (0xCFxxxxxx). */
 
+/* Starts the pool over [poolArea, poolArea + poolSizeBytes). The area is upper memory: the original's
+ * poolInit(0xE00000, 0x1200000) is x3_poolInit(x3_memUpperAt(0xE00000), 0x1200000) (x3_memory.h). */
+void x3_poolInit(void *poolArea, unsigned int poolSizeBytes);
+void *x3_poolBlockResize(void *payloadAddr, int requestBytes);
+/* The payload size in bytes of a live block, 0 for a null or a free block. */
+int x3_poolLiveBlockPayloadSize(void *payloadAddr);
+int x3_poolReleaseMatching(int fieldNumber, int expected, int mask);
+int x3_poolReleaseNonMatching(int fieldNumber, int expected, int mask);
 void x3_poolBlockWalkReport(void);
 /* The largest free pool block in bytes (0 when none, or when the list holds an unknown block). */
 u32 x3_poolBlockLargestFree(void);

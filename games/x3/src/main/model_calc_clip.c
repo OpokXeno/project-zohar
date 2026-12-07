@@ -1,344 +1,168 @@
 #include "common.h"
+
 #include "shared.h"
-
-/* Row-major 4x4 float matrix. */
-
-void x3__CurRotTransPersFog(Vector4 *projected, const Vector4 *position, const Vector4 *fog);
-
-int x3__CurRotTransPersClipFloat(Vector4 *projected, const Vector4 *position);
-
-void x3__ModelCalcClipInitMat1(Matrix4 planeSet, Matrix4 clipMatrix);
-
-int x3__ModelCalcClipMat1(const Vector4 *boundSphere);
+#include <math.h>
+#include <string.h>
+#include "main/model_calc_clip.h"
+#include "engine/zgs_console_float.h"
+#include "engine/zgs_vec.h"
+#include "main/xgl_cur_matrix.h"
 
 /*
- * Transforms position by the current matrix (vf27..vf30) and writes it to projected with w
- * replaced by the fog value: fog.z + fog.w / w (w of the transformed point), clamped to [fog.x, fog.y].
+ * Transforms in by the current matrix and writes it to out with w replaced by the fog value:
+ * fog.z + fog.w * (1 / w), clamped to [fog.x, fog.y].
  */
-void x3__CurRotTransPersFog(Vector4 *projected, const Vector4 *position, const Vector4 *fog) {
-    __asm__ __volatile__("lqc2 vf31, 0(%1)\n\t"
-                         "lqc2 vf4, 0(%2)\n\t"
-                         "vmulax.xyzw ACC, vf27, vf31x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf31y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf31z\n\t"
-                         "vmaddw.xyzw vf31, vf30, vf0w\n\t"
-                         "vdiv Q, vf0w, vf31w\n\t"
-                         "vmulz.w vf1, vf0, vf4z\n\t"
-                         "vwaitq\n\t"
-                         "vmula.w ACC, vf1, vf0\n\t"
-                         "vmaddq.w vf31, vf4, Q\n\t"
-                         "vmaxx.w vf31, vf31, vf4x\n\t"
-                         "vminiy.w vf31, vf31, vf4y\n\t"
-                         "sqc2 vf31, 0(%0)"
-                         :
-                         : "r"(projected), "r"(position), "r"(fog)
-                         : "$2", "memory");
+void x3__CurRotTransPersFog(Vector4 *out, const Vector4 *in, const Vector4 *fog) {
+    float v[4], q, value;
+
+    x3_xglCurTransform(v, in->x, in->y, in->z, 1.0f);
+    q = zgs_console_div(1.0f, v[3]);
+    value = fog->z + fog->w * q;
+    if (value < fog->x)
+        value = fog->x;
+    if (value > fog->y)
+        value = fog->y;
+    out->x = v[0];
+    out->y = v[1];
+    out->z = v[2];
+    out->w = value;
 }
 
-/* Transforms position by the current matrix, perspective-divides it and stores the float result in projected; returns
- * the VU0 clip flags (vi18 & 0x3f). Float twin of _CurRotTransPersClipScreen. */
-int x3__CurRotTransPersClipFloat(Vector4 *projected, const Vector4 *position) {
-    register int clipFlags;
+/* The point through the current matrix, divided by its w, scaled and moved by the view's scale
+ * and translation, with 1 / w in w. Returns the six clip flags of the point. */
+int x3__CurRotTransPersClipFloat(Vector4 *out, const Vector4 *in) {
+    float v[4], limit, q;
+    int flags = 0, axis;
 
-    __asm__ __volatile__("ctc2 $0, $vi18\n\t"
-                         "lqc2 vf31, 0(%2)\n\t"
-                         "vmulax.xyzw ACC, vf27, vf31x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf31y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf31z\n\t"
-                         "vmaddw.xyzw vf31, vf30, vf0w\n\t"
-                         "vnop\n\t"
-                         "vnop\n\t"
-                         "vnop\n\t"
-                         "vclipw.xyz vf31, vf31w\n\t"
-                         "vdiv Q, vf0w, vf31w\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.xyz vf31, vf31, Q\n\t"
-                         "vmulq.w vf31w, vf0w, Q\n\t"
-                         "vmulaw.xyz ACC, vf26, vf0w\n\t"
-                         "vmadd.xyz vf31, vf31, vf25\n\t"
-                         "sqc2 vf31, 0(%1)\n\t"
-                         "cfc2 $2, $vi18\n\t"
-                         "nop\n\t"
-                         "andi $2, $2, 0x3f\n\t"
-                         "move %0, $2"
-                         : "=r"(clipFlags)
-                         : "r"(projected), "r"(position)
-                         : "$2", "memory");
-    return clipFlags;
+    x3_xglCurTransform(v, in->x, in->y, in->z, 1.0f);
+    limit = fabsf(v[3]);
+    for (axis = 0; axis < 3; axis++) {
+        if (v[axis] > limit)
+            flags |= 1 << (axis * 2);
+        if (v[axis] < -limit)
+            flags |= 2 << (axis * 2);
+    }
+    q = zgs_console_div(1.0f, v[3]);
+    out->x = x3_xglCurViewTranslation.x + (v[0] * q) * x3_xglCurViewScale.x;
+    out->y = x3_xglCurViewTranslation.y + (v[1] * q) * x3_xglCurViewScale.y;
+    out->z = x3_xglCurViewTranslation.z + (v[2] * q) * x3_xglCurViewScale.z;
+    out->w = q;
+    return flags;
 }
 
-/* _ModelCalcClipInitMat1: loads the clip matrix pair (eight rows at clip) into vf24..vf31 and the matrix into
- * vf20..vf23. */
-void x3__ModelCalcClipInitMat1(Matrix4 planeSet, Matrix4 clipMatrix) {
-    __asm__ __volatile__("lqc2 vf24, 0(%0)\n\t"
-                         "lqc2 vf25, 16(%0)\n\t"
-                         "lqc2 vf26, 32(%0)\n\t"
-                         "lqc2 vf27, 48(%0)\n\t"
-                         "lqc2 vf28, 64(%0)\n\t"
-                         "lqc2 vf29, 80(%0)\n\t"
-                         "lqc2 vf30, 96(%0)\n\t"
-                         "lqc2 vf31, 112(%0)\n\t"
-                         "lqc2 vf20, 0(%1)\n\t"
-                         "lqc2 vf21, 16(%1)\n\t"
-                         "lqc2 vf22, 32(%1)\n\t"
-                         "lqc2 vf23, 48(%1)"
-                         :
-                         : "r"(planeSet), "r"(clipMatrix)
-                         : "memory");
+/* The matrices of the sphere test: the two sets of clip planes (eight rows) and the matrix that
+ * takes a model's sphere to the space of the planes. The original loaded them into registers
+ * of its vector unit. */
+static Matrix4 clipPlanes[2];
+static Matrix4 clipModel;
+
+void x3__ModelCalcClipInitMat1(Matrix4 clip, Matrix4 matrix) {
+    memcpy(clipPlanes, clip, sizeof(clipPlanes));
+    memcpy(clipModel, matrix, sizeof(clipModel));
 }
 
-/* Sphere test against the clip planes set up by _ModelCalcClipInitMat1: the centre (xyz) and radius (w) are checked
- * against six plane tests; returns 1 when none rejects the sphere, 0 otherwise. */
-int x3__ModelCalcClipMat1(const Vector4 *boundSphere) {
-    register int clipFlags;
+/* rows applied to (x, y, z, 1). */
+static void rows_apply(float out[4], Matrix4 rows, const float p[3]) {
+    int lane;
 
-    __asm__ __volatile__("lqc2 vf10, 0(%1)\n\t"
-                         "vaddw.x vf2x, vf0x, vf10w\n\t"
-                         "vmulax.xyz ACC, vf20, vf10x\n\t"
-                         "vmadday.xyz ACC, vf21, vf10y\n\t"
-                         "vmaddaz.xyz ACC, vf22, vf10z\n\t"
-                         "vmaddw.xyz vf10, vf23, vf0w\n\t"
-                         "qmfc2 $2, vf2\n\t"
-                         "mtc1 $2, $f1\n\t"
-                         "vmulax.xyzw ACC, vf28, vf10x\n\t"
-                         "vmadday.xyzw ACC, vf29, vf10y\n\t"
-                         "vmaddaz.xyzw ACC, vf30, vf10z\n\t"
-                         "vmaddw.xyzw vf9, vf31, vf0w\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmulax.xyzw ACC, vf24, vf10x\n\t"
-                         "vmadday.xyzw ACC, vf25, vf10y\n\t"
-                         "vmaddaz.xyzw ACC, vf26, vf10z\n\t"
-                         "vmaddw.xyzw vf9, vf27, vf0w\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "sub $2, $2, $2\n\t"
-                         "addi $2, $2, 1\n\t"
-                         "j 2f\n\t"
-                         "1:\n\t"
-                         "sub $2, $2, $2\n\t"
-                         "2:\n\t"
-                         "move %0, $2"
-                         : "=r"(clipFlags)
-                         : "r"(boundSphere)
-                         : "$2", "$f0", "$f1", "memory");
-    return clipFlags;
+    for (lane = 0; lane < 4; lane++) {
+        float sum = rows[0][lane] * p[0];
+
+        sum = sum + rows[1][lane] * p[1];
+        sum = sum + rows[2][lane] * p[2];
+        out[lane] = sum + rows[3][lane];
+    }
 }
 
-void x3__CurMatrixMul33normXYZW(float *dst, const float *src);
-int x3__ModelCalcClipMat1Xy(const Vector4 *model);
+/* The sphere's centre through the model matrix and the first lanes values of the planes of both
+ * sets compared with limit: 1 when every one of them is below it. */
+static int sphere_test(const Vector4 *model, float limit, int lanes) {
+    const float centre[3] = {model->x, model->y, model->z};
+    float p[4], distance[4];
+    int set, lane;
 
-/* Same plane test as _ModelCalcClipMat1 with the first bound taken as -w (vsubw) and four plane tests; returns 1 when
- * none rejects the model point, 0 otherwise. */
+    rows_apply(p, clipModel, centre);
+    for (set = 1; set >= 0; set--) {
+        rows_apply(distance, clipPlanes[set], p);
+        for (lane = 0; lane < lanes; lane++)
+            if (!(distance[lane] < limit))
+                return 0;
+    }
+    return 1;
+}
+
+/* 1 when the sphere (centre in x, y, z, radius in w) reaches inside all six planes. */
+int x3__ModelCalcClipMat1(const Vector4 *model) {
+    return sphere_test(model, 0.0f + model->w, 3);
+}
+
+/* The same against the four side planes, for a sphere that must lie inside them by its radius. */
 int x3__ModelCalcClipMat1Xy(const Vector4 *model) {
-    register int clipFlags;
-
-    __asm__ __volatile__("lqc2 vf10, 0(%1)\n\t"
-                         "vsubw.x vf2x, vf0x, vf10w\n\t"
-                         "vmulax.xyz ACC, vf20, vf10x\n\t"
-                         "vmadday.xyz ACC, vf21, vf10y\n\t"
-                         "vmaddaz.xyz ACC, vf22, vf10z\n\t"
-                         "vmaddw.xyz vf10, vf23, vf0w\n\t"
-                         "qmfc2 $2, vf2\n\t"
-                         "mtc1 $2, $f1\n\t"
-                         "vmulax.xyzw ACC, vf28, vf10x\n\t"
-                         "vmadday.xyzw ACC, vf29, vf10y\n\t"
-                         "vmaddaz.xyzw ACC, vf30, vf10z\n\t"
-                         "vmaddw.xyzw vf9, vf31, vf0w\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmulax.xyzw ACC, vf24, vf10x\n\t"
-                         "vmadday.xyzw ACC, vf25, vf10y\n\t"
-                         "vmaddaz.xyzw ACC, vf26, vf10z\n\t"
-                         "vmaddw.xyzw vf9, vf27, vf0w\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "sub $2, $2, $2\n\t"
-                         "addi $2, $2, 1\n\t"
-                         "j 2f\n\t"
-                         "1:\n\t"
-                         "sub $2, $2, $2\n\t"
-                         "2:\n\t"
-                         "move %0, $2"
-                         : "=r"(clipFlags)
-                         : "r"(model)
-                         : "$2", "$f0", "$f1", "memory");
-    return clipFlags;
+    return sphere_test(model, 0.0f - model->w, 2);
 }
 
-/* Interpolates the y component of two keys at time, from keyA.x to keyB.x. The VU0 path uses the
- * cubic weighting when blend is not negative and the linear weights otherwise. */
+/*
+ * The y value between two keys at time, with x the key's time. A blend that is not negative
+ * gives the curve that leaves keyA with the slope in keyA.w and reaches keyB with the slope in
+ * keyB.z. A negative blend gives the straight line between the two y values.
+ */
 float x3_pxyKeyInterpolate(const Vector4 *keyA, const Vector4 *keyB, float time, float blend) {
-    float interpolatedY;
+    float span = keyB->x - keyA->x;
 
-    __asm__ __volatile__(".set noat\n\t"
-                         ".set noreorder\n\t"
-                         "lqc2 vf20, 0(%1)\n\t"
-                         "lqc2 vf21, 0(%2)\n\t"
-                         "mfc1 $8, %3\n\t"
-                         "qmtc2 $8, vf19\n\t"
-                         "vmr32.xyzw vf19, vf19\n\t"
-                         "vmove.xyzw vf24, vf20\n\t"
-                         "addiu $1, $0, 0\n\t"
-                         "mtc1 $1, $f0\n\t"
-                         "mfc1 $8, %4\n\t"
-                         "nop\n\t"
-                         "mtc1 $8, $f1\n\t"
-                         "nop\n\t"
-                         "c.lt.s $f1, $f0\n\t"
-                         "nop\n\t"
-                         "bc1t 1f\n\t"
-                         "nop\n\t"
-                         "vnop\n\t"
-                         "vsub.x vf22, vf21, vf20\n\t"
-                         "vsubx.w vf23, vf19, vf20x\n\t"
-                         "vdiv Q, vf23w, vf22x\n\t"
-                         "vwaitq\n\t"
-                         "vsub.y vf24, vf20, vf21\n\t"
-                         "vsub.xyzw vf25, vf25, vf25\n\t"
-                         "vaddq.w vf25, vf25, Q\n\t"
-                         "vsub.w vf26, vf25, vf0\n\t"
-                         "vmulw.z vf26, vf21, vf25w\n\t"
-                         "vmul.w vf30, vf20, vf26\n\t"
-                         "vmul.w vf27, vf26, vf23\n\t"
-                         "vmul.w vf28, vf25, vf25\n\t"
-                         "vadd.w vf29, vf26, vf26\n\t"
-                         "vaddw.z vf26, vf26, vf30w\n\t"
-                         "vsub.w vf29, vf29, vf0\n\t"
-                         "vmul.w vf29, vf29, vf28\n\t"
-                         "vmuly.w vf29, vf29, vf24y\n\t"
-                         "vmulz.w vf27, vf27, vf26z\n\t"
-                         "vaddy.w vf27, vf27, vf20y\n\t"
-                         "vadd.w vf27, vf27, vf29\n\t"
-                         "vaddw.x vf25, vf25, vf27w\n\t"
-                         "j 2f\n\t"
-                         "nop\n\t"
-                         "vnop\n\t"
-                         "1:\n\t"
-                         "vsub.x vf22, vf21, vf20\n\t"
-                         "vdiv Q, vf0w, vf22x\n\t"
-                         "vsubx.w vf25, vf19, vf20x\n\t"
-                         "vaddw.x vf25, vf0, vf25w\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.x vf25, vf25, Q\n\t"
-                         "vsubx.w vf26, vf0, vf25x\n\t"
-                         "vmuly.x vf25, vf25, vf21y\n\t"
-                         "vmuly.w vf26, vf26, vf20y\n\t"
-                         "vaddw.x vf25, vf25, vf26w\n\t"
-                         "2:\n\t"
-                         "qmfc2 $2, vf25\n\t"
-                         "mtc1 $2, %0\n\t"
-                         ".set reorder\n\t"
-                         ".set at\n\t"
-                         : "=&f"(interpolatedY)
-                         : "r"(keyA), "r"(keyB), "f"(time), "f"(blend)
-                         : "$1", "$2", "$8", "$f1");
-    return interpolatedY;
+    if (!(blend < 0.0f)) {
+        float into = time - keyA->x;
+        float t = zgs_console_div(into, span);
+        float rise = keyA->y - keyB->y;
+        float back = t - 1.0f;
+        float slope = keyB->z * t;
+        float bend, curve;
+
+        slope = slope + keyA->w * back;
+        bend = back * into;
+        curve = (back + back) - 1.0f;
+        curve = curve * (t * t);
+        curve = curve * rise;
+        bend = bend * slope;
+        bend = bend + keyA->y;
+        bend = bend + curve;
+        return 0.0f + bend;
+    } else {
+        float q = zgs_console_div(1.0f, span);
+        float t = (0.0f + (time - keyA->x)) * q;
+        float rest = 1.0f - t;
+
+        return t * keyB->y + rest * keyA->y;
+    }
 }
 
-/* Loads the four vectors at src, transforms them by the current matrix (vf27-vf29) into
- * the three result vectors and normalizes each result, storing the three vectors at dst. */
+/*
+ * The xyz of the four vectors at vertices (16 floats) through rows 0 to 2 of the current
+ * matrix, each made one unit long, stored as three rows: x of the four in normalizedVertices[0..3],
+ * y in [4..7] and z in [8..11].
+ */
 void x3__CurMatrixMul33normXYZW(float *normalizedVertices, const float *vertices) {
-    __asm__ __volatile__("lqc2 vf20, 0(%1)\n\t"
-                         "lqc2 vf21, 16(%1)\n\t"
-                         "lqc2 vf22, 32(%1)\n\t"
-                         "lqc2 vf26, 48(%1)\n\t"
-                         "vmulax.xyz ACC, vf27, vf20x\n\t"
-                         "vmadday.xyz ACC, vf28, vf20y\n\t"
-                         "vmaddz.xyz vf20, vf29, vf20z\n\t"
-                         "vmulax.xyz ACC, vf27, vf21x\n\t"
-                         "vmadday.xyz ACC, vf28, vf21y\n\t"
-                         "vmaddz.xyz vf21, vf29, vf21z\n\t"
-                         "vmulax.xyz ACC, vf27, vf22x\n\t"
-                         "vmadday.xyz ACC, vf28, vf22y\n\t"
-                         "vmaddz.xyz vf22, vf29, vf22z\n\t"
-                         "vmulax.xyz ACC, vf27, vf26x\n\t"
-                         "vmadday.xyz ACC, vf28, vf26y\n\t"
-                         "vmaddz.xyz vf26, vf29, vf26z\n\t"
-                         "vsub.w vf19, vf19, vf19\n\t"
-                         "vaddz.x vf25, vf0, vf20z\n\t"
-                         "vaddy.x vf24, vf0, vf20y\n\t"
-                         "vaddx.x vf23, vf0, vf20x\n\t"
-                         "vaddz.y vf25, vf0, vf21z\n\t"
-                         "vaddy.y vf24, vf0, vf21y\n\t"
-                         "vaddx.y vf23, vf0, vf21x\n\t"
-                         "vaddz.z vf25, vf0, vf22z\n\t"
-                         "vaddy.z vf24, vf0, vf22y\n\t"
-                         "vaddx.z vf23, vf0, vf22x\n\t"
-                         "vaddz.w vf25, vf19, vf26z\n\t"
-                         "vaddy.w vf24, vf19, vf26y\n\t"
-                         "vaddx.w vf23, vf19, vf26x\n\t"
-                         "vmula.xyzw ACC, vf23, vf23\n\t"
-                         "vmadda.xyzw ACC, vf24, vf24\n\t"
-                         "vmadd.xyzw vf10, vf25, vf25\n\t"
-                         "vrsqrt Q, vf0w, vf10x\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.x vf23, vf23, Q\n\t"
-                         "vmulq.x vf24, vf24, Q\n\t"
-                         "vmulq.x vf25, vf25, Q\n\t"
-                         "vnop\n\t"
-                         "vnop\n\t"
-                         "vrsqrt Q, vf0w, vf10y\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.y vf23, vf23, Q\n\t"
-                         "vmulq.y vf24, vf24, Q\n\t"
-                         "vmulq.y vf25, vf25, Q\n\t"
-                         "vnop\n\t"
-                         "vnop\n\t"
-                         "vrsqrt Q, vf0w, vf10z\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.z vf23, vf23, Q\n\t"
-                         "vmulq.z vf24, vf24, Q\n\t"
-                         "vmulq.z vf25, vf25, Q\n\t"
-                         "vnop\n\t"
-                         "vnop\n\t"
-                         "vrsqrt Q, vf0w, vf10w\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.w vf23, vf23, Q\n\t"
-                         "vmulq.w vf24, vf24, Q\n\t"
-                         "vmulq.w vf25, vf25, Q\n\t"
-                         "sqc2 vf23, 0(%0)\n\t"
-                         "sqc2 vf24, 16(%0)\n\t"
-                         "sqc2 vf25, 32(%0)\n\t"
-                         :
-                         : "r"(normalizedVertices), "r"(vertices)
-                         : "memory");
+    float lanes[3][4];
+    int i, lane;
+
+    for (i = 0; i < 4; i++) {
+        const float *v = vertices + i * 4;
+
+        for (lane = 0; lane < 3; lane++) {
+            float sum = x3_xglCurMatrix[0][lane] * v[0];
+
+            sum = sum + x3_xglCurMatrix[1][lane] * v[1];
+            lanes[lane][i] = 0.0f + (sum + x3_xglCurMatrix[2][lane] * v[2]);
+        }
+    }
+    for (i = 0; i < 4; i++) {
+        float square = lanes[0][i] * lanes[0][i];
+        float scale;
+
+        square = square + lanes[1][i] * lanes[1][i];
+        square = square + lanes[2][i] * lanes[2][i];
+        scale = zgs_vec_quotient_root(1.0f, square);
+        normalizedVertices[i] = lanes[0][i] * scale;
+        normalizedVertices[4 + i] = lanes[1][i] * scale;
+        normalizedVertices[8 + i] = lanes[2][i] * scale;
+    }
 }

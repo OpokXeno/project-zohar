@@ -34,6 +34,7 @@
 #include "main/xgl_font.h"
 #include "ov04/backgroundModel.h"
 #include "ov04/board_script.h"
+#include "x3_text.h"
 
 /* The values the messages show: "PHOTO MODE!" sets the photo bit of the options, "DEBUG MODE!" is master code 1. */
 #define OPTION_PHOTO_MODE 0x100
@@ -41,9 +42,10 @@
 #define MASTER_CODE_DEBUG 1
 
 /* Initialized data of OV04, in address order: first the buffers in the fixed work area. */
-TransformPool *x3_gTransformPool = (TransformPool *)MINIGAME_WORK_AREA->transformPool;
-PlacedRecord *x3_gPlacedRecordTable = (PlacedRecord *)MINIGAME_WORK_AREA->placedRecords;
-BoardImage *x3_gBoardTable = (BoardImage *)MINIGAME_WORK_AREA->boardTable;
+MinigameWorkArea x3_gMinigameWorkArea;
+TransformPool *x3_gTransformPool = &MINIGAME_WORK_AREA->transformPool;
+PlacedRecord *x3_gPlacedRecordTable = MINIGAME_WORK_AREA->placedRecords;
+BoardImage *x3_gBoardTable = MINIGAME_WORK_AREA->boardTable.boards;
 unsigned char *x3_gPasswordData = MINIGAME_WORK_AREA->passwordData;
 char *x3_gPasswordTextBuffer = MINIGAME_WORK_AREA->passwordTextBuffers[0];
 char *x3_gPasswordTextBuffer1 = MINIGAME_WORK_AREA->passwordTextBuffers[1]; /* no reader */
@@ -52,8 +54,11 @@ char *x3_gPasswordTextCopy = MINIGAME_WORK_AREA->passwordTextCopy;
 char *x3_gWrappedPasswordText = MINIGAME_WORK_AREA->wrappedPasswordText;
 s8 x3_gCheatCodesEnabled = 1;
 s8 x3_gMasterCodeActive = 0;
-const char *x3_gResourcePaths[RESOURCE_COUNT] = {"mg1\\xx\\Message.Dat",
-                                              "mg1\\xx\\Picture.xtx",
+/* The two paths of the language: the load writes the language's two letters over "xx". */
+static char sMessagePath[] = "mg1\\xx\\Message.Dat";
+static char sPicturePath[] = "mg1\\xx\\Picture.xtx";
+const char *x3_gResourcePaths[RESOURCE_COUNT] = {sMessagePath,
+                                              sPicturePath,
                                               "mg1\\com\\Stage\\World.Dat",
                                               "mg1\\com\\ModelExt\\nulblock.pxy",
                                               "mg1\\com\\ModelExt\\nulblock.txy",
@@ -178,10 +183,17 @@ s16 x3_gSpawnDelayMaximums[SPAWN_DELAY_TABLE_COUNT] = {300, 290, 280, 250, 200, 
 /* Entry of the overlay: the memory pool at 0x00E00000 (0x01200000 bytes), the CD read queue and the load
  * tables are cleared, then minigameMainLoop runs. */
 void x3_minigameStart(void) {
-    x3_poolInit(MINIGAME_POOL_BASE, MINIGAME_POOL_SIZE);
+    x3_poolInit(x3_memUpperAt(MINIGAME_POOL_BASE), MINIGAME_POOL_SIZE);
     x3_xglCdReadQueueClear();
     x3_xcLoadTablesReset();
     x3_minigameMainLoop();
+}
+
+/* The final packet callback of the render state takes the packet the render run hands over. The placed records draw
+   into the 2D interface and need none. */
+static void placedRecordsDrawCallback(XglPacket *packet) {
+    (void)packet;
+    x3_placedRecordsDraw();
 }
 
 /* The game: loads everything, then runs the title and one screen function per frame until screen mode 38. */
@@ -193,7 +205,8 @@ void x3_minigameMainLoop(void) {
 
     x3_gCheatCodesEnabled = 0;
     x3_xglPadSetRepeat(-1, 0xF00F, 5, 1);
-    x3_xglPacketInitDoubleBuffer(0x01B00000, 0x200000, 50.0f);
+    /* The console's packet double buffer (0x01B00000, 0x200000 bytes, reserve 50 percent) has no host counterpart:
+       the frame services of the port build the frame. */
     x3_XenoActorPoolInitDefault();
     x3_tiGlobalCollClearHandle();
     x3_xglRenderLockClear();
@@ -293,7 +306,8 @@ void x3_minigameMainLoop(void) {
         x3_savedMenuCursorsClear();
         x3_edgeBuffersReset();
         x3_screenFadeFromBlack(60);
-        x3_soundWorkSource(0, 0xA2E392, x3_soundWorkBufferSize(2));
+        /* The console's sound work source (a buffer at 0xA2E392 of soundWorkBufferSize(2) bytes) belongs to the sound
+           driver and has no host counterpart. */
         x3_poolBlockWalkReport();
         x3_screenModeClear();
 
@@ -319,10 +333,10 @@ void x3_minigameMainLoop(void) {
             if (x3_gMasterCodeActive == MASTER_CODE_DEBUG && (x3_PadData[1].pressed & PAD_SELECT)) {
                 if (x3_gOptionWords.flags & OPTION_PHOTO_MODE) {
                     x3_gOptionWords.flags &= ~OPTION_PHOTO_MODE;
-                    x3_recordTextShow("NORMAL MODE!", 91, 86, 256, 31, 1.0f, 0, 120);
+                    x3_recordTextShow(x3_text(X3_TEXT_OV04_MINIGAME_MAIN_NORMAL_MODE), 91, 86, 256, 31, 1.0f, 0, 120);
                 } else {
                     x3_gOptionWords.flags |= OPTION_PHOTO_MODE;
-                    x3_recordTextShow("PHOTO MODE!", 91, 96, 256, 31, 1.0f, 0, 120);
+                    x3_recordTextShow(x3_text(X3_TEXT_OV04_MINIGAME_MAIN_PHOTO_MODE), 91, 96, 256, 31, 1.0f, 0, 120);
                 }
             }
             if ((x3_PadData[0].held & PAD_L2) && (x3_PadData[0].held & PAD_R2)) {
@@ -331,13 +345,15 @@ void x3_minigameMainLoop(void) {
                     case MASTER_CODE_DEBUG:
                         x3_gMasterCodeActive = MASTER_CODE_RETAIL;
                         x3_gOptionWords.flags |= OPTION_MASTER_CODE;
-                        x3_recordTextShow("RETAIL MODE!", 91, 86, 256, 31, 1.0f, 0, 120);
+                        x3_recordTextShow(x3_text(X3_TEXT_OV04_MINIGAME_MAIN_RETAIL_MODE), 91, 86, 256, 31, 1.0f, 0,
+                                          120);
                         break;
                     case MASTER_CODE_RETAIL:
                         x3_gMasterCodeActive = MASTER_CODE_DEBUG;
                         x3_gOptionWords.flags |= OPTION_MASTER_CODE;
                         x3_optionUnlocksUpdate(1);
-                        x3_recordTextShow("DEBUG MODE!", 91, 96, 256, 31, 1.0f, 0, 120);
+                        x3_recordTextShow(x3_text(X3_TEXT_OV04_MINIGAME_MAIN_DEBUG_MODE), 91, 96, 256, 31, 1.0f, 0,
+                                          120);
                         break;
                     }
                 }
@@ -432,7 +448,7 @@ void x3_minigameMainLoop(void) {
             x3_XenoActorDisp();
             x3_messageSystemStep();
             x3_gRenderStateBlock.finalPacketCallbacks[FINAL_PACKET_CALLBACK_PLACED_RECORDS] =
-                (XglRenderFadeCallback)x3_placedRecordsDraw;
+                placedRecordsDrawCallback;
             x3_cdReadSlotsUpdate();
             x3_messageLogUpdate();
             x3_messageTableUpdate();
@@ -462,7 +478,7 @@ void x3_minigameMainLoop(void) {
     x3_XenoActorPoolInitDefault();
     x3_xglCullingMapClear();
     x3_xglRenderLockClear();
-    x3_xglPacketInitDoubleBuffer(0xB00000, 0x180000, 50.0f);
+    /* The console's packet double buffer of the game (0xB00000, 0x180000 bytes) is not set again, see the start. */
     x3_xglSleep();
     x3_xglSleep();
     x3_messageSystemShutdown();
@@ -503,8 +519,8 @@ void x3_loadingScreenRun(void) {
     }
     x3_gScreenModeControlStorage.elapsedFrames = 0;
     x3_gScreenModeControlStorage.unlockStep = 0;
-    fileRequest.path = x3_gResourcePaths[0];
-    x3_xglGetLanguageCode((char *)fileRequest.path + 4);
+    fileRequest.path = sMessagePath;
+    x3_xglGetLanguageCode(sMessagePath + 4);
     x3_gLoadedResources[0] = x3_xglCdReadRecordAllocate(&fileRequest);
     x3_xglFontDebugPrintf(4, 4, "Load:%s", fileRequest.path);
     while (x3_xglCdReadQueuedCount(0) != 0) {
@@ -516,8 +532,8 @@ void x3_loadingScreenRun(void) {
     x3_gTextDefaultY = (s16 *)(x3_gTextOffsets + TEXT_DEFAULT_Y_OFFSET);
     x3_gTextData = (unsigned char *)(x3_gTextOffsets + TEXT_DATA_OFFSET);
     x3_stageTextTemplatesInit();
-    fileRequest.path = x3_gResourcePaths[1];
-    x3_xglGetLanguageCode((char *)fileRequest.path + 4);
+    fileRequest.path = sPicturePath;
+    x3_xglGetLanguageCode(sPicturePath + 4);
     x3_gLoadedResources[1] = x3_xglCdReadRecordAllocate(&fileRequest);
     x3_xglFontDebugPrintf(4, 4, "Load:%s", fileRequest.path);
     while (x3_xglCdReadQueuedCount(0) != 0) {
@@ -834,7 +850,7 @@ void x3_boardPlayUpdate(void) {
         x3_gScreenModeControlStorage.countdownTicks = 0;
         x3_soundPlay(-1, 2, 2);
         x3_placedRecordFadeOutRange(42, 73);
-        x3_recordTextShow("CHEAT CLEAR", 42, 96, 320, 30, 1.0f, 0, -1);
+        x3_recordTextShow(x3_text(X3_TEXT_OV04_MINIGAME_MAIN_CHEAT_CLEAR), 42, 96, 320, 30, 1.0f, 0, -1);
         x3_recordTextShowEntry(0x389, 58, 408, 378, 16, 0.5f, 0, -1);
         x3_recordTextShowEntry(0x38A, 63, 408, 398, 16, 0.5f, 0, -1);
         x3_recordTextShowEntry(0x38B, 68, 400, 418, 16, 0.5f, 0, -1);
@@ -845,7 +861,7 @@ void x3_boardPlayUpdate(void) {
         x3_gScreenModeControlStorage.countdownTicks = 0;
         x3_soundPlay(-1, 2, 3);
         x3_placedRecordFadeOutRange(42, 73);
-        x3_recordTextShow("CHEAT OVER", 42, 111, 320, 30, 1.0f, 0, -1);
+        x3_recordTextShow(x3_text(X3_TEXT_OV04_MINIGAME_MAIN_CHEAT_OVER), 42, 111, 320, 30, 1.0f, 0, -1);
         x3_recordTextShowEntry(0x389, 58, 408, 378, 16, 0.5f, 0, -1);
         x3_recordTextShowEntry(0x38A, 63, 408, 398, 16, 0.5f, 0, -1);
         x3_recordTextShowEntry(0x38B, 68, 400, 418, 16, 0.5f, 0, -1);
@@ -908,12 +924,6 @@ void x3_boardPlayUpdate(void) {
     }
 }
 
-/* The screen state at a byte offset. kept: the offset is added to the struct address before the array index, which
-   decides the emitted address computation. */
-static inline ScreenModeControl *screenModeControlByteAt(s32 byteShift) {
-    return (ScreenModeControl *)((u8 *)&x3_gScreenModeControlStorage + byteShift);
-}
-
 /* Places the open messages at their actor, transform or position and draws them, except in photo mode. */
 void x3_messageTableUpdate(void) {
     s32 messageSlot;
@@ -930,19 +940,17 @@ void x3_messageTableUpdate(void) {
                 x3_textStepSetPosition(&x3_gScreenModeControlStorage.messageTable.messages[messageSlot].step,
                                     &position.vector);
             } else {
-                s16 transform = screenModeControlByteAt(messageSlot * sizeof(s16))->messageTable.messageTransform[0];
+                s16 transform = x3_gScreenModeControlStorage.messageTable.messageTransform[messageSlot];
 
                 if (transform != -1) {
                     x3_textStepSetPosition(&x3_gScreenModeControlStorage.messageTable.messages[messageSlot].step,
                                         &x3_gTransformPool->slots[transform].position.vector);
-                } else if (screenModeControlByteAt(messageSlot * sizeof(MessagePosition))
-                               ->messageTable.messagePosition[0]
-                               .vector.w == MESSAGE_POSITION_WORLD) {
+                } else if (x3_gScreenModeControlStorage.messageTable.messagePosition[messageSlot].vector.w ==
+                           MESSAGE_POSITION_WORLD) {
                     x3_textStepSetPosition(&x3_gScreenModeControlStorage.messageTable.messages[messageSlot].step,
                                         &x3_gScreenModeControlStorage.messageTable.messagePosition[messageSlot].vector);
-                } else if (screenModeControlByteAt(messageSlot * sizeof(MessagePosition))
-                               ->messageTable.messagePosition[0]
-                               .vector.w == MESSAGE_POSITION_SCREEN) {
+                } else if (x3_gScreenModeControlStorage.messageTable.messagePosition[messageSlot].vector.w ==
+                           MESSAGE_POSITION_SCREEN) {
                     x3_textStepSetPosition(&x3_gScreenModeControlStorage.messageTable.messages[messageSlot].step,
                                         &x3_gScreenModeControlStorage.messageTable.messagePosition[messageSlot].vector);
                 }
@@ -1087,11 +1095,13 @@ void x3_messageSlotsReset(s16 selection) {
     }
 }
 
-/* Closes every open message of the kind. */
+/* Closes every open message of the kind. The original's scan ran one round past the table, where the kind is the actor
+ * of message 0 and the flag a byte of the kind of message 0, and a match there closed a message made of the tables'
+ * own bytes (B44: messageCloseKind and messageFindKind scan 33 messages of 32). */
 void x3_messageCloseKind(s16 messageKind) {
     s32 messageSlot;
 
-    for (messageSlot = 0; messageSlot <= 32; messageSlot++) {
+    for (messageSlot = 0; messageSlot < MESSAGE_COUNT; messageSlot++) {
         if (x3_gScreenModeControlStorage.messageTable.messageKind[messageSlot] == messageKind &&
             x3_gScreenModeControlStorage.messageTable.messageActive[messageSlot] == 1) {
             x3_textStepBeginClose(&x3_gScreenModeControlStorage.messageTable.messages[messageSlot].step, 0);
@@ -1100,11 +1110,12 @@ void x3_messageCloseKind(s16 messageKind) {
     }
 }
 
-/* Returns the first open message of the kind, -1 when there is none. The scan runs to index 32, one past the table. */
+/* Returns the first open message of the kind, -1 when there is none. The original's scan ran one round past the table
+ * (see messageCloseKind). */
 s16 x3_messageFindKind(s16 messageKind) {
     s32 messageSlot;
 
-    for (messageSlot = 0; messageSlot <= 32; messageSlot++) {
+    for (messageSlot = 0; messageSlot < MESSAGE_COUNT; messageSlot++) {
         if (x3_gScreenModeControlStorage.messageTable.messageKind[messageSlot] == messageKind &&
             x3_gScreenModeControlStorage.messageTable.messageActive[messageSlot] == 1) {
             return messageSlot;
@@ -1226,7 +1237,7 @@ void x3_messageLogUpdate(void) {
 }
 
 /* Adds text (up to the first backslash) to the message log and moves the other lines up by one row. */
-void x3_messageLogAdd(char *text) {
+void x3_messageLogAdd(const char *text) {
     MessageLogLine *line = &x3_gScreenModeControlStorage.messageLog[x3_gScreenModeControlStorage.messageLogNext];
     s16 length = strlen(text) / 2;
     s32 i;

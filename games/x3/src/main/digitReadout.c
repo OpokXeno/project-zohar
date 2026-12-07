@@ -9,6 +9,8 @@ typedef unsigned char u8;
 typedef int s32;
 
 #include "main/njPlane.h"
+#include "main/xglFontDraw.h"
+#include "main/fontQueue.h"
 
 void x3_njPlaneInit(NjPlane *plane);
 void x3_njPlaneSetMode(NjPlane *plane, s32 mode);
@@ -55,6 +57,8 @@ typedef struct HitReadoutState {
     s8 layout;                 /* 0x542 */
     u8 unk_543[0x550 - 0x543];
 } HitReadoutState;
+
+_Static_assert(sizeof(HitReadoutState) == 0x550, "the hit readout state has 0x550 bytes");
 
 extern HitReadoutState x3_gHitReadoutState;
 extern s32 x3_gHitReadoutLayout[14];
@@ -202,11 +206,8 @@ void x3_hitReadoutReset(void) {
 void x3_njPlaneSetSize(NjPlane *plane, f32 x, f32 y);
 void x3_njPlaneSetOffset(NjPlane *plane, f32 x, f32 y);
 void x3_njPlaneSetLevel(NjPlane *plane, f32 level);
-double dpFromInt(s32 value);
 double dpmul(double lhs, double rhs);
-double dpAdd(double lhs, double rhs);
 float dptofp(double value);
-s32 dpToInt(double value);
 
 /* Per-frame update: advances the frame counters of the visible rows (capped at 100) and recomputes the row opacities
  * and slide-in positions and the size, opacity and position of each of the six digit planes of the total. */
@@ -249,7 +250,7 @@ void x3_hitReadoutUpdate(void) {
     for (planeIndex = 0, planeStride = 0; planeIndex < 6; planeIndex++, planeStride += 20) {
         x3_njPlaneSetMode(&x3_gHitReadoutState.planes[planeIndex].plane, 0);
         age = x3_gHitReadoutState.digitFrames - planeIndex;
-        x3_gHitReadoutState.digitOpacity[planeIndex] = dptofp(dpmul(dpFromInt(age - 2), 128.0));
+        x3_gHitReadoutState.digitOpacity[planeIndex] = dptofp(dpmul(litodp(age - 2), 128.0));
         if (128.0f < x3_gHitReadoutState.digitOpacity[planeIndex]) {
             x3_gHitReadoutState.digitOpacity[planeIndex] = 128.0f;
         }
@@ -266,7 +267,7 @@ void x3_hitReadoutUpdate(void) {
         width += 36;
         x3_njPlaneSetSize(&x3_gHitReadoutState.planes[planeIndex].plane, width, width);
         countFrames = x3_gHitReadoutState.countFrames;
-        x3_gHitReadoutState.countOpacity = dpToInt(dpmul(dpFromInt(countFrames), 64.0));
+        x3_gHitReadoutState.countOpacity = dptoli(dpmul(litodp(countFrames), 64.0));
         if (x3_gHitReadoutState.countOpacity >= 129) {
             x3_gHitReadoutState.countOpacity = 128;
         }
@@ -274,7 +275,7 @@ void x3_hitReadoutUpdate(void) {
             x3_gHitReadoutState.countOpacity = 0;
         }
         totalFrames = x3_gHitReadoutState.totalFrames;
-        x3_gHitReadoutState.totalOpacity = dpToInt(dpmul(dpFromInt(totalFrames), 64.0));
+        x3_gHitReadoutState.totalOpacity = dptoli(dpmul(litodp(totalFrames), 64.0));
         if (x3_gHitReadoutState.totalOpacity >= 129) {
             x3_gHitReadoutState.totalOpacity = 128;
         }
@@ -283,28 +284,28 @@ void x3_hitReadoutUpdate(void) {
         }
         if (x3_gHitReadoutState.layout == 0) {
             restX = x3_gHitReadoutLayout[2];
-            x3_gHitReadoutState.countX = dptofp(dpAdd(dpFromInt(restX), dpmul(dpFromInt(countFrames - 2), 10.0)));
+            x3_gHitReadoutState.countX = dptofp(dpadd(litodp(restX), dpmul(litodp(countFrames - 2), 10.0)));
             if (restX < x3_gHitReadoutState.countX) {
                 x3_gHitReadoutState.countX = restX;
             }
             totalRestX = x3_gHitReadoutLayout[4];
-            x3_gHitReadoutState.totalX = dptofp(dpAdd(dpFromInt(totalRestX), dpmul(dpFromInt(totalFrames - 2), 10.0)));
+            x3_gHitReadoutState.totalX = dptofp(dpadd(litodp(totalRestX), dpmul(litodp(totalFrames - 2), 10.0)));
             if (totalRestX < x3_gHitReadoutState.totalX) {
                 x3_gHitReadoutState.totalX = totalRestX;
             }
         } else {
             restX = x3_gHitReadoutLayout[0];
-            x3_gHitReadoutState.countX = dptofp(dpAdd(dpFromInt(restX), dpmul(dpFromInt(countFrames - 2), 10.0)));
+            x3_gHitReadoutState.countX = dptofp(dpadd(litodp(restX), dpmul(litodp(countFrames - 2), 10.0)));
             if (restX < x3_gHitReadoutState.countX) {
                 x3_gHitReadoutState.countX = restX;
             }
             totalRestX = x3_gHitReadoutLayout[4];
-            x3_gHitReadoutState.totalX = dptofp(dpAdd(dpFromInt(totalRestX), dpmul(dpFromInt(totalFrames - 2), 10.0)));
+            x3_gHitReadoutState.totalX = dptofp(dpadd(litodp(totalRestX), dpmul(litodp(totalFrames - 2), 10.0)));
             if (totalRestX < x3_gHitReadoutState.totalX) {
                 x3_gHitReadoutState.totalX = totalRestX;
             }
             pairFrames = x3_gHitReadoutState.pairFrames;
-            x3_gHitReadoutState.pairOpacity = dpToInt(dpmul(dpFromInt(pairFrames), 64.0));
+            x3_gHitReadoutState.pairOpacity = dptoli(dpmul(litodp(pairFrames), 64.0));
             if (x3_gHitReadoutState.pairOpacity >= 129) {
                 x3_gHitReadoutState.pairOpacity = 128;
             }
@@ -312,7 +313,7 @@ void x3_hitReadoutUpdate(void) {
                 x3_gHitReadoutState.pairOpacity = 0;
             }
             restX = x3_gHitReadoutLayout[2];
-            x3_gHitReadoutState.pairX = dptofp(dpAdd(dpFromInt(restX), dpmul(dpFromInt(pairFrames - 2), 10.0)));
+            x3_gHitReadoutState.pairX = dptofp(dpadd(litodp(restX), dpmul(litodp(pairFrames - 2), 10.0)));
             if (restX < x3_gHitReadoutState.pairX) {
                 x3_gHitReadoutState.pairX = restX;
             }
@@ -334,39 +335,18 @@ typedef struct TintRgba {
     f32 alpha;
 } TintRgba;
 
-typedef struct ReadoutTextRecord {
-    s32 x;
-    s32 y;
-    s32 zero;
-    s32 scale;
-    s32 link;
-    TintRgba tint;
-} ReadoutTextRecord;
-
-typedef struct ReadoutRect {
-    s16 x0;
-    s16 y0;
-    s16 x1;
-    s16 y1;
-} ReadoutRect;
-
-s32 x3_xglFontGetStateMask();
-void x3_njPlaneSetTintWord(NjPlane *plane, long long colour);
-void x3_xglFontBindAtlas();
-s32 x3_hudTextLookup(s32 key);
-void x3_fontQueueRectTwoColors(ReadoutRect *rect, s32 colour, s32 unk1, s32 unk2);
+const char *x3_hudTextLookup(s32 key);
 void x3_njPlaneDrawNumberCentred(NjPlane *plane, s32 value, s32 unk);
 void x3_njPlaneDrawNumberFrom(NjPlane *plane, s32 value, s32 unk);
-void x3_njPlaneDrawTextRecord(ReadoutTextRecord *cursor);
 void x3_njPlaneDrawGlyph(NjPlane *plane, s32 value, s32 unk);
 void x3_fontQueueColorState(s32 value);
 
 /* Draws the rows of the hit readout (count row, pair row, total row; each enabled by its visible flag while shown is
  * set), then restores the font state mask. */
 void x3_hitReadoutDraw(void) {
-    ReadoutTextRecord textRecord;
+    NjTextRecord textRecord;
     TintRgba tint;
-    ReadoutRect fontRect;
+    FontRect fontRect;
     HitReadoutPlane countPlane;
     HitReadoutPlane firstPlane;
     HitReadoutPlane secondPlane;
@@ -392,20 +372,23 @@ void x3_hitReadoutDraw(void) {
             }
             x3_njPlaneSetTintWord(&countPlane.plane, ((long long)x3_gHitReadoutState.countOpacity << 0x18) | 0x7E7EC5);
             x3_xglFontBindAtlas();
-            textRecord.scale = 0x12;
-            textRecord.zero = 0;
+            textRecord.fontSize = 0x12;
+            textRecord.planeMode = 0;
             textRecord.y = (s32)x3_gHitReadoutState.countY;
             textRecord.x = (s32)(x3_gHitReadoutState.countX + 21.0f);
-            textRecord.link = x3_hudTextLookup(14);
+            textRecord.text = x3_hudTextLookup(14);
             tint.red = 70.0f;
             tint.green = 71.0f;
             tint.blue = 133.0f;
-            textRecord.tint = tint;
+            textRecord.tint[0] = tint.red;
+            textRecord.tint[1] = tint.green;
+            textRecord.tint[2] = tint.blue;
+            textRecord.level = tint.alpha;
             if (x3_gHitReadoutState.count >= 2) {
-                fontRect.x0 = (s16)(((s32)x3_gHitReadoutState.countX * 0x10) + 0x6FF8);
-                fontRect.y0 = (s16)(((s32)x3_gHitReadoutState.countY * 0x10) + 0x71F8);
-                fontRect.x1 = (s16)(((s32)(x3_gHitReadoutState.countX + 196.0f) * 0x10) + 0x6FF8);
-                fontRect.y1 = (s16)(((s32)(x3_gHitReadoutState.countY + 19.0f) * 0x10) + 0x71F8);
+                fontRect.left = (u16)(((s32)x3_gHitReadoutState.countX * 0x10) + 0x6FF8);
+                fontRect.top = (u16)(((s32)x3_gHitReadoutState.countY * 0x10) + 0x71F8);
+                fontRect.right = (u16)(((s32)(x3_gHitReadoutState.countX + 196.0f) * 0x10) + 0x6FF8);
+                fontRect.bottom = (u16)(((s32)(x3_gHitReadoutState.countY + 19.0f) * 0x10) + 0x71F8);
                 colourIndex = x3_gHitReadoutState.countOpacity;
                 if (colourIndex >= 0x61) {
                     colourIndex = 0x60;
@@ -435,19 +418,22 @@ void x3_hitReadoutDraw(void) {
                              (f32)(x3_gHitReadoutLayout[9] + 2));
             x3_njPlaneSetTintWord(&secondPlane.plane, ((long long)x3_gHitReadoutState.pairOpacity << 0x18) | 0xA0C5A0);
             x3_xglFontBindAtlas();
-            textRecord.scale = 0x12;
-            textRecord.zero = 0;
+            textRecord.fontSize = 0x12;
+            textRecord.planeMode = 0;
             textRecord.y = (s32)x3_gHitReadoutState.pairY;
             textRecord.x = (s32)(x3_gHitReadoutState.pairX + 8.0f);
-            textRecord.link = x3_hudTextLookup(50);
+            textRecord.text = x3_hudTextLookup(50);
             tint.red = 70.0f;
             tint.green = 71.0f;
             tint.blue = 133.0f;
-            textRecord.tint = tint;
-            fontRect.x0 = (s16)(((s32)x3_gHitReadoutState.pairX * 0x10) + 0x6FF8);
-            fontRect.y0 = (s16)(((s32)x3_gHitReadoutState.pairY * 0x10) + 0x71F8);
-            fontRect.x1 = (s16)(((s32)(x3_gHitReadoutState.pairX + 196.0f) * 0x10) + 0x6FF8);
-            fontRect.y1 = (s16)(((s32)(x3_gHitReadoutState.pairY + 19.0f) * 0x10) + 0x71F8);
+            textRecord.tint[0] = tint.red;
+            textRecord.tint[1] = tint.green;
+            textRecord.tint[2] = tint.blue;
+            textRecord.level = tint.alpha;
+            fontRect.left = (u16)(((s32)x3_gHitReadoutState.pairX * 0x10) + 0x6FF8);
+            fontRect.top = (u16)(((s32)x3_gHitReadoutState.pairY * 0x10) + 0x71F8);
+            fontRect.right = (u16)(((s32)(x3_gHitReadoutState.pairX + 196.0f) * 0x10) + 0x6FF8);
+            fontRect.bottom = (u16)(((s32)(x3_gHitReadoutState.pairY + 19.0f) * 0x10) + 0x71F8);
             colourIndex = x3_gHitReadoutState.pairOpacity;
             if (colourIndex >= 0x61) {
                 colourIndex = 0x60;
@@ -463,18 +449,21 @@ void x3_hitReadoutDraw(void) {
         if (x3_gHitReadoutState.totalVisible != 0) {
             textRecord.y = (s32)x3_gHitReadoutState.totalY;
             textRecord.x = (s32)(x3_gHitReadoutState.totalX + 12.0f);
-            textRecord.link = x3_hudTextLookup(15);
+            textRecord.text = x3_hudTextLookup(15);
             tint.red = 72.0f;
             tint.green = 119.0f;
             tint.blue = 114.0f;
             tint.alpha = (f32)x3_gHitReadoutState.totalOpacity;
-            textRecord.scale = 0x12;
-            textRecord.zero = 0;
-            textRecord.tint = tint;
-            fontRect.x0 = (s16)(((s32)x3_gHitReadoutState.totalX * 0x10) + 0x6FF8);
-            fontRect.y0 = (s16)(((s32)x3_gHitReadoutState.totalY * 0x10) + 0x71F8);
-            fontRect.x1 = (s16)(((s32)(x3_gHitReadoutState.totalX + 196.0f) * 0x10) + 0x6FF8);
-            fontRect.y1 = (s16)(((s32)(x3_gHitReadoutState.totalY + 19.0f) * 0x10) + 0x71F8);
+            textRecord.fontSize = 0x12;
+            textRecord.planeMode = 0;
+            textRecord.tint[0] = tint.red;
+            textRecord.tint[1] = tint.green;
+            textRecord.tint[2] = tint.blue;
+            textRecord.level = tint.alpha;
+            fontRect.left = (u16)(((s32)x3_gHitReadoutState.totalX * 0x10) + 0x6FF8);
+            fontRect.top = (u16)(((s32)x3_gHitReadoutState.totalY * 0x10) + 0x71F8);
+            fontRect.right = (u16)(((s32)(x3_gHitReadoutState.totalX + 196.0f) * 0x10) + 0x6FF8);
+            fontRect.bottom = (u16)(((s32)(x3_gHitReadoutState.totalY + 19.0f) * 0x10) + 0x71F8);
             colourIndex = x3_gHitReadoutState.totalOpacity;
             if (colourIndex >= 0x61) {
                 colourIndex = 0x60;

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "x3_original_defect.h"
 #include "main/sb_vm.h"
 
 typedef int s32;
@@ -6,7 +7,7 @@ typedef int s32;
 typedef signed char s8;
 
 void x3_sbEventHandlersClear(void);
-s32 x3_sbClearVmTables();
+void x3_sbClearVmTables(void);
 
 /* [0] the number of the place file loaded in buffer 0, [1] the key of the battle script loaded in buffer 1 (0: empty).
  */
@@ -14,7 +15,7 @@ static s32 gSbLoadedFiles[2];
 
 /* Forgets both loaded files, clears the event handler words and the VM tables (part of the full game reset). */
 void x3_sbNativeOwnersReset(void) {
-    memset(gSbLoadedFiles, 0, 8);
+    memset(gSbLoadedFiles, 0, sizeof(gSbLoadedFiles));
     x3_sbEventHandlersClear();
     x3_sbClearVmTables();
 }
@@ -118,22 +119,31 @@ s32 x3_sbBattleScriptLoad(s32 fileKey, s32 channel) {
     return 1;
 }
 
+/* Event kinds with a handler word (gSbEventHandlers). */
+#define SB_EVENT_HANDLER_COUNT 7
+
 /* Clears the seven event handler words (0x1C bytes) of the place script. */
 void x3_sbEventHandlersClear(void) {
-    extern s32 x3_gSbEventHandlers[];
-    memset(x3_gSbEventHandlers, 0, 0x1C);
+    extern s32 x3_gSbEventHandlers[SB_EVENT_HANDLER_COUNT];
+    memset(x3_gSbEventHandlers, 0, sizeof(x3_gSbEventHandlers));
 }
 
 /* Stores the entry position of the place script handler for event kind nativeSlotIndex; returns 1. */
 s32 x3_sbEventHandlerSet(s32 nativeSlotIndex, s32 nativeSlotWord) {
     extern s32 x3_gSbEventHandlers[];
 
+    /* B43: the kind comes from a script (native runtime.event) and the original stores it with no bound.
+     * A kind outside the seven handler words is not stored. */
+    if ((unsigned int)nativeSlotIndex >= SB_EVENT_HANDLER_COUNT) {
+        X3_ORIGINAL_DEFECT(B43, "a script set a handler for an event kind outside the seven");
+        return 1;
+    }
     x3_gSbEventHandlers[nativeSlotIndex] = nativeSlotWord;
     return 1;
 }
 
 extern s32 x3_gSbEventHandlers[];
-int x3_sbThreadEnqueue(void *key, int entryPc, SbMessage *message, SbThread *sender);
+int x3_sbThreadEnqueue(struct SbImageHeader *key, int entryPc, SbMessage *message, SbThread *sender);
 
 /* Posts a message of the given kind to the place script thread whose entry position is stored in
  * gSbEventHandlers[kind]; returns 0 when no handler is set. */
@@ -148,10 +158,11 @@ s32 x3_sbEventMessagePost(s32 messageKind, s32 messageFirstWord, s32 messageSeco
     message.kind = messageKind;
     message.args[0] = messageFirstWord;
     message.args[1] = messageSecondWord;
-    x3_sbThreadEnqueue(x3_gSbPlaceScriptBuffer, entryPc, &message, 0);
+    x3_sbThreadEnqueue((struct SbImageHeader *)x3_gSbPlaceScriptBuffer, entryPc, &message, 0);
     return 1;
 }
 
-unsigned char x3_gSbPlaceScriptBuffer[0x14000];
-unsigned char x3_gSbBattleScriptArea[0x10000];
-s32 x3_gSbEventHandlers[7];
+/* The script images are read in place as words, so the buffers are word aligned. */
+_Alignas(16) unsigned char x3_gSbPlaceScriptBuffer[0x14000];
+_Alignas(16) unsigned char x3_gSbBattleScriptArea[0x10000];
+s32 x3_gSbEventHandlers[SB_EVENT_HANDLER_COUNT];

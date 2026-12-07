@@ -512,7 +512,7 @@ int main(int argc, char **argv) {
     const fs::path game = root / "data" / "t1";
     make_pack(game / "main.zpk", ZPK_KIND_MAIN,
               {{"data\\box.bin", "0000111122223333"}, {"data\\pic.xtx", "XTX0"}, {"data\\plain.txt", "plain"}});
-    const ZGameDiscSpec discs[] = {{"disc 1", "BOOT", "SET-1", 59940, nullptr}};
+    const ZGameDiscSpec discs[] = {{"disc 1", "BOOT", "SET-1", 59940, nullptr, nullptr}};
     ZGameModule module = {};
     module.id = "t1";
     module.discs = discs;

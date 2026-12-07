@@ -41,7 +41,7 @@ typedef struct MoveScript {
 /* The 0x18-byte parameter block (pParam) moveScriptParamInit fills; tu078 builds one on the stack and hands it to
  * moveScriptStart. */
 typedef struct MoveScriptParam {
-    int baseBlockId;           /* 0x00: moveScriptBufferGet; moveScriptStart asserts it as pHeader */
+    void *baseBlockId;         /* moveScriptBufferGet; moveScriptStart asserts it as pHeader */
     int selectFlags;           /* 0x04: moveScriptStart's script choice tests bits 1..3 */
     int category;              /* 0x08: -1..10 */
     const Vector4 *pPos;       /* 0x0C */
@@ -62,8 +62,7 @@ typedef struct MoveScriptPlayer {
     Matrix4 lookMatrix;     /* 0x30: the matrix of position and lookRotation.y */
     Matrix4 inverseMatrix;  /* 0x70 */
     Vector4 vectors[4];     /* 0xB0: copies of gDefaultSpringOffset until moveScriptUpdateVectors */
-    float mirrorSign; /* 0xF0: when negative, moveScriptMotionAtFrameGet exchanges motions 4 and 5 (mirrored move) */
-    unsigned char unmodeled_F4[0x100 - 0xF4];
+    Vector4 mirrorSign; /* x: when negative, moveScriptMotionAtFrameGet exchanges motions 4 and 5 (mirrored move). The three axes multiply the spline position */
     float scriptWeight;              /* 0x100: cleared by moveScriptSetRange */
     MoveScript *pScripts;            /* 0x104: first script of the base block, set by blockResolveFourOffsets */
     signed char *positionKeys;       /* 0x108 */

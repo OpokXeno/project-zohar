@@ -24,7 +24,12 @@ void x3_xglVectorNormal(Vector4 *destination, const Vector4 *source);
 void x3_xglMatrixInverse(Matrix4 destination, Matrix4 source);
 void x3_xglMatrixMul(Matrix4 destination, Matrix4 left, Matrix4 right);
 void x3_tiMtnBlendLerpMatrix(Matrix4 dst, Matrix4 a, Matrix4 b, float t);
-void x3_XrgQuaternionFromVectors(Vector4 *destination, const Vector4 *from, const Vector4 *to);
+int x3_XrgQuaternionFromVectors(Vector4 *destination, const Vector4 *from, const Vector4 *to);
+void x3_XrgQuaternionToEuler(Vector4 *euler, Vector4 *quaternion);
+void x3_XrgEulerToQuaternion(Vector4 *quaternion, Vector4 *euler);
+void x3_xglCurMatrixSet(Matrix4 matrix);
+void x3_xglCurMatrixMul(Matrix4 matrix);
+void x3_xglCurMatrixGet(Matrix4 matrix);
 void x3_XrgQuaternionToMatrix(Matrix4 matrix, const Vector4 *quaternion);
 void x3_tiDynamicsCollPushOutSphereList(TiMRPackage *mrPackage, TiHrcDynamics *dynamicsNode, TiSolverState *solverBody);
 void x3_tiDynamicsCollPushOutMatrixList(TiMRPackage *mrPackage, TiHrcDynamics *dynamicsNode, TiSolverState *solverBody);
@@ -352,7 +357,8 @@ void x3_tiDynamicsNodeApplyLimits(Matrix4 curMatrix, TiMRPackage *mrPackage, Mat
     Matrix4 solvedMatrix;
     Matrix4 limitRotation;
     Matrix4 inverseSource;
-    float euler[3];
+    Vector4 eulerVector; /* the Euler angles are the x, y and z members, indexed through euler */
+    float *euler = &eulerVector.x;
     DoublewordAlignedVector4 lowerLimit;
     int nodeFlags;
     int hasParentOffset;
@@ -361,7 +367,7 @@ void x3_tiDynamicsNodeApplyLimits(Matrix4 curMatrix, TiMRPackage *mrPackage, Mat
         x3_xglMatrixInverse(inverseSource, sourceMatrix);
         x3_xglVectorMulMat(&localPosition, inverseSource, &solverBody->position.vector);
         x3_xglVectorNormal(&localDirection, &localPosition);
-        x3_xglVectorNormal(&restDirection, (Vector4 *)&dynamicsNode->translationDefault);
+        x3_xglVectorNormal(&restDirection, &dynamicsNode->translationDefault);
         x3_XrgQuaternionFromVectors(&quaternion, &restDirection, &localDirection);
 
         {
@@ -381,7 +387,7 @@ void x3_tiDynamicsNodeApplyLimits(Matrix4 curMatrix, TiMRPackage *mrPackage, Mat
 
                 hasParentOffset = x3_tiDynamicsNodeRestRotation(mrPackage, dynamicsNode->parent, &nodeOffset);
                 if (hasParentOffset != 0) {
-                    x3_XrgQuaternionToEuler(euler, &quaternion);
+                    x3_XrgQuaternionToEuler(&eulerVector, &quaternion);
                     euler[0] += nodeOffset.x;
                     euler[1] += nodeOffset.y;
                     euler[2] += nodeOffset.z;
@@ -421,7 +427,7 @@ void x3_tiDynamicsNodeApplyLimits(Matrix4 curMatrix, TiMRPackage *mrPackage, Mat
                     euler[0] -= nodeOffset.x;
                     euler[1] -= nodeOffset.y;
                     euler[2] -= nodeOffset.z;
-                    x3_XrgEulerToQuaternion(&quaternion, euler);
+                    x3_XrgEulerToQuaternion(&quaternion, &eulerVector);
                 }
 
                 x3_XrgQuaternionToMatrix(limitRotation, &quaternion);

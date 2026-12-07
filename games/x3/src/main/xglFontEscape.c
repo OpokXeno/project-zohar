@@ -1,5 +1,6 @@
 #include "common.h"
 #include "main/xglFontEscape.h"
+#include "main/memPool.h"
 
 typedef unsigned char u8;
 
@@ -269,7 +270,6 @@ void x3_xglFontPrintLabel(int x, int y) {
 }
 
 extern char *x3_gFontNumberBuffer;
-int x3_unsignedDecimalDigits();
 
 /* Formats unsignedValue with gFontFormatString into gFontNumberBuffer and prints it at depth gFontDepthIndex + 2, right
  * aligned at x: the start is x minus charWidth for each digit (unsignedDecimalDigits). Nothing calls it. */

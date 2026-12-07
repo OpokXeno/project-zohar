@@ -2,7 +2,8 @@
  * OV04 original TU 8: 0x00a98450..0x00a9a2a0 (26 functions)
  */
 #include "common.h"
-#include "gs.h"
+#include <string.h>
+#include "x3_draw.h"
 #include "main/xgl_2.h"
 #include "main/cur_matrix_asm.h"
 #include "ov04/board.h"
@@ -99,13 +100,6 @@
 #define BACKGROUND_DELAY_MAX 59
 #define BACKGROUND_IMPULSE_KERNEL_SIZE 5
 #define BACKGROUND_IMPULSE_RADIUS 2
-
-/* World lines: a 16-byte mask and shift, and the range of addresses accepted for line starts. */
-#define QUADWORD_BYTE_MASK 0xF
-#define QUADWORD_SHIFT 4
-#define WORLD_LINE_START_MIN 0x100000
-#define WORLD_LINE_START_END 0x1FB0000
-#define WORLD_LINE_START_LAST 0x1FAFFFF
 
 /* Clears the 126 placed records of gPlacedRecordTable: kind -1 (no sprite), position 0, depth 0, fadeFrames -1. */
 void x3_initPlacedRecordTable(void) {
@@ -336,8 +330,8 @@ void x3_recordTextShowEntry(s16 entryId, s16 glyphRecord, s16 x, s16 y, s16 glyp
 /* Shows the combo count (2 or more, capped at 9) at the projected position and, with showScore, the "+NN" text: the
    characters the combo has added to the stock so far. */
 void x3_hudShowComboCount(s16 comboCount, Vector4 *position, signed char showScore) {
-    extern char x3_gComboBonusTemplate[8];
-    extern s16 x3_gComboLifeBonus[12];
+    extern const char x3_gComboBonusTemplate[8];
+    extern const s16 x3_gComboLifeBonus[12];
 
     ScreenVector4 screen;
     char bonusText[COMBO_BONUS_TEXT_SIZE];
@@ -652,84 +646,56 @@ void x3_backgroundNetDraw(void) {
     }
 }
 
-/* Draws a line between two world positions in one colour. Nothing is drawn when an end is not 16-byte aligned or
-   lineStart lies outside [0x100000, 0x1FB0000). */
-void x3_worldLineDraw(Vector4 *lineStart, Vector4 *lineEnd, LineColor *lineColor) {
+/* The colour of a line end as a vertex colour (red in the low byte), as the RGBAQ word of the original held it. */
+static u32 worldLineColor(const LineColor *lineColor) {
+    return ((u32)lineColor->red & 0xFF) | (((u32)lineColor->green & 0xFF) << 8) | (((u32)lineColor->blue & 0xFF) << 16) |
+           (((u32)lineColor->alpha & 0xFF) << 24);
+}
+
+/* Projects both ends with the camera of studio 0 and queues the line for the direct queue group 4, played at the end
+   of the frame. Returns without drawing when an end is clipped. The test is depth GEQUAL, depth is written and there is
+   no blending (the alpha of the colour is not used). The original refused ends that were not 16-byte aligned and a
+   start outside main memory (0x100000 to 0x1FB0000), a check that the vectors lie in the console's memory. Vectors on the
+   host always do, so the check is gone. */
+static void worldLineQueue(const Vector4 *lineStart, const Vector4 *lineEnd, u32 startColor, u32 endColor) {
     ScreenVector4 startScreen;
     ScreenVector4 endScreen;
-    LineColor color;
     XglCamera *camera;
-    u64 *cursor;
-    u64 *packetStart;
-    u32 startAddress;
-    u32 endAddress;
+    ZrState state;
+    X2DrawVertex ends[2];
 
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    color = *lineColor;
-    startAddress = (u32)lineStart;
-    endAddress = (u32)lineEnd;
-    if (((startAddress & QUADWORD_BYTE_MASK) ||
-         (startAddress < WORLD_LINE_START_MIN || startAddress >= WORLD_LINE_START_END)) ||
-        (endAddress & QUADWORD_BYTE_MASK)) {
-        return;
-    }
     x3__CurMatrixSet(&camera->volume[0].viewMatrix);
     x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
     if (x3__CurRotTransPersClipScreen(&startScreen, lineStart) != 0 ||
         x3__CurRotTransPersClipScreen(&endScreen, lineEnd) != 0) {
         return;
     }
-    x3_nmlPacketGsInit();
-    packetStart = cursor = (u64 *)&x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    GS_PUT(cursor, GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-    GS_PUT(cursor, GS_RGBAQ, GS_SET_RGBAQ(color.red, color.green, color.blue, color.alpha, GS_Q_ONE));
-    GS_PUT(cursor, GS_PRIM, GS_SET_PRIM(GS_PRIM_LINE_STRIP, 0, 0, 0, 0, 0, 0, 0, 0));
-    GS_PUT(cursor, GS_XYZF2, GS_SET_XYZ(startScreen.x, startScreen.y, startScreen.z));
-    GS_PUT(cursor, GS_XYZF2, GS_SET_XYZ(endScreen.x, endScreen.y, endScreen.z));
-    x3_xglDirectQueueCount += ((u32)cursor - (u32)packetStart) >> QUADWORD_SHIFT;
-    x3_xglDirectQueueDefer(0, 4);
+    x3_draw_state(&state);
+    x3_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 2);
+    x3_draw_depth_write(&state, 1);
+    memset(ends, 0, sizeof(ends));
+    ends[0].x = X3_DRAW_X(startScreen.x);
+    ends[0].y = X3_DRAW_Y(startScreen.y);
+    ends[0].z = (u32)startScreen.z & 0xFFFFFF;
+    ends[0].rgba = startColor;
+    ends[1].x = X3_DRAW_X(endScreen.x);
+    ends[1].y = X3_DRAW_Y(endScreen.y);
+    ends[1].z = (u32)endScreen.z & 0xFFFFFF;
+    ends[1].rgba = endColor;
+    x3_nmlModelDirectPrimitives(4, &state, X3_DRAW_LINE_STRIP, ends, 2, 0, 0);
+}
+
+/* Draws a line between two world positions in one colour. */
+void x3_worldLineDraw(Vector4 *lineStart, Vector4 *lineEnd, LineColor *lineColor) {
+    u32 color = worldLineColor(lineColor);
+
+    worldLineQueue(lineStart, lineEnd, color, color);
 }
 
 /* As worldLineDraw, but the line is Gouraud-shaded from startColor to endColor. */
 void x3_worldLineDrawGradient(Vector4 *lineStart, Vector4 *lineEnd, LineColor *startColor, LineColor *endColor) {
-    ScreenVector4 startScreen;
-    ScreenVector4 endScreen;
-    LineColor firstColor;
-    LineColor secondColor;
-    XglCamera *camera;
-    u64 *cursor;
-    u64 *packetStart;
-    u32 startAddress;
-    u32 endAddress;
-
-    camera = x3_xglStudioSelectGetActiveCamera(0);
-    firstColor = *startColor;
-    secondColor = *endColor;
-    startAddress = (u32)lineStart;
-    endAddress = (u32)lineEnd;
-    if (((startAddress & QUADWORD_BYTE_MASK) ||
-         (startAddress < WORLD_LINE_START_MIN || startAddress > WORLD_LINE_START_LAST)) ||
-        (endAddress & QUADWORD_BYTE_MASK)) {
-        return;
-    }
-    x3__CurMatrixSet(&camera->volume[0].viewMatrix);
-    x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
-    if (x3__CurRotTransPersClipScreen(&startScreen, lineStart) != 0 ||
-        x3__CurRotTransPersClipScreen(&endScreen, lineEnd) != 0) {
-        return;
-    }
-    x3_nmlPacketGsInit();
-    packetStart = cursor = (u64 *)&x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    GS_PUT(cursor, GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-    GS_PUT(cursor, GS_PRIM, GS_SET_PRIM(GS_PRIM_LINE_STRIP, 1, 0, 0, 0, 0, 0, 0, 0));
-    GS_PUT(cursor, GS_RGBAQ,
-           GS_SET_RGBAQ(firstColor.red, firstColor.green, firstColor.blue, firstColor.alpha, GS_Q_ONE));
-    GS_PUT(cursor, GS_XYZF2, GS_SET_XYZ(startScreen.x, startScreen.y, startScreen.z));
-    GS_PUT(cursor, GS_RGBAQ,
-           GS_SET_RGBAQ(secondColor.red, secondColor.green, secondColor.blue, secondColor.alpha, GS_Q_ONE));
-    GS_PUT(cursor, GS_XYZF2, GS_SET_XYZ(endScreen.x, endScreen.y, endScreen.z));
-    x3_xglDirectQueueCount += ((u32)cursor - (u32)packetStart) >> QUADWORD_SHIFT;
-    x3_xglDirectQueueDefer(0, 4);
+    worldLineQueue(lineStart, lineEnd, worldLineColor(startColor), worldLineColor(endColor));
 }
 
 /* Zeroes the two vectors at gBackgroundNetColor and gBackgroundNetColorTarget (backgroundNetColorTargetSet sets the

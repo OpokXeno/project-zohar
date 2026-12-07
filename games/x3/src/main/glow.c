@@ -3,9 +3,13 @@
 
 #include "main/xgl_pad.h"
 #include "main/xenoActor.h"
+#include "ov04/main_calls.h"
+#include "main/xgl_render.h"
+#include "main/gs_packet_setup.h"
 
 extern struct PadRecord x3_PadData[2];
-extern void *gifStateModeHook[];
+/* The effect hook slot of the final packet callbacks (the original named it gifStateModeHook). */
+#define gifStateModeHook (x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_GIF_STATE])
 struct XglCamera;
 float x3_xglAtan2Angle(float x, float y);
 void x3_assertFailed(const char *message, const char *file, int line);
@@ -16,9 +20,13 @@ void x3_studioCameraAt(struct XglCamera **camera, int index);
 void x3_pxyEnableFlag8(void);
 void x3_XenoActorDoit(void);
 void x3_XenoActorDisp(void);
-void x3_XenoActorPoolInitDefault(void);
 struct XenoActor *x3_XenoActorAlloc(void);
-int x3_testLoadFile(int *loadCursor, const char *path);
+void *x3_testLoadFile(unsigned char **loadCursor, const char *path);
+
+/* The test heap the scene files are loaded into. The original loaded them from the fixed address 0xE00000, the memory
+ * from there to the end of the console's 32 MiB. */
+#define GLOW_HEAP_SIZE 0x1200000
+static unsigned char glowHeap[GLOW_HEAP_SIZE] __attribute__((aligned(16)));
 
 /* Moves the actor with the left stick (x and z) and the up and down buttons (y), and turns it to the stick direction.
  */
@@ -44,11 +52,11 @@ void x3_glowUpdateEmpty(void) {}
  */
 void x3_glowRunScene(void) {
     struct XenoActor *pLandscape;
-    int loadCursor;
+    unsigned char *loadCursor;
     struct XglCamera *camera;
     struct XenoActor *pChaos;
 
-    loadCursor = 0x00e00000;
+    loadCursor = glowHeap;
     x3_XenoActorPoolInitDefault();
     pLandscape = x3_XenoActorAlloc();
     if (pLandscape == 0) {
@@ -88,5 +96,5 @@ void x3_glowRunScene(void) {
     }
     x3_XenoActorReleaseAll();
     x3_xglRenderClearFrame();
-    gifStateModeHook[0] = 0;
+    gifStateModeHook = 0;
 }

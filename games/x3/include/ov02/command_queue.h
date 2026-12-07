@@ -2,26 +2,26 @@
 #ifndef INCLUDE_OV02_COMMAND_QUEUE_H
 #define INCLUDE_OV02_COMMAND_QUEUE_H
 
-/* One queue entry, in bytes. */
-#define COMMAND_QUEUE_ENTRY_BYTES 0x14
-
-/* Command queue header: the cursor at +4 walks COMMAND_QUEUE_ENTRY_BYTES entries from entryStorage up to the limit at
- * +8. The queue of a battle unit sits at its +0x10. */
+/* Command queue header: the cursor walks entries of entryBytes from entryStorage up to the limit. The queue of a battle
+ * unit sits in the unit and its entries are BattleUnitCommand items. */
 typedef struct CommandQueue {
-    void *entryStorage;    /* +0x00 */
-    int cursor;            /* +0x04 */
-    int limit;             /* +0x08 */
-    int entryCapacity;     /* +0x0C */
-    int commandSteps;      /* +0x10: steps the running command has taken, 0 until its one-shot start */
-    int commandWaitFrames; /* +0x14: frames the running command has waited */
+    void *entryStorage;    /* the entries */
+    int cursor;            /* the next entry to take */
+    int limit;             /* the last entry stored, -1 for none */
+    int entryCapacity;     /* the number of entries of the storage */
+    int entryBytes;        /* the size of one entry */
+    int commandSteps;      /* steps the running command has taken, 0 until its one-shot start */
+    int commandWaitFrames; /* frames the running command has waited */
 } CommandQueue;
 
+/* Starts an empty queue of BattleUnitCommand entries over the caller's storage. */
 void x3_commandQueueInit(CommandQueue *queue, void *entryStorage, int entryCapacity);
+/* Starts an empty queue over a table of entryBytes entries. */
+void x3_commandQueueInitSized(CommandQueue *queue, void *entryStorage, int entryCapacity, int entryBytes);
 void x3_commandQueueReset(CommandQueue *queue);
 /* True once the cursor has passed the limit. */
 int x3_commandQueueDone(CommandQueue *queue);
-/* Takes the next entry and copies COMMAND_QUEUE_ENTRY_BYTES of command into it; a full queue or no command copies
- * nothing. */
+/* Takes the next entry and copies one entry of command into it; a full queue or no command copies nothing. */
 void x3_commandQueuePush(CommandQueue *queue, const void *command);
 void *x3_commandQueueNext(CommandQueue *queue);
 void *x3_commandQueueAdvance(CommandQueue *queue);

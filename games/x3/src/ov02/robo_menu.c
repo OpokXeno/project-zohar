@@ -3,17 +3,50 @@
  * templates.
  */
 #include "common.h"
+#include "main/hudSequence.h"
+#include "main/esEnGauge.h"
+#include "main/xgl_2.h"
+#include "ov02/battle_stat_flags.h"
+#include "main/selectPanel.h"
+#include "ov02/battle_slot_ready.h"
+#include "main/padTests.h"
+#include "ov02/battle_text.h"
+#include "ov02/exp_record.h"
+#include "ov02/robo_param.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_motion.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 #include "ov02/battle_data_records.h"
 #include "ov02/robo_menu.h"
 #include "main/assert_fail.h"
 #include "ov02/robo.h"
 #include "ov02/robo_battle.h"
+#include "main/esEnGauge.h"
 #include "ov02/robo_res.h"
 #include "ov02/sound_effect.h"
 #include "main/runtime.h"
 #include "main/xgl_pad.h"
 #include "ov02/robo_cmd.h"
 #include "ov02/robo_order.h"
+#include "main/filter.h"
+
+/* Declarations of functions of other files that have no header yet. */
+void x3_commandListStepCurrent(s32 step);
+s32 x3_commandListGetCurrentField(void);
+void x3_publishMaskSet(s32 publishEnabled);
+void x3_esHudSetDamageNumbersLayer(s32 enable);
+s32 x3_commandListGetCurrentField(void);
+s32 x3_padDirectionRepeatedAll(PadRecord *pad, s32 mask);
 
 typedef int s32;
 
@@ -32,69 +65,53 @@ typedef unsigned int u32;
 #define BATTLE_TEXT_RECORD_COUNT 0x40
 #define ENTRY_TEMPLATE_COUNT 0x18U
 
-typedef struct EntryOwner {
-    u8 unmodeled_00[0x2B0];
-    BattleStats *stats;   /* +0x2B0 */
-    s32 battleUnitHandle; /* +0x2B4 */
-} EntryOwner;
-
-typedef struct EntryActor {
-    u8 unmodeled_00[0xA0];
-    EntryOwner *owner; /* +0xA0 */
-    u8 unmodeled_A4[0xB8 - 0xA4];
-    const char *messageParam; /* +0xB8: the actor name its log and assert messages print */
-    u8 unmodeled_BC[0xE4 - 0xBC];
-    s32 entryId; /* +0xE4 */
-    u8 unmodeled_E8[0x238 - 0xE8];
-    s32 mode4Requested; /* +0x238 */
-    s32 mode1Requested; /* +0x23C */
-    u8 unmodeled_240[0x600 - 0x240];
-    s32 textRecordCount; /* +0x600: the recordCount of a BattleTextRecordTable that lies past this actor (the actor is
-                            0x2F0 bytes) */
-    s32 textListKind;    /* +0x604: which list of that table is built (0: list A, else list B) */
-} EntryActor;
 
 /* The hooks at BattleSourceTable.callbacks: onActorEnter takes the current actor, onActorSecond the actor and a pad
  * pointer. */
 typedef struct BattleSourceCallbacks {
-    u8 unmodeled_00[0x04];
-    void (*onActorEnter)(BattleActor *actor);             /* +0x04 */
-    void (*onActorSecond)(BattleActor *actor, void *pad); /* +0x08 */
+    void (*onOpen)(BattleActor *actor);                       /* the first handler: runs once when the menu is selected */
+    void (*onActorEnter)(BattleActor *actor);                 /* the second handler: runs each frame */
+    void (*onActorSecond)(BattleActor *actor, PadRecord *pad); /* the third handler: reads the pad */
 } BattleSourceCallbacks;
 
-/* The per-entry command block at BattleSourceTable.entryInfo (0xBC bytes): the unit's energy, the command queue and its
- * slots. */
-typedef struct BattleEntrySlot {
-    const char *name; /* +0x00 */
-    s32 cost;         /* +0x04 */
-} BattleEntrySlot;
-
-typedef struct BattleEntryInfo {
-    s32 ep;                    /* +0x00: the unit's EP */
-    s32 maxEp;                 /* +0x04: the unit's maximum EP */
-    s32 one;                   /* +0x08 */
-    s32 commandCount;          /* +0x0C */
-    s32 commandIndex;          /* +0x10 */
-    BattleEntrySlot slots[20]; /* +0x14: one per command of the queue (commands[20]) */
-    const char *lastName;      /* +0x34: the name of the command of the entry */
-    s32 lastCost;              /* +0x38 */
-} BattleEntryInfo;
+/* The per-entry command block at BattleSourceTable.entryInfo is the E.S. gauge request (main/esEnGauge): current and maximum EP, the mode, the queue position and the command count, then the name and cost of each queued command and of the command of the entry (pair 20). */
 
 typedef struct BattleSourceTable {
     BattleActor *currentActor;                                         /* +0x00 */
     s32 entryEnabled;                                                  /* +0x04 */
     s32 actorSettled;                                                  /* +0x08 */
     s32 actorEntryStarted;                                             /* +0x0C */
-    BattleSourceCallbacks *callbacks;                                  /* +0x10 */
+    const BattleSourceCallbacks *callbacks;                                  /* +0x10 */
     s32 textRecordIndex;                                               /* +0x14: -1 when no text record is set */
-    BattleSourceRecord *activeSourceRecords[BATTLE_SOURCE_ACTIVE_MAX]; /* +0x18 */
+    BattleActor *activeSourceRecords[BATTLE_SOURCE_ACTIVE_MAX]; /* +0x18 */
     s32 activeSourceIds[BATTLE_SOURCE_ACTIVE_MAX];                     /* +0x44 */
     s32 activeRecordCount;                                             /* +0x70 */
     s32 actionStarted;                                                 /* +0x74: set to 1 when an action starts */
     s32 currentActionKind;                                             /* +0x78 */
     s32 currentActiveIndex;                                            /* +0x7C */
-    BattleEntryInfo entryInfo;                                         /* +0x80 */
+    EsGaugeRequest entryInfo;                                         /* +0x80 */
 } BattleSourceTable;
+
+typedef enum SnapshotActive { SNAPSHOT_INACTIVE = 0, SNAPSHOT_ACTIVE = 1 } SnapshotActive;
+
+typedef struct UnitSnapshot {
+    const char *messageParam; /* +0x00: the actor's messageParam */
+    s32 hp;                   /* +0x04: the unit's stats hp */
+    s32 maxHp;                /* +0x08 */
+    s32 ep;                   /* +0x0C */
+    s32 maxEp;                /* +0x10 */
+    s32 currentPoints;        /* +0x14 */
+    s32 modeCost;             /* +0x18: roboParamCurrentModeCost of the actor */
+    s32 activeMode;           /* +0x1C */
+    u8 unmodeled_20[0x24 - 0x20];
+    s32 battleKey;         /* +0x24 */
+    SnapshotActive active; /* +0x28: the actor's active flag */
+    s32 statWord24;        /* +0x2C: the stats word at +0x24 */
+    s32 rowMask1;          /* +0x30 */
+    s32 rowMask0;          /* +0x34 */
+    u8 resist[5];          /* +0x38 */
+    u8 unmodeled_3D[0x40 - 0x3D];
+} UnitSnapshot;
 
 typedef struct EntrySourceIdList {
     s32 sourceIds[ENTRY_SOURCE_ID_MAX]; /* +0x00 */
@@ -114,13 +131,11 @@ typedef struct BattleTextRecord { /* 0x18-byte entries indexed by setBattleEntry
 typedef struct BattleTextRecordTable {
     BattleTextRecord records[BATTLE_TEXT_RECORD_COUNT];
     s32 recordCount; /* +0x600 */
+    s32 listKind;    /* +0x604: which list of the table is built (0: list A, else list B) */
 } BattleTextRecordTable;
 
 s32 x3_battleTextRecordAppend(BattleTextRecordTable *table, const char *firstText, const char *secondText, s32 thirdValue,
                            s32 flaggedValue, s32 fallbackValue, s32 usesFlagValue);
-s32 x3_battleEntryStateFlush(EntryActor *actor);
-s32 x3_battleTextRecordAppendTemplate(BattleTextRecordTable *table, u32 templateIndex, s32 usesFlagValue);
-void x3_battleEntryHandlerSelect(s32 index);
 
 /* 0xC-byte entries of gEntryTemplateTable (the table really has 24 rows: gEntryFrameTable follows it as its last
  * three). */
@@ -220,7 +235,7 @@ const int x3_gEntryQueuePrimaryBlock[6] = {7, 0, 0, 0, 128, 0};
 
 const int x3_gEntryQueueAlternateBlock[6] = {0, 0, 0, 0, 128, 0};
 
-s32 x3_sceneEnter();
+void x3_sceneEnter(void);
 
 /* Clears the battle source table, then runs battleEntryHandlerSelect(0) and sceneEnter. */
 void x3_battleSourceTableInit(void) {
@@ -230,7 +245,7 @@ void x3_battleSourceTableInit(void) {
     x3_sceneEnter();
 }
 
-s32 x3_mainCallbackHookClear();
+void x3_mainCallbackHookClear(void);
 
 /* Clears the battle source table, then clears the main callback hook. */
 void x3_battleSourceTableInitWithCallback(void) {
@@ -241,12 +256,8 @@ void x3_battleSourceTableInitWithCallback(void) {
 
 /* Runs the battle source callbacks for the pad record padState: the enter hook, then the second hook once the actor is
  * settled. */
-void x3_battleSourceCallbacksRun(void *padState) {
+void x3_battleSourceCallbacksRun(PadRecord *padState) {
     extern BattleSourceTable x3_gBattleSourceTable;
-    extern s32 x3_roboActorIsManual(BattleActor * actor);
-    extern s32 x3_seReleaseIfReady(void);
-    extern s32 x3_faceCutInsAllFree(void);
-    extern s32 x3_mainGetStatusB(void);
 
     if (x3_gBattleSourceTable.entryEnabled == 0) {
         return;
@@ -281,17 +292,16 @@ void x3_battleSourceCallbacksRun(void *padState) {
     x3_gBattleSourceTable.callbacks->onActorSecond(x3_gBattleSourceTable.currentActor, padState);
 }
 
-s32 x3_padPressedAll();
-s32 x3_padHeldAll();
-s32 x3_battleMessageIsOpen();
-s32 x3_battleMessageAdvance();
-s32 x3_partyPanelsSetDisplayMode();
-s32 x3_roboOrderCursorKey();
+s32 x3_padPressedAll(PadRecord *pad, s32 buttons);
+s32 x3_padHeldAll(PadRecord *pad, s32 buttons);
+s32 x3_battleMessageIsOpen(void);
+void x3_battleMessageAdvance(void);
+void x3_partyPanelsSetDisplayMode(signed char displayMode);
 
 /* Reads the pad record of the message window text (the seVoice name is a leftover label: no voice plays here): while
  * the message is enabled, a press of the 0x800, 0x20 or 0x40 buttons advances the text. The playback flag is set while
  * the held buttons 4 or 1 are down. */
-void x3_battleMessageUpdateFlags(s32 padButtonsRecord) {
+void x3_battleMessageUpdateFlags(PadRecord *padButtonsRecord) {
     s32 voiceUnitSlot;
     voiceUnitSlot = x3_roboOrderCursorKey();
     x3_roboBattleUnitGet(voiceUnitSlot, x3_gBattleEntrySourceFile, 0x107);
@@ -311,7 +321,7 @@ void x3_battleMessageUpdateFlags(s32 padButtonsRecord) {
     x3_partyPanelsSetDisplayMode(0);
 }
 
-s32 x3_mainFrameUpdate();
+void x3_mainFrameUpdate(void);
 
 /* Calls mainFrameUpdate. */
 void x3_entryCancelCurrent(void) {
@@ -322,15 +332,8 @@ void x3_entryCancelCurrent(void) {
  * think routine takes it and handler 0 runs. */
 void x3_roboActorStartEntry(BattleActor *actor) {
     extern BattleSourceTable x3_gBattleSourceTable;
-    extern s32 x3_targetPanelInfoLevelSet(s32 mode);
-    extern s32 x3_partyPanelsSetDisplayMode(s32 flag);
-    extern void x3_mainClearPackStateA(void);
-    extern void x3_mainSequenceStart(void);
-    extern s32 x3_unitGetCommandUnitIndex(BattleActor * actor);
-    extern s32 x3_battleSlotHasUnitHandle(s32 unitIndex);
-    extern s32 x3_battleActorFirstOpponentSlot(BattleActor * actor);
-    extern s32 x3_battleCameraShotSet(s32, BattleActor *, void *, const char *, s32);
-    extern void x3_roboScriptEnqueueRequest(const char *text, s32 mode, BattleActor *target, s32 firstArg, s32 secondArg);
+    extern void x3_targetPanelInfoLevelSet(signed char infoLevel);
+    extern void x3_partyPanelsSetDisplayMode(signed char displayMode);
     void *battleUnit;
 
     x3_gBattleSourceTable.currentActor = actor;
@@ -350,7 +353,7 @@ void x3_roboActorStartEntry(BattleActor *actor) {
             x3_battleActorStoreAndRefresh(actor, x3_battleActorFirstOpponentSlot(actor));
         }
         battleUnit = x3_roboBattleUnitGet(actor->targetSlot, x3_gBattleEntrySourceFile, 337);
-        x3_battleCameraShotSet(1, actor, battleUnit, x3_gBattleEntrySourceFile, 337);
+        x3_battleCameraShotSet(1, actor, battleUnit);
         x3_battleEntryHandlerSelect(1);
     } else {
         x3_roboScriptEnqueueRequest(x3_gEntryThinkName, 1, x3_gBattleSourceTable.currentActor, 0, 0);
@@ -363,15 +366,13 @@ void x3_roboActorStartEntry(BattleActor *actor) {
 void x3_battleSourceEntryEnd(void) {
     extern BattleSourceTable x3_gBattleSourceTable;
     BattleSourceTable *sourceTable;
-    extern void x3_targetPanelInfoLevelSet(s32);
+    extern void x3_targetPanelInfoLevelSet(signed char infoLevel);
     extern void x3_mainActorPrepare(void);
-    extern void x3_esHudSetCommandListLayer(s32);
-    extern void x3_esHudSetGaugeLayer(s32);
-    extern void x3_esHudSetEffectPoolLayer(s32);
-    extern void x3_esHudSetKeyGuideLayer(s32);
-    extern void x3_esHudSetSheetFrameLayer(s32);
-    extern void x3_esHudSetUnitPanelLayer(s32, s32);
-    extern void x3_battleEntryHandlerSelect(s32);
+    extern void x3_esHudSetCommandListLayer(s32 enable);
+    extern void x3_esHudSetGaugeLayer(s32 enable);
+    extern void x3_esHudSetEffectPoolLayer(s32 enable);
+    extern void x3_esHudSetKeyGuideLayer(s32 enable);
+    extern void x3_esHudSetSheetFrameLayer(s32 enable);
 
     x3_targetPanelInfoLevelSet(0);
     sourceTable = &x3_gBattleSourceTable;
@@ -390,8 +391,7 @@ void x3_battleSourceEntryEnd(void) {
     x3_battleEntryHandlerSelect(0);
 }
 
-void x3_publishEntryRecords(void);
-s32 x3_counterBoxReset();
+void x3_counterBoxReset(void);
 
 /* Publishes the entry records, then runs counterBoxReset. */
 void x3_publishEntryRecordsAndSync(void) {
@@ -399,8 +399,7 @@ void x3_publishEntryRecordsAndSync(void) {
     x3_counterBoxReset();
 }
 
-void x3_entryTeardown(void);
-s32 x3_effectPoolResetCounters();
+void x3_effectPoolResetCounters(void);
 
 /* Resets the effect pool counters, then tears the entry down. */
 void x3_entryDrainThenTeardown(void) {
@@ -421,16 +420,16 @@ s32 x3_battleMenuIsOpen(void) {
     return 0;
 }
 
-s32 x3_publishMaskSet();
+void x3_publishMaskSet(s32 publishEnabled);
 
-/* Calls publishMaskSet. */
-void x3_entryStopWait(void) {
-    x3_publishMaskSet();
+/* Passes its argument on to publishMaskSet (the original's decompilation lost the parameter, the callers pass the
+ * flag in the first argument register). */
+void x3_entryStopWait(s32 publishEnabled) {
+    x3_publishMaskSet(publishEnabled);
 }
 
-void x3_battleSlotsAndVoiceClear(void);
-s32 x3_entryCaptionHide();
-s32 x3_entryLabelSlotsReset();
+void x3_entryCaptionHide(void);
+void x3_entryLabelSlotsReset(void);
 
 /* Clears the battle slots and the voice, resets the voice slots and stops the current scene entry. */
 void x3_entryTeardown(void) {
@@ -439,7 +438,7 @@ void x3_entryTeardown(void) {
     x3_entryCaptionHide();
 }
 
-s32 x3_entryCaptionShow();
+void x3_entryCaptionShow(const char *captionText, s32 entryDrawFlagB, s32 entryDrawFlagA);
 
 /* Starts the entry with the text. sideMode is 2 for a player actor, 1 for an enemy actor and 0 without an actor. */
 void x3_battleEntryStartWithMode(const char *text, BattleActor *actor, s32 actionFlags) {
@@ -460,29 +459,29 @@ void x3_battleEntryStartDefault(const char *text) {
     x3_battleEntryStartWithMode(text, 0, 0);
 }
 
-s32 x3_labelSlotBindActor(s32);
+void x3_labelSlotBindActor(struct XenoActor *actor);
 
 /* For an enemy actor, passes its owner's battle unit handle (0 without an owner) to labelSlotBindActor. */
-void x3_notifyOwnerHandle(EntryActor *actor) {
-    s32 ownerHandle;
-    EntryOwner *owner;
+void x3_notifyOwnerHandle(BattleActor *actor) {
+    struct XenoActor *ownerHandle;
+    BattleUnitSide *owner;
 
     if (x3_roboCurrentIsEnemy((BattleActor *)actor) == 0) {
         return;
     }
-    owner = actor->owner;
+    owner = actor->battleUnit;
     ownerHandle = 0;
     if (owner != 0) {
-        ownerHandle = owner->battleUnitHandle;
+        ownerHandle = owner->motionActor;
     }
     x3_labelSlotBindActor(ownerHandle);
 }
 
-s32 x3_hitReadoutShowTotal();
-s32 x3_hitReadoutSetTotal(s32, s32, s32);
+void x3_hitReadoutShowTotal(void);
+void x3_hitReadoutSetTotal(s32 id, s32 submitValue, s32 submitFlags);
 
 /* Sets up the record queue and submits the queued amount and value. */
-void x3_battleUnitSubmitQueuedValue(s32 unused, s32 queuedAmount, s32 queuedValue) {
+void x3_battleUnitSubmitQueuedValue(BattleActor *unused, s32 queuedAmount, s32 queuedValue) {
     x3_hitReadoutShowTotal();
     x3_hitReadoutSetTotal(queuedAmount, queuedValue, 0);
 }
@@ -492,9 +491,7 @@ void x3_battleUnitSubmitQueuedValue(s32 unused, s32 queuedAmount, s32 queuedValu
  */
 void x3_battleActorDamageNumberSubmit(BattleActor *actor, s32 modeMask, s32 queuedCount, s32 queuedValue,
                                    s32 queueSetupRequest, s32 submitRate, s32 serviceLimit) {
-    extern s32 x3_damageNumberSubmitPlain(struct XenoActor * motion, s32 rate, s32 mode);
-    extern s32 x3_hitReadoutSetPair(s32 delta, s32 limit);
-    extern s32 x3_damageNumberSubmitTeal(struct XenoActor * motion, s32 rate, s32 mode, s32 ticks);
+    extern void x3_damageNumberSubmitTeal(struct XenoActor *actor, s32 amount, s32 markMask);
     s32 submitMode;
     struct XenoActor *motionActor;
 
@@ -520,27 +517,27 @@ void x3_battleActorDamageNumberSubmit(BattleActor *actor, s32 modeMask, s32 queu
     } else {
         submitRate = submitRate < 0 ? -submitRate : submitRate;
         motionActor = actor->battleUnit != 0 ? actor->battleUnit->motionActor : 0;
-        x3_damageNumberSubmitTeal(motionActor, submitRate, submitMode, 4);
+        x3_damageNumberSubmitTeal(motionActor, submitRate, submitMode);
         if (queuedCount >= 1) {
             x3_hitReadoutSetTotal(queuedCount, queuedValue, 0);
         }
     }
 }
 
-s32 x3_ownerModeRequest(s32, s32);
+void x3_ownerModeRequest(struct XenoActor *actor, s32 channelMask);
 
 /* Asks the owner for mode 1 once per actor (the mode1Requested flag); returns the flag. */
-s32 x3_requestOwnerMode1(EntryActor *actor) {
+s32 x3_requestOwnerMode1(BattleActor *actor) {
     s32 requestDone;
-    s32 ownerHandle;
-    EntryOwner *owner;
+    struct XenoActor *ownerHandle;
+    BattleUnitSide *owner;
 
     requestDone = actor->mode1Requested;
     if (requestDone == 0) {
-        owner = actor->owner;
+        owner = actor->battleUnit;
         ownerHandle = 0;
         if (owner != 0) {
-            ownerHandle = owner->battleUnitHandle;
+            ownerHandle = owner->motionActor;
         }
         x3_ownerModeRequest(ownerHandle, 1);
         requestDone = 1;
@@ -550,17 +547,17 @@ s32 x3_requestOwnerMode1(EntryActor *actor) {
 }
 
 /* Asks the owner for mode 4 once per actor (the mode4Requested flag); returns the flag. */
-s32 x3_requestOwnerMode4(EntryActor *actor) {
+s32 x3_requestOwnerMode4(BattleActor *actor) {
     s32 requestDone;
-    s32 ownerHandle;
-    EntryOwner *owner;
+    struct XenoActor *ownerHandle;
+    BattleUnitSide *owner;
 
     requestDone = actor->mode4Requested;
     if (requestDone == 0) {
-        owner = actor->owner;
+        owner = actor->battleUnit;
         ownerHandle = 0;
         if (owner != 0) {
-            ownerHandle = owner->battleUnitHandle;
+            ownerHandle = owner->motionActor;
         }
         x3_ownerModeRequest(ownerHandle, 4);
         requestDone = 1;
@@ -569,30 +566,28 @@ s32 x3_requestOwnerMode4(EntryActor *actor) {
     return requestDone;
 }
 
-s32 x3_damageNumberSubmitTeal(s32);
+void x3_damageNumberSubmitTeal(struct XenoActor *actor, s32 amount, s32 markMask);
 
 /* Releases the owner's battle unit handle (0 without an owner). */
-void x3_actorOwnerHandleRelease(EntryActor *actor) {
-    s32 ownerHandle;
-    EntryOwner *owner;
+void x3_actorOwnerHandleRelease(BattleActor *actor, s32 amount, s32 markMask) {
+    struct XenoActor *ownerHandle;
+    BattleUnitSide *owner;
 
-    owner = actor->owner;
+    owner = actor->battleUnit;
     ownerHandle = 0;
     if (owner != 0) {
-        ownerHandle = owner->battleUnitHandle;
+        ownerHandle = owner->motionActor;
     }
-    x3_damageNumberSubmitTeal(ownerHandle);
+    x3_damageNumberSubmitTeal(ownerHandle, amount, markMask);
 }
 
-s32 planeRingSetFlag2000();
-
-/* Runs planeRingSetFlag2000 (shows the battle caption box). */
-void x3_battleCaptionBoxShow(void) {
-    planeRingSetFlag2000();
+/* Shows or hides the caption box of the battle HUD. */
+void x3_battleCaptionBoxShow(s32 show) {
+    x3_esHudSetCaptionBoxLayer(show);
 }
 
-s32 x3_esHudSetDamageNumbersLayer(s32);
-s32 x3_hitReadoutHide();
+void x3_esHudSetDamageNumbersLayer(s32 enable);
+void x3_hitReadoutHide(void);
 
 /* Runs esHudSetDamageNumbersLayer for entry slot sets 0 and 1, then clears the voice state. */
 void x3_battleSlotsAndVoiceClear(void) {
@@ -603,33 +598,25 @@ void x3_battleSlotsAndVoiceClear(void) {
 
 /* Publishes the record of one battle unit slot that holds a handle, as record 5. */
 void x3_publishEntryRecord(s32 battleUnitSlot) {
-    extern s32 x3_sceneSlotRecordApply();
-    extern s32 x3_esHudSetUnitPanelLayer();
-    extern s32 x3_battleUnitSnapshotFill();
-    s32 unitSnapshot[UNIT_SNAPSHOT_WORDS];
+    UnitSnapshot unitSnapshot;
     BattleActor *battleUnitHandle;
 
     if (battleUnitSlot != -1) {
         battleUnitHandle = x3_roboBattleUnitGet(battleUnitSlot, x3_gBattleEntrySourceFile, 0x219);
         if (x3_battleActorHasUnitHandle(battleUnitHandle) != 0) {
-            x3_battleUnitSnapshotFill(&unitSnapshot[0], battleUnitHandle);
-            x3_sceneSlotRecordApply(5, &unitSnapshot[0]);
+            x3_battleUnitSnapshotFill(&unitSnapshot, battleUnitHandle);
+            x3_sceneSlotRecordApply(5, (SlotSetRecord *)&unitSnapshot);
             x3_esHudSetUnitPanelLayer(5, 1);
         }
     }
 }
 
-void x3_esHudSetCounterBoxLayer();
-void x3_publishedCountSet();
-s32 x3_roboRemainingEnemiesGet();
-s32 x3_roboUnitTblIndexFind();
+void x3_esHudSetCounterBoxLayer(s32 enable);
+void x3_publishedCountSet(s32 newPublishedCount);
 
 /* Publishes the records of the four battle unit slots that hold a handle, then the remaining enemy count. */
 void x3_publishEntryRecords(void) {
-    extern void x3_sceneSlotRecordApply();
-    extern void x3_esHudSetUnitPanelLayer();
-    extern void x3_battleUnitSnapshotFill();
-    s32 unitSnapshot[UNIT_SNAPSHOT_WORDS];
+    UnitSnapshot unitSnapshot;
     s32 unitSlotCursor;
     s32 battleUnitSlot;
     BattleActor *battleUnitHandle;
@@ -644,9 +631,9 @@ void x3_publishEntryRecords(void) {
         battleUnitHandle = x3_roboBattleUnitGet(battleUnitSlot, x3_gBattleEntrySourceFile, 0x22C);
         if (x3_battleActorHasUnitHandle(battleUnitHandle) != 0) {
             unitActorSlot = x3_roboUnitTblIndexFind(battleUnitHandle);
-            x3_battleUnitSnapshotFill(&unitSnapshot[0], battleUnitHandle);
+            x3_battleUnitSnapshotFill(&unitSnapshot, battleUnitHandle);
             recordId = unitActorSlot + 1;
-            x3_sceneSlotRecordApply(recordId, &unitSnapshot[0]);
+            x3_sceneSlotRecordApply(recordId, (SlotSetRecord *)&unitSnapshot);
             x3_esHudSetUnitPanelLayer(recordId, 1);
         }
     } while (unitSlotCursor < 4);
@@ -657,36 +644,34 @@ void x3_publishEntryRecords(void) {
 
 /* Fills the entry info block of the battle source table from the owner's EP and maximum EP, clears the rest, then calls
  * esEnGaugeSetup. */
-void x3_battleEntryInfoFromOwner(EntryActor *actor) {
+void x3_battleEntryInfoFromOwner(BattleActor *actor) {
     extern BattleSourceTable x3_gBattleSourceTable;
     extern const char x3_gEntryRoboName[];
-    extern void x3_esEnGaugeSetup(s32 *);
     BattleSourceTable *sourceTable = &x3_gBattleSourceTable;
-    s32 *entryInfoWords = (s32 *)&sourceTable->entryInfo;
-    EntryOwner *owner;
+    EsGaugeRequest *entryInfo = &sourceTable->entryInfo;
+    BattleUnitSide *owner;
     /* kept: the unused scratchBuffer sets the frame size of this function. */
     unsigned char scratchBuffer[32];
 
     if (actor == 0) {
         x3_assertFailed(x3_gEntryRoboName, x3_gBattleEntrySourceFile, 582);
     }
-    memset(entryInfoWords, 0, sizeof(x3_gBattleSourceTable.entryInfo));
-    owner = actor->owner;
-    entryInfoWords[0] = (owner != 0 ? owner->stats : 0)->ep;
-    entryInfoWords[1] = (owner != 0 ? owner->stats : 0)->maxEp;
-    entryInfoWords[2] = 0;
-    entryInfoWords[4] = 0;
-    entryInfoWords[3] = 0;
-    x3_esEnGaugeSetup(entryInfoWords);
+    memset(entryInfo, 0, sizeof(*entryInfo));
+    owner = actor->battleUnit;
+    entryInfo->currentEn = (owner != 0 ? owner->stats : 0)->ep;
+    entryInfo->maxEn = (owner != 0 ? owner->stats : 0)->maxEp;
+    entryInfo->mode = 0;
+    entryInfo->esCommandCount = 0;
+    entryInfo->queuePosition = 0;
+    x3_esEnGaugeSetup(entryInfo);
 }
 
 /* Fills the entry info of the battle source table from the actor's unit: EP, the command queue with its names and
  * costs, and the last command commandId. */
 void x3_battleEntryInfoFromActor(BattleActor *actor, s32 commandId) {
     extern BattleSourceTable x3_gBattleSourceTable;
-    extern void x3_esEnGaugeSetup(BattleEntryInfo * info);
     BattleSourceTable *sourceTable;
-    BattleEntryInfo *entryInfo;
+    EsGaugeRequest *entryInfo;
     BattleUnitSide *battleUnit;
     RoboCommandInfo commandInfo;
     s32 i;
@@ -696,29 +681,27 @@ void x3_battleEntryInfoFromActor(BattleActor *actor, s32 commandId) {
     if (actor == 0) {
         x3_assertFailed(x3_gEntryRoboName, x3_gBattleEntrySourceFile, 604);
     }
-    memset(entryInfo, 0, sizeof(BattleEntryInfo));
+    memset(entryInfo, 0, sizeof(EsGaugeRequest));
     battleUnit = actor->battleUnit;
-    entryInfo->ep = (battleUnit != 0 ? battleUnit->stats : 0)->ep;
-    entryInfo->maxEp = (battleUnit != 0 ? battleUnit->stats : 0)->maxEp;
-    entryInfo->one = 1;
-    entryInfo->commandIndex = actor->commandIndex;
-    entryInfo->commandCount = actor->commandCount;
+    entryInfo->currentEn = (battleUnit != 0 ? battleUnit->stats : 0)->ep;
+    entryInfo->maxEn = (battleUnit != 0 ? battleUnit->stats : 0)->maxEp;
+    entryInfo->mode = 1;
+    entryInfo->esCommandCount = actor->commandIndex;
+    entryInfo->queuePosition = actor->commandCount;
     for (i = 0; i < actor->commandCount; i++) {
         x3_queueGetCommandInfo(actor, actor->commands[i], &commandInfo);
-        entryInfo->slots[i].name = commandInfo.name;
-        entryInfo->slots[i].cost = commandInfo.cost;
+        entryInfo->pairs[i].name = commandInfo.name;
+        entryInfo->pairs[i].cost = commandInfo.cost;
     }
     x3_queueGetCommandInfo(actor, commandId, &commandInfo);
-    entryInfo->lastName = commandInfo.name;
-    entryInfo->lastCost = commandInfo.cost;
+    entryInfo->pairs[20].name = commandInfo.name;
+    entryInfo->pairs[20].cost = commandInfo.cost;
     x3_esEnGaugeSetup(entryInfo);
 }
 
 /* Runs a battle menu command for menuMode 0..3: 0 starts the actor entry, 1..3 reset to slots 2..4. Without an open
  * menu it prints the message. */
 void x3_battleMenuCommandRun(BattleActor *actor, s32 menuMode) {
-    extern void x3_battleResetToSlot(s32 actionSlot);
-    extern void x3_startActorEntry(EntryActor * actor);
 
     if (x3_battleMenuIsOpen() == 0) {
         x3_debugLogSourcePosition(x3_gBattleEntrySourceFile, 631, x3_gEntryMenuNotOpenFormat, actor->name, menuMode);
@@ -726,7 +709,7 @@ void x3_battleMenuCommandRun(BattleActor *actor, s32 menuMode) {
     }
     if (menuMode == 0) {
         x3_seStartDefaultVoice(8);
-        x3_startActorEntry((EntryActor *)actor);
+        x3_startActorEntry((BattleActor *)actor);
     } else if (menuMode == 1) {
         x3_seStartDefaultVoice(2);
         x3_battleResetToSlot(2);
@@ -745,12 +728,8 @@ void x3_battleMenuCommandRun(BattleActor *actor, s32 menuMode) {
 void x3_battleActiveRecordsRebuild(void) {
     extern BattleSourceTable x3_gBattleSourceTable;
     extern const char x3_gEntryFaceCountAssert[56];
-    extern s32 x3_roboOrderEntryKey(s32 orderEntryIndex);
-    extern void x3_esHudSetSceneGroupsLayer(s32 flag);
-    extern void x3_valueTableStorePrefix(s32 * ids);
-    extern void x3_hudResetSceneGroupsAndDamageNumbers(void);
     BattleSourceTable *activeSourceTable = &x3_gBattleSourceTable;
-    BattleSourceRecord *orderedUnit;
+    BattleActor *orderedUnit;
     s32 slotIndex;
     s32 orderEntryKey;
     s32 activeCount;
@@ -770,7 +749,7 @@ void x3_battleActiveRecordsRebuild(void) {
                 x3_assertFailed(x3_gEntryFaceCountAssert, x3_gBattleEntrySourceFile, 672);
                 activeCount = activeSourceTable->activeRecordCount;
             }
-            activeSourceTable->activeSourceIds[activeCount] = orderedUnit->sourceId;
+            activeSourceTable->activeSourceIds[activeCount] = orderedUnit->battleKey;
             activeSourceTable->activeSourceRecords[activeCount] = orderedUnit;
             activeSourceTable->activeRecordCount += 1;
         }
@@ -781,9 +760,8 @@ void x3_battleActiveRecordsRebuild(void) {
 }
 
 /* Calls pendingValueCommit with the index of every active source sourceRecord that is the given sourceRecord. */
-void x3_battleSourceRecordCommitPending(BattleSourceRecord *sourceRecord) {
+void x3_battleSourceRecordCommitPending(BattleActor *sourceRecord) {
     extern BattleSourceTable x3_gBattleSourceTable;
-    extern void x3_pendingValueCommit(s32);
     BattleSourceTable *sourceTable = &x3_gBattleSourceTable;
     s32 activeIndex;
 
@@ -798,8 +776,6 @@ void x3_battleSourceRecordCommitPending(BattleSourceRecord *sourceRecord) {
 void x3_battleSourceMarkUnitSlots(s32 unitSlot) {
     extern BattleSourceTable x3_gBattleSourceTable;
     extern const char x3_gBattleEntrySourceFile[16];
-    extern void x3_slotMarkUsed(s32);
-    extern s32 x3_slotUsedFlagsClearAll(void);
     BattleSourceTable *sourceTable = &x3_gBattleSourceTable;
     void *battleUnit;
     s32 activeIndex;
@@ -817,13 +793,13 @@ void x3_battleSourceMarkUnitSlots(s32 unitSlot) {
     }
 }
 
-s32 x3_slotEntryClear();
+void x3_slotEntryClear(s32 slot, s32 kind);
 
-void x3_battleSourceRecordRelease(BattleSourceRecord *releasedRecord) {
+void x3_battleSourceRecordRelease(BattleActor *releasedRecord) {
     extern BattleSourceTable x3_gBattleSourceTable;
     BattleSourceTable *activeSourceTable = &x3_gBattleSourceTable;
     s32 activeIndex;
-    BattleSourceRecord **activeSourceSlot;
+    BattleActor **activeSourceSlot;
 
     activeIndex = 0;
     if (activeSourceTable->activeRecordCount > 0) {
@@ -840,7 +816,7 @@ void x3_battleSourceRecordRelease(BattleSourceRecord *releasedRecord) {
 }
 
 /* Calls slotEntryClear(activeIndex, 2) for every active source sourceRecord that is the given sourceRecord. */
-void x3_battleSourceRecordClearSlots(BattleSourceRecord *sourceRecord) {
+void x3_battleSourceRecordClearSlots(BattleActor *sourceRecord) {
     extern BattleSourceTable x3_gBattleSourceTable;
     BattleSourceTable *sourceTable = &x3_gBattleSourceTable;
     s32 activeIndex;
@@ -859,29 +835,29 @@ void x3_battleSourceIdListClear(void) {
 }
 
 /* Appends the record's source id to the source id list and to the active source table. */
-void x3_appendEntryRecord(BattleSourceRecord *battleSourceRecord) {
+void x3_appendEntryRecord(BattleActor *battleSourceRecord) {
     extern BattleSourceTable x3_gBattleSourceTable;
     extern EntrySourceIdList x3_gBattleSourceIdList;
     BattleSourceTable *activeSourceTable = &x3_gBattleSourceTable;
     EntrySourceIdList *sourceIdList = &x3_gBattleSourceIdList;
-    BattleSourceRecord *appendedRecord = battleSourceRecord;
+    BattleActor *appendedRecord = battleSourceRecord;
     s32 *sourceIdCountPtr;
     s32 sourceId;
     s32 newSourceIdCount;
     s32 updatedActiveCount;
 
     sourceIdCountPtr = &sourceIdList->sourceIdCount;
-    sourceId = appendedRecord->sourceId;
+    sourceId = appendedRecord->battleKey;
     newSourceIdCount = *sourceIdCountPtr + 1;
     sourceIdList->sourceIds[*sourceIdCountPtr] = sourceId;
     *sourceIdCountPtr = newSourceIdCount;
     activeSourceTable->activeSourceRecords[activeSourceTable->activeRecordCount] = appendedRecord;
-    activeSourceTable->activeSourceIds[activeSourceTable->activeRecordCount] = appendedRecord->sourceId;
+    activeSourceTable->activeSourceIds[activeSourceTable->activeRecordCount] = appendedRecord->battleKey;
     updatedActiveCount = activeSourceTable->activeRecordCount + 1;
     activeSourceTable->activeRecordCount = updatedActiveCount;
 }
 
-s32 x3_recordListFlush(s32 *, s32);
+void x3_recordListFlush(s32 *records, s32 count);
 
 /* Flushes the source id list when it holds entries. */
 void x3_flushRecordList(void) {
@@ -892,21 +868,18 @@ void x3_flushRecordList(void) {
     }
 }
 
-s32 x3_slotGlobalFadeFramesLeft();
 
 /* 1 while slotGlobalFadeFramesLeft is positive. */
 s32 x3_entryQueueHasItems(void) {
     return x3_slotGlobalFadeFramesLeft() > 0;
 }
 
-s32 x3_filterGlobalFadeInStart(const s32 *);
 
 /* Flushes the default entry queue block. */
 void x3_entryQueueFlushDefault(void) {
     x3_filterGlobalFadeInStart(x3_gEntryQueueDefaultBlock);
 }
 
-s32 x3_filterGlobalFadeAwayStart(const s32 *);
 
 /* Flushes the alternate block when alternate is nonzero, else the primary block. */
 void x3_entryQueueFlushSelected(s32 alternate) {
@@ -918,27 +891,19 @@ void x3_entryQueueFlushSelected(s32 alternate) {
 }
 
 /* An empty hook. */
-void x3_entryHookNoop(void) {}
+void x3_entryHookNoop(BattleActor *actor, PadRecord *pad) {}
 
 /* Opens the action menu for actor: publishes its records, fills the menu texts of gEntryRecordTableA (19, 20, 21 or 22,
  * 5 and 4) and steps the pack to the state of the linked entry. */
 void x3_battleActionMenuOpen(BattleActor *actor) {
     extern BattleSourceTable x3_gBattleSourceTable;
-    extern s32 x3_gEntryRecordTableA[0x608 / 4];
-    extern void x3_seStartDefaultVoice(s32 voice);
-    extern void x3_esHudSetCommandListLayer(s32 flag);
-    extern void x3_esHudSetGaugeLayer(s32 flag);
-    extern void x3_esHudSetKeyGuideLayer(s32 flag);
-    extern void x3_esHudSetSheetFrameLayer(s32 flag);
-    extern void x3_battleActorFaceTargetUnit(BattleActor * actor, s32 mode);
-    extern void x3_battleActorRequestSlotState(BattleActor * actor);
-    extern void x3_setActorState(EntryActor * actor, s32 listKind);
-    extern s32 x3_battleAnyItemReady(BattleActor * actor);
-    extern s32 x3_battleActorIsSelectable(BattleActor * actor);
-    extern s32 x3_unitGetLinkedIndex(BattleActor * actor, s32 entryStarted);
-    extern s32 x3_roboModeIsActive(BattleActor * actor, s32 mode);
-    extern s32 x3_roboParamCanStartMode(BattleActor * actor, s32 modeNumber);
-    extern void x3_mainStepPackCurrent(s32 state);
+    extern BattleTextRecordTable x3_gEntryRecordTableA;
+    extern void x3_esHudSetCommandListLayer(s32 enable);
+    extern void x3_esHudSetGaugeLayer(s32 enable);
+    extern void x3_esHudSetKeyGuideLayer(s32 enable);
+    extern void x3_esHudSetSheetFrameLayer(s32 enable);
+    extern s32 x3_battleActorIsSelectable(BattleActor *actor);
+    extern void x3_commandListStepCurrent(s32 step);
     BattleSourceTable *activeSourceTable = &x3_gBattleSourceTable;
     BattleUnitSide *battleUnit;
     s32 modeFlag;
@@ -958,26 +923,26 @@ void x3_battleActionMenuOpen(BattleActor *actor) {
     activeSourceTable->actionStarted = 1;
     x3_battleActorFaceTargetUnit(actor, 0);
     x3_battleActorRequestSlotState(actor);
-    x3_setActorState((EntryActor *)x3_gEntryRecordTableA, 0);
-    x3_battleTextRecordAppendTemplate(x3_gEntryRecordTableA, 19, 1);
+    x3_setActorState(&x3_gEntryRecordTableA, 0);
+    x3_battleTextRecordAppendTemplate(&x3_gEntryRecordTableA, 19, 1);
     activeSourceTable->textRecordIndex = -1;
     battleUnit = actor->battleUnit;
     if ((battleUnit != 0 ? battleUnit->stats : 0)->modeNumber > 0) {
         if ((battleUnit != 0 ? battleUnit->stats : 0)->activeMode > 0) {
             modeFlag =
                 x3_roboModeIsActive(actor, 1) != 0 || x3_roboModeIsActive(actor, 2) != 0 || x3_roboModeIsActive(actor, 3) != 0;
-            x3_battleTextRecordAppendTemplate(x3_gEntryRecordTableA, 22, modeFlag);
+            x3_battleTextRecordAppendTemplate(&x3_gEntryRecordTableA, 22, modeFlag);
         } else {
             modeFlag = x3_roboParamCanStartMode(actor, 1) != 0 || x3_roboParamCanStartMode(actor, 2) != 0 ||
                        x3_roboParamCanStartMode(actor, 3) != 0;
-            activeSourceTable->textRecordIndex = x3_battleTextRecordAppendTemplate(x3_gEntryRecordTableA, 21, modeFlag);
+            activeSourceTable->textRecordIndex = x3_battleTextRecordAppendTemplate(&x3_gEntryRecordTableA, 21, modeFlag);
         }
     }
-    firstValue = x3_battleAnyItemReady(actor);
-    x3_battleTextRecordAppendTemplate(x3_gEntryRecordTableA, 20, firstValue);
-    x3_battleTextRecordAppendTemplate(x3_gEntryRecordTableA, 5, 1);
-    x3_battleTextRecordAppendTemplate(x3_gEntryRecordTableA, 4, x3_battleActorIsSelectable(actor));
-    x3_battleEntryStateFlush(x3_gEntryRecordTableA);
+    firstValue = x3_battleAnyItemReady();
+    x3_battleTextRecordAppendTemplate(&x3_gEntryRecordTableA, 20, firstValue);
+    x3_battleTextRecordAppendTemplate(&x3_gEntryRecordTableA, 5, 1);
+    x3_battleTextRecordAppendTemplate(&x3_gEntryRecordTableA, 4, x3_battleActorIsSelectable(actor));
+    x3_battleEntryStateFlush(&x3_gEntryRecordTableA);
     packState = 0;
     linkedIndex = x3_unitGetLinkedIndex(actor, activeSourceTable->actorEntryStarted);
     modeActive = (actor->battleUnit != 0 ? actor->battleUnit->stats : 0)->modeNumber > 0;
@@ -991,7 +956,7 @@ void x3_battleActionMenuOpen(BattleActor *actor) {
     case 20: packState = modeActive + 1; break;
     case 5: packState = modeActive + 2; break;
     }
-    x3_mainStepPackCurrent(packState);
+    x3_commandListStepCurrent(packState);
 }
 
 /* Updates the action text record of gEntryRecordTableA for actor: the first text from the frame table, the second from
@@ -999,14 +964,10 @@ void x3_battleActionMenuOpen(BattleActor *actor) {
 void x3_battleActionTextRecordUpdate(BattleActor *actor) {
     extern BattleSourceTable x3_gBattleSourceTable;
     extern const int x3_gEntryFrameTable[9];
-    extern s32 x3_gEntryRecordTableA[0x608 / 4];
-    extern s32 x3_roboParamCanStartMode(BattleActor * actor, s32 modeNumber);
-    extern int x3_roboParamPointsAreFixed(BattleActor * actor);
-    extern char *x3_stringTableEntryGet(s32 stringIndex);
+    extern BattleTextRecordTable x3_gEntryRecordTableA;
     extern void x3_setBattleEntryRecord(BattleTextRecord * textRecords, s32 textRecordIndex, const char *firstText,
                                      const char *secondText, s32 thirdValue, s32 flaggedValue, s32 fallbackValue,
                                      s32 usesFlagValue);
-    extern void x3_packAppendCallsModeA(BattleTextRecord * textRecords, s32 value);
     BattleSourceTable *activeSourceTable = &x3_gBattleSourceTable;
     BattleTextRecord *textRecords;
     s32 usesFlagValue;
@@ -1029,29 +990,22 @@ void x3_battleActionTextRecordUpdate(BattleActor *actor) {
         secondText = x3_stringTableEntryGet(20);
     }
     firstText = x3_stringTableEntryGet(frameTable[0]);
-    textRecords = (BattleTextRecord *)x3_gEntryRecordTableA;
+    textRecords = x3_gEntryRecordTableA.records;
     x3_setBattleEntryRecord(textRecords, activeSourceTable->textRecordIndex, firstText, secondText, 0, frameTable[2], 0,
                          usesFlagValue);
-    x3_packAppendCallsModeA(textRecords, x3_gEntryRecordTableA[0x600 / 4]);
+    x3_packAppendCallsModeA((PackCall *)textRecords, x3_gEntryRecordTableA.recordCount);
 }
 
 /* Battle pad step of actor: button 0x40 steps the pack to 0; the group flags 0x80 and 0x20 and the held masks 0x1000
  * and 0x4000 pick a pack step. The unit index then moves within its side (0x8000, 0x2000), and button 0x20 restarts the
  * command chosen by the current pack field. */
-void x3_roboTargetSelectByPad(BattleActor *actor, u8 *padRecordBytes) {
-    extern s32 x3_padPressedAll(u8 * p, s32 mask);
-    extern s32 x3_padDirectionPressedAll(u8 * p, s32 mask);
-    extern s32 x3_padDirectionRepeatedAll(u8 * p, s32 mask);
-    extern s32 x3_mainReadPackCurrentField(void);
-    extern s32 x3_esHudSetEffectPoolLayer(s32 value);
-    extern void x3_packDispatchUpdate(s32 step);
-    extern s32 x3_battleTargetPickByDirection(s32 kind, s32 unitIndex, s32 lo, s32 hi, s32 unitIndexCopy);
-    extern void x3_mainStepPackCurrent(s32 step);
-    extern void x3_battleActorSideSlotRange(BattleActor * actor, s32 side, s32 * lo, s32 * hi);
-    extern void x3_battleActorStoreAndRefresh(BattleActor * actor, s32 unitIndex);
-    extern void x3_queueRestartWithValue(BattleActor * actor, s32 value);
-    extern void x3_actorSetOwnerMode(s32 unit, s32 mode);
-    extern void x3_unitSetLinkedIndex(BattleActor * actor, s32 linkedIndex);
+void x3_roboTargetSelectByPad(BattleActor *actor, PadRecord *padRecordBytes) {
+    extern s32 x3_padPressedAll(PadRecord *pad, s32 buttons);
+    extern s32 x3_padDirectionRepeatedAll(PadRecord *pad, s32 mask);
+    s32 x3_commandListGetCurrentField(void);
+    extern void x3_esHudSetEffectPoolLayer(s32 enable);
+    extern void x3_packDispatchUpdate(int packMode);
+    extern void x3_commandListStepCurrent(s32 step);
     s32 sideFirstSlot;
     s32 sideEndSlot;
     s32 unitIndex;
@@ -1059,10 +1013,10 @@ void x3_roboTargetSelectByPad(BattleActor *actor, u8 *padRecordBytes) {
     u16 groupRepeated;
 
     if (x3_padPressedAll(padRecordBytes, 0x40) != 0) {
-        x3_mainStepPackCurrent(0);
+        x3_commandListStepCurrent(0);
         x3_seStartDefaultVoice(1);
     } else {
-        groupRepeated = ((PadRecord *)padRecordBytes)->groupRepeated;
+        groupRepeated = padRecordBytes->groupRepeated;
         if ((groupRepeated & 0x80) != 0) {
             x3_packDispatchUpdate(6);
             x3_seStartDefaultVoice(1);
@@ -1086,8 +1040,7 @@ void x3_roboTargetSelectByPad(BattleActor *actor, u8 *padRecordBytes) {
     }
     if (actor->targetSlot != unitIndex) {
         x3_battleActorStoreAndRefresh(actor, unitIndex);
-        x3_battleCameraShotSet(1, actor, x3_roboBattleUnitGet(actor->targetSlot, x3_gBattleEntrySourceFile, 1003),
-                            x3_gBattleEntrySourceFile, 1003);
+        x3_battleCameraShotSet(1, actor, x3_roboBattleUnitGet(actor->targetSlot, x3_gBattleEntrySourceFile, 1003));
         x3_seStartDefaultVoice(1);
         x3_publishEntryRecords();
         x3_publishEntryRecord(actor->targetSlot);
@@ -1095,7 +1048,7 @@ void x3_roboTargetSelectByPad(BattleActor *actor, u8 *padRecordBytes) {
     }
     x3_esHudSetEffectPoolLayer(1);
     x3_actorSetOwnerMode(x3_roboBattleUnitGet(actor->targetSlot, x3_gBattleEntrySourceFile, 1013), 0);
-    linkedIndex = x3_mainReadPackCurrentField();
+    linkedIndex = x3_commandListGetCurrentField();
     x3_unitSetLinkedIndex(actor, linkedIndex);
     if (x3_padPressedAll(padRecordBytes, 0x20)) {
         switch (linkedIndex) {
@@ -1155,58 +1108,34 @@ const char x3_gEntryStrategyFormat[24] = "\xba"
                                       "\xea"
                                       " %d:%d %d%d";
 
-/* The handlers of the battle menu: read as eight rows of three pointers (open, per frame, pad), see
- * battleEntryHandlerSelect; the [12][2] declaration only fixes the size. */
-void x3_entryHookNoop(void);
-void x3_entryPublishCurrent(s32 battleUnitHandle);
-void x3_battleActionMenuOpen(BattleActor *actor);
-void x3_battleActionTextRecordUpdate(BattleActor *actor);
-void x3_roboTargetSelectByPad(BattleActor *actor, u8 *slot);
-void x3_battleCommandMenuBuild(BattleActor *commandUnit);
-void x3_battleCommandMenuPadStep(BattleActor *actor, s32 padButtonsRecord);
-void x3_battleAnimaMenuOpen(BattleActor *actor);
-void x3_battleRestartMenuPadStep(BattleActor *actor, s32 padButtonsRecord);
-void x3_battleSpecialMenuOpen(BattleActor *actor);
-void x3_battleQueueRestartPadStep(BattleActor *actor, s32 padButtonsRecord);
-void x3_battleItemMenuOpen(BattleActor *actor);
-void x3_battleActionKindPadStep(BattleActor *actor, PadRecord *padRecord);
-void x3_battleActionTargetPadStep(BattleActor *actor, void *flagBlock);
-void x3_battleStrategyMenuBuild(EntryActor *actor);
-void x3_battleStrategyPadStep(EntryActor *actor, s32 pad);
-
-void (*const x3_gEntryHandlerTable[12][2])() = {
-    {0, 0},
-    {x3_entryHookNoop, x3_battleActionMenuOpen},
-    {x3_battleActionTextRecordUpdate, x3_roboTargetSelectByPad},
-    {x3_battleCommandMenuBuild, 0},
-    {x3_battleCommandMenuPadStep, x3_battleAnimaMenuOpen},
-    {0, x3_battleRestartMenuPadStep},
-    {x3_battleSpecialMenuOpen, 0},
-    {x3_battleQueueRestartPadStep, x3_battleItemMenuOpen},
-    {0, x3_battleActionKindPadStep},
-    {x3_entryPublishCurrent, 0},
-    {x3_battleActionTargetPadStep, x3_battleStrategyMenuBuild},
-    {0, x3_battleStrategyPadStep},
+/* The handlers of the battle menu, one row per menu state (open, per frame, pad). */
+const BattleSourceCallbacks x3_gEntryHandlerTable[8] = {
+    {0, 0, x3_entryHookNoop},
+    {x3_battleActionMenuOpen, x3_battleActionTextRecordUpdate, x3_roboTargetSelectByPad},
+    {x3_battleCommandMenuBuild, 0, x3_battleCommandMenuPadStep},
+    {x3_battleAnimaMenuOpen, 0, x3_battleRestartMenuPadStep},
+    {x3_battleSpecialMenuOpen, 0, x3_battleQueueRestartPadStep},
+    {x3_battleItemMenuOpen, 0, x3_battleActionKindPadStep},
+    {x3_entryPublishCurrent, 0, x3_battleActionTargetPadStep},
+    {x3_battleStrategyMenuBuild, 0, x3_battleStrategyPadStep},
 };
 
 const char x3_gEntryMenuCountAssert[56] = "pConstructor->nNum < (int)NUM_OF(pConstructor->aMenu)";
 
-void x3_setActorState(EntryActor *actor, s32 listKind);
 s32 x3_battleTextRecordAppend(BattleTextRecordTable *table, const char *firstText, const char *secondText, s32 thirdValue,
                            s32 flaggedValue, s32 fallbackValue, s32 usesFlagValue);
-s32 x3_battleEntryStateFlush(EntryActor *actor);
 
 /* Builds the command menu of commandUnit in gEntryRecordTableB: each command from 6 up to 12 (up to 9 for a player)
  * that has a technique becomes a text record, then the table is finished. */
 void x3_battleCommandMenuBuild(BattleActor *commandUnit) {
     extern BattleSourceTable x3_gBattleSourceTable;
-    extern s32 x3_gEntryRecordTableB[0x608 / 4];
+    extern BattleTextRecordTable x3_gEntryRecordTableB;
     BattleSourceTable *activeSourceTable = &x3_gBattleSourceTable;
     RoboCommandInfo commandInfo;
     s32 commandId;
     s32 commandEnd;
 
-    x3_setActorState((EntryActor *)x3_gEntryRecordTableB, 1);
+    x3_setActorState(&x3_gEntryRecordTableB, 1);
     commandId = 6;
     commandEnd = 0xC;
     if (x3_roboCurrentIsPlayer(activeSourceTable->currentActor) != 0) {
@@ -1215,24 +1144,23 @@ void x3_battleCommandMenuBuild(BattleActor *commandUnit) {
     for (; commandId < commandEnd; commandId++) {
         x3_queueGetCommandInfo(commandUnit, commandId, &commandInfo);
         if (commandInfo.hasTech != 0) {
-            x3_battleTextRecordAppend(x3_gEntryRecordTableB, commandInfo.name, commandInfo.secondText, commandInfo.cost,
+            x3_battleTextRecordAppend(&x3_gEntryRecordTableB, commandInfo.name, commandInfo.secondText, commandInfo.cost,
                                    commandId, 0, commandInfo.affordable);
         }
     }
-    x3_battleEntryStateFlush((EntryActor *)x3_gEntryRecordTableB);
+    x3_battleEntryStateFlush(&x3_gEntryRecordTableB);
 }
 
 /* Command menu pad step of actor: the masks 0x1000 and 0x4000 pick a pack step; button 0x20 queues the current field's
  * command when a command is affordable; button 0x8 ends the entry; button 0x40 pops the queue, or re-enters the command
  * list when it is empty. */
-void x3_battleCommandMenuPadStep(BattleActor *actor, s32 padButtonsRecord) {
-    extern void x3_battleEntryHandlerSelect(s32 commandId);
+void x3_battleCommandMenuPadStep(BattleActor *actor, PadRecord *padButtonsRecord) {
     RoboCommandInfo commandInfo;
     u32 currentPackField;
     s32 commandIndex;
     s32 found;
 
-    currentPackField = x3_mainReadPackCurrentField();
+    currentPackField = x3_commandListGetCurrentField();
     if (x3_padDirectionRepeatedAll(padButtonsRecord, 0x1000) != 0) {
         x3_packDispatchUpdate(1);
         x3_seStartDefaultVoice(1);
@@ -1290,40 +1218,36 @@ void x3_battleCommandMenuPadStep(BattleActor *actor, s32 padButtonsRecord) {
 /* Opens the Anima menu of actor (the mode menu): texts 0xC to 0xE for the modes its owner has, then the table is
  * finished. */
 void x3_battleAnimaMenuOpen(BattleActor *actor) {
-    extern void x3_battleCameraShotSet(s32, void *, void *, const char *, s32);
-    extern u8 x3_gEntryRecordTableB[0x608];
-    extern s32 x3_roboParamCanStartMode(BattleActor * actor, s32 mode);
+    extern BattleTextRecordTable x3_gEntryRecordTableB;
     void *battleUnit;
 
     battleUnit = x3_roboBattleUnitGet(actor->targetSlot, x3_gBattleEntrySourceFile, 0x4A8);
-    x3_battleCameraShotSet(0xE, actor, battleUnit, x3_gBattleEntrySourceFile, 0x4A8);
+    x3_battleCameraShotSet(0xE, actor, battleUnit);
     x3_battleActorFaceHome(actor, 1);
     x3_battleActorRequestSlotState(actor);
-    x3_setActorState((EntryActor *)x3_gEntryRecordTableB, 5);
-    if ((((EntryActor *)actor)->owner != 0 ? ((EntryActor *)actor)->owner->stats : 0)->modeNumber > 0) {
-        x3_battleTextRecordAppendTemplate(x3_gEntryRecordTableB, 0xC, x3_roboParamCanStartMode(actor, 1));
+    x3_setActorState(&x3_gEntryRecordTableB, 5);
+    if ((((BattleActor *)actor)->battleUnit != 0 ? ((BattleActor *)actor)->battleUnit->stats : 0)->modeNumber > 0) {
+        x3_battleTextRecordAppendTemplate(&x3_gEntryRecordTableB, 0xC, x3_roboParamCanStartMode(actor, 1));
     }
-    if ((((EntryActor *)actor)->owner != 0 ? ((EntryActor *)actor)->owner->stats : 0)->modeNumber >= 2) {
-        x3_battleTextRecordAppendTemplate(x3_gEntryRecordTableB, 0xD, x3_roboParamCanStartMode(actor, 2));
+    if ((((BattleActor *)actor)->battleUnit != 0 ? ((BattleActor *)actor)->battleUnit->stats : 0)->modeNumber >= 2) {
+        x3_battleTextRecordAppendTemplate(&x3_gEntryRecordTableB, 0xD, x3_roboParamCanStartMode(actor, 2));
     }
-    if ((((EntryActor *)actor)->owner != 0 ? ((EntryActor *)actor)->owner->stats : 0)->modeNumber >= 3) {
-        x3_battleTextRecordAppendTemplate(x3_gEntryRecordTableB, 0xE, x3_roboParamCanStartMode(actor, 3));
+    if ((((BattleActor *)actor)->battleUnit != 0 ? ((BattleActor *)actor)->battleUnit->stats : 0)->modeNumber >= 3) {
+        x3_battleTextRecordAppendTemplate(&x3_gEntryRecordTableB, 0xE, x3_roboParamCanStartMode(actor, 3));
     }
-    x3_battleEntryStateFlush((EntryActor *)x3_gEntryRecordTableB);
+    x3_battleEntryStateFlush(&x3_gEntryRecordTableB);
 }
 
-u32 x3_mainReadPackCurrentField(void);
-s32 x3_padDirectionRepeatedAll(s32 padButtonsRecord, s32 mask);
-void x3_packDispatchUpdate(s32 mode);
-void x3_battleSourceEntryEnd(void);
-void x3_startActorEntry(EntryActor *actor);
+s32 x3_commandListGetCurrentField(void);
+s32 x3_padDirectionRepeatedAll(PadRecord *pad, s32 mask);
+void x3_packDispatchUpdate(int packMode);
 
 /* Restart menu pad step of actor: 0x1000 and 0x4000 pick a pack step; button 0x20 restarts the queue with the current
  * pack field when it is 0xC to 0xE; button 0x40 starts the actor entry. */
-void x3_battleRestartMenuPadStep(BattleActor *actor, s32 padButtonsRecord) {
+void x3_battleRestartMenuPadStep(BattleActor *actor, PadRecord *padButtonsRecord) {
     u32 currentPackField;
 
-    currentPackField = x3_mainReadPackCurrentField();
+    currentPackField = x3_commandListGetCurrentField();
     if (x3_padDirectionRepeatedAll(padButtonsRecord, 0x1000) != 0) {
         x3_packDispatchUpdate(1);
         x3_seStartDefaultVoice(1);
@@ -1351,20 +1275,15 @@ void x3_battleRestartMenuPadStep(BattleActor *actor, s32 padButtonsRecord) {
         return;
     }
     x3_seStartDefaultVoice(8);
-    x3_startActorEntry((EntryActor *)actor);
+    x3_startActorEntry((BattleActor *)actor);
 }
 
-void x3_mainStepPackCurrent(s32 packIndex);
+void x3_commandListStepCurrent(s32 step);
 
 /* Opens the special attack menu of actor (the key menu): the key records (three for a battleKey below 0x12, else one)
  * are appended with their two texts, level and mode-active flag, then the pack steps to the active mode. */
 void x3_battleSpecialMenuOpen(BattleActor *actor) {
-    extern s32 x3_gEntryRecordTableB[0x608 / 4];
-    extern s32 x3_battleCameraShotSet(s32, void *, void *, const char *, s32);
-    extern s32 x3_roboKeySpecialTechGet(BattleActor * actor, s32 index);
-    extern s32 x3_roboModeIsActive(BattleActor * actor, s32 index);
-    extern s32 x3_specialAttackLevelGet(s32 battleKey, s32 record);
-    extern s8 *x3_battleSpecialEntryTextGet(s32 record, s32 which);
+    extern BattleTextRecordTable x3_gEntryRecordTableB;
     BattleStats *stats;
     void *battleUnit;
     s32 keyCount;
@@ -1378,7 +1297,7 @@ void x3_battleSpecialMenuOpen(BattleActor *actor) {
 
     keyCount = 1;
     battleUnit = x3_roboBattleUnitGet(actor->targetSlot, x3_gBattleEntrySourceFile, 0x4EE);
-    x3_battleCameraShotSet(0xF, actor, battleUnit, x3_gBattleEntrySourceFile, 0x4EE);
+    x3_battleCameraShotSet(0xF, actor, battleUnit);
     x3_battleActorFaceHome(actor, 1);
     x3_battleActorRequestSlotState(actor);
     stats = 0;
@@ -1397,7 +1316,7 @@ void x3_battleSpecialMenuOpen(BattleActor *actor) {
         x3_assertFailed(x3_gEntryAnimaLevelAssert, x3_gBattleEntrySourceFile, 0x4F4);
     }
     entryIndex = 0;
-    x3_setActorState((EntryActor *)x3_gEntryRecordTableB, 6);
+    x3_setActorState(&x3_gEntryRecordTableB, 6);
     if (actor->battleKey < 0x12U) {
         keyCount = 3;
     }
@@ -1409,26 +1328,26 @@ void x3_battleSpecialMenuOpen(BattleActor *actor) {
                 secondText = x3_battleSpecialEntryTextGet(keyRecord, 1);
                 level = x3_specialAttackLevelGet(actor->battleKey, keyRecord);
                 modeIsActive = x3_roboModeIsActive(actor, entryIndex + 1);
-                x3_battleTextRecordAppend(x3_gEntryRecordTableB, firstText, secondText, level, entryIndex + 0xF, 0,
+                x3_battleTextRecordAppend(&x3_gEntryRecordTableB, firstText, secondText, level, entryIndex + 0xF, 0,
                                        modeIsActive);
             }
             entryIndex += 1;
         } while (entryIndex < keyCount);
     }
-    x3_battleEntryStateFlush((EntryActor *)x3_gEntryRecordTableB);
+    x3_battleEntryStateFlush(&x3_gEntryRecordTableB);
     stats = 0;
     if (actor->battleUnit != 0) {
         stats = actor->battleUnit->stats;
     }
-    x3_mainStepPackCurrent(stats->activeMode - 1);
+    x3_commandListStepCurrent(stats->activeMode - 1);
 }
 
 /* Queue restart pad step of actor: 0x1000 and 0x4000 pick a pack step; button 0x20 restarts the queue with a non-zero
  * current pack field (else voice 3); button 0x40 starts the actor entry. */
-void x3_battleQueueRestartPadStep(BattleActor *actor, s32 padButtonsRecord) {
+void x3_battleQueueRestartPadStep(BattleActor *actor, PadRecord *padButtonsRecord) {
     u32 currentPackField;
 
-    currentPackField = x3_mainReadPackCurrentField();
+    currentPackField = x3_commandListGetCurrentField();
     if (x3_padDirectionRepeatedAll(padButtonsRecord, 0x1000) != 0) {
         x3_packDispatchUpdate(1);
         x3_seStartDefaultVoice(1);
@@ -1454,20 +1373,18 @@ void x3_battleQueueRestartPadStep(BattleActor *actor, s32 padButtonsRecord) {
         return;
     }
     x3_seStartDefaultVoice(8);
-    x3_startActorEntry((EntryActor *)actor);
+    x3_startActorEntry((BattleActor *)actor);
 }
 
-void x3_esHudSetCommandListLayer(s32 mode);
-void x3_esHudSetSheetFrameLayer(s32 mode);
-void x3_esHudSetKeyGuideLayer(s32 mode);
-void x3_esHudSetGaugeLayer(s32 mode);
+void x3_esHudSetCommandListLayer(s32 enable);
+void x3_esHudSetSheetFrameLayer(s32 enable);
+void x3_esHudSetKeyGuideLayer(s32 enable);
+void x3_esHudSetGaugeLayer(s32 enable);
 
 /* Opens the item menu of actor (the ready-slot menu): every ready slot (1 to 0x40) is appended with its two texts, and
  * the pack steps to the row of the current command. */
 void x3_battleItemMenuOpen(BattleActor *actor) {
-    extern s32 x3_battleCameraShotSet(s32, void *, void *, const char *, s32);
-    extern s32 x3_gEntryRecordTableB[0x608 / 4];
-    extern s32 x3_esHudSetUnitPanelLayer(s32, s32);
+    extern BattleTextRecordTable x3_gEntryRecordTableB;
     s32 slot;
     s32 readyValue;
     s32 commandIndex;
@@ -1481,16 +1398,16 @@ void x3_battleItemMenuOpen(BattleActor *actor) {
     selectedIndex = 0;
     commandIndex = x3_unitGetCommandIndex(actor);
     battleUnit = x3_roboBattleUnitGet(actor->targetSlot, x3_gBattleEntrySourceFile, 0x53C);
-    x3_battleCameraShotSet(0x10, actor, battleUnit, x3_gBattleEntrySourceFile, 0x53C);
+    x3_battleCameraShotSet(0x10, actor, battleUnit);
     x3_battleActorFaceHome(actor, 1);
     x3_battleActorRequestSlotState(actor);
-    x3_setActorState((EntryActor *)x3_gEntryRecordTableB, 2);
+    x3_setActorState(&x3_gEntryRecordTableB, 2);
     slot = 1;
     do {
         if (x3_itemReadyCountGet(slot, &readyValue) != 0 && readyValue > 0) {
             name = x3_battleItemRecordTextGet(slot, 0);
             secondText = x3_battleItemRecordTextGet(slot, 1);
-            x3_battleTextRecordAppend(x3_gEntryRecordTableB, name, secondText, readyValue, slot, 0, 1);
+            x3_battleTextRecordAppend(&x3_gEntryRecordTableB, name, secondText, readyValue, slot, 0, 1);
             if (slot == commandIndex) {
                 selectedIndex = visibleIndex;
             }
@@ -1498,8 +1415,8 @@ void x3_battleItemMenuOpen(BattleActor *actor) {
         }
         slot += 1;
     } while (slot < 0x41);
-    x3_battleEntryStateFlush((EntryActor *)x3_gEntryRecordTableB);
-    x3_mainStepPackCurrent(selectedIndex);
+    x3_battleEntryStateFlush(&x3_gEntryRecordTableB);
+    x3_commandListStepCurrent(selectedIndex);
     x3_esHudSetCommandListLayer(1);
     x3_esHudSetSheetFrameLayer(1);
     x3_esHudSetKeyGuideLayer(1);
@@ -1513,10 +1430,7 @@ void x3_battleItemMenuOpen(BattleActor *actor) {
  * in the source table; button 0x20 then selects its target. */
 void x3_battleActionKindPadStep(BattleActor *actor, PadRecord *padRecord) {
     extern BattleSourceTable x3_gBattleSourceTable;
-    extern void x3_esHudSetCommandListLayer(s32 mode);
-    extern void x3_battleEntryHandlerSelect(s32 commandId);
-    extern void x3_unitSetCommandIndex(BattleActor * actor, s32 index);
-    extern s32 x3_unitGetCommandTarget(BattleActor * actor, s32 kind);
+    extern void x3_esHudSetCommandListLayer(s32 enable);
     BattleSourceTable *sourceTable;
     s32 actionKind;
     s32 activeIndex;
@@ -1532,32 +1446,32 @@ void x3_battleActionKindPadStep(BattleActor *actor, PadRecord *padRecord) {
         x3_seStartDefaultVoice(1);
         return;
     }
-    if (x3_padDirectionRepeatedAll((s32)padRecord, 0x1000) != 0) {
+    if (x3_padDirectionRepeatedAll(padRecord, 0x1000) != 0) {
         x3_packDispatchUpdate(1);
         x3_seStartDefaultVoice(1);
         return;
     }
-    if (x3_padDirectionRepeatedAll((s32)padRecord, 0x4000) != 0) {
+    if (x3_padDirectionRepeatedAll(padRecord, 0x4000) != 0) {
         x3_packDispatchUpdate(2);
         x3_seStartDefaultVoice(1);
         return;
     }
-    if (x3_padDirectionRepeatedAll((s32)padRecord, 0x2000) != 0) {
+    if (x3_padDirectionRepeatedAll(padRecord, 0x2000) != 0) {
         x3_packDispatchUpdate(3);
         x3_seStartDefaultVoice(1);
         return;
     }
-    if (x3_padDirectionRepeatedAll((s32)padRecord, 0x8000) != 0) {
+    if (x3_padDirectionRepeatedAll(padRecord, 0x8000) != 0) {
         x3_packDispatchUpdate(4);
         x3_seStartDefaultVoice(1);
         return;
     }
     if (x3_padPressedAll(padRecord, 0x40) != 0) {
         x3_seStartDefaultVoice(8);
-        x3_startActorEntry((EntryActor *)actor);
+        x3_startActorEntry((BattleActor *)actor);
         return;
     }
-    actionKind = x3_mainReadPackCurrentField();
+    actionKind = x3_commandListGetCurrentField();
     sourceTable->currentActionKind = actionKind;
     x3_unitSetCommandIndex(actor, actionKind);
     if (x3_padPressedAll(padRecord, 0x20) == 0) {
@@ -1575,17 +1489,13 @@ void x3_battleActionKindPadStep(BattleActor *actor, PadRecord *padRecord) {
     x3_battleEntryHandlerSelect(6);
 }
 
-void x3_publishEntryRecord(s32 unitIndex);
-s32 x3_esHudSetEffectPoolLayer(s32);
-void x3_battleSourceMarkUnitSlots(s32 index);
-s32 x3_battleUnitSetStatValue(s32, s32, s32);
+void x3_esHudSetEffectPoolLayer(s32 enable);
+void x3_battleUnitSetStatValue(BattleActor *battleUnit, s32 itemNumber, s32 battleStatValue);
 
 /* Sends the unit action (0x12 for action kind 0x1A, else 0x11), publishes the records and sets the stat value of the
  * current source. */
-void x3_entryPublishCurrent(s32 battleUnitHandle) {
+void x3_entryPublishCurrent(BattleActor *battleUnitHandle) {
     extern BattleSourceTable x3_gBattleSourceTable;
-    extern s32 x3_esHudSetUnitPanelLayer(s32, s32);
-    extern s32 x3_battleCameraShotSet(s32, s32, s32, s32 *, s32);
     BattleSourceTable *activeSourceTable = &x3_gBattleSourceTable;
     s32 activeIndex;
     CombatCommand *actionStat;
@@ -1593,9 +1503,9 @@ void x3_entryPublishCurrent(s32 battleUnitHandle) {
     actionStat = x3_battleItemRecordGet(activeSourceTable->currentActionKind);
     activeIndex = activeSourceTable->currentActiveIndex;
     if (activeSourceTable->currentActionKind == 0x1A) {
-        x3_battleCameraShotSet(0x12, battleUnitHandle, 0, &x3_gBattleEntrySourceFile, 0x5BC);
+        x3_battleCameraShotSet(0x12, battleUnitHandle, 0);
     } else {
-        x3_battleCameraShotSet(0x11, battleUnitHandle, 0, &x3_gBattleEntrySourceFile, 0x5BE);
+        x3_battleCameraShotSet(0x11, battleUnitHandle, 0);
     }
     if (actionStat->flags & ITEM_TARGETS_PARTY) {
         x3_esHudSetUnitPanelLayer(5, 0);
@@ -1611,12 +1521,9 @@ void x3_entryPublishCurrent(s32 battleUnitHandle) {
 /* Moves the action target of actor by the pad flag block: a group target (0x8) sets the owner mode of each unit of the
  * entry range; otherwise the target moves within its side (0x8000, 0x2000). Button 0x40 ends the action, button 0x20
  * queues the chosen action. */
-void x3_battleActionTargetPadStep(BattleActor *actor, void *padFlagBlock) {
+void x3_battleActionTargetPadStep(BattleActor *actor, PadRecord *padFlagBlock) {
     extern BattleSourceTable x3_gBattleSourceTable;
     BattleSourceTable *sourceTable;
-    extern s32 x3_padDirectionPressedAll(void *flagBlock, s32 mask);
-    extern void x3_battleActorSideSlotRange(BattleActor * actor, s32 advance, s32 * sideFirstSlot, s32 * sideEndSlot);
-    extern s32 x3_battleTargetPickByDirection(s32 mode, s32 index, s32 firstSlot, s32 endSlot, s32 index2);
     CombatCommand *actionCommand;
     s32 notPlayer;
     const int *entryKindRange;
@@ -1626,7 +1533,7 @@ void x3_battleActionTargetPadStep(BattleActor *actor, void *padFlagBlock) {
     s32 unitIndex;
     s32 activeIndex;
     void *battleUnit;
-    EntryActor *target;
+    BattleActor *target;
 
     sourceTable = &x3_gBattleSourceTable;
     actionCommand = x3_battleItemRecordGet(sourceTable->currentActionKind);
@@ -1654,7 +1561,7 @@ void x3_battleActionTargetPadStep(BattleActor *actor, void *padFlagBlock) {
             x3_seStartDefaultVoice(1);
             x3_publishEntryRecords();
             x3_publishEntryRecord(activeIndex);
-            x3_battleUnitSetStatValue((s32)actor, sourceTable->currentActionKind, activeIndex);
+            x3_battleUnitSetStatValue(actor, sourceTable->currentActionKind, activeIndex);
             x3_battleSourceMarkUnitSlots(activeIndex);
         }
         sourceTable->currentActiveIndex = activeIndex;
@@ -1676,111 +1583,77 @@ void x3_battleActionTargetPadStep(BattleActor *actor, void *padFlagBlock) {
     }
 }
 
-s32 x3_battleTextRecordAppendTemplate(BattleTextRecordTable *table, u32 templateIndex, s32 usesFlagValue);
-void x3_battleEntryHandlerSelect(s32 index);
 
-typedef enum SnapshotActive { SNAPSHOT_INACTIVE = 0, SNAPSHOT_ACTIVE = 1 } SnapshotActive;
 
-typedef struct UnitSnapshot {
-    const char *messageParam; /* +0x00: the actor's messageParam */
-    s32 hp;                   /* +0x04: the unit's stats hp */
-    s32 maxHp;                /* +0x08 */
-    s32 ep;                   /* +0x0C */
-    s32 maxEp;                /* +0x10 */
-    s32 currentPoints;        /* +0x14 */
-    s32 modeCost;             /* +0x18: roboParamCurrentModeCost of the actor */
-    s32 activeMode;           /* +0x1C */
-    u8 unmodeled_20[0x24 - 0x20];
-    s32 battleKey;         /* +0x24 */
-    SnapshotActive active; /* +0x28: the actor's active flag */
-    s32 statWord24;        /* +0x2C: the stats word at +0x24 */
-    s32 rowMask1;          /* +0x30 */
-    s32 rowMask0;          /* +0x34 */
-    u8 resist[5];          /* +0x38 */
-    u8 unmodeled_3D[0x40 - 0x3D];
-} UnitSnapshot;
-
-void x3_roboBattleFirstTwoFind(EntryActor **first, EntryActor **second);
-s32 x3_packSetModeAndArm(s32 mode);
-s32 x3_mainSelectEntry(s32 *table);
-extern s32 x3_gEntryStateTable[0x48 / 4];
+void x3_packSetModeAndArm(int packMode);
+extern EsChoiceEntry x3_gEntryStateTable;
 
 /* Builds the strategy menu (the state table) of the two entries of actor: their label texts (string table 0x2B to
  * 0x32), their message params, and the slot index of each stat (matched against the owner's unk_8E). Then
  * mainSelectEntry runs and packSetModeAndArm(7) follows. */
-void x3_battleStrategyMenuBuild(EntryActor *actor) {
-    EntryActor *actors[2];
+void x3_battleStrategyMenuBuild(BattleActor *actor) {
+    BattleActor *actors[2];
     BattleStats *stats;
-    s32 *cursor;
-    s32 *stateSlots;
-    s32 *stateTable;
-    char **labels;
-    s32 battleUnitHandle;
+    BattleActor *battleUnitHandle;
     s32 i;
 
-    battleUnitHandle = x3_roboBattleUnitGet(actor->entryId, x3_gBattleEntrySourceFile, 0x627);
-    x3_battleCameraShotSet(0xF, actor, battleUnitHandle, x3_gBattleEntrySourceFile, 0x627);
+    battleUnitHandle = x3_roboBattleUnitGet(actor->targetSlot, x3_gBattleEntrySourceFile, 0x627);
+    x3_battleCameraShotSet(0xF, actor, battleUnitHandle);
     x3_battleActorFaceHome(actor, 1);
     x3_battleActorRequestSlotState(actor);
-    if ((actor->owner != 0 ? actor->owner->stats : 0)->activeMode < 0 ||
-        (actor->owner != 0 ? actor->owner->stats : 0)->activeMode >= 4) {
+    if ((actor->battleUnit != 0 ? actor->battleUnit->stats : 0)->activeMode < 0 ||
+        (actor->battleUnit != 0 ? actor->battleUnit->stats : 0)->activeMode >= 4) {
         x3_assertFailed(x3_gEntryAnimaLevelAssert, x3_gBattleEntrySourceFile, 0x62D);
     }
     x3_roboBattleFirstTwoFind(&actors[0], &actors[1]);
-    memset(x3_gEntryStateTable, 0, 0x48);
-    labels = (char **)x3_gEntryStateTable;
+    memset(&x3_gEntryStateTable, 0, sizeof(x3_gEntryStateTable));
     if (actors[0] == 0) {
         x3_assertFailed(x3_gEntryRoboZeroName, x3_gBattleEntrySourceFile, 0x634);
     }
-    labels[2] = x3_stringTableEntryGet(0x2B);
-    labels[6] = x3_stringTableEntryGet(0x2F);
-    x3_gEntryStateTable[10] = 0;
-    labels[3] = x3_stringTableEntryGet(0x2C);
-    labels[7] = x3_stringTableEntryGet(0x30);
-    x3_gEntryStateTable[11] = 1;
-    labels[4] = x3_stringTableEntryGet(0x2D);
-    labels[8] = x3_stringTableEntryGet(0x31);
-    x3_gEntryStateTable[12] = 2;
-    labels[5] = x3_stringTableEntryGet(0x2E);
-    labels[9] = x3_stringTableEntryGet(0x32);
-    x3_gEntryStateTable[0] = (s32)actors[0]->messageParam;
-    x3_gEntryStateTable[13] = 3;
-    cursor = &x3_gEntryStateTable[10];
+    x3_gEntryStateTable.choiceTexts[0] = x3_stringTableEntryGet(0x2B);
+    x3_gEntryStateTable.choiceHelpTexts[0] = x3_stringTableEntryGet(0x2F);
+    x3_gEntryStateTable.candidateValues[0] = 0;
+    x3_gEntryStateTable.choiceTexts[1] = x3_stringTableEntryGet(0x2C);
+    x3_gEntryStateTable.choiceHelpTexts[1] = x3_stringTableEntryGet(0x30);
+    x3_gEntryStateTable.candidateValues[1] = 1;
+    x3_gEntryStateTable.choiceTexts[2] = x3_stringTableEntryGet(0x2D);
+    x3_gEntryStateTable.choiceHelpTexts[2] = x3_stringTableEntryGet(0x31);
+    x3_gEntryStateTable.candidateValues[2] = 2;
+    x3_gEntryStateTable.choiceTexts[3] = x3_stringTableEntryGet(0x2E);
+    x3_gEntryStateTable.choiceHelpTexts[3] = x3_stringTableEntryGet(0x32);
+    x3_gEntryStateTable.firstName = actors[0]->name;
+    x3_gEntryStateTable.candidateValues[3] = 3;
     for (i = 0; i < 4; i++) {
-        stats = actors[0]->owner != 0 ? actors[0]->owner->stats : 0;
-        stateTable = x3_gEntryStateTable;
-        if (stats->unk_8E == cursor[i]) {
-            stateTable[14] = i;
+        stats = actors[0]->battleUnit != 0 ? actors[0]->battleUnit->stats : 0;
+        if (stats->unk_8E == x3_gEntryStateTable.candidateValues[i]) {
+            x3_gEntryStateTable.firstSelector = i;
             break;
         }
     }
     if (actors[1] != 0) {
-        x3_gEntryStateTable[1] = (s32)actors[1]->messageParam;
-        cursor = &x3_gEntryStateTable[10];
+        x3_gEntryStateTable.secondName = actors[1]->name;
         for (i = 0; i < 4; i++) {
-            stats = actors[1]->owner != 0 ? actors[1]->owner->stats : 0;
-            stateSlots = x3_gEntryStateTable;
-            if (stats->unk_8E == cursor[i]) {
-                stateSlots[15] = i;
+            stats = actors[1]->battleUnit != 0 ? actors[1]->battleUnit->stats : 0;
+            if (stats->unk_8E == x3_gEntryStateTable.candidateValues[i]) {
+                x3_gEntryStateTable.secondSelector = i;
                 break;
             }
         }
     }
-    x3_mainSelectEntry(x3_gEntryStateTable);
+    x3_esChoicePanelBind(&x3_gEntryStateTable);
     x3_packSetModeAndArm(7);
 }
 
-void x3_roboStrategyLinesPlay(EntryActor *first, EntryActor *second);
 
 /* Strategy pad step of actor: 0x1000, 0x4000, 0x2000 and 0x8000 pick a pack step; button 0x20 stores the chosen
  * strategy in both entries' owners and starts the entry; button 0x40 starts the actor entry. */
-void x3_battleStrategyPadStep(EntryActor *actor, s32 padButtonsRecord) {
-    EntryActor *actors[2];
+void x3_battleStrategyPadStep(BattleActor *actor, PadRecord *padButtonsRecord) {
+    BattleActor *actors[2];
     BattleStats *stats;
-    EntryActor *first;
-    EntryActor *second;
+    BattleActor *first;
+    BattleActor *second;
 
-    x3_mainReadPackCurrentField();
+    x3_commandListGetCurrentField();
     if (x3_padDirectionRepeatedAll(padButtonsRecord, 0x1000)) {
         x3_packDispatchUpdate(1);
         x3_seStartDefaultVoice(1);
@@ -1795,15 +1668,15 @@ void x3_battleStrategyPadStep(EntryActor *actor, s32 padButtonsRecord) {
         x3_seStartDefaultVoice(1);
     } else if (x3_padPressedAll(padButtonsRecord, 0x20)) {
         x3_roboBattleFirstTwoFind(&actors[0], &actors[1]);
-        x3_debugLogSourcePosition(x3_gBattleEntrySourceFile, 0x67A, x3_gEntryStrategyFormat, x3_gEntryStateTable[14],
-                               x3_gEntryStateTable[16], x3_gEntryStateTable[15], x3_gEntryStateTable[17]);
+        x3_debugLogSourcePosition(x3_gBattleEntrySourceFile, 0x67A, x3_gEntryStrategyFormat, x3_gEntryStateTable.firstSelector,
+                               x3_gEntryStateTable.firstSelectedValue, x3_gEntryStateTable.secondSelector, x3_gEntryStateTable.secondSelectedValue);
         first = actors[0];
-        stats = first->owner != 0 ? first->owner->stats : 0;
-        stats->unk_8E = x3_gEntryStateTable[16];
+        stats = first->battleUnit != 0 ? first->battleUnit->stats : 0;
+        stats->unk_8E = x3_gEntryStateTable.firstSelectedValue;
         second = actors[1];
         if (second != 0) {
-            stats = second->owner != 0 ? second->owner->stats : 0;
-            stats->unk_8E = x3_gEntryStateTable[17];
+            stats = second->battleUnit != 0 ? second->battleUnit->stats : 0;
+            stats->unk_8E = x3_gEntryStateTable.secondSelectedValue;
         }
         x3_roboStrategyLinesPlay(first, second);
         x3_startActorEntry(actor);
@@ -1813,21 +1686,19 @@ void x3_battleStrategyPadStep(EntryActor *actor, s32 padButtonsRecord) {
     }
 }
 
-typedef void (*EntryHandler)(s32);
-
 /* Stores the slot of gEntryHandlerTable[index] in the battle source table, then calls its handler with the current
  * actor. */
 void x3_battleEntryHandlerSelect(s32 index) {
     extern BattleSourceTable x3_gBattleSourceTable;
-    EntryHandler *handlerSlot = (EntryHandler *)x3_gEntryHandlerTable + index * 3;
+    const BattleSourceCallbacks *handlerSlot = &x3_gEntryHandlerTable[index];
 
-    x3_gBattleSourceTable.callbacks = (BattleSourceCallbacks *)handlerSlot;
-    if (*handlerSlot != 0) {
-        (*handlerSlot)((s32)x3_gBattleSourceTable.currentActor);
+    x3_gBattleSourceTable.callbacks = handlerSlot;
+    if (handlerSlot->onOpen != 0) {
+        handlerSlot->onOpen(x3_gBattleSourceTable.currentActor);
     }
 }
 
-s32 x3_mainClearPackStateB();
+void x3_mainClearPackStateB(void);
 
 /* Starts the default voice 4, clears pack state B and resets the action slot. */
 void x3_battleResetToSlot(s32 actionSlot) {
@@ -1836,17 +1707,16 @@ void x3_battleResetToSlot(s32 actionSlot) {
     x3_battleEntryHandlerSelect(actionSlot);
 }
 
-s32 x3_mainActorPrepare();
+void x3_mainActorPrepare(void);
 
 /* Starts the actor's entry: prepares it, sends its unit to the entry action and resets slot 1. */
-void x3_startActorEntry(EntryActor *actor) {
+void x3_startActorEntry(BattleActor *actor) {
     extern BattleSourceTable x3_gBattleSourceTable;
-    extern s32 x3_battleCameraShotSet(s32, void *, void *, void *, s32);
     void *actorUnitSlot;
     x3_gBattleSourceTable.actorEntryStarted = 1;
     x3_mainActorPrepare();
-    actorUnitSlot = x3_roboBattleUnitGet(actor->entryId, x3_gBattleEntrySourceFile, 0x6B8);
-    x3_battleCameraShotSet(1, actor, actorUnitSlot, x3_gBattleEntrySourceFile, 0x6B8);
+    actorUnitSlot = x3_roboBattleUnitGet(actor->targetSlot, x3_gBattleEntrySourceFile, 0x6B8);
+    x3_battleCameraShotSet(1, actor, actorUnitSlot);
     x3_battleEntryHandlerSelect(1);
 }
 
@@ -1856,9 +1726,9 @@ s32 x3_entryRecordIsMarked(s32 entryNumber) {
 }
 
 /* Sets the list kind of the actor's text record table and clears its record count. */
-void x3_setActorState(EntryActor *actor, s32 listKind) {
-    actor->textRecordCount = 0;
-    actor->textListKind = listKind;
+void x3_setActorState(BattleTextRecordTable *table, s32 listKind) {
+    table->recordCount = 0;
+    table->listKind = listKind;
 }
 
 void x3_setBattleEntryRecord(BattleTextRecord *textRecords, s32 textRecordIndex, const char *firstText,
@@ -1905,16 +1775,14 @@ void x3_setBattleEntryRecord(BattleTextRecord *textRecords, s32 textRecordIndex,
 
 /* Forwards the text record count and list kind of the actor to the callbacks: a non-zero list kind goes through
  * packAppendCallsModeB first. */
-s32 x3_battleEntryStateFlush(EntryActor *actor) {
-    extern s32 x3_packAppendCallsModeB(EntryActor *, s32);
-    extern s32 x3_packAppendCallsModeA(EntryActor *, s32);
-    extern s32 x3_packSetModeAndArm(s32);
-
-    if (actor->textListKind != 0) {
-        x3_packAppendCallsModeB(actor, actor->textRecordCount);
-        return x3_packSetModeAndArm(actor->textListKind);
+void x3_battleEntryStateFlush(BattleTextRecordTable *table) {
+    /* The records are handed to the HUD pack as its call list (PackCall). */
+    if (table->listKind != 0) {
+        x3_packAppendCallsModeB((PackCall *)table->records, table->recordCount);
+        x3_packSetModeAndArm(table->listKind);
+        return;
     }
-    return x3_packAppendCallsModeA(actor, actor->textRecordCount);
+    x3_packAppendCallsModeA((PackCall *)table->records, table->recordCount);
 }
 
 extern const char x3_gEntryTemplateAssertMessage[16];
@@ -1965,7 +1833,6 @@ void x3_setEntryRecordFromTemplate(BattleTextRecord *textRecords, s32 textRecord
                          usesFlagValue);
 }
 
-s32 x3_roboParamCurrentModeCost(BattleActor *actor);
 
 /* Fills the snapshot of one battle actor: its message, the unit's stats, the row masks, the resist bytes and the mode
  * values. */
@@ -2001,20 +1868,18 @@ void x3_battleUnitSnapshotFill(UnitSnapshot *snapshot, BattleActor *actor) {
     snapshot->battleKey = actor->battleKey;
 }
 
-s32 x3_targetPanelInfoLevelSet();
-s32 x3_esReticlePoint();
-s32 x3_roboParamSumMatching();
+void x3_targetPanelInfoLevelSet(signed char infoLevel);
 
 /* Sets the owner mode of the actor's owner. Mode 0 plays playback mode 3 when roboParamSumMatching is set, else 2;
  * other modes play 0. */
-void x3_actorSetOwnerMode(EntryActor *actor, s32 ownerMode) {
-    s32 ownerHandle;
-    EntryOwner *owner;
+void x3_actorSetOwnerMode(BattleActor *actor, s32 ownerMode) {
+    struct XenoActor *ownerHandle;
+    BattleUnitSide *owner;
 
-    owner = actor->owner;
+    owner = actor->battleUnit;
     ownerHandle = 0;
     if (owner != 0) {
-        ownerHandle = owner->battleUnitHandle;
+        ownerHandle = owner->motionActor;
     }
     x3_esReticlePoint(ownerHandle, ownerMode);
     if (ownerMode == 0) {
@@ -2028,8 +1893,8 @@ void x3_actorSetOwnerMode(EntryActor *actor, s32 ownerMode) {
     x3_targetPanelInfoLevelSet(0);
 }
 
-extern unsigned char x3_entryCompareKey[];
-void x3_xglRotTransPersScreen(s32 *out, s32 unused0, void *pos, s32 unused1);
+s32 x3_entryCompareKey(const void *left, const void *right);
+void x3_xglRotTransPersScreen(ScreenVector4 *screenPoint, Matrix4 matrix, Vector4 *point, int cameraId);
 
 typedef struct PairRecord {
     s32 index;
@@ -2042,7 +1907,7 @@ typedef struct PairRecord {
 s32 x3_battleTargetPickByDirection(u32 direction, s32 startIndex, s32 rangeStart, s32 rangeEnd, s32 fallback) {
     PairRecord candidates[11];
     f32 origin[3];
-    s32 screen[3];
+    ScreenVector4 screen;
     f32 position[3];
     s32 candidateCount;
     s32 i;
@@ -2079,17 +1944,17 @@ s32 x3_battleTargetPickByDirection(u32 direction, s32 startIndex, s32 rangeStart
             x3_assertFailed(x3_gEntryInfoCountAssert, x3_gBattleEntrySourceFile, 0x76A);
         }
         battleUnit = x3_roboBattleUnitGet(startIndex, x3_gBattleEntrySourceFile, 0x76C);
-        x3_xglRotTransPersScreen(screen, 0, (u8 *)battleUnit + 0x20, 0);
-        origin[0] = (f32)screen[0];
-        origin[1] = (f32)screen[1];
-        origin[2] = (f32)screen[2];
+        x3_xglRotTransPersScreen(&screen, 0, &battleUnit->position, 0);
+        origin[0] = (f32)screen.x;
+        origin[1] = (f32)screen.y;
+        origin[2] = (f32)screen.z;
         for (i = rangeStart; i < rangeEnd; i++) {
             battleUnit = x3_roboBattleUnitGet(i, x3_gBattleEntrySourceFile, 0x774);
             if (x3_battleActorHasUnitHandle(battleUnit) != 0 && i != startIndex) {
-                x3_xglRotTransPersScreen(screen, 0, (u8 *)battleUnit + 0x20, 0);
-                position[0] = (f32)screen[0];
-                position[1] = (f32)screen[1];
-                position[2] = (f32)screen[2];
+                x3_xglRotTransPersScreen(&screen, 0, &battleUnit->position, 0);
+                position[0] = (f32)screen.x;
+                position[1] = (f32)screen.y;
+                position[2] = (f32)screen.z;
                 delta = 0.0f;
                 switch (direction) {
                 case 1: delta = -(position[1] - origin[1]); break;
@@ -2110,7 +1975,7 @@ s32 x3_battleTargetPickByDirection(u32 direction, s32 startIndex, s32 rangeStart
         }
         if (candidateCount >= 2) {
             pick = -1;
-            qsort(candidates, candidateCount, 8, x3_entryCompareKey);
+            qsort(candidates, candidateCount, sizeof(PairRecord), (int (*)(const void *, const void *))x3_entryCompareKey);
             for (i = 0; i < candidateCount; i++) {
                 if (candidates[i].delta >= 0.0f) {
                     pick = i;
@@ -2128,7 +1993,7 @@ s32 x3_battleTargetPickByDirection(u32 direction, s32 startIndex, s32 rangeStart
 
 /* .bss: the uninitialized data of this file, in address order. */
 BattleSourceTable x3_gBattleSourceTable;
-s32 x3_gEntryRecordTableA[0x608 / 4];
-s32 x3_gEntryRecordTableB[0x608 / 4];
-s32 x3_gEntryStateTable[0x48 / 4];
+BattleTextRecordTable x3_gEntryRecordTableA;
+BattleTextRecordTable x3_gEntryRecordTableB;
+EsChoiceEntry x3_gEntryStateTable;
 EntrySourceIdList x3_gBattleSourceIdList;

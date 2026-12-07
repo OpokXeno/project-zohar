@@ -2,6 +2,21 @@
  * OV02 original TU 81: 0x00aabe08..0x00aaca68 (26 functions)
  */
 #include "common.h"
+#include "ov02/battle_text.h"
+#include "ov02/robo_res.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_order.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 #include "main/assert_fail.h"
 #include "ov02/robo_battle.h"
 #include "ov02/robo_param.h"
@@ -178,21 +193,11 @@ void x3_queueClearCommands(BattleActor *commandUnit) {
     commandUnit->commandIndex = 0;
 }
 
-s32 x3_roboDeadseqIsDone(void *unit);
-void x3_roboCommandSubmitFromHome(BattleActor *commandUnit);
-void x3_queueRunQueuedAttack();
-void x3_queueRunLookupAttack();
-void x3_queueCommitWithMode(BattleActor *commandUnit, s32 commitMode);
-void x3_queueCommitCharge(BattleActor *commandUnit);
-void x3_queueSkipCurrent(BattleActor *commandUnit);
-void x3_queueRunItemAttack(BattleActor *commandUnit);
-void x3_queueCommitEscape(BattleActor *commandUnit);
 
 /* Runs the current command of the unit's queue once an execution is requested. Command ids 6 to 11 go to the target
  * path (the primary action, or the home submit once the target unit is done); the others go to their commit, skip or
  * secondary handler (id 4 is Escape, id 5 is Charge). */
 void x3_queueExecuteCurrent(BattleActor *commandUnit) {
-    extern s32 x3_roboBattleFlowSetState(s32, const char *, s32);
     void *targetRobo;
     s32 commandId;
 
@@ -375,34 +380,27 @@ s32 x3_queueIsExhausted(BattleActor *commandUnit) {
     return commandUnit->commandCount <= commandUnit->commandIndex;
 }
 
-s32 x3_roboCommandSubmitQueued();
 
 /* Submits the queued command to the attack sequence (roboCommandSubmitQueued), then sets flow state 2. */
-void x3_queueRunQueuedAttack(void) {
-    extern s32 x3_roboBattleFlowSetState(s32, const char *, s32);
-    x3_roboCommandSubmitQueued();
+void x3_queueRunQueuedAttack(BattleActor *commandUnit) {
+    x3_roboCommandSubmitQueued(commandUnit);
     x3_roboBattleFlowSetState(2, x3_queueSourceFile, 0xF2);
 }
 
-s32 x3_roboCommandSubmitLookup();
 
 /* Submits the weapon command looked up by index to the attack sequence (roboCommandSubmitLookup), then sets flow
  * state 2. */
-void x3_queueRunLookupAttack(void) {
-    extern s32 x3_roboBattleFlowSetState(s32, const char *, s32);
-    x3_roboCommandSubmitLookup();
+void x3_queueRunLookupAttack(BattleActor *commandUnit, s32 paramIndex) {
+    x3_roboCommandSubmitLookup(commandUnit, paramIndex);
     x3_roboBattleFlowSetState(2, x3_queueSourceFile, 0xFA);
 }
 
-void x3_roboActorModeStart(void *, s32);
-void x3_battleCameraShotSet(s32, void *, void *, const char *, s32);
 
 /* Commits the Anima mode commands (ids 12 to 14): camera shot 0x16, voice 0x24, mode start, then flow state 3. */
 void x3_queueCommitWithMode(BattleActor *commandUnit, s32 commitMode) {
-    extern void x3_roboBattleFlowSetState(s32, const char *, s32);
     void *primaryUnit;
     primaryUnit = x3_roboBattleUnitGet(commandUnit->targetSlot, x3_queueSourceFile, 0x100);
-    x3_battleCameraShotSet(0x16, commandUnit, primaryUnit, x3_queueSourceFile, 0x100);
+    x3_battleCameraShotSet(0x16, commandUnit, primaryUnit);
     x3_seStartDefaultVoice(0x24);
     x3_roboActorModeStart(commandUnit, commitMode);
     x3_publishEntryRecords();
@@ -412,12 +410,11 @@ void x3_queueCommitWithMode(BattleActor *commandUnit, s32 commitMode) {
 
 /* The Charge command (id 5): plays voice 0x25, spawns the actor event 0x13, starts motion 3 and sets flow state 6. */
 void x3_queueCommitCharge(BattleActor *commandUnit) {
-    extern s32 x3_roboBattleFlowSetState(s32, const char *, s32);
     void *primaryUnit;
 
     x3_seStartDefaultVoice(0x25);
     primaryUnit = x3_roboBattleUnitGet(commandUnit->targetSlot, x3_queueSourceFile, 0x112);
-    x3_battleCameraShotSet(0x16, commandUnit, primaryUnit, x3_queueSourceFile, 0x112);
+    x3_battleCameraShotSet(0x16, commandUnit, primaryUnit);
     x3_battleActorFaceHome(commandUnit, 1);
     x3_battleActorSpawnEvent(commandUnit, commandUnit, ROBO_EFFECT_CATEGORY, 0x13);
     x3_battleActorStateSet(commandUnit, 3, 0, 0);
@@ -426,16 +423,13 @@ void x3_queueCommitCharge(BattleActor *commandUnit) {
 }
 
 void x3_queueSkipCurrent(BattleActor *commandUnit) {
-    extern s32 x3_roboBattleFlowSetState(s32, const char *, s32);
     x3_roboBattleFlowSetState(5, x3_queueSourceFile, 0x123);
     x3_queueAdvance(commandUnit);
 }
 
-s32 x3_roboCommandSubmitSlot(void *);
 
 /* Takes one item from the inventory, submits the item slot command to the attack sequence and sets flow state 2. */
 void x3_queueRunItemAttack(BattleActor *commandUnit) {
-    extern s32 x3_roboBattleFlowSetState(s32, const char *, s32);
     x3_battleInventoryTakeOne(1, commandUnit->commandTargetIndex);
     x3_roboCommandSubmitSlot(commandUnit);
     x3_roboBattleFlowSetState(2, x3_queueSourceFile, 0x131);
@@ -443,10 +437,9 @@ void x3_queueRunItemAttack(BattleActor *commandUnit) {
 
 /* The Escape command (id 4): sets camera shot 0x1B and flow state 0xC, then moves the queue on. */
 void x3_queueCommitEscape(BattleActor *commandUnit) {
-    extern void x3_roboBattleFlowSetState(s32, const char *, s32);
     void *primaryUnit;
     primaryUnit = x3_roboBattleUnitGet(commandUnit->targetSlot, x3_queueSourceFile, 0x137);
-    x3_battleCameraShotSet(0x1B, commandUnit, primaryUnit, x3_queueSourceFile, 0x137);
+    x3_battleCameraShotSet(0x1B, commandUnit, primaryUnit);
     x3_battleActorFaceHome(commandUnit, 1);
     x3_roboBattleFlowSetState(0xC, x3_queueSourceFile, 0x13B);
     x3_queueAdvance(commandUnit);
@@ -531,7 +524,6 @@ s32 x3_roboCommandWeaponFirstGet(BattleActor *unusedActor) {
     return ROBO_COMMAND_WEAPON_FIRST;
 }
 
-s32 x3_roboTechEnCost(BattleActor *commandUnit, CombatCommand *touchEntry);
 extern const char x3_gQueueUnknownNameText[];
 extern const char x3_gQueueOrzName[];
 

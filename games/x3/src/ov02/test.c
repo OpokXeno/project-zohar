@@ -3,9 +3,17 @@
  */
 #include "common.h"
 #include "ov02/robo_battle.h"
+#include "main/xgl_render.h"
 #include "ov02/robo.h"
 #include "ov02/robo_battle_table.h"
 #include "ov02/battle_noop_callbacks.h"
+#include "ov02/battle_bench.h"
+#include "main/assert_fail.h"
+#include "main/control_entry.h"
+#include "main/poolBlock.h"
+#include "x3_memory.h"
+#include "main/xglCdReadQueue.h"
+#include "ov02/robo_order.h"
 
 extern const char x3_gListCountAssertText[48];
 extern const char x3_gTestSourceFile[];
@@ -44,27 +52,12 @@ s32 x3_fixedListAddUnique(struct FixedList *fixedList, s32 appendValue) {
     return 1;
 }
 
-/* Robo unit record: the slot index at +0xE4. */
-struct RoboCommandUnit {
-    unsigned char unk_00[0xE4];
-    int primarySlot;
-};
-
-/* Robo unit slot: three float fields at +0x24, +0x34 and +0x44. */
-struct RoboUnitDisplacement {
-    unsigned char unk_00[0x24];
-    f32 offsetX;
-    unsigned char unk_28[0xC];
-    f32 offsetY;
-    unsigned char unk_38[0xC];
-    f32 offsetZ;
-};
-
 /* Does nothing (empty hook). */
 void x3_battleHookNoop(void) {}
 
 #include "main/battle_shared.h"
 #include "main/xgl_2.h"
+#include "main/filter.h"
 
 void x3_xglStudioReset(void);
 void x3_setCurrentStudio(s32 studioIndex);
@@ -105,33 +98,22 @@ void x3_battleStudiosCamerasReset(void) {
     mainCamera->travel.fov = 0.8726647f;
 }
 
-/* One block from 0xAB83A0: gBattleBenchState, gRoboStartupStage and gBattleCameraShotDebugRequest are labels inside it
-   (the last two are not 8-aligned, so they cannot be objects of their own). */
-typedef struct StudioStartupBlock {
-    s32 soundWorkMemory;
-    s32 unk04;
-    int studioHoldState[3];     /* +0x08: gBattleBenchState */
-    int roboStartupStage[8];    /* +0x14: gRoboStartupStage */
-    s32 armedTriggerRequest[5]; /* +0x34: gBattleCameraShotDebugRequest */
-} StudioStartupBlock;
-
-extern StudioStartupBlock x3_gBattleBenchBlock;
 extern const char x3_gMemModuleName[];
-void *x3_poolBlockAlloc(int size);
-void x3_soundWorkSource(s32 a, s32 b, s32 c);
-u32 x3_soundWorkBufferSize(u32 size);
+void x3_battleBenchStateClear(void);
+void *x3_soundWorkSource(s32 soundSlotNumber, void *packetData, s32 packetSize);
+unsigned int x3_soundWorkBufferSize(unsigned int entryCount);
 
 /* Allocates the 0x100000-byte sound work block (asserts when the pool has no room), clears the four sound work sources
  * and gives sources 0 and 1 the sizes of buffers 12 and 3. */
 void x3_battleSoundWorkSetup(void) {
     s32 soundSourceId;
-    s32 soundWorkMemory;
-    s32 secondWorkMemory;
+    void *soundWorkMemory;
+    void *secondWorkMemory;
     u32 firstWorkLength;
     u32 secondWorkLength;
-    StudioStartupBlock *startup = &x3_gBattleBenchBlock;
+    BattleBench *startup = &x3_gBattleBench;
 
-    soundWorkMemory = (s32)x3_poolBlockAlloc(0x100000);
+    soundWorkMemory = x3_poolBlockAlloc(0x100000);
     startup->soundWorkMemory = soundWorkMemory;
     if (soundWorkMemory == 0) {
         x3_assertFailed(x3_gMemModuleName, x3_gTestSourceFile, 1092);
@@ -141,16 +123,14 @@ void x3_battleSoundWorkSetup(void) {
     }
     firstWorkLength = x3_soundWorkBufferSize(12);
     x3_soundWorkSource(0, soundWorkMemory, firstWorkLength);
-    secondWorkMemory = soundWorkMemory + firstWorkLength;
+    secondWorkMemory = (u8 *)soundWorkMemory + firstWorkLength;
     secondWorkLength = x3_soundWorkBufferSize(3);
     x3_soundWorkSource(1, secondWorkMemory, secondWorkLength);
 }
 
 extern const char x3_gDebugInitFunctionName[];
-extern int gBattleBenchState[];
 void x3_debugLogSourcePosition(const char *file, s32 line, const char *format, ...);
-s32 x3_poolInit(s32 base, s32 size);
-s32 x3_xglCdReadQueueClear(void);
+void x3_xglCdReadQueueClear(void);
 void x3_xglRenderLockClear(void);
 void x3_xglCullingSuspend(void);
 void x3_sefResetEffectSystem(void);
@@ -176,7 +156,7 @@ void x3_battleBenchInit(void) {
 
     initialStatus = 1;
     x3_debugLogSourcePosition(x3_gTestSourceFile, 1110, x3_gDebugInitFunctionName);
-    x3_poolInit(0x00E00000, 0x01200000);
+    x3_poolInit(x3_memUpperAt(X3_UPPER_POOL), X3_MEM_UPPER_SIZE);
     x3_xglCdReadQueueClear();
     x3_battleStudiosCamerasReset();
     x3_xglRenderLockClear();
@@ -203,7 +183,7 @@ void x3_battleBenchInit(void) {
     enemyRecords[3].entryId = 0;
     enemyRecords[4].entryId = 0;
     x3_battleSoundWorkSetup();
-    memset(gBattleBenchState, 0, 0x38);
+    x3_battleBenchStateClear();
     x3_gBattleRequest.battleFlags = initialStatus;
     x3_gBattleRequest.battleMode = 0;
     x3_gBattleRequest.unk_00 = 0;
@@ -214,11 +194,15 @@ void x3_battleBenchInit(void) {
 
 #include "ov02/scene_load.h"
 
-void x3_XenoActorReleaseAll();
-void x3_xglCullingResume();
+void x3_XenoActorReleaseAll(void);
+void x3_xglCullingResume(void);
 void x3_xglRenderClearFrame();
-void x3_xglSleep();
-void x3_poolBlockFree();
+/* Clears the loop counters, the stage ids and the first three armed values of the bench. */
+void x3_battleBenchStateClear(void) {
+    memset(x3_gBattleBench.hold, 0, sizeof(x3_gBattleBench.hold));
+    memset(x3_gBattleBench.stage, 0, sizeof(x3_gBattleBench.stage));
+    memset(x3_gBattleBench.armed, 0, 3 * sizeof(x3_gBattleBench.armed[0]));
+}
 void x3_soundSlotStop(int soundSlotNumber);
 extern const char x3_gDebugExitFunctionName[];
 
@@ -239,24 +223,23 @@ void x3_battleBenchExit(void) {
     minutes = totalSeconds / 60 % 60;
     hours = totalSeconds / 3600;
     x3_gBattleRequest.battleFlags = 0;
-    memset(gBattleBenchState, 0, 0x38);
+    x3_battleBenchStateClear();
     x3_xglSleep();
     x3_XenoActorReleaseAll();
     x3_xglCullingResume();
     x3_xglRenderClearFrame();
     x3_soundSlotStop(0);
-    x3_poolBlockFree(x3_gBattleBenchBlock.soundWorkMemory);
-    x3_gBattleBenchBlock.soundWorkMemory = 0;
+    x3_poolBlockFree(x3_gBattleBench.soundWorkMemory);
+    x3_gBattleBench.soundWorkMemory = 0;
 }
 
-void x3_assertFailed(const char *message, const char *file, int line);
 void x3_publishEntryRecords(void);
 s32 x3_roboParamCurrentModeCost(void *unit);
 s32 x3_battleCurrentRosterEntryCountGet(void);
 s32 x3_battleCurrentRosterEntryIdGet(s32 index);
 void x3_battleRosterEntryIdAdd(s32 rosterId);
 
-/* Selects the thread flags and mode from the Mvs select stage (gBattleBenchState[6]); with exactly three roster
+/* Selects the thread flags and mode from the Mvs select stage (stage 3 of the bench); with exactly three roster
  * entries, adds each missing id from 13 to 16. */
 void x3_battleStartupRosterUpdate(void) {
     s32 startupStage;
@@ -267,14 +250,14 @@ void x3_battleStartupRosterUpdate(void) {
     s32 rosterBit;
 
     x3_gBattleRequest.battleFlags = 1;
-    startupStage = gBattleBenchState[6];
+    startupStage = x3_gBattleBench.stage[BATTLE_BENCH_STAGE_ENCOUNTER];
     x3_gBattleRequest.battleMode = 0;
     switch (startupStage) {
     case 1: x3_gBattleRequest.battleFlags = 9; break;
     case 2: x3_gBattleRequest.battleMode = 2; break;
     case 3: x3_gBattleRequest.battleMode = 3; break;
     }
-    if (gBattleBenchState[3] == 1 || gBattleBenchState[13] == 0) {
+    if (x3_gBattleBench.stage[BATTLE_BENCH_STAGE_MAIN_LOOP] == 1 || x3_gBattleBench.armed[BATTLE_BENCH_ARMED_PC_PLUS_ONE] == 0) {
         return;
     }
     rosterCount = x3_battleCurrentRosterEntryCountGet();
@@ -321,11 +304,11 @@ void x3_battleBenchOptionsApply(void) {
     s32 battleUnitId;
     s32 unitsSeen;
 
-    if (gBattleBenchState[5] != 0) {
+    if (x3_gBattleBench.stage[BATTLE_BENCH_STAGE_HIT] != 0) {
         x3_debugLogSourcePosition(x3_gTestSourceFile, 1281, x3_gNameAndTagFormat, x3_gHitMenuBlock.title,
                                x3_gHitMenuBlock.rows[x3_gHitMenuBlock.selectedRow].text);
     }
-    if (gBattleBenchState[12] != 0) {
+    if (x3_gBattleBench.armed[BATTLE_BENCH_ARMED_FULL_HP] != 0) {
         for (battleUnitId = 0; battleUnitId < 13; battleUnitId++) {
             battleActor = x3_roboBattleUnitGet(battleUnitId, x3_gTestSourceFile, 1287);
             if (x3_battleActorHasUnitHandle(battleActor) != 0) {
@@ -335,7 +318,7 @@ void x3_battleBenchOptionsApply(void) {
             }
         }
     }
-    if (gBattleBenchState[7] == 1) {
+    if (x3_gBattleBench.stage[BATTLE_BENCH_STAGE_ANIMA] == 1) {
         for (battleUnitId = 0; battleUnitId < 13; battleUnitId++) {
             battleActor = x3_roboBattleUnitGet(battleUnitId, x3_gTestSourceFile, 1301);
             if (x3_battleActorHasUnitHandle(battleActor) != 0) {
@@ -344,7 +327,7 @@ void x3_battleBenchOptionsApply(void) {
             }
         }
     }
-    if (gBattleBenchState[3] == 1) {
+    if (x3_gBattleBench.stage[BATTLE_BENCH_STAGE_MAIN_LOOP] == 1) {
         for (battleUnitId = 0; battleUnitId < 13; battleUnitId++) {
             battleActor = x3_roboBattleUnitGet(battleUnitId, x3_gTestSourceFile, 1314);
             if (x3_battleActorHasUnitHandle(battleActor) != 0) {
@@ -392,12 +375,10 @@ void x3_battleBenchOptionsApply(void) {
     }
 }
 
-extern int gRoboStartupStage[];
-int x3_xglCdReadQueuedCount();
 
 #include "main/xc_decode.h"
 
-void x3_battleResultRunOnce();
+s32 x3_battleResultRunOnce(s32 runArgument);
 
 /* Loads the three robo startup files into the pool once the startup stage is 2, waits for the disc
  * reads, then frees the handles. The original frees the first handle twice and never frees the second one
@@ -407,7 +388,7 @@ void x3_roboRunStartupRequests(void) {
     void *firstStartupHandle;
     void *thirdStartupHandle;
 
-    if (gRoboStartupStage[0] == 2) {
+    if (x3_gBattleBench.stage[BATTLE_BENCH_STAGE_MAIN_LOOP] == 2) {
         x3_xcBlockClear(&startupCommand);
         startupCommand.key = 0x09010001;
         firstStartupHandle = x3_xcLoadToPool(&startupCommand);
@@ -451,7 +432,6 @@ void x3_battleBenchUnitsHpToOne(void) {
     x3_publishEntryRecords();
 }
 
-int x3_battleActorPostResetEvents(void *unitActor);
 
 /* Posts the reset events and status effects of every battle unit, then publishes the entry records. */
 void x3_roboUnitsRefreshActors(void) {
@@ -469,44 +449,42 @@ void x3_roboUnitsRefreshActors(void) {
     x3_publishEntryRecords();
 }
 
-int x3_roboOrderCursorKey();
 
 /* Clears the offsets of the primary slot of the current unit to zero. */
 f32 x3_roboCurrentUnitDisplacementClear(void) {
-    struct RoboCommandUnit *currentCommandUnit;
-    struct RoboUnitDisplacement *primarySlotDisplacement;
+    BattleActor *currentCommandUnit;
+    BattleActor *primarySlotDisplacement;
     int currentUnitId;
 
     currentUnitId = x3_roboOrderCursorKey();
     currentCommandUnit = x3_roboBattleUnitGet(currentUnitId, x3_gTestSourceFile, 0x5AA);
-    primarySlotDisplacement = x3_roboBattleUnitGet(currentCommandUnit->primarySlot, x3_gTestSourceFile, 0x5AB);
+    primarySlotDisplacement = x3_roboBattleUnitGet(currentCommandUnit->targetSlot, x3_gTestSourceFile, 0x5AB);
     if (primarySlotDisplacement != 0) {
-        primarySlotDisplacement->offsetZ = 0.0f;
-        primarySlotDisplacement->offsetY = 0.0f;
-        primarySlotDisplacement->offsetX = 0.0f;
+        primarySlotDisplacement->homePosition.y = 0.0f;
+        primarySlotDisplacement->targetPosition.y = 0.0f;
+        primarySlotDisplacement->position.y = 0.0f;
     }
     return 0.0f;
 }
 
 /* Sets the offsets of the primary slot of the current unit to 30 on each axis. */
 void x3_roboCurrentUnitDisplacementSetFixed(void) {
-    struct RoboCommandUnit *currentCommandUnit;
-    struct RoboUnitDisplacement *primarySlotDisplacement;
+    BattleActor *currentCommandUnit;
+    BattleActor *primarySlotDisplacement;
     int currentUnitId;
 
     currentUnitId = x3_roboOrderCursorKey();
     currentCommandUnit = x3_roboBattleUnitGet(currentUnitId, x3_gTestSourceFile, 0x5B7);
-    primarySlotDisplacement = x3_roboBattleUnitGet(currentCommandUnit->primarySlot, x3_gTestSourceFile, 0x5B8);
+    primarySlotDisplacement = x3_roboBattleUnitGet(currentCommandUnit->targetSlot, x3_gTestSourceFile, 0x5B8);
     if (primarySlotDisplacement != 0) {
-        primarySlotDisplacement->offsetZ = 30.0f;
-        primarySlotDisplacement->offsetY = 30.0f;
-        primarySlotDisplacement->offsetX = 30.0f;
+        primarySlotDisplacement->homePosition.y = 30.0f;
+        primarySlotDisplacement->targetPosition.y = 30.0f;
+        primarySlotDisplacement->position.y = 30.0f;
     }
 }
 
 /* Looks up every battle unit slot and checks its handle. Then the studio hold timing is handed to the scratchpad. */
 extern s32 x3_gBattleBenchTiming[];
-void x3_filterCrossFadeStart(void *timingBlock);
 
 void x3_battleUnitsCheckAndSendTiming(void) {
     int battleUnitIndex;
@@ -517,21 +495,13 @@ void x3_battleUnitsCheckAndSendTiming(void) {
     x3_filterCrossFadeStart(x3_gBattleBenchTiming);
 }
 
-/* The studio flag block at gBattleBenchState: sceneHoldFlag and cameraHoldFlag are toggled by the functions below. */
-struct StudioHoldState {
-    unsigned char unk_00[0x28];
-    int sceneHoldFlag;
-    int cameraHoldFlag;
-};
 
 /* Toggles the camera hold; releasing it sets the camera state to 4. */
 void x3_battleBenchCameraHoldToggle(void) {
-    struct StudioHoldState *holdState;
     int isCameraHeld;
 
-    holdState = gBattleBenchState;
-    isCameraHeld = (holdState->cameraHoldFlag) == 0;
-    holdState->cameraHoldFlag = isCameraHeld;
+    isCameraHeld = (x3_gBattleBench.armed[BATTLE_BENCH_ARMED_CAMERA_HOLD]) == 0;
+    x3_gBattleBench.armed[BATTLE_BENCH_ARMED_CAMERA_HOLD] = isCameraHeld;
     if (isCameraHeld == 0) {
         x3_xglStudioGetCamera2(0)->cameraState = 4;
     }
@@ -544,10 +514,7 @@ void x3_battleBenchSoundStop(void) {
 
 /* Toggles the scene hold flag. */
 void x3_studioToggleSceneHold(void) {
-    struct StudioHoldState *holdState;
-
-    holdState = gBattleBenchState;
-    holdState->sceneHoldFlag = (holdState->sceneHoldFlag) == 0;
+    x3_gBattleBench.stage[BATTLE_BENCH_STAGE_SCENE_HOLD] = (x3_gBattleBench.stage[BATTLE_BENCH_STAGE_SCENE_HOLD]) == 0;
 }
 
 /* Does nothing. */
@@ -560,7 +527,7 @@ extern s32 x3_gBattleBenchTimerSlots[];
 
 /* Averages the eight samples: each step halves the running sum (the sign of the sum rounds the halving toward zero)
  * and keeps the low 17 bits, sign extended. Every eighth call (bit 3 of the old timer count) stores the average in the
- * halfword gBattleBenchBlock.unk04. */
+ * halfword x3_gBattleBench.sampleAverage. */
 void x3_studioTimerSampleAverage(s32 unusedFirst, s32 unusedSecond, s16 *samples) {
     s32 average;
     s32 oldTimerCount;
@@ -578,7 +545,7 @@ void x3_studioTimerSampleAverage(s32 unusedFirst, s32 unusedSecond, s16 *samples
     oldTimerCount = x3_gBattleBenchTimerSlots[0];
     x3_gBattleBenchTimerSlots[0] = oldTimerCount + 1;
     if ((oldTimerCount & 8) != 0) {
-        *(s16 *)&x3_gBattleBenchBlock.unk04 = average;
+        x3_gBattleBench.sampleAverage = average;
     }
 }
 
@@ -597,7 +564,7 @@ extern struct OvTextBlock x3_gAnimaAwakeningMenuBlock;
 extern struct OvTextBlock x3_gCursorMemoryMenuBlock;
 extern struct OvTextBlock x3_gSubtitlesMenuBlock;
 extern struct OvTextBlock x3_gEnemyAddMenuBlock;
-extern unsigned char x3_gSaveImage[];
+#include "main/mcSaveImage.h"
 extern const char x3_gLoopCountFormat[];
 void x3_battleBenchResidentReload(void);
 void x3_roboBattleStartup(void);
@@ -608,19 +575,9 @@ void x3_roboBattleStateReset(void);
 void x3_battleShutdown(void);
 void x3_entryQueueFlushSelected(s32 flags);
 
-/* Typed view of the studio hold/stage/armed-trigger block so armedTriggerRequest uses its own alias set. */
-enum RoboArmedTrigger { ROBO_ARMED_TRIGGER_NONE = 0 };
-
-struct StudioLoopBlock {
-    int hold[3];
-    int stage[8];
-    enum RoboArmedTrigger armed[5];
-};
-
 /* The studio loop: every pass shows the three hold values, refreshes the robo startup stages and the aged-entry bytes
  * from the selected rows of the menu blocks, runs the scene steps and counts the passes. */
 void x3_battleBenchMainLoop(void) {
-    SceneScriptBlock *sceneScript;
     struct OvTextBlock *hitMenu;
     struct OvTextBlock *mainLoopMenu;
     struct OvTextBlock *linkRateMenu;
@@ -633,24 +590,21 @@ void x3_battleBenchMainLoop(void) {
     struct OvTextBlock *cursorMemoryMenu;
     struct OvTextBlock *subtitlesMenu;
     int *holdValues;
-    u8 *agedEntries;
-    struct StudioLoopBlock *studioLoop;
+    BattleBench *studioLoop;
     s32 resumeAction;
     s32 linkRateId;
     s32 fullHpId;
     s32 pcPlusOneId;
     s32 one;
     one = 1;
-    holdValues = gBattleBenchState;
+    holdValues = x3_gBattleBench.hold;
     x3_battleBenchInit();
-    sceneScript = &gSceneScriptHandlerBlock[0];
     hitMenu = &x3_gHitMenuBlock;
     mainLoopMenu = &x3_gMainLoopMenuBlock;
     linkRateMenu = &x3_gLinkRateMenuBlock;
     mvsSelectMenu = &x3_gMvsSelectMenuBlock;
     fullHpMenu = &x3_gFullHpAtStartMenuBlock;
     pcPlusOneMenu = &x3_gPcPlusOneMenuBlock;
-    agedEntries = x3_gSaveImage;
     encounterMenu = &x3_gEncounterMenuBlock;
     animaMenu = &x3_gAnimaAwakeningMenuBlock;
     enemyAddMenu = &x3_gEnemyAddMenuBlock;
@@ -659,10 +613,10 @@ void x3_battleBenchMainLoop(void) {
     /* kept: the do/goto loop top and the one local decide the emitted order. */
     do {
     loop:
-        sceneScript->color_r = 112;
-        sceneScript->color_b = 48;
-        sceneScript->color_g = 48;
-        sceneScript->color_a = 0x80;
+        x3_gEnvFlags.color.blue = 112;
+        x3_gEnvFlags.color.red = 48;
+        x3_gEnvFlags.color.green = 48;
+        x3_gEnvFlags.color.alpha = 0x80;
         x3_debugLogSourcePosition(x3_gTestSourceFile, 1939, x3_gLoopCountFormat, holdValues[0], holdValues[1], holdValues[2]);
         x3_battleMapStateReset();
         x3_seNoOpCallback();
@@ -672,7 +626,7 @@ void x3_battleBenchMainLoop(void) {
         x3_battleShutdown();
         return x3_battleBenchExit();
     }
-    studioLoop = (struct StudioLoopBlock *)gBattleBenchState;
+    studioLoop = &x3_gBattleBench;
     studioLoop->stage[2] = hitMenu->rows[hitMenu->selectedRow].id;
     studioLoop->stage[0] = mainLoopMenu->rows[mainLoopMenu->selectedRow].id;
     studioLoop->stage[6] = mvsSelectMenu->rows[mvsSelectMenu->selectedRow].id;
@@ -681,12 +635,12 @@ void x3_battleBenchMainLoop(void) {
     pcPlusOneId = pcPlusOneMenu->rows[pcPlusOneMenu->selectedRow].id;
     studioLoop->stage[1] = linkRateId;
     studioLoop->stage[3] = encounterMenu->rows[encounterMenu->selectedRow].id;
-    studioLoop->armed[1] = (enum RoboArmedTrigger)fullHpId;
+    studioLoop->armed[1] = fullHpId;
     studioLoop->stage[4] = animaMenu->rows[animaMenu->selectedRow].id;
-    studioLoop->armed[2] = (enum RoboArmedTrigger)pcPlusOneId;
+    studioLoop->armed[2] = pcPlusOneId;
     studioLoop->stage[5] = enemyAddMenu->rows[enemyAddMenu->selectedRow].id;
-    agedEntries[70] = cursorMemoryMenu->rows[cursorMemoryMenu->selectedRow].id;
-    agedEntries[63] = subtitlesMenu->rows[subtitlesMenu->selectedRow].id;
+    x3_gSaveImage.cursorMemoryOff = cursorMemoryMenu->rows[cursorMemoryMenu->selectedRow].id;
+    x3_gSaveImage.subtitlesOn = subtitlesMenu->rows[subtitlesMenu->selectedRow].id;
     x3_poolBlockWalkReport();
     x3_battleStartupRosterUpdate();
     x3_roboBattleStartup();
@@ -712,7 +666,7 @@ void x3_battleBenchMainLoop(void) {
 extern u8 x3_gSceneMode0File[];
 extern const char x3_gResidentReloadText[];
 void x3_sefResetEffectWorld(void);
-s32 x3_moveScriptBufferGet(void);
+u8 *x3_moveScriptBufferGet(void);
 
 /* Loads the scene-mode file and the base block through the load command, then waits until the disc reads finish. */
 void x3_battleBenchResidentReload(void) {
@@ -727,15 +681,16 @@ void x3_battleBenchResidentReload(void) {
     loadCommand.completionCallback = 0;
     x3_xcLoadFile(&loadCommand);
     loadCommand.key = 0x6020001;
-    loadCommand.buffer = (void *)x3_moveScriptBufferGet();
+    loadCommand.buffer = x3_moveScriptBufferGet();
     x3_xcLoadFile(&loadCommand);
     while (x3_xglCdReadQueuedCount(0) != 0) {
         x3_xglSleep();
     }
 }
 
-void x3_debugMenuNoopHead();
-void x3_ringCursorMove();
+void x3_debugMenuNoopHead(void);
+struct RingCursor;
+void x3_ringCursorMove(struct RingCursor *cursor, int direction, int wide);
 extern const struct OvTextRow x3_gHitRows[];
 extern const char x3_gForcedEvadeText[];
 extern const char x3_gForcedGuardText[];
@@ -967,7 +922,7 @@ const char x3_gLoopCountFormat[24] = "Loop:%d(W:%d L:%d)";
  * EN: Reload resident resources */
 const char x3_gResidentReloadText[24] = "\276\357\303\363\245\352\245\275\241\274\245\271\306\311\244\337\304\276\244\267";
 
-StudioStartupBlock x3_gBattleBenchBlock = {0, 0, {0}, {0}, {0, 1, 0, 0, 0}};
+BattleBench x3_gBattleBench = {0, 0, 0, {0}, {0}, {0, 1, 0, 0, 0}};
 
 struct OvTextBlock x3_gHitMenuBlock = {0, x3_gHitTitleText, x3_gHitRows, 3, x3_debugMenuNoopHead, x3_ringCursorMove};
 

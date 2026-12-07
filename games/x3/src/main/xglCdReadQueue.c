@@ -1,9 +1,12 @@
+/* The read queue of three channels on top of the file layer (main/xgl_cd.c). The port changed the buffer of a request
+ * that the key loaders keep (ownerBuffer) into a pointer and gave the functions their prototypes. */
 #include "common.h"
 #include "main/xglCdReadQueue.h"
 #include "main/control_entry.h"
 #include "main/xgl_font.h"
 #include "main/poolBlock.h"
 #include "main/runtime.h"
+#include "main/xgl_cd.h"
 
 #define CD_READ_QUEUE_SIZE 64  /* entries per channel in gXglCdReadQueue */
 #define CD_READ_ALL_CHANNELS 3 /* unit value meaning "search channels 0..2" */
@@ -22,13 +25,10 @@ void x3_xglCdReadQueueClear(void) {
     memset(gXglCdReadQueuedCount, 0, CD_READ_ALL_CHANNELS * sizeof(int));
 }
 
-typedef int s32;
 /* Zeroes one CD read request. */
 void x3_xglCdFileRequestClear(struct CdFileRequest *fileRequest) {
     memset(fileRequest, 0, sizeof(CdFileRequest));
 }
-
-s32 x3_xglCdReadQueueAdd(struct CdFileRequest *fileRequest);
 
 /* Copies the request path into its name buffer (NUL-terminated), checks that the file has a size, and queues the read.
  */
@@ -63,9 +63,6 @@ void *x3_xglCdReadRecordAllocate(struct CdFileRequest *fileRequest) {
     return 0;
 }
 
-void x3_xglCdControlThread(void);
-s32 x3_xglCdReadQueuedCount(s32 slot);
-
 /* Pumps the CD control loop while xglCdReadQueuedCount(channel) reports queued requests; debugPrint selects the
    on-screen debug line and sleep, otherwise the CD control thread runs. callback, if set, is called first. */
 void x3_xglCdWaitQueueDrain(s32 channel, s32 debugPrint, void (*callback)(s32)) {
@@ -99,16 +96,13 @@ s32 x3_xglCdGetAlignedFileSize(const char *path) {
     return fileSize;
 }
 
-s32 x3_xglCdGetFileSize(const char *path);
-
 /* Size of the file at path as xglCdGetFileSize reports it. */
 s32 x3_xglCdGetFileSizeForward(const char *path) {
     return x3_xglCdGetFileSize(path);
 }
 
 /* Drops the queued requests of one channel (slot 0..2) or of all three (slot 3), then cancels the read in
-   progress; returns the number of requests dropped. The unsigned switch selector forces the dispatch order. */
-extern void x3_xglCdReadCancel(int immediate);
+   progress; returns the number of requests dropped. */
 s32 x3_xglCdReadQueueDrop(s32 queueSelector) {
     s32 droppedCount;
     switch ((unsigned int)queueSelector) {
@@ -160,8 +154,6 @@ int x3_xglCdReadQueueContains(int channel, int key) {
         head = gXglCdReadQueueHead[channel];
         for (remaining--; remaining > 0; remaining--) {
             fileRequest = &gXglCdReadQueue[channel][head];
-            /* Separate increment and wrap: the combined (head + 1) & mask form
-             * allocates a second register for the incremented index. */
             head++;
             head &= CD_READ_QUEUE_SIZE - 1;
             if (fileRequest->requestKey != 0 && fileRequest->requestKey == key) {
@@ -178,12 +170,9 @@ int x3_xglCdReadQueueContains(int channel, int key) {
     return 0;
 }
 
-s32 x3_xglCdReadQueueService(void);
-
 /* Appends a request to its channel queue, refused (0) when the channel already holds CD_READ_QUEUE_SIZE requests;
    services the queue once fewer than two requests are queued in total. */
 s32 x3_xglCdReadQueueAdd(struct CdFileRequest *fileRequest) {
-    extern s32 x3_xglCdReadQueueService();
     s32 *queuedCountPtr;
     s32 *tailPtr;
     s32 nextTail;
@@ -196,7 +185,7 @@ s32 x3_xglCdReadQueueAdd(struct CdFileRequest *fileRequest) {
     }
     channel = fileRequest->channel;
     tailSlot = gXglCdReadQueueTail[channel];
-    bcopy(fileRequest, &gXglCdReadQueue[channel][tailSlot], sizeof(CdFileRequest));
+    memcpy(&gXglCdReadQueue[channel][tailSlot], fileRequest, sizeof(CdFileRequest));
     tailPtr = &gXglCdReadQueueTail[fileRequest->channel];
     queuedCountPtr = &gXglCdReadQueuedCount[fileRequest->channel];
     nextTail = (*tailPtr + 1) & (CD_READ_QUEUE_SIZE - 1);
@@ -223,10 +212,6 @@ s32 x3_xglCdReadQueueService(void) {
     return started;
 }
 
-extern void x3_xglCdReadQueueComplete(int event, int value, int tag);
-extern void x3_xglCdSetReadTag(int value);
-extern int x3_xglCdReadFile(const char *name, void *fileBuffer, int mode, void (*notify)(int, int, int));
-
 /* Starts the next queued read of one channel: sets the read tag (channel, queue slot), issues xglCdReadFile and
    advances the head. Returns 0 when the channel is empty. */
 int x3_xglCdReadChannelNext(int channel) {
@@ -239,14 +224,13 @@ int x3_xglCdReadChannelNext(int channel) {
     head = &gXglCdReadQueueHead[channel];
     fileRequest = &gXglCdReadQueue[channel][*head];
     x3_xglCdSetReadTag((channel << 16) | *head);
-    x3_xglCdReadFile(fileRequest->name, fileRequest->fileBuffer, 1, x3_xglCdReadQueueComplete);
+    x3_xglCdReadFile(fileRequest->name, fileRequest->fileBuffer, CD_READ_ASYNC, x3_xglCdReadQueueComplete);
     *head = (*head + 1) & (CD_READ_QUEUE_SIZE - 1);
     return 1;
 }
 
 /* CD read completion handler: for event 4 (read done) runs the request's callback, drops one queued request
-   of its channel and starts the next one. tag packs the channel (high half) and the queue slot (low half).
-   The request is looked up inside the count check, which fixes the register allocation. */
+   of its channel and starts the next one. tag packs the channel (high half) and the queue slot (low half). */
 void x3_xglCdReadQueueComplete(int event, int eventValue, int tag) {
     if (event == 3) {
         return;
@@ -270,8 +254,3 @@ void x3_xglCdReadQueueComplete(int event, int eventValue, int tag) {
     }
 }
 
-/* .bss, autobss: the uninitialized data of this file, in address order. */
-static struct CdFileRequest gXglCdReadQueue[3][64];
-static int gXglCdReadQueueTail[4];
-static int gXglCdReadQueueHead[4];
-static int gXglCdReadQueuedCount[4];

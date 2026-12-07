@@ -3,6 +3,26 @@
  * and transform.
  */
 #include "common.h"
+#include "main/sv_get_image_item.h"
+void x3_xglLightSetDefaults(XglLightSet *lightSet);
+#include "ov02/robo.h"
+#include "ov02/robo_param.h"
+#include "ov02/robo_motion.h"
+#include "ov02/robo_order.h"
+#include "ov02/robo_cmd.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_menu.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
+#include <stdint.h>
 #include "quadword.h"
 #include "main/xgl_camera.h"
 #include "main/xc_decode.h"
@@ -21,14 +41,13 @@ typedef float f32;
 typedef unsigned int u32;
 typedef unsigned char u8;
 
-void x3_roboMapSpawnModel(RoboBattleState *mapRecord);
 
 /* Clears the battle map record, stores the map model name, sets position and rotation to the zero vector (default
  * spring offset) and spawns the map model. */
-void x3_roboMapInit(RoboBattleState *mapRecord, const char *modelName) {
+void x3_roboMapInit(RoboBattleState *mapRecord, s32 modelKey) {
 
     memset(mapRecord, 0, sizeof(RoboBattleState));
-    mapRecord->modelName = modelName;
+    mapRecord->modelKey = modelKey;
     QuadwordCopy(&mapRecord->position, &x3_gDefaultSpringOffset);
     QuadwordCopy(&mapRecord->rotation, &x3_gDefaultSpringOffset);
     x3_roboMapSpawnModel(mapRecord);
@@ -65,8 +84,6 @@ s32 x3_roboMapIsAirField(RoboBattleState *unused) {
 /* Not declared in main/xc_decode.h: the definition's envelope parameter type (XcBlockEnvelope) is private to
  * xc_decode.c, and each caller reads the payload through its own view (XcPayloadLinks here; PayloadBlock,
  * XcPayloadSections and others elsewhere), so the pointee types differ between TUs. */
-int x3_xcLocatePayload(XcPayloadLinks **payload, u8 *source);
-void x3_xglLightSetDefaults(XenoLight *light);
 void x3_cfeDirectionFromAngles(float *direction, const float *angles);
 
 /* Spawns the map's model (the engine calls it a monster), attaches the sections of its model payload to the actor and
@@ -78,11 +95,11 @@ void x3_roboMapSpawnModel(RoboBattleState *mapRecord) {
     XcPayloadLinks *links;
     void *fourthSection;
 
-    mapRecord->monster = x3_battleMapRecordCreate((void *)mapRecord->modelName);
+    mapRecord->monster = x3_battleMapRecordCreate(mapRecord->modelKey);
     actor = mapRecord->monster->actor;
-    x3_xglLightSetDefaults(light);
-    /* The dispModel handle is the record's address in this engine, reused as a pointer here. */
-    if (x3_xcLocatePayload(&modelPayload, (u8 *)x3_RgDispModelFindByName(mapRecord->modelName)) == 0) {
+    x3_xglLightSetDefaults((XglLightSet *)light); /* XenoLight is the partial view of the same 0x180-byte light set */
+    /* The model key is the 32-bit tag word of the model's pool block, which holds the payload. */
+    if (x3_xcLocatePayload(&modelPayload, (u8 *)x3_RgDispModelFindByName(mapRecord->modelKey)) == 0) {
         x3_assertFailed("bSuccess", "robo_map.euc.c", 127);
     }
     /* The local copy: reading `payload` directly was compiled and is 112 words instead of 114. */

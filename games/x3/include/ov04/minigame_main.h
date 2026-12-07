@@ -26,7 +26,7 @@ extern const char *x3_gResourcePaths[RESOURCE_COUNT];
 int x3_messageShow(char *text, s16 kind, s16 x, s16 y, s16 actor, s16 transform, Vector4 *world, Vector4 *screen,
                 f32 scale, signed char flag, int color);
 void x3_messageSlotsReset(s16 selection);
-void x3_messageLogAdd(char *text);
+void x3_messageLogAdd(const char *text);
 void x3_messageCloseKind(s16 kind);
 int x3_messageShowEntry(s16 entry, s16 kind, s16 x, s16 y, s16 actor, s16 transform, Vector4 *world, Vector4 *screen,
                      f32 scale, signed char flag, int color);

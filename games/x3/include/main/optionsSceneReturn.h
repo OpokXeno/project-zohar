@@ -21,4 +21,6 @@ void x3_xglClockSampleDayTime(void);
 /* Moves gSaveGameHeader.startTime and xglClockLastDayTime forward by the time elapsed since the last sample. */
 void x3_xglClockShiftStartTime(void);
 
+s32 x3_stubReturnZeroSecondary(void);
+
 #endif /* INCLUDE_MAIN_OPTIONSSCENERETURN_H */

@@ -9,16 +9,19 @@ target_include_directories(zohar_x1_convert PUBLIC x1/convert)
 find_package(Threads REQUIRED)
 target_link_libraries(zohar_x1_convert PUBLIC zohar_base zohar_engine_convert PRIVATE zohar_warnings zohar_xxhash Threads::Threads)
 
-add_library(zohar_x2_convert STATIC x2/convert/x2_convert.cpp x2/convert/x2_modding.cpp x2/convert/x2_model_forms.cpp x2/convert/x2_txy.cpp x2/convert/x2_pxy.cpp
-    x2/convert/x2_model_twin.cpp x2/convert/x2_texture_windows.cpp x2/convert/x2_effect_twin.cpp
+add_library(zohar_x2_convert STATIC x2/convert/x2_convert.cpp x2/convert/x2_modding.cpp x2/convert/x2_model_forms.cpp
+    x2/convert/x2_texture_windows.cpp
     x2/convert/x2_text_forms.cpp x2/convert/x2_tables.cpp x2/convert/x2_sound_forms.cpp x2/convert/x2_movie_form.cpp)
 target_include_directories(zohar_x2_convert PUBLIC x2/convert)
 target_link_libraries(zohar_x2_convert PUBLIC zohar_base zohar_engine_convert PRIVATE zohar_warnings zohar_xxhash)
 
-# Episode III's converter. The texture sets have Episode II's form, read by its reader (x2_txy.h).
-add_library(zohar_x3_convert STATIC x3/convert/x3_convert.cpp x3/convert/x3_xc.cpp x3/convert/x3_font_twin.cpp)
+# Episode III's converter. The texture sets and the effect files have Episode II's form, read by the
+# engine's readers (engine/zgc_txy.h, engine/zgc_effect_twin.h).
+add_library(zohar_x3_convert STATIC x3/convert/x3_convert.cpp x3/convert/x3_texture_windows.cpp x3/convert/x3_xc.cpp x3/convert/x3_font_twin.cpp
+    x3/convert/x3_pxy.cpp x3/convert/x3_model_twin.cpp x3/convert/x3_effect_twin.cpp x3/convert/x3_sound_forms.cpp
+    x3/convert/x3_model_forms.cpp x3/convert/x3_modding.cpp)
 target_include_directories(zohar_x3_convert PUBLIC x3/convert)
-target_link_libraries(zohar_x3_convert PUBLIC zohar_base zohar_engine_convert PRIVATE zohar_x2_convert zohar_warnings zohar_xxhash)
+target_link_libraries(zohar_x3_convert PUBLIC zohar_base zohar_engine_convert PRIVATE zohar_warnings zohar_xxhash)
 
 # The game's save store (x1/include/x1_saves.h) and its saves on the console's memory cards: import
 # into the save slots and export from them (x1/include/x1_save_card.h). New code, built with every
@@ -235,8 +238,31 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         endif()
     endfunction()
 
+    # Code written for the port.
+    add_library(zohar_x3_port STATIC x3/port/x3_autosave.c x3/port/x3_balloon.c x3/port/x3_boot.c
+        x3/port/x3_debug_content.c x3/port/x3_detector_hooks.c x3/port/x3_detectors.c x3/port/x3_script_debug.c x3/port/x3_script_flags.c x3/port/x3_draw.c x3/port/x3_effect.c
+        x3/port/x3_files.c x3/port/x3_flare.c x3/port/x3_font.c x3/port/x3_frame.c x3/port/x3_gs_page.c x3/port/x3_last_save.c
+        x3/port/x3_memory.c x3/port/x3_models.c x3/port/x3_module.c x3/port/x3_movie.c x3/port/x3_nj_draw.c
+        x3/port/x3_nml.c x3/port/x3_options.c x3/port/x3_overlay.c x3/port/x3_page.c x3/port/x3_picture.c
+        x3/port/x3_png.c x3/port/x3_run_report.c x3/port/x3_save_card.c x3/port/x3_save_picture.c x3/port/x3_saves.c
+        x3/port/x3_sb_ref.c x3/port/x3_scene_report.c x3/port/x3_shard.c
+        x3/port/x3_sound_adx.c x3/port/x3_sound_bank.c x3/port/x3_sound.c x3/port/x3_sound_probe.c
+        x3/port/x3_sound_seq.c x3/port/x3_step_audit.c x3/port/x3_symbols.c x3/port/x3_text.c x3/port/x3_ui2d.c
+        x3/port/x3_pending.c)
+    target_include_directories(zohar_x3_port PUBLIC x3/include)
+    target_link_libraries(zohar_x3_port PRIVATE zohar_x3_flags)
+    # The module's descriptor names the game's converter.
+    target_link_libraries(zohar_x3_port PUBLIC zohar_x3_convert)
+    # Its saves and those of Episode II, which it reads (engine/zgs_saves.h).
+    target_link_libraries(zohar_x3_port PUBLIC zohar_engine_saves)
+
     zohar_x3_unit(main 0)
     zohar_x3_unit(ov01 1)
     zohar_x3_unit(ov02 2)
     zohar_x3_unit(ov04 4)
+    foreach(_unit main ov01 ov02 ov04)
+        if(TARGET zohar_x3_${_unit})
+            target_link_libraries(zohar_x3_${_unit} PUBLIC zohar_x3_port)
+        endif()
+    endforeach()
 endif()

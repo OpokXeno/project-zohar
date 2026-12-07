@@ -21,6 +21,7 @@
 #include "zohar/zd.h"
 #include "zohar/zfs.h"
 #include "zohar/zgame.h"
+#include "x3_pxy.h"
 
 #include <cstdint>
 #include <functional>
@@ -102,26 +103,44 @@ const char *pack_name(int group);
  * stopped: the next call continues where this one stopped. */
 int convert_disc(ZdDisc *disc, const ConvertOptions &options, ConvertReport &report);
 
-/* ---- The render pack ----
+/* ---- The render packs ----
  *
- * render.zpk holds the twins, built from the common pack alone (every file that gets a twin is in
- * group 0). Its entries:
+ * The twins are built per pack of the game, so that a disc converted alone needs only its own:
  *
- *   <32 hexadecimal digits>   a twin, named by its content key in lowercase (XXH3-128 of the
- *                             file's bytes as the pack stores them):
+ *   render.zpk    from the common pack (main.zpk)
+ *   render1.zpk   from the pack of disc 1 (disc1.zpk): the twins of its event packs
+ *   render2.zpk   from the pack of disc 2 (disc2.zpk)
+ *
+ * Episode II needs no such packs: no file of its discs' own groups gets a twin. The game mounts a
+ * disc's render pack with the disc's pack (see the report of the converter, render packs). The entries
+ * of every render pack:
+ *
+ *   <32 hexadecimal digits>   a twin, named by its content key in lowercase:
  *                             - the font files mnu\us\font0.bin and font1.bin: a font twin
- *                               (x3_font_twin.h)
+ *                               (x3_font_twin.h), by the XXH3-128 of the file's bytes
  *                             - every picture sheet (.xtx): a texture set twin with the default
  *                               windows (engine/zgc_texture_twin.h)
- *                             - every set of a texture set (txy, the reader of Episode II,
- *                               x2_txy.h): a texture set twin with a window per texture, under the
- *                               key of the set (x2::txy_set_key over the bytes of the texture set).
- *                               The texture sets are the loose .txy files, the txy sections of the
- *                               Xc containers (.chr, .wpn, .map, .bin, the field maps unpacked
- *                               first) and those of the containers inside mdl\pac\items.chp
+ *                             - every set of a texture set (txy, engine/zgc_txy.h): a texture
+ *                               set twin with a window per texture, under the
+ *                               key of the set (zgc::txy_set_key over the bytes of the texture set).
+ *                               A mipmapped texture takes the levels that the models drawn with the
+ *                               set ask of it (the models of the same container, or the loose model
+ *                               file of the same name), else those of its records
+ *                             - every model (x3_model_twin.h), under the key of the model's bytes
+ *                               (zgc::pxy_content_key)
+ *                             - every effect file (x3_effect_twin.h), by the key of its bytes
+ *                             The places: the loose .txy and .pxy files, the sections txy and pxy
+ *                             of the Xc containers (.chr, .wpn, .map, .bin, the field maps unpacked
+ *                             first) and of the containers inside mdl\pac\items.chp, the models
+ *                             and texture sets inside the effect files (.esd, .esp) and the unpacked
+ *                             event packs (.xep) at multiples of 16 bytes, and the effect files
+ *                             .esd, .esp and the sections esp of the motion containers (.sme)
  *   twin:<game path>          the 16 bytes of the content key of the twin of that file. A set of
  *                             a texture file is <game path>#<set>, a set of the txy section of a
- *                             container <game path>|txy#<set>
+ *                             container <game path>|txy#<set>, the model of a container
+ *                             <game path>|pxy, a second model <path>#1, the effect section of a
+ *                             motion container <game path>|esp
+ *   twin:effect:<16 digits>   the key of an effect file's twin by the run time's lookup key
  *   .manifest                 what the pack was built from
  */
 
@@ -134,7 +153,17 @@ struct RenderPackReport {
     uint64_t texture_sets_read = 0;                               /* sets read, the same set in several files each time */
     uint64_t texture_sets = 0, texture_images = 0;                /* sets with a twin, their windows */
     uint64_t texture_mipmapped = 0, texture_levels = 0;           /* windows with smaller levels, the levels */
-    uint64_t failed = 0;                                          /* files or sets without a twin */
+    uint64_t mipmap_conflicts = 0; /* materials asking other levels of a window than one before them */
+    uint64_t model_files = 0, model_containers = 0;               /* loose .pxy files, pxy sections */
+    uint64_t event_packs = 0, scanned_models = 0, scanned_texture_files = 0; /* found at multiples of 16 */
+    uint64_t models_read = 0, model_twins = 0, model_bytes = 0;  /* models, unique twins, their bytes */
+    uint64_t model_failed = 0, model_unknown_format = 0;          /* models without a twin, of them by format */
+    PxyForms forms;                                                /* the forms of the models read */
+    uint64_t effect_files = 0, effect_sections = 0, effect_empty = 0; /* loose files, .sme sections, empty */
+    uint64_t effect_twins = 0, effect_pictures = 0, effect_bytes = 0;
+    uint64_t effect_images = 0, effect_palettes = 0, effect_images_from_scripts = 0, effect_images_from_names = 0;
+    uint64_t effect_images_guessed = 0, effect_pairs_refused = 0, effect_unreachable = 0, effect_images_failed = 0;
+    uint64_t failed = 0;                                          /* files, sets or models without a twin */
     uint64_t paths_written = 0;
     uint64_t sources_missing = 0;
     std::vector<std::string> notes; /* files that got no twin, with the reason */
@@ -144,8 +173,28 @@ struct RenderPackReport {
 
 /* The identity of the render pack built from a common pack of this identity by this converter. */
 void render_pack_identity(const uint8_t main_identity[16], uint8_t out[16]);
+/* The same for the render pack of a disc pack (group 1 or 2). */
+void disc_render_pack_identity(int group, const uint8_t disc_identity[16], uint8_t out[16]);
+/* "render1.zpk" or "render2.zpk". */
+const char *disc_render_pack_name(int group);
 /* Writes render.zpk into the output folder from the common pack. */
 int build_render_pack(const std::string &main_pack_path, const ConvertOptions &options, RenderPackReport &report);
+/* Writes the render pack of a disc pack (disc1.zpk or disc2.zpk, told by its mark) into the output
+ * folder. */
+int build_disc_render_pack(const std::string &disc_pack_path, const ConvertOptions &options, RenderPackReport &report);
+/* True when render.zpk is current for the common pack in the folder and the render pack of every disc
+ * pack there is current for it. stale, when given, receives the groups whose render pack is not
+ * (0 for the common pack). */
+bool render_packs_current(const std::string &folder, std::vector<int> *stale);
+
+/* Whether the twins depend on the bytes of a game path: a file the render pack's builder reads. */
+bool feeds_twins(const std::string &path);
+/* The twins of the files that mods changed (zgame.h, ZGameTwinJob): files is the game's files with
+ * the mods, main_pack_path the common pack, changed the game paths the mods changed. Writes the twins
+ * of the changed files and of the files whose twins depend on them (the models and texture files of
+ * one name, every effect file when one changed) with their path entries into writer. */
+int build_mod_twins(ZfsSystem *files, const std::string &main_pack_path, const std::vector<std::string> &changed,
+                    ZpkWriter *writer, const ConvertOptions &options, RenderPackReport &report);
 
 } // namespace x3
 

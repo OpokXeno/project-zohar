@@ -1,11 +1,14 @@
 #ifndef INCLUDE_MAIN_ESENGAUGE_H
 #define INCLUDE_MAIN_ESENGAUGE_H
 
-typedef int s32;
+#include "shared.h"
 
+struct XenoActor;
+
+/* A name and cost of the E.S. command queue: the text of the command and its EN cost. */
 typedef struct SetupPair {
-    int high;
-    int low;
+    const char *name;
+    int cost;
 } SetupPair;
 
 typedef struct EsGaugeRequest {
@@ -14,7 +17,7 @@ typedef struct EsGaugeRequest {
     int mode;
     int queuePosition;
     int esCommandCount;
-    SetupPair pairs[22];
+    SetupPair pairs[22]; /* the queued commands, then the command under the cursor at 20 */
 } EsGaugeRequest;
 
 /* Copies an E.S. battle setup request (current and maximum EN, mode, queue position, command count, 22 name and cost
@@ -28,13 +31,12 @@ void x3_esHudSetUnitPanelLayer(s32 flagGroup, s32 enable);
 
 /* Sets or clears HUD layer flag 0x0020 (the scene groups) of the E.S. battle HUD. */
 void x3_esHudSetSceneGroupsLayer(s32 enable);
+void x3_esHudSetCaptionBoxLayer(s32 enable);
 
 void x3_slotMarkUsed(s32 usedSlotId);
 
 /* Clears the used flag of the twelve slots. */
 void x3_slotUsedFlagsClearAll(void);
-
-typedef int s32;
 
 void x3_hudResetSceneGroupsAndDamageNumbers(void);
 
@@ -43,8 +45,20 @@ void x3_valueTableStorePrefix(s32 *slotLevels);
 
 void x3_pendingValueCommit(s32 pendingCounterValue);
 
-void x3_damageNumberSubmitPlain(s32 id, s32 submitValue, s32 submitFlags);
+void x3_damageNumberSubmitPlain(struct XenoActor *actor, s32 amount, s32 markMask);
+void x3_damageNumberSubmitTeal(struct XenoActor *actor, s32 amount, s32 markMask);
 
-void x3_hitReadoutSetPair(void);
+void x3_hitReadoutShowTotal(void);
+void x3_hitReadoutSetPair(s32 number, s32 secondNumber);
+void x3_hitReadoutSetTotal(s32 total, s32 count, s32 colourKind);
+void x3_hitReadoutHide(void);
+void x3_slotEntryClear(s32 slot, s32 kind);
+void x3_recordListFlush(s32 *records, s32 count);
+void x3_ownerModeRequest(struct XenoActor *actor, s32 channelMask);
+struct XenoActor;
+void x3_esReticlePoint(struct XenoActor *actor, s32 colourSet);
+
+void x3_esEnGaugeResetStrings(void);
+void x3_esEnGaugeUpdateSpans(void);
 
 #endif /* INCLUDE_MAIN_ESENGAUGE_H */

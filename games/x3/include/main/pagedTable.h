@@ -14,6 +14,12 @@
 #define PAGED_TABLE_KEY_HIDDEN 0x400       /* neither frame nor text is drawn */
 #define PAGED_TABLE_KEY_DIMMED 0x800       /* drawn in the disabled colours */
 #define PAGED_TABLE_KEY_FIXED_FRAME 0x8000 /* the frame ignores the fade level */
+/* The entry slots are pointer sized. A slot holds either a pointer (text entries) or a small number (an item id, a
+   roster index). These two carry a number through a slot without a cast the 64-bit build rejects. */
+#ifndef PAGED_TABLE_VALUE
+#define PAGED_TABLE_VALUE(number) ((void *)(intptr_t)(number))
+#define PAGED_TABLE_INT(entry) ((s32)(intptr_t)(entry))
+#endif
 typedef struct PagedTableKey {
     u16 flags;
 } PagedTableKey;

@@ -6,6 +6,7 @@
  * with the compiler). */
 
 #include "shared.h"
+#include <stddef.h>
 #include "main/TiDynamicsColl.h"
 
 typedef struct OffsetTable OffsetTable;
@@ -100,11 +101,18 @@ struct TiHrcData {
     int capsuleOffset;
     int linkCellOffset; /* +0x58: offset of the link table from the data */
     int flags;          /* +0x5C: bit 0x8 leaves one locator */
-    unsigned char unmodeled_60[0x10];
+    int curveCount;  /* +0x60: copy-height curves of the hierarchy (0 when none) */
+    int curveOffset; /* +0x64: offset of the curve block from the data */
+    unsigned char unmodeled_68[8];
     TiHrcLocator locators[2]; /* +0x70 */
     unsigned char unmodeled_f0[0x20];
     TiHrcJoint joints[1]; /* +0x110 */
 };
+
+_Static_assert(sizeof(TiHrcJoint) == 0x60, "joint record of the hierarchy file");
+_Static_assert(sizeof(TiHrcLocator) == 0x40, "locator record of the hierarchy file");
+_Static_assert(offsetof(TiHrcData, locators) == 0x70, "locators of the hierarchy file");
+_Static_assert(offsetof(TiHrcData, joints) == 0x110, "joints of the hierarchy file");
 
 /* One dynamics node: 0xD0 bytes followed by its collision entries (sphereCount spheres, then matrixCount matrix
  * records, then capsuleCount capsules). The solver reads the first doubleword (parent and solverFlags) whole. */
@@ -174,6 +182,16 @@ struct TiMRState {
     unsigned char unmodeled_4C[0x4];
 };
 
+/* One copy-height curve of the package (16 bytes): the value it held before the matrix arrays were swapped (written by
+ * TiMtnBlend), the sampled value and the duration (end time minus start) of the curve. The duration of the first curve is
+ * added to the global matrix heights by tiMotionApplyCopyHeight. */
+typedef struct TiPackageCurve {
+    float swappedValue; /* +0x00: receives sampledValue when TiMtnBlend swaps a matrix array with blendMat */
+    float sampledValue; /* +0x04 */
+    float unmodeled_08;
+    float duration; /* +0x0C */
+} TiPackageCurve;
+
 /*
  * The package (0x140 bytes: the initializer memsets 0x140). The solver pass count, the target node of the aim at +0x04,
  * the two state blocks, the scale vector, the entry and table pointers of each state, the hierarchy pointer and
@@ -201,24 +219,20 @@ struct TiMRPackage {
                                         (tiMRPackageSetXstHeader) */
     void *xstRecord; /* +0xE0: the record of xstData that tiMRPackageSelectXstElement selected for the playback
                         position, 0 when none */
-    unsigned char unmodeled_e4[4];
-    int unmodeled_e8;   /* +0xE8 */
+    void *eventSetRecord; /* +0xE4: the set record (EMAP) of the event that places the actor, written by
+                             xenoActorEventUpdateSlots; xenoActorLight tests it */
+    int xstFrameOffset;   /* +0xE8 */
     Matrix4 *localMat;  /* +0xEC: pLocalMat, one matrix per node (stored by tiMRPackageSetLocalMat) */
     Matrix4 *globalMat; /* +0xF0: pGlobalMat, the placed matrices (stored by tiMRPackageSetGlobalMat) */
     Matrix4 *blendMat;  /* +0xF4: the blend matrices (stored by tiMRPackageSetBlendMat) */
     void *partsMatrix;  /* +0xF8: stored by tiMRPackageSetPartsMat */
     struct TiSolverState
         *dynMat; /* +0xFC: pDynMat, one solver body per dynamics node (stored by tiMRPackageBindDynamics) */
-    unsigned char unmodeled_100[0x10];
-    float copyDst110; /* +0x110: receives copySrc114 when TiMtnBlend swaps a matrix array with blendMat */
-    float copySrc114; /* +0x114 */
-    unsigned char unmodeled_118[4];
-    float copyCurveADuration; /* +0x11C: the duration (end time minus start) of the first copy-height curve, added to
-                                 the global matrix heights by tiMotionApplyCopyHeight */
-    float copyDst120;         /* +0x120: receives copySrc124 likewise */
-    float copySrc124;         /* +0x124 */
-    unsigned char unmodeled_128[8];
-    float timeScale;                   /* +0x130: stored as 1.0f by tiDynamicsNodeSolveNext (name provisional) */
+    Matrix4 *placeMat; /* +0x100: the matrix the package is evaluated against (the actor stores its localMatrix here
+                          before tiMRPackageAdvanceFrame, the aim solver reads it) */
+    unsigned char unmodeled_104[0xC];
+    TiPackageCurve copyCurves[2]; /* +0x110 and +0x120: the two copy-height curves, sampled by tiMotionSolveLocalMatrices */
+    float timeScale;                   /* stored as 1.0f by tiDynamicsNodeSolveNext (name provisional) */
     struct XrgPartsState *partsStates; /* +0x134: one parts state per record of pamData (TiPartsAnim.c) */
     unsigned char unmodeled_138[0x8];
 };
@@ -293,7 +307,7 @@ struct TiOffsetEntry {
         TiXacTables1 first;
         TiXacTables2 second;
     } tables; /* +0x10 */
-    unsigned char unmodeled_48[4];
+    int curveOffset;    /* +0x48: offset of the copy-height curve streams from the entry (second format) */
     int keyTableOffset; /* +0x4C: offset of the joint key table (count, then key records) from the entry */
 };
 

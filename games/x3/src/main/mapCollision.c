@@ -1,6 +1,7 @@
 #include "common.h"
 
 #include "shared.h"
+#include "engine/zgs_console_float.h"
 #include "main/undulate.h"
 
 /* Intersects segment probeStart-probeEnd with segment edgeStart-edgeEnd in the XZ plane; writes the 3D hit (Y from
@@ -23,7 +24,7 @@ int x3_mapCollisionSegmentIntersectXZ(Vector4 *probeStart, Vector4 *probeEnd, Ve
     if (denom == 0.0f) {
         return 0;
     }
-    fractionB = (dirA.x * (edgeStart->z - probeStart->z) - dirA.z * (edgeStart->x - probeStart->x)) / denom;
+    fractionB = zgs_console_div(dirA.x * (edgeStart->z - probeStart->z) - dirA.z * (edgeStart->x - probeStart->x), denom);
     if (!(0.0f <= fractionB) || !(fractionB <= 1.0f)) {
         return 0;
     }
@@ -37,9 +38,9 @@ int x3_mapCollisionSegmentIntersectXZ(Vector4 *probeStart, Vector4 *probeEnd, Ve
         absZ = 0.0 - absZ;
     }
     if (absX > absZ) {
-        fractionA = (edgeStart->x + dirB.x * fractionB - probeStart->x) / dirA.x;
+        fractionA = zgs_console_div(edgeStart->x + dirB.x * fractionB - probeStart->x, dirA.x);
     } else {
-        fractionA = (edgeStart->z + dirB.z * fractionB - probeStart->z) / dirA.z;
+        fractionA = zgs_console_div(edgeStart->z + dirB.z * fractionB - probeStart->z, dirA.z);
     }
     if (0.0f <= fractionA && fractionA <= 1.0f) {
         hit->x = probeStart->x + dirA.x * fractionA;
@@ -50,17 +51,11 @@ int x3_mapCollisionSegmentIntersectXZ(Vector4 *probeStart, Vector4 *probeEnd, Ve
     return 0;
 }
 
-/* The collision object at the probe: its group pointer sits at +0x1C (the block of MapCollisionObject). */
-typedef struct MapCollisionProbe {
-    unsigned char unmodeled_00[0x1C];
-    MapFixupEntry *collisionGroup;
-} MapCollisionProbe;
-
-/* Walks the triangles of probe->collisionGroup and tests every open edge (neighbour -1) against the probe segment
+/* Walks the triangles of probe->block and tests every open edge (neighbour -1) against the probe segment
  * probeStart-probeEnd; writes up to maxHits hits to hitPoints and returns their count. */
-u32 x3_mapCollisionGroupOpenEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, MapCollisionProbe *probe, Vector4 *hitPoints,
+u32 x3_mapCollisionGroupOpenEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, MapCollisionObject *probe, Vector4 *hitPoints,
                                   u32 maxHits) {
-    MapFixupEntry *collisionGroup = probe->collisionGroup;
+    MapRecordGroup *collisionGroup = probe->block;
     MapRecord *triangles = collisionGroup->records;
     u16 triangleCount = collisionGroup->recordCount;
     Vector4 *vertices = collisionGroup->vertices;
@@ -99,12 +94,12 @@ u32 x3_mapCollisionGroupOpenEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, Map
     return hits;
 }
 
-/* Tests all three edges of every triangle of probe->collisionGroup against the probe segment (not only the open edges,
+/* Tests all three edges of every triangle of probe->block against the probe segment (not only the open edges,
  * unlike mapCollisionGroupOpenEdgeHits), as a pointer walk with a do-while; writes up to maxHits hits to hitPoints and
  * returns their count. mapProbeSegmentHits in mapProbe.c calls this one. */
-u32 x3_mapCollisionGroupAllEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, MapCollisionProbe *probe, Vector4 *hitPoints,
+u32 x3_mapCollisionGroupAllEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, MapCollisionObject *probe, Vector4 *hitPoints,
                                  u32 maxHits) {
-    MapFixupEntry *collisionGroup;
+    MapRecordGroup *collisionGroup;
     MapRecord *triangles;
     MapRecord *triangle;
     u16 triangleCount;
@@ -113,7 +108,7 @@ u32 x3_mapCollisionGroupAllEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, MapC
     u32 k;
 
     hits = 0;
-    collisionGroup = probe->collisionGroup;
+    collisionGroup = probe->block;
     triangles = collisionGroup->records;
     triangleCount = collisionGroup->recordCount;
     vertices = collisionGroup->vertices;
@@ -150,9 +145,9 @@ u32 x3_mapCollisionGroupAllEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, MapC
     return hits;
 }
 
-/* Copies the three vertices of the first triangle of probe->collisionGroup into cornerPoints[0..2]. */
-void x3_mapCollisionTriangleCorners(MapCollisionProbe *probe, Vector4 *cornerPoints) {
-    MapFixupEntry *collisionGroup = probe->collisionGroup;
+/* Copies the three vertices of the first triangle of probe->block into cornerPoints[0..2]. */
+void x3_mapCollisionTriangleCorners(MapCollisionObject *probe, Vector4 *cornerPoints) {
+    MapRecordGroup *collisionGroup = probe->block;
     MapRecord *triangle = collisionGroup->records;
 
     cornerPoints[0] = collisionGroup->vertices[triangle->vertexIndex[0]];

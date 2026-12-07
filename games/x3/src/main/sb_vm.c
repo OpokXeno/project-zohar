@@ -1,7 +1,12 @@
 #include "common.h"
+#include "x3_original_defect.h"
 #include "shared.h"
 #include "main/sb_vm.h"
 #include "main/battle_shared.h"
+#include "main/control_entry.h"
+#include "main/sb_natives.h"
+#include "x3_sb_ref.h"
+#include "x3_script_hooks.h"
 
 /* One entry of an image's name table: the name (offset from the header) and its value. */
 typedef struct SbNameEntry {
@@ -29,6 +34,14 @@ typedef struct SbNameEntry {
 /* Slot keys that sbOpBinary requests for a zero divisor and sbSlotJumpUnhandledKey skips. */
 #define SB_SLOT_KEY_ZERO_DIVIDE 1
 #define SB_SLOT_KEY_SKIP_OPERATION 2
+
+/* Where the machine cannot go on, the original spins forever with the game stopped. The port stops the same way but
+ * keeps giving the rest of the program its frame (x3_xglSleep), so that the window still answers. */
+static void sbStopForGood(void) {
+    for (;;) {
+        x3_xglSleep();
+    }
+}
 
 void x3_sbFatal(SbThread *thread);
 int x3_sbThreadEnqueue(struct SbImageHeader *key, int entryPc, SbMessage *message, SbThread *sender);
@@ -73,7 +86,7 @@ extern void x3_xglCullingSuspend(void);
 extern void x3_xglCullingResume(void);
 extern void x3_soundSlotStop(int slot);
 extern void x3_soundSlotSetPause(int slot, int pause);
-extern void x3_soundSlotSetVolume(int slot, int volume, int unk);
+extern int x3_soundSlotSetVolume(int slot, int volume, int unk);
 extern void x3_soundSlotSetDriverParam(int slot, int param);
 extern void x3_soundDriverSetEnable(int enable, int unk);
 extern void x3_battleMapStateReset(void);
@@ -83,12 +96,12 @@ extern void x3_roboBattleStartup(void);
 extern void x3_roboBattleMainLoop(void);
 extern void x3_battleShutdown(void);
 extern void x3_battleSceneInit(void);
-extern void x3_formationPickEntry(void);
+extern int x3_formationPickEntry(void);
 extern void x3_sceneStartSubsystem(void);
 extern void x3_battleSceneTeardown(void);
 extern void x3_battleCountersAddBattle(int mode);
 extern void x3_battleSpoilsSpinWait(void);
-extern void x3_battleResultRunOnce(int mode);
+extern int x3_battleResultRunOnce(int mode);
 extern int x3_gSoftResetPressed;
 extern int gRoboSceneHookTable[];
 
@@ -155,7 +168,7 @@ extern SbThread x3_gSbThreadTable[32];
 void x3_sbNativeTablesReset(void);
 extern SbThread *x3_sbThreadRing[32];
 static s32 sbVmStateWord;
-extern unsigned char x3_sbThreadTagBytes[];
+extern unsigned char x3_sbThreadTagBytes[SB_THREAD_COUNT * SB_STACK_WORDS + 1];
 
 /* Clears the VM tables: the state word, every thread record, the ring, the operand stacks, tags, slots and queues. */
 void x3_sbClearVmTables(void) {
@@ -167,7 +180,7 @@ void x3_sbClearVmTables(void) {
     }
     memset(x3_sbThreadRing, 0, sizeof(x3_sbThreadRing));
     memset(x3_sbStacks, 0, sizeof(x3_sbStacks));
-    memset(x3_sbThreadTagBytes, 0, 0x1000);
+    memset(x3_sbThreadTagBytes, 0, sizeof(x3_sbThreadTagBytes));
     memset(x3_sbThreadSlotTables, 0, sizeof(x3_sbThreadSlotTables));
     memset(x3_sbChains, 0, sizeof(x3_sbChains));
     x3_sbNativeTablesReset();
@@ -234,11 +247,11 @@ int *x3_sbNameTable(struct SbImageHeader *image) {
 }
 
 /* Address of the image's import section (its offset sits in the header's +0x18 word), or 0 when there is none. Not the
-   attached library image, which is the pointer at +0x20. */
+   attached library image, whose reference number is the word at +0x20. */
 void *x3_sbImportSectionGet(struct SbImageHeader *image) {
     int libraryOffset;
 
-    libraryOffset = *(int *)image->importSection;
+    libraryOffset = image->importSection;
     if (libraryOffset == 0) {
         return 0;
     }
@@ -263,8 +276,11 @@ int *x3_sbImageKeyedEntryFind(struct SbImageHeader *image, int key) {
     return 0;
 }
 
-void x3_sbThreadRingRebuild();
-void x3_sbRunThread();
+void x3_sbThreadRingRebuild(void);
+int x3_sbRunThread(SbThread *thread);
+int x3_sbSlotJump(SbThread *thread);
+int x3_sbRunOpcode(SbThread *thread);
+int x3_sbCodeReadUnsigned(SbThread *thread, int codePosition, int readWidth);
 
 /* Rebuilds the thread ring, then runs every ring thread that has an image and is not suspended. */
 void x3_sbRunThreads(void) {
@@ -272,10 +288,16 @@ void x3_sbRunThreads(void) {
     SbThread *thread;
 
     x3_sbThreadRingRebuild();
-    for (threadIndex = 0; threadIndex < SB_THREAD_COUNT; threadIndex++) {
+    /* Debugger hook: where the pass starts (0, or the ring place a stop inside the last pass left); -1 while the
+     * machine is held, which runs no thread. */
+    for (threadIndex = x3_script_hook_pass(); threadIndex >= 0 && threadIndex < SB_THREAD_COUNT; threadIndex++) {
         thread = x3_sbThreadRing[threadIndex];
         if ((thread != 0) && (thread->image != 0) && !(thread->status & SB_THREAD_SUSPENDED)) {
-            x3_sbRunThread(thread);
+            /* The debugger stopped the thread before an instruction: the pass ends here and goes on from this
+             * thread when the machine is resumed. */
+            if (x3_sbRunThread(thread) != 0) {
+                break;
+            }
         }
     }
 }
@@ -295,8 +317,8 @@ void x3_sbThreadRingRebuild(void) {
 }
 
 /* Runs one thread: fatal past its code limit, takes its pending slot jump, and runs opcodes until one returns nonzero.
- */
-void x3_sbRunThread(SbThread *thread) {
+ * Returns 1 when the debugger stopped it before an instruction. */
+int x3_sbRunThread(SbThread *thread) {
     s32 codeLimit;
 
     codeLimit = x3_sbImageCodeTableGet(thread->image)[2];
@@ -305,14 +327,20 @@ void x3_sbRunThread(SbThread *thread) {
             x3_sbFatal(thread);
         }
         x3_sbSlotJump(thread);
+        /* Debugger hook: before the instruction at pc; nonzero holds the machine with it not yet run. */
+        if (x3_script_hook_step(thread) != 0) {
+            return 1;
+        }
     } while (x3_sbRunOpcode(thread) == 0);
+    return 0;
 }
 
-/* sbStartImage: starts the image at its code entry; an image that is not an SB image spins forever. */
+/* sbStartImage: starts the image at its code entry; an image that is not an SB image stops the machine for good. */
 void x3_sbStartImage(struct SbImageHeader *image) {
     if (!x3_sbIsSbImage(image)) {
-        for (;;) {
-        }
+        /* A3: sbStartImage stops for good where the original spins in an empty loop (the image is not an
+         * SB image (a place without its script, or a damaged one)). */
+        sbStopForGood();
     }
     x3_sbThreadStart(image, x3_sbImageCodeTableGet(image)[1]);
     do {
@@ -374,6 +402,8 @@ int x3_sbThreadSlotRemove(SbThread *thread, int key) {
 
 /* Requests a slot jump: stores key and the current pc as the jump position. */
 void x3_sbSlotJumpRequest(SbThread *thread, int key) {
+    /* Debugger hook: the jump requests show in the debugger (key 1: a division by zero, key 2: too few arguments). */
+    x3_script_hook_jump_request(thread, key);
     thread->jumpKey = key;
     thread->jumpPosition = thread->pc;
 }
@@ -430,12 +460,15 @@ void x3_sbSlotJumpUnhandledKey(SbThread *thread) {
     }
 }
 
-/* Exit of every fatal VM error (stack overflow, bad opcode, unknown slot key, ...): reports the thread, then loops
- * forever. */
+/* Exit of every fatal VM error (stack overflow, bad opcode, unknown slot key, ...): reports the thread, then stops the
+ * machine for good. */
 void x3_sbFatal(SbThread *thread) {
     x3_sbFatalReport(thread, thread->pc);
-    for (;;) {
-    }
+    /* Debugger hook: the debugger shows the thread that stopped the machine. */
+    x3_script_hook_fatal(thread);
+    /* A3: sbFatal stops for good where the original spins in an empty loop (a script broke a rule of the
+     * machine). */
+    sbStopForGood();
 }
 
 extern SbNativeMethod x3_sbNativeMethodTable[];
@@ -489,10 +522,11 @@ int x3_sbLibraryLink(struct SbImageHeader *image, struct SbImageHeader *library)
         return 0;
     }
     if (!x3_sbIsSblImage(library)) {
-        for (;;) {
-        }
+        /* A3: sbLibraryLink stops for good where the original spins in an empty loop (the library image
+         * is not an SBL image (a place without its language file)). */
+        sbStopForGood();
     }
-    image->library = library;
+    image->library = x3_sb_ref(library);
     return 1;
 }
 
@@ -531,8 +565,9 @@ int x3_sbImageLinkImports(struct SbImageHeader *image, struct SbImageHeader *lib
     int nativeId;
 
     if (x3_sbIsSbImage(image) == 0) {
-        for (;;) {
-        }
+        /* A3: sbImageLinkImports stops for good where the original spins in an empty loop (the image is
+         * not an SB image (a place without its script, or a damaged one)). */
+        sbStopForGood();
     }
     if (image->flags < 0) {
         return 1;
@@ -545,6 +580,8 @@ int x3_sbImageLinkImports(struct SbImageHeader *image, struct SbImageHeader *lib
         importWord = imports[importIndex];
         nativeId = x3_sbFindNative(names + (importWord >> 16), names + (importWord & 0xFFFF));
         if (nativeId < 0) {
+            /* Detector hook: an import that no native table has. */
+            x3_script_hook_native_missing(names + (importWord >> 16), names + (importWord & 0xFFFF));
             if (x3_sbStateWordGet() & 1) {
                 nativeId = -1;
             } else {
@@ -566,13 +603,28 @@ int x3_sbFindNative(const char *ownerName, const char *methodName) {
     for (owner = 0; owner < sbNativeOwnerCount; owner++) {
         if (strcmp(ownerName, x3_sbNativeOwners[owner].name) == 0) {
             for (method = 0; method < x3_sbNativeOwners[owner].count; method++) {
-                if (strcmp(methodName, gSbNativeMethodLists[owner][0][method].name) == 0) {
+                if (strcmp(methodName, x3_sbNativeOwners[owner].methods[method].name) == 0) {
                     return (owner << 16) + method;
                 }
             }
         }
     }
     return -1;
+}
+
+/* The owner and the method name of a native id; 0 when the id names none (for the debugger). */
+int x3_sbNativeName(int id, const char **owner, const char **method) {
+    int ownerIndex;
+    int methodIndex;
+
+    ownerIndex = id >> 16;
+    methodIndex = id & 0xFFFF;
+    if (id < 0 || ownerIndex >= sbNativeOwnerCount || methodIndex >= x3_sbNativeOwners[ownerIndex].count) {
+        return 0;
+    }
+    *owner = x3_sbNativeOwners[ownerIndex].name;
+    *method = x3_sbNativeOwners[ownerIndex].methods[methodIndex].name;
+    return 1;
 }
 
 /* The VM state word (sbVmStateWord). */
@@ -640,6 +692,8 @@ int x3_sbThreadStart(struct SbImageHeader *image, int entryPc) {
             memset(thread->slots, 0, SB_SLOT_COUNT * sizeof(SbSlot));
             x3_sbQueueReset(thread);
             thread->status = 0;
+            /* Debugger hook: a new thread record. */
+            x3_script_hook_thread_start(thread, threadIndex);
             return 1;
         }
     }
@@ -665,6 +719,8 @@ int x3_sbThreadRelease(struct SbImageHeader *key, int entryPc) {
     if (thread == 0) {
         return 0;
     }
+    /* Debugger hook: the record is about to be freed. */
+    x3_script_hook_thread_end(thread);
     thread->image = 0;
     return 1;
 }
@@ -1024,7 +1080,7 @@ int x3_sbOpSkipInstruction(SbThread *thread, int opcode) {
 }
 
 /* Negates the top operand word (tag 1), then advances pc past the operation. */
-int x3_sbOpNegate(SbThread *thread, unsigned char opcode) {
+int x3_sbOpNegate(SbThread *thread, int opcode) {
     int poppedValue;
 
     poppedValue = x3_sbStackPop(thread);
@@ -1134,7 +1190,7 @@ int x3_sbOpPushSmallConstant(SbThread *thread, int opcode) {
 }
 
 /* Pushes a word operand: a count of one byte, or two for opcode 0x20; then advances pc past the operation. */
-int x3_sbOpPushImmediate(SbThread *thread, unsigned char opcode) {
+int x3_sbOpPushImmediate(SbThread *thread, int opcode) {
     int operandValue;
 
     operandValue = x3_sbCodeReadUnsigned(thread, thread->pc + 1, (opcode == 0x20) ? 2 : 1);
@@ -1144,7 +1200,7 @@ int x3_sbOpPushImmediate(SbThread *thread, unsigned char opcode) {
 }
 
 /* Pushes the entry pc of the name table entry given by the operand (2 bytes for opcode 0x22), tag 4. */
-int x3_sbOpPushNameEntryPc(SbThread *thread, unsigned char opcode) {
+int x3_sbOpPushNameEntryPc(SbThread *thread, int opcode) {
     int nameIndex;
     char *nameBase;
     int *nameTable;
@@ -1161,14 +1217,14 @@ int x3_sbOpPushNameEntryPc(SbThread *thread, unsigned char opcode) {
 }
 
 /* Pushes a null word (tag 0), then advances pc past the operation. */
-int x3_sbOpPushNull(SbThread *thread, unsigned char opcode) {
+int x3_sbOpPushNull(SbThread *thread, int opcode) {
     x3_sbStackPush(thread, 0, 0);
     thread->pc += x3_sbOpLength(opcode, 0);
     return 0;
 }
 
 /* Pushes a string index (operand of 1 byte, or 2 for opcode 0x25) with tag 2; then advances pc. */
-int x3_sbOpPushString(SbThread *thread, unsigned char opcode) {
+int x3_sbOpPushString(SbThread *thread, int opcode) {
     int operandValue;
 
     operandValue = x3_sbCodeReadUnsigned(thread, thread->pc + 1, (opcode == 0x25) ? 2 : 1);
@@ -1178,7 +1234,7 @@ int x3_sbOpPushString(SbThread *thread, unsigned char opcode) {
 }
 
 /* Pushes a plain operand (1 byte, or 2 for opcode 0x27) with tag 3; touches no global; then advances pc. */
-int x3_sbOpPushUntypedOperand(SbThread *thread, unsigned char opcode) {
+int x3_sbOpPushUntypedOperand(SbThread *thread, int opcode) {
     int operandValue;
 
     operandValue = x3_sbCodeReadUnsigned(thread, thread->pc + 1, (opcode == 0x27) ? 2 : 1);
@@ -1193,7 +1249,7 @@ int x3_sbGlobalVariableGet(SbThread *thread, int globalVarId);
  * Pushes a global variable: opcodes 41 to 45 read a 2-byte id, 46 to 50 a 1-byte id; the tag is 1 to 5 by
  * opcode. Then advances pc. Other opcodes are fatal.
  */
-int x3_sbOpPushGlobalVariable(SbThread *thread, unsigned char opcode) {
+int x3_sbOpPushGlobalVariable(SbThread *thread, int opcode) {
     unsigned char opcodeByte;
     int operandSize;
     int tag;
@@ -1321,7 +1377,7 @@ int x3_sbOpPushLocalVariable(SbThread *thread, int opcode) {
 
 /* Pops the index and then the value and stores the value through the global index; then advances pc past the operation.
  */
-int x3_sbOpAssignGlobal(SbThread *thread, unsigned char opcode) {
+int x3_sbOpAssignGlobal(SbThread *thread, int opcode) {
     int globalVarId;
     int storedValue;
 
@@ -1334,7 +1390,7 @@ int x3_sbOpAssignGlobal(SbThread *thread, unsigned char opcode) {
 
 /* Pops the index and then the value and stores the value into the local at index; then advances pc past the operation.
  */
-int x3_sbOpAssignLocal(SbThread *thread, unsigned char opcode) {
+int x3_sbOpAssignLocal(SbThread *thread, int opcode) {
     int localVarId;
     int storedValue;
 
@@ -1347,7 +1403,7 @@ int x3_sbOpAssignLocal(SbThread *thread, unsigned char opcode) {
 
 /* Pops the index and then the value, stores the value through the global index and keeps the stack depth one word
  * higher; then advances pc. */
-int x3_sbOpStoreGlobalKeep(SbThread *thread, unsigned char opcode) {
+int x3_sbOpStoreGlobalKeep(SbThread *thread, int opcode) {
     int globalVarId;
     int storedValue;
 
@@ -1361,7 +1417,7 @@ int x3_sbOpStoreGlobalKeep(SbThread *thread, unsigned char opcode) {
 
 /* Pops the index and then the value, stores the value into the local at index and keeps the stack depth one word
  * higher; then advances pc. */
-int x3_sbOpStoreLocalKeep(SbThread *thread, unsigned char opcode) {
+int x3_sbOpStoreLocalKeep(SbThread *thread, int opcode) {
     int localVarId;
     int storedValue;
 
@@ -1374,7 +1430,7 @@ int x3_sbOpStoreLocalKeep(SbThread *thread, unsigned char opcode) {
 }
 
 /* Unconditional jump: adds the signed 16-bit displacement after the opcode to pc. */
-int x3_sbOpJump(SbThread *thread) {
+int x3_sbOpJump(SbThread *thread, int opcode) {
     int branchOffset;
 
     branchOffset = x3_sbCodeReadUnsigned(thread, thread->pc + 1, 2);
@@ -1387,7 +1443,7 @@ int x3_sbOpJump(SbThread *thread) {
 
 /* Branch on a popped word: a nonzero word falls through past the operation; zero jumps by the signed 16-bit
  * displacement after it. */
-int x3_sbOpBranchIfZero(SbThread *thread, unsigned char opcode) {
+int x3_sbOpBranchIfZero(SbThread *thread, int opcode) {
     int branchOffset;
 
     if (x3_sbStackPop(thread) == 0) {
@@ -1404,7 +1460,7 @@ int x3_sbOpBranchIfZero(SbThread *thread, unsigned char opcode) {
 
 /* Branch on a popped word: a nonzero word jumps by the signed 16-bit displacement after the operation, zero falls
  * through past it. */
-int x3_sbOpBranchIfNotZero(SbThread *thread, unsigned char opcode) {
+int x3_sbOpBranchIfNotZero(SbThread *thread, int opcode) {
     int branchOffset;
 
     if (x3_sbStackPop(thread) != 0) {
@@ -1421,7 +1477,7 @@ int x3_sbOpBranchIfNotZero(SbThread *thread, unsigned char opcode) {
 
 /* Opens a call frame: pushes 0, the frame index and 0 with tag 1, saves the stack depth in the local -1; then advances
  * pc. */
-int x3_sbOpEnterFrame(SbThread *thread, unsigned char opcode) {
+int x3_sbOpEnterFrame(SbThread *thread, int opcode) {
     x3_sbStackPush(thread, 0, 1);
     x3_sbStackPush(thread, thread->frame, 1);
     x3_sbStackPush(thread, 0, 1);
@@ -1439,7 +1495,7 @@ int x3_sbOpCallNamed(SbThread *thread, int opcode) {
     int savedFrame;
     int returnPc;
     int nameEntryIndex;
-    int nameBase;
+    unsigned char *nameBase;
     SbNameEntry *nameEntry;
 
     width = ((opcode & 0xff) == 0x45) ? 2 : 1;
@@ -1448,9 +1504,9 @@ int x3_sbOpCallNamed(SbThread *thread, int opcode) {
     thread->frame = savedFrame;
     x3_sbLocalVariableSet(thread, -3, returnPc + width + 1);
     nameEntryIndex = x3_sbCodeReadUnsigned(thread, thread->pc + 1, width);
-    nameBase = (int)x3_sbNameTable(thread->image);
+    nameBase = (unsigned char *)x3_sbNameTable(thread->image);
     nameBase = nameBase + x3_sbNameTable(thread->image)[0];
-    nameEntry = (SbNameEntry *)(nameEntryIndex * 8 + nameBase);
+    nameEntry = (SbNameEntry *)(nameBase + nameEntryIndex * 8);
     nameEntryIndex = nameEntry->entryPc;
     thread->pc = nameEntryIndex;
     return 0;
@@ -1458,7 +1514,7 @@ int x3_sbOpCallNamed(SbThread *thread, int opcode) {
 
 /* Returns from the current call frame without a value: fatal on an empty stack, otherwise restores the saved frame and
  * pc. */
-int x3_sbOpReturn(SbThread *thread) {
+int x3_sbOpReturn(SbThread *thread, int opcode) {
     if (thread->sp == 0) {
         x3_sbFatal(thread);
     }
@@ -1470,10 +1526,13 @@ int x3_sbOpReturn(SbThread *thread) {
 }
 
 /* Returns from the current call frame with the top word as the result; the result keeps its tag. */
-int x3_sbOpReturnValue(SbThread *thread) {
+int x3_sbOpReturnValue(SbThread *thread, int opcode) {
     int operand;
     int tag;
 
+    /* The tag is read at sp before the pop, one word above the result: the original returns the tag left there by an
+     * earlier push. With a full stack this is the first tag of the next thread's row, and for the last thread the byte
+     * after the array, so the array has one more byte (the original read the first byte of the next table, 0). */
     tag = (signed char)thread->tags[thread->sp];
     operand = x3_sbStackPop(thread);
     if (thread->sp == 0) {
@@ -1493,7 +1552,7 @@ int x3_sbOpReturnValue(SbThread *thread) {
  * the slot jump 2. The function runs with the status word; its result goes to the thread's result word (+0x0C) and
  * the argument words are dropped. A status of 1 returns 1 to the caller.
  */
-int x3_sbOpCallNative(SbThread *thread, unsigned char opcode) {
+int x3_sbOpCallNative(SbThread *thread, int opcode) {
     int operandSize;
     int nativeIndex;
     unsigned char *importSectionBase;
@@ -1509,33 +1568,48 @@ int x3_sbOpCallNative(SbThread *thread, unsigned char opcode) {
     nativeIdTableOffset = *(int *)x3_sbImportSectionGet(thread->image);
     nativeIndex = ((int *)(importSectionBase + nativeIdTableOffset))[nativeIndex];
     stackTop = thread->stack + thread->sp;
-    if (stackTop[-1] < *(int *)x3_sbNativeOwners[nativeIndex >> 16].methods[nativeIndex & 0xFFFF].minimumArguments) {
+    /* B34: a native id that names no method (an import that was not found and kept as -1 when the state
+     * word allows it) would make the original call through a word outside the owner table. The call is skipped: the
+     * arguments are dropped and the result is 0. */
+    if (nativeIndex < 0 || (nativeIndex >> 16) >= sbNativeOwnerCount ||
+        (nativeIndex & 0xFFFF) >= x3_sbNativeOwners[nativeIndex >> 16].count) {
+        X3_ORIGINAL_DEFECT(B34, "a script called a native that was not found");
+        thread->result = 0;
+        thread->sp -= stackTop[-1] + 1;
+        thread->pc += x3_sbOpLength(opcode, 0);
+        return 0;
+    }
+    if (stackTop[-1] < x3_sbNativeOwners[nativeIndex >> 16].methods[nativeIndex & 0xFFFF].minimumArguments) {
         x3_sbSlotJumpRequest(thread, 2);
     }
     nativeStatus = 0;
+    /* Debugger hook: the call record takes the native's name and arguments before the call. */
+    x3_script_hook_native_begin(thread, nativeIndex);
     nativeResult = x3_sbNativeOwners[nativeIndex >> 16].methods[nativeIndex & 0xFFFF].func(thread, &nativeStatus);
+    /* Debugger hook: the call record takes the status and the result. */
+    x3_script_hook_native_end(thread, nativeStatus, nativeResult);
     if (nativeStatus == 1) {
         return 1;
     }
     droppedWordCount = stackTop[-1] + 1;
-    *(int *)thread->result = nativeResult;
+    thread->result = nativeResult;
     thread->sp -= droppedWordCount;
     thread->pc += x3_sbOpLength(opcode, 0);
     return 0;
 }
 
 /* Pushes the result word of the last native call (thread +0x0C, stored by sbOpCallNative), tag 1. */
-s32 x3_sbOpPushNativeResult(SbThread *thread, s32 opcode) {
+int x3_sbOpPushNativeResult(SbThread *thread, int opcode) {
     u8 opcodeByte;
 
     opcodeByte = opcode & 0xFF;
-    x3_sbStackPush(thread, *(s32 *)thread->result, 1);
+    x3_sbStackPush(thread, thread->result, 1);
     thread->pc = thread->pc + x3_sbOpLength(opcodeByte, 0);
     return 0;
 }
 
 /* Pops an entry pc and starts a thread for this image at it; returns 2 (stop) when no thread record is free. */
-int x3_sbOpSpawn(SbThread *thread, unsigned char opcode) {
+int x3_sbOpSpawn(SbThread *thread, int opcode) {
     int entryPc;
 
     entryPc = x3_sbStackPop(thread);
@@ -1545,7 +1619,7 @@ int x3_sbOpSpawn(SbThread *thread, unsigned char opcode) {
 
 /* Pops an entry pc and releases the thread of this image at it; advances pc. Returns 2 (stop) when the thread killed
    itself or no such thread exists, else 0. */
-int x3_sbOpKillThread(SbThread *thread, unsigned char opcode) {
+int x3_sbOpKillThread(SbThread *thread, int opcode) {
     int key;
     int matched;
 
@@ -1596,7 +1670,7 @@ int x3_sbOpPushGlobalFromStack(SbThread *thread, int opcode) {
 
 /* Loads the local at the popped index and pushes it; the operation is one of the five load opcodes 84 to 88, anything
  * else is fatal. */
-int x3_sbOpPushLocalFromStack(SbThread *thread, unsigned char opcode) {
+int x3_sbOpPushLocalFromStack(SbThread *thread, int opcode) {
     int localVarId;
     int loadedValue;
 
@@ -1624,7 +1698,7 @@ int x3_sbOpYield(SbThread *thread, int opcode) {
 
 /* Waits a number of frames: the first run takes the count from the stack, each later run counts it down, and the
  * operation completes at zero. */
-int x3_sbOpWaitFrames(SbThread *thread, unsigned char opcode) {
+int x3_sbOpWaitFrames(SbThread *thread, int opcode) {
     int waitResult;
 
     if (thread->status == 0) {
@@ -1689,7 +1763,7 @@ int x3_sbOpReceive(SbThread *thread, int opcode) {
 }
 
 /* Adds one to the global at the popped index; then advances pc past the operation. */
-int x3_sbOpIncGlobal(SbThread *thread, unsigned char opcode) {
+int x3_sbOpIncGlobal(SbThread *thread, int opcode) {
     int globalVarId;
 
     globalVarId = x3_sbStackPop(thread);
@@ -1699,7 +1773,7 @@ int x3_sbOpIncGlobal(SbThread *thread, unsigned char opcode) {
 }
 
 /* Adds one to the local at the popped index; then advances pc past the operation. */
-int x3_sbOpIncLocal(SbThread *thread, unsigned char opcode) {
+int x3_sbOpIncLocal(SbThread *thread, int opcode) {
     int localVarId;
 
     localVarId = x3_sbStackPop(thread);
@@ -1709,7 +1783,7 @@ int x3_sbOpIncLocal(SbThread *thread, unsigned char opcode) {
 }
 
 /* Subtracts one from the global at the popped index; then advances pc past the operation. */
-int x3_sbOpDecGlobal(SbThread *thread, unsigned char opcode) {
+int x3_sbOpDecGlobal(SbThread *thread, int opcode) {
     int globalVarId;
 
     globalVarId = x3_sbStackPop(thread);
@@ -1719,7 +1793,7 @@ int x3_sbOpDecGlobal(SbThread *thread, unsigned char opcode) {
 }
 
 /* Subtracts one from the local at the popped index; then advances pc past the operation. */
-int x3_sbOpDecLocal(SbThread *thread, unsigned char opcode) {
+int x3_sbOpDecLocal(SbThread *thread, int opcode) {
     int localVarId;
 
     localVarId = x3_sbStackPop(thread);
@@ -1731,7 +1805,7 @@ int x3_sbOpDecLocal(SbThread *thread, unsigned char opcode) {
 /* Switch opcode: pops a key and looks it up by binary search in the sorted (key, target)
  * word pairs after the opcode (pair count byte at +1, default target at +2, pair i at
  * +6 + 8 * i); the pc moves by the matching or the default target. */
-int x3_sbOpSwitch(SbThread *thread) {
+int x3_sbOpSwitch(SbThread *thread, int opcode) {
     int key;
     int bisectLow;
     int bisectHigh;
@@ -1868,7 +1942,7 @@ int (*x3_sbOpHandlers[100])(SbThread *, int) = {x3_sbOpSkipInstruction,
 SbThread *x3_sbThreadRing[32];
 SbThread x3_gSbThreadTable[32];
 int x3_sbStacks[32][128];
-unsigned char x3_sbThreadTagBytes[4096];
+unsigned char x3_sbThreadTagBytes[SB_THREAD_COUNT * SB_STACK_WORDS + 1];
 SbSlot x3_sbThreadSlotTables[32][8];
 SbQueue x3_sbChains[32];
 SbNativeOwner x3_sbNativeOwners[128];

@@ -1,31 +1,12 @@
 #include "common.h"
 
-typedef int s32;
+#include "main/buttonPicture.h"
+#include "main/textStep.h"
+#include "vu0_macro.h"
+#include "x3_ui2d.h"
 
-typedef float f32;
-
-typedef signed char s8;
-
-/* Number of entries in the button picture table gButtonPictureTable. */
-#define BUTTON_PICTURE_COUNT 20
-
-typedef struct {
-    unsigned char placementBytes[8];
-} PicturePlacementBytes;
-
-/* One button picture entry (a button name in the text replaced by a picture), 0x20 bytes, in the table at
- * gButtonPictureTable (BUTTON_PICTURE_COUNT entries). */
-struct ButtonPicture {
-    s32 key;         /* +0x00: the text step the picture belongs to, 0 when the entry is free */
-    s8 buttonNumber; /* +0x04: the button number (picture index 0 to 7) */
-    unsigned char unk_05[0x3];
-    s32 textPosition; /* +0x08: position of the tag in the text (a pointer value, not a frame count) */
-    unsigned char unk_0C[0x4];
-    PicturePlacementBytes placementOffset; /* +0x10: x and y as a fraction of the window width and height */
-    unsigned char unk_18[0x8];
-};
-
-/* A rotation as two float angles: angleX at +0x00, angleY at +0x04. */
+#include "main/xgl_matrix_stack.h"
+/* A rotation as two float angles. */
 typedef struct PointAngles {
     f32 angleX;
     f32 angleY;
@@ -34,149 +15,107 @@ typedef struct PointAngles {
 void x3_pointRotateAtAngles(f32 *rotatedOffset, PointAngles *angles, f32 distance);
 
 /* Places a point at distance and direction (angles) from basePosition: rotates the offset into a local vector, adds it
- * to the base position with VU0 vadd and stores the sum at outPosition. Not related to the button pictures. */
+ * to the base position and stores the sum at outPosition. Not related to the button pictures. */
 void x3_pointPlaceAtAngles(void *outPosition, void *basePosition, PointAngles *angles, f32 distance) {
     f32 rotatedOffset[4];
 
     x3_pointRotateAtAngles(&rotatedOffset[0], angles, distance);
-    __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(basePosition) : "memory");
-    __asm__ __volatile__("lqc2 vf21, 0(%0)" : : "r"(rotatedOffset) : "memory");
-    __asm__ __volatile__("vadd.xyzw vf20, vf20, vf21" : : : "memory");
-    __asm__ __volatile__("sqc2 vf20, 0(%0)" : : "r"(outPosition) : "memory");
+    Vu0AddVector(outPosition, basePosition, rotatedOffset);
 }
 
-s32 x3_xglMatrixStackMulVector();
-s32 x3_xglMatrixStackRotX(f32);
-s32 x3_xglMatrixStackRotY(f32);
-s32 x3_xglMatrixStackUnit();
-
-/* A homogeneous point: x and y are zero, z is the input, w is 1. */
-struct HomogeneousPoint {
-    /* 0x00 */ s32 x;
-    /* 0x04 */ s32 y;
-    /* 0x08 */ f32 z;
-    /* 0x0C */ f32 w;
-};
 
 /* Rotates the point (0, 0, distance, 1) by angles->angleY and then by angles->angleX through the
  * matrix stack, and writes the transformed vector to rotatedOffset. */
 void x3_pointRotateAtAngles(f32 *rotatedOffset, PointAngles *angles, f32 distance) {
-    struct HomogeneousPoint point;
+    Vector4 point; /* a homogeneous point: x and y are zero, z is the input, w is 1 */
 
     point.z = distance;
     point.w = 1.0f;
-    point.x = 0;
-    point.y = 0;
+    point.x = 0.0f;
+    point.y = 0.0f;
     x3_xglMatrixStackUnit();
     x3_xglMatrixStackRotY(angles->angleY);
     x3_xglMatrixStackRotX(angles->angleX);
-    x3_xglMatrixStackMulVector(rotatedOffset, &point.x);
+    x3_xglMatrixStackMulVector((Vector4 *)rotatedOffset, &point);
 }
 
-extern struct ButtonPicture x3_gButtonPictureTable[BUTTON_PICTURE_COUNT];
+static ButtonPicture buttonPictureTable[BUTTON_PICTURE_COUNT];
 
 /* Clears the whole button picture table, so every entry becomes free. */
 void x3_buttonPictureTableInit(void) {
-    memset(x3_gButtonPictureTable, 0, sizeof(x3_gButtonPictureTable));
+    memset(buttonPictureTable, 0, sizeof(buttonPictureTable));
 }
 
-typedef struct TextStepView {
-    unsigned char unmodeled_00[0x10];
-    f32 windowWidth;  /* +0x10 */
-    f32 windowHeight; /* +0x14 */
-    unsigned char unmodeled_18[0x38];
-    unsigned int pageStart;      /* +0x50 */
-    unsigned int cursorPosition; /* +0x54 */
-} TextStepView;
-
-typedef struct PicturePlacement {
-    f32 x;
-    f32 y;
-} PicturePlacement;
-
-typedef union GifRecord {
-    struct {
-        x3_u64 gifData;
-        x3_u64 gifRegister;
-    } gifRegisterWrite;
-} GifRecord;
-
-void x3_buttonPictureDraw(GifRecord *records, s32 *count, f32 *offset, s32 buttonNumber);
-
-/* Appends GIF packets for the button pictures of the text step owner whose text position lies between its page start
- * and its cursor (+0x50, +0x54); the fractions are multiplied by its width and height (+0x10, +0x14). The first match
- * writes a TEST_1 and an ALPHA_1 header; each match then goes through buttonPictureDraw. */
-void x3_buttonPictureAppendGifPackets(GifRecord *gifPackets, s32 *gifPacketCount, TextStepView *owner) {
+/* Draws the button pictures of the text step owner whose text position lies between its window start and its cursor;
+ * the fractions are multiplied by its width and height. Before the first picture the tests and the blend are set: the
+ * alpha test never passes and a failing pixel still writes its red, green and blue (so the picture's alpha is left as
+ * it was), the depth test always passes, and the blend is the normal one. */
+void x3_buttonPictureAppendGifPackets(TextStep *owner) {
     f32 scaledOffset[2];
-    struct ButtonPicture *picture;
+    ButtonPicture *picture;
     s32 pictureIndex;
     s32 needsHeader;
 
     needsHeader = 1;
-    picture = x3_gButtonPictureTable;
+    picture = buttonPictureTable;
     for (pictureIndex = 0; pictureIndex < BUTTON_PICTURE_COUNT; pictureIndex++, picture++) {
-        if (picture->key != (s32)owner) {
+        if (picture->key != owner) {
             continue;
         }
-        if (picture->textPosition < owner->pageStart) {
+        if (picture->textPosition < owner->windowStart) {
             continue;
         }
-        if (owner->cursorPosition < picture->textPosition) {
+        if (owner->cursor < picture->textPosition) {
             continue;
         }
-        scaledOffset[0] = ((PicturePlacement *)&picture->placementOffset)->x * owner->windowWidth;
-        scaledOffset[1] = ((PicturePlacement *)&picture->placementOffset)->y * owner->windowHeight;
+        scaledOffset[0] = picture->placementOffset[0] * owner->offsetX;
+        scaledOffset[1] = picture->placementOffset[1] * owner->offsetY;
         if (needsHeader) {
-            gifPackets[*gifPacketCount].gifRegisterWrite.gifRegister = 0x47; /* GS_TEST_1 */
-            gifPackets[*gifPacketCount].gifRegisterWrite.gifData = 0x33001;
-            *gifPacketCount = *gifPacketCount + 1;
-            gifPackets[*gifPacketCount].gifRegisterWrite.gifRegister = 0x42; /* GS_ALPHA_1 */
-            gifPackets[*gifPacketCount].gifRegisterWrite.gifData = 0x44;
-            *gifPacketCount = *gifPacketCount + 1;
+            x3_ui2d_test(1, 0, 0, 3, 0, 0, 1, 1);
+            x3_ui2d_blend(0, 1, 0, 1, 0);
             needsHeader = 0;
         }
-        x3_buttonPictureDraw(gifPackets, gifPacketCount, scaledOffset, picture->buttonNumber);
+        x3_buttonPictureDraw(scaledOffset, picture->buttonNumber);
     }
 }
 
-void *x3_buttonPictureFindFree();
-
 /* Stores a new button picture (textPosition, buttonNumber, key and placement offset) in the first free entry;
  * does nothing when the table is full. */
-void x3_buttonPictureAdd(s32 textPosition, s32 buttonNumber, s32 key, PicturePlacementBytes *placementOffset) {
-    struct ButtonPicture *freePicture;
+void x3_buttonPictureAdd(const char *textPosition, s32 buttonNumber, TextStep *key, const f32 *placementOffset) {
+    ButtonPicture *freePicture;
 
     freePicture = x3_buttonPictureFindFree();
     if (freePicture != 0) {
         freePicture->buttonNumber = buttonNumber;
         freePicture->key = key;
         freePicture->textPosition = textPosition;
-        freePicture->placementOffset = *placementOffset;
+        freePicture->placementOffset[0] = placementOffset[0];
+        freePicture->placementOffset[1] = placementOffset[1];
     }
 }
 
 /* Clears every table entry whose key equals key. */
-void x3_buttonPictureClearWindow(int key) {
+void x3_buttonPictureClearWindow(TextStep *key) {
     int pictureIndex;
 
     for (pictureIndex = 0; pictureIndex < BUTTON_PICTURE_COUNT; pictureIndex++) {
-        if (x3_gButtonPictureTable[pictureIndex].key == key) {
-            memset(&x3_gButtonPictureTable[pictureIndex], 0, sizeof(struct ButtonPicture));
+        if (buttonPictureTable[pictureIndex].key == key) {
+            memset(&buttonPictureTable[pictureIndex], 0, sizeof(ButtonPicture));
         }
     }
 }
 
-/* Number of free button pictures: BUTTON_PICTURE_COUNT minus the entries whose key is nonzero. */
+/* Number of free button pictures: BUTTON_PICTURE_COUNT minus the entries that have a key. */
 s32 x3_buttonPictureCountFree(void) {
-    s32 entryKey;
     s32 usedCount;
     s32 pictureIndex;
-    struct ButtonPicture *picture;
+    ButtonPicture *picture;
 
     usedCount = 0;
-    picture = x3_gButtonPictureTable;
+    picture = buttonPictureTable;
     for (pictureIndex = 0; pictureIndex < BUTTON_PICTURE_COUNT; pictureIndex++) {
-        entryKey = picture->key;
+        TextStep *entryKey = picture->key;
+
         picture += 1;
         if (entryKey != 0) {
             usedCount = usedCount + 1;
@@ -185,12 +124,12 @@ s32 x3_buttonPictureCountFree(void) {
     return BUTTON_PICTURE_COUNT - usedCount;
 }
 
-/* First free button picture (key 0), or 0 when the table is full. X2 homolog buttonPictureFindFree (text_tag.c). */
-void *x3_buttonPictureFindFree(void) {
+/* First free button picture (no key), or 0 when the table is full. */
+ButtonPicture *x3_buttonPictureFindFree(void) {
     s32 pictureIndex;
-    struct ButtonPicture *picture;
+    ButtonPicture *picture;
 
-    picture = x3_gButtonPictureTable;
+    picture = buttonPictureTable;
     for (pictureIndex = 0; pictureIndex < BUTTON_PICTURE_COUNT; pictureIndex++) {
         if (picture->key == 0) {
             return picture;
@@ -199,6 +138,3 @@ void *x3_buttonPictureFindFree(void) {
     }
     return 0;
 }
-
-/* .bss: the button picture table, read by the asm functions too, so it stays a global. */
-struct ButtonPicture x3_gButtonPictureTable[BUTTON_PICTURE_COUNT];

@@ -13,8 +13,17 @@
 #include "main/mcSaveImage.h"
 #include "main/systemMessageTable.h"
 #include "main/fontQueue.h"
+#include "main/memPool.h"
+#include "x3_memory.h"
+#include "ov02/battle_text.h"
+#include "main/fontSprite.h"
+#include "main/xglFontDraw.h"
+#include "main/xglFontEscape.h"
+#include "main/xglFontQueue.h"
+#include "main/cameraShared.h"
+#include "main/shardField.h"
+#include "main/xgl_font.h"
 
-s32 x3_xglFontDrawRightAligned16(s32 baseX, s32 baseY, const char *text, s32 scale);
 
 /* The scene state of the battle (the rewards of the fight, 0x6C bytes, sceneStateGet): experience, skill points, money,
  * the dropped items (1-based category plus item id) and the three bonus parts. Not a budget. */
@@ -62,7 +71,10 @@ typedef struct BattleResultBlock {
     /* 0x112 */ u16 counter;
     /* 0x114 */ u8 fontAlpha[4];
     /* 0x118 */ u8 unk_118[8];
-    /* 0x120 */ u8 flagBlock[0x340];
+    /* 0x120 */ union {
+        ShardFieldBlock init; /* as shardFieldInit and shardFieldRelease see it */
+        ShardField update;    /* as shardFieldUpdate steps it */
+    } flagBlock;
     /* 0x460 */ u16 gaugeValue;
     /* 0x462 */ u16 fadeValue;
     /* 0x464 */ u8 finishDelay;
@@ -70,14 +82,7 @@ typedef struct BattleResultBlock {
     /* 0x466 */ u8 unk_466[0xA];
 } BattleResultBlock;
 
-/* gBattleResultBlock as one struct: the functions that use it keep the pointer load apart from the int stores. */
-typedef struct BattleResultBlockHandle {
-    BattleResultBlock *block;
-} BattleResultBlockHandle;
-
 void x3_battleResultSetMode(s32 mode);
-void *x3_memPoolAlloc(s32 size);
-s32 x3_shardFieldInit(void *);
 
 /* Allocates and zeroes the 0x470-byte state block gBattleResultBlock, sets its flag byte at 0x10F from bit 0 of
  * the argument and returns 1. Destroyed by battleResultBlockDestroy. */
@@ -88,10 +93,11 @@ s32 x3_battleResultBlockCreate(s32 blockFlagBits) {
     x3_inventoryMoneyAdd(0);
     x3_menuDrawListInit();
     x3_systemMessageTableEnable();
-    stateBlockMemory = x3_memPoolAlloc(0x470);
+    /* The block holds pointers, so it is larger than the original 0x470 bytes. */
+    stateBlockMemory = x3_memPoolAlloc(sizeof(BattleResultBlock));
     x3_gBattleResultBlock = stateBlockMemory;
-    memset(stateBlockMemory, 0, 0x470);
-    x3_shardFieldInit(x3_gBattleResultBlock->flagBlock);
+    memset(stateBlockMemory, 0, sizeof(BattleResultBlock));
+    x3_shardFieldInit(&x3_gBattleResultBlock->flagBlock.init);
     x3_keyGuideReset();
     if (blockFlagBits & 1) {
         x3_gBattleResultBlock->mode = 1U;
@@ -102,13 +108,11 @@ s32 x3_battleResultBlockCreate(s32 blockFlagBits) {
     return 1;
 }
 
-s32 x3_memPoolFree(void *block);
-s32 x3_shardFieldRelease(void *block);
 
 /* Releases the state block created by battleResultBlockCreate. */
 void x3_battleResultBlockDestroy(void) {
     extern BattleResultBlock *x3_gBattleResultBlock;
-    x3_shardFieldRelease(x3_gBattleResultBlock->flagBlock);
+    x3_shardFieldRelease(&x3_gBattleResultBlock->flagBlock.init);
     x3_memPoolFree(x3_gBattleResultBlock);
     x3_gBattleResultBlock = 0;
 }
@@ -118,11 +122,6 @@ void x3_xglFontPrintScaleEscape(s32 escapeArgument);
 void x3_xglFontPrintShadowEffect(s32 red, s32 green, s32 blue);
 void x3_xglFontSetColor(s32 red, s32 green, s32 blue);
 void x3_xglFontPrintAlphaCommand(s32 alphaMode, s32 alphaIndex, s32 alpha);
-s32 x3_xglFontDrawUnsignedNumber(s32 baseX, s32 baseY, s32 number, s32 scale);
-s32 x3_xglFontDrawStringScaled(s32, s32, const char *, s32);
-void x3_fontDrawRectOfCell(s32, s32, s32);
-s32 x3_xglFontPrintOutlineEffect(s32, s32, s32, s32);
-s32 x3_battleCommandNameByKind(u8 itemId, u8 quantity);
 s32 *x3_expRecordGet(s32 recordNumber);
 extern char *x3_gFontEscapeBuffer;
 
@@ -142,7 +141,7 @@ void x3_battleResultDrawRow(unsigned short baseX, s32 recordId, s32 rowIndex, s3
     s32 glyph;
     s32 messageFade;
     s32 shade;
-    s32 messageText;
+    const char *messageText;
     s32 amount;
     s32 gaugeRed;
     s32 gaugeGreen;
@@ -271,19 +270,10 @@ void x3_battleResultDrawRow(unsigned short baseX, s32 recordId, s32 rowIndex, s3
 
 typedef long long s64;
 
-void x3_xglFontFlush(void);
-void x3_xglFontSetDigitStep(s32 step);
 void x3_fontQueueSpriteReset(void);
-void x3_shardFieldUpdate(void *block);
 void x3_xglFontBindAtlas(void);
 void x3_xglFontResetState(void);
-void x3_xglFontQueueBarRed(s32 a, s32 b, s32 c);
-void x3_xglFontQueueBarBlue(s32 a, s32 b, s32 c);
-void x3_xglFontDrawCharScaled(s32 a, s32 b, s32 c, s32 d);
 void x3_keyGuideDrawAt(s32 id);
-s32 x3_xglFontTextWidth(void *text, s32 b);
-s32 x3_xglFontDrawDigitsMinTwo(s32 x, s32 y, s32 value, s32 digits);
-void x3_xglFontDrawDigits(s32 x, s32 y, s32 value, s32 digits);
 
 /* Draws the whole result page: the fonts, the entry rows (activeEntryCount rows highlighted), the record list,
  * the experience, skill point and money figures and the play-time line at the bottom. */
@@ -317,7 +307,7 @@ void x3_battleResultDrawPage(void) {
     x3_xglFontSetAlphaScale(0x80);
     x3_fontQueueSpriteReset();
     x3_xglFontSetAlphaScale(x3_gBattleResultBlock->fontAlpha[3]);
-    x3_shardFieldUpdate(x3_gBattleResultBlock->flagBlock);
+    x3_shardFieldUpdate(&x3_gBattleResultBlock->flagBlock.update);
     x3_xglFontSetAlphaScale(0x80);
     x3_xglFontBindAtlas();
 
@@ -489,7 +479,7 @@ void x3_seVoiceStartDefault(unsigned int handle);
  * reserve for the later ones, each clamped at zero, then adds the levels gained to the pending level of every entry.
  * Sets the level timer to 80 for each entry whose level changed and plays the sound when any did. */
 s32 x3_battleResultPayAmounts(s32 amount) {
-    extern BattleResultBlockHandle x3_gBattleResultBlock;
+    extern BattleResultBlock *x3_gBattleResultBlock;
     u32 sceneTakeExp;
     u32 reserveTakeExp;
     s32 sceneTakeSkillPoints;
@@ -503,44 +493,44 @@ s32 x3_battleResultPayAmounts(s32 amount) {
     sceneTakeSkillPoints = amount;
     reserveTakeSkillPoints = amount;
     reserveTakeExp = amount;
-    if (x3_gBattleResultBlock.block->scene->exp >= sceneTakeExp) {
-        x3_gBattleResultBlock.block->scene->exp -= sceneTakeExp;
+    if (x3_gBattleResultBlock->scene->exp >= sceneTakeExp) {
+        x3_gBattleResultBlock->scene->exp -= sceneTakeExp;
     } else {
-        sceneTakeExp = x3_gBattleResultBlock.block->scene->exp;
-        x3_gBattleResultBlock.block->scene->exp = 0;
+        sceneTakeExp = x3_gBattleResultBlock->scene->exp;
+        x3_gBattleResultBlock->scene->exp = 0;
     }
-    if (x3_gBattleResultBlock.block->scene->skillPoints >= sceneTakeSkillPoints) {
-        x3_gBattleResultBlock.block->scene->skillPoints -= sceneTakeSkillPoints;
+    if (x3_gBattleResultBlock->scene->skillPoints >= sceneTakeSkillPoints) {
+        x3_gBattleResultBlock->scene->skillPoints -= sceneTakeSkillPoints;
     } else {
-        sceneTakeSkillPoints = x3_gBattleResultBlock.block->scene->skillPoints;
-        x3_gBattleResultBlock.block->scene->skillPoints = 0;
+        sceneTakeSkillPoints = x3_gBattleResultBlock->scene->skillPoints;
+        x3_gBattleResultBlock->scene->skillPoints = 0;
     }
-    if (x3_gBattleResultBlock.block->reserveExp >= reserveTakeExp) {
-        x3_gBattleResultBlock.block->reserveExp -= reserveTakeExp;
+    if (x3_gBattleResultBlock->reserveExp >= reserveTakeExp) {
+        x3_gBattleResultBlock->reserveExp -= reserveTakeExp;
     } else {
-        reserveTakeExp = x3_gBattleResultBlock.block->reserveExp;
-        x3_gBattleResultBlock.block->reserveExp = 0;
+        reserveTakeExp = x3_gBattleResultBlock->reserveExp;
+        x3_gBattleResultBlock->reserveExp = 0;
     }
-    if (x3_gBattleResultBlock.block->reserveSkillPoints >= reserveTakeSkillPoints) {
-        x3_gBattleResultBlock.block->reserveSkillPoints -= reserveTakeSkillPoints;
+    if (x3_gBattleResultBlock->reserveSkillPoints >= reserveTakeSkillPoints) {
+        x3_gBattleResultBlock->reserveSkillPoints -= reserveTakeSkillPoints;
     } else {
-        reserveTakeSkillPoints = x3_gBattleResultBlock.block->reserveSkillPoints;
-        x3_gBattleResultBlock.block->reserveSkillPoints = 0;
+        reserveTakeSkillPoints = x3_gBattleResultBlock->reserveSkillPoints;
+        x3_gBattleResultBlock->reserveSkillPoints = 0;
     }
-    entryCount = x3_gBattleResultBlock.block->entryCount;
+    entryCount = x3_gBattleResultBlock->entryCount;
     for (i = 0; i < entryCount; i++) {
-        s32 handle = x3_gBattleResultBlock.block->entryId[i];
-        s32 levelBefore = x3_gBattleResultBlock.block->pendingLevels[i];
+        s32 handle = x3_gBattleResultBlock->entryId[i];
+        s32 levelBefore = x3_gBattleResultBlock->pendingLevels[i];
 
-        if (i >= x3_gBattleResultBlock.block->activeEntryCount) {
-            x3_gBattleResultBlock.block->pendingLevels[i] += x3_expAdd(handle, reserveTakeExp);
+        if (i >= x3_gBattleResultBlock->activeEntryCount) {
+            x3_gBattleResultBlock->pendingLevels[i] += x3_expAdd(handle, reserveTakeExp);
             x3_skillPointsAdd(handle, reserveTakeSkillPoints);
         } else {
-            x3_gBattleResultBlock.block->pendingLevels[i] += x3_expAdd(handle, sceneTakeExp);
+            x3_gBattleResultBlock->pendingLevels[i] += x3_expAdd(handle, sceneTakeExp);
             x3_skillPointsAdd(handle, sceneTakeSkillPoints);
         }
-        if (levelBefore != x3_gBattleResultBlock.block->pendingLevels[i]) {
-            x3_gBattleResultBlock.block->levelTimer[i] = 80;
+        if (levelBefore != x3_gBattleResultBlock->pendingLevels[i]) {
+            x3_gBattleResultBlock->levelTimer[i] = 80;
             anyLevelChanged = 1;
         }
     }
@@ -754,48 +744,48 @@ enum ResultPayoutPhase { RESULT_PAYOUT_PHASE_WAIT = 0, RESULT_PAYOUT_PHASE_DRAIN
 /* Per-frame update of the result block gBattleResultBlock.block: fades the font alphas, then runs the mode machine
  * (RESULT_PAYOUT_MODE_*) and its phases (RESULT_PAYOUT_PHASE_*). */
 void x3_battleResultUpdate(void) {
-    extern BattleResultBlockHandle x3_gBattleResultBlock;
+    extern BattleResultBlock *x3_gBattleResultBlock;
     extern s8 x3_gVsyncsPerFrame;
     s32 fontAlphaStep;
 
     fontAlphaStep = x3_gVsyncsPerFrame << 4;
     x3_keyGuideUpdate();
-    if ((s8)x3_gBattleResultBlock.block->fontAlpha[3] >= 0) {
-        x3_gBattleResultBlock.block->fontAlpha[3] += fontAlphaStep;
+    if ((s8)x3_gBattleResultBlock->fontAlpha[3] >= 0) {
+        x3_gBattleResultBlock->fontAlpha[3] += fontAlphaStep;
     }
-    if (x3_gBattleResultBlock.block->finishDelay != 0) {
-        x3_gBattleResultBlock.block->finishDelay -= 1;
+    if (x3_gBattleResultBlock->finishDelay != 0) {
+        x3_gBattleResultBlock->finishDelay -= 1;
         return;
     }
-    switch (x3_gBattleResultBlock.block->mode) {
+    switch (x3_gBattleResultBlock->mode) {
     case RESULT_PAYOUT_MODE_EXP_SKILL:
-        if ((s8)x3_gBattleResultBlock.block->fontAlpha[0] >= 0) {
-            x3_gBattleResultBlock.block->fontAlpha[0] += fontAlphaStep;
+        if ((s8)x3_gBattleResultBlock->fontAlpha[0] >= 0) {
+            x3_gBattleResultBlock->fontAlpha[0] += fontAlphaStep;
         }
-        if (x3_gBattleResultBlock.block->fontAlpha[1] != 0) {
-            x3_gBattleResultBlock.block->fontAlpha[1] -= fontAlphaStep;
+        if (x3_gBattleResultBlock->fontAlpha[1] != 0) {
+            x3_gBattleResultBlock->fontAlpha[1] -= fontAlphaStep;
         }
-        if (x3_gBattleResultBlock.block->fontAlpha[2] != 0) {
-            x3_gBattleResultBlock.block->fontAlpha[2] -= fontAlphaStep;
+        if (x3_gBattleResultBlock->fontAlpha[2] != 0) {
+            x3_gBattleResultBlock->fontAlpha[2] -= fontAlphaStep;
         }
-        if (x3_gBattleResultBlock.block->scene->bonusExp > 0 || x3_gBattleResultBlock.block->scene->bonusSkillPoints > 0) {
-            x3_gBattleResultBlock.block->mode = RESULT_PAYOUT_MODE_BONUS;
+        if (x3_gBattleResultBlock->scene->bonusExp > 0 || x3_gBattleResultBlock->scene->bonusSkillPoints > 0) {
+            x3_gBattleResultBlock->mode = RESULT_PAYOUT_MODE_BONUS;
             return;
         }
-        switch (x3_gBattleResultBlock.block->phase) {
+        switch (x3_gBattleResultBlock->phase) {
         case RESULT_PAYOUT_PHASE_DRAIN:
             x3_battleResultPayAmounts(1);
             if (x3_menuPadStatusGet()->held & 0x20) {
-                x3_battleResultPayAmounts(x3_gBattleResultBlock.block->drainStep + 1);
+                x3_battleResultPayAmounts(x3_gBattleResultBlock->drainStep + 1);
                 if ((x3_menuPulseCounterGet() & 1) == 0) {
                     x3_seVoiceStartDefault(10);
                 }
             } else if ((x3_menuPulseCounterGet() & 3) == 0) {
                 x3_seVoiceStartDefault(10);
             }
-            if (x3_gBattleResultBlock.block->scene->exp == 0 && x3_gBattleResultBlock.block->scene->skillPoints == 0) {
-                x3_gBattleResultBlock.block->counter = 0;
-                x3_gBattleResultBlock.block->phase = RESULT_PAYOUT_PHASE_FINISH;
+            if (x3_gBattleResultBlock->scene->exp == 0 && x3_gBattleResultBlock->scene->skillPoints == 0) {
+                x3_gBattleResultBlock->counter = 0;
+                x3_gBattleResultBlock->phase = RESULT_PAYOUT_PHASE_FINISH;
                 x3_keyGuideClearEntries();
                 x3_keyGuideAddEntry(64, x3_messageTextGet(159));
                 x3_keyGuideAddEntry(32, 0);
@@ -803,17 +793,17 @@ void x3_battleResultUpdate(void) {
             }
             break;
         case RESULT_PAYOUT_PHASE_WAIT:
-            if (x3_gBattleResultBlock.block->scene->exp != 0 || x3_gBattleResultBlock.block->scene->skillPoints != 0) {
-                s32 advancedCounter = x3_gBattleResultBlock.block->counter + 1;
-                x3_gBattleResultBlock.block->counter = advancedCounter;
+            if (x3_gBattleResultBlock->scene->exp != 0 || x3_gBattleResultBlock->scene->skillPoints != 0) {
+                s32 advancedCounter = x3_gBattleResultBlock->counter + 1;
+                x3_gBattleResultBlock->counter = advancedCounter;
                 if ((u16)advancedCounter >= 301 || x3_menuPadConfirmPressed()) {
-                    x3_gBattleResultBlock.block->counter = 0;
-                    x3_gBattleResultBlock.block->drainStep = x3_gBattleResultBlock.block->scene->exp >> 5;
-                    x3_gBattleResultBlock.block->phase = RESULT_PAYOUT_PHASE_DRAIN;
+                    x3_gBattleResultBlock->counter = 0;
+                    x3_gBattleResultBlock->drainStep = x3_gBattleResultBlock->scene->exp >> 5;
+                    x3_gBattleResultBlock->phase = RESULT_PAYOUT_PHASE_DRAIN;
                 }
             } else {
-                x3_gBattleResultBlock.block->counter = 0;
-                x3_gBattleResultBlock.block->phase = RESULT_PAYOUT_PHASE_FINISH;
+                x3_gBattleResultBlock->counter = 0;
+                x3_gBattleResultBlock->phase = RESULT_PAYOUT_PHASE_FINISH;
                 x3_keyGuideClearEntries();
                 x3_keyGuideAddEntry(64, x3_messageTextGet(159));
                 x3_keyGuideAddEntry(32, 0);
@@ -835,10 +825,10 @@ void x3_battleResultUpdate(void) {
         if (!x3_menuPadCancelPressed()) {
             return;
         }
-        if (x3_gBattleResultBlock.block->phase != RESULT_PAYOUT_PHASE_FINISH) {
+        if (x3_gBattleResultBlock->phase != RESULT_PAYOUT_PHASE_FINISH) {
             x3_seVoiceStartDefault(7);
             if (x3_battleResultPayAmounts(0xFFFFFFF)) {
-                x3_gBattleResultBlock.block->finishDelay = 20;
+                x3_gBattleResultBlock->finishDelay = 20;
             }
             x3_entryLevelStepAll();
             x3_battleResultSetMode(2);
@@ -846,16 +836,16 @@ void x3_battleResultUpdate(void) {
         }
         return;
     case RESULT_PAYOUT_MODE_BONUS:
-        if ((s8)x3_gBattleResultBlock.block->fontAlpha[0] >= 0) {
-            x3_gBattleResultBlock.block->fontAlpha[0] += fontAlphaStep;
+        if ((s8)x3_gBattleResultBlock->fontAlpha[0] >= 0) {
+            x3_gBattleResultBlock->fontAlpha[0] += fontAlphaStep;
         }
-        if (x3_gBattleResultBlock.block->fontAlpha[1] != 0) {
-            x3_gBattleResultBlock.block->fontAlpha[1] -= fontAlphaStep;
+        if (x3_gBattleResultBlock->fontAlpha[1] != 0) {
+            x3_gBattleResultBlock->fontAlpha[1] -= fontAlphaStep;
         }
-        if (x3_gBattleResultBlock.block->fontAlpha[2] != 0) {
-            x3_gBattleResultBlock.block->fontAlpha[2] -= fontAlphaStep;
+        if (x3_gBattleResultBlock->fontAlpha[2] != 0) {
+            x3_gBattleResultBlock->fontAlpha[2] -= fontAlphaStep;
         }
-        switch (x3_gBattleResultBlock.block->phase) {
+        switch (x3_gBattleResultBlock->phase) {
         case RESULT_PAYOUT_PHASE_DRAIN:
             x3_battleResultBonusDecay();
             if (x3_menuPadStatusGet()->held & 0x20) {
@@ -866,39 +856,39 @@ void x3_battleResultUpdate(void) {
             } else if ((x3_menuPulseCounterGet() & 3) == 0) {
                 x3_seVoiceStartDefault(10);
             }
-            if (x3_gBattleResultBlock.block->scene->bonusExp == 0 &&
-                x3_gBattleResultBlock.block->scene->bonusSkillPoints == 0) {
-                x3_gBattleResultBlock.block->counter = 0;
-                x3_gBattleResultBlock.block->gaugeValue = 0;
-                x3_gBattleResultBlock.block->phase = RESULT_PAYOUT_PHASE_FINISH;
+            if (x3_gBattleResultBlock->scene->bonusExp == 0 &&
+                x3_gBattleResultBlock->scene->bonusSkillPoints == 0) {
+                x3_gBattleResultBlock->counter = 0;
+                x3_gBattleResultBlock->gaugeValue = 0;
+                x3_gBattleResultBlock->phase = RESULT_PAYOUT_PHASE_FINISH;
                 x3_seVoiceStartDefault(30);
             }
             break;
         case RESULT_PAYOUT_PHASE_WAIT: {
-            s32 advancedCounter = x3_gBattleResultBlock.block->counter + 1;
-            x3_gBattleResultBlock.block->counter = advancedCounter;
+            s32 advancedCounter = x3_gBattleResultBlock->counter + 1;
+            x3_gBattleResultBlock->counter = advancedCounter;
             if ((u16)advancedCounter >= 301 || x3_menuPadConfirmPressed()) {
-                x3_gBattleResultBlock.block->counter = 0;
-                x3_gBattleResultBlock.block->phase = RESULT_PAYOUT_PHASE_DRAIN;
+                x3_gBattleResultBlock->counter = 0;
+                x3_gBattleResultBlock->phase = RESULT_PAYOUT_PHASE_DRAIN;
             }
             break;
         }
         case RESULT_PAYOUT_PHASE_FINISH: {
-            if (x3_gBattleResultBlock.block->gaugeValue < 256) {
-                x3_gBattleResultBlock.block->gaugeValue = x3_gBattleResultBlock.block->gaugeValue + 16;
-            } else if (x3_gBattleResultBlock.block->gaugeValue < 384) {
-                x3_gBattleResultBlock.block->gaugeValue = x3_gBattleResultBlock.block->gaugeValue + 4;
+            if (x3_gBattleResultBlock->gaugeValue < 256) {
+                x3_gBattleResultBlock->gaugeValue = x3_gBattleResultBlock->gaugeValue + 16;
+            } else if (x3_gBattleResultBlock->gaugeValue < 384) {
+                x3_gBattleResultBlock->gaugeValue = x3_gBattleResultBlock->gaugeValue + 4;
             }
-            if (x3_gBattleResultBlock.block->gaugeValue >= 384) {
-                x3_gBattleResultBlock.block->gaugeValue = 384;
+            if (x3_gBattleResultBlock->gaugeValue >= 384) {
+                x3_gBattleResultBlock->gaugeValue = 384;
                 x3_battleResultSetMode(0);
             }
             if (x3_menuPadConfirmPressed()) {
-                x3_gBattleResultBlock.block->gaugeValue = 384;
-                x3_gBattleResultBlock.block->mode = RESULT_PAYOUT_MODE_EXP_SKILL;
-                x3_gBattleResultBlock.block->counter = 0;
-                x3_gBattleResultBlock.block->drainStep = x3_gBattleResultBlock.block->scene->exp >> 5;
-                x3_gBattleResultBlock.block->phase = RESULT_PAYOUT_PHASE_DRAIN;
+                x3_gBattleResultBlock->gaugeValue = 384;
+                x3_gBattleResultBlock->mode = RESULT_PAYOUT_MODE_EXP_SKILL;
+                x3_gBattleResultBlock->counter = 0;
+                x3_gBattleResultBlock->drainStep = x3_gBattleResultBlock->scene->exp >> 5;
+                x3_gBattleResultBlock->phase = RESULT_PAYOUT_PHASE_DRAIN;
             }
             break;
         }
@@ -907,29 +897,29 @@ void x3_battleResultUpdate(void) {
             return;
         }
         x3_seVoiceStartDefault(7);
-        x3_gBattleResultBlock.block->scene->bonusExp = 0;
-        x3_gBattleResultBlock.block->scene->bonusSkillPoints = 0;
-        x3_gBattleResultBlock.block->reserveBonusExp = 0;
-        x3_gBattleResultBlock.block->reserveBonusSkillPoints = 0;
+        x3_gBattleResultBlock->scene->bonusExp = 0;
+        x3_gBattleResultBlock->scene->bonusSkillPoints = 0;
+        x3_gBattleResultBlock->reserveBonusExp = 0;
+        x3_gBattleResultBlock->reserveBonusSkillPoints = 0;
         if (x3_battleResultPayAmounts(0xFFFFFFF)) {
-            x3_gBattleResultBlock.block->finishDelay = 20;
+            x3_gBattleResultBlock->finishDelay = 20;
         }
         x3_entryLevelStepAll();
         x3_battleResultSetMode(2);
         break;
     case RESULT_PAYOUT_MODE_HOLD:
-        if ((s8)x3_gBattleResultBlock.block->fontAlpha[1] >= 0) {
-            x3_gBattleResultBlock.block->fontAlpha[1] += fontAlphaStep;
+        if ((s8)x3_gBattleResultBlock->fontAlpha[1] >= 0) {
+            x3_gBattleResultBlock->fontAlpha[1] += fontAlphaStep;
         }
-        if (x3_gBattleResultBlock.block->fontAlpha[0] != 0) {
-            x3_gBattleResultBlock.block->fontAlpha[0] -= fontAlphaStep;
+        if (x3_gBattleResultBlock->fontAlpha[0] != 0) {
+            x3_gBattleResultBlock->fontAlpha[0] -= fontAlphaStep;
         }
-        if (x3_gBattleResultBlock.block->fontAlpha[2] != 0) {
-            x3_gBattleResultBlock.block->fontAlpha[2] -= fontAlphaStep;
+        if (x3_gBattleResultBlock->fontAlpha[2] != 0) {
+            x3_gBattleResultBlock->fontAlpha[2] -= fontAlphaStep;
         }
-        if (x3_gBattleResultBlock.block->phase == RESULT_PAYOUT_PHASE_FINISH) {
-            s32 advancedCounter = x3_gBattleResultBlock.block->counter + 1;
-            x3_gBattleResultBlock.block->counter = advancedCounter;
+        if (x3_gBattleResultBlock->phase == RESULT_PAYOUT_PHASE_FINISH) {
+            s32 advancedCounter = x3_gBattleResultBlock->counter + 1;
+            x3_gBattleResultBlock->counter = advancedCounter;
             if ((u16)advancedCounter >= 301 || x3_menuPadConfirmPressed()) {
                 x3_seVoiceStartDefault(2);
                 x3_battleResultSetMode(0);
@@ -942,33 +932,33 @@ void x3_battleResultUpdate(void) {
         x3_battleResultSetMode(0);
         break;
     case RESULT_PAYOUT_MODE_MONEY:
-        if ((s8)x3_gBattleResultBlock.block->fontAlpha[2] >= 0) {
-            x3_gBattleResultBlock.block->fontAlpha[2] += fontAlphaStep;
+        if ((s8)x3_gBattleResultBlock->fontAlpha[2] >= 0) {
+            x3_gBattleResultBlock->fontAlpha[2] += fontAlphaStep;
         }
-        if (x3_gBattleResultBlock.block->fontAlpha[0] != 0) {
-            x3_gBattleResultBlock.block->fontAlpha[0] -= fontAlphaStep;
+        if (x3_gBattleResultBlock->fontAlpha[0] != 0) {
+            x3_gBattleResultBlock->fontAlpha[0] -= fontAlphaStep;
         }
-        if (x3_gBattleResultBlock.block->fontAlpha[1] != 0) {
-            x3_gBattleResultBlock.block->fontAlpha[1] -= fontAlphaStep;
+        if (x3_gBattleResultBlock->fontAlpha[1] != 0) {
+            x3_gBattleResultBlock->fontAlpha[1] -= fontAlphaStep;
         }
-        if (x3_gBattleResultBlock.block->scene->bonusMoney > 0) {
-            x3_gBattleResultBlock.block->mode = RESULT_PAYOUT_MODE_SPENT_DECAY;
+        if (x3_gBattleResultBlock->scene->bonusMoney > 0) {
+            x3_gBattleResultBlock->mode = RESULT_PAYOUT_MODE_SPENT_DECAY;
             return;
         }
-        switch (x3_gBattleResultBlock.block->phase) {
+        switch (x3_gBattleResultBlock->phase) {
         case RESULT_PAYOUT_PHASE_DRAIN:
             x3_battleResultMoneyConsume(1);
             if (x3_menuPadStatusGet()->held & 0x20) {
-                x3_battleResultMoneyConsume(x3_gBattleResultBlock.block->drainStep + 1);
+                x3_battleResultMoneyConsume(x3_gBattleResultBlock->drainStep + 1);
                 if ((x3_menuPulseCounterGet() & 1) == 0) {
                     x3_seVoiceStartDefault(10);
                 }
             } else if ((x3_menuPulseCounterGet() & 3) == 0) {
                 x3_seVoiceStartDefault(10);
             }
-            if (x3_gBattleResultBlock.block->scene->money == 0) {
-                x3_gBattleResultBlock.block->counter = 0;
-                x3_gBattleResultBlock.block->phase = RESULT_PAYOUT_PHASE_FINISH;
+            if (x3_gBattleResultBlock->scene->money == 0) {
+                x3_gBattleResultBlock->counter = 0;
+                x3_gBattleResultBlock->phase = RESULT_PAYOUT_PHASE_FINISH;
                 x3_keyGuideClearEntries();
                 x3_keyGuideAddEntry(64, x3_messageTextGet(160));
                 x3_keyGuideAddEntry(32, 0);
@@ -976,27 +966,27 @@ void x3_battleResultUpdate(void) {
             }
             break;
         case RESULT_PAYOUT_PHASE_WAIT:
-            if (x3_gBattleResultBlock.block->scene->money == 0) {
-                x3_gBattleResultBlock.block->counter = 0;
-                x3_gBattleResultBlock.block->phase = RESULT_PAYOUT_PHASE_FINISH;
+            if (x3_gBattleResultBlock->scene->money == 0) {
+                x3_gBattleResultBlock->counter = 0;
+                x3_gBattleResultBlock->phase = RESULT_PAYOUT_PHASE_FINISH;
                 x3_keyGuideClearEntries();
                 x3_keyGuideAddEntry(64, x3_messageTextGet(160));
                 x3_keyGuideAddEntry(32, 0);
                 x3_keyGuideCommit();
             } else {
-                s32 advancedCounter = x3_gBattleResultBlock.block->counter + 1;
-                x3_gBattleResultBlock.block->counter = advancedCounter;
+                s32 advancedCounter = x3_gBattleResultBlock->counter + 1;
+                x3_gBattleResultBlock->counter = advancedCounter;
                 if ((u16)advancedCounter >= 301 || x3_menuPadConfirmPressed()) {
-                    x3_gBattleResultBlock.block->counter = 0;
-                    x3_gBattleResultBlock.block->drainStep = (s32)x3_gBattleResultBlock.block->scene->money >> 5;
-                    x3_gBattleResultBlock.block->phase = RESULT_PAYOUT_PHASE_DRAIN;
+                    x3_gBattleResultBlock->counter = 0;
+                    x3_gBattleResultBlock->drainStep = (s32)x3_gBattleResultBlock->scene->money >> 5;
+                    x3_gBattleResultBlock->phase = RESULT_PAYOUT_PHASE_DRAIN;
                 }
             }
             break;
         case RESULT_PAYOUT_PHASE_FINISH:
             if (x3_menuPadConfirmPressed()) {
                 x3_seVoiceStartDefault(2);
-                x3_gBattleResultBlock.block->finished = 1;
+                x3_gBattleResultBlock->finished = 1;
             }
             break;
         }
@@ -1005,63 +995,63 @@ void x3_battleResultUpdate(void) {
         }
         x3_seVoiceStartDefault(7);
         x3_battleResultMoneyConsume(0xFFFFFFF);
-        x3_gBattleResultBlock.block->finished = 1;
+        x3_gBattleResultBlock->finished = 1;
         break;
     case RESULT_PAYOUT_MODE_SPENT_DECAY:
-        if ((s8)x3_gBattleResultBlock.block->fontAlpha[2] >= 0) {
-            x3_gBattleResultBlock.block->fontAlpha[2] += fontAlphaStep;
+        if ((s8)x3_gBattleResultBlock->fontAlpha[2] >= 0) {
+            x3_gBattleResultBlock->fontAlpha[2] += fontAlphaStep;
         }
-        if (x3_gBattleResultBlock.block->fontAlpha[0] != 0) {
-            x3_gBattleResultBlock.block->fontAlpha[0] -= fontAlphaStep;
+        if (x3_gBattleResultBlock->fontAlpha[0] != 0) {
+            x3_gBattleResultBlock->fontAlpha[0] -= fontAlphaStep;
         }
-        if (x3_gBattleResultBlock.block->fontAlpha[1] != 0) {
-            x3_gBattleResultBlock.block->fontAlpha[1] -= fontAlphaStep;
+        if (x3_gBattleResultBlock->fontAlpha[1] != 0) {
+            x3_gBattleResultBlock->fontAlpha[1] -= fontAlphaStep;
         }
-        switch (x3_gBattleResultBlock.block->phase) {
+        switch (x3_gBattleResultBlock->phase) {
         case RESULT_PAYOUT_PHASE_DRAIN:
-            x3_gBattleResultBlock.block->scene->bonusMoney =
-                (s32)((f32)x3_gBattleResultBlock.block->scene->bonusMoney * 0.85f);
+            x3_gBattleResultBlock->scene->bonusMoney =
+                (s32)((f32)x3_gBattleResultBlock->scene->bonusMoney * 0.85f);
             if (x3_menuPadStatusGet()->held & 0x20) {
-                x3_gBattleResultBlock.block->scene->bonusMoney =
-                    (s32)((f32)x3_gBattleResultBlock.block->scene->bonusMoney * 0.85f);
+                x3_gBattleResultBlock->scene->bonusMoney =
+                    (s32)((f32)x3_gBattleResultBlock->scene->bonusMoney * 0.85f);
                 if ((x3_menuPulseCounterGet() & 1) == 0) {
                     x3_seVoiceStartDefault(10);
                 }
             } else if ((x3_menuPulseCounterGet() & 3) == 0) {
                 x3_seVoiceStartDefault(10);
             }
-            if (x3_gBattleResultBlock.block->scene->bonusMoney == 0) {
-                x3_gBattleResultBlock.block->counter = 0;
-                x3_gBattleResultBlock.block->fadeValue = 0;
-                x3_gBattleResultBlock.block->phase = RESULT_PAYOUT_PHASE_FINISH;
+            if (x3_gBattleResultBlock->scene->bonusMoney == 0) {
+                x3_gBattleResultBlock->counter = 0;
+                x3_gBattleResultBlock->fadeValue = 0;
+                x3_gBattleResultBlock->phase = RESULT_PAYOUT_PHASE_FINISH;
                 x3_seVoiceStartDefault(30);
             }
             break;
         case RESULT_PAYOUT_PHASE_WAIT: {
-            s32 advancedCounter = x3_gBattleResultBlock.block->counter + 1;
-            x3_gBattleResultBlock.block->counter = advancedCounter;
+            s32 advancedCounter = x3_gBattleResultBlock->counter + 1;
+            x3_gBattleResultBlock->counter = advancedCounter;
             if ((u16)advancedCounter >= 301 || x3_menuPadConfirmPressed()) {
-                x3_gBattleResultBlock.block->counter = 0;
-                x3_gBattleResultBlock.block->phase = RESULT_PAYOUT_PHASE_DRAIN;
+                x3_gBattleResultBlock->counter = 0;
+                x3_gBattleResultBlock->phase = RESULT_PAYOUT_PHASE_DRAIN;
             }
             break;
         }
         case RESULT_PAYOUT_PHASE_FINISH: {
-            if (x3_gBattleResultBlock.block->fadeValue < 256) {
-                x3_gBattleResultBlock.block->fadeValue = x3_gBattleResultBlock.block->fadeValue + 16;
-            } else if (x3_gBattleResultBlock.block->fadeValue < 384) {
-                x3_gBattleResultBlock.block->fadeValue = x3_gBattleResultBlock.block->fadeValue + 4;
+            if (x3_gBattleResultBlock->fadeValue < 256) {
+                x3_gBattleResultBlock->fadeValue = x3_gBattleResultBlock->fadeValue + 16;
+            } else if (x3_gBattleResultBlock->fadeValue < 384) {
+                x3_gBattleResultBlock->fadeValue = x3_gBattleResultBlock->fadeValue + 4;
             }
-            if (x3_gBattleResultBlock.block->fadeValue >= 384) {
-                x3_gBattleResultBlock.block->fadeValue = 384;
+            if (x3_gBattleResultBlock->fadeValue >= 384) {
+                x3_gBattleResultBlock->fadeValue = 384;
                 x3_battleResultSetMode(2);
             }
             if (x3_menuPadConfirmPressed()) {
-                x3_gBattleResultBlock.block->fadeValue = 384;
-                x3_gBattleResultBlock.block->mode = RESULT_PAYOUT_MODE_MONEY;
-                x3_gBattleResultBlock.block->counter = 0;
-                x3_gBattleResultBlock.block->drainStep = (s32)x3_gBattleResultBlock.block->scene->money >> 5;
-                x3_gBattleResultBlock.block->phase = RESULT_PAYOUT_PHASE_DRAIN;
+                x3_gBattleResultBlock->fadeValue = 384;
+                x3_gBattleResultBlock->mode = RESULT_PAYOUT_MODE_MONEY;
+                x3_gBattleResultBlock->counter = 0;
+                x3_gBattleResultBlock->drainStep = (s32)x3_gBattleResultBlock->scene->money >> 5;
+                x3_gBattleResultBlock->phase = RESULT_PAYOUT_PHASE_DRAIN;
             }
             break;
         }
@@ -1070,21 +1060,19 @@ void x3_battleResultUpdate(void) {
             return;
         }
         x3_seVoiceStartDefault(7);
-        x3_gBattleResultBlock.block->scene->bonusMoney = 0;
+        x3_gBattleResultBlock->scene->bonusMoney = 0;
         x3_battleResultMoneyConsume(0xFFFFFFF);
-        x3_gBattleResultBlock.block->finished = 1;
+        x3_gBattleResultBlock->finished = 1;
         break;
     default: return;
     }
 }
 
 s32 x3_battleResultRunAfterIdle(s32 value);
-s32 x3_memPoolInit();
-s32 x3_memPoolReset();
 
 /* Runs battleResultRunAfterIdle once (guarded by gVsyncsPerFrame and the resume action of gBattleRequest != 2). */
 s32 x3_battleResultRunOnce(s32 runArgument) {
-    extern s32 x3_battleResultRunAfterIdle();
+    extern s32 x3_battleResultRunAfterIdle(s32 runArgument);
     s32 runOutcome;
     s32 blockRunOutcome;
     s8 savedRunGuard;
@@ -1093,7 +1081,7 @@ s32 x3_battleResultRunOnce(s32 runArgument) {
     savedRunGuard = x3_gVsyncsPerFrame;
     if (x3_gBattleRequest.resumeAction != 2) {
         x3_gVsyncsPerFrame = 1;
-        x3_memPoolInit(0x980000, 0x10000);
+        x3_memPoolInit(x3_memWindowAt(X3_WIN_MENU_POOL), 0x10000);
         blockRunOutcome = x3_battleResultRunAfterIdle(runArgument);
         x3_memPoolReset();
         x3_gVsyncsPerFrame = savedRunGuard;
@@ -1110,11 +1098,11 @@ s32 x3_completionFlagsAny();
 /* Creates the state block, runs battleResultRun on it once the queue of completionFlagsAny is empty, then releases the
  * block. Returns 0 when the block could not be created. */
 s32 x3_battleResultRunAfterIdle(s32 runArgument) {
-    extern s32 x3_battleResultBlockCreate();
+    extern s32 x3_battleResultBlockCreate(s32 blockFlagBits);
     s32 runOutcome;
     s32 blockOutcome;
 
-    blockOutcome = x3_battleResultBlockCreate();
+    blockOutcome = x3_battleResultBlockCreate(runArgument);
     if (blockOutcome != 0) {
         while (x3_completionFlagsAny() != 0) {
             x3_menuFrameStep();
@@ -1218,7 +1206,6 @@ void x3_gameAbortRequest(void);
 void x3_menuTransitionBegin(s32 frames);
 
 void x3_menuTransitionEnd(void);
-void x3_filterGlobalFadeAwayStart(void *command);
 
 /* True once the result block is marked finished (battleResultRun ends its frame loop on it). */
 static inline s32 isFinished(void) {

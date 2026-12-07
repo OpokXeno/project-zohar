@@ -18,9 +18,10 @@
 #include "ov04/pad.h"
 #include "ov04/cd_read.h"
 #include "ov04/main_calls.h"
+#include "x3_text.h"
 
-/* The light-blend arrays of MovingActorSlot have three entries; the reset clears four of them, as the original does. */
-#define ACTOR_BLEND_RESET_ENTRIES 4
+/* The light-blend arrays of MovingActorSlot have three entries. */
+#define ACTOR_BLEND_ENTRIES 3
 /* gMovingActorSlots holds the four moving actors (their transforms are MOVING_ACTOR_TRANSFORM_FIRST + 0..3). */
 
 /*
@@ -54,8 +55,7 @@ void x3_actorTableReset(void) {
         actor->previousPosition.vector.x = actor->previousPosition.vector.y = actor->previousPosition.vector.z = 0.0f;
         actor->previousPosition.vector.w = 1.0f;
         actor->fadeAlpha = actor->alphaFrom = actor->alphaTo = 1.0f;
-        /* The loops clear four entries of each three-arrayEntry array, as the original does (see MovingActorSlot). */
-        for (arrayEntry = 0; arrayEntry < ACTOR_BLEND_RESET_ENTRIES; arrayEntry = (s16)(arrayEntry + 1)) {
+        for (arrayEntry = 0; arrayEntry < ACTOR_BLEND_ENTRIES; arrayEntry = (s16)(arrayEntry + 1)) {
             actor->startA[arrayEntry].vector.x = actor->startA[arrayEntry].vector.y =
                 actor->startA[arrayEntry].vector.z = actor->startA[arrayEntry].vector.w = 0.0f;
             actor->followA[arrayEntry].vector.x = actor->followA[arrayEntry].vector.y =
@@ -81,12 +81,18 @@ void x3_actorTableReset(void) {
         actor->scaleDuration = 0;
         actor->alphaStep = -1;
         actor->alphaDuration = 0;
-        for (arrayEntry = 0; arrayEntry < ACTOR_BLEND_RESET_ENTRIES; arrayEntry = (s16)(arrayEntry + 1)) {
+        for (arrayEntry = 0; arrayEntry < ACTOR_BLEND_ENTRIES; arrayEntry = (s16)(arrayEntry + 1)) {
             actor->cursorA[arrayEntry] = -1;
             actor->countA[arrayEntry] = 0;
             actor->cursorB[arrayEntry] = -1;
             actor->countB[arrayEntry] = 0;
         }
+        /* A2: the original's loops ran four rounds over these arrays of three, so the fourth round of each store landed in
+         * the first entry of the array after it. This is what it left there (nothing reads these in this overlay). The
+         * vectors above got zero from it, which they hold already. */
+        actor->countA[0] = -1;
+        actor->cursorB[0] = 0;
+        actor->countB[0] = -1;
         actor->cursorD = -1;
         actor->countD = 0;
         actor->cursorE = -1;
@@ -811,12 +817,18 @@ void x3_actorTableStepAppear(s16 actorIndex) {
 /* An actor in the goal: spins and shrinks it for 60 frames, then removes it and, on the last one of a stage,
    shows the clear texts. */
 void x3_actorTableStepEnterGoal(s16 actorIndex) {
-    char stageText[17] = "STAGE 0-0 CLEAR!";
-    char editStageText[17] = " STAGE 0 CLEAR! ";
-    char worldText[17] = "WORLD 0 CLEAR!!!";
-    char editWorldText[17] = "EDIT WORLD CLEAR";
+    /* Port: the four texts come from the text table, the code below writes the stage digits into its own copies. */
+    char stageText[17];
+    char editStageText[17];
+    char worldText[17];
+    char editWorldText[17];
     f32 scale;
     MovingActorSlot *actor = &x3_gMovingActorSlots.slots[actorIndex];
+
+    snprintf(stageText, sizeof(stageText), "%s", x3_text(X3_TEXT_OV04_ACTOR_STAGE_0_0_CLEAR));
+    snprintf(editStageText, sizeof(editStageText), "%s", x3_text(X3_TEXT_OV04_ACTOR_STAGE_0_CLEAR));
+    snprintf(worldText, sizeof(worldText), "%s", x3_text(X3_TEXT_OV04_ACTOR_WORLD_0_CLEAR));
+    snprintf(editWorldText, sizeof(editWorldText), "%s", x3_text(X3_TEXT_OV04_ACTOR_EDIT_WORLD_CLEAR));
 
     actor->rotation.vector.y = actor->targetHeading = actor->targetHeading + actor->timer * 0.03125f;
     actor->fadeAlpha = actor->scale.vector.y = 1.0f - actor->timer / 60.0f;
@@ -1753,10 +1765,9 @@ f32 x3_actorTableFloorHeight(s16 actorIndex, EntryCoord *floorCell) {
     return -1000.0f;
 }
 
-/* The address of cell cellIndex, computed as byte offset plus board address (entryCellAt is the other operand order).
-   kept: the operand order decides the emitted addu. */
+/* The address of cell cellIndex, as a byte offset from the board address. */
 static inline s16 *entryCellAtOffset(s32 cellIndex) {
-    return (s16 *)(cellIndex * sizeof(s16) + (u32)x3_gBoardTable);
+    return (s16 *)((char *)x3_gBoardTable + cellIndex * sizeof(s16));
 }
 
 /* The height of the lowest cell or lift bottom over the actor, -1000 for none. */

@@ -296,7 +296,7 @@ void x3_battleEntryApplyKeyFixup(BattleStats *combinedStats, int primaryKey, int
     combinedStats->critRate = combinedRate;
 
     expRecord = x3_expRecordGet(combinedStats->lookupKey);
-    memset((u8 *)expRecord + BATTLE_BASE_RECORD_BYTES, 0, 15);
+    memset(expRecord->learnedSkills, 0, sizeof(expRecord->learnedSkills));
     for (expFlagId = 1; expFlagId < 120; expFlagId++) {
         if (x3_skillIsLearned(primaryKey, expFlagId) != 0) {
             if (((u16)((BattleStats *)x3_battleSkillEntryGet(expFlagId))->physAttack & 1) != 0) {

@@ -3,24 +3,24 @@
 #include "main/gifState.h"
 
 #include "main/xgl_pad.h"
+#include "main/xgl_render.h"
+#include "main/xgl_font.h"
+#include "main/filter.h"
 
 extern GifStatusBlock x3_gifStatus;
-/* Scaffold data without a config name (splat names): the per-mode table of pointer-sized entries, and the
- * word the selected entry is copied into. */
-extern void *x3_gifStateEffectDraws[];
-void x3_gifStateDrawRadialBlur();
-void x3_gifStateDrawRing();
-void x3_gifStateDrawCameraQuad();
-void x3_gifStateDrawJitterGrid();
-void x3_gifStateDrawFadeQuad();
-void x3_gifStateDrawNone();
-extern void *gifStateModeHook[];
+/* The draw routine of each effect mode. */
+typedef void (*GifEffectDraw)(XglPacket *packet);
+extern GifEffectDraw x3_gifStateEffectDraws[];
+/* The effect hook is slot 11 of the final packet callbacks of the render state block (the original named it
+ * gifStateModeHook, 0x004C83D8). */
+#define EFFECT_MODE_HOOK_SLOT 11
+#define gifStateModeHook (x3_gRenderStateBlock.finalPacketCallbacks[EFFECT_MODE_HOOK_SLOT])
 
 /* Selects effect mode effectMode (0 to 5): the mode hook gets its draw routine, gifStatus records the mode and resets
  * the ratio to 1.0. Other values are ignored. */
 void x3_gifStateSetMode(int effectMode) {
     if (effectMode < 6) {
-        gifStateModeHook[0] = x3_gifStateEffectDraws[effectMode];
+        gifStateModeHook = x3_gifStateEffectDraws[effectMode];
         x3_gifStatus.state = effectMode;
         x3_gifStatus.ratio = 1.0f;
     }
@@ -28,7 +28,7 @@ void x3_gifStateSetMode(int effectMode) {
 
 /* Clears the mode hook so that no effect draw runs (sdv.c calls it on reset). */
 void x3_gifStateClearModeHook(void) {
-    gifStateModeHook[0] = 0;
+    gifStateModeHook = 0;
 }
 
 /* Empty callback: a menu step that does nothing (debugTestMenuMain runs it before and after a menu entry). */
@@ -52,12 +52,11 @@ void x3_motionViewerNoOp(void);
 void x3_cflLightTestMainLoop(void);
 void x3_xglFontPrint(int x, int y, unsigned int color, const char *text);
 void x3_xglFontPrintDirect(const char *text);
-void x3_xglFontDebugPrefixSet(int *debugPrefix);
-int x3_xglFontLoad(int, int);
 extern PadRecord x3_PadData[];
 void x3_xglSleep(void);
-extern int x3_gifStateTravelAlpha;
-extern int *x3_gFontDebugPrefix;
+/* The word that holds the debug font prefix (gifState.c), and the pointer to it the menu gives the font. */
+extern int x3_gFontDebugPrefixValue;
+extern const char *x3_gFontDebugPrefix;
 
 /*
  * Debug test-menu loop: lists the sixteen test scenes, moves the cursor with the d-pad and runs the
@@ -143,15 +142,10 @@ void x3_debugTestMenuMain(void) {
             break;
         }
         repeatedButtons = x3_PadData[0].repeated;
-        /* kept: the net-zero -- ++ steps below decide the emitted order (removing them is NOTSTRICT) */
         if (repeatedButtons & PAD_UP) {
-            selectedIndex--;
-            selectedIndex++;
             selectedIndex--;
         }
         if (repeatedButtons & PAD_DOWN) {
-            selectedIndex++;
-            selectedIndex--;
             selectedIndex++;
         }
         if (selectedIndex < 0) {
@@ -177,9 +171,10 @@ void x3_debugTestMenuMain(void) {
     }
 }
 
-void *x3_gifStateEffectDraws[16] = {
+GifEffectDraw x3_gifStateEffectDraws[16] = {
     x3_gifStateDrawRadialBlur, x3_gifStateDrawRing,     x3_gifStateDrawCameraQuad,
     x3_gifStateDrawJitterGrid, x3_gifStateDrawFadeQuad, x3_gifStateDrawNone,
 };
 
-int *x3_gFontDebugPrefix = &x3_gifStateTravelAlpha + 1;
+/* The debug font prefix the menu sets: the address of the word that holds it. */
+const char *x3_gFontDebugPrefix = (const char *)&x3_gFontDebugPrefixValue;

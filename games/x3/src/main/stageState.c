@@ -7,6 +7,14 @@
 #include "quadword.h"
 #include "shared.h"
 #include "main/undulate.h"
+#include "main/gameLoop.h"
+#include "main/poolBlock.h"
+#include "x3_memory.h"
+#include "main/m_math.h"
+#include "main/xeno_actor_motion.h"
+#include "main/xenoActor.h"
+#include "main/xenoActorLight.h"
+#include "main/xgl_light.h"
 typedef unsigned char u8;
 
 typedef int s32;
@@ -35,20 +43,7 @@ typedef struct MarkerTableHeader {
     u8 unmodeled_02[0xE];
 } MarkerTableHeader;
 
-/* One jump point (an exit of the place) of gJumpPoints: position (w = the direction markerPositionGet returns), id (-1
- * = free), the place it leads to and the entry number in that place. */
-typedef struct JumpPoint {
-    f32 x;
-    f32 y;
-    f32 z;
-    f32 w;
-    s16 id;
-    s16 destinationPlace;
-    s16 destinationEntry;
-    u8 unmodeled_16[0xA];
-} JumpPoint;
-
-#define SLOT_COUNT 16
+#define SLOT_COUNT JUMP_POINT_COUNT
 
 extern GameStateBlock x3_gGameStateBlockStorage;
 
@@ -84,26 +79,9 @@ GameStateBlock *x3_stateBlockGet(void) {
     return &gGameStateBlock;
 }
 
-typedef struct CdReadRequest {
-    s32 mode;
-    char *path;
-    void *dest;
-    void (*onDone)();
-    s32 signedId;
-    u8 reserved[0x6c];
-} CdReadRequest;
-
-/* kept: gGameStatePendingValueWord is the pendingValue word of the state block under a second label; the field access
- * form gives NOTSTRICT. */
-extern struct {
-    s16 loadedId;
-    u8 unmodeled_02[0x40];
-} gGameStatePendingValueWord;
 extern u8 x3_gGameIdFileBuffer[];
-void x3_stateBlockCdReadDone();
-void x3_xglCdFileRequestClear();
-void x3_sceneListClear();
-s32 x3_xglCdReadRecordPrepare();
+void x3_stateBlockCdReadDone(void *request);
+void x3_sceneListClear(SceneResourceList *effectLists);
 
 /* Reads the CD record for `id` (tries variant 0x1020000, then 0x1030000) and stores it as the loaded id of the state
  * block. */
@@ -112,20 +90,21 @@ int x3_gameIdFileLoad(s16 id, s32 isPositive) {
         char path[0x64];
         char name[0x1c];
     } names;
-    CdReadRequest request;
+    CdFileRequest request;
     if (id == 0) {
-        gGameStatePendingValueWord.loadedId = 0;
+        gGameStateBlock.pendingValue = 0;
         return 1;
     }
     if (id == gGameStateBlock.pendingValue) {
         return 1;
     }
     x3_xglCdFileRequestClear(&request);
-    request.mode = 2;
+    request.channel = 2;
     request.path = names.path;
-    request.dest = x3_gGameIdFileBuffer;
-    request.onDone = x3_stateBlockCdReadDone;
-    request.signedId = isPositive ? id : -id;
+    request.fileBuffer = x3_gGameIdFileBuffer;
+    request.callback = x3_stateBlockCdReadDone;
+    /* The place number, negative when the map of the place is not to be read after the list. */
+    request.callbackParam = isPositive ? id : -id;
     sprintf(names.name, "%04d", id);
     x3_xcKeyBuildNamedPath(names.path, 0x1020000, names.name);
     if (x3_xglCdReadRecordPrepare(&request) != 0) {
@@ -143,43 +122,35 @@ int x3_gameIdFileLoad(s16 id, s32 isPositive) {
     return 0;
 }
 
-/* The state block that holds a pending record. */
-#define STATE_OF_PENDING_RECORD(record) ((GameStateBlock *)((record) - 8))
-extern u8 gGameStatePendingRecordLists[];
-extern u8 gCdRecordBufferTail[];
-/* The file buffer gameIdFileLoad loads into (gGameIdFileBuffer), reached from gCdRecordBufferTail: that symbol is the
- * relocation base. */
-#define gLoadedRecordFile (gCdRecordBufferTail - 0x7FC)
-s32 x3_sceneListParse(u8 *list, s16 value, u8 *out);
-s32 x3_sceneSlotLoadRequest(s32 key, s32 slotIndex, s32 channel);
+/* The size of the buffer of the place's resource list. */
+#define GAME_ID_FILE_BUFFER_SIZE 2048
+s32 x3_sceneListParse(SceneResourceList *effectLists, s32 key, char *text);
 
-typedef struct CdDoneRecord {
-    u8 unmodeled_00[0x10];
-    union {
-        s32 signedId;
-        u16 idMagnitude;
-    } id;
-} CdDoneRecord;
-
-/* Completion callback of gameIdFileLoad: the record's signed word at +0x10 carries the id and, by its sign, whether
- * slotIndex 0 is loaded afterwards. */
-void x3_stateBlockCdReadDone(CdDoneRecord *doneRecord) {
+/* Completion callback of gameIdFileLoad: the request's parameter carries the id and, by its sign, whether slot 0 is
+ * loaded afterwards. The original read the low halfword of the parameter as the magnitude. Before the list is parsed,
+ * its last word becomes 0x240000, stored as the bytes 0, 0, '$', 0 in the console's byte order, which ends a list that
+ * fills the buffer. */
+void x3_stateBlockCdReadDone(void *request) {
+    CdFileRequest *fileRequest = request;
     s32 isPositive;
     s16 recordId;
-    u8 *effectLists;
+    u16 idMagnitude;
+    s32 listEnd = 0x240000;
+    SceneResourceList *effectLists;
 
-    isPositive = doneRecord->id.signedId >= 0;
-    recordId = isPositive ? doneRecord->id.idMagnitude : -doneRecord->id.idMagnitude;
-    effectLists = gGameStatePendingRecordLists;
-    if (recordId != STATE_OF_PENDING_RECORD(effectLists)->pendingValue) {
+    isPositive = fileRequest->callbackParam >= 0;
+    idMagnitude = (u16)fileRequest->callbackParam;
+    recordId = isPositive ? idMagnitude : -idMagnitude;
+    effectLists = &gGameStateBlock.pendingRecord;
+    if (recordId != gGameStateBlock.pendingValue) {
         x3_sceneListClear(effectLists);
         return;
     }
-    *(s32 *)gCdRecordBufferTail = 0x240000;
+    memcpy(x3_gGameIdFileBuffer + GAME_ID_FILE_BUFFER_SIZE - sizeof(listEnd), &listEnd, sizeof(listEnd));
     x3_sceneListClear(effectLists);
-    x3_sceneListParse(effectLists, recordId, gLoadedRecordFile);
+    x3_sceneListParse(effectLists, recordId, (char *)x3_gGameIdFileBuffer);
     if (isPositive) {
-        x3_sceneSlotLoadRequest(((s32 *)effectLists)[2], 0, 0);
+        x3_sceneSlotLoadRequest(effectLists->mapKey, 0, 0);
     }
 }
 
@@ -189,19 +160,17 @@ void x3_stateBlockCommit(void) {
     bcopy(&gGameStateBlock.pendingRecord, &gGameStateBlock.committedRecord, sizeof(SceneResourceList));
 }
 
-extern s32 gSlotLoadTokens[];
 void x3_xcBlockClear(void *clearedBlock);
-void x3_slotLoadDone(CdFileRequest *fileRequest);
-s32 x3_poolBlockFindByTag(s32 a, s32 b, s32 c, s32 d);
+void x3_slotLoadDone(void *request);
 
 /* Requests the load of record `key` into `slot` (key 0 clears the slot); 1 when the slot already holds it or the load
  * is queued. */
 s32 x3_sceneSlotLoadRequest(s32 key, s32 slot, s32 channel) {
     XcLoadCommand loadRequest;
-    s32 poolBlock;
+    void *poolBlock;
 
     if (key == 0) {
-        gSlotLoadTokens[slot] = 0;
+        gGameStateBlock.slotIds[slot] = 0;
         return 1;
     }
     if (gGameStateBlock.slotIds[slot] == key) {
@@ -214,8 +183,8 @@ s32 x3_sceneSlotLoadRequest(s32 key, s32 slot, s32 channel) {
     x3_xcBlockClear(&loadRequest);
     loadRequest.channel = channel;
     loadRequest.key = key;
-    loadRequest.buffer = (void *)poolBlock;
-    loadRequest.completionCallback = (void (*)(void *))x3_slotLoadDone;
+    loadRequest.buffer = poolBlock;
+    loadRequest.completionCallback = x3_slotLoadDone;
     loadRequest.callbackParam = slot;
     loadRequest.flags = 1;
     if (x3_xcLoadFile(&loadRequest) == 0) {
@@ -227,11 +196,11 @@ s32 x3_sceneSlotLoadRequest(s32 key, s32 slot, s32 channel) {
     return 1;
 }
 
-void x3_poolBlockTagWordSet(s32 block, s32 zero, s32 value);
 
 /* Load-completion callback: when the slot still holds the requested id it tags the pool block and marks the slot
  * loaded. */
-void x3_slotLoadDone(CdFileRequest *fileRequest) {
+void x3_slotLoadDone(void *request) {
+    CdFileRequest *fileRequest = request;
     s32 slotIndex = fileRequest->callbackParam;
     s32 slotId = gGameStateBlock.slotIds[slotIndex];
 
@@ -260,7 +229,6 @@ void x3_sceneSlotIdsClear(s32 slotIndex) {
 
 void x3_jumpPointsClear();
 void x3_floorLightSlotsReset();
-void x3_mapCollisionInit(void *collisionData);
 
 /* Clears the stage pointers and record counts of the state block, the jump points and the floor light slots, then
  * re-initialises collision from the cleared collision data. */
@@ -281,64 +249,63 @@ void x3_stateBlockReset(void) {
     x3_mapCollisionInit(gameStateBlock->collisionData);
 }
 
-s32 x3_poolBlockAlloc(s32 a);
-s32 x3_poolLiveBlockPayloadSize(s32 a);
-s32 x3_xcBlockDecode(s32 *a);
 
-/* Allocates the pool blocks for the slot-0 load (0xCF010000 and 0xCF080000) and passes them to xcBlockDecode. */
+/* Unpacks the map of slot 0 (the XC block in the bank 0xCF010000) into the bank 0xCF080000, which it allocates at the
+ * unpacked size when it is missing. The request was an array of eight words on the stack: it is the decoder's request
+ * type now, with the same members (the size word that the original left unset is cleared). */
 s32 x3_slotZeroLoadDecode(void) {
-    s32 poolBlocks[8];
+    XcStream request;
     s32 slotZeroEntry;
-    s32 archiveBlock;
+    void *archiveBlock;
     s32 isLoaded;
 
-    slotZeroEntry = gSlotLoadTokens[0];
-    poolBlocks[0] = x3_poolBlockFindByTag(0, 1, 0xCF010000, -1);
-    if (poolBlocks[0] == 0) {
+    memset(&request, 0, sizeof(request));
+    slotZeroEntry = gGameStateBlock.slotIds[0];
+    request.sourceAddress = x3_poolBlockFindByTag(0, 1, 0xCF010000, -1);
+    if (request.sourceAddress == 0) {
         return 0;
     }
     if (slotZeroEntry == 0) {
         return 0;
     }
-    poolBlocks[2] = x3_poolBlockFindByTag(0, 1, 0xCF080000, -1);
-    if (poolBlocks[2] == 0) {
-        archiveBlock = x3_poolBlockAlloc(((s32 *)poolBlocks[0])[1]);
-        poolBlocks[2] = archiveBlock;
+    request.destinationAddress = x3_poolBlockFindByTag(0, 1, 0xCF080000, -1);
+    if (request.destinationAddress == 0) {
+        archiveBlock = x3_poolBlockAlloc(((XcBlockEnvelope *)request.sourceAddress)->copyLength);
+        request.destinationAddress = archiveBlock;
         if (archiveBlock == 0) {
             return 0;
         }
         x3_poolBlockTagWordSet(archiveBlock, 1, 0xCF080000);
     }
-    poolBlocks[3] = x3_poolLiveBlockPayloadSize(poolBlocks[2]);
-    isLoaded = x3_xcBlockDecode(poolBlocks);
+    request.unk_0C = x3_poolLiveBlockPayloadSize(request.destinationAddress);
+    isLoaded = x3_xcBlockDecode(&request);
     return isLoaded != 0;
 }
 
 void x3_jumpPointsClear(void);
 void x3_floorLightSlotsReset(void);
 
-/* Stores the vector (1, 1, 1, 1) at destination: vmaxw takes the w lane of vf0 (1) into every lane, then sqc2 stores
- * vf1. */
+/* Stores the vector (1, 1, 1, 1): the original took the w lane of the vector unit's constant register into every
+ * lane. */
 static inline void SetOne(Vector4 *destination) {
-    __asm__ __volatile__("vmaxw.xyzw $vf1, $vf0, $vf0w\n sqc2 $vf1, 0(%0)" : : "r"(destination) : "memory");
+    destination->x = 1.0f;
+    destination->y = 1.0f;
+    destination->z = 1.0f;
+    destination->w = 1.0f;
 }
 
-/* Stores VU0 register vf0 (0, 0, 0, 1) to destination with sqc2. */
+/* Stores (0, 0, 0, 1), the vector unit's constant register of the original. */
 static inline void ZeroOut4(Vector4 *destination) {
-    __asm__ __volatile__("sqc2 $vf0, 0(%4)"
-                         : "=m"(destination->x), "=m"(destination->y), "=m"(destination->z), "=m"(destination->w)
-                         : "r"(destination));
+    destination->x = 0.0f;
+    destination->y = 0.0f;
+    destination->z = 0.0f;
+    destination->w = 1.0f;
 }
 
-void x3_xenoActorLightResetBlocks();
-void x3_xglLightPrepare();
-void x3_pxyModelRenderStateLoadLight();
-void x3_xglCullingMapLoad();
+void x3_pxyModelRenderStateLoadLight(const void *lightSet);
+void x3_xglCullingMapLoad(void *mapRecord);
 void x3_XenoActorSetFadeDistanceScale(f32);
-StageModel *x3_XenoActorAlloc();
-void x3_XenoActorRebuildBuffers();
-void x3_XenoActorSetPartFlags();
-void x3_XenoActorSetPartWeights();
+XenoActor *x3_XenoActorAlloc(void);
 
 /* Address of archive entry `entryIndex` (archive start + its offset), or 0 when the entry size is 0 (absent). */
 static inline void *archiveEntryGet(ArchiveHeader *archive, s32 entryIndex) {
@@ -351,7 +318,7 @@ int x3_stageSetup() {
     s32 i;
     ArchiveHeader *archive;
     MapRecordGroup *markerBlock;
-    StageModel *model;
+    XenoActor *model;
     GameStateBlock *state = &gGameStateBlock;
     archive = (ArchiveHeader *)x3_poolBlockFindByTag(0, 1, 0xCF080000, -1);
     if (!archive) {
@@ -365,10 +332,11 @@ int x3_stageSetup() {
     state->unitHeightBand = 10000.0f;
     SetOne(&state->vector850);
     x3_xenoActorLightResetBlocks();
-    x3_xglLightPrepare(state->light);
+    x3_xglLightPrepare((struct XglLightSet *)state->light);
     x3_pxyModelRenderStateLoadLight(state->light);
     x3_floorLightSlotsReset();
-    bcopy(x3_gFootEffectDefaults, state->footEffects, 0x190);
+    _Static_assert(sizeof(x3_gFootEffectDefaults) == sizeof(state->footEffects), "the foot effect table");
+    bcopy(x3_gFootEffectDefaults, state->footEffects, sizeof(state->footEffects));
     state->sceneData = archiveEntryGet(archive, 0);
     state->extraData = archiveEntryGet(archive, 1);
     state->collisionData = archiveEntryGet(archive, 2);
@@ -377,8 +345,10 @@ int x3_stageSetup() {
     x3_XenoActorSetFadeDistanceScale(1.0f);
     x3_mapCollisionInit(state->collisionData);
     markerBlock = x3_mapRecordGroupFind(0x300, -1);
-    /* kept: markerTable is the byte view of the marker table (u8 *) */
-    state->markerTable = (u8 *)markerBlock;
+    /* The marker table is entry 0 of group 0x300: a count and the rows after a header of 0x10 bytes. The group finder
+     * gives the address of such an entry in the file (its relocation byte is 1), so only the count at its start is
+     * read through the entry type. */
+    state->markerTable = markerBlock;
     state->markerEntries = 0;
     if (markerBlock) {
         state->markerEntries = (VecEntry *)((u8 *)markerBlock + sizeof(MarkerTableHeader));
@@ -405,13 +375,13 @@ int x3_stageSetup() {
     ZeroOut4(&model->position);
     ZeroOut4(&model->rotation);
     SetOne(&model->scale);
-    memset(model->visibility, 0, 0x20);
-    memset(state->stageModel->subVisibility, 0, 0x20);
-    /* kept: the extraData field stays s32; a void * field changes the emitted order of stageSetup */
-    state->stageModel->extraData = (s32)state->extraData;
-    state->stageModel->sceneData = state->sceneData;
-    x3_XenoActorRebuildBuffers(state->stageModel, state->extraData);
-    memset(state->partFlags, 0, 0x100);
+    memset(model->visibility, 0, sizeof(model->visibility));
+    memset(state->stageModel->subVisibility, 0, sizeof(state->stageModel->subVisibility));
+    /* The scene data and the extra data are the actor's first two resources (model and texture). */
+    state->stageModel->rsrc[XAct_Rsrc_TEX] = state->extraData;
+    state->stageModel->rsrc[XAct_Rsrc_MDL] = state->sceneData;
+    x3_XenoActorRebuildBuffers(state->stageModel);
+    memset(state->partFlags, 0, sizeof(state->partFlags));
     x3_XenoActorSetPartFlags(state->stageModel, state->partFlags);
     for (i = 0; i < 256; i++) {
         state->partWeights[i] = 1.0f;
@@ -428,7 +398,7 @@ f32 x3_markerPositionGet(DoublewordVector4 *outPosition, s16 id) {
     s32 markerIndex;
     f32 markerValue;
 
-    __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(outPosition) : "memory");
+    ZeroOut4(&outPosition->vector);
     if (id == -1) {
         return 0.0f;
     }
@@ -437,7 +407,7 @@ f32 x3_markerPositionGet(DoublewordVector4 *outPosition, s16 id) {
         return 0.0f;
     }
     marker = state->markerEntries;
-    for (markerIndex = 0; markerIndex < *(u16 *)state->markerTable; markerIndex++, marker++) {
+    for (markerIndex = 0; markerIndex < state->markerTable->recordCount; markerIndex++, marker++) {
         if (marker->id == id) {
             outPosition->vector.x = marker->x;
             outPosition->vector.y = marker->y;
@@ -454,7 +424,7 @@ f32 x3_markerPositionGet(DoublewordVector4 *outPosition, s16 id) {
     return markerValue;
 }
 
-extern JumpPoint gJumpPoints[];
+#define gJumpPoints (gGameStateBlock.jumpPoints)
 
 /* Zeroes the 16 jump points of gJumpPoints and marks each one free (id -1). */
 void x3_jumpPointsClear(void) {
@@ -471,7 +441,7 @@ void x3_jumpPointsClear(void) {
 
 /* Adds or updates jump point `id` (native jumpPos): a new point takes the first free entry, copying the offset or the
  * marker position from markerPositionGet; an existing one gets the new place and entry. 0 when the table is full. */
-s32 x3_jumpPointAdd(s16 id, s16 destinationPlace, s16 destinationEntry, void *offset) {
+s32 x3_jumpPointAdd(s16 id, s16 destinationPlace, s16 destinationEntry, const Vector4 *offset) {
     JumpPoint *point;
     s32 pointIndex;
 
@@ -480,9 +450,18 @@ s32 x3_jumpPointAdd(s16 id, s16 destinationPlace, s16 destinationEntry, void *of
         if (point->id < 0) {
             point->id = id;
             if (offset != 0) {
-                QuadwordCopyT0(point, offset);
+                point->x = offset->x;
+                point->y = offset->y;
+                point->z = offset->z;
+                point->w = offset->w;
             } else {
-                point->w = x3_markerPositionGet((DoublewordVector4 *)point, id);
+                DoublewordVector4 markerPosition;
+
+                /* The original let markerPositionGet write the first 16 bytes of the point. */
+                point->w = x3_markerPositionGet(&markerPosition, id);
+                point->x = markerPosition.vector.x;
+                point->y = markerPosition.vector.y;
+                point->z = markerPosition.vector.z;
             }
             point->destinationPlace = destinationPlace;
             point->destinationEntry = destinationEntry;
@@ -523,12 +502,11 @@ JumpPoint *x3_jumpPointFind(s16 id) {
     return 0;
 }
 
-extern f32 x3_gGameLoopRuntimeStorage[];
-float x3_MMathCalcDist();
+float x3_MMathCalcDist(const Vector4 *from, const Vector4 *to);
 
-/* Nearest jump point to `pos` within 14 units of the runtime scale; points whose place equals the key of map slot 0 get
- * a 3-unit bonus. */
-JumpPoint *x3_jumpPointNearest(void *pos) {
+/* Nearest jump point to `pos` within 14 units of the scale of the place; points whose place equals the key of map slot
+ * 0 get a 3-unit bonus. */
+JumpPoint *x3_jumpPointNearest(const Vector4 *pos) {
     JumpPoint *point;
     JumpPoint *nearestPoint;
     GameStateBlock *stateBlock;
@@ -536,16 +514,17 @@ JumpPoint *x3_jumpPointNearest(void *pos) {
     f32 distance;
     s32 checkedCount;
 
-    bestDistance = x3_gGameLoopRuntimeStorage[364 / 4] * 14.0f;
+    bestDistance = GAME_LOOP_BLOCK->scale16C * 14.0f;
     nearestPoint = 0;
     checkedCount = 0;
     point = gJumpPoints;
     if (point->id >= 0) {
-        stateBlock = (GameStateBlock *)((u8 *)point - 1584);
+        /* The original reached the state block from the table by its offset. */
+        stateBlock = &gGameStateBlock;
         do {
-            distance = x3_MMathCalcDist(pos, point);
+            distance = x3_MMathCalcDist(pos, (const Vector4 *)point);
             if (point->destinationPlace == stateBlock->slotIds[0]) {
-                distance = distance - x3_gGameLoopRuntimeStorage[364 / 4] * 3.0f;
+                distance = distance - GAME_LOOP_BLOCK->scale16C * 3.0f;
             }
             if (distance <= bestDistance) {
                 bestDistance = distance;
@@ -640,22 +619,21 @@ typedef signed char s8;
 int x3_stagePartAlphaSet(s32 partIndex, f32 weight) {
     GameStateBlock *state;
     s8 *partAlpha;
-    s32 alphaOffset;
 
     state = x3_stateBlockGet();
     if ((u32)partIndex > 0x100) {
         return 0;
     }
     state->partFlags[partIndex] &= 0xfe;
-    alphaOffset = partIndex + 0x350;
-    partAlpha = (s8 *)((u8 *)state->stageModel + alphaOffset);
+    /* The original reached partAlpha of the actor by its offset 0x350. */
+    partAlpha = (s8 *)&state->stageModel->partAlpha[partIndex];
     *partAlpha = (weight > 0.99f) ? -1 : (s32)(weight * 255.0f);
     return 1;
 }
 
-extern s32 gEffectWordTable[];
+#define gEffectWordTable (gGameStateBlock.footEffects)
 
-#define WORD_TABLE_COUNT 0x64
+#define WORD_TABLE_COUNT FOOT_EFFECT_COUNT
 
 /* Returns word `wordIndex` of the word table gEffectWordTable, or 0 when the index is WORD_TABLE_COUNT or more. */
 s32 x3_wordTableGet(u32 wordIndex) {
@@ -675,20 +653,18 @@ s32 x3_wordTableSet(u32 wordIndex, s32 wordValue) {
     return 1;
 }
 
-void x3_poolInit(s32 begin, s32 end);
-
-/* Initialises the pool over the default memory range 0x00E00000 to 0x01200000 (poolInit). */
+/* Initialises the pool over upper memory, 0x1200000 bytes from 0x00E00000 (poolInit). */
 void x3_memoryRangeInitDefault(void) {
-    x3_poolInit(0xE00000, 0x01200000);
+    x3_poolInit(x3_memUpperAt(X3_UPPER_POOL), X3_MEM_UPPER_SIZE);
 }
 
-s32 x3_poolBlockAcquireByTag(s32 blockSize, s32 poolTag);
+void *x3_poolBlockAcquireByTag(s32 blockSize, s32 poolTag);
 
 /* Returns the pool block already tagged `poolTag` (poolBlockFindByTag), or else allocates a block of `blockSize`
  * (poolBlockAlloc) and tags it with `poolTag`. */
-s32 x3_poolBlockAcquireByTag(s32 blockSize, s32 poolTag) {
-    s32 block;
-    s32 foundBlock;
+void *x3_poolBlockAcquireByTag(s32 blockSize, s32 poolTag) {
+    void *block;
+    void *foundBlock;
 
     foundBlock = x3_poolBlockFindByTag(0, 1, poolTag, -1);
     if (foundBlock != 0) {
@@ -807,7 +783,6 @@ s32 x3_memoryBanksReserve(s32 memoryBankMask) {
     return errors == 0;
 }
 
-s32 x3_poolReleaseMatching(s32 mode, s32 expected, s32 mask);
 
 /* Releases the pool blocks of each memory bank selected in the mask. */
 void x3_memoryBanksReset(s32 memoryBankMask) {
@@ -840,27 +815,15 @@ void x3_studioCameraInit(void) {
     x3_xglStudioMainCameraInit();
 }
 
-/* The head of an XglCamera (include/main/xgl_2.h) as studioMainCameraSetup writes it; the header's field types are not
- * used here. */
-typedef struct StudioCameraSetup {
-    u32 active;
-    u8 unmodeled_04[0x9C];
-    f32 unk_A0;
-    u8 unmodeled_A4[0x2C];
-    s32 unk_D0;
-    f32 unk_D4;
-    s32 unk_D8;
-} StudioCameraSetup;
-
 void x3_setCurrentStudio(int studio);
-StudioCameraSetup *x3_xglStudioGetCamera2(int camera_index);
+XglCamera *x3_xglStudioGetCamera2(int camera_index);
 void x3_xglCameraInit(void *camera);
 void x3_xglCameraMove(void *camera);
 void x3_xglCameraSetPadPort(void *camera, int port);
 
 /* Initialises studio 0's main camera on pad port 0 and activates it. */
 void x3_studioMainCameraSetup(void) {
-    StudioCameraSetup *camera;
+    XglCamera *camera;
     f32 cameraScale;
     f32 cameraOffsetA0;
     s32 isActive;
@@ -876,34 +839,28 @@ void x3_studioMainCameraSetup(void) {
         cameraScale = 2.5f;
     } while (0);
     cameraOffsetA0 = -0.104719758f;
+    /* The original wrote these by offset (+0xA0, +0xD0 to +0xD8): the pitch and the position of the travel view. The
+     * two zero words were stored as integers, the same bits as 0.0. */
     camera->active = isActive;
-    camera->unk_A0 = cameraOffsetA0;
-    camera->unk_D4 = cameraScale;
-    camera->unk_D8 = 0;
-    camera->unk_D0 = 0;
+    camera->travel.rotation.x = cameraOffsetA0;
+    camera->travel.position.y = cameraScale;
+    camera->travel.position.z = 0.0f;
+    camera->travel.position.x = 0.0f;
 }
 
-f32 x3_UnduCheck();
-
-typedef struct CollisionContext {
-    s32 first;
-    s32 second;
-    u8 unmodeled_08[0x1c];
-    s32 mode;
-} CollisionContext;
-
-/* Sets p->y from UnduCheck and leaves the first, second and mode words of the context unchanged. */
-void x3_collisionSetPositionY(Vector4 *position, Vector4 *probe, CollisionContext *collisionContext) {
-    s32 savedFirst;
-    s32 savedSecond;
+/* Sets position->y from UnduCheck and leaves the hit record, the previous record and the triangle kind of the
+ * collision object unchanged (the original saved the words at +0x00, +0x04 and +0x24). */
+void x3_collisionSetPositionY(Vector4 *position, Vector4 *probe, MapCollisionObject *collisionContext) {
+    MapRecord *savedFirst;
+    MapRecord *savedSecond;
     s32 savedMode;
-    savedFirst = collisionContext->first;
-    savedSecond = collisionContext->second;
-    savedMode = collisionContext->mode;
+    savedFirst = collisionContext->record;
+    savedSecond = collisionContext->previousRecord;
+    savedMode = collisionContext->kind;
     position->y = x3_UnduCheck(position, probe, collisionContext);
-    collisionContext->first = savedFirst;
-    collisionContext->second = savedSecond;
-    collisionContext->mode = savedMode;
+    collisionContext->record = savedFirst;
+    collisionContext->previousRecord = savedSecond;
+    collisionContext->kind = savedMode;
 }
 
 s32 x3_roundScaledToInt(f32 firstFactor, f32 secondFactor);
@@ -932,28 +889,20 @@ s32 x3_roundScaledToInt(f32 firstFactor, f32 secondFactor) {
     return (s32)product;
 }
 
-f32 x3_MMathCalcDir(void *v);
 f32 x3_MMathCalcRotNear(f32 a, f32 b);
 
-typedef struct FacingActor {
-    u8 unmodeled_00[0x20];
-    Vector4 position;
-    u8 unmodeled_30[0x20];
-    Vector4 rotation;
-} FacingActor;
-
-/* Absolute angle between the actor's facing (rotation.y) and the direction of its position vector. The callers
- * (treasureBoxHandlers.c, doorSpawner.c) pass the point as a second argument, which this definition does not declare.
- */
-f32 x3_actorFacingError(FacingActor *actor) {
+/* Absolute angle between the actor's facing (rotation.y) and the direction from its position to point. The original
+ * declared only the actor and left the point in the second argument register for MMathCalcDir: the callers
+ * (treasureBoxHandlers.c, doorSpawner.c, playerController.c) pass it, so the port names it. */
+f32 x3_actorFacingError(XenoActor *actor, const Vector4 *point) {
     f32 direction;
     f32 angleDelta;
 
-    direction = x3_MMathCalcDir(&actor->position);
+    direction = x3_MMathCalcDir(&actor->position, point);
     angleDelta = x3_MMathCalcRotNear(actor->rotation.y, direction);
     return __builtin_fabsf(angleDelta);
 }
 
 GameStateBlock x3_gGameStateBlockStorage;
 unsigned char x3_gGameIdFileBufferPrefix[32];
-unsigned char x3_gGameIdFileBuffer[2048];
+unsigned char x3_gGameIdFileBuffer[GAME_ID_FILE_BUFFER_SIZE];

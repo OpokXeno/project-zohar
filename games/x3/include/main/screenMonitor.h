@@ -12,5 +12,9 @@ typedef struct MonitorMenuBuffer {
 } MonitorMenuBuffer;
 
 void x3_monitorSetupRun(MonitorMenuBuffer *overview);
+/* The screen offset of the screen adjustment, in the original's steps (x: 5 units of the display, y: 1 line). The
+ * original moved the picture on the television with them. */
+void x3_monitorScreenOffsetGet(int *x, int *y);
+void x3_monitorApplyOffset(int dxStep, int dyStep);
 
 #endif

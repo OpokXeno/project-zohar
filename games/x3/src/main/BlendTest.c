@@ -5,6 +5,7 @@
 #include "main/xgl_pad.h"
 #include "main/xenoActor.h"
 #include "main/xgl_2.h"
+#include "main/test.h"
 
 int x3_battleResultRunOnce(int mode);
 
@@ -25,14 +26,11 @@ typedef struct BlendTestPathTable {
     const char *file[2][PATH_COUNT];
 } BlendTestPathTable;
 
-extern const char x3_gTestSourceFileName[];
-extern const BlendTestPathTable x3_gBlendTestPathTable;
 extern PadRecord x3_PadData[2];
 XenoActor *x3_XenoActorAlloc(void);
 int x3_XenoActorRebuildBuffers(XenoActor *actor);
 void x3_XenoActorDoit(void);
 void x3_XenoActorDisp(void);
-void x3_XenoActorPoolInitDefault(void);
 void x3_XenoActorReleaseAll(void);
 void x3_XenoActorSetHoldFlag(void);
 void x3_XenoActorClearHoldFlag(void);
@@ -46,32 +44,30 @@ void x3_xglCameraSetWindow(XglCamera *camera, int left, int top, int right, int 
 XglCamera *x3_xglStudioSelectGetActiveCamera(int studio_index);
 void x3_xglRenderClearFrame(void);
 void x3_xglSleep(void);
-u32 x3_xglSRand(void);
 void x3_setCurrentStudio(int studio);
 void x3_studioCameraAt(XglCamera **camera, int index);
-void x3_pxySetFieldMode(int enabled);
-int x3_testLoadFile(int *loadAddr, const char *path);
+void x3_pxySetFieldMode(s32 enabled);
 
-const BlendTestPathTable x3_gBlendTestPathTable = {
+static const BlendTestPathTable x3_gBlendTestPathTable = {
     {
-        {x3_gTestSourceFileName + 0x10, x3_gTestSourceFileName + 0x38, x3_gTestSourceFileName + 0x60,
-         x3_gTestSourceFileName + 0x88},
-        {x3_gTestSourceFileName + 0xB8, x3_gTestSourceFileName + 0xE8, x3_gTestSourceFileName + 0x118,
-         x3_gTestSourceFileName + 0x88},
+        {"host0:/home/xeno/work/iwase/nep.pxy", "host0:/home/xeno/work/iwase/nep.txy",
+         "host0:/home/xeno/work/iwase/nep.xhr", "host0:/home/xeno/work/iwase/kosmos01.xap"},
+        {"host0:/home/xeno/work/iwase/shionH00.pxy", "host0:/home/xeno/work/iwase/shionH00.txy",
+         "host0:/home/xeno/work/iwase/shionH00.xhr", "host0:/home/xeno/work/iwase/kosmos01.xap"},
     },
 };
 
 /* Blend test: loads the test map and two actors, then runs the pad loop until SELECT+START. */
 void x3_blendTestMain(void) {
     BlendTestPathTable actorPathTable;
-    int loadCursor;
+    unsigned char *loadCursor;
     XglCamera *camera;
     XenoActor *mapActor;
     XenoActor *actors[2];
     u32 i;
     int holdMode;
 
-    loadCursor = 0xE00000;
+    loadCursor = x3_testHeapBase();
     actorPathTable = x3_gBlendTestPathTable;
     holdMode = 0;
     x3_XenoActorPoolInitDefault();
@@ -113,7 +109,7 @@ void x3_blendTestMain(void) {
         if (actors[i]->rsrc[XAct_Rsrc_XAP] == 0) {
             x3_assertFailed("pAct[i]->rsrc[XAct_Rsrc_XAP] != NULL", "BlendTest.euc.c", 80);
         }
-        ((DoublewordVector4 *)&actors[i]->position)->vector.x += (float)i;
+        actors[i]->position.x += (float)i;
         x3_XenoActorRebuildBuffers(actors[i]);
     }
 

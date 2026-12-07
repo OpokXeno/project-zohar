@@ -1,37 +1,49 @@
 #include "common.h"
 
+#include "main/cameraShared.h"
+#include "main/sefGeometry.h"
 #include "shared.h"
 #include "vu0_macro.h"
+#include "x3_memory.h"
 
-/* One value of the scratchpad block at 0x70000000 (the effect work area). */
-#define SEF_SCRATCHPAD(type, offset) (*(type *)(0x70000000 + (offset)))
-typedef float f32;
+/* The ring vertices of the battle camera: a list at the start of the scratchpad, as in the original. */
+#define BATTLE_CAMERA_RING ((Vector4 *)x3_memScratchpadAt(0))
 
+/* The record of the closing view (phase 4 of the battle camera), which the battle code keeps in its 0xA0-byte record.
+ * It holds no pointers. The first 0x30 bytes are the camera source block that cameraSourcesCopyFromObject reads: the
+ * position, the angles (ringCentre, its w the distance) and the field of view (radius). */
 typedef struct TiRingSource {
-    unsigned char unk_00[0x04];
-    f32 minY;
-    unsigned char unk_08[0x08];
-    Vector4 ringCentre;
-    f32 radius;
+    Vector4 position;   /* +0x00: y is the floor limit */
+    Vector4 ringCentre; /* +0x10 */
+    f32 radius;         /* +0x20 */
     unsigned char unk_24[0x0c];
     Vector4 vec30;
-    DoublewordAlignedVector4 vec40;
+    Vector4 vec40;
     short ringSlotCount;
     short ringSlotIndex;
     short ringStage;
     short ringMode;
 } TiRingSource;
 
-void x3_cameraOrbitPosition(Vector4 *destination, TiRingSource *source, Vector4 *offset);
-void x3_vector3fLerp(Vector4 *destination, Vector4 *a, Vector4 *b, f32 t);
+_Static_assert(offsetof(TiRingSource, ringCentre) == offsetof(CameraSourceBlock, second), "source block angles");
+_Static_assert(offsetof(TiRingSource, radius) == offsetof(CameraSourceBlock, scalar), "source block scalar");
 
-typedef int s32;
-
+void x3_vector3fLerp(Vector4 *destination, const Vector4 *a, const Vector4 *b, f32 t);
 f32 x3_progressCurveQ15A(s32 value);
-void x3_cameraSourcesCopyFromObject(TiRingSource *source);
-
 void x3_battleCameraFramingDraw(TiRingSource *ringSource, s32 drawMode);
-void x3_battleCameraFramingMeanCentre(Vector4 *meanCentre, void *ringSourceRef);
+void x3_battleCameraFramingMeanCentre(Vector4 *meanCentre, const Vector4 *ringSourcePosition);
+void x3_battleCameraRingEmitOffsetA(Vector4 *vertices, s32 *emittedVertexCount, s32 actorSlot);
+void x3_cameraViewFitSetMargins(f32 scaleX, f32 scaleY);
+void x3_cameraViewFitMoveBack(Vector4 *position, const Vector4 *angles, const Vector4 *points, s32 pointCount,
+                              s32 firstPass, f32 scale);
+void x3_cameraAngleBoxGrow(Vector4 *boxMin, Vector4 *boxMax, const Vector4 *fromVector, const Vector4 *toVector);
+void x3_xglVectorScale(Vector4 *destination, const Vector4 *source, f32 scale);
+f32 x3_actorSlotGetRadius(s32 actorSlotIndex);
+s32 x3_actorSlotGetVector(Vector4 *vectorOut, s32 actorSlotIndex, s32 k);
+void x3_battleCameraRingEmitCircle(Vector4 *vertices, s32 *counter, const Vector4 *offset, f32 radius);
+void x3_xglMatrixStackMulVector(Vector4 *transformedVector, const Vector4 *vector);
+void x3_xglMatrixStackRotY(f32 angle);
+void x3_xglMatrixStackUnit(void);
 
 /* Per-frame update of a ring source. On the first frame (ringStage 0) it
  * sets ringCentre from the ring mean (battleCameraFramingMeanCentre), draws the ring and keeps
@@ -40,18 +52,18 @@ void x3_battleCameraFramingMeanCentre(Vector4 *meanCentre, void *ringSourceRef);
  * and copies the result to vec40. The first quadword is saved and restored
  * around cameraSourcesCopyFromObject. */
 void x3_battleCameraFramingUpdate(TiRingSource *ringSource) {
-    u64 savedFirstQuad[2];
+    Vector4 savedFirstQuad;
     f32 weight;
 
     if (ringSource->ringStage == 0) {
         if (ringSource->ringMode == 0) {
-            x3_battleCameraFramingMeanCentre(&ringSource->ringCentre, ringSource);
+            x3_battleCameraFramingMeanCentre(&ringSource->ringCentre, &ringSource->position);
             x3_battleCameraFramingDraw(ringSource, 0);
-            x3_battleCameraFramingMeanCentre(&ringSource->ringCentre, ringSource);
+            x3_battleCameraFramingMeanCentre(&ringSource->ringCentre, &ringSource->position);
             x3_battleCameraFramingDraw(ringSource, 1);
         }
         ringSource->ringCentre.w = 5.0f;
-        x3_cameraOrbitPosition(&ringSource->vec30, ringSource, &ringSource->ringCentre);
+        x3_cameraOrbitPosition(&ringSource->vec30, &ringSource->position, &ringSource->ringCentre);
         if (ringSource->vec30.y < 0.4f) {
             ringSource->vec30.y = 0.4f;
         }
@@ -63,24 +75,17 @@ void x3_battleCameraFramingUpdate(TiRingSource *ringSource) {
         ringSource->ringSlotIndex = ringSource->ringSlotIndex + 1;
     }
     weight = x3_progressCurveQ15A((s32)((f32)ringSource->ringSlotIndex / (f32)ringSource->ringSlotCount * 32768.0f));
-    savedFirstQuad[0] = ((u64 *)ringSource)[0];
-    savedFirstQuad[1] = ((u64 *)ringSource)[1];
-    x3_vector3fLerp((Vector4 *)ringSource, &ringSource->vec30, (Vector4 *)ringSource, weight);
+    savedFirstQuad = ringSource->position;
+    x3_vector3fLerp(&ringSource->position, &ringSource->vec30, &ringSource->position, weight);
     if (ringSource->ringStage == 0) {
         ringSource->ringStage = 1;
     } else {
-        x3_vector3fLerp((Vector4 *)ringSource, (Vector4 *)&ringSource->vec40, (Vector4 *)ringSource, 0.25f);
+        x3_vector3fLerp(&ringSource->position, &ringSource->vec40, &ringSource->position, 0.25f);
     }
-    ((u64 *)&ringSource->vec40)[0] = ((u64 *)ringSource)[0];
-    ((u64 *)&ringSource->vec40)[1] = ((u64 *)ringSource)[1];
-    x3_cameraSourcesCopyFromObject(ringSource);
-    ((u64 *)ringSource)[0] = savedFirstQuad[0];
-    ((u64 *)ringSource)[1] = savedFirstQuad[1];
+    ringSource->vec40 = ringSource->position;
+    x3_cameraSourcesCopyFromObject((const CameraSourceBlock *)ringSource);
+    ringSource->position = savedFirstQuad;
 }
-
-void x3_battleCameraRingEmitOffsetA(Vector4 *vertices, s32 *emittedVertexCount, s32 actorSlot);
-void x3_cameraViewFitSetMargins(f32 scaleX, f32 scaleY);
-void x3_cameraViewFitMoveBack(void *source, void *offset, void *vertices, f32 radius, s32 emittedVertexCount, s32 mode);
 
 /* Draws a ring source: emits its eight ring vertices into the scratchpad,
  * draws them at the source offset with radius, and keeps minY at 0.4 or more. */
@@ -90,23 +95,20 @@ void x3_battleCameraFramingDraw(TiRingSource *ringSource, s32 drawMode) {
 
     emittedVertexCount = 0;
     for (ringSlot = 0; ringSlot < 8; ringSlot++) {
-        x3_battleCameraRingEmitOffsetA(&SEF_SCRATCHPAD(Vector4, 0x0), &emittedVertexCount, ringSlot);
+        x3_battleCameraRingEmitOffsetA(BATTLE_CAMERA_RING, &emittedVertexCount, ringSlot);
     }
     x3_cameraViewFitSetMargins(0.85f, 0.625f);
-    x3_cameraViewFitMoveBack(ringSource, &ringSource->ringCentre, &SEF_SCRATCHPAD(Vector4, 0x0), ringSource->radius,
-                          emittedVertexCount, drawMode);
-    if (ringSource->minY < 0.4f) {
-        ringSource->minY = 0.4f;
+    x3_cameraViewFitMoveBack(&ringSource->position, &ringSource->ringCentre, BATTLE_CAMERA_RING,
+                             emittedVertexCount, drawMode, ringSource->radius);
+    if (ringSource->position.y < 0.4f) {
+        ringSource->position.y = 0.4f;
     }
 }
 
-void x3_cameraAngleBoxGrow(Vector4 *accum, Vector4 *sum, Vector4 *vertex, void *src);
-void x3_xglVectorScale(Vector4 *destination, Vector4 *source, f32 scale);
-
-/* Writes into dest the mean of the eight ring vertices of the scratchpad:
- * cameraAngleBoxGrow folds each vertex into accum and sum (with src), then
+/* Writes into meanCentre the mean of the eight ring vertices of the scratchpad:
+ * cameraAngleBoxGrow folds each vertex into accum and sum (with the source position), then
  * dest = (accum + sum) * 0.5. */
-void x3_battleCameraFramingMeanCentre(Vector4 *meanCentre, void *ringSourceRef) {
+void x3_battleCameraFramingMeanCentre(Vector4 *meanCentre, const Vector4 *ringSourcePosition) {
     Vector4 accum;
     Vector4 vertexSum;
     s32 emittedVertexCount;
@@ -117,13 +119,13 @@ void x3_battleCameraFramingMeanCentre(Vector4 *meanCentre, void *ringSourceRef) 
     memset(&vertexSum, 0, 16);
     emittedVertexCount = 0;
     for (ringSlot = 0; ringSlot < 8; ringSlot++) {
-        x3_battleCameraRingEmitOffsetA(&SEF_SCRATCHPAD(Vector4, 0x0), &emittedVertexCount, ringSlot);
+        x3_battleCameraRingEmitOffsetA(BATTLE_CAMERA_RING, &emittedVertexCount, ringSlot);
     }
     ringSlot = 0;
     if (emittedVertexCount > 0) {
-        vertex = &SEF_SCRATCHPAD(Vector4, 0x0);
+        vertex = BATTLE_CAMERA_RING;
         do {
-            x3_cameraAngleBoxGrow(&accum, &vertexSum, vertex, ringSourceRef);
+            x3_cameraAngleBoxGrow(&accum, &vertexSum, vertex, ringSourcePosition);
             vertex++;
             ringSlot++;
         } while (ringSlot < emittedVertexCount);
@@ -132,66 +134,51 @@ void x3_battleCameraFramingMeanCentre(Vector4 *meanCentre, void *ringSourceRef) 
     x3_xglVectorScale(meanCentre, meanCentre, 0.5f);
 }
 
-f32 x3_actorSlotGetRadius();
-s32 x3_actorSlotGetVector();
-void x3_battleCameraRingEmitCircle(Vector4 *vertices, s32 *counter, void *offset, f32 radius);
-
 /* Same as battleCameraRingEmitOffsetA with the first offset vector of kind 2 instead of kind 1. */
 void x3_battleCameraRingEmitOffsetB(Vector4 *vertices, s32 *emittedVertexCount, s32 actorSlot) {
-    s32 offsetVector[4];
+    Vector4 offsetVector;
     f32 radius;
 
     radius = x3_actorSlotGetRadius(actorSlot);
-    if (x3_actorSlotGetVector(&offsetVector[0], actorSlot, 2) != 0) {
-        x3_battleCameraRingEmitCircle(vertices, emittedVertexCount, &offsetVector[0], radius);
-        if (x3_actorSlotGetVector(&offsetVector[0], actorSlot, 0) != 0) {
-            x3_battleCameraRingEmitCircle(vertices, emittedVertexCount, &offsetVector[0], radius);
+    if (x3_actorSlotGetVector(&offsetVector, actorSlot, 2) != 0) {
+        x3_battleCameraRingEmitCircle(vertices, emittedVertexCount, &offsetVector, radius);
+        if (x3_actorSlotGetVector(&offsetVector, actorSlot, 0) != 0) {
+            x3_battleCameraRingEmitCircle(vertices, emittedVertexCount, &offsetVector, radius);
         }
     }
 }
 
-void x3_xglMatrixStackMulVector();
-void x3_xglMatrixStackRotY(f32);
-void x3_xglMatrixStackUnit();
-
 /* Emits eight vertices on a circle of the given radius, each rotated 45 degrees further, and adds offsetVector to every
- * one with VU0. */
-void x3_battleCameraRingEmitCircle(Vector4 *vertices, s32 *emittedVertexCount, void *offsetVector, f32 radius) {
-    f32 ringPoint[4];
-    s32 nextVertexCount;
+ * one. */
+void x3_battleCameraRingEmitCircle(Vector4 *vertices, s32 *emittedVertexCount, const Vector4 *offsetVector, f32 radius) {
+    Vector4 ringPoint;
     s32 angleStep;
     Vector4 *emittedVertex;
 
     angleStep = 0;
-    memset(&ringPoint[0], 0, 0x10);
-    ringPoint[2] = radius;
+    memset(&ringPoint, 0, sizeof(ringPoint));
+    ringPoint.z = radius;
     do {
         x3_xglMatrixStackUnit();
         x3_xglMatrixStackRotY(angleStep * 45.0f * 0.0174532793f);
-        x3_xglMatrixStackMulVector(&vertices[*emittedVertexCount], &ringPoint[0]);
-        /* kept: the element address is built as an integer; pointer arithmetic puts the base first and changes the
-         * order. */
-        emittedVertex = (Vector4 *)((*emittedVertexCount << 4) + (s32)vertices);
-        __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(emittedVertex) : "memory");
-        __asm__ __volatile__("lqc2 vf21, 0(%0)" : : "r"(offsetVector) : "memory");
-        __asm__ __volatile__("vadd.xyzw vf20, vf20, vf21" : : : "memory");
-        __asm__ __volatile__("sqc2 vf20, 0(%0)" : : "r"(emittedVertex) : "memory");
+        x3_xglMatrixStackMulVector(&vertices[*emittedVertexCount], &ringPoint);
+        emittedVertex = &vertices[*emittedVertexCount];
+        Vu0AddVector(emittedVertex, emittedVertex, offsetVector);
         angleStep += 1;
-        nextVertexCount = *emittedVertexCount + 1;
-        *emittedVertexCount = nextVertexCount;
+        *emittedVertexCount = *emittedVertexCount + 1;
     } while (angleStep < 8);
 }
 
 /* Emits the ring vertices of the actor slot's offset vector of kind 1, then of kind 0 when that one is present. */
 void x3_battleCameraRingEmitOffsetA(Vector4 *vertices, s32 *emittedVertexCount, s32 actorSlot) {
-    s32 offsetVector[4];
+    Vector4 offsetVector;
     f32 radius;
 
     radius = x3_actorSlotGetRadius(actorSlot);
-    if (x3_actorSlotGetVector(&offsetVector[0], actorSlot, 1) != 0) {
-        x3_battleCameraRingEmitCircle(vertices, emittedVertexCount, &offsetVector[0], radius);
-        if (x3_actorSlotGetVector(&offsetVector[0], actorSlot, 0) != 0) {
-            x3_battleCameraRingEmitCircle(vertices, emittedVertexCount, &offsetVector[0], radius);
+    if (x3_actorSlotGetVector(&offsetVector, actorSlot, 1) != 0) {
+        x3_battleCameraRingEmitCircle(vertices, emittedVertexCount, &offsetVector, radius);
+        if (x3_actorSlotGetVector(&offsetVector, actorSlot, 0) != 0) {
+            x3_battleCameraRingEmitCircle(vertices, emittedVertexCount, &offsetVector, radius);
         }
     }
 }

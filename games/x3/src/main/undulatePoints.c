@@ -6,15 +6,12 @@ typedef unsigned char u8;
 typedef int s32;
 typedef float f32;
 
-typedef struct SlopeRecordSet {
-    Vector4 points[16];
-    u8 flags[16];
-} SlopeRecordSet;
+#include "x3_original_defect.h"
 
-extern Vector4 x3_gSlopeRecordsStorage[16];
+#define SLOPE_COUNT 16
 
-/* The slope record table viewed with its flag bytes, which lie in the storage right after the records (gSlopeFlags). */
-#define gSlopeRecords ((SlopeRecordSet *)x3_gSlopeRecordsStorage)
+extern Vector4 x3_gSlopeRecordsStorage[SLOPE_COUNT];
+extern unsigned char x3_gSlopeFlags[SLOPE_COUNT];
 
 f32 x3_xglSin(f32 angle);
 f32 x3_xglCos(f32 angle);
@@ -23,14 +20,12 @@ void x3_xglVectorScaleXYZ(Vector4 *destination, const Vector4 *source, float sca
 /* Clears every slope record to (0, 0, 0, 1) and every flag byte to 0. */
 void x3_slopeResetAll(void) {
     s32 i;
-    SlopeRecordSet *pointSet;
     u8 *flagCursor;
     Vector4 *pointCursor;
 
-    pointSet = gSlopeRecords;
-    flagCursor = pointSet->flags;
-    pointCursor = pointSet->points;
-    for (i = 0; i < 16; i++) {
+    flagCursor = x3_gSlopeFlags;
+    pointCursor = x3_gSlopeRecordsStorage;
+    for (i = 0; i < SLOPE_COUNT; i++) {
         pointCursor->x = 0;
         pointCursor->y = 0;
         pointCursor->z = 0;
@@ -50,13 +45,18 @@ void x3_slopeSetSpeedMode(s32 pointIndex, s32 *pointArgValues) {
     f32 angle;
     f32 sinValue;
 
+    if (pointIndex < 0 || pointIndex >= SLOPE_COUNT) {
+        /* B5: a slope record number outside 0..15 from a script wrote beside the slope table */
+        X3_ORIGINAL_DEFECT(B5, "slope record number out of range");
+        return;
+    }
     angle = (f32)pointArgValues[0] * inputScale * piValue / 180.0f;
     sinValue = x3_xglSin(angle);
     x3_gSlopeRecordsStorage[pointIndex].x = sinValue;
     x3_gSlopeRecordsStorage[pointIndex].y = x3_xglCos(angle);
     x3_gSlopeRecordsStorage[pointIndex].z = (f32)pointArgValues[1] * inputScale;
     x3_gSlopeRecordsStorage[pointIndex].w = (f32)pointArgValues[2] * inputScale;
-    gSlopeRecords->flags[pointIndex] = 2;
+    x3_gSlopeFlags[pointIndex] = 2;
 }
 
 /* Native slopeSpeed: sets slope record pointIndex like slopeSetSpeedMode, but divides the speed by 30 (it is given per
@@ -67,16 +67,19 @@ void x3_slopeSetConstantMode(s32 pointIndex, s32 *pointArgValues) {
     f32 angle;
     f32 sinValue;
 
+    if (pointIndex < 0 || pointIndex >= SLOPE_COUNT) {
+        /* B5: a slope record number outside 0..15 from a script wrote beside the slope table */
+        X3_ORIGINAL_DEFECT(B5, "slope record number out of range");
+        return;
+    }
     angle = (f32)pointArgValues[0] * inputScale * piValue / 180.0f;
     sinValue = x3_xglSin(angle);
     x3_gSlopeRecordsStorage[pointIndex].x = sinValue;
     x3_gSlopeRecordsStorage[pointIndex].y = x3_xglCos(angle);
     x3_gSlopeRecordsStorage[pointIndex].z = (f32)pointArgValues[1] * inputScale / 30.0f;
     x3_gSlopeRecordsStorage[pointIndex].w = (f32)pointArgValues[2] * inputScale;
-    gSlopeRecords->flags[pointIndex] = 1;
+    x3_gSlopeFlags[pointIndex] = 1;
 }
-
-extern unsigned char x3_gSlopeFlags[];
 
 /* Native slopeoff: clears bit 2 of the flag byte of slope record vectorIndex (the slope also acts on the stream-driven
  * actors) when isEnabled is nonzero, and sets it otherwise. */
@@ -84,6 +87,11 @@ void x3_slopeSetStreamActors(s32 vectorIndex, s32 isEnabled) {
     u8 *enabledFlag;
     u8 *disabledFlag;
 
+    if (vectorIndex < 0 || vectorIndex >= SLOPE_COUNT) {
+        /* B5: a slope record number outside 0..15 from a script wrote beside the slope table */
+        X3_ORIGINAL_DEFECT(B5, "slope record number out of range");
+        return;
+    }
     if (isEnabled != 0) {
         enabledFlag = &x3_gSlopeFlags[vectorIndex];
         *enabledFlag &= 0xFB;
@@ -102,25 +110,31 @@ void x3_slopeApplyPush(Vector4 *outVector, Vector4 *inputVector, s32 pointIndex)
     s32 pointFlags;
     unsigned char pointScale;
     f32 unitW = 1.0f;
-    SlopeRecordSet *pointSet = gSlopeRecords;
+
+    if (pointIndex < 0 || pointIndex >= SLOPE_COUNT) {
+        /* B5: a slope record number outside 0..15 read beside the slope table */
+        X3_ORIGINAL_DEFECT(B5, "slope record number out of range");
+        *outVector = *inputVector;
+        return;
+    }
 
     /* scaledInput first holds the point's (x, 0, y, 1) vector, which scaledPointVector copies. */
-    scaledInput.x = pointSet->points[pointIndex].x;
+    scaledInput.x = x3_gSlopeRecordsStorage[pointIndex].x;
     scaledInput.y = 0.0f;
-    scaledInput.z = pointSet->points[pointIndex].y;
+    scaledInput.z = x3_gSlopeRecordsStorage[pointIndex].y;
     scaledInput.w = unitW;
     scaledPointVector = scaledInput;
-    pointFlags = pointSet->flags[pointIndex];
+    pointFlags = x3_gSlopeFlags[pointIndex];
     if ((pointFlags & 2) != 0) {
-        x3_xglVectorScaleXYZ(&scaledPointVector, &scaledPointVector, inputVector->w * pointSet->points[pointIndex].z);
-        x3_xglVectorScaleXYZ(&scaledInput, inputVector, pointSet->points[pointIndex].w);
+        x3_xglVectorScaleXYZ(&scaledPointVector, &scaledPointVector, inputVector->w * x3_gSlopeRecordsStorage[pointIndex].z);
+        x3_xglVectorScaleXYZ(&scaledInput, inputVector, x3_gSlopeRecordsStorage[pointIndex].w);
         outVector->y = 0.0f;
         outVector->w = unitW;
         outVector->x = scaledInput.x + scaledPointVector.x;
         outVector->z = scaledInput.z + scaledPointVector.z;
     } else if ((pointScale = pointFlags & 1) != 0) { /* kept: the assignment in the test decides the emitted order */
-        x3_xglVectorScaleXYZ(&scaledPointVector, &scaledPointVector, pointSet->points[pointIndex].z);
-        x3_xglVectorScaleXYZ(&scaledInput, inputVector, pointSet->points[pointIndex].w);
+        x3_xglVectorScaleXYZ(&scaledPointVector, &scaledPointVector, x3_gSlopeRecordsStorage[pointIndex].z);
+        x3_xglVectorScaleXYZ(&scaledInput, inputVector, x3_gSlopeRecordsStorage[pointIndex].w);
         outVector->y = 0.0f;
         outVector->w = unitW;
         outVector->x = scaledInput.x + scaledPointVector.x;
@@ -143,6 +157,7 @@ void x3_slopeDirectionGet(Vector4 *outPoint, s32 pointIndex) {
     outPoint->z = pointY;
 }
 
-/* .bss, autobss: the uninitialized data of this file, in address order. */
-Vector4 x3_gSlopeRecordsStorage[16];
-unsigned char x3_gSlopeFlags[16];
+/* The slope records and their flag bytes. The original read the flags as the 16 bytes that follow the records, here they
+ * are a separate array. */
+Vector4 x3_gSlopeRecordsStorage[SLOPE_COUNT];
+unsigned char x3_gSlopeFlags[SLOPE_COUNT];

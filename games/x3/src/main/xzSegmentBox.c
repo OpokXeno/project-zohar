@@ -2,6 +2,7 @@
 
 #include "main/xenoActor.h"
 #include "main/xzSegmentBox.h"
+#include "engine/zgs_vec.h"
 void x3_XenoActorSetBlendFrames(XenoActor *actor, float value);
 void x3_XenoActorRequestLocalBlend(XenoActor *actor);
 void x3_XenoActorSetModeInSlot(XenoActor *actor, u32 index, int slot);
@@ -53,33 +54,32 @@ typedef float f32;
 /* Empty callback: does nothing. */
 void x3_xzNoopCallback(void) {}
 
-/* Circle push test on the ground plane (VU0). circleRange.z is the sum of the two radii. Returns 0 when the squared xz
-   distance between sweepFrom and sweepTo exceeds the squared sum; otherwise writes the unit direction (sweepFrom -
-   sweepTo) to unitDirection, the push vector (direction times the overlap) back into circleRange, and returns 1. */
+/* Circle push test on the ground plane. circleRange.z is the sum of the two radii. circleRange.x becomes the squared
+   xz distance between sweepFrom and sweepTo and circleRange.y the squared sum. Returns 0 when the distance exceeds the
+   sum. Otherwise writes the unit direction (sweepFrom - sweepTo) to unitDirection and the push vector (direction
+   times the overlap) to the xyz of circleRange, and returns 1. The w lanes of these two outputs keep their values:
+   the original stored there what its registers last held. */
 s32 x3_xzSegmentRangeTest(f32 *circleRange, f32 *unitDirection, f32 *sweepFrom, f32 *sweepTo) {
-    __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(circleRange) : "memory");
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(sweepFrom) : "memory");
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(sweepTo) : "memory");
-    __asm__ __volatile__("vmul.xyzw vf21, vf20, vf20" : : : "memory");
-    __asm__ __volatile__("vsub.xyz vf11, vf1, vf2" : : : "memory");
-    __asm__ __volatile__("vmul.xyz vf12, vf11, vf11" : : : "memory");
-    __asm__ __volatile__("vaddz.x vf12, vf12, vf12z" : : : "memory");
-    __asm__ __volatile__("vaddx.x vf20, vf0, vf12x" : : : "memory");
-    __asm__ __volatile__("vaddz.y vf20, vf0, vf21z" : : : "memory");
-    __asm__ __volatile__("sqc2 vf20, 0(%0)" : : "r"(circleRange) : "memory");
+    Vector4 range = zgs_vec_load(circleRange);
+    Vector4 delta = zgs_vec_sub_xyz(zgs_vec_load(sweepFrom), zgs_vec_load(sweepTo));
+    float squaredSum = range.z * range.z;
+    float distanceSquared = delta.x * delta.x + delta.z * delta.z;
+    float distance, reciprocal, overlap;
+
+    circleRange[0] = 0.0f + distanceSquared;
+    circleRange[1] = 0.0f + squaredSum;
     if (!(circleRange[1] >= circleRange[0])) {
         return 0;
     }
-    __asm__ __volatile__("vsqrt Q, vf12x" : : : "memory");
-    __asm__ __volatile__("vwaitq" : : : "memory");
-    __asm__ __volatile__("vaddq.z vf13, vf0, Q" : : : "memory");
-    __asm__ __volatile__("vdiv Q, vf0w, vf13z" : : : "memory");
-    __asm__ __volatile__("vwaitq" : : : "memory");
-    __asm__ __volatile__("vmulq.xyz vf3, vf11, Q" : : : "memory");
-    __asm__ __volatile__("vsub.xyz vf14, vf20, vf13" : : : "memory");
-    __asm__ __volatile__("vmulz.xyz vf4, vf3, vf14z" : : : "memory");
-    __asm__ __volatile__("sqc2 vf4, 0(%0)" : : "r"(circleRange) : "memory");
-    __asm__ __volatile__("sqc2 vf3, 0(%0)" : : "r"(unitDirection) : "memory");
+    distance = 0.0f + zgs_vec_root(distanceSquared);
+    reciprocal = zgs_vec_quotient(1.0f, distance);
+    unitDirection[0] = delta.x * reciprocal;
+    unitDirection[1] = delta.y * reciprocal;
+    unitDirection[2] = delta.z * reciprocal;
+    overlap = range.z - distance;
+    circleRange[0] = unitDirection[0] * overlap;
+    circleRange[1] = unitDirection[1] * overlap;
+    circleRange[2] = unitDirection[2] * overlap;
     return 1;
 }
 
@@ -106,24 +106,30 @@ int x3_xzBoxSegmentPush(Vector4 *pushOut, Vector4 *unitDirection, const Vector4 
     double deltaX;
     double deltaZ;
 
-    __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(box) : "memory");
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(lineFrom) : "memory");
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(lineTo) : "memory");
-    __asm__ __volatile__("vmul.xyzw vf21, vf20, vf20" : : : "memory");
-    __asm__ __volatile__("vsub.xyz vf11, vf1, vf2" : : : "memory");
-    __asm__ __volatile__("vmul.xyz vf12, vf11, vf11" : : : "memory");
-    __asm__ __volatile__("vaddz.x vf12, vf12, vf12z" : : : "memory");
-    __asm__ __volatile__("vaddx.x vf21, vf0, vf12x" : : : "memory");
-    __asm__ __volatile__("sqc2 vf21, 0(%0)" : : "r"(pushOut) : "memory");
+    {
+        Vector4 boxSquared = zgs_vec_mul(zgs_vec_load(box), zgs_vec_load(box));
+        Vector4 delta = zgs_vec_sub_xyz(zgs_vec_load(lineFrom), zgs_vec_load(lineTo));
+
+        boxSquared.x = 0.0f + (delta.x * delta.x + delta.z * delta.z);
+        zgs_vec_store(pushOut, boxSquared);
+        /* The w of the delta is the zero of the rotation below: the original left in it what its register held. */
+        localDelta.x = delta.x;
+        localDelta.y = delta.y;
+        localDelta.z = delta.z;
+        localDelta.w = 0.0f;
+    }
     if (pushOut->w < pushOut->x) {
         return 0;
     }
     isInsideBox = 1;
-    __asm__ __volatile__("vrsqrt Q, vf0w, vf21x" : : : "memory");
-    __asm__ __volatile__("vwaitq" : : : "memory");
-    __asm__ __volatile__("vmulq.xyz vf3, vf11, Q" : : : "memory");
-    __asm__ __volatile__("sqc2 vf11, 0(%0)" : : "r"(&localDelta) : "memory");
-    __asm__ __volatile__("sqc2 vf3, 0(%0)" : : "r"(unitDirection) : "memory");
+    {
+        float reciprocal = zgs_vec_quotient_root(1.0f, pushOut->x);
+
+        /* The w of unitDirection keeps its value, as above. */
+        unitDirection->x = localDelta.x * reciprocal;
+        unitDirection->y = localDelta.y * reciprocal;
+        unitDirection->z = localDelta.z * reciprocal;
+    }
 
     x3_xglMatrixStackUnit();
     x3_xglMatrixStackRotY(-box->y);

@@ -5,7 +5,6 @@
 void x3_assertFailed(const char *message, const char *file, int line);
 /* kept: the definition is src/main/TiXacAnimCurve.c:773 (returns u8 *); the void return keeps the call's v0 free (a
  * pointer result changes xrgPartsAdvance's registers, NOTSTRICT). */
-void x3_xacReadJointCurves24(f32 *channelValues, u8 **ppJointHeader, f32 curveParam);
 
 float x3_XrgInnerVector(Vector4 *first, Vector4 *second);
 void x3_XrgOuterVector(Vector4 *destination, Vector4 *first, Vector4 *second);
@@ -27,6 +26,7 @@ const char x3_gTiPartsAnimNotFoundFormat[32] = "not found parts anim id %d\n";
 typedef int s32;
 
 #include "quadword.h"
+#include "main/TiXacAnimCurve.h"
 
 /* Parts state returned by xrgPartsFindState: flagBits at 0, a float at 4 and a float at 8 (set by XrgPartsSetTime and
  * XrgPartsSetWeight). */
@@ -36,9 +36,7 @@ typedef struct XrgPartsState {
     f32 weight;
 } XrgPartsState;
 
-/* kept: the callers below call xrgPartsFindState() with no arguments; the id and package arrive in a0 and a1 from the
- * wrapper's own parameters, so the definition below keeps its prototype-free declaration. */
-XrgPartsState *x3_xrgPartsFindState();
+XrgPartsState *x3_xrgPartsFindState(s32 partId, TiMRPackage *pack);
 
 /* Advances every parts record of the package by its weight and wraps or restarts its time, and rebuilds the joint
  * matrix of each record whose matrix is not yet set (bit 0 of its [3][3] word clear). */
@@ -64,8 +62,7 @@ void x3_xrgPartsAdvance(Matrix4 *matrices, TiMRPackage *pPack) {
     endTimeSlot = pPack->pamData->curves + 8;
     for (animPartIndex = 0; animPartIndex < pPack->pamData->animPartCount; animPartIndex++) {
         recordId = *(s32 *)recordHead;
-        /* kept: the 64-byte matrix stride is a shift plus a u32 base; the scaled-index form changes the code. */
-        jointMatrix = (Matrix4 *)((recordId << 6) + (u32)matrices);
+        jointMatrix = matrices + recordId;
         curveCursor = endTimeSlot + 4;
         curveCursorRef = &curveCursor;
         x3_xacReadJointCurves24(jointValues, curveCursorRef, pPack->partsStates[animPartIndex].time);
@@ -143,14 +140,9 @@ void x3_xrgPartsAdvance(Matrix4 *matrices, TiMRPackage *pPack) {
     }
 }
 
-/* kept: K&R definition (the callers pass no arguments; an ANSI definition makes them errors, see xrgPartsFindState()
- * above). */
 /* Returns the parts state of the record whose id is partId (the first argument), or 0 after printing "not found" when
  * no record has that id. */
-XrgPartsState *x3_xrgPartsFindState(partId, pack)
-s32 partId;
-TiMRPackage *pack;
-{
+XrgPartsState *x3_xrgPartsFindState(s32 partId, TiMRPackage *pack) {
     f32 jointValues[24];
     u8 *curveCursor;
     u8 *recordHead;
@@ -175,46 +167,48 @@ TiMRPackage *pack;
     return 0;
 }
 
-void x3_XrgPartsSetFlags(s32 unused_arg0, s32 unused_arg1, s32 bitsToSet) {
+/* The setters below take the part id and the package, as xrgObjectParts.c passes them. The original code forwarded the
+ * two argument registers to xrgPartsFindState without naming them. */
+void x3_XrgPartsSetFlags(s32 partId, TiMRPackage *pack, s32 bitsToSet) {
     XrgPartsState *animPartsState;
 
-    animPartsState = x3_xrgPartsFindState();
+    animPartsState = x3_xrgPartsFindState(partId, pack);
     if (animPartsState != 0) {
         animPartsState->flagBits |= bitsToSet;
     }
 }
 
-void x3_XrgPartsClearFlags(s32 unused_arg0, s32 unused_arg1, s32 bitsToClear) {
+void x3_XrgPartsClearFlags(s32 partId, TiMRPackage *pack, s32 bitsToClear) {
     XrgPartsState *animPartsState;
 
-    animPartsState = x3_xrgPartsFindState();
+    animPartsState = x3_xrgPartsFindState(partId, pack);
     if (animPartsState != 0) {
         animPartsState->flagBits &= ~bitsToClear;
     }
 }
 
-void x3_XrgPartsResetFlags(void) {
+void x3_XrgPartsResetFlags(s32 partId, TiMRPackage *pack) {
     XrgPartsState *animPartsState;
 
-    animPartsState = x3_xrgPartsFindState();
+    animPartsState = x3_xrgPartsFindState(partId, pack);
     if (animPartsState != 0) {
         animPartsState->flagBits = 0;
     }
 }
 
-void x3_XrgPartsSetWeight(f32 newWeight) {
+void x3_XrgPartsSetWeight(s32 partId, TiMRPackage *pack, f32 newWeight) {
     XrgPartsState *animPartsState;
 
-    animPartsState = x3_xrgPartsFindState();
+    animPartsState = x3_xrgPartsFindState(partId, pack);
     if (animPartsState != 0) {
         animPartsState->weight = newWeight;
     }
 }
 
-void x3_XrgPartsSetTime(f32 newTime) {
+void x3_XrgPartsSetTime(s32 partId, TiMRPackage *pack, f32 newTime) {
     XrgPartsState *animPartsState;
 
-    animPartsState = x3_xrgPartsFindState();
+    animPartsState = x3_xrgPartsFindState(partId, pack);
     if (animPartsState != 0) {
         animPartsState->time = newTime;
     }

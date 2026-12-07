@@ -6,11 +6,6 @@
 #include "main/TiXacAnimCurve.h"
 #include "quadword.h"
 
-/* GIFtag EOP bit (bit 15 of the NLOOP/EOP word). */
-#define GIF_TAG_EOP 0x8000
-/* GIFtag REGS values (one nibble per register) of the packets game code builds: RGBAQ/ST/XYZ2
- * as in the TiDrawJoint tags, RGBAQ + four XYZ2 and RGBAQ + four ST/XYZ2 pairs as in the shadows. */
-#define GIF_REGS_RGBAQ_ST_XYZ2 0x521
 
 void x3_tiDrawJointScreenPoints(unsigned int pointCount, const Vector4 *inputPoints, ScreenVector4 *screenPoints);
 void x3_tiDrawJointTransformPoints(unsigned int pointCount, Matrix4 matrix, const Vector4 *inputPoints,
@@ -26,51 +21,16 @@ struct XglCamera;
 struct XglCamera *x3_xglStudioGetActiveCamera(void);
 void x3_xglMatrixMul(Matrix4 destination, Matrix4 left, Matrix4 right);
 void x3_xglMatrixStackUnit(void);
-void *x3_xglPacketGetCurrent(void);
-void sceVif1PkCnt(void *packet, unsigned int count);
-void sceVif1PkOpenDirectHLCode(void *packet, unsigned int count);
-void sceVif1PkCloseDirectHLCode(void *packet);
-void x3_gifStateReset(void);
-void x3_gifStateAddReg(int gifAddress, u64 gifData);
-void x3_gifStateFlush(void);
-extern u16 gRenderDisplayBufferBase[];
 extern const char x3_gTiDrawJointPGlobalMatText[16];
 extern unsigned int x3_gTiDrawJointJointColors[8];
 extern unsigned int x3_gTiDrawJointDynamicColors[8];
 
-/* The point extent and point value the draw loops read (the globals object at 0xABA3C0). */
-typedef struct TiDrawJointGlobals {
-    unsigned char unmodeled_0000[0xFA0];
-    float pointExtent; /* +0xFA0 */
-    float pointValue;  /* +0xFA4 */
-} TiDrawJointGlobals;
-extern TiDrawJointGlobals gTiDrawJointGlobals;
-
-/* Four-word GIF tag quadword written to the scratchpad packet. */
-typedef struct TiDrawJointGifTag {
-    unsigned int nloop_eop;     /* NLOOP (bits 0-14) and EOP (bit 15) */
-    unsigned int nreg_flg_prim; /* NREG (28-31), FLG (26-27), PRE (14) and PRIM (15-25) */
-    unsigned int regs_lo;       /* register list, one nibble per register */
-    unsigned int regs_hi;
-} TiDrawJointGifTag;
-
-/* Per-joint GIF tag state: each field is one bit group of the tag. */
-typedef struct TiDrawJointGifState {
-    unsigned char eop; /* +0x00 */
-    unsigned char unmodeled_01[0x3];
-    int nloop;               /* +0x04 */
-    unsigned char nreg;      /* +0x08 */
-    unsigned char flg;       /* +0x09 */
-    unsigned char pre;       /* +0x0A */
-    unsigned char prim_type; /* +0x0B */
-    unsigned char prim_iip;  /* +0x0C */
-    unsigned char prim_tme;  /* +0x0D */
-    unsigned char prim_fge;  /* +0x0E */
-    unsigned char prim_abe;  /* +0x0F */
-    unsigned char prim_aa1;  /* +0x10 */
-    unsigned char prim_ctxt; /* +0x11 */
-    unsigned char prim_fix;  /* +0x12 */
-} TiDrawJointGifState;
+/* Two debug settings of the joint drawing: the extent of the joint mesh and the axis length (no axes when 0). The
+ * original read them from a block of the program's data that nothing in the game writes, so both stay 0. */
+static struct {
+    float pointExtent;
+    float pointValue;
+} gTiDrawJointGlobals;
 
 /* Points of the 16-point mesh after orientation (filled by tiDrawJointOrientMesh). */
 static Vector4 tiDrawJointMeshPoints[16];
@@ -81,22 +41,8 @@ extern Vector4 x3_tiDrawJointRefAxis[1];
 /* Empty placeholder; its X2 homolog in TiDrawCollision.c is empty too. */
 void x3_tiDrawCollisionDummy(void) {}
 
-/* Writes the GIF tag header for state into the packet: REGS is RGBAQ, ST, XYZ2. */
-void x3_tiDrawJointSetGifTag(TiDrawJointGifTag *tag, const TiDrawJointGifState *gifState) {
-    unsigned int nreg_prim;
-    unsigned int pre_flg;
-
-    tag->nloop_eop = gifState->eop != 0 ? gifState->nloop | GIF_TAG_EOP : gifState->nloop;
-    nreg_prim =
-        (gifState->nreg << 28) | ((gifState->prim_type | (gifState->prim_iip << 3) | (gifState->prim_tme << 4) |
-                                   (gifState->prim_fge << 5) | (gifState->prim_abe << 6) | (gifState->prim_aa1 << 7) |
-                                   (gifState->prim_ctxt << 9) | (gifState->prim_fix << 10))
-                                  << 15);
-    pre_flg = (gifState->pre << 14) | (gifState->flg << 26);
-    tag->regs_lo = GIF_REGS_RGBAQ_ST_XYZ2;
-    tag->regs_hi = 0;
-    tag->nreg_flg_prim = nreg_prim | pre_flg;
-}
+/* Debug drawing, not drawn here. The original wrote the GS packet tag of the debug lines (RGBAQ, ST, XYZ2 per vertex)
+ * for the joint axes and meshes. The port draws no debug lines, so the tag and the state that described it are gone. */
 
 /* Transforms count points through the active camera's view matrix and screen (RTPS). */
 void x3_tiDrawJointScreenPoints(unsigned int pointCount, const Vector4 *inputPoints, ScreenVector4 *screenPoints) {
@@ -136,8 +82,8 @@ void x3_tiDrawJointTransformPoints(unsigned int pointCount, Matrix4 matrix, cons
 void x3_assertFailed(const char *message, const char *file, int line);
 extern const char x3_tiDrawJointAssertFile[];
 
-/* Packs count points for the VIF1 direct packet: both pointers are asserted (lines 86 and 87). The original body
- * leaves no store or call after the asserts, so only the index loop over count remains in the object. */
+/* Debug drawing, not drawn here. The original asserted both pointers (lines 86 and 87) and then built the debug line
+ * packet from the screen points. The port keeps the asserts only. */
 void x3_tiDrawJointPackPoints(unsigned int pointCount, const Vector4 *inputPoints, const unsigned int *colour,
                            int unused_flag) {
     unsigned int pointIndex;
@@ -268,7 +214,6 @@ void x3_tiDrawJointDrawActor(XenoActor *actor, float (*pGlobalMat)[4][4], float 
     TiHrcSkip *skips;
     TiHrcDynamics *dynamicNodes;
     TiHrcLocator *staticLocators;
-    void *packet;
     unsigned int drawCount;
     unsigned int i;
     char *collisionEntries;
@@ -303,18 +248,9 @@ void x3_tiDrawJointDrawActor(XenoActor *actor, float (*pGlobalMat)[4][4], float 
     x3_tiDrawJointMeshBase[12].z = gTiDrawJointGlobals.pointExtent;
     x3_tiDrawJointMeshBase[14].x = gTiDrawJointGlobals.pointExtent;
     x3_tiDrawJointMeshBase[14].z = -gTiDrawJointGlobals.pointExtent;
-    /* The GS setup packet: TEXFLUSH (0x3F), TEST_1 (0x47), FRAME_1 (0x4C) and ZBUF_1 (0x4E) through the GIF. */
+    /* The original sent a GS setup packet here (texture flush, test, frame and depth buffer registers) for the debug
+     * lines. The port draws no debug lines and sets no GS registers. */
     x3_xglMatrixStackUnit();
-    packet = x3_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x3_gifStateReset();
-    x3_gifStateAddReg(63, 0);
-    x3_gifStateAddReg(78, 0x31000000);
-    x3_gifStateAddReg(71, 0x30000);
-    x3_gifStateAddReg(76, gRenderDisplayBufferBase[0] | 0x80000);
-    x3_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
 
     /* Root locator: its axes only. */
     for (i = 0; i < 1; i++) {

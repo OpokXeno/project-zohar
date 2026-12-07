@@ -11,6 +11,8 @@ typedef struct NjStringScaleCode {
 } NjStringScaleCode;
 typedef unsigned char u8;
 typedef short s16;
+typedef unsigned int u32;
+typedef unsigned long long u64;
 
 /* Button icons a string can show: the SCE pad button bits shifted right by 8, and the element attributes. */
 #define NJ_STRING_ICON_L2 0x01
@@ -39,8 +41,9 @@ typedef struct NjStringIcon {
     s8 line;    /* 0x08 line index */
 } NjStringIcon;
 
-/* The string record the njString setters write. Callers pass it as the object that starts 0xD0 bytes into their own
- * record. */
+/* The string record the njString setters write. The objects that hold one (the plane hosts, the HUD slots and the
+ * database panels) keep it as a member and reach it with this type. The text pointers are real pointers, so the record
+ * is larger than the original's 0x108 bytes. */
 typedef struct NjString {
     f32 x;                   /* 0x00 */
     f32 y;                   /* 0x04 */
@@ -49,12 +52,14 @@ typedef struct NjString {
     f32 blue;                /* 0x10 */
     f32 alpha;               /* 0x14 */
     s32 styleFlags;          /* 0x18 NJ_STRING_STYLE_* */
-    unsigned char *text;     /* 0x1C window API: markup text, see njStringLayoutText. Line API: the depth (GS Z) of the
-                                text, default 0x00FFFFF0 */
+    union {
+        unsigned char *text; /* 0x1C window API: markup text, see njStringLayoutText */
+        u32 depth;           /* 0x1C line API: the depth of the text, default 0x00FFFFF0 */
+    };
     s32 lineStep;            /* 0x20 line API: pixels between two lines, default 24 */
     s32 layoutCount;         /* 0x24 width of the widest line of the last line layout */
-    s32 lineText;            /* 0x28 line API: the markup text pointer (set by njStringSetLineText) */
-    unsigned char *nextText; /* 0x2C text after the last line break njStringLayoutLine laid out */
+    const unsigned char *lineText; /* 0x28 line API: the markup text (set by njStringSetLineText) */
+    const unsigned char *nextText; /* 0x2C text after the last line break njStringLayoutLine laid out */
     f32 originX;             /* 0x30 pen origin of the last draw */
     f32 originY;             /* 0x34 */
     struct NjStringIcon icons[NJ_STRING_MAX_ICONS]; /* 0x38 */
@@ -69,10 +74,11 @@ typedef struct NjString {
     s16 layoutFirstVisibleLine; /* 0x106 firstVisibleLine the layout was last built for; 255 = never laid out */
 } NjString;
 
-void x3_njStringSetLineText(NjString *string, s32 limit);
+void x3_njStringReset(NjString *string);
+void x3_njStringSetLineText(NjString *string, const char *text);
 void x3_njStringSetPosition(NjString *string, f32 x, f32 y);
 void x3_njStringSetZoom(NjString *string, s8 zoomX, s8 zoomY);
-void x3_njStringSetDepth(NjString *string, unsigned char *text);
+void x3_njStringSetDepth(NjString *string, u32 depth);
 void x3_njStringSetWord20(NjString *string, s32 value);
 void x3_njStringSetColor(NjString *string, s32 red, s32 green, s32 blue);
 void x3_njStringSetAlpha(NjString *string, s32 alpha);
@@ -88,6 +94,10 @@ void x3_njStringSetFirstVisibleLine(NjString *string, s32 line);
 void x3_njStringSetVisibleLineSpan(NjString *string, s32 span);
 void x3_njStringSetWordFC(NjString *string, s32 value);
 void x3_njStringLayoutText(NjString *string, char *display);
-s32 x3_njStringLayoutCount(s32 limit, s32 x, s32 y);
+/* Lays out every line of the string and returns the width of the widest. */
+s32 x3_njStringLayoutAll(NjString *string);
+s32 x3_njStringLayoutCount(const char *text, s32 x, s32 y);
+void x3_njStringDraw(NjString *string);
+void x3_njStringSetTint(NjString *string, u64 rgba);
 
 #endif

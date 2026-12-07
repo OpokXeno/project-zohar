@@ -90,7 +90,7 @@ void x3_battleTargetPickRandom(BattleUnit *attacker, BattleCommand *targetChoice
         candidateUnit = units[x3_rnd(candidateCount)];
     } while ((candidateUnit == 0) || (candidateUnit->targetingFlags & BATTLE_UNIT_UNTARGETABLE));
     targetId = candidateUnit->stats->tblSlot;
-    targetChoice->target = targetId;
+    targetChoice->targetIndex = targetId;
 }
 
 /* The filtered unit with the highest breakAmount, skipping empty and excluded ones. */
@@ -123,7 +123,7 @@ void x3_battleTargetPickHighestBreak(BattleUnit *attacker, BattleCommand *target
         } while (remaining != 0);
     }
     targetId = best->stats->tblSlot;
-    targetChoice->target = targetId;
+    targetChoice->targetIndex = targetId;
 }
 
 /* The filtered unit with the highest hp, skipping empty and excluded ones. */
@@ -156,7 +156,7 @@ void x3_battleTargetPickHighestHp(BattleUnit *attacker, BattleCommand *targetCho
         } while (remaining != 0);
     }
     targetId = best->stats->tblSlot;
-    targetChoice->target = targetId;
+    targetChoice->targetIndex = targetId;
 }
 
 /* The filtered unit with the lowest hp, skipping empty and excluded ones. */
@@ -189,7 +189,7 @@ void x3_battleTargetPickLowestHp(BattleUnit *attacker, BattleCommand *targetChoi
         } while (remaining != 0);
     }
     targetId = best->stats->tblSlot;
-    targetChoice->target = targetId;
+    targetChoice->targetIndex = targetId;
 }
 
 /* How many of the slot numbers 1..9 (the loop stops below 0xA) the unit has and can pay the entry cost of. */
@@ -237,7 +237,7 @@ void x3_targetPickMostSlots(BattleUnit *attacker, BattleCommand *targetChoice) {
         } while (candidateIndex < candidateCount);
     }
     targetId = chosen->stats->tblSlot;
-    targetChoice->target = targetId;
+    targetChoice->targetIndex = targetId;
 }
 
 /* The last filtered unit that unitIsBroken accepts; the target id, or -1 when none. */
@@ -266,7 +266,7 @@ void x3_battleTargetPickLastBroken(BattleUnit *attacker, BattleCommand *targetCh
     } else {
         targetId = -1;
     }
-    targetChoice->target = targetId;
+    targetChoice->targetIndex = targetId;
 }
 
 /* The last filtered unit that unitIsAtQuarter accepts; the target id, or -1 when none. */
@@ -295,7 +295,7 @@ void x3_battleTargetPickLastAtQuarter(BattleUnit *attacker, BattleCommand *targe
     } else {
         targetId = -1;
     }
-    targetChoice->target = targetId;
+    targetChoice->targetIndex = targetId;
 }
 
 /* The filtered unit with the lowest breakAmount, skipping empty and excluded ones. */
@@ -328,5 +328,5 @@ void x3_battleTargetPickLowestBreak(BattleUnit *attacker, BattleCommand *targetC
         } while (remaining != 0);
     }
     targetId = best->stats->tblSlot;
-    targetChoice->target = targetId;
+    targetChoice->targetIndex = targetId;
 }

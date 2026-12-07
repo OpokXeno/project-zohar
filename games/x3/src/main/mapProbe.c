@@ -3,10 +3,6 @@
 #include "shared.h"
 #include "main/undulate.h"
 
-/* One value of the scratchpad block at 0x70000000 (the effect work area). */
-#define SEF_SCRATCHPAD(type, offset) (*(type *)(0x70000000 + (offset)))
-typedef float f32;
-
 #define ANGLE_PI 3.1415904f
 #define ANGLE_TAU 6.2831807f
 
@@ -60,39 +56,25 @@ void x3_cameraAnglesWrapPi(f32 *pos) {
     }
 }
 
-typedef int s32;
+/* The guide probe object. It binds a guide mesh (group 0x200) for the segment tests of this file. */
+static MapCollisionObject gMapProbeObject;
 
-static unsigned char gMapProbeObjectStorage[48];
-
-/* The guide probe object at gMapProbeObjectStorage, the MapCollisionObject layout of include/main/undulate.h; only the
- * fields this file writes are claimed. */
-typedef struct MapProbeObject {
-    s32 hitRecord;      /* +0x00: MapRecord * (0 for none) */
-    s32 previousRecord; /* +0x04: MapRecord * */
-    unsigned char unmodeled_08[0xA - 0x8];
-    unsigned short bits; /* +0x0A: behaviour bits (0x803 for the guide probe) */
-    unsigned char unmodeled_0C[0x14 - 0xC];
-    float heightTolerance; /* +0x14 */
-    unsigned char unmodeled_18[0x1C - 0x18];
-    MapRecordGroup *meshSlots[(48 - 0x1C) /
-                              4]; /* +0x1C: the mesh slots that follow the probe object; slot 0 is the mesh to probe */
-} MapProbeObject;
-
-#define gMapProbeObject (*(MapProbeObject *)gMapProbeObjectStorage)
+/* The hits of one segment test. The original kept them at the start of the scratchpad. */
+#define PROBE_HIT_LIMIT 80
+static Vector4 gMapProbeHitBuffer[PROBE_HIT_LIMIT];
 
 /* Clears the probe object at gMapProbeObjectStorage through mapCollisionObjectInit, then sets its previous record to 0,
  * its bits to 0x803, its height tolerance to 1000 and its hit record to 0. */
 void x3_mapProbeObjectInit(void) {
-    /* kept: gMapProbeObjectStorage is the 48-byte MapProbeObject view of the MapCollisionObject layout */
-    x3_mapCollisionObjectInit((MapCollisionObject *)gMapProbeObjectStorage);
+    x3_mapCollisionObjectInit(&gMapProbeObject);
     gMapProbeObject.previousRecord = 0;
     gMapProbeObject.bits = 0x803;
     gMapProbeObject.heightTolerance = 1000.0f;
-    gMapProbeObject.hitRecord = 0;
+    gMapProbeObject.record = 0;
 }
 
 /* Binds the guide mesh with keep id recordId of record group 0x200 (512 is the group type, not a size) through
- * mapRecordGroupFind and stores it in gMapProbeObject.meshSlots[0]; returns 0 when there is none. Nothing is allocated.
+ * mapRecordGroupFind and stores it in gMapProbeObject.block; returns 0 when there is none. Nothing is allocated.
  */
 s32 x3_mapGuideMeshSelect(s32 recordId) {
     MapRecordGroup *guideMesh = x3_mapRecordGroupFind(512, recordId);
@@ -100,26 +82,27 @@ s32 x3_mapGuideMeshSelect(s32 recordId) {
     if (guideMesh == 0) {
         return 0;
     }
-    gMapProbeObject.meshSlots[0] = guideMesh;
+    gMapProbeObject.block = guideMesh;
     return 1;
 }
 
-s32 x3_mapCollisionGroupAllEdgeHits();
+u32 x3_mapCollisionGroupAllEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, MapCollisionObject *probe, Vector4 *hitPoints,
+                                    u32 maxHits);
 
 /* Collects the crossings of the probe segment with the edges of the guide mesh of gMapProbeObject. It moves both ends
  * by -0.001 and tests; with fewer than two hits it moves them to +0.001 and tests again. Returns the hit count, or 0.
  */
-s32 x3_mapProbeSegmentHits(void *hitBuffer, Vector4 *probeSegment, void *hitLimit) {
+s32 x3_mapProbeSegmentHits(Vector4 *hitBuffer, Vector4 *probeSegment, u32 hitLimit) {
     s32 hits;
 
     probeSegment[0].x -= 0.001f;
     probeSegment[1].x -= 0.001f;
-    hits = x3_mapCollisionGroupAllEdgeHits(probeSegment, probeSegment + 1, gMapProbeObjectStorage, hitBuffer, hitLimit);
+    hits = x3_mapCollisionGroupAllEdgeHits(probeSegment, probeSegment + 1, &gMapProbeObject, hitBuffer, hitLimit);
     if (hits < 2) {
         probeSegment[0].x += 0.002f;
         probeSegment[1].x += 0.002f;
         hits =
-            x3_mapCollisionGroupAllEdgeHits(probeSegment, probeSegment + 1, gMapProbeObjectStorage, hitBuffer, hitLimit);
+            x3_mapCollisionGroupAllEdgeHits(probeSegment, probeSegment + 1, &gMapProbeObject, hitBuffer, hitLimit);
         if (hits < 2) {
             return 0;
         }
@@ -127,17 +110,9 @@ s32 x3_mapProbeSegmentHits(void *hitBuffer, Vector4 *probeSegment, void *hitLimi
     return hits;
 }
 
-typedef struct PointRange {
-    unsigned char unmodeled_00[0x4];
-    s32 pointsBegin;
-    s32 pointsEnd;
-} PointRange;
-
-
 /* Copies into nearestPoint the vertex of the guide mesh whose x offset from the line through centre at angle is
  * smallest. Returns 0 when there is no mesh or it is empty. */
 s32 x3_mapProbeNearestPoint(Vector4 *nearestPoint, s32 recordId, Vector4 *centre, f32 angle) {
-    PointRange *pointRange;
     MapRecordGroup *guideMesh;
     Vector4 *firstPoint;
     Vector4 *pointCursor;
@@ -153,9 +128,9 @@ s32 x3_mapProbeNearestPoint(Vector4 *nearestPoint, s32 recordId, Vector4 *centre
     if (guideMesh == 0) {
         return 0;
     }
-    pointRange = (PointRange *)guideMesh;
-    firstPoint = (Vector4 *)pointRange->pointsBegin;
-    pointCount = ((s32)pointRange->pointsEnd - (s32)firstPoint) >> 4;
+    /* The point range of the guide mesh: the vertices up to the planes (the planes follow the vertices in the file). */
+    firstPoint = guideMesh->vertices;
+    pointCount = (s32)(guideMesh->planes - firstPoint);
     i = 0;
     if (pointCount > 0) {
         pointCursor = firstPoint;
@@ -249,7 +224,7 @@ s32 x3_mapProbeSpanHit(Vector4 *centre, s32 recordId, Vector4 *origin, ProbeSpan
     return 0;
 }
 
-#define PROBE_HIT_BUFFER (&SEF_SCRATCHPAD(Vector4, 0x0))
+#define PROBE_HIT_BUFFER gMapProbeHitBuffer
 
 void x3_xglSegmentSelectAxis(Vector4 *probeSegment);
 s32 x3_xglSegmentSphereHit(Vector4 *pickedPoint, Vector4 *hitBuffer, s32 hits, Vector4 *origin, f32 radius);
@@ -266,8 +241,7 @@ s32 x3_mapProbeSegmentTest(Vector4 *pickedPoint, s32 recordId, f32 radius, Vecto
     if (x3_mapGuideMeshSelect(recordId) == 0) {
         return -2;
     }
-    /* kept: 80 is the hitLimit argument of mapProbeSegmentHits. */
-    hitCount = x3_mapProbeSegmentHits(PROBE_HIT_BUFFER, probeSegment, (void *)80);
+    hitCount = x3_mapProbeSegmentHits(PROBE_HIT_BUFFER, probeSegment, PROBE_HIT_LIMIT);
     if (hitCount == 0) {
         return -1;
     }

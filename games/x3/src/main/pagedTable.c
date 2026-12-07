@@ -3,6 +3,8 @@
 #include "main/padStatus.h"
 #include "main/fontWidth.h"
 #include "main/pagedTable.h"
+#include "main/memPool.h"
+#include "main/sound_driver.h"
 
 /* PagedTable flags (header comment): indices are not page-relative; the wave phase is held at 0. */
 #define PAGED_TABLE_FLAG_INDEX_UNPAGED 0x02
@@ -240,19 +242,19 @@ s32 x3_pagedTableUpdateCursorFromStatus(PagedTable *pagedTable, s32 *navStatus) 
     return statusBits;
 }
 
-extern s32 x3_gPagedTablePoolHandle;
+extern void *x3_gPagedTablePoolHandle;
 static s32 gPagedTablePoolCounter;
 
 /* Bump allocator inside the table pool: returns the next block of `bytes` (rounded up to 4) or 0 for size 0. */
 void *x3_pagedTablePoolAlloc(s32 requestedBytes) {
-    s32 bumpAddress;
+    u8 *bumpAddress;
 
     if (requestedBytes == 0) {
         return 0;
     }
-    bumpAddress = x3_gPagedTablePoolHandle + gPagedTablePoolCounter;
+    bumpAddress = (u8 *)x3_gPagedTablePoolHandle + gPagedTablePoolCounter;
     gPagedTablePoolCounter = (gPagedTablePoolCounter + requestedBytes + 3) & ~3;
-    return (void *)bumpAddress;
+    return bumpAddress;
 }
 
 /* Rewinds the table pool bump allocator to its start. */
@@ -260,29 +262,27 @@ void x3_pagedTablePoolResetCounter(void) {
     gPagedTablePoolCounter = 0;
 }
 
-s32 x3_memPoolAlloc(s32 size);
 
 /* Allocates the 0x4000-byte table pool once, then rewinds its allocator. */
 void x3_pagedTablePoolInit(void) {
     if (x3_gPagedTablePoolHandle == 0) {
-        x3_gPagedTablePoolHandle = x3_memPoolAlloc(0x4000);
+        /* PORT: the tables keep an array of pointers each, so the pool grows with the pointer's size (0x4000 bytes
+         * with the console's four-byte pointers). */
+        x3_gPagedTablePoolHandle = x3_memPoolAlloc(0x4000 * (sizeof(void *) / 4));
     }
     x3_pagedTablePoolResetCounter();
 }
 
-s32 x3_memPoolFree(s32);
 
 /* Rewinds the allocator, frees the table pool when there is one, and returns the free result (0 without a pool). */
 s32 x3_pagedTablePoolShutdown(void) {
-    s32 pagedPoolBlock;
-
     x3_pagedTablePoolResetCounter();
-    pagedPoolBlock = x3_gPagedTablePoolHandle;
-    if (pagedPoolBlock != 0) {
-        pagedPoolBlock = x3_memPoolFree(pagedPoolBlock);
+    if (x3_gPagedTablePoolHandle != 0) {
+        x3_memPoolFree(x3_gPagedTablePoolHandle);
     }
     x3_gPagedTablePoolHandle = 0;
-    return pagedPoolBlock;
+    /* the pool free of the port has no result, the original returned the free result (0 without a pool) */
+    return 0;
 }
 
 /* Sets up a table with room for capacity entries: when capacity is nonzero the pointer, key, slot and flag arrays come
@@ -290,13 +290,13 @@ s32 x3_pagedTablePoolShutdown(void) {
 void x3_pagedTableInit(PagedTable *pagedTable, s32 capacity) {
     s32 pointerArrayBytes;
     s32 entryKeyBytes;
-    s16 *entryKeyTable;
+    PagedTableKey *entryKeyTable;
     s8 *slotByteArray;
     s8 *flagArray;
     void **pointerArray;
     s32 initialHeaderOffset;
 
-    pointerArrayBytes = capacity * 4;
+    pointerArrayBytes = capacity * (s32)sizeof(void *);
     /* kept: the empty do-while decides the emitted order of the entryKeyBytes computation. */
     do {
         entryKeyBytes = capacity * 2;
@@ -470,7 +470,6 @@ void x3_pagedTableSetCount(PagedTable *pagedTable, s32 filledEntryCount) {
  * cursor, or the slot clear result when the cursor moved. */
 u16 x3_pagedTableSeek(PagedTable *pagedTable, s32 cursor) {
     u16 previous;
-    u16 slotsCleared;
     u16 seekResult;
 
     previous = pagedTable->cursor;
@@ -480,8 +479,9 @@ u16 x3_pagedTableSeek(PagedTable *pagedTable, s32 cursor) {
     if (seekResult != previous) {
         seekResult = pagedTable->capacity;
         if (seekResult != 0) {
-            slotsCleared = memset(pagedTable->entrySlotBytes, 0, seekResult);
-            seekResult = slotsCleared;
+            memset(pagedTable->entrySlotBytes, 0, seekResult);
+            /* the original returned the low half of the memset result, the slot array address */
+            seekResult = (u16)(uintptr_t)pagedTable->entrySlotBytes;
         }
     }
     return seekResult;
@@ -774,4 +774,4 @@ s32 x3_sbNativePartyInit(void) {
     return 1;
 }
 
-s32 x3_gPagedTablePoolHandle = 0;
+void *x3_gPagedTablePoolHandle = 0;

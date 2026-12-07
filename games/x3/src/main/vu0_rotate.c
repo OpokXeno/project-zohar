@@ -1,99 +1,59 @@
 #include "common.h"
 #include "shared.h"
-
 #include "vu0_macro.h"
+#include "main/vu0_matrix.h"
+#include "main/vu0_rotate.h"
 
 float x3_srsAtan2(float x, float y);
 
-/* The identity matrix the rotation functions start from (defined in seft.c). */
-extern const Vector4 x3_vu0IdentityMatrix[4];
+/* a * c + b * s and a * c - b * s on all four lanes, each product rounded before the sum. */
+static Vector4 vu0_turn_add(Vector4 a, float c, Vector4 b, float s) {
+    return zgs_vec_add(zgs_vec_scale(a, c), zgs_vec_scale(b, s));
+}
 
-void x3_vu0SetCurrentRotationY(float angle);
-void x3_vu0RotateCurrentX(float angle);
-void x3_vu0RotateCurrentY(float angle);
-void x3_vu0RotateCurrentZ(float angle);
-void x3_vu0RotateCurrentXYZ(Vector4 *angles);
-void x3_vu0RotateCurrentYXZ(Vector4 *angles);
-void x3_vu0RotateCurrentZYX(Vector4 *angles);
-void x3_vu0SetCurrentRotationYXZ(Vector4 *angles);
-void x3_vu0TransformPoint(Vector4 *point);
-void x3_vu0TranslateCurrent(Vector4 *offset);
+static Vector4 vu0_turn_sub(Vector4 a, float c, Vector4 b, float s) {
+    return zgs_vec_sub(zgs_vec_scale(a, c), zgs_vec_scale(b, s));
+}
 
-int x3_vu0SetRotationFromDirection(Matrix4 matrix, Vector4 *targetPoint, Vector4 *sourcePoint);
-
-/* Row 3 of the matrix, which holds the direction while the rotation is built: the zero test reads
- * x and y as one doubleword. */
-typedef union Vu0Direction {
-    Vector4 vector;
-    struct {
-        unsigned long long xy;
-        int z;
-    } bits;
-} Vu0Direction;
-
-/* Multiplies the current matrix (vf26-vf29) by a rotation about X by angle (nothing for 0); the VU0
- * micro routines at 0xE8 and 0x20 return the cosine and the sine of vf4x in vf1x. */
+/* Multiplies the current matrix by a rotation about X by angle (nothing for 0):
+ * row 1 = row 1 * c + row 2 * s, row 2 = row 2 * c - row 1 * s. */
 void x3_vu0RotateCurrentX(float angle) {
     if (angle != 0.0f) {
-        __asm__ __volatile__("mfc1 $8, %0\n\t"
-                             "qmtc2.ni $8, vf4\n\t"
-                             "vcallms 0xE8\n\t"
-                             "vmove.x vf5, vf1\n\t"
-                             "qmtc2.ni $8, vf4\n\t"
-                             "vcallms 0x20\n\t"
-                             "vmove.x vf6, vf1\n\t"
-                             "vmulax.xyzw ACC, vf27, vf5x\n\t"
-                             "vmaddx.xyzw vf1, vf28, vf6x\n\t"
-                             "vmulax.xyzw ACC, vf28, vf5x\n\t"
-                             "vmsubx.xyzw vf28, vf27, vf6x\n\t"
-                             "vmove.xyzw vf27, vf1"
-                             :
-                             : "f"(angle)
-                             : "$8", "memory");
+        float cosine = zgs_vec_cos(angle);
+        float sine = zgs_vec_sin(angle);
+        Vector4 row1 = zgs_vec_load(x3_vu0CurrentMatrix[1]);
+        Vector4 row2 = zgs_vec_load(x3_vu0CurrentMatrix[2]);
+
+        zgs_vec_store(x3_vu0CurrentMatrix[2], vu0_turn_sub(row2, cosine, row1, sine));
+        zgs_vec_store(x3_vu0CurrentMatrix[1], vu0_turn_add(row1, cosine, row2, sine));
     }
 }
 
-/* Multiplies the current matrix (vf26-vf29) by a rotation about Y by angle (nothing for 0); the VU0
- * micro routines at 0xE8 and 0x20 return the cosine and the sine of vf4x in vf1x. */
+/* Multiplies the current matrix by a rotation about Y by angle (nothing for 0):
+ * row 0 = row 0 * c - row 2 * s, row 2 = row 2 * c + row 0 * s. */
 void x3_vu0RotateCurrentY(float angle) {
     if (angle != 0.0f) {
-        __asm__ __volatile__("mfc1 $8, %0\n\t"
-                             "qmtc2.ni $8, vf4\n\t"
-                             "vcallms 0xE8\n\t"
-                             "vmove.x vf5, vf1\n\t"
-                             "qmtc2.ni $8, vf4\n\t"
-                             "vcallms 0x20\n\t"
-                             "vmove.x vf6, vf1\n\t"
-                             "vmulax.xyzw ACC, vf26, vf5x\n\t"
-                             "vmsubx.xyzw vf1, vf28, vf6x\n\t"
-                             "vmulax.xyzw ACC, vf28, vf5x\n\t"
-                             "vmaddx.xyzw vf28, vf26, vf6x\n\t"
-                             "vmove.xyzw vf26, vf1"
-                             :
-                             : "f"(angle)
-                             : "$8", "memory");
+        float cosine = zgs_vec_cos(angle);
+        float sine = zgs_vec_sin(angle);
+        Vector4 row0 = zgs_vec_load(x3_vu0CurrentMatrix[0]);
+        Vector4 row2 = zgs_vec_load(x3_vu0CurrentMatrix[2]);
+
+        zgs_vec_store(x3_vu0CurrentMatrix[2], vu0_turn_add(row2, cosine, row0, sine));
+        zgs_vec_store(x3_vu0CurrentMatrix[0], vu0_turn_sub(row0, cosine, row2, sine));
     }
 }
 
-/* Multiplies the current matrix (vf26-vf29) by a rotation about Z by angle (nothing for 0); the VU0
- * micro routines at 0xE8 and 0x20 return the cosine and the sine of vf4x in vf1x. */
+/* Multiplies the current matrix by a rotation about Z by angle (nothing for 0):
+ * row 0 = row 0 * c + row 1 * s, row 1 = row 1 * c - row 0 * s. */
 void x3_vu0RotateCurrentZ(float angle) {
     if (angle != 0.0f) {
-        __asm__ __volatile__("mfc1 $8, %0\n\t"
-                             "qmtc2.ni $8, vf4\n\t"
-                             "vcallms 0xE8\n\t"
-                             "vmove.x vf5, vf1\n\t"
-                             "qmtc2.ni $8, vf4\n\t"
-                             "vcallms 0x20\n\t"
-                             "vmove.x vf6, vf1\n\t"
-                             "vmulax.xyzw ACC, vf26, vf5x\n\t"
-                             "vmaddx.xyzw vf1, vf27, vf6x\n\t"
-                             "vmulax.xyzw ACC, vf27, vf5x\n\t"
-                             "vmsubx.xyzw vf27, vf26, vf6x\n\t"
-                             "vmove.xyzw vf26, vf1"
-                             :
-                             : "f"(angle)
-                             : "$8", "memory");
+        float cosine = zgs_vec_cos(angle);
+        float sine = zgs_vec_sin(angle);
+        Vector4 row0 = zgs_vec_load(x3_vu0CurrentMatrix[0]);
+        Vector4 row1 = zgs_vec_load(x3_vu0CurrentMatrix[1]);
+
+        zgs_vec_store(x3_vu0CurrentMatrix[1], vu0_turn_sub(row1, cosine, row0, sine));
+        zgs_vec_store(x3_vu0CurrentMatrix[0], vu0_turn_add(row0, cosine, row1, sine));
     }
 }
 
@@ -125,81 +85,63 @@ void x3_vu0SetCurrentRotationYXZ(Vector4 *angles) {
     x3_vu0RotateCurrentZ(angles->z);
 }
 
-/* Transforms a point by the current matrix; the result stays in vf29. */
+/* Transforms a point by the current matrix (all four lanes) and makes the result row 3 of the
+ * current matrix. */
 void x3_vu0TransformPoint(Vector4 *point) {
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(point) : "memory");
-    __asm__ __volatile__("vmulax.xyzw ACC, vf26, vf1x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf27, vf1y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf28, vf1z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf29, vf29, vf1w" : : : "memory");
+    zgs_vec_store(x3_vu0CurrentMatrix[3], zgs_vec_apply(x3_vu0CurrentMatrix, zgs_vec_load(point)));
 }
 
-/* Multiplies the current matrix by a translation: identity rows 0-2 and offset as row 3. */
-void x3_vu0TranslateCurrent(Vector4 *translation) {
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(x3_vu0IdentityMatrix) : "memory");
-    __asm__ __volatile__("lqc2 vf2, 16(%0)" : : "r"(x3_vu0IdentityMatrix) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 32(%0)" : : "r"(x3_vu0IdentityMatrix) : "memory");
-    __asm__ __volatile__("lqc2 vf4, 0(%0)" : : "r"(translation) : "memory");
-    __asm__ __volatile__("vmulax.xyzw ACC, vf1, vf26x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf2, vf26y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf3, vf26z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf26, vf4, vf26w" : : : "memory");
-    __asm__ __volatile__("vmulax.xyzw ACC, vf1, vf27x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf2, vf27y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf3, vf27z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf27, vf4, vf27w" : : : "memory");
-    __asm__ __volatile__("vmulax.xyzw ACC, vf1, vf28x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf2, vf28y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf3, vf28z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf28, vf4, vf28w" : : : "memory");
-    __asm__ __volatile__("vmulax.xyzw ACC, vf1, vf29x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf2, vf29y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf3, vf29z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf29, vf4, vf29w" : : : "memory");
+/* Multiplies the current matrix by a translation: identity rows 0-2 and offset as row 3. Each row of
+ * the current matrix goes through that matrix. */
+void x3_vu0TranslateCurrent(Vector4 *offset) {
+    Matrix4 translation;
+    int row;
+
+    memcpy(translation, x3_vu0IdentityMatrix, sizeof(Vector4) * 3);
+    zgs_vec_set_row(translation, 3, zgs_vec_load(offset));
+    for (row = 0; row < 4; row++) {
+        Vector4 current = zgs_vec_load(x3_vu0CurrentMatrix[row]);
+
+        zgs_vec_store(x3_vu0CurrentMatrix[row], zgs_vec_apply(translation, current));
+    }
 }
 
 /* Sets matrix to the rotation that turns the Z axis towards `to` - `from` (Y rotation from the
  * heading, then X from the pitch) and returns 1; for equal points it becomes the identity and the
- * result is 0. Rows 2 and 3 hold the angles and the direction until the matrix is stored. */
+ * result is 0. Rows 2 and 3 of matrix hold the angles and the direction until the current matrix is
+ * stored over them. The zero test compares the bits of x and y and of z (a -0 is not zero). */
 int x3_vu0SetRotationFromDirection(Matrix4 matrix, Vector4 *targetPoint, Vector4 *sourcePoint) {
-    Vu0Direction *direction = (Vu0Direction *)matrix[3];
-    float *angleRow;
-    int isRotated = 0;
-    int isZeroDirection;
-    float horizontalLength;
+    Vector4 *direction = (Vector4 *)matrix[3];
+    float *angles;
+    int result = 0;
+    int zero;
+    float length;
     float pitch;
+    unsigned long long xyBits;
+    unsigned int zBits;
 
     Vu0SubVectorXYZ12(direction, targetPoint, sourcePoint);
-    isZeroDirection = (direction->bits.z | direction->bits.xy) == 0;
-    if (isZeroDirection) {
-        Vu0SetCurrentIdentity(x3_vu0IdentityMatrix);
+    memcpy(&xyBits, &direction->x, sizeof(xyBits));
+    memcpy(&zBits, &direction->z, sizeof(zBits));
+    zero = (zBits | xyBits) == 0;
+    if (zero) {
+        x3_vu0SetCurrentIdentity();
     } else {
-        pitch = -direction->vector.y;
-        angleRow = matrix[2];
-        __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
-                             "vmul.xz vf1, vf1, vf1\n\t"
-                             "vaddz.x vf1, vf1, vf1z\n\t"
-                             "vsqrt Q, vf1x\n\t"
-                             "sqc2 vf0, 0(%2)\n\t"
-                             "vwaitq\n\t"
-                             "vaddq.x vf1, vf0, Q\n\t"
-                             "qmfc2.ni $8, vf1\n\t"
-                             "mtc1 $8, %0"
-                             : "=f"(horizontalLength)
-                             : "r"(direction), "r"(angleRow)
-                             : "$8", "memory");
-        angleRow[0] = x3_srsAtan2(pitch, horizontalLength);
-        angleRow[1] = x3_srsAtan2(direction->vector.x, direction->vector.z);
-        x3_vu0SetCurrentRotationY(angleRow[1]);
-        x3_vu0RotateCurrentX(angleRow[0]);
-        isRotated = 1;
+        float xx;
+        float zz;
+
+        pitch = -direction->y;
+        angles = matrix[2];
+        xx = direction->x * direction->x;
+        zz = direction->z * direction->z;
+        length = 0.0f + zgs_vec_root(xx + zz);
+        zgs_vec_store(angles, zgs_vec_origin());
+        angles[0] = x3_srsAtan2(pitch, length);
+        angles[1] = x3_srsAtan2(direction->x, direction->z);
+        x3_vu0SetCurrentRotationY(angles[1]);
+        x3_vu0RotateCurrentX(angles[0]);
+        result = 1;
     }
-    __asm__ __volatile__("sqc2 vf26, 0(%0)\n\t"
-                         "sqc2 vf27, 16(%0)\n\t"
-                         "sqc2 vf28, 32(%0)\n\t"
-                         "sqc2 vf29, 48(%0)"
-                         :
-                         : "r"(matrix)
-                         : "memory");
-    return isRotated;
+    memcpy(matrix, x3_vu0CurrentMatrix, sizeof(Matrix4));
+    return result;
 }

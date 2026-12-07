@@ -2,6 +2,10 @@
 
 #include "shared.h"
 #include "main/actorMotionLength.h"
+#include "main/fieldAiSlots.h"
+#include "main/xenoActor.h"
+#include "main/npcBehaviourSetup.h"
+#include "main/xeno_actor_motion.h"
 #include "main/xzSegmentBox.h"
 typedef int s32;
 
@@ -20,14 +24,13 @@ typedef struct BehaviourDefaults {
     s16 secondPause;
 } BehaviourDefaults;
 
-void *x3_slotSectionGet(s32 slotNumber, s32 valueSelector, s32 summedLength);
 
 /* Writes the default behaviour parameters (an unused value, give-up distance, walk and run speed, sight half-angle and
    distance, hearing value, first pause, legs per pause, second pause) into section 7 of the slot. */
 void x3_slotBehaviourParamsReset(s32 slotNumber) {
     BehaviourDefaults *params;
 
-    params = x3_slotSectionGet(slotNumber, 0, 7);
+    params = (void *)x3_slotSectionGet(slotNumber, 0, 7);
     params->unusedValue = 6.0f;
     params->giveUpDistance = 10.0f;
     params->walkSpeed = 0.02f;
@@ -40,27 +43,11 @@ void x3_slotBehaviourParamsReset(s32 slotNumber) {
     params->secondPause = 100;
 }
 
-void *x3_slotBindingFetch(s32 slotNumber, s32 bindingKind, s32 scalePercent, u32 emitFlags);
-void x3_slotStateReset(void *binding);
-void x3_slotSectionRecordsReset(void *binding);
 void x3_slotRecordOpen(s32 slotNumber, s32 unused1, s32 unused2, s32 mode);
 void x3_slotRecordFlushNoop(void);
 void x3_slotRecordOpenAt(s32 slotNumber, s32 unused1, s32 unused2, s32 value);
 void x3_slotRecordAppendSubBlock(void *stream20);
 void x3_slotRecordPutFloat(f32 value);
-
-typedef struct SlotStream {
-    u8 unmodeled_00[0x20];
-    u8 unmodeled_20[0x54 - 0x20];
-    f32 scale54;
-} SlotStream;
-
-typedef struct SlotBinding {
-    u32 bindingFlags;
-    SlotStream *stream;
-    u8 unmodeled_08[0x0E - 0x08];
-    u16 flags0E;
-} SlotBinding;
 
 typedef struct BehaviourBlock {
     u8 unmodeled_00[4];
@@ -83,6 +70,7 @@ typedef struct ReactionRulesHead {
    set, 0 otherwise. scalePercent is the territory radius in hundredths. */
 s32 x3_slotSetBehaviour(s32 slotNumber, u32 behaviourType, s32 scalePercent, u32 emitFlags) {
     SlotBinding *binding;
+    XenoActor *actor;
     ReactionRulesHead *rulesHead;
     BehaviourBlock *behaviourBlock;
     s32 recordMode;
@@ -92,17 +80,17 @@ s32 x3_slotSetBehaviour(s32 slotNumber, u32 behaviourType, s32 scalePercent, u32
 
     recordMode = 0;
     variant = 0;
-    binding = x3_slotBindingFetch(slotNumber, behaviourType, scalePercent, emitFlags);
+    binding = x3_slotBindingFetch(slotNumber);
     x3_slotStateReset(binding);
     x3_slotSectionRecordsReset(binding);
     hasBehaviour = 0;
     if (emitFlags & 1) {
-        binding->bindingFlags |= 0x02000000;
+        binding->bindingBits |= 0x02000000;
     } else {
-        binding->bindingFlags |= 0x01000000;
+        binding->bindingBits |= 0x01000000;
     }
     if (emitFlags & 2) {
-        binding->bindingFlags |= 0x04000000;
+        binding->bindingBits |= 0x04000000;
     }
     switch (behaviourType) {
     case 0: return 1;
@@ -181,36 +169,28 @@ s32 x3_slotSetBehaviour(s32 slotNumber, u32 behaviourType, s32 scalePercent, u32
     default: break;
     }
     if (hasBehaviour != 0) {
+        actor = x3_slotBindingActor(binding);
         x3_slotRecordOpen(slotNumber, 0, 0, recordMode);
         x3_slotRecordFlushNoop();
         x3_slotRecordOpenAt(slotNumber, 0, 7, behaviourNumber);
-        x3_slotRecordAppendSubBlock(binding->stream->unmodeled_20);
-        x3_slotRecordPutFloat(binding->stream->scale54);
+        /* The home of the behaviour: the place of the slot's actor and the angle it faces. */
+        x3_slotRecordAppendSubBlock(&actor->position);
+        x3_slotRecordPutFloat(actor->rotation.y);
         x3_slotRecordPutFloat(scalePercent * 0.01f);
         x3_slotRecordFlushNoop();
         x3_slotBehaviourParamsReset(slotNumber);
-        behaviourBlock = x3_slotSectionGet(slotNumber, 0, 7);
-        rulesHead = x3_slotSectionGet(slotNumber, 0, 6);
+        behaviourBlock = (void *)x3_slotSectionGet(slotNumber, 0, 7);
+        rulesHead = (void *)x3_slotSectionGet(slotNumber, 0, 6);
         behaviourBlock->routePointCount = -1;
         behaviourBlock->variant = variant;
         rulesHead->zeroPresetWord31 = 0;
         rulesHead->zeroPresetWord32 = 0;
         rulesHead->zeroPresetWord14 = 0;
-        binding->flags0E = binding->flags0E | 1;
+        binding->stateFlags = binding->stateFlags | 1;
         return 1;
     }
     return 0;
 }
-
-/* The six setup words of one record (unk_00 to unk_14). */
-typedef struct BehaviourParamValues {
-    s32 unk_00;
-    s32 unk_04;
-    s32 unk_08;
-    s32 unk_0C;
-    s32 unk_10;
-    s32 unk_14;
-} BehaviourParamValues;
 
 typedef union SlotVector {
     f32 f[4];
@@ -255,8 +235,8 @@ typedef struct ReactionRules {
     u8 usedEntryCount;
 } ReactionRules;
 
-s32 x3_rgDispModelGetActorId(void);
-s32 x3_slotFindActorBinding(s32 actorId);
+XenoActor *x3_rgDispModelGetActorId(s32 key);
+s32 x3_slotFindActorBinding(const XenoActor *actor);
 
 #define PI 3.14159265f
 #define TWO_PI 6.2831855f
@@ -268,7 +248,7 @@ s32 x3_slotSetBehaviourParams(s32 slotNumber, s32 setupKind, BehaviourParamValue
     switch (setupKind) {
     case 1: break;
     case 2: {
-        BehaviourParams *params = x3_slotSectionGet(slotNumber, 0, 7);
+        BehaviourParams *params = (void *)x3_slotSectionGet(slotNumber, 0, 7);
 
         params->unusedValue = setupParams->unk_00 * 0.01f;
         params->giveUpDistance = setupParams->unk_04 * 0.01f;
@@ -277,7 +257,7 @@ s32 x3_slotSetBehaviourParams(s32 slotNumber, s32 setupKind, BehaviourParamValue
         break;
     }
     case 3: {
-        BehaviourParams *params = x3_slotSectionGet(slotNumber, 0, 7);
+        BehaviourParams *params = (void *)x3_slotSectionGet(slotNumber, 0, 7);
 
         params->sightHalfAngle = setupParams->unk_00 * PI * 0.5f / 180.0f;
         params->sightDistance = setupParams->unk_04 * 0.01f;
@@ -285,7 +265,7 @@ s32 x3_slotSetBehaviourParams(s32 slotNumber, s32 setupKind, BehaviourParamValue
         break;
     }
     case 4: {
-        BehaviourParams *params = x3_slotSectionGet(slotNumber, 0, 7);
+        BehaviourParams *params = (void *)x3_slotSectionGet(slotNumber, 0, 7);
 
         if (givenParams->unk_00) {
             params->firstPause = setupParams->unk_00;
@@ -301,8 +281,8 @@ s32 x3_slotSetBehaviourParams(s32 slotNumber, s32 setupKind, BehaviourParamValue
         break;
     }
     case 5: {
-        BehaviourParams *params = x3_slotSectionGet(slotNumber, 0, 7);
-        SlotVector *vectorEntry = x3_slotSectionGet(slotNumber, 0, 9);
+        BehaviourParams *params = (void *)x3_slotSectionGet(slotNumber, 0, 7);
+        SlotVector *vectorEntry = (void *)x3_slotSectionGet(slotNumber, 0, 9);
 
         if (setupParams->unk_00 > 0) {
             vectorEntry = &vectorEntry[setupParams->unk_00 - 1];
@@ -316,8 +296,8 @@ s32 x3_slotSetBehaviourParams(s32 slotNumber, s32 setupKind, BehaviourParamValue
         break;
     }
     case 6: {
-        BehaviourParams *params = x3_slotSectionGet(slotNumber, 0, 7);
-        SlotVectorPair *vectorPairSlot = x3_slotSectionGet(slotNumber, 0, 9);
+        BehaviourParams *params = (void *)x3_slotSectionGet(slotNumber, 0, 7);
+        SlotVectorPair *vectorPairSlot = (void *)x3_slotSectionGet(slotNumber, 0, 9);
 
         if (setupParams->unk_00 > 0) {
             vectorPairSlot = &vectorPairSlot[setupParams->unk_00 - 1];
@@ -333,7 +313,7 @@ s32 x3_slotSetBehaviourParams(s32 slotNumber, s32 setupKind, BehaviourParamValue
         break;
     }
     case 7: {
-        SlotVectorPair *vectorPairSlot = x3_slotSectionGet(slotNumber, 0, 9);
+        SlotVectorPair *vectorPairSlot = (void *)x3_slotSectionGet(slotNumber, 0, 9);
 
         if (setupParams->unk_00 > 0) {
             vectorPairSlot = &vectorPairSlot[setupParams->unk_00 - 1];
@@ -350,13 +330,12 @@ s32 x3_slotSetBehaviourParams(s32 slotNumber, s32 setupKind, BehaviourParamValue
         break;
     }
     case 8: {
-        BehaviourParams *params = x3_slotSectionGet(slotNumber, 0, 7);
+        BehaviourParams *params = (void *)x3_slotSectionGet(slotNumber, 0, 7);
 
         if (setupParams->unk_00 == 0) {
             params->kindData.w[2] = 1000;
         } else {
-            /* the original call passes the slot number, so the function is declared here with that prototype */
-            s32 actorId = x3_slotFindActorBinding(((s32 (*)(s32 slotNumber))x3_rgDispModelGetActorId)(setupParams->unk_00));
+            s32 actorId = x3_slotFindActorBinding(x3_rgDispModelGetActorId(setupParams->unk_00));
 
             if (actorId == -1) {
                 /* Kept: an unknown actor hangs the game here in an endless loop, as the original does. */
@@ -372,7 +351,7 @@ s32 x3_slotSetBehaviourParams(s32 slotNumber, s32 setupKind, BehaviourParamValue
     case 9: {
         f32 inner;
         f32 outer;
-        BehaviourParams *params = x3_slotSectionGet(slotNumber, 0, 7);
+        BehaviourParams *params = (void *)x3_slotSectionGet(slotNumber, 0, 7);
 
         params->kindData.f[0] = setupParams->unk_00 * 0.01f;
         params->kindData.f[1] = setupParams->unk_04 * 0.01f;
@@ -393,7 +372,7 @@ s32 x3_slotSetBehaviourParams(s32 slotNumber, s32 setupKind, BehaviourParamValue
         break;
     }
     case 10: {
-        BehaviourParams *params = x3_slotSectionGet(slotNumber, 0, 7);
+        BehaviourParams *params = (void *)x3_slotSectionGet(slotNumber, 0, 7);
 
         params->kindData.h[6] = setupParams->unk_00 * 0.1f;
         params->kindData.h[7] = setupParams->unk_04 * 0.1f;
@@ -403,7 +382,7 @@ s32 x3_slotSetBehaviourParams(s32 slotNumber, s32 setupKind, BehaviourParamValue
     }
     case 11: {
         s32 i;
-        ReactionRules *rules = x3_slotSectionGet(slotNumber, 0, 6);
+        ReactionRules *rules = (void *)x3_slotSectionGet(slotNumber, 0, 6);
 
         rules->unk_10 = setupParams->unk_00 * 0.01f;
         rules->unk_14 = setupParams->unk_04;
@@ -416,7 +395,7 @@ s32 x3_slotSetBehaviourParams(s32 slotNumber, s32 setupKind, BehaviourParamValue
     }
     case 12: {
         s32 entryCursor;
-        ReactionRules *rules = x3_slotSectionGet(slotNumber, 0, 6);
+        ReactionRules *rules = (void *)x3_slotSectionGet(slotNumber, 0, 6);
 
         entryCursor = 5;
         if (rules->usedEntryCount < 5) {
@@ -454,31 +433,10 @@ s32 x3_slotBehaviourParamsArgCount(s32 reserved, s32 setupKind) {
     }
 }
 
-typedef struct MotionRequest {
-    s32 motion;
-    s32 speedPercent;
-    s32 startFramePlusOne;
-    s32 endFramePlusOne;
-    s32 useBlend;
-} MotionRequest;
-
-typedef struct ActorMotionView {
-    u8 unmodeled_00[0x4EC];
-    u32 flags;
-    f32 position;
-    u8 unmodeled_4F4[0x570 - 0x4F4];
-    u8 motionState[4];
-    f32 rate; /* the play rate at +0x574 (actorMotionLength.c reads the same float) */
-    u8 unmodeled_578[0x580 - 0x578];
-    s32 startFrame;
-    s32 endFrame;
-} ActorMotionView;
-
-void x3_tiMRStateSetPosition(void *state, f32 position);
-
 /* enepc.motion: starts the motion of the request (its blend time is the motion length when useBlend is set), sets the
    play rate from speedPercent, the start and end frames, and the reset flag bits for the blend. */
-void x3_actorApplyMotionRequest(ActorMotionView *actor, u8 *motionTable, MotionRequest *request) {
+void x3_actorApplyMotionRequest(XenoActor *actor, u8 *motionTable, MotionRequest *request) {
+    TiMRState *stateA = &actor->motionPack.bodyAnimBlend;
     f32 blendTime;
     u32 resetFlags;
 
@@ -491,94 +449,55 @@ void x3_actorApplyMotionRequest(ActorMotionView *actor, u8 *motionTable, MotionR
         blendTime = 0.0f;
     }
     if (request->motion >= 50) {
-        x3_XenoActorSetMotion((XenoActor *)actor, blendTime, request->motion);
+        x3_XenoActorSetMotion(actor, blendTime, request->motion);
     } else {
-        x3_XenoActorSetMotion((XenoActor *)actor, blendTime, motionTable[request->motion]);
+        x3_XenoActorSetMotion(actor, blendTime, motionTable[request->motion]);
     }
-    actor->rate = request->speedPercent * 0.01f;
+    stateA->speed = request->speedPercent * 0.01f;
     if (request->startFramePlusOne != 0) {
-        actor->startFrame = request->startFramePlusOne - 1;
-        x3_tiMRStateSetPosition(actor->motionState, request->startFramePlusOne - 1.0f);
-        actor->position = request->startFramePlusOne - 1.0f;
+        stateA->rangeMin = request->startFramePlusOne - 1;
+        x3_tiMRStateSetPosition(stateA, request->startFramePlusOne - 1.0f);
+        actor->frame = request->startFramePlusOne - 1.0f;
     }
     if (request->endFramePlusOne != 0) {
-        actor->endFrame = request->endFramePlusOne - 1;
+        stateA->rangeMax = request->endFramePlusOne - 1;
     }
-    resetFlags = actor->flags & ~1u;
-    actor->flags = resetFlags;
+    resetFlags = actor->resetFlags & ~1u;
+    actor->resetFlags = resetFlags;
     if (request->useBlend != 0) {
-        actor->flags = resetFlags & ~2u;
+        actor->resetFlags = resetFlags & ~2u;
     } else {
-        actor->flags = resetFlags | 2u;
+        actor->resetFlags = resetFlags | 2u;
     }
 }
 
-typedef struct MotionTableEdit {
-    u32 entry;
-    u8 newMotion;
-} MotionTableEdit;
-
 /* enepc.defaultMotion: stores newMotion in entry `entry` (below 32) of the motion table. When the actor plays the old
    motion of that entry, switches to the new one at once (XenoActorSetMotion with 0.0f). */
-void x3_actorSetMotionTableEntry(ActorMotionView *actor, u8 *motionTable, MotionTableEdit *edit) {
+void x3_actorSetMotionTableEntry(XenoActor *actor, u8 *motionTable, MotionTableEdit *edit) {
     u8 oldValue;
 
     if (edit->entry < 32) {
         oldValue = motionTable[edit->entry];
         motionTable[edit->entry] = edit->newMotion;
-        if (x3_XenoActorIsMotion((XenoActor *)actor, oldValue)) {
+        if (x3_XenoActorIsMotion(actor, oldValue)) {
             /* kept: the do/while(0) decides the emitted order. */
             do {
-                x3_XenoActorSetMotion((XenoActor *)actor, 0.0f, motionTable[edit->entry]);
+                x3_XenoActorSetMotion(actor, 0.0f, motionTable[edit->entry]);
             } while (0);
         }
     }
 }
 
-typedef struct ScriptMoveSpec {
-    s32 kind;
-    s32 key;
-    s32 unk_08;
-    s32 unk_0C;
-    union {
-        s32 unk_10;
-        u16 unk_10Half;
-    } tail;
-    s32 unk_14;
-    s32 unk_18;
-    s32 unk_1C;
-} ScriptMoveSpec;
-
-typedef union SlotVec3 {
-    f32 v[3];
-} SlotVec3;
-
-typedef union SlotHalfBits {
-    u16 unsignedValue;
-    s16 signedValue;
-} SlotHalfBits;
-
-typedef struct ScriptMoveBlock {
-    u8 unmodeled_00[8];
-    u16 moveFlags;
-    s16 lookAtTarget;
-    u16 frameCount;
-    SlotHalfBits unk_0E;
-    SlotVec3 lookAtOffset;
-    u8 unmodeled_1C[4];
-    SlotVec3 moveTarget;
-} ScriptMoveBlock;
-
 /* Fills the look-at and scripted-move block (section 8) from a spec: kind 0 (enepc.lookat) stores the look-at target
    and offset, kind 1 (enepc.move) stores the move target, the frame count and the move flags. */
-void x3_npcScriptMoveFromSpec(ScriptMoveBlock *moveBlock, ScriptMoveSpec *spec) {
+void x3_npcScriptMoveFromSpec(ScriptMoveRecord *moveBlock, ScriptMoveSpec *spec) {
     s32 specKind;
     s32 key;
 
     specKind = spec->kind;
     switch (specKind) {
     case 0: {
-        SlotVec3 *vec = &moveBlock->lookAtOffset;
+        Vector4 *vec = &moveBlock->lookAtOffset;
 
         moveBlock->moveFlags |= 1;
         key = spec->key;
@@ -587,21 +506,20 @@ void x3_npcScriptMoveFromSpec(ScriptMoveBlock *moveBlock, ScriptMoveSpec *spec) 
         } else if (key == 0) {
             moveBlock->lookAtTarget = 1000;
         } else {
-            /* the original call passes the key, so the function is declared here with that prototype */
-            moveBlock->lookAtTarget = x3_slotFindActorBinding(((s32 (*)(s32 key))x3_rgDispModelGetActorId)(key));
+            moveBlock->lookAtTarget = x3_slotFindActorBinding(x3_rgDispModelGetActorId(key));
         }
-        vec->v[0] = spec->unk_08 * 0.01f;
-        vec->v[1] = spec->unk_0C * 0.01f;
-        vec->v[2] = spec->tail.unk_10 * 0.01f;
+        vec->x = spec->unk_08 * 0.01f;
+        vec->y = spec->unk_0C * 0.01f;
+        vec->z = spec->tail.unk_10 * 0.01f;
         break;
     }
     case 1: {
-        SlotVec3 *vec = &moveBlock->moveTarget;
+        Vector4 *vec = &moveBlock->moveTarget;
 
-        vec->v[0] = spec->key * 0.01f;
-        vec->v[1] = spec->unk_08 * 0.01f;
-        vec->v[2] = spec->unk_0C * 0.01f;
-        moveBlock->unk_0E.unsignedValue = 0;
+        vec->x = spec->key * 0.01f;
+        vec->y = spec->unk_08 * 0.01f;
+        vec->z = spec->unk_0C * 0.01f;
+        moveBlock->framesDone = 0;
         moveBlock->frameCount = spec->tail.unk_10;
         moveBlock->moveFlags = 0;
         if (specKind == spec->unk_14) {

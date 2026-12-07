@@ -27,10 +27,10 @@ void x3_cursorMemoryReset(void) {
 
 /* gCursorMemoryOff is the "cursor memory" option of the options page: nonzero turns off the memory of the modes 1 to 4
  * (see cursorMemorySet). */
-extern u8 x3_gCursorMemoryOff;
+#include "main/mcSaveImage.h" /* the option bytes are bytes of the save image */
 
 s32 x3_cursorMemoryIsEnabled(void) {
-    return x3_gCursorMemoryOff == 0;
+    return x3_gCursorMemoryOff[0] == 0;
 }
 
 /* Remembers the line and entry number of the cursor of a unit in a menu mode. Mode 0 is always stored; mode 3 goes to

@@ -2,24 +2,35 @@
 #ifndef INCLUDE_MAIN_MOVIEPLAYER_H
 #define INCLUDE_MAIN_MOVIEPLAYER_H
 
-/* The movie player record moviePlayerSetupObject fills in: the player handle, the GS transfer chain, the stamp of
- * the current frame, the origin added to each macroblock position, the frame size (the maximum after the setup,
- * then the size of each frame), the frame-held flag, and the extra-sound flag and volume. */
+/* The player of a movie (moviePlayer.c). */
+typedef struct MoviePlayer MoviePlayer;
+
+/* The movie player record moviePlayerSetupObject fills in: the player, the stamp of the current picture, the origin
+ * the picture is placed at, the picture size (the maximum after the setup, then the size of each picture), the
+ * frame-held flag, and the extra-sound flag and volume. The original's record held the handle of its movie library
+ * and the address of its upload chain in place of the player. */
 typedef struct MoviePlayerRecord {
-    int playerHandle;            /* +0x00: returned by mwPlyCreateSofdec */
-    unsigned int dma_address;    /* +0x04: the GS transfer chain */
-    int frame_stamp;             /* +0x08: passed to captionPlayIndex */
-    short origin_x;              /* +0x0C */
-    short origin_y;              /* +0x0E */
-    short frame_width;           /* +0x10 */
-    short frame_height;          /* +0x12 */
-    unsigned char frame_held;    /* +0x14 */
-    unsigned char extra_enabled; /* +0x15 */
-    unsigned char volume;        /* +0x16 */
-    signed char waitFrames;      /* +0x17: frames the pad is ignored for after a seek/pause */
-    unsigned char unmodeled_18[8];
+    MoviePlayer *handle;         /* the player */
+    int frame_stamp;             /* the index of the last picture taken, -1 until the first: passed to captionPlayIndex */
+    short origin_x;              /* where the picture's top left corner goes */
+    short origin_y;
+    short frame_width;           /* the picture size */
+    short frame_height;
+    unsigned char frame_held;    /* a picture has been taken */
+    unsigned char extra_enabled; /* the save's second sound format was asked for: the volume is left alone */
+    unsigned char volume;        /* the level of the movie's sound, 0x7F by default */
+    signed char waitFrames;      /* frames the pad is ignored for after a seek or a pause (game_movie.c) */
 } MoviePlayerRecord;
 
+int x3_moviePlayerStartFile(MoviePlayerRecord *player, const char *name);
 int x3_moviePlayerUpdate(MoviePlayerRecord *player);
+int x3_moviePlayerPause(MoviePlayerRecord *player, int value);
+int x3_moviePlayerReleaseHandle(MoviePlayerRecord *player);
+void x3_moviePlayerSetDimensions(int width, int height);
+int x3_movieRenderBufferBaseSize(void);
+unsigned char *x3_moviePlayerSetupObject(MoviePlayerRecord *player, unsigned char *movieWorkArea, int extraEnabled);
+void x3_moviePlayerSetSize(void);
+void x3_moviePlayerInit(void);
+void x3_moviePlayerTerminate(void);
 
 #endif

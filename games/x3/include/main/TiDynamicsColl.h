@@ -21,4 +21,7 @@ typedef struct TiVector3 {
     float z;
 } TiVector3;
 
+/* Clears the collision handle: it sets the handle to zero, as tiGlobalCollSetHandle does for a set. */
+void x3_tiGlobalCollClearHandle(void);
+
 #endif

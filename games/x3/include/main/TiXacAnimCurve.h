@@ -45,4 +45,20 @@ typedef struct XacCurveKeyTable {
 u8 *x3_xacReadJointCurves24(f32 *channelValues, u8 **ppJointHeader, f32 curveParam);
 u8 *x3_xacReadJointCurvesPadded(f32 *channelValues, u8 **ppJointHeader, f32 curveParam);
 
+/* Evaluates six pose channels at curveParam into channelValues[0..5] from the cursor at *ppJointHeader; returns the
+ * advanced cursor. */
+u8 *x3_xacEvalJointPose(f32 curveParam, f32 *channelValues, u8 **ppJointHeader);
+
+/* Evaluates one joint channel at curveParam into *channelValues, reading the cursor from *ppJointHeader past its 4-byte
+ * header; returns the advanced cursor. */
+u8 *x3_xacEvalJointValue(f32 curveParam, f32 *channelValues, u8 **ppJointHeader);
+
+/* Reads eleven curve channels into channelValues[0..10], the twelfth into [11], pads [12..14] with 1.0, and returns the
+ * cursor past the joint header (4 bytes past *ppJointHeader). */
+void x3_xacEvalJointTransformCurves(f32 curveParam, f32 *channelValues, u8 *jointHeader);
+
+/* Reads the first two curve values, channelValues[0] and [1] (the joint start and value), 4 bytes past *ppJointHeader;
+ * unused_arg1 is not read. */
+u8 *x3_xacReadJointValueAndStart(f32 *channelValues, int unused_arg1, u8 **ppJointHeader, f32 curveParam);
+
 #endif

@@ -565,7 +565,7 @@ void x3_equipMenuTableFill(PagedTable *table, s32 character, u8 *itemIds, s32 sl
             if (!x3_itemCharacterCanEquip(character, kind, itemId)) {
                 key |= PAGED_TABLE_KEY_DISABLED;
             }
-            x3_pagedTableSetEntry(table, entry++, (void *)itemId, (u16)key);
+            x3_pagedTableSetEntry(table, entry++, PAGED_TABLE_VALUE(itemId), (u16)key);
         }
         x3_pagedTableSetTextBox(table, 0, 0xA0, 0x19);
         table->flags |= 4;
@@ -621,19 +621,20 @@ s32 x3_equipItemWornByParty(s32 slotKind, s32 itemId) {
     return 0;
 }
 
-/* gBattleRosterTable.characters[0].recordSlotBits as its own symbol: indexing the record array instead adds the
-   record offset after the slot row, not before it (one addu differs), so the flat view stays. */
-extern unsigned char gRecordSlotBitTable[];
+/* The packed slot byte of the skill board at page and row of character: byte (page >> 1) * 8 + row of the character's
+   record in gBattleRosterTable. The original read it through a flat byte view with a record stride of 0x24, which is
+   the same byte. Page 0..3 and row 0..7 stay inside the 0x20 bytes of the record. */
+static u8 *skillBoardSlotByte(s32 character, s32 page, s32 row) {
+    return &x3_gBattleRosterTable.characters[character].recordSlotBits[((page >> 1) * 8) + row];
+}
 
 /* Whether the skill-board bit of character at page, row and column is set: bit column (+4 on odd pages) of the
    packed slot byte of that row. */
 s32 x3_skillBoardRowBitTest(s32 character, s32 page, s32 row, s32 column) {
-    s32 recordStrideOffset;
     s32 selectedBits;
     u8 *packedSlotByte;
 
-    recordStrideOffset = character * 0x24;
-    packedSlotByte = &gRecordSlotBitTable[((page >> 1) * 8) + (row + recordStrideOffset)];
+    packedSlotByte = skillBoardSlotByte(character, page, row);
     selectedBits = (*packedSlotByte) & (1 << (column + ((page & 1) * 4)));
     return selectedBits != 0;
 }
@@ -652,10 +653,8 @@ s32 x3_skillBoardLastRowNodeTest(s32 character, s32 page) {
 
 /* Skill-board nibble of character at page and row: odd pages use the high nibble of the packed slot byte. */
 s32 x3_skillBoardRowNibbleGet(s32 character, s32 page, s32 row) {
-    s32 recordStrideOffset;
     u8 slotBits;
-    recordStrideOffset = character * 0x24;
-    slotBits = gRecordSlotBitTable[((page >> 1) * 8) + (row + recordStrideOffset)];
+    slotBits = *skillBoardSlotByte(character, page, row);
     if (page & 1) {
         slotBits >>= 4;
     }
@@ -1110,10 +1109,8 @@ void x3_skillBoardNodeLearn(s32 character, s32 page, s32 row, s32 column) {
     s32 nodeType;
     ExpRecord *expRecord;
     s32 expPoints;
-    s32 recordStrideOffset;
 
-    recordStrideOffset = character * 0x24;
-    gRecordSlotBitTable[((page >> 1) * 8) + (row + recordStrideOffset)] |= 1 << (column + ((page & 1) * 4));
+    *skillBoardSlotByte(character, page, row) |= 1 << (column + ((page & 1) * 4));
     nodeType = x3_skillBoardNodeTypeGet(character, page, row, column);
     nodeValue = x3_skillBoardNodeValueGet(character, page, row, column);
     switch (nodeType) {
@@ -1143,7 +1140,7 @@ EquipDescriptor *x3_equipDescriptorGet(s32 itemId) {
     s32 idx;
 
     idx = itemId;
-    if (!(idx < 0xAE)) {
+    if (idx < 0 || !(idx < 0xAE)) {
         idx = 0;
     }
     return &x3_gEquipDescriptors[idx];

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/xgl_pad.h"
 
 typedef int s32;
 
@@ -22,7 +23,6 @@ void x3_talkPartnerRefresh(void) {
     }
 }
 
-extern unsigned short gPadDataPressed[];
 s32 x3_keywordLabelTextCopy(char *buffer, s32 index);
 
 /* KeyWait helper: takes the current talk partner when the pad bit 0x80 is pressed and the name of its follow slot
@@ -33,7 +33,7 @@ s32 x3_talkPartnerTakeByName(s32 *takenPartner, const char *wantedName) {
     if (gTalkPartner == -1) {
         return 0;
     }
-    if ((gPadDataPressed[0] & 0x80) == 0) {
+    if ((x3_padGetPortData(0)->pressed & 0x80) == 0) {
         return 0;
     }
     if (x3_keywordLabelTextCopy(partnerName, gTalkPartner) == 0) {

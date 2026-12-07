@@ -1,15 +1,20 @@
 #include "common.h"
+#include "main/selectPanel.h"
+#include "main/sceneEntryLayout.h"
 #include "main/xgl_render.h"
 #include "main/pad_data.h"
 #include "main/battleHudWidgets.h"
+#include "main/hudSequence.h"
+#include "main/esEnGauge.h"
+#include "main/gs_packet_setup.h"
 
 typedef unsigned char u8;
 
 typedef int s32;
 
 typedef struct RenderStepRecord {
-    /* 0x00 */ s32 renderHandler;
-    /* 0x04 */ u8 unk04[0x20];
+    /* 0x00 */ s32 (*renderHandler)(void);
+    /* 0x04 */ char name[0x20];
 } RenderStepRecord;
 
 extern RenderStepRecord x3_gBattleHudBenchStepTable[];
@@ -18,7 +23,8 @@ s32 x3_gBattleHudBenchStepIndex = 0;
 
 s32 x3_gBattleHudBenchStepStatus = 0;
 
-extern s32 x3_gRenderCallback;
+typedef s32 (*BenchStepFn)(void);
+extern BenchStepFn x3_gRenderCallback;
 extern s32 x3_dataModeRunFromDebugMenu(void);
 extern s32 x3_battleHudBenchSetup(void);
 void x3_xglRenderIoBegin(void);
@@ -40,11 +46,8 @@ extern const unsigned int x3_gBattleHudBenchCursorOffBlock[4];
  */
 s32 x3_battleHudBenchOpen(void) {
     x3_xglRenderClearFrame();
-    x3_gEnvFlags.color.red = 64;
-    x3_gEnvFlags.color.green = 64;
-    x3_gEnvFlags.color.blue = 64;
-    x3_gEnvFlags.color.alpha = 0;
-    x3_gRenderCallback = (s32)x3_battleHudBenchStepMenu;
+    x3_xglRenderClearColor(0x404040);
+    x3_gRenderCallback = x3_battleHudBenchStepMenu;
     x3_gBattleHudBenchStepIndex = 0;
     x3_gBattleHudBenchStepStatus = 0;
     return 0;
@@ -56,7 +59,7 @@ extern s32 x3_gBattleHudBenchStepStatus;
 /* Runs the step selected in the menu: installs its handler as the render callback, or finishes at once
  * when the entry has none. Returns 1 when there is no handler or when the cross button confirmed it. */
 s32 x3_battleHudBenchStepSelect(void) {
-    s32 renderHandler;
+    s32 (*renderHandler)(void);
     s32 isStepFinished;
 
     renderHandler = x3_gBattleHudBenchStepTable[x3_gBattleHudBenchStepIndex].renderHandler;
@@ -93,7 +96,7 @@ s32 x3_battleHudBenchStepMenu(void) {
     }
     x3_battleHudBenchDrawMenu();
     if (x3_gBattleHudBenchStepStatus != 0) {
-        x3_gRenderCallback = (s32)x3_battleHudBenchStepSelect;
+        x3_gRenderCallback = x3_battleHudBenchStepSelect;
     }
     return 0;
 }
@@ -969,17 +972,14 @@ char x3_gBattleHudBenchStepNames[32] = "EventViewer Test";
  * "EventViewer Test" (row 0, handler dataModeRunFromDebugMenu), "Battle test Robo" (row 1, handler battleHudBenchSetup)
  * and "Exit" (row 2, no handler). gBattleHudBenchStepTableTail below holds the zero bytes that end the last label. */
 RenderStepRecord x3_gBattleHudBenchStepTable[2] = {
-    {(s32)x3_dataModeRunFromDebugMenu, "Battle test Robo"},
-    {(s32)x3_battleHudBenchSetup, "Exit"},
+    {x3_dataModeRunFromDebugMenu, "Battle test Robo"},
+    {x3_battleHudBenchSetup, "Exit"},
 };
 
 s32 x3_gBattleHudBenchStepTableTail[2] = {0, 0};
 
-s32 x3_gRenderCallback = 0;
+BenchStepFn x3_gRenderCallback = 0;
 
-typedef struct Block72 {
-    s32 words[18];
-} Block72;
 
 typedef struct Ring440 {
     s32 headerWord;
@@ -1022,24 +1022,22 @@ extern void x3_xglRenderClearFrame(void);
 static s32 gBattleHudBenchEsSlots[64];
 static Ring440 gBattleHudBenchRing;
 static s16 sBattleHudBenchRingBounds[4];
-static s32 gBattleHudBenchEntry[18];
-static s32 sBattleHudBenchPlaneRingParams[2];
+static EsChoiceEntry gBattleHudBenchEntry;
+static EsGaugeRequest sBattleHudBenchPlaneRingParams;
 extern const char *x3_gBattleHudBenchEsNames[];
-extern s32 x3_gBattleHudBenchValuePrefixDesc[];
-extern s32 x3_gBattleHudBenchModeACalls[];
-extern Block72 x3_gBattleHudBenchEntryTemplate;
+extern s32 *x3_gBattleHudBenchValuePrefixDesc[];
+extern PackCall x3_gBattleHudBenchModeACalls[];
+extern EsChoiceEntry x3_gBattleHudBenchEntryTemplate;
 extern s32 x3_gBattleHudBenchRingTable[];
 extern s32 x3_gBattleHudBenchMenuRow;
+extern s32 x3_gBattleHudBenchTestArmed;
 static s32 sBattleHudBenchSetupComplete;
 static s32 sBattleHudBenchResetWordA;
 static s32 sBattleHudBenchResetWordB;
 static s32 gBattleHudBenchSlotIndex;
 extern s32 x3_battleHudBenchFrame(void);
 extern void x3_sceneEnter(void);
-extern void x3_packAppendCallsModeA(s32 *p, s32 n);
-extern void x3_sceneSlotRecordApply(s32 n, s32 *p);
-extern void x3_esEnGaugeSetup(s32 *p);
-extern void x3_valueTableStorePrefix(s32 value);
+void x3_valueTableStorePrefix(s32 *slotLevels);
 extern void x3_esHudSetCommandListLayer(s32 n);
 extern void x3_esHudSetUnitPanelLayer(s32 a, s32 b);
 extern void x3_esHudSetGaugeLayer(s32 n);
@@ -1062,14 +1060,9 @@ typedef struct EsSlotTable {
  * from gBattleHudBenchEsNames), sets up the party tables and the planes, then installs battleHudBenchFrame as the
  * render callback. */
 s32 x3_battleHudBenchSetup(void) {
-    extern s32 x3_gBattleHudBenchTestArmed[1];
-
-    x3_xglRenderClearFrame();
-    x3_gEnvFlags.color.red = 80;
-    x3_gEnvFlags.color.green = 80;
-    x3_gEnvFlags.color.blue = 80;
-    x3_gEnvFlags.color.alpha = 0;
-    x3_gBattleHudBenchTestArmed[0] = 1;
+        x3_xglRenderClearFrame();
+    x3_xglRenderClearColor(0x505050);
+    x3_gBattleHudBenchTestArmed = 1;
     x3_gBattleHudBenchState = 0;
     sBattleHudBenchResetWordA = 0;
     sBattleHudBenchResetWordB = 0;
@@ -1106,10 +1099,10 @@ s32 x3_battleHudBenchSetup(void) {
     x3_sceneEnter();
     x3_packAppendCallsModeA(x3_gBattleHudBenchModeACalls, 7);
     x3_valueTableStorePrefix(x3_gBattleHudBenchValuePrefixDesc[0]);
-    x3_sceneSlotRecordApply(1, gBattleHudBenchEsSlots);
-    x3_sceneSlotRecordApply(2, gBattleHudBenchEsSlots + 16);
-    x3_sceneSlotRecordApply(3, gBattleHudBenchEsSlots + 32);
-    x3_sceneSlotRecordApply(5, gBattleHudBenchEsSlots + 48);
+    x3_sceneSlotRecordApply(1, (SlotSetRecord *)(gBattleHudBenchEsSlots));
+    x3_sceneSlotRecordApply(2, (SlotSetRecord *)(gBattleHudBenchEsSlots + 16));
+    x3_sceneSlotRecordApply(3, (SlotSetRecord *)(gBattleHudBenchEsSlots + 32));
+    x3_sceneSlotRecordApply(5, (SlotSetRecord *)(gBattleHudBenchEsSlots + 48));
     x3_esHudSetCommandListLayer(1);
     x3_esHudSetUnitPanelLayer(4, 1);
     x3_esHudSetUnitPanelLayer(5, 1);
@@ -1133,13 +1126,12 @@ s32 x3_battleHudBenchSetup(void) {
     sBattleHudBenchRingBounds[1] = 29656;
     sBattleHudBenchRingBounds[2] = 29400;
     sBattleHudBenchRingBounds[3] = -32680;
-    sBattleHudBenchPlaneRingParams[0] = 500;
-    sBattleHudBenchPlaneRingParams[1] = 999;
+    sBattleHudBenchPlaneRingParams.currentEn = 500;
+    sBattleHudBenchPlaneRingParams.maxEn = 999;
     x3_gBattleHudBenchMenuRow = 0;
-    x3_esEnGaugeSetup(sBattleHudBenchPlaneRingParams);
+    x3_esEnGaugeSetup(&sBattleHudBenchPlaneRingParams);
     {
-        Block72 *dstBlock = (Block72 *)gBattleHudBenchEntry;
-        *dstBlock = x3_gBattleHudBenchEntryTemplate;
+        gBattleHudBenchEntry = x3_gBattleHudBenchEntryTemplate;
     }
     x3_hudResetSceneGroupsAndDamageNumbers();
     x3_counterBoxReset();
@@ -1148,7 +1140,7 @@ s32 x3_battleHudBenchSetup(void) {
     return 0;
 }
 
-extern void (*gGameLoopCallbacks[])(void);
+#define gGameLoopCallback (x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_GAME_LOOP])
 extern void x3_mainCallbackHookClear(void);
 extern void x3_xglRenderIoBegin(void);
 
@@ -1158,13 +1150,10 @@ s32 x3_battleHudBenchExit(void) {
     s32 isExitRequested;
 
     isExitRequested = 0;
-    gGameLoopCallbacks[0] = 0;
+    gGameLoopCallback = 0;
     x3_mainCallbackHookClear();
     x3_xglRenderClearFrame();
-    x3_gEnvFlags.color.red = 0;
-    x3_gEnvFlags.color.green = 0;
-    x3_gEnvFlags.color.blue = 0;
-    x3_gEnvFlags.color.alpha = 0;
+    x3_xglRenderClearColor(0x000000);
     x3_xglRenderIoBegin();
     switch (x3_gBattleHudBenchState) {
     case 0: break;
@@ -1176,12 +1165,12 @@ s32 x3_battleHudBenchExit(void) {
 
 s32 x3_battleHudBenchFrame(void);
 
-extern s32 x3_gBattleHudBenchVoiceText;
-extern s32 x3_gBattleHudBenchLayoutText;
+extern const char *x3_gBattleHudBenchVoiceText;
+extern const char *x3_gBattleHudBenchLayoutText;
 static s32 sBattleHudBenchCrossResetWords[2];
 static s32 sBattleHudBenchModeBArmWords[44];
-extern s32 x3_gBattleHudBenchModeBCalls[];
-extern s32 x3_gBattleHudBenchModeBLongCalls[];
+extern PackCall x3_gBattleHudBenchModeBCalls[];
+extern PackCall x3_gBattleHudBenchModeBLongCalls[];
 extern s32 x3_padCirclePressedAlone(s32 button);
 extern s32 x3_battleMessageIsOpen(void);
 extern void x3_battleMessageAdvance(void);
@@ -1190,17 +1179,14 @@ extern void x3_commandListStepCurrent(s32 step);
 extern void x3_commandListFlushCurrent(void);
 extern void x3_commandListFinishCurrent(void);
 extern void x3_packDispatchUpdate(s32 n);
-extern void x3_packAppendCallsModeB(s32 *dst, s32 n);
 extern void x3_packSetModeAndArm(s32 n);
-extern void x3_battleMessageStart(s32 a, s32 b, s32 c);
+extern void x3_battleMessageStart(s32 a, s32 b, const char *textSource);
 extern void x3_actionBannerInit(void);
-extern void x3_actionBannerSetText(s32 text);
+extern void x3_actionBannerSetText(const char *text);
 extern void x3_actionBannerSetIcon(s32 flag);
-extern void x3_esBonusBannerShow(s32 mode);
 extern void x3_esBonusBannerEnd(void);
 extern void x3_mainActorPrepare(void);
-extern void x3_mainSelectEntry(s32 *entry);
-extern void x3_esChoicePanelBind(s32 *entry);
+extern void x3_mainSelectEntry(EsChoiceEntry *entry);
 extern void x3_slotEntryClear(s32 slot, s32 kind);
 extern void x3_recordListFlush(s32 *records, s32 count);
 extern s32 x3_mainReadPackCurrentField(void);
@@ -1222,18 +1208,18 @@ s32 x3_battleHudBenchFrame(void) {
     x3_battleHudBenchInput();
     packField = x3_mainReadPackCurrentField();
     if (packField == 1) {
-        sBattleHudBenchPlaneRingParams[3] = packField;
-        sBattleHudBenchPlaneRingParams[5] = x3_gBattleHudBenchModeBCalls[0];
-        sBattleHudBenchPlaneRingParams[6] = 100;
-        sBattleHudBenchPlaneRingParams[45] = x3_gBattleHudBenchModeBCalls[6];
-        sBattleHudBenchPlaneRingParams[46] = x3_gBattleHudBenchModeBCalls[8];
+        sBattleHudBenchPlaneRingParams.queuePosition = packField;
+        sBattleHudBenchPlaneRingParams.pairs[0].name = x3_gBattleHudBenchModeBCalls[0].text;
+        sBattleHudBenchPlaneRingParams.pairs[0].cost = 100;
+        sBattleHudBenchPlaneRingParams.pairs[20].name = x3_gBattleHudBenchModeBCalls[1].text;
+        sBattleHudBenchPlaneRingParams.pairs[20].cost = x3_gBattleHudBenchModeBCalls[1].w8;
     }
-    x3_esEnGaugeSetup(sBattleHudBenchPlaneRingParams);
+    x3_esEnGaugeSetup(&sBattleHudBenchPlaneRingParams);
     x3_packAppendCallsModeA(x3_gBattleHudBenchModeACalls, 7);
-    x3_sceneSlotRecordApply(1, gBattleHudBenchEsSlots);
-    x3_sceneSlotRecordApply(2, gBattleHudBenchEsSlots + 16);
-    x3_sceneSlotRecordApply(3, gBattleHudBenchEsSlots + 32);
-    x3_sceneSlotRecordApply(5, gBattleHudBenchEsSlots + 48);
+    x3_sceneSlotRecordApply(1, (SlotSetRecord *)(gBattleHudBenchEsSlots));
+    x3_sceneSlotRecordApply(2, (SlotSetRecord *)(gBattleHudBenchEsSlots + 16));
+    x3_sceneSlotRecordApply(3, (SlotSetRecord *)(gBattleHudBenchEsSlots + 32));
+    x3_sceneSlotRecordApply(5, (SlotSetRecord *)(gBattleHudBenchEsSlots + 48));
     x3_slotUsedFlagsClearAll();
     x3_slotMarkUsed(gBattleHudBenchSlotIndex);
     x3_mainFrameUpdate();
@@ -1311,11 +1297,11 @@ void x3_battleHudBenchInput(void) {
                 x3_packSetModeAndArm(3);
                 break;
             case 5:
-                x3_mainSelectEntry(gBattleHudBenchEntry);
+                x3_mainSelectEntry(&gBattleHudBenchEntry);
                 x3_packSetModeAndArm(7);
                 break;
             case 6:
-                x3_esChoicePanelBind(gBattleHudBenchEntry);
+                x3_esChoicePanelBind(&gBattleHudBenchEntry);
                 x3_packSetModeAndArm(7);
                 break;
             case 7:
@@ -1442,88 +1428,74 @@ s32 x3_gBattleHudBenchValuePrefix[12] = {
     16, 16, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 };
 
-s32 x3_gBattleHudBenchValuePrefixDesc[4] = {
-    (s32)x3_gBattleHudBenchValuePrefix,
+s32 *x3_gBattleHudBenchValuePrefixDesc[4] = {
+    x3_gBattleHudBenchValuePrefix,
     0,
     0,
     0,
 };
 
-s32 x3_gBattleHudBenchModeACalls[42] = {
-    (s32)x3_gAttackLabelText,       (s32)x3_gNormalAttackDescText, 0, 0, 1, 1,
-    (s32)x3_gAnimaAwakenLabelText,  (s32)x3_gSpecialMoveDescText,  0, 0, 1, 2,
-    (s32)x3_gItemLabelText,         (s32)x3_gItemDescText,         0, 0, 1, 3,
-    (s32)x3_gChargeLabelText,       (s32)x3_gChargeDescText,       0, 0, 1, 4,
-    (s32)x3_gWeaponChangeLabelText, (s32)x3_gWeaponChangeDescText, 0, 0, 1, 5,
-    (s32)x3_gTacticsLabelText,      (s32)x3_gTacticsDescText,      0, 0, 1, 6,
-    (s32)x3_gBattleLeaveLabelText,  (s32)x3_gBattleLeaveDescText,  0, 0, 1, 7,
+PackCall x3_gBattleHudBenchModeACalls[7] = {
+    {x3_gAttackLabelText,       x3_gNormalAttackDescText, 0, 0, 1, 1},
+    {x3_gAnimaAwakenLabelText,  x3_gSpecialMoveDescText,  0, 0, 1, 2},
+    {x3_gItemLabelText,         x3_gItemDescText,         0, 0, 1, 3},
+    {x3_gChargeLabelText,       x3_gChargeDescText,       0, 0, 1, 4},
+    {x3_gWeaponChangeLabelText, x3_gWeaponChangeDescText, 0, 0, 1, 5},
+    {x3_gTacticsLabelText,      x3_gTacticsDescText,      0, 0, 1, 6},
+    {x3_gBattleLeaveLabelText,  x3_gBattleLeaveDescText,  0, 0, 1, 7},
 };
 
-s32 x3_gBattleHudBenchModeBCalls[24] = {
-    (s32)x3_gMeleeLabelText,   (s32)x3_gMeleeAttackDescText,   100, 1, 10, 0,
-    (s32)x3_gShootLabelText,   (s32)x3_gShootAttackDescText,   200, 1, 11, 0,
-    (s32)x3_gSpecialLabelText, (s32)x3_gSpecialAttackDescText, 300, 0, 12, 0,
-    (s32)x3_gBackLabelText,    (s32)x3_gBackDescText,          0,   0, 13, 0,
+PackCall x3_gBattleHudBenchModeBCalls[4] = {
+    {x3_gMeleeLabelText,   x3_gMeleeAttackDescText,   100, 1, 10, 0},
+    {x3_gShootLabelText,   x3_gShootAttackDescText,   200, 1, 11, 0},
+    {x3_gSpecialLabelText, x3_gSpecialAttackDescText, 300, 0, 12, 0},
+    {x3_gBackLabelText,    x3_gBackDescText,          0,   0, 13, 0},
 };
 
-s32 x3_gBattleHudBenchModeBLongCalls[186] = {
-    (s32)x3_gSlotLabelMeleeText00,   (s32)x3_gMeleeAttackDescText,   10, 1, 100, 0,
-    (s32)x3_gSlotLabelShootText01,   (s32)x3_gShootAttackDescText,   20, 1, 101, 0,
-    (s32)x3_gSlotLabelSpecialText02, (s32)x3_gSpecialAttackDescText, 30, 0, 102, 0,
-    (s32)x3_gSlotLabelMeleeText03,   (s32)x3_gMeleeAttackDescText,   10, 1, 103, 0,
-    (s32)x3_gSlotLabelShootText04,   (s32)x3_gShootAttackDescText,   20, 1, 104, 0,
-    (s32)x3_gSlotLabelSpecialText05, (s32)x3_gSpecialAttackDescText, 30, 0, 105, 0,
-    (s32)x3_gSlotLabelMeleeText06,   (s32)x3_gMeleeAttackDescText,   10, 1, 106, 0,
-    (s32)x3_gSlotLabelShootText07,   (s32)x3_gShootAttackDescText,   20, 1, 107, 0,
-    (s32)x3_gSlotLabelSpecialText08, (s32)x3_gSpecialAttackDescText, 30, 0, 108, 0,
-    (s32)x3_gSlotLabelMeleeText09,   (s32)x3_gMeleeAttackDescText,   10, 1, 109, 0,
-    (s32)x3_gSlotLabelShootText10,   (s32)x3_gShootAttackDescText,   20, 1, 110, 0,
-    (s32)x3_gSlotLabelSpecialText11, (s32)x3_gSpecialAttackDescText, 30, 0, 111, 0,
-    (s32)x3_gSlotLabelMeleeText12,   (s32)x3_gMeleeAttackDescText,   10, 1, 112, 0,
-    (s32)x3_gSlotLabelShootText13,   (s32)x3_gShootAttackDescText,   20, 1, 113, 0,
-    (s32)x3_gSlotLabelSpecialText14, (s32)x3_gSpecialAttackDescText, 30, 0, 114, 0,
-    (s32)x3_gSlotLabelMeleeText15,   (s32)x3_gMeleeAttackDescText,   10, 1, 115, 0,
-    (s32)x3_gSlotLabelShootText16,   (s32)x3_gShootAttackDescText,   20, 1, 116, 0,
-    (s32)x3_gSlotLabelSpecialText17, (s32)x3_gSpecialAttackDescText, 30, 0, 117, 0,
-    (s32)x3_gSlotLabelMeleeText18,   (s32)x3_gMeleeAttackDescText,   10, 1, 118, 0,
-    (s32)x3_gSlotLabelShootText19,   (s32)x3_gShootAttackDescText,   20, 1, 119, 0,
-    (s32)x3_gSlotLabelSpecialText20, (s32)x3_gSpecialAttackDescText, 30, 0, 120, 0,
-    (s32)x3_gSlotLabelMeleeText21,   (s32)x3_gMeleeAttackDescText,   10, 1, 121, 0,
-    (s32)x3_gSlotLabelShootText22,   (s32)x3_gShootAttackDescText,   20, 1, 122, 0,
-    (s32)x3_gSlotLabelSpecialText23, (s32)x3_gSpecialAttackDescText, 30, 0, 123, 0,
-    (s32)x3_gSlotLabelMeleeText24,   (s32)x3_gMeleeAttackDescText,   10, 1, 124, 0,
-    (s32)x3_gSlotLabelShootText25,   (s32)x3_gShootAttackDescText,   20, 1, 125, 0,
-    (s32)x3_gSlotLabelSpecialText26, (s32)x3_gSpecialAttackDescText, 30, 0, 126, 0,
-    (s32)x3_gSlotLabelMeleeText27,   (s32)x3_gMeleeAttackDescText,   10, 1, 127, 0,
-    (s32)x3_gSlotLabelShootText28,   (s32)x3_gShootAttackDescText,   20, 1, 128, 0,
-    (s32)x3_gSlotLabelSpecialText29, (s32)x3_gSpecialAttackDescText, 30, 0, 129, 0,
-    (s32)x3_gSlotLabelBackText30,    (s32)x3_gBackDescText,          0,  0, 130, 0,
+PackCall x3_gBattleHudBenchModeBLongCalls[31] = {
+    {x3_gSlotLabelMeleeText00,   x3_gMeleeAttackDescText,   10, 1, 100, 0},
+    {x3_gSlotLabelShootText01,   x3_gShootAttackDescText,   20, 1, 101, 0},
+    {x3_gSlotLabelSpecialText02, x3_gSpecialAttackDescText, 30, 0, 102, 0},
+    {x3_gSlotLabelMeleeText03,   x3_gMeleeAttackDescText,   10, 1, 103, 0},
+    {x3_gSlotLabelShootText04,   x3_gShootAttackDescText,   20, 1, 104, 0},
+    {x3_gSlotLabelSpecialText05, x3_gSpecialAttackDescText, 30, 0, 105, 0},
+    {x3_gSlotLabelMeleeText06,   x3_gMeleeAttackDescText,   10, 1, 106, 0},
+    {x3_gSlotLabelShootText07,   x3_gShootAttackDescText,   20, 1, 107, 0},
+    {x3_gSlotLabelSpecialText08, x3_gSpecialAttackDescText, 30, 0, 108, 0},
+    {x3_gSlotLabelMeleeText09,   x3_gMeleeAttackDescText,   10, 1, 109, 0},
+    {x3_gSlotLabelShootText10,   x3_gShootAttackDescText,   20, 1, 110, 0},
+    {x3_gSlotLabelSpecialText11, x3_gSpecialAttackDescText, 30, 0, 111, 0},
+    {x3_gSlotLabelMeleeText12,   x3_gMeleeAttackDescText,   10, 1, 112, 0},
+    {x3_gSlotLabelShootText13,   x3_gShootAttackDescText,   20, 1, 113, 0},
+    {x3_gSlotLabelSpecialText14, x3_gSpecialAttackDescText, 30, 0, 114, 0},
+    {x3_gSlotLabelMeleeText15,   x3_gMeleeAttackDescText,   10, 1, 115, 0},
+    {x3_gSlotLabelShootText16,   x3_gShootAttackDescText,   20, 1, 116, 0},
+    {x3_gSlotLabelSpecialText17, x3_gSpecialAttackDescText, 30, 0, 117, 0},
+    {x3_gSlotLabelMeleeText18,   x3_gMeleeAttackDescText,   10, 1, 118, 0},
+    {x3_gSlotLabelShootText19,   x3_gShootAttackDescText,   20, 1, 119, 0},
+    {x3_gSlotLabelSpecialText20, x3_gSpecialAttackDescText, 30, 0, 120, 0},
+    {x3_gSlotLabelMeleeText21,   x3_gMeleeAttackDescText,   10, 1, 121, 0},
+    {x3_gSlotLabelShootText22,   x3_gShootAttackDescText,   20, 1, 122, 0},
+    {x3_gSlotLabelSpecialText23, x3_gSpecialAttackDescText, 30, 0, 123, 0},
+    {x3_gSlotLabelMeleeText24,   x3_gMeleeAttackDescText,   10, 1, 124, 0},
+    {x3_gSlotLabelShootText25,   x3_gShootAttackDescText,   20, 1, 125, 0},
+    {x3_gSlotLabelSpecialText26, x3_gSpecialAttackDescText, 30, 0, 126, 0},
+    {x3_gSlotLabelMeleeText27,   x3_gMeleeAttackDescText,   10, 1, 127, 0},
+    {x3_gSlotLabelShootText28,   x3_gShootAttackDescText,   20, 1, 128, 0},
+    {x3_gSlotLabelSpecialText29, x3_gSpecialAttackDescText, 30, 0, 129, 0},
+    {x3_gSlotLabelBackText30,    x3_gBackDescText,          0,  0, 130, 0},
 };
 
-Block72 x3_gBattleHudBenchEntryTemplate = {{
-    (s32)x3_gAsherMessageRecord,
-    (s32)x3_gReubenNameText,
-    (s32)x3_gCommandAlertLabelText,
-    (s32)x3_gCommandAnnihilateLabelText,
-    (s32)x3_gCommandDefendLabelText,
-    (s32)x3_gCommandOrderLabelText,
-    (s32)x3_gCommandAlertDescText,
-    (s32)x3_gCommandAnnihilateDescText,
-    (s32)x3_gCommandDefendDescText,
-    (s32)x3_gCommandOrderDescText,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-}};
+EsChoiceEntry x3_gBattleHudBenchEntryTemplate = {
+    x3_gAsherMessageRecord,
+    x3_gReubenNameText,
+    {x3_gCommandAlertLabelText, x3_gCommandAnnihilateLabelText, x3_gCommandDefendLabelText, x3_gCommandOrderLabelText},
+    {x3_gCommandAlertDescText, x3_gCommandAnnihilateDescText, x3_gCommandDefendDescText, x3_gCommandOrderDescText},
+};
 
 s32 x3_gBattleHudBenchState = 0;
-s32 x3_gBattleHudBenchVoiceText = (s32)(x3_gAsherMessageRecord + 8);
-s32 x3_gBattleHudBenchLayoutText = (s32)(x3_gAsherMessageRecord + 0x50);
+const char *x3_gBattleHudBenchVoiceText = x3_gAsherMessageRecord + 8;
+const char *x3_gBattleHudBenchLayoutText = x3_gAsherMessageRecord + 0x50;
 s32 x3_gBattleHudBenchMenuRow = 0;
 s32 x3_gBattleHudBenchRingTable[2] = {0x5045, 1};
 
@@ -1536,7 +1508,6 @@ static s32 gBattleHudBenchSlotIndex;
 static s32 gBattleHudBenchEsSlots[64];
 static Ring440 gBattleHudBenchRing;
 static s16 sBattleHudBenchRingBounds[4];
-static s32 sBattleHudBenchPlaneRingParams[2];
+static EsGaugeRequest sBattleHudBenchPlaneRingParams;
 static s32 sBattleHudBenchCrossResetWords[2];
 static s32 sBattleHudBenchModeBArmWords[44];
-static s32 gBattleHudBenchEntry[18];

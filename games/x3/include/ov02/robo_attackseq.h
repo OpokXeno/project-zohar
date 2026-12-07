@@ -69,7 +69,7 @@ typedef struct RoboAttackSeq {
     int attackerCount; /* 0x6C: the attacker count (nAttackerNum); roboAttackSeqUpdateCombination needs 2 or more for a
                           bonus roll, 3 for two rounds */
     int combinationAttackersGranted; /* 0x70: 1 or 2; roboAttackSeqKindGet returns 2 for 1 and 3 for 2 */
-    unsigned char unmodeled_74[0x4];
+    int actionEntryNumber; /* 0x74: the action entry of an entry-record attack (roboAttackSeqPlayActionEntry) */
     float moveDistance; /* 0x78: MoveScriptParam.distance, 0 or 80 */
     int hasSavedStats;  /* 0x7C: set by roboAttackSeqSaveStats, cleared by roboAttackSeqRestoreStats */
     RoboAttackSavedStats savedStats[ROBO_BATTLE_UNIT_COUNT]; /* 0x80: one per battle slot */
@@ -82,5 +82,14 @@ void x3_roboAttackSeqEnd(void);
 /* RoboAttackSeq.attackPhase value. RoboAttackSeq.attackPhase while the handler callback runs in roboAttackSeqUpdate
  * (the header comment of attackPhase). */
 #define ROBO_ATTACK_PHASE_CALLBACK 1
+
+/* Functions of ov02/robo_attackseq. */
+void x3_roboAttackSeqUpdate(void);
+void x3_roboAttackSeqResetKeyRanges(void);
+void x3_roboAttackSeqSetState(BattleActor *leadAttacker, s32 flag);
+void x3_roboAttackSeqUpdateMoveVectors(void);
+s32 x3_roboAttackSeqIsActive(void);
+void x3_roboAttackSeqSaveStats(void);
+void x3_roboAttackSeqRestoreStats(void);
 
 #endif /* INCLUDE_OV02_ROBO_ATTACKSEQ_H */

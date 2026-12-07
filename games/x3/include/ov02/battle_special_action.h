@@ -7,9 +7,9 @@
 #include "ov02/unit_tbl.h"
 #include "shared.h"
 
-void x3_battleSpecialActionArm(Combatant *unit);
-s32 x3_battleSpecialActionUpdate(Combatant *attacker);
-void x3_battleSpecialActionPromptArm(int handle);
+void x3_battleSpecialActionArm(BattleCombatant *unit);
+s32 x3_battleSpecialActionUpdate(BattleCombatant *attacker);
+void x3_battleSpecialActionPromptArm(BattleUnit *handle);
 s32 x3_battleSpecialActionPromptConsume(void);
 void x3_battleUnitTrySteal(BattleUnit *battleUnit, int percent);
 s32 x3_battleStealMessageDone(void);

@@ -125,7 +125,7 @@ extern s32 x3_gDamageTypeBonusFlags[];
  * the attacker's facing and motion flags, then a chance of 10 (100 with stat 0x80000) plus the bonus, minus the
  * attacker's penalty. */
 s32 x3_combatSessionTargetEvades(CombatSession *session) {
-    Combatant *attacker = &session->attackers[0];
+    BattleCombatant *attacker = &session->attackers[0];
     CombatTarget *target = &session->targets[0];
     s32 chance;
     s32 penalty;
@@ -177,7 +177,7 @@ s32 x3_combatSessionTargetEvades(CombatSession *session) {
  * plus the attacker's bonus. */
 s32 x3_combatSessionCanChain(CombatSession *session) {
     CombatTarget *target = &session->targets[0];
-    Combatant *attacker = &session->attackers[0];
+    BattleCombatant *attacker = &session->attackers[0];
     s32 reactionSlot;
     s32 chance;
     s32 bonus;
@@ -225,7 +225,7 @@ s32 x3_combatSessionCanChain(CombatSession *session) {
  * phase 0, then a chance of 25 (100 with stat 0x40000) plus the target's bonus, minus the attacker's penalty. */
 s32 x3_combatSessionCanCounter(CombatSession *session) {
     CombatTarget *target = &session->targets[0];
-    Combatant *attacker = &session->attackers[0];
+    BattleCombatant *attacker = &session->attackers[0];
     s32 chance;
     s32 penalty;
     s32 bonus;
@@ -274,7 +274,7 @@ s32 x3_combatSessionCanCounter(CombatSession *session) {
 
 /* Sets the target's outcome and kind word for a command that is not a slot action: the hit roll of calcHitRate decides
  * between a hit, a miss and a critical. */
-void x3_calcHit(Combatant *attacker, CombatTarget *target) {
+void x3_calcHit(BattleCombatant *attacker, CombatTarget *target) {
     s32 actionKind;
     s32 moveFlagBit2;
     s32 moveFlagBit8;
@@ -362,7 +362,7 @@ void x3_calcHit(Combatant *attacker, CombatTarget *target) {
 
 /* The outcome of an item or slot entry: its record class from battleGetRecordClass, bit 3 of the high byte picks the
  * outcome. */
-void x3_calcHitItem(Combatant *attacker, CombatTarget *target) {
+void x3_calcHitItem(BattleCombatant *attacker, CombatTarget *target) {
     s32 recordClass;
 
     recordClass = x3_battleGetRecordClass(attacker->unit, target->unit, attacker->commandId);
@@ -375,7 +375,7 @@ void x3_calcHitItem(Combatant *attacker, CombatTarget *target) {
     target->flags = target->flags & 0xFF;
 }
 
-void x3_battleUnitSetValueByKind(Combatant *attacker, CombatTarget *target) {
+void x3_battleUnitSetValueByKind(BattleCombatant *attacker, CombatTarget *target) {
     if (attacker->command->handlerKind == 2) {
         x3_calcHitItem(attacker, target);
         return;
@@ -384,7 +384,7 @@ void x3_battleUnitSetValueByKind(Combatant *attacker, CombatTarget *target) {
 }
 
 /* The hit rate of the attacker: its hit stat, raised by stat 0x100 and lowered by stats 0x2000 and 0x80. */
-s32 x3_calcHitParaGet(Combatant *attacker, CombatTarget *target) {
+s32 x3_calcHitParaGet(BattleCombatant *attacker, CombatTarget *target) {
     BattleUnit *unit;
     s32 value;
 
@@ -400,7 +400,7 @@ s32 x3_calcHitParaGet(Combatant *attacker, CombatTarget *target) {
 }
 
 /* The evade rate of the target, changed like calcHitParaGet. */
-s32 x3_calcEvadeRate(Combatant *attacker, CombatTarget *target) {
+s32 x3_calcEvadeRate(BattleCombatant *attacker, CombatTarget *target) {
     BattleUnit *unit;
     s32 value;
 
@@ -421,7 +421,7 @@ s8 x3_unitCritRateGet(BattleUnit *unit) {
 
 /* The hit roll: 0 is a miss, 1 a hit, 2 an evade or a counter-style outcome. The roll is 0..100, lowered by the
  * difference of hit and evade and by a spread that depends on the crit rates of both units. */
-s32 x3_calcHitRate(Combatant *attacker, CombatTarget *target) {
+s32 x3_calcHitRate(BattleCombatant *attacker, CombatTarget *target) {
     s32 motionFlags;
     s32 hitValue;
     s32 evadeValue;
@@ -487,7 +487,7 @@ s32 x3_calcHitRate(Combatant *attacker, CombatTarget *target) {
 
 /* 1 when the attacker is not on the 0x80 flag and the target has BATTLE_UNIT_FACING_AWAY, else 0 (the flag is the
  * pair flag of the outcome). */
-s32 x3_battleUnitPairFlagTest(Combatant *attacker, CombatTarget *target) {
+s32 x3_battleUnitPairFlagTest(BattleCombatant *attacker, CombatTarget *target) {
     s32 pairFlagsMatch;
 
     pairFlagsMatch = 1;
@@ -501,7 +501,7 @@ s32 x3_battleUnitPairFlagTest(Combatant *attacker, CombatTarget *target) {
 /* Applies a command's damage to one target: the result of calcDmg is added to the target's accumulated damage, the
  * break gauge moves by the command's unk_10 (doubled by stat 0x400), HP or EP changes, and a kill with the command's
  * move flags 0x10 or 0x20 awards a skill point. */
-void x3_calcHitDmg(Combatant *attacker, CombatTarget *target) {
+void x3_calcHitDmg(BattleCombatant *attacker, CombatTarget *target) {
     s32 damage;
     s32 breakDelta;
     s32 motionState;
@@ -524,8 +524,8 @@ void x3_calcHitDmg(Combatant *attacker, CombatTarget *target) {
     }
     target->flags = (target->flags & 0xFF00) | ((target->kindWord >> 8) & 1);
     x3_calcHpDmg(attacker, target);
-    target->unit->stats->mainEntryUnit = (s32)attacker->unit;
-    target->unit->stats->mainEntryLink = (s32)attacker->command;
+    target->unit->stats->mainEntryUnit = attacker->unit;
+    target->unit->stats->mainEntryLink = attacker->command;
     if (target->unit->stats->hp == 0 && !(target->unit->targetingFlags & 0x40)) {
         motionState = target->unit->stats->motionFlags & 3;
         if ((attacker->command->moveFlags & 0x10) && motionState == 0) {
@@ -541,7 +541,7 @@ void x3_calcHitDmg(Combatant *attacker, CombatTarget *target) {
 
 /* Applies an item or slot entry to one target: its amount from battleSlotAmountGet (a second amount for the 0x302
  * kind word), then battleSlotApply. */
-void x3_calcHitDmgItem(Combatant *attacker, CombatTarget *target) {
+void x3_calcHitDmgItem(BattleCombatant *attacker, CombatTarget *target) {
     s32 slotAmount;
 
     slotAmount = x3_battleSlotAmountGet(attacker->unit, target->unit, attacker->commandId,
@@ -556,7 +556,7 @@ void x3_calcHitDmgItem(Combatant *attacker, CombatTarget *target) {
     x3_battleSlotApply(attacker->unit, target->unit, attacker->commandId);
 }
 
-void x3_battleUnitSetValueByKindSecondary(Combatant *attacker, CombatTarget *target) {
+void x3_battleUnitSetValueByKindSecondary(BattleCombatant *attacker, CombatTarget *target) {
     if (attacker->command->handlerKind == 2) {
         x3_calcHitDmgItem(attacker, target);
         return;
@@ -565,7 +565,7 @@ void x3_battleUnitSetValueByKindSecondary(Combatant *attacker, CombatTarget *tar
 }
 
 /* Marks the target's state (the low byte of flags) as 2 when it is broken (adds 0xF to its wait weight) or dead. */
-void x3_calcHitStateStep(Combatant *attacker, CombatTarget *target) {
+void x3_calcHitStateStep(BattleCombatant *attacker, CombatTarget *target) {
     s32 targetStateBits;
     u8 combatKind;
 
@@ -589,7 +589,7 @@ void x3_calcHitStateStep(Combatant *attacker, CombatTarget *target) {
 
 /* The attack value of the command: the physical or magic attack stat (by handlerKind), plus the special attack level
  * bonus of party units for kind 4; times 4. */
-s32 x3_calcAtk(Combatant *attacker) {
+s32 x3_calcAtk(BattleCombatant *attacker) {
     CombatCommand *command;
     s32 value;
 
@@ -616,7 +616,7 @@ s32 x3_calcAtk(Combatant *attacker) {
 }
 
 /* The defence value against the command: the target's physical or magic defence (by handlerKind), times 3. */
-s32 x3_calcDef(Combatant *attacker, CombatTarget *target) {
+s32 x3_calcDef(BattleCombatant *attacker, CombatTarget *target) {
     s32 bonusBase;
     BattleUnit *unit;
 
@@ -633,7 +633,7 @@ s32 x3_calcDef(Combatant *attacker, CombatTarget *target) {
  * damage kinds (with a random part, type flags, pool bonuses, stats and the element resist), a quarter of the attack
  * for the heal kinds, the target's max break for the break kinds. The result is divided by the command's unk_0E
  * high nibble plus one. */
-s32 x3_calcDmg(Combatant *attacker, CombatTarget *target) {
+s32 x3_calcDmg(BattleCombatant *attacker, CombatTarget *target) {
     s32 attackStat;
     s32 defenseStat;
     s32 damage;
@@ -790,7 +790,7 @@ s32 x3_calcDmg(Combatant *attacker, CombatTarget *target) {
 
 /* The type flags of the damage: the command's value for its select row (the target's motion flags 0..3), or with a
  * damage type bonus of the attacker. */
-s32 x3_calcTypeFlags(Combatant *attacker, CombatTarget *target) {
+s32 x3_calcTypeFlags(BattleCombatant *attacker, CombatTarget *target) {
     BattleUnit *unit;
     CombatCommand *command;
     s32 select;
@@ -813,7 +813,7 @@ s32 x3_calcTypeFlags(Combatant *attacker, CombatTarget *target) {
     return value;
 }
 
-s8 x3_calcElementResist(Combatant *attacker, CombatTarget *target) {
+s8 x3_calcElementResist(BattleCombatant *attacker, CombatTarget *target) {
     s32 elementKind;
     s32 bonus;
 
@@ -849,7 +849,7 @@ s32 x3_flagsFirstSetBit(s32 bitField) {
 
 /* 1 on a critical: the attacker's crit rate plus a roll is compared with the defender's crit rate plus a roll, with
  * 25 added for a broken or flagged target and 100 with stat 0x800. */
-s32 x3_calcCritRoll(Combatant *attacker, CombatTarget *target, s32 damageTypeFlags) {
+s32 x3_calcCritRoll(BattleCombatant *attacker, CombatTarget *target, s32 damageTypeFlags) {
     s32 critScore;
     s32 attackerCritRate;
     s32 defenderCritRate;
@@ -913,7 +913,7 @@ s32 x3_calcDrainAmount(BattleUnit *unit, s32 amount, s32 drainKind) {
 
 /* Applies target->result to the target's HP or EP, or to its break gauge, by the kind word; the drain kinds also add
  * altResult to the attacker. */
-void x3_calcHpDmg(Combatant *attacker, CombatTarget *target) {
+void x3_calcHpDmg(BattleCombatant *attacker, CombatTarget *target) {
     switch ((target->kindWord & 0xFF)) {
     case COMBAT_KIND_HP_DAMAGE: x3_calcHp(target->unit, -target->result); return;
     case COMBAT_KIND_EP_DAMAGE: x3_calcEp(target->unit, -target->result); return;
@@ -942,7 +942,7 @@ void x3_calcHpDmg(Combatant *attacker, CombatTarget *target) {
 /* The boost gauge of the attacker grows by 20 per multiplier (1, 3 with stat 0x200, plus one for the 0x100 flag of
  * the kind word and one more when the target's stat 0 matches the status turns); a half amount with the kind word's
  * flag 2. In phase 3 the target loses the same amount. */
-void x3_calcBoostGain(Combatant *attacker, CombatTarget *target) {
+void x3_calcBoostGain(BattleCombatant *attacker, CombatTarget *target) {
     s32 multiplier = 1;
     s32 statBitIndex;
     s32 brokenStatValue;

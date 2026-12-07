@@ -23,6 +23,14 @@ static void add_pack(const std::string &path, const char *key, int tag) {
     ZTEST_CHECK_EQ(zpk_writer_finish(w), Z_OK);
 }
 
+static void add_render_pack(const std::string &path, const char *key, int tag) {
+    uint8_t identity[16] = {static_cast<uint8_t>(0x80 + tag)};
+    ZpkWriter *w = zpk_writer_create(path.c_str(), ZPK_KIND_RENDER, identity, 3);
+    const std::vector<uint8_t> data(16, static_cast<uint8_t>(tag));
+    zpk_writer_add(w, key, data.data(), data.size(), static_cast<uint32_t>(tag), 0);
+    ZTEST_CHECK_EQ(zpk_writer_finish(w), Z_OK);
+}
+
 static bool opens(ZfsSystem *fs, const char *key) {
     ZfsFile *f = zfs_open(fs, key);
     if (f)
@@ -35,9 +43,9 @@ int main(int argc, char **argv) {
     stdfs::remove_all(dir);
     stdfs::create_directories(dir);
     const std::string folder = dir.string() + "/";
-    const ZGameDiscSpec discs[3] = {{"disc 1", "ONE.BIN", "ONE", 59940, kOne},
-                                    {"disc 2", "TWO.BIN", "TWO", 59940, kTwo},
-                                    {"disc 3", "THREE.BIN", "THREE", 59940, nullptr}};
+    const ZGameDiscSpec discs[3] = {{"disc 1", "ONE.BIN", "ONE", 59940, kOne, nullptr},
+                                    {"disc 2", "TWO.BIN", "TWO", 59940, kTwo, nullptr},
+                                    {"disc 3", "THREE.BIN", "THREE", 59940, nullptr, nullptr}};
     const uint64_t second = 1000000000ull;
 
     ZfsSystem *fs = zfs_create(1);
@@ -91,5 +99,36 @@ int main(int argc, char **argv) {
 
     disc_packs_destroy(packs);
     zfs_destroy(fs);
+
+    /* A disc with a render pack of its own (ZGameDiscSpec.render_pack): it counts as there when
+     * both packs are mounted. The render pack written after the disc's pack is mounted by a later
+     * look, and one of the wrong kind never is. */
+    {
+        const std::string render_folder = folder + "render/";
+        stdfs::create_directories(render_folder);
+        const ZGameDiscSpec render_discs[2] = {{"disc 1", "ONE.BIN", "ONE", 59940, kOne, "twins-one.zpk"},
+                                               {"disc 2", "TWO.BIN", "TWO", 59940, kTwo, "twins-two.zpk"}};
+        add_pack(render_folder + kOne, "one.bin", 1);
+        add_render_pack(render_folder + "twins-one.zpk", "twin:one.bin", 1);
+        add_pack(render_folder + kTwo, "two.bin", 2);
+        add_pack(render_folder + "twins-two.zpk", "twin:two.bin", 2); /* a main pack at the name */
+        ZfsSystem *rfs = zfs_create(1);
+        zfs_set_disc(rfs, ZFS_DISC_ALL);
+        DiscPacks *rpacks = disc_packs_create(rfs, render_folder, render_discs, 2, 0);
+        ZTEST_CHECK_EQ(disc_packs_mount_present(rpacks), 1u);
+        ZTEST_CHECK(opens(rfs, "one.bin"));
+        ZTEST_CHECK(opens(rfs, "twin:one.bin"));
+        ZTEST_CHECK(opens(rfs, "two.bin"));
+        ZTEST_CHECK(!opens(rfs, "twin:two.bin"));
+
+        /* The converter writes the render pack of disc 2: the next look mounts it, and only it. */
+        stdfs::remove(render_folder + "twins-two.zpk");
+        add_render_pack(render_folder + "twins-two.zpk", "twin:two.bin", 2);
+        ZTEST_CHECK_EQ(disc_packs_look(rpacks, 3 * second, second), 1u | 2u);
+        ZTEST_CHECK(opens(rfs, "twin:two.bin"));
+        ZTEST_CHECK_EQ(disc_packs_look(rpacks, 5 * second, second), 1u | 2u);
+        disc_packs_destroy(rpacks);
+        zfs_destroy(rfs);
+    }
     ZTEST_END();
 }

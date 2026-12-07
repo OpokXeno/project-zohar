@@ -2,9 +2,15 @@
 
 #include "shared.h"
 #include "quadword.h"
-#include "main/sefEffectRuntime.h"
+#include "main/gameLoop.h"
 #include "main/xenoActor.h"
+#include "main/rg_dispmodel.h"
+#include "main/xgl_pad.h"
+#include "main/interactTargets.h"
 typedef int s32;
+
+/* Port: the display-model records are the RgDispModel of main/rg_dispmodel.h, the actor a XenoActor pointer and the
+ * loop flags those of GameLoopBlock, not views at fixed offsets. */
 
 typedef struct KeyedWordEntry {
     s32 key;
@@ -33,62 +39,32 @@ s32 x3_trapShotTableFind(s32 searchKey, s32 tableSelector) {
     return 0;
 }
 
-extern s32 x3_gCrateEffectNumberTable[];
+extern const s32 x3_gCrateEffectNumberTable[];
 
 /* Returns entry entryNumber of gCrateEffectNumberTable, the effect numbers of the crates (no range check). */
 s32 x3_crateEffectNumberGet(s32 entryNumber) {
     return x3_gCrateEffectNumberTable[entryNumber];
 }
 
-/* The block at +0x150 of a display-model record; storedValue is its slot +0x210 (+0xC0 here). */
-typedef struct RgDispModelTail {
-    unsigned char unmodeled_00[0xC0];
-    s32 storedValue;     /* +0xC0 (slot +0x210) */
-    s32 countdownFrames; /* +0xC4 (slot +0x214): set to 300 by rgDispModelSetTurnToward */
-} RgDispModelTail;
 
-/* One display-model record as this TU reads it (the fields of its three views merged; include/main/pickupHandlers.h
-   publishes another view of the same slot, kept apart: its field types differ). */
-typedef struct RgDispModelRecord {
-    s32 modelFlags; /* +0x00 */
-    unsigned char unmodeled_04[0x24 - 0x04];
-    s32 actorId; /* +0x24 */
-    unsigned char unmodeled_28[0x40 - 0x28];
-    AlignedVector4 position; /* +0x40 */
-    unsigned char unmodeled_50[0xB0 - 0x50];
-    AlignedVector4 vectorB0; /* +0xB0 */
-    unsigned char unmodeled_C0[0x150 - 0xC0];
-    RgDispModelTail tailBlock; /* +0x150 */
-} RgDispModelRecord;
+/* Returns the actor of the unit with the key through RgDispModelFindByKey, or 0 when there is none. The original
+ * passed the key on in the register of its own first argument, so the function takes it as its argument here. */
+XenoActor *x3_rgDispModelGetActorId(s32 key) {
+    RgDispModel *dispModel;
+    XenoActor *actorId;
 
-RgDispModelRecord *x3_RgDispModelFindByKey();
-
-/* Returns the actor of the player unit (key 0) through RgDispModelFindByKey, or 0 when there is none. */
-s32 x3_rgDispModelGetActorId(void) {
-    RgDispModelRecord *dispModel;
-    s32 actorId;
-
-    dispModel = x3_RgDispModelFindByKey();
+    dispModel = x3_RgDispModelFindByKey(key);
     actorId = 0;
     if (dispModel != 0) {
-        actorId = dispModel->actorId;
+        actorId = dispModel->actor;
     }
     return actorId;
-}
-
-/* Copies one 16-byte vector with an lq/sq pair through $8 (the copy keeps the aligned load and store). */
-static inline void CopyVectorMem(AlignedVector4 *dstVector, const AlignedVector4 *srcVector) {
-    __asm__ __volatile__("lq $8, 0(%5)\n\tsq $8, 0(%4)"
-                         : "=m"(dstVector->x), "=m"(dstVector->y), "=m"(dstVector->z), "=m"(dstVector->w)
-                         : "r"(dstVector), "r"(srcVector), "m"(srcVector->x), "m"(srcVector->y), "m"(srcVector->z),
-                           "m"(srcVector->w)
-                         : "$8");
 }
 
 /* Sets flag 0x04000000 of the unit with the key and stores auxVector in its vectorB0 (the point where the balloon of a
  * person the talk system may choose is anchored), or clears the flag when auxVector is 0. */
 s32 x3_rgDispModelSetBalloonAnchor(s32 key, AlignedVector4 *auxVector) {
-    RgDispModelRecord *model;
+    RgDispModel *model;
 
     model = x3_RgDispModelFindByKey(key);
     if (model == 0) {
@@ -98,63 +74,60 @@ s32 x3_rgDispModelSetBalloonAnchor(s32 key, AlignedVector4 *auxVector) {
         model->modelFlags &= ~0x04000000;
     } else {
         model->modelFlags |= 0x04000000;
-        CopyVectorMem(&model->vectorB0, auxVector);
+        QuadwordCopy(&model->vectorB0, auxVector);
     }
     return 1;
 }
-
-extern u16 gPad0HeldButtons[];
-s32 *x3_interactTargetFind(s32 key, s32 mode);
 
 /* Returns the key of the chosen talk partner: the low 24 bits of the entry of the target at +0x210 (it needs bit
  * 0x20000000 and must be in the examine list), or -1 when there is none or while loop flag 0x20 and bit 2 of the movie
  * auto-select flags are set. */
 s32 x3_rgDispModelTalkPartnerKey(void) {
     u16 autoSelectFlags;
-    RgDispModelRecord *model;
-    s32 *matchedEntry;
+    RgDispModel *model;
+    InteractCandidate *matchedEntry;
 
-    autoSelectFlags = gPad0HeldButtons[0];
+    autoSelectFlags = x3_padGetPortData(0)->held;
     model = x3_RgDispModelFindByKey(0);
     if (model == 0) {
         return -1;
     }
-    if ((x3_gGameLoopRuntimeStorage.flags & 0x20) != 0 && (autoSelectFlags & 0x2) != 0) {
+    if ((GAME_LOOP_BLOCK->loopFlags & 0x20) != 0 && (autoSelectFlags & 0x2) != 0) {
         return -1;
     }
-    if ((model->tailBlock.storedValue & 0x20000000) == 0) {
+    if ((model->talkEntry & 0x20000000) == 0) {
         return -1;
     }
-    matchedEntry = x3_interactTargetFind(model->tailBlock.storedValue, 0);
+    matchedEntry = x3_interactTargetFind(model->talkEntry, 0);
     if (matchedEntry == 0) {
         return -1;
     }
-    return *matchedEntry & 0x00FFFFFF;
+    return matchedEntry->slotEventKind & 0x00FFFFFF;
 }
 
-extern f32 x3_MMathCalcDir(const Vector4 *fromPoint, const Vector4 *toPoint);
+extern f32 x3_MMathCalcDir(const AlignedVector4 *fromPoint, const AlignedVector4 *toPoint);
 
 /* Sets loop flag 0x800, turns the player toward the unit with targetKey and starts the 300-frame countdown at +0x214,
  * or only clears loop flag 0x800 when isEnabled is 0. */
 void x3_rgDispModelSetTurnToward(s32 isEnabled, s32 targetKey) {
-    RgDispModelRecord *sourceModel;
-    RgDispModelRecord *targetModel;
-    RgDispModelTail *tail;
+    RgDispModel *sourceModel;
+    RgDispModel *targetModel;
+    s32 *turnFramesLeft;
 
     sourceModel = x3_RgDispModelFindByKey(0);
     if (isEnabled != 0) {
-        x3_gGameLoopRuntimeStorage.flags |= 0x800;
+        GAME_LOOP_BLOCK->loopFlags |= 0x800;
         if (sourceModel != 0) {
-            tail = &sourceModel->tailBlock;
+            turnFramesLeft = &sourceModel->turnFramesLeft;
             targetModel = x3_RgDispModelFindByKey(targetKey);
             if (targetModel != 0) {
-                ((XenoActor *)sourceModel->actorId)->rotation.y =
+                sourceModel->actor->rotation.y =
                     x3_MMathCalcDir(&sourceModel->position, &targetModel->position);
             }
-            tail->countdownFrames = 300;
+            *turnFramesLeft = 300;
         }
     } else {
-        x3_gGameLoopRuntimeStorage.flags &= ~0x800;
+        GAME_LOOP_BLOCK->loopFlags &= ~0x800;
     }
 }
 

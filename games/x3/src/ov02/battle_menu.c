@@ -20,9 +20,9 @@
 #define BATTLE_PANEL_SCENE_SLOT_BASE 6
 
 extern s8 x3_gVPadSlotIds[];
-s32 x3_hudCommandListOpen(s32 mode);
-s32 x3_mrPackModeBAppendLatchRecords();
-s32 x3_sceneStateDispatch();
+void x3_hudCommandListOpen(s32 mode);
+void x3_mrPackModeBAppendLatchRecords(VPadMenuSlot *records, s32 count);
+void x3_sceneStateDispatch(s32 line);
 
 extern VPadMenuSlot x3_battleSlotRecords[];
 
@@ -205,7 +205,7 @@ typedef struct BattleSlotLevelRecord {
 /* The action menu lines (vpadActionMenuBuild). */
 extern BattleSlotLevelRecord x3_gVPadActionSlots[];
 
-s32 x3_mrPackModeBAppendWideRecords();
+void x3_mrPackModeBAppendWideRecords(BattleSlotLevelRecord *records, s32 count);
 
 /* Builds the action menu: each held action key (ids 1..0x36) becomes a line. Ids 0x11 and 0x15 take the slot
  * level, the others the clamped level. */

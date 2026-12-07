@@ -10,7 +10,7 @@
 
 typedef struct RoboBattleState {
     BattleMapRecord *monster; /* +0x00: the spawned map model record (the engine calls it a monster) */
-    const char *modelName;    /* +0x04 */
+    int modelKey;             /* the tag word of the map model's pool block (the original typed it as a name string) */
     unsigned char unk_08[0x8];
     Vector4 position; /* +0x10: copied to the monster actor's position */
     Vector4 rotation; /* +0x20: x and y are copied to the actor's rotation */
@@ -29,5 +29,15 @@ typedef struct RoboBattleState {
 
 /* True while the field type of roboBattleStateBlockGet() is 1 or 2 (every unit flies). The parameter is not read. */
 int x3_roboMapIsAirField(RoboBattleState *state);
+
+/* Functions of ov02/robo_map. */
+void x3_roboMapInit(RoboBattleState *mapRecord, s32 modelKey);
+void x3_roboMapSetFieldType(RoboBattleState *actor, s32 battleMode);
+void x3_roboMapSetPosition(RoboBattleState *actor, const Vector4 *srcVector);
+void x3_roboMapSetYaw(RoboBattleState *actor, f32 rotationY);
+void x3_roboMapSetAngles(RoboBattleState *actor, f32 rotationX, f32 rotationY);
+void x3_roboMapSpawnModel(RoboBattleState *mapRecord);
+void x3_roboMapDestroy(RoboBattleState *mapRecord);
+void x3_roboMapApplyTransform(RoboBattleState *mapRecord);
 
 #endif /* INCLUDE_OV02_ROBO_MAP_H */

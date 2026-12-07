@@ -1,34 +1,86 @@
 #include "common.h"
+#include "shared.h"
+#include "quadword.h"
+#include "vu0_macro.h"
+#include "main/runtime.h"
+#include "main/gameLoop.h"
 #include "main/xc_decode.h"
+#include "main/databaseContext.h"
+#include "main/njString.h"
+#include "main/njPlane.h"
+#include "main/listFrame.h"
+#include "main/planeHost.h"
+#include "main/fontQueue.h"
+#include "main/xglFontDraw.h"
+#include "main/xgl_font.h"
+#include "main/xgl_pad.h"
+#include "main/menuStatusWindows.h"
+#include "main/menuPad.h"
+#include "main/sineWaves.h"
+#include "main/xglDirectQueueRecords.h"
+#include "main/xglCdReadQueue.h"
+#include "main/poolBlock.h"
+#include "main/xenoActor.h"
+#include "main/xeno_actor_motion.h"
+#include "main/sefEffectRuntime.h"
+#include "main/srs.h"
+#include "main/sv_get_image_item.h"
+#include "main/nml_model_set.h"
+#include "main/m_math.h"
+#include "main/xgl_2.h"
+#include "main/modelViewer.h"
+#include "main/playerSpawner.h"
+#include "ov04/main_calls.h"
+#include "main/listCursor.h"
 
 /* .rodata: read by modelViewerCameraInit and modelViewerEnter. */
 const float x3_modelViewerTransformFactors[4] = {0.0f, 0.200000003f, 7.0f, 1.0f};
 
 const char x3_modelViewerWallJpgName[16] = "wall.jpg";
 
-#include "main/njString.h"
+/* The bit of the game loop flags that is cleared while the model viewer runs and set again when it is left. */
+#define MODEL_VIEWER_LOOP_FLAG 0x400
 
-typedef signed char s8;
+/* The three lists of models (characters, machines and enemies), the records each of them can hold and the rows of the
+ * list window. */
+#define MODEL_LIST_COUNT 3
+#define MODEL_LIST_CAPACITY 100
+#define MODEL_LIST_ROWS 15
 
-typedef int s32;
+/* Key of the file that holds the texts (MVtext.bin) and of the backdrop picture (wall.jpg), and the size of the texts
+ * buffer. */
+#define MODEL_TEXT_FILE_KEY 0x0900000B
+#define MODEL_WALL_FILE_KEY 0x0900000C
+#define MODEL_TEXT_FILE_SIZE 0xC800
 
-typedef unsigned int u32;
-
-typedef unsigned char u8;
+/* The backdrop picture is 512 by 448 pixels of four bytes. */
+#define MODEL_WALL_WIDTH 0x200
+#define MODEL_WALL_HEIGHT 0x1C0
+#define MODEL_WALL_BYTES 0xE0000
 
 /* Model key table at gModelViewerKeyTable: rows of five words (model key, motion key, face key, distance factor, base
- * Y); a zero key ends the table. */
+ * Y); a zero key ends the table. The two factors are floats stored as their bit patterns. */
+#define MODEL_KEY_ROW_WORDS 5
 extern u32 x3_gModelViewerKeyTable[];
+
+/* Reads the float stored in word wordIndex of a row of the model key table. */
+static float modelKeyRowFloat(const u32 *row, s32 wordIndex) {
+    float value;
+
+    memcpy(&value, &row[wordIndex], sizeof(value));
+    return value;
+}
 
 /* Finds the row of the model key table gModelViewerKeyTable whose model key is key; returns the zero-key terminator row
  * when none matches. */
 u32 *x3_modelViewerFindKeyRow(s32 key) {
     s32 row = 0;
 
-    while (x3_gModelViewerKeyTable[row * 5] != 0 && key != x3_gModelViewerKeyTable[row * 5]) {
+    while (x3_gModelViewerKeyTable[row * MODEL_KEY_ROW_WORDS] != 0 &&
+           (u32)key != x3_gModelViewerKeyTable[row * MODEL_KEY_ROW_WORDS]) {
         row++;
     }
-    return &x3_gModelViewerKeyTable[row * 5];
+    return &x3_gModelViewerKeyTable[row * MODEL_KEY_ROW_WORDS];
 }
 
 extern unsigned int x3_gModelViewerFaceModels[];
@@ -49,225 +101,204 @@ int x3_modelViewerHasFaceMotion(unsigned int id) {
     return found;
 }
 
-/* Layout of the list cursor of listCursor.c (counter with a [start, end) range). */
-typedef struct ListCursor {
-    /* 0x00 */ s32 unk_00;
-    /* 0x04 */ s32 counter;
-    /* 0x08 */ s32 counter_last;
-    /* 0x0C */ s32 range_start;
-    /* 0x10 */ s32 range_end;
-    /* 0x14 */ s32 range_last;
-    /* 0x18 */ s32 counter_saved;
-    /* 0x1C */ s32 flag_a;
-    /* 0x20 */ s32 flag_b;
-    /* 0x24 */ s8 flag_c;
-} ListCursor;
+/* The list cursor of listCursor.c: a window of visible rows over a list, with the cursor row inside the window. */
 
-/* State block of the model viewer at gModelViewerStateBlock; only the offsets this file touches are named. kept: the
- * macros keep each access on its original symbol. */
-#define offsetof(type, field) ((u32) & ((type *)0)->field)
-#define CONTAINER_OF(member, type, field) ((type *)((member) - offsetof(type, field)))
-#include "main/xgl_2.h"
 
-/* Argument block handed to xglJpegLoadDecode (at ModelViewerState +0x17B0, 0x678 bytes with ModelViewerState.unk_1E10);
- * the active camera pointer and its saved copy live inside it. */
-typedef struct ModelViewerObjectBlock {
-    /* 0x000 */ const char *fileName; /* "wall.jpg" (modelViewerWallJpgName) */
-    /* 0x004 */ s32 loadFlags;
-    /* 0x008 */ s32 pooledBuffer; /* poolBlockAlloc(0xE0000) */
-    /* 0x00C */ s32 bufferSize;
-    /* 0x010 */ s32 frameCount;
-    /* 0x014 */ u8 unk_014[0xC];
-    /* 0x020 */ XglCamera *activeCamera;
-    /* 0x024 */ u8 unk_024[0xC];
-    /* 0x030 */ Vector4 objectVector;
-    /* 0x040 */ f32 objectScaledY;
-    /* 0x044 */ f32 objectScaledX;
-    /* 0x048 */ u8 unk_048[0x4];
-    /* 0x04C */ f32 objectScaledZ;
-    /* 0x050 */ f32 objectDistance;
-    /* 0x054 */ u8 unk_054[0xC];
-    /* 0x060 */ XglCamera savedCamera;
-} ModelViewerObjectBlock;
+/* The menu pad snapshot of menuPad.c: the pad masks of the frame and the two sticks. */
+typedef struct ModelViewerPad {
+    u16 held;
+    u16 pressed;
+    u16 repeated;
+    u16 previousPressed;
+    u16 groupPressed;
+    u16 groupRepeated;
+    s8 rightStickX;
+    s8 rightStickY;
+    s8 leftStickX;
+    s8 leftStickY;
+} ModelViewerPad;
 
+ModelViewerPad *x3_menuPadGet(void);
+
+/* The window API of njString.c and the counter of lines of a text. */
+void x3_njStringResetWindow(NjString *string);
+void x3_njStringDrawWindow(NjString *string);
+s32 x3_njStringCountLines(unsigned char *text);
+
+/* Parses an effect file name into an effect key, and the vector helpers of xgl_2.c. */
+s32 x3_srsParseEffectFileName(char *fileName);
+void x3_xglVectorInner(float *dotProduct, const Vector4 *left, const Vector4 *right);
+
+void x3_sefResetEffectSystem(void);
+void x3_sefSetSceneMode(s32 sceneMode);
+void x3_sefFrameUpdate(void);
+void x3_XenoActorReleaseAll(void);
+void x3_pxyEnableFlag800000(void);
+void x3_cfeDirectionFromAngles(float *direction, const float *angles);
+void x3_sdvStoreValue(s32 storedValue);
+XglCamera *x3_xglStudioGetActiveCamera(void);
+s32 x3_partyOwnsItem(s32 category, s32 itemId);
+
+/* A model record of MVtext.bin read into real members: 48 bytes of twelve words on the disc, of which the words 1 to
+ * 8 are read. The two texts are resolved to pointers. */
+typedef struct ModelRecord {
+    u8 tag[4];               /* word 0: "MVD" and one more byte */
+    s32 flagIndex;           /* word 1: index of the seen flag of the model */
+    s32 number;              /* word 2: the model number of the header strip */
+    const char *name;        /* word 3 */
+    const char *description; /* word 4 */
+    s32 mode;                /* word 5: the threshold, 512 asks for an item */
+    s32 key;                 /* word 6: the model key */
+    s32 category;            /* word 7: item category for the threshold 512 */
+    s32 itemId;              /* word 8: item number for the threshold 512 */
+} ModelRecord;
+
+/* Bytes of a model record on the disc and the threshold that asks for an item. */
+#define MODEL_RECORD_BYTES 48
+#define MODEL_RECORD_ITEM_MODE 512
+
+/* The state of the model viewer: the list window with its fifteen name strings, the description window, the cursor of
+ * the model lists, the lists of record numbers, the files and the model that is shown, the camera of the viewer and
+ * the saved studio camera. */
 typedef struct ModelViewerState {
-    /* 0x0000 */ u8 unk_0000[0x1206];
-    /* 0x1206 */ s16 unk_1206;
-    /* 0x1208 */ u8 unk_1208[0x8];
-    /* 0x1210 */ ListCursor modelCursor;
-    /* 0x1238 */ s32 modelCursorEnd;
-    /* 0x123C */ s32 slotColumn;
-    /* 0x1240 */ s32 modelCursorStart;
-    /* 0x1244 */ u8 unk_1244[0x24];
-    /* 0x1268 */ s32 modelCursorCount;
-    /* 0x126C */ s32 slotRow;
-    /* 0x1270 */ s32 listEntries[0x134];
-    /* 0x1740 */ s32 textFileHandle;
-    /* 0x1744 */ s32 flag1744;
-    /* 0x1748 */ u8 unk_1748[0x8];
-    /* 0x1750 */ s32 modelActor;
-    /* 0x1754 */ s32 buffer1754;
-    /* 0x1758 */ s32 buffer1758;
-    /* 0x175C */ s32 effectResource;
-    /* 0x1760 */ s32 buffer1760;
-    /* 0x1764 */ s32 slotRowWord;
-    /* 0x1768 */ s32 motionKey;
-    /* 0x176C */ s32 faceKey;
-    /* 0x1770 */ s32 motionRequested;
-    /* 0x1774 */ s32 motionApplied;
-    /* 0x1778 */ s32 motionStep;
-    /* 0x177C */ u8 unk_177C[0x4];
-    /* 0x1780 */ DoublewordVector4 bounds;
-    /* 0x1790 */ float modelHeight;
-    /* 0x1794 */ float modelOffset;
-    /* 0x1798 */ float modelBaseY;
-    /* 0x179C */ s32 flag179C;
-    /* 0x17A0 */ s32 buffer17A0;
-    /* 0x17A4 */ u8 unk_17A4[0xC];
-    /* 0x17B0 */ ModelViewerObjectBlock objectBlock; /* gModelViewerObjectBlockData (0x678 bytes with the next field) */
-    /* 0x1E10 */ XcLoadCommand loadCommand;
-    /* 0x1E28 */ s32 loadStage;
-    /* 0x1E2C */ s32 started;
-    /* 0x1E30 */ s32 ready;
-    /* 0x1E34 */ f32 scaleRatio;
-    /* 0x1E38 */ u8 unk_1E38[0x8];
-    /* 0x1E40 */ f32 transformZ0;
-    /* 0x1E44 */ f32 transformZ1;
-    /* 0x1E48 */ f32 transformZ2;
-    /* 0x1E4C */ u8 unk_1E4C[0x4];
-    /* 0x1E50 */ s32 savedArg;
+    LinedPanel listPlane;
+    NjString slotText[MODEL_LIST_ROWS];
+    LinedPanel sidePlane;
+    NjString descriptionText;
+    ListCursor modelCursor;
+    s32 cursorRow;         /* the row, the position and the window start of the cursor, copied every frame */
+    s32 cursorPosition;
+    s32 cursorWindowStart;
+    s32 shownPosition;     /* the position of the model that is shown or loading */
+    s32 slotRow;           /* the model list that is open */
+    s32 listEntries[MODEL_LIST_COUNT * MODEL_LIST_CAPACITY]; /* record numbers kept per list, -1 for none */
+    s32 recordCounts[MODEL_LIST_COUNT];
+    s32 currentNumber;     /* the number and the name of the model shown in the header strip */
+    const char *currentName;
+    void *textFile;        /* MVtext.bin */
+    s32 titlesShown;       /* the help panels are shown */
+    XenoActor *modelActor;
+    void *modelPack;       /* 0x190000 bytes for the model pack */
+    void *motionPack;      /* 0x214000 bytes for the motion pack */
+    void *effectResource;  /* the effect file of the motion pack */
+    void *facePack;        /* 0x7800 bytes for the face motion */
+    s32 modelKey;          /* the model key of the record that is shown */
+    s32 motionKey;
+    s32 faceKey;
+    s32 motionRequested;
+    s32 motionApplied;
+    s32 motionStep;
+    Vector4 bounds;        /* the extent of the model */
+    float modelHeight;
+    float modelOffset;     /* distance factor of the key row */
+    float modelBaseY;
+    s32 hasFaceMotion;
+    s32 motionIsFile;      /* the motion key names a file of jpg\ and not a motion pack */
+    void *wallPicture;     /* the decoded backdrop */
+    ImageUploadRequest wallUpload;
+    XglCamera *activeCamera;
+    float stickScale;      /* camera units per unit of stick */
+    float distance;        /* distance of the camera to the model */
+    float heightOffset;    /* height of the camera */
+    float startDistance;
+    Vector4 zeroVector;
+    XglCamera savedCamera;
+    XcLoadCommand loadCommand;
+    s32 loadStage;         /* 0 nothing, 1 model, 2 face, 3 motion, 4 everything loaded */
+    s32 started;
+    s32 ready;
+    float scaleRatio;
+    float transform[3];
+    s32 savedArg;          /* the progress value that unlocks models */
+    XglLightSet light;
 } ModelViewerState;
 
-/* The model actor read as the stage actor it points to (the pointer-typed view of ModelViewerState.modelActor). */
-typedef struct ModelViewerActorView {
-    /* 0x0000 */ u8 unk_0000[0x1750];
-    /* 0x1750 */ struct XenoActor *modelActor;
-} ModelViewerActorView;
+static ModelViewerState gViewer;
 
-#define gModelViewerActor (((ModelViewerActorView *)x3_gModelViewerStateBlock)->modelActor)
+/* The kept record counts of the three lists, read by modelViewerListCountGet. */
+extern s32 x3_gModelViewerListCounts[];
 
-/* Owner pointer of a source object (the owner is the model viewer state block). */
-typedef struct ModelLoadSource {
-    /* 0x00 */ u8 unk_00[0x10];
-    /* 0x10 */ ModelViewerState *owner;
-} ModelLoadSource;
-
-#define gModelViewerState (*(ModelViewerState *)x3_gModelViewerStateBlock)
-#define gModelViewerObjectState (*CONTAINER_OF(x3_gModelViewerObjectBlockData, ModelViewerState, objectBlock))
-#define gModelViewerProgressState (*CONTAINER_OF(gModelViewerModelCursorStorage, ModelViewerState, modelCursor))
-#define gModelViewerStatus (x3_gModelViewerStatusWords[0])
-#define gGameLoopFlags (x3_gGameLoopRuntimeStorage[0])
-#define gVmHandle (x3_gVmHandleStorage[0])
-#define gModelViewerFlagC (gModelViewerFlagCStorage[0])
-#define gModelViewerTitlesFlag (x3_gModelViewerTitlesFlagWords[0])
-#define gModelViewerSecondaryFlag (x3_gModelViewerSecondaryFlagSlot[0])
-
-extern s32 x3_gModelViewerStatusWords[];
-extern s32 gModelViewerFlagCStorage[];
-extern s32 x3_gModelViewerTitlesFlagWords[];
-extern s32 x3_gModelViewerSecondaryFlagSlot[];
-extern s32 x3_gGameLoopRuntimeStorage[];
-extern s32 x3_gVmHandleStorage[];
-
-/* Returns the model viewer status word. */
+/* Returns the model viewer status word: 1 while a model is ready to show. */
 s32 x3_modelViewerStatusGet(void) {
-    return gModelViewerStatus;
+    return gViewer.ready;
 }
 
-#include "main/runtime.h"
+void x3_modelViewerTextFileOpen(void);
+void x3_modelViewerBuffersAlloc(void);
+void x3_modelViewerRecordsCount(void);
+void x3_modelViewerBuildLists(void);
 
-/* Resets the model viewer state block, loads MVtext.bin, starts the wall.jpg JPEG decode and rebuilds the slot grid. */
+/* Resets the model viewer state, loads MVtext.bin, starts the wall.jpg JPEG decode and builds the three model lists. The
+ * result carries no information. */
 s32 x3_modelViewerEnter(s32 savedArg) {
-    extern s32 x3_poolBlockAlloc(s32);
-    extern void x3_modelViewerTextFileOpen(void);
-    extern void x3_modelViewerBuffersAlloc(void);
-    extern void x3_xglJpegLoadDecode(void *block);
-    extern void x3_modelViewerRecordsCount(void);
-    extern s32 x3_modelViewerBuildLists(void);
-    extern u8 x3_gModelViewerStateBlock[];
+    JpegDecodeRequest wallRequest;
 
-    memset(x3_gModelViewerStateBlock, 0, 0x1E60);
-    gGameLoopFlags = gGameLoopFlags & ~0x400;
+    memset(&gViewer, 0, sizeof(gViewer));
+    GAME_LOOP_BLOCK->loopFlags &= ~MODEL_VIEWER_LOOP_FLAG;
     x3_modelViewerTextFileOpen();
-    memset(&gModelViewerState.modelActor, 0, 0x60);
     x3_modelViewerBuffersAlloc();
-    gModelViewerState.objectBlock.bufferSize = 0x200;
-    gModelViewerState.objectBlock.frameCount = 0x1C0;
-    gModelViewerState.objectBlock.fileName = x3_modelViewerWallJpgName;
-    gModelViewerState.objectBlock.loadFlags = 0x900000C;
-    gModelViewerState.objectBlock.pooledBuffer = x3_poolBlockAlloc(0xE0000);
-    x3_xglJpegLoadDecode(&gModelViewerState.objectBlock);
-    gModelViewerState.flag1744 = 0;
+    gViewer.wallPicture = x3_poolBlockAlloc(MODEL_WALL_BYTES);
+    wallRequest.fileName = x3_modelViewerWallJpgName;
+    wallRequest.decoderSource = MODEL_WALL_FILE_KEY;
+    wallRequest.imageDestination = gViewer.wallPicture;
+    wallRequest.width = MODEL_WALL_WIDTH;
+    wallRequest.height = MODEL_WALL_HEIGHT;
+    x3_xglJpegLoadDecode(&wallRequest);
+    gViewer.wallUpload.imageData = gViewer.wallPicture;
+    gViewer.wallUpload.width = MODEL_WALL_WIDTH;
+    gViewer.wallUpload.height = MODEL_WALL_HEIGHT;
+    gViewer.titlesShown = 0;
     x3_modelViewerRecordsCount();
-    gModelViewerState.savedArg = savedArg;
-    return x3_modelViewerBuildLists();
+    gViewer.savedArg = savedArg;
+    x3_modelViewerBuildLists();
+    return 0;
 }
 
 void x3_modelViewerTextFileClose(void);
 void x3_modelViewerBuffersFree(void);
-void x3_poolBlockWalkReport();
 
-/* Sets the 0x400 VM flag, frees MVtext.bin, frees the model viewer buffers and the VM handle and reports the pool
+/* Sets the 0x400 loop flag, frees MVtext.bin, frees the model viewer buffers and the backdrop and reports the pool
  * blocks. */
 void x3_modelViewerShutdown(void) {
-    extern void x3_poolBlockFree();
-    extern void x3_modelViewerTextFileClose();
-    extern void x3_modelViewerBuffersFree();
-    s32 newVmFlags;
-
-    newVmFlags = gGameLoopFlags | 0x400;
-    gGameLoopFlags = newVmFlags;
+    GAME_LOOP_BLOCK->loopFlags |= MODEL_VIEWER_LOOP_FLAG;
     x3_modelViewerTextFileClose();
     x3_modelViewerBuffersFree();
-    x3_poolBlockFree(gVmHandle);
+    x3_poolBlockFree(gViewer.wallPicture);
     x3_poolBlockWalkReport();
 }
-
-extern u8 x3_gModelViewerStateBlock[];
-extern unsigned char x3_gModelViewerObjectBlockData[];
-void x3_xglCdWaitQueueDrain();
-void x3_xcBlockClear(void *block);
 
 /* Allocates the 0xC800-byte MVtext.bin buffer, loads the file with key 0x0900000B into it and waits for the CD queue to
  * drain. */
 void x3_modelViewerTextFileOpen(void) {
-    extern s32 x3_poolBlockAlloc();
     XcLoadCommand commandBuffer;
-    s32 newTextFileHandle;
 
-    newTextFileHandle = x3_poolBlockAlloc(0xC800);
-    gModelViewerState.textFileHandle = newTextFileHandle;
+    gViewer.textFile = x3_poolBlockAlloc(MODEL_TEXT_FILE_SIZE);
     x3_xcBlockClear(&commandBuffer);
-    commandBuffer.buffer = (void *)gModelViewerState.textFileHandle;
-    commandBuffer.key = 0x0900000B;
+    commandBuffer.buffer = gViewer.textFile;
+    commandBuffer.key = MODEL_TEXT_FILE_KEY;
     x3_xcLoadFile(&commandBuffer);
     x3_xglCdWaitQueueDrain(0, 0, 0);
 }
 
 /* Frees the MVtext.bin buffer when one is loaded and clears the text file handle. */
 void x3_modelViewerTextFileClose(void) {
-    extern s32 x3_poolBlockFree();
-
-    if (gModelViewerState.textFileHandle != 0) {
-        x3_poolBlockFree(gModelViewerState.textFileHandle);
+    if (gViewer.textFile != 0) {
+        x3_poolBlockFree(gViewer.textFile);
     }
-    gModelViewerState.textFileHandle = 0;
+    gViewer.textFile = 0;
 }
 
-s32 x3_tableGetWord(s32 table, s32 index);
-void x3_modelViewerRecordsCount(void);
-
-/* Counts the MVD (model) records of each of the three model lists into listEntries[300..302]. */
+/* Counts the MVD (model) records of each of the three model lists. */
 void x3_modelViewerRecordsCount(void) {
     s32 tableEntry;
     s32 tableOffset;
     s32 recordCount;
-    s8 *mvdRecord;
+    const u8 *mvdRecord;
 
-    for (tableEntry = 0; tableEntry < 3; tableEntry++) {
-        tableOffset = x3_tableGetWord(gModelViewerState.textFileHandle, tableEntry * 2 + 1);
+    for (tableEntry = 0; tableEntry < MODEL_LIST_COUNT; tableEntry++) {
+        tableOffset = x3_tableGetWord(gViewer.textFile, tableEntry * 2 + 1);
         recordCount = 0;
-        mvdRecord = (s8 *)(gModelViewerState.textFileHandle + tableOffset);
+        mvdRecord = (const u8 *)gViewer.textFile + tableOffset;
         for (;;) {
             if (mvdRecord[0] != 'M') {
                 break;
@@ -277,227 +308,169 @@ void x3_modelViewerRecordsCount(void) {
             }
             if (mvdRecord[2] == 'D') {
                 recordCount++;
-                mvdRecord += 48;
+                mvdRecord += MODEL_RECORD_BYTES;
             } else {
-                mvdRecord += 48;
+                mvdRecord += MODEL_RECORD_BYTES;
                 break;
             }
         }
-        gModelViewerState.listEntries[300 + tableEntry] = recordCount;
+        gViewer.recordCounts[tableEntry] = recordCount;
     }
 }
 
-s32 x3_tableResolveEntry(s32 target, s32 arg);
+/* Reads MVD record recordIndex of the model list row into record; returns 0 when the record is not MVD. */
+s32 x3_modelViewerRecordRead(ModelRecord *record, s32 row, s32 recordIndex) {
+    const u8 *tableBase;
+    const u8 *mvdRecord;
+    s32 wordIndex;
 
-/* Reads MVD record recordIndex of the model list row into the nine slotRowWords; returns 0 when the record is not MVD.
- */
-s32 x3_modelViewerRecordRead(s32 *slotRowWords, s32 row, s32 recordIndex) {
-    s32 tableBase;
-    s32 stride;
-    s8 *mvdRecord;
-
-    if (gModelViewerState.textFileHandle == 0) {
+    if (gViewer.textFile == 0) {
         return 0;
     }
     if (recordIndex < 0) {
         return 0;
     }
-    tableBase = gModelViewerState.textFileHandle + x3_tableGetWord(gModelViewerState.textFileHandle, row * 2 + 1);
-    mvdRecord = (s8 *)(48 * recordIndex + tableBase);
-    ((s8 *)slotRowWords)[0] = mvdRecord[0];
-    ((s8 *)slotRowWords)[1] = mvdRecord[1];
-    ((s8 *)slotRowWords)[2] = mvdRecord[2];
-    ((s8 *)slotRowWords)[3] = mvdRecord[3];
-    if ((*slotRowWords & 0xFFFFFF) != 0x44564D) {
+    tableBase = (const u8 *)gViewer.textFile + x3_tableGetWord(gViewer.textFile, row * 2 + 1);
+    mvdRecord = tableBase + MODEL_RECORD_BYTES * recordIndex;
+    record->tag[0] = mvdRecord[0];
+    record->tag[1] = mvdRecord[1];
+    record->tag[2] = mvdRecord[2];
+    record->tag[3] = mvdRecord[3];
+    if (record->tag[0] != 'M' || record->tag[1] != 'V' || record->tag[2] != 'D') {
         return 0;
     }
-    /* kept: recordIndex is reused as the word index; the reuse decides the emitted order. */
-    recordIndex = recordIndex * 12;
-    stride = recordIndex;
-    recordIndex = stride + 1;
-    slotRowWords[1] = x3_tableGetWord(tableBase, recordIndex++);
-    slotRowWords[2] = x3_tableGetWord(tableBase, recordIndex++);
-    slotRowWords[3] = x3_tableResolveEntry(tableBase, recordIndex++);
-    slotRowWords[5] = x3_tableResolveEntry(tableBase, recordIndex++);
-    slotRowWords[6] = x3_tableGetWord(tableBase, recordIndex++);
-    slotRowWords[4] = x3_tableGetWord(tableBase, recordIndex++);
-    slotRowWords[7] = x3_tableGetWord(tableBase, recordIndex++);
-    slotRowWords[8] = x3_tableGetWord(tableBase, recordIndex);
+    wordIndex = recordIndex * 12 + 1;
+    record->flagIndex = x3_tableGetWord(tableBase, wordIndex++);
+    record->number = x3_tableGetWord(tableBase, wordIndex++);
+    record->name = x3_tableResolveEntry(tableBase, wordIndex++);
+    record->description = x3_tableResolveEntry(tableBase, wordIndex++);
+    record->mode = x3_tableGetWord(tableBase, wordIndex++);
+    record->key = x3_tableGetWord(tableBase, wordIndex++);
+    record->category = x3_tableGetWord(tableBase, wordIndex++);
+    record->itemId = x3_tableGetWord(tableBase, wordIndex);
     return 1;
 }
 
 /* Looks up text lookupIndex in the text table named by word 7 of MVtext.bin; returns 0 when MVtext.bin is not loaded.
  */
-s32 x3_modelViewerTextGet(s32 lookupIndex) {
+const char *x3_modelViewerTextGet(s32 lookupIndex) {
     s32 tableOffset;
 
-    if (gModelViewerState.textFileHandle == 0) {
+    if (gViewer.textFile == 0) {
         return 0;
     }
-    tableOffset = x3_tableGetWord(gModelViewerState.textFileHandle, 7);
-    return x3_tableResolveEntry(gModelViewerState.textFileHandle + tableOffset, lookupIndex);
+    tableOffset = x3_tableGetWord(gViewer.textFile, 7);
+    return x3_tableResolveEntry((const u8 *)gViewer.textFile + tableOffset, lookupIndex);
 }
 
 extern s32 x3_modelViewerLastListRow;
-extern u8 gModelViewerModelCursorStorage[];
-void x3_listCursorSet(ListCursor *counter, s32 a, s32 b, s32 c);
+extern f32 x3_modelViewerLayout[];
 
 /* Sets the current slot row; when it changes, clears the 15 slot texts and resets the model cursor. */
 void x3_modelViewerListSet(s32 row) {
     s32 slotIndex;
 
-    gModelViewerState.slotRow = row;
+    gViewer.slotRow = row;
     if (x3_modelViewerLastListRow != row) {
-        for (slotIndex = 0; slotIndex < 15; slotIndex++) {
-            x3_njStringSetLineText((NjString *)&x3_gModelViewerStateBlock[0x100 * (slotIndex + 1)], 0);
+        for (slotIndex = 0; slotIndex < MODEL_LIST_ROWS; slotIndex++) {
+            x3_njStringSetLineText(&gViewer.slotText[slotIndex], 0);
         }
-        x3_listCursorSet((ListCursor *)gModelViewerModelCursorStorage, 0, 0, 15);
+        x3_listCursorSet(&gViewer.modelCursor, 0, 0, MODEL_LIST_ROWS);
     }
-    x3_modelViewerLastListRow = gModelViewerState.slotRow;
+    x3_modelViewerLastListRow = gViewer.slotRow;
 }
 
-/* Sets up the two plane hosts of the model viewer: the list plane of 15 slot texts at gModelViewerStateBlock, and the
- * side plane at gModelViewerSidePlaneBlock with the model cursor and its title text. */
+/* Sets up the two windows of the model viewer: the list window of 15 name strings and the description window with the
+ * model cursor and its title text. */
 void x3_modelViewerPlanesSetup(void) {
-    extern void x3_linedPanelInit(void *plane);
-    extern void x3_linedPanelSetTitle(void *plane, s32 handle);
-    extern void x3_linedPanelSetLastRow(void *plane, s32 value);
-    extern void x3_linedPanelSetWidth(void *plane, f32 level);
-    extern void x3_linedPanelSetOffset(void *plane, f32 x, f32 y);
-    extern void x3_linedPanelSetMargin(void *plane, s32 value);
-    extern void x3_linedPanelSetRowSpacing(void *plane, s32 value);
-    extern void x3_listFrameSetPosition(void *plane, f32 x, f32 y);
-    extern s32 x3_modelViewerTextGet(s32 arg);
-    extern void x3_njStringReset(s32 string);
-    extern void x3_njStringResetWindow(s32 string);
-    extern void x3_listCursorClear(ListCursor * counter);
-    extern void x3_listCursorSetWrapMode(ListCursor * counter, s32 value);
-    extern void x3_listCursorSet(ListCursor * counter, s32 minValue, s32 maxValue, s32 lastIndex);
-    extern void x3_listCursorSetButtonPair(ListCursor * counter, s32 value);
-    extern void x3_listCursorSetPageJumpSource(ListCursor * counter, s32 value);
-    extern void x3_listCursorSetWindowStart(ListCursor * counter, s32 start);
-    extern void x3_listCursorSetRow(ListCursor * counter, s32 end);
-    extern void x3_sineWavesReset(void);
-    extern f32 x3_modelViewerLayout[];
-    extern s32 gModelViewerSidePlaneBlock[];
-    extern void x3_njStringResetWindow(s32 string);
-    u8 *listPlane;
-    u8 *slotText;
-    u8 *sidePlane;
-    u8 *sideText;
-    ListCursor *sideProgress;
-    ModelViewerState *sideState;
     f32 *layout;
     s32 slotIndex;
     s32 yOffset;
 
     layout = x3_modelViewerLayout;
-    listPlane = x3_gModelViewerStateBlock;
-    slotText = listPlane + 0x100;
-    x3_linedPanelInit(listPlane);
-    x3_linedPanelSetTitle(listPlane, x3_modelViewerTextGet(0));
-    x3_linedPanelSetLastRow(listPlane, 0xF);
-    x3_linedPanelSetWidth(listPlane, 290.0f);
-    x3_linedPanelSetOffset(listPlane, layout[0], layout[1]);
-    x3_linedPanelSetMargin(listPlane, 0x10);
-    x3_linedPanelSetRowSpacing(listPlane, 0x16);
-    x3_listFrameSetPosition(listPlane, 14.0f, 4.0f);
+    x3_linedPanelInit(&gViewer.listPlane);
+    x3_linedPanelSetTitle(&gViewer.listPlane, x3_modelViewerTextGet(0));
+    x3_linedPanelSetLastRow(&gViewer.listPlane, 0xF);
+    x3_linedPanelSetWidth(&gViewer.listPlane, 290.0f);
+    x3_linedPanelSetOffset(&gViewer.listPlane, layout[0], layout[1]);
+    x3_linedPanelSetMargin(&gViewer.listPlane, 0x10);
+    x3_linedPanelSetRowSpacing(&gViewer.listPlane, 0x16);
+    x3_listFrameSetPosition(&gViewer.listPlane, 14.0f, 4.0f);
     yOffset = 0;
-    for (slotIndex = 0xE; slotIndex >= 0; slotIndex--) {
-        x3_njStringReset((s32)slotText);
-        x3_njStringSetPosition((NjString *)slotText, x3_modelViewerLayout[4], x3_modelViewerLayout[5] + (f32)yOffset);
+    for (slotIndex = 0; slotIndex < MODEL_LIST_ROWS; slotIndex++) {
+        x3_njStringReset(&gViewer.slotText[slotIndex]);
+        x3_njStringSetPosition(&gViewer.slotText[slotIndex], x3_modelViewerLayout[4],
+                               x3_modelViewerLayout[5] + (f32)yOffset);
         yOffset += 0x16;
-        x3_njStringSetFlags((NjString *)slotText, 0xC);
-        x3_njStringSetZoom((NjString *)slotText, 0xF, 0xF);
-        slotText += 0x100;
+        x3_njStringSetFlags(&gViewer.slotText[slotIndex], 0xC);
+        x3_njStringSetZoom(&gViewer.slotText[slotIndex], 0xF, 0xF);
     }
-    sidePlane = (u8 *)gModelViewerSidePlaneBlock;
-    sideText = sidePlane + 0x100;
-    sideProgress = (ListCursor *)(sidePlane + 0x210);
-    sideState = (ModelViewerState *)(sidePlane - 0x1000);
-    x3_linedPanelInit(sidePlane);
-    x3_linedPanelSetTitle(sidePlane, x3_modelViewerTextGet(1));
-    x3_linedPanelSetLastRow(sidePlane, 7);
-    x3_linedPanelSetWidth(sidePlane, 172.0f);
-    x3_linedPanelSetOffset(sidePlane, x3_modelViewerLayout[6], x3_modelViewerLayout[7]);
-    x3_linedPanelSetMargin(sidePlane, 0x10);
-    x3_linedPanelSetRowSpacing(sidePlane, 0x16);
-    x3_listFrameSetPosition(sidePlane, 9.0f, 4.0f);
-    x3_njStringResetWindow((s32)sideText);
-    x3_njStringSetPositionB((NjString *)sideText, x3_modelViewerLayout[8], x3_modelViewerLayout[9]);
-    x3_njStringSetZoomB((NjString *)sideText, 0xD, 0xD);
-    x3_njStringSetFlagsB((NjString *)sideText, 0x64);
-    x3_njStringSetColorB((NjString *)sideText, 0xC4, 0xC4, 0xC4);
-    x3_njStringSetVisibleLineSpan((NjString *)sideText, 7);
-    x3_njStringSetWordFC((NjString *)sideText, 0x9D);
-    x3_listCursorClear(sideProgress);
-    x3_listCursorSetWrapMode(sideProgress, 2);
-    x3_listCursorSet(sideProgress, 0, 0, 0xF);
-    x3_listCursorSetButtonPair(sideProgress, 0);
-    x3_listCursorSetPageJumpSource(sideProgress, 1);
-    x3_listCursorSetWindowStart(sideProgress, sideState->modelCursorStart);
-    x3_listCursorSetRow(sideProgress, sideState->modelCursorEnd);
+    x3_linedPanelInit(&gViewer.sidePlane);
+    x3_linedPanelSetTitle(&gViewer.sidePlane, x3_modelViewerTextGet(1));
+    x3_linedPanelSetLastRow(&gViewer.sidePlane, 7);
+    x3_linedPanelSetWidth(&gViewer.sidePlane, 172.0f);
+    x3_linedPanelSetOffset(&gViewer.sidePlane, x3_modelViewerLayout[6], x3_modelViewerLayout[7]);
+    x3_linedPanelSetMargin(&gViewer.sidePlane, 0x10);
+    x3_linedPanelSetRowSpacing(&gViewer.sidePlane, 0x16);
+    x3_listFrameSetPosition(&gViewer.sidePlane, 9.0f, 4.0f);
+    x3_njStringResetWindow(&gViewer.descriptionText);
+    x3_njStringSetPositionB(&gViewer.descriptionText, x3_modelViewerLayout[8], x3_modelViewerLayout[9]);
+    x3_njStringSetZoomB(&gViewer.descriptionText, 0xD, 0xD);
+    x3_njStringSetFlagsB(&gViewer.descriptionText, 0x64);
+    x3_njStringSetColorB(&gViewer.descriptionText, 0xC4, 0xC4, 0xC4);
+    x3_njStringSetVisibleLineSpan(&gViewer.descriptionText, 7);
+    x3_njStringSetWordFC(&gViewer.descriptionText, 0x9D);
+    x3_listCursorClear(&gViewer.modelCursor);
+    x3_listCursorSetWrapMode(&gViewer.modelCursor, 2);
+    x3_listCursorSet(&gViewer.modelCursor, 0, 0, 0xF);
+    x3_listCursorSetButtonPair(&gViewer.modelCursor, 0);
+    x3_listCursorSetPageJumpSource(&gViewer.modelCursor, 1);
+    x3_listCursorSetWindowStart(&gViewer.modelCursor, gViewer.cursorWindowStart);
+    x3_listCursorSetRow(&gViewer.modelCursor, gViewer.cursorRow);
     x3_sineWavesReset();
-    sideState->slotRow = 0;
+    gViewer.slotRow = 0;
 }
 
-#include "main/listCursor.h"
-
-extern unsigned char gModelViewerModelCursorStorage[];
-
-#define gModelViewerModelCursor (*(ListCursor *)gModelViewerModelCursorStorage)
-
-/* Clears the model cursor (start and end) to zero. */
+/* Clears the model cursor (start and row) to zero. */
 void x3_modelViewerCursorReset(void) {
-    x3_listCursorSetWindowStart(&gModelViewerModelCursor, 0);
-    x3_listCursorSetRow(&gModelViewerModelCursor, 0);
+    x3_listCursorSetWindowStart(&gViewer.modelCursor, 0);
+    x3_listCursorSetRow(&gViewer.modelCursor, 0);
 }
 
-/* Refreshes the model cursor for the current slot row, then sets the list texts from the slot grid rows. */
+/* Refreshes the model cursor for the current slot row, then sets the list texts from the records of the list. */
 void x3_modelViewerListRefresh(void) {
-    extern void x3_listCursorSetWindowSize(ListCursor * counter, s32 value);
-    extern void x3_listCursorSetItemCount(ListCursor * counter, s32 index);
-    extern void x3_listCursorUpdate(ListCursor * counter);
-    extern s32 x3_listCursorGetRow(ListCursor * counter);
-    extern void x3_listFrameSetPlane(u8 * plane);
-    s32 slotRowWords[9];
-    s32 *rowSlot;
-    s32 *rowSlotAfter;
-    ListCursor *progress;
-    ModelViewerState *viewerState;
+    ModelRecord record;
+    s32 keptCount;
     s32 i;
 
-    viewerState = (ModelViewerState *)x3_gModelViewerStateBlock;
-    rowSlot = (s32 *)(x3_gModelViewerStateBlock + 0xC) + gModelViewerState.slotRow;
-    if (*(s32 *)((u8 *)rowSlot + 0x1720) < 0xF) {
-        x3_listCursorSetWindowSize(&viewerState->modelCursor, *(s32 *)((u8 *)rowSlot + 0x1720));
+    keptCount = x3_gModelViewerListCounts[gViewer.slotRow];
+    if (keptCount < 0xF) {
+        x3_listCursorSetWindowSize(&gViewer.modelCursor, keptCount);
     }
-    progress = &viewerState->modelCursor;
-    rowSlotAfter = (s32 *)(x3_gModelViewerStateBlock + 0xC) + gModelViewerState.slotRow;
     i = 0;
-    x3_listCursorSetItemCount(progress, *(s32 *)((u8 *)rowSlotAfter + 0x1720));
-    x3_listCursorUpdate(progress);
-    gModelViewerState.slotColumn = x3_listCursorGetPosition(progress);
-    gModelViewerState.modelCursorEnd = x3_listCursorGetRow(progress);
-    gModelViewerState.modelCursorStart = x3_listCursorGetWindowStart(progress);
-    for (; i < 0xF; i++) {
-        if (x3_modelViewerRecordRead(slotRowWords, gModelViewerState.slotRow,
-                                  gModelViewerState.listEntries[100 * gModelViewerState.slotRow +
-                                                                (gModelViewerState.modelCursorStart + i)]) != 0) {
-            x3_njStringSetLineText((NjString *)&x3_gModelViewerStateBlock[0x100 * (i + 1)], slotRowWords[3]);
-            if (i == gModelViewerState.modelCursorEnd) {
-                x3_njStringSetColor((NjString *)&x3_gModelViewerStateBlock[0x100 * (i + 1)], 0xBA, 0xF7, 0xEC);
-                gModelViewerState.unk_1206 = -1;
-                x3_njStringSetText((NjString *)((u8 *)&gModelViewerState + 0x1100), (u8 *)slotRowWords[5]);
-                gModelViewerState.listEntries[307] = slotRowWords[3];
-                gModelViewerState.listEntries[306] = slotRowWords[2];
+    x3_listCursorSetItemCount(&gViewer.modelCursor, keptCount);
+    x3_listCursorUpdate(&gViewer.modelCursor);
+    gViewer.cursorPosition = x3_listCursorGetPosition(&gViewer.modelCursor);
+    gViewer.cursorRow = x3_listCursorGetRow(&gViewer.modelCursor);
+    gViewer.cursorWindowStart = x3_listCursorGetWindowStart(&gViewer.modelCursor);
+    for (; i < MODEL_LIST_ROWS; i++) {
+        if (x3_modelViewerRecordRead(&record, gViewer.slotRow,
+                                     gViewer.listEntries[MODEL_LIST_CAPACITY * gViewer.slotRow +
+                                                         (gViewer.cursorWindowStart + i)]) != 0) {
+            x3_njStringSetLineText(&gViewer.slotText[i], record.name);
+            if (i == gViewer.cursorRow) {
+                x3_njStringSetColor(&gViewer.slotText[i], 0xBA, 0xF7, 0xEC);
+                gViewer.descriptionText.layoutFirstVisibleLine = -1;
+                x3_njStringSetText(&gViewer.descriptionText, (unsigned char *)record.description);
+                gViewer.currentName = record.name;
+                gViewer.currentNumber = record.number;
             } else {
-                x3_njStringSetColor((NjString *)&x3_gModelViewerStateBlock[0x100 * (i + 1)], 0x65, 0x65, 0x65);
+                x3_njStringSetColor(&gViewer.slotText[i], 0x65, 0x65, 0x65);
             }
         }
     }
-    x3_listFrameSetPlane(x3_gModelViewerStateBlock);
-    x3_listFrameSetPlane(x3_gModelViewerStateBlock + 0x1000);
+    x3_listFrameSetPlane(&gViewer.listPlane);
+    x3_listFrameSetPlane(&gViewer.sidePlane);
 }
 
 /* Converts a grid value to the font coordinate: 16 units per cell, offset 0x6FF8. */
@@ -505,27 +478,16 @@ static __inline__ s32 fontCoord(s32 value) {
     return value * 16 + 0x6FF8;
 }
 
-/* Draws the model viewer: the list plane, the progress bar and the side panel. */
+/* The colour of the pulsing bar of the list: its alpha follows the middle sine wave. */
+static u32 highlightPulseColour(void) {
+    return (u32)(((x3_sineWaveMidGet() >> 1) & 0xFF) + 42) << 24 | 0xE3FF5F;
+}
+
+/* Draws the model viewer: the list window, the highlight bar, the description window and its scroll bar. */
 void x3_modelViewerDraw(void) {
-    extern f32 x3_modelViewerLayout[];
-    extern s32 gModelViewerSidePlaneBlock[];
-    extern void x3_listFrameDraw(void *plane);
-    extern s32 x3_listCursorGetRow(ListCursor * counter);
-    extern s32 x3_xglFontGetDepthIndex(void);
-    extern s32 x3_fontQueueDepthTest(s32 arg);
-    extern void x3_xglFontSetDepthIndex(s32 index);
-    extern s32 x3_sineWaveMidGet(void);
-    extern void x3_fontQueueRectTwoColors(s16 * rect, s32 colorA, s32 colorB, s32 flags);
-    extern void x3_njStringDraw(s32 slotText);
-    extern void x3_njStringDrawWindow(s32 slotText);
-    extern void x3_scrollBarDraw(s16 * rect, s32 slotValue, s32 count, s32 start);
-    extern void x3_xglFontFlush(void);
-    u8 *listPlane;
-    u8 *slotText;
-    u8 *sidePlane;
     f32 *layout;
-    s16 rect[4];
-    s16 sideRect[4];
+    FontRect rect;
+    FontRect sideRect;
     s32 savedColorIndex;
     s32 textX;
     s32 textY;
@@ -533,130 +495,99 @@ void x3_modelViewerDraw(void) {
     s32 rowY;
     s32 i;
 
-    listPlane = x3_gModelViewerStateBlock;
-    x3_listFrameDraw(listPlane);
-    progressEnd = x3_listCursorGetRow(&gModelViewerState.modelCursor);
-    slotText = listPlane + 0x100;
+    x3_listFrameDraw(&gViewer.listPlane);
+    progressEnd = x3_listCursorGetRow(&gViewer.modelCursor);
     layout = x3_modelViewerLayout;
     savedColorIndex = x3_xglFontGetDepthIndex();
     x3_fontQueueDepthTest(0);
     textX = (s32)layout[0];
     textY = (s32)layout[5];
-    rect[0] = fontCoord(textX);
+    rect.left = fontCoord(textX);
     rowY = textY + 22 * progressEnd;
-    rect[1] = fontCoord(rowY + 32);
-    rect[2] = fontCoord(textX + 80);
-    rect[3] = fontCoord(rowY + 54);
+    rect.top = fontCoord(rowY + 32);
+    rect.right = fontCoord(textX + 80);
+    rect.bottom = fontCoord(rowY + 54);
     x3_xglFontSetDepthIndex(0x00FFFFF0);
-    x3_fontQueueRectTwoColors(rect, 0xE3FF5F,
-                           (s32)((long long)((((u32)x3_sineWaveMidGet() >> 1) & 0xFF) + 42) << 24 | 0xE3FF5F), 257);
-    rect[0] = fontCoord((s32)layout[0] + 80);
-    rect[2] = fontCoord((s32)layout[0] + 290);
-    x3_fontQueueRectTwoColors(rect, (s32)((long long)((((u32)x3_sineWaveMidGet() >> 1) & 0xFF) + 42) << 24 | 0xE3FF5F),
-                           0xE3FF5F, 257);
+    x3_fontQueueRectTwoColors(&rect, 0xE3FF5F, highlightPulseColour(), 257);
+    rect.left = fontCoord((s32)layout[0] + 80);
+    rect.right = fontCoord((s32)layout[0] + 290);
+    x3_fontQueueRectTwoColors(&rect, highlightPulseColour(), 0xE3FF5F, 257);
     x3_xglFontSetDepthIndex(savedColorIndex);
-    for (i = 14; i >= 0; i--) {
-        x3_njStringDraw((s32)slotText);
-        slotText += 0x100;
+    for (i = 0; i < MODEL_LIST_ROWS; i++) {
+        x3_njStringDraw(&gViewer.slotText[i]);
     }
-    sidePlane = (u8 *)gModelViewerSidePlaneBlock;
-    x3_listFrameDraw(sidePlane);
-    x3_njStringDrawWindow((s32)(sidePlane + 0x100));
-    sideRect[0] = fontCoord((s32)x3_modelViewerLayout[10]);
-    sideRect[1] = fontCoord((s32)x3_modelViewerLayout[11] + 32);
-    sideRect[2] = fontCoord((s32)x3_modelViewerLayout[10] + 16);
-    sideRect[3] = fontCoord((s32)x3_modelViewerLayout[11] + 394);
-    x3_scrollBarDraw(sideRect, *(s32 *)(sidePlane + 0x72C + 4 * ((ModelViewerState *)(sidePlane - 0x1000))->slotRow), 15,
-                  ((ModelViewerState *)(sidePlane - 0x1000))->modelCursorStart);
+    x3_listFrameDraw(&gViewer.sidePlane);
+    x3_njStringDrawWindow(&gViewer.descriptionText);
+    sideRect.left = fontCoord((s32)x3_modelViewerLayout[10]);
+    sideRect.top = fontCoord((s32)x3_modelViewerLayout[11] + 32);
+    sideRect.right = fontCoord((s32)x3_modelViewerLayout[10] + 16);
+    sideRect.bottom = fontCoord((s32)x3_modelViewerLayout[11] + 394);
+    x3_scrollBarDraw(&sideRect, x3_gModelViewerListCounts[gViewer.slotRow], MODEL_LIST_ROWS,
+                     gViewer.cursorWindowStart);
     x3_xglFontFlush();
 }
 
 /* Does nothing. */
 void x3_modelViewerNoop(void) {}
 
-s32 x3_sefResetEffectSystem();
-s32 x3_sefSetSceneMode(s32);
-s32 x3_XenoActorAlloc();
-void x3_listCursorSetButtonPair(ListCursor *counter, s32 value);
-void x3_listCursorSetPageJumpSource(ListCursor *counter, s32 value);
-s32 x3_modelViewerRecordRead(s32 *slotRowWords, s32 row, s32 recordIndex);
 void x3_modelViewerModelLoad(void);
-s32 x3_modelViewerCameraSave(void);
+void x3_modelViewerCameraSave(void);
+void x3_modelViewerCameraInit(void);
+void x3_modelViewerCameraUpdate(void);
+void x3_modelViewerCameraRestore(void);
+void x3_modelViewerTryStart(void);
 
 /* Initializes the model viewer state: allocates the model actor, marks it ready, saves the camera, reads the MVD record
- * of the current slot, loads the slot resources, sets the model cursor words and the scene mode 2. */
+ * of the current slot, loads the model files, sets the model cursor buttons and the scene mode 2. */
 void x3_modelViewerShowInit(void) {
-    extern s32 x3_modelViewerCameraInit();
-    s32 slotRowWords[0xC];
+    ModelRecord record;
 
-    gModelViewerState.modelActor = x3_XenoActorAlloc();
-    gModelViewerState.ready = 1;
-    gModelViewerState.loadStage = 0;
+    memset(&record, 0, sizeof(record));
+    gViewer.modelActor = x3_XenoActorAlloc();
+    gViewer.ready = 1;
+    gViewer.loadStage = 0;
     x3_modelViewerCameraSave();
     x3_modelViewerCameraInit();
-    x3_modelViewerRecordRead(
-        &slotRowWords[0], gModelViewerState.slotRow,
-        gModelViewerState.listEntries[gModelViewerState.slotRow * 0x64 + gModelViewerState.slotColumn]);
-    gModelViewerState.slotRowWord = slotRowWords[4];
+    x3_modelViewerRecordRead(&record, gViewer.slotRow,
+                             gViewer.listEntries[gViewer.slotRow * MODEL_LIST_CAPACITY + gViewer.cursorPosition]);
+    gViewer.modelKey = record.key;
     x3_modelViewerModelLoad();
-    x3_listCursorSetButtonPair(&gModelViewerState.modelCursor, 2);
-    x3_listCursorSetPageJumpSource(&gModelViewerState.modelCursor, 0);
+    x3_listCursorSetButtonPair(&gViewer.modelCursor, 2);
+    x3_listCursorSetPageJumpSource(&gViewer.modelCursor, 0);
     x3_sefResetEffectSystem();
     x3_sefSetSceneMode(2);
 }
 
-/* Rebuilds the model actor when the progress count changes, then refreshes the slot grid words. */
+/* Rebuilds the model actor and loads the next model when the cursor has moved to another one. */
 void x3_modelViewerActorRefresh(void) {
-    extern void x3_listCursorUpdate(ListCursor * counter);
-    extern s32 x3_listCursorGetPosition(ListCursor * counter);
-    extern void x3_srsReleaseEffectRecordsByResource(s32, s32);
-    extern void x3_XenoActorRelease(s32);
-    s32 slotRowWords[0xC];
-    s32 progressCount;
+    ModelRecord record;
+    s32 position;
 
-    x3_listCursorUpdate(&gModelViewerModelCursor);
-    progressCount = x3_listCursorGetPosition(&gModelViewerModelCursor);
-    if (gModelViewerProgressState.modelCursorCount == progressCount) {
+    memset(&record, 0, sizeof(record));
+    x3_listCursorUpdate(&gViewer.modelCursor);
+    position = x3_listCursorGetPosition(&gViewer.modelCursor);
+    if (gViewer.shownPosition == position) {
         return;
     }
-    x3_srsReleaseEffectRecordsByResource(gModelViewerProgressState.effectResource, 1);
-    x3_XenoActorRelease(gModelViewerProgressState.modelActor);
-    gModelViewerProgressState.modelActor = x3_XenoActorAlloc();
-    progressCount = x3_listCursorGetPosition(&gModelViewerModelCursor);
-    x3_modelViewerRecordRead(
-        &slotRowWords[0], gModelViewerProgressState.slotRow,
-        gModelViewerProgressState.listEntries[gModelViewerProgressState.slotRow * 0x64 + progressCount]);
-    gModelViewerProgressState.slotRowWord = slotRowWords[4];
-    gModelViewerProgressState.listEntries[0x133] = slotRowWords[3];
-    gModelViewerProgressState.listEntries[0x132] = slotRowWords[2];
+    x3_srsReleaseEffectRecordsByResource(gViewer.effectResource, 1);
+    x3_XenoActorRelease(gViewer.modelActor);
+    gViewer.modelActor = x3_XenoActorAlloc();
+    position = x3_listCursorGetPosition(&gViewer.modelCursor);
+    x3_modelViewerRecordRead(&record, gViewer.slotRow, gViewer.listEntries[gViewer.slotRow * MODEL_LIST_CAPACITY + position]);
+    gViewer.modelKey = record.key;
+    gViewer.currentName = record.name;
+    gViewer.currentNumber = record.number;
     x3_modelViewerModelLoad();
 }
 
-void x3_modelViewerTryStart(void);
-s32 x3_pxyEnableFlag8();
-s32 x3_pxyEnableFlag800000();
-s32 x3_sefFrameUpdate();
-s32 x3_XenoActorDisp();
-s32 x3_listCursorGetPosition(ListCursor *counter);
-s32 x3_listCursorGetWindowStart(ListCursor *counter);
-s32 x3_xglImageUploadHalves(u8 *base);
-void x3_modelViewerActorRefresh(void);
-
-/* Per-frame refresh: uploads the object block; when started it refreshes the result actor, runs the viewer camera
- * update and the actor draw, otherwise tries to start. Then it copies the progress start, end and count into the
- * progress state. */
+/* Per-frame refresh: draws the backdrop, then when a model is started runs the viewer camera, the effects and the actor,
+ * otherwise tries to start it. Then it copies the window start, the row and the position of the cursor. */
 void x3_modelViewerRefresh(void) {
-    extern s32 x3_XenoActorDoit();
-    extern s32 x3_modelViewerCameraUpdate();
-    s32 value;
-
-    x3_xglImageUploadHalves(x3_gModelViewerObjectBlockData);
-    value = gModelViewerObjectState.started;
-    if (value != 0) {
+    x3_xglImageUploadHalves(&gViewer.wallUpload);
+    if (gViewer.started != 0) {
         x3_modelViewerCameraUpdate();
         x3_modelViewerActorRefresh();
-        value = gModelViewerObjectState.motionRequested;
-        gModelViewerObjectState.motionApplied = value;
+        gViewer.motionApplied = gViewer.motionRequested;
         x3_sefFrameUpdate();
         x3_pxyEnableFlag800000();
         x3_pxyEnableFlag8();
@@ -665,14 +596,14 @@ void x3_modelViewerRefresh(void) {
     } else {
         x3_modelViewerTryStart();
     }
-    gModelViewerProgressState.modelCursorStart = x3_listCursorGetWindowStart(&gModelViewerModelCursor);
-    gModelViewerProgressState.modelCursorEnd = x3_listCursorGetRow(&gModelViewerModelCursor);
-    gModelViewerProgressState.modelCursorCount = x3_listCursorGetPosition(&gModelViewerModelCursor);
+    gViewer.cursorWindowStart = x3_listCursorGetWindowStart(&gViewer.modelCursor);
+    gViewer.cursorRow = x3_listCursorGetRow(&gViewer.modelCursor);
+    gViewer.shownPosition = x3_listCursorGetPosition(&gViewer.modelCursor);
 }
 
-/* Draws the actor when gModelViewerFlagC is set. */
+/* Draws the actor when a model is started. */
 void x3_modelViewerActorDrawOnFlag(void) {
-    if (gModelViewerFlagC != 0) {
+    if (gViewer.started != 0) {
         x3_XenoActorDisp();
     }
 }
@@ -680,189 +611,147 @@ void x3_modelViewerActorDrawOnFlag(void) {
 void x3_modelViewerCountersDraw(void);
 void x3_modelViewerTitlesDraw(void);
 
-/* Draws the list cursors, and the titles when gModelViewerTitlesFlag is set. */
+/* Draws the header strip, and the help panels when they are shown. */
 void x3_modelViewerUpdate(void) {
     x3_modelViewerCountersDraw();
-    if (gModelViewerTitlesFlag != 0) {
+    if (gViewer.titlesShown != 0) {
         x3_modelViewerTitlesDraw();
     }
 }
 
-extern s8 x3_gVsyncsPerFrame;
-/* Restores the active camera from the copy saved in the model viewer state block. */
-void x3_modelViewerCameraRestore(void);
-
 /* Releases the effect records and actor, clears the started and ready flags and resets the camera. */
 void x3_modelViewerActorRelease(void) {
-    extern void x3_srsReleaseEffectRecordsByResource(s32, s32);
-    extern void x3_XenoActorRelease(s32);
-    extern void x3_XenoActorDoit(void);
-
-    x3_srsReleaseEffectRecordsByResource(gModelViewerState.effectResource, 1);
-    x3_XenoActorRelease(gModelViewerState.modelActor);
+    x3_srsReleaseEffectRecordsByResource(gViewer.effectResource, 1);
+    x3_XenoActorRelease(gViewer.modelActor);
     x3_XenoActorDoit();
-    gModelViewerState.started = 0;
-    gModelViewerState.ready = 0;
+    gViewer.started = 0;
+    gViewer.ready = 0;
     x3_modelViewerCameraRestore();
     x3_gVsyncsPerFrame = 1;
 }
 
 /* Allocates the three model viewer pool buffers (0x190000, 0x214000 and 0x7800 bytes). */
 void x3_modelViewerBuffersAlloc(void) {
-    extern s32 x3_poolBlockAlloc(s32);
-
-    gModelViewerState.buffer1754 = x3_poolBlockAlloc(0x190000);
-    gModelViewerState.buffer1758 = x3_poolBlockAlloc(0x214000);
-    gModelViewerState.buffer1760 = x3_poolBlockAlloc(0x7800);
+    gViewer.modelPack = x3_poolBlockAlloc(0x190000);
+    gViewer.motionPack = x3_poolBlockAlloc(0x214000);
+    gViewer.facePack = x3_poolBlockAlloc(0x7800);
 }
-
-s32 x3_XenoActorReleaseAll();
 
 /* Frees the three model viewer pool buffers in reverse order, then releases all actors. */
 void x3_modelViewerBuffersFree(void) {
-    extern s32 x3_poolBlockFree(s32);
-
-    x3_poolBlockFree(gModelViewerState.buffer1760);
-    x3_poolBlockFree(gModelViewerState.buffer1758);
-    x3_poolBlockFree(gModelViewerState.buffer1754);
+    x3_poolBlockFree(gViewer.facePack);
+    x3_poolBlockFree(gViewer.motionPack);
+    x3_poolBlockFree(gViewer.modelPack);
     x3_XenoActorReleaseAll();
 }
 
-/* Sets the load stage of the owner to 2 when the face key is set, else 3 when the motion key is set, else 4 (nothing
- * left to load). */
-void x3_modelViewerOnModelLoaded(ModelLoadSource *loadSource) {
-    ModelViewerState *owner;
+/* The completion callbacks of the loads receive the read request. The state of the viewer is the one static block, so
+ * they do not need to find their owner through the request. */
 
-    owner = loadSource->owner;
-    if (gModelViewerState.faceKey != 0) {
-        owner->loadStage = 2;
+/* Sets the load stage to 2 when the face key is set, else 3 when the motion key is set, else 4 (nothing left to load). */
+void x3_modelViewerOnModelLoaded(void *request) {
+    (void)request;
+    if (gViewer.faceKey != 0) {
+        gViewer.loadStage = 2;
         return;
     }
-    if (gModelViewerState.motionKey != 0) {
-        owner->loadStage = 3;
+    if (gViewer.motionKey != 0) {
+        gViewer.loadStage = 3;
         return;
     }
-    owner->loadStage = 4;
+    gViewer.loadStage = 4;
 }
 
-/* Sets the load stage of the owner to 3 when the secondary flag is set, else 4. */
-void x3_modelViewerOnFaceLoaded(ModelLoadSource *loadSource) {
-    ModelViewerState *owner;
-
-    owner = loadSource->owner;
-    if (gModelViewerSecondaryFlag != 0) {
-        owner->loadStage = 3;
+/* Sets the load stage to 3 when the motion key is set, else 4. */
+void x3_modelViewerOnFaceLoaded(void *request) {
+    (void)request;
+    if (gViewer.motionKey != 0) {
+        gViewer.loadStage = 3;
         return;
     }
-    owner->loadStage = 4;
+    gViewer.loadStage = 4;
 }
 
-s32 x3_xglCdReadQueuedCount(s32 channel);
-
-/* Sets the load stage of the owner to 4 (loaded) when CD read queue channel 0 holds exactly one queued read. */
-void x3_modelViewerLoadCheckDone(ModelLoadSource *loadSource) {
-    ModelViewerState *owner;
-
-    owner = loadSource->owner;
+/* Sets the load stage to 4 (loaded) when CD read queue channel 0 holds exactly one queued read. */
+void x3_modelViewerLoadCheckDone(void *request) {
+    (void)request;
     if (x3_xglCdReadQueuedCount(0) == 1) {
-        owner->loadStage = 4;
+        gViewer.loadStage = 4;
     }
 }
 
-#include "main/xenoActor.h"
-
-/* Row returned by modelViewerFindKeyRow: the motion key at +4, the face key at +8, the distance factor at +12 and the
- * base Y at +16. */
-typedef struct ModelKeyRow {
-    /* 0x00 */ u8 unk_00[0x4];
-    /* 0x04 */ s32 motionKey;
-    /* 0x08 */ s32 faceKey;
-    /* 0x0C */ float distanceFactor;
-    /* 0x10 */ float baseY;
-} ModelKeyRow;
-
-/* Clears the model actor resources and loads the model files for the current slot row. */
+/* Clears the model actor resources and loads the model files for the current record. */
 void x3_modelViewerModelLoad(void) {
     XenoActor *actor;
-    ModelKeyRow *slotInfo;
+    const u32 *keyRow;
 
-    actor = gModelViewerActor;
-    gModelViewerState.started = 0;
-    gModelViewerState.buffer17A0 = 0;
-    gModelViewerState.loadStage = 0;
-    actor->rsrc[0] = 0;
-    actor->rsrc[1] = 0;
-    actor->rsrc[2] = 0;
-    actor->rsrc[11] = 0;
-    actor->rsrc[9] = 0;
-    actor->rsrc[4] = 0;
-    if (gModelViewerState.slotRowWord < 0) {
-        gModelViewerState.slotRowWord = 0;
-        gModelViewerState.motionKey = 0;
-        gModelViewerState.faceKey = 0;
+    actor = gViewer.modelActor;
+    gViewer.started = 0;
+    gViewer.motionIsFile = 0;
+    gViewer.loadStage = 0;
+    actor->rsrc[XAct_Rsrc_MDL] = 0;
+    actor->rsrc[XAct_Rsrc_TEX] = 0;
+    actor->rsrc[XAct_Rsrc_XHR] = 0;
+    actor->rsrc[XAct_Rsrc_EntryTableC] = 0;
+    actor->rsrc[XAct_Rsrc_SlotTableB] = 0;
+    actor->rsrc[XAct_Rsrc_XAP] = 0;
+    if (gViewer.modelKey < 0) {
+        gViewer.modelKey = 0;
+        gViewer.motionKey = 0;
+        gViewer.faceKey = 0;
         return;
     }
-    slotInfo = (ModelKeyRow *)x3_modelViewerFindKeyRow(gModelViewerState.slotRowWord);
-    gModelViewerState.motionKey = slotInfo->motionKey;
-    gModelViewerState.modelBaseY = slotInfo->baseY;
-    gModelViewerState.faceKey = slotInfo->faceKey;
-    gModelViewerState.modelOffset = slotInfo->distanceFactor;
-    if (slotInfo == 0) {
-        gModelViewerState.loadStage = 4;
-        gModelViewerState.slotRowWord = 0;
-        gModelViewerState.motionKey = 0;
-        gModelViewerState.faceKey = 0;
+    keyRow = x3_modelViewerFindKeyRow(gViewer.modelKey);
+    gViewer.motionKey = (s32)keyRow[1];
+    gViewer.modelBaseY = modelKeyRowFloat(keyRow, 4);
+    gViewer.faceKey = (s32)keyRow[2];
+    gViewer.modelOffset = modelKeyRowFloat(keyRow, 3);
+    if (gViewer.modelKey == 0) {
         return;
     }
-    if (gModelViewerState.slotRowWord == 0) {
-        return;
-    }
-    x3_xcBlockClear(&gModelViewerState.loadCommand);
-    gModelViewerState.loadStage = 1;
-    gModelViewerState.loadCommand.key = gModelViewerState.slotRowWord;
-    gModelViewerState.loadCommand.buffer = (void *)gModelViewerState.buffer1754;
-    gModelViewerState.loadCommand.completionCallback = x3_modelViewerOnModelLoaded;
-    gModelViewerState.loadCommand.callbackParam = (int)x3_gModelViewerStateBlock;
-    if (x3_xcLoadFile(&gModelViewerState.loadCommand) != 0) {
-        gModelViewerState.flag179C = x3_modelViewerHasFaceMotion(gModelViewerState.slotRowWord);
+    x3_xcBlockClear(&gViewer.loadCommand);
+    gViewer.loadStage = 1;
+    gViewer.loadCommand.key = gViewer.modelKey;
+    gViewer.loadCommand.buffer = gViewer.modelPack;
+    gViewer.loadCommand.completionCallback = x3_modelViewerOnModelLoaded;
+    if (x3_xcLoadFile(&gViewer.loadCommand) != 0) {
+        gViewer.hasFaceMotion = x3_modelViewerHasFaceMotion(gViewer.modelKey);
     } else {
-        gModelViewerState.loadStage = 4;
+        gViewer.loadStage = 4;
         return;
     }
-    if (gModelViewerState.flag179C != 0) {
-        if (gModelViewerState.faceKey != 0) {
-            gModelViewerState.loadCommand.key = gModelViewerState.faceKey;
-            gModelViewerState.loadCommand.buffer = (void *)gModelViewerState.buffer1760;
-            gModelViewerState.loadCommand.completionCallback = x3_modelViewerOnFaceLoaded;
-            gModelViewerState.loadCommand.callbackParam = (int)x3_gModelViewerStateBlock;
-            if (x3_xcLoadFile(&gModelViewerState.loadCommand) == 0) {
-                gModelViewerState.faceKey = 0;
-                gModelViewerActor->rsrc[9] = 0;
+    if (gViewer.hasFaceMotion != 0) {
+        if (gViewer.faceKey != 0) {
+            gViewer.loadCommand.key = gViewer.faceKey;
+            gViewer.loadCommand.buffer = gViewer.facePack;
+            gViewer.loadCommand.completionCallback = x3_modelViewerOnFaceLoaded;
+            if (x3_xcLoadFile(&gViewer.loadCommand) == 0) {
+                gViewer.faceKey = 0;
+                actor->rsrc[XAct_Rsrc_SlotTableB] = 0;
             }
         } else {
-            gModelViewerActor->rsrc[9] = 0;
+            actor->rsrc[XAct_Rsrc_SlotTableB] = 0;
         }
     } else {
-        gModelViewerState.faceKey = 0;
+        gViewer.faceKey = 0;
     }
-    if (gModelViewerState.motionKey != 0) {
-        if (gModelViewerState.motionKey > 0x09FFFFFF) {
-            gModelViewerState.buffer17A0 = 1;
+    if (gViewer.motionKey != 0) {
+        if (gViewer.motionKey > 0x09FFFFFF) {
+            gViewer.motionIsFile = 1;
         } else {
-            gModelViewerState.buffer17A0 = 0;
+            gViewer.motionIsFile = 0;
         }
-        gModelViewerState.loadCommand.key = gModelViewerState.motionKey;
-        gModelViewerState.loadCommand.buffer = (void *)gModelViewerState.buffer1758;
-        gModelViewerState.loadCommand.completionCallback = x3_modelViewerLoadCheckDone;
-        gModelViewerState.loadCommand.callbackParam = (int)x3_gModelViewerStateBlock;
-        if (x3_xcLoadFile(&gModelViewerState.loadCommand) != 0) {
+        gViewer.loadCommand.key = gViewer.motionKey;
+        gViewer.loadCommand.buffer = gViewer.motionPack;
+        gViewer.loadCommand.completionCallback = x3_modelViewerLoadCheckDone;
+        if (x3_xcLoadFile(&gViewer.loadCommand) != 0) {
             return;
         }
-        gModelViewerState.motionKey = 0;
-        gModelViewerActor->rsrc[4] = 0;
+        gViewer.motionKey = 0;
+        actor->rsrc[XAct_Rsrc_XAP] = 0;
         return;
     }
-    gModelViewerActor->rsrc[4] = 0;
+    actor->rsrc[XAct_Rsrc_XAP] = 0;
 }
 
 void x3_modelViewerStart(void);
@@ -871,14 +760,12 @@ void x3_modelViewerResourcesLink(void);
 /* Starts the model display when loadStage is 4: clears started, then links the resources, sets started and calls
  * modelViewerStart. */
 void x3_modelViewerTryStart(void) {
-    extern void x3_modelViewerStart();
-
-    gModelViewerState.started = 0;
-    if (gModelViewerState.loadStage != 4) {
+    gViewer.started = 0;
+    if (gViewer.loadStage != 4) {
         return;
     }
     x3_modelViewerResourcesLink();
-    gModelViewerState.started = 1;
+    gViewer.started = 1;
     x3_modelViewerStart();
 }
 
@@ -887,9 +774,6 @@ void x3_modelViewerActorSetup(void);
 /* Sets up the model actor, runs its update, sets gVsyncsPerFrame to 2 and initializes the viewer camera and its update.
  */
 void x3_modelViewerStart(void) {
-    extern void x3_XenoActorDoit();
-    extern void x3_modelViewerCameraInit();
-    extern void x3_modelViewerCameraUpdate();
     x3_modelViewerActorSetup();
     x3_XenoActorDoit();
     x3_gVsyncsPerFrame = 2;
@@ -897,167 +781,131 @@ void x3_modelViewerStart(void) {
     x3_modelViewerCameraUpdate();
 }
 
+/* The extent of the model sits at +0xA0 of its pack header, as the four floats the viewer reads (x, the unmodeled
+ * height and z). */
+_Static_assert(offsetof(PxyModelHeader, maxX) == 0xA0, "the extent of the model lies at +0xA0 of the pack header");
+
 /* Points the model actor at the loaded resources and spawns the effect for the side resource. */
 void x3_modelViewerResourcesLink(void) {
-    extern void x3_srsStartResourceLoad(s32, s32);
-    extern void x3_sefRequestInitAttached(void *);
-    extern s32 x3_srsFileBufferName(s32);
-    extern s32 x3_srsParseEffectFileName();
-    extern void x3_sefSpawnEffectFromRequest(void *);
-    extern int x3_xcLocatePayload(XcPayloadLinks **, u8 *);
-    extern unsigned char x3_gCharacterFaceTable[];
-    s32 effectRequest[32];
+    SefSpawnRequest effectRequest;
     XcPayloadLinks *mainPayload;
     XcPayloadLinks *sidePayload;
-    XcPayloadLinks *mainHeader;
     XenoActor *actor;
-    s32 effectFileSize;
-    XcPayloadLinks *sideHeader;
 
-    if (gModelViewerState.slotRowWord != 0) {
-        x3_xcLocatePayload(&mainPayload, (u8 *)gModelViewerState.buffer1754);
-        mainHeader = mainPayload;
-        actor = gModelViewerActor;
-        actor->rsrc[0] = (u8 *)mainHeader + mainHeader->firstOffset;
-        actor->rsrc[1] = (u8 *)mainHeader + mainHeader->secondOffset;
-        actor->rsrc[2] = (u8 *)mainHeader + mainHeader->thirdOffset;
-        actor->rsrc[11] = (u8 *)mainHeader + mainHeader->fourthOffset;
-        if (gModelViewerState.flag179C != 0 && gModelViewerState.faceKey != 0) {
-            actor->rsrc[9] = (void *)gModelViewerState.buffer1760;
+    actor = gViewer.modelActor;
+    if (gViewer.modelKey != 0) {
+        x3_xcLocatePayload(&mainPayload, gViewer.modelPack);
+        actor->rsrc[XAct_Rsrc_MDL] = (u8 *)mainPayload + mainPayload->firstOffset;
+        actor->rsrc[XAct_Rsrc_TEX] = (u8 *)mainPayload + mainPayload->secondOffset;
+        actor->rsrc[XAct_Rsrc_XHR] = (u8 *)mainPayload + mainPayload->thirdOffset;
+        actor->rsrc[XAct_Rsrc_EntryTableC] = (u8 *)mainPayload + mainPayload->fourthOffset;
+        if (gViewer.hasFaceMotion != 0 && gViewer.faceKey != 0) {
+            actor->rsrc[XAct_Rsrc_SlotTableB] = gViewer.facePack;
         } else {
-            actor->rsrc[9] = (void *)x3_gCharacterFaceTable;
+            actor->rsrc[XAct_Rsrc_SlotTableB] = x3_gCharacterFaceTable;
         }
-        gModelViewerState.bounds = *(DoublewordVector4 *)((u8 *)gModelViewerActor->rsrc[0] + 160);
-        gModelViewerState.modelHeight = gModelViewerState.bounds.vector.y;
-        if (gModelViewerState.bounds.vector.y < gModelViewerState.bounds.vector.z) {
-            gModelViewerState.modelHeight = gModelViewerState.bounds.vector.z;
+        memcpy(&gViewer.bounds, (u8 *)actor->rsrc[XAct_Rsrc_MDL] + offsetof(PxyModelHeader, maxX),
+               sizeof(gViewer.bounds));
+        gViewer.modelHeight = gViewer.bounds.y;
+        if (gViewer.bounds.y < gViewer.bounds.z) {
+            gViewer.modelHeight = gViewer.bounds.z;
         }
-        if (gModelViewerState.modelHeight < gModelViewerState.bounds.vector.x) {
-            gModelViewerState.modelHeight = gModelViewerState.bounds.vector.x;
+        if (gViewer.modelHeight < gViewer.bounds.x) {
+            gViewer.modelHeight = gViewer.bounds.x;
         }
     }
 
-    if (gModelViewerState.motionKey != 0) {
-        if (gModelViewerState.buffer17A0 != 0) {
-            gModelViewerActor->rsrc[4] = (void *)gModelViewerState.buffer1758;
+    if (gViewer.motionKey != 0) {
+        if (gViewer.motionIsFile != 0) {
+            actor->rsrc[XAct_Rsrc_XAP] = gViewer.motionPack;
         } else {
-            x3_xcLocatePayload(&sidePayload, (u8 *)gModelViewerState.buffer1758);
-            sideHeader = sidePayload;
-            if (gModelViewerActor->rsrc[4] != 0) {
-                gModelViewerActor->rsrc[4] = (u8 *)sideHeader + sideHeader->firstOffset;
-                gModelViewerState.effectResource = (s32)((u8 *)sideHeader + sideHeader->secondOffset);
-            } else {
-                gModelViewerActor->rsrc[4] = (u8 *)sideHeader + sideHeader->firstOffset;
-                gModelViewerState.effectResource = (s32)((u8 *)sideHeader + sideHeader->secondOffset);
-            }
-            if (gModelViewerState.motionKey != 0) {
-                x3_srsStartResourceLoad(gModelViewerState.effectResource, 0);
-                x3_sefRequestInitAttached(effectRequest);
-                effectRequest[0] = (s32)gModelViewerActor;
-                effectFileSize = x3_srsFileBufferName(gModelViewerState.effectResource);
-                effectRequest[11] = x3_srsParseEffectFileName(effectFileSize) | 8;
-                x3_sefSpawnEffectFromRequest(effectRequest);
-            }
+            x3_xcLocatePayload(&sidePayload, gViewer.motionPack);
+            actor->rsrc[XAct_Rsrc_XAP] = (u8 *)sidePayload + sidePayload->firstOffset;
+            gViewer.effectResource = (u8 *)sidePayload + sidePayload->secondOffset;
+            x3_srsStartResourceLoad(gViewer.effectResource, 0);
+            x3_sefRequestInitAttached(&effectRequest);
+            effectRequest.sourceActor = actor;
+            effectRequest.effectKey = x3_srsParseEffectFileName(x3_srsFileBufferName(gViewer.effectResource)) | 8;
+            x3_sefSpawnEffectFromRequest(&effectRequest);
         }
     } else {
-        gModelViewerActor->rsrc[4] = 0;
+        actor->rsrc[XAct_Rsrc_XAP] = 0;
     }
 }
 
+void x3_modelViewerLightSetLoad(s32 scene);
+
 /* Sets the light and the start position of the model actor, then resets its mode and buffers. */
 void x3_modelViewerActorSetup(void) {
-    extern void x3_modelViewerLightSetLoad(s32);
-    extern void *x3_pxyModelRenderStateGet(void);
-    extern void x3_XenoActorSetBlendFrames(XenoActor *, float);
-    extern void x3_XenoActorPushMatrix(XenoActor *);
-    extern void x3_XenoActorSetMode(XenoActor *, s32);
-    extern void x3_XenoActorRebuildBuffers(XenoActor *);
-    extern void x3_XenoActorResetSolverBodies(XenoActor *);
     float zeroCoord;
-    XenoActor *actorAlias;
     XenoActor *actor;
-    void *lightSource;
 
-    if (gModelViewerState.slotRow == 0) {
+    if (gViewer.slotRow == 0) {
         x3_modelViewerLightSetLoad(0);
     } else {
         x3_modelViewerLightSetLoad(1);
     }
-    actor = gModelViewerActor;
-    lightSource = x3_pxyModelRenderStateGet();
-    actor->light = *(XenoLight *)lightSource;
+    actor = gViewer.modelActor;
+    _Static_assert(sizeof(actor->light) == sizeof(gViewer.light), "the light set of an actor");
+    memcpy(&actor->light, &gViewer.light, sizeof(actor->light));
     zeroCoord = 0.0f;
-    actorAlias = gModelViewerActor;
-    ((DoublewordVector4 *)&actorAlias->position)->vector.z = zeroCoord;
-    ((DoublewordVector4 *)&actorAlias->position)->vector.x = zeroCoord;
-    ((DoublewordVector4 *)&gModelViewerActor->position)->vector.y =
-        -gModelViewerState.modelHeight * 0.5f - gModelViewerState.modelBaseY;
-    x3_XenoActorSetBlendFrames(gModelViewerActor, zeroCoord);
-    x3_XenoActorPushMatrix(gModelViewerActor);
-    gModelViewerActor->shadowKind = 0;
-    gModelViewerActor->selectedEntry = 0;
-    gModelViewerActor->drawFlags |= 0x80000008;
-    gModelViewerState.motionStep = 0;
-    x3_XenoActorSetMode(gModelViewerActor, 0);
-    x3_XenoActorRebuildBuffers(gModelViewerActor);
-    x3_XenoActorResetSolverBodies(gModelViewerActor);
+    actor->position.z = zeroCoord;
+    actor->position.x = zeroCoord;
+    actor->position.y = -gViewer.modelHeight * 0.5f - gViewer.modelBaseY;
+    x3_XenoActorSetBlendFrames(actor, zeroCoord);
+    x3_XenoActorPushMatrix(actor);
+    actor->shadowKind = 0;
+    actor->selectedEntry = 0;
+    actor->drawFlags |= 0x80000008;
+    gViewer.motionStep = 0;
+    x3_XenoActorSetMode(actor, 0);
+    x3_XenoActorRebuildBuffers(actor);
+    x3_XenoActorResetSolverBodies(actor);
 }
 
 /* Steps motionStep (0..11) up or down from the pad bits 0x1000 and 0x4000; a motion selector that nothing else uses. */
 void x3_modelViewerMotionStep(void) {
-    extern s32 x3_menuPadPressedTest(s32);
     s32 stepUp;
     s32 stepDown;
 
     if (x3_menuPadPressedTest(0x1000) != 0) {
-        stepUp = gModelViewerState.motionStep + 1;
-        gModelViewerState.motionStep = stepUp;
+        stepUp = gViewer.motionStep + 1;
+        gViewer.motionStep = stepUp;
         if (stepUp >= 12) {
-            gModelViewerState.motionStep = 0;
+            gViewer.motionStep = 0;
         }
     }
     if (x3_menuPadPressedTest(0x4000) == 0) {
         return;
     }
-    stepDown = gModelViewerState.motionStep - 1;
-    gModelViewerState.motionStep = stepDown;
+    stepDown = gViewer.motionStep - 1;
+    gViewer.motionStep = stepDown;
     if (stepDown >= 0) {
         return;
     }
-    gModelViewerState.motionStep = 11;
+    gViewer.motionStep = 11;
 }
 
 /* Copies motionStep into motionRequested while pad bit 0x20 is set; re-arms the model actor when the value changes. */
 void x3_modelViewerMotionApply(void) {
-    extern s32 x3_menuPadPressedTest(s32);
-    extern void x3_XenoActorSetBlendFrames(s32, float);
-    extern void x3_XenoActorRequestLocalBlend(s32);
-    extern void x3_XenoActorSetMode(s32, s32);
-
     if (x3_menuPadPressedTest(0x20) != 0) {
-        gModelViewerState.motionRequested = gModelViewerState.motionStep;
+        gViewer.motionRequested = gViewer.motionStep;
     }
-    if (x3_XenoActorIsDone(gModelViewerState.modelActor) != 0) {
-        gModelViewerState.motionRequested = 0;
+    if (x3_XenoActorIsDone(gViewer.modelActor) != 0) {
+        gViewer.motionRequested = 0;
     }
-    if (gModelViewerState.motionApplied == gModelViewerState.motionRequested) {
+    if (gViewer.motionApplied == gViewer.motionRequested) {
         return;
     }
-    x3_XenoActorSetBlendFrames(gModelViewerState.modelActor, 0.0f);
-    x3_XenoActorRequestLocalBlend(gModelViewerState.modelActor);
-    x3_XenoActorSetMode(gModelViewerState.modelActor, gModelViewerState.motionRequested);
+    x3_XenoActorSetBlendFrames(gViewer.modelActor, 0.0f);
+    x3_XenoActorRequestLocalBlend(gViewer.modelActor);
+    x3_XenoActorSetMode(gViewer.modelActor, gViewer.motionRequested);
 }
-
-float x3_MMathCalcLengthSquared(const Vector4 *vector);
-void x3_XenoActorSetBlendFrames(XenoActor *actor, float channelValue);
 
 /* Ray-sphere hit test: origin on the ray, direction (normalized here), sphere center and radius.
  * Writes the nearer hit point and returns 1, or returns 0 when the ray misses. */
 int x3_raySphereHit(Vector4 *hitPoint, const Vector4 *origin, const Vector4 *direction, const Vector4 *center,
-                 float radius) {
-    extern void x3_xglVectorNormal(Vector4 * destination, const Vector4 *source);
-    extern void x3_xglVectorInner(float *dotProduct, const Vector4 *left, const void *right);
-
+                    float radius) {
     Vector4 offset;
     Vector4 normal;
     float dot;
@@ -1071,13 +919,7 @@ int x3_raySphereHit(Vector4 *hitPoint, const Vector4 *origin, const Vector4 *dir
     float hitDistance;
 
     x3_xglVectorNormal(&normal, direction);
-    __asm__ __volatile__("lqc2 vf3, 0(%2)\n"
-                         "lqc2 vf2, 0(%1)\n"
-                         "vsub.xyz vf2, vf2, vf3\n"
-                         "sqc2 vf2, 0(%0)\n"
-                         :
-                         : "r"(&offset), "r"(origin), "r"(center)
-                         : "memory");
+    Vu0SubVectorXYZ(&offset, origin, center);
     x3_xglVectorInner(&dot, &offset, &normal);
     radiusSquared = radius * radius;
     discriminant = dot * dot - (x3_MMathCalcLengthSquared(&offset) - radiusSquared);
@@ -1103,326 +945,214 @@ int x3_raySphereHit(Vector4 *hitPoint, const Vector4 *origin, const Vector4 *dir
     return 0;
 }
 
-/* Saves the active camera in the object block, sets its pad port to 0 and stores 1 through sdvStoreValue. */
-s32 x3_modelViewerCameraSave(void) {
-    extern XglCamera *x3_xglStudioGetActiveCamera(void);
-    extern void x3_xglCameraSetPadPort(XglCamera *, s32);
-    extern s32 x3_sdvStoreValue(s32);
-
-    gModelViewerState.objectBlock.activeCamera = x3_xglStudioGetActiveCamera();
-    gModelViewerState.objectBlock.savedCamera = *gModelViewerState.objectBlock.activeCamera;
-    gModelViewerState.objectBlock.activeCamera->cameraState = 0;
-    x3_xglCameraSetPadPort(gModelViewerState.objectBlock.activeCamera, 0);
-    return x3_sdvStoreValue(1);
+/* Saves the active camera, sets its state and pad port to 0 and stores 1 through sdvStoreValue. */
+void x3_modelViewerCameraSave(void) {
+    gViewer.activeCamera = x3_xglStudioGetActiveCamera();
+    gViewer.savedCamera = *gViewer.activeCamera;
+    gViewer.activeCamera->cameraState = 0;
+    x3_xglCameraSetPadPort(gViewer.activeCamera, 0);
+    x3_sdvStoreValue(1);
 }
-
-#include "quadword.h"
-#include "shared.h"
-
-/* Distance between two points (m_math.c). */
-float x3_MMathCalcDist(const Vector4 *first, const Vector4 *second);
-
-#include "main/sv_get_image_item.h"
-
-void x3_cfeDirectionFromAngles(float *direction, const float *angles);
-void x3_pxyModelRenderStateLoadLight(const void *lightSet);
-
-/* kept apart: the field types decide the emitted order (Vector4Elements stores reload the camera pointer). */
-typedef struct ModelViewerCameraInitView {
-    u8 unk_00[0x94];
-    f32 fov; /* 0x94 */
-    u8 unk_98[0x8];
-    Vector4Elements rotation; /* 0xA0 */
-    u8 unk_B0[0x20];
-    Vector4Elements position; /* 0xD0 */
-    u8 unk_E0[0x40];
-    Vector4Elements chaseTarget; /* 0x120 */
-} ModelViewerCameraInitView;
-
-#define gModelViewerCameraInitView ((ModelViewerCameraInitView *)gModelViewerObjectState.objectBlock.activeCamera)
-
-void x3_njStringReset(void *string);
-void x3_njStringDraw(void *record);
 
 /* Derives the scale and the three transform values from the model height and resets the viewer camera. */
 void x3_modelViewerCameraInit(void) {
-    ModelViewerCameraInitView *viewCamera;
+    CameraTravel *travel;
 
-    gModelViewerObjectState.scaleRatio = gModelViewerObjectState.modelHeight / 1.7f;
-    if (gModelViewerObjectState.modelOffset == 0.0f) {
-        gModelViewerObjectState.modelOffset = 1.0f;
+    gViewer.scaleRatio = gViewer.modelHeight / 1.7f;
+    if (gViewer.modelOffset == 0.0f) {
+        gViewer.modelOffset = 1.0f;
     }
-    gModelViewerObjectState.transformZ0 = x3_modelViewerTransformFactors[0] * gModelViewerObjectState.scaleRatio;
-    gModelViewerObjectState.transformZ1 = x3_modelViewerTransformFactors[1] * gModelViewerObjectState.scaleRatio;
-    gModelViewerObjectState.transformZ2 =
-        x3_modelViewerTransformFactors[2] * gModelViewerObjectState.scaleRatio * gModelViewerObjectState.modelOffset;
-    gModelViewerCameraInitView->rotation.vector.x = 0.0f;
-    gModelViewerCameraInitView->rotation.vector.y = 0.0f;
-    gModelViewerCameraInitView->rotation.vector.z = 0.0f;
-    gModelViewerCameraInitView->position.vector.x = gModelViewerObjectState.transformZ0;
-    gModelViewerCameraInitView->position.vector.y = gModelViewerObjectState.transformZ1;
-    gModelViewerCameraInitView->position.vector.z = gModelViewerObjectState.transformZ2;
-    gModelViewerCameraInitView->chaseTarget.vector.x = 0.0f;
-    gModelViewerCameraInitView->chaseTarget.vector.y = 0.0f;
-    gModelViewerCameraInitView->chaseTarget.vector.z = 0.0f;
-    viewCamera = gModelViewerCameraInitView;
-    viewCamera->fov = 0.34906587f;
-    gModelViewerObjectState.objectBlock.objectScaledX = gModelViewerObjectState.transformZ2;
-    gModelViewerObjectState.objectBlock.objectScaledZ = gModelViewerObjectState.transformZ1;
-    gModelViewerObjectState.objectBlock.objectDistance =
-        x3_MMathCalcDist(&viewCamera->chaseTarget.vector, &viewCamera->position.vector);
-    QuadwordZero(&gModelViewerObjectState.objectBlock.objectVector);
-    gModelViewerObjectState.objectBlock.objectScaledY = gModelViewerObjectState.scaleRatio * 0.001f;
+    gViewer.transform[0] = x3_modelViewerTransformFactors[0] * gViewer.scaleRatio;
+    gViewer.transform[1] = x3_modelViewerTransformFactors[1] * gViewer.scaleRatio;
+    gViewer.transform[2] = x3_modelViewerTransformFactors[2] * gViewer.scaleRatio * gViewer.modelOffset;
+    travel = &gViewer.activeCamera->travel;
+    travel->rotation.x = 0.0f;
+    travel->rotation.y = 0.0f;
+    travel->rotation.z = 0.0f;
+    travel->position.x = gViewer.transform[0];
+    travel->position.y = gViewer.transform[1];
+    travel->position.z = gViewer.transform[2];
+    travel->chase_position.x = 0.0f;
+    travel->chase_position.y = 0.0f;
+    travel->chase_position.z = 0.0f;
+    travel->fov = 0.34906587f;
+    gViewer.distance = gViewer.transform[2];
+    gViewer.heightOffset = gViewer.transform[1];
+    gViewer.startDistance = x3_MMathCalcDist(&travel->chase_position, &travel->position);
+    QuadwordZero(&gViewer.zeroVector);
+    gViewer.stickScale = gViewer.scaleRatio * 0.001f;
 }
-
-#include "vu0_macro.h"
-
-
-typedef struct ModelViewerPad {
-    u8 unk_00[0x2];
-    u16 directionPressed;
-    u8 unk_04[0x8];
-    s8 rightStickX;
-    s8 rightStickY;
-    s8 leftStickX;
-    s8 leftStickY;
-} ModelViewerPad;
-
-typedef struct ModelViewerMatrix {
-    DoublewordAlignedVector4 rows[4];
-} ModelViewerMatrix;
-
-extern ModelViewerPad *x3_menuPadGet(void);
-extern s16 gPad0VerticalPressure[];
-extern const ModelViewerMatrix x3_MMathUnitMatrix;
-extern Matrix4 *x3_MMathRotateMatrixX(Matrix4 *outMatrix, Matrix4 *matrix, float angle);
-extern Matrix4 *x3_MMathRotateMatrixY(Matrix4 *outMatrix, Matrix4 *matrix, float angle);
-extern Vector4 *x3_MMathApplyMatrix(Vector4 *outVector, Matrix4 *matrix, const Vector4 *vector);
-extern float x3_MMathCalcLength(const Vector4 *vector);
-extern int x3_raySphereHit(Vector4 *hitPoint, const Vector4 *origin, const Vector4 *direction, const Vector4 *center,
-                        float radius);
-
-typedef struct ModelViewerCameraUpdateView {
-    u8 unk_00[0x94];
-    f32 fov; /* 0x94 */
-    u8 unk_98[0x8];
-    DoublewordVector4 rotation; /* 0xA0 */
-    u8 unk_B0[0x20];
-    DoublewordVector4 position; /* 0xD0 */
-    u8 unk_E0[0x40];
-    DoublewordVector4 chaseTarget; /* 0x120 */
-} ModelViewerCameraUpdateView;
-
-#define gModelViewerCameraUpdateView ((ModelViewerCameraUpdateView *)gModelViewerObjectState.objectBlock.activeCamera)
-
-typedef struct ModelViewerActorPosition {
-    u8 unk_00[0x20];
-    DoublewordVector4 position;
-} ModelViewerActorPosition;
 
 /* Viewer camera update: applies the pad to the rotation and travel, clamps the vertical travel and keeps the camera out
  * of the model sphere. */
 void x3_modelViewerCameraUpdate(void) {
-    DoublewordAlignedVector4 originVector;
-    ModelViewerMatrix rotation;
-    DoublewordVector4 rotatedTravel;
-    DoublewordVector4 travel;
-    DoublewordVector4 hitVector;
+    Vector4 originVector;
+    Matrix4 rotation;
+    Vector4 rotatedTravel;
+    Vector4 travel;
+    Vector4 hitVector;
     ModelViewerPad *padInput;
-    ModelViewerCameraUpdateView *viewerCamera;
+    CameraTravel *view;
     float stepSize;
     float halfReach;
     float travelLength;
-    float savedObjectZ;
+    float savedHeight;
+    float nextDistance;
 
-    stepSize = gModelViewerObjectState.scaleRatio * 0.7f;
+    view = &gViewer.activeCamera->travel;
+    stepSize = gViewer.scaleRatio * 0.7f;
     memset(&originVector, 0, sizeof(Vector4));
     originVector.w = 1.0f;
-    savedObjectZ = gModelViewerObjectState.objectBlock.objectScaledZ;
+    savedHeight = gViewer.heightOffset;
     padInput = x3_menuPadGet();
-    if (padInput->directionPressed & 0x100) {
-        gModelViewerCameraUpdateView->rotation.vector.x = 0.0f;
-        gModelViewerCameraUpdateView->rotation.vector.y = 0.0f;
-        gModelViewerCameraUpdateView->rotation.vector.z = 0.0f;
-        gModelViewerCameraUpdateView->position.vector.x = gModelViewerObjectState.transformZ0;
-        gModelViewerCameraUpdateView->position.vector.y = gModelViewerObjectState.transformZ1;
-        gModelViewerCameraUpdateView->position.vector.z = gModelViewerObjectState.transformZ2;
-        gModelViewerCameraUpdateView->chaseTarget.vector.x = 0.0f;
-        gModelViewerCameraUpdateView->chaseTarget.vector.y = 0.0f;
-        gModelViewerCameraUpdateView->chaseTarget.vector.z = 0.0f;
-        gModelViewerObjectState.objectBlock.objectScaledX = gModelViewerObjectState.transformZ2;
-        gModelViewerObjectState.objectBlock.objectScaledZ = gModelViewerObjectState.transformZ1;
+    if (padInput->pressed & 0x100) {
+        view->rotation.x = 0.0f;
+        view->rotation.y = 0.0f;
+        view->rotation.z = 0.0f;
+        view->position.x = gViewer.transform[0];
+        view->position.y = gViewer.transform[1];
+        view->position.z = gViewer.transform[2];
+        view->chase_position.x = 0.0f;
+        view->chase_position.y = 0.0f;
+        view->chase_position.z = 0.0f;
+        gViewer.distance = gViewer.transform[2];
+        gViewer.heightOffset = gViewer.transform[1];
     }
-    halfReach = (gModelViewerObjectState.modelHeight + stepSize) * 0.5f;
-    gModelViewerCameraUpdateView->position.vector.y = 0.0f;
-    gModelViewerCameraUpdateView->rotation.vector.y += padInput->leftStickX * 0.001f;
-    gModelViewerCameraUpdateView->rotation.vector.x += padInput->leftStickY * 0.001f;
-    if (gModelViewerCameraUpdateView->rotation.vector.y < 0.0f) {
-        gModelViewerCameraUpdateView->rotation.vector.y = 6.2831855f;
+    halfReach = (gViewer.modelHeight + stepSize) * 0.5f;
+    view->position.y = 0.0f;
+    view->rotation.y += padInput->leftStickX * 0.001f;
+    view->rotation.x += padInput->leftStickY * 0.001f;
+    if (view->rotation.y < 0.0f) {
+        view->rotation.y = 6.2831855f;
     }
-    if (6.2831855f < gModelViewerCameraUpdateView->rotation.vector.y) {
-        gModelViewerCameraUpdateView->rotation.vector.y = 0.0f;
+    if (6.2831855f < view->rotation.y) {
+        view->rotation.y = 0.0f;
     }
-    if (gModelViewerCameraUpdateView->rotation.vector.x < 0.0f) {
-        gModelViewerCameraUpdateView->rotation.vector.x = 6.2831855f;
+    if (view->rotation.x < 0.0f) {
+        view->rotation.x = 6.2831855f;
     }
-    if (6.2831855f < gModelViewerCameraUpdateView->rotation.vector.x) {
-        gModelViewerCameraUpdateView->rotation.vector.x = 0.0f;
+    if (6.2831855f < view->rotation.x) {
+        view->rotation.x = 0.0f;
     }
-    if (gModelViewerObjectState.slotRow == 0) {
-        if (0.69813174f < gModelViewerCameraUpdateView->rotation.vector.x &&
-            gModelViewerCameraUpdateView->rotation.vector.x < 2.443461f) {
+    if (gViewer.slotRow == 0) {
+        if (0.69813174f < view->rotation.x && view->rotation.x < 2.443461f) {
             if (0.0f < (float)padInput->leftStickY) {
-                gModelViewerCameraUpdateView->rotation.vector.x = 0.69813174f;
+                view->rotation.x = 0.69813174f;
             }
         }
-        if (gModelViewerCameraUpdateView->rotation.vector.x < 2.443461f &&
-            0.69813174f < gModelViewerCameraUpdateView->rotation.vector.x) {
+        if (view->rotation.x < 2.443461f && 0.69813174f < view->rotation.x) {
             if ((float)padInput->leftStickY < 0.0f) {
-                gModelViewerCameraUpdateView->rotation.vector.x = 2.443461f;
+                view->rotation.x = 2.443461f;
             }
         }
     }
-    {
-        float nextObjectZ = gModelViewerObjectState.objectBlock.objectScaledX +
-                            padInput->rightStickY * gModelViewerObjectState.objectBlock.objectScaledY;
-        travel.vector = (Vector4){0.0f, 0.0f, nextObjectZ, 1.0f};
-        rotation = x3_MMathUnitMatrix;
-        rotatedTravel = travel;
-        gModelViewerObjectState.objectBlock.objectScaledX = nextObjectZ;
-    }
-    x3_MMathRotateMatrixY((Matrix4 *)&rotation, (Matrix4 *)&rotation, gModelViewerCameraUpdateView->rotation.vector.y);
-    x3_MMathRotateMatrixX((Matrix4 *)&rotation, (Matrix4 *)&rotation, gModelViewerCameraUpdateView->rotation.vector.x);
-    x3_MMathApplyMatrix(&rotatedTravel.vector, (Matrix4 *)&rotation, &rotatedTravel.vector);
-    Vu0SefAddVectorXYZ(&gModelViewerCameraUpdateView->position.vector, &rotatedTravel.vector, &originVector);
+    nextDistance = gViewer.distance + padInput->rightStickY * gViewer.stickScale;
+    travel.x = 0.0f;
+    travel.y = 0.0f;
+    travel.z = nextDistance;
+    travel.w = 1.0f;
+    memcpy(rotation, x3_MMathUnitMatrix, sizeof(rotation));
+    rotatedTravel = travel;
+    gViewer.distance = nextDistance;
+    x3_MMathRotateMatrixY(&rotation, &rotation, view->rotation.y);
+    x3_MMathRotateMatrixX(&rotation, &rotation, view->rotation.x);
+    x3_MMathApplyMatrix(&rotatedTravel, &rotation, &rotatedTravel);
+    Vu0SefAddVectorXYZ(&view->position, &rotatedTravel, &originVector);
     if ((float)padInput->rightStickY == 0.0f) {
-        gModelViewerObjectState.objectBlock.objectScaledZ -=
-            gPad0VerticalPressure[0] * gModelViewerObjectState.objectBlock.objectScaledY;
-        if (gModelViewerObjectState.bounds.vector.y * 0.5f < gModelViewerObjectState.objectBlock.objectScaledZ) {
-            gModelViewerObjectState.objectBlock.objectScaledZ = gModelViewerObjectState.bounds.vector.y * 0.5f;
+        gViewer.heightOffset -= x3_padGetPortData(0)->verticalPressure * gViewer.stickScale;
+        if (gViewer.bounds.y * 0.5f < gViewer.heightOffset) {
+            gViewer.heightOffset = gViewer.bounds.y * 0.5f;
         }
-        if (gModelViewerObjectState.objectBlock.objectScaledZ < -gModelViewerObjectState.bounds.vector.y * 0.5f) {
-            gModelViewerObjectState.objectBlock.objectScaledZ = -gModelViewerObjectState.bounds.vector.y * 0.5f;
+        if (gViewer.heightOffset < -gViewer.bounds.y * 0.5f) {
+            gViewer.heightOffset = -gViewer.bounds.y * 0.5f;
         }
     }
-    gModelViewerCameraUpdateView->position.vector.y += gModelViewerObjectState.objectBlock.objectScaledZ;
-    travel = gModelViewerCameraUpdateView->position;
-    travelLength = x3_MMathCalcLength(&travel.vector);
-    travel.vector.y -= gModelViewerObjectState.objectBlock.objectScaledZ;
-    x3_MMathCalcLength(&travel.vector);
+    view->position.y += gViewer.heightOffset;
+    travel = view->position;
+    travelLength = x3_MMathCalcLength(&travel);
+    travel.y -= gViewer.heightOffset;
     if (travelLength < halfReach) {
-        x3_raySphereHit(&hitVector.vector, &gModelViewerCameraUpdateView->position.vector, &travel.vector, &originVector,
-                     halfReach);
-        viewerCamera = gModelViewerCameraUpdateView;
-        viewerCamera->position = hitVector;
-        __asm__ __volatile__("lqc2 vf1, 0(%2)\n"
-                             "mfc1 $8, %3\n"
-                             "qmtc2.ni $8, vf2\n"
-                             "vmulx.xyz vf1, vf1, vf2x\n"
-                             "sqc2 vf1, 0(%1)\n"
-                             : "=m"(viewerCamera->position)
-                             : "r"(&viewerCamera->position.vector), "r"(&viewerCamera->position.vector), "f"(1.005f),
-                               "m"(viewerCamera->position)
-                             : "$8", "memory");
-        gModelViewerObjectState.objectBlock.objectScaledZ = savedObjectZ;
-        travel = viewerCamera->position;
-        travel.vector.y -= savedObjectZ;
-        gModelViewerObjectState.objectBlock.objectScaledX = x3_MMathCalcLength(&travel.vector);
+        x3_raySphereHit(&hitVector, &view->position, &travel, &originVector, halfReach);
+        view->position = hitVector;
+        Vu0SefScaleVectorXYZ(&view->position, &view->position, 1.005f);
+        gViewer.heightOffset = savedHeight;
+        travel = view->position;
+        travel.y -= savedHeight;
+        gViewer.distance = x3_MMathCalcLength(&travel);
     }
-    ((ModelViewerActorPosition *)gModelViewerObjectState.modelActor)->position.vector.y =
-        0.0f - gModelViewerObjectState.modelBaseY;
-    gModelViewerCameraUpdateView->position.vector.y += gModelViewerObjectState.bounds.vector.y * 0.5f;
-    gModelViewerCameraUpdateView->chaseTarget.vector.y += gModelViewerObjectState.bounds.vector.y * 0.5f;
+    gViewer.modelActor->position.y = 0.0f - gViewer.modelBaseY;
+    view->position.y += gViewer.bounds.y * 0.5f;
+    view->chase_position.y += gViewer.bounds.y * 0.5f;
 }
 
-/* Saved copy of the active camera (0x600 bytes, copied as doublewords); its fields are not read here. */
-typedef struct ModelViewerCameraBlock {
-    unsigned long long words[0xC0];
-} ModelViewerCameraBlock;
-
-/* Restores the active camera from the copy saved in the model viewer state block. */
+/* Restores the active camera from the copy saved by modelViewerCameraSave. */
 void x3_modelViewerCameraRestore(void) {
-    *(ModelViewerCameraBlock *)gModelViewerState.objectBlock.activeCamera =
-        *(ModelViewerCameraBlock *)&gModelViewerState.objectBlock.savedCamera;
+    *gViewer.activeCamera = gViewer.savedCamera;
 }
 
-void x3_njPlaneInit(void *plane);
-void x3_njPlaneSetSize(void *plane, f32 x, f32 y);
-void x3_njPlaneSetTint(void *plane, f32 r, f32 g, f32 b);
-void x3_njPlaneSetLevel(void *plane, f32 level);
-void x3_njPlaneSetOffset(void *plane, f32 x, f32 y);
-void x3_njPlaneDrawBoxBlend(void *plane, s32 inset, u32 colour, u32 blendMode);
-void x3_fontQueueRectTwoColors(s16 *rect, u32 firstColour, u32 secondColour, u32 colourNibbles);
-void x3_xglFontBindAtlas(void);
-s32 x3_xglFontDrawStringScaled(u16 x, u16 y, char *text, s32 size);
-void x3_fontQueueColorState(int mask);
-extern float x3_modelViewerLayout[];
 extern char x3_modelViewerNumberFormat[];
 
-/* Draws the two counter planes (slot counter and label) with their texts and the frame rectangle. */
+/* Draws the two counter planes (model name and number) with their texts and the frame rectangle. */
 void x3_modelViewerCountersDraw(void) {
-    u8 counterPlane[0xC0];
-    u8 labelPlane[0xC0];
-    u8 counterText[0x100];
-    u8 labelText[0x100];
-    s16 rect[4];
+    NjPlaneWithTail counterPlane;
+    NjPlaneWithTail labelPlane;
+    NjString counterText;
+    NjString labelText;
+    FontRect rect;
     char numberText[12];
-    char labelString[24];
+    char labelString[64];
     float *layout;
     float textX;
     float textY;
 
-    memset(numberText, 0, 12);
-    memset(labelString, 0, 24);
-    x3_njPlaneInit(counterPlane);
-    x3_njPlaneSetSize(counterPlane, 417.0f, 47.0f);
-    x3_njPlaneSetTint(counterPlane, 27.0f, 28.0f, 32.0f);
-    x3_njPlaneSetLevel(counterPlane, 115.0f);
-    x3_njStringReset(counterText);
-    x3_njStringSetFlags(counterText, 12);
-    x3_njStringSetLineText(counterText, gModelViewerState.listEntries[0x133]);
-    x3_njPlaneInit(labelPlane);
-    x3_njPlaneSetSize(labelPlane, 74.0f, 47.0f);
-    x3_njPlaneSetTint(labelPlane, 27.0f, 28.0f, 32.0f);
-    x3_njPlaneSetLevel(labelPlane, 115.0f);
-    x3_njStringReset(labelText);
-    x3_njStringSetZoom(labelText, 14, 16);
-    x3_njStringSetFlags(labelText, 12);
-    sprintf(numberText, x3_modelViewerNumberFormat, gModelViewerState.listEntries[0x132]);
-    strcpy(labelString, x3_modelViewerTextGet(2));
-    strcat(labelString, numberText);
-    x3_njStringSetLineText(labelText, (s32)labelString);
+    memset(numberText, 0, sizeof(numberText));
+    memset(labelString, 0, sizeof(labelString));
+    x3_njPlaneInit(&counterPlane.plane);
+    x3_njPlaneSetSize(&counterPlane.plane, 417.0f, 47.0f);
+    x3_njPlaneSetTint(&counterPlane.plane, 27.0f, 28.0f, 32.0f);
+    x3_njPlaneSetLevel(&counterPlane.plane, 115.0f);
+    x3_njStringReset(&counterText);
+    x3_njStringSetFlags(&counterText, 12);
+    x3_njStringSetLineText(&counterText, gViewer.currentName);
+    x3_njPlaneInit(&labelPlane.plane);
+    x3_njPlaneSetSize(&labelPlane.plane, 74.0f, 47.0f);
+    x3_njPlaneSetTint(&labelPlane.plane, 27.0f, 28.0f, 32.0f);
+    x3_njPlaneSetLevel(&labelPlane.plane, 115.0f);
+    x3_njStringReset(&labelText);
+    x3_njStringSetZoom(&labelText, 14, 16);
+    x3_njStringSetFlags(&labelText, 12);
+    snprintf(numberText, sizeof(numberText), x3_modelViewerNumberFormat, gViewer.currentNumber);
+    snprintf(labelString, sizeof(labelString), "%s%s", x3_modelViewerTextGet(2), numberText);
+    x3_njStringSetLineText(&labelText, labelString);
     layout = x3_modelViewerLayout;
-    x3_njPlaneSetOffset(counterPlane, layout[2], layout[3]);
-    x3_njPlaneSetOffset(labelPlane, layout[2] + 413.0f, layout[3]);
-    x3_njStringSetPosition(counterText, layout[2] + 9.0f, layout[3] + 22.0f);
-    x3_njStringSetPosition(labelText, layout[2] + 424.0f, layout[3] + 13.0f);
-    x3_njPlaneDrawBoxBlend(counterPlane, 34, 0x73201C1B, 0);
-    x3_njPlaneDrawBoxBlend(labelPlane, 34, 0x73201C1B, 0);
+    x3_njPlaneSetOffset(&counterPlane.plane, layout[2], layout[3]);
+    x3_njPlaneSetOffset(&labelPlane.plane, layout[2] + 413.0f, layout[3]);
+    x3_njStringSetPosition(&counterText, layout[2] + 9.0f, layout[3] + 22.0f);
+    x3_njStringSetPosition(&labelText, layout[2] + 424.0f, layout[3] + 13.0f);
+    x3_njPlaneDrawBoxBlend(&counterPlane.plane, 34, 0x73201C1B, 0);
+    x3_njPlaneDrawBoxBlend(&labelPlane.plane, 34, 0x73201C1B, 0);
     textX = layout[2] + 4.0f;
     textY = layout[3] + 4.0f;
-    rect[0] = (s16)(((s32)textX << 4) + 28664);
-    rect[1] = (s16)(((s32)textY << 4) + 29176);
-    rect[2] = (s16)(((s32)(textX + 406.0f) << 4) + 28664);
-    rect[3] = (s16)(((s32)(textY + 18.0f) << 4) + 29176);
-    x3_fontQueueRectTwoColors(rect, 0x73402C2C, 0x00402C2C, 257);
+    rect.left = fontCoord((s32)textX);
+    rect.top = (s16)(((s32)textY << 4) + 29176);
+    rect.right = fontCoord((s32)(textX + 406.0f));
+    rect.bottom = (s16)(((s32)(textY + 18.0f) << 4) + 29176);
+    x3_fontQueueRectTwoColors(&rect, 0x73402C2C, 0x00402C2C, 257);
     x3_xglFontBindAtlas();
     x3_fontQueueColorState(0x80562E2D);
     x3_xglFontDrawStringScaled((((s32)layout[2] << 4) + 28792) & 0xFFF8, (((s32)layout[3] << 4) + 29272) & 0xFFF8,
-                            x3_modelViewerTextGet(gModelViewerState.slotRow + 14), 16);
-    x3_njStringDraw(counterText);
-    x3_njStringDraw(labelText);
+                               (const s8 *)x3_modelViewerTextGet(gViewer.slotRow + 14), 16);
+    x3_njStringDraw(&counterText);
+    x3_njStringDraw(&labelText);
 }
 
-/* Fills the light set for the scene (scene 0 selects the second set), normalises the six direction angles and loads it.
- */
+/* Fills the light set for the scene (scene 0 selects the second set), normalises the seven direction angles and loads
+ * it into the render state. */
 void x3_modelViewerLightSetLoad(s32 scene) {
-    XglLightSet lightSet;
     XglLightSet *lightView;
-    Vector4 *directionVector;
     s32 i;
 
-    lightView = &lightSet;
+    lightView = &gViewer.light;
     if (scene != 0) {
         f32 zeroValue = 0.0f;
         f32 unitValue = 1.0f;
@@ -1438,34 +1168,34 @@ void x3_modelViewerLightSetLoad(s32 scene) {
         f32 dirAngle20 = 5.585045815f;
         f32 dirAngle21 = 4.037010193f;
         f32 viewAngle = 1.5707964f;
-        lightSet.colors[0][0] = lightSet.colors[0][1] = lightSet.colors[0][2] = colorRow0;
-        lightSet.colors[1][0] = lightSet.colors[1][1] = lightSet.colors[1][2] = colorRow1;
-        lightSet.colors[2][0] = lightSet.colors[2][1] = lightSet.colors[2][2] = colorRow2;
-        lightSet.colors[3][2] = lightSet.colors[4][2] = lightSet.colors[5][2] = zeroValue;
-        lightSet.colors[3][1] = lightSet.colors[4][1] = lightSet.colors[5][1] = zeroValue;
-        lightSet.colors[3][0] = lightSet.colors[4][0] = lightSet.colors[5][0] = zeroValue;
-        lightSet.ambientColor.x = lightSet.ambientColor.y = lightSet.ambientColor.z = ambientColor;
-        lightSet.ambientColorLower.x = lightSet.ambientColorLower.y = lightSet.ambientColorLower.z = ambientColorLower;
-        lightSet.directions[0][0] = dirAngle00;
-        lightSet.directions[0][1] = dirAngle01;
-        lightSet.directions[0][2] = unitValue;
-        lightSet.directions[0][3] = unitValue;
-        lightSet.directions[1][0] = dirAngle10;
-        lightSet.directions[1][1] = dirAngle11;
-        lightSet.directions[1][2] = unitValue;
-        lightSet.directions[1][3] = unitValue;
-        lightSet.directions[2][0] = dirAngle20;
-        lightSet.directions[2][1] = dirAngle21;
-        lightSet.directions[2][2] = unitValue;
-        lightSet.directions[2][3] = unitValue;
-        lightSet.directions[3][0] = lightSet.directions[4][0] = lightSet.directions[5][0] = zeroValue;
-        lightSet.directions[3][1] = lightSet.directions[4][1] = lightSet.directions[5][1] = zeroValue;
-        lightSet.directions[3][2] = lightSet.directions[4][2] = lightSet.directions[5][2] = unitValue;
-        lightSet.directions[3][3] = lightSet.directions[4][3] = lightSet.directions[5][3] = unitValue;
-        lightSet.viewDirection.x = viewAngle;
-        lightSet.viewDirection.y = zeroValue;
-        lightSet.viewDirection.z = unitValue;
-        lightSet.viewDirection.w = unitValue;
+        lightView->colors[0][0] = lightView->colors[0][1] = lightView->colors[0][2] = colorRow0;
+        lightView->colors[1][0] = lightView->colors[1][1] = lightView->colors[1][2] = colorRow1;
+        lightView->colors[2][0] = lightView->colors[2][1] = lightView->colors[2][2] = colorRow2;
+        lightView->colors[3][2] = lightView->colors[4][2] = lightView->colors[5][2] = zeroValue;
+        lightView->colors[3][1] = lightView->colors[4][1] = lightView->colors[5][1] = zeroValue;
+        lightView->colors[3][0] = lightView->colors[4][0] = lightView->colors[5][0] = zeroValue;
+        lightView->ambientColor.x = lightView->ambientColor.y = lightView->ambientColor.z = ambientColor;
+        lightView->ambientColorLower.x = lightView->ambientColorLower.y = lightView->ambientColorLower.z = ambientColorLower;
+        lightView->directions[0][0] = dirAngle00;
+        lightView->directions[0][1] = dirAngle01;
+        lightView->directions[0][2] = unitValue;
+        lightView->directions[0][3] = unitValue;
+        lightView->directions[1][0] = dirAngle10;
+        lightView->directions[1][1] = dirAngle11;
+        lightView->directions[1][2] = unitValue;
+        lightView->directions[1][3] = unitValue;
+        lightView->directions[2][0] = dirAngle20;
+        lightView->directions[2][1] = dirAngle21;
+        lightView->directions[2][2] = unitValue;
+        lightView->directions[2][3] = unitValue;
+        lightView->directions[3][0] = lightView->directions[4][0] = lightView->directions[5][0] = zeroValue;
+        lightView->directions[3][1] = lightView->directions[4][1] = lightView->directions[5][1] = zeroValue;
+        lightView->directions[3][2] = lightView->directions[4][2] = lightView->directions[5][2] = unitValue;
+        lightView->directions[3][3] = lightView->directions[4][3] = lightView->directions[5][3] = unitValue;
+        lightView->viewDirection.x = viewAngle;
+        lightView->viewDirection.y = zeroValue;
+        lightView->viewDirection.z = unitValue;
+        lightView->viewDirection.w = unitValue;
     } else {
         f32 unitValue = 1.0f;
         f32 zeroValue = 0.0f;
@@ -1483,166 +1213,144 @@ void x3_modelViewerLightSetLoad(s32 scene) {
         f32 dirAngle21 = 3.786631107f;
         f32 dirAngle31 = 5.683983803f;
         f32 viewAngle = 1.5707964f;
-        lightSet.colors[0][0] = lightSet.colors[0][1] = lightSet.colors[0][2] = colorRow0;
-        lightSet.colors[1][0] = lightSet.colors[1][1] = lightSet.colors[1][2] = colorRow1;
-        lightSet.colors[2][0] = lightSet.colors[2][1] = lightSet.colors[2][2] = colorRow2;
-        lightSet.colors[3][0] = lightSet.colors[3][1] = lightSet.colors[3][2] = colorRow3;
-        lightSet.colors[4][2] = lightSet.colors[5][2] = zeroValue;
-        lightSet.colors[4][1] = lightSet.colors[5][1] = zeroValue;
-        lightSet.colors[4][0] = lightSet.colors[5][0] = zeroValue;
-        lightSet.ambientColor.x = lightSet.ambientColor.y = lightSet.ambientColor.z = ambientColor;
-        lightSet.ambientColorLower.x = lightSet.ambientColorLower.y = lightSet.ambientColorLower.z = ambientColorLower;
-        lightSet.directions[0][0] = dirAngle00;
-        lightSet.directions[0][1] = dirAngle01;
-        lightSet.directions[0][2] = unitValue;
-        lightSet.directions[0][3] = unitValue;
-        lightSet.directions[1][0] = dirAngle10;
-        lightSet.directions[1][1] = dirAngle11;
-        lightSet.directions[1][2] = unitValue;
-        lightSet.directions[1][3] = unitValue;
-        lightSet.directions[2][0] = dirAngle20;
-        lightSet.directions[2][1] = dirAngle21;
-        lightSet.directions[2][2] = unitValue;
-        lightSet.directions[2][3] = unitValue;
-        lightSet.directions[3][0] = zeroValue;
-        lightSet.directions[3][1] = dirAngle31;
-        lightSet.directions[3][2] = unitValue;
-        lightSet.directions[3][3] = unitValue;
-        lightSet.directions[4][0] = zeroValue;
-        lightSet.directions[4][1] = zeroValue;
-        lightSet.directions[4][2] = unitValue;
-        lightSet.directions[4][3] = unitValue;
-        lightSet.directions[5][0] = zeroValue;
-        lightSet.directions[5][1] = zeroValue;
-        lightSet.directions[5][2] = unitValue;
-        lightSet.directions[5][3] = unitValue;
-        lightSet.viewDirection.x = viewAngle;
-        lightSet.viewDirection.y = zeroValue;
-        lightSet.viewDirection.z = unitValue;
-        lightSet.viewDirection.w = unitValue;
+        lightView->colors[0][0] = lightView->colors[0][1] = lightView->colors[0][2] = colorRow0;
+        lightView->colors[1][0] = lightView->colors[1][1] = lightView->colors[1][2] = colorRow1;
+        lightView->colors[2][0] = lightView->colors[2][1] = lightView->colors[2][2] = colorRow2;
+        lightView->colors[3][0] = lightView->colors[3][1] = lightView->colors[3][2] = colorRow3;
+        lightView->colors[4][2] = lightView->colors[5][2] = zeroValue;
+        lightView->colors[4][1] = lightView->colors[5][1] = zeroValue;
+        lightView->colors[4][0] = lightView->colors[5][0] = zeroValue;
+        lightView->ambientColor.x = lightView->ambientColor.y = lightView->ambientColor.z = ambientColor;
+        lightView->ambientColorLower.x = lightView->ambientColorLower.y = lightView->ambientColorLower.z = ambientColorLower;
+        lightView->directions[0][0] = dirAngle00;
+        lightView->directions[0][1] = dirAngle01;
+        lightView->directions[0][2] = unitValue;
+        lightView->directions[0][3] = unitValue;
+        lightView->directions[1][0] = dirAngle10;
+        lightView->directions[1][1] = dirAngle11;
+        lightView->directions[1][2] = unitValue;
+        lightView->directions[1][3] = unitValue;
+        lightView->directions[2][0] = dirAngle20;
+        lightView->directions[2][1] = dirAngle21;
+        lightView->directions[2][2] = unitValue;
+        lightView->directions[2][3] = unitValue;
+        lightView->directions[3][0] = zeroValue;
+        lightView->directions[3][1] = dirAngle31;
+        lightView->directions[3][2] = unitValue;
+        lightView->directions[3][3] = unitValue;
+        lightView->directions[4][0] = zeroValue;
+        lightView->directions[4][1] = zeroValue;
+        lightView->directions[4][2] = unitValue;
+        lightView->directions[4][3] = unitValue;
+        lightView->directions[5][0] = zeroValue;
+        lightView->directions[5][1] = zeroValue;
+        lightView->directions[5][2] = unitValue;
+        lightView->directions[5][3] = unitValue;
+        lightView->viewDirection.x = viewAngle;
+        lightView->viewDirection.y = zeroValue;
+        lightView->viewDirection.z = unitValue;
+        lightView->viewDirection.w = unitValue;
     }
-    directionVector = (Vector4 *)lightView->directions;
-    i = 6;
-    for (; i >= 0; i--, directionVector++) {
-        x3_cfeDirectionFromAngles((float *)directionVector, (float *)directionVector);
+    for (i = 0; i < 6; i++) {
+        x3_cfeDirectionFromAngles(lightView->directions[i], lightView->directions[i]);
     }
-    lightView->pointPositions[0][0] = lightView->pointPositions[0][1] = lightView->pointPositions[0][2] =
-        lightView->pointPositions[0][3] = 0.0f;
-    lightView->pointPositions[1][0] = lightView->pointPositions[1][1] = lightView->pointPositions[1][2] =
-        lightView->pointPositions[1][3] = 0.0f;
-    lightView->pointPositions[2][0] = lightView->pointPositions[2][1] = lightView->pointPositions[2][2] =
-        lightView->pointPositions[2][3] = 0.0f;
-    lightView->pointColors[0][0] = lightView->pointColors[0][1] = lightView->pointColors[0][2] =
-        lightView->pointColors[0][3] = 0.0f;
-    lightView->pointColors[1][0] = lightView->pointColors[1][1] = lightView->pointColors[1][2] =
-        lightView->pointColors[1][3] = 0.0f;
-    lightView->pointColors[2][0] = lightView->pointColors[2][1] = lightView->pointColors[2][2] =
-        lightView->pointColors[2][3] = 0.0f;
+    x3_cfeDirectionFromAngles((float *)&lightView->viewDirection, (float *)&lightView->viewDirection);
+    for (i = 0; i < 3; i++) {
+        lightView->pointPositions[i][0] = 0.0f;
+        lightView->pointPositions[i][1] = 0.0f;
+        lightView->pointPositions[i][2] = 0.0f;
+        lightView->pointPositions[i][3] = 0.0f;
+    }
+    for (i = 0; i < 3; i++) {
+        lightView->pointColors[i][0] = 0.0f;
+        lightView->pointColors[i][1] = 0.0f;
+        lightView->pointColors[i][2] = 0.0f;
+        lightView->pointColors[i][3] = 0.0f;
+    }
     x3_pxyModelRenderStateLoadLight(lightView);
 }
 
-/* Stores newTitlesFlag in gModelViewerTitlesFlag, the flag that modelViewerUpdate reads to draw the titles. */
+/* Stores newTitlesFlag, the flag that modelViewerUpdate reads to draw the help panels. */
 void x3_modelViewerTitlesFlagSet(s32 newTitlesFlag) {
-    gModelViewerTitlesFlag = newTitlesFlag;
+    gViewer.titlesShown = newTitlesFlag;
 }
 
-s32 x3_modelViewerTextGet(s32 arg);
-s32 x3_njStringCountLines(s32 value);
-void x3_linedPanelInit(void *planeHost);
-void x3_linedPanelSetLastRow(void *planeHost, s32 value);
-void x3_linedPanelSetWidth(void *planeHost, float level);
-void x3_linedPanelSetOffset(void *planeHost, float x, float y);
-void x3_linedPanelSetMargin(void *planeHost, s32 value);
-void x3_linedPanelSetRowSpacing(void *planeHost, s32 value);
-void x3_listFrameSetPlane(void *planeHost);
-void x3_listFrameDraw(void *planeHost);
-
-/* Sets up and draws the four plane hosts with their title and label texts in the right-hand column. */
+/* Sets up and draws the four help panels with their title and label texts in the right-hand column. */
 void x3_modelViewerTitlesDraw(void) {
-    u8 planeHosts[4][0x100];
-    u8 titleStrings[4][0x100];
-    u8 labelStrings[4][0x100];
+    LinedPanel planeHosts[4];
+    NjString titleStrings[4];
+    NjString labelStrings[4];
     float *layout;
-    float *cursor;
     s32 yOffset;
     s32 hostIndex;
 
     layout = x3_modelViewerLayout;
-    cursor = (float *)planeHosts + 1;
     yOffset = 0;
     for (hostIndex = 0; hostIndex < 4; hostIndex++) {
-        x3_njStringReset(titleStrings[hostIndex]);
-        x3_njStringSetFlags(titleStrings[hostIndex], 12);
-        x3_njStringSetLineText(titleStrings[hostIndex], x3_modelViewerTextGet(hostIndex + 6));
-        x3_njStringReset(labelStrings[hostIndex]);
-        x3_njStringSetFlags(labelStrings[hostIndex], 12);
-        x3_njStringSetLineText(labelStrings[hostIndex], x3_modelViewerTextGet(hostIndex + 10));
-        x3_linedPanelInit(planeHosts[hostIndex]);
-        x3_linedPanelSetLastRow(planeHosts[hostIndex], x3_njStringCountLines(x3_modelViewerTextGet(hostIndex + 10)) + 1);
-        x3_linedPanelSetWidth(planeHosts[hostIndex], layout[12] + layout[13]);
-        x3_linedPanelSetOffset(planeHosts[hostIndex], layout[14], layout[15] + (float)yOffset);
+        x3_njStringReset(&titleStrings[hostIndex]);
+        x3_njStringSetFlags(&titleStrings[hostIndex], 12);
+        x3_njStringSetLineText(&titleStrings[hostIndex], x3_modelViewerTextGet(hostIndex + 6));
+        x3_njStringReset(&labelStrings[hostIndex]);
+        x3_njStringSetFlags(&labelStrings[hostIndex], 12);
+        x3_njStringSetLineText(&labelStrings[hostIndex], x3_modelViewerTextGet(hostIndex + 10));
+        x3_linedPanelInit(&planeHosts[hostIndex]);
+        x3_linedPanelSetLastRow(&planeHosts[hostIndex],
+                                x3_njStringCountLines((unsigned char *)x3_modelViewerTextGet(hostIndex + 10)) + 1);
+        x3_linedPanelSetWidth(&planeHosts[hostIndex], layout[12] + layout[13]);
+        x3_linedPanelSetOffset(&planeHosts[hostIndex], layout[14], layout[15] + (float)yOffset);
         yOffset += 60;
-        x3_linedPanelSetMargin(planeHosts[hostIndex], 8);
-        x3_linedPanelSetRowSpacing(planeHosts[hostIndex], 22);
-        x3_njStringSetPosition(titleStrings[hostIndex], cursor[-1] + 10.0f, cursor[0] + 8.0f);
-        x3_njStringSetPosition(labelStrings[hostIndex], cursor[-1] + 10.0f, cursor[0] + 8.0f + 22.0f);
-        cursor += 64;
+        x3_linedPanelSetMargin(&planeHosts[hostIndex], 8);
+        x3_linedPanelSetRowSpacing(&planeHosts[hostIndex], 22);
+        x3_njStringSetPosition(&titleStrings[hostIndex], planeHosts[hostIndex].offsetX + 10.0f,
+                               planeHosts[hostIndex].offsetY + 8.0f);
+        x3_njStringSetPosition(&labelStrings[hostIndex], planeHosts[hostIndex].offsetX + 10.0f,
+                               planeHosts[hostIndex].offsetY + 8.0f + 22.0f);
     }
     for (hostIndex = 0; hostIndex < 4; hostIndex++) {
-        x3_listFrameSetPlane(planeHosts[hostIndex]);
+        x3_listFrameSetPlane(&planeHosts[hostIndex]);
     }
     for (hostIndex = 0; hostIndex < 4; hostIndex++) {
-        x3_listFrameDraw(planeHosts[hostIndex]);
-        x3_njStringDraw(titleStrings[hostIndex]);
-        x3_njStringDraw(labelStrings[hostIndex]);
+        x3_listFrameDraw(&planeHosts[hostIndex]);
+        x3_njStringDraw(&titleStrings[hostIndex]);
+        x3_njStringDraw(&labelStrings[hostIndex]);
     }
 }
 
-typedef struct ModelRecord {
-    /* 0x00 */ u8 tag[4];
-    /* 0x04 */ s32 flagIndex;
-    /* 0x08 */ u8 unmodeled_08[0x10];
-    /* 0x18 */ s32 mode;
-    /* 0x1C */ s32 category;
-    /* 0x20 */ s32 itemId;
-} ModelRecord;
-
 extern u8 x3_gModelViewerSeenFlags[];
-s32 x3_partyOwnsItem(s32 category, s32 itemId);
 
-/* Builds the three model lists (listEntries): for each of the three tables, keeps the records whose mode passes
- * savedArg or the roll test. */
+/* Builds the three model lists (listEntries): for each of the three tables, keeps the records whose threshold is
+ * reached by savedArg, or that ask for an item (512) the party owns or that was seen before. */
 void x3_modelViewerBuildLists(void) {
     ModelRecord modelRecord;
     s32 tableIndex;
     s32 recordIndex;
     s32 keptCount;
 
-    memset(gModelViewerState.listEntries, -1, 1200);
-    for (tableIndex = 0; tableIndex < 3; tableIndex++) {
+    memset(gViewer.listEntries, -1, sizeof(gViewer.listEntries));
+    for (tableIndex = 0; tableIndex < MODEL_LIST_COUNT; tableIndex++) {
         keptCount = 0;
-        for (recordIndex = 0; recordIndex < gModelViewerState.listEntries[300 + tableIndex]; recordIndex++) {
-            x3_modelViewerRecordRead((s32 *)&modelRecord, tableIndex, recordIndex);
-            if (modelRecord.mode >= 0 && modelRecord.mode <= gModelViewerState.savedArg) {
+        for (recordIndex = 0; recordIndex < gViewer.recordCounts[tableIndex]; recordIndex++) {
+            x3_modelViewerRecordRead(&modelRecord, tableIndex, recordIndex);
+            if (modelRecord.mode >= 0 && modelRecord.mode <= gViewer.savedArg) {
                 x3_gModelViewerSeenFlags[modelRecord.flagIndex] |= 2;
-                gModelViewerState.listEntries[100 * tableIndex + keptCount] = recordIndex;
+                gViewer.listEntries[MODEL_LIST_CAPACITY * tableIndex + keptCount] = recordIndex;
                 keptCount++;
-            } else if (modelRecord.mode == 512) {
+            } else if (modelRecord.mode == MODEL_RECORD_ITEM_MODE) {
                 if (x3_partyOwnsItem(modelRecord.category, modelRecord.itemId) != 0) {
-                    gModelViewerState.listEntries[100 * tableIndex + keptCount] = recordIndex;
+                    gViewer.listEntries[MODEL_LIST_CAPACITY * tableIndex + keptCount] = recordIndex;
                     keptCount++;
                     x3_gModelViewerSeenFlags[modelRecord.flagIndex] |= 2;
                 } else if ((x3_gModelViewerSeenFlags[modelRecord.flagIndex] & 2) != 0) {
-                    gModelViewerState.listEntries[100 * tableIndex + keptCount] = recordIndex;
+                    gViewer.listEntries[MODEL_LIST_CAPACITY * tableIndex + keptCount] = recordIndex;
                     keptCount++;
                 }
             }
         }
-        gModelViewerState.listEntries[303 + tableIndex] = keptCount;
+        x3_gModelViewerListCounts[tableIndex] = keptCount;
     }
 }
 
-/* .data: the tables the asm functions read, in address order. */
+/* .data: the model key table (rows of five words) and the models that have a face motion. */
 u32 x3_gModelViewerKeyTable[3596] = {0x2000001u, 0x3000001u, 0,          0,           0,
                                   0x2000002u, 0x3000001u, 0,          0,           0,
                                   0x2000003u, 0x3000001u, 0,          0,           0,
@@ -2380,10 +2088,3 @@ s32 x3_modelViewerLastListRow = 0;
 
 char x3_modelViewerNumberFormat[4] = "%d";
 
-extern s32 gModelViewerSidePlaneBlock[132];
-extern unsigned char gModelViewerModelCursorStorage[96];
-
-/* .bss: the model viewer state block, the whole .bss of this file (0x006052A0..0x006069CC). gModelViewerSidePlaneBlock,
-   gModelViewerModelCursorStorage and gModelViewerSlotGrid are splat labels inside it, resolved by address; the code
-   reaches past gModelViewerStateBlock + 0x1000 into them. */
-u8 x3_gModelViewerStateBlock[0x172C];

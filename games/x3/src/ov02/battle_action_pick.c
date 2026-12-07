@@ -67,7 +67,7 @@ void x3_targetPickLinked(BattleUnit *battleUnit, BattleCommand *choice) {
     if (linkedTarget == 0 || (linkedTarget->targetingFlags & BATTLE_UNIT_UNTARGETABLE) != 0) {
         x3_battleTargetPickRandom(battleUnit, choice);
     } else {
-        choice->target = linkedUnitIndex;
+        choice->targetIndex = linkedUnitIndex;
     }
     choice->argument = 0;
     choice->kind = 1;
@@ -225,7 +225,7 @@ s32 x3_unitPickHealSlot(BattleUnit *battleUnit, BattleCommand *pickedCommand) {
         if (gPickTargetCount > 0 && x3_battleRollPercent(50) != 0) {
             pickedCommand->kind = 3;
             pickedCommand->argument = gPickSlotNumbers[x3_triangularRoll(gPickSlotCount)];
-            pickedCommand->target = gPickTargetIds[x3_rnd(gPickTargetCount - 1)];
+            pickedCommand->targetIndex = gPickTargetIds[x3_rnd(gPickTargetCount - 1)];
             return 1;
         }
     }
@@ -252,7 +252,7 @@ s32 x3_unitPickHealSlot(BattleUnit *battleUnit, BattleCommand *pickedCommand) {
         if (gPickTargetCount > 0 && x3_battleRollPercent(25) != 0) {
             pickedCommand->kind = 3;
             pickedCommand->argument = gPickSlotNumbers[pickedIndex];
-            pickedCommand->target = gPickTargetIds[x3_rnd(gPickTargetCount - 1)];
+            pickedCommand->targetIndex = gPickTargetIds[x3_rnd(gPickTargetCount - 1)];
             return 1;
         }
     }
@@ -269,7 +269,7 @@ s32 x3_unitPickHealSlot(BattleUnit *battleUnit, BattleCommand *pickedCommand) {
         if (gPickTargetCount > 0 && x3_battleRollPercent(25) != 0) {
             pickedCommand->kind = 3;
             pickedCommand->argument = gPickSlotNumbers[x3_rnd(gPickSlotCount - 1)];
-            pickedCommand->target = gPickTargetIds[x3_rnd(gPickTargetCount - 1)];
+            pickedCommand->targetIndex = gPickTargetIds[x3_rnd(gPickTargetCount - 1)];
             return 1;
         }
     }
@@ -297,7 +297,7 @@ s32 x3_unitPickHealSlot(BattleUnit *battleUnit, BattleCommand *pickedCommand) {
         if (gPickTargetCount > 0 && x3_battleRollPercent(25) != 0) {
             pickedCommand->kind = 3;
             pickedCommand->argument = gPickSlotNumbers[pickedIndex];
-            pickedCommand->target = gPickTargetIds[x3_rnd(gPickTargetCount - 1)];
+            pickedCommand->targetIndex = gPickTargetIds[x3_rnd(gPickTargetCount - 1)];
             return 1;
         }
     }

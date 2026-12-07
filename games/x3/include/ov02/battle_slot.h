@@ -29,6 +29,7 @@ void x3_battleCallbackSlotsClear(void);
 void x3_battleCallbackSlotsRunUpdate(void);
 int x3_battleSlotClaim(int *claimFlags);
 void x3_battleSlotClear(void *slot);
+void x3_battleSlotRelease(void *slot);
 
 /* Flags of a callback slot and the slot count of a callback slot table. */
 #define BATTLE_SLOT_CLAIM 0x1

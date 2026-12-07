@@ -8,10 +8,11 @@
 #include "shared.h"
 #include "main/sv_get_image_item.h"
 #include "main/xgl_2.h"
+#include "x3_draw.h"
 
 /* Bits of the model flag words. A name tells the behaviour the code shows; FLAG_n bits are not understood yet.
- * STATUS: PxyDrawPacket.renderStatus (nmlRenderStatus). LEVEL: PxyDrawPacket.renderLevel (pxyRenderLevel). PACKET:
- * PxyDrawPacket.flags. DRAW: the draw flag word of the model render state. BATCH, PART and HEADER: the flag words of a
+ * STATUS: PxyPacket.renderStatus (nmlRenderStatus). LEVEL: PxyPacket.renderLevel (pxyRenderLevel). PACKET:
+ * PxyPacket.stateFlags3E4. DRAW: the draw flag word of the model render state. BATCH, PART and HEADER: the flag words of a
  * batch, PxyPart and PxyModelHeader. */
 #define PXY_STATUS_FOG 0x1
 #define PXY_STATUS_FORCE_VISIBLE 0x2
@@ -30,7 +31,7 @@
 #define PXY_STATUS_TRANSLUCENT_FIRST 0x40000
 #define PXY_STATUS_FLAG_200000 0x200000
 #define PXY_STATUS_SHADOW_MAP 0x1000000
-#define PXY_STATUS_SHADOW_CAMERA 0x10000000
+#define PXY_STATUS_SHADOW_CAMERA (1u << 28) /* the model is drawn as a shadow caster */
 #define PXY_STATUS_FLAG_20000000 0x20000000
 
 #define PXY_LEVEL_FLAG_1 0x1
@@ -218,201 +219,24 @@ typedef struct TxyBlock {
     int setOffset[8]; /* +0x10: one offset per index, to a packet set */
 } TxyBlock;
 
-/* A stale view of the model packet (0x2a0 bytes) that does not match the 0x37-quadword packet the model code copies:
- * the live record is PxyDrawPacket below. */
-typedef struct PxyPacketOld {
-    u32 renderStatus; /* +0x00 */
-    int camera;       /* +0x04: camera that owns the model */
-    int drawMode;     /* +0x08: the shadow mode: 1 and 4 cast shadows */
-    u8 unmodeled_0C[4];
-    PxyModelHeader *header;          /* +0x10 */
-    struct PxyDrawPartRange *ranges; /* +0x14 */
-    u8 unmodeled_18[4];
-    u8 *channelTable; /* +0x1C: 0x70-byte record per matrix index, its bone ids from +0x30 */
-    PxyPart *parts;   /* +0x20 */
-    u8 unmodeled_24[0x2C - 0x24];
-    u8 *matrixTable; /* +0x2C */
-    u8 unmodeled_30[4];
-    u8 *partFlags;          /* +0x34 */
-    TxyBlock *textureTable; /* +0x38 */
-    PxyTableEntry *entries; /* +0x3C */
-    u8 unmodeled_40[4];
-    float alpha; /* +0x44 */
-    u8 unmodeled_48[4];
-    float glowScale; /* +0x4C */
-    u8 unmodeled_50[0x58 - 0x50];
-    float glowIntensity;        /* +0x58 */
-    union Matrix *boneMatrices; /* +0x5C: one per part matrix index */
-    u8 unmodeled_60[0x68 - 0x60];
-    int (*levelTable)[4];     /* +0x68 */
-    XglLightSet *light;       /* +0x6C */
-    float unmodeled_70[4];    /* +0x70 */
-    struct PxyShadow *shadow; /* +0x80: the shadow projector; the matrices of its camera, the view at index 3 */
-    u32 drawFlags;            /* +0x84 */
-    u8 unmodeled_88[0x94 - 0x88];
-    float shadowY;              /* +0x94 */
-    union Matrix *shadowMatrix; /* +0x98 */
-    int frameMask;              /* +0x9c */
-    u8 unmodeled_A0[4];
-    s16 planeCount;        /* +0xA4 */
-    s16 reflectMode;       /* +0xA6 */
-    PxyClipPlanes *planes; /* +0xA8: clip planes */
-    u8 unmodeled_AC[0xB0 - 0xAC];
-    float reflectBlend;           /* +0xB0 */
-    u8 *reflectMask;              /* +0xB4 */
-    float reflectScale;           /* +0xB8 */
-    float reflectExtra;           /* +0xBC */
-    float lowerClipHeight;        /* +0xC0 */
-    struct PxyHideMask *hideMask; /* +0xC4 */
-    float upperClipHeight;        /* +0xC8 */
-    u8 unmodeled_CC[4];
-    u8 *partIndexList;  /* +0xD0: 16 part indices ended by 0xff */
-    u32 unmodeled_D4;   /* +0xD4 */
-    float uniformScale; /* +0xD8 */
-    u8 unmodeled_DC[4];
-    Matrix4 localMatrix; /* +0xE0: model to world */
-    Matrix worldMatrix;  /* +0x120 */
-    u8 unmodeled_160[0x170 - 0x160];
-    int cameraMask[4]; /* +0x170: nonzero where a camera draws the model */
-    int cameraFog[4];  /* +0x180: per studio camera fog factor, out of 4080 */
-    float fogColorR;   /* +0x190 */
-    float fogColorG;   /* +0x194 */
-    float fogColorB;   /* +0x198 */
-    u8 unmodeled_19C[4];
-    float unmodeled_1A0[4];    /* +0x1A0 */
-    Vector4 center;            /* +0x1B0: bounding sphere centre (the shadow position) */
-    void (*preDraw)(int, int); /* +0x1c0 */
-    u8 unmodeled_1C4[0x1D0 - 0x1C4];
-    void (*postDraw)(int, int); /* +0x1d0 */
-    u8 unmodeled_1D4[0x1E0 - 0x1D4];
-    float unmodeled_1E0[8][4]; /* +0x1E0 */
-    float unmodeled_260[4][4]; /* +0x260 */
-} PxyPacketOld;
-
 typedef struct XglPacket XglPacket;
 
-struct PxyBatch;
-
-/* The clip plane table of a draw packet (PxyDrawPacket.planes). */
-typedef struct PxyClipPlaneTable {
-    PxyVector plane[2];
-    PxyVector angle[2];
-} PxyClipPlaneTable;
-
-/* The model packet: the 0x370-byte parameter block nmlModelEntry copies from nmlRenderStatus. The scratchpad word at
- * 0x70000010 points at the one being drawn. */
-typedef struct PxyDrawPacket {
-    u32 renderStatus; /* +0x00 */
-    int camera;       /* +0x04: camera that owns the model */
-    int shadowMode;   /* +0x08: the shadow mode: 1 and 4 cast shadows, 2 draws the circle shadow */
-    u8 unk0C[0x14 - 0x0C];
-    PxyModelHeader *header;   /* +0x14 */
-    PxyDrawPartRange *ranges; /* +0x18: [0] opaque, [1] translucent */
-    u8 unk1C[0x20 - 0x1C];
-    u8 *channelTable; /* +0x20: 0x70-byte record per matrix index, its bone ids from +0x30 */
-    PxyPart *parts;   /* +0x24 */
-    u8 unk28[0x30 - 0x28];
-    u8 *matrixTable; /* +0x30 */
-    u8 unk34[4];
-    u8 *partFlags;       /* +0x38: per part (PxyPart.index), one visibility bit per camera */
-    u8 *secondPartFlags; /* +0x3c: the model's secondPartFlags, per part; 0xFF where the part draws in its own batch */
-    TxyBlock *textureTable; /* +0x40 */
-    PxyTableEntry *entries; /* +0x44 */
-    u8 unk48[4];
-    float alpha; /* +0x4c: transparency of the break-up pieces */
-    u8 unk50[4];
-    float mainAlpha; /* +0x54: the main alpha of the model (read by the circle shadow ramp and the draw code) */
-    u8 unk58[0x60 - 0x58];
-    float shadowAlpha;          /* +0x60: the model's shadowAlpha */
-    union Matrix *boneMatrices; /* +0x64: one per part matrix index */
-    u8 unk68[0x70 - 0x68];
-    void *geometryFogFactors; /* +0x70: int[4] per matrix index */
-    XglLightSet *light;       /* +0x74 */
-    u8 unk78[0x80 - 0x78];
-    float vuConstants3DB[4];  /* +0x80: uploaded to VU1 0x3DB when renderStatus bit 0x80 is set */
-    struct PxyShadow *shadow; /* +0x90: the shadow projector */
-    int renderLevel;          /* +0x94: bit 0x10 sorts the batch first */
-    u8 unk98[0xA4 - 0x98];
-    float shadowY;            /* +0xa4 */
-    float (*shadowMatrix)[4]; /* +0xa8: nonzero where the mode 3 pass draws the packet */
-    int frameMask;            /* +0xac: GS frame write mask */
-    u8 unkB0[0xB4 - 0xB0];
-    s16 planeCount;                   /* +0xb4 */
-    s16 breakupMode;                  /* +0xb6: 2 = the pieces move the other way */
-    struct PxyClipPlaneTable *planes; /* +0xb8: clip planes */
-    u8 unkBC[0xC0 - 0xBC];
-    float breakupProgress; /* +0xc0: time factor of the break-up */
-    u8 *breakupMask;       /* +0xc4: mask of the geometries that break up */
-    float breakupScale;    /* +0xc8: plane distance scale */
-    float breakupPush;     /* +0xcc: push strength */
-    float lowerClipHeight; /* +0xd0 */
-    /* +0xd4: the model's copy of pxyState +0x3d4 (X2 pxySecondPartMask), one bit per part matrix; parts whose bit
-     * is set are drawn outside mode 4 only */
-    PxyHideMask *secondPartBitMask;
-    float upperClipHeight; /* +0xd8 */
-    u8 unkDC[4];
-    u8 *partIndexList;  /* +0xe0: up to 16 part indices ended by 0xff, 0 when every part may draw */
-    u32 flags;          /* +0xe4: bit 0 skips the translucent passes, bit 2 draws with the alternate light tables */
-    float uniformScale; /* +0xe8: written to the fade alpha quadword */
-    u8 unkEC[4];
-    Matrix4 localMatrix; /* +0xf0: model to world */
-    Matrix worldMatrix;  /* +0x130: X2's +0x120 */
-    u8 unk170[0x180 - 0x170];
-    int cameraMask[4]; /* +0x180: nonzero where a camera draws the model */
-    int cameraFog[4];  /* +0x190: per studio camera fog factor, out of 4080 */
-    float fogColorR;   /* +0x1a0 */
-    float fogColorG;   /* +0x1a4 */
-    float fogColorB;   /* +0x1a8 */
-    u8 unk1AC[4];
-    float vuConstants39C[4];                   /* +0x1b0: uploaded to VU1 0x39C when renderStatus bit 0 is set */
-    Vector4 center;                            /* +0x1c0: bounding sphere centre and radius (the shadow position) */
-    void (*preDraw)(int camera, int drawPass); /* +0x1d0 */
-    u8 unk1D4[0x1E0 - 0x1D4];
-    void (*postDraw)(int camera, int drawPass); /* +0x1e0 */
-    u8 unk1E4[0x1F0 - 0x1E4];
-    float trackValues[20]
-                     [4]; /* +0x1f0: uploaded to VU1 0x370 when the header has flag 0x4 (20 quadwords, up to 0x383) */
-    float bestRecords[4][4]; /* +0x330: uploaded to VU1 0x37C when the header has flag 0x10; the two uploads overlap in
-                                VU1 memory */
-} PxyDrawPacket;
-
-/* One 8-byte record of the draw entry table: the part and the packet it belongs to. */
-typedef struct PxyDrawEntry {
-    PxyPart *part;
-    PxyDrawPacket *packet;
-} PxyDrawEntry;
-
-/* Draw state kept in the EE scratchpad (at SCRATCHPAD_BASE) while the batches are drawn; the draw helpers read the
- * packet
- * (+0x10) and part (+0x1C) from there. */
-typedef struct PxyDrawWork {
-    PxyDrawEntry *entry;       /* +0x00 */
-    int i;                     /* +0x04 */
-    u32 batchFlags;            /* +0x08 */
-    int count;                 /* +0x0c */
-    PxyDrawPacket *packet;     /* +0x10 */
-    PxyDrawPacket *lastPacket; /* +0x14 */
-    int mode;                  /* +0x18: draw pass mode of pxyDrawBatchPass */
-    PxyPart *part;             /* +0x1c */
-    u32 partFlags;             /* +0x20 */
-    u32 packetFlags;           /* +0x24: copy of the packet's renderStatus */
-    int unk28;                 /* +0x28 */
-    u8 cameraBit;              /* +0x2c: bit of the camera being drawn */
-    u8 unk2D[3];
-    u32 frameMask;          /* +0x30: frame bits masked in addition to the packet's */
-    u32 frameBase;          /* +0x34 */
-    struct PxyBatch *batch; /* +0x38 */
-} PxyDrawWork;
-
-#define pxyDrawWork ((PxyDrawWork *)SCRATCHPAD_BASE)
-
-void x3_pxySetDrawCallback(s32 drawCallback);
+void x3_pxySetDrawCallback(void (*drawCallback)(int));
 /* Init of the pxy module (xgl_render.c runs it). */
 void x3_nmlModelConstruct(void);
 /* Flushes the frame's models. */
 void x3_pxyFlush(void);
-/* Queues a direct send; bit 0 of key keeps the data in place, key % 12 / 2 is the group, key / 12 the row. */
-void x3_nmlModelDirectSendFull(int key, void *packetData, int qwc, int sendFlag, int sendState);
+/* Port: the direct sends of drawing registers become draws queued under the same key (key % 12 / 2 is the group, key / 12
+ * the row) and the same flag (the camera of a group played per camera), played where the flush played the key's group:
+ * 2D primitives with a state of the 2D interface, kept in the library's frame memory. */
+void x3_nmlModelDirectPrimitivesFlagged(int key, int flag, const ZrState *state, int kind, const X3DrawVertex *vertices,
+                                        int count, int width, int height);
+/* Queues a draw in place of a direct send of the key (see x3_nmlModelDirectPrimitivesFlagged): the function is called
+ * with user where the flush plays the key's group. */
+void x3_nmlModelDirectDraw(int key, void (*draw)(void *user), void *user);
+void x3_nmlModelDirectDrawFlagged(int key, int flag, void (*draw)(void *user), void *user);
+void x3_nmlModelDirectPrimitives(int key, const ZrState *state, int kind, const X3DrawVertex *vertices, int count,
+                                 int width, int height);
 /* The value of a key track (x time, y value) at time. */
 float x3_pxyInterpolateKeys(int count, Vector4 *keyframes, float time, float weight);
 
@@ -420,5 +244,7 @@ float x3_pxyInterpolateKeys(int count, Vector4 *keyframes, float time, float wei
 extern int x3_pxyCameraEnabled[4];
 
 void x3_pxyEnableFlag8(void);
+
+void x3_pxyModelRenderStateLoadLight(const void *lightSet);
 
 #endif

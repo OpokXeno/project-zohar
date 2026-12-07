@@ -5,83 +5,48 @@
 #include "main/xgl_pad.h"
 #include "main/cyclicValue.h"
 
-typedef int s32;
+#include "main/channelTableDebug.h"
+#include "main/test.h"
+#include "main/xenoActor.h"
+#include "x3_sb_ref.h"
 
-typedef unsigned char u8;
-
-typedef unsigned short u16;
+#include <stdio.h>
+#include <string.h>
+#include "main/filter.h"
+#include "x3_text.h"
 
 typedef float f32;
 
-/* Record returned by channelTableSelectedRecordGet / channelTableDrawnRecordGet; value is the word at +4 (the value of
- * the row). */
-typedef struct EffectTestRecord {
-    u8 unk00[4];
-    s32 value;
-} EffectTestRecord;
+/* The rows of the pages are the records of the channel table engine. */
+typedef ChannelRecord ChannelParams;
 
-/* gEffectTestTableSetView holds the address of the table set storage (gChannelTableSetStorage); the buffer at its +0x30
- * receives the text that sprintf formats. Only the address of textBuffer is used; its size is not confirmed. */
-typedef struct EffectTestTableSetView {
-    u8 unk00[0x30];
-    u8 textBuffer[1];
-} EffectTestTableSetView;
-
-/* Records of 0xA0 bytes; the parameter word sits at offset 4 of each record. */
-typedef struct ChannelParams {
-    const char *name;
-    s32 channelSetting;
-    u8 unk08[0x7C];
-    s32 unk84;
-    s32 unk88;
-    void *unk8C;
-    void *unk90;
-    void *unk94;
-    void *unk98;
-    s32 unk9C;
-} ChannelParams;
-
-/* Three f32 slots of the scale vector at +0x80 of an actor record (the float writes of effectTestInit use the union
- * view). */
-typedef union EffectTestFloatWord {
-    f32 f;
-    s32 i;
-} EffectTestFloatWord;
-
-/* An actor record of the test scene: gEffectTestCharacterActors/02 entries (characters and maps) point at one. The load
- * results are the file words effectTestInit stores from testLoadFile (+0x504 model, +0x508 texture, +0x50C skeleton,
- * +0x514 motion, +0x530 epf); the gaps are not modelled. */
-typedef struct EffectTestActorRecord {
-    u8 unk00[0x80];
-    EffectTestFloatWord scale[3];
-    u8 unk8C[0x504 - 0x8C];
-    s32 modelFile;
-    s32 textureFile;
-    s32 skeletonFile;
-    u8 unk510[0x514 - 0x510];
-    s32 motionFile;
-    u8 unk518[0x530 - 0x518];
-    s32 epfFile;
-} EffectTestActorRecord;
-
-extern s32 x3_gEffectTestBlendOpLabels[];
-static s32 gEffectTestCharacterActors[6];
-static s32 gEffectTestMapActors[6];
-extern s32 gEffectTestBankOneSelector[];
-extern s32 x3_gEffectTestBankOneItems[];
-extern s32 gEffectTestBankTwoSelector[];
-extern s32 x3_gEffectTestBankTwoItems[];
-extern s32 gEffectTestMosaicMaskSelector[];
+extern const char *x3_gEffectTestBlendOpLabels[];
+static XenoActor *gEffectTestCharacterActors[6];
+static XenoActor *gEffectTestMapActors[6];
+extern const char *x3_gEffectTestBankOneItems[];
+extern const char *x3_gEffectTestBankTwoItems[];
 extern s32 x3_gEffectTestMosaicMasks[];
-extern s32 gEffectTestBankFourSelector[];
-extern s32 x3_gEffectTestBankFourItems[];
-extern s32 gEffectTestCharacterSelector[];
-extern s32 x3_gEffectTestCharacterNames[];
-extern s32 gEffectTestMapSelector[];
-extern s32 x3_gEffectTestMapNames[];
-extern s32 gEffectTestFloatBankASelector[];
+extern const char *x3_gEffectTestBankFourItems[];
+extern const char *x3_gEffectTestCharacterNames[];
+extern const char *x3_gEffectTestMapNames[];
 extern f32 x3_gEffectTestFloatBankAValues[];
-extern s32 gEffectTestFloatBankBSelector[];
+
+/* The rows whose value picks a text or a number of a bank. The original named the value word of the row by a symbol
+ * of its own. */
+#define gEffectTestBankOneSelector x3_gEffectTestChannelParams11[7].typedValue
+#define gEffectTestBankTwoSelector x3_gEffectTestChannelsResetC[1].typedValue
+#define gEffectTestMosaicMaskSelector x3_gEffectTestChannelParams16[5].typedValue
+#define gEffectTestBankFourSelector x3_gEffectTestChannelsResetE[1].typedValue
+#define gEffectTestFloatBankASelector x3_gEffectTestSetupChannels[1].typedValue
+#define gEffectTestFloatBankBSelector x3_gEffectTestSetupChannels[2].typedValue
+#define gEffectTestCharacterSelector x3_gEffectTestChannelEnable[29].typedValue
+#define gEffectTestMapSelector x3_gEffectTestChannelEnable[30].typedValue
+#define gEffectTestResetFlag x3_gEffectTestChannelEnable[34].typedValue
+extern ChannelParams x3_gEffectTestChannelParams11[];
+extern ChannelParams x3_gEffectTestChannelParams16[];
+extern ChannelParams x3_gEffectTestSetupChannels[];
+extern ChannelParams x3_gEffectTestChannelEnable[];
+extern f32 x3_gEffectTestFloatBankBValues[];
 extern f32 x3_gEffectTestFloatBankBValues[];
 extern PadRecord x3_PadData[2];
 extern ChannelParams x3_gEffectTestChannelsResetA[];
@@ -90,21 +55,15 @@ extern ChannelParams x3_gEffectTestChannelParams10[];
 extern ChannelParams x3_gEffectTestChannelsResetC[];
 extern ChannelParams x3_gEffectTestChannelsResetD[];
 extern ChannelParams x3_gEffectTestChannelsResetE[];
-EffectTestRecord *x3_channelTableDrawnRecordGet();
-s32 x3_channelTableSelectedRecordGet();
 
-#define effectTestSelectedRecord() ((EffectTestRecord *)x3_channelTableSelectedRecordGet())
-
-s32 x3_cycleStepARange255();
-s32 x3_cycleStepBRange255();
-s32 x3_cycleStepARange512();
-s32 x3_cycleStepBRange512();
-s32 x3_xglCameraSetWindow();
-s32 x3_xglStudioSelectGetActiveCamera();
-s32 fptodp(f32);
+void x3_cycleStepARange255(void);
+void x3_cycleStepBRange255(void);
+void x3_cycleStepARange512(void);
+void x3_cycleStepBRange512(void);
+void x3_xglCameraSetWindow(XglCamera *camera, s32 x, s32 y, s32 width, s32 height);
+XglCamera *x3_xglStudioSelectGetActiveCamera(int studio_index);
 void x3_envCameraSetFullWindow(void);
-s32 x3_XenoActorReleaseAll();
-s32 x3_slotReleaseAllPools();
+void x3_XenoActorReleaseAll(void);
 extern char x3_gEffectTestBlankText[];
 extern const char x3_gEffectTestLabelBlue[];
 extern const char x3_gEffectTestLabelGreen[];
@@ -293,7 +252,6 @@ extern const char x3_gEffectTestCastNameZiggy[];
 extern const char x3_gEffectTestCastNameNephilim[];
 extern const char x3_gEffectTestCastNameZohar[];
 extern const char x3_gEffectTestCastNameRobo[];
-extern const char x3_gEffectTestCastNameKosmos[];
 extern const char x3_gEffectTestAssetNameOmg19[];
 extern const char x3_gEffectTestAssetNameMom28[];
 extern const char x3_gEffectTestAssetNameMom24[];
@@ -321,11 +279,9 @@ extern unsigned char x3_gEffectTestFormatInt[];
 /* .sdata: the small values and texts of the screen effect test, in address order. */
 XglCamera *x3_gEffectTestCamera = 0;
 
-s32 x3_gEffectTestCharacterActor = 0;
+XenoActor *x3_gEffectTestCharacterActor = 0;
 
-s32 x3_gEffectTestMapActor = 0;
-
-EffectTestTableSetView *x3_gEffectTestTableSetView = (EffectTestTableSetView *)x3_gChannelTableSetStorage;
+XenoActor *x3_gEffectTestMapActor = 0;
 
 char x3_gEffectTestOpLabelSub[] = "SUB";
 
@@ -335,48 +291,37 @@ char x3_gEffectTestOpLabelMod[] = "MOD";
 
 /* Writes the format argument of the drawn record into the text buffer of the table set. */
 void x3_effectTestTextFromArgTable(void) {
-    unsigned char *formatString;
-    s32 *formatArgTable;
-    unsigned char *textBuffer;
-    EffectTestRecord *drawnRecord;
+    ChannelRecord *drawnRecord;
 
-    formatString = "%s";
-    formatArgTable = x3_gEffectTestBlendOpLabels;
-    textBuffer = x3_gEffectTestTableSetView->textBuffer;
     drawnRecord = x3_channelTableDrawnRecordGet();
-    sprintf(textBuffer, formatString, formatArgTable[drawnRecord->value]);
+    sprintf(x3_gChannelTableSet.text, "%s", x3_gEffectTestBlendOpLabels[drawnRecord->typedValue]);
 }
 
 /* Steps the selected channel table entry down by 1 over 0..2. */
 void x3_effectTestStepDownMaxTwo(void) {
-    x3_cyclicValueStepDown(x3_channelTableSelectedRecordGet() + 4, 1, 0, 2);
+    x3_cyclicValueStepDown(x3_channelTableSelectedValue(), 1, 0, 2);
 }
 
 /* Steps the selected channel table entry up by 1 over 0..2. */
 void x3_effectTestStepUpMaxTwo(void) {
-    x3_cyclicValueStepUp(x3_channelTableSelectedRecordGet() + 4, 1, 0, 2);
+    x3_cyclicValueStepUp(x3_channelTableSelectedValue(), 1, 0, 2);
 }
 
 /* Writes the drawn record's value as 0xNNNNh into the text buffer of the table set. */
 void x3_effectTestTextRecordValueHex(void) {
-    unsigned char *formatString;
-    unsigned char *textBuffer;
-    EffectTestRecord *drawnRecord;
+    ChannelRecord *drawnRecord;
 
-    formatString = "0%04xh";
-    textBuffer = x3_gEffectTestTableSetView->textBuffer;
     drawnRecord = x3_channelTableDrawnRecordGet();
-    sprintf(textBuffer, formatString, drawnRecord->value);
+    sprintf(x3_gChannelTableSet.text, "0%04xh", drawnRecord->typedValue);
 }
 
 /* Three colour channels (red, green, blue); the low byte of each channelSetting is the component. */
 extern ChannelParams x3_gEnvParams[];
 
-/* Copies the red, green and blue channel settings of gEnvParams into gEnvFlags.color. */
+/* Gives the red, green and blue channel settings of gEnvParams to the clear colour (alpha stays 0). */
 void x3_envFlagsCopyFromParams(void) {
-    x3_gEnvFlags.color.red = x3_gEnvParams[0].channelSetting;
-    x3_gEnvFlags.color.green = x3_gEnvParams[1].channelSetting;
-    x3_gEnvFlags.color.blue = x3_gEnvParams[2].channelSetting;
+    x3_xglRenderClearColor((u32)x3_gEnvParams[0].typedValue | ((u32)x3_gEnvParams[1].typedValue << 8) |
+                           ((u32)x3_gEnvParams[2].typedValue << 16));
 }
 
 /* Steps cycle A over 0..255, then copies the colour channels into gEnvFlags. */
@@ -393,9 +338,9 @@ void x3_envFlagsRefreshB(void) {
 
 /* Sets the three gEnvParams channel settings to 0x30 and copies them into gEnvFlags. */
 void x3_envParamsResetAndCopy(void) {
-    x3_gEnvParams[0].channelSetting = 0x30;
-    x3_gEnvParams[1].channelSetting = 0x30;
-    x3_gEnvParams[2].channelSetting = 0x30;
+    x3_gEnvParams[0].typedValue = 0x30;
+    x3_gEnvParams[1].typedValue = 0x30;
+    x3_gEnvParams[2].typedValue = 0x30;
     x3_envFlagsCopyFromParams();
 }
 
@@ -404,12 +349,12 @@ extern ChannelParams x3_gEnvCameraParams[];
 /* Applies the four window settings of gEnvCameraParams to the active studio camera through xglCameraSetWindow. */
 void x3_envApplyActiveCameraParams(void) {
     ChannelParams *channelParams;
-    s32 activeCamera;
+    XglCamera *activeCamera;
 
     activeCamera = x3_xglStudioSelectGetActiveCamera(0);
     channelParams = x3_gEnvCameraParams;
-    x3_xglCameraSetWindow(activeCamera, channelParams[0].channelSetting, channelParams[1].channelSetting,
-                       channelParams[2].channelSetting, channelParams[3].channelSetting);
+    x3_xglCameraSetWindow(activeCamera, channelParams[0].typedValue, channelParams[1].typedValue,
+                       channelParams[2].typedValue, channelParams[3].typedValue);
 }
 
 /* Steps cycle A over 0..511 for the camera, then reapplies the camera parameters. */
@@ -429,10 +374,10 @@ void x3_envCameraRefreshB(void) {
 void x3_envCameraSetFullWindow(void) {
     s32 windowWidth = 512;
 
-    x3_gEnvCameraParams[3].channelSetting = 448;
-    x3_gEnvCameraParams[2].channelSetting = windowWidth;
-    x3_gEnvCameraParams[1].channelSetting = 0;
-    x3_gEnvCameraParams[0].channelSetting = 0;
+    x3_gEnvCameraParams[3].typedValue = 448;
+    x3_gEnvCameraParams[2].typedValue = windowWidth;
+    x3_gEnvCameraParams[1].typedValue = 0;
+    x3_gEnvCameraParams[0].typedValue = 0;
     x3_envApplyActiveCameraParams();
 }
 
@@ -443,14 +388,14 @@ void x3_effectTestSeedPage00(void);
  * effectTestChannelsInit. */
 void x3_effectTestSeedPage00(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams00;
-    channelParams[0].channelSetting = 0x40;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
-    channelParams[3].channelSetting = 0;
-    channelParams[4].channelSetting = 0;
-    channelParams[5].channelSetting = 0;
-    channelParams[6].channelSetting = 0;
-    channelParams[7].channelSetting = 0;
+    channelParams[0].typedValue = 0x40;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
+    channelParams[3].typedValue = 0;
+    channelParams[4].typedValue = 0;
+    channelParams[5].typedValue = 0;
+    channelParams[6].typedValue = 0;
+    channelParams[7].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -458,12 +403,12 @@ void x3_effectTestNoOp01(void) {}
 
 /* Steps the selected entry down by 10 while PAD_SQUARE is held, otherwise by 1, over 4..0x200. */
 void x3_effectTestStepDownAutoMinFour(void) {
-    x3_cyclicValueStepDown(x3_channelTableSelectedRecordGet() + 4, (x3_PadData[0].held & PAD_SQUARE) ? 0xA : 1, 4, 0x200);
+    x3_cyclicValueStepDown(x3_channelTableSelectedValue(), (x3_PadData[0].held & PAD_SQUARE) ? 0xA : 1, 4, 0x200);
 }
 
 /* Steps the selected entry up by 10 while PAD_SQUARE is held, otherwise by 1, over 4..0x200. */
 void x3_effectTestStepUpAutoMinFour(void) {
-    x3_cyclicValueStepUp(x3_channelTableSelectedRecordGet() + 4, (x3_PadData[0].held & PAD_SQUARE) ? 0xA : 1, 4, 0x200);
+    x3_cyclicValueStepUp(x3_channelTableSelectedValue(), (x3_PadData[0].held & PAD_SQUARE) ? 0xA : 1, 4, 0x200);
 }
 
 extern ChannelParams x3_gEffectTestChannelParams01[];
@@ -473,13 +418,13 @@ void x3_effectTestSeedPage01(void);
  * effectTestChannelsInit. */
 void x3_effectTestSeedPage01(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams01;
-    channelParams[0].channelSetting = 0xFFFF;
-    channelParams[3].channelSetting = 4;
-    channelParams[4].channelSetting = 0x40;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
-    channelParams[5].channelSetting = 0;
-    channelParams[6].channelSetting = 1;
+    channelParams[0].typedValue = 0xFFFF;
+    channelParams[3].typedValue = 4;
+    channelParams[4].typedValue = 0x40;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
+    channelParams[5].typedValue = 0;
+    channelParams[6].typedValue = 1;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -487,12 +432,12 @@ void x3_effectTestNoOp02(void) {}
 
 /* Steps the selected entry down by 10 while PAD_SQUARE is held, otherwise by 1, over 3..0x200. */
 void x3_effectTestStepDownAutoMinThree(void) {
-    x3_cyclicValueStepDown(x3_channelTableSelectedRecordGet() + 4, (x3_PadData[0].held & PAD_SQUARE) ? 0xA : 1, 3, 0x200);
+    x3_cyclicValueStepDown(x3_channelTableSelectedValue(), (x3_PadData[0].held & PAD_SQUARE) ? 0xA : 1, 3, 0x200);
 }
 
 /* Steps the selected entry up by 10 while PAD_SQUARE is held, otherwise by 1, over 3..0x200. */
 void x3_effectTestStepUpAutoMinThree(void) {
-    x3_cyclicValueStepUp(x3_channelTableSelectedRecordGet() + 4, (x3_PadData[0].held & PAD_SQUARE) ? 0xA : 1, 3, 0x200);
+    x3_cyclicValueStepUp(x3_channelTableSelectedValue(), (x3_PadData[0].held & PAD_SQUARE) ? 0xA : 1, 3, 0x200);
 }
 
 extern ChannelParams x3_gEffectTestChannelParams02[];
@@ -503,18 +448,18 @@ void x3_effectTestSeedPage02(void);
 void x3_effectTestSeedPage02(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams02;
 
-    channelParams[0].channelSetting = 0xFFFF;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
-    channelParams[3].channelSetting = 512;
-    channelParams[4].channelSetting = 512;
-    channelParams[5].channelSetting = 42;
-    channelParams[6].channelSetting = 128;
-    channelParams[7].channelSetting = 128;
-    channelParams[8].channelSetting = 128;
-    channelParams[9].channelSetting = 64;
-    channelParams[10].channelSetting = 0;
-    channelParams[11].channelSetting = 1;
+    channelParams[0].typedValue = 0xFFFF;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
+    channelParams[3].typedValue = 512;
+    channelParams[4].typedValue = 512;
+    channelParams[5].typedValue = 42;
+    channelParams[6].typedValue = 128;
+    channelParams[7].typedValue = 128;
+    channelParams[8].typedValue = 128;
+    channelParams[9].typedValue = 64;
+    channelParams[10].typedValue = 0;
+    channelParams[11].typedValue = 1;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -527,13 +472,13 @@ void x3_effectTestSeedPage03(void);
  * effectTestChannelsInit. */
 void x3_effectTestSeedPage03(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams03;
-    channelParams[0].channelSetting = 0xFFFF;
-    channelParams[1].channelSetting = 7;
-    channelParams[2].channelSetting = 8;
-    channelParams[3].channelSetting = 8;
-    channelParams[4].channelSetting = 0x40;
-    channelParams[5].channelSetting = 0;
-    channelParams[6].channelSetting = 0;
+    channelParams[0].typedValue = 0xFFFF;
+    channelParams[1].typedValue = 7;
+    channelParams[2].typedValue = 8;
+    channelParams[3].typedValue = 8;
+    channelParams[4].typedValue = 0x40;
+    channelParams[5].typedValue = 0;
+    channelParams[6].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -546,14 +491,14 @@ void x3_effectTestSeedPage04(void);
  * effectTestChannelsInit. */
 void x3_effectTestSeedPage04(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams04;
-    channelParams[0].channelSetting = 0xFFFF;
-    channelParams[1].channelSetting = 0x40;
-    channelParams[2].channelSetting = 0x10;
-    channelParams[3].channelSetting = 0x20;
-    channelParams[4].channelSetting = 0x20;
-    channelParams[5].channelSetting = 0x80;
-    channelParams[6].channelSetting = 0;
-    channelParams[7].channelSetting = 0;
+    channelParams[0].typedValue = 0xFFFF;
+    channelParams[1].typedValue = 0x40;
+    channelParams[2].typedValue = 0x10;
+    channelParams[3].typedValue = 0x20;
+    channelParams[4].typedValue = 0x20;
+    channelParams[5].typedValue = 0x80;
+    channelParams[6].typedValue = 0;
+    channelParams[7].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -566,15 +511,15 @@ void x3_effectTestSeedPage05(void);
  * effectTestChannelsInit. */
 void x3_effectTestSeedPage05(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams05;
-    channelParams[0].channelSetting = 0xFFFF;
-    channelParams[1].channelSetting = 0x20;
-    channelParams[2].channelSetting = 0xC0;
-    channelParams[3].channelSetting = 0x20;
-    channelParams[4].channelSetting = 0x20;
-    channelParams[5].channelSetting = 0xC0;
-    channelParams[6].channelSetting = 0x20;
-    channelParams[7].channelSetting = 0x80;
-    channelParams[8].channelSetting = 0;
+    channelParams[0].typedValue = 0xFFFF;
+    channelParams[1].typedValue = 0x20;
+    channelParams[2].typedValue = 0xC0;
+    channelParams[3].typedValue = 0x20;
+    channelParams[4].typedValue = 0x20;
+    channelParams[5].typedValue = 0xC0;
+    channelParams[6].typedValue = 0x20;
+    channelParams[7].typedValue = 0x80;
+    channelParams[8].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -587,17 +532,17 @@ void x3_effectTestSeedPage06(void);
  * effectTestChannelsInit. */
 void x3_effectTestSeedPage06(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams06;
-    channelParams[0].channelSetting = 0xFFFF;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
-    channelParams[3].channelSetting = 0x40;
-    channelParams[4].channelSetting = 0x20;
-    channelParams[5].channelSetting = 0x80;
-    channelParams[6].channelSetting = 0x80;
-    channelParams[7].channelSetting = 0x20;
-    channelParams[8].channelSetting = 0x80;
-    channelParams[9].channelSetting = 0;
-    channelParams[10].channelSetting = 0;
+    channelParams[0].typedValue = 0xFFFF;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
+    channelParams[3].typedValue = 0x40;
+    channelParams[4].typedValue = 0x20;
+    channelParams[5].typedValue = 0x80;
+    channelParams[6].typedValue = 0x80;
+    channelParams[7].typedValue = 0x20;
+    channelParams[8].typedValue = 0x80;
+    channelParams[9].typedValue = 0;
+    channelParams[10].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -610,17 +555,17 @@ void x3_effectTestSeedPage07(void);
  * effectTestChannelsInit. */
 void x3_effectTestSeedPage07(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams07;
-    channelParams[0].channelSetting = 0xFFFF;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
-    channelParams[3].channelSetting = 0x40;
-    channelParams[4].channelSetting = 0x10;
-    channelParams[5].channelSetting = 0x80;
-    channelParams[6].channelSetting = 0x80;
-    channelParams[7].channelSetting = 0x20;
-    channelParams[8].channelSetting = 0x80;
-    channelParams[9].channelSetting = 0;
-    channelParams[10].channelSetting = 0;
+    channelParams[0].typedValue = 0xFFFF;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
+    channelParams[3].typedValue = 0x40;
+    channelParams[4].typedValue = 0x10;
+    channelParams[5].typedValue = 0x80;
+    channelParams[6].typedValue = 0x80;
+    channelParams[7].typedValue = 0x20;
+    channelParams[8].typedValue = 0x80;
+    channelParams[9].typedValue = 0;
+    channelParams[10].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -629,10 +574,10 @@ void x3_effectTestNoOp08(void) {}
 /* Sets the four settings of gEffectTestChannelsResetA to their defaults. */
 void x3_effectTestResetPageA(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelsResetA;
-    channelParams[0].channelSetting = 0xE0;
-    channelParams[1].channelSetting = 3;
-    channelParams[2].channelSetting = 0xC0;
-    channelParams[3].channelSetting = 0;
+    channelParams[0].typedValue = 0xE0;
+    channelParams[1].typedValue = 3;
+    channelParams[2].typedValue = 0xC0;
+    channelParams[3].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -641,9 +586,9 @@ void x3_effectTestNoOp09(void) {}
 /* Sets the three settings of gEffectTestChannelsResetB to their defaults. */
 void x3_effectTestResetPageB(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelsResetB;
-    channelParams[0].channelSetting = 0xE0;
-    channelParams[1].channelSetting = 0xFF;
-    channelParams[2].channelSetting = 0;
+    channelParams[0].typedValue = 0xE0;
+    channelParams[1].typedValue = 0xFF;
+    channelParams[2].typedValue = 0;
 }
 
 /* Steps cycle A over 0..255, then copies the new value into the three colour rows (channels 3..5) of the Specular page
@@ -657,12 +602,12 @@ void x3_effectTestDimAllColourA(void) {
     latchChannels = x3_gEffectTestChannelParams10;
     x3_cycleStepARange255();
     latchChannels = x3_gEffectTestChannelParams10;
-    selectedSlotA = effectTestSelectedRecord()->value;
-    latchChannels[3].channelSetting = selectedSlotA;
-    selectedSlotB = effectTestSelectedRecord()->value;
-    latchChannels[4].channelSetting = selectedSlotB;
-    selectedSlotC = effectTestSelectedRecord()->value;
-    latchChannels[5].channelSetting = selectedSlotC;
+    selectedSlotA = x3_channelTableSelectedRecordGet()->typedValue;
+    latchChannels[3].typedValue = selectedSlotA;
+    selectedSlotB = x3_channelTableSelectedRecordGet()->typedValue;
+    latchChannels[4].typedValue = selectedSlotB;
+    selectedSlotC = x3_channelTableSelectedRecordGet()->typedValue;
+    latchChannels[5].typedValue = selectedSlotC;
 }
 
 /* Steps cycle B over 0..255, then copies the new value into the three colour rows (channels 3..5) of the Specular page
@@ -676,12 +621,12 @@ void x3_effectTestDimAllColourB(void) {
     latchChannels = x3_gEffectTestChannelParams10;
     x3_cycleStepBRange255();
     latchChannels = x3_gEffectTestChannelParams10;
-    selectedSlotA = effectTestSelectedRecord()->value;
-    latchChannels[3].channelSetting = selectedSlotA;
-    selectedSlotB = effectTestSelectedRecord()->value;
-    latchChannels[4].channelSetting = selectedSlotB;
-    selectedSlotC = effectTestSelectedRecord()->value;
-    latchChannels[5].channelSetting = selectedSlotC;
+    selectedSlotA = x3_channelTableSelectedRecordGet()->typedValue;
+    latchChannels[3].typedValue = selectedSlotA;
+    selectedSlotB = x3_channelTableSelectedRecordGet()->typedValue;
+    latchChannels[4].typedValue = selectedSlotB;
+    selectedSlotC = x3_channelTableSelectedRecordGet()->typedValue;
+    latchChannels[5].typedValue = selectedSlotC;
 }
 
 void x3_effectTestSeedPage10(void);
@@ -690,16 +635,16 @@ void x3_effectTestSeedPage10(void);
  * effectTestChannelsInit. */
 void x3_effectTestSeedPage10(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams10;
-    channelParams[0].channelSetting = 0xFFFF;
-    channelParams[1].channelSetting = 1;
-    channelParams[2].channelSetting = 0;
-    channelParams[3].channelSetting = 0x80;
-    channelParams[4].channelSetting = 0x80;
-    channelParams[5].channelSetting = 0x80;
-    channelParams[6].channelSetting = 0x80;
-    channelParams[7].channelSetting = 0x80;
-    channelParams[8].channelSetting = 1;
-    channelParams[9].channelSetting = 0;
+    channelParams[0].typedValue = 0xFFFF;
+    channelParams[1].typedValue = 1;
+    channelParams[2].typedValue = 0;
+    channelParams[3].typedValue = 0x80;
+    channelParams[4].typedValue = 0x80;
+    channelParams[5].typedValue = 0x80;
+    channelParams[6].typedValue = 0x80;
+    channelParams[7].typedValue = 0x80;
+    channelParams[8].typedValue = 1;
+    channelParams[9].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -707,17 +652,17 @@ void x3_effectTestNoOp10(void) {}
 
 /* Same body as effectTestStepDownMaxTwo. */
 void x3_effectTestStepDownMaxTwoSecond(void) {
-    x3_cyclicValueStepDown(x3_channelTableSelectedRecordGet() + 4, 1, 0, 2);
+    x3_cyclicValueStepDown(x3_channelTableSelectedValue(), 1, 0, 2);
 }
 
 /* Same body as effectTestStepUpMaxTwo. */
 void x3_effectTestStepUpMaxTwoSecond(void) {
-    x3_cyclicValueStepUp(x3_channelTableSelectedRecordGet() + 4, 1, 0, 2);
+    x3_cyclicValueStepUp(x3_channelTableSelectedValue(), 1, 0, 2);
 }
 
 /* Formats the bank 1 offset string picked by gEffectTestBankOneSelector into the text buffer of the table set. */
 void x3_effectTestBankOneText(void) {
-    sprintf(x3_gEffectTestTableSetView->textBuffer, "%s", x3_gEffectTestBankOneItems[gEffectTestBankOneSelector[0]]);
+    sprintf(x3_gChannelTableSet.text, "%s", x3_gEffectTestBankOneItems[gEffectTestBankOneSelector]);
 }
 
 extern ChannelParams x3_gEffectTestChannelParams11[];
@@ -727,18 +672,18 @@ void x3_effectTestSeedPage11(void);
  * effectTestChannelsInit. */
 void x3_effectTestSeedPage11(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams11;
-    channelParams[0].channelSetting = 0xFFFF;
-    channelParams[1].channelSetting = 1024;
-    channelParams[2].channelSetting = 255;
-    channelParams[3].channelSetting = 255;
-    channelParams[4].channelSetting = 255;
-    channelParams[8].channelSetting = 256;
-    channelParams[9].channelSetting = 224;
-    channelParams[5].channelSetting = 128;
-    channelParams[6].channelSetting = 0;
-    channelParams[7].channelSetting = 0;
-    channelParams[10].channelSetting = 128;
-    channelParams[11].channelSetting = 128;
+    channelParams[0].typedValue = 0xFFFF;
+    channelParams[1].typedValue = 1024;
+    channelParams[2].typedValue = 255;
+    channelParams[3].typedValue = 255;
+    channelParams[4].typedValue = 255;
+    channelParams[8].typedValue = 256;
+    channelParams[9].typedValue = 224;
+    channelParams[5].typedValue = 128;
+    channelParams[6].typedValue = 0;
+    channelParams[7].typedValue = 0;
+    channelParams[10].typedValue = 128;
+    channelParams[11].typedValue = 128;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -746,29 +691,29 @@ void x3_effectTestNoOp11(void) {}
 
 /* Steps the selected channel table entry down by 1 over 0..1. */
 void x3_effectTestStepDownMaxOne(void) {
-    x3_cyclicValueStepDown(x3_channelTableSelectedRecordGet() + 4, 1, 0, 1);
+    x3_cyclicValueStepDown(x3_channelTableSelectedValue(), 1, 0, 1);
 }
 
 /* Steps the selected channel table entry up by 1 over 0..1. */
 void x3_effectTestStepUpMaxOne(void) {
-    x3_cyclicValueStepUp(x3_channelTableSelectedRecordGet() + 4, 1, 0, 1);
+    x3_cyclicValueStepUp(x3_channelTableSelectedValue(), 1, 0, 1);
 }
 
 /* Formats the bank 2 offset string picked by gEffectTestBankTwoSelector into the text buffer of the table set. */
 void x3_effectTestBankTwoText(void) {
-    sprintf(x3_gEffectTestTableSetView->textBuffer, "%s", x3_gEffectTestBankTwoItems[gEffectTestBankTwoSelector[0]]);
+    sprintf(x3_gChannelTableSet.text, "%s", x3_gEffectTestBankTwoItems[gEffectTestBankTwoSelector]);
 }
 
 /* Sets the seven settings of gEffectTestChannelsResetC to their defaults. */
 void x3_effectTestResetPageC(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelsResetC;
-    channelParams[0].channelSetting = 0xFFFF;
-    channelParams[2].channelSetting = 0x14;
-    channelParams[3].channelSetting = 5;
-    channelParams[4].channelSetting = 0x80;
-    channelParams[1].channelSetting = 0;
-    channelParams[5].channelSetting = 0;
-    channelParams[6].channelSetting = 0;
+    channelParams[0].typedValue = 0xFFFF;
+    channelParams[2].typedValue = 0x14;
+    channelParams[3].typedValue = 5;
+    channelParams[4].typedValue = 0x80;
+    channelParams[1].typedValue = 0;
+    channelParams[5].typedValue = 0;
+    channelParams[6].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -781,20 +726,20 @@ void x3_effectTestSeedPage13(void);
  * effectTestChannelsInit. */
 void x3_effectTestSeedPage13(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams13;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
-    channelParams[3].channelSetting = 192;
-    channelParams[5].channelSetting = 128;
-    channelParams[6].channelSetting = 0;
-    channelParams[7].channelSetting = 0;
-    channelParams[8].channelSetting = 128;
-    channelParams[9].channelSetting = 128;
-    channelParams[10].channelSetting = 128;
-    channelParams[12].channelSetting = 0;
-    channelParams[4].channelSetting = 192;
-    channelParams[0].channelSetting = 0xFFFF;
-    channelParams[11].channelSetting = 128;
-    channelParams[13].channelSetting = 0;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
+    channelParams[3].typedValue = 192;
+    channelParams[5].typedValue = 128;
+    channelParams[6].typedValue = 0;
+    channelParams[7].typedValue = 0;
+    channelParams[8].typedValue = 128;
+    channelParams[9].typedValue = 128;
+    channelParams[10].typedValue = 128;
+    channelParams[12].typedValue = 0;
+    channelParams[4].typedValue = 192;
+    channelParams[0].typedValue = 0xFFFF;
+    channelParams[11].typedValue = 128;
+    channelParams[13].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -807,15 +752,15 @@ void x3_effectTestSeedPage14(void);
  * effectTestChannelsInit. */
 void x3_effectTestSeedPage14(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams14;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
-    channelParams[3].channelSetting = 128;
-    channelParams[4].channelSetting = 128;
-    channelParams[7].channelSetting = 0;
-    channelParams[0].channelSetting = 0xFFFF;
-    channelParams[5].channelSetting = 192;
-    channelParams[6].channelSetting = 128;
-    channelParams[8].channelSetting = 0;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
+    channelParams[3].typedValue = 128;
+    channelParams[4].typedValue = 128;
+    channelParams[7].typedValue = 0;
+    channelParams[0].typedValue = 0xFFFF;
+    channelParams[5].typedValue = 192;
+    channelParams[6].typedValue = 128;
+    channelParams[8].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -828,21 +773,21 @@ void x3_effectTestSeedPage15(void);
  * effectTestChannelsInit. */
 void x3_effectTestSeedPage15(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams15;
-    channelParams[0].channelSetting = 0;
-    channelParams[4].channelSetting = 16;
-    channelParams[6].channelSetting = 128;
-    channelParams[10].channelSetting = 128;
-    channelParams[11].channelSetting = 128;
-    channelParams[12].channelSetting = 128;
-    channelParams[1].channelSetting = 224;
-    channelParams[2].channelSetting = 0xFFFF;
-    channelParams[3].channelSetting = -46;
-    channelParams[5].channelSetting = 48;
-    channelParams[7].channelSetting = 256;
-    channelParams[8].channelSetting = 16;
-    channelParams[9].channelSetting = 100;
-    channelParams[13].channelSetting = 128;
-    channelParams[14].channelSetting = 0;
+    channelParams[0].typedValue = 0;
+    channelParams[4].typedValue = 16;
+    channelParams[6].typedValue = 128;
+    channelParams[10].typedValue = 128;
+    channelParams[11].typedValue = 128;
+    channelParams[12].typedValue = 128;
+    channelParams[1].typedValue = 224;
+    channelParams[2].typedValue = 0xFFFF;
+    channelParams[3].typedValue = -46;
+    channelParams[5].typedValue = 48;
+    channelParams[7].typedValue = 256;
+    channelParams[8].typedValue = 16;
+    channelParams[9].typedValue = 100;
+    channelParams[13].typedValue = 128;
+    channelParams[14].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -850,18 +795,18 @@ void x3_effectTestNoOp15(void) {}
 
 /* Steps the selected channel table entry down by 1 over 0..8. */
 void x3_effectTestStepDownMaxEight(void) {
-    x3_cyclicValueStepDown(x3_channelTableSelectedRecordGet() + 4, 1, 0, 8);
+    x3_cyclicValueStepDown(x3_channelTableSelectedValue(), 1, 0, 8);
 }
 
 /* Steps the selected channel table entry up by 1 over 0..8. */
 void x3_effectTestStepUpMaxEight(void) {
-    x3_cyclicValueStepUp(x3_channelTableSelectedRecordGet() + 4, 1, 0, 8);
+    x3_cyclicValueStepUp(x3_channelTableSelectedValue(), 1, 0, 8);
 }
 
 /* Formats the bank 3 offset with gEffectTestFormatInt into the text buffer of the table set. */
 void x3_effectTestMosaicMaskText(void) {
-    sprintf(x3_gEffectTestTableSetView->textBuffer, x3_gEffectTestFormatInt,
-            x3_gEffectTestMosaicMasks[gEffectTestMosaicMaskSelector[0]]);
+    sprintf(x3_gChannelTableSet.text, x3_gEffectTestFormatInt,
+            x3_gEffectTestMosaicMasks[gEffectTestMosaicMaskSelector]);
 }
 
 extern ChannelParams x3_gEffectTestChannelParams16[];
@@ -871,17 +816,17 @@ void x3_effectTestSeedPage16(void);
  * effectTestChannelsInit. */
 void x3_effectTestSeedPage16(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams16;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
-    channelParams[6].channelSetting = 128;
-    channelParams[7].channelSetting = 128;
-    channelParams[8].channelSetting = 128;
-    channelParams[0].channelSetting = 0xFFFF;
-    channelParams[3].channelSetting = 256;
-    channelParams[4].channelSetting = 224;
-    channelParams[5].channelSetting = 2;
-    channelParams[9].channelSetting = 128;
-    channelParams[10].channelSetting = 0;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
+    channelParams[6].typedValue = 128;
+    channelParams[7].typedValue = 128;
+    channelParams[8].typedValue = 128;
+    channelParams[0].typedValue = 0xFFFF;
+    channelParams[3].typedValue = 256;
+    channelParams[4].typedValue = 224;
+    channelParams[5].typedValue = 2;
+    channelParams[9].typedValue = 128;
+    channelParams[10].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -894,14 +839,14 @@ void x3_effectTestSeedPage17(void);
  * called by effectTestChannelsInit. */
 void x3_effectTestSeedPage17(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams17;
-    channelParams[0].channelSetting = 0xFFFF;
-    channelParams[3].channelSetting = 512;
-    channelParams[4].channelSetting = 448;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
-    channelParams[5].channelSetting = 255;
-    channelParams[6].channelSetting = 255;
-    channelParams[7].channelSetting = 255;
+    channelParams[0].typedValue = 0xFFFF;
+    channelParams[3].typedValue = 512;
+    channelParams[4].typedValue = 448;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
+    channelParams[5].typedValue = 255;
+    channelParams[6].typedValue = 255;
+    channelParams[7].typedValue = 255;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -912,13 +857,13 @@ void x3_effectTestResetPageD(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelsResetD;
     s32 clearedSetting;
     clearedSetting = 0;
-    channelParams[2].channelSetting = 0x80;
-    channelParams[4].channelSetting = clearedSetting;
+    channelParams[2].typedValue = 0x80;
+    channelParams[4].typedValue = clearedSetting;
     do {
-        channelParams[0].channelSetting = clearedSetting;
-        channelParams[1].channelSetting = clearedSetting;
+        channelParams[0].typedValue = clearedSetting;
+        channelParams[1].typedValue = clearedSetting;
     } while (0);
-    channelParams[3].channelSetting = clearedSetting;
+    channelParams[3].typedValue = clearedSetting;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -931,11 +876,11 @@ void x3_effectTestSeedPage19(void);
  * called by effectTestChannelsInit. */
 void x3_effectTestSeedPage19(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams19;
-    channelParams[0].channelSetting = 0;
-    channelParams[1].channelSetting = 0x40;
-    channelParams[2].channelSetting = 0;
-    channelParams[3].channelSetting = 0;
-    channelParams[4].channelSetting = 0;
+    channelParams[0].typedValue = 0;
+    channelParams[1].typedValue = 0x40;
+    channelParams[2].typedValue = 0;
+    channelParams[3].typedValue = 0;
+    channelParams[4].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -943,25 +888,25 @@ void x3_effectTestNoOp19(void) {}
 
 /* Steps the selected channel table entry down by 1 over 0..3. */
 void x3_effectTestStepDownMaxThree(void) {
-    x3_cyclicValueStepDown(x3_channelTableSelectedRecordGet() + 4, 1, 0, 3);
+    x3_cyclicValueStepDown(x3_channelTableSelectedValue(), 1, 0, 3);
 }
 
 /* Steps the selected channel table entry up by 1 over 0..3. */
 void x3_effectTestStepUpMaxThree(void) {
-    x3_cyclicValueStepUp(x3_channelTableSelectedRecordGet() + 4, 1, 0, 3);
+    x3_cyclicValueStepUp(x3_channelTableSelectedValue(), 1, 0, 3);
 }
 
 /* Formats the bank 4 offset string picked by gEffectTestBankFourSelector into the text buffer of the table set. */
 void x3_effectTestBankFourText(void) {
-    sprintf(x3_gEffectTestTableSetView->textBuffer, "%s", x3_gEffectTestBankFourItems[gEffectTestBankFourSelector[0]]);
+    sprintf(x3_gChannelTableSet.text, "%s", x3_gEffectTestBankFourItems[gEffectTestBankFourSelector]);
 }
 
 /* Clears the first three settings of gEffectTestChannelsResetE. */
 void x3_effectTestResetPageE(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelsResetE;
-    channelParams[0].channelSetting = 0;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
+    channelParams[0].typedValue = 0;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -987,37 +932,37 @@ void x3_effectTestSeedPage23(void);
  * holds the table address gEffectTestChannelExtra23; called by effectTestChannelsInit. */
 void x3_effectTestSeedPage23(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams23;
-    channelParams[30].channelSetting = 44;
-    channelParams[0].channelSetting = 0;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
-    channelParams[3].channelSetting = 0;
-    channelParams[4].channelSetting = 0;
-    channelParams[5].channelSetting = 0;
-    channelParams[6].channelSetting = 0;
-    channelParams[7].channelSetting = 0;
-    channelParams[8].channelSetting = 0;
-    channelParams[9].channelSetting = 0;
-    channelParams[10].channelSetting = 0;
-    channelParams[11].channelSetting = 0;
-    channelParams[12].channelSetting = 0;
-    channelParams[13].channelSetting = 0;
-    channelParams[15].channelSetting = 0;
-    channelParams[16].channelSetting = 0;
-    channelParams[17].channelSetting = 0;
-    channelParams[18].channelSetting = 0;
-    channelParams[19].channelSetting = 0;
-    channelParams[20].channelSetting = 0;
-    channelParams[21].channelSetting = 0;
-    channelParams[22].channelSetting = 0;
-    channelParams[23].channelSetting = 0;
-    channelParams[24].channelSetting = 0;
-    channelParams[25].channelSetting = 0;
-    channelParams[26].channelSetting = 0;
-    channelParams[27].channelSetting = 0;
-    channelParams[28].channelSetting = 0;
-    channelParams[29].channelSetting = 0;
-    channelParams[14].channelSetting = x3_gEffectTestChannelExtra23;
+    channelParams[30].typedValue = 44;
+    channelParams[0].typedValue = 0;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
+    channelParams[3].typedValue = 0;
+    channelParams[4].typedValue = 0;
+    channelParams[5].typedValue = 0;
+    channelParams[6].typedValue = 0;
+    channelParams[7].typedValue = 0;
+    channelParams[8].typedValue = 0;
+    channelParams[9].typedValue = 0;
+    channelParams[10].typedValue = 0;
+    channelParams[11].typedValue = 0;
+    channelParams[12].typedValue = 0;
+    channelParams[13].typedValue = 0;
+    channelParams[15].typedValue = 0;
+    channelParams[16].typedValue = 0;
+    channelParams[17].typedValue = 0;
+    channelParams[18].typedValue = 0;
+    channelParams[19].typedValue = 0;
+    channelParams[20].typedValue = 0;
+    channelParams[21].typedValue = 0;
+    channelParams[22].typedValue = 0;
+    channelParams[23].typedValue = 0;
+    channelParams[24].typedValue = 0;
+    channelParams[25].typedValue = 0;
+    channelParams[26].typedValue = 0;
+    channelParams[27].typedValue = 0;
+    channelParams[28].typedValue = 0;
+    channelParams[29].typedValue = 0;
+    channelParams[14].typedValue = x3_sb_ref(x3_gEffectTestChannelExtra23);
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -1031,37 +976,37 @@ void x3_effectTestSeedPage24(void);
  * holds the address of gEffectTestChannelExtra24; called by effectTestChannelsInit. */
 void x3_effectTestSeedPage24(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams24;
-    channelParams[30].channelSetting = 45;
-    channelParams[0].channelSetting = 0;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
-    channelParams[3].channelSetting = 0;
-    channelParams[4].channelSetting = 0;
-    channelParams[5].channelSetting = 0;
-    channelParams[6].channelSetting = 0;
-    channelParams[7].channelSetting = 0;
-    channelParams[8].channelSetting = 0;
-    channelParams[9].channelSetting = 0;
-    channelParams[10].channelSetting = 0;
-    channelParams[11].channelSetting = 0;
-    channelParams[12].channelSetting = 0;
-    channelParams[13].channelSetting = 0;
-    channelParams[15].channelSetting = 0;
-    channelParams[16].channelSetting = 0;
-    channelParams[17].channelSetting = 0;
-    channelParams[18].channelSetting = 0;
-    channelParams[19].channelSetting = 0;
-    channelParams[20].channelSetting = 0;
-    channelParams[21].channelSetting = 0;
-    channelParams[22].channelSetting = 0;
-    channelParams[23].channelSetting = 0;
-    channelParams[24].channelSetting = 0;
-    channelParams[25].channelSetting = 0;
-    channelParams[26].channelSetting = 0;
-    channelParams[27].channelSetting = 0;
-    channelParams[28].channelSetting = 0;
-    channelParams[29].channelSetting = 0;
-    channelParams[14].channelSetting = x3_gEffectTestChannelExtra24;
+    channelParams[30].typedValue = 45;
+    channelParams[0].typedValue = 0;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
+    channelParams[3].typedValue = 0;
+    channelParams[4].typedValue = 0;
+    channelParams[5].typedValue = 0;
+    channelParams[6].typedValue = 0;
+    channelParams[7].typedValue = 0;
+    channelParams[8].typedValue = 0;
+    channelParams[9].typedValue = 0;
+    channelParams[10].typedValue = 0;
+    channelParams[11].typedValue = 0;
+    channelParams[12].typedValue = 0;
+    channelParams[13].typedValue = 0;
+    channelParams[15].typedValue = 0;
+    channelParams[16].typedValue = 0;
+    channelParams[17].typedValue = 0;
+    channelParams[18].typedValue = 0;
+    channelParams[19].typedValue = 0;
+    channelParams[20].typedValue = 0;
+    channelParams[21].typedValue = 0;
+    channelParams[22].typedValue = 0;
+    channelParams[23].typedValue = 0;
+    channelParams[24].typedValue = 0;
+    channelParams[25].typedValue = 0;
+    channelParams[26].typedValue = 0;
+    channelParams[27].typedValue = 0;
+    channelParams[28].typedValue = 0;
+    channelParams[29].typedValue = 0;
+    channelParams[14].typedValue = x3_sb_ref(x3_gEffectTestChannelExtra24);
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -1075,37 +1020,37 @@ void x3_effectTestSeedPage25(void);
  * holds the address of gEffectTestChannelExtra25; called by effectTestChannelsInit. */
 void x3_effectTestSeedPage25(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams25;
-    channelParams[30].channelSetting = 46;
-    channelParams[0].channelSetting = 0;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
-    channelParams[3].channelSetting = 0;
-    channelParams[4].channelSetting = 0;
-    channelParams[5].channelSetting = 0;
-    channelParams[6].channelSetting = 0;
-    channelParams[7].channelSetting = 0;
-    channelParams[8].channelSetting = 0;
-    channelParams[9].channelSetting = 0;
-    channelParams[10].channelSetting = 0;
-    channelParams[11].channelSetting = 0;
-    channelParams[12].channelSetting = 0;
-    channelParams[13].channelSetting = 0;
-    channelParams[15].channelSetting = 0;
-    channelParams[16].channelSetting = 0;
-    channelParams[17].channelSetting = 0;
-    channelParams[18].channelSetting = 0;
-    channelParams[19].channelSetting = 0;
-    channelParams[20].channelSetting = 0;
-    channelParams[21].channelSetting = 0;
-    channelParams[22].channelSetting = 0;
-    channelParams[23].channelSetting = 0;
-    channelParams[24].channelSetting = 0;
-    channelParams[25].channelSetting = 0;
-    channelParams[26].channelSetting = 0;
-    channelParams[27].channelSetting = 0;
-    channelParams[28].channelSetting = 0;
-    channelParams[29].channelSetting = 0;
-    channelParams[14].channelSetting = x3_gEffectTestChannelExtra25;
+    channelParams[30].typedValue = 46;
+    channelParams[0].typedValue = 0;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
+    channelParams[3].typedValue = 0;
+    channelParams[4].typedValue = 0;
+    channelParams[5].typedValue = 0;
+    channelParams[6].typedValue = 0;
+    channelParams[7].typedValue = 0;
+    channelParams[8].typedValue = 0;
+    channelParams[9].typedValue = 0;
+    channelParams[10].typedValue = 0;
+    channelParams[11].typedValue = 0;
+    channelParams[12].typedValue = 0;
+    channelParams[13].typedValue = 0;
+    channelParams[15].typedValue = 0;
+    channelParams[16].typedValue = 0;
+    channelParams[17].typedValue = 0;
+    channelParams[18].typedValue = 0;
+    channelParams[19].typedValue = 0;
+    channelParams[20].typedValue = 0;
+    channelParams[21].typedValue = 0;
+    channelParams[22].typedValue = 0;
+    channelParams[23].typedValue = 0;
+    channelParams[24].typedValue = 0;
+    channelParams[25].typedValue = 0;
+    channelParams[26].typedValue = 0;
+    channelParams[27].typedValue = 0;
+    channelParams[28].typedValue = 0;
+    channelParams[29].typedValue = 0;
+    channelParams[14].typedValue = x3_sb_ref(x3_gEffectTestChannelExtra25);
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -1119,37 +1064,37 @@ void x3_effectTestSeedPage26(void);
  * holds the address of gEffectTestChannelExtra26; called by effectTestChannelsInit. */
 void x3_effectTestSeedPage26(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams26;
-    channelParams[14].channelSetting = x3_gEffectTestChannelExtra26;
-    channelParams[0].channelSetting = 0;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
-    channelParams[3].channelSetting = 0;
-    channelParams[4].channelSetting = 0;
-    channelParams[5].channelSetting = 0;
-    channelParams[6].channelSetting = 0;
-    channelParams[7].channelSetting = 0;
-    channelParams[8].channelSetting = 0;
-    channelParams[9].channelSetting = 0;
-    channelParams[10].channelSetting = 0;
-    channelParams[11].channelSetting = 0;
-    channelParams[12].channelSetting = 0;
-    channelParams[13].channelSetting = 0;
-    channelParams[15].channelSetting = 0;
-    channelParams[16].channelSetting = 0;
-    channelParams[17].channelSetting = 0;
-    channelParams[18].channelSetting = 0;
-    channelParams[19].channelSetting = 0;
-    channelParams[20].channelSetting = 0;
-    channelParams[21].channelSetting = 0;
-    channelParams[22].channelSetting = 0;
-    channelParams[23].channelSetting = 0;
-    channelParams[24].channelSetting = 0;
-    channelParams[25].channelSetting = 0;
-    channelParams[26].channelSetting = 0;
-    channelParams[27].channelSetting = 0;
-    channelParams[28].channelSetting = 0;
-    channelParams[29].channelSetting = 0;
-    channelParams[30].channelSetting = 47;
+    channelParams[14].typedValue = x3_sb_ref(x3_gEffectTestChannelExtra26);
+    channelParams[0].typedValue = 0;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
+    channelParams[3].typedValue = 0;
+    channelParams[4].typedValue = 0;
+    channelParams[5].typedValue = 0;
+    channelParams[6].typedValue = 0;
+    channelParams[7].typedValue = 0;
+    channelParams[8].typedValue = 0;
+    channelParams[9].typedValue = 0;
+    channelParams[10].typedValue = 0;
+    channelParams[11].typedValue = 0;
+    channelParams[12].typedValue = 0;
+    channelParams[13].typedValue = 0;
+    channelParams[15].typedValue = 0;
+    channelParams[16].typedValue = 0;
+    channelParams[17].typedValue = 0;
+    channelParams[18].typedValue = 0;
+    channelParams[19].typedValue = 0;
+    channelParams[20].typedValue = 0;
+    channelParams[21].typedValue = 0;
+    channelParams[22].typedValue = 0;
+    channelParams[23].typedValue = 0;
+    channelParams[24].typedValue = 0;
+    channelParams[25].typedValue = 0;
+    channelParams[26].typedValue = 0;
+    channelParams[27].typedValue = 0;
+    channelParams[28].typedValue = 0;
+    channelParams[29].typedValue = 0;
+    channelParams[30].typedValue = 47;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -1163,37 +1108,37 @@ void x3_effectTestSeedPage27(void);
  * holds the address of gEffectTestChannelExtra27; called by effectTestChannelsInit. */
 void x3_effectTestSeedPage27(void) {
     ChannelParams *channelParams = x3_gEffectTestChannelParams27;
-    channelParams[14].channelSetting = x3_gEffectTestChannelExtra27;
-    channelParams[0].channelSetting = 0;
-    channelParams[1].channelSetting = 0;
-    channelParams[2].channelSetting = 0;
-    channelParams[3].channelSetting = 0;
-    channelParams[4].channelSetting = 0;
-    channelParams[5].channelSetting = 0;
-    channelParams[6].channelSetting = 0;
-    channelParams[7].channelSetting = 0;
-    channelParams[8].channelSetting = 0;
-    channelParams[9].channelSetting = 0;
-    channelParams[10].channelSetting = 0;
-    channelParams[11].channelSetting = 0;
-    channelParams[12].channelSetting = 0;
-    channelParams[13].channelSetting = 0;
-    channelParams[15].channelSetting = 0;
-    channelParams[16].channelSetting = 0;
-    channelParams[17].channelSetting = 0;
-    channelParams[18].channelSetting = 0;
-    channelParams[19].channelSetting = 0;
-    channelParams[20].channelSetting = 0;
-    channelParams[21].channelSetting = 0;
-    channelParams[22].channelSetting = 0;
-    channelParams[23].channelSetting = 0;
-    channelParams[24].channelSetting = 0;
-    channelParams[25].channelSetting = 0;
-    channelParams[26].channelSetting = 0;
-    channelParams[27].channelSetting = 0;
-    channelParams[28].channelSetting = 0;
-    channelParams[29].channelSetting = 0;
-    channelParams[30].channelSetting = 48;
+    channelParams[14].typedValue = x3_sb_ref(x3_gEffectTestChannelExtra27);
+    channelParams[0].typedValue = 0;
+    channelParams[1].typedValue = 0;
+    channelParams[2].typedValue = 0;
+    channelParams[3].typedValue = 0;
+    channelParams[4].typedValue = 0;
+    channelParams[5].typedValue = 0;
+    channelParams[6].typedValue = 0;
+    channelParams[7].typedValue = 0;
+    channelParams[8].typedValue = 0;
+    channelParams[9].typedValue = 0;
+    channelParams[10].typedValue = 0;
+    channelParams[11].typedValue = 0;
+    channelParams[12].typedValue = 0;
+    channelParams[13].typedValue = 0;
+    channelParams[15].typedValue = 0;
+    channelParams[16].typedValue = 0;
+    channelParams[17].typedValue = 0;
+    channelParams[18].typedValue = 0;
+    channelParams[19].typedValue = 0;
+    channelParams[20].typedValue = 0;
+    channelParams[21].typedValue = 0;
+    channelParams[22].typedValue = 0;
+    channelParams[23].typedValue = 0;
+    channelParams[24].typedValue = 0;
+    channelParams[25].typedValue = 0;
+    channelParams[26].typedValue = 0;
+    channelParams[27].typedValue = 0;
+    channelParams[28].typedValue = 0;
+    channelParams[29].typedValue = 0;
+    channelParams[30].typedValue = 48;
 }
 
 /* Empty callback; intentionally does nothing. */
@@ -1201,12 +1146,12 @@ void x3_effectTestNoOp29(void) {}
 
 /* Steps the selected channel table entry down by 1 over 0..12. */
 void x3_effectTestStepDownMaxTwelve(void) {
-    x3_cyclicValueStepDown(x3_channelTableSelectedRecordGet() + 4, 1, 0, 0xC);
+    x3_cyclicValueStepDown(x3_channelTableSelectedValue(), 1, 0, 0xC);
 }
 
 /* Steps the selected channel table entry up by 1 over 0..12. */
 void x3_effectTestStepUpMaxTwelve(void) {
-    x3_cyclicValueStepUp(x3_channelTableSelectedRecordGet() + 4, 1, 0, 0xC);
+    x3_cyclicValueStepUp(x3_channelTableSelectedValue(), 1, 0, 0xC);
 }
 
 /* Debug menu texts read by no code of this file, in address order. */
@@ -3490,24 +3435,24 @@ const char x3_gEffectTestOptionsTitleText[16] = "\xa5"
 
 /* Formats the float picked from bank A as %.3f into the text buffer of the table set. */
 void x3_effectTestFloatBankAText(void) {
-    sprintf(x3_gEffectTestTableSetView->textBuffer, "%.3f",
-            fptodp(x3_gEffectTestFloatBankAValues[gEffectTestFloatBankASelector[0]]));
+    sprintf(x3_gChannelTableSet.text, "%.3f",
+            (double)(x3_gEffectTestFloatBankAValues[gEffectTestFloatBankASelector]));
 }
 
 /* Steps the selected channel table entry down by 1 over 0..9. */
 void x3_effectTestStepDownMaxNine(void) {
-    x3_cyclicValueStepDown(x3_channelTableSelectedRecordGet() + 4, 1, 0, 9);
+    x3_cyclicValueStepDown(x3_channelTableSelectedValue(), 1, 0, 9);
 }
 
 /* Steps the selected channel table entry up by 1 over 0..9. */
 void x3_effectTestStepUpMaxNine(void) {
-    x3_cyclicValueStepUp(x3_channelTableSelectedRecordGet() + 4, 1, 0, 9);
+    x3_cyclicValueStepUp(x3_channelTableSelectedValue(), 1, 0, 9);
 }
 
 /* Formats the float picked from bank B as %.3f into the text buffer of the table set. */
 void x3_effectTestFloatBankBText(void) {
-    sprintf(x3_gEffectTestTableSetView->textBuffer, "%.3f",
-            fptodp(x3_gEffectTestFloatBankBValues[gEffectTestFloatBankBSelector[0]]));
+    sprintf(x3_gChannelTableSet.text, "%.3f",
+            (double)(x3_gEffectTestFloatBankBValues[gEffectTestFloatBankBSelector]));
 }
 
 extern ChannelParams x3_gEffectTestSetupChannels[];
@@ -3515,10 +3460,10 @@ extern ChannelParams x3_gEffectTestSetupChannels[];
 /* Sets the four setup channel settings, then resets the env parameters and the full-window camera. */
 void x3_effectTestSetupChannels(void) {
     ChannelParams *channelParams = x3_gEffectTestSetupChannels;
-    channelParams[0].channelSetting = 1;
-    channelParams[1].channelSetting = 6;
-    channelParams[2].channelSetting = 4;
-    channelParams[3].channelSetting = 0;
+    channelParams[0].typedValue = 1;
+    channelParams[1].typedValue = 6;
+    channelParams[2].typedValue = 4;
+    channelParams[3].typedValue = 0;
     x3_envParamsResetAndCopy();
     x3_envCameraSetFullWindow();
 }
@@ -3526,68 +3471,48 @@ void x3_effectTestSetupChannels(void) {
 /* Steps the Character row down over 0..5, then stores the chosen actor (gEffectTestCharacterActors entry) in
  * gEffectTestCharacterActor. */
 void x3_effectTestCharacterStepDown(void) {
-    s32 selectedTableEnd;
-    s32 chosenActor;
-
-    selectedTableEnd = x3_channelTableSelectedRecordGet();
-    x3_cyclicValueStepDown(selectedTableEnd + 4, 1, 0, 5);
-    chosenActor = gEffectTestCharacterActors[effectTestSelectedRecord()->value];
-    x3_gEffectTestCharacterActor = chosenActor;
+    x3_cyclicValueStepDown(x3_channelTableSelectedValue(), 1, 0, 5);
+    x3_gEffectTestCharacterActor = gEffectTestCharacterActors[x3_channelTableSelectedRecordGet()->typedValue];
 }
 
 /* Steps the Character row up over 0..5, then stores the chosen actor (gEffectTestCharacterActors entry) in
  * gEffectTestCharacterActor. */
 void x3_effectTestCharacterStepUp(void) {
-    s32 selectedTableEnd;
-    s32 chosenActor;
-
-    selectedTableEnd = x3_channelTableSelectedRecordGet();
-    x3_cyclicValueStepUp(selectedTableEnd + 4, 1, 0, 5);
-    chosenActor = gEffectTestCharacterActors[effectTestSelectedRecord()->value];
-    x3_gEffectTestCharacterActor = chosenActor;
+    x3_cyclicValueStepUp(x3_channelTableSelectedValue(), 1, 0, 5);
+    x3_gEffectTestCharacterActor = gEffectTestCharacterActors[x3_channelTableSelectedRecordGet()->typedValue];
 }
 
 /* Formats the bank 5 offset string picked by gEffectTestCharacterSelector into the text buffer of the table set. */
 void x3_effectTestCharacterText(void) {
-    sprintf(x3_gEffectTestTableSetView->textBuffer, "%s", x3_gEffectTestCharacterNames[gEffectTestCharacterSelector[0]]);
+    sprintf(x3_gChannelTableSet.text, "%s", x3_gEffectTestCharacterNames[gEffectTestCharacterSelector]);
 }
 
 /* Steps the Map row down over 0..2, then stores the chosen actor (gEffectTestMapActors entry) in gEffectTestMapActor.
  */
 void x3_effectTestMapStepDown(void) {
-    s32 selectedTableEnd;
-    s32 chosenActor;
-
-    selectedTableEnd = x3_channelTableSelectedRecordGet();
-    x3_cyclicValueStepDown(selectedTableEnd + 4, 1, 0, 2);
-    chosenActor = gEffectTestMapActors[effectTestSelectedRecord()->value];
-    x3_gEffectTestMapActor = chosenActor;
+    x3_cyclicValueStepDown(x3_channelTableSelectedValue(), 1, 0, 2);
+    x3_gEffectTestMapActor = gEffectTestMapActors[x3_channelTableSelectedRecordGet()->typedValue];
 }
 
 /* Steps the Map row up over 0..2, then stores the chosen actor (gEffectTestMapActors entry) in gEffectTestMapActor. */
 void x3_effectTestMapStepUp(void) {
-    s32 selectedTableEnd;
-    s32 chosenActor;
-
-    selectedTableEnd = x3_channelTableSelectedRecordGet();
-    x3_cyclicValueStepUp(selectedTableEnd + 4, 1, 0, 2);
-    chosenActor = gEffectTestMapActors[effectTestSelectedRecord()->value];
-    x3_gEffectTestMapActor = chosenActor;
+    x3_cyclicValueStepUp(x3_channelTableSelectedValue(), 1, 0, 2);
+    x3_gEffectTestMapActor = gEffectTestMapActors[x3_channelTableSelectedRecordGet()->typedValue];
 }
 
 /* Formats the bank 6 offset string picked by gEffectTestMapSelector into the text buffer of the table set. */
 void x3_effectTestMapText(void) {
-    sprintf(x3_gEffectTestTableSetView->textBuffer, "%s", x3_gEffectTestMapNames[gEffectTestMapSelector[0]]);
+    sprintf(x3_gChannelTableSet.text, "%s", x3_gEffectTestMapNames[gEffectTestMapSelector]);
 }
 
 /* Sets the selected record's value to 1. */
 void x3_effectTestRecordSetOn(void) {
-    effectTestSelectedRecord()->value = 1;
+    x3_channelTableSelectedRecordGet()->typedValue = 1;
 }
 
 /* Writes the default format gEffectTestBlankText into the text buffer of the table set. */
 void x3_effectTestTextBlank(void) {
-    sprintf(x3_gEffectTestTableSetView->textBuffer, x3_gEffectTestBlankText);
+    sprintf(x3_gChannelTableSet.text, x3_gEffectTestBlankText);
 }
 
 /* The blank text of the effect test menu, also the name of the empty channel rows. */
@@ -3610,14 +3535,14 @@ void x3_effectTestChannelsInit(void) {
     s32 i;
 
     for (i = 0; i < 35; i++) {
-        x3_gEffectTestChannelEnable[i].channelSetting = 0;
+        x3_gEffectTestChannelEnable[i].typedValue = 0;
     }
-    x3_gEffectTestChannelEnable[30].channelSetting = 1;
-    x3_gEffectTestChannelEnable[34].channelSetting = 0;
+    x3_gEffectTestChannelEnable[30].typedValue = 1;
+    x3_gEffectTestChannelEnable[34].typedValue = 0;
     /* kept: the empty do/while orders the entry 29 store after entry 34. */
     do {
     } while (0);
-    x3_gEffectTestChannelEnable[29].channelSetting = 1;
+    x3_gEffectTestChannelEnable[29].typedValue = 1;
     x3_effectTestSetupChannels();
     x3_envParamsResetAndCopy();
     x3_effectTestSeedPage00();
@@ -3650,36 +3575,45 @@ void x3_effectTestChannelsInit(void) {
     x3_effectTestSeedPage27();
 }
 
-void x3_xglSetPacketBudgetMargin(f32 value);
-void x3_channelTableBegin(void *table);
-void x3_XenoActorPoolInitDefault(void);
-s32 x3_XenoActorAlloc();
-s32 x3_testLoadFile(s32 *buf, const char *name);
+unsigned char *x3_XenoActorPoolInitDefault(void);
+XenoActor *x3_XenoActorAlloc(void);
 void x3_xglStudioReset(void);
 void x3_setCurrentStudio(s32 studio);
 void x3_xglStudioMainCameraInit(void);
-void x3_xglRenderIoBegin();
-void x3_sefResetEffectSystem();
-void x3_slotSystemInit();
-extern s32 x3_gEffectTestChannelTable[8];
+void x3_xglRenderIoBegin(void);
+void x3_sefResetEffectSystem(void);
+extern ChannelRoot x3_gEffectTestChannelTable[];
 
 /* Start function of the screen effect test: resets the effect system, seeds the channel tables through
  * effectTestChannelsInit, loads the five character and two map actor records with testLoadFile and points
  * gEffectTestCamera at the active camera. */
 s32 x3_effectTestInit(void) {
-    s32 loadCursor[4];
-    s32 loadedFile;
-    f32 actorScale;
-    EffectTestActorRecord *lastActorRecord;
-    EffectTestActorRecord *scaledActorRecord;
-    EffectTestActorRecord *actorRecord;
+    unsigned char *loadCursor;
+    XenoActor *actor;
+    int i;
+    /* Models and textures of the five characters and the two maps: the actor, then the .pxy, .txy and the further
+     * files, which the original read in this order. */
+    static const char *const characterFiles[6][5] = {
+        {0, 0, 0, 0, 0},
+        {x3_gEffectTestFilePathKosmosPxy, x3_gEffectTestFilePathKosmosTxy, 0, 0, 0},
+        {x3_gEffectTestFilePathPcr02aPxy, x3_gEffectTestFilePathPcr02aTxy, 0, 0, 0},
+        {x3_gEffectTestFilePathPxyMobj163, x3_gEffectTestFilePathTxyMobj163, 0, 0, 0},
+        {x3_gEffectTestFilePathPxyNephilim01, x3_gEffectTestFilePathTxyNephilim01, 0, 0, 0},
+        {x3_gEffectTestFilePathZiggyPxy, x3_gEffectTestFilePathZiggyTxy, x3_gEffectTestFilePathZiggyXap,
+         x3_gEffectTestFilePathZiggyXhr, x3_gEffectTestFilePathZiggyEpf},
+    };
+    static const char *const mapFiles[3][2] = {
+        {0, 0},
+        {x3_gEffectTestFilePathPxyE2Mom14, x3_gEffectTestFilePathTxyE2Mom14},
+        {x3_gEffectTestFilePathPxyE2Mom24, x3_gEffectTestFilePathTxyE2Mom24},
+    };
 
     x3_sefResetEffectSystem();
     x3_slotSystemInit();
     x3_xglSetPacketBudgetMargin(30.0f);
     x3_channelTableBegin(x3_gEffectTestChannelTable);
     x3_effectTestChannelsInit();
-    loadCursor[0] = 0x00E00000;
+    loadCursor = x3_testHeapBase();
     x3_XenoActorPoolInitDefault();
     gEffectTestCharacterActors[0] = 0;
     gEffectTestCharacterActors[1] = x3_XenoActorAlloc();
@@ -3692,92 +3626,50 @@ s32 x3_effectTestInit(void) {
     gEffectTestMapActors[2] = x3_XenoActorAlloc();
     x3_gEffectTestCharacterActor = gEffectTestCharacterActors[1];
     x3_gEffectTestMapActor = gEffectTestMapActors[1];
-
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathKosmosPxy);
-    actorRecord = (EffectTestActorRecord *)gEffectTestCharacterActors[1];
-    actorRecord->modelFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathKosmosTxy);
-    actorRecord = (EffectTestActorRecord *)gEffectTestCharacterActors[1];
-    actorRecord->textureFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathPcr02aPxy);
-    actorRecord = (EffectTestActorRecord *)gEffectTestCharacterActors[2];
-    actorRecord->modelFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathPcr02aTxy);
-    actorRecord = (EffectTestActorRecord *)gEffectTestCharacterActors[2];
-    actorRecord->textureFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathPxyMobj163);
-    actorRecord = (EffectTestActorRecord *)gEffectTestCharacterActors[3];
-    actorRecord->modelFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathTxyMobj163);
-    actorRecord = (EffectTestActorRecord *)gEffectTestCharacterActors[3];
-    actorRecord->textureFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathPxyNephilim01);
-    actorRecord = (EffectTestActorRecord *)gEffectTestCharacterActors[4];
-    actorRecord->modelFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathTxyNephilim01);
-    actorRecord = (EffectTestActorRecord *)gEffectTestCharacterActors[4];
-    actorRecord->textureFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathZiggyPxy);
-    actorRecord = (EffectTestActorRecord *)gEffectTestCharacterActors[5];
-    actorRecord->modelFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathZiggyTxy);
-    actorRecord = (EffectTestActorRecord *)gEffectTestCharacterActors[5];
-    actorRecord->textureFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathZiggyXap);
-    actorRecord = (EffectTestActorRecord *)gEffectTestCharacterActors[5];
-    actorRecord->motionFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathZiggyXhr);
-    actorRecord = (EffectTestActorRecord *)gEffectTestCharacterActors[5];
-    actorRecord->skeletonFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathZiggyEpf);
-    lastActorRecord = (EffectTestActorRecord *)gEffectTestCharacterActors[5];
-    scaledActorRecord = (EffectTestActorRecord *)gEffectTestCharacterActors[2];
-    actorScale = 0.3f;
-    lastActorRecord->epfFile = loadedFile;
-    scaledActorRecord->scale[0].f = actorScale;
-    ((EffectTestActorRecord *)gEffectTestCharacterActors[2])->scale[1].f = actorScale;
-    ((EffectTestActorRecord *)gEffectTestCharacterActors[2])->scale[2].f = actorScale;
-    ((EffectTestActorRecord *)gEffectTestCharacterActors[3])->scale[0].f = actorScale;
-    ((EffectTestActorRecord *)gEffectTestCharacterActors[3])->scale[1].f = actorScale;
-    ((EffectTestActorRecord *)gEffectTestCharacterActors[3])->scale[2].f = actorScale;
-
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathPxyE2Mom14);
-    actorRecord = (EffectTestActorRecord *)gEffectTestMapActors[1];
-    actorRecord->modelFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathTxyE2Mom14);
-    actorRecord = (EffectTestActorRecord *)gEffectTestMapActors[1];
-    actorRecord->textureFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathPxyE2Mom24);
-    actorRecord = (EffectTestActorRecord *)gEffectTestMapActors[2];
-    actorRecord->modelFile = loadedFile;
-    loadedFile = x3_testLoadFile(loadCursor, x3_gEffectTestFilePathTxyE2Mom24);
-    actorRecord = (EffectTestActorRecord *)gEffectTestMapActors[2];
-    actorRecord->textureFile = loadedFile;
-
+    for (i = 1; i < 6; i++) {
+        actor = gEffectTestCharacterActors[i];
+        actor->rsrc[XAct_Rsrc_MDL] = x3_testLoadFile(&loadCursor, characterFiles[i][0]);
+        actor->rsrc[XAct_Rsrc_TEX] = x3_testLoadFile(&loadCursor, characterFiles[i][1]);
+        if (i == 5) {
+            actor->rsrc[XAct_Rsrc_XAP] = x3_testLoadFile(&loadCursor, characterFiles[i][2]);
+            actor->rsrc[XAct_Rsrc_XHR] = x3_testLoadFile(&loadCursor, characterFiles[i][3]);
+            actor->rsrc[XAct_Rsrc_EntryTableC] = x3_testLoadFile(&loadCursor, characterFiles[i][4]);
+        }
+    }
+    gEffectTestCharacterActors[2]->scale.x = 0.3f;
+    gEffectTestCharacterActors[2]->scale.y = 0.3f;
+    gEffectTestCharacterActors[2]->scale.z = 0.3f;
+    gEffectTestCharacterActors[3]->scale.x = 0.3f;
+    gEffectTestCharacterActors[3]->scale.y = 0.3f;
+    gEffectTestCharacterActors[3]->scale.z = 0.3f;
+    for (i = 1; i < 3; i++) {
+        actor = gEffectTestMapActors[i];
+        actor->rsrc[XAct_Rsrc_MDL] = x3_testLoadFile(&loadCursor, mapFiles[i][0]);
+        actor->rsrc[XAct_Rsrc_TEX] = x3_testLoadFile(&loadCursor, mapFiles[i][1]);
+    }
     x3_xglStudioReset();
     x3_setCurrentStudio(0);
     x3_xglStudioMainCameraInit();
     x3_gEffectTestCamera = x3_xglStudioSelectGetActiveCamera(0);
     x3_xglRenderIoBegin();
-    ((s32 *)x3_gEffectTestCamera)[1] = 2;
+    x3_gEffectTestCamera->cameraState = 2;
     return 1;
 }
 
 void x3_pxyEnableFlag8(void);
 void x3_xglRenderClearFrame(void);
 void x3_channelTableMenuUpdate(void);
-void x3_XenoActorDrawMotion(s32 value);
-s32 x3_shatterTransitionStart();
+void x3_XenoActorDrawMotion(XenoActor *actor);
+void x3_shatterTransitionStart(void);
 void x3_effectTestCameraMove(void);
-extern s32 gEffectTestResetFlags[8];
 void x3_effectTestRequestFilters(void);
 
 /* Per-frame update of the screen effect test entry (handler 2 of gEffectTestMenuRows): runs the
  * filter requests, the channel table menu, the pad camera move (effectTestCameraMove) and draws the character and map
  * actors. Returns 0 after resetting the scene callback when gEffectTestResetFlags[0] is set, otherwise 1. */
 s32 x3_effectTestUpdate(void) {
-    ((void (*)(s32 unused))x3_effectTestRequestFilters)(0);
-    if (x3_gEffectTestSetupChannels[0].channelSetting != 0) {
+    x3_effectTestRequestFilters();
+    if (x3_gEffectTestSetupChannels[0].typedValue != 0) {
         x3_pxyEnableFlag8();
     }
     x3_xglRenderClearFrame();
@@ -3789,7 +3681,7 @@ s32 x3_effectTestUpdate(void) {
     if (x3_gEffectTestMapActor != 0) {
         x3_XenoActorDrawMotion(x3_gEffectTestMapActor);
     }
-    if (gEffectTestResetFlags[0] != 0) {
+    if (gEffectTestResetFlag != 0) {
         x3_shatterTransitionStart();
         return 0;
     }
@@ -3825,8 +3717,8 @@ void x3_effectTestCameraMove(void) {
     f32 walkSpeed;
     Vector4 *position;
 
-    turnBankValue = x3_gEffectTestFloatBankBValues[x3_gEffectTestSetupChannels[2].channelSetting];
-    moveBankValue = x3_gEffectTestFloatBankAValues[x3_gEffectTestSetupChannels[1].channelSetting];
+    turnBankValue = x3_gEffectTestFloatBankBValues[x3_gEffectTestSetupChannels[2].typedValue];
+    moveBankValue = x3_gEffectTestFloatBankAValues[x3_gEffectTestSetupChannels[1].typedValue];
     turnRate = turnBankValue / 127.0f;
     moveRate = moveBankValue / 127.0f;
     heightRate = moveBankValue * 0.00390625f;
@@ -3882,8 +3774,6 @@ void x3_effectTestCameraMove(void) {
     }
 }
 
-s32 x3_slotSetupMode0(s32 slotIndex, s32 setupValue, s32 *values);
-void x3_slotReleaseChecked(s32 slotIndex, s32 forceRelease);
 extern ChannelParams x3_gEffectTestChannelParamsA[];
 extern s32 x3_gEffectTestChannelExtraA[];
 extern ChannelParams x3_gEffectTestChannelParamsB[];
@@ -3894,7 +3784,7 @@ extern s32 x3_gEffectTestChannelExtraB[];
  * with slotSetupMode0; START on pad 0 calls the channel's no-op stub; a disabled channel releases its slot. */
 /* A channel whose setting is a long value: read through its long view, which does not
  * alias the s32 argument block. */
-#define CHANNEL_LONG_SETTING(table, index) (*(x3_s64 *)&(table)[index].channelSetting)
+#define CHANNEL_LONG_SETTING(table, index) (*(x3_s64 *)&(table)[index].typedValue)
 
 /* For each filter channel block: when its gEffectTestChannelEnable flag is set, sends the setup arguments to
  * slotSetupMode0; otherwise releases the slot with slotReleaseChecked. */
@@ -3902,550 +3792,550 @@ void x3_effectTestRequestFilters(void) {
     s32 setupArgs[15];
 
     memset(setupArgs, 0, sizeof(setupArgs));
-    if (x3_gEffectTestChannelEnable[0].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams00[0].channelSetting;
-        setupArgs[1] = x3_gEffectTestChannelParams00[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParams00[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelParams00[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams00[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams00[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams00[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams00[7].channelSetting;
+    if (x3_gEffectTestChannelEnable[0].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams00[0].typedValue;
+        setupArgs[1] = x3_gEffectTestChannelParams00[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParams00[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelParams00[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams00[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams00[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams00[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams00[7].typedValue;
         x3_slotSetupMode0(204, 4, setupArgs);
     } else {
         x3_slotReleaseChecked(4, 0);
     }
-    if (x3_gEffectTestChannelEnable[1].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams01[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelParams01[1].channelSetting + 256;
-        setupArgs[2] = x3_gEffectTestChannelParams01[2].channelSetting + 224;
-        setupArgs[3] = x3_gEffectTestChannelParams01[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams01[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams01[5].channelSetting;
-        setupArgs[6] = CHANNEL_LONG_SETTING(x3_gEffectTestChannelParams01, 6);
+    if (x3_gEffectTestChannelEnable[1].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams01[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelParams01[1].typedValue + 256;
+        setupArgs[2] = x3_gEffectTestChannelParams01[2].typedValue + 224;
+        setupArgs[3] = x3_gEffectTestChannelParams01[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams01[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams01[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams01[6].typedValue;
         x3_slotSetupMode0(212, 12, setupArgs);
     } else {
         x3_slotReleaseChecked(12, 0);
     }
-    if (x3_gEffectTestChannelEnable[2].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams02[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelParams02[1].channelSetting + 256;
-        setupArgs[2] = x3_gEffectTestChannelParams02[2].channelSetting + 224;
-        setupArgs[3] = x3_gEffectTestChannelParams02[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams02[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams02[5].channelSetting;
-        setupArgs[6] = CHANNEL_LONG_SETTING(x3_gEffectTestChannelParams02, 6);
-        setupArgs[7] = CHANNEL_LONG_SETTING(x3_gEffectTestChannelParams02, 7);
-        setupArgs[8] = CHANNEL_LONG_SETTING(x3_gEffectTestChannelParams02, 8);
-        setupArgs[9] = CHANNEL_LONG_SETTING(x3_gEffectTestChannelParams02, 9);
-        setupArgs[10] = CHANNEL_LONG_SETTING(x3_gEffectTestChannelParams02, 10);
-        setupArgs[11] = CHANNEL_LONG_SETTING(x3_gEffectTestChannelParams02, 11);
+    if (x3_gEffectTestChannelEnable[2].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams02[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelParams02[1].typedValue + 256;
+        setupArgs[2] = x3_gEffectTestChannelParams02[2].typedValue + 224;
+        setupArgs[3] = x3_gEffectTestChannelParams02[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams02[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams02[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams02[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams02[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams02[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParams02[9].typedValue;
+        setupArgs[10] = x3_gEffectTestChannelParams02[10].typedValue;
+        setupArgs[11] = x3_gEffectTestChannelParams02[11].typedValue;
         x3_slotSetupMode0(238, 38, setupArgs);
     } else {
         x3_slotReleaseChecked(38, 0);
     }
-    if (x3_gEffectTestChannelEnable[3].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams03[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelParams03[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParams03[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelParams03[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams03[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams03[5].channelSetting;
-        setupArgs[6] = CHANNEL_LONG_SETTING(x3_gEffectTestChannelParams03, 6);
+    if (x3_gEffectTestChannelEnable[3].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams03[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelParams03[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParams03[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelParams03[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams03[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams03[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams03[6].typedValue;
         x3_slotSetupMode0(219, 19, setupArgs);
     } else {
         x3_slotReleaseChecked(19, 0);
     }
-    if (x3_gEffectTestChannelEnable[4].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams04[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelParams04[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParams04[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelParams04[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams04[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams04[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams04[6].channelSetting;
-        setupArgs[7] = CHANNEL_LONG_SETTING(x3_gEffectTestChannelParams04, 7);
+    if (x3_gEffectTestChannelEnable[4].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams04[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelParams04[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParams04[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelParams04[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams04[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams04[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams04[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams04[7].typedValue;
         x3_slotSetupMode0(220, 20, setupArgs);
     } else {
         x3_slotReleaseChecked(20, 0);
     }
-    if (x3_gEffectTestChannelEnable[5].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams05[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelParams05[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParams05[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelParams05[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams05[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams05[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams05[6].channelSetting;
-        setupArgs[7] = CHANNEL_LONG_SETTING(x3_gEffectTestChannelParams05, 7);
-        setupArgs[8] = CHANNEL_LONG_SETTING(x3_gEffectTestChannelParams05, 8);
+    if (x3_gEffectTestChannelEnable[5].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams05[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelParams05[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParams05[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelParams05[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams05[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams05[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams05[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams05[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams05[8].typedValue;
         x3_slotSetupMode0(211, 11, setupArgs);
     } else {
         x3_slotReleaseChecked(11, 0);
     }
-    if (x3_gEffectTestChannelEnable[6].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams06[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelParams06[1].channelSetting + 256;
-        setupArgs[2] = x3_gEffectTestChannelParams06[2].channelSetting + 224;
-        setupArgs[3] = x3_gEffectTestChannelParams06[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams06[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams06[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams06[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams06[7].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParams06[8].channelSetting;
-        setupArgs[9] = x3_gEffectTestChannelParams06[9].channelSetting;
-        setupArgs[10] = CHANNEL_LONG_SETTING(x3_gEffectTestChannelParams06, 10);
+    if (x3_gEffectTestChannelEnable[6].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams06[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelParams06[1].typedValue + 256;
+        setupArgs[2] = x3_gEffectTestChannelParams06[2].typedValue + 224;
+        setupArgs[3] = x3_gEffectTestChannelParams06[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams06[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams06[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams06[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams06[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams06[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParams06[9].typedValue;
+        setupArgs[10] = x3_gEffectTestChannelParams06[10].typedValue;
         x3_slotSetupMode0(217, 17, setupArgs);
     } else {
         x3_slotReleaseChecked(17, 0);
     }
-    if (x3_gEffectTestChannelEnable[7].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams07[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelParams07[1].channelSetting + 256;
-        setupArgs[2] = x3_gEffectTestChannelParams07[2].channelSetting + 224;
-        setupArgs[3] = x3_gEffectTestChannelParams07[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams07[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams07[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams07[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams07[7].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParams07[8].channelSetting;
-        setupArgs[9] = x3_gEffectTestChannelParams07[9].channelSetting;
-        setupArgs[10] = CHANNEL_LONG_SETTING(x3_gEffectTestChannelParams07, 10);
+    if (x3_gEffectTestChannelEnable[7].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams07[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelParams07[1].typedValue + 256;
+        setupArgs[2] = x3_gEffectTestChannelParams07[2].typedValue + 224;
+        setupArgs[3] = x3_gEffectTestChannelParams07[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams07[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams07[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams07[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams07[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams07[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParams07[9].typedValue;
+        setupArgs[10] = x3_gEffectTestChannelParams07[10].typedValue;
         x3_slotSetupMode0(218, 18, setupArgs);
     } else {
         x3_slotReleaseChecked(18, 0);
     }
-    if (x3_gEffectTestChannelEnable[8].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelsResetA[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelsResetA[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelsResetA[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelsResetA[3].channelSetting;
+    if (x3_gEffectTestChannelEnable[8].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelsResetA[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelsResetA[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelsResetA[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelsResetA[3].typedValue;
         x3_slotSetupMode0(221, 21, setupArgs);
     } else {
         x3_slotReleaseChecked(21, 0);
     }
-    if (x3_gEffectTestChannelEnable[9].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelsResetB[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelsResetB[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelsResetB[2].channelSetting;
+    if (x3_gEffectTestChannelEnable[9].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelsResetB[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelsResetB[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelsResetB[2].typedValue;
         x3_slotSetupMode0(237, 37, setupArgs);
     } else {
         x3_slotReleaseChecked(37, 0);
     }
-    if (x3_gEffectTestChannelEnable[10].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams10[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelParams10[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParams10[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelParams10[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams10[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams10[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams10[7].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams10[8].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParams10[9].channelSetting;
+    if (x3_gEffectTestChannelEnable[10].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams10[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelParams10[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParams10[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelParams10[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams10[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams10[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams10[7].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams10[8].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams10[9].typedValue;
         x3_slotSetupMode0(224, 24, setupArgs);
     } else {
         x3_slotReleaseChecked(24, 0);
     }
-    if (x3_gEffectTestChannelEnable[11].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams11[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelParams11[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParams11[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelParams11[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams11[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams11[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams11[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams11[7].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParams11[8].channelSetting;
-        setupArgs[9] = x3_gEffectTestChannelParams11[9].channelSetting;
-        setupArgs[10] = x3_gEffectTestChannelParams11[10].channelSetting;
-        setupArgs[11] = x3_gEffectTestChannelParams11[11].channelSetting;
+    if (x3_gEffectTestChannelEnable[11].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams11[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelParams11[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParams11[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelParams11[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams11[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams11[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams11[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams11[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams11[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParams11[9].typedValue;
+        setupArgs[10] = x3_gEffectTestChannelParams11[10].typedValue;
+        setupArgs[11] = x3_gEffectTestChannelParams11[11].typedValue;
         x3_slotSetupMode0(222, 22, setupArgs);
     } else {
         x3_slotReleaseChecked(22, 0);
     }
-    if (x3_gEffectTestChannelEnable[12].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelsResetC[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelsResetC[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelsResetC[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelsResetC[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelsResetC[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelsResetC[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelsResetC[6].channelSetting;
+    if (x3_gEffectTestChannelEnable[12].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelsResetC[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelsResetC[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelsResetC[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelsResetC[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelsResetC[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelsResetC[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelsResetC[6].typedValue;
         x3_slotSetupMode0(223, 23, setupArgs);
     } else {
         x3_slotReleaseChecked(23, 0);
     }
-    if (x3_gEffectTestChannelEnable[13].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams13[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelParams13[1].channelSetting + 256;
-        setupArgs[2] = x3_gEffectTestChannelParams13[2].channelSetting + 224;
-        setupArgs[3] = x3_gEffectTestChannelParams13[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams13[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams13[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams13[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams13[7].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParams13[8].channelSetting;
-        setupArgs[9] = x3_gEffectTestChannelParams13[9].channelSetting;
-        setupArgs[10] = x3_gEffectTestChannelParams13[10].channelSetting;
-        setupArgs[11] = x3_gEffectTestChannelParams13[11].channelSetting;
-        setupArgs[12] = x3_gEffectTestChannelParams13[12].channelSetting;
-        setupArgs[13] = x3_gEffectTestChannelParams13[13].channelSetting;
+    if (x3_gEffectTestChannelEnable[13].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams13[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelParams13[1].typedValue + 256;
+        setupArgs[2] = x3_gEffectTestChannelParams13[2].typedValue + 224;
+        setupArgs[3] = x3_gEffectTestChannelParams13[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams13[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams13[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams13[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams13[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams13[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParams13[9].typedValue;
+        setupArgs[10] = x3_gEffectTestChannelParams13[10].typedValue;
+        setupArgs[11] = x3_gEffectTestChannelParams13[11].typedValue;
+        setupArgs[12] = x3_gEffectTestChannelParams13[12].typedValue;
+        setupArgs[13] = x3_gEffectTestChannelParams13[13].typedValue;
         x3_slotSetupMode0(213, 13, setupArgs);
     } else {
         x3_slotReleaseChecked(13, 0);
     }
-    if (x3_gEffectTestChannelEnable[14].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams14[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelParams14[1].channelSetting + 256;
-        setupArgs[2] = x3_gEffectTestChannelParams14[2].channelSetting + 224;
-        setupArgs[3] = x3_gEffectTestChannelParams14[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams14[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams14[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams14[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams14[7].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParams14[8].channelSetting;
-        setupArgs[9] = x3_gEffectTestChannelParams14[9].channelSetting;
+    if (x3_gEffectTestChannelEnable[14].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams14[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelParams14[1].typedValue + 256;
+        setupArgs[2] = x3_gEffectTestChannelParams14[2].typedValue + 224;
+        setupArgs[3] = x3_gEffectTestChannelParams14[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams14[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams14[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams14[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams14[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams14[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParams14[9].typedValue;
         x3_slotSetupMode0(226, 26, setupArgs);
     } else {
         x3_slotReleaseChecked(26, 0);
     }
-    if (x3_gEffectTestChannelEnable[15].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams15[0].channelSetting;
-        setupArgs[1] = x3_gEffectTestChannelParams15[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParams15[2].channelSetting << 8;
-        setupArgs[3] = x3_gEffectTestChannelParams15[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams15[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams15[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams15[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams15[7].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParams15[8].channelSetting;
-        setupArgs[9] = x3_gEffectTestChannelParams15[9].channelSetting;
-        setupArgs[10] = x3_gEffectTestChannelParams15[10].channelSetting |
-                        (x3_gEffectTestChannelParams15[11].channelSetting << 8) |
-                        (x3_gEffectTestChannelParams15[12].channelSetting << 16) |
-                        (x3_gEffectTestChannelParams15[13].channelSetting << 24);
+    if (x3_gEffectTestChannelEnable[15].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams15[0].typedValue;
+        setupArgs[1] = x3_gEffectTestChannelParams15[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParams15[2].typedValue << 8;
+        setupArgs[3] = x3_gEffectTestChannelParams15[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams15[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams15[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams15[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams15[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams15[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParams15[9].typedValue;
+        setupArgs[10] = x3_gEffectTestChannelParams15[10].typedValue |
+                        (x3_gEffectTestChannelParams15[11].typedValue << 8) |
+                        (x3_gEffectTestChannelParams15[12].typedValue << 16) |
+                        (x3_gEffectTestChannelParams15[13].typedValue << 24);
         setupArgs[11] = 8;
-        setupArgs[14] = x3_gEffectTestChannelParams15[14].channelSetting;
+        setupArgs[14] = x3_gEffectTestChannelParams15[14].typedValue;
         x3_slotSetupMode0(225, 25, setupArgs);
     } else {
         x3_slotReleaseChecked(25, 0);
     }
-    if (x3_gEffectTestChannelEnable[16].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams16[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelParams16[1].channelSetting + 256;
-        setupArgs[2] = x3_gEffectTestChannelParams16[2].channelSetting + 224;
-        setupArgs[3] = x3_gEffectTestChannelParams16[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams16[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestMosaicMasks[x3_gEffectTestChannelParams16[5].channelSetting];
-        setupArgs[6] = x3_gEffectTestChannelParams16[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams16[7].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParams16[8].channelSetting;
-        setupArgs[9] = x3_gEffectTestChannelParams16[9].channelSetting;
-        setupArgs[10] = x3_gEffectTestChannelParams16[10].channelSetting;
+    if (x3_gEffectTestChannelEnable[16].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams16[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelParams16[1].typedValue + 256;
+        setupArgs[2] = x3_gEffectTestChannelParams16[2].typedValue + 224;
+        setupArgs[3] = x3_gEffectTestChannelParams16[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams16[4].typedValue;
+        setupArgs[5] = x3_gEffectTestMosaicMasks[x3_gEffectTestChannelParams16[5].typedValue];
+        setupArgs[6] = x3_gEffectTestChannelParams16[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams16[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams16[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParams16[9].typedValue;
+        setupArgs[10] = x3_gEffectTestChannelParams16[10].typedValue;
         x3_slotSetupMode0(205, 5, setupArgs);
     } else {
         x3_slotReleaseChecked(5, 0);
     }
-    if (x3_gEffectTestChannelEnable[17].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams17[0].channelSetting << 8;
-        setupArgs[1] = x3_gEffectTestChannelParams17[1].channelSetting + 256;
-        setupArgs[2] = x3_gEffectTestChannelParams17[2].channelSetting + 224;
-        setupArgs[3] = x3_gEffectTestChannelParams17[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams17[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams17[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams17[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams17[7].channelSetting;
+    if (x3_gEffectTestChannelEnable[17].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams17[0].typedValue << 8;
+        setupArgs[1] = x3_gEffectTestChannelParams17[1].typedValue + 256;
+        setupArgs[2] = x3_gEffectTestChannelParams17[2].typedValue + 224;
+        setupArgs[3] = x3_gEffectTestChannelParams17[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams17[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams17[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams17[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams17[7].typedValue;
         x3_slotSetupMode0(206, 6, setupArgs);
     } else {
         x3_slotReleaseChecked(6, 0);
     }
-    if (x3_gEffectTestChannelEnable[18].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelsResetD[0].channelSetting;
-        setupArgs[1] = x3_gEffectTestChannelsResetD[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelsResetD[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelsResetD[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelsResetD[4].channelSetting;
+    if (x3_gEffectTestChannelEnable[18].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelsResetD[0].typedValue;
+        setupArgs[1] = x3_gEffectTestChannelsResetD[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelsResetD[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelsResetD[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelsResetD[4].typedValue;
         x3_slotSetupMode0(209, 9, setupArgs);
     } else {
         x3_slotReleaseChecked(9, 0);
     }
-    if (x3_gEffectTestChannelEnable[19].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams19[0].channelSetting;
-        setupArgs[1] = x3_gEffectTestChannelParams19[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParams19[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelParams19[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams19[4].channelSetting;
+    if (x3_gEffectTestChannelEnable[19].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams19[0].typedValue;
+        setupArgs[1] = x3_gEffectTestChannelParams19[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParams19[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelParams19[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams19[4].typedValue;
         setupArgs[5] = 0;
-        setupArgs[6] = x3_gEffectTestChannelParams19[5].channelSetting;
+        setupArgs[6] = x3_gEffectTestChannelParams19[5].typedValue;
         x3_slotSetupMode0(229, 29, setupArgs);
     } else {
         x3_slotReleaseChecked(29, 0);
     }
-    if (x3_gEffectTestChannelEnable[20].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelsResetE[0].channelSetting;
-        setupArgs[1] = x3_gEffectTestChannelsResetE[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelsResetE[2].channelSetting;
+    if (x3_gEffectTestChannelEnable[20].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelsResetE[0].typedValue;
+        setupArgs[1] = x3_gEffectTestChannelsResetE[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelsResetE[2].typedValue;
         x3_slotSetupMode0(230, 30, setupArgs);
     } else {
         x3_slotReleaseChecked(30, 0);
     }
-    if (x3_gEffectTestChannelEnable[21].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParamsA[0].channelSetting;
-        setupArgs[1] = x3_gEffectTestChannelParamsA[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParamsA[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelParamsA[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParamsA[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParamsA[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParamsA[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParamsA[7].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParamsA[8].channelSetting;
-        setupArgs[9] = x3_gEffectTestChannelParamsA[9].channelSetting;
-        setupArgs[10] = x3_gEffectTestChannelParamsA[10].channelSetting;
-        setupArgs[11] = x3_gEffectTestChannelParamsA[11].channelSetting;
-        setupArgs[12] = x3_gEffectTestChannelParamsA[12].channelSetting;
-        setupArgs[13] = x3_gEffectTestChannelParamsA[13].channelSetting;
-        setupArgs[14] = x3_gEffectTestChannelParamsA[14].channelSetting;
-        x3_gEffectTestChannelExtraA[0] = x3_gEffectTestChannelParamsA[15].channelSetting;
-        x3_gEffectTestChannelExtraA[1] = x3_gEffectTestChannelParamsA[16].channelSetting;
-        x3_gEffectTestChannelExtraA[2] = x3_gEffectTestChannelParamsA[17].channelSetting;
-        x3_gEffectTestChannelExtraA[3] = x3_gEffectTestChannelParamsA[18].channelSetting;
-        x3_gEffectTestChannelExtraA[4] = x3_gEffectTestChannelParamsA[19].channelSetting;
-        x3_gEffectTestChannelExtraA[5] = x3_gEffectTestChannelParamsA[20].channelSetting;
-        x3_gEffectTestChannelExtraA[6] = x3_gEffectTestChannelParamsA[21].channelSetting;
-        x3_gEffectTestChannelExtraA[7] = x3_gEffectTestChannelParamsA[22].channelSetting;
-        x3_gEffectTestChannelExtraA[8] = x3_gEffectTestChannelParamsA[23].channelSetting;
-        x3_gEffectTestChannelExtraA[9] = x3_gEffectTestChannelParamsA[24].channelSetting;
-        x3_gEffectTestChannelExtraA[10] = x3_gEffectTestChannelParamsA[25].channelSetting;
-        x3_gEffectTestChannelExtraA[11] = x3_gEffectTestChannelParamsA[26].channelSetting;
-        x3_gEffectTestChannelExtraA[12] = x3_gEffectTestChannelParamsA[27].channelSetting;
-        x3_gEffectTestChannelExtraA[13] = x3_gEffectTestChannelParamsA[28].channelSetting;
-        x3_gEffectTestChannelExtraA[14] = x3_gEffectTestChannelParamsA[29].channelSetting;
-        x3_slotSetupMode0(242, x3_gEffectTestChannelParamsA[30].channelSetting, setupArgs);
+    if (x3_gEffectTestChannelEnable[21].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParamsA[0].typedValue;
+        setupArgs[1] = x3_gEffectTestChannelParamsA[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParamsA[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelParamsA[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParamsA[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParamsA[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParamsA[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParamsA[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParamsA[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParamsA[9].typedValue;
+        setupArgs[10] = x3_gEffectTestChannelParamsA[10].typedValue;
+        setupArgs[11] = x3_gEffectTestChannelParamsA[11].typedValue;
+        setupArgs[12] = x3_gEffectTestChannelParamsA[12].typedValue;
+        setupArgs[13] = x3_gEffectTestChannelParamsA[13].typedValue;
+        setupArgs[14] = x3_gEffectTestChannelParamsA[14].typedValue;
+        x3_gEffectTestChannelExtraA[0] = x3_gEffectTestChannelParamsA[15].typedValue;
+        x3_gEffectTestChannelExtraA[1] = x3_gEffectTestChannelParamsA[16].typedValue;
+        x3_gEffectTestChannelExtraA[2] = x3_gEffectTestChannelParamsA[17].typedValue;
+        x3_gEffectTestChannelExtraA[3] = x3_gEffectTestChannelParamsA[18].typedValue;
+        x3_gEffectTestChannelExtraA[4] = x3_gEffectTestChannelParamsA[19].typedValue;
+        x3_gEffectTestChannelExtraA[5] = x3_gEffectTestChannelParamsA[20].typedValue;
+        x3_gEffectTestChannelExtraA[6] = x3_gEffectTestChannelParamsA[21].typedValue;
+        x3_gEffectTestChannelExtraA[7] = x3_gEffectTestChannelParamsA[22].typedValue;
+        x3_gEffectTestChannelExtraA[8] = x3_gEffectTestChannelParamsA[23].typedValue;
+        x3_gEffectTestChannelExtraA[9] = x3_gEffectTestChannelParamsA[24].typedValue;
+        x3_gEffectTestChannelExtraA[10] = x3_gEffectTestChannelParamsA[25].typedValue;
+        x3_gEffectTestChannelExtraA[11] = x3_gEffectTestChannelParamsA[26].typedValue;
+        x3_gEffectTestChannelExtraA[12] = x3_gEffectTestChannelParamsA[27].typedValue;
+        x3_gEffectTestChannelExtraA[13] = x3_gEffectTestChannelParamsA[28].typedValue;
+        x3_gEffectTestChannelExtraA[14] = x3_gEffectTestChannelParamsA[29].typedValue;
+        x3_slotSetupMode0(242, x3_gEffectTestChannelParamsA[30].typedValue, setupArgs);
     } else {
         x3_slotReleaseChecked(42, 0);
     }
-    if (x3_gEffectTestChannelEnable[22].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParamsB[0].channelSetting;
-        setupArgs[1] = x3_gEffectTestChannelParamsB[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParamsB[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelParamsB[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParamsB[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParamsB[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParamsB[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParamsB[7].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParamsB[8].channelSetting;
-        setupArgs[9] = x3_gEffectTestChannelParamsB[9].channelSetting;
-        setupArgs[10] = x3_gEffectTestChannelParamsB[10].channelSetting;
-        setupArgs[11] = x3_gEffectTestChannelParamsB[11].channelSetting;
-        setupArgs[12] = x3_gEffectTestChannelParamsB[12].channelSetting;
-        setupArgs[13] = x3_gEffectTestChannelParamsB[13].channelSetting;
-        setupArgs[14] = x3_gEffectTestChannelParamsB[14].channelSetting;
-        x3_gEffectTestChannelExtraB[0] = x3_gEffectTestChannelParamsB[15].channelSetting;
-        x3_gEffectTestChannelExtraB[1] = x3_gEffectTestChannelParamsB[16].channelSetting;
-        x3_gEffectTestChannelExtraB[2] = x3_gEffectTestChannelParamsB[17].channelSetting;
-        x3_gEffectTestChannelExtraB[3] = x3_gEffectTestChannelParamsB[18].channelSetting;
-        x3_gEffectTestChannelExtraB[4] = x3_gEffectTestChannelParamsB[19].channelSetting;
-        x3_gEffectTestChannelExtraB[5] = x3_gEffectTestChannelParamsB[20].channelSetting;
-        x3_gEffectTestChannelExtraB[6] = x3_gEffectTestChannelParamsB[21].channelSetting;
-        x3_gEffectTestChannelExtraB[7] = x3_gEffectTestChannelParamsB[22].channelSetting;
-        x3_gEffectTestChannelExtraB[8] = x3_gEffectTestChannelParamsB[23].channelSetting;
-        x3_gEffectTestChannelExtraB[9] = x3_gEffectTestChannelParamsB[24].channelSetting;
-        x3_gEffectTestChannelExtraB[10] = x3_gEffectTestChannelParamsB[25].channelSetting;
-        x3_gEffectTestChannelExtraB[11] = x3_gEffectTestChannelParamsB[26].channelSetting;
-        x3_gEffectTestChannelExtraB[12] = x3_gEffectTestChannelParamsB[27].channelSetting;
-        x3_gEffectTestChannelExtraB[13] = x3_gEffectTestChannelParamsB[28].channelSetting;
-        x3_gEffectTestChannelExtraB[14] = x3_gEffectTestChannelParamsB[29].channelSetting;
-        x3_slotSetupMode0(243, x3_gEffectTestChannelParamsB[30].channelSetting, setupArgs);
+    if (x3_gEffectTestChannelEnable[22].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParamsB[0].typedValue;
+        setupArgs[1] = x3_gEffectTestChannelParamsB[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParamsB[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelParamsB[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParamsB[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParamsB[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParamsB[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParamsB[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParamsB[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParamsB[9].typedValue;
+        setupArgs[10] = x3_gEffectTestChannelParamsB[10].typedValue;
+        setupArgs[11] = x3_gEffectTestChannelParamsB[11].typedValue;
+        setupArgs[12] = x3_gEffectTestChannelParamsB[12].typedValue;
+        setupArgs[13] = x3_gEffectTestChannelParamsB[13].typedValue;
+        setupArgs[14] = x3_gEffectTestChannelParamsB[14].typedValue;
+        x3_gEffectTestChannelExtraB[0] = x3_gEffectTestChannelParamsB[15].typedValue;
+        x3_gEffectTestChannelExtraB[1] = x3_gEffectTestChannelParamsB[16].typedValue;
+        x3_gEffectTestChannelExtraB[2] = x3_gEffectTestChannelParamsB[17].typedValue;
+        x3_gEffectTestChannelExtraB[3] = x3_gEffectTestChannelParamsB[18].typedValue;
+        x3_gEffectTestChannelExtraB[4] = x3_gEffectTestChannelParamsB[19].typedValue;
+        x3_gEffectTestChannelExtraB[5] = x3_gEffectTestChannelParamsB[20].typedValue;
+        x3_gEffectTestChannelExtraB[6] = x3_gEffectTestChannelParamsB[21].typedValue;
+        x3_gEffectTestChannelExtraB[7] = x3_gEffectTestChannelParamsB[22].typedValue;
+        x3_gEffectTestChannelExtraB[8] = x3_gEffectTestChannelParamsB[23].typedValue;
+        x3_gEffectTestChannelExtraB[9] = x3_gEffectTestChannelParamsB[24].typedValue;
+        x3_gEffectTestChannelExtraB[10] = x3_gEffectTestChannelParamsB[25].typedValue;
+        x3_gEffectTestChannelExtraB[11] = x3_gEffectTestChannelParamsB[26].typedValue;
+        x3_gEffectTestChannelExtraB[12] = x3_gEffectTestChannelParamsB[27].typedValue;
+        x3_gEffectTestChannelExtraB[13] = x3_gEffectTestChannelParamsB[28].typedValue;
+        x3_gEffectTestChannelExtraB[14] = x3_gEffectTestChannelParamsB[29].typedValue;
+        x3_slotSetupMode0(243, x3_gEffectTestChannelParamsB[30].typedValue, setupArgs);
         if (x3_PadData[0].pressed & PAD_START) {
             x3_effectTestNoOp24();
         }
     } else {
         x3_slotReleaseChecked(43, 0);
     }
-    if (x3_gEffectTestChannelEnable[23].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams23[0].channelSetting;
-        setupArgs[1] = x3_gEffectTestChannelParams23[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParams23[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelParams23[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams23[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams23[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams23[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams23[7].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParams23[8].channelSetting;
-        setupArgs[9] = x3_gEffectTestChannelParams23[9].channelSetting;
-        setupArgs[10] = x3_gEffectTestChannelParams23[10].channelSetting;
-        setupArgs[11] = x3_gEffectTestChannelParams23[11].channelSetting;
-        setupArgs[12] = x3_gEffectTestChannelParams23[12].channelSetting;
-        setupArgs[13] = x3_gEffectTestChannelParams23[13].channelSetting;
-        setupArgs[14] = x3_gEffectTestChannelParams23[14].channelSetting;
-        x3_gEffectTestChannelExtra23[0] = x3_gEffectTestChannelParams23[15].channelSetting;
-        x3_gEffectTestChannelExtra23[1] = x3_gEffectTestChannelParams23[16].channelSetting;
-        x3_gEffectTestChannelExtra23[2] = x3_gEffectTestChannelParams23[17].channelSetting;
-        x3_gEffectTestChannelExtra23[3] = x3_gEffectTestChannelParams23[18].channelSetting;
-        x3_gEffectTestChannelExtra23[4] = x3_gEffectTestChannelParams23[19].channelSetting;
-        x3_gEffectTestChannelExtra23[5] = x3_gEffectTestChannelParams23[20].channelSetting;
-        x3_gEffectTestChannelExtra23[6] = x3_gEffectTestChannelParams23[21].channelSetting;
-        x3_gEffectTestChannelExtra23[7] = x3_gEffectTestChannelParams23[22].channelSetting;
-        x3_gEffectTestChannelExtra23[8] = x3_gEffectTestChannelParams23[23].channelSetting;
-        x3_gEffectTestChannelExtra23[9] = x3_gEffectTestChannelParams23[24].channelSetting;
-        x3_gEffectTestChannelExtra23[10] = x3_gEffectTestChannelParams23[25].channelSetting;
-        x3_gEffectTestChannelExtra23[11] = x3_gEffectTestChannelParams23[26].channelSetting;
-        x3_gEffectTestChannelExtra23[12] = x3_gEffectTestChannelParams23[27].channelSetting;
-        x3_gEffectTestChannelExtra23[13] = x3_gEffectTestChannelParams23[28].channelSetting;
-        x3_gEffectTestChannelExtra23[14] = x3_gEffectTestChannelParams23[29].channelSetting;
-        x3_slotSetupMode0(244, x3_gEffectTestChannelParams23[30].channelSetting, setupArgs);
+    if (x3_gEffectTestChannelEnable[23].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams23[0].typedValue;
+        setupArgs[1] = x3_gEffectTestChannelParams23[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParams23[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelParams23[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams23[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams23[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams23[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams23[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams23[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParams23[9].typedValue;
+        setupArgs[10] = x3_gEffectTestChannelParams23[10].typedValue;
+        setupArgs[11] = x3_gEffectTestChannelParams23[11].typedValue;
+        setupArgs[12] = x3_gEffectTestChannelParams23[12].typedValue;
+        setupArgs[13] = x3_gEffectTestChannelParams23[13].typedValue;
+        setupArgs[14] = x3_gEffectTestChannelParams23[14].typedValue;
+        x3_gEffectTestChannelExtra23[0] = x3_gEffectTestChannelParams23[15].typedValue;
+        x3_gEffectTestChannelExtra23[1] = x3_gEffectTestChannelParams23[16].typedValue;
+        x3_gEffectTestChannelExtra23[2] = x3_gEffectTestChannelParams23[17].typedValue;
+        x3_gEffectTestChannelExtra23[3] = x3_gEffectTestChannelParams23[18].typedValue;
+        x3_gEffectTestChannelExtra23[4] = x3_gEffectTestChannelParams23[19].typedValue;
+        x3_gEffectTestChannelExtra23[5] = x3_gEffectTestChannelParams23[20].typedValue;
+        x3_gEffectTestChannelExtra23[6] = x3_gEffectTestChannelParams23[21].typedValue;
+        x3_gEffectTestChannelExtra23[7] = x3_gEffectTestChannelParams23[22].typedValue;
+        x3_gEffectTestChannelExtra23[8] = x3_gEffectTestChannelParams23[23].typedValue;
+        x3_gEffectTestChannelExtra23[9] = x3_gEffectTestChannelParams23[24].typedValue;
+        x3_gEffectTestChannelExtra23[10] = x3_gEffectTestChannelParams23[25].typedValue;
+        x3_gEffectTestChannelExtra23[11] = x3_gEffectTestChannelParams23[26].typedValue;
+        x3_gEffectTestChannelExtra23[12] = x3_gEffectTestChannelParams23[27].typedValue;
+        x3_gEffectTestChannelExtra23[13] = x3_gEffectTestChannelParams23[28].typedValue;
+        x3_gEffectTestChannelExtra23[14] = x3_gEffectTestChannelParams23[29].typedValue;
+        x3_slotSetupMode0(244, x3_gEffectTestChannelParams23[30].typedValue, setupArgs);
         if (x3_PadData[0].pressed & PAD_START) {
             x3_effectTestNoOp25();
         }
     } else {
         x3_slotReleaseChecked(44, 0);
     }
-    if (x3_gEffectTestChannelEnable[24].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams24[0].channelSetting;
-        setupArgs[1] = x3_gEffectTestChannelParams24[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParams24[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelParams24[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams24[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams24[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams24[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams24[7].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParams24[8].channelSetting;
-        setupArgs[9] = x3_gEffectTestChannelParams24[9].channelSetting;
-        setupArgs[10] = x3_gEffectTestChannelParams24[10].channelSetting;
-        setupArgs[11] = x3_gEffectTestChannelParams24[11].channelSetting;
-        setupArgs[12] = x3_gEffectTestChannelParams24[12].channelSetting;
-        setupArgs[13] = x3_gEffectTestChannelParams24[13].channelSetting;
-        setupArgs[14] = x3_gEffectTestChannelParams24[14].channelSetting;
-        x3_gEffectTestChannelExtra24[0] = x3_gEffectTestChannelParams24[15].channelSetting;
-        x3_gEffectTestChannelExtra24[1] = x3_gEffectTestChannelParams24[16].channelSetting;
-        x3_gEffectTestChannelExtra24[2] = x3_gEffectTestChannelParams24[17].channelSetting;
-        x3_gEffectTestChannelExtra24[3] = x3_gEffectTestChannelParams24[18].channelSetting;
-        x3_gEffectTestChannelExtra24[4] = x3_gEffectTestChannelParams24[19].channelSetting;
-        x3_gEffectTestChannelExtra24[5] = x3_gEffectTestChannelParams24[20].channelSetting;
-        x3_gEffectTestChannelExtra24[6] = x3_gEffectTestChannelParams24[21].channelSetting;
-        x3_gEffectTestChannelExtra24[7] = x3_gEffectTestChannelParams24[22].channelSetting;
-        x3_gEffectTestChannelExtra24[8] = x3_gEffectTestChannelParams24[23].channelSetting;
-        x3_gEffectTestChannelExtra24[9] = x3_gEffectTestChannelParams24[24].channelSetting;
-        x3_gEffectTestChannelExtra24[10] = x3_gEffectTestChannelParams24[25].channelSetting;
-        x3_gEffectTestChannelExtra24[11] = x3_gEffectTestChannelParams24[26].channelSetting;
-        x3_gEffectTestChannelExtra24[12] = x3_gEffectTestChannelParams24[27].channelSetting;
-        x3_gEffectTestChannelExtra24[13] = x3_gEffectTestChannelParams24[28].channelSetting;
-        x3_gEffectTestChannelExtra24[14] = x3_gEffectTestChannelParams24[29].channelSetting;
-        x3_slotSetupMode0(245, x3_gEffectTestChannelParams24[30].channelSetting, setupArgs);
+    if (x3_gEffectTestChannelEnable[24].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams24[0].typedValue;
+        setupArgs[1] = x3_gEffectTestChannelParams24[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParams24[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelParams24[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams24[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams24[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams24[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams24[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams24[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParams24[9].typedValue;
+        setupArgs[10] = x3_gEffectTestChannelParams24[10].typedValue;
+        setupArgs[11] = x3_gEffectTestChannelParams24[11].typedValue;
+        setupArgs[12] = x3_gEffectTestChannelParams24[12].typedValue;
+        setupArgs[13] = x3_gEffectTestChannelParams24[13].typedValue;
+        setupArgs[14] = x3_gEffectTestChannelParams24[14].typedValue;
+        x3_gEffectTestChannelExtra24[0] = x3_gEffectTestChannelParams24[15].typedValue;
+        x3_gEffectTestChannelExtra24[1] = x3_gEffectTestChannelParams24[16].typedValue;
+        x3_gEffectTestChannelExtra24[2] = x3_gEffectTestChannelParams24[17].typedValue;
+        x3_gEffectTestChannelExtra24[3] = x3_gEffectTestChannelParams24[18].typedValue;
+        x3_gEffectTestChannelExtra24[4] = x3_gEffectTestChannelParams24[19].typedValue;
+        x3_gEffectTestChannelExtra24[5] = x3_gEffectTestChannelParams24[20].typedValue;
+        x3_gEffectTestChannelExtra24[6] = x3_gEffectTestChannelParams24[21].typedValue;
+        x3_gEffectTestChannelExtra24[7] = x3_gEffectTestChannelParams24[22].typedValue;
+        x3_gEffectTestChannelExtra24[8] = x3_gEffectTestChannelParams24[23].typedValue;
+        x3_gEffectTestChannelExtra24[9] = x3_gEffectTestChannelParams24[24].typedValue;
+        x3_gEffectTestChannelExtra24[10] = x3_gEffectTestChannelParams24[25].typedValue;
+        x3_gEffectTestChannelExtra24[11] = x3_gEffectTestChannelParams24[26].typedValue;
+        x3_gEffectTestChannelExtra24[12] = x3_gEffectTestChannelParams24[27].typedValue;
+        x3_gEffectTestChannelExtra24[13] = x3_gEffectTestChannelParams24[28].typedValue;
+        x3_gEffectTestChannelExtra24[14] = x3_gEffectTestChannelParams24[29].typedValue;
+        x3_slotSetupMode0(245, x3_gEffectTestChannelParams24[30].typedValue, setupArgs);
         if (x3_PadData[0].pressed & PAD_START) {
             x3_effectTestNoOp26();
         }
     } else {
         x3_slotReleaseChecked(45, 0);
     }
-    if (x3_gEffectTestChannelEnable[25].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams25[0].channelSetting;
-        setupArgs[1] = x3_gEffectTestChannelParams25[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParams25[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelParams25[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams25[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams25[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams25[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams25[7].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParams25[8].channelSetting;
-        setupArgs[9] = x3_gEffectTestChannelParams25[9].channelSetting;
-        setupArgs[10] = x3_gEffectTestChannelParams25[10].channelSetting;
-        setupArgs[11] = x3_gEffectTestChannelParams25[11].channelSetting;
-        setupArgs[12] = x3_gEffectTestChannelParams25[12].channelSetting;
-        setupArgs[13] = x3_gEffectTestChannelParams25[13].channelSetting;
-        setupArgs[14] = x3_gEffectTestChannelParams25[14].channelSetting;
-        x3_gEffectTestChannelExtra25[0] = x3_gEffectTestChannelParams25[15].channelSetting;
-        x3_gEffectTestChannelExtra25[1] = x3_gEffectTestChannelParams25[16].channelSetting;
-        x3_gEffectTestChannelExtra25[2] = x3_gEffectTestChannelParams25[17].channelSetting;
-        x3_gEffectTestChannelExtra25[3] = x3_gEffectTestChannelParams25[18].channelSetting;
-        x3_gEffectTestChannelExtra25[4] = x3_gEffectTestChannelParams25[19].channelSetting;
-        x3_gEffectTestChannelExtra25[5] = x3_gEffectTestChannelParams25[20].channelSetting;
-        x3_gEffectTestChannelExtra25[6] = x3_gEffectTestChannelParams25[21].channelSetting;
-        x3_gEffectTestChannelExtra25[7] = x3_gEffectTestChannelParams25[22].channelSetting;
-        x3_gEffectTestChannelExtra25[8] = x3_gEffectTestChannelParams25[23].channelSetting;
-        x3_gEffectTestChannelExtra25[9] = x3_gEffectTestChannelParams25[24].channelSetting;
-        x3_gEffectTestChannelExtra25[10] = x3_gEffectTestChannelParams25[25].channelSetting;
-        x3_gEffectTestChannelExtra25[11] = x3_gEffectTestChannelParams25[26].channelSetting;
-        x3_gEffectTestChannelExtra25[12] = x3_gEffectTestChannelParams25[27].channelSetting;
-        x3_gEffectTestChannelExtra25[13] = x3_gEffectTestChannelParams25[28].channelSetting;
-        x3_gEffectTestChannelExtra25[14] = x3_gEffectTestChannelParams25[29].channelSetting;
-        x3_slotSetupMode0(246, x3_gEffectTestChannelParams25[30].channelSetting, setupArgs);
+    if (x3_gEffectTestChannelEnable[25].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams25[0].typedValue;
+        setupArgs[1] = x3_gEffectTestChannelParams25[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParams25[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelParams25[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams25[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams25[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams25[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams25[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams25[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParams25[9].typedValue;
+        setupArgs[10] = x3_gEffectTestChannelParams25[10].typedValue;
+        setupArgs[11] = x3_gEffectTestChannelParams25[11].typedValue;
+        setupArgs[12] = x3_gEffectTestChannelParams25[12].typedValue;
+        setupArgs[13] = x3_gEffectTestChannelParams25[13].typedValue;
+        setupArgs[14] = x3_gEffectTestChannelParams25[14].typedValue;
+        x3_gEffectTestChannelExtra25[0] = x3_gEffectTestChannelParams25[15].typedValue;
+        x3_gEffectTestChannelExtra25[1] = x3_gEffectTestChannelParams25[16].typedValue;
+        x3_gEffectTestChannelExtra25[2] = x3_gEffectTestChannelParams25[17].typedValue;
+        x3_gEffectTestChannelExtra25[3] = x3_gEffectTestChannelParams25[18].typedValue;
+        x3_gEffectTestChannelExtra25[4] = x3_gEffectTestChannelParams25[19].typedValue;
+        x3_gEffectTestChannelExtra25[5] = x3_gEffectTestChannelParams25[20].typedValue;
+        x3_gEffectTestChannelExtra25[6] = x3_gEffectTestChannelParams25[21].typedValue;
+        x3_gEffectTestChannelExtra25[7] = x3_gEffectTestChannelParams25[22].typedValue;
+        x3_gEffectTestChannelExtra25[8] = x3_gEffectTestChannelParams25[23].typedValue;
+        x3_gEffectTestChannelExtra25[9] = x3_gEffectTestChannelParams25[24].typedValue;
+        x3_gEffectTestChannelExtra25[10] = x3_gEffectTestChannelParams25[25].typedValue;
+        x3_gEffectTestChannelExtra25[11] = x3_gEffectTestChannelParams25[26].typedValue;
+        x3_gEffectTestChannelExtra25[12] = x3_gEffectTestChannelParams25[27].typedValue;
+        x3_gEffectTestChannelExtra25[13] = x3_gEffectTestChannelParams25[28].typedValue;
+        x3_gEffectTestChannelExtra25[14] = x3_gEffectTestChannelParams25[29].typedValue;
+        x3_slotSetupMode0(246, x3_gEffectTestChannelParams25[30].typedValue, setupArgs);
         if (x3_PadData[0].pressed & PAD_START) {
             x3_effectTestNoOp27();
         }
     } else {
         x3_slotReleaseChecked(46, 0);
     }
-    if (x3_gEffectTestChannelEnable[26].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams26[0].channelSetting;
-        setupArgs[1] = x3_gEffectTestChannelParams26[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParams26[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelParams26[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams26[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams26[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams26[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams26[7].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParams26[8].channelSetting;
-        setupArgs[9] = x3_gEffectTestChannelParams26[9].channelSetting;
-        setupArgs[10] = x3_gEffectTestChannelParams26[10].channelSetting;
-        setupArgs[11] = x3_gEffectTestChannelParams26[11].channelSetting;
-        setupArgs[12] = x3_gEffectTestChannelParams26[12].channelSetting;
-        setupArgs[13] = x3_gEffectTestChannelParams26[13].channelSetting;
-        setupArgs[14] = x3_gEffectTestChannelParams26[14].channelSetting;
-        x3_gEffectTestChannelExtra26[0] = x3_gEffectTestChannelParams26[15].channelSetting;
-        x3_gEffectTestChannelExtra26[1] = x3_gEffectTestChannelParams26[16].channelSetting;
-        x3_gEffectTestChannelExtra26[2] = x3_gEffectTestChannelParams26[17].channelSetting;
-        x3_gEffectTestChannelExtra26[3] = x3_gEffectTestChannelParams26[18].channelSetting;
-        x3_gEffectTestChannelExtra26[4] = x3_gEffectTestChannelParams26[19].channelSetting;
-        x3_gEffectTestChannelExtra26[5] = x3_gEffectTestChannelParams26[20].channelSetting;
-        x3_gEffectTestChannelExtra26[6] = x3_gEffectTestChannelParams26[21].channelSetting;
-        x3_gEffectTestChannelExtra26[7] = x3_gEffectTestChannelParams26[22].channelSetting;
-        x3_gEffectTestChannelExtra26[8] = x3_gEffectTestChannelParams26[23].channelSetting;
-        x3_gEffectTestChannelExtra26[9] = x3_gEffectTestChannelParams26[24].channelSetting;
-        x3_gEffectTestChannelExtra26[10] = x3_gEffectTestChannelParams26[25].channelSetting;
-        x3_gEffectTestChannelExtra26[11] = x3_gEffectTestChannelParams26[26].channelSetting;
-        x3_gEffectTestChannelExtra26[12] = x3_gEffectTestChannelParams26[27].channelSetting;
-        x3_gEffectTestChannelExtra26[13] = x3_gEffectTestChannelParams26[28].channelSetting;
-        x3_gEffectTestChannelExtra26[14] = x3_gEffectTestChannelParams26[29].channelSetting;
-        x3_slotSetupMode0(247, x3_gEffectTestChannelParams26[30].channelSetting, setupArgs);
+    if (x3_gEffectTestChannelEnable[26].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams26[0].typedValue;
+        setupArgs[1] = x3_gEffectTestChannelParams26[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParams26[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelParams26[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams26[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams26[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams26[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams26[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams26[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParams26[9].typedValue;
+        setupArgs[10] = x3_gEffectTestChannelParams26[10].typedValue;
+        setupArgs[11] = x3_gEffectTestChannelParams26[11].typedValue;
+        setupArgs[12] = x3_gEffectTestChannelParams26[12].typedValue;
+        setupArgs[13] = x3_gEffectTestChannelParams26[13].typedValue;
+        setupArgs[14] = x3_gEffectTestChannelParams26[14].typedValue;
+        x3_gEffectTestChannelExtra26[0] = x3_gEffectTestChannelParams26[15].typedValue;
+        x3_gEffectTestChannelExtra26[1] = x3_gEffectTestChannelParams26[16].typedValue;
+        x3_gEffectTestChannelExtra26[2] = x3_gEffectTestChannelParams26[17].typedValue;
+        x3_gEffectTestChannelExtra26[3] = x3_gEffectTestChannelParams26[18].typedValue;
+        x3_gEffectTestChannelExtra26[4] = x3_gEffectTestChannelParams26[19].typedValue;
+        x3_gEffectTestChannelExtra26[5] = x3_gEffectTestChannelParams26[20].typedValue;
+        x3_gEffectTestChannelExtra26[6] = x3_gEffectTestChannelParams26[21].typedValue;
+        x3_gEffectTestChannelExtra26[7] = x3_gEffectTestChannelParams26[22].typedValue;
+        x3_gEffectTestChannelExtra26[8] = x3_gEffectTestChannelParams26[23].typedValue;
+        x3_gEffectTestChannelExtra26[9] = x3_gEffectTestChannelParams26[24].typedValue;
+        x3_gEffectTestChannelExtra26[10] = x3_gEffectTestChannelParams26[25].typedValue;
+        x3_gEffectTestChannelExtra26[11] = x3_gEffectTestChannelParams26[26].typedValue;
+        x3_gEffectTestChannelExtra26[12] = x3_gEffectTestChannelParams26[27].typedValue;
+        x3_gEffectTestChannelExtra26[13] = x3_gEffectTestChannelParams26[28].typedValue;
+        x3_gEffectTestChannelExtra26[14] = x3_gEffectTestChannelParams26[29].typedValue;
+        x3_slotSetupMode0(247, x3_gEffectTestChannelParams26[30].typedValue, setupArgs);
         if (x3_PadData[0].pressed & PAD_START) {
             x3_effectTestNoOp28();
         }
     } else {
         x3_slotReleaseChecked(47, 0);
     }
-    if (x3_gEffectTestChannelEnable[27].channelSetting != 0) {
-        setupArgs[0] = x3_gEffectTestChannelParams27[0].channelSetting;
-        setupArgs[1] = x3_gEffectTestChannelParams27[1].channelSetting;
-        setupArgs[2] = x3_gEffectTestChannelParams27[2].channelSetting;
-        setupArgs[3] = x3_gEffectTestChannelParams27[3].channelSetting;
-        setupArgs[4] = x3_gEffectTestChannelParams27[4].channelSetting;
-        setupArgs[5] = x3_gEffectTestChannelParams27[5].channelSetting;
-        setupArgs[6] = x3_gEffectTestChannelParams27[6].channelSetting;
-        setupArgs[7] = x3_gEffectTestChannelParams27[7].channelSetting;
-        setupArgs[8] = x3_gEffectTestChannelParams27[8].channelSetting;
-        setupArgs[9] = x3_gEffectTestChannelParams27[9].channelSetting;
-        setupArgs[10] = x3_gEffectTestChannelParams27[10].channelSetting;
-        setupArgs[11] = x3_gEffectTestChannelParams27[11].channelSetting;
-        setupArgs[12] = x3_gEffectTestChannelParams27[12].channelSetting;
-        setupArgs[13] = x3_gEffectTestChannelParams27[13].channelSetting;
-        setupArgs[14] = x3_gEffectTestChannelParams27[14].channelSetting;
-        x3_gEffectTestChannelExtra27[0] = x3_gEffectTestChannelParams27[15].channelSetting;
-        x3_gEffectTestChannelExtra27[1] = x3_gEffectTestChannelParams27[16].channelSetting;
-        x3_gEffectTestChannelExtra27[2] = x3_gEffectTestChannelParams27[17].channelSetting;
-        x3_gEffectTestChannelExtra27[3] = x3_gEffectTestChannelParams27[18].channelSetting;
-        x3_gEffectTestChannelExtra27[4] = x3_gEffectTestChannelParams27[19].channelSetting;
-        x3_gEffectTestChannelExtra27[5] = x3_gEffectTestChannelParams27[20].channelSetting;
-        x3_gEffectTestChannelExtra27[6] = x3_gEffectTestChannelParams27[21].channelSetting;
-        x3_gEffectTestChannelExtra27[7] = x3_gEffectTestChannelParams27[22].channelSetting;
-        x3_gEffectTestChannelExtra27[8] = x3_gEffectTestChannelParams27[23].channelSetting;
-        x3_gEffectTestChannelExtra27[9] = x3_gEffectTestChannelParams27[24].channelSetting;
-        x3_gEffectTestChannelExtra27[10] = x3_gEffectTestChannelParams27[25].channelSetting;
-        x3_gEffectTestChannelExtra27[11] = x3_gEffectTestChannelParams27[26].channelSetting;
-        x3_gEffectTestChannelExtra27[12] = x3_gEffectTestChannelParams27[27].channelSetting;
-        x3_gEffectTestChannelExtra27[13] = x3_gEffectTestChannelParams27[28].channelSetting;
-        x3_gEffectTestChannelExtra27[14] = x3_gEffectTestChannelParams27[29].channelSetting;
-        x3_slotSetupMode0(248, x3_gEffectTestChannelParams27[30].channelSetting, setupArgs);
+    if (x3_gEffectTestChannelEnable[27].typedValue != 0) {
+        setupArgs[0] = x3_gEffectTestChannelParams27[0].typedValue;
+        setupArgs[1] = x3_gEffectTestChannelParams27[1].typedValue;
+        setupArgs[2] = x3_gEffectTestChannelParams27[2].typedValue;
+        setupArgs[3] = x3_gEffectTestChannelParams27[3].typedValue;
+        setupArgs[4] = x3_gEffectTestChannelParams27[4].typedValue;
+        setupArgs[5] = x3_gEffectTestChannelParams27[5].typedValue;
+        setupArgs[6] = x3_gEffectTestChannelParams27[6].typedValue;
+        setupArgs[7] = x3_gEffectTestChannelParams27[7].typedValue;
+        setupArgs[8] = x3_gEffectTestChannelParams27[8].typedValue;
+        setupArgs[9] = x3_gEffectTestChannelParams27[9].typedValue;
+        setupArgs[10] = x3_gEffectTestChannelParams27[10].typedValue;
+        setupArgs[11] = x3_gEffectTestChannelParams27[11].typedValue;
+        setupArgs[12] = x3_gEffectTestChannelParams27[12].typedValue;
+        setupArgs[13] = x3_gEffectTestChannelParams27[13].typedValue;
+        setupArgs[14] = x3_gEffectTestChannelParams27[14].typedValue;
+        x3_gEffectTestChannelExtra27[0] = x3_gEffectTestChannelParams27[15].typedValue;
+        x3_gEffectTestChannelExtra27[1] = x3_gEffectTestChannelParams27[16].typedValue;
+        x3_gEffectTestChannelExtra27[2] = x3_gEffectTestChannelParams27[17].typedValue;
+        x3_gEffectTestChannelExtra27[3] = x3_gEffectTestChannelParams27[18].typedValue;
+        x3_gEffectTestChannelExtra27[4] = x3_gEffectTestChannelParams27[19].typedValue;
+        x3_gEffectTestChannelExtra27[5] = x3_gEffectTestChannelParams27[20].typedValue;
+        x3_gEffectTestChannelExtra27[6] = x3_gEffectTestChannelParams27[21].typedValue;
+        x3_gEffectTestChannelExtra27[7] = x3_gEffectTestChannelParams27[22].typedValue;
+        x3_gEffectTestChannelExtra27[8] = x3_gEffectTestChannelParams27[23].typedValue;
+        x3_gEffectTestChannelExtra27[9] = x3_gEffectTestChannelParams27[24].typedValue;
+        x3_gEffectTestChannelExtra27[10] = x3_gEffectTestChannelParams27[25].typedValue;
+        x3_gEffectTestChannelExtra27[11] = x3_gEffectTestChannelParams27[26].typedValue;
+        x3_gEffectTestChannelExtra27[12] = x3_gEffectTestChannelParams27[27].typedValue;
+        x3_gEffectTestChannelExtra27[13] = x3_gEffectTestChannelParams27[28].typedValue;
+        x3_gEffectTestChannelExtra27[14] = x3_gEffectTestChannelParams27[29].typedValue;
+        x3_slotSetupMode0(248, x3_gEffectTestChannelParams27[30].typedValue, setupArgs);
         if (x3_PadData[0].pressed & PAD_START) {
             x3_effectTestNoOp29();
         }
@@ -4454,942 +4344,854 @@ void x3_effectTestRequestFilters(void) {
     }
 }
 
-s32 x3_cycleStepARange100();
-s32 x3_cycleStepARange128();
-s32 x3_cycleStepARange360();
-s32 x3_cycleStepARange448();
-s32 x3_cycleStepARange65535();
-s32 x3_cycleStepASymRange128();
-s32 x3_cycleStepASymRange256();
-s32 x3_cycleStepASymRange4095();
-s32 x3_cycleStepASymRange512();
-s32 x3_cycleStepBRange100();
-s32 x3_cycleStepBRange128();
-s32 x3_cycleStepBRange360();
-s32 x3_cycleStepBRange448();
-s32 x3_cycleStepBRange65535();
-s32 x3_cycleStepBSymRange128();
-s32 x3_cycleStepBSymRange256();
-s32 x3_cycleStepBSymRange4095();
-s32 x3_cycleStepBSymRange512();
-s32 x3_channelTableEnterChild();
-s32 x3_channelTableToggleTerminator();
-s32 x3_slotHookNoop();
-s32 x3_debugMenuNoopHead();
-s32 x3_debugMenuNoopTail();
+void x3_cycleStepARange100(void);
+void x3_cycleStepARange128(void);
+void x3_cycleStepARange360(void);
+void x3_cycleStepARange448(void);
+void x3_cycleStepARange65535(void);
+void x3_cycleStepASymRange128(void);
+void x3_cycleStepASymRange256(void);
+void x3_cycleStepASymRange4095(void);
+void x3_cycleStepASymRange512(void);
+void x3_cycleStepBRange100(void);
+void x3_cycleStepBRange128(void);
+void x3_cycleStepBRange360(void);
+void x3_cycleStepBRange448(void);
+void x3_cycleStepBRange65535(void);
+void x3_cycleStepBSymRange128(void);
+void x3_cycleStepBSymRange256(void);
+void x3_cycleStepBSymRange4095(void);
+void x3_cycleStepBSymRange512(void);
+void x3_debugMenuNoopHead(void);
+void x3_debugMenuNoopTail(void);
 extern char x3_gEffectTestOpLabelSub[];
 extern char x3_gEffectTestOpLabelAdd[];
 extern char x3_gEffectTestOpLabelMod[];
 extern char x3_gEffectTestCircleText[];
 extern char x3_gEffectTestOpLabelOff[];
 
-s32 x3_gEffectTestBlendOpLabels[4] = {x3_gEffectTestOpLabelMod, x3_gEffectTestOpLabelAdd, x3_gEffectTestOpLabelSub, 0};
+const char *x3_gEffectTestBlendOpLabels[4] = {x3_gEffectTestOpLabelMod, x3_gEffectTestOpLabelAdd, x3_gEffectTestOpLabelSub, 0};
 
-ChannelParams x3_gEnvParams[4] = {{x3_gEffectTestLabelRed, 0, {0}, 0, 1, 0, 0, x3_envFlagsRefreshA, x3_envFlagsRefreshB, 0},
-                               {x3_gEffectTestLabelGreen, 0, {0}, 0, 1, 0, 0, x3_envFlagsRefreshA, x3_envFlagsRefreshB, 0},
-                               {x3_gEffectTestLabelBlue, 0, {0}, 0, 1, 0, 0, x3_envFlagsRefreshA, x3_envFlagsRefreshB, 0},
-                               {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+ChannelParams x3_gEnvParams[4] = {{x3_gEffectTestLabelRed, {0}, 0, 1, 0, 0, x3_envFlagsRefreshA, x3_envFlagsRefreshB, 0},
+                               {x3_gEffectTestLabelGreen, {0}, 0, 1, 0, 0, x3_envFlagsRefreshA, x3_envFlagsRefreshB, 0},
+                               {x3_gEffectTestLabelBlue, {0}, 0, 1, 0, 0, x3_envFlagsRefreshA, x3_envFlagsRefreshB, 0},
+                               {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEnvChannelTable[8] = {x3_gEffectTestLabelClearColour, x3_gEnvParams, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEnvChannelTable[2] = {{x3_gEffectTestLabelClearColour, x3_gEnvParams, 0, 0}, {0}};
 
 ChannelParams x3_gEnvCameraParams[5] = {
-    {x3_gEffectTestLabelScissorStartX, 0, {0}, 0, 1, 0, 0, x3_envCameraRefreshA, x3_envCameraRefreshB, 0},
-    {x3_gEffectTestLabelScissorStartY, 0, {0}, 0, 1, 0, 0, x3_envCameraRefreshA, x3_envCameraRefreshB, 0},
-    {x3_gEffectTestLabelScissorEndX, 0, {0}, 0, 1, 0, 0, x3_envCameraRefreshA, x3_envCameraRefreshB, 0},
-    {x3_gEffectTestLabelScissorEndY, 0, {0}, 0, 1, 0, 0, x3_envCameraRefreshA, x3_envCameraRefreshB, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelScissorStartX, {0}, 0, 1, 0, 0, x3_envCameraRefreshA, x3_envCameraRefreshB, 0},
+    {x3_gEffectTestLabelScissorStartY, {0}, 0, 1, 0, 0, x3_envCameraRefreshA, x3_envCameraRefreshB, 0},
+    {x3_gEffectTestLabelScissorEndX, {0}, 0, 1, 0, 0, x3_envCameraRefreshA, x3_envCameraRefreshB, 0},
+    {x3_gEffectTestLabelScissorEndY, {0}, 0, 1, 0, 0, x3_envCameraRefreshA, x3_envCameraRefreshB, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEnvCameraChannelTable[8] = {x3_gEffectTestLabelScissoring, x3_gEnvCameraParams, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEnvCameraChannelTable[2] = {{x3_gEffectTestLabelScissoring, x3_gEnvCameraParams, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelParams00[12] = {
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlend,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlend, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestLabelZoomLeft, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelZoomRight, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelZoomUp, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelZoomDown, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelXDirection, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelYDirection, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage00, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp01, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelZoomLeft, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelZoomRight, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelZoomUp, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelZoomDown, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelXDirection, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelYDirection, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage00, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp01, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable00[8] = {x3_gEffectTestLabelBlurHeading, x3_gEffectTestChannelParams00, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable00[2] = {{x3_gEffectTestLabelBlurHeading, x3_gEffectTestChannelParams00, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelParams01[11] = {
-    {x3_gEffectTestLabelZ, 0, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelXPosition, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelYPosition, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelInterval, 0, {0}, 0, 1, 0, 0, x3_effectTestStepDownAutoMinFour, x3_effectTestStepUpAutoMinFour, 0},
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlend,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelZ, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelXPosition, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelYPosition, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelInterval, {0}, 0, 1, 0, 0, x3_effectTestStepDownAutoMinFour, x3_effectTestStepUpAutoMinFour, 0},
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlend, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestLabelBlurAmount, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage01, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp02, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelBlurAmount, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage01, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp02, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable01[8] = {x3_gEffectTestLabelWaveBlur, x3_gEffectTestChannelParams01, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable01[2] = {{x3_gEffectTestLabelWaveBlur, x3_gEffectTestChannelParams01, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelParams02[16] = {
-    {x3_gEffectTestLabelZ, 0, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelXPosition, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelYPosition, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelSize, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelSplitCount, 0, {0}, 0, 1, 0, 0, x3_effectTestStepDownAutoMinThree, x3_effectTestStepUpAutoMinThree, 0},
-    {x3_gEffectTestLabelShiftWidth, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelRed, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelGreen, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlue, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlend,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelZ, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelXPosition, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelYPosition, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelSize, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelSplitCount, {0}, 0, 1, 0, 0, x3_effectTestStepDownAutoMinThree, x3_effectTestStepUpAutoMinThree, 0},
+    {x3_gEffectTestLabelShiftWidth, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelRed, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelGreen, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlue, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlend, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestLabelBlurAmount, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage02, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp03, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelBlurAmount, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage02, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp03, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable02[8] = {x3_gEffectTestLabelWaveBlurSecond, x3_gEffectTestChannelParams02, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable02[2] = {{x3_gEffectTestLabelWaveBlurSecond, x3_gEffectTestChannelParams02, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelParams03[11] = {
-    {x3_gEffectTestLabelZ, 0, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelWavelength, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelXSpeed, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelYSpeed, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlend,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelZ, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelWavelength, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelXSpeed, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelYSpeed, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlend, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestLabelBlurAmount, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage03, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp04, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelBlurAmount, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage03, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp04, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable03[8] = {x3_gEffectTestLabelDistortion, x3_gEffectTestChannelParams03, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable03[2] = {{x3_gEffectTestLabelDistortion, x3_gEffectTestChannelParams03, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelParams04[12] = {
-    {x3_gEffectTestLabelZ, 0, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelWavelength, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelAmplitude, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelXSpeed, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelYSpeed, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlend,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelZ, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelWavelength, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelAmplitude, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelXSpeed, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelYSpeed, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlend, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestLabelBlurAmount, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage04, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp05, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelBlurAmount, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage04, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp05, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable04[8] = {x3_gEffectTestLabelUndulation, x3_gEffectTestChannelParams04, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable04[2] = {{x3_gEffectTestLabelUndulation, x3_gEffectTestChannelParams04, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelParams05[13] = {
-    {x3_gEffectTestLabelZ, 0, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelXAmplitude, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelXWavelength, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelXSpeed, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelYAmplitude, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelYWavelength, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelYSpeed, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlend,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelZ, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelXAmplitude, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelXWavelength, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelXSpeed, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelYAmplitude, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelYWavelength, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelYSpeed, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlend, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage05, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp06, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage05, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp06, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable05[8] = {x3_gEffectTestLabelUndulationSecond, x3_gEffectTestChannelParams05, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable05[2] = {{x3_gEffectTestLabelUndulationSecond, x3_gEffectTestChannelParams05, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelParams06[15] = {
-    {x3_gEffectTestLabelZ, 0, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelXPosition, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelYPosition, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelWavelength, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelAmplitude, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelXSize, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelYSize, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelSpeed, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlend,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelZ, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelXPosition, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelYPosition, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelWavelength, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelAmplitude, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelXSize, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelYSize, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelSpeed, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlend, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestLabelBlurAmount, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage06, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp07, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelBlurAmount, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage06, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp07, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable06[8] = {x3_gEffectTestLabelRipple, x3_gEffectTestChannelParams06, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable06[2] = {{x3_gEffectTestLabelRipple, x3_gEffectTestChannelParams06, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelParams07[15] = {
-    {x3_gEffectTestLabelZ, 0, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelXPosition, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelYPosition, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelWavelength, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelAmplitude, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelXSize, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelYSize, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelSpeed, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlend,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelZ, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelXPosition, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelYPosition, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelWavelength, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelAmplitude, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelXSize, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelYSize, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelSpeed, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlend, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestLabelBlurAmount, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage07, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp08, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelBlurAmount, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage07, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp08, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable07[8] = {x3_gEffectTestLabelRippleSecondSpecText, x3_gEffectTestChannelParams07, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable07[2] = {{x3_gEffectTestLabelRippleSecondSpecText, x3_gEffectTestChannelParams07, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelsResetA[8] = {
-    {x3_gEffectTestLabelZ, 0, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelCountText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelFrontText, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestResetPageA, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp09, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelZ, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelCountText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelFrontText, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestResetPageA, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp09, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelResetATable[8] = {x3_gEffectTestLabelDepthOfFieldText, x3_gEffectTestChannelsResetA, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelResetATable[2] = {{x3_gEffectTestLabelDepthOfFieldText, x3_gEffectTestChannelsResetA, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelsResetB[6] = {
-    {x3_gEffectTestLabelZ, 0, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelFrontText, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestResetPageB, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelZ, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelFrontText, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestResetPageB, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelResetBTable[8] = {
-    x3_gEffectTestLabelDepthOfFieldSecondText, x3_gEffectTestChannelsResetB, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelResetBTable[2] = {{x3_gEffectTestLabelDepthOfFieldSecondText, x3_gEffectTestChannelsResetB, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelParams10[14] = {
-    {x3_gEffectTestLabelZ, 0, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelCountText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelFrontText, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestLabelDimColorRText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelDimColorGText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelDimColorBText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelDimColorAllText, 0, {0}, 0, 1, 0, 0, x3_effectTestDimAllColourA, x3_effectTestDimAllColourB, 0},
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlend,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelZ, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelCountText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelFrontText, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestLabelDimColorRText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelDimColorGText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelDimColorBText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelDimColorAllText, {0}, 0, 1, 0, 0, x3_effectTestDimAllColourA, x3_effectTestDimAllColourB, 0},
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlend, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestLabelBlurAmount, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage10, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp10, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelBlurAmount, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage10, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp10, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable10[8] = {x3_gEffectTestLabelSpecularText, x3_gEffectTestChannelParams10, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable10[2] = {{x3_gEffectTestLabelSpecularText, x3_gEffectTestChannelParams10, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelParams11[16] = {
-    {x3_gEffectTestLabelZText,
-     0,
-     {0},
-     1,
+    {x3_gEffectTestLabelZText, {0}, 1,
      1,
      x3_effectTestTextRecordValueHex,
      0,
      x3_cycleStepARange65535,
      x3_cycleStepBRange65535,
      0},
-    {x3_gEffectTestLabelXPositionText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelYPositionText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange448, x3_cycleStepBRange448, 0},
-    {x3_gEffectTestLabelTypeText,
-     0,
-     {0},
-     1,
+    {x3_gEffectTestLabelXPositionText, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelYPositionText, {0}, 0, 1, 0, 0, x3_cycleStepARange448, x3_cycleStepBRange448, 0},
+    {x3_gEffectTestLabelTypeText, {0}, 1,
      1,
      x3_effectTestBankOneText,
      0,
      x3_effectTestStepDownMaxTwoSecond,
      x3_effectTestStepUpMaxTwoSecond,
      0},
-    {x3_gEffectTestLabelXSizeText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelYSizeText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange448, x3_cycleStepBRange448, 0},
-    {x3_gEffectTestLabelQuantityText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelRedText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelGreenText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlueText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelAlphaText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlendText,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelXSizeText, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelYSizeText, {0}, 0, 1, 0, 0, x3_cycleStepARange448, x3_cycleStepBRange448, 0},
+    {x3_gEffectTestLabelQuantityText, {0}, 0, 1, 0, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelRedText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelGreenText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlueText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelAlphaText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlendText, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage11, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp11, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage11, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp11, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable11[8] = {x3_gEffectTestLabelNoiseSpecText, x3_gEffectTestChannelParams11, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable11[2] = {{x3_gEffectTestLabelNoiseSpecText, x3_gEffectTestChannelParams11, 0, 0}, {0}};
 
-s32 x3_gEffectTestBankOneItems[4] = {x3_gEffectTestLabelWholeText, x3_gEffectTestLabelSquareText, x3_gEffectTestCircleText, 0};
+const char *x3_gEffectTestBankOneItems[4] = {x3_gEffectTestLabelWholeText, x3_gEffectTestLabelSquareText, x3_gEffectTestCircleText, 0};
 
 ChannelParams x3_gEffectTestChannelsResetC[11] = {
-    {x3_gEffectTestLabelZ, 0, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelNoiseTypeText,
-     0,
-     {0},
-     4,
+    {x3_gEffectTestLabelZ, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelNoiseTypeText, {0}, 4,
      1,
      x3_effectTestBankTwoText,
      0,
      x3_effectTestStepDownMaxOne,
      x3_effectTestStepUpMaxOne,
      0},
-    {x3_gEffectTestLabelWidthText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelOccurrenceRateText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange100, x3_cycleStepBRange100, 0},
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlend,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelWidthText, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelOccurrenceRateText, {0}, 0, 1, 0, 0, x3_cycleStepARange100, x3_cycleStepBRange100, 0},
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlend, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestLabelBlurAmount, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestResetPageC, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp12, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelBlurAmount, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestResetPageC, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp12, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelResetCTable[8] = {x3_gEffectTestLabelNoiseSecondText, x3_gEffectTestChannelsResetC, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelResetCTable[2] = {{x3_gEffectTestLabelNoiseSecondText, x3_gEffectTestChannelsResetC, 0, 0}, {0}};
 
-s32 x3_gEffectTestBankTwoItems[2] = {x3_gEffectTestLabelHorizontalShiftText, x3_gEffectTestLabelVerticalShiftText};
+const char *x3_gEffectTestBankTwoItems[2] = {x3_gEffectTestLabelHorizontalShiftText, x3_gEffectTestLabelVerticalShiftText};
 
 ChannelParams x3_gEffectTestChannelParams13[18] = {
-    {x3_gEffectTestLabelZ, 0, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelXPosition, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelYPosition, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
-    {x3_gEffectTestLabelXSize, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelYSize, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange448, x3_cycleStepBRange448, 0},
-    {x3_gEffectTestLabelWidthText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelDistortionRateText, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelShiftRateText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelRed, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelGreen, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlue, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlend,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelZ, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelXPosition, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelYPosition, {0}, 0, 1, 0, 0, x3_cycleStepASymRange512, x3_cycleStepBSymRange512, 0},
+    {x3_gEffectTestLabelXSize, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelYSize, {0}, 0, 1, 0, 0, x3_cycleStepARange448, x3_cycleStepBRange448, 0},
+    {x3_gEffectTestLabelWidthText, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelDistortionRateText, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelShiftRateText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelRed, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelGreen, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlue, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlend, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestLabelBlurAmount, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage13, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp13, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelBlurAmount, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage13, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp13, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable13[8] = {x3_gEffectTestLabelTorusSpecText, x3_gEffectTestChannelParams13, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable13[2] = {{x3_gEffectTestLabelTorusSpecText, x3_gEffectTestChannelParams13, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelParams14[14] = {
-    {x3_gEffectTestLabelZText,
-     0,
-     {0},
-     1,
+    {x3_gEffectTestLabelZText, {0}, 1,
      1,
      x3_effectTestTextRecordValueHex,
      0,
      x3_cycleStepARange65535,
      x3_cycleStepBRange65535,
      0},
-    {x3_gEffectTestLabelXPositionText, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelYPositionText, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelXSizeText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelYSizeText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange448, x3_cycleStepBRange448, 0},
-    {x3_gEffectTestLabelBendRateText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelAlphaText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlendText,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelXPositionText, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelYPositionText, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelXSizeText, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelYSizeText, {0}, 0, 1, 0, 0, x3_cycleStepARange448, x3_cycleStepBRange448, 0},
+    {x3_gEffectTestLabelBendRateText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelAlphaText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlendText, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestLabelBlurText, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestLabelExpandText, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage14, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp14, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelBlurText, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestLabelExpandText, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage14, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp14, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable14[8] = {x3_gEffectTestLabelBendText, x3_gEffectTestChannelParams14, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable14[2] = {{x3_gEffectTestLabelBendText, x3_gEffectTestChannelParams14, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelParams15[19] = {
-    {x3_gEffectTestLabelXPosition, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelYPosition, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelZ, 0, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelYDirection, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelSpeedRangeText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelSize, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelParticleCountText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange128, x3_cycleStepBRange128, 0},
-    {x3_gEffectTestLabelRangeText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelDistortionRateText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelLifeText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange128, x3_cycleStepBRange128, 0},
-    {x3_gEffectTestLabelRed, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelGreen, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlue, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlend,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelXPosition, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelYPosition, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelZ, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelYDirection, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelSpeedRangeText, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelSize, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelParticleCountText, {0}, 0, 1, 0, 0, x3_cycleStepARange128, x3_cycleStepBRange128, 0},
+    {x3_gEffectTestLabelRangeText, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelDistortionRateText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelLifeText, {0}, 0, 1, 0, 0, x3_cycleStepARange128, x3_cycleStepBRange128, 0},
+    {x3_gEffectTestLabelRed, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelGreen, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlue, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlend, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage15, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp15, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage15, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp15, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable15[8] = {x3_gEffectTestLabelHeatHazeSpecText, x3_gEffectTestChannelParams15, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable15[2] = {{x3_gEffectTestLabelHeatHazeSpecText, x3_gEffectTestChannelParams15, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelParams16[15] = {
-    {x3_gEffectTestLabelZText,
-     0,
-     {0},
-     1,
+    {x3_gEffectTestLabelZText, {0}, 1,
      1,
      x3_effectTestTextRecordValueHex,
      0,
      x3_cycleStepARange65535,
      x3_cycleStepBRange65535,
      0},
-    {x3_gEffectTestLabelXPositionText, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelYPositionText, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelXSizeText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelYSizeText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange448, x3_cycleStepBRange448, 0},
-    {x3_gEffectTestLabelSizeText,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelXPositionText, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelYPositionText, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelXSizeText, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelYSizeText, {0}, 0, 1, 0, 0, x3_cycleStepARange448, x3_cycleStepBRange448, 0},
+    {x3_gEffectTestLabelSizeText, {0}, 0,
      1,
      x3_effectTestMosaicMaskText,
      0,
      x3_effectTestStepDownMaxEight,
      x3_effectTestStepUpMaxEight,
      0},
-    {x3_gEffectTestLabelRedText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelGreenText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlueText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelAlphaText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlendText,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelRedText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelGreenText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlueText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelAlphaText, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlendText, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage16, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp16, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage16, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp16, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable16[8] = {x3_gEffectTestLabelMosaicText, x3_gEffectTestChannelParams16, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable16[2] = {{x3_gEffectTestLabelMosaicText, x3_gEffectTestChannelParams16, 0, 0}, {0}};
 
 s32 x3_gEffectTestMosaicMasks[10] = {1, 3, 7, 15, 31, 63, 127, 255, 511, 0};
 
 ChannelParams x3_gEffectTestChannelParams17[12] = {
-    {x3_gEffectTestLabelZ, 0, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
-    {x3_gEffectTestLabelXPosition, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelYPosition, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
-    {x3_gEffectTestLabelWidthText, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
-    {x3_gEffectTestLabelHeight, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange448, x3_cycleStepBRange448, 0},
-    {x3_gEffectTestLabelRed, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelGreen, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlue, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage17, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp17, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelZ, {0}, 1, 1, x3_effectTestTextRecordValueHex, 0, x3_cycleStepARange65535, x3_cycleStepBRange65535, 0},
+    {x3_gEffectTestLabelXPosition, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelYPosition, {0}, 0, 1, 0, 0, x3_cycleStepASymRange256, x3_cycleStepBSymRange256, 0},
+    {x3_gEffectTestLabelWidthText, {0}, 0, 1, 0, 0, x3_cycleStepARange512, x3_cycleStepBRange512, 0},
+    {x3_gEffectTestLabelHeight, {0}, 0, 1, 0, 0, x3_cycleStepARange448, x3_cycleStepBRange448, 0},
+    {x3_gEffectTestLabelRed, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelGreen, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlue, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage17, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp17, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable17[8] = {x3_gEffectTestLabelNegaPosi, x3_gEffectTestChannelParams17, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable17[2] = {{x3_gEffectTestLabelNegaPosi, x3_gEffectTestChannelParams17, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelsResetD[9] = {
-    {x3_gEffectTestLabelH, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange360, x3_cycleStepBRange360, 0},
-    {x3_gEffectTestLabelS, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelV, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelBlend,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestLabelH, {0}, 0, 1, 0, 0, x3_cycleStepARange360, x3_cycleStepBRange360, 0},
+    {x3_gEffectTestLabelS, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelV, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelBlend, {0}, 0,
      1,
      x3_effectTestTextFromArgTable,
      0,
      x3_effectTestStepDownMaxTwo,
      x3_effectTestStepUpMaxTwo,
      0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestResetPageD, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp18, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestResetPageD, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp18, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelResetDTable[8] = {x3_gEffectTestLabelMonochrome, x3_gEffectTestChannelsResetD, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelResetDTable[2] = {{x3_gEffectTestLabelMonochrome, x3_gEffectTestChannelsResetD, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelParams19[9] = {
-    {x3_gEffectTestLabelBrightness, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange128, x3_cycleStepBSymRange128, 0},
-    {x3_gEffectTestLabelContrast, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange128, x3_cycleStepBSymRange128, 0},
-    {x3_gEffectTestLabelH, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange360, x3_cycleStepBRange360, 0},
-    {x3_gEffectTestLabelS, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelV, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange128, x3_cycleStepBSymRange128, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage19, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp19, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelBrightness, {0}, 0, 1, 0, 0, x3_cycleStepASymRange128, x3_cycleStepBSymRange128, 0},
+    {x3_gEffectTestLabelContrast, {0}, 0, 1, 0, 0, x3_cycleStepASymRange128, x3_cycleStepBSymRange128, 0},
+    {x3_gEffectTestLabelH, {0}, 0, 1, 0, 0, x3_cycleStepARange360, x3_cycleStepBRange360, 0},
+    {x3_gEffectTestLabelS, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelV, {0}, 0, 1, 0, 0, x3_cycleStepASymRange128, x3_cycleStepBSymRange128, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage19, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp19, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable19[8] = {x3_gEffectTestLabelImageCorrect, x3_gEffectTestChannelParams19, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable19[2] = {{x3_gEffectTestLabelImageCorrect, x3_gEffectTestChannelParams19, 0, 0}, {0}};
 
 ChannelParams x3_gEffectTestChannelsResetE[7] = {
-    {x3_gEffectTestLabelAlpha, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelNoiseTypeText,
-     0,
-     {0},
-     4,
+    {x3_gEffectTestLabelAlpha, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelNoiseTypeText, {0}, 4,
      1,
      x3_effectTestBankFourText,
      0,
      x3_effectTestStepDownMaxThree,
      x3_effectTestStepUpMaxThree,
      0},
-    {x3_gEffectTestLabelBlurValue, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestResetPageE, 0, 0, 0},
-    {x3_gEffectTestLabelOutput, 0, {0}, 5, 1, 0, x3_effectTestNoOp20, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelBlurValue, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestResetPageE, 0, 0, 0},
+    {x3_gEffectTestLabelOutput, {0}, 5, 1, 0, x3_effectTestNoOp20, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelResetETable[8] = {x3_gEffectTestLabelSoftFocus, x3_gEffectTestChannelsResetE, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelResetETable[2] = {{x3_gEffectTestLabelSoftFocus, x3_gEffectTestChannelsResetE, 0, 0}, {0}};
 
-s32 x3_gEffectTestBankFourItems[4] = {x3_gEffectTestLabelNormal, x3_gEffectTestLabelCross, x3_gEffectTestLabelLine,
+const char *x3_gEffectTestBankFourItems[4] = {x3_gEffectTestLabelNormal, x3_gEffectTestLabelCross, x3_gEffectTestLabelLine,
                                    x3_gEffectTestLabelColumn};
 
 ChannelParams x3_gEffectTestChannelParamsA[34] = {
-    {x3_gEffectTestLabelIndexZero, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelIndexOne, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelIndexTwo, 0, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
-    {x3_gEffectTestLabelIndexThree, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexFour, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexFive, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexSix, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexSeven, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexEight, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexNine, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex10, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex11, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex12, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex13, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelExZero, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExOne, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExTwo, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExThree, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExFour, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExFive, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExSix, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExSeven, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExEight, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExNine, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx10, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx11, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx12, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx13, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx14, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelLoad, 0, {0}, 5, 1, 0, x3_effectTestNoOp22, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestNoOp21, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelIndexZero, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelIndexOne, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelIndexTwo, {0}, 0, 1, 0, 0, x3_cycleStepARange255, x3_cycleStepBRange255, 0},
+    {x3_gEffectTestLabelIndexThree, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexFour, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexFive, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexSix, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexSeven, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexEight, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexNine, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex10, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex11, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex12, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex13, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelExZero, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExOne, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExTwo, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExThree, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExFour, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExFive, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExSix, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExSeven, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExEight, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExNine, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx10, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx11, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx12, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx13, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx14, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelLoad, {0}, 5, 1, 0, x3_effectTestNoOp22, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestNoOp21, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTableA[8] = {x3_gEffectTestLabelExperimentRoomFirst, x3_gEffectTestChannelParamsA, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTableA[2] = {{x3_gEffectTestLabelExperimentRoomFirst, x3_gEffectTestChannelParamsA, 0, 0}, {0}};
 
 s32 x3_gEffectTestChannelExtraA[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 ChannelParams x3_gEffectTestChannelParamsB[34] = {
-    {x3_gEffectTestLabelIndexZero, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexOne, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexTwo, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexThree, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexFour, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexFive, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexSix, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexSeven, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexEight, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexNine, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex10, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex11, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex12, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex13, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelExZero, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExOne, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExTwo, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExThree, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExFour, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExFive, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExSix, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExSeven, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExEight, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExNine, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx10, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx11, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx12, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx13, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx14, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelLoad, 0, {0}, 5, 1, 0, x3_effectTestNoOp24, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestNoOp23, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelIndexZero, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexOne, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexTwo, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexThree, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexFour, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexFive, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexSix, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexSeven, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexEight, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexNine, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex10, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex11, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex12, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex13, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelExZero, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExOne, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExTwo, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExThree, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExFour, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExFive, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExSix, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExSeven, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExEight, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExNine, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx10, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx11, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx12, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx13, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx14, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelLoad, {0}, 5, 1, 0, x3_effectTestNoOp24, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestNoOp23, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelSetMainEntry[8] = {
-    x3_gEffectTestLabelExperimentRoomSecond, x3_gEffectTestChannelParamsB, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelSetMainEntry[2] = {{x3_gEffectTestLabelExperimentRoomSecond, x3_gEffectTestChannelParamsB, 0, 0}, {0}};
 
 s32 x3_gEffectTestChannelExtraB[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 ChannelParams x3_gEffectTestChannelParams23[34] = {
-    {x3_gEffectTestLabelIndexZero, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexOne, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexTwo, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexThree, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexFour, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexFive, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexSix, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexSeven, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexEight, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexNine, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex10, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex11, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex12, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex13, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelExZero, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExOne, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExTwo, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExThree, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExFour, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExFive, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExSix, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExSeven, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExEight, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExNine, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx10, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx11, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx12, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx13, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx14, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelLoad, 0, {0}, 5, 1, 0, x3_effectTestNoOp25, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage23, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelIndexZero, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexOne, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexTwo, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexThree, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexFour, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexFive, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexSix, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexSeven, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexEight, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexNine, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex10, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex11, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex12, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex13, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelExZero, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExOne, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExTwo, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExThree, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExFour, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExFive, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExSix, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExSeven, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExEight, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExNine, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx10, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx11, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx12, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx13, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx14, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelLoad, {0}, 5, 1, 0, x3_effectTestNoOp25, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage23, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelSetTwentyThreeEntry[8] = {
-    x3_gEffectTestLabelExperimentRoomThird, x3_gEffectTestChannelParams23, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelSetTwentyThreeEntry[2] = {{x3_gEffectTestLabelExperimentRoomThird, x3_gEffectTestChannelParams23, 0, 0}, {0}};
 
 s32 x3_gEffectTestChannelExtra23[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 ChannelParams x3_gEffectTestChannelParams24[34] = {
-    {x3_gEffectTestLabelIndexZero, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexOne, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexTwo, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexThree, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexFour, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexFive, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexSix, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexSeven, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexEight, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexNine, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex10, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex11, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex12, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex13, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelExZero, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExOne, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExTwo, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExThree, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExFour, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExFive, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExSix, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExSeven, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExEight, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExNine, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx10, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx11, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx12, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx13, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx14, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelLoad, 0, {0}, 5, 1, 0, x3_effectTestNoOp26, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage24, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelIndexZero, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexOne, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexTwo, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexThree, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexFour, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexFive, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexSix, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexSeven, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexEight, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexNine, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex10, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex11, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex12, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex13, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelExZero, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExOne, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExTwo, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExThree, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExFour, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExFive, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExSix, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExSeven, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExEight, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExNine, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx10, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx11, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx12, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx13, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx14, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelLoad, {0}, 5, 1, 0, x3_effectTestNoOp26, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage24, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelSetTwentyFourEntry[8] = {
-    x3_gEffectTestLabelExperimentRoomFourth, x3_gEffectTestChannelParams24, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelSetTwentyFourEntry[2] = {{x3_gEffectTestLabelExperimentRoomFourth, x3_gEffectTestChannelParams24, 0, 0}, {0}};
 
 s32 x3_gEffectTestChannelExtra24[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 ChannelParams x3_gEffectTestChannelParams25[34] = {
-    {x3_gEffectTestLabelIndexZero, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexOne, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexTwo, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexThree, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexFour, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexFive, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexSix, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexSeven, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexEight, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexNine, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex10, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex11, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex12, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex13, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelExZero, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExOne, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExTwo, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExThree, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExFour, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExFive, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExSix, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExSeven, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExEight, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExNine, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx10, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx11, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx12, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx13, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx14, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelLoad, 0, {0}, 5, 1, 0, x3_effectTestNoOp27, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage25, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelIndexZero, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexOne, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexTwo, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexThree, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexFour, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexFive, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexSix, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexSeven, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexEight, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexNine, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex10, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex11, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex12, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex13, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelExZero, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExOne, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExTwo, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExThree, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExFour, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExFive, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExSix, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExSeven, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExEight, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExNine, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx10, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx11, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx12, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx13, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx14, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelLoad, {0}, 5, 1, 0, x3_effectTestNoOp27, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage25, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelSetTwentyFiveEntry[8] = {
-    x3_gEffectTestLaboratoryFiveText, x3_gEffectTestChannelParams25, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelSetTwentyFiveEntry[2] = {{x3_gEffectTestLaboratoryFiveText, x3_gEffectTestChannelParams25, 0, 0}, {0}};
 
 s32 x3_gEffectTestChannelExtra25[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 ChannelParams x3_gEffectTestChannelParams26[34] = {
-    {x3_gEffectTestLabelIndexZero, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexOne, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexTwo, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexThree, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexFour, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexFive, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexSix, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexSeven, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexEight, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexNine, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex10, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex11, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex12, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex13, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelExZero, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExOne, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExTwo, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExThree, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExFour, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExFive, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExSix, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExSeven, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExEight, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExNine, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx10, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx11, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx12, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx13, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx14, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelLoad, 0, {0}, 5, 1, 0, x3_effectTestNoOp28, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage26, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelIndexZero, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexOne, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexTwo, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexThree, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexFour, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexFive, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexSix, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexSeven, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexEight, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexNine, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex10, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex11, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex12, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex13, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelExZero, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExOne, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExTwo, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExThree, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExFour, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExFive, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExSix, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExSeven, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExEight, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExNine, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx10, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx11, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx12, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx13, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx14, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelLoad, {0}, 5, 1, 0, x3_effectTestNoOp28, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage26, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelSetTwentySixEntry[8] = {
-    x3_gEffectTestLaboratorySixText, x3_gEffectTestChannelParams26, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelSetTwentySixEntry[2] = {{x3_gEffectTestLaboratorySixText, x3_gEffectTestChannelParams26, 0, 0}, {0}};
 
 s32 x3_gEffectTestChannelExtra26[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 ChannelParams x3_gEffectTestChannelParams27[34] = {
-    {x3_gEffectTestLabelIndexZero, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexOne, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexTwo, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexThree, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexFour, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexFive, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexSix, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexSeven, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexEight, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndexNine, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex10, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex11, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex12, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelIndex13, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelExZero, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExOne, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExTwo, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExThree, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExFour, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExFive, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExSix, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExSeven, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExEight, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelExNine, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx10, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx11, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx12, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx13, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestLabelEx14, 0, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelLoad, 0, {0}, 5, 1, 0, x3_effectTestNoOp29, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSeedPage27, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestLabelIndexZero, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexOne, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexTwo, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexThree, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexFour, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexFive, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexSix, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexSeven, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexEight, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndexNine, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex10, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex11, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex12, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelIndex13, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelExZero, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExOne, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExTwo, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExThree, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExFour, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExFive, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExSix, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExSeven, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExEight, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelExNine, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx10, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx11, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx12, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx13, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestLabelEx14, {0}, 0, 1, 0, 0, x3_cycleStepASymRange4095, x3_cycleStepBSymRange4095, 0},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelLoad, {0}, 5, 1, 0, x3_effectTestNoOp29, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSeedPage27, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelSetTwentySevenEntry[8] = {
-    x3_gEffectTestLaboratorySevenText, x3_gEffectTestChannelParams27, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelSetTwentySevenEntry[2] = {{x3_gEffectTestLaboratorySevenText, x3_gEffectTestChannelParams27, 0, 0}, {0}};
 
 s32 x3_gEffectTestChannelExtra27[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 ChannelParams x3_gEffectTestSetupChannels[9] = {
-    {x3_gEffectTestGlowDrawingLabelText,
-     0,
-     {0},
-     3,
+    {x3_gEffectTestGlowDrawingLabelText, {0}, 3,
      1,
      0,
      0,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
      0},
-    {x3_gEffectTestMovementSpeedLabelText,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestMovementSpeedLabelText, {0}, 0,
      1,
      x3_effectTestFloatBankAText,
      0,
      x3_effectTestStepDownMaxTwelve,
      x3_effectTestStepUpMaxTwelve,
      0},
-    {x3_gEffectTestRotationSpeedLabelText,
-     0,
-     {0},
-     0,
+    {x3_gEffectTestRotationSpeedLabelText, {0}, 0,
      1,
      x3_effectTestFloatBankBText,
      0,
      x3_effectTestStepDownMaxNine,
      x3_effectTestStepUpMaxNine,
      0},
-    {x3_gEffectTestGridLabelText, 0, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
-    {x3_gEffectTestClearColorLabelText, 0, {0}, 5, 1, 0, x3_channelTableEnterChild, 0, 0, 0x3EC660},
-    {x3_gEffectTestScissoringLabelText, 0, {0}, 5, 1, 0, x3_channelTableEnterChild, 0, 0, 0x3EC9A0},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestLabelReset, 0, {0}, 5, 1, 0, x3_effectTestSetupChannels, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestGridLabelText, {0}, 3, 1, 0, 0, x3_channelTableToggleTerminator, x3_channelTableToggleTerminator, 0},
+    {x3_gEffectTestClearColorLabelText, {0}, 5, 1, 0, x3_channelTableEnterChild, 0, 0, x3_gEnvChannelTable},
+    {x3_gEffectTestScissoringLabelText, {0}, 5, 1, 0, x3_channelTableEnterChild, 0, 0, x3_gEnvCameraChannelTable},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestLabelReset, {0}, 5, 1, 0, x3_effectTestSetupChannels, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelSetSetupEntry[8] = {x3_gEffectTestOptionsTitleText, x3_gEffectTestSetupChannels, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelSetSetupEntry[2] = {{x3_gEffectTestOptionsTitleText, x3_gEffectTestSetupChannels, 0, 0}, {0}};
 
 f32 x3_gEffectTestFloatBankAValues[14] = {
     0.00100000005f, 0.00200000009f, 0.00499999989f, 0.00999999978f, 0.0199999996f, 0.0500000007f, 0.100000001f,
@@ -5400,329 +5202,229 @@ f32 x3_gEffectTestFloatBankBValues[12] = {0.00100000005f, 0.00200000009f, 0.0049
                                        0.5f,           1.0f,           0.0f,           0.0f};
 
 ChannelParams x3_gEffectTestChannelEnable[36] = {
-    {x3_gEffectTestLabelBlurAmount,
-     0,
-     {0},
-     3,
+    {x3_gEffectTestLabelBlurAmount, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3ED140},
-    {x3_gEffectTestWaveBlurLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable00},
+    {x3_gEffectTestWaveBlurLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3ED840},
-    {x3_gEffectTestWaveBlurSecondLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable01},
+    {x3_gEffectTestWaveBlurSecondLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3EE260},
-    {x3_gEffectTestDistortionLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable02},
+    {x3_gEffectTestDistortionLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3EE960},
-    {x3_gEffectTestUndulationLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable03},
+    {x3_gEffectTestUndulationLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3EF100},
-    {x3_gEffectTestUndulationSecondLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable04},
+    {x3_gEffectTestUndulationSecondLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3EF940},
-    {x3_gEffectTestRippleLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable05},
+    {x3_gEffectTestRippleLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F02C0},
-    {x3_gEffectTestRippleSecondLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable06},
+    {x3_gEffectTestRippleSecondLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F0C40},
-    {x3_gEffectTestDepthOfFieldLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable07},
+    {x3_gEffectTestDepthOfFieldLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F1160},
-    {x3_gEffectTestDepthOfFieldSecondLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelResetATable},
+    {x3_gEffectTestDepthOfFieldSecondLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F1540},
-    {x3_gEffectTestSpecularLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelResetBTable},
+    {x3_gEffectTestSpecularLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F1E20},
-    {x3_gEffectTestNoiseLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable10},
+    {x3_gEffectTestNoiseLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F2840},
-    {x3_gEffectTestNoiseSecondLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable11},
+    {x3_gEffectTestNoiseSecondLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F2F50},
-    {x3_gEffectTestTorusLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelResetCTable},
+    {x3_gEffectTestTorusLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F3AB8},
-    {x3_gEffectTestBendLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable13},
+    {x3_gEffectTestBendLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F4398},
-    {x3_gEffectTestHeatHazeLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable14},
+    {x3_gEffectTestHeatHazeLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F4F98},
-    {x3_gEffectTestMosaicLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable15},
+    {x3_gEffectTestMosaicLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F5918},
-    {x3_gEffectTestNegativePositiveLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable16},
+    {x3_gEffectTestNegativePositiveLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F60E0},
-    {x3_gEffectTestMonochromeLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable17},
+    {x3_gEffectTestMonochromeLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F66A0},
-    {x3_gEffectTestImageCorrectionLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelResetDTable},
+    {x3_gEffectTestImageCorrectionLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F6C60},
-    {x3_gEffectTestSoftLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTable19},
+    {x3_gEffectTestSoftLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F70E0},
-    {x3_gEffectTestLaboratoryLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelResetETable},
+    {x3_gEffectTestLaboratoryLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F8650},
-    {x3_gEffectTestLaboratoryTwoLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelTableA},
+    {x3_gEffectTestLaboratoryTwoLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3F9BF0},
-    {x3_gEffectTestLaboratoryThreeLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelSetMainEntry},
+    {x3_gEffectTestLaboratoryThreeLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3FB190},
-    {x3_gEffectTestLaboratoryFourLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelSetTwentyThreeEntry},
+    {x3_gEffectTestLaboratoryFourLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3FC730},
-    {x3_gEffectTestLaboratoryFiveLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelSetTwentyFourEntry},
+    {x3_gEffectTestLaboratoryFiveLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3FDCD0},
-    {x3_gEffectTestLaboratorySixLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelSetTwentyFiveEntry},
+    {x3_gEffectTestLaboratorySixLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x3FF270},
-    {x3_gEffectTestLaboratorySevenLabelText,
-     0,
-     {0},
-     3,
+     x3_gEffectTestChannelSetTwentySixEntry},
+    {x3_gEffectTestLaboratorySevenLabelText, {0}, 3,
      1,
      0,
      x3_channelTableEnterChild,
      x3_channelTableToggleTerminator,
      x3_channelTableToggleTerminator,
-     0x400810},
-    {x3_gEffectTestBlankText, 0, {0}, 5, 0, 0, 0, 0, 0, 0},
-    {x3_gEffectTestCharacterLabelText,
-     0,
-     {0},
-     0,
+     x3_gEffectTestChannelSetTwentySevenEntry},
+    {x3_gEffectTestBlankText, {0}, 5, 0, 0, 0, 0, 0, 0},
+    {x3_gEffectTestCharacterLabelText, {0}, 0,
      1,
      x3_effectTestCharacterText,
      0,
      x3_effectTestCharacterStepDown,
      x3_effectTestCharacterStepUp,
      0},
-    {x3_gEffectTestMapLabelText, 0, {0}, 0, 1, x3_effectTestMapText, 0, x3_effectTestMapStepDown, x3_effectTestMapStepUp, 0},
-    {x3_gEffectTestOptionsLabelText, 0, {0}, 5, 1, 0, x3_channelTableEnterChild, 0, 0, 0x400E10},
-    {x3_gEffectTestSpEnumerationLabelText, 0, {0}, 5, 1, 0, x3_slotHookNoop, 0, 0, 0},
-    {x3_gEffectTestEncounterLabelText, 0, {0}, 5, 1, 0, x3_shatterTransitionStart, 0, 0, 0},
-    {x3_gEffectTestExitLabelText, 0, {0}, 3, 1, x3_effectTestTextBlank, x3_effectTestRecordSetOn, 0, 0, 0},
-    {0, 0, {0}, 5, 0, 0, 0, 0, 0, 0}};
+    {x3_gEffectTestMapLabelText, {0}, 0, 1, x3_effectTestMapText, 0, x3_effectTestMapStepDown, x3_effectTestMapStepUp, 0},
+    {x3_gEffectTestOptionsLabelText, {0}, 5, 1, 0, x3_channelTableEnterChild, 0, 0, x3_gEffectTestChannelSetSetupEntry},
+    {x3_gEffectTestSpEnumerationLabelText, {0}, 5, 1, 0, x3_slotHookNoop, 0, 0, 0},
+    {x3_gEffectTestEncounterLabelText, {0}, 5, 1, 0, x3_shatterTransitionStart, 0, 0, 0},
+    {x3_gEffectTestExitLabelText, {0}, 3, 1, x3_effectTestTextBlank, x3_effectTestRecordSetOn, 0, 0, 0},
+    {0, {0}, 5, 0, 0, 0, 0, 0, 0}};
 
-s32 x3_gEffectTestChannelTable[8] = {x3_gEffectTestSettingsTitleText, x3_gEffectTestChannelEnable, 0, 0, 0, 0, 0, 0};
+ChannelRoot x3_gEffectTestChannelTable[2] = {{x3_gEffectTestSettingsTitleText, x3_gEffectTestChannelEnable, 0, 0}, {0}};
 
-s32 x3_gEffectTestCharacterNames[6] = {x3_gEffectTestOpLabelOff,    x3_gEffectTestCastNameKosmos,   x3_gEffectTestCastNameRobo,
-                                    x3_gEffectTestCastNameZohar, x3_gEffectTestCastNameNephilim, x3_gEffectTestCastNameZiggy};
+const char *x3_gEffectTestCharacterNames[6] = {
+    x3_gEffectTestOpLabelOff,       X3_TEXT_CELL(X3_TEXT_MAIN_G_EFFECT_TEST_CAST_NAME_KOSMOS),
+    x3_gEffectTestCastNameRobo,     x3_gEffectTestCastNameZohar,
+    x3_gEffectTestCastNameNephilim, x3_gEffectTestCastNameZiggy};
 
-s32 x3_gEffectTestMapNames[20] = {x3_gEffectTestOpLabelOff,
-                               x3_gEffectTestAssetNameMom14,
-                               x3_gEffectTestAssetNameMom24,
-                               x3_gEffectTestAssetNameMom28,
-                               x3_gEffectTestAssetNameOmg19,
-                               0,
-                               0,
-                               0x53D358,
-                               0,
-                               0,
-                               x3_debugMenuNoopHead,
-                               x3_debugMenuNoopTail,
-                               0,
-                               0x53D368,
-                               0,
-                               0,
-                               x3_debugMenuNoopHead,
-                               0,
-                               0,
-                               0};
+/* The names of the maps. The original's symbol also covered the words of the next object (fifteen words that no code of
+ * this file reads). */
+const char *x3_gEffectTestMapNames[5] = {x3_gEffectTestOpLabelOff, x3_gEffectTestAssetNameMom14,
+                                         x3_gEffectTestAssetNameMom24, x3_gEffectTestAssetNameMom28,
+                                         x3_gEffectTestAssetNameOmg19};
 
 /* Not part of the effect test: these limits belong to the HUD of hudPanels.c; they sit here only because of the data
  * address order. */
@@ -6363,8 +6065,6 @@ const char x3_gEffectTestCastNameRobo[8] = "\xa5"
                                         "\xdc"
                                         "";
 
-const char x3_gEffectTestCastNameKosmos[8] = "KOS-MOS";
-
 const char x3_gEffectTestAssetNameOmg19[8] = "OMG19";
 
 const char x3_gEffectTestAssetNameMom28[8] = "MOM28";
@@ -6414,3 +6114,9 @@ const char x3_gEffectTestFilePathTxyE2Mom24[56] = "host0:/home/xeno/work/tetsuya
                                                "\xa4"
                                                "\xeb"
                                                "\n";
+
+/* TEXT: cells of the tables of this file that x3_text_mount fills. */
+static const X3TextCell x3_text_cells[] = {
+    X3_TEXT_POINTER_CELL(x3_gEffectTestCharacterNames[1], X3_TEXT_MAIN_G_EFFECT_TEST_CAST_NAME_KOSMOS),
+};
+X3_TEXT_CELLS(x3_text_cells)

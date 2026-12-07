@@ -104,11 +104,11 @@ int x3_vpadMenuInput(void) {
     return sceneState;
 }
 
-int x3_sceneStateDispatch(int);
-int x3_hudCommandMenuSetOpen(int);
-int x3_hudFadingTextSetVisible(int);
-int x3_hudQueuedTextSetVisible(int);
-void x3_cellMarkerSetActor(int value);
+void x3_sceneStateDispatch(s32 line);
+void x3_hudCommandMenuSetOpen(s32 value);
+void x3_hudFadingTextSetVisible(s32 value);
+void x3_hudQueuedTextSetVisible(s32 value);
+void x3_cellMarkerSetActor(struct XenoActor *actor);
 
 /* Enables the virtual pad for a unit: builds its top menu, sets hudCommandMenuSetOpen and state flags 0x10 and 0x80,
  * stores the actor and dispatches the scene state of top line 0. */
@@ -117,7 +117,7 @@ void x3_battleUnitVPadEnable(BattleUnit *battleUnit) {
     x3_hudCommandMenuSetOpen(1);
     x3_hudFadingTextSetVisible(1);
     x3_hudQueuedTextSetVisible(1);
-    x3_cellMarkerSetActor((int)battleUnit->motionActor);
+    x3_cellMarkerSetActor(battleUnit->motionActor);
     x3_sceneStateDispatch(x3_cursorMemoryGet(battleUnit, 0)->line);
 }
 
@@ -165,7 +165,7 @@ typedef struct VPadMenuTable {
 extern const VPadMenuTable x3_gVPadMenuTable;
 
 
-int x3_mrPackModeAAppendRecords(VPadMenuSlot *, int);
+void x3_mrPackModeAAppendRecords(VPadMenuSlot *slots, s32 count);
 
 /* Builds the top command menu of a unit. Each line from VPAD_TOP_LINE_ITEM on is usable when its submenu has an
  * entry for the unit's key (item and slot flags, action keys, battle slot entries, reserve members). Line 0 is always
@@ -238,6 +238,12 @@ void x3_vpadMenuBuild(BattleUnit *battleUnit) {
 
 static struct FadeTask *gVPadTask;
 
+/* The update of the virtual pad's task: the task record is not read. */
+static void vpadTaskUpdate(struct FadeTask *task) {
+    (void)task;
+    x3_vpadTickAll();
+}
+
 /* Claims a battle task for the virtual pad, keeps it in gVPadTask and sets its update to vpadTickAll. Returns 0
  * when no task is free; when a task is claimed the function ends without a return value. */
 int x3_vpadTaskStart(void) {
@@ -247,8 +253,9 @@ int x3_vpadTaskStart(void) {
     if (task == 0) {
         return 0;
     }
-    task->update = (void (*)(struct FadeTask *))x3_vpadTickAll;
-    /* kept: the claimed path falls off the end, as in the original */
+    task->update = vpadTaskUpdate;
+    /* The original fell off the end here and returned whatever its register held. The task is the useful value. */
+    return 1;
 }
 
 /* Per-frame update of the virtual pad: party stats, target stats and boost gauges. */
@@ -260,9 +267,9 @@ void x3_vpadTickAll(void) {
 
 void x3_hudPartyPanelSetVisible(int mode, int bitOn);
 
-int x3_hudBoostGaugesSetVisible(int);
+void x3_hudBoostGaugesSetVisible(s32 value);
 
-int x3_hudBoostPromptsSetOpen(int);
+void x3_hudBoostPromptsSetOpen(s32 value);
 
 /* Stops the virtual pad: clears the three sub-modes of hudPartyPanelSetVisible, releases its task and clears flag 0x20
  * and hudBoostPromptsSetOpen. */
@@ -280,7 +287,7 @@ void x3_vpadTaskStop(void) {
     x3_hudBoostPromptsSetOpen(0);
 }
 
-int x3_hudTurnLaneSetVisible(int);
+void x3_hudTurnLaneSetVisible(s32 value);
 
 /* Sets the scene state flags 0x8 and 0x20 on together. Nothing to do with the studio camera. */
 void x3_vpadSceneFlagsSet(void) {
@@ -403,7 +410,7 @@ void x3_dataVPadReset(void) {
 /* Lookup keys of the live units, 32 ints: keyBuffClear rebuilds them. */
 static int gBattleUnitLookupKeys[32];
 
-void x3_turnOrderApplyKeys(int *list);
+s32 x3_turnOrderApplyKeys(s32 *activeSlotLevels);
 
 /* Rebuilds the key list: zeroes the buffer, copies the lookup key of every live unit into it in table order, then walks
  * it. */
@@ -497,15 +504,15 @@ void x3_vpadActionDisable(void) {
     x3_hudBoostPromptsSetOpen(0);
 }
 
-int x3_turnOrderBoostWait(int, short, int);
+s32 x3_turnOrderBoostWait(s32 battleSlot, s32 unused_arg1, s32 active);
 
 /* Binds the lookup key of a unit to a wep/sp panel; mode 1 passes 0 as the flag, every other mode 1. */
 void x3_vpadBindLookupKey(BattleUnit *battleUnit, int wepSpPanelIndex, int panelMode) {
     x3_turnOrderBoostWait(wepSpPanelIndex, battleUnit->stats->lookupKey, panelMode != 1);
 }
 
-int x3_turnOrderBoostEnter(int);
-int x3_turnOrderBoostCancel(int);
+void x3_turnOrderBoostEnter(s32 side);
+void x3_turnOrderBoostCancel(s32 side);
 
 /* limitReached is 1 when the unit's lookup key is at least BATTLE_UNIT_COUNT (kept: the compare with the zeroed local
  * is the original shape). The count argument is not used here. Broken units call turnOrderBoostEnter, the

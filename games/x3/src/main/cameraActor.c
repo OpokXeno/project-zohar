@@ -2,6 +2,7 @@
 #include "shared.h"
 #include "main/cameraActor.h"
 #include "main/equipSkill.h"
+#include "main/xgl_2.h"
 
 extern f32 x3_gSkillBoardPageY[];
 extern f32 x3_gSkillBoardRowOffset[];
@@ -29,25 +30,12 @@ void x3_skillBoardFadeClear(CameraActor *actor) {
     x3_setSteppedValue(&actor->steppedValues[0], 0, 0);
 }
 
-typedef struct StudioCamera {
-    s32 active;
-    s32 mode;
-    unsigned char unmodeled_08[0x8C];
-    f32 fieldOfView;
-    unsigned char unmodeled_98[8];
-    CameraVector rotation;
-    unsigned char unmodeled_B0[0x20];
-    CameraVector position;
-} StudioCamera;
-
-StudioCamera *x3_xglStudioGetCamera2(int camera_index);
-
 /* Attaches the skill board camera to a cell (page and row): resets its stepped values, stores character, page and row
  * (page and row go to 0 when skillBoardRowVisible rejects them), then sets studio camera 1 to the position of the cell
  * and copies the camera pose into the actor. */
 void x3_skillBoardCameraAttach(CameraActor *actor, s32 character, s32 page, s32 row) {
     Vector4 target;
-    StudioCamera *camera;
+    XglCamera *camera;
 
     x3_setSteppedValue(&actor->steppedValues[0], 0, 0);
     x3_setSteppedValue(&actor->steppedValues[1], 0x1000, 0x1000);
@@ -60,18 +48,22 @@ void x3_skillBoardCameraAttach(CameraActor *actor, s32 character, s32 page, s32 
         actor->page = 0;
         actor->row = 0;
     }
+    /* Port: the studio camera is reached through its own members (state, travel position, rotation and field of view)
+     * in place of the original's view of fixed offsets. */
     camera = x3_xglStudioGetCamera2(1);
-    camera->mode = 4;
+    camera->cameraState = 4;
     x3_skillBoardCellPosition(&target, page, row);
-    camera->position.vector.x = target.x;
-    camera->position.vector.y = target.y - 1.0f;
-    camera->position.vector.z = 16.0f;
-    camera->rotation.vector.z = 0.0f;
-    camera->rotation.vector.y = 0.0f;
-    camera->rotation.vector.x = 0.0f;
-    camera->fieldOfView = 0.69813174f;
-    actor->previousPosition = actor->position = camera->position;
-    actor->previousRotation = actor->rotation = camera->rotation;
+    camera->travel.position.x = target.x;
+    camera->travel.position.y = target.y - 1.0f;
+    camera->travel.position.z = 16.0f;
+    camera->travel.rotation.z = 0.0f;
+    camera->travel.rotation.y = 0.0f;
+    camera->travel.rotation.x = 0.0f;
+    camera->travel.fov = 0.69813174f;
+    actor->position.vector = camera->travel.position;
+    actor->previousPosition = actor->position;
+    actor->rotation.vector = camera->travel.rotation;
+    actor->previousRotation = actor->rotation;
     camera->active = 1;
 }
 

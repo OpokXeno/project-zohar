@@ -31,7 +31,15 @@ typedef struct PlaneGroup {
     f32 alpha;                 /* 0x340 */
     s32 enabled;               /* 0x344, the owner key: nonzero while the group is in use */
     u8 unk_348[0x350 - 0x348];
-    s32 stateWords[4]; /* 0x350 */
+    union {
+        s32 stateWords[4]; /* 0x350 */
+        struct {
+            f32 planeOffsetX; /* 0x350, the slide of the badge plane while the group animates */
+            f32 planeOffsetY; /* 0x354 */
+            f32 planeTintX;   /* 0x358, the slide of the tinted planes */
+            f32 planeTintY;   /* 0x35C */
+        };
+    };
     s32 phase;         /* 0x360 */
     s32 rowValue;      /* 0x364 */
     s32 highlightFlag; /* 0x368 */
@@ -73,5 +81,8 @@ typedef struct SceneStateBlock {
 } SceneStateBlock;
 
 extern SceneStateBlock x3_gTurnOrderLane;
+
+/* Moves a plane group towards the label height of its row (defined with the pad menus); returns whether it arrived. */
+s32 x3_planeGroupSlideToLabelY(PlaneGroup *planeGroup);
 
 #endif /* INCLUDE_MAIN_SCENESTATEBLOCK_H */

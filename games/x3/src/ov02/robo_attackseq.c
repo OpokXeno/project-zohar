@@ -2,6 +2,22 @@
  * OV02 original TU 77: 0x00aa7160..0x00aa7890 (10 functions)
  */
 #include "common.h"
+#include "main/xgl_2.h"
+#include "ov02/robo_res.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_order.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_menu.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
+#include "engine/zgs_vec.h"
 #include "main/assert_fail.h"
 #include "ov02/robo_attackseq.h"
 #include "ov02/robo_battle.h"
@@ -30,22 +46,19 @@ void x3_roboAttackSeqClear(void) {
     memset(attackSeq, 0, sizeof(RoboAttackSeq));
 }
 
-void x3_battleActorAdvanceMoveScript(BattleActor *);
-s32 x3_roboActorIsManual(BattleActor *);
-void x3_battleCaptionBoxShow(s32);
+void x3_battleActorAdvanceMoveScript(BattleActor *actor);
 
 /* One update of the attack sequence: moves every battle actor by its move script, runs the state callback while the
  * sequence is in the callback phase, steps the E.S. caption box and advances every actor again. */
 void x3_roboAttackSeqUpdate(void) {
-    BattleActor *leadAttacker;
     s32 scriptSlot;
     s32 advanceSlot;
-    s32 entryStepFlag;
     RoboAttackSeq *attackSeq;
     BattleActor *scriptActor;
     BattleActor *advanceActor;
+    BattleActor *leadAttacker;
+    s32 leadIsAutomatic = 0;
 
-    entryStepFlag = 0;
     attackSeq = x3_roboAttackSeqGetState();
     scriptSlot = 0;
     do {
@@ -59,11 +72,12 @@ void x3_roboAttackSeqUpdate(void) {
         }
         attackSeq->handler.callback();
         leadAttacker = attackSeq->leadAttacker;
-        if ((x3_battleActorHasUnitHandle(leadAttacker) != 0) && (x3_roboCurrentIsPlayer(leadAttacker) != 0)) {
-            entryStepFlag = x3_roboActorIsManual(leadAttacker) == 0;
+        if (x3_battleActorHasUnitHandle(leadAttacker) != 0 && x3_roboCurrentIsPlayer(leadAttacker) != 0) {
+            leadIsAutomatic = x3_roboActorIsManual(leadAttacker) == 0;
         }
     }
-    x3_battleCaptionBoxShow(entryStepFlag);
+    /* The caption box shows while the lead attacker is a player unit under automatic control. */
+    x3_battleCaptionBoxShow(leadIsAutomatic);
     advanceSlot = 0;
     do {
         advanceActor = x3_roboBattleUnitGet(advanceSlot, "robo_attackseq.euc.c", 0x3F);
@@ -72,7 +86,7 @@ void x3_roboAttackSeqUpdate(void) {
     } while (advanceSlot < ROBO_BATTLE_UNIT_COUNT);
 }
 
-void x3_scWaterCrossingReset(s32 key);
+void x3_scWaterCrossingReset(XenoActor *actor);
 
 /* Resets the key ranges of every battle unit when a reset is requested, then clears the request. */
 void x3_roboAttackSeqResetKeyRanges(void) {
@@ -86,7 +100,7 @@ void x3_roboAttackSeqResetKeyRanges(void) {
             slotActor = x3_roboBattleUnitGet(index, "robo_attackseq.euc.c", 0x4B);
             if (x3_battleActorHasUnitHandle(slotActor) != 0) {
                 /* Null-guarded: slotActor->battleUnit->motionActor alone differs by 13 words. */
-                x3_scWaterCrossingReset((s32)(slotActor->battleUnit != 0 ? slotActor->battleUnit->motionActor : 0));
+                x3_scWaterCrossingReset(slotActor->battleUnit != 0 ? slotActor->battleUnit->motionActor : 0);
             }
         }
         attackSeq->keyRangeResetRequested = 0;
@@ -96,7 +110,6 @@ void x3_roboAttackSeqResetKeyRanges(void) {
 /* BattleActor.actorFlags: the positions keep their height. */
 #define ROBO_ACTOR_FLAG_NO_HEIGHT_CLAMP 0x8
 
-void x3_roboAttackSeqRestoreStats(void);
 void x3_scSampleEnableClear(void);
 
 /* Clamps the heights of the attack actor and of every record actor, makes each current height its home height, applies
@@ -104,7 +117,7 @@ void x3_scSampleEnableClear(void);
 void x3_roboAttackSeqEnd(void) {
     RoboAttackSeq *attackSeq;
     CombatSession *recordBlock;
-    Combatant *mainAttacker;
+    BattleCombatant *mainAttacker;
     BattleActor *actor;
     s32 i;
 
@@ -135,7 +148,6 @@ void x3_roboAttackSeqEnd(void) {
     x3_battleRecordBlockClear();
 }
 
-s32 x3_roboBattleFlowSetState(s32 kind, const char *file, s32 line);
 
 /* Sets the phase after a queued command of the lead attacker: 3 when the queue is exhausted or flag is set, else 2. */
 void x3_roboAttackSeqSetState(BattleActor *leadAttacker, s32 flag) {
@@ -155,8 +167,7 @@ const int x3_gRoboAttackSeqFullWeights[4] = {128, 128, 128, 128};
 const int x3_gRoboAttackSeqMaskTable[20] = {128, 0,   0,   128, 0, 128, 0,   128, 0,   0,
                                          128, 128, 128, 128, 0, 128, 128, 0,   128, 128};
 
-float x3_xglPointLengthXZ(Vector4 *from, Vector4 *to);
-void x3_xglVectorScaleXYZ(Vector4 *scaledVector, const Vector4 *vector, float scale);
+float x3_xglPointLengthXZ(Vector4 *startPoint, Vector4 *endPoint);
 
 typedef union RoboAttackWeightsBlock {
     int entries[4];
@@ -212,26 +223,16 @@ void x3_roboAttackSeqUpdateMoveVectors(void) {
             }
             stepScratch.fullWeights = *(const RoboAttackWeightsBlock *)x3_gRoboAttackSeqFullWeights;
             stepScratch.maskTable = *(const RoboAttackMaskBlock *)x3_gRoboAttackSeqMaskTable;
-            __asm__ __volatile__("lqc2 vf3, 0(%0)\n\t"
-                                 "lqc2 vf2, 0(%1)\n\t"
-                                 "vsub.xyz vf2, vf2, vf3\n\t"
-                                 "sqc2 vf2, 0(%2)"
-                                 :
-                                 : "r"(&stepScratch.endpoints.end), "r"(&stepScratch.endpoints.start),
-                                   "r"(&stepScratch.offsetVector)
-                                 : "memory");
+            zgs_vec_store(&stepScratch.offsetVector,
+                          zgs_vec_sub_xyz(zgs_vec_load(&stepScratch.endpoints.start),
+                                          zgs_vec_load(&stepScratch.endpoints.end)));
             x3_xglVectorScaleXYZ(&stepScratch.offsetVector, &stepScratch.offsetVector, 30.0f / endpointDistance);
             stepScratch.offsetVector.y = 0.0f;
             stepScratch.baseVector = stepScratch.endpoints.end;
             stepScratch.baseVector.y = 0.1f;
-            __asm__ __volatile__("lqc2 vf3, 0(%0)\n\t"
-                                 "lqc2 vf2, 0(%2)\n\t"
-                                 "vadd.xyz vf2, vf2, vf3\n\t"
-                                 "sqc2 vf2, 0(%1)"
-                                 :
-                                 : "r"(&stepScratch.offsetVector), "r"(&stepScratch.sumVector),
-                                   "r"(&stepScratch.baseVector)
-                                 : "memory");
+            zgs_vec_store(&stepScratch.sumVector,
+                          zgs_vec_add_xyz(zgs_vec_load(&stepScratch.baseVector),
+                                          zgs_vec_load(&stepScratch.offsetVector)));
             for (i = 0; i < 6; i++) {
                 stepScratch.baseVector.y += 10.0f;
                 stepScratch.sumVector.y += 10.0f;

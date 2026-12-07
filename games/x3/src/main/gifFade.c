@@ -2,52 +2,47 @@
 
 #include "shared.h"
 #include "main/Packet.h"
+#include "main/xgl_render.h"
+#include "main/xgl_pad.h"
+#include "main/filter.h"
+#include "x3_draw.h"
+#include "x3_page.h"
 typedef int s32;
 
-void sceVif1PkCnt(void *packet, unsigned int count);
-void sceVif1PkOpenDirectHLCode(XglPacket *packet, unsigned int count);
-void sceVif1PkCloseDirectHLCode(XglPacket *packet);
-void x3_gifStateReset(void);
-void x3_gifStateAddReg(int gifAddress, u64 gifData);
-void x3_gifStateFlush(void);
 extern int x3_gGtestEffectFrames;
-extern u16 x3_gRenderStateBlock[];
 
 /* Final callback 17 of Gtest: while gGtestEffectFrames is positive it blends the previous picture over the current one
- * (one GIF A+D block, fixed alpha = frame count) and counts the frames down by 3. */
+ * and counts the frames down by 3.
+ *
+ * PORT: the original queued one block of drawing registers. The draw is the same on the pages of x3_page.h: the
+ * picture of the frame before (the flip page), read bilinearly with its texel alpha, inset by 7 texels on every side
+ * and stretched over the whole frame, (Cs - Cd) * FIX + Cd with FIX the frame count, the vertex colour grey at the
+ * frame count in every channel, depth tested "always" and not written, the mask set on the drawn pixels (the
+ * original's forced top alpha bit). */
 void x3_gifFadeFrameCallback(XglPacket *packet) {
+    ZrState state;
+    u32 grey;
+
+    (void)packet;
     if (x3_gGtestEffectFrames > 0) {
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkOpenDirectHLCode(packet, 0);
-        x3_gifStateReset();
-        x3_gifStateAddReg(63, 0);
-        x3_gifStateAddReg(8, 5);
-        x3_gifStateAddReg(78, (u64)0x9880 << 17);
-        x3_gifStateAddReg(74, 1);
-        x3_gifStateAddReg(71, 0x30000);
-        x3_gifStateAddReg(66, ((u64)x3_gGtestEffectFrames << 32) | 100);
-        x3_gifStateAddReg(20, 96);
-        x3_gifStateAddReg(76, (u64)x3_gRenderStateBlock[11] | 0xff00000000080000ULL);
-        x3_gifStateAddReg(6, 0x24020000ULL | ((u64)(x3_gRenderStateBlock[12] << 5)) | ((u64)0xc800 << 19));
-        x3_gifStateAddReg(1, (u64)x3_gGtestEffectFrames | ((u64)x3_gGtestEffectFrames << 8) | ((u64)x3_gGtestEffectFrames << 16) |
-                              ((u64)x3_gGtestEffectFrames << 24) | 0x3f80000000000000ULL);
-        x3_gifStateAddReg(0, 342);
-        x3_gifStateAddReg(3, 0x00700070);
-        x3_gifStateAddReg(4, 0x71F76FF8);
-        x3_gifStateAddReg(3, 0x1B901F90);
-        x3_gifStateAddReg(4, 0x8DF78FF8);
-        x3_gifStateFlush();
-        sceVif1PkCloseDirectHLCode(packet);
+        if (x3_pageDrawState(&state, X3_PAGE_FRAME, X3_PAGE_LAST, 1, 1)) {
+            x3_draw_blend(&state, 0, 1, 2, 1, x3_gGtestEffectFrames & 0xFF);
+            x3_draw_test_word(&state, 0x30000);
+            state.mask_write = ZR_MASK_SET;
+            grey = (u32)x3_gGtestEffectFrames & 0xFF;
+            grey = grey | (grey << 8) | (grey << 16) | (grey << 24);
+            x3_pageSprite(&state, -8, -9, (512 << 4) - 8, (448 << 4) - 9, 0x70, 0x70, 0x1F90, 0x1B90, 0, grey, 512);
+            x3_pageDone();
+        }
         x3_gGtestEffectFrames -= 3;
     }
 }
 
-extern u16 gPad0HeldButtons[];
 void x3_xglRenderScaledModeSet(int active);
 
 /* Calls xglRenderScaledModeSet(0) when bit 0x2 of gPad0HeldButtons[0] is set. */
 void x3_renderScaledModeOffOnPad(void) {
-    if (gPad0HeldButtons[0] & 0x2) {
+    if (x3_padGetPortData(0)->held & 0x2) {
         /* kept: the do/while(0) keeps the call in its own block. */
         do {
             x3_xglRenderScaledModeSet(0);
@@ -64,7 +59,7 @@ typedef struct QuadVertexSlot {
 } QuadVertexSlot;
 
 /* Resets a QuadVertexSlot to the unit quad (x,y,z 0; w 1) and clears unk_50 and
- * sets enabled; the corner stores keep the order of the original. */
+ * sets enabled. The corner stores keep the order of the original. */
 void x3_quadVertexSlotReset(QuadVertexSlot *slot) {
     f32 zeroFloat;
     f32 oneFloat;

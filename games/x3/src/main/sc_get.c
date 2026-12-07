@@ -1,100 +1,36 @@
 #include "common.h"
 #include "shared.h"
-
-int x3_scGetImmAdrImmIdx2(int scriptBase, unsigned short *immediateTable, int immediateIndex);
-short x3_scGetImmNumIdx(short *immediateTable, int immediateIndex);
-int x3_scOfsToAdr(int encodedOffset);
+#include <string.h>
+#include "engine/zgs_vec.h"
+#include "main/sc_get.h"
+#include "main/rg_dispmodel.h"
+#include "main/sefEffectRuntime.h"
+#include "main/sv_get_image_item.h"
+#include "main/soundCue.h"
 
 #define SCRIPT_ADDRESS_NONE 0xFFFF /* absent table entry or address */
 
-typedef int s32;
-
-typedef struct ScRequest {
-    s32 sourceActor; /* +0x00 */
-    unsigned char unmodeled_04[0x28];
-    s32 effectKey; /* +0x2C */
-    unsigned char unmodeled_30[0x50];
-} ScRequest;
-
-/* Copies one 16-byte vector from source to destination with lq/sq through $8 (t0); $8 is a clobber. */
-static inline void QuadwordCopyT0(AlignedVector4 *destination, const Vector4 *source) {
-    __asm__ __volatile__("lq $8,0(%5)\n\tsq $8,0(%4)"
-                         : "=m"(destination->x), "=m"(destination->y), "=m"(destination->z), "=m"(destination->w)
-                         : "r"(destination), "r"(source)
-                         : "$8", "memory");
-}
-
-/* destination.xyz = left.xyz * scale on VU0 (vmulx.xyz, scale broadcast from vf2.x); only x, y and z are written. */
-static inline void Vu0SefScaleVectorXYZ(AlignedVector4 *destination, AlignedVector4 *left, f32 scale) {
-    __asm__ __volatile__("lqc2 vf1,0(%3)\n\tmfc1 $8,%4\n\tqmtc2 $8,vf2\n\tvmulx.xyz vf1,vf1,vf2x\n\tsqc2 vf1,0(%5)"
-                         : "=m"(destination->x), "=m"(destination->y), "=m"(destination->z)
-                         : "r"(left), "f"(scale), "r"(destination)
-                         : "$8", "memory");
-}
-
-/* destination.xyz = left.xyz + right.xyz on VU0 (vadd.xyz); only x, y and z are written. */
-static inline void Vu0SefAddVectorXYZ(AlignedVector4 *destination, AlignedVector4 *left, Vector4 *right) {
-    __asm__ __volatile__("lqc2 vf1,0(%3)\n\tlqc2 vf2,0(%4)\n\tvadd.xyz vf1,vf1,vf2\n\tsqc2 vf1,0(%5)"
-                         : "=m"(destination->x), "=m"(destination->y), "=m"(destination->z)
-                         : "r"(left), "r"(right), "r"(destination)
-                         : "memory");
-}
-
-typedef struct ScEffectSource ScEffectSource;
-
-typedef struct ScEffectObject {
-    unsigned int flags;
-    unsigned char unmodeled_04[0x04];
-    s32 optionWord;
-    unsigned char unmodeled_0C[0x04];
-    unsigned int stateFlags;
-    unsigned char unmodeled_14[0x10];
-    ScEffectSource *source;
-    unsigned char unmodeled_28[0x11E];
-    s16 index;
-    unsigned char unmodeled_148[0x24];
-    f32 time;
-} ScEffectObject;
-
-typedef struct ScEffectSource {
-    unsigned char unmodeled_00[0x20];
-    unsigned char probe[0x190];
-    Vector4 offsetA;
-    Vector4 offsetB;
-    unsigned char unmodeled_1D0[0x40];
-    Vector4 vector210;
-    unsigned char unmodeled_220[0x2CC];
-    s32 flags4EC;
-} ScEffectSource;
-
+/* The scheduler entry the spawn returns, as far as this file reads it: the effect's height in the y of its vector at
+ * +0x10 and its position at +0x40 (the layout of SefSchedulerEntry of sefEffectRuntime.c). */
 typedef struct ScSpawnedEffect {
-    unsigned char unmodeled_00[0x14];
-    f32 height;
-    unsigned char unmodeled_18[0x28];
-    DoublewordAlignedVector4 position;
+    unsigned char unmodeled_00[0x10];
+    AlignedVector4 heightVector; /* +0x10: the y is the height */
+    unsigned char unmodeled_20[0x20];
+    AlignedVector4 position; /* +0x40 */
 } ScSpawnedEffect;
+_Static_assert(offsetof(ScSpawnedEffect, position) == 0x40, "scheduler entry position");
 
 extern const s32 x3_scFootBoneAndCueTable[8];
 extern s32 x3_scEffectSpawnCounter;
-s32 x3_mapSoundAreaProbe(void *position, f32 *distance);
-void x3_sefRequestInitPlaced(void *effectObject);
-ScSpawnedEffect *x3_sefSpawnEffectFromRequest(ScRequest *request);
+s32 x3_mapSoundAreaProbe(const Vector4 *position, f32 *distance);
 s32 x3_wordTableGet(unsigned int wordIndex);
-s32 x3_XenoActorMulVector(s32 actor, s32 value, void *out, s32 count);
-s32 x3_footstepCommand(s32, s32, s32, s32);
 
-/* A float and its word bits: the store through this union decides the emitted code. */
-typedef union FloatWordUnion {
-    f32 asFloat;
-    s32 asWord;
-} FloatWordUnion;
-
-/* Footstep and ground effect update of one actor object: probes the ground under its source actor, then spawns the
- * surface effect or plays a sound cue. The state bits (1, 2, 4) and the object flags (0x100, 0x2000, 0x8000) pick the
- * branch. */
-void x3_scGroundEffectUpdate(ScEffectObject *effectObject) {
-    ScEffectSource *effectSource;
-    ScRequest spawnRequest;
+/* Footstep and ground effect update of one map unit (player, person or cast character): probes the ground under its
+ * actor, then spawns the surface effect or plays a sound cue. The kind bits of the unit (1, 2, 4) and its flags (0x100,
+ * 0x2000, 0x8000) pick the branch. */
+void x3_scGroundEffectUpdate(RgDispModel *effectObject) {
+    XenoActor *effectSource;
+    SefSpawnRequest spawnRequest;
     AlignedVector4 actorPosition;
     AlignedVector4 spawnOffset;
     ScSpawnedEffect *spawnedEffect;
@@ -110,22 +46,22 @@ void x3_scGroundEffectUpdate(ScEffectObject *effectObject) {
     if (effectObject == 0) {
         return;
     }
-    effectSource = effectObject->source;
-    stateFlags = effectObject->stateFlags;
-    objectIndex = effectObject->index;
+    effectSource = effectObject->actor;
+    stateFlags = effectObject->spawnKind;
+    objectIndex = effectObject->unk_146;
     if (effectSource == 0) {
         return;
     }
-    probeResult = x3_mapSoundAreaProbe(effectSource->probe, &probeDistance);
+    probeResult = x3_mapSoundAreaProbe((Vector4 *)&effectSource->position, &probeDistance);
     if (probeResult >= 77) {
         probeDistance = 0.0f;
     } else if (probeResult < 71) {
         probeDistance = 0.0f;
     }
-    if (effectObject->flags & 0x100) {
+    if (effectObject->modelFlags & 0x100) {
         if (stateFlags & 1) {
             x3_scEffectSpawnCounter = (x3_scEffectSpawnCounter + 1) & 3;
-            if (x3_scEffectSpawnCounter == 0 && effectObject->time != 0.0f) {
+            if (x3_scEffectSpawnCounter == 0 && effectObject->block.player.inputMagnitude != 0.0f) {
                 spawnCueId = x3_scFootBoneAndCueTable[1];
                 goto spawnEffect;
             }
@@ -133,9 +69,9 @@ void x3_scGroundEffectUpdate(ScEffectObject *effectObject) {
             if ((stateFlags & 4) == 0) {
                 goto spawnEffect;
             }
-            if (effectSource->flags4EC & 0x20000) {
+            if (effectSource->resetFlags & 0x20000) {
                 spawnMode = 1;
-            } else if (effectSource->flags4EC & 0x40000) {
+            } else if (effectSource->resetFlags & 0x40000) {
                 spawnMode = 0;
             }
             if (spawnMode != -1) {
@@ -144,9 +80,9 @@ void x3_scGroundEffectUpdate(ScEffectObject *effectObject) {
             return;
         }
     } else {
-        if (effectSource->flags4EC & 0x20000) {
+        if (effectSource->resetFlags & 0x20000) {
             spawnMode = 1;
-        } else if (effectSource->flags4EC & 0x40000) {
+        } else if (effectSource->resetFlags & 0x40000) {
             spawnMode = 0;
         }
         if (spawnMode == -1) {
@@ -158,64 +94,67 @@ void x3_scGroundEffectUpdate(ScEffectObject *effectObject) {
         spawnCueId = x3_scFootBoneAndCueTable[2 + spawnMode];
     spawnEffect:
         x3_sefRequestInitPlaced(&spawnRequest);
-        spawnRequest.sourceActor = (s32)effectSource;
+        spawnRequest.sourceActor = effectSource;
         spawnRequest.effectKey = 0;
         if ((spawnRequest.effectKey = x3_wordTableGet(probeResult)) != 0 &&
-            x3_XenoActorMulVector((s32)effectSource, spawnCueId, &actorPosition, 1) != 0) {
-            spawnedEffect = x3_sefSpawnEffectFromRequest(&spawnRequest);
+            x3_XenoActorMulVector(effectSource, spawnCueId, (Vector4 *)&actorPosition, 1) != 0) {
+            spawnedEffect = (ScSpawnedEffect *)x3_sefSpawnEffectFromRequest(&spawnRequest);
             if (spawnedEffect != 0) {
-                QuadwordCopyT0(&spawnOffset, &effectSource->vector210);
-                Vu0SefScaleVectorXYZ(&spawnOffset, &spawnOffset, 1.8f);
-                Vu0SefAddVectorXYZ(&spawnOffset, &spawnOffset, &effectSource->offsetA);
-                Vu0SefAddVectorXYZ(&spawnOffset, &spawnOffset, &effectSource->offsetB);
-                Vu0SefScaleVectorXYZ(&spawnOffset, &spawnOffset, 0.5f);
+                /* the light colours of the actor's light set (offsets 0x1B0 and 0x1C0 of the console's actor) and its
+                 * ambient colour (0x210): (ambient * 1.8 + colour A + colour B) * 0.5 with w = 1
+                 *   lq/sq through $8, then lqc2 vf1 / mfc1 $8 / qmtc2 $8, vf2 / vmulx.xyz vf1, vf1, vf2x / sqc2 vf1
+                 *   for each scale, and lqc2 vf1 / lqc2 vf2 / vadd.xyz vf1, vf1, vf2 / sqc2 vf1 for each sum */
+                Vector4 offset = zgs_vec_load(effectSource->light.ambient);
+                offset = zgs_vec_scale_xyz(offset, 1.8f);
+                offset = zgs_vec_add_xyz(offset, zgs_vec_load(effectSource->light.colors[0]));
+                offset = zgs_vec_add_xyz(offset, zgs_vec_load(effectSource->light.colors[1]));
+                offset = zgs_vec_scale_xyz(offset, 0.5f);
+                zgs_vec_store(&spawnOffset, offset);
                 spawnOffset.w = 1.0f;
-                spawnedEffect->position = spawnOffset;
+                zgs_vec_store(&spawnedEffect->position, zgs_vec_load(&spawnOffset));
                 if (probeDistance != 0.0f) {
-                    ((FloatWordUnion *)&spawnedEffect->height)->asFloat = probeDistance - actorPosition.y;
+                    spawnedEffect->heightVector.y = probeDistance - actorPosition.y;
                 }
             }
         }
     }
 playCues:
-    if (effectObject->flags & 0x100) {
+    if (effectObject->modelFlags & 0x100) {
         if (stateFlags & 1) {
-            if ((effectObject->flags & 0x2000) == 0) {
-                if (effectObject->optionWord & 0x40000) {
+            if ((effectObject->modelFlags & 0x2000) == 0) {
+                if (effectObject->stateBits & 0x40000) {
                     x3_footstepCommand(0, 4, probeResult, 0);
-                } else if (effectObject->optionWord & 0x80000) {
+                } else if (effectObject->stateBits & 0x80000) {
                     x3_footstepCommand(0, 5, probeResult, 0);
                 } else {
                     x3_footstepCommand(0, -2, probeResult, 0);
                 }
             }
         } else if (stateFlags & 2) {
-            if (effectObject->optionWord & 0x40000) {
-                x3_footstepCommand(objectIndex + 1, 4, probeResult, (s32)effectSource->probe);
-            } else if (effectObject->optionWord & 0x80000) {
-                x3_footstepCommand(objectIndex + 1, 5, probeResult, (s32)effectSource->probe);
+            if (effectObject->stateBits & 0x40000) {
+                x3_footstepCommand(objectIndex + 1, 4, probeResult, &effectSource->position);
+            } else if (effectObject->stateBits & 0x80000) {
+                x3_footstepCommand(objectIndex + 1, 5, probeResult, &effectSource->position);
             }
         } else if (stateFlags & 4) {
             if (objectIndex >= 0) {
-                x3_footstepCommand(objectIndex + 1, 0, probeResult, (s32)effectSource->probe);
+                x3_footstepCommand(objectIndex + 1, 0, probeResult, &effectSource->position);
             }
         }
     } else {
-        if ((effectObject->flags & 0x2000) == 0) {
-            if (effectObject->flags & 0x8000) {
+        if ((effectObject->modelFlags & 0x2000) == 0) {
+            if (effectObject->modelFlags & 0x8000) {
                 spawnMode |= 2;
             }
             if (stateFlags & 1) {
                 x3_footstepCommand(0, x3_scFootBoneAndCueTable[4 + spawnMode], probeResult, 0);
             } else if (stateFlags & 6) {
                 if (objectIndex >= 0) {
-                    x3_footstepCommand(objectIndex + 1, 0, probeResult, (s32)effectSource->probe);
+                    x3_footstepCommand(objectIndex + 1, 0, probeResult, &effectSource->position);
                 }
             }
         }
     }
-    /* kept: this empty label closes the function body and fixes the emitted block order */
-end:;
 }
 
 /* Issues sound command -3 with zero arguments. */
@@ -250,8 +189,7 @@ typedef struct ScRangePoint {
 
 typedef struct ScCrossingRecord {
     ScRangePoint rangePoints[2]; /* +0x00: the y of both vectors is set to 10000.0f by scWaterCrossingReset */
-    s32 actor;                   /* +0x20 */
-    u8 unmodeled_24[0x0C];
+    XenoActor *actor;            /* +0x20 */
 } ScCrossingRecord;
 
 static ScCrossingRecord gScWaterCrossingActors[18];
@@ -275,7 +213,7 @@ void x3_scWaterCrossingTableReset(s32 mode) {
 }
 
 /* Resets the range y values of the crossing record of actor to 10000.0f. */
-void x3_scWaterCrossingReset(s32 actor) {
+void x3_scWaterCrossingReset(XenoActor *actor) {
     s32 recordIndex;
     s32 rangeIndex;
 
@@ -291,7 +229,7 @@ void x3_scWaterCrossingReset(s32 actor) {
 
 /* Returns the crossing record of actor. Otherwise claims the last free record for it, or returns 0 when the table is
  * full. */
-ScCrossingRecord *x3_scWaterCrossingRecordGet(s32 actor) {
+ScCrossingRecord *x3_scWaterCrossingRecordGet(XenoActor *actor) {
     s32 freeIndex;
     s32 recordIndex;
 
@@ -311,21 +249,19 @@ ScCrossingRecord *x3_scWaterCrossingRecordGet(s32 actor) {
     return 0;
 }
 
-s32 x3_sefReadProbePoint(s32, s32, AlignedVector4 *, s32);
-void x3_sefRequestInitAttached(ScRequest *);
+s32 x3_sefReadProbePoint(XenoActor *actor, s32 pose, AlignedVector4 *out, s32 useCameraView);
+void x3_sefRequestInitAttached(SefSpawnRequest *request);
 
-/* destination.xyz = left.xyz - right on VU0 (vsub.xyz); right supplies the 16-byte vector at its start. */
+/* destination.xyz = left.xyz - right.xyz, destination.w is left.w.
+ *   lqc2 vf1, left / lqc2 vf2, right / vsub.xyz vf1, vf1, vf2 / sqc2 vf1, destination */
 static inline void scSubXYZ(AlignedVector4 *destination, AlignedVector4 *left, ScRangePoint *right) {
-    __asm__ __volatile__("lqc2 vf1,0(%3)\n\tlqc2 vf2,0(%4)\n\tvsub.xyz vf1,vf1,vf2\n\tsqc2 vf1,0(%5)"
-                         : "=m"(destination->x), "=m"(destination->y), "=m"(destination->z)
-                         : "r"(left), "r"(right), "r"(destination)
-                         : "memory");
+    zgs_vec_store(destination, zgs_vec_sub_xyz(zgs_vec_load(left), zgs_vec_load(right)));
 }
 
 /* Samples the two probe points of actor (bones 35 and 36) into its crossing record. In mode 0 or 3 a crossing of the
  * water surface (y = 0) spawns the splash of that mode (0x13601F or 0x136020). */
-void x3_scWaterCrossingSample(s32 actor) {
-    ScRequest spawnRequest;
+void x3_scWaterCrossingSample(XenoActor *actor) {
+    SefSpawnRequest spawnRequest;
     AlignedVector4 targetPosition;
     AlignedVector4 rangeOffset;
     ScRangePoint *rangePoint;
@@ -371,7 +307,7 @@ void x3_scWaterCrossingSample(s32 actor) {
                             }
                         }
                     }
-                    *rangePoint = *(ScRangePoint *)&targetPosition;
+                    zgs_vec_store(rangePoint, zgs_vec_load(&targetPosition));
                 }
             }
             if (crossingFlags != 0) {
@@ -381,8 +317,8 @@ void x3_scWaterCrossingSample(s32 actor) {
     }
 }
 
-extern int x3_gSefExecSteps;
-void x3_sefRunEffectRecords(int arg);
+struct SefEffectRecord;
+s32 x3_sefRunEffectRecords(struct SefEffectRecord *effectRecord);
 
 /* Advances the SEF step counter and then calls sefRunEffectRecords(0). */
 void x3_sefAdvanceStepCounter(void) {
@@ -392,9 +328,9 @@ void x3_sefAdvanceStepCounter(void) {
 
 /* Returns the address of the halfword offset at immediateTable[immediateIndex], relative to scriptBase. The absent
  * marker (SCRIPT_ADDRESS_NONE or -1) and a zero offset give 0. */
-int x3_scGetImmAdrImmIdx2(int scriptBase, unsigned short *immediateTable, int immediateIndex) {
+void *x3_scGetImmAdrImmIdx2(const void *scriptBase, unsigned short *immediateTable, int immediateIndex) {
     int halfwordOffset;
-    int address;
+    void *address;
 
     halfwordOffset = immediateTable[immediateIndex];
     if (halfwordOffset == SCRIPT_ADDRESS_NONE || halfwordOffset == -1) {
@@ -402,7 +338,7 @@ int x3_scGetImmAdrImmIdx2(int scriptBase, unsigned short *immediateTable, int im
     }
     address = 0;
     if (halfwordOffset != 0) {
-        address = scriptBase + halfwordOffset * 2;
+        address = (unsigned char *)scriptBase + halfwordOffset * 2;
     }
     return address;
 }
@@ -412,21 +348,12 @@ short x3_scGetImmNumIdx(short *immediateTable, int immediateIndex) {
     return immediateTable[immediateIndex];
 }
 
-typedef struct ScScript {
-    u8 unknown_00[0x10];
-    s16 scriptKind;
-    u16 scriptWords[8];
-} ScScript;
-
-extern s32 x3_sefSpecListAddress;
-extern s32 x3_sefOwnerGroupDelay;
-extern s32 x3_sefScriptKind;
 s32 x3_svFindEffectMapperIndex(s32);
 s32 x3_srsNormalizeEffectKey(s32);
-ScScript **x3_svFindEffectEntryByStem(s32, s32, s32);
+SvTypeListEntry *x3_svFindEffectEntryByStem(int typeListIndex, int effectId, int *effectTypeKind);
 s32 x3_srsGetEffectSlot(s32);
 
-/* Reads one script u16 into DEST; the absent marker (0xFFFF or -1) reads as 0. The caller declares scriptWord. */
+/* Reads one script u16 into DEST, the absent marker (0xFFFF or -1) reads as 0. The caller declares scriptWord. */
 #define SC_READ_INDEX(DEST, SRC)                                                                                       \
     {                                                                                                                  \
         s32 entryIndex;                                                                                                \
@@ -438,11 +365,13 @@ s32 x3_srsGetEffectSlot(s32);
     }
 
 /* Looks up effect key effectKey and returns its script, or 0. Writes the resolved index to *outValue (0 when the kind
- * sets none). sefScriptKind gets the script kind; sefSpecListAddress gets the address of the spec list (not a flag) for
- * kinds 0x40, 0x42 and 0x49; sefOwnerGroupDelay gets the delay between targets, in frames. */
-ScScript *x3_scScriptLookup(s32 effectKey, s32 *outValue, s32 selector, s32 entryVariant) {
+ * sets none). sefScriptKind gets the script kind, sefSpecListAddress gets the address of the spec list (a pointer, not
+ * a flag) for kinds 0x40, 0x42 and 0x49, sefOwnerGroupDelay gets the delay between targets, in frames. The fourth
+ * argument is the out pointer of svFindEffectEntryByStem (the decomp had named it an entry variant and passed a
+ * number), it may be 0. */
+ScScript *x3_scScriptLookup(s32 effectKey, s32 *outValue, s32 selector, s32 *entryKind) {
     s32 typeListIndex = x3_svFindEffectMapperIndex(effectKey);
-    ScScript **effectEntry;
+    SvTypeListEntry *effectEntry;
     ScScript *script;
     s32 resultIndex;
     s32 scriptWord;
@@ -452,9 +381,9 @@ ScScript *x3_scScriptLookup(s32 effectKey, s32 *outValue, s32 selector, s32 entr
     if (typeListIndex < 0) {
         return 0;
     }
-    effectEntry = x3_svFindEffectEntryByStem(typeListIndex, x3_srsNormalizeEffectKey(effectKey), entryVariant);
+    effectEntry = x3_svFindEffectEntryByStem(typeListIndex, x3_srsNormalizeEffectKey(effectKey), entryKind);
     if (effectEntry != 0) {
-        script = *effectEntry;
+        script = (ScScript *)effectEntry->data;
         if (script != 0) {
             resultIndex = 0;
             x3_sefScriptKind = script->scriptKind;
@@ -474,13 +403,13 @@ ScScript *x3_scScriptLookup(s32 effectKey, s32 *outValue, s32 selector, s32 entr
                     SC_READ_INDEX(resultIndex, &script->scriptWords[slotIndex + 1])
                 }
             } else if (script->scriptKind == 0x49) {
-                x3_sefSpecListAddress = (s32)&script->scriptWords[0];
+                x3_sefSpecListAddress = &script->scriptWords[0];
                 return script;
             } else if (script->scriptKind == 0x40) {
                 SC_READ_INDEX(*outValue, &script->scriptWords[0])
                 SC_READ_INDEX(resultIndex, &script->scriptWords[1])
                 if (resultIndex != 0) {
-                    x3_sefSpecListAddress = (s32)script + resultIndex * 2;
+                    x3_sefSpecListAddress = (const u8 *)script + resultIndex * 2;
                 }
                 return script;
             } else if (script->scriptKind == 0x42) {
@@ -493,7 +422,7 @@ ScScript *x3_scScriptLookup(s32 effectKey, s32 *outValue, s32 selector, s32 entr
                 SC_READ_INDEX(*outValue, &script->scriptWords[selector + 1])
                 SC_READ_INDEX(resultIndex, &script->scriptWords[3])
                 if (resultIndex != 0) {
-                    x3_sefSpecListAddress = (s32)script + resultIndex * 2;
+                    x3_sefSpecListAddress = (const u8 *)script + resultIndex * 2;
                 }
                 return script;
             }
@@ -523,5 +452,5 @@ s32 x3_scCrossingEffectMode = 0;
 s32 x3_scEffectSpawnCounter = 0;
 s32 x3_sefScriptKind = 0;
 s32 x3_sefOwnerGroupDelay = 0;
-int x3_gSefExecSteps = 0;
-s32 x3_sefSpecListAddress = 0;
+u16 x3_gSefExecSteps = 0;
+const void *x3_sefSpecListAddress = 0;

@@ -31,7 +31,7 @@ typedef struct PadVibrationTimers {
     s16 fadeFramesLeft;
 } PadVibrationTimers;
 
-extern unsigned char x3_gVibrationOff[];
+#include "main/mcSaveImage.h" /* the option bytes are bytes of the save image */
 static u8 padVibrationFadeStart;               /* large motor value at the start of the fade */
 static u8 padVibrationFadeEnd;                 /* large motor value at the end of the fade */
 static PadVibrationTimers gPadVibrationTimers; /* the small-motor hold count and the large-motor fade steps left */
@@ -92,7 +92,3 @@ void x3_VibrationEngine(void) {
     }
 }
 
-/* gPadData0Actuators is a label inside PadData[0] (+0x50, defined in xgl_pad.c): the actuator bytes and the axis
-   bytes of port 0. The symbol gPadData0Axis (0x4B34D4, read by
-   scriptAnalogRead) is PadData[0].axis, the stick bytes of the pad. */
-extern signed char gPadData0Actuators[176];

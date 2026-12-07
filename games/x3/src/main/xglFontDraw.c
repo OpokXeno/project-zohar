@@ -1,90 +1,65 @@
 #include "common.h"
 #include "main/xglFontDraw.h"
 
-#include "gs.h"
+#include "main/Packet.h"
+#include "main/xgl_render.h"
+#include "x3_ui2d.h"
+#include "main/xgl_font.h"
+
+#include "main/fontQueue.h"
+/* The drawers of the menu atlas (the 1024 x 256 picture of 8-bit texels the menu letters, digits, gauges and frame
+ * pieces are cut from). The original wrote the texture, palette, clamp and sprite registers into the direct queue. The
+ * port sets the same values on the 2D state (x3_ui2d.h) and draws the sprite there. */
 
 extern unsigned char x3_gMenuAtlasBuffer[];
+extern XglRenderStateBlock x3_gRenderStateBlock;
+s32 x3_xglFontGetDepthIndex(void);
+
+/* The block of texture memory the atlas is sent to (the render state's texture page, in blocks): the atlas texels lie
+ * there, and its palettes at the offsets the drawers add. */
+#define FONT_CLUT_BASE ((unsigned int)x3_gRenderStateBlock.texture_base << 5)
+/* The atlas texture: 1024 texels a row, 8-bit texels. */
+#define FONT_ATLAS_BUFFER_WIDTH 16
+#define FONT_ATLAS_PSMT8 0x13
 
 /* Binds the menu atlas gMenuAtlasBuffer as the current texture when one is loaded (see xglFontQueueTextureBind);
  * otherwise does nothing. */
 void x3_xglFontBindAtlas(void) {
-    if (x3_gMenuAtlasBuffer != 0) {
-        x3_xglFontQueueTextureBind(x3_gMenuAtlasBuffer);
-    }
+    x3_xglFontQueueTextureBind(x3_gMenuAtlasBuffer);
 }
 
-/* One GIF packet entry: the 64-bit register value and the GS register address it is written to. */
-typedef struct QueueRecord {
-    x3_u64 registerValue;
-    x3_u64 registerAddress;
-} QueueRecord;
-
-/* One-member view of xglDirectQueueCount (see QUEUE_COUNT). */
-typedef struct QueueCountView {
-    int queueEntryCount;
-} QueueCountView;
-
-extern QueueRecord *x3_xglDirectQueueBuffer;
-extern int x3_xglDirectQueueCount;
-
-/* One-member views: these functions read the buffer pointer and the count as a structure member. */
-typedef struct QueueBufferView {
-    QueueRecord *queueEntries;
-} QueueBufferView;
-
-#define QUEUE_BUFFER (((QueueBufferView *)&x3_xglDirectQueueBuffer)->queueEntries)
-
-#define QUEUE_COUNT (((QueueCountView *)&x3_xglDirectQueueCount)->queueEntryCount)
-
-/* Font CLUT base page, in units of 32 words: TEX0 CBP of every font sprite is this value shifted by 5. */
-#define FONT_CLUT_BASE (gFontClutBase[0] << 5)
-
-void x3_nmlPacketGsInit(void);
-void x3_xglDirectQueueSubmitRef(void);
-extern u16 gFontClutBase[];
-void x3_xglPacketTextureTrans(void);
-
-/* Queues the bind of the menu atlas (TEX0 with the font CLUT, then TEX1), then submits the packet. */
+/* Sends the menu atlas and makes it the texture (its alpha taking part, modulated by the vertex colour) with linear
+ * sampling. */
 void x3_xglFontQueueTextureBind(u8 *fontBuffer) {
-    QueueRecord *cursor;
-    QueueRecord *queueWriteStart;
-
     if (fontBuffer != 0) {
-        x3_xglPacketTextureTrans();
-        x3_nmlPacketGsInit();
-        queueWriteStart = cursor = &x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-        cursor->registerAddress = GS_TEXFLUSH;
-        cursor->registerValue = 0;
-        cursor++;
-        cursor->registerValue = ((x3_u64)0x20000006 << 32) | (0x29340000 | (FONT_CLUT_BASE)) |
-                                ((x3_u64)(FONT_CLUT_BASE) << 37);
-        cursor->registerAddress = GS_TEX0_1;
-        cursor++;
-        cursor->registerValue = 96;
-        cursor->registerAddress = GS_TEX1_1;
-        cursor++;
-        QUEUE_COUNT = x3_xglDirectQueueCount + (((unsigned int)cursor - (unsigned int)queueWriteStart) >> 4);
-        x3_xglDirectQueueSubmitRef();
+        x3_xglPacketTextureTrans(fontBuffer);
+        x3_ui2d_texture(FONT_CLUT_BASE, FONT_ATLAS_BUFFER_WIDTH, FONT_ATLAS_PSMT8, FONT_CLUT_BASE, 1, 0);
+        x3_ui2d_filter(1);
     }
 }
 
-/* Queues a texture flush (GS_TEXFLUSH) and submits the packet. */
+/* The original's texture flush: nothing for the port, the textures are pictures of their own. */
 void x3_xglFontQueueTextureFlush(void) {
-    QueueRecord *cursor;
-    QueueRecord *queueWriteStart;
-
-    x3_nmlPacketGsInit();
-    queueWriteStart = cursor = &x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    cursor->registerAddress = GS_TEXFLUSH;
-    cursor->registerValue = 0;
-    cursor++;
-    QUEUE_COUNT = x3_xglDirectQueueCount + (((unsigned int)cursor - (unsigned int)queueWriteStart) >> 4);
-    x3_xglDirectQueueSubmitRef();
 }
 
-s32 x3_xglFontFlush();
-s32 x3_fontQueueDepthTest(s32);
-s32 x3_xglFontDepthIndexAdd(s32);
+void x3_xglFontAtlasDraw(unsigned int clutOffset, int kind, int flags, int u0, int u1, int v0, int v1,
+                         const X3DrawVertex *vertices, int count) {
+    x3_ui2d_palette(FONT_CLUT_BASE + clutOffset);
+    x3_ui2d_clamp(2, 2, u0, u1, v0, v1);
+    x3_ui2d_draw(kind, flags | X3_UI2D_TEXTURED, vertices, count);
+}
+
+/* A blended sprite of the atlas from texel (u0, v0) to (u1, v1) (sixteenths) at (x0, y0) to (x1, y1) in the palette at
+ * clutOffset, the texels limited to the region clamp of texel columns cu0 to cu1 and rows cv0 to cv1. */
+static void atlasSprite(unsigned int clutOffset, int cu0, int cu1, int cv0, int cv1, int u0, int v0, u32 x0, u32 y0,
+                        int u1, int v1, u32 x1, u32 y1, s32 depth) {
+    X3DrawVertex corners[2];
+
+    x3_ui2d_vertex(&corners[0], x0, y0, (u32)depth, u0, v0);
+    x3_ui2d_vertex(&corners[1], x1, y1, (u32)depth, u1, v1);
+    x3_xglFontAtlasDraw(clutOffset, X3_DRAW_SPRITES, X3_UI2D_BLEND, cu0, cu1, cv0, cv1, corners, 2);
+}
+
 
 /* Resets the drawing state of the menu atlas: flushes the font queue, binds the atlas, sets the depth test off and adds
  * 2 to the depth index. */
@@ -95,50 +70,13 @@ void x3_xglFontResetState(void) {
     x3_xglFontDepthIndexAdd(2);
 }
 
-#define GS_TEX2_1 0x16
-
-s32 x3_xglFontGetDepthIndex(void);
-
 /* Queues one textured sprite of the menu atlas from the rectangle record (texel position and size, screen position,
  * CLUT offset) and submits the packet. */
 void x3_xglFontQueueGlyphRect(GlyphRect *rect) {
-    QueueRecord *cursor;
-    QueueRecord *queueWriteStart;
-    QueueRecord *queueBase;
-    s32 queueCount;
-    u64 texState;
-
-    x3_nmlPacketGsInit();
-    queueCount = x3_xglDirectQueueCount;
-    texState = GS_SET_TEX0(0, 0, GS_PSMT8, 0, 0, 0, 0, FONT_CLUT_BASE + rect->clutOffset, 0, 0, 0, 1);
-    queueBase = QUEUE_BUFFER;
-    queueWriteStart = cursor = &queueBase[queueCount];
-    cursor->registerValue = texState;
-    cursor->registerAddress = GS_TEX2_1;
-    cursor++;
-    cursor->registerValue = GS_PRIM_TEXTURED_SPRITE;
-    cursor->registerAddress = GS_PRIM;
-    cursor++;
-    cursor->registerValue =
-        GS_SET_CLAMP(GS_REGION_CLAMP, GS_REGION_CLAMP, rect->texU >> 4, ((rect->texU + rect->width) >> 4) - 1,
-                     rect->texV >> 4, ((rect->texV + rect->height) >> 4) - 1);
-    cursor->registerAddress = GS_CLAMP_1;
-    cursor++;
-    cursor->registerValue = GS_SET_UV(rect->texU, rect->texV);
-    cursor->registerAddress = GS_UV;
-    cursor++;
-    cursor->registerValue = GS_SET_XYZ(rect->screenX, rect->screenY, x3_xglFontGetDepthIndex());
-    cursor->registerAddress = GS_XYZ2;
-    cursor++;
-    cursor->registerValue = GS_SET_UV(rect->texU + rect->width, rect->texV + rect->height);
-    cursor->registerAddress = GS_UV;
-    cursor++;
-    cursor->registerValue =
-        GS_SET_XYZ(rect->screenX + rect->width, rect->screenY + rect->height, x3_xglFontGetDepthIndex());
-    cursor->registerAddress = GS_XYZ2;
-    cursor++;
-    QUEUE_COUNT = x3_xglDirectQueueCount + (((unsigned int)cursor - (unsigned int)queueWriteStart) >> 4);
-    x3_xglDirectQueueSubmitRef();
+    atlasSprite(rect->clutOffset, rect->texU >> 4, ((rect->texU + rect->width) >> 4) - 1, rect->texV >> 4,
+                ((rect->texV + rect->height) >> 4) - 1, rect->texU, rect->texV, rect->screenX, rect->screenY,
+                rect->texU + rect->width, rect->texV + rect->height, rect->screenX + rect->width,
+                rect->screenY + rect->height, x3_xglFontGetDepthIndex());
 }
 
 const unsigned short x3_gFontRowFlagTable[8] = {32, 64, 16, 128, 4, 1, 8, 2};
@@ -147,17 +85,10 @@ const unsigned short x3_gFontRowFlagTable[8] = {32, 64, 16, 128, 4, 1, 8, 2};
  */
 void x3_xglFontQueueFlaggedRow(u16 x, u16 y, s32 rowFlagMask) {
     s32 rowIndex;
-    u16 *rowFlagEntry;
+    const u16 *rowFlagEntry;
     s32 rowHeight;
     s32 rowTop;
     s32 rowBottom;
-    s32 colorIndex;
-    s32 queueCount;
-    QueueRecord *queueBase;
-    QueueRecord *queueWriteStart;
-    QueueRecord *cursor;
-    s32 *queueCountPtr;
-    u64 texState;
 
     rowFlagEntry = x3_gFontRowFlagTable;
     for (rowIndex = 0; rowIndex < 8; rowIndex++) {
@@ -174,39 +105,9 @@ void x3_xglFontQueueFlaggedRow(u16 x, u16 y, s32 rowFlagMask) {
         rowHeight = 272;
     }
     rowTop = rowIndex * 288 + (rowHeight - 272) * (rowIndex - 4) + 16;
-    x3_nmlPacketGsInit();
     rowBottom = rowTop + rowHeight;
-    queueCountPtr = &x3_xglDirectQueueCount;
-    queueCount = *queueCountPtr;
-    queueBase = QUEUE_BUFFER;
-    cursor = &queueBase[queueCount];
-    queueWriteStart = cursor;
-    texState = GS_SET_TEX0(0, 0, GS_PSMT8, 0, 0, 0, 0, FONT_CLUT_BASE + 820, 0, 0, 0, 1);
-    cursor->registerValue = texState;
-    cursor->registerAddress = GS_TEX2_1;
-    cursor++;
-    cursor->registerValue = GS_PRIM_TEXTURED_SPRITE;
-    cursor->registerAddress = GS_PRIM;
-    cursor++;
-    cursor->registerValue = GS_SET_CLAMP(GS_REGION_CLAMP, GS_REGION_CLAMP, rowTop >> 4, (rowBottom >> 4) - 1, 151, 167);
-    cursor->registerAddress = GS_CLAMP_1;
-    cursor++;
-    cursor->registerValue = GS_SET_UV(rowTop, 0x970);
-    cursor->registerAddress = GS_UV;
-    cursor++;
-    colorIndex = x3_xglFontGetDepthIndex();
-    cursor->registerValue = GS_SET_XYZ(x, y, colorIndex);
-    cursor->registerAddress = GS_XYZ2;
-    cursor++;
-    cursor->registerValue = GS_SET_UV(rowBottom, 0xa80);
-    cursor->registerAddress = GS_UV;
-    cursor++;
-    colorIndex = x3_xglFontGetDepthIndex();
-    cursor->registerValue = GS_SET_XYZ(x + rowHeight, y + 272, colorIndex);
-    cursor->registerAddress = GS_XYZ2;
-    cursor++;
-    x3_xglDirectQueueCount += ((unsigned int)cursor - (unsigned int)queueWriteStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    atlasSprite(820, rowTop >> 4, (rowBottom >> 4) - 1, 151, 167, rowTop, 0x970, x, y, rowBottom, 0xA80, x + rowHeight,
+                y + 272, x3_xglFontGetDepthIndex());
 }
 
 typedef signed char s8;
@@ -264,21 +165,7 @@ s32 x3_xglFontTextWidth(const s8 *text, s32 scale) {
     return totalWidth;
 }
 
-/* Same layout as QueueRecord, kept apart: the field types decide the emitted order. */
-typedef struct SpriteRecord {
-    u64 registerValue;
-    u64 registerAddress;
-} SpriteRecord;
-
 s32 x3_xglFontDrawDigitScaled(s32 x, s32 y, u32 digit, s32 scale);
-
-#define GIF_PUT(cursor, gsValue, gsRegister)                                                                           \
-    (cursor)->registerValue = (gsValue);                                                                               \
-    (cursor)->registerAddress = (gsRegister);                                                                          \
-    (cursor)++
-#define GS_XYZ(x, y, z) GS_SET_XYZ(x, y, (u32)(z))
-#define FONT_TEX0(clutOffset)                                                                                          \
-    GS_SET_TEX0(0, 0, GS_PSMT8, 0, 0, 0, 0, FONT_CLUT_BASE + (clutOffset), GS_PSMCT32, 0, 0, 1)
 
 /* Draws one character: a digit goes to xglFontDrawDigitScaled, any other glyph is a textured sprite. Returns the
  * advance. */
@@ -289,43 +176,33 @@ s32 x3_xglFontDrawCharScaled(u16 x, u16 y, s8 character, s32 scale) {
     s32 texU;
     s32 texV;
     s32 glyphHeight;
-    SpriteRecord *packetStart;
-    SpriteRecord *cursor;
 
     if ((u8)(character - '0') < 10) {
-        return ((s32 (*)(u16 x, u16 y, s8 digit, s32 scale))x3_xglFontDrawDigitScaled)(x, y - 0x10, character - '0',
-                                                                                    scale);
+        return x3_xglFontDrawDigitScaled(x, (u16)(y - 0x10), (u32)(character - '0'), scale);
     }
     glyphHeight = scale << 4;
     glyphWidth = x3_xglFontGlyphWidth(character) << 4;
     advance = (glyphWidth * scale) >> 4;
     glyphIndex = x3_xglFontGlyphIndex(character);
     if (glyphIndex < 0x40) {
-        x3_nmlPacketGsInit();
-        packetStart = cursor = &((SpriteRecord *)x3_xglDirectQueueBuffer)[x3_xglDirectQueueCount];
+        unsigned int clutOffset;
+
         if (glyphIndex >= 0x20) {
             glyphIndex &= 0x1F;
             texU = ((glyphIndex & 0xF) << 8) | 0x3000;
             texV = (glyphIndex >> 4) << 8;
-            GIF_PUT(cursor, FONT_TEX0(968), GS_TEX2_1);
+            clutOffset = 968;
         } else {
             texU = (glyphIndex & 0xF) << 8;
             if (glyphIndex == 0x1F) {
                 texU += 0x40;
             }
             texV = (glyphIndex >> 4) << 8;
-            GIF_PUT(cursor, FONT_TEX0(776), GS_TEX2_1);
+            clutOffset = 776;
         }
-        GIF_PUT(cursor, GS_PRIM_TEXTURED_SPRITE, GS_PRIM);
-        GIF_PUT(cursor,
-                GS_SET_CLAMP(2, 2, texU >> 4, ((texU + glyphWidth) >> 4) - 1, texV >> 4, ((texV + 0x100) >> 4) - 1),
-                GS_CLAMP_1);
-        GIF_PUT(cursor, GS_SET_UV(texU, texV), GS_UV);
-        GIF_PUT(cursor, GS_XYZ(x, y, x3_xglFontGetDepthIndex()), GS_XYZ2);
-        GIF_PUT(cursor, GS_SET_UV(texU + glyphWidth, texV + 0x100), GS_UV);
-        GIF_PUT(cursor, GS_XYZ(x + advance, y + glyphHeight, x3_xglFontGetDepthIndex()), GS_XYZ2);
-        x3_xglDirectQueueCount += ((u32)cursor - (u32)packetStart) >> 4;
-        x3_xglDirectQueueSubmitRef();
+        atlasSprite(clutOffset, texU >> 4, ((texU + glyphWidth) >> 4) - 1, texV >> 4, ((texV + 0x100) >> 4) - 1, texU,
+                    texV, x, y, texU + glyphWidth, texV + 0x100, x + advance, y + glyphHeight,
+                    x3_xglFontGetDepthIndex());
     }
     return (advance - scale) >> 4;
 }
@@ -366,8 +243,6 @@ void x3_xglFontSetDigitStep(s16 digitStep) {
 
 /* Queues one digit sprite (font digits 0-9 sit in texture columns 9,0,1,...,8) and returns its advance. */
 s32 x3_xglFontDrawDigitScaled(s32 x, s32 y, u32 digit, s32 scale) {
-    SpriteRecord *cursor;
-    SpriteRecord *packetStart;
     s32 glyphX;
     s32 glyphY;
     s32 glyphW;
@@ -379,32 +254,8 @@ s32 x3_xglFontDrawDigitScaled(s32 x, s32 y, u32 digit, s32 scale) {
     glyphY = y & 0xFFFF;
     glyphW = 13 * scale;
     glyphH = 17 * scale;
-    x3_nmlPacketGsInit();
-    cursor = ((SpriteRecord *)x3_xglDirectQueueBuffer) + x3_xglDirectQueueCount;
-    packetStart = cursor;
-    cursor->registerValue = ((u64)((gFontClutBase[0] << 5) + 780) << 37) | 0x2000000001300000ULL;
-    cursor->registerAddress = GS_TEX2_1;
-    cursor++;
-    cursor->registerValue = GS_PRIM_TEXTURED_SPRITE;
-    cursor->registerAddress = GS_PRIM;
-    cursor++;
-    cursor->registerValue = GS_SET_CLAMP(2, 2, texU >> 4, (texU >> 4) + 12, 32, 48);
-    cursor->registerAddress = GS_CLAMP_1;
-    cursor++;
-    cursor->registerValue = GS_SET_UV(texU, 512);
-    cursor->registerAddress = GS_UV;
-    cursor++;
-    cursor->registerValue = GS_SET_XYZ(glyphX, glyphY, x3_xglFontGetDepthIndex());
-    cursor->registerAddress = GS_XYZ2;
-    cursor++;
-    cursor->registerValue = GS_SET_UV(texU + 208, 784);
-    cursor->registerAddress = GS_UV;
-    cursor++;
-    cursor->registerValue = GS_SET_XYZ(glyphX + glyphW, glyphY + glyphH, x3_xglFontGetDepthIndex());
-    cursor->registerAddress = GS_XYZ2;
-    cursor++;
-    x3_xglDirectQueueCount += ((u32)cursor - (u32)packetStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    atlasSprite(780, texU >> 4, (texU >> 4) + 12, 32, 48, texU, 512, glyphX, glyphY, texU + 208, 784, glyphX + glyphW,
+                glyphY + glyphH, x3_xglFontGetDepthIndex());
     return (x3_gFontDigitStep * scale) >> 4;
 }
 
@@ -451,8 +302,6 @@ s32 x3_xglFontDrawSecondDigitScaled(s32 x, s32 y, u32 digit, s32 scale);
 
 /* Same as xglFontDrawDigitScaled for the second digit row of the texture (CLUT 804, rows 0xA90-0xBB0). */
 s32 x3_xglFontDrawSecondDigitScaled(s32 x, s32 y, u32 digit, s32 scale) {
-    SpriteRecord *cursor;
-    SpriteRecord *packetStart;
     s32 glyphX;
     s32 glyphY;
     s32 glyphW;
@@ -464,32 +313,8 @@ s32 x3_xglFontDrawSecondDigitScaled(s32 x, s32 y, u32 digit, s32 scale) {
     glyphY = y & 0xFFFF;
     glyphW = 13 * scale;
     glyphH = 17 * scale;
-    x3_nmlPacketGsInit();
-    cursor = ((SpriteRecord *)x3_xglDirectQueueBuffer) + x3_xglDirectQueueCount;
-    packetStart = cursor;
-    cursor->registerValue = ((u64)((gFontClutBase[0] << 5) + 804) << 37) | 0x2000000001300000ULL;
-    cursor->registerAddress = GS_TEX2_1;
-    cursor++;
-    cursor->registerValue = GS_PRIM_TEXTURED_SPRITE;
-    cursor->registerAddress = GS_PRIM;
-    cursor++;
-    cursor->registerValue = GS_SET_CLAMP(2, 2, texU >> 4, (texU >> 4) + 12, 169, 186);
-    cursor->registerAddress = GS_CLAMP_1;
-    cursor++;
-    cursor->registerValue = GS_SET_UV(texU, 0xA90);
-    cursor->registerAddress = GS_UV;
-    cursor++;
-    cursor->registerValue = GS_SET_XYZ(glyphX, glyphY, x3_xglFontGetDepthIndex());
-    cursor->registerAddress = GS_XYZ2;
-    cursor++;
-    cursor->registerValue = GS_SET_UV(texU + 208, 0xBB0);
-    cursor->registerAddress = GS_UV;
-    cursor++;
-    cursor->registerValue = GS_SET_XYZ(glyphX + glyphW, glyphY + glyphH, x3_xglFontGetDepthIndex());
-    cursor->registerAddress = GS_XYZ2;
-    cursor++;
-    x3_xglDirectQueueCount += ((u32)cursor - (u32)packetStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    atlasSprite(804, texU >> 4, (texU >> 4) + 12, 169, 186, texU, 0xA90, glyphX, glyphY, texU + 208, 0xBB0, glyphX + glyphW,
+                glyphY + glyphH, x3_xglFontGetDepthIndex());
     return (x3_gFontDigitStep * scale) >> 4;
 }
 

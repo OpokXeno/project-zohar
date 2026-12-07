@@ -3,6 +3,9 @@
  * units: thinking, targets, parameters, status, boost)
  */
 #include "common.h"
+#include "main/sb_natives.h"
+#include "x3_sb_ref.h"
+#include "x3_original_defect.h"
 #include "main/battle_shared.h"
 #include "ov02/battle_target_pick.h"
 #include "ov02/calc_hit.h"
@@ -26,9 +29,8 @@
 #define TARGET_PICK_LAST_AT_QUARTER 6
 #define TARGET_PICK_LOWEST_BREAK 7
 
-s32 x3_vmArgGet(s32 vm, s32 index);
 /* Script native thinkG: starts the unit's thinking (unitThinkStart) for the unit named by argument 1; returns 1. */
-s32 x3_batThinkG(s32 vm) {
+int x3_batThinkG(SbThread *vm, int *status) {
     s32 battleUnitIndex;
     BattleUnit *battleUnit;
 
@@ -40,7 +42,7 @@ s32 x3_batThinkG(s32 vm) {
 
 /* Script native thinkDmgG: runs unitThinkBoost (the thinking after damage) for the unit named by argument 1; returns 1.
  */
-s32 x3_batThinkDmgG(s32 vm) {
+int x3_batThinkDmgG(SbThread *vm, int *status) {
     s32 battleUnitIndex;
     BattleUnit *battleUnit;
 
@@ -52,8 +54,8 @@ s32 x3_batThinkDmgG(s32 vm) {
 
 /* Script native thinkSet: runs the unit's command. A linked command goes to targetPickLinked; otherwise the command is
  * checked with unitCommandUsable and dispatched. Sends the end of the thinking and returns the result. */
-s32 x3_batThinkSet(s32 vm) {
-    BattleCommand command;
+int x3_batThinkSet(SbThread *vm, int *status) {
+    BattleCommand command = {0};
     BattleUnit *battleUnit;
     s32 result;
 
@@ -61,7 +63,7 @@ s32 x3_batThinkSet(s32 vm) {
     battleUnit = x3_unitTblEntryGet(x3_vmArgGet(vm, 1));
     command.kind = x3_vmArgGet(vm, 2);
     command.argument = x3_vmArgGet(vm, 3);
-    command.target = x3_vmArgGet(vm, 4);
+    command.targetIndex = x3_vmArgGet(vm, 4);
     if (x3_calcStatGet(battleUnit, 0, 2) != 0) {
         x3_targetPickLinked(battleUnit, &command);
     } else {
@@ -77,29 +79,29 @@ s32 x3_batThinkSet(s32 vm) {
 
 /* Script native tgtGet: picks a target for the unit (argument 1) with the pick kind of argument 2 (TARGET_PICK_*);
  * returns 0 for an unknown kind. */
-s32 x3_batTgtGet(s32 vm) {
+int x3_batTgtGet(SbThread *vm, int *status) {
     BattleUnit *unit;
     s32 pickKind;
-    BattleCommand choice;
+    BattleCommand choice = {0};
 
     unit = x3_unitTblEntryGet(x3_vmArgGet(vm, 1));
     pickKind = x3_vmArgGet(vm, 2);
     switch (pickKind) {
-    case TARGET_PICK_RANDOM: x3_battleTargetPickRandom(unit, &choice); return choice.target;
-    case TARGET_PICK_HIGHEST_BREAK: x3_battleTargetPickHighestBreak(unit, &choice); return choice.target;
-    case TARGET_PICK_HIGHEST_HP: x3_battleTargetPickHighestHp(unit, &choice); return choice.target;
-    case TARGET_PICK_LOWEST_HP: x3_battleTargetPickLowestHp(unit, &choice); return choice.target;
-    case TARGET_PICK_MOST_SLOTS: x3_targetPickMostSlots(unit, &choice); return choice.target;
-    case TARGET_PICK_LAST_BROKEN: x3_battleTargetPickLastBroken(unit, &choice); return choice.target;
-    case TARGET_PICK_LAST_AT_QUARTER: x3_battleTargetPickLastAtQuarter(unit, &choice); return choice.target;
-    case TARGET_PICK_LOWEST_BREAK: x3_battleTargetPickLowestBreak(unit, &choice); return choice.target;
+    case TARGET_PICK_RANDOM: x3_battleTargetPickRandom(unit, &choice); return choice.targetIndex;
+    case TARGET_PICK_HIGHEST_BREAK: x3_battleTargetPickHighestBreak(unit, &choice); return choice.targetIndex;
+    case TARGET_PICK_HIGHEST_HP: x3_battleTargetPickHighestHp(unit, &choice); return choice.targetIndex;
+    case TARGET_PICK_LOWEST_HP: x3_battleTargetPickLowestHp(unit, &choice); return choice.targetIndex;
+    case TARGET_PICK_MOST_SLOTS: x3_targetPickMostSlots(unit, &choice); return choice.targetIndex;
+    case TARGET_PICK_LAST_BROKEN: x3_battleTargetPickLastBroken(unit, &choice); return choice.targetIndex;
+    case TARGET_PICK_LAST_AT_QUARTER: x3_battleTargetPickLastAtQuarter(unit, &choice); return choice.targetIndex;
+    case TARGET_PICK_LOWEST_BREAK: x3_battleTargetPickLowestBreak(unit, &choice); return choice.targetIndex;
     }
     return 0;
 }
 
 /* Script native tgtBicGet: finds a unit for the lookup key of argument 2. Argument 3 selects side 2 (the lookup key
  * match, returns its table slot) or the other units (a random slot among them); returns -1 when none is found. */
-s32 x3_batTgtBicGet(s32 vm) {
+int x3_batTgtBicGet(SbThread *vm, int *status) {
     s32 tblSlots[8];
     BattleUnit **units[1];
     BattleUnit *unit;
@@ -138,7 +140,7 @@ s32 x3_batTgtBicGet(s32 vm) {
 
 /* Script native tgtBicOnlyChk: returns 0 when a targetable unit of the side named by argument 2 has another lookup key,
  * otherwise 1. */
-s32 x3_batTgtBicOnlyChk(s32 vm) {
+int x3_batTgtBicOnlyChk(SbThread *vm, int *status) {
     BattleUnit *unit;
     BattleUnit **table;
     s32 lookupKey;
@@ -159,19 +161,18 @@ s32 x3_batTgtBicOnlyChk(s32 vm) {
     return 1;
 }
 
-/* Script native unitParaGet: unitParaFieldGet(unitIndex, fieldId) on the two arguments. The function is declared void,
- * but the value of the call is left in the return register and reaches the script. */
-void x3_batUnitParaGet(s32 vm) {
+/* Script native unitParaGet: unitParaFieldGet(unitIndex, fieldId) on the two arguments. The value is returned to the script. */
+int x3_batUnitParaGet(SbThread *vm, int *status) {
     s32 unitIndex;
     s32 fieldId;
 
     unitIndex = x3_vmArgGet(vm, 1);
     fieldId = x3_vmArgGet(vm, 2);
-    x3_unitParaFieldGet(unitIndex, fieldId);
+    return x3_unitParaFieldGet(unitIndex, fieldId);
 }
 
 /* Script native unitParaSet: unitParaFieldSet(unitIndex, fieldId, fieldValue) on arguments 1 to 3; returns 1. */
-s32 x3_batUnitParaSet(s32 vm) {
+int x3_batUnitParaSet(SbThread *vm, int *status) {
     s32 unitIndex;
     s32 fieldId;
     s32 fieldValue;
@@ -185,28 +186,34 @@ s32 x3_batUnitParaSet(s32 vm) {
 
 /* Script native tecParaGet: reads combatCommandFieldSelect to the command pointer (argument 1) with the field of
  * argument 2. */
-void x3_batTecParaGet(s32 vm) {
-    s32 command;
+int x3_batTecParaGet(SbThread *vm, int *status) {
+    CombatCommand *command;
     s32 field;
 
-    command = x3_vmArgGet(vm, 1);
+    /* The script holds the record as a reference number (x3_unitScriptEventSend hands it out). */
+    command = x3_sb_deref(x3_vmArgGet(vm, 1));
     field = x3_vmArgGet(vm, 2);
-    x3_combatCommandFieldSelect((CombatCommand *)command, field);
+    if (command == 0) {
+        /* B18: tecParaGet with a reference that names no command record read through a bad pointer. */
+        X3_ORIGINAL_DEFECT(B18, "tecParaGet was given a value that names no command record");
+        return 0;
+    }
+    return x3_combatCommandFieldSelect(command, field);
 }
 
 /* Script native partyParaGet: boostGaugeGetField(gaugeIndex, gaugeFieldId) on arguments 1 and 2; the value reaches the
- * script (declared void, value left in the return register). */
-void x3_batPartyParaGet(s32 vm) {
+ * script. */
+int x3_batPartyParaGet(SbThread *vm, int *status) {
     s32 gaugeIndex;
     s32 gaugeFieldId;
 
     gaugeIndex = x3_vmArgGet(vm, 1);
     gaugeFieldId = x3_vmArgGet(vm, 2);
-    x3_boostGaugeGetField(gaugeIndex, gaugeFieldId);
+    return x3_boostGaugeGetField(gaugeIndex, gaugeFieldId);
 }
 
 /* Script native partyParaSet: boostGaugeSetField on arguments 1 to 3; returns 1. */
-s32 x3_batPartyParaSet(s32 vm) {
+int x3_batPartyParaSet(SbThread *vm, int *status) {
     s32 gaugeIndex;
     s32 gaugeFieldId;
     s32 gaugeByteValue;
@@ -218,23 +225,22 @@ s32 x3_batPartyParaSet(s32 vm) {
     return 1;
 }
 
-/* Script native thinkChk: checks the command given by arguments 2 and 3 for the unit of argument 1 (unitCommandUsable);
- * the value reaches the script (declared void, value left in the return register). */
-void x3_batThinkChk(s32 vm) {
+/* Script native thinkChk: checks the command given by arguments 2 and 3 for the unit of argument 1 (unitCommandUsable) and returns the result to the script. */
+int x3_batThinkChk(SbThread *vm, int *status) {
     s32 battleUnitIndex;
     BattleUnit *battleUnit;
-    BattleCommand command;
+    BattleCommand command = {0};
 
     battleUnitIndex = x3_vmArgGet(vm, 1);
     battleUnit = x3_unitTblEntryGet(battleUnitIndex);
     command.kind = x3_vmArgGet(vm, 2);
     command.argument = x3_vmArgGet(vm, 3);
-    x3_unitCommandUsable(battleUnit, &command);
+    return x3_unitCommandUsable(battleUnit, &command);
 }
 
 /* Script native statGet: calcStatRowMask for the unit of argument 1 and the row of argument 2; the value reaches the
- * script (declared void, value left in the return register). */
-void x3_batStatGet(s32 vm) {
+ * script. */
+int x3_batStatGet(SbThread *vm, int *status) {
     s32 battleUnitIndex;
     BattleUnit *battleUnit;
     s32 statRow;
@@ -242,12 +248,17 @@ void x3_batStatGet(s32 vm) {
     battleUnitIndex = x3_vmArgGet(vm, 1);
     battleUnit = x3_unitTblEntryGet(battleUnitIndex);
     statRow = x3_vmArgGet(vm, 2);
-    x3_calcStatRowMask(battleUnit, statRow);
+    if (battleUnit == 0) {
+        /* B19: the original read the stat rows through the null unit. */
+        X3_ORIGINAL_DEFECT(B19, "statGet: the script names a unit slot that is empty");
+        return 0;
+    }
+    return x3_calcStatRowMask(battleUnit, statRow);
 }
 
 /* Script native statSet: calcStatSet on the unit of argument 1 with the row of argument 2 and the mask of argument 3;
  * returns 1. */
-s32 x3_batStatSet(s32 vm) {
+int x3_batStatSet(SbThread *vm, int *status) {
     s32 battleUnitIndex;
     BattleUnit *battleUnit;
     s32 statRow;
@@ -263,7 +274,7 @@ s32 x3_batStatSet(s32 vm) {
 
 /* Script native statClr: calcStatReset (clears the mask) on the unit of argument 1 with the row of argument 2 and the
  * mask of argument 3; returns 1. */
-s32 x3_batStatClr(s32 vm) {
+int x3_batStatClr(SbThread *vm, int *status) {
     s32 battleUnitIndex;
     BattleUnit *battleUnit;
     s32 statRow;
@@ -279,7 +290,7 @@ s32 x3_batStatClr(s32 vm) {
 
 /* Script native boost: calcBoostChk on the unit of argument 1 with the level mode of argument 2; when it applies,
  * unitBoostApply runs. Returns its result. */
-s32 x3_batBoost(s32 vm) {
+int x3_batBoost(SbThread *vm, int *status) {
     s32 battleUnitIndex;
     BattleUnit *battleUnit;
     s32 levelMode;
@@ -296,8 +307,8 @@ s32 x3_batBoost(s32 vm) {
 }
 
 /* Script native boostChk: calcBoostChk on the unit of argument 1 with the level mode of argument 2, without applying
- * it; the value reaches the script (declared void). */
-void x3_batBoostChk(s32 vm) {
+ * it, and returns the result to the script. */
+int x3_batBoostChk(SbThread *vm, int *status) {
     s32 battleUnitIndex;
     BattleUnit *battleUnit;
     s32 levelMode;
@@ -305,11 +316,11 @@ void x3_batBoostChk(s32 vm) {
     battleUnitIndex = x3_vmArgGet(vm, 1);
     battleUnit = x3_unitTblEntryGet(battleUnitIndex);
     levelMode = x3_vmArgGet(vm, 2);
-    x3_calcBoostChk(battleUnit, levelMode);
+    return x3_calcBoostChk(battleUnit, levelMode);
 }
 
 /* Script native boostAct: returns 1 when the unit of argument 1 has targetingFlags bit 0x800 set, otherwise 0. */
-s32 x3_batBoostAct(s32 vm) {
+int x3_batBoostAct(SbThread *vm, int *status) {
     s32 battleUnitIndex;
 
     battleUnitIndex = x3_vmArgGet(vm, 1);
@@ -321,7 +332,7 @@ s32 x3_batBoostAct(s32 vm) {
 
 /* Script native statBadProtect: clears (argument 3 is 0) or sets the mask of argument 2 in the stats word unk_24 of the
  * unit of argument 1; returns 1. */
-s32 x3_batStatBadProtect(s32 vm) {
+int x3_batStatBadProtect(SbThread *vm, int *status) {
     s32 battleUnitIndex;
     BattleUnit *battleUnit;
     s32 statBitMask;
@@ -338,7 +349,7 @@ s32 x3_batStatBadProtect(s32 vm) {
 }
 
 /* Script native spAdd: skillPointsAdd(recordNumber, pointsDelta) with arguments 1 and 2; returns 1. */
-s32 x3_batSpAdd(s32 vm) {
+int x3_batSpAdd(SbThread *vm, int *status) {
     s32 recordNumber;
     s32 pointsDelta;
 
@@ -348,11 +359,10 @@ s32 x3_batSpAdd(s32 vm) {
     return 1;
 }
 
-/* Script native rnd: a random number below argument 1; the value reaches the script (declared void, value left in the
- * return register). */
-void x3_batRnd(s32 vm) {
+/* Script native rnd: a random number below argument 1, returned to the script. */
+int x3_batRnd(SbThread *vm, int *status) {
     s32 randomLimit;
 
     randomLimit = x3_vmArgGet(vm, 1);
-    x3_rnd(randomLimit);
+    return x3_rnd(randomLimit);
 }

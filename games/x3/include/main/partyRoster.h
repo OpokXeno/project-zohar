@@ -124,6 +124,14 @@ typedef struct McFileList {
     s32 scrollTarget;            /* +0x4EC */
 } McFileList;
 
+/* The roster table, the save header and the file list keep their original sizes: the first two are saved and the
+   list sits inside the save screen. None of them holds a pointer. */
+_Static_assert(sizeof(BattleCharacterRecord) == 0x24, "BattleCharacterRecord size");
+_Static_assert(sizeof(BattleRosterTable) == 0x2B0, "BattleRosterTable size");
+_Static_assert(sizeof(SaveGameHeader) == 0x2C, "SaveGameHeader size");
+_Static_assert(sizeof(McFileEntry) == 0x18, "McFileEntry size");
+_Static_assert(sizeof(McFileList) == 0x4F0, "McFileList size");
+
 extern BattleRosterTable x3_gBattleRosterTable;
 extern SaveGameHeader x3_gSaveGameHeader;
 

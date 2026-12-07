@@ -6,6 +6,7 @@
 typedef struct VolumeRamp VolumeRamp;
 
 #include "main/se_volume.h"
+#include "x3_sound.h"
 
 void x3_seVoiceStartDefault(unsigned int voice);
 /* Marks every channel that `id` occupies for stopping. */
@@ -14,14 +15,12 @@ void x3_soundIdVoicesReset(int id);
 void x3_soundChannelsReset(void);
 /* Starts the sound id at volume and pan (-1 keeps a value); returns the voice handle. */
 int x3_soundCueStart(int id, int volume, int pan);
-/* Per cue slot four bytes, the volume at gSoundChannelVolumeBytes[slot * 4] and the pan right after it. */
-extern unsigned char gSoundChannelVolumeBytes[];
 /* The slot records of the sound record block. */
 #define SOUND_SLOT_RECORDS 4
-/* One 16-byte sound slot. Driver calls take driver_id; the create call takes the voice's work
- * buffer and its size. */
+/* One sound slot: its ADX player and the work buffer the game gives it (the buffer marks the slot open, the port's
+ * player does not use it). The original's 16-byte record held a player handle in place of the pointer. */
 typedef struct SoundSlot {
-    int driver_id;
+    X3SndStream *stream;
     struct {
         unsigned char *voiceWorkBuffer; /* the voice's work buffer, carved from WorkEnd */
         int voiceWorkSize;
@@ -73,5 +72,34 @@ void x3_soundSlotSetPause(int soundSlotNumber, int level);
 int x3_soundSlotSetVolume(int soundSlotNumber, int level, int rampStep);
 
 void x3_soundDriverSetStreamMode(s32 streamEnable);
+/* The ADX player of a sound slot, or null. */
+X3SndStream *x3_soundSlotStream(int soundSlotNumber);
+/* The state word of the channel that a voice handle names with its low byte. */
+SoundChannelState x3_soundHandleChannelState(int handle);
+
+int x3_seBankBusy(int id);
+
+/* Switches to the sound layout mode `mode` (which bank slot boundaries apply and how SNDF divides its memory; not a
+ * music selection): stops the channels, passes the mode's pair list on as a table and, for the modes with a swapped
+ * bank (1, 2 and 4), saves the live bank of the old mode and restores the
+ * saved bank for the new one. */
+void x3_soundLayoutModeSelect(int mode);
+
+/* A negative driver status resets the channel states (soundChannelsReset). */
+void x3_soundDriverCheckStatus(s32 driverStatus);
+
+/* Sends driver command 0xA0000500 for a nonzero outputSelect, else 0xA0000600 (soundDriverSendCommand on channel 0). */
+void x3_soundDriverSetOutputMode(s32 outputSelect);
+
+/* Sets the driver level (soundVoicePause) of the slot's voice only while its ramp holds no pause level (ramp.set_level
+ * 0). */
+void x3_soundSlotSetLevelIfStill(s32 soundSlotNumber, s32 level);
+
+/* Starts the voice through soundCueStart at volume 127 and pan 0xFFFF and returns its channel handle. */
+s32 x3_seVoiceStartDriver(s32 voice);
+
+/* Ramps the effect return level (effect_return_ramp) towards level (a level above 0x7FFF goes through
+ * gSoundVolumeCurve) and writes it. */
+s32 x3_soundEffectReturnRamp(s32 level, s32 levelPerStep);
 
 #endif /* INCLUDE_MAIN_SOUND_DRIVER_H */

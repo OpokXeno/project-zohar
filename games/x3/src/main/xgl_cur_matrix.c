@@ -1,20 +1,36 @@
 #include "common.h"
 #include "shared.h"
+#include "main/xgl_cur_matrix.h"
+#include "engine/zgs_vec.h"
+
+/*
+ * The current matrix: the matrix the Cur functions of the libraries work with, and the scale
+ * and translation of the view that the projection functions add (cur_matrix_asm.c,
+ * model_calc_clip.c). The original kept them in registers of its vector unit between the
+ * calls. Every sum is made in the order of the original's instructions: the terms of x, y and
+ * z first, the term of w last.
+ */
+Matrix4 x3_xglCurMatrix = {
+    {1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
+Vector4 x3_xglCurViewScale = {1.0f, 1.0f, 1.0f, 1.0f};
+Vector4 x3_xglCurViewTranslation = {0.0f, 0.0f, 0.0f, 0.0f};
+
+/* The current matrix applied to (x, y, z, w): each of the four lanes of the result. */
+void x3_xglCurTransform(float out[4], float x, float y, float z, float w) {
+    float result[4];
+    int lane;
+
+    for (lane = 0; lane < 4; lane++) {
+        float sum = x3_xglCurMatrix[0][lane] * x;
+
+        sum = sum + x3_xglCurMatrix[1][lane] * y;
+        sum = sum + x3_xglCurMatrix[2][lane] * z;
+        result[lane] = sum + x3_xglCurMatrix[3][lane] * w;
+    }
+    memcpy(out, result, sizeof(result));
+}
 
 void x3_XrgMatrixToQuaternion(float quat[4], Matrix4 matrix);
-
-#include "vu0_macro.h"
-
-void x3_xglCurMatrixSet(Matrix4 matrix);
-void x3_xglCurMatrixGet(Matrix4 matrix);
-void x3_xglCurApplyVector(Vector4 *outVector, const Vector4 *vector);
-void x3_xglCurSetRotateX(float value);
-void x3_xglCurSetRotateY(float angle);
-void x3_xglCurSetRotateZ(f32 angle);
-void x3_xglCurSetTranslate(const Vector4 *vector);
-void x3_xglCurSetScale(f32 scale);
-void x3_xglCurSetScaleXYZ(const Vector4 *scale);
-void x3_xglCurMatrixMul(Matrix4 matrix);
 extern Matrix4 x3_xglRotMatrixX;
 extern Matrix4 x3_xglRotMatrixY;
 extern Matrix4 x3_xglRotMatrixZ;
@@ -66,12 +82,12 @@ void x3_XrgMatrixToQuaternion(float quat[4], Matrix4 matrix) {
     matrixFloats = &matrix[0][0];
     trace = matrix[0][0] + matrix[1][1] + matrix[2][2] + matrix[3][3];
     if (trace >= 1.0f) {
-        diagRoot = __builtin_sqrtf(trace);
+        diagRoot = zgs_console_sqrt(trace);
         twiceDiagRoot = diagRoot + diagRoot;
         quat[3] = twiceDiagRoot * 0.25f;
-        quat[0] = (matrix[1][2] - matrix[2][1]) / twiceDiagRoot;
-        quat[1] = (matrix[2][0] - matrix[0][2]) / twiceDiagRoot;
-        quat[2] = (matrix[0][1] - matrix[1][0]) / twiceDiagRoot;
+        quat[0] = zgs_console_div(matrix[1][2] - matrix[2][1], twiceDiagRoot);
+        quat[1] = zgs_console_div(matrix[2][0] - matrix[0][2], twiceDiagRoot);
+        quat[2] = zgs_console_div(matrix[0][1] - matrix[1][0], twiceDiagRoot);
     } else {
         if (matrix[1][1] < matrix[0][0]) {
             maxAxis = 0;
@@ -87,21 +103,21 @@ void x3_XrgMatrixToQuaternion(float quat[4], Matrix4 matrix) {
         diagMaxAxis = &matrixFloats[4 * maxAxis + maxAxis];
         diagNextAxis = &matrixFloats[4 * nextAxis + nextAxis];
         diagThirdAxis = &matrixFloats[4 * thirdAxis + thirdAxis];
-        diagRoot = __builtin_sqrtf(*diagMaxAxis - *diagNextAxis - *diagThirdAxis + 1.0f);
+        diagRoot = zgs_console_sqrt(*diagMaxAxis - *diagNextAxis - *diagThirdAxis + 1.0f);
         twiceDiagRoot = diagRoot + diagRoot;
         quatMaxAxis = &quat[maxAxis];
         *quatMaxAxis = twiceDiagRoot * 0.25f;
         nextMaxTerm = &matrixFloats[4 * nextAxis + maxAxis];
         maxNextTerm = &matrixFloats[4 * maxAxis + nextAxis];
         quatNextAxis = &quat[nextAxis];
-        *quatNextAxis = (*nextMaxTerm + *maxNextTerm) / twiceDiagRoot;
+        *quatNextAxis = zgs_console_div(*nextMaxTerm + *maxNextTerm, twiceDiagRoot);
         thirdMaxTerm = &matrixFloats[4 * thirdAxis + maxAxis];
         maxThirdTerm = &matrixFloats[4 * maxAxis + thirdAxis];
         quatThirdAxis = &quat[thirdAxis];
-        *quatThirdAxis = (*thirdMaxTerm + *maxThirdTerm) / twiceDiagRoot;
+        *quatThirdAxis = zgs_console_div(*thirdMaxTerm + *maxThirdTerm, twiceDiagRoot);
         nextThirdTerm = &matrixFloats[4 * nextAxis + thirdAxis];
         thirdNextTerm = &matrixFloats[4 * thirdAxis + nextAxis];
-        quat[3] = (*nextThirdTerm - *thirdNextTerm) / twiceDiagRoot;
+        quat[3] = zgs_console_div(*nextThirdTerm - *thirdNextTerm, twiceDiagRoot);
     }
 }
 
@@ -119,7 +135,7 @@ int x3_XrgQuaternionFromVectors(Vector4 *quaternion, const Vector4 *left, const 
 
     x3_xglVectorOuter(&cross, left, right);
     x3_xglVectorInner(&dot, left, right);
-    length = __builtin_sqrtf((dot + 1.0f) * 2.0f);
+    length = zgs_console_sqrt((dot + 1.0f) * 2.0f);
     if (__builtin_fabsf(length) < 0.01f) {
         cross.y = 1.0f;
         cross.x = 0.0f;
@@ -130,7 +146,7 @@ int x3_XrgQuaternionFromVectors(Vector4 *quaternion, const Vector4 *left, const 
         quaternion->w = 0.0f;
         return 0;
     }
-    inverse = 1.0f / length;
+    inverse = zgs_console_div(1.0f, length);
     quaternion->x = cross.x * inverse;
     quaternion->y = cross.y * inverse;
     quaternion->z = cross.z * inverse;
@@ -138,132 +154,108 @@ int x3_XrgQuaternionFromVectors(Vector4 *quaternion, const Vector4 *left, const 
     return 1;
 }
 
-/* Copies one vector through VU0 register vf2. */
+/* Copies one vector. */
 void x3_xglVectorCopy(Vector4 *outVector, const Vector4 *inVector) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(inVector) : "memory");
-    __asm__ __volatile__("sqc2 vf2, 0(%0)" : : "r"(outVector) : "memory");
+    *outVector = *inVector;
 }
 
-/* Adds the xyz parts of two vectors; w is taken from the first operand. */
+/* Adds the xyz parts of two vectors. w is taken from the first operand. */
 void x3_xglVectorAddXYZ(Vector4 *outVector, const Vector4 *left, const Vector4 *right) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(left) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 0(%0)" : : "r"(right) : "memory");
-    __asm__ __volatile__("vadd.xyz vf4, vf2, vf3" : : : "memory");
-    __asm__ __volatile__("vmove.w vf4, vf2" : : : "memory");
-    __asm__ __volatile__("sqc2 vf4, 0(%0)" : : "r"(outVector) : "memory");
+    Vector4 result;
+
+    result.x = left->x + right->x;
+    result.y = left->y + right->y;
+    result.z = left->z + right->z;
+    result.w = left->w;
+    *outVector = result;
 }
 
-/* Subtracts the xyz parts of two vectors; w is taken from the minuend. */
+/* Subtracts the xyz parts of two vectors. w is taken from the minuend. */
 void x3_xglVectorSubXYZ(Vector4 *outVector, const Vector4 *minuend, const Vector4 *subtrahend) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(minuend) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 0(%0)" : : "r"(subtrahend) : "memory");
-    __asm__ __volatile__("vsub.xyz vf4, vf2, vf3" : : : "memory");
-    __asm__ __volatile__("vmove.w vf4, vf2" : : : "memory");
-    __asm__ __volatile__("sqc2 vf4, 0(%0)" : : "r"(outVector) : "memory");
+    Vector4 result;
+
+    result.x = minuend->x - subtrahend->x;
+    result.y = minuend->y - subtrahend->y;
+    result.z = minuend->z - subtrahend->z;
+    result.w = minuend->w;
+    *outVector = result;
 }
 
 /* Component-wise product of two vectors. */
 void x3_xglVectorMul(Vector4 *outVector, const Vector4 *left, const Vector4 *right) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(left) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 0(%0)" : : "r"(right) : "memory");
-    __asm__ __volatile__("vmul.xyzw vf4, vf2, vf3" : : : "memory");
-    __asm__ __volatile__("sqc2 vf4, 0(%0)" : : "r"(outVector) : "memory");
+    Vector4 result;
+
+    result.x = left->x * right->x;
+    result.y = left->y * right->y;
+    result.z = left->z * right->z;
+    result.w = left->w * right->w;
+    *outVector = result;
 }
 
-/* Same body as xglVectorNormal (the address suffix is a label). Normalizes the xyz part of inVector into outVector: 1 /
- * sqrt(x*x + y*y + z*z) through vrsqrt; outVector.w is copied from inVector.w. */
+/* The vector's x, y and z scaled to length 1: 1 / sqrt(x * x + y * y + z * z), summed as (x + y) + z.
+ * w stays. */
 void x3_xglVectorNormalXyz(Vector4 *outVector, const Vector4 *inVector) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(inVector) : "memory");
-    __asm__ __volatile__("vmul.xyz vf3, vf2, vf2" : : : "memory");
-    __asm__ __volatile__("vaddy.x vf3, vf3, vf3y" : : : "memory");
-    __asm__ __volatile__("vaddz.x vf3, vf3, vf3z" : : : "memory");
-    __asm__ __volatile__("vrsqrt Q, vf0w, vf3x" : : : "memory");
-    __asm__ __volatile__("vwaitq" : : : "memory");
-    __asm__ __volatile__("vmulq.xyz vf2, vf2, Q" : : : "memory");
-    __asm__ __volatile__("sqc2 vf2, 0(%0)" : : "r"(outVector) : "memory");
+    Vector4 result = *inVector;
+    float square = inVector->x * inVector->x;
+    float scale;
+
+    square = square + inVector->y * inVector->y;
+    square = square + inVector->z * inVector->z;
+    scale = zgs_console_div(1.0f, zgs_console_library_sqrt(square));
+    result.x = result.x * scale;
+    result.y = result.y * scale;
+    result.z = result.z * scale;
+    *outVector = result;
 }
 
-/* Copies four vectors (a 4x4 matrix) through vf2..vf5. */
+/* Copies four vectors (a 4x4 matrix). */
 void x3_xglMatrixCopy(Vector4 *outMatrix, const Vector4 *inMatrix) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(inMatrix) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 16(%0)" : : "r"(inMatrix) : "memory");
-    __asm__ __volatile__("lqc2 vf4, 32(%0)" : : "r"(inMatrix) : "memory");
-    __asm__ __volatile__("lqc2 vf5, 48(%0)" : : "r"(inMatrix) : "memory");
-    __asm__ __volatile__("sqc2 vf2, 0(%0)" : : "r"(outMatrix) : "memory");
-    __asm__ __volatile__("sqc2 vf3, 16(%0)" : : "r"(outMatrix) : "memory");
-    __asm__ __volatile__("sqc2 vf4, 32(%0)" : : "r"(outMatrix) : "memory");
-    __asm__ __volatile__("sqc2 vf5, 48(%0)" : : "r"(outMatrix) : "memory");
+    memmove(outMatrix, inMatrix, 4 * sizeof(Vector4));
 }
 
-/* Loads the data matrix tiVu0IdentityMatrix into the VU0 current matrix (vf27..vf30). */
+/* Makes the data matrix tiVu0IdentityMatrix the current matrix. */
 void x3_tiVu0LoadIdentityMatrix(void) {
-    Vu0SetCurrentMatrix(x3_tiVu0IdentityMatrix);
+    x3_xglCurMatrixSet(x3_tiVu0IdentityMatrix);
 }
 
-/* Sets the VU0 current matrix (vf27-vf30) from a 4x4 matrix. */
+/* Sets the current matrix from a 4x4 matrix. */
 void x3_xglCurMatrixSet(Matrix4 matrix) {
-    Vu0SetCurrentMatrix(matrix);
+    memmove(x3_xglCurMatrix, matrix, sizeof(Matrix4));
 }
 
-/* Current matrix = matrix * current matrix: the four rows of matrix are multiplied by vf27-vf30 and the product is kept
- * in vf27-vf30. */
+/* Current matrix = matrix * current matrix: each row of matrix goes through the current matrix. */
 void x3_xglCurMatrixMul(Matrix4 matrix) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)\n\t"
-                         "lqc2 vf3, 16(%0)\n\t"
-                         "lqc2 vf4, 32(%0)\n\t"
-                         "lqc2 vf5, 48(%0)\n\t"
-                         "vmulax.xyzw ACC, vf27, vf2x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf2y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf2z\n\t"
-                         "vmaddw.xyzw vf2, vf30, vf2w\n\t"
-                         "vmulax.xyzw ACC, vf27, vf3x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf3y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf3z\n\t"
-                         "vmaddw.xyzw vf3, vf30, vf3w\n\t"
-                         "vmulax.xyzw ACC, vf27, vf4x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf4y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf4z\n\t"
-                         "vmaddw.xyzw vf4, vf30, vf4w\n\t"
-                         "vmulax.xyzw ACC, vf27, vf5x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf5y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf5z\n\t"
-                         "vmaddw.xyzw vf5, vf30, vf5w\n\t"
-                         "vmove.xyzw vf27, vf2\n\t"
-                         "vmove.xyzw vf28, vf3\n\t"
-                         "vmove.xyzw vf29, vf4\n\t"
-                         "vmove.xyzw vf30, vf5"
-                         :
-                         : "r"(matrix)
-                         : "memory");
+    Matrix4 product;
+    int row;
+
+    for (row = 0; row < 4; row++)
+        x3_xglCurTransform(product[row], matrix[row][0], matrix[row][1], matrix[row][2], matrix[row][3]);
+    memcpy(x3_xglCurMatrix, product, sizeof(Matrix4));
 }
 
-/* Stores the VU0 current matrix (vf27-vf30) into matrix. */
+/* Stores the current matrix into matrix. */
 void x3_xglCurMatrixGet(Matrix4 matrix) {
-    Vu0GetCurrentMatrix(matrix);
+    memmove(matrix, x3_xglCurMatrix, sizeof(Matrix4));
 }
 
-/* destination = current matrix * (vector.xyz, 1); the w component is passed through. */
+/* destination = current matrix * vector, all four components. The vector's own w multiplies row 3, and the
+ * transformed w is stored. */
 void x3_xglCurApplyVector(Vector4 *outVector, const Vector4 *vector) {
-    __asm__ __volatile__("lqc2 vf2, 0(%1)\n\t"
-                         "vmulax.xyzw ACC, vf27, vf2x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf2y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf2z\n\t"
-                         "vmaddw.xyzw vf2, vf30, vf2w\n\t"
-                         "sqc2 vf2, 0(%0)"
-                         :
-                         : "r"(outVector), "r"(vector)
-                         : "memory");
+    float result[4];
+
+    x3_xglCurTransform(result, vector->x, vector->y, vector->z, vector->w);
+    memcpy(outVector, result, sizeof(result));
 }
 
-/* outVector.xyz = current matrix times inVector (its w is the homogeneous term); outVector.w is copied from inVector.w.
- */
+/* outVector.xyz = current matrix times inVector (its w is the homogeneous term). outVector.w is copied from
+ * inVector.w. */
 void x3_xglCurApplyVectorXYZ(Vector4 *outVector, const Vector4 *inVector) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(inVector) : "memory");
-    __asm__ __volatile__("vmulax.xyz ACC, vf27, vf2x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyz ACC, vf28, vf2y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyz ACC, vf29, vf2z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyz vf2, vf30, vf2w" : : : "memory");
-    __asm__ __volatile__("sqc2 vf2, 0(%0)" : : "r"(outVector) : "memory");
+    float result[4];
+    float w = inVector->w;
+
+    x3_xglCurTransform(result, inVector->x, inVector->y, inVector->z, w);
+    result[3] = w;
+    memcpy(outVector, result, sizeof(result));
 }
 
 /* Empty function: no statements and no caller in src. */

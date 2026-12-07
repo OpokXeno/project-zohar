@@ -1,39 +1,35 @@
 #include "common.h"
+#include "main/selectPanel.h"
 #include "main/helpLine.h"
 #include "main/keyGuide.h"
 #include "main/hudPanels.h"
+#include "main/hudSequence.h"
+#include "main/damageNumbers.h"
+#include "main/esEnGauge.h"
+#include "main/sineWaves.h"
+#include "main/xgl_font.h"
+#include "main/xgl_render.h"
+#include "main/gs_packet_setup.h"
+int x3_bannerDraw(void);
+void x3_bannerSetPhase(signed char sceneStage);
+void x3_bannerSlideUpdate(void);
+void x3_hitReadoutInit(signed char layout);
+void x3_hitReadoutUpdate(void);
 
-typedef struct MainGlobals {
-    unsigned char unk_0000[0x5044];
-    int sequenceEnable;
-    int sequenceFlags;
-    int counterValue;
-    float counterBoxX;
-    float counterBoxY;
-    int counterBoxFade;
-    int slideInActive;
-    int slideInDone;
-    int running;
-    int listSlideResult;
-    int slideInFrames;
-    int listSlideFrames;
-    int textAlpha;
-} MainGlobals;
-
-extern MainGlobals x3_gMainGlobals[];
+MainGlobals x3_gMainGlobals[1];
 
 typedef struct SceneLinkCache {
     int unk_00;
-    int sceneEntryFirst;
+    const char *sceneEntryFirst; /* the HUD texts are pointers into the loaded text table */
     int unk_08;
-    int sceneEntrySecond;
+    const char *sceneEntrySecond;
 } SceneLinkCache;
 
-extern SceneLinkCache x3_gSceneLinkCache;
+SceneLinkCache x3_gSceneLinkCache;
 extern int x3_gLayoutPointTable[32];
 extern float x3_gEsEnGaugePhase;
 void x3_commandListSystemInit(void);
-int x3_hudTextLookup(int id);
+const char *x3_hudTextLookup(int id);
 void x3_slotSystemReset(void);
 void x3_slotLayoutPlaceAll(int value);
 void x3_esEnGaugeInit(void);
@@ -43,19 +39,17 @@ void x3_keyGuideClearEntries(void);
 void x3_helpLineReset(void);
 void x3_damageNumbersReset(void);
 void x3_damageMarkerAClear(void);
-void x3_hitReadoutInit(int value);
 void x3_actionBannerInit(void);
 void x3_unitMarkersClear(void);
 void x3_analysisPanelReset(void);
 void x3_battleMessageReset(void);
 void x3_pointerRingInit(void);
 void x3_bannerStateClear(void);
-void x3_bannerSetPhase(int value);
 void x3_sceneSharedModeSet(int value);
 void x3_sineWavesReset(void);
 void x3_mainFrameUpdate(void);
-void x3_sceneDispatchFrame(void);
-extern int gGameLoopCallbacks[];
+void x3_sceneDispatchFrame(XglPacket *packet);
+#define gGameLoopCallback (x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_GAME_LOOP])
 
 /* Scene setup: clears the slot, effect, sound, sheet and cursor state, then installs sceneDispatchFrame as the frame
  * callback. */
@@ -106,14 +100,14 @@ void x3_sceneEnter(void) {
     mainGlobals->textAlpha = 0;
     x3_sineWavesReset();
     x3_mainFrameUpdate();
-    gGameLoopCallbacks[0] = (int)x3_sceneDispatchFrame;
+    gGameLoopCallback = x3_sceneDispatchFrame;
 }
 
 typedef float f32;
 
 /* Clears game loop callback slot 0, the sceneEnter frame hook (sceneDispatchFrame). */
 void x3_mainCallbackHookClear(void) {
-    gGameLoopCallbacks[0] = 0;
+    gGameLoopCallback = 0;
 }
 
 int x3_effectPoolClearTails();
@@ -266,17 +260,12 @@ int x3_commandListUpdateModes();
 int x3_sceneSlotPairUpdate(int);
 int x3_reticlesTick();
 int x3_damageMarkerATick();
-int x3_damageNumbersStep(int);
-int x3_actionBannerFadeUpdate();
-int x3_hitReadoutUpdate();
+void x3_actionBannerFadeUpdate(void);
 int x3_battleMessageStep();
 int x3_unitMarkersStep();
 int x3_analysisPanelStep();
 int x3_pointerRingStep();
-int x3_bannerSlideUpdate();
-int x3_sineWavesAdvance();
 void x3_counterBoxFrameUpdate(void);
-int x3_esEnGaugeUpdateSpans();
 
 /* Per-frame update: advances the plane ring sine phase (wraps to 0 past 2*PI, 6.2831855f), then steps the wave, cursor,
  * pack, effect, plane, sheet and sound subsystems. */
@@ -310,7 +299,6 @@ void x3_mainFrameUpdate(void) {
     x3_pointerRingStep();
 }
 
-void x3_xglFontFlush(void);
 void x3_xglFontSetAlphaScale(s32 alphaScale);
 int x3_xglFontGetAlphaScale(void);
 void x3_xglFontBindAtlas(void);
@@ -332,14 +320,13 @@ void x3_battleMessageDraw(void);
 void x3_unitMarkersDraw(void);
 void x3_analysisPanelDraw(int value);
 void x3_pointerRingDraw(void);
-void x3_bannerDraw(void);
 void x3_esEnGaugeDraw(void);
 void x3_layoutDrawCounterBox(void);
 void x3_layoutDrawCaptionBox(void);
 
 /* Per-frame dispatch: each sequenceFlags bit runs one subsystem when sequenceEnable is set; the bits are tested in this
  * order. */
-void x3_sceneDispatchFrame(void) {
+void x3_sceneDispatchFrame(XglPacket *packet) {
     int savedAlphaScale;
 
     if ((x3_gMainGlobals->sequenceFlags & 0x200) != 0 && x3_gMainGlobals->sequenceEnable != 0) {
@@ -411,21 +398,13 @@ void x3_sceneDispatchFrame(void) {
     x3_xglFontFlush();
 }
 
-int x3_commandListGetCurrentField();
+s32 x3_commandListGetCurrentField(void);
 
-/* Reads the current pack field through commandListGetCurrentField; the value is discarded. */
-void x3_mainReadPackCurrentField(void) {
-    x3_commandListGetCurrentField();
+/* Returns the current pack field read through commandListGetCurrentField (the original leaves the result in the return
+ * register and the bench reads it there). */
+s32 x3_mainReadPackCurrentField(void) {
+    return x3_commandListGetCurrentField();
 }
-
-typedef struct PackCall {
-    int w0;
-    int w4;
-    int w8;
-    unsigned char unmodeled_0C[4];
-    int w16;
-    int index;
-} PackCall;
 
 void x3_commandListClearPendingFlag(void);
 void x3_commandListModeAAppendEntry(PackCall *call);
@@ -453,11 +432,9 @@ void x3_packAppendCallsModeB(PackCall *calls, int callCount) {
     }
 }
 
-int x3_esChoicePanelBind();
-
 /* Binds the njState entry through esChoicePanelBind. */
-void x3_mainSelectEntry(void) {
-    x3_esChoicePanelBind();
+void x3_mainSelectEntry(EsChoiceEntry *entry) {
+    x3_esChoicePanelBind(entry);
 }
 
 void x3_njPlanePendingSet(int kind);
@@ -502,7 +479,6 @@ void x3_packSetModeAndArm(int packMode) {
 }
 
 int x3_commandListArmModeA();
-int x3_esEnGaugeResetStrings();
 
 /* Resets the plane ring strings, then arms pack mode A. */
 void x3_mainActorPrepare(void) {
@@ -510,30 +486,7 @@ void x3_mainActorPrepare(void) {
     x3_commandListArmModeA();
 }
 
-typedef struct SlotTail {
-    int field00;
-    int field04;
-} SlotTail;
-
-typedef struct SlotSetRecord {
-    int field00;
-    int field04;
-    int field08;
-    int field0C;
-    int field10;
-    int field14;
-    int field18;
-    int field1C;
-    int field20;
-    int field24;
-    int field28;
-    int field2C;
-    int field30;
-    int field34;
-    SlotTail tail;
-} SlotSetRecord;
-
-void x3_slotSetWordB(int slot, int value);
+void x3_slotSetWordB(int slot, const char *value);
 void x3_slotSetPairA(int slot, int a, int b);
 void x3_slotSetCounterPairs(int slot, int a, int b);
 void x3_slotSetPairB(int slot, int a, int b);
@@ -646,11 +599,11 @@ void x3_mainTickSubsystemC(void) {
     x3_commandListTickStateA();
 }
 
-int x3_commandListStepCurrent();
+void x3_commandListStepCurrent(s32 step);
 
-/* Steps the current pack entry through commandListStepCurrent. */
-void x3_mainStepPackCurrent(void) {
-    x3_commandListStepCurrent();
+/* Steps the current pack entry through commandListStepCurrent, which takes the step the caller passes. */
+void x3_mainStepPackCurrent(s32 step) {
+    x3_commandListStepCurrent(step);
 }
 
 void x3_commandListUpdateByState(void);

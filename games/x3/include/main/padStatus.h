@@ -60,4 +60,7 @@ void x3_menuTransitionEnd(void);
 /* The menu frame step: pad update and one menu pulse step. */
 void x3_menuFrameStep(void);
 
+/* Returns the menu pulse counter gMenuPulseCounter. */
+s32 x3_menuPulseCounterGet(void);
+
 #endif /* INCLUDE_MAIN_PADSTATUS_H */

@@ -4,14 +4,9 @@
 #include "common.h"
 #include "shared.h"
 #include "ov02/sound_effect.h"
+#include "ov02/robo.h"
 #include "ov02/battle_sound_slots.h"
 #include "main/sound_driver.h"
-
-/* Sound object record; the bound unit pointer sits at 0xA0. */
-typedef struct SeEmitter {
-    unsigned char unk_00[0xA0];
-    void *boundUnit;
-} SeEmitter;
 
 static s32 gSeInitialized = 0;
 
@@ -28,10 +23,10 @@ void x3_seInitOnce(void) {
     }
 }
 
-/* Assigns the bank to the sound slot of the emitter's bound unit. */
-void x3_seBindObjectSound(SeEmitter *emitter, void *bank) {
+/* Assigns the bank to the sound slot of the actor's bound unit. */
+void x3_seBindObjectSound(BattleActor *actor, void *bank) {
     x3_seInitOnce();
-    x3_unitSoundSlotAssign(emitter->boundUnit, bank);
+    x3_unitSoundSlotAssign(actor->battleUnit, bank);
 }
 
 /* Stores the bank as the current action sound (soundSlotStateSet). */

@@ -3,13 +3,7 @@
 
 #include "main/xenoActor.h"
 
-void x3_xglCurSetTranslate(const float *translation);
-void x3_xglCurMulRotateZ(float angle);
-void x3_xglCurMulRotateY(float angle);
-void x3_xglCurMulRotateX(float angle);
-void x3_xglCurMulScaleXYZ(const float *scale);
-/* int: the tail jump forwards the callee's v0, which the function returns. */
-int x3_xglCurApplyVector(Vector4 *destination, const Vector4 *vector);
+#include "main/xgl_cur_matrix.h"
 /* Direction table at 0x4ADF80 (scaffold label gFocusDirectionOffsets): one float pair per direction. */
 extern float x3_gFocusDirectionOffsets[][2];
 
@@ -28,16 +22,16 @@ void x3_xenoActorSetFocusDirection(struct XenoActor *actor, int direction) {
 }
 
 /* Transforms the origin of the actor HRC transform (translation, Z, Y, X rotation, scale) into worldPoint with w = 1.
- * Returns 0 when the actor has no HRC data, else the result of xglCurApplyVector. */
-int x3_xenoActorTransformPoint(struct XenoActor *actor, Vector4 *worldPoint) {
+ */
+void x3_xenoActorTransformPoint(struct XenoActor *actor, Vector4 *worldPoint) {
     XenoHrc *hrc = actor->pHrcData;
     XenoTransform *transform;
 
     if (hrc == 0) {
-        return 0;
+        return;
     }
     transform = &hrc->transform;
-    x3_xglCurSetTranslate(transform->translation);
+    x3_xglCurSetTranslate((const Vector4 *)transform->translation); /* reads x, y and z only */
     x3_xglCurMulRotateZ(transform->rotationZ);
     x3_xglCurMulRotateY(transform->rotationY);
     x3_xglCurMulRotateX(transform->rotationX);
@@ -46,7 +40,7 @@ int x3_xenoActorTransformPoint(struct XenoActor *actor, Vector4 *worldPoint) {
     worldPoint->y = transform->point[1];
     worldPoint->z = transform->point[2];
     worldPoint->w = 1.0f;
-    return x3_xglCurApplyVector(worldPoint, worldPoint);
+    x3_xglCurApplyVector(worldPoint, worldPoint);
 }
 
 /* Sets stateFlags bit 0x80 (state A of the motion package) of the actor; ov02/robo.c sets it on its motion actors. */

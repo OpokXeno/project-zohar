@@ -6,6 +6,7 @@
  * copies; offsets measured with the compiler). */
 
 #include "shared.h"
+#include "main/xgl_jpeg.h"
 #include "ov02/unit_tbl.h"
 
 /* The command queue item every handler of unitCommandTable receives (the queue copies its first 0x18 bytes; callers
@@ -22,21 +23,7 @@ typedef struct SlideBlock SlideBlock;
 
 typedef struct StatBlock StatBlock;
 
-/* The command queue item every handler of unitCommandTable receives (the queue copies its first 0x18 bytes; callers
- * build it as a 0x20-byte local). */
-struct BattleUnitCommand {
-    int command; /* +0x0: the table index unitRunCommands dispatches on; the move dispatchers store the command they run
-                  */
-    int state;   /* +0x4: zero until the one-shot start has run */
-    int code;    /* +0x8: the key, id or motion code the command carries */
-    union {
-        int wait;           /* the wait flag of the mode commands */
-        BattleUnit *owner;  /* compared with the object by unitCmdPlayVoice */
-    } arg;                  /* +0xC */
-    BattleUnit *faceTarget; /* +0x10 */
-    int poseIndex;          /* +0x14: the index unitPoseRamp takes (also the goal-key flag unit_cmd.c reads) */
-    unsigned char unmodeled_18[0x8];
-};
+/* BattleUnitCommand is defined in ov02/unit_tbl.h. */
 
 /*
  * Slide block: the 0x80-byte subobject the slide steps work on. The callers pass it by address
@@ -143,23 +130,7 @@ struct StatBlock {
     short handle;       /* +0x106: passed to handleFree by unitCmdRelease */
 };
 
-/* The encoder request of xglJpegEncode: the GS frame region (frameBufferBase, frameBufferWidth, origin, width, height),
- * the output buffer and the size the encoder writes back. Quality and sampling are single bytes. */
-typedef struct JpegEncodeRequest {
-    unsigned char unmodeled_00[4];
-    unsigned char *outputBuffer;      /* +0x04 */
-    int outputSize;                   /* +0x08 */
-    short frameBufferBase;            /* +0x0C */
-    short frameBufferWidth;           /* +0x0E */
-    short originX;                    /* +0x10 */
-    short originY;                    /* +0x12 */
-    short width;                      /* +0x14 */
-    short height;                     /* +0x16 */
-    unsigned char luminanceQuality;   /* +0x18 */
-    unsigned char chrominanceQuality; /* +0x19 */
-    unsigned char samplingMode;       /* +0x1A */
-    unsigned char unmodeled_1b;
-    unsigned char unmodeled_1c[4];
-} JpegEncodeRequest;
+    /* The original synced the card between two steps of its service. The card layer answers at once. */
+s32 x3_saveScreenRun(s32 mode);
 
 #endif

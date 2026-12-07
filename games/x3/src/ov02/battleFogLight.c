@@ -1,10 +1,12 @@
 #include "common.h"
+#include "main/sb_natives.h"
 #include "ov02/batNativesMapLook.h"
 #include "ov02/battleFogLight.h"
 #include "shared.h"
 #include "main/sefSystemReset.h"
 
 #include "main/xenoActor.h"
+#include "main/nml_model_set.h"
 #include "ov02/battleMapRecord.h"
 #include "ov02/unit_tbl.h"
 
@@ -16,20 +18,16 @@ static DoublewordVector4 gFogParams;
 static DoublewordVector4 gFogColor;
 static XenoLight lightBlock;
 void x3_xglLightSetDefaults(XenoLight *light);
-void x3_pxyModelRenderStateLoadLight(XenoLight *light);
 
 struct BattleUnit;
 
-struct SbThread;
-int x3_vmArgGet(struct SbThread *call, int index);
-float x3_vmArgFloatGet(struct SbThread *call, int index);
 /* batSetFog target flags: bit 0 fogs the monster actor, bit 1 fogs the side-two units. */
 #define FOG_TARGET_MONS_ACTOR 1
 #define FOG_TARGET_SIDE_TWO 2
 
 /* Script native setFog: fills the fog parameters (arguments 2 to 5) and the fog colour (6 to 8), then fogs the units
  * that the flags select. */
-int x3_batSetFog(struct SbThread *call) {
+int x3_batSetFog(SbThread *call, int *status) {
     int fogTargetFlags;
 
     fogTargetFlags = x3_vmArgGet(call, 1);
@@ -101,7 +99,7 @@ void x3_batFogGet(DoublewordVector4 **pos, DoublewordVector4 **dir) {
 
 /* Script native batInitLight: resets the light block to the defaults and loads it into the render state, then
  * returns 1. */
-int x3_batInitLight(void) {
+int x3_batInitLight(SbThread *call, int *status) {
     XenoLight *light;
 
     light = x3_lightBlockGet();
@@ -119,7 +117,6 @@ XenoLight *x3_lightBlockGet(void) {
 #include "vu0_macro.h"
 #include "main/sv_get_image_item.h"
 
-int x3_vmArgTagIsZero(struct SbThread *call, int index);
 
 /* bat.setLight kinds: 0-2 the directional lights (sDir/sCol 0-2), 3 the view light (sDir 6, sCol 6), 4 the lower
  * ambient colour (sCol 7), 5-7 the shadow directions (sSha 0-2). */
@@ -135,7 +132,7 @@ static inline void lightCopy(Vector4 *lightVector, AlignedVector4 *valueVector) 
 
 /* Script native setLight: writes one light (kind 0-7, see above) from the call's colour and direction arguments
  * into the light block, then loads the block into the render state and the side-two units. */
-int x3_batSetLight(struct SbThread *call) {
+int x3_batSetLight(SbThread *call, int *status) {
     XglLightSet *light;
     AlignedVector4 color;
     AlignedVector4 direction;

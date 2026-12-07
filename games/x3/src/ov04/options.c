@@ -8,6 +8,8 @@
 #include "ov04/option_state.h"
 #include "ov04/board.h"
 #include "main/xgl_pad.h"
+#include "main/mcSaveImage.h"
+#include "x3_text.h"
 
 /* HEADER include/main/xgl_pad.h (the same values; this file does not include it) */
 
@@ -24,7 +26,7 @@ void x3_boardSetDefaultCamera(s16 board) {
     image->cameraDistance = 1024.0f;
 }
 
-/* Copies boards 82..91 into gOptionWords.savedStages, then gOptionWords into the save image gOptionSaveImage. */
+/* Copies boards 82..91 into gOptionWords.savedStages, then gOptionWords into the save image x3_gOptionSaveImage. */
 void x3_optionStateSave(void) {
     s32 i;
 
@@ -33,14 +35,14 @@ void x3_optionStateSave(void) {
         x3_gOptionWords.savedStages[i] = x3_gBoardTable[(s16)(i + OPTION_SAVED_BOARD_FIRST)];
     }
     /* kept: without the memcpy the object differs. */
-    __builtin_memcpy(&gOptionSaveImage, &x3_gOptionWords, sizeof(x3_gOptionWords));
+    __builtin_memcpy(&x3_gOptionSaveImage, &x3_gOptionWords, sizeof(x3_gOptionWords));
 }
 
-/* Loads gOptionSaveImage into gOptionWords, applies the unlocks, and copies the ten saved boards back to 82..91. */
+/* Loads x3_gOptionSaveImage into gOptionWords, applies the unlocks, and copies the ten saved boards back to 82..91. */
 void x3_optionStateLoad(void) {
     s32 i;
 
-    x3_gOptionWords = gOptionSaveImage;
+    x3_gOptionWords = x3_gOptionSaveImage;
     x3_optionStateInitDefaults();
     x3_optionUnlocksUpdate(0);
 
@@ -116,8 +118,8 @@ void x3_optionStateInitDefaults(void) {
         board->cameraYaw = 0.3247778f;
         board->cameraDistance = 26.75998f;
         /* kept: plain strcpy changes the object. */
-        __builtin_strcpy(board->title, "EMPTY!");
-        __builtin_strcpy(board->hint, "NoHint!");
+        __builtin_strcpy(board->title, x3_text(X3_TEXT_OV04_OPTIONS_EMPTY));
+        __builtin_strcpy(board->hint, x3_text(X3_TEXT_OV04_OPTIONS_NOHINT));
     }
 }
 

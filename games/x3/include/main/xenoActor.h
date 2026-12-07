@@ -6,7 +6,9 @@
  * with the compiler). */
 
 #include "shared.h"
+#include <stddef.h>
 #include "main/TiMRPackage.h"
+#include "main/undulate.h"
 
 typedef struct XenoActor XenoActor;
 
@@ -28,7 +30,10 @@ enum XActRsrc {
     XAct_Rsrc_SlotTableB,  /* slot 5, read as another table */
     XAct_Rsrc_PAM,         /* non-zero when a PAM pose is active */
     XAct_Rsrc_EntryTableC, /* tiMRPackage range entry C */
-    XAct_Rsrc_Count
+    XAct_Rsrc_Count,
+    /* The object animation: the word at +0x53C after two unused entries, written through rsrc[14] by
+     * src/main/XstAnimTest.c and read as XenoActor.xstHeader. */
+    XAct_Rsrc_XST = 14
 };
 
 /* XenoActor.drawFlags bits that ov02 sets: the actor is hidden, or fading (set by a fade's start). */
@@ -48,12 +53,19 @@ typedef struct XenoTransform {
 } XenoTransform;
 
 /* Per-joint record of an actor; the translation is accessed through the vector union (the original's float/word
- * access). */
+ * access). It is the actor's view of the solver body of the animation library (TiSolverState, the package's dynMat):
+ * the members after the translation follow that record, so that both views have one size and one stride on every
+ * host. */
 typedef struct XenoJointRecord {
     float row0[4];
     DoublewordVector4 translation; /* +0x10 */
-    float rest[8];
+    float rest[4];                 /* +0x20: the accumulated correction of the solver body */
+    TiHrcDynamics *node;           /* +0x30: the solver body's node */
+    float gust;                    /* +0x34 */
+    unsigned char unmodeled_38[0x8];
 } XenoJointRecord;
+_Static_assert(sizeof(XenoJointRecord) == sizeof(struct TiSolverState), "the two views of a dynamics node");
+_Static_assert(offsetof(XenoJointRecord, translation) == offsetof(struct TiSolverState, position), "solver position");
 
 /* Motion hierarchy (HRC) of an actor (actor->table). */
 typedef struct XenoHrc {
@@ -96,14 +108,29 @@ typedef struct XenoLight {
 } XenoLight;
 
 /* The actor of a map object, a battle unit or a cut-scene model: one record of the pool of src/main/xenoActor.c
- * (0x6D0 bytes each). Names of the original's asserts are used where the code shows them. */
+ * (0x6D0 bytes each on the console). Names of the original's asserts are used where the code shows them. The offsets
+ * in the comments are the console's. On a 64-bit host the record grows: the resource set, the matrix buffers, the
+ * motion package and the collision object hold real pointers, and every reader goes through the members. */
 struct XenoActor {
     unsigned short attr; /* +0x000: bit 0 = live pool record; 0 marks a free one */
     unsigned char unmodeled_002[0x4 - 0x2];
-    int unmodeled_004; /* +0x004: cleared by the actor init */
+    union {
+        int unmodeled_004; /* +0x004: cleared by the actor init */
+        int shape;         /* +0x004: the shape of the collision body of a map unit's actor: 0 cylinder, 1 box */
+    };
     unsigned char unmodeled_008[0x10 - 0x8];
-    float unmodeled_010; /* +0x010: 0.3 in the actor init */
-    unsigned char unmodeled_014[0x20 - 0x14];
+    union {
+        struct {
+            union {
+                float unmodeled_010; /* +0x010: 0.3 in the actor init */
+                float radius;        /* +0x010: the radius of the actor's circle and drop shadows and of its fade */
+            };
+            float height; /* +0x014: the vertical bound of the body (extents.y), read by the path agents */
+            unsigned char unmodeled_018[0x20 - 0x18];
+        };
+        Vector4 extents; /* +0x010: the size of the body of a map unit's actor: x radius or width, y height, z depth, w
+                            the radius of the box */
+    };
     DoublewordAlignedVector4 position; /* +0x020 */
     Vector4 previousPosition;          /* +0x030: copy of the row at 0x20 (x and z before this frame's move) */
     float angle[4];                    /* +0x040: copy of rotation, its three angles wrapped into [0, 2*pi) */
@@ -116,14 +143,20 @@ struct XenoActor {
     float cameraFalloff;               /* +0x098: 1.0 in the actor init */
     short shadowKind;                  /* +0x09C: shadow kind 1..9, cleared by the actor init */
     unsigned char unmodeled_09e[0xA0 - 0x9E];
-    float unmodeled_0a0;     /* +0x0A0 */
+    union {
+        float unmodeled_0a0; /* +0x0A0 */
+        float shadowStrength; /* +0x0A0: the strength of the shadow, 0..1 (the alpha of the shadow is 90 times it) */
+    };
     int renderLevel;         /* +0x0A4: the render level the draw passes to pxyAddRenderLevel */
     float animTime;          /* +0x0A8: animation time passed to the draw */
     float unmodeled_0ac;     /* +0x0AC: 1.0 in the actor init */
     float localMatrix[4][4]; /* +0x0B0: the actor's own matrix, used when overrideMatrix is 0 */
     float focusX;            /* +0x0F0 */
     float focusY;            /* +0x0F4 */
-    float unmodeled_0f8;     /* +0x0F8: cleared by the actor init, shadow offset x */
+    union {
+        float unmodeled_0f8; /* +0x0F8: cleared by the actor init */
+        float groundHeight;  /* +0x0F8: the ground height the shadow and the track callers take */
+    };
     float unmodeled_0fc;     /* +0x0FC: shadow offset y, sort offset */
     float sweepPhase;        /* +0x100: clip sweep phase, written by the sweep keys of the object animation */
     float sweepSpeed;        /* +0x104 */
@@ -144,8 +177,13 @@ struct XenoActor {
     float unmodeled_13c;     /* +0x13C */
     XenoLight light;         /* +0x140: the light set the actor init defaults (xglLightSetDefaults) */
     float fogDistances[4];   /* +0x2C0 */
-    float colorBlock[3];     /* +0x2D0 */
-    unsigned char unmodeled_2dc[0x4];
+    union {
+        struct {
+            float colorBlock[3];             /* +0x2D0 */
+            unsigned char unmodeled_2dc[0x4];
+        };
+        DoublewordAlignedVector4 fogColour; /* +0x2D0: the fog colour the light code copies in (xenoActorLightBindActor) */
+    };
     Vector4 localPosition; /* +0x2E0: the vector the draw path copies the position into and transforms by localMatrix */
     unsigned int visibility[8];     /* +0x2F0 */
     unsigned int subVisibility[8];  /* +0x310 */
@@ -166,7 +204,8 @@ struct XenoActor {
     DoublewordAlignedVector4 sourceBlock; /* +0x4B0: 0xFF in the actor init */
     void *overrideMatrix;                 /* +0x4C0 */
     struct XenoActor *parent;             /* +0x4C4 */
-    unsigned char attachSlotIndex[0x4];   /* +0x4C8 */
+    short attachSlotIndex;                /* +0x4C8: slot of the attachment, -1 after the init */
+    unsigned char unmodeled_4ca[0x2];
     struct XenoActor *children[8];        /* +0x4CC */
     unsigned int resetFlags;              /* +0x4EC */
     float frame;                          /* +0x4F0: loop frame of the current motion (the cached play position) */
@@ -177,9 +216,17 @@ struct XenoActor {
     float selectorRangeMin; /* +0x4FC: cached range minimum of package B's entry */
     short selectedEntry;    /* +0x500: selected entry of package B */
     unsigned char unmodeled_502[2];
-    void *rsrc[12]; /* +0x504: XAct_Rsrc_Count entries */
-    unsigned char unmodeled_534[0x53C - 0x534];
-    int xstHeader;     /* +0x53C: the xst header word of package B (tiMRPackageSetXstHeader) */
+    /* The resource set: pointers to the files the actor was made from (32-bit words in the original). The code
+     * reaches the object animation at +0x53C as entry 14 (XAct_Rsrc_XST of src/main/XstAnimTest.c) and as xstHeader:
+     * the union keeps the two names on one place whatever the size of a pointer. */
+    union {
+        void *rsrc[XAct_Rsrc_XST + 1]; /* +0x504 */
+        struct {
+            void *rsrcNamed[XAct_Rsrc_Count];
+            void *rsrcUnused[XAct_Rsrc_XST - XAct_Rsrc_Count]; /* +0x534: always 0 */
+            void *xstHeader; /* +0x53C: the object animation (.xst) of package B (tiMRPackageSetXstHeader) */
+        };
+    };
     void *pLocalMat;   /* +0x540: heap-5 buffers (names from the original asserts), one 0x40-byte matrix per hierarchy
                           transform */
     void *pGlobalMat;  /* +0x544 */
@@ -187,35 +234,86 @@ struct XenoActor {
     void *partsMatrix; /* +0x54C: the parts matrix of the model pack, stored by the rebuild (tiMRPackageSetPartsMat) */
     void *pDynamics;   /* +0x550: heap-5 block of jointRecordCount * 64 bytes, bound by tiMRPackageBindDynamics */
     unsigned char unmodeled_554[0x560 - 0x554];
-    Vector4 motionPack; /* +0x560 */
-    int stateFlags;     /* +0x570: state A, the TiMRState at +0x10 of the package at motionPack */
-    float stateSpeed;   /* +0x574 */
-    unsigned char unmodeled_578[0x580 - 0x578];
-    unsigned char shadowC[0x10]; /* +0x580 */
-    unsigned char aimVector[16]; /* +0x590 */
-    Vector4 focusCopy;           /* +0x5A0: written from focusSource by XenoActorSetFocusTarget */
-    Vector4 focusSource;         /* +0x5B0 */
-    unsigned char unmodeled_5c0[0xC];
-    unsigned char unmodeled_5cc[0x620 - 0x5CC];
-    struct TiOffsetEntry *motionKeys[4]; /* +0x620 */
-    struct XenoHrc *pHrcData;            /* +0x630 */
-    unsigned char unmodeled_634[0x8];
-    unsigned int unmodeled_63c; /* +0x63C: a word that, nonzero, selects the position copy with the motion keys and the
-                                   solver data */
-    unsigned char unmodeled_640[0x64C - 0x640];
-    struct XenoMatrix *focusMatrices; /* +0x64C: the matrix block the focus is read from */
-    struct XenoMatrix *jointMatrices; /* +0x650 */
-    unsigned char unmodeled_654[4];
-    int unmodeled_658;             /* +0x658: nonzero when the package has solver data */
-    XenoJointRecord *jointRecords; /* +0x65C */
-    float (*currentMatrix)[4];     /* +0x660: points at the matrix the package is evaluated against (localMatrix) */
-    unsigned char unmodeled_664[0x694 - 0x664];
-    void *pPartsInfo; /* +0x694: 12-byte parts info entries of the model pack, freed by XenoActorRelease */
-    unsigned char unmodeled_698[0x6A0 - 0x698];
-    unsigned char collision[0x6D0 - 0x6A0]; /* +0x6A0: the block the actor init initializes (mapCollisionObjectInit) */
+    /*
+     * The actor's motion package (the original's motionPack, assert texts "pAct->motionPack.pHrcData / .pGlobalMat /
+     * .pPartsInfo"): the animation library's own record, from +0x560 to +0x6A0. The actor's code names some of its
+     * parts with names of its own, which the second arm of the union gives: the same members in the same order, so
+     * that the two arms agree on every host (the asserts below the record hold it).
+     */
+    union {
+        TiMRPackage motionPack; /* +0x560 */
+        struct {
+            int unmodeled_560[4]; /* the solver passes, the aim target node */
+            int stateFlags;       /* +0x570: state A (bodyAnimBlend), its flag word */
+            float stateSpeed;     /* +0x574 */
+            unsigned char unmodeled_578[0x580 - 0x578];
+            unsigned char shadowC[0x10]; /* +0x580: the play range of state A */
+            Vector4 aimVector;           /* +0x590: the aim point of state A */
+            Vector4 focusCopy;           /* +0x5A0: written from focusSource by XenoActorSetFocusTarget */
+            Vector4 focusSource;         /* +0x5B0 */
+            unsigned char unmodeled_5c0[0x620 - 0x5C0]; /* state B (faceAnimBlend) and the scale vector */
+            struct TiOffsetEntry *motionKeys[4]; /* +0x620: body entry, body table, face entry, face table */
+            struct XenoHrc *pHrcData;            /* +0x630: hrcData */
+            void *motionPamData;                 /* +0x634: pamData */
+            void *motionNodeTable;               /* +0x638: nodeTable */
+            void *motionXstData; /* +0x63C: xstData; nonzero selects the position copy with the motion keys */
+            void *xstEntry;      /* +0x640: xstRecord, the xst entry of the object animation (xenoActorApplyXstVisuals
+                                    reads it) */
+            void *xstEntryKey;   /* +0x644: eventSetRecord, the set record (EMAP) of the event that places the actor */
+            int xstEntryIndex;   /* +0x648: xstFrameOffset, the index the visual curves are read at */
+            struct XenoMatrix *focusMatrices;  /* +0x64C: localMat, the matrix block the focus is read from */
+            struct XenoMatrix *jointMatrices;  /* +0x650: globalMat */
+            struct XenoMatrix *motionBlendMat; /* +0x654: blendMat */
+            void *motionPartsMat;              /* +0x658: partsMatrix, nonzero for a parts model */
+            XenoJointRecord *jointRecords;     /* +0x65C: dynMat */
+            float (*currentMatrix)[4]; /* +0x660: placeMat, the matrix the package is evaluated against (localMatrix) */
+            unsigned char unmodeled_664[0x670 - 0x664];
+            float unmodeled_670[(0x690 - 0x670) / 4]; /* the copy curves of the package */
+            float motionTimeScale;                    /* +0x690: timeScale */
+            void *pPartsInfo; /* +0x694: partsStates, 12-byte parts info entries, freed by XenoActorRelease */
+            unsigned char unmodeled_698[0x6A0 - 0x698];
+        };
+    };
+    /* +0x6A0: the collision object the actor init initializes (mapCollisionObjectInit). An array of one, so that the
+     * callers that pass actor->collision to the probe keep passing its address. */
+    MapCollisionObject collision[1];
 };
 
+/* The two arms of the motion package's union name the same places on every host. */
+_Static_assert(offsetof(struct XenoActor, stateFlags) == offsetof(struct XenoActor, motionPack.bodyAnimBlend),
+               "state A");
+_Static_assert(offsetof(struct XenoActor, aimVector) == offsetof(struct XenoActor, motionPack.bodyAnimBlend.aimVector),
+               "aim vector");
+_Static_assert(offsetof(struct XenoActor, unmodeled_5c0) == offsetof(struct XenoActor, motionPack.faceAnimBlend),
+               "state B");
+_Static_assert(offsetof(struct XenoActor, motionKeys) == offsetof(struct XenoActor, motionPack.bodyAnimEntry),
+               "motion entries");
+_Static_assert(offsetof(struct XenoActor, pHrcData) == offsetof(struct XenoActor, motionPack.hrcData), "hierarchy");
+_Static_assert(offsetof(struct XenoActor, motionXstData) == offsetof(struct XenoActor, motionPack.xstData), "xst data");
+_Static_assert(offsetof(struct XenoActor, xstEntry) == offsetof(struct XenoActor, motionPack.xstRecord), "xst record");
+_Static_assert(offsetof(struct XenoActor, xstEntryIndex) == offsetof(struct XenoActor, motionPack.xstFrameOffset),
+               "xst frame");
+_Static_assert(offsetof(struct XenoActor, focusMatrices) == offsetof(struct XenoActor, motionPack.localMat),
+               "local matrices");
+_Static_assert(offsetof(struct XenoActor, jointMatrices) == offsetof(struct XenoActor, motionPack.globalMat),
+               "global matrices");
+_Static_assert(offsetof(struct XenoActor, motionPartsMat) == offsetof(struct XenoActor, motionPack.partsMatrix),
+               "parts matrices");
+_Static_assert(offsetof(struct XenoActor, jointRecords) == offsetof(struct XenoActor, motionPack.dynMat),
+               "dynamics nodes");
+_Static_assert(offsetof(struct XenoActor, currentMatrix) == offsetof(struct XenoActor, motionPack.placeMat),
+               "place matrix");
+_Static_assert(offsetof(struct XenoActor, motionTimeScale) == offsetof(struct XenoActor, motionPack.timeScale),
+               "time scale");
+_Static_assert(offsetof(struct XenoActor, pPartsInfo) == offsetof(struct XenoActor, motionPack.partsStates),
+               "parts states");
+_Static_assert(offsetof(struct XenoActor, rsrc[XAct_Rsrc_XST]) == offsetof(struct XenoActor, xstHeader), "xst entry");
+
 int x3_XenoActorIsDone(XenoActor *actor);
+/* The matrix or the point of the node named nodeKey of the actor's motion package, in world space. 0 when the node is
+ * not found. */
+int x3_XenoActorMulMatrix(XenoActor *actor, u32 nodeKey, struct XenoMatrix *matrix, int useGlobalMatrix);
+int x3_XenoActorMulVector(struct XenoActor *actor, u32 nodeKey, Vector4 *vector, int useGlobalMatrix);
 
 /* One motion state of the actor's TiMRPackage channel block (TiMRPackage.c's TiMRState, 0x50 bytes). */
 typedef struct XenoMotionState {
@@ -239,5 +337,34 @@ typedef struct XenoJointKeyTable {
     int count;            /* +0x0 */
     XenoJointKey keys[1]; /* +0x4 */
 } XenoJointKeyTable;
+
+int x3_XenoActorReleaseChild(XenoActor *parent, XenoActor *child);
+
+void x3_XenoActorSetFaceMode(XenoActor *actor, int selector);
+
+void x3_XenoActorSetSolverPasses(XenoActor *actor, int value);
+
+/* Default pool init: clears the counters, sets the scale to 1.0 and initializes the pool at XenoActorDefaultPool with
+ * 128 records. */
+unsigned char *x3_XenoActorPoolInitDefault(void);
+
+/* Stores the stage-part flag table that XenoActorUpdatePartDistanceFade reads. */
+void x3_XenoActorSetPartFlags(XenoActor *actor, unsigned char *visibilityFlags);
+
+/* Stores the stage-part weight table that XenoActorUpdatePartDistanceFade reads (null = weight 1.0). */
+void x3_XenoActorSetPartWeights(XenoActor *actor, float *partWeights);
+
+/* Calls XenoActorSetMode only when motionSlot is not the current slot. */
+void x3_XenoActorCheckMode(XenoActor *actor, int motionSlot);
+
+/* Draws the root records of the active table (XenoActorDrawMotion), then their shadows when one has shadow mode 6 or 7
+ * (ACT_DrawShadowBegin and ACT_DrawShadowEnd around actorDrawShadowByType). Clears gXenoActorSuppressFogFlag at the
+ * end. */
+void x3_XenoActorDisp(void);
+
+/* Per-frame update of the active records: XenoActorUpdateJointAttach for every live record without drawFlags 0x400,
+ * then, unless the hold flag is set, XenoActorUpdateTree for every live root record (no parent) without drawFlags
+ * 0x400. */
+void x3_XenoActorDoit(void);
 
 #endif

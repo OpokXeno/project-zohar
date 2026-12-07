@@ -11,4 +11,6 @@
    up), and returns the buffer. */
 char *x3_fontFormatPlaceholderNumber(const char *text, s32 number, s8 placeholder);
 
+s32 x3_menuBgLoadSections(void);
+
 #endif /* INCLUDE_MAIN_MENUBACKGROUND_H */

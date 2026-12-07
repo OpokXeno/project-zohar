@@ -6,6 +6,8 @@ typedef float f32;
 typedef unsigned int u32;
 #include "main/njPlane.h"
 
+#include "main/xglFontDraw.h"
+#include "main/databaseContext.h"
 static u8 gSineWavePhase;
 static u8 gSineWaveFastValue;
 static u8 gSineWaveMidValue;
@@ -100,11 +102,9 @@ typedef struct ScaleRecord {
 
 extern u8 x3_gDatabaseEntryFlags[];
 extern s32 x3_storyProgressOrClearGet(void);
-extern s32 x3_databaseTextGet(s32 channel);
 extern s32 x3_xglFontGetAlphaScale(void);
 extern void x3_xglFontSetAlphaScale(s32 scale);
 extern void x3_fontQueueColorState(s32 state);
-extern s32 x3_xglFontDrawStringScaled(s32 x, s32 y, s32 handle, s32 size);
 
 /* Draws one label of a scale record: the flag bit picks the mode and colour, bit2/4/8Value equal
  * to the master flag value (or 0x200) emphasise it, and state 9 always emphasises it. */
@@ -115,7 +115,7 @@ void x3_scaleRecordDrawLabel(s32 x, s32 y, s32 unused, ScaleRecord *rec) {
     s32 emphasis;
     s32 masterFlagValue;
     s32 bitValue;
-    s32 handle;
+    const char *handle;
     s32 scaleFlagBits;
 
     mode = 0;
@@ -168,14 +168,14 @@ void x3_scaleRecordDrawLabel(s32 x, s32 y, s32 unused, ScaleRecord *rec) {
         x3_xglFontSetAlphaScale((((u32)x3_sineWaveSlowGet() >> 1) + 0x20) & 0xFF);
         x3_fontQueueColorState(0x5A1E6A69);
         handle = x3_databaseTextGet(0x23);
-        x3_xglFontDrawStringScaled(((x << 4) + 0x6EB8) & 0xFFF8, ((y << 4) + 0x7238) & 0xFFF8, handle, 0xE);
+        x3_xglFontDrawStringScaled(((x << 4) + 0x6EB8) & 0xFFF8, ((y << 4) + 0x7238) & 0xFFF8, (const s8 *)handle, 0xE);
         break;
     case 2:
     case 3:
         x3_xglFontSetAlphaScale((0x30 - ((u32)x3_sineWaveSlowGet() >> 2)) & 0xFF);
         x3_fontQueueColorState(0x5AFFFF00);
         handle = x3_databaseTextGet(0x24);
-        x3_xglFontDrawStringScaled(((x << 4) + 0x6EB8) & 0xFFF8, ((y << 4) + 0x7238) & 0xFFF8, handle, 0xE);
+        x3_xglFontDrawStringScaled(((x << 4) + 0x6EB8) & 0xFFF8, ((y << 4) + 0x7238) & 0xFFF8, (const s8 *)handle, 0xE);
         break;
     case 4:
         if (emphasis != 0) {
@@ -185,7 +185,7 @@ void x3_scaleRecordDrawLabel(s32 x, s32 y, s32 unused, ScaleRecord *rec) {
         }
         x3_fontQueueColorState(0x5A003680);
         handle = x3_databaseTextGet(0x34);
-        x3_xglFontDrawStringScaled(((x << 4) + 0x6EB8) & 0xFFF8, ((y << 4) + 0x7238) & 0xFFF8, handle, 0xE);
+        x3_xglFontDrawStringScaled(((x << 4) + 0x6EB8) & 0xFFF8, ((y << 4) + 0x7238) & 0xFFF8, (const s8 *)handle, 0xE);
         break;
     }
     x3_xglFontSetDepthIndex(colorIndex);

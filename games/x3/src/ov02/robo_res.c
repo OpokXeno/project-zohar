@@ -3,10 +3,35 @@
  * string lookups.
  */
 #include "common.h"
+#include "ov04/cd_read.h"
+#include "main/control_entry.h"
+#include "ov02/robo.h"
+#include "ov02/robo_battle.h"
+#include "ov02/robo_param.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_motion.h"
+#include "ov02/robo_order.h"
+#include "ov02/robo_cmd.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_menu.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 #include "ov02/battle_text.h"
 #include "ov02/robo_res.h"
 #include "main/assert_fail.h"
 #include "main/runtime.h"
+#include "main/xc_decode.h"
+#include "main/srs.h"
+#include "main/poolBlock.h"
+#include <stdint.h>
 
 typedef signed char s8;
 
@@ -15,18 +40,9 @@ typedef int s32;
 extern const char x3_gDispModelPoolFailMessage[];
 extern const char x3_gDispModelSourceFile[];
 
-/* Binding record of a disp model: xcBlockClear zeroes it (0x18 bytes); the fields used here are 0x00..0x10. */
-typedef struct DispModelBinding {
-    s32 bindStatus;      /* 0x00 */
-    s8 *name;            /* 0x04 */
-    s32 dispModelHandle; /* 0x08 */
-    s32 unk_0C;          /* 0x0C */
-    s32 unk_10;          /* 0x10 */
-} DispModelBinding;
-
-s32 x3_poolBlockTagWordSet();
-void x3_xcBlockClear(void *block);
-s32 x3_xcLoadToPool();
+/* The binding record of a disp model is the load command of the pool (XcLoadCommand): the channel, the file key (the
+ * 32-bit tag word of the model, which the original typed as a name string) and the destination block. The key is a
+ * number, so the functions of this file take it as s32 and the pool blocks as pointers. */
 
 /* Read-only strings of this file, in address order: the messages and names the functions pass to assertFailed and the
  * table entries. */
@@ -45,18 +61,18 @@ const char x3_gStringTableNullEntry[8] = "dummy";
 const char x3_gRoboResZeroString[16] = "0";
 
 /* Creates the disp model of the name from the pool when no model of that name exists yet. */
-void x3_RgDispModelCreateIfMissing(s8 *name) {
-    DispModelBinding binding;
-    s32 dispModelHandle;
+void x3_RgDispModelCreateIfMissing(s32 name) {
+    XcLoadCommand binding;
+    void *dispModelHandle;
 
     if (x3_RgDispModelFindByName(name) == 0) {
         x3_xcBlockClear(&binding);
-        binding.bindStatus = 0;
-        binding.name = name;
-        binding.dispModelHandle = 0;
-        binding.unk_0C = 0;
-        binding.unk_10 = 0;
-        dispModelHandle = x3_xcLoadToPool(&binding.bindStatus);
+        binding.channel = 0;
+        binding.key = name;
+        binding.buffer = 0;
+        binding.completionCallback = 0;
+        binding.callbackParam = 0;
+        dispModelHandle = x3_xcLoadToPool(&binding);
         if (x3_poolBlockTagWordSet(dispModelHandle, 0, name) == 0) {
             x3_assertFailed(x3_gDispModelPoolFailMessage, x3_gDispModelSourceFile, 0x46);
         }
@@ -64,45 +80,42 @@ void x3_RgDispModelCreateIfMissing(s8 *name) {
 }
 
 extern const char x3_gDispModelNotFoundMessage[];
-s32 x3_xcLoadFile();
 
 /* Binds the named record to the disp model handle and loads its file; asserts on a zero handle or a failed pool tag. */
-void x3_RgDispModelBindRecord(s8 *name, s32 dispModelHandle) {
-    DispModelBinding binding;
+void x3_RgDispModelBindRecord(s32 name, void *dispModelHandle) {
+    XcLoadCommand binding;
 
     if (dispModelHandle == 0) {
         x3_assertFailed(x3_gDispModelNotFoundMessage, x3_gDispModelSourceFile, 0x4F);
     }
     x3_xcBlockClear(&binding);
-    binding.bindStatus = 0;
-    binding.name = name;
-    binding.dispModelHandle = dispModelHandle;
-    binding.unk_0C = 0;
-    binding.unk_10 = 0;
-    x3_xcLoadFile(&binding.bindStatus);
+    binding.channel = 0;
+    binding.key = name;
+    binding.buffer = dispModelHandle;
+    binding.completionCallback = 0;
+    binding.callbackParam = 0;
+    x3_xcLoadFile(&binding);
     if (x3_poolBlockTagWordSet(dispModelHandle, 0, name) == 0) {
         x3_assertFailed(x3_gDispModelPoolFailMessage, x3_gDispModelSourceFile, 0x5A);
     }
 }
 
-s32 x3_poolBlockFindByTag(s32 unit, s32 channel, const char *command, s32 timeout);
-void x3_RgDispModelBindRecord();
-
 /* Finds the pool entry of modelName and binds it to name. */
-void x3_RgDispModelBindNamed(s8 *name, s8 *modelName) {
-    s32 dispModelHandle;
+void x3_RgDispModelBindNamed(s32 name, s32 modelName) {
+    void *dispModelHandle;
     dispModelHandle = x3_poolBlockFindByTag(0, 1, modelName, -1);
     x3_RgDispModelBindRecord(name, dispModelHandle);
 }
 
 #include "main/xglCdReadQueue.h"
+#include "ov02/kmisc.h"
 
+/* One effect resource slot: the payload section it holds and its reference count. */
 typedef struct RoboResSlot {
-    s8 *name;  /* 0x00 */
-    s32 count; /* 0x04 */
+    void *name; /* the resource section address */
+    s32 count;
 } RoboResSlot;
 
-void x3_formatCopyName(char *buffer, s32 size, s8 *dir, s8 *file);
 void *x3_bufferAllocThunk(s32 size);
 static u64 gRoboResScratchBuffer[32];
 
@@ -115,7 +128,7 @@ void *x3_battleFileLoadNew(s8 *dirName, s8 *fileName) {
     s32 prepareStatus;
 
     if (dirName != 0) {
-        x3_formatCopyName((char *)gRoboResScratchBuffer, 256, dirName, fileName);
+        x3_formatCopyName((char *)gRoboResScratchBuffer, 256, (const char *)dirName, (const char *)fileName);
     } else {
         strcpy((char *)gRoboResScratchBuffer, fileName);
     }
@@ -143,12 +156,12 @@ void x3_battleFileLoadInto(s8 *dirName, s8 *fileName, void *loadAddress) {
     struct CdFileRequest fileRequest;
 
     if (dirName != 0) {
-        x3_formatCopyName((char *)gRoboResScratchBuffer, 256, dirName, fileName);
+        x3_formatCopyName((char *)gRoboResScratchBuffer, 256, (const char *)dirName, (const char *)fileName);
     } else {
         strcpy((char *)gRoboResScratchBuffer, fileName);
     }
     x3_debugLogSourcePosition(x3_gDispModelSourceFile, 146, x3_gRoboResLoadAddressFormat, (char *)gRoboResScratchBuffer,
-                           loadAddress);
+                           (u32)(uintptr_t)loadAddress);
     if (loadAddress == 0) {
         x3_assertFailed(x3_gDispModelNotFoundMessage, x3_gDispModelSourceFile, 148);
     }
@@ -165,15 +178,15 @@ void x3_battleFileLoadInto(s8 *dirName, s8 *fileName, void *loadAddress) {
 }
 
 /* Returns the pool handle of the disp model with that name, or 0. */
-int x3_RgDispModelFindByName(const char *name) {
+void *x3_RgDispModelFindByName(s32 name) {
     return x3_poolBlockFindByTag(0, 0, name, -1);
 }
 
-void x3_poolBlockFreeIf(int dispModel);
+void x3_poolBlockFreeIf(void *releaseBlock);
 
 /* Looks the disp model up by name and passes its handle to poolBlockFreeIf; asserts when it is missing. */
-void x3_RgDispModelSetLocalByName(const char *name) {
-    int dispModel;
+void x3_RgDispModelSetLocalByName(s32 name) {
+    void *dispModel;
 
     dispModel = x3_RgDispModelFindByName(name);
     if (dispModel == 0) {
@@ -182,15 +195,12 @@ void x3_RgDispModelSetLocalByName(const char *name) {
     x3_poolBlockFreeIf(dispModel);
 }
 
-s32 x3_xglCdReadQueuedCount(s32);
 
 /* Nonzero while the CD read queue has entries (argument 3 of xglCdReadQueuedCount). */
 s32 x3_RgDispModelIsBusy(void) {
     return x3_xglCdReadQueuedCount(3) != 0;
 }
 
-s32 x3_RgDispModelIsBusy();
-void x3_xglSleep();
 
 /* Sleeps until the CD read queue is empty. */
 void x3_RgDispModelWaitIdle(void) {
@@ -212,7 +222,7 @@ char *x3_stringTableEntryGet(s32 stringIndex) {
     return x3_stringTableGet(stringIndex);
 }
 
-static s32 gRoboEffectRefs[20];
+static RoboResSlot gRoboEffectRefs[10];
 
 /* Clears the effect resource reference counts (the ten RoboResSlot entries of gRoboEffectRefs, which holds no
  * battle result). */
@@ -220,7 +230,6 @@ void x3_roboEffectRefsReset(void) {
     memset(gRoboEffectRefs, 0, sizeof(gRoboEffectRefs));
 }
 
-s32 x3_srsStartResourceLoad();
 
 /* Loads the effect resource of a unit's special move (the second section of its payload) and takes a reference of it.
  */
@@ -228,27 +237,25 @@ void x3_roboExtEffectLoad(void *resultRecord) {
     x3_srsStartResourceLoad(resultRecord, 1);
 }
 
-s32 x3_srsReleaseEffectRecordsByResource(s8 *resource, s32 enable);
 
-/* Takes one reference of the slot holding name; a name with no slot takes a free slot and starts its resource load.
- * kept: the (RoboResSlot *) cast of the buffer at each use decides the emitted address code. */
-void x3_battleResourceRetain(s8 *name) {
+/* Takes one reference of the slot holding name; a name with no slot takes a free slot and starts its resource load.. */
+void x3_battleResourceRetain(void *name) {
     s32 slotIndex;
 
     if (name == 0) {
         return;
     }
     for (slotIndex = 0; slotIndex < 10; slotIndex++) {
-        if (((RoboResSlot *)gRoboEffectRefs)[slotIndex].count > 0 &&
-            ((RoboResSlot *)gRoboEffectRefs)[slotIndex].name == name) {
-            ((RoboResSlot *)gRoboEffectRefs)[slotIndex].count = ((RoboResSlot *)gRoboEffectRefs)[slotIndex].count + 1;
+        if (gRoboEffectRefs[slotIndex].count > 0 &&
+            gRoboEffectRefs[slotIndex].name == name) {
+            gRoboEffectRefs[slotIndex].count = gRoboEffectRefs[slotIndex].count + 1;
             return;
         }
     }
     for (slotIndex = 0; slotIndex < 10; slotIndex++) {
-        if (((RoboResSlot *)gRoboEffectRefs)[slotIndex].count == 0) {
-            ((RoboResSlot *)gRoboEffectRefs)[slotIndex].name = name;
-            ((RoboResSlot *)gRoboEffectRefs)[slotIndex].count = 1;
+        if (gRoboEffectRefs[slotIndex].count == 0) {
+            gRoboEffectRefs[slotIndex].name = name;
+            gRoboEffectRefs[slotIndex].count = 1;
             x3_srsStartResourceLoad(name, 0);
             return;
         }
@@ -258,7 +265,7 @@ void x3_battleResourceRetain(s8 *name) {
 
 /* Releases one reference of the slot holding name; when the last reference drops, releases its effect records and
  * clears the slot. */
-void x3_battleResourceRelease(s8 *name) {
+void x3_battleResourceRelease(void *name) {
     s32 slotIndex;
 
     if (name == 0) {
@@ -269,17 +276,17 @@ void x3_battleResourceRelease(s8 *name) {
         if (slotIndex >= 10) {
             return;
         }
-        if (((RoboResSlot *)gRoboEffectRefs)[slotIndex].name == name) {
-            if (((RoboResSlot *)gRoboEffectRefs)[slotIndex].count == 1) {
-                x3_srsReleaseEffectRecordsByResource(((RoboResSlot *)gRoboEffectRefs)[slotIndex].name, 1);
-                ((RoboResSlot *)gRoboEffectRefs)[slotIndex].name = 0;
-                ((RoboResSlot *)gRoboEffectRefs)[slotIndex].count = 0;
+        if (gRoboEffectRefs[slotIndex].name == name) {
+            if (gRoboEffectRefs[slotIndex].count == 1) {
+                x3_srsReleaseEffectRecordsByResource(gRoboEffectRefs[slotIndex].name, 1);
+                gRoboEffectRefs[slotIndex].name = 0;
+                gRoboEffectRefs[slotIndex].count = 0;
             }
             break;
         }
         slotIndex++;
     }
-    if (((RoboResSlot *)gRoboEffectRefs)[slotIndex].count >= 2) {
-        ((RoboResSlot *)gRoboEffectRefs)[slotIndex].count--;
+    if (gRoboEffectRefs[slotIndex].count >= 2) {
+        gRoboEffectRefs[slotIndex].count--;
     }
 }

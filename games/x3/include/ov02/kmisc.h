@@ -29,4 +29,7 @@ float x3_xglCameraGetFrameStep(void);
 void x3_vectorRowsZero(VectorRows *rows);
 void x3_vectorRowsInit(VectorRows *rows, void *keys, int keyCount, const Vector4 *initial, float scale);
 
+/* Writes "directory\\file" into nameBuffer, cut to nameBufferSize. */
+char *x3_formatCopyName(char *nameBuffer, s32 nameBufferSize, const char *directory, const char *file);
+
 #endif

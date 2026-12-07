@@ -4,18 +4,23 @@
 #include "common.h"
 #include "main/xgl_2.h"
 #include "main/xgl_pad.h"
+#include "x3_text.h"
 
 typedef int s32;
 typedef float f32;
-extern s32 gCameraModeIndex;
+/* The index of the camera mode name shown by the debug camera. Nothing writes it, so it stays 0. */
+s32 x3_gCameraModeIndex = 0;
 extern char *x3_gCameraModeNames[];
 
 s32 x3_cameraModeIndexGet(void) {
-    return gCameraModeIndex;
+    return x3_gCameraModeIndex;
 }
 
-s32 x3_cameraModeNameGet(void) {
-    return (s32)x3_gCameraModeNames[gCameraModeIndex];
+char *x3_cameraModeNameGet(void) {
+    if (x3_gCameraModeNames[x3_gCameraModeIndex] == 0) {
+        return (char *)x3_text(X3_TEXT_MAIN_CAMERA_MODE_SPECIAL);
+    }
+    return x3_gCameraModeNames[x3_gCameraModeIndex];
 }
 
 f32 x3_cameraYawOpposite(void) {
@@ -66,8 +71,9 @@ void x3_debugCameraUpdate(void) {
     x3_sdvSetCameraPadOverride(pad.held, pad.pressed, pad.repeated, pad.rightX, pad.rightY, pad.leftX, pad.leftY);
 }
 
-/* Names of the 28 camera modes of the battle commands (a likely reading: no source writes gCameraModeIndex);
- * cameraModeNameGet returns the name at gCameraModeIndex. */
+/* Names of the 28 camera modes of the battle commands (a likely reading: no source writes x3_gCameraModeIndex);
+ * cameraModeNameGet returns the name at x3_gCameraModeIndex. The name "SPECIAL" is a word of the games' text and
+ * comes from the text table (camera_mode_special): its place here is empty. */
 char *x3_gCameraModeNames[28] = {
     "NOCTRL",
     "MENU",
@@ -84,7 +90,7 @@ char *x3_gCameraModeNames[28] = {
     "COMBINATION_BLOW_START",
     "COMBINATION_SHOT_START",
     "ANIMA",
-    "SPECIAL",
+    0,
     "ITEM_SELECT",
     "ITEM_TARGET_SELECT",
     "ITEM_ANALYZE_SELECT",

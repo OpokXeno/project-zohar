@@ -6,46 +6,24 @@
 #include "quadword.h"
 #include "vu0_macro.h"
 #include "main/xgl_2.h"
-typedef int s32;
+#include "engine/zgs_vec.h"
+#include "main/xenoActor.h"
+#include "main/m_math.h"
+#include "main/cur_matrix_asm.h"
+#include "main/xgl_light.h"
+#include "main/damageNumbers.h"
+#include "main/fontQueue.h"
+#include "main/keyGuide.h"
+#include "main/battleHudWidgets.h"
 
+#define gDamageNumbers x3_gDamageNumbers
+
+DamageNumberTable x3_gDamageNumbers;
 
 /* Clears the 0x110-byte damage number slot at planeSlot. */
 void x3_blockClear110(void *planeSlot) {
     memset(planeSlot, 0, 0x110);
 }
-
-/* One floating damage or heal number, 0x110 bytes. gDamageNumberTable holds 5 groups of 32 slots, one group per owner
- * actor. */
-typedef struct DamageNumberSlot {
-    void *actor; /* 0x00: owner actor key, 0 when free */
-    u8 unk_04[0xC];
-    NjPlane plane; /* 0x10 */
-    u8 unk_90[0x40];
-    DoublewordAlignedVector4 worldPosition; /* 0xD0 */
-    f32 screenPos[2];                       /* 0xE0: cursor x and y */
-    f32 level;                              /* 0xE8: opacity of the number, 0..128 */
-    f32 markLevel[3];                       /* 0xEC: opacity of each of the three word marks, 128 at the start */
-    s32 onScreen;                           /* 0xF8 */
-    s32 amount;                             /* 0xFC: the number shown */
-    s32 lifeFrames;                         /* 0x100: 30 at submit, counts down */
-    s8 markFrames[3];                       /* 0x104: frames each mark has been shown */
-    s8 markMask;  /* 0x107: which marks are shown: bit 2 the first, bit 1 the second, bit 0 the third */
-    s8 style;     /* 0x108: 0..5, selects the tint and the offset */
-    s8 liveState; /* 0x109: 0 free, 1 active, 2 emphasised */
-    s8 animFrame; /* 0x10A: size of the digits in pixels, 34 at the start */
-    u8 unk_10b[5];
-} DamageNumberSlot;
-
-typedef struct DamageNumberTable {
-    DamageNumberSlot groups[5][32];
-} DamageNumberTable;
-
-unsigned char x3_gDamageNumberTable[0x5D0380 - 0x5C5980]; /* DamageNumberTable gDamageNumbers */
-
-#define gDamageNumbers (*(DamageNumberTable *)((unsigned char *)&x3_gDamageNumberTable))
-
-void x3_blockClear110(void *planeSlot);
-void x3_njPlaneInit(NjPlane *plane);
 
 /* Clears every damage number slot and resets its plane record. */
 void x3_damageNumbersReset(void) {
@@ -61,32 +39,11 @@ void x3_damageNumbersReset(void) {
     }
 }
 
-/* The tail of a plane slot (0x100..0x10F), addressed as its own record: kept, the field offsets decide the emitted
- * loads. */
-typedef struct DamageNumberTail {
-    s32 lifeFrames;
-    s8 markFrames[3];
-    s8 markMask;
-    s8 style;
-    s8 liveState;
-    s8 animFrame;
-    u8 unk_10b[5];
-} DamageNumberTail;
-
-/* Group world position (4 floats) of each group, read by damageNumberGroupPositionGet. */
+/* Group world position (4 floats) of each group, read by damageNumberGroupPositionGet. They and the group actors are
+ * defined in battleMarkerData.c. */
 extern f32 x3_gDamageNumberGroupPositionsValue[5][4];
-
-typedef union PlaneKey {
-    s32 key;
-    void *actor;
-} PlaneKey;
-
-extern PlaneKey x3_gDamageNumberGroupActorPointers[5];
-void x3_xenoActorJointPointTransform(s32 actor, Vector4 *vector, s8 mode);
-s32 x3_XenoActorMulVector(s32 actor, s32 value, Vector4 *out, s32 count);
-float x3_MMathCalcDist(const Vector4 *first, const Vector4 *second);
-float x3_MMathMakeRandom2PI(void);
-float x3_xglSin(float angle);
+extern struct XenoActor *x3_gDamageNumberGroupActorPointers[5];
+void x3_xenoActorJointPointTransform(XenoActor *actor, AlignedVector4 *result, s8 copyOnly);
 float x3_xglCos(float angle);
 
 /*
@@ -94,7 +51,7 @@ float x3_xglCos(float angle);
  * first free slot and starts its life at 30 frames. markMask selects the word marks shown beside the number. The
  * scanned slots take the actor key too (kept: the store order).
  */
-void x3_damageNumberSubmit(s32 actor, s32 amount, s8 style, s32 markMask) {
+void x3_damageNumberSubmit(struct XenoActor *actor, s32 amount, s8 style, s32 markMask) {
     s32 slotNumber;
     s32 planeGroup;
     AlignedVector4 snapshot;
@@ -104,15 +61,8 @@ void x3_damageNumberSubmit(s32 actor, s32 amount, s8 style, s32 markMask) {
     float jitterX;
     float jitterY;
     float jitterZ;
-    s32 planeSlotOffset;
     DamageNumberSlot *planeSlot;
-    DamageNumberTail *tail;
-    s32 posOffsetX;
-    s32 posOffsetY;
-    s32 posOffsetZ;
-    u8 *planeTableBytes;
-    u8 *planeTableBase;
-    s32 tailOffset;
+    f32 *groupPosition;
 
     slotNumber = 0;
     if (amount < 0) {
@@ -120,7 +70,7 @@ void x3_damageNumberSubmit(s32 actor, s32 amount, s8 style, s32 markMask) {
     }
     planeGroup = 0;
     for (; slotNumber < 5; slotNumber++) {
-        if (gDamageNumbers.groups[slotNumber][0].actor == (void *)actor) {
+        if (gDamageNumbers.groups[slotNumber][0].actor == actor) {
             planeGroup = slotNumber;
             break;
         }
@@ -134,28 +84,22 @@ void x3_damageNumberSubmit(s32 actor, s32 amount, s8 style, s32 markMask) {
         }
     }
     for (slotNumber = 0; slotNumber < 32; slotNumber++) {
-        tailOffset = (((((slotNumber << 4) + slotNumber) << 4) + (((planeGroup << 4) + planeGroup) << 9)) + 256);
-        /* kept: the slot is addressed through the table at each store; a slot pointer changes the emitted order. */
         planeSlot = &gDamageNumbers.groups[planeGroup][slotNumber];
-        /* kept: the tail record is table base plus tailOffset; the field-address form emits other code. */
-        planeTableBase = (u8 *)&x3_gDamageNumberTable;
-        tail = (DamageNumberTail *)(planeTableBase + tailOffset);
-        planeSlot->actor = (void *)actor;
-        if (tail->liveState <= 0) {
-            tail->markMask = 0;
-            gDamageNumbers.groups[planeGroup][slotNumber].amount = amount;
-            gDamageNumbers.groups[planeGroup][slotNumber].actor = (void *)actor;
-            tail->style = style;
-            tail->liveState = 1;
-            tail->markMask = markMask;
-            tail->lifeFrames = 30;
-            x3_xenoActorJointPointTransform((s32)planeSlot->actor,
-                                         &gDamageNumbers.groups[planeGroup][slotNumber].worldPosition, 1);
-            QuadwordCopyT0(&snapshot, &gDamageNumbers.groups[planeGroup][slotNumber].worldPosition);
-            x3_XenoActorMulVector((s32)planeSlot->actor, 2, &actorPointA, 0);
-            x3_XenoActorMulVector((s32)planeSlot->actor, 3, &actorPointB, 0);
+        planeSlot->actor = actor;
+        if (planeSlot->liveState <= 0) {
+            planeSlot->markMask = 0;
+            planeSlot->amount = amount;
+            planeSlot->actor = actor;
+            planeSlot->style = style;
+            planeSlot->liveState = 1;
+            planeSlot->markMask = markMask;
+            planeSlot->lifeFrames = 30;
+            x3_xenoActorJointPointTransform(planeSlot->actor, &planeSlot->worldPosition, 1);
+            QuadwordCopyT0(&snapshot, &planeSlot->worldPosition);
+            x3_XenoActorMulVector(planeSlot->actor, 2, &actorPointA, 0);
+            x3_XenoActorMulVector(planeSlot->actor, 3, &actorPointB, 0);
             jitterRadius = (x3_MMathCalcDist(&actorPointA, &actorPointB) * 2) / 3.0f;
-            switch (tail->style) {
+            switch (planeSlot->style) {
             case 3:
                 jitterX = 0.0f;
                 jitterY = -0.2f;
@@ -187,38 +131,27 @@ void x3_damageNumberSubmit(s32 actor, s32 amount, s8 style, s32 markMask) {
                 jitterZ = x3_xglSin(x3_MMathMakeRandom2PI()) * jitterRadius;
                 break;
             }
-            /* kept: the position is written through byte offsets; field stores change the emitted order. */
-            planeTableBytes = (u8 *)&x3_gDamageNumberTable;
-            planeSlotOffset = (((slotNumber << 4) + slotNumber) << 4) + (((planeGroup << 4) + planeGroup) << 9);
-            posOffsetX = planeSlotOffset + 208;
-            posOffsetY = planeSlotOffset + 212;
-            posOffsetZ = planeSlotOffset + 216;
-            *(f32 *)&planeTableBytes[posOffsetX] += jitterX;
-            *(f32 *)&planeTableBytes[posOffsetY] += jitterY;
-            *(f32 *)&planeTableBytes[posOffsetZ] += jitterZ;
-            x3_gDamageNumberGroupActorPointers[planeGroup].key = actor;
-            x3_gDamageNumberGroupPositionsValue[planeGroup][0] = *(f32 *)&planeTableBytes[posOffsetX];
-            x3_gDamageNumberGroupPositionsValue[planeGroup][1] = *(f32 *)&planeTableBytes[posOffsetY];
-            x3_gDamageNumberGroupPositionsValue[planeGroup][2] = *(f32 *)&planeTableBytes[posOffsetZ];
-            x3_gDamageNumberGroupPositionsValue[planeGroup][3] = 1.0f;
-            __asm__ __volatile__("lqc2 vf1, 0(%1)\n"
-                                 "lqc2 vf2, 0(%2)\n"
-                                 "vsub.xyz vf1, vf1, vf2\n"
-                                 "sqc2 vf1, 0(%3)\n"
-                                 : "+m"(*(Vector4 *)x3_gDamageNumberGroupPositionsValue[planeGroup])
-                                 : "r"((Vector4 *)x3_gDamageNumberGroupPositionsValue[planeGroup]), "r"(&snapshot),
-                                   "r"((Vector4 *)x3_gDamageNumberGroupPositionsValue[planeGroup])
-                                 : "memory");
-            gDamageNumbers.groups[planeGroup][slotNumber].level = 128.0f;
-            gDamageNumbers.groups[planeGroup][slotNumber].animFrame = 34;
-            if (gDamageNumbers.groups[planeGroup][slotNumber].markMask & 4) {
-                gDamageNumbers.groups[planeGroup][slotNumber].markLevel[0] = 128.0f;
+            planeSlot->worldPosition.x += jitterX;
+            planeSlot->worldPosition.y += jitterY;
+            planeSlot->worldPosition.z += jitterZ;
+            x3_gDamageNumberGroupActorPointers[planeGroup] = actor;
+            groupPosition = x3_gDamageNumberGroupPositionsValue[planeGroup];
+            groupPosition[0] = planeSlot->worldPosition.x;
+            groupPosition[1] = planeSlot->worldPosition.y;
+            groupPosition[2] = planeSlot->worldPosition.z;
+            groupPosition[3] = 1.0f;
+            /* The original subtracted the snapshot (xyz) from the group position with a vector unit instruction. */
+            zgs_vec_store(groupPosition, zgs_vec_sub_xyz(zgs_vec_load(groupPosition), zgs_vec_load(&snapshot)));
+            planeSlot->level = 128.0f;
+            planeSlot->animFrame = 34;
+            if (planeSlot->markMask & 4) {
+                planeSlot->markLevel[0] = 128.0f;
             }
-            if (gDamageNumbers.groups[planeGroup][slotNumber].markMask & 2) {
-                gDamageNumbers.groups[planeGroup][slotNumber].markLevel[1] = 128.0f;
+            if (planeSlot->markMask & 2) {
+                planeSlot->markLevel[1] = 128.0f;
             }
-            if (gDamageNumbers.groups[planeGroup][slotNumber].markMask & 1) {
-                gDamageNumbers.groups[planeGroup][slotNumber].markLevel[2] = 128.0f;
+            if (planeSlot->markMask & 1) {
+                planeSlot->markLevel[2] = 128.0f;
             }
             return;
         }
@@ -226,12 +159,12 @@ void x3_damageNumberSubmit(s32 actor, s32 amount, s8 style, s32 markMask) {
 }
 
 /* Returns the world position record of the group owned by actor, or 0 when no group is owned by it. */
-unsigned char *x3_damageNumberGroupPositionGet(s32 actor) {
+f32 *x3_damageNumberGroupPositionGet(struct XenoActor *actor) {
     s32 groupNumber;
 
     for (groupNumber = 0; groupNumber < 5; groupNumber++) {
-        if (actor == ((s32 *)&x3_gDamageNumberGroupActorPointers)[groupNumber]) {
-            return &((unsigned char *)&x3_gDamageNumberGroupPositionsValue)[groupNumber * 16];
+        if (actor == x3_gDamageNumberGroupActorPointers[groupNumber]) {
+            return x3_gDamageNumberGroupPositionsValue[groupNumber];
         }
     }
     return 0;
@@ -331,7 +264,7 @@ void x3_damageNumbersStep(s32 drawFrame) {
                 x3__CurMatrixSet(&camera->volume[0].viewMatrix);
                 x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
                 if (x3__CurRotTransPersClipScreen(
-                        &screen, (Vector4 *)((s32)gDamageNumbers.groups[planeGroup][slotNumber].actor + 32)) != 0) {
+                        &screen, (Vector4 *)&gDamageNumbers.groups[planeGroup][slotNumber].actor->position) != 0) {
                     gDamageNumbers.groups[planeGroup][slotNumber].onScreen = 0;
                     if (drawFrame == 0) {
                         continue;
@@ -399,19 +332,8 @@ void x3_damageNumberGroupSortByLife(s32 planeGroup) {
     }
 }
 
-typedef struct PlaneMark {
-    s32 x;
-    s32 y;
-    s32 unk_08;
-    s32 unk_0c;
-    u8 unk_10[0x10];
-    f32 markValue;
-    s32 markKind;
-} PlaneMark;
-
 void x3_njPlaneSetOffset(NjPlane *plane, f32 x, f32 y);
 void x3_njPlaneDrawNumberCentred(NjPlane *plane, s32 value, s32 mode);
-void x3_hudLabelDraw(PlaneMark *mark);
 
 const char x3_gPlaneSlotDebugFormat[24] = "[%d][%02d]";
 
@@ -421,7 +343,7 @@ void x3_damageNumberGroupDraw(s32 planeGroup) {
     s32 screenX;
     s32 screenY;
     s32 amount;
-    PlaneMark mark;
+    HudLabel mark;
 
     for (slotNumber = 0; slotNumber < 32; slotNumber++) {
         if (gDamageNumbers.groups[planeGroup][slotNumber].liveState > 0) {
@@ -458,32 +380,32 @@ void x3_damageNumberGroupDraw(s32 planeGroup) {
                                          gDamageNumbers.groups[planeGroup][slotNumber].animFrame);
                 if ((gDamageNumbers.groups[planeGroup][slotNumber].markMask & 4) &&
                     gDamageNumbers.groups[planeGroup][slotNumber].markFrames[0] != 0) {
-                    mark.x = screenX;
-                    mark.y = screenY - gDamageNumbers.groups[planeGroup][slotNumber].markFrames[0] * 2 - 16;
-                    mark.unk_08 = 0;
-                    mark.markValue = gDamageNumbers.groups[planeGroup][slotNumber].markLevel[0];
-                    mark.unk_0c = 18;
-                    mark.markKind = 5;
+                    mark.draw.x = screenX;
+                    mark.draw.y = screenY - gDamageNumbers.groups[planeGroup][slotNumber].markFrames[0] * 2 - 16;
+                    mark.draw.planeMode = 0;
+                    mark.draw.level = gDamageNumbers.groups[planeGroup][slotNumber].markLevel[0];
+                    mark.draw.fontSize = 18;
+                    mark.kind = 5;
                     x3_hudLabelDraw(&mark);
                 }
                 if ((gDamageNumbers.groups[planeGroup][slotNumber].markMask & 2) &&
                     gDamageNumbers.groups[planeGroup][slotNumber].markFrames[1] != 0) {
-                    mark.x = screenX;
-                    mark.y = screenY - gDamageNumbers.groups[planeGroup][slotNumber].markFrames[1] * 2 - 16;
-                    mark.unk_08 = 0;
-                    mark.markValue = gDamageNumbers.groups[planeGroup][slotNumber].markLevel[1];
-                    mark.unk_0c = 18;
-                    mark.markKind = 2;
+                    mark.draw.x = screenX;
+                    mark.draw.y = screenY - gDamageNumbers.groups[planeGroup][slotNumber].markFrames[1] * 2 - 16;
+                    mark.draw.planeMode = 0;
+                    mark.draw.level = gDamageNumbers.groups[planeGroup][slotNumber].markLevel[1];
+                    mark.draw.fontSize = 18;
+                    mark.kind = 2;
                     x3_hudLabelDraw(&mark);
                 }
                 if ((gDamageNumbers.groups[planeGroup][slotNumber].markMask & 1) &&
                     gDamageNumbers.groups[planeGroup][slotNumber].markFrames[2] != 0) {
-                    mark.x = screenX;
-                    mark.y = screenY - gDamageNumbers.groups[planeGroup][slotNumber].markFrames[2] * 2 - 16;
-                    mark.unk_08 = 0;
-                    mark.markValue = gDamageNumbers.groups[planeGroup][slotNumber].markLevel[2];
-                    mark.unk_0c = 18;
-                    mark.markKind = 1;
+                    mark.draw.x = screenX;
+                    mark.draw.y = screenY - gDamageNumbers.groups[planeGroup][slotNumber].markFrames[2] * 2 - 16;
+                    mark.draw.planeMode = 0;
+                    mark.draw.level = gDamageNumbers.groups[planeGroup][slotNumber].markLevel[2];
+                    mark.draw.fontSize = 18;
+                    mark.kind = 1;
                     x3_hudLabelDraw(&mark);
                 }
             }
@@ -500,10 +422,6 @@ void x3_damageNumbersDraw(void) {
     }
 }
 
-s32 x3_fontQueueColorState(s32);
-s32 x3_xglFontSetDepthIndex(s32);
-s32 x3_xglFontGetDepthIndex();
-s32 x3_xglFontGetStateMask();
 
 /* Draws the sheet frame 0x19F (helpLineDrawRow) at font depth 0xFFFF01 and tint 0x80808080, then restores the font
  * state. */
@@ -520,7 +438,6 @@ void x3_hudSheetFrameDraw(void) {
     x3_xglFontSetDepthIndex(savedColorIndex);
 }
 
-s32 x3_keyGuideDrawAt(s32);
 
 /* Draws the key guide guideIndex (keyGuideDrawAt) with the same font state as hudSheetFrameDraw. Not related to the
  * damage numbers. */

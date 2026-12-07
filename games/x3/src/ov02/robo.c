@@ -2,6 +2,19 @@
  * OV02 original TU 71: 0x00aa2268..0x00aa4a50 (50 functions)
  */
 #include "common.h"
+#include "ov02/battle_model_load.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_order.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 #include "quadword.h"
 #include "shared.h"
 #include "main/assert_fail.h"
@@ -17,6 +30,11 @@
 #include "ov02/unit_cmd.h"
 #include "main/xc_decode.h"
 #include "main/sefEffectRuntime.h"
+#include "x3_memory.h"
+
+struct XenoActor *x3_XenoActorAlloc(void);
+void x3_XenoActorRelease(struct XenoActor *actor);
+#define ROBO_SEF_FLAG_HIT_REACT (1u << 28) /* set by the unit's effect: the actor plays its hit reaction */
 #include "vu0_macro.h"
 #include "ov02/boost_gauge.h"
 #include "ov02/battle_stat_flags.h"
@@ -32,6 +50,10 @@
 #include "ov02/battle_data_records.h"
 #include "ov02/robo_deadseq.h"
 #include "ov02/robo_param.h"
+
+/* Declarations of functions of other files that have no header yet. */
+int x3_itemLinksLoadFromChr(XenoActor *actor, u8 *pChr);
+void x3_xenoActorSetMotionStateBit80(struct XenoActor *actor);
 
 typedef signed char s8;
 
@@ -134,9 +156,6 @@ void x3_battleActorInit(BattleActor *actor, s32 battleKey) {
 }
 
 /* Callees defined further down this file. */
-void x3_battleActorReleaseWeapon(BattleActor *actor, s32 index);
-void x3_battleActorReleaseUnit(BattleActor *actor);
-void x3_battleActorDetachUnitSide(BattleActor *actor);
 
 /* Removes the actor from the battle: its weapons and unit are released. With activateNext set and the actor active, the
  * next living player slot after its own is set active. */
@@ -178,7 +197,6 @@ void x3_battleActorRemove(BattleActor *actor, s32 activateNext) {
     x3_battleActorDetachUnitSide(actor);
 }
 
-s32 x3_roboActorModeClear(void *, void *);
 
 /* Claims a unit side for the actor and gives it the actor's battle entry; asserts when either is missing. */
 void x3_battleActorAttachUnitSide(BattleActor *actor) {
@@ -206,7 +224,7 @@ void x3_battleActorAttachUnitSide(BattleActor *actor) {
     ROBO_ACTOR_STATS(actor)->waitWeight = 1;
     resetBattleEntry = ROBO_ACTOR_STATS(actor);
     resetBattleEntry->soundSlot = -1;
-    x3_roboActorModeClear(actor, resetBattleEntry);
+    x3_roboActorModeClear(actor);
 }
 
 /* Releases the actor's unit side; an enemy also releases its battle entry. */
@@ -276,22 +294,15 @@ const char x3_gBattlePDeadName[8] = "pDead";
 
 const char x3_gBattleWeaponKeyFormat[24] = "wpn:0x%X key:0x%X";
 
-/* Callees of the actor builders that this file does not declare yet (their return values are unused here). */
-struct XenoActor *x3_XenoActorAlloc(void);
-int x3_xcLocatePayload(XcPayloadLinks **payload, u8 *source);
-void x3_seBindObjectSound(BattleActor *actor, void *section);
-void x3_battleResourceRetain(s32 sectionAddress);
-void x3_roboActorMountWeapon(BattleActor *actor, s32 slot);
-
 /* Builds the battle actor's motion actor from its table entries: the chr resources, the payload sections and the sound,
  * then loads the weapon slots of the unit. */
 void x3_roboActorLoadModelResources(BattleActor *actor) {
     s32 slot;
-    s32 chrResource;
-    s32 secondRecordChr;
-    s32 firstSectionAddress;
-    s32 secondSectionAddress;
-    s32 thirdSectionAddress;
+    void *chrResource;
+    void *secondRecordChr;
+    void *firstSectionAddress;
+    void *secondSectionAddress;
+    void *thirdSectionAddress;
     s32 secondMissing;
     s32 thirdMissing;
     void *unitSectionAddress;
@@ -322,33 +333,33 @@ void x3_roboActorLoadModelResources(BattleActor *actor) {
     }
     if (actor->secondRecordKey != 0) {
         secondRecordChr = x3_RgDispModelFindByName(actor->secondRecordKey);
-        if (x3_xcLocatePayload(&payloadBlock, (u8 *)secondRecordChr) == 0) {
+        if (x3_xcLocatePayload(&payloadBlock, secondRecordChr) == 0) {
             x3_assertFailed(x3_gBattlePayloadAssert, x3_gBattleSourceFile, 0x101);
         }
         payload = payloadBlock;
         if (payload->firstPresent != 0) {
-            firstSectionAddress = (s32)payload + payload->firstOffset;
+            firstSectionAddress = (u8 *)payload + payload->firstOffset;
         } else {
             firstSectionAddress = 0;
         }
         secondMissing = payload->secondPresent == 0;
-        motionActor->rsrc[XAct_Rsrc_XAP] = (void *)firstSectionAddress;
+        motionActor->rsrc[XAct_Rsrc_XAP] = firstSectionAddress;
         if (secondMissing == 0) {
-            secondSectionAddress = (s32)payload + payload->secondOffset;
+            secondSectionAddress = (u8 *)payload + payload->secondOffset;
         } else {
             secondSectionAddress = 0;
         }
         thirdMissing = payload->thirdPresent == 0;
-        actor->unitSefHandle = (void *)secondSectionAddress;
+        actor->unitSefHandle = secondSectionAddress;
         if (thirdMissing == 0) {
-            thirdSectionAddress = (s32)payload + payload->thirdOffset;
+            thirdSectionAddress = (u8 *)payload + payload->thirdOffset;
         } else {
             thirdSectionAddress = 0;
         }
         if (thirdSectionAddress == 0) {
             x3_assertWarnFormatted(x3_gBattlePvSoundName, x3_gBattleSourceFile, 0x108, x3_gBattleCharSeNotFoundFormat, actor->name);
         } else {
-            x3_seBindObjectSound(actor, (void *)thirdSectionAddress);
+            x3_seBindObjectSound(actor, thirdSectionAddress);
         }
     }
     if (motionActor->rsrc[XAct_Rsrc_XAP] == 0) {
@@ -375,12 +386,10 @@ void x3_roboActorLoadModelResources(BattleActor *actor) {
     x3_unitTblSet(1, actor->battleUnit);
 }
 
-void x3_XenoActorRelease(struct XenoActor *);
-s32 x3_battleResourceRelease(s32);
 
 /* Releases the actor's unit: its sound slot for a player, its unit table entry, its sef handle and its motion actor. */
 void x3_battleActorReleaseUnit(BattleActor *actor) {
-    s32 releasedSefHandle;
+    void *releasedSefHandle;
     struct XenoActor *unitActor;
     BattleUnitSide *unitSide;
 
@@ -388,7 +397,7 @@ void x3_battleActorReleaseUnit(BattleActor *actor) {
         x3_unitSoundSlotRelease(actor->battleUnit);
     }
     x3_unitTblRemove(actor->battleUnit);
-    releasedSefHandle = (s32)actor->unitSefHandle;
+    releasedSefHandle = actor->unitSefHandle;
     if (releasedSefHandle != 0) {
         x3_battleResourceRelease(releasedSefHandle);
         actor->unitSefHandle = 0;
@@ -404,7 +413,6 @@ void x3_battleActorReleaseUnit(BattleActor *actor) {
     actor->actorFlags &= ~2;
 }
 
-void x3_RgDispModelBindNamed(s32 modelKey, s32 bindKey);
 
 /* Binds the actor's model, the payloads and the weapon models of its unit slot, then copies the home position and
  * rotation of the found unit. */
@@ -432,7 +440,7 @@ void x3_roboActorBindGameOverEntry(BattleActor *actor) {
         }
         for (i = 0; i < 4; i++) {
             candidate = x3_roboBattleUnitGet(i, x3_gBattleSourceFile, 360);
-            if ((*(s64 *)&candidate->name & ((s64)0x8800 << 27)) == ((s64)0x8000 << 27)) {
+            if ((candidate->actorFlags & 0x440) == 0x400) {
                 deadUnit = candidate;
                 break;
             }
@@ -459,7 +467,7 @@ void x3_roboActorBindGameOverEntry(BattleActor *actor) {
     } else {
         for (i = 4; i < 13; i++) {
             candidate = x3_roboBattleUnitGet(i, x3_gBattleSourceFile, 390);
-            if ((*(s64 *)&candidate->name & ((s64)0x8800 << 27)) == ((s64)0x8000 << 27)) {
+            if ((candidate->actorFlags & 0x440) == 0x400) {
                 deadUnit = candidate;
                 break;
             }
@@ -492,11 +500,8 @@ void x3_battleActorResetToStart(BattleActor *actor) {
     x3_battleActorRequestSlotState(actor);
 }
 
-s64 x3_sefActorFlagsGet(struct XenoActor *);
-s32 x3_unitClearStatusBits(void *, s32);
-
 /* Applies the sef flags of the unit's motion actor: 0x10 sets status bit 1, 0x8 clears status bits, 0x10000000 sets
- * unk_230[0]. */
+ * hitReactFlag. */
 void x3_battleActorApplyEntryFlags(BattleActor *actor) {
     struct XenoActor *unitActor;
     u64 unitSefFlags;
@@ -507,7 +512,7 @@ void x3_battleActorApplyEntryFlags(BattleActor *actor) {
     if (unitSide != 0) {
         unitActor = unitSide->motionActor;
     }
-    unitSefFlags = ((u64)(x3_sefActorFlagsGet(unitActor) << 0x20)) >> 0x20;
+    unitSefFlags = (u32)x3_sefActorFlagsGet(unitActor);
     checkedUnitSide = actor->battleUnit;
     if ((checkedUnitSide != 0) && (checkedUnitSide->motionActor != 0)) {
         if (unitSefFlags & 0x10) {
@@ -518,8 +523,8 @@ void x3_battleActorApplyEntryFlags(BattleActor *actor) {
             x3_unitClearStatusBits(actor, -2);
             x3_debugLogSourcePosition(x3_gBattleSourceFile, 0x1DB, "%s MOTON", actor->name);
         }
-        if (unitSefFlags & 0x10000000) {
-            actor->unk_230[0] = 1;
+        if (unitSefFlags & ROBO_SEF_FLAG_HIT_REACT) {
+            actor->hitReactFlag = 1;
         }
     }
 }
@@ -532,14 +537,12 @@ void x3_battleActorApplyEntryFlags(BattleActor *actor) {
 
 float x3_xglWrapAngleSigned(float angle);
 float x3_xglWrapAnglePositive(float angle);
-s32 x3_xglWithinTolerance(float value, float reference, float tolerance);
+int x3_xglWithinTolerance(float measuredValue, float reference, float tolerance);
 float dptofp(double value);
 double dpmul(double lhs, double rhs);
-s32 x3_vectorRowsUpdate(Vector4 *rows, Vector4 *push, float scale);
-void x3_battleActorHandleMotionEnd(BattleActor *actor);
-void x3_battleActorSetTargetRotation(BattleActor *actor, const Vector4 *newTargetRotation);
-void x3_xglVectorLength(float *length, const Vector4 *vector);
-s32 x3_scWaterCrossingSample(struct XenoActor *actor, s32 key);
+s32 x3_vectorRowsUpdate(VectorRows *rows, Vector4 *springOffset, f32 frameTime);
+void x3_xglVectorLength(float *destination, const Vector4 *vector);
+void x3_scWaterCrossingSample(XenoActor *actor);
 
 /* Largest turn per frame of the facing angle, 20 degrees. */
 #define BATTLE_ACTOR_TURN_LIMIT 0.34906587f
@@ -641,7 +644,7 @@ void x3_roboActorSteerTowardTarget(BattleActor *actor) {
             }
         }
     }
-    x3_scWaterCrossingSample(ROBO_UNIT_ACTOR(actor), actor->battleKey);
+    x3_scWaterCrossingSample(ROBO_UNIT_ACTOR(actor));
 }
 
 const char x3_gBattleTurnDebugFormat[48] = "Turn:%d Tar:%d Act:%d Mot:%d/%d F:%g(%d/%d)";
@@ -655,7 +658,6 @@ void x3_battleActorRunCallback(BattleActor *actor) {
     }
 }
 
-void x3_roboDeadListAdd(void *battleUnit);
 
 /* Removes an actor whose dead sequence is done (ROBO_ACTOR_FLAG_DEAD_SEQ_DONE), adds it to the dead list again and
  * clears the flag. */
@@ -667,7 +669,7 @@ void x3_battleActorRetireDeadSeq(BattleActor *actor) {
     }
 }
 
-static u64 gBattleDebugTextBuffer[32];
+static char gBattleDebugTextBuffer[256];
 
 /* Formats the debug text of the actor into gBattleDebugTextBuffer: its motion slot and keys when the unit has keys,
  * otherwise the animation pack line, then the energy and cost line. */
@@ -698,7 +700,7 @@ void x3_roboActorDrawTurnDebug(BattleActor *actor) {
         rangeMotion = actor->battleUnit != 0 ? actor->battleUnit->motionActor : 0;
         slotMotion = actor->battleUnit != 0 ? actor->battleUnit->motionActor : 0;
         x3_XenoActorGetSlotRange(rangeMotion, 0, slotMotion->currentMotionSlot, &rangeStart, &rangeEnd);
-        debugText = (char *)gBattleDebugTextBuffer;
+        debugText = gBattleDebugTextBuffer;
         turnFormat = x3_gBattleTurnDebugFormat;
         updateCount = actor->turnCount;
         unitIndex = actor->targetSlot;
@@ -715,7 +717,7 @@ void x3_roboActorDrawTurnDebug(BattleActor *actor) {
                 actor->actorState);
     }
     cost = x3_roboParamCurrentModeCost(actor);
-    debugBuffer = (char *)gBattleDebugTextBuffer;
+    debugBuffer = gBattleDebugTextBuffer;
     sprintf(debugBuffer, x3_gBattleEnAnDebugFormat, (actor->battleUnit != 0 ? actor->battleUnit->stats : 0)->ep,
             (actor->battleUnit != 0 ? actor->battleUnit->stats : 0)->maxEp,
             (actor->battleUnit != 0 ? actor->battleUnit->stats : 0)->currentPoints, cost,
@@ -732,7 +734,7 @@ char *x3_battleActorLabel(BattleActor *actor) {
     return gBattleLabelBuffer;
 }
 
-s32 x3_XenoActorSetSolverPasses(struct XenoActor *, s32);
+void x3_XenoActorSetSolverPasses(XenoActor *actor, int value);
 
 /* Sets the first word of the unit's motion actor to 0x1E. */
 void x3_battleActorRequestSlotState(BattleActor *actor) {
@@ -939,9 +941,6 @@ void x3_battleActorApplyPendingHalfTurn(BattleActor *actor) {
 }
 
 void x3_battleEpAddClamped(BattleActor *actor, s32 delta);
-s32 x3_battleEntryInfoFromOwner();
-s32 x3_battleSourceRecordCommitPending();
-s32 x3_battleSourceMarkUnitSlots();
 
 /* Begins the actor's entry: faces its target, clears targetingFlags bit 0x2000, adds its max EP, clears the commands
  * and publishes the entry records. */
@@ -964,7 +963,6 @@ void x3_battleActorBeginEntry(BattleActor *actor) {
     x3_battleSourceMarkUnitSlots(actor->targetSlot);
 }
 
-void x3_battleSourceRecordClearSlots(void *);
 
 /* End of the actor's action (it runs once, not per frame): counts down the running mode's wait, shows the member
  * actors 0 and 1, faces the unit home, sets actorFlags 0x8000 and counts the turn. */
@@ -1037,11 +1035,6 @@ const char x3_gBattleXapExt1AssertMessage[32] = "pAct->rsrc[XAct_Rsrc_XAP_Ext1]"
 const char x3_gBattleBiwXapNotFoundFormat[32] =
     "XAP\244\254\270\253\244\304\244\253\244\352\244\336\244\273\244\363 biw:0x%X";
 
-void x3_battleActorPostStartEvent(BattleActor *actor);
-s32 x3_roboEffectsCleanup(s32);
-s32 x3_battleCameraShotSet(s32, void *, void *, const char *, s32);
-s32 x3_entryTeardown();
-s32 x3_battleUnitSubmitQueuedValue(void *, s32, s32);
 
 /* Checks the countdown status (stat 0x4000) of the actor at the end of its turn: when it is positive the countdown line
  * is shown, and at value 1 the countdown ends and takes COUNTDOWN_HP_PERCENT of the
@@ -1064,7 +1057,7 @@ s32 x3_battleActorCountdownCheck(BattleActor *actor) {
         x3_battleActorSetPosition(actor, &actor->homePosition);
         x3_battleActorFaceHome(actor, 1);
         targetRoboUnit = x3_roboBattleUnitGet(actor->targetSlot, x3_gBattleSourceFile, 0x3F6);
-        x3_battleCameraShotSet(0x10, actor, targetRoboUnit, x3_gBattleSourceFile, 0x3F6);
+        x3_battleCameraShotSet(0x10, actor, targetRoboUnit);
         countdownText = x3_stringTableEntryGet(countdownValue + 0x32);
         x3_battleEntryStartDefault(countdownText);
         if (countdownValue == 1) {
@@ -1101,9 +1094,8 @@ s32 x3_battleActorIsReady(BattleActor *actor) {
     return isReady;
 }
 
-s32 x3_weaponModelFileKeyGet(s32 id);
 void x3_xenoActorSetMotionStateBit80(struct XenoActor *actor);
-void x3_XenoActorAttachChildToJoint(XenoActor *parent, XenoActor *child, s32 joint);
+int x3_XenoActorAttachChildToJoint(XenoActor *actor, XenoActor *child, int jointId);
 
 /* Builds the weapon motion actor of one slot from the weapon chr model and its payload sections (slot 3 uses the fixed
  * payload at 0x00A19000) and stores it in members[slot]. */
@@ -1118,13 +1110,13 @@ void x3_roboActorMountWeapon(BattleActor *actor, s32 slot) {
     s16 jointId;
     s16 weaponId;
     s32 altTexBase;
-    s32 chrResource;
+    void *chrResource;
     s32 payloadFound;
-    s32 firstSectionAddress;
-    s32 secondSectionAddress;
-    s32 thirdSectionAddress;
-    s32 entrySectionAddress;
-    s32 xapSectionAddress;
+    void *firstSectionAddress;
+    void *secondSectionAddress;
+    void *thirdSectionAddress;
+    void *entrySectionAddress;
+    void *xapSectionAddress;
     s32 drawFlags;
 
     weaponMotionActor = x3_XenoActorAlloc();
@@ -1141,7 +1133,7 @@ void x3_roboActorMountWeapon(BattleActor *actor, s32 slot) {
         x3_assertFailed(x3_gBattleRweaponAssertMessage, x3_gBattleSourceFile, 0x42B);
     }
     if (slot == 3) {
-        payloadFound = x3_xcLocatePayload(&payloadBlock, (u8 *)0x00A19000);
+        payloadFound = x3_xcLocatePayload(&payloadBlock, x3_memWindowAt(X3_WIN_ACTION_TEMPLATE));
     } else {
         altTexBase = x3_weaponModelFileKeyGet(weaponId);
         chrResource = x3_RgDispModelFindByName(altTexBase);
@@ -1149,36 +1141,36 @@ void x3_roboActorMountWeapon(BattleActor *actor, s32 slot) {
             x3_assertFailedWithFormat(x3_gBattleImageTypeName, x3_gBattleSourceFile, 0x435, x3_gBattleBiwResourceFailedFormat,
                                    actor->name, weaponId);
         }
-        payloadFound = x3_xcLocatePayload(&payloadBlock, (u8 *)chrResource);
+        payloadFound = x3_xcLocatePayload(&payloadBlock, chrResource);
     }
     if (payloadFound == 0) {
         x3_assertFailed(x3_gBattlePayloadAssert, x3_gBattleSourceFile, 0x43A);
     }
     payload = payloadBlock;
     if (payload->firstPresent != 0) {
-        firstSectionAddress = (s32)payload + payload->firstOffset;
+        firstSectionAddress = (u8 *)payload + payload->firstOffset;
     } else {
         firstSectionAddress = 0;
     }
-    weaponMotionActor->rsrc[XAct_Rsrc_MDL] = (void *)firstSectionAddress;
+    weaponMotionActor->rsrc[XAct_Rsrc_MDL] = firstSectionAddress;
     if (payload->secondPresent != 0) {
-        secondSectionAddress = (s32)payload + payload->secondOffset;
+        secondSectionAddress = (u8 *)payload + payload->secondOffset;
     } else {
         secondSectionAddress = 0;
     }
-    weaponMotionActor->rsrc[XAct_Rsrc_TEX] = (void *)secondSectionAddress;
+    weaponMotionActor->rsrc[XAct_Rsrc_TEX] = secondSectionAddress;
     if (payload->thirdPresent != 0) {
-        thirdSectionAddress = (s32)payload + payload->thirdOffset;
+        thirdSectionAddress = (u8 *)payload + payload->thirdOffset;
     } else {
         thirdSectionAddress = 0;
     }
-    weaponMotionActor->rsrc[XAct_Rsrc_XHR] = (void *)thirdSectionAddress;
+    weaponMotionActor->rsrc[XAct_Rsrc_XHR] = thirdSectionAddress;
     if (payload->fourthPresent != 0) {
-        entrySectionAddress = (s32)payload + payload->fourthOffset;
+        entrySectionAddress = (u8 *)payload + payload->fourthOffset;
     } else {
         entrySectionAddress = 0;
     }
-    weaponMotionActor->rsrc[XAct_Rsrc_EntryTableC] = (void *)entrySectionAddress;
+    weaponMotionActor->rsrc[XAct_Rsrc_EntryTableC] = entrySectionAddress;
     if (weaponMotionActor->rsrc[XAct_Rsrc_MDL] == 0) {
         x3_assertFailedWithFormat(x3_gBattleMdlAssertMessage, x3_gBattleSourceFile, 0x441, x3_gBattleBiwPxyNotFoundFormat,
                                weaponId);
@@ -1207,11 +1199,11 @@ void x3_roboActorMountWeapon(BattleActor *actor, s32 slot) {
         }
     } else {
         if (payload->fifthPresent != 0) {
-            xapSectionAddress = (s32)payload + payload->fifthOffset;
+            xapSectionAddress = (u8 *)payload + payload->fifthOffset;
         } else {
             xapSectionAddress = 0;
         }
-        weaponMotionActor->rsrc[XAct_Rsrc_XAP] = (void *)xapSectionAddress;
+        weaponMotionActor->rsrc[XAct_Rsrc_XAP] = xapSectionAddress;
         weaponMotionActor->rsrc[XAct_Rsrc_5] = 0;
         if (xapSectionAddress == 0) {
             x3_assertWarnFormatted(x3_gBattleXapAssertMessage, x3_gBattleSourceFile, 0x44E, x3_gBattleBiwXapNotFoundFormat,
@@ -1226,7 +1218,7 @@ void x3_roboActorMountWeapon(BattleActor *actor, s32 slot) {
     weaponMotionActor->drawFlags = drawFlags;
     actor->members[slot] = weaponMotionActor;
     x3_XenoActorAttachChildToJoint(actor->battleUnit != 0 ? actor->battleUnit->motionActor : 0,
-                                (XenoActor *)((s32 *)actor->members)[slot], jointId);
+                                actor->members[slot], jointId);
 }
 
 /* The unit's motion actor, or 0 while the actor has no unit. */
@@ -1234,9 +1226,7 @@ static inline struct XenoActor *battleActorMotionActor(BattleActor *actor) {
     return actor->battleUnit != 0 ? actor->battleUnit->motionActor : 0;
 }
 
-int x3_XenoActorReleaseChild(struct XenoActor *parent, struct XenoActor *child);
-void x3_roboModeEffectRelease(BattleActor *actor);
-void x3_battleActorPostResetEvents(BattleActor *actor);
+int x3_XenoActorReleaseChild(XenoActor *parent, XenoActor *child);
 
 /* Releases the weapon member at weaponIndex (0 to WPN_EQU_MAX - 1). */
 void x3_battleActorReleaseWeapon(BattleActor *actor, s32 weaponIndex) {
@@ -1417,12 +1407,10 @@ void x3_roboExtEffectPayloadLoad(void) {
     }
 }
 
-void x3_sefRequestInitAttached(SefSpawnRequest *request);
-s32 x3_sefSpawnEffectFromRequest(SefSpawnRequest *request);
 
 /* Spawns effect event of category on the actor's motion actor; the children are its members 0, 1 and 3, and the target
  * is the target actor's motion actor (or none). Returns the handle. */
-s32 x3_battleActorSpawnEvent(BattleActor *actor, BattleActor *targetActor, s32 category, s32 event) {
+struct SefEffectObject *x3_battleActorSpawnEvent(BattleActor *actor, BattleActor *targetActor, s32 category, s32 event) {
     SefSpawnRequest spawnRequest;
     struct XenoActor *motionActor;
 
@@ -1431,12 +1419,12 @@ s32 x3_battleActorSpawnEvent(BattleActor *actor, BattleActor *targetActor, s32 c
      * differs by 2 words, and by 13 with groupId stored first. */
     motionActor = battleActorMotionActor(actor);
     spawnRequest.effectKey = (category << SEF_GROUP_ID_CATEGORY_SHIFT) | event;
-    spawnRequest.sourceActor = (s32)motionActor;
-    spawnRequest.children[0] = (s32)actor->members[0];
-    spawnRequest.children[1] = (s32)actor->members[1];
-    spawnRequest.children[2] = (s32)actor->members[3];
+    spawnRequest.sourceActor = motionActor;
+    spawnRequest.children[0] = actor->members[0];
+    spawnRequest.children[1] = actor->members[1];
+    spawnRequest.children[2] = actor->members[3];
     if (targetActor != 0) {
-        spawnRequest.target = (s32)battleActorMotionActor(targetActor);
+        spawnRequest.target = battleActorMotionActor(targetActor);
         spawnRequest.spawnCounter = ROBO_ACTOR_STATS(targetActor)->percent / 2;
     } else {
         spawnRequest.target = 0;
@@ -1445,7 +1433,7 @@ s32 x3_battleActorSpawnEvent(BattleActor *actor, BattleActor *targetActor, s32 c
     return x3_sefSpawnEffectFromRequest(&spawnRequest);
 }
 
-s32 x3_sefReleaseGroupMatches(struct XenoActor *, s32);
+void x3_sefReleaseGroupMatches(struct XenoActor *sourceActor, s32 effectKey);
 
 /* Releases the effect group of category and event on the unit's motion actor. */
 void x3_battleActorPostEvent(BattleActor *actor, s32 category, s32 event) {
@@ -1484,7 +1472,6 @@ void x3_battleActorSpawnStatusEffects(BattleActor *actor) {
     }
 }
 
-void x3_battleActorPostEvent(BattleActor *actor, s32 category, s32 event);
 
 /* Posts the status events 0x1C, 0x1D and 0x1A. */
 void x3_battleActorPostResetEvents(BattleActor *actor) {

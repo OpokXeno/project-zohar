@@ -69,6 +69,10 @@ struct XglPacket {
     u32 bufferSize;
 };
 
-#define VIF_CODE_DIRECTHL 0x51000000 /* low halfword: quadword count */
+/* Makes the texture set in textureSet (a set file as read) the uploaded one for the 2D draws (x3_picture.h). */
+void x3_xglPacketTextureTrans(void *textureSet);
+
+/* Sets the send mode (see xglPacketSendMode). */
+void x3_xglPacketSetSendMode(s32 sendMode);
 
 #endif

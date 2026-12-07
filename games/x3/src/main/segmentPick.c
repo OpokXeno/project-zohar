@@ -1,6 +1,8 @@
 #include "common.h"
 
 #include "shared.h"
+#include "engine/zgs_vec.h"
+#include "main/xgl_2.h"
 /* Axis and direction of the segment helpers below: 0 is x, 2 is z; the sign is +1 or -1 (set by xglSegmentSelectAxis).
  */
 static int gSegmentAxisIndex;
@@ -26,9 +28,7 @@ void x3_xglSegmentSelectAxis(Vector4 *segmentPoints) {
 }
 
 extern float x3_xglPointLength(Vector4 *a, Vector4 *b);
-extern void x3_xglVectorNormal(Vector4 *out, Vector4 *in);
 extern void x3_xglPointProjectOnLine(Vector4 *footPoint, Vector4 *linePoint, Vector4 *unitDirection, Vector4 *point);
-extern void x3_xglVectorScaleAddXYZ(Vector4 *destination, const Vector4 *source, float scale, const Vector4 *addend);
 
 typedef union AxisPoint {
     Vector4 vector;
@@ -52,13 +52,8 @@ int x3_xglSegmentSphereHit(Vector4 *pickedPoint, Vector4 *points, int pointCount
     for (i = 1; i < pointCount; i += 2) {
         segmentEnds[0] = &points[i - 1];
         segmentEnds[1] = &points[i];
-        __asm__ __volatile__("lqc2 $vf20, 0(%1)\n"
-                             "lqc2 $vf21, 0(%2)\n"
-                             "vsub.xyzw $vf20, $vf20, $vf21\n"
-                             "sqc2 $vf20, 0(%0)\n"
-                             :
-                             : "r"(&direction), "r"(segmentEnds[1]), "r"(segmentEnds[0])
-                             : "memory");
+        /* The vector unit subtraction of the original, on the plain vector helpers. */
+        direction = zgs_vec_sub(*segmentEnds[1], *segmentEnds[0]);
         x3_xglVectorNormal(&direction, &direction);
         x3_xglPointProjectOnLine(&footPoint.vector, segmentEnds[0], &direction, origin);
         /* First the distance from origin to the foot, then the offset of the hits from the foot. */
@@ -68,8 +63,8 @@ int x3_xglSegmentSphereHit(Vector4 *pickedPoint, Vector4 *points, int pointCount
         } else {
             hitOffset = 1.0e-4f;
         }
-        x3_xglVectorScaleAddXYZ(&hitPoints[0].vector, &direction, hitOffset, &footPoint.vector);
-        x3_xglVectorScaleAddXYZ(&hitPoints[1].vector, &direction, -hitOffset, &footPoint.vector);
+        x3_xglVectorScaleAddXYZ(&hitPoints[0].vector, &direction, &footPoint.vector, hitOffset);
+        x3_xglVectorScaleAddXYZ(&hitPoints[1].vector, &direction, &footPoint.vector, -hitOffset);
         hitOnSegment[0] = (POINT_AXIS(*segmentEnds[0]) <= VECTOR_AXIS(hitPoints[0]) &&
                            VECTOR_AXIS(hitPoints[0]) <= POINT_AXIS(*segmentEnds[1])) ||
                           (POINT_AXIS(*segmentEnds[1]) <= VECTOR_AXIS(hitPoints[0]) &&

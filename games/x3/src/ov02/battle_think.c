@@ -3,6 +3,7 @@
  * choice of party and enemy units, the stat-field accessors and the boost gauge fields (battle overlay).
  */
 #include "common.h"
+#include "x3_sb_ref.h"
 #include "main/sb_vm.h"
 #include "ov02/battle_data_records.h"
 #include "ov02/battle_boost_roll.h"
@@ -53,7 +54,7 @@ void x3_unitScriptEventSend(s32 eventKind, ScriptEvent *event) {
     message.kind = eventKind;
     message.args[0] = (u8)event->unit->stats->tblSlot;
     if (eventKind == 2) {
-        message.args[1] = (s32)event->command;
+        message.args[1] = x3_sb_ref(event->command);
         message.args[0] = message.args[0] | ((u8)event->attacker->stats->tblSlot << 8) | ((u8)event->commandId << 16);
     }
 
@@ -71,19 +72,19 @@ void x3_thinkDispatch(BattleUnit *battleUnit, BattleCommand *commandRecord) {
     case 1:
         keyTable = x3_unitCommandListGet(battleUnit->stats->lookupKey);
         keyTable += commandRecord->argument;
-        commandRecord->command = (s32)x3_battleCommandEntryGet(*keyTable);
-        commandRecord->target = (s32)unitPointers[commandRecord->target];
+        commandRecord->command = x3_battleCommandEntryGet(*keyTable);
+        commandRecord->target = unitPointers[commandRecord->targetIndex];
         break;
     case 3:
-        commandRecord->command = (s32)x3_battleEtherEntryGet(commandRecord->argument);
-        commandRecord->target = (s32)unitPointers[commandRecord->target];
+        commandRecord->command = x3_battleEtherEntryGet(commandRecord->argument);
+        commandRecord->target = unitPointers[commandRecord->targetIndex];
         break;
     case 5:
-        commandRecord->command = (s32)x3_battleSpecialEntryGet(commandRecord->argument);
-        commandRecord->target = (s32)unitPointers[commandRecord->target];
+        commandRecord->command = x3_battleSpecialEntryGet(commandRecord->argument);
+        commandRecord->target = unitPointers[commandRecord->targetIndex];
         break;
     case 15:
-        commandRecord->command = commandRecord->argument;
+        commandRecord->commandValue = commandRecord->argument;
         commandRecord->argument = 1;
         break;
     }
@@ -92,19 +93,19 @@ void x3_thinkDispatch(BattleUnit *battleUnit, BattleCommand *commandRecord) {
 
 /* Queues the end-of-think command (kind 9) and marks the result (gSbLastResult). */
 void x3_thinkSendEnd(BattleUnit *battleUnit) {
-    BattleCommand endCommand;
+    BattleCommand endCommand = {0};
 
     endCommand.kind = 9;
     x3_actionCommandQueueAdd(battleUnit, &endCommand);
     gSbLastResult = 1;
 }
 
-void x3_roboThinkForUnit(void);
+s32 x3_roboThinkForUnit(BattleUnit *unit);
 
 /* Starts the think of the unit: a party unit picks its own command, an enemy follows its AI flags. */
 void x3_unitThinkStart(BattleUnit *battleUnit) {
     if (x3_gBattleRequest.battleFlags & 1) {
-        x3_roboThinkForUnit();
+        x3_roboThinkForUnit(battleUnit);
         return;
     }
     if (battleUnit->stats->lookupKey < BATTLE_UNIT_COUNT) {
@@ -247,7 +248,7 @@ s32 x3_unitCommandUsable(BattleUnit *battleUnit, BattleCommand *commandRecord) {
 
 /* Party unit think: a random target for the command of kind 1 (argument 0). */
 void x3_unitThinkParty(BattleUnit *attacker) {
-    BattleCommand targetChoice;
+    BattleCommand targetChoice = {0};
 
     targetChoice.kind = 1;
     targetChoice.argument = 0;
@@ -258,11 +259,11 @@ void x3_unitThinkParty(BattleUnit *attacker) {
 /* Enemy think: the AI flags of the enemy (low nibble: action order, next nibble: target rule, 0xF00: boost)
  * pick the command, the target and the boost. */
 void x3_unitThinkEnemy(BattleUnit *battleUnit) {
-    BattleCommand choice;
+    BattleCommand choice = {0};
     s32 aiFlags;
 
     aiFlags = *x3_battleEnemyFlagsGet(battleUnit->stats->lookupKey);
-    choice.target = -1;
+    choice.targetIndex = -1;
     if (x3_calcStatGet(battleUnit, 0, 2) != 0) {
         x3_targetPickLinked(battleUnit, &choice);
         return;
@@ -272,7 +273,7 @@ void x3_unitThinkEnemy(BattleUnit *battleUnit) {
     case 3: x3_listOwnerPickState(battleUnit, &choice); break;
     default: x3_unitPickActionAscending(battleUnit, &choice); break;
     }
-    if (choice.target == -1) {
+    if (choice.targetIndex == -1) {
         switch (aiFlags & 0xF0) {
         case 0x10: x3_battleTargetPickRolledHighest(battleUnit, &choice); break;
         case 0x20: x3_targetPickRolled(battleUnit, &choice); break;

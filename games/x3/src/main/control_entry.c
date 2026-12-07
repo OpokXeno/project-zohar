@@ -1,120 +1,71 @@
+/*
+ * The start of the game: the system set up, the first frame by hand, the logos, then the title screen and the screen
+ * it chooses, again and again.
+ */
 #include "common.h"
 #include "shared.h"
 #include "main/assert_fail.h"
+#include "main/control_entry.h"
+#include "main/xgl_cd.h"
 #include "main/xgl_font.h"
+#include "main/xgl_render.h"
+#include "main/xgl_thread.h"
+#include "ov01/boot_display.h"
+#include "ov01/logo.h"
+#include "ov01/title.h"
+#include "x3_boot.h"
+#include "x3_memory.h"
+#include "x3_sound_probe.h"
 
-void x3_xglSleep(void);
-void x3_xglRenderFrame(void);
 void x3_xglStudioUpdate(void);
-void x3_xglCdControlThread(void);
-void sceSifInitRpc(unsigned int mode);
-void sceCdInit(unsigned int mode);
-int sceSifRebootIop(const char *image);
-int sceSifSyncIop(void);
-void sceSifInitIopHeap(void);
-void sceSifLoadFileReset(void);
-void sceCdMmode(int media);
-void sceFsReset(void);
-void x3_xglCdInitHookNoop(void);
-void x3_xglCdSifLoadModule(const char *name, const char *args);
-void soundIopDriverStart(void);
-void soundIopParam(int a, int b, int c);
-void x3_xglCdInitial(void);
 void x3_soundDriverSetup(void);
 void x3_xglPadInitial(void);
 void x3_xglMcInitial(void);
-void x3_xglDmaInitial(void);
-void x3_xglIntrInit(void);
 void x3_xglGeometryInit(void);
-void x3_xglPacketInitDoubleBuffer(unsigned int base, unsigned int size, float rate);
-void x3_xglRenderInit(void);
 void x3_moviePlayerSetSize(void);
 void x3_systemStateInit(void);
+void x3_xglStudioInit(void);
+void x3_seLoadMasterBank(void);
+void x3_dataModeRun(void);
 
-const char x3_iopRebootImagePath[32] = "cdrom0:\\IOP\\IOPRP300.IMG;1";
-const char x3_sio2manModuleName[8] = "sio2man";
-const char x3_mcmanModuleName[8] = "mcman";
-const char x3_mcservModuleName[8] = "mcserv";
-const char x3_padmanModuleName[8] = "padman";
-const char x3_libsdModuleName[8] = "libsd";
-const char x3_sdrdrvModuleName[8] = "sdrdrv";
-const char x3_adxiModuleName[16] = "cri_adxi";
-const char x3_adxiModuleArgs[24] = "sdinit=0\0spucore=2";
-const char x3_sndfiModuleName[8] = "sndfi";
-const char x3_iopsubModuleName[16] = "iopsub";
+/* The overlay of the play session and the data mode. OVERLAY_TITLE is main/xgl_cd.h's. */
+#define OVERLAY_SESSION OVERLAY_BATTLE
 
 /*
- * Boots the system: reboots the IOP and waits for it, loads its SIF, CD, memory card, pad, CRI and sound modules,
- * then initialises the CD, pad, memory card, DMA, interrupt, geometry, packet, render, font and movie subsystems.
+ * Initialises every module of the system library: the fixed memory of the game, the disc, the sound driver, the pads,
+ * the memory cards, the geometry, the render step, the font, the movie size and the system state.
+ *
+ * The original first restarted the console's second processor and loaded its program modules (the serial ports, the
+ * memory cards, the pads, the sound library and the two sound drivers, the stream reader and the helper service
+ * that keeps the stores of iopSub), then set up the transfer channels, the interrupt handlers, the helper service's
+ * connection and the two packet buffers. The port has none of them.
  */
 void x3_InitializeSystem(void) {
-    sceSifInitRpc(0);
-    sceCdInit(0);
-    while (sceSifRebootIop(x3_iopRebootImagePath) == 0) {
-    }
-    while (sceSifSyncIop() == 0) {
-    }
-    sceSifInitRpc(0);
-    sceSifInitIopHeap();
-    sceSifLoadFileReset();
-    sceCdInit(0);
-    sceCdMmode(2);
-    sceFsReset();
-    x3_xglCdInitHookNoop();
-    x3_xglCdSifLoadModule(x3_sio2manModuleName, 0);
-    x3_xglCdSifLoadModule(x3_mcmanModuleName, 0);
-    x3_xglCdSifLoadModule(x3_mcservModuleName, 0);
-    x3_xglCdSifLoadModule(x3_padmanModuleName, 0);
-    x3_xglCdSifLoadModule(x3_libsdModuleName, 0);
-    x3_xglCdSifLoadModule(x3_sdrdrvModuleName, 0);
-    soundIopDriverStart();
-    soundIopParam(1, 0x8000, 0);
-    x3_xglCdSifLoadModule(x3_adxiModuleName, x3_adxiModuleArgs);
-    x3_xglCdSifLoadModule(x3_sndfiModuleName, 0);
-    x3_xglCdSifLoadModule(x3_iopsubModuleName, 0);
+    x3_memInit();
     x3_xglCdInitial();
     x3_soundDriverSetup();
     x3_xglPadInitial();
     x3_xglMcInitial();
-    x3_xglDmaInitial();
-    x3_xglIntrInit();
-    x3_iopSubBindRpcServer();
     x3_xglGeometryInit();
-    x3_xglPacketInitDoubleBuffer(0xB00000, 0x180000, 50.0f);
     x3_xglRenderInit();
     x3_xglFontInitial();
     x3_moviePlayerSetSize();
     x3_systemStateInit();
 }
 
-extern int x3_mainParamArgc;
-extern char **x3_mainParamArgv;
-void bootRuntimeSetup(void);
-void x3_BootDisplay(void);
-void x3_xglCdOpenDevice(void);
-void x3_xglRenderScaledBegin(void);
-void x3_xglStudioInit(void);
-void x3_seLoadMasterBank(void);
-void x3_LogoFirst(void);
-void x3_xglCdLoadOverlay(unsigned int overlay);
-unsigned int x3_Title(void);
-
-/* An overlay entry word (low 24 bits: the code address) seen as an address or as the function it names. */
-typedef union TitleResultWord {
-    unsigned int screenAddress;
-    unsigned int (*call)(void);
-} TitleResultWord;
-
 /*
- * Program entry after the startup code: stores argc and argv, boots the display and the system, then loops over
- * the title screen. A 0 result or the title's own entry reruns it; any other result loads the overlay in its top
- * byte and calls the screen at the low 24 bits. Never returns.
+ * Program entry: stores argc and argv, boots the display and the system, runs one frame by hand with the cameras set
+ * up between its steps, loads the master sound bank, shows the logos and then runs the title screen again and again.
+ * What the title returns says where to go (TITLE_SELECT_ in main/control_entry.h): into the play session or into
+ * the data mode, both in the session's overlay. Never returns.
+ *
+ * The original title returned the address of the chosen screen in the low 24 bits of a word and its overlay in the
+ * top byte. The loop ran the title again on a result of 0, on the title's own entry and on any entry in the title's
+ * overlay: the logo slides, which the title cannot choose, were never shown from it.
  */
 int x3_gameBootAndScreenLoop(int argc, char **argv) {
-    unsigned int selection;
-    TitleResultWord chosenScreen;
+    int selection;
 
-    bootRuntimeSetup();
     x3_mainParamArgc = argc;
     x3_mainParamArgv = argv;
     x3_BootDisplay();
@@ -126,33 +77,32 @@ int x3_gameBootAndScreenLoop(int argc, char **argv) {
     x3_xglStudioInit();
     x3_xglStudioUpdate();
     x3_seLoadMasterBank();
-    x3_xglCdLoadOverlay(1);
-    x3_LogoFirst();
+    x3_xglCdLoadOverlay(OVERLAY_TITLE);
+    /* PORT: the game argument sound= plays one sound in place of the logos and the title (it holds the frame loop). */
+    x3_sound_probe_run();
+    /* PORT: the game argument scene= starts the play session in a chosen place instead of the logos and the title. */
+    if (!x3_boot_run_start_scene()) {
+        x3_LogoFirst();
+    }
+    /* PORT: the game argument test= runs one of the developers' test programs before the first title screen. */
+    x3_boot_run_test();
 
     for (;;) {
-        x3_xglCdLoadOverlay(1);
+        x3_xglCdLoadOverlay(OVERLAY_TITLE);
         selection = x3_Title();
-        if (selection == 0) {
-            continue;
+        switch (selection) {
+        case TITLE_SELECT_GAME:
+            x3_xglCdLoadOverlay(OVERLAY_SESSION);
+            /* PORT: runs Game and counts the session for the run report. */
+            x3_boot_run_game();
+            break;
+        case TITLE_SELECT_DATA_MODE:
+            x3_xglCdLoadOverlay(OVERLAY_SESSION);
+            x3_dataModeRun();
+            break;
+        default: break;
         }
-        chosenScreen.screenAddress = selection & 0xFFFFFF;
-        if (chosenScreen.call == x3_Title) {
-            continue;
-        }
-        if ((selection >> 24) == 1) {
-            continue;
-        }
-        x3_xglCdLoadOverlay(selection >> 24);
-        chosenScreen.call();
     }
-}
-
-/* Runs one frame step: renders (draw, sound settings and pad read), ticks the disc service and updates the studios.
- * Every screen loop calls it once per frame. */
-void x3_xglSleep(void) {
-    x3_xglRenderFrame();
-    x3_xglCdControlThread();
-    x3_xglStudioUpdate();
 }
 
 int x3_mainParamArgc = 0;

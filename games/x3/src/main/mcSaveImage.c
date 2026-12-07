@@ -126,19 +126,43 @@ unsigned int x3_xglClockDayTime2UInt(XglClock *clock_time);
 void x3_xglClockUInt2DayTime(XglClock *clock_time, unsigned int elapsed);
 void x3_soundDriverSetStreamMode(s32 streamEnable);
 
+/* The record of a unit in memory has real pointers for the last hit's unit and command (+0xD0 and +0xD8), where the
+ * file holds two 32-bit words (+0xD0 and +0xD4). The file gets zero for them, since an address does not outlive the
+ * run, and the rest of the record follows at +0xD8. A load sets both pointers to null. */
+#define BATTLE_STATS_FRONT 0xD0
+_Static_assert(offsetof(BattleStats, mainEntryUnit) == BATTLE_STATS_FRONT, "mainEntryUnit");
+_Static_assert(sizeof(BattleStats) - offsetof(BattleStats, unk_D8) == SAVE_BATTLE_STATS_SIZE - 0xD8,
+               "the tail of BattleStats");
+
+static void battleStatsPack(unsigned char *file, const BattleStats *stats) {
+    memcpy(file, stats, BATTLE_STATS_FRONT);
+    memset(file + BATTLE_STATS_FRONT, 0, 8);
+    memcpy(file + 0xD8, (const unsigned char *)stats + offsetof(BattleStats, unk_D8), SAVE_BATTLE_STATS_SIZE - 0xD8);
+}
+
+static void battleStatsUnpack(BattleStats *stats, const unsigned char *file) {
+    memcpy(stats, file, BATTLE_STATS_FRONT);
+    stats->mainEntryUnit = 0;
+    stats->mainEntryLink = 0;
+    memcpy((unsigned char *)stats + offsetof(BattleStats, unk_D8), file + 0xD8, SAVE_BATTLE_STATS_SIZE - 0xD8);
+}
+
 /* Stores the play time since the new-game clock, copies the roster, story state, battle, Database, model viewer and
  * Segment File tables into the image, notes the Episode II clear data flag and the clear mark, counts the save, stamps
  * formatMark and writes the checksum. kept: __builtin_memcpy, plain memcpy is emitted as a call. */
 void x3_xglMcImagePack(void) {
     XglClock now;
     SaveBattleState *battle;
+    int i;
 
     x3_xglClockRead(&now);
     x3_xglClockUInt2DayTime(&x3_gSaveImage.playTime, x3_xglClockDayTime2UInt(&now) - x3_gSaveGameHeader.startTime);
     __builtin_memcpy(&x3_gSaveImage.rosterTable, &x3_gBattleRosterTable, sizeof(x3_gBattleRosterTable));
     x3_stateSave(&x3_gSaveImage.savedState);
     battle = &x3_gSaveImage.battle;
-    __builtin_memcpy(battle->keySlots, x3_gBattleKeySlots, sizeof(battle->keySlots));
+    for (i = 0; i < BATTLE_UNIT_COUNT; i++) {
+        battleStatsPack(battle->keySlots[i], &x3_gBattleKeySlots[i]);
+    }
     __builtin_memcpy(battle->expRecords, x3_gExpRecords, sizeof(battle->expRecords));
     battle->savedBoostStock = x3_gSavedBoostStock;
     battle->savedBoostProgress = x3_gSavedBoostProgress;
@@ -152,7 +176,7 @@ void x3_xglMcImagePack(void) {
     __builtin_memcpy(x3_gSaveImage.newGameClearedRegion147C, x3_gModelViewerSeenFlags,
                      sizeof(x3_gSaveImage.newGameClearedRegion147C));
     x3_gSaveImage.episodeTwoBonusFlag = x3_gEpisodeTwoBonusFlag;
-    if (x3_gGameLoopRuntimeStorage.flags & 0x8000000) {
+    if (x3_gGameLoopRuntimeStorage.loopFlags & 0x8000000) {
         x3_gSaveImage.clearMark = 1;
     }
     if (x3_gGameLoopRuntimeStorage.placeNumber == 0x1DB0) {
@@ -172,13 +196,16 @@ void x3_xglMcImageUnpack(void) {
     XglClock now;
     unsigned int playTime;
     SaveBattleState *battle;
+    int i;
 
     x3_xglClockRead(&now);
     playTime = x3_xglClockDayTime2UInt(&x3_gSaveImage.playTime);
     x3_gSaveGameHeader.startTime = x3_xglClockDayTime2UInt(&now) - playTime;
     __builtin_memcpy(&x3_gBattleRosterTable, &x3_gSaveImage.rosterTable, sizeof(x3_gBattleRosterTable));
     battle = &x3_gSaveImage.battle;
-    __builtin_memcpy(x3_gBattleKeySlots, battle->keySlots, sizeof(battle->keySlots));
+    for (i = 0; i < BATTLE_UNIT_COUNT; i++) {
+        battleStatsUnpack(&x3_gBattleKeySlots[i], battle->keySlots[i]);
+    }
     __builtin_memcpy(x3_gExpRecords, battle->expRecords, sizeof(battle->expRecords));
     x3_gSavedBoostStock = battle->savedBoostStock;
     x3_gSavedBoostProgress = battle->savedBoostProgress;
@@ -199,14 +226,8 @@ void x3_xglMcImageUnpack(void) {
     }
 }
 
-/* Labels of parts of the save image (play time, encoded thumbnail, shop bit rows, recent items, story tables, battle
-   tables), each a zero-filled object in the original image. */
-u64 x3_gSavePlayTimeLabel = 0;
-unsigned char x3_gSaveThumbnailEncoded[4824] = {0};
-unsigned char x3_gShopSeenItems[216] = {0};
-unsigned char x3_gSaveRecentItems[1072] = {0};
-unsigned char x3_gSaveStoryTables[2656] = {0};
-unsigned char x3_gSaveBattleTables[69144] = {0};
+/* The save image. Its parts that other files name (options, thumbnail, shop rows) are macros of the header. */
+SaveImage x3_gSaveImage;
 
 int x3_gSavedBoostStock = 0;
 int x3_gSavedBoostProgress = 0;

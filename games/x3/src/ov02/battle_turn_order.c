@@ -31,21 +31,16 @@ extern unsigned short x3_padConvTbl[];
 
 struct SaveStack;
 
-/* battleStackSetSlot: writes value to slot of the current level; returns the cell's byte offset. */
+/* battleStackSetSlot: writes value to slot of the current level; returns the number of the cell among the cells of all
+ * levels, times the size of a cell (no caller reads it). */
 int x3_battleStackSetSlot(struct SaveStack *stack, int cellInLevel, int cellValue) {
-    int cellIndex;
-    int *slotCell;
-
-    cellIndex = stack->count * SAVE_STACK_LEVEL_CELLS + cellInLevel;
-    slotCell = &stack->cells[cellIndex];
-    *slotCell = cellValue;
-    return cellIndex * 4;
+    stack->levels[stack->count].slots[cellInLevel] = cellValue;
+    return (stack->count * SAVE_STACK_LEVEL_CELLS + cellInLevel) * 4;
 }
 
 /* battleStackGetSlot: reads slot of the current level. */
 int x3_battleStackGetSlot(struct SaveStack *stack, int cellInLevel) {
-    int *slotCell = &stack->cells[stack->count * SAVE_STACK_LEVEL_CELLS + cellInLevel];
-    return *slotCell;
+    return stack->levels[stack->count].slots[cellInLevel];
 }
 
 extern BattleUnit *x3_gBattleUnitTable[];
@@ -472,7 +467,7 @@ static s32 gBattleCounter;
 BattleUnit *x3_gBoostCells[4];
 int x3_padMode;
 short x3_padData;
-u64 x3_gCaptionEntry[2];
+const char *x3_gCaptionEntry;
 
 /* .data: the virtual pad conversion table (16 entries; the first 14 buttons). */
 unsigned short x3_padConvTbl[16] = {0x1000, 0x4000, 0x8000, 0x2000, 0x0010, 0x0040, 0x0080, 0x0020,

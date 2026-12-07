@@ -251,7 +251,7 @@ void x3_boardShift(s16 direction) {
 
 /* .data: the spare board pointer (the start of the fixed work area), the cell kind table and the text prefixes and
    suffixes of the rank and board texts. */
-BoardImage *x3_gSpareBoard = (BoardImage *)MINIGAME_WORK_AREA->spareBoard;
+BoardImage *x3_gSpareBoard = &MINIGAME_WORK_AREA->spareBoard.board;
 
 CellKindEntry x3_gBoardCellKindTable[25] = {{-1, 0, 0, 0, 0, {0, 0, 0}, 0, {0, 0, 0}, 0, {0, 0, 0}},
                                          {1, 0, 1, 1, 255, {0, 0, 0}, 255, {0, 0, 0}, 255, {0, 0, 0}},

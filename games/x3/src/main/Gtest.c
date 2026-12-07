@@ -9,40 +9,91 @@
 #include "main/assert_fail.h"
 #include "main/undulate.h"
 
-typedef signed char s8;
+#include "main/xgl_cd.h"
+#include "main/xgl_render.h"
+#include "main/xeno_actor_motion.h"
+#include "x3_memory.h"
+
+#include <stdint.h>
+#include <string.h>
+#include "main/filter.h"
 
 typedef int s32;
 
-s32 x3_XenoActorRequestLocalBlend();
-s32 x3_XenoActorSetMode();
+/* File names of one test actor: pxy, txy, xhr and xap. An entry equal to gtestEmptyName skips that file. */
+typedef struct GtestPaths {
+    const char *pxy;
+    const char *txy;
+    const char *xhr;
+    const char *xap;
+} GtestPaths;
 
-/* The actor record gtestActorPairSetMode reads: the primary actor handle at +0x50, the secondary one at +0x54. */
-typedef struct ActorPairRecord {
-    unsigned char unmodeled_00[0x50];
-    s32 primary;   /* +0x50 */
-    s32 secondary; /* +0x54 */
-} ActorPairRecord;
+/* The scene record of the main actor (Amuro or Gundam): the destination, the pad-driven angles and the studio
+ * camera values. The collision object of the probe follows the transform, as the probe of the original read it. */
+typedef struct GtestTransform {
+    XenoActor *actor;        /* the test actor, then its four child actors */
+    XenoActor *children[4];
+    s32 mode;
+    Vector4 destination;
+    Vector4 rotation;        /* radians, w = 1 */
+    DoublewordVector4 scale; /* y is the target heading */
+    Vector4 vector50;        /* the step of the move */
+    Vector4 vector60;
+    float scalar70;
+    Vector4 vector80; /* the camera offset */
+    Vector4 vector90; /* the camera angles: x yaw, y pitch */
+    float scalarB0;
+    float scalarB4;
+    s32 tail; /* the motion state: 0 and 1 move, 2 attack */
+    MapCollisionObject collision;
+} GtestTransform;
 
-/* Enables the primary actor's channel and sets both actors of the pair to one mode; returns the secondary actor's
- * XenoActorSetMode result, or 0 without one. kept: defined here, it is nothrow for its callers (gtestZakuStep's
- * annulled branch needs that). */
-s32 x3_gtestActorPairSetMode(ActorPairRecord *actorPair, s32 actorMode) {
-    s32 secondary;
+/* The record of one Zaku: the position, the heading and its target, the velocity, the actor with its child and the
+ * state of its random walk. */
+typedef struct GtestActorRecord {
+    AlignedVector4 position; /* +0x00 */
+    Vector4 rotation;        /* +0x10: y is the heading */
+    Vector4 vectorA;         /* +0x20: y is the target heading */
+    Vector4 vectorB;         /* +0x30: x, y and z are the velocity */
+    Vector4 vector40;
+    XenoActor *actor;       /* the primary actor */
+    XenoActor *children[1]; /* the secondary actor */
+    s32 mode;               /* 0 stands, 1 walks, 2 stands without the ground height */
+    MapCollisionObject collision;
+} GtestActorRecord;
 
-    x3_XenoActorRequestLocalBlend(actorPair->primary);
-    x3_XenoActorSetMode(actorPair->primary, actorMode);
-    secondary = actorPair->secondary;
-    if (secondary != 0) {
-        secondary = x3_XenoActorSetMode(secondary, actorMode);
+/* Enables the primary actor's channel and sets both actors of the pair to one mode. */
+void x3_gtestActorPairSetMode(GtestActorRecord *actorPair, s32 actorMode) {
+    x3_XenoActorRequestLocalBlend(actorPair->actor);
+    x3_XenoActorSetMode(actorPair->actor, actorMode);
+    if (actorPair->children[0] != 0) {
+        x3_XenoActorSetMode(actorPair->children[0], actorMode);
     }
-    return secondary;
+}
+
+/* Gives the record the state of its start: the five vectors and a walking mode. */
+static void x3_gtestActorRecordReset(GtestActorRecord *rec) {
+    Vector4 *vectors[5] = {&rec->position, &rec->rotation, &rec->vectorA, &rec->vectorB, &rec->vector40};
+    s32 i;
+
+    for (i = 0; i < 5; i++) {
+        vectors[i]->x = 0.0f;
+        vectors[i]->y = 0.0f;
+        vectors[i]->z = 0.0f;
+        vectors[i]->w = 1.0f;
+    }
+    rec->vectorB.x = 1.0f;
+    rec->actor = 0;
+    rec->mode = 1;
 }
 
 float x3_tiWaterVectorAngle(float x, float z);
 
-/* Turns the Zaku record toward aimTarget (the Gundam transform) when the target is within 15 units on both axes.
- * Reads the heading word 5 and writes the aim angle to word 9; words 12, 13, 14 and 22 are cleared to zero. */
-void x3_gtestZakuAimAtGundam(float *actorRecord, float *aimTarget) {
+float x3_tiWaterVectorAngle(float x, float z);
+
+/* Turns the Zaku toward the Gundam when the Gundam is within 15 units on both axes: the target heading is written to
+ * vectorA.y and the velocity and the mode are cleared. */
+void x3_gtestZakuAimAtGundam(GtestActorRecord *zaku, GtestTransform *gundam) {
     float deltaX;
     float deltaZ;
     float distance;
@@ -50,8 +101,8 @@ void x3_gtestZakuAimAtGundam(float *actorRecord, float *aimTarget) {
     float aim;
     double angularGap;
 
-    deltaX = aimTarget[8] - actorRecord[0];
-    deltaZ = aimTarget[10] - actorRecord[2];
+    deltaX = gundam->destination.x - zaku->position.x;
+    deltaZ = gundam->destination.z - zaku->position.z;
 
     angularGap = deltaX;
     if (angularGap < 0.0) {
@@ -74,7 +125,7 @@ void x3_gtestZakuAimAtGundam(float *actorRecord, float *aimTarget) {
         return;
     }
 
-    heading = actorRecord[5];
+    heading = zaku->rotation.y;
     aim = 1.5707964f - x3_tiWaterVectorAngle(deltaX, deltaZ);
 
     while (heading < 0.0f) {
@@ -100,34 +151,15 @@ void x3_gtestZakuAimAtGundam(float *actorRecord, float *aimTarget) {
     if (angularGap < 0.0) {
         angularGap = -angularGap;
     }
-    /* kept: the empty compare decides the schedule of the angularGap computation (removing it is NOTSTRICT). */
-    if (angularGap > 3.1415927410125732) {
-    }
-    actorRecord[9] = aim;
-    ((union {
-        s32 i;
-        float f;
-    } *)actorRecord)[22]
-        .i = 0;
-    ((union {
-        s32 i;
-        float f;
-    } *)actorRecord)[12]
-        .i = 0;
-    ((union {
-        s32 i;
-        float f;
-    } *)actorRecord)[13]
-        .i = 0;
-    ((union {
-        s32 i;
-        float f;
-    } *)actorRecord)[14]
-        .i = 0;
+    zaku->vectorA.y = aim;
+    zaku->mode = 0;
+    zaku->vectorB.x = 0.0f;
+    zaku->vectorB.y = 0.0f;
+    zaku->vectorB.z = 0.0f;
 }
 
-/* Same as gtestZakuAimAtGundam for the actor whose heading is word 13: the aim angle is written to word 17. */
-void x3_gtestGundamAimAtZaku(float *actorRecord, float *aimTarget) {
+/* The same for the Gundam toward the Zaku: the target heading is written to scale.y. */
+void x3_gtestGundamAimAtZaku(GtestTransform *gundam, GtestActorRecord *zaku) {
     float deltaX;
     float deltaZ;
     float distance;
@@ -135,8 +167,8 @@ void x3_gtestGundamAimAtZaku(float *actorRecord, float *aimTarget) {
     float aim;
     double angularGap;
 
-    deltaX = aimTarget[0] - actorRecord[8];
-    deltaZ = aimTarget[2] - actorRecord[10];
+    deltaX = zaku->position.x - gundam->destination.x;
+    deltaZ = zaku->position.z - gundam->destination.z;
 
     angularGap = deltaX;
     if (angularGap < 0.0) {
@@ -159,7 +191,7 @@ void x3_gtestGundamAimAtZaku(float *actorRecord, float *aimTarget) {
         return;
     }
 
-    heading = actorRecord[13];
+    heading = gundam->rotation.y;
     aim = 1.5707964f - x3_tiWaterVectorAngle(deltaX, deltaZ);
     while (heading < 0.0f) {
         heading += 6.2831855f;
@@ -184,111 +216,100 @@ void x3_gtestGundamAimAtZaku(float *actorRecord, float *aimTarget) {
     if (angularGap < 0.0) {
         angularGap = -angularGap;
     }
-    /* kept: the empty compare decides the schedule of the angularGap computation (removing it is NOTSTRICT). */
-    if (angularGap > 3.1415927410125732) {
-    }
-    actorRecord[17] = aim;
+    gundam->scale.vector.y = aim;
 }
 
 unsigned short x3_xglSRand(void);
 void x3_xglRenderClearDepth(void);
-void x3_gifFadeFrameCallback(void *packet);
 void x3_GtestRandomYawVector(Vector4 *offsetVector, Vector4 *randomRotation, float distance);
-struct AngleState;
-void x3_AngleStateBlendShortestWay(struct AngleState *angleState, const struct AngleState *targetAngle, float fraction);
-float x3_UnduCheck(Vector4 *destination, Vector4 *stick, Vector4 *limit);
+void x3_AngleStateBlendShortestWay(Vector4 *angleState, const Vector4 *targetAngle, float fraction);
 extern int x3_gGtestEffectFrames;
-extern unsigned char gStateFrameCallbacks[];
-struct GtestActorRecord;
-struct GtestTransform;
+/* The state frame callback is slot 17 of the final packet callbacks of the render state block (the original named it
+ * gStateFrameCallbacks, 0x004C83F0). */
+#define STATE_FRAME_HOOK_SLOT 17
+#define gStateFrameCallback (x3_gRenderStateBlock.finalPacketCallbacks[STATE_FRAME_HOOK_SLOT])
 
 /*
- * Per-frame update of one Zaku record: samples the ground height under it (word 1), runs its random walk state
+ * Per-frame update of one Zaku record: samples the ground height under it (position.y), runs its random walk state
  * machine (mode 0 stands and has 1 chance in 160 per frame to start walking in a random direction; mode 1 walks, and
  * when blocked either turns or stops, otherwise stops with 1 chance in 120; mode 2 stands like mode 0 without the
  * ground height) and blends its heading toward the aim angle. Returns 1 when the scene must restart (the Gundam
  * is in its CIRCLE action at frame 25..30 and the Zaku is closer than 15 units).
  */
-int x3_gtestZakuStep(struct GtestActorRecord *rec, struct GtestTransform *info) {
+int x3_gtestZakuStep(GtestActorRecord *rec, GtestTransform *info) {
     DoublewordVector4 offsetPoint;
     float sample;
     float distSquared;
-    float *sceneActorFloats;
     u32 mode;
-    float *recFloats = (float *)rec;
-    s32 *recWords = (s32 *)rec;
-    float *transformFloats = (float *)info;
-    s32 *transformWords = (s32 *)info;
 
-    offsetPoint = (DoublewordVector4){{recFloats[12], recFloats[13], recFloats[14], 1.0f}};
-    sample = x3_UnduCheck((Vector4 *)rec, &offsetPoint.vector, (Vector4 *)(recFloats + 23));
+    offsetPoint = (DoublewordVector4){{rec->vectorB.x, rec->vectorB.y, rec->vectorB.z, 1.0f}};
+    sample = x3_UnduCheck(&rec->position, &offsetPoint.vector, &rec->collision);
     if (sample <= -1000.0f) {
         sample = 0.0f;
     }
 
-    mode = recWords[22];
+    mode = rec->mode;
     switch (mode) {
     case 0:
         if (x3_xglSRand() % 160 == 0) {
-            recWords[22] = 1;
-            x3_gtestActorPairSetMode((ActorPairRecord *)rec, 1);
-            x3_GtestRandomYawVector((Vector4 *)(recFloats + 12), (Vector4 *)(recFloats + 8), 0.2f);
+            rec->mode = 1;
+            x3_gtestActorPairSetMode(rec, 1);
+            x3_GtestRandomYawVector(&rec->vectorB, &rec->vectorA, 0.2f);
         }
-        recFloats[1] = sample;
+        rec->position.y = sample;
         break;
     case 1:
-        /* word 26 bits 0x3: the collision blocked the actor, so a coin toss picks a new direction or stops it; when
-         * clear, it stops with 1 chance in 120. */
-        if ((recWords[26] & 3) != 0) {
+        /* The collision hit edge, bits 0x3: the collision blocked the actor, so a coin toss picks a new direction
+         * or stops it. When clear, it stops with 1 chance in 120. */
+        if ((rec->collision.hitEdge & 3) != 0) {
             if ((unsigned short)(x3_xglSRand() & 1) != 0) {
-                x3_GtestRandomYawVector((Vector4 *)(recFloats + 12), (Vector4 *)(recFloats + 8), 0.2f);
+                x3_GtestRandomYawVector(&rec->vectorB, &rec->vectorA, 0.2f);
             } else {
-                recWords[22] = 0;
-                recWords[12] = 0;
-                recWords[13] = 0;
-                recWords[14] = 0;
-                x3_gtestActorPairSetMode((ActorPairRecord *)rec, 0);
+                rec->mode = 0;
+                rec->vectorB.x = 0.0f;
+                rec->vectorB.y = 0.0f;
+                rec->vectorB.z = 0.0f;
+                x3_gtestActorPairSetMode(rec, 0);
             }
         } else if (x3_xglSRand() % 120 == 0) {
-            recWords[22] = 0;
-            recWords[12] = 0;
-            recWords[13] = 0;
-            recWords[14] = 0;
-            x3_gtestActorPairSetMode((ActorPairRecord *)rec, 0);
+            rec->mode = 0;
+            rec->vectorB.x = 0.0f;
+            rec->vectorB.y = 0.0f;
+            rec->vectorB.z = 0.0f;
+            x3_gtestActorPairSetMode(rec, 0);
         }
-        recFloats[1] = sample;
+        rec->position.y = sample;
         break;
     case 2:
         if (x3_xglSRand() % 160 == 0) {
-            recWords[22] = 1;
-            x3_gtestActorPairSetMode((ActorPairRecord *)rec, 1);
-            x3_GtestRandomYawVector((Vector4 *)(recFloats + 12), (Vector4 *)(recFloats + 8), 0.2f);
+            rec->mode = 1;
+            x3_gtestActorPairSetMode(rec, 1);
+            x3_GtestRandomYawVector(&rec->vectorB, &rec->vectorA, 0.2f);
         }
         break;
     default: break;
     }
 
-    x3_AngleStateBlendShortestWay((struct AngleState *)(recFloats + 4), (struct AngleState *)(recFloats + 8), 0.2f);
-    QuadwordCopy(((char *)recWords[20]) + 32, rec);
-    QuadwordCopy(((char *)recWords[20]) + 80, recFloats + 4);
+    x3_AngleStateBlendShortestWay(&rec->rotation, &rec->vectorA, 0.2f);
+    QuadwordCopy(&rec->actor->position, &rec->position);
+    QuadwordCopy(&rec->actor->rotation, &rec->rotation);
 
     if (info == 0) {
         return 0;
     }
-    if (transformWords[46] == 2) {
-        x3_gtestZakuAimAtGundam((float *)rec, (float *)info);
-        x3_gtestGundamAimAtZaku((float *)info, (float *)rec);
+    if (info->tail == 2) {
+        x3_gtestZakuAimAtGundam(rec, info);
+        x3_gtestGundamAimAtZaku(info, rec);
 
-        sceneActorFloats = *(float **)info;
-        if (25.0f <= sceneActorFloats[316] && sceneActorFloats[316] <= 30.0f) {
+        if (25.0f <= info->actor->frame && info->actor->frame <= 30.0f) {
             DoublewordVector4 targetOffset =
-                (DoublewordVector4){{recFloats[0] - transformFloats[8], recFloats[1] - transformFloats[9],
-                                     recFloats[2] - transformFloats[10], 1.0f}};
+                (DoublewordVector4){{rec->position.x - info->destination.x, rec->position.y - info->destination.y,
+                                     rec->position.z - info->destination.z, 1.0f}};
             distSquared = targetOffset.vector.x * targetOffset.vector.x +
                           targetOffset.vector.y * targetOffset.vector.y + targetOffset.vector.z * targetOffset.vector.z;
             if (distSquared < 225.0f) {
                 x3_xglRenderClearDepth();
-                *(s32 *)gStateFrameCallbacks = (s32)x3_gifFadeFrameCallback;
+                gStateFrameCallback = x3_gifFadeFrameCallback;
                 x3_gGtestEffectFrames = 150;
                 return 1;
             }
@@ -301,11 +322,11 @@ s32 x3_xglCdServiceIfPending(void);
 
 /* Reads the file NAME into the buffer at *bufferCursor, waits until the CD service is idle, advances the cursor by
  * the bytes read and returns the address the file was read to (0 when the read failed). */
-s32 x3_xglCdReadFileAtCursor(s32 *bufferCursor, const char *name) {
+void *x3_xglCdReadFileAtCursor(unsigned char **bufferCursor, const char *name) {
     s32 loadedBytes;
-    s32 loadedTo;
+    unsigned char *loadedTo;
 
-    loadedBytes = x3_xglCdReadFile(name, (void *)*bufferCursor, 0, 0);
+    loadedBytes = x3_xglCdReadFile(name, *bufferCursor, 0, 0);
     if (loadedBytes <= 0) {
         return 0;
     }
@@ -432,43 +453,17 @@ void x3_gtestLightSetGrey(void) {
 
 /* Enables the channel of the group's first actor and sets it to actorMode, then sets the same mode on each of the four
  * entries after it that is not zero. */
-void x3_gtestActorGroupSetMode(s32 *actorGroup, s32 actorMode) {
-    s32 *pSecondaryEntry;
-    s32 secondaryActor;
+void x3_gtestActorGroupSetMode(GtestTransform *actorGroup, s32 actorMode) {
     s32 i;
 
-    pSecondaryEntry = actorGroup + 1;
-    x3_XenoActorRequestLocalBlend(actorGroup[0]);
-    x3_XenoActorSetMode(actorGroup[0], actorMode);
+    x3_XenoActorRequestLocalBlend(actorGroup->actor);
+    x3_XenoActorSetMode(actorGroup->actor, actorMode);
     for (i = 0; i < 4; i++) {
-        secondaryActor = *pSecondaryEntry;
-        pSecondaryEntry += 1;
-        if (secondaryActor != 0) {
-            x3_XenoActorSetMode(secondaryActor, actorMode);
+        if (actorGroup->children[i] != 0) {
+            x3_XenoActorSetMode(actorGroup->children[i], actorMode);
         }
     }
 }
-
-typedef struct GtestTransform {
-    XenoActor *actor; /* +0x00: the test actor (the kind word of the record) */
-    s32 cleared[4];   /* +0x04: cleared by a loop */
-    s32 mode;         /* +0x14 */
-    unsigned char unmodeled_18[8];
-    Vector4 destination;     /* +0x20 */
-    Vector4 rotation;        /* +0x30: radians, w = 1 */
-    DoublewordVector4 scale; /* +0x40 */
-    Vector4 vector50;        /* +0x50 */
-    Vector4 vector60;        /* +0x60 */
-    float scalar70;          /* +0x70 */
-    unsigned char unmodeled_74[0xC];
-    Vector4 vector80; /* +0x80 */
-    Vector4 vector90; /* +0x90 */
-    unsigned char unmodeled_A0[0x10];
-    float scalarB0; /* +0xB0 */
-    float scalarB4; /* +0xB4 */
-    s32 tail;       /* +0xB8 */
-    unsigned char unmodeled_BC[4];
-} GtestTransform;
 
 /* Clears the record for the first test actor: zero vectors, w = 1, scalars 6.0, 1.7 and 0.0015, words cleared. */
 void x3_GtestActorBlockInitFirst(GtestTransform *actorBlock) {
@@ -477,7 +472,6 @@ void x3_GtestActorBlockInitFirst(GtestTransform *actorBlock) {
     f32 initScalarFirst = 6.0f;
     f32 initScalarSecond = 1.7f;
     f32 initScalarThird = 0.0015f;
-    s32 *wordCursor = &actorBlock->cleared[3];
     s32 i = 3;
 
     actorBlock->mode = 0;
@@ -515,8 +509,7 @@ void x3_GtestActorBlockInitFirst(GtestTransform *actorBlock) {
     actorBlock->tail = 0;
     actorBlock->actor = 0;
     for (; i >= 0; i--) {
-        *wordCursor = 0;
-        wordCursor -= 1;
+        actorBlock->children[i] = 0;
     }
 }
 
@@ -527,7 +520,6 @@ void x3_GtestActorBlockInitSecond(GtestTransform *actorBlock) {
     f32 initScalarFirst = 4.0f;
     f32 initScalarSecond = 2.0f;
     f32 initScalarThird = 0.0015f;
-    s32 *wordCursor = &actorBlock->cleared[3];
     s32 i = 3;
 
     actorBlock->mode = 0;
@@ -565,8 +557,7 @@ void x3_GtestActorBlockInitSecond(GtestTransform *actorBlock) {
     actorBlock->tail = 0;
     actorBlock->actor = 0;
     for (; i >= 0; i--) {
-        *wordCursor = 0;
-        wordCursor -= 1;
+        actorBlock->children[i] = 0;
     }
 }
 
@@ -584,10 +575,8 @@ void x3_GtestTransformInit(GtestTransform *transform) {
     float defaultScalarSecond;
     float defaultScalarThird;
     s32 i;
-    s32 *clearCursor;
 
     transformMode = 1;
-    clearCursor = &transform->cleared[3];
     i = 3;
     zeroComponent = 0.0f;
     oneComponent = 1.0f;
@@ -662,19 +651,13 @@ void x3_GtestTransformInit(GtestTransform *transform) {
     do {
     } while (0);
     for (; i >= 0; i--) {
-        *clearCursor = 0;
-        clearCursor--;
+        transform->children[i] = 0;
     }
 }
 
-typedef struct AngleState {
-    unsigned char unmodeled_00[4];
-    float angle; /* +0x04 */
-} AngleState;
-
-/* Blends angleState->angle toward targetAngle by fraction along the shorter way (angles in radians, wrapped at 2 pi).
- */
-void x3_AngleStateBlendShortestWay(AngleState *angleState, const AngleState *targetAngle, float fraction) {
+/* Blends the angle (the y of angleState) toward the angle of targetAngle by fraction along the shorter way (angles in
+ * radians, wrapped at 2 pi). */
+void x3_AngleStateBlendShortestWay(Vector4 *angleState, const Vector4 *targetAngle, float fraction) {
     float fromAngle;
     float toAngle;
     float oneMinusFraction;
@@ -682,23 +665,23 @@ void x3_AngleStateBlendShortestWay(AngleState *angleState, const AngleState *tar
     float nextAngle;
 
     oneMinusFraction = 1.0f - fraction;
-    fromAngle = angleState->angle;
+    fromAngle = angleState->y;
     wrappedAngle = fromAngle;
     if (6.2831855f < fromAngle) {
         do {
             nextAngle = wrappedAngle - 6.2831855f;
             wrappedAngle = nextAngle;
         } while (6.2831855f < nextAngle);
-        angleState->angle = nextAngle;
+        angleState->y = nextAngle;
         fromAngle = nextAngle;
     }
-    toAngle = targetAngle->angle;
+    toAngle = targetAngle->y;
     if (__builtin_fabsf(fromAngle - toAngle) < 3.1415927f) {
-        angleState->angle = fromAngle * oneMinusFraction + toAngle * fraction;
+        angleState->y = fromAngle * oneMinusFraction + toAngle * fraction;
     } else if (toAngle < fromAngle) {
-        angleState->angle = fromAngle * oneMinusFraction + (toAngle + 6.2831855f) * fraction;
+        angleState->y = fromAngle * oneMinusFraction + (toAngle + 6.2831855f) * fraction;
     } else {
-        angleState->angle = (fromAngle + 6.2831855f) * oneMinusFraction + toAngle * fraction;
+        angleState->y = (fromAngle + 6.2831855f) * oneMinusFraction + toAngle * fraction;
     }
 }
 
@@ -736,7 +719,7 @@ void x3_GtestTransformUpdateFromPad(GtestTransform *transform) {
         transform->destination.y = transform->destination.y + stick.vector.y;
         transform->destination.z = transform->destination.z + stick.vector.z;
     } else {
-        length = x3_UnduCheck(&transform->destination, &stick.vector, (Vector4 *)(transform + 1));
+        length = x3_UnduCheck(&transform->destination, &stick.vector, &transform->collision);
         if (-1000.0f >= length) {
             length = zeroLength;
         }
@@ -753,12 +736,12 @@ void x3_GtestTransformUpdateFromPad(GtestTransform *transform) {
             transform->scale.vector.y = x3_tiWaterVectorAngle(dirX, dirY);
             actor = transform->actor;
             if (actor->currentMotionSlot != 1) {
-                x3_gtestActorGroupSetMode((s32 *)transform, 1);
+                x3_gtestActorGroupSetMode(transform, 1);
                 (transform->actor)->resetFlags &= ~2;
             }
         } else {
             if ((transform->actor)->currentMotionSlot != 0) {
-                x3_gtestActorGroupSetMode((s32 *)transform, 0);
+                x3_gtestActorGroupSetMode(transform, 0);
                 (transform->actor)->resetFlags &= ~2;
             }
         }
@@ -767,7 +750,7 @@ void x3_GtestTransformUpdateFromPad(GtestTransform *transform) {
             transform->vector50.y = 0.0f;
             transform->vector50.z = 0.0f;
             transform->tail = 2;
-            x3_gtestActorGroupSetMode((s32 *)transform, 2);
+            x3_gtestActorGroupSetMode(transform, 2);
         }
         break;
     case 2:
@@ -783,7 +766,7 @@ void x3_GtestTransformUpdateFromPad(GtestTransform *transform) {
         break;
     default: break;
     }
-    x3_AngleStateBlendShortestWay((AngleState *)&transform->rotation, (AngleState *)&transform->scale, 0.2f);
+    x3_AngleStateBlendShortestWay(&transform->rotation, &transform->scale.vector, 0.2f);
     QuadwordCopy(&(transform->actor)->position, &transform->destination);
     QuadwordCopy(&(transform->actor)->rotation, &transform->rotation);
 }
@@ -801,30 +784,16 @@ void x3_GtestRandomYawVector(Vector4 *offsetVector, Vector4 *randomRotation, flo
     x3_xglCurApplyVector(offsetVector, offsetVector);
 }
 
-typedef struct GtestStudioRecord {
-    unsigned char unmodeled_00[0x94];
-    float field94; /* +0x94 */
-    unsigned char unmodeled_98[8];
-    float fieldA0; /* +0xA0 */
-    float fieldA4; /* +0xA4 */
-    unsigned char unmodeled_A8[0x28];
-    float fieldD0; /* +0xD0 */
-    float fieldD4; /* +0xD4 */
-    float fieldD8; /* +0xD8 */
-} GtestStudioRecord;
+void x3_xglStudioMove(void);
 
-void x3_xglStudioMove();
-
-/* Updates the studio record from the transform: clamps the pitch in vector90.y to [-0.26, 1.22], computes the offset in
- * vector80 from scalarB0 and scalarB4, writes the position to fieldD0-fieldD8 and the angles to fieldA0/fieldA4, then
- * calls xglStudioMove. */
+/* Updates the studio camera from the transform: clamps the pitch in vector90.y to [-0.26, 1.22], computes the offset in
+ * vector80 from scalarB0 and scalarB4, writes the position and the angles of the camera and calls xglStudioMove. */
 void x3_GtestStudioUpdate(GtestTransform *transform, XglCamera *camera) {
     float sinX;
     float cosY;
     float sinY;
     float cosX;
     float pitch;
-    GtestStudioRecord *studioOut;
     float pitchMin;
 
     pitch = transform->vector90.y;
@@ -836,9 +805,6 @@ void x3_GtestStudioUpdate(GtestTransform *transform, XglCamera *camera) {
     if (1.2217306f < pitch) {
         transform->vector90.y = 1.2217306f;
     }
-    /* kept: the studio writes its fields (0x94-0xD8) into the camera object; XglCamera does not name them, so this one
-     * view cast stays (a GtestStudioRecord camera local needs about six casts at the xgl calls) */
-    studioOut = (GtestStudioRecord *)camera;
     sinX = x3_xglSin(transform->vector90.x);
     cosY = x3_xglCos(transform->vector90.y);
     transform->vector80.x = sinX * transform->scalarB0 * cosY;
@@ -846,22 +812,16 @@ void x3_GtestStudioUpdate(GtestTransform *transform, XglCamera *camera) {
     transform->vector80.y = sinY * transform->scalarB0 + transform->scalarB4;
     cosX = x3_xglCos(transform->vector90.x);
     transform->vector80.z = cosX * transform->scalarB0 * x3_xglCos(transform->vector90.y);
-    studioOut->fieldD0 = transform->destination.x + transform->vector80.x;
-    studioOut->fieldD4 = transform->destination.y + transform->vector80.y;
-    studioOut->fieldD8 = transform->destination.z + transform->vector80.z;
-    studioOut->fieldA0 = -transform->vector90.y;
-    studioOut->fieldA4 = transform->vector90.x;
-    studioOut->field94 = 1.0471976f;
+    camera->travel.position.x = transform->destination.x + transform->vector80.x;
+    camera->travel.position.y = transform->destination.y + transform->vector80.y;
+    camera->travel.position.z = transform->destination.z + transform->vector80.z;
+    camera->travel.rotation.x = -transform->vector90.y;
+    camera->travel.rotation.y = transform->vector90.x;
+    camera->travel.fov = 1.0471976f;
     x3_xglStudioMove();
 }
 
-extern unsigned char x3_gtestEmptyName[];
-void x3_XenoActorRebuildBuffers(XenoActor *actor);
-void x3_XenoActorSetBlendFrames(XenoActor *actor, float channelValue);
-
-typedef struct GtestNameTable {
-    s8 *name[4];
-} GtestNameTable;
+extern const char x3_gtestEmptyName[];
 
 const char x3_gXenoActorMdlAssertText[40] = "pAct->rsrc[XAct_Rsrc_MDL] != NULL";
 
@@ -881,8 +841,7 @@ const char x3_gtestAmuroXhrPath[24] = "_prog\\zaku\\cf\\amuro.xhr";
 
 const char x3_gtestAmuroXapPath[32] = "_prog\\zaku\\cf\\wataru.xap";
 
-const GtestNameTable x3_gtestAmuroNameTable = {
-    {(s8 *)x3_gtestAmuroPxyPath, (s8 *)x3_gtestAmuroTxyPath, (s8 *)x3_gtestAmuroXhrPath, (s8 *)x3_gtestAmuroXapPath}};
+const GtestPaths x3_gtestAmuroNameTable = {x3_gtestAmuroPxyPath, x3_gtestAmuroTxyPath, x3_gtestAmuroXhrPath, x3_gtestAmuroXapPath};
 
 const char x3_gtestMapAssertText[8] = "pMap";
 
@@ -938,7 +897,8 @@ const char x3_gtestGundamXhrPath[32] = "_prog\\zaku\\cf\\rx78\\rx78.xhr";
 
 const char x3_gtestGundamXapPath[32] = "_prog\\zaku\\cf\\rx78\\rx78.xap";
 
-const char *x3_gtestAmuroPaths[4] = {x3_gtestGundamPxyPath, x3_gtestGundamTxyPath, x3_gtestGundamXhrPath, x3_gtestGundamXapPath};
+const GtestPaths x3_gtestAmuroPaths = {x3_gtestGundamPxyPath, x3_gtestGundamTxyPath, x3_gtestGundamXhrPath,
+                                       x3_gtestGundamXapPath};
 
 const char x3_gtestGundamRiflePxyPath[40] = "_prog\\zaku\\cf\\rx78\\rx78_rifle.pxy";
 
@@ -960,18 +920,21 @@ const char x3_gtestGundamShieldTxyPath[40] = "_prog\\zaku\\cf\\rx78\\rx78_shield
 
 const char x3_gtestGundamShieldXhrPath[40] = "_prog\\zaku\\cf\\rx78\\rx78_shield.xhr";
 
-const char *x3_gtestChildPaths[16] = {
-    x3_gtestGundamRiflePxyPath,  x3_gtestGundamRifleTxyPath,  x3_gtestGundamRifleXhrPath,  x3_gtestEmptyName,
-    x3_gtestGundamSerbelPxyPath, x3_gtestGundamSerbelTxyPath, x3_gtestGundamSerbelXhrPath, x3_gtestGundamSerbelLXapPath,
-    x3_gtestGundamSerbelPxyPath, x3_gtestGundamSerbelTxyPath, x3_gtestGundamSerbelXhrPath, x3_gtestGundamSerbelLXapPath,
-    x3_gtestGundamShieldPxyPath, x3_gtestGundamShieldTxyPath, x3_gtestGundamShieldXhrPath, x3_gtestEmptyName};
+const GtestPaths x3_gtestChildPaths[4] = {
+    {x3_gtestGundamRiflePxyPath, x3_gtestGundamRifleTxyPath, x3_gtestGundamRifleXhrPath, x3_gtestEmptyName},
+    {x3_gtestGundamSerbelPxyPath, x3_gtestGundamSerbelTxyPath, x3_gtestGundamSerbelXhrPath, x3_gtestGundamSerbelLXapPath},
+    {x3_gtestGundamSerbelPxyPath, x3_gtestGundamSerbelTxyPath, x3_gtestGundamSerbelXhrPath, x3_gtestGundamSerbelLXapPath},
+    {x3_gtestGundamShieldPxyPath, x3_gtestGundamShieldTxyPath, x3_gtestGundamShieldXhrPath, x3_gtestEmptyName}};
 
-const char *x3_gtestZakuPathPairs[8] = {x3_gtestZakuAPxyPath, x3_gtestZakuATxyPath, x3_gtestZakuAXhrPath, x3_gtestZakuAXapPath,
-                                     x3_gtestZakuBPxyPath, x3_gtestZakuBTxyPath, x3_gtestZakuBXhrPath, x3_gtestZakuBXapPath};
+const GtestPaths x3_gtestZakuPathPairs[2] = {
+    {x3_gtestZakuAPxyPath, x3_gtestZakuATxyPath, x3_gtestZakuAXhrPath, x3_gtestZakuAXapPath},
+    {x3_gtestZakuBPxyPath, x3_gtestZakuBTxyPath, x3_gtestZakuBXhrPath, x3_gtestZakuBXapPath}};
 
-const char *x3_gtestZakuMgPaths[4] = {x3_gtestZakuMgPxyPath, x3_gtestZakuMgTxyPath, x3_gtestZakuMgXhrPath, x3_gtestZakuMgXapPath};
+const GtestPaths x3_gtestZakuMgPaths = {x3_gtestZakuMgPxyPath, x3_gtestZakuMgTxyPath, x3_gtestZakuMgXhrPath,
+                                        x3_gtestZakuMgXapPath};
 
-const float x3_gtestStartPositions[8] = {5.36999989f, 26.0f, -84.0f, 1.0f, 82.0f, 23.0f, -114.0f, 1.0f};
+const DoublewordAlignedVector4 x3_gtestStartPositions[2] = {{5.36999989f, 26.0f, -84.0f, 1.0f},
+                                                            {82.0f, 23.0f, -114.0f, 1.0f}};
 
 const char x3_gtestSuiMapPxyPath[32] = "_prog\\zaku\\cf\\E2_SUI02.pxy";
 
@@ -979,7 +942,7 @@ const char x3_gtestSuiMapTxyPath[32] = "_prog\\zaku\\cf\\E2_SUI02.txy";
 
 const char x3_gtestSuiMapUnduPath[32] = "_prog\\zaku\\cf\\E2_SUI02.id";
 
-const float x3_gtestFogColorDefault[4] = {186.149994f, 100.521004f, 100.521004f, 1.0f};
+const DoublewordAlignedVector4 x3_gtestFogColorDefault = {186.149994f, 100.521004f, 100.521004f, 1.0f};
 
 /* JP: ブレンド開始
  * EN: Blend start */
@@ -998,46 +961,38 @@ const char x3_gtestActorMenuText[16] = "\245\242\245\257\245\277\241\274\000\000
 const char x3_gtestMapMenuHostPathText[32] = "\245\336\245\303\245\327\000\000\150\157\163\164\060\072\057\150\157\155\145"
                                           "\057\170\145\156\157\057\167\157\162\153\057\000\000";
 
-/* File names of one test actor: pxy, txy, xhr and xap. An entry equal to gtestEmptyName skips that file. */
-typedef struct GtestPaths {
-    const char *pxy;
-    const char *txy;
-    const char *xhr;
-    const char *xap;
-} GtestPaths;
-
 /* Loads the files named in paths (pxy, txy, xhr, xap) into the actor's resource slots from the CD buffer at
  * bufferCursor, asserting each load that is not the empty name; rebuilds the buffers, sets the channel value to 5.0 and
  * returns the advanced cursor. */
-s32 x3_GtestLoadActorFiles(XenoActor *actor, const GtestPaths *paths, s32 bufferCursor) {
-    s32 loadedAddress;
+unsigned char *x3_GtestLoadActorFiles(XenoActor *actor, const GtestPaths *paths, unsigned char *bufferCursor) {
+    void *loadedAddress;
 
     if (strcmp(paths->pxy, x3_gtestEmptyName) != 0) {
         loadedAddress = x3_xglCdReadFileAtCursor(&bufferCursor, paths->pxy);
-        actor->rsrc[0] = loadedAddress;
+        actor->rsrc[XAct_Rsrc_MDL] = loadedAddress;
         if (loadedAddress == 0) {
-            x3_assertFailed((s8 *)x3_gXenoActorMdlAssertText, (s8 *)x3_gtestSourceFileName, 890);
+            x3_assertFailed(x3_gXenoActorMdlAssertText, x3_gtestSourceFileName, 890);
         }
     }
     if (strcmp(paths->txy, x3_gtestEmptyName) != 0) {
         loadedAddress = x3_xglCdReadFileAtCursor(&bufferCursor, paths->txy);
-        actor->rsrc[1] = loadedAddress;
+        actor->rsrc[XAct_Rsrc_TEX] = loadedAddress;
         if (loadedAddress == 0) {
-            x3_assertFailed((s8 *)x3_gXenoActorTexAssertText, (s8 *)x3_gtestSourceFileName, 894);
+            x3_assertFailed(x3_gXenoActorTexAssertText, x3_gtestSourceFileName, 894);
         }
     }
     if (strcmp(paths->xhr, x3_gtestEmptyName) != 0) {
         loadedAddress = x3_xglCdReadFileAtCursor(&bufferCursor, paths->xhr);
-        actor->rsrc[2] = loadedAddress;
+        actor->rsrc[XAct_Rsrc_XHR] = loadedAddress;
         if (loadedAddress == 0) {
-            x3_assertFailed((s8 *)x3_gXenoActorXhrAssertText, (s8 *)x3_gtestSourceFileName, 898);
+            x3_assertFailed(x3_gXenoActorXhrAssertText, x3_gtestSourceFileName, 898);
         }
     }
     if (strcmp(paths->xap, x3_gtestEmptyName) != 0) {
         loadedAddress = x3_xglCdReadFileAtCursor(&bufferCursor, paths->xap);
-        actor->rsrc[4] = loadedAddress;
+        actor->rsrc[XAct_Rsrc_XAP] = loadedAddress;
         if (loadedAddress == 0) {
-            x3_assertFailed((s8 *)x3_gXenoActorXapAssertText, (s8 *)x3_gtestSourceFileName, 902);
+            x3_assertFailed(x3_gXenoActorXapAssertText, x3_gtestSourceFileName, 902);
         }
     }
     x3_XenoActorRebuildBuffers(actor);
@@ -1047,14 +1002,13 @@ s32 x3_GtestLoadActorFiles(XenoActor *actor, const GtestPaths *paths, s32 buffer
 
 extern GifStatusBlock x3_gifStatus;
 XenoActor *x3_XenoActorAlloc(void);
-void x3_mapCollisionInit(s32 loaded);
 void x3_XenoActorDoit(void);
 void x3_XenoActorDisp(void);
 void x3_pxyEnableFlag8(void);
 void x3_pxySetFieldMode(int enabled);
 void x3_XenoActorSetHoldFlag(void);
 void x3_XenoActorClearHoldFlag(void);
-void x3_XenoActorPoolInitDefault(void);
+unsigned char *x3_XenoActorPoolInitDefault(void);
 void x3_XenoActorReleaseAll(void);
 void x3_xglStudioReset(void);
 void x3_xglStudioMainCameraInit(void);
@@ -1072,72 +1026,91 @@ void x3_gifStateSetBlur(s32 blur);
 void x3_gifStateSetMode(s32 mode);
 void x3_gifStateSetBlurDirection(Vector4 *color);
 
+void x3_xglCurSetRotateY(float angle);
+void x3_xglCurApplyVector(Vector4 *destination, const Vector4 *vector);
+void x3_xglCdLoadOverlay(int overlay);
+void x3_pxySetShadowUploadFlag(void);
+void x3_nmlModelSetFogFarDist(float nearDist, float farDist, float density, float ratio);
+void x3_nmlModelSetGlobalFogCol(Vector4 *color);
+int x3_XenoActorAttachChildToJoint(XenoActor *parent, XenoActor *child, int joint);
+
+/* Starts the blur effect of the pad button 1 with the direction of a look along the yaw of the main actor. */
+static void x3_gtestBlurEffectStart(const GtestTransform *transform) {
+    DoublewordAlignedVector4 mulColor = x3_gtestMulColorDefault;
+
+    x3_gifStateClearModeHook();
+    x3_xglCurSetRotateY(transform->rotation.y);
+    x3_xglCurApplyVector(&mulColor, &mulColor);
+    x3_gifStateSetBlurDirection(&mulColor);
+    x3_gifStateSetEffectAlpha(0, 64);
+    x3_gifStateSetDecrease(0.05f);
+    x3_gifStateSetDepth(0x00FFFFFF);
+    x3_gifStateSetFbp(0);
+    x3_gifStateSetBlur(15);
+    x3_gifStateSetMode(2);
+}
+
+/* Reads the map of a scene (model, texture and collision file) from the CD at the cursor into a new actor, scales it to
+ * 1.0 and sets up the collision. sourceLine is the first line of the asserts in the original's file. */
+static XenoActor *x3_gtestMapLoad(unsigned char **loadCursor, const char *pxyPath, const char *txyPath,
+                                  const char *unduPath, int sourceLine) {
+    XenoActor *mapActor;
+    void *collisionLoaded;
+
+    mapActor = x3_XenoActorAlloc();
+    if (mapActor == 0) {
+        x3_assertFailed(x3_gtestMapAssertText, x3_gtestSourceFileName, sourceLine);
+    }
+    mapActor->rsrc[XAct_Rsrc_MDL] = x3_xglCdReadFileAtCursor(loadCursor, pxyPath);
+    mapActor->rsrc[XAct_Rsrc_TEX] = x3_xglCdReadFileAtCursor(loadCursor, txyPath);
+    collisionLoaded = x3_xglCdReadFileAtCursor(loadCursor, unduPath);
+    if (mapActor->rsrc[XAct_Rsrc_MDL] == 0) {
+        x3_assertFailed(x3_gtestMapMdlAssertText, x3_gtestSourceFileName, sourceLine + 11);
+    }
+    if (mapActor->rsrc[XAct_Rsrc_TEX] == 0) {
+        x3_assertFailed(x3_gtestMapTexAssertText, x3_gtestSourceFileName, sourceLine + 12);
+    }
+    if (collisionLoaded == 0) {
+        x3_assertFailed(x3_gtestUnduDataAssertText, x3_gtestSourceFileName, sourceLine + 13);
+    }
+    mapActor->scale.x = 1.0f;
+    mapActor->scale.y = 1.0f;
+    mapActor->scale.z = 1.0f;
+    x3_XenoActorRebuildBuffers(mapActor);
+    x3_mapCollisionInit((MapFixupBlock *)collisionLoaded);
+    return mapActor;
+}
+
 /* AMURO scene (debug menu row 11): loads the map and the amuro actor files, then runs the pad loop until the 0x08000100
  * buttons are all held. */
 void x3_gtestAmuroScene(void) {
-    GtestNameTable pathTable = x3_gtestAmuroNameTable;
+    GtestPaths pathTable = x3_gtestAmuroNameTable;
     GtestTransform transformRecord;
-    unsigned char mapSetup[48];
-    DoublewordAlignedVector4 mulColor;
-    s32 fileCursor;
+    unsigned char *fileCursor;
     XglCamera *camera;
     XenoActor *actor;
     s32 holdState;
-    GtestTransform *transformRecordPtr;
-    fileCursor = 0x00E00000;
+
+    fileCursor = x3_memUpperAt(X3_UPPER_POOL);
     x3_XenoActorPoolInitDefault();
     holdState = 0;
     x3_xglStudioReset();
     x3_setCurrentStudio(0);
     x3_xglStudioMainCameraInit();
-    camera = ((XglCamera * (*)(int index)) x3_xglStudioGetCamera2)(0);
+    camera = x3_xglStudioGetCamera2(0);
     camera->cameraState = 1;
     x3_xglCameraSetPadPort(camera, 1);
-    {
-        XenoActor *mapObject;
-        s32 collisionLoaded;
-        mapObject = x3_XenoActorAlloc();
-        if (mapObject == 0) {
-            x3_assertFailed((s8 *)x3_gtestMapAssertText, (s8 *)x3_gtestSourceFileName, 952);
-        }
-        mapObject->rsrc[0] = x3_xglCdReadFileAtCursor(&fileCursor, (s8 *)x3_gtestMapPxyPath);
-        mapObject->rsrc[1] = x3_xglCdReadFileAtCursor(&fileCursor, (s8 *)x3_gtestMapTxyPath);
-        collisionLoaded = x3_xglCdReadFileAtCursor(&fileCursor, (s8 *)x3_gtestMapCollisionPath);
-        if (mapObject->rsrc[0] == 0) {
-            x3_assertFailed((s8 *)x3_gtestMapMdlAssertText, (s8 *)x3_gtestSourceFileName, 963);
-        }
-        if (mapObject->rsrc[1] == 0) {
-            x3_assertFailed((s8 *)x3_gtestMapTexAssertText, (s8 *)x3_gtestSourceFileName, 964);
-        }
-        if (collisionLoaded == 0) {
-            x3_assertFailed((s8 *)x3_gtestUnduDataAssertText, (s8 *)x3_gtestSourceFileName, 965);
-        }
-        mapObject->scale.x = 1.0f;
-        mapObject->scale.y = 1.0f;
-        mapObject->scale.z = 1.0f;
-        x3_XenoActorRebuildBuffers(mapObject);
-        x3_mapCollisionInit(collisionLoaded);
-    }
-    /* kept: camera (XglCamera) is read as the GtestStudioRecord view that GtestStudioUpdate writes */
-    transformRecordPtr = &transformRecord;
-    /* kept: mapSetup is the 48-byte MapCollisionObject layout (mode at +0x0A, written after the call) */
-    x3_mapCollisionObjectInit((MapCollisionObject *)mapSetup);
-    *(s16 *)(mapSetup + 10) = 2;
-    x3_GtestActorBlockInitFirst(transformRecordPtr);
+    x3_gtestMapLoad(&fileCursor, x3_gtestMapPxyPath, x3_gtestMapTxyPath, x3_gtestMapCollisionPath, 952);
+    x3_mapCollisionObjectInit(&transformRecord.collision);
+    transformRecord.collision.bits = 2;
+    x3_GtestActorBlockInitFirst(&transformRecord);
     actor = x3_XenoActorAlloc();
     transformRecord.actor = actor;
-    /* kept: pathTable is the GtestNameTable copy of a const global (data cannot change type); a GtestPaths literal
-     * initializer was tested NOTSTRICT */
-    fileCursor = x3_GtestLoadActorFiles(actor, (GtestPaths *)&pathTable, fileCursor);
-    /* kept: the union and raw float stores below are the spelling the match needs (plain Vector4 stores are NOTSTRICT).
-     */
-    {
-        u8 *actorBytes = (u8 *)transformRecord.actor;
-        ((union { float v; } *)(actorBytes + 128))->v = 1.0f;
-        *(s16 *)(actorBytes + 156) = 9;
-    }
-    ((union { float v; } *)((u8 *)transformRecord.actor + 132))->v = 1.0f;
-    *(float *)((u8 *)transformRecord.actor + 136) = 1.0f;
+    fileCursor = x3_GtestLoadActorFiles(actor, &pathTable, fileCursor);
+    transformRecord.actor->scale.x = 1.0f;
+    transformRecord.actor->shadowKind = 9;
+    transformRecord.actor->scale.y = 1.0f;
+    transformRecord.actor->scale.z = 1.0f;
     while ((x3_PadData[0].heldAndPressed & 0x08000100) != 0x08000100) {
         x3_pxyEnableFlag8();
         x3_pxySetFieldMode(1);
@@ -1163,17 +1136,7 @@ void x3_gtestAmuroScene(void) {
             }
         }
         if (x3_PadData[0].pressed & 1) {
-            mulColor = x3_gtestMulColorDefault;
-            x3_gifStateClearModeHook();
-            x3_xglCurSetRotateY(transformRecord.rotation.y);
-            x3_xglCurApplyVector((Vector4 *)&mulColor, (Vector4 *)&mulColor);
-            x3_gifStateSetBlurDirection((Vector4 *)&mulColor);
-            x3_gifStateSetEffectAlpha(0, 64);
-            x3_gifStateSetDecrease(0.05f);
-            x3_gifStateSetDepth(0x00FFFFFF);
-            x3_gifStateSetFbp(0);
-            x3_gifStateSetBlur(15);
-            x3_gifStateSetMode(2);
+            x3_gtestBlurEffectStart(&transformRecord);
         }
         x3_studioCameraAt(&camera, 0);
         x3_GtestStudioUpdate(&transformRecord, camera);
@@ -1181,40 +1144,39 @@ void x3_gtestAmuroScene(void) {
         x3_XenoActorDisp();
         x3_xglSleep();
     }
-    *(s32 *)gStateFrameCallbacks = 0;
+    gStateFrameCallback = 0;
     x3_XenoActorReleaseAll();
     x3_xglRenderClearFrame();
 }
 
-typedef struct GtestMapSetup {
-    unsigned char unmodeled_00[0x0A];
-    short mode; /* +0x0A: 2 */
-    unsigned char unmodeled_0c[0x30 - 0x0C];
-} GtestMapSetup;
+/* Sets up one Zaku record of a scene: its actor with the files of paths, the random heading, the collision object
+ * and the start position. */
+static void x3_gtestZakuSetup(GtestActorRecord *rec, const GtestPaths *paths, const Vector4 *startPosition,
+                              float scale, unsigned char **loadCursor) {
+    x3_gtestActorRecordReset(rec);
+    rec->actor = x3_XenoActorAlloc();
+    if (scale != 0.0f) {
+        rec->actor->scale.x = scale;
+        rec->actor->scale.y = scale;
+        rec->actor->scale.z = scale;
+    }
+    *loadCursor = x3_GtestLoadActorFiles(rec->actor, paths, *loadCursor);
+    x3_GtestRandomYawVector(&rec->vectorB, &rec->vectorA, 0.2f);
+    x3_mapCollisionObjectInit(&rec->collision);
+    rec->collision.bits = 2;
+    QuadwordCopy(&rec->position, startPosition);
+}
 
-typedef struct GtestActorRecord {
-    AlignedVector4 position; /* +0x00 */
-    unsigned char unmodeled_10[0x20 - 0x10];
-    Vector4 vectorA; /* +0x20 */
-    Vector4 vectorB; /* +0x30 */
-    unsigned char unmodeled_40[0x50 - 0x40];
-    union {
-        XenoActor *actor;
-        s32 primary;
-    }; /* +0x50 */
-    s32 children[1]; /* +0x54 */
-    unsigned char unmodeled_58[0x5C - 0x58];
-    GtestMapSetup setup; /* +0x5C: mapCollisionObjectInit block, mode at +0x66 */
-    unsigned char unmodeled_8c[0x90 - 0x8C];
-} GtestActorRecord;
+/* Attaches the machine gun actor to the first joint of the Zaku, with the files of paths, and starts the walk. */
+static void x3_gtestZakuChildAttach(GtestActorRecord *rec, const GtestPaths *paths, unsigned char **loadCursor) {
+    XenoActor *child;
 
-void x3_quadVertexSlotReset(GtestActorRecord *rec);
-int x3_gtestZakuStep(struct GtestActorRecord *rec, struct GtestTransform *info);
-int x3_XenoActorAttachChildToJoint(XenoActor *parent, XenoActor *child, int joint);
-
-#define GTEST_ACTOR(handle) ((XenoActor *)(handle))
-
-extern void (*x3_gRenderStateBlock[])(void);
+    child = x3_XenoActorAlloc();
+    rec->children[0] = child;
+    *loadCursor = x3_GtestLoadActorFiles(child, paths, *loadCursor);
+    x3_XenoActorAttachChildToJoint(rec->actor, rec->children[0], 1);
+    x3_gtestActorPairSetMode(rec, 1);
+}
 
 /* AMURO 2 scene (row 12): loads the Amuro actor and the map E2_KML02, then four ms06 (Zaku) actors with one child each,
  * attached to joints; the same pad loop as gtestAmuroScene runs afterwards. */
@@ -1224,33 +1186,16 @@ void x3_gtestAmuroTwoScene(void) {
                                {x3_gtestZakuBPxyPath, x3_gtestZakuBTxyPath, x3_gtestZakuBXhrPath, x3_gtestZakuBXapPath},
                                {x3_gtestZakuBPxyPath, x3_gtestZakuBTxyPath, x3_gtestZakuBXhrPath, x3_gtestZakuBXapPath},
                                {x3_gtestZakuBPxyPath, x3_gtestZakuBTxyPath, x3_gtestZakuBXhrPath, x3_gtestZakuBXapPath}};
-    GtestPaths mgPaths[1] = {{x3_gtestZakuMgPxyPath, x3_gtestZakuMgTxyPath, x3_gtestZakuMgXhrPath, x3_gtestZakuMgXapPath}};
-    AlignedVector4 startPositions[4] = {{-19.37f, 3.0f, 4.0f, 1.0f},
-                                        {-19.37f, 3.0f, 4.0f, 1.0f},
-                                        {-19.37f, 3.0f, 4.0f, 1.0f},
-                                        {-19.37f, 3.0f, 4.0f, 1.0f}};
+    GtestPaths mgPaths = {x3_gtestZakuMgPxyPath, x3_gtestZakuMgTxyPath, x3_gtestZakuMgXhrPath, x3_gtestZakuMgXapPath};
+    Vector4 startPosition = {-19.37f, 3.0f, 4.0f, 1.0f};
     GtestActorRecord actorRecords[4];
     GtestTransform sceneInfo;
-    GtestMapSetup mapSetup;
-    int loadCursor;
+    unsigned char *loadCursor;
     XglCamera *camera;
-    XenoActor *mapActor;
-    int unduLoaded;
     int holdState = 0;
     unsigned int i;
-    unsigned int k;
-    GtestPaths *childPath;
-    GtestPaths *actorPath;
-    XenoActor *sceneActor;
-    XenoActor **parentHandle;
-    AlignedVector4 *positionCursor;
-    GtestActorRecord *recordCursor;
-    XenoActor *child;
-    unsigned int j;
-    int cursorIn;
-    int cursorResult;
 
-    loadCursor = 0xE00000;
+    loadCursor = x3_memUpperAt(X3_UPPER_POOL);
     x3_XenoActorPoolInitDefault();
     x3_xglStudioReset();
     x3_setCurrentStudio(0);
@@ -1259,68 +1204,21 @@ void x3_gtestAmuroTwoScene(void) {
     camera->cameraState = 1;
     x3_xglCameraSetPadPort(camera, 1);
 
-    mapActor = x3_XenoActorAlloc();
-    if (mapActor == 0) {
-        x3_assertFailed(x3_gtestMapAssertText, x3_gtestSourceFileName, 1164);
-    }
-    mapActor->rsrc[0] = x3_xglCdReadFileAtCursor(&loadCursor, x3_gtestKmlMapPxyPath);
-    mapActor->rsrc[1] = x3_xglCdReadFileAtCursor(&loadCursor, x3_gtestKmlMapTxyPath);
-    unduLoaded = x3_xglCdReadFileAtCursor(&loadCursor, x3_gtestKmlMapUnduPath);
-    if (mapActor->rsrc[0] == 0) {
-        x3_assertFailed(x3_gtestMapMdlAssertText, x3_gtestSourceFileName, 1169);
-    }
-    if (mapActor->rsrc[1] == 0) {
-        x3_assertFailed(x3_gtestMapTexAssertText, x3_gtestSourceFileName, 1170);
-    }
-    if (unduLoaded == 0) {
-        x3_assertFailed(x3_gtestUnduDataAssertText, x3_gtestSourceFileName, 1171);
-    }
-    mapActor->scale.x = 1.0f;
-    mapActor->scale.y = 1.0f;
-    mapActor->scale.z = 1.0f;
-    x3_XenoActorRebuildBuffers(mapActor);
-    x3_mapCollisionInit(unduLoaded);
-    x3_mapCollisionObjectInit((MapCollisionObject *)&mapSetup);
-    mapSetup.mode = 2;
+    x3_gtestMapLoad(&loadCursor, x3_gtestKmlMapPxyPath, x3_gtestKmlMapTxyPath, x3_gtestKmlMapUnduPath, 1164);
+    x3_mapCollisionObjectInit(&sceneInfo.collision);
+    sceneInfo.collision.bits = 2;
 
     x3_GtestActorBlockInitSecond(&sceneInfo);
     sceneInfo.actor = x3_XenoActorAlloc();
     loadCursor = x3_GtestLoadActorFiles(sceneInfo.actor, &amuroPaths, loadCursor);
-    sceneActor = sceneInfo.actor;
-    ((union { float v; } *)&sceneActor->scale.x)->v = 1.0f;
-    sceneActor->shadowKind = 9;
-    ((union { float v; } *)&sceneInfo.actor->scale.y)->v = 1.0f;
+    sceneInfo.actor->scale.x = 1.0f;
+    sceneInfo.actor->shadowKind = 9;
+    sceneInfo.actor->scale.y = 1.0f;
     sceneInfo.actor->scale.z = 1.0f;
 
-    positionCursor = startPositions;
-    recordCursor = actorRecords;
-    parentHandle = &actorRecords[0].actor;
-    for (i = 0; i < 4; parentHandle = (XenoActor **)((char *)parentHandle + sizeof(GtestActorRecord)), positionCursor++,
-        recordCursor++, i++) {
-        actorPath = &ms06Paths[i];
-        x3_quadVertexSlotReset(&actorRecords[i]);
-        actorRecords[i].actor = x3_XenoActorAlloc();
-        actorRecords[i].actor->scale.x = 1.8f;
-        actorRecords[i].actor->scale.y = 1.8f;
-        actorRecords[i].actor->scale.z = 1.8f;
-        loadCursor = x3_GtestLoadActorFiles(actorRecords[i].actor, actorPath, loadCursor);
-        x3_GtestRandomYawVector(&actorRecords[i].vectorB, &actorRecords[i].vectorA, 0.2f);
-        x3_mapCollisionObjectInit((MapCollisionObject *)&actorRecords[i].setup);
-        actorRecords[i].setup.mode = 2;
-        QuadwordCopy(&recordCursor->position, positionCursor);
-        childPath = mgPaths;
-        j = 0;
-        for (k = 0; k < 1; k++, j++) {
-            child = x3_XenoActorAlloc();
-            cursorIn = loadCursor;
-            actorRecords[i].children[j] = (s32)child;
-            cursorResult = x3_GtestLoadActorFiles(child, childPath++, cursorIn);
-            x3_XenoActorAttachChildToJoint(*parentHandle, GTEST_ACTOR(actorRecords[i].children[j]),
-                                        (loadCursor = cursorResult, k + 1));
-        }
-        /* Called as a void function: the result is unused and v0 stays free after the call. */
-        /* kept: the call goes through a void-returning pointer, which decides the emitted register use. */
-        ((void (*)(ActorPairRecord *, s32))x3_gtestActorPairSetMode)((ActorPairRecord *)&actorRecords[i], 1);
+    for (i = 0; i < 4; i++) {
+        x3_gtestZakuSetup(&actorRecords[i], &ms06Paths[i], &startPosition, 1.8f, &loadCursor);
+        x3_gtestZakuChildAttach(&actorRecords[i], &mgPaths, &loadCursor);
     }
 
     while ((x3_PadData[0].heldAndPressed & 0x08000100) != 0x08000100) {
@@ -1351,17 +1249,7 @@ void x3_gtestAmuroTwoScene(void) {
             x3_gifStatus.decreaseGate = 1;
         }
         if (x3_PadData[0].pressed & 1) {
-            DoublewordAlignedVector4 mulColor = {0.0f, 0.0f, -1.0f, 1.0f};
-            x3_gifStateClearModeHook();
-            x3_xglCurSetRotateY(sceneInfo.rotation.y);
-            x3_xglCurApplyVector(&mulColor, &mulColor);
-            x3_gifStateSetBlurDirection(&mulColor);
-            x3_gifStateSetEffectAlpha(0, 64);
-            x3_gifStateSetDecrease(0.05f);
-            x3_gifStateSetDepth(0xFFFFFF);
-            x3_gifStateSetFbp(0);
-            x3_gifStateSetBlur(15);
-            x3_gifStateSetMode(2);
+            x3_gtestBlurEffectStart(&sceneInfo);
         }
         x3_studioCameraAt(&camera, 0);
         x3_GtestStudioUpdate(&sceneInfo, camera);
@@ -1369,31 +1257,10 @@ void x3_gtestAmuroTwoScene(void) {
         x3_XenoActorDisp();
         x3_xglSleep();
     }
-    x3_gRenderStateBlock[24] = 0;
+    gStateFrameCallback = 0;
     x3_XenoActorReleaseAll();
     x3_xglRenderClearFrame();
 }
-
-typedef struct GtestPathBlock {
-    GtestPaths entries[4];
-} GtestPathBlock;
-
-typedef struct GtestPathPair {
-    GtestPaths entries[2];
-} GtestPathPair;
-
-typedef struct GtestFogColor {
-    DoublewordAlignedVector4 color;
-} GtestFogColor;
-
-typedef struct GtestStartPositions {
-    DoublewordAlignedVector4 entries[2];
-} GtestStartPositions;
-
-void x3_xglCdLoadOverlay(int overlay);
-void x3_pxySetShadowUploadFlag(void);
-void x3_nmlModelSetFogFarDist(float nearDist, float farDist, float density, float ratio);
-void x3_nmlModelSetGlobalFogCol(Vector4 *color);
 
 /*
  * GUNDAM scene (row 13): loads the map E2_SUI02 (rsrc[0], rsrc[1]) and the undulation file from the CD cursor, builds
@@ -1401,29 +1268,23 @@ void x3_nmlModelSetGlobalFogCol(Vector4 *color);
  * pad loop until SELECT and START are held and pressed together (restart on a gtestZakuStep request).
  */
 void x3_gtestGundamScene(void) {
-    GtestPaths rx78Paths = *(GtestPaths *)x3_gtestAmuroPaths;
-    GtestPathBlock childPaths = *(GtestPathBlock *)x3_gtestChildPaths;
+    GtestPaths rx78Paths = x3_gtestAmuroPaths;
+    GtestPaths childPaths[4];
     GtestTransform sceneInfo;
-    GtestMapSetup mapSetup;
-    GtestPathPair ms06Paths = *(GtestPathPair *)x3_gtestZakuPathPairs;
-    GtestPaths mgPaths = *(GtestPaths *)x3_gtestZakuMgPaths;
-    GtestStartPositions startPositions = *(GtestStartPositions *)x3_gtestStartPositions;
+    GtestPaths ms06Paths[2];
+    GtestPaths mgPaths = x3_gtestZakuMgPaths;
+    DoublewordAlignedVector4 startPositions[2];
     GtestActorRecord actorRecords[2];
-    GtestFogColor fogColor;
-    char *loadCursor;
+    DoublewordAlignedVector4 fogColor;
+    unsigned char *loadCursor;
     XglCamera *camera;
-    XenoActor *mapActor;
-    int unduFile;
     int holdState = 0;
     unsigned int i;
-    unsigned int childStep;
-    GtestPaths *childPath;
-    GtestPaths *sceneChildPath;
-    XenoActor *childActor;
-    unsigned int childSlot;
-    int cursorResult;
 
-    loadCursor = (char *)0xE00000;
+    memcpy(childPaths, x3_gtestChildPaths, sizeof(childPaths));
+    memcpy(ms06Paths, x3_gtestZakuPathPairs, sizeof(ms06Paths));
+    memcpy(startPositions, x3_gtestStartPositions, sizeof(startPositions));
+    loadCursor = x3_memUpperAt(X3_UPPER_POOL);
     x3_xglCdLoadOverlay(2);
 restart:
     x3_XenoActorPoolInitDefault();
@@ -1434,98 +1295,40 @@ restart:
     camera->cameraState = 1;
     x3_xglCameraSetPadPort(camera, 1);
 
-    mapActor = x3_XenoActorAlloc();
-    if (mapActor == 0) {
-        x3_assertFailed(x3_gtestMapAssertText, x3_gtestSourceFileName, 1409);
-    }
-    mapActor->rsrc[0] = x3_xglCdReadFileAtCursor((s32 *)&loadCursor, x3_gtestSuiMapPxyPath);
-    mapActor->rsrc[1] = x3_xglCdReadFileAtCursor((s32 *)&loadCursor, x3_gtestSuiMapTxyPath);
-    unduFile = x3_xglCdReadFileAtCursor((s32 *)&loadCursor, x3_gtestSuiMapUnduPath);
-    if (mapActor->rsrc[0] == 0) {
-        x3_assertFailed(x3_gtestMapMdlAssertText, x3_gtestSourceFileName, 1420);
-    }
-    if (mapActor->rsrc[1] == 0) {
-        x3_assertFailed(x3_gtestMapTexAssertText, x3_gtestSourceFileName, 1421);
-    }
-    if (unduFile == 0) {
-        x3_assertFailed(x3_gtestUnduDataAssertText, x3_gtestSourceFileName, 1422);
-    }
-    mapActor->scale.x = 1.0f;
-    mapActor->scale.y = 1.0f;
-    mapActor->scale.z = 1.0f;
-    sceneChildPath = childPaths.entries;
-    x3_XenoActorRebuildBuffers(mapActor);
-    x3_mapCollisionInit(unduFile);
-    x3_mapCollisionObjectInit((MapCollisionObject *)&mapSetup);
-    mapSetup.mode = 2;
+    x3_gtestMapLoad(&loadCursor, x3_gtestSuiMapPxyPath, x3_gtestSuiMapTxyPath, x3_gtestSuiMapUnduPath, 1409);
+    x3_mapCollisionObjectInit(&sceneInfo.collision);
+    sceneInfo.collision.bits = 2;
 
     x3_GtestTransformInit(&sceneInfo);
     sceneInfo.actor = x3_XenoActorAlloc();
-    cursorResult = x3_GtestLoadActorFiles(sceneInfo.actor, &rx78Paths, (s32)loadCursor);
-    {
-        XenoActor *sceneActor = sceneInfo.actor;
-        short shadowKind = 9;
-        loadCursor = (char *)cursorResult;
-        /* kept: the float stores go through a union view (plain float stores are NOTSTRICT). */
-        ((union { float v; } *)&sceneActor->position.z)->v = 10.0f;
-        sceneActor->shadowKind = shadowKind;
-    }
-    ((union { float v; } *)&sceneInfo.actor->scale.x)->v = 1.0f;
-    ((union { float v; } *)&sceneInfo.actor->scale.y)->v = 1.0f;
+    loadCursor = x3_GtestLoadActorFiles(sceneInfo.actor, &rx78Paths, loadCursor);
+    sceneInfo.actor->position.z = 10.0f;
+    sceneInfo.actor->shadowKind = 9;
+    sceneInfo.actor->scale.x = 1.0f;
+    sceneInfo.actor->scale.y = 1.0f;
     sceneInfo.actor->scale.z = 1.0f;
 
     for (i = 0; i < 4; i++) {
-        int cursorIn;
-        childActor = x3_XenoActorAlloc();
-        cursorIn = (s32)loadCursor;
-        sceneInfo.cleared[i] = (s32)childActor;
-        cursorResult = x3_GtestLoadActorFiles(childActor, sceneChildPath++, cursorIn);
-        x3_XenoActorAttachChildToJoint(sceneInfo.actor, GTEST_ACTOR(sceneInfo.cleared[i]),
-                                    (loadCursor = (char *)cursorResult, i + 1));
+        sceneInfo.children[i] = x3_XenoActorAlloc();
+        loadCursor = x3_GtestLoadActorFiles(sceneInfo.children[i], &childPaths[i], loadCursor);
+        x3_XenoActorAttachChildToJoint(sceneInfo.actor, sceneInfo.children[i], i + 1);
     }
-    x3_gtestActorGroupSetMode((s32 *)&sceneInfo, 0);
+    x3_gtestActorGroupSetMode(&sceneInfo, 0);
 
     for (i = 0; i < 2; i++) {
-        x3_quadVertexSlotReset(&actorRecords[i]);
-        {
-            int cursorIn;
-            childActor = x3_XenoActorAlloc();
-            cursorIn = (s32)loadCursor;
-            actorRecords[i].actor = childActor;
-            loadCursor = (char *)x3_GtestLoadActorFiles(childActor, &ms06Paths.entries[i], cursorIn);
-        }
-        x3_GtestRandomYawVector(&actorRecords[i].vectorB, &actorRecords[i].vectorA, 0.2f);
-        x3_mapCollisionObjectInit((MapCollisionObject *)&actorRecords[i].setup);
-        actorRecords[i].setup.mode = 2;
-        __asm__ __volatile__("lq $2, %1\n"
-                             "sq $2, %0\n"
-                             :
-                             : "m"(*(Vector4 *)&actorRecords[i].position),
-                               "m"(*(const Vector4 *)&startPositions.entries[i])
-                             : "$2", "memory");
-        childPath = &mgPaths;
-        childSlot = 0;
-        for (childStep = 0; childStep < 1; childStep++, childSlot++) {
-            int cursorIn;
-            childActor = x3_XenoActorAlloc();
-            cursorIn = (s32)loadCursor;
-            actorRecords[i].children[childSlot] = (s32)childActor;
-            cursorResult = x3_GtestLoadActorFiles(childActor, childPath++, cursorIn);
-            x3_XenoActorAttachChildToJoint(actorRecords[i].actor, GTEST_ACTOR(actorRecords[i].children[childSlot]),
-                                        (loadCursor = (char *)cursorResult, childStep + 1));
-        }
-        ((void (*)(ActorPairRecord *, s32))x3_gtestActorPairSetMode)((ActorPairRecord *)&actorRecords[i], 1);
+        x3_gtestZakuSetup(&actorRecords[i], &ms06Paths[i], &startPositions[i], 0.0f, &loadCursor);
+        x3_gtestZakuChildAttach(&actorRecords[i], &mgPaths, &loadCursor);
     }
 
     while ((x3_PadData[0].heldAndPressed & 0x08000100) != 0x08000100) {
         x3_pxyEnableFlag8();
         x3_pxySetFieldMode(1);
-        x3_gRenderStateBlock[24] = x3_gifFadeFrameCallback;
+        gStateFrameCallback = x3_gifFadeFrameCallback;
         x3_gtestLightSetDefault();
         x3_pxySetShadowUploadFlag();
-        fogColor = *(GtestFogColor *)x3_gtestFogColorDefault;
+        fogColor = x3_gtestFogColorDefault;
         x3_nmlModelSetFogFarDist(16.0f, 150.0f, 0.1f, 0.25f);
-        x3_nmlModelSetGlobalFogCol((Vector4 *)&fogColor.color);
+        x3_nmlModelSetGlobalFogCol(&fogColor);
         if (holdState == 1) {
             x3_XenoActorSetHoldFlag();
         } else {
@@ -1552,7 +1355,7 @@ restart:
             x3_gifStatus.decreaseGate = 1;
         }
         if (x3_PadData[0].pressed & 1) {
-            x3_gRenderStateBlock[24] = x3_gifFadeFrameCallback;
+            gStateFrameCallback = x3_gifFadeFrameCallback;
             x3_gGtestEffectFrames = 160;
         }
         x3_studioCameraAt(&camera, 0);
@@ -1561,7 +1364,7 @@ restart:
         x3_XenoActorDisp();
         x3_xglSleep();
     }
-    x3_gRenderStateBlock[24] = 0;
+    gStateFrameCallback = 0;
     x3_XenoActorReleaseAll();
     x3_xglRenderClearFrame();
 }
@@ -1569,4 +1372,4 @@ restart:
 /* .sdata: written by gtestGundamScene; the empty name the file-name tests compare with. */
 int x3_gGtestEffectFrames = 0;
 
-unsigned char x3_gtestEmptyName[] = "";
+const char x3_gtestEmptyName[] = "";

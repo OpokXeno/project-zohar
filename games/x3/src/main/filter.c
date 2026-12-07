@@ -1,14 +1,34 @@
 #include "common.h"
+#include <stdlib.h>
+#include <string.h>
 #include "main/Packet.h"
-#include "gs.h"
 #include "main/xgl_pad.h"
 #include "main/xgl_2.h"
-
-#include "quadword.h"
+#include "main/xgl_render.h"
+#include "main/filter.h"
+#include "x3_draw.h"
+#include "x3_page.h"
+#include "zohar/zlog.h"
+#include "main/sefGeometry.h"
 #include "vu0_macro.h"
+#include <stdint.h>
+
 typedef int s32;
 
 typedef long long s64;
+
+/*
+ * PORT: the screen filters.
+ *
+ * The original built a list of drawing registers for each step of a filter in the scratchpad and sent it with the
+ * frame's packet. Here every step draws at once into the frame being built through the pages of x3_page.h: a page is
+ * named by its base in the render state block as the original named it, and x3_pageOfBase finds the page. Each draw
+ * carries its whole state (X3PageDraw): the original's registers that an earlier list left set (the scissor of the
+ * dispatcher, the test, the clamp) are named at each draw from their values at that point of the frame. Vertex places
+ * are the original's register words (sixteenths of a pixel with the drawing origin added), texture places sixteenths
+ * of a texel of the page, as in x3_draw.h. Pages are as wide as the picture, and the draws cover a wider picture whole
+ * (ZR_ANCHOR_FILL).
+ */
 
 typedef struct DrawEnvRecord {
     s32 workBase;
@@ -16,18 +36,18 @@ typedef struct DrawEnvRecord {
     s32 red;
     s32 green;
     s32 blue;
-    s32 blendFix;  /* +0x14: FIX value of GS ALPHA */
-    s32 blendMode; /* +0x18: 0 to 7, picks the GS ALPHA equation */
+    s32 blendFix;  /* +0x14: the constant of the blend */
+    s32 blendMode; /* +0x18: 0 to 7, picks the blend equation */
     s32 sourceRect[4];
     s32 destinationRect[4];
-    s32 textureBlockWidth; /* +0x3C: TEX0 TBW of the source page */
-    s32 frameBlockWidth;   /* +0x40: FRAME FBW of the target page */
-    s32 texturePsm;        /* +0x44: TEX0 pixel format of the source */
-    s32 framePsm;          /* +0x48: FRAME pixel format of the target */
+    s32 textureBlockWidth; /* +0x3C: width of the source page in units of 64 pixels */
+    s32 frameBlockWidth;   /* +0x40: width of the target page in units of 64 pixels */
+    s32 texturePsm;        /* +0x44: pixel format of the source */
+    s32 framePsm;          /* +0x48: pixel format of the target */
     s32 unk4C;
-    s64 zbuf;  /* GS ZBUF_1 value */
-    s64 test;  /* GS TEST_1 value */
-    s64 clamp; /* GS CLAMP_1 value */
+    s64 zbuf;  /* the original's depth buffer word: depth writes masked */
+    s64 test;  /* the original's test word */
+    s64 clamp; /* the original's clamp word */
     union {
         u64 all;
         s32 pageOffset;
@@ -38,10 +58,8 @@ typedef struct DrawEnvRecord {
     } flags; /* +0x68 */
 } DrawEnvRecord;
 
-/* The single draw environment record every filter and area sender fills before sending it (struct completed below with
- * the xgl filter code). */
+/* The single draw environment record every filter and area sender fills before sending it. */
 static struct DrawEnvRecord gDrawArea;
-void x3_drawAreaSetWindow(s32, s32, s32, s32, s32, s32, s32, s32, s32, s32);
 
 /* Returns the draw environment record gDrawArea. */
 struct DrawEnvRecord *x3_drawEnvGetRecord(void) {
@@ -53,105 +71,138 @@ struct DrawEnvRecord *x3_drawEnvGetRecord(void) {
 #define DRAW_FLAG_INSETS (0xFULL << 40) /* bits 40..43: shrink the source rectangle */
 #define DRAW_FLAG_INSET(edge) (1ULL << (40 + (edge)))
 #define DRAW_FLAG_COLOR (1ULL << 48) /* use the record's own colour */
-/* Origin added to every 12.4 vertex coordinate (X2 uses the same values for its gauge origin; a lead, not X3 proof). */
+/* The drawing origin less the pixel centre bias, in sixteenths: a pixel x is at (x << 4) + DRAW_VERTEX_ORIGIN_X. */
 #define DRAW_VERTEX_ORIGIN_X 0x6FF8
 #define DRAW_VERTEX_ORIGIN_Y 0x71F7
+/* A pixel place as a vertex word. */
+#define DRAW_X(x) (((x) << 4) + DRAW_VERTEX_ORIGIN_X)
+#define DRAW_Y(y) (((y) << 4) + DRAW_VERTEX_ORIGIN_Y)
+/* The vertex colour that leaves a texel as it is. */
+#define DRAW_RGBA_NEUTRAL 0x80808080u
+/* The test words: depth test on and passing always, greater or equal, greater. */
+#define DRAW_TEST_ALWAYS 0x30000u
+#define DRAW_TEST_GEQUAL 0x50000u
+#define DRAW_TEST_GREATER 0x70000u
+/* The width of a full page and of the scaled mode's display page, in texels. */
+#define DRAW_PAGE_WIDTH 512
+#define DRAW_SCALED_WIDTH 640
 
-void x3_xglPacketBufferInit(s32 spr_address);
-void x3_xglPacketAppendEntry(s32 word0, s32 word1, s32 word2, s32 word3);
-void x3_xglPacketAppendQuad(s64 highDoubleword, s64 lowDoubleword);
-void x3_xglPacketFinishTag(void);
-void x3_xglPacketSendDirect(s32 address, s32 qwordCount);
 DrawEnvRecord *x3_drawEnvGetRecord(void);
 void x3_drawEnvSendRecordPacket(void);
 
-/* Sends the draw environment packet of drawRecord: GS state, the work texture sprite and, when flagged,
- * its edge rectangles (DRAW_FLAG_EDGES) or inset source rectangle (DRAW_FLAG_INSETS). */
+/* The scissor of the filters: the camera window the dispatcher sets before each filter (drawEnvSetCameraScissor), or
+ * the whole picture (xglPacketSendFixedHeader). x0, x1, y0, y1 inclusive. The original kept it in the scissor
+ * register between its lists. */
+static s32 filterScissor[4] = {0, DRAW_PAGE_WIDTH - 1, 0, 447};
+
+/* A filter's draw from the page at textureBase (-1 for none) into the page at targetBase, in the filters' scissor,
+ * bilinear, no blend, no tests, everything written. */
+static void filterDrawValues(X3PageDraw *draw, s32 targetBase, s32 textureBase, s32 textureAlpha) {
+    x3_pageDrawValues(draw, x3_pageOfBase((unsigned int)targetBase),
+                      textureBase < 0 ? -1 : x3_pageOfBase((unsigned int)textureBase), textureAlpha, 1);
+    if (textureBase >= 0) {
+        draw->texelWidth = x3_pageTexelWidth((unsigned int)textureBase);
+    }
+    x3_pageDrawScissor(draw, filterScissor[0], filterScissor[1], filterScissor[2], filterScissor[3]);
+}
+
+/* The region clamp of a clamp word (mode 2 on both axes), as the original's clamp register held it. */
+static void filterDrawClampWord(X3PageDraw *draw, u64 clamp) {
+    if ((clamp & 3) == 2 && ((clamp >> 2) & 3) == 2) {
+        x3_pageDrawClamp(draw, (s32)((clamp >> 4) & 0x3FF), (s32)((clamp >> 14) & 0x3FF), (s32)((clamp >> 24) & 0x3FF),
+                         (s32)((clamp >> 34) & 0x3FF));
+    }
+}
+
+/* Draws the copy of the draw environment record: the rectangle sourceRect of the page workBase into the rectangle
+ * destinationRect of the page frameBase with the record's blend, colour channels only (the target's alpha is kept),
+ * bilinear, at depth flags.word.z. First the one-pixel edge lines of the flagged edges (DRAW_FLAG_EDGES) or the inset
+ * source rectangle (DRAW_FLAG_INSETS). The flag bits are cleared. */
 void x3_drawEnvSendRecordPacket(void) {
     DrawEnvRecord *drawRecord;
+    X3PageDraw draw;
+    u32 rgba;
+    s32 z;
 
     drawRecord = x3_drawEnvGetRecord();
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(0x8000, 0x10000000, 14, 0);
-    x3_xglPacketAppendQuad(GS_TEXFLUSH, 0);
-    x3_xglPacketAppendQuad(GS_FBA_1, 0);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, drawRecord->zbuf);
-    x3_xglPacketAppendQuad(GS_TEST_1, drawRecord->test);
-    x3_xglPacketAppendQuad(GS_CLAMP_1, drawRecord->clamp);
-    x3_xglPacketAppendQuad(GS_FRAME_1, (s64)drawRecord->frameBase | ((s64)drawRecord->frameBlockWidth << 16) |
-                                        ((s64)drawRecord->framePsm << 24) | ((s64)0xFF000000U << 32));
-    switch (drawRecord->blendMode) {
-    case 5: x3_xglPacketAppendQuad(GS_ALPHA_1, (s64)0x58 | ((s64)drawRecord->blendFix << 32)); break;
-    case 6: x3_xglPacketAppendQuad(GS_ALPHA_1, (s64)0x52 | ((s64)drawRecord->blendFix << 32)); break;
-    case 7: x3_xglPacketAppendQuad(GS_ALPHA_1, (s64)0x98 | ((s64)drawRecord->blendFix << 32)); break;
-    case 4: x3_xglPacketAppendQuad(GS_ALPHA_1, (s64)0x54 | ((s64)drawRecord->blendFix << 32)); break;
-    case 1: x3_xglPacketAppendQuad(GS_ALPHA_1, (s64)0x68 | ((s64)drawRecord->blendFix << 32)); break;
-    case 2: x3_xglPacketAppendQuad(GS_ALPHA_1, (s64)0x62 | ((s64)drawRecord->blendFix << 32)); break;
-    case 3: x3_xglPacketAppendQuad(GS_ALPHA_1, (s64)0xA8 | ((s64)drawRecord->blendFix << 32)); break;
-    case 0:
-    default: x3_xglPacketAppendQuad(GS_ALPHA_1, (s64)0x64 | ((s64)drawRecord->blendFix << 32)); break;
-    }
-    x3_xglPacketAppendQuad(GS_TEX0_1, (s64)(drawRecord->workBase * 32) | ((s64)drawRecord->textureBlockWidth << 14) |
-                                       ((s64)drawRecord->texturePsm << 20) | ((s64)10 << 26) | ((s64)9 << 30) |
-                                       ((s64)1 << 34));
-    x3_xglPacketAppendQuad(GS_TEX1_1, 0x60);
+    z = drawRecord->flags.word.z;
+    filterDrawValues(&draw, drawRecord->frameBase, drawRecord->workBase, 1);
+    draw.texelWidth = drawRecord->textureBlockWidth * 64 == DRAW_SCALED_WIDTH ? DRAW_SCALED_WIDTH : DRAW_PAGE_WIDTH;
+    draw.test = (u32)drawRecord->test;
+    draw.colorMask = ZR_WRITE_RGB;
+    filterDrawClampWord(&draw, (u64)drawRecord->clamp);
+    x3_pageDrawBlendMode(&draw, drawRecord->blendMode, drawRecord->blendFix);
     if (drawRecord->flags.all & DRAW_FLAG_COLOR) {
-        x3_xglPacketAppendQuad(GS_RGBAQ, (s64)drawRecord->red | ((s64)drawRecord->green << 8) |
-                                          ((s64)drawRecord->blue << 16) | ((s64)0x80 << 24) | ((s64)0x3F800000 << 32));
+        rgba = (u32)(drawRecord->red & 0xFF) | ((u32)(drawRecord->green & 0xFF) << 8) |
+               ((u32)(drawRecord->blue & 0xFF) << 16) | 0x80000000u;
     } else {
-        x3_xglPacketAppendQuad(GS_RGBAQ, (s64)0x80 | ((s64)0x80 << 8) | ((s64)0x80 << 16) | ((s64)0x80 << 24) |
-                                          ((s64)0x3F800000 << 32));
+        rgba = DRAW_RGBA_NEUTRAL;
     }
     if (drawRecord->flags.all & DRAW_FLAG_EDGES) {
         DrawEnvRecord original = *drawRecord;
+        X3DrawVertex line[2];
+        s32 edge;
 
-        if (drawRecord->flags.all & DRAW_FLAG_EDGE(0)) {
-            drawRecord->destinationRect[1]++;
-            x3_xglPacketAppendQuad(GS_PRIM, 0x152);
-            x3_xglPacketAppendQuad(GS_UV, (s64)(original.sourceRect[0] * 16) | ((s64)(original.sourceRect[1] * 16) << 16));
-            x3_xglPacketAppendQuad(GS_XYZF2, (s64)(original.destinationRect[0] * 16 + DRAW_VERTEX_ORIGIN_X) |
-                                              ((s64)(original.destinationRect[1] * 16 + DRAW_VERTEX_ORIGIN_Y) << 16) |
-                                              ((s64)original.flags.word.z << 32));
-            x3_xglPacketAppendQuad(GS_UV, (s64)(original.sourceRect[2] * 16) | ((s64)(original.sourceRect[1] * 16) << 16));
-            x3_xglPacketAppendQuad(GS_XYZF2, (s64)(original.destinationRect[2] * 16 + DRAW_VERTEX_ORIGIN_X) |
-                                              ((s64)(original.destinationRect[1] * 16 + DRAW_VERTEX_ORIGIN_Y) << 16) |
-                                              ((s64)original.flags.word.z << 32));
-        }
-        if (drawRecord->flags.all & DRAW_FLAG_EDGE(1)) {
-            drawRecord->destinationRect[3]--;
-            x3_xglPacketAppendQuad(GS_PRIM, 0x152);
-            x3_xglPacketAppendQuad(GS_UV, (s64)(original.sourceRect[0] * 16) | ((s64)(original.sourceRect[3] * 16) << 16));
-            x3_xglPacketAppendQuad(GS_XYZF2, (s64)(original.destinationRect[0] * 16 + DRAW_VERTEX_ORIGIN_X) |
-                                              ((s64)(original.destinationRect[3] * 16 + DRAW_VERTEX_ORIGIN_Y) << 16) |
-                                              ((s64)original.flags.word.z << 32));
-            x3_xglPacketAppendQuad(GS_UV, (s64)(original.sourceRect[2] * 16) | ((s64)(original.sourceRect[3] * 16) << 16));
-            x3_xglPacketAppendQuad(GS_XYZF2, (s64)(original.destinationRect[2] * 16 + DRAW_VERTEX_ORIGIN_X) |
-                                              ((s64)(original.destinationRect[3] * 16 + DRAW_VERTEX_ORIGIN_Y) << 16) |
-                                              ((s64)original.flags.word.z << 32));
-        }
-        if (drawRecord->flags.all & DRAW_FLAG_EDGE(2)) {
-            drawRecord->destinationRect[0]++;
-            x3_xglPacketAppendQuad(GS_PRIM, 0x152);
-            x3_xglPacketAppendQuad(GS_UV, (s64)(original.sourceRect[0] * 16) | ((s64)(original.sourceRect[1] * 16) << 16));
-            x3_xglPacketAppendQuad(GS_XYZF2, (s64)(original.destinationRect[0] * 16 + DRAW_VERTEX_ORIGIN_X) |
-                                              ((s64)(original.destinationRect[1] * 16 + DRAW_VERTEX_ORIGIN_Y) << 16) |
-                                              ((s64)original.flags.word.z << 32));
-            x3_xglPacketAppendQuad(GS_UV, (s64)(original.sourceRect[0] * 16) | ((s64)(original.sourceRect[3] * 16) << 16));
-            x3_xglPacketAppendQuad(GS_XYZF2, (s64)(original.destinationRect[0] * 16 + DRAW_VERTEX_ORIGIN_X) |
-                                              ((s64)(original.destinationRect[3] * 16 + DRAW_VERTEX_ORIGIN_Y) << 16) |
-                                              ((s64)original.flags.word.z << 32));
-        }
-        if (drawRecord->flags.all & DRAW_FLAG_EDGE(3)) {
-            drawRecord->destinationRect[2]--;
-            x3_xglPacketAppendQuad(GS_PRIM, 0x152);
-            x3_xglPacketAppendQuad(GS_UV, (s64)(original.sourceRect[2] * 16) | ((s64)(original.sourceRect[1] * 16) << 16));
-            x3_xglPacketAppendQuad(GS_XYZF2, (s64)(original.destinationRect[2] * 16 + DRAW_VERTEX_ORIGIN_X) |
-                                              ((s64)(original.destinationRect[1] * 16 + DRAW_VERTEX_ORIGIN_Y) << 16) |
-                                              ((s64)original.flags.word.z << 32));
-            x3_xglPacketAppendQuad(GS_UV, (s64)(original.sourceRect[2] * 16) | ((s64)(original.sourceRect[3] * 16) << 16));
-            x3_xglPacketAppendQuad(GS_XYZF2, (s64)(original.destinationRect[2] * 16 + DRAW_VERTEX_ORIGIN_X) |
-                                              ((s64)(original.destinationRect[3] * 16 + DRAW_VERTEX_ORIGIN_Y) << 16) |
-                                              ((s64)original.flags.word.z << 32));
+        memset(line, 0, sizeof(line));
+        for (edge = 0; edge < 4; edge++) {
+            if (!(drawRecord->flags.all & DRAW_FLAG_EDGE(edge))) {
+                continue;
+            }
+            /* The edge line: top and bottom run across, left and right down, at the original rectangle's edge. */
+            switch (edge) {
+            case 0:
+                drawRecord->destinationRect[1]++;
+                line[0].u = original.sourceRect[0] * 16;
+                line[0].v = original.sourceRect[1] * 16;
+                line[0].x = original.destinationRect[0] * 16;
+                line[0].y = original.destinationRect[1] * 16;
+                line[1].u = original.sourceRect[2] * 16;
+                line[1].v = original.sourceRect[1] * 16;
+                line[1].x = original.destinationRect[2] * 16;
+                line[1].y = original.destinationRect[1] * 16;
+                break;
+            case 1:
+                drawRecord->destinationRect[3]--;
+                line[0].u = original.sourceRect[0] * 16;
+                line[0].v = original.sourceRect[3] * 16;
+                line[0].x = original.destinationRect[0] * 16;
+                line[0].y = original.destinationRect[3] * 16;
+                line[1].u = original.sourceRect[2] * 16;
+                line[1].v = original.sourceRect[3] * 16;
+                line[1].x = original.destinationRect[2] * 16;
+                line[1].y = original.destinationRect[3] * 16;
+                break;
+            case 2:
+                drawRecord->destinationRect[0]++;
+                line[0].u = original.sourceRect[0] * 16;
+                line[0].v = original.sourceRect[1] * 16;
+                line[0].x = original.destinationRect[0] * 16;
+                line[0].y = original.destinationRect[1] * 16;
+                line[1].u = original.sourceRect[0] * 16;
+                line[1].v = original.sourceRect[3] * 16;
+                line[1].x = original.destinationRect[0] * 16;
+                line[1].y = original.destinationRect[3] * 16;
+                break;
+            default:
+                drawRecord->destinationRect[2]--;
+                line[0].u = original.sourceRect[2] * 16;
+                line[0].v = original.sourceRect[1] * 16;
+                line[0].x = original.destinationRect[2] * 16;
+                line[0].y = original.destinationRect[1] * 16;
+                line[1].u = original.sourceRect[2] * 16;
+                line[1].v = original.sourceRect[3] * 16;
+                line[1].x = original.destinationRect[2] * 16;
+                line[1].y = original.destinationRect[3] * 16;
+                break;
+            }
+            /* The vertex words less the drawing origin: the pixel centre bias of the original's words. */
+            line[0].x += DRAW_VERTEX_ORIGIN_X - (X3_DRAW_ORIGIN_X << 4);
+            line[1].x += DRAW_VERTEX_ORIGIN_X - (X3_DRAW_ORIGIN_X << 4);
+            line[0].y += DRAW_VERTEX_ORIGIN_Y - (X3_DRAW_ORIGIN_Y << 4);
+            line[1].y += DRAW_VERTEX_ORIGIN_Y - (X3_DRAW_ORIGIN_Y << 4);
+            line[0].z = line[1].z = (u32)original.flags.word.z;
+            line[0].rgba = line[1].rgba = rgba;
+            x3_pageDrawPrimitives(&draw, X3_DRAW_LINES, line, 2);
         }
     } else if (drawRecord->flags.all & DRAW_FLAG_INSETS) {
         if (drawRecord->flags.all & DRAW_FLAG_INSET(0)) {
@@ -167,39 +218,20 @@ void x3_drawEnvSendRecordPacket(void) {
             drawRecord->sourceRect[2]--;
         }
     }
-    x3_xglPacketAppendQuad(GS_PRIM, 0x156);
-    x3_xglPacketAppendQuad(GS_UV, (s64)(drawRecord->sourceRect[0] * 16) | ((s64)(drawRecord->sourceRect[1] * 16) << 16));
-    x3_xglPacketAppendQuad(GS_XYZF2, (s64)(drawRecord->destinationRect[0] * 16 + DRAW_VERTEX_ORIGIN_X) |
-                                      ((s64)(drawRecord->destinationRect[1] * 16 + DRAW_VERTEX_ORIGIN_Y) << 16) |
-                                      ((s64)drawRecord->flags.word.z << 32));
-    x3_xglPacketAppendQuad(GS_UV, (s64)(drawRecord->sourceRect[2] * 16) | ((s64)(drawRecord->sourceRect[3] * 16) << 16));
-    x3_xglPacketAppendQuad(GS_XYZF2, (s64)(drawRecord->destinationRect[2] * 16 + DRAW_VERTEX_ORIGIN_X) |
-                                      ((s64)(drawRecord->destinationRect[3] * 16 + DRAW_VERTEX_ORIGIN_Y) << 16) |
-                                      ((s64)drawRecord->flags.word.z << 32));
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
+    x3_pageDrawSprite(&draw, DRAW_X(drawRecord->destinationRect[0]), DRAW_Y(drawRecord->destinationRect[1]),
+                      DRAW_X(drawRecord->destinationRect[2]), DRAW_Y(drawRecord->destinationRect[3]),
+                      drawRecord->sourceRect[0] * 16, drawRecord->sourceRect[1] * 16, drawRecord->sourceRect[2] * 16,
+                      drawRecord->sourceRect[3] * 16, (u32)z, rgba);
+    x3_pageDone();
     drawRecord->flags.word.bits = 0;
 }
 
-/* Local view of the render state block: the pages the filters draw into. spareBase and drawBase are the filters' own
- * names; the work page is a full-size spare page, spareBase a second one used at half size, drawBase the page the
- * frame is drawn into. */
-typedef struct XglDrawBuffers {
-    u8 unk00[8];
-    u16 depthBase;   /* +0x08: ZBUF page */
-    u16 displayPage; /* +0x0A: page the display circuit reads (the 640-wide 16-bit display buffer in the scaled mode) */
-    u16 unk0C;
-    u16 workBase;  /* +0x0E: page of the work texture */
-    u16 unk10;     /* +0x10 */
-    u16 spareBase; /* +0x12: spare half-size work page of the filters */
-    u16 unk14;     /* +0x14 */
-    u16 drawBase;  /* +0x16: page the frame is drawn into; the filters read and write it back */
-    u16 largeBase; /* +0x18 */
-    u8 unmodeled_1A[0x1C - 0x1A];
-    void (*finalPacketCallbacks[19])(s32); /* +0x1C: [7] = slotSendFrame, [18] = slotSetFixedValue (see xgl_render.h) */
-} XglDrawBuffers;
+/* PORT: the original read the page numbers through a view of the render state block of its own. The members of
+ * XglRenderStateBlock are named here: depthBase is zbuf_base, displayPage dispfb_base, workBase work_buffer_base, unk10
+ * aux_page, spareBase texture_base, unk14 aux_page2, drawBase display_buffer_base and largeBase flip_base. */
+extern XglRenderStateBlock x3_gRenderStateBlock;
+#define RENDER_PAGES x3_gRenderStateBlock
 
-extern XglDrawBuffers x3_gRenderStateBlock;
 void x3_drawEnvSendLargeArea();
 
 /* Draw area: work page = display page, frame page = work page, 8x8 blocks, no edge or inset flags. */
@@ -207,8 +239,8 @@ void x3_drawEnvSendLargeArea(void) {
     DrawEnvRecord *drawRecord;
 
     drawRecord = x3_drawEnvGetRecord();
-    drawRecord->workBase = x3_gRenderStateBlock.drawBase;
-    drawRecord->frameBase = x3_gRenderStateBlock.workBase;
+    drawRecord->workBase = x3_gRenderStateBlock.display_buffer_base;
+    drawRecord->frameBase = x3_gRenderStateBlock.work_buffer_base;
     drawRecord->textureBlockWidth = 8;
     drawRecord->frameBlockWidth = 8;
     drawRecord->texturePsm = 0;
@@ -223,8 +255,8 @@ void x3_drawEnvSendHalfDrawArea(void) {
     DrawEnvRecord *drawRecord;
 
     drawRecord = x3_drawEnvGetRecord();
-    drawRecord->workBase = x3_gRenderStateBlock.drawBase;
-    drawRecord->frameBase = x3_gRenderStateBlock.unk10;
+    drawRecord->workBase = x3_gRenderStateBlock.display_buffer_base;
+    drawRecord->frameBase = x3_gRenderStateBlock.aux_page;
     drawRecord->textureBlockWidth = 8;
     drawRecord->frameBlockWidth = 4;
     drawRecord->texturePsm = 0;
@@ -245,15 +277,15 @@ void x3_drawEnvSetFieldArea(void) {
     if (x3_xglRenderScaledModeIsOn()) {
         drawRecord->textureBlockWidth = 10;
         drawRecord->texturePsm = 2;
-        drawRecord->workBase = x3_gRenderStateBlock.displayPage;
+        drawRecord->workBase = x3_gRenderStateBlock.dispfb_base;
     } else {
         drawRecord->textureBlockWidth = 8;
         drawRecord->texturePsm = 0;
-        drawRecord->workBase = x3_gRenderStateBlock.largeBase;
+        drawRecord->workBase = x3_gRenderStateBlock.flip_base;
     }
     drawRecord->frameBlockWidth = 8;
     drawRecord->framePsm = 0;
-    drawRecord->frameBase = x3_gRenderStateBlock.workBase;
+    drawRecord->frameBase = x3_gRenderStateBlock.work_buffer_base;
     x3_drawEnvSendRecordPacket();
 }
 
@@ -264,8 +296,8 @@ void x3_drawEnvSendWorkFrameArea(void) {
     DrawEnvRecord *drawRecord;
 
     drawRecord = x3_drawEnvGetRecord();
-    drawRecord->workBase = x3_gRenderStateBlock.workBase;
-    drawRecord->frameBase = x3_gRenderStateBlock.spareBase;
+    drawRecord->workBase = x3_gRenderStateBlock.work_buffer_base;
+    drawRecord->frameBase = x3_gRenderStateBlock.texture_base;
     drawRecord->textureBlockWidth = 8;
     drawRecord->frameBlockWidth = 4;
     drawRecord->texturePsm = 0;
@@ -281,8 +313,8 @@ void x3_drawEnvSendHalfDrawLastArea(void) {
     DrawEnvRecord *drawRecord;
 
     drawRecord = x3_drawEnvGetRecord();
-    drawRecord->workBase = x3_gRenderStateBlock.workBase;
-    drawRecord->frameBase = x3_gRenderStateBlock.unk14;
+    drawRecord->workBase = x3_gRenderStateBlock.work_buffer_base;
+    drawRecord->frameBase = x3_gRenderStateBlock.aux_page2;
     drawRecord->textureBlockWidth = 8;
     drawRecord->frameBlockWidth = 4;
     drawRecord->texturePsm = 0;
@@ -296,8 +328,8 @@ void x3_drawEnvSendWorkFrameEdges(void) {
     DrawEnvRecord *drawRecord;
 
     drawRecord = x3_drawEnvGetRecord();
-    drawRecord->workBase = x3_gRenderStateBlock.workBase;
-    drawRecord->frameBase = x3_gRenderStateBlock.unk10;
+    drawRecord->workBase = x3_gRenderStateBlock.work_buffer_base;
+    drawRecord->frameBase = x3_gRenderStateBlock.aux_page;
     drawRecord->textureBlockWidth = 8;
     drawRecord->frameBlockWidth = 4;
     drawRecord->texturePsm = 0;
@@ -311,8 +343,8 @@ void x3_drawEnvSendWorkDisplayArea(void) {
     DrawEnvRecord *drawRecord;
 
     drawRecord = x3_drawEnvGetRecord();
-    drawRecord->workBase = x3_gRenderStateBlock.workBase;
-    drawRecord->frameBase = x3_gRenderStateBlock.drawBase;
+    drawRecord->workBase = x3_gRenderStateBlock.work_buffer_base;
+    drawRecord->frameBase = x3_gRenderStateBlock.display_buffer_base;
     drawRecord->textureBlockWidth = 8;
     drawRecord->frameBlockWidth = 8;
     drawRecord->texturePsm = 0;
@@ -325,8 +357,8 @@ void x3_drawEnvSendSecondaryFrameArea(void) {
     DrawEnvRecord *drawRecord;
 
     drawRecord = x3_drawEnvGetRecord();
-    drawRecord->workBase = x3_gRenderStateBlock.unk14;
-    drawRecord->frameBase = x3_gRenderStateBlock.spareBase;
+    drawRecord->workBase = x3_gRenderStateBlock.aux_page2;
+    drawRecord->frameBase = x3_gRenderStateBlock.texture_base;
     drawRecord->textureBlockWidth = 4;
     drawRecord->frameBlockWidth = 4;
     drawRecord->texturePsm = 0;
@@ -339,8 +371,8 @@ void x3_drawEnvSendSecondaryDisplayInsets(void) {
     DrawEnvRecord *drawRecord;
 
     drawRecord = x3_drawEnvGetRecord();
-    drawRecord->workBase = x3_gRenderStateBlock.unk14;
-    drawRecord->frameBase = x3_gRenderStateBlock.drawBase;
+    drawRecord->workBase = x3_gRenderStateBlock.aux_page2;
+    drawRecord->frameBase = x3_gRenderStateBlock.display_buffer_base;
     drawRecord->textureBlockWidth = 4;
     drawRecord->frameBlockWidth = 8;
     drawRecord->texturePsm = 0;
@@ -356,8 +388,8 @@ void x3_drawEnvSendHalfDisplayArea(void) {
     DrawEnvRecord *drawRecord;
 
     drawRecord = x3_drawEnvGetRecord();
-    drawRecord->workBase = x3_gRenderStateBlock.unk10;
-    drawRecord->frameBase = x3_gRenderStateBlock.drawBase;
+    drawRecord->workBase = x3_gRenderStateBlock.aux_page;
+    drawRecord->frameBase = x3_gRenderStateBlock.display_buffer_base;
     drawRecord->textureBlockWidth = 4;
     drawRecord->frameBlockWidth = 8;
     drawRecord->texturePsm = 0;
@@ -373,8 +405,8 @@ void x3_drawEnvSendHalfDisplayNextArea(void) {
     DrawEnvRecord *drawRecord;
 
     drawRecord = x3_drawEnvGetRecord();
-    drawRecord->workBase = x3_gRenderStateBlock.unk10;
-    drawRecord->frameBase = x3_gRenderStateBlock.workBase;
+    drawRecord->workBase = x3_gRenderStateBlock.aux_page;
+    drawRecord->frameBase = x3_gRenderStateBlock.work_buffer_base;
     drawRecord->textureBlockWidth = 4;
     drawRecord->frameBlockWidth = 8;
     drawRecord->texturePsm = 0;
@@ -388,8 +420,8 @@ void x3_drawEnvSendPrimaryFrameArea(void) {
     DrawEnvRecord *drawRecord;
 
     drawRecord = x3_drawEnvGetRecord();
-    drawRecord->workBase = x3_gRenderStateBlock.unk10;
-    drawRecord->frameBase = x3_gRenderStateBlock.spareBase;
+    drawRecord->workBase = x3_gRenderStateBlock.aux_page;
+    drawRecord->frameBase = x3_gRenderStateBlock.texture_base;
     drawRecord->textureBlockWidth = 4;
     drawRecord->frameBlockWidth = 4;
     drawRecord->texturePsm = 0;
@@ -402,8 +434,8 @@ void x3_drawEnvSendFrameWorkInsetArea(void) {
     DrawEnvRecord *drawRecord;
 
     drawRecord = x3_drawEnvGetRecord();
-    drawRecord->workBase = x3_gRenderStateBlock.spareBase;
-    drawRecord->frameBase = x3_gRenderStateBlock.workBase;
+    drawRecord->workBase = x3_gRenderStateBlock.texture_base;
+    drawRecord->frameBase = x3_gRenderStateBlock.work_buffer_base;
     drawRecord->textureBlockWidth = 4;
     drawRecord->frameBlockWidth = 8;
     drawRecord->texturePsm = 0;
@@ -417,8 +449,8 @@ void x3_drawEnvSendFrameDisplayInsetArea(void) {
     DrawEnvRecord *drawRecord;
 
     drawRecord = x3_drawEnvGetRecord();
-    drawRecord->workBase = x3_gRenderStateBlock.spareBase;
-    drawRecord->frameBase = x3_gRenderStateBlock.drawBase;
+    drawRecord->workBase = x3_gRenderStateBlock.texture_base;
+    drawRecord->frameBase = x3_gRenderStateBlock.display_buffer_base;
     drawRecord->textureBlockWidth = 4;
     drawRecord->frameBlockWidth = 8;
     drawRecord->texturePsm = 0;
@@ -479,180 +511,70 @@ void x3_drawEnvSetHalfDrawRepeat(void) {
     x3_drawEnvSendHalfDrawLastArea();
 }
 
-/* Draws a flat-coloured rectangle (startX,startY)-(endX,endY) on a draw page with the given alpha. */
+/* A fill of the rectangle (startX,startY)-(endX,endY) of a page in pixels, with the filters' scissor, the depth test
+ * "always" and the alpha channel alone written (the original's frame mask kept red, green and blue). */
+static void drawRectOnPageValues(X3PageDraw *draw, s32 pageId) {
+    filterDrawValues(draw, pageId, -1, 0);
+    draw->test = DRAW_TEST_ALWAYS;
+    draw->colorMask = ZR_WRITE_A;
+}
+
+/* Writes alpha into the alpha channel of the rectangle (startX,startY)-(endX,endY) of a page. PORT: the mask of the
+ * render services takes the top bit of the alpha written. */
 void x3_drawRectOnPage(s32 pageId, s32 alpha, s32 startX, s32 startY, s32 endX, s32 endY) {
-    s32 width;
+    X3PageDraw draw;
 
-    width = 0x200;
-    if (pageId == x3_gRenderStateBlock.spareBase || pageId == x3_gRenderStateBlock.unk14 ||
-        pageId == x3_gRenderStateBlock.unk10) {
-        width = 0x100;
-    }
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(0x8000, 0x10000000, 14, 0);
-    x3_xglPacketAppendQuad(GS_FBA_1, 0);
-    x3_xglPacketAppendQuad(GS_TEST_1, 0x30000);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, x3_gRenderStateBlock.depthBase | (0x9880LL << 17));
-    x3_xglPacketAppendQuad(GS_FRAME_1, pageId | ((s64)width << 10) | 0x00FFFFFF00000000ULL);
-    x3_xglPacketAppendQuad(GS_RGBAQ, ((s64)alpha << 24) | 0x3F80000000000000ULL);
-    x3_xglPacketAppendQuad(GS_PRIM, 6);
-    {
-        s32 xFixed = (startX << 4) + DRAW_VERTEX_ORIGIN_X;
-        s32 yFixed = (startY << 4) + DRAW_VERTEX_ORIGIN_Y;
-
-        x3_xglPacketAppendQuad(GS_XYZF2, (s64)xFixed | ((s64)yFixed << 16));
-    }
-    {
-        s32 xFixed = (endX << 4) + DRAW_VERTEX_ORIGIN_X;
-        s32 yFixed = (endY << 4) + DRAW_VERTEX_ORIGIN_Y;
-
-        x3_xglPacketAppendQuad(GS_XYZF2, (s64)xFixed | ((s64)yFixed << 16));
-    }
-    x3_xglPacketAppendQuad(GS_FRAME_1, (s64)(0x80000 | pageId) | 0xFF00000000000000ULL);
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
+    drawRectOnPageValues(&draw, pageId);
+    draw.maskWrite = ZR_MASK_FROM_ALPHA;
+    x3_pageDrawFill(&draw, DRAW_X(startX), DRAW_Y(startY), DRAW_X(endX), DRAW_Y(endY), 0, (u32)alpha << 24);
+    x3_pageDone();
 }
 
-/* Draws the rectangle (startX,startY)-(endX,endY) on a draw page; the frame word is the page with its width. */
+/* Writes alpha 0 into the rectangle (startX,startY)-(endX,endY) of a page (the mask cleared). */
 void x3_drawRectOnPageNoFba(s32 pageId, s32 startX, s32 startY, s32 endX, s32 endY) {
-    s32 width;
+    X3PageDraw draw;
 
-    width = 0x200;
-    if (pageId == x3_gRenderStateBlock.spareBase || pageId == x3_gRenderStateBlock.unk14 ||
-        pageId == x3_gRenderStateBlock.unk10) {
-        width = 0x100;
-    }
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(0x8000, 0x10000000, 14, 0);
-    x3_xglPacketAppendQuad(GS_FBA_1, 0);
-    x3_xglPacketAppendQuad(GS_TEST_1, 0x30000);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, x3_gRenderStateBlock.depthBase | (0x9880ULL << 17));
-    x3_xglPacketAppendQuad(GS_FRAME_1, pageId | ((s64)width << 10) | 0x00FFFFFF00000000ULL);
-    x3_xglPacketAppendQuad(GS_RGBAQ, 0xFE00ULL << 46);
-    x3_xglPacketAppendQuad(GS_PRIM, 6);
-    x3_xglPacketAppendQuad(GS_XYZF2,
-                        ((startX << 4) + DRAW_VERTEX_ORIGIN_X) | ((s64)((startY << 4) + DRAW_VERTEX_ORIGIN_Y) << 16));
-    x3_xglPacketAppendQuad(GS_XYZF2,
-                        ((endX << 4) + DRAW_VERTEX_ORIGIN_X) | ((s64)((endY << 4) + DRAW_VERTEX_ORIGIN_Y) << 16));
-    x3_xglPacketAppendQuad(GS_FRAME_1, (pageId | 0x80000) | (0xFF00ULL << 48));
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
+    drawRectOnPageValues(&draw, pageId);
+    draw.maskWrite = ZR_MASK_CLEAR;
+    x3_pageDrawFill(&draw, DRAW_X(startX), DRAW_Y(startY), DRAW_X(endX), DRAW_Y(endY), 0, 0);
+    x3_pageDone();
 }
 
-/* Same packet as drawRectOnPageNoFba with the FBA register set to 1 before the rectangle and 0 after it. */
+/* Writes alpha 0 with the top bit forced, 0x80, into the rectangle (startX,startY)-(endX,endY) of a page (the mask
+ * set). */
 void x3_drawRectOnPageFba(s32 pageId, s32 startX, s32 startY, s32 endX, s32 endY) {
-    s32 width;
+    X3PageDraw draw;
 
-    width = 0x200;
-    if (pageId == x3_gRenderStateBlock.spareBase || pageId == x3_gRenderStateBlock.unk14 ||
-        pageId == x3_gRenderStateBlock.unk10) {
-        width = 0x100;
-    }
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(0x8000, 0x10000000, 14, 0);
-    x3_xglPacketAppendQuad(GS_FBA_1, 1);
-    x3_xglPacketAppendQuad(GS_TEST_1, 0x30000);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, x3_gRenderStateBlock.depthBase | (0x9880ULL << 17));
-    x3_xglPacketAppendQuad(GS_FRAME_1, pageId | ((s64)width << 10) | 0x00FFFFFF00000000ULL);
-    x3_xglPacketAppendQuad(GS_RGBAQ, 0xFE00ULL << 46);
-    x3_xglPacketAppendQuad(GS_PRIM, 6);
-    x3_xglPacketAppendQuad(GS_XYZF2,
-                        ((startX << 4) + DRAW_VERTEX_ORIGIN_X) | ((s64)((startY << 4) + DRAW_VERTEX_ORIGIN_Y) << 16));
-    x3_xglPacketAppendQuad(GS_XYZF2,
-                        ((endX << 4) + DRAW_VERTEX_ORIGIN_X) | ((s64)((endY << 4) + DRAW_VERTEX_ORIGIN_Y) << 16));
-    x3_xglPacketAppendQuad(GS_FBA_1, 0);
-    x3_xglPacketAppendQuad(GS_FRAME_1, (pageId | 0x80000) | (0xFF00ULL << 48));
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
+    drawRectOnPageValues(&draw, pageId);
+    draw.fba = 1;
+    x3_pageDrawFill(&draw, DRAW_X(startX), DRAW_Y(startY), DRAW_X(endX), DRAW_Y(endY), 0, 0);
+    x3_pageDone();
 }
 
-/* Draws the rectangle (startX,startY)-(endX,endY) at depth z on a draw page. */
+/* Writes alpha 0x80 (the forced top bit) into the pixels of the rectangle (startX,startY)-(endX,endY) of a page whose
+ * depth lies behind depth (the depth test "greater"). */
 void x3_drawRectOnPageDepth(s32 pageId, s32 depth, s32 startX, s32 startY, s32 endX, s32 endY) {
-    s32 width;
-    s64 depthBits;
+    X3PageDraw draw;
 
-    width = 0x200;
-    if (pageId == x3_gRenderStateBlock.spareBase || pageId == x3_gRenderStateBlock.unk14 ||
-        pageId == x3_gRenderStateBlock.unk10) {
-        width = 0x100;
-    }
-    depthBits = (s64)depth << 32;
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(0x8000, 0x10000000, 14, 0);
-    x3_xglPacketAppendQuad(GS_FBA_1, 1);
-    x3_xglPacketAppendQuad(GS_TEST_1, 0x70000);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, x3_gRenderStateBlock.depthBase | (0x9880LL << 17));
-    x3_xglPacketAppendQuad(GS_FRAME_1, pageId | ((s64)width << 10) | 0x00FFFFFF00000000ULL);
-    x3_xglPacketAppendQuad(GS_RGBAQ, 0x3F80000000000000ULL);
-    x3_xglPacketAppendQuad(GS_PRIM, 6);
-    {
-        s32 xFixed = (startX << 4) + DRAW_VERTEX_ORIGIN_X;
-        s32 yFixed = (startY << 4) + DRAW_VERTEX_ORIGIN_Y;
-
-        x3_xglPacketAppendQuad(GS_XYZF2, (s64)xFixed | ((s64)yFixed << 16) | depthBits);
-    }
-    {
-        s32 xFixed = (endX << 4) + DRAW_VERTEX_ORIGIN_X;
-        s32 yFixed = (endY << 4) + DRAW_VERTEX_ORIGIN_Y;
-
-        x3_xglPacketAppendQuad(GS_XYZF2, (s64)xFixed | ((s64)yFixed << 16) | depthBits);
-    }
-    x3_xglPacketAppendQuad(GS_FBA_1, 0);
-    x3_xglPacketAppendQuad(GS_FRAME_1, (s64)(0x80000 | pageId) | 0xFF00000000000000ULL);
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
+    drawRectOnPageValues(&draw, pageId);
+    draw.test = DRAW_TEST_GREATER;
+    draw.fba = 1;
+    x3_pageDrawFill(&draw, DRAW_X(startX), DRAW_Y(startY), DRAW_X(endX), DRAW_Y(endY), (u32)depth, 0);
+    x3_pageDone();
 }
 
-/* Draws the rectangle (startX,startY)-(endX,endY) filled with colour (0xRRGGBB) on a draw page. */
+/* Fills the rectangle (startX,startY)-(endX,endY) of a page with colour (0xRRGGBB), its alpha kept. */
 void x3_drawRectOnPageColour(s32 pageId, u32 color, s32 startX, s32 startY, s32 endX, s32 endY) {
-    s32 width;
-    s32 red;
-    s32 green;
-    s32 blue;
+    X3PageDraw draw;
+    u32 rgba;
 
-    red = (color >> 16) & 0xFF;
-    green = (color >> 8) & 0xFF;
-    blue = color & 0xFF;
-    width = 0x200;
-    if (pageId == x3_gRenderStateBlock.spareBase || pageId == x3_gRenderStateBlock.unk14 ||
-        pageId == x3_gRenderStateBlock.unk10) {
-        width = 0x100;
-    }
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(0x8000, 0x10000000, 14, 0);
-    x3_xglPacketAppendQuad(GS_FBA_1, 0);
-    x3_xglPacketAppendQuad(GS_TEST_1, 0x30000);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, x3_gRenderStateBlock.depthBase | (0x9880LL << 17));
-    x3_xglPacketAppendQuad(GS_FRAME_1, pageId | ((s64)width << 10) | 0xFF00000000000000ULL);
-    x3_xglPacketAppendQuad(GS_RGBAQ, ((s64)blue << 16) | ((s64)green << 8) | red | 0x3F80000000000000ULL);
-    x3_xglPacketAppendQuad(GS_PRIM, 6);
-    {
-        s32 xFixed = (startX << 4) + DRAW_VERTEX_ORIGIN_X;
-        s32 yFixed = (startY << 4) + DRAW_VERTEX_ORIGIN_Y;
-
-        x3_xglPacketAppendQuad(GS_XYZF2, (s64)xFixed | ((s64)yFixed << 16));
-    }
-    {
-        s32 xFixed = (endX << 4) + DRAW_VERTEX_ORIGIN_X;
-        s32 yFixed = (endY << 4) + DRAW_VERTEX_ORIGIN_Y;
-
-        x3_xglPacketAppendQuad(GS_XYZF2, (s64)xFixed | ((s64)yFixed << 16));
-    }
-    x3_xglPacketAppendQuad(GS_FRAME_1, (s64)(0x80000 | pageId) | 0xFF00000000000000ULL);
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
+    rgba = ((color >> 16) & 0xFF) | (color & 0xFF00) | ((color & 0xFF) << 16);
+    filterDrawValues(&draw, pageId, -1, 0);
+    draw.test = DRAW_TEST_ALWAYS;
+    draw.colorMask = ZR_WRITE_RGB;
+    x3_pageDrawFill(&draw, DRAW_X(startX), DRAW_Y(startY), DRAW_X(endX), DRAW_Y(endY), 0, rgba);
+    x3_pageDone();
 }
-
-extern s32 x3_gPacketBufferBase;
-extern s32 x3_gPacketEntryCount;
-extern s32 x3_gTagQuadCount;
-
-typedef struct PacketEntry {
-    s32 word0;
-    s32 word1;
-    s32 word2;
-    s32 word3;
-} PacketEntry;
 
 typedef struct XglObject {
     s32 unk00;
@@ -674,139 +596,6 @@ typedef struct XglObject {
     u8 unk48[0x08];
     s32 flags; /* +0x50: either of bits 3 and 4 stops the phase */
 } XglObject;
-
-/* Starts an empty packet at spr_address (the scratchpad buffer). */
-void x3_xglPacketBufferInit(s32 spr_address) {
-    extern s32 x3_gPacketCursor;
-
-    x3_gPacketCursor = spr_address;
-    x3_gPacketEntryCount = 0;
-    x3_gPacketBufferBase = spr_address;
-}
-
-/* Appends one entry of four words and starts a new tag with zero quadwords. */
-void x3_xglPacketAppendEntry(s32 firstWord, s32 secondWord, s32 thirdWord, s32 fourthWord) {
-    extern void *x3_gPacketCursor;
-    extern void *x3_gPacketLastTag;
-    s32 *packetCursor;
-
-    packetCursor = x3_gPacketCursor;
-    packetCursor[0] = firstWord;
-    packetCursor[1] = secondWord;
-    packetCursor[2] = thirdWord;
-    packetCursor[3] = fourthWord;
-    x3_gPacketCursor = packetCursor + 4;
-    x3_gPacketLastTag = packetCursor;
-    x3_gTagQuadCount = 0;
-    x3_gPacketEntryCount += 1;
-}
-
-/* Appends one quadword of four integer words to the packet and counts it in the open tag. */
-void x3_xglPacketAppendWordQuad(s32 firstWord, s32 secondWord, s32 thirdWord, s32 fourthWord) {
-    extern s32 *x3_gPacketCursor;
-    s32 *packetCursor;
-
-    packetCursor = x3_gPacketCursor;
-    packetCursor[0] = firstWord;
-    packetCursor[1] = secondWord;
-    packetCursor[2] = thirdWord;
-    packetCursor[3] = fourthWord;
-    x3_gPacketCursor = packetCursor + 4;
-    x3_gPacketEntryCount += 1;
-    x3_gTagQuadCount += 1;
-}
-
-/* Appends one quadword of four floats to the packet and counts it in the open tag. */
-void x3_xglPacketAppendFloatQuad(f32 x, f32 y, f32 z, f32 w) {
-    extern f32 *x3_gPacketCursor;
-    f32 *packetCursor;
-    s32 entryCountAfter;
-    s32 nextTagQuadCount;
-
-    packetCursor = x3_gPacketCursor;
-    entryCountAfter = x3_gPacketEntryCount + 1;
-    nextTagQuadCount = x3_gTagQuadCount + 1;
-    packetCursor[0] = x;
-    packetCursor[1] = y;
-    packetCursor[2] = z;
-    packetCursor[3] = w;
-    x3_gPacketCursor = packetCursor + 4;
-    x3_gPacketEntryCount = entryCountAfter;
-    x3_gTagQuadCount = nextTagQuadCount;
-}
-
-/* Appends one GIF A+D quadword: the data in the low doubleword, the register in the high one. */
-void x3_xglPacketAppendQuad(s64 highDoubleword, s64 lowDoubleword) {
-    extern void *x3_gPacketCursor;
-    s64 *packetCursor = x3_gPacketCursor;
-    s32 oldPacketEntryCount;
-    s32 nextPacketEntryCount;
-    s32 nextTagQuadCount;
-    s32 tagQuadCountStore;
-    s64 *nextPacketCursor;
-
-    oldPacketEntryCount = x3_gPacketEntryCount;
-    nextTagQuadCount = x3_gTagQuadCount + 1;
-    nextPacketCursor = packetCursor + 2;
-    nextPacketEntryCount = oldPacketEntryCount + 1;
-    packetCursor[0] = lowDoubleword;
-    tagQuadCountStore = nextTagQuadCount;
-    /* kept: the do-while(0) block decides the emitted order of the tail stores. */
-    do {
-        packetCursor[1] = highDoubleword;
-        x3_gPacketCursor = nextPacketCursor;
-        x3_gPacketEntryCount = nextPacketEntryCount;
-        x3_gTagQuadCount = tagQuadCountStore;
-    } while (0);
-}
-
-/* ORs the quadword count of the open tag into the tag word. */
-void x3_xglPacketFinishTag(void) {
-    extern s32 *x3_gPacketLastTag;
-    *x3_gPacketLastTag |= x3_gTagQuadCount;
-}
-
-void sceVif1PkAddDirectDataN(XglPacket *packet, s32 address, s32 qwordCount);
-void sceVif1PkCloseDirectHLCode(XglPacket *packet);
-void sceVif1PkCnt(XglPacket *packet, unsigned int count);
-void sceVif1PkOpenDirectHLCode(XglPacket *packet, unsigned int count);
-XglPacket *x3_xglPacketGetCurrent();
-
-/* Sends the current packet through the VIF direct path (or the given address and count). */
-void x3_xglPacketSendDirect(s32 dataAddress, s32 qwordCount) {
-    XglPacket *packet;
-
-    packet = x3_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, (dataAddress != 0) ? dataAddress : x3_gPacketBufferBase,
-                            (qwordCount != 0) ? qwordCount : x3_gPacketEntryCount);
-    sceVif1PkCloseDirectHLCode(packet);
-}
-
-/* Number of entries in the current packet. */
-s32 x3_xglPacketGetEntryCount(void) {
-    return x3_gPacketEntryCount;
-}
-
-/* Number of quadwords in the open tag. */
-s32 x3_xglPacketGetQuadCount(void) {
-    return x3_gTagQuadCount;
-}
-
-/* Stores four words into a packet entry. */
-void x3_xglPacketSetEntryWords(PacketEntry *packetEntry, s32 firstWord, s32 secondWord, s32 thirdWord, s32 fourthWord) {
-    packetEntry->word0 = firstWord;
-    packetEntry->word1 = secondWord;
-    packetEntry->word2 = thirdWord;
-    packetEntry->word3 = fourthWord;
-}
-
-/* Stores a GIF A+D quadword into a packet entry, low doubleword first. */
-void x3_xglPacketSetEntryQuad(s64 *packetEntry, s64 highDoubleword, s64 lowDoubleword) {
-    packetEntry[0] = lowDoubleword;
-    packetEntry[1] = highDoubleword;
-}
 
 /* Converts hue (degrees), saturation and value (0-255) to RGB (0-255): the standard HSV sector formula. */
 void x3_colorHsvToRgb(s32 hue, u8 saturation, u8 maxChannel, s32 *red, s32 *green, s32 *blue) {
@@ -860,36 +649,27 @@ void x3_colorHsvToRgb(s32 hue, u8 saturation, u8 maxChannel, s32 *red, s32 *gree
     }
 }
 
-/* Sends an empty packet whose entry sets GS_SCISSOR_1 to x 0..511, y 0..447. */
+/* Sets the filters' scissor to the whole picture, x 0..511, y 0..447. */
 void x3_xglPacketSendFixedHeader(void) {
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(0x8000, 0x10000000, 0xE, 0);
-    x3_xglPacketAppendQuad(GS_SCISSOR_1, (((0x01BF0000L << 0x10) | 0x1FF) << 0x10));
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
+    filterScissor[0] = 0;
+    filterScissor[1] = 0x1FF;
+    filterScissor[2] = 0;
+    filterScissor[3] = 0x1BF;
 }
 
 XglCamera *x3_xglStudioSelectGetActiveCamera(int studioIndex);
 
-/* Sends GS_SCISSOR_1 for the active camera window: startX = left, startY = top, endX = right - 1, endY = bottom - 1. */
+/* Sets the filters' scissor to the active camera window: left to right - 1, top to bottom - 1. */
 void x3_drawEnvSetCameraScissor(void) {
     XglCamera *camera;
-    s32 bottom;
-    s32 right;
-    s32 top;
-    s32 left;
 
     camera = x3_xglStudioSelectGetActiveCamera(0);
-    bottom = camera->screen.window.component[3];
-    left = camera->screen.window.component[0];
-    right = camera->screen.window.component[2];
-    top = camera->screen.window.component[1];
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(0x8000, 0x10000000, 14, 0);
-    x3_xglPacketAppendQuad(GS_SCISSOR_1, ((s64)(bottom - 1) << 48) | ((s64)(right - 1) << 16) | ((s64)top << 32) | left);
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
+    filterScissor[0] = (s32)camera->screen.window.component[0];
+    filterScissor[1] = (s32)camera->screen.window.component[2] - 1;
+    filterScissor[2] = (s32)camera->screen.window.component[1];
+    filterScissor[3] = (s32)camera->screen.window.component[3] - 1;
 }
+
 
 extern f32 x3_gXglPacketBudgetMargin;
 
@@ -899,8 +679,8 @@ void x3_xglSetPacketBudgetMargin(f32 offsetAmount) {
     x3_gXglPacketBudgetMargin = offsetAmount;
 }
 
-f32 x3_xglPacketUsedPercentBySize();
-f32 x3_xglPacketUsedPercentByCursor();
+f32 x3_xglPacketUsedPercentBySize(void);
+f32 x3_xglPacketUsedPercentByCursor(void);
 
 /* Nonzero when the packet buffer is nearly full: 85 minus the stored margin is below either packet fill percentage
  * (xglPacketUsedPercentBySize or xglPacketUsedPercentByCursor). */
@@ -972,6 +752,18 @@ s32 x3_interpolateLinear(s32 mapInput, s32 mapMin, s32 mapMax, s32 scaledMin, s3
     return (mapOffset * (scaledSpan / mapSpan)) + scaledMin;
 }
 
+/* One vertex of a list: x and y as the original's vertex words (the drawing origin added), u and v in sixteenths of a
+ * texel. */
+static void filterVertex(X3DrawVertex *vertex, s32 xWord, s32 yWord, u32 z, u32 rgba, s32 u, s32 v) {
+    vertex->x = X3_DRAW_X(xWord);
+    vertex->y = X3_DRAW_Y(yWord);
+    vertex->z = z;
+    vertex->rgba = rgba;
+    vertex->u = u;
+    vertex->v = v;
+}
+
+
 typedef struct WindowCopy {
     s32 unmodeled_00;
     s32 alpha;       /* +0x04 */
@@ -995,7 +787,7 @@ s32 x3_xglFilterShouldSkip(void);
 
 /* Screen filter 4, BLUR in the game's filter name list.
  * Draws the studio copy window: the source is the display page (copy->source == 0) or the work page,
- * with insets, offset, alpha and blend mode; skipped when xglFilterShouldSkip(). */
+ * with insets, offset, alpha and blend mode. Skipped when xglFilterShouldSkip(). */
 void x3_filterBlurDraw(WindowCopy *copy) {
     XglCamera *camera;
     u32 insetLeft;
@@ -1015,6 +807,8 @@ void x3_filterBlurDraw(WindowCopy *copy) {
     s32 top;
     s32 right;
     s32 bottom;
+    s32 textureBase;
+    X3PageDraw draw;
 
     fromDisplay = copy->source == 0;
     alpha = (u8)copy->alpha;
@@ -1050,64 +844,33 @@ void x3_filterBlurDraw(WindowCopy *copy) {
     right = ((u32)camera->screen.window.vector.z << 4) + (offsetX << 4) + DRAW_VERTEX_ORIGIN_X;
     top = ((u32)camera->screen.window.vector.y << 4) + (offsetY << 4) + DRAW_VERTEX_ORIGIN_Y;
     bottom = ((u32)camera->screen.window.vector.w << 4) + (offsetY << 4) + DRAW_VERTEX_ORIGIN_Y;
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(0x8000, 0x10000000, 14, 0);
-    x3_xglPacketAppendQuad(GS_TEXFLUSH, 0);
-    x3_xglPacketAppendQuad(GS_FBA_1, 0);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, (s64)x3_gRenderStateBlock.depthBase | ((s64)GS_PSMZ24 << 24) | ((s64)1 << 32));
-    x3_xglPacketAppendQuad(GS_TEST_1, 0x30000);
-    x3_xglPacketAppendQuad(GS_CLAMP_1, 0);
-    if (copy->large) {
-        x3_xglPacketAppendQuad(GS_FRAME_1, (s64)x3_gRenderStateBlock.workBase | ((s64)8 << 16) | ((s64)0xFF000000U << 32));
+    /* The source: the picture before (the scaled mode's display page, 640 wide) or the work page. */
+    if (!fromDisplay) {
+        textureBase = RENDER_PAGES.work_buffer_base;
+    } else if (x3_xglRenderScaledModeIsOn()) {
+        textureBase = RENDER_PAGES.dispfb_base;
     } else {
-        x3_xglPacketAppendQuad(GS_FRAME_1, (s64)x3_gRenderStateBlock.drawBase | ((s64)8 << 16) | ((s64)0xFF000000U << 32));
+        textureBase = RENDER_PAGES.flip_base;
     }
-    switch (blendMode) {
-    case 1: x3_xglPacketAppendQuad(GS_ALPHA_1, (s64)0x68 | ((s64)alpha << 32)); break;
-    case 2: x3_xglPacketAppendQuad(GS_ALPHA_1, (s64)0x62 | ((s64)alpha << 32)); break;
-    case 3: x3_xglPacketAppendQuad(GS_ALPHA_1, (s64)0xA8 | ((s64)alpha << 32)); break;
-    default: x3_xglPacketAppendQuad(GS_ALPHA_1, (s64)0x64 | ((s64)alpha << 32)); break;
-    }
-    if (x3_xglRenderScaledModeIsOn()) {
-        if (fromDisplay) {
-            x3_xglPacketAppendQuad(GS_TEX0_1, (s64)(x3_gRenderStateBlock.displayPage * 32) | ((s64)10 << 14) |
-                                               ((s64)2 << 20) | ((s64)10 << 26) | ((s64)9 << 30) | ((s64)1 << 34));
-        } else {
-            x3_xglPacketAppendQuad(GS_TEX0_1, (s64)(x3_gRenderStateBlock.workBase * 32) | ((s64)8 << 14) | ((s64)0 << 20) |
-                                               ((s64)9 << 26) | ((s64)9 << 30) | ((s64)1 << 34));
-        }
-    } else {
-        if (fromDisplay) {
-            x3_xglPacketAppendQuad(GS_TEX0_1, (s64)(x3_gRenderStateBlock.largeBase * 32) | ((s64)8 << 14) | ((s64)0 << 20) |
-                                               ((s64)9 << 26) | ((s64)9 << 30) | ((s64)1 << 34));
-        } else {
-            x3_xglPacketAppendQuad(GS_TEX0_1, (s64)(x3_gRenderStateBlock.workBase * 32) | ((s64)8 << 14) | ((s64)0 << 20) |
-                                               ((s64)9 << 26) | ((s64)9 << 30) | ((s64)1 << 34));
-        }
-    }
-    x3_xglPacketAppendQuad(GS_TEX1_1, 0x60);
-    x3_xglPacketAppendQuad(GS_RGBAQ,
-                        (s64)0x80 | ((s64)0x80 << 8) | ((s64)0x80 << 16) | ((s64)0x80 << 24) | ((s64)0x3F800000 << 32));
-    x3_xglPacketAppendQuad(GS_PRIM, 0x156);
-    x3_xglPacketAppendQuad(GS_UV, (s64)textureLeft | ((s64)textureTop << 16));
-    x3_xglPacketAppendQuad(GS_XYZF2, (s64)left | ((s64)top << 16));
-    x3_xglPacketAppendQuad(GS_UV, (s64)textureRight | ((s64)textureBottom << 16));
-    x3_xglPacketAppendQuad(GS_XYZF2, (s64)right | ((s64)bottom << 16));
+    filterDrawValues(&draw, copy->large ? RENDER_PAGES.work_buffer_base : RENDER_PAGES.display_buffer_base, textureBase,
+                     1);
+    draw.test = DRAW_TEST_ALWAYS;
+    draw.colorMask = ZR_WRITE_RGB;
+    x3_pageDrawBlendMode(&draw, blendMode >= 1 && blendMode <= 3 ? blendMode : 0, alpha);
+    x3_pageDrawSprite(&draw, left, top, right, bottom, textureLeft, textureTop, textureRight, textureBottom, 0,
+                      DRAW_RGBA_NEUTRAL);
     if (copy->large) {
-        x3_xglPacketAppendQuad(GS_TEX0_1, (s64)(x3_gRenderStateBlock.workBase * 32) | ((s64)8 << 14) | ((s64)0 << 20) |
-                                           ((s64)9 << 26) | ((s64)9 << 30) | ((s64)1 << 34));
-        x3_xglPacketAppendQuad(GS_ALPHA_1, 0x54);
-        x3_xglPacketAppendQuad(GS_FRAME_1, (s64)x3_gRenderStateBlock.drawBase | ((s64)8 << 16) | ((s64)0xFF000000U << 32));
-        x3_xglPacketAppendQuad(GS_PRIM, 0x156);
-        x3_xglPacketAppendQuad(GS_UV, 0);
-        x3_xglPacketAppendQuad(GS_XYZF2, 0x71F76FF8);
-        x3_xglPacketAppendQuad(GS_UV, 0x1C002000);
-        x3_xglPacketAppendQuad(GS_XYZF2, (s64)0x8FF8 | ((s64)0x8DF7 << 16));
+        /* The work page onto the display through the destination alpha: (Cs - Cd) * Ad + Cd. */
+        filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 1);
+        draw.test = DRAW_TEST_ALWAYS;
+        draw.colorMask = ZR_WRITE_RGB;
+        x3_pageDrawBlendMode(&draw, 4, 0);
+        x3_pageDrawSprite(&draw, DRAW_X(0), DRAW_Y(0), DRAW_X(512), DRAW_Y(448), 0, 0, 512 << 4, 448 << 4, 0,
+                          DRAW_RGBA_NEUTRAL);
     }
-    x3_xglPacketAppendQuad(GS_FRAME_1, (s64)x3_gRenderStateBlock.drawBase | ((s64)8 << 16) | ((s64)0xFF000000U << 32));
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
+    x3_pageDone();
 }
+
 
 typedef struct MosaicParams {
     u8 unmodeled_00[4];
@@ -1124,33 +887,22 @@ typedef struct MosaicParams {
     s32 type;
 } MosaicParams;
 
-extern s64 x3_gFilterQuadPacketTemplate[];
-extern u16 gRenderDisplayBufferBase[];
-void sceVif1PkAddDataN(s32 packet, s32 address, s32 qwordCount);
+/* The end (exclusive) of the run of pixels from start on whose texel, kept by the mask (u & mask), stays the same, at
+ * most end. */
+static s32 mosaicRunEnd(s32 start, s32 end, s32 mask) {
+    s32 position = start + 1;
 
-typedef struct GsWords {
-    s32 w0;
-    s32 w1;
-    s32 w2;
-    s32 w3;
-} GsWords;
-
-/* Stores four words into a GS word block. */
-static inline void setWords(GsWords *dst, s32 firstWord, s32 secondWord, s32 thirdWord, s32 fourthWord) {
-    dst->w0 = firstWord;
-    dst->w1 = secondWord;
-    dst->w2 = thirdWord;
-    dst->w3 = fourthWord;
+    while (position < end && (position & mask) == (start & mask)) {
+        position++;
+    }
+    return position;
 }
 
-/* Scratchpad view of the packet words written by the mosaic filter. */
-#define SCRATCHPAD_DOUBLEWORDS ((u64 *)XGL_SCRATCHPAD)
-#define SCRATCHPAD_WORDS ((GsWords *)0x70000000)
-
 /* Screen filter 5, MOSAIC in the game's filter name list.
- * Draws one sprite centred on (centerX, centerY) whose texture is clamped with a region-repeat mask (tagBits), so the
- * picture shows as square blocks; the packet is built in the scratchpad and sent through VIF1. */
-void x3_filterMosaicDraw(MosaicParams *params, s32 packet) {
+ * Draws one sprite centred on (centerX, centerY) whose texels are kept by the mask tagBits ^ 0x3FF (the original's
+ * region repeat), so the picture shows as blocks, blended by the vertex alpha after type. PORT: the region repeat is
+ * drawn as one sprite a block, each reading the texel its block kept, nearest. */
+void x3_filterMosaicDraw(MosaicParams *params, XglPacket *packet) {
     s32 depth = params->depth;
     s32 centerX = params->centerX;
     s32 centerY = params->centerY;
@@ -1164,32 +916,55 @@ void x3_filterMosaicDraw(MosaicParams *params, s32 packet) {
     s32 type = params->type;
     s32 halfWidth;
     s32 halfHeight;
+    s32 mask;
+    s32 x0;
+    s32 y0;
+    s32 x1;
+    s32 y1;
+    s32 x;
+    s32 y;
+    s32 xEnd;
+    s32 yEnd;
+    u32 rgba;
+    X3PageDraw draw;
 
-    switch (type) {
-    case 1: x3_gFilterQuadPacketTemplate[10] = 0x48; break;
-    case 2: x3_gFilterQuadPacketTemplate[10] = 0x42; break;
-    default: x3_gFilterQuadPacketTemplate[10] = 0x44; break;
-    }
+    (void)packet;
     if (x3_xglFilterShouldSkip() != 0) {
         return;
     }
-    x3_gFilterQuadPacketTemplate[8] = (s64)(gRenderDisplayBufferBase[0] << 5) | 0x24020000 | ((s64)0x9000 << 18);
-    x3_gFilterQuadPacketTemplate[12] = ((s64)(tagBits ^ 0x3FF) << 4) | ((s64)(tagBits ^ 0x3FF) << 24) | 0xF;
     halfWidth = width >> 1;
     halfHeight = height >> 1;
-    setWords(SCRATCHPAD_WORDS + 0, 0, 0, 0, 0x51000006);
-    setWords(SCRATCHPAD_WORDS + 1, 0x8001, 0x50AB4000, 0x53531, 0);
-    setWords(SCRATCHPAD_WORDS + 2, red, green, blue, alpha);
-    setWords(SCRATCHPAD_WORDS + 3, (centerX - halfWidth) << 4, (centerY - halfHeight) << 4, 0, 0);
-    setWords(SCRATCHPAD_WORDS + 4, ((centerX - halfWidth) << 4) + 0x6FF8, ((centerY - halfHeight) << 4) + 0x71F7, depth,
-             0);
-    setWords(SCRATCHPAD_WORDS + 5, (centerX + halfWidth) << 4, (centerY + halfHeight) << 4, 0, 0);
-    setWords(SCRATCHPAD_WORDS + 6, ((centerX + halfWidth) << 4) + 0x6FF8, ((centerY + halfHeight) << 4) + 0x71F7, depth,
-             0);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, (s32)x3_gFilterQuadPacketTemplate, 0x1C);
-    sceVif1PkAddDataN(packet, SCRATCHPAD_WORDS, 0x1C);
+    mask = (tagBits ^ 0x3FF) & 0x3FF;
+    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.display_buffer_base, 0);
+    draw.linear = 0;
+    draw.test = DRAW_TEST_GREATER;
+    switch (type) {
+    case 1: x3_pageDrawBlend(&draw, 0, 2, 0, 1, 0); break;
+    case 2: x3_pageDrawBlend(&draw, 2, 0, 0, 1, 0); break;
+    default: x3_pageDrawBlend(&draw, 0, 1, 0, 1, 0); break;
+    }
+    rgba = (u32)(red & 0xFF) | ((u32)(green & 0xFF) << 8) | ((u32)(blue & 0xFF) << 16) | ((u32)(alpha & 0xFF) << 24);
+    x0 = centerX - halfWidth;
+    y0 = centerY - halfHeight;
+    x1 = centerX + halfWidth;
+    y1 = centerY + halfHeight;
+    if (x0 < 0 || y0 < 0 || x1 > 1024 || y1 > 1024) {
+        return;
+    }
+    for (y = y0; y < y1; y = yEnd) {
+        yEnd = mosaicRunEnd(y, y1, mask);
+        for (x = x0; x < x1; x = xEnd) {
+            s32 u = ((x & mask) << 4) + 8;
+            s32 v = ((y & mask) << 4) + 8;
+
+            xEnd = mosaicRunEnd(x, x1, mask);
+            x3_pageDrawSprite(&draw, DRAW_X(x), DRAW_Y(y), DRAW_X(xEnd), DRAW_Y(yEnd), u, v, u, v,
+                              (u32)depth, rgba);
+        }
+    }
+    x3_pageDone();
 }
+
 
 /* Screen quad of the filter passes: the rectangle and its colour, read from the caller's record. */
 typedef struct ScreenQuad {
@@ -1206,58 +981,30 @@ typedef struct ScreenQuad {
     u32 flags;
 } ScreenQuad;
 
-/* Appends the two corners of a sprite centred on (x, y), at depth z, in 12.4 fixed point. */
-static inline void drawSprite(s32 x, s32 y, s32 width, s32 height, s32 depth) {
+/* Screen filter 6, NEGAPOSI in the game's filter name list.
+ * Draws the screen quad in its colour with the blend (Cs - Cd) * 128 (a white quad gives the negative) into the page
+ * chosen by quad->flags bit 2 (set: work page), red, green and blue alone. PORT: the blend by the constant 128 is the
+ * blend by the source alpha with the quad's alpha 0x80. */
+void x3_filterNegaposiDraw(ScreenQuad *quad) {
     s32 halfWidth;
     s32 halfHeight;
+    u32 rgba;
+    X3PageDraw draw;
 
-    halfWidth = width >> 1;
-    halfHeight = height >> 1;
-    x3_xglPacketAppendQuad(4, (s64)(((x - halfWidth) << 4) + 0x6FF8) | ((s64)(((y - halfHeight) << 4) + 0x71F7) << 16) |
-                               ((s64)depth << 32));
-    x3_xglPacketAppendQuad(4, (s64)(((x + halfWidth) << 4) + 0x6FF8) | ((s64)(((y + halfHeight) << 4) + 0x71F7) << 16) |
-                               ((s64)depth << 32));
-}
-
-/* Sets the RGBAQ colour of the following sprite (alpha 0x80, Q = 1.0). */
-static inline void setColor(s32 red, s32 green, s32 blue) {
-    x3_xglPacketAppendQuad(1,
-                        (s64)red | ((s64)green << 8) | ((s64)blue << 16) | ((s64)0x80 << 24) | ((s64)0x3F800000 << 32));
-}
-
-/* Screen filter 6, NEGAPOSI in the game's filter name list.
- * Draws the screen quad into the frame buffer page chosen by quad->flags bit 2 (set: work page). */
-void x3_filterNegaposiDraw(ScreenQuad *quad) {
-    s32 red;
-    s32 blue;
-    s32 green;
-    s32 x;
-    s32 y;
-    s32 depth;
-    s32 width;
-    s32 height;
-
-    x = quad->centerX;
-    y = quad->centerY;
-    depth = quad->depth;
-    width = quad->width;
-    height = quad->height;
-    red = quad->red;
-    green = quad->green;
-    blue = quad->blue;
     if (x3_xglFilterShouldSkip() != 0) {
         return;
     }
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(0x8000, 0x10000000, 14, 0);
-    x3_xglPacketAppendQuad(76, ((quad->flags >> 2) & 1) ? ((s64)x3_gRenderStateBlock.workBase | 0xFF00000000080000ULL)
-                                                     : ((s64)x3_gRenderStateBlock.drawBase | 0xFF00000000080000ULL));
-    x3_xglPacketAppendQuad(66, 0x80000000A4ULL);
-    setColor(red, green, blue);
-    x3_xglPacketAppendQuad(0, 70);
-    drawSprite(x, y, width, height, depth);
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
+    halfWidth = quad->width >> 1;
+    halfHeight = quad->height >> 1;
+    rgba = (u32)(quad->red & 0xFF) | ((u32)(quad->green & 0xFF) << 8) | ((u32)(quad->blue & 0xFF) << 16) | 0x80000000u;
+    filterDrawValues(&draw, ((quad->flags >> 2) & 1) ? RENDER_PAGES.work_buffer_base : RENDER_PAGES.display_buffer_base,
+                     -1, 0);
+    draw.test = DRAW_TEST_ALWAYS;
+    draw.colorMask = ZR_WRITE_RGB;
+    x3_pageDrawBlend(&draw, 0, 1, 0, 2, 0x80);
+    x3_pageDrawFill(&draw, DRAW_X(quad->centerX - halfWidth), DRAW_Y(quad->centerY - halfHeight),
+                    DRAW_X(quad->centerX + halfWidth), DRAW_Y(quad->centerY + halfHeight), (u32)quad->depth, rgba);
+    x3_pageDone();
 }
 
 /* The screen filter settings passed to the filter passes. */
@@ -1266,303 +1013,37 @@ typedef struct ScreenFilter {
     s32 hue;        /* +0x04: degrees */
     s32 saturation; /* +0x08 */
     s32 value;      /* +0x0C */
-    s32 blendFix;   /* +0x10: FIX value of GS ALPHA */
+    s32 blendFix;   /* +0x10: the constant of the blend */
     s32 blendMode;  /* +0x14 */
     u8 unk18[0x50 - 0x18];
     u32 unk50_0 : 2;
     u32 additiveBlend : 1; /* +0x50 bit 2 */
 } ScreenFilter;
 
-/* VIF MSCAL: start the VU1 microprogram at the given address (in 8-byte units). */
-#define XGL_VIF_MSCAL(address) (0x14000000 | ((u32)(address) >> 3))
-/* VIF FLUSHA. */
-#define XGL_VIF_FLUSHA 0x11000000
-/* IEEE-754 bits of 1.0f, the Q (perspective) word of RGBAQ. */
-#define XGL_FLOAT_ONE_BITS 0x3F800000
-/* Scratchpad start of the packet buffer. */
-#define XGL_SCRATCHPAD 0x70000000
-/* One word of the packet being built in the scratchpad. */
-#define SCRATCHPAD_WORD(index) (((u32 *)XGL_SCRATCHPAD)[index])
-
-extern s32 gFilterHsvPacketQwc[];
-extern u8 gFilterHsvPacketData[];
-extern u8 gFilterVuMicrocodeStart[];
-extern u8 D_40[];
-void sceVif1PkRef(XglPacket *packet, void *data, s32 qwordCount, s32 opt1, s32 opt2, s32 irq);
-void sceVif1PkOpenUpkCode(XglPacket *packet, s32 vuAddress, s32 unpackCommand, s32 cycleLength, s32 writeLength);
-void sceVif1PkAddUpkData128N(XglPacket *packet, s32 address, s32 qwordCount);
-void sceVif1PkCloseUpkCode(XglPacket *packet);
-void sceVif1PkAddCode(XglPacket *packet, s32 code);
-
-/* Queues one frame copy drawRecord: the work and frame pages, the blend, and the source and destination
- * rectangles of the copy in blocks of textureBlockWidth x frameBlockWidth. */
-static inline void xglFilterQueueCopy(s32 workBase, s32 frameBase, s32 blendFix, s32 blendMode, s32 textureBlockWidth,
-                                      s32 frameBlockWidth, s32 sourceX0, s32 sourceY0, s32 sourceY1, s32 destinationX0,
-                                      s32 destinationY0, s32 destinationX1, s32 destinationY1) {
-    DrawEnvRecord *drawRecord;
-
-    drawRecord = x3_drawEnvGetRecord();
-    drawRecord->workBase = workBase;
-    drawRecord->frameBase = frameBase;
-    drawRecord->textureBlockWidth = textureBlockWidth;
-    drawRecord->frameBlockWidth = frameBlockWidth;
-    drawRecord->texturePsm = 0;
-    drawRecord->framePsm = 0;
-    drawRecord->blendFix = blendFix;
-    drawRecord->blendMode = blendMode;
-    drawRecord->sourceRect[0] = sourceX0;
-    drawRecord->sourceRect[1] = sourceY0;
-    drawRecord->sourceRect[2] = 0x200;
-    drawRecord->sourceRect[3] = sourceY1;
-    drawRecord->destinationRect[0] = destinationX0;
-    drawRecord->destinationRect[1] = destinationY0;
-    drawRecord->destinationRect[2] = destinationX1;
-    drawRecord->destinationRect[3] = destinationY1;
-    x3_drawEnvSendRecordPacket();
-}
-
-/* Draws the filtered half of the frame back onto the displayed page: one sprite from screen row top to row
- * bottom (GS XYZ, 1/16 pixel), clipped to the active camera window. */
-static inline void xglFilterDrawSprite(ScreenFilter *filter, s32 top, s32 bottom) {
-    XglCamera *camera;
-    s32 scissorLeft;
-    s32 scissorTop;
-    s32 scissorRight;
-    s32 scissorBottom;
-
-    camera = x3_xglStudioSelectGetActiveCamera(0);
-    scissorBottom = camera->screen.window.vector.w;
-    scissorRight = camera->screen.window.vector.z;
-    scissorTop = camera->screen.window.vector.y;
-    scissorLeft = camera->screen.window.vector.x;
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_SCISSOR_1, GS_SET_SCISSOR(scissorLeft, scissorRight - 1, scissorTop, scissorBottom - 1));
-    x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.spareBase * 32, 8, 0, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-    if (filter->additiveBlend) {
-        x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 1, 1, 0));
-    } else {
-        x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 2, 0x80));
-    }
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
-    x3_xglPacketAppendQuad(GS_PRIM, 0x156);
-    x3_xglPacketAppendQuad(GS_UV, 0);
-    x3_xglPacketAppendQuad(GS_XYZF2, GS_SET_XYZ(0x6FF8, top, 0));
-    x3_xglPacketAppendQuad(GS_UV, GS_SET_UV(0x2000, 0xE00));
-    x3_xglPacketAppendQuad(GS_XYZF2, GS_SET_XYZ(0x8FF8, bottom, 0));
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
-}
-
 /* Screen filter 9, MONOTONE in the game's filter name list.
- * Uploads the colour filter: a hue-tinted gray ramp CLUT, then draws the frame through it with the VU1 sprite program.
- */
+ * The original turned the picture grey and tinted it: it read each colour byte of the picture as the index of a grey
+ * ramp, added the three with the weights 0x26, 0x4B and 0x0F of 128 (red, green, blue), multiplied the grey by the
+ * colour of hue, saturation and value (colorHsvToRgb), and drew it back over the display at blendFix with the blend
+ * mode, or added it with additiveBlend. PORT: the render services have no draw that mixes the channels of a picture
+ * (the grey of a capture), so the filter draws nothing until they have one. */
 void x3_filterMonotoneDraw(ScreenFilter *filter, XglPacket *vifPacket) {
-    s32 hue;
-    u8 saturation;
-    u8 brightness;
-    u8 blendFix;
-    s32 blendMode;
+    static int reported;
     s32 red;
     s32 green;
     s32 blue;
-    s32 clutIndex;
 
-    hue = filter->hue % 360;
-    saturation = filter->saturation;
-    brightness = filter->value;
-    blendFix = filter->blendFix;
-    blendMode = filter->blendMode;
+    (void)vifPacket;
     if (x3_xglFilterShouldSkip()) {
         return;
     }
-    x3_colorHsvToRgb(hue, saturation, brightness, &red, &green, &blue);
-    x3_drawEnvSetLarge();
-    sceVif1PkRef(vifPacket, gFilterHsvPacketData, gFilterHsvPacketQwc[0], 0, 0, 0);
-    sceVif1PkCnt(vifPacket, 0);
-
-    sceVif1PkOpenUpkCode(vifPacket, 0x40, 0x6C, 1, 1);
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendFloatQuad(256.0f, 64.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendWordQuad(0x20, 0x38, 0, 0);
-    x3_xglPacketAppendWordQuad(0x000201F3, 0x000A01F3, 0x001201F3, 0x001A01F3);
-    x3_xglPacketAppendWordQuad(0x002201F3, 0x002A01F3, 0x003201F3, 0x003A01F3);
-    x3_xglPacketAppendWordQuad(0x004201F3, 0x004A01F3, 0x005201F3, 0x005A01F3);
-    x3_xglPacketAppendWordQuad(0x006201F3, 0x006A01F3, 0x007201F3, 0x007A01F3);
-    x3_xglPacketAppendWordQuad(0x008201F3, 0x008A01F3, 0x009201F3, 0x009A01F3);
-    x3_xglPacketAppendWordQuad(0x00A201F3, 0x00AA01F3, 0x00B201F3, 0x00BA01F3);
-    x3_xglPacketAppendWordQuad(0x00C201F3, 0x00CA01F3, 0x00D201F3, 0x00DA01F3);
-    x3_xglPacketAppendWordQuad(0x00E201F3, 0x00EA01F3, 0x00F201F3, 0x00FA01F3);
-    sceVif1PkAddUpkData128N(vifPacket, XGL_SCRATCHPAD, x3_xglPacketGetEntryCount());
-    sceVif1PkCloseUpkCode(vifPacket);
-
-    /* The gray ramp CLUT, in the GS CSM1 order (entries 8-15 and 16-23 of each block of 32 swapped). */
-    sceVif1PkOpenUpkCode(vifPacket, 0x60, 0x6C, 1, 1);
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendEntry(4, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_BITBLTBUF, GS_SET_BITBLTBUF(0, 0, 0, x3_gRenderStateBlock.spareBase * 32, 4, 0));
-    x3_xglPacketAppendQuad(GS_TRXPOS, 0);
-    x3_xglPacketAppendQuad(GS_TRXREG, GS_SET_TRXREG(16, 16));
-    x3_xglPacketAppendQuad(GS_TRXDIR, 0);
-    x3_xglPacketAppendEntry(0x40, 0x08000000, 0, 0);
-    for (clutIndex = 0; clutIndex < 256; clutIndex += 8) {
-        switch (clutIndex & 0x18) {
-        case 0:
-        case 0x18:
-            x3_xglPacketAppendWordQuad(clutIndex * 0x01010101, (clutIndex + 1) * 0x01010101, (clutIndex + 2) * 0x01010101,
-                                    (clutIndex + 3) * 0x01010101);
-            x3_xglPacketAppendWordQuad((clutIndex + 4) * 0x01010101, (clutIndex + 5) * 0x01010101,
-                                    (clutIndex + 6) * 0x01010101, (clutIndex + 7) * 0x01010101);
-            break;
-        case 0x10:
-            x3_xglPacketAppendWordQuad((clutIndex - 8) * 0x01010101, (clutIndex - 7) * 0x01010101,
-                                    (clutIndex - 6) * 0x01010101, (clutIndex - 5) * 0x01010101);
-            x3_xglPacketAppendWordQuad((clutIndex - 4) * 0x01010101, (clutIndex - 3) * 0x01010101,
-                                    (clutIndex - 2) * 0x01010101, (clutIndex - 1) * 0x01010101);
-            break;
-        case 0x08:
-            x3_xglPacketAppendWordQuad((clutIndex + 8) * 0x01010101, (clutIndex + 9) * 0x01010101,
-                                    (clutIndex + 10) * 0x01010101, (clutIndex + 11) * 0x01010101);
-            x3_xglPacketAppendWordQuad((clutIndex + 12) * 0x01010101, (clutIndex + 13) * 0x01010101,
-                                    (clutIndex + 14) * 0x01010101, (clutIndex + 15) * 0x01010101);
-            break;
-        }
+    x3_colorHsvToRgb(filter->hue % 360, (u8)filter->saturation, (u8)filter->value, &red, &green, &blue);
+    if (!reported) {
+        reported = 1;
+        zlog_write(zlog_channel("x3.draw"), ZLOG_WARN,
+                   "the MONOTONE filter needs a grey picture of a capture, which the render services lack");
     }
-    x3_xglPacketAppendEntry(GIF_TAG_EOP | 2, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_TEXFLUSH, 0);
-    x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.drawBase * 32, 8, 0x1B, 9, 9, 1, 1,
-                                               x3_gRenderStateBlock.spareBase * 32, 0, 0, 0, 1));
-    sceVif1PkAddUpkData128N(vifPacket, XGL_SCRATCHPAD, x3_xglPacketGetEntryCount());
-    sceVif1PkCloseUpkCode(vifPacket);
-    sceVif1PkAddCode(vifPacket, XGL_VIF_MSCAL(gFilterVuMicrocodeStart));
-    sceVif1PkAddCode(vifPacket, XGL_VIF_FLUSHA);
-
-    /* Pass 1: the frame through the CLUT into the work page. */
-    sceVif1PkOpenUpkCode(vifPacket, 0xC0, 0x6C, 1, 1);
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP | 0x12, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_SCISSOR_1, GS_SET_SCISSOR(0, 511, 0, 895));
-    x3_xglPacketAppendQuad(GS_FBA_1, 0);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, GS_PSMZ24, 1));
-    x3_xglPacketAppendQuad(GS_TEST_1, GS_SET_TEST(1, 0, 0, 1, 0, 0, 1, 1));
-    x3_xglPacketAppendQuad(GS_CLAMP_1, 0);
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.spareBase, 8, 0, 0));
-    x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 2, 0x80));
-    x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.workBase * 32, 8, 0, 9, 10, 1, 1, 0, 0, 0, 0, 0));
-    x3_xglPacketAppendQuad(GS_TEX1_1, 0);
-    x3_xglPacketAppendQuad(GS_TEXA, GS_SET_RGBAQ(0, 0, 0, 0, 0x80));
-    x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-    x3_xglPacketAppendQuad(GS_PRIM, 0x116);
-    x3_xglPacketAppendQuad(GS_UV, 0);
-    x3_xglPacketAppendQuad(GS_XYZF2, 0x71F76FF8);
-    x3_xglPacketAppendQuad(GS_UV, 0);
-    x3_xglPacketAppendQuad(GS_XYZF2, 0x71F76FF8);
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.spareBase, 8, 2, 0));
-    x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.workBase * 32, 8, 2, 9, 10, 1, 1, 0, 0, 0, 0, 0));
-    x3_xglPacketAppendEntry(GIF_TAG_EOP | 1, 0x408B4000, 0x5353, 0);
-    x3_xglPacketAppendFloatQuad(0.0f, 0.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(28664.0f, 29175.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(0.0f, 0.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(28664.0f, 29175.0f, 0.0f, 0.0f);
-    sceVif1PkAddUpkData128N(vifPacket, XGL_SCRATCHPAD, x3_xglPacketGetEntryCount());
-    sceVif1PkCloseUpkCode(vifPacket);
-
-    /* Pass 2: the tint, blended over the frame. */
-    sceVif1PkOpenUpkCode(vifPacket, 0xE0, 0x6C, 1, 1);
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP | 9, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.spareBase, 8, 0, 0xFF00FFFF));
-    x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.workBase * 32, 8, 0, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-    x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(1, 2, 2, 0, 0x26));
-    x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x0F, 0x80, XGL_FLOAT_ONE_BITS));
-    x3_xglPacketAppendQuad(GS_PRIM, 0x156);
-    x3_xglPacketAppendQuad(GS_UV, 0);
-    x3_xglPacketAppendQuad(GS_XYZF2, 0x71F76FF8);
-    x3_xglPacketAppendQuad(GS_UV, 0);
-    x3_xglPacketAppendQuad(GS_XYZF2, 0x71F76FF8);
-    sceVif1PkAddUpkData128N(vifPacket, XGL_SCRATCHPAD, x3_xglPacketGetEntryCount());
-    sceVif1PkCloseUpkCode(vifPacket);
-
-    sceVif1PkOpenUpkCode(vifPacket, 0xF0, 0x6C, 1, 1);
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP | 0xA, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_TEXFLUSH, 0);
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.spareBase, 8, 0, 0xFF00FFFF));
-    x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.spareBase * 32, 8, 0x1B, 9, 9, 1, 1, 0, 0, 0, 0, 0));
-    x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x4B));
-    x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-    x3_xglPacketAppendQuad(GS_PRIM, 0x156);
-    x3_xglPacketAppendQuad(GS_UV, 0);
-    x3_xglPacketAppendQuad(GS_XYZF2, 0x71F76FF8);
-    x3_xglPacketAppendQuad(GS_UV, GS_SET_UV(0x2000, 0xE00));
-    x3_xglPacketAppendQuad(GS_XYZF2, 0x7FF78FF8);
-    sceVif1PkAddUpkData128N(vifPacket, XGL_SCRATCHPAD, x3_xglPacketGetEntryCount());
-    sceVif1PkCloseUpkCode(vifPacket);
-
-    /* Pass 3: the filter colour through the VU1 sprite program. */
-    sceVif1PkOpenUpkCode(vifPacket, 0x100, 0x6C, 1, 1);
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP | 3, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.spareBase, 8, 0, 0xFF000000));
-    x3_xglPacketAppendQuad(GS_TEX0_1,
-                        GS_SET_TEX0(x3_gRenderStateBlock.spareBase * 32, 16, 0x13, 10, 10, 1, 0, 0, 0, 0, 0, 0));
-    x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(red, green, blue, 0x80, XGL_FLOAT_ONE_BITS));
-    x3_xglPacketAppendEntry(GIF_TAG_EOP | 1, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_CLAMP_1, 0);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP | 1, 0xC08B4000, 0x53535353, 0x5353);
-    x3_xglPacketAppendFloatQuad(128.0f, 0.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(28664.0f, 29175.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(384.0f, 32.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(28920.0f, 29207.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(64.0f, 64.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(28664.0f, 29207.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(192.0f, 96.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(28792.0f, 29239.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(320.0f, 64.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(28792.0f, 29207.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(448.0f, 96.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(28920.0f, 29239.0f, 0.0f, 0.0f);
-    sceVif1PkAddUpkData128N(vifPacket, XGL_SCRATCHPAD, x3_xglPacketGetEntryCount());
-    sceVif1PkCloseUpkCode(vifPacket);
-
-    /* The top half of the frame. */
-    sceVif1PkOpenUpkCode(vifPacket, 0x50, 0x6C, 1, 1);
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendQuad(GS_UV, 0);
-    x3_xglPacketAppendQuad(GS_XYZF2, 0x71F76FF8);
-    x3_xglPacketAppendQuad(GS_UV, GS_SET_UV(0x2000, 0xE00));
-    x3_xglPacketAppendQuad(GS_XYZF2, 0x7FF78FF8);
-    x3_xglPacketAppendFloatQuad(0.0f, 0.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(28792.0f, 29175.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(128.0f, 7168.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(28920.0f, 36343.0f, 0.0f, 0.0f);
-    sceVif1PkAddUpkData128N(vifPacket, XGL_SCRATCHPAD, x3_xglPacketGetEntryCount());
-    sceVif1PkCloseUpkCode(vifPacket);
-    sceVif1PkAddCode(vifPacket, XGL_VIF_MSCAL(D_40));
-    sceVif1PkAddCode(vifPacket, XGL_VIF_FLUSHA);
-    xglFilterQueueCopy(x3_gRenderStateBlock.workBase, x3_gRenderStateBlock.spareBase, blendFix, blendMode, 8, 8, 0, 0, 0xE0,
-                       0, 0, 0x200, 0xE0);
-    xglFilterDrawSprite(filter, 0x71F7, 0x7FF7);
-
-    /* The bottom half of the frame. */
-    sceVif1PkOpenUpkCode(vifPacket, 0x50, 0x6C, 1, 1);
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendQuad(GS_UV, GS_SET_UV(0, 0xE00));
-    x3_xglPacketAppendQuad(GS_XYZF2, 0x71F76FF8);
-    x3_xglPacketAppendQuad(GS_UV, GS_SET_UV(0x2000, 0x1C00));
-    x3_xglPacketAppendQuad(GS_XYZF2, 0x7FF78FF8);
-    x3_xglPacketAppendFloatQuad(0.0f, 7168.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(28792.0f, 29175.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(128.0f, 14336.0f, 0.0f, 0.0f);
-    x3_xglPacketAppendFloatQuad(28920.0f, 36343.0f, 0.0f, 0.0f);
-    sceVif1PkAddUpkData128N(vifPacket, XGL_SCRATCHPAD, x3_xglPacketGetEntryCount());
-    sceVif1PkCloseUpkCode(vifPacket);
-    sceVif1PkAddCode(vifPacket, XGL_VIF_MSCAL(D_40));
-    sceVif1PkAddCode(vifPacket, XGL_VIF_FLUSHA);
-    xglFilterQueueCopy(x3_gRenderStateBlock.workBase, x3_gRenderStateBlock.spareBase, blendFix, blendMode, 8, 8, 0, 0xE0,
-                       0x1C0, 0, 0, 0x200, 0xE0);
-    xglFilterDrawSprite(filter, 0x7FF7, 0x8DF7);
 }
+
 
 struct DrawEnvRecord *x3_drawEnvGetRecord(void);
 
@@ -1655,14 +1136,14 @@ again:
         default: x3_drawEnvSetLarge(); break;
         case 1: x3_drawEnvSetHalfDraw(); break;
         case 2:
-            setWindowPages(x3_gRenderStateBlock.drawBase, x3_gRenderStateBlock.unk10, 8, 8, 0, 2, 128, 3, 0, 0, 0x200, 0x1C0,
+            setWindowPages(x3_gRenderStateBlock.display_buffer_base, x3_gRenderStateBlock.aux_page, 8, 8, 0, 2, 128, 3, 0, 0, 0x200, 0x1C0,
                            0, 0, 0x200, 0xE0);
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 32;
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 33;
             x3_drawEnvSendRecordPacket();
             break;
         case 3:
-            setWindowPages(x3_gRenderStateBlock.drawBase, x3_gRenderStateBlock.unk10, 8, 4, 0, 2, 128, 3, 0, 0, 0x200, 0x1C0,
+            setWindowPages(x3_gRenderStateBlock.display_buffer_base, x3_gRenderStateBlock.aux_page, 8, 4, 0, 2, 128, 3, 0, 0, 0x200, 0x1C0,
                            0, 0, 0x100, 0x1C0);
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 34;
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 35;
@@ -1694,14 +1175,14 @@ again:
             x3_drawEnvSendHalfDisplayArea();
             break;
         case 2:
-            setWindowPages(x3_gRenderStateBlock.unk10, x3_gRenderStateBlock.drawBase, 8, 8, 2, 0, alpha, 0, 0, 0, 0x200, 0xE0,
+            setWindowPages(x3_gRenderStateBlock.aux_page, x3_gRenderStateBlock.display_buffer_base, 8, 8, 2, 0, alpha, 0, 0, 0, 0x200, 0xE0,
                            0, 0, 0x200, 0x1C0);
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 40;
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 41;
             x3_drawEnvSendRecordPacket();
             break;
         case 3:
-            setWindowPages(x3_gRenderStateBlock.unk10, x3_gRenderStateBlock.drawBase, 4, 8, 2, 0, alpha, 0, 0, 0, 0x100,
+            setWindowPages(x3_gRenderStateBlock.aux_page, x3_gRenderStateBlock.display_buffer_base, 4, 8, 2, 0, alpha, 0, 0, 0, 0x100,
                            0x1C0, 0, 0, 0x200, 0x1C0);
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 42;
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 43;
@@ -1739,13 +1220,6 @@ typedef struct WaveFilter {
     u32 unmodeled_50_5 : 27;
 } WaveFilter;
 
-typedef struct WaveSprite {
-    PacketEntry firstTexel;
-    PacketEntry firstPoint;
-    PacketEntry secondTexel;
-    PacketEntry secondPoint;
-} WaveSprite;
-
 #define WAVE_COLUMNS 16
 #define WAVE_ROWS 14
 #define WAVE_CELL 512 /* 32 pixels in 12.4 fixed point */
@@ -1765,20 +1239,12 @@ static inline u32 waveClamp(u32 coord, u32 lowBound, u32 highBound) {
     return result;
 }
 
-/* Writes the four words of a wave packet tag. */
-static inline void waveSetTag(PacketEntry *tag, s32 firstWord, s32 secondWord, s32 thirdWord, s32 fourthWord) {
-    tag->word0 = firstWord;
-    tag->word1 = secondWord;
-    tag->word2 = thirdWord;
-    tag->word3 = fourthWord;
-}
-
 float x3_xglSin(float angle);
 
 /* Screen filter 11, SWELL2 in the game's filter name list.
- * Wave pass: advances the two 12-bit wave phases and sends a 16 x 14 grid of sprites whose corners
- * are displaced by the wave, clamped to the window. */
-void x3_filterSwell2Draw(WaveFilter *filter, s32 packet) {
+ * Wave pass: advances the two 12-bit wave phases and draws a 16 x 14 grid of sprites of the work page (a copy of the
+ * display) whose texture corners are displaced by the wave, clamped to the window. */
+void x3_filterSwell2Draw(WaveFilter *filter, XglPacket *packet) {
     s32 depth = filter->depth;
     s32 amplitudeX = filter->amplitudeX;
     s32 phaseStepX = filter->phaseStepX;
@@ -1803,12 +1269,15 @@ void x3_filterSwell2Draw(WaveFilter *filter, s32 packet) {
     s32 right;
     s32 bottom;
     XglCamera *camera;
-    u32 *columnOffsets = (u32 *)XGL_SCRATCHPAD;       /* 17 column offsets */
-    u32 *rowOffsets = (u32 *)(XGL_SCRATCHPAD + 0x44); /* 17 row offsets */
-    WaveSprite *sprite = (WaveSprite *)(XGL_SCRATCHPAD + 0x80);
+    u32 columnOffsets[WAVE_COLUMNS + 1];
+    u32 rowOffsets[WAVE_COLUMNS + 1];
+    X3DrawVertex sprites[WAVE_COLUMNS * WAVE_ROWS * 2];
+    X3DrawVertex *sprite = sprites;
     s32 nextColumn;
     s32 i;
+    X3PageDraw draw;
 
+    (void)packet;
     camera = x3_xglStudioSelectGetActiveCamera(0);
     windowLeft = camera->screen.window.vector.x;
     windowTop = camera->screen.window.vector.y;
@@ -1822,30 +1291,21 @@ void x3_filterSwell2Draw(WaveFilter *filter, s32 packet) {
         return;
     }
     x3_drawEnvSetLarge();
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_TEX1_1, 0x60);
-    x3_xglPacketAppendQuad(GS_TEST_1, 0x70000);
+    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 1);
+    draw.test = DRAW_TEST_GREATER;
+    draw.colorMask = ZR_WRITE_RGB;
     switch (mode) {
-    case 1: x3_xglPacketAppendQuad(GS_ALPHA_1, ((s64)blendAmount << 32) | 0x68); break;
-    case 2: x3_xglPacketAppendQuad(GS_ALPHA_1, ((s64)blendAmount << 32) | 0x62); break;
-    default: x3_xglPacketAppendQuad(GS_ALPHA_1, ((s64)blendAmount << 32) | 0x64); break;
+    case 1: x3_pageDrawBlendMode(&draw, 1, blendAmount); break;
+    case 2: x3_pageDrawBlendMode(&draw, 2, blendAmount); break;
+    default: x3_pageDrawBlendMode(&draw, 0, blendAmount); break;
     }
-    x3_xglPacketAppendQuad(GS_TEX0_1, (x3_gRenderStateBlock.workBase << 5) | 0x24020000 | ((s64)0xC800 << 19));
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
-
-    waveSetTag((PacketEntry *)XGL_SCRATCHPAD, 0x80E0, 0x40AF4000, 0x5353, 0);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, XGL_SCRATCHPAD, 1);
 
     phaseX = (f32)*offsetX * 0.0015343555f;
     phaseY = (f32)*offsetY * 0.0015343555f;
     for (i = 0; i < 17; i++) {
-        columnOffsets[i] = (u32)((f32)amplitudeX * x3_xglSin(phaseX));
-        rowOffsets[i] = (u32)((f32)amplitudeY * x3_xglSin(phaseY));
+        /* A negative offset wraps, as the console's conversion gave it. */
+        columnOffsets[i] = (u32)(s32)((f32)amplitudeX * x3_xglSin(phaseX));
+        rowOffsets[i] = (u32)(s32)((f32)amplitudeY * x3_xglSin(phaseY));
         phaseX += (f32)(255 - phaseStepX) * 3.1415927f / 255.0f;
         phaseY += (f32)(255 - phaseStepY) * 3.1415927f / 255.0f;
     }
@@ -1862,29 +1322,21 @@ void x3_filterSwell2Draw(WaveFilter *filter, s32 packet) {
     for (column = 0; column < WAVE_COLUMNS; column++) {
         for (row = 0; row < WAVE_ROWS; row++) {
             nextColumn = column * WAVE_CELL + WAVE_CELL;
-            sprite->firstTexel.word0 = waveClamp(column * WAVE_CELL + columnOffsets[column], left, right);
-            sprite->firstTexel.word1 = waveClamp(WAVE_PIXEL_FIXED(row * 32) + rowOffsets[row], top, bottom);
-            sprite->firstTexel.word2 = 0;
-            sprite->firstTexel.word3 = 0;
-            sprite->firstPoint.word0 = column * WAVE_CELL + WAVE_ORIGIN_X;
-            sprite->firstPoint.word1 = WAVE_PIXEL_FIXED(row * 32) + WAVE_ORIGIN_Y;
-            sprite->firstPoint.word2 = depth;
-            sprite->firstPoint.word3 = 0;
-            sprite->secondTexel.word0 = waveClamp(nextColumn + columnOffsets[column + 1], left, right);
-            sprite->secondTexel.word1 = waveClamp(WAVE_PIXEL_FIXED((row + 1) * 32) + rowOffsets[row + 1], top, bottom);
-            sprite->secondTexel.word2 = 0;
-            sprite->secondTexel.word3 = 0;
-            sprite->secondPoint.word0 = WAVE_PIXEL_FIXED((column + 1) * 32) + WAVE_ORIGIN_X;
-            sprite->secondPoint.word1 = (row + 1) * WAVE_CELL + WAVE_ORIGIN_Y;
-            sprite->secondPoint.word2 = depth;
-            sprite->secondPoint.word3 = 0;
-            sceVif1PkAddDirectDataN(packet, XGL_SCRATCHPAD + 0x80, 4);
+            filterVertex(&sprite[0], column * WAVE_CELL + WAVE_ORIGIN_X, WAVE_PIXEL_FIXED(row * 32) + WAVE_ORIGIN_Y,
+                         (u32)depth, DRAW_RGBA_NEUTRAL,
+                         (s32)waveClamp(column * WAVE_CELL + columnOffsets[column], left, right),
+                         (s32)waveClamp(WAVE_PIXEL_FIXED(row * 32) + rowOffsets[row], top, bottom));
+            filterVertex(&sprite[1], WAVE_PIXEL_FIXED((column + 1) * 32) + WAVE_ORIGIN_X,
+                         (row + 1) * WAVE_CELL + WAVE_ORIGIN_Y, (u32)depth, DRAW_RGBA_NEUTRAL,
+                         (s32)waveClamp(nextColumn + columnOffsets[column + 1], left, right),
+                         (s32)waveClamp(WAVE_PIXEL_FIXED((row + 1) * 32) + rowOffsets[row + 1], top, bottom));
+            sprite += 2;
         }
     }
-    sceVif1PkCloseDirectHLCode(packet);
+    x3_pageDrawPrimitives(&draw, X3_DRAW_SPRITES, sprites, WAVE_COLUMNS * WAVE_ROWS * 2);
+    x3_pageDone();
 }
 
-u32 x3_xglSRand(void);
 
 typedef struct WavyBlurParams {
     u8 unmodeled_00[4];
@@ -1899,7 +1351,6 @@ typedef struct WavyBlurParams {
 } WavyBlurParams;
 
 static f32 gXglWarpRandomScales[512];
-extern s32 x3_gXglWarpGifTag[];
 
 typedef struct WarpVertex {
     s32 u;
@@ -1929,10 +1380,12 @@ typedef struct WarpVertex {
 #define WARP_SCREEN_HEIGHT 0x1C0
 
 /* Screen filter 12, WAVY BLUR in the game's filter name list.
- * Radial zoom blur: four GS draw passes over the 512x448 screen, then a triangle fan from the zoom centre with one
- * vertex per step along the screen edges (each edge texel pulled towards the centre by a random scale), sent as
- * one VIF direct packet. */
-void x3_filterWavyBlurDraw(WavyBlurParams *params, s32 packet) {
+ * Radial zoom blur: four draw passes over the 512x448 screen, then a triangle fan from the zoom centre with one
+ * vertex per step along the screen edges (each edge texel pulled towards the centre by a random scale), drawn as
+ * one fan. */
+void x3_filterWavyBlurDraw(WavyBlurParams *params, XglPacket *packet) {
+    /* The centre, at most 128 + 112 + 128 + 112 edge vertices at the smallest step, and the closing vertex. */
+    static X3DrawVertex fan[1 + 128 + 112 + 128 + 112 + 1];
     s32 alpha;
     s32 originX;
     s32 originY;
@@ -1948,9 +1401,8 @@ void x3_filterWavyBlurDraw(WavyBlurParams *params, s32 packet) {
     s32 mirrorShiftX;
     s32 mirrorShiftY;
     DrawEnvRecord *record;
-    WarpVertex *vertex;
-    WarpVertex *firstVertex;
-    s32 *packetWords;
+    X3DrawVertex *vertex;
+    X3PageDraw draw;
     u32 randomRange;
     f32 *scaleCursor;
     s32 vertexCount;
@@ -2055,35 +1507,15 @@ void x3_filterWavyBlurDraw(WavyBlurParams *params, s32 packet) {
         x3_drawEnvSendLargeArea();
     }
 
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_SCISSOR_1, GS_SET_SCISSOR(windowLeft, windowRight - 1, windowTop, windowBottom - 1));
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
-    x3_xglPacketAppendQuad(GS_CLAMP_1, 0);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, GS_PSMZ24, 1));
-    switch (mode) {
-    case 1: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, enabled)); break;
-    case 2: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(2, 0, 2, 1, enabled)); break;
-    default: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, enabled)); break;
-    }
-    x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.workBase * 32, 8, 0, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-    x3_xglPacketAppendQuad(GS_TEX1_1, 0x60);
-    x3_xglPacketAppendQuad(GS_TEST_1, 0x50000);
-    x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
-
-    /* Vertex 0 is the centre; the packet tag takes the first 16 bytes of scratchpad. */
-    vertex = (WarpVertex *)(XGL_SCRATCHPAD + 0x10);
+    /* Vertex 0 is the centre. PORT: the word the original's vertices carried as alpha is their depth. */
+    vertex = fan;
     vertexCount = 1;
     vertex->u = (mirrorShiftX * 2 + originX) * 8;
     vertex->v = (mirrorShiftY * 2 + originY) * 8;
-    vertex->unmodeled_08 = 0;
-    vertex->unmodeled_0C = 0;
-    vertex->x = originX * 16 + 0x6FF8;
-    vertex->y = originY * 16 + 0x71F7;
-    vertex->alpha = alpha;
-    vertex->unmodeled_1C = 0;
+    vertex->x = X3_DRAW_X(originX * 16 + 0x6FF8);
+    vertex->y = X3_DRAW_Y(originY * 16 + 0x71F7);
+    vertex->z = (u32)alpha;
+    vertex->rgba = DRAW_RGBA_NEUTRAL;
     vertex++;
 
     /* Top edge, left to right. */
@@ -2097,12 +1529,10 @@ void x3_filterWavyBlurDraw(WavyBlurParams *params, s32 packet) {
         vertex->u = vertexU;
         vertexV = (u32)(((f32)originY + (f32)(-originY) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftY * 16));
         vertex->v = vertexV;
-        vertex->unmodeled_08 = 0;
-        vertex->unmodeled_0C = 0;
-        vertex->x = i * 16 + 0x6FF8;
-        vertex->y = 0x71F7;
-        vertex->alpha = alpha;
-        vertex->unmodeled_1C = 0;
+        vertex->x = X3_DRAW_X(i * 16 + 0x6FF8);
+        vertex->y = X3_DRAW_Y(0x71F7);
+        vertex->z = (u32)alpha;
+        vertex->rgba = DRAW_RGBA_NEUTRAL;
         vertex++;
         vertexCount++;
     }
@@ -2119,12 +1549,10 @@ void x3_filterWavyBlurDraw(WavyBlurParams *params, s32 packet) {
         vertex->u = vertexU;
         vertexV = (u32)(((f32)originY + (f32)(j - originY) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftY * 16));
         vertex->v = vertexV;
-        vertex->unmodeled_08 = 0;
-        vertex->unmodeled_0C = 0;
-        vertex->x = 0x8FF8;
-        vertex->y = j * 16 + 0x71F7;
-        vertex->alpha = alpha;
-        vertex->unmodeled_1C = 0;
+        vertex->x = X3_DRAW_X(0x8FF8);
+        vertex->y = X3_DRAW_Y(j * 16 + 0x71F7);
+        vertex->z = (u32)alpha;
+        vertex->rgba = DRAW_RGBA_NEUTRAL;
         vertex++;
         vertexCount++;
     }
@@ -2141,12 +1569,10 @@ void x3_filterWavyBlurDraw(WavyBlurParams *params, s32 packet) {
         vertexV = (u32)(((f32)originY + (f32)(WARP_SCREEN_HEIGHT - originY) * scale) * 16.0f * 0.5f +
                         (f32)(mirrorShiftY * 16));
         vertex->v = vertexV;
-        vertex->unmodeled_08 = 0;
-        vertex->unmodeled_0C = 0;
-        vertex->x = i * 16 + 0x6FF8;
-        vertex->y = 0x8DF7;
-        vertex->alpha = alpha;
-        vertex->unmodeled_1C = 0;
+        vertex->x = X3_DRAW_X(i * 16 + 0x6FF8);
+        vertex->y = X3_DRAW_Y(0x8DF7);
+        vertex->z = (u32)alpha;
+        vertex->rgba = DRAW_RGBA_NEUTRAL;
         vertex++;
         vertexCount++;
     }
@@ -2162,39 +1588,31 @@ void x3_filterWavyBlurDraw(WavyBlurParams *params, s32 packet) {
         vertex->u = vertexU;
         vertexV = (u32)(((f32)originY + (f32)(j - originY) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftY * 16));
         vertex->v = vertexV;
-        vertex->unmodeled_08 = 0;
-        vertex->unmodeled_0C = 0;
-        vertex->x = 0x6FF8;
-        vertex->y = j * 16 + 0x71F7;
-        vertex->alpha = alpha;
-        vertex->unmodeled_1C = 0;
+        vertex->x = X3_DRAW_X(0x6FF8);
+        vertex->y = X3_DRAW_Y(j * 16 + 0x71F7);
+        vertex->z = (u32)alpha;
+        vertex->rgba = DRAW_RGBA_NEUTRAL;
         vertex++;
         vertexCount++;
     }
 
-    /* The strip closes on the first edge vertex (vertex 1). */
+    /* The fan closes on the first edge vertex (vertex 1). */
+    *vertex = fan[1];
     vertexCount++;
-    packetWords = (s32 *)XGL_SCRATCHPAD;
-    packetWords[0] = x3_gXglWarpGifTag[0] | vertexCount;
-    packetWords[1] = x3_gXglWarpGifTag[1];
-    packetWords[2] = x3_gXglWarpGifTag[2];
-    packetWords[3] = x3_gXglWarpGifTag[3];
-    packetWords += 4;
-    /* The closing vertex repeats vertex 1, read as words. */
-    vertex->u = packetWords[8];
-    vertex->v = packetWords[9];
-    vertex->unmodeled_08 = packetWords[10];
-    vertex->unmodeled_0C = packetWords[11];
-    vertex->x = packetWords[12];
-    vertex->y = packetWords[13];
-    vertex->alpha = packetWords[14];
-    vertex->unmodeled_1C = packetWords[15];
-
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, XGL_SCRATCHPAD, vertexCount * 2 + 1);
-    sceVif1PkCloseDirectHLCode(packet);
+    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 0);
+    x3_pageDrawScissor(&draw, windowLeft, windowRight - 1, windowTop, windowBottom - 1);
+    draw.test = DRAW_TEST_GEQUAL;
+    draw.colorMask = ZR_WRITE_RGB;
+    switch (mode) {
+    case 1: x3_pageDrawBlendMode(&draw, 1, enabled); break;
+    case 2: x3_pageDrawBlendMode(&draw, 2, enabled); break;
+    default: x3_pageDrawBlendMode(&draw, 0, enabled); break;
+    }
+    x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_FAN, fan, vertexCount);
+    x3_pageDone();
 }
+
+
 
 typedef struct RadialBlur {
     s32 unmodeled_00;
@@ -2216,12 +1634,6 @@ typedef struct RadialBlur {
     s32 field;     /* +0x30: nonzero copies through the field buffers */
 } RadialBlur;
 
-/* A packet quadword moved as one 128-bit value. */
-typedef unsigned int PacketQuadword __attribute__((mode(TI)));
-
-#define RADIAL_BLUR_PACKET ((PacketEntry *)XGL_SCRATCHPAD)
-#define RADIAL_BLUR_ENTRY(index) ((s64 *)(RADIAL_BLUR_PACKET + (index)))
-
 float x3_xglCos(float angle);
 
 /* Sets the draw record of a radial blur copy: the given source rectangle and the destination (256,0)-(512,256). */
@@ -2240,11 +1652,19 @@ static inline void radialBlurCopySet(s32 blendFix, s32 blendMode, s32 left, s32 
     record->destinationRect[3] = 0x100;
 }
 
+/* The texel place of the WAVY BLUR2 copy in the work page: u as given, v less 256 rows, each held by the region clamp
+ * 0x101..0x1FF of the original (in sixteenths, from the middle of the edge texel). */
+#define WAVY_BLUR2_CLAMP(place) ((place) < 0x101 * 16 + 8 ? 0x101 * 16 + 8 : (place) > 0x1FF * 16 + 8 ? 0x1FF * 16 + 8 : (place))
+#define WAVY_BLUR2_U(place) WAVY_BLUR2_CLAMP(place)
+#define WAVY_BLUR2_V(place) (WAVY_BLUR2_CLAMP(place) - 0x1000)
+
 /* Screen filter 38, WAVY BLUR2 in the game's filter name list.
  * Radial blur: copies the current frame into the work buffer under a blended
- * quad, then builds a fan of rim vertices around the blur centre and sends it
- * as one GS packet. */
+ * quad, then builds a fan of rim vertices around the blur centre and draws it
+ * as one fan. */
 void x3_filterWavyBlur2Draw(RadialBlur *blur) {
+    /* The centre, at most 500 rim vertices and the closing one. */
+    static X3DrawVertex fan[1 + 500 + 1];
     s32 depth;
     s32 centerX;
     s32 centerY;
@@ -2266,14 +1686,12 @@ void x3_filterWavyBlur2Draw(RadialBlur *blur) {
     s32 clampedSectorCount;
     s32 sectorIndex;
     s32 texelOrigin;
-    PacketEntry *packet;
-    PacketEntry *firstRimEntry;
-    PacketEntry *entry;
+    X3DrawVertex *entry;
+    X3PageDraw draw;
     s32 fixedCenterX;
     s32 fixedCenterY;
     XglCamera *camera;
     f32 stretchScale;
-    u32 packetSize;
 
     depth = blur->depth;
     centerX = blur->centerX;
@@ -2309,25 +1727,20 @@ void x3_filterWavyBlur2Draw(RadialBlur *blur) {
         x3_drawEnvSendLargeArea();
     }
 
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_SCISSOR_1, GS_SET_SCISSOR(windowLeft, windowRight - 1, windowTop, windowBottom - 1));
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
-    x3_xglPacketAppendQuad(GS_CLAMP_1, GS_SET_CLAMP(2, 2, 0x101, 0x1FF, 0x101, 0x1FF));
-    x3_xglPacketAppendQuad(GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, GS_PSMZ24, 1));
+    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 0);
+    x3_pageDrawScissor(&draw, windowLeft, windowRight - 1, windowTop, windowBottom - 1);
+    draw.test = DRAW_TEST_GEQUAL;
+    draw.colorMask = ZR_WRITE_RGB;
     switch (blendMode) {
-    case 3: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, (s64)alpha)); break;
-    case 1: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 0, 1, 0x80)); break;
-    case 2: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(2, 0, 0, 1, 0x80)); break;
-    default: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 0, 1, 0x80)); break;
+    case 3: x3_pageDrawBlend(&draw, 0, 1, 2, 1, alpha); break;
+    case 1: x3_pageDrawBlend(&draw, 0, 2, 0, 1, 0x80); break;
+    case 2: x3_pageDrawBlend(&draw, 2, 0, 0, 1, 0x80); break;
+    default: x3_pageDrawBlend(&draw, 0, 1, 0, 1, 0x80); break;
     }
-    x3_xglPacketAppendQuad(GS_TEX0_1,
-                        GS_SET_TEX0(x3_gRenderStateBlock.workBase * 32 - 0x800, 8, 0, 8, 8, 0, 0, 0, 0, 0, 0, 0));
-    x3_xglPacketAppendQuad(GS_TEX1_1, 0x60);
-    x3_xglPacketAppendQuad(GS_TEST_1, 0x50000);
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
 
+    /* PORT: the original read the copy at (256, 0) of the work page as a texture of its own that began 256 rows
+     * above the page, texel places from 0x1000, held by a region clamp to 0x101..0x1FF on both axes. Here the work
+     * page is read with v less 0x1000 and the clamp is applied to each vertex's place. */
     fixedCenterX = centerX << 4;
     fixedCenterY = centerY << 4;
     /* kept: both field arms store 0x1000; the branch decides the emitted code. */
@@ -2336,18 +1749,13 @@ void x3_filterWavyBlur2Draw(RadialBlur *blur) {
     } else {
         texelOrigin = 0x1000;
     }
-    packet = RADIAL_BLUR_PACKET;
     texelU = x3_interpolateLinearFixed16(centerX, windowLeft, windowRight, 0, 0x100) + texelOrigin;
     texelV = x3_interpolateLinearFixed16(centerY, windowTop, windowBottom, 0, 0x100) + texelOrigin;
-    x3_xglPacketSetEntryWords(RADIAL_BLUR_PACKET, GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
-    x3_xglPacketSetEntryQuad(RADIAL_BLUR_ENTRY(1), GS_PRIM, 0x15D);
-    x3_xglPacketSetEntryQuad(RADIAL_BLUR_ENTRY(2), GS_RGBAQ, GS_SET_RGBAQ(red, green, blue, alpha, XGL_FLOAT_ONE_BITS));
-    x3_xglPacketSetEntryQuad(RADIAL_BLUR_ENTRY(3), GS_UV, GS_SET_UV((s64)texelU, (s64)texelV));
-    x3_xglPacketSetEntryQuad(RADIAL_BLUR_ENTRY(4), GS_XYZF2,
-                          GS_SET_XYZ(fixedCenterX + 0x6FF8, fixedCenterY + 0x71F7, depth));
-    x3_xglPacketSetEntryQuad(RADIAL_BLUR_ENTRY(5), GS_RGBAQ, GS_SET_RGBAQ(red, green, blue, 0, XGL_FLOAT_ONE_BITS));
-    entry = RADIAL_BLUR_PACKET + 6;
-    firstRimEntry = entry;
+    entry = fan;
+    filterVertex(entry, fixedCenterX + 0x6FF8, fixedCenterY + 0x71F7, (u32)depth,
+                 (u32)red | ((u32)green << 8) | ((u32)blue << 16) | ((u32)alpha << 24), WAVY_BLUR2_U(texelU),
+                 WAVY_BLUR2_V(texelV));
+    entry++;
 
     stretchScale = stretch ? (f32)stretch / 10000.0f : 0.0f;
     if (sectorCount <= 500) {
@@ -2388,22 +1796,21 @@ void x3_filterWavyBlur2Draw(RadialBlur *blur) {
         rimY += fixedCenterY;
         rimU = x3_interpolateLinear(texelU + fixedCenterX, windowLeft, windowRight, 0, 0x1000);
         rimV = x3_interpolateLinear(texelV, windowTop, windowBottom, 0, 0x1000);
-        x3_xglPacketSetEntryQuad((s64 *)entry, GS_UV, GS_SET_UV((s64)(rimU + 0x1000), (s64)(rimV + 0x1000)));
-        entry++;
-        x3_xglPacketSetEntryQuad((s64 *)entry, GS_XYZF2, GS_SET_XYZ(rimX + 0x6FF8, rimY + 0x71F7, depth));
+        /* The rim's colour is the centre's with alpha 0. */
+        filterVertex(entry, rimX + 0x6FF8, rimY + 0x71F7, (u32)depth,
+                     (u32)red | ((u32)green << 8) | ((u32)blue << 16), WAVY_BLUR2_U(rimU + 0x1000),
+                     WAVY_BLUR2_V(rimV + 0x1000));
         entry++;
     }
 
     /* Close the fan with the first rim vertex. */
-    *(PacketQuadword *)entry = *(PacketQuadword *)firstRimEntry;
+    *entry = fan[1];
     entry++;
-    firstRimEntry++;
-    *(PacketQuadword *)entry = *(PacketQuadword *)firstRimEntry;
-    entry++;
-    packetSize = (u8 *)entry - (u8 *)packet;
-    packet->word0 = (packet->word0 & 0x8000) | ((packetSize - 0x10) >> 4);
-    x3_xglPacketSendDirect((s32)packet, packetSize >> 4);
+    x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_FAN, fan, (s32)(entry - fan));
+    x3_pageDone();
 }
+
+
 
 #define SLOT_SIZE 0x54
 
@@ -2437,68 +1844,37 @@ typedef struct {
     s32 field;
 } ScreenQuadRecord;
 
-/* One VIF direct vertex: window corner in fixed point, depth in the z word. */
-typedef struct {
-    s32 u;
-    s32 v;
-    s32 unmodeled_08;
-    s32 unmodeled_0C;
-    s32 x;
-    s32 y;
-    s32 depth;
-    s32 unmodeled_1C;
-} QuadVertex;
-
 void x3_drawEnvSetHalfDisplayNext(void);
 void x3_drawEnvSetField(void);
-
-/* Starts an empty packet in the scratchpad with a GIF tag entry. */
-static inline void xglPacketBeginGif(void) {
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(0x8000, 0x10000000, 14, 0);
-}
-
-/* Closes the open tag and sends the packet. */
-static inline void xglPacketFinishAndSend(void) {
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
-}
-
-#define SET4(p, a, b, c, d)                                                                                            \
-    ((s32 *)(p))[0] = (a);                                                                                             \
-    ((s32 *)(p))[1] = (b);                                                                                             \
-    ((s32 *)(p))[2] = (c);                                                                                             \
-    ((s32 *)(p))[3] = (d);
-
-/* Quad vertex slots follow the 16-byte tag, 0x20 bytes apart. */
-#define QUAD_VERTEX_SLOT(slot) ((QuadVertex *)(XGL_SCRATCHPAD + 0x10 + (slot) * 0x20))
 
 /* Screen filter 14, DIR BLUR in the game's filter name list.
  * Screen quad: draws the frame through a blended quad covering the window,
  * shifted by the record's offset and placed at its depth. */
-void x3_filterDirBlurDraw(ScreenQuadRecord *quad, s32 packet) {
+void x3_filterDirBlurDraw(ScreenQuadRecord *quad, XglPacket *packet) {
     s32 depth = quad->depth;
     s32 offsetX = quad->offsetX;
     s32 offsetY = quad->offsetY;
     s32 alpha = quad->alpha;
     s32 mode = quad->mode;
     s32 field = quad->field;
-    CAM *camera = x3_xglStudioSelectGetActiveCamera(0);
+    XglCamera *camera = x3_xglStudioSelectGetActiveCamera(0);
     s32 windowLeft;
     s32 windowTop;
     s32 windowRight;
     s32 windowBottom;
     s32 offsetXY[2];
-    QuadVertex *vertex;
+    X3DrawVertex strip[4];
+    X3PageDraw draw;
 
-    windowLeft = camera->win[0];
-    windowTop = camera->win[1];
-    windowRight = camera->win[2];
-    windowBottom = camera->win[3];
+    (void)packet;
+    windowLeft = camera->screen.window.component[0];
+    windowTop = camera->screen.window.component[1];
+    windowRight = camera->screen.window.component[2];
+    windowBottom = camera->screen.window.component[3];
     if (x3_xglFilterShouldSkip()) {
         return;
     }
-    if (((u8 *)gFixedSlots)[3 * SLOT_SIZE + 1] == 0) {
+    if (gFixedSlots[3].unk01 == 0) {
         if (x3_xglRenderScaledModeIsOn()) {
             if (field) {
                 x3_drawEnvSetHalfDisplayNext();
@@ -2521,63 +1897,26 @@ void x3_filterDirBlurDraw(ScreenQuadRecord *quad, s32 packet) {
     }
     offsetXY[0] = offsetX;
     offsetXY[1] = -offsetY;
-    xglPacketBeginGif();
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
-    x3_xglPacketAppendQuad(GS_CLAMP_1, 1);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, GS_PSMZ24, 1));
+    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 1);
+    draw.test = DRAW_TEST_GEQUAL;
+    draw.colorMask = ZR_WRITE_RGB;
     switch (mode) {
-    case 1: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, alpha)); break;
-    case 2: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(2, 0, 2, 1, alpha)); break;
-    default: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, alpha)); break;
+    case 1: x3_pageDrawBlendMode(&draw, 1, alpha); break;
+    case 2: x3_pageDrawBlendMode(&draw, 2, alpha); break;
+    default: x3_pageDrawBlendMode(&draw, 0, alpha); break;
     }
-    x3_xglPacketAppendQuad(GS_TEX0_1, (x3_gRenderStateBlock.workBase * 32) | 0x24020000 | ((s64)0xC800 << 19));
-    x3_xglPacketAppendQuad(GS_TEX1_1, 0x60);
-    x3_xglPacketAppendQuad(GS_TEST_1, 0x50000);
-    xglPacketFinishAndSend();
-    vertex = (QuadVertex *)XGL_SCRATCHPAD;
-    SET4(vertex, 0x8000, 0x20AE4000, 0x53, 0)
-    vertex = QUAD_VERTEX_SLOT(0);
-    vertex->u = windowLeft * 16;
-    vertex->v = windowTop * 16;
-    vertex->unmodeled_08 = 0;
-    vertex->unmodeled_0C = 0;
-    vertex->x = (windowLeft + offsetXY[0]) * 16 + 0x6FF8;
-    vertex->y = (windowTop + offsetXY[1]) * 16 + 0x71F7;
-    vertex->depth = depth;
-    vertex->unmodeled_1C = 0;
-    vertex = QUAD_VERTEX_SLOT(1);
-    vertex->u = windowRight * 16;
-    vertex->v = windowTop * 16;
-    vertex->unmodeled_08 = 0;
-    vertex->unmodeled_0C = 0;
-    vertex->x = (windowRight + offsetXY[0]) * 16 + 0x6FF8;
-    vertex->y = (windowTop + offsetXY[1]) * 16 + 0x71F7;
-    vertex->depth = depth;
-    vertex->unmodeled_1C = 0;
-    vertex = QUAD_VERTEX_SLOT(2);
-    vertex->u = windowLeft * 16;
-    vertex->v = windowBottom * 16;
-    vertex->unmodeled_08 = 0;
-    vertex->unmodeled_0C = 0;
-    vertex->x = (windowLeft + offsetXY[0]) * 16 + 0x6FF8;
-    vertex->y = (windowBottom + offsetXY[1]) * 16 + 0x71F7;
-    vertex->depth = depth;
-    vertex->unmodeled_1C = 0;
-    vertex = QUAD_VERTEX_SLOT(3);
-    vertex->u = windowRight * 16;
-    vertex->v = windowBottom * 16;
-    vertex->unmodeled_08 = 0;
-    vertex->unmodeled_0C = 0;
-    vertex->x = (windowRight + offsetXY[0]) * 16 + 0x6FF8;
-    vertex->y = (windowBottom + offsetXY[1]) * 16 + 0x71F7;
-    vertex->depth = depth;
-    vertex->unmodeled_1C = 0;
-    SCRATCHPAD_WORD(0) = (SCRATCHPAD_WORD(0) & 0x8000) | 4;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, XGL_SCRATCHPAD, 9);
-    sceVif1PkCloseDirectHLCode(packet);
+    filterVertex(&strip[0], (windowLeft + offsetXY[0]) * 16 + 0x6FF8, (windowTop + offsetXY[1]) * 16 + 0x71F7,
+                 (u32)depth, DRAW_RGBA_NEUTRAL, windowLeft * 16, windowTop * 16);
+    filterVertex(&strip[1], (windowRight + offsetXY[0]) * 16 + 0x6FF8, (windowTop + offsetXY[1]) * 16 + 0x71F7,
+                 (u32)depth, DRAW_RGBA_NEUTRAL, windowRight * 16, windowTop * 16);
+    filterVertex(&strip[2], (windowLeft + offsetXY[0]) * 16 + 0x6FF8, (windowBottom + offsetXY[1]) * 16 + 0x71F7,
+                 (u32)depth, DRAW_RGBA_NEUTRAL, windowLeft * 16, windowBottom * 16);
+    filterVertex(&strip[3], (windowRight + offsetXY[0]) * 16 + 0x6FF8, (windowBottom + offsetXY[1]) * 16 + 0x71F7,
+                 (u32)depth, DRAW_RGBA_NEUTRAL, windowRight * 16, windowBottom * 16);
+    x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, strip, 4);
+    x3_pageDone();
 }
+
 
 typedef struct TwistRingFilter {
     s32 unk00;
@@ -2616,20 +1955,6 @@ typedef struct TwistRingVertex {
 #define TWIST_RING_SLICE_ANGLE 0.17453289f /* 10 degrees */
 #define TWIST_RING_PI 3.1415927f
 #define TWIST_RING_TWIST(phase, twist) (x3_xglSin(phase) * (f32)(twist) / 180.0f * TWIST_RING_PI)
-
-/* Writes the four words of a twist-ring packet tag. */
-static inline void twistRingSetTag(PacketEntry *tag, s32 firstWord, s32 secondWord, s32 thirdWord, s32 fourthWord) {
-    tag->word0 = firstWord;
-    tag->word1 = secondWord;
-    tag->word2 = thirdWord;
-    tag->word3 = fourthWord;
-}
-
-/* Sets the quadword count of a twist-ring tag, keeping flag bit 0x8000. */
-static inline void twistRingSetCount(PacketEntry *tag, s32 count) {
-    tag->word0 &= 0x8000;
-    tag->word0 |= count;
-}
 
 /* Clamps a 12.4 texel coordinate into [low, high], keeping 16 units (one texel) of margin at each end. */
 static inline s32 twistRingTexel(s32 coord, s32 lowBound, s32 highBound) {
@@ -2675,7 +2000,7 @@ static inline void twistRingSetCopy(s32 blendFix, s32 blendMode, s32 sourceLeft,
 }
 
 /* Screen filter 13, TORUS in the game's filter name list. */
-void x3_filterTorusDraw(TwistRingFilter *filter, s32 vifPacket) {
+void x3_filterTorusDraw(TwistRingFilter *filter, XglPacket *vifPacket) {
     s32 depth;
     s32 centerX;
     s32 centerY;
@@ -2745,44 +2070,36 @@ void x3_filterTorusDraw(TwistRingFilter *filter, s32 vifPacket) {
     for (blurPass = 0; blurPass < 3; blurPass++) {
         twistRingSetCopy(0x81, 3, 0, 0, 0x200, 0x1C0, 0, 0, 0x100, 0xE0);
         x3_drawEnvSendWorkFrameArea();
-        gDrawArea.test = GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2);
+        gDrawArea.test = DRAW_TEST_GEQUAL;
         gDrawArea.flags.pageOffset = depth;
         twistRingSetCopy(0x80, 3, 0, 0, 0x100, 0xE0, 0, 0, 0x200, 0x1C0);
         x3_drawEnvSendFrameWorkInsetArea();
-        gDrawArea.test = GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1);
+        gDrawArea.test = DRAW_TEST_ALWAYS;
     }
 
     {
-        TwistRingVertex *vertex;
+        X3DrawVertex strip[2 * (3 + 1)];
+        X3DrawVertex *vertex;
+        X3PageDraw draw;
         s32 vertexCount;
         f32 bandWidth;
         s32 bandCount = 3;
         s32 band;
 
-        x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-        x3_xglPacketAppendEntry(GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
-        x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
-        switch (blendMode) {
-        case 1: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 0, 1, 0)); break;
-        case 2: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(2, 0, 0, 1, 0)); break;
-        default: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 0, 1, 0)); break;
-        }
-        x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-        x3_xglPacketAppendQuad(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-        vertex = (TwistRingVertex *)XGL_SCRATCHPAD;
-        x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.workBase * 32, 8, 0, 9, 9, 0, 0, 0, 0, 0, 0, 0));
-        x3_xglPacketAppendQuad(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-        x3_xglPacketAppendQuad(GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, GS_PSMZ24, 1));
-        x3_xglPacketAppendQuad(GS_SCISSOR_1, GS_SET_SCISSOR(0, 511, 0, 447));
-        x3_xglPacketFinishTag();
-        x3_xglPacketSendDirect(0, 0);
         x3_drawEnvSetCameraScissor();
+        filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 0);
+        draw.test = DRAW_TEST_GEQUAL;
+        draw.colorMask = ZR_WRITE_RGB;
+        switch (blendMode) {
+        case 1: x3_pageDrawBlend(&draw, 0, 2, 0, 1, 0); break;
+        case 2: x3_pageDrawBlend(&draw, 2, 0, 0, 1, 0); break;
+        default: x3_pageDrawBlend(&draw, 0, 1, 0, 1, 0); break;
+        }
 
         bandWidth = (f32)width / (f32)bandCount;
-        twistRingSetTag((PacketEntry *)vertex, 0x8000, 0x30AE4000, 0x531, 0);
         for (slice = 0; slice < TWIST_RING_SLICES; slice++) {
             if (noise != 0) {
-                radiusNoise[slice] = ((s32 (*)(void))x3_xglSRand)() % noise;
+                radiusNoise[slice] = (s32)x3_xglSRand() % noise;
             } else {
                 radiusNoise[slice] = 0;
             }
@@ -2797,7 +2114,7 @@ void x3_filterTorusDraw(TwistRingFilter *filter, s32 vifPacket) {
             f32 nextCosine = x3_xglCos((f32)(slice + 1) * TWIST_RING_SLICE_ANGLE);
 
             vertexCount = 0;
-            vertex = (TwistRingVertex *)(XGL_SCRATCHPAD + 0x10);
+            vertex = strip;
             for (band = 0; band <= bandCount; band++) {
                 s32 alpha = filterAlpha;
                 f32 bandRadiusX = (f32)(radiusX + width / 2) - (f32)(bandCount - band) * bandWidth;
@@ -2825,55 +2142,36 @@ void x3_filterTorusDraw(TwistRingFilter *filter, s32 vifPacket) {
                     alpha = 0;
                 }
 
-                vertex->red = red;
-                vertex->green = green;
-                vertex->blue = blue;
-                vertex->alpha = alpha;
-                vertex->texelX = twistRingTexel((centerX << 4) + offsetX, left, right);
-                vertex->texelY = twistRingTexel((centerY << 4) + offsetY, top, bottom);
-                vertex->unk18 = 0;
-                vertex->unk1C = 0;
-                vertex->gsX = twistRingGsCoordinate(x, left, right, 0x6FF8);
-                vertex->gsY = twistRingGsCoordinate(y, top, bottom, 0x71F7);
-                vertex->depth = depth;
-                vertex->unk2C = 0;
+                filterVertex(vertex, twistRingGsCoordinate(x, left, right, 0x6FF8), twistRingGsCoordinate(y, top, bottom, 0x71F7), (u32)depth,
+                             (u32)(red & 0xFF) | ((u32)(green & 0xFF) << 8) | ((u32)(blue & 0xFF) << 16) | ((u32)(alpha & 0xFF) << 24),
+                             twistRingTexel((centerX << 4) + offsetX, left, right), twistRingTexel((centerY << 4) + offsetY, top, bottom));
                 vertex++;
                 vertexCount++;
-                vertex->red = red;
-                vertex->green = green;
-                vertex->blue = blue;
-                vertex->alpha = alpha;
-                vertex->texelX = twistRingTexel((centerX << 4) + nextOffsetX, left, right);
-                vertex->texelY = twistRingTexel((centerY << 4) + nextOffsetY, top, bottom);
-                vertex->unk18 = 0;
-                vertex->unk1C = 0;
-                vertex->gsX = twistRingGsCoordinate(nextX, left, right, 0x6FF8);
-                vertex->gsY = twistRingGsCoordinate(nextY, top, bottom, 0x71F7);
-                vertex->depth = depth;
-                vertex->unk2C = 0;
+                filterVertex(vertex, twistRingGsCoordinate(nextX, left, right, 0x6FF8), twistRingGsCoordinate(nextY, top, bottom, 0x71F7), (u32)depth,
+                             (u32)(red & 0xFF) | ((u32)(green & 0xFF) << 8) | ((u32)(blue & 0xFF) << 16) | ((u32)(alpha & 0xFF) << 24),
+                             twistRingTexel((centerX << 4) + nextOffsetX, left, right), twistRingTexel((centerY << 4) + nextOffsetY, top, bottom));
                 vertex++;
                 vertexCount++;
             }
 
-            twistRingSetCount((PacketEntry *)XGL_SCRATCHPAD, vertexCount);
-            sceVif1PkCnt(vifPacket, 0);
-            sceVif1PkOpenDirectHLCode(vifPacket, 0);
-            sceVif1PkAddDirectDataN(vifPacket, XGL_SCRATCHPAD, vertexCount * 3 + 1);
-            sceVif1PkCloseDirectHLCode(vifPacket);
+            x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, strip, vertexCount);
         }
     }
+    x3_pageDone();
 }
 
-void x3_xglObjectRippleDraw(XglObject *object, s32 vifPacket);
+
+
+void x3_xglObjectRippleDraw(XglObject *object, XglPacket *vifPacket);
 
 /* Screen filter 17, RIPPLE in the game's filter name list. */
-void x3_filterRippleDraw(XglObject *object, s32 vifPacket) {
+void x3_filterRippleDraw(XglObject *object, XglPacket *vifPacket) {
     object->modeId = 1;
     x3_xglObjectRippleDraw(object, vifPacket);
 }
 
 /* Screen filter 18, RIPPLE2 in the game's filter name list. */
-void x3_filterRipple2Draw(XglObject *object, s32 vifPacket) {
+void x3_filterRipple2Draw(XglObject *object, XglPacket *vifPacket) {
     object->modeId = 2;
     x3_xglObjectRippleDraw(object, vifPacket);
 }
@@ -2933,7 +2231,10 @@ static inline s32 ringGsCoordinate(s32 coord, s32 lowBound, s32 highBound, s32 b
 
 /* Draws the ripple of an XglObject: a ring mesh of RING_SLICES radial slices whose vertices are displaced by damped
  * sines of the x and y phases (modeId 1 along the radius, 2 along both axes), then sent through vifPacket. */
-void x3_xglObjectRippleDraw(XglObject *object, s32 vifPacket) {
+/* The vertices of one slice of the ripple at most: (16 KB less the tag) over 32 bytes, as the original's scratchpad. */
+#define RING_VERTEX_MAX 510
+
+void x3_xglObjectRippleDraw(XglObject *object, XglPacket *vifPacket) {
     s32 depth;
     s32 centerX;
     s32 centerY;
@@ -2989,7 +2290,10 @@ void x3_xglObjectRippleDraw(XglObject *object, s32 vifPacket) {
         float ringStepX;
         float ringStepY;
         s32 slice;
-        RingRecord *cursor;
+        /* As many vertices as the original's scratchpad held after the tag. */
+        static X3DrawVertex strip[RING_VERTEX_MAX];
+        X3DrawVertex *cursor;
+        X3PageDraw draw;
         s32 vertexCount;
         float angle;
         float nextAngle;
@@ -3052,27 +2356,18 @@ void x3_xglObjectRippleDraw(XglObject *object, s32 vifPacket) {
             }
         }
 
-        x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-        x3_xglPacketAppendEntry(GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
-        x3_xglPacketAppendQuad(GS_SCISSOR_1, GS_SET_SCISSOR(left, right - 1, top, bottom - 1));
-        x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
-        x3_xglPacketAppendQuad(GS_CLAMP_1, 0);
+        filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 0);
+        x3_pageDrawScissor(&draw, left, right - 1, top, bottom - 1);
+        draw.test = DRAW_TEST_GEQUAL;
+        draw.colorMask = ZR_WRITE_RGB;
         switch (blendMode) {
-        case 1: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, blendAmount)); break;
-        case 2: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(2, 0, 2, 1, blendAmount)); break;
-        default: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, blendAmount)); break;
+        case 1: x3_pageDrawBlendMode(&draw, 1, blendAmount); break;
+        case 2: x3_pageDrawBlendMode(&draw, 2, blendAmount); break;
+        default: x3_pageDrawBlendMode(&draw, 0, blendAmount); break;
         }
-        x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-        x3_xglPacketAppendQuad(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-        cursor = (RingRecord *)XGL_SCRATCHPAD;
-        x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.workBase * 32, 8, 0, 9, 9, 0, 0, 0, 0, 0, 0, 0));
-        x3_xglPacketAppendQuad(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-        x3_xglPacketFinishTag();
-        x3_xglPacketSendDirect(0, 0);
 
         ringStepX = (float)ringStep * scaleX;
         ringStepY = (float)ringStep * scaleY;
-        ringSetTag(cursor, 0x8000, 0x20AE4000, 0x53, 0);
 
         for (slice = 0; slice < RING_SLICES; slice++) {
             angle = (float)slice * RING_SLICE_ANGLE;
@@ -3083,7 +2378,7 @@ void x3_xglObjectRippleDraw(XglObject *object, s32 vifPacket) {
             nextCosine = x3_xglCos(nextAngle);
 
             vertexCount = 0;
-            cursor = (RingRecord *)(XGL_SCRATCHPAD + 0x10);
+            cursor = strip;
             for (ring = 0; ring <= ringCount; ring++) {
                 s32 nextOffsetY;
                 s32 offsetX;
@@ -3162,42 +2457,30 @@ void x3_xglObjectRippleDraw(XglObject *object, s32 vifPacket) {
                         continue;
                     }
                 }
+                /* B47: the original wrote past its 16 KB scratchpad with more ring vertices than it held. */
+                if (vertexCount + 2 > RING_VERTEX_MAX) {
+                    break;
+                }
 
-                cursor->texelX = ringClamp((ringX << 4) + offsetX, (left << 4) + 16, maxTexelX);
-                cursor->texelY = ringClamp((ringY << 4) + offsetY, (top << 4) + 16, maxTexelY);
-                cursor->color0 = 0xFF;
-                cursor->color1 = 0xFF;
-                cursor->gsX = ringGsCoordinate(ringX, left, right, 0x6FF8);
-                cursor->gsY = ringGsCoordinate(ringY, top, bottom, 0x71F7);
-                cursor->depth = depth;
-                cursor->zero = 0;
+                filterVertex(cursor, ringGsCoordinate(ringX, left, right, 0x6FF8), ringGsCoordinate(ringY, top, bottom, 0x71F7), (u32)depth, DRAW_RGBA_NEUTRAL, ringClamp((ringX << 4) + offsetX, (left << 4) + 16, maxTexelX),
+                             ringClamp((ringY << 4) + offsetY, (top << 4) + 16, maxTexelY));
                 cursor++;
                 vertexCount++;
-                cursor->texelX = ringClamp((nextRingX << 4) + nextOffsetX, (left << 4) + 16, maxTexelX);
-                cursor->texelY = ringClamp((nextRingY << 4) + nextOffsetY, (top << 4) + 16, maxTexelY);
-                cursor->color0 = 0xFF;
-                cursor->color1 = 0xFF;
-                cursor->gsX = ringGsCoordinate(nextRingX, left, right, 0x6FF8);
-                cursor->gsY = ringGsCoordinate(nextRingY, top, bottom, 0x71F7);
-                cursor->depth = depth;
-                cursor->zero = 0;
+                filterVertex(cursor, ringGsCoordinate(nextRingX, left, right, 0x6FF8), ringGsCoordinate(nextRingY, top, bottom, 0x71F7), (u32)depth, DRAW_RGBA_NEUTRAL, ringClamp((nextRingX << 4) + nextOffsetX, (left << 4) + 16, maxTexelX),
+                             ringClamp((nextRingY << 4) + nextOffsetY, (top << 4) + 16, maxTexelY));
                 cursor++;
                 vertexCount++;
             }
 
             if (vertexCount != 0) {
-                ringSetCount((RingRecord *)XGL_SCRATCHPAD, vertexCount);
-                sceVif1PkCnt(vifPacket, 0);
-                sceVif1PkOpenDirectHLCode(vifPacket, 0);
-                sceVif1PkAddDirectDataN(vifPacket, XGL_SCRATCHPAD, vertexCount * 2 + 1);
-                sceVif1PkCloseDirectHLCode(vifPacket);
+                x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, strip, vertexCount);
             }
         }
+        x3_pageDone();
     }
 }
 
-/* vertex words start after the 16-byte tag quadword at the scratchpad base */
-#define SCRATCHPAD_VERTICES (XGL_SCRATCHPAD + 0x10)
+
 
 typedef struct ScrollWaveFilter {
     u8 unmodeled_00[4];
@@ -3255,7 +2538,7 @@ static inline s32 waveWrapNext(s32 coord, s32 lowBound, s32 highBound) {
 /* Screen filter 19, DISTORT in the game's filter name list.
  * Scrolling wave filter: advances the scroll unless flags bits 3 and 4 freeze it, then draws the
  * screen as strips whose texture coordinates follow two sine tables. */
-void x3_filterDistortDraw(ScrollWaveFilter *filter, s32 packet) {
+void x3_filterDistortDraw(ScrollWaveFilter *filter, XglPacket *packet) {
     s32 vertexZ;
     s32 waveSize;
     s32 period;
@@ -3273,7 +2556,9 @@ void x3_filterDistortDraw(ScrollWaveFilter *filter, s32 packet) {
     s32 bottom;
     s32 columnWave[65 * 8];
     s32 rowWave[57 * 8];
-    WaveVertex *vertex;
+    X3DrawVertex strip[65 * 2];
+    X3DrawVertex *vertex;
+    X3PageDraw draw;
     s32 vertexCount;
     s32 x;
     s32 y;
@@ -3320,67 +2605,38 @@ void x3_filterDistortDraw(ScrollWaveFilter *filter, s32 packet) {
             x3_drawEnvSetLarge();
         }
     }
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
+    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 0);
+    draw.test = DRAW_TEST_GEQUAL;
+    draw.colorMask = ZR_WRITE_RGB;
     switch (blendMode) {
-    case 1: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, alpha)); break;
-    case 2: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(2, 0, 2, 1, alpha)); break;
-    default: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, alpha)); break;
+    case 1: x3_pageDrawBlendMode(&draw, 1, alpha); break;
+    case 2: x3_pageDrawBlendMode(&draw, 2, alpha); break;
+    default: x3_pageDrawBlendMode(&draw, 0, alpha); break;
     }
-    x3_xglPacketAppendQuad(GS_TEX1_1, 0x60);
-    x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.workBase * 32, 8, 0, 9, 9, 0, 0, 0, 0, 0, 0, 0));
-    x3_xglPacketAppendQuad(GS_TEST_1, 0x50000);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, GS_PSMZ24, 1));
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
     for (x = 0; x < 513; x += 8) {
         columnWave[x] = (s32)((f32)(waveSize / 2) * x3_xglSin((f32)(x + (*scrollX >> 5)) * 6.283184f / (f32)waveSize));
     }
     for (y = 0; y < 449; y += 8) {
         rowWave[y] = (s32)((f32)(waveSize / 2) * x3_xglSin((f32)(y + (*scrollY >> 5)) * 6.283184f / (f32)waveSize));
     }
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    ((s32 *)XGL_SCRATCHPAD)[0] = 0x8000;
-    ((s32 *)XGL_SCRATCHPAD)[1] = 0x20AE4000;
-    ((s32 *)XGL_SCRATCHPAD)[2] = 0x53;
-    ((s32 *)XGL_SCRATCHPAD)[3] = 0;
     for (y = 0; y < 448; y = nextY) {
         nextY = y + 8;
-        vertex = (WaveVertex *)SCRATCHPAD_VERTICES;
+        vertex = strip;
         vertexCount = 0;
         for (x = 0; x < 513; x += 8) {
-            vertex->s = waveWrap(x + columnWave[x], left, right);
-            vertex->t = waveWrap(y + rowWave[y], top, bottom);
-            vertex->u = 255;
-            vertex->v = 255;
-            vertex->x = x;
-            vertex->x <<= 4;
-            vertex->x += 0x6FF8;
-            vertex->y = y * 16 + 0x71F7;
-            vertex->z = vertexZ;
-            vertex->w = 0;
+            filterVertex(vertex, (x << 4) + 0x6FF8, y * 16 + 0x71F7, (u32)vertexZ, DRAW_RGBA_NEUTRAL, waveWrap(x + columnWave[x], left, right), waveWrap(y + rowWave[y], top, bottom));
             vertex++;
             vertexCount++;
-            vertex->s = waveWrap(x + columnWave[x], left, right);
-            vertex->t = waveWrapNext(y + rowWave[y + 8], top, bottom);
-            vertex->u = 255;
-            vertex->v = 255;
-            vertex->x = x;
-            vertex->x <<= 4;
-            vertex->x += 0x6FF8;
-            vertex->y = nextY * 16 + 0x71F7;
-            vertex->z = vertexZ;
-            vertex->w = 0;
+            filterVertex(vertex, (x << 4) + 0x6FF8, nextY * 16 + 0x71F7, (u32)vertexZ, DRAW_RGBA_NEUTRAL, waveWrap(x + columnWave[x], left, right), waveWrapNext(y + rowWave[y + 8], top, bottom));
             vertex++;
             vertexCount++;
         }
-        SCRATCHPAD_WORD(0) |= vertexCount;
-        sceVif1PkAddDirectDataN(packet, XGL_SCRATCHPAD, vertexCount * 2 + 1);
+        x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, strip, vertexCount);
     }
-    sceVif1PkCloseDirectHLCode(packet);
+    x3_pageDone();
 }
+
+
 
 typedef struct GlobalScrollWaveFilter {
     u8 unmodeled_00[4];
@@ -3399,16 +2655,6 @@ typedef struct GlobalScrollWaveFilter {
     u32 unk50_5 : 27;
 } GlobalScrollWaveFilter;
 
-#define WAVE_PACKET ((GsWords *)XGL_SCRATCHPAD)
-
-/* Stores four words into a GS word block. */
-static inline void packetWordsSet(GsWords *words, s32 w0, s32 w1, s32 w2, s32 w3) {
-    words->w0 = w0;
-    words->w1 = w1;
-    words->w2 = w2;
-    words->w3 = w3;
-}
-
 extern s32 x3_gXglWaveScrollX;
 extern s32 x3_gXglWaveScrollY;
 
@@ -3421,7 +2667,7 @@ extern s32 x3_gXglWaveScrollY;
 /* Screen filter 20, SWELL in the game's filter name list.
  * Wave filter like filterDistortDraw, but its scroll is kept in the globals gXglWaveScrollX (x) and gXglWaveScrollY (y)
  * and the wavelength is the scroll period. */
-void x3_filterSwellDraw(GlobalScrollWaveFilter *filter, s32 packet) {
+void x3_filterSwellDraw(GlobalScrollWaveFilter *filter, XglPacket *packet) {
     s32 shiftByColumn[520];
     s32 shiftByRow[456];
     XglCamera *camera;
@@ -3441,7 +2687,9 @@ void x3_filterSwellDraw(GlobalScrollWaveFilter *filter, s32 packet) {
     s32 x;
     s32 y;
     s32 vertexCount;
-    GsWords *entry;
+    X3DrawVertex strip[65 * 2];
+    X3DrawVertex *entry;
+    X3PageDraw draw;
 
     depth = filter->depth;
     wavelength = filter->wavelength;
@@ -3485,20 +2733,14 @@ void x3_filterSwellDraw(GlobalScrollWaveFilter *filter, s32 packet) {
         }
     }
 
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
+    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 0);
+    draw.test = DRAW_TEST_GEQUAL;
+    draw.colorMask = ZR_WRITE_RGB;
     switch (blendMode) {
-    case 1: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, alpha)); break;
-    case 2: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(2, 0, 2, 1, alpha)); break;
-    default: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, alpha)); break;
+    case 1: x3_pageDrawBlendMode(&draw, 1, alpha); break;
+    case 2: x3_pageDrawBlendMode(&draw, 2, alpha); break;
+    default: x3_pageDrawBlendMode(&draw, 0, alpha); break;
     }
-    x3_xglPacketAppendQuad(GS_TEX1_1, 0x60);
-    x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.workBase * 32, 8, 0, 9, 9, 0, 0, 0, 0, 0, 0, 0));
-    x3_xglPacketAppendQuad(GS_TEST_1, 0x50000);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, GS_PSMZ24, 1));
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
 
     for (x = 0; x <= 512; x += 8) {
         shiftByColumn[x] = (f32)amplitude * x3_xglSin((f32)(x + (x3_gXglWaveScrollX >> 5)) * 6.283184f / (f32)wavelength);
@@ -3507,39 +2749,23 @@ void x3_filterSwellDraw(GlobalScrollWaveFilter *filter, s32 packet) {
         shiftByRow[y] = (f32)amplitude * x3_xglSin((f32)(y + (x3_gXglWaveScrollY >> 5)) * 6.283184f / (f32)wavelength);
     }
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    packetWordsSet(WAVE_PACKET, GIF_TAG_EOP, 0x20AE4000, 0x53, 0);
     for (y = 0; y < 448; y += 8) {
-        entry = WAVE_PACKET + 1;
+        entry = strip;
         vertexCount = 0;
         for (x = 0; x <= 512; x += 8) {
-            entry->w0 = WAVE_COORDINATE(x + shiftByRow[y], left, right);
-            entry->w1 = WAVE_COORDINATE(y + shiftByColumn[x], top, bottom);
-            entry->w2 = 0xFF;
-            entry->w3 = 0xFF;
-            entry[1].w0 = (x << 4) + 0x6FF8;
-            entry[1].w1 = (y << 4) + 0x71F7;
-            entry[1].w2 = depth;
-            entry[1].w3 = 0;
-            entry += 2;
+            filterVertex(entry, (x << 4) + 0x6FF8, (y << 4) + 0x71F7, (u32)depth, DRAW_RGBA_NEUTRAL, WAVE_COORDINATE(x + shiftByRow[y], left, right), WAVE_COORDINATE(y + shiftByColumn[x], top, bottom));
+            entry++;
             vertexCount++;
-            entry->w0 = WAVE_COORDINATE(x + shiftByRow[y + 8], left, right);
-            entry->w1 = WAVE_COORDINATE(y + shiftByColumn[x] + 8, top, bottom);
-            entry->w2 = 0xFF;
-            entry->w3 = 0xFF;
-            entry[1].w0 = (x << 4) + 0x6FF8;
-            entry[1].w1 = ((y + 8) << 4) + 0x71F7;
-            entry[1].w2 = depth;
-            entry[1].w3 = 0;
-            entry += 2;
+            filterVertex(entry, (x << 4) + 0x6FF8, ((y + 8) << 4) + 0x71F7, (u32)depth, DRAW_RGBA_NEUTRAL, WAVE_COORDINATE(x + shiftByRow[y + 8], left, right), WAVE_COORDINATE(y + shiftByColumn[x] + 8, top, bottom));
+            entry++;
             vertexCount++;
         }
-        WAVE_PACKET->w0 |= vertexCount;
-        sceVif1PkAddDirectDataN(packet, XGL_SCRATCHPAD, vertexCount * 2 + 1);
+        x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, strip, vertexCount);
     }
-    sceVif1PkCloseDirectHLCode(packet);
+    x3_pageDone();
 }
+
+
 
 typedef struct FrameDrawParams {
     u8 unk00[4];
@@ -3593,8 +2819,8 @@ void x3_filterDofDraw(FrameDrawParams *frameParams) {
     x3_xglPacketSendFixedHeader();
     x3_drawEnvSetLarge();
     if (enabled != 0) {
-        x3_drawRectOnPageNoFba(x3_gRenderStateBlock.workBase, 0, 0, 0x200, 0x1C0);
-        x3_drawRectOnPageDepth(x3_gRenderStateBlock.workBase, focusDepth, 0, 0, 0x200, 0x1C0);
+        x3_drawRectOnPageNoFba(x3_gRenderStateBlock.work_buffer_base, 0, 0, 0x200, 0x1C0);
+        x3_drawRectOnPageDepth(x3_gRenderStateBlock.work_buffer_base, focusDepth, 0, 0, 0x200, 0x1C0);
         for (i = 0; i < count; i++) {
             enabledShrinkRecord = x3_drawEnvGetRecord();
             drawRecordFill(enabledShrinkRecord, 0x80, 3, 0x200, 0x1C0, 0x100, 0xE0);
@@ -3649,14 +2875,6 @@ typedef struct NoiseFilter {
 #define NOISE_ELLIPSE_POINTS 37
 #define NOISE_CELL_LOW(cell) ((cell) * NOISE_CELL)
 #define NOISE_CELL_HIGH(cell) (((cell) + 1) * NOISE_CELL)
-#define NOISE_POINT(x, y) ((s64)(((x) << 4) + 0x6FF8) | ((s64)(((y) << 4) + 0x71F7) << 16))
-#define NOISE_SCISSOR(x0, x1, y0, y1) ((s64)(x0) | ((s64)(x1) << 16) | ((s64)(y0) << 32) | ((s64)(y1) << 48))
-#define NOISE_TILE(firstUv, secondUv)                                                                                  \
-    x3_xglPacketAppendQuad(GS_UV, firstUv);                                                                               \
-    x3_xglPacketAppendQuad(GS_XYZF2, NOISE_POINT(NOISE_CELL_LOW(column), NOISE_CELL_LOW(row)));                           \
-    x3_xglPacketAppendQuad(GS_UV, secondUv);                                                                              \
-    x3_xglPacketAppendQuad(GS_XYZF2, NOISE_POINT(NOISE_CELL_HIGH(column), NOISE_CELL_HIGH(row)))
-
 /* Random value in [0, limit) from xglSRand. */
 static inline s32 noiseRandomBelow(s32 limit) {
     u32 value;
@@ -3664,26 +2882,6 @@ static inline s32 noiseRandomBelow(s32 limit) {
     value = x3_xglSRand();
     value %= limit;
     return (u16)value;
-}
-
-/* Writes the four words of a noise packet entry. */
-static inline void noiseSetEntry(PacketEntry *entry, s32 firstWord, s32 secondWord, s32 thirdWord, s32 fourthWord) {
-    entry->word0 = firstWord;
-    entry->word1 = secondWord;
-    entry->word2 = thirdWord;
-    entry->word3 = fourthWord;
-}
-
-/* Starts a noise packet in the scratchpad with an end-of-packet GIF tag. */
-static inline void noisePacketBegin(void) {
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
-}
-
-/* Closes the noise packet and sends it. */
-static inline void noisePacketEnd(void) {
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
 }
 
 /* Sets the draw record of a noise copy: blend fields, source and destination rectangles. */
@@ -3706,7 +2904,7 @@ static inline void noiseQueueCopy(s32 blendAmount, s32 blendMode, s32 sourceLeft
 /* Screen filter 22, NOISE in the game's filter name list.
  * Noise filter: queues random points (or random colours when red, green and blue are 1, 2, 3) and
  * copies the frame back through one of three shapes: 0 whole screen, 1 rectangle, 2 ellipse. */
-void x3_filterNoiseDraw(NoiseFilter *filter, s32 packet) {
+void x3_filterNoiseDraw(NoiseFilter *filter, XglPacket *packet) {
     s32 drawFlags;
     s32 pointCount;
     s32 red;
@@ -3721,7 +2919,10 @@ void x3_filterNoiseDraw(NoiseFilter *filter, s32 packet) {
     s32 radiusY;
     u32 pointsLeft;
     s32 queuedPoints = 0;
-    PacketEntry *entry;
+    static X3DrawVertex points[NOISE_BATCH];
+    X3DrawVertex *entry;
+    X3DrawVertex tile[2];
+    X3PageDraw draw;
     s32 row;
     s32 column;
     s32 ellipseSegment;
@@ -3760,82 +2961,64 @@ void x3_filterNoiseDraw(NoiseFilter *filter, s32 packet) {
         }
     }
 
-    noisePacketBegin();
-    x3_xglPacketAppendQuad(GS_SCISSOR_1, NOISE_SCISSOR(0, 511, 0, 447));
-    noisePacketEnd();
-    x3_drawRectOnPageColour(x3_gRenderStateBlock.spareBase, 0, 0, 0, 0x100, 0x100);
-    x3_drawRectOnPageNoFba(x3_gRenderStateBlock.spareBase, 0, 0, 0x100, 0x100);
-    noisePacketBegin();
-    x3_xglPacketAppendQuad(GS_FBA_1, 0);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, (s64)x3_gRenderStateBlock.depthBase | ((s64)GS_PSMZ24 << 24) | ((s64)1 << 32));
-    x3_xglPacketAppendQuad(GS_TEST_1, GS_TEST_ZTE_ALWAYS);
-    x3_xglPacketAppendQuad(GS_FRAME_1, (s64)x3_gRenderStateBlock.spareBase | ((s64)4 << 16));
-    x3_xglPacketAppendQuad(GS_CLAMP_1, 0);
-    noisePacketEnd();
+    x3_xglPacketSendFixedHeader();
+    x3_drawRectOnPageColour(RENDER_PAGES.texture_base, 0, 0, 0, 0x100, 0x100);
+    x3_drawRectOnPageNoFba(RENDER_PAGES.texture_base, 0, 0, 0x100, 0x100);
 
-    entry = (PacketEntry *)XGL_SCRATCHPAD + 1;
-    noiseSetEntry((PacketEntry *)XGL_SCRATCHPAD, 0x8000, 0x20004000, 0x51, 0);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
+    /* The points into the 128 x 128 corner of the spare page, all four channels written. */
+    filterDrawValues(&draw, RENDER_PAGES.texture_base, -1, 0);
+    draw.test = DRAW_TEST_ALWAYS;
+    entry = points;
     pointsLeft = pointCount;
     do {
+        u32 rgba;
+
         x = noiseRandomBelow(NOISE_TILE_SIZE + 1);
         y = noiseRandomBelow(NOISE_TILE_SIZE + 1);
         if (red == 1 && green == 2 && blue == 3) {
-            entry->word0 = x3_xglSRand() & 0xFF;
-            entry->word1 = x3_xglSRand() & 0xFF;
-            entry->word2 = x3_xglSRand() & 0xFF;
+            rgba = x3_xglSRand() & 0xFF;
+            rgba |= (x3_xglSRand() & 0xFF) << 8;
+            rgba |= (x3_xglSRand() & 0xFF) << 16;
         } else {
-            entry->word0 = red;
-            entry->word1 = green;
-            entry->word2 = blue;
+            rgba = (u32)(red & 0xFF) | ((u32)(green & 0xFF) << 8) | ((u32)(blue & 0xFF) << 16);
         }
-        entry[0].word3 = 0x80;
-        entry[1].word0 = (x << 4) + 0x6FF8;
-        entry[1].word1 = (y << 4) + 0x71F7;
-        entry[1].word2 = 0;
-        entry[1].word3 = 0;
+        filterVertex(entry, (x << 4) + 0x6FF8, (y << 4) + 0x71F7, 0, rgba | 0x80000000u, 0, 0);
         queuedPoints++;
-        entry += 2;
+        entry++;
         if ((u32)queuedPoints >= NOISE_BATCH) {
-            ((PacketEntry *)XGL_SCRATCHPAD)->word0 |= NOISE_BATCH;
-            sceVif1PkAddDirectDataN(packet, XGL_SCRATCHPAD, NOISE_BATCH * 2 + 1);
+            x3_pageDrawPrimitives(&draw, X3_DRAW_POINTS, points, NOISE_BATCH);
             queuedPoints = 0;
-            entry = (PacketEntry *)XGL_SCRATCHPAD + 1;
+            entry = points;
         }
     } while (--pointsLeft);
     if (queuedPoints) {
-        ((PacketEntry *)XGL_SCRATCHPAD)->word0 = (((PacketEntry *)XGL_SCRATCHPAD)->word0 & 0x8000) | queuedPoints;
-        sceVif1PkAddDirectDataN(packet, XGL_SCRATCHPAD, queuedPoints * 2 + 1);
+        x3_pageDrawPrimitives(&draw, X3_DRAW_POINTS, points, queuedPoints);
     }
-    sceVif1PkCloseDirectHLCode(packet);
 
     camera = x3_xglStudioSelectGetActiveCamera(0);
     windowLeft = camera->screen.window.vector.x;
     windowTop = camera->screen.window.vector.y;
     windowRight = camera->screen.window.vector.z;
     windowBottom = camera->screen.window.vector.w;
-    noisePacketBegin();
-    x3_xglPacketAppendQuad(GS_SCISSOR_1, NOISE_SCISSOR(windowLeft, windowRight - 1, windowTop, windowBottom - 1));
-    x3_xglPacketAppendQuad(GS_TEST_1, GS_TEST_ZTE_ALWAYS);
-    x3_xglPacketAppendQuad(GS_FRAME_1, (s64)x3_gRenderStateBlock.workBase | ((s64)8 << 16));
-    x3_xglPacketAppendQuad(GS_ALPHA_1, 0xA8 | ((s64)0x80 << 32));
-    x3_xglPacketAppendQuad(GS_TEX0_1, (s64)(x3_gRenderStateBlock.spareBase * 32) | ((s64)4 << 14) | ((s64)8 << 26) |
-                                       ((s64)8 << 30) | ((s64)1 << 34));
-    x3_xglPacketAppendQuad(GS_TEX1_1, 0x60);
-    x3_xglPacketAppendQuad(GS_RGBAQ, 0x3F80000080808080LL);
-    x3_xglPacketAppendQuad(GS_PRIM, GS_PRIM_TEXTURED_SPRITE);
+    /* The work page tiled with random quarters of the points' corner, 64 pixels a tile, within the window. */
+    x3_drawEnvSetCameraScissor();
+    filterDrawValues(&draw, RENDER_PAGES.work_buffer_base, RENDER_PAGES.texture_base, 1);
+    x3_pageDrawScissor(&draw, windowLeft, windowRight - 1, windowTop, windowBottom - 1);
+    draw.test = DRAW_TEST_ALWAYS;
     for (row = 0; row < 7; row++) {
         for (column = 0; column < 8; column++) {
-            switch ((s32)x3_xglSRand() & 3) {
-            case 0: NOISE_TILE(0, 0x04000400); break;
-            case 1: NOISE_TILE(0x00000400, 0x04000800); break;
-            case 2: NOISE_TILE(0x04000000, 0x08000400); break;
-            case 3: NOISE_TILE(0x04000400, 0x08000800); break;
-            }
+            /* The quarter's texel corner, in sixteenths: 0 or 0x400 across and down. */
+            s32 quarter = (s32)x3_xglSRand() & 3;
+            s32 u = (quarter & 1) ? 0x400 : 0;
+            s32 v = (quarter & 2) ? 0x400 : 0;
+
+            filterVertex(&tile[0], (NOISE_CELL_LOW(column) << 4) + 0x6FF8, (NOISE_CELL_LOW(row) << 4) + 0x71F7, 0,
+                         DRAW_RGBA_NEUTRAL, u, v);
+            filterVertex(&tile[1], (NOISE_CELL_HIGH(column) << 4) + 0x6FF8, (NOISE_CELL_HIGH(row) << 4) + 0x71F7, 0,
+                         DRAW_RGBA_NEUTRAL, u + 0x400, v + 0x400);
+            x3_pageDrawPrimitives(&draw, X3_DRAW_SPRITES, tile, 2);
         }
     }
-    noisePacketEnd();
 
     switch (shape) {
     case 0:
@@ -3843,7 +3026,7 @@ void x3_filterNoiseDraw(NoiseFilter *filter, s32 packet) {
         gDrawArea.flags.pageOffset = drawFlags;
         noiseQueueCopy(blendAmount, blendMode, 0, 0, 512, 448, 0, 0, 512, 448);
         x3_drawEnvSendWorkDisplayArea();
-        gDrawArea.test = GS_TEST_ZTE_ALWAYS;
+        gDrawArea.test = DRAW_TEST_ALWAYS;
         break;
     case 1: {
         s32 left = centerX - radiusX;
@@ -3863,13 +3046,13 @@ void x3_filterNoiseDraw(NoiseFilter *filter, s32 packet) {
         if (bottom > 448) {
             bottom = 448;
         }
-        x3_drawRectOnPageFba(x3_gRenderStateBlock.drawBase, 0, 0, 512, 448);
-        x3_drawRectOnPageNoFba(x3_gRenderStateBlock.drawBase, left, top, right, bottom);
+        x3_drawRectOnPageFba(x3_gRenderStateBlock.display_buffer_base, 0, 0, 512, 448);
+        x3_drawRectOnPageNoFba(x3_gRenderStateBlock.display_buffer_base, left, top, right, bottom);
         gDrawArea.test = 0x5400D;
         gDrawArea.flags.pageOffset = drawFlags;
         noiseQueueCopy(blendAmount, blendMode, 0, 0, 512, 448, 0, 0, 512, 448);
         x3_drawEnvSendWorkDisplayArea();
-        gDrawArea.test = GS_TEST_ZTE_ALWAYS;
+        gDrawArea.test = DRAW_TEST_ALWAYS;
         break;
     }
     case 2: {
@@ -3877,38 +3060,38 @@ void x3_filterNoiseDraw(NoiseFilter *filter, s32 packet) {
         f32 sine;
         f32 cosine;
 
-        x3_drawRectOnPageFba(x3_gRenderStateBlock.drawBase, 0, 0, 512, 448);
-        noisePacketBegin();
-        x3_xglPacketAppendQuad(GS_FBA_1, 0);
-        x3_xglPacketAppendQuad(GS_TEST_1, GS_TEST_ZTE_ALWAYS);
-        x3_xglPacketAppendQuad(GS_FRAME_1, (s64)x3_gRenderStateBlock.drawBase | ((s64)8 << 16) | ((s64)0xFFFFFF << 32));
-        switch (blendMode) {
-        case 1: x3_xglPacketAppendQuad(GS_ALPHA_1, ((s64)blendAmount << 32) | 0x68); break;
-        case 2: x3_xglPacketAppendQuad(GS_ALPHA_1, ((s64)blendAmount << 32) | 0x62); break;
-        default: x3_xglPacketAppendQuad(GS_ALPHA_1, ((s64)blendAmount << 32) | 0x64); break;
+        x3_drawRectOnPageFba(x3_gRenderStateBlock.display_buffer_base, 0, 0, 512, 448);
+        /* The ellipse's alpha cleared on the display (the mask cleared), as a fan from the centre. */
+        {
+            X3DrawVertex fan[NOISE_ELLIPSE_POINTS + 1];
+
+            filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, -1, 0);
+            draw.test = DRAW_TEST_ALWAYS;
+            draw.colorMask = ZR_WRITE_A;
+            draw.maskWrite = ZR_MASK_CLEAR;
+            filterVertex(&fan[0], (centerX << 4) + 0x6FF8, (centerY << 4) + 0x71F7, 0, 0, 0, 0);
+            for (ellipseSegment = 0; ellipseSegment < NOISE_ELLIPSE_POINTS; ellipseSegment++) {
+                angle = (f32)ellipseSegment * 0.17453289f; /* 10 degrees per segment */
+                sine = x3_xglSin(angle);
+                cosine = x3_xglCos(angle);
+                x = (s32)((f32)radiusX * cosine);
+                y = (s32)((f32)radiusY * sine);
+                x += centerX;
+                y += centerY;
+                filterVertex(&fan[ellipseSegment + 1], (x << 4) + 0x6FF8, (y << 4) + 0x71F7, 0, 0, 0, 0);
+            }
+            x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_FAN, fan, NOISE_ELLIPSE_POINTS + 1);
+            x3_pageDone();
         }
-        x3_xglPacketAppendQuad(GS_RGBAQ, (s64)XGL_FLOAT_ONE_BITS << 32);
-        x3_xglPacketAppendQuad(GS_PRIM, 0x45);
-        x3_xglPacketAppendQuad(GS_XYZF2, NOISE_POINT(centerX, centerY));
-        for (ellipseSegment = 0; ellipseSegment < NOISE_ELLIPSE_POINTS; ellipseSegment++) {
-            angle = (f32)ellipseSegment * 0.17453289f; /* 10 degrees per segment */
-            sine = x3_xglSin(angle);
-            cosine = x3_xglCos(angle);
-            x = (s32)((f32)radiusX * cosine);
-            y = (s32)((f32)radiusY * sine);
-            x += centerX;
-            y += centerY;
-            x3_xglPacketAppendQuad(GS_XYZF2, NOISE_POINT(x, y));
-        }
-        noisePacketEnd();
         gDrawArea.test = 0x5400D;
         gDrawArea.flags.pageOffset = drawFlags;
         noiseQueueCopy(blendAmount, blendMode, 0, 0, 512, 448, 0, 0, 512, 448);
         x3_drawEnvSendWorkDisplayArea();
-        gDrawArea.test = GS_TEST_ZTE_ALWAYS;
+        gDrawArea.test = DRAW_TEST_ALWAYS;
         break;
     }
     }
+    x3_pageDone();
 }
 
 typedef struct LineJitterFilter {
@@ -3922,17 +3105,6 @@ typedef struct LineJitterFilter {
     s32 halfHeight; /* +0x1C: draws to the half-height page */
 } LineJitterFilter;
 
-typedef struct LineJitterVertex {
-    s32 texelX;
-    s32 texelY;
-    s32 unk08;
-    s32 unk0C;
-    s32 gsX;
-    s32 gsY;
-    s32 depth;
-    s32 unk1C;
-} LineJitterVertex;
-
 #define LINE_JITTER_WIDTH 0x200
 #define LINE_JITTER_HEIGHT 0x1C0
 #define LINE_JITTER_COLUMNS (LINE_JITTER_WIDTH / 2)
@@ -3940,38 +3112,13 @@ typedef struct LineJitterVertex {
 #define LINE_JITTER_GS_X(x) (((x) << 4) + 0x6FF8)
 #define LINE_JITTER_GS_Y(y) (((y) << 4) + 0x71F7)
 #define LINE_JITTER_ADD_VERTEX(texX, texY, screenX, screenY)                                                           \
-    vertex->texelX = (texX) << 4;                                                                                      \
-    vertex->texelY = (texY) << 4;                                                                                      \
-    vertex->unk08 = 0;                                                                                                 \
-    vertex->unk0C = 0;                                                                                                 \
-    vertex->gsX = LINE_JITTER_GS_X(screenX);                                                                           \
-    vertex->gsY = LINE_JITTER_GS_Y(screenY);                                                                           \
-    vertex->depth = depth;                                                                                             \
-    vertex->unk1C = 0;                                                                                                 \
+    filterVertex(vertex, LINE_JITTER_GS_X(screenX), LINE_JITTER_GS_Y(screenY), (u32)depth, DRAW_RGBA_NEUTRAL,         \
+                 (texX) << 4, (texY) << 4);                                                                            \
     vertex++;                                                                                                          \
     vertexCount++
-/* kept: the do/while(0) wrapper decides the emitted order */
-#define LINE_JITTER_CLOSE(packet)                                                                                      \
-    do {                                                                                                               \
-        sceVif1PkCloseDirectHLCode(packet);                                                                            \
-    } while (0)
-
-/* Writes the four words of a line jitter tag. */
-static inline void lineJitterSetTag(PacketEntry *tag, s32 firstWord, s32 secondWord, s32 thirdWord, s32 fourthWord) {
-    tag->word0 = firstWord;
-    tag->word1 = secondWord;
-    tag->word2 = thirdWord;
-    tag->word3 = fourthWord;
-}
-
-/* Sets the count of a line jitter tag, keeping flag bit 0x8000. */
-static inline void lineJitterSetCount(PacketEntry *tag, s32 count) {
-    tag->word0 &= 0x8000;
-    tag->word0 |= count;
-}
 
 /* Screen filter 23, NOISE2 in the game's filter name list. */
-void x3_filterNoise2Draw(LineJitterFilter *filter, s32 vifPacket) {
+void x3_filterNoise2Draw(LineJitterFilter *filter, XglPacket *vifPacket) {
     s32 depth = filter->depth;
     s32 vertical = filter->vertical;
     s32 shiftRange = filter->range;
@@ -4005,31 +3152,20 @@ void x3_filterNoise2Draw(LineJitterFilter *filter, s32 vifPacket) {
     }
 
     {
-        LineJitterVertex *vertex;
+        X3DrawVertex strip[4];
+        X3DrawVertex *vertex;
+        X3PageDraw draw;
         s32 vertexCount;
 
-        x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-        x3_xglPacketAppendEntry(GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
-        x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
-        x3_xglPacketAppendQuad(GS_CLAMP_1, 0);
-        x3_xglPacketAppendQuad(GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, 0x31, 1));
-        x3_xglPacketAppendQuad(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
+        filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 0);
+        draw.test = DRAW_TEST_GEQUAL;
+        draw.colorMask = ZR_WRITE_RGB;
         switch (blendMode) {
-        case 1: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, fixedAlpha)); break;
-        case 2: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(2, 0, 2, 1, fixedAlpha)); break;
-        default: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, fixedAlpha)); break;
+        case 1: x3_pageDrawBlendMode(&draw, 1, fixedAlpha); break;
+        case 2: x3_pageDrawBlendMode(&draw, 2, fixedAlpha); break;
+        default: x3_pageDrawBlendMode(&draw, 0, fixedAlpha); break;
         }
-        x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x3F800000));
-        x3_xglPacketAppendQuad(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-        vertex = (LineJitterVertex *)XGL_SCRATCHPAD;
-        x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.workBase * 32, 8, 0, 9, 9, 0, 0, 0, 0, 0, 0, 0));
-        x3_xglPacketFinishTag();
-        x3_xglPacketSendDirect(0, 0);
-
         vertexCount = 0;
-        sceVif1PkCnt(vifPacket, 0);
-        sceVif1PkOpenDirectHLCode(vifPacket, 0);
-        lineJitterSetTag((PacketEntry *)vertex, 0x8000, 0x20AE4000, 0x53, 0);
 
         if (vertical == 1) {
             for (line = 0; line < LINE_JITTER_COLUMNS; line++) {
@@ -4050,7 +3186,7 @@ void x3_filterNoise2Draw(LineJitterFilter *filter, s32 vifPacket) {
                 rest = 0;
 
                 /* The piece that stays on the screen. */
-                vertex = (LineJitterVertex *)SCRATCHPAD_VERTICES;
+                vertex = strip;
                 if (shift > 0) {
                     rest = height - shift;
                     split = shift;
@@ -4066,12 +3202,11 @@ void x3_filterNoise2Draw(LineJitterFilter *filter, s32 vifPacket) {
                     LINE_JITTER_ADD_VERTEX(left, split, left, LINE_JITTER_HEIGHT);
                     LINE_JITTER_ADD_VERTEX(right, LINE_JITTER_HEIGHT, right, LINE_JITTER_HEIGHT);
                 }
-                lineJitterSetCount((PacketEntry *)XGL_SCRATCHPAD, vertexCount);
-                sceVif1PkAddDirectDataN(vifPacket, XGL_SCRATCHPAD, vertexCount * 2 + 1);
+                x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, strip, vertexCount);
                 vertexCount = 0;
 
                 /* The piece that comes back at the other end. */
-                vertex = (LineJitterVertex *)SCRATCHPAD_VERTICES;
+                vertex = strip;
                 if (shift > 0) {
                     LINE_JITTER_ADD_VERTEX(left, 0, left, rest);
                     LINE_JITTER_ADD_VERTEX(right, 0, right, LINE_JITTER_HEIGHT);
@@ -4081,8 +3216,7 @@ void x3_filterNoise2Draw(LineJitterFilter *filter, s32 vifPacket) {
                     LINE_JITTER_ADD_VERTEX(right, LINE_JITTER_HEIGHT, right, 0);
                     LINE_JITTER_ADD_VERTEX(left, LINE_JITTER_HEIGHT, left, rest);
                 }
-                lineJitterSetCount((PacketEntry *)XGL_SCRATCHPAD, vertexCount);
-                sceVif1PkAddDirectDataN(vifPacket, XGL_SCRATCHPAD, vertexCount * 2 + 1);
+                x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, strip, vertexCount);
                 vertexCount = 0;
             }
         } else {
@@ -4104,7 +3238,7 @@ void x3_filterNoise2Draw(LineJitterFilter *filter, s32 vifPacket) {
                 rest = 0;
 
                 /* The piece that stays on the screen. */
-                vertex = (LineJitterVertex *)SCRATCHPAD_VERTICES;
+                vertex = strip;
                 if (shift > 0) {
                     rest = width - shift;
                     split = shift;
@@ -4120,12 +3254,11 @@ void x3_filterNoise2Draw(LineJitterFilter *filter, s32 vifPacket) {
                     LINE_JITTER_ADD_VERTEX(split, top, LINE_JITTER_WIDTH, top);
                     LINE_JITTER_ADD_VERTEX(LINE_JITTER_WIDTH, bottom, LINE_JITTER_WIDTH, bottom);
                 }
-                lineJitterSetCount((PacketEntry *)XGL_SCRATCHPAD, vertexCount);
-                sceVif1PkAddDirectDataN(vifPacket, XGL_SCRATCHPAD, vertexCount * 2 + 1);
+                x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, strip, vertexCount);
                 vertexCount = 0;
 
                 /* The piece that comes back at the other end. */
-                vertex = (LineJitterVertex *)SCRATCHPAD_VERTICES;
+                vertex = strip;
                 if (shift > 0) {
                     LINE_JITTER_ADD_VERTEX(0, top, rest, top);
                     LINE_JITTER_ADD_VERTEX(0, bottom, LINE_JITTER_WIDTH, bottom);
@@ -4135,29 +3268,13 @@ void x3_filterNoise2Draw(LineJitterFilter *filter, s32 vifPacket) {
                     LINE_JITTER_ADD_VERTEX(LINE_JITTER_WIDTH, bottom, 0, bottom);
                     LINE_JITTER_ADD_VERTEX(LINE_JITTER_WIDTH, top, rest, top);
                 }
-                lineJitterSetCount((PacketEntry *)XGL_SCRATCHPAD, vertexCount);
-                sceVif1PkAddDirectDataN(vifPacket, XGL_SCRATCHPAD, vertexCount * 2 + 1);
+                x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, strip, vertexCount);
                 vertexCount = 0;
             }
         }
-        LINE_JITTER_CLOSE(vifPacket);
+        x3_pageDone();
     }
 }
-
-/* Blit parameters written through drawEnvGetRecord(); unk00 holds the leading words. */
-typedef struct BlitRecord {
-    s32 unk00[5];
-    s32 blitA;
-    s32 blitB;
-    s32 sourceX;
-    s32 sourceY;
-    s32 sourceWidth;
-    s32 sourceHeight;
-    s32 destX;
-    s32 destY;
-    s32 destWidth;
-    s32 destHeight;
-} BlitRecord;
 
 /* Parameters of SPECULER (filter 24), read by filterSpeculerDraw. */
 typedef struct SpecularParams {
@@ -4178,20 +3295,21 @@ typedef struct SpecularParams {
     u32 unk50High : 29;
 } SpecularParams;
 
-/* Fills the blit record of the draw record: the two blit words, source and destination rectangles. */
+/* Fills the draw record: the blend constant and mode (the two blit words), source and destination rectangles. */
 static inline void SetBlitRecord(s32 blitA, s32 blitB, s32 sourceX, s32 sourceY, s32 sourceWidth, s32 sourceHeight,
                                  s32 destX, s32 destY, s32 destWidth, s32 destHeight) {
-    BlitRecord *record = (BlitRecord *)x3_drawEnvGetRecord();
-    record->blitA = blitA;
-    record->blitB = blitB;
-    record->sourceX = sourceX;
-    record->sourceY = sourceY;
-    record->sourceWidth = sourceWidth;
-    record->sourceHeight = sourceHeight;
-    record->destX = destX;
-    record->destY = destY;
-    record->destWidth = destWidth;
-    record->destHeight = destHeight;
+    DrawEnvRecord *record = x3_drawEnvGetRecord();
+
+    record->blendFix = blitA;
+    record->blendMode = blitB;
+    record->sourceRect[0] = sourceX;
+    record->sourceRect[1] = sourceY;
+    record->sourceRect[2] = sourceWidth;
+    record->sourceRect[3] = sourceHeight;
+    record->destinationRect[0] = destX;
+    record->destinationRect[1] = destY;
+    record->destinationRect[2] = destWidth;
+    record->destinationRect[3] = destHeight;
 }
 
 /* Screen filter 24, SPECULER in the game's filter name list.
@@ -4230,7 +3348,7 @@ void x3_filterSpeculerDraw(SpecularParams *specular) {
             x3_drawEnvSetLarge();
         }
     }
-    x3_drawRectOnPageColour(x3_gRenderStateBlock.spareBase, invertedColour, 0, 0, 0x100, 0xE0);
+    x3_drawRectOnPageColour(x3_gRenderStateBlock.texture_base, invertedColour, 0, 0, 0x100, 0xE0);
     SetBlitRecord(0x80, 2, 0, 0, 0x100, 0xE0, 0, 0, 0x200, 0x1C0);
     x3_drawEnvSendFrameWorkInsetArea();
     SetBlitRecord(0x80, 3, 0, 0, 0x200, 0x1C0, 0, 0, 0x100, 0xE0);
@@ -4240,15 +3358,15 @@ void x3_filterSpeculerDraw(SpecularParams *specular) {
     }
     if (copyPages) {
         if (specular->composite) {
-            page = x3_gRenderStateBlock.workBase;
+            page = x3_gRenderStateBlock.work_buffer_base;
         } else {
-            page = x3_gRenderStateBlock.drawBase;
+            page = x3_gRenderStateBlock.display_buffer_base;
         }
         x3_drawRectOnPageNoFba(page, 0, 0, 0x200, 0x1C0);
         if (specular->composite) {
-            page = x3_gRenderStateBlock.workBase;
+            page = x3_gRenderStateBlock.work_buffer_base;
         } else {
-            page = x3_gRenderStateBlock.drawBase;
+            page = x3_gRenderStateBlock.display_buffer_base;
         }
         x3_drawRectOnPageDepth(page, pageRow, 0, 0, 0x200, 0x1C0);
         x3_drawEnvSetCameraScissor();
@@ -4277,18 +3395,16 @@ void x3_filterSpeculerDraw(SpecularParams *specular) {
         gDrawArea.test = 0x30000;
     }
     if (specular->composite) {
-        xglPacketBeginGif();
-        x3_xglPacketAppendQuad(0x3F, 0);
-        x3_xglPacketAppendQuad(0x47, 0x30000);
-        x3_xglPacketAppendQuad(6, (x3_gRenderStateBlock.workBase * 32) | 0x24020000 | ((s64)0xC800 << 19));
-        x3_xglPacketAppendQuad(0x42, 0x54);
-        x3_xglPacketAppendQuad(0x4C, x3_gRenderStateBlock.drawBase | 0xFF00000000080000ULL);
-        x3_xglPacketAppendQuad(0, 0x156);
-        x3_xglPacketAppendQuad(3, 0);
-        x3_xglPacketAppendQuad(4, 0x71F76FF8);
-        x3_xglPacketAppendQuad(3, 0x1C002000);
-        x3_xglPacketAppendQuad(4, 0x8DF78FF8ULL);
-        xglPacketFinishAndSend();
+        /* The work page onto the display through the destination alpha. */
+        X3PageDraw draw;
+
+        filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 1);
+        draw.test = DRAW_TEST_ALWAYS;
+        draw.colorMask = ZR_WRITE_RGB;
+        x3_pageDrawBlendMode(&draw, 4, 0);
+        x3_pageDrawSprite(&draw, DRAW_X(0), DRAW_Y(0), DRAW_X(512), DRAW_Y(448), 0, 0, 512 << 4, 448 << 4, 0,
+                          DRAW_RGBA_NEUTRAL);
+        x3_pageDone();
     }
 }
 
@@ -4315,7 +3431,10 @@ typedef struct EffectSlotOwner {
     s32 slotId; /* +0x40: 1..8 while the owner holds a slot, 0 when empty */
 } EffectSlotOwner;
 
-static u8 gXglEffectSlots[16400];
+/* The eight effect slots (a slot id is 1 to 8, a bit of gXglEffectSlotMask). */
+#define EFFECT_SLOT_COUNT 8
+
+static u8 gXglEffectSlots[EFFECT_SLOT_COUNT * EFFECT_SLOT_BYTES];
 
 /* Releases the effect slot held by owner: clears its particle block and its bit in gXglEffectSlotMask. */
 void x3_xglEffectSlotRelease(EffectSlotOwner *owner) {
@@ -4368,11 +3487,6 @@ typedef struct EffectSlot {
     EffectParticle particles[128];
 } EffectSlot;
 
-typedef struct EmitterMotion {
-    unsigned char unk00[0x58];
-    s32 motion[6]; /* +0x58..+0x6C: arguments of sefFillRequestKeyBlock */
-} EmitterMotion;
-
 typedef struct ParticleEmitter {
     unsigned char unk00;
     unsigned char staggered; /* +0x01: nonzero = lives are not reseeded */
@@ -4389,7 +3503,7 @@ typedef struct ParticleEmitter {
     u32 lifeMax;             /* +0x28 */
     unsigned char colour[4]; /* +0x2C: r, g, b, a */
     u32 pattern;             /* +0x30: high half style, low half segments */
-    EmitterMotion *motion;   /* +0x34 */
+    s32 motionRecord;        /* +0x34: setup word 12, the effect record whose actors move it, as its index + 1 */
     unsigned char unk38[4];
     s32 shape; /* +0x3C */
     s32 slot;  /* +0x40: 1..8 from xglEffectSlotAlloc */
@@ -4398,8 +3512,8 @@ typedef struct ParticleEmitter {
 } ParticleEmitter;
 
 f32 x3_sefNoiseNext(void);
-void x3_sefFillRequestKeyBlock(s32, s32, s32, s32, s32, s32);
-void x3_sdvProjectEffectPoint(s32 *origin, EffectParticle *particle, s32 segments, s32 z, f32 *scale, s32 style, s32 zero);
+void x3_sefFillRequestKeyBlock(struct XenoActor *source, struct XenoActor *target, struct XenoActor *actor0,
+                               struct XenoActor *actor1, struct XenoActor *actor2, struct XenoActor *actor3);
 
 /* Clamps a 12.4 window-inset coordinate into [low, high], keeping one texel of margin at each end. */
 static inline s32 ClampInsetWindow(s32 coord, s32 lowBound, s32 highBound) {
@@ -4416,7 +3530,7 @@ static inline s32 ClampInsetWindow(s32 coord, s32 lowBound, s32 highBound) {
     return result;
 }
 
-/* Converts a pixel coordinate clamped into [low+1, high-1] to 12.4 fixed point; the low end is one texel in. */
+/* Converts a pixel coordinate clamped into [low+1, high-1] to 12.4 fixed point. The low end is one texel in. */
 static inline s32 ClampInsetPixel(s32 coord, s32 lowBound, s32 highBound) {
     s32 result;
 
@@ -4469,7 +3583,7 @@ void x3_filterShimmerDraw(ParticleEmitter *emitter) {
     u32 colourA = emitter->colour[3];
     s32 segments = emitter->pattern & 0xFFFF;
     s32 style = emitter->pattern >> 16;
-    EmitterMotion *motion = emitter->motion;
+    SefEffectRecord *motion = x3_sdvSetupWordRecord(emitter->motionRecord);
     s32 shape = emitter->shape;
     XglCamera *camera;
     s32 clipLeft;
@@ -4488,6 +3602,9 @@ void x3_filterShimmerDraw(ParticleEmitter *emitter) {
     f32 sinAngle;
     f32 cosAngle;
     f32 stepAngle;
+    X3DrawVertex fan[10];
+    X3PageDraw copyDraw;
+    X3PageDraw backDraw;
 
     camera = x3_xglStudioSelectGetActiveCamera(0);
     clipLeft = (s32)camera->screen.window.vector.x;
@@ -4503,24 +3620,23 @@ void x3_filterShimmerDraw(ParticleEmitter *emitter) {
     if (count - 1 < 128 && lifeMax != 0 && lifeMax <= 128 && extentX != 0) {
         if (x3_xglFilterShouldSkip() == 0) {
             x3_drawEnvSetLarge();
-            x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-            x3_xglPacketAppendEntry(0x8000, 0x10000000, 0xE, 0);
-            x3_xglPacketAppendQuad(0x4C, x3_gRenderStateBlock.drawBase | ((((u64)0xFF000000 << 0x10) | 8) << 0x10));
-            switch (shape) {
-            case 1: x3_xglPacketAppendQuad(0x42, 0x48); break;
-            case 2: x3_xglPacketAppendQuad(0x42, 0x42); break;
-            default: x3_xglPacketAppendQuad(0x42, 0x44); break;
-            }
-            x3_xglPacketAppendQuad(0x14, 0x60);
-            x3_xglPacketAppendQuad(6, 0x24020000 | (x3_gRenderStateBlock.workBase << 5) | ((u64)0x9000 << 0x12));
-            x3_xglPacketAppendQuad(0x47, 0x50000);
-            x3_xglPacketAppendQuad(0x4E, x3_gRenderStateBlock.depthBase | ((u64)0x9880 << 0x11));
-            x3_xglPacketFinishTag();
-            x3_xglPacketSendDirect(0, 0);
+        }
+        /* Each particle's star is first copied from the display into the work page, then drawn back from there
+         * blended by its vertex alpha after shape, depth tested "greater or equal". */
+        filterDrawValues(&copyDraw, RENDER_PAGES.work_buffer_base, RENDER_PAGES.display_buffer_base, 0);
+        copyDraw.test = DRAW_TEST_GEQUAL;
+        copyDraw.colorMask = ZR_WRITE_RGB;
+        filterDrawValues(&backDraw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 0);
+        backDraw.test = DRAW_TEST_GEQUAL;
+        backDraw.colorMask = ZR_WRITE_RGB;
+        switch (shape) {
+        case 1: x3_pageDrawBlend(&backDraw, 0, 2, 0, 1, 0); break;
+        case 2: x3_pageDrawBlend(&backDraw, 2, 0, 0, 1, 0); break;
+        default: x3_pageDrawBlend(&backDraw, 0, 1, 0, 1, 0); break;
         }
         if (motion != 0) {
-            x3_sefFillRequestKeyBlock(motion->motion[0], motion->motion[1], motion->motion[2], motion->motion[3],
-                                   motion->motion[4], motion->motion[5]);
+            x3_sefFillRequestKeyBlock(motion->actors[0], motion->actors[1], motion->actors[2], motion->actors[3],
+                                      motion->actors[4], motion->actors[5]);
         }
         origin[0] = originX;
         origin[1] = originY;
@@ -4618,18 +3734,30 @@ void x3_filterShimmerDraw(ParticleEmitter *emitter) {
             if (x3_xglFilterShouldSkip() != 0) {
                 continue;
             }
-            __asm__ volatile("sqc2 $vf0,0(%0)" : : "r"(scale) : "memory");
+            /* The vector (0, 0, 0, 1). */
+            scale[0] = 0.0f;
+            scale[1] = 0.0f;
+            scale[2] = 0.0f;
+            scale[3] = 1.0f;
             scale[0] = (f32)((double)extentX * 0.01);
             scale[1] = (f32)((double)extentY * 0.01);
             if (segments == 8) {
                 particle->y = particle->time >> 4;
-                x3_sdvProjectEffectPoint(origin, particle, 8, originZ, scale, style, 0);
+                {
+                    const int point[4] = {particle->x, particle->y, particle->z, particle->time};
+
+                    x3_sdvProjectEffectPoint(origin, point, 8, originZ, scale, style, 0);
+                }
                 particle->z = originZ;
                 scale[0] = (f32)extentX;
                 scale[1] = (f32)extentY;
             } else {
                 particle->y = particle->time >> 4;
-                x3_sdvProjectEffectPoint(origin, particle, segments, 0, scale, style, 0);
+                {
+                    const int point[4] = {particle->x, particle->y, particle->z, particle->time};
+
+                    x3_sdvProjectEffectPoint(origin, point, segments, 0, scale, style, 0);
+                }
             }
             x = origin[0];
             y = origin[1];
@@ -4637,38 +3765,27 @@ void x3_filterShimmerDraw(ParticleEmitter *emitter) {
             deltaX = (s32)(scale[1] * cosAngle);
             deltaY = (s32)(scale[1] * x3_xglCos((f32)particle->angleY * EFFECT_DEGREE));
 
-            x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-            x3_xglPacketAppendEntry(2, 0x10000000, 0xE, 0);
-            x3_xglPacketAppendQuad(0x4C, x3_gRenderStateBlock.workBase | ((((u64)0xFF000000 << 0x10) | 8) << 0x10));
-            x3_xglPacketAppendQuad(6, 0x24020000 | (x3_gRenderStateBlock.drawBase << 5) | ((u64)0x9000 << 0x12));
-            x3_xglPacketAppendEntry(0x8000, 0x308EC000, 1329, 0);
-            x3_xglPacketAppendWordQuad(colourR, colourG, colourB, (u32)((f32)colourA * spin));
-
-            x3_xglPacketAppendWordQuad(ClampInsetWindow((x << 4) + deltaX, clipLeft, clipRight),
-                                    ClampInsetWindow((y << 4) + deltaY, clipTop, clipBottom), 0, 0);
-            x3_xglPacketAppendWordQuad(ClampGsCoord(x, clipLeft, clipRight, 0x6FF8),
-                                    ClampGsCoord(y, clipTop, clipBottom, 0x71F7), origin[2], 0);
-
+            filterVertex(&fan[0], ClampGsCoord(x, clipLeft, clipRight, 0x6FF8), ClampGsCoord(y, clipTop, clipBottom, 0x71F7),
+                         (u32)origin[2],
+                         (u32)colourR | ((u32)colourG << 8) | ((u32)colourB << 16) |
+                             (((u32)((f32)colourA * spin) & 0xFF) << 24),
+                         ClampInsetWindow((x << 4) + deltaX, clipLeft, clipRight),
+                         ClampInsetWindow((y << 4) + deltaY, clipTop, clipBottom));
             for (spoke = 0; spoke < 9; spoke++) {
                 stepAngle = (f32)spoke * EFFECT_PI_OVER_4;
                 sinAngle = x3_xglSin(stepAngle);
                 x = (s32)((f32)origin[0] + scale[0] * sinAngle);
                 cosAngle = x3_xglCos(stepAngle);
                 y = (s32)((f32)origin[1] + scale[0] * cosAngle);
-                x3_xglPacketAppendWordQuad(colourR, colourG, colourB, 0);
-                x3_xglPacketAppendWordQuad(ClampInsetPixel(x, clipLeft, clipRight),
-                                        ClampInsetPixel(y, clipTop, clipBottom), 0, 0);
-                x3_xglPacketAppendWordQuad(ClampGsCoord(x, clipLeft, clipRight, 0x6FF8),
-                                        ClampGsCoord(y, clipTop, clipBottom, 0x71F7), origin[2], 0);
+                filterVertex(&fan[spoke + 1], ClampGsCoord(x, clipLeft, clipRight, 0x6FF8),
+                             ClampGsCoord(y, clipTop, clipBottom, 0x71F7), (u32)origin[2],
+                             (u32)colourR | ((u32)colourG << 8) | ((u32)colourB << 16),
+                             ClampInsetPixel(x, clipLeft, clipRight), ClampInsetPixel(y, clipTop, clipBottom));
             }
-
-            SCRATCHPAD_WORD(12) |= 0xA;
-            x3_xglPacketSendDirect(0, 0);
-            SCRATCHPAD_WORD(13) = 0x30AEC000;
-            SCRATCHPAD_DOUBLEWORDS[2] = x3_gRenderStateBlock.drawBase | ((((u64)0xFF000000 << 0x10) | 8) << 0x10);
-            SCRATCHPAD_DOUBLEWORDS[4] = 0x24020000 | (x3_gRenderStateBlock.workBase << 5) | ((u64)0x9000 << 0x12);
-            x3_xglPacketSendDirect(0, 0);
+            x3_pageDrawPrimitives(&copyDraw, X3_DRAW_TRIANGLE_FAN, fan, 10);
+            x3_pageDrawPrimitives(&backDraw, X3_DRAW_TRIANGLE_FAN, fan, 10);
         }
+        x3_pageDone();
     }
 }
 
@@ -4713,6 +3830,9 @@ typedef struct MistSlot {
     MistParticle particles[128];
 } MistSlot;
 
+_Static_assert(sizeof(EffectSlot) == EFFECT_SLOT_BYTES && sizeof(MistSlot) == EFFECT_SLOT_BYTES,
+               "the views of an effect slot are one slot long");
+
 typedef struct MistEmitter {
     unsigned char unk00;
     unsigned char staggered; /* +0x01: nonzero = lives are not reseeded */
@@ -4731,7 +3851,7 @@ typedef struct MistEmitter {
     u32 lives;             /* +0x30: low half total life, high half fade time */
     u32 alpha;             /* +0x34 */
     u32 pattern;           /* +0x38: low half shape, high half style */
-    EmitterMotion *motion; /* +0x3C */
+    s32 motionRecord;      /* +0x3C: setup word 14, the effect record whose actors move it, as its index + 1 */
     s32 slot;              /* +0x40: 1..8 from xglEffectSlotAlloc */
     unsigned char unk44[0x50 - 0x44];
     union {
@@ -4762,7 +3882,7 @@ static inline void MistScaleVector(Vector4 *destination, Vector4 *vector, f32 sc
 }
 
 Vector4 *x3_MMathApplyMatrix(Vector4 *destination, EffectMatrix *matrix, Vector4 *source);
-void x3_sefGetSourceMatrix(EffectMatrix *matrix, s32 shape);
+void x3_sefGetSourceMatrix(void *matrix, int kindBits);
 
 /* Draws the mist of one emitter: particles spawn in a cloud around the origin, rise with
    their velocity, hold and vanish, and each one is sent as a nine-spoke sprite. */
@@ -4835,7 +3955,7 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
     u32 alpha = emitter->alpha;
     s32 shape = emitter->pattern & 0xFFFF;
     s32 style = emitter->pattern >> 16;
-    EmitterMotion *motion = emitter->motion;
+    SefEffectRecord *motion = x3_sdvSetupWordRecord(emitter->motionRecord);
     s32 *slotIdPtr = &emitter->slot;
     s32 stopped = !emitter->flags.bits.spawning;
     XglCamera *camera;
@@ -4853,6 +3973,9 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
     f32 sine;
     f32 cosine;
     f32 sectorAngle;
+    X3DrawVertex fan[10];
+    X3PageDraw copyDraw;
+    X3PageDraw backDraw;
 
     camera = x3_xglStudioSelectGetActiveCamera(0);
     clipLeft = (s32)camera->screen.window.vector.x;
@@ -4881,21 +4004,21 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
 
     if (x3_xglFilterShouldSkip() == 0) {
         x3_drawEnvSetLarge();
-        x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-        x3_xglPacketAppendEntry(0x8000, 0x10000000, 14, 0);
-        x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
-        x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 0, 1, 0));
-        x3_xglPacketAppendQuad(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-        x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.workBase * 32, 8, 0, 9, 9, 0, 0, 0, 0, 0, 0, 0));
-        x3_xglPacketAppendQuad(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-        x3_xglPacketAppendQuad(GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, 0x31, 1));
-        x3_xglPacketFinishTag();
-        x3_xglPacketSendDirect(0, 0);
     }
+    /* Each particle's star is first copied from the display into the work page, then drawn back from there blended
+     * by its vertex alpha, depth tested "greater or equal". */
+    filterDrawValues(&copyDraw, RENDER_PAGES.work_buffer_base, RENDER_PAGES.display_buffer_base, 0);
+    copyDraw.test = DRAW_TEST_GEQUAL;
+    copyDraw.colorMask = ZR_WRITE_RGB;
+    filterDrawValues(&backDraw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 0);
+    backDraw.test = DRAW_TEST_GEQUAL;
+    backDraw.colorMask = ZR_WRITE_RGB;
+    x3_pageDrawBlend(&backDraw, 0, 1, 0, 1, 0);
 
     if (motion != 0) {
-        x3_sefFillRequestKeyBlock(motion->motion[0], motion->motion[1], motion->motion[2], motion->motion[3],
-                               motion->motion[4], motion->motion[5]);
+        x3_sefFillRequestKeyBlock(motion->actors[0], motion->actors[1], motion->actors[2], motion->actors[3],
+                                  motion->actors[4], motion->actors[5]);
+        /* The shape number goes in as the kind bits the source matrix is picked by. */
         x3_sefGetSourceMatrix(&matrix, shape);
         offset.vector = matrix.row[3];
         matrix.row[3].x = matrix.row[3].y = matrix.row[3].z = 0.0f;
@@ -5000,7 +4123,11 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
             EffectScreenVector position = {{(s32)particle->position.component[0], (s32)particle->position.component[1],
                                             (s32)particle->position.component[2], 0}};
 
-            __asm__ volatile("sqc2 $vf0,0(%0)" : : "r"(scale) : "memory");
+            /* The vector (0, 0, 0, 1). */
+            scale[0] = 0.0f;
+            scale[1] = 0.0f;
+            scale[2] = 0.0f;
+            scale[3] = 1.0f;
             scale[0] = (f32)((double)particle->size * 0.01);
             scale[1] = (f32)((double)extentY * 0.01);
             if (shape == 8) {
@@ -5019,37 +4146,27 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
         texelOffsetX = (s32)(scale[1] * cosine);
         texelOffsetY = (s32)(scale[1] * x3_xglCos((f32)particle->angleY * EFFECT_DEGREE));
 
-        x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-        x3_xglPacketAppendEntry(2, 0x10000000, 14, 0);
-        x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.workBase, 8, 0, 0xFF000000));
-        x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.drawBase * 32, 8, 0, 9, 9, 0, 0, 0, 0, 0, 0, 0));
-        x3_xglPacketAppendEntry(0x8000, 0x308EC000, 0x531, 0);
-        x3_xglPacketAppendWordQuad(0x80, 0x80, 0x80, (u32)((f32)alpha * fade));
-        x3_xglPacketAppendWordQuad(MistClampTexel((x << 4) + texelOffsetX, clipLeft, clipRight),
-                                MistClampTexel((y << 4) + texelOffsetY, clipTop, clipBottom), 0, 0);
-        x3_xglPacketAppendWordQuad(MistClampGsCoord(x, clipLeft, clipRight, 0x6FF8),
-                                MistClampGsCoord(y, clipTop, clipBottom, 0x71F7), screen[2], 0);
+        filterVertex(&fan[0], MistClampGsCoord(x, clipLeft, clipRight, 0x6FF8),
+                     MistClampGsCoord(y, clipTop, clipBottom, 0x71F7), (u32)screen[2],
+                     0x808080u | (((u32)((f32)alpha * fade) & 0xFF) << 24),
+                     MistClampTexel((x << 4) + texelOffsetX, clipLeft, clipRight),
+                     MistClampTexel((y << 4) + texelOffsetY, clipTop, clipBottom));
         for (sector = 0; sector < 9; sector++) {
             sectorAngle = (f32)sector * EFFECT_PI_OVER_4;
             sine = x3_xglSin(sectorAngle);
             x = (s32)((f32)screen[0] + scale[0] * sine);
             cosine = x3_xglCos(sectorAngle);
             y = (s32)((f32)screen[1] + scale[0] * cosine);
-            x3_xglPacketAppendWordQuad(0x80, 0x80, 0x80, 0);
-            x3_xglPacketAppendWordQuad(MistClampPixel(x, clipLeft, clipRight), MistClampPixel(y, clipTop, clipBottom), 0,
-                                    0);
-            x3_xglPacketAppendWordQuad(MistClampGsCoord(x, clipLeft, clipRight, 0x6FF8),
-                                    MistClampGsCoord(y, clipTop, clipBottom, 0x71F7), screen[2], 0);
+            filterVertex(&fan[sector + 1], MistClampGsCoord(x, clipLeft, clipRight, 0x6FF8),
+                         MistClampGsCoord(y, clipTop, clipBottom, 0x71F7), (u32)screen[2], 0x808080u,
+                         MistClampPixel(x, clipLeft, clipRight), MistClampPixel(y, clipTop, clipBottom));
         }
 
-        /* Draw it to the work page, then the same packet from the work page to the displayed one. */
-        SCRATCHPAD_WORD(12) |= 0xA;
-        x3_xglPacketSendDirect(0, 0);
-        SCRATCHPAD_WORD(13) = 0x30AEC000;
-        SCRATCHPAD_DOUBLEWORDS[2] = GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000);
-        SCRATCHPAD_DOUBLEWORDS[4] = GS_SET_TEX0(x3_gRenderStateBlock.workBase * 32, 8, 0, 9, 9, 0, 0, 0, 0, 0, 0, 0);
-        x3_xglPacketSendDirect(0, 0);
+        /* Draw it to the work page, then the same star from the work page to the displayed one. */
+        x3_pageDrawPrimitives(&copyDraw, X3_DRAW_TRIANGLE_FAN, fan, 10);
+        x3_pageDrawPrimitives(&backDraw, X3_DRAW_TRIANGLE_FAN, fan, 10);
     }
+    x3_pageDone();
     if (stopped && drawCount == 0) {
         emitter->flags.word |= MIST_FLAG_FINISHED;
     }
@@ -5081,12 +4198,13 @@ static inline s32 ringCoord(s32 coord, s32 lowBound, s32 highBound, s32 bias) {
 }
 
 #define CLAMP(v, lo, hi) (((v) < (lo)) ? (lo) : (((v) > (hi)) ? (hi) : (v)))
-#define SCRATCH ((s32 *)XGL_SCRATCHPAD)
+
+static X3DrawVertex refractStrip[RING_VERTEX_MAX];
 
 /* Screen filter 26, REFRACT in the game's filter name list.
- * Lens bulge: a GS state packet, then 36 angle steps of vertex strips over the camera window, with each texel pushed
- * outwards by a pulsing amount that grows to the rim; one VIF direct transfer per step. */
-void x3_filterRefractDraw(RefractParams *params, s32 packet) {
+ * Lens bulge: 36 angle steps of vertex strips over the camera window, with each texel pushed
+ * outwards by a pulsing amount that grows to the rim, one strip per step. */
+void x3_filterRefractDraw(RefractParams *params, XglPacket *packet) {
     s32 depth = params->depth;
     s32 offsetX = params->offsetX;
     s32 offsetY = params->offsetY;
@@ -5113,7 +4231,9 @@ void x3_filterRefractDraw(RefractParams *params, s32 packet) {
     s32 camRight;
     s32 camBottom;
     s32 vertexCount;
-    s32 *vertex;
+    X3DrawVertex *strip;
+    X3DrawVertex *vertex;
+    X3PageDraw draw;
     s32 i;
     s32 j;
     XglCamera *camera;
@@ -5149,34 +4269,28 @@ void x3_filterRefractDraw(RefractParams *params, s32 packet) {
             x3_drawEnvSetLarge();
         }
 
-        x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-        x3_xglPacketAppendEntry(GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
-        x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
+        filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 0);
+        x3_pageDrawScissor(&draw, 0, 0x1FF, 0, 0x1BF);
+        draw.test = DRAW_TEST_GEQUAL;
+        draw.colorMask = ZR_WRITE_RGB;
         switch (blendMode) {
-        case 1: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, alphaFix)); break;
-        case 2: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(2, 0, 2, 1, alphaFix)); break;
-        default: x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, alphaFix)); break;
+        case 1: x3_pageDrawBlendMode(&draw, 1, alphaFix); break;
+        case 2: x3_pageDrawBlendMode(&draw, 2, alphaFix); break;
+        default: x3_pageDrawBlendMode(&draw, 0, alphaFix); break;
         }
-        x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-        x3_xglPacketAppendQuad(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-        vertex = (s32 *)XGL_SCRATCHPAD;
         angleStep = 0.17453289f;
-        x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.workBase << 5, 8, 0, 9, 9, 0, 0, 0, 0, 0, 0, 0));
-        x3_xglPacketAppendQuad(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-        x3_xglPacketAppendQuad(GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, GS_PSMZ24, 1));
-        x3_xglPacketAppendQuad(GS_SCISSOR_1, GS_SET_SCISSOR(0, 0x1FF, 0, 0x1BF));
-        x3_xglPacketFinishTag();
-        x3_xglPacketSendDirect(0, 0);
-
         stepX = scaleX * 16.0f;
         stepY = scaleY * 16.0f;
-        vertex[0] = 0x8000;
-        vertex[1] = 0x20AE4000;
-        vertex[2] = 0x53;
-        vertex[3] = 0;
+        /* Two vertices for each of the ringSteps + 1 rings of a step. The original built them in its 16 KB work
+         * area, room for RING_VERTEX_MAX of them. */
+        strip = refractStrip;
+        if ((ringSteps + 1) * 2 > RING_VERTEX_MAX) {
+            /* B47: a refract wider than 4064 pixels overran the original's work area, and its rings are cut here */
+            ringSteps = RING_VERTEX_MAX / 2 - 1;
+        }
 
         for (i = 0; i < 36; i++) {
-            vertex = SCRATCH + 4;
+            vertex = strip;
             vertexCount = 0;
             sinA = x3_xglSin((f32)i * angleStep);
             cosA = x3_xglCos((f32)i * angleStep);
@@ -5213,35 +4327,24 @@ void x3_filterRefractDraw(RefractParams *params, s32 packet) {
 
                     if ((((u32)(ringAX + 0x10) < 0x221U) || ((u32)(ringBX + 0x10) < 0x221U)) &&
                         (((u32)(ringAY + 0x10) < 0x1E1U) || ((u32)(ringBY + 0x10) < 0x1E1U))) {
-                        vertex[0] = CLAMP(offsetX * 16 + fadedAX, camLeft * 16 + 16, camRight * 16 - 16);
-                        vertex[1] = CLAMP(offsetY * 16 + fadedAY, camTop * 16 + 16, camBottom * 16 - 16);
-                        vertex[2] = 0;
-                        vertex[3] = 0;
-                        vertex[4] = ringCoord(ringAX, camLeft, camRight, 0x6FF8);
-                        vertex[5] = ringCoord(ringAY, camTop, camBottom, 0x71F7);
-                        vertex[6] = depth;
-                        vertex[7] = 0;
-                        vertex += 8;
+                        filterVertex(vertex, ringCoord(ringAX, camLeft, camRight, 0x6FF8),
+                                     ringCoord(ringAY, camTop, camBottom, 0x71F7), (u32)depth, DRAW_RGBA_NEUTRAL,
+                                     CLAMP(offsetX * 16 + fadedAX, camLeft * 16 + 16, camRight * 16 - 16),
+                                     CLAMP(offsetY * 16 + fadedAY, camTop * 16 + 16, camBottom * 16 - 16));
+                        vertex++;
                         vertexCount++;
-                        vertex[0] = CLAMP(offsetX * 16 + fadedBX, camLeft * 16 + 16, camRight * 16 - 16);
-                        vertex[1] = CLAMP(offsetY * 16 + fadedBY, camTop * 16 + 16, camBottom * 16 - 16);
-                        vertex[2] = 0;
-                        vertex[3] = 0;
-                        vertex[4] = ringCoord(ringBX, camLeft, camRight, 0x6FF8);
-                        vertex[5] = ringCoord(ringBY, camTop, camBottom, 0x71F7);
-                        vertex[6] = depth;
-                        vertex[7] = 0;
-                        vertex += 8;
+                        filterVertex(vertex, ringCoord(ringBX, camLeft, camRight, 0x6FF8),
+                                     ringCoord(ringBY, camTop, camBottom, 0x71F7), (u32)depth, DRAW_RGBA_NEUTRAL,
+                                     CLAMP(offsetX * 16 + fadedBX, camLeft * 16 + 16, camRight * 16 - 16),
+                                     CLAMP(offsetY * 16 + fadedBY, camTop * 16 + 16, camBottom * 16 - 16));
+                        vertex++;
                         vertexCount++;
                     }
                 }
             }
-            SCRATCH[0] = (SCRATCH[0] & 0x8000) | vertexCount;
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkOpenDirectHLCode(packet, 0);
-            sceVif1PkAddDirectDataN(packet, XGL_SCRATCHPAD, (vertexCount * 2) + 1);
-            sceVif1PkCloseDirectHLCode(packet);
+            x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, strip, vertexCount);
         }
+        x3_pageDone();
     }
 }
 
@@ -5294,39 +4397,35 @@ void x3_filterRingDraw(FilterRing *ring) {
         return;
     }
     x3_drawEnvSetLarge();
-    x3_drawRectOnPage(x3_gRenderStateBlock.workBase, 192, 0, 0, 512, 448);
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_FBA_1, 0);
-    x3_xglPacketAppendQuad(GS_TEST_1, GS_TEST_ZTE_ALWAYS);
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.workBase, 8, 0, 0xFFFFFF));
-    x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 2, 128));
-    x3_xglPacketAppendQuad(GS_PRIM, GS_SET_PRIM(5, 1, 0, 0, 1, 0, 0, 0, 0));
-    x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(0, 0, 0, 0, 0x3F800000));
-    x3_xglPacketAppendQuad(GS_XYZF2, GS_SET_XYZ(0x7FF8, 0x7FF7, 0));
-    for (i = 0; i < 37; i++) {
-        angle = (f32)i * 0.17453289f;
-        sinAngle = x3_xglSin(angle);
-        cosAngle = x3_xglCos(angle);
-        pointX = (s32)(radiusX * cosAngle);
-        pointY = (s32)(radiusY * sinAngle);
-        x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(0, 0, 0, 0xC0, 0x3F800000));
-        pointY += 224;
-        pointY <<= 4;
-        pointY += 0x71F7;
-        pointX += 256;
-        pointX <<= 4;
-        pointX += 0x6FF8;
-        {
-            s64 vertexX = pointX;
-            s64 vertexY = pointY;
+    x3_drawRectOnPage(RENDER_PAGES.work_buffer_base, 192, 0, 0, 512, 448);
+    {
+        /* The alpha of the work page: 0 at the centre and 0xC0 at the rim, as a fan of 37 points. The colours are
+         * kept, and the mask follows the alpha written. */
+        X3DrawVertex fan[38];
+        X3PageDraw draw;
 
-            vertexY <<= 16;
-            x3_xglPacketAppendQuad(GS_XYZF2, vertexX | vertexY);
+        filterDrawValues(&draw, RENDER_PAGES.work_buffer_base, -1, 0);
+        draw.test = DRAW_TEST_ALWAYS;
+        draw.colorMask = ZR_WRITE_A;
+        draw.maskWrite = ZR_MASK_FROM_ALPHA;
+        filterVertex(&fan[0], 0x7FF8, 0x7FF7, 0, 0, 0, 0);
+        for (i = 0; i < 37; i++) {
+            angle = (f32)i * 0.17453289f;
+            sinAngle = x3_xglSin(angle);
+            cosAngle = x3_xglCos(angle);
+            pointX = (s32)(radiusX * cosAngle);
+            pointY = (s32)(radiusY * sinAngle);
+            pointY += 224;
+            pointY <<= 4;
+            pointY += 0x71F7;
+            pointX += 256;
+            pointX <<= 4;
+            pointX += 0x6FF8;
+            filterVertex(&fan[i + 1], pointX, pointY, 0, 0xC0000000u, 0, 0);
         }
+        x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_FAN, fan, 38);
+        x3_pageDone();
     }
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
     if (count > 0) {
         remaining = count;
         do {
@@ -5384,109 +4483,94 @@ static inline void xglFilterQueueColumnCopy(s32 workBase, s32 frameBase, s32 lef
     x3_drawEnvSendRecordPacket();
 }
 
-/* Opens a direct GS packet of A+D register writes in the scratchpad. */
-static inline void xglFilterBegin(void) {
-    x3_xglPacketBufferInit(XGL_SCRATCHPAD);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
+/* Untextured sprites over the screen width in strips 64 pixels wide, from row top to row bottom (vertex words). */
+static void correctFillStrips(const X3PageDraw *draw, s32 top, s32 bottom, u32 rgba) {
+    s32 x;
+
+    for (x = 0; x < 0x200; x += 0x40) {
+        x3_pageDrawFill(draw, x * 16 + 0x6FF8, top, (x + 0x40) * 16 + 0x6FF8, bottom, 0, rgba);
+    }
 }
 
-/* Closes the packet and sends it to the GS. */
-static inline void xglFilterEnd(void) {
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
+/* Textured sprites over the screen width in strips 64 pixels wide, each reading the same columns of its texture and
+ * rows 0 to textureBottom (sixteenths of a texel). */
+static void correctTextureStrips(const X3PageDraw *draw, s32 top, s32 textureBottom, s32 bottom, u32 rgba) {
+    s32 x;
+
+    for (x = 0; x < 0x200; x += 0x40) {
+        x3_pageDrawSprite(draw, x * 16 + 0x6FF8, top, (x + 0x40) * 16 + 0x6FF8, bottom, x * 16, 0, (x + 0x40) * 16,
+                          textureBottom, 0, rgba);
+    }
 }
 
-/* One untextured sprite from column left to column right (pixels) and from row top to row bottom (GS, 1/16 pixel). */
-#define XGL_FILTER_FILL_SPRITE(left, top, right, bottom)                                                               \
-    x3_xglPacketAppendQuad(GS_XYZF2, GS_SET_XYZ((left) * 16 + 0x6FF8, top, 0));                                           \
-    x3_xglPacketAppendQuad(GS_XYZF2, GS_SET_XYZ((right) * 16 + 0x6FF8, bottom, 0))
-/* One textured sprite 64 pixels wide: columns left to right (pixels), rows top to bottom (GS, 1/16 pixel); the
- * texture spans the same columns and rows 0 to textureBottom. */
-#define XGL_FILTER_TEXTURE_SPRITE(left, top, right, bottom, textureBottom)                                             \
-    x3_xglPacketAppendQuad(GS_UV, GS_SET_UV((left) * 16, 0));                                                             \
-    x3_xglPacketAppendQuad(GS_XYZF2, GS_SET_XYZ((left) * 16 + 0x6FF8, top, 0));                                           \
-    x3_xglPacketAppendQuad(GS_UV, GS_SET_UV(((left) + 0x40) * 16, textureBottom));                                        \
-    x3_xglPacketAppendQuad(GS_XYZF2, GS_SET_XYZ((right) * 16 + 0x6FF8, bottom, 0))
-/* Untextured sprites over the screen width, in strips 64 pixels wide, from row top to row bottom; x is the caller's
- * column counter. */
-#define XGL_FILTER_FILL_STRIPS(top, bottom)                                                                            \
-    for (x = 0; x < 0x200; x += 0x40) {                                                                                \
-        s32 right = x + 0x40;                                                                                          \
-        XGL_FILTER_FILL_SPRITE(x, top, right, bottom);                                                                 \
-    }
-/* Textured sprites over the screen width in strips 64 pixels wide; the texture spans rows 0 to textureBottom. */
-#define XGL_FILTER_TEXTURE_STRIPS(top, textureBottom, bottom)                                                          \
-    for (x = 0; x < 0x200; x += 0x40) {                                                                                \
-        s32 right = x + 0x40;                                                                                          \
-        XGL_FILTER_TEXTURE_SPRITE(x, top, right, bottom, textureBottom);                                               \
-    }
-/* Inverts the page: white minus the frame. */
-#define XGL_FILTER_INVERT(page)                                                                                        \
-    {                                                                                                                  \
-        xglFilterBegin();                                                                                              \
-        x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(page, 8, 0, 0xFF000000));                                         \
-        x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 2, 0x80));                                               \
-        x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(0xFF, 0xFF, 0xFF, 0x80, 0x3F800000));                               \
-        x3_xglPacketAppendQuad(GS_PRIM, 0x46);                                                                            \
-        XGL_FILTER_FILL_STRIPS(0x71F7, 0x8DF7);                                                                        \
-        xglFilterEnd();                                                                                                \
-    }
-/* Keeps the part of the page above mid gray: the frame minus 0x80, from row top to row bottom. */
-#define XGL_FILTER_THRESHOLD(page, top, bottom)                                                                        \
-    {                                                                                                                  \
-        xglFilterBegin();                                                                                              \
-        x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(page, 8, 0, 0xFF000000));                                         \
-        x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(1, 0, 2, 2, 0x80));                                               \
-        x3_xglPacketAppendQuad(GS_PRIM, 0x146);                                                                           \
-        XGL_FILTER_FILL_STRIPS(top, bottom);                                                                           \
-        xglFilterEnd();                                                                                                \
-    }
+/* Inverts the page: white minus the frame, written to the colours only. */
+static void correctInvert(s32 page) {
+    X3PageDraw draw;
+
+    filterDrawValues(&draw, page, -1, 0);
+    draw.test = DRAW_TEST_ALWAYS;
+    draw.colorMask = ZR_WRITE_RGB;
+    /* (Cs - Cd) * 0x80 / 128 with Cs white: the difference by the source alpha 0x80. */
+    x3_pageDrawBlend(&draw, 0, 1, 0, 2, 0);
+    correctFillStrips(&draw, 0x71F7, 0x8DF7, 0x80FFFFFFu);
+}
+
+/* Keeps the part of the page above mid gray: the page minus 0x80, from row top to row bottom. */
+static void correctThreshold(s32 page, s32 top, s32 bottom) {
+    X3PageDraw draw;
+
+    filterDrawValues(&draw, page, -1, 0);
+    draw.test = DRAW_TEST_ALWAYS;
+    draw.colorMask = ZR_WRITE_RGB;
+    /* (Cd - Cs) * 0x80 / 128 is Cd - Cs * 0x80 / 128. */
+    x3_pageDrawBlend(&draw, 2, 0, 2, 1, 0x80);
+    correctFillStrips(&draw, top, bottom, 0x80808080u);
+}
+
 /* Adds (contrast > 0) or subtracts the thresholded texture page, times the contrast, to the destination page. */
-#define XGL_FILTER_ADD_SCALED(destinationPage, texturePage, contrast, top, textureBottom, bottom)                      \
-    {                                                                                                                  \
-        xglFilterBegin();                                                                                              \
-        x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(destinationPage, 8, 0, 0xFF000000));                              \
-        x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0((texturePage) * 32, 8, 0, 9, 9, 1, 0, 0, 0, 0, 0, 0));              \
-        x3_xglPacketAppendQuad(GS_TEX1_1, 1);                                                                             \
-        if ((contrast) > 0) {                                                                                          \
-            x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, contrast));                                       \
-        } else {                                                                                                       \
-            x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(2, 0, 2, 1, -(contrast)));                                    \
-        }                                                                                                              \
-        x3_xglPacketAppendQuad(GS_PRIM, 0x156);                                                                           \
-        XGL_FILTER_TEXTURE_STRIPS(top, textureBottom, bottom);                                                         \
-        xglFilterEnd();                                                                                                \
+static void correctAddScaled(s32 destinationPage, s32 texturePage, s32 contrast, s32 top, s32 textureBottom, s32 bottom) {
+    X3PageDraw draw;
+
+    filterDrawValues(&draw, destinationPage, texturePage, 1);
+    draw.test = DRAW_TEST_ALWAYS;
+    draw.colorMask = ZR_WRITE_RGB;
+    if (contrast > 0) {
+        x3_pageDrawBlend(&draw, 0, 2, 2, 1, contrast);
+    } else {
+        x3_pageDrawBlend(&draw, 2, 0, 2, 1, -contrast);
     }
-/* The contrast step on the work page: each half of sourcePage is copied to the frame page, thresholded there and
+    correctTextureStrips(&draw, top, textureBottom, bottom, DRAW_RGBA_NEUTRAL);
+}
+
+/* The contrast step on the work page: each half of sourcePage is copied to the spare page, thresholded there and
  * added back onto its half of the work page. */
-#define XGL_FILTER_CONTRAST_HALVES(sourcePage, contrast)                                                               \
-    {                                                                                                                  \
-        s32 half;                                                                                                      \
-        s32 top;                                                                                                       \
-        s32 bottom;                                                                                                    \
-                                                                                                                       \
-        for (half = 0, top = 0; half < 2; half++) {                                                                    \
-            for (x = 0, bottom = top + 0xE0; x < 0x200; x += 0x40) {                                                   \
-                xglFilterQueueColumnCopy(sourcePage, x3_gRenderStateBlock.spareBase, x, top, x + 0x40, bottom);           \
-            }                                                                                                          \
-            XGL_FILTER_THRESHOLD(x3_gRenderStateBlock.spareBase, 0x71F7, 0x7FF7);                                         \
-            XGL_FILTER_ADD_SCALED(x3_gRenderStateBlock.workBase, x3_gRenderStateBlock.spareBase, contrast,                   \
-                                  top * 16 + 0x71F7, 0xE00, bottom * 16 + 0x71F7);                                     \
-            top = bottom;                                                                                              \
-        }                                                                                                              \
+static void correctContrastHalves(s32 sourcePage, s32 contrast) {
+    s32 half;
+    s32 top;
+    s32 bottom;
+    s32 x;
+
+    for (half = 0, top = 0; half < 2; half++) {
+        for (x = 0, bottom = top + 0xE0; x < 0x200; x += 0x40) {
+            xglFilterQueueColumnCopy(sourcePage, RENDER_PAGES.texture_base, x, top, x + 0x40, bottom);
+        }
+        correctThreshold(RENDER_PAGES.texture_base, 0x71F7, 0x7FF7);
+        correctAddScaled(RENDER_PAGES.work_buffer_base, RENDER_PAGES.texture_base, contrast, top * 16 + 0x71F7, 0xE00,
+                         bottom * 16 + 0x71F7);
+        top = bottom;
     }
+}
+
 /* The contrast step on the displayed page itself. */
-#define XGL_FILTER_CONTRAST_DIRECT(contrast)                                                                           \
-    {                                                                                                                  \
-        x3_drawEnvSetLarge();                                                                                             \
-        XGL_FILTER_THRESHOLD(x3_gRenderStateBlock.workBase, 0x71F7, 0x8DF7);                                              \
-        XGL_FILTER_ADD_SCALED(x3_gRenderStateBlock.drawBase, x3_gRenderStateBlock.workBase, contrast, 0x71F7, 0x1C00,        \
-                              0x8DF7);                                                                                 \
-    }
+static void correctContrastDirect(s32 contrast) {
+    x3_drawEnvSetLarge();
+    correctThreshold(RENDER_PAGES.work_buffer_base, 0x71F7, 0x8DF7);
+    correctAddScaled(RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, contrast, 0x71F7, 0x1C00, 0x8DF7);
+}
 
 /* Screen filter 29, CORRECT in the game's filter name list.
- * Applies the colour filter (brightness, contrast, tint) to the frame with GS direct packets; with the composite flag
- * it works on the work page and blends the result onto the displayed page. */
+ * Applies the colour filter (brightness, contrast, tint) to the frame. With the composite flag it works on the work
+ * page and blends the result onto the displayed page. Colours are clamped at 255 as the original set them. */
 void x3_filterCorrectDraw(ColorFilter *filter) {
     s32 hue = filter->red % 360;
     s32 saturation = filter->green & 0xFF;
@@ -5499,7 +4583,7 @@ void x3_filterCorrectDraw(ColorFilter *filter) {
     s32 brightness = filter->brightness;
     s32 contrast = filter->contrast;
     s32 page;
-    s32 x;
+    X3PageDraw draw;
 
     green = saturation;
     if (tintAlpha != 0) {
@@ -5514,84 +4598,66 @@ void x3_filterCorrectDraw(ColorFilter *filter) {
         x3_drawEnvSetLarge();
     }
 
-    xglFilterBegin();
-    x3_xglPacketAppendQuad(GS_TEXFLUSH, 0);
-    x3_xglPacketAppendQuad(GS_COLCLAMP, 1);
-    x3_xglPacketAppendQuad(GS_FBA_1, 0);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, GS_PSMZ24, 1));
-    x3_xglPacketAppendQuad(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
-    x3_xglPacketAppendQuad(GS_TEX1_1, 1);
-    x3_xglPacketAppendQuad(GS_CLAMP_1, 0);
-    x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-    xglFilterEnd();
-
     if (brightness != 0) {
-        page = filter->composite ? x3_gRenderStateBlock.workBase : x3_gRenderStateBlock.drawBase;
-        xglFilterBegin();
-        x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(page, 8, 0, 0xFF000000));
-        x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 2, brightness + 0x80));
-        x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(page * 32, 8, 0, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-        x3_xglPacketAppendQuad(GS_PRIM, 0x156);
-        XGL_FILTER_TEXTURE_STRIPS(0x71F7, 0x1C00, 0x8DF7);
-        xglFilterEnd();
+        page = filter->composite ? x3_gRenderStateBlock.work_buffer_base : x3_gRenderStateBlock.display_buffer_base;
+        /* The page read back into itself, times (brightness + 0x80) / 128. */
+        filterDrawValues(&draw, page, page, 1);
+        draw.test = DRAW_TEST_ALWAYS;
+        draw.colorMask = ZR_WRITE_RGB;
+        x3_pageDrawBlend(&draw, 0, 2, 2, 2, brightness + 0x80);
+        correctTextureStrips(&draw, 0x71F7, 0x1C00, 0x8DF7, DRAW_RGBA_NEUTRAL);
     }
 
     if (contrast != 0) {
         if (filter->composite) {
-            XGL_FILTER_CONTRAST_HALVES(x3_gRenderStateBlock.drawBase, contrast);
+            correctContrastHalves(x3_gRenderStateBlock.display_buffer_base, contrast);
         } else {
-            XGL_FILTER_CONTRAST_DIRECT(contrast);
+            correctContrastDirect(contrast);
         }
         if (filter->composite) {
-            XGL_FILTER_INVERT(x3_gRenderStateBlock.workBase);
-            XGL_FILTER_CONTRAST_HALVES(x3_gRenderStateBlock.workBase, contrast);
-            XGL_FILTER_INVERT(x3_gRenderStateBlock.workBase);
+            correctInvert(x3_gRenderStateBlock.work_buffer_base);
+            correctContrastHalves(x3_gRenderStateBlock.work_buffer_base, contrast);
+            correctInvert(x3_gRenderStateBlock.work_buffer_base);
         } else {
-            XGL_FILTER_INVERT(x3_gRenderStateBlock.drawBase);
-            XGL_FILTER_CONTRAST_DIRECT(contrast);
-            XGL_FILTER_INVERT(x3_gRenderStateBlock.drawBase);
+            correctInvert(x3_gRenderStateBlock.display_buffer_base);
+            correctContrastDirect(contrast);
+            correctInvert(x3_gRenderStateBlock.display_buffer_base);
         }
     }
 
     if (tintAlpha != 0 ? (red != 0x80 || green != 0x80 || blue != 0x80)
                        : (hue != 0 || saturation != 0 || maxChannel != 0x80)) {
-        page = filter->composite ? x3_gRenderStateBlock.workBase : x3_gRenderStateBlock.drawBase;
+        page = filter->composite ? x3_gRenderStateBlock.work_buffer_base : x3_gRenderStateBlock.display_buffer_base;
         if (tintAlpha == 0) {
             x3_colorHsvToRgb(hue, saturation, maxChannel, &red, &green, &blue);
         }
-        xglFilterBegin();
-        x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(page, 8, 0, 0xFF000000));
-        x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 2, alpha));
-        x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(page * 32, 8, 0, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-        x3_xglPacketAppendQuad(GS_TEX1_1, 1);
-        x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(red, green, blue, 0x80, XGL_FLOAT_ONE_BITS));
-        x3_xglPacketAppendQuad(GS_PRIM, 0x156);
-        XGL_FILTER_TEXTURE_STRIPS(0x71F7, 0x1C00, 0x8DF7);
-        xglFilterEnd();
+        /* The page read back into itself, modulated by the tint and times alpha / 128. */
+        filterDrawValues(&draw, page, page, 1);
+        draw.test = DRAW_TEST_ALWAYS;
+        draw.colorMask = ZR_WRITE_RGB;
+        x3_pageDrawBlend(&draw, 0, 2, 2, 2, alpha);
+        correctTextureStrips(&draw, 0x71F7, 0x1C00, 0x8DF7,
+                             (u32)(red & 0xFF) | ((u32)(green & 0xFF) << 8) | ((u32)(blue & 0xFF) << 16) | 0x80000000u);
     }
 
     if (filter->composite) {
-        xglFilterBegin();
-        x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.workBase * 32, 8, 0, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-        x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
-        x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 1, 1, 0));
-        x3_xglPacketAppendQuad(GS_PRIM, 0x156);
-        XGL_FILTER_TEXTURE_STRIPS(0x71F7, 0x1C00, 0x8DF7);
-        xglFilterEnd();
+        /* The work page onto the display through the destination alpha. */
+        filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 1);
+        draw.test = DRAW_TEST_ALWAYS;
+        draw.colorMask = ZR_WRITE_RGB;
+        x3_pageDrawBlendMode(&draw, 4, 0);
+        correctTextureStrips(&draw, 0x71F7, 0x1C00, 0x8DF7, DRAW_RGBA_NEUTRAL);
     }
+    x3_pageDone();
 }
 
-void x3_gifStateFlush(void);
-void x3_gifStateReset(void);
-void x3_gifStateAddReg(int gifAddress, u64 gifData);
 XglCamera *x3_xglStudioSelectGetActiveCamera(int studio_index);
 
-/* The pages of gRenderStateBlock the blur passes use (xgl_render's depth, work, spare and draw bases). */
-#define BLUR_DEPTH_PAGE x3_gRenderStateBlock.depthBase
-#define BLUR_WORK_PAGE x3_gRenderStateBlock.workBase
-#define BLUR_SPARE_PAGE x3_gRenderStateBlock.spareBase
-#define BLUR_DRAW_PAGE x3_gRenderStateBlock.drawBase
-/* The 512x448 frame buffer in pixels, centred on the 2048 GS origin. */
+/* The pages the blur passes use: the display page, the work page and the spare page. */
+#define BLUR_WORK_PAGE RENDER_PAGES.work_buffer_base
+#define BLUR_SPARE_PAGE RENDER_PAGES.texture_base
+#define BLUR_DRAW_PAGE RENDER_PAGES.display_buffer_base
+/* The 512x448 frame buffer in pixels, centred on the 2048 drawing origin. */
 #define BLUR_HEIGHT 448
 /* The shrunk copy: a quarter of the frame in each direction, never smaller than the minimum. */
 #define BLUR_SHRUNK_WIDTH 128
@@ -5599,38 +4665,44 @@ XglCamera *x3_xglStudioSelectGetActiveCamera(int studio_index);
 #define BLUR_MIN_SHRUNK_WIDTH 64
 #define BLUR_MIN_SHRUNK_HEIGHT 56
 #define BLUR_X(x) (((2048 - WAVE_CELL / 2 + (x)) << 4) - 8)
-/* Camera window corners in GS coordinates. */
+/* Camera window corners as vertex words. */
 #define BLUR_WINDOW_LEFT_X(camera) BLUR_X((int)(camera)->screen.window.vector.x)
 #define BLUR_Y(y) (((2048 - BLUR_HEIGHT / 2 + (y)) << 4) - 9)
 #define BLUR_WINDOW_TOP_Y(camera) BLUR_Y((int)(camera)->screen.window.vector.y)
 #define BLUR_WINDOW_RIGHT_X(camera) BLUR_X((int)(camera)->screen.window.vector.z)
 #define BLUR_WINDOW_BOTTOM_Y(camera) BLUR_Y((int)(camera)->screen.window.vector.w)
 
-/* Opens a packet that blends into page BLUR_WORK_PAGE from page BLUR_SPARE_PAGE at alpha. */
+/* The state of the sprites of one blend pass of the soft focus. */
+static X3PageDraw blurDraw;
+
+/* A draw of the blur family: target from texture (-1 for none), the texel alpha taken, bilinear, over the whole
+ * picture, the depth test "always", the mask kept. */
+static void blurDrawValues(X3PageDraw *draw, s32 targetBase, s32 textureBase) {
+    filterDrawValues(draw, targetBase, textureBase, 1);
+    draw->linear = 1;
+    draw->test = DRAW_TEST_ALWAYS;
+    x3_pageDrawScissor(draw, 0, WAVE_CELL - 1, 0, BLUR_HEIGHT - 1);
+}
+
+/* Starts a pass that adds the spare page into the work page at alpha, all four channels written. */
 void x3_blurBeginBlendPass(XglPacket *packet, int alpha) {
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x3_gifStateReset();
-    x3_gifStateAddReg(GS_TEXFLUSH, 0);
-    x3_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, alpha));
-    x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_WORK_PAGE, 8, GS_PSMCT32, 0));
-    x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(BLUR_SPARE_PAGE << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
+    (void)packet;
+    blurDrawValues(&blurDraw, BLUR_WORK_PAGE, BLUR_SPARE_PAGE);
+    x3_pageDrawBlend(&blurDraw, 0, 2, 2, 1, alpha);
 }
 
-/* Flushes the GIF state and closes the direct VIF packet. */
+/* Ends a pass of sprites. The original sent its queued registers here. */
 void x3_gifStateFlushAndCloseDirect(XglPacket *packet) {
-    x3_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    (void)packet;
 }
 
-/* Queues one textured sprite of width x height texels drawn at (offsetX, offsetY) into the open packet. */
+/* One sprite of the pass: width x height texels of the spare page drawn 128 x 112 at (offsetX, offsetY). */
 void x3_blurQueueSprite(XglPacket *packet, unsigned int width, unsigned int height, int offsetX, int offsetY, int alpha) {
-    x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-    x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-    x3_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(offsetX), BLUR_Y(offsetY), 0));
-    x3_gifStateAddReg(GS_UV, GS_SET_UV(width * 16, height * 16));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(offsetX + BLUR_SHRUNK_WIDTH), BLUR_Y(offsetY + BLUR_SHRUNK_HEIGHT), 0));
+    (void)packet;
+    (void)alpha;
+    x3_pageDrawSprite(&blurDraw, BLUR_X(offsetX), BLUR_Y(offsetY), BLUR_X(offsetX + BLUR_SHRUNK_WIDTH),
+                      BLUR_Y(offsetY + BLUR_SHRUNK_HEIGHT), 0, 0, (s32)width * 16, (s32)height * 16, 0,
+                      DRAW_RGBA_NEUTRAL);
 }
 
 /* Where the pass copies are offset: radial = eight neighbours, diagonal = four corners, horizontal/vertical = sides. */
@@ -5650,9 +4722,11 @@ typedef struct BlurParams {
 } BlurParams;
 
 /* One blur pass tail: the copy size is the full size divided by the pass number (not below the minimum), then the
- * work page is drawn into the frame page at that size, blended at alpha. */
+ * 128 x 112 corner of the work page is drawn into the spare page at that size, colours only, without blending. */
 #define BLUR_SHRINK_PASS(packet, fullWidth, fullHeight, passIndex, alpha, width, height)                               \
     {                                                                                                                  \
+        X3PageDraw shrinkDraw;                                                                                         \
+                                                                                                                       \
         width = fullWidth / passIndex;                                                                                 \
         if (width < BLUR_MIN_SHRUNK_WIDTH) {                                                                           \
             width = BLUR_MIN_SHRUNK_WIDTH;                                                                             \
@@ -5661,22 +4735,10 @@ typedef struct BlurParams {
         if (height < BLUR_MIN_SHRUNK_HEIGHT) {                                                                         \
             height = BLUR_MIN_SHRUNK_HEIGHT;                                                                           \
         }                                                                                                              \
-        sceVif1PkCnt(packet, 0);                                                                                       \
-        sceVif1PkOpenDirectHLCode(packet, 0);                                                                          \
-        x3_gifStateReset();                                                                                               \
-        x3_gifStateAddReg(GS_TEXFLUSH, 0);                                                                                \
-        x3_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x80));                                                    \
-        x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_SPARE_PAGE, 8, GS_PSMCT32, 0xFF000000));                          \
-        x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(BLUR_WORK_PAGE << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));         \
-        x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));                            \
-        x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));                                               \
-        x3_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));                                                                        \
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0), BLUR_Y(0), 0));                                                 \
-        x3_gifStateAddReg(GS_UV, GS_SET_UV(BLUR_SHRUNK_WIDTH * 16, BLUR_SHRUNK_HEIGHT * 16));                             \
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(width), BLUR_Y(height), 0));                                        \
-        x3_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, alpha));                                                   \
-        x3_gifStateFlush();                                                                                               \
-        sceVif1PkCloseDirectHLCode(packet);                                                                            \
+        blurDrawValues(&shrinkDraw, BLUR_SPARE_PAGE, BLUR_WORK_PAGE);                                                  \
+        shrinkDraw.colorMask = ZR_WRITE_RGB;                                                                           \
+        x3_pageDrawSprite(&shrinkDraw, BLUR_X(0), BLUR_Y(0), BLUR_X(width), BLUR_Y(height), 0, 0,                      \
+                          BLUR_SHRUNK_WIDTH * 16, BLUR_SHRUNK_HEIGHT * 16, 0, DRAW_RGBA_NEUTRAL);                      \
     }
 
 /* Screen filter 30, SOFTFOCUS in the game's filter name list.
@@ -5693,6 +4755,7 @@ void x3_filterSoftFocusDraw(BlurParams *blurParams, XglPacket *packet) {
     int width;
     int height;
     int passIndex;
+    X3PageDraw draw;
 
     alpha = blurParams->alpha;
     offsetPattern = blurParams->offsetPattern;
@@ -5705,40 +4768,18 @@ void x3_filterSoftFocusDraw(BlurParams *blurParams, XglPacket *packet) {
     fullWidth = (camera->screen.window.vector.z - camera->screen.window.vector.x) / WAVE_CELL * 256.0f;
     fullHeight = (camera->screen.window.vector.w - camera->screen.window.vector.y) * (1.0f / BLUR_HEIGHT) * 224.0f;
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x3_gifStateReset();
-    x3_gifStateAddReg(GS_TEXFLUSH, 0);
-    x3_gifStateAddReg(GS_FBA_1, 0);
-    x3_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(BLUR_DEPTH_PAGE, GS_PSMZ24, 1));
-    x3_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
-    x3_gifStateAddReg(GS_SCISSOR_1, GS_SET_SCISSOR(0, WAVE_CELL - 1, 0, BLUR_HEIGHT - 1));
-    x3_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(1, 1, 0, 0, 0, 0));
-    x3_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x80));
-    x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_SPARE_PAGE, 8, GS_PSMCT32, 0xFF000000));
-    x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(BLUR_DRAW_PAGE << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-    x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-    x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-    x3_gifStateAddReg(GS_UV, GS_SET_UV(camera->screen.window.vector.x * 16.0f, camera->screen.window.vector.y * 16.0f));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0), BLUR_Y(0), 0));
-    x3_gifStateAddReg(GS_UV, GS_SET_UV(camera->screen.window.vector.z * 16.0f, camera->screen.window.vector.w * 16.0f));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(fullWidth), BLUR_Y(fullHeight), 0));
-    x3_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, alpha));
-    x3_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    /* The camera window of the display shrunk into the spare page's corner, colours only, without blending. */
+    blurDrawValues(&draw, BLUR_SPARE_PAGE, BLUR_DRAW_PAGE);
+    draw.colorMask = ZR_WRITE_RGB;
+    x3_pageDrawSprite(&draw, BLUR_X(0), BLUR_Y(0), BLUR_X(fullWidth), BLUR_Y(fullHeight),
+                      (s32)(camera->screen.window.vector.x * 16.0f), (s32)(camera->screen.window.vector.y * 16.0f),
+                      (s32)(camera->screen.window.vector.z * 16.0f), (s32)(camera->screen.window.vector.w * 16.0f), 0,
+                      DRAW_RGBA_NEUTRAL);
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x3_gifStateReset();
-    x3_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 13));
-    x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_WORK_PAGE, 8, GS_PSMCT32, 0xFF000000));
-    x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(BLUR_SPARE_PAGE << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-    x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 0, 0, 0, 0, 0, 0, 0));
-    x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0, 0, 0, 0, XGL_FLOAT_ONE_BITS));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0), BLUR_Y(0), 0));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(148), BLUR_Y(132), 0));
-    x3_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    /* The work page's corner filled black, colours only (the blend set for it is not enabled). */
+    blurDrawValues(&draw, BLUR_WORK_PAGE, -1);
+    draw.colorMask = ZR_WRITE_RGB;
+    x3_pageDrawFill(&draw, BLUR_X(0), BLUR_Y(0), BLUR_X(148), BLUR_Y(132), 0, 0);
 
     width = fullWidth;
     height = fullHeight;
@@ -5795,25 +4836,17 @@ void x3_filterSoftFocusDraw(BlurParams *blurParams, XglPacket *packet) {
         break;
     }
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x3_gifStateReset();
-    x3_gifStateAddReg(GS_SCISSOR_1, GS_SET_SCISSOR(camera->screen.window.vector.x, camera->screen.window.vector.z,
-                                                camera->screen.window.vector.y, camera->screen.window.vector.w));
-    x3_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(2, 2, 0, BLUR_SHRUNK_WIDTH, 0, BLUR_SHRUNK_HEIGHT));
-    x3_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x80));
-    x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_DRAW_PAGE, 8, GS_PSMCT32, 0xFF000000));
-    x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(BLUR_WORK_PAGE << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-    x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-    x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-    x3_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), 0));
-    x3_gifStateAddReg(GS_UV, GS_SET_UV(BLUR_SHRUNK_WIDTH * 16, BLUR_SHRUNK_HEIGHT * 16));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_WINDOW_RIGHT_X(camera), BLUR_WINDOW_BOTTOM_Y(camera), 0));
-    x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_DRAW_PAGE, 8, GS_PSMCT32, 0));
-    x3_gifStateAddReg(GS_SCISSOR_1, GS_SET_SCISSOR(0, WAVE_CELL, 0, BLUR_HEIGHT));
-    x3_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    /* The work page's corner added back over the camera window of the display, its texels held to the corner. */
+    blurDrawValues(&draw, BLUR_DRAW_PAGE, BLUR_WORK_PAGE);
+    draw.colorMask = ZR_WRITE_RGB;
+    x3_pageDrawScissor(&draw, (s32)camera->screen.window.vector.x, (s32)camera->screen.window.vector.z,
+                       (s32)camera->screen.window.vector.y, (s32)camera->screen.window.vector.w);
+    x3_pageDrawClamp(&draw, 0, BLUR_SHRUNK_WIDTH, 0, BLUR_SHRUNK_HEIGHT);
+    x3_pageDrawBlend(&draw, 0, 2, 2, 1, 0x80);
+    x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), BLUR_WINDOW_RIGHT_X(camera),
+                      BLUR_WINDOW_BOTTOM_Y(camera), 0, 0, BLUR_SHRUNK_WIDTH * 16, BLUR_SHRUNK_HEIGHT * 16, 0,
+                      DRAW_RGBA_NEUTRAL);
+    x3_pageDone();
 }
 
 /* Parameter block of filterScreenBlurDraw. */
@@ -5826,10 +4859,25 @@ typedef struct FocusBlurParams {
     u32 blendMode; /* +0x14 */
 } FocusBlurParams;
 
+/* A copy of width x height texels of texture into target at (0, 0) as dw x dh pixels, all four channels written,
+ * after a black fill of fillW x fillH with alpha 0x80. A region clamp is kept when clampOn is set. */
+static void screenBlurCopy(s32 targetBase, s32 textureBase, s32 fillW, s32 fillH, s32 u0, s32 v0, s32 u1, s32 v1,
+                           s32 dw, s32 dh, s32 clampOn) {
+    X3PageDraw draw;
+
+    blurDrawValues(&draw, targetBase, textureBase);
+    if (clampOn) {
+        x3_pageDrawClamp(&draw, 0, 319, 0, 279);
+    }
+    x3_pageDrawFill(&draw, BLUR_X(0), BLUR_Y(0), BLUR_X(fillW), BLUR_Y(fillH), 0, 0x80000000u);
+    x3_pageDrawSprite(&draw, BLUR_X(0), BLUR_Y(0), BLUR_X(0) + dw * 16, BLUR_Y(0) + dh * 16, u0, v0, u1, v1, 0,
+                      DRAW_RGBA_NEUTRAL);
+}
+
 /* Screen filter 33, SCR BLUR in the game's filter name list.
- * Marks the pixels behind the sharp plane in the alpha channel of page BLUR_DRAW_PAGE, shrinks the frame into
- * page BLUR_SPARE_PAGE, blurs it there passCount + 1 times through page BLUR_WORK_PAGE, and blends the result
- * back over the camera window where the alpha (or the depth) allows it. */
+ * Marks the pixels behind the sharp plane in the mask of the display page, shrinks the frame into page
+ * BLUR_SPARE_PAGE, blurs it there passCount + 1 times through page BLUR_WORK_PAGE, and blends the result back over the
+ * camera window where the mask (or the depth) allows it. */
 void x3_filterScreenBlurDraw(FocusBlurParams *blurParams, XglPacket *packet) {
     u32 depth;
     u32 passCount;
@@ -5840,8 +4888,9 @@ void x3_filterScreenBlurDraw(FocusBlurParams *blurParams, XglPacket *packet) {
     u32 blurPass;
     int width;
     int height;
-    int alphaSourceFix;
+    X3PageDraw draw;
 
+    (void)packet;
     depth = blurParams->depth;
     passCount = blurParams->passCount;
     alpha = blurParams->alpha;
@@ -5854,200 +4903,56 @@ void x3_filterScreenBlurDraw(FocusBlurParams *blurParams, XglPacket *packet) {
     }
 
     if (depthTest) {
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkOpenDirectHLCode(packet, 0);
-        x3_gifStateReset();
-        x3_gifStateAddReg(GS_TEXFLUSH, 0);
-        x3_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(0, GS_PSMZ24, 1));
-        x3_gifStateAddReg(GS_FBA_1, 0);
-        x3_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
-        x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_DRAW_PAGE, 8, GS_PSMCT32, 0xFFFFFF));
-        x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0, 0, 0, 0, XGL_FLOAT_ONE_BITS));
-        x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 0, 0, 0, 0, 0, 0, 0));
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), 0xFFFFFF));
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_WINDOW_RIGHT_X(camera), BLUR_WINDOW_BOTTOM_Y(camera), 0xFFFFFF));
-        x3_gifStateAddReg(GS_FBA_1, 1);
-        x3_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-        x3_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(0, GS_PSMZ24, 1));
-        x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_DRAW_PAGE, 8, GS_PSMCT32, 0xFFFFFF));
-        x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-        x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 0, 0, 0, 0, 0, 0, 0));
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), depth));
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_WINDOW_RIGHT_X(camera), BLUR_WINDOW_BOTTOM_Y(camera), depth));
-        x3_gifStateAddReg(GS_FBA_1, 0);
-        x3_gifStateAddReg(GS_TEST_1, GS_SET_TEST(1, 3, 1, 0, 0, 0, 1, 1));
-        x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-        x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 0, 0, 0, 0, 0, 0, 0));
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), 0xFFFFFF));
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_WINDOW_RIGHT_X(camera), BLUR_WINDOW_BOTTOM_Y(camera), 0xFFFFFF));
-        x3_gifStateAddReg(GS_TEXFLUSH, 0);
-        x3_gifStateAddReg(GS_FBA_1, 0);
-        x3_gifStateAddReg(GS_SCISSOR_1, GS_SET_SCISSOR(0, WAVE_CELL, 0, BLUR_HEIGHT));
-        x3_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(0, 0, 0, 0, 0, 0));
-        x3_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
-        x3_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(0, GS_PSMZ24, 1));
-        x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_SPARE_PAGE, 8, GS_PSMCT32, 0));
-        x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(BLUR_DRAW_PAGE << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-        x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0, 0, 0, 0x80, XGL_FLOAT_ONE_BITS));
-        x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 0, 0, 0, 0, 0, 0, 0));
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0), BLUR_Y(0), 0));
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(266), BLUR_Y(234), 0));
-        x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-        x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-        x3_gifStateAddReg(GS_UV,
-                       GS_SET_UV(camera->screen.window.vector.x * 16.0f, camera->screen.window.vector.y * 16.0f));
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0), BLUR_Y(0), 0));
-        x3_gifStateAddReg(GS_UV,
-                       GS_SET_UV(camera->screen.window.vector.z * 16.0f, camera->screen.window.vector.w * 16.0f));
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(256), BLUR_Y(224), 0));
-        x3_gifStateFlush();
-        sceVif1PkCloseDirectHLCode(packet);
-    } else {
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkOpenDirectHLCode(packet, 0);
-        x3_gifStateReset();
-        x3_gifStateAddReg(GS_TEXFLUSH, 0);
-        x3_gifStateAddReg(GS_FBA_1, 0);
-        x3_gifStateAddReg(GS_SCISSOR_1, GS_SET_SCISSOR(0, WAVE_CELL, 0, BLUR_HEIGHT));
-        x3_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(0, 0, 0, 0, 0, 0));
-        x3_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
-        x3_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(0, GS_PSMZ24, 1));
-        x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_SPARE_PAGE, 8, GS_PSMCT32, 0));
-        x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(BLUR_DRAW_PAGE << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-        x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0, 0, 0, 0x80, XGL_FLOAT_ONE_BITS));
-        x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 0, 0, 0, 0, 0, 0, 0));
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0), BLUR_Y(0), 0));
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(266), BLUR_Y(234), 0));
-        x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-        x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-        x3_gifStateAddReg(GS_UV,
-                       GS_SET_UV(camera->screen.window.vector.x * 16.0f, camera->screen.window.vector.y * 16.0f));
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0), BLUR_Y(0), 0));
-        x3_gifStateAddReg(GS_UV,
-                       GS_SET_UV(camera->screen.window.vector.z * 16.0f, camera->screen.window.vector.w * 16.0f));
-        x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(256), BLUR_Y(224), 0));
-        x3_gifStateFlush();
-        sceVif1PkCloseDirectHLCode(packet);
+        /* The mask of the camera window cleared, then set where the plane at depth passes "greater or equal". The
+         * original followed with a third alpha-only sprite whose alpha test (alpha 0x80 at most 1) never passed. */
+        blurDrawValues(&draw, BLUR_DRAW_PAGE, -1);
+        draw.colorMask = ZR_WRITE_A;
+        draw.maskWrite = ZR_MASK_CLEAR;
+        x3_pageDrawFill(&draw, BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), BLUR_WINDOW_RIGHT_X(camera),
+                        BLUR_WINDOW_BOTTOM_Y(camera), 0xFFFFFF, 0);
+        draw.maskWrite = ZR_MASK_KEEP;
+        draw.fba = 1;
+        draw.test = DRAW_TEST_GEQUAL;
+        x3_pageDrawFill(&draw, BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), BLUR_WINDOW_RIGHT_X(camera),
+                        BLUR_WINDOW_BOTTOM_Y(camera), depth, DRAW_RGBA_NEUTRAL);
     }
+    /* The camera window of the display shrunk into the spare page's 256 x 224 corner. */
+    screenBlurCopy(BLUR_SPARE_PAGE, BLUR_DRAW_PAGE, 266, 234, (s32)(camera->screen.window.vector.x * 16.0f),
+                   (s32)(camera->screen.window.vector.y * 16.0f), (s32)(camera->screen.window.vector.z * 16.0f),
+                   (s32)(camera->screen.window.vector.w * 16.0f), 256, 224, 0);
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x3_gifStateReset();
-    x3_gifStateAddReg(GS_SCISSOR_1, GS_SET_SCISSOR(0, WAVE_CELL, 0, BLUR_HEIGHT));
-    x3_gifStateAddReg(GS_TEXFLUSH, 0);
-    x3_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
-    x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_WORK_PAGE, 8, GS_PSMCT32, 0));
-    x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0, 0, 0, 0x80, XGL_FLOAT_ONE_BITS));
-    x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 0, 0, 0, 0, 0, 0, 0));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0), BLUR_Y(0), 0));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(266), BLUR_Y(234), 0));
-    x3_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(2, 2, 0, 319, 0, 279));
-    x3_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    /* The work page's corner filled black. */
+    blurDrawValues(&draw, BLUR_WORK_PAGE, -1);
+    x3_pageDrawFill(&draw, BLUR_X(0), BLUR_Y(0), BLUR_X(266), BLUR_Y(234), 0, 0x80000000u);
 
     for (blurPass = 0; blurPass <= passCount; blurPass++) {
         if (depthTest) {
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkOpenDirectHLCode(packet, 0);
-            x3_gifStateReset();
-            x3_gifStateAddReg(GS_TEXFLUSH, 0);
-            x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_WORK_PAGE, 8, GS_PSMCT32, 0));
-            x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(BLUR_SPARE_PAGE << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-            x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0, 0, 0, 0x80, XGL_FLOAT_ONE_BITS));
-            x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 0, 0, 0, 0, 0, 0, 0));
-            x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0), BLUR_Y(0), 0));
-            x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(330), BLUR_Y(290), 0));
-            x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-            x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-            x3_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));
-            x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0), BLUR_Y(0), 0));
-            x3_gifStateAddReg(GS_UV, GS_SET_UV(256 * 16, 224 * 16));
-            x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(320), BLUR_Y(280), 0));
-            x3_gifStateFlush();
-            sceVif1PkCloseDirectHLCode(packet);
-
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkOpenDirectHLCode(packet, 0);
-            x3_gifStateReset();
-            x3_gifStateAddReg(GS_TEXFLUSH, 0);
-            x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_SPARE_PAGE, 8, GS_PSMCT32, 0));
-            x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(BLUR_WORK_PAGE << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-            x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-            x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-            x3_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));
-            x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0), BLUR_Y(0), 0));
-            x3_gifStateAddReg(GS_UV, GS_SET_UV(320 * 16, 280 * 16));
-            x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(256), BLUR_Y(224), 0));
-            x3_gifStateFlush();
-            sceVif1PkCloseDirectHLCode(packet);
+            screenBlurCopy(BLUR_WORK_PAGE, BLUR_SPARE_PAGE, 330, 290, 0, 0, 256 * 16, 224 * 16, 320, 280, 1);
+            screenBlurCopy(BLUR_SPARE_PAGE, BLUR_WORK_PAGE, 0, 0, 0, 0, 320 * 16, 280 * 16, 256, 224, 1);
         } else {
             height = 560 / (int)(blurPass + 2);
             width = 640 / (int)(blurPass + 2);
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkOpenDirectHLCode(packet, 0);
-            x3_gifStateReset();
-            x3_gifStateAddReg(GS_TEXFLUSH, 0);
-            x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_WORK_PAGE, 8, GS_PSMCT32, 0));
-            x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(BLUR_SPARE_PAGE << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-            x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0, 0, 0, 0x80, XGL_FLOAT_ONE_BITS));
-            x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 0, 0, 0, 0, 0, 0, 0));
-            x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0), BLUR_Y(0), 0));
-            x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(width + 10), BLUR_Y(height + 10), 0));
-            x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-            x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-            x3_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));
-            x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0), BLUR_Y(0), 0));
-            x3_gifStateAddReg(GS_UV, GS_SET_UV(256 * 16, 224 * 16));
-            x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0) + width * 16, BLUR_Y(0) + height * 16, 0));
-            x3_gifStateFlush();
-            sceVif1PkCloseDirectHLCode(packet);
-
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkOpenDirectHLCode(packet, 0);
-            x3_gifStateReset();
-            x3_gifStateAddReg(GS_TEXFLUSH, 0);
-            x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_SPARE_PAGE, 8, GS_PSMCT32, 0));
-            x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(BLUR_WORK_PAGE << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-            x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-            x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-            x3_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));
-            x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(0), BLUR_Y(0), 0));
-            x3_gifStateAddReg(GS_UV, GS_SET_UV(width * 16, height * 16));
-            x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_X(256), BLUR_Y(224), 0));
-            x3_gifStateFlush();
-            sceVif1PkCloseDirectHLCode(packet);
+            screenBlurCopy(BLUR_WORK_PAGE, BLUR_SPARE_PAGE, width + 10, height + 10, 0, 0, 256 * 16, 224 * 16, width,
+                           height, 1);
+            screenBlurCopy(BLUR_SPARE_PAGE, BLUR_WORK_PAGE, 0, 0, 0, 0, width * 16, height * 16, 256, 224, 1);
         }
     }
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x3_gifStateReset();
-    x3_gifStateAddReg(GS_SCISSOR_1, GS_SET_SCISSOR(camera->screen.window.vector.x, camera->screen.window.vector.z,
-                                                camera->screen.window.vector.y, camera->screen.window.vector.w));
-    x3_gifStateAddReg(GS_TEXFLUSH, 0);
-    if (depthTest) {
-        x3_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 1, 0, 1, 1));
-    } else {
-        x3_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-    }
-    alphaSourceFix = 2;
+    /* The blurred corner over the camera window of the display, where the mask is clear or by depth. */
+    blurDrawValues(&draw, BLUR_DRAW_PAGE, BLUR_SPARE_PAGE);
+    draw.colorMask = ZR_WRITE_RGB;
+    x3_pageDrawScissor(&draw, (s32)camera->screen.window.vector.x, (s32)camera->screen.window.vector.z,
+                       (s32)camera->screen.window.vector.y, (s32)camera->screen.window.vector.w);
+    x3_pageDrawClamp(&draw, 0, 319, 0, 279);
+    draw.test = depthTest ? 0x34000 : DRAW_TEST_GEQUAL;
     switch (blendMode) {
-    case 0: x3_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 1, alphaSourceFix, 1, alpha)); break;
-    case 1: x3_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, alphaSourceFix, 1, alpha)); break;
-    case 2: x3_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(2, 0, alphaSourceFix, 1, alpha)); break;
-    default: x3_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 1, alphaSourceFix, 1, alpha)); break;
+    case 1: x3_pageDrawBlendMode(&draw, 1, alpha); break;
+    case 2: x3_pageDrawBlendMode(&draw, 2, alpha); break;
+    default: x3_pageDrawBlendMode(&draw, 0, alpha); break;
     }
-    x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_DRAW_PAGE, 8, GS_PSMCT32, 0xFF000000));
-    x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(BLUR_SPARE_PAGE << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-    x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-    x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-    x3_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), depth));
-    x3_gifStateAddReg(GS_UV, GS_SET_UV(256 * 16, 224 * 16));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_WINDOW_RIGHT_X(camera), BLUR_WINDOW_BOTTOM_Y(camera), depth));
-    x3_gifStateAddReg(GS_SCISSOR_1, GS_SET_SCISSOR(0, WAVE_CELL, 0, BLUR_HEIGHT));
-    x3_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), BLUR_WINDOW_RIGHT_X(camera),
+                      BLUR_WINDOW_BOTTOM_Y(camera), 0, 0, 256 * 16, 224 * 16, depth, DRAW_RGBA_NEUTRAL);
+    x3_pageDone();
 }
 
 typedef struct ColorTintParams {
@@ -6058,27 +4963,28 @@ typedef struct ColorTintParams {
     u8 unmodeled_09[3];
     u8 blue; /* +0x0C */
     u8 unmodeled_0D[3];
-    u8 fix; /* +0x10: FIX of ALPHA_1 */
+    u8 fix; /* +0x10: the constant of the blend */
     u8 unmodeled_11[3];
     u8 blendMode; /* +0x14 */
 } ColorTintParams;
 
-u64 __fixunssfdi(f32 value);
-
 /* Screen filter 34, COLOR in the game's filter name list.
  * Draws a copy of the camera window tinted with the red, green and blue fields of tint into the display page. The
- * blend is picked by blendMode (0, 1, 2; other values behave as 0) and uses the fix field as its alpha. */
+ * blend is picked by blendMode (0, 1, 2, other values behave as 0) and uses the fix field as its constant. */
 void x3_filterColorDraw(ColorTintParams *tint, XglPacket *packet) {
     u8 green;
     s32 blendMode;
     u8 red;
     u8 blue;
     u8 fix;
-    u64 scissorLow;
-    u64 scissorHigh;
     XglCamera *camera;
-    XglDrawBuffers *drawBuffers;
+    X3PageDraw draw;
+    s32 left;
+    s32 top;
+    s32 right;
+    s32 bottom;
 
+    (void)packet;
     red = tint->red;
     green = tint->green;
     blue = tint->blue;
@@ -6088,56 +4994,34 @@ void x3_filterColorDraw(ColorTintParams *tint, XglPacket *packet) {
     if (x3_xglFilterShouldSkip() != 0) {
         return;
     }
+    left = (s32)camera->screen.window.vector.x;
+    top = (s32)camera->screen.window.vector.y;
+    right = (s32)camera->screen.window.vector.z;
+    bottom = (s32)camera->screen.window.vector.w;
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x3_gifStateReset();
-    drawBuffers = &x3_gRenderStateBlock;
-    scissorLow = __fixunssfdi(camera->screen.window.vector.x);
-    scissorLow |= __fixunssfdi(camera->screen.window.vector.w) << 48;
-    scissorHigh = __fixunssfdi(camera->screen.window.vector.y) << 32;
-    scissorHigh |= __fixunssfdi(camera->screen.window.vector.z) << 16;
-    x3_gifStateAddReg(GS_SCISSOR_1, scissorLow | scissorHigh);
-    x3_gifStateAddReg(GS_TEXFLUSH, 0);
-    x3_gifStateAddReg(GS_FBA_1, 0);
-    x3_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(drawBuffers->depthBase, GS_PSMZ24, 1));
-    x3_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
-    x3_gifStateAddReg(GS_CLAMP_1, 0);
-    x3_gifStateAddReg(GS_ALPHA_1, 0);
-    x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(drawBuffers->workBase, 8, GS_PSMCT32, 0xFF000000));
-    x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(drawBuffers->drawBase << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-    x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, XGL_FLOAT_ONE_BITS));
-    x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-    x3_gifStateAddReg(GS_UV,
-                   GS_SET_UV((int)camera->screen.window.vector.x * 16, (int)camera->screen.window.vector.y * 16));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), 0));
-    x3_gifStateAddReg(GS_UV,
-                   GS_SET_UV((int)camera->screen.window.vector.z * 16, (int)camera->screen.window.vector.w * 16));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_WINDOW_RIGHT_X(camera), BLUR_WINDOW_BOTTOM_Y(camera), 0));
-    x3_gifStateAddReg(GS_TEXFLUSH, 0);
-    x3_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 0, 1));
+    /* The camera window of the display copied into the work page, colours only. */
+    filterDrawValues(&draw, RENDER_PAGES.work_buffer_base, RENDER_PAGES.display_buffer_base, 1);
+    draw.test = DRAW_TEST_ALWAYS;
+    draw.colorMask = ZR_WRITE_RGB;
+    x3_pageDrawScissor(&draw, left, right, top, bottom);
+    x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), BLUR_WINDOW_RIGHT_X(camera),
+                      BLUR_WINDOW_BOTTOM_Y(camera), left * 16, top * 16, right * 16, bottom * 16, 0,
+                      DRAW_RGBA_NEUTRAL);
 
+    /* Drawn back tinted. The original's test word here has the depth test off, which draws as "always". */
+    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 1);
+    draw.test = 0x20000;
+    draw.colorMask = ZR_WRITE_RGB;
+    x3_pageDrawScissor(&draw, left, right, top, bottom);
     switch (blendMode) {
-    case 0: x3_gifStateAddReg(GS_ALPHA_1, ((u64)fix << 32) | 0x64); break;
-    case 1: x3_gifStateAddReg(GS_ALPHA_1, ((u64)fix << 32) | 0x68); break;
-    case 2: x3_gifStateAddReg(GS_ALPHA_1, ((u64)fix << 32) | 0x62); break;
-    default: x3_gifStateAddReg(GS_ALPHA_1, ((u64)fix << 32) | 0x64); break;
+    case 1: x3_pageDrawBlendMode(&draw, 1, fix); break;
+    case 2: x3_pageDrawBlendMode(&draw, 2, fix); break;
+    default: x3_pageDrawBlendMode(&draw, 0, fix); break;
     }
-
-    x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(BLUR_WORK_PAGE << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-    x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(BLUR_DRAW_PAGE, 8, GS_PSMCT32, 0xFF000000));
-    x3_gifStateAddReg(GS_TEXFLUSH, 0);
-    x3_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(red, green, blue, 0x80, XGL_FLOAT_ONE_BITS));
-    x3_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-    x3_gifStateAddReg(GS_UV,
-                   GS_SET_UV((int)camera->screen.window.vector.x * 16, (int)camera->screen.window.vector.y * 16));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), 0));
-    x3_gifStateAddReg(GS_UV,
-                   GS_SET_UV((int)camera->screen.window.vector.z * 16, (int)camera->screen.window.vector.w * 16));
-    x3_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(BLUR_WINDOW_RIGHT_X(camera), BLUR_WINDOW_BOTTOM_Y(camera), 0));
-    x3_gifStateAddReg(GS_SCISSOR_1, GS_SET_SCISSOR(0, WAVE_CELL, 0, BLUR_HEIGHT));
-    x3_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), BLUR_WINDOW_RIGHT_X(camera),
+                      BLUR_WINDOW_BOTTOM_Y(camera), left * 16, top * 16, right * 16, bottom * 16, 0,
+                      (u32)red | ((u32)green << 8) | ((u32)blue << 16) | 0x80000000u);
+    x3_pageDone();
 }
 
 #define DRAW_BUFFERS (&x3_gRenderStateBlock)
@@ -6207,7 +5091,7 @@ static inline void drawAreaQueueFrame(s32 workBase, s32 frameBase, s32 textureBl
  * One frame of a wipe transition over the draw page. State 0 sets the draw mode and moves to state 1; state 1
  * draws the wipe rectangle of wipeKind for the current step, then advances the step. A pending restart resets the
  * wipe to state 0. */
-void x3_filterWipeDraw(WipeParams *wipe, s32 flag) {
+void x3_filterWipeDraw(WipeParams *wipe, XglPacket *packet) {
     s32 *wipeStep;
     s32 *restartRequest;
     u32 drawMode;
@@ -6221,7 +5105,7 @@ void x3_filterWipeDraw(WipeParams *wipe, s32 flag) {
     wipeKind = wipe->wipeKind;
     progress = (f32)*wipeStep / (f32)wipe->phaseLimit;
     reachedEnd = *wipeStep == (s32)wipe->phaseLimit;
-    x3_drawRectOnPageNoFba(DRAW_BUFFERS->drawBase, 0, 0, 512, 448);
+    x3_drawRectOnPageNoFba(DRAW_BUFFERS->display_buffer_base, 0, 0, 512, 448);
 
     switch (wipe->state) {
     case 0:
@@ -6230,7 +5114,7 @@ void x3_filterWipeDraw(WipeParams *wipe, s32 flag) {
         default: x3_drawEnvSetLarge(); break;
         case 1: x3_drawEnvSetHalfDraw(); break;
         case 2:
-            drawAreaQueueFrame(DRAW_BUFFERS->drawBase, DRAW_BUFFERS->unk10, 8, 8, 0, drawMode, 128, 3, 0, 0, 512, 448,
+            drawAreaQueueFrame(DRAW_BUFFERS->display_buffer_base, DRAW_BUFFERS->aux_page, 8, 8, 0, drawMode, 128, 3, 0, 0, 512, 448,
                                0, 0, 512, 224);
             x3_drawEnvGetRecord()->flags.all |= 0x8000ULL << 17;
             x3_drawEnvGetRecord()->flags.all |= 0x8000ULL << 18;
@@ -6251,35 +5135,35 @@ void x3_filterWipeDraw(WipeParams *wipe, s32 flag) {
             break;
         }
         switch (wipeKind) {
-        case 0: x3_drawRectOnPageFba(DRAW_BUFFERS->drawBase, 0, 0, (s32)(progress * 512.0f), 448); break;
-        case 1: x3_drawRectOnPageFba(DRAW_BUFFERS->drawBase, (s32)((1.0f - progress) * 512.0f), 0, 512, 448); break;
-        case 2: x3_drawRectOnPageFba(DRAW_BUFFERS->drawBase, 0, 0, 512, (s32)(progress * 448.0f)); break;
-        case 3: x3_drawRectOnPageFba(DRAW_BUFFERS->drawBase, 0, (s32)((1.0f - progress) * 448.0f), 512, 448); break;
+        case 0: x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, 0, (s32)(progress * 512.0f), 448); break;
+        case 1: x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, (s32)((1.0f - progress) * 512.0f), 0, 512, 448); break;
+        case 2: x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, 0, 512, (s32)(progress * 448.0f)); break;
+        case 3: x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, (s32)((1.0f - progress) * 448.0f), 512, 448); break;
         case 4:
-            x3_drawRectOnPageFba(DRAW_BUFFERS->drawBase, 0, 0, (s32)(progress * 512.0f), (s32)(progress * 448.0f));
+            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, 0, (s32)(progress * 512.0f), (s32)(progress * 448.0f));
             break;
         case 5:
-            x3_drawRectOnPageFba(DRAW_BUFFERS->drawBase, (s32)((1.0f - progress) * 512.0f), 0, 512,
+            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, (s32)((1.0f - progress) * 512.0f), 0, 512,
                               (s32)(progress * 448.0f));
             break;
         case 6:
-            x3_drawRectOnPageFba(DRAW_BUFFERS->drawBase, 0, (s32)((1.0f - progress) * 448.0f), (s32)(progress * 512.0f),
+            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, (s32)((1.0f - progress) * 448.0f), (s32)(progress * 512.0f),
                               448);
             break;
         case 7:
-            x3_drawRectOnPageFba(DRAW_BUFFERS->drawBase, (s32)((1.0f - progress) * 512.0f),
+            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, (s32)((1.0f - progress) * 512.0f),
                               (s32)((1.0f - progress) * 448.0f), 512, 448);
             break;
         case 8:
-            x3_drawRectOnPageFba(DRAW_BUFFERS->drawBase, 256 - (s32)(progress * 256.0f), 224 - (s32)(progress * 224.0f),
+            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 256 - (s32)(progress * 256.0f), 224 - (s32)(progress * 224.0f),
                               (s32)(progress * 256.0f) + 256, (s32)(progress * 224.0f) + 224);
             break;
         case 9:
-            x3_drawRectOnPageFba(DRAW_BUFFERS->drawBase, 256 - (s32)(progress * 256.0f), 0, (s32)(progress * 256.0f) + 256,
+            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 256 - (s32)(progress * 256.0f), 0, (s32)(progress * 256.0f) + 256,
                               448);
             break;
         case 10:
-            x3_drawRectOnPageFba(DRAW_BUFFERS->drawBase, 0, 224 - (s32)(progress * 224.0f), 512,
+            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, 224 - (s32)(progress * 224.0f), 512,
                               (s32)(progress * 224.0f) + 224);
             break;
         default: wipe->flags |= 2; return;
@@ -6297,7 +5181,7 @@ void x3_filterWipeDraw(WipeParams *wipe, s32 flag) {
             x3_drawEnvSendHalfDisplayArea();
             break;
         case 2:
-            drawAreaQueueFrame(DRAW_BUFFERS->unk10, DRAW_BUFFERS->drawBase, 8, 8, drawMode, 0, 128, 3, 0, 0, 512, 224,
+            drawAreaQueueFrame(DRAW_BUFFERS->aux_page, DRAW_BUFFERS->display_buffer_base, 8, 8, drawMode, 0, 128, 3, 0, 0, 512, 224,
                                0, 0, 512, 448);
             x3_drawEnvGetRecord()->flags.all |= 0x8000ULL << 25;
             x3_drawEnvGetRecord()->flags.all |= 0x8000ULL << 26;
@@ -6312,7 +5196,7 @@ void x3_filterWipeDraw(WipeParams *wipe, s32 flag) {
         wipe->state = 0;
         *wipeStep = 0;
         *restartRequest = 0;
-        x3_filterWipeDraw(wipe, flag);
+        x3_filterWipeDraw(wipe, packet);
     }
 }
 
@@ -6350,23 +5234,33 @@ typedef enum GradationKind {
 #define GRADATION_PROGRESS_MAX 0x200
 #define GRADATION_ELLIPSE_STEPS 41
 #define GRADATION_SIDE_STEPS 10
-#define GRADATION_PRIM_GOURAUD_STRIP 0x4C
 
-/* Starts a wipe packet in the scratchpad with an end-of-packet GIF tag. */
+/* The vertices of one gradient strip: the ellipse's 41 steps of two vertices at most. */
+static X3DrawVertex gradationStrip[GRADATION_ELLIPSE_STEPS * 2];
+static s32 gradationCount;
+
+/* Starts a strip. */
 static inline void gradationPacketBegin(void) {
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(GIF_TAG_EOP, 0x10000000, GIF_AD, 0);
+    gradationCount = 0;
 }
 
-/* Closes the wipe packet and sends it. */
+/* Draws the strip over the display, colours only, blended by its vertex alpha, the depth test "always". */
 static inline void gradationPacketSend(void) {
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
+    X3PageDraw draw;
+
+    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, -1, 0);
+    draw.test = DRAW_TEST_ALWAYS;
+    draw.colorMask = ZR_WRITE_RGB;
+    x3_pageDrawBlend(&draw, 0, 1, 0, 1, 0);
+    x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, gradationStrip, gradationCount);
+    x3_pageDone();
 }
 
 #define GRADATION_VERTEX(alpha, x, y)                                                                                  \
-    x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(red, green, blue, alpha, XGL_FLOAT_ONE_BITS));                          \
-    x3_xglPacketAppendQuad(GS_XYZF2, (long long)(((x) << 4) + 0x6FF8) | ((long long)(((y) << 4) + 0x71F7) << 16))
+    filterVertex(&gradationStrip[gradationCount++], ((x) << 4) + 0x6FF8, ((y) << 4) + 0x71F7, 0,                       \
+                 (u32)(red & 0xFF) | ((u32)(green & 0xFF) << 8) | ((u32)(blue & 0xFF) << 16) |                         \
+                     ((u32)((alpha) & 0xFF) << 24),                                                                    \
+                 0, 0)
 
 /* Screen filter 32, GRADATION in the game's filter name list.
  * Draws a gouraud-shaded colour gradient over the studio camera's screen: a band from an edge, a corner triangle, or
@@ -6421,14 +5315,6 @@ void x3_filterGradationDraw(GradationParams *gradation) {
         return;
     }
 
-    gradationPacketBegin();
-    x3_xglPacketAppendQuad(GS_FBA_1, 0);
-    x3_xglPacketAppendQuad(GS_TEST_1, GS_TEST_ZTE_ALWAYS);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, GS_PSMZ24, 1));
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
-    x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 0, 1, 0));
-    gradationPacketSend();
-
     switch (kind) {
     case GRADATION_FROM_BOTTOM:
     case GRADATION_FROM_TOP:
@@ -6481,7 +5367,6 @@ void x3_filterGradationDraw(GradationParams *gradation) {
             break;
         }
         gradationPacketBegin();
-        x3_xglPacketAppendQuad(GS_PRIM, GRADATION_PRIM_GOURAUD_STRIP);
         GRADATION_VERTEX(alphaTopLeft, left, top);
         GRADATION_VERTEX(alphaTopRight, right, top);
         GRADATION_VERTEX(alphaBottomLeft, left, bottom);
@@ -6544,7 +5429,6 @@ void x3_filterGradationDraw(GradationParams *gradation) {
         default: cornerX = cornerY = secondX = secondY = thirdX = thirdY = cornerAlpha = 0; break;
         }
         gradationPacketBegin();
-        x3_xglPacketAppendQuad(GS_PRIM, GRADATION_PRIM_GOURAUD_STRIP);
         GRADATION_VERTEX(cornerAlpha, cornerX, cornerY);
         GRADATION_VERTEX(farAlpha, secondX, secondY);
         GRADATION_VERTEX(farAlpha, thirdX, thirdY);
@@ -6563,7 +5447,6 @@ void x3_filterGradationDraw(GradationParams *gradation) {
         int screenHeight;
 
         gradationPacketBegin();
-        x3_xglPacketAppendQuad(GS_PRIM, GRADATION_PRIM_GOURAUD_STRIP);
         sideStep = GRADATION_SIDE_STEPS / 2;
         side = 0;
         for (step = 0; step < GRADATION_ELLIPSE_STEPS; step++) {
@@ -6613,7 +5496,6 @@ void x3_filterGradationDraw(GradationParams *gradation) {
         boxRight = position + halfWidth;
         boxBottom = centerY + halfHeight;
         gradationPacketBegin();
-        x3_xglPacketAppendQuad(GS_PRIM, GRADATION_PRIM_GOURAUD_STRIP);
         GRADATION_VERTEX(alpha, screenLeft, screenTop);
         GRADATION_VERTEX(0, boxLeft, boxTop);
         GRADATION_VERTEX(alpha, screenRight, screenTop);
@@ -6640,7 +5522,7 @@ typedef struct FadeColor {
 
 /* Screen filter 36, PLANE in the game's filter name list.
  * Draws one full-screen sprite of colour (red, green, blue, alpha) for the fade. */
-void x3_filterPlaneDraw(FadeColor *color, int packet) {
+void x3_filterPlaneDraw(FadeColor *color, XglPacket *packet) {
     u8 red = (u8)color->red;
     u8 green = (u8)color->green;
     u8 blue = (u8)color->blue;
@@ -6648,19 +5530,17 @@ void x3_filterPlaneDraw(FadeColor *color, int packet) {
     if (x3_xglFilterShouldSkip()) {
         return;
     }
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(0x8000, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_FBA_1, 0);
-    x3_xglPacketAppendQuad(GS_TEST_1, GS_TEST_ZTE_ALWAYS);
-    x3_xglPacketAppendQuad(GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, GS_PSMZ24, 1));
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
-    x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, alpha));
-    x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(red, green, blue, 0, XGL_FLOAT_ONE_BITS));
-    x3_xglPacketAppendQuad(GS_PRIM, GS_PRIM_SPRITE_ABE);
-    x3_xglPacketAppendQuad(GS_XYZF2, 0x71F76FF8);
-    x3_xglPacketAppendQuad(GS_XYZF2, 0x8DF78FF8);
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
+    {
+        X3PageDraw draw;
+
+        (void)packet;
+        filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, -1, 0);
+        draw.test = DRAW_TEST_ALWAYS;
+        draw.colorMask = ZR_WRITE_RGB;
+        x3_pageDrawBlend(&draw, 0, 1, 2, 1, alpha);
+        x3_pageDrawFill(&draw, 0x6FF8, 0x71F7, 0x8FF8, 0x8DF7, 0, (u32)red | ((u32)green << 8) | ((u32)blue << 16));
+        x3_pageDone();
+    }
 }
 
 typedef struct FadeClock {
@@ -6688,11 +5568,10 @@ typedef struct FadeRecord {
     FadeClock clock; /* +0x40 */
 } FadeRecord;
 
-void x3_xglRenderGlobalFadeValueSet(unsigned int color);
 
 /* Screen filter 35, GLOBAL FADE (also 39 PREV FADE and 40 POST FADE) in the game's filter name list.
- * Advances a fade: modes 0 and 1 set the global fade colour; modes 2 to 5 draw a full-screen sprite. */
-void x3_filterFadeDraw(FadeRecord *fade, int packet) {
+ * Advances a fade: modes 0 and 1 set the global fade colour. Modes 2 to 5 draw a full-screen sprite. */
+void x3_filterFadeDraw(FadeRecord *fade, XglPacket *packet) {
     FadeClock *clock = &fade->clock;
     int frame = clock->frame;
     unsigned int length = fade->length;
@@ -6705,6 +5584,9 @@ void x3_filterFadeDraw(FadeRecord *fade, int packet) {
     int alpha = (u8)fade->alpha;
     FadeColor sprite;
     unsigned int color;
+    /* How far the fade is. A fade of zero frames divides by zero, which the console answers with its largest number:
+     * the level then converts to the largest or the smallest integer, whose low byte is the full or the empty level. */
+    float fraction = zgs_console_div((float)frame, (float)length);
 
     switch (mode) {
     case 0:
@@ -6713,11 +5595,11 @@ void x3_filterFadeDraw(FadeRecord *fade, int packet) {
         unsigned int greenBlue;
 
         if (mode == 1) {
-            alpha = alpha * ((float)frame / length);
+            alpha = zgs_console_to_int(alpha * fraction);
         } else {
-            alpha = alpha * (1.0f - (float)frame / length);
+            alpha = zgs_console_to_int(alpha * (1.0f - fraction));
         }
-        alphaRed = (alpha << 24) | red;
+        alphaRed = ((unsigned int)alpha << 24) | red;
         greenBlue = (green << 8) | (blue << 16);
         color = alphaRed | greenBlue;
         if (finished) {
@@ -6736,9 +5618,9 @@ void x3_filterFadeDraw(FadeRecord *fade, int packet) {
     case 4:
     case 5:
         if (mode == 3 || mode == 5) {
-            alpha = alpha * ((float)frame / length);
+            alpha = zgs_console_to_int(alpha * fraction);
         } else {
-            alpha = alpha * (1.0f - (float)frame / length);
+            alpha = zgs_console_to_int(alpha * (1.0f - fraction));
         }
         sprite.red = red;
         sprite.green = green;
@@ -6818,8 +5700,8 @@ void x3_filterDof2Draw(ScreenEffectArgs *effect) {
     x3_xglPacketSendFixedHeader();
     x3_drawEnvSetLarge();
     if (wholeFrame) {
-        x3_drawRectOnPageNoFba(x3_gRenderStateBlock.drawBase, 0, 0, WAVE_CELL, SCREEN_HEIGHT);
-        x3_drawRectOnPageDepth(x3_gRenderStateBlock.drawBase, pageOffset, 0, 0, WAVE_CELL, SCREEN_HEIGHT);
+        x3_drawRectOnPageNoFba(x3_gRenderStateBlock.display_buffer_base, 0, 0, WAVE_CELL, SCREEN_HEIGHT);
+        x3_drawRectOnPageDepth(x3_gRenderStateBlock.display_buffer_base, pageOffset, 0, 0, WAVE_CELL, SCREEN_HEIGHT);
     }
     drawEnvShrink();
     {
@@ -6845,8 +5727,6 @@ void x3_filterDof2Draw(ScreenEffectArgs *effect) {
     x3_drawEnvSendWorkDisplayArea();
     gDrawArea.test = DRAW_TEST_ZALWAYS;
 }
-
-typedef signed char s8;
 
 #define DRAW_ENV_FLAG(bit) ((u64)1 << (bit))
 
@@ -6891,7 +5771,6 @@ typedef struct DissolveEffect {
 
 #define DISSOLVE_FLAG_FINISHED 2
 
-s32 xglRandomNext(void);
 
 /* Sets the draw record for a page copy: work and frame pages with widths and formats, blend fields and rectangles. */
 static inline void drawEnvCopyPage(s32 workBase, s32 workWidth, s32 workFormat, s32 frameBase, s32 frameWidth,
@@ -6951,25 +5830,8 @@ static inline void drawEnvSetFlag(s32 bit) {
     x3_drawEnvGetRecord()->flags.all |= DRAW_ENV_FLAG(bit);
 }
 
-/* Starts a dissolve packet in the scratchpad with a GIF tag. */
-static inline void dissolvePacketBegin(void) {
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(0x8000, 0x10000000, GIF_AD, 0);
-}
-
-/* Closes the dissolve packet and sends it. */
-static inline void dissolvePacketSend(void) {
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
-}
-
-#define DISSOLVE_GREY(alpha) GS_SET_RGBAQ(0x80, 0x80, 0x80, alpha, XGL_FLOAT_ONE_BITS)
 #define DISSOLVE_X(x) (((x) << 4) + 0x6FF8)
 #define DISSOLVE_Y(y) (((y) << 4) + 0x71F7)
-#define DISSOLVE_XYZ(x, y) GS_SET_XYZ(DISSOLVE_X(x), DISSOLVE_Y(y), 0)
-#define DISSOLVE_EDGE_VERTEX(alpha, x, y)                                                                              \
-    x3_xglPacketAppendQuad(1, DISSOLVE_GREY(alpha));                                                                      \
-    x3_xglPacketAppendQuad(4, DISSOLVE_XYZ(x, y));
 #define DISSOLVE_MAP_POINT                                                                                             \
     if (pointX < 0) {                                                                                                  \
         texU = (-pointX) << 4;                                                                                         \
@@ -7017,6 +5879,8 @@ void x3_filterCutInDraw(DissolveEffect *effect) {
     s32 pointX;
     s32 pointY;
     f32 angle;
+    X3PageDraw draw;
+    X3DrawVertex fan[DISSOLVE_CORNERS + 1];
 
     rowPos = &effect->row;
     isPaused = effect->flags.bits.isPaused;
@@ -7031,7 +5895,7 @@ void x3_filterCutInDraw(DissolveEffect *effect) {
         *fadeFrames = DISSOLVE_FADE_FRAMES;
         *capturing = 1;
         effect->phase = DISSOLVE_CAPTURE;
-        drawEnvCopyPage(x3_gRenderStateBlock.drawBase, 8, 0, x3_gRenderStateBlock.unk10, 8, 2, 3, 0, 0, WAVE_CELL,
+        drawEnvCopyPage(x3_gRenderStateBlock.display_buffer_base, 8, 0, x3_gRenderStateBlock.aux_page, 8, 2, 3, 0, 0, WAVE_CELL,
                         SCREEN_HEIGHT, 0, 0, WAVE_CELL, HALF_HEIGHT, 0x80);
         drawEnvSetFlag(32);
         drawEnvSetFlag(33);
@@ -7051,7 +5915,7 @@ void x3_filterCutInDraw(DissolveEffect *effect) {
     if (x3_xglFilterShouldSkip()) {
         return;
     }
-    x3_drawRectOnPageFba(x3_gRenderStateBlock.drawBase, 0, 0, WAVE_CELL, SCREEN_HEIGHT);
+    x3_drawRectOnPageFba(x3_gRenderStateBlock.display_buffer_base, 0, 0, WAVE_CELL, SCREEN_HEIGHT);
     if (*capturing) {
         edge = (s32)*previousRowPos * DISSOLVE_ROW_STEP + 16;
     } else {
@@ -7062,39 +5926,34 @@ void x3_filterCutInDraw(DissolveEffect *effect) {
         s32 upperRight = edge - 304;
         s32 lowerLeft = edge - 93;
 
-        dissolvePacketBegin();
-        x3_xglPacketAppendQuad(0x3F, 0);
-        x3_xglPacketAppendQuad(0x4A, 0);
-        x3_xglPacketAppendQuad(8, 0);
-        x3_xglPacketAppendQuad(0x4E, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, 0x31, 1));
-        x3_xglPacketAppendQuad(0x47, 0x30000);
-        x3_xglPacketAppendQuad(6, GS_SET_TEX0(x3_gRenderStateBlock.unk10 * 32, 8, 2, 9, 9, 0, 0, 0, 0, 0, 0, 0));
-        x3_xglPacketAppendQuad(0x14, 0x60);
-        x3_xglPacketAppendQuad(0x4C, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFFFFFF));
-        x3_xglPacketAppendQuad(0x42, GS_SET_ALPHA(0, 2, 0, 2, 0x80));
-        x3_xglPacketAppendQuad(0, 0x14C);
-        DISSOLVE_EDGE_VERTEX(0, upperLeft, 0)
-        DISSOLVE_EDGE_VERTEX(0x80, upperRight, 0)
-        DISSOLVE_EDGE_VERTEX(0, lowerLeft, 513)
-        DISSOLVE_EDGE_VERTEX(0x80, edge, 513)
+        X3DrawVertex edgeStrip[4];
+
+        /* The alpha of the display: 0 left of the slanted edge band and rising to 0x80 across it. The colours are
+         * kept, and the mask follows the alpha written. */
+        filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, -1, 0);
+        draw.test = DRAW_TEST_ALWAYS;
+        draw.colorMask = ZR_WRITE_A;
+        draw.maskWrite = ZR_MASK_FROM_ALPHA;
+        filterVertex(&edgeStrip[0], DISSOLVE_X(upperLeft), DISSOLVE_Y(0), 0, 0, 0, 0);
+        filterVertex(&edgeStrip[1], DISSOLVE_X(upperRight), DISSOLVE_Y(0), 0, 0x80808080u, 0, 0);
+        filterVertex(&edgeStrip[2], DISSOLVE_X(lowerLeft), DISSOLVE_Y(513), 0, 0, 0, 0);
+        filterVertex(&edgeStrip[3], DISSOLVE_X(edge), DISSOLVE_Y(513), 0, 0x80808080u, 0, 0);
+        x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, edgeStrip, 4);
         if (lowerLeft > 0) {
-            x3_xglPacketAppendQuad(0, 0x14C);
-            x3_xglPacketAppendQuad(1, DISSOLVE_GREY(0));
-            x3_xglPacketAppendQuad(4, DISSOLVE_XYZ(upperLeft, 0));
-            x3_xglPacketAppendQuad(4, DISSOLVE_XYZ(0, SCREEN_HEIGHT));
-            x3_xglPacketAppendQuad(4, DISSOLVE_XYZ(lowerLeft, 513));
+            filterVertex(&edgeStrip[0], DISSOLVE_X(upperLeft), DISSOLVE_Y(0), 0, 0, 0, 0);
+            filterVertex(&edgeStrip[1], DISSOLVE_X(0), DISSOLVE_Y(SCREEN_HEIGHT), 0, 0, 0, 0);
+            filterVertex(&edgeStrip[2], DISSOLVE_X(lowerLeft), DISSOLVE_Y(513), 0, 0, 0, 0);
+            x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, edgeStrip, 3);
         }
         if (upperLeft > 0) {
-            x3_xglPacketAppendQuad(0, 0x14C);
-            x3_xglPacketAppendQuad(1, DISSOLVE_GREY(0));
-            x3_xglPacketAppendQuad(4, DISSOLVE_XYZ(0, 0));
-            x3_xglPacketAppendQuad(4, DISSOLVE_XYZ(upperLeft, 0));
-            x3_xglPacketAppendQuad(4, DISSOLVE_XYZ(0, 513));
+            filterVertex(&edgeStrip[0], DISSOLVE_X(0), DISSOLVE_Y(0), 0, 0, 0, 0);
+            filterVertex(&edgeStrip[1], DISSOLVE_X(upperLeft), DISSOLVE_Y(0), 0, 0, 0, 0);
+            filterVertex(&edgeStrip[2], DISSOLVE_X(0), DISSOLVE_Y(513), 0, 0, 0, 0);
+            x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, edgeStrip, 3);
         }
-        dissolvePacketSend();
     }
     shade = 128 - (DISSOLVE_FADE_FRAMES - *fadeFrames) * 10;
-    drawEnvCopyPageTinted(x3_gRenderStateBlock.unk10, 8, 2, x3_gRenderStateBlock.drawBase, 8, 0, 4, 0, 0, WAVE_CELL,
+    drawEnvCopyPageTinted(x3_gRenderStateBlock.aux_page, 8, 2, x3_gRenderStateBlock.display_buffer_base, 8, 0, 4, 0, 0, WAVE_CELL,
                           HALF_HEIGHT, 0, 0, WAVE_CELL, SCREEN_HEIGHT, shade, shade, shade, 0);
     drawEnvSetFlag(40);
     drawEnvSetFlag(41);
@@ -7106,17 +5965,16 @@ void x3_filterCutInDraw(DissolveEffect *effect) {
             s32 step;
 
             gXglDissolveCells[(s32)*rowPos * DISSOLVE_COLUMNS + j].alpha = 127;
-            gXglDissolveCells[(s32)*rowPos * DISSOLVE_COLUMNS + j].speed = xglRandomNext() % 56 + 32;
+            gXglDissolveCells[(s32)*rowPos * DISSOLVE_COLUMNS + j].speed = rand() % 56 + 32;
             for (step = 1; step < rowCount; step++) {
                 gXglDissolveCells[((s32)*previousRowPos + step) * DISSOLVE_COLUMNS + j].alpha = 95;
                 gXglDissolveCells[((s32)*previousRowPos + step) * DISSOLVE_COLUMNS + j].speed =
-                    xglRandomNext() % 56 + 32;
+                    rand() % 56 + 32;
             }
         }
     }
     for (j = 0; j < DISSOLVE_ROWS; j++) {
         cellX = j * DISSOLVE_ROW_STEP + DISSOLVE_TOP;
-        dissolvePacketBegin();
         for (k = 0; k < DISSOLVE_COLUMNS; k++) {
             cellX += WAVE_COLUMNS;
             cellY = k * DISSOLVE_COLUMN_STEP;
@@ -7130,15 +5988,17 @@ void x3_filterCutInDraw(DissolveEffect *effect) {
                         gXglDissolveCells[j * DISSOLVE_COLUMNS + k].speed;
                     gXglDissolveCells[j * DISSOLVE_COLUMNS + k].speed = 0;
                 } else {
+                    /* The bubble: the captured half-height frame read back on a hexagon, blended by cellAlpha, colours
+                     * only, as the copy before it left the state. */
+                    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.aux_page, 0);
+                    draw.linear = 1;
+                    draw.test = DRAW_TEST_ALWAYS;
+                    draw.colorMask = ZR_WRITE_RGB;
+                    x3_pageDrawBlend(&draw, 0, 1, 2, 1, cellAlpha);
                     pointX = cellX;
                     pointY = cellY;
-                    DISSOLVE_MAP_POINT(
-                        (void (*)(long long highDoubleword, long long lowDoubleword))x3_xglPacketAppendQuad)(
-                        0x42, GS_SET_ALPHA(0, 1, 2, 1, cellAlpha));
-                    x3_xglPacketAppendQuad(1, DISSOLVE_GREY(0x80));
-                    x3_xglPacketAppendQuad(0, 0x15D);
-                    x3_xglPacketAppendQuad(3, GS_SET_UV(texU, texV));
-                    x3_xglPacketAppendQuad(4, GS_SET_XYZ(vertexX + 0x6FF8, vertexY + 0x71F7, 0xFFFFFF));
+                    DISSOLVE_MAP_POINT
+                    filterVertex(&fan[0], vertexX + 0x6FF8, vertexY + 0x71F7, 0xFFFFFF, DRAW_RGBA_NEUTRAL, texU, texV);
                     for (i = 0; i < DISSOLVE_CORNERS; i++) {
                         angle = (f32)i;
                         angle *= DISSOLVE_CORNER_ANGLE;
@@ -7146,17 +6006,21 @@ void x3_filterCutInDraw(DissolveEffect *effect) {
                         pointY = (s32)(x3_xglCos(angle) * DISSOLVE_RADIUS);
                         pointX += cellX;
                         pointY += cellY;
-                        DISSOLVE_MAP_POINT(
-                            (void (*)(long long highDoubleword, long long lowDoubleword))x3_xglPacketAppendQuad)(
-                            3, GS_SET_UV(texU, texV));
-                        x3_xglPacketAppendQuad(4, GS_SET_XYZ(vertexX + 0x6FF8, vertexY + 0x71F7, 0xFFFFFF));
+                        DISSOLVE_MAP_POINT
+                        filterVertex(&fan[i + 1], vertexX + 0x6FF8, vertexY + 0x71F7, 0xFFFFFF, DRAW_RGBA_NEUTRAL,
+                                     texU, texV);
                     }
+                    x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_FAN, fan, DISSOLVE_CORNERS + 1);
+
+                    /* The tint over it at half the alpha. */
+                    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, -1, 0);
+                    draw.test = DRAW_TEST_ALWAYS;
+                    draw.colorMask = ZR_WRITE_RGB;
+                    x3_pageDrawBlend(&draw, 0, 1, 2, 1, cellAlpha / 2);
                     pointX = cellX;
                     pointY = cellY;
-                    x3_xglPacketAppendQuad(0x42, GS_SET_ALPHA(0, 1, 2, 1, cellAlpha / 2));
-                    x3_xglPacketAppendQuad(1, GS_SET_RGBAQ(tintRed, tintGreen, tintBlue, 0x80, XGL_FLOAT_ONE_BITS));
-                    x3_xglPacketAppendQuad(0, 0x14D);
-                    x3_xglPacketAppendQuad(4, GS_SET_XYZ(DISSOLVE_X(pointX), DISSOLVE_Y(pointY), 0xFFFFFF));
+                    filterVertex(&fan[0], DISSOLVE_X(pointX), DISSOLVE_Y(pointY), 0xFFFFFF,
+                                 (u32)tintRed | ((u32)tintGreen << 8) | ((u32)tintBlue << 16) | 0x80000000u, 0, 0);
                     for (i = 0; i < DISSOLVE_CORNERS; i++) {
                         angle = (f32)i;
                         angle *= DISSOLVE_CORNER_ANGLE;
@@ -7164,8 +6028,10 @@ void x3_filterCutInDraw(DissolveEffect *effect) {
                         pointY = (s32)(x3_xglCos(angle) * DISSOLVE_RADIUS);
                         pointX += cellX;
                         pointY += cellY;
-                        x3_xglPacketAppendQuad(4, GS_SET_XYZ(DISSOLVE_X(pointX), DISSOLVE_Y(pointY), 0xFFFFFF));
+                        filterVertex(&fan[i + 1], DISSOLVE_X(pointX), DISSOLVE_Y(pointY), 0xFFFFFF,
+                                     (u32)tintRed | ((u32)tintGreen << 8) | ((u32)tintBlue << 16) | 0x80000000u, 0, 0);
                     }
+                    x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_FAN, fan, DISSOLVE_CORNERS + 1);
                     if (*capturing == 0 && !isPaused) {
                         gXglDissolveCells[j * DISSOLVE_COLUMNS + k].alpha -=
                             gXglDissolveCells[j * DISSOLVE_COLUMNS + k].speed;
@@ -7173,8 +6039,8 @@ void x3_filterCutInDraw(DissolveEffect *effect) {
                 }
             }
         }
-        dissolvePacketSend();
     }
+    x3_pageDone();
     if (*capturing == 0 && !isPaused) {
         *previousRowPos = *rowPos;
         *rowPos += 4.0f;
@@ -7193,16 +6059,17 @@ void x3_filterTest2Draw(void) {}
 extern PadRecord x3_PadData[];
 
 void x3_slotPauseCrossFade(s32 enableFlag);
-void x3_filterCrossFadeStart(s32 sendParams);
+void x3_filterCrossFadeStart(const s32 *sendParams);
 
-/* The packet words are copied to the scratchpad. The empty do/while is a scheduling barrier between the copies and
-   the sends: without it the emitted order changes (kept: it decides the emitted order). */
-#define SCRATCHPAD_ORDER_BARRIER()                                                                                     \
+/* The test filters copy their send words into a work area that nothing reads (the original's fast work memory). The
+ * empty do/while kept the order of the copies. */
+static u32 gFilterTestWords[14];
+#define TEST_WORDS_ORDER_BARRIER()                                                                                     \
     do {                                                                                                               \
     } while (0)
 
 /* Screen filter 44, TEST3 in the game's filter name list.
- * Copies the 14 words of sendParams to the scratchpad, then sends the stored command 0x0A pairs by pad button:
+ * Copies the 14 words of sendParams to a work area, then sends the stored command 0x0A pairs by pad button:
    held 0x10 calls slotPauseCrossFade (pause the cross fade); pressed 4 starts a CROSS FADE with (30, 2), pressed 1 with
  (30, 3). */
 void x3_filterTest3Draw(u32 *sendParams) {
@@ -7236,21 +6103,21 @@ void x3_filterTest3Draw(u32 *sendParams) {
     packetWord12 = sendParams[12];
     packetWord13 = sendParams[13];
     packetWord14 = sendParams[14];
-    SCRATCHPAD_ORDER_BARRIER();
-    SCRATCHPAD_WORD(0) = packetWord1;
-    SCRATCHPAD_WORD(1) = packetWord2;
-    SCRATCHPAD_WORD(2) = packetWord3;
-    SCRATCHPAD_WORD(3) = packetWord4;
-    SCRATCHPAD_WORD(4) = packetWord5;
-    SCRATCHPAD_WORD(5) = packetWord6;
-    SCRATCHPAD_WORD(6) = packetWord7;
-    SCRATCHPAD_WORD(7) = packetWord8;
-    SCRATCHPAD_WORD(8) = packetWord9;
-    SCRATCHPAD_WORD(9) = packetWord10;
-    SCRATCHPAD_WORD(10) = packetWord11;
-    SCRATCHPAD_WORD(11) = packetWord12;
-    SCRATCHPAD_WORD(12) = packetWord13;
-    SCRATCHPAD_WORD(13) = packetWord14;
+    TEST_WORDS_ORDER_BARRIER();
+    gFilterTestWords[0] = packetWord1;
+    gFilterTestWords[1] = packetWord2;
+    gFilterTestWords[2] = packetWord3;
+    gFilterTestWords[3] = packetWord4;
+    gFilterTestWords[4] = packetWord5;
+    gFilterTestWords[5] = packetWord6;
+    gFilterTestWords[6] = packetWord7;
+    gFilterTestWords[7] = packetWord8;
+    gFilterTestWords[8] = packetWord9;
+    gFilterTestWords[9] = packetWord10;
+    gFilterTestWords[10] = packetWord11;
+    gFilterTestWords[11] = packetWord12;
+    gFilterTestWords[12] = packetWord13;
+    gFilterTestWords[13] = packetWord14;
 
     held = x3_PadData[0].held;
     x3_slotPauseCrossFade(held & 0x10);
@@ -7258,13 +6125,13 @@ void x3_filterTest3Draw(u32 *sendParams) {
     if (pressed & 4) {
         s32 firstCommand[2] = {30, 2};
 
-        x3_filterCrossFadeStart((s32)firstCommand);
+        x3_filterCrossFadeStart(firstCommand);
     }
     pressed = x3_PadData[0].pressed;
     if (pressed & 1) {
         s32 secondCommand[2] = {30, 3};
 
-        x3_filterCrossFadeStart((s32)secondCommand);
+        x3_filterCrossFadeStart(secondCommand);
     }
 }
 
@@ -7272,7 +6139,7 @@ void x3_filterCutInStart(void);
 s32 x3_filterCutInIdle(void);
 
 /* Screen filter 45, TEST4 in the game's filter name list.
- * Copies the 9 words of sendParams to the scratchpad; pressed 0x80 starts CUT IN (filterCutInStart) and held 0x10 tests
+ * Copies the 9 words of sendParams to a work area. Pressed 0x80 starts CUT IN (filterCutInStart) and held 0x10 tests
    whether CUT IN is outside its capture state (filterCutInIdle). */
 void x3_filterTest4Draw(u32 *sendParams) {
     u32 packetWord1;
@@ -7293,16 +6160,16 @@ void x3_filterTest4Draw(u32 *sendParams) {
     packetWord7 = sendParams[7];
     packetWord8 = sendParams[8];
     packetWord9 = sendParams[9];
-    SCRATCHPAD_ORDER_BARRIER();
-    SCRATCHPAD_WORD(0) = packetWord1;
-    SCRATCHPAD_WORD(1) = packetWord2;
-    SCRATCHPAD_WORD(2) = packetWord3;
-    SCRATCHPAD_WORD(3) = packetWord4;
-    SCRATCHPAD_WORD(4) = packetWord5;
-    SCRATCHPAD_WORD(5) = packetWord6;
-    SCRATCHPAD_WORD(6) = packetWord7;
-    SCRATCHPAD_WORD(7) = packetWord8;
-    SCRATCHPAD_WORD(8) = packetWord9;
+    TEST_WORDS_ORDER_BARRIER();
+    gFilterTestWords[0] = packetWord1;
+    gFilterTestWords[1] = packetWord2;
+    gFilterTestWords[2] = packetWord3;
+    gFilterTestWords[3] = packetWord4;
+    gFilterTestWords[4] = packetWord5;
+    gFilterTestWords[5] = packetWord6;
+    gFilterTestWords[6] = packetWord7;
+    gFilterTestWords[7] = packetWord8;
+    gFilterTestWords[8] = packetWord9;
 
     if (x3_PadData[0].pressed & 0x80) {
         x3_filterCutInStart();
@@ -7333,43 +6200,31 @@ void x3_filterTest5Draw(void) {
 }
 
 /* Screen filter 47, TEST6 in the game's filter name list.
- * Builds one GS packet list at the scratchpad: a direct-mode GIF tag, the state registers (test, z, texture, alpha,
-   colour, frame, primitive) and two textured quads that copy the screen page into the copy page and back, then sends
-   it. */
+ * Copies the display into the spare page at half size and its corner back into the middle of the display. */
 void x3_filterTest6Draw(void) {
-    x3_xglPacketBufferInit(0x70000000);
-    x3_xglPacketAppendEntry(0x8000, 0x10000000, GIF_AD, 0);
-    x3_xglPacketAppendQuad(GS_FBA_1, 0);
-    x3_xglPacketAppendQuad(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
-    x3_xglPacketAppendQuad(GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock.depthBase, 0x31, 1));
-    x3_xglPacketAppendQuad(GS_CLAMP_1, 0);
-    x3_xglPacketAppendQuad(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-    x3_xglPacketAppendQuad(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 2, 0x80));
-    x3_xglPacketAppendQuad(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0, 0x3F800000));
-    x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.drawBase << 5, 8, 0, 9, 9, 0, 0, 0, 0, 0, 0, 0));
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.unk10, 4, 0, 0xFF000000));
-    x3_xglPacketAppendQuad(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-    x3_xglPacketAppendQuad(GS_UV, 0);
-    x3_xglPacketAppendQuad(GS_XYZF2, GS_SET_XYZ(0x6FF8, 0x71F7, 0));
-    x3_xglPacketAppendQuad(GS_UV, GS_SET_UV(0x2000, 0x1C00));
-    x3_xglPacketAppendQuad(GS_XYZF2, GS_SET_XYZ(0x7FF8, 0x81F7, 0));
-    x3_xglPacketAppendQuad(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock.unk10 << 5, 4, 0, 8, 8, 0, 0, 0, 0, 0, 0, 0));
-    x3_xglPacketAppendQuad(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock.drawBase, 8, 0, 0xFF000000));
-    x3_xglPacketAppendQuad(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-    x3_xglPacketAppendQuad(GS_UV, GS_SET_UV(0x1000, 0x1000));
-    x3_xglPacketAppendQuad(GS_XYZF2, GS_SET_XYZ(0x7FF8, 0x7FF7, 0));
-    x3_xglPacketAppendQuad(GS_UV, GS_SET_UV(0x2000, 0x2000));
-    x3_xglPacketAppendQuad(GS_XYZF2, GS_SET_XYZ(0x8FF8, 0x8DF7, 0));
-    x3_xglPacketFinishTag();
-    x3_xglPacketSendDirect(0, 0);
+    X3PageDraw draw;
+
+    /* The display into the spare page at half size, then the spare page's 256 x 224 corner back into the middle of
+     * the display, colours only. The original took the spare page as 256 texels wide and its texture as 256 x 256. */
+    filterDrawValues(&draw, RENDER_PAGES.aux_page, RENDER_PAGES.display_buffer_base, 0);
+    draw.test = DRAW_TEST_ALWAYS;
+    draw.colorMask = ZR_WRITE_RGB;
+    draw.linear = 1;
+    x3_pageDrawSprite(&draw, 0x6FF8, 0x71F7, 0x7FF8, 0x81F7, 0, 0, 0x2000, 0x1C00, 0, 0x00808080u);
+    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.aux_page, 0);
+    draw.test = DRAW_TEST_ALWAYS;
+    draw.colorMask = ZR_WRITE_RGB;
+    draw.linear = 1;
+    x3_pageDrawSprite(&draw, 0x7FF8, 0x7FF7, 0x8FF8, 0x8DF7, 0x1000, 0x1000, 0x2000, 0x2000, 0, 0x00808080u);
+    x3_pageDone();
 }
 
 /* Screen filter 48, TEST7 in the game's filter name list.
  * Empty step: no body in the original. */
 void x3_filterTest7Draw(void) {}
 
-void x3_slotSetFixedValue(s32 fixedValue);
-void x3_slotSendFrame(s32 packet);
+void x3_slotSetFixedValue(XglPacket *packet);
+void x3_slotSendFrame(XglPacket *packet);
 
 static SlotControlBlock gFixedRecordSlot[1];
 static SlotControlBlock gSlotDirectory[32];
@@ -7389,19 +6244,21 @@ void x3_slotSystemInit(void) {
     memset(&gDrawArea, 0, sizeof(gDrawArea));
     gDrawArea.test = 0x30000;
     gDrawArea.clamp = 0;
-    gDrawArea.zbuf = ((unsigned long long)0x9880 << 17) | x3_gRenderStateBlock.depthBase;
+    gDrawArea.zbuf = ((unsigned long long)0x9880 << 17) | x3_gRenderStateBlock.zbuf_base;
     x3_gRenderStateBlock.finalPacketCallbacks[7] = x3_slotSendFrame;
     x3_gRenderStateBlock.finalPacketCallbacks[18] = x3_slotSetFixedValue;
 }
 
-typedef void (*SlotHandler)(SlotControlBlock *slotControl, s32 fixedValue);
+/* A filter of the slot records: its record and the frame packet. The table casts the filters, whose records are of
+ * their own types. */
+typedef void (*SlotHandler)(SlotControlBlock *slotControl, XglPacket *packet);
 
 extern SlotHandler x3_gSlotHandlers[];
 
-void x3_slotInvokeHandler(SlotControlBlock *slotControl, s32 fixedValue);
+void x3_slotInvokeHandler(SlotControlBlock *slotControl, XglPacket *packet);
 
 /* Runs the handler of one slot record (filterNumber 1..48 in gSlotHandlers) and updates its control flags. */
-void x3_slotInvokeHandler(SlotControlBlock *slotControl, s32 fixedValue) {
+void x3_slotInvokeHandler(SlotControlBlock *slotControl, XglPacket *packet) {
     u32 controlFlags;
 
     if (slotControl == 0) {
@@ -7417,7 +6274,7 @@ void x3_slotInvokeHandler(SlotControlBlock *slotControl, s32 fixedValue) {
         return;
     }
     x3_drawEnvSetCameraScissor();
-    x3_gSlotHandlers[slotControl->filterNumber](slotControl, fixedValue);
+    x3_gSlotHandlers[slotControl->filterNumber](slotControl, packet);
     if (slotControl->unk01 == 0) {
         slotControl->unk01++;
     }
@@ -7430,16 +6287,17 @@ void x3_slotInvokeHandler(SlotControlBlock *slotControl, s32 fixedValue) {
     slotControl->controlFlags &= ~8;
 }
 
-#define SCRATCHPAD_BASE 0x70000000
-#define SCRATCHPAD_PARAMS ((s32 *)SCRATCHPAD_BASE)
-/* Word 5 of the scratchpad parameter block: the sendMode of the send. */
-#define SCRATCHPAD_MODE SCRATCHPAD_PARAMS[5]
+/* The command words the fade starts build before they send them (14 words, as the original's block in its fast work
+ * memory). Word 5 is the sendMode of the send. */
+static s32 gSlotCommandWords[14];
 
-/* Release hook called for a record before the record is cleared; gSlotReleaseHooks[filterNumber]. */
-typedef void (*SlotHook)(void);
+/* Release hook called for a record before the record is cleared. gSlotReleaseHooks[filterNumber]. */
+/* A release hook gets the slot record. The original declared it without arguments and the record was still in the
+ * first argument register at the call. */
+typedef void (*SlotHook)(SlotControlBlock *slotControl);
 
 extern SlotHook x3_gSlotReleaseHooks[];
-void x3_slotSendCommand(s32 command, s32 sendParams);
+void x3_slotSendCommand(s32 command, const void *sendParams);
 void x3_slotCallReleaseHookAndClear(SlotControlBlock *slotControl);
 void x3_slotRelease(s32 slotIndex);
 
@@ -7450,17 +6308,17 @@ void x3_slotCallReleaseHookAndClear(SlotControlBlock *slotControl) {
     if (slotControl != 0) {
         releaseHook = x3_gSlotReleaseHooks[slotControl->filterNumber];
         if (releaseHook != 0) {
-            releaseHook();
+            releaseHook(slotControl);
         }
         memset(slotControl, 0, SLOT_SIZE);
     }
 }
 
-/* Stores fixedValue in fixed slot 4 (slotInvokeHandler) and releases that slot when its flag bit 1 is set. */
-void x3_slotSetFixedValue(s32 fixedValue) {
+/* Runs fixed slot 4 with the frame packet (slotInvokeHandler) and releases that slot when its flag bit 1 is set. */
+void x3_slotSetFixedValue(XglPacket *packet) {
     u32 controlFlags;
 
-    x3_slotInvokeHandler(&gFixedSlots[4], fixedValue);
+    x3_slotInvokeHandler(&gFixedSlots[4], packet);
     controlFlags = gFixedSlots[4].controlFlags;
     if ((controlFlags >> 1) & 1) {
         x3_slotRelease(4);
@@ -7471,39 +6329,17 @@ void x3_slotReleaseChecked(s32 slotIndex, s32 forceRelease);
 void x3_slotReleaseKind8Checked(s32 slotIndex);
 
 s32 x3_shatterTransitionDone(void);
-extern unsigned long long x3_gSlotScissorPacket[];
-extern unsigned long long x3_gStudioCameraWindowPacket[];
 
-/* Builds the active studio camera window packet and sends the slot records of the frame through VIF1. */
-void x3_slotSendFrame(s32 packet) {
-    u8 *packetWords;
-    const XglCamera *camera;
-    unsigned long long packed;
-    s32 windowLeft;
-    s32 windowTop;
-    s32 windowRight;
-    s32 windowBottom;
+/* Runs the slot records of the frame: the filters draw within the active studio camera window (each handler sets it),
+ * then the filters' scissor is the whole picture again. */
+void x3_slotSendFrame(XglPacket *packet) {
     s32 i;
     s32 j;
     s32 busy;
     s32 notReady;
     SlotControlBlock *slotRecord;
 
-    packetWords = x3_gSlotScissorPacket;
-    camera = x3_xglStudioSelectGetActiveCamera(0);
-    windowLeft = camera->screen.window.component[0];
-    windowTop = camera->screen.window.component[1];
-    windowRight = camera->screen.window.component[2];
-    windowBottom = camera->screen.window.component[3];
-    packed = ((unsigned long long)(long long)(windowLeft) | ((unsigned long long)(long long)(windowRight - 1) << 16) |
-              ((unsigned long long)(long long)(windowTop) << 32) |
-              ((unsigned long long)(long long)(windowBottom - 1) << 48));
-    {
-        unsigned long long *pkt = (unsigned long long *)x3_gSlotScissorPacket;
-        pkt[10] = packed;
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, pkt, 24);
-    }
+    x3_drawEnvSetCameraScissor();
 
     for (i = 0; i < 32; i++) {
         if (gSlotActiveList[i] == 0) {
@@ -7561,13 +6397,7 @@ void x3_slotSendFrame(s32 packet) {
         }
     }
 
-    {
-        unsigned long long *pkt = (unsigned long long *)x3_gStudioCameraWindowPacket;
-        pkt[8] = ((unsigned long long)0xFF << 56) | ((unsigned long long)0x8 << 16) | gRenderDisplayBufferBase[0];
-        pkt[10] = ((unsigned long long)0x1BF << 48) | ((unsigned long long)0x1FF << 16);
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, pkt, 24);
-    }
+    x3_xglPacketSendFixedHeader();
 }
 
 SlotControlBlock *x3_slotFindById(s32 slotIndex, s32 entryCount, u8 *slotTable);
@@ -7695,15 +6525,11 @@ typedef struct SlotSendRecord {
     u32 controlFlags; /* +0x50 */
 } SlotSendRecord;
 
-typedef struct SlotGlobalFlags {
-    u32 enabled : 1;
-    u32 rest : 31;
-    s32 unmodeled_04[7];
-} SlotGlobalFlags;
+/* The slot delay flag (the original named it gSlotDelayEnabled, 0x00452D6C): bit 32 of word 5 of the studio block
+ * (x3_gSbStudioBlock, 0x00452D40). The sdv scheduler step copies bit 22 of its flags into it (sdv.c). */
+#define SLOT_DELAY_ENABLED ((int)((x3_gSbStudioBlock[5] >> 32) & 1))
 
-extern SlotGlobalFlags gSlotDelayEnabled;
-
-/* Bitfield view of a slot record (controlFlags at +0x50); the same layout as SlotSendRecord up to +0x40. */
+/* Bitfield view of a slot record (controlFlags at +0x50). The same layout as SlotSendRecord up to +0x40. */
 typedef struct SlotControlBits {
     u8 filterNumber;
     u8 unk01;
@@ -7720,10 +6546,10 @@ typedef struct SlotControlBits {
     u32 rest : 26;
 } SlotControlBits;
 
-s32 x3_slotSetupRecord(s32 id, s32 subId, SlotSendBlock *sendParams, s32 sendMode);
+s32 x3_slotSetupRecord(s32 id, s32 subId, const SlotSendBlock *sendParams, s32 sendMode);
 
-/* Stores a send for subId in the gSlotDirectory record of id (claiming one when absent); returns the slot id. */
-s32 x3_slotSetupRecord(s32 id, s32 subId, SlotSendBlock *sendParams, s32 sendMode) {
+/* Stores a send for subId in the gSlotDirectory record of id (claiming one when absent). Returns the slot id. */
+s32 x3_slotSetupRecord(s32 id, s32 subId, const SlotSendBlock *sendParams, s32 sendMode) {
     SlotControlBits *slotControl = (SlotControlBits *)x3_slotFindById(id, 32, (u8 *)gSlotDirectory);
 
     if (subId == 0) {
@@ -7744,7 +6570,7 @@ s32 x3_slotSetupRecord(s32 id, s32 subId, SlotSendBlock *sendParams, s32 sendMod
     slotControl->filterNumber = subId;
     slotControl->sendMode = sendMode;
     slotControl->active = 1;
-    slotControl->delayed = gSlotDelayEnabled.enabled;
+    slotControl->delayed = SLOT_DELAY_ENABLED;
     if (subId == 41) {
         slotControl->bit5 = 1;
     }
@@ -7752,26 +6578,27 @@ s32 x3_slotSetupRecord(s32 id, s32 subId, SlotSendBlock *sendParams, s32 sendMod
     return id;
 }
 
-/* Sets up a slot record in mode 0 (slotSetupRecord). */
-s32 x3_slotSetupMode0(s32 slotIndex, s32 setupValue, s32 valueCount) {
-    return x3_slotSetupRecord(slotIndex, setupValue, valueCount, 0);
+/* Sets up a slot record in mode 0 (slotSetupRecord) from the setup words. Returns the slot id. */
+s32 x3_slotSetupMode0(s32 slotIndex, s32 setupValue, const void *setup) {
+    return x3_slotSetupRecord(slotIndex, setupValue, (const SlotSendBlock *)setup, 0);
 }
 
-/* Sets up a slot record in mode 1 (slotSetupRecord). */
-void x3_slotSetupMode1(s32 slotIndex, s32 setupValue, s32 valueCount) {
-    x3_slotSetupRecord(slotIndex, setupValue, valueCount, 1);
+/* Sets up a slot record in mode 1 (slotSetupRecord) from the setup words. Returns the slot id. */
+s32 x3_slotSetupMode1(s32 slotIndex, s32 setupValue, const void *setup) {
+    return x3_slotSetupRecord(slotIndex, setupValue, (const SlotSendBlock *)setup, 1);
 }
 
-s32 x3_slotRecordClaimUpdate(s32 id, s32 hook, SlotSendBlock *sendParams, s32 sendMode);
+s32 x3_slotRecordClaimUpdate(s32 id, s32 hook, const SlotSendBlock *sendParams, s32 sendMode);
+XglPacket *x3_xglPacketGetCurrent(void);
 
 /* Finds the record of slotRecord id (or claims a free one when id is 0 or new), stores hook, sendParams and sendMode,
    then runs its update. Returns the slotRecord id, or 0 when no record is free. */
-s32 x3_slotRecordClaimUpdate(s32 id, s32 hook, SlotSendBlock *sendParams, s32 sendMode) {
+s32 x3_slotRecordClaimUpdate(s32 id, s32 hook, const SlotSendBlock *sendParams, s32 sendMode) {
     SlotControlBits *record;
     SlotControlBits *freeRecord;
     s32 recordIndex;
     s32 i;
-    s32 packet;
+    XglPacket *packet;
 
     packet = x3_xglPacketGetCurrent();
     if (hook) {
@@ -7813,14 +6640,14 @@ s32 x3_slotRecordClaimUpdate(s32 id, s32 hook, SlotSendBlock *sendParams, s32 se
     return id;
 }
 
-/* Updates a slot record in mode 0 (slotRecordClaimUpdate). */
-void x3_slotUpdateMode0(s32 slotIndex, s32 updateValue, s32 valueCount) {
-    x3_slotRecordClaimUpdate(slotIndex, updateValue, valueCount, 0);
+/* Updates a slot record in mode 0 (slotRecordClaimUpdate) from the setup words. Returns the slot id. */
+s32 x3_slotUpdateMode0(s32 slotIndex, s32 updateValue, const void *setup) {
+    return x3_slotRecordClaimUpdate(slotIndex, updateValue, (const SlotSendBlock *)setup, 0);
 }
 
-/* Updates a slot record in mode 1 (slotRecordClaimUpdate). */
-void x3_slotUpdateMode1(s32 slotIndex, s32 updateValue, s32 valueCount) {
-    x3_slotRecordClaimUpdate(slotIndex, updateValue, valueCount, 1);
+/* Updates a slot record in mode 1 (slotRecordClaimUpdate) from the setup words. Returns the slot id. */
+s32 x3_slotUpdateMode1(s32 slotIndex, s32 updateValue, const void *setup) {
+    return x3_slotRecordClaimUpdate(slotIndex, updateValue, (const SlotSendBlock *)setup, 1);
 }
 
 /* Releases the record of slot slotIndex in gSlotDirectory when forced or when its flags are not the ready state 0x20
@@ -7830,7 +6657,7 @@ void x3_slotReleaseChecked(s32 slotIndex, s32 forceRelease) {
     SlotControlBlock *slotControl;
 
     slotControlPtr = &slotControl;
-    slotControl = x3_slotFindById(slotIndex, 0x20, gSlotDirectory);
+    slotControl = x3_slotFindById(slotIndex, 0x20, (u8 *)gSlotDirectory);
     if (*slotControlPtr != 0 && (forceRelease != 0 || ((*slotControlPtr)->controlFlags & 0x22) != 0x20)) {
         x3_slotTableDelete(0x20, *slotControlPtr, gSlotActiveList);
         x3_slotCallReleaseHookAndClear(slotControl);
@@ -7861,10 +6688,10 @@ void x3_slotReleaseAllPools(void) {
     x3_slotReleasePoolHooks();
 }
 
-void x3_slotSendPoolRecord(s32 id, s32 subId, SlotSendBlock *sendParams, s32 sendMode);
+void x3_slotSendPoolRecord(s32 id, s32 subId, const SlotSendBlock *sendParams, s32 sendMode);
 
 /* Stores a send for subId in the gSlotPoolDirectory pool record of id (claiming one when absent). */
-void x3_slotSendPoolRecord(s32 id, s32 subId, SlotSendBlock *sendParams, s32 sendMode) {
+void x3_slotSendPoolRecord(s32 id, s32 subId, const SlotSendBlock *sendParams, s32 sendMode) {
     SlotSendRecord *slotControl;
     u32 controlFlags;
 
@@ -7892,13 +6719,13 @@ void x3_slotSendPoolRecord(s32 id, s32 subId, SlotSendBlock *sendParams, s32 sen
 }
 
 /* Stores a pool record that keeps running (send mode 0, slotSendPoolRecord). */
-void x3_slotPoolSendKeep(s32 id, s32 subId, s32 sendParams) {
-    x3_slotSendPoolRecord(id, subId, sendParams, 0);
+void x3_slotPoolSendKeep(s32 id, s32 subId, const s32 *sendParams) {
+    x3_slotSendPoolRecord(id, subId, (const SlotSendBlock *)sendParams, 0);
 }
 
 /* Stores a pool record that is released at the end of the frame (send mode 1, slotSendPoolRecord). */
-void x3_slotPoolSendOnce(s32 id, s32 subId, s32 sendParams) {
-    x3_slotSendPoolRecord(id, subId, sendParams, 1);
+void x3_slotPoolSendOnce(s32 id, s32 subId, const s32 *sendParams) {
+    x3_slotSendPoolRecord(id, subId, (const SlotSendBlock *)sendParams, 1);
 }
 
 s32 x3_slotTransitionFramesLeft(void);
@@ -7915,64 +6742,64 @@ void x3_slotPauseCrossFade(s32 enableFlag) {
 }
 
 /* Starts CROSS FADE (command 0x0A) with the given parameters. */
-void x3_filterCrossFadeStart(s32 sendParams) {
+void x3_filterCrossFadeStart(const s32 *sendParams) {
     x3_slotSendCommand(0xA, sendParams);
 }
 
 /* Starts WIPE (command 0x1F) with the given parameters. */
-void x3_filterWipeStart(s32 sendParams) {
+void x3_filterWipeStart(const s32 *sendParams) {
     x3_slotSendCommand(0x1F, sendParams);
 }
 
-/* Copies five words of sendParams into the scratchpad parameter block. */
-void x3_scratchpadLoadParams(s32 *sendParams) {
-    SCRATCHPAD_PARAMS[0] = sendParams[0];
-    SCRATCHPAD_PARAMS[1] = sendParams[1];
-    SCRATCHPAD_PARAMS[2] = sendParams[2];
-    SCRATCHPAD_PARAMS[3] = sendParams[3];
-    SCRATCHPAD_PARAMS[4] = sendParams[4];
+/* Copies five words of sendParams into the command words. */
+void x3_scratchpadLoadParams(const s32 *sendParams) {
+    gSlotCommandWords[0] = sendParams[0];
+    gSlotCommandWords[1] = sendParams[1];
+    gSlotCommandWords[2] = sendParams[2];
+    gSlotCommandWords[3] = sendParams[3];
+    gSlotCommandWords[4] = sendParams[4];
 }
 
-/* Starts GLOBAL FADE (command 0x23) in mode 0: loads the parameters and sets the scratchpad mode to 0. */
-void x3_filterGlobalFadeAwayStart(s32 *sendParams) {
+/* Starts GLOBAL FADE (command 0x23) in mode 0: loads the parameters and sets the command mode to 0. */
+void x3_filterGlobalFadeAwayStart(const s32 *sendParams) {
     x3_scratchpadLoadParams(sendParams);
-    SCRATCHPAD_MODE = 0;
-    x3_slotSendCommand(0x23, SCRATCHPAD_BASE);
+    gSlotCommandWords[5] = 0;
+    x3_slotSendCommand(0x23, gSlotCommandWords);
 }
 
-/* Starts GLOBAL FADE (command 0x23) in mode 1: loads the parameters and sets the scratchpad mode to 1. */
-void x3_filterGlobalFadeInStart(s32 *sendParams) {
+/* Starts GLOBAL FADE (command 0x23) in mode 1: loads the parameters and sets the command mode to 1. */
+void x3_filterGlobalFadeInStart(const s32 *sendParams) {
     x3_scratchpadLoadParams(sendParams);
-    SCRATCHPAD_MODE = 1;
-    x3_slotSendCommand(0x23, SCRATCHPAD_BASE);
+    gSlotCommandWords[5] = 1;
+    x3_slotSendCommand(0x23, gSlotCommandWords);
 }
 
-/* Starts PREV FADE (command 0x27) in mode 2: loads the parameters and sets the scratchpad mode to 2. */
-void x3_filterPrevFadeAwayStart(s32 *sendParams) {
+/* Starts PREV FADE (command 0x27) in mode 2: loads the parameters and sets the command mode to 2. */
+void x3_filterPrevFadeAwayStart(const s32 *sendParams) {
     x3_scratchpadLoadParams(sendParams);
-    SCRATCHPAD_MODE = 2;
-    x3_slotSendCommand(0x27, SCRATCHPAD_BASE);
+    gSlotCommandWords[5] = 2;
+    x3_slotSendCommand(0x27, gSlotCommandWords);
 }
 
-/* Starts PREV FADE (command 0x27) in mode 3: loads the parameters and sets the scratchpad mode to 3. */
-void x3_filterPrevFadeStayStart(s32 *sendParams) {
+/* Starts PREV FADE (command 0x27) in mode 3: loads the parameters and sets the command mode to 3. */
+void x3_filterPrevFadeStayStart(const s32 *sendParams) {
     x3_scratchpadLoadParams(sendParams);
-    SCRATCHPAD_MODE = 3;
-    x3_slotSendCommand(0x27, SCRATCHPAD_BASE);
+    gSlotCommandWords[5] = 3;
+    x3_slotSendCommand(0x27, gSlotCommandWords);
 }
 
-/* Starts PREV FADE (command 0x27) in mode 4: loads the parameters and sets the scratchpad mode to 4. */
-void x3_filterPrevFadeInStart(s32 *sendParams) {
+/* Starts PREV FADE (command 0x27) in mode 4: loads the parameters and sets the command mode to 4. */
+void x3_filterPrevFadeInStart(const s32 *sendParams) {
     x3_scratchpadLoadParams(sendParams);
-    SCRATCHPAD_MODE = 4;
-    x3_slotSendCommand(0x27, SCRATCHPAD_BASE);
+    gSlotCommandWords[5] = 4;
+    x3_slotSendCommand(0x27, gSlotCommandWords);
 }
 
 /* Starts PREV FADE (command 0x27) in mode 5 with the given parameters. */
-void x3_filterPrevFadeOutStart(s32 *sendParams) {
+void x3_filterPrevFadeOutStart(const s32 *sendParams) {
     x3_scratchpadLoadParams(sendParams);
-    SCRATCHPAD_MODE = 5;
-    x3_slotSendCommand(0x27, SCRATCHPAD_BASE);
+    gSlotCommandWords[5] = 5;
+    x3_slotSendCommand(0x27, gSlotCommandWords);
 }
 
 typedef struct SlotSend2 {
@@ -8009,7 +6836,7 @@ typedef struct SlotSendView {
 
 /* Copies a send payload into the slot view that matches command: 0x27/0x28 the fixed slots, 0x1F/0x0A gFixedSlots[1],
  * 0x23 gFixedSlots[2], 0x29 marks gFixedSlots[3] busy. */
-void x3_slotSendCommand(s32 command, s32 sendParams) {
+void x3_slotSendCommand(s32 command, const void *sendParams) {
     SlotSendView *slotRecord;
 
     if (sendParams == 0) {
@@ -8021,13 +6848,13 @@ void x3_slotSendCommand(s32 command, s32 sendParams) {
     case 0x1F:
         slotRecord = (SlotSendView *)&gFixedSlots[1];
         slotRecord->filterNumber = command;
-        slotRecord->send.withThree.three = *(SlotSend3 *)sendParams;
+        slotRecord->send.withThree.three = *(const SlotSend3 *)sendParams;
         slotRecord->send.withThree.wasBusy = slotRecord->busy != 0;
         break;
     case 0x0A:
         slotRecord = (SlotSendView *)&gFixedSlots[1];
         slotRecord->filterNumber = command;
-        slotRecord->send.withTwo.two = *(SlotSend2 *)sendParams;
+        slotRecord->send.withTwo.two = *(const SlotSend2 *)sendParams;
         slotRecord->send.withTwo.wasBusy = slotRecord->busy != 0;
         break;
     case 0x23:
@@ -8035,7 +6862,7 @@ void x3_slotSendCommand(s32 command, s32 sendParams) {
     tail:
         slotRecord->filterNumber = command;
         slotRecord->doneCount = 0;
-        slotRecord->send.six = *(SlotSend6 *)sendParams;
+        slotRecord->send.six = *(const SlotSend6 *)sendParams;
         break;
     case 0x29:
         slotRecord = (SlotSendView *)&gFixedSlots[3];
@@ -8078,7 +6905,7 @@ void x3_slotReleaseKind8Checked(s32 slotIndex) {
     SlotControlBlock *slotControl;
 
     slotControlPtr = &slotControl;
-    slotControl = x3_slotFindById(slotIndex, 8, gSlotPoolDirectory);
+    slotControl = x3_slotFindById(slotIndex, 8, (u8 *)gSlotPoolDirectory);
     if (*slotControlPtr != 0) {
         controlFlags = (*slotControlPtr)->controlFlags;
         if ((((controlFlags >> 5) & 1) == 0) || ((controlFlags >> 1) & 1)) {
@@ -8148,9 +6975,6 @@ void x3_slotFixedRecordSetHead(const RecordWords5 *src) {
     gFixedRecord.block.head.words[2].word = (s32)(byte * 1.412f);
 }
 
-typedef struct SlotPayload {
-    s32 words[6];
-} SlotPayload;
 
 /* Second view of the fixed record, kept apart from FixedRecord: the field types decide the emitted order
    (six plain words here, a union of bytes and words in FixedRecord.block). */
@@ -8182,11 +7006,11 @@ s32 x3_slotGlobalFadeFramesLeft(void) {
     return gFixedSlots[2].issuedCount - gFixedSlots[2].doneCount;
 }
 
-/* Starts CUT IN (filter 41): zeroes the 0x38-byte scratchpad parameter block and sends command 0x29. */
+/* Starts CUT IN (filter 41): zeroes the 0x38 bytes of command words and sends command 0x29. */
 void x3_filterCutInStart(void) {
-    memset(SCRATCHPAD_PARAMS, 0, 0x38);
+    memset(gSlotCommandWords, 0, 0x38);
 
-    x3_slotSendCommand(0x29, SCRATCHPAD_BASE);
+    x3_slotSendCommand(0x29, gSlotCommandWords);
 }
 
 /* True when the state of fixed slot 3 (CUT IN) is 1 or 2: the old picture is still being captured. */
@@ -8213,7 +7037,7 @@ void x3_slotSetPaused(s32 slotIndex, s32 isEnabled) {
     SlotControlBlock *slotControl;
 
     flagBit = isEnabled;
-    slotControl = x3_slotFindById(slotIndex, 0x20, gSlotDirectory);
+    slotControl = x3_slotFindById(slotIndex, 0x20, (u8 *)gSlotDirectory);
     flagBit = flagBit != 0;
     flagBit *= 0x10;
     if (slotControl != 0) {
@@ -8251,70 +7075,120 @@ void x3_slotSetAllPaused(s32 isEnabled) {
 /* Empty release hook. */
 void x3_slotHookNoop(void) {}
 
+/* The handlers of the table take the slot record and the packet of the frame. Each filter reads the slot record as
+ * its own parameter block, and some take no packet or nothing at all. */
+#define FILTER_HANDLER_PACKET(handler, filter, Params)                                                                \
+    static void handler(SlotControlBlock *slotControl, XglPacket *packet) { filter((Params *)slotControl, packet); }
+#define FILTER_HANDLER_RECORD(handler, filter, Params)                                                                \
+    static void handler(SlotControlBlock *slotControl, XglPacket *packet) {                                           \
+        (void)packet;                                                                                                  \
+        filter((Params *)slotControl);                                                                                 \
+    }
+#define FILTER_HANDLER_PLAIN(handler, filter)                                                                         \
+    static void handler(SlotControlBlock *slotControl, XglPacket *packet) {                                           \
+        (void)slotControl;                                                                                             \
+        (void)packet;                                                                                                  \
+        filter();                                                                                                      \
+    }
+
+FILTER_HANDLER_RECORD(blurHandler, x3_filterBlurDraw, WindowCopy)
+FILTER_HANDLER_PACKET(mosaicHandler, x3_filterMosaicDraw, MosaicParams)
+FILTER_HANDLER_RECORD(negaposiHandler, x3_filterNegaposiDraw, ScreenQuad)
+FILTER_HANDLER_PACKET(monotoneHandler, x3_filterMonotoneDraw, ScreenFilter)
+FILTER_HANDLER_RECORD(crossFadeHandler, x3_filterCrossFadeDraw, CrossFadeParams)
+FILTER_HANDLER_PACKET(swell2Handler, x3_filterSwell2Draw, WaveFilter)
+FILTER_HANDLER_PACKET(wavyBlurHandler, x3_filterWavyBlurDraw, WavyBlurParams)
+FILTER_HANDLER_PACKET(torusHandler, x3_filterTorusDraw, TwistRingFilter)
+FILTER_HANDLER_PACKET(dirBlurHandler, x3_filterDirBlurDraw, ScreenQuadRecord)
+FILTER_HANDLER_PACKET(rippleHandler, x3_filterRippleDraw, XglObject)
+FILTER_HANDLER_PACKET(ripple2Handler, x3_filterRipple2Draw, XglObject)
+FILTER_HANDLER_PACKET(distortHandler, x3_filterDistortDraw, ScrollWaveFilter)
+FILTER_HANDLER_PACKET(swellHandler, x3_filterSwellDraw, GlobalScrollWaveFilter)
+FILTER_HANDLER_RECORD(dofHandler, x3_filterDofDraw, FrameDrawParams)
+FILTER_HANDLER_PACKET(noiseHandler, x3_filterNoiseDraw, NoiseFilter)
+FILTER_HANDLER_PACKET(noise2Handler, x3_filterNoise2Draw, LineJitterFilter)
+FILTER_HANDLER_RECORD(speculerHandler, x3_filterSpeculerDraw, SpecularParams)
+FILTER_HANDLER_RECORD(shimmerHandler, x3_filterShimmerDraw, ParticleEmitter)
+FILTER_HANDLER_PACKET(refractHandler, x3_filterRefractDraw, RefractParams)
+FILTER_HANDLER_RECORD(mistEmitterHandler, x3_xglMistEmitterDraw, MistEmitter)
+FILTER_HANDLER_RECORD(ringHandler, x3_filterRingDraw, FilterRing)
+FILTER_HANDLER_RECORD(correctHandler, x3_filterCorrectDraw, ColorFilter)
+FILTER_HANDLER_PACKET(softFocusHandler, x3_filterSoftFocusDraw, BlurParams)
+FILTER_HANDLER_PACKET(wipeHandler, x3_filterWipeDraw, WipeParams)
+FILTER_HANDLER_RECORD(gradationHandler, x3_filterGradationDraw, GradationParams)
+FILTER_HANDLER_PACKET(screenBlurHandler, x3_filterScreenBlurDraw, FocusBlurParams)
+FILTER_HANDLER_PACKET(colorHandler, x3_filterColorDraw, ColorTintParams)
+FILTER_HANDLER_PACKET(fadeHandler, x3_filterFadeDraw, FadeRecord)
+FILTER_HANDLER_PACKET(planeHandler, x3_filterPlaneDraw, FadeColor)
+FILTER_HANDLER_RECORD(dof2Handler, x3_filterDof2Draw, ScreenEffectArgs)
+FILTER_HANDLER_RECORD(wavyBlur2Handler, x3_filterWavyBlur2Draw, RadialBlur)
+FILTER_HANDLER_RECORD(cutInHandler, x3_filterCutInDraw, DissolveEffect)
+FILTER_HANDLER_PLAIN(testHandler, x3_filterTestDraw)
+FILTER_HANDLER_PLAIN(test2Handler, x3_filterTest2Draw)
+FILTER_HANDLER_RECORD(test3Handler, x3_filterTest3Draw, u32)
+FILTER_HANDLER_RECORD(test4Handler, x3_filterTest4Draw, u32)
+FILTER_HANDLER_PLAIN(test5Handler, x3_filterTest5Draw)
+FILTER_HANDLER_PLAIN(test6Handler, x3_filterTest6Draw)
+FILTER_HANDLER_PLAIN(test7Handler, x3_filterTest7Draw)
+
 /* Initialized data of the TU (.data and .sdata), in address order. */
-s64 x3_gFilterQuadPacketTemplate[14] = {
-    0, 0x5100000600000000LL, 0x5000000000008001LL, 0xEEEEELL, 0, 20, 0x70000LL, 71, 0, 6, 0, 66, 0, 8,
-};
-
-s32 x3_gXglWarpGifTag[4] = {
-    32768,
-    548323328,
-    83,
-    0,
-};
-
 SlotHandler x3_gSlotHandlers[50] = {
     0,
     0,
     0,
     0,
-    x3_filterBlurDraw,
-    x3_filterMosaicDraw,
-    x3_filterNegaposiDraw,
+    blurHandler,
+    mosaicHandler,
+    negaposiHandler,
     0,
     0,
-    x3_filterMonotoneDraw,
-    x3_filterCrossFadeDraw,
-    x3_filterSwell2Draw,
-    x3_filterWavyBlurDraw,
-    x3_filterTorusDraw,
-    x3_filterDirBlurDraw,
+    monotoneHandler,
+    crossFadeHandler,
+    swell2Handler,
+    wavyBlurHandler,
+    torusHandler,
+    dirBlurHandler,
     0,
     0,
-    x3_filterRippleDraw,
-    x3_filterRipple2Draw,
-    x3_filterDistortDraw,
-    x3_filterSwellDraw,
-    x3_filterDofDraw,
-    x3_filterNoiseDraw,
-    x3_filterNoise2Draw,
-    x3_filterSpeculerDraw,
-    x3_filterShimmerDraw,
-    x3_filterRefractDraw,
-    x3_xglMistEmitterDraw,
-    x3_filterRingDraw,
-    x3_filterCorrectDraw,
-    x3_filterSoftFocusDraw,
-    x3_filterWipeDraw,
-    x3_filterGradationDraw,
-    x3_filterScreenBlurDraw,
-    x3_filterColorDraw,
-    x3_filterFadeDraw,
-    x3_filterPlaneDraw,
-    x3_filterDof2Draw,
-    x3_filterWavyBlur2Draw,
-    x3_filterFadeDraw,
-    x3_filterFadeDraw,
-    x3_filterCutInDraw,
-    x3_filterTestDraw,
-    x3_filterTest2Draw,
-    x3_filterTest3Draw,
-    x3_filterTest4Draw,
-    x3_filterTest5Draw,
-    x3_filterTest6Draw,
-    x3_filterTest7Draw,
+    rippleHandler,
+    ripple2Handler,
+    distortHandler,
+    swellHandler,
+    dofHandler,
+    noiseHandler,
+    noise2Handler,
+    speculerHandler,
+    shimmerHandler,
+    refractHandler,
+    mistEmitterHandler,
+    ringHandler,
+    correctHandler,
+    softFocusHandler,
+    wipeHandler,
+    gradationHandler,
+    screenBlurHandler,
+    colorHandler,
+    fadeHandler,
+    planeHandler,
+    dof2Handler,
+    wavyBlur2Handler,
+    fadeHandler,
+    fadeHandler,
+    cutInHandler,
+    testHandler,
+    test2Handler,
+    test3Handler,
+    test4Handler,
+    test5Handler,
+    test6Handler,
+    test7Handler,
     0,
 };
+
+/* The release hook of the filters that hold an effect slot: the slot record is the owner. */
+static void effectSlotReleaseHook(SlotControlBlock *slotControl) {
+    x3_xglEffectSlotRelease((EffectSlotOwner *)slotControl);
+}
 
 SlotHook x3_gSlotReleaseHooks[50] = {
     0, 0,
@@ -8329,8 +7203,8 @@ SlotHook x3_gSlotReleaseHooks[50] = {
     0, 0,
     0, 0,
     0, 0,
-    0, x3_xglEffectSlotRelease,
-    0, x3_xglEffectSlotRelease,
+    0, effectSlotReleaseHook,
+    0, effectSlotReleaseHook,
     0, 0,
     0, 0,
     0, 0,
@@ -8344,23 +7218,6 @@ SlotHook x3_gSlotReleaseHooks[50] = {
     0, 0,
 };
 
-unsigned long long x3_gSlotScissorPacket[12] = {
-    0x0000000000000000ULL, 0x5100000500000000ULL, 0x4000000000008001ULL, 0x000000000000EEEEULL,
-    0x0000000000000000ULL, 0x000000000000003FULL, 0x0000000131000000ULL, 0x000000000000004EULL,
-    0x000006FC007FC005ULL, 0x0000000000000008ULL, 0x0000000000000000ULL, 0x0000000000000040ULL,
-};
-
-unsigned long long x3_gStudioCameraWindowPacket[12] = {
-    0x0000000000000000ULL, 0x5100000500000000ULL, 0x4000000000008001ULL, 0x000000000000EEEEULL,
-    0x0000000000000000ULL, 0x000000000000003FULL, 0x0000000031000000ULL, 0x000000000000004EULL,
-    0x0000000000000000ULL, 0x000000000000004CULL, 0x0000000000000000ULL, 0x0000000000000040ULL,
-};
-
-s32 x3_gPacketBufferBase = 0;
-void *x3_gPacketCursor = 0;
-s32 *x3_gPacketLastTag = 0;
-s32 x3_gPacketEntryCount = 0;
-s32 x3_gTagQuadCount = 0;
 s32 x3_gXglWaveScrollX = 0;
 s32 x3_gXglWaveScrollY = 0;
 
@@ -8383,4 +7240,3 @@ const char x3_gDebugIndexedValueFormat[40] = "\x1b"
                                           "\x1b"
                                           "[0m\n";
 
-static u8 sFilterScratchBuffer[32752];

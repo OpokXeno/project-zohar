@@ -6,12 +6,19 @@
 #include "quadword.h"
 #include "vu0_macro.h"
 #include "main/xgl_pad.h"
+#include "main/xgl_camera.h"
+#include "engine/zgs_console_float.h"
+#include "x3_frame.h"
+#include "zohar/zr_scene.h"
+#include <math.h>
+#include <string.h>
 
 void x3_sdvInitSpecialWork(void);
 
 typedef int s32;
 
-extern s32 gSdvCameraHold;
+/* The camera focus hold flag, only stored here by x3_sdvStoreValue and read by the focus step. Zero until stored. */
+static s32 gSdvCameraHold;
 
 /* Stores the sdv camera hold flag (gSdvCameraHold): while it is nonzero the camera's focus steps stay still. */
 void x3_sdvStoreValue(s32 storedValue) {
@@ -205,7 +212,6 @@ void x3_xglCameraTravelScale(XglCamera *camera) {
 void x3_xglCameraTravelReset(XglCamera *camera);
 void x3_xglCameraTravelFocus(XglCamera *camera);
 void x3_xglCameraTravelScale(XglCamera *camera);
-void x3_xglVectorScaleAddXYZ(Vector4 *destination, const Vector4 *source, float scale, const Vector4 *addend);
 void x3_xglMatrixStackUnit(void);
 void x3_xglMatrixStackRotY(float angle);
 void x3_xglMatrixStackSave(Matrix4 matrix);
@@ -302,9 +308,9 @@ void x3_xglCameraPadUpdateFree(XglCamera *camera) {
     x3_xglMatrixStackUnit();
     x3_xglMatrixStackRotY(travel->rotation.y);
     x3_xglMatrixStackSave(axes.rows);
-    x3_xglVectorScaleAddXYZ(&travel->place_velocity, &axes.vectors[0], travel->place_delta.x, &travel->place_velocity);
+    x3_xglVectorScaleAddXYZ(&travel->place_velocity, &axes.vectors[0], &travel->place_velocity, travel->place_delta.x);
     travel->place_velocity.y = travel->place_velocity.y + travel->place_delta.y;
-    x3_xglVectorScaleAddXYZ(&travel->place_velocity, &axes.vectors[2], travel->place_delta.z, &travel->place_velocity);
+    x3_xglVectorScaleAddXYZ(&travel->place_velocity, &axes.vectors[2], &travel->place_velocity, travel->place_delta.z);
     Vu0AddVectorXYZ(&travel->rotation, &travel->rotation, &travel->angle_velocity);
     Vu0AddVectorXYZ(&travel->position, &travel->position, &travel->place_velocity);
 }
@@ -313,7 +319,6 @@ float x3_xglSin(float angle);
 float x3_xglCos(float angle);
 float x3_xglPointLengthXZ(const Vector4 *first, const Vector4 *second);
 void x3_xglVectorLength(float *destination, const Vector4 *source);
-void x3_xglVectorNormal(Vector4 *destination, const Vector4 *source);
 
 /* Pad button bits of PadRecord.held and pressed that the chase camera reads: L2 and L1 lower and raise the height,
  * START toggles lookAtLocked. */
@@ -771,3 +776,65 @@ AlignedVector4 x3_gCameraResetPlaceDelta = {0.0f, 0.0f, 0.0f, 1.0f};
 signed char x3_aaiVertexIndex[6][3] = {{0, 2, 4}, {1, 0, 5}, {0, 1, 2}, {3, 1, 7}, {2, 3, 6}, {4, 6, 5}};
 
 CameraPadOverride x3_sdvSpecialBuf;
+
+/*
+ * The picture's width changed from before to now (a wider picture than 4:3). A camera whose
+ * screen had the old width takes the new one: a window over the whole picture covers the new one,
+ * and a smaller window keeps its place about the picture's middle. The camera's next move
+ * computes its projection from them.
+ */
+void x3_xglCameraPictureWidth(XglCamera *camera, int before, int now) {
+    XglCameraScreen *screen = &camera->screen;
+    const float shift = (float)(now - before) * 0.5f;
+
+    if (screen->resolution.vector.x != (float)before) {
+        return;
+    }
+    screen->resolution.vector.x = screen->resolution.vector.z = (float)now;
+    if (screen->window.vector.x == 0.0f && screen->window.vector.z == (float)before) {
+        screen->window.vector.z = (float)now;
+    } else {
+        screen->window.vector.x += shift;
+        screen->window.vector.z += shift;
+    }
+}
+
+/* The camera as the scene renderer's views take it: view and projection apart. */
+void x3_xglCameraViewRecord(const XglCamera *camera, ZrViewCamera *out) {
+    const XglCameraScreen *screen = &camera->screen;
+    float guard;
+    int i;
+
+    memcpy(out->view, camera->travel.inverseTransform, sizeof(out->view));
+    for (i = 0; i < 3; i++)
+        out->position[i] = camera->travel.transform.rows[3][i];
+    out->position[3] = 1.0f;
+    out->tan_half_fov = tanf(camera->travel.fov * 0.5f);
+    out->aspect = screen->projection.y != 0.0f ? zgs_console_div(screen->projection.x, screen->projection.y) : 0.0f;
+    guard = screen->projection.y != 0.0f ? zgs_console_div(screen->clipRange.component[3], screen->projection.y) : 0.0f;
+    out->guard = guard;
+    out->near_z = screen->clipRange.component[0];
+    out->far_z = screen->clipRange.component[1];
+    out->flags = 0;
+    if (guard > 0.0f && guard < 1e6f && out->aspect > 0.0f && out->tan_half_fov > 0.0f)
+        out->flags |= ZR_VIEW_CAMERA_VALID;
+}
+
+/* The camera's part of a scene view: its record with the given id and the game's count of
+ * camera cuts, and the scale and offset of its screen. */
+void x3_xglCameraViewParams(const XglCamera *camera, unsigned int id, ZrViewParams *view) {
+    int lane;
+
+    x3_xglCameraViewRecord(camera, &view->camera);
+    view->camera.id = id;
+    view->camera.cut = x3_frame_camera_cuts();
+    view->camera.jump_distance = 1.0f;
+    for (lane = 0; lane < 3; lane++) {
+        view->screen_scale[lane] = (&camera->screen.screenScale.x)[lane];
+        view->screen_offset[lane] = (&camera->screen.screenOffset.x)[lane];
+    }
+    /* The vertex program multiplies S, T and Q by tan(20 degrees) / tan(fov / 2) below a field
+     * of view of 40 degrees, so that a zoomed view takes larger mipmap levels. */
+    view->texture_q_scale =
+        camera->travel.fov < 0.69813174f ? zgs_console_div(tanf(0.34906587f), tanf(camera->travel.fov * 0.5f)) : 1.0f;
+}

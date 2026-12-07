@@ -3,12 +3,16 @@
  * reset of camera 0, the per-frame update that plays the shot, and the outcome code of the current attack.
  */
 #include "common.h"
+#include "ov02/battle_bench.h"
 #include "shared.h"
 #include "main/xgl_2.h"
 #include "main/xgl_camera.h"
 #include "ov02/robo_attackseq.h"
 #include "ov02/battle_data_records.h"
 #include "main/runtime.h"
+#include "main/battleMode.h"
+#include "main/battleCamShot.h"
+#include "main/battleCamShotLists.h"
 
 typedef int s32;
 
@@ -26,7 +30,7 @@ typedef struct BattleCameraShot {
 static BattleCameraShot gBattleArmedTrigger;
 /* Cleared by battleCameraShotReset; when non-zero, battleCameraShotDebugPoll calls debugCameraUpdate and marks the
  * debug camera active (battleCameraShotUpdate then skips one update step). */
-extern s32 gBattleCameraShotDebugRequest;
+#define gBattleCameraShotDebugRequest (x3_gBattleBench.armed[BATTLE_BENCH_ARMED_CAMERA_HOLD])
 void x3_battleEnterModeOne(void);
 void x3_debugCameraUpdate(void);
 
@@ -105,7 +109,6 @@ void x3_battleCameraShotDebugPoll(void) {
     }
 }
 
-void x3_battleCameraUpdate();
 
 /* Per-frame update of the camera shot: when the debug camera was active it is cleared and the frame is skipped;
  * otherwise a shot with a mode runs one battle update step (the camera director). */
@@ -126,27 +129,6 @@ void x3_battleCameraShotUpdate(void) {
 }
 
 s32 x3_roboUnitTblIndexFind(BattleActor *actor);
-s32 x3_camShotSubmitScaled(void);
-s32 x3_camShotSetupPair(s32 a, s32 b);
-s32 x3_camShotSubmitRandomR70(s32 a);
-s32 x3_camShotSubmitRandomR80(s32 a);
-s32 x3_camShotPlayRandomLine(s32 a, s32 b);
-s32 x3_camShotSubmitRandomClearA(s32 a, s32 b);
-s32 x3_camShotSubmitModeShot(void);
-s32 x3_camShotSubmitFixedClearA(s32 a, s32 b);
-s32 x3_camShotSubmitFixedSetB(s32 a, s32 b);
-s32 x3_camShotSubmitRandomClearB(s32 a, s32 b);
-s32 x3_camShotSubmitRandomSetC(s32 a, s32 b);
-s32 x3_camShotSubmitSelectedActors(void);
-s32 x3_camShotSubmitModeAndMark(s32 a);
-s32 x3_camShotSubmitValueList(s32 a);
-s32 x3_camShotSubmitDefault(void);
-s32 x3_camShotSubmitListA(s32 a);
-s32 x3_camShotSubmitListB(s32 a);
-s32 x3_camShotSubmitListC(s32 a);
-s32 x3_camShotSubmitListD(s32 a);
-s32 x3_camShotSubmitListE(s32 a);
-s32 x3_camShotSubmitListF(s32 a);
 
 /* Selects the camera shot of an E.S. step: stores the shot mode and the table indices of the two battle actors in
  * gBattleArmedTrigger, then starts the shot (text function) that the mode selects. */

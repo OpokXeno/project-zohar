@@ -1,13 +1,14 @@
 #include "common.h"
 #include "main/soundCommand.h"
+#include "main/gameLoop.h"
+#include "main/sb_natives.h"
+
+#include "main/xgl_cd.h"
 
 typedef int s32;
 
-s32 x3_xglCdSetReadDelay(s32);
-s32 x3_vmArgGetOrDefault(s32, s32, s32);
-
 /* Script native runtime.waitRead: raises the disc reader's maximum byte limit to argument 1 (default 0x1E). */
-s32 x3_sbNativeCdUpdateMaxByte(s32 vm) {
+int x3_sbNativeCdUpdateMaxByte(SbThread *vm, int *status) {
     s32 cdByteCeiling;
 
     cdByteCeiling = x3_vmArgGetOrDefault(vm, 1, 0x1E);
@@ -15,25 +16,19 @@ s32 x3_sbNativeCdUpdateMaxByte(s32 vm) {
     return 1;
 }
 
-extern s32 x3_gScriptBgmNumber[];
-s32 x3_vmArgGet(s32 vm, s32 index);
-
-/* Script native sound.setBGM: stores argument 1 (the music number) in gScriptBgmNumber and starts nothing. */
-s32 x3_scriptBgmSet(s32 vm) {
+/* Script native sound.setBGM: stores argument 1 (the music number) as the music key of the game loop block and starts nothing. */
+int x3_scriptBgmSet(SbThread *vm, int *status) {
     s32 storedArg;
 
     storedArg = x3_vmArgGet(vm, 1);
-    x3_gScriptBgmNumber[0] = storedArg;
+    GAME_LOOP_BLOCK->musicKey = storedArg;
     return 1;
 }
 
-s32 x3_VM_PLUGIN_CNT_GET(s32 vm);
-s32 x3_vmArgTagIsZero(s32 vm, s32 index);
-void x3_sbSlotJumpRequest(s32 vm, s32 key);
 /* Script native sound.changeBGM: needs at most 3 arguments (else requests a slot jump); stores arg 1 (the music number)
-   in gScriptBgmNumber and starts it with musicQueuePlay (argument 3 the volume, default 0x7F; argument 2 used twice,
+   as the music key of the game loop block and starts it with musicQueuePlay (argument 3 the volume, default 0x7F; argument 2 used twice,
    default 2). */
-s32 x3_scriptBgmChange(s32 vm) {
+int x3_scriptBgmChange(SbThread *vm, int *status) {
     s32 storedArg;
     s32 secondVmArg;
     s32 thirdVmArg;
@@ -53,9 +48,8 @@ s32 x3_scriptBgmChange(s32 vm) {
     } else {
         thirdVmArg = 0x7F;
     }
-    x3_gScriptBgmNumber[0] = storedArg;
+    GAME_LOOP_BLOCK->musicKey = storedArg;
     x3_musicQueuePlay(storedArg, thirdVmArg, secondVmArg, secondVmArg);
     return 1;
 }
 
-s32 x3_gScriptBgmNumber[5] = {0};

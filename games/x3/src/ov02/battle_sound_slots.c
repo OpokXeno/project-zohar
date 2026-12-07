@@ -46,7 +46,8 @@ static SoundDriverState gSoundDriverState;
 static s32 gCurrentSoundSlot;
 static s32 gSoundLoadState;
 extern SoundSlotEntry x3_gSoundHandleSlots[];
-extern s32 gCurrentSoundId;
+/* The id of the current action slot is the first member of that entry of the handle table. */
+#define CURRENT_SOUND_ID (x3_gSoundHandleSlots[SOUND_SLOT_CURRENT].id)
 static s32 gSoundAlternateToggle;
 int x3_soundBankSlotRelease(s32 soundId);
 
@@ -183,7 +184,6 @@ s32 x3_soundSlotLoadNext(void) {
     return 0;
 }
 
-s32 x3_seBankBusy();
 
 /* Nonzero when the bank of the last loaded slot is no longer busy, that is when its load has ended. */
 s32 x3_soundSlotCurrentBankReady(void) {
@@ -236,14 +236,14 @@ void x3_unitSoundSlotRelease(BattleUnit *battleUnit) {
 void x3_soundSlotStateSet(void *currentBank) {
     SoundDriverState *driverState = &gSoundDriverState;
 
-    driverState->slots[SOUND_SLOT_CURRENT].id = gCurrentSoundId;
+    driverState->slots[SOUND_SLOT_CURRENT].id = CURRENT_SOUND_ID;
     driverState->slots[SOUND_SLOT_CURRENT].bank = currentBank;
 }
 
 /* Stops the current voice and the current sound id. */
 void x3_soundSlotReleaseCurrent(void) {
     x3_soundSlotVoiceStop(SOUND_SLOT_CURRENT, 1);
-    x3_soundBankSlotRelease(gCurrentSoundId);
+    x3_soundBankSlotRelease(CURRENT_SOUND_ID);
 }
 
 /* Stores a bank in the event slot and marks that slot as loaded. */

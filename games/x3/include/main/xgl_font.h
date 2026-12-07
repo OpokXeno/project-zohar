@@ -4,132 +4,96 @@
 
 #include "shared.h"
 #include "main/xgl_cd.h"
+#include "zohar/zr.h"
 
 struct XglPacket;
 
-/* Packet that FONT_OP_EFFECT_PACKET builds in the cursor's effect area: an A+D GIF tag and one
- * register write. */
-struct FontEffectScratchPacket {
-    u64 vif_tag;
-    u64 vif_count;
-    u64 effect_state;
-    u64 payload_count;
-};
-
-/* One corner of the mark sprite: texture u/v, two unused words, x, y and z. */
-struct FontMarkCorner {
-    unsigned int texture_u_or_x;
-    unsigned int texture_v_or_y;
-    unsigned int backup_x;
-    unsigned int backup_y;
-    unsigned int x;
-    unsigned int y;
-    unsigned int depth;
-    unsigned int depth_upper;
-};
-
-/* The GIF packet a mark is drawn with, in the scratchpad at +0x100 (the draw cursor's effect area). */
-struct FontMarkPacket {
-    unsigned int tag_low;
-    unsigned int tag_high;
-    unsigned int registers_low;
-    unsigned int registers_high;
-    unsigned long long texture;
-    unsigned char unmodeled_18[8];
-    unsigned int red;
-    unsigned int green;
-    unsigned int blue;
-    unsigned int alpha;
-    struct FontMarkCorner corners[4];
-};
-
-/* One corner of the glyph packet: UV (corner 2's u, v and backup words keep the plain sprite's corners while
- * the effects are drawn) and XYZF2. */
-typedef struct FontGlyphCorner {
-    int texture_u_or_x;
-    int texture_v_or_y;
-    int backup_x;
-    int backup_y;
-    int x;
-    int y;
-    int depth;
-    int depth_upper;
-} FontGlyphCorner;
-
-/* The GIF packet a glyph is drawn with, in the scratchpad behind the draw cursor: the tag, TEXFLUSH (A+D),
- * TEX0, RGBAQ and the corners (two for the sprite, four for the slanted strip). */
-typedef struct FontGlyphPacket {
-    unsigned int tag[4];
-    u64 flush_data;
-    u64 flush_register;
-    u64 texture;
-    u64 unmodeled_28;
-    unsigned int red;
-    unsigned int green;
-    unsigned int blue;
-    unsigned int alpha;
-    FontGlyphCorner corners[4];
-} FontGlyphPacket;
-
+/* The font's draw cursor, set up by xglFontFlush. A draw callback of a text (control code 23) receives it. */
 typedef struct FontDrawCursor {
-    struct XglPacket *packet; /* +0x00 */
-    short origin_x;           /* +0x04 */
+    /* The original's packet list, always null: kept for the callbacks that take it. A callback draws into the frame
+     * being built (x3_frame_current) through the 2D state (x3_ui2d.h). */
+    struct XglPacket *packet;
+    short origin_x;
     unsigned char unmodeled_06[2];
-    unsigned short x;        /* +0x08 */
-    unsigned short y;        /* +0x0A */
-    int depth;               /* +0x0C */
-    unsigned short offset_x; /* +0x10 */
-    unsigned short offset_y; /* +0x12 */
-    unsigned char red;       /* +0x14 */
-    unsigned char green;     /* +0x15 */
-    unsigned char blue;      /* +0x16 */
+    unsigned short x;
+    unsigned short y;
+    int depth;
+    unsigned short offset_x;
+    unsigned short offset_y;
+    unsigned char red;
+    unsigned char green;
+    unsigned char blue;
     unsigned char unmodeled_17;
-    unsigned char drawFlags;       /* +0x18 */
-    unsigned char effect;          /* +0x19 */
-    unsigned char attributes;      /* +0x1A */
-    unsigned char draw_state_high; /* +0x1B */
+    unsigned char drawFlags;
+    unsigned char effect;
+    unsigned char attributes;
+    unsigned char draw_state_high;
     unsigned char unmodeled_1c[4];
-    signed char effect_x; /* +0x20 */
-    signed char effect_y; /* +0x21 */
+    signed char effect_x;
+    signed char effect_y;
     unsigned char unmodeled_22[2];
-    unsigned char effect_red;   /* +0x24 */
-    unsigned char effect_green; /* +0x25 */
-    unsigned char effect_blue;  /* +0x26 */
-    unsigned char effect_alpha; /* +0x27 */
-    /* The GS ALPHA_1 value: the A/B/C/D selectors and FIX. */
-    unsigned char alpha_abcd; /* +0x28 */
-    unsigned char alpha_fix;  /* +0x29 */
-    unsigned char alpha;      /* +0x2A */
+    unsigned char effect_red;
+    unsigned char effect_green;
+    unsigned char effect_blue;
+    unsigned char effect_alpha;
+    /* The blend: the A, B, C, D selectors (two bits each) and the fixed value. */
+    unsigned char alpha_abcd;
+    unsigned char alpha_fix;
+    unsigned char alpha;
     unsigned char unmodeled_2b;
-    unsigned short scale_x; /* +0x2C */
-    unsigned short scale_y; /* +0x2E */
-    union {
-        struct FontEffectScratchPacket effect_packet;
-        u64 qwords[(0x4000 - 0x30) / sizeof(u64)];
-        struct {
-            unsigned char unmodeled_30[0x100 - 0x30];
-            struct FontMarkPacket sprite;
-        } mark;
-        struct {
-            unsigned char unmodeled_30[0x100 - 0x30];
-            FontGlyphPacket sprite;
-        } glyph;
-    } effectArea; /* +0x30 */
+    unsigned short scale_x;
+    unsigned short scale_y;
 } FontDrawCursor;
+
+/* A draw callback queued with xglFontPrintExtFunc: called with the draw cursor and the argument queued with it. */
+typedef void (*FontExtFunc)(FontDrawCursor *cursor, void *argument);
+/* A draw callback named inside a text by control code 23: called with the draw cursor and the 32-bit argument that
+ * follows its number in the text. */
+typedef void (*FontExtCodeFunc)(FontDrawCursor *cursor, unsigned int argument);
+
+/* Control code 23 in a text is followed by seven bytes, high byte first: three that name a callback and four of
+ * argument. The original stored the callback's address in the three bytes. The port stores the number this returns:
+ * code that writes code 23 into a text registers its callback once and writes the number. Returns 1 or more, the same
+ * number for a function registered before, or 0 when the table is full. */
+#define FONT_EXT_CODE_FUNCTIONS 32
+int x3_xglFontRegisterExtFunc(FontExtCodeFunc function);
+/* Queues a call of function(cursor, argument) in the text queue (the order argument is not used in this game). */
+void x3_xglFontPrintExtFunc(int ot, FontExtFunc function, void *argument);
+
+/* One argument of a formatted print. xglFontPrintf takes an array of these: element 0 is the format in text, the rest
+ * follow in the order of the conversions. %b, %d, %x and %c read integer, %f reads real, %s reads text. */
+typedef union FontPrintArgument {
+    unsigned long long integer;
+    double real;
+    const char *text;
+} FontPrintArgument;
 
 /* The two-byte EUC code of a single-byte character (xgl_font.c). */
 unsigned short x3_xglFontCharToEuc(signed char character);
-/* Selects a font and reads its texture; returns the previous selection (XS2 xglFontLoad). */
+/* Selects a font and reads its texture; returns the previous selection. */
 unsigned char x3_xglFontLoad(int fontIndex, CdCompletionCallback *notify);
-/* Font setup at start-up (XS2 xglFontInitial). */
+/* Font setup at start-up. */
 void x3_xglFontInitial(void);
 /* Printf of the debug font at screen position x, y. */
 void x3_xglFontDebugPrintf(int x, int y, const char *format, ...);
+/* The text printed in front of every debug line (an include of it is queued), or null for none. */
+void x3_xglFontDebugPrefixSet(const char *prefix);
+void x3_xglFontPrintf(int x, int y, unsigned int depth, const FontPrintArgument *arguments);
+void x3_xglFontPrint(int x, int y, unsigned int depth, const char *text);
+void x3_xglFontPrintDirect(const char *text);
+int x3_xglFontGetSPcodeSize(int opcode, const unsigned char *text);
+int x3_xglFontGetStringWidth(const char *text);
+int x3_xglFontGetStringWidth2(const char *text, int delimiter);
+const char *x3_xglFontCopyTextUnit(char *textUnitBuffer, const char *text, int *length);
+int x3_xglFontGetGlyphIndex(unsigned char eucRow, unsigned char eucColumn);
+/* Sets the four colours of the four palettes of the glyphs (colour index 0 to 3 of each two-bit level). */
+void x3_xglFontSetColorPatterns(const unsigned int *colors);
 
 void x3_xglFontFlush(void);
 
 /* Bit of the font state flags (xglFontGetFlags): the debug print is on. */
 #define FONT_STATE_DEBUG_PRINT 2
 unsigned short x3_xglFontGetFlags(void);
+void x3_xglFontSetFlags(int fontFlags);
 
 #endif /* INCLUDE_MAIN_XGL_FONT_H */

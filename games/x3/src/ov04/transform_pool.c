@@ -5,7 +5,7 @@
 #include "ov04/transform_pool.h"
 #include "ov04/board.h"
 #include "ov04/main_calls.h"
-#include "gs.h"
+#include <string.h>
 #include "main/xgl_render.h"
 #include "main/fontQueue.h"
 #include "ov04/placed_record.h"
@@ -16,6 +16,7 @@
 #include "ov04/text_util.h"
 #include "main/pxy_packet_state.h"
 
+#include "main/xenoActor.h"
 extern char x3_gRankTextPrefix[];
 extern char x3_gRankTextSuffix[];
 extern char x3_gBoardTextPrefix[];
@@ -75,7 +76,7 @@ void x3_stageTextTemplatesInit(void) {
     x3_gBestTimesDigitOffsets[4][1] = x3_textFindString(timeText, "m5");
     x3_gBestTimesDigitOffsets[4][2] = x3_textFindString(timeText, "s5");
     for (i = 0; i < BEST_TIMES_DIGIT_COUNT; i++) {
-        x3_gBestTimesDigitOffsets[0][i] += strlen(x3_gRankTextPrefix);
+        x3_gBestTimesDigitOffsets[i / 3][i % 3] += strlen(x3_gRankTextPrefix);
     }
     x3_gBestScoresDigitOffsets[0] = x3_textFindString(scoreText, "num1");
     x3_gBestScoresDigitOffsets[1] = x3_textFindString(scoreText, "num2");
@@ -112,7 +113,6 @@ void x3_stageTextTemplatesInit(void) {
             x3_gBoardCursorText[x3_gBoardCursorDigitOffsets[2]] = x3_gBoardCursorText[x3_gBoardCursorDigitOffsets[2] + 1] = '0';
 }
 
-s32 x3_XenoActorCheckMode(struct XenoActor *actor, int motionSlot);
 
 /* Starts body motion motionIndex on the actor in slot actorIndex: blend length 5, a local blend requested, the motion
  * set only when it differs from the running one, and the body play speed set to playSpeed. */
@@ -252,6 +252,14 @@ typedef struct RecordSprite {
     unsigned short z;
 } RecordSprite;
 
+/* The font atlas of the font queue: a sheet of 8-bit pixels, 16 buffer widths of 64 pixels wide, at the font base
+   block (x3_gRenderStateBlock.texture_base << 5). A record's clut is the offset of its palette from the texture base. */
+#define FONT_ATLAS_BUFFER_WIDTH 16
+#define FONT_ATLAS_PIXEL_FORMAT 0x13
+
+extern s32 x3_gFontStateMask;
+int x3_fontColorModulateRgba(int mask);
+
 /* Converts a pixel X to GS 12.4 fixed point and adds the constant offset 0x7000. */
 static inline int gsPrimitiveX(int pixelX) {
     pixelX <<= 4;
@@ -277,8 +285,12 @@ void x3_placedRecordsDraw(void) {
     s32 i;
     PlacedRecord *placedRecord;
     RecordSprite sprite;
-    u64 *packetCursor;
-    u64 *packetStart;
+    ZrState state;
+    X2DrawVertex corners[2];
+    u32 spriteRgba;
+    unsigned int fontBase;
+    int atlasWidth;
+    int atlasHeight;
     s32 spriteColor;
     f32 spriteWidth;
     f32 spriteHeight;
@@ -331,29 +343,42 @@ void x3_placedRecordsDraw(void) {
         sprite.z = placedRecord->depth;
         spriteColor = (s32)placedRecord->color.vector.x + ((s32)placedRecord->color.vector.y << 8) +
                       ((s32)placedRecord->color.vector.z << 16) + ((s32)placedRecord->color.vector.w << 24);
-        x3_fontQueueDepthTest(0);
+        /* The sprite is drawn through the 2D interface instead of a packet of the direct queue. It samples the font atlas
+           bound by the font queue (the 1024 wide 8-bit sheet at the font base block, 16 buffer widths of 64 pixels) with
+           the palette that the record's clut selects, linear filtering, edge clamping, alpha blending (source alpha) and
+           a depth test that always passes without a depth write, as the queue's depth test and colour state set it. */
         x3_xglFontSetAlphaScale((u8)placedRecord->alpha);
-        x3_fontQueueColorState(spriteColor);
+        x3_gFontStateMask = spriteColor;
+        spriteRgba = (u32)x3_fontColorModulateRgba(spriteColor);
         x3_xglFontSetDepthIndex(-1);
         x3_xglFontSetColorScale(0x80);
         spriteWidth = sprite.width * placedRecord->pulseScale;
         spriteHeight = sprite.height * placedRecord->pulseScale;
-        x3_nmlPacketGsInit();
-        packetStart = packetCursor = (u64 *)&x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-        GS_PUT(
-            packetCursor, GS_TEX2_1,
-            GS_SET_TEX0(0, 0, GS_PSMT8, 0, 0, 0, 0, (x3_gRenderStateBlock.texture_base << 5) + sprite.clut, 0, 0, 0, 1));
-        GS_PUT(packetCursor, GS_PRIM, GS_PRIM_TEXTURED_SPRITE);
-        GS_PUT(packetCursor, GS_CLAMP_1,
-               GS_SET_CLAMP(2, 2, sprite.u >> 4, ((sprite.u + sprite.width) >> 4) - 1, sprite.v >> 4,
-                            ((sprite.v + sprite.height) >> 4) - 1));
-        GS_PUT(packetCursor, GS_UV, GS_SET_UV(sprite.u, sprite.v));
-        GS_PUT(packetCursor, GS_XYZ2, GS_SET_XYZ(sprite.x, sprite.y, x3_xglFontGetDepthIndex()));
-        GS_PUT(packetCursor, GS_UV, GS_SET_UV(sprite.u + sprite.width, sprite.v + sprite.height));
-        GS_PUT(packetCursor, GS_XYZ2,
-               GS_SET_XYZ(sprite.x + spriteWidth, sprite.y + spriteHeight, x3_xglFontGetDepthIndex()));
-        x3_xglDirectQueueCount += ((u32)packetCursor - (u32)packetStart) >> 4;
-        x3_xglDirectQueueSubmitRef();
+        x3_draw_state(&state);
+        x3_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
+        x3_draw_depth_write(&state, 0);
+        x3_draw_blend(&state, 0, 1, 0, 1, 0x80);
+        x3_draw_filter(&state, 1);
+        fontBase = (unsigned int)x3_gRenderStateBlock.texture_base << 5;
+        if (x3_draw_texture(&state, fontBase, FONT_ATLAS_BUFFER_WIDTH, FONT_ATLAS_PIXEL_FORMAT,
+                            (x3_gRenderStateBlock.texture_base << 5) + sprite.clut, 1, 0, &atlasWidth, &atlasHeight)) {
+            state.clamp_u = 1;
+            state.clamp_v = 1;
+            memset(corners, 0, sizeof(corners));
+            corners[0].x = X3_DRAW_X(sprite.x);
+            corners[0].y = X3_DRAW_Y(sprite.y);
+            corners[0].z = (u32)x3_xglFontGetDepthIndex() & 0xFFFFFF;
+            corners[0].rgba = spriteRgba;
+            corners[0].u = sprite.u;
+            corners[0].v = sprite.v;
+            corners[1].x = X3_DRAW_X((int)(sprite.x + spriteWidth));
+            corners[1].y = X3_DRAW_Y((int)(sprite.y + spriteHeight));
+            corners[1].z = corners[0].z;
+            corners[1].rgba = spriteRgba;
+            corners[1].u = sprite.u + sprite.width;
+            corners[1].v = sprite.v + sprite.height;
+            x3_draw_primitives(&state, X3_DRAW_SPRITES, corners, 2, atlasWidth, atlasHeight);
+        }
         if (placedRecord->fadeFrames != -1) {
             if (placedRecord->fadeFrames-- <= 1) {
                 placedRecord->kind = -1;

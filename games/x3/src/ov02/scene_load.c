@@ -20,6 +20,7 @@
 #include "ov02/battle_roster.h"
 #include "ov02/battle_advance.h"
 #include "ov02/scene_load.h"
+#include "ov02/robo_battle.h"
 #include "ov02/battleSoundNatives.h"
 #include "ov02/battleStepStack.h"
 #include "ov02/battleMapRecord.h"
@@ -40,6 +41,7 @@
 #include "ov02/battle_think.h"
 #include "ov02/battle_text.h"
 #include "ov02/unit_motion.h"
+#include "main/filter.h"
 
 struct XenoActor;
 void gifStateEnableEffect(void);
@@ -245,12 +247,6 @@ extern int battlePartyIndex;
 extern int battleEnemyIndex;
 extern BattleSpawnRecord *battleEnemyList;
 extern BattleSpawnRecord *battlePartyList;
-/* Declarations of the loading side of the engine (battle-engine.md): a load stack, a load-done flag and the owner of a
- * pending load. This file does not use them, and the game creates no threads. */
-extern unsigned char loadThreadStack[0x1000];
-extern int battleLoadDone;
-extern struct BattleUnitFiles *battleLoadOwner;
-void ExitDeleteThread(void);
 void battleLoadBlockStart(void);
 void battleStepLoadPartyMember(struct SaveStack *saveStack);
 void battleStepNextEnemy(struct SaveStack *saveStack);
@@ -267,32 +263,6 @@ void battleStepLoadEnemy(struct SaveStack *saveStack);
 void battleStepAwaitEnemyLoad(struct SaveStack *saveStack);
 void x3_battleStepAwaitLoads(struct SaveStack *saveStack);
 
-/*
- * The EE kernel's ThreadParam, declared for CreateThread (syscall 0x20) and StartThread (syscall 0x22). Nothing in this
- * file calls them, and the game creates no threads.
- */
-typedef struct ThreadParam {
-    int status;
-    void (*entry)(void); /* +0x04 */
-    void *stack;         /* +0x08 */
-    int stackSize;       /* +0x0C */
-    void *gpReg;         /* +0x10 */
-    int initPriority;    /* +0x14 */
-    int currentPriority; /* +0x18 */
-    unsigned int attr;   /* +0x1C */
-    unsigned int option; /* +0x20 */
-    int waitType;        /* +0x24 */
-    int waitId;          /* +0x28 */
-    int wakeupCount;     /* +0x2C */
-} ThreadParam;
-
-/* Stack size and priority declared for the unused load thread declarations above. */
-#define BATTLE_LOAD_THREAD_STACK_SIZE 0x1000
-#define BATTLE_LOAD_THREAD_PRIORITY 8
-
-extern unsigned char mainGpBase[];
-int CreateThread(ThreadParam *param);
-int StartThread(int thread, void *arg);
 void battleLoadComplete(void);
 void battleLoadCompleteForOwner(void);
 static int battleSceneDone;
@@ -358,8 +328,7 @@ s32 x3_battleSceneIsDone(void) {
     return battleSceneDone;
 }
 
-s32 x3_sefSetSceneMode(s32);
-void x3_gifStateResetTimings(void);
+void x3_sefSetSceneMode(s32 sceneMode);
 void x3_battleEnterModeZero(void);
 void x3_sceneSystemsInit(void);
 /* Resets every battle subsystem, then starts the step chain (battleStepChainStart). */
@@ -393,7 +362,7 @@ void x3_sceneStartSubsystem(void) {
 
 s32 x3_srsReleaseEffectRecordsByKey(s32, s32);
 void x3_sceneHookClear(void);
-s32 x3_sbThreadsRelease(void *);
+void x3_sbThreadsRelease(struct SbImageHeader *key);
 
 /* Tears the battle scene down: releases the effect records under key 0x1003200A (kept as a number: its meaning is not
  * proven), the script threads, the units and the monster slots, then the task and slot tables, and the boost save. */
@@ -404,7 +373,7 @@ void x3_battleSceneTeardown(void) {
     struct BattleMapRecord *monsterSlot;
     s32 activeCount;
     s32 activeIndex;
-    void *threadTable;
+    struct SbImageHeader *threadTable;
 
     activeIndex = 0;
     x3_srsReleaseEffectRecordsByKey(0x1003200A, 1);
@@ -484,20 +453,23 @@ void x3_battleStepWaitFrames(struct SaveStack *saveStack) {
 }
 
 void x3_faceCutInsDraw(void);
-int x3_sbImageLinkImports(void *key);
+int x3_sbImageLinkImports(struct SbImageHeader *image, struct SbImageHeader *library);
 void x3_battleStepBuildFormation(struct SaveStack *saveStack);
 
 /* Resets the sound slots, installs faceCutInsDraw as the script handler and starts the battle script image. The
  * step never leaves when the script imports do not link. */
 void x3_battleStepSceneScript(struct SaveStack *saveStack) {
-    void *scriptKey;
+    struct SbImageHeader *scriptKey;
 
     x3_soundSlotSystemReset();
     x3_faceCutInsInit();
-    gSceneScriptHandlerBlock->scriptHandler = x3_faceCutInsDraw;
+    gRoboSceneHookTable[0] = x3_faceCutInsDraw;
     scriptKey = x3_sbScriptImageGet();
-    if (x3_sbImageLinkImports(scriptKey) == 0) {
+    if (x3_sbImageLinkImports(scriptKey, 0) == 0) {
+        /* A3: the battle script image does not link its imports and the step waits forever, as the original
+         * did. The port keeps giving the program its frame. */
         for (;;) {
+            x3_xglSleep();
         }
     }
     x3_sbStartImage(scriptKey);
@@ -508,7 +480,7 @@ void x3_battleStepPlaceUnits(struct SaveStack *saveStack);
 
 /* Waits until the monster model binds, then builds the formation and goes to battleStepPlaceUnits. */
 void x3_battleStepBuildFormation(struct SaveStack *saveStack) {
-    if (x3_battleMapModelBind(x3_battleMapRecordCreate((void *)x3_battleMapNumberGet())) == 0) {
+    if (x3_battleMapModelBind(x3_battleMapRecordCreate(x3_battleMapNumberGet())) == 0) {
         return;
     }
     x3_formationBuild();
@@ -702,16 +674,14 @@ void x3_battleStepStartFrameWait(struct SaveStack *saveStack) {
 }
 
 extern s32 x3_gSceneScratchpadParams[];
-s32 x3_filterGlobalFadeInStart(s32 *);
 void x3_battleStepAwaitPendingCount(struct SaveStack *saveStack);
 
 /* Sends the scene scratchpad parameters (command 23, mode 1), then goes to battleStepAwaitPendingCount. */
 void x3_battleStepLoadScratchpadParams(struct SaveStack *saveStack) {
-    x3_filterGlobalFadeInStart(&x3_gSceneScratchpadParams);
+    x3_filterGlobalFadeInStart(x3_gSceneScratchpadParams);
     x3_battleStackSetSuccessorStep(saveStack, x3_battleStepAwaitPendingCount);
 }
 
-s32 x3_slotGlobalFadeFramesLeft(void);
 void x3_battleStepRelease(struct SaveStack *saveStack);
 
 /* Goes to battleStepRelease once the slot record count difference is below 3. */
@@ -729,8 +699,6 @@ void x3_battleStepCheckUnitsReady(struct SaveStack *saveStack) {
         x3_battleStackSetSuccessorStep(saveStack, x3_battleStepRelease);
     }
 }
-
-void x3_filterGlobalFadeAwayStart(s32 *params);
 
 extern s32 x3_gBattleEndScratchpadCommand[];
 

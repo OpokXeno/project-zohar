@@ -5,7 +5,13 @@
 #include "main/mainMenu.h"
 #include "main/padStatus.h"
 #include "main/optionsSceneReturn.h"
+#include "x3_memory.h"
+#include "main/xgl_font.h"
 
+#include "main/systemMessageTable.h"
+#include "main/cameraShared.h"
+#include "main/xgl_render.h"
+#include "main/gs_packet_setup.h"
 static u16 gStatusBitsLow;
 static u16 gStatusBitsHigh;
 static unsigned char gPadStatusMasks[16];
@@ -105,8 +111,6 @@ void x3_setSteppedTarget(SteppedValue *stepped, s16 targetLevel) {
     stepped->targetLevel = targetLevel;
 }
 
-extern u8 x3_gVsyncsPerFrame;
-
 /* Moves the level one step toward targetLevel per frame; the step is gVsyncsPerFrame in 1/16 units and the level
  * stops on the target. */
 void x3_stepValueTowardTarget(SteppedValue *stepped) {
@@ -139,24 +143,23 @@ void x3_stepValueTowardTarget(SteppedValue *stepped) {
 /* gMenuTransitionFlag is the flag that says the final packet callback slots 7 and 10 of gRenderStateBlock are
  * exchanged. */
 extern s8 x3_gMenuTransitionFlag;
-extern unsigned char x3_gRenderStateBlock[];
 
-/* The two final packet callback slots (words at +0x38 and +0x44 of gRenderStateBlock) that the swap flag exchanges. */
-typedef struct SwapWordBlock {
-    unsigned char unk_00[0x38];
-    s32 swapWordA;
-    unsigned char unk_3C[0x44 - 0x3C];
-    s32 swapWordB;
-} SwapWordBlock;
+/* The two final packet callback slots (7 and 10, +0x38 and +0x44 of the render state block) that the swap flag exchanges. */
+#define SWAP_SLOT_A 7
+#define SWAP_SLOT_B X3_RENDER_HOOK_GAME_LOOP
 
-#define gSwapWordBlock (*(SwapWordBlock *)x3_gRenderStateBlock)
+static void menuTransitionSlotsSwap(void) {
+    XglRenderFadeCallback savedSlotA = x3_gRenderStateBlock.finalPacketCallbacks[SWAP_SLOT_A];
+
+    x3_gRenderStateBlock.finalPacketCallbacks[SWAP_SLOT_A] = x3_gRenderStateBlock.finalPacketCallbacks[SWAP_SLOT_B];
+    x3_gRenderStateBlock.finalPacketCallbacks[SWAP_SLOT_B] = savedSlotA;
+}
 
 typedef struct ScratchpadPacket {
     unsigned char packet[8];
 } ScratchpadPacket;
 
 extern const unsigned char x3_gSwapCommandTemplate[];
-void x3_filterCrossFadeStart();
 
 /* kept: the one-byte struct store keeps the flag in its own alias set (a plain store of 1 schedules differently). */
 typedef struct SwapFlag {
@@ -167,70 +170,61 @@ typedef struct SwapFlag {
  * the flag. Does nothing while the flag is already set. */
 void x3_menuTransitionBegin(s32 argument) {
     ScratchpadPacket command = *(ScratchpadPacket *)x3_gSwapCommandTemplate;
-    SwapWordBlock *swapBlock;
     SwapFlag swapped;
-    s32 savedWordA;
 
     if (!x3_gMenuTransitionFlag) {
         *(s32 *)command.packet = argument;
-        x3_filterCrossFadeStart(&command);
-        swapBlock = &gSwapWordBlock;
+        x3_filterCrossFadeStart((const s32 *)&command);
         swapped.isSwapped = 1;
         *(SwapFlag *)&x3_gMenuTransitionFlag = swapped;
-        savedWordA = swapBlock->swapWordA;
-        swapBlock->swapWordA = swapBlock->swapWordB;
-        swapBlock->swapWordB = savedWordA;
+        menuTransitionSlotsSwap();
     }
 }
 
 /* Ends the menu transition: if the flag is set, clears it and exchanges the two callback slots back. */
 void x3_menuTransitionEnd(void) {
-    s32 savedWordA;
-    s32 savedWordB;
 
     if (x3_gMenuTransitionFlag != 0) {
         x3_gMenuTransitionFlag = 0;
-        savedWordA = gSwapWordBlock.swapWordA;
-        savedWordB = gSwapWordBlock.swapWordB;
-        gSwapWordBlock.swapWordB = savedWordA;
-        gSwapWordBlock.swapWordA = savedWordB;
+        menuTransitionSlotsSwap();
     }
 }
 
-extern s32 x3_gFontEscapeBuffer;
-void x3_systemMessageTableDisable();
+extern char *x3_gFontEscapeBuffer;
 
-/* Points gFontEscapeBuffer and gFontNumberBuffer at the scratchpad (0x70000000 and 0x70000100), then resets the
+/* Points gFontEscapeBuffer and gFontNumberBuffer at the scratchpad (its offsets 0 and 0x100), then resets the
  * buffer cursor, the scene, the new-game state and the memory-card options. Called from control_entry.c. */
 void x3_systemStateInit(void) {
-    x3_gFontEscapeBuffer = 0x70000000;
-    x3_gFontNumberBuffer = (char *)0x70000100;
+    x3_gFontEscapeBuffer = (char *)x3_memScratchpadAt(0);
+    x3_gFontNumberBuffer = (char *)x3_memScratchpadAt(0x100);
     x3_systemMessageTableDisable();
     x3_sceneReset();
     x3_newGameStateReset();
     x3_xglMcOptionsReset();
 }
 
-extern void (*gGameLoopCallbacks[])(void);
+/* The screen drawer slot: slot X3_RENDER_HOOK_GAME_LOOP of the final packet callbacks (the original named it
+ * gGameLoopCallbacks). */
+#define gGameLoopCallback (x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_GAME_LOOP])
 
 void x3_completionFlagsReset(void);
-void x3_menuDrawListRun(void);
+void x3_menuDrawListRun(XglPacket *packet);
 extern u32 x3_gMenuPulseCounter;
 
 /* Resets the 2D draw list of the menu screens, the menu pad status and the menu pulse counter, and installs
- * menuDrawListRun (which runs the draw list) as a render callback (slot 10 of gRenderStateBlock). */
+ * menuDrawListRun (which runs the draw list) as a render callback (slot 10 of the final packet callbacks). */
 void x3_menuDrawListInit(void) {
     x3_completionFlagsReset();
     x3_padStatusMasksClear();
     x3_gMenuPulseCounter = 0;
-    gGameLoopCallbacks[0] = x3_menuDrawListRun;
+    gGameLoopCallback = x3_menuDrawListRun;
 }
 
 float x3_xglSin(float);
 extern u8 x3_gMenuPulseFast;
 extern u8 x3_gMenuPulseMid;
 extern u8 x3_gMenuPulseSlow;
-void x3_pxySetFieldMode(int enabled);
+void x3_pxySetFieldMode(s32 enabled);
 void x3_xglSleep(void);
 void x3_VibrationEngine(void);
 
@@ -313,10 +307,10 @@ void x3_menuDrawListAdd(CompletionCallback completionCallback) {
     }
 }
 
-void x3_xglFontFlush(void);
 
 /* Runs the draw list functions in order until the null terminator, then clears the list and calls xglFontFlush. */
-void x3_menuDrawListRun(void) {
+void x3_menuDrawListRun(XglPacket *packet) {
+    (void)packet;
     int completionSlot = 0;
 
     while (x3_gMenuDrawList[completionSlot]) {
@@ -338,6 +332,6 @@ u8 x3_gMenuPulseFast = 0;
 u8 x3_gMenuPulseMid = 0;
 u8 x3_gMenuPulseSlow = 0;
 s8 x3_gMenuTransitionFlag = 0;
-s32 x3_gFontEscapeBuffer = 0;
+char *x3_gFontEscapeBuffer = 0;
 char *x3_gFontNumberBuffer = 0;
 int x3_gMenuDrawListCount = 0;

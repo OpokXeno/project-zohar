@@ -6,6 +6,11 @@
 
 typedef int s32;
 #include "main/mapProbeCollision.h"
+#include "main/rg_dispmodel.h"
+#include "main/xenoActor.h"
+#include "main/stageState.h"
+#include "main/gameLoop.h"
+#include "main/sv_get_image_item.h"
 
 typedef signed char s8;
 
@@ -13,251 +18,33 @@ typedef short s16;
 
 typedef float f32;
 
-/* One entry name of the state block table (0x70 bytes each). */
-typedef struct {
-    u8 unmodeled_00[0x70];
-} StateEntryName;
-
-/* Header of the entry matrices: the matrices of the table start entryOffset bytes after it. */
-typedef struct {
-    u8 unmodeled_00[0x68];
-    s32 entryOffset; /* +0x68 */
-} StateTableHeader;
-
-typedef struct {
-    s32 unk_00;
-    s32 mode; /* +0x04, 3 = no extra reset flag on the models */
-} StateModeBlock;
-
-/* The game state block returned by stateBlockGet. */
-typedef struct StateBlock {
-    unsigned char unk_000[0x310];
-    StateModeBlock modeBlock; /* +0x310 */
-    unsigned char unk_318[0x834 - 0x318];
-    f32 scale834; /* +0x834 */
-    unsigned char unk_838[0x860 - 0x838];
-    u8 lightSet[0x180]; /* +0x860 */
-    unsigned char unk_9E0[0xc74 - 0x9e0];
-    f32 modelAlpha; /* +0xC74 */
-    unsigned char unk_C78[0xc94 - 0xc78];
-    s32 entryCount;             /* +0xC94 */
-    StateEntryName *entryNames; /* +0xC98 */
-    StateTableHeader *table;    /* +0xC9C */
-} StateBlock;
-
-StateBlock *x3_stateBlockGet(void *, s32);
-
-/* A request to create a map unit from an entry of the state block table. */
-typedef struct {
-    s32 resourceId; /* +0x00 */
-    s32 index;      /* +0x04 */
-    s32 variant;    /* +0x08 */
-} TableSlotRequest;
-
-typedef union {
-    Vector4 v;
-    s32 words[4];
-} Vector4Words;
-
-enum SpawnerKind {
-    SPAWNER_KIND_NONE,
-    SPAWNER_KIND_WIDTH = 0x7fffffff /* filler: only widens the enum */
-};
-
-enum SpawnerFlags {
-    SPAWNER_FLAGS_NONE,
-    SPAWNER_FLAGS_WIDTH = 0x7fffffff /* filler: only widens the enum */
-};
-
-/* The actor of a map unit (layout of the XenoActor made by XenoActorAlloc). */
-typedef struct {
-    s32 unk_00;
-    s32 shape; /* +0x04: 0 = cylinder (x radius, y height), 1 = box */
-    u8 unk_08[8];
-    union {
-        Vector4 size;
-        s32 words[4];
-    } extents;             /* +0x10 */
-    Vector4Words position; /* +0x20 */
-    Vector4 unk_30;
-    Vector4 angle;    /* +0x40 */
-    Vector4 rotation; /* +0x50 */
-    Vector4 unk_60;
-    Vector4 unk_70;
-    Vector4 scale; /* +0x80 */
-    s32 drawFlags; /* +0x90 */
-    f32 alpha;     /* +0x94 */
-    f32 unk_98;
-    s16 unk_9C;
-    s16 unk_9E;
-    f32 unk_A0;
-    u8 unk_A4[0xf8 - 0xa4];
-    f32 targetHeight; /* +0xF8 */
-    u8 unk_FC[0x12c - 0xfc];
-    f32 unk_12C;
-    u8 unk_130[0x140 - 0x130];
-    u8 lightSet[0x180]; /* +0x140 */
-    u8 unk_2C0[0x4ec - 0x2c0];
-    s32 unk_4EC;
-    u8 unk_4F0[0x510 - 0x4f0];
-    void *unk_510;
-    u8 unk_514[0x528 - 0x514];
-    void *unk_528;
-    u8 unk_52C[0x6a0 - 0x52c];
-    u8 restartBlock[0x6aa - 0x6a0]; /* +0x6A0 */
-    s16 playbackFlags;              /* +0x6AA */
-    u8 unk_6AC[0x6b3 - 0x6ac];
-    s8 playbackMode; /* +0x6B3 */
-    u8 unk_6B4[0x6bc - 0x6b4];
-    s32 playerHandle; /* +0x6BC */
-    u8 unk_6C0[0x6cc - 0x6c0];
-    f32 playRate; /* +0x6CC */
-} SpawnedModel;
-
-/* Matrix of 4 rows used by the door/animation slots. */
-typedef struct {
-    Vector4 m[4];
-} SlotMatrix;
-
-/* Kind 2 and 4 units (people and cast characters): the stun effect lifetime and handle pairs. */
-typedef struct {
-    s32 unk_00;
-    s32 unk_04;
-    s32 effectLifetime; /* +0x08, kind 2 */
-    s32 effectHandle;   /* +0x0C, kind 2 */
-    s32 unk_10;
-    s32 unk_14;
-    s32 auxEffectLifetime; /* +0x18, kind 4 */
-    s32 auxEffectHandle;   /* +0x1C, kind 4 */
-} SpawnerState;
-
-/* Kind 0x100 units (doors): one entry of the state block table (name, matrix) with its trigger and motion parameters.
- */
-typedef struct {
-    s32 tableIndex;     /* +0x00 */
-    char *name;         /* +0x04 */
-    SlotMatrix *matrix; /* +0x08 */
-    s32 unk_0C;
-    SlotMatrix localMatrix; /* +0x10 */
-    s32 flags;              /* +0x50 */
-    enum SpawnerKind mode;  /* +0x54 */
-    u8 unk_58[8];
-    Vector4 extents;   /* +0x60 */
-    f32 triggerRadius; /* +0x70 */
-    f32 angle;         /* +0x74 */
-    s32 rate;          /* +0x78 */
-    s32 voiceA;        /* +0x7C */
-    s32 voiceB;        /* +0x80 */
-    s32 rateCopy;      /* +0x84 */
-    f32 ratio;         /* +0x88 */
-} SpawnerEntryState;
-
-enum SpawnerResource {
-    SPAWNER_RESOURCE_NONE,
-    SPAWNER_RESOURCE_WIDTH = 0x7fffffff /* filler: only widens the enum */
-};
-
-/* Kind 4 slots: source id, variant and the three resource words found for it. */
-typedef struct {
-    s32 sourceId;                   /* +0x00 */
-    s32 variantId;                  /* +0x04 */
-    s32 playingHandle;              /* +0x08 */
-    enum SpawnerResource resourceA; /* +0x0C */
-    enum SpawnerResource resourceB; /* +0x10 */
-    enum SpawnerResource resourceC; /* +0x14 */
-    s32 auxEffectLifetime;          /* +0x18 */
-    s32 auxEffectHandle;            /* +0x1C */
-} SpawnerChannelState;
-
-/* Kind 0x2000 slots: one entry of the state block table, copied into the slot. */
-typedef struct {
-    s32 tableIndex;     /* +0x00 */
-    s32 variant;        /* +0x04 */
-    SlotMatrix *matrix; /* +0x08 */
-    s32 unk_0C;
-    SlotMatrix localMatrix; /* +0x10 */
-} SpawnerTableState;
-
-/* Units of kinds 0x10, 0x40 and 0x10000 (breakables and traps) keep their values here (arrays of four words per kind:
- * shake class, break effect, voice, countdown). */
-typedef struct {
-    s32 unk_00;
-    s32 valueKind10000;  /* +0x04 */
-    s32 valuesKind64[4]; /* +0x08 */
-    u8 unk_18[0x50 - 0x18];
-    s32 valuesKind16[4]; /* +0x50 */
-} SpawnerValueState;
-
-typedef union {
-    SpawnerState effect;
-    SpawnerEntryState entry;
-    SpawnerChannelState channel;
-    SpawnerTableState table;
-    SpawnerValueState values;
-} SpawnerSlotState;
-
+/* The flags of a unit (RgDispModel.modelFlags) that these helpers use. */
 #define SLOT_FLAG_LARGE 0x100           /* large variant (x5 scale, also x5 gravity step in mapUnitFollowGround) */
-#define SLOT_FLAG_MODE_ACTIVE 0x200     /* a mode value is set (mapUnitModeSet) */
+#define SLOT_FLAG_MODE_ACTIVE 0x200     /* a blink is running (mapUnitModeSet) */
 #define SLOT_FLAG_BOUNCING 0x1000       /* height follower is bouncing */
-#define SLOT_FLAG_EFFECT_STARTED 0x2000 /* the effect was started once */
+#define SLOT_FLAG_EFFECT_STARTED 0x2000 /* the stun effect was started once */
 #define SLOT_FLAG_FOLLOW_HEIGHT 0x10000 /* the model follows the target height */
 #define SLOT_FLAG_SNAP_HEIGHT 0x20000   /* the model jumps straight to the target height */
-
-#define ENTRY_FLAG_OPEN 0x1     /* the slot is open */
-#define ENTRY_FLAG_MOVING 0x8   /* the open or close motion is running */
-#define ENTRY_FLAG_NORMAL 0x100 /* trigger mask of a normal entry */
-#define ENTRY_FLAG_LARGE 0x200  /* trigger mask of a large entry */
-
-/* Map unit slot of RgDispModelAlloc (stride 0x230) */
-typedef struct SpawnerSlot {
-    enum SpawnerFlags flags; /* +0x00 */
-    s32 unk_04;
-    unsigned int stateFlags;         /* +0x08 */
-    unsigned int previousStateFlags; /* +0x0C */
-    enum SpawnerKind kind;           /* +0x10 */
-    s32 ownerModel;                  /* +0x14 */
-    struct SpawnerSlot *partner;     /* +0x18 */
-    void (*update)();                /* +0x1C */
-    void (*release)();               /* +0x20 */
-    SpawnedModel *model;             /* +0x24 */
-    s32 requestId;                   /* +0x28 */
-    s32 resourceId;                  /* +0x2C */
-    s32 handle;                      /* +0x30 */
-    u8 unk_34[0xc];
-    Vector4 position; /* +0x40 */
-    Vector4 vector50; /* +0x50 */
-    Vector4 rotation; /* +0x60 */
-    Vector4 vector70; /* +0x70 */
-    u8 unk_80[0x12c - 0x80];
-    f32 bounceVelocity; /* +0x12C */
-    f32 bounceDamping;  /* +0x130 */
-    f32 halfScale;      /* +0x134 */
-    u8 unk_138[0x140 - 0x138];
-    s16 modeValue;   /* +0x140 */
-    s16 modeEnabled; /* +0x142 */
-    u8 unk_144[0x150 - 0x144];
-    SpawnerSlotState state; /* +0x150 */
-} SpawnerSlot;
 
 #define MODEL_DRAW_FLAG_MODE 0x10000 /* draw flag set while a mode value is active */
 
 /* Starts the blink of a unit (called for the player when the field resumes after a battle): mode > 0 sets flag 0x200,
  * the frame count and draw flag 0x10000 of the actor; a count of 0 or less stops the blink at once. */
-void x3_mapUnitModeSet(SpawnerSlot *slot, s32 mode) {
-    SpawnedModel *model = slot->model;
+void x3_mapUnitModeSet(RgDispModel *slot, s32 mode) {
+    XenoActor *model = slot->actor;
     if (model == 0) {
         return;
     }
     if (mode <= 0) {
-        slot->flags &= ~SLOT_FLAG_MODE_ACTIVE;
-        slot->modeValue = 0;
-        slot->modeEnabled = 0;
+        slot->modelFlags &= ~SLOT_FLAG_MODE_ACTIVE;
+        slot->effectFramesLeft = 0;
+        slot->blinkFramesLeft = 0;
         model->drawFlags &= ~MODEL_DRAW_FLAG_MODE;
         model->alpha = 1.0f;
     } else {
-        slot->flags |= SLOT_FLAG_MODE_ACTIVE;
-        slot->modeValue = mode;
-        slot->modeEnabled = 1;
+        slot->modelFlags |= SLOT_FLAG_MODE_ACTIVE;
+        slot->effectFramesLeft = mode;
+        slot->blinkFramesLeft = 1;
         model->drawFlags |= MODEL_DRAW_FLAG_MODE;
         model->alpha = 1.0f;
     }
@@ -265,103 +52,103 @@ void x3_mapUnitModeSet(SpawnerSlot *slot, s32 mode) {
 
 /* Starts the break countdown of a breakable (kinds 0x10, 0x40) or the fuse of a trap (kind 0x10000): stores the fourth
  * value of the kind block, the countdown in frames, and sets flag 0x20. */
-void x3_breakableCountdownStart(SpawnerSlot *slot, s32 value) {
-    switch (slot->kind) {
+void x3_breakableCountdownStart(RgDispModel *slot, s32 value) {
+    switch (slot->spawnKind) {
     case 16:
-        slot->state.values.valuesKind16[3] = value;
-        slot->flags |= 0x20;
+        slot->block.breakablePart.countdown = value;
+        slot->modelFlags |= 0x20;
         break;
     case 64:
-        slot->state.values.valuesKind64[3] = value;
-        slot->flags |= 0x20;
+        slot->block.breakableObject.countdown = value;
+        slot->modelFlags |= 0x20;
         break;
     case 0x10000:
-        slot->state.values.valueKind10000 = value;
-        slot->flags |= 0x20;
+        slot->block.trap.hitCount = value;
+        slot->modelFlags |= 0x20;
         break;
     default: return;
     }
 }
 
-extern s32 x3_gDebugFlagWords[];
 
 /* Keeps the unit on the ground (map-units.md Following the ground): stores the ground height and, with flag 0x10000,
  * snaps (0x20000), falls and bounces (0x1000) or lets characters step down; returns 1 while it is still moving. */
-s32 x3_mapUnitFollowGround(SpawnerSlot *slot, f32 targetY) {
-    SpawnedModel *model;
-    Vector4Words *position;
+s32 x3_mapUnitFollowGround(RgDispModel *slot, f32 targetY) {
+    XenoActor *model;
+    DoublewordAlignedVector4 *position;
     f32 gravityScale;
     f32 gravityStep;
 
-    model = slot->model;
+    model = slot->actor;
     if (model == 0) {
         return 0;
     }
     position = &model->position;
-    gravityScale = (slot->flags & SLOT_FLAG_LARGE) ? 5.0f : 1.0f;
+    gravityScale = (slot->modelFlags & SLOT_FLAG_LARGE) ? 5.0f : 1.0f;
+    /* The ground height is kept in the actor's word at +0xF8. */
     if (targetY == -1000.0f) {
-        if (x3_gDebugFlagWords[0] & 8) {
-            model->targetHeight = model->position.v.y;
+        if (GAME_LOOP_BLOCK->displayFlags & 8) {
+            model->unmodeled_0f8 = model->position.y;
         }
         return 0;
     }
-    model->targetHeight = targetY;
-    if (!(slot->flags & SLOT_FLAG_FOLLOW_HEIGHT)) {
+    model->unmodeled_0f8 = targetY;
+    if (!(slot->modelFlags & SLOT_FLAG_FOLLOW_HEIGHT)) {
         return 0;
     }
-    if (slot->flags & SLOT_FLAG_SNAP_HEIGHT) {
-        position->v.y = targetY;
+    if (slot->modelFlags & SLOT_FLAG_SNAP_HEIGHT) {
+        position->y = targetY;
         return 1;
     }
-    if (slot->flags & SLOT_FLAG_BOUNCING) {
-        gravityStep = x3_stateBlockGet(model, slot->flags)->scale834 * gravityScale;
+    if (slot->modelFlags & SLOT_FLAG_BOUNCING) {
+        gravityStep = x3_stateBlockGet()->gravity * gravityScale;
         slot->bounceVelocity += gravityStep;
-        position->v.y += slot->bounceVelocity;
-        if (position->v.y < targetY) {
-            position->v.y = targetY;
-            slot->bounceVelocity = slot->bounceVelocity * -slot->bounceDamping;
+        position->y += slot->bounceVelocity;
+        if (position->y < targetY) {
+            position->y = targetY;
+            slot->bounceVelocity = slot->bounceVelocity * -slot->unk_130;
             if (__builtin_fabsf(slot->bounceVelocity) < __builtin_fabsf(gravityStep * 0.5f)) {
-                position->v.y = targetY;
-                slot->flags &= ~SLOT_FLAG_BOUNCING;
+                position->y = targetY;
+                slot->modelFlags &= ~SLOT_FLAG_BOUNCING;
             }
         }
         return 1;
     }
-    switch (slot->kind) {
+    switch (slot->spawnKind) {
     case 1:
     case 2:
     case 4:
-        if (gravityScale * -0.2f < targetY - position->v.y) {
-            position->v.y = targetY;
+        if (gravityScale * -0.2f < targetY - position->y) {
+            position->y = targetY;
             return 0;
         }
         break;
     default:
-        if (position->v.y == targetY) {
+        if (position->y == targetY) {
             return 0;
         }
         break;
     }
     slot->bounceVelocity = 0;
-    slot->flags |= SLOT_FLAG_BOUNCING;
+    slot->modelFlags |= SLOT_FLAG_BOUNCING;
     return 1;
 }
 
 /* Native helper of the markers: sets origin to the top of the unit: the actor position raised by half the height of its
  * extents; returns 0 without a unit or actor. */
-int x3_mapUnitTopPointGet(Vector4 *origin, SpawnerSlot *slot) {
-    SpawnedModel *model;
+int x3_mapUnitTopPointGet(Vector4 *origin, RgDispModel *slot) {
+    XenoActor *model;
 
     Vu0SetOrigin(origin);
     if (slot == 0) {
         return 0;
     }
-    model = slot->model;
+    model = slot->actor;
     if (model == 0) {
         return 0;
     }
-    QuadwordCopyT0(origin, &model->position.v);
-    origin->y += model->extents.size.y * 0.5f;
+    *origin = model->position;
+    origin->y += model->extents.y * 0.5f;
     return 1;
 }
 
@@ -371,13 +158,13 @@ void x3_slotMarkPending(s32);
 /* Native setCollision: for the kinds 0x2, 0x4, 0x10, 0x40, 0x100 and 0x200 switches the collision child of the unit (a
  * nonzero useAlternate calls slotReclaimObstacle on its handle, zero calls slotMarkPending); returns 1 for those kinds
  * and 0 for the others. */
-s32 x3_mapUnitCollisionSet(SpawnerSlot *slot, s32 useAlternate) {
+s32 x3_mapUnitCollisionSet(RgDispModel *slot, s32 useAlternate) {
     unsigned int kind;
 
     if (slot == 0) {
         return 0;
     }
-    kind = slot->kind;
+    kind = slot->spawnKind;
     switch (kind) {
     case 2:
     case 4:
@@ -386,125 +173,92 @@ s32 x3_mapUnitCollisionSet(SpawnerSlot *slot, s32 useAlternate) {
     case 256:
     case 512:
         if (useAlternate != 0) {
-            x3_slotReclaimObstacle(slot->handle);
+            x3_slotReclaimObstacle(slot->modelId);
         } else {
-            x3_slotMarkPending(slot->handle);
+            x3_slotMarkPending(slot->modelId);
         }
         return 1;
     default: return 0;
     }
 }
 
-/* Stores the VU0 constant vf0 into the vector, zeroing it. */
-static inline void vectorZeroQuad(Vector4 *destination) {
-    __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(destination) : "memory");
-}
-
-typedef struct {
-    Vector4 directionRow0;
-    Vector4 directionRow1;
-    Vector4 directionRow2;
-    Vector4 unmodeled_30[4];
-    Vector4 lightColor0;
-    Vector4 lightColor1;
-    Vector4 lightColor2;
-    Vector4 unmodeled_A0[3];
-    Vector4 ambientColor;
-    u8 unmodeled_E0[0xa0];
-} LightSet;
-
-extern LightSet x3_gLightSetBuffer;
-
-/* Point slot of the stage state: */
-typedef struct PointSlot {
-    s32 key;
-    f32 x;
-    f32 y;
-    f32 z;
-} PointSlot;
-
-typedef struct {
-    u8 unmodeled_00[0x20];
-    Vector4 lightDirection2; /* +0x20 */
-    u8 unmodeled_30[0x60];
-    Vector4 lightColor2; /* +0x90 */
-} ActorLight;
-
 PointSlot *x3_floorLightRatioFind(s32 key);
-ActorLight *x3_slotLightFindNearest(SpawnedModel *model);
-
-/* Kept as its own helper: merging it with QuadwordCopyT0 renumbers the compiler's labels. */
-static inline void quadwordCopyVector(Vector4 *destination, Vector4 *source) {
-    __asm__ __volatile__("lq $8,0(%1)\n sq $8,0(%0)" : : "r"(destination), "r"(source) : "$8", "memory");
-}
+XglLightSet *x3_slotLightFindNearest(const XenoActor *owner);
 
 /* destination = source * factor on xyz (w kept from source): the blend weight applied to a point. */
-static inline void vectorScaleXyz(Vector4 *destination, Vector4 *source, f32 factor) {
-    __asm__ __volatile__("lqc2 $vf1,0(%1)\n mfc1 $8, %2\n qmtc2 $8, $vf2\n vmulx.xyz $vf1,$vf1,$vf2x\n sqc2 $vf1, 0(%0)"
-                         :
-                         : "r"(destination), "r"(source), "f"(factor)
-                         : "$8", "memory");
+static inline void vectorScaleXyz(XglFVector destination, const Vector4 *source, f32 factor) {
+    destination[0] = source->x * factor;
+    destination[1] = source->y * factor;
+    destination[2] = source->z * factor;
+    destination[3] = source->w;
 }
 
-/* destination = base + addend on xyz (w kept from base): accumulates a light contribution. */
-static inline void vectorAddXyz(Vector4 *destination, Vector4 *base, Vector4 *addend) {
-    __asm__ __volatile__("lqc2 $vf1,0(%1)\n lqc2 $vf2,0(%2)\n vadd.xyz $vf1,$vf1,$vf2\n sqc2 $vf1,0(%0)"
-                         :
-                         : "r"(destination), "r"(base), "r"(addend)
-                         : "memory");
+/* destination = destination + addend on xyz (w kept): accumulates a light contribution. */
+static inline void vectorAddXyz(float *destination, const XglFVector addend) {
+    destination[0] = destination[0] + addend[0];
+    destination[1] = destination[1] + addend[1];
+    destination[2] = destination[2] + addend[2];
 }
 
-/* Stores source with xyz clamped between the vf0 floor and the vf2.w ceiling: the light colour clamp. */
-static inline void vectorClampUnit(Vector4 *destination, Vector4 *source) {
-    __asm__ __volatile__("lqc2 $vf1,0(%1)\n vadd.w $vf2,$vf0,$vf0\n vmaxx.xyz $vf1,$vf1,$vf0x\n vminiw.xyz "
-                         "$vf1,$vf1,$vf2w\n sqc2 $vf1,0(%0)"
-                         :
-                         : "r"(destination), "r"(source)
-                         : "memory");
+/* Clamps xyz between 0 and 2 (w kept): the original took the floor from the x lane of the vector unit's constant
+ * register and the ceiling from its w lane added to itself. */
+static inline void vectorClampLight(float *colour) {
+    s32 lane;
+
+    for (lane = 0; lane < 3; lane++) {
+        colour[lane] = colour[lane] > 0.0f ? colour[lane] : 0.0f;
+        colour[lane] = colour[lane] < 2.0f ? colour[lane] : 2.0f;
+    }
 }
 
-/* Builds the light set of a unit each frame: copies the light set of the stage (+0x860 of the stage state) to
- * gLightSetBuffer, adds the floor colour under the unit (mapFloorLightColourAt, weighted by the three weights of its
- * point slot) to light colours 0 and 1 and the ambient colour, takes the nearest point light as the third light, then
- * copies the result to the actor. */
-s32 x3_mapUnitLightBuild(SpawnerSlot *slot) {
+/* Builds the light set of a unit each frame: copies the light set of the stage to a work set, adds the floor colour
+ * under the unit (mapFloorLightColourAt, weighted by the three weights of its point slot) to light colours 0 and 1 and
+ * the ambient colour, takes the nearest point light as the third light, then copies the result to the actor. The work
+ * set was the global gLightSetBuffer, which nothing else reads. */
+s32 x3_mapUnitLightBuild(RgDispModel *slot) {
     Vector4 modelPoint;
-    Vector4 contribution;
-    SpawnedModel *model;
+    XglFVector contribution;
+    XglLightSet lightSet;
+    XenoActor *model;
     PointSlot *blend;
-    ActorLight *light;
-    StateBlock *stateBlock;
+    XglLightSet *light;
+    GameStateBlock *stateBlock;
+
+    _Static_assert(sizeof(XglLightSet) == sizeof(stateBlock->light), "the light set of the stage");
+    _Static_assert(sizeof(XglLightSet) == sizeof(model->light), "the light set of an actor");
     if (slot == 0) {
         return 0;
     }
-    if (slot->model == 0) {
+    if (slot->actor == 0) {
         return 0;
     }
-    stateBlock = ((StateBlock * (*)()) x3_stateBlockGet)();
-    model = slot->model;
-    bcopy(stateBlock->lightSet, &x3_gLightSetBuffer, 0x180);
-    /* kept: model->position is the Vector4Words of the spawner model; mapFloorLightColourAt reads it as a SegmentPoint
-     * (x, y, z at +0, +4, +8) */
-    blend = x3_floorLightRatioFind(x3_mapFloorLightColourAt(&modelPoint, (struct SegmentPoint *)&model->position));
+    stateBlock = x3_stateBlockGet();
+    model = slot->actor;
+    memcpy(&lightSet, stateBlock->light, sizeof(lightSet));
+    blend = x3_floorLightRatioFind(x3_mapFloorLightColourAt(&modelPoint, &model->position));
     if (blend != 0) {
-        vectorScaleXyz(&contribution, &modelPoint, blend->x);
-        vectorAddXyz(&x3_gLightSetBuffer.lightColor0, &x3_gLightSetBuffer.lightColor0, &contribution);
-        vectorClampUnit(&x3_gLightSetBuffer.lightColor0, &x3_gLightSetBuffer.lightColor0);
-        vectorScaleXyz(&contribution, &modelPoint, blend->y);
-        vectorAddXyz(&x3_gLightSetBuffer.lightColor1, &x3_gLightSetBuffer.lightColor1, &contribution);
-        vectorClampUnit(&x3_gLightSetBuffer.lightColor1, &x3_gLightSetBuffer.lightColor1);
-        vectorScaleXyz(&contribution, &modelPoint, blend->z);
-        vectorAddXyz(&x3_gLightSetBuffer.ambientColor, &x3_gLightSetBuffer.ambientColor, &contribution);
-        vectorClampUnit(&x3_gLightSetBuffer.ambientColor, &x3_gLightSetBuffer.ambientColor);
+        vectorScaleXyz(contribution, &modelPoint, blend->x);
+        vectorAddXyz(lightSet.colors[0], contribution);
+        vectorClampLight(lightSet.colors[0]);
+        vectorScaleXyz(contribution, &modelPoint, blend->y);
+        vectorAddXyz(lightSet.colors[1], contribution);
+        vectorClampLight(lightSet.colors[1]);
+        vectorScaleXyz(contribution, &modelPoint, blend->z);
+        vectorAddXyz(&lightSet.ambientColor.x, contribution);
+        vectorClampLight(&lightSet.ambientColor.x);
     }
     light = x3_slotLightFindNearest(model);
     if (light == 0) {
-        vectorZeroQuad(&x3_gLightSetBuffer.lightColor2);
+        /* (0, 0, 0, 1), the constant register the original stored. */
+        lightSet.colors[2][0] = 0.0f;
+        lightSet.colors[2][1] = 0.0f;
+        lightSet.colors[2][2] = 0.0f;
+        lightSet.colors[2][3] = 1.0f;
     } else {
-        quadwordCopyVector(&x3_gLightSetBuffer.directionRow2, &light->lightDirection2);
-        quadwordCopyVector(&x3_gLightSetBuffer.lightColor2, &light->lightColor2);
+        memcpy(lightSet.directions[2], light->directions[2], sizeof(lightSet.directions[2]));
+        memcpy(lightSet.colors[2], light->colors[2], sizeof(lightSet.colors[2]));
     }
-    bcopy(&x3_gLightSetBuffer, model->lightSet, 0x180);
+    memcpy(&model->light, &lightSet, sizeof(model->light));
     return 1;
 }
 
@@ -512,7 +266,7 @@ s32 x3_mapUnitLightBuild(SpawnerSlot *slot) {
  * with the half size of the W extent of its actor (0.5 without an actor); returns 0 inside (sector 0 at or above the
  * centre z, 4 below) and 1..7 for the surrounding sectors along the world axes. The examine test uses it to allow
  * examining from chosen sides only. */
-s32 x3_mapUnitSectorClassify(SpawnerSlot *box, SpawnerSlot *point) {
+s32 x3_mapUnitSectorClassify(RgDispModel *box, RgDispModel *point) {
     f32 halfSize;
     f32 minX;
     f32 maxX;
@@ -520,8 +274,8 @@ s32 x3_mapUnitSectorClassify(SpawnerSlot *box, SpawnerSlot *point) {
     f32 maxZ;
 
     halfSize = 0.5f;
-    if (box->model != 0) {
-        halfSize = box->model->extents.size.w;
+    if (box->actor != 0) {
+        halfSize = box->actor->extents.w;
     }
     minX = box->position.x - halfSize;
     maxX = box->position.x + halfSize;
@@ -552,53 +306,52 @@ s32 x3_mapUnitSectorClassify(SpawnerSlot *box, SpawnerSlot *point) {
 }
 
 /* The shake class (value 0) of a breakable (kinds 0x10 and 0x40); 3 for other kinds. */
-int x3_breakableShakeClassGet(SpawnerSlot *slot) {
+int x3_breakableShakeClassGet(RgDispModel *slot) {
     int value;
 
     value = 3;
-    switch (slot->kind) {
-    case 16: value = slot->state.values.valuesKind16[0]; break;
-    case 64: value = slot->state.values.valuesKind64[0]; break;
+    switch (slot->spawnKind) {
+    case 16: value = slot->block.breakablePart.shakeClass; break;
+    case 64: value = slot->block.breakableObject.shakeClass; break;
     }
     return value;
 }
 
-extern f32 x3_gEffectScaleConstant[];
-
 /* Size of the debris cloud of a breakable: writes the actor extents enlarged by 1.1 to out and returns the number of
- * debris pieces (volume / gEffectScaleConstant[0] + 3, clamped to 4..12; 1 without an actor). */
-s32 x3_breakableDebrisCount(AlignedVector4 *out, SpawnerSlot *slot) {
-    SpawnedModel *model;
+ * debris pieces (volume / the scale of the place + 3, clamped to 4..12; 1 without an actor). The original read the
+ * scale (scale16C of the game loop block) through a label of its own. */
+s32 x3_breakableDebrisCount(AlignedVector4 *out, RgDispModel *slot) {
+    XenoActor *model;
     f32 volume;
     f32 divisor;
     f32 scale;
     s32 count;
 
     count = 1;
-    __asm__ __volatile__("sqc2 $vf0,0(%0)\n" : : "r"(out) : "memory");
+    Vu0SetOrigin(out);
     if (slot == 0) {
         return count;
     }
-    model = slot->model;
+    model = slot->actor;
     if (model == 0) {
         return count;
     }
     switch (model->shape) {
     case 0:
-        out->x = model->extents.size.x;
-        out->y = model->extents.size.y;
-        out->z = model->extents.size.x;
+        out->x = model->extents.x;
+        out->y = model->extents.y;
+        out->z = model->extents.x;
         break;
     case 1:
-        out->x = model->extents.size.x;
-        out->y = model->extents.size.y;
-        out->z = model->extents.size.z;
+        out->x = model->extents.x;
+        out->y = model->extents.y;
+        out->z = model->extents.z;
         break;
     default: return count;
     }
     scale = 1.1f;
     volume = out->x * out->y * out->z;
-    divisor = x3_gEffectScaleConstant[0];
+    divisor = GAME_LOOP_BLOCK->scale16C;
     out->x = out->x * scale;
     out->y = out->y * scale;
     out->z = out->z * scale;
@@ -617,13 +370,14 @@ typedef struct SceneTickRequest {
     AlignedVector4 shapeExtents; /* +0x30 */
 } SceneTickRequest;
 
-void x3_sefBurstRequestInit(void *);
+void *x3_sefBurstRequestInit(void *quadStorage);
 s32 x3_MMathMakeRandomInt(void);
-void x3_sefSpawnDebris();
+/* The request and the piece count (the original's wrapper passed both on to sefSpawnBurst). */
+void x3_sefSpawnDebris(SceneTickRequest *request, s32 spawnTotal);
 
 /* Starts the debris cloud of a breakable: submits a scene tick request of the break effect for the extents of the actor
  * at the unit position. */
-void x3_breakableDebrisStart(SpawnerSlot *slot, s32 tickParam) {
+void x3_breakableDebrisStart(RgDispModel *slot, s32 tickParam) {
     s32 spawnCount;
     AlignedVector4 shapeExtents;
     SceneTickRequest tickRequest;
@@ -645,10 +399,10 @@ void x3_breakableDebrisStart(SpawnerSlot *slot, s32 tickParam) {
 
 /* Native setParam selector 3: sets the shake class (value 0) of a breakable (kinds 0x10 and 0x40); returns 0 for other
  * kinds. */
-int x3_breakableShakeClassSet(SpawnerSlot *slot, int value) {
-    switch (slot->kind) {
-    case 16: slot->state.values.valuesKind16[0] = value; break;
-    case 64: slot->state.values.valuesKind64[0] = value; break;
+int x3_breakableShakeClassSet(RgDispModel *slot, int value) {
+    switch (slot->spawnKind) {
+    case 16: slot->block.breakablePart.shakeClass = value; break;
+    case 64: slot->block.breakableObject.shakeClass = value; break;
     default: return 0;
     }
     return 1;
@@ -656,10 +410,10 @@ int x3_breakableShakeClassSet(SpawnerSlot *slot, int value) {
 
 /* Native setParam selector 4: sets the break effect (value 1) of a breakable (kinds 0x10 and 0x40); returns 0 for other
  * kinds. */
-int x3_breakableEffectSet(SpawnerSlot *slot, int value) {
-    switch (slot->kind) {
-    case 16: slot->state.values.valuesKind16[1] = value; break;
-    case 64: slot->state.values.valuesKind64[1] = value; break;
+int x3_breakableEffectSet(RgDispModel *slot, int value) {
+    switch (slot->spawnKind) {
+    case 16: slot->block.breakablePart.breakEffect = value; break;
+    case 64: slot->block.breakableObject.breakEffect = value; break;
     default: return 0;
     }
     return 1;
@@ -667,10 +421,10 @@ int x3_breakableEffectSet(SpawnerSlot *slot, int value) {
 
 /* Native setParam selector 5: sets the voice (value 2) of a breakable (kinds 0x10 and 0x40); returns 0 for other kinds.
  */
-int x3_breakableVoiceSet(SpawnerSlot *slot, int value) {
-    switch (slot->kind) {
-    case 16: slot->state.values.valuesKind16[2] = value; break;
-    case 64: slot->state.values.valuesKind64[2] = value; break;
+int x3_breakableVoiceSet(RgDispModel *slot, int value) {
+    switch (slot->spawnKind) {
+    case 16: slot->block.breakablePart.breakVoice = value; break;
+    case 64: slot->block.breakableObject.breakVoice = value; break;
     default: return 0;
     }
     return 1;
@@ -693,43 +447,43 @@ void x3_breakableVibrationSet(unsigned int mode) {
     }
 }
 
-s32 x3_mapUnitEffectSpawn();
-s32 x3_slotArmResetPath();
+struct SefEffectObject *x3_mapUnitEffectSpawn(s32 effectId, AlignedVector4 *spawnPosition);
+void x3_slotArmResetPath(s32 slotNumber);
 
 /* Starts the stun effect 0x10064029 of a character at the unit position with the primary lifetime (endless, or 300
  * frames). */
-static inline void slotStartPrimaryEffect(SpawnerSlot *slot, s32 endless) {
-    SpawnerState *state = &slot->state.effect;
-    state->effectLifetime = endless ? 0x7FFFFFFF : 300;
-    state->effectHandle = x3_mapUnitEffectSpawn(0x10064029, &slot->position);
+static inline void slotStartPrimaryEffect(RgDispModel *slot, s32 endless) {
+    PersonKindBlock *state = &slot->block.person;
+    state->stunCountdown = endless ? 0x7FFFFFFF : 300;
+    state->stunEffect = x3_mapUnitEffectSpawn(0x10064029, &slot->position);
 }
 
 /* Starts the stun effect 0x10064029 at the unit position into the aux handle with the aux lifetime (endless, or 300
  * frames). */
-static inline void slotStartAuxEffect(SpawnerSlot *slot, s32 endless) {
-    SpawnerState *state = &slot->state.effect;
-    state->auxEffectLifetime = endless ? 0x7FFFFFFF : 300;
-    state->auxEffectHandle = x3_mapUnitEffectSpawn(0x10064029, &slot->position);
+static inline void slotStartAuxEffect(RgDispModel *slot, s32 endless) {
+    CastCharacterKindBlock *state = &slot->block.castCharacter;
+    state->stunCountdown = endless ? 0x7FFFFFFF : 300;
+    state->stunEffect = x3_mapUnitEffectSpawn(0x10064029, &slot->position);
 }
 
 /* Starts the stun effect of a character (kind 2 or 4) once (native trapEffect when endless); returns 1 if it is started
  * (or was) and 0 for other kinds. */
-int x3_characterStunStart(SpawnerSlot *slot, s32 endless) {
-    if (slot->flags & SLOT_FLAG_EFFECT_STARTED) {
+int x3_characterStunStart(RgDispModel *slot, s32 endless) {
+    if (slot->modelFlags & SLOT_FLAG_EFFECT_STARTED) {
         return 1;
     }
-    switch (slot->kind) {
+    switch (slot->spawnKind) {
     case 2: slotStartPrimaryEffect(slot, endless); break;
     case 4: slotStartAuxEffect(slot, endless); break;
     default: return 0;
     }
-    slot->flags |= SLOT_FLAG_EFFECT_STARTED;
-    x3_slotArmResetPath(slot->handle);
+    slot->modelFlags |= SLOT_FLAG_EFFECT_STARTED;
+    x3_slotArmResetPath(slot->modelId);
     return 1;
 }
 
 /* Turns the edge of state flag 0x10000 into flag 0x40000 (rising) or 0x80000 (falling) and clears both old bits. */
-void x3_mapUnitStateEdgeUpdate(SpawnerSlot *slot) {
+void x3_mapUnitStateEdgeUpdate(RgDispModel *slot) {
     unsigned int flags;
     unsigned int previous;
     unsigned int masked;
@@ -737,12 +491,12 @@ void x3_mapUnitStateEdgeUpdate(SpawnerSlot *slot) {
     unsigned int prevBit;
     unsigned int value;
 
-    flags = slot->stateFlags;
-    previous = slot->previousStateFlags;
+    flags = slot->stateBits;
+    previous = slot->previousStateBits;
     masked = flags & 0xfff3ffff;
     curBit = flags & 0x10000;
     prevBit = previous & 0x10000;
-    slot->stateFlags = masked;
+    slot->stateBits = masked;
     if (prevBit != 0) {
         if (curBit != 0) {
             return;
@@ -756,5 +510,5 @@ void x3_mapUnitStateEdgeUpdate(SpawnerSlot *slot) {
         value = 0x40000;
         value = masked | value;
     }
-    slot->stateFlags = value;
+    slot->stateBits = value;
 }

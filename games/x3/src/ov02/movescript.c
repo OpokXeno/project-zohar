@@ -14,6 +14,7 @@
 #include "ov02/movescript.h"
 #include "main/assert_fail.h"
 #include "main/runtime.h"
+#include "main/xgl_2.h"
 
 typedef signed char s8;
 
@@ -25,7 +26,7 @@ typedef unsigned char u8;
 
 typedef unsigned short u16;
 
-s32 x3_moveScriptBufferGet(void);
+u8 *x3_moveScriptBufferGet(void);
 
 /* Strings of the category and motion tables (.data below) and of the asm functions. */
 static const char gMoveScriptPosNameHighest[8] = "HIGHEST";
@@ -112,7 +113,7 @@ void x3_moveScriptPlayerReset(MoveScriptPlayer *pPl) {
 
 void x3_moveScriptParamInit(MoveScriptParam *pParam, s32 category, s32 selectFlags, const Vector4 *pPos,
                          const Vector4 *pTargetPos, f32 distance) {
-    s32 baseBlockId;
+    void *baseBlockId;
 
     memset(pParam, 0, sizeof(MoveScriptParam));
     baseBlockId = x3_moveScriptBufferGet();
@@ -124,7 +125,6 @@ void x3_moveScriptParamInit(MoveScriptParam *pParam, s32 category, s32 selectFla
     pParam->baseBlockId = baseBlockId;
 }
 
-s32 x3_xglSRand(void);
 
 typedef struct MoveScriptCategory {
     s16 scriptIndex;
@@ -181,7 +181,7 @@ int x3_moveScriptStart(MoveScriptPlayer *pPl, const MoveScriptParam *pParam) {
     Vector4 targetInPlayerSpace;
     MoveScriptSelect select;
     MoveScriptChoice choice;
-    MoveScriptHeader *pHeader = (MoveScriptHeader *)pParam->baseBlockId;
+    MoveScriptHeader *pHeader = pParam->baseBlockId;
     s32 i;
 
     if (pParam->pPos == 0 || pParam->pTargetPos == 0) {
@@ -415,13 +415,9 @@ int x3_moveScriptPositionFromKeys(MoveScriptPlayer *pPl, Vector4 *pOut) {
         }
     }
     splinePosition.w = 1.0f;
-    __asm__ __volatile__("lqc2 vf3, 0(%1)\n"
-                         "lqc2 vf2, 0(%0)\n"
-                         "vmul.xyz vf2, vf2, vf3\n"
-                         "sqc2 vf2, 0(%0)\n"
-                         :
-                         : "r"(&splinePosition), "r"(&pPl->mirrorSign)
-                         : "memory");
+    splinePosition.x = splinePosition.x * pPl->mirrorSign.x;
+    splinePosition.y = splinePosition.y * pPl->mirrorSign.y;
+    splinePosition.z = splinePosition.z * pPl->mirrorSign.z;
     x3_xglVectorMulMat(pOut, pPl->lookMatrix, &splinePosition);
     pOut->y = pOut->y + pPl->scriptWeight * pPl->currentFrame;
     if (pOut->y < 0.0f) {
@@ -458,7 +454,7 @@ s32 x3_moveScriptRotationFromKeys(MoveScriptPlayer *pPl, Vector4 *pOut) {
     }
     x3_xglVectorMulMat(&targetInPlayerSpace, pPl->inverseMatrix, &pPl->targetPosition);
     x3_xglVectorLookRotation(&localLook, &pPl->vectors[0], &targetInPlayerSpace);
-    mirrorScale = (pPl->mirrorSign < 0.0f) ? -1.0f : 1.0f;
+    mirrorScale = (pPl->mirrorSign.x < 0.0f) ? -1.0f : 1.0f;
     memset(&startRotation.vector, 0, 16);
     startRotation.vector.w = 1.0f;
     memset(&endRotation.vector, 0, 16);
@@ -506,7 +502,7 @@ s32 x3_moveScriptMotionAtFrameGet(MoveScriptPlayer *pPl) {
             break;
         }
     }
-    if (pPl->mirrorSign < 0.0f) {
+    if (pPl->mirrorSign.x < 0.0f) {
         if (motion == MVS_MOTION_UP) {
             motion = MVS_MOTION_LEFT;
         } else if (motion == MVS_MOTION_LEFT) {
@@ -557,13 +553,9 @@ s32 x3_moveScriptChooseMotion(MoveScriptPlayer *pPl, s32 *motionIndex) {
         *motionIndex = 0;
     } else {
         x3_xglVectorLookRotation(&lookRotation, &pPl->vectors[3], &pPl->vectors[0]);
-        __asm__ __volatile__("lqc2 vf3, 0(%0)\n\t"
-                             "lqc2 vf2, 0(%1)\n\t"
-                             "vsub.xyz vf2, vf2, vf3\n\t"
-                             "sqc2 vf2, 0(%1)"
-                             :
-                             : "r"(&pPl->vectors[2]), "r"(&lookRotation)
-                             : "memory");
+        lookRotation.x = lookRotation.x - pPl->vectors[2].x;
+        lookRotation.y = lookRotation.y - pPl->vectors[2].y;
+        lookRotation.z = lookRotation.z - pPl->vectors[2].z;
         yawAngle = x3_xglWrapAngleSigned(lookRotation.y);
         absYawAngle = __builtin_fabsf(yawAngle);
         if (absYawAngle < 0.6108653f) {

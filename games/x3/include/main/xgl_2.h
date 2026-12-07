@@ -106,9 +106,39 @@ struct XglCamera {
     unsigned char unmodeled_5f8[8]; /* the studio keeps cameras at a 0x600 stride */
 };
 
+/*
+ * The matrix stack of xglMatrixStack*: the current matrix and a ring of 32 saved matrices. top is the entry the next
+ * push writes. A push past the last entry wraps to the first. The original kept the current matrix in registers of its
+ * vector unit and the ring in the unit's data memory. Defined in xgl_2.c.
+ */
+enum { XGL_MATRIX_STACK_DEPTH = 32 };
+
+typedef struct XglMatrixStack {
+    Matrix4 current;
+    Matrix4 entries[XGL_MATRIX_STACK_DEPTH];
+    unsigned int top;
+} XglMatrixStack;
+
+extern XglMatrixStack x3_xglMatrixStack;
+
 void x3_xglRotTransPersN(ScreenVector4 *destination, Matrix4 matrix, const Vector4 *source, int count, int cameraId);
 void x3_xglMatrixUnit(Matrix4 destination);
 void x3_xglVectorScaleXYZ(Vector4 *scaledVector, const Vector4 *vector, float scale);
+void x3_xglMatrixRotX(Matrix4 destination, const Matrix4 source, float angle);
+void x3_xglMatrixRotY(Matrix4 destination, const Matrix4 source, float angle);
+void x3_xglMatrixRotZ(Matrix4 destination, const Matrix4 source, float angle);
 struct XglCamera *x3_xglStudioGetCamera2(int camera_index);
+
+/* Advances gXglRandomSeed one LCG step (64-bit arithmetic) and returns its bits 16..30 (15 bits). */
+unsigned short x3_xglSRand(void);
+
+/* scaledSum = vector * scale + addend, all four components. */
+void x3_xglVectorScaleAdd(Vector4 *scaledSum, const Vector4 *vector, const Vector4 *addend, float scale);
+
+/* scaledSum = vector * scale + addend on xyz. w is copied from vector. */
+void x3_xglVectorScaleAddXYZ(Vector4 *scaledSum, const Vector4 *vector, const Vector4 *addend, float scale);
+
+/* Stores in destination the unit vector of source. */
+void x3_xglVectorNormal(Vector4 *destination, const Vector4 *source);
 
 #endif

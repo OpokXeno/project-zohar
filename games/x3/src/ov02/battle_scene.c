@@ -28,7 +28,7 @@
 void x3_hudDamageMarkersSetVisible(int value);
 
 /* Applies the statuses of the command to the target with one roll for all its bits. */
-void x3_calcStatAtk(Combatant *attacker, CombatTarget *hitTarget) {
+void x3_calcStatAtk(BattleCombatant *attacker, CombatTarget *hitTarget) {
     int chance;
     int row;
     int mask;
@@ -93,9 +93,10 @@ void x3_calcStatAtk(Combatant *attacker, CombatTarget *hitTarget) {
 
 void x3_xglRenderClearFrame(void);
 
-void x3_poolInit(s32, s32);
 
-extern u8 x3_gSubtitlesOption;
+#include "x3_memory.h"
+#include "main/poolBlock.h"
+#include "main/mcSaveImage.h" /* the option bytes are bytes of the save image */
 
 extern XglRenderStateBlock x3_gRenderStateBlock;
 
@@ -123,24 +124,24 @@ void x3_battleTestLoop(void) {
     s32 soundBufferSize;
 
     x3_xglRenderClearFrame();
-    gSceneScriptHandlerBlock->color_r = 0;
-    gSceneScriptHandlerBlock->color_g = 0x40;
-    gSceneScriptHandlerBlock->color_a = 0x80;
-    gSceneScriptHandlerBlock->color_b = 0;
-    x3_poolInit(0xE00000, 0x1200000);
+    x3_gEnvFlags.color.red = 0;
+    x3_gEnvFlags.color.green = 0x40;
+    x3_gEnvFlags.color.alpha = 0x80;
+    x3_gEnvFlags.color.blue = 0;
+    x3_poolInit(x3_memUpperAt(X3_UPPER_POOL), X3_MEM_UPPER_SIZE);
     x3_xglCdReadQueueClear();
     x3_partyCostumesReset();
     x3_sefResetEffectSystem();
     soundBufferSize = x3_soundWorkBufferSize(2);
-    x3_soundWorkSource(0, (void *)x3_poolBlockAlloc(soundBufferSize), soundBufferSize);
-    x3_soundWorkSource(1, (void *)x3_poolBlockAlloc(soundBufferSize), soundBufferSize);
+    x3_soundWorkSource(0, x3_poolBlockAlloc(soundBufferSize), soundBufferSize);
+    x3_soundWorkSource(1, x3_poolBlockAlloc(soundBufferSize), soundBufferSize);
     x3_battleInit();
     x3_battleModelBlocksAlloc();
     x3_sbNativeOwnersAddExtra();
     x3_cameraRegisterBcamNatives();
     x3_gBattleStatusBlock.statusWords[0] = 1;
     x3_gBattleStatusBlock.statusWords[6] = 1;
-    x3_gSubtitlesOption = 1;
+    x3_gSubtitlesOption[0] = 1;
     for (;;) {
         x3_battleSceneInit();
         if (x3_battleAlwaysTrue() == 0) {

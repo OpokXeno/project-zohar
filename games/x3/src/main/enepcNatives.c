@@ -1,10 +1,19 @@
 #include "common.h"
-#include "main/xenoActor.h"
-#include "main/sb_vm.h"
+#include "shared.h"
+#include "vu0_macro.h"
 #include "main/actorMotionLength.h"
+#include "main/fieldAiSlots.h"
+#include "main/m_math.h"
+#include "main/npcBehaviourSetup.h"
+#include "main/poolBlock.h"
+#include "main/rg_dispmodel.h"
+#include "main/sb_natives.h"
+#include "main/sb_vm.h"
+#include "main/xc_decode.h"
+#include "main/xenoActor.h"
+#include "main/xeno_actor_motion.h"
 #include "main/xzSegmentBox.h"
 
-#include "vu0_macro.h"
 const char x3_enepcNameMove[8] = "move";
 
 const char x3_enepcNameLookat[8] = "lookat";
@@ -31,137 +40,73 @@ const char x3_enepcNameSetAlgoType[16] = "setAlgoType";
 
 const char x3_enepcModuleName[16] = "enepc";
 
-typedef int s32;
+/* The kind of a path goal that a scripted walk sets (the high bit 28 marks a goal of a script). */
+#define SCRIPTED_GOAL_KIND ((1 << 28) | 0x11)
+/* Bits of the state bits of a model: the unit takes part in the behaviour. Bits of the model flags: script control. */
+#define MODEL_STATE_BEHAVIOUR_OFF 0x10000
+#define MODEL_FLAG_SCRIPT_CONTROL 0x80000
+/* Entries of the motion table of a slot (section 2, from +0x18 on the entries of the table): standing, walking, running. */
+#define MOTION_TABLE_STAND 24
+#define MOTION_TABLE_WALK 25
+#define MOTION_TABLE_RUN 26
+#define MOTION_TABLE_TALK 27
+#define MOTION_TABLE_GREETING 29
 
-typedef float f32;
+f32 x3_xglSin(f32 angle);
+f32 x3_xglCos(f32 angle);
+s32 x3_xzDotWithinLimit(Vector4 *firstDirection, Vector4 *secondDirection, f32 threshold);
+void x3_XenoActorSetFocusTarget(XenoActor *actor, Vector4 *focusPoint);
+f32 x3_angleTurnTowardHeading(f32 x, f32 z, f32 angle, f32 extra);
+s32 x3_mapUnitFollowGround(RgDispModel *model, f32 height);
+void x3_rgDispModelSetTurnToward(s32 isEnabled, s32 targetKey);
+XenoActor *x3_rgDispModelGetActorId(s32 key);
+RgDispModel *x3_RgDispModelFindByActor(XenoActor *actor);
 
-typedef short s16;
+/* Sets the channel value to 8, enables the channel and sets mode 0 in slot 0 of the actor of the binding. */
+void x3_xenoActorActivateChannel(SlotBinding *owner) {
+    XenoActor *actor = x3_slotBindingActor(owner);
 
-/* Owner record passed to the xenoActor channel helpers: the actor pointer at +4, a 16-bit slot at +0xC. */
-struct XenoChannelOwner {
-    u8 pad_00[4];
-    XenoActor *actor;
-    u8 pad_08[4];
-    s16 channelSlot;
-};
-
-void x3_XenoActorSetBlendFrames(XenoActor *actor, f32 value);
-void x3_XenoActorRequestLocalBlend(XenoActor *actor);
-void x3_XenoActorSetModeInSlot(XenoActor *actor, u32 index, s32 slot);
-
-/* Sets the channel value to 8, enables the channel and sets mode 0 in slot 0 of the owner's actor. */
-void x3_xenoActorActivateChannel(struct XenoChannelOwner *owner) {
-    x3_XenoActorSetBlendFrames(owner->actor, 8.0f);
-    x3_XenoActorRequestLocalBlend(owner->actor);
-    x3_XenoActorSetModeInSlot(owner->actor, 0, 0);
+    x3_XenoActorSetBlendFrames(actor, 8.0f);
+    x3_XenoActorRequestLocalBlend(actor);
+    x3_XenoActorSetModeInSlot(actor, 0, 0);
 }
 
-typedef struct SlotPose {
-    u8 pad_00[0x14];
-    f32 height;
-    u8 pad_18[0x8];
-    DoublewordAlignedVector4 origin;
-} SlotPose;
-
-typedef struct SlotBinding {
-    u8 pad_00[4];
-    SlotPose *pose;
-} SlotBinding;
-
-typedef union FloatBits {
-    f32 asFloat;
-    s32 asInt;
-} FloatBits;
-
-typedef struct ScriptMoveRecord {
-    u16 talkFlags;
-    u8 pad_02[6];
-    u16 moveFlags;
-    s16 lookAtTarget;
-    u16 frameCount;
-    u16 framesDone;
-    Vector4 lookAtOffset;
-    Vector4 moveTarget;
-} ScriptMoveRecord;
-
-typedef struct BindingFlagsView {
-    union {
-        u32 value;
-        s32 signedValue;
-    } flagBits;
-    u8 pad_04[0x8];
-    s16 slot;
-} BindingFlagsView;
-
-typedef struct ActorGroundBlock {
-    u8 pad_00[0x30];
-    f32 groundHeight;
-} ActorGroundBlock;
-
+/* The record of the first section whose bytes the scripted moves write the ground height into. */
 typedef struct ActorModeBlock {
     u8 pad_00[0xC];
     u16 kind;
     s16 mode;
+    u8 pad_10[0x40];
+    f32 savedValue; /* +0x50 */
 } ActorModeBlock;
 
-typedef struct FieldAiWorkBlock {
-    DoublewordAlignedVector4 position;
-    Vector4 offset;
+/* The view of the work block that the handlers of this file use. The head names the vectors and floats of the scripted
+ * moves, the tail is the work block tail of fieldAiSlots.h. */
+typedef struct EnepcWork {
+    DoublewordAlignedVector4 position; /* +0x00: the look-at point, then the direction of the turn */
+    Vector4 offset;                    /* +0x10: the step of the move */
     u8 pad_20[0x20];
-    f32 lengthScale;
-    f32 deltaX;
+    f32 lengthScale; /* +0x40 */
+    f32 deltaX;      /* +0x44 */
     u8 pad_48[4];
-    f32 deltaZ;
-    f32 walkLimit;
-    u8 pad_54[0x8];
-    f32 stepLength;
+    f32 deltaZ;      /* +0x4C */
+    f32 walkLimit;   /* +0x50 */
+    u8 pad_54[0x4];
+    f32 blendValue; /* +0x58 */
+    f32 stepLength; /* +0x5C */
     u8 pad_60[0x1C];
-    ActorGroundBlock *groundBlock;
-    ActorModeBlock *actorModeBlock;
-    u8 pad_84[0x14];
-    u8 *motionTable;
-    SlotPose *pose;
-    XenoActor *actor;
-    Vector4 *direction;
-    BindingFlagsView *binding;
-    u8 pad_ac[4];
-    s32 slotNumber;
-    u8 pad_b4[4];
-    ScriptMoveRecord *moveRecord;
-    s16 slot;
-} FieldAiWorkBlock;
+    FIELDAI_WORK_TAIL_T(ActorModeBlock, void, void, void, void);
+} EnepcWork;
+FIELDAI_WORK_VIEW_CHECK(EnepcWork);
 
-struct FieldAiWorkBlock *x3_fieldAiWorkBlockGet(void);
-SlotBinding *x3_slotBindingFetch(s32 slotNumber);
-void x3_XenoActorSetFocusTarget(XenoActor *actor, struct FieldAiWorkBlock *state);
-f32 x3_angleTurnTowardHeading(f32 x, f32 z, f32 angle, f32 extra);
-
-typedef struct RgDispModelHeader {
-    u8 pad_00[8];
-    s32 flags;
-} RgDispModelHeader;
-
-f32 x3_MMathCalcLength(Vector4 *vector);
-f32 x3_UnduCheck(Vector4 *position, Vector4 *direction, void *table);
-void x3_pathAgentSetGoal(s16 slot, XenoActor *actor, Vector4 *target, u32 flags, f32 scale);
-f32 x3_pathAgentRemainingLength(s16 slot);
-void x3_pathAgentSetScale(s16 slot, f32 scale);
-RgDispModelHeader *x3_RgDispModelFindByActor(XenoActor *actor);
-
-// destination.xyz = minuend.xyz - subtrahend.xyz (VU0 vsub.xyz); destination.w is copied from the minuend.
-static inline void actorSubXYZ(Vector4 *resultVector, Vector4 *minuendVector, Vector4 *subtrahendVector) {
-    __asm__ __volatile__("lqc2 vf1, 0(%4)\n\tlqc2 vf2, 0(%5)\n\tvsub.xyz vf1, vf1, vf2\n\tsqc2 vf1, 0(%6)"
-                         : "=m"(resultVector->x), "=m"(resultVector->y), "=m"(resultVector->z), "=m"(resultVector->w)
-                         : "r"(minuendVector), "r"(subtrahendVector), "r"(resultVector));
+/* Writes the distance vector minuend - subtrahend into the xyz lanes of resultVector and keeps w of the minuend. */
+static inline void actorSubXYZ(Vector4 *resultVector, const Vector4 *minuendVector, const Vector4 *subtrahendVector) {
+    Vu0SubVectorXYZ(resultVector, minuendVector, subtrahendVector);
 }
 
-// destination.xyz = source.xyz * scaleFactor (VU0 vmulx.xyz with the scale in vf2.x); w is copied from the source.
-static inline void actorScaleXYZ(Vector4 *resultVector, Vector4 *sourceVector, f32 scaleFactor) {
-    __asm__ __volatile__(
-        "lqc2 vf1, 0(%5)\n\tmfc1 $8, %6\n\tqmtc2 $8, vf2\n\tvmulx.xyz vf1, vf1, vf2x\n\tsqc2 vf1, 0(%4)"
-        : "=m"(resultVector->x), "=m"(resultVector->y), "=m"(resultVector->z), "=m"(resultVector->w)
-        : "r"(resultVector), "r"(sourceVector), "f"(scaleFactor)
-        : "$8");
+/* Writes the xyz lanes of sourceVector times scaleFactor into resultVector and keeps w of the source. */
+static inline void actorScaleXYZ(Vector4 *resultVector, const Vector4 *sourceVector, f32 scaleFactor) {
+    Vu0SefScaleVectorXYZ(resultVector, sourceVector, scaleFactor);
 }
 
 /* Script-control handler of a paused character (override handler of the slot): reads the scripted-move flags of its
@@ -169,21 +114,21 @@ static inline void actorScaleXYZ(Vector4 *resultVector, Vector4 *sourceVector, f
    move target (straight, along a route, flat), flag 0x20 picks the standing, walking or running motion from the step
    length and flag 0x10 turns the body toward the step. */
 void x3_npcScriptedMoveUpdate(void) {
-    struct FieldAiWorkBlock *work;
+    EnepcWork *work;
     ScriptMoveRecord *moveRecord;
     Vector4 *lookAtVector;
-    RgDispModelHeader *dispModel;
+    RgDispModel *dispModel;
+    XenoActor *lookAtActor;
     s32 didStep;
     s32 arrived;
-    s32 motion;
-    /* kept: pathValue carries both the step ratio and the ground height; one variable is shared. */
+    /* pathValue carries both the step ratio and the ground height, one variable is shared. */
     f32 pathValue;
     f32 slotProgress;
 
     didStep = 0;
     arrived = 0;
-    work = x3_fieldAiWorkBlockGet();
-    moveRecord = work->moveRecord;
+    work = (EnepcWork *)x3_fieldAiWorkBlockGet();
+    moveRecord = (ScriptMoveRecord *)work->section8;
     if (moveRecord->moveFlags & 1) {
         lookAtVector = &moveRecord->lookAtOffset;
         if (moveRecord->lookAtTarget == -1) {
@@ -191,18 +136,19 @@ void x3_npcScriptedMoveUpdate(void) {
             work->position.y = 0.0f;
             work->position.z = 0.0f;
         } else if (moveRecord->lookAtTarget == 1000) {
-            work->position = work->pose->origin;
-            work->position.y += work->pose->height;
+            work->position = work->targetActor->position;
+            work->position.y += work->targetActor->extents.y;
         } else {
-            work->position = x3_slotBindingFetch(moveRecord->lookAtTarget)->pose->origin;
-            work->position.y += x3_slotBindingFetch(moveRecord->lookAtTarget)->pose->height;
+            lookAtActor = x3_slotBindingActor(x3_slotBindingFetch(moveRecord->lookAtTarget));
+            work->position = lookAtActor->position;
+            work->position.y += lookAtActor->extents.y;
         }
         work->position.w = 1.0f;
         work->position.x += lookAtVector->x;
         work->position.y += lookAtVector->y;
         work->position.z += lookAtVector->z;
-        if (!(work->binding->flagBits.value & 0x2000000)) {
-            x3_XenoActorSetFocusTarget(work->actor, work);
+        if (!(work->bindingFlags->bindingBits & 0x2000000)) {
+            x3_XenoActorSetFocusTarget(work->actorSlot, &work->position);
         }
     }
     work->stepLength = 0.0f;
@@ -211,17 +157,18 @@ void x3_npcScriptedMoveUpdate(void) {
 
         if (moveRecord->framesDone < moveRecord->frameCount) {
             if (moveRecord->framesDone == moveRecord->frameCount - 1) {
-                actorSubXYZ(&work->offset, moveTarget, &work->actor->position);
+                actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 arrived = 1;
             } else {
                 pathValue = 1.0f / (f32)(moveRecord->frameCount - moveRecord->framesDone);
-                actorSubXYZ(&work->offset, moveTarget, &work->actor->position);
+                actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 actorScaleXYZ(&work->offset, &work->offset, pathValue);
                 work->stepLength = x3_MMathCalcLength(&work->offset);
             }
-            pathValue = x3_UnduCheck(&work->actor->position, &work->offset, work->actor->collision);
+            pathValue = x3_UnduCheck(&work->actorSlot->position, &work->offset, work->actorSlot->collision);
             if (pathValue != -1000.0f) {
-                work->groundBlock->groundHeight = pathValue;
+                /* The scale word of the request record holds the ground height of the scripted move. */
+                work->requestRecord->unk_30 = pathValue;
             }
             didStep = 1;
             moveRecord->framesDone++;
@@ -230,25 +177,26 @@ void x3_npcScriptedMoveUpdate(void) {
         Vector4 *moveTarget = &moveRecord->moveTarget;
 
         if (moveRecord->framesDone == 0) {
-            x3_pathAgentSetGoal(work->binding->slot, work->actor, moveTarget, 0x10000011, 0.001f);
-            x3_pathAgentSetScale(work->binding->slot, 0.2f);
+            x3_pathAgentSetGoal(work->bindingFlags->channelHandle, work->actorSlot, moveTarget, SCRIPTED_GOAL_KIND,
+                                0.001f);
+            x3_pathAgentSetScale(work->bindingFlags->channelHandle, 0.2f);
             moveRecord->framesDone++;
         } else if (moveRecord->framesDone <= moveRecord->frameCount) {
-            slotProgress = x3_pathAgentRemainingLength(work->binding->slot);
+            slotProgress = x3_pathAgentRemainingLength(work->bindingFlags->channelHandle);
             pathValue = 1.0f / (f32)(moveRecord->frameCount - moveRecord->framesDone + 1);
             if (moveRecord->framesDone == moveRecord->frameCount) {
-                actorSubXYZ(&work->offset, moveTarget, &work->actor->position);
+                actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
             } else {
                 f32 stepLength = slotProgress * pathValue;
                 work->stepLength = stepLength;
-                actorScaleXYZ(&work->offset, work->direction, stepLength);
+                actorScaleXYZ(&work->offset, &work->subRecord->direction, stepLength);
             }
-            pathValue = x3_UnduCheck(&work->actor->position, &work->offset, work->actor->collision);
+            pathValue = x3_UnduCheck(&work->actorSlot->position, &work->offset, work->actorSlot->collision);
             if (pathValue != -1000.0f) {
-                work->groundBlock->groundHeight = pathValue;
+                work->requestRecord->unk_30 = pathValue;
             }
             if (moveRecord->framesDone == moveRecord->frameCount) {
-                x3_pathAgentSetGoal(work->binding->slot, work->actor, 0, 0x1021, 0.0f);
+                x3_pathAgentSetGoal(work->bindingFlags->channelHandle, work->actorSlot, 0, 0x1021, 0.0f);
                 arrived = 1;
             }
             didStep = 1;
@@ -259,50 +207,48 @@ void x3_npcScriptedMoveUpdate(void) {
 
         if (moveRecord->framesDone < moveRecord->frameCount) {
             if (moveRecord->framesDone == moveRecord->frameCount - 1) {
-                actorSubXYZ(&work->offset, moveTarget, &work->actor->position);
+                actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 arrived = 1;
             } else {
                 f32 stepScale = 1.0f / (f32)(moveRecord->frameCount - moveRecord->framesDone);
-                actorSubXYZ(&work->offset, moveTarget, &work->actor->position);
+                actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 actorScaleXYZ(&work->offset, &work->offset, stepScale);
                 work->stepLength = x3_MMathCalcLength(&work->offset);
             }
-            Vu0SefAddVectorXYZ(&work->actor->position, &work->actor->position, &work->offset);
-            ((FloatBits *)&work->offset.y)->asFloat = 0.0f;
+            Vu0SefAddVectorXYZ(&work->actorSlot->position, &work->actorSlot->position, &work->offset);
+            work->offset.y = 0.0f;
             didStep = 1;
             moveRecord->framesDone++;
         }
     } else {
-        pathValue = x3_UnduCheck(&work->actor->position, 0, work->actor->collision);
+        pathValue = x3_UnduCheck(&work->actorSlot->position, 0, work->actorSlot->collision);
         if (pathValue != -1000.0f) {
-            work->groundBlock->groundHeight = pathValue;
+            work->requestRecord->unk_30 = pathValue;
         }
     }
     if (moveRecord->moveFlags & 0x20) {
-        dispModel = x3_RgDispModelFindByActor(work->actor);
-        if (work->binding->flagBits.value & 0x4000000) {
+        dispModel = x3_RgDispModelFindByActor(work->actorSlot);
+        if (work->bindingFlags->bindingBits & 0x4000000) {
             work->walkLimit = 0.2f;
         } else {
             work->walkLimit = 0.06f;
         }
         if (work->stepLength <= 0.002f) {
             if (dispModel != 0) {
-                dispModel->flags &= ~0x10000;
+                dispModel->stateBits &= ~MODEL_STATE_BEHAVIOUR_OFF;
             }
-            motion = work->motionTable[24];
-            x3_XenoActorSetMotion(work->actor, 10.0f, motion);
+            x3_XenoActorSetMotion(work->actorSlot, 10.0f, work->section2[MOTION_TABLE_STAND]);
         } else if ((work->stepLength <= work->walkLimit || (moveRecord->moveFlags & 0x40)) &&
                    !(moveRecord->moveFlags & 0x80)) {
             if (dispModel != 0) {
-                dispModel->flags |= 0x10000;
+                dispModel->stateBits |= MODEL_STATE_BEHAVIOUR_OFF;
             }
-            motion = work->motionTable[25];
-            x3_XenoActorSetMotion(work->actor, 10.0f, motion);
+            x3_XenoActorSetMotion(work->actorSlot, 10.0f, work->section2[MOTION_TABLE_WALK]);
         } else {
             if (dispModel != 0) {
-                dispModel->flags |= 0x10000;
+                dispModel->stateBits |= MODEL_STATE_BEHAVIOUR_OFF;
             }
-            x3_XenoActorSetMotion(work->actor, 10.0f, work->motionTable[26]);
+            x3_XenoActorSetMotion(work->actorSlot, 10.0f, work->section2[MOTION_TABLE_RUN]);
         }
         if (arrived) {
             moveRecord->moveFlags &= ~0x20;
@@ -310,51 +256,45 @@ void x3_npcScriptedMoveUpdate(void) {
     }
     if (moveRecord->moveFlags & 0x10) {
         if (didStep) {
-            work->actor->rotation.y =
-                x3_angleTurnTowardHeading(work->offset.x, work->offset.z, work->actor->rotation.y, 0.23f);
+            work->actorSlot->rotation.y =
+                x3_angleTurnTowardHeading(work->offset.x, work->offset.z, work->actorSlot->rotation.y, 0.23f);
         }
     }
 }
 
-void x3_pathAgentRequestReplan(s16 slot);
-
-/* Clears bits 0 and 1 of the actor's resetFlags, sets the channel value to 10 and requests a new path for the owner's
-   channel slot (pathAgentRequestReplan). */
-void x3_xenoActorClearResetFlags(struct XenoChannelOwner *owner) {
+/* Clears bits 0 and 1 of the actor's resetFlags, sets the channel value to 10 and requests a new path for the channel
+   of the binding (pathAgentRequestReplan). */
+void x3_xenoActorClearResetFlags(SlotBinding *owner) {
     s32 remainingResetFlags;
     XenoActor *actor;
 
-    actor = owner->actor;
+    actor = x3_slotBindingActor(owner);
     remainingResetFlags = actor->resetFlags & ~3;
     actor->resetFlags = remainingResetFlags;
     x3_XenoActorSetBlendFrames(actor, 10.0f);
-    x3_pathAgentRequestReplan(owner->channelSlot);
+    x3_pathAgentRequestReplan(owner->channelHandle);
 }
-
-void *x3_RgDispModelFindByKey(s32 dispModelIndex);
-void x3_mapUnitFollowGround(void *model, f32 height);
-u8 *x3_playerMotionTableGet(void);
 
 /* The same handler for the player under script control: it reads the player's look and move block and the player's
    motion table (playerMotionTableGet()) and has no slot target in its look-at part. */
 void x3_playerScriptedMoveUpdate(void) {
-    struct FieldAiWorkBlock *work;
+    EnepcWork *work;
     ScriptMoveRecord *moveRecord;
     Vector4 *lookAtVector;
-    RgDispModelHeader *dispModel;
-    u8 *sceneBytes;
+    RgDispModel *dispModel;
+    XenoActor *lookAtActor;
+    u8 *playerMotions;
     s32 didStep;
     s32 arrived;
-    s32 motion;
-    /* kept: pathValue carries both the step ratio and the ground height; one variable is shared. */
+    /* pathValue carries both the step ratio and the ground height, one variable is shared. */
     f32 pathValue;
     f32 ratio;
     f32 slotProgress;
 
     didStep = 0;
     arrived = 0;
-    work = x3_fieldAiWorkBlockGet();
-    moveRecord = work->moveRecord;
+    work = (EnepcWork *)x3_fieldAiWorkBlockGet();
+    moveRecord = (ScriptMoveRecord *)work->section8;
     if (moveRecord->moveFlags & 1) {
         lookAtVector = &moveRecord->lookAtOffset;
         if (moveRecord->lookAtTarget == -1 || moveRecord->lookAtTarget == 1000) {
@@ -362,14 +302,15 @@ void x3_playerScriptedMoveUpdate(void) {
             work->position.y = 0.0f;
             work->position.z = 0.0f;
         } else {
-            work->position = x3_slotBindingFetch(moveRecord->lookAtTarget)->pose->origin;
-            work->position.y += x3_slotBindingFetch(moveRecord->lookAtTarget)->pose->height;
+            lookAtActor = x3_slotBindingActor(x3_slotBindingFetch(moveRecord->lookAtTarget));
+            work->position = lookAtActor->position;
+            work->position.y += lookAtActor->extents.y;
         }
         work->position.w = 1.0f;
         work->position.x += lookAtVector->x;
         work->position.y += lookAtVector->y;
         work->position.z += lookAtVector->z;
-        x3_XenoActorSetFocusTarget(work->actor, work);
+        x3_XenoActorSetFocusTarget(work->actorSlot, &work->position);
     }
     work->stepLength = 0.0f;
     if (moveRecord->moveFlags & 2) {
@@ -377,15 +318,15 @@ void x3_playerScriptedMoveUpdate(void) {
 
         if (moveRecord->framesDone < moveRecord->frameCount) {
             if (moveRecord->framesDone == moveRecord->frameCount - 1) {
-                actorSubXYZ(&work->offset, moveTarget, &work->actor->position);
+                actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 arrived = 1;
             } else {
                 pathValue = 1.0f / (f32)(moveRecord->frameCount - moveRecord->framesDone);
-                actorSubXYZ(&work->offset, moveTarget, &work->actor->position);
+                actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 actorScaleXYZ(&work->offset, &work->offset, pathValue);
                 work->stepLength = x3_MMathCalcLength(&work->offset);
             }
-            pathValue = x3_UnduCheck(&work->actor->position, &work->offset, work->actor->collision);
+            pathValue = x3_UnduCheck(&work->actorSlot->position, &work->offset, work->actorSlot->collision);
             if (pathValue != -1000.0f) {
                 x3_mapUnitFollowGround(x3_RgDispModelFindByKey(0), pathValue);
             }
@@ -396,22 +337,22 @@ void x3_playerScriptedMoveUpdate(void) {
         Vector4 *moveTarget = &moveRecord->moveTarget;
 
         if (moveRecord->framesDone == 0) {
-            x3_pathAgentSetGoal(work->slot, work->actor, moveTarget, 0x10000011, 0.001f);
-            x3_pathAgentSetScale(work->slot, 0.2f);
+            x3_pathAgentSetGoal(work->subRecordIndex, work->actorSlot, moveTarget, SCRIPTED_GOAL_KIND, 0.001f);
+            x3_pathAgentSetScale(work->subRecordIndex, 0.2f);
             moveRecord->framesDone++;
         } else if (moveRecord->framesDone <= moveRecord->frameCount) {
-            slotProgress = x3_pathAgentRemainingLength(work->slot);
+            slotProgress = x3_pathAgentRemainingLength(work->subRecordIndex);
             ratio = 1.0f / (f32)(moveRecord->frameCount - moveRecord->framesDone + 1);
             if (moveRecord->framesDone == moveRecord->frameCount) {
-                actorSubXYZ(&work->offset, moveTarget, &work->actor->position);
+                actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
             } else {
                 f32 stepLength = slotProgress * ratio;
                 work->stepLength = stepLength;
-                actorScaleXYZ(&work->offset, work->direction, stepLength);
+                actorScaleXYZ(&work->offset, &work->subRecord->direction, stepLength);
             }
-            x3_UnduCheck(&work->actor->position, &work->offset, work->actor->collision);
+            x3_UnduCheck(&work->actorSlot->position, &work->offset, work->actorSlot->collision);
             if (moveRecord->framesDone == moveRecord->frameCount) {
-                x3_pathAgentSetGoal(work->slot, work->actor, 0, 0x1021, 0.0f);
+                x3_pathAgentSetGoal(work->subRecordIndex, work->actorSlot, 0, 0x1021, 0.0f);
                 arrived = 1;
             }
             didStep = 1;
@@ -422,25 +363,25 @@ void x3_playerScriptedMoveUpdate(void) {
 
         if (moveRecord->framesDone < moveRecord->frameCount) {
             if (moveRecord->framesDone == moveRecord->frameCount - 1) {
-                actorSubXYZ(&work->offset, moveTarget, &work->actor->position);
+                actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 arrived = 1;
             } else {
                 f32 stepScale = 1.0f / (f32)(moveRecord->frameCount - moveRecord->framesDone);
-                actorSubXYZ(&work->offset, moveTarget, &work->actor->position);
+                actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 actorScaleXYZ(&work->offset, &work->offset, stepScale);
                 work->stepLength = x3_MMathCalcLength(&work->offset);
             }
-            Vu0SefAddVectorXYZ(&work->actor->position, &work->actor->position, &work->offset);
-            ((FloatBits *)&work->offset.y)->asFloat = 0.0f;
+            Vu0SefAddVectorXYZ(&work->actorSlot->position, &work->actorSlot->position, &work->offset);
+            work->offset.y = 0.0f;
             didStep = 1;
             moveRecord->framesDone++;
         }
     } else {
-        x3_UnduCheck(&work->actor->position, 0, work->actor->collision);
+        x3_UnduCheck(&work->actorSlot->position, 0, work->actorSlot->collision);
     }
     if (moveRecord->moveFlags & 0x20) {
-        sceneBytes = x3_playerMotionTableGet();
-        dispModel = x3_RgDispModelFindByActor(work->actor);
+        playerMotions = x3_playerMotionTableGet();
+        dispModel = x3_RgDispModelFindByActor(work->actorSlot);
         if (moveRecord->moveFlags & 0x100) {
             work->walkLimit = 0.2f;
         } else {
@@ -448,22 +389,20 @@ void x3_playerScriptedMoveUpdate(void) {
         }
         if (work->stepLength <= 0.002f) {
             if (dispModel != 0) {
-                dispModel->flags &= ~0x10000;
+                dispModel->stateBits &= ~MODEL_STATE_BEHAVIOUR_OFF;
             }
-            motion = sceneBytes[0];
-            x3_XenoActorSetMotion(work->actor, 10.0f, motion);
+            x3_XenoActorSetMotion(work->actorSlot, 10.0f, playerMotions[0]);
         } else if ((work->stepLength <= work->walkLimit || (moveRecord->moveFlags & 0x40)) &&
                    !(moveRecord->moveFlags & 0x80)) {
             if (dispModel != 0) {
-                dispModel->flags |= 0x10000;
+                dispModel->stateBits |= MODEL_STATE_BEHAVIOUR_OFF;
             }
-            motion = sceneBytes[1];
-            x3_XenoActorSetMotion(work->actor, 10.0f, motion);
+            x3_XenoActorSetMotion(work->actorSlot, 10.0f, playerMotions[1]);
         } else {
             if (dispModel != 0) {
-                dispModel->flags |= 0x10000;
+                dispModel->stateBits |= MODEL_STATE_BEHAVIOUR_OFF;
             }
-            x3_XenoActorSetMotion(work->actor, 10.0f, sceneBytes[2]);
+            x3_XenoActorSetMotion(work->actorSlot, 10.0f, playerMotions[2]);
         }
         if (arrived) {
             moveRecord->moveFlags &= ~0x20;
@@ -471,115 +410,43 @@ void x3_playerScriptedMoveUpdate(void) {
     }
     if (moveRecord->moveFlags & 0x10) {
         if (didStep) {
-            work->actor->rotation.y =
-                x3_angleTurnTowardHeading(work->offset.x, work->offset.z, work->actor->rotation.y, 0.23f);
+            work->actorSlot->rotation.y =
+                x3_angleTurnTowardHeading(work->offset.x, work->offset.z, work->actorSlot->rotation.y, 0.23f);
         }
     }
 }
 
-s16 *x3_slotSectionGet(s32 index, s32 kind, s32 slot);
-
 /* Writes the low 16 bits of unmaskedValue as the talk flags of the slot (section 8, enepc.talkAlgoType) and returns 1.
  */
 s32 x3_npcSetTalkFlags(s32 entryNumber, s32 unmaskedValue) {
-    s32 storedHalfword;
+    ScriptMoveRecord *record = (ScriptMoveRecord *)x3_slotSectionGet(entryNumber, 0, 8);
 
-    storedHalfword = unmaskedValue & 0xFFFF;
-    *x3_slotSectionGet(entryNumber, 0, 8) = storedHalfword;
+    record->talkFlags = unmaskedValue & 0xFFFF;
     return 1;
 }
-
-typedef struct TalkBlock {
-    u16 talkFlags; /* +0x00 */
-    u16 partner;   /* +0x02, 1000 selects the actor's own binding */
-    u16 phase;     /* +0x04 */
-    s16 countdown; /* +0x06 */
-} TalkBlock;
-
-typedef struct SlotMotionState {
-    unsigned char unmodeled_00[0xC];
-    u16 mode;     /* +0x0C, 32 selects the copy path */
-    u16 modeWord; /* +0x0E */
-    unsigned char unmodeled_10[0x50 - 0x10];
-    union {
-        f32 f;
-        s32 i;
-    } savedValue; /* +0x50 */
-} SlotMotionState;
-
-typedef struct TalkMotionBytes {
-    unsigned char unmodeled_00[0x18];
-    u8 idleMotion; /* +0x18 */
-    unsigned char unmodeled_19[0x1B - 0x19];
-    u8 talkMotion; /* +0x1B */
-    unsigned char unmodeled_1C[0x1D - 0x1C];
-    u8 greetingMotion; /* +0x1D */
-} TalkMotionBytes;
-
-typedef struct TalkActorView {
-    unsigned char unmodeled_00[0x54];
-    union {
-        f32 f;
-        s32 i;
-    } posY; /* +0x54 */
-} TalkActorView;
-
-typedef struct PartnerPose PartnerPose;
-
-typedef struct TalkWorkBlock {
-    f32 posX; /* +0x00 */
-    union {
-        f32 f;
-        s32 i;
-    } posY;   /* +0x04 */
-    f32 posZ; /* +0x08 */
-    unsigned char unmodeled_0C[0x58 - 0x0C];
-    f32 blendValue; /* +0x58 */
-    unsigned char unmodeled_5C[0x80 - 0x5C];
-    SlotMotionState *motionState; /* +0x80 */
-    unsigned char unmodeled_84[0x98 - 0x84];
-    TalkMotionBytes *motionTable; /* +0x98 */
-    PartnerPose *ownPose;         /* +0x9C */
-    TalkActorView *actor;         /* +0xA0 */
-    unsigned char unmodeled_A4[0xA8 - 0xA4];
-    s32 *flagWordPtr; /* +0xA8 */
-    unsigned char unmodeled_AC[0xB8 - 0xAC];
-    TalkBlock *talkBlock; /* +0xB8 */
-} TalkWorkBlock;
-
-typedef struct SlotBindingCell {
-    unsigned char unmodeled_00[0x4];
-    PartnerPose *pose; /* +0x04 */
-} SlotBindingCell;
-
-struct PartnerPose {
-    unsigned char unmodeled_00[0x14];
-    f32 offsetY; /* +0x14 */
-    unsigned char unmodeled_18[0x20 - 0x18];
-    DoublewordAlignedVector4 pivot; /* +0x20 */
-};
 
 /* Talk handler of a character (override handler of the slot), run each frame from the talk flags of section 8: the
    one-shot start (flag 4), the greeting with its countdown (flag 0x10), the talk or idle motion (flag 1 or 0), turning
    toward the partner (flag 2) and looking at the partner's head (flag 8). */
-void x3_npcTalkUpdate(s32 actorHandle) {
-    TalkWorkBlock *actorState;
-    TalkBlock *talkBlock;
-    PartnerPose *partnerPose;
-    TalkActorView *actor;
+void x3_npcTalkUpdate(void) {
+    EnepcWork *work;
+    ScriptMoveRecord *talkBlock;
+    XenoActor *partner;
+    XenoActor *actor;
     s16 countdown;
 
-    actorState = (TalkWorkBlock *)x3_fieldAiWorkBlockGet();
-    talkBlock = actorState->talkBlock;
+    work = (EnepcWork *)x3_fieldAiWorkBlockGet();
+    talkBlock = (ScriptMoveRecord *)work->section8;
     if (talkBlock->partner == 1000) {
-        partnerPose = actorState->ownPose;
+        partner = work->targetActor;
     } else {
-        partnerPose = ((SlotBindingCell *)x3_slotBindingFetch(talkBlock->partner))->pose;
+        partner = x3_slotBindingActor(x3_slotBindingFetch(talkBlock->partner));
     }
+    actor = work->actorSlot;
     if ((talkBlock->talkFlags & 4) != 0 && talkBlock->phase == 0) {
-        if (actorState->motionState->mode == 32) {
-            actorState->motionState->savedValue.f = actorState->actor->posY.f;
-            actorState->motionState->modeWord = 7;
+        if (work->behaviour->kind == 32) {
+            work->behaviour->savedValue = actor->rotation.y;
+            work->behaviour->mode = 7;
         }
         talkBlock->phase = 1;
     }
@@ -587,13 +454,9 @@ void x3_npcTalkUpdate(s32 actorHandle) {
         countdown = talkBlock->countdown;
         if (countdown >= 0) {
             if (countdown == 0) {
-                talkBlock->countdown = x3_actorMotionLength((struct ActorMotionView *)actorState->actor,
-                                                         actorState->motionTable->greetingMotion) -
-                                       1;
-                x3_XenoActorSetMotion(actorState->actor,
-                                   x3_actorMotionBlendTime((struct ActorMotionView *)actorState->actor,
-                                                        actorState->motionTable->greetingMotion),
-                                   actorState->motionTable->greetingMotion);
+                talkBlock->countdown = x3_actorMotionLength(actor, work->section2[MOTION_TABLE_GREETING]) - 1;
+                x3_XenoActorSetMotion(actor, x3_actorMotionBlendTime(actor, work->section2[MOTION_TABLE_GREETING]),
+                                      work->section2[MOTION_TABLE_GREETING]);
             } else {
                 talkBlock->countdown--;
                 if (talkBlock->countdown <= 0) {
@@ -604,22 +467,21 @@ void x3_npcTalkUpdate(s32 actorHandle) {
         }
     }
     if ((talkBlock->talkFlags & 1) != 0) {
-        x3_XenoActorSetMotion(actorState->actor, 10.0f, actorState->motionTable->talkMotion);
+        x3_XenoActorSetMotion(actor, 10.0f, work->section2[MOTION_TABLE_TALK]);
     } else {
-        x3_XenoActorSetMotion(actorState->actor, 10.0f, actorState->motionTable->idleMotion);
+        x3_XenoActorSetMotion(actor, 10.0f, work->section2[MOTION_TABLE_STAND]);
     }
     if ((talkBlock->talkFlags & 2) != 0) {
-        actorState->blendValue = 0.1f;
-        actor = actorState->actor;
-        Vu0SubVectorXYZ12(actorState, &partnerPose->pivot, (u8 *)actor + 32);
-        actorState->actor->posY.f =
-            x3_angleTurnTowardHeading(actorState->posX, actorState->posZ, actor->posY.f, actorState->blendValue);
+        work->blendValue = 0.1f;
+        Vu0SubVectorXYZ12((Vector4 *)&work->position, &partner->position, &actor->position);
+        actor->rotation.y = x3_angleTurnTowardHeading(work->position.x, work->position.z, actor->rotation.y,
+                                                      work->blendValue);
     }
     if ((talkBlock->talkFlags & 8) != 0) {
-        *(DoublewordAlignedVector4 *)actorState = partnerPose->pivot;
-        actorState->posY.f += partnerPose->offsetY;
-        if ((*actorState->flagWordPtr & 0x2000000) == 0) {
-            x3_XenoActorSetFocusTarget(actorState->actor, actorState);
+        work->position = partner->position;
+        work->position.y += partner->extents.y;
+        if ((work->bindingFlags->bindingBits & 0x2000000) == 0) {
+            x3_XenoActorSetFocusTarget(actor, &work->position);
         }
     }
 }
@@ -633,226 +495,167 @@ typedef struct ReactionRuleList {
     u8 count;
 } ReactionRuleList;
 
-float x3_MMathCalcDistSquared(const Vector4 *fromPoint, const Vector4 *toPoint);
-f32 x3_xglSin(f32 angle);
-f32 x3_xglCos(f32 angle);
-s32 x3_xzDotWithinLimit(Vector4 *firstDirection, Vector4 *secondDirection, f32 walkLimit);
-void x3_slotDisarm(s32 slotNumber);
-
 /* Reaction-rule handler (section 6 rules, action 2): plays the motion of the first rule whose slot is within range,
-   looks at that slot and turns toward it. The character never chases; it stops and watches. When no rule matches any
+   looks at that slot and turns toward it. The character never chases, it stops and watches. When no rule matches any
    more, the handler disarms itself. */
 void x3_npcReactionRuleUpdate(void) {
-    struct FieldAiWorkBlock *work;
+    EnepcWork *work;
     ReactionRuleList *ruleList;
-    SlotPose *pose;
+    XenoActor *pose;
     s32 i;
     s32 motion;
     s32 slotId;
     s32 ruleCount;
 
-    work = x3_fieldAiWorkBlockGet();
+    work = (EnepcWork *)x3_fieldAiWorkBlockGet();
     ruleList = (ReactionRuleList *)x3_slotSectionGet(work->slotNumber, 0, 6);
     ruleCount = ruleList->count;
     for (i = 0; i < ruleCount; i++) {
         slotId = ruleList->slots[i];
         if (slotId == 0) {
-            pose = work->pose;
+            pose = work->targetActor;
         } else {
-            pose = x3_slotBindingFetch(slotId)->pose;
+            pose = x3_slotBindingActor(x3_slotBindingFetch(slotId));
         }
-        if (x3_MMathCalcDistSquared(&pose->origin, &work->actor->position) < ruleList->radiusSquared) {
+        if (x3_MMathCalcDistSquared(&pose->position, &work->actorSlot->position) < ruleList->radiusSquared) {
             motion = ruleList->motions[i];
             if (motion == 255) {
-                motion = work->motionTable[24];
-                x3_XenoActorSetMotion(work->actor, 10.0f, motion);
+                x3_XenoActorSetMotion(work->actorSlot, 10.0f, work->section2[MOTION_TABLE_STAND]);
             } else if (motion >= 50) {
-                x3_XenoActorSetMotion(work->actor, 10.0f, motion);
+                x3_XenoActorSetMotion(work->actorSlot, 10.0f, motion);
             } else {
-                s32 sceneIndex = motion + 24;
-
-                x3_XenoActorSetMotion(work->actor, 10.0f, work->motionTable[sceneIndex]);
+                x3_XenoActorSetMotion(work->actorSlot, 10.0f, work->section2[motion + 24]);
             }
-            work->position = pose->origin;
-            work->position.y += pose->height;
-            if (!(work->binding->flagBits.value & 0x2000000)) {
-                x3_XenoActorSetFocusTarget(work->actor, work);
+            work->position = pose->position;
+            work->position.y += pose->extents.y;
+            if (!(work->bindingFlags->bindingBits & 0x2000000)) {
+                x3_XenoActorSetFocusTarget(work->actorSlot, &work->position);
             }
-            work->deltaX = pose->origin.x - work->actor->position.x;
-            work->deltaZ = pose->origin.z - work->actor->position.z;
+            work->deltaX = pose->position.x - work->actorSlot->position.x;
+            work->deltaZ = pose->position.z - work->actorSlot->position.z;
             work->lengthScale = work->deltaX * work->deltaX + work->deltaZ * work->deltaZ;
             work->lengthScale = 1.0f / __builtin_sqrtf(work->lengthScale);
             work->position.x = work->deltaX * work->lengthScale;
             work->position.z = work->deltaZ * work->lengthScale;
-            work->offset.x = x3_xglSin(work->actor->rotation.y);
-            work->offset.z = x3_xglCos(work->actor->rotation.y);
-            if (!x3_xzDotWithinLimit(&work->offset, &work->position, x3_xglCos(1.0471976f) + 1.0f)) {
-                actorSubXYZ(&work->position, &pose->origin, &work->actor->position);
-                work->actor->rotation.y =
-                    x3_angleTurnTowardHeading(work->position.x, work->position.z, work->actor->rotation.y, 0.1f);
+            work->offset.x = x3_xglSin(work->actorSlot->rotation.y);
+            work->offset.z = x3_xglCos(work->actorSlot->rotation.y);
+            if (!x3_xzDotWithinLimit(&work->offset, &work->position,
+                                     x3_xglCos(1.0471976f) + 1.0f)) {
+                actorSubXYZ(&work->position, &pose->position, &work->actorSlot->position);
+                work->actorSlot->rotation.y = x3_angleTurnTowardHeading(work->position.x, work->position.z,
+                                                                        work->actorSlot->rotation.y, 0.1f);
             }
             return;
         }
     }
-    if (work->moveRecord->talkFlags & 4) {
-        if (work->actorModeBlock->kind == 32) {
-            work->actorModeBlock->mode = 7;
+    if (((ScriptMoveRecord *)work->section8)->talkFlags & 4) {
+        if (work->behaviour->kind == 32) {
+            work->behaviour->mode = 7;
         }
     }
     x3_slotDisarm(work->slotNumber);
-    /* kept: the trailing i = ruleCount decides the emitted order; removing it is NOTSTRICT. */
-    i = ruleCount;
 }
 
 /* Sets bits 0 and 1 of the actor's resetFlags and sets the channel value to 0. */
-void x3_xenoActorSetResetFlags(struct XenoChannelOwner *owner) {
+void x3_xenoActorSetResetFlags(SlotBinding *owner) {
     s32 combinedResetFlags;
     XenoActor *actor;
 
-    actor = owner->actor;
+    actor = x3_slotBindingActor(owner);
     combinedResetFlags = actor->resetFlags | 3;
     actor->resetFlags = combinedResetFlags;
     x3_XenoActorSetBlendFrames(actor, 0.0f);
 }
 
-typedef struct ActorSlotState {
-    unsigned char unmodeled_00[0x90];
-    void *slotRecord; /* +0x90 */
-    unsigned char unmodeled_94[0xB0 - 0x94];
-    s32 slotNumber; /* +0xB0 */
-} ActorSlotState;
-
-typedef struct SlotRecordVector {
-    unsigned char unmodeled_00[0x10];
-    f32 vector[3]; /* +0x10 */
-} SlotRecordVector;
-
 /* Clears the three-float vector of the slot record that slotSectionGet(slot, 0, 1) returns. */
 void x3_slotRecordClearVector(void) {
-    ActorSlotState *actorSlotState;
-    SlotRecordVector *slotVector;
+    FieldAiWorkBlock *work;
+    MoveRequest *slotRecord;
     f32 zeroVector;
 
-    actorSlotState = (ActorSlotState *)x3_fieldAiWorkBlockGet();
-    actorSlotState->slotRecord = x3_slotSectionGet(actorSlotState->slotNumber, 0, 1);
-    slotVector = actorSlotState->slotRecord;
+    work = x3_fieldAiWorkBlockGet();
+    slotRecord = (MoveRequest *)x3_slotSectionGet(work->slotNumber, 0, 1);
+    work->activeMotionLink = slotRecord;
     zeroVector = 0.0f;
-    slotVector->vector[2] = zeroVector;
-    slotVector->vector[1] = zeroVector;
-    slotVector->vector[0] = zeroVector;
+    slotRecord->vec10.vector.z = zeroVector;
+    slotRecord->vec10.vector.y = zeroVector;
+    slotRecord->vec10.vector.x = zeroVector;
 }
 
-/* View of an actor: the reset flags word at +0x4EC. */
-typedef struct ActorFlagsView {
-    unsigned char unk_0000[0x4EC];
-    s32 resetFlags;
-} ActorFlagsView;
-
-/* Object whose word at +0x04 is the actor pointer. */
-typedef struct EnepcObject {
-    unsigned char unk_00[0x4];
-    struct ActorFlagsView *actor;
-} EnepcObject;
-
 /* Clears bits 0 and 1 of the actor's reset flags. */
-void x3_sbNativeActorClearResetFlags(EnepcObject *enepcObject) {
-    ActorFlagsView *actor;
+void x3_sbNativeActorClearResetFlags(SlotBinding *owner) {
+    XenoActor *actor;
 
-    actor = enepcObject->actor;
+    actor = x3_slotBindingActor(owner);
     actor->resetFlags &= ~3;
 }
 
-s32 x3_VM_PLUGIN_CNT_GET(s32 index);
-s32 x3_vmArgGet(s32 vm, s32 argIndex);
-s32 x3_rgDispModelGetActorId(s32 argument);
-s32 x3_slotFindActorBinding(s32 actorId);
-void x3_sbSlotJumpRequest(s32 index, s32 mode);
-
-typedef struct DispModelView {
-    s32 modelFlags; /* +0x00 */
-    unsigned char unmodeled_04[0x08 - 0x04];
-    u16 sceneFlags; /* +0x08 */
-    unsigned char unmodeled_0A[0x10 - 0x0A];
-    s32 modelKind; /* +0x10 */
-} DispModelView;
-
-s32 x3_slotSetBehaviour(s32 slotNumber, s32 first, s32 second, s32 mode);
-void x3_slotSetValueSelector(s32 value, s32 which);
-void x3_slotApplyPendingFlags(s32 stream);
-
 /* Script native setAlgoType(modelKey, behaviourType, radiusPercent): gives the character a behaviour type and a
-   territory radius; a failed lookup or a refused type sends jump request 2. */
-s32 x3_enepcSetAlgoType(s32 vm) {
+   territory radius, a failed lookup or a refused type sends jump request 2. */
+s32 x3_enepcSetAlgoType(SbThread *thread, int *status) {
     s32 modelKey;
     s32 behaviourType;
     s32 radiusPercent;
-    s32 actorId;
+    XenoActor *actor;
     s32 instanceSlot;
     s32 emitFlags;
-    DispModelView *dispModel;
+    RgDispModel *dispModel;
 
-    if (x3_VM_PLUGIN_CNT_GET(vm) != 3) {
-        x3_sbSlotJumpRequest(vm, 2);
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 3) {
+        x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
-    modelKey = x3_vmArgGet(vm, 1);
-    behaviourType = x3_vmArgGet(vm, 2);
-    radiusPercent = x3_vmArgGet(vm, 3);
-    actorId = x3_rgDispModelGetActorId(modelKey);
-    if (actorId != 0) {
-        instanceSlot = x3_slotFindActorBinding(actorId);
+    modelKey = x3_vmArgGet(thread, 1);
+    behaviourType = x3_vmArgGet(thread, 2);
+    radiusPercent = x3_vmArgGet(thread, 3);
+    actor = x3_rgDispModelGetActorId(modelKey);
+    if (actor != 0) {
+        instanceSlot = x3_slotFindActorBinding(actor);
         if (instanceSlot != -1) {
-            dispModel = (DispModelView *)x3_RgDispModelFindByKey(modelKey);
-            emitFlags = (dispModel->modelKind == 4);
+            dispModel = x3_RgDispModelFindByKey(modelKey);
+            emitFlags = (dispModel->spawnKind == 4);
             emitFlags = (dispModel->modelFlags & 0x100) ? (emitFlags | 2) : emitFlags;
             if (x3_slotSetBehaviour(instanceSlot, behaviourType, radiusPercent, emitFlags) == 0) {
-                x3_sbSlotJumpRequest(vm, 2);
+                x3_sbSlotJumpRequest(thread, 2);
                 return 0;
             }
             x3_slotSetValueSelector(instanceSlot, 0);
             x3_slotApplyPendingFlags(instanceSlot);
         } else {
-            x3_sbSlotJumpRequest(vm, 2);
+            x3_sbSlotJumpRequest(thread, 2);
             return 0;
         }
     }
     return 1;
 }
 
-s32 x3_vmArgTagGet(s32 vm, s32 index);
-
 /* Script native setParams(modelKey, kind, ...): sets one group of behaviour parameters with the values and tags that
-   follow; an argument-count mismatch sends jump request 2. */
-s32 x3_enepcSetParams(s32 vm) {
+   follow, an argument-count mismatch sends jump request 2. */
+s32 x3_enepcSetParams(SbThread *thread, int *status) {
     s32 modelKey;
     s32 kind;
-    s32 actorId;
+    XenoActor *actor;
     s32 instanceSlot;
     u32 expectedArgCount;
     s32 paramValues[8];
     s32 paramTags[8];
     u32 vmArgNumber;
-    u32 setupArgByteOffset;
 
-    if (x3_VM_PLUGIN_CNT_GET(vm) >= 2) {
-        modelKey = x3_vmArgGet(vm, 1);
-        kind = x3_vmArgGet(vm, 2);
-        actorId = x3_rgDispModelGetActorId(modelKey);
-        if (actorId != 0) {
-            instanceSlot = x3_slotFindActorBinding(actorId);
+    if (x3_VM_PLUGIN_CNT_GET(thread) >= 2) {
+        modelKey = x3_vmArgGet(thread, 1);
+        kind = x3_vmArgGet(thread, 2);
+        actor = x3_rgDispModelGetActorId(modelKey);
+        if (actor != 0) {
+            instanceSlot = x3_slotFindActorBinding(actor);
             if (instanceSlot != -1) {
                 expectedArgCount = x3_slotBehaviourParamsArgCount(instanceSlot, kind);
-                if (x3_VM_PLUGIN_CNT_GET(vm) == expectedArgCount) {
-                    vmArgNumber = 3;
-                    if (expectedArgCount >= vmArgNumber) {
-                        setupArgByteOffset = 0;
-                        for (; vmArgNumber <= expectedArgCount; vmArgNumber++) {
-                            *(s32 *)((u8 *)paramValues + setupArgByteOffset) = x3_vmArgGet(vm, vmArgNumber);
-                            *(s32 *)((u8 *)paramTags + setupArgByteOffset) = x3_vmArgTagGet(vm, vmArgNumber);
-                            setupArgByteOffset += 4;
-                        }
+                if (x3_VM_PLUGIN_CNT_GET(thread) == expectedArgCount) {
+                    for (vmArgNumber = 3; vmArgNumber <= expectedArgCount; vmArgNumber++) {
+                        paramValues[vmArgNumber - 3] = x3_vmArgGet(thread, vmArgNumber);
+                        paramTags[vmArgNumber - 3] = x3_vmArgTagGet(thread, vmArgNumber);
                     }
-                    if (x3_slotSetBehaviourParams(instanceSlot, kind, paramValues, paramTags) != 0) {
+                    if (x3_slotSetBehaviourParams(instanceSlot, kind, (BehaviourParamValues *)paramValues,
+                                                  (BehaviourParamValues *)paramTags) != 0) {
                         return 1;
                     }
                 }
@@ -861,115 +664,99 @@ s32 x3_enepcSetParams(s32 vm) {
             return 1;
         }
     }
-    x3_sbSlotJumpRequest(vm, 2);
+    x3_sbSlotJumpRequest(thread, 2);
     return 0;
 }
 
 /* Script native talkAlgoType(modelKey, value): writes the 16-bit talk flags of the character's section 8. */
-s32 x3_enepcTalkAlgoType(s32 vm) {
+s32 x3_enepcTalkAlgoType(SbThread *thread, int *status) {
     s32 modelKey;
     u16 halfwordValue;
-    s32 actorId;
+    XenoActor *actor;
     s32 instanceSlot;
 
-    if (x3_VM_PLUGIN_CNT_GET(vm) != 2) {
-        x3_sbSlotJumpRequest(vm, 2);
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 2) {
+        x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
-    modelKey = x3_vmArgGet(vm, 1);
-    halfwordValue = x3_vmArgGet(vm, 2);
-    actorId = x3_rgDispModelGetActorId(modelKey);
-    if (actorId != 0) {
-        instanceSlot = x3_slotFindActorBinding(actorId);
+    modelKey = x3_vmArgGet(thread, 1);
+    halfwordValue = x3_vmArgGet(thread, 2);
+    actor = x3_rgDispModelGetActorId(modelKey);
+    if (actor != 0) {
+        instanceSlot = x3_slotFindActorBinding(actor);
         if (instanceSlot != -1) {
             x3_npcSetTalkFlags(instanceSlot, halfwordValue);
         } else {
-            x3_sbSlotJumpRequest(vm, 2);
+            x3_sbSlotJumpRequest(thread, 2);
             return 0;
         }
     }
     return 1;
 }
 
-void x3_slotArmTalkHandler(s32 turnTarget);
-void x3_rgDispModelSetTurnToward(s32 turnFlag, s32 argument);
-
 /* Script native talkStart(modelKey): arms the talk handler of the character and turns the player toward it. */
-s32 x3_enepcTalkStart(s32 vm) {
-    s32 jumpCode;
+s32 x3_enepcTalkStart(SbThread *thread, int *status) {
     s32 modelKey;
-    s32 actorId;
+    XenoActor *actor;
     s32 instanceSlot;
 
-    if (x3_VM_PLUGIN_CNT_GET(vm) != 1) {
-        x3_sbSlotJumpRequest(vm, 2);
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 1) {
+        x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
-    modelKey = x3_vmArgGet(vm, 1);
-    actorId = x3_rgDispModelGetActorId(modelKey);
-    if (actorId != 0) {
-        instanceSlot = x3_slotFindActorBinding(actorId);
-        jumpCode = 2;
+    modelKey = x3_vmArgGet(thread, 1);
+    actor = x3_rgDispModelGetActorId(modelKey);
+    if (actor != 0) {
+        instanceSlot = x3_slotFindActorBinding(actor);
         if (instanceSlot != -1) {
             x3_slotArmTalkHandler(instanceSlot);
             x3_rgDispModelSetTurnToward(1, modelKey);
         } else {
-            x3_sbSlotJumpRequest(vm, jumpCode);
+            x3_sbSlotJumpRequest(thread, 2);
             return 0;
         }
     }
     return 1;
 }
 
-void x3_slotDisarmTalkHandler(s32 slotNumber);
-
 /* Script native talkEnd(modelKey): disarms the talk handler of the character and ends the player's turn toward it. */
-s32 x3_enepcTalkEnd(s32 vm) {
+s32 x3_enepcTalkEnd(SbThread *thread, int *status) {
     s32 modelKey;
-    s32 actorId;
+    XenoActor *actor;
     s32 instanceSlot;
 
-    if (x3_VM_PLUGIN_CNT_GET(vm) != 1) {
-        x3_sbSlotJumpRequest(vm, 2);
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 1) {
+        x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
-    modelKey = x3_vmArgGet(vm, 1);
-    actorId = x3_rgDispModelGetActorId(modelKey);
-    if (actorId != 0) {
-        instanceSlot = x3_slotFindActorBinding(actorId);
+    modelKey = x3_vmArgGet(thread, 1);
+    actor = x3_rgDispModelGetActorId(modelKey);
+    if (actor != 0) {
+        instanceSlot = x3_slotFindActorBinding(actor);
         if (instanceSlot != -1) {
             x3_slotDisarmTalkHandler(instanceSlot);
             x3_rgDispModelSetTurnToward(0, modelKey);
         } else {
-            x3_sbSlotJumpRequest(vm, 2);
+            x3_sbSlotJumpRequest(thread, 2);
             return 0;
         }
     }
     return 1;
 }
 
-typedef struct RgDispModelRecord {
-    s32 modelFlags;                        /* +0x00 */
-    unsigned char unmodeled_04[0x8 - 0x4]; /* +0x04 */
-    unsigned short stateHalf;              /* +0x08 */
-} RgDispModelRecord;
-
-void x3_slotBeginScriptControl(s32 actorSlot);
-void x3_playerScriptControlBegin(void);
-RgDispModelRecord *x3_playerLookBlockGet(void);
-
-/* Script native pause(thread, modelKey): puts the character under script control, or the player when the key is 0. */
-s32 x3_enepcPause(SbThread *thread) {
+/* Script native pause(modelKey): puts the character under script control, or the player when the key is 0. */
+s32 x3_enepcPause(SbThread *thread, int *status) {
     s32 modelKey;
-    s32 actorId;
+    XenoActor *actor;
     s32 instanceSlot;
-    RgDispModelRecord *dispModel;
+    RgDispModel *dispModel;
+
     if (x3_VM_PLUGIN_CNT_GET(thread) == 1) {
         modelKey = x3_vmArgGet(thread, 1);
         if (modelKey != 0) {
-            actorId = x3_rgDispModelGetActorId(modelKey);
-            if (actorId != 0) {
-                instanceSlot = x3_slotFindActorBinding(actorId);
+            actor = x3_rgDispModelGetActorId(modelKey);
+            if (actor != 0) {
+                instanceSlot = x3_slotFindActorBinding(actor);
                 if (instanceSlot != -1) {
                     x3_slotBeginScriptControl(instanceSlot);
                     return 1;
@@ -978,47 +765,54 @@ s32 x3_enepcPause(SbThread *thread) {
                 return 1;
             }
         } else {
-            goto motionTable;
+            x3_playerScriptControlBegin();
+            dispModel = x3_RgDispModelFindByKey(0);
+            dispModel->modelFlags |= MODEL_FLAG_SCRIPT_CONTROL;
+            if (dispModel->modelFlags & 0x100) {
+                ((ScriptMoveRecord *)x3_playerLookBlockGet())->moveFlags |= 0x100;
+            }
+            return 1;
         }
     }
     x3_sbSlotJumpRequest(thread, 2);
     return 0;
-motionTable:
-    x3_playerScriptControlBegin();
-    dispModel = (RgDispModelRecord *)x3_RgDispModelFindByKey(0);
-    dispModel->modelFlags |= 0x80000;
-    if (dispModel->modelFlags & 0x100) {
-        ((RgDispModelRecord *)x3_playerLookBlockGet())->stateHalf |= 0x100;
-    }
-    return 1;
 }
 
-void x3_slotEndScriptControl(s32 instanceSlot);
-s32 x3_playerActorGet(void);
-void x3_tiMRStateSetPosition(void *motionState, float position);
-void x3_playerScriptControlEnd(void);
-
-/* Script native action(vm, modelKey): gives the character back to its behaviour (clears the 0x10000 flag of its model);
+/* Script native action(modelKey): gives the character back to its behaviour (clears the 0x10000 flag of its model),
    key 0 does the same for the player. */
-s32 x3_enepcAction(s32 vm) {
+s32 x3_enepcAction(SbThread *thread, int *status) {
     s32 modelKey;
-    s32 actorId;
+    XenoActor *actor;
     s32 instanceSlot;
-    s32 *dispModelWords;
+    RgDispModel *dispModel;
 
-    if (x3_VM_PLUGIN_CNT_GET(vm) == 1) {
-        modelKey = x3_vmArgGet(vm, 1);
+    if (x3_VM_PLUGIN_CNT_GET(thread) == 1) {
+        modelKey = x3_vmArgGet(thread, 1);
         if (modelKey == 0) {
-            goto no_model;
+            XenoActor *playerActor;
+
+            dispModel = x3_RgDispModelFindByKey(0);
+            playerActor = x3_playerActorGet();
+            if (dispModel != 0) {
+                dispModel->stateBits &= ~MODEL_STATE_BEHAVIOUR_OFF;
+                dispModel->modelFlags &= ~MODEL_FLAG_SCRIPT_CONTROL;
+            }
+            if (playerActor != 0) {
+                playerActor->resetFlags &= ~2;
+                x3_tiMRStateSetPosition(&playerActor->motionPack.bodyAnimBlend, 0.0f);
+                playerActor->motionPack.bodyAnimBlend.speed = 1.0f;
+            }
+            x3_playerScriptControlEnd();
+            return 1;
         }
-        dispModelWords = x3_RgDispModelFindByKey(modelKey);
-        actorId = x3_rgDispModelGetActorId(modelKey);
-        if (actorId != 0) {
-            instanceSlot = x3_slotFindActorBinding(actorId);
+        dispModel = x3_RgDispModelFindByKey(modelKey);
+        actor = x3_rgDispModelGetActorId(modelKey);
+        if (actor != 0) {
+            instanceSlot = x3_slotFindActorBinding(actor);
             if (instanceSlot != -1) {
                 x3_slotEndScriptControl(instanceSlot);
-                if (dispModelWords != 0) {
-                    dispModelWords[2] &= 0xfffeffff;
+                if (dispModel != 0) {
+                    dispModel->stateBits &= ~MODEL_STATE_BEHAVIOUR_OFF;
                 }
                 return 1;
             }
@@ -1026,274 +820,219 @@ s32 x3_enepcAction(s32 vm) {
             return 1;
         }
     }
-    x3_sbSlotJumpRequest(vm, 2);
+    x3_sbSlotJumpRequest(thread, 2);
     return 0;
-no_model: {
-    s32 *defaultModelWords;
-    s32 sceneWord;
-
-    defaultModelWords = x3_RgDispModelFindByKey(0);
-    sceneWord = x3_playerActorGet();
-    if (defaultModelWords != 0) {
-        defaultModelWords[2] &= 0xfffeffff;
-        defaultModelWords[0] &= 0xfff7ffff;
-    }
-    if (sceneWord != 0) {
-        *(s32 *)(sceneWord + 1260) &= 0xfffffffd;
-        x3_tiMRStateSetPosition((void *)(sceneWord + 1392), 0.0f);
-        *(float *)(sceneWord + 1396) = 1.0f;
-    }
-    x3_playerScriptControlEnd();
-    return 1;
-}
 }
 
-void x3_actorApplyMotionRequest(s32 record, s32 instance, s32 *spec);
-
-/* Script native motion(vm, ...): six arguments; plays a motion on the character or the player and clears 0x20 of the
-   scripted-move flags at +8 of section 8. */
-s32 x3_enepcMotion(s32 vm) {
-    s32 spec[5];
+/* Script native motion(modelKey, ...): six arguments, plays a motion on the character or the player and clears 0x20 of
+   the scripted-move flags of section 8. */
+s32 x3_enepcMotion(SbThread *thread, int *status) {
+    MotionRequest request;
     s32 modelKey;
-    s32 *dispModelWords;
+    RgDispModel *dispModel;
     s32 instanceSlot;
-    s32 *binding;
-    s16 *moveBlock;
+    ScriptMoveRecord *moveBlock;
 
-    if (x3_VM_PLUGIN_CNT_GET(vm) == 6) {
-        modelKey = x3_vmArgGet(vm, 1);
-        dispModelWords = x3_RgDispModelFindByKey(modelKey);
-        if (dispModelWords[9] != 0 || modelKey == 0) {
-            instanceSlot = x3_slotFindActorBinding(dispModelWords[9]);
+    if (x3_VM_PLUGIN_CNT_GET(thread) == 6) {
+        modelKey = x3_vmArgGet(thread, 1);
+        dispModel = x3_RgDispModelFindByKey(modelKey);
+        if (dispModel != 0 && (dispModel->actor != 0 || modelKey == 0)) {
+            instanceSlot = x3_slotFindActorBinding(dispModel->actor);
             if (instanceSlot == -1 && modelKey != 0) {
                 return 1;
             }
-            spec[0] = x3_vmArgGet(vm, 2);
-            if (x3_vmArgTagGet(vm, 3) != 0) {
-                spec[1] = x3_vmArgGet(vm, 3);
+            request.motion = x3_vmArgGet(thread, 2);
+            if (x3_vmArgTagGet(thread, 3) != 0) {
+                request.speedPercent = x3_vmArgGet(thread, 3);
             } else {
-                spec[1] = 100;
+                request.speedPercent = 100;
             }
-            if (x3_vmArgTagGet(vm, 4) != 0) {
-                spec[2] = x3_vmArgGet(vm, 4) + 1;
+            if (x3_vmArgTagGet(thread, 4) != 0) {
+                request.startFramePlusOne = x3_vmArgGet(thread, 4) + 1;
             } else {
-                spec[2] = 0;
+                request.startFramePlusOne = 0;
             }
-            if (x3_vmArgTagGet(vm, 5) != 0) {
-                spec[3] = x3_vmArgGet(vm, 5) + 1;
+            if (x3_vmArgTagGet(thread, 5) != 0) {
+                request.endFramePlusOne = x3_vmArgGet(thread, 5) + 1;
             } else {
-                spec[3] = 0;
+                request.endFramePlusOne = 0;
             }
-            spec[4] = x3_vmArgGet(vm, 6);
+            request.useBlend = x3_vmArgGet(thread, 6);
             if (modelKey == 0) {
-                x3_actorApplyMotionRequest(x3_playerActorGet(), x3_playerMotionTableGet(), spec);
-                moveBlock = (s16 *)x3_playerLookBlockGet();
+                x3_actorApplyMotionRequest(x3_playerActorGet(), x3_playerMotionTableGet(), &request);
+                moveBlock = (ScriptMoveRecord *)x3_playerLookBlockGet();
             } else {
-                binding = (s32 *)x3_slotBindingFetch(instanceSlot);
-                x3_actorApplyMotionRequest(binding[1], (s32)x3_slotSectionGet(instanceSlot, 0, 2) + 24, spec);
-                moveBlock = x3_slotSectionGet(instanceSlot, 0, 8);
+                x3_actorApplyMotionRequest(x3_slotBindingActor(x3_slotBindingFetch(instanceSlot)),
+                                           (u8 *)x3_slotSectionGet(instanceSlot, 0, 2) + 24, &request);
+                moveBlock = (ScriptMoveRecord *)x3_slotSectionGet(instanceSlot, 0, 8);
             }
-            *(u16 *)((u8 *)moveBlock + 8) &= 0xffdf;
-            goto request_done;
-        }
-    }
-    x3_sbSlotJumpRequest(vm, 2);
-    return 0;
-request_done:
-    return 1;
-}
-
-void x3_npcScriptMoveFromSpec(s32 drawState, s32 *spec);
-
-/* Script native lookat(vm, ...): five arguments; writes the look-at target and offset into section 8 of the character
-   or of the player. */
-s32 x3_enepcLookAt(s32 vm) {
-    s32 spec[5];
-    s32 modelKey;
-    s32 actorId;
-    s32 instanceSlot;
-    s32 moveBlock;
-
-    if (x3_VM_PLUGIN_CNT_GET(vm) == 5) {
-        modelKey = x3_vmArgGet(vm, 1);
-        actorId = x3_rgDispModelGetActorId(modelKey);
-        if (actorId == 0) {
-            goto request_granted;
-        }
-        instanceSlot = x3_slotFindActorBinding(actorId);
-        if (instanceSlot != -1 || modelKey == 0) {
-            spec[0] = 0;
-            if (x3_vmArgTagGet(vm, 2) != 0) {
-                spec[1] = x3_vmArgGet(vm, 2);
-            } else {
-                spec[1] = -1;
-            }
-            spec[2] = x3_vmArgGet(vm, 3);
-            spec[3] = x3_vmArgGet(vm, 4);
-            spec[4] = x3_vmArgGet(vm, 5);
-            if (modelKey == 0) {
-                moveBlock = x3_playerLookBlockGet();
-            } else {
-                moveBlock = (s32)x3_slotSectionGet(instanceSlot, 0, 8);
-            }
-            x3_npcScriptMoveFromSpec(moveBlock, spec);
+            moveBlock->moveFlags &= 0xffdf;
             return 1;
         }
     }
-    x3_sbSlotJumpRequest(vm, 2);
+    x3_sbSlotJumpRequest(thread, 2);
     return 0;
-request_granted:
-    return 1;
 }
 
-union FloatWordView {
-    float f;
-    s32 w;
-};
-
-/* Script native move(vm, ...): eight arguments; writes the move target and frame count into section 8 of the character
-   or of the player; the first three floats default to the current vector at +0, +4 and +8, scaled by 100. */
-s32 x3_enepcMove(s32 vm) {
-    s32 spec[8];
+/* Script native lookat(modelKey, ...): five arguments, writes the look-at target and offset into section 8 of the
+   character or of the player. */
+s32 x3_enepcLookAt(SbThread *thread, int *status) {
+    ScriptMoveSpec spec;
     s32 modelKey;
-    s32 actorId;
+    XenoActor *actor;
     s32 instanceSlot;
-    s32 vectorAddress;
-    s32 moveBlock;
+    ScriptMoveRecord *moveBlock;
 
-    if (x3_VM_PLUGIN_CNT_GET(vm) == 8) {
-        modelKey = x3_vmArgGet(vm, 1);
-        actorId = x3_rgDispModelGetActorId(modelKey);
-        if (actorId == 0) {
-            goto request_done;
+    if (x3_VM_PLUGIN_CNT_GET(thread) == 5) {
+        modelKey = x3_vmArgGet(thread, 1);
+        actor = x3_rgDispModelGetActorId(modelKey);
+        if (actor == 0) {
+            return 1;
         }
-        instanceSlot = x3_slotFindActorBinding(actorId);
+        instanceSlot = x3_slotFindActorBinding(actor);
         if (instanceSlot != -1 || modelKey == 0) {
+            memset(&spec, 0, sizeof(spec));
+            spec.kind = 0;
+            if (x3_vmArgTagGet(thread, 2) != 0) {
+                spec.key = x3_vmArgGet(thread, 2);
+            } else {
+                spec.key = -1;
+            }
+            spec.unk_08 = x3_vmArgGet(thread, 3);
+            spec.unk_0C = x3_vmArgGet(thread, 4);
+            spec.tail.unk_10 = x3_vmArgGet(thread, 5);
             if (modelKey == 0) {
-                vectorAddress = x3_playerActorGet() + 32;
+                moveBlock = (ScriptMoveRecord *)x3_playerLookBlockGet();
             } else {
-                vectorAddress = actorId + 32;
+                moveBlock = (ScriptMoveRecord *)x3_slotSectionGet(instanceSlot, 0, 8);
             }
-            spec[0] = 1;
-            if (x3_vmArgTagGet(vm, 2) != 0) {
-                spec[1] = x3_vmArgGet(vm, 2);
-            } else {
-                spec[1] = (s32)(((union FloatWordView *)(vectorAddress + 0))->f * 100.0f);
-            }
-            if (x3_vmArgTagGet(vm, 3) != 0) {
-                spec[2] = x3_vmArgGet(vm, 3);
-            } else {
-                spec[2] = (s32)(((union FloatWordView *)(vectorAddress + 4))->f * 100.0f);
-            }
-            if (x3_vmArgTagGet(vm, 4) != 0) {
-                spec[3] = x3_vmArgGet(vm, 4);
-            } else {
-                spec[3] = (s32)(((union FloatWordView *)(vectorAddress + 8))->f * 100.0f);
-            }
-            spec[4] = x3_vmArgGet(vm, 5);
-            spec[5] = x3_vmArgGet(vm, 6);
-            spec[6] = x3_vmArgGet(vm, 7);
-            spec[7] = x3_vmArgGet(vm, 8);
-            if (modelKey == 0) {
-                moveBlock = x3_playerLookBlockGet();
-            } else {
-                moveBlock = (s32)x3_slotSectionGet(instanceSlot, 0, 8);
-            }
-            x3_npcScriptMoveFromSpec(moveBlock, spec);
-            goto request_done;
+            x3_npcScriptMoveFromSpec(moveBlock, &spec);
+            return 1;
         }
     }
-    x3_sbSlotJumpRequest(vm, 2);
+    x3_sbSlotJumpRequest(thread, 2);
     return 0;
-request_done:
-    return 1;
 }
 
+/* Script native move(modelKey, ...): eight arguments, writes the move target and frame count into section 8 of the
+   character or of the player. The first three values default to the current position times 100. */
+s32 x3_enepcMove(SbThread *thread, int *status) {
+    ScriptMoveSpec spec;
+    s32 modelKey;
+    XenoActor *actor;
+    XenoActor *positionActor;
+    s32 instanceSlot;
+    ScriptMoveRecord *moveBlock;
+
+    if (x3_VM_PLUGIN_CNT_GET(thread) == 8) {
+        modelKey = x3_vmArgGet(thread, 1);
+        actor = x3_rgDispModelGetActorId(modelKey);
+        if (actor == 0) {
+            return 1;
+        }
+        instanceSlot = x3_slotFindActorBinding(actor);
+        if (instanceSlot != -1 || modelKey == 0) {
+            if (modelKey == 0) {
+                positionActor = x3_playerActorGet();
+            } else {
+                positionActor = actor;
+            }
+            spec.kind = 1;
+            if (x3_vmArgTagGet(thread, 2) != 0) {
+                spec.key = x3_vmArgGet(thread, 2);
+            } else {
+                spec.key = (s32)(positionActor->position.x * 100.0f);
+            }
+            if (x3_vmArgTagGet(thread, 3) != 0) {
+                spec.unk_08 = x3_vmArgGet(thread, 3);
+            } else {
+                spec.unk_08 = (s32)(positionActor->position.y * 100.0f);
+            }
+            if (x3_vmArgTagGet(thread, 4) != 0) {
+                spec.unk_0C = x3_vmArgGet(thread, 4);
+            } else {
+                spec.unk_0C = (s32)(positionActor->position.z * 100.0f);
+            }
+            spec.tail.unk_10 = x3_vmArgGet(thread, 5);
+            spec.unk_14 = x3_vmArgGet(thread, 6);
+            spec.unk_18 = x3_vmArgGet(thread, 7);
+            spec.unk_1C = x3_vmArgGet(thread, 8);
+            if (modelKey == 0) {
+                moveBlock = (ScriptMoveRecord *)x3_playerLookBlockGet();
+            } else {
+                moveBlock = (ScriptMoveRecord *)x3_slotSectionGet(instanceSlot, 0, 8);
+            }
+            x3_npcScriptMoveFromSpec(moveBlock, &spec);
+            return 1;
+        }
+    }
+    x3_sbSlotJumpRequest(thread, 2);
+    return 0;
+}
+
+/* The two first words of a loaded resource: the offset of the first section and a flag word for it. */
 typedef struct ActorPayloadWords {
     s32 baseOffset;    /* +0x00 */
     s32 sectionOffset; /* +0x04 */
 } ActorPayloadWords;
 
-s32 x3_poolBlockFindByTag(s32 unit, s32 channel, s32 command, s32 timeout);
-s32 x3_xcLocatePayload(ActorPayloadWords **out, s32 handle);
-
-/* Script native ExMotion(thread, modelKey, payloadKey): stores the address of the first section of a loaded resource as
-   the extra motion set of the actor (word +0x518). */
-s32 x3_enepcExMotion(SbThread *thread) {
+/* Script native ExMotion(modelKey, payloadKey): stores the address of the first section of a loaded resource as the
+   extra motion set of the actor (resource slot 5). */
+s32 x3_enepcExMotion(SbThread *thread, int *status) {
     ActorPayloadWords *payloadRoot;
-    ActorPayloadWords *sectionView;
     s32 modelKey;
     s32 payloadKey;
-    s32 actorId;
+    XenoActor *actor;
     s32 instanceSlot;
-    s32 payloadId;
-    s32 storedValue;
+    void *payloadBlock;
 
     if (x3_VM_PLUGIN_CNT_GET(thread) != 2) {
-        goto tail;
+        x3_sbSlotJumpRequest(thread, 2);
+        return 0;
     }
     modelKey = x3_vmArgGet(thread, 1);
     payloadKey = x3_vmArgGet(thread, 2);
-    actorId = x3_rgDispModelGetActorId(modelKey);
-    if (actorId != 0) {
-        instanceSlot = x3_slotFindActorBinding(actorId);
+    actor = x3_rgDispModelGetActorId(modelKey);
+    if (actor != 0) {
+        instanceSlot = x3_slotFindActorBinding(actor);
         if (instanceSlot == -1 && modelKey != 0) {
-            goto tail;
+            x3_sbSlotJumpRequest(thread, 2);
+            return 0;
         }
-        payloadId = x3_poolBlockFindByTag(0, 0, payloadKey, -1);
-        if (payloadId == 0) {
-            goto ret;
+        payloadBlock = x3_poolBlockFindByTag(0, 0, payloadKey, -1);
+        if (payloadBlock == 0) {
+            return 1;
         }
-        x3_xcLocatePayload(&payloadRoot, payloadId);
-        sectionView = payloadRoot;
+        x3_xcLocatePayload(&payloadRoot, payloadBlock);
         if (modelKey == 0) {
-            actorId = x3_playerActorGet();
+            actor = x3_playerActorGet();
         }
-        storedValue = sectionView->sectionOffset != 0 ? (s32)payloadRoot + sectionView->baseOffset : 0;
-        *(s32 *)(actorId + 1304) = storedValue;
-        goto ret;
-    } else {
+        actor->rsrc[XAct_Rsrc_5] = payloadRoot->sectionOffset != 0 ? (u8 *)payloadRoot + payloadRoot->baseOffset : 0;
         return 1;
     }
-tail:
-    x3_sbSlotJumpRequest(thread, 2);
-    return 0;
-ret:
     return 1;
 }
 
-struct VmSlotWordPair {
-    s32 recordSlotNo;
-    s32 updatedValue;
-};
-
-void x3_actorSetMotionTableEntry(s32 playback, u8 *slotBytes, struct VmSlotWordPair *indexedByte);
-
-/* Script native defaultMotion(vm, modelKey, entry, motion): changes one entry of the motion table of the character or
-   of the player. */
-s32 x3_enepcDefaultMotion(s32 vm) {
-    struct VmSlotWordPair editArgs;
-    s16 *instanceWords;
+/* Script native defaultMotion(modelKey, entry, motion): changes one entry of the motion table of the character or of
+   the player. */
+s32 x3_enepcDefaultMotion(SbThread *thread, int *status) {
+    MotionTableEdit edit;
     s32 modelKey;
-    s32 actorId;
+    XenoActor *actor;
     s32 instanceSlot;
-    s32 sceneWord;
-    s32 sceneFlags;
-    if (x3_VM_PLUGIN_CNT_GET(vm) == 3) {
-        modelKey = x3_vmArgGet(vm, 1);
-        actorId = x3_rgDispModelGetActorId(modelKey);
-        if (actorId != 0) {
-            instanceSlot = x3_slotFindActorBinding(actorId);
+
+    if (x3_VM_PLUGIN_CNT_GET(thread) == 3) {
+        modelKey = x3_vmArgGet(thread, 1);
+        actor = x3_rgDispModelGetActorId(modelKey);
+        if (actor != 0) {
+            instanceSlot = x3_slotFindActorBinding(actor);
             if (instanceSlot != -1 || modelKey == 0) {
-                editArgs.recordSlotNo = x3_vmArgGet(vm, 2);
-                editArgs.updatedValue = x3_vmArgGet(vm, 3);
+                edit.entry = x3_vmArgGet(thread, 2);
+                edit.newMotion = x3_vmArgGet(thread, 3);
                 if (modelKey == 0) {
-                    sceneWord = x3_playerActorGet();
-                    sceneFlags = x3_playerMotionTableGet();
-                    x3_actorSetMotionTableEntry(sceneWord, (u8 *)sceneFlags, &editArgs);
+                    x3_actorSetMotionTableEntry(x3_playerActorGet(), x3_playerMotionTableGet(), &edit);
                 } else {
-                    instanceWords = x3_slotSectionGet(instanceSlot, 0, 2);
-                    x3_actorSetMotionTableEntry(actorId, (u8 *)instanceWords + 0x18, &editArgs);
+                    x3_actorSetMotionTableEntry(actor, (u8 *)x3_slotSectionGet(instanceSlot, 0, 2) + 0x18, &edit);
                 }
                 return 1;
             }
@@ -1301,29 +1040,29 @@ s32 x3_enepcDefaultMotion(s32 vm) {
             return 1;
         }
     }
-    x3_sbSlotJumpRequest(vm, 2);
+    x3_sbSlotJumpRequest(thread, 2);
     return 0;
 }
 
-extern struct SbNativeMethod x3_enepcNativeTable[];
+extern SbNativeMethod x3_enepcNativeTable[];
 
 /* Registers the enepc native table under the module name enepc. */
 void x3_enepcRegisterNatives(void) {
     x3_sbNativeOwnerAdd(x3_enepcModuleName, x3_enepcNativeTable);
 }
 
-struct SbNativeMethod x3_enepcNativeTable[13] = {
-    {x3_enepcNameSetAlgoType, x3_enepcSetAlgoType},
-    {x3_enepcNameSetParams, x3_enepcSetParams},
-    {x3_enepcNameTalkAlgoType, x3_enepcTalkAlgoType},
-    {x3_enepcNameTalkStart, x3_enepcTalkStart},
-    {x3_enepcNameTalkEnd, x3_enepcTalkEnd},
-    {x3_enepcNamePause, x3_enepcPause},
-    {x3_enepcNameAction, x3_enepcAction},
-    {x3_enepcNameMotion, x3_enepcMotion},
-    {x3_enepcNameExMotion, x3_enepcExMotion},
-    {x3_enepcNameDefaultMotion, x3_enepcDefaultMotion},
-    {x3_enepcNameLookat, x3_enepcLookAt},
-    {x3_enepcNameMove, x3_enepcMove},
-    {0, 0},
+SbNativeMethod x3_enepcNativeTable[13] = {
+    {x3_enepcNameSetAlgoType, x3_enepcSetAlgoType, 3},
+    {x3_enepcNameSetParams, x3_enepcSetParams, 2},
+    {x3_enepcNameTalkAlgoType, x3_enepcTalkAlgoType, 2},
+    {x3_enepcNameTalkStart, x3_enepcTalkStart, 1},
+    {x3_enepcNameTalkEnd, x3_enepcTalkEnd, 1},
+    {x3_enepcNamePause, x3_enepcPause, 1},
+    {x3_enepcNameAction, x3_enepcAction, 1},
+    {x3_enepcNameMotion, x3_enepcMotion, 6},
+    {x3_enepcNameExMotion, x3_enepcExMotion, 2},
+    {x3_enepcNameDefaultMotion, x3_enepcDefaultMotion, 3},
+    {x3_enepcNameLookat, x3_enepcLookAt, 5},
+    {x3_enepcNameMove, x3_enepcMove, 8},
+    {0, 0, 0},
 };

@@ -1,27 +1,23 @@
 #include "common.h"
+#include "main/gameLoop.h"
+#include "main/messageControl.h"
+#include "main/messageRuntime.h"
+#include "main/textStep.h"
+#include "main/buttonPicture.h"
+#include "main/xgl_font.h"
+#include "main/xgl_render.h"
+#include "main/gs_packet_setup.h"
 
-typedef signed char s8;
-
-typedef int s32;
-
-typedef float f32;
-
-typedef unsigned char u8;
+/* Port: the original queued a function and an argument word for a scratch packet batch (xglPacketScratchBegin, the
+ * batch pointers, xglPacketScratchFlush). The packet batch is gone. A queued call draws through the 2D interface when
+ * the queue runs, in queue order, and takes a pointer where the original took a word. */
 
 void x3_scratchBatchQueueClear(void);
 
-/* Origin of the window being drawn and its display mode: the record at gWindowParams. */
-typedef struct WindowParams {
-    f32 originX;
-    f32 originY;
-    s32 displayMode;
-} WindowParams;
+WindowParams x3_gWindowParams[1];
 
-extern WindowParams x3_gWindowParams[];
-
-/* Stores the window origin and display mode in gWindowParams[0], after clearing the queued scratch batch callbacks. */
+/* Stores the window origin and display mode in gWindowParams[0], after clearing the queued deferred calls. */
 void x3_messageParamsSet(s32 displayMode, f32 originX, f32 originY) {
-    extern void x3_scratchBatchQueueClear();
     f32 storedOriginX;
     f32 storedOriginY;
     s32 storedDisplayMode;
@@ -35,76 +31,67 @@ void x3_messageParamsSet(s32 displayMode, f32 originX, f32 originY) {
     x3_gWindowParams[0].displayMode = storedDisplayMode;
 }
 
-extern s32 x3_gScratchBatchQueueCount;
+#define DEFERRED_CALL_COUNT 7
 
-/* Queues callback with its arg for the scratch batch run by scratchBatchRunCallbacks; a full queue (7 entries) drops
- * it. */
-void x3_scratchBatchQueueCallback(void (*callback)(void), s32 queuedArg) {
-    extern s32 x3_gScratchBatchQueueCount;
-    extern unsigned int x3_gDeferredCallQueue[14];
-    s32 queueIndex = x3_gScratchBatchQueueCount;
+typedef struct DeferredCallEntry {
+    X3DeferredCall callback;
+    void *arg;
+} DeferredCallEntry;
 
-    if (queueIndex < 7) {
-        x3_gScratchBatchQueueCount = queueIndex + 1;
-        ((unsigned int *)x3_gDeferredCallQueue)[queueIndex * 2] = (unsigned int)callback;
-        ((s32 *)x3_gDeferredCallQueue)[queueIndex * 2 + 1] = queuedArg;
+static DeferredCallEntry sDeferredCallQueue[DEFERRED_CALL_COUNT];
+static s32 sDeferredCallCount;
+
+/* Queues callback with its arg for the end of the window being drawn. A full queue (7 entries) drops it. */
+void x3_scratchBatchQueueCallback(X3DeferredCall callback, void *arg) {
+    s32 queueIndex = sDeferredCallCount;
+
+    if (queueIndex < DEFERRED_CALL_COUNT) {
+        sDeferredCallCount = queueIndex + 1;
+        sDeferredCallQueue[queueIndex].callback = callback;
+        sDeferredCallQueue[queueIndex].arg = arg;
     }
 }
 
-void x3_xglPacketScratchBegin();
-void x3_xglPacketScratchGetBatch();
-void x3_xglPacketScratchFlush();
-
-/* Runs the queued callbacks in order inside one scratch batch, then empties the queue. */
+/* Runs the queued calls in order, then empties the queue. */
 void x3_scratchBatchRunCallbacks(void) {
-    extern void x3_xglPacketScratchBegin(void);
-    extern void x3_xglPacketScratchGetBatch(void **quadsOut, s32 **countOut);
-    extern void x3_xglPacketScratchFlush(void);
-    extern s32 x3_gScratchBatchQueueCount;
-    extern unsigned int x3_gDeferredCallQueue[14];
-    void *batchQuads;
-    s32 *batchCount;
     s32 queuedIndex;
-    void (*queuedCallback)(void *, s32 *, s32);
-    s32 queuedArg;
 
-    if (x3_gScratchBatchQueueCount != 0) {
-        x3_xglPacketScratchBegin();
-        x3_xglPacketScratchGetBatch(&batchQuads, &batchCount);
-        for (queuedIndex = 0; queuedIndex < x3_gScratchBatchQueueCount; queuedIndex++) {
-            queuedCallback = (void (*)(void *, s32 *, s32))((unsigned int *)x3_gDeferredCallQueue)[queuedIndex * 2];
-            queuedArg = ((s32 *)x3_gDeferredCallQueue)[queuedIndex * 2 + 1];
-            queuedCallback(batchQuads, batchCount, queuedArg);
+    if (sDeferredCallCount != 0) {
+        for (queuedIndex = 0; queuedIndex < sDeferredCallCount; queuedIndex++) {
+            sDeferredCallQueue[queuedIndex].callback(sDeferredCallQueue[queuedIndex].arg);
         }
-        x3_xglPacketScratchFlush();
-        x3_gScratchBatchQueueCount = 0;
+        sDeferredCallCount = 0;
     }
 }
 
 extern f32 x3_gMessageDimAlpha;
 
-/* Empties the queue of scratch batch callbacks (gScratchBatchQueueCount = 0). */
+/* Empties the queue of deferred calls. */
 void x3_scratchBatchQueueClear(void) {
-    x3_gScratchBatchQueueCount = 0;
+    sDeferredCallCount = 0;
 }
 
-void x3_messageFrameDraw(void);
-extern unsigned char x3_gMessageDrawList[];
-extern void (*gFrameUpdateHooks[])(void);
-s32 x3_buttonPictureTableInit();
-void x3_talkPartnerReset();
-void x3_followSlotsClearAll();
-void x3_messageNativesRegister();
-void x3_messageBlockReset();
-void x3_faceCacheClear();
-void x3_eventPictureReset();
-void x3_nameplateResetInactive();
+/* Bit 0x4000 of the game loop's flags (LOOP_FLAG_START_MENU_OPEN) holds the windows while the pause menu is open. */
+#define GAME_LOOP_FLAGS (x3_gGameLoopRuntimeStorage.loopFlags)
+
+void x3_messageFrameDraw(XglPacket *packet);
+/* Draw list of the message windows: 40 entries, each a text step or a selection box. */
+#define DRAW_LIST_COUNT 40
+static void *sMessageDrawList[DRAW_LIST_COUNT];
+/* The hook slot of the message windows: slot X3_RENDER_HOOK_FRAME_UPDATE of the final packet callbacks (the original
+ * named it gFrameUpdateHooks). */
+#define gFrameUpdateHook (x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_FRAME_UPDATE])
+void x3_talkPartnerReset(void);
+void x3_followSlotsClearAll(void);
+void x3_messageBlockReset(void);
+void x3_faceCacheClear(void);
+void x3_eventPictureReset(void);
+void x3_nameplateResetInactive(void);
 
 /* Starts the message system for a place: resets the effects, follow slots, talk partner, text tags,
    draw list and face cache, registers the talk and extalk natives; clears the frame alpha and the minigame flag
-   gMessageMinigameFlag, and installs messageFrameDraw as frame hook 0. */
+   gMessageMinigameFlag, and installs messageFrameDraw as the frame update hook. */
 void x3_messageSystemInit(void) {
-    extern s8 x3_gMessageMinigameFlag;
     x3_messageBlockReset();
     x3_followSlotsClearAll();
     x3_talkPartnerReset();
@@ -113,48 +100,41 @@ void x3_messageSystemInit(void) {
     x3_faceCacheClear();
     x3_eventPictureReset();
     x3_messageNativesRegister();
-    memset(x3_gMessageDrawList, 0, 0xA0);
+    memset(sMessageDrawList, 0, sizeof(sMessageDrawList));
     x3_gMessageDimAlpha = 0.0f;
     x3_gMessageMinigameFlag = 0;
-    gFrameUpdateHooks[0] = x3_messageFrameDraw;
+    gFrameUpdateHook = x3_messageFrameDraw;
 }
-
-void x3_messageSystemInit(void);
 
 /* Runs messageSystemInit and then sets the minigame flag gMessageMinigameFlag (the message system then skips the talk
  * partner refresh). */
 void x3_messageSystemBegin(void) {
-    extern s8 x3_gMessageMinigameFlag;
-    extern void x3_messageSystemInit();
     x3_messageSystemInit();
     x3_gMessageMinigameFlag = 1;
 }
 
-extern s32 x3_gGameLoopRuntimeStorage[];
-void x3_keywordLabelsUpdate();
-void x3_textStepCounterAdvance();
-void x3_messageUpdateAll();
+void x3_keywordLabelsUpdate(void);
 
 /* Per-frame update of the message system (the "Talk" profile): runs messageUpdateAll; unless bit 0x4000 of
    gGameLoopRuntimeStorage[0] is set, also advances the follow slots and the text step counter. */
 void x3_messageSystemStep(void) {
     x3_messageUpdateAll();
-    if (!(x3_gGameLoopRuntimeStorage[0] & 0x4000)) {
+    if (!(GAME_LOOP_FLAGS & 0x4000)) {
         x3_keywordLabelsUpdate();
         x3_textStepCounterAdvance();
     }
 }
 
-void x3_talkPartnerRefresh();
-void x3_eventPictureDraw();
-void x3_messageModeLabelDraw();
-void x3_drawListSortByKey();
-void x3_drawListRender();
+void x3_talkPartnerRefresh(void);
+void x3_eventPictureDraw(void);
+void x3_messageModeLabelDraw(void);
+void x3_drawListSortByKey(void);
+void x3_drawListRender(void);
 
-/* Per-frame draw hook (gFrameUpdateHooks[0]): draws the event picture, sorts and renders the draw list, draws the
+/* Per-frame draw hook (the frame update hook): draws the event picture, sorts and renders the draw list, draws the
    message mode label, and refreshes the talk partner while the minigame flag is not set. */
-void x3_messageFrameDraw(void) {
-    extern u8 x3_gMessageMinigameFlag;
+void x3_messageFrameDraw(XglPacket *packet) {
+    (void)packet;
     x3_eventPictureDraw();
     x3_drawListSortByKey();
     x3_drawListRender();
@@ -164,179 +144,149 @@ void x3_messageFrameDraw(void) {
     }
 }
 
-s32 x3_fadeLayerAppend(s32, s32, f32);
-s32 x3_gsMakeFrame();
-s32 x3_xglPacketScratchAddQuad();
+/* The darkening of the whole picture behind the first window that needs it (windowFrame.c). The fade covers the whole
+ * picture, wide pictures included. */
+void x3_fadeLayerAppend(f32 fadeAmount);
 
-/* Draws the dark frame behind the first window that needs it through a scratch batch when gMessageDimAlpha is nonzero,
-   then clears the alpha. */
+/* Draws the dark frame behind the first window that needs it when gMessageDimAlpha is nonzero, then clears the alpha.
+ * The original selected the frame page of the packet batch (gsMakeFrame(0)) before the fade layer: the fade now draws
+ * into the frame being built. */
 void x3_dimFrameDraw(void) {
-    extern f32 x3_gMessageDimAlpha;
-    s32 frameBatchQuads;
-    s32 frameBatchCount;
-    s32 framePacket;
-
     if (x3_gMessageDimAlpha != 0.0f) {
-        x3_xglPacketScratchBegin();
-        x3_xglPacketScratchGetBatch(&frameBatchQuads, &frameBatchCount);
-        framePacket = x3_gsMakeFrame(0);
-        x3_xglPacketScratchAddQuad(0x4C, framePacket);
-        x3_fadeLayerAppend(frameBatchQuads, frameBatchCount, x3_gMessageDimAlpha);
-        x3_xglPacketScratchFlush();
+        x3_fadeLayerAppend(x3_gMessageDimAlpha);
         x3_gMessageDimAlpha = 0.0f;
     }
 }
 
-void x3_messageBlockShutdown();
+void x3_messageBlockShutdown(void);
 
 /* Removes the frame hook, clears the message block and the next-window settings (messageBlockShutdown) and empties the
  * face cache. */
 void x3_messageSystemShutdown(void) {
-    gFrameUpdateHooks[0] = 0;
+    gFrameUpdateHook = 0;
     x3_messageBlockShutdown();
     x3_faceCacheClear();
 }
 
-/* Puts an active window object (bit 0 of its first word) into the first free draw-list slot; a full list ignores it. */
-void x3_drawListInsert(s32 *drawObject) {
+/* Puts an active draw list entry (bit 0 of its first word) into the first free draw-list slot; a full list ignores it.
+ */
+void x3_drawListInsert(void *drawObject) {
     s32 firstFreeDrawSlot;
 
     firstFreeDrawSlot = 0;
-    if (drawObject[0] & 1) {
+    if (((TextStepHead *)drawObject)->flags & 1) {
         for (;;) {
-            if (firstFreeDrawSlot >= 40) {
+            if (firstFreeDrawSlot >= DRAW_LIST_COUNT) {
                 return;
             }
-            if (((s32 *)x3_gMessageDrawList)[firstFreeDrawSlot] == 0) {
+            if (sMessageDrawList[firstFreeDrawSlot] == 0) {
                 break;
             }
             firstFreeDrawSlot++;
         }
-        ((s32 *)x3_gMessageDrawList)[firstFreeDrawSlot] = (s32)drawObject;
+        sMessageDrawList[firstFreeDrawSlot] = drawObject;
     }
 }
 
+f32 x3_gMessageDimAlpha = 0.0f;
+
 /* Sets the alpha of the dark frame drawn by dimFrameDraw. */
 void x3_messageFrameDimSet(f32 alpha) {
-    extern f32 x3_gMessageDimAlpha;
     x3_gMessageDimAlpha = alpha;
 }
 
-extern unsigned char x3_gTalkPrintfBuffer[];
-s32 x3_talkWindowStart();
+/* Native helper behind a formatted message: formats the text into the talk buffer with snprintf (format,
+ * formatArg) and shows it in the talk window with talkWindowStart. */
+static char sTalkPrintfBuffer[256];
 
-/* Native helper behind a formatted message: formats the text into gTalkPrintfBuffer with sprintf (format,
-   formatArg) and shows it in the talk window with talkWindowStart. */
-s32 x3_talkWindowPrintf(s32 format, s32 formatArg) {
-    sprintf(x3_gTalkPrintfBuffer, format, formatArg);
-    return x3_talkWindowStart(x3_gTalkPrintfBuffer, 0, 0, 0);
+s32 x3_talkWindowPrintf(const char *format, s32 formatArg) {
+    /* The original buffer held 72 bytes and sprintf could run past it. */
+    snprintf(sTalkPrintfBuffer, sizeof(sTalkPrintfBuffer), format, formatArg);
+    return x3_talkWindowStart(sTalkPrintfBuffer, 0, 0, 0);
 }
 
-void x3_itemNoticeBuild();
+void x3_itemNoticeBuild(const char *label, const char *itemName, u8 amount);
 
 /* Shows the item notice in the top-left corner: passes the label text, the item name and the low byte of amount to
  * itemNoticeBuild. */
-void x3_itemNotice(s32 label, s32 itemName, s32 amount) {
+void x3_itemNotice(const char *label, const char *itemName, s32 amount) {
     x3_itemNoticeBuild(label, itemName, amount & 0xFF);
 }
 
-void x3_moneyNoticeBuild();
+void x3_moneyNoticeBuild(const char *label, s32 amount);
 
 /* Shows the money notice: the body is one call to moneyNoticeBuild. */
-void x3_moneyNotice(void) {
-    x3_moneyNoticeBuild();
+void x3_moneyNotice(const char *label, s32 amount) {
+    x3_moneyNoticeBuild(label, amount);
 }
 
-typedef struct SortEntry {
-    u8 unk_00[0x30];
-    f32 sortKey;
-} SortEntry;
-
-/* Sorts the draw list by sortKey, largest first (selection sort over the 40 slots).
- * kept apart: the SortEntry view of the slots decides the emitted order, not the s32 view. */
+/* Sorts the draw list by sortKey, largest first (selection sort over the 40 slots). */
 void x3_drawListSortByKey(void) {
-    extern unsigned char x3_gMessageDrawList[];
-    SortEntry *leadingEntry;
-    SortEntry *laterEntry;
-    SortEntry *swapEntry;
+    TextStepHead *leadingEntry;
+    TextStepHead *laterEntry;
+    TextStepHead *swapEntry;
     s32 i;
     s32 k;
 
-    for (i = 0; i < 39; i++) {
-        leadingEntry = ((SortEntry **)x3_gMessageDrawList)[i];
+    for (i = 0; i < DRAW_LIST_COUNT - 1; i++) {
+        leadingEntry = sMessageDrawList[i];
         if (leadingEntry != 0) {
-            for (k = i + 1; k < 40; k++) {
-                laterEntry = ((SortEntry **)x3_gMessageDrawList)[k];
+            for (k = i + 1; k < DRAW_LIST_COUNT; k++) {
+                laterEntry = sMessageDrawList[k];
                 if (laterEntry != 0 && leadingEntry->sortKey < laterEntry->sortKey) {
-                    swapEntry = ((SortEntry **)x3_gMessageDrawList)[i];
-                    ((SortEntry **)x3_gMessageDrawList)[i] = laterEntry;
-                    ((SortEntry **)x3_gMessageDrawList)[k] = swapEntry;
+                    swapEntry = sMessageDrawList[i];
+                    sMessageDrawList[i] = laterEntry;
+                    sMessageDrawList[k] = swapEntry;
                 }
             }
         }
     }
 }
 
+void x3_balloonBatchPendingClear(void);
+s32 x3_fontTexturePrepare(void);
+void x3_balloonBatchFlushIfPending(void);
+void x3_selectBoxDrawEntry(void *drawEntry);
+
 /* Renders the draw list: kind 1 entries (text steps) go to textStepDrawIfVisible and kind 2 entries (selection boxes)
  * to selectBoxDrawEntry; the dark frame (dimFrameDraw) is drawn once before the first entry that needs it, then the
  * list is cleared. */
 void x3_drawListRender(void) {
-    extern unsigned char x3_gMessageDrawList[];
-    extern void x3_xglFontFlush(void);
-    extern void x3_balloonBatchPendingClear(void);
-    extern void x3_fontTexturePrepare(void);
-    extern void x3_balloonBatchFlushIfPending(void);
-    extern void x3_dimFrameDraw(void);
-    extern void x3_textStepDrawIfVisible(s32 * drawEntry);
-    extern void x3_selectBoxDrawEntry(s32 * drawEntry);
-    s32 *drawListSlots;
-    s32 *drawEntry;
+    TextStepHead *drawEntry;
     s32 i;
     s32 dimFrameDrawn;
-    s32 drawKind;
 
     dimFrameDrawn = 0;
-    drawListSlots = (s32 *)x3_gMessageDrawList;
     x3_xglFontFlush();
     x3_balloonBatchPendingClear();
-    if (drawListSlots[0] != 0) {
+    if (sMessageDrawList[0] != 0) {
         x3_fontTexturePrepare();
     }
-    for (i = 0; i < 40; i++) {
-        drawEntry = (s32 *)drawListSlots[i];
+    for (i = 0; i < DRAW_LIST_COUNT; i++) {
+        drawEntry = sMessageDrawList[i];
         if (drawEntry != 0) {
-            if (dimFrameDrawn == 0 && (drawEntry[1] != 1 || (drawEntry[17] & 1) == 0)) {
+            if (dimFrameDrawn == 0 && (drawEntry->drawKind != 1 || (((TextStep *)drawEntry)->textFlags & 1) == 0)) {
                 x3_balloonBatchFlushIfPending();
                 dimFrameDrawn = 1;
                 x3_dimFrameDraw();
             }
-            drawKind = drawEntry[1];
-            switch (drawKind) {
-            case 1: x3_textStepDrawIfVisible(drawEntry); break;
+            switch (drawEntry->drawKind) {
+            case 1: x3_textStepDrawIfVisible((TextStep *)drawEntry); break;
             case 2: x3_selectBoxDrawEntry(drawEntry); break;
             }
             x3_xglFontFlush();
+            /* Port: the balloon's text has been drawn into the work page by the flush above, so the balloon is pasted
+             * now. The original pasted it when the next balloon began or at the end, and the draws of a window
+             * between them set the picture as the target themselves. */
+            x3_balloonBatchFlushIfPending();
         }
     }
     x3_balloonBatchFlushIfPending();
     x3_dimFrameDraw();
-    memset(x3_gMessageDrawList, 0, 160);
+    memset(sMessageDrawList, 0, sizeof(sMessageDrawList));
 }
 
-/* .data, .sdata: scaffold items of this file, in address order. */
-unsigned int x3_gDeferredCallQueue[14] = {0};
-
-unsigned char x3_gMessageDrawList[168] = {0};
-
-s32 x3_gScratchBatchQueueCount = 0;
-
-s32 x3_gMessageControlUnusedWord = 0;
-
+/* The default text speed and the minigame flag, the data the text steps read. */
 u8 x3_gTextDefaults = 4;
 
-s8 x3_gMessageMinigameFlag = 0;
-
-f32 x3_gMessageDimAlpha = 0.0f;
-
-/* .bss, autobss: the uninitialized data of this file, in address order. */
-unsigned char x3_gTalkPrintfBuffer[72];
+u8 x3_gMessageMinigameFlag = 0;

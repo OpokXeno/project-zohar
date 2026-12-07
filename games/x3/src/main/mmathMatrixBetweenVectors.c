@@ -1,82 +1,63 @@
 #include "common.h"
 #include "shared.h"
+#include "engine/zgs_vec.h"
+#include <math.h>
 
 int x3_MMathMatrixBetweenVectors(Matrix4 *rotation, const Vector4 *fromDirection, const Vector4 *toDirection);
 
-/* Builds in rotation the rotation that turns the unit vector from onto
- * the unit vector to: the half-angle quaternion (cross(from, to) / s, s / 2)
- * with s = sqrt(2 * (1 + dot(from, to))), expanded to a 4x4 matrix. When s is
- * below 0.01 (opposite vectors) it uses the half turn about y instead and
- * returns 0; otherwise returns 1. A hand-written VU0 macro-mode block; the
- * 0.01 threshold is the assembler's li.s literal. The original keeps an
- * untouched 16-byte frame: without the unused scratch quadword gcc drops the
- * addiu $sp pair (fd.sh: 57 insns for 59). */
+/*
+ * Builds in rotation the rotation that turns the unit vector fromDirection onto the unit vector
+ * toDirection: the quaternion (cross(from, to) / s, s / 2) with s = sqrt(2 * (1 + dot(from, to))),
+ * expanded to a 4x4 matrix. When s is below 0.01 (opposite vectors) it uses the half turn about y
+ * instead and returns 0. Otherwise it returns 1.
+ */
 int x3_MMathMatrixBetweenVectors(Matrix4 *rotation, const Vector4 *fromDirection, const Vector4 *toDirection) {
-    int isRotatedHalfTurn;
-    Vector4 frameScratch;
+    Vector4 from = zgs_vec_load(fromDirection);
+    Vector4 to = zgs_vec_load(toDirection);
+    Vector4 cross = zgs_vec_cross_xyz(from, to, 0.0f);
+    Vector4 q = {0.0f, 1.0f, 0.0f, 0.0f};
+    Vector4 twice, byX, byY, byZ;
+    float sumX = (from.x * to.x + 1.0f) + from.x * to.x;
+    float sumY = (from.y * to.y + 1.0f) + from.y * to.y;
+    float sumZ = from.z * to.z + from.z * to.z;
+    float squared = (sumX + sumY) + sumZ;
+    float s = 0.0f + zgs_vec_root(squared);
+    float reciprocal = zgs_vec_quotient_root(1.0f, squared);
+    int isRotatedHalfTurn = 1;
+    float(*rows)[4] = *rotation;
 
-    __asm__ __volatile__(".set noreorder\n"
-                         "lqc2 vf2, 0(%2)\n"
-                         "lqc2 vf3, 0(%3)\n"
-                         "vaddw.xyz vf7, vf0, vf0w\n"
-                         "vsub.xyzw vf1, vf0, vf0\n"
-                         "li.s $f9, 0.01\n"
-                         "vmula.xyz ACC, vf2, vf3\n"
-                         "vmaddaw.xy ACC, vf7, vf0w\n"
-                         "vmadd.xyz vf4, vf2, vf3\n"
-                         "viaddi vi1, vi0, 8\n"
-                         "vaddw.y vf1, vf0, vf0w\n"
-                         "addi %0, $0, 1\n"
-                         "vmulax.z ACC, vf7, vf4x\n"
-                         "vmadday.z ACC, vf7, vf4y\n"
-                         "vmadd.z vf4, vf7, vf4\n"
-                         "vopmula.xyz ACC, vf2, vf3\n"
-                         "vmfir.w vf6, vi1\n"
-                         "vsqrt Q, vf4z\n"
-                         "vopmsub.xyz vf5, vf3, vf2\n"
-                         "vitof4.w vf6, vf6\n"
-                         "vwaitq\n"
-                         "vaddq.x vf4, vf0, Q\n"
-                         "vrsqrt Q, vf0w, vf4z\n"
-                         "qmfc2.ni $8, vf4\n"
-                         "mtc1 $8, $f8\n"
-                         "abs.s $f8, $f8\n"
-                         "c.lt.s $f8, $f9\n"
-                         "vwaitq\n"
-                         "vaddq.y vf4, vf0, Q\n"
-                         "bc1tl 1f\n"
-                         "neg %0, $0\n"
-                         "vmulx.w vf1, vf6, vf4x\n"
-                         "vmuly.xyz vf1, vf5, vf4y\n"
-                         "1:\n"
-                         "vadd.xyzw vf2, vf1, vf1\n"
-                         "vaddw.xyzw vf9, vf0, vf0w\n"
-                         "vsub.xyzw vf8, vf0, vf0\n"
-                         "vmulz.xyzw vf5, vf2, vf1z\n"
-                         "vmuly.xyzw vf4, vf2, vf1y\n"
-                         "vmulx.xyzw vf3, vf2, vf1x\n"
-                         "vsub.xyzw vf7, vf0, vf0\n"
-                         "vsub.xyzw vf6, vf0, vf0\n"
-                         "vaddz.y vf10, vf4, vf5z\n"
-                         "vaddx.z vf11, vf5, vf3x\n"
-                         "vaddy.x vf12, vf3, vf4y\n"
-                         "vaddw.x vf8, vf5, vf4w\n"
-                         "vsubw.x vf7, vf4, vf5w\n"
-                         "vsuby.x vf6, vf9, vf10y\n"
-                         "vsubw.y vf8, vf5, vf3w\n"
-                         "vsubz.y vf7, vf9, vf11z\n"
-                         "vaddw.y vf6, vf3, vf5w\n"
-                         "vsubx.z vf8, vf9, vf12x\n"
-                         "vaddw.z vf7, vf4, vf3w\n"
-                         "vsubw.z vf6, vf3, vf4w\n"
-                         "sqc2 vf0, 0x30(%1)\n"
-                         "sqc2 vf8, 0x20(%1)\n"
-                         "sqc2 vf7, 0x10(%1)\n"
-                         "sqc2 vf6, 0(%1)\n"
-                         ".set reorder\n"
-                         : "=r"(isRotatedHalfTurn)
-                         : "r"(rotation), "r"(fromDirection), "r"(toDirection)
-                         : "$8", "$f8", "$f9", "memory");
+    if (fabsf(s) < 0.01f) {
+        isRotatedHalfTurn = 0;
+    } else {
+        q.w = 0.5f * s;
+        q.x = cross.x * reciprocal;
+        q.y = cross.y * reciprocal;
+        q.z = cross.z * reciprocal;
+    }
+    twice.x = q.x + q.x;
+    twice.y = q.y + q.y;
+    twice.z = q.z + q.z;
+    twice.w = q.w + q.w;
+    byZ = zgs_vec_scale(twice, q.z);
+    byY = zgs_vec_scale(twice, q.y);
+    byX = zgs_vec_scale(twice, q.x);
+
+    rows[0][0] = 1.0f - (byY.y + byZ.z);
+    rows[0][1] = byX.y + byZ.w;
+    rows[0][2] = byX.z - byY.w;
+    rows[0][3] = 0.0f;
+    rows[1][0] = byY.x - byZ.w;
+    rows[1][1] = 1.0f - (byZ.z + byX.x);
+    rows[1][2] = byY.z + byX.w;
+    rows[1][3] = 0.0f;
+    rows[2][0] = byZ.x + byY.w;
+    rows[2][1] = byZ.y - byX.w;
+    rows[2][2] = 1.0f - (byX.x + byY.y);
+    rows[2][3] = 0.0f;
+    rows[3][0] = 0.0f;
+    rows[3][1] = 0.0f;
+    rows[3][2] = 0.0f;
+    rows[3][3] = 1.0f;
     return isRotatedHalfTurn;
 }
 

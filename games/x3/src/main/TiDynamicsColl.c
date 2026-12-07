@@ -21,6 +21,8 @@ typedef struct TiCollSphere {
     Vector4 worldCenter; /* +0x20 */
 } TiCollSphere;
 
+_Static_assert(sizeof(TiCollSphere) == 0x30, "sphere record size of the hierarchy file");
+
 void x3_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
 void x3_assertFailed(const char *message, const char *file, int line);
 
@@ -64,9 +66,6 @@ typedef struct TiGlobalCollObject {
 /* The current collision handle: set by tiGlobalCollSetHandle, cleared by tiGlobalCollClearHandle
  * and read by tiGlobalCollGetHandle. Zero means that no collision set is active. */
 extern TiGlobalCollSet *x3_tiGlobalCollHandle;
-/* Scaffold-owned float at 0x005501B8 (small data): the length used when the displacement of
- * tiDynamicsCollPushPointOutOfSphere is zero. */
-extern f32 tiDynamicsCollPushPointDefaultLength;
 void x3_xglMatrixInverse(Matrix4 destination, Matrix4 source);
 void x3_xglCurMatrixGet(Matrix4 matrix);
 void x3_tiVu0LoadIdentityMatrix(void);
@@ -81,6 +80,7 @@ typedef struct TiCollMatrix {
     Matrix4 matrix50;      /* +0x50 */
     Matrix4 inverseGlobal; /* +0x90 */
 } TiCollMatrix;
+_Static_assert(sizeof(TiCollMatrix) == 0xD0, "matrix record size of the hierarchy file");
 
 /* Fills each matrix record from its placed matrix; index -1 loads the identity and stores the current matrix
  * instead. */
@@ -119,6 +119,7 @@ typedef struct TiCollCapsule {
     Matrix4 matrix60;      /* +0x60 */
     Matrix4 inverseGlobal; /* +0xA0 */
 } TiCollCapsule;
+_Static_assert(sizeof(TiCollCapsule) == 0xE0, "capsule record size of the hierarchy file");
 
 /* Fills each capsule record from its placed matrix; index -1 loads the identity and stores the current matrix
  * instead. */
@@ -258,8 +259,8 @@ void x3_tiDynamicsCollPushPointOutOfSphere(Vector4 *point, const Vector4 *worldC
     }
 }
 
-/* Centre of the capsule end spheres (scaffold-owned, initialised 0, 0, 0, 1); its y is set to the capsule height. */
-extern Vector4 x3_gCapsuleEndCenter;
+/* Centre of the capsule end spheres (0, 0, 0, 1); its y is set to the capsule height before each use. */
+static Vector4 tiDynamicsCollCapsuleEndCenter = {0.0f, 0.0f, 0.0f, 1.0f};
 
 /* Pushes the solver body out of a capsule: the point is moved into capsule space, pushed out of both end spheres and,
  * when its height lies within the capsule, pushed out radially; the accumulator moves by 0.7f of the change. */
@@ -278,10 +279,10 @@ void x3_tiDynamicsCollPushOutCapsule(Vector4 *position, Vector4 *accumulator, Ti
     if (capsule->disableBits & 0x1) {
         return;
     }
-    x3_gCapsuleEndCenter.y = capsule->height;
-    x3_tiDynamicsCollPushPointOutOfSphere(&point, &x3_gCapsuleEndCenter, capsule->radius);
-    x3_gCapsuleEndCenter.y = -capsule->height;
-    x3_tiDynamicsCollPushPointOutOfSphere(&point, &x3_gCapsuleEndCenter, capsule->radius);
+    tiDynamicsCollCapsuleEndCenter.y = capsule->height;
+    x3_tiDynamicsCollPushPointOutOfSphere(&point, &tiDynamicsCollCapsuleEndCenter, capsule->radius);
+    tiDynamicsCollCapsuleEndCenter.y = -capsule->height;
+    x3_tiDynamicsCollPushPointOutOfSphere(&point, &tiDynamicsCollCapsuleEndCenter, capsule->radius);
     if (!(__builtin_fabsf(point.y) < capsule->height + 0.0f)) {
         return;
     }

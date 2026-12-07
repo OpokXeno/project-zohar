@@ -189,7 +189,7 @@ s32 x3_advanceScriptWait(BattleUnit *battleUnit) {
 
 void x3_battleCameraResetFacing(void);
 
-void x3_advanceFillCommand(BattleUnit *battleUnit, BattleCommand *command, s32 argument);
+void x3_advanceFillCommand(BattleUnit *battleUnit, BattleCommand *command, BattleUnit *target);
 
 /*
  * The command menu of a unit: the state machine on gAdvanceBlock.step reads the pad, builds the
@@ -468,7 +468,7 @@ s32 x3_advanceMenuUpdate(BattleUnit *battleUnit) {
     }
 
     if (gAdvanceBlock.entryKind != 0 && gAdvanceBlock.entryKind != 0xA) {
-        x3_advanceFillCommand(battleUnit, &command, (s32)gAdvanceBlock.pickedTarget);
+        x3_advanceFillCommand(battleUnit, &command, gAdvanceBlock.pickedTarget);
         x3_actionCommandQueueAdd(battleUnit, &command);
         if (gAdvanceBlock.entryKind == 9) {
             return 1;
@@ -540,7 +540,7 @@ void x3_advanceReset(BattleUnit *battleUnit) {
     gAdvanceMenuTimer = 0;
 }
 
-void x3_cellMarkerSetActor(s32);
+void x3_cellMarkerSetActor(struct XenoActor *actor);
 
 /* One row of the table that maps a panel line id to the first menu step of its command. */
 typedef struct AdvancePhaseEntry {
@@ -637,32 +637,32 @@ void x3_advanceEntryKindSet8(BattleUnit *battleUnit) {
  * Fills the command from the entry kind and the picked index. Entry kinds 1 to 5 look up their menu
  * entry by the picked index; kinds 6 to 9 only set the command kind.
  */
-void x3_advanceFillCommand(BattleUnit *battleUnit, BattleCommand *command, s32 argument) {
+void x3_advanceFillCommand(BattleUnit *battleUnit, BattleCommand *command, BattleUnit *target) {
     s16 *keyCursor;
 
     command->argument = gAdvanceBlock.entryIndex;
-    command->target = argument;
+    command->target = target;
     switch (gAdvanceBlock.entryKind) {
     case 1:
         command->kind = 1;
         keyCursor = x3_unitCommandListGet(battleUnit->stats->lookupKey) + gAdvanceBlock.entryIndex;
-        command->command = (s32)x3_battleCommandEntryGet(*keyCursor);
+        command->command = x3_battleCommandEntryGet(*keyCursor);
         break;
     case 2:
         command->kind = 2;
-        command->command = (s32)x3_battleArtsEntryGet(gAdvanceBlock.entryIndex);
+        command->command = x3_battleArtsEntryGet(gAdvanceBlock.entryIndex);
         break;
     case 3:
         command->kind = 3;
-        command->command = (s32)x3_battleEtherEntryGet(gAdvanceBlock.entryIndex);
+        command->command = x3_battleEtherEntryGet(gAdvanceBlock.entryIndex);
         break;
     case 5:
         command->kind = 4;
-        command->command = (s32)x3_battleItemRecordGet(gAdvanceBlock.entryIndex);
+        command->command = x3_battleItemRecordGet(gAdvanceBlock.entryIndex);
         break;
     case 4:
         command->kind = 5;
-        command->command = (s32)x3_battleSpecialEntryGet(gAdvanceBlock.entryIndex);
+        command->command = x3_battleSpecialEntryGet(gAdvanceBlock.entryIndex);
         break;
     case 6: command->kind = 0x1B; break;
     case 7: command->kind = 6; break;

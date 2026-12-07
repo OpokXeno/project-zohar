@@ -14,20 +14,21 @@
  * Picks the targets of the command of record. With the flag 0x80 the picked unit and its pair are
  * the two targets; a command of the whole party (ITEM_TARGETS_PARTY) keeps every collected target.
  */
-s32 x3_combatSessionPickTargets(Combatant *combatant, BattleUnit *pickedUnit) {
+s32 x3_combatSessionPickTargets(BattleCombatant *combatant, BattleUnit *pickedUnit) {
     CombatSession *session;
     s32 i;
-    CombatSession *candidate;
 
     session = x3_battleRecordBlockGet();
     x3_combatSessionCollectTargets(combatant, pickedUnit);
     if (combatant->command->flags & 0x80) {
         if (pickedUnit != 0) {
             for (i = 0; i < session->targetCount; i++) {
-                candidate = (CombatSession *)((u8 *)session + i * sizeof(CombatTarget));
-                if (candidate->targets[0].unit == pickedUnit) {
-                    session->targets[0] = candidate->targets[0];
-                    session->targets[1] = candidate->targets[1];
+                if (session->targets[i].unit == pickedUnit) {
+                    session->targets[0] = session->targets[i];
+                    /* The original read the entry after the last one from the totals that follow the table. */
+                    if (i + 1 < 8) {
+                        session->targets[1] = session->targets[i + 1];
+                    }
                 }
             }
         }
@@ -44,7 +45,7 @@ s32 x3_combatSessionPickTargets(Combatant *combatant, BattleUnit *pickedUnit) {
  * flag 1 = the attacker's own side, no side flag = the opposing side; flag 0x10 selects defeated units instead of live
  * ones). Returns the number of targets.
  */
-s32 x3_combatSessionCollectTargets(Combatant *combatant, BattleUnit *pickedUnit) {
+s32 x3_combatSessionCollectTargets(BattleCombatant *combatant, BattleUnit *pickedUnit) {
     BattleUnit *singleTarget[1];
     BattleUnit **sideUnits;
     CombatSession *session;
@@ -132,7 +133,7 @@ s32 x3_combatSessionCollectTargets(Combatant *combatant, BattleUnit *pickedUnit)
 }
 
 /* Nonzero when the unit is not hidden by motion flag 0x400 and not untargetable by targeting flag 0x4000. */
-s32 x3_unitCanBeTargeted(Combatant *combatant, BattleUnit *candidate) {
+s32 x3_unitCanBeTargeted(BattleCombatant *combatant, BattleUnit *candidate) {
     if (!(candidate->stats->motionFlags & 0x400)) {
         if (!(candidate->targetingFlags & 0x4000)) {
             return 1;

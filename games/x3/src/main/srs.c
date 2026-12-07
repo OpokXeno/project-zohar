@@ -1,7 +1,23 @@
+/*
+ * Effect file names and keys, and the loading of effect files into the image lists of sv.
+ *
+ * PORT: the two fixed load buffers of the effect package loader (0xA1C000 and 0xA4E000) are their places in the
+ * game's fixed window (x3_memory.h). A loaded file is a pointer everywhere: the fixed records, the image lists
+ * (SvTypeList.file) and the arguments that name a file (srsStartResourceLoad, srsRegisterFile,
+ * srsReleaseEffectRecordsByResource). The record a loaded file is registered with is SvFileRequest of
+ * sv_get_image_item.h. The two read commands of xglCdSetupControlRecords are XcLoadCommand records with their
+ * completion function as a function pointer. The user count of list 0 that the original read through a second
+ * symbol (gSrsPackageUserCount) is read from the list.
+ */
+#include <string.h>
+
 #include "common.h"
+#include "main/xc_decode.h"
 #include "main/xglCdReadQueue.h"
+#include "x3_memory.h"
 #include "main/srs.h"
 #include "main/sv_get_image_item.h"
+#include "main/sefEffectRuntime.h"
 #include "main/xglDebugFile.h"
 
 typedef int s32;
@@ -168,7 +184,7 @@ const s8 x3_gSrsAssetFormatNameOnly[16] = "ef\\esp\\%s";
 
 static s8 gSrsAssetNameBuffer[64];
 
-s32 x3_xglCdGetFileSize();
+s32 x3_xglCdGetFileSize(const char *path);
 
 /* Builds the CD path of an effect name in gSrsAssetNameBuffer. A loaded name goes to ef\esd (ce names with a
  * repeated 9 tag use the language tag form, others the first three characters). An unloaded ef name goes to
@@ -247,7 +263,7 @@ typedef enum SrsFixedFileState { SRS_FIXED_FILE_NOT_LOADED, SRS_FIXED_FILE_LOADE
 /* One 40-byte record of a file that srsStartEffectLoad reads into a fixed buffer; record n belongs to type list n + 2.
  */
 typedef struct SrsFixedFileRecord {
-    s32 fileLoadAddress;
+    void *fileBuffer; /* the fixed buffer the file is read into */
     s32 effectKey;
     char name[0x14];
     s32 fileSize;
@@ -272,9 +288,9 @@ void x3_srsReleaseFixedFileByName(s8 *name, s32 value);
  * index, resets the package of list 0 and the CD command flags (srsResetPackage) and releases all effects of both
  * groups (srsReleaseFileByName and srsReleaseFixedFileByName with a null name). */
 void x3_srsResetLoaders(void) {
-    memset(gSrsFixedFileRecords, 0, 0x50);
-    gSrsFixedFileRecords[0].fileLoadAddress = 0xA1C000;
-    gSrsFixedFileRecords[1].fileLoadAddress = 0xA4E000;
+    memset(gSrsFixedFileRecords, 0, sizeof(gSrsFixedFileRecords));
+    gSrsFixedFileRecords[0].fileBuffer = x3_memWindowAt(X3_WIN_SRS_FIXED_0);
+    gSrsFixedFileRecords[1].fileBuffer = x3_memWindowAt(X3_WIN_SRS_FIXED_1);
     gSrsNextFixedRecord = 0;
     x3_srsResetPackage();
     x3_srsReleaseFileByName(0, 1);
@@ -283,7 +299,7 @@ void x3_srsResetLoaders(void) {
 
 s32 x3_xglCdReadQueuedCount(s32);
 
-s32 x3_xglCdControlThread();
+void x3_xglCdControlThread(void);
 
 /* Runs xglCdControlThread while xglCdReadQueuedCount(3) reports queued CD requests. */
 void x3_xglCdWaitControl(void) {
@@ -292,25 +308,16 @@ void x3_xglCdWaitControl(void) {
     }
 }
 
-void x3_svImageListRelease();
 
-extern s32 x3_gCdPrimaryCommandSent;
+extern void *x3_gCdPrimaryCommandSent;
 
-extern s32 x3_gCdSecondaryCommandSent;
-
-void x3_svRegisterResourceFile(s32, s32 *);
-
-/* What svRegisterResourceFile registers for a loaded file: the buffer, the name and the effect key. */
-typedef struct LoadedFile {
-    s32 fileBuffer;
-    s32 name;
-    s32 key;
-} LoadedFile;
+extern void *x3_gCdSecondaryCommandSent;
 
 /* CD read completion: command channels 0 and 1 store the loaded buffer address (the request's ownerBuffer) in their
  * command flag; other channels (2 and 3) mark their fixed-buffer record loaded and register it as type list 2 or 3. */
-void x3_srsFixedReadComplete(CdFileRequest *fileRequest) {
-    LoadedFile loadedFile;
+void x3_srsFixedReadComplete(void *request) {
+    CdFileRequest *fileRequest = request;
+    SvFileRequest loadedFile;
     s32 requestChannel;
 
     requestChannel = fileRequest->callbackParam;
@@ -319,12 +326,13 @@ void x3_srsFixedReadComplete(CdFileRequest *fileRequest) {
     case 1: x3_gCdSecondaryCommandSent = fileRequest->ownerBuffer; return;
     }
     x3_svImageListRelease(requestChannel);
-    loadedFile.fileBuffer = gSrsFixedFileRecords[fileRequest->callbackParam - 2].fileLoadAddress;
-    loadedFile.name = (s32)gSrsFixedFileRecords[fileRequest->callbackParam - 2].name;
+    memset(&loadedFile, 0, sizeof(loadedFile));
+    loadedFile.data = gSrsFixedFileRecords[fileRequest->callbackParam - 2].fileBuffer;
+    loadedFile.name = gSrsFixedFileRecords[fileRequest->callbackParam - 2].name;
     requestChannel = fileRequest->callbackParam;
     gSrsFixedFileRecords[requestChannel - 2].loadedState = SRS_FIXED_FILE_LOADED;
-    loadedFile.key = gSrsFixedFileRecords[requestChannel - 2].effectKey;
-    x3_svRegisterResourceFile(requestChannel, (s32 *)&loadedFile);
+    loadedFile.size = gSrsFixedFileRecords[requestChannel - 2].effectKey;
+    x3_svRegisterResourceFile(requestChannel, &loadedFile);
 }
 
 /* Classifies an effect key from its kind (bits 28-29) and index (bits 12-21): 0 for none, 1 and 2 for the two file
@@ -369,7 +377,6 @@ s32 x3_srsClassifyEffectKey(s32 effectNo) {
     return 0;
 }
 
-extern SvTypeList x3_svResourceTypeLists[];
 
 void x3_srsFormatEffectStem(int effectNo, char *buffer, int flag);
 
@@ -378,9 +385,7 @@ void x3_srsFormatEffectStem(int effectNo, char *buffer, int flag);
  * release flag (typeKind). */
 SvTypeListEntry *x3_svFindEffectEntryByStem(int typeListIndex, int effectId, int *effectTypeKind);
 
-#define SV_TYPE_LIST_COUNT 44 /* mapper slots in svResourceTypeLists */
-
-#define SV_TYPE_ENTRY_COUNT 140 /* entries of one SvTypeList */
+#define SV_TYPE_ENTRY_COUNT SV_ENTRY_COUNT
 
 /* Returns the first type list from index 2 that holds an entry for effectNo, 0 for the skipped effect kinds and -1 when
  * none does. */
@@ -398,7 +403,7 @@ int x3_svFindEffectMapperIndex(int effectNo) {
         return 0;
     }
     for (typeListIndex = 2; typeListIndex < SV_TYPE_LIST_COUNT; typeListIndex++) {
-        if (x3_svResourceTypeLists[typeListIndex].fileAddress != 0 &&
+        if (x3_svResourceTypeLists[typeListIndex].file != 0 &&
             x3_svFindEffectEntryByStem(typeListIndex, effectNo, 0) != 0) {
             return typeListIndex;
         }
@@ -433,8 +438,6 @@ SvTypeListEntry *x3_svFindEffectEntryByStem(int typeListIndex, int effectId, int
     return 0;
 }
 
-void x3_srsFixedReadComplete();
-
 /* Starts loading the named effect into the next free fixed-buffer record (type list 2 or 3); 1 when it is loaded or
  * queued, 0 otherwise. */
 s32 x3_srsStartEffectLoad(char *effectName, s32 waitForRead) {
@@ -458,8 +461,8 @@ s32 x3_srsStartEffectLoad(char *effectName, s32 waitForRead) {
             s32 alignedFileSize = x3_xglCdGetAlignedFileSize(assetPath);
             x3_xglCdFileRequestClear(&fileRequest);
             fileRequest.path = assetPath;
-            fileRequest.fileBuffer = (void *)candidateRecord->fileLoadAddress;
-            fileRequest.callback = (void (*)(void *))x3_srsFixedReadComplete;
+            fileRequest.fileBuffer = candidateRecord->fileBuffer;
+            fileRequest.callback = x3_srsFixedReadComplete;
             fileRequest.callbackParam = gSrsNextFixedRecord + 2;
             fileRequest.channel = 0;
             if (!x3_xglCdReadRecordPrepare(&fileRequest)) {
@@ -519,8 +522,6 @@ void x3_srsFixedRecordClear(s32 recordNumber) {
     gSrsFixedFileRecords[recordNumber].inUse = 0;
 }
 
-s32 x3_sefReleaseOwnerEffects();
-
 /* Releases or counts the files of the two fixed-buffer lists (svResourceTypeLists 2 and 3) for effectKey (-1 means
  * all); a shouldRelease of 1 releases them. */
 s32 x3_srsReleaseFixedFiles(s32 effectKey, s32 shouldRelease) {
@@ -528,7 +529,7 @@ s32 x3_srsReleaseFixedFiles(s32 effectKey, s32 shouldRelease) {
     if (effectKey < 0) {
         s32 summedTypeEntries = 0;
         for (recordNumber = 0; recordNumber < 2; recordNumber++) {
-            if (x3_svResourceTypeLists[recordNumber + 2].fileAddress != 0) {
+            if (x3_svResourceTypeLists[recordNumber + 2].file != 0) {
                 if (x3_svResourceTypeLists[recordNumber + 2].userCount != 0) {
                     if (shouldRelease == 1) {
                         x3_sefReleaseOwnerEffects(effectKey);
@@ -581,8 +582,8 @@ void x3_srsReleaseFixedFileByName(s8 *name, s32 effectFlagValue) {
 
 /* Registers an already loaded effect file in a free svResourceTypeLists slot from 4 to 43 (an earlier file with the
  * same key is released first); 1 when it is loaded or queued, 0 otherwise. */
-s32 x3_srsStartResourceLoad(s32 resourceHandle, s32 argument) {
-    s32 loadedFileFields[4];
+s32 x3_srsStartResourceLoad(void *resourceHandle, s32 argument) {
+    SvFileRequest loadedFile;
     char *assetName;
     s32 effectKey;
     s32 typeListNumber;
@@ -592,9 +593,9 @@ s32 x3_srsStartResourceLoad(s32 resourceHandle, s32 argument) {
         if (assetName != 0) {
             effectKey = x3_srsParseEffectFileName(assetName);
             for (typeListNumber = 0; typeListNumber < 40; typeListNumber++) {
-                if (x3_svResourceTypeLists[typeListNumber + 4].fileAddress != 0 &&
+                if (x3_svResourceTypeLists[typeListNumber + 4].file != 0 &&
                     x3_svResourceTypeLists[typeListNumber + 4].effectKey == effectKey) {
-                    if (x3_svResourceTypeLists[typeListNumber + 4].fileAddress == resourceHandle) {
+                    if (x3_svResourceTypeLists[typeListNumber + 4].file == resourceHandle) {
                         return 1;
                     }
                     x3_svImageListRelease(typeListNumber + 4);
@@ -602,12 +603,12 @@ s32 x3_srsStartResourceLoad(s32 resourceHandle, s32 argument) {
                 }
             }
             for (typeListNumber = 0; typeListNumber < 40; typeListNumber++) {
-                if (x3_svResourceTypeLists[typeListNumber + 4].fileAddress == 0) {
-                    loadedFileFields[0] = resourceHandle;
-                    loadedFileFields[1] = (s32)assetName;
-                    loadedFileFields[2] = effectKey;
-                    loadedFileFields[3] = argument;
-                    x3_svRegisterResourceFile(typeListNumber + 4, loadedFileFields);
+                if (x3_svResourceTypeLists[typeListNumber + 4].file == 0) {
+                    loadedFile.data = resourceHandle;
+                    loadedFile.name = assetName;
+                    loadedFile.size = effectKey;
+                    loadedFile.kind = argument;
+                    x3_svRegisterResourceFile(typeListNumber + 4, &loadedFile);
                     return 1;
                 }
             }
@@ -616,15 +617,13 @@ s32 x3_srsStartResourceLoad(s32 resourceHandle, s32 argument) {
     return 0;
 }
 
-s32 x3_srsStartResourceLoad(s32, s32);
-
 /* Registers the loaded file and returns the result of srsStartResourceLoad; unused_arg1 is ignored. */
-s32 x3_srsRegisterFileResult(s32 effectHandleIndex, s32 unused_arg1, s32 effectHandleValue) {
+s32 x3_srsRegisterFileResult(void *effectHandleIndex, s32 unused_arg1, s32 effectHandleValue) {
     return x3_srsStartResourceLoad(effectHandleIndex, effectHandleValue);
 }
 
 /* Registers the loaded file like srsRegisterFileResult and discards the result; unused_arg1 is ignored. */
-void x3_srsRegisterFile(s32 effectHandleIndex, s32 unused_arg1, s32 effectHandleValue) {
+void x3_srsRegisterFile(void *effectHandleIndex, s32 unused_arg1, s32 effectHandleValue) {
     x3_srsStartResourceLoad(effectHandleIndex, effectHandleValue);
 }
 
@@ -635,7 +634,7 @@ s32 x3_srsReleaseEffectRecordsByKey(s32 effectKey, s32 shouldRelease) {
     if (effectKey < 0) {
         s32 summedTypeEntries = 0;
         for (typeListNumber = 0; typeListNumber < 40; typeListNumber++) {
-            if (x3_svResourceTypeLists[typeListNumber + 4].fileAddress != 0) {
+            if (x3_svResourceTypeLists[typeListNumber + 4].file != 0) {
                 if (x3_svResourceTypeLists[typeListNumber + 4].userCount != 0) {
                     if (shouldRelease == 1) {
                         x3_sefReleaseOwnerEffects(effectKey);
@@ -705,12 +704,12 @@ void x3_srsReleaseFileByName(s8 *name, s32 effectFlagValue) {
 }
 
 /* Releases or counts the svResourceTypeLists slots 4 to 43 for resourceHandle (0 means all). */
-s32 x3_srsReleaseEffectRecordsByResource(s32 resourceHandle, s32 shouldRelease) {
+s32 x3_srsReleaseEffectRecordsByResource(const void *resourceHandle, s32 shouldRelease) {
     s32 typeListNumber;
     if (resourceHandle == 0) {
         s32 summedTypeEntries = 0;
         for (typeListNumber = 0; typeListNumber < 40; typeListNumber++) {
-            if (x3_svResourceTypeLists[typeListNumber + 4].fileAddress != 0) {
+            if (x3_svResourceTypeLists[typeListNumber + 4].file != 0) {
                 if (x3_svResourceTypeLists[typeListNumber + 4].userCount != 0) {
                     if (shouldRelease == 1) {
                         x3_sefReleaseOwnerEffects(x3_svResourceTypeLists[typeListNumber + 4].effectKey);
@@ -726,7 +725,7 @@ s32 x3_srsReleaseEffectRecordsByResource(s32 resourceHandle, s32 shouldRelease) 
         return summedTypeEntries;
     } else {
         for (typeListNumber = 0; typeListNumber < 40; typeListNumber++) {
-            if (x3_svResourceTypeLists[typeListNumber + 4].fileAddress == resourceHandle) {
+            if (x3_svResourceTypeLists[typeListNumber + 4].file == resourceHandle) {
                 if (x3_svResourceTypeLists[typeListNumber + 4].userCount != 0) {
                     if (shouldRelease == 1) {
                         x3_sefReleaseOwnerEffects(x3_svResourceTypeLists[typeListNumber + 4].effectKey);
@@ -749,61 +748,47 @@ char x3_xglDebFileNameBuffer[256] = {0};
 
 const signed char x3_gSrsEffectFileExtension[4] = "esp";
 
-s32 x3_gCdPrimaryCommandSent = 0;
+/* The buffer of the last read of command channel 0 and 1, 0 until their command is sent again. */
+void *x3_gCdPrimaryCommandSent = 0;
 
-s32 x3_gCdSecondaryCommandSent = 0;
+void *x3_gCdSecondaryCommandSent = 0;
 
-typedef unsigned char u8;
-typedef short s16;
-extern s32 x3_gCdPrimaryCommandSent;
-extern s32 x3_gCdSecondaryCommandSent;
 void x3_xcBlockClear(void *block);
-void x3_xcLoadToPool();
-void x3_xglCdWaitControl();
-
-struct CdCommandRecord {
-    /* 0x00 */ s32 commandStatus;
-    /* 0x04 */ s32 command;
-    /* 0x08 */ s32 unk08;
-    /* 0x0C */ u8 *commandData;
-    /* 0x10 */ s32 commandMode;
-};
+void x3_xglCdWaitControl(void);
 
 /* Queues the primary and secondary CD read commands (completion: srsFixedReadComplete), each one only while its
  * gCd*CommandSent flag is 0, then waits with xglCdWaitControl. */
 void x3_xglCdSetupControlRecords(void) {
-    struct CdCommandRecord primaryRecord;
-    struct CdCommandRecord secondaryRecord;
+    XcLoadCommand primaryRecord;
+    XcLoadCommand secondaryRecord;
 
     if (x3_gCdPrimaryCommandSent == 0) {
-        x3_xcBlockClear(&primaryRecord.commandStatus);
-        primaryRecord.command = 0x04000001;
-        primaryRecord.commandData = (u8 *)x3_srsFixedReadComplete;
-        primaryRecord.commandStatus = 0;
-        primaryRecord.unk08 = 0;
-        primaryRecord.commandMode = 0;
-        x3_xcLoadToPool(&primaryRecord.commandStatus);
+        x3_xcBlockClear(&primaryRecord);
+        primaryRecord.key = 0x04000001;
+        primaryRecord.completionCallback = x3_srsFixedReadComplete;
+        primaryRecord.channel = 0;
+        primaryRecord.buffer = 0;
+        primaryRecord.callbackParam = 0;
+        x3_xcLoadToPool(&primaryRecord);
     }
     if (x3_gCdSecondaryCommandSent == 0) {
-        x3_xcBlockClear(&secondaryRecord.commandStatus);
-        secondaryRecord.command = 0x04000002;
-        secondaryRecord.commandData = (u8 *)x3_srsFixedReadComplete;
-        secondaryRecord.commandMode = 1;
-        secondaryRecord.commandStatus = 0;
-        secondaryRecord.unk08 = 0;
-        x3_xcLoadToPool(&secondaryRecord.commandStatus);
+        x3_xcBlockClear(&secondaryRecord);
+        secondaryRecord.key = 0x04000002;
+        secondaryRecord.completionCallback = x3_srsFixedReadComplete;
+        secondaryRecord.callbackParam = 1;
+        secondaryRecord.channel = 0;
+        secondaryRecord.buffer = 0;
+        x3_xcLoadToPool(&secondaryRecord);
     }
     x3_xglCdWaitControl();
 }
 
-extern s16 gSrsPackageUserCount[];
-s32 x3_sefReleaseOwnerEffects();
 
 /* Resets the package list: releases the owner effects while gSrsPackageUserCount[0] is nonzero (it is the user
  * count of list 0, svResourceTypeLists[0].userCount, at 0x475628), releases type list 0
  * with svImageListRelease(0) and clears both CD command-sent flags. */
 void x3_srsResetPackage(void) {
-    if (gSrsPackageUserCount[0] != 0) {
+    if (x3_svResourceTypeLists[0].userCount != 0) {
         x3_sefReleaseOwnerEffects(-1);
     }
     x3_svImageListRelease(0);

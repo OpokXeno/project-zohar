@@ -20,4 +20,7 @@ void x3_xglFontPrintAlphaCommand(int alphaMode, int alphaIndex, int alpha);
 /* Prints the title command bytes at the origin. */
 void x3_xglFontPrintTitle(void);
 
+/* Multiplies the low bytes of sourceChannel and scaleByte, divides by 128 and saturates the result to a byte. */
+int x3_colorModulateByte(int sourceChannel, int scaleByte);
+
 #endif /* INCLUDE_MAIN_XGLFONTESCAPE_H */

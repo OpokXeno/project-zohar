@@ -1,38 +1,15 @@
 #include "common.h"
 #include "shared.h"
-
 #include "main/sv_get_image_item.h"
 #include "main/xgl_pad.h"
 
+/* The draw list of sv_get_image_item.c. The original's symbol svDrawListFlushCode was the flush_code word of this
+ * same object, so it is written as that member. sv_get_image_item.c defines the object as a DrawListWithCapacity,
+ * whose first member is this DrawList. */
 extern DrawList x3_svDrawList;
-extern int svDrawListFlushCode[];
 
-/* A slot seen as its two doublewords. */
-typedef union DrawSlot {
-    Quadword quadword;
-    u64 halves[2];
-} DrawSlot;
-
-/* The slot table seen as slots (DrawSlot) or as the Quadword entries of DrawList. */
-typedef union DrawSlotView {
-    Quadword *quads;
-    DrawSlot *asSlots;
-} DrawSlotView;
-
-void x3_xglSleep(void);
-
-/* A 128-bit store or load of the +0x30 analog group (a C store of a zero is `por $4,$0,$0; sq $4,0x30(pad)`;
- * QuadwordZero would drop the por and change the register allocation of xglPadRead). */
-typedef unsigned int PadQuadword __attribute__((mode(TI)));
-
-extern PadRecord x3_PadData[2];
-
-void x3_xglFontDebugPrintf(int x, int y, const char *format, ...);
-void x3_xglRenderClearFrame(void);
-
-/* Writes flushCode to svDrawListFlushCode[0], the word that svDrawListFlush uses as the closing record of the list. */
-void x3_drawListSetFlushCode(int flushCode) {
-    svDrawListFlushCode[0] = flushCode;
+void x3_drawListSetFlushCode(int value) {
+    x3_svDrawList.flush_code = value;
 }
 
 /* Base of the slot table. */
@@ -56,39 +33,55 @@ void x3_drawListCommitSlots(int increment) {
 }
 
 /* Appends one slot passed by value. */
-void x3_drawListAppendSlot(Quadword appendedSlot) {
-    x3_svDrawList.entries[x3_svDrawList.end_index] = appendedSlot;
+void x3_drawListAppendSlot(Quadword value) {
+    Quadword *slot;
+
+    slot = &x3_svDrawList.entries[x3_svDrawList.end_index];
     x3_svDrawList.end_index = x3_svDrawList.end_index + 1;
+    *slot = value;
 }
+
+/* A slot seen as its two doublewords. */
+typedef union DrawSlot {
+    Quadword quad;
+    u64 halves[2];
+} DrawSlot;
 
 /* Appends one slot given as its two doublewords, the low one first. */
-void x3_drawListAppendSlotHalves(u64 lowDoubleword, u64 highDoubleword) {
-    DrawSlotView drawSlotView;
+void x3_drawListAppendSlotHalves(u64 low, u64 high) {
+    DrawSlot *slot;
 
-    /* the slot is written through the DrawSlot union drawSlotView (the halves are u64 stores); entries is a Quadword *
-     */
-    drawSlotView.quads = &x3_svDrawList.entries[x3_svDrawList.end_index];
-    drawSlotView.asSlots->halves[0] = lowDoubleword;
-    drawSlotView.asSlots->halves[1] = highDoubleword;
+    /* the slot is written as its two doublewords through the DrawSlot union */
+    slot = (DrawSlot *)&x3_svDrawList.entries[x3_svDrawList.end_index];
+    slot->halves[0] = low;
+    slot->halves[1] = high;
     x3_svDrawList.end_index = x3_svDrawList.end_index + 1;
 }
 
-/* Appends four consecutive slots copied from inputSlots. */
-void x3_drawListAppendFourSlots(const Quadword *inputSlots) {
-    int appendStart = x3_svDrawList.end_index;
-    x3_svDrawList.end_index = appendStart + 4;
-    x3_svDrawList.entries[appendStart] = inputSlots[0];
-    x3_svDrawList.entries[appendStart + 1] = inputSlots[1];
-    x3_svDrawList.entries[appendStart + 2] = inputSlots[2];
-    x3_svDrawList.entries[appendStart + 3] = inputSlots[3];
+/* Appends four consecutive slots copied from src. */
+void x3_drawListAppendFourSlots(const Quadword *src) {
+    Quadword *dst;
+
+    dst = &x3_svDrawList.entries[x3_svDrawList.end_index];
+    x3_svDrawList.end_index = x3_svDrawList.end_index + 4;
+    dst[0] = src[0];
+    dst[1] = src[1];
+    dst[2] = src[2];
+    dst[3] = src[3];
 }
 
-/* Appends one slot copied from inputSlot. */
-void x3_drawListAppendSlotCopy(const Quadword *inputSlot) {
-    x3_svDrawList.entries[x3_svDrawList.end_index++] = *inputSlot;
+/* Appends one slot copied from src. */
+void x3_drawListAppendSlotCopy(const Quadword *src) {
+    x3_svDrawList.entries[x3_svDrawList.end_index++] = *src;
 }
 
-/* Prints "RESET" and clears the frame every iteration until SELECT and START are held together on pad 0. */
+extern PadRecord x3_PadData[2];
+
+void x3_xglSleep(void);
+void x3_xglFontDebugPrintf(int x, int y, const char *format, ...);
+void x3_xglRenderClearFrame(void);
+
+/* Shows the reset message until SELECT and START are held together on pad 0. */
 void x3_resetWaitForPad(void) {
     while ((x3_PadData[0].heldAndPressed & (PAD_SELECT | PAD_START)) != (PAD_SELECT | PAD_START)) {
         x3_xglFontDebugPrintf(8, 8, "RESET");

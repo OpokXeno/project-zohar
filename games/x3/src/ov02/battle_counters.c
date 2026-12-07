@@ -22,9 +22,9 @@
 #define ES_DISK_COUNT 10
 
 
-/* Clears the whole battle counter block (sizeof of BattleCounterBlock, 0x56C bytes). */
+/* Clears the whole battle counter block (sizeof of BattleCounterBlock). */
 void x3_battleCountersClear(void) {
-    memset(&x3_gBattleCounters, 0, 0x56C);
+    memset(&x3_gBattleCounters, 0, sizeof(x3_gBattleCounters));
 }
 
 BattleCounterBlock *x3_battleCountersGet(void) {

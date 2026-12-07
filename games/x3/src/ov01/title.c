@@ -1,243 +1,320 @@
 /*
- * OV01 title screen: loads the title assets, runs the menu with the background movie and returns the overlay and entry
- * to run next.
+ * OV01 title screen: loads the title's pictures, model and texture set, runs the menu over the background movie and
+ * returns where to go next (TITLE_SELECT_ in main/control_entry.h).
+ *
+ * PORT: what changed for the port.
+ * - The menu, its entries, the disc picture, the two pictures of the title and the fades were register lists added
+ *   to the frame's packet. Each is a draw of the 2D services now (x3_draw.h), at the same place of the frame: the
+ *   menu's draws before the models, the title picture in the text pass after them, as the original's packet had them.
+ * - The pictures were decoded into upper memory and sent to texture memory a strip at a time. They are still decoded
+ *   at the original's places in upper memory (x3_memory.h) and are images of the render services.
+ * - The copies of the picture on show (titleSendFrameTags) are the capture slot of the work page
+ *   (xglRenderCopyDisplayToWork). The original also made a copy at half size for the fade-in, which the port does not
+ *   make: the fade-in samples the full copy.
+ * - The disc picture shows the disc of the last save when both discs are converted (x3_last_save.h).
+ * - The result names the screen to run (TITLE_SELECT_) instead of an overlay number and an address.
  */
 #include "common.h"
+#include "shared.h"
 #include "ov01/frame_end_hook.h"
 #include "ov01/logo.h"
-#include "main/xgl_jpeg.h"
-#include "main/pad_data.h"
-#include "shared.h"
-#include "main/xgl_2.h"
-#include "gs.h"
-#include "main/xgl_font.h"
-#include "main/Packet.h"
-#include "main/xgl_render.h"
-#include "main/xenoActor.h"
-#include "main/moviePlayer.h"
-#include "main/xc_decode.h"
+#include "ov01/title.h"
 #include "main/control_entry.h"
+#include "main/gameLoop.h"
+#include "main/messageRuntime.h"
+#include "main/moviePlayer.h"
+#include "main/nml_model_set.h"
+#include "main/pad_data.h"
 #include "main/sound_driver.h"
+#include "main/xeno_actor_motion.h"
+#include "main/xenoActor.h"
+#include "main/xglDebugFile.h"
+#include "main/xgl_2.h"
+#include "main/xgl_cd.h"
+#include "main/xgl_font.h"
+#include "main/xgl_matrix_stack.h"
+#include "main/xgl_mc_request.h"
+#include "main/xgl_pad.h"
+#include "main/xgl_render.h"
+#include "x3_draw.h"
+#include "x3_frame.h"
+#include "x3_last_save.h"
+#include "x3_memory.h"
+#include "x3_picture.h"
+#include "x3_png.h"
+#include "x3_saves.h"
+#include "zohar/zlog.h"
+#include "zohar/zr.h"
+#include "zohar/zsv.h"
 
+#include "main/filter.h"
 /* Title screen constants (proven by the code that uses them). */
-/* Full alpha of the menu and of the GS background strip: menuAlpha and the fade level go up to it. */
+/* Full alpha of the menu and of the title pictures: menuAlpha and the fade level go up to it. */
 #define TITLE_ALPHA_MAX 0x80
 /* Frames the input stays locked after a cursor move. */
 #define TITLE_INPUT_LOCKOUT_FRAMES 4
 /* Number of menu rows (gTitleState.rowEntry, gTitleRowY). */
 #define TITLE_MENU_ROWS 4
-/* Texture coordinate stride of one menu name; the disc row uses the same stride. */
+/* Texture coordinate stride of one menu name, in sixteenths of a texel: 18 rows. The disc pictures use the same. */
 #define TITLE_SLOT_TEXTURE_STRIDE 0x120
-/* Size argument of the sceVif1PkAddDataN calls that send gTitleSlotPacket. */
-#define TITLE_SLOT_PACKET_SIZE 0x34
-/* Quadword count of one background strip upload. */
-#define TITLE_STRIP_QWC 0x3800
 /* Alignment of the title's file data in memory (rounded up). */
 #define TITLE_DATA_ALIGN 64
-/* Size of one image region (textures, background, model) and the offset of the PNG work area in it. */
+/* Size of one picture region (the decoded 512 by 448 pixels), each followed by the next. */
 #define TITLE_IMAGE_REGION_SIZE 0xE0000
+/* The PNG decoder's work area of the original, in the picture's region. The port's decoder takes its own. */
 #define TITLE_PNG_WORK_OFFSET 0x1E0000
+/* The size of the two title pictures. */
+#define TITLE_PICTURE_WIDTH 512
+#define TITLE_PICTURE_HEIGHT 448
+/* The title pictures were sent and drawn in strips of 112 rows. */
+#define TITLE_STRIP_ROWS 0x70
 /* Light counts: gTitleLightAngles holds the directions and gTitleLightColors the colours (lights[i + directions]). */
 #define TITLE_LIGHT_DIRECTION_COUNT 7
 #define TITLE_LIGHT_COLOR_COUNT 8
-/* Movie index played when the title restarts. */
-#define TITLE_MOVIE_RESTART_INDEX 0x31
-/* Frames of the title before its sound starts; the frame counter is then saturated at TITLE_FRAMES_DONE. */
+/* The clip digit of the movie when the title starts. */
+#define TITLE_MOVIE_RESTART_INDEX '1'
+/* Where the clip digit lies in the movie's file name. */
+#define TITLE_MOVIE_DIGIT 7
+/* Frames of the title before its music starts; the frame counter is then saturated at TITLE_FRAMES_DONE. */
 #define TITLE_SOUND_START_FRAMES 150
 #define TITLE_FRAMES_DONE 0x1000
 /* System sound numbers (seVoiceStartDefault): the cursor move and the accept of an entry. */
 #define TITLE_SOUND_CURSOR_MOVE 1
 #define TITLE_SOUND_ACCEPT 2
+/* The level of the sound effects the title sets (soundEffectReturnSet). */
+#define TITLE_SOUND_EFFECT_LEVEL 0x3265
+/* The card request that answers whether a slot holds a save of the game (save_found). */
+#define TITLE_MC_REQUEST_EXIST 2
+/* The size of the movie, and the line its top lies on. */
+#define TITLE_MOVIE_WIDTH 512
+#define TITLE_MOVIE_HEIGHT 448
+#define TITLE_MOVIE_ORIGIN_Y 20
+/* The sound work area behind the motion file. */
+#define TITLE_SOUND_WORK_SIZE 0x80000
+/* The music of the title, its level and the step of its ramp. */
+#define TITLE_MUSIC_LEVEL 96
+#define TITLE_MUSIC_RAMP 1
+/* The menu bars and the entry under the cursor (texture words of the object texture: base block 0x3800, width 16,
+ * 8-bit indices, the palettes at blocks 0x3B0C, 0x3B18 and 0x3B08, the texture's alpha used, modulated). */
+#define TITLE_TEX_BAR_SELECTED 0x2007618669343800ULL
+#define TITLE_TEX_BAR 0x2007630669343800ULL
+#define TITLE_TEX_LABELS 0x2007610669343800ULL
+/* The tests of the original's draws: depth test on and always passing, and the same with the alpha test that lets
+ * only texels with an alpha above 0 through. The fade-in's test fails every pixel and writes colour alone. */
+#define TITLE_TEST_DEPTH_ALWAYS 0x30000
+#define TITLE_TEST_ALPHA_ABOVE_0 0x3000D
+#define TITLE_TEST_COLOR_ONLY 0x31001
+/* The colour that leaves texels as they are when it modulates them, without its alpha. */
+#define TITLE_COLOR_NEUTRAL 0x808080u
 
 void x3_xglFontPrintDirect(const char *text);
+unsigned short x3_xglSRand(void);
+s32 x3_soundEffectReturnSet(s32 requestedVolume);
+void *x3_soundWorkSource(s32 soundSlotNumber, void *workBuffer, s32 workBufferSize);
+unsigned char *x3_XenoActorPoolInitDefault(void);
+XenoActor *x3_XenoActorAlloc(void);
+void x3_XenoActorDoit(void);
+void x3_XenoActorDisp(void);
+void x3_pxySetFieldMode(s32 enabled);
+void x3_pxyModelRenderStateLoadLight(const void *lightSet);
+void x3_pxyEnableFlag800000(void);
+void x3_nmlModelSetFlagBit80000(void);
+s32 x3_saveScreenRun(s32 mode);
 
-void sceVif1PkCnt(void *packet, unsigned int count);
-void sceVif1PkRef(void *packet, const void *data, unsigned int qwc, unsigned int a3, unsigned int a4, unsigned int a5);
-void sceVif1PkCloseDirectHLCode(XglPacket *packet);
-void sceVif1PkOpenDirectHLCode(XglPacket *packet, unsigned int count);
-
-unsigned short x3_xglGetLanguageCode(char *buffer);
-
-void *x3_xglPacketGetCurrent(void);
-void sceVif1PkAddDataN(void *packet, const void *data, unsigned int qwc);
-extern XglRenderStateBlock x3_gRenderStateBlock;
-
-typedef struct TitleWidthTagPacket {
-    unsigned char unmodeled_00[0x30];
-    u64 gs_tag; /* +0x30 */
-    unsigned char unmodeled_38[0x8];
-} TitleWidthTagPacket;
-typedef struct TitleFrameTags {
-    unsigned char unmodeled_00[0x30];
-    u64 gs_tag; /* +0x30 */
-    unsigned char unmodeled_38[0x18];
-} TitleFrameTags;
-extern TitleVifBuffer x3_gTitleSpritePacket;
-extern TitleWidthTagPacket x3_gTitleWidthTagPacket;
-extern TitleFrameTags x3_gTitleFrameTags;
+/* A decoded title picture: its pixels in upper memory and the image the render services draw. */
+typedef struct TitlePicture {
+    u8 *pixels;
+    ZrImage *image;
+} TitlePicture;
 
 /* The state of the title screen. */
 typedef struct TitleState {
-    s32 titlePicture;      /* +0x00: address of the decoded title1.png */
-    s32 backgroundPicture; /* +0x04: address of the decoded titlebg.png, passed to titleSendBackground by titleDrawMenu
-                            */
-    void *textures;        /* +0x08 */
-    struct XenoActor *actor; /* +0x0C */
-    u8 *model;               /* +0x10 */
-    u8 *modelB;              /* +0x14 */
-    u8 *modelC;              /* +0x18 */
-    u8 *motion;              /* +0x1C */
-    s32 cursorRow;           /* +0x20: menu row under the cursor */
-    s32 unk_24;              /* +0x24 */
-    short fade_level;        /* +0x28 */
-    short unk_2A;            /* +0x2A */
-    short menuAlpha;         /* +0x2C */
-    unsigned char unk_2E;    /* +0x2E */
-    unsigned char disc;      /* +0x2F: the disc number */
-    unsigned char unmodeled_30[8];
-    signed char rowEntry[4]; /* +0x38: entry shown in each menu row, -1 for none */
-    unsigned char unmodeled_3C[4];
-    float lights[24][4]; /* +0x40 */
+    TitlePicture titlePicture;      /* the decoded title1.png, drawn in the text pass */
+    TitlePicture backgroundPicture; /* the decoded titlebg.png, drawn with the menu */
+    void *textures;                 /* the texture set titleobj.xtx */
+    XenoActor *actor;
+    u8 *model;
+    u8 *modelB;
+    u8 *modelC;
+    u8 *motion;
+    s32 cursorRow; /* menu row under the cursor */
+    s32 unk_24;
+    short fade_level;
+    short unk_2A;
+    short menuAlpha;
+    unsigned char unk_2E;
+    unsigned char disc;      /* the disc number */
+    signed char rowEntry[4]; /* entry shown in each menu row, -1 for none */
+    float lights[24][4];
 } TitleState;
 
 static TitleState gTitleState;
-extern u64 x3_gTitleFadeBuffer[];
-/* The same fade buffer read as 32-bit words: the fade level in words 16..18. */
-#define titleFadeWords ((s32 *)x3_gTitleFadeBuffer)
-
-void x3_xglRenderClearDepth(void);
-
 
 /* Result of the title's cursor row -2 case: always 0. */
 int x3_titleZeroResult(void) {
     return 0;
 }
 
-/* Sends the title frame's GS tag buffers: the frame tag, the two sprite tags and the width tag. */
+/* Kept the picture on show: the original copied the page on show into the work page, and at half size into the
+ * page the fade-in reads. Both are the capture slot of the work page in the port. */
 void x3_titleSendFrameTags(void) {
-    void *packet;
-    TitleFrameTags *frameTagBuffer;
-    unsigned int tagBit;
-
-    tagBit = 0x80000;
-
-    packet = x3_xglPacketGetCurrent();
-    frameTagBuffer = &x3_gTitleFrameTags;
-    frameTagBuffer->gs_tag = 0x24020000 | (x3_gRenderStateBlock.prev_dispfb_base << 5) | (0xE400ULL << 20);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, frameTagBuffer, 20);
-    x3_gTitleSpritePacket.gs_tag = x3_gRenderStateBlock.work_buffer_base | tagBit;
-    x3_gTitleSpritePacket.ofs_70 = 0x8FF8;
-    x3_gTitleSpritePacket.ofs_74 = 0x8DF7;
-    sceVif1PkAddDataN(packet, &x3_gTitleSpritePacket, 32);
-    x3_gTitleSpritePacket.gs_tag = 0x400C0;
-    x3_gTitleSpritePacket.ofs_70 = 32760;
-    x3_gTitleSpritePacket.ofs_74 = 32759;
-    sceVif1PkAddDataN(packet, &x3_gTitleSpritePacket, 32);
-    x3_gTitleWidthTagPacket.gs_tag = x3_gRenderStateBlock.prev_dispfb_base | tagBit;
-    sceVif1PkAddDataN(packet, &x3_gTitleWidthTagPacket, 16);
+    x3_xglRenderCopyDisplayToWork();
 }
 
 /* Per-frame hook of the title loop; empty in this build. */
 void x3_titleFrameHookNoOp(void) {}
 
-extern s32 x3_gTitleDirectBlock[];
-
-/* Sends the 0x20-byte direct block gTitleDirectBlock. */
-void x3_titleSendDirectBlock(void) {
-    void *packet;
-
-    packet = x3_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0U);
-    sceVif1PkAddDataN(packet, &x3_gTitleDirectBlock, 0x20U);
-}
-
-extern int x3_gTitleBackgroundPacket[];
-extern unsigned char x3_gTitleBackgroundUploadPacket[];
-
-/* Sends the background strips of the title: four 0x3800-quadword uploads from pictureBase, each with its own sprite
- * tag; depth is the z value written in the two corner vertices of every strip sprite. */
-void x3_titleSendBackground(XglPacket *packet, s32 pictureBase, s32 depth) {
-    int uploadOffset = 0;
+/* Draws a title picture as the original drew it: four strips of 112 rows over the whole 512 by 448 picture, at the
+ * given depth, the texels with their own alpha multiplied by the menu's alpha (the last strip at full alpha), only
+ * texels with an alpha above 0, mixed as (Cs - Cd) * As + Cd. Each texel lies on one pixel. */
+void x3_titleSendBackground(const TitlePicture *picture, u32 depth) {
+    ZrState state;
+    X3DrawVertex corners[2];
+    int alpha;
     int stripRow;
+    int stripTop = 0;
 
-    x3_gTitleBackgroundPacket[27] = gTitleState.menuAlpha;
-    x3_gTitleBackgroundPacket[34] = depth;
-    x3_gTitleBackgroundPacket[42] = depth;
-    for (stripRow = -0xE0; stripRow < 0xE0; stripRow += 0x70) {
-        if (stripRow == 0x70) {
-            x3_gTitleBackgroundPacket[27] = TITLE_ALPHA_MAX;
+    if (picture->image == 0) {
+        return;
+    }
+    x3_draw_state(&state);
+    x3_draw_test_word(&state, TITLE_TEST_ALPHA_ABOVE_0);
+    x3_draw_blend(&state, 0, 1, 0, 1, 0);
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = picture->image;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 1;
+    /* The sampling of the menu entries drawn before stays: clamped, linear. */
+    state.clamp_u = 1;
+    state.clamp_v = 1;
+    x3_draw_filter(&state, 1);
+    alpha = gTitleState.menuAlpha;
+    for (stripRow = -0xE0; stripRow < 0xE0; stripRow += TITLE_STRIP_ROWS) {
+        if (stripRow == TITLE_STRIP_ROWS) {
+            alpha = TITLE_ALPHA_MAX;
         }
-        sceVif1PkRef(packet, x3_gTitleBackgroundUploadPacket, 7, 0, 0, 0);
-        sceVif1PkRef(packet, (void *)(pictureBase + uploadOffset), TITLE_STRIP_QWC, 0,
-                     VIF_CODE_DIRECTHL | TITLE_STRIP_QWC, 0);
-        uploadOffset += 0x38000;
-        x3_gTitleBackgroundPacket[33] = stripRow * 16 + 0x7FF7;
-        x3_gTitleBackgroundPacket[41] = stripRow * 16 + 0x86F7;
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, x3_gTitleBackgroundPacket, 0x2C);
+        memset(corners, 0, sizeof(corners));
+        corners[0].x = X3_DRAW_X(0x6FF8);
+        corners[0].y = X3_DRAW_Y(stripRow * 16 + 0x7FF7);
+        corners[0].z = depth;
+        corners[0].v = stripTop << 4;
+        corners[1].x = X3_DRAW_X(0x8FF8);
+        corners[1].y = X3_DRAW_Y(stripRow * 16 + 0x86F7);
+        corners[1].z = depth;
+        corners[1].rgba = TITLE_COLOR_NEUTRAL | ((u32)alpha << 24);
+        corners[1].u = TITLE_PICTURE_WIDTH << 4;
+        corners[1].v = (stripTop + TITLE_STRIP_ROWS) << 4;
+        x3_draw_primitives(&state, X3_DRAW_SPRITES, corners, 2, TITLE_PICTURE_WIDTH, TITLE_PICTURE_HEIGHT);
+        stripTop += TITLE_STRIP_ROWS;
     }
 }
 
-/* Packet name callback of xglFontPrintExtFunc: closes the open direct block, sends the background, then reopens it. */
-void x3_titleVifPacketReopen(XglPacket **packetSlot) {
-    u32 *openTagWord;
-    XglPacket *slotPacket;
-    XglPacket *reopenedPacket;
+/* Text pass callback (xglFontPrintExtFunc): draws the title picture title1.png over the models, at the nearest
+ * depth. The original closed the text's open direct block, added the strips of the picture and opened it again. */
+void x3_titleVifPacketReopen(FontDrawCursor *cursor, void *argument) {
+    (void)cursor;
+    (void)argument;
+    x3_frame_layer_begin(ZR_LAYER_INTERFACE);
+    x3_titleSendBackground(&gTitleState.titlePicture, 0xFFFFFFu);
+    x3_frame_layer_end();
+}
 
-    slotPacket = *packetSlot;
-    if (slotPacket->directCode != 0) {
-        openTagWord = slotPacket->directState;
-        if (openTagWord != 0) {
-            sceVif1PkCloseDirectHLCode(slotPacket);
-            reopenedPacket = *packetSlot;
-            if (*openTagWord == VIF_CODE_DIRECTHL) {
-                reopenedPacket->write_cursor -= 4;
+/* One vertex of the menu's bands: x and y as the original's registers had them, the colour, and whether the vertex
+ * only starts a new strip (the drawing kick of the vertex was off). */
+typedef struct TitleBandVertex {
+    u16 x;
+    u16 y;
+    u8 rgba[4];
+    u8 startsStrip;
+} TitleBandVertex;
+
+/* The menu's bands: one triangle strip of 20 vertices with gouraud shading over the whole width, which the two pairs
+ * of vertices without a drawing kick cut into three strips (the top band, the middle band, the bottom band). */
+#define TITLE_BAND_VERTICES 20
+static const TitleBandVertex titleBands[TITLE_BAND_VERTICES] = {
+    {0x6FF8, 0x71F7, {255, 255, 255, 128}, 0}, {0x8FF8, 0x71F7, {255, 255, 255, 128}, 0},
+    {0x6FF8, 0x7337, {255, 255, 255, 128}, 0}, {0x8FF8, 0x7337, {255, 255, 255, 128}, 0},
+    {0x6FF8, 0x7767, {192, 192, 192, 0}, 0},   {0x8FF8, 0x7767, {192, 192, 192, 0}, 0},
+    {0x6FF8, 0x7337, {255, 255, 255, 128}, 1}, {0x8FF8, 0x7337, {255, 255, 255, 128}, 1},
+    {0x6FF8, 0x7977, {192, 192, 192, 77}, 0},  {0x8FF8, 0x7977, {192, 192, 192, 77}, 0},
+    {0x6FF8, 0x80F7, {192, 192, 192, 77}, 0},  {0x8FF8, 0x80F7, {192, 192, 192, 77}, 0},
+    {0x6FF8, 0x8737, {255, 255, 255, 128}, 0}, {0x8FF8, 0x8737, {255, 255, 255, 128}, 0},
+    {0x6FF8, 0x8307, {192, 192, 192, 0}, 1},   {0x8FF8, 0x8307, {192, 192, 192, 0}, 1},
+    {0x6FF8, 0x8737, {255, 255, 255, 128}, 0}, {0x8FF8, 0x8737, {255, 255, 255, 128}, 0},
+    {0x6FF8, 0x8DF7, {255, 255, 255, 128}, 0}, {0x8FF8, 0x8DF7, {255, 255, 255, 128}, 0}};
+
+/* Draws the menu's bands: depth test always passing, depth 0, mixed as (Cs - Cd) * As + Cd. They run across the
+ * whole picture, a wide one too. */
+static void titleDrawBands(void) {
+    X3DrawVertex strip[TITLE_BAND_VERTICES];
+    ZrState state;
+    int count = 0;
+    int i;
+
+    x3_draw_state(&state);
+    x3_draw_test_word(&state, TITLE_TEST_DEPTH_ALWAYS);
+    x3_draw_blend(&state, 0, 1, 0, 1, 0);
+    state.anchor = ZR_ANCHOR_SPAN;
+    for (i = 0; i <= TITLE_BAND_VERTICES; i++) {
+        if (i == TITLE_BAND_VERTICES || (titleBands[i].startsStrip && count > 0)) {
+            x3_draw_primitives(&state, X3_DRAW_TRIANGLE_STRIP, strip, count, 0, 0);
+            count = 0;
+            if (i == TITLE_BAND_VERTICES) {
+                break;
             }
         }
+        memset(&strip[count], 0, sizeof(strip[count]));
+        strip[count].x = X3_DRAW_X(titleBands[i].x);
+        strip[count].y = X3_DRAW_Y(titleBands[i].y);
+        strip[count].rgba = (u32)titleBands[i].rgba[0] | ((u32)titleBands[i].rgba[1] << 8) |
+                            ((u32)titleBands[i].rgba[2] << 16) | ((u32)titleBands[i].rgba[3] << 24);
+        count++;
     }
-    x3_titleSendBackground(*packetSlot, gTitleState.titlePicture, -1);
-    sceVif1PkOpenDirectHLCode(*packetSlot, 0);
 }
 
-extern u32 x3_gTitleMenuPacket[];
-/* The sprite packet of the title's menu entries (0xD0 bytes). */
-typedef struct TitleSlotPacket {
-    u32 unmodeled_00[24];
-    u64 tex0; /* +0x60 */
-    u32 unmodeled_68[9];
-    s32 alpha; /* +0x8C */
-    u32 unmodeled_90;
-    s32 v0; /* +0x94 */
-    u32 unmodeled_98[2];
-    s32 x0; /* +0xA0 */
-    s32 y0; /* +0xA4 */
-    u32 unmodeled_A8[2];
-    s32 u1; /* +0xB0 */
-    s32 v1; /* +0xB4 */
-    u32 unmodeled_B8[2];
-    s32 x1; /* +0xC0 */
-    s32 y1; /* +0xC4 */
-    u32 unmodeled_C8[2];
-} TitleSlotPacket;
-extern TitleSlotPacket x3_gTitleSlotPacket;
-extern u64 x3_gTitleFadePacket[];
+/* One sprite of the object texture (a menu bar, a menu name or the disc picture): corners in the original's
+ * register coordinates, v0 and v1 the rows in sixteenths of a texel, u from 0 to u1. Clamped, linear, the texels'
+ * alpha multiplied by the menu's alpha, mixed as (Cs - Cd) * As + Cd, depth test always passing, depth 0. */
+static void titleSlotSprite(u64 tex0, int x0, int y0, int x1, int y1, int u1, int v0, int v1) {
+    ZrState state;
+    X3DrawVertex corners[2];
+    int width;
+    int height;
+
+    x3_draw_state(&state);
+    x3_draw_test_word(&state, TITLE_TEST_DEPTH_ALWAYS);
+    x3_draw_blend(&state, 0, 1, 0, 1, 0);
+    if (!x3_draw_texture_word(&state, tex0, &width, &height)) {
+        return;
+    }
+    state.clamp_u = 1;
+    state.clamp_v = 1;
+    x3_draw_filter(&state, 1);
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = X3_DRAW_X(x0);
+    corners[0].y = X3_DRAW_Y(y0);
+    corners[0].v = v0;
+    corners[1].x = X3_DRAW_X(x1);
+    corners[1].y = X3_DRAW_Y(y1);
+    corners[1].rgba = TITLE_COLOR_NEUTRAL | ((u32)gTitleState.menuAlpha << 24);
+    corners[1].u = u1;
+    corners[1].v = v1;
+    x3_draw_primitives(&state, X3_DRAW_SPRITES, corners, 2, width, height);
+}
+
 extern u16 x3_gTitleRowY[];
-void x3_xglPacketTextureTrans(void *textures);
-void x3_xglFontPrintExtFunc(int priority, void (*function)(XglPacket **packetSlot), int argument);
 
-/* Draws the title menu: the menu packet, one entry sprite per menu row, the disc sprite, the background and the fade
- * packet when fading. */
+/* Draws the title menu: the bands, one bar and one name per menu row, the disc picture and the background picture,
+ * queues the title picture for the text pass, sets the fade of the model, and draws the fade-in while it lasts. */
 void x3_titleDrawMenu(void) {
-    XglPacket *packet;
     int rowIndex;
+    int u1;
+    u64 tex0;
 
-    packet = x3_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, x3_gTitleMenuPacket, 0xB4);
+    x3_frame_layer_begin(ZR_LAYER_INTERFACE);
+    titleDrawBands();
     x3_xglPacketTextureTrans(gTitleState.textures);
-    x3_gTitleSlotPacket.u1 = 0x8C0;
-    x3_gTitleSlotPacket.alpha = gTitleState.menuAlpha;
+    u1 = 0x8C0;
     for (rowIndex = 0; rowIndex < TITLE_MENU_ROWS; rowIndex++) {
         int posX;
         int posY;
@@ -247,14 +324,14 @@ void x3_titleDrawMenu(void) {
         int y;
 
         y = x3_gTitleRowY[rowIndex];
-        x3_gTitleSlotPacket.tex0 = 0x2007618669343800;
+        tex0 = TITLE_TEX_BAR_SELECTED;
         height = 0x11;
         u = 0x700;
         posX = 0xB7;
         posY = y + 1;
         width = 0x8D;
         if (gTitleState.cursorRow != rowIndex) {
-            x3_gTitleSlotPacket.tex0 = 0x2007630669343800;
+            tex0 = TITLE_TEX_BAR;
             posY = y + 4;
             u = 0x810;
             posX = 0xCF;
@@ -265,18 +342,11 @@ void x3_titleDrawMenu(void) {
             int xPos = posX * 16 + 0x6FF8;
             int yPos = posY * 16 + 0x71F7;
 
-            x3_gTitleSlotPacket.v1 = u + 0x110;
-            x3_gTitleSlotPacket.x1 = xPos + width * 16;
-            x3_gTitleSlotPacket.y1 = yPos + height * 16;
-            x3_gTitleSlotPacket.v0 = u;
-            x3_gTitleSlotPacket.x0 = xPos;
-            x3_gTitleSlotPacket.y0 = yPos;
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkAddDataN(packet, &x3_gTitleSlotPacket, TITLE_SLOT_PACKET_SIZE);
+            titleSlotSprite(tex0, xPos, yPos, xPos + width * 16, yPos + height * 16, u1, u, u + 0x110);
         }
     }
-    x3_gTitleSlotPacket.u1 = 0x780;
-    x3_gTitleSlotPacket.tex0 = 0x2007610669343800;
+    u1 = 0x780;
+    tex0 = TITLE_TEX_LABELS;
     for (rowIndex = 0; rowIndex < 5; rowIndex++) {
         int posX;
         int posY;
@@ -303,25 +373,15 @@ void x3_titleDrawMenu(void) {
             int xPos = posX * 16 + 0x6FF8;
             int yPos = posY * 16 + 0x71F7;
 
-            x3_gTitleSlotPacket.x1 = xPos + width * 16;
-            x3_gTitleSlotPacket.v1 = slotOffset + TITLE_SLOT_TEXTURE_STRIDE;
-            x3_gTitleSlotPacket.y1 = yPos + height * 16;
-            x3_gTitleSlotPacket.v0 = slotOffset;
-            x3_gTitleSlotPacket.x0 = xPos;
-            x3_gTitleSlotPacket.y0 = yPos;
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkAddDataN(packet, &x3_gTitleSlotPacket, TITLE_SLOT_PACKET_SIZE);
+            titleSlotSprite(tex0, xPos, yPos, xPos + width * 16, yPos + height * 16, u1, slotOffset,
+                            slotOffset + TITLE_SLOT_TEXTURE_STRIDE);
         }
     }
-    x3_gTitleSlotPacket.x0 = 0x7C28;
-    x3_gTitleSlotPacket.y0 = 0x8577;
-    x3_gTitleSlotPacket.x1 = 0x83A8;
-    x3_gTitleSlotPacket.y1 = 0x8697;
-    x3_gTitleSlotPacket.v0 = gTitleState.disc * TITLE_SLOT_TEXTURE_STRIDE + 0x360;
-    x3_gTitleSlotPacket.v1 = gTitleState.disc * TITLE_SLOT_TEXTURE_STRIDE + 0x480;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &x3_gTitleSlotPacket, TITLE_SLOT_PACKET_SIZE);
-    x3_titleSendBackground(packet, gTitleState.backgroundPicture, 0);
+    /* The disc picture: rows 0x36 + 18 * disc of the object texture, 120 by 18 pixels at (195, 312). */
+    titleSlotSprite(tex0, 0x7C28, 0x8577, 0x83A8, 0x8697, u1, gTitleState.disc * TITLE_SLOT_TEXTURE_STRIDE + 0x360,
+                    gTitleState.disc * TITLE_SLOT_TEXTURE_STRIDE + 0x480);
+    x3_titleSendBackground(&gTitleState.backgroundPicture, 0);
+    x3_frame_layer_end();
     x3_xglFontPrintExtFunc(0, x3_titleVifPacketReopen, 0);
     if (gTitleState.menuAlpha < TITLE_ALPHA_MAX) {
         gTitleState.actor->drawFlags |= ACTOR_STATE_FADING;
@@ -331,18 +391,56 @@ void x3_titleDrawMenu(void) {
         gTitleState.actor->alpha = 1.0f;
     }
     if (gTitleState.fade_level > 0) {
-        x3_gTitleFadePacket[6] = 0xE64011800ULL;
-        x3_gTitleFadePacket[8] = ((u64)gTitleState.fade_level << 32) | 0x64;
-        sceVif1PkAddDataN(packet, x3_gTitleFadePacket, 0x28);
+        /*
+         * The fade-in: the kept picture over the whole frame, its texels as they are, mixed as (Cs - Cd) * FIX + Cd
+         * with FIX the fade level, colour written alone. The original sampled its copy at half size, linearly. It
+         * lies before the models and the title picture, which the text pass draws after it.
+         */
+        ZrFrame *frame = x3_frame_current();
+        ZrState state;
+
+        if (frame != 0) {
+            x3_frame_layer_begin(ZR_LAYER_POST);
+            x3_draw_state(&state);
+            x3_draw_test_word(&state, TITLE_TEST_COLOR_ONLY);
+            x3_draw_blend(&state, 0, 1, 2, 1, gTitleState.fade_level);
+            state.texture_function = ZR_TFX_DECAL;
+            state.texture_alpha = 1;
+            state.clamp_u = 1;
+            state.clamp_v = 1;
+            x3_draw_filter(&state, 1);
+            zr_fx_draw_capture(frame, X3_FRAME_CAPTURE_FLIP, &state, 0, TITLE_COLOR_NEUTRAL | 0x80000000u);
+            x3_frame_layer_end();
+        }
     }
 }
 
 #define TITLE_FADE_MAX 0x80
 
-/* Title fade: steps the fade level down to zero, sends the fade packet on each pass, then draws the frame. */
+/* The kept picture over the whole frame, its colours multiplied by the three levels (128 leaves them as they are),
+ * without mixing, depth test always passing. */
+static void titleDrawFadeBuffer(int red, int green, int blue) {
+    ZrFrame *frame = x3_frame_current();
+    ZrState state;
+
+    if (frame == 0) {
+        return;
+    }
+    x3_frame_layer_begin(ZR_LAYER_POST);
+    x3_draw_state(&state);
+    x3_draw_test_word(&state, TITLE_TEST_DEPTH_ALWAYS);
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 0;
+    zr_fx_draw_capture(frame, X3_FRAME_CAPTURE_FLIP, &state, 0,
+                       (u32)red | ((u32)green << 8) | ((u32)blue << 16) | 0x80000000u);
+    x3_frame_layer_end();
+}
+
+/* Title fade: steps the fade level down to zero and draws the kept picture darkened by it each frame (mode 0 grey,
+ * mode 1 toward blue, mode -1 one step), then keeps the last picture. */
 void x3_titleFadeTransition(int fadeMode) {
-    void *packet;
     int fullLevel;
+    int levels[3];
 
     gTitleState.fade_level = TITLE_FADE_MAX;
     if (fadeMode < 0) {
@@ -351,7 +449,6 @@ void x3_titleFadeTransition(int fadeMode) {
     if (gTitleState.fade_level > 0) {
         do {
             fullLevel = TITLE_FADE_MAX;
-            packet = x3_xglPacketGetCurrent();
             if (fadeMode == 0) {
                 gTitleState.fade_level -= 16;
             } else {
@@ -360,31 +457,28 @@ void x3_titleFadeTransition(int fadeMode) {
             if (gTitleState.fade_level < 0) {
                 gTitleState.fade_level = 0;
             }
-            x3_gTitleFadeBuffer[6] = 0x24120000 | (x3_gRenderStateBlock.work_buffer_base << 5) | (0xC800ULL << 19);
             if (fadeMode == 0) {
-                titleFadeWords[18] = gTitleState.fade_level;
-                titleFadeWords[17] = gTitleState.fade_level;
-                titleFadeWords[16] = gTitleState.fade_level;
+                levels[2] = gTitleState.fade_level;
+                levels[1] = gTitleState.fade_level;
+                levels[0] = gTitleState.fade_level;
             } else {
                 int progress = fullLevel - gTitleState.fade_level;
                 int scaledProgress = progress * 3;
 
-                titleFadeWords[18] = gTitleState.fade_level;
-                titleFadeWords[16] = fullLevel - progress * 2;
-                if (titleFadeWords[16] < 0) {
-                    titleFadeWords[16] = 0;
+                levels[2] = gTitleState.fade_level;
+                levels[0] = fullLevel - progress * 2;
+                if (levels[0] < 0) {
+                    levels[0] = 0;
                 }
-                titleFadeWords[17] = fullLevel - scaledProgress / 2;
-                if (titleFadeWords[17] < 0) {
-                    titleFadeWords[17] = 0;
+                levels[1] = fullLevel - scaledProgress / 2;
+                if (levels[1] < 0) {
+                    levels[1] = 0;
                 }
             }
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkAddDataN(packet, x3_gTitleFadeBuffer, 0x24);
+            titleDrawFadeBuffer(levels[0], levels[1], levels[2]);
             x3_xglSleep();
             if (gTitleState.fade_level == 0) {
-                sceVif1PkCnt(packet, 0);
-                sceVif1PkAddDataN(packet, x3_gTitleFadeBuffer, 0x24);
+                titleDrawFadeBuffer(levels[0], levels[1], levels[2]);
                 x3_xglSleep();
             }
         } while (gTitleState.fade_level > 0);
@@ -393,277 +487,90 @@ void x3_titleFadeTransition(int fadeMode) {
     x3_xglSleep();
 }
 
-extern unsigned char gMovieSuccessorTable[];
-/* The file name of the title movie ("titlebg1.sfd"): gTitleMovieName holds a pointer to it, and the digit of the clip
- * number is the byte at +0x07. */
-typedef struct TitleMovieName {
-    unsigned char unmodeled_00[0x07];
-    s8 clipDigit; /* +0x07 */
-} TitleMovieName;
-/* gTitleMovieName: the pointer to the movie file name, the string of successor clips ("231312") and one more word. */
-typedef struct TitleMovie {
-    TitleMovieName *name;
-    s32 unk04;
-    char unk08[8];
-} TitleMovie;
-extern TitleMovie x3_gTitleMovieName;
+/* The file name of the title movie. Its clip digit, at TITLE_MOVIE_DIGIT, changes from clip to clip. */
+extern char x3_gTitleMovieName[];
+/* The clips that may follow each clip, two for each of the digits 1, 2 and 3. */
+extern const char x3_gTitleMovieSuccessors[];
 
-void x3_moviePlayerStartFile(s32 movie, TitleMovieName *name);
-
-/* Starts the title movie: clip digit '1' (0x31) when restarting, otherwise the successor digit from
- * gMovieSuccessorTable, picked by xglSRand() & 1. */
-void x3_titleAdvanceMovie(s32 movie, s32 restartClip) {
+/* Starts the title movie: clip 1 when the title starts, else one of the two clips that may follow the current one,
+ * picked by xglSRand() & 1.
+ *
+ * The original wrote the digit into the literal of the name, and read the successors through a table address placed
+ * 0x62 bytes (twice the digit '1') before the string "231312". */
+void x3_titleAdvanceMovie(MoviePlayerRecord *movie, s32 restartClip) {
     if (restartClip != 0) {
-        x3_gTitleMovieName.name->clipDigit = TITLE_MOVIE_RESTART_INDEX;
+        x3_gTitleMovieName[TITLE_MOVIE_DIGIT] = TITLE_MOVIE_RESTART_INDEX;
     } else {
-        x3_gTitleMovieName.name->clipDigit =
-            gMovieSuccessorTable[(x3_gTitleMovieName.name->clipDigit * 2) + (x3_xglSRand() & 1)];
+        x3_gTitleMovieName[TITLE_MOVIE_DIGIT] =
+            x3_gTitleMovieSuccessors[(x3_gTitleMovieName[TITLE_MOVIE_DIGIT] - '1') * 2 + (x3_xglSRand() & 1)];
     }
-    x3_moviePlayerStartFile(movie, x3_gTitleMovieName.name);
+    x3_moviePlayerStartFile(movie, x3_gTitleMovieName);
 }
 
-/* The two vectors Title clears, as unions: an alias-0 store keeps the resource stores behind them, and a pointer to a
- * member of XenoActor would be computed first. */
-typedef struct TitleActorAxes {
-    unsigned char unmodeled_000[0x20];
-    DoublewordVector4 position; /* +0x20: XenoActor.position */
-    unsigned char unmodeled_030[0x20];
-    DoublewordVector4 rotation; /* +0x50: XenoActor.rotation */
-} TitleActorAxes;
-
-typedef struct PngContext {
-    u8 *fileData;
-    void *pixels;
-    u8 unmodeled_08[0x58];
-} PngContext;
-
-void pngContextInit(PngContext *context, void *workBuffer);
-void pngContextReadInfo(PngContext *context);
-void pngContextReadImage(PngContext *context, void *pixels);
-extern unsigned char x3_gGameLoopRuntimeStorage[];
 extern const char x3_gTitleFontModeText[];
-extern char *x3_gTitleTexturePath;
-extern char *x3_gTitleMenuTexturePath;
-extern char *x3_gTitleBackgroundPath;
-extern char *x3_gTitleModelPath;
-extern char *x3_gTitleMotionPath;
+extern char x3_gTitleTexturePath[];
+extern char x3_gTitleMenuTexturePath[];
+extern const char x3_gTitleBackgroundPath[];
+extern const char x3_gTitleModelPath[];
+extern const char x3_gTitleMotionPath[];
 extern float x3_gTitleLightAngles[TITLE_LIGHT_DIRECTION_COUNT][2];
 extern Vector4 x3_gTitleLightColors[TITLE_LIGHT_COLOR_COUNT];
 extern Vector4 x3_gTitleLightDirection;
-extern short x3_gGameBootMode;
-void x3_xglPadSetDefaults(void);
-void x3_xglRenderGlobalFadeReset(void);
-void x3_slotReleaseFixedSlots(void);
-s32 x3_soundEffectReturnSet(s32 volume);
-int x3_xglCdDiskCheck(void);
-int x3_xglCdServiceIfPending(void);
-int x3_xglCdGetFileSize(const char *path);
-void x3_soundWorkSource(s32 soundSlot, s32 packetData, s32 packetSize);
-unsigned char *x3_XenoActorPoolInitDefault(void);
-struct XenoActor *x3_XenoActorAlloc(void);
-int x3_XenoActorRebuildBuffers(struct XenoActor *actor);
-void x3_XenoActorSetMode(struct XenoActor *actor, int mode);
-void x3_xglMatrixStackUnit(void);
-void x3_xglMatrixStackRotX(float angle);
-void x3_xglMatrixStackRotY(float angle);
-void x3_xglMatrixStackSave(float matrix[4][4]);
-void x3_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, Vector4 *source);
-void x3_pxySetFieldMode(int enabled);
-void x3_moviePlayerSetDimensions(int width, int height);
-s32 x3_moviePlayerSetupObject(MoviePlayerRecord *player, s32 movieWorkAreaBase, int unused);
-s32 x3_moviePlayerReleaseHandle(MoviePlayerRecord *player);
-void x3_soundSlotStop(int soundSlotNumber);
-void x3_soundSlotStartNumbered(int soundSlotNumber, const char *fileNumber);
-int x3_soundSlotSetVolume(int soundSlotNumber, int level, int rampStep);
-void x3_pxyModelRenderStateLoadLight(void *light);
-void x3_pxyEnableFlag800000(void);
-void x3_nmlModelSetFlagBit80000(void);
-void x3_pxyEnableFlag8(void);
-void x3_XenoActorDoit(void);
-void x3_XenoActorDisp(void);
-int x3_saveScreenRun(int mode);
 
-/* The result of Title: the overlay in the top byte, the entry address in the low 24 bits (control_entry.c). */
-#define TITLE_ENTRY(overlay, entry) ((unsigned int)(entry) + ((overlay) << 24))
+/* The size of a file rounded up to TITLE_DATA_ALIGN. */
+static u32 titleAligned(int fileSize) {
+    return ((u32)fileSize + (TITLE_DATA_ALIGN - 1)) & (u32)-TITLE_DATA_ALIGN;
+}
 
-void x3_Game(void);
-void x3_dataModeRun(void);
+/* Reads a PNG picture of the title and decodes it into its region: the file goes to the region after it, the pixels
+ * to the region itself. Then makes the image the frames draw. Nothing when the disc has no such file. */
+static void titleLoadPicture(TitlePicture *picture, const char *path, u8 *region) {
+    X3PngContext pngContext;
+    int width;
+    int height;
 
-/* .data: the initialized data of this file, in address order (all of it before Title, whose literals follow the
-   resource paths). */
-TitleVifPiece x3_gTitleVifPiece = {
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x51,
-     0x01, 0x80, 0x00, 0x00, 0x00, 0x40, 0x23, 0x50, 0xEE, 0x51, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00,
-     0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-     0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-    {0, 0, 0, 128},
-    {0xF8, 0x6F, 0x00, 0x00, 0xF7, 0x71, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-     0xF8, 0x8F, 0x00, 0x00, 0xF7, 0x8D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-     0xC8, 0x09, 0x21, 0x63, 0x70, 0xBA, 0x25, 0x02, 0x00, 0x0C, 0xAA, 0x04, 0xE0, 0x19, 0x24, 0x02,
-     0x58, 0xE9, 0x20, 0x02, 0x50, 0xBA, 0x25, 0x02, 0x90, 0x8B, 0x25, 0x02, 0xB0, 0x51, 0x27, 0x02,
-     0x98, 0x70, 0x28, 0x02, 0xD8, 0xB2, 0x2A, 0x02, 0x50, 0xB9, 0x2A, 0x02, 0x08, 0xA6, 0x28, 0x02,
-     0xF0, 0x10, 0x1D, 0x02, 0x10, 0x0D, 0xA8, 0x63, 0x00, 0x10, 0xA8, 0x63, 0xE8, 0xD0, 0xA8, 0x63}};
+    picture->pixels = region;
+    picture->image = 0;
+    if (x3_xglCdGetFileSize(path) <= 0) {
+        return;
+    }
+    pngContext.source = region + TITLE_IMAGE_REGION_SIZE;
+    pngContext.pixels = region;
+    x3_xglCdReadFile(path, pngContext.source, 0, 0);
+    x3_pngContextInit(&pngContext, region + TITLE_PNG_WORK_OFFSET);
+    x3_pngContextReadInfo(&pngContext, TITLE_IMAGE_REGION_SIZE);
+    x3_pngContextReadImage(&pngContext, region);
+    width = pngContext.width;
+    height = pngContext.height;
+    if (width <= 0 || height <= 0) {
+        return;
+    }
+    picture->image = x3_picture_image(region, width, height);
+    if (picture->image != 0) {
+        zr_image_update(picture->image, region);
+    }
+}
 
-TitleFrameTags x3_gTitleFrameTags = {{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                   0x04, 0x00, 0x00, 0x50, 0x03, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
-                                   0x0E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x10, 0x03, 0x00,
-                                   0x00, 0x00, 0x00, 0x00, 0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-                                  0x0ULL,
-                                  {0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x60, 0x00, 0x00, 0x00,
-                                   0x00, 0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}};
+/* PORT: whether the store holds a valid automatic save, which is a save to continue from too. */
+static int titleAutosaveFound(void) {
+    ZsvStore *store = x3_saves_store();
+    ZsvSlotInfo info;
 
-TitleVifBuffer x3_gTitleSpritePacket = {
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x50,
-     0x01, 0x80, 0x00, 0x00, 0x00, 0x40, 0x8B, 0x60, 0xEE, 0x53, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00,
-     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x3F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-    0x0ULL,
-    {0x4C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-     0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x6F, 0x00, 0x00, 0xF7, 0x71, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-     0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x1C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-    0x8FF8,
-    0x8DF7};
+    return store != 0 && zsv_slot_info(store, ZSV_SLOT_AUTOSAVE, &info) == Z_OK && info.state == ZSV_SLOT_VALID;
+}
 
-TitleWidthTagPacket x3_gTitleWidthTagPacket = {{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                             0x03, 0x00, 0x00, 0x50, 0x02, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
-                                             0x0E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                             0x00, 0x00, 0x00, 0x00, 0x3F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-                                            0x0ULL,
-                                            {0x4C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}};
-
-s32 x3_gTitleDirectBlock[32] = {0, 0, 0,     1358954503, 32769, 1610825728, 5592350, 0,     196608, 0,     71,
-                             0, 0, 0,     0,          0,     28664,      29175,   0,     0,      36856, 29495,
-                             0, 0, 28664, 34615,      0,     0,          36856,   36343, 0,      0};
-
-int x3_gTitleBackgroundPacket[44] = {
-    0, 0,          0,     1358954506, 32769, -1867825152, 892462830, 5,    0, 0,   63,    0,     196621, 0, 71,
-    0, 1677868032, 6,     6,          0,     68,          128,       66,   0, 128, 128,   128,   128,    0, 0,
-    0, 0,          28664, 29175,      0,     0,           8192,      1792, 0, 0,   36856, 36343, 0,      0};
-
-unsigned char x3_gTitleBackgroundUploadPacket[112] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x51, 0x04, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x10, 0x0E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x3C,
-    0x08, 0x00, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x51,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x70, 0x00, 0x00, 0x00, 0x52, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x38, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-
-u32 x3_gTitleMenuPacket[180] = {
-    0,     0,          0,  0x5100002C, 2,   0x10000000, 14,  0,   0x30000, 0,     71, 0,     68,  0,   66,  0,
-    32788, 0x20264000, 81, 0,          255, 255,        255, 128, 28664,   29175, 0,  0,     255, 255, 255, 128,
-    36856, 29175,      0,  0,          255, 255,        255, 128, 28664,   29495, 0,  0,     255, 255, 255, 128,
-    36856, 29495,      0,  0,          192, 192,        192, 0,   28664,   30567, 0,  0,     192, 192, 192, 0,
-    36856, 30567,      0,  0,          255, 255,        255, 128, 28664,   29495, 0,  32768, 255, 255, 255, 128,
-    36856, 29495,      0,  32768,      192, 192,        192, 77,  28664,   31095, 0,  0,     192, 192, 192, 77,
-    36856, 31095,      0,  0,          192, 192,        192, 77,  28664,   33015, 0,  0,     192, 192, 192, 77,
-    36856, 33015,      0,  0,          255, 255,        255, 128, 28664,   34615, 0,  0,     255, 255, 255, 128,
-    36856, 34615,      0,  0,          192, 192,        192, 0,   28664,   33543, 0,  32768, 192, 192, 192, 0,
-    36856, 33543,      0,  32768,      255, 255,        255, 128, 28664,   34615, 0,  0,     255, 255, 255, 128,
-    36856, 34615,      0,  0,          255, 255,        255, 128, 28664,   36343, 0,  0,     255, 255, 255, 128,
-    36856, 36343,      0,  0};
-
-TitleSlotPacket x3_gTitleSlotPacket = {{0, 0, 0, 0x5100000C, 32769, 0xB0AB4000, 0x31EEEEEE, 1333, 0,       0, 63, 0,
-                                     5, 0, 8, 0,          96,    0,          20,         0,    0x30000, 0, 71, 0},
-                                    0x0ULL,
-                                    {6, 0, 68, 128, 66, 0, 128, 128, 128},
-                                    128,
-                                    0,
-                                    0,
-                                    {0, 0},
-                                    28664,
-                                    33271,
-                                    {0, 0},
-                                    2240,
-                                    1152,
-                                    {0, 0},
-                                    30584,
-                                    30327,
-                                    {0, 0}};
-
-u16 x3_gTitleRowY[8] = {340, 357, 374, 391, 391, 0, 0, 0};
-
-u64 x3_gTitleFadePacket[20] = {0x0ULL,
-                            0x5100000800000000ULL,
-                            0x70AB400000008001ULL,
-                            0x5353E6EULL,
-                            0x31001ULL,
-                            0x47ULL,
-                            0x0ULL,
-                            0x6ULL,
-                            0x0ULL,
-                            0x42ULL,
-                            0x0ULL,
-                            0x0ULL,
-                            0x71F700006FF8ULL,
-                            0x0ULL,
-                            0xE0000001000ULL,
-                            0x0ULL,
-                            0x8DF700008FF8ULL,
-                            0x0ULL,
-                            0x0ULL,
-                            0x0ULL};
-
-u64 x3_gTitleFadeBuffer[18] = {0x0ULL,
-                            0x5000000800000000ULL,
-                            0x708B400000008001ULL,
-                            0x535316EULL,
-                            0x30000ULL,
-                            0x47ULL,
-                            0x0ULL,
-                            0x6ULL,
-                            0x8000000080ULL,
-                            0x8000000080ULL,
-                            0x0ULL,
-                            0x0ULL,
-                            0x71F700006FF8ULL,
-                            0x0ULL,
-                            0x1C0000002000ULL,
-                            0x0ULL,
-                            0x8DF700008FF8ULL,
-                            0x0ULL};
-
-TitleMovie x3_gTitleMovieName = {(TitleMovieName *)"titlebg1.sfd", 0, "231312"};
-
-/* The text Title prints first to reset the font mode. */
-const char x3_gTitleFontModeText[] = "$init;";
-
-/* The title resources; the "xx" of the texture paths is replaced by the language code. */
-char *x3_gTitleTexturePath = "mnu\\xx\\title1.png";
-char *x3_gTitleMenuTexturePath = "mnu\\xx\\titleobj.xtx";
-char *x3_gTitleBackgroundPath = "mnu\\titlebg.png";
-char *x3_gTitleModelPath = "mdl\\obj\\E3obj288.chr";
-char *x3_gTitleMotionPath = "mnu\\obj288.xap";
-
-float x3_gTitleLightAngles[7][2] = {{5.82561588f, 5.38277721f},
-                                 {2.35619402f, 1.36335599f},
-                                 {0.359865993f, 3.87982798f},
-                                 {0.0f, 0.0f},
-                                 {0.0f, 0.0f},
-                                 {0.0f, 0.0f},
-                                 {1.57079601f, 0.0f}};
-
-Vector4 x3_gTitleLightColors[8] = {{0.800000012f, 0.800000012f, 0.800000012f, 0.0f},
-                                {0.5f, 0.5f, 0.5f, 0.0f},
-                                {0.5f, 0.5f, 0.5f, 0.0f},
-                                {0.0f, 0.0f, 0.0f, 0.0f},
-                                {0.0f, 0.0f, 0.0f, 0.0f},
-                                {0.0f, 0.0f, 0.0f, 0.0f},
-                                {0.25f, 0.25f, 0.25f, 0.0f},
-                                {0.25f, 0.25f, 0.25f, 0.0f}};
-
-Vector4 x3_gTitleLightDirection = {0.0f, 0.0f, 1.0f, 1.0f};
-
-/* The title screen: loads the title data, runs the menu loop until an entry is accepted, then returns the next overlay
- * entry: overlay in the top byte, function address in the low 24 bits; 0 restarts the title and an overlay of 1 is
- * skipped by the dispatcher. */
-unsigned int x3_Title(void) {
+/* The title screen: loads the title data, runs the menu loop until an entry is accepted, then returns the screen to run
+ * next (TITLE_SELECT_ in main/control_entry.h). */
+int x3_Title(void) {
     MoviePlayerRecord movie;
     int save_found[3];
     McSlotState mcStatus[4];
-    McRequestParam directoryRequest;
-    McRequestParam *directoryRequestPtr;
+    McFileRequest directoryRequest;
+    McFileRequest *directoryRequestPtr;
     CameraTravel *travel;
-    struct XenoActor *actor;
-    TitleActorAxes *axes;
+    XenoActor *actor;
+    u8 *region;
+    s32 modelOffsets[5];
     int fileSize;
     int inputLockout;
     int moveDir;
@@ -674,12 +581,12 @@ unsigned int x3_Title(void) {
     int disc;
 
     frames = 0;
-    memset(x3_gGameLoopRuntimeStorage, 0, 0x200);
+    memset(&x3_gGameLoopRuntimeStorage, 0, sizeof(x3_gGameLoopRuntimeStorage));
     x3_xglPadSetDefaults();
     x3_xglRenderGlobalFadeReset();
     x3_slotReleaseFixedSlots();
     x3_xglRenderClearDepth();
-    x3_soundEffectReturnSet(0x3265);
+    x3_soundEffectReturnSet(TITLE_SOUND_EFFECT_LEVEL);
     x3_xglFontPrintDirect(x3_gTitleFontModeText);
     x3_titleSendFrameTags();
     do {
@@ -687,14 +594,20 @@ unsigned int x3_Title(void) {
     } while (mcStatus[0].pair.slot0 == LOGO_MC_STATUS_BUSY || mcStatus[0].pair.slot0 == LOGO_MC_STATUS_ERROR ||
              mcStatus[0].pair.slot1 == LOGO_MC_STATUS_BUSY || mcStatus[0].pair.slot1 == LOGO_MC_STATUS_ERROR);
     directoryRequestPtr = &directoryRequest;
-    directoryRequest.file = -1;
-    directoryRequest.directoryBuffer = x3_gMcDirectoryBuffer;
-    x3_xglMcRequest(0, 2, directoryRequestPtr, &save_found[0]);
-    x3_xglMcRequest(1, 2, directoryRequestPtr, &save_found[1]);
+    /* PORT: the original left the size and the callback of the request as its stack held them. */
+    memset(&directoryRequest, 0, sizeof(directoryRequest));
+    directoryRequest.saveNumber = -1;
+    directoryRequest.bufferAddress = x3_gMcDirectoryBuffer;
+    x3_xglMcRequest(0, TITLE_MC_REQUEST_EXIST, directoryRequestPtr, &save_found[0]);
+    x3_xglMcRequest(1, TITLE_MC_REQUEST_EXIST, directoryRequestPtr, &save_found[1]);
     save_found[2] = -1;
     x3_xglFontLoad(1, 0);
     for (;;) {
         disc = x3_xglCdDiskCheck();
+        /* PORT: with both discs converted the title shows the disc of the last save, or disc 1 without a save. */
+        if (disc == CD_DISC_FLAGS_BOTH) {
+            disc = x3_last_save_disc();
+        }
         if (disc == 1 || disc == 2) {
             gTitleState.disc = disc;
             break;
@@ -704,56 +617,37 @@ unsigned int x3_Title(void) {
     }
     x3_xglGetLanguageCode(x3_gTitleTexturePath + 4);
     x3_xglGetLanguageCode(x3_gTitleMenuTexturePath + 4);
-    gTitleState.textures = (void *)0xE00000;
+    gTitleState.textures = x3_memUpperAt(X3_UPPER_TITLE_ASSETS);
     fileSize = x3_xglCdGetFileSize(x3_gTitleMenuTexturePath);
     x3_xglCdReadFile(x3_gTitleMenuTexturePath, gTitleState.textures, 0, 0);
-    gTitleState.titlePicture = (s32)gTitleState.textures + ((fileSize + (TITLE_DATA_ALIGN - 1)) & -TITLE_DATA_ALIGN);
-    if (x3_xglCdGetFileSize(x3_gTitleTexturePath) > 0) {
-        PngContext pngContext;
-        s32 texBase = gTitleState.titlePicture;
-        s32 pngWork = texBase + TITLE_PNG_WORK_OFFSET;
-
-        pngContext.fileData = (u8 *)(texBase + TITLE_IMAGE_REGION_SIZE);
-        pngContext.pixels = (void *)texBase;
-        x3_xglCdReadFile(x3_gTitleTexturePath, pngContext.fileData, 0, 0);
-        pngContextInit(&pngContext, (void *)pngWork);
-        pngContextReadInfo(&pngContext);
-        pngContextReadImage(&pngContext, (void *)gTitleState.titlePicture);
-    }
-    gTitleState.backgroundPicture = gTitleState.titlePicture + TITLE_IMAGE_REGION_SIZE;
-    if (x3_xglCdGetFileSize(x3_gTitleBackgroundPath) > 0) {
-        PngContext pngContext;
-        s32 backgroundBase = gTitleState.backgroundPicture;
-        s32 pngWork = backgroundBase + TITLE_PNG_WORK_OFFSET;
-
-        pngContext.fileData = (u8 *)(backgroundBase + TITLE_IMAGE_REGION_SIZE);
-        pngContext.pixels = (void *)backgroundBase;
-        x3_xglCdReadFile(x3_gTitleBackgroundPath, pngContext.fileData, 0, 0);
-        pngContextInit(&pngContext, (void *)pngWork);
-        pngContextReadInfo(&pngContext);
-        pngContextReadImage(&pngContext, (void *)gTitleState.backgroundPicture);
-    }
-    gTitleState.model = (u8 *)(gTitleState.backgroundPicture + TITLE_IMAGE_REGION_SIZE);
+    x3_picture_set_load(gTitleState.textures, x3_gTitleMenuTexturePath);
+    region = (u8 *)gTitleState.textures + titleAligned(fileSize);
+    titleLoadPicture(&gTitleState.titlePicture, x3_gTitleTexturePath, region);
+    region += TITLE_IMAGE_REGION_SIZE;
+    titleLoadPicture(&gTitleState.backgroundPicture, x3_gTitleBackgroundPath, region);
+    region += TITLE_IMAGE_REGION_SIZE;
+    gTitleState.model = region;
     fileSize = x3_xglCdGetFileSize(x3_gTitleModelPath);
-    gTitleState.motion = gTitleState.model + ((fileSize + (TITLE_DATA_ALIGN - 1)) & -TITLE_DATA_ALIGN);
+    gTitleState.motion = gTitleState.model + titleAligned(fileSize);
     fileSize = x3_xglCdGetFileSize(x3_gTitleMotionPath);
-    x3_soundWorkSource(0, (int)gTitleState.motion + ((fileSize + (TITLE_DATA_ALIGN - 1)) & -TITLE_DATA_ALIGN), 0x80000);
+    x3_soundWorkSource(0, gTitleState.motion + titleAligned(fileSize), TITLE_SOUND_WORK_SIZE);
     {
         u8 *modelBase = gTitleState.model;
 
         x3_xglCdReadFile(x3_gTitleModelPath, modelBase, 0, 0);
+        /* The model file's table at 0x40: the offsets of its three parts in words 0, 2 and 4, from the table. */
         modelBase += 0x40;
-        gTitleState.model = modelBase + ((s32 *)modelBase)[0];
-        gTitleState.modelB = modelBase + ((s32 *)modelBase)[2];
-        gTitleState.modelC = modelBase + ((s32 *)modelBase)[4];
+        memcpy(modelOffsets, modelBase, sizeof(modelOffsets));
+        gTitleState.model = modelBase + modelOffsets[0];
+        gTitleState.modelB = modelBase + modelOffsets[2];
+        gTitleState.modelC = modelBase + modelOffsets[4];
     }
     x3_xglCdReadFile(x3_gTitleMotionPath, gTitleState.motion, 0, 0);
     x3_XenoActorPoolInitDefault();
     actor = x3_XenoActorAlloc();
     gTitleState.actor = actor;
-    axes = (TitleActorAxes *)actor;
-    axes->position.vector.x = axes->position.vector.y = axes->position.vector.z = 0.0f;
-    axes->rotation.vector.x = axes->rotation.vector.y = axes->rotation.vector.z = 0.0f;
+    actor->position.x = actor->position.y = actor->position.z = 0.0f;
+    actor->rotation.x = actor->rotation.y = actor->rotation.z = 0.0f;
     actor->rsrc[0] = gTitleState.model;
     actor->rsrc[1] = gTitleState.modelB;
     actor->rsrc[2] = gTitleState.modelC;
@@ -794,7 +688,8 @@ unsigned int x3_Title(void) {
         mcStatus[0].value = x3_xglMcMain();
     } while (mcStatus[0].pair.slot0 == LOGO_MC_STATUS_BUSY || mcStatus[0].pair.slot0 == LOGO_MC_STATUS_ERROR ||
              mcStatus[0].pair.slot1 == LOGO_MC_STATUS_BUSY || mcStatus[0].pair.slot1 == LOGO_MC_STATUS_ERROR);
-    if (save_found[0] > 0 || save_found[1] > 0 || save_found[2] > 0) {
+    /* PORT: an automatic save is a save to continue from too. */
+    if (save_found[0] > 0 || save_found[1] > 0 || save_found[2] > 0 || titleAutosaveFound()) {
         gTitleState.cursorRow = 1;
     } else {
         gTitleState.cursorRow = 0;
@@ -810,11 +705,11 @@ unsigned int x3_Title(void) {
     gTitleState.unk_2A = 96;
     gTitleState.menuAlpha = TITLE_ALPHA_MAX;
     gTitleState.unk_2E = 0;
-    x3_moviePlayerSetDimensions(512, 448);
-    x3_moviePlayerSetupObject(&movie, 0x1400000, 0);
-    movie.origin_y = 20;
+    x3_moviePlayerSetDimensions(TITLE_MOVIE_WIDTH, TITLE_MOVIE_HEIGHT);
+    x3_moviePlayerSetupObject(&movie, x3_memUpperAt(X3_UPPER_MOVIE_WORK), 0);
+    movie.origin_y = TITLE_MOVIE_ORIGIN_Y;
     movie.volume = 0;
-    x3_titleAdvanceMovie((s32)&movie, 1);
+    x3_titleAdvanceMovie(&movie, 1);
     for (;;) {
         if (x3_PadData[0].held & PAD_SQUARE) {
             gTitleState.menuAlpha -= 16;
@@ -881,11 +776,11 @@ unsigned int x3_Title(void) {
                 x3_soundSlotStop(0);
                 x3_soundSlotStartNumbered(0, "M78");
                 x3_soundSlotSetVolume(0, 0, 0);
-                x3_soundSlotSetVolume(0, 96, 1);
+                x3_soundSlotSetVolume(0, TITLE_MUSIC_LEVEL, TITLE_MUSIC_RAMP);
             }
         }
         if (x3_moviePlayerUpdate(&movie) != 0) {
-            x3_titleAdvanceMovie((s32)&movie, 0);
+            x3_titleAdvanceMovie(&movie, 0);
         }
         x3_pxyModelRenderStateLoadLight(gTitleState.lights);
         x3_pxyEnableFlag800000();
@@ -904,10 +799,16 @@ accepted:
     x3_XenoActorPoolInitDefault();
     x3_titleSendFrameTags();
     x3_xglSleep();
+    /* PORT: the title's pictures and texture set are no longer drawn. */
+    x3_picture_release(gTitleState.titlePicture.pixels);
+    x3_picture_release(gTitleState.backgroundPicture.pixels);
+    gTitleState.titlePicture.image = 0;
+    gTitleState.backgroundPicture.image = 0;
+    x3_picture_set_release(gTitleState.textures);
     /* Cursor rows -2, -1 and 4 and the entry value 4 cannot be produced by the menu logic; they stay as shipped. */
     switch (gTitleState.cursorRow) {
     case -2: x3_gGameBootMode = -2; return x3_titleZeroResult();
-    case -1: return TITLE_ENTRY(1, x3_logoShowSlides);
+    case -1: return TITLE_SELECT_LOGO_SLIDES;
     case 0:
     case 1:
     case 2:
@@ -917,31 +818,65 @@ accepted:
             x3_titleFadeTransition(0);
             x3_gGameBootMode = 0;
             if (x3_saveScreenRun(2) == 0) {
-                return 0;
+                return TITLE_SELECT_NONE;
             }
             x3_titleSendFrameTags();
             x3_titleFadeTransition(0);
-            return TITLE_ENTRY(2, x3_Game);
+            return TITLE_SELECT_GAME;
         case 1:
             x3_titleFadeTransition(0);
             x3_gGameBootMode = 1;
             if (x3_saveScreenRun(1) == 0) {
-                return 0;
+                return TITLE_SELECT_NONE;
             }
-            return TITLE_ENTRY(2, x3_Game);
+            return TITLE_SELECT_GAME;
         case 2:
             x3_titleFadeTransition(0);
             x3_gGameBootMode = 2;
-            return TITLE_ENTRY(2, x3_dataModeRun);
-        case 4: x3_titleFadeTransition(1); return -1;
-        default: return 0;
+            return TITLE_SELECT_DATA_MODE;
+        case 4: x3_titleFadeTransition(1); return TITLE_SELECT_UNUSED_SLOT;
+        default: return TITLE_SELECT_NONE;
         }
     case 4:
         x3_titleFadeTransition(-1);
         x3_gGameBootMode = -1;
-        return TITLE_ENTRY(2, x3_Game);
-    default: return 0;
+        return TITLE_SELECT_GAME;
+    default: return TITLE_SELECT_NONE;
     }
 }
+
+u16 x3_gTitleRowY[8] = {340, 357, 374, 391, 391, 0, 0, 0};
+
+char x3_gTitleMovieName[16] = "titlebg1.sfd";
+const char x3_gTitleMovieSuccessors[8] = "231312";
+
+/* The text Title prints first to reset the font mode. */
+const char x3_gTitleFontModeText[] = "$init;";
+
+/* The title resources; the "xx" of the texture paths is replaced by the language code. */
+char x3_gTitleTexturePath[24] = "mnu\\xx\\title1.png";
+char x3_gTitleMenuTexturePath[24] = "mnu\\xx\\titleobj.xtx";
+const char x3_gTitleBackgroundPath[] = "mnu\\titlebg.png";
+const char x3_gTitleModelPath[] = "mdl\\obj\\E3obj288.chr";
+const char x3_gTitleMotionPath[] = "mnu\\obj288.xap";
+
+float x3_gTitleLightAngles[7][2] = {{5.82561588f, 5.38277721f},
+                                 {2.35619402f, 1.36335599f},
+                                 {0.359865993f, 3.87982798f},
+                                 {0.0f, 0.0f},
+                                 {0.0f, 0.0f},
+                                 {0.0f, 0.0f},
+                                 {1.57079601f, 0.0f}};
+
+Vector4 x3_gTitleLightColors[8] = {{0.800000012f, 0.800000012f, 0.800000012f, 0.0f},
+                                {0.5f, 0.5f, 0.5f, 0.0f},
+                                {0.5f, 0.5f, 0.5f, 0.0f},
+                                {0.0f, 0.0f, 0.0f, 0.0f},
+                                {0.0f, 0.0f, 0.0f, 0.0f},
+                                {0.0f, 0.0f, 0.0f, 0.0f},
+                                {0.25f, 0.25f, 0.25f, 0.0f},
+                                {0.25f, 0.25f, 0.25f, 0.0f}};
+
+Vector4 x3_gTitleLightDirection = {0.0f, 0.0f, 1.0f, 1.0f};
 
 unsigned char x3_gMcDirectoryBuffer[0x2000] = {0};

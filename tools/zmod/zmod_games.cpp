@@ -5,10 +5,10 @@ extern "C" const ZGameModding x2_game_modding;
 
 namespace {
 
-const ZGameDiscSpec kX1Discs[] = {{"disc 1", "SLUS_204.69", "SLUS-20469", 59940, nullptr}};
+const ZGameDiscSpec kX1Discs[] = {{"disc 1", "SLUS_204.69", "SLUS-20469", 59940, nullptr, nullptr}};
 const ZGameDiscSpec kX2Discs[] = {
-    {"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk"},
-    {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk"},
+    {"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk", nullptr},
+    {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk", nullptr},
 };
 
 ZGameModule game(const char *id, const ZGameDiscSpec *discs, int disc_count, const ZGameModding *modding) {

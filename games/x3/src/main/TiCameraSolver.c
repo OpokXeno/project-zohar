@@ -3,6 +3,7 @@
 #include "main/xgl_2.h"
 #include "main/TiMotionSolver.h"
 
+#include "main/TiXacAnimCurve.h"
 void x3_assertFailed(const char *message, const char *file, int line);
 
 /* Camera animation record: the version float at +4 picks the layout of the curve data that starts at +0xC; the frame
@@ -18,17 +19,6 @@ typedef struct TiCameraRecord {
 void x3_tiCameraReadRecord(XglCamera *camera, TiCameraRecord *cameraRecord, f32 curveParam);
 void x3_xglEulerFromRotation(Vector4 *euler, Vector4 *rotation);
 
-/* kept: the scalar and angle readers zero fovVelocity and scale with integer stores; as float members they would be
- * stored as 0.0f and change the code. */
-typedef struct TiCameraChannel {
-    unsigned char unmodeled_00[4];
-    float fov;       /* travel.fov */
-    int fovVelocity; /* travel.fov_velocity */
-    int scale;       /* travel.scale */
-} TiCameraChannel;
-
-void x3_xacEvalJointPose(f32 *values, u8 **ppJointHeader, f32 curveParam);
-void x3_xacEvalJointValue(f32 curveParam, f32 *values, u8 **ppJointHeader);
 
 /* Field of view in degrees from a focal length in millimetres and a frame size in inches (0.03937 converts mm to inch).
  */
@@ -52,7 +42,7 @@ void x3_tiCameraReadPose(XglCamera *camera, u8 **ppData, f32 curveParam) {
     if (camera == 0) {
         x3_assertFailed("pCam", "TiCameraSolver.euc.c", 29);
     }
-    x3_xacEvalJointPose(pose, ppData, curveParam);
+    x3_xacEvalJointPose(curveParam, pose, ppData);
     camera->travel.position.x = pose[0];
     camera->travel.position.y = pose[1];
     camera->travel.position.z = pose[2];
@@ -65,7 +55,6 @@ void x3_tiCameraReadPose(XglCamera *camera, u8 **ppData, f32 curveParam) {
 /* Reads one scalar channel into the camera field of view and clears the two integer words that follow it. */
 void x3_tiCameraReadScalar(XglCamera *camera, u8 **ppData, f32 curveParam) {
     f32 sample;
-    TiCameraChannel *channel;
 
     if (ppData == 0) {
         x3_assertFailed("pData", "TiCameraSolver.euc.c", 56);
@@ -74,16 +63,14 @@ void x3_tiCameraReadScalar(XglCamera *camera, u8 **ppData, f32 curveParam) {
         x3_assertFailed("pCam", "TiCameraSolver.euc.c", 57);
     }
     x3_xacEvalJointValue(curveParam, &sample, ppData);
-    channel = (TiCameraChannel *)&camera->travel;
-    channel->fovVelocity = channel->scale = 0;
-    channel->fov = sample;
+    camera->travel.fov_velocity = camera->travel.scale = 0.0f;
+    camera->travel.fov = sample;
 }
 
 /* Reads one angle channel in degrees into the camera field of view (converted to radians) and clears the two integer
  * words. */
 void x3_tiCameraReadAngle(XglCamera *camera, u8 **ppData, f32 curveParam) {
     f32 sample;
-    TiCameraChannel *channel;
 
     if (ppData == 0) {
         x3_assertFailed("pData", "TiCameraSolver.euc.c", 76);
@@ -92,10 +79,9 @@ void x3_tiCameraReadAngle(XglCamera *camera, u8 **ppData, f32 curveParam) {
         x3_assertFailed("pCam", "TiCameraSolver.euc.c", 77);
     }
     x3_xacEvalJointValue(curveParam, &sample, ppData);
-    channel = (TiCameraChannel *)&camera->travel;
-    channel->scale = 0;
-    channel->fovVelocity = 0;
-    channel->fov = sample * 3.1415927f / 180.0f;
+    camera->travel.scale = 0.0f;
+    camera->travel.fov_velocity = 0.0f;
+    camera->travel.fov = sample * 3.1415927f / 180.0f;
 }
 
 /* Plays one camera animation record: version < 1.1 reads a pose and a scalar, otherwise a pose and an angle. */

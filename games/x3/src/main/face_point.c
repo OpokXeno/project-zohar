@@ -3,6 +3,7 @@
 #include "vu0_macro.h"
 #include "main/xgl_2.h"
 #include "quadword.h"
+#include "engine/zgs_vec.h"
 
 /*
  * One culling volume: the position, rotation and scale culling_matrix reads,
@@ -23,6 +24,8 @@ typedef struct CullingVolume {
     unsigned char unmodeled_154[12];
 } CullingVolume;
 
+_Static_assert(sizeof(CullingVolume) == 0x160, "the map file holds volumes at a stride of 0x160 bytes");
+
 void x3_xglMatrixStackUnit(void);
 void x3_xglMatrixStackInverse(void);
 void x3_xglMatrixStackTrans(const Vector4 *vector);
@@ -31,7 +34,6 @@ void x3_xglMatrixStackRotX(float angle);
 void x3_xglMatrixStackRotY(float angle);
 void x3_xglMatrixStackRotZ(float angle);
 void x3_xglMatrixStackSave(Matrix4 matrix);
-void x3_xglVectorNormal(Vector4 *destination, const Vector4 *source);
 extern const AlignedVector4 x3_cullingForwardAxisVector;
 extern const AlignedVector4 x3_cullingCornerLowerLeftVector;
 extern const AlignedVector4 x3_cullingCornerLowerRightVector;
@@ -73,36 +75,30 @@ typedef int s32;
 /* Per-volume display hook: its body is empty; xglCullingMapDisp passes each volume record to it. */
 void x3_xglCullingVolumeDisplay(void *volumeRecord) {}
 
-/* VU0 line-plane intersection: stores in hitPoint where the line lineStart..lineEnd meets the plane through planePoint
+/* Line-plane intersection (vector unit code of the original in plain C): stores in hitPoint where the line lineStart..lineEnd meets the plane through planePoint
  * with normal planeNormal. */
 void x3__FacePoint(void *hitPoint, void *lineStart, void *lineEnd, void *planeNormal, void *planePoint) {
-    __asm__ __volatile__("lqc2 vf22, 0(%0)" : : "r"(planeNormal) : "memory");
-    __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(lineStart) : "memory");
-    __asm__ __volatile__("lqc2 vf21, 0(%0)" : : "r"(lineEnd) : "memory");
-    __asm__ __volatile__("lqc2 vf23, 0(%0)" : : "r"(planePoint) : "memory");
-    __asm__ __volatile__("vmulw.xyz vf14, vf22, vf22w" : : : "memory");
-    __asm__ __volatile__("vmulw.xyz vf14, vf14, vf20w" : : : "memory");
-    __asm__ __volatile__("vadd.xyz vf23, vf23, vf14" : : : "memory");
-    __asm__ __volatile__("vaddx.x vf10, vf0, vf22x" : : : "memory");
-    __asm__ __volatile__("vaddy.x vf11, vf0, vf22y" : : : "memory");
-    __asm__ __volatile__("vaddz.x vf12, vf0, vf22z" : : : "memory");
-    __asm__ __volatile__("vsub.xyz vf19, vf21, vf20" : : : "memory");
-    __asm__ __volatile__("vmulax.x ACC, vf10, vf21x" : : : "memory");
-    __asm__ __volatile__("vmadday.x ACC, vf11, vf21y" : : : "memory");
-    __asm__ __volatile__("vmaddz.x vf17, vf12, vf21z" : : : "memory");
-    __asm__ __volatile__("vmulax.x ACC, vf10, vf19x" : : : "memory");
-    __asm__ __volatile__("vmadday.x ACC, vf11, vf19y" : : : "memory");
-    __asm__ __volatile__("vmaddz.x vf18, vf12, vf19z" : : : "memory");
-    __asm__ __volatile__("vmulax.x ACC, vf10, vf23x" : : : "memory");
-    __asm__ __volatile__("vmadday.x ACC, vf11, vf23y" : : : "memory");
-    __asm__ __volatile__("vmaddz.x vf16, vf12, vf23z" : : : "memory");
-    __asm__ __volatile__("vdiv Q, vf0w, vf18x" : : : "memory");
-    __asm__ __volatile__("vsub.x vf16, vf17, vf16" : : : "memory");
-    __asm__ __volatile__("vwaitq" : : : "memory");
-    __asm__ __volatile__("vmulq.x vf16, vf16, Q" : : : "memory");
-    __asm__ __volatile__("vmulx.xyz vf15, vf19, vf16x" : : : "memory");
-    __asm__ __volatile__("vsub.xyz vf15, vf21, vf15" : : : "memory");
-    __asm__ __volatile__("sqc2 vf15, 0(%0)" : : "r"(hitPoint) : "memory");
+    /* The vector unit code of the original, operation by operation: n.w scales lineStart.w to move planePoint along the
+     * normal, each dot product takes the lanes of the normal added to zero, and t is the quotient of the two
+     * distances. Only x, y and z of the result are written, as the original stored its lane w unwritten. */
+    Vector4 n = zgs_vec_load(planeNormal);
+    Vector4 start = zgs_vec_load(lineStart);
+    Vector4 end = zgs_vec_load(lineEnd);
+    Vector4 offset = zgs_vec_scale_xyz(zgs_vec_scale_xyz(n, n.w), start.w);
+    Vector4 corner = zgs_vec_add_xyz(zgs_vec_load(planePoint), offset);
+    Vector4 axis = zgs_vec_make(0.0f + n.x, 0.0f + n.y, 0.0f + n.z, 0.0f);
+    Vector4 delta = zgs_vec_sub_xyz(end, start);
+    float alongEnd = zgs_vec_dot_xyz(axis, end);
+    float alongDelta = zgs_vec_dot_xyz(axis, delta);
+    float alongCorner = zgs_vec_dot_xyz(axis, corner);
+    float reciprocal = zgs_vec_quotient(1.0f, alongDelta);
+    float t = (alongEnd - alongCorner) * reciprocal;
+    Vector4 point = zgs_vec_sub_xyz(end, zgs_vec_scale_xyz(delta, t));
+    Vector4 *hit = (Vector4 *)hitPoint;
+
+    hit->x = point.x;
+    hit->y = point.y;
+    hit->z = point.z;
 }
 
 void x3_xglVectorScaleXYZ(Vector4 *scaledVector, const Vector4 *vector, float scale);
@@ -261,7 +257,7 @@ typedef struct CullingMap {
     char name[0x20]; /* the loaded map's name (empty after xglCullingMapClear) */
     CullingVolume volumes[10];
     s32 volumeCount;
-    s32 *volumeIndexList; /* +0xDE4: a list of up to 12 indices ended by a negative one (xglCullingIndexListScan) */
+    s32 *volumeIndexList; /* a list of up to 12 indices ended by a negative one (xglCullingIndexListScan) */
     unsigned char unmodeled_0DE8[8];
 } CullingMap;
 
@@ -315,12 +311,12 @@ void x3_xglCullingMapClear(void) {
     map->volumeIndexList = 0;
 }
 
+/* One row of the table of maps that have culling volumes. The original's row held the name and two pointers into data
+ * of the maps, which the search tests only for being set, so the row keeps the name and one flag (the table ends at the
+ * first row without the flag). */
 typedef struct CullingMapEntry {
     const char *name;
-    /* The loop tests these pointer fields only for nullness. */
-    const float *entryCount;
-    const s32 *source;
-    unsigned char unmodeled_00C[4];
+    s32 populated;
 } CullingMapEntry;
 
 /*
@@ -339,9 +335,8 @@ s32 x3_check_culling_map(const char *name) {
     s32 foundRowIndex = -1;
     s32 rowIndex;
 
-    for (rowIndex = 0; x3_gCullingMapNameTable[rowIndex].entryCount != 0 || x3_gCullingMapNameTable[rowIndex].source != 0;
-         rowIndex++) {
-        if (strcmp((void *)x3_gCullingMapNameTable[rowIndex].name, (void *)name) == 0) {
+    for (rowIndex = 0; x3_gCullingMapNameTable[rowIndex].populated != 0; rowIndex++) {
+        if (strcmp(x3_gCullingMapNameTable[rowIndex].name, name) == 0) {
             foundRowIndex = rowIndex;
             break;
         }
@@ -359,10 +354,11 @@ s32 x3_xglCullingRecordQuery(CullingMapRecord *volumeRecord) {
 
     queryResult = volumeRecord->volumeFlags & CULLING_RECORD_LOADABLE;
     if (queryResult != 0) {
-        queryResult = strcmp(x3_gCullingVolumeTable, volumeRecord->query);
+        queryResult = strcmp(x3_gCullingVolumeTable->name, volumeRecord->query);
         if (queryResult == 0) {
-            /* xglCullingMapClear returns void; the call through this type is what the original emits. */
-            queryResult = ((s32 (*)())x3_xglCullingMapClear)();
+            /* xglCullingMapClear returns void: the original read whatever the call left in the result register, which is
+             * the zero that strcmp returned. */
+            x3_xglCullingMapClear();
         }
     }
     return queryResult;
@@ -476,77 +472,34 @@ int x3_xglCullingPollCheck(XglCamera *camera, Vector4 *sphere) {
     return result;
 }
 
-/* VU0: rotates vector by the 3x3 part of matrix and stores the result in rotatedVector. */
+/* Rotates vector by the 3x3 part of matrix and stores the result in rotatedVector. */
 void x3__ApplyMatrix33(void *rotatedVector, void *matrix, void *vector) {
-    __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(vector) : "memory");
-    __asm__ __volatile__("lqc2 vf27, 0(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("lqc2 vf28, 16(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("lqc2 vf29, 32(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("lqc2 vf30, 48(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("vmulax.xyz ACC, vf27, vf31x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyz ACC, vf28, vf31y" : : : "memory");
-    __asm__ __volatile__("vmaddz.xyz vf31, vf29, vf31z" : : : "memory");
-    __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(rotatedVector) : "memory");
+    zgs_vec_apply_matrix33_xyz(rotatedVector, matrix, vector);
 }
 
-/* VU0: transforms vector as a point by the 4x4 matrix and stores the result in transformedPoint. */
+/* Transforms vector as a point by the 4x4 matrix and stores the result in transformedPoint. */
 void x3_applyMatrixPoint(void *transformedPoint, void *matrix, void *vector) {
-    __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(vector) : "memory");
-    __asm__ __volatile__("lqc2 vf27, 0(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("lqc2 vf28, 16(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("lqc2 vf29, 32(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("lqc2 vf30, 48(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("vmulax.xyz ACC, vf27, vf31x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyz ACC, vf28, vf31y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyz ACC, vf29, vf31z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyz vf31, vf30, vf0w" : : : "memory");
-    __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(transformedPoint) : "memory");
+    zgs_vec_apply_matrix_xyz(transformedPoint, matrix, vector);
 }
 
-/* VU0: transforms vector by firstMatrix, then by secondMatrix, and stores the result in transformedPoint. */
+/* Transforms vector by firstMatrix, then by secondMatrix, and stores the result in transformedPoint. */
 void x3__ApplyMatrix2Mat(void *transformedPoint, void *firstMatrix, void *secondMatrix, void *vector) {
-    __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(vector) : "memory");
-    __asm__ __volatile__("lqc2 vf27, 0(%0)" : : "r"(firstMatrix) : "memory");
-    __asm__ __volatile__("lqc2 vf28, 16(%0)" : : "r"(firstMatrix) : "memory");
-    __asm__ __volatile__("lqc2 vf29, 32(%0)" : : "r"(firstMatrix) : "memory");
-    __asm__ __volatile__("lqc2 vf30, 48(%0)" : : "r"(firstMatrix) : "memory");
-    __asm__ __volatile__("vmulax.xyz ACC, vf27, vf31x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyz ACC, vf28, vf31y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyz ACC, vf29, vf31z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyz vf31, vf30, vf0w" : : : "memory");
-    __asm__ __volatile__("lqc2 vf27, 0(%0)" : : "r"(secondMatrix) : "memory");
-    __asm__ __volatile__("lqc2 vf28, 16(%0)" : : "r"(secondMatrix) : "memory");
-    __asm__ __volatile__("lqc2 vf29, 32(%0)" : : "r"(secondMatrix) : "memory");
-    __asm__ __volatile__("lqc2 vf30, 48(%0)" : : "r"(secondMatrix) : "memory");
-    __asm__ __volatile__("vmulax.xyz ACC, vf27, vf31x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyz ACC, vf28, vf31y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyz ACC, vf29, vf31z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyz vf31, vf30, vf0w" : : : "memory");
-    __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(transformedPoint) : "memory");
+    zgs_vec_apply_matrix2_xyz(transformedPoint, firstMatrix, secondMatrix, vector);
 }
 
 /* Data of this file, in the order of the original sections. */
-extern s32 x3_gCullingMapNameTerminator;
-extern const char x3_packetFullMessage[];
+extern const float x3_gPacketUnreadFloatTable[384];
+extern const unsigned int x3_gPacketUnreadSentinelWords[12];
 extern const char x3_gCullingMapNames[13][16];
 
 /* The names of the Episode II maps that have culling volumes (E2_*, the previous game's maps); each entry's two
    pointers only tell whether the row is empty, their targets are not data of this table. */
 const CullingMapEntry x3_gCullingMapNameTable[] = {
-    {&x3_gCullingMapNames[12][0], (const float *)(x3_packetFullMessage + 0x30), (const s32 *)(x3_packetFullMessage + 0x630)},
-    {&x3_gCullingMapNames[11][0], (const float *)(x3_packetFullMessage + 0xa0), 0},
-    {&x3_gCullingMapNames[10][0], (const float *)(x3_packetFullMessage + 0xe8), 0},
-    {&x3_gCullingMapNames[9][0], (const float *)(x3_packetFullMessage + 0x130), 0},
-    {&x3_gCullingMapNames[8][0], (const float *)(x3_packetFullMessage + 0x1c0), 0},
-    {&x3_gCullingMapNames[7][0], (const float *)(x3_packetFullMessage + 0x208), 0},
-    {&x3_gCullingMapNames[6][0], (const float *)(x3_packetFullMessage + 0x250), 0},
-    {&x3_gCullingMapNames[5][0], (const float *)(x3_packetFullMessage + 0x298), 0},
-    {&x3_gCullingMapNames[4][0], (const float *)(x3_packetFullMessage + 0x350), 0},
-    {&x3_gCullingMapNames[3][0], (const float *)(x3_packetFullMessage + 0x408), 0},
-    {&x3_gCullingMapNames[2][0], (const float *)(x3_packetFullMessage + 0x508), 0},
-    {&x3_gCullingMapNames[1][0], (const float *)(x3_packetFullMessage + 0x578), 0},
-    {&x3_gCullingMapNames[0][0], (const float *)(x3_packetFullMessage + 0x5e8), 0},
-    {(const char *)&x3_gCullingMapNameTerminator, 0, 0}};
+    {x3_gCullingMapNames[12], 1}, {x3_gCullingMapNames[11], 1}, {x3_gCullingMapNames[10], 1},
+    {x3_gCullingMapNames[9], 1},  {x3_gCullingMapNames[8], 1},  {x3_gCullingMapNames[7], 1},
+    {x3_gCullingMapNames[6], 1},  {x3_gCullingMapNames[5], 1},  {x3_gCullingMapNames[4], 1},
+    {x3_gCullingMapNames[3], 1},  {x3_gCullingMapNames[2], 1},  {x3_gCullingMapNames[1], 1},
+    {x3_gCullingMapNames[0], 1},  {"", 0}};
 
 const char x3_gCullingMapNames[13][16] = {"E2_ELS04", "E2_SUI02", "E2_EXB06", "E2_EXB05", "E2_EXB02",
                                        "E2_RAV03", "E2_MID02", "E2_MIL02", "E2_VEC02", "E2_UMN01",

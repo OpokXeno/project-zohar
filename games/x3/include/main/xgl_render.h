@@ -2,8 +2,7 @@
 #ifndef INCLUDE_MAIN_XGL_RENDER_H
 #define INCLUDE_MAIN_XGL_RENDER_H
 
-/* Types owned by main/tu034 and shared with other TUs (unified 2026-11-20 from the TU-local copies; offsets measured
- * with the compiler). */
+/* The render step of the game and its state (src/main/xgl_render.c). */
 
 #include "shared.h"
 #include "main/Packet.h"
@@ -66,16 +65,21 @@ typedef struct XglRenderState {
 /* The final packet callback slot ov02's battle shutdown clears. */
 #define RENDER_FINAL_CALLBACK_BATTLE 9
 
-/* The X3 render state at 0x004C8390 (0x88 bytes with the fade gain and level). XglRenderState above is
- * X2's layout and belongs to sRender only. */
+/* The render state of Episode III (x3_gRenderStateBlock): the picture's size and format, the identities of the
+ * picture buffers, the final packet callbacks, the counters of the frame and the two display modes.
+ *
+ * Port: the buffer identities are the page numbers of the console's picture memory. The port has no such pages:
+ * the numbers stay as the names that game code compares and builds its copies from (the effects read the page that
+ * holds the previous picture by these numbers, x3_frame.h maps each to a capture slot). The comments give the
+ * original offsets of the members, which the pointers of the callbacks no longer keep. */
 typedef struct XglRenderStateBlock {
     short depth_psm;                 /* +0x00 */
     short psm;                       /* +0x02 */
-    short frame_width;               /* +0x04 */
+    short frame_width;               /* +0x04: 512, the width of a wider picture in the port (xgl_render.c) */
     short frame_height;              /* +0x06 */
-    unsigned short zbuf_base;        /* +0x08: the Z-buffer page xglRenderDrawEnvMove copies into both zbuf fields */
-    unsigned short dispfb_base;      /* +0x0A */
-    unsigned short prev_dispfb_base; /* +0x0C */
+    unsigned short zbuf_base;        /* +0x08: the depth buffer page */
+    unsigned short dispfb_base;      /* +0x0A: the page on show */
+    unsigned short prev_dispfb_base; /* +0x0C: the page drawn into */
     /* +0x0E: the third full-screen page (X2 work_buffer_base; tu163.c reads it as gRenderWorkBufferBase) */
     unsigned short work_buffer_base;
     unsigned short aux_page;     /* +0x10: a VRAM page xglRenderSetReso sets; no reader in this build */
@@ -90,27 +94,29 @@ typedef struct XglRenderStateBlock {
     XglRenderFadeCallback finalPacketCallbacks[RENDER_FINAL_CALLBACK_COUNT]; /* +0x1C: run by xglRenderFinalPacket */
     XglRenderFadeCallback globalFadeCallback; /* +0x70: run with the packet before the global fade */
     unsigned char render_status;              /* +0x74: cleared by the base swap (X2 xglRenderStatus) */
-    unsigned char frame_delta;                /* +0x75 */
+    unsigned char frame_delta;                /* +0x75: 1 when the frame before lasted more fields than its own */
     unsigned char path_busy_flag;             /* +0x76: cleared by the render reset (X2 xglRenderPathBusyFlag) */
     unsigned char unmodeled_77;               /* +0x77 */
     unsigned short frame_count;               /* +0x78: advanced by frame_delta on every base swap */
-    unsigned short vsync_tick_count; /* +0x7A: VSyncs since the last render move (X2 xglRenderVSyncTickCount) */
-    /* +0x7C: half the ticks minus one, at least 0 (X2 xglRenderSkippedFrameCount) */
+    unsigned short vsync_tick_count; /* +0x7A: display fields since the last render step (X2 xglRenderVSyncTickCount) */
+    /* +0x7C: half the fields minus one, at least 0 (X2 xglRenderSkippedFrameCount) */
     short skipped_frame_count;
     unsigned char unmodeled_7e[2]; /* +0x7E..+0x7F */
-    /* +0x80 / +0x81: the video mode xglRenderScanLineInit resets the GS with (PAL, else 480p when
-     * progressiveMode is set, else NTSC interlaced); xglRenderStart sets progressiveMode. */
+    /* +0x80 / +0x81: the video mode of the console's display: never set in the release (NTSC interlaced). */
     unsigned char palMode;         /* +0x80 */
     unsigned char progressiveMode; /* +0x81 */
-    /* +0x82: the scaled 640-pixel display mode is on: the base swap sends the stretch pass instead of swapping pages */
+    /* +0x82: the scaled display mode is on (the normal mode): the picture of 512 x 448 is stretched to the display */
     unsigned char scaledDisplayMode;
-    unsigned char stretchFullColor; /* +0x83: the stretch pass output is PSMCT32 without dithering, used during FMV
-                                       playback (else PSMCT16) */
-    unsigned char syncBacklogFull;  /* +0x84 */
-    unsigned char unmodeled_85;     /* +0x85 */
-    unsigned char fade_gain;        /* +0x86 */
-    unsigned char fade_level;       /* +0x87 */
+    unsigned char stretchFullColor; /* +0x83: the stretch keeps 32-bit colour without dithering (movie playback) */
+    /* +0x84: the frame before lasted three display fields or more (XenoActorEvent.c reads it) */
+    unsigned char syncBacklogFull;
+    unsigned char unmodeled_85; /* +0x85 */
+    unsigned char fade_gain;    /* +0x86 */
+    unsigned char fade_level;   /* +0x87: the brightness of the screen adjust menu, 0x80 for the normal brightness */
 } XglRenderStateBlock;
+
+/* The render state block (0x004C8390). */
+extern XglRenderStateBlock x3_gRenderStateBlock;
 
 /* Half the frame size of the render state block (gRenderStateBlock; each user declares the block itself). */
 #define RENDER_HALF_WIDTH (x3_gRenderStateBlock.frame_width / 2)
@@ -178,8 +184,9 @@ typedef union GsExtdataRegister {
 } GsExtdataRegister;
 
 /*
- * GS display-environment block (0x004A9000, size 0x50). xglRenderDispOff/On
- * only touch the 8-byte flag word at +0x00 (bit 0x2 gates display output).
+ * The display settings (0x004A9000, size 0x50): the images of the console's display registers, which the game
+ * keeps and changes as its record of where and how the picture is shown. The port reads from them the mix of the
+ * two circuits (the line blend of the presenter) and the switch of the second circuit. Nothing is sent anywhere.
  */
 typedef struct GsDispEnv {
     union {
@@ -203,35 +210,88 @@ typedef struct GsDispEnv {
 /* The display environment block (0x004c81c0). */
 extern GsDispEnv x3_xglRenderDispEnvBlock;
 
-/* SCE libgraph: fills a display environment. */
-void sceGsSetDefDispEnv(GsDispEnv *env, short psm, short width, short height, int dx, int dy);
+/* Fills a display environment as the console's library did for the picture psm, width x height on an NTSC screen
+ * (the port's stand-in for that call): the place and the magnification of the first circuit, its buffer, and the
+ * second circuit off. dx and dy move the picture. */
+void x3_xglRenderSetDefDispEnv(GsDispEnv *env, short psm, short width, short height, int dx, int dy);
 
-/* Sprites of the clear packet: 64-pixel strips over the 512-pixel frame. */
-#define RENDER_CLEAR_SPRITES 8
-
-/* The clear packet at gEnvFlags (0x004C8240, 0x150 = 0x15 quadwords, sent whole by the base swap in the scaled
- * mode): the VIF words (a DIRECT code for the rest), then the GIF packet that xglRenderMove sends by DMA
- * from +0x10 (the ClearEnv label): A+D writes of TEST (the value xglRenderClearDepth / xglRenderClearFrame
- * select), PRIM (a sprite), RGBAQ (the clear colour) and the two corners of each clear sprite. */
+/* The settings of the clear at the start of a frame (gEnvFlags at 0x004C8240). The original kept them inside the
+ * clear packet it sent to the hardware: the test value that chooses what the clear writes and the clear colour. */
 typedef struct XglClearPacket {
-    u64 vifCodes[2];  /* +0x00: two VIF NOPs, then DIRECTHL with the packet's quadword count */
-    u64 gifTag[2];    /* +0x10: the GIF tag, start of the packet xglRenderMove sends */
-    u64 test;         /* +0x20: GS TEST_1 value of the clear */
-    u64 testRegister; /* +0x28 */
-    u64 prim;         /* +0x30 */
-    u64 primRegister; /* +0x38 */
+    u64 test; /* RENDER_CLEAR_TEST_FRAME (colour and depth) or RENDER_CLEAR_TEST_DEPTH (depth only) */
     struct {
-        unsigned char red;   /* +0x40 */
-        unsigned char green; /* +0x41 */
-        unsigned char blue;  /* +0x42 */
-        unsigned char alpha; /* +0x43 */
+        unsigned char red;
+        unsigned char green;
+        unsigned char blue;
+        unsigned char alpha;
     } color;
-    unsigned char unmodeled_44[4];             /* +0x44: the Q word of RGBAQ */
-    u64 colorRegister;                         /* +0x48 */
-    GsAdPair corners[RENDER_CLEAR_SPRITES][2]; /* +0x50: top left and bottom right of each sprite */
 } XglClearPacket;
 
+#define RENDER_CLEAR_TEST_DEPTH 0x00032001
+#define RENDER_CLEAR_TEST_FRAME 0x00030003
+
 extern XglClearPacket x3_gEnvFlags;
+
+/* ---- The render step (src/main/xgl_render.c) ---- */
+
+/* Display fields per logic frame: 2 in the field and the battle, 1 in the menus and the movies. */
+extern signed char x3_gVsyncsPerFrame;
+extern int x3_xglRenderMoveCount;
+extern int x3_LoopCount;
+/* The scan line mode: 1, the two display circuits mixed one line apart (the only mode the release uses). */
+extern int x3_ScanLineInterpolate;
+/* 1: the frame being ended drew nothing new, and the picture before is shown again (xgl_thread.c). */
+extern int x3_xglRenderRepeat;
+/* PORT: set by a draw run whose loop queued its text again: the render step draws that text in place of the
+ * logic frame's kept text. */
+extern int x3_xglRenderFontAgain;
+
+/* The kinds of the frames the render step hands over, for the run report: a frame of a loop that advances by
+ * pieces, or of a loop of whole logic frames. A frame lasts its share of the loop's logic frame at the frame rate.
+ * x3_xglRenderPaceOf gives the kind of the frame being ended, the fields it lasts in millionths of a field and
+ * whether it counts a logic frame. */
+enum { X3_RENDER_PACE_PIECES, X3_RENDER_PACE_WHOLE, X3_RENDER_PACE_KINDS };
+typedef struct X3RenderPace {
+    unsigned long long pictures;
+    unsigned long long logicFrames;
+    unsigned long long fieldMillionths;
+} X3RenderPace;
+extern X3RenderPace x3_xglRenderPaces[X3_RENDER_PACE_KINDS];
+int x3_xglRenderPaceOf(unsigned long long *fieldMillionths, int *logic);
+
+/* One frame step of the frame boundary: the render step, the sound settings and the pad read. */
+void x3_xglRenderFrame(void);
+/* The render reset: the fixed picture size, the counters, no final packet callbacks, no fade. */
+void x3_xglRenderInit(void);
+/* Enters the scaled display mode at boot and starts the movie player. */
+void x3_xglRenderScaledBegin(void);
+void x3_xglRenderSetReso(int resolution);
+int x3_xglRenderScaledModeIsOn(void);
+void x3_xglRenderScaledModeSet(int active);
+void x3_xglRenderClearDepth(void);
+void x3_xglRenderClearFrame(void);
+void x3_xglRenderClearColor(u32 color);
+void x3_xglRenderLockSet(void);
+void x3_xglRenderLockClear(void);
+void x3_xglRenderHoldSet(void);
+void x3_xglRenderHoldClear(void);
+void x3_xglRenderDispEnvFlagSet(void);
+void x3_xglRenderDispEnvFlagClear(void);
+void x3_xglRenderSwapBase(void);
+/* The last finished picture into the third picture buffer (the capture slot X3_FRAME_CAPTURE_FLIP). */
+void x3_xglRenderCopyDisplayToWork(void);
+/* The brightness of the screen adjust menu as the factor of the picture (0x80 is 1.0, at most 0xFF). */
+int x3_xglRenderFadeAlpha(void);
+void x3_xglRenderGlobalFadeReset(void);
+int x3_xglRenderGlobalFadeValueGet(void);
+void x3_xglRenderGlobalFadeValueSet(int fadeValue);
+void x3_xglRenderGlobalFadeSet(float red, float green, float blue, float alpha);
+void x3_xglRenderIoBegin(void);
+void x3_xglRenderIoEnd(void);
+unsigned char x3_stateExchangeOff(void);
+unsigned char x3_stateExchangeOn(void);
+void x3_stateExchangeOverrideClear(void);
+void x3_stateExchangeOverrideSet(void);
 
 /* Constants of ov04/minigame_main.c. */
 #define FINAL_PACKET_CALLBACK_PLACED_RECORDS 10

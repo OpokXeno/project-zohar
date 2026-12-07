@@ -2,12 +2,13 @@
 #include "shared.h"
 #include "ov02/battle_slot.h"
 #include "ov02/battle_task.h"
+#include "ov02/unit_cmd_vanish.h"
 
 /* Entries in the 32-record task table battleTaskTable. */
 #define BATTLE_TASK_COUNT 32
 
 /*
- * One 0x1C-byte task record of the 32-entry table battleTaskTable. The table holds the tasks that
+ * One task record of the 32-entry table battleTaskTable. The table holds the tasks that
  * battleTaskClaim claims for the fades (the map and unit fades), the screen flash and fill and the message
  * object (msgPutObject). Bit 0x1 of flags is the claim bit (battleSlotClaim); update runs unless flags & 2
  * (update sweep battleTaskRunUpdate), draw runs unless flags & 4 (draw sweep battleTaskRunDraw).
@@ -15,10 +16,13 @@
  */
 typedef struct TaskRecord {
     int taskFlags;
-    void (*update)(struct TaskRecord *);
-    void (*draw)(struct TaskRecord *);
-    unsigned char unmodeled_0C[0x1C - 0x0C];
+    void (*update)(FadeTask *); /* the hooks as the tasks of this overlay declare them (FadeTask) */
+    void (*draw)(void);
+    /* The payload of the task kinds (the fade task is the largest one this overlay builds). */
+    unsigned char payload[0x20];
 } TaskRecord;
+
+_Static_assert(sizeof(FadeTask) <= sizeof(TaskRecord), "a fade task must fit in a task record");
 
 static TaskRecord battleTaskTable[BATTLE_TASK_COUNT];
 
@@ -33,7 +37,7 @@ void x3_battleTaskClearAll(void) {
 
 /* Update sweep over the 32 task records (battleTaskRunUpdate): runs each record's update unless flags & 2. */
 void x3_battleTaskRunUpdate(void) {
-    void (*update)(TaskRecord *);
+    void (*update)(FadeTask *);
     TaskRecord *taskRecord;
     int i;
 
@@ -41,7 +45,7 @@ void x3_battleTaskRunUpdate(void) {
     for (i = 0; i < BATTLE_TASK_COUNT; i++) {
         update = taskRecord->update;
         if (update != 0 && !(taskRecord->taskFlags & BATTLE_SLOT_SKIP_UPDATE)) {
-            update(taskRecord);
+            update((FadeTask *)taskRecord);
         }
         taskRecord++;
     }
@@ -49,7 +53,7 @@ void x3_battleTaskRunUpdate(void) {
 
 /* Draw sweep over the 32 task records (battleTaskRunDraw): runs each record's draw unless flags & 4. */
 void x3_battleTaskRunDraw(void) {
-    void (*draw)(TaskRecord *);
+    void (*draw)(void);
     TaskRecord *taskRecord;
     int i;
 
@@ -57,7 +61,7 @@ void x3_battleTaskRunDraw(void) {
     for (i = 0; i < BATTLE_TASK_COUNT; i++) {
         draw = taskRecord->draw;
         if (draw != 0 && !(taskRecord->taskFlags & BATTLE_SLOT_SKIP_DRAW)) {
-            draw(taskRecord);
+            draw();
         }
         taskRecord++;
     }

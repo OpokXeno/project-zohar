@@ -11,6 +11,19 @@
 #include "ov02/unit_tbl.h"
 #include "ov02/kmisc.h"
 #include "ov02/movescript.h"
+#include "main/xgl_pad.h"
+
+/* Records private to single files of the robo battle TUs, named here so that the prototypes of the headers can use them
+ * (their members are defined in the .c file that owns them). */
+typedef struct CombatCommand CombatCommand;
+typedef struct RoboIndexRow RoboIndexRow;
+typedef struct RoboNameEntry RoboNameEntry;
+typedef struct BattleTextRecordTable BattleTextRecordTable;
+typedef struct BattleTextRecord BattleTextRecord;
+typedef struct UnitSnapshot UnitSnapshot;
+typedef struct RoboPosRecord RoboPosRecord;
+typedef struct RoboWeaponEntry RoboWeaponEntry;
+typedef struct RoboKeyEntry RoboKeyEntry;
 
 /* BattleUnitSide.targetingFlags bit: the unit was attacked from behind and still has to turn round
  * (battleUnitsFaceFront, battleActorApplyPendingHalfTurn); until then it does not evade or counter. */
@@ -83,10 +96,13 @@ typedef struct BattleActor {
                                     target; cleared by battleActorStateReset */
     const Vector4 *stateTarget;  /* +0x228: the position battleActorStateReset stores, or 0 */
     unsigned char unk_22C[0x04];
-    int unk_230[4];                         /* +0x230: roboRecordApplyActors clears all four */
+    int hitReactFlag; /* +0x230: set by battleActorApplyEntryFlags when a hit reaction was requested */
+    struct SefEffectObject *damageEffect; /* +0x234: the effect spawned on the target by the attack sequence */
+    int mode4Requested;                   /* set once the owner was asked for mode 4 (requestOwnerMode4) */
+    int mode1Requested;                   /* set once the owner was asked for mode 1 (requestOwnerMode1) */
     int unk_240;                            /* +0x240: cleared by battleActorResetForTurn */
     int modeWaitCount;                      /* +0x244: frames left of the running mode (battleActorEndAction) */
-    int modeSefHandle;                      /* +0x248 */
+    struct SefEffectObject *modeSefHandle;                      /* +0x248 */
     int modeActive;                         /* +0x24C */
     int sequencePhase;                      /* +0x250: the dead sequence: 0 idle, 1..3 running, 3 done */
     int deadSeqState;                       /* +0x254: the state of roboDeadseqUpdatePlayer/Enemy */
@@ -132,7 +148,7 @@ void x3_battleActorAttachActionPayload(BattleActor *actor, int actionNumber);
 void x3_battleActorResetForTurn(BattleActor *actor);
 void x3_battleActorStateReset(BattleActor *actor, const Vector4 *stateTarget);
 /* Spawns effect `event` of `category` on the actor's motion actor, aimed at `target` (or none); returns the handle. */
-int x3_battleActorSpawnEvent(BattleActor *actor, BattleActor *target, int category, int event);
+struct SefEffectObject *x3_battleActorSpawnEvent(BattleActor *actor, BattleActor *target, int category, int event);
 /* Starts the status effects of the actor's unit. */
 void x3_battleActorSpawnStatusEffects(BattleActor *actor);
 
@@ -148,5 +164,41 @@ void x3_battleActorSpawnStatusEffects(BattleActor *actor);
 
 /* BattleActor.gauge (the delay of the last turn) runs from 0 to ROBO_DELAY_MAX (roboParamAddDelay). */
 #define ROBO_DELAY_MAX 0x64
+
+/* Functions of ov02/robo. */
+s32 x3_battleSlotHasUnitHandle(s32 battleSlotIndex);
+void x3_battleActorInit(BattleActor *actor, s32 battleKey);
+void x3_battleActorAttachUnitSide(BattleActor *actor);
+void x3_battleActorDetachUnitSide(BattleActor *actor);
+void x3_roboActorLoadModelResources(BattleActor *actor);
+void x3_battleActorReleaseUnit(BattleActor *actor);
+void x3_roboActorBindGameOverEntry(BattleActor *actor);
+void x3_battleActorApplyEntryFlags(BattleActor *actor);
+void x3_roboActorSteerTowardTarget(BattleActor *actor);
+void x3_battleActorRunCallback(BattleActor *actor);
+void x3_battleActorRetireDeadSeq(BattleActor *actor);
+void x3_roboActorDrawTurnDebug(BattleActor *actor);
+char *x3_battleActorLabel(BattleActor *actor);
+void x3_battleActorSetTargetPosition(BattleActor *actor, const Vector4 *newTargetPosition);
+void x3_battleActorSetTargetRotation(BattleActor *actor, const Vector4 *newTargetRotation);
+void x3_battleActorFaceTargetUnit(BattleActor *actor, s32 turnToTarget);
+s32 x3_battleActorIsMoving(BattleActor *actor);
+s32 x3_battleActorIsStateActive(BattleActor *actor);
+void x3_battleActorSideSlotRange(BattleActor *actor, s32 advance, s32 *sideFirstSlot, s32 *sideEndSlot);
+s32 x3_battleActorFirstOpponentSlot(BattleActor *actor);
+s32 x3_battleActorFirstAllySlot(BattleActor *actor);
+void x3_battleActorBeginEntry(BattleActor *actor);
+void x3_battleActorEndAction(BattleActor *actor);
+s32 x3_battleActorCountdownCheck(BattleActor *actor);
+s32 x3_battleActorIsReady(BattleActor *actor);
+void x3_roboActorMountWeapon(BattleActor *actor, s32 slot);
+void x3_battleActorReleaseWeapon(BattleActor *actor, s32 weaponIndex);
+void x3_battleActorFinishEntry(BattleActor *actor);
+void x3_roboExtEffectPayloadLoad(void);
+void x3_battleActorPostEvent(BattleActor *actor, s32 category, s32 event);
+void x3_battleActorPostResetEvents(BattleActor *actor);
+void x3_battleActorPostStartEvent(BattleActor *actor);
+void x3_battleActorPostEndEvent(BattleActor *actor);
+void x3_battleActorHandleCommand(BattleActor *actor, CombatCommand *command);
 
 #endif /* INCLUDE_OV02_ROBO_H */

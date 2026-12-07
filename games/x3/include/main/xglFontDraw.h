@@ -6,6 +6,13 @@
 /* Functions of xglFontDraw.c used by other TUs. */
 
 #include "shared.h"
+#include "x3_draw.h"
+
+/* PORT: draws vertices (register values) with the menu atlas as the texture in the palette at clutOffset blocks from
+ * the atlas, the texels limited to texel columns u0 to u1 and rows v0 to v1 (the region clamp). flags as for
+ * x3_ui2d_draw. */
+void x3_xglFontAtlasDraw(unsigned int clutOffset, int kind, int flags, int u0, int u1, int v0, int v1,
+                         const X3DrawVertex *vertices, int count);
 
 void x3_xglFontQueueTextureBind(u8 *atlasBuffer);
 

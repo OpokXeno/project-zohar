@@ -1030,11 +1030,16 @@ static int cmd_texturepng(int argc, char **argv) {
     return write_png(out_path, image.rgba, image.width, image.height, opaque) ? 0 : 1;
 }
 
-static int cmd_twins_x3(const char *main_pack_path, const char *output) {
+/* The render pack of a pack of Episode III: render.zpk from the common pack, render1.zpk or render2.zpk
+ * from the pack of a disc (x3_convert.h). */
+static int cmd_twins_x3(const char *pack_path, const char *output) {
     x3::ConvertOptions options;
     options.output_dir = output;
     x3::RenderPackReport report;
-    int result = x3::build_render_pack(main_pack_path, options, report);
+    const std::string name = std::string(pack_path).substr(std::string(pack_path).find_last_of("/\\") + 1);
+    const bool disc = name == x3::pack_name(1) || name == x3::pack_name(2);
+    int result = disc ? x3::build_disc_render_pack(pack_path, options, report)
+                      : x3::build_render_pack(pack_path, options, report);
     for (const std::string &note : report.notes)
         std::fprintf(stderr, "zconv: no twin: %s\n", note.c_str());
     if (result != Z_OK) {
@@ -1042,16 +1047,41 @@ static int cmd_twins_x3(const char *main_pack_path, const char *output) {
         return 1;
     }
     auto n = [](uint64_t v) { return static_cast<unsigned long long>(v); };
-    std::printf("twins: %llu written, %llu paths, %llu files not in the pack, %llu files or sets without a twin\n",
-                n(report.twins_written), n(report.paths_written), n(report.sources_missing), n(report.failed));
+    std::printf("%s: %llu twins written, %llu paths, %llu files not in the pack, %llu files, sets or models "
+                "without a twin\n",
+                report.pack_path.c_str(), n(report.twins_written), n(report.paths_written), n(report.sources_missing),
+                n(report.failed));
     std::printf("fonts: %llu. Picture sheets: %llu files, %llu twins\n", n(report.fonts), n(report.sheet_files),
                 n(report.sheet_twins));
-    std::printf("texture sets: %llu loose files, %llu containers, %llu containers inside other files; %llu sets read, "
-                "%llu set twins with %llu images, %llu of them with %llu smaller levels\n",
+    std::printf("texture sets: %llu loose files, %llu containers, %llu containers inside other files, %llu found "
+                "at multiples of 16 bytes; %llu sets read, %llu set twins with %llu images, %llu of them with %llu "
+                "smaller levels; %llu mipmapped materials asking other levels than one before them\n",
                 n(report.texture_files), n(report.texture_containers), n(report.texture_embedded),
-                n(report.texture_sets_read),
-                n(report.texture_sets), n(report.texture_images), n(report.texture_mipmapped),
-                n(report.texture_levels));
+                n(report.scanned_texture_files), n(report.texture_sets_read), n(report.texture_sets),
+                n(report.texture_images), n(report.texture_mipmapped), n(report.texture_levels),
+                n(report.mipmap_conflicts));
+    const x3::PxyForms &f = report.forms;
+    std::printf("models: %llu loose files, %llu container sections, %llu event packs, %llu found at multiples of 16 "
+                "bytes; %llu read, %llu twins (%.1f MiB), %llu without a twin (%llu for their vertex-format word)\n",
+                n(report.model_files), n(report.model_containers), n(report.event_packs), n(report.scanned_models),
+                n(report.models_read), n(report.model_twins), static_cast<double>(report.model_bytes) / 1048576.0,
+                n(report.model_failed), n(report.model_unknown_format));
+    std::printf("model forms: %llu models (%llu map models, %llu second models, %llu without water), %llu "
+                "materials, %llu with a texture animation; %llu batches: %llu float with normals, %llu fixed point, "
+                "%llu without normals (%llu in map models, %llu in lit models)\n",
+                n(f.models), n(f.map_models), n(f.second_models), n(f.no_water), n(f.materials), n(f.frame_materials),
+                n(f.batches), n(f.float_batches), n(f.fixed_point_batches), n(f.no_normal_batches),
+                n(f.no_normal_map_batches), n(f.no_normal_lit_batches));
+    for (const auto &v : f.vertex_format)
+        std::printf("  vertex-format word 0x%x: %llu materials\n", v.first, n(v.second));
+    std::printf("effect files: %llu files and %llu sections of motion containers (%llu empty), %llu twins with %llu "
+                "pictures, %.1f MiB (%llu images, %llu palettes; pictures of images by script pairs %llu, by names "
+                "%llu, guessed %llu; %llu without a picture, %llu common pairs refused, %llu out of reach)\n",
+                n(report.effect_files), n(report.effect_sections), n(report.effect_empty), n(report.effect_twins),
+                n(report.effect_pictures), static_cast<double>(report.effect_bytes) / 1048576.0,
+                n(report.effect_images), n(report.effect_palettes), n(report.effect_images_from_scripts),
+                n(report.effect_images_from_names), n(report.effect_images_guessed), n(report.effect_images_failed),
+                n(report.effect_pairs_refused), n(report.effect_unreachable));
     return 0;
 }
 
@@ -1247,7 +1277,8 @@ static int usage() {
                  "  zconv modeltex <pack> <model key> <out-folder> [--opaque]\n"
                  "                               write the image of every material of a model as a picture\n"
                  "  zconv twins <main.zpk> <folder> [--game x1|x2|x3] [--verbose] [--threads <n>]\n"
-                 "                               rebuild the render pack from a main pack\n"
+                 "                               rebuild the render pack from a main pack (for x3 also\n"
+                 "                               from disc1.zpk or disc2.zpk: render1.zpk, render2.zpk)\n"
                  "  zconv xc <pack>...           unpack and check every Xc container of Episode III's packs\n"
                  "  zconv x3font <pack> <key> <out.png>  write the sheets of an Episode III font twin\n"
                  "%s%s",

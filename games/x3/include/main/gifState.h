@@ -32,4 +32,6 @@ typedef struct GifStatusBlock {
                             * gifStateDrawCameraQuad scales it by blur into its offset */
 } GifStatusBlock;
 
+void x3_gifStateResetTimings(void);
+
 #endif

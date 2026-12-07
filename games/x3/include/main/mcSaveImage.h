@@ -4,10 +4,12 @@
 
 /* Types owned by main/mcSaveImage and shared with other TUs. */
 
+#include <stddef.h>
 #include "main/xgl_cd.h"
 #include "main/partyRoster.h"
 #include "main/battle_shared.h"
 #include "main/gameLoopRuntime.h"
+#include "ov04/option_state.h"
 
 /* The save count of the image (SaveImage.saveCount) saturates here. */
 #define XGL_MC_SAVE_COUNT_MAX 0xFFFFFFFFU
@@ -29,9 +31,14 @@ typedef struct SceneReturnPoint {
     unsigned short rosterIndex; /* +0x12: battleCurrentRosterIndexGet */
 } SceneReturnPoint;
 
+/* One BattleStats record as the file holds it: 0xE8 bytes, with the two references of the last hit (+0xD0, +0xD4) as
+ * 32-bit words. The record in memory holds them as pointers, so it is converted when it is packed or unpacked. */
+#define SAVE_BATTLE_STATS_SIZE 0xE8
+
 /* The battle tables the save image packs as one block at +0x2298 (0x1754 bytes). */
 typedef struct SaveBattleState {
-    BattleStats keySlots[BATTLE_UNIT_COUNT]; /* +0x0000: copy of gBattleKeySlots */
+    unsigned char keySlots[BATTLE_UNIT_COUNT][SAVE_BATTLE_STATS_SIZE]; /* +0x0000: copy of gBattleKeySlots, in the
+                                                                          file's byte layout (see xglMcImagePack) */
     ExpRecord expRecords[BATTLE_UNIT_COUNT]; /* +0x1050: copy of gExpRecords */
     int savedBoostStock;                     /* +0x1680: copy of gSavedBoostStock */
     int savedBoostProgress;                  /* +0x1684: copy of gSavedBoostProgress */
@@ -75,7 +82,7 @@ typedef struct SaveImage {
     unsigned char clearMark;                                 /* +0x4B: clear mark of the save */
     unsigned char unmodeled_004C[0x50 - 0x4C];               /* +0x4C */
     XglClock playTime;                                       /* +0x50: play time when the image was packed */
-    unsigned char unmodeled_0058[0x1058 - 0x58];             /* +0x58 */
+    unsigned char thumbnail[0x1000];                         /* +0x58: the thumbnail as a JPEG file */
     BattleRosterTable rosterTable;                           /* +0x1058: copy of gBattleRosterTable */
     unsigned char unmodeled_1308[0x1310 - 0x1308];           /* +0x1308 */
     SceneReturnPoint sceneReturn;                            /* +0x1310: way back from a temporary scene */
@@ -94,14 +101,43 @@ typedef struct SaveImage {
     unsigned char unmodeled_2278[0x2298 - 0x2278]; /* +0x2278 */
     SaveBattleState battle;                        /* +0x2298 */
     unsigned char unmodeled_39EC[0x3A0C - 0x39EC]; /* +0x39EC */
-    unsigned char newGameClearedRegion3A0C[0x1302C - 0x3A0C]; /* +0x3A0C */
+    SavedOptionState optionImage; /* +0x3A0C: the options of the mini game (gOptionSaveImage), 0xF620 bytes, cleared by
+                                     the new-game reset */
     unsigned char unmodeled_1302C[0x130AA - 0x1302C];         /* +0x1302C */
     unsigned char ringWriteIndex;                             /* +0x130AA: slot the next entry goes to */
     unsigned char ringCursor;                                 /* +0x130AB: slot of the newest entry */
     unsigned char unmodeled_130AC[0x130B0 - 0x130AC];         /* +0x130AC */
 } SaveImage;
 
+_Static_assert(sizeof(SaveBattleState) == 0x1754, "SaveBattleState");
+_Static_assert(sizeof(SaveImage) == 0x130B0, "the save image is the card file");
+_Static_assert(offsetof(SaveImage, rosterTable) == 0x1058, "rosterTable");
+_Static_assert(offsetof(SaveImage, sceneReturn) == 0x1310, "sceneReturn");
+_Static_assert(offsetof(SaveImage, agedEntries) == 0x1408, "agedEntries");
+_Static_assert(offsetof(SaveImage, savedState) == 0x1838, "savedState");
+_Static_assert(offsetof(SaveImage, battle) == 0x2298, "battle");
+_Static_assert(offsetof(SaveImage, optionImage) == 0x3A0C, "optionImage");
+_Static_assert(offsetof(SaveImage, optionImage) + sizeof(SavedOptionState) == 0x1302C, "optionImage end");
+_Static_assert(offsetof(SaveImage, ringWriteIndex) == 0x130AA, "ringWriteIndex");
+
 extern SaveImage x3_gSaveImage;
+
+/* The options and other labels that the original gave to single bytes of the image. They are the image's own
+ * bytes here, so the options are saved and loaded with it. Each is the address of the first byte. */
+#define x3_gSaveNewGameClock ((unsigned char *)&x3_gSaveImage.newGameClock)
+#define x3_gSaveSoundModeBlock (&x3_gSaveImage.soundMode)
+#define x3_xglLanguageSetting (&x3_gSaveImage.language)
+#define x3_gSubtitlesOption (&x3_gSaveImage.subtitlesOn)
+#define x3_gVibrationOff (&x3_gSaveImage.vibrationOff)
+#define x3_gCursorMemoryOff (&x3_gSaveImage.cursorMemoryOff)
+#define x3_gMessageMode (&x3_gSaveImage.messageSkip)
+#define x3_gSaveClearMark (&x3_gSaveImage.clearMark)
+#define x3_gSaveThumbnailEncoded (x3_gSaveImage.thumbnail)
+/* Byte 0x29 of the image, which no code of the game reads but the movie list toggles. */
+#define x3_gSaveDolbyByte (((unsigned char *)&x3_gSaveImage)[0x29])
+#define x3_gShopSeenItems (x3_gSaveImage.newGameClearedRegion1330)
+/* The options of the mini game as the save data keeps them (the original gOptionSaveImage). */
+#define x3_gOptionSaveImage (x3_gSaveImage.optionImage)
 
 /* Adds amount to the money (inventory category INVENTORY_KIND_MONEY) clamped to 0..99999999; returns itemCountSet's
    result. */

@@ -4,12 +4,11 @@
 
 #include "shared.h"
 
-/* The floor kind view of the collision object, the kind code at +0x24 and unitWeight at +0x28 (defined in
- * mapProbeTransform.c); the two functions turn the floor kind into a change of the movement, with the slope push always
- * applied (On, the player) or only for slopes that act on stream actors (Off). */
-struct FloorKindView;
+/* The two functions turn the floor kind of a collision object (kind and unitWeight) into a change of the movement, with
+ * the slope push always applied (On, the player) or only for slopes that act on stream actors (Off). */
+#include "main/undulate.h"
 
-void x3_floorKindMoveAlways(Vector4 *dst, Vector4 *src, struct FloorKindView *probe);
-void x3_floorKindMoveStream(Vector4 *dst, Vector4 *src, struct FloorKindView *probe);
+void x3_floorKindMoveAlways(Vector4 *dst, Vector4 *src, MapCollisionObject *probe);
+void x3_floorKindMoveStream(Vector4 *dst, Vector4 *src, MapCollisionObject *probe);
 
 #endif /* INCLUDE_MAIN_MAPPROBETRANSFORM_H */

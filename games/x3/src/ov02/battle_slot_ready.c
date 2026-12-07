@@ -76,12 +76,12 @@ s32 x3_battleActorIsSelectable(BattleActor *actor) {
     return 0;
 }
 
-void x3_unitSetCommandTarget();
+void x3_unitSetCommandTarget(BattleActor *actor, s32 commandIndex, s32 commandArg);
 
 /* Stores the value in the battle actor when the item targets through commandArgA. unitSetCommandTarget
  * always runs first. */
 void x3_battleUnitSetStatValue(BattleActor *battleUnit, s32 itemNumber, s32 battleStatValue) {
-    x3_unitSetCommandTarget();
+    x3_unitSetCommandTarget(battleUnit, itemNumber, battleStatValue);
     if (x3_battleItemRecordGet(itemNumber)->flags & BATTLE_SLOT_TARGETS_ARG_A) {
         x3_battleActorStoreAndRefresh(battleUnit, battleStatValue);
     }

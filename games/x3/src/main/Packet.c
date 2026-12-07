@@ -1,216 +1,60 @@
 #include "common.h"
-#include "main/xgl_dma.h"
 #include "shared.h"
 
 #include "main/Packet.h"
-#include "main/xgl_render.h"
+#include "x3_picture.h"
 
-XglPacket *x3_xglPacketGetCurrent(void);
-static XglPacket *pCurrentPacket;
+/*
+ * The frame's packets and the upload of texture sets.
+ *
+ * The original kept two packets of drawing data for the hardware, one being filled while the other was sent, and
+ * every drawing module added to the one being filled. The port's frame takes the draws directly (x3_frame.h), so the
+ * packet functions keep only what reaches the game: the upload of a texture set and the send mode that the debug
+ * pages switch. Episode II's port did the same (games/x2/src/main/xgl_packet.c).
+ */
 
-/* One texture of a transfer set: its size and VRAM place, and where its image data sits. */
-typedef struct XglTextureTransEntry {
-    u32 widthAndBlocks; /* low 16 bits: width in pixels; high 16 bits: width in 64-pixel blocks when it does not fit */
-    u32 height;
-    u32 vramOffset;      /* added to the texture buffer base << 11, then >> 6 for the GS block address */
-    u32 quadwordCount;   /* +0x0C: quadword count for sceVif1PkRef */
-    u32 pixelDataOffset; /* +0x10: from the set base */
-} XglTextureTransEntry;
-
-/* Texture transfer set (a script/package block): the entry table sits textureTableOffset bytes from the set base. */
-typedef struct XglTextureTransSet {
-    u8 unk_00[8];
-    int textureCount;       /* +0x08 */
-    u32 textureTableOffset; /* +0x0C */
-} XglTextureTransSet;
-
-/* The GIF setup the transfer sends before each image (28 words): BITBLTBUF and TRXREG are filled in. */
-#define TEXTURE_TRANS_SETUP_WORDS 28
-#define TEXTURE_TRANS_BITBLT_AD 6  /* +0x30: BITBLTBUF data */
-#define TEXTURE_TRANS_REGION_AD 10 /* +0x50: TRXREG data */
-/* The 14 quadwords the transfer sends; the object is 16 quadwords (the last 2 are zero). */
-extern u64 x3_xglPacketTextureTransSetup[16];
-
-/* The render state; the texture transfer reads its texture buffer base page. */
-extern XglRenderStateBlock x3_gRenderStateBlock;
-
-void sceVif1PkCnt(XglPacket *packet, u32 flag);
-void sceVif1PkAddDataN(XglPacket *packet, void *data, u32 count);
-void sceVif1PkRef(XglPacket *packet, void *data, u32 count, u32 opt1, u32 opt2, u32 flag);
-
-/* Queues one BITBLTBUF/TRXREG setup and the image data of every texture of textureSet. */
-void x3_xglPacketTextureTrans(XglTextureTransSet *textureSet) {
-    XglTextureTransEntry *transEntry;
-    int i;
-    int blockWidth;
-    int width;
-
-    transEntry = (XglTextureTransEntry *)((u8 *)textureSet + textureSet->textureTableOffset);
-    for (i = 0; i < textureSet->textureCount; i++) {
-        width = transEntry->widthAndBlocks & 0xFFFF;
-        if (transEntry->widthAndBlocks == width) {
-            blockWidth = (width + 63) / 64;
-        } else {
-            blockWidth = transEntry->widthAndBlocks >> 16;
-        }
-        x3_xglPacketTextureTransSetup[TEXTURE_TRANS_BITBLT_AD] =
-            ((u64)(((x3_gRenderStateBlock.texture_base << 11) + transEntry->vramOffset) >> 6) << 32) |
-            ((u64)blockWidth << 48);
-        x3_xglPacketTextureTransSetup[TEXTURE_TRANS_REGION_AD] = width | ((u64)transEntry->height << 32);
-        sceVif1PkCnt(pCurrentPacket, 0);
-        sceVif1PkAddDataN(pCurrentPacket, x3_xglPacketTextureTransSetup, TEXTURE_TRANS_SETUP_WORDS);
-        sceVif1PkRef(pCurrentPacket, (u8 *)textureSet + transEntry->pixelDataOffset, transEntry->quadwordCount, 0, 0,
-                     0);
-        transEntry++;
-    }
+/* Makes the pictures of a texture set the ones that later draws find at their places in texture memory. The original
+ * added, for each entry of the set, the transfer of its pixels into texture memory to the frame's packet. The port
+ * holds the set's pictures with the buffer the file was read to (x3_picture.h): the set is noted as the last one
+ * uploaded. */
+void x3_xglPacketTextureTrans(void *textureSet) {
+    x3_picture_set_uploaded(textureSet);
 }
 
-/* The packet the renderer is filling now: the half that xglPacketMove switched to last. */
+/* The packet the renderer was filling. The port draws into the frame being built (x3_frame_current) and has no packet:
+ * this is null, and code that still names a packet only passes it on. */
 XglPacket *x3_xglPacketGetCurrent(void) {
-    return pCurrentPacket;
+    return 0;
 }
 
-/* Sony's sceVif1PkInit (stores packetBase in the first two words of the record). */
-void xglPacketHalfInit(XglPacket *packet, u32 packetBase);
-static XglPacket sPacketHalves[2];
-static XglPacket *pSendPacket;
-
-/* Sets up the two halves of the packet buffer at packetBase (packetHalfSize bytes each): the top reservePercent
- * of each half (clamped to 1..99 %) is kept back, the cursors start at the reserve limit, and half 0 becomes the
- * current packet. */
+/* The original set up the two halves of the packet buffer at a fixed address here. The frame of the port needs no
+ * buffer, so nothing is left to do. */
 void x3_xglPacketInitDoubleBuffer(u32 packetBase, u32 packetHalfSize, float reservePercent) {
-    int reserveSize;
-    XglPacket **currentPacket = &pCurrentPacket;
-    XglPacket **sendPacket = &pSendPacket;
-
-    if (reservePercent < 1.0f) {
-        reservePercent = 1.0f;
-    }
-    if (reservePercent > 99.0f) {
-        reservePercent = 99.0f;
-    }
-    reserveSize = packetHalfSize * reservePercent / 100.0f;
-    if (reserveSize & 0xF) {
-        reserveSize = reserveSize - (reserveSize & 0xF) + 0x10;
-    }
-    xglPacketHalfInit(&sPacketHalves[0], packetBase);
-    xglPacketHalfInit(&sPacketHalves[1], packetBase + packetHalfSize);
-    sPacketHalves[0].bufferSize = packetHalfSize;
-    sPacketHalves[1].bufferSize = packetHalfSize;
-    sPacketHalves[0].buffer = packetBase;
-    sPacketHalves[1].buffer = packetBase + packetHalfSize;
-    *sendPacket = 0;
-    sPacketHalves[0].limit = packetBase + packetHalfSize - reserveSize;
-    sPacketHalves[0].cursor = (u8 *)sPacketHalves[0].limit;
-    sPacketHalves[1].limit = packetBase + packetHalfSize + packetHalfSize - reserveSize;
-    sPacketHalves[1].cursor = (u8 *)sPacketHalves[1].limit;
-    *currentPacket = &sPacketHalves[0];
+    (void)packetBase;
+    (void)packetHalfSize;
+    (void)reservePercent;
 }
 
-extern s32 x3_xglPacketSendMode;
+/* While the send mode is nonzero, the original checked at the end of each frame that the packet had used less than
+ * 99 % of its half, and stopped the game with an assertion when it had not. The port's frame has no such limit. */
+static s32 xglPacketSendMode;
 
-/* The sceVif1Pk calls and helpers of xglPacketMove. */
-void sceVif1PkEnd(XglPacket *packet, u32 flag);
-void sceVif1PkTerminate(XglPacket *packet);
-u32 sceVif1PkSize(XglPacket *packet);
-void sceVif1PkReset(XglPacket *packet);
-void FlushCache(int mode);
-void x3_assertFailedWithFormat(const char *condition, const char *file, int line, const char *format, ...);
-
-/* The assertion of xglPacketMove: "fPacket<0.99f", "Packet.euc.c" and its EUC-JP message (the packet overflowed). */
-extern const char x3_packetFullMessage[];
-
-#define PACKET_FULL_RATIO 0.99f
-#define PACKET_MOVE_ASSERT_LINE 132
-
-/* Closes the current packet, checks (while sending is on) that it used less than 99 %
- * of its half, makes it the packet to send and resets the other half for the next frame. */
+/* The original closed the frame's packet here and switched to the other half. The render step hands the frame to the
+ * render services instead (x3_frame_flip). */
 void x3_xglPacketMove(void) {
-    float fPacket;
-
-    sceVif1PkEnd(pCurrentPacket, 0);
-    sceVif1PkTerminate(pCurrentPacket);
-    FlushCache(0);
-    if (x3_xglPacketSendMode != 0) {
-        fPacket = (float)(sceVif1PkSize(pCurrentPacket) << 4) / (float)(pCurrentPacket->limit - pCurrentPacket->buffer);
-        if (!(fPacket < PACKET_FULL_RATIO)) {
-            x3_assertFailedWithFormat("fPacket<0.99f", "Packet.euc.c", PACKET_MOVE_ASSERT_LINE, x3_packetFullMessage);
-        }
-    }
-    pSendPacket = pCurrentPacket;
-    pCurrentPacket->cursor = (u8 *)pCurrentPacket->limit;
-    if (pCurrentPacket == &sPacketHalves[1]) {
-        pCurrentPacket = &sPacketHalves[0];
-    } else {
-        pCurrentPacket = &sPacketHalves[1];
-    }
-    sceVif1PkReset(pCurrentPacket);
 }
 
-/* Sends the packet closed by the last xglPacketMove, when one is pending, through the VIF1 DMA source chain. */
+/* The original started the transfer of the packet closed by the last xglPacketMove. Nothing is sent in the port. */
 void x3_xglPacketSend(void) {
-    if (pSendPacket != 0) {
-        x3_xglDmaDirectSrcChain(1, pSendPacket->start);
-    }
 }
 
-/* Sets xglPacketSendMode; while it is nonzero, xglPacketMove checks that each closed packet used less than 99 % of its
- * half. */
+/* Sets the send mode (see xglPacketSendMode). */
 void x3_xglPacketSetSendMode(s32 sendMode) {
-    x3_xglPacketSendMode = sendMode;
+    xglPacketSendMode = sendMode;
 }
 
-/* .bss/.sbss, autobss: the uninitialized data of this file, in address order. */
-static XglPacket *pCurrentPacket;
-static XglPacket *pSendPacket;
-static XglPacket sPacketHalves[2];
-
-u64 x3_xglPacketTextureTransSetup[16] = {
-    0, 0x5100000600000000UL, 0x5000000000008001UL, 0xEEEEEUL, 0, 63, 0, 80, 0, 81, 0, 82, 0, 83, 0, 0};
-s32 x3_xglPacketSendMode = 0;
-/* JP: パケットがオーバーしたので落としました
- * EN: The packet overflowed, so it was dropped */
-const char x3_packetFullMessage[48] = "\xa5"
-                                   "\xd1"
-                                   "\xa5"
-                                   "\xb1"
-                                   "\xa5"
-                                   "\xc3"
-                                   "\xa5"
-                                   "\xc8"
-                                   "\xa4"
-                                   "\xac"
-                                   "\xa5"
-                                   "\xaa"
-                                   "\xa1"
-                                   "\xbc"
-                                   "\xa5"
-                                   "\xd0"
-                                   "\xa1"
-                                   "\xbc"
-                                   "\xa4"
-                                   "\xb7"
-                                   "\xa4"
-                                   "\xbf"
-                                   "\xa4"
-                                   "\xce"
-                                   "\xa4"
-                                   "\xc7"
-                                   "\xcd"
-                                   "\xee"
-                                   "\xa4"
-                                   "\xc8"
-                                   "\xa4"
-                                   "\xb7"
-                                   "\xa4"
-                                   "\xde"
-                                   "\xa4"
-                                   "\xb7"
-                                   "\xa4"
-                                   "\xbf"
-                                   "\n";
-/* Float table with no reader in this TU or in any other function (position and angle records, 384 floats); unrelated to
- * the packet code. */
+/* The culling volumes of the map table of face_point.c (x3_gCullingMapNameTable), records of position, angle and size
+ * floats. They are not packet data: the original only placed them here. */
 const float x3_gPacketUnreadFloatTable[384] = {
     18.7999992f,    11.6000004f,    -21.8999996f, 0.0f,         -0.645771861f, 0.0f,           7.5999999f,
     10.6000004f,    1.0f,           41.0999985f,  -3.79999995f, -12.0f,        0.0f,           -0.837758124f,
@@ -267,7 +111,7 @@ const float x3_gPacketUnreadFloatTable[384] = {
     -1.0f,          0.0f,           -6.69999981f, 0.0f,         4.0999999f,    0.0f,           -1.57079637f,
     0.0f,           5.5f,           7.9000001f,   1.0f,         0.0f,          0.0f,           0.0f,
     0.0f,           0.0f,           0.0f,         -1.0f,        -1.0f,         -1.0f};
-/* Twelve 0xFFFFFFFF words after the float table; no reader, unrelated to the packet code. */
+/* Twelve 0xFFFFFFFF words after the culling volumes, which face_point.c points at from its first map entry. */
 const unsigned int x3_gPacketUnreadSentinelWords[12] = {0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu,
                                                      0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu,
                                                      0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu};

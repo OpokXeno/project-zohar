@@ -1,165 +1,92 @@
 #include "common.h"
 #include "shared.h"
+#include "main/rg_dispmodel.h"
+#include "main/stepMove.h"
 
-typedef struct StepDivisor {
-    int flags;
-    short frames;
-    unsigned char unmodeled_06[0x2];
-} StepDivisor;
-
-typedef struct StepObject {
-    unsigned char unmodeled_00[0x40];
-    Vector4 origin;
-    unsigned char unmodeled_50[0x80];
-    StepDivisor divisor;
-    unsigned char unmodeled_d8[0x8];
-    Vector4 step;
-} StepObject;
-
+#include "main/breakablePart.h"
+#include "main/doorSpawner.h"
+#include "main/pickupCreate.h"
+#include "main/terminalObject.h"
+#include "main/trap.h"
+#include "main/treasureBoxSpawn.h"
+#include "main/playerSpawner.h"
 Vector4 *x3_MMathSubVectorDivS(Vector4 *outVector, const Vector4 *lhs, const Vector4 *rhs, float scale);
+float x3_MMathCalcRotNear(float fromAngle, float toAngle);
+
+/* The timed moves of a unit live in its moveState block: bit 0 of moveFlags runs the position move, bit 2 the rotation
+ * move, bit 4 the scale move and bit 6 the alpha move, each with its own frame counter in framesLeft. */
 
 /* Native move and moveOffset: starts the position move of a unit: step = (target - present position) / frameCount, at
  * least one frame. */
-void x3_mapUnitMoveStart(StepObject *object, int frameCount, const Vector4 *target) {
-    StepDivisor *divisor = &object->divisor;
-
+void x3_mapUnitMoveStart(RgDispModel *model, int frameCount, const Vector4 *target) {
     if (frameCount <= 0) {
         frameCount = 1;
     }
-    divisor->flags |= 1;
-    divisor->frames = frameCount;
-    x3_MMathSubVectorDivS(&object->step, target, &object->origin, frameCount);
+    model->moveState.moveFlags |= 1;
+    model->moveState.framesLeft[0] = frameCount;
+    x3_MMathSubVectorDivS(&model->moveState.offsetPosition, target, &model->position, frameCount);
 }
-
-typedef struct RotStepRecord {
-    unsigned int unmodeled_flags0 : 2;
-    unsigned int active : 1;
-    unsigned int unmodeled_flags3 : 29;
-    unsigned char unmodeled_04[0x2];
-    unsigned short frames;
-    unsigned char unmodeled_08[0x18];
-    Vector4 stepPerFrame;
-} RotStepRecord;
-
-typedef struct RotStepObject {
-    unsigned char unmodeled_00[0x60];
-    Vector4 rotation;
-    unsigned char unmodeled_70[0x60];
-    RotStepRecord rotationStep;
-} RotStepObject;
-
-float x3_MMathCalcRotNear(float fromAngle, float toAngle);
 
 /* Native rotate: starts the rotation move: per-frame step of the shortest turn (MMathCalcRotNear) to the target on x, y
  * and z. */
-void x3_mapUnitRotateStart(RotStepObject *object, int frameCount, const Vector4 *target) {
-    RotStepRecord *rotationStep = &object->rotationStep;
+void x3_mapUnitRotateStart(RgDispModel *model, int frameCount, const Vector4 *target) {
+    RgDispModelState *moveState = &model->moveState;
 
     if (frameCount <= 0) {
         frameCount = 1;
     }
-    rotationStep->active = 1;
-    rotationStep->frames = frameCount;
-    rotationStep->stepPerFrame.x = x3_MMathCalcRotNear(object->rotation.x, target->x) / frameCount;
-    rotationStep->stepPerFrame.y = x3_MMathCalcRotNear(object->rotation.y, target->y) / frameCount;
-    rotationStep->stepPerFrame.z = x3_MMathCalcRotNear(object->rotation.z, target->z) / frameCount;
-    rotationStep->stepPerFrame.w = 1.0f;
+    moveState->moveFlags |= 4;
+    moveState->framesLeft[1] = frameCount;
+    moveState->offsetRotation.x = x3_MMathCalcRotNear(model->rotation.x, target->x) / frameCount;
+    moveState->offsetRotation.y = x3_MMathCalcRotNear(model->rotation.y, target->y) / frameCount;
+    moveState->offsetRotation.z = x3_MMathCalcRotNear(model->rotation.z, target->z) / frameCount;
+    moveState->offsetRotation.w = 1.0f;
 }
-
-typedef struct StepDivisorB {
-    int flags;
-    unsigned char unmodeled_04[0x4];
-    short frames;
-    unsigned char unmodeled_0a[0x6];
-} StepDivisorB;
-
-typedef struct StepObjectB {
-    unsigned char unmodeled_00[0x80];
-    Vector4 origin;
-    unsigned char unmodeled_90[0x40];
-    StepDivisorB divisor;
-    unsigned char unmodeled_e0[0x20];
-    Vector4 step;
-} StepObjectB;
 
 /* Native scale: starts the scale move: step = (target - present scale) / frameCount. */
-void x3_mapUnitScaleStart(StepObjectB *object, int frameCount, const Vector4 *target) {
-    StepDivisorB *divisor = &object->divisor;
-
+void x3_mapUnitScaleStart(RgDispModel *model, int frameCount, const Vector4 *target) {
     if (frameCount <= 0) {
         frameCount = 1;
     }
-    divisor->flags |= 0x10;
-    divisor->frames = frameCount;
-    x3_MMathSubVectorDivS(&object->step, target, &object->origin, frameCount);
+    model->moveState.moveFlags |= 0x10;
+    model->moveState.framesLeft[2] = frameCount;
+    x3_MMathSubVectorDivS(&model->moveState.offsetScale, target, &model->scale, frameCount);
 }
-
-typedef struct ClampedStepRecord {
-    int flags;
-    unsigned char unmodeled_04[0x6];
-    short frames;
-    unsigned char unmodeled_0c[0x34];
-    float stepPerFrame;
-    float x3_clampedRamp;
-} ClampedStepRecord;
-
-typedef struct ClampedStepObject {
-    unsigned char unmodeled_00[0xD0];
-    ClampedStepRecord ratioStep;
-    unsigned char unmodeled_118[0x10];
-    float baseRatio;
-} ClampedStepObject;
 
 /* Native transparent: starts the alpha move: target alpha clamped to 0..1, step = (target - present alpha) /
  * frameCount. */
-void x3_mapUnitFadeStart(ClampedStepObject *object, int frameCount, float ratio) {
-    ClampedStepRecord *ratioStep = &object->ratioStep;
+void x3_mapUnitFadeStart(RgDispModel *model, int frameCount, float ratio) {
+    RgDispModelState *moveState = &model->moveState;
     float delta;
 
     ratio = ratio < 0.0f ? 0.0f : (ratio > 1.0f ? 1.0f : ratio);
-    delta = ratio - object->baseRatio;
+    delta = ratio - model->alpha;
     if (frameCount <= 0) {
         frameCount = 1;
     }
-    ratioStep->stepPerFrame = delta / frameCount;
-    ratioStep->frames = frameCount;
-    ratioStep->flags |= 0x40;
-    ratioStep->x3_clampedRamp = ratio;
+    moveState->alphaStep = delta / frameCount;
+    moveState->framesLeft[3] = frameCount;
+    moveState->moveFlags |= 0x40;
+    moveState->alphaTarget = ratio;
 }
 
-typedef struct ChildBindRequest {
-    unsigned char unmodeled_00[0x10];
-    unsigned int spawnKind;
-} ChildBindRequest;
-
-int x3_invisibleActorBindGround(void *owner, int arg);
-int x3_trapBindGround(void *owner, int arg);
-int x3_pickupBindGround(void *owner, int arg);
-int x3_doorBindGround(void *owner, int arg);
-int x3_castCharacterBindGround(void *owner, int arg);
-int x3_treasureBoxBindGround(void *owner, int arg);
-int x3_terminalRestartEffect(void *owner, int arg);
-int x3_playerBindGround(void *owner, int arg);
-int x3_personBindGround(void *owner, int arg);
-int x3_breakableObjectBindGround(void *owner, int arg);
-int x3_breakablePartBindGround(void *dispModel, int bindValue);
+void x3_invisibleActorBindGround(RgDispModel *self, s32 handleId);
 
 /* Native setUnduID: binds a unit to a ground mesh by calling the ground binder of its kind (see map-units.md Ground
- * binding). */
-int x3_mapUnitBindGround(ChildBindRequest *request, int arg) {
-    int bindResult;
+ * binding). The binders' results are not used: the callers take nothing back. */
+void x3_mapUnitBindGround(RgDispModel *model, int arg) {
 
-    switch (request->spawnKind) {
-    case 0x1: bindResult = x3_playerBindGround(request, arg); break;
-    case 0x2: bindResult = x3_personBindGround(request, arg); break;
-    case 0x4: bindResult = x3_castCharacterBindGround(request, arg); break;
-    case 0x10: bindResult = x3_breakablePartBindGround(request, arg); break;
-    case 0x40: bindResult = x3_breakableObjectBindGround(request, arg); break;
-    case 0x80: bindResult = x3_invisibleActorBindGround(request, arg); break;
-    case 0x100: bindResult = x3_doorBindGround(request, arg); break;
-    case 0x200: bindResult = x3_treasureBoxBindGround(request, arg); break;
-    case 0x400: bindResult = x3_pickupBindGround(request, arg); break;
-    case 0x8000: bindResult = x3_terminalRestartEffect(request, arg); break;
-    case 0x10000: bindResult = x3_trapBindGround(request, arg); break;
+    switch (model->spawnKind) {
+    case 0x1: x3_playerBindGround(model, arg); break;
+    case 0x2: x3_personBindGround(model, arg); break;
+    case 0x4: x3_castCharacterBindGround(model, arg); break;
+    case 0x10: x3_breakablePartBindGround(model, arg); break;
+    case 0x40: x3_breakableObjectBindGround(model, arg); break;
+    case 0x80: x3_invisibleActorBindGround(model, arg); break;
+    case 0x100: x3_doorBindGround(model, arg); break;
+    case 0x200: x3_treasureBoxBindGround(model, arg); break;
+    case 0x400: x3_pickupBindGround(model, arg); break;
+    case 0x8000: x3_terminalRestartEffect(model, arg); break;
+    case 0x10000: x3_trapBindGround(model, arg); break;
     }
 }

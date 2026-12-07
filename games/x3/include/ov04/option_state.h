@@ -27,10 +27,13 @@ typedef struct OptionState {
     BoardImage savedStages[10]; /* 0x800: the boards saved with the options (gBoardTable boards 82..91) */
 } OptionState;
 
+/* The image is saved whole: its size is the size in the save data. */
+_Static_assert(sizeof(OptionState) == 0xF620, "OptionState is the 0xF620 byte save image");
+
 extern OptionState x3_gOptionWords;
-/* The OptionState in the save data of main (0x004B714C): only 4-aligned. */
+/* The OptionState in the save data of main (SaveImage.optionImage, 0x004B714C): only 4-aligned. The save image
+ * macro x3_gOptionSaveImage is in main/mcSaveImage.h. */
 typedef OptionState SavedOptionState __attribute__((aligned(4)));
-extern SavedOptionState gOptionSaveImage;
 extern s8 x3_gCheatCodesEnabled;
 extern s8 x3_gMasterCodeActive;
 

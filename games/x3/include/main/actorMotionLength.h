@@ -2,10 +2,14 @@
 #ifndef INCLUDE_MAIN_ACTORMOTIONLENGTH_H
 #define INCLUDE_MAIN_ACTORMOTIONLENGTH_H
 
-/* The part of an actor that holds its two motion sets, its local matrix and its joint matrix table. */
-struct ActorMotionView;
+#include "shared.h"
 
-int x3_actorMotionLength(struct ActorMotionView *playback, unsigned int slotIndex);
-float x3_actorMotionBlendTime(struct ActorMotionView *playback, unsigned int slotIndex);
+/* Motion lengths and joint positions of an actor (src/main/actorMotionLength.c): they read its two motion sets, its
+ * local matrix, its joint matrices and the speed of its motion state A. */
+struct XenoActor;
+
+void x3_actorJointPosition(Vector4 *position, struct XenoActor *actor, int index);
+int x3_actorMotionLength(struct XenoActor *actor, unsigned int slotIndex);
+float x3_actorMotionBlendTime(struct XenoActor *actor, unsigned int slotIndex);
 
 #endif /* INCLUDE_MAIN_ACTORMOTIONLENGTH_H */

@@ -2,6 +2,25 @@
  * Battle TU 87: 0x00ab0868..0x00ab12b8 (9 functions). The word shuffle and six hand-written functions still in asm.
  */
 #include "common.h"
+#include "main/assert_fail.h"
+#include "ov02/robo_param.h"
+#include "ov02/robo_res.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_motion.h"
+#include "ov02/robo_order.h"
+#include "ov02/robo_cmd.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_menu.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 #include "quadword.h"
 #include "ov02/robo.h"
 #include "ov02/robo_battle.h"
@@ -12,9 +31,6 @@ typedef unsigned int u32;
 
 extern const char x3_gRoboPosListNumAssertMessage[16];
 extern const char x3_gRoboPosSourceFile[16];
-void x3_assertFailed(const char *, const char *, int);
-s32 x3_roboSpecialFlagsGet(void);
-f32 x3_roboPosActorHeight(BattleActor *actor);
 
 /* Places count (below 5) actors in a row centred on x = 0 at depth z: each one gets the x of its running place, the
  * height of the current order flags and rotation rotY, turned by PI when it faces away. spread and scale size the gaps.
@@ -68,10 +84,8 @@ void x3_roboPosPlaceRow(BattleActor **actors, s32 count, f32 z, f32 spread, f32 
     }
 }
 
-void x3_roboPosPlaceRow(BattleActor **actors, s32 count, f32 z, f32 spread, f32 scale, f32 rotY);
 extern const float x3_gRoboPosHeights[4];
-s32 x3_xglSRand();
-s32 x3_roboPosRollHeight(const s32 *weights);
+unsigned short x3_xglSRand(void);
 
 /* Rolls one of the four flying heights with the weights (a cumulative table, one xglSRand roll) and returns its
  * gRoboPosHeights value (a height, written to the unit's y).
@@ -221,13 +235,13 @@ s32 x3_roboPosBaseDistance(s32 unitCount) {
     return (s32)x3_gRoboPosBaseDistance[unitCount];
 }
 
-/* Swaps two words at random indices once for each of the shuffleWordCount words; does nothing for a count of 0 or less.
+/* Swaps two table entries (unit pointers) at random indices once for each of the shuffleWordCount entries; does nothing for a count of 0 or less.
  */
-void x3_shuffleWordTable(s32 *shuffledWords, s32 shuffleWordCount) {
+void x3_shuffleWordTable(void **shuffledWords, s32 shuffleWordCount) {
     s32 firstSwapIndex;
     s32 secondSwapIndex;
     s32 remaining;
-    s32 swapWord;
+    void *swapWord;
 
     if (shuffleWordCount > 0) {
         remaining = shuffleWordCount;
@@ -284,7 +298,7 @@ void x3_roboPosLayoutBattle(void) {
     if (x3_roboPosCollectUnits(4, 13, (void **)unitList, 9, &unitListCount) != 0) {
         distanceRecord = x3_roboPosRecordFor(unitListCount);
         if ((x3_roboSpecialFlagsGet() & 0x40) == 0) {
-            x3_shuffleWordTable((s32 *)unitList, unitListCount);
+            x3_shuffleWordTable((void **)unitList, unitListCount);
         }
         x3_roboPosPlaceRow(unitList, distanceRecord->firstCount, -40.0f, x3_roboPosBaseDistance(distanceRecord->firstCount),
                         distanceRecord->firstScale, 0.0f);

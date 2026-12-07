@@ -2,6 +2,23 @@
  * OV02 original TU 76: 0x00aa6518..0x00aa7160 (25 functions)
  */
 #include "common.h"
+#include "x3_original_defect.h"
+#include "main/gameLoopRuntime.h"
+#include "ov02/robo_res.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_order.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_menu.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 #include "main/partyRoster.h"
 #include "ov02/robo.h"
 #include "ov02/battle_data_records.h"
@@ -29,7 +46,6 @@ unsigned short x3_xglSRand(void);
 #define ROBO_FIXED_POINTS_STATE_END 0xC0
 
 /* Unprototyped: roboParamAdjustCurrent passes a second argument that the definition does not take. */
-s32 x3_roboParamCurrentModeCost();
 
 /* Adds delta to the actor's current points (BattleStats.currentPoints of its unit). A result below 0 becomes 0; a
  * result above the cost of the current mode becomes that cost. Nothing happens while roboParamPointsAreFixed. */
@@ -69,7 +85,7 @@ void x3_roboParamAdjustCurrent(BattleActor *actor, s32 delta) {
             pointsZeroStats->currentPoints = 0;
             return;
         }
-        modeCost = x3_roboParamCurrentModeCost(actor, pointsStoreStats);
+        modeCost = x3_roboParamCurrentModeCost(actor);
         capUnit = actor->battleUnit;
         capCheckStats = 0;
         if (capUnit != 0) {
@@ -87,7 +103,6 @@ void x3_roboParamAdjustCurrent(BattleActor *actor, s32 delta) {
     }
 }
 
-s32 x3_roboModeCostGet(BattleActor *unusedActor, s32 modeNumber);
 
 /* The cost of the actor's current mode (BattleStats.modeNumber). */
 s32 x3_roboParamCurrentModeCost(BattleActor *actor) {
@@ -97,19 +112,17 @@ s32 x3_roboParamCurrentModeCost(BattleActor *actor) {
     return x3_roboModeCostGet(actor, battleStats->modeNumber);
 }
 
-/* .rodata: the robo tables, in address order. gRoboTableBlock is one block: word 0 is 100, gRoboModeInitialTable starts
- * at word 1 and gRoboModeCostTable (the cost of modes 0..3) at word 8. */
-/* One 8-byte entry of the mode table gRoboModeInitialTable: the mode's frame count (BattleActor.modeWaitCount), then
- * four bytes read nowhere. */
-typedef struct RoboModeInitial {
-    s32 waitCount;                                                                                /* +0x00 */
-    s32 nextLevelPercent; /* EN cost percent of the next level (gRoboTableBlock at even words) */ /* +0x04 */
-} RoboModeInitial;
+/* .rodata: the robo tables, in address order. One row per mode level 0..3: the percent of a technique's cost that the
+ * level asks (read by the cost of a command, 100 for level 0) and the mode's frame count (BattleActor.modeWaitCount).
+ * The mode costs follow: the cost of modes 0..3. */
+typedef struct RoboModeRow {
+    s32 costPercent; /* +0x00 */
+    s32 waitCount;   /* +0x04 */
+} RoboModeRow;
 
-const s32 x3_gRoboTableBlock[12] = {100, 0, 80, 2, 75, 2, 75, 3, 0, 100, 200, 300};
+const RoboModeRow x3_gRoboModeRows[4] = {{100, 0}, {80, 2}, {75, 2}, {75, 3}};
 
-extern const RoboModeInitial gRoboModeInitialTable[];
-extern s32 gRoboModeCostTable[];
+const s32 x3_gRoboModeCostTable[4] = {0, 100, 200, 300};
 
 const s32 x3_gRoboAnimaPointBaseTable[6] = {3, 1, 0, 0, 25, 0};
 
@@ -239,16 +252,15 @@ s32 x3_roboParamGetScaledValue(BattleActor *actor) {
     return scaled / 100;
 }
 
-/* The EN cost of a technique: its base cost (the byte at +0x12 of the record, typed here as BattleStats.speed) times
+/* The EN cost of a technique: its base cost (CombatCommand.baseCost) times
  * the percent of the running Anima level (gRoboTableBlock at activeMode * 2), over 10; 0 without a record. */
-s32 x3_roboTechEnCost(BattleActor *actor, BattleStats *techRecord) {
+s32 x3_roboTechEnCost(BattleActor *actor, CombatCommand *techRecord) {
     if (techRecord != 0) {
-        return techRecord->speed * x3_gRoboTableBlock[ROBO_ACTOR_STATS(actor)->activeMode * 2] / 10;
+        return techRecord->baseCost * x3_gRoboModeRows[ROBO_ACTOR_STATS(actor)->activeMode].costPercent / 10;
     }
     return 0;
 }
 
-s32 x3_storyProgressGet(void);
 
 /* 1 when the actor has the fixed-points key and the save state index is in the fixed range (roboParamAdjustCurrent
  * then leaves the points alone); 0 otherwise. */
@@ -283,7 +295,7 @@ s32 x3_roboParamCanStartMode(BattleActor *actor, s32 modeNumber) {
 
 /* The cost of mode modeNumber from gRoboModeCostTable; unusedActor is not read. */
 s32 x3_roboModeCostGet(BattleActor *unusedActor, s32 modeNumber) {
-    return gRoboModeCostTable[modeNumber];
+    return x3_gRoboModeCostTable[modeNumber];
 }
 
 /* Clears modeActive, counts the action id for the actor's key and adds it to the unit's battle counters. */
@@ -340,7 +352,9 @@ void x3_roboActorModeClear(BattleActor *actor) {
     BattleUnitSide *actorUnit;
     BattleStats *battleStats;
 
-    memset(&actor->modeWaitCount, 0, 0xC); /* modeWaitCount, modeSefHandle and modeActive */
+    actor->modeWaitCount = 0;
+    actor->modeSefHandle = 0;
+    actor->modeActive = 0;
     actorUnit = actor->battleUnit;
     battleStats = 0;
     if (actorUnit != 0) {
@@ -349,7 +363,6 @@ void x3_roboActorModeClear(BattleActor *actor) {
     battleStats->activeMode = 0;
 }
 
-s32 x3_battleActorPostResetEvents();
 
 /* Starts mode modeNumber (1..ROBO_MODE_COUNT): sets the unit's activeMode, the mode wait count from the mode table and
  * the mode effect, spends the mode cost unless the actor's actorFlags has 0x40000, and sets the actor state 0x1C. */
@@ -360,7 +373,7 @@ void x3_roboActorModeStart(BattleActor *actor, s32 modeNumber) {
     BattleUnitSide *actorUnit;
     BattleStats *battleStats;
     s32 modeCost;
-    s32 modeEffectHandle;
+    struct SefEffectObject *modeEffectHandle;
 
     zeroBasedMode = modeNumber - 1;
     if (zeroBasedMode >= ROBO_MODE_COUNT) {
@@ -374,7 +387,7 @@ void x3_roboActorModeStart(BattleActor *actor, s32 modeNumber) {
         battleStats = actorUnit->stats;
     }
     battleStats->activeMode = modeNumber;
-    waitCount = gRoboModeInitialTable[modeNumber].waitCount;
+    waitCount = x3_gRoboModeRows[modeNumber].waitCount;
     actor->modeActive = 1;
     actor->modeWaitCount = waitCount;
     x3_calcStatReset(actorUnit, 0, -1);
@@ -389,12 +402,11 @@ void x3_roboActorModeStart(BattleActor *actor, s32 modeNumber) {
     x3_battleActorStateSet(actor, 0x1C, 0, 0);
 }
 
-s32 x3_sefEffectHandleRelease(s32);
-void x3_roboActorModeClear();
+void x3_sefEffectHandleRelease(struct SefEffectObject *effectObject);
 
 /* Ends the active mode (activeMode positive): releases its mode effect when there is one, then clears the mode. */
 void x3_roboActorModeEnd(BattleActor *actor) {
-    s32 sefHandle;
+    struct SefEffectObject *sefHandle;
     BattleUnitSide *actorUnit;
     BattleStats *battleStats;
 
@@ -415,7 +427,7 @@ void x3_roboActorModeEnd(BattleActor *actor) {
 
 /* Releases the mode effect of the actor when its unit and motion actor exist, and clears modeSefHandle. */
 void x3_roboModeEffectRelease(BattleActor *actor) {
-    s32 sefHandle;
+    struct SefEffectObject *sefHandle;
     BattleUnitSide *actorUnit;
 
     actorUnit = actor->battleUnit;
@@ -429,14 +441,9 @@ void x3_roboModeEffectRelease(BattleActor *actor) {
 }
 
 /* The robo key entry; only its kind byte (+0x07) is modeled. */
-typedef struct RoboKeyEntry {
-    unsigned char unk_00[7];
-    signed char kind; /* +0x07 */
-} RoboKeyEntry;
-
 /* The value a robo key entry gives: the sequence index of the actor's unit (0 without a unit) by default, 200 for kind
  * 3, and for kind 4 that index plus 10 when the actor's battleKey is below 18 or plus 100 otherwise. */
-s32 x3_roboKeyEntryValue(BattleActor *actor, RoboKeyEntry *entry) {
+s32 x3_roboKeyEntryValue(BattleActor *actor, const CombatCommand *entry) {
     BattleStats *battleStats;
     BattleStats *unitStats;
     s32 keyValue;
@@ -475,11 +482,14 @@ s32 x3_roboActorIsManual(BattleActor *actor) {
     BattleUnitSide *actorUnit;
     BattleStats *battleStats;
 
-    actorUnit = actor->battleUnit;
-    battleStats = 0;
-    if (actorUnit != 0) {
-        battleStats = actorUnit->stats;
+    /* B56: a unit without a battle actor (the isManual native asked about a unit slot that is not in the battle), or
+     * an actor without a unit. The original read the fields through the null pointer. */
+    if (actor == 0 || actor->battleUnit == 0) {
+        X3_ORIGINAL_DEFECT(B56, "isManual asked about a unit that is not in the battle");
+        return 0;
     }
+    actorUnit = actor->battleUnit;
+    battleStats = actorUnit->stats;
     if (battleStats->unk_8E == 3 || actor->isLeader != 0) {
         return 1;
     }

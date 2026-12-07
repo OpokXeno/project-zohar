@@ -1,17 +1,9 @@
 #include "common.h"
 
+#include "main/cameraShared.h"
 #include "shared.h"
-typedef signed char s8;
 
-typedef int s32;
-
-typedef float f32;
-
-typedef unsigned char u8;
-
-typedef short s16;
-
-/* Focus bands of a camera entry: two 0xC-byte bands starting at +0xB0 (centre, alpha, passes, count, length). */
+/* A focus band of a camera entry: centre, alpha, passes, count and length. */
 typedef struct ScriptedCameraParams {
     f32 centre; /* +0x00 */
     s8 alpha;   /* +0x04 */
@@ -21,107 +13,102 @@ typedef struct ScriptedCameraParams {
     f32 length; /* +0x08 */
 } ScriptedCameraParams;
 
-typedef struct ScriptedCameraParamView {
-    u8 unk_00[0xB0];
-    ScriptedCameraParams focusBand; /* +0xB0 */
-} ScriptedCameraParamView;
-
-/* The camera entry that the script natives edit (gEditedCameraEntry): one entry of the 0x28-entry camera table from
- * cameraGetEntry. */
+/* The camera entry that the script natives edit (gEditedCameraEntry): one 0xD0-byte entry of the 0x28-entry camera table
+ * from cameraGetEntry. It holds no pointers. */
 typedef struct ScriptedCamera {
     s8 motionKind; /* 0x00: 1..5, set by cameraEntryOpen */
     u8 unk_01[3];
     f32 leadDistance; /* 0x04 */
     u8 unk_08[8];
     f32 position[3]; /* 0x10 */
-    u8 unk_1C[0x44];
-    s8 lockXEnabled; /* 0x60 */
-    s8 lockYEnabled; /* 0x61 */
-    s8 lockZEnabled; /* 0x62 */
+    u8 unk_1C[4];
+    Vector4 angles; /* 0x20: degrees scaled to radians */
+    f32 fov;        /* 0x30 */
+    u8 unk_34[0x1C];
+    Vector4 aimLimits; /* 0x50 */
+    s8 lockXEnabled;   /* 0x60 */
+    s8 lockYEnabled;   /* 0x61 */
+    s8 lockZEnabled;   /* 0x62 */
     u8 unk_63;
     f32 lockX;           /* 0x64 */
     f32 lockY;           /* 0x68 */
     f32 lockZ;           /* 0x6C */
     f32 lookAtOffset[3]; /* 0x70 */
-    u8 unk_7C[0x14];
-    f32 offsetLength; /* 0x90 */
-    s16 recordId;     /* 0x94 */
-    s8 flags;         /* 0x96 */
+    u8 unk_7C[4];
+    Vector4 fixedAngles; /* 0x80: copy of angles */
+    f32 offsetLength;    /* 0x90 */
+    s16 recordId;        /* 0x94 */
+    s8 flags;            /* 0x96 */
+    u8 unk_97[0x19];
+    ScriptedCameraParams focusBands[2]; /* 0xB0 */
+    u8 unk_C8[8];
 } ScriptedCamera;
 
-/* The camera entry the cam natives edit; null when no "Start" is open. */
-extern ScriptedCamera *x3_gEditedCameraEntry;
+_Static_assert(offsetof(ScriptedCamera, angles) == 0x20, "scripted camera angles");
+_Static_assert(offsetof(ScriptedCamera, aimLimits) == 0x50, "scripted camera aim limits");
+_Static_assert(offsetof(ScriptedCamera, fixedAngles) == 0x80, "scripted camera fixed angles");
+_Static_assert(offsetof(ScriptedCamera, recordId) == 0x94, "scripted camera record id");
+_Static_assert(offsetof(ScriptedCamera, focusBands) == 0xB0, "scripted camera focus bands");
+_Static_assert(sizeof(ScriptedCamera) == 0xD0, "scripted camera size");
+
+/* The camera entry the cam natives edit, null when no "Start" is open. */
+ScriptedCamera *x3_gEditedCameraEntry = 0;
 
 /* Writes focus band 0 or 1 of the edited entry: centre always, alpha, passes, count and length only when nonzero. */
 void x3_cameraEntrySetFocusBand(s32 bandIndex, s32 alpha, s32 passes, s32 count, f32 centre, f32 length) {
-    f32 valueF;
-    f32 extraF;
-    s32 byteValue4;
-    s32 byteValue5;
-    s32 byteValue6;
-    ScriptedCameraParamView *paramView;
     ScriptedCameraParams *focusBand;
 
-    valueF = centre;
-    extraF = length;
-    byteValue4 = alpha & 0xFF;
-    byteValue5 = passes & 0xFF;
-    byteValue6 = count & 0xFF;
     if ((x3_gEditedCameraEntry != 0) && (bandIndex >= 0) && (bandIndex < 2)) {
-        paramView = (ScriptedCameraParamView *)&(
-            (s32 *)x3_gEditedCameraEntry)[bandIndex * 3]; /* 3 words = one 0xC-byte slot record */
-        focusBand = &paramView->focusBand;
-        paramView->focusBand.centre = valueF;
-        if (byteValue4 != 0) {
-            focusBand->alpha = byteValue4;
+        focusBand = &x3_gEditedCameraEntry->focusBands[bandIndex];
+        focusBand->centre = centre;
+        if ((alpha & 0xFF) != 0) {
+            focusBand->alpha = alpha & 0xFF;
         }
-        if (byteValue5 != 0) {
-            focusBand->passes = byteValue5;
+        if ((passes & 0xFF) != 0) {
+            focusBand->passes = passes & 0xFF;
         }
-        if (extraF != 0.0f) {
-            focusBand->length = extraF;
+        if (length != 0.0f) {
+            focusBand->length = length;
         }
-        if (byteValue6 != 0) {
-            focusBand->count = byteValue6;
+        if ((count & 0xFF) != 0) {
+            focusBand->count = count & 0xFF;
         }
     }
 }
 
-void *x3_cameraGetStateBlock();
+void *x3_cameraGetStateBlock(void);
+void *x3_cameraPairRecord(s32 cameraA, s32 cameraB);
 
 /* Stores the default blend pair (curve 0..8, frames) in the pair table gCameraSlotPairs. */
 void x3_cameraBlendDefaultSet(s32 curve, s32 frames) {
-    s8 *cameraState;
+    CameraBlendPair *pair;
 
     if (curve >= 0) {
         if (curve < 9) {
-            cameraState = x3_cameraGetStateBlock();
-            cameraState[0] = curve;
-            cameraState[1] = frames;
+            pair = x3_cameraGetStateBlock();
+            pair->curveKind = curve;
+            pair->limit = frames;
         }
     }
 }
 
-void *x3_cameraPairRecord(s32, s32);
-
 /* Stores the blend pair (curve 0..8, frames) in the record that cameraPairRecord finds for cameras a and b. */
 void x3_cameraBlendPairSet(s32 cameraA, s32 id, s32 curve, s32 frames) {
-    s8 *cameraState;
+    CameraBlendPair *pair;
 
     if (curve >= 0) {
         if (curve < 9) {
-            cameraState = x3_cameraPairRecord(cameraA, id);
-            if (cameraState != 0) {
-                cameraState[0] = curve;
-                cameraState[1] = frames;
+            pair = x3_cameraPairRecord(cameraA, id);
+            if (pair != 0) {
+                pair->curveKind = curve;
+                pair->limit = frames;
             }
         }
     }
 }
 
 void *x3_cameraGetEntry(s32 index);
-s32 x3_scriptedCameraSetupInit(void *object);
-extern unsigned char gCameraPreviousIndex[];
+void x3_scriptedCameraSetupInit(ScriptedCamera *object);
 
 /* Opens camera entry entryIndex for editing, resets it to the defaults (scriptedCameraSetupInit) and sets its motion
  * kind when it is 1..5. */
@@ -171,39 +158,12 @@ void x3_cameraEntrySetPosition(f32 x, f32 y, f32 z) {
     }
 }
 
-/* kept apart from ScriptedCamera: the field types of the radians block decide the emitted order. */
-typedef struct ScriptedCameraView {
-    s8 motionKind; /* 0x00: 1..5, set by cameraEntryOpen */
-    u8 unk_01[3];
-    f32 leadDistance; /* 0x04 */
-    u8 unk_08[8];
-    f32 position[3]; /* 0x10 */
-    u8 unmodeled_1C[4];
-    DoublewordAlignedVector4 angles; /* 0x20: x, y, z, w (degrees scaled to radians) */
-    f32 fov;                         /* 0x30 */
-    u8 unmodeled_34[0x1C];
-    DoublewordAlignedVector4 aimLimits; /* 0x50 */
-    s8 lockXEnabled;                    /* 0x60 */
-    s8 lockYEnabled;                    /* 0x61 */
-    s8 lockZEnabled;                    /* 0x62 */
-    u8 unk_63;
-    f32 lockX;           /* 0x64 */
-    f32 lockY;           /* 0x68 */
-    f32 lockZ;           /* 0x6C */
-    f32 lookAtOffset[3]; /* 0x70 */
-    u8 unmodeled_7C[4];
-    DoublewordAlignedVector4 fixedAngles; /* 0x80: copy of angles */
-    f32 offsetLength;                     /* 0x90 */
-    s16 recordId;                         /* 0x94 */
-    s8 flags;                             /* 0x96 */
-} ScriptedCameraView;
-
 /*
  * Sets the angles of the edited entry from yaw and roll in degrees: the pitch is zeroed, yaw and roll are converted to
  * radians (pi/180 factor). Does nothing without a camera.
  */
 void x3_cameraEntrySetAngleYZ(f32 y, f32 z) {
-    ScriptedCameraView *camera = (ScriptedCameraView *)x3_gEditedCameraEntry;
+    ScriptedCamera *camera = x3_gEditedCameraEntry;
 
     if (camera != 0) {
         camera->angles.x = 0.0f;
@@ -217,7 +177,7 @@ void x3_cameraEntrySetAngleYZ(f32 y, f32 z) {
  * fixedAngles (+0x80). Does nothing without a camera.
  */
 void x3_cameraEntrySetAngles(f32 x, f32 y, f32 z) {
-    ScriptedCameraView *camera = (ScriptedCameraView *)x3_gEditedCameraEntry;
+    ScriptedCamera *camera = x3_gEditedCameraEntry;
 
     if (camera != 0) {
         camera->angles.x = x * 0.017453279f;
@@ -272,7 +232,7 @@ void x3_cameraEntrySetLookAtOffset(f32 x, f32 y, f32 z) {
  * Does nothing without a camera.
  */
 void x3_cameraEntrySetAimLimits(f32 x, f32 y, f32 z, f32 w) {
-    ScriptedCameraView *camera = (ScriptedCameraView *)x3_gEditedCameraEntry;
+    ScriptedCamera *camera = x3_gEditedCameraEntry;
 
     if (camera != 0) {
         camera->aimLimits.x = x * 0.017453279f;
@@ -286,7 +246,7 @@ void x3_cameraEntrySetAimLimits(f32 x, f32 y, f32 z, f32 w) {
  * Sets the field of view of the edited entry from degrees, converted to radians. Does nothing without a camera.
  */
 void x3_cameraEntrySetFov(f32 x) {
-    ScriptedCameraView *camera = (ScriptedCameraView *)x3_gEditedCameraEntry;
+    ScriptedCamera *camera = x3_gEditedCameraEntry;
 
     if (camera != 0) {
         camera->fov = x * 0.01745327935f;
@@ -307,10 +267,9 @@ void x3_cameraEntrySetFlags(s32 flags) {
     }
 }
 
-/* Sets the previous camera index (gCameraPreviousIndex[0], not an object flag) to -1: the next camera update treats the
+/* Sets the previous camera index (not an object flag) to -1: the next camera update treats the
  * frame as a cut. */
 void x3_cameraMarkCut(void) {
-    gCameraPreviousIndex[0] = 0xFF;
+    X3_CAMERA_PREVIOUS_INDEX = -1;
 }
 
-ScriptedCamera *x3_gEditedCameraEntry = 0;

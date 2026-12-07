@@ -1,4 +1,6 @@
 #include "common.h"
+#include "main/hudSceneCalls.h"
+#include "main/hudPanels.h"
 
 typedef float f32;
 
@@ -6,31 +8,9 @@ typedef signed char s8;
 
 typedef unsigned char u8;
 
-typedef struct NjPlaneBuffer {
-    u8 planeAndMatrix[0xC0];
-} NjPlaneBuffer;
-
 typedef int s32;
 
-typedef struct ScenePlaneRecord {
-    f32 anchorX;
-    f32 anchorY;
-    u8 unmodeled_0008[0x138 - 0x8];
-    s32 gaugeCurrent;
-    s32 gaugeMaximum;
-    u8 unmodeled_0140[0xCE0 - 0x140];
-    s8 displayMode;
-} ScenePlaneRecord;
-
 f32 x3_xglSin(f32);
-void x3_njPlaneInit(void *plane);
-void x3_njPlaneSetTint(void *plane, f32 r, f32 g, f32 b);
-void x3_njPlaneSetLevel(void *plane, f32 level);
-void x3_njPlaneSetMode(void *plane, s32 mode);
-void x3_njPlaneSetSize(void *plane, f32 x, f32 y);
-void x3_njPlaneSetOffset(void *plane, f32 x, f32 y);
-void x3_njPlaneSubmitGsRecords(void *plane);
-ScenePlaneRecord *x3_slotRecordFetch(s32 index);
 extern f32 x3_gHudTimer;
 static f32 gBreakGlowRingLevel;
 
@@ -39,80 +19,77 @@ static f32 gBreakGlowRingLevel;
  * draw the ring only in display mode 2 and up. The ring pulses with gHudTimer
  * and is red when the gauge is full, grey at 80 percent or more. */
 void x3_breakGlowDraw(s32 panelIndex) {
-    NjPlaneBuffer ringPlanes[8];
-    ScenePlaneRecord *panel;
+    NjPlaneWithTail ringPlanes[8];
+    SlotRecord *panel;
     s32 isLeftSide;
     s32 i;
 
     isLeftSide = panelIndex < 3;
     gBreakGlowRingLevel = (x3_xglSin(x3_gHudTimer) + 2.0f) * 4.0f;
     for (i = 0; i < 8; i++) {
-        x3_njPlaneInit(&ringPlanes[i]);
-        x3_njPlaneSetTint(&ringPlanes[i], 128.0f, 0.0f, 0.0f);
-        x3_njPlaneSetLevel(&ringPlanes[i], gBreakGlowRingLevel);
-        x3_njPlaneSetMode(&ringPlanes[i], 0x20);
+        x3_njPlaneInit(&ringPlanes[i].plane);
+        x3_njPlaneSetTint(&ringPlanes[i].plane, 128.0f, 0.0f, 0.0f);
+        x3_njPlaneSetLevel(&ringPlanes[i].plane, gBreakGlowRingLevel);
+        x3_njPlaneSetMode(&ringPlanes[i].plane, 0x20);
         if (isLeftSide) {
-            x3_njPlaneSetSize(&ringPlanes[i], 54.0f, 8.0f);
+            x3_njPlaneSetSize(&ringPlanes[i].plane, 54.0f, 8.0f);
         } else {
-            x3_njPlaneSetSize(&ringPlanes[i], 60.0f, 8.0f);
+            x3_njPlaneSetSize(&ringPlanes[i].plane, 60.0f, 8.0f);
         }
     }
     panel = x3_slotRecordFetch(panelIndex);
     if (isLeftSide) {
-        x3_njPlaneSetOffset(&ringPlanes[0], panel->anchorX + 48.0f - 2.0f, panel->anchorY + 13.0f);
-        x3_njPlaneSetOffset(&ringPlanes[1], panel->anchorX + 48.0f, panel->anchorY + 13.0f - 2.0f);
-        x3_njPlaneSetOffset(&ringPlanes[2], panel->anchorX + 48.0f + 2.0f, panel->anchorY + 13.0f);
-        x3_njPlaneSetOffset(&ringPlanes[3], panel->anchorX + 48.0f, panel->anchorY + 13.0f + 2.0f);
-        x3_njPlaneSetOffset(&ringPlanes[4], panel->anchorX + 48.0f - 1.0f, panel->anchorY + 13.0f - 1.0f);
-        x3_njPlaneSetOffset(&ringPlanes[5], panel->anchorX + 48.0f + 1.0f, panel->anchorY + 13.0f - 1.0f);
-        x3_njPlaneSetOffset(&ringPlanes[6], panel->anchorX + 48.0f + 1.0f, panel->anchorY + 13.0f + 1.0f);
-        x3_njPlaneSetOffset(&ringPlanes[7], panel->anchorX + 48.0f - 1.0f, panel->anchorY + 13.0f + 1.0f);
+        x3_njPlaneSetOffset(&ringPlanes[0].plane, panel->x + 48.0f - 2.0f, panel->y + 13.0f);
+        x3_njPlaneSetOffset(&ringPlanes[1].plane, panel->x + 48.0f, panel->y + 13.0f - 2.0f);
+        x3_njPlaneSetOffset(&ringPlanes[2].plane, panel->x + 48.0f + 2.0f, panel->y + 13.0f);
+        x3_njPlaneSetOffset(&ringPlanes[3].plane, panel->x + 48.0f, panel->y + 13.0f + 2.0f);
+        x3_njPlaneSetOffset(&ringPlanes[4].plane, panel->x + 48.0f - 1.0f, panel->y + 13.0f - 1.0f);
+        x3_njPlaneSetOffset(&ringPlanes[5].plane, panel->x + 48.0f + 1.0f, panel->y + 13.0f - 1.0f);
+        x3_njPlaneSetOffset(&ringPlanes[6].plane, panel->x + 48.0f + 1.0f, panel->y + 13.0f + 1.0f);
+        x3_njPlaneSetOffset(&ringPlanes[7].plane, panel->x + 48.0f - 1.0f, panel->y + 13.0f + 1.0f);
         /* kept: the int-to-float conversions compare the gauge as float */
-        if (panel->gaugeCurrent == panel->gaugeMaximum) {
+        if (panel->pairBFirst == panel->pairBSecond) {
             for (i = 0; i < 8; i++) {
-                x3_njPlaneSetTint(&ringPlanes[i], 128.0f, 0.0f, 0.0f);
-                x3_njPlaneSubmitGsRecords(&ringPlanes[i]);
+                x3_njPlaneSetTint(&ringPlanes[i].plane, 128.0f, 0.0f, 0.0f);
+                x3_njPlaneSubmitGsRecords(&ringPlanes[i].plane);
             }
-        } else if ((f32)panel->gaugeMaximum * 0.8f <= (f32)panel->gaugeCurrent) {
+        } else if ((f32)panel->pairBSecond * 0.8f <= (f32)panel->pairBFirst) {
             for (i = 0; i < 8; i++) {
-                x3_njPlaneSetTint(&ringPlanes[i], 64.0f, 64.0f, 64.0f);
-                x3_njPlaneSubmitGsRecords(&ringPlanes[i]);
+                x3_njPlaneSetTint(&ringPlanes[i].plane, 64.0f, 64.0f, 64.0f);
+                x3_njPlaneSubmitGsRecords(&ringPlanes[i].plane);
             }
         }
     } else {
-        x3_njPlaneSetOffset(&ringPlanes[0], panel->anchorX - 30.0f - 2.0f, panel->anchorY - 40.0f);
-        x3_njPlaneSetOffset(&ringPlanes[1], panel->anchorX - 30.0f, panel->anchorY - 40.0f - 2.0f);
-        x3_njPlaneSetOffset(&ringPlanes[2], panel->anchorX - 30.0f + 2.0f, panel->anchorY - 40.0f);
-        x3_njPlaneSetOffset(&ringPlanes[3], panel->anchorX - 30.0f, panel->anchorY - 40.0f + 2.0f);
-        x3_njPlaneSetOffset(&ringPlanes[4], panel->anchorX - 30.0f - 1.0f, panel->anchorY - 40.0f - 1.0f);
-        x3_njPlaneSetOffset(&ringPlanes[5], panel->anchorX - 30.0f + 1.0f, panel->anchorY - 40.0f - 1.0f);
-        x3_njPlaneSetOffset(&ringPlanes[6], panel->anchorX - 30.0f + 1.0f, panel->anchorY - 40.0f + 1.0f);
-        x3_njPlaneSetOffset(&ringPlanes[7], panel->anchorX - 30.0f - 1.0f, panel->anchorY - 40.0f + 1.0f);
+        x3_njPlaneSetOffset(&ringPlanes[0].plane, panel->x - 30.0f - 2.0f, panel->y - 40.0f);
+        x3_njPlaneSetOffset(&ringPlanes[1].plane, panel->x - 30.0f, panel->y - 40.0f - 2.0f);
+        x3_njPlaneSetOffset(&ringPlanes[2].plane, panel->x - 30.0f + 2.0f, panel->y - 40.0f);
+        x3_njPlaneSetOffset(&ringPlanes[3].plane, panel->x - 30.0f, panel->y - 40.0f + 2.0f);
+        x3_njPlaneSetOffset(&ringPlanes[4].plane, panel->x - 30.0f - 1.0f, panel->y - 40.0f - 1.0f);
+        x3_njPlaneSetOffset(&ringPlanes[5].plane, panel->x - 30.0f + 1.0f, panel->y - 40.0f - 1.0f);
+        x3_njPlaneSetOffset(&ringPlanes[6].plane, panel->x - 30.0f + 1.0f, panel->y - 40.0f + 1.0f);
+        x3_njPlaneSetOffset(&ringPlanes[7].plane, panel->x - 30.0f - 1.0f, panel->y - 40.0f + 1.0f);
         if (panel->displayMode >= 2) {
-            if (panel->gaugeCurrent == panel->gaugeMaximum) {
+            if (panel->pairBFirst == panel->pairBSecond) {
                 for (i = 0; i < 8; i++) {
-                    x3_njPlaneSetTint(&ringPlanes[i], 128.0f, 0.0f, 0.0f);
-                    x3_njPlaneSubmitGsRecords(&ringPlanes[i]);
+                    x3_njPlaneSetTint(&ringPlanes[i].plane, 128.0f, 0.0f, 0.0f);
+                    x3_njPlaneSubmitGsRecords(&ringPlanes[i].plane);
                 }
-            } else if ((f32)panel->gaugeMaximum * 0.8f <= (f32)panel->gaugeCurrent) {
+            } else if ((f32)panel->pairBSecond * 0.8f <= (f32)panel->pairBFirst) {
                 for (i = 0; i < 8; i++) {
-                    x3_njPlaneSetTint(&ringPlanes[i], 64.0f, 64.0f, 64.0f);
-                    x3_njPlaneSubmitGsRecords(&ringPlanes[i]);
+                    x3_njPlaneSetTint(&ringPlanes[i].plane, 64.0f, 64.0f, 64.0f);
+                    x3_njPlaneSubmitGsRecords(&ringPlanes[i].plane);
                 }
             }
         }
     }
 }
 
-s32 x3_sceneSlotGroupsReset();
 
 /* Resets the turn order lane through sceneSlotGroupsReset (it clears the lane block and starts mode 1). */
 void x3_turnOrderReset(void) {
     x3_sceneSlotGroupsReset();
 }
 
-void x3_sceneWordTableStore();
-s32 x3_valueTableSet();
 s32 x3_sceneFlagRequestAcknowledge();
 
 /* Applies a list of 32 turn order keys to the lane: the leading run of non-zero keys is stored with kind 1
@@ -140,9 +117,10 @@ s32 x3_turnOrderApplyKeys(s32 *activeSlotLevels) {
     return x3_sceneFlagRequestAcknowledge();
 }
 
-/* Sets the kind of one queued unit in the turn order lane through valueTableSet (arguments pass through). */
-void x3_turnOrderSetKind(void) {
-    x3_valueTableSet();
+/* Sets the kind of one queued unit in the turn order lane through valueTableSet (the original passed its arguments straight
+ * through, the entry and the kind). */
+void x3_turnOrderSetKind(s32 entry, s32 kind) {
+    x3_valueTableSet(entry, kind);
 }
 
 s32 x3_sceneSlotEnable();

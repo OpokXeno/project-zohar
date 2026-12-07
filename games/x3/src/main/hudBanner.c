@@ -3,6 +3,7 @@
 
 #include "shared.h"
 #include "main/njPlane.h"
+#include "main/xglCdReadQueue.h"
 typedef signed char s8;
 
 typedef int s32;
@@ -56,18 +57,14 @@ void x3_bannerStop(void) {
     gBannerState.enabled = 0;
 }
 
-extern s8 x3_gBannerPhaseBytes[];
-
-/* Stores sceneStage as the banner phase (gBannerPhaseBytes[0]): 0 shows message 74, anything else message 75. */
+/* Stores sceneStage as the banner phase: 0 shows message 74, anything else message 75. */
 void x3_bannerSetPhase(s8 sceneStage) {
-    x3_gBannerPhaseBytes[0] = sceneStage;
+    gBannerState.phase = sceneStage;
 }
 
-extern s8 x3_gBannerIcon[];
-
-/* Stores sceneLinkSetting as the banner icon number (gBannerIcon[0]; the glyph drawn is 0x35 + this number). */
+/* Stores sceneLinkSetting as the banner icon number (the glyph drawn is 0x35 + this number). */
 void x3_bannerSetIcon(s8 sceneLinkSetting) {
-    x3_gBannerIcon[0] = sceneLinkSetting;
+    gBannerState.iconNumber = sceneLinkSetting;
 }
 
 /* Banner slide: while enabled, slideStepCount counts up; for the first 4 steps the endpoints move toward the
@@ -104,12 +101,11 @@ void x3_njPlaneSetOffset(NjPlane *plane, f32 x, f32 y);
 void x3_njPlaneSetMode(NjPlane *plane, s32 mode);
 void x3_njPlaneSetTintWord(NjPlane *plane, u64 value);
 void x3_njPlaneDrawGlyph(NjPlane *plane, s32 id, s32 flags);
-s32 x3_njPlaneDrawTextRecordRight(s32 *packetWords);
-s32 x3_stringTableGet(s32 id);
+const char *x3_stringTableGet(s32 id);
 void x3_fontQueueRectTwoColors(u16 *rect, s32 x, s32 y, s32 color);
 
 typedef struct BannerFrame {
-    s32 packetWords[12];
+    NjTextRecord record;
     NjPlane plane;
     u8 planeMatrix[0x40];
     u16 rect[4];
@@ -133,7 +129,6 @@ s32 x3_bannerDraw(void) {
     BannerFrame frame;
     s32 drawStatus;
     s32 halfFadeWord;
-    u16 *positionHalfwords;
 
     drawStatus = gBannerState.enabled;
     /* kept: the do/while(0) with break keeps the early-exit order. */
@@ -149,33 +144,35 @@ s32 x3_bannerDraw(void) {
         frame.rect[1] = bannerScreenY((s32)gBannerState.toY);
         frame.rect[0] = bannerScreenX((s32)gBannerState.toX);
         frame.rect[2] = bannerScreenX((s32)gBannerState.toX + 64);
-        positionHalfwords = (u16 *)x3_gBannerPositionTable;
-        frame.rect[3] = bannerScreenY(positionHalfwords[10] + (s32)gBannerState.toY);
+        frame.rect[3] = bannerScreenY((u16)x3_gBannerPositionTable[5] + (s32)gBannerState.toY);
         x3_fontQueueRectTwoColors(frame.rect, 0, halfFadeWord, 0x101);
         frame.rect[0] = bannerScreenX((s32)gBannerState.toX + 64);
-        frame.rect[2] = bannerScreenX(positionHalfwords[8] + (s32)gBannerState.toX);
+        frame.rect[2] = bannerScreenX((u16)x3_gBannerPositionTable[4] + (s32)gBannerState.toX);
         x3_fontQueueRectTwoColors(frame.rect, halfFadeWord, halfFadeWord, 0x101);
-        *(f32 *)&frame.packetWords[5] = 45.0f;
-        *(f32 *)&frame.packetWords[6] = 46.0f;
-        *(f32 *)&frame.packetWords[7] = 86.0f;
-        *(f32 *)&frame.packetWords[8] = (f32)gBannerState.fadeLevel;
-        frame.packetWords[0] = (s32)gBannerState.fromX;
-        frame.packetWords[1] = (s32)gBannerState.fromY;
-        frame.packetWords[3] = 18;
-        frame.packetWords[2] = 0;
+        frame.record.tint[0] = 45.0f;
+        frame.record.tint[1] = 46.0f;
+        frame.record.tint[2] = 86.0f;
+        frame.record.level = (f32)gBannerState.fadeLevel;
+        frame.record.x = (s32)gBannerState.fromX;
+        frame.record.y = (s32)gBannerState.fromY;
+        frame.record.fontSize = 18;
+        frame.record.planeMode = 0;
         if (gBannerState.phase == 0) {
-            frame.packetWords[4] = x3_stringTableGet(74);
+            frame.record.text = x3_stringTableGet(74);
         } else {
-            frame.packetWords[4] = x3_stringTableGet(75);
+            frame.record.text = x3_stringTableGet(75);
         }
         x3_njPlaneDrawGlyph(&frame.plane, gBannerState.iconNumber + 0x35, 0);
-        drawStatus = x3_njPlaneDrawTextRecordRight(frame.packetWords);
+        x3_njPlaneDrawTextRecordRight(&frame.record);
+        drawStatus = 1;
     } while (0);
     return drawStatus;
 }
 
-static unsigned char gHudTextTable[1024];
-void x3_xglCdWaitQueueDrain();
+/* The table of the HUD texts. The read of its file clears up to the end of the file's last sector, as the original's
+ * read of whole sectors wrote it (there over the layout slot records that follow, which are set later), so the buffer
+ * holds a whole sector. */
+static unsigned char gHudTextTable[2048];
 void x3_xcBlockClear(void *block);
 
 /* Loads the HUD text table: submits the load command (resource key 0x09000005) into gHudTextTable and waits for the
@@ -190,11 +187,11 @@ void x3_hudTextLoad(void) {
     x3_xglCdWaitQueueDrain(0, 0, 0);
 }
 
-s32 x3_tableGetWord();
-s32 x3_tableResolveEntry();
+s32 x3_tableGetWord(const void *table, s32 index);
+const char *x3_tableResolveEntry(const void *table, s32 index);
 
 /* Looks up the HUD text of key: finds it in the subtable that word 1 of gHudTextTable points to. */
-s32 x3_hudTextLookup(s32 key) {
+const char *x3_hudTextLookup(s32 key) {
     s32 subtableOffset;
     subtableOffset = x3_tableGetWord(gHudTextTable, 1);
     return x3_tableResolveEntry(&gHudTextTable[subtableOffset], key);

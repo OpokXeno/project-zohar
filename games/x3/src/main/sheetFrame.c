@@ -6,6 +6,8 @@
 #include "main/xglFontDraw.h"
 #include "main/fontSprite.h"
 #include "main/menuStatusWindows.h"
+#include "main/xglFontEscape.h"
+#include "main/xglFontQueue.h"
 
 /* Draws the entries of a PagedTable as a centred row of cells at (x, y), the left and right arrows beside it
    and one panel frame per entry, tinted by the entry's slot byte. */
@@ -22,7 +24,7 @@ void x3_pagedTableDrawCellRow(s32 x, s32 y, PagedTable *pagedTable) {
     for (i = 0; i < filledCount; i++) {
         x3_xglFontSetColorScale((x3_pagedTableGetSlotByte(pagedTable, i) >> 1) + 0x40);
         x3_fontQueueColorState(0x80808080);
-        x3_fontDrawRectOfCell(pos.x, CELL_GS_Y(y), (int)x3_pagedTableGetEntryAt(pagedTable, i));
+        x3_fontDrawRectOfCell(pos.x, CELL_GS_Y(y), PAGED_TABLE_INT(x3_pagedTableGetEntryAt(pagedTable, i)));
         pos.x += 0x1E0;
     }
     x3_xglFontSetColorScale(x3_menuPulseMidGet() + 0x40);
@@ -170,10 +172,6 @@ void x3_sheetFrameDrawHighlight(TiFrameSheet *sheet, s32 entry, s32 mask) {
     }
 }
 
-s32 x3_xglFontSetColor();
-s32 x3_xglFontPrintScaleEscape();
-s32 x3_xglFontPrintShadowEffect();
-s32 x3_xglFontPrintTitle();
 
 /* Prints text at the frame's position, with the low three bytes of color as its red, green and blue;
    nothing is drawn when text is null or the frame is outside the grid. */
@@ -192,8 +190,6 @@ void x3_sheetFrameDrawText(TiFrameSheet *sheet, s32 entry, u32 color, const char
         x3_xglFontPrintIndexed((offsetX >> 4) + 7, (pos.y - 0x71F8) >> 4, text);
     }
 }
-
-s32 x3_xglFontDrawDigitsLower();
 
 /* Draws displayValue's low digits in the frame's value column valueColumn, after setting the colour mask. */
 void x3_sheetFrameDrawValue(TiFrameSheet *sheet, s32 entry, s32 mask, s32 displayValue) {
@@ -289,7 +285,6 @@ void x3_sheetFrameDrawLabelColumn(TiFrameSheet *sheet) {
     x3_fontQueueSprite(sheet->originX - 0x50, sheet->originY, sheet->originX, rect.bottom);
 }
 
-s32 x3_xglFontQueueHighlightPanel();
 
 /* Draws the highlight panel at the left edge of the frame's row, 0x40 left of originX and 0x20 below the frame's y. */
 void x3_sheetFrameDrawMarker(TiFrameSheet *sheet, s32 entry) {

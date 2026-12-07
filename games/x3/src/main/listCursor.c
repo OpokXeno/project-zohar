@@ -1,6 +1,9 @@
 #include "common.h"
+#include "main/menuPad.h"
+#include "main/xgl_pad.h"
 #include "main/gameLoopRuntime.h"
 #include "main/equipSkill.h"
+#include "main/listCursor.h"
 
 typedef int s32;
 
@@ -8,23 +11,9 @@ typedef long long s64;
 
 typedef signed char s8;
 
-extern s64 gPad0HeldButtons;
 
 /* List cursor (named ListCursor in the headers): a window of visible rows over a list, with the cursor row inside the
    window. position = windowStart + cursorRow. Accessors below read and write these fields. */
-typedef struct ListCursor {
-    /* 0x00 */ s32 movedPending; /* set while a step moves the cursor; system sound 1 plays when still set at the end of
-                                    the step */
-    /* 0x04 */ s32 position;
-    /* 0x08 */ s32 lastItemIndex;
-    /* 0x0C */ s32 windowStart;
-    /* 0x10 */ s32 cursorRow;
-    /* 0x14 */ s32 lastRowIndex;
-    /* 0x18 */ s32 positionSaved;
-    /* 0x1C */ s32 buttonPair;
-    /* 0x20 */ s32 pageJumpSource;
-    /* 0x24 */ s8 wrapMode;
-} ListCursor;
 
 /* Halfword table: (back, forward) button masks per buttonPair, read by listCursorStep. */
 const unsigned short x3_gListCursorButtonMasks[16] = {4096, 16384, 32768, 8192, 4,   8,  0, 0,
@@ -33,7 +22,7 @@ const unsigned short x3_gListCursorButtonMasks[16] = {4096, 16384, 32768, 8192, 
 /* 1 when L1, R1, SELECT and START are all held (every bit of 0x90C is set in pad 0's held word). Unused soft-reset
  * test. */
 s32 x3_softResetButtonsHeld(void) {
-    return (~gPad0HeldButtons & 0x90C) == 0;
+    return (~x3_padGetPortData(0)->held & 0x90C) == 0;
 }
 
 /* Zeroes the positions, the page jump source, the button pair and the moved flag; wrapMode is left alone. */
@@ -118,7 +107,6 @@ void x3_listCursorSetWindowSize(ListCursor *cursor, s32 newWindowSize) {
     cursor->lastRowIndex = newWindowSize - 1;
 }
 
-void x3_listCursorStep(ListCursor *counter);
 
 /* Steps the cursor once, saves the resulting position in positionSaved and returns it. */
 s32 x3_listCursorUpdate(ListCursor *cursor) {
@@ -130,17 +118,6 @@ s32 x3_listCursorUpdate(ListCursor *cursor) {
     return position;
 }
 
-typedef struct MenuPadView {
-    unsigned short statusBits00;
-    unsigned short pressedButtons;
-    unsigned short repeatedButtons;
-    unsigned short statusBits06;
-    unsigned char unmodeled_08[2];
-    unsigned short stickRepeatedButtons;
-} MenuPadView;
-
-extern MenuPadView x3_gMenuPad[];
-extern const unsigned short gListCursorPageJumpMasks[8];
 void x3_seVoiceStartDefault(unsigned int voice);
 
 /* Steps the list cursor once from the menu pad words: the back or forward button of its buttonPair moves the cursor row
@@ -158,7 +135,7 @@ void x3_listCursorStep(ListCursor *counter) {
     unsigned int downMask;
 
     upMask = x3_gListCursorButtonMasks[counter->buttonPair * 2];
-    repeatedButtons = x3_gMenuPad->repeatedButtons;
+    repeatedButtons = x3_gMenuPad->repeated;
     if (repeatedButtons & upMask) {
         counter->movedPending = 1;
         /* kept: one local carries the repeated buttons, then the wrap mode; a second local changes the registers. */
@@ -203,7 +180,7 @@ void x3_listCursorStep(ListCursor *counter) {
                     if (counter->windowStart < 0) {
                         counter->movedPending = 0;
                         counter->windowStart = 0;
-                        if (x3_gMenuPad->pressedButtons & upMask) {
+                        if (x3_gMenuPad->directionPressed & upMask) {
                             counter->windowStart = counter->lastItemIndex - counter->lastRowIndex;
                             counter->cursorRow = counter->lastRowIndex;
                             counter->movedPending = 1;
@@ -259,7 +236,7 @@ void x3_listCursorStep(ListCursor *counter) {
                         if (clampedWrapStart < counter->windowStart) {
                             counter->movedPending = 0;
                             counter->windowStart = clampedWrapStart;
-                            if (x3_gMenuPad->pressedButtons & downMask) {
+                            if (x3_gMenuPad->directionPressed & downMask) {
                                 counter->movedPending = 1;
                                 counter->windowStart = 0;
                                 counter->cursorRow = 0;
@@ -274,7 +251,7 @@ void x3_listCursorStep(ListCursor *counter) {
     startAfterMove = counter->windowStart;
     switch (counter->pageJumpSource) {
     case 1:
-        if (x3_gMenuPad->repeatedButtons & gListCursorPageJumpMasks[2]) {
+        if (x3_gMenuPad->repeated & x3_gListCursorButtonMasks[10]) {
             counter->movedPending = 1;
             if (startAfterMove == 0) {
                 if (counter->cursorRow == 0) {
@@ -291,7 +268,7 @@ void x3_listCursorStep(ListCursor *counter) {
                     startAfterMove = shiftedStart;
                 }
             }
-        } else if (x3_gMenuPad->repeatedButtons & gListCursorPageJumpMasks[3]) {
+        } else if (x3_gMenuPad->repeated & x3_gListCursorButtonMasks[11]) {
             counter->movedPending = 1;
             startLimit = counter->lastItemIndex - counter->lastRowIndex;
             if (startAfterMove == startLimit) {
@@ -313,7 +290,7 @@ void x3_listCursorStep(ListCursor *counter) {
         }
         break;
     case 2:
-        if (x3_gMenuPad->stickRepeatedButtons & gListCursorPageJumpMasks[4]) {
+        if (x3_gMenuPad->groupRepeated & x3_gListCursorButtonMasks[12]) {
             counter->movedPending = 1;
             if (startAfterMove == 0) {
                 if (counter->cursorRow == 0) {
@@ -330,7 +307,7 @@ void x3_listCursorStep(ListCursor *counter) {
                     startAfterMove = shiftedStart;
                 }
             }
-        } else if (x3_gMenuPad->stickRepeatedButtons & gListCursorPageJumpMasks[5]) {
+        } else if (x3_gMenuPad->groupRepeated & x3_gListCursorButtonMasks[13]) {
             counter->movedPending = 1;
             startLimit = counter->lastItemIndex - counter->lastRowIndex;
             if (startAfterMove == startLimit) {
@@ -352,8 +329,8 @@ void x3_listCursorStep(ListCursor *counter) {
         }
         break;
     case 3:
-        if ((x3_gMenuPad->repeatedButtons & gListCursorPageJumpMasks[2]) ||
-            (x3_gMenuPad->stickRepeatedButtons & gListCursorPageJumpMasks[4])) {
+        if ((x3_gMenuPad->repeated & x3_gListCursorButtonMasks[10]) ||
+            (x3_gMenuPad->groupRepeated & x3_gListCursorButtonMasks[12])) {
             counter->movedPending = 1;
             if (startAfterMove == 0) {
                 if (counter->cursorRow == 0) {
@@ -371,8 +348,8 @@ void x3_listCursorStep(ListCursor *counter) {
                 }
             }
         }
-        if ((x3_gMenuPad->repeatedButtons & gListCursorPageJumpMasks[3]) ||
-            (x3_gMenuPad->stickRepeatedButtons & gListCursorPageJumpMasks[5])) {
+        if ((x3_gMenuPad->repeated & x3_gListCursorButtonMasks[11]) ||
+            (x3_gMenuPad->groupRepeated & x3_gListCursorButtonMasks[13])) {
             counter->movedPending = 1;
             startLimit = counter->lastItemIndex - counter->lastRowIndex;
             if (startAfterMove == startLimit) {

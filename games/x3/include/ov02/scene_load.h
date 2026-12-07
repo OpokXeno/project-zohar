@@ -37,18 +37,4 @@ void x3_sceneStartSubsystem(void);
 void x3_battleSceneTeardown(void);
 void x3_battleSpoilsSpinWait(void);
 
-/* The script block at gSceneScriptHandlerBlock: battleStepSceneScript stores the script handler, battleTestLoop (the
- * test loop) the clear colour. */
-typedef struct SceneScriptBlock {
-    unsigned char unmodeled_00[0x40];
-    unsigned char color_b; /* +0x40 */
-    unsigned char color_g; /* +0x41 */
-    unsigned char color_r; /* +0x42 */
-    unsigned char color_a; /* +0x43 */
-    unsigned char unmodeled_44[0x190 - 0x44];
-    void (*scriptHandler)(void); /* +0x190 */
-} SceneScriptBlock;
-
-extern SceneScriptBlock gSceneScriptHandlerBlock[];
-
 #endif

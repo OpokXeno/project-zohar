@@ -1,276 +1,144 @@
 #include "common.h"
 
-#include "gs.h"
-#include "main/xgl_direct_queue.h"
 #include "main/fontQueue.h"
+#include "main/xgl_font.h"
+#include "main/xgl_font_codes.h"
+#include "main/xgl_render.h"
+#include "x3_ui2d.h"
 
-extern XglDirectQueueEntry *x3_xglDirectQueueBuffer;
-extern int x3_xglDirectQueueCount;
-
-typedef int s32;
+/* The 2D primitives of the menus and windows (boxes, frames, lines, gauges) and the font's colour, depth and scale
+ * state. The original wrote each primitive as drawing register records into the shared direct queue. The port sets
+ * the same values on the 2D state of x3_ui2d.h and draws the primitive there. Vertices are the original's register
+ * values: x and y in sixteenths of a pixel with the drawing origin (0x7000, 0x7200) added, z the font depth index. */
 
 extern s32 x3_gFontStateMask;
-void x3_nmlPacketGsInit(void);
-void x3_xglDirectQueueSubmitRef(void);
-int x3_fontColorModulateRgba(int mask);
+extern s32 x3_gFontDepthIndex;
+extern XglRenderStateBlock x3_gRenderStateBlock;
+int x3_fontColorModulateRgba(unsigned int color);
+u32 x3_colorBlendAverageAlpha(u32 colorA, u32 colorB, int alpha);
+u32 x3_colorAddSaturated(u32 colorA, u32 colorB, int alpha);
 
-typedef unsigned int u32;
+/* The most vertices one primitive of this file has. */
+#define FONT_PRIM_VERTICES 16
 
-/* Font colour setup: stores the font state mask, queues ALPHA and RGBAQ (the converted colour) and submits the queue.
- */
+/* One primitive being written: each vertex takes the colour of the 2D state when it is written, as each vertex
+ * register write took the colour register's value. */
+typedef struct FontPrim {
+    X3DrawVertex vertices[FONT_PRIM_VERTICES];
+    int count;
+} FontPrim;
+
+static void primVertex(FontPrim *prim, u32 x, u32 y, s32 z) {
+    X3DrawVertex *vertex = &prim->vertices[prim->count++];
+
+    vertex->x = (s32)(x & 0xFFFF);
+    vertex->y = (s32)(y & 0xFFFF);
+    vertex->z = (u32)z;
+    vertex->rgba = x3_ui2d_current_color();
+    vertex->u = 0;
+    vertex->v = 0;
+}
+
+/* The colour register: the font colour converted by the colour and alpha scales. */
+static void primColor(u32 color) {
+    x3_ui2d_color((u32)x3_fontColorModulateRgba(color));
+}
+
+/* Font colour setup: stores the font state mask, sets the normal blend and the converted colour. */
 void x3_fontQueueColorState(int mask) {
-    int queueCount;
-    u64 *cursor;
-    u64 *queueStart;
     int fontColor;
 
     x3_gFontStateMask = mask;
     fontColor = x3_fontColorModulateRgba(mask);
-    x3_nmlPacketGsInit();
-    queueCount = x3_xglDirectQueueCount;
-    cursor = (u64 *)&x3_xglDirectQueueBuffer[queueCount];
-    queueStart = cursor;
-    cursor[0] = GS_SET_ALPHA(0, 1, 0, 1, 0x80);
-    cursor[1] = GS_ALPHA_1;
-    cursor += 2;
-    cursor[1] = GS_RGBAQ;
-    cursor[0] = (u32)fontColor;
-    cursor += 2;
-    x3_xglDirectQueueCount = queueCount + (((u32)cursor - (u32)queueStart) >> 4);
-    x3_xglDirectQueueSubmitRef();
+    x3_ui2d_blend(0, 1, 0, 1, 0x80);
+    x3_ui2d_color((u32)fontColor);
 }
 
-/* The same ALPHA and RGBAQ queue as fontQueueColorState, with the mask itself as the colour. Sets gFontStateMask last.
- */
+/* The same as fontQueueColorState with the mask itself as the colour. Sets gFontStateMask last. */
 void x3_fontQueueColorStateRaw(int mask) {
-    int queueCount;
-    u64 *cursor;
-    u64 *queueStart;
-
-    x3_nmlPacketGsInit();
-    queueCount = x3_xglDirectQueueCount;
-    cursor = (u64 *)&x3_xglDirectQueueBuffer[queueCount];
-    queueStart = cursor;
-    cursor[0] = GS_SET_ALPHA(0, 1, 0, 1, 0x80);
-    cursor[1] = GS_ALPHA_1;
-    cursor += 2;
-    cursor[1] = GS_RGBAQ;
-    cursor[0] = (u32)mask;
-    cursor += 2;
-    x3_xglDirectQueueCount = queueCount + (((u32)cursor - (u32)queueStart) >> 4);
-    x3_xglDirectQueueSubmitRef();
+    x3_ui2d_blend(0, 1, 0, 1, 0x80);
+    x3_ui2d_color((u32)mask);
     x3_gFontStateMask = mask;
 }
 
-extern u16 gRenderDepthBase[];
-
-typedef struct QueueRecord {
-    u64 value;
-    u64 reg;
-} QueueRecord;
-
-/* A one-int view: reads the int global through a struct so the access keeps its own alias set. */
-typedef struct SmallInt {
-    int value;
-} SmallInt;
-
-/* The direct queue entry count (xglDirectQueueCount) through the SmallInt view. */
-#define QUEUE_COUNT (((SmallInt *)&x3_xglDirectQueueCount)->value)
-
-/* The next free record of the direct queue. */
-static inline QueueRecord *queueBegin(void) {
-    return (QueueRecord *)x3_xglDirectQueueBuffer + QUEUE_COUNT;
-}
-
-/* Adds the records between queueWriteStart and point to the queue count, then submits the queue. */
-static inline void queueCommit(QueueRecord *point, QueueRecord *queueWriteStart) {
-    QUEUE_COUNT += ((u32)point - (u32)queueWriteStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
-}
-
-/* Queues the depth test and Z buffer pair: depthTest set selects the depth compare (ZTST 3) with Z writes enabled;
- * otherwise the test always passes and the Z write is masked. */
+/* The depth test and depth write: depthTest set selects the depth compare "greater" with depth written, otherwise the
+ * test always passes and depth is not written. */
 void x3_fontQueueDepthTest(int depthTest) {
-    QueueRecord *record;
-    QueueRecord *queueWriteStart;
-
-    x3_nmlPacketGsInit();
-    record = queueBegin();
-    queueWriteStart = record;
     if (depthTest) {
-        record->value = GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 3);
-        record->reg = GS_TEST_1;
-        record++;
-        record->value = GS_SET_ZBUF(gRenderDepthBase[0], GS_PSMCT24, 0);
-        record->reg = GS_ZBUF_1;
-        record++;
+        x3_ui2d_test(0, 0, 0, 0, 0, 0, 1, 3);
+        x3_ui2d_depth_write(1);
     } else {
-        record->value = GS_TEST_ZTE_ALWAYS;
-        record->reg = GS_TEST_1;
-        record++;
-        record->value = GS_SET_ZBUF(gRenderDepthBase[0], GS_PSMCT24, 1);
-        record->reg = GS_ZBUF_1;
-        record++;
+        x3_ui2d_test(0, 0, 0, 0, 0, 0, 1, 1);
+        x3_ui2d_depth_write(0);
     }
-    queueCommit(record, queueWriteStart);
 }
 
-/* Writes one record (data, register address) and advances the cursor. */
-#define GS_RECORD_PUT(record, registerValue, registerAddress)                                                          \
-    (record)->value = (registerValue);                                                                                 \
-    (record)->reg = (registerAddress);                                                                                 \
-    (record)++
-
-/* Queues one ALPHA_1 record: blend mode 2 when alphaBlendMode is set, mode 1 otherwise; then submits. */
+/* The blend: additive when alphaBlendMode is set, normal otherwise. */
 void x3_fontQueueAlphaBlend(int alphaBlendMode) {
-    QueueRecord *record;
-    QueueRecord *queueWriteStart;
-
-    x3_nmlPacketGsInit();
-    queueWriteStart = record = (QueueRecord *)&x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
     if (alphaBlendMode) {
-        GS_RECORD_PUT(record, GS_SET_ALPHA(0, 2, 0, 1, 0x80), GS_ALPHA_1);
+        x3_ui2d_blend(0, 2, 0, 1, 0x80);
     } else {
-        GS_RECORD_PUT(record, GS_SET_ALPHA(0, 1, 0, 1, 0x80), GS_ALPHA_1);
+        x3_ui2d_blend(0, 1, 0, 1, 0x80);
     }
-    x3_xglDirectQueueCount += ((u32)record - (u32)queueWriteStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
 }
 
-extern s32 x3_gFontDepthIndex;
+/* The corners of the whole 512 x 448 picture, half a pixel up and left. */
+#define FONT_SCREEN_LEFT 0x6FF8
+#define FONT_SCREEN_TOP 0x71F8
+#define FONT_SCREEN_RIGHT 0x8FF8
+#define FONT_SCREEN_BOTTOM 0x8DF8
 
-/* Queues the test, Z buffer, ALPHA and RGBAQ state and one sprite (two XYZ2 corners), then resets gFontDepthIndex to 1.
- */
+/* Covers the whole picture with black at depth 0 (no test, depth written, no blend), then turns the depth test off
+ * and sets gFontDepthIndex back to 1. */
 void x3_fontQueueSpriteReset(void) {
-    int queueCount;
-    u64 *cursor;
-    u64 *queueStart;
+    FontPrim prim;
 
-    x3_nmlPacketGsInit();
-    queueCount = x3_xglDirectQueueCount;
-    cursor = (u64 *)&x3_xglDirectQueueBuffer[queueCount];
-    queueStart = cursor;
-    cursor[0] = GS_TEST_ZTE_ALWAYS;
-    cursor[1] = GS_TEST_1;
-    cursor += 2;
-    cursor[0] = GS_SET_ZBUF(gRenderDepthBase[0], GS_PSMCT24, 0);
-    cursor[1] = GS_ZBUF_1;
-    cursor += 2;
-    cursor[0] = GS_SET_ALPHA(0, 1, 0, 1, 0x80);
-    cursor[1] = GS_ALPHA_1;
-    cursor += 2;
-    cursor[0] = (u64)0x8000 << 16;
-    cursor[1] = GS_RGBAQ;
-    cursor += 2;
-    cursor[0] = GS_PRIM_SPRITE;
-    cursor[1] = GS_PRIM;
-    cursor += 2;
-    cursor[0] = GS_SET_XYZ(0x6FF8, 0x71F8, 0);
-    cursor[1] = GS_XYZ2;
-    cursor += 2;
-    cursor[0] = GS_SET_XYZ(0x8FF8, 0x8DF8, 0);
-    cursor[1] = GS_XYZ2;
-    cursor += 2;
-    x3_xglDirectQueueCount = queueCount + (((u32)cursor - (u32)queueStart) >> 4);
-    x3_xglDirectQueueSubmitRef();
+    x3_ui2d_test(0, 0, 0, 0, 0, 0, 1, 1);
+    x3_ui2d_depth_write(1);
+    x3_ui2d_blend(0, 1, 0, 1, 0x80);
+    x3_ui2d_color(0x80000000u);
+    prim.count = 0;
+    primVertex(&prim, FONT_SCREEN_LEFT, FONT_SCREEN_TOP, 0);
+    primVertex(&prim, FONT_SCREEN_RIGHT, FONT_SCREEN_BOTTOM, 0);
+    x3_ui2d_draw(X3_DRAW_SPRITES, 0, prim.vertices, prim.count);
     x3_fontQueueDepthTest(0);
     x3_gFontDepthIndex = 1;
 }
 
-/* Same queue as fontQueueSpriteReset with another TEST record (ZTST 1, ALPHA 2 blend), an RGBAQ of 0 and one sprite. */
+/* Sets the depth of the whole picture to 0 and leaves its colours: the alpha test never passes and a failing pixel
+ * still writes its depth. Then turns the depth test off. */
 void x3_fontQueueSpriteBlack(void) {
-    int queueCount;
-    u64 *cursor;
-    u64 *queueStart;
+    FontPrim prim;
 
-    x3_nmlPacketGsInit();
-    queueCount = x3_xglDirectQueueCount;
-    cursor = (u64 *)&x3_xglDirectQueueBuffer[queueCount];
-    queueStart = cursor;
-    cursor[0] = GS_SET_TEST(1, 0, 0, 2, 0, 0, 1, 1);
-    cursor[1] = GS_TEST_1;
-    cursor += 2;
-    cursor[0] = GS_SET_ZBUF(gRenderDepthBase[0], GS_PSMCT24, 0);
-    cursor[1] = GS_ZBUF_1;
-    cursor += 2;
-    cursor[0] = GS_SET_ALPHA(0, 1, 0, 1, 0x80);
-    cursor[1] = GS_ALPHA_1;
-    cursor += 2;
-    cursor[0] = 0;
-    cursor[1] = GS_RGBAQ;
-    cursor += 2;
-    cursor[1] = GS_PRIM;
-    cursor[0] = GS_PRIM_SPRITE;
-    cursor += 2;
-    cursor[0] = GS_SET_XYZ(0x6FF8, 0x71F8, 0);
-    cursor[1] = GS_XYZ2;
-    cursor += 2;
-    cursor[0] = GS_SET_XYZ(0x8FF8, 0x8DF8, 0);
-    cursor[1] = GS_XYZ2;
-    cursor += 2;
-    x3_xglDirectQueueCount = queueCount + (((u32)cursor - (u32)queueStart) >> 4);
-    x3_xglDirectQueueSubmitRef();
+    x3_ui2d_test(1, 0, 0, 2, 0, 0, 1, 1);
+    x3_ui2d_depth_write(1);
+    x3_ui2d_blend(0, 1, 0, 1, 0x80);
+    x3_ui2d_color(0);
+    prim.count = 0;
+    primVertex(&prim, FONT_SCREEN_LEFT, FONT_SCREEN_TOP, 0);
+    primVertex(&prim, FONT_SCREEN_RIGHT, FONT_SCREEN_BOTTOM, 0);
+    x3_ui2d_draw(X3_DRAW_SPRITES, 0, prim.vertices, prim.count);
     x3_fontQueueDepthTest(0);
 }
 
-typedef struct FontGifRecord {
-    x3_u64 value;
-    x3_u64 address;
-} FontGifRecord;
-
-/* Queues one FRAME_1 record: the page as FBP, psm at bit 24 and FBW 8 (0x80000); then submits. */
-void x3_fontQueueFrameBuffer(unsigned short page, unsigned char psm) {
-    FontGifRecord *record;
-    FontGifRecord *queueWriteStart;
-    int queueCount;
-
-    x3_nmlPacketGsInit();
-    queueCount = x3_xglDirectQueueCount;
-    record = (FontGifRecord *)&x3_xglDirectQueueBuffer[queueCount];
-    queueWriteStart = record;
-    record->value = (x3_u64)page | (x3_u64)psm << 24 | 0x80000;
-    record->address = GS_FRAME_1;
-    record++;
-    x3_xglDirectQueueCount = queueCount + (((unsigned int)record - (unsigned int)queueWriteStart) >> 4);
-    x3_xglDirectQueueSubmitRef();
+/* The picture drawn into: the page of picture memory. The pixel format of the original's page is that of the port's
+ * pages whatever psm says. */
+void x3_fontQueueFrameBuffer(u16 page, s32 psm) {
+    (void)psm;
+    x3_ui2d_target(page);
 }
 
-typedef union DisplayBufferBase {
-    unsigned short value;
-    int words[2];
-} DisplayBufferBase;
-
-extern DisplayBufferBase gRenderDisplayBufferBase;
-
-/* Queues a FRAME_1 record for the page the render state draws into (gRenderDisplayBufferBase, the display buffer base;
- * FBW 8), then submits. */
+/* The picture drawn into: the page the frame is drawn into. */
 void x3_fontQueueDisplayFrameBuffer(void) {
-    FontGifRecord *record;
-    FontGifRecord *queueWriteStart;
-
-    x3_nmlPacketGsInit();
-    queueWriteStart = record = (FontGifRecord *)&x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    record->value = (x3_u64)gRenderDisplayBufferBase.value | 0x80000;
-    record->address = GS_FRAME_1;
-    record++;
-    QUEUE_COUNT = x3_xglDirectQueueCount + (((unsigned int)record - (unsigned int)queueWriteStart) >> 4);
-    x3_xglDirectQueueSubmitRef();
+    x3_ui2d_target(x3_gRenderStateBlock.display_buffer_base);
 }
 
-typedef struct DirectQueueBuffer {
-    QueueRecord *records;
-} DirectQueueBuffer;
-
-#define DIRECT_QUEUE_RECORDS (((DirectQueueBuffer *)&x3_xglDirectQueueBuffer)->records)
 #define SCISSOR_MAX(a, b) ((a) > (b) ? (a) : (b))
 #define SCISSOR_MIN(a, b) ((a) < (b) ? (a) : (b))
 
-/* Queues SCISSOR_1 for the rectangle (left, top) to (right, bottom): an empty or inverted rectangle becomes 0,0,0,0 and
- * the corners clamp to the frame (right at most 511, bottom at most 447). */
+/* The scissor for the rectangle (left, top) to (right, bottom): an empty or inverted rectangle becomes 0,0,0,0 and the
+ * corners clamp to the frame (right at most 511, bottom at most 447). */
 void x3_fontQueueScissor(int scissorLeft, int scissorTop, int scissorRight, int scissorBottom) {
-    QueueRecord *record;
-    QueueRecord *queueWriteStart;
-
     if (scissorLeft >= scissorRight || scissorTop >= scissorBottom) {
         scissorLeft = 0;
         scissorTop = 0;
@@ -281,322 +149,228 @@ void x3_fontQueueScissor(int scissorLeft, int scissorTop, int scissorRight, int 
     scissorTop = SCISSOR_MAX(scissorTop, 0);
     scissorRight = SCISSOR_MIN(scissorRight, 0x1FF);
     scissorBottom = SCISSOR_MIN(scissorBottom, 0x1BF);
-    x3_nmlPacketGsInit();
-    queueWriteStart = record = DIRECT_QUEUE_RECORDS + x3_xglDirectQueueCount;
-    record->value = (u64)scissorLeft | (u64)scissorRight << 16 | (u64)scissorTop << 32 | (u64)scissorBottom << 48;
-    record->reg = GS_SCISSOR_1;
-    record++;
-    QUEUE_COUNT = x3_xglDirectQueueCount + (((u32)record - (u32)queueWriteStart) >> 4);
-    x3_xglDirectQueueSubmitRef();
+    x3_ui2d_scissor(scissorLeft, scissorTop, scissorRight, scissorBottom);
 }
 
-/* Queues SCISSOR_1 for the whole 512x448 frame (maximum corner 511, 447), then submits. */
+/* The scissor of the whole 512 x 448 frame. */
 void x3_fontQueueFullScissor(void) {
-    FontGifRecord *record;
-    FontGifRecord *queueWriteStart;
-
-    x3_nmlPacketGsInit();
-    queueWriteStart = record = (FontGifRecord *)&x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    record->value = (x3_u64)(512 - 1) << 16 | (x3_u64)(448 - 1) << 48;
-    record->address = GS_SCISSOR_1;
-    record++;
-    QUEUE_COUNT = x3_xglDirectQueueCount + (((unsigned int)record - (unsigned int)queueWriteStart) >> 4);
-    x3_xglDirectQueueSubmitRef();
+    x3_ui2d_scissor(0, 0, 512 - 1, 448 - 1);
 }
 
-/* Queues a PRIM record (value 0x41) and two XYZ2 corners, (startX, startY) and (endX, endY), with gFontDepthIndex as
- * the Z value; then submits. */
+/* One blended line from (startX, startY) to (endX, endY) at the font depth, in the current colour. */
 void x3_fontQueueLine(u16 startX, u16 startY, u16 endX, u16 endY) {
-    int queueCount;
-    u64 *cursor;
-    u64 *queueStart;
-    u64 startCorner;
-    u64 endCorner;
+    FontPrim prim;
 
-    x3_nmlPacketGsInit();
-    queueCount = x3_xglDirectQueueCount;
-    cursor = (u64 *)&x3_xglDirectQueueBuffer[queueCount];
-    queueStart = cursor;
-    startCorner = GS_SET_XYZ(startX, startY, (u32)x3_gFontDepthIndex);
-    endCorner = GS_SET_XYZ(endX, endY, (u32)x3_gFontDepthIndex);
-    cursor[0] = 0x41;
-    cursor[1] = GS_PRIM;
-    cursor += 2;
-    cursor[0] = startCorner;
-    cursor[1] = GS_XYZ2;
-    cursor += 2;
-    cursor[0] = endCorner;
-    cursor[1] = GS_XYZ2;
-    cursor += 2;
-    x3_xglDirectQueueCount = queueCount + (((u32)cursor - (u32)queueStart) >> 4);
-    x3_xglDirectQueueSubmitRef();
+    prim.count = 0;
+    primVertex(&prim, startX, startY, x3_gFontDepthIndex);
+    primVertex(&prim, endX, endY, x3_gFontDepthIndex);
+    x3_ui2d_draw(X3_DRAW_LINES, X3_UI2D_BLEND, prim.vertices, prim.count);
 }
 
-#define FONT_DEPTH_INDEX (((SmallInt *)&x3_gFontDepthIndex)->value)
-
-/* Queues a PRIM record (value 0x42) and one XYZ2 vertex per (x, y) pair in points, with the font colour as Z; then
- * commits. */
+/* A blended line strip through the (x, y) pairs of points at the font depth, in the current colour. */
 void x3_fontQueuePoints(u16 *points, int pointCount) {
-    QueueRecord *record;
-    QueueRecord *queueWriteStart;
-    int remaining;
-    u16 *point;
-    u64 fontDepth;
+    FontPrim prim;
+    int i;
 
-    x3_nmlPacketGsInit();
-    record = queueBegin();
-    queueWriteStart = record;
-    record->value = 0x42;
-    record->reg = GS_PRIM;
-    record++;
-    if (pointCount > 0) {
-        point = points;
-        remaining = pointCount;
-        fontDepth = (u32)FONT_DEPTH_INDEX;
-        do {
-            record->value = (u64)point[0] | ((u64)point[1] << 16) | (fontDepth << 32);
-            record->reg = GS_XYZ2;
-            record++;
-            point += 2;
-        } while (--remaining != 0);
+    prim.count = 0;
+    for (i = 0; i < pointCount && prim.count < FONT_PRIM_VERTICES; i++) {
+        primVertex(&prim, points[i * 2], points[i * 2 + 1], x3_gFontDepthIndex);
     }
-    queueCommit(record, queueWriteStart);
+    x3_ui2d_draw(X3_DRAW_LINE_STRIP, X3_UI2D_BLEND, prim.vertices, prim.count);
 }
 
-/* Queues a 0x4A header, then for each point from the last to the first: the colour of the next 4-bit index of nibbles
- * (looked up in colourTable and converted by fontColorModulateRgba), an RGBAQ record and the XYZ2 vertex of the point.
- * Then submits and restores the font state mask. */
+/* A blended, shaded line strip through the points from the last to the first: each takes the colour of the next
+ * 4-bit index of nibbles in colourTable. Then restores the font colour. */
 void x3_fontQueueColoredPoints(ScreenPoint *points, u32 *colourTable, u32 nibbles, int pointCount) {
     int i;
     int savedFontMask = x3_gFontStateMask;
-    QueueRecord *record;
-    QueueRecord *queueWriteStart;
+    FontPrim prim;
 
-    x3_nmlPacketGsInit();
-    record = queueBegin();
-    queueWriteStart = record;
-    record->value = 0x4A;
-    record->reg = GS_PRIM;
-    record++;
-    for (i = pointCount - 1; i >= 0; i--) {
-        record->value = (u32)x3_fontColorModulateRgba(colourTable[nibbles & 0xF]);
+    prim.count = 0;
+    for (i = pointCount - 1; i >= 0 && prim.count < FONT_PRIM_VERTICES; i--) {
+        primColor(colourTable[nibbles & 0xF]);
         nibbles >>= 4;
-        record->reg = GS_RGBAQ;
-        record++;
-        record->value = (u64)points[i].x | ((u64)points[i].y << 16) | ((u64)(u32)FONT_DEPTH_INDEX << 32);
-        record->reg = GS_XYZ2;
-        record++;
+        primVertex(&prim, points[i].x, points[i].y, x3_gFontDepthIndex);
     }
-    queueCommit(record, queueWriteStart);
+    x3_ui2d_draw(X3_DRAW_LINE_STRIP, X3_UI2D_BLEND | X3_UI2D_GOURAUD, prim.vertices, prim.count);
     x3_fontQueueColorState(savedFontMask);
 }
 
-typedef unsigned char u8;
-
-/* Queues a PRIM record (sprite with alpha blend) and two XYZ2 corners, (startX, startY) and (endX, endY), with the font
- * colour as Z; then submits. */
+/* One blended sprite from (startX, startY) to (endX, endY) at the font depth, in the current colour. */
 void x3_fontQueueSprite(u16 startX, u16 startY, u16 endX, u16 endY) {
-    XglDirectQueueEntry *record;
-    XglDirectQueueEntry *firstRecord;
-    u64 fontDepth;
+    FontPrim prim;
 
-    x3_nmlPacketGsInit();
-    record = &x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    firstRecord = record;
-    fontDepth = (u32)x3_gFontDepthIndex;
-    record->registerValue = GS_PRIM_SPRITE_ABE;
-    record->registerAddress = GS_PRIM;
-    record++;
-    record->registerValue = (u64)startX | ((u64)startY << 16) | ((u64)fontDepth << 32);
-    record->registerAddress = GS_XYZ2;
-    record++;
-    record->registerValue = (u64)endX | ((u64)endY << 16) | ((u64)fontDepth << 32);
-    record->registerAddress = GS_XYZ2;
-    record++;
-    x3_xglDirectQueueCount += (u32)((u8 *)record - (u8 *)firstRecord) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    prim.count = 0;
+    primVertex(&prim, startX, startY, x3_gFontDepthIndex);
+    primVertex(&prim, endX, endY, x3_gFontDepthIndex);
+    x3_ui2d_draw(X3_DRAW_SPRITES, X3_UI2D_BLEND, prim.vertices, prim.count);
 }
 
-/* Depth (z) of the font vertices: the value of gFontDepthIndex through its SmallInt view. */
-static inline int fontDepthIndexGet(void) {
-    return ((SmallInt *)&x3_gFontDepthIndex)->value;
-}
-
-typedef struct GifRecord {
-    u64 value;
-    u64 address;
-} GifRecord;
-
-/* PRIM values of the packets below: the PRIM type in bits 0-2, IIP (gouraud) in bit 3, ABE (alpha blend) in bit 6. */
-#define FONT_PRIM_LINE_ABE 0x41
-#define FONT_PRIM_TRISTRIP_ABE 0x44
-#define FONT_PRIM_TRISTRIP_GOURAUD_ABE 0x4C
-#define FONT_PRIM_TRIFAN_GOURAUD_ABE 0x4D
-
-#define GIF_PUT(gifCursor, registerValue, registerAddress)                                                             \
-    (gifCursor)->value = (registerValue);                                                                              \
-    (gifCursor)->address = (registerAddress);                                                                          \
-    (gifCursor)++
-#define GS_XYZ(x, y, z) GS_SET_XYZ(x, y, (u32)(z))
-
-/* Queues a filled rect with four colours: colours[] indexed by the nibbles of colourNibbles (top-left
- * corner from the highest nibble), then restores the saved font state mask. */
+/* A filled rect with four colours: colours[] indexed by the nibbles of colourNibbles (top-left corner from the highest
+ * nibble), then restores the font colour. */
 void x3_fontQueueRectFourColors(FontRect *rect, u32 *colours, u32 colourNibbles) {
-    GifRecord *gifCursor;
-    GifRecord *gifStart;
+    FontPrim prim;
     u32 savedStateMask;
 
     savedStateMask = x3_gFontStateMask;
-    x3_nmlPacketGsInit();
-    gifStart = gifCursor = (GifRecord *)&x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    GIF_PUT(gifCursor, FONT_PRIM_TRISTRIP_GOURAUD_ABE, GS_PRIM);
-    GIF_PUT(gifCursor, (u32)x3_fontColorModulateRgba(colours[(colourNibbles >> 12) & 0xF]), GS_RGBAQ);
-    GIF_PUT(gifCursor, GS_XYZ(rect->left, rect->top, fontDepthIndexGet()), GS_XYZ2);
-    GIF_PUT(gifCursor, (u32)x3_fontColorModulateRgba(colours[(colourNibbles >> 8) & 0xF]), GS_RGBAQ);
-    GIF_PUT(gifCursor, GS_XYZ(rect->right, rect->top, fontDepthIndexGet()), GS_XYZ2);
-    GIF_PUT(gifCursor, (u32)x3_fontColorModulateRgba(colours[(colourNibbles >> 4) & 0xF]), GS_RGBAQ);
-    GIF_PUT(gifCursor, GS_XYZ(rect->left, rect->bottom, fontDepthIndexGet()), GS_XYZ2);
-    GIF_PUT(gifCursor, (u32)x3_fontColorModulateRgba(colours[colourNibbles & 0xF]), GS_RGBAQ);
-    GIF_PUT(gifCursor, GS_XYZ(rect->right, rect->bottom, fontDepthIndexGet()), GS_XYZ2);
-    x3_xglDirectQueueCount += ((u32)gifCursor - (u32)gifStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    prim.count = 0;
+    primColor(colours[(colourNibbles >> 12) & 0xF]);
+    primVertex(&prim, rect->left, rect->top, x3_gFontDepthIndex);
+    primColor(colours[(colourNibbles >> 8) & 0xF]);
+    primVertex(&prim, rect->right, rect->top, x3_gFontDepthIndex);
+    primColor(colours[(colourNibbles >> 4) & 0xF]);
+    primVertex(&prim, rect->left, rect->bottom, x3_gFontDepthIndex);
+    primColor(colours[colourNibbles & 0xF]);
+    primVertex(&prim, rect->right, rect->bottom, x3_gFontDepthIndex);
+    x3_ui2d_draw(X3_DRAW_TRIANGLE_STRIP, X3_UI2D_BLEND | X3_UI2D_GOURAUD, prim.vertices, prim.count);
     x3_fontQueueColorState(savedStateMask);
 }
 
 /* As fontQueueRectFourColors with two colours (firstColour, secondColour) picked by one bit per corner of
  * colourNibbles. */
 void x3_fontQueueRectTwoColors(FontRect *rect, u32 firstColour, u32 secondColour, u32 colourNibbles) {
-    GifRecord *gifCursor;
-    GifRecord *gifStart;
+    FontPrim prim;
     u32 colours[2];
     int savedStateMask;
 
     savedStateMask = x3_gFontStateMask;
     colours[0] = firstColour;
     colours[1] = secondColour;
-    x3_nmlPacketGsInit();
-    gifStart = gifCursor = (GifRecord *)&x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    GIF_PUT(gifCursor, FONT_PRIM_TRISTRIP_GOURAUD_ABE, GS_PRIM);
-    GIF_PUT(gifCursor, (u32)x3_fontColorModulateRgba(colours[(colourNibbles >> 12) & 1]), GS_RGBAQ);
-    GIF_PUT(gifCursor, GS_XYZ(rect->left, rect->top, fontDepthIndexGet()), GS_XYZ2);
-    GIF_PUT(gifCursor, (u32)x3_fontColorModulateRgba(colours[(colourNibbles >> 8) & 1]), GS_RGBAQ);
-    GIF_PUT(gifCursor, GS_XYZ(rect->right, rect->top, fontDepthIndexGet()), GS_XYZ2);
-    GIF_PUT(gifCursor, (u32)x3_fontColorModulateRgba(colours[(colourNibbles >> 4) & 1]), GS_RGBAQ);
-    GIF_PUT(gifCursor, GS_XYZ(rect->left, rect->bottom, fontDepthIndexGet()), GS_XYZ2);
-    GIF_PUT(gifCursor, (u32)x3_fontColorModulateRgba(colours[colourNibbles & 1]), GS_RGBAQ);
-    GIF_PUT(gifCursor, GS_XYZ(rect->right, rect->bottom, fontDepthIndexGet()), GS_XYZ2);
-    x3_xglDirectQueueCount += ((u32)gifCursor - (u32)gifStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    prim.count = 0;
+    primColor(colours[(colourNibbles >> 12) & 1]);
+    primVertex(&prim, rect->left, rect->top, x3_gFontDepthIndex);
+    primColor(colours[(colourNibbles >> 8) & 1]);
+    primVertex(&prim, rect->right, rect->top, x3_gFontDepthIndex);
+    primColor(colours[(colourNibbles >> 4) & 1]);
+    primVertex(&prim, rect->left, rect->bottom, x3_gFontDepthIndex);
+    primColor(colours[colourNibbles & 1]);
+    primVertex(&prim, rect->right, rect->bottom, x3_gFontDepthIndex);
+    x3_ui2d_draw(X3_DRAW_TRIANGLE_STRIP, X3_UI2D_BLEND | X3_UI2D_GOURAUD, prim.vertices, prim.count);
     x3_fontQueueColorState(savedStateMask);
 }
 
-/* Queues one triangle-fan packet (PRIM 0x4D) of count points: each point takes the colour
- * colourTable[index] for the 4-bit index in colourIndexes (low nibble first), then the font depth.
- * The points are emitted from the last to the first. Restores the saved font state mask. */
+/* A blended, shaded triangle fan of the points from the last to the first: each takes colourTable[index] for the
+ * 4-bit index in colourIndexes (low nibble first). Then restores the font colour. */
 void x3_fontQueueFanPoints(ScreenPoint *points, u32 *colourTable, u32 colourIndexes, int pointCount) {
     int i;
     int savedStateMask = x3_gFontStateMask;
-    QueueRecord *cursor;
-    QueueRecord *packetStart;
+    FontPrim prim;
 
-    x3_nmlPacketGsInit();
-    cursor = queueBegin();
-    packetStart = cursor;
-    cursor->value = FONT_PRIM_TRIFAN_GOURAUD_ABE;
-    cursor->reg = GS_PRIM;
-    cursor++;
-    for (i = pointCount - 1; i >= 0; i--) {
-        cursor->value = (u32)x3_fontColorModulateRgba(colourTable[colourIndexes & 0xF]);
+    prim.count = 0;
+    for (i = pointCount - 1; i >= 0 && prim.count < FONT_PRIM_VERTICES; i--) {
+        primColor(colourTable[colourIndexes & 0xF]);
         colourIndexes >>= 4;
-        cursor->reg = GS_RGBAQ;
-        cursor++;
-        cursor->value = (u64)points[i].x | ((u64)points[i].y << 16) | ((u64)(u32)FONT_DEPTH_INDEX << 32);
-        cursor->reg = GS_XYZ2;
-        cursor++;
+        primVertex(&prim, points[i].x, points[i].y, x3_gFontDepthIndex);
     }
-    queueCommit(cursor, packetStart);
+    x3_ui2d_draw(X3_DRAW_TRIANGLE_FAN, X3_UI2D_BLEND | X3_UI2D_GOURAUD, prim.vertices, prim.count);
     x3_fontQueueColorState(savedStateMask);
 }
 
-/* Queues the outline of a rect: its points offset by 16 in the four directions as a line primitive
- * (PRIM 0x41) in the outline colour, then the rect itself in the state colour one depth step further. */
+/* The outline of a rect: four blended lines through its points offset by 16 in the four directions in the outline
+ * colour (the state colour with a quarter of its alpha), then a fifth line, the rect's diagonal itself, in the state
+ * colour one depth step further. */
 void x3_fontQueueOutline(u16 startX, u16 startY, u16 endX, u16 endY) {
-    GifRecord *gifCursor;
-    GifRecord *gifStart;
+    FontPrim prim;
     u32 color = x3_gFontStateMask;
     u32 outlineColor = (color & 0xFFFFFF) | ((color >> 26) << 24);
 
-    x3_nmlPacketGsInit();
-    gifStart = gifCursor = (GifRecord *)&x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    GIF_PUT(gifCursor, FONT_PRIM_LINE_ABE, GS_PRIM);
-    GIF_PUT(gifCursor, (u32)x3_fontColorModulateRgba(outlineColor), GS_RGBAQ);
-    GIF_PUT(gifCursor, GS_XYZ(endX + 16, endY, fontDepthIndexGet()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_XYZ(startX + 16, startY, fontDepthIndexGet()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_XYZ(startX, startY + 16, fontDepthIndexGet()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_XYZ(endX, endY + 16, fontDepthIndexGet()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_XYZ(endX - 16, endY, fontDepthIndexGet()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_XYZ(startX - 16, startY, fontDepthIndexGet()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_XYZ(startX, startY - 16, fontDepthIndexGet()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_XYZ(endX, endY - 16, fontDepthIndexGet()), GS_XYZ2);
-    GIF_PUT(gifCursor, (u32)x3_fontColorModulateRgba(color), GS_RGBAQ);
-    GIF_PUT(gifCursor, GS_XYZ(startX, startY, fontDepthIndexGet() + 1), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_XYZ(endX, endY, fontDepthIndexGet() + 1), GS_XYZ2);
-    x3_xglDirectQueueCount += ((u32)gifCursor - (u32)gifStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    prim.count = 0;
+    primColor(outlineColor);
+    primVertex(&prim, endX + 16, endY, x3_gFontDepthIndex);
+    primVertex(&prim, startX + 16, startY, x3_gFontDepthIndex);
+    primVertex(&prim, startX, startY + 16, x3_gFontDepthIndex);
+    primVertex(&prim, endX, endY + 16, x3_gFontDepthIndex);
+    primVertex(&prim, endX - 16, endY, x3_gFontDepthIndex);
+    primVertex(&prim, startX - 16, startY, x3_gFontDepthIndex);
+    primVertex(&prim, startX, startY - 16, x3_gFontDepthIndex);
+    primVertex(&prim, endX, endY - 16, x3_gFontDepthIndex);
+    primColor(color);
+    primVertex(&prim, startX, startY, x3_gFontDepthIndex + 1);
+    primVertex(&prim, endX, endY, x3_gFontDepthIndex + 1);
+    x3_ui2d_draw(X3_DRAW_LINES, X3_UI2D_BLEND, prim.vertices, prim.count);
 }
 
-/* Queues a two-colour frame of rect: the top and right edges of the ring between rect and the inner
- * rect (inset packs the inner rect's x and y steps in its nibbles) in firstColor, the left and bottom edges in
- * secondColor. Then restores the saved font state mask. */
+/* The inner rect of a frame: inset packs the x step (high bits, or the whole value when they are 0) and the y step
+ * (low nibble), in pixels. */
+static void bevelInner(FontRect *inner, const FontRect *rect, int inset) {
+    int insetX = inset >> 4;
+    int insetY = (inset & 0xF) << 4;
+
+    if (insetX == 0) {
+        insetX = inset;
+    }
+    insetX <<= 4;
+    inner->left = rect->left + insetX;
+    inner->top = rect->top + insetY;
+    inner->right = rect->right - insetX;
+    inner->bottom = rect->bottom - insetY;
+}
+
+/* A two-colour frame of rect: the top and right edges of the ring between rect and the inner rect in firstColor, the
+ * left and bottom edges in secondColor, as two blended strips. Then restores the font colour. */
 void x3_fontQueueBevelFrame(FontRect *rect, int inset, int firstColor, int secondColor) {
-    GifRecord *gifCursor;
-    GifRecord *gifStart;
+    FontPrim prim;
     FontRect inner;
     int savedStateMask;
-    int insetX;
-    int insetY;
 
     if (inset != 0) {
-        insetX = inset >> 4;
-        insetY = (inset & 0xF) << 4;
-        if (insetX == 0) {
-            insetX = inset;
-        }
-        insetX <<= 4;
-        inner.left = rect->left + insetX;
-        inner.top = rect->top + insetY;
-        inner.right = rect->right - insetX;
-        inner.bottom = rect->bottom - insetY;
+        bevelInner(&inner, rect, inset);
         savedStateMask = x3_gFontStateMask;
-        x3_nmlPacketGsInit();
-        gifStart = gifCursor = (GifRecord *)&x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-        GIF_PUT(gifCursor, FONT_PRIM_TRISTRIP_ABE, GS_PRIM);
-        GIF_PUT(gifCursor, (u32)x3_fontColorModulateRgba(firstColor), GS_RGBAQ);
-        GIF_PUT(gifCursor, GS_XYZ(rect->left, rect->top, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(inner.left, inner.top, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(rect->right, rect->top, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(inner.right, inner.top, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(rect->right, rect->bottom, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(inner.right, inner.bottom, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, FONT_PRIM_TRISTRIP_ABE, GS_PRIM);
-        GIF_PUT(gifCursor, (u32)x3_fontColorModulateRgba(secondColor), GS_RGBAQ);
-        GIF_PUT(gifCursor, GS_XYZ(rect->left, rect->top, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(inner.left, inner.top, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(rect->left, rect->bottom, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(inner.left, inner.bottom, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(rect->right, rect->bottom, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(inner.right, inner.bottom, fontDepthIndexGet()), GS_XYZ2);
-        QUEUE_COUNT = x3_xglDirectQueueCount + (((u32)gifCursor - (u32)gifStart) >> 4);
-        x3_xglDirectQueueSubmitRef();
+        prim.count = 0;
+        primColor(firstColor);
+        primVertex(&prim, rect->left, rect->top, x3_gFontDepthIndex);
+        primVertex(&prim, inner.left, inner.top, x3_gFontDepthIndex);
+        primVertex(&prim, rect->right, rect->top, x3_gFontDepthIndex);
+        primVertex(&prim, inner.right, inner.top, x3_gFontDepthIndex);
+        primVertex(&prim, rect->right, rect->bottom, x3_gFontDepthIndex);
+        primVertex(&prim, inner.right, inner.bottom, x3_gFontDepthIndex);
+        x3_ui2d_draw(X3_DRAW_TRIANGLE_STRIP, X3_UI2D_BLEND, prim.vertices, prim.count);
+        prim.count = 0;
+        primColor(secondColor);
+        primVertex(&prim, rect->left, rect->top, x3_gFontDepthIndex);
+        primVertex(&prim, inner.left, inner.top, x3_gFontDepthIndex);
+        primVertex(&prim, rect->left, rect->bottom, x3_gFontDepthIndex);
+        primVertex(&prim, inner.left, inner.bottom, x3_gFontDepthIndex);
+        primVertex(&prim, rect->right, rect->bottom, x3_gFontDepthIndex);
+        primVertex(&prim, inner.right, inner.bottom, x3_gFontDepthIndex);
+        x3_ui2d_draw(X3_DRAW_TRIANGLE_STRIP, X3_UI2D_BLEND, prim.vertices, prim.count);
         x3_fontQueueColorState(savedStateMask);
     }
 }
 
-u32 x3_colorBlendAverageAlpha(u32 colourA, u32 colourB, u32 alpha);
-u32 x3_colorAddSaturated(u32 mask, u32 tint, u32 alpha, u32 blend);
+/* As fontQueueBevelFrame, with the frame vertices in the reverse order. */
+void x3_fontQueueBevelFrameReversed(FontRect *rect, int inset, int firstColor, int secondColor) {
+    FontPrim prim;
+    FontRect inner;
+    int savedStateMask;
 
-/* Draws a framed rect: the two-colour frame of fontQueueBevelFrame, then the inner rect, filled with
- * colour through fontQueueRectTwoColors when blend is set and through fontQueueSprite otherwise. */
+    if (inset != 0) {
+        bevelInner(&inner, rect, inset);
+        savedStateMask = x3_gFontStateMask;
+        prim.count = 0;
+        primColor(firstColor);
+        primVertex(&prim, rect->right, rect->top, x3_gFontDepthIndex);
+        primVertex(&prim, inner.right, inner.top, x3_gFontDepthIndex);
+        primVertex(&prim, rect->left, rect->top, x3_gFontDepthIndex);
+        primVertex(&prim, inner.left, inner.top, x3_gFontDepthIndex);
+        primVertex(&prim, rect->left, rect->bottom, x3_gFontDepthIndex);
+        primVertex(&prim, inner.left, inner.bottom, x3_gFontDepthIndex);
+        x3_ui2d_draw(X3_DRAW_TRIANGLE_STRIP, X3_UI2D_BLEND, prim.vertices, prim.count);
+        prim.count = 0;
+        primColor(secondColor);
+        primVertex(&prim, rect->right, rect->top, x3_gFontDepthIndex);
+        primVertex(&prim, inner.right, inner.top, x3_gFontDepthIndex);
+        primVertex(&prim, rect->right, rect->bottom, x3_gFontDepthIndex);
+        primVertex(&prim, inner.right, inner.bottom, x3_gFontDepthIndex);
+        primVertex(&prim, rect->left, rect->bottom, x3_gFontDepthIndex);
+        primVertex(&prim, inner.left, inner.bottom, x3_gFontDepthIndex);
+        x3_ui2d_draw(X3_DRAW_TRIANGLE_STRIP, X3_UI2D_BLEND, prim.vertices, prim.count);
+        x3_fontQueueColorState(savedStateMask);
+    }
+}
+
+/* A framed rect: the two-colour frame of fontQueueBevelFrame, then the inner rect, filled with colour through
+ * fontQueueRectTwoColors when blend is set and as a sprite in the current colour otherwise. */
 void x3_fontDrawFramedRect(FontRect *rect, int inset, u32 colour, u32 blend) {
     FontRect inner;
     u32 mask;
@@ -604,11 +378,10 @@ void x3_fontDrawFramedRect(FontRect *rect, int inset, u32 colour, u32 blend) {
     u32 blended;
     int stepX;
     int dy;
-    int dyCopy;
 
     mask = x3_gFontStateMask;
     stepX = inset >> 4;
-    tint = x3_colorAddSaturated(mask, 0x202020, mask >> 24, blend);
+    tint = x3_colorAddSaturated(mask, 0x202020, mask >> 24);
     if (stepX == 0) {
         stepX = inset;
     }
@@ -618,73 +391,22 @@ void x3_fontDrawFramedRect(FontRect *rect, int inset, u32 colour, u32 blend) {
         blended = x3_colorBlendAverageAlpha(mask, 0, mask >> 24);
     }
     x3_fontQueueBevelFrame(rect, inset, tint, blended);
-
+    dy = (inset & 0xF) * 16;
     if (blend != 0) {
-        dy = (inset & 0xF) * 16;
-        dyCopy = dy + ((dy & 0xFF) >> 8);
         inner.left = rect->left + stepX * 16;
-        inner.top = rect->top + dyCopy;
+        inner.top = rect->top + dy;
         inner.right = rect->right - stepX * 16;
-        inner.bottom = rect->bottom - dyCopy;
+        inner.bottom = rect->bottom - dy;
         x3_fontQueueRectTwoColors(&inner, colour, mask, 0x1100);
         x3_fontQueueColorState(mask);
     } else {
-        dy = (inset & 0xF) * 16;
         x3_fontQueueSprite((u16)(rect->left + stepX * 16), (u16)(rect->top + dy), (u16)(rect->right - stepX * 16),
-                        (u16)(rect->bottom - dy));
+                           (u16)(rect->bottom - dy));
     }
 }
 
-/* As fontQueueBevelFrame, with the frame vertices in the reverse order. The vertex order decides the
- * emitted packet, so both stay. */
-void x3_fontQueueBevelFrameReversed(FontRect *rect, int inset, int firstColor, int secondColor) {
-    GifRecord *gifCursor;
-    GifRecord *gifStart;
-    FontRect inner;
-    int savedStateMask;
-    int insetX;
-    int insetY;
-
-    if (inset != 0) {
-        insetX = inset >> 4;
-        insetY = (inset & 0xF) << 4;
-        if (insetX == 0) {
-            insetX = inset;
-        }
-        insetX <<= 4;
-        inner.left = rect->left + insetX;
-        inner.top = rect->top + insetY;
-        inner.right = rect->right - insetX;
-        inner.bottom = rect->bottom - insetY;
-        savedStateMask = x3_gFontStateMask;
-        x3_nmlPacketGsInit();
-        gifStart = gifCursor = (GifRecord *)&x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-        GIF_PUT(gifCursor, FONT_PRIM_TRISTRIP_ABE, GS_PRIM);
-        GIF_PUT(gifCursor, (u32)x3_fontColorModulateRgba(firstColor), GS_RGBAQ);
-        GIF_PUT(gifCursor, GS_XYZ(rect->right, rect->top, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(inner.right, inner.top, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(rect->left, rect->top, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(inner.left, inner.top, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(rect->left, rect->bottom, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(inner.left, inner.bottom, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, FONT_PRIM_TRISTRIP_ABE, GS_PRIM);
-        GIF_PUT(gifCursor, (u32)x3_fontColorModulateRgba(secondColor), GS_RGBAQ);
-        GIF_PUT(gifCursor, GS_XYZ(rect->right, rect->top, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(inner.right, inner.top, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(rect->right, rect->bottom, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(inner.right, inner.bottom, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(rect->left, rect->bottom, fontDepthIndexGet()), GS_XYZ2);
-        GIF_PUT(gifCursor, GS_XYZ(inner.left, inner.bottom, fontDepthIndexGet()), GS_XYZ2);
-        QUEUE_COUNT = x3_xglDirectQueueCount + (((u32)gifCursor - (u32)gifStart) >> 4);
-        x3_xglDirectQueueSubmitRef();
-        x3_fontQueueColorState(savedStateMask);
-    }
-}
-
-/* Draws the tinted box of a font rect, then either its inner rect (blendMode set) or
- * a sprite-box fill of the same rect. inset packs the x inset (high bits) and the y
- * inset (low nibble); both are scaled to GS units (x16). kept: the innerInsetY term
- * ((insetY & 0xFF) >> 8) is zero for every inset, but its ops decide the emitted code. */
+/* The tinted box of a font rect (the reversed frame), then either its inner rect in two colours (blendMode set) or a
+ * sprite of it in the current colour. inset as for fontQueueBevelFrame. */
 void x3_xglFontDrawBoxBlend(FontRect *rect, int inset, u32 colour, u32 blendMode) {
     FontRect innerRect;
     u32 stateMask;
@@ -692,11 +414,10 @@ void x3_xglFontDrawBoxBlend(FontRect *rect, int inset, u32 colour, u32 blendMode
     u32 fillColour;
     int insetX;
     int insetY;
-    int innerInsetY;
 
     stateMask = x3_gFontStateMask;
     insetX = inset >> 4;
-    tintColour = x3_colorAddSaturated(stateMask, 0x202020, stateMask >> 24, blendMode);
+    tintColour = x3_colorAddSaturated(stateMask, 0x202020, stateMask >> 24);
     if (insetX == 0) {
         insetX = inset;
     }
@@ -706,73 +427,64 @@ void x3_xglFontDrawBoxBlend(FontRect *rect, int inset, u32 colour, u32 blendMode
         fillColour = x3_colorBlendAverageAlpha(stateMask, 0, stateMask >> 24);
     }
     x3_fontQueueBevelFrameReversed(rect, inset, tintColour, fillColour);
-
+    insetY = (inset & 0xF) * 16;
     if (blendMode != 0) {
-        insetY = (inset & 0xF) * 16;
-        innerInsetY = insetY + ((insetY & 0xFF) >> 8);
         innerRect.left = rect->left + insetX * 16;
-        innerRect.top = rect->top + innerInsetY;
+        innerRect.top = rect->top + insetY;
         innerRect.right = rect->right - insetX * 16;
-        innerRect.bottom = rect->bottom - innerInsetY;
+        innerRect.bottom = rect->bottom - insetY;
         x3_fontQueueRectTwoColors(&innerRect, colour, stateMask, 0x1100);
         x3_fontQueueColorState(stateMask);
     } else {
-        insetY = (inset & 0xF) * 16;
         x3_fontQueueSprite((rect->left + insetX * 16), (rect->top + insetY), (rect->right - insetX * 16),
-                        (rect->bottom - insetY));
+                           (rect->bottom - insetY));
     }
 }
 
-/* Depth (z) of the font vertices: the current font colour index. */
-static inline s32 fontVertexDepth(void) {
-    return ((SmallInt *)&x3_gFontDepthIndex)->value;
-}
-
-/* Draws the framed font box of rect: two corner-bevel strips in two colours and a
- * triangle in front (depth + 1), then an overlay pass when overlayLevel is set. */
+/* The framed font box of rect with the depth test on: two blended corner-bevel strips in two colours and a black
+ * triangle in front (depth + 1) at the bottom right, the rect in two colours, then an overlay pass when overlayLevel
+ * is set. */
 void x3_xglFontDrawFramedRect(FontRect *rect, s32 overlayLevel, s32 overlayColour) {
-    GifRecord *record;
-    GifRecord *firstRecord;
+    FontPrim prim;
+    s32 depth;
 
     x3_fontQueueDepthTest(1);
-    x3_nmlPacketGsInit();
-    firstRecord = record = (GifRecord *)&x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    GIF_PUT(record, 0x44, GS_PRIM);
-    GIF_PUT(record, (u32)x3_fontColorModulateRgba(0x73443C3A), GS_RGBAQ);
-    GIF_PUT(record, GS_XYZ(rect->right, rect->top, fontVertexDepth()), GS_XYZ2);
-    GIF_PUT(record, GS_XYZ(rect->right - 0x20, rect->top + 0x20, fontVertexDepth()), GS_XYZ2);
-    GIF_PUT(record, GS_XYZ(rect->left, rect->top, fontVertexDepth()), GS_XYZ2);
-    GIF_PUT(record, GS_XYZ(rect->left + 0x20, rect->top + 0x20, fontVertexDepth()), GS_XYZ2);
-    GIF_PUT(record, GS_XYZ(rect->left, rect->bottom, fontVertexDepth()), GS_XYZ2);
-    GIF_PUT(record, GS_XYZ(rect->left + 0x20, rect->bottom - 0x20, fontVertexDepth()), GS_XYZ2);
-    GIF_PUT(record, 0x44, GS_PRIM);
-    GIF_PUT(record, (u32)x3_fontColorModulateRgba(0x73181514), GS_RGBAQ);
-    GIF_PUT(record, GS_XYZ(rect->right, rect->top, fontVertexDepth()), GS_XYZ2);
-    GIF_PUT(record, GS_XYZ(rect->right - 0x20, rect->top + 0x20, fontVertexDepth()), GS_XYZ2);
-    GIF_PUT(record, GS_XYZ(rect->right, rect->bottom - 0x80, fontVertexDepth()), GS_XYZ2);
-    GIF_PUT(record, GS_XYZ(rect->right - 0x20, rect->bottom - 0x90, fontVertexDepth()), GS_XYZ2);
-    GIF_PUT(record, GS_XYZ(rect->right - 0x80, rect->bottom, fontVertexDepth()), GS_XYZ2);
-    GIF_PUT(record, GS_XYZ(rect->right - 0x90, rect->bottom - 0x20, fontVertexDepth()), GS_XYZ2);
-    GIF_PUT(record, GS_XYZ(rect->left, rect->bottom, fontVertexDepth()), GS_XYZ2);
-    GIF_PUT(record, GS_XYZ(rect->left + 0x20, rect->bottom - 0x20, fontVertexDepth()), GS_XYZ2);
-    GIF_PUT(record, 0x43, GS_PRIM);
-    GIF_PUT(record, 0, GS_RGBAQ);
-    GIF_PUT(record, GS_XYZ(rect->right, rect->bottom, fontVertexDepth() + 1), GS_XYZ2);
-    GIF_PUT(record, GS_XYZ(rect->right - 0x80, rect->bottom, fontVertexDepth() + 1), GS_XYZ2);
-    GIF_PUT(record, GS_XYZ(rect->right, rect->bottom - 0x80, fontVertexDepth() + 1), GS_XYZ2);
-    x3_xglDirectQueueCount += ((u32)record - (u32)firstRecord) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    depth = x3_gFontDepthIndex;
+    prim.count = 0;
+    primColor(0x73443C3A);
+    primVertex(&prim, rect->right, rect->top, depth);
+    primVertex(&prim, rect->right - 0x20, rect->top + 0x20, depth);
+    primVertex(&prim, rect->left, rect->top, depth);
+    primVertex(&prim, rect->left + 0x20, rect->top + 0x20, depth);
+    primVertex(&prim, rect->left, rect->bottom, depth);
+    primVertex(&prim, rect->left + 0x20, rect->bottom - 0x20, depth);
+    x3_ui2d_draw(X3_DRAW_TRIANGLE_STRIP, X3_UI2D_BLEND, prim.vertices, prim.count);
+    prim.count = 0;
+    primColor(0x73181514);
+    primVertex(&prim, rect->right, rect->top, depth);
+    primVertex(&prim, rect->right - 0x20, rect->top + 0x20, depth);
+    primVertex(&prim, rect->right, rect->bottom - 0x80, depth);
+    primVertex(&prim, rect->right - 0x20, rect->bottom - 0x90, depth);
+    primVertex(&prim, rect->right - 0x80, rect->bottom, depth);
+    primVertex(&prim, rect->right - 0x90, rect->bottom - 0x20, depth);
+    primVertex(&prim, rect->left, rect->bottom, depth);
+    primVertex(&prim, rect->left + 0x20, rect->bottom - 0x20, depth);
+    x3_ui2d_draw(X3_DRAW_TRIANGLE_STRIP, X3_UI2D_BLEND, prim.vertices, prim.count);
+    prim.count = 0;
+    x3_ui2d_color(0);
+    primVertex(&prim, rect->right, rect->bottom, depth + 1);
+    primVertex(&prim, rect->right - 0x80, rect->bottom, depth + 1);
+    primVertex(&prim, rect->right, rect->bottom - 0x80, depth + 1);
+    x3_ui2d_draw(X3_DRAW_TRIANGLES, X3_UI2D_BLEND, prim.vertices, prim.count);
     x3_fontQueueRectTwoColors(rect, 0x73221E1D, 0x73312A29, 0x11);
     if (overlayLevel != 0) {
         x3_gFontDepthIndex += 1;
         x3_fontQueueRectTwoColors(rect, (overlayColour & 0xFFFFFF) | (overlayLevel << 24), overlayColour & 0xFFFFFF,
-                               0x101);
+                                  0x101);
         x3_gFontDepthIndex -= 1;
     }
     x3_fontQueueDepthTest(0);
 }
-
-typedef signed char s8;
 
 /* Draws rect as a framed rect (xglFontDrawFramedRect) at level with the default colour 0xA8B234. */
 void x3_xglFontDrawDefault(FontRect *rect, s32 level) {
@@ -787,7 +499,7 @@ void x3_xglFontSetAlphaScale(s32 alphaScale) {
 }
 
 /* Returns the font alpha scale gFontAlphaScale. */
-u8 x3_xglFontGetAlphaScale(void) {
+s32 x3_xglFontGetAlphaScale(void) {
     return x3_gFontAlphaScale;
 }
 
@@ -862,8 +574,6 @@ s32 x3_xglFontGetDepthIndex(void) {
     return x3_gFontDepthIndex;
 }
 
-void x3_xglFontPrint(s32 x, s32 y, s32 color, const char *text);
-
 /* Prints text at x, y at depth gFontDepthIndex + 2 (through xglFontPrint). */
 void x3_xglFontPrintIndexed(s32 x, s32 y, const char *text) {
     x3_xglFontPrint(x, y, x3_gFontDepthIndex + 2, text);
@@ -874,83 +584,63 @@ s32 x3_xglFontGetStateMask(void) {
     return x3_gFontStateMask;
 }
 
-/* A text cursor: the pen position in GS units (x and y) and the fields the text
- * escapes do not touch. */
-typedef struct TextCursor {
-    unsigned char unmodeled_00[0x8];
+/* The button picture a text asks for with "%button<digit>": the font draws it at the end of the title text
+ * (xglFontPrintTitledText). */
+static unsigned char pendingGlyphRequest;
+static unsigned char pendingGlyphButton;
+static unsigned char pendingGlyphShade;
+static unsigned short pendingGlyphX;
+static unsigned short pendingGlyphY;
+
+/* Text callback of "%button<digit>": records a pending button picture of kind buttonKind at the cursor (its x and
+ * y + 4, and the cursor's alpha as its shade), then moves the cursor past it (15 pixels for kinds 4 and up, 20
+ * otherwise). */
+void x3_xglFontQueueButtonGlyph(FontDrawCursor *cursor, unsigned int buttonKind) {
     unsigned short positionX;
     unsigned short positionY;
-    unsigned char unmodeled_0C[0x2A - 0xC];
-    unsigned char unk_2A;
-} TextCursor;
 
-/* kept apart: a whole one-byte struct store has its own alias set (gcc 2.96), so
- * the pending-glyph bytes are stored through this type, not as plain unsigned char. */
-typedef struct ByteCell {
-    unsigned char value;
-} ByteCell;
-
-extern unsigned char x3_gPendingGlyphRequest;
-extern unsigned char x3_gPendingGlyphButton;
-extern unsigned char x3_gPendingGlyphShade;
-extern unsigned short x3_gPendingGlyphX;
-extern unsigned short x3_gPendingGlyphY;
-
-/* Escape handler for "%button<digit>": records a pending button glyph of kind buttonKind at the
- * cursor (its x and y+4, the cursor byte at 0x2A), then advances the cursor past the glyph
- * (15 units for kinds 4 and up, 20 otherwise). */
-void x3_xglFontQueueButtonGlyph(TextCursor *cursor, int buttonKind) {
-    ByteCell glyphKind;
-    ByteCell glyphPending;
-    unsigned short positionX;
-    unsigned short positionY;
-    int cursorTrailerByte;
-
-    glyphKind.value = buttonKind;
-    *(ByteCell *)&x3_gPendingGlyphButton = glyphKind;
-    positionY = cursor->positionY;
-    positionX = cursor->positionX;
-    cursorTrailerByte = cursor->unk_2A;
-    x3_gPendingGlyphY = positionY + 4;
-    x3_gPendingGlyphShade = cursorTrailerByte;
-    x3_gPendingGlyphX = positionX;
+    pendingGlyphButton = (unsigned char)buttonKind;
+    positionY = cursor->y;
+    positionX = cursor->x;
+    pendingGlyphY = positionY + 4;
+    pendingGlyphShade = cursor->alpha;
+    pendingGlyphX = positionX;
     if ((unsigned char)buttonKind >= 4u) {
-        cursor->positionX = positionX + 0xF;
+        cursor->x = positionX + 0xF;
     } else {
-        cursor->positionX = positionX + 0x14;
+        cursor->x = positionX + 0x14;
     }
-    glyphPending.value = 1;
-    *(ByteCell *)&x3_gPendingGlyphRequest = glyphPending;
+    pendingGlyphRequest = 1;
 }
 
-/* Escape byte that makes the text printer call a handler: it is followed by the
- * 24-bit handler address (3 bytes), three zero bytes and the handler argument. */
-#define FONT_ESCAPE_CALL 23
-
-/* Rewrites each "%button<digit>" in text into a FONT_ESCAPE_CALL escape that calls
- * xglFontQueueButtonGlyph; an escape already in place is skipped whole. */
+/* Rewrites each "%button<digit>" in text, in place, into the callback code that calls xglFontQueueButtonGlyph with
+ * the digit: the code, three bytes that name the callback and the four bytes of its argument (the eight bytes of
+ * the tag). A callback code already in place is skipped whole. PORT: the three bytes hold the number the font gave
+ * the function (xglFontRegisterExtFunc) where the original wrote its address. */
 void x3_xglFontExpandButtonEscapes(char *text) {
+    unsigned int callback;
+
     if (text == 0) {
         return;
     }
+    callback = (unsigned int)x3_xglFontRegisterExtFunc(x3_xglFontQueueButtonGlyph);
     while (*text != 0) {
         if (*text & 0x80) {
             text++;
         } else if (*text == '%' && text[1] == 'b' && text[2] == 'u' && text[3] == 't' && text[4] == 't' &&
                    text[5] == 'o' && text[6] == 'n' && text[7] != 0) {
-            u32 callTarget = (u32)x3_xglFontQueueButtonGlyph;
             u8 buttonDigit = text[7] - '0';
 
-            text[0] = FONT_ESCAPE_CALL;
-            text[1] = callTarget >> 16;
-            text[2] = callTarget >> 8;
-            text[3] = callTarget;
+            text[0] = FONT_OP_CALLBACK;
+            text[1] = callback >> 16;
+            text[2] = callback >> 8;
+            text[3] = callback;
             text[4] = 0;
             text[5] = 0;
             text[6] = 0;
             text[7] = buttonDigit;
             text += 7;
-        } else if (*text == FONT_ESCAPE_CALL) {
+        } else if (*text == FONT_OP_CALLBACK) {
             text += 7;
         }
         text++;
@@ -958,7 +648,6 @@ void x3_xglFontExpandButtonEscapes(char *text) {
 }
 
 extern char *x3_gFontNumberBuffer;
-int x3_xglFontGetSPcodeSize(int opcode, const unsigned char *text);
 
 /* Copies text into gFontNumberBuffer: a control code (below 32) is copied whole, and a literal backslash-n becomes a
  * line feed followed by the code 7. Used by xglFontPrintTitledText. */
@@ -968,7 +657,7 @@ char *x3_xglFontCopyWithLineBreaks(char *text) {
     if (text != 0) {
         while (*text != 0) {
             if ((u8)*text < 32) {
-                int remainingParamBytes = x3_xglFontGetSPcodeSize((u8)text[0], text);
+                int remainingParamBytes = x3_xglFontGetSPcodeSize((u8)text[0], (const unsigned char *)text);
 
                 while (remainingParamBytes > 0) {
                     *cursor++ = *text++;
@@ -994,7 +683,7 @@ char *x3_xglFontCopyWithSpaceBreaks(const char *text) {
     if (text != 0) {
         while (*text != 0) {
             if ((u8)*text < 32) {
-                int remainingParamBytes = x3_xglFontGetSPcodeSize((u8)text[0], text);
+                int remainingParamBytes = x3_xglFontGetSPcodeSize((u8)text[0], (const unsigned char *)text);
 
                 while (remainingParamBytes > 0) {
                     *cursor++ = *text++;
@@ -1013,36 +702,27 @@ char *x3_xglFontCopyWithSpaceBreaks(const char *text) {
     return x3_gFontNumberBuffer;
 }
 
-typedef struct LabelBlob {
-    u8 prefix[3];
-    u8 labelHi;
-    u8 labelLo;
-    u8 suffix;
-} LabelBlob;
-
-extern const LabelBlob x3_gFontLabelPrefixBlob;
 void x3_xglFontPrintTitle(void);
 void x3_xglFontPrintScaleEscape(s32 code);
 void x3_xglFontPrintShadowEffect(s32 a, s32 b, s32 c);
 void x3_xglFontSetColor(s32 r, s32 g, s32 b);
 void x3_xglFontPrintAlphaCommand(s32 a, s32 b, s32 c);
 void x3_xglFontResetState(void);
-void x3_xglFontQueueFlaggedRow(s32 x, s32 y, s32 shift);
+void x3_xglFontQueueFlaggedRow(u16 x, u16 y, s32 rowFlagMask);
 
 /* Prints a text with the button tags expanded: first sets up the title state (xglFontPrintTitle, the shadow effect, the
  * RGB of gFontStateMask at colour scale 0x80 and the old colour scale as alpha, then xglFontTitleString, line height
  * 22), then prints text (backslash-n turned into a line feed and the code 7) at (x, y) at depth index + 2. Then it
- * draws the pending button glyph (gPendingGlyphRequest) when one is set and clears the flag. labelValue only feeds
- * a local label record that is never read. */
+ * draws the pending button picture when the text asked for one and clears the request. labelValue only fed a label
+ * record of the original that nothing read. */
 void x3_xglFontPrintTitledText(s32 x, s32 y, char *text, s32 labelValue) {
-    LabelBlob labelBlob;
     u8 colorScale;
     s32 stateMask;
     char *escapedText;
     u8 fadeLevel;
 
+    (void)labelValue;
     if (text != 0) {
-        labelBlob = x3_gFontLabelPrefixBlob;
         colorScale = x3_xglFontGetColorScale();
         stateMask = x3_xglFontGetStateMask();
         x3_xglFontExpandButtonEscapes(text);
@@ -1054,23 +734,19 @@ void x3_xglFontPrintTitledText(s32 x, s32 y, char *text, s32 labelValue) {
         x3_xglFontPrintAlphaCommand(68, 0, colorScale);
         x3_xglFontSetColorScale(colorScale);
         x3_xglFontPrintIndexed(0, 0, x3_xglFontTitleString);
-        labelValue -= 10;
-        labelBlob.labelHi = labelValue >> 8;
-        labelBlob.labelLo = labelValue;
         escapedText = x3_xglFontCopyWithLineBreaks(text);
         x3_xglFontPrintIndexed(x, y, escapedText);
         x3_xglFontResetState();
-        fadeLevel = x3_gPendingGlyphShade;
-        if (x3_gPendingGlyphRequest != 0) {
-            x3_fontQueueColorState((x3_u64)fadeLevel << 24 | 0x808080);
-            x3_xglFontQueueFlaggedRow(((x3_gPendingGlyphX * 16) + 0x6FF8) & 0xFFF8, ((x3_gPendingGlyphY * 16) + 0x71F8) & 0xFFF8,
-                                   1 << x3_gPendingGlyphButton);
-            x3_gPendingGlyphRequest = 0;
+        fadeLevel = pendingGlyphShade;
+        if (pendingGlyphRequest != 0) {
+            x3_fontQueueColorState((s32)((u32)fadeLevel << 24 | 0x808080));
+            x3_xglFontQueueFlaggedRow(((pendingGlyphX * 16) + 0x6FF8) & 0xFFF8, ((pendingGlyphY * 16) + 0x71F8) & 0xFFF8,
+                                      1 << pendingGlyphButton);
+            pendingGlyphRequest = 0;
         }
     }
 }
 
-/* Label prefix and the title string (read-only), and the font state mask (sdata). */
-const LabelBlob x3_gFontLabelPrefixBlob = {{0x15, 0x03, 0x03}, 0, 0, 0};
+/* The title string (the line height 22) and the font state mask. */
 const char x3_xglFontTitleString[8] = {0x15, 0x02, 0x01, 0x16, 0x00, 0x00, 0x00, 0x00};
 s32 x3_gFontStateMask = 0;

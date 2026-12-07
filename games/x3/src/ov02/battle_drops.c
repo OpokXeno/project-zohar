@@ -40,8 +40,8 @@ BattleSpoils *x3_battleSpoilsGet(void) {
  * bonus, then one item roll (chanceA with item A, else chanceB with item B) when the record has an item. */
 void x3_unitRollDrops(BattleUnit *defeatedUnit) {
     s32 amount;
-    BattleUnit *owner = (BattleUnit *)defeatedUnit->stats->mainEntryUnit;
-    CombatCommand *action = (CombatCommand *)defeatedUnit->stats->mainEntryLink;
+    BattleUnit *owner = defeatedUnit->stats->mainEntryUnit;
+    CombatCommand *action = defeatedUnit->stats->mainEntryLink;
     BattleSpoils *spoils;
     DropRecord *dropRecord;
     s32 dropValue;

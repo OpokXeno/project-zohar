@@ -28,6 +28,3 @@ void x3_tiVu0AssertLine821(void) {
 /* The identity matrix whose shear cells (4, 8 and 9) tiVu0CurMatrixMulShear overwrites. */
 f32 x3_gTiVu0ShearMatrix[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
                              0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
-
-/* The end point of a capsule, at the origin with w = 1 (used by tiDynamicsCollPushOutCapsule). */
-f32 x3_gCapsuleEndCenter[4] = {0.0f, 0.0f, 0.0f, 1.0f};

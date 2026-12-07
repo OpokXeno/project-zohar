@@ -11,4 +11,7 @@ char *x3_messageTextGet(int index);
 /* Switches the system message table on: the table pointers point at gSystemMessageTable. */
 void x3_systemMessageTableEnable(void);
 
+/* Switches the system message table off: both pointers become 0, so every messageTextGet gives the empty string. */
+void x3_systemMessageTableDisable(void);
+
 #endif /* INCLUDE_MAIN_SYSTEMMESSAGETABLE_H */

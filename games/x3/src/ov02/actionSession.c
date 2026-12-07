@@ -31,26 +31,35 @@
 #include "ov02/battle_text.h"
 #include "ov02/command_usable.h"
 #include "ov02/battle_action_state.h"
+#include "main/battleMode.h"
+#include "main/filter.h"
+
+/* The sef effect system names its source actors by pointer here (the original passed the address as an int). */
+int x3_sefActorFlagsGet(struct XenoActor *actor);
+s32 x3_sefGroupHasMatch(struct XenoActor *actor, s32 effectKey);
 
 /* Outcome code of a target that missed (CombatTarget.outcome, set by actionSessionSetMisses). */
 #define SESSION_OUTCOME_MISS 0xC
 
-extern ActionQueuedCommand x3_actionCommandSlots[];
-extern ActionStep x3_actionStepCommandPool[];
+/* Entries of the two queues of the action session. */
+#define ACTION_COMMAND_SLOT_COUNT 0x40
+#define ACTION_STEP_SLOT_COUNT 0x30
+
+extern ActionQueuedCommand x3_actionCommandSlots[ACTION_COMMAND_SLOT_COUNT];
+extern ActionStep x3_actionStepCommandPool[ACTION_STEP_SLOT_COUNT];
 static CommandQueue actionCommandQueueCursor;
-static BattleCommand actionCommandQueueStorage[0x40];
 static CommandQueue actionStepCommandQueueCursor;
-static BattleCommand actionStepCommandQueueStorage[0x30];
-/* Clears the primary and secondary action queues (cursors, slots and storage) and initialises both cursors. */
+/* Clears the primary and secondary action queues (cursors and slots) and initialises both cursors. The queues keep
+ * their entries in the two tables below. */
 void x3_actionCommandQueuesInit(void) {
-    memset(&actionCommandQueueCursor, 0, 0x20);
-    memset(&actionCommandQueueStorage, 0, 0x500);
-    memset(&x3_actionCommandSlots, 0, 0x600);
-    x3_commandQueueInit(&actionCommandQueueCursor, &actionCommandQueueStorage, 0x40);
-    memset(&actionStepCommandQueueCursor, 0, 0x20);
-    memset(&actionStepCommandQueueStorage, 0, 0x3C0);
-    memset(&x3_actionStepCommandPool, 0, 0x540);
-    x3_commandQueueInit(&actionStepCommandQueueCursor, &actionStepCommandQueueStorage, 0x30);
+    memset(&actionCommandQueueCursor, 0, sizeof(actionCommandQueueCursor));
+    memset(x3_actionCommandSlots, 0, sizeof(x3_actionCommandSlots));
+    x3_commandQueueInitSized(&actionCommandQueueCursor, x3_actionCommandSlots, ACTION_COMMAND_SLOT_COUNT,
+                             sizeof(ActionQueuedCommand));
+    memset(&actionStepCommandQueueCursor, 0, sizeof(actionStepCommandQueueCursor));
+    memset(x3_actionStepCommandPool, 0, sizeof(x3_actionStepCommandPool));
+    x3_commandQueueInitSized(&actionStepCommandQueueCursor, x3_actionStepCommandPool, ACTION_STEP_SLOT_COUNT,
+                             sizeof(ActionStep));
 }
 
 /* Appends a command to the primary action queue and stores it in the slot at the queue's limit. */
@@ -109,8 +118,7 @@ ActionStep *x3_actionStepCommandPop(CommandQueue *cursor) {
 void x3_actionCommandQueueAdd(BattleUnit *battleUnit, BattleCommand *command) {
     ActionQueuedCommand queued;
 
-    /* Stored as an int: a pointer store changes the order of the copy. */
-    *(s32 *)&queued.unit = (s32)battleUnit;
+    queued.unit = battleUnit;
     queued.command = *command;
     x3_actionCommandPush(&actionCommandQueueCursor, &queued);
 }
@@ -120,7 +128,6 @@ s32 x3_actionCommandQueueEmpty(void) {
     return x3_actionCommandSlotFor(&actionCommandQueueCursor) == 0;
 }
 
-s32 x3_battleCameraSuspend(s32);
 
 /* Runs the next primary queued command by its kind. Kinds 3 to 5 queue their secondary steps before the session
  * starts; kind 3 first checks the stat and the record slot. Kinds 6, 9 and 7 queue secondary steps, kind 7 for
@@ -162,7 +169,7 @@ s32 x3_actionCommandQueueRun(void) {
             }
             actionArgs.kind = queued->command.kind;
             actionArgs.id = queued->command.argument;
-            actionArgs.unit = (s32)queued->unit;
+            actionArgs.unit = queued->unit;
             x3_actionStepAddCommand(0xB, &actionArgs);
             x3_actionStepAddCommand(0xA, 0);
             x3_actionStepAddCommand(0xC, &actionArgs);
@@ -185,7 +192,7 @@ s32 x3_actionCommandQueueRun(void) {
             x3_actionStepAddCommand(0xD, 0);
             x3_actionStepAddVector(0xE, &swapArgs);
             unitCommand.command = 0xA;
-            x3_actionStepAddRequest(queued->unit, (BattleCommand *)&unitCommand);
+            x3_actionStepAddUnitCommand(queued->unit, &unitCommand);
             x3_actionStepAddVector(0xF, &swapArgs);
             x3_actionLinkActorToTarget(swapArgs.entryId, queued->unit->stats->lookupKey);
             x3_battleCameraSuspend(1);
@@ -225,7 +232,6 @@ void x3_actionLinkActorToTarget(s32 actorEntryId, s32 targetActorHandle) {
     }
 }
 
-void x3_filterCutInStart(void);
 
 /* Clears the session send-command state, starts voice call 0x23 and sets the pending flag. */
 void x3_actionSessionBegin(void) {
@@ -234,8 +240,6 @@ void x3_actionSessionBegin(void) {
     x3_battleCameraSuspend(1);
 }
 
-s32 x3_filterCutInCapturing(void);
-s32 x3_filterCutInIdle(void);
 
 /* Ends the session when no slot is active and some slot is inactive: clears the pending flag and returns 1. */
 s32 x3_actionSessionTryEnd(void) {
@@ -252,7 +256,7 @@ void x3_actionSessionStart(BattleUnit *battleUnit, BattleCommand *queuedCommand)
     BattleUnit *unitList[4];
     BattleUnitCommand unitCommand;
     CombatSession *session;
-    Combatant *attacker;
+    BattleCombatant *attacker;
 
     session = x3_battleRecordBlockGet();
     unitList[0] = battleUnit;
@@ -288,7 +292,7 @@ void x3_actionSessionStart(BattleUnit *battleUnit, BattleCommand *queuedCommand)
     case 4:
         unitCommand.command = 0x15;
         unitCommand.code = queuedCommand->argument;
-        unitCommand.arg.wait = queuedCommand->target;
+        unitCommand.owner = queuedCommand->target;
         x3_unitCommandQueuePush(battleUnit, &unitCommand);
         x3_unitCamShotTargetLatchedSecond(battleUnit);
         break;
@@ -307,7 +311,7 @@ void x3_actionSessionStart(BattleUnit *battleUnit, BattleCommand *queuedCommand)
 /* Applies the first attacker to every target of the current session record. */
 void x3_actionSessionSetOutcomes(void) {
     CombatSession *session;
-    Combatant *attacker;
+    BattleCombatant *attacker;
     s32 i;
 
     i = 0;
@@ -340,7 +344,7 @@ void x3_actionSessionSetMisses(void) {
     }
 }
 
-s32 x3_actionSessionStep(Combatant *attacker, BattleUnit *target) {
+s32 x3_actionSessionStep(BattleCombatant *attacker, BattleUnit *target) {
     return x3_combatSessionPickTargets(attacker, target);
 }
 
@@ -401,12 +405,6 @@ void x3_actionSessionSavePositions(void) {
     }
 }
 
-/* A target entry seen from a pointer that starts at the session: the loop steps that pointer, not one into targets. */
-typedef struct SessionTargetSlot {
-    u8 unk_000[0x1A0];
-    CombatTarget target; /* +0x1A0 */
-} SessionTargetSlot;
-
 void x3_XenoActorSetSolverPasses(struct XenoActor *actor, s32 word);
 
 void x3_hudDamageMarkersSetVisible(s32 value);
@@ -421,7 +419,7 @@ void x3_actionSessionEnd(void) {
     BattleUnitCommand targetCommand;
     BattleUnit **unitTable[1];
     CombatSession *session;
-    Combatant *attacker;
+    BattleCombatant *attacker;
     CommandQueue *queue;
     s32 *nextWord;
     s32 boostBefore;
@@ -453,17 +451,17 @@ void x3_actionSessionEnd(void) {
     for (i = 0; i < session->targetCount; i++) {
         BattleUnit *battleUnit;
         XenoActor *actor;
-        SessionTargetSlot *targetSlot;
+        CombatTarget *targetSlot;
 
-        targetSlot = (SessionTargetSlot *)((u8 *)session + i * sizeof(CombatTarget));
-        battleUnit = targetSlot->target.unit;
+        targetSlot = &session->targets[i];
+        battleUnit = targetSlot->unit;
         actor = battleUnit->motionActor;
-        ((DoublewordVector4 *)&actor->position)->words[0] = targetSlot->target.position.words[0];
-        ((DoublewordVector4 *)&actor->position)->words[1] = targetSlot->target.position.words[1];
-        ((DoublewordVector4 *)&battleUnit->motionActor->rotation)->vector.y = targetSlot->target.facing;
+        ((DoublewordVector4 *)&actor->position)->words[0] = targetSlot->position.words[0];
+        ((DoublewordVector4 *)&actor->position)->words[1] = targetSlot->position.words[1];
+        ((DoublewordVector4 *)&battleUnit->motionActor->rotation)->vector.y = targetSlot->facing;
         boostBefore = x3_boostGaugeGet(session->attackers[0].unit)->stock;
         attacker = &session->attackers[0];
-        x3_calcBoostGain(attacker, &targetSlot->target);
+        x3_calcBoostGain(attacker, targetSlot);
         if (boostBefore < x3_boostGaugeGet(attacker->unit)->stock) {
             x3_seVoiceStartDefaultCall(
                 (x3_boostGaugeGet(attacker->unit)->stock >= x3_boostGaugeGet(attacker->unit)->maxStock) ? 0x22 : 0x21);
@@ -481,7 +479,7 @@ void x3_actionSessionEnd(void) {
         battleUnit->targetingFlags &= ~0x300;
         x3_unitClearSlotCounters(battleUnit);
         x3_unitRestartAttackSefs(battleUnit);
-        if ((targetSlot->target.kindWord & 0xFF) != 0) {
+        if ((targetSlot->kindWord & 0xFF) != 0) {
             scriptEvent.unit = battleUnit;
             scriptEvent.command = session->attackers[0].command;
             scriptEvent.attacker = session->attackers[0].unit;
@@ -545,7 +543,7 @@ static inline s32 hitAbs(s32 amount) {
 
 /* Applies every target of the session to the attacker: the sef flags, the hit state and the block submit of the
  * target's kind (kinds 1 to 10, grouped as in the switch), tallying the session total and the hit count. */
-void x3_actionApplyHits(Combatant *attacker) {
+void x3_actionApplyHits(BattleCombatant *attacker) {
     CombatSession *session;
     CombatTarget *target;
     s32 style;
@@ -647,7 +645,7 @@ void x3_actionApplyHits(Combatant *attacker) {
 
 /* Returns the hit state of a target against an attacker: 4 when the target's kind word is 0, 1 when the attacker's
  * action kind is 4 and the target's stat mask bit is set, 0 otherwise. */
-s32 x3_combatHitStateGet(Combatant *attacker, CombatTarget *target) {
+s32 x3_combatHitStateGet(BattleCombatant *attacker, CombatTarget *target) {
     CombatCommand *attackCommand;
     s32 mask;
     s32 hitState;
@@ -668,7 +666,7 @@ s32 x3_combatHitStateGet(Combatant *attacker, CombatTarget *target) {
 }
 
 /* Command kinds 0xB and 0xD carry a payload word; the other queued kinds do not. */
-void x3_actionQueueReaction(Combatant *attacker, CombatTarget *target) {
+void x3_actionQueueReaction(BattleCombatant *attacker, CombatTarget *target) {
     BattleUnitCommand reaction;
     CommandQueue *queue;
     BattleUnitCommand *pending;
@@ -678,15 +676,15 @@ void x3_actionQueueReaction(Combatant *attacker, CombatTarget *target) {
     }
     reaction.command = target->outcome;
     if (attacker != 0) {
-        reaction.state = (s32)attacker->command;
-        reaction.code = (s32)attacker->unit;
+        reaction.combatCommand = attacker->command;
+        reaction.codeUnit = attacker->unit;
     } else {
-        reaction.state = 0;
-        reaction.code = 0;
+        reaction.combatCommand = 0;
+        reaction.codeUnit = 0;
     }
     switch (target->outcome) {
     case 0xB:
-    case 0xD: reaction.faceTarget = (BattleUnit *)target->flags; break;
+    case 0xD: reaction.faceFlags = target->flags; break;
     case 0xC:
     case 0xE:
     case 0xF:
@@ -708,13 +706,12 @@ void x3_actionQueueReaction(Combatant *attacker, CombatTarget *target) {
 
 /* Applies the sef actor flags of the attacker's actor: plays the named sound (0x20), shows (0x80) or hides (0x100) it.
  */
-void x3_actionApplyActorFlags(Combatant *attacker) {
-    extern int x3_sefActorFlagsGet(int entryId);
-    struct BattleMapRecord **activeSlots;
+void x3_actionApplyActorFlags(BattleCombatant *attacker) {
+        struct BattleMapRecord **activeSlots;
     s32 actorFlags;
 
     x3_battleMapActiveGet(&activeSlots);
-    actorFlags = x3_sefActorFlagsGet((s32)attacker->unit->motionActor);
+    actorFlags = x3_sefActorFlagsGet(attacker->unit->motionActor);
     if (actorFlags & 0x20) {
         x3_unitSoundPlayNamed(attacker->unit, attacker->command);
     }
@@ -728,11 +725,10 @@ void x3_actionApplyActorFlags(Combatant *attacker) {
 
 /* Applies the sef actor flags of a target: an alternate sound slot start (0x20000000), a single reaction per target
  * (BATTLE_SLOT_SINGLE_REACTION) and the reset flags (0x10 sets, 0x08 clears). */
-void x3_actionApplySefFlags(Combatant *attacker, CombatTarget *target) {
-    extern s32 x3_sefActorFlagsGet(s32);
-    s32 actorFlags;
+void x3_actionApplySefFlags(BattleCombatant *attacker, CombatTarget *target) {
+        s32 actorFlags;
 
-    actorFlags = x3_sefActorFlagsGet((s32)target->unit->motionActor);
+    actorFlags = x3_sefActorFlagsGet(target->unit->motionActor);
     if (actorFlags & 0x20000000) {
         x3_soundSlotAlternateStart();
     }
@@ -750,34 +746,30 @@ void x3_actionApplySefFlags(Combatant *attacker, CombatTarget *target) {
     }
 }
 
-s32 x3_actionActorHasSefFlagOne(Combatant *attacker, CombatTarget *target) {
-    extern s32 x3_sefActorFlagsGet(s32);
-
-    if ((x3_sefActorFlagsGet((s32)target->unit->motionActor) & 1) != 0) {
+s32 x3_actionActorHasSefFlagOne(BattleCombatant *attacker, CombatTarget *target) {
+    
+    if ((x3_sefActorFlagsGet(target->unit->motionActor) & 1) != 0) {
         return 1;
     }
     return 0;
 }
 
-s32 x3_sefGroupHasMatch(s32 groupKey, s32 ownerKey);
 /* Returns 1 when the attacker's actor has sef flag 0x08000000, or when no sef group matches its session key. */
-s32 x3_actionSefReady(Combatant *attacker) {
-    extern int x3_sefActorFlagsGet(int entryId);
-    s32 sefFlagBits;
+s32 x3_actionSefReady(BattleCombatant *attacker) {
+        s32 sefFlagBits;
     CombatSession *session;
 
-    sefFlagBits = x3_sefActorFlagsGet((s32)attacker->unit->motionActor) & 0x08000000;
+    sefFlagBits = x3_sefActorFlagsGet(attacker->unit->motionActor) & 0x08000000;
     if (sefFlagBits != 0) {
         return 1;
     }
     session = x3_battleRecordBlockGet();
-    return x3_sefGroupHasMatch((s32)attacker->unit->motionActor, session->unk_428) == 0;
+    return x3_sefGroupHasMatch(attacker->unit->motionActor, session->unk_428) == 0;
 }
 
-s32 x3_actionActorSefFlagBit28(Combatant *attacker, CombatTarget *target) {
-    extern s32 x3_sefActorFlagsGet(s32);
-
-    if ((x3_sefActorFlagsGet((s32)target->unit->motionActor) & 0x10000000) != 0) {
+s32 x3_actionActorSefFlagBit28(BattleCombatant *attacker, CombatTarget *target) {
+    
+    if ((x3_sefActorFlagsGet(target->unit->motionActor) & (1 << 28)) != 0) {
         return 1;
     }
     return 0;
@@ -811,8 +803,31 @@ void x3_actionDetachActor(BattleUnit *battleUnit) {
     }
 }
 
+/* The unit command a think request becomes: the original queued the request words as they were, so the kind is the
+ * dispatch index, the record and the argument ride in the words of the same place, and the target unit is the owner. */
+static void actionRequestToUnitCommand(const BattleCommand *request, BattleUnitCommand *unitCommand) {
+    memset(unitCommand, 0, sizeof(*unitCommand));
+    unitCommand->command = request->kind;
+    unitCommand->combatCommand = request->command;
+    unitCommand->state = request->commandValue;
+    unitCommand->code = request->argument;
+    unitCommand->owner = request->target;
+    unitCommand->wait = request->targetIndex;
+    unitCommand->faceFlags = request->unk_10;
+}
+
 /* Queues a step 1 request (unit and command) on the secondary queue. */
 void x3_actionStepAddRequest(BattleUnit *battleUnit, BattleCommand *command) {
+    ActionStep secondaryStep;
+
+    secondaryStep.step = 1;
+    secondaryStep.queued.unit = battleUnit;
+    actionRequestToUnitCommand(command, &secondaryStep.queued.command);
+    x3_actionStepCommandPush(&actionStepCommandQueueCursor, &secondaryStep);
+}
+
+/* Queues a unit command as a step 1 request. */
+void x3_actionStepAddUnitCommand(BattleUnit *battleUnit, const BattleUnitCommand *command) {
     ActionStep secondaryStep;
 
     secondaryStep.step = 1;
@@ -872,30 +887,30 @@ s32 x3_actionStepQueueRun(void) {
 }
 
 /* Step readiness callback that is always ready. */
-s32 x3_actionStepAlwaysReady(void) {
+s32 x3_actionStepAlwaysReady(CommandQueue *queue, ActionStep *step) {
     return 1;
 }
 
 /* Step 1 callback: pushes the queued unit command of the step to its unit. */
 s32 x3_actionStepUnitCommand(CommandQueue *queue, ActionStep *step) {
-    x3_unitCommandQueuePush(step->queued.unit, (BattleUnitCommand *)&step->queued.command);
+    x3_unitCommandQueuePush(step->queued.unit, &step->queued.command);
     return 1;
 }
 
 s32 x3_battleTargetUnitStep(CommandQueue *queue, ActionStep *monsStep);
-s32 x3_actionStateStep(CommandQueue *queue);
-s32 x3_battleReviveQueueTryClose(void);
-s32 x3_battleExecDead(void);
-s32 x3_battleTurnEndUpdate(void);
-int x3_battleReviveQueueWait(void);
+s32 x3_actionStateStep(CommandQueue *queue, ActionStep *step);
+s32 x3_battleReviveQueueTryClose(CommandQueue *queue, ActionStep *step);
+s32 x3_battleExecDead(CommandQueue *queue, ActionStep *step);
+s32 x3_battleTurnEndUpdate(CommandQueue *queue, ActionStep *step);
+s32 x3_battleReviveQueueWait(CommandQueue *queue, ActionStep *step);
 s32 x3_unitStepModelLoad(CommandQueue *queue, ActionStep *monsStep);
 s32 x3_unitPlaceAt(CommandQueue *queue, ActionStep *monsStep);
-s32 x3_unitStepWaitDisc(void);
+s32 x3_unitStepWaitDisc(CommandQueue *queue, ActionStep *step);
 s32 x3_unitStepActionModelLoad(CommandQueue *queue, ActionStep *monsStep);
 s32 x3_unitStepActionModelBind(CommandQueue *queue, ActionStep *monsStep);
-s32 x3_unitStepWaitVoiceBanks(void);
+s32 x3_unitStepWaitVoiceBanks(CommandQueue *queue, ActionStep *step);
 s32 x3_unitActionInitFromTable(CommandQueue *queue, ActionStep *monsStep);
-s32 x3_menuWepSpPanelSetUnits(void);
+s32 x3_menuWepSpPanelSetUnits(CommandQueue *queue, ActionStep *step);
 
 /* Step table of the secondary queue, indexed by ActionStep.step (0 to 0xF). */
 ActionStepHandler x3_gActionSecondarySteps[0x10] = {
@@ -910,9 +925,5 @@ ActionStepHandler x3_gActionSecondarySteps[0x10] = {
 };
 
 /* .bss: the uninitialized data of this file, in address order. */
-static CommandQueue actionCommandQueueCursor;
-static BattleCommand actionCommandQueueStorage[0x40];
-ActionQueuedCommand x3_actionCommandSlots[0x600 / sizeof(ActionQueuedCommand)];
-static CommandQueue actionStepCommandQueueCursor;
-static BattleCommand actionStepCommandQueueStorage[0x30];
-ActionStep x3_actionStepCommandPool[0x540 / sizeof(ActionStep)];
+ActionQueuedCommand x3_actionCommandSlots[ACTION_COMMAND_SLOT_COUNT];
+ActionStep x3_actionStepCommandPool[ACTION_STEP_SLOT_COUNT];

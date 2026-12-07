@@ -8,8 +8,6 @@
 #include "main/xgl_cd.h"
 #include "main/optionsSceneReturn.h"
 #include "main/screenMonitor.h"
-#include "gs.h"
-#include "main/xgl_dma.h"
 #include "main/xglDebugFile.h"
 #include "main/partyRoster.h"
 #include "main/pagedTable.h"
@@ -23,7 +21,28 @@
 #include "main/systemMessageTable.h"
 #include "main/xglFontDraw.h"
 #include "main/runtime.h"
+#include "main/gameLoop.h"
+#include "main/xgl_mc_request.h"
+#include "main/xgl_jpeg.h"
+#include "engine/zgs_console_float.h"
+#include "engine/zgs_save_picture.h"
+#include "x3_draw.h"
+#include "x3_frame.h"
+#include "x3_picture.h"
+#include "x3_save_picture.h"
+#include "x3_memory.h"
+#include "main/memPool.h"
+#include "main/filter.h"
+#include "main/xgl_font.h"
+#include "main/xgl_pad.h"
+#include <stdint.h>
+#include "main/stageState.h"
+#include "main/vibration.h"
+#include "main/xglFontEscape.h"
 
+#include "main/fontSprite.h"
+#include "main/cameraShared.h"
+#include "main/shardField.h"
 u8 *x3_resCmdFormatText(u8 *cursor, const char *format, int value, int flag);
 
 /* A menu step: setup != 0 prepares it, 0 runs one frame. */
@@ -57,14 +76,14 @@ struct SaveScreenRecordRow x3_saveScreenRecordTable[60] = {
  * text id (rows 10 and up, id = row + 0x2C6) or else its extra value; when outPair is set, the record words +0x08 and
  * +0x0C get the extra value and the text id.
  */
-int x3_saveScreenRecordLookup(int *outPair, int recordId) {
+int x3_saveScreenRecordLookup(int *outPair, int recordId) { /* outPair: the two text ids of a McFileEntry */
     int rowExtra = 0;
     int rowTextId;
     int rowIndex;
 
     if (outPair != 0) {
-        outPair[2] = 0;
-        outPair[3] = 0;
+        outPair[0] = 0;
+        outPair[1] = 0;
     }
     rowTextId = 0;
     rowIndex = 0;
@@ -81,8 +100,8 @@ int x3_saveScreenRecordLookup(int *outPair, int recordId) {
         rowIndex++;
     }
     if (outPair != 0) {
-        outPair[2] = rowExtra;
-        outPair[3] = rowTextId;
+        outPair[0] = rowExtra;
+        outPair[1] = rowTextId;
     }
     return (rowTextId != 0) ? rowTextId : rowExtra;
 }
@@ -98,10 +117,10 @@ struct McScreen {
     unsigned char lastSavedFile; /* +0x064 */
     unsigned char unmodeled_065[0x2000 - 0x65];
     SaveImage picture;                   /* +0x2000: file being loaded */
-    unsigned char scanBuffer[0x10];      /* +0x150B0: buffer xglMcRequest fills */
+    int scanBuffer[4];                   /* +0x150B0: the result word xglMcRequest fills */
     unsigned char thumbnails[5][0xE000]; /* +0x150C0: one decoded picture per slot */
     signed char message[0x80];           /* +0x5B0C0 */
-    unsigned char fields[0x340];         /* +0x5B140 */
+    ShardFieldBlock fields;              /* +0x5B140 */
     SaveDrawCallback draw;               /* +0x5B480 */
     SaveDrawCallback drawFading;         /* +0x5B484 */
     SaveMenuCallback menu;               /* +0x5B488 */
@@ -109,7 +128,7 @@ struct McScreen {
     SaveMenuCallback nextMenu;           /* +0x5B490 */
     char textBuffer[0x100];              /* +0x5B494: the formatted text of messageText */
     const char *messageText;             /* +0x5B594 */
-    PagedTable portTable;                /* +0x5B598: menu of the two card ports */
+    PagedTable portTable;                /* +0x5B598: menu of the two card ports (not built: one folder) */
     PagedTable fileTable;                /* +0x5B5D4: menu of the files */
     ChoicePrompt gauge;                  /* +0x5B610 */
     McFileList fileList;                 /* +0x5B61C */
@@ -136,7 +155,8 @@ struct McScreen {
     signed char unmodeled_5BB2D;
     signed char displayState; /* +0x5BB2E: set to 2 by saveScreenConfirmNewGame */
     signed char fileLoaded;   /* +0x5BB2F */
-    unsigned char unmodeled_5BB30[0x10];
+    unsigned char portAsked;      /* PORT: the first turn of a card menu took the save folder */
+    unsigned char unmodeled_5BB31[0xF];
 };
 extern struct McScreen *x3_gSaveScreen;
 
@@ -177,7 +197,7 @@ void x3_saveScreenSetMenu(SaveMenuCallback menu, SaveDrawCallback draw) {
  * Makes draw the current screen when it changed (the old one fades out), and steps the file list
  * alpha values. Falls through without a return value.
  */
-int x3_saveScreenSetDraw(SaveDrawCallback draw) { /* declared int, returns nothing */
+int x3_saveScreenSetDraw(SaveDrawCallback draw) {
     struct McScreen *screen;
     struct McScreen *last;
     SaveDrawCallback previousDraw;
@@ -191,6 +211,7 @@ int x3_saveScreenSetDraw(SaveDrawCallback draw) { /* declared int, returns nothi
         last->draw = draw;
         last->drawFading = previousDraw;
     }
+    return 0;
 }
 
 /* Sets the menu step, then the screen. */
@@ -198,13 +219,6 @@ int x3_saveScreenSetMenuAndDraw(SaveMenuCallback menu, SaveDrawCallback draw) {
     x3_saveScreenSetMenu(menu, draw);
     return x3_saveScreenSetDraw(draw);
 }
-
-struct McCardRequest {
-    unsigned char unmodeled_00[4];
-    void *screen;
-    unsigned char unmodeled_08[4];
-    void (*callback)(void);
-};
 
 /* Selects the message sheet: resets the sheet to 0, then sets it to sheetIndex. */
 void x3_saveScreenSetMessage(const char *sheetText) {
@@ -251,11 +265,11 @@ void x3_saveScreenHandleCardResult(void) {
     x3_gSaveScreen->messagePending = 0;
     x3_gSaveScreen->cardBusy = 0;
     x3_gSaveScreen->fadeStage = 0;
-    ((void (*)(void))x3_saveScreenHandleError)();
+    x3_saveScreenHandleError(x3_gSaveScreen, result);
     x3_gSaveScreen->cardReadPending = 0;
     x3_xglMcReset();
     x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_gSaveScreen->messageText, x3_gSaveScreen->port + 1, 0), 1,
-                        (void *)x3_saveScreenPortMenuUpdate, (void *)x3_saveScreenDrawMenu);
+                        x3_saveScreenPortMenuUpdate, x3_saveScreenDrawMenu);
     x3_seVoiceStartDefault(3);
 }
 
@@ -440,26 +454,10 @@ void x3_saveScreenClearRecords(void) {
     x3_saveScreenClearStatusBytes();
 }
 
-struct McSlotRecord {
-    unsigned int playTime; /* +0x00 */
-    int unmodeled04;       /* +0x04 */
-    unsigned char unmodeled_08[0x10 - 0x08];
-    short row;             /* +0x10 */
-    short rowSecond;       /* +0x12 */
-    signed char rowFlag;   /* +0x14 */
-    signed char fileState; /* +0x15: the entry's fileState */
-    unsigned char unmodeled_16[0x18 - 0x16];
-};
-
-/* The McSlotRecord of slotIndex: a view over the file entries of the file list. */
-static inline struct McSlotRecord *saveScreenSlotRecord(int slotIndex) {
-    return &((struct McSlotRecord *)x3_gSaveScreen->fileList.fileEntries)[slotIndex];
-}
-
 /* Reads one card file from saveFile (the picture buffer): a file that fails the check gets fileState 4, a loaded one
  * fileState 2 and the play time, row and row flag of its slot record. */
 int x3_saveScreenLoadFileRecord(int slotIndex, SaveImage *saveFile) {
-    struct McSlotRecord *record = saveScreenSlotRecord(slotIndex);
+    McFileEntry *record = &x3_gSaveScreen->fileList.fileEntries[slotIndex];
 
     if (x3_xglMcImageChecksum(saveFile, 0) == 0) {
         x3_gSaveScreen->fileList.fileEntries[slotIndex].fileState = 4;
@@ -471,18 +469,12 @@ int x3_saveScreenLoadFileRecord(int slotIndex, SaveImage *saveFile) {
     record->row = saveFile->rosterTable.rosterPair.rosters[0].cursor;
     /* The pointer sum: entryIds[row] swaps the operands of the address addition. */
     record->row = *(saveFile->rosterTable.rosterPair.rosters[0].entryIds + (unsigned short)record->row);
-    record->rowSecond = saveFile->battle.keySlots[(unsigned short)record->row - 1].expLevel;
+    /* The key slots of the image are in the file's byte layout, the level is the byte at the member's offset. */
+    record->rowSecond = (signed char)saveFile->battle.keySlots[(unsigned short)record->row - 1][offsetof(BattleStats, expLevel)];
     record->rowFlag = saveFile->clearMark;
-    x3_saveScreenRecordLookup(saveScreenSlotRecord(slotIndex), saveFile->savedState.saveTag);
+    x3_saveScreenRecordLookup(record->textIds, saveFile->savedState.saveTag);
     return 1;
 }
-
-/* The tail of a McFileEntry, reached from +4 of the entry; kept apart: the address form decides the emitted order. */
-struct McFileFlags {
-    unsigned char unmodeled_00[0x11];
-    unsigned char fileState;
-    unsigned char pictureState;
-};
 
 /* Gives every free file entry (fileState 0) a state: 1 while the card's free space holds another 95 blocks, else 3.
  * Returns how many entries got state 1. */
@@ -490,15 +482,13 @@ s32 x3_saveScreenGrantFileStates(void) {
     s32 cardFreeBlocks;
     s32 i;
     s32 grantedCount;
-    s32 fileEntryOffset;
-    struct McFileFlags *fileEntryFlags;
+    McFileEntry *fileEntryFlags;
     unsigned char grantedFileState;
 
     grantedCount = 0;
     cardFreeBlocks = x3_gSaveScreen->fileList.freeSize;
     for (i = 0; i < 50; i++) {
-        fileEntryOffset = 0x5B650 + i * 24;
-        fileEntryFlags = (struct McFileFlags *)&((unsigned char *)x3_gSaveScreen)[fileEntryOffset];
+        fileEntryFlags = &x3_gSaveScreen->fileList.fileEntries[i];
         if (fileEntryFlags->fileState == 0) {
             if (cardFreeBlocks >= 95) {
                 grantedFileState = 1;
@@ -513,59 +503,93 @@ s32 x3_saveScreenGrantFileStates(void) {
     return grantedCount;
 }
 
-void cacheWritebackRange(void *start, void *end);
-int sceGsSyncPath(int mode, int timeout);
-int x3_xglJpegEncode(JpegEncodeRequest *request);
-extern XglRenderState sRender;
-/* The GS packet that copies the frame to the thumbnail buffer (BITBLTBUF, TRXPOS, TRXREG, TRXDIR words); entries 8 and
- * 10 are filled in before each transfer. */
-unsigned long long x3_gSaveThumbnailDmaPacket[24] = {
-    0,
-    0x5100000B00000000ULL,
-    0xA08B400000008001ULL,
-    0xE53531EEEEULL,
-    0x30000ULL,
-    0x47ULL,
-    0x60ULL,
-    0x14ULL,
-    0,
-    0x4CULL,
-    0,
-    0x6ULL,
-    0x8000000080ULL,
-    0x8000000080ULL,
-    0,
-    0,
-    0x71F700006FF8ULL,
-    0xFFFFFFFFULL,
-    0x1C0000002000ULL,
-    0,
-    0x78F7000077F8ULL,
-    0xFFFFFFFFULL,
-    0,
-    0x3FULL,
-};
+/* The picture area the thumbnail is encoded from: base 0x3800 of the picture memory, 8 blocks (512 pixels) wide. */
+#define SAVE_THUMBNAIL_AREA_BASE 0x3800
+#define SAVE_THUMBNAIL_AREA_WIDTH 8
+#define SAVE_THUMBNAIL_WIDTH 128
+#define SAVE_THUMBNAIL_HEIGHT 112
+/* The encoded thumbnail has to fit the 0x1000 bytes of the image. */
+#define SAVE_THUMBNAIL_BYTES 0x1000
 
-/* Encodes the save icon (the 128 x 112 picture at GS block 0x3800, 8 blocks wide) into jpegBuffer at the given quality
- * (10 when quality is 0 or less). The bitblt packet gSaveThumbnailDmaPacket is sent first. Returns the encoded size. */
+/* The frame read back for the reduced copy, and the reduced copy, which stays registered as the area the encoder
+ * reads. */
+#define SAVE_FRAME_WIDTH 512
+#define SAVE_FRAME_HEIGHT 448
+static unsigned char saveThumbnailFrame[SAVE_FRAME_WIDTH * SAVE_FRAME_HEIGHT * 4];
+static unsigned char saveThumbnailCopy[SAVE_THUMBNAIL_WIDTH * SAVE_THUMBNAIL_HEIGHT * 4];
+
+/* The texel of the frame at (x, y), clamped to its edges. */
+static const unsigned char *saveFrameTexel(int x, int y) {
+    if (x < 0) {
+        x = 0;
+    } else if (x >= SAVE_FRAME_WIDTH) {
+        x = SAVE_FRAME_WIDTH - 1;
+    }
+    if (y < 0) {
+        y = 0;
+    } else if (y >= SAVE_FRAME_HEIGHT) {
+        y = SAVE_FRAME_HEIGHT - 1;
+    }
+    return saveThumbnailFrame + ((size_t)y * SAVE_FRAME_WIDTH + x) * 4;
+}
+
+/*
+ * Makes the reduced copy of the screen the thumbnail is encoded from, and registers it as the area of picture memory at
+ * SAVE_THUMBNAIL_AREA_BASE that the encoder reads (x3_picture_area_set).
+ *
+ * The original drew the draw buffer as one sprite with bilinear filtering from (-0.5, -0.5625) to (127.5, 111.4375)
+ * with texels (0, 0) to (512, 448), so the 128 x 112 rectangle at the origin of that area held the 512 x 448 frame
+ * reduced. The reduction is computed here from the last finished frame with the same filter: each pixel is the bilinear
+ * mix of the four texels around the place the sprite's texture fell at its centre. An unreadable frame gives a black
+ * thumbnail.
+ */
+static void saveThumbnailMakeCopy(void) {
+    int x;
+    int y;
+    int channel;
+
+    memset(saveThumbnailCopy, 0, sizeof(saveThumbnailCopy));
+    if (x3_picture_read(0, 0, 0, SAVE_FRAME_WIDTH, SAVE_FRAME_HEIGHT, saveThumbnailFrame) == 0) {
+        for (y = 0; y < SAVE_THUMBNAIL_HEIGHT; y++) {
+            /* The texel position at the pixel's sample point, less half a texel to the texel centres. */
+            float v = (y + 0.5625f) * SAVE_FRAME_HEIGHT / (float)SAVE_THUMBNAIL_HEIGHT - 0.5f;
+            int v0 = (int)(v + 1.0f) - 1;
+            float fv = v - (float)v0;
+
+            for (x = 0; x < SAVE_THUMBNAIL_WIDTH; x++) {
+                float u = (x + 0.5f) * SAVE_FRAME_WIDTH / (float)SAVE_THUMBNAIL_WIDTH - 0.5f;
+                int u0 = (int)(u + 1.0f) - 1;
+                float fu = u - (float)u0;
+                const unsigned char *a = saveFrameTexel(u0, v0);
+                const unsigned char *b = saveFrameTexel(u0 + 1, v0);
+                const unsigned char *c = saveFrameTexel(u0, v0 + 1);
+                const unsigned char *d = saveFrameTexel(u0 + 1, v0 + 1);
+
+                for (channel = 0; channel < 4; channel++) {
+                    float top = a[channel] + (b[channel] - a[channel]) * fu;
+                    float bottom = c[channel] + (d[channel] - c[channel]) * fu;
+
+                    saveThumbnailCopy[(y * SAVE_THUMBNAIL_WIDTH + x) * 4 + channel] =
+                        (unsigned char)zgs_console_to_uint(top + (bottom - top) * fv + 0.5f);
+                }
+            }
+        }
+    }
+    x3_picture_area_set(SAVE_THUMBNAIL_AREA_BASE, saveThumbnailCopy, SAVE_THUMBNAIL_WIDTH, SAVE_THUMBNAIL_HEIGHT);
+}
+
+/* Encodes the save icon (the 128 x 112 picture of the frame) into jpegBuffer at the given quality (10 when quality is
+ * 0 or less). Returns the encoded size. */
 int x3_saveThumbnailEncode(int quality, unsigned char *jpegBuffer) {
     JpegEncodeRequest encodeRequest;
-    unsigned long long bitbltWord;
 
-    bitbltWord = 0x24020000 | (sRender.vram.draw_base << 5);
-    x3_gSaveThumbnailDmaPacket[10] = bitbltWord | (0xC800ULL << 19);
-    x3_gSaveThumbnailDmaPacket[8] = 0x801C0;
-    cacheWritebackRange(x3_gSaveThumbnailDmaPacket, x3_gSaveThumbnailDmaPacket + 24);
-    sceGsSyncPath(0, 0);
-    x3_xglDmaDirectNormal(2, (unsigned int)x3_gSaveThumbnailDmaPacket, 12);
-    sceGsSyncPath(0, 0);
-
+    saveThumbnailMakeCopy();
     memset(&encodeRequest, 0, sizeof(encodeRequest));
     encodeRequest.outputBuffer = jpegBuffer;
-    encodeRequest.frameBufferBase = 0x3800;
-    encodeRequest.frameBufferWidth = 8;
-    encodeRequest.width = 128;
-    encodeRequest.height = 112;
+    encodeRequest.frameBufferBase = SAVE_THUMBNAIL_AREA_BASE;
+    encodeRequest.frameBufferWidth = SAVE_THUMBNAIL_AREA_WIDTH;
+    encodeRequest.width = SAVE_THUMBNAIL_WIDTH;
+    encodeRequest.height = SAVE_THUMBNAIL_HEIGHT;
     encodeRequest.originX = 0;
     encodeRequest.originY = 0;
     if (quality <= 0) {
@@ -575,112 +599,128 @@ int x3_saveThumbnailEncode(int quality, unsigned char *jpegBuffer) {
         encodeRequest.luminanceQuality = quality;
         encodeRequest.chrominanceQuality = quality;
     }
-    encodeRequest.samplingMode = 0;
+    encodeRequest.samplingMode = JPEG_SAMPLING_444;
     x3_xglJpegEncode(&encodeRequest);
     return encodeRequest.outputSize;
 }
 
-typedef struct GifPacketData {
-    u64 value;
-    u64 address;
-} GifPacketData;
-
-#define GIF_PUT(gifCursor, registerValue, registerAddress)                                                             \
-    (gifCursor)->value = (registerValue);                                                                              \
-    (gifCursor)->address = (registerAddress);                                                                          \
-    (gifCursor)++
-
-typedef struct SaveIconUpload {
-    u64 header[8];
-    u64 transferSize; /* +0x40: TRXREG value */
-    u64 registers[3];
-    unsigned int loopCount; /* +0x60: GIFtag NLOOP */
-    unsigned int tagFlags;  /* +0x64: high word of the GIFtag: FLG = IMAGE */
-    u64 tagRegisters;       /* +0x68: GIFtag REGS (unused by IMAGE) */
-} SaveIconUpload;
-
-XglPacket *x3_xglPacketGetCurrent(void);
-void sceVif1PkCnt(XglPacket *packet, unsigned int count);
-void sceVif1PkAddDataN(XglPacket *packet, const void *data, unsigned int qwc);
-void sceVif1PkRef(XglPacket *packet, const void *data, unsigned int qwc, unsigned int a, unsigned int b,
-                  unsigned int c);
-void x3_nmlPacketGsInit(void);
-int x3_xglFontGetDepthIndex(void);
-void x3_xglDirectQueueSubmitRef(void);
-extern int x3_xglDirectQueueCount;
-extern GifPacketData *x3_xglDirectQueueBuffer;
-/* The icon upload packet: GS registers, the TRXREG size, then the image GIFtag (loopCount is set before each send). */
-SaveIconUpload x3_gSaveIconUpload = {
-    {0, 0x5100000600000000ULL, 0x1000000000000004ULL, 0xE, 0x8380000000000ULL, 0x50, 0, 0x51},
-    0,
-    {0x52, 0, 0x53},
-    0x7000,
-    0x08000000,
-    0,
-};
-
-/* Screen x to GS primitive x: x * 16 plus the 0x7000 origin. */
+/* Screen x to the units of the font queue's sprites: x * 16 plus the 0x7000 origin. */
 static inline int gsPrimitiveX(int x) {
     x <<= 4;
     x += 0x7000;
     return x;
 }
 
-/* Screen y to GS primitive y: y * 16 plus the 0x7200 origin. */
+/* Screen y to the units of the font queue's sprites: y * 16 plus the 0x7200 origin. */
 static inline int gsPrimitiveY(int y) {
     y <<= 4;
     y += 0x7200;
     return y;
 }
 
-/* Queues the 128 x 112 save-icon sprite of pictureData at (screenX, screenY): the DMA packet of the picture, then
- * a GIF packet that sets the texture state and the two corners of the sprite. */
-void x3_saveScreenDrawIcon(int screenX, int screenY, void *pictureData, unsigned char alpha) {
-    XglPacket *packet;
-    GifPacketData *gifCursor;
-    GifPacketData *gifStart;
-    int depth;
+/* The picture mixed back by its own alpha over the rectangle: after the sprite wrote the picture with its alpha, this
+ * draws the earlier frame again where the alpha lets it through ((Cs - Cd) * Ad + Cd). The corners are in sixteenths
+ * of a pixel with the drawing origin taken away. */
+static void saveBlendBackByDestAlpha(int x0, int y0, int x1, int y1) {
+    ZrFrame *frame = x3_frame_current();
+    float pictureWidth = (float)x3_frame_picture_width();
+    int shift = x3_frame_anchor_shift(x3_frame_anchor());
+    ZrFxRect rect;
+    ZrState back;
 
-    packet = x3_xglPacketGetCurrent();
-    x3_gSaveIconUpload.transferSize = GS_SET_TRXREG(0x80, 0x70);
-    x3_gSaveIconUpload.loopCount = 0xE00;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &x3_gSaveIconUpload, 28);
-    sceVif1PkRef(packet, pictureData, 0xE00, 0, 0x51000E00, 0);
-    x3_fontQueueColorState(GS_SET_RGBAQ(0, 0, 0, alpha, 0));
-    x3_fontQueueSprite((gsPrimitiveX(screenX) - 0x28) & 0xFFF8, (gsPrimitiveY(screenY) - 0x28) & 0xFFF8,
-                    (gsPrimitiveX(screenX) + 0x518) & 0xFFF8, (gsPrimitiveY(screenY) + 0x478) & 0xFFF8);
-    x3_fontQueueColorState(GS_SET_RGBAQ(0x80, 0x80, 0x80, alpha, 0));
-    x3_nmlPacketGsInit();
-    gifStart = gifCursor = &x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    GIF_PUT(gifCursor, 0, GS_TEXFLUSH);
-    GIF_PUT(gifCursor, 0x264023800UL, GS_TEX0_1);
-    GIF_PUT(gifCursor, (u64)0x80 | ((u64)0x80 << 32), GS_TEXA);
-    GIF_PUT(gifCursor, GS_SET_CLAMP(1, 1, 0, 0, 0, 0), GS_CLAMP_1);
-    GIF_PUT(gifCursor, 0x60, GS_TEX1_1);
-    GIF_PUT(gifCursor, 0x156, GS_PRIM);
-    GIF_PUT(gifCursor, GS_SET_UV(0, 0), GS_UV);
-    depth = x3_xglFontGetDepthIndex();
-    GIF_PUT(gifCursor, GS_SET_XYZ(gsPrimitiveX(screenX), gsPrimitiveY(screenY), (unsigned int)depth), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0x800, 0x700), GS_UV);
-    depth = x3_xglFontGetDepthIndex();
-    GIF_PUT(gifCursor, GS_SET_XYZ(gsPrimitiveX(screenX) + 0x500, gsPrimitiveY(screenY) + 0x460, (unsigned int)depth),
-            GS_XYZ2);
-    x3_xglDirectQueueCount += ((unsigned int)gifCursor - (unsigned int)gifStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    if (frame == 0 || pictureWidth <= 0.0f) {
+        return;
+    }
+    x3_draw_state(&back);
+    x3_draw_depth_write(&back, 0);
+    x3_draw_test(&back, 0, 0, 0, 0, 0, 0, 1, 1);
+    back.blend = ZR_BLEND_DEST_ALPHA;
+    rect.x0 = x0;
+    rect.y0 = y0;
+    rect.x1 = x1;
+    rect.y1 = y1;
+    rect.u0 = ((float)x0 / 16.0f + (float)shift) / pictureWidth;
+    rect.u1 = ((float)x1 / 16.0f + (float)shift) / pictureWidth;
+    rect.v0 = (float)y0 / 16.0f / ZR_GAME_HEIGHT;
+    rect.v1 = (float)y1 / 16.0f / ZR_GAME_HEIGHT;
+    rect.rgba = 0x80808080u;
+    rect.z = 0;
+    zr_fx_draw_capture_rects(frame, X3_FRAME_CAPTURE_WORK, &back, &rect, 1);
 }
 
-s32 x3_xglJpegDecode();
+/* Draws the 128 x 112 save-icon sprite of pictureData (decoded pixels of 32 bits) at (screenX, screenY), 80 x 70
+ * pixels large: first a black sprite of the fade alpha behind it, then the picture as one bilinearly filtered, clamped
+ * sprite with the fade alpha in its colour, mixed with the picture by its own alpha. The original sent the pixels to
+ * texture memory first, here they go to an image of the render services named by the buffer (x3_picture_image),
+ * filled at each draw since the buffer's picture changes with the slot. */
+void x3_saveScreenDrawIcon(int screenX, int screenY, void *pictureData, unsigned char alpha) {
+    ZrFrame *frame;
+    ZrImage *image;
+    ZrState state;
+    X3DrawVertex corners[2];
+    int width = SAVE_THUMBNAIL_WIDTH;
+    int height = SAVE_THUMBNAIL_HEIGHT;
+    int x0;
+    int y0;
 
-/* Decodes the thumbnail JPEG stored at +0x58 of the save image saveImage into the slot buffer decodedDestination:
-   xglJpegDecode gets the words saveImage + 0x58 (source) and decodedDestination (picture buffer). */
-void x3_saveThumbnailDecode(s32 decodedDestination, s32 saveImage) {
-    s32 decodeRequest[8];
+    x3_fontQueueColorState((int)((unsigned int)alpha << 24));
+    x3_fontQueueSprite((gsPrimitiveX(screenX) - 0x28) & 0xFFF8, (gsPrimitiveY(screenY) - 0x28) & 0xFFF8,
+                       (gsPrimitiveX(screenX) + 0x518) & 0xFFF8, (gsPrimitiveY(screenY) + 0x478) & 0xFFF8);
+    x3_fontQueueColorState((int)(((unsigned int)alpha << 24) | 0x808080u));
+    x3_xglFontFlush();
+    frame = x3_frame_current();
+    if (frame == 0 || pictureData == 0) {
+        return;
+    }
+    /* PORT: above the original resolution, the save's sharper picture where it has one (x3_save_picture.h). */
+    image = zgs_save_picture_image(x3_save_picture_game(), pictureData, &width, &height);
+    if (image == 0) {
+        width = SAVE_THUMBNAIL_WIDTH;
+        height = SAVE_THUMBNAIL_HEIGHT;
+        image = x3_picture_image(pictureData, SAVE_THUMBNAIL_WIDTH, SAVE_THUMBNAIL_HEIGHT);
+        if (image == 0) {
+            return;
+        }
+        zr_image_update(image, pictureData);
+    }
+    x0 = X3_DRAW_X(gsPrimitiveX(screenX));
+    y0 = X3_DRAW_Y(gsPrimitiveY(screenY));
+    zr_target_capture(frame, X3_FRAME_CAPTURE_WORK);
+    x3_draw_state(&state);
+    x3_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
+    x3_draw_depth_write(&state, 0);
+    x3_draw_blend(&state, 0, 0, 0, 0, 0);
+    x3_draw_filter(&state, 1);
+    state.color_mask = ZR_WRITE_RGB;
+    state.clamp_u = 1;
+    state.clamp_v = 1;
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = image;
+    state.texture_alpha = 1;
+    state.texture_function = ZR_TFX_MODULATE;
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = x0;
+    corners[0].y = y0;
+    corners[1].x = x0 + 0x500;
+    corners[1].y = y0 + 0x460;
+    corners[1].u = width << 4;
+    corners[1].v = height << 4;
+    corners[0].rgba = corners[1].rgba = ((unsigned int)alpha << 24) | 0x808080u;
+    x3_draw_primitives(&state, X3_DRAW_SPRITES, corners, 2, width, height);
+    saveBlendBackByDestAlpha(x0, y0, x0 + 0x500, y0 + 0x460);
+}
 
-    memset(&decodeRequest[0], 0, 0x20U);
-    decodeRequest[0] = saveImage + 0x58;
-    decodeRequest[1] = decodedDestination;
-    x3_xglJpegDecode(&decodeRequest[0]);
+/* Decodes the thumbnail JPEG stored at +0x58 of the save image saveImage into the slot buffer decodedDestination (128 x
+ * 112 pixels of 32 bits), and hands the picture beside it to the sharper picture of the slot storeSlot of the save store
+ * (x3_save_picture.h). */
+void x3_saveThumbnailDecode(unsigned char *decodedDestination, SaveImage *saveImage, int storeSlot) {
+    JpegDecodeControl decode;
+
+    memset(&decode, 0, sizeof(decode));
+    decode.jpegBytes = saveImage->thumbnail;
+    decode.decodedBuffer = decodedDestination;
+    x3_xglJpegDecode(&decode);
+    zgs_save_picture_load(x3_save_picture_game(), decodedDestination, storeSlot, saveImage->thumbnail);
 }
 
 /* Returns 1 when fileIndex is one of the five file indexes that start at fileTable.scrollLimit - cursorRow + 49 (mod
@@ -700,19 +740,10 @@ int x3_saveScreenFileInWindow(s32 fileIndex) {
     return 0;
 }
 
-struct McCardRequestView {
-    s32 fileIndex;
-    void *screen;
-    s32 size;
-    void (*callback)(void);
-};
-
-int x3_xglMcRequest(int port, int command, struct McCardRequest *cardRequest, void *buffer);
-
 /* Starts loading file fileIndex of the card into slot: the slot's previous file loses its pictureState, the file's
  * picture buffer is cleared and an xglMcRequest read (command 4) fills it. */
 void x3_saveScreenStartSlotLoad(s32 loadSlot, s32 fileIndex) {
-    struct McCardRequestView cardRequest;
+    McFileRequest cardRequest;
     s32 pictureSize;
 
     if (x3_gSaveScreen->cardReadPending == 0) {
@@ -725,16 +756,15 @@ void x3_saveScreenStartSlotLoad(s32 loadSlot, s32 fileIndex) {
         x3_gSaveScreen->fileList.fileEntries[fileIndex].thumbnailSlot = loadSlot;
         x3_gSaveScreen->fileList.fileEntries[fileIndex].pictureState = 1;
         memset(&x3_gSaveScreen->picture, 0, pictureSize);
-        cardRequest.fileIndex = fileIndex;
-        cardRequest.size = pictureSize;
-        cardRequest.screen = &x3_gSaveScreen->picture;
+        cardRequest.saveNumber = fileIndex;
+        cardRequest.contentsSize = pictureSize;
+        cardRequest.bufferAddress = &x3_gSaveScreen->picture;
+        cardRequest.callback = 0;
         x3_xglMcRequest(x3_gSaveScreen->port, 4, &cardRequest, x3_gSaveScreen->scanBuffer);
         x3_gSaveScreen->loadingSlot = loadSlot;
         x3_gSaveScreen->cardReadPending = 1;
     }
 }
-
-void x3_saveThumbnailDecode(s32 decodedDestination, s32 saveImage);
 
 /* Finishes the card read of the loading slot: marks the slot loaded (status 2), then decodes the file's header
  * (saveScreenLoadFileRecord, only for fileState 5) and its thumbnail, unless that header read fails. */
@@ -751,7 +781,7 @@ void x3_saveScreenFinishSlotLoad(void) {
     x3_gSaveScreen->fileList.fileEntries[fileIndex].pictureState = 2;
     if (!(x3_gSaveScreen->fileList.fileEntries[fileIndex].fileState == 5 &&
           x3_saveScreenLoadFileRecord(fileIndex, &x3_gSaveScreen->picture) == 0)) {
-        x3_saveThumbnailDecode((s32)x3_gSaveScreen->thumbnails[slotIndex], (s32)&x3_gSaveScreen->picture);
+        x3_saveThumbnailDecode(x3_gSaveScreen->thumbnails[slotIndex], &x3_gSaveScreen->picture, fileIndex);
     }
     x3_gSaveScreen->cardReadPending = 0;
 }
@@ -779,8 +809,7 @@ void x3_saveScreenStartPendingLoads(void) {
     s32 windowStart;
     s32 i;
     s32 fileIndex;
-    s32 fileEntryOffset;
-    struct McFileFlags *fileEntryFlags;
+    McFileEntry *fileEntryFlags;
 
     if (x3_gSaveScreen->cardReadPending != 0) {
         x3_saveScreenFinishSlotLoad();
@@ -792,8 +821,7 @@ void x3_saveScreenStartPendingLoads(void) {
     windowStart %= 50;
     for (i = 0; i < 5; i++) {
         fileIndex = (windowStart + x3_gSaveWindowOffsets[i] + 50) % 50;
-        fileEntryOffset = 0x5B650 + fileIndex * 24;
-        fileEntryFlags = (struct McFileFlags *)((unsigned char *)x3_gSaveScreen + fileEntryOffset);
+        fileEntryFlags = &x3_gSaveScreen->fileList.fileEntries[fileIndex];
         if ((fileEntryFlags->fileState == 2 || fileEntryFlags->fileState == 5) && fileEntryFlags->pictureState == 0) {
             x3_saveScreenLoadFileIntoFreeSlot(fileIndex);
         }
@@ -803,90 +831,42 @@ void x3_saveScreenStartPendingLoads(void) {
 extern s16 x3_gGameBootMode;
 void x3_dataModeSaveAnswerSet(s32 index);
 void x3_saveScreenFileListUpdate(s32 setup);
-void x3_saveScreenFormatCardUpdate(int formatRequested);
 
-/* Clears keyBits in the key flags of row menuRowIndex of menu, when the menu has entries. */
-static inline void saveMenuKeyClear(PagedTable *menu, s32 menuRowIndex, unsigned short keyBits) {
-    if (menu->capacity != 0) {
-        menu->entryKeys[menuRowIndex].flags &= ~keyBits;
-    }
-}
-
-/* Sets keyBits in the key flags of row menuRowIndex of menu, when the menu has entries. */
-static inline void saveMenuKeySet(PagedTable *menu, s32 menuRowIndex, unsigned short keyBits) {
-    if (menu->capacity != 0) {
-        menu->entryKeys[menuRowIndex].flags |= keyBits;
-    }
-}
-
-/* Port menu. Key bit 0x100 of each port entry is cleared when its card result is 1 or 2, else set. setup builds
- * the port menu texts; otherwise the port menu runs (pagedTableUpdate) and its selection picks a port. */
+/* The first menu of the screen. PORT: there is one save folder and no choice between two memory card slots, so the
+ * menu of the two slots and Cancel is gone. The first turn here, once the folder answers, takes it as the first slot
+ * as Circle on its row did and goes to the list of the files. Any return to this menu (after an error sheet) leaves
+ * the screen, as Cancel did. Cancel and Triangle leave at once, and in boot mode 2 they answer the data mode. */
 void x3_saveScreenPortMenuUpdate(s32 setup) {
-    s32 selection;
-    s32 port;
-    PagedTable *table = &x3_gSaveScreen->portTable;
-
-    for (port = 0; port < 2; port++) {
-        if (x3_gSaveScreen->fileList.portResult[port] == 1 || x3_gSaveScreen->fileList.portResult[port] == 2) {
-            saveMenuKeyClear(table, port, 0x100);
-        } else {
-            saveMenuKeySet(table, port, 0x100);
-        }
-    }
     if (setup != 0) {
         x3_keyGuideClearEntries();
-        x3_keyGuideAddEntry(0x10, x3_messageTextGet(0x20));
-        x3_keyGuideAddEntry(0x40, x3_messageTextGet(x3_gGameBootMode == 2 ? 0x9E : 0x1F));
         x3_keyGuideAddEntry(0x20, x3_messageTextGet(0x1E));
         x3_keyGuideCommit();
-        x3_saveScreenSetMessage(x3_messageTextGet(x3_gSaveScreen->mode + 0x28A));
+        x3_saveScreenSetMessage(0);
         x3_gSaveScreen->messagePending = 0;
-        x3_saveScreenSetFormattedMessage(x3_messageTextGet(x3_gSaveScreen->mode + 0x258), 0);
         return;
     }
-    x3_pagedTableAnimateSlots(table);
-    if (x3_pagedTableUpdate(table, &selection)) {
-        if (selection >= 3) {
-            if (x3_gGameBootMode == 2) {
-                x3_dataModeSaveAnswerSet(0);
-            }
-            x3_saveScreenSetMenuAndDraw(0, 0);
-        } else if (selection != 0) {
-            x3_seVoiceStartDefault(2);
-            x3_gSaveScreen->port = selection - 1;
-            switch (x3_gSaveScreen->fileList.portResult[selection - 1]) {
-            case 1: x3_saveScreenSetMenuAndDraw(x3_saveScreenFileListUpdate, x3_saveScreenDrawMenu); break;
-            case 2:
-                x3_saveScreenSetMessage(x3_saveScreenFormatText(x3_messageTextGet(0x28E), selection, 0));
-                if (x3_gSaveScreen->mode == 1) {
-                    x3_saveScreenSetMenuAndDraw(x3_saveScreenFileListUpdate, x3_saveScreenDrawMenu);
-                } else {
-                    x3_saveScreenSetDraw(0);
-                    x3_saveScreenStartGauge(x3_messageTextGet(0x260), 1, x3_saveScreenFormatCardUpdate, 0);
-                    x3_saveScreenSetMessageText(x3_messageTextGet(0x28C));
-                }
-                break;
-            }
-        } else {
-            if (x3_menuPadConfirmPressed()) {
-                x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_messageTextGet(0x28C), x3_gSaveScreen->portTable.cursor + 1, 0),
-                                    1, x3_saveScreenPortMenuUpdate, x3_saveScreenDrawMenu);
-            }
+    if (x3_gSaveScreen->portAsked == 0) {
+        u16 cardResult = x3_gSaveScreen->fileList.portResult[0];
+
+        if (cardResult == 1 || cardResult == 2) {
+            x3_gSaveScreen->portAsked = 1;
+            x3_gSaveScreen->port = 0;
+            x3_saveScreenSetMenuAndDraw(x3_saveScreenFileListUpdate, x3_saveScreenDrawMenu);
+            return;
         }
-    } else {
-        if (x3_menuPadStatusGet()->pressed & 0x50) {
-            if (x3_gGameBootMode == 2) {
-                if (x3_menuPadStatusGet()->pressed & 0x40) {
-                    x3_seVoiceStartDefault(2);
-                    x3_dataModeSaveAnswerSet(2);
-                } else {
-                    x3_seVoiceStartDefault(7);
-                    x3_dataModeSaveAnswerSet(1);
-                }
-                x3_gSaveScreen->displayState = 1;
+    }
+    if (x3_gSaveScreen->portAsked != 0 || (x3_menuPadStatusGet()->pressed & 0x50)) {
+        if (x3_gGameBootMode == 2) {
+            if (x3_menuPadStatusGet()->pressed & 0x40) {
+                x3_seVoiceStartDefault(2);
+                x3_dataModeSaveAnswerSet(2);
             } else {
-                x3_saveScreenSetMenuAndDraw(0, 0);
+                x3_seVoiceStartDefault(7);
+                x3_dataModeSaveAnswerSet(1);
             }
+            x3_gSaveScreen->displayState = 1;
+        } else {
+            x3_saveScreenSetMenuAndDraw(0, 0);
         }
     }
 }
@@ -895,107 +875,14 @@ void x3_xglFontPrintTitle(void);
 void x3_xglFontPrintShadowEffect(s32 a, s32 b, s32 c);
 void x3_xglFontSetColor(s32 red, s32 green, s32 blue);
 
-/* Draws the save menu panel: the title bar, the three rows of the file list (or of the port list) and the three
- * text rows of the portMenu, each row's brightness taken from its flag byte. */
+/* PORT: the original drew here the panel of the memory card slots and Cancel, with the selected slot lit while its
+ * directory was read. The saves are in one folder, so the panel is gone (x3_saveScreenPortMenuUpdate). */
 void x3_saveScreenDrawMenu(u8 alpha) {
-    s32 i;
-    FontRect rect;
-    PagedTable *portMenu = &x3_gSaveScreen->portTable;
-
-    x3_xglFontSetAlphaScale(alpha);
-    rect.left = 0x79C8;
-    rect.top = 0x7CF8;
-    rect.right = 0x8668;
-    rect.bottom = 0x8268;
-    x3_fontQueueColorState(0x73221E1D);
-    x3_xglFontDrawBoxBlend(&rect, 2, 0, 0);
-    x3_fontQueueColorState(0x80562E2D);
-    x3_xglFontDrawStringScaled(0x7A48, 0x7D18, x3_messageTextGet(0x25F), 0xD);
-    rect.top = 0x7DE8;
-    x3_fontQueueColorState(0x73423732);
-    for (i = 3; i >= 0; i--) {
-        x3_fontQueueLine(0x79E8, rect.top, 0x8648, rect.top);
-        rect.top += 0x160;
-    }
-    if (x3_gSaveScreen->menu == x3_saveScreenFileListUpdate) {
-        x3_fontQueueColorState(0x5AF98980);
-        x3_highlightBarDraw(0x79E8, (0x7DE8 + x3_gSaveScreen->port * 0x160) & 0xFFF8, 0xC60, 0x160);
-    } else {
-        rect.top = 0x7DE8;
-        for (i = 0; i < 3; i++) {
-            x3_fontQueueColorState(((u64)(u8)((u32)x3_pagedTableGetSlotByte(portMenu, i) >> 1) << 24) | 0xE3FF5F);
-            x3_highlightBarDraw(0x79E8, rect.top, 0xC60, 0x160);
-            rect.top += 0x160;
-        }
-    }
-    rect.top = 0xBF;
-    x3_xglFontPrintTitle();
-    x3_xglFontPrintShadowEffect(0, 0, 0);
-    for (i = 0; i < 3; i++) {
-        s32 brightness = x3_pagedTableGetFlagByte(portMenu, i);
-        const char *text = x3_pagedTableGetEntryAt(portMenu, i);
-        s32 width = x3_xglFontGetFormattedWidth(text);
-        u32 color = 0x80626262;
-
-        if (i == portMenu->cursor) {
-            color = x3_gSaveScreen->menu == x3_saveScreenFileListUpdate ? 0x807C4440 : 0x80767B5D;
-        }
-        x3_xglFontSetColor((u8)(((color & 0xFF) * brightness) >> 7), (u8)((((color >> 8) & 0xFF) * brightness) >> 7),
-                        (u8)((((color >> 16) & 0xFF) * brightness) >> 7));
-        x3_xglFontPrintIndexed(0x100 - (width >> 1), rect.top, text);
-        rect.top += 0x16;
-    }
+    (void)alpha;
 }
 
 void x3_saveScreenSetRequestFlag(void);
 void x3_menuFrameStep(void);
-s32 x3_xglMcMain(s32 mode, struct McScreen *screen);
-
-typedef struct PortResultWord {
-    s32 value;
-} PortResultWord;
-
-/* Card format and check screen. formatRequested starts the format request (command 7); otherwise polls the card
- * (xglMcMain, at most 101 times while it stays busy) and shows the result of the port. */
-void x3_saveScreenFormatCardUpdate(int formatRequested) {
-    int pollCount;
-
-    if (formatRequested != 0) {
-        x3_keyGuideSetStandard(0, 0);
-        x3_saveScreenSetMessage(x3_saveScreenFormatText(x3_messageTextGet(0x28F), x3_gSaveScreen->port + 1, 0));
-        x3_saveScreenSetMessageText(x3_messageTextGet(0x290));
-        x3_saveScreenSetRequestFlag();
-        x3_xglMcRequest(x3_gSaveScreen->port, 7, 0, x3_gSaveScreen->scanBuffer);
-        return;
-    }
-    pollCount = 0;
-    if (x3_gSaveScreen->fileList.portResult[x3_gSaveScreen->port] != 0xFF) {
-    poll:
-        if (x3_gSaveScreen->fileList.portResult[x3_gSaveScreen->port] == 2) {
-            ((PortResultWord *)x3_gSaveScreen->fileList.portResult)->value = x3_xglMcMain(2, x3_gSaveScreen);
-            pollCount++;
-            x3_menuFrameStep();
-            if (pollCount < 101) {
-                goto poll;
-            }
-        }
-        x3_gSaveScreen->messagePending = 0;
-        if (x3_gSaveScreen->fileList.portResult[x3_gSaveScreen->port] == 1) {
-            x3_saveScreenSetMenuAndDraw(x3_saveScreenFileListUpdate, x3_saveScreenDrawMenu);
-        } else {
-            x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_messageTextGet(0x290), x3_gSaveScreen->port + 1, 0), 1,
-                                x3_saveScreenPortMenuUpdate, x3_saveScreenDrawMenu);
-        }
-        ((void (*)())x3_saveScreenHandleError)();
-    }
-}
-
-struct McCardRequestAlt {
-    s32 fileIndex;
-    void *screen;
-    s32 size;
-    void (*callback)(void);
-};
 
 void x3_saveScreenClearRecords(void);
 
@@ -1005,7 +892,7 @@ void x3_saveScreenDrawFileList(u8 alpha);
 /* Save-file list screen. setup starts the card directory read (command 2) and builds the file table; otherwise
  * the uiState machine reads the free space, then counts the saved files and grants the file entries. */
 void x3_saveScreenFileListUpdate(s32 setup) {
-    struct McCardRequestAlt cardRequest;
+    McFileRequest cardRequest;
     s32 i;
     s32 fileIndex;
     s32 grantedCount;
@@ -1022,7 +909,7 @@ void x3_saveScreenFileListUpdate(s32 setup) {
         fileMenu = &x3_gSaveScreen->fileTable;
         x3_pagedTableSetPageSizes(fileMenu, 3, 0);
         for (i = 0; i < 50; i++) {
-            x3_pagedTableAppend(fileMenu, (void *)i, 2);
+            x3_pagedTableAppend(fileMenu, (void *)(intptr_t)i, 2);
         }
         fileMenu->flags |= 0x16;
         x3_gSaveScreen->cursorRow = 0;
@@ -1031,8 +918,10 @@ void x3_saveScreenFileListUpdate(s32 setup) {
         x3_gSaveScreen->ringAlpha[2] = 0;
         x3_saveScreenClearRecords();
         x3_xglMcReset();
-        cardRequest.fileIndex = -1;
-        cardRequest.screen = x3_gSaveScreen;
+        cardRequest.saveNumber = -1;
+        cardRequest.bufferAddress = x3_gSaveScreen;
+        cardRequest.contentsSize = 0;
+        cardRequest.callback = 0;
         x3_xglMcRequest(x3_gSaveScreen->port, 2, &cardRequest, x3_gSaveScreen->scanBuffer);
         return;
     }
@@ -1075,7 +964,7 @@ void x3_saveScreenFileListUpdate(s32 setup) {
         grantedCount = x3_saveScreenGrantFileStates();
         x3_gSaveScreen->cardBusy = 0;
         if (x3_gSaveScreen->fileCount == 0 && grantedCount == 0 && x3_gSaveScreen->mode == 0) {
-            x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_messageTextGet(0x28D), x3_gSaveScreen->port + 1, 0x5F), 1,
+            x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_messageTextGet(0x28D), 0x5F, 0), 1,
                                 x3_saveScreenPortMenuUpdate, x3_saveScreenDrawMenu);
             return;
         }
@@ -1191,7 +1080,7 @@ void x3_saveScreenMenuStep(s32 setup) {
                 x3_saveScreenShowSheet(x3_messageTextGet(0x29F), 1, x3_saveScreenMenuStep, x3_saveScreenDrawFileList);
                 x3_saveScreenBeginLevelFade();
             } else {
-                x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_messageTextGet(0x28D), saveScreen()->port + 1, 0x5F), 1,
+                x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_messageTextGet(0x28D), 0x5F, 0), 1,
                                     x3_saveScreenMenuStep, x3_saveScreenDrawFileList);
                 x3_saveScreenBeginLevelFade();
             }
@@ -1244,8 +1133,6 @@ void x3_saveScreenDrawGlyphColumn(s32 column, s32 firstTextId, s32 packedGlyphs,
     }
 }
 
-void x3_xglFontPrintAlphaCommand();
-void x3_xglFontPrintScaleEscape();
 
 /* Fade product alpha * scale shifted down by 7, so a scale of 128 is full strength. */
 static inline unsigned long long alphaMul(s32 scale, s32 alpha) {
@@ -1347,9 +1234,6 @@ void x3_saveScreenDrawFileRow(s32 fileIndex, s32 row, u8 alpha) {
     }
 }
 
-void x3_fontDrawPanelFrame(u16 *pos, s32 a, s32 b);
-void x3_fontDrawRotatedSpriteU143(u16 *pos, s32 index, s32 w, s32 h);
-
 /* Draws the whole save file list (rows at the scroll position), the three cursor
    rings and the two picture frames. alpha is the fade of the screen. */
 void x3_saveScreenDrawFileList(u8 alpha) {
@@ -1362,7 +1246,7 @@ void x3_saveScreenDrawFileList(u8 alpha) {
     s32 nextRowY;
     s32 rowFade;
     s32 tableRow;
-    u16 queuePos[2];
+    ScreenPoint queuePos;
     PagedTable *fileTable = &x3_gSaveScreen->fileTable;
 
     x3_xglFontSetAlphaScale(alpha);
@@ -1395,21 +1279,21 @@ void x3_saveScreenDrawFileList(u8 alpha) {
     }
     x3_xglFontSetColorScale(128);
     x3_xglFontResetState();
-    queuePos[0] = 29320;
-    queuePos[1] = 30184;
+    queuePos.x = 29320;
+    queuePos.y = 30184;
     for (loopIndex = 0; loopIndex < 3; loopIndex++) {
         x3_fontQueueColorState((alphaMul(x3_menuPulseFastGet() / 2 + 64, x3_gSaveScreen->ringAlpha[loopIndex]) << 24) |
                             0x71802F);
-        x3_fontDrawPanelFrame(queuePos, 6896, 1648);
-        queuePos[1] += 1648;
+        x3_fontDrawPanelFrame(&queuePos, 6896, 1648);
+        queuePos.y += 1648;
     }
     x3_xglFontSetColorScale((u8)(x3_menuPulseMidGet() + 64));
     x3_fontQueueColorState(0x80562E2D);
-    queuePos[0] = 32632;
-    queuePos[1] = 29896;
-    x3_fontDrawRotatedSpriteU143(queuePos, 0, 272, 272);
-    queuePos[1] = -30392;
-    x3_fontDrawRotatedSpriteU143(queuePos, 2, 272, 272);
+    queuePos.x = 32632;
+    queuePos.y = 29896;
+    x3_fontDrawRotatedSpriteU143(&queuePos, 0, 272, 272);
+    queuePos.y = -30392;
+    x3_fontDrawRotatedSpriteU143(&queuePos, 2, 272, 272);
     x3_xglFontSetColorScale(128);
 }
 
@@ -1425,28 +1309,17 @@ void x3_saveScreenDrawLevel(void) {
 
 extern char *x3_gFontEscapeBuffer;
 extern char x3_gSaveIconEmptyTitleText[];
-extern u8 x3_gSaveClearMark[];
-extern s32 x3_xglMcSetIconTitle(s32 a, s32 b, s32 c);
-
-typedef struct LoopStatusView {
-    u32 flags;
-    u8 unmodeled_04[4];
-    s16 placeNumber;
-} LoopStatusView;
-
-extern LoopStatusView x3_gGameLoopRuntimeStorage;
 
 /* Builds the title text of the save icon shown in the memory card browser (the leader's name, the level as two digits,
    and the clear word when the place is 7600, loop flag 0x08000000 or the image clear mark is set).
-   fileBuffer and fileNumber are handed on unchanged to xglMcSetIconTitle. */
-s32 x3_saveScreenBuildIconTitle(s32 fileBuffer, s32 fileNumber) {
+   fileBuffer is the create request's buffer and fileNumber the save number, both handed on to xglMcSetIconTitle. */
+void x3_saveScreenBuildIconTitle(McCreateFileTable *fileBuffer, s32 fileNumber) {
     char *iconTitleText;
     char *titleText;
     char *tensText;
     char *onesText;
     char *labelText;
     BattleStats *rosterEntry;
-    LoopStatusView *status;
     s32 level;
 
     iconTitleText = x3_gFontEscapeBuffer;
@@ -1458,29 +1331,22 @@ s32 x3_saveScreenBuildIconTitle(s32 fileBuffer, s32 fileNumber) {
     if (level >= 10) {
         tensText = x3_messageTextGet((level / 10) % 10 + 631);
     }
-    status = &x3_gGameLoopRuntimeStorage;
-    if (status->placeNumber == 7600 || (status->flags & 0x08000000) != 0 || x3_gSaveClearMark[0] != 0) {
+    if (GAME_LOOP_BLOCK->placeNumber == 7600 || (GAME_LOOP_BLOCK->loopFlags & 0x08000000) != 0 ||
+        x3_gSaveClearMark[0] != 0) {
         titleText = x3_messageTextGet(641);
     }
     labelText = x3_messageTextGet(630);
     sprintf(iconTitleText, labelText, x3_messageTextGet(x3_battleRosterCursorEntryIdGet(0) + 679), tensText, onesText,
             titleText);
-    return x3_xglMcSetIconTitle(fileBuffer, fileNumber, iconTitleText);
+    x3_xglMcSetIconTitle(fileBuffer, fileNumber, iconTitleText);
 }
 
-struct McCardRequestSave {
-    s32 fileIndex;
-    void *screen;
-    s32 size;
-    void (*callback)(void);
-};
-
-extern u8 *x3_gSaveFileBuffer;
+extern McCreateFileTable *x3_gSaveFileBuffer;
 
 /* Card state machine of the save: setup != 0 enters it. Builds the icon title, sends CREATE and
    then SAVE of the packed image, shows the result and waits for the menu. */
 void x3_saveScreenSaveState(s32 setup) {
-    struct McCardRequestSave cardRequest;
+    McFileRequest cardRequest;
     McFileList *list;
 
     if (setup != 0) {
@@ -1500,11 +1366,13 @@ void x3_saveScreenSaveState(s32 setup) {
             break;
         }
         {
-            u8 *file = x3_gSaveFileBuffer;
+            McCreateFileTable *file = x3_gSaveFileBuffer;
 
-            cardRequest.fileIndex = x3_gSaveScreen->levelIndex[0];
-            cardRequest.screen = file;
-            x3_saveScreenBuildIconTitle(file, cardRequest.fileIndex + 1);
+            cardRequest.saveNumber = x3_gSaveScreen->levelIndex[0];
+            cardRequest.bufferAddress = file;
+            cardRequest.contentsSize = 0;
+            cardRequest.callback = 0;
+            x3_saveScreenBuildIconTitle(file, cardRequest.saveNumber + 1);
             x3_xglMcRequest(x3_gSaveScreen->port, 6, &cardRequest, x3_gSaveScreen->scanBuffer);
             x3_gSaveScreen->uiState = 1;
         }
@@ -1521,9 +1389,10 @@ void x3_saveScreenSaveState(s32 setup) {
             x3_saveScreenStartPendingLoads();
             break;
         }
-        cardRequest.fileIndex = x3_gSaveScreen->levelIndex[0];
-        cardRequest.screen = &x3_gSaveImage;
-        cardRequest.size = sizeof(x3_gSaveImage);
+        cardRequest.saveNumber = x3_gSaveScreen->levelIndex[0];
+        cardRequest.bufferAddress = &x3_gSaveImage;
+        cardRequest.contentsSize = sizeof(x3_gSaveImage);
+        cardRequest.callback = 0;
         x3_xglMcImagePack();
         x3_xglMcRequest(x3_gSaveScreen->port, 5, &cardRequest, x3_gSaveScreen->scanBuffer);
         x3_gSaveScreen->uiState = 11;
@@ -1541,14 +1410,14 @@ void x3_saveScreenSaveState(s32 setup) {
                 x3_saveThumbnailDecode(
                     x3_gSaveScreen
                         ->thumbnails[x3_gSaveScreen->fileList.fileEntries[x3_gSaveScreen->levelIndex[0]].thumbnailSlot],
-                    &x3_gSaveImage);
+                    &x3_gSaveImage, x3_gSaveScreen->levelIndex[0]);
             } else {
                 x3_saveScreenStartPendingLoads();
             }
             x3_saveScreenLoadFileRecord(x3_gSaveScreen->levelIndex[0], &x3_gSaveImage);
             x3_saveScreenSetMessageText(x3_messageTextGet(0x28C));
             x3_gSaveScreen->cardBusy = 0;
-            ((void (*)(void))x3_saveScreenHandleError)();
+            x3_saveScreenHandleError(x3_gSaveScreen, 0);
             x3_saveScreenSetMessage(x3_messageTextGet(0x29B));
             x3_keyGuideClearEntries();
             x3_keyGuideAddEntry(0x10, x3_messageTextGet(0x20));
@@ -1582,17 +1451,10 @@ void x3_saveScreenSaveState(s32 setup) {
     x3_mcFileListScrollStep(&x3_gSaveScreen->fileList, 2);
 }
 
-struct McCardRequestLoad {
-    s32 fileIndex;
-    void *screen;
-    s32 size;
-    void (*callback)(void);
-};
-
 /* Card state machine of the load: setup != 0 enters it. One LOAD request (command 4) straight into
    the save image, then the same wait for the menu. */
 void x3_saveScreenLoadState(s32 setup) {
-    struct McCardRequestLoad cardRequest;
+    McFileRequest cardRequest;
 
     if (setup != 0) {
         x3_gSaveScreen->uiState = 0;
@@ -1611,9 +1473,10 @@ void x3_saveScreenLoadState(s32 setup) {
             x3_saveScreenStartPendingLoads();
             break;
         }
-        cardRequest.fileIndex = x3_gSaveScreen->levelIndex[0];
-        cardRequest.screen = &x3_gSaveImage;
-        cardRequest.size = sizeof(x3_gSaveImage);
+        cardRequest.saveNumber = x3_gSaveScreen->levelIndex[0];
+        cardRequest.bufferAddress = &x3_gSaveImage;
+        cardRequest.contentsSize = sizeof(x3_gSaveImage);
+        cardRequest.callback = 0;
         x3_xglMcRequest(x3_gSaveScreen->port, 4, &cardRequest, x3_gSaveScreen->scanBuffer);
         x3_gSaveScreen->uiState = 1;
         break;
@@ -1625,7 +1488,7 @@ void x3_saveScreenLoadState(s32 setup) {
     case 2:
         if (x3_gSaveScreen->fileList.scrollLimit == x3_gSaveScreen->fileList.shownPosition) {
             x3_gSaveScreen->cardBusy = 0;
-            ((void (*)(void))x3_saveScreenHandleError)();
+            x3_saveScreenHandleError(x3_gSaveScreen, 0);
             x3_saveScreenSetMessage(x3_messageTextGet(0x29C));
             x3_keyGuideClearEntries();
             x3_keyGuideAddEntry(0x40, x3_messageTextGet(0x9F));
@@ -1651,9 +1514,7 @@ void x3_saveScreenLoadState(s32 setup) {
     x3_mcFileListScrollStep(&x3_gSaveScreen->fileList, 1);
 }
 
-void x3_xglFontFlush(void);
 void x3_fontQueueSpriteReset(void);
-void x3_shardFieldUpdate(void *fields);
 void x3_gaugeBarDrawAt(void *list, s32 a, s32 b);
 void x3_xglFontPrintOutlineEffect(s32 a, s32 b, s32 c, s32 d);
 
@@ -1676,7 +1537,7 @@ void x3_saveScreenDraw(void) {
     x3_xglFontSetAlphaScale(0x80);
     x3_fontQueueSpriteReset();
     x3_xglFontSetAlphaScale(saveScreenFadeAlpha());
-    x3_shardFieldUpdate(x3_gSaveScreen->fields);
+    x3_shardFieldUpdate((ShardField *)&x3_gSaveScreen->fields);
     x3_xglFontBindAtlas();
     if (x3_gSaveScreen->drawFading != 0 && x3_gSaveScreen->fileList.fadingAlpha.level != 0) {
         x3_gSaveScreen->drawFading(x3_gSaveScreen->fileList.fadingAlpha.level);
@@ -1717,8 +1578,6 @@ void x3_saveScreenDraw(void) {
     x3_xglFontSetAlphaScale(0x80);
 }
 
-struct McScreen *x3_memPoolAlloc();
-
 /* Allocates the save screen state block (0x5BB40 bytes) from the pool, zeroes it and makes it gSaveScreen. Returns 1.
  */
 s32 x3_saveScreenCreate(void) {
@@ -1726,16 +1585,18 @@ s32 x3_saveScreenCreate(void) {
 
     x3_menuDrawListInit();
     x3_pagedTablePoolInit();
-    screen = x3_memPoolAlloc(0x5BB40);
+    /* PORT: the block has the size of the state as built here (0x5BB40 bytes on the console): its pointers are
+     * wider, and the console's size left the last fields outside the block. */
+    screen = (struct McScreen *)x3_memPoolAlloc(sizeof(*screen));
     x3_gSaveScreen = screen;
-    memset(screen, 0, 0x5BB40U);
+    memset(screen, 0, sizeof(*screen));
     x3_systemMessageTableEnable();
     return 1;
 }
 
-extern const char *x3_gSaveImagePath;
+extern char *x3_gSaveImagePath;
 
-const char x3_gSaveIconPathTemplateText[24] = "mnu\\xx\\icon.bin";
+char x3_gSaveIconPathTemplateText[24] = "mnu\\xx\\icon.bin";
 
 /* Completion callback of the save file read: 4 marks the file image ready, -2 and -1 read it again. */
 void x3_saveFileReadCallback(s32 fileReadState, s32 unusedA, s32 unusedB) {
@@ -1752,69 +1613,51 @@ void x3_saveFileReadCallback(s32 fileReadState, s32 unusedA, s32 unusedB) {
     }
 }
 
-typedef struct EncodedThumbnail {
-    unsigned char bytes[0x1000];
-} EncodedThumbnail;
-
-/* The five-word command block filterGlobalFadeAwayStart and Mode1 send. */
-typedef struct ScratchpadCommand {
-    s32 words[5];
-} ScratchpadCommand;
-
-typedef struct GameLoopRuntime {
-    s32 flags;
-    unsigned char unmodeled_04[0x170];
-    unsigned char slotState[4]; /* +0x174 */
-} GameLoopRuntime;
-
-extern EncodedThumbnail x3_gSaveThumbnailEncoded;
-void x3_memPoolFree(void *block);
 s32 x3_xglCdServiceIfPending(void);
-void x3_filterGlobalFadeInStart(ScratchpadCommand *command);
-void x3_filterGlobalFadeAwayStart(ScratchpadCommand *command);
-void x3_slotSetupMode0(s32 a, s32 b, void *c);
-unsigned char *x3_stateBlockGet(void);
-void x3_pxySetColorScale(void *colorScale);
+void x3_pxySetColorScale(Vector4 *colorScale);
 void x3_pxyEnableFlag8(void);
 void x3_messageSystemStep(void);
 void x3_XenoActorDisp(void);
-void x3_xglPadSetRepeat(s32 a, s32 b, s32 c, s32 d);
+
+/* One frame of the game behind the save screen: the slot setup of a running place, the colour scale of the models, the
+ * messages and the actors, then the menu frame. */
+static void saveScreenBackdropFrame(void) {
+    if (GAME_LOOP_BLOCK->loopFlags & 0x40) {
+        x3_slotSetupMode0(0xA0, 0x22, GAME_LOOP_BLOCK->scriptParamSlots);
+    }
+    x3_pxySetColorScale(&x3_stateBlockGet()->vector850);
+    x3_pxyEnableFlag8();
+    x3_messageSystemStep();
+    x3_XenoActorDisp();
+    x3_menuFrameStep();
+}
 
 /* Builds the save screen menus, the first thumbnail and the file read for the current mode, then waits for the CD read.
  */
 void x3_saveScreenSetup(void) {
-    PagedTable *portMenu = &x3_gSaveScreen->portTable;
     unsigned char *thumbnailBuffer;
     s32 thumbnailQuality;
 
-    x3_pagedTableInit(portMenu, 3);
-    x3_pagedTableSetPageSizes(portMenu, 3, 0);
-    x3_pagedTableAppend(portMenu, (void *)x3_messageTextGet(0x25A), 0x101);
-    x3_pagedTableAppend(portMenu, (void *)x3_messageTextGet(0x25B), 0x101);
-    x3_pagedTableAppend(portMenu, (void *)x3_messageTextGet(x3_gGameBootMode == 2 ? 0x9E : 0x25C), 1);
-    portMenu->flags |= 0x48;
-    portMenu->navOptions |= 0x100;
-    if (x3_gSaveScreen->mode == 0) {
-        x3_pagedTableSeek(portMenu, x3_gSaveGameHeader.port & 1);
-    } else {
-        x3_pagedTableSeek(portMenu, 0);
-    }
     x3_pagedTableInit(&x3_gSaveScreen->fileTable, 50);
     x3_gSaveScreen->fileList.portResult[0] = x3_gSaveScreen->fileList.portResult[1] = 0;
     x3_gSaveScreen->fade = 0;
     x3_choicePromptInit(&x3_gSaveScreen->gauge, 0, 0, 0);
     x3_keyGuideReset();
     x3_helpLineReset();
+    x3_gSaveScreen->portAsked = 0;
     if (x3_gSaveScreen->mode == 0) {
         thumbnailBuffer = (unsigned char *)x3_memPoolAlloc(0xE000);
         memset(thumbnailBuffer, 0, 0xE000);
         thumbnailQuality = 75;
-        while (x3_saveThumbnailEncode(thumbnailQuality, thumbnailBuffer) > 0x1000) {
+        while (x3_saveThumbnailEncode(thumbnailQuality, thumbnailBuffer) > SAVE_THUMBNAIL_BYTES) {
             thumbnailQuality -= 25;
         }
-        x3_gSaveThumbnailEncoded = *(EncodedThumbnail *)thumbnailBuffer;
+        /* PORT: the sharper picture of the same frame, written beside the image that holds this thumbnail
+         * (engine/zgs_save_picture.h). */
+        zgs_save_picture_take(x3_save_picture_game(), thumbnailBuffer);
+        memcpy(x3_gSaveThumbnailEncoded, thumbnailBuffer, SAVE_THUMBNAIL_BYTES);
         x3_memPoolFree(thumbnailBuffer);
-        x3_gSaveFileBuffer = x3_memPoolAlloc(0x4000);
+        x3_gSaveFileBuffer = (McCreateFileTable *)x3_memPoolAlloc(0x4000);
         x3_gSaveScreen->fileImageReady = 0;
         x3_xglGetLanguageCode(x3_gSaveImagePath + 4);
         x3_xglCdReadFile(x3_gSaveImagePath, x3_gSaveFileBuffer, 1, x3_saveFileReadCallback);
@@ -1823,20 +1666,13 @@ void x3_saveScreenSetup(void) {
                 x3_menuFrameStep();
             }
         } else {
-            ScratchpadCommand command = {{10, 0, 0, 0, 0x80}};
+            s32 command[5] = {10, 0, 0, 0, 0x80};
 
-            x3_filterGlobalFadeInStart(&command);
+            x3_filterGlobalFadeInStart(command);
             while (x3_xglCdServiceIfPending()) {
-                if (x3_gGameLoopRuntimeStorage.flags & 0x40) {
-                    x3_slotSetupMode0(0xA0, 0x22, ((GameLoopRuntime *)&x3_gGameLoopRuntimeStorage)->slotState);
-                }
-                x3_pxySetColorScale(x3_stateBlockGet() + 0x850);
-                x3_pxyEnableFlag8();
-                x3_messageSystemStep();
-                x3_XenoActorDisp();
-                x3_menuFrameStep();
+                saveScreenBackdropFrame();
             }
-            x3_filterGlobalFadeAwayStart(&command);
+            x3_filterGlobalFadeAwayStart(command);
         }
     } else {
         x3_gSaveFileBuffer = 0;
@@ -1847,7 +1683,6 @@ void x3_saveScreenSetup(void) {
 
 void x3_xglPadSetDefaults(void);
 void x3_Vibration_Stop(void);
-void x3_shardFieldRelease(void *block);
 
 /* Tears the save screen down: stops the pad and the vibration, waits for the card, frees the buffers and the screen. */
 void x3_saveScreenDestroy(void) {
@@ -1857,7 +1692,9 @@ void x3_saveScreenDestroy(void) {
     while (x3_xglCdServiceIfPending() != 0) {
         x3_menuFrameStep();
     }
-    x3_shardFieldRelease(x3_gSaveScreen->fields);
+    /* PORT: the sharper pictures of the slots and the one taken for this screen's save. */
+    zgs_save_picture_release(x3_save_picture_game());
+    x3_shardFieldRelease(&x3_gSaveScreen->fields);
     if (x3_gSaveFileBuffer != 0) {
         x3_memPoolFree(x3_gSaveFileBuffer);
     }
@@ -1866,40 +1703,26 @@ void x3_saveScreenDestroy(void) {
     x3_gSaveScreen = 0;
 }
 
-int sceMcSync(s32 mode, s32 *cmd, s32 *result);
-int x3_slotTransitionFramesLeft(void);
-void x3_memPoolInit(void *block, s32 size);
-void x3_memPoolReset(void);
 s32 x3_saveScreenSession(s32 mode);
+s32 x3_saveScreenLoop(void);
 
 /* One save screen session: syncs the card, optionally runs a frame, then runs the screen with its own pool. */
 s32 x3_saveScreenRun(s32 mode) {
-    s32 syncCmd;
-    s32 syncResult;
     s32 savedVsyncsPerFrame;
     s32 screenResult;
 
     savedVsyncsPerFrame = x3_gVsyncsPerFrame;
-    sceMcSync(0, &syncCmd, &syncResult);
-    ((void (*)(void))x3_xglMcMain)();
-    sceMcSync(0, &syncCmd, &syncResult);
-    ((void (*)(void))x3_xglMcMain)();
-    sceMcSync(0, &syncCmd, &syncResult);
+    /* The original synced the card between two steps of its service. The card layer answers at once. */
+    x3_xglMcMain();
+    x3_xglMcMain();
     if (mode == 0) {
         if (x3_slotTransitionFramesLeft() != 0) {
             return 0;
         }
-        if (x3_gGameLoopRuntimeStorage.flags & 0x40) {
-            x3_slotSetupMode0(0xA0, 0x22, ((GameLoopRuntime *)&x3_gGameLoopRuntimeStorage)->slotState);
-        }
-        x3_pxySetColorScale(x3_stateBlockGet() + 0x850);
-        x3_pxyEnableFlag8();
-        x3_messageSystemStep();
-        x3_XenoActorDisp();
-        x3_menuFrameStep();
+        saveScreenBackdropFrame();
     }
     x3_gVsyncsPerFrame = 1;
-    x3_memPoolInit((void *)0x980000, 0x100000);
+    x3_memPoolInit(x3_memWindowAt(X3_WIN_MENU_POOL), 0x100000);
     screenResult = x3_saveScreenSession(mode);
     x3_pagedTablePoolShutdown();
     x3_memPoolReset();
@@ -1908,11 +1731,10 @@ s32 x3_saveScreenRun(s32 mode) {
 }
 
 extern u8 x3_gEpisodeTwoBonusFlag;
-void x3_shardFieldInit(unsigned char *field);
-int x3_saveConfirmMenu(int param);
+void x3_saveConfirmMenu(int setup);
 void x3_saveChoiceBoxDraw(unsigned char alpha);
 void x3_saveFileMenuUpdate(s32 setup);
-void x3_saveScreenDrawLabel(s32 alpha);
+void x3_saveScreenDrawLabel(unsigned char alpha);
 
 /* Runs the save screen for mode: creates it, builds its menus, runs the loop and frees it again. */
 s32 x3_saveScreenSession(s32 mode) {
@@ -1930,7 +1752,7 @@ s32 x3_saveScreenSession(s32 mode) {
     }
     x3_gSaveScreen->mode = mode;
     x3_saveScreenSetup();
-    x3_shardFieldInit(x3_gSaveScreen->fields);
+    x3_shardFieldInit(&x3_gSaveScreen->fields);
     if (mode == 2) {
         fileMenu = &x3_gSaveScreen->fileTable;
         x3_pagedTableSetPageSizes(fileMenu, 10, 0);
@@ -1954,13 +1776,13 @@ s32 x3_saveScreenSession(s32 mode) {
     return sessionResult;
 }
 
-typedef struct CardResultWord {
-    s32 result;
-} CardResultWord;
-
 /* One frame of the save screen: the card result, the list alphas and the fade, then the menu callback. */
 void x3_saveScreenStepFrame(void) {
-    ((CardResultWord *)&x3_gSaveScreen->fileList.portResult[0])->result = ((int (*)(void))x3_xglMcMain)();
+    u32 cardStatus;
+
+    cardStatus = (u32)x3_xglMcMain();
+    x3_gSaveScreen->fileList.portResult[0] = (u16)cardStatus;
+    x3_gSaveScreen->fileList.portResult[1] = (u16)(cardStatus >> 16);
     x3_stepValueTowardTarget(&x3_gSaveScreen->fileList.fadingAlpha);
     x3_stepValueTowardTarget(&x3_gSaveScreen->fileList.drawAlpha);
     if ((short)x3_gSaveScreen->fade < 255) {
@@ -1991,13 +1813,13 @@ void x3_menuTransitionEnd(void);
 
 /* Runs the save screen frames until a menu leaves; returns 1 when a file was loaded or the screen ends in state 2. */
 s32 x3_saveScreenLoop(void) {
-    ScratchpadCommand cmd;
+    s32 cmd[5];
     s32 result;
 
     for (;;) {
         x3_saveScreenStepFrame();
         if (x3_gSaveScreen->messagePending == 0) {
-            if (x3_menuPadSoftReset() != 0 || (x3_gGameLoopRuntimeStorage.flags & 0x4000000) != 0) {
+            if (x3_menuPadSoftReset() != 0 || (GAME_LOOP_BLOCK->loopFlags & 0x4000000) != 0) {
                 x3_gameAbortRequest();
                 x3_gSaveScreen->displayState = 3;
             }
@@ -2020,9 +1842,9 @@ s32 x3_saveScreenLoop(void) {
         }
     }
     if (x3_gSaveScreen->displayState == 3) {
-        memset(&cmd, 0, sizeof(cmd));
-        cmd.words[4] = 0x80;
-        x3_filterGlobalFadeAwayStart(&cmd);
+        memset(cmd, 0, sizeof(cmd));
+        cmd[4] = 0x80;
+        x3_filterGlobalFadeAwayStart(cmd);
     }
     result = 0;
     if (x3_gSaveScreen->displayState == 2 || x3_gSaveScreen->fileLoaded == 1) {
@@ -2032,11 +1854,14 @@ s32 x3_saveScreenLoop(void) {
 }
 
 void x3_savePortMenuUpdate(s32 setup);
-void x3_saveDialogAnswer(s32 value);
+void x3_saveDialogAnswer(unsigned char alpha);
 
 /* The confirm dialog of the save screen: a nonzero setup opens it, otherwise it waits for the answer. */
-int x3_saveConfirmMenu(int setup) {
+void x3_saveConfirmMenu(int setup) {
     if (setup != 0) {
+        /* PORT: the question starts a new turn of the card menu behind it, which takes the save folder once and
+         * comes back here after the check's message. */
+        x3_gSaveScreen->portAsked = 0;
         x3_saveScreenSetMessage(x3_messageTextGet(825));
         x3_saveScreenSetFormattedMessage(0, 0);
         x3_saveScreenStartGauge(x3_messageTextGet(824), 0, x3_savePortMenuUpdate, x3_saveDialogAnswer);
@@ -2047,20 +1872,17 @@ int x3_saveConfirmMenu(int setup) {
             x3_keyGuideAddEntry(64, x3_messageTextGet(31));
         }
         x3_keyGuideAddEntry(32, x3_messageTextGet(30));
-        /* keyGuideCommit returns nothing; the original tail-calls it from this int function (j, not jal + return). */
-        return ((int (*)(void))x3_keyGuideCommit)();
+        x3_keyGuideCommit();
     } else {
         struct McScreen *screen = x3_gSaveScreen;
-        int answer = (signed char)screen->requestBits[0];
 
-        if (answer == 0) {
+        if ((signed char)screen->requestBits[0] == 0) {
             if (screen->mode == 3) {
-                answer = x3_saveScreenSetMenuAndDraw(0, 0);
+                x3_saveScreenSetMenuAndDraw(0, 0);
             } else {
-                answer = x3_saveScreenSetMenuAndDraw(x3_saveFileMenuUpdate, x3_saveScreenDrawLabel);
+                x3_saveScreenSetMenuAndDraw(x3_saveFileMenuUpdate, x3_saveScreenDrawLabel);
             }
         }
-        return answer;
     }
 }
 
@@ -2106,80 +1928,46 @@ void x3_saveChoiceBoxDraw(unsigned char alpha) {
     }
 }
 
-extern s32 gSavedStoryProgress[];
 
-/* Clears the story progress word of the saved state (gSavedStoryProgress[0] is savedState.storyProgress of the
-   image) and sets displayState to 2: the answer of the new game configuration. */
-void x3_saveScreenConfirmNewGame(void) {
-    gSavedStoryProgress[0] = 0;
+/* Clears the story progress word of the saved state (the original named it gSavedStoryProgress) and sets displayState to 2: the answer of the new game configuration. */
+void x3_saveScreenConfirmNewGame(s32 setup) {
+    (void)setup;
+    x3_gSaveImage.savedState.storyProgress = 0;
     x3_gSaveScreen->displayState = 2;
-}
-
-/* Clears flags in the key flags of row index of table, when the table has entries. */
-static inline void saveMenuKeyClearView(PagedTable *table, s32 index, unsigned short flags) {
-    if (table->capacity != 0) {
-        table->entryKeys[index].flags &= ~flags;
-    }
-}
-
-/* Sets flags in the key flags of row index of table, when the table has entries. */
-static inline void saveMenuKeySetView(PagedTable *table, s32 index, unsigned short flags) {
-    if (table->capacity != 0) {
-        table->entryKeys[index].flags |= flags;
-    }
 }
 
 void x3_saveSlotListUpdate(int listLoadRequested);
 
-/* The port and file menu callback: a setup call shows the port message; otherwise it runs the chosen action. */
+/* The menu that picks the card with the Episode II clear data. PORT: there is one save folder and no choice between
+ * two memory card slots, so the menu of the slots is gone. The first turn here, once the folder answers, takes the
+ * folder as the first slot and starts the scan. Any return here (after an error sheet) and Cancel and Triangle go back
+ * to the confirm dialog. */
 void x3_savePortMenuUpdate(s32 setup) {
-    s32 selection;
-    s32 i;
-    PagedTable *portMenu = &x3_gSaveScreen->portTable;
-
-    for (i = 0; i < 2; i++) {
-        if ((u16)(x3_gSaveScreen->fileList.portResult[i] - 1) < 2) {
-            saveMenuKeyClearView(portMenu, i, 0x100);
-        } else {
-            saveMenuKeySetView(portMenu, i, 0x100);
-        }
-    }
     if (setup != 0) {
         x3_keyGuideSetStandard(6, 0);
         x3_gSaveScreen->messagePending = 0;
-        x3_saveScreenSetMessage(x3_messageTextGet(0x33A));
-        x3_saveScreenSetFormattedMessage(x3_messageTextGet(0x33B), 0);
+        x3_saveScreenSetMessage(0);
         return;
     }
-    x3_pagedTableAnimateSlots(portMenu);
-    if (x3_pagedTableUpdate(portMenu, &selection)) {
-        if ((u32)selection >= 3) {
-            x3_seVoiceStartDefault(8);
-            x3_saveScreenSetMenuAndDraw(x3_saveConfirmMenu, x3_saveChoiceBoxDraw);
-        } else if (selection != 0) {
-            x3_seVoiceStartDefault(2);
-            x3_gSaveScreen->port = selection - 1;
-            switch (x3_gSaveScreen->fileList.portResult[selection - 1]) {
-            case 1:
-            case 2: x3_saveScreenSetMenuAndDraw(x3_saveSlotListUpdate, x3_saveDialogAnswer); break;
-            }
-        } else {
-            if (x3_menuPadConfirmPressed()) {
-                x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_messageTextGet(0x28C), x3_gSaveScreen->portTable.cursor + 1, 0),
-                                    1, x3_savePortMenuUpdate, x3_saveDialogAnswer);
-            }
+    if (x3_gSaveScreen->portAsked == 0) {
+        u16 cardResult = x3_gSaveScreen->fileList.portResult[0];
+
+        if (cardResult == 1 || cardResult == 2) {
+            x3_gSaveScreen->portAsked = 1;
+            x3_gSaveScreen->port = 0;
+            x3_saveScreenSetMenuAndDraw(x3_saveSlotListUpdate, x3_saveDialogAnswer);
+            return;
         }
-    } else {
-        if (x3_menuPadStatusGet()->pressed & 0x50) {
-            x3_seVoiceStartDefault(8);
-            x3_saveScreenSetMenuAndDraw(x3_saveConfirmMenu, x3_saveChoiceBoxDraw);
-        }
+    }
+    if (x3_gSaveScreen->portAsked != 0 || (x3_menuPadStatusGet()->pressed & 0x50)) {
+        x3_seVoiceStartDefault(8);
+        x3_saveScreenSetMenuAndDraw(x3_saveConfirmMenu, x3_saveChoiceBoxDraw);
     }
 }
 
 /* Dialog answer callback: forwards the low byte of the answer to saveScreenDrawMenu. */
-void x3_saveDialogAnswer(s32 dialogResult) {
-    x3_saveScreenDrawMenu(dialogResult & 0xFF);
+void x3_saveDialogAnswer(unsigned char alpha) {
+    x3_saveScreenDrawMenu(alpha);
 }
 
 /* Clears flags in the key flags of row index of table, when the table has entries. */
@@ -2197,7 +1985,6 @@ static inline void saveMenuKeySetAlt(PagedTable *table, s32 index, unsigned shor
 }
 
 void x3_padVibrationSmallStart(s32 value);
-void x3_Vibration_Set_Strong(s32 a, s32 b, s32 c);
 void x3_soundDriverSetStreamMode(s32 mode);
 
 /* The file list menu callback: a setup call shows its messages; otherwise it handles the buttons on the selected row.
@@ -2215,11 +2002,11 @@ void x3_saveFileMenuUpdate(s32 setup) {
         return;
     }
     x3_pagedTableAnimateSlots(&x3_gSaveScreen->fileTable);
-    x3_helpLineSetText(x3_messageTextGet((s32)x3_pagedTableGetCurrentEntry(&x3_gSaveScreen->fileTable) + 0x1A4));
+    x3_helpLineSetText(x3_messageTextGet((s32)(intptr_t)x3_pagedTableGetCurrentEntry(&x3_gSaveScreen->fileTable) + 0x1A4));
     if (x3_pagedTableUpdate(&x3_gSaveScreen->fileTable, &selection)) {
         x3_seVoiceStartDefault(1);
-    } else if (x3_menuPadConfirmPressed() && (s32)x3_pagedTableGetCurrentEntry(&x3_gSaveScreen->fileTable) == 4) {
-        void *saveFileBuffer = ((struct McScreen * (*)()) x3_memPoolAlloc)(0x2800);
+    } else if (x3_menuPadConfirmPressed() && (s32)(intptr_t)x3_pagedTableGetCurrentEntry(&x3_gSaveScreen->fileTable) == 4) {
+        MonitorMenuBuffer *saveFileBuffer = (MonitorMenuBuffer *)x3_memPoolAlloc(0x2800);
         x3_seVoiceStartDefault(2);
         x3_menuFrameStep();
         x3_monitorSetupRun(saveFileBuffer);
@@ -2230,7 +2017,7 @@ void x3_saveFileMenuUpdate(s32 setup) {
         x3_saveScreenStartGauge(x3_messageTextGet(0x33F), 0, x3_saveScreenConfirmNewGame, 0);
         x3_seVoiceStartDefault(6);
     } else if (x3_menuPadStatusGet()->pressed & 0xA000) {
-        switch ((s32)x3_pagedTableGetCurrentEntry(&x3_gSaveScreen->fileTable)) {
+        switch ((s32)(intptr_t)x3_pagedTableGetCurrentEntry(&x3_gSaveScreen->fileTable)) {
         case 0:
             x3_gSaveImage.soundMode ^= 1;
             x3_soundDriverSetStreamMode(x3_gSaveImage.soundMode);
@@ -2262,8 +2049,8 @@ void x3_saveFileMenuUpdate(s32 setup) {
 }
 
 /* Draws the file table at 0x30, 0x78 with the low byte of alpha as the font alpha. */
-void x3_saveScreenDrawLabel(s32 alpha) {
-    x3_xglFontSetAlphaScale(alpha & 0xFF);
+void x3_saveScreenDrawLabel(unsigned char alpha) {
+    x3_xglFontSetAlphaScale(alpha);
     x3_optionListDraw(0x30, 0x78, &x3_gSaveScreen->fileTable, 0);
 }
 
@@ -2322,11 +2109,13 @@ void x3_saveBonusNoticeDraw(unsigned char alpha) {
     x3_xglFontPrintIndexed(72, 298, (const char *)x3_messageTextGet(830));
 }
 
-s32 x3_saveCardRequestCallback(s32 mode, unsigned char *flagPtr);
+s32 x3_saveCardRequestCallback(s32 mode, void *flagPtr);
 
 /* Card request callback: -2 and -3 set the ui state; mode 3 records that Episode II clear data was found when its
    answer byte is nonzero (the field clearDataFound). */
-s32 x3_saveCardRequestCallback(s32 mode, unsigned char *clearDataByte) {
+s32 x3_saveCardRequestCallback(s32 mode, void *flagPtr) {
+    const unsigned char *clearDataByte = flagPtr;
+
     if (mode == -2) {
         x3_gSaveScreen->uiState = 1;
     } else if (mode == -3) {
@@ -2343,7 +2132,7 @@ s32 x3_saveCardRequestCallback(s32 mode, unsigned char *clearDataByte) {
  * port result is 2. Otherwise the uiState machine reports a card error (state 0), waits for the write confirm (state 1)
  * and shows the port sheet (state 2). */
 void x3_saveSlotListUpdate(int listLoadRequested) {
-    struct McCardRequest cardRequest;
+    McFileRequest cardRequest;
 
     if (listLoadRequested != 0) {
         x3_gSaveScreen->uiState = 0;
@@ -2357,7 +2146,9 @@ void x3_saveSlotListUpdate(int listLoadRequested) {
             x3_gSaveScreen->uiState = 1;
             return;
         }
-        cardRequest.screen = x3_gSaveScreen;
+        cardRequest.saveNumber = -1;
+        cardRequest.bufferAddress = x3_gSaveScreen;
+        cardRequest.contentsSize = 0;
         cardRequest.callback = x3_saveCardRequestCallback;
         x3_xglMcRequest(x3_gSaveScreen->port, 8, &cardRequest, x3_gSaveScreen->scanBuffer);
         return;
@@ -2400,6 +2191,7 @@ void x3_saveSlotListUpdate(int listLoadRequested) {
 }
 
 struct McScreen *x3_gSaveScreen = 0;
-u8 *x3_gSaveFileBuffer = 0;
+McCreateFileTable *x3_gSaveFileBuffer = 0;
 char x3_gSaveIconEmptyTitleText[4] = {0};
-const char *x3_gSaveImagePath = x3_gSaveIconPathTemplateText;
+char *x3_gSaveImagePath = x3_gSaveIconPathTemplateText;
+u8 x3_gEpisodeTwoBonusFlag = 0;

@@ -3,6 +3,7 @@
  * battle and its shutdown.
  */
 #include "common.h"
+#include "main/xc_decode.h"
 #include "ov02/robo_battle_table.h"
 #include "main/xgl_render.h"
 #include "ov02/battle_advance.h"
@@ -23,49 +24,37 @@
 #include "ov02/robo_state.h"
 #include "ov02/robo_attackseq.h"
 #include "main/runtime.h"
+#include "ov02/battle_camera_shot.h"
+#include "main/gifState.h"
+#include "ov02/robo_res.h"
+#include "ov02/robo_order.h"
+#include "ov02/sound_effect.h"
+#include "ov02/robo_history.h"
+#include "main/xglCdReadQueue.h"
+#include "main/xgl_thread.h"
+#include "ov02/robo_battle.h"
+#include "ov02/robo_menu.h"
 
 typedef int s32;
-s32 x3_xglCdReadQueuedCount();
-void x3_xcBlockClear(void *block);
-void x3_xcLoadFile();
-s32 x3_moveScriptBufferGet();
-void x3_xglSleep();
+u8 *x3_moveScriptBufferGet(void);
 /* Command word of the file load (the command field of FileLoadCommandRecord). */
 #define FILE_LOAD_COMMAND_WORD 0x06020001
 
-/* Four-word command record filled in place and handed to xcBlockClear/xcLoadFile. */
-typedef struct FileLoadCommandRecord {
-    s32 commandHandle;  /* 0x00: written by xcBlockClear, cleared before the send */
-    s32 command;        /* 0x04: command word, FILE_LOAD_COMMAND_WORD */
-    s32 soundTableBase; /* 0x08: result of moveScriptBufferGet */
-    s32 reserved;       /* 0x0C: always zero */
-} FileLoadCommandRecord;
-
 /* Clears a file load command record, fills it with the file load command and waits until the CD queue is empty. */
 void x3_battleSendCommandAndWait(void) {
-    FileLoadCommandRecord commandRecord;
-    /* The volatile pad keeps the frame layout of the original; it is not data. */
-    volatile unsigned int stackPad;
+    XcLoadCommand commandRecord;
 
-    x3_xcBlockClear(&commandRecord.commandHandle);
-    commandRecord.commandHandle = 0;
-    commandRecord.command = FILE_LOAD_COMMAND_WORD;
-    commandRecord.reserved = 0;
-    commandRecord.soundTableBase = x3_moveScriptBufferGet();
-    x3_xcLoadFile(&commandRecord.commandHandle);
+    x3_xcBlockClear(&commandRecord);
+    commandRecord.channel = 0;
+    commandRecord.key = FILE_LOAD_COMMAND_WORD;
+    commandRecord.completionCallback = 0;
+    commandRecord.buffer = x3_moveScriptBufferGet();
+    x3_xcLoadFile(&commandRecord);
     while (x3_xglCdReadQueuedCount(0) != 0) {
         x3_xglSleep();
     }
 }
 
-void x3_roboEffectRefsReset();
-void x3_gifStateResetTimings();
-void x3_roboUnitTableSerialBump();
-void x3_roboOrderReset();
-void x3_battleCameraShotReset();
-void x3_unitCommandSlotsReset();
-void x3_battleSourceTableInit();
-void x3_seInitFlagClearThunk();
 
 /* Resets the battle state: the robo table, the sound, the callbacks, the entry pools and the scene tables. */
 void x3_roboBattleStateReset(void) {

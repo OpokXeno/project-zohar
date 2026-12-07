@@ -2,14 +2,8 @@
 #ifndef INCLUDE_MAIN_FIND_NATIVE_METHOD_H
 #define INCLUDE_MAIN_FIND_NATIVE_METHOD_H
 
-typedef int s32;
-
-/* A native method row: the script name, the native and the minimum argument count (the same record as SbNativeMethod in
-   main/sb_vm.h, declared there with an unmodeled 4-byte count); a table ends with a null name. */
-typedef struct SbNativeMethod {
-    const char *name;
-    int (*func)();
-    s32 argCount;
-} SbNativeMethod;
+/* A native method row (SbNativeMethod): the script name, the native and the minimum argument count. A table ends with
+   a null name. The record has one definition, in main/sb_vm.h. */
+#include "main/sb_vm.h"
 
 #endif /* INCLUDE_MAIN_FIND_NATIVE_METHOD_H */

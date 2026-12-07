@@ -1,4 +1,5 @@
 #include "common.h"
+#include <stdint.h>
 #include "shared.h"
 #include "main/gameLoop.h"
 #include "main/runtime.h"
@@ -72,7 +73,7 @@ void x3_debugHexDump(const u8 *dumpAddress, s32 lineCount, const char *title) {
         return;
     }
     for (line = 0; line < lineCount; line++) {
-        printf("$%08X: ", dumpAddress);
+        printf("$%08X: ", (unsigned int)(uintptr_t)dumpAddress);
         hexCursor = dumpAddress;
         asciiCursor = dumpAddress;
         for (i = 0; i < 16; i++) {
@@ -93,13 +94,13 @@ void x3_debugHexDump(const u8 *dumpAddress, s32 lineCount, const char *title) {
 
 /* Prints a vector: its address, then its four components as text. */
 void x3_debugPrintVector(const float *vector) {
-    printf("Vector [$%08X]\n", vector);
+    printf("Vector [$%08X]\n", (unsigned int)(uintptr_t)vector);
     printf("%.2f/%.2f/%.2f/%.2f\n", vector[0], vector[1], vector[2], vector[3]);
 }
 
 /* Prints a 4x4 matrix: its address, then one line per row. */
 void x3_debugPrintMatrix(const float *matrix) {
-    printf("Matrix [$%08X]\n", matrix);
+    printf("Matrix [$%08X]\n", (unsigned int)(uintptr_t)matrix);
     printf("%.2f/%.2f/%.2f/%.2f\n", matrix[0], matrix[1], matrix[2], matrix[3]);
     printf("%.2f/%.2f/%.2f/%.2f\n", matrix[4], matrix[5], matrix[6], matrix[7]);
     printf("%.2f/%.2f/%.2f/%.2f\n", matrix[8], matrix[9], matrix[10], matrix[11]);

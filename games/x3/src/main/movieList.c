@@ -1,15 +1,26 @@
 #include "common.h"
 
 #include "main/xgl_pad.h"
+#include "main/xgl_cd.h"
+#include "x3_memory.h"
+#include "main/poolBlock.h"
+#include "x3_text.h"
 
-/* One value of the scratchpad block at 0x70000000 (the effect work area). */
-#define SEF_SCRATCHPAD(type, offset) (*(type *)(0x70000000 + (offset)))
+/* The movie viewer of the developer menu: the list of mov/sfd.lst and the player of the chosen movie.
+ *
+ * Port: the original kept the line table in the fixed window at 0x980000 and formatted its texts in the scratchpad.
+ * Here they are the places of x3_memory.h that stand for them. */
+
+/* The work area of the formatted texts (the start of the scratchpad). */
+#define MOVIE_LIST_SCRATCH ((char *)x3_memScratchpadAt(0))
+/* The line table: 256 pointers, then rows of 128 bytes. */
+#define MOVIE_LIST_TABLE_BYTES 0x100000
+#define MOVIE_LIST_LINES 256
 extern struct TextLine {
     char *text;
 } *x3_movieListLines;
 
 extern int x3_xglCdGetFileSize(const char *name);
-u32 x3_poolBlockLargestFree(void);
 
 const char x3_movieListPageFormat[16] = "%2d / %2d";
 const char x3_movieListTextColourGrey[56] = "$bg3;$prop1;$han1;$xx0,36;$xx1,8;$xx2,0;$col707070;";
@@ -63,7 +74,8 @@ const char x3_gMovieVolumeFormat[24] = "\xa3"
                                     " .%d";
 
 /* Loads the movie list file `name` into `fileBuffer` and splits it into text lines. The table at 0x00980000
- * holds one TextLine pointer per slot (256 slots); the text of slot n lives in 128-byte rows from 0x00980400.
+ * holds one TextLine pointer per slot (256 slots); the text of slot n lives in 128-byte rows after the pointers
+ * (from 0x00980400 in the original, whose pointers took 4 bytes).
  * CR LF ends a line, a bare LF is dropped, a '.' ends the visible text of its line. Returns the line count,
  * or -1 when the read fails. */
 int x3_movieListLoadLines(char *fileBuffer, const char *name) {
@@ -79,10 +91,10 @@ int x3_movieListLoadLines(char *fileBuffer, const char *name) {
     if (x3_xglCdReadFile(name, fileBuffer, 0, 0) <= 0) {
         return -1;
     }
-    memset((void *)0x00980000, 0, 0x100000);
-    x3_movieListLines = (struct TextLine *)0x00980000;
-    lineText = (char *)0x00980400;
-    for (i = 0; i < 256; i++) {
+    memset(x3_memWindowAt(X3_WIN_MOVIE_LIST), 0, MOVIE_LIST_TABLE_BYTES);
+    x3_movieListLines = (struct TextLine *)x3_memWindowAt(X3_WIN_MOVIE_LIST);
+    lineText = (char *)&x3_movieListLines[MOVIE_LIST_LINES];
+    for (i = 0; i < MOVIE_LIST_LINES; i++) {
         x3_movieListLines[i].text = lineText;
         lineText += 128;
     }
@@ -107,10 +119,11 @@ int x3_movieListLoadLines(char *fileBuffer, const char *name) {
     return lineCount;
 }
 
+#include "main/mcSaveImage.h"
+#include "main/game_movie.h"
 extern int x3_movieListCount;
 extern int x3_movieListCursor;
 extern int x3_movieVolume;
-extern unsigned char x3_gSaveImage[];
 extern PadRecord x3_PadData;
 extern char x3_movieDolbyOnText[];
 extern char x3_movieDolbyOffText[];
@@ -172,9 +185,9 @@ void x3_movieListMenuFrame(void) {
         x3_movieListCursor = nextPageFirst;
     }
 
-    sprintf(&SEF_SCRATCHPAD(char, 0x0), x3_movieListPageFormat, pageIndex + 1, (x3_movieListCount - 1) / 15 + 1);
+    sprintf(MOVIE_LIST_SCRATCH, x3_movieListPageFormat, pageIndex + 1, (x3_movieListCount - 1) / 15 + 1);
     x3_xglFontPrint(10, 5, 0xFFFFFF, x3_movieListTextColourGrey);
-    x3_xglFontPrintDirect(&SEF_SCRATCHPAD(char, 0x0));
+    x3_xglFontPrintDirect(MOVIE_LIST_SCRATCH);
 
     for (i = pageFirst; i < pageEnd && i < x3_movieListCount; i++) {
         if (i == x3_movieListCursor) {
@@ -186,7 +199,7 @@ void x3_movieListMenuFrame(void) {
     }
 
     if (x3_PadData.pressed & 0x80) {
-        x3_gSaveImage[41] ^= 1;
+        x3_gSaveDolbyByte ^= 1;
     }
     repeatedButtons = x3_PadData.repeated;
     if (repeatedButtons & 0xC) {
@@ -212,27 +225,23 @@ void x3_movieListMenuFrame(void) {
         }
     }
 
-    sprintf(&SEF_SCRATCHPAD(char, 0x0), x3_gMovieDolbyStatusFormat, x3_gSaveImage[41] ? x3_movieDolbyOnText : x3_movieDolbyOffText);
+    sprintf(MOVIE_LIST_SCRATCH, x3_gMovieDolbyStatusFormat, x3_gSaveDolbyByte ? x3_movieDolbyOnText : x3_movieDolbyOffText);
     x3_xglFontPrint(10, 360, 0xFFFFFF, x3_movieListTextColourGreen);
-    x3_xglFontPrintDirect(&SEF_SCRATCHPAD(char, 0x0));
-    sprintf(&SEF_SCRATCHPAD(char, 0x0), x3_gMovieVolumeFormat, x3_movieVolume);
+    x3_xglFontPrintDirect(MOVIE_LIST_SCRATCH);
+    sprintf(MOVIE_LIST_SCRATCH, x3_gMovieVolumeFormat, x3_movieVolume);
     x3_xglFontPrint(300, 360, 0xFFFFFF, x3_movieListTextColourGreen);
-    x3_xglFontPrintDirect(&SEF_SCRATCHPAD(char, 0x0));
+    x3_xglFontPrintDirect(MOVIE_LIST_SCRATCH);
 }
 
 typedef int s32;
 
 extern s32 x3_movieListCount;
 extern s32 x3_movieListCursor;
-extern u8 x3_gSubtitlesOption[];
+#include "main/mcSaveImage.h" /* the option bytes are bytes of the save image */
 extern PadRecord x3_PadData;
-s32 x3_soundWorkBufferSize(s32 size);
-s32 x3_poolBlockAlloc(s32 value);
-s32 x3_poolBlockFree(s32 value);
-s32 x3_moviePlayWithCaptions(s32 value);
-s32 x3_poolInit(s32 a, s32 b);
+unsigned int x3_soundWorkBufferSize(unsigned int entryCount);
 void x3_movieListMenuFrame(void);
-void x3_soundWorkSource(s32 a, s32 b, s32 c);
+void *x3_soundWorkSource(s32 soundSlotNumber, void *workBuffer, s32 workBufferSize);
 void x3_xglSleep(void);
 void x3_xglRenderClearFrame(void);
 void x3_xglRenderLockClear(void);
@@ -241,16 +250,17 @@ void x3_xglRenderLockClear(void);
  * the held-and-pressed combination 0x08000100 is seen. The pressed bit 0x20 (CIRCLE) passes the selected line's text to
  * moviePlayWithCaptions. */
 void x3_movieListScreen(void) {
-    s32 listText;
+    char *listText;
     s32 lineCount;
     s32 soundSlot;
     PadRecord pad;
 
     x3_xglSleep();
-    x3_poolInit(0xE00000, 0xFEE50000);
+    /* The size is the original's, which runs past the end of memory: poolInit keeps the pool in upper memory. */
+    x3_poolInit(x3_memUpperAt(X3_UPPER_POOL), 0xFEE50000);
     x3_poolBlockLargestFree();
     listText = x3_poolBlockAlloc(x3_poolBlockLargestFree());
-    lineCount = x3_movieListLoadLines((char *)listText, (const char *)"mov/sfd.lst");
+    lineCount = x3_movieListLoadLines(listText, "mov/sfd.lst");
     x3_movieListCount = lineCount;
     if (lineCount > 0) {
         x3_poolBlockFree(listText);
@@ -260,7 +270,7 @@ void x3_movieListScreen(void) {
         if ((x3_PadData.heldAndPressed & 0x08000100) != 0x08000100) {
             do {
                 if (x3_PadData.pressed & 0x20) {
-                    x3_moviePlayWithCaptions((s32)x3_movieListLines[x3_movieListCursor].text);
+                    x3_moviePlayWithCaptions(x3_movieListLines[x3_movieListCursor].text);
                 }
                 x3_movieListMenuFrame();
                 x3_xglSleep();
@@ -275,5 +285,12 @@ struct TextLine *x3_movieListLines = 0;
 s32 x3_movieListCount = 0;
 s32 x3_movieListCursor = 0;
 s32 x3_movieVolume = 127;
-char x3_movieDolbyOnText[] = "ON";
-char x3_movieDolbyOffText[] = "OFF";
+char x3_movieDolbyOnText[3] = X3_TEXT_ARRAY(X3_TEXT_MAIN_MOVIE_DOLBY_ON_TEXT);
+char x3_movieDolbyOffText[4] = X3_TEXT_ARRAY(X3_TEXT_MAIN_MOVIE_DOLBY_OFF_TEXT);
+
+/* TEXT: cells of the tables of this file that x3_text_mount fills. */
+static const X3TextCell x3_text_cells[] = {
+    X3_TEXT_ARRAY_CELL(x3_movieDolbyOnText, X3_TEXT_MAIN_MOVIE_DOLBY_ON_TEXT),
+    X3_TEXT_ARRAY_CELL(x3_movieDolbyOffText, X3_TEXT_MAIN_MOVIE_DOLBY_OFF_TEXT),
+};
+X3_TEXT_CELLS(x3_text_cells)

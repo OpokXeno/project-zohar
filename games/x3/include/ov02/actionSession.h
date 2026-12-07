@@ -8,16 +8,22 @@
 
 /* A command queued for a unit. */
 typedef struct ActionQueuedCommand {
-    BattleUnit *unit;      /* +0x00 */
-    BattleCommand command; /* +0x04 */
+    BattleUnit *unit;
+    BattleCommand command;
 } ActionQueuedCommand;
 
 /* Arguments of the steps unitStepActionModelLoad and unitStepActionModelBind. */
 typedef struct ActionStepArgs {
     s32 kind; /* +0x00 */
     s32 id;   /* +0x04 */
-    s32 unit; /* +0x08: the BattleUnit, stored as an int */
+    BattleUnit *unit; /* the unit of the step */
 } ActionStepArgs;
+
+/* A unit command queued as a step: the unit that runs it and the command. */
+typedef struct ActionStepRequest {
+    BattleUnit *unit;
+    BattleUnitCommand command;
+} ActionStepRequest;
 
 /* Arguments of the steps unitStepModelLoad, unitPlaceAt, unitActionInitFromTable and menuWepSpPanelSetUnits. */
 typedef struct ActionSwapArgs {
@@ -35,7 +41,7 @@ typedef struct ActionStep {
         BattleUnit *unit; /* battleTargetUnitStep */
         ActionStepArgs action;
         ActionSwapArgs swap;
-        ActionQueuedCommand queued; /* step 1 (actionStepUnitCommand) */
+        ActionStepRequest queued; /* step 1 (actionStepUnitCommand) */
     };
 } ActionStep;
 
@@ -48,22 +54,23 @@ s32 x3_actionSessionTryEnd(void);
 void x3_actionSessionSetOutcomes(void);
 void x3_actionSessionSetMisses(void);
 void x3_actionSessionStart(BattleUnit *unit, BattleCommand *request);
-s32 x3_actionSessionStep(Combatant *attacker, BattleUnit *target);
+s32 x3_actionSessionStep(BattleCombatant *attacker, BattleUnit *target);
 void x3_actionSessionSavePositions(void);
 void x3_actionSessionEnd(void);
 void x3_battleUnitsFaceFront(void);
-void x3_actionApplyHits(Combatant *attacker);
-s32 x3_combatHitStateGet(Combatant *attacker, CombatTarget *target);
-void x3_actionQueueReaction(Combatant *attacker, CombatTarget *target);
-void x3_actionApplyActorFlags(Combatant *attacker);
-void x3_actionApplySefFlags(Combatant *attacker, CombatTarget *target);
-s32 x3_actionActorHasSefFlagOne(Combatant *attacker, CombatTarget *target);
-s32 x3_actionActorSefFlagBit28(Combatant *attacker, CombatTarget *target);
-s32 x3_actionSefReady(Combatant *attacker);
+void x3_actionApplyHits(BattleCombatant *attacker);
+s32 x3_combatHitStateGet(BattleCombatant *attacker, CombatTarget *target);
+void x3_actionQueueReaction(BattleCombatant *attacker, CombatTarget *target);
+void x3_actionApplyActorFlags(BattleCombatant *attacker);
+void x3_actionApplySefFlags(BattleCombatant *attacker, CombatTarget *target);
+s32 x3_actionActorHasSefFlagOne(BattleCombatant *attacker, CombatTarget *target);
+s32 x3_actionActorSefFlagBit28(BattleCombatant *attacker, CombatTarget *target);
+s32 x3_actionSefReady(BattleCombatant *attacker);
 void x3_actionAttachActor(BattleUnit *unit, s32 spawnId);
 void x3_actionDetachActor(BattleUnit *unit);
 void x3_actionCommandQueueAdd(BattleUnit *unit, BattleCommand *command);
 void x3_actionStepAddRequest(BattleUnit *unit, BattleCommand *command);
+void x3_actionStepAddUnitCommand(BattleUnit *unit, const BattleUnitCommand *command);
 void x3_actionStepAddCommand(s32 stepNumber, const void *args);
 void x3_actionStepAddVector(s32 stepNumber, const void *args);
 s32 x3_actionStepQueueRun(void);

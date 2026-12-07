@@ -37,7 +37,7 @@ int x3_reserveMembersGet(BattleUnit *unit, int *foundKeys) {
     int *foundCursor;
 
     if (foundKeys != 0) {
-        memset(foundKeys, 0, 0x28);
+        memset(foundKeys, 0, 10 * sizeof(int));
     }
     sideUnitCount = x3_unitTblGet(0, &sideUnits);
     i = 0;

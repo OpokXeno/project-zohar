@@ -124,7 +124,9 @@ int x3_soundPlay(s16 actorIndex, s16 bank, int track) {
     return x3_voicePlay(actorIndex, bank, track);
 }
 
-extern s16 gVoiceChannels[];
+extern s16 x3_gVoiceChannelTable[14];
+/* The voice channel of a track: the table is read from its element 2 (the original named that address gVoiceChannels). */
+#define VOICE_CHANNEL_OF_TRACK(track) (x3_gVoiceChannelTable[(track) + 1])
 
 /* Starts a voice of one of the six banks. Banks 0 to 3 start at most two of each voice (gVoiceStartCounts). Bank 0 also
    keeps its handle as the actor's sound handle of channel track - 1. */
@@ -150,12 +152,12 @@ int x3_voicePlay(s16 actorIndex, s16 bank, int track) {
         return -1;
     }
     if (bank == 0) {
-        if (gVoiceChannels[track - 1] != 0) {
-            if (x3_gMovingActorSlots.slots[actorIndex].soundHandles[gVoiceChannels[track - 1]] > 0) {
-                x3_soundIdVoicesReset(x3_gMovingActorSlots.slots[actorIndex].soundHandles[gVoiceChannels[track - 1]]);
+        if (VOICE_CHANNEL_OF_TRACK(track) != 0) {
+            if (x3_gMovingActorSlots.slots[actorIndex].soundHandles[VOICE_CHANNEL_OF_TRACK(track)] > 0) {
+                x3_soundIdVoicesReset(x3_gMovingActorSlots.slots[actorIndex].soundHandles[VOICE_CHANNEL_OF_TRACK(track)]);
             }
         }
-        x3_gMovingActorSlots.slots[actorIndex].soundHandles[gVoiceChannels[track - 1]] = voiceHandle =
+        x3_gMovingActorSlots.slots[actorIndex].soundHandles[VOICE_CHANNEL_OF_TRACK(track)] = voiceHandle =
             x3_seVoiceStartDriver(voice);
         x3_actorSoundReleaseChannel(actorIndex, track - 1);
     } else {
@@ -278,7 +280,7 @@ void x3_characterVoicePlay(s16 cueGroup, s16 voiceOffset) {
     }
 }
 
-/* The voice channel of each track; gVoiceChannels[track - 1] (gVoiceChannels is element 2). */
+/* The voice channel of each track, read by VOICE_CHANNEL_OF_TRACK(track) as element track + 1. */
 s16 x3_gVoiceChannelTable[14] = {0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0};
 /* Bank and track pairs of the sound test, first part: with gVoiceTrackPairs below it forms one table of 54 pairs for
    voicePlay (the source splits it into two arrays that follow each other in memory). */

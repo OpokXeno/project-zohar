@@ -3,6 +3,9 @@
  * the launcher in a second window, or by zconv) is mounted when its pack is whole, and the game
  * goes on by itself, as it did when the disc was put in the console's drive.
  *
+ * A disc whose files have twins of their own (ZGameDiscSpec.render_pack) counts as there when its
+ * render pack is mounted too, which the converter writes after the disc's pack.
+ *
  * It knows no game: the discs are those of the game module's list (ZGameDiscSpec.pack). */
 #ifndef ZOHAR_APP_DISC_PACKS_H
 #define ZOHAR_APP_DISC_PACKS_H

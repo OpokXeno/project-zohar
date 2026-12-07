@@ -1,22 +1,14 @@
 #include "common.h"
-
-typedef int s32;
-
-extern s32 x3_battleItemRecordTextGet(s32, s32);
-extern s32 x3_battleAccessoryEntryTextGet(s32, s32);
-extern s32 x3_battleWeaponEntryTextGet(s32, s32);
-extern s32 x3_battleArmorEntryTextGet(s32, s32);
-extern s32 x3_battleEsFrameEntryTextGet(s32, s32);
-extern s32 x3_battleEsGeneratorEntryTextGet(s32, s32);
-extern s32 x3_battleEsCpuEntryTextGet(s32, s32);
-extern s32 x3_battleEsDiskEntryTextGet(s32, s32);
-extern s32 x3_battleKeyItemTextGet(s32, s32);
+#include "main/gameLoop.h"
+#include "ov02/battle_text.h"
+#include "main/itemNameLookup.h"
+#include "main/gameLoopRuntime.h"
 
 /* Returns the name text of item itemId in item category category (0..8: slot, template, profile, target, def, sequence,
  * effect, motion, small), each through its own overlay getter called with (itemId, 0); any other category returns 0.
  * kept: the unsigned category compare (sltiu) stays. */
-s32 x3_itemNameByCategory(s32 category, s32 itemId) {
-    s32 result;
+char *x3_itemNameByCategory(s32 category, s32 itemId) {
+    char *result;
 
     if ((unsigned int)category < 9U) {
         switch (category) {
@@ -29,6 +21,7 @@ s32 x3_itemNameByCategory(s32 category, s32 itemId) {
         case 6: result = x3_battleEsCpuEntryTextGet(itemId, 0); break;
         case 7: result = x3_battleEsDiskEntryTextGet(itemId, 0); break;
         case 8: result = x3_battleKeyItemTextGet(itemId, 0); break;
+        default: result = 0; break;
         }
     } else {
         result = 0;
@@ -36,7 +29,6 @@ s32 x3_itemNameByCategory(s32 category, s32 itemId) {
     return result;
 }
 
-extern s32 x3_gGameLoopRuntimeStorage[];
 s32 x3_bitmapTestBit(s32 bit);
 
 /* Cleared-game test: 1 when bit 0x08000000 of gGameLoopRuntimeStorage[0] is set, or when bitmap flag 0xC7 is set
@@ -45,7 +37,7 @@ s32 x3_gameClearedTest(void) {
     s32 clearedBit;
     s32 cleared;
     int flagC7Set;
-    clearedBit = x3_gGameLoopRuntimeStorage[0];
+    clearedBit = x3_gGameLoopRuntimeStorage.loopFlags;
     cleared = 1;
     clearedBit &= 0x08000000;
     clearedBit = clearedBit != 0;
@@ -57,7 +49,6 @@ s32 x3_gameClearedTest(void) {
     return cleared;
 }
 
-s32 x3_storyProgressGet();
 s32 x3_gameClearedTest();
 
 /* Story progress value used by the unlock tests: the constant 0x189 (above every unlock threshold) once the game is

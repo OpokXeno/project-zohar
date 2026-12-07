@@ -1,93 +1,101 @@
+/*
+ * The stores of the helper service (IOPSUB): numbered buffers that keep data for the game while its own buffers are
+ * used by others. The field keeps its two sound streams there (gameLoopRuntime.c).
+ *
+ * The original kept the stores in the memory of the console's second processor and reached them with remote calls,
+ * one command per call: a query that reserved a store of the size asked and answered with its number, a notify, the
+ * post of a block into a store (command 0x400 + n) and the fetch of a store back (0x500 + n). The port keeps the
+ * stores in the game's own memory. The commands keep their meaning: what the helper service answered for the store
+ * numbers, it answers here.
+ */
 #include "common.h"
-#include "main/sce_sif.h"
+#include "shared.h"
+#include "main/ioRpc.h"
+#include "zohar/zmem.h"
 
-typedef int s32;
+#include <string.h>
 
-extern sceSifClientData x3_gIoRpcCallBlock;
-extern s32 x3_gIoRpcInputBlock[];
-extern s32 x3_gIoRpcReplyBlock[];
-/* The reply word of the rpc block at gIoRpcReplyBlock. */
-#define ioRpcReply (x3_gIoRpcReplyBlock[0])
+/* The stores a session can hold at once. The game reserves two. */
+#define IO_STORE_COUNT 16
 
-/* IOPSUB command numbers: the value query, the indexed query (base + index), the notify, and
- * the post and fetch bases (base + command; the post and fetch commands are the IOPSUB store numbers). */
-#define IO_RPC_QUERY_VALUE 0x100
-#define IO_RPC_QUERY_INDEXED_BASE 0x200
-#define IO_RPC_NOTIFY 0x2FF
-#define IO_RPC_POST_BASE 0x400
-#define IO_RPC_FETCH_BASE 0x500
+typedef struct IoStore {
+    unsigned char *data;
+    int size;
+} IoStore;
 
-/* Sends one rpc with the given command to the IOP; the input block goes out and the reply lands in
- * gIoRpcReplyBlock. Returns the sceSifCallRpc result. */
-s32 x3_ioRpcCall(s32 command) {
-    return sceSifCallRpc(&x3_gIoRpcCallBlock, command, 0, x3_gIoRpcInputBlock, 0x40, x3_gIoRpcReplyBlock, 0x40, 0, 0);
+static ZmemScope *ioStoreScope;
+static IoStore ioStores[IO_STORE_COUNT];
+
+/* The store of number n, or null when there is none. Store numbers start at 1: a reply of 0 means no store. */
+static IoStore *ioStoreGet(int number) {
+    if (number < 1 || number > IO_STORE_COUNT || ioStores[number - 1].data == 0)
+        return 0;
+    return &ioStores[number - 1];
 }
 
-/* Queries the IOP for one value: queryValue goes in the input block; returns the reply word. */
-s32 x3_ioRpcQueryValue(s32 queryValue) {
-    x3_gIoRpcInputBlock[0] = queryValue;
-    x3_ioRpcCall(IO_RPC_QUERY_VALUE);
-    return ioRpcReply;
+/* Reserves a store of queryValue bytes and returns its number, 0 when none is free. The game sends as the value the
+ * room of the buffer it posts from. */
+int x3_ioRpcQueryValue(int queryValue) {
+    int i;
+
+    if (queryValue <= 0)
+        return 0;
+    if (ioStoreScope == 0)
+        ioStoreScope = zmem_scope_open(ZMEM_SESSION, "x3 helper stores");
+    for (i = 0; i < IO_STORE_COUNT; i++) {
+        if (ioStores[i].data == 0) {
+            ioStores[i].data = zmem_alloc(ioStoreScope, (size_t)queryValue, 64, "helper store");
+            if (ioStores[i].data == 0)
+                return 0;
+            ioStores[i].size = queryValue;
+            return i + 1;
+        }
+    }
+    return 0;
 }
 
-/* Queries the IOP for the entry queryIndex (command IO_RPC_QUERY_INDEXED_BASE + index); returns the reply word. */
-s32 x3_ioRpcQueryIndexed(s32 queryIndex) {
-    x3_gIoRpcInputBlock[0] = queryIndex;
-    x3_ioRpcCall(queryIndex + IO_RPC_QUERY_INDEXED_BASE);
-    return ioRpcReply;
+/* The indexed query of the original. No file calls it and the helper service's answer is not known: it answers 0. */
+int x3_ioRpcQueryIndexed(int queryIndex) {
+    (void)queryIndex;
+    return 0;
 }
 
-/* Sends the notify command to the IOP; the reply is not read. */
+/* The notify the game sends before it reserves its stores again (gameLoopResetRpcState): the stores reserved before
+ * are let go, so that a reset of the field does not hold more stores each time. */
 void x3_ioRpcSendNotify(void) {
-    x3_ioRpcCall(IO_RPC_NOTIFY);
-}
+    int i;
 
-s32 ioRpcSendPostedRecord();
-
-/* One DMA transfer to IOP memory (the layout of sceSifDmaData). */
-typedef struct IoRpcPostedRecord {
-    s32 sourceAddress; /* +0x00, EE address */
-    s32 iopAddress;    /* +0x04, the reply of the IOP */
-    s32 byteCount;     /* +0x08 */
-    s32 mode;          /* +0x0C, always 0 */
-} IoRpcPostedRecord;
-
-/* Asks the IOP for a parking address with command IO_RPC_POST_BASE + command, then DMAs byteCount bytes from eeAddress
- * to it. Returns the IOP address, or -1 when the IOP replied 0. */
-s32 x3_ioRpcPostRecord(s32 command, s32 eeAddress, s32 byteCount) {
-    IoRpcPostedRecord postedRecord;
-    s32 postResult;
-
-    x3_ioRpcCall(command + IO_RPC_POST_BASE);
-    postResult = -1;
-    if (ioRpcReply != 0) {
-        postedRecord.sourceAddress = eeAddress;
-        postedRecord.iopAddress = ioRpcReply;
-        postedRecord.byteCount = byteCount;
-        postedRecord.mode = 0;
-        ioRpcSendPostedRecord(&postedRecord.sourceAddress, 1);
-        postResult = ioRpcReply;
+    for (i = 0; i < IO_STORE_COUNT; i++) {
+        if (ioStores[i].data != 0)
+            zmem_free(ioStores[i].data);
+        ioStores[i].data = 0;
+        ioStores[i].size = 0;
     }
-    return postResult;
 }
 
-s32 ioRpcReplyBlockDecode();
+/* Copies byteCount bytes from source into store n. Returns n, or -1 when there is no store n. A block larger than the
+ * store is cut at the store's size. */
+int x3_ioRpcPostRecord(int store, const void *source, int byteCount) {
+    IoStore *target = ioStoreGet(store);
 
-/* Asks the IOP for a parked block with command IO_RPC_FETCH_BASE + command, then copies byteCount bytes from that IOP
- * address to eeAddress (ioRpcReplyBlockDecode). Returns the IOP address, or -1 when the IOP replied 0. */
-s32 x3_ioRpcFetchBlock(s32 command, s32 eeAddress, s32 byteCount) {
-    s32 replyBlock[8];
-
-    x3_ioRpcCall(command + IO_RPC_FETCH_BASE);
-    if (ioRpcReply == 0) {
+    if (target == 0)
         return -1;
-    }
-    ioRpcReplyBlockDecode(&replyBlock[0], ioRpcReply, eeAddress, byteCount, 0);
-    return ioRpcReply;
+    if (byteCount > target->size)
+        byteCount = target->size;
+    if (byteCount > 0)
+        memcpy(target->data, source, (size_t)byteCount);
+    return store;
 }
 
-/* The input words of the rpc calls (query operands). */
-s32 x3_gIoRpcInputBlock[16];
+/* Copies byteCount bytes of store n to destination. Returns n, or -1 when there is no store n. */
+int x3_ioRpcFetchBlock(int store, void *destination, int byteCount) {
+    IoStore *source = ioStoreGet(store);
 
-/* The reply words of the rpc calls; ioRpcReply reads word 0. */
-s32 x3_gIoRpcReplyBlock[16];
+    if (source == 0)
+        return -1;
+    if (byteCount > source->size)
+        byteCount = source->size;
+    if (byteCount > 0)
+        memcpy(destination, source->data, (size_t)byteCount);
+    return store;
+}

@@ -47,9 +47,10 @@
 #define ENTRY_KIND_ES_DISK 8
 #define ENTRY_KIND_SMALL_BLOCK 9
 
-/* The section table of the overlay: the offset of each section is stored at 0x4CC8C0 (data, not a symbol). */
+/* The section table of the overlay: the file starts with the offset of each section, read in place from the loaded
+ * battle data file. */
 u8 *x3_battleDataSectionGet(s32 sectionOffset) {
-    return &x3_battleDataSectionTable[*(s32 *)(0x4CC8C0 + sectionOffset)];
+    return &x3_battleDataSectionTable[*(s32 *)(x3_battleDataSectionTable + sectionOffset)];
 }
 
 /* A text record of a table: field 1 selects the description (offsets[1]), any other field the name (offsets[0]). */

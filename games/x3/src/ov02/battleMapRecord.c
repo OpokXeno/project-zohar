@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/filter.h"
 #include "ov02/battleMapRecords.h"
 #include "ov02/unit_side_table.h"
 #include "ov02/batNativesMapLook.h"
@@ -26,7 +27,7 @@ struct BattleMapRecord;
  */
 static struct BattleMapRecord *gBattleMapActive;
 static int gBattleMapActiveCount;
-struct BattleMapRecord *x3_battleMapRecordInit(void *initArgument);
+struct BattleMapRecord *x3_battleMapRecordInit(s32 initArgument);
 void monsSlotEmptyUpdate(void);
 int x3_battleMapActiveInsert(struct BattleMapRecord *mapRecord);
 
@@ -40,7 +41,6 @@ static s32 gBattleSceneLoopState;
 void x3_pxySetFieldMode(s32 enabled);
 void x3_pxyEnableFlag8(void);
 void x3_sbRunThreads(void);
-void x3_slotSetAllPaused(s32 enabled);
 void x3_XenoActorDoit(void);
 void x3_sefFrameUpdate(void);
 void x3_battleCameraUpdate(void);
@@ -128,7 +128,7 @@ void x3_battleMapColorApply(void) {
  * with battleMapRecordInit and inserts it with battleMapActiveInsert. Returns the record, or 0 when battleMapRecordInit
  * fails. Callers: battleStreamOpen, battleStepOpenHandles.
  */
-struct BattleMapRecord *x3_battleMapRecordCreate(void *initArgument) {
+struct BattleMapRecord *x3_battleMapRecordCreate(s32 initArgument) {
     struct BattleMapRecord *mapRecord;
 
     mapRecord = x3_battleMapRecordInit(initArgument);
@@ -142,7 +142,7 @@ void x3_battleMapAllocActor(struct BattleMapRecord *mapRecord);
 
 /* Claims a free map record, stores initArgument and clears its callback and init words, then allocates its actor.
  * Returns 0 when no record is free. */
-struct BattleMapRecord *x3_battleMapRecordInit(void *initArgument) {
+struct BattleMapRecord *x3_battleMapRecordInit(s32 initArgument) {
     struct BattleMapRecord *mapRecord;
 
     mapRecord = (BattleMapRecord *)x3_battleMapRecordClaim();
@@ -151,7 +151,7 @@ struct BattleMapRecord *x3_battleMapRecordInit(void *initArgument) {
     }
     mapRecord->initArgument = initArgument;
     mapRecord->callback = 0;
-    mapRecord->initWord08 = 0;
+    mapRecord->draw = 0;
     mapRecord->initWord0C = 0;
     x3_battleMapAllocActor(mapRecord);
     return mapRecord;
@@ -175,7 +175,7 @@ int x3_battleMapActiveRemove(struct BattleMapRecord *slot);
 
 /* Releases the record's slot and its actor, then removes the record from the active table (returns that result). */
 int x3_battleMapRelease(struct BattleMapRecord *mapRecord) {
-    x3_battleMapRecordRelease();
+    x3_battleMapRecordRelease(mapRecord);
     x3_XenoActorRelease(mapRecord->actor);
     return x3_battleMapActiveRemove(mapRecord);
 }

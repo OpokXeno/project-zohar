@@ -2,6 +2,21 @@
  * OV02 original TU 72: 0x00aa4a50..0x00aa52f8 (14 functions)
  */
 #include "common.h"
+#include "main/assert_fail.h"
+#include "ov02/robo_res.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_motion.h"
+#include "ov02/robo_order.h"
+#include "ov02/robo_cmd.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 #include "ov02/robo.h"
 #include "ov02/battle_drops.h"
 #include "ov02/kmisc.h"
@@ -22,7 +37,6 @@
 /* The type of its definition in main/xgl_2.c; not declared in xgl_2.h: that header redefines the struct XglCamera of
  * main/battleMode.h, and main/filter.c needs a u32 declaration (1 byte differs with this one). */
 unsigned short x3_xglSRand(void);
-void x3_roboDeadseqSetMotion(BattleActor *robo, s32 motionIndex);
 
 /* Sets the actor's callback to entry 0 of gRoboDeadseqCallbacks (the table of defeat callbacks). */
 void x3_roboDeadseqSetFirstMotion(BattleActor *robo) {
@@ -72,10 +86,6 @@ void x3_roboDeadseqReset(BattleActor *robo) {
     robo->sequencePhase = 0;
 }
 
-s32 x3_roboRemainingEnemiesGet();
-s32 x3_roboRemainingEnemiesSet(s32);
-s32 x3_roboOrderClearKey(s32);
-void x3_publishEntryRecords(void);
 
 /* Releases the actor's battle slot: an enemy leaves the remaining count, then its order key is cleared and its source
  * record released. */
@@ -88,29 +98,25 @@ void x3_roboDeadseqReleaseSlot(BattleActor *robo) {
     }
     orderKey = x3_roboBattleUnitSlot(robo);
     x3_roboOrderClearKey(orderKey);
-    x3_battleSourceRecordRelease((BattleSourceRecord *)robo);
+    x3_battleSourceRecordRelease(robo);
     x3_publishEntryRecords();
 }
 
 extern const char x3_gRoboDeadseqThinkName[];
 extern const char x3_gRoboDeadseqSourceFile[];
-s32 x3_battleCameraShotSet(s32, void *, void *, const char *, s32);
-s32 x3_sefEffectIsAlive(s32 effectHandle);
-s32 x3_xglWithinTolerance(float value, float reference, float tolerance);
-void x3_roboFaceCutInStart(BattleActor *actor, s32 motionIndex);
-void x3_roboDeadseqFinish(BattleActor *robo);
+s32 x3_sefEffectIsAlive(struct SefEffectObject *effectObject);
+int x3_xglWithinTolerance(float measuredValue, float reference, float tolerance);
 
 /* The death sequence of a player, a state machine: deadSeqState is the state (0 start, 1 wait, 2 motion watch).
  * deadSeqTimer is the sequence timer, advanced by the camera default scale every call. */
 void x3_roboDeadseqUpdatePlayer(BattleActor *robo) {
     if (robo->deadSeqState == 0) {
-        if (x3_sefEffectIsAlive(robo->unk_230[1]) == 0) {
+        if (x3_sefEffectIsAlive(robo->damageEffect) == 0) {
             x3_roboScriptEnqueueRequest(x3_gRoboDeadseqThinkName, 5, robo, 0, 0);
             x3_battleActorSoundStart(robo, 8);
             robo->sequencePhase = 2;
             if (x3_faceCutInsAllFree() != 0) {
-                x3_battleCameraShotSet(0x17, robo, x3_roboBattleUnitGet(robo->targetSlot, x3_gRoboDeadseqSourceFile, 0x81),
-                                    x3_gRoboDeadseqSourceFile, 0x81);
+                x3_battleCameraShotSet(0x17, robo, x3_roboBattleUnitGet(robo->targetSlot, x3_gRoboDeadseqSourceFile, 0x81));
                 x3_battleActorApplyPendingHalfTurn(robo);
                 x3_battleActorFaceHome(robo, 1);
                 x3_battleActorRequestSlotState(robo);
@@ -173,13 +179,6 @@ extern const char x3_gRoboDeadseqSkipFormat[48];
 extern const float x3_gRoboDeadseqKeyAFPosition[4];
 extern const AlignedVector4 x3_gDefaultSpringOffset;
 /* Prototypes of the callees of roboDeadseqUpdateUnit that no header of this TU declares (declared from their asm). */
-s32 x3_roboKeyEntryValue(BattleActor *robo, s32 mode);
-void x3_roboFacingOffsetClear(void *state);
-s32 x3_entryStopWait(s32 mode);
-void x3_entryTeardown(void);
-void x3_roboEffectsCleanup(s32 active);
-s32 x3_roboAttackSeqIsStartReady(void);
-s32 x3_roboDeadseqAnyMotionFlagged(void);
 
 /* Death sequence update of a unit (motion callback 3 of gRoboDeadseqCallbacks). State 0 starts the sequence, or skips
  * it to state 2 while another unit is in the 0x80 death; state 1 waits for the motion to end and releases the slot;
@@ -199,7 +198,7 @@ void x3_roboDeadseqUpdateUnit(BattleActor *robo) {
         if (x3_roboAttackSeqIsStartReady() == 0) {
             return;
         }
-        if (x3_sefEffectIsAlive(robo->unk_230[1]) != 0) {
+        if (x3_sefEffectIsAlive(robo->damageEffect) != 0) {
             return;
         }
         if (x3_roboDeadseqAnyMotionFlagged() != 0) {
@@ -263,7 +262,9 @@ void x3_roboDeadseqUpdateUnit(BattleActor *robo) {
 }
 
 /* Does nothing. */
-void x3_roboDeadseqNoop(void) {}
+void x3_roboDeadseqNoop(BattleActor *robo) {
+    (void)robo;
+}
 
 /* Sets phase 3 (done) and flags the actor for removal (ROBO_ACTOR_FLAG_DEAD_SEQ_DONE). */
 void x3_roboDeadseqFinish(BattleActor *robo) {

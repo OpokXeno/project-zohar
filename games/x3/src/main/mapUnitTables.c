@@ -78,7 +78,7 @@ typedef struct ActorExtentShape {
 } ActorExtentShape;
 
 typedef struct ShapeRecord {
-    char *name;
+    const char *name;
     int shapeKind;
     float heightY;
     int recordAngleFirst;
@@ -97,14 +97,14 @@ float x3_MMathCalcLengthXZ(ExtentVector *vector);
  * shape and material; the "ck_"/"rk_" names keep the slot flags): the footprint is looked up by
  * the nameRecord's shapeKind in one of three tables (square, circle, rectangle) and scaled by 5.0
  * when the name starts with 'r'. Returns 0 when the kind is unknown. */
-int x3_actorExtentShapeFromName(ActorExtentShape *shape, char *name) {
-    extern float x3_gShapeSquareExtentTable[];
-    extern float x3_gShapeCircleRadiusTable[];
-    extern ShapeRectExtent x3_gShapeRectExtentTable[];
-    extern int x3_gCrateEffectNumberTable[];
-    extern ShapeRecord x3_gShapeNameRecordTable[];
+int x3_actorExtentShapeFromName(ActorExtentShape *shape, const char *name) {
+    extern const float x3_gShapeSquareExtentTable[];
+    extern const float x3_gShapeCircleRadiusTable[];
+    extern const ShapeRectExtent x3_gShapeRectExtentTable[];
+    extern const int x3_gCrateEffectNumberTable[];
+    extern const ShapeRecord x3_gShapeNameRecordTable[];
     float scale;
-    ShapeRecord *nameRecord = x3_gShapeNameRecordTable;
+    const ShapeRecord *nameRecord = x3_gShapeNameRecordTable;
 
     shape->drawEnabled = 1;
     shape->extents.x = shape->extents.y = shape->extents.z = 1.0f;

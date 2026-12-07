@@ -22,6 +22,9 @@
 #include "ov02/unit_tbl.h"
 #include "ov02/unit_motion.h"
 #include "ov02/battle_action_state.h"
+#include "main/xenoActor.h"
+#include "main/filter.h"
+#include "main/battleHudWidgets.h"
 
 /* Frames that step 0 of the special action counts before its sequence starts. */
 #define SPECIAL_ACTION_WAIT_FRAMES 0x10
@@ -32,25 +35,25 @@ static int gDropActionStep;
 static int gDropActionFrames;
 
 /* Arms the request prompt of a special action: command kinds 2 (command 0x40) and 3 (command 0x1A). */
-void x3_battleSpecialActionArm(Combatant *combatant) {
+void x3_battleSpecialActionArm(BattleCombatant *combatant) {
     CombatSession *session;
-    int *dropTargetHandle;
+    BattleUnit *dropTargetHandle;
     int commandKind;
 
     session = x3_battleRecordBlockGet();
     commandKind = combatant->command->kind;
     gDropActionStep = 0;
     gDropActionFrames = 0;
-    dropTargetHandle = (int *)&session->targets[0].unit;
+    dropTargetHandle = session->targets[0].unit;
     switch (commandKind) {
     case 2:
         if (combatant->commandId == 0x40) {
-            return x3_battleSpecialActionPromptArm(*dropTargetHandle);
+            return x3_battleSpecialActionPromptArm(dropTargetHandle);
         }
         break;
     case 3:
         if (combatant->commandId == 0x1A) {
-            x3_battleSpecialActionPromptArm(*dropTargetHandle);
+            x3_battleSpecialActionPromptArm(dropTargetHandle);
         }
         break;
     }
@@ -70,15 +73,11 @@ extern s32 x3_gSpecialActionFirstScratchpadCommand[];
 
 extern s32 x3_gSpecialActionSecondScratchpadCommand[];
 
-void x3_filterGlobalFadeInStart(s32 *params);
 
-void x3_filterGlobalFadeAwayStart(s32 *params);
 
-s32 x3_slotGlobalFadeFramesLeft(void);
 
 void x3_sefReleaseGroupMatches(XenoActor *actor, s32 group);
 
-void x3_XenoActorReleaseChild(XenoActor *actor, XenoActor *child);
 
 int x3_xglCdReadQueuedCount(int mode);
 
@@ -97,7 +96,7 @@ void x3_XenoActorSetFaceMode(XenoActor *actor, s32 selector);
  * message; the special actions 0x41 to 0x44 run steps 0-11 (scratchpad commands, SEF release, unit model rebind).
  * Returns 1 when the action is over, 0 while it still runs.
  */
-s32 x3_battleSpecialActionUpdate(Combatant *attacker) {
+s32 x3_battleSpecialActionUpdate(BattleCombatant *attacker) {
     BattleUnitCommand queuedCommand;
     CombatSession *session;
     CombatTarget *dropTarget;
@@ -248,10 +247,9 @@ s32 x3_battleSpecialActionUpdate(Combatant *attacker) {
     return 0;
 }
 
-s32 x3_analysisPanelSetEnable(s32);
 
 /* Turns the voice cursor on for the request prompt of a special action. The handle is not used. */
-void x3_battleSpecialActionPromptArm(int dropTargetHandle) {
+void x3_battleSpecialActionPromptArm(BattleUnit *dropTargetHandle) {
     x3_analysisPanelSetEnable(1);
 }
 

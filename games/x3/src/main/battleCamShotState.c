@@ -1,112 +1,69 @@
 #include "common.h"
 
+#include "main/battleCamShotShared.h"
+#include "main/cameraShared.h"
+#include "main/sefGeometry.h"
 #include "shared.h"
 #include "vu0_macro.h"
+#include "x3_memory.h"
 
-/* One value of the scratchpad block at 0x70000000 (the effect work area). */
-#define SEF_SCRATCHPAD(type, offset) (*(type *)(0x70000000 + (offset)))
-typedef signed char s8;
+/* The ring vertices of the battle camera: a list at the start of the scratchpad, as in the original. */
+#define BATTLE_CAMERA_RING ((Vector4 *)x3_memScratchpadAt(0))
 
-typedef unsigned char u8;
-
-typedef int s32;
-
-typedef float f32;
-
-/* The 0xF0-byte camera shot state at gCamShotStateStorage (fields by the offsets the functions use): the flags, the two
- * actors, the points between them, the mirror and the roll. */
-typedef struct CamShotState {
-    u8 commandFlags; /* 0x00: bit 0x2 set by camShotSetMove */
-    u8 unk_01;
-    u8 mirrorFlag;     /* 0x02: nonzero negates the first value (with shotFlags bit 0x100 clear) */
-    u8 firstActorSlot; /* 0x03: >= 3 negates the second value */
-    u8 unk_04[0x7C];
-    s32 shotFlags; /* 0x80: bit 0x100 */
-    u8 unk_84[0x10];
-    f32 keptRoll; /* 0x94: written by camShotSetRoll unless commandFlags bit 0x2 is set */
-    f32 lastRoll; /* 0x98: written by camShotSetRoll */
-    u8 unk_9C[0x44];
-    f32 scale;     /* 0xE0 */
-    s8 moveKind;   /* 0xE4: set by camShotSetMove */
-    s8 moveFrames; /* 0xE5: set by camShotSetMove */
-    u8 unk_E6[2];
-    void *commandCallback; /* 0xE8: cameraPositionSet */
-    u8 unk_EC[4];
-} CamShotState;
-
-extern unsigned char x3_gCamShotStateStorage[];
-extern unsigned char x3_cameraPositionSet[];
-
-/* The shot state at gCamShotStateStorage, read through one typed view. */
-#define gCamShotState (*(CamShotState *)x3_gCamShotStateStorage)
-
-/* Clears the 0xF0-byte shot state and sets its per-frame callback to cameraPositionSet. */
-void x3_camShotStateReset(void) {
-    memset(x3_gCamShotStateStorage, 0, 0xF0);
-    gCamShotState.commandCallback = x3_cameraPositionSet;
-}
-
-typedef struct CamShotStateView {
-    u8 commandFlags; /* 0x00: bit 0x2 set by camShotSetMove */
-    u8 unk_01;
-    u8 mirrorFlag;     /* 0x02: nonzero negates the first value (with shotFlags bit 0x100 clear) */
-    u8 firstActorSlot; /* 0x03: >= 3 negates the second value */
-    u8 unk_04[0x7C];
-    s32 shotFlags; /* 0x80: bit 0x100 */
-    u8 unk_84[0x10];
-    f32 keptRoll; /* 0x94: written by camShotSetRoll unless commandFlags bit 0x2 is set */
-    f32 lastRoll; /* 0x98: written by camShotSetRoll */
-    u8 unk_9C[0x44];
-    f32 scale;     /* 0xE0 */
-    s8 moveKind;   /* 0xE4: set by camShotSetMove */
-    s8 moveFrames; /* 0xE5: set by camShotSetMove */
-    u8 unk_E6[2];
-    void *commandCallback; /* 0xE8: cameraPositionSet */
-    s32 unk_EC;
-} CamShotStateView;
-
-#define gCamShotStateView (*(CamShotStateView *)x3_gCamShotStateStorage)
+/* The battle side split (0x557974 of the original, not part of the battle mode block): its value is the first slot of the
+ * second side, below 3 means the first side holds slots 0 to 2. The battle code writes it. */
+unsigned char x3_gBattleSideSplit;
 
 void x3_camShotUpdateEndpoints(void);
 void x3_battleSlotRadiusPoint(Vector4 *outPoint, s32 pointIndex);
 void x3_battleSlotBlendPoint(Vector4 *outPoint, s32 pointIndex);
-void x3_battleCameraAnglesEmit(void *outPosition, Vector4 *fromPoint, s32 ringFlags, f32 scale);
+void x3_battleCameraAnglesEmit(Vector4 *outPosition, Vector4 *fromPoint, s32 ringFlags, f32 scale);
 void x3_battleSegmentHeightPoint(Vector4 *outPoint, Vector4 *sourcePoint, Vector4 *point, f32 blendFactor);
-void x3_cameraLookAtSet(Vector4 *angles, u8 a, u8 b);
-void x3_cameraRollSet(f32 value, u8 a, u8 b);
-void x3_cameraLookAtRetarget(Vector4 *angles);
-extern DoublewordAlignedVector4 x3_gBattleScratchPoint;
-extern u8 x3_gBattleModeActors[];
-/* The battle mode block at gBattleModeActors: the mode, the two actor slots and the battle phase byte at +3. */
-typedef struct BattleModeState {
-    s8 battleMode;      /* +0x00 */
-    u8 firstActorSlot;  /* +0x01 */
-    u8 secondActorSlot; /* +0x02 */
-    s8 battlePhase;     /* +0x03: the gBattlePhase phase written by battleCameraSetPhase */
-    u8 unk_04[2];
-} BattleModeState;
+void x3_battleCameraRingEmitOffsetB(Vector4 *ring, s32 *count, s32 mode);
+void x3_cameraViewFitMoveBack(Vector4 *position, const Vector4 *angles, const Vector4 *points, s32 pointCount,
+                              s32 firstPass, f32 scale);
+s32 x3_actorSlotGetVector(Vector4 *vectorOut, s32 actorSlotIndex, s32 k);
+f32 x3_actorSlotGetRadius(s32 actorSlotIndex);
+s32 x3_actorSlotGetPlacement(Vector4 *placementOut, s32 actorSlotIndex);
+f32 x3_xglPointLength(Vector4 *a, Vector4 *b);
+void x3_vector3fLerp(Vector4 *outVector, const Vector4 *startVector, const Vector4 *endVector, f32 t);
+void x3_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
+void x3_xglVectorNormal(Vector4 *destination, const Vector4 *source);
+void x3_xglVectorScale(Vector4 *destination, const Vector4 *source, f32 scale);
+void x3_battleActorGroupCentre(Vector4 *center);
+void x3_xglMatrixUnit(Matrix4 destination);
+void x3_camShotMirrorPoint(f32 *xPosition, f32 *yPosition);
+unsigned short x3_xglSRand(void);
 
-#define gBattleModeView (*(BattleModeState *)x3_gBattleModeActors)
+#define gCamShotState x3_gCamShotState
+#define gBattleModeView x3_gBattleModeActors
 
-/* Per-frame update of the running camera shot while the camera phase (gBattleModeActors+3) is 2. It refreshes the
- * look-at and eye points from commandFlags, then calls the stored commandCallback (gCamShotState.commandCallback).
- * Called by battleCameraUpdate. */
+/* The point of the shot that the actors' last frame left behind, the start of the height blend. */
+Vector4 x3_gBattleScratchPoint;
+
+/* Clears the shot state and sets its per-frame callback to cameraPositionSet. */
+void x3_camShotStateReset(void) {
+    memset(&gCamShotState, 0, sizeof(gCamShotState));
+    gCamShotState.commandCallback = x3_cameraPositionSet;
+}
+
+/* Per-frame update of the running camera shot while the camera phase (gBattleModeActors.nextSyncMode) is 2. It
+ * refreshes the look-at and eye points from commandFlags, then calls the stored commandCallback. Called by
+ * battleCameraUpdate. */
 void x3_camShotUpdate(void) {
     Vector4 basePos;
-    DoublewordAlignedVector4 blendedPos;
+    Vector4 blendedPos;
 
-    if (gBattleModeView.battlePhase == 2 && gCamShotStateView.commandFlags != 0) {
+    if (gBattleModeView.nextSyncMode == 2 && gCamShotState.commandFlags != 0) {
         x3_camShotUpdateEndpoints();
-        if (gCamShotStateView.commandFlags & 5) {
+        if (gCamShotState.commandFlags & 5) {
             x3_battleSlotRadiusPoint(&blendedPos, 0);
-            /* kept: battleSlotBlendPoint is declared with two parameters; the call passes the blend buffer too */
-            ((void (*)(Vector4 *dest, s32 index, DoublewordAlignedVector4 *unusedBlend))x3_battleSlotBlendPoint)(
-                &basePos, 0, &blendedPos);
-            if (gCamShotStateView.unk_EC != 0) {
-                x3_battleCameraAnglesEmit(&blendedPos, &basePos, gCamShotStateView.unk_EC, 0.6981312037f);
+            x3_battleSlotBlendPoint(&basePos, 0);
+            if (gCamShotState.fitFlags != 0) {
+                x3_battleCameraAnglesEmit(&blendedPos, &basePos, gCamShotState.fitFlags, 0.6981312037f);
             }
-            if (gCamShotStateView.shotFlags & 0x40) {
-                if (gCamShotStateView.unk_01 != 0) {
+            if (gCamShotState.shotFlags & 0x40) {
+                if (gCamShotState.firstFrame != 0) {
                     x3_gBattleScratchPoint = blendedPos;
                 }
                 x3_battleSegmentHeightPoint(&blendedPos, &x3_gBattleScratchPoint, &basePos, 0.6981312037f);
@@ -114,93 +71,54 @@ void x3_camShotUpdate(void) {
                 x3_battleSegmentHeightPoint(&blendedPos, &x3_gBattleScratchPoint, &basePos, 0.6981312037f);
             }
         }
-        if (gCamShotStateView.commandFlags & 1) {
+        if (gCamShotState.commandFlags & 1) {
             x3_cameraLookAtSet(&basePos, 0, 0);
-            ((void (*)(Vector4 *, s32, s32))gCamShotStateView.commandCallback)(&blendedPos, 0, 0);
-            {
-                x3_cameraRollSet(gCamShotStateView.keptRoll, 0, 0);
-            }
+            gCamShotState.commandCallback(&blendedPos, 0, 0);
+            x3_cameraRollSet(0, 0, gCamShotState.keptRoll);
         }
-        if (gCamShotStateView.commandFlags & 6) {
+        if (gCamShotState.commandFlags & 6) {
             x3_battleSlotRadiusPoint(&blendedPos, 1);
-            ((void (*)(Vector4 *dest, s32 index, DoublewordAlignedVector4 *unusedBlend))x3_battleSlotBlendPoint)(
-                &basePos, 1, &blendedPos);
-            if (gCamShotStateView.unk_EC != 0) {
-                x3_battleCameraAnglesEmit(&blendedPos, &basePos, gCamShotStateView.unk_EC, 0.6981312037f);
+            x3_battleSlotBlendPoint(&basePos, 1);
+            if (gCamShotState.fitFlags != 0) {
+                x3_battleCameraAnglesEmit(&blendedPos, &basePos, gCamShotState.fitFlags, 0.6981312037f);
             }
         }
-        if (gCamShotStateView.commandFlags & 2) {
-            x3_cameraLookAtSet(&basePos, gCamShotStateView.moveFrames, gCamShotStateView.moveKind);
-            ((void (*)(Vector4 *, u8, u8))gCamShotStateView.commandCallback)(&blendedPos, gCamShotStateView.moveFrames,
-                                                                             gCamShotStateView.moveKind);
-            {
-                x3_cameraRollSet(gCamShotStateView.lastRoll, gCamShotStateView.moveFrames, gCamShotStateView.moveKind);
-            }
+        if (gCamShotState.commandFlags & 2) {
+            x3_cameraLookAtSet(&basePos, gCamShotState.moveFrames, gCamShotState.moveKind);
+            gCamShotState.commandCallback(&blendedPos, gCamShotState.moveFrames, gCamShotState.moveKind);
+            x3_cameraRollSet(gCamShotState.moveFrames, gCamShotState.moveKind, gCamShotState.lastRoll);
         }
-        if (gCamShotStateView.commandFlags & 4) {
+        if (gCamShotState.commandFlags & 4) {
             x3_cameraLookAtRetarget(&basePos);
         }
-        gCamShotStateView.unk_01 = 0;
-        if (!(gCamShotStateView.shotFlags & 1)) {
-            gCamShotStateView.commandFlags &= 0xFC;
+        gCamShotState.firstFrame = 0;
+        if (!(gCamShotState.shotFlags & 1)) {
+            gCamShotState.commandFlags &= 0xFC;
         }
     }
 }
-
-typedef struct CamShotStateBlend {
-    u8 commandFlags; /* 0x00: bit 0x2 set by camShotSetMove */
-    u8 unk_01;
-    u8 mirrorFlag;     /* 0x02: nonzero negates the first value (with shotFlags bit 0x100 clear) */
-    u8 firstActorSlot; /* 0x03: >= 3 negates the second value */
-    u8 unk_04[0x0C];
-    Vector4 startPoint; /* 0x10: first end of the blend of battleSlotBlendPoint (x, y, z) */
-    Vector4 endPoint;   /* 0x20: second end of the blend */
-    u8 useMatrixFlag;   /* 0x30: nonzero transforms the blend by matrix in battleSlotBlendPoint */
-    u8 unk_31[0x0F];
-    Matrix4 matrix;     /* 0x40 */
-    s32 shotFlags;      /* 0x80: bit 0x100 */
-    f32 blendFactor[4]; /* 0x84: indexed by the caller's index in battleSlotBlendPoint */
-    f32 keptRoll;       /* 0x94: written by camShotSetRoll unless commandFlags bit 0x2 is set */
-    f32 lastRoll;       /* 0x98: written by camShotSetRoll */
-    u8 unk_9C[4];
-    Vector4 vectors[4]; /* 0xA0: indexed by the caller's index in battleSlotBlendPoint */
-    f32 scale;          /* 0xE0 */
-    s8 moveKind;        /* 0xE4: set by camShotSetMove */
-    s8 moveFrames;      /* 0xE5: set by camShotSetMove */
-    u8 unk_E6[2];
-    void *commandCallback; /* 0xE8: cameraPositionSet */
-    u8 unk_EC[4];
-} CamShotStateBlend;
-
-#define gCamShotStateBlend (*(CamShotStateBlend *)x3_gCamShotStateStorage)
-
-void x3_vector3fLerp(Vector4 *outVector, Vector4 *startVector, Vector4 *endVector, f32 t);
-void x3_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
-void x3_xglVectorNormal(Vector4 *destination, const Vector4 *source);
-void x3_xglVectorScale(Vector4 *destination, const Vector4 *source, f32 scale);
-f32 x3_actorSlotGetRadius(s32 slot);
 
 /* Lerps the point of slot index+2 between the two endpoints, offsets it by the matrix or by the slot vector,
  * and keeps the result above y 0.5. Called from camShotUpdate. */
 void x3_battleSlotRadiusPoint(Vector4 *outPoint, s32 pointIndex) {
     Vector4 transformedVector;
     Vector4 scaledOffset;
-    CamShotStateBlend *blendState;
+    CamShotState *blendState;
     f32 firstSlotRadius;
     f32 blendedRadius;
 
-    x3_vector3fLerp(outPoint, &gCamShotStateBlend.startPoint, &gCamShotStateBlend.endPoint,
-                 gCamShotStateBlend.blendFactor[pointIndex + 2]);
-    if (gCamShotStateBlend.useMatrixFlag != 0) {
-        x3_xglVectorMulMat(&transformedVector, gCamShotStateBlend.matrix, &gCamShotStateBlend.vectors[pointIndex + 2]);
+    x3_vector3fLerp(outPoint, &gCamShotState.startPoint, &gCamShotState.endPoint,
+                    gCamShotState.blendFactor[pointIndex + 2]);
+    if (gCamShotState.useMatrixFlag != 0) {
+        x3_xglVectorMulMat(&transformedVector, gCamShotState.matrix, &gCamShotState.vectors[pointIndex + 2]);
         Vu0AddVector(outPoint, outPoint, &transformedVector);
     } else {
-        Vu0AddVector(outPoint, outPoint, &gCamShotStateBlend.vectors[pointIndex + 2]);
+        Vu0AddVector(outPoint, outPoint, &gCamShotState.vectors[pointIndex + 2]);
     }
-    blendState = &gCamShotStateBlend;
+    blendState = &gCamShotState;
     if (!(blendState->shotFlags & 0x400)) {
         firstSlotRadius = x3_actorSlotGetRadius(blendState->firstActorSlot);
-        blendedRadius = x3_actorSlotGetRadius(blendState->unk_04[0]);
+        blendedRadius = x3_actorSlotGetRadius(blendState->secondActorSlot);
         blendedRadius = firstSlotRadius + (blendedRadius - firstSlotRadius) * blendState->blendFactor[pointIndex + 2];
         if (blendState->shotFlags & 2) {
             if (0.0f < blendState->vectors[pointIndex + 2].x) {
@@ -209,10 +127,7 @@ void x3_battleSlotRadiusPoint(Vector4 *outPoint, s32 pointIndex) {
                 outPoint->x = outPoint->x - blendedRadius;
             }
         } else {
-            {
-                Vector4 *slotVectors = blendState->vectors + 2;
-                x3_xglVectorNormal(&scaledOffset, slotVectors + pointIndex);
-            }
+            x3_xglVectorNormal(&scaledOffset, &blendState->vectors[2 + pointIndex]);
             x3_xglVectorScale(&scaledOffset, &scaledOffset, blendedRadius);
             Vu0AddVector(outPoint, outPoint, &scaledOffset);
         }
@@ -225,78 +140,68 @@ void x3_battleSlotRadiusPoint(Vector4 *outPoint, s32 pointIndex) {
 /* Lerps the point of slot index between the two endpoints and offsets it by the matrix or by the slot vector. */
 void x3_battleSlotBlendPoint(Vector4 *outPoint, s32 pointIndex) {
     Vector4 transformedVector;
-    CamShotStateBlend *blendState;
 
-    x3_vector3fLerp(outPoint, &gCamShotStateBlend.startPoint, &gCamShotStateBlend.endPoint,
-                 gCamShotStateBlend.blendFactor[pointIndex]);
-    blendState = &gCamShotStateBlend;
-    if (blendState->useMatrixFlag != 0) {
-        x3_xglVectorMulMat(&transformedVector, gCamShotStateBlend.matrix, &gCamShotStateBlend.vectors[pointIndex]);
+    x3_vector3fLerp(outPoint, &gCamShotState.startPoint, &gCamShotState.endPoint, gCamShotState.blendFactor[pointIndex]);
+    if (gCamShotState.useMatrixFlag != 0) {
+        x3_xglVectorMulMat(&transformedVector, gCamShotState.matrix, &gCamShotState.vectors[pointIndex]);
         Vu0AddVector(outPoint, outPoint, &transformedVector);
     } else {
-        Vu0AddVector(outPoint, outPoint, &gCamShotStateBlend.vectors[pointIndex]);
+        Vu0AddVector(outPoint, outPoint, &gCamShotState.vectors[pointIndex]);
     }
 }
 
-void x3_cameraAnglesBetween(Vector4 *angles, s32 a1, void *a0, f32 scale);
-void x3_battleCameraRingEmitOffsetB(void *ring, s32 *count, s32 mode);
-s32 x3_actorSlotGetVector(void *ring, s32 mode, s32 kind);
-void x3_cameraViewFitMoveBack(void *target, Vector4 *angles, void *ring, s32 count, s32 zero, f32 scale);
-extern unsigned char gBattleSideSplit[];
-
 /* Gathers the scratchpad ring entries selected by flags (their count goes to cameraViewFitMoveBack) and writes the
  * camera angles from fromPoint to target. Called by camShotUpdate and battleSegmentHeightPoint. */
-void x3_battleCameraAnglesEmit(void *outPosition, Vector4 *fromPoint, s32 ringFlags, f32 scale) {
+void x3_battleCameraAnglesEmit(Vector4 *outPosition, Vector4 *fromPoint, s32 ringFlags, f32 scale) {
     Vector4 angles;
+    Vector4 *ring;
     s32 ringCount;
     s32 i;
     s32 k;
     s32 sideFirstSlot;
     s32 sideEndSlot;
 
+    ring = BATTLE_CAMERA_RING;
     ringCount = 0;
-    x3_cameraAnglesBetween(&angles, fromPoint, outPosition, scale);
+    x3_cameraAnglesBetween(&angles, fromPoint, outPosition);
     if (ringFlags & 4) {
-        CamShotStateBlend *blendState = &gCamShotStateBlend;
-        x3_battleCameraRingEmitOffsetB(&SEF_SCRATCHPAD(void, 0x0), &ringCount, blendState->firstActorSlot);
-        x3_battleCameraRingEmitOffsetB(&SEF_SCRATCHPAD(void, 0x0), &ringCount, blendState->unk_04[0]);
+        x3_battleCameraRingEmitOffsetB(ring, &ringCount, gCamShotState.firstActorSlot);
+        x3_battleCameraRingEmitOffsetB(ring, &ringCount, gCamShotState.secondActorSlot);
     }
     if (ringFlags & 8) {
-        CamShotStateBlend *blendState;
-        if (x3_actorSlotGetVector(&SEF_SCRATCHPAD(u8, 0x0) + ringCount * 16, gCamShotStateBlend.firstActorSlot, 0)) {
+        if (x3_actorSlotGetVector(ring + ringCount, gCamShotState.firstActorSlot, 0)) {
             ringCount++;
         }
-        blendState = &gCamShotStateBlend;
-        if (x3_actorSlotGetVector(&SEF_SCRATCHPAD(u8, 0x0) + ringCount * 16, blendState->firstActorSlot, 2)) {
+        if (x3_actorSlotGetVector(ring + ringCount, gCamShotState.firstActorSlot, 2)) {
             ringCount++;
         }
-        if (x3_actorSlotGetVector(&SEF_SCRATCHPAD(u8, 0x0) + ringCount * 16, blendState->unk_04[0], 0)) {
+        if (x3_actorSlotGetVector(ring + ringCount, gCamShotState.secondActorSlot, 0)) {
             ringCount++;
         }
-        if (x3_actorSlotGetVector(&SEF_SCRATCHPAD(u8, 0x0) + ringCount * 16, blendState->unk_04[0], 2)) {
+        if (x3_actorSlotGetVector(ring + ringCount, gCamShotState.secondActorSlot, 2)) {
             ringCount++;
         }
     }
     if (ringFlags & 0x10) {
         for (i = 0; i < 8; i++) {
-            x3_battleCameraRingEmitOffsetB(&SEF_SCRATCHPAD(void, 0x0), &ringCount, i);
+            x3_battleCameraRingEmitOffsetB(ring, &ringCount, i);
         }
     }
     if (ringFlags & 0x20) {
         i = 0;
         do {
-            if (x3_actorSlotGetVector(&SEF_SCRATCHPAD(u8, 0x0) + ringCount * 16, i, 0)) {
+            if (x3_actorSlotGetVector(ring + ringCount, i, 0)) {
                 ringCount++;
             }
             k = i;
             i++;
-            if (x3_actorSlotGetVector(&SEF_SCRATCHPAD(u8, 0x0) + ringCount * 16, k, 2)) {
+            if (x3_actorSlotGetVector(ring + ringCount, k, 2)) {
                 ringCount++;
             }
         } while (i < 8);
     }
     if (ringFlags & 0x6000) {
-        if (gBattleSideSplit[0] < 3) {
+        if (x3_gBattleSideSplit < 3) {
             sideFirstSlot = 0;
             sideEndSlot = 3;
         } else {
@@ -305,29 +210,27 @@ void x3_battleCameraAnglesEmit(void *outPosition, Vector4 *fromPoint, s32 ringFl
         }
         if (ringFlags & 0x2000) {
             for (i = sideFirstSlot; i < sideEndSlot; i++) {
-                x3_battleCameraRingEmitOffsetB(&SEF_SCRATCHPAD(void, 0x0), &ringCount, i);
+                x3_battleCameraRingEmitOffsetB(ring, &ringCount, i);
             }
         }
         if (ringFlags & 0x4000) {
             i = sideFirstSlot;
             if (sideFirstSlot < sideEndSlot) {
                 do {
-                    if (x3_actorSlotGetVector(&SEF_SCRATCHPAD(u8, 0x0) + ringCount * 16, i, 0)) {
+                    if (x3_actorSlotGetVector(ring + ringCount, i, 0)) {
                         ringCount++;
                     }
                     k = i;
                     i++;
-                    if (x3_actorSlotGetVector(&SEF_SCRATCHPAD(u8, 0x0) + ringCount * 16, k, 2)) {
+                    if (x3_actorSlotGetVector(ring + ringCount, k, 2)) {
                         ringCount++;
                     }
                 } while (i < sideEndSlot);
             }
         }
     }
-    x3_cameraViewFitMoveBack(outPosition, &angles, &SEF_SCRATCHPAD(void, 0x0), ringCount, 0, scale);
+    x3_cameraViewFitMoveBack(outPosition, &angles, ring, ringCount, 0, scale);
 }
-
-f32 x3_xglPointLength(Vector4 *a, Vector4 *b);
 
 /* dest is source with y = point.y + sqrt(pointDistance^2 - planarDistance^2): the 3D distance from point to
  * source moved by battleCameraAnglesEmit (blendFactor), and the planar distance from point to source. */
@@ -350,37 +253,6 @@ void x3_battleSegmentHeightPoint(Vector4 *outPoint, Vector4 *sourcePoint, Vector
     outPoint->y = point->y + heightOffset;
 }
 
-typedef struct CamShotStateInit {
-    u8 commandFlags; /* 0x00: bit 0x2 set by camShotSetMove */
-    u8 unk_01;
-    u8 mirrorFlag;      /* 0x02: nonzero negates the first value (with shotFlags bit 0x100 clear) */
-    u8 firstActorSlot;  /* 0x03: >= 3 negates the second value */
-    u8 secondActorSlot; /* 0x04: battle block +2 (swapped with firstActorSlot by flags 0x8000) */
-    u8 unk_05[0x7B];
-    s32 shotFlags; /* 0x80: bit 0x100 */
-    u8 unk_84[0x10];
-    f32 keptRoll; /* 0x94: written by camShotSetRoll unless commandFlags bit 0x2 is set */
-    f32 lastRoll; /* 0x98: written by camShotSetRoll */
-    u8 unk_9C[0x44];
-    f32 scale;     /* 0xE0 */
-    s8 moveKind;   /* 0xE4: set by camShotSetMove */
-    s8 moveFrames; /* 0xE5: set by camShotSetMove */
-    u8 unk_E6[2];
-    void *commandCallback; /* 0xE8: cameraPositionSet */
-    s32 fitFlags;          /* 0xEC: shotFlags & 0x603C, written by camShotBegin */
-} CamShotStateInit;
-
-extern unsigned char x3_cameraOrbitSet[];
-extern Vector4 *x3_gCameraSlotPointers[];
-extern Vector4 *x3_gCameraAnglePointers[];
-void x3_actorSlotGetPlacement(Vector4 *dst, s32 slot);
-void x3_cameraAnglesWrapPi(Vector4 *angles);
-void x3_cameraTablesClear(void);
-void x3_cameraFovSet(s32 a, s32 b, f32 c);
-unsigned short x3_xglSRand(void);
-
-#define gCamShotStateInit (*(CamShotStateInit *)x3_gCamShotStateStorage)
-
 /* Starts a camera shot (shot command 2): clears the shot state, stores the shot flags and the two actor slots from
  * gBattleModeActors, decides the mirror and the scale sign and resets the camera tables. Called by the shot command
  * stream. */
@@ -391,84 +263,80 @@ void x3_camShotBegin(s32 shotFlags) {
     Vector4 cameraAngles;
     s32 suppressFlags;
 
-    memset(x3_gCamShotStateStorage, 0, 0xF0);
-    gCamShotStateInit.unk_01 = 1;
-    gCamShotStateInit.commandFlags = 1;
-    gCamShotStateInit.scale = 1.0f;
-    gCamShotStateInit.shotFlags = shotFlags;
-    gCamShotStateInit.firstActorSlot = gBattleModeView.firstActorSlot;
-    gCamShotStateInit.secondActorSlot = gBattleModeView.secondActorSlot;
+    memset(&gCamShotState, 0, sizeof(gCamShotState));
+    gCamShotState.firstFrame = 1;
+    gCamShotState.commandFlags = 1;
+    gCamShotState.scale = 1.0f;
+    gCamShotState.shotFlags = shotFlags;
+    gCamShotState.firstActorSlot = gBattleModeView.firstActorSlot;
+    gCamShotState.secondActorSlot = gBattleModeView.secondActorSlot;
     if ((shotFlags & 0x8000) && gBattleModeView.firstActorSlot >= 3) {
-        gCamShotStateInit.firstActorSlot = gBattleModeView.secondActorSlot;
-        gCamShotStateInit.secondActorSlot = gBattleModeView.firstActorSlot;
+        gCamShotState.firstActorSlot = gBattleModeView.secondActorSlot;
+        gCamShotState.secondActorSlot = gBattleModeView.firstActorSlot;
     }
 
-    if (gBattleModeView.battleMode == 0 && (gCamShotStateInit.shotFlags & 0x20000)) {
-        if (gCamShotStateInit.firstActorSlot < 3) {
-            x3_actorSlotGetPlacement(&firstActorPosition, gCamShotStateInit.firstActorSlot);
-            x3_actorSlotGetPlacement(&secondActorPosition, gCamShotStateInit.secondActorSlot);
+    if (gBattleModeView.battleMode == 0 && (gCamShotState.shotFlags & 0x20000)) {
+        if (gCamShotState.firstActorSlot < 3) {
+            x3_actorSlotGetPlacement(&firstActorPosition, gCamShotState.firstActorSlot);
+            x3_actorSlotGetPlacement(&secondActorPosition, gCamShotState.secondActorSlot);
         } else {
-            x3_actorSlotGetPlacement(&firstActorPosition, gCamShotStateInit.secondActorSlot);
-            x3_actorSlotGetPlacement(&secondActorPosition, gCamShotStateInit.firstActorSlot);
+            x3_actorSlotGetPlacement(&firstActorPosition, gCamShotState.secondActorSlot);
+            x3_actorSlotGetPlacement(&secondActorPosition, gCamShotState.firstActorSlot);
         }
-        ((void (*)(Vector4 *out, Vector4 *from, Vector4 *to))x3_cameraAnglesBetween)(&actorAngles, &firstActorPosition,
-                                                                                  &secondActorPosition);
-        ((void (*)(Vector4 *out, Vector4 *from, Vector4 *to))x3_cameraAnglesBetween)(&cameraAngles, x3_gCameraSlotPointers[0],
-                                                                                  &secondActorPosition);
+        x3_cameraAnglesBetween(&actorAngles, &firstActorPosition, &secondActorPosition);
+        x3_cameraAnglesBetween(&cameraAngles, x3_gCameraSlotPointers.position, &secondActorPosition);
         cameraAngles.y = cameraAngles.y - actorAngles.y;
-        x3_cameraAnglesWrapPi(&cameraAngles);
+        x3_cameraAnglesWrapPi(&cameraAngles.x);
         if (cameraAngles.y < 0.0f) {
-            gCamShotStateInit.mirrorFlag = 1;
+            gCamShotState.mirrorFlag = 1;
         }
     } else {
-        if (sinf(x3_gCameraAnglePointers[0]->y) < 0.0f) {
-            gCamShotStateInit.mirrorFlag = 1;
+        if (sinf(x3_gCameraSlotPointers.angles->y) < 0.0f) {
+            gCamShotState.mirrorFlag = 1;
         }
     }
-    if ((gCamShotStateInit.shotFlags & 0x10000) && (x3_xglSRand() & 1)) {
-        gCamShotStateInit.scale = -1.0f;
+    if ((gCamShotState.shotFlags & 0x10000) && (x3_xglSRand() & 1)) {
+        gCamShotState.scale = -1.0f;
     }
-    suppressFlags = gCamShotStateInit.shotFlags;
+    suppressFlags = gCamShotState.shotFlags;
     if (suppressFlags & 0x800) {
-        gCamShotStateInit.commandFlags |= 4;
+        gCamShotState.commandFlags |= 4;
     }
     if (suppressFlags & 0x200) {
-        gCamShotStateInit.commandCallback = x3_cameraOrbitSet;
+        gCamShotState.commandCallback = x3_cameraOrbitSet;
     } else {
-        gCamShotStateInit.commandCallback = x3_cameraPositionSet;
+        gCamShotState.commandCallback = x3_cameraPositionSet;
     }
-    gCamShotStateInit.fitFlags = gCamShotStateInit.shotFlags & 0x603C;
+    gCamShotState.fitFlags = gCamShotState.shotFlags & 0x603C;
     x3_cameraTablesClear();
     x3_cameraFovSet(0, 0, 0.6981312f);
 }
 
-void x3_camShotMirrorPoint(f32 *xPosition, f32 *yPosition);
-
 /* Shot command 3 (look-at point): stores a point and its blend factor in slot 1 of the shot state, mirrored by
- * camShotMirrorPoint; slot 0 gets the same values unless commandFlags bit 0x2 is set. Called by the shot command
+ * camShotMirrorPoint, slot 0 gets the same values unless commandFlags bit 0x2 is set. Called by the shot command
  * stream. */
 void x3_camShotSetLookAt(f32 blendFactor, f32 pointX, f32 pointY, f32 pointZ) {
     x3_camShotMirrorPoint(&pointX, &pointZ);
-    gCamShotStateBlend.vectors[1].x = pointX;
-    gCamShotStateBlend.vectors[1].y = pointY;
-    gCamShotStateBlend.vectors[1].z = pointZ;
-    gCamShotStateBlend.blendFactor[1] = blendFactor;
-    if (!(gCamShotStateBlend.commandFlags & 2)) {
-        gCamShotStateBlend.blendFactor[0] = blendFactor;
-        gCamShotStateBlend.vectors[0] = gCamShotStateBlend.vectors[1];
+    gCamShotState.vectors[1].x = pointX;
+    gCamShotState.vectors[1].y = pointY;
+    gCamShotState.vectors[1].z = pointZ;
+    gCamShotState.blendFactor[1] = blendFactor;
+    if (!(gCamShotState.commandFlags & 2)) {
+        gCamShotState.blendFactor[0] = blendFactor;
+        gCamShotState.vectors[0] = gCamShotState.vectors[1];
     }
 }
 
 /* Shot command 4 (eye point): same as camShotSetLookAt for slot 3, with slot 2 as the fallback copy. */
 void x3_camShotSetEye(f32 blendFactor, f32 pointX, f32 pointY, f32 pointZ) {
     x3_camShotMirrorPoint(&pointX, &pointZ);
-    gCamShotStateBlend.vectors[3].x = pointX;
-    gCamShotStateBlend.vectors[3].y = pointY;
-    gCamShotStateBlend.vectors[3].z = pointZ;
-    gCamShotStateBlend.blendFactor[3] = blendFactor;
-    if (!(gCamShotStateBlend.commandFlags & 2)) {
-        gCamShotStateBlend.blendFactor[2] = blendFactor;
-        gCamShotStateBlend.vectors[2] = gCamShotStateBlend.vectors[3];
+    gCamShotState.vectors[3].x = pointX;
+    gCamShotState.vectors[3].y = pointY;
+    gCamShotState.vectors[3].z = pointZ;
+    gCamShotState.blendFactor[3] = blendFactor;
+    if (!(gCamShotState.commandFlags & 2)) {
+        gCamShotState.blendFactor[2] = blendFactor;
+        gCamShotState.vectors[2] = gCamShotState.vectors[3];
     }
 }
 
@@ -515,52 +383,45 @@ void x3_camShotSetMove(s32 moveKind, s32 moveFrames) {
     gCamShotState.commandFlags |= 2;
 }
 
-void x3_battleActorGroupCentre(Vector4 *center);
-void x3_xglMatrixUnit(Matrix4 destination);
-void x3_xglMatrixRotX(Matrix4 destination, Matrix4 source, f32 angle);
-void x3_xglMatrixRotY(Matrix4 destination, Matrix4 source, f32 angle);
-
 /* Recomputes the look-at and eye end points of the shot state from the two actor slots and, when shotFlags
  * bit 0x1000 is set and the slots differ, the rotation matrix (useMatrixFlag). Called by camShotUpdate. */
 void x3_camShotUpdateEndpoints(void) {
     Vector4 angles;
 
-    x3_actorSlotGetVector(&gCamShotStateBlend.startPoint, gCamShotStateBlend.firstActorSlot, 0);
-    if (!(gCamShotStateBlend.shotFlags & 0x400)) {
-        x3_actorSlotGetVector(&gCamShotStateBlend.endPoint, gCamShotStateBlend.unk_04[0], 0);
+    x3_actorSlotGetVector(&gCamShotState.startPoint, gCamShotState.firstActorSlot, 0);
+    if (!(gCamShotState.shotFlags & 0x400)) {
+        x3_actorSlotGetVector(&gCamShotState.endPoint, gCamShotState.secondActorSlot, 0);
     } else {
-        x3_battleActorGroupCentre(&gCamShotStateBlend.endPoint);
-        if (gCamShotStateBlend.firstActorSlot < 3 ? gCamShotStateBlend.unk_04[0] < 3
-                                                  : gCamShotStateBlend.unk_04[0] >= 3) {
-            gCamShotStateBlend.startPoint = gCamShotStateBlend.endPoint;
+        x3_battleActorGroupCentre(&gCamShotState.endPoint);
+        if (gCamShotState.firstActorSlot < 3 ? gCamShotState.secondActorSlot < 3 : gCamShotState.secondActorSlot >= 3) {
+            gCamShotState.startPoint = gCamShotState.endPoint;
         }
     }
-    if (gCamShotStateBlend.shotFlags & 0x80) {
-        gCamShotStateBlend.endPoint.y = gCamShotStateBlend.startPoint.y;
+    if (gCamShotState.shotFlags & 0x80) {
+        gCamShotState.endPoint.y = gCamShotState.startPoint.y;
     }
-    x3_xglMatrixUnit(gCamShotStateBlend.matrix);
-    if ((gCamShotStateBlend.shotFlags & 0x1000) && gCamShotStateBlend.firstActorSlot != gCamShotStateBlend.unk_04[0]) {
-        gCamShotStateBlend.useMatrixFlag = 1;
-        ((void (*)(Vector4 *, s32, void *))x3_cameraAnglesBetween)(&angles, &gCamShotStateBlend.endPoint,
-                                                                &gCamShotStateBlend.startPoint);
+    x3_xglMatrixUnit(gCamShotState.matrix);
+    if ((gCamShotState.shotFlags & 0x1000) && gCamShotState.firstActorSlot != gCamShotState.secondActorSlot) {
+        gCamShotState.useMatrixFlag = 1;
+        x3_cameraAnglesBetween(&angles, &gCamShotState.endPoint, &gCamShotState.startPoint);
         angles.z = 0;
         angles.w = 1.0f;
-        x3_xglMatrixRotX(gCamShotStateBlend.matrix, gCamShotStateBlend.matrix, angles.x);
-        x3_xglMatrixRotY(gCamShotStateBlend.matrix, gCamShotStateBlend.matrix, angles.y);
+        x3_xglMatrixRotX(gCamShotState.matrix, gCamShotState.matrix, angles.x);
+        x3_xglMatrixRotY(gCamShotState.matrix, gCamShotState.matrix, angles.y);
     } else {
-        gCamShotStateBlend.useMatrixFlag = 0;
+        gCamShotState.useMatrixFlag = 0;
     }
 }
 
-/* Averages the positions of the battle slots of one side (slots 0..2 or 3..7, by gBattleSideSplit) into center. */
+/* Averages the positions of the battle slots of one side (slots 0..2 or 3..7, by x3_gBattleSideSplit) into center. */
 void x3_battleActorGroupCentre(Vector4 *center) {
-    AlignedVector4 slotPosition;
+    Vector4 slotPosition;
     s32 actorSlot;
     s32 actorSlotEnd;
     s32 foundCount = 0;
 
     memset(center, 0, sizeof(Vector4));
-    if (gBattleSideSplit[0] < 3) {
+    if (x3_gBattleSideSplit < 3) {
         actorSlot = 0;
         actorSlotEnd = 3;
     } else {
@@ -579,9 +440,3 @@ void x3_battleActorGroupCentre(Vector4 *center) {
         }
     }
 }
-
-DoublewordAlignedVector4 x3_gBattleScratchPoint = {0};
-Vector4 *x3_gCameraSlotPointers[] = {0};
-Vector4 *x3_gCameraAnglePointers[] = {0};
-Vector4 *x3_gCameraLerpTargets[] = {0, 0};
-unsigned char x3_gCamShotStateStorage[240];

@@ -2,255 +2,37 @@
 #include "shared.h"
 #include "quadword.h"
 #include "vu0_macro.h"
-#include "gs.h"
-#include "main/Packet.h"
+#include "main/nml_model_set.h"
+#include "main/xc_decode.h"
+#include "main/xenoActor.h"
 #include "main/xgl_2.h"
 #include "main/xgl_render.h"
-#include "main/xc_decode.h"
 
-/* One value of the scratchpad block at 0x70000000 (the effect work area). */
-#define SEF_SCRATCHPAD(type, offset) (*(type *)(0x70000000 + (offset)))
-/* Row-major 4x4 float matrix. */
-#define GIF_REGS_RGBAQ_XYZ2_X4 0x055551ee
-#define GIF_REGS_RGBAQ_ST_XYZ2_X4 0x252521ee
-#define GS_SET_FRAME(fbp, fbw, psm, fbmsk) ((u64)(fbp) | ((u64)(fbw) << 16) | ((u64)(psm) << 24) | ((u64)(fbmsk) << 32))
+#include "x3_draw.h"
+#include "x3_frame.h"
+#include "x3_nml.h"
+#include "zohar/zr.h"
+
+#include <string.h>
 
 void x3_ACT_DrawShadowBegin(void);
 void x3_ACT_DrawShadowEnd(void);
 
-extern XglRenderState sRender;
+/* The render state; the shadows keep its display buffer base as the frame their quads were drawn to. */
+extern XglRenderStateBlock x3_gRenderStateBlock;
 int x3_F2I(float value);
 float x3_I2F(int value);
-void x3_xglRotTransPersN(ScreenVector4 *destination, Matrix4 matrix, const Vector4 *source, int count, int cameraId);
 void x3_xglMatrixMul(Matrix4 destination, Matrix4 left, Matrix4 right);
 void x3_xglMatrixStackUnit(void);
 void x3_xglMatrixStackTrans(const Vector4 *vector);
 void x3_xglMatrixStackRotY(float angle);
 void x3_xglMatrixStackMulVector(Vector4 *destination, const Vector4 *source);
-union Matrix;
-void x3_nmlModelDirectSend(int key, void *data, int qwc);
-
-typedef struct {
-    u32 loopAndEndFlags;
-    u32 primFlagsAndRegCount;
-    u32 registers_low;
-    u32 registers_high;
-} GifTag;
-
-/* One A+D register write of the GIF packets: the value word, then the register address word. */
-typedef struct {
-    u64 registerValue;
-    u64 register_address;
-} GifAdQuad;
-
-/* Each source point contributes three words to the rear-shadow packet. */
-typedef struct {
-    int x;
-    int y;
-    int z;
-} DropShadowSourcePoint;
-
-typedef struct {
-    DropShadowSourcePoint *points[4];
-} DropShadowBackEntry;
-
-typedef struct {
-    u32 x;
-    u32 y;
-    int z;
-    u32 w;
-} DropShadowPacketPoint;
-
-typedef struct {
-    DropShadowSourcePoint point;
-    u32 valid;
-} DropShadowSourceVertex;
-
-/* The projected vertices of a shadow: xglRotTransPersN stores them as screen vectors, then the draw code
-   reads the point and keeps the valid flag in the fourth word. */
-typedef union {
-    ScreenVector4 screen[128];
-    DropShadowSourceVertex vertices[128];
-} DropShadowProjection;
-
-typedef struct {
-    float s;
-    float t;
-    u8 unmodeled_08[8];
-    DropShadowPacketPoint point;
-} DropShadowTexturedPoint;
-
-typedef struct {
-    u32 quadwordCountAndId;
-    u32 tagAddress;
-} GifDmaTag;
-
-/* One shadow quad packet: the back passes send RGBAQ + four XYZ2 (GIF
- * registers 0x055551ee), the front pass RGBAQ + four ST/XYZ2 pairs
- * (0x252521ee), so the vertex block is either point kind. */
-typedef struct {
-    GifDmaTag dma_tag;
-    u32 vif_nop;
-    u32 vif_direct;
-    GifTag gif_tag;
-    u32 packet_header_20;
-    u8 unmodeled_24[4];
-    u32 test_environment_register;
-    u8 unmodeled_2c[4];
-    u32 render_state_register;
-    u32 packet_header_34;
-    u32 shadow_context_register;
-    u32 unmodeled_3c;
-    u32 color[4];
-    union {
-        DropShadowPacketPoint points[4];
-        DropShadowTexturedPoint textured_points[4];
-    };
-} ActDropShadowPacket;
-
-typedef struct {
-    Matrix4 rows;
-} ActShadowMatrix;
-
-/* An actor shadow matrix, also viewed as the xgl Matrix union the matrix helpers take. */
-typedef union {
-    ActShadowMatrix shadow;
-    Matrix matrix;
-} ActShadowMatrixView;
-
-typedef struct {
-    Vector4Elements temporary; /* built as four floats, passed to the Vector4 helpers as a whole */
-    Vector4 outer_offset;
-    Vector4 inner_offset;
-    Vector4 axial_offset;
-    u8 unmodeled_40[0x10];
-    Vector4 perpendicular;
-    ActShadowMatrix model;
-    ActShadowMatrix flatten;
-    ActShadowMatrixView translated_end;
-    ActShadowMatrix first_world;
-    ActShadowMatrix second_world;
-    Vector4 vertices[128];
-    DropShadowProjection projection;
-    u8 back_shadow_status[16];
-    DropShadowBackEntry back_shadow_entries[16];
-    u8 unmodeled_12b0[8];
-    u8 camera_index;
-    u8 unmodeled_12b9[2];
-    u8 alpha;
-    u8 unmodeled_12bc[4];
-    ActDropShadowPacket packet;
-} ActDropShadowWorkspace;
-
-typedef unsigned int ActShadowQuadword __attribute__((mode(TI)));
-
-typedef union {
-    ActShadowQuadword quadword;
-    DropShadowPacketPoint packetPoint;
-    ScreenVector4 screen;
-} ActZeldaShadowPoint;
-
-typedef union {
-    ActShadowQuadword quadword;
-    struct {
-        u32 red;
-        u32 green;
-        u32 blue;
-        u32 alpha;
-    } rgba;
-} ActZeldaShadowColor;
-
-typedef struct {
-    ActZeldaShadowColor color;
-    ActZeldaShadowPoint point;
-} ActZeldaShadowVertex;
-
-typedef struct {
-    u64 command_words[10];
-    ActZeldaShadowVertex vertices[6];
-    u64 trailer[2];
-} ActZeldaShadowPacket;
-
-typedef struct {
-    Vector4 translation;
-    ActShadowMatrix matrix;
-    ActShadowMatrix transform;
-    Vector4 vertices[5];
-    ActZeldaShadowPoint projected[5];
-    float height;
-    float angle;
-    float radius;
-    u32 camera_index;
-    ActZeldaShadowPacket packet;
-} ActShadowScratchpad;
-
-typedef struct {
-    ActShadowMatrixView matrices[73];
-} ActShadowMatrixSet;
-
-/* The camera record xglStudioGetCamera2 returns is opaque here. Its first word is the active flag (lw $3,0($2) in
- * the loop of DrawZeldaShadow); the record's owner header is a shared-header need. */
-struct XglCamera;
-struct XglCamera *x3_xglStudioGetCamera2(int camera_index);
-
-/* The model pack header (rsrc[XAct_Rsrc_MDL]): the magic "pxy" in its low three bytes, and the number of joint
- * matrices. */
-typedef struct {
-    u64 magic;
-    u8 unmodeled_08[84];
-    int jointCount;
-} ActDropCircleLink;
-
-/* The XenoActor fields the shadow functions read, at the offsets DrawZeldaShadow loads them from: centerOffset is
-   vector70, lightDirection and shadowLight are light.directions[0] and light.shadows[0], globalMatrixPtr is pGlobalMat,
-   jointMatrices the global joint matrices and groundHeight the ground height of the collision object (-1000 when none).
- */
-typedef struct {
-    u8 unmodeled_000[0x10];
-    float shadow_radius;
-    u8 unmodeled_014[0x20 - 0x14];
-    float position[3];
-    u8 unmodeled_02c[0x54 - 0x2c];
-    float yaw;
-    u8 unmodeled_058[0x70 - 0x58];
-    Vector4 centerOffset;
-    u8 unmodeled_080[0xa0 - 0x80];
-    float shadowStrength;
-    u8 unmodeled_a4[0xb0 - 0xa4];
-    ActShadowMatrix localMatrix;
-    u8 unmodeled_f0[0x140 - 0xf0];
-    Vector4 lightDirection;
-    u8 unmodeled_150[0x230 - 0x150];
-    Vector4 shadowLight;
-    u8 unmodeled_240[0x504 - 0x240];
-    ActDropCircleLink *modelPack;
-    u8 unmodeled_508[0x544 - 0x508];
-    void *globalMatrixPtr;
-    u8 unmodeled_548[0x650 - 0x548];
-    ActShadowMatrixSet *jointMatrices;
-    u8 unmodeled_654[0x6b8 - 0x654];
-    float groundHeight;
-} ActShadowActor;
-
-#define SCREEN_CLIP_MASK 0xffff0000u
-
-/* Status of a drop-shadow quad, set by DrawDropShadowSubChk: 1 back-facing, 2 front-facing. */
-enum {
-    DROP_SHADOW_STATUS_BACK = 1,
-    DROP_SHADOW_STATUS_FRONT = 2,
-};
-
-/* Texture coordinate origin and scale of the textured drop-shadow quads. */
-#define DROP_SHADOW_TEXTURE_U_ORIGIN 0x6ff8
-#define DROP_SHADOW_TEXTURE_V_ORIGIN 0x71f7
-#define DROP_SHADOW_TEXTURE_COORDINATE_SCALE (1.0f / 8192.0f)
-
-extern GifAdQuad x3_actShadowBeginQuads[10];
-extern GifAdQuad x3_Tail_10[3];
-extern GifAdQuad x3_gDropShadowSetupQuads[5];
-extern GifAdQuad x3_gDropShadowRestoreQuads[3];
-/* The render state; the shadow packets read its display buffer base. */
-extern XglRenderStateBlock x3_gRenderStateBlock;
+void x3_xglVectorOuter(Vector4 *destination, const Vector4 *first, const Vector4 *second);
+void x3_xglVectorLength(float *destination, const Vector4 *vector);
+void x3_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
+void x3_xglMatrixTrans(Matrix *destination, Matrix *source, const Vector4 *translation);
+/* The flush of the model library calls draw(user) where it sent the direct packets of key (main/nml_model_set.c). */
+void x3_nmlModelDirectDraw(int key, void (*draw)(void *user), void *user);
 
 /* Steps *decrementedValue down by decrementAmount and clamps the result into [lowerBound, upperBound];
  * the equal-to-bound cases pick the opposite bound as the original selects them. */
@@ -281,7 +63,7 @@ void x3_ActClampDecrementedFloat(f32 *decrementedValue, f32 decrementAmount, f32
     *decrementedValue = stepped;
 }
 
-/* Literals the asm of itemLinksLoadFromChr reads through their labels. */
+/* Literals the assertion of itemLinksLoadFromChr reads through their labels. */
 extern const char x3_itemLinksPointName[8];
 
 extern const char x3_xenoActorUnpackFileName[32];
@@ -289,36 +71,26 @@ extern const char x3_xenoActorUnpackFileName[32];
 const char x3_itemLinksPointName[8] = "pChr";
 const char x3_xenoActorUnpackFileName[32] = "XenoActorUnpack.euc.c";
 
-typedef struct ItemLinkEntry {
-    u8 unmodeled_000[0x504];
-    void *firstLink;
-    void *secondLink;
-    void *thirdLink;
-    u8 unmodeled_510[0x52c - 0x510];
-    XcPayloadLinks *payload;
-    void *fourthLink;
-} ItemLinkEntry;
-
-int x3_xcLocatePayload(XcPayloadLinks **payload, u8 *source);
 void x3_assertFailed(const char *message, const char *file, int line);
 
-/* Finds the payload of the chr file pChr and stores its four optional link pointers (each
-   present one is the payload base plus its offset) in itemLinkEntry. Returns 0 when no payload is found. */
-int x3_itemLinksLoadFromChr(ItemLinkEntry *itemLinkEntry, u8 *pChr) {
+/* Finds the payload of the chr file pChr and stores its four optional link pointers (each present one is the payload
+ * base plus its offset) in the actor's resource set: the first three in the model, texture and hierarchy entries, the
+ * payload itself in entry 10 and the fourth link in entry 11. Returns 0 when no payload is found.
+ * Port: the original stored them through a view of the resource words at +0x504, +0x52C and +0x530. */
+int x3_itemLinksLoadFromChr(XenoActor *actor, u8 *pChr) {
     void *linkTargets[4];
     XcPayloadLinks *payloadLinks;
     XcPayloadLinks *payloadHeader;
 
-    memset(linkTargets, 0, 16);
+    memset(linkTargets, 0, sizeof(linkTargets));
     if (pChr == 0) {
         x3_assertFailed(x3_itemLinksPointName, x3_xenoActorUnpackFileName, 16);
     }
     if (x3_xcLocatePayload(&payloadLinks, pChr) == 0) {
         return 0;
     }
-    /* kept: the payloadHeader copy decides the emitted load order. */
     payloadHeader = payloadLinks;
-    itemLinkEntry->payload = payloadHeader;
+    actor->rsrc[XAct_Rsrc_PAM] = payloadHeader;
     if (payloadHeader->firstPresent != 0) {
         linkTargets[0] = (u8 *)payloadHeader + payloadHeader->firstOffset;
     }
@@ -331,48 +103,172 @@ int x3_itemLinksLoadFromChr(ItemLinkEntry *itemLinkEntry, u8 *pChr) {
     if (payloadHeader->fourthPresent != 0) {
         linkTargets[3] = (u8 *)payloadHeader + payloadHeader->fourthOffset;
     }
-    itemLinkEntry->firstLink = linkTargets[0];
-    itemLinkEntry->secondLink = linkTargets[1];
-    itemLinkEntry->thirdLink = linkTargets[2];
-    itemLinkEntry->fourthLink = linkTargets[3];
+    actor->rsrc[XAct_Rsrc_MDL] = linkTargets[0];
+    actor->rsrc[XAct_Rsrc_TEX] = linkTargets[1];
+    actor->rsrc[XAct_Rsrc_XHR] = linkTargets[2];
+    actor->rsrc[XAct_Rsrc_EntryTableC] = linkTargets[3];
     return 1;
 }
 
-void x3_xglMatrixRotY(Matrix4 destination, Matrix4 source, float angle);
+/*
+ * The shadows of the actors.
+ *
+ * The shadow pass (XenoActorDisp) calls ACT_DrawShadowBegin, then ACT_DrawShadow for every actor, then
+ * ACT_DrawShadowEnd. The original projected the shadow's points on the main processor and queued small drawing command
+ * blocks with nmlModelDirectSend (key 8: the model library's direct packets of the main pass), which the flush sent
+ * after the opaque models of the main camera. Here the points are projected the same way and copied with what their
+ * draw needs into the library's frame memory, and a draw function is queued in their place (x3_nmlModelDirectDraw).
+ * The flush calls it at the same place, and it draws with the 2D interface of the render services, as the shadows of
+ * the earlier episodes do.
+ *
+ * The projected points are in the original's drawing coordinates: x and y with four fraction bits in the area of 4096
+ * units centred on 2048, and 24 bits of depth with larger values nearer.
+ *
+ * The circle and Zelda shadows are fans of black whose alpha falls to 0 at the rim, blended (Cs - Cd) * As + Cd with
+ * the depth test "greater or equal" and without depth writes (the original's alpha test "never" failing to the frame
+ * only).
+ *
+ * The drop shadows (kinds 6 and 7) are shadow volumes drawn on the picture's alpha byte, as in the earlier episodes. The render
+ * services keep its top bit as the mask and the rest in the picture's alpha:
+ * ACT_DrawShadowBegin: a sprite over the picture with the depth test "greater" at depth 0xF00000 that writes only
+ * alpha 0x80 (FBMSK 0x00FFFFFF), so the mask is set where the scene is not nearer.
+ * Per volume segment, with the depth test "greater":
+ * 1. Back quads, only the alpha's top bit written (FBMSK 0x7FFFFFFF), alpha 0: clear the mask where the back of the
+ *    volume is in front of the scene.
+ * 2. A texture flush, then the front quads textured with the picture itself (the display buffer, 512 by 512, its alpha
+ *    used, modulated by black with the shadow strength A as alpha), blended (Cs - Cd) * A / 128 + Cd, so every channel
+ *    becomes Cd * (128 - A) / 128, with the alpha test "equal" to A: a pixel is darkened where the scene lies inside the
+ *    volume and its alpha is still the 0x80 the begin wrote. The port takes the picture as a capture at the flush and
+ *    tests the top bit with the mask and the rest with the capture's alpha.
+ * 3. The back quads again with alpha 0x80: set the mask again where the back is in front.
+ */
+/* Each source point contributes three words to the rear-shadow packet. */
+typedef struct {
+    int x;
+    int y;
+    int z;
+} DropShadowSourcePoint;
 
 typedef struct {
-    u8 unmodeled_000[0x10];
-    float shadow_radius;
-    u8 unmodeled_014[0x20 - 0x14];
-    float position[3];
-    u8 unmodeled_02c[0x54 - 0x2c];
-    float yaw;
-    u8 unmodeled_058[0x70 - 0x58];
-    Vector4 centerOffset;
-    u8 unmodeled_080[0x9c - 0x80];
-    s16 shadow_type;
-    u8 unmodeled_09e[0xa0 - 0x9e];
-    float shadowStrength;
-    u8 unmodeled_a4[0xb0 - 0xa4];
-    ActShadowMatrix localMatrix;
-    u8 unmodeled_f0[0x140 - 0xf0];
-    Vector4 lightDirection;
-    u8 unmodeled_150[0x230 - 0x150];
-    Vector4 shadowLight;
-    u8 unmodeled_240[0x504 - 0x240];
-    ActDropCircleLink *modelPack;
-    u8 unmodeled_508[0x544 - 0x508];
-    void *globalMatrixPtr;
-    u8 unmodeled_548[0x650 - 0x548];
-    ActShadowMatrixSet *jointMatrices;
-    u8 unmodeled_654[0x6b8 - 0x654];
-    float groundHeight;
-} ActShadowActorView;
+    DropShadowSourcePoint *points[4];
+} DropShadowBackEntry;
+
+/* A projected point as the shadow packets used it: GS x, y and z, and in w the ADC flag (0x8000: the vertex is
+ * placed but draws no primitive). */
+typedef struct {
+    u32 x;
+    u32 y;
+    int z;
+    u32 w;
+} DropShadowPacketPoint;
 
 typedef struct {
-    u64 command_words[4];
-    ActZeldaShadowVertex vertices[8];
-} ActCircleShadowPacket;
+    DropShadowSourcePoint point;
+    u32 valid;
+} DropShadowSourceVertex;
+
+/* The projected vertices of a shadow: xglRotTransPersN stores them as screen vectors, then the draw code
+   reads the point and keeps the valid flag in the fourth word. */
+typedef union {
+    ScreenVector4 screen[128];
+    DropShadowSourceVertex vertices[128];
+} DropShadowProjection;
+
+/* A textured drop-shadow vertex: the ST texture coordinates and the point. */
+typedef struct {
+    float s;
+    float t;
+    DropShadowPacketPoint point;
+} DropShadowTexturedPoint;
+
+typedef struct {
+    Matrix4 elements;
+} ActShadowMatrix;
+
+/* An actor shadow matrix, also viewed as the xgl Matrix union the matrix helpers take. */
+typedef union {
+    ActShadowMatrix shadow;
+    Matrix matrix;
+} ActShadowMatrixView;
+
+typedef struct {
+    Vector4Elements temporary; /* built as four floats, passed to the Vector4 helpers as a whole */
+    Vector4 outer_offset;
+    Vector4 inner_offset;
+    Vector4 axial_offset;
+    Vector4 perpendicular;
+    ActShadowMatrix model;
+    ActShadowMatrix flatten;
+    ActShadowMatrixView translated_end;
+    ActShadowMatrix first_world;
+    ActShadowMatrix second_world;
+    Vector4 vertices[128];
+    DropShadowProjection projection;
+    u8 back_shadow_status[16];
+    DropShadowBackEntry back_shadow_entries[16];
+    u8 camera_index;
+    u8 alpha;
+    /* The display buffer frame (displayBase | 0x80000) the quads of the drop shadows are drawn to. */
+    u32 frame;
+} ActDropShadowWorkspace;
+
+/* A projected shadow point: the screen vector xglRotTransPersN stores, read back as the packet point. */
+typedef union {
+    DropShadowPacketPoint value;
+    ScreenVector4 screen;
+} ActZeldaShadowPoint;
+
+/* The RGBAQ colour of a shadow vertex. */
+typedef struct {
+    u32 red;
+    u32 green;
+    u32 blue;
+    u32 alpha;
+} ActZeldaShadowColor;
+
+typedef struct {
+    ActZeldaShadowColor color;
+    ActZeldaShadowPoint point;
+} ActZeldaShadowVertex;
+
+typedef struct {
+    Vector4 translation;
+    ActShadowMatrix matrix;
+    ActShadowMatrix transform;
+    Vector4 vertices[5];
+    ActZeldaShadowPoint projected[5];
+    float height;
+    float angle;
+    float radius;
+    u32 camera_index;
+    ActZeldaShadowVertex fan[6];
+} ActShadowScratchpad;
+
+/* local view: xgl_2.c takes Vector4 *destination and const Vector4 *source; this file passes its own vertex views. */
+
+#define SCREEN_CLIP_MASK 0xffff0000u
+#define GROUND_HEIGHT_NONE (-1000.0f)
+#define SHADOW_GROUND_LIFT 0.02f
+#define SHADOW_CAMERA_SLOT_COUNT 2           /* camera slots searched for the active camera (8 in Episode II) */
+#define SHADOW_RING_CORNER_SCALE 0.7f        /* diagonal ring points sit at 0.7 of the radius */
+#define SHADOW_ALPHA_SCALE 90.0f             /* shadow_alpha, 0..1, becomes the packet alpha 0..90 */
+#define SHADOW_GROUND_SEARCH_START 100000.0f /* above any joint height: the lowest joint wins */
+
+/* Status of a drop-shadow quad, set by DrawDropShadowSubChk: 1 back-facing, 2 front-facing. */
+enum {
+    DROP_SHADOW_STATUS_BACK = 1,
+    DROP_SHADOW_STATUS_FRONT = 2,
+};
+
+/* Shadow kinds of ACT_DrawShadow (actor->shadowType). */
+enum {
+    SHADOW_TYPE_CIRCLE = 4,
+    SHADOW_TYPE_ZELDA = 5,
+    SHADOW_TYPE_DROP_CIRCLE = 6,
+    SHADOW_TYPE_DROP_SHADOW = 7,
+};
+
+extern u8 x3_shadowCirclePointFlags[16];
 
 typedef struct {
     u8 unmodeled_000[0x10];
@@ -380,48 +276,362 @@ typedef struct {
     ActShadowMatrix model;
     Vector4 vertices[16];
     ActZeldaShadowPoint projected[16];
-    u32 camera_index : 32;
-    u8 unmodeled_294[0x0c];
-    ActCircleShadowPacket packet;
+    u32 camera_index;
+    ActZeldaShadowVertex fan[8];
 } ActCircleShadowScratchpad;
 
-extern u8 x3_circleShadowPointFlags[16];
+/* The work area of the shadows. In the original it was the scratchpad (0x70000000), which the three kinds of
+ * shadow each laid out in their own way; here it is one object with the three layouts. */
+static union {
+    ActCircleShadowScratchpad circle;
+    ActShadowScratchpad zelda;
+    ActDropShadowWorkspace drop;
+} actShadowWork __attribute__((aligned(16)));
 
-extern GifAdQuad x3_circleShadowSetupQuads[5];
+/* The actor's motion matrices (pMotionGlobalMat), one per hierarchy transform, as the shadow matrices. */
+#define ACT_SHADOW_MATRICES(actor) ((ActShadowMatrixView *)(actor)->jointMatrices)
+/* The light the drop and Zelda shadows fall along: the first light direction, or the fourth one when its w is set. */
+#define ACT_LIGHT_DIRECTION(actor) ((Vector4 *)(actor)->light.directions[0])
+#define ACT_ALTERNATE_LIGHT(actor) ((Vector4 *)(actor)->light.fourthDirection)
 
-extern GifAdQuad x3_circleShadowRestoreQuads[3];
+/* The port's: the flush of the model library calls draw(user) where it sent the direct packets of key (see
+ * main/nml_model_set.h). */
 
-/* Circle shadow of an actor: 16 template points on the xz plane (radius and corner), moved to the
-   actor position, projected and sent as two packets of eight vertices plus the setup and restore quads.
-   Skipped when a point is clipped or behind the camera. */
-void x3_DrawCircleShadow(ActShadowActorView *actor) {
-    ActCircleShadowScratchpad *scratchpad = &SEF_SCRATCHPAD(ActCircleShadowScratchpad, 0x0);
+/* The capture that stands for the picture the front quads of the drop shadows read. */
+#define SHADOW_CAPTURE_SLOT X3_FRAME_CAPTURE_WORK
+/* The depth of the sprite of ACT_DrawShadowBegin. */
+#define SHADOW_MASK_SPRITE_DEPTH 0x00F00000u
+/* The key the shadows were queued with: the direct packets of the main pass. */
+#define SHADOW_DIRECT_KEY 8
+/* The quads of one drop shadow volume segment. */
+#define SHADOW_DROP_QUADS 14
+
+/* A projected point as a vertex of the 2D interface. */
+static void shadow_vertex(Zr2dVertex *vertex, u32 x, u32 y, int z, u32 rgba) {
+    vertex->x = X3_DRAW_X((int)x);
+    vertex->y = X3_DRAW_Y((int)y);
+    vertex->z = (u32)z & 0xFFFFFFu;
+    vertex->rgba = rgba;
+    vertex->s = 0.0f;
+    vertex->t = 0.0f;
+    vertex->q = 1.0f;
+    vertex->fog = 255;
+}
+
+/* The state of the circle and Zelda shadows: (Cs - Cd) * As + Cd, the depth test "greater or equal" without depth
+ * writes, and only the colour written (the original's alpha test "never" failing to the frame only). */
+static void shadow_flat_state(ZrState *state) {
+    x3_draw_state(state);
+    x3_draw_blend(state, 0, 1, 0, 1, 0);
+    state->depth_test = ZR_DEPTH_GEQUAL;
+    state->depth_write = 0;
+    state->color_mask = ZR_WRITE_RGB;
+    state->mask_write = ZR_MASK_KEEP;
+}
+
+/* What the flush draws for one fan of a circle or Zelda shadow. */
+typedef struct ActShadowFanDraw {
+    int count;
+    Zr2dVertex points[8];
+} ActShadowFanDraw;
+
+static void shadow_fan_draw(void *user) {
+    const ActShadowFanDraw *draw = user;
+    ZrFrame *frame = x3_frame_current();
+    ZrState state;
+
+    shadow_flat_state(&state);
+    zr_2d_set_state(frame, &state);
+    zr_2d_fan(frame, draw->points, draw->count);
+}
+
+/* Queues one fan of count vertices (8 or 6) of black with the vertices' alpha. */
+static void shadow_queue_fan(const ActZeldaShadowVertex *vertices, int count) {
+    ActShadowFanDraw *draw = x3_nml_frame_alloc(sizeof(*draw));
+    int i;
+
+    if (draw == 0) {
+        return;
+    }
+    draw->count = count;
+    for (i = 0; i < count; i++) {
+        shadow_vertex(&draw->points[i], vertices[i].point.value.x, vertices[i].point.value.y,
+                      vertices[i].point.value.z, (vertices[i].color.alpha & 0xFF) << 24);
+    }
+    x3_nmlModelDirectDraw(SHADOW_DIRECT_KEY, shadow_fan_draw, draw);
+}
+
+/* Circle shadow, start: the original set the depth writes off (ZBUF_1 0x131000000), the test TEST_1 0x53001 and the
+ * blend ALPHA_1 0x44 for the fans that follow. Each fan's draw sets that state itself. */
+static void act_shadow_emit_circle_begin(void) {}
+
+/* Circle shadow, one fan: eight vertices of black, each with its alpha, as a triangle fan (the vertices that only open
+ * the fan, which the original marked to draw nothing, draw nothing in a fan either). */
+static void act_shadow_emit_circle_fan(const ActZeldaShadowVertex vertices[8]) {
+    shadow_queue_fan(vertices, 8);
+}
+
+/* Circle shadow, end: the original set the depth writes on again (ZBUF_1 0x31000000); no draw of the port changed them.
+ */
+static void act_shadow_emit_circle_end(void) {}
+
+/* Zelda shadow, one contact: the fan of the contact point (its alpha from the height) and the four points around it
+ * (alpha 0), closed on the first of them, drawn as the circle shadow's fans are. */
+static void act_shadow_emit_zelda_fan(const ActZeldaShadowVertex vertices[6]) {
+    shadow_queue_fan(vertices, 6);
+}
+
+/* The drop shadow quads being collected: the quads of one pass of one segment (back quads of one alpha, or front
+ * quads), queued as one draw when the pass changes. */
+typedef struct ActShadowVolumeDraw {
+    int front;
+    int alpha;
+    int fix;
+    int count;
+    Zr2dVertex quads[SHADOW_DROP_QUADS][4];
+} ActShadowVolumeDraw;
+
+static ActShadowVolumeDraw actShadowVolume;
+
+/* Draws the quads of a pass as triangles: each quad is a strip of its four points. */
+static void shadow_volume_quads(ZrFrame *frame, const ActShadowVolumeDraw *draw) {
+    static const u8 strip[6] = {0, 1, 2, 1, 2, 3};
+    Zr2dVertex triangles[SHADOW_DROP_QUADS * 6];
+    int count = 0;
+    int quad;
+    int corner;
+
+    for (quad = 0; quad < draw->count; quad++) {
+        for (corner = 0; corner < 6; corner++) {
+            triangles[count++] = draw->quads[quad][strip[corner]];
+        }
+    }
+    zr_2d_triangles(frame, triangles, count);
+}
+
+/* The texture flush was queued before the draw that comes. */
+static int shadowCapturePending;
+
+/* Captures the part of the picture that the quads of a pass cover. */
+static void shadow_volume_capture(ZrFrame *frame, const ActShadowVolumeDraw *draw) {
+    float left = 1.0e6f, top = 1.0e6f, right = -1.0e6f, bottom = -1.0e6f;
+    int quad;
+    int corner;
+
+    for (quad = 0; quad < draw->count; quad++) {
+        for (corner = 0; corner < 4; corner++) {
+            const float x = (float)draw->quads[quad][corner].x / 16.0f;
+            const float y = (float)draw->quads[quad][corner].y / 16.0f;
+
+            left = x < left ? x : left;
+            right = x > right ? x : right;
+            top = y < top ? y : top;
+            bottom = y > bottom ? y : bottom;
+        }
+    }
+    if (right >= left) {
+        /* The texture stands half a pixel of the original's beside the quads. */
+        zr_target_capture_area(frame, SHADOW_CAPTURE_SLOT, left - 1.0f, top - 1.0f, right + 1.0f, bottom + 1.0f);
+    }
+}
+
+/* One pass of a volume segment. Back quads: no colour, only the mask, cleared by alpha 0 and set by alpha 0x80, where
+ * the back of the volume is in front of the scene. Front quads: black blended by the shadow strength where they are in
+ * front of the scene, the mask is set and the pixel's alpha is still the begin's 0x80 (the alpha test "equal" to the
+ * strength on the captured picture's alpha times the strength / 128). */
+static void shadow_volume_draw(void *user) {
+    const ActShadowVolumeDraw *draw = user;
+    ZrFrame *frame = x3_frame_current();
+    ZrState state;
+
+    if (draw->front && shadowCapturePending) {
+        shadow_volume_capture(frame, draw);
+        shadowCapturePending = 0;
+    }
+    x3_draw_state(&state);
+    state.depth_test = ZR_DEPTH_GREATER;
+    state.depth_write = 0;
+    if (!draw->front) {
+        state.color_mask = 0;
+        state.mask_write = draw->alpha >= 0x80 ? ZR_MASK_SET : ZR_MASK_CLEAR;
+    } else {
+        x3_draw_blend(&state, 0, 1, 2, 1, draw->fix);
+        state.alpha_test = ZR_ATEST_EQUAL;
+        state.alpha_ref = (u8)draw->alpha;
+        state.alpha_fail = ZR_AFAIL_KEEP;
+        state.color_mask = ZR_WRITE_ALL;
+        state.mask_test = ZR_MASKTEST_WHERE_SET;
+        state.mask_write = draw->alpha >= 0x80 ? ZR_MASK_SET : ZR_MASK_CLEAR;
+        state.texture.kind = ZR_TEXTURE_CAPTURE;
+        state.texture.slot = SHADOW_CAPTURE_SLOT;
+        state.texture_function = ZR_TFX_MODULATE;
+        state.texture_alpha = 1;
+        state.clamp_u = 1;
+        state.clamp_v = 1;
+    }
+    zr_2d_set_state(frame, &state);
+    shadow_volume_quads(frame, draw);
+}
+
+/* The texture flush between the passes: the front quads read the picture as it is at this point.
+ * The draw that reads it captures the part that its quads cover: nothing is drawn between. */
+static void shadow_capture_draw(void *user) {
+    (void)user;
+    shadowCapturePending = 1;
+}
+
+/* Queues the quads collected so far as one draw. */
+static void shadow_volume_flush(void) {
+    ActShadowVolumeDraw *draw;
+
+    if (actShadowVolume.count == 0) {
+        return;
+    }
+    draw = x3_nml_frame_copy(&actShadowVolume, sizeof(actShadowVolume));
+    actShadowVolume.count = 0;
+    if (draw != 0) {
+        x3_nmlModelDirectDraw(SHADOW_DIRECT_KEY, shadow_volume_draw, draw);
+    }
+}
+
+/* Adds a quad to the pass being collected, which another pass first queues. */
+static Zr2dVertex *shadow_volume_add(int front, int alpha) {
+    if (actShadowVolume.count != 0 && (actShadowVolume.front != front || actShadowVolume.alpha != alpha)) {
+        shadow_volume_flush();
+    }
+    if (actShadowVolume.count >= SHADOW_DROP_QUADS) {
+        shadow_volume_flush();
+    }
+    actShadowVolume.front = front;
+    actShadowVolume.alpha = alpha;
+    return actShadowVolume.quads[actShadowVolume.count++];
+}
+
+/* Drop shadow, back-facing quad: the four points with alpha 0 or 0x80, which writes only the mask (the original wrote
+ * only the alpha's top bit, FBMSK 0x7FFFFFFF, with the alpha test "never" failing to the frame and the depth test
+ * "greater"). */
+static void act_shadow_emit_drop_back_quad(u32 frame, u32 alpha, const DropShadowPacketPoint points[4]) {
+    Zr2dVertex *quad = shadow_volume_add(0, (int)alpha);
+    int corner;
+
+    (void)frame;
+    for (corner = 0; corner < 4; corner++) {
+        shadow_vertex(&quad[corner], points[corner].x, points[corner].y, points[corner].z, (alpha & 0xFF) << 24);
+    }
+}
+
+/* Drop shadow, front-facing quad: the four points in black with the shadow strength as alpha, textured with the
+ * picture at their own place (the original's texture position, measured from its texture origin (0x6FF8, 0x71F7) over
+ * the 512 by 512 display buffer, taken over to the capture of the picture, which spans its own width and the picture's
+ * 448 lines). */
+static void act_shadow_emit_drop_front_quad(u32 frame, u32 alpha, const DropShadowTexturedPoint points[4]) {
+    Zr2dVertex *quad = shadow_volume_add(1, (int)alpha);
+    float width = (float)x3_frame_picture_width();
+    float extend = (float)x3_frame_picture_extend();
+    int corner;
+
+    (void)frame;
+    for (corner = 0; corner < 4; corner++) {
+        shadow_vertex(&quad[corner], points[corner].point.x, points[corner].point.y, points[corner].point.z,
+                      (alpha & 0xFF) << 24);
+        quad[corner].s = zgs_console_div(points[corner].s * 512.0f + extend, width);
+        quad[corner].t = points[corner].t * 512.0f / (float)ZR_GAME_HEIGHT;
+    }
+}
+
+/* Drop shadow and drop circle, start: the original set the blend (Cs - Cd) * FIX + Cd with FIX alpha and the picture as
+ * the texture for the front quads. The front quads keep the blend's constant. */
+static void act_shadow_emit_drop_begin(u32 alpha, u32 displayBase) {
+    (void)displayBase;
+    shadow_volume_flush();
+    actShadowVolume.fix = (int)(alpha & 0xFF);
+}
+
+/* Drop shadow, between the back and the front quads: the texture flush, after which the front quads read the picture as
+ * it is (a capture of it). */
+static void act_shadow_emit_drop_texflush(void) {
+    shadow_volume_flush();
+    x3_nmlModelDirectDraw(SHADOW_DIRECT_KEY, shadow_capture_draw, 0);
+}
+
+/* Drop shadow and drop circle, end: the original drew into the display buffer again with nothing masked (FRAME_1);
+ * the quads collected last are queued. */
+static void act_shadow_emit_drop_end(u32 frame) {
+    (void)frame;
+    shadow_volume_flush();
+}
+
+/* ACT_DrawShadowBegin's draw: a sprite over the whole picture that writes only alpha 0x80, and so sets the mask, where
+ * the depth test "greater" against a depth near the camera passes. */
+static void shadow_begin_draw(void *user) {
+    ZrFrame *frame = x3_frame_current();
+    Zr2dVertex corners[2];
+    ZrState state;
+
+    (void)user;
+    x3_draw_state(&state);
+    state.depth_test = ZR_DEPTH_GREATER;
+    state.depth_write = 0;
+    state.color_mask = ZR_WRITE_A;
+    state.mask_write = ZR_MASK_SET;
+    memset(corners, 0, sizeof(corners));
+    /* The whole picture, which may be wider than the original's and has it in its middle. */
+    corners[0].x = -(x3_frame_picture_extend() * 16);
+    corners[1].x = (ZR_GAME_WIDTH + x3_frame_picture_extend()) * 16;
+    corners[1].y = ZR_GAME_HEIGHT * 16;
+    corners[0].z = corners[1].z = SHADOW_MASK_SPRITE_DEPTH;
+    corners[0].rgba = corners[1].rgba = 0x80000000u;
+    corners[0].q = corners[1].q = 1.0f;
+    corners[0].fog = corners[1].fog = 255;
+    zr_2d_set_state(frame, &state);
+    zr_2d_sprite(frame, corners);
+}
+
+/* Start of the shadows of a frame: the original set the depth writes off for the whole pass (ZBUF_1 0x131000000) and
+ * drew a sprite over the 512 x 448 picture at depth 0xF00000 with the depth test "greater" that wrote only alpha 0x80
+ * (shadow_begin_draw). */
+static void act_shadow_emit_begin(u32 displayBase) {
+    (void)displayBase;
+    actShadowVolume.count = 0;
+    x3_nmlModelDirectDraw(SHADOW_DIRECT_KEY, shadow_begin_draw, 0);
+}
+
+/* End of the shadows of a frame: the original set the depth writes on again (ZBUF_1 0x31000000); every draw of the port
+ * sets its own. */
+static void act_shadow_emit_end(void) {
+    shadow_volume_flush();
+}
+
+/* Draws the round shadow of an actor: a sixteen-point ring projected from the
+ * camera, skipped when a point is outside the GS window or behind the camera. */
+void x3_DrawCircleShadow(void *actor_pointer) {
+    XenoActor *actor = actor_pointer;
+    ActCircleShadowScratchpad *scratchpad = &actShadowWork.circle;
     float radius;
     float corner;
-    int cameraIndex;
-    int vertexIndex;
-    int batchIndex;
-    ActZeldaShadowPoint *projectedPoint;
-    ActZeldaShadowVertex *outputVertex;
-    u8 *pointFlags;
+    int camera_index;
+    int i;
+    int batch;
+    ActZeldaShadowPoint *projected;
+    ActZeldaShadowVertex *output;
+    u8 *point_flags;
 
-    x3_xglMatrixUnit(scratchpad->model.rows);
-    scratchpad->model.rows[3][0] = actor->position[0];
-    scratchpad->model.rows[3][2] = actor->position[2];
-    if (actor->groundHeight == -1000.0f) {
-        scratchpad->model.rows[3][1] = actor->position[1] + 0.02f;
+    x3_xglMatrixUnit(scratchpad->model.elements);
+    scratchpad->model.elements[3][0] = actor->position.x;
+    scratchpad->model.elements[3][2] = actor->position.z;
+    if (actor->collision[0].distance == GROUND_HEIGHT_NONE) {
+        scratchpad->model.elements[3][1] = actor->position.y + SHADOW_GROUND_LIFT;
     } else {
-        scratchpad->model.rows[3][1] = actor->groundHeight + 0.02f;
+        scratchpad->model.elements[3][1] = actor->collision[0].distance + SHADOW_GROUND_LIFT;
     }
-    x3_xglMatrixRotY(scratchpad->transform.rows, scratchpad->model.rows, actor->yaw);
-    cameraIndex = 0;
-    while (cameraIndex < 2 && x3_xglStudioGetCamera2(cameraIndex)->active != 1) {
-        cameraIndex++;
+    x3_xglMatrixRotY(scratchpad->transform.elements, scratchpad->model.elements, actor->rotation.y);
+    for (camera_index = 0; camera_index < SHADOW_CAMERA_SLOT_COUNT; camera_index++) {
+        if (x3_xglStudioGetCamera2(camera_index)->active == 1) {
+            break;
+        }
     }
-    scratchpad->camera_index = cameraIndex;
-    radius = actor->shadow_radius;
-    corner = radius * 0.7f;
-    /* kept: the chained template assignments below set the point order and the codegen. */
+    radius = actor->radius;
+    corner = radius * SHADOW_RING_CORNER_SCALE;
     scratchpad->vertices[0].x = scratchpad->vertices[1].x = scratchpad->vertices[5].x = scratchpad->vertices[14].x =
         scratchpad->vertices[15].x = 0.0f;
     scratchpad->vertices[6].x = scratchpad->vertices[7].x = scratchpad->vertices[8].x = scratchpad->vertices[9].x =
@@ -435,6 +645,7 @@ void x3_DrawCircleShadow(ActShadowActorView *actor) {
             scratchpad->vertices[9].y = scratchpad->vertices[10].y = scratchpad->vertices[11].y =
                 scratchpad->vertices[12].y = scratchpad->vertices[13].y = scratchpad->vertices[14].y =
                     scratchpad->vertices[15].y = scratchpad->vertices[0].x;
+    scratchpad->camera_index = camera_index;
     scratchpad->vertices[0].y = scratchpad->vertices[0].x;
     scratchpad->vertices[3].z = scratchpad->vertices[7].z = scratchpad->vertices[8].z = scratchpad->vertices[11].z =
         scratchpad->vertices[15].z = scratchpad->vertices[0].x;
@@ -448,51 +659,46 @@ void x3_DrawCircleShadow(ActShadowActorView *actor) {
             scratchpad->vertices[8].w = scratchpad->vertices[9].w = scratchpad->vertices[10].w =
                 scratchpad->vertices[11].w = scratchpad->vertices[12].w = scratchpad->vertices[13].w =
                     scratchpad->vertices[14].w = scratchpad->vertices[15].w = 1.0f;
-    x3_xglRotTransPersN(&scratchpad->projected[0].screen, scratchpad->transform.rows, scratchpad->vertices, 16,
-                     cameraIndex);
+    x3_xglRotTransPersN(&scratchpad->projected[0].screen, scratchpad->transform.elements, scratchpad->vertices, 16,
+                     camera_index);
     {
-        ActZeldaShadowPoint *clipPoint = scratchpad->projected;
-        int clipIndex;
+        ActZeldaShadowPoint *clip = scratchpad->projected;
+        int clip_index;
 
-        for (clipIndex = 0; clipIndex < 16; clipIndex++, clipPoint++) {
-            if (clipPoint->screen.x & SCREEN_CLIP_MASK) {
+        for (clip_index = 0; clip_index < 16; clip_index++, clip++) {
+            if (clip->value.x & SCREEN_CLIP_MASK) {
                 return;
             }
-            if (clipPoint->screen.y & SCREEN_CLIP_MASK) {
+            if (clip->value.y & SCREEN_CLIP_MASK) {
                 return;
             }
-            if (clipPoint->screen.z < 0) {
+            if (clip->value.z < 0) {
                 return;
             }
         }
     }
-    x3_nmlModelDirectSend(8, x3_circleShadowSetupQuads, 5);
-    pointFlags = x3_circleShadowPointFlags;
-    /* GIF tag and register words of the circle packet. */
-    scratchpad->packet.command_words[1] = 0x5100001100000000ULL;
-    scratchpad->packet.command_words[2] = 0x0026c00000008001ULL;
-    scratchpad->packet.command_words[3] = 0x5151515151515151ULL;
-    projectedPoint = scratchpad->projected;
-    scratchpad->packet.command_words[0] = 0;
-    for (batchIndex = 0; batchIndex < 2; batchIndex++) {
-        outputVertex = scratchpad->packet.vertices;
-        for (vertexIndex = 7; vertexIndex >= 0; vertexIndex--, outputVertex++, projectedPoint++, pointFlags++) {
-            outputVertex->color.rgba.red = 0;
-            outputVertex->color.rgba.green = 0;
-            outputVertex->color.rgba.blue = 0;
-            if ((*pointFlags & 1) == 0) {
-                outputVertex->color.rgba.alpha = (u32)(int)(actor->shadowStrength * 90.0f);
+    act_shadow_emit_circle_begin();
+    point_flags = x3_shadowCirclePointFlags;
+    projected = scratchpad->projected;
+    for (batch = 0; batch < 2; batch++) {
+        output = scratchpad->fan;
+        for (i = 7; i >= 0; i--, output++, projected++, point_flags++) {
+            output->color.red = 0;
+            output->color.green = 0;
+            output->color.blue = 0;
+            if ((*point_flags & 1) == 0) {
+                output->color.alpha = (u32)(int)(actor->shadowStrength * SHADOW_ALPHA_SCALE);
             } else {
-                outputVertex->color.rgba.alpha = 0;
+                output->color.alpha = 0;
             }
-            outputVertex->point.packetPoint.x = projectedPoint->screen.x;
-            outputVertex->point.packetPoint.y = projectedPoint->screen.y;
-            outputVertex->point.packetPoint.z = projectedPoint->screen.z;
-            outputVertex->point.packetPoint.w = (*pointFlags & 2) ? 0x8000 : 0;
+            output->point.value.x = projected->value.x;
+            output->point.value.y = projected->value.y;
+            output->point.value.z = projected->value.z;
+            output->point.value.w = (*point_flags & 2) ? 0x8000 : 0;
         }
-        x3_nmlModelDirectSend(8, &scratchpad->packet, 18);
+        act_shadow_emit_circle_fan(scratchpad->fan);
     }
-    x3_nmlModelDirectSend(8, x3_circleShadowRestoreQuads, 3);
+    act_shadow_emit_circle_end();
 }
 
 /* Projects the five points of one Zelda shadow contact and sends them as one
@@ -503,10 +709,10 @@ void x3_DrawZeldaShadowSub(ActShadowScratchpad *scratchpad, ActShadowMatrix *mat
     int i;
     ActZeldaShadowPoint *point;
 
-    x3_xglMatrixMul(scratchpad->transform.rows, scratchpad->matrix.rows, matrix->rows);
-    scratchpad->translation.x = scratchpad->transform.rows[3][0];
-    scratchpad->translation.y = scratchpad->transform.rows[3][1];
-    scratchpad->translation.z = scratchpad->transform.rows[3][2];
+    x3_xglMatrixMul(scratchpad->transform.elements, scratchpad->matrix.elements, matrix->elements);
+    scratchpad->translation.x = scratchpad->transform.elements[3][0];
+    scratchpad->translation.y = scratchpad->transform.elements[3][1];
+    scratchpad->translation.z = scratchpad->transform.elements[3][2];
     scratchpad->translation.w = 1.0f;
     x3_xglMatrixStackUnit();
     x3_xglMatrixStackTrans(&scratchpad->translation);
@@ -528,30 +734,20 @@ void x3_DrawZeldaShadowSub(ActShadowScratchpad *scratchpad, ActShadowMatrix *mat
 
     x3_xglRotTransPersN(&scratchpad->projected[0].screen, 0, scratchpad->vertices, 5, scratchpad->camera_index);
     for (point = scratchpad->projected, i = 0; i < 5; i++, point++) {
-        if (point->packetPoint.x & SCREEN_CLIP_MASK) {
+        if (point->value.x & SCREEN_CLIP_MASK) {
             return;
         }
-        if (point->packetPoint.y & SCREEN_CLIP_MASK) {
+        if (point->value.y & SCREEN_CLIP_MASK) {
             return;
         }
-        if (point->packetPoint.z < 0) {
+        if (point->value.z < 0) {
             return;
         }
-        point->packetPoint.w = 0;
+        point->value.w = 0;
     }
 
-    scratchpad->packet.command_words[1] = 0x5100001100000000ULL;
-    scratchpad->packet.command_words[2] = 0x0026c00000008001ULL;
-    scratchpad->packet.command_words[3] = 0xe515151515151eeeULL;
-    scratchpad->packet.command_words[4] = 0x0000000131000000ULL;
-    scratchpad->packet.command_words[0] = 0;
-    scratchpad->packet.command_words[5] = 0x4e;
-    scratchpad->packet.command_words[6] = 0x53001;
-    scratchpad->packet.command_words[7] = 0x47;
-    scratchpad->packet.command_words[8] = 0x44;
-    scratchpad->packet.command_words[9] = 0x42;
     /* Alpha falls off with the matrix height above the shadow height, clamped to 0..1. */
-    alpha = (0.05f - ((matrix->rows[3][1] - scratchpad->height) - 0.13f)) * 20.0f;
+    alpha = (0.05f - ((matrix->elements[3][1] - scratchpad->height) - 0.13f)) * 20.0f;
     if (alpha < 0.0f) {
         alpha = 0.0f;
     }
@@ -559,275 +755,224 @@ void x3_DrawZeldaShadowSub(ActShadowScratchpad *scratchpad, ActShadowMatrix *mat
         alpha = 1.0f;
     }
 
-    scratchpad->packet.vertices[0].color.rgba.red = 0;
-    scratchpad->packet.vertices[0].color.rgba.green = 0;
-    scratchpad->packet.vertices[0].color.rgba.blue = 0;
-    scratchpad->packet.vertices[0].color.rgba.alpha = x3_F2I(alpha * 96.0f);
-    scratchpad->packet.vertices[1].color.rgba.red = 0;
-    scratchpad->packet.vertices[1].color.rgba.green = 0;
-    scratchpad->packet.vertices[1].color.rgba.blue = 0;
-    scratchpad->packet.vertices[1].color.rgba.alpha = 0;
-    /* Vertex-copy block, kept as the original inline asm: vertex 0/1 points
-     * from projected[0..1], then vertex 1's colour quadword (in $2) copied to
-     * vertices 2..5 and the remaining points (in $3) from projected[1..4].
-     * Plain 128-bit C copies emit the same lq/sq but cannot reproduce the
-     * original $2/$3 allocation around the packet trailer. */
-    __asm__ __volatile__("lq $2, 0(%1)\n\t"
-                         "lq $3, 16(%1)\n\t"
-                         "sq $2, 16(%0)\n\t"
-                         "sq $3, 48(%0)\n\t"
-                         "lq $2, 32(%0)\n\t"
-                         "sq $2, 160(%0)\n\t"
-                         "sq $3, 176(%0)\n\t"
-                         "lq $3, 32(%1)\n\t"
-                         "sq $2, 64(%0)\n\t"
-                         "sq $3, 80(%0)\n\t"
-                         "lq $3, 48(%1)\n\t"
-                         "sq $2, 96(%0)\n\t"
-                         "sq $3, 112(%0)\n\t"
-                         "lq $3, 64(%1)\n\t"
-                         "sq $2, 128(%0)\n\t"
-                         "sq $3, 144(%0)\n\t"
-                         :
-                         : "r"(&scratchpad->packet.vertices[0].color), "r"(scratchpad->projected)
-                         : "$2", "$3", "memory");
-    scratchpad->packet.trailer[0] = 0x31000000;
-    scratchpad->packet.trailer[1] = 0x4e;
-    x3_nmlModelDirectSend(8, &scratchpad->packet, 18);
+    scratchpad->fan[0].color.red = 0;
+    scratchpad->fan[0].color.green = 0;
+    scratchpad->fan[0].color.blue = 0;
+    scratchpad->fan[0].color.alpha = x3_F2I(alpha * 96.0f);
+    scratchpad->fan[1].color.red = 0;
+    scratchpad->fan[1].color.green = 0;
+    scratchpad->fan[1].color.blue = 0;
+    scratchpad->fan[1].color.alpha = 0;
+    /* The fan: the contact point, then the four points around it and the first of them again; every vertex after
+     * the first takes the colour of vertex 1. */
+    scratchpad->fan[0].point = scratchpad->projected[0];
+    scratchpad->fan[1].point = scratchpad->projected[1];
+    scratchpad->fan[5].color = scratchpad->fan[1].color;
+    scratchpad->fan[5].point = scratchpad->projected[1];
+    scratchpad->fan[2].color = scratchpad->fan[1].color;
+    scratchpad->fan[2].point = scratchpad->projected[2];
+    scratchpad->fan[3].color = scratchpad->fan[1].color;
+    scratchpad->fan[3].point = scratchpad->projected[3];
+    scratchpad->fan[4].color = scratchpad->fan[1].color;
+    scratchpad->fan[4].point = scratchpad->projected[4];
+    act_shadow_emit_zelda_fan(scratchpad->fan);
 }
 
-/* Draws the Zelda-style shadow of one actor: the ground height, the first active camera, a copy of the matrix,
-   a radius from the light's vertical component (at least 0.15), and two DrawZeldaShadowSub passes. */
-void x3_DrawZeldaShadow(ActShadowActor *actor) {
-    ActShadowScratchpad *scratchpad = &SEF_SCRATCHPAD(ActShadowScratchpad, 0x0);
-    int shadowCameraIndex;
+/* Draws the round shadow of a Zelda-style actor from its ground direction. */
+void x3_DrawZeldaShadow(void *actor_pointer) {
+    XenoActor *actor = actor_pointer;
+    ActShadowScratchpad *scratchpad = &actShadowWork.zelda;
+    int camera_index;
     float *direction;
 
     if (actor->jointMatrices == 0) {
         return;
     }
-    if (actor->groundHeight == -1000.0f) {
-        scratchpad->height = actor->position[1] + 0.02f;
+    if (actor->collision[0].distance == GROUND_HEIGHT_NONE) {
+        scratchpad->height = actor->position.y + SHADOW_GROUND_LIFT;
     } else {
-        scratchpad->height = actor->groundHeight + 0.02f;
+        scratchpad->height = actor->collision[0].distance + SHADOW_GROUND_LIFT;
     }
-    for (shadowCameraIndex = 0; shadowCameraIndex < 2; shadowCameraIndex++) {
-        if (x3_xglStudioGetCamera2(shadowCameraIndex)->active == 1) {
+    for (camera_index = 0; camera_index < SHADOW_CAMERA_SLOT_COUNT; camera_index++) {
+        if (x3_xglStudioGetCamera2(camera_index)->active == 1) {
             break;
         }
     }
-    scratchpad->camera_index = shadowCameraIndex;
+    scratchpad->camera_index = camera_index;
     {
-        ActShadowMatrix *scratchMatrix = &scratchpad->matrix;
-        ActShadowMatrix *matrix = &actor->jointMatrices->matrices[1].shadow;
-        QuadwordCopyMatrix(scratchMatrix, matrix);
+        ActShadowMatrix *destination = &scratchpad->matrix;
+        ActShadowMatrix *matrix = &ACT_SHADOW_MATRICES(actor)[1].shadow;
+        /* Copies the four quadwords of the matrix through a scratch register. */
+        QuadwordCopyMatrix(destination, matrix);
     }
-    if (actor->shadowLight.w == 0.0f) {
-        direction = &actor->lightDirection.x;
+    if (actor->light.fourthDirection[3] == 0.0f) {
+        direction = actor->light.directions[0];
     } else {
-        direction = &actor->shadowLight.x;
+        direction = actor->light.fourthDirection;
     }
-    scratchpad->radius = __builtin_sqrtf(1.0f - direction[1] * direction[1]) * 0.5f;
+    scratchpad->radius = zgs_console_sqrt(1.0f - direction[1] * direction[1]) * 0.5f;
     if (scratchpad->radius < 0.15f) {
         scratchpad->radius = 0.15f;
     }
     scratchpad->angle = atan2f(-direction[0], -direction[2]);
-    x3_DrawZeldaShadowSub(scratchpad, &actor->jointMatrices->matrices[9].shadow);
-    x3_DrawZeldaShadowSub(scratchpad, &actor->jointMatrices->matrices[5].shadow);
+    x3_DrawZeldaShadowSub(scratchpad, &ACT_SHADOW_MATRICES(actor)[9].shadow);
+    x3_DrawZeldaShadowSub(scratchpad, &ACT_SHADOW_MATRICES(actor)[5].shadow);
 }
 
-/* Classifies the quadsToProcess quads of one segment: each quad's four corners (picked by quadIndices) go to
- * back_shadow_entries, and its facing status (1 back, 2 front, from the sign of the projected cross product) to
- * back_shadow_status. Returns the sum of the statuses, or 0 when a corner is not valid. */
-int x3_DrawDropShadowSubChk(ActDropShadowWorkspace *shadow, u8 *quadIndices, int segmentVertexBase, int quadsToProcess) {
+int x3_DrawDropShadowSubChk(ActDropShadowWorkspace *shadow, u8 *quad_indices, int source_index, int quad_count) {
     int processed = 0;
-    int facingStatusSum = 0;
-    u8 *quadFacing = shadow->back_shadow_status;
-    DropShadowBackEntry *backEntry = shadow->back_shadow_entries;
+    int status_sum = 0;
+    u8 *status = shadow->back_shadow_status;
+    DropShadowBackEntry *entry = shadow->back_shadow_entries;
     DropShadowSourceVertex *vertices;
 
-    if (quadsToProcess > 0) {
-        vertices = &shadow->projection.vertices[segmentVertexBase];
+    if (quad_count > 0) {
+        vertices = &shadow->projection.vertices[source_index];
         do {
-            DropShadowSourceVertex *firstCorner = &vertices[quadIndices[0]];
-            DropShadowSourceVertex *secondCorner = &vertices[quadIndices[1]];
-            DropShadowSourceVertex *thirdCorner = &vertices[quadIndices[2]];
-            DropShadowSourceVertex *fourthCorner = &vertices[quadIndices[3]];
-            int firstCornerX;
-            int secondCornerX;
-            int thirdCornerX;
-            int firstCornerY;
-            int secondCornerY;
-            int thirdCornerY;
-            int orientationValue;
+            DropShadowSourceVertex *point0 = &vertices[quad_indices[0]];
+            DropShadowSourceVertex *point1 = &vertices[quad_indices[1]];
+            DropShadowSourceVertex *point2 = &vertices[quad_indices[2]];
+            DropShadowSourceVertex *point3 = &vertices[quad_indices[3]];
+            int x0;
+            int x1;
+            int x2;
+            int y0;
+            int y1;
+            int y2;
+            int orientation_word;
 
-            if (firstCorner->valid == 0 || secondCorner->valid == 0 || thirdCorner->valid == 0 ||
-                fourthCorner->valid == 0) {
+            if (point0->valid == 0 || point1->valid == 0 || point2->valid == 0 || point3->valid == 0) {
                 return 0;
             }
-            firstCornerX = firstCorner->point.x;
-            thirdCornerX = thirdCorner->point.x;
-            firstCornerY = firstCorner->point.y;
-            secondCornerY = secondCorner->point.y;
-            secondCornerX = secondCorner->point.x;
-            thirdCornerY = thirdCorner->point.y;
-            backEntry->points[3] = &fourthCorner->point;
-            backEntry->points[0] = &firstCorner->point;
-            backEntry->points[1] = &secondCorner->point;
-            backEntry->points[2] = &thirdCorner->point;
-            backEntry++;
+            x0 = point0->point.x;
+            x2 = point2->point.x;
+            y0 = point0->point.y;
+            y1 = point1->point.y;
+            x1 = point1->point.x;
+            y2 = point2->point.y;
+            entry->points[3] = &point3->point;
+            entry->points[0] = &point0->point;
+            entry->points[1] = &point1->point;
+            entry->points[2] = &point2->point;
+            entry++;
 
-            orientationValue = thirdCornerX * firstCornerY + firstCornerX * secondCornerY +
-                               secondCornerX * thirdCornerY - thirdCornerX * secondCornerY -
-                               firstCornerX * thirdCornerY - secondCornerX * firstCornerY;
-            if ((float)orientationValue >= 0.0f) {
-                *quadFacing = DROP_SHADOW_STATUS_BACK;
+            orientation_word = x2 * y0 + x0 * y1 + x1 * y2 - x2 * y1 - x0 * y2 - x1 * y0;
+            if ((float)orientation_word >= 0.0f) {
+                *status = DROP_SHADOW_STATUS_BACK;
             } else {
-                *quadFacing = DROP_SHADOW_STATUS_FRONT;
+                *status = DROP_SHADOW_STATUS_FRONT;
             }
-            facingStatusSum += *quadFacing;
-            quadFacing++;
-            quadIndices += 4;
+            status_sum += *status;
+            status++;
+            quad_indices += 4;
             processed++;
-        } while (processed < quadsToProcess);
+        } while (processed < quad_count);
     }
-    return facingStatusSum;
+    return status_sum;
 }
 
-/* Sends each back-facing shadow quad (status 1) as one packet of four XYZ2 points. */
-void x3_DrawDropShadowSubBack(ActDropShadowWorkspace *shadow, int quadsToProcess, int draw_mode) {
+/* Sends each back-facing shadow quad (status 1) as one quad of four points, coloured (0, 0, 0, draw_mode). */
+void x3_DrawDropShadowSubBack(ActDropShadowWorkspace *shadow, int quad_count, int draw_mode) {
     int remaining;
-    u8 *quadFacing;
-    DropShadowBackEntry *backEntry;
+    u8 *status;
+    DropShadowBackEntry *entry;
     int active_status;
+    DropShadowPacketPoint points[4];
 
-    backEntry = shadow->back_shadow_entries;
-    shadow->packet.vif_direct = 0x51000008;
-    shadow->packet.gif_tag.primFlagsAndRegCount = 0x70024000;
-    shadow->packet.gif_tag.registers_low = GIF_REGS_RGBAQ_XYZ2_X4;
-    shadow->packet.packet_header_20 = 0x00071001;
-    shadow->packet.packet_header_34 = 0x7fffffff;
-    shadow->packet.color[3] = draw_mode;
-    shadow->packet.color[0] = 0;
-    shadow->packet.color[1] = 0;
-    shadow->packet.color[2] = 0;
-    shadow->packet.points[0].w = 0;
-    shadow->packet.points[1].w = 0;
-    shadow->packet.points[2].w = 0;
-    shadow->packet.points[3].w = 0;
+    entry = shadow->back_shadow_entries;
+    points[0].w = 0;
+    points[1].w = 0;
+    points[2].w = 0;
+    points[3].w = 0;
 
-    if (quadsToProcess <= 0) {
+    if (quad_count <= 0) {
         return;
     }
 
-    remaining = quadsToProcess;
+    remaining = quad_count;
     active_status = DROP_SHADOW_STATUS_BACK;
-    quadFacing = shadow->back_shadow_status;
+    status = shadow->back_shadow_status;
 
     /* Status bytes and back-shadow entries advance together, one per quad. */
     do {
-        if (*quadFacing == active_status) {
-            /* Pointer form: a store through the vertex union itself is alias
-             * set 0 and keeps the backEntry->points loads behind it. */
-            (shadow->packet.points + 0)->x = backEntry->points[0]->x;
-            (shadow->packet.points + 0)->y = backEntry->points[0]->y;
-            (shadow->packet.points + 0)->z = backEntry->points[0]->z;
-            (shadow->packet.points + 1)->x = backEntry->points[1]->x;
-            (shadow->packet.points + 1)->y = backEntry->points[1]->y;
-            (shadow->packet.points + 1)->z = backEntry->points[1]->z;
-            (shadow->packet.points + 2)->x = backEntry->points[2]->x;
-            (shadow->packet.points + 2)->y = backEntry->points[2]->y;
-            (shadow->packet.points + 2)->z = backEntry->points[2]->z;
-            (shadow->packet.points + 3)->x = backEntry->points[3]->x;
-            (shadow->packet.points + 3)->y = backEntry->points[3]->y;
-            (shadow->packet.points + 3)->z = backEntry->points[3]->z;
-            x3_nmlModelDirectSend(8, &shadow->packet, 9);
+        if (*status == active_status) {
+            points[0].x = entry->points[0]->x;
+            points[0].y = entry->points[0]->y;
+            points[0].z = entry->points[0]->z;
+            points[1].x = entry->points[1]->x;
+            points[1].y = entry->points[1]->y;
+            points[1].z = entry->points[1]->z;
+            points[2].x = entry->points[2]->x;
+            points[2].y = entry->points[2]->y;
+            points[2].z = entry->points[2]->z;
+            points[3].x = entry->points[3]->x;
+            points[3].y = entry->points[3]->y;
+            points[3].z = entry->points[3]->z;
+            act_shadow_emit_drop_back_quad(shadow->frame, draw_mode, points);
         }
         remaining--;
-        quadFacing++;
-        backEntry++;
+        status++;
+        entry++;
     } while (remaining != 0);
 }
 
-/* Sends each front-facing shadow quad (status 2) as one textured packet. */
-void x3_DrawDropShadowSubFront(ActDropShadowWorkspace *shadow, int quadsToProcess) {
+/* Texture coordinate origin and scale of the textured drop-shadow quads. */
+#define DROP_SHADOW_TEXTURE_U_ORIGIN 0x6ff8
+#define DROP_SHADOW_TEXTURE_V_ORIGIN 0x71f7
+#define DROP_SHADOW_TEXTURE_COORDINATE_SCALE (1.0f / 8192.0f)
+
+/* Sends each front-facing shadow quad (status 2) as one textured quad, coloured (0, 0, 0, alpha). */
+void x3_DrawDropShadowSubFront(ActDropShadowWorkspace *shadow, int quad_count) {
     float coordinate_scale = DROP_SHADOW_TEXTURE_COORDINATE_SCALE;
-    DropShadowTexturedPoint *points = shadow->packet.textured_points;
-    DropShadowBackEntry *backEntry = shadow->back_shadow_entries;
-    u8 *quadFacing;
+    DropShadowTexturedPoint points[4];
+    DropShadowBackEntry *entry = shadow->back_shadow_entries;
+    u8 *status;
     int remaining;
 
-    shadow->packet.vif_direct = 0x5100000c;
-    {
-        u64 primitive = ((u64)shadow->alpha << 4) | 0x70009;
-        u32 alpha = shadow->alpha;
-        shadow->packet.gif_tag.primFlagsAndRegCount = 0xb02a4000;
-        shadow->packet.gif_tag.registers_low = GIF_REGS_RGBAQ_ST_XYZ2_X4;
-        shadow->packet.gif_tag.registers_high = 0x525;
-        shadow->packet.packet_header_20 = primitive;
-        shadow->packet.color[3] = alpha;
-    }
-    shadow->packet.packet_header_34 = 0;
-    shadow->packet.color[0] = 0;
-    shadow->packet.color[1] = 0;
-    shadow->packet.color[2] = 0;
     points[0].point.w = 0;
     points[1].point.w = 0;
     points[2].point.w = 0;
     points[3].point.w = 0;
-    if (quadsToProcess > 0) {
-        remaining = quadsToProcess;
-        quadFacing = shadow->back_shadow_status;
+    if (quad_count > 0) {
+        remaining = quad_count;
+        status = shadow->back_shadow_status;
         do {
-            if (*quadFacing == DROP_SHADOW_STATUS_FRONT) {
-                points[0].s = x3_I2F(backEntry->points[0]->x - DROP_SHADOW_TEXTURE_U_ORIGIN) * coordinate_scale;
-                points[0].t = x3_I2F(backEntry->points[0]->y - DROP_SHADOW_TEXTURE_V_ORIGIN) * coordinate_scale;
-                points[0].point.x = backEntry->points[0]->x;
-                points[0].point.y = backEntry->points[0]->y;
-                points[0].point.z = backEntry->points[0]->z;
-                points[1].s = x3_I2F(backEntry->points[1]->x - DROP_SHADOW_TEXTURE_U_ORIGIN) * coordinate_scale;
-                points[1].t = x3_I2F(backEntry->points[1]->y - DROP_SHADOW_TEXTURE_V_ORIGIN) * coordinate_scale;
-                points[1].point.x = backEntry->points[1]->x;
-                points[1].point.y = backEntry->points[1]->y;
-                points[1].point.z = backEntry->points[1]->z;
-                points[2].s = x3_I2F(backEntry->points[2]->x - DROP_SHADOW_TEXTURE_U_ORIGIN) * coordinate_scale;
-                points[2].t = x3_I2F(backEntry->points[2]->y - DROP_SHADOW_TEXTURE_V_ORIGIN) * coordinate_scale;
-                points[2].point.x = backEntry->points[2]->x;
-                points[2].point.y = backEntry->points[2]->y;
-                points[2].point.z = backEntry->points[2]->z;
-                points[3].s = x3_I2F(backEntry->points[3]->x - DROP_SHADOW_TEXTURE_U_ORIGIN) * coordinate_scale;
-                points[3].t = x3_I2F(backEntry->points[3]->y - DROP_SHADOW_TEXTURE_V_ORIGIN) * coordinate_scale;
-                points[3].point.x = backEntry->points[3]->x;
-                points[3].point.y = backEntry->points[3]->y;
-                points[3].point.z = backEntry->points[3]->z;
-                x3_nmlModelDirectSend(8, &shadow->packet, 13);
+            if (*status == DROP_SHADOW_STATUS_FRONT) {
+                points[0].s = x3_I2F(entry->points[0]->x - DROP_SHADOW_TEXTURE_U_ORIGIN) * coordinate_scale;
+                points[0].t = x3_I2F(entry->points[0]->y - DROP_SHADOW_TEXTURE_V_ORIGIN) * coordinate_scale;
+                points[0].point.x = entry->points[0]->x;
+                points[0].point.y = entry->points[0]->y;
+                points[0].point.z = entry->points[0]->z;
+                points[1].s = x3_I2F(entry->points[1]->x - DROP_SHADOW_TEXTURE_U_ORIGIN) * coordinate_scale;
+                points[1].t = x3_I2F(entry->points[1]->y - DROP_SHADOW_TEXTURE_V_ORIGIN) * coordinate_scale;
+                points[1].point.x = entry->points[1]->x;
+                points[1].point.y = entry->points[1]->y;
+                points[1].point.z = entry->points[1]->z;
+                points[2].s = x3_I2F(entry->points[2]->x - DROP_SHADOW_TEXTURE_U_ORIGIN) * coordinate_scale;
+                points[2].t = x3_I2F(entry->points[2]->y - DROP_SHADOW_TEXTURE_V_ORIGIN) * coordinate_scale;
+                points[2].point.x = entry->points[2]->x;
+                points[2].point.y = entry->points[2]->y;
+                points[2].point.z = entry->points[2]->z;
+                points[3].s = x3_I2F(entry->points[3]->x - DROP_SHADOW_TEXTURE_U_ORIGIN) * coordinate_scale;
+                points[3].t = x3_I2F(entry->points[3]->y - DROP_SHADOW_TEXTURE_V_ORIGIN) * coordinate_scale;
+                points[3].point.x = entry->points[3]->x;
+                points[3].point.y = entry->points[3]->y;
+                points[3].point.z = entry->points[3]->z;
+                act_shadow_emit_drop_front_quad(shadow->frame, shadow->alpha, points);
             }
-            quadFacing++;
+            status++;
             remaining--;
-            backEntry++;
+            entry++;
         } while (remaining != 0);
     }
 }
 
-#define GROUND_HEIGHT_NONE (-1000.0f)
 #define SHADOW_CONTACT_END 255
 #define SHADOW_VERTEX_COUNT 16
 #define SHADOW_CIRCLE_QUAD_COUNT 14
 #define SHADOW_DROP_CONTACT_DEPTH 0.5f
 #define SHADOW_CONTACT_COORDINATE_SCALE 0.01f
 #define SHADOW_RENDER_STATE_FLAG 0x80000
-#define SHADOW_ALPHA_SCALE 90.0f
-#define SHADOW_GROUND_LIFT 0.02f
-#define SHADOW_CAMERA_SLOT_COUNT 2
-#define SHADOW_RING_CORNER_SCALE 0.7f
-#define SHADOW_GROUND_SEARCH_START 100000.0f
-#define SHADOW_LINK_MAGIC 0x797870
-
-void x3_xglVectorOuter(Vector4 *destination, const Vector4 *first, const Vector4 *second);
-void x3_xglVectorLength(float *destination, const Vector4 *vector);
-void x3_xglVectorScaleXYZ(Vector4 *destination, const Vector4 *source, float scale);
-void x3_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
-void x3_xglMatrixTrans(Matrix *destination, Matrix *source, const Vector4 *translation);
 
 /* One contact of a drop-shadow list: the matrix index, then either the segment
  * widths or, on the terminal record, the offset and axis of the end point. */
@@ -835,33 +980,30 @@ typedef union {
     struct {
         signed char end_width;
         signed char midpoint_width;
-    } segmentWidths;
+    } segment;
     struct {
-        signed char terminalOffset;
-        signed char axisIndex;
+        signed char offset;
+        signed char axis;
     } terminal;
 } DropShadowContactPayload;
 
 typedef struct {
     u8 matrix_index;
-    DropShadowContactPayload widthsOrTerminal;
+    DropShadowContactPayload payload;
 } DropShadowContactRecord;
 
 typedef struct {
     u8 quad_indices[14][4];
 } DropShadowQuadIndexTable;
 
-extern const DropShadowQuadIndexTable x3_gDropShadowSubQuadIndices;
-extern GifAdQuad x3_gDropShadowPassSwitchQuads[3];
-extern const DropShadowQuadIndexTable x3_gDropCircleQuadIndices;
-extern GifAdQuad x3_gDropCircleSetupQuads[5];
-extern GifAdQuad x3_gDropCirclePassSwitchQuads[3];
-extern GifAdQuad x3_gDropCircleRestoreQuads[3];
+/* The quads of one drop shadow segment and of the drop circle: four corners each, from the vertex numbers of the
+ * segment (the tables are kept with the light code, src/main/xenoActorLight.c). */
+extern const u8 x3_gDropShadowSubQuadIndices[14][4];
+extern const u8 x3_gDropCircleQuadIndices[14][4];
 
-/* Draws the drop-shadow contact chain of one actor: for each segment (until the terminator record) it builds the
- * end and middle matrices and the 16 vertices, projects them, and when any vertex is inside the screen sends the
- * back and front quads of the segment. Returns the record after the terminator. */
-DropShadowContactRecord *x3_DrawDropShadowSub(ActShadowActor *actor, ActDropShadowWorkspace *shadowWork,
+/* Projects each contact segment's shadow onto the ground and sends its quads;
+ * returns the contact list position after the terminal record. */
+DropShadowContactRecord *x3_DrawDropShadowSub(XenoActor *actor, ActDropShadowWorkspace *work,
                                            DropShadowContactRecord *contacts) {
     float ground_height;
     float length;
@@ -874,36 +1016,36 @@ DropShadowContactRecord *x3_DrawDropShadowSub(ActShadowActor *actor, ActDropShad
     Vector4 *perpendicular;
     Vector4 *inner_offset;
     Vector4 *axial_offset;
-    Vector4 *lightDirection;
     Matrix4 *second_world;
-    Vector4 *vertices = shadowWork->vertices;
+    Vector4 *light_direction;
+    Vector4 *vertices = work->vertices;
     Matrix4 *first_world;
     float *first_position;
     float *second_position;
     Vector4 *points = vertices;
     DropShadowSourceVertex *projected;
 
-    if (actor->groundHeight == GROUND_HEIGHT_NONE) {
-        ground_height = actor->position[1] - SHADOW_DROP_CONTACT_DEPTH;
+    if (actor->collision[0].distance == GROUND_HEIGHT_NONE) {
+        ground_height = actor->position.y - SHADOW_DROP_CONTACT_DEPTH;
     } else {
-        ground_height = actor->groundHeight - SHADOW_DROP_CONTACT_DEPTH;
+        ground_height = actor->collision[0].distance - SHADOW_DROP_CONTACT_DEPTH;
     }
     segments = 0;
     if (contacts[0].matrix_index != SHADOW_CONTACT_END) {
-        first_world = &shadowWork->first_world.rows;
-        second_world = &shadowWork->second_world.rows;
-        lightDirection = &actor->lightDirection;
-        translated_end = &shadowWork->translated_end;
-        model = &shadowWork->model.rows;
-        perpendicular = &shadowWork->perpendicular;
-        inner_offset = &shadowWork->inner_offset;
-        axial_offset = &shadowWork->axial_offset;
+        first_world = &work->first_world.elements;
+        second_world = &work->second_world.elements;
+        light_direction = ACT_LIGHT_DIRECTION(actor);
+        translated_end = &work->translated_end;
+        model = &work->model.elements;
+        perpendicular = &work->perpendicular;
+        inner_offset = &work->inner_offset;
+        axial_offset = &work->axial_offset;
         first_position = (*first_world)[3];
         second_position = (*second_world)[3];
 
         do {
-            ActShadowMatrixView *firstMatrix = &actor->jointMatrices->matrices[contacts[segments].matrix_index];
-            ActShadowMatrixView *secondMatrix;
+            ActShadowMatrixView *first = &ACT_SHADOW_MATRICES(actor)[contacts[segments].matrix_index];
+            ActShadowMatrixView *second;
             Vector4 *selected_light;
             float *minuend;
             float *subtrahend;
@@ -911,82 +1053,83 @@ DropShadowContactRecord *x3_DrawDropShadowSub(ActShadowActor *actor, ActDropShad
             DropShadowContactRecord *contact = &contacts[segments];
 
             if (next_contact->matrix_index != SHADOW_CONTACT_END) {
-                secondMatrix = &actor->jointMatrices->matrices[next_contact->matrix_index];
+                second = &ACT_SHADOW_MATRICES(actor)[next_contact->matrix_index];
             } else {
-                shadowWork->temporary.component[0] = 0.0f;
-                shadowWork->temporary.component[1] = 0.0f;
-                shadowWork->temporary.component[2] = 0.0f;
-                shadowWork->temporary.component[next_contact->widthsOrTerminal.terminal.axisIndex] =
-                    x3_I2F(next_contact->widthsOrTerminal.terminal.terminalOffset) * SHADOW_CONTACT_COORDINATE_SCALE;
-                shadowWork->temporary.component[3] = 1.0f;
-                x3_xglMatrixTrans(&translated_end->matrix, &firstMatrix->matrix, &shadowWork->temporary.vector);
-                secondMatrix = translated_end;
+                work->temporary.component[0] = 0.0f;
+                work->temporary.component[1] = 0.0f;
+                work->temporary.component[2] = 0.0f;
+                work->temporary.component[next_contact->payload.terminal.axis] =
+                    x3_I2F(next_contact->payload.terminal.offset) * SHADOW_CONTACT_COORDINATE_SCALE;
+                work->temporary.component[3] = 1.0f;
+                x3_xglMatrixTrans(&translated_end->matrix, &first->matrix, &work->temporary.vector);
+                second = translated_end;
             }
-            x3_xglMatrixMul(*first_world, *model, firstMatrix->shadow.rows);
-            x3_xglMatrixMul(*second_world, *model, secondMatrix->shadow.rows);
+            x3_xglMatrixMul(*first_world, *model, first->shadow.elements);
+            x3_xglMatrixMul(*second_world, *model, second->shadow.elements);
 
             subtrahend = first_position;
             minuend = second_position;
-            selected_light = lightDirection;
-            if (actor->shadowLight.w != 0.0f) {
-                selected_light = &actor->shadowLight;
+            selected_light = light_direction;
+            if (actor->light.fourthDirection[3] != 0.0f) {
+                selected_light = ACT_ALTERNATE_LIGHT(actor);
             }
-            Vu0SubVectorXYZ(shadowWork->temporary.component, minuend, subtrahend);
-            x3_xglVectorOuter(perpendicular, &shadowWork->temporary.vector, selected_light);
+            Vu0SubVectorXYZ(work->temporary.component, minuend, subtrahend);
+            x3_xglVectorOuter(perpendicular, &work->temporary.vector, selected_light);
             x3_xglVectorLength(&length, perpendicular);
-            x3_xglVectorScaleXYZ(&shadowWork->outer_offset, perpendicular,
-                              x3_I2F(contact->widthsOrTerminal.segmentWidths.end_width) * SHADOW_CONTACT_COORDINATE_SCALE /
-                                  length);
-            x3_xglVectorScaleXYZ(inner_offset, perpendicular,
-                              x3_I2F(contact->widthsOrTerminal.segmentWidths.midpoint_width) *
-                                  SHADOW_CONTACT_COORDINATE_SCALE / length);
-            x3_xglVectorLength(&length, &shadowWork->temporary.vector);
-            x3_xglVectorScaleXYZ(axial_offset, &shadowWork->temporary.vector,
-                              x3_I2F(contact->widthsOrTerminal.segmentWidths.end_width) * SHADOW_CONTACT_COORDINATE_SCALE /
-                                  length);
+            x3_xglVectorScaleXYZ(
+                &work->outer_offset, perpendicular,
+                zgs_console_div(x3_I2F(contact->payload.segment.end_width) * SHADOW_CONTACT_COORDINATE_SCALE, length));
+            x3_xglVectorScaleXYZ(
+                inner_offset, perpendicular,
+                zgs_console_div(x3_I2F(contact->payload.segment.midpoint_width) * SHADOW_CONTACT_COORDINATE_SCALE,
+                                length));
+            x3_xglVectorLength(&length, &work->temporary.vector);
+            x3_xglVectorScaleXYZ(
+                axial_offset, &work->temporary.vector,
+                zgs_console_div(x3_I2F(contact->payload.segment.end_width) * SHADOW_CONTACT_COORDINATE_SCALE, length));
 
-            shadowWork->temporary.component[3] = ground_height;
-            shadowWork->temporary.component[0] = first_position[0];
-            shadowWork->temporary.component[1] = first_position[1];
-            shadowWork->temporary.component[2] = first_position[2];
-            Vu0AddVectorXYZ(&points[0], shadowWork->temporary.component, &shadowWork->outer_offset);
-            x3_xglVectorMulMat(&points[8], shadowWork->flatten.rows, &points[0]);
+            work->temporary.component[3] = ground_height;
+            work->temporary.component[0] = first_position[0];
+            work->temporary.component[1] = first_position[1];
+            work->temporary.component[2] = first_position[2];
+            Vu0AddVectorXYZ(&points[0], work->temporary.component, &work->outer_offset);
+            x3_xglVectorMulMat(&points[8], work->flatten.elements, &points[0]);
             points[0].w = 1.0f;
             points[8].w = 1.0f;
-            Vu0SubVectorXYZ(&points[1], shadowWork->temporary.component, &shadowWork->outer_offset);
-            x3_xglVectorMulMat(&points[9], shadowWork->flatten.rows, &points[1]);
+            Vu0SubVectorXYZ(&points[1], work->temporary.component, &work->outer_offset);
+            x3_xglVectorMulMat(&points[9], work->flatten.elements, &points[1]);
             points[1].w = 1.0f;
             points[9].w = 1.0f;
-            Vu0SubVectorXYZ(&points[4], shadowWork->temporary.component, axial_offset);
-            x3_xglVectorMulMat(&points[12], shadowWork->flatten.rows, &points[4]);
+            Vu0SubVectorXYZ(&points[4], work->temporary.component, axial_offset);
+            x3_xglVectorMulMat(&points[12], work->flatten.elements, &points[4]);
             points[4].w = 1.0f;
             points[12].w = 1.0f;
 
-            shadowWork->temporary.component[0] = second_position[0];
-            shadowWork->temporary.component[1] = second_position[1];
-            shadowWork->temporary.component[2] = second_position[2];
-            Vu0AddVectorXYZ(&points[2], shadowWork->temporary.component, &shadowWork->outer_offset);
-            x3_xglVectorMulMat(&points[10], shadowWork->flatten.rows, &points[2]);
+            work->temporary.component[0] = second_position[0];
+            work->temporary.component[1] = second_position[1];
+            work->temporary.component[2] = second_position[2];
+            Vu0AddVectorXYZ(&points[2], work->temporary.component, &work->outer_offset);
+            x3_xglVectorMulMat(&points[10], work->flatten.elements, &points[2]);
             points[2].w = 1.0f;
             points[10].w = 1.0f;
-            Vu0SubVectorXYZ(&points[3], shadowWork->temporary.component, &shadowWork->outer_offset);
-            x3_xglVectorMulMat(&points[11], shadowWork->flatten.rows, &points[3]);
+            Vu0SubVectorXYZ(&points[3], work->temporary.component, &work->outer_offset);
+            x3_xglVectorMulMat(&points[11], work->flatten.elements, &points[3]);
             points[3].w = 1.0f;
             points[11].w = 1.0f;
-            Vu0AddVectorXYZ(&points[5], shadowWork->temporary.component, axial_offset);
-            x3_xglVectorMulMat(&points[13], shadowWork->flatten.rows, &points[5]);
+            Vu0AddVectorXYZ(&points[5], work->temporary.component, axial_offset);
+            x3_xglVectorMulMat(&points[13], work->flatten.elements, &points[5]);
             points[5].w = 1.0f;
             points[13].w = 1.0f;
 
-            shadowWork->temporary.component[0] = (first_position[0] + second_position[0]) * 0.5f;
-            shadowWork->temporary.component[1] = (first_position[1] + second_position[1]) * 0.5f;
-            shadowWork->temporary.component[2] = (first_position[2] + second_position[2]) * 0.5f;
-            Vu0AddVectorXYZ(&points[6], shadowWork->temporary.component, inner_offset);
-            x3_xglVectorMulMat(&points[14], shadowWork->flatten.rows, &points[6]);
+            work->temporary.component[0] = (first_position[0] + second_position[0]) * 0.5f;
+            work->temporary.component[1] = (first_position[1] + second_position[1]) * 0.5f;
+            work->temporary.component[2] = (first_position[2] + second_position[2]) * 0.5f;
+            Vu0AddVectorXYZ(&points[6], work->temporary.component, inner_offset);
+            x3_xglVectorMulMat(&points[14], work->flatten.elements, &points[6]);
             points[6].w = 1.0f;
             points[14].w = 1.0f;
-            Vu0SubVectorXYZ(&points[7], shadowWork->temporary.component, inner_offset);
-            x3_xglVectorMulMat(&points[15], shadowWork->flatten.rows, &points[7]);
+            Vu0SubVectorXYZ(&points[7], work->temporary.component, inner_offset);
+            x3_xglVectorMulMat(&points[15], work->flatten.elements, &points[7]);
             points[7].w = 1.0f;
             points[15].w = 1.0f;
             points += 16;
@@ -997,9 +1140,9 @@ DropShadowContactRecord *x3_DrawDropShadowSub(ActShadowActor *actor, ActDropShad
     /* Project every segment vertex, then mark the ones outside the GS window or
      * behind the camera as invalid. */
     vertex_count = segments * SHADOW_VERTEX_COUNT;
-    x3_xglRotTransPersN(shadowWork->projection.screen, 0, vertices, vertex_count, shadowWork->camera_index);
+    x3_xglRotTransPersN(work->projection.screen, 0, vertices, vertex_count, work->camera_index);
     visible = 0;
-    projected = shadowWork->projection.vertices;
+    projected = work->projection.vertices;
     if (vertex_count > 0) {
         int remaining = vertex_count;
 
@@ -1017,145 +1160,122 @@ DropShadowContactRecord *x3_DrawDropShadowSub(ActShadowActor *actor, ActDropShad
         return contacts + segments + 1;
     }
 
-    shadowWork->alpha = (int)(actor->shadowStrength * SHADOW_ALPHA_SCALE);
-    shadowWork->packet.gif_tag.loopAndEndFlags = 0x8001;
-    shadowWork->packet.test_environment_register = GS_TEST_1;
-    shadowWork->packet.shadow_context_register = GS_FRAME_1;
-    shadowWork->packet.dma_tag.quadwordCountAndId = 0;
-    shadowWork->packet.dma_tag.tagAddress = 0;
-    shadowWork->packet.vif_nop = 0;
-    shadowWork->packet.render_state_register = sRender.display_buffer_base | SHADOW_RENDER_STATE_FLAG;
+    work->alpha = (int)(actor->shadowStrength * SHADOW_ALPHA_SCALE);
+    work->frame = x3_gRenderStateBlock.display_buffer_base | SHADOW_RENDER_STATE_FLAG;
     for (i = 0; i < segments; i++) {
-        DropShadowQuadIndexTable indices = x3_gDropShadowSubQuadIndices;
+        DropShadowQuadIndexTable indices;
 
-        if (x3_DrawDropShadowSubChk(shadowWork, &indices.quad_indices[0][0], i * SHADOW_VERTEX_COUNT,
+        memcpy(indices.quad_indices, x3_gDropShadowSubQuadIndices, sizeof(indices.quad_indices));
+
+        if (x3_DrawDropShadowSubChk(work, &indices.quad_indices[0][0], i * SHADOW_VERTEX_COUNT,
                                  SHADOW_CIRCLE_QUAD_COUNT)) {
-            x3_DrawDropShadowSubBack(shadowWork, SHADOW_CIRCLE_QUAD_COUNT, 0);
-            x3_nmlModelDirectSend(9, x3_gDropShadowPassSwitchQuads, 3);
-            x3_DrawDropShadowSubFront(shadowWork, SHADOW_CIRCLE_QUAD_COUNT);
-            x3_DrawDropShadowSubBack(shadowWork, SHADOW_CIRCLE_QUAD_COUNT, 128);
+            x3_DrawDropShadowSubBack(work, SHADOW_CIRCLE_QUAD_COUNT, 0);
+            act_shadow_emit_drop_texflush();
+            x3_DrawDropShadowSubFront(work, SHADOW_CIRCLE_QUAD_COUNT);
+            x3_DrawDropShadowSubBack(work, SHADOW_CIRCLE_QUAD_COUNT, 128);
         }
     }
     return contacts + segments + 1;
 }
 
-/* Draws the drop shadow of one actor: sends the setup quads (alpha and render state), finds the first active camera,
-   copies the model matrix, builds the flatten matrix from the light direction (the alternate light when its w is set)
-   and sends the restore quads. */
-void x3_DrawDropShadow(ActShadowActor *actor) {
-    ActDropShadowWorkspace *shadowWork = &SEF_SCRATCHPAD(ActDropShadowWorkspace, 0x0);
+/* Draws the drop shadow of one actor: the drawing state, the first active camera, a copy of the model matrix and the
+ * flatten matrix from the light direction (the alternate light when its w is set), then the state is restored. */
+void x3_DrawDropShadow(XenoActor *actor) {
+    ActDropShadowWorkspace *work = &actShadowWork.drop;
     Vector4 *light;
-    int shadowCameraIndex;
+    int camera_index;
 
-    {
-        u64 alpha_descriptor = ((u64)(int)(actor->shadowStrength * 90.0f) << 32) | 100;
-        x3_gDropShadowSetupQuads[2].registerValue = alpha_descriptor;
-    }
-    {
-        int render_state_bits = 0x24020000 | (x3_gRenderStateBlock.display_buffer_base << 5);
-        x3_gDropShadowSetupQuads[3].registerValue = ((u64)0xC800 << 19) | render_state_bits;
-    }
-    x3_nmlModelDirectSend(8, x3_gDropShadowSetupQuads, 5);
-    for (shadowCameraIndex = 0; shadowCameraIndex < 2; shadowCameraIndex++) {
-        if (x3_xglStudioGetCamera2(shadowCameraIndex)->active == 1) {
+    act_shadow_emit_drop_begin((int)(actor->shadowStrength * SHADOW_ALPHA_SCALE), x3_gRenderStateBlock.display_buffer_base);
+    for (camera_index = 0; camera_index < SHADOW_CAMERA_SLOT_COUNT; camera_index++) {
+        if (x3_xglStudioGetCamera2(camera_index)->active == 1) {
             break;
         }
     }
-    shadowWork->camera_index = shadowCameraIndex;
-    QuadwordCopyMatrix(&shadowWork->model, &actor->localMatrix);
-    light = &actor->lightDirection;
-    if (actor->shadowLight.w != 0.0f) {
-        light = &actor->shadowLight;
+    work->camera_index = camera_index;
+    QuadwordCopyMatrix(&work->model, &actor->localMatrix);
+    light = ACT_LIGHT_DIRECTION(actor);
+    if (actor->light.fourthDirection[3] != 0.0f) {
+        light = ACT_ALTERNATE_LIGHT(actor);
     }
     {
         float light_x = light->x;
         float light_z = light->z;
-        shadowWork->flatten.rows[0][0] = 1.0f;
-        shadowWork->flatten.rows[0][1] = 0.0f;
-        shadowWork->flatten.rows[0][2] = 0.0f;
-        shadowWork->flatten.rows[0][3] = 0.0f;
-        shadowWork->flatten.rows[1][0] = -light_x;
-        shadowWork->flatten.rows[1][1] = 0.0f;
-        shadowWork->flatten.rows[1][2] = -light_z;
-        shadowWork->flatten.rows[1][3] = 0.0f;
-        shadowWork->flatten.rows[2][0] = 0.0f;
-        shadowWork->flatten.rows[2][1] = 0.0f;
-        shadowWork->flatten.rows[2][2] = 1.0f;
-        shadowWork->flatten.rows[2][3] = 0.0f;
-        shadowWork->flatten.rows[3][0] = light_x;
-        shadowWork->flatten.rows[3][1] = 1.0f;
-        shadowWork->flatten.rows[3][2] = light_z;
-        shadowWork->flatten.rows[3][3] = 0.0f;
+        work->flatten.elements[0][0] = 1.0f;
+        work->flatten.elements[0][1] = 0.0f;
+        work->flatten.elements[0][2] = 0.0f;
+        work->flatten.elements[0][3] = 0.0f;
+        work->flatten.elements[1][0] = -light_x;
+        work->flatten.elements[1][1] = 0.0f;
+        work->flatten.elements[1][2] = -light_z;
+        work->flatten.elements[1][3] = 0.0f;
+        work->flatten.elements[2][0] = 0.0f;
+        work->flatten.elements[2][1] = 0.0f;
+        work->flatten.elements[2][2] = 1.0f;
+        work->flatten.elements[2][3] = 0.0f;
+        work->flatten.elements[3][0] = light_x;
+        work->flatten.elements[3][1] = 1.0f;
+        work->flatten.elements[3][2] = light_z;
+        work->flatten.elements[3][3] = 0.0f;
     }
-    {
-        u64 shadow_register = (u64)x3_gRenderStateBlock.display_buffer_base | 0x80000;
-        x3_gDropShadowRestoreQuads[2].registerValue = shadow_register;
-    }
-    x3_nmlModelDirectSend(8, x3_gDropShadowRestoreQuads, 3);
+    /* The drop shadow of this episode builds its flatten matrix and draws no contact chain: DrawDropShadowSub has no
+     * caller, so the kind sets nothing but the drawing state around an empty shadow. */
+    act_shadow_emit_drop_end(x3_gRenderStateBlock.display_buffer_base | SHADOW_RENDER_STATE_FLAG);
 }
 
-/* Draws the drop-circle shadow of one actor: sends the setup quads, finds the first active camera, centres the ring
-   at the actor (or, with a shadow centre offset and a matching drop-circle link, at the lowest joint), builds the 16
-   ring vertices, projects them, and sends the circle quads when any vertex is inside the screen. */
-void x3_DrawDropCircle(ActShadowActor *actor) {
-    ActDropShadowWorkspace *shadowScratch = &SEF_SCRATCHPAD(ActDropShadowWorkspace, 0x0);
-    Vector4 *vertices = shadowScratch->vertices;
-    float *center = shadowScratch->temporary.component;
+void x3_DrawDropCircle(XenoActor *actor) {
+    ActDropShadowWorkspace *scratch = &actShadowWork.drop;
+    Vector4 *vertices = scratch->vertices;
+    float *center = scratch->temporary.component;
     float radius;
     float corner;
-    float groundHeight;
+    float ground;
     int camera;
     int visible;
     int i;
     DropShadowQuadIndexTable indices;
     DropShadowSourceVertex *projected;
-    ActDropCircleLink *modelPack;
+    PxyModelHeader *model;
 
-    {
-        u64 alpha_descriptor = ((u64)(int)(actor->shadowStrength * SHADOW_ALPHA_SCALE) << 32) | 100;
-        x3_gDropCircleSetupQuads[2].registerValue = alpha_descriptor;
-    }
-    {
-        u64 render_state_bits = 0x24020000 | (x3_gRenderStateBlock.display_buffer_base << 5);
-        x3_gDropCircleSetupQuads[3].registerValue = render_state_bits | ((u64)0xC800 << 19);
-    }
-    x3_nmlModelDirectSend(8, x3_gDropCircleSetupQuads, 5);
+    act_shadow_emit_drop_begin((int)(actor->shadowStrength * SHADOW_ALPHA_SCALE), x3_gRenderStateBlock.display_buffer_base);
     for (camera = 0; camera < SHADOW_CAMERA_SLOT_COUNT; camera++) {
         if (x3_xglStudioGetCamera2(camera)->active == 1) {
             break;
         }
     }
-    shadowScratch->camera_index = camera;
-    center[0] = actor->position[0];
-    center[2] = actor->position[2];
-    if (actor->groundHeight == GROUND_HEIGHT_NONE) {
-        center[1] = actor->position[1] + SHADOW_GROUND_LIFT;
+    scratch->camera_index = camera;
+    center[0] = actor->position.x;
+    center[2] = actor->position.z;
+    if (actor->collision[0].distance == GROUND_HEIGHT_NONE) {
+        center[1] = actor->position.y + SHADOW_GROUND_LIFT;
     } else {
-        center[1] = actor->groundHeight + SHADOW_GROUND_LIFT;
+        center[1] = actor->collision[0].distance + SHADOW_GROUND_LIFT;
     }
-    if (actor->globalMatrixPtr != 0) {
-        if (actor->centerOffset.x != 0.0f || actor->centerOffset.y != 0.0f || actor->centerOffset.z != 0.0f) {
-            x3_xglVectorMulMat(&shadowScratch->temporary.vector, actor->localMatrix.rows, &actor->centerOffset);
-            modelPack = actor->modelPack;
-            if (modelPack != 0 && (modelPack->magic & 0xffffff) == SHADOW_LINK_MAGIC) {
-                ActShadowMatrixView *joint = &actor->jointMatrices->matrices[2];
-                groundHeight = SHADOW_GROUND_SEARCH_START;
-                i = modelPack->jointCount;
+    if (actor->pGlobalMat != 0) {
+        if (actor->vector70.x != 0.0f || actor->vector70.y != 0.0f ||
+            actor->vector70.z != 0.0f) {
+            x3_xglVectorMulMat(&scratch->temporary.vector, actor->localMatrix, &actor->vector70);
+            model = actor->rsrc[XAct_Rsrc_MDL];
+            if (model != 0 && model->magic[0] == 'p' && model->magic[1] == 'x' && model->magic[2] == 'y') {
+                /* The lowest joint height (matrix translation y) is the ground under the circle. */
+                ActShadowMatrixView *joint = &ACT_SHADOW_MATRICES(actor)[2];
+                ground = SHADOW_GROUND_SEARCH_START;
+                i = model->nJointMatrix;
                 if (i > 0) {
                     int remaining = i;
                     do {
-                        if (joint->shadow.rows[3][1] + actor->position[1] < groundHeight) {
-                            groundHeight = joint->shadow.rows[3][1] + actor->position[1];
+                        if (joint->shadow.elements[3][1] + actor->position.y < ground) {
+                            ground = joint->shadow.elements[3][1] + actor->position.y;
                         }
                         joint++;
                         remaining--;
                     } while (remaining != 0);
                 }
-                center[1] = groundHeight;
+                center[1] = ground;
             }
         }
     }
-    radius = actor->shadow_radius;
+    radius = actor->radius;
+    /* Vertices 0-7 form the ring at the ground height; 8-15 copy their x/z below it. */
     vertices[4].x = vertices[5].x = center[0];
     corner = radius * SHADOW_RING_CORNER_SCALE;
     vertices[0].x = vertices[2].x = center[0] + corner;
@@ -1191,9 +1311,8 @@ void x3_DrawDropCircle(ActShadowActor *actor) {
         vertices[15].y = center[1] - 0.5f;
     vertices[8].w = vertices[9].w = vertices[10].w = vertices[11].w = vertices[12].w = vertices[13].w = vertices[14].w =
         vertices[15].w = 1.0f;
-    x3_xglRotTransPersN(shadowScratch->projection.screen, 0, shadowScratch->vertices, SHADOW_VERTEX_COUNT,
-                     shadowScratch->camera_index);
-    projected = shadowScratch->projection.vertices;
+    x3_xglRotTransPersN(scratch->projection.screen, 0, scratch->vertices, 16, scratch->camera_index);
+    projected = scratch->projection.vertices;
     visible = 0;
     for (i = 0; i < SHADOW_VERTEX_COUNT; i++, projected++) {
         if ((projected->point.x & SCREEN_CLIP_MASK) != 0) {
@@ -1209,109 +1328,30 @@ void x3_DrawDropCircle(ActShadowActor *actor) {
     if (visible == 0) {
         return;
     }
-    shadowScratch->packet.gif_tag.loopAndEndFlags = 0x8001;
-    shadowScratch->alpha = (int)(actor->shadowStrength * SHADOW_ALPHA_SCALE);
-    shadowScratch->packet.test_environment_register = GS_TEST_1;
-    shadowScratch->packet.render_state_register = SHADOW_RENDER_STATE_FLAG | x3_gRenderStateBlock.display_buffer_base;
-    shadowScratch->packet.shadow_context_register = GS_FRAME_1;
-    indices = x3_gDropCircleQuadIndices;
-    shadowScratch->packet.dma_tag.quadwordCountAndId = 0;
-    shadowScratch->packet.dma_tag.tagAddress = 0;
-    shadowScratch->packet.vif_nop = 0;
-    if (x3_DrawDropShadowSubChk(shadowScratch, &indices.quad_indices[0][0], 0, SHADOW_CIRCLE_QUAD_COUNT) != 0) {
-        x3_DrawDropShadowSubBack(shadowScratch, SHADOW_CIRCLE_QUAD_COUNT, 0);
-        x3_nmlModelDirectSend(9, x3_gDropCirclePassSwitchQuads, 3);
-        x3_DrawDropShadowSubFront(shadowScratch, SHADOW_CIRCLE_QUAD_COUNT);
-        x3_DrawDropShadowSubBack(shadowScratch, SHADOW_CIRCLE_QUAD_COUNT, 128);
-        x3_gDropCircleRestoreQuads[2].registerValue =
-            (u64)x3_gRenderStateBlock.display_buffer_base | SHADOW_RENDER_STATE_FLAG;
-        x3_nmlModelDirectSend(8, x3_gDropCircleRestoreQuads, 3);
+    scratch->alpha = (u8)(int)(actor->shadowStrength * SHADOW_ALPHA_SCALE);
+    scratch->frame = SHADOW_RENDER_STATE_FLAG | x3_gRenderStateBlock.display_buffer_base;
+    memcpy(indices.quad_indices, x3_gDropCircleQuadIndices, sizeof(indices.quad_indices));
+    if (x3_DrawDropShadowSubChk(scratch, &indices.quad_indices[0][0], 0, SHADOW_CIRCLE_QUAD_COUNT) != 0) {
+        x3_DrawDropShadowSubBack(scratch, SHADOW_CIRCLE_QUAD_COUNT, 0);
+        act_shadow_emit_drop_texflush();
+        x3_DrawDropShadowSubFront(scratch, SHADOW_CIRCLE_QUAD_COUNT);
+        x3_DrawDropShadowSubBack(scratch, SHADOW_CIRCLE_QUAD_COUNT, 128);
+        act_shadow_emit_drop_end(x3_gRenderStateBlock.display_buffer_base | SHADOW_RENDER_STATE_FLAG);
     }
 }
 
-/* Sets the frame register of the shadow-begin packet (display buffer base, width 8): one entry with a color-write
-   mask, the other with none. Then sends the ten quads. */
 void x3_ACT_DrawShadowBegin(void) {
-    x3_actShadowBeginQuads[5].registerValue = GS_SET_FRAME(sRender.display_buffer_base, 8, 0, 0x00ffffff);
-    x3_actShadowBeginQuads[9].registerValue = GS_SET_FRAME(sRender.display_buffer_base, 8, 0, 0);
-    x3_nmlModelDirectSend(8, x3_actShadowBeginQuads, 10);
+    act_shadow_emit_begin(x3_gRenderStateBlock.display_buffer_base);
 }
 
-/* Sends the three-quad tail packet that ends the shadow pass. */
 void x3_ACT_DrawShadowEnd(void) {
-    x3_nmlModelDirectSend(8, x3_Tail_10, 3);
+    act_shadow_emit_end();
 }
-
-u8 x3_circleShadowPointFlags[16] = {2, 3, 1, 1, 1, 1, 1, 0, 2, 3, 1, 1, 1, 1, 1, 0};
-
-GifAdQuad x3_circleShadowSetupQuads[5] = {
-    {0x0ULL, 0x5100000400000000ULL},
-    {0x3000000000008001ULL, 0xeeeULL},
-    {0x131000000ULL, 0x4eULL},
-    {0x53001ULL, 0x47ULL},
-    {0x44ULL, 0x42ULL},
+u8 x3_shadowCirclePointFlags[16] = {
+    0x02, 0x03, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x02, 0x03, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00,
 };
 
-GifAdQuad x3_circleShadowRestoreQuads[3] = {
-    {0x0ULL, 0x5100000200000000ULL},
-    {0x1000000000008001ULL, 0xeULL},
-    {0x31000000ULL, 0x4eULL},
-};
-
-GifAdQuad x3_gDropShadowPassSwitchQuads[3] = {
-    {0x0ULL, 0x5100000200000000ULL},
-    {0x1000000000008001ULL, 0xeULL},
-    {0x0ULL, 0x3fULL},
-};
-
-GifAdQuad x3_gDropShadowSetupQuads[5] = {
-    {0x0ULL, 0x5100000400000000ULL},
-    {0x3000000000008001ULL, 0xeeeULL},
-    {0x0ULL, 0x42ULL},
-    {0x0ULL, 0x6ULL},
-    {0x0ULL, 0x14ULL},
-};
-
-GifAdQuad x3_gDropShadowRestoreQuads[3] = {
-    {0x0ULL, 0x5100000200000000ULL},
-    {0x1000000000008001ULL, 0xeULL},
-    {0x0ULL, 0x4cULL},
-};
-
-GifAdQuad x3_gDropCircleSetupQuads[5] = {
-    {0x0ULL, 0x5100000400000000ULL},
-    {0x3000000000008001ULL, 0xeeeULL},
-    {0x0ULL, 0x42ULL},
-    {0x0ULL, 0x6ULL},
-    {0x0ULL, 0x14ULL},
-};
-
-GifAdQuad x3_gDropCirclePassSwitchQuads[3] = {
-    {0x0ULL, 0x5100000200000000ULL},
-    {0x1000000000008001ULL, 0xeULL},
-    {0x0ULL, 0x3fULL},
-};
-
-GifAdQuad x3_gDropCircleRestoreQuads[3] = {
-    {0x0ULL, 0x5100000200000000ULL},
-    {0x1000000000008001ULL, 0xeULL},
-    {0x0ULL, 0x4cULL},
-};
-
-GifAdQuad x3_actShadowBeginQuads[10] = {
-    {0x0ULL, 0x5100000900000000ULL},  {0x8003400000008001ULL, 0xe551eeeeULL},
-    {0x131000000ULL, 0x4eULL},        {0x71001ULL, 0x47ULL},
-    {0x6fc007fc00aULL, 0x8ULL},       {0x0ULL, 0x4cULL},
-    {0x0ULL, 0x8000000000ULL},        {0x71f700006ff8ULL, 0xf00000ULL},
-    {0x8df700008ff8ULL, 0xf00000ULL}, {0x0ULL, 0x4cULL},
-};
-
-GifAdQuad x3_Tail_10[3] = {
-    {0x0ULL, 0x5100000200000000ULL},
-    {0x1000000000008001ULL, 0xeULL},
-    {0x31000000ULL, 0x4eULL},
-};
-
+/* The drawing state block of the font code (src/main/xgl_font.c sends it), kept where the original placed it. */
 u8 x3_gXglFontStatePacket[112] = {0,  0,  0, 0,  0, 0,   0, 0, 0, 0, 0,  0, 6, 1,   0,  81, 4, 0,  0,  0,  0, 0, 0,
                                16, 14, 0, 0,  0, 0,   0, 0, 0, 0, 0,  0, 0, 192, 63, 5,  0, 80, 0,  0,  0, 0, 0,
                                0,  0,  0, 0,  0, 0,   0, 0, 0, 0, 81, 0, 0, 0,   0,  0,  0, 0,  32, 0,  0, 0, 32,

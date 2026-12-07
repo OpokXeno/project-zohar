@@ -14,19 +14,22 @@ struct SaveStack;
  * it with its stack. */
 typedef void (*SaveStackStep)(struct SaveStack *context);
 
-/* Save stack of SAVE_STACK_LEVELS levels. `top` is the live value and `count` the depth. Level L has
- * SAVE_STACK_LEVEL_CELLS cells, cells[5L + slot]; the push from depth c keeps the old top in cells[5c - 1]
- * (unmodeled_0c for c = 0). */
+/* The step stack of a battle step chain, which is also a callback slot of battle_slot.c: the claim word, the step the
+ * update sweep runs (the top of the stack) and the draw hook, then SAVE_STACK_LEVELS levels and the depth. A level
+ * holds the step that was the top when the level was pushed and the level's own cells. */
+#define SAVE_STACK_LEVELS 4      /* levels of a SaveStack (a push to this depth is refused) */
+#define SAVE_STACK_LEVEL_CELLS 5 /* cells of a level, the saved step among them */
+
+typedef struct SaveStackLevel {
+    SaveStackStep savedStep;
+    int slots[SAVE_STACK_LEVEL_CELLS - 1];
+} SaveStackLevel;
+
 struct SaveStack {
-    int unmodeled_00;
-    union {
-        int top;
-        SaveStackStep step; /* the successor step battleStackSetSuccessorStep stores, and battleStackPush pushes; the
-                               same word as top */
-    };
-    int unmodeled_08;
-    int unmodeled_0c;
-    int cells[19 /* 4 levels * 5 cells - 1 */];
+    int claimAndSkipFlags;
+    SaveStackStep step; /* the top: the step battleStackSetSuccessorStep stores and battleStackPush pushes */
+    SaveStackStep drawHook;
+    SaveStackLevel levels[SAVE_STACK_LEVELS];
     int count;
 };
 

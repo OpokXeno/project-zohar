@@ -4,25 +4,26 @@
 #include "common.h"
 #include "ov04/minigame_main.h"
 #include "ov04/helpers.h"
+#include "main/cameraShared.h"
 
-extern s32 x3_gScratchpadSendValue;
-s32 x3_filterGlobalFadeAwayStart(s32 *);
+#include "main/filter.h"
+/* The command block of the fade (hud.c): the first word is the fade length. */
+extern s32 x3_gScratchpadSendValue[6];
 
 /* Screen fade from black: stores the 16-bit value (the fade length in frames) in gScratchpadSendValue and sends it
    with scratchpad command 23, mode 0. Callers: screenCountdownTick (value 20) and the round set-up of minigameMainLoop
    (value 60). */
 void x3_screenFadeFromBlack(s16 scratchpadValue) {
-    x3_gScratchpadSendValue = scratchpadValue;
-    x3_filterGlobalFadeAwayStart(&x3_gScratchpadSendValue);
+    x3_gScratchpadSendValue[0] = scratchpadValue;
+    x3_filterGlobalFadeAwayStart(x3_gScratchpadSendValue);
 }
 
-s32 x3_filterGlobalFadeInStart(s32 *);
 
 /* Screen fade to black: stores the 16-bit value (the fade length in frames) in gScratchpadSendValue and sends it with
    scratchpad command 23, mode 1. Caller: screenExitUpdate (value 22). */
 void x3_screenFadeToBlack(s16 scratchpadValue) {
-    x3_gScratchpadSendValue = scratchpadValue;
-    x3_filterGlobalFadeInStart(&x3_gScratchpadSendValue);
+    x3_gScratchpadSendValue[0] = scratchpadValue;
+    x3_filterGlobalFadeInStart(x3_gScratchpadSendValue);
 }
 
 /* Scales the red, green and blue bytes of a packed colour (red in the low byte) by scale; the top byte is kept. */

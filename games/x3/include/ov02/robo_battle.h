@@ -3,6 +3,7 @@
 #define INCLUDE_OV02_ROBO_BATTLE_H
 
 #include "shared.h"
+#include "ov02/robo.h"
 
 typedef unsigned int u32;
 
@@ -36,5 +37,42 @@ void x3_roboBattleReserveReplace(struct BattleActor *actor);
 
 s32 x3_roboBattleFrameCountGet(void);
 s32 x3_roboSerialGet(void);
+
+/* Functions of ov02/robo_battle. */
+void x3_roboBattleStartup(void);
+void x3_roboEnemyListBuild(void);
+void x3_roboBattleMainLoop(void);
+void x3_roboSceneHookCall(void);
+
+/* Selects the camera shot of an E.S. step (ov02/battle_camera_shot). */
+void x3_battleCameraShotSet(s32 armMode, BattleActor *firstActor, BattleActor *secondActor);
+extern void (*gRoboSceneHookTable[1])(void);
+s32 x3_roboRemainingEnemiesGet(void);
+void x3_roboRemainingEnemiesSet(s32 remainingEnemies);
+s32 x3_roboStartModeGet(void);
+void x3_roboBattleExitRequest(void);
+void x3_roboSoftResetAllowSet(void);
+void x3_roboSoftResetAllowClear(void);
+void x3_roboBattleTurnBegin(void);
+void x3_roboDeadListAdd(BattleActor *battleUnit);
+void x3_roboNoopStep(void);
+void x3_roboPlayerMoveFromPad(BattleActor *actor, PadRecord *pad);
+void *x3_roboCurrentBattleUnitGet(s32 battleSlot);
+s32 x3_roboUnitTblIndexFind(BattleActor *actor);
+s32 x3_roboFirstSlotForSide(s32 isPlayer);
+s32 x3_roboEndSlotForSide(s32 isPlayer);
+s32 x3_roboSlotCountForSide(s32 isPlayer);
+void x3_roboGetSideRange(BattleActor *actor, s32 sameSide, s32 *sideFirstSlot, s32 *sideEndSlot);
+s32 x3_roboQueryDisabled(void);
+void x3_roboUnitTableSerialBump(void);
+s32 x3_roboPlayerAliveScan(s32 *aliveCount);
+s32 x3_roboEnemyAliveScan(s32 *aliveCount);
+void *x3_roboCurrentMotionActorGet(s32 battleSlot);
+s32 x3_roboCurrentBattleKeyGet(s32 battleSlot);
+void x3_roboCurrentPercentRatio(s32 battleSlot, f32 *ratio, f32 *limit);
+void x3_roboEffectsCleanup(s32 active);
+void x3_roboResumeRequest(s32 resumeAction);
+s32 x3_roboIsEnabled(void);
+void x3_roboParamEnsureActive(void);
 
 #endif /* INCLUDE_OV02_ROBO_BATTLE_H */

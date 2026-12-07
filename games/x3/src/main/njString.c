@@ -1,6 +1,7 @@
 #include "common.h"
 #include "main/xgl_font_codes.h"
 #include "main/njString.h"
+#include "main/assert_fail.h"
 
 /* styleFlags bits the drawing functions test; each name is what the bit selects (see the font code tables). */
 #define NJ_STRING_STYLE_EFFECT_MODE_1 0x002 /* FONT_OP_EFFECT_MODE 1 */
@@ -32,15 +33,14 @@ void x3_njStringReset(NjString *string) {
     string->lineStep = 24;
     string->styleFlags = 1;
     string->red = 127.0f;
-    string->text = (unsigned char *)0x00FFFFF0;
+    string->depth = 0x00FFFFF0;
     string->x = origin;
 }
 
-/* Line API "set text" call: clears layoutCount and stores the markup text pointer in layoutLimit (the field name is
- * historical; the parameter is the text). */
-void x3_njStringSetLineText(NjString *string, s32 limit) {
+/* Line API "set text" call: clears layoutCount and stores the markup text pointer. */
+void x3_njStringSetLineText(NjString *string, const char *text) {
     string->layoutCount = 0;
-    string->lineText = limit;
+    string->lineText = (const unsigned char *)text;
 }
 
 /* Sets the pen position (x, y) of the string. */
@@ -57,8 +57,8 @@ void x3_njStringSetZoom(NjString *string, s8 zoomX, s8 zoomY) {
 
 /* Line API: stores the depth (GS Z value) njStringDrawLine passes to xglFontPrint. In the window API the same field is
  * the markup text pointer, set by njStringSetText. */
-void x3_njStringSetDepth(NjString *string, unsigned char *text) {
-    string->text = text;
+void x3_njStringSetDepth(NjString *string, u32 depth) {
+    string->depth = depth;
 }
 
 /* Sets word20, the line step in pixels that njStringDraw adds to y after each drawn line (line API). */
@@ -113,6 +113,8 @@ void x3_njStringSetAlpha(NjString *string, s32 alpha) {
 }
 
 #include "shared.h"
+#include "main/fontSprite.h"
+#include "main/xglFontDraw.h"
 
 void x3_njPlaneTintVectorSetRgba(f32 *tint, s32 red, s32 green, s32 blue, s32 alpha);
 
@@ -168,16 +170,15 @@ s32 x3_njStringLayoutLine(NjString *string, char *markupLine, char *display);
 s32 x3_njStringLayoutAll(NjString *string) {
     char display[0x800];
     s32 line = 0;
-    unsigned char *lineText;
-    unsigned char *nextLine;
+    const unsigned char *lineText;
+    const unsigned char *nextLine;
 
     if (string->lineText != 0) {
         string->lineCount = x3_njStringCountLines((unsigned char *)string->lineText);
         lineText = (unsigned char *)string->lineText;
         while (line < string->lineCount) {
             line++;
-            /* kept: the line layout is called as void (its s32 result is not used). */
-            ((void (*)(NjString *, char *, char *))x3_njStringLayoutLine)(string, (char *)lineText, display);
+            x3_njStringLayoutLine(string, (char *)lineText, display);
             nextLine = string->nextText;
             lineText = nextLine;
             if (nextLine == 0) {
@@ -197,6 +198,8 @@ int x3_xglFontGetStringWidth(const char *text);
 s32 x3_njStringTextTooWide(const char *text, s32 maxWidth, s32 scale) {
     char measured[0x400];
     NjStringScaleCode scaleCode;
+    /* The original measured an uninitialised buffer for a null text: the buffer is empty here. */
+    measured[0] = '\0';
     if (text != 0) {
         scaleCode = x3_gNjStringMeasureScale[0];
         scaleCode.bytes[1] = scale;
@@ -370,8 +373,19 @@ extern NjStringScaleCode x3_gNjStringDefaultScale[];
  * in string->layoutCount and leaves the text after each line break in string->nextText. A <xN> pen move restarts
  * the measured line.
  */
+/* True when the two bytes before text are a line break, the escape \n or a carriage return and a line feed. The
+ * original looked two bytes back after the first byte of the line too, which is one byte before the text
+ * (B42: njStringLayoutLine reads the byte before its text). Here a line has no break before its second
+ * byte. */
+static int njLineBreakBefore(const unsigned char *text, const unsigned char *lineStart) {
+    if (text - lineStart < 2) {
+        return 0;
+    }
+    return (text[-2] == '\\' && text[-1] == 'n') || (text[-2] == '\r' && text[-1] == '\n');
+}
+
 s32 x3_njStringLayoutLine(NjString *string, char *markupLine, char *display) {
-    extern char x3_gNjStringHighlightRgb[];
+    extern const char x3_gNjStringHighlightRgb[];
     char lineText[0x400];
     char colorSpanTag[NJ_ZOOM_COMMAND_LENGTH];
     char defaultZoomDigits[4];
@@ -406,10 +420,10 @@ s32 x3_njStringLayoutLine(NjString *string, char *markupLine, char *display) {
     defaultZoomDigits[3] = zoomY % 10 + '0';
     x = string->x;
     if (x <= 255.0f) {
-        lineStartX.bytes[1] = x;
+        lineStartX.bytes[1] = (s32)x;
     } else {
         lineStartX.bytes[0] = FONT_OP_POS_X_1;
-        lineStartX.bytes[1] = x - 255.0f;
+        lineStartX.bytes[1] = (s32)(x - 255.0f);
     }
     displayLength = lineLength = NJ_STYLE_CODE_LENGTH;
     proportional = 1;
@@ -664,7 +678,7 @@ s32 x3_njStringLayoutLine(NjString *string, char *markupLine, char *display) {
                 }
                 break;
             }
-        } while (!(text[-2] == '\\' && text[-1] == 'n') && !(text[-2] == '\r' && text[-1] == '\n') && *text != 0);
+        } while (!njLineBreakBefore(text, (const unsigned char *)markupLine) && *text != 0);
     }
     display[displayLength] = '\0';
     lineText[lineLength] = '\0';
@@ -675,7 +689,7 @@ s32 x3_njStringLayoutLine(NjString *string, char *markupLine, char *display) {
     return width;
 }
 
-void x3_njStringDrawLine(NjString *string, unsigned char *text, s32 x, s32 y);
+void x3_njStringDrawLine(NjString *string, const unsigned char *text, s32 x, s32 y);
 
 /* Draws every line of the layoutLimit text at the string's x and y. With NJ_STRING_STYLE_CENTER the block is centred on
  * y. */
@@ -683,8 +697,8 @@ void x3_njStringDraw(NjString *string) {
     s32 x;
     s32 y;
     s32 lineIndex;
-    unsigned char *lineText;
-    unsigned char *nextLine;
+    const unsigned char *lineText;
+    const unsigned char *nextLine;
 
     if (string->lineText == 0) {
         return;
@@ -791,26 +805,26 @@ extern const char x3_gNjStringAssertFile[16];
 extern const char x3_gNjStringAssertMsgDraw[40];
 void x3_njStringDrawStyle(NjString *string);
 void x3_njStringDrawIcons(NjString *string);
-void x3_xglFontPrint(s32 x, s32 y, unsigned char *text, char *buffer);
+void x3_xglFontPrint(s32 x, s32 y, unsigned int depth, const char *text);
 
 /* Draws one line of text at x and y after the style markup. The line is centred on x for NJ_STRING_STYLE_CENTER_X or
  * NJ_STRING_STYLE_CENTER, and ends at x for NJ_STRING_STYLE_ALIGN_RIGHT. The pen origin of the draw is stored. */
-void x3_njStringDrawLine(NjString *string, unsigned char *text, s32 x, s32 y) {
+void x3_njStringDrawLine(NjString *string, const unsigned char *text, s32 x, s32 y) {
     char laidOutLine[2048];
     NjStringScaleCode zoomCode;
     char measuredText[256];
     s32 styleFlags;
     s32 measuredWidth;
 
-    zoomCode = x3_gNjStringDefaultScale[0];
-    zoomCode.bytes[1] = string->zoomX;
-    zoomCode.bytes[2] = string->zoomY;
     if (string == 0) {
         /* assert(string != 0): reported through assertFailedWithFormat with the file and line. */
         x3_assertFailedWithFormat(x3_gNjStringAssertModule, x3_gNjStringAssertFile, 1409, x3_gNjStringAssertMsgDraw);
     }
+    zoomCode = x3_gNjStringDefaultScale[0];
+    zoomCode.bytes[1] = string->zoomX;
+    zoomCode.bytes[2] = string->zoomY;
     if (string->lineText == 0) {
-        string->lineText = (s32)x3_gNjStringEmptyText;
+        string->lineText = (const unsigned char *)x3_gNjStringEmptyText;
         return;
     }
     memset(laidOutLine, 0, sizeof(laidOutLine));
@@ -849,7 +863,7 @@ void x3_njStringDrawLine(NjString *string, unsigned char *text, s32 x, s32 y) {
         measuredWidth = x3_xglFontGetStringWidth(measuredText);
         x -= measuredWidth;
     }
-    x3_xglFontPrint(x, y, string->text, laidOutLine);
+    x3_xglFontPrint(x, y, string->depth, laidOutLine);
     string->originX = (f32)x;
     string->originY = (f32)y;
     x3_njStringDrawIcons(string);
@@ -893,7 +907,7 @@ void x3_njStringDrawNumber(NjString *string, s32 drawValue) {
     if (drawValue == 0) {
         digits[0] = '0';
     }
-    x3_njStringSetLineText(string, (s32)digits);
+    x3_njStringSetLineText(string, (const char *)digits);
     x3_njStringDraw(string);
 }
 
@@ -902,7 +916,6 @@ s32 x3_xglFontGetStateMask(void);
 void x3_xglFontSetDepthIndex(s32 index);
 void x3_xglFontBindAtlas(void);
 void x3_fontQueueColorState(s32 value);
-void x3_xglFontQueueFlaggedRow(s32 x, s32 y, s32 image);
 
 /* Draws every button icon of the string as a flagged row at its position, then restores the colour state. */
 void x3_njStringDrawIcons(NjString *string) {
@@ -919,7 +932,7 @@ void x3_njStringDrawIcons(NjString *string) {
             iconX = (iconX << 4) + NJ_STRING_GS_OFFSET_X;
             /* kept: the colour index is taken from the text field, which holds the depth in the line API, as the
              * original does. */
-            x3_xglFontSetDepthIndex((s32)string->text);
+            x3_xglFontSetDepthIndex((s32)string->depth);
             x3_xglFontBindAtlas();
             x3_fontQueueColorState(0x80808080);
             x3_xglFontQueueFlaggedRow(iconX & 0xFFF8, iconY & 0xFFF8, string->icons[iconIndex].button);
@@ -1073,8 +1086,8 @@ void x3_njStringSetWordFC(NjString *string, s32 wordFCValue) {
  *           "──" (EUC-JP A8A1 A8A1)  one long dash
  */
 void x3_njStringLayoutText(NjString *string, char *display) {
-    extern char x3_gNjStringHighlightRgb[];
-    extern NjStringWidthCode x3_gNjStringWidthCode;
+    extern const char x3_gNjStringHighlightRgb[];
+    extern const NjStringWidthCode x3_gNjStringWidthCode;
     char lineText[0x400];
     char colorSpanTag[NJ_ZOOM_COMMAND_LENGTH];
     char defaultZoomDigits[4];
@@ -1111,9 +1124,9 @@ void x3_njStringLayoutText(NjString *string, char *display) {
     if (!(x <= 255.0f)) {
         x -= 255.0f;
         lineStartX.bytes[0] = FONT_OP_POS_X_1;
-        lineStartX.bytes[1] = x;
+        lineStartX.bytes[1] = (s32)x;
     } else {
-        lineStartX.bytes[1] = x;
+        lineStartX.bytes[1] = (s32)x;
     }
     colorSpanOpen = 0;
     memset(lineText, 0, sizeof(lineText));
@@ -1610,7 +1623,6 @@ void x3_njStringDrawWindow(NjString *string) {
     string->layoutFirstVisibleLine = string->firstVisibleLine;
 }
 
-void x3_fontDrawAtlasCell(s32 x, s32 y, s32 cell);
 
 /* Draws the icons that fall in the visible window of lines; icons outside it are skipped. Lines are 27 units apart. */
 void x3_njStringDrawWindowIcons(NjString *string) {
@@ -1746,11 +1758,13 @@ const char x3_gNjStringRubyResetCode[16] = "$rubyy-5;";
 
 /* Lays out the markup `text` in a scratch line-API string at (x, y) with zoom 15,15 and style 8, and returns its
  * layoutCount (the width of the widest line). */
-s32 x3_njStringLayoutCount(s32 text, s32 x, s32 y) {
+s32 x3_njStringLayoutCount(const char *text, s32 x, s32 y) {
     char display[0x800];
-    s32 layoutStringWords[0x40];
+    NjString layoutStringRecord;
+    NjString *layoutString = &layoutStringRecord;
 
-    NjString *layoutString = (NjString *)&layoutStringWords[0];
+    /* The original's record was stack memory that only the fields set below had written: the rest is zero here. */
+    memset(layoutString, 0, sizeof(*layoutString));
 
     x3_njStringSetZoom(layoutString, 0xF, 0xF);
     x3_njStringSetFlags(layoutString, 8);

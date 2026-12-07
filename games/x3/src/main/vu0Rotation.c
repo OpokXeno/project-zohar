@@ -1,233 +1,101 @@
 #include "common.h"
 
 #include "shared.h"
-/* Rotates the input vector about the X axis by the angle angle into the output vector. The half angle goes to the VU0
-   sin/cos micro routines at 0xE8 and 0x20, as in vu0RotateCurrentX. */
+#include "engine/zgs_vec.h"
+#include "engine/zgs_console_float.h"
+
+/* out = input * (axis * sin(angle / 2), cos(angle / 2)) for a unit axis. The sine scales all three lanes of the axis,
+ * zeros included. */
+static Vector4 *quaternionRotateAbout(Vector4 *outVector, Vector4 *inputVector, float angle, Vector4 axis) {
+    float halfAngle = 0.5f;
+    Vector4 a, b, cross, result;
+    float dot;
+
+    halfAngle *= angle;
+    a = zgs_vec_load(inputVector);
+    b.w = 1.0f * zgs_vec_cos(halfAngle);
+    b = zgs_vec_with_w(zgs_vec_scale_xyz(axis, zgs_vec_sin(halfAngle)), b.w);
+    cross = zgs_vec_cross_xyz(a, b, 0.0f);
+    dot = (a.x * b.x + a.y * b.y) + a.z * b.z;
+    result.w = a.w * b.w - dot;
+    result.x = b.x * a.w + (cross.x + a.x * b.w);
+    result.y = b.y * a.w + (cross.y + a.y * b.w);
+    result.z = b.z * a.w + (cross.z + a.z * b.w);
+    zgs_vec_store(outVector, result);
+    return outVector;
+}
+
+/*
+ * The weights of a spherical interpolation by blend over angle: sin((1 - blend) * angle) / sin(angle) for the start
+ * and sin(angle * blend) / sin(angle) for the target.
+ */
+static void slerpWeights(float angle, float blend, float *startWeight, float *targetWeight) {
+    float reciprocal = zgs_vec_quotient(1.0f, zgs_vec_sin(angle));
+    float startSine = zgs_vec_sin((1.0f - blend) * angle);
+    float targetSine = zgs_vec_sin(angle * blend);
+
+    *startWeight = startSine * reciprocal;
+    *targetWeight = targetSine * reciprocal;
+}
+/* Rotates the input quaternion about the X axis by angle: out = input * (axis * sin(angle / 2), cos(angle / 2)),
+ * summed as in vu0QuaternionMultiply. */
 Vector4 *x3_vu0QuaternionRotateAboutX(Vector4 *outVector, Vector4 *inputVector, float angle) {
-    f32 halfAngle = 0.5f;
-
-    halfAngle *= angle;
-    __asm__ __volatile__("mfc1 $2, %0\n\tqmtc2 $2, $vf5"
-                         :
-                         : "f"(halfAngle)
-                         : "$2", "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7", "memory");
-    __asm__ __volatile__("lqc2 vf6, 0(%0)" : : "r"(inputVector) : "memory");
-    __asm__ __volatile__("vmove.yzw vf7, vf0" : : : "memory");
-    __asm__ __volatile__("vaddw.x vf7, vf0, vf0w" : : : "memory");
-    __asm__ __volatile__("vmove.x vf4, vf5" : : : "memory");
-    __asm__ __volatile__("vcallms 0xE8" : : : "memory");
-    __asm__ __volatile__("vmulx.w vf8, vf0, vf1x" : : : "memory");
-    __asm__ __volatile__("vmove.x vf4, vf5" : : : "memory");
-    __asm__ __volatile__("vcallms 0x20" : : : "memory");
-    __asm__ __volatile__("vmulx.xyz vf8, vf7, vf1x" : : : "memory");
-    __asm__ __volatile__("vopmula.xyz ACC, vf6, vf8" : : : "memory");
-    __asm__ __volatile__("vopmsub.xyz vf3, vf8, vf6" : : : "memory");
-    __asm__ __volatile__("vmul.xyzw vf4, vf6, vf8" : : : "memory");
-    __asm__ __volatile__("vaddy.x vf4, vf4, vf4y" : : : "memory");
-    __asm__ __volatile__("vaddz.x vf4, vf4, vf4z" : : : "memory");
-    __asm__ __volatile__("vsubx.w vf7, vf4, vf4x" : : : "memory");
-    __asm__ __volatile__("vmulw.xyz vf5, vf6, vf8w" : : : "memory");
-    __asm__ __volatile__("vmulw.xyz vf6, vf8, vf6w" : : : "memory");
-    __asm__ __volatile__("vadd.xyz vf7, vf3, vf5" : : : "memory");
-    __asm__ __volatile__("vadd.xyz vf7, vf6, vf7" : : : "memory");
-    __asm__ __volatile__("sqc2 vf7, 0(%0)" : : "r"(outVector) : "memory");
-    return outVector;
+    return quaternionRotateAbout(outVector, inputVector, angle, zgs_vec_make(1.0f, 0.0f, 0.0f, 1.0f));
 }
 
-/* Rotates the input vector about the Y axis by the angle angle into the output vector (same VU0 sequence as the X
- * rotation). */
+/* Rotates the input quaternion about the Y axis by angle: out = input * (axis * sin(angle / 2), cos(angle / 2)),
+ * summed as in vu0QuaternionMultiply. */
 Vector4 *x3_vu0QuaternionRotateAboutY(Vector4 *outVector, Vector4 *inputVector, float angle) {
-    f32 halfAngle = 0.5f;
-
-    halfAngle *= angle;
-    __asm__ __volatile__("mfc1 $2, %0\n\tqmtc2 $2, $vf5"
-                         :
-                         : "f"(halfAngle)
-                         : "$2", "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7", "memory");
-    __asm__ __volatile__("lqc2 vf6, 0(%0)" : : "r"(inputVector) : "memory");
-    __asm__ __volatile__("vmove.xzw vf7, vf0" : : : "memory");
-    __asm__ __volatile__("vaddw.y vf7, vf0, vf0w" : : : "memory");
-    __asm__ __volatile__("vmove.x vf4, vf5" : : : "memory");
-    __asm__ __volatile__("vcallms 0xE8" : : : "memory");
-    __asm__ __volatile__("vmulx.w vf8, vf0, vf1x" : : : "memory");
-    __asm__ __volatile__("vmove.x vf4, vf5" : : : "memory");
-    __asm__ __volatile__("vcallms 0x20" : : : "memory");
-    __asm__ __volatile__("vmulx.xyz vf8, vf7, vf1x" : : : "memory");
-    __asm__ __volatile__("vopmula.xyz ACC, vf6, vf8" : : : "memory");
-    __asm__ __volatile__("vopmsub.xyz vf3, vf8, vf6" : : : "memory");
-    __asm__ __volatile__("vmul.xyzw vf4, vf6, vf8" : : : "memory");
-    __asm__ __volatile__("vaddy.x vf4, vf4, vf4y" : : : "memory");
-    __asm__ __volatile__("vaddz.x vf4, vf4, vf4z" : : : "memory");
-    __asm__ __volatile__("vsubx.w vf7, vf4, vf4x" : : : "memory");
-    __asm__ __volatile__("vmulw.xyz vf5, vf6, vf8w" : : : "memory");
-    __asm__ __volatile__("vmulw.xyz vf6, vf8, vf6w" : : : "memory");
-    __asm__ __volatile__("vadd.xyz vf7, vf3, vf5" : : : "memory");
-    __asm__ __volatile__("vadd.xyz vf7, vf6, vf7" : : : "memory");
-    __asm__ __volatile__("sqc2 vf7, 0(%0)" : : "r"(outVector) : "memory");
-    return outVector;
+    return quaternionRotateAbout(outVector, inputVector, angle, zgs_vec_make(0.0f, 1.0f, 0.0f, 1.0f));
 }
 
-/* Rotates the input vector about the Z axis by the angle angle into the output vector (same VU0 sequence as the X
- * rotation). */
+/* Rotates the input quaternion about the Z axis by angle: out = input * (axis * sin(angle / 2), cos(angle / 2)),
+ * summed as in vu0QuaternionMultiply. */
 Vector4 *x3_vu0QuaternionRotateAboutZ(Vector4 *outVector, Vector4 *inputVector, float angle) {
-    f32 halfAngle = 0.5f;
-
-    halfAngle *= angle;
-    __asm__ __volatile__("mfc1 $2, %0\n\tqmtc2 $2, $vf5"
-                         :
-                         : "f"(halfAngle)
-                         : "$2", "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7", "memory");
-    __asm__ __volatile__("lqc2 vf6, 0(%0)" : : "r"(inputVector) : "memory");
-    __asm__ __volatile__("vmove.xyw vf7, vf0" : : : "memory");
-    __asm__ __volatile__("vaddw.z vf7, vf0, vf0w" : : : "memory");
-    __asm__ __volatile__("vmove.x vf4, vf5" : : : "memory");
-    __asm__ __volatile__("vcallms 0xE8" : : : "memory");
-    __asm__ __volatile__("vmulx.w vf8, vf0, vf1x" : : : "memory");
-    __asm__ __volatile__("vmove.x vf4, vf5" : : : "memory");
-    __asm__ __volatile__("vcallms 0x20" : : : "memory");
-    __asm__ __volatile__("vmulx.xyz vf8, vf7, vf1x" : : : "memory");
-    __asm__ __volatile__("vopmula.xyz ACC, vf6, vf8" : : : "memory");
-    __asm__ __volatile__("vopmsub.xyz vf3, vf8, vf6" : : : "memory");
-    __asm__ __volatile__("vmul.xyzw vf4, vf6, vf8" : : : "memory");
-    __asm__ __volatile__("vaddy.x vf4, vf4, vf4y" : : : "memory");
-    __asm__ __volatile__("vaddz.x vf4, vf4, vf4z" : : : "memory");
-    __asm__ __volatile__("vsubx.w vf7, vf4, vf4x" : : : "memory");
-    __asm__ __volatile__("vmulw.xyz vf5, vf6, vf8w" : : : "memory");
-    __asm__ __volatile__("vmulw.xyz vf6, vf8, vf6w" : : : "memory");
-    __asm__ __volatile__("vadd.xyz vf7, vf3, vf5" : : : "memory");
-    __asm__ __volatile__("vadd.xyz vf7, vf6, vf7" : : : "memory");
-    __asm__ __volatile__("sqc2 vf7, 0(%0)" : : "r"(outVector) : "memory");
-    return outVector;
+    return quaternionRotateAbout(outVector, inputVector, angle, zgs_vec_make(0.0f, 0.0f, 1.0f, 1.0f));
 }
 
 
-/* Spherical interpolation of quaternions from startVector towards endVector by blend into outVector, normalized.
-   Returns 0 when the two vectors already match (dot >= 1), otherwise 1. The dot product includes w. */
+/* Spherical interpolation of quaternions from startVector towards endVector by blend into outVector, with its xyz
+   made one unit long. The dot product includes w. A negative dot product negates the target (the shorter way round)
+   but the angle is still taken from the dot product as it was. Returns 0 when the two already match (dot >= 1), else
+   1. */
 int x3_vu0QuaternionSlerp(AlignedVector4 *outVector, AlignedVector4 *startVector, AlignedVector4 *endVector, f32 blend) {
-    AlignedVector4 nearTarget;
-    AlignedVector4 product;
-    f32 angle;
-    f32 dot;
+    Vector4 start = zgs_vec_load(startVector);
+    Vector4 target = zgs_vec_load(endVector);
+    Vector4 result;
+    float dot = ((start.x * target.x + start.y * target.y) + start.z * target.z) + start.w * target.w;
+    float startWeight, targetWeight, angle;
 
-    /* kept: dot starts from the unset product.x; 0.0f changes the emitted code. */
-    dot = product.x;
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
-                         "lqc2 vf2, 0(%2)\n\t"
-                         "li.s $f0, 0.0\n\t"
-                         "vmul.xyzw vf3, vf1, vf2\n\t"
-                         "vaddy.x vf3, vf3, vf3y\n\t"
-                         "vaddz.x vf3, vf3, vf3z\n\t"
-                         "vaddw.x vf3, vf3, vf3w\n\t"
-                         "qmfc2 $2, vf3\n\t"
-                         "mtc1 $2, %0\n\t"
-                         "nop\n\t"
-                         "c.le.s $f0, %0\n\t"
-                         "nop\n\t"
-                         "bc1t 1f\n\t"
-                         "vsubw.x vf4, vf0, vf0w\n\t"
-                         "vmulx.xyzw vf2, vf2, vf4x\n\t"
-                         "1:\n\t"
-                         "sqc2 vf2, 0(%3)"
-                         : "+f"(dot)
-                         : "r"(startVector), "r"(endVector), "r"(&nearTarget)
-                         : "$1", "$2", "$f0");
+    if (!(0.0f <= dot)) {
+        target = zgs_vec_scale(target, 0.0f - 1.0f);
+    }
     if (dot >= 1.0f) {
         return 0;
     }
-    angle = acosf(dot);
-    __asm__ __volatile__("mfc1 $3, %1\n\tmfc1 $2, %0\n\tqmtc2 $2, $vf5\n\tqmtc2 $3, $vf6"
-                         :
-                         : "f"(angle), "f"(blend)
-                         : "$2", "$3", "memory");
-    __asm__ __volatile__("vmove.x vf4, vf5" : : : "memory");
-    __asm__ __volatile__("vcallms 0x20" : : : "memory");
-    __asm__ __volatile__("vdiv Q, vf0w, vf1x" : : : "memory");
-    __asm__ __volatile__("vaddw.x vf4, vf0, vf0w" : : : "memory");
-    __asm__ __volatile__("vsubx.x vf4, vf4, vf6x" : : : "memory");
-    __asm__ __volatile__("vmulx.x vf4, vf4, vf5x" : : : "memory");
-    __asm__ __volatile__("vcallms 0x20" : : : "memory");
-    __asm__ __volatile__("vmove.x vf7, vf1" : : : "memory");
-    __asm__ __volatile__("vmulx.x vf4, vf5, vf6x" : : : "memory");
-    __asm__ __volatile__("vcallms 0x20" : : : "memory");
-    __asm__ __volatile__("vmove.x vf8, vf1" : : : "memory");
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(startVector) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 0(%0)" : : "r"(&nearTarget) : "memory");
-    __asm__ __volatile__("vwaitq" : : : "memory");
-    __asm__ __volatile__("vmulq.x vf4, vf7, Q" : : : "memory");
-    __asm__ __volatile__("vmulq.x vf5, vf8, Q" : : : "memory");
-    __asm__ __volatile__("vmulx.xyzw vf2, vf2, vf4x" : : : "memory");
-    __asm__ __volatile__("vmulx.xyzw vf3, vf3, vf5x" : : : "memory");
-    __asm__ __volatile__("vadd.xyzw vf1, vf2, vf3" : : : "memory");
-    __asm__ __volatile__("vmul.xyz vf2, vf1, vf1" : : : "memory");
-    __asm__ __volatile__("vaddy.x vf2, vf2, vf2y" : : : "memory");
-    __asm__ __volatile__("vaddz.x vf2, vf2, vf2z" : : : "memory");
-    __asm__ __volatile__("vrsqrt Q, vf0w, vf2x" : : : "memory");
-    __asm__ __volatile__("vwaitq" : : : "memory");
-    __asm__ __volatile__("vmulq.xyz vf1, vf1, Q" : : : "memory");
-    __asm__ __volatile__("sqc2 vf1, 0(%0)" : : "r"(outVector) : "memory");
+    angle = zgs_console_acos(dot);
+    slerpWeights(angle, blend, &startWeight, &targetWeight);
+    result = zgs_vec_add(zgs_vec_scale(start, startWeight), zgs_vec_scale(target, targetWeight));
+    zgs_vec_store(outVector, zgs_vec_normalize_xyz(result));
     return 1;
 }
 
-/* Spherical interpolation from the start vector towards the end vector by blend into the output vector, normalized (dot
-   product on x, y and z only). Returns 0 when the two vectors already match, otherwise 1. */
+/* Spherical interpolation from startVector towards endVector by blend into outVector, with its xyz made one unit long
+   and w = 1 (dot product on x, y and z only). Returns 0 when the two already match (dot >= 1), else 1. */
 int x3_vu0VectorSlerp(AlignedVector4 *outVector, AlignedVector4 *startVector, AlignedVector4 *endVector, f32 blend) {
-    AlignedVector4 nearTarget;
-    AlignedVector4 product;
-    f32 angle;
-    f32 dot;
+    Vector4 start = zgs_vec_load(startVector);
+    Vector4 target = zgs_vec_load(endVector);
+    Vector4 result;
+    float dot = (start.x * target.x + start.y * target.y) + start.z * target.z;
+    float startWeight, targetWeight, angle;
 
-    dot = product.x;
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
-                         "lqc2 vf2, 0(%2)\n\t"
-                         "li.s $f0, 0.0\n\t"
-                         "vmul.xyz vf3, vf1, vf2\n\t"
-                         "vaddy.x vf3, vf3, vf3y\n\t"
-                         "vaddz.x vf3, vf3, vf3z\n\t"
-                         "qmfc2 $2, vf3\n\t"
-                         "mtc1 $2, %0\n\t"
-                         "nop\n\t"
-                         "c.le.s $f0, %0\n\t"
-                         "sqc2 vf2, 0(%3)"
-                         : "+f"(dot)
-                         : "r"(startVector), "r"(endVector), "r"(&nearTarget)
-                         : "$1", "$2", "$f0");
     if (dot >= 1.0f) {
         return 0;
     }
-    /* kept: the empty test decides the emitted order. */
-    if (dot <= -1.0) {
-    }
-    angle = acosf(dot);
-    __asm__ __volatile__("mfc1 $3, %1\n\tmfc1 $2, %0\n\tqmtc2 $2, $vf5\n\tqmtc2 $3, $vf6"
-                         :
-                         : "f"(angle), "f"(blend)
-                         : "$2", "$3", "memory");
-    __asm__ __volatile__("vmove.x vf4, vf5" : : : "memory");
-    __asm__ __volatile__("vcallms 0x20" : : : "memory");
-    __asm__ __volatile__("vdiv Q, vf0w, vf1x" : : : "memory");
-    __asm__ __volatile__("vaddw.x vf4, vf0, vf0w" : : : "memory");
-    __asm__ __volatile__("vsubx.x vf4, vf4, vf6x" : : : "memory");
-    __asm__ __volatile__("vmulx.x vf4, vf4, vf5x" : : : "memory");
-    __asm__ __volatile__("vcallms 0x20" : : : "memory");
-    __asm__ __volatile__("vmove.x vf7, vf1" : : : "memory");
-    __asm__ __volatile__("vmulx.x vf4, vf5, vf6x" : : : "memory");
-    __asm__ __volatile__("vcallms 0x20" : : : "memory");
-    __asm__ __volatile__("vmove.x vf8, vf1" : : : "memory");
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(startVector) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 0(%0)" : : "r"(&nearTarget) : "memory");
-    __asm__ __volatile__("vmove.w vf1, vf0" : : : "memory");
-    __asm__ __volatile__("vwaitq" : : : "memory");
-    __asm__ __volatile__("vmulq.x vf4, vf7, Q" : : : "memory");
-    __asm__ __volatile__("vmulq.x vf5, vf8, Q" : : : "memory");
-    __asm__ __volatile__("vmulx.xyz vf2, vf2, vf4x" : : : "memory");
-    __asm__ __volatile__("vmulx.xyz vf3, vf3, vf5x" : : : "memory");
-    __asm__ __volatile__("vadd.xyz vf1, vf2, vf3" : : : "memory");
-    __asm__ __volatile__("vmul.xyz vf2, vf1, vf1" : : : "memory");
-    __asm__ __volatile__("vaddy.x vf2, vf2, vf2y" : : : "memory");
-    __asm__ __volatile__("vaddz.x vf2, vf2, vf2z" : : : "memory");
-    __asm__ __volatile__("vrsqrt Q, vf0w, vf2x" : : : "memory");
-    __asm__ __volatile__("vwaitq" : : : "memory");
-    __asm__ __volatile__("vmulq.xyz vf1, vf1, Q" : : : "memory");
-    __asm__ __volatile__("sqc2 vf1, 0(%0)" : : "r"(outVector) : "memory");
+    angle = zgs_console_acos(dot);
+    slerpWeights(angle, blend, &startWeight, &targetWeight);
+    result = zgs_vec_add_xyz(zgs_vec_scale_xyz(start, startWeight), zgs_vec_scale_xyz(target, targetWeight));
+    result.w = 1.0f;
+    zgs_vec_store(outVector, zgs_vec_normalize_xyz(result));
     return 1;
 }

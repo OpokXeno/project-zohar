@@ -24,6 +24,7 @@
 #include "ov04/text_util.h"
 #include "ov04/best_records.h"
 #include "ov04/main_calls.h"
+#include "x3_text.h"
 
 /* Stages and stage groups: a group holds ten stages; group 8 shows the titles of the saved boards 82..91 in its
    stage menu; stage 89 is the tenth saved board, and clearing it always ends at the milestone screen. */
@@ -45,8 +46,6 @@ void x3_editorNoticeOpen(void);
 extern char x3_gResultTimesText[];
 extern char x3_gResultScoresText[];
 s32 x3_stageMilestoneCheck(signed char mode);
-
-extern const char x3_gStageFileErrorText[];
 
 /* Opens the stage group menu on screenMode: one text per group, the locked groups marked. The screen it
    was opened from is kept as the return screen. */
@@ -240,7 +239,6 @@ const char x3_gStageMenuRowPrefix[8] = " 0.";
 const char x3_gStageEmptyText[8] = "\xa1"
                                 "\xdf"
                                 "";
-const char x3_gStageFileErrorText[40] = "That stage file doesn't exist.";
 
 /* Opens the stage menu of a group (ten rows): each row shows its stage name, or the locked text. Group 8 rows
    show the titles of the saved boards 82..91. */
@@ -429,7 +427,7 @@ void x3_stageMenuUpdate(void) {
                 x3_boardLoadStart(stageNumber, 1);
                 x3_gsMenuDimFadeSet(0);
             } else {
-                x3_messageLogAdd(x3_gStageFileErrorText);
+                x3_messageLogAdd(x3_text(X3_TEXT_OV04_G_STAGE_FILE_ERROR_TEXT));
             }
             break;
         case SCREEN_STAGE_MENU_EDITOR_LOAD:
@@ -439,7 +437,7 @@ void x3_stageMenuUpdate(void) {
                 x3_menuCursorInit(1);
                 x3_gsMenuDimFadeSet(0);
             } else {
-                x3_messageLogAdd(x3_gStageFileErrorText);
+                x3_messageLogAdd(x3_text(X3_TEXT_OV04_G_STAGE_FILE_ERROR_TEXT));
             }
             break;
         case SCREEN_STAGE_MENU_EDITOR_SAVE:
@@ -529,7 +527,6 @@ void x3_resultMenuUpdate(void) {
     s16 green;
     s16 blue;
     unsigned char *colorBytes;
-    int *colorWords;
     s32 menuChoice;
     s32 textHandle;
     TransformPosition position;
@@ -539,9 +536,7 @@ void x3_resultMenuUpdate(void) {
     } else {
         resultTextCount = 1;
     }
-    /* kept: the colour words are read from waveStep + 0x50, the menu text colours. */
-    colorWords = &x3_gScreenModeControlStorage.waveStep;
-    colorBytes = (u8 *)((resultTextCount * (int)sizeof(int) + 0x50) + (u32)colorWords);
+    colorBytes = (u8 *)&x3_gScreenModeControlStorage.menuTextColors[resultTextCount];
     red = colorBytes[0];
     green = colorBytes[1];
     blue = colorBytes[2];
@@ -551,13 +546,13 @@ void x3_resultMenuUpdate(void) {
     if (x3_gScreenModeControlStorage.menuTexts[resultTextCount] != -1) {
         x3_textStepSetColourText(
             &x3_gScreenModeControlStorage.messageTable.messages[x3_gScreenModeControlStorage.menuTexts[resultTextCount]].step,
-            ((blue << 16) + (green << 8) + red) | (colorWords[x3_gScreenModeControlStorage.menuCursor + 20] & 0xFF000000));
+            ((blue << 16) + (green << 8) + red) | (x3_gScreenModeControlStorage.menuTextColors[x3_gScreenModeControlStorage.menuCursor] & 0xFF000000));
     }
     if (x3_gScreenModeControlStorage.menuTexts[resultTextCount + 1] != -1) {
         x3_textStepSetColourText(
             &x3_gScreenModeControlStorage.messageTable.messages[x3_gScreenModeControlStorage.menuTexts[resultTextCount + 1]]
                  .step,
-            ((blue << 16) + (green << 8) + red) | (colorWords[x3_gScreenModeControlStorage.menuCursor + 20] & 0xFF000000));
+            ((blue << 16) + (green << 8) + red) | (x3_gScreenModeControlStorage.menuTextColors[x3_gScreenModeControlStorage.menuCursor] & 0xFF000000));
     }
     menuChoice = x3_menuCursorUpdate(-0x10, 0x38, 1, resultTextCount, 0);
     switch (menuChoice) {
@@ -2064,11 +2059,8 @@ void x3_menuCursorInit(s16 restoreSaved) {
 }
 
 /* .data: the menu texts and the zero-filled text buffers of this file, in address order. */
-char x3_gResultTimesText[168] =
-    "<s0>$prop1;$xx3,12;$xx7,1;$han1;$zoom16,16;[TIME RANK] \\n1st --:--:--\\n2nd --:--:--\\n3rd --:--:--\\n4th "
-    "--:--:--\\n5th --:--:--$prop0;$xx3,0;$xx7,0;$zoom16,16;$han0;";
-char x3_gResultScoresText[168] = "<s0>$prop1;$xx3,12;$xx7,1;$han1;$zoom16,16;[NUMS RANK] \\n1st ---- pts\\n2nd ---- "
-                              "pts\\n3rd ---- pts\\n4th ---- pts\\n5th ---- pts$prop0;$xx3,0;$xx7,0;$zoom16,16;$han0;";
+char x3_gResultTimesText[168] = X3_TEXT_ARRAY(X3_TEXT_OV04_G_RESULT_TIMES_TEXT);
+char x3_gResultScoresText[168] = X3_TEXT_ARRAY(X3_TEXT_OV04_G_RESULT_SCORES_TEXT);
 /* JP: <○> 1P <×> 1P <△> 1P <□> 1P
  * EN: <○> 1P <×> 1P <△> 1P <□> 1P (lift pad legend: circle, cross, triangle and square buttons, each with its player 1P
  * number) */
@@ -2085,3 +2077,10 @@ char x3_gBoardStatusText[256] = {0};
 char x3_gBoardCursorText[256] = {0};
 char x3_gBestTimesText[256] = {0};
 char x3_gBestScoresText[256] = {0};
+
+/* TEXT: cells of the tables of this file that x3_text_mount fills. */
+static const X3TextCell x3_text_cells[] = {
+    X3_TEXT_ARRAY_CELL(x3_gResultTimesText, X3_TEXT_OV04_G_RESULT_TIMES_TEXT),
+    X3_TEXT_ARRAY_CELL(x3_gResultScoresText, X3_TEXT_OV04_G_RESULT_SCORES_TEXT),
+};
+X3_TEXT_CELLS(x3_text_cells)

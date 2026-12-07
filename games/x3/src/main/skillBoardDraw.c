@@ -2,57 +2,37 @@
 
 #include "shared.h"
 #include "vu0_macro.h"
-#include "gs.h"
 #include "main/xgl_2.h"
 #include "main/xgl_camera.h"
+#include "main/xgl_render.h"
+#include "main/cur_matrix_asm.h"
+#include "main/cameraActor.h"
+#include "main/fontQueue.h"
 #include "main/menuStatusWindows.h"
 #include "main/equipSkill.h"
-typedef struct DirectQueueQuad {
-    unsigned long long lo;
-    unsigned long long hi;
-} DirectQueueQuad;
+#include "main/skillBoardDraw.h"
+#include "x3_ui2d.h"
 
-typedef int s32;
+#include "main/xglFontEscape.h"
+/* Port: the board is drawn on the 2D interface (x3_ui2d.h). The original wrote the drawing registers of each step
+ * into the direct queue: the texture of the glyph atlas, the picture of the cells, the blend, the tests, the clamp
+ * and the vertices. The same values are set on the 2D state here and each primitive is drawn at once. The skill board
+ * view is the CameraActor of the menu (cameraActor.h): the earlier partial views of it are gone. */
 
-typedef struct SkillBoardCellsView {
-    unsigned char unmodeled_00[0x40];
-    s32 slotSource;
-    s32 passMode;
-    s32 passCell;
-    unsigned char unmodeled_4c[4];
-    s32 flags50;
-} SkillBoardCellsView;
+void x3_xglFontSetAlphaScale(s32 alphaScale);
+s32 x3_xglFontScaleColorAlpha(u32 color);
 
-/* The video mode page words the font code reads; one object, gRenderStateBlock. */
-typedef struct VideoModePages {
-    u16 unmodeled_00[4];
-    u16 zBufferPage;
-    u16 unmodeled_0A[2];
-    u16 texturePage;
-    unsigned char unmodeled_10[2];
-    u16 unmodeled_12;
-} VideoModePages;
-
-extern VideoModePages x3_gRenderStateBlock;
-extern int x3_xglDirectQueueCount;
-extern DirectQueueQuad *x3_xglDirectQueueBuffer;
-void x3_fontQueueFrameBuffer(s32 value, s32 zero);
-void x3_fontQueueSpriteReset(void);
-void x3_nmlPacketGsInit(void);
-void x3_xglDirectQueueSubmitRef(void);
-s32 x3_slotKindFromMode(s32 slotSource, s32 mode);
-s32 x3_fontQueueDisplayFrameBuffer(void);
-s32 x3_skillBoardCellsRender(s32 boardHandle, s32 pass);
+/* The pixel format number of the atlas texture of the glyphs (8 bit with a palette) and of the cell page (32 bit). */
+#define SKILL_BOARD_PSMT8 0x13
+#define SKILL_BOARD_PSMCT32 0
+/* The blocks of the glyph atlas in texture memory: its page, as the font code binds it. */
+#define SKILL_BOARD_ATLAS_BASE ((unsigned int)x3_gRenderStateBlock.texture_base << 5)
 
 /* Pass drawPass (0: pages 0 and 1, 1: pages 2 and 3) of the skill board: renders the skill cells of two pages into the
- * offscreen page gRenderStateBlock.texturePage (FRAME_1 is switched to it and back), one cell per slot cell of the two
- * slot modes. */
-s32 x3_skillBoardCellsRender(s32 boardHandle, s32 drawPass) {
-    SkillBoardCellsView *cellsView = (SkillBoardCellsView *)boardHandle;
+ * offscreen page (the work page of the render state), one cell per slot cell of the two slot modes. The picture is
+ * drawn into that page and then back into the page of the frame. */
+void x3_skillBoardCellsRender(CameraActor *board, s32 drawPass) {
     ScreenPoint cursor;
-    unsigned long long *gifWrite;
-    unsigned long long *gifStart;
-    s32 queueIndex;
     s32 slotMode;
     s32 passIndex;
     s32 cellIndex;
@@ -61,38 +41,28 @@ s32 x3_skillBoardCellsRender(s32 boardHandle, s32 drawPass) {
     s32 isPassCell;
     s32 slotSource;
     s32 slotCellIndex;
-    s32 gifOriginX;
 
     slotMode = drawPass != 0 ? 2 : 0;
-    x3_fontQueueFrameBuffer(x3_gRenderStateBlock.texturePage, 0);
+    x3_fontQueueFrameBuffer(x3_gRenderStateBlock.work_buffer_base, 0);
     x3_fontQueueSpriteReset();
     x3_xglFontSetAlphaScale(128);
     x3_fontQueueColorState(0x80808080);
-    x3_nmlPacketGsInit();
-    gifOriginX = x3_gRenderStateBlock.unmodeled_12 << 5;
-    queueIndex = x3_xglDirectQueueCount;
-    gifWrite = (unsigned long long *)&x3_xglDirectQueueBuffer[queueIndex];
-    gifStart = gifWrite;
-    gifWrite[1] = 6;
-    gifWrite[0] =
-        0x29340000 | gifOriginX | ((unsigned long long)gifOriginX << 37) | ((unsigned long long)0x20000006 << 32);
-    gifWrite += 2;
-    x3_xglDirectQueueCount = queueIndex + (((unsigned int)gifWrite - (unsigned int)gifStart) >> 4);
-    x3_xglDirectQueueSubmitRef();
+    /* The glyph atlas, with the palette at the same place. */
+    x3_ui2d_texture(SKILL_BOARD_ATLAS_BASE, 16, SKILL_BOARD_PSMT8, SKILL_BOARD_ATLAS_BASE, 1, 0);
     cursor.x = 0x73F8;
     cursor.y = 0x7478;
     cellsDrawn = 0;
     for (passIndex = 0; passIndex < 2; passIndex++, slotMode++) {
-        slotCellCount = x3_slotKindFromMode(cellsView->slotSource, slotMode);
+        slotCellCount = x3_slotKindFromMode(board->character, slotMode);
         for (cellIndex = 0; cellIndex < slotCellCount; cellIndex++) {
             if (drawPass == 0 || cellIndex != 0) {
-                slotSource = cellsView->slotSource;
+                slotSource = board->character;
                 slotCellIndex = slotMode * 8 + cellIndex;
                 isPassCell = 0;
-                if (cellsView->passMode == slotMode) {
-                    isPassCell = cellsView->passCell == cellIndex;
+                if (board->page == slotMode) {
+                    isPassCell = board->row == cellIndex;
                 }
-                x3_skillBoardCellDraw(&cursor, slotSource, slotCellIndex, isPassCell | (cellsView->flags50 * 2));
+                x3_skillBoardCellDraw(&cursor, slotSource, slotCellIndex, isPassCell | (board->cursorLit * 2));
             }
             cellsDrawn++;
             cursor.x += 0x800;
@@ -102,42 +72,29 @@ s32 x3_skillBoardCellsRender(s32 boardHandle, s32 drawPass) {
             }
         }
     }
-    return x3_fontQueueDisplayFrameBuffer();
+    x3_fontQueueDisplayFrameBuffer();
 }
 
-s32 x3__CurRotTransPersClipScreen(ScreenVector4 *screenOut, const Vector4 *point);
-s32 x3_xglFontScaleColorAlpha(unsigned int color);
-
-typedef union GifRecord {
-    struct {
-        x3_u64 value;
-        x3_u64 reg;
-    } fields;
-    x3_u64 words[2];
-} GifRecord;
-
-#define GIF_PUT(record, registerValue, registerAddress)                                                                \
-    (record)->words[0] = (registerValue);                                                                              \
-    (record)->words[1] = (registerAddress);                                                                            \
-    (record)++
-#define FLOAT_WORD(value) (*(s32 *)&(value))
-#define GS_STView(st) ((x3_u64)FLOAT_WORD((st).x) | (x3_u64)FLOAT_WORD((st).y) << 32)
-#define GS_XYZ(vertex) ((x3_u64)(vertex).x | (x3_u64)(vertex).y << 16 | (x3_u64)(vertex).z << 32)
-#define GS_RGBAQView(rgba, vertex) ((x3_u64)(rgba) | (x3_u64)FLOAT_WORD((vertex).w) << 32)
+/* The cell quad is cut into this many columns and rows. The console interpolated the texture with the perspective of
+ * each pixel. The 2D interface interpolates it in the plane of the picture, so the quad is projected from a grid of
+ * points whose texture positions are exact in the quad's own plane. */
+#define SKILL_CELL_COLUMNS 8
+#define SKILL_CELL_ROWS 4
+/* Size of the cell picture in the offscreen page, in texels. */
+#define SKILL_CELL_TEXELS_WIDE 128
+#define SKILL_CELL_TEXELS_HIGH 80
 
 /* Draws one skill cell as a perspective quad: the 128x80 texels at (texelU, texelV) of the offscreen cell page, grey
  * level as its colour; the whole quad is dropped when any corner is clipped. */
 void x3_skillBoardCellQuadDraw(const Vector4 *position, s32 texelU, s32 texelV, s32 grayLevel) {
     Vector4 corner[4];
     ScreenVector4 screen[4];
-    Vector4 st[4];
-    GifRecord *record;
-    GifRecord *gifRecordsFrom;
-    float *stWord;
-    float *screenW;
-    s32 i;
-    s32 queueCount;
-    unsigned int rgba;
+    ScreenVector4 grid[SKILL_CELL_ROWS + 1][SKILL_CELL_COLUMNS + 1];
+    Vector4 point;
+    X3DrawVertex vertices[4];
+    s32 column;
+    s32 row;
+    u32 rgba;
 
     corner[0].x = position->x - 1.6f;
     corner[0].y = position->y + 1.0f;
@@ -167,69 +124,71 @@ void x3_skillBoardCellQuadDraw(const Vector4 *position, s32 texelU, s32 texelV, 
     if (x3__CurRotTransPersClipScreen(&screen[3], &corner[3]) != 0) {
         return;
     }
-    st[0].x = st[3].x = (float)texelU / 512.0f;
-    st[1].x = st[2].x = ((float)texelU + 128.0f) / 512.0f;
-    st[0].y = st[1].y = (float)texelV / 512.0f;
-    st[2].y = st[3].y = ((float)texelV + 80.0f) / 512.0f;
-    stWord = &st[0].y;
-    screenW = &screen[0].w;
-    for (i = 3; i >= 0; i--) {
-        stWord[-1] *= *screenW;
-        stWord[0] *= *screenW;
-        stWord += 4;
-        screenW += 4;
+    rgba = (u32)x3_xglFontScaleColorAlpha((u32)grayLevel | ((u32)grayLevel << 16) | ((u32)grayLevel << 8) | 0x80000000u);
+    /* The clamp to the cell's rectangle of the page. */
+    x3_ui2d_clamp(2, 2, texelU, texelU + SKILL_CELL_TEXELS_WIDE - 1, texelV, texelV + SKILL_CELL_TEXELS_HIGH - 1);
+    for (row = 0; row <= SKILL_CELL_ROWS; row++) {
+        for (column = 0; column <= SKILL_CELL_COLUMNS; column++) {
+            if ((row == 0 || row == SKILL_CELL_ROWS) && (column == 0 || column == SKILL_CELL_COLUMNS)) {
+                grid[row][column] = screen[row == 0 ? (column == 0 ? 0 : 1) : (column == 0 ? 3 : 2)];
+                continue;
+            }
+            point.x = corner[0].x + (corner[1].x - corner[0].x) * column / SKILL_CELL_COLUMNS;
+            point.y = corner[0].y + (corner[3].y - corner[0].y) * row / SKILL_CELL_ROWS;
+            point.z = corner[0].z;
+            point.w = corner[0].w;
+            if (x3__CurRotTransPersClipScreen(&grid[row][column], &point) != 0) {
+                grid[row][column].w = 0.0f;
+            }
+        }
     }
-    rgba = x3_xglFontScaleColorAlpha((x3_s64)grayLevel | ((x3_s64)grayLevel << 16 | (x3_s64)grayLevel << 8) | 0x80000000L);
-    x3_nmlPacketGsInit();
-    queueCount = x3_xglDirectQueueCount;
-    record = (GifRecord *)&x3_xglDirectQueueBuffer[queueCount];
-    gifRecordsFrom = record;
-    GIF_PUT(record,
-            10UL | (x3_u64)texelU << 4 | (x3_u64)(texelU + 127) << 14 | (x3_u64)texelV << 24 |
-                (x3_u64)(texelV + 79) << 34,
-            8);
-    GIF_PUT(record, 0x5D, 0);
-    GIF_PUT(record, GS_RGBAQView(rgba, screen[0]), 1);
-    GIF_PUT(record, GS_STView(st[0]), 2);
-    GIF_PUT(record, GS_XYZ(screen[0]), 5);
-    GIF_PUT(record, GS_RGBAQView(rgba, screen[1]), 1);
-    GIF_PUT(record, GS_STView(st[1]), 2);
-    GIF_PUT(record, GS_XYZ(screen[1]), 5);
-    GIF_PUT(record, GS_RGBAQView(rgba, screen[2]), 1);
-    GIF_PUT(record, GS_STView(st[2]), 2);
-    GIF_PUT(record, GS_XYZ(screen[2]), 5);
-    GIF_PUT(record, GS_RGBAQView(rgba, screen[3]), 1);
-    GIF_PUT(record, GS_STView(st[3]), 2);
-    GIF_PUT(record, GS_XYZ(screen[3]), 5);
-    x3_xglDirectQueueCount = queueCount + (((unsigned int)record - (unsigned int)gifRecordsFrom) >> 4);
-    x3_xglDirectQueueSubmitRef();
+    for (row = 0; row < SKILL_CELL_ROWS; row++) {
+        for (column = 0; column < SKILL_CELL_COLUMNS; column++) {
+            /* The four corners of the piece in the order of the original's fan: top left, top right, bottom right,
+               bottom left. */
+            const ScreenVector4 *pieceCorner[4] = {&grid[row][column], &grid[row][column + 1],
+                                                  &grid[row + 1][column + 1], &grid[row + 1][column]};
+            s32 cornerIndex;
+            s32 valid = 1;
+
+            for (cornerIndex = 0; cornerIndex < 4; cornerIndex++) {
+                static const s32 offsetColumn[4] = {0, 1, 1, 0};
+                static const s32 offsetRow[4] = {0, 0, 1, 1};
+                s32 u = texelU * 16 + SKILL_CELL_TEXELS_WIDE * 16 * (column + offsetColumn[cornerIndex]) / SKILL_CELL_COLUMNS;
+                s32 v = texelV * 16 + SKILL_CELL_TEXELS_HIGH * 16 * (row + offsetRow[cornerIndex]) / SKILL_CELL_ROWS;
+
+                if (pieceCorner[cornerIndex]->w == 0.0f) {
+                    valid = 0;
+                }
+                vertices[cornerIndex].x = pieceCorner[cornerIndex]->x;
+                vertices[cornerIndex].y = pieceCorner[cornerIndex]->y;
+                vertices[cornerIndex].z = (u32)pieceCorner[cornerIndex]->z;
+                vertices[cornerIndex].rgba = rgba;
+                vertices[cornerIndex].u = u;
+                vertices[cornerIndex].v = v;
+            }
+            if (valid) {
+                x3_ui2d_draw(X3_DRAW_TRIANGLE_FAN, X3_UI2D_GOURAUD | X3_UI2D_TEXTURED | X3_UI2D_BLEND, vertices, 4);
+            }
+        }
+    }
 }
 
-typedef struct FontGifRecord {
-    u64 value;
-    u64 address;
-} FontGifRecord;
-
-typedef union LineGifRecord {
-    u64 words[2];
-} LineGifRecord;
-
-#define GS_POINT(x, y, z) ((u64)(x) | (u64)(y) << 16 | (u64)(z) << 32)
-#define DRAW_LINE(points, offsetX, offsetY, rgba)                                                                      \
+/* One line of two projected ends: the colour, then the two points (the offsets move both on the picture). */
+#define DRAW_LINE(points, offsetX, offsetY, lineColour)                                                                      \
     {                                                                                                                  \
-        LineGifRecord *record;                                                                                         \
-        LineGifRecord *gifRecordsFrom;                                                                                 \
-        int queueCount;                                                                                                \
+        X3DrawVertex lineVertices[2];                                                                                  \
+        int lineEnd;                                                                                                   \
                                                                                                                        \
-        x3_nmlPacketGsInit();                                                                                             \
-        queueCount = x3_xglDirectQueueCount;                                                                              \
-        gifRecordsFrom = record = (LineGifRecord *)&((FontGifRecord *)x3_xglDirectQueueBuffer)[queueCount];               \
-        GIF_PUT(record, (u64)(u32)(rgba), 1);                                                                          \
-        GIF_PUT(record, 0x41, 0);                                                                                      \
-        GIF_PUT(record, GS_POINT((points)[0].x offsetX, (points)[0].y offsetY, (points)[0].z), 5);                     \
-        GIF_PUT(record, GS_POINT((points)[1].x offsetX, (points)[1].y offsetY, (points)[1].z), 5);                     \
-        x3_xglDirectQueueCount = queueCount + (((u32)record - (u32)gifRecordsFrom) >> 4);                                 \
-        x3_xglDirectQueueSubmitRef();                                                                                     \
+        for (lineEnd = 0; lineEnd < 2; lineEnd++) {                                                                    \
+            lineVertices[lineEnd].x = ((points)[lineEnd].x offsetX) & 0xFFFF;                                          \
+            lineVertices[lineEnd].y = ((points)[lineEnd].y offsetY) & 0xFFFF;                                          \
+            lineVertices[lineEnd].z = (u32)(points)[lineEnd].z;                                                        \
+            lineVertices[lineEnd].rgba = (u32)(lineColour);                                                                  \
+            lineVertices[lineEnd].u = 0;                                                                               \
+            lineVertices[lineEnd].v = 0;                                                                               \
+        }                                                                                                              \
+        x3_ui2d_draw(X3_DRAW_LINES, X3_UI2D_BLEND, lineVertices, 2);                                                   \
     }
 
 typedef union LineStep {
@@ -308,23 +267,9 @@ void x3_skillBoardLineSegmentDraw(Vector4 *ends, u32 rgba, int stepDirMask) {
     }
 }
 
-typedef struct SkillBoardCameraView {
-    Vector4 previousPosition; /* +0x00 */
-    Vector4 anchor;           /* +0x10 */
-    Vector4 previousRotation; /* +0x20 */
-    Vector4 offset;           /* +0x30 */
-    int character;
-    int unmodeled_44;
-    int unmodeled_48;
-    int fixedAnchor; /* +0x4C: nonzero takes the fixed anchor (14, -16, 31) */
-} SkillBoardCameraView;
-
-void x3_skillBoardCellPosition(float *destination, int first, int second);
-int x3_colorModulateByte(int value, u8 alpha);
-
 /* Draws one connecting line (or its mirrored pair) between two cells of the skill board, with the alpha of the row.
    fromPageRow and toPageRow are { page, row } pairs. */
-void x3_skillBoardGridSegmentDraw(SkillBoardCameraView *board, int *fromPageRow, int *toPageRow, int rowAlpha) {
+void x3_skillBoardGridSegmentDraw(CameraActor *board, int *fromPageRow, int *toPageRow, int rowAlpha) {
     Vector4 corners[2];
     Vector4 mirror[2];
     int stepDirMask;
@@ -337,9 +282,9 @@ void x3_skillBoardGridSegmentDraw(SkillBoardCameraView *board, int *fromPageRow,
     int isLastRow;
 
     stepDirMask = 3;
-    x3_skillBoardCellPosition(&corners[0].x, fromPageRow[0], toPageRow[0]);
+    x3_skillBoardCellPosition(&corners[0], fromPageRow[0], toPageRow[0]);
     secondCorner = &corners[1];
-    x3_skillBoardCellPosition(&secondCorner->x, fromPageRow[1], toPageRow[1]);
+    x3_skillBoardCellPosition(secondCorner, fromPageRow[1], toPageRow[1]);
     isLastRow = (toPageRow[1] == 7);
     highlight = x3_skillBoardRowAvailable(board->character, fromPageRow[1], toPageRow[1]);
     if (!isLastRow) {
@@ -374,39 +319,16 @@ void x3_skillBoardGridSegmentDraw(SkillBoardCameraView *board, int *fromPageRow,
     }
 }
 
-typedef struct SkillBoardGridView {
-    Vector4 previousPosition; /* +0x00 */
-    Vector4 anchor;           /* +0x10 */
-    Vector4 previousRotation; /* +0x20 */
-    Vector4 offset;           /* +0x30 */
-    int character;
-    int unmodeled_44;
-    int unmodeled_48;
-    int fixedAnchor; /* +0x4C: nonzero takes the fixed anchor (14, -16, 31) */
-    unsigned char unmodeled_50[8];
-    short unmodeled_58; /* +0x58: halfword compared against 1024 and 3072 */
-} SkillBoardGridView;
-
-void x3__CurMatrixSet(void *matrix);
-void x3__CurSetViewScaleTrans(void *scale, void *trans);
-s32 x3_xglFontGetAlphaScale();
-int x3_skillBoardLastRowNodeTest(int character, int page);
-
-#define GIF_PUTView(record, registerValue, registerAddress)                                                            \
-    (record)->value = (registerValue);                                                                                 \
-    (record)->address = (registerAddress);                                                                             \
-    (record)++
-
 /* Alpha of one grid cell: 0x80 unless the row is 7. On row 7 it is closedAlpha, except when the last-row node test
-   passes: then the halfword at +0x58 decides (below 0x400 closedAlpha, below 0xC00 (0x1400 - value) >> 4, else 0x80)
-   when the page matches the board's +0x44 page, and 0x80 otherwise. */
-static inline int gridCellAlpha(SkillBoardGridView *record, int page, int row, int closedAlpha) {
+   passes: then the second stepped value of the board decides (below 0x400 closedAlpha, below 0xC00
+   (0x1400 - value) >> 4, else 0x80) when the page matches the board's page, and 0x80 otherwise. */
+static inline int gridCellAlpha(CameraActor *record, int page, int row, int closedAlpha) {
     int alpha = 0x80;
 
     if (row == 7) {
         if (x3_skillBoardLastRowNodeTest(record->character, page)) {
-            alpha = record->unmodeled_58;
-            if (page == record->unmodeled_44) {
+            alpha = record->steppedValues[1].level;
+            if (page == record->page) {
                 if (alpha < 0x400) {
                     alpha = closedAlpha;
                 } else if (alpha < 0xC00) {
@@ -424,13 +346,9 @@ static inline int gridCellAlpha(SkillBoardGridView *record, int page, int row, i
     return alpha;
 }
 
-void x3_skillBoardGridDraw(SkillBoardGridView *record, int pass);
-
-/* Pass pass of the skill board on screen: sets up the camera and the GS state, draws the connecting lines (pass 0 only)
+/* Pass pass of the skill board on screen: sets up the camera and the 2D state, draws the connecting lines (pass 0 only)
  * and then the cell quads. */
-void x3_skillBoardGridDraw(SkillBoardGridView *record, int pass) {
-    FontGifRecord *packet;
-    FontGifRecord *packetsFrom;
+void x3_skillBoardGridDraw(CameraActor *record, int pass) {
     XglCamera *camera;
     int fromPageRow[2];
     int toPageRow[2];
@@ -444,18 +362,17 @@ void x3_skillBoardGridDraw(SkillBoardGridView *record, int pass) {
     int fontAlpha;
 
     camera = x3_xglStudioGetCamera2(1);
-    x3__CurMatrixSet((u8 *)camera + 0x470);
+    x3__CurMatrixSet(&camera->volume[0].viewMatrix);
     x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
-    x3_nmlPacketGsInit();
-    packetsFrom = packet = &((FontGifRecord *)x3_xglDirectQueueBuffer)[x3_xglDirectQueueCount];
-    GIF_PUTView(packet, 0x30000, 0x47);
-    GIF_PUTView(packet, (u64)x3_gRenderStateBlock.zBufferPage | 0x101000000, 0x4E);
-    GIF_PUTView(packet, (u64)(0x24020000 | x3_gRenderStateBlock.texturePage << 5) | (u64)0xC800 << 19, 6);
-    GIF_PUTView(packet, 0x60, 0x14);
+    /* The depth test always passes and depth is not written. */
+    x3_ui2d_test(0, 0, 0, 0, 0, 0, 1, 1);
+    x3_ui2d_depth_write(0);
+    /* The cell page of the work page as the texture: 512 wide, 32 bit, linear sampling. */
+    x3_ui2d_texture((unsigned int)x3_gRenderStateBlock.work_buffer_base << 5, 8, SKILL_BOARD_PSMCT32, 0, 1, 0);
+    x3_ui2d_filter(1);
     fontAlpha = x3_xglFontGetAlphaScale() & 0xFF;
-    GIF_PUTView(packet, (u64)(u32)fontAlpha << 32 | 0x48, 0x42);
-    x3_xglDirectQueueCount += ((u32)packet - (u32)packetsFrom) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    /* Source alpha times the source plus the picture, with the font's alpha scale as the fixed value. */
+    x3_ui2d_blend(0, 2, 0, 1, fontAlpha);
     if (!pass) {
         toPageRow[0] = toPageRow[1] = 1;
         fromPageRow[0] = 0;
@@ -480,18 +397,10 @@ void x3_skillBoardGridDraw(SkillBoardGridView *record, int pass) {
             }
         }
     }
-    {
-        FontGifRecord *cellPacket;
-        FontGifRecord *cellPacketsFrom;
-
-        x3_nmlPacketGsInit();
-        slot = pass ? 2 : 0;
-        cellPacketsFrom = cellPacket = &((FontGifRecord *)x3_xglDirectQueueBuffer)[x3_xglDirectQueueCount];
-        fontAlpha = x3_xglFontGetAlphaScale() & 0xFF;
-        GIF_PUTView(cellPacket, (u64)(u32)fontAlpha << 32 | 0x68, 0x42);
-        x3_xglDirectQueueCount += ((u32)cellPacket - (u32)cellPacketsFrom) >> 4;
-        x3_xglDirectQueueSubmitRef();
-    }
+    slot = pass ? 2 : 0;
+    fontAlpha = x3_xglFontGetAlphaScale() & 0xFF;
+    /* The cells blend with the fixed value as the alpha. */
+    x3_ui2d_blend(0, 2, 2, 1, fontAlpha);
     cellIndex = 0;
     for (slotPairRound = 0; slotPairRound < 2; slotPairRound++, slot++) {
         for (row = 0, rowCount = x3_slotKindFromMode(record->character, slot); row < rowCount; row++, cellIndex++) {
@@ -503,10 +412,10 @@ void x3_skillBoardGridDraw(SkillBoardGridView *record, int pass) {
             if (row == 0 && slot > 0) {
                 continue;
             }
-            x3_skillBoardCellPosition(&position.x, slot, row);
+            x3_skillBoardCellPosition(&position, slot, row);
             alpha = gridCellAlpha(record, slot, row, 0x14);
             if (x3_skillBoardRowVisible(record->character, slot, row)) {
-                x3_skillBoardCellQuadDraw(&position.x, (cellIndex & 3) * 128, (cellIndex >> 2) * 80, alpha);
+                x3_skillBoardCellQuadDraw(&position, (cellIndex & 3) * 128, (cellIndex >> 2) * 80, alpha);
             }
         }
     }
@@ -538,51 +447,51 @@ void x3_skillBoardSpringStep(Vector4 *point, Vector4 *previous, const Vector4 *a
     *previous = *point;
 }
 
-void x3_skillBoardAnchorUpdate(SkillBoardCameraView *record);
-
 /* Sets the anchor of the skill board camera (the fixed overview point, or the position of the selected cell) and steps
- * the studio camera travel position and rotation toward it. */
-void x3_skillBoardAnchorUpdate(SkillBoardCameraView *record) {
+ * the studio camera travel position and rotation toward it. The camera actor keeps four vectors: the earlier position
+ * the position steps from, the anchor (the target position), the earlier rotation and the rotation offset (the target
+ * rotation). They are the first four vectors of CameraActor in that order. */
+void x3_skillBoardAnchorUpdate(CameraActor *record) {
     XglCamera *camera;
-    float sample[2];
+    Vector4 *previousPosition = &record->position.vector;
+    Vector4 *anchor = &record->previousPosition.vector;
+    Vector4 *previousRotation = &record->rotation.vector;
+    Vector4 *offset = &record->previousRotation.vector;
+    Vector4 sample;
     float scale;
 
     camera = x3_xglStudioGetCamera2(1);
-    if (record->fixedAnchor != 0) {
-        record->anchor.x = 14.0f;
-        record->anchor.y = -16.0f;
-        do { /* kept: this empty do/while(0) decides the emitted store order */
-        } while (0);
-        record->anchor.z = 31.0f;
-        record->offset.x = 0.5f;
+    if (record->nodeListHidden != 0) {
+        anchor->x = 14.0f;
+        anchor->y = -16.0f;
+        anchor->z = 31.0f;
+        offset->x = 0.5f;
     } else {
-        x3_skillBoardCellPosition(sample, record->unmodeled_44, record->unmodeled_48);
-        record->anchor.x = sample[0];
-        record->anchor.y = sample[1] - 1.0f;
-        record->anchor.z = 16.0f;
-        record->offset.x = 0.0f;
+        x3_skillBoardCellPosition(&sample, record->page, record->row);
+        anchor->x = sample.x;
+        anchor->y = sample.y - 1.0f;
+        anchor->z = 16.0f;
+        offset->x = 0.0f;
     }
-    record->offset.y = 0.0f;
-    record->offset.z = 0.0f;
-    do { /* kept: this empty do/while(0) decides the emitted store order */
-    } while (0);
+    offset->y = 0.0f;
+    offset->z = 0.0f;
     scale = 0.03f;
-    x3_skillBoardSpringStep(&camera->travel.position, &record->previousPosition, &record->anchor, scale);
-    x3_skillBoardSpringStep(&camera->travel.rotation, &record->previousRotation, &record->offset, scale);
+    x3_skillBoardSpringStep(&camera->travel.position, previousPosition, anchor, scale);
+    x3_skillBoardSpringStep(&camera->travel.rotation, previousRotation, offset, scale);
 }
 
 /* Draws the skill board of the main menu: both passes (cells into the offscreen page, then the lines and quads),
  * keeping the alpha scale saved around the cell renders. */
-void x3_skillBoardDrawPasses(s32 boardHandle) {
+void x3_skillBoardDrawPasses(CameraActor *board) {
     s32 savedAlphaScale;
 
     savedAlphaScale = x3_xglFontGetAlphaScale();
-    x3_skillBoardAnchorUpdate(boardHandle);
-    x3_skillBoardCellsRender(boardHandle, 0);
+    x3_skillBoardAnchorUpdate(board);
+    x3_skillBoardCellsRender(board, 0);
     x3_xglFontSetAlphaScale(savedAlphaScale);
-    x3_skillBoardGridDraw(boardHandle, 0);
-    x3_skillBoardCellsRender(boardHandle, 1);
+    x3_skillBoardGridDraw(board, 0);
+    x3_skillBoardCellsRender(board, 1);
     x3_xglFontSetAlphaScale(savedAlphaScale);
-    x3_skillBoardGridDraw(boardHandle, 1);
+    x3_skillBoardGridDraw(board, 1);
     x3_fontQueueSpriteBlack();
 }

@@ -1,89 +1,62 @@
 #include "common.h"
 #include "main/battleCamShot.h"
+#include "main/battleCamShotShared.h"
+#include "main/cameraShared.h"
+#include "main/sefGeometry.h"
+#include "main/xenoActor.h"
+#include "main/xeno_actor_motion.h"
 #include "shared.h"
 
+#include "main/xgl_2.h"
 /* Battle camera director of the main executable: the camera shots (a command stream and a name each), the lists they
    are picked from at random, and the submitters that start them for one or two actor slots. */
 
-void x3_cameraViewFitProjectPoint(char *dst, const char *src);
-int x3_xglVectorMulMat(char *destination, const char *format, ...);
-static char gCameraViewBuffer[64];
+void x3_cameraViewFitProjectPoint(Vector4 *outProjected, const Vector4 *point);
+void x3_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
 void x3_xglMatrixStackUnit(void);
 void x3_xglMatrixStackRotX(f32 angle);
 void x3_xglMatrixStackRotY(f32 angle);
-void x3_xglMatrixStackTrans(DoublewordAlignedVector4 *translation);
-void x3_xglMatrixStackSave(f32 *matrix);
+void x3_xglMatrixStackTrans(const Vector4 *translation);
+void x3_xglMatrixStackSave(Matrix4 matrix);
+void x3_xglMatrixStackSetCameraView(const Vector4 *cameraPosition, const Vector4 *angles);
+struct XenoActor *x3_actorSlotGetActor(s32 actorSlotIndex);
+s32 x3_actorSlotGetLevel(s32 actorSlotIndex);
+s32 x3_actorSlotGetExtent(s32 actorSlotIndex);
+
+/* The camera view matrix of the last xglMatrixStackSetCameraView. */
+static Matrix4 gCameraViewBuffer;
 
 /* Builds the camera view matrix (identity, rotate by -angles[0] about X and -angles[1] about Y, translate by -offset)
-   and saves its 16 floats into gCameraViewBuffer, a 64-byte static that is really the camera view buffer
-   (xglVectorMulMat below also takes it as its "format"). */
-void x3_xglMatrixStackSetCameraView(Vector4 *cameraPosition, f32 *angles) {
-    DoublewordAlignedVector4 translation = {-cameraPosition->x, -cameraPosition->y, -cameraPosition->z, 1.0f};
+   and saves its 16 floats into gCameraViewBuffer. */
+void x3_xglMatrixStackSetCameraView(const Vector4 *cameraPosition, const Vector4 *angles) {
+    Vector4 translation = {-cameraPosition->x, -cameraPosition->y, -cameraPosition->z, 1.0f};
 
     x3_xglMatrixStackUnit();
-    x3_xglMatrixStackRotX(-angles[0]);
-    x3_xglMatrixStackRotY(-angles[1]);
+    x3_xglMatrixStackRotX(-angles->x);
+    x3_xglMatrixStackRotY(-angles->y);
     x3_xglMatrixStackTrans(&translation);
-    x3_xglMatrixStackSave((f32 *)gCameraViewBuffer);
+    x3_xglMatrixStackSave(gCameraViewBuffer);
 }
 
-/* Calls xglVectorMulMat(outProjected, gCameraViewBuffer, name). The declaration above is printf-like and unproven;
- * nothing here is text. */
-void x3_cameraViewFitProjectPoint(char *outProjected, const char *name) {
-    x3_xglVectorMulMat(outProjected, gCameraViewBuffer, name);
+/* Transforms the point by the camera view matrix (xglVectorMulMat). */
+void x3_cameraViewFitProjectPoint(Vector4 *outProjected, const Vector4 *point) {
+    x3_xglVectorMulMat(outProjected, gCameraViewBuffer, point);
 }
 
-extern unsigned char x3_gBattleCamShotControlStorage[];
+BattleCamShotControl x3_gBattleCamShotControl;
+CamShotState x3_gCamShotState;
 
-typedef int s32;
-
-
-/* Clears the 0x50-byte camera shot control block. */
+/* Clears the camera shot control block. */
 void x3_battleCamShotControlReset(void) {
-    memset(x3_gBattleCamShotControlStorage, 0, 0x50);
+    memset(&x3_gBattleCamShotControl, 0, sizeof(x3_gBattleCamShotControl));
 }
-
-/* One camera shot: its command stream (floats) and its name ("c03", "r80", ...). */
-typedef struct CamShotEntry {
-    f32 *shotStream;
-    const char *shotName;
-} CamShotEntry;
-
-/* Camera shot control block at gBattleCamShotControlStorage (gBattleCamShotControl): the current shot, its command
- * cursor and the random pick state; tu239 views the same block. */
-typedef struct BattleCamShotControl {
-    u8 shotFlags; /* 0x00: bit 0x2 suspends shot submissions; bit 0x1 is tu239's */
-    unsigned char unk_01[0x1];
-    s16 waitFrames;       /* 0x02: cleared by camShotSet, counted by the wait command */
-    s32 lastModeLineId;   /* 0x04: last shot picked by the mode submitter */
-    s32 lastLineId;       /* 0x08: shot picked by the last submission (tu239) */
-    void *queue;          /* 0x0C: the shot list last submitted */
-    f32 *currentShot;     /* 0x10: stream of the running shot */
-    f32 *shotCursor;      /* 0x14: command cursor, starts at the stream and is advanced by camShotRunCommands
-                             (camShotRefreshActorModes copies currentShot here) */
-    const char *shotName; /* 0x18: name of the running shot, the empty shot after camShotReset */
-} BattleCamShotControl;
 
 /* shotFlags bit 0x2: shot submissions are suspended. */
 #define CAM_SHOT_SUSPENDED 0x2
 
-/* Table at gBattleModeActors: bytes 1 and 2 select the two actors that camShotRefreshActorModes refreshes. */
-typedef struct CamShotActorTable {
-    u8 unk_00;
-    u8 actorIndexA; /* +0x01 */
-    u8 actorIndexB; /* +0x02 */
-} CamShotActorTable;
+#define gBattleCamShotControl x3_gBattleCamShotControl
 
-/* Actor view: the mode word at +0x4F4 that XenoActorSetMode takes (xenoActor.h names it unmodeled_4f4). */
-typedef struct CamShotActor {
-    u8 unk_00[0x4F4];
-    s16 actorMode; /* +0x4F4 */
-} CamShotActor;
-
-extern unsigned char x3_gBattleModeActors[];
-
-#define gBattleCamShotControl (*(BattleCamShotControl *)x3_gBattleCamShotControlStorage)
-#define gCamShotActorTable (*(CamShotActorTable *)x3_gBattleModeActors)
+void x3_camShotRunCommands(void);
 
 /* Runs the pending shot commands, then clears the suspend bit. */
 void x3_camShotResume(void) {
@@ -105,12 +78,11 @@ void x3_camShotReset(void) {
     gBattleCamShotControl.shotName = "\245\253\245\341\245\351\314\265\244\267";
 }
 
-CamShotEntry *x3_camShotPickRandom(CamShotEntry **shotList);
+CamShotEntry *x3_camShotPickRandom(CamShotEntry *const *shotList);
 void x3_camShotApplyPicked(CamShotEntry *pickedShot, s32 actorSlotA, s32 actorSlotB);
 
 /* Sets the actor slots, then (unless submissions are suspended) remembers shotList and starts one random shot of it. */
-void x3_camShotSubmitRandom(CamShotEntry **shotList, s32 actorSlotA, s32 actorSlotB) {
-    extern s32 x3_battleSetActorSlots();
+void x3_camShotSubmitRandom(CamShotEntry *const *shotList, s32 actorSlotA, s32 actorSlotB) {
     CamShotEntry *pickedShot;
 
     x3_battleSetActorSlots(actorSlotA, actorSlotB);
@@ -121,7 +93,6 @@ void x3_camShotSubmitRandom(CamShotEntry **shotList, s32 actorSlotA, s32 actorSl
     }
 }
 
-extern s32 x3_battleSetActorSlots(s32, s32);
 void x3_camShotSet(f32 *shotStream, const char *shotName);
 void x3_cameraViewFitSetMargins(f32, f32);
 void x3_cameraTablesClear(void);
@@ -140,7 +111,6 @@ void x3_camShotApplyPicked(CamShotEntry *pickedShot, s32 actorSlotA, s32 actorSl
 
 /* Enters camera phase 2, makes the shot current (stream, cursor and name) and clears the wait counter. */
 void x3_camShotSet(f32 *shotStream, const char *shotName) {
-    extern void x3_battleCameraSetPhase();
     x3_battleCameraSetPhase(2);
     gBattleCamShotControl.shotName = shotName;
     gBattleCamShotControl.currentShot = shotStream;
@@ -148,11 +118,10 @@ void x3_camShotSet(f32 *shotStream, const char *shotName) {
     gBattleCamShotControl.shotCursor = shotStream;
 }
 
-s32 x3_xglSRand();
 
 /* Returns one shot of the null-terminated shotList, chosen by xglSRand modulo the list length. */
-CamShotEntry *x3_camShotPickRandom(CamShotEntry **shotList) {
-    CamShotEntry **cursor;
+CamShotEntry *x3_camShotPickRandom(CamShotEntry *const *shotList) {
+    CamShotEntry *const *cursor;
     s32 randomRoll;
     s32 candidateCount;
 
@@ -168,47 +137,43 @@ CamShotEntry *x3_camShotPickRandom(CamShotEntry **shotList) {
     return shotList[randomRoll % candidateCount];
 }
 
-s32 x3_XenoActorSetMode();
-void *x3_actorSlotGetActor();
-
 /* Copies the current shot to the cursor, then re-applies the mode of the two actors of the shot. */
 void x3_camShotRefreshActorModes(void) {
-    CamShotActorTable *actorTable = &gCamShotActorTable;
     BattleCamShotControl *shotControl = &gBattleCamShotControl;
-    CamShotActor *actorA;
-    CamShotActor *actorB;
+    XenoActor *actorA;
+    XenoActor *actorB;
 
     shotControl->shotCursor = shotControl->currentShot;
-    actorA = x3_actorSlotGetActor(actorTable->actorIndexA);
+    actorA = x3_actorSlotGetActor(x3_gBattleModeActors.firstActorSlot);
     if (actorA != 0) {
-        x3_XenoActorSetMode(actorA, actorA->actorMode);
+        x3_XenoActorSetMode(actorA, actorA->currentMotionSlot);
     }
-    actorB = x3_actorSlotGetActor(actorTable->actorIndexB);
+    actorB = x3_actorSlotGetActor(x3_gBattleModeActors.secondActorSlot);
     if (actorB != 0) {
-        x3_XenoActorSetMode(actorB, actorB->actorMode);
+        x3_XenoActorSetMode(actorB, actorB->currentMotionSlot);
     }
 }
 
-s32 x3_camShotBegin();
+void x3_camShotBegin(s32 shotFlags);
 
 /* Shot command 2 (start): one argument, the shot flags, passed to camShotBegin. Returns the next command. */
-void *x3_camCmdStart(f32 *cmdArgs) {
+f32 *x3_camCmdStart(f32 *cmdArgs) {
     x3_camShotBegin((s32)cmdArgs[0]);
     return cmdArgs + 1;
 }
 
-s32 x3_camShotSetLookAt(f32, f32, f32, f32);
+void x3_camShotSetLookAt(f32 blendFactor, f32 pointX, f32 pointY, f32 pointZ);
 
 /* Shot command 3 (look-at point): blend, x, y, z, passed to camShotSetLookAt. */
-void *x3_camCmdLookAt(f32 *cmdArgs) {
+f32 *x3_camCmdLookAt(f32 *cmdArgs) {
     x3_camShotSetLookAt(cmdArgs[0], cmdArgs[1], cmdArgs[2], cmdArgs[3]);
     return cmdArgs + 4;
 }
 
-s32 x3_camShotSetEye(f32, f32, f32, f32);
+void x3_camShotSetEye(f32 blendFactor, f32 pointX, f32 pointY, f32 pointZ);
 
 /* Shot command 4 (eye point): blend, x, y, z, passed to camShotSetEye. */
-void *x3_camCmdEye(f32 *cmdArgs) {
+f32 *x3_camCmdEye(f32 *cmdArgs) {
     x3_camShotSetEye(cmdArgs[0], cmdArgs[1], cmdArgs[2], cmdArgs[3]);
     return cmdArgs + 4;
 }
@@ -216,7 +181,7 @@ void *x3_camCmdEye(f32 *cmdArgs) {
 void x3_camShotSetMove(s32, s32);
 
 /* Shot command 5 (move): curve kind and frame count, passed to camShotSetMove. */
-void *x3_camCmdMove(f32 *cmdArgs) {
+f32 *x3_camCmdMove(f32 *cmdArgs) {
     x3_camShotSetMove((s32)cmdArgs[0], (s32)cmdArgs[1]);
     return cmdArgs + 2;
 }
@@ -224,14 +189,14 @@ void *x3_camCmdMove(f32 *cmdArgs) {
 void x3_camShotSetRoll(f32);
 
 /* Shot command 6 (roll): one angle in radians, passed to camShotSetRoll. */
-void *x3_camCmdRoll(f32 *cmdArgs) {
+f32 *x3_camCmdRoll(f32 *cmdArgs) {
     x3_camShotSetRoll(cmdArgs[0]);
     return cmdArgs + 1;
 }
 
 /* Shot command 1 (wait): the first call loads the frame count from the argument, later calls count it down. While the
    count is positive the command repeats (returns cmdArgs - 1); at zero the stream moves on. */
-void *x3_camCmdWait(f32 *cmdArgs) {
+f32 *x3_camCmdWait(f32 *cmdArgs) {
     if (gBattleCamShotControl.waitFrames <= 0) {
         gBattleCamShotControl.waitFrames = (s16)cmdArgs[0];
     } else {
@@ -258,7 +223,7 @@ void x3_camShotSubmittersReset(void) {
     x3_camShotSubmitModeShot();
 }
 
-extern void *(*x3_gBattleCamShotCommandHandlers[8])(f32 *cmdArgs);
+extern f32 *(*x3_gBattleCamShotCommandHandlers[8])(f32 *cmdArgs);
 
 /* Runs the shot command stream from the cursor: each code word dispatches through gBattleCamShotCommandHandlers and
    returns the next position, stopping at the end or at a code outside 1 to 6. */
@@ -291,36 +256,12 @@ void x3_camShotRunCommands(void) {
     } while (1);
 }
 
-void *x3_battleGetRecord();
 static s32 gCamShotIndexEnabled;
 static s32 gCamShotLastTargetId;
 /* Scale pending flag: battleCameraRecordReset sets it, battleCameraRecordSetScale clears it, camShotApplyPendingScale
  * checks it. (A file-local symbol of the object, so its name cannot change in this copy.) */
 static s32 gCamShotScalePending;
 
-/* The battle camera record that battleGetRecord returns (global gBattleRecord: field of view, distance, scale and actor
-   pair); camShotSetupPair, battleCameraRecordReset and battleCameraRecordSetScale all use this one type. */
-typedef struct BattleCameraRecord {
-    f32 unk_00; /* +0x00: set by battleCameraRecordSetScale */
-    f32 unk_04; /* +0x04: set by battleCameraRecordSetScale */
-    f32 unk_08; /* +0x08: set by battleCameraRecordSetScale */
-    u8 unk_0C[0x10 - 0x0C];
-    f32 unk_10; /* +0x10: set by battleCameraRecordSetScale */
-    f32 unk_14; /* +0x14: set by battleCameraRecordSetScale */
-    u8 unk_18[0x20 - 0x18];
-    f32 unk_20;     /* set from 0.6981312f (camShotSetupPair, battleCameraRecordReset) */
-    s32 actorSlotA; /* +0x24 */
-    s32 actorSlotB; /* +0x28 */
-    f32 unk_2C;     /* set to 13.0f */
-    u8 unk_30[0x50 - 0x30];
-    s16 unk_50; /* +0x50: set to 45 by battleCameraRecordReset */
-    u8 unk_52[0x56 - 0x52];
-    union {
-        s16 unk_56; /* +0x56: set by battleCameraRecordSetScale */
-        u16 unk_56Unsigned;
-    } halfword56;
-    u8 unk_58[0x60 - 0x58];
-} BattleCameraRecord;
 
 /* Clears the battle camera record and the shot state; the record gets the default angle and 45 at +0x50, and the
    scale pending flag is set. */
@@ -329,8 +270,8 @@ void x3_battleCameraRecordReset(void) {
 
     battleRecord = x3_battleGetRecord();
     memset(battleRecord, 0, sizeof(BattleCameraRecord));
-    battleRecord->unk_20 = 0.6981312037f;
-    battleRecord->unk_50 = 45;
+    battleRecord->fov = 0.6981312037f;
+    battleRecord->ringSlotCount = 45;
     gCamShotScalePending = 1;
     gCamShotIndexEnabled = 0;
     gCamShotLastTargetId = 0;
@@ -343,12 +284,12 @@ void x3_battleCameraRecordSetScale(s32 scaleMode, f32 scaleA, f32 scaleB, f32 sc
     BattleCameraRecord *battleRecord;
 
     battleRecord = x3_battleGetRecord();
-    battleRecord->unk_14 = scaleB;
-    battleRecord->unk_00 = scaleC;
-    battleRecord->unk_04 = scaleD;
-    battleRecord->unk_08 = scaleE;
-    battleRecord->halfword56.unk_56 = scaleMode;
-    battleRecord->unk_10 = scaleA;
+    battleRecord->angles.y = scaleB;
+    battleRecord->position.x = scaleC;
+    battleRecord->position.y = scaleD;
+    battleRecord->position.z = scaleE;
+    battleRecord->ringMode = scaleMode;
+    battleRecord->angles.x = scaleA;
     gCamShotScalePending = 0;
 }
 
@@ -379,13 +320,10 @@ void x3_camShotFinishScene(void) {
 
 /* Ends the shot sequence: clears the actor slots to 0 and enters camera phase 4. */
 void x3_camShotEnd(void) {
-    extern s32 x3_battleCameraSetPhase(s32);
-    extern s32 x3_battleSetActorSlots(s32, s32);
     x3_battleSetActorSlots(0, 0);
     x3_battleCameraSetPhase(4);
 }
 
-void x3_camShotSubmitRandom(CamShotEntry **shotList, s32 actorSlotA, s32 actorSlotB);
 extern CamShotEntry *x3_gCamShotTargetSecondaryEntries[];
 
 /* Submits the secondary target list for targetId, for both slots. */
@@ -406,7 +344,7 @@ extern CamShotEntry *x3_gCamShotSlotPairLowLevelLowSlotEntries[];
 extern CamShotEntry *x3_gCamShotSlotPairLowLevelHighSlotEntries[];
 extern CamShotEntry *x3_gCamShotSlotPairHighLevelLowSlotEntries[];
 extern CamShotEntry *x3_gCamShotSlotPairHighLevelHighSlotEntries[];
-s32 x3_camShotMaxLevelWith(s32 unusedActorSlotA, s32 actorSlotB);
+s32 x3_camShotMaxLevelWith(s32 actorSlotA, s32 actorSlotB);
 
 /* Picks a candidate list by the highest slot value (none, below 257, or higher) and by the actor slot (below 3 is the
    low-slot list). */
@@ -493,22 +431,18 @@ void x3_camShotSubmitTargetTertiary(s32 targetId) {
     x3_camShotSubmitRandom(x3_gCamShotTargetTertiaryEntries, targetId, targetId);
 }
 
-extern DoublewordAlignedVector4 x3_gBattleCameraFacingVectorA;
-extern DoublewordAlignedVector4 x3_gBattleCameraFacingVectorB;
-extern Vector4 *x3_gCameraAnglePointers[2];
-void x3_cameraPositionSet(void *table, s32 index, s32 count);
-void x3_cameraRotationSet(void *table, s32 index, s32 count);
+extern Vector4 x3_gBattleCameraFacingVectorA;
+extern Vector4 x3_gBattleCameraFacingVectorB;
 
 /* Builds two camera-table vectors from gBattleCameraFacingVectorA and gBattleCameraFacingVectorB (x and y flipped when
    sinf of the first actor's y is negative), sets the camera tables and enters phase 1. */
 void x3_battleCameraResetFacing(void) {
-    DoublewordAlignedVector4 firstVector;
-    DoublewordAlignedVector4 secondVector;
-    extern void x3_battleCameraSetPhase();
+    Vector4 firstVector;
+    Vector4 secondVector;
 
     firstVector = x3_gBattleCameraFacingVectorA;
     secondVector = x3_gBattleCameraFacingVectorB;
-    if (sinf(x3_gCameraAnglePointers[0]->y) < 0.0f) {
+    if (sinf(x3_gCameraSlotPointers.angles->y) < 0.0f) {
         secondVector.x = -secondVector.x;
         firstVector.y = -firstVector.y;
     }
@@ -548,7 +482,6 @@ extern CamShotEntry *x3_gCamShotLevelTierAHighEntries[];
 
 /* Submits the tier A list chosen by the actor's level: none (0 or below), low (below 0x101) or high. */
 void x3_camShotSubmitTierA(s32 actorSlot) {
-    extern s32 x3_actorSlotGetLevel();
     s32 actorLevel;
 
     actorLevel = x3_actorSlotGetLevel(actorSlot);
@@ -569,7 +502,6 @@ extern CamShotEntry *x3_gCamShotLevelTierBHighEntries[];
 
 /* Submits the tier B list chosen by the actor's level: none (0 or below), low (below 0x101) or high. */
 void x3_camShotSubmitTierB(s32 actorSlot) {
-    extern s32 x3_actorSlotGetLevel();
     s32 actorLevel;
 
     actorLevel = x3_actorSlotGetLevel(actorSlot);
@@ -641,7 +573,6 @@ void x3_camShotSubmitAllFlagged(void) {
 
 /* Largest actorSlotGetLevel() over actor slots 3 to 7. */
 s32 x3_camShotMaxEnemyLevel(void) {
-    extern s32 x3_actorSlotGetLevel(s32);
     s32 slotLevel;
     s32 checkedActorSlot;
     s32 nextActorSlot;
@@ -660,32 +591,27 @@ s32 x3_camShotMaxEnemyLevel(void) {
     return maxSlotLevel;
 }
 
-/* Larger of actorSlotGetLevel() and actorSlotGetLevel(actorSlotB). */
-s32 x3_camShotMaxLevelWith(s32 unusedActorSlotA, s32 actorSlotB) {
-    extern s32 x3_actorSlotGetLevel();
+/* Larger of actorSlotGetLevel(actorSlotA) and actorSlotGetLevel(actorSlotB). */
+s32 x3_camShotMaxLevelWith(s32 actorSlotA, s32 actorSlotB) {
     s32 levelA;
     s32 levelB;
 
-    levelA = x3_actorSlotGetLevel();
+    levelA = x3_actorSlotGetLevel(actorSlotA);
     levelB = x3_actorSlotGetLevel(actorSlotB);
     return (levelA >= levelB) ? levelA : levelB;
 }
 
 extern Vector4 x3_gBattleSpecialMoveUpdateVectors[];
 extern Vector4 x3_gBattleSpecialMoveSelectVectors[];
-void x3_cameraFovSet(f32 scale, s32 mode, s32 index);
-
 /* Scene camera and phase setup: clears the camera tables, applies the two vector sets for slots 0 and 30 (5 items each)
    and the 1.134 scale, then enters phase 1. */
 void x3_battleCameraSetupSpecialMove(void) {
-    extern void x3_battleCameraSetPhase();
-
     x3_cameraTablesClear();
     x3_cameraPositionSet(&x3_gBattleSpecialMoveUpdateVectors[0], 0, 5);
     x3_cameraPositionSet(&x3_gBattleSpecialMoveUpdateVectors[1], 30, 5);
     x3_cameraRotationSet(&x3_gBattleSpecialMoveSelectVectors[0], 0, 5);
     x3_cameraRotationSet(&x3_gBattleSpecialMoveSelectVectors[1], 30, 5);
-    x3_cameraFovSet(1.134463191f, 0, 5);
+    x3_cameraFovSet(0, 5, 1.134463191f);
     x3_battleCameraSetPhase(1);
 }
 
@@ -717,17 +643,16 @@ void x3_camShotApplyPendingScale(void) {
     randomBit = x3_xglSRand() & 1;
     sign = randomBit ? 1.0f : -1.0f;
     activeSlotValue = x3_camShotMaxEnemyLevel();
-    /* kept: the call goes through this prototype so the caller's float argument order (a..e, then mode) is emitted */
     if (activeSlotValue <= 0) {
-        ((void (*)(f32 a, f32 b, f32 c, f32 d, f32 e, s32 scaleMode))x3_battleCameraRecordSetScale)(
-            x3_gCamShotScaleNoLevelRecord.scaleA, x3_gCamShotScaleNoLevelRecord.scaleB * sign,
-            x3_gCamShotScaleNoLevelRecord.scaleC * sign, x3_gCamShotScaleNoLevelRecord.scaleD,
-            x3_gCamShotScaleNoLevelRecord.scaleE, x3_gCamShotScaleNoLevelRecord.scaleMode);
+        x3_battleCameraRecordSetScale(x3_gCamShotScaleNoLevelRecord.scaleMode, x3_gCamShotScaleNoLevelRecord.scaleA,
+                                      x3_gCamShotScaleNoLevelRecord.scaleB * sign,
+                                      x3_gCamShotScaleNoLevelRecord.scaleC * sign, x3_gCamShotScaleNoLevelRecord.scaleD,
+                                      x3_gCamShotScaleNoLevelRecord.scaleE);
     } else {
-        ((void (*)(f32 a, f32 b, f32 c, f32 d, f32 e, s32 scaleMode))x3_battleCameraRecordSetScale)(
-            x3_gCamShotScaleLevelRecord.scaleA, x3_gCamShotScaleLevelRecord.scaleB * sign,
-            x3_gCamShotScaleLevelRecord.scaleC * sign, x3_gCamShotScaleLevelRecord.scaleD, x3_gCamShotScaleLevelRecord.scaleE,
-            x3_gCamShotScaleLevelRecord.scaleMode);
+        x3_battleCameraRecordSetScale(x3_gCamShotScaleLevelRecord.scaleMode, x3_gCamShotScaleLevelRecord.scaleA,
+                                      x3_gCamShotScaleLevelRecord.scaleB * sign,
+                                      x3_gCamShotScaleLevelRecord.scaleC * sign, x3_gCamShotScaleLevelRecord.scaleD,
+                                      x3_gCamShotScaleLevelRecord.scaleE);
     }
 }
 
@@ -741,15 +666,13 @@ void x3_camShotSubmitScaled(void) {
 
 /* Fills the battle record as the slot block of the actor pair, sets the actor slots and enters phase 3. */
 void x3_camShotSetupPair(s32 actorSlotA, s32 actorSlotB) {
-    extern s32 x3_battleCameraSetPhase(s32);
-    extern s32 x3_battleSetActorSlots(s32, s32);
     BattleCameraRecord *battleRecord;
     battleRecord = x3_battleGetRecord();
     memset(battleRecord, 0, sizeof(BattleCameraRecord));
-    battleRecord->unk_20 = 0.6981312f;
-    battleRecord->unk_2C = 13.0f;
-    battleRecord->actorSlotB = actorSlotB;
-    battleRecord->actorSlotA = actorSlotA;
+    battleRecord->fov = 0.6981312f;
+    battleRecord->radiusBase = 13.0f;
+    battleRecord->cameraActorSlot = actorSlotB;
+    battleRecord->lookAtActorSlot = actorSlotA;
     x3_battleSetActorSlots(actorSlotA, actorSlotB);
     x3_battleCameraSetPhase(3);
 }
@@ -837,15 +760,14 @@ char x3_gCamShotNameR02[8] = "r02";
 char x3_gCamShotNameR03[8] = "r03";
 char x3_gCamShotNameR04[8] = "r04";
 
-void *(*x3_gBattleCamShotCommandHandlers[8])(f32 *cmdArgs) = {0,         x3_camCmdWait, x3_camCmdStart, x3_camCmdLookAt,
+f32 *(*x3_gBattleCamShotCommandHandlers[8])(f32 *cmdArgs) = {0,         x3_camCmdWait, x3_camCmdStart, x3_camCmdLookAt,
                                                            x3_camCmdEye, x3_camCmdMove, x3_camCmdRoll,  0};
-unsigned char x3_gBattleCamShotControlStorage[0x50] = {0};
 CamShotScaleEntry x3_gCamShotScaleNoLevelRecord = {
     -0.241727918f, -0.410152078f, {0.0f, 1.0f}, -2.0999999f, 2.42000008f, 6.88000011f, 1.0f, 0, {0, 0, 0}};
 CamShotScaleEntry x3_gCamShotScaleLevelRecord = {
     -0.0317649692f, -0.412246466f, {0.0f, 1.0f}, -2.75999999f, 2.13000011f, 7.80000019f, 1.0f, 0, {0, 0, 0}};
-DoublewordAlignedVector4 x3_gBattleCameraFacingVectorA = {-0.248709232f, 0.426732689f, 0.0f, 1.0f};
-DoublewordAlignedVector4 x3_gBattleCameraFacingVectorB = {2.99000001f, 2.29999995f, 8.56000042f, 1.0f};
+Vector4 x3_gBattleCameraFacingVectorA = {-0.248709232f, 0.426732689f, 0.0f, 1.0f};
+Vector4 x3_gBattleCameraFacingVectorB = {2.99000001f, 2.29999995f, 8.56000042f, 1.0f};
 Vector4 x3_gBattleSpecialMoveSelectVectors[2] = {{0.270525843f, -3.14159036f, 0.0f, 1.0f},
                                               {0.88051796f, -3.14159036f, 0.0f, 1.0f}};
 Vector4 x3_gBattleSpecialMoveUpdateVectors[2] = {{0.0f, 1.0f, 1.70000005f, 1.0f}, {0.0f, 1.0f, 1.70000005f, 1.0f}};
@@ -1188,68 +1110,47 @@ CamShotEntry *x3_gCamShotScaledEntries[2] = {&x3_gCamShotEntryR2000, 0};
 CamShotEntry *x3_gCamShotRandomListR70[2] = {&x3_gCamShotEntryR70, 0};
 CamShotEntry *x3_gCamShotRandomListR80[4] = {&x3_gCamShotEntryR80, &x3_gCamShotEntryR81, &x3_gCamShotEntryR82, 0};
 
-unsigned char x3_gScratchWindowViewport[16]; /* gCameraWaveSavedEdgeX and gCameraWaveSavedEdgeY (tu265) are its words at +8
-                                             and +12 */
-unsigned char x3_gScratchWindowSourceSize[16];
 
-extern void *x3_gBattleCamShotRandomClearATable[];
-extern void *x3_gBattleCamShotSpecialLine[];
-extern void *x3_gBattleCamShotLines[];
-void *x3_actorSlotGetActor(s32 slot);
+extern CamShotEntry *x3_gBattleCamShotRandomClearATable[];
+extern CamShotEntry x3_gBattleCamShotSpecialLine;
+extern CamShotEntry *x3_gBattleCamShotLines[];
 
 /* Picks a shot from gBattleCamShotLines that differs from the last one played and starts it.
- * When the special shot gBattleCamShotSpecialLine is picked, both actor slots are looked up first.
- * kept: the null-actor guard decides where firstActor lives across the second actorSlotGetActor call. */
+ * When the special shot gBattleCamShotSpecialLine is picked, both actor slots are looked up first. */
 void x3_camShotPlayRandomLine(s32 firstActorSlot, s32 secondActorSlot) {
-    s32 pickedShot;
-    void *firstActor;
-    void *secondActor;
+    CamShotEntry *pickedShot;
 
     gBattleCamShotControl.shotFlags |= 1;
     do {
         pickedShot = x3_camShotPickRandom(x3_gBattleCamShotLines);
-        if (pickedShot == (s32)x3_gBattleCamShotSpecialLine) {
-            firstActor = x3_actorSlotGetActor(firstActorSlot);
-            secondActor = x3_actorSlotGetActor(secondActorSlot);
-            if (firstActor == 0 || secondActor == 0) {
-                secondActor = 0;
-            }
+        if (pickedShot == &x3_gBattleCamShotSpecialLine) {
+            /* The original looks both actors up and uses neither, the lookups load the slots. */
+            x3_actorSlotGetActor(firstActorSlot);
+            x3_actorSlotGetActor(secondActorSlot);
         }
-    } while (gBattleCamShotControl.lastLineId == pickedShot);
+    } while (gBattleCamShotControl.lastLine == pickedShot);
     gBattleCamShotControl.queue = x3_gBattleCamShotLines;
     x3_camShotApplyPicked(pickedShot, firstActorSlot, secondActorSlot);
-    gBattleCamShotControl.lastLineId = pickedShot;
+    gBattleCamShotControl.lastLine = pickedShot;
 }
 
 /* Clears shot flag bit 0, then starts a random shot of gBattleCamShotRandomClearATable that differs from the last one.
  */
 void x3_camShotSubmitRandomClearA(s32 firstActorSlot, s32 secondActorSlot) {
-    s32 pickedShot;
+    CamShotEntry *pickedShot;
 
     gBattleCamShotControl.shotFlags &= 0xFE;
     do {
         pickedShot = x3_camShotPickRandom(x3_gBattleCamShotRandomClearATable);
-    } while (gBattleCamShotControl.lastLineId == pickedShot);
+    } while (gBattleCamShotControl.lastLine == pickedShot);
     gBattleCamShotControl.queue = x3_gBattleCamShotRandomClearATable;
     x3_camShotApplyPicked(pickedShot, firstActorSlot, secondActorSlot);
-    gBattleCamShotControl.lastLineId = pickedShot;
+    gBattleCamShotControl.lastLine = pickedShot;
 }
 
-s32 x3_actorSlotGetExtent(s32 slot);
-
-typedef struct BattleActorSlots {
-    u8 battleMode;
-    u8 firstActorSlot;
-    u8 secondActorSlot;
-} BattleActorSlots;
-
-extern unsigned char x3_gBattleModeActors[];
-
-#define gBattleActorSlots (*(BattleActorSlots *)x3_gBattleModeActors)
-
-extern void *x3_gBattleCamShotModeTableDefault[];
-extern void *x3_gBattleCamShotModeTableExtent[];
-extern void *x3_gBattleCamShotEntryR26[];
+extern CamShotEntry *x3_gBattleCamShotModeTableDefault[];
+extern CamShotEntry *x3_gBattleCamShotModeTableExtent[];
+extern CamShotEntry x3_gBattleCamShotEntryR26;
 
 /* Mode shot: does nothing while shot flag bit 0 is set. Otherwise it picks a shot from one of two lists by the
  * two actors' extents (0xAF and 0xAB are the two values that select the second list), never repeats the last
@@ -1257,16 +1158,14 @@ extern void *x3_gBattleCamShotEntryR26[];
 void x3_camShotSubmitModeShot(void) {
     s32 firstExtent;
     s32 secondExtent;
-    void **shotTable;
-    s32 pickedShot;
-    s32 shotFlags;
+    CamShotEntry **shotTable;
+    CamShotEntry *pickedShot;
 
-    shotFlags = gBattleCamShotControl.shotFlags;
-    if (shotFlags & 1) {
+    if (gBattleCamShotControl.shotFlags & 1) {
         return;
     }
-    firstExtent = x3_actorSlotGetExtent(gBattleActorSlots.firstActorSlot);
-    secondExtent = x3_actorSlotGetExtent(gBattleActorSlots.secondActorSlot);
+    firstExtent = x3_actorSlotGetExtent(x3_gBattleModeActors.firstActorSlot);
+    secondExtent = x3_actorSlotGetExtent(x3_gBattleModeActors.secondActorSlot);
     if (firstExtent != 0xAF && firstExtent != 0xAB && secondExtent != 0xAF && secondExtent != 0xAB) {
         shotTable = x3_gBattleCamShotModeTableDefault;
     } else {
@@ -1274,18 +1173,18 @@ void x3_camShotSubmitModeShot(void) {
     }
     do {
         pickedShot = x3_camShotPickRandom(shotTable);
-        if (pickedShot == (s32)x3_gBattleCamShotEntryR26) {
-            if (x3_actorSlotGetActor(gBattleActorSlots.secondActorSlot) == 0) {
+        if (pickedShot == &x3_gBattleCamShotEntryR26) {
+            if (x3_actorSlotGetActor(x3_gBattleModeActors.secondActorSlot) == 0) {
                 return;
             }
         }
-    } while (gBattleCamShotControl.lastModeLineId == pickedShot);
+    } while (gBattleCamShotControl.lastModeLine == pickedShot);
     gBattleCamShotControl.queue = shotTable;
-    x3_camShotApplyPicked(pickedShot, gBattleActorSlots.firstActorSlot, gBattleActorSlots.secondActorSlot);
-    gBattleCamShotControl.lastModeLineId = pickedShot;
+    x3_camShotApplyPicked(pickedShot, x3_gBattleModeActors.firstActorSlot, x3_gBattleModeActors.secondActorSlot);
+    gBattleCamShotControl.lastModeLine = pickedShot;
 }
 
-extern void *x3_gBattleCamShotFixedClearATable[];
+extern CamShotEntry *x3_gBattleCamShotFixedClearATable[];
 
 /* Clears shot flag bit 0, then submits the shot list gBattleCamShotFixedClearATable through camShotSubmitRandom. */
 void x3_camShotSubmitFixedClearA(s32 firstActorSlot, s32 secondActorSlot) {
@@ -1293,7 +1192,7 @@ void x3_camShotSubmitFixedClearA(s32 firstActorSlot, s32 secondActorSlot) {
     x3_camShotSubmitRandom(x3_gBattleCamShotFixedClearATable, firstActorSlot, secondActorSlot);
 }
 
-extern void *x3_gBattleCamShotFixedSetBTable[];
+extern CamShotEntry *x3_gBattleCamShotFixedSetBTable[];
 
 /* Sets shot flag bit 0, then submits the shot list gBattleCamShotFixedSetBTable through camShotSubmitRandom. */
 void x3_camShotSubmitFixedSetB(s32 firstActorSlot, s32 secondActorSlot) {
@@ -1301,42 +1200,42 @@ void x3_camShotSubmitFixedSetB(s32 firstActorSlot, s32 secondActorSlot) {
     x3_camShotSubmitRandom(x3_gBattleCamShotFixedSetBTable, firstActorSlot, secondActorSlot);
 }
 
-extern void *x3_gBattleCamShotRandomClearBTable[];
+extern CamShotEntry *x3_gBattleCamShotRandomClearBTable[];
 
 /* Starts a random shot of gBattleCamShotRandomClearBTable that differs from the last one, remembers the list, then
  * clears shot flag bit 0. */
 void x3_camShotSubmitRandomClearB(s32 firstActorSlot, s32 secondActorSlot) {
-    s32 pickedShot;
+    CamShotEntry *pickedShot;
 
     do {
         pickedShot = x3_camShotPickRandom(x3_gBattleCamShotRandomClearBTable);
-    } while (gBattleCamShotControl.lastLineId == pickedShot);
+    } while (gBattleCamShotControl.lastLine == pickedShot);
     gBattleCamShotControl.queue = x3_gBattleCamShotRandomClearBTable;
     gBattleCamShotControl.shotFlags &= 0xFE;
     x3_camShotApplyPicked(pickedShot, firstActorSlot, secondActorSlot);
-    gBattleCamShotControl.lastLineId = pickedShot;
+    gBattleCamShotControl.lastLine = pickedShot;
 }
 
-extern void *x3_gBattleCamShotRandomSetCTable[];
+extern CamShotEntry *x3_gBattleCamShotRandomSetCTable[];
 
 /* Starts a random shot of gBattleCamShotRandomSetCTable that differs from the last one, remembers the list, then sets
  * shot flag bit 0. */
 void x3_camShotSubmitRandomSetC(s32 firstActorSlot, s32 secondActorSlot) {
-    s32 pickedShot;
+    CamShotEntry *pickedShot;
 
     do {
         pickedShot = x3_camShotPickRandom(x3_gBattleCamShotRandomSetCTable);
-    } while (gBattleCamShotControl.lastLineId == pickedShot);
+    } while (gBattleCamShotControl.lastLine == pickedShot);
     gBattleCamShotControl.queue = x3_gBattleCamShotRandomSetCTable;
     gBattleCamShotControl.shotFlags |= 1;
     x3_camShotApplyPicked(pickedShot, firstActorSlot, secondActorSlot);
-    gBattleCamShotControl.lastLineId = pickedShot;
+    gBattleCamShotControl.lastLine = pickedShot;
 }
 
 /* Shot names (" r05", " r26": a 0xC0C0400C header word and the name) and the short names used by the shot lists. */
-const unsigned int x3_gBattleCamShotTagR05[4] = {0xC0C0400C, 0x35307220, 0, 0};
+const char x3_gBattleCamShotTagR05[16] = "\014@\300\300 r05";
 
-const unsigned int x3_gBattleCamShotTagR26[4] = {0xC0C0400C, 0x36327220, 0, 0};
+const char x3_gBattleCamShotTagR26[16] = "\014@\300\300 r26";
 
 const char x3_gBattleCamShotNameR302[8] = "r302";
 
@@ -1358,128 +1257,128 @@ extern char x3_gBattleCamShotNameR36[];
 extern char x3_gBattleCamShotNameR37[];
 extern char x3_gBattleCamShotNameR38[];
 
-void *x3_gBattleCamShotSpecialLine[2] = {x3_gCamShotStreamCompact, x3_gBattleCamShotTagR05};
+CamShotEntry x3_gBattleCamShotSpecialLine = {x3_gCamShotStreamCompact, x3_gBattleCamShotTagR05};
 
-float x3_gBattleCamShotRShotStreamR06[26] = {
+f32 x3_gBattleCamShotRShotStreamR06[26] = {
     2.0f, 98313.0f, 3.0f, 0.449999988f, 0.0f, -1.79999995f, 0.0f, 4.0f, 0.400000006f, 1.70000005f, -1.5f, 8.5f, 5.0f,
     1.0f, 10.0f,    3.0f, 0.449999988f, 0.0f, -1.79999995f, 0.0f, 4.0f, 0.400000006f, 1.70000005f, -1.5f, 8.5f, 0.0f};
 
-void *x3_gBattleCamShotEntryR06[2] = {x3_gBattleCamShotRShotStreamR06, x3_gBattleCamShotNameR06};
+CamShotEntry x3_gBattleCamShotEntryR06 = {x3_gBattleCamShotRShotStreamR06, x3_gBattleCamShotNameR06};
 
-void *x3_gBattleCamShotLines[6] = {&x3_gCamShotEntryR02,         &x3_gCamShotEntryR03,      &x3_gCamShotEntryR04,
-                                x3_gBattleCamShotSpecialLine, x3_gBattleCamShotEntryR06, 0};
+CamShotEntry *x3_gBattleCamShotLines[6] = {&x3_gCamShotEntryR02,         &x3_gCamShotEntryR03,      &x3_gCamShotEntryR04,
+                                &x3_gBattleCamShotSpecialLine, &x3_gBattleCamShotEntryR06, 0};
 
-void *x3_gBattleCamShotRandomClearATable[6] = {
-    &x3_gCamShotEntryR02, &x3_gCamShotEntryR03, &x3_gCamShotEntryR04, x3_gBattleCamShotEntryR06, 0, 0};
+CamShotEntry *x3_gBattleCamShotRandomClearATable[6] = {
+    &x3_gCamShotEntryR02, &x3_gCamShotEntryR03, &x3_gCamShotEntryR04, &x3_gBattleCamShotEntryR06, 0, 0};
 
-float x3_gBattleCamShotRShotStreamR23[14] = {2.0f, 32769.0f,     3.0f,  0.5f,  0.0f,  -2.0f, 0.0f,
+f32 x3_gBattleCamShotRShotStreamR23[14] = {2.0f, 32769.0f,     3.0f,  0.5f,  0.0f,  -2.0f, 0.0f,
                                           4.0f, 0.200000003f, 17.5f, -5.0f, 20.0f, 0.0f,  0.0f};
 
-void *x3_gBattleCamShotEntryR23[2] = {x3_gBattleCamShotRShotStreamR23, x3_gBattleCamShotNameR23};
+CamShotEntry x3_gBattleCamShotEntryR23 = {x3_gBattleCamShotRShotStreamR23, x3_gBattleCamShotNameR23};
 
-float x3_gBattleCamShotRShotStreamR24[14] = {2.0f, 129.0f,       3.0f,  0.600000024f, 0.0f,   -2.5f, 0.0f,
+f32 x3_gBattleCamShotRShotStreamR24[14] = {2.0f, 129.0f,       3.0f,  0.600000024f, 0.0f,   -2.5f, 0.0f,
                                           4.0f, 0.800000012f, 21.0f, -2.29999995f, -20.0f, 0.0f,  0.0f};
 
-void *x3_gBattleCamShotEntryR24[2] = {x3_gBattleCamShotRShotStreamR24, x3_gBattleCamShotNameR24};
+CamShotEntry x3_gBattleCamShotEntryR24 = {x3_gBattleCamShotRShotStreamR24, x3_gBattleCamShotNameR24};
 
-float x3_gBattleCamShotRShotStreamR26[14] = {2.0f, 2050.0f,      3.0f,  0.699999988f, 0.0f,  -3.0f, 0.0f,
+f32 x3_gBattleCamShotRShotStreamR26[14] = {2.0f, 2050.0f,      3.0f,  0.699999988f, 0.0f,  -3.0f, 0.0f,
                                           4.0f, 0.699999988f, 25.0f, -16.5f,       -4.0f, 0.0f,  0.0f};
 
-void *x3_gBattleCamShotEntryR26[2] = {x3_gBattleCamShotRShotStreamR26, x3_gBattleCamShotTagR26};
+CamShotEntry x3_gBattleCamShotEntryR26 = {x3_gBattleCamShotRShotStreamR26, x3_gBattleCamShotTagR26};
 
-float x3_gBattleCamShotRShotStreamR27[14] = {2.0f, 32769.0f, 3.0f,  0.300000012f, 0.0f,  -3.0f, 0.0f,
+f32 x3_gBattleCamShotRShotStreamR27[14] = {2.0f, 32769.0f, 3.0f,  0.300000012f, 0.0f,  -3.0f, 0.0f,
                                           4.0f, 0.5f,     10.5f, 7.55000019f,  21.5f, 0.0f,  0.0f};
 
-void *x3_gBattleCamShotEntryR27[2] = {x3_gBattleCamShotRShotStreamR27, x3_gBattleCamShotNameR27};
+CamShotEntry x3_gBattleCamShotEntryR27 = {x3_gBattleCamShotRShotStreamR27, x3_gBattleCamShotNameR27};
 
-float x3_gBattleCamShotRShotStreamR28[26] = {2.0f,  2048.0f, 3.0f,  0.5f, 0.0f,  -2.5f,  0.0f,  4.0f, 0.0f,
+f32 x3_gBattleCamShotRShotStreamR28[26] = {2.0f,  2048.0f, 3.0f,  0.5f, 0.0f,  -2.5f,  0.0f,  4.0f, 0.0f,
                                           25.0f, -13.0f,  35.0f, 5.0f, 4.0f,  15.0f,  3.0f,  0.5f, 0.0f,
                                           -2.5f, 0.0f,    4.0f,  0.0f, 16.0f, -12.0f, 20.0f, 0.0f};
 
-void *x3_gBattleCamShotEntryR28[2] = {x3_gBattleCamShotRShotStreamR28, x3_gBattleCamShotNameR28};
+CamShotEntry x3_gBattleCamShotEntryR28 = {x3_gBattleCamShotRShotStreamR28, x3_gBattleCamShotNameR28};
 
-float x3_gBattleCamShotRShotStreamR29[26] = {
+f32 x3_gBattleCamShotRShotStreamR29[26] = {
     2.0f, 2048.0f, 3.0f, 0.300000012f, 0.0f, -3.0f, 0.0f, 4.0f, 0.5f, 15.5f, -2.0f, -6.30000019f, 5.0f,
     4.0f, 25.0f,   3.0f, 0.600000024f, 0.0f, -3.0f, 0.0f, 4.0f, 1.0f, 26.0f, -1.5f, 7.5f,         0.0f};
 
-void *x3_gBattleCamShotEntryR29[2] = {x3_gBattleCamShotRShotStreamR29, x3_gBattleCamShotNameR29};
+CamShotEntry x3_gBattleCamShotEntryR29 = {x3_gBattleCamShotRShotStreamR29, x3_gBattleCamShotNameR29};
 
-void *x3_gBattleCamShotModeTableDefault[8] = {x3_gBattleCamShotEntryR23,
-                                           x3_gBattleCamShotEntryR24,
-                                           x3_gBattleCamShotEntryR26,
-                                           x3_gBattleCamShotEntryR27,
-                                           x3_gBattleCamShotEntryR28,
-                                           x3_gBattleCamShotEntryR29,
+CamShotEntry *x3_gBattleCamShotModeTableDefault[8] = {&x3_gBattleCamShotEntryR23,
+                                           &x3_gBattleCamShotEntryR24,
+                                           &x3_gBattleCamShotEntryR26,
+                                           &x3_gBattleCamShotEntryR27,
+                                           &x3_gBattleCamShotEntryR28,
+                                           &x3_gBattleCamShotEntryR29,
                                            0,
                                            0};
 
-void *x3_gBattleCamShotModeTableExtent[6] = {
-    x3_gBattleCamShotEntryR23, x3_gBattleCamShotEntryR27, x3_gBattleCamShotEntryR28, x3_gBattleCamShotEntryR29, 0, 0};
+CamShotEntry *x3_gBattleCamShotModeTableExtent[6] = {
+    &x3_gBattleCamShotEntryR23, &x3_gBattleCamShotEntryR27, &x3_gBattleCamShotEntryR28, &x3_gBattleCamShotEntryR29, 0, 0};
 
-float x3_gBattleCamShotRShotStreamR30[14] = {2.0f, 6144.0f, 3.0f,  0.0f,  0.0f,   0.0f, 0.0f,
+f32 x3_gBattleCamShotRShotStreamR30[14] = {2.0f, 6144.0f, 3.0f,  0.0f,  0.0f,   0.0f, 0.0f,
                                           4.0f, 0.0f,    12.5f, -5.0f, -70.0f, 0.0f, 0.0f};
 
-void *x3_gBattleCamShotEntryR30[2] = {x3_gBattleCamShotRShotStreamR30, x3_gBattleCamShotNameR30};
+CamShotEntry x3_gBattleCamShotEntryR30 = {x3_gBattleCamShotRShotStreamR30, x3_gBattleCamShotNameR30};
 
-float x3_gBattleCamShotRShotStreamR31[14] = {2.0f, 2048.0f, 3.0f,  0.0f,  0.0f,   -2.0f, 0.0f,
+f32 x3_gBattleCamShotRShotStreamR31[14] = {2.0f, 2048.0f, 3.0f,  0.0f,  0.0f,   -2.0f, 0.0f,
                                           4.0f, 0.0f,    10.0f, -7.0f, -40.0f, 0.0f,  0.0f};
 
-void *x3_gBattleCamShotEntryR31[2] = {x3_gBattleCamShotRShotStreamR31, x3_gBattleCamShotNameR31};
+CamShotEntry x3_gBattleCamShotEntryR31 = {x3_gBattleCamShotRShotStreamR31, x3_gBattleCamShotNameR31};
 
-float x3_gBattleCamShotRShotStreamR32[14] = {2.0f, 4099.0f, 3.0f, 0.5f, 0.0f,  -3.20000005f, 0.0f,
+f32 x3_gBattleCamShotRShotStreamR32[14] = {2.0f, 4099.0f, 3.0f, 0.5f, 0.0f,  -3.20000005f, 0.0f,
                                           4.0f, 0.0f,    4.5f, 0.5f, 28.0f, 0.0f,         0.0f};
 
-void *x3_gBattleCamShotEntryR32[2] = {x3_gBattleCamShotRShotStreamR32, x3_gBattleCamShotNameR32};
+CamShotEntry x3_gBattleCamShotEntryR32 = {x3_gBattleCamShotRShotStreamR32, x3_gBattleCamShotNameR32};
 
-void *x3_gBattleCamShotFixedClearATable[4] = {x3_gBattleCamShotEntryR30, x3_gBattleCamShotEntryR31, x3_gBattleCamShotEntryR32, 0};
+CamShotEntry *x3_gBattleCamShotFixedClearATable[4] = {&x3_gBattleCamShotEntryR30, &x3_gBattleCamShotEntryR31, &x3_gBattleCamShotEntryR32, 0};
 
-float x3_gBattleCamShotRShotStreamR302[14] = {2.0f, 37123.0f, 3.0f, 0.349999994f, 0.0f,  -3.0f, 0.0f,
+f32 x3_gBattleCamShotRShotStreamR302[14] = {2.0f, 37123.0f, 3.0f, 0.349999994f, 0.0f,  -3.0f, 0.0f,
                                            4.0f, 0.0f,     3.5f, 1.0f,         18.0f, 0.0f,  0.0f};
 
-void *x3_gBattleCamShotEntryR302[2] = {x3_gBattleCamShotRShotStreamR302, x3_gBattleCamShotNameR302};
+CamShotEntry x3_gBattleCamShotEntryR302 = {x3_gBattleCamShotRShotStreamR302, x3_gBattleCamShotNameR302};
 
-float x3_gBattleCamShotRShotStreamR312[16] = {2.0f, 37123.0f, 3.0f,  0.300000012f, 0.0f, -3.0f,         0.0f, 4.0f,
+f32 x3_gBattleCamShotRShotStreamR312[16] = {2.0f, 37123.0f, 3.0f,  0.300000012f, 0.0f, -3.0f,         0.0f, 4.0f,
                                            0.0f, 4.0f,     -1.5f, 20.0f,        6.0f, 0.0925023779f, 0.0f, 0.0f};
 
-void *x3_gBattleCamShotEntryR312[2] = {x3_gBattleCamShotRShotStreamR312, x3_gBattleCamShotNameR312};
+CamShotEntry x3_gBattleCamShotEntryR312 = {x3_gBattleCamShotRShotStreamR312, x3_gBattleCamShotNameR312};
 
-void *x3_gBattleCamShotFixedSetBTable[4] = {x3_gBattleCamShotEntryR302, x3_gBattleCamShotEntryR312, 0, 0};
+CamShotEntry *x3_gBattleCamShotFixedSetBTable[4] = {&x3_gBattleCamShotEntryR302, &x3_gBattleCamShotEntryR312, 0, 0};
 
-float x3_gBattleCamShotRShotStreamR33[16] = {2.0f, 71681.0f, 3.0f,        0.349999994f, 0.0f, -3.0f,        0.0f, 4.0f,
+f32 x3_gBattleCamShotRShotStreamR33[16] = {2.0f, 71681.0f, 3.0f,        0.349999994f, 0.0f, -3.0f,        0.0f, 4.0f,
                                           0.0f, 3.5f,     1.70000005f, 22.0f,        6.0f, 0.209439352f, 0.0f, 0.0f};
 
-void *x3_gBattleCamShotEntryR33[2] = {x3_gBattleCamShotRShotStreamR33, x3_gBattleCamShotNameR33};
+CamShotEntry x3_gBattleCamShotEntryR33 = {x3_gBattleCamShotRShotStreamR33, x3_gBattleCamShotNameR33};
 
-float x3_gBattleCamShotRShotStreamR34[16] = {2.0f, 69633.0f, 3.0f,  0.0f,   0.0f, -3.5f,         -5.5f, 4.0f,
+f32 x3_gBattleCamShotRShotStreamR34[16] = {2.0f, 69633.0f, 3.0f,  0.0f,   0.0f, -3.5f,         -5.5f, 4.0f,
                                           0.0f, 8.5f,     -4.0f, -35.0f, 6.0f, -0.209439352f, 0.0f,  0.0f};
 
-void *x3_gBattleCamShotEntryR34[2] = {x3_gBattleCamShotRShotStreamR34, x3_gBattleCamShotNameR34};
+CamShotEntry x3_gBattleCamShotEntryR34 = {x3_gBattleCamShotRShotStreamR34, x3_gBattleCamShotNameR34};
 
-float x3_gBattleCamShotRShotStreamR35[30] = {
+f32 x3_gBattleCamShotRShotStreamR35[30] = {
     2.0f, 72192.0f, 3.0f, 0.0f, 0.0f, -3.5f, -5.5f, 4.0f, 0.0f, 3.0f, -4.0f,      -30.0f, 6.0f, -0.174532801f, 5.0f,
     4.0f, 25.0f,    3.0f, 0.5f, 0.0f, 3.0f,  0.0f,  4.0f, 1.0f, 3.0f, 2.4000001f, -17.0f, 6.0f, -0.174532801f, 0.0f};
 
-void *x3_gBattleCamShotEntryR35[2] = {x3_gBattleCamShotRShotStreamR35, x3_gBattleCamShotNameR35};
+CamShotEntry x3_gBattleCamShotEntryR35 = {x3_gBattleCamShotRShotStreamR35, x3_gBattleCamShotNameR35};
 
-void *x3_gBattleCamShotRandomClearBTable[4] = {x3_gBattleCamShotEntryR33, x3_gBattleCamShotEntryR34, x3_gBattleCamShotEntryR35, 0};
+CamShotEntry *x3_gBattleCamShotRandomClearBTable[4] = {&x3_gBattleCamShotEntryR33, &x3_gBattleCamShotEntryR34, &x3_gBattleCamShotEntryR35, 0};
 
-float x3_gBattleCamShotRShotStreamR36[16] = {2.0f, 4353.0f,     3.0f,        0.349999994f, 0.0f, -3.0f,        0.0f, 4.0f,
+f32 x3_gBattleCamShotRShotStreamR36[16] = {2.0f, 4353.0f,     3.0f,        0.349999994f, 0.0f, -3.0f,        0.0f, 4.0f,
                                           0.0f, 3.70000005f, 1.70000005f, 19.0f,        6.0f, 0.174532801f, 0.0f, 0.0f};
 
-void *x3_gBattleCamShotEntryR36[2] = {x3_gBattleCamShotRShotStreamR36, x3_gBattleCamShotNameR36};
+CamShotEntry x3_gBattleCamShotEntryR36 = {x3_gBattleCamShotRShotStreamR36, x3_gBattleCamShotNameR36};
 
-float x3_gBattleCamShotRShotStreamR37[28] = {2.0f,  6144.0f, 3.0f, 0.0f,  0.0f, -3.0f, 0.0f,  4.0f, 0.0f, 3.79999995f,
+f32 x3_gBattleCamShotRShotStreamR37[28] = {2.0f,  6144.0f, 3.0f, 0.0f,  0.0f, -3.0f, 0.0f,  4.0f, 0.0f, 3.79999995f,
                                           0.5f,  -19.0f,  1.0f, 40.0f, 5.0f, 7.0f,  5.0f,  3.0f, 1.0f, 0.0f,
                                           -3.0f, 0.0f,    4.0f, 1.0f,  3.0f, 1.0f,  22.0f, 0.0f};
 
-void *x3_gBattleCamShotEntryR37[2] = {x3_gBattleCamShotRShotStreamR37, x3_gBattleCamShotNameR37};
+CamShotEntry x3_gBattleCamShotEntryR37 = {x3_gBattleCamShotRShotStreamR37, x3_gBattleCamShotNameR37};
 
-float x3_gBattleCamShotRShotStreamR38[16] = {2.0f, 4097.0f, 3.0f,  0.0f,   0.0f, -3.0f,        0.0f, 4.0f,
+f32 x3_gBattleCamShotRShotStreamR38[16] = {2.0f, 4097.0f, 3.0f,  0.0f,   0.0f, -3.0f,        0.0f, 4.0f,
                                           1.0f, 6.5f,    -1.5f, -25.0f, 6.0f, 0.174532801f, 0.0f, 0.0f};
 
-void *x3_gBattleCamShotEntryR38[2] = {x3_gBattleCamShotRShotStreamR38, x3_gBattleCamShotNameR38};
+CamShotEntry x3_gBattleCamShotEntryR38 = {x3_gBattleCamShotRShotStreamR38, x3_gBattleCamShotNameR38};
 
-void *x3_gBattleCamShotRandomSetCTable[4] = {x3_gBattleCamShotEntryR36, x3_gBattleCamShotEntryR37, x3_gBattleCamShotEntryR38, 0};
+CamShotEntry *x3_gBattleCamShotRandomSetCTable[4] = {&x3_gBattleCamShotEntryR36, &x3_gBattleCamShotEntryR37, &x3_gBattleCamShotEntryR38, 0};
 
 /* .sdata: the shot names (4-byte arrays, 8-aligned). */
 char x3_gBattleCamShotNameR06[] = "r06";

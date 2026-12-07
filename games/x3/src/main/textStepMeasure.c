@@ -1,25 +1,20 @@
 #include "common.h"
+#include "main/textStep.h"
+#include "main/textStepMeasure.h"
 
-typedef unsigned char u8;
-
-typedef signed char s8;
-
-typedef int s32;
-
-s32 x3_textIsNewlineEscape(s8 *text);
-s8 *x3_packetSlotAfterHeader(s8 *packetHeaderSlot);
-s32 x3_textLineWidth(void *text);
+#include "main/textPacketWrite.h"
+char *x3_packetSlotAfterHeader(char *packetHeaderSlot);
 
 /* Measures a text that has literal newline escapes (a backslash and n, found by textIsNewlineEscape): *maxWidth gets
  * the width of the widest line, *height and the return value get the number of lines. */
-s32 x3_textMeasureLines(float *maxWidth, float *height, s8 *text) {
-    float lineCount;
-    float lineStep;
-    s8 *cursor = text;
-    s8 *lineStart = text;
-    s8 savedChar;
-    s8 *nextCursor;
-    float lineWidth;
+s32 x3_textMeasureLines(f32 *maxWidth, f32 *height, char *text) {
+    f32 lineCount;
+    f32 lineStep;
+    char *cursor = text;
+    char *lineStart = text;
+    char savedChar;
+    char *nextCursor;
+    f32 lineWidth;
 
     *maxWidth = 0.0f;
     lineCount = 1.0f;
@@ -46,7 +41,7 @@ s32 x3_textMeasureLines(float *maxWidth, float *height, s8 *text) {
         }
         savedChar = *cursor;
         *cursor = 0;
-        lineWidth = (float)x3_textLineWidth(lineStart);
+        lineWidth = (f32)x3_textLineWidth(lineStart);
         if (*maxWidth < lineWidth) {
             *maxWidth = lineWidth;
         }
@@ -59,29 +54,20 @@ s32 x3_textMeasureLines(float *maxWidth, float *height, s8 *text) {
     return (s32)lineCount;
 }
 
-/* Record of a text step or movie layer: redrawFlags at +0x00, pendingCount at +0x38. */
-typedef struct TextStepRecord {
-    s32 redrawFlags;
-    u8 unk_04[0x38 - 0x04];
-    s32 pendingCount;
-} TextStepRecord;
-
-s32 x3_textDrawPacket();
-s32 x3_textSkipNewlines();
-s32 x3_xglFontGetStringWidth();
+s32 x3_xglFontGetStringWidth(const char *text);
 
 /* Pixel width of a line of text: skips its newline escapes (textSkipNewlines), lays it out with textDrawPacket
- * into the 0x70000000 scratchpad work area and returns the width xglFontGetStringWidth reports. */
-s32 x3_textLineWidth(void *text) {
-    s32 textEnd;
+ * into the text work area (the scratchpad of the original) and returns the width xglFontGetStringWidth reports. */
+s32 x3_textLineWidth(char *text) {
+    char *textEnd;
+
     textEnd = x3_textSkipNewlines(text, 1);
-    x3_textDrawPacket(0x70000000, text, textEnd, 0);
-    return x3_xglFontGetStringWidth(0x70000000);
+    x3_textDrawPacket(x3_gTextScratch, text, textEnd, 0);
+    return x3_xglFontGetStringWidth(x3_gTextScratch);
 }
 
-/* Starts the opening animation of a text step: clears the timer (pendingCount) and sets status bit 0x2 (redrawFlags).
- */
-void x3_textStepBeginOpening(TextStepRecord *record) {
-    record->pendingCount = 0;
-    record->redrawFlags |= 2;
+/* Starts the opening animation of a text step: clears the open timer and sets status bit 0x2. */
+void x3_textStepBeginOpening(TextStep *textStep) {
+    textStep->openTimer = 0.0f;
+    textStep->statusBits |= 2;
 }

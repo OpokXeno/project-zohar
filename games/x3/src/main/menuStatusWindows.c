@@ -10,7 +10,6 @@
 #include "main/partyRoster.h"
 #include "main/equipSkill.h"
 #include "main/fontSprite.h"
-#include "ov04/main_calls.h"
 #include "ov02/battle_data_records.h"
 #include "ov02/battle_text.h"
 #include "main/systemMessageTable.h"
@@ -25,6 +24,9 @@
 #include "main/portraitCell.h"
 #include "ov02/exp_record.h"
 
+/* A colour word of the status card fills: red, green, blue and alpha in the four bytes, low to high. */
+#define STATUS_CARD_COLOUR(red, green, blue, alpha)                                                                    \
+    ((u32)(red) | ((u32)(green) << 8) | ((u32)(blue) << 16) | ((u32)(alpha) << 24))
 /* HP colours of the status cards and the character panels: HP not above zero, and HP at most a quarter of the
    maximum. */
 #define CHARACTER_PANEL_HP_CRITICAL_COLOUR 0x801D115A
@@ -524,7 +526,7 @@ void x3_pagedTableDrawPage(PagedTable *table, s32 x, s32 y, s32 reveal) {
         switch (table->entryKeys[entry].flags & PAGED_TABLE_KEY_KIND_MASK) {
         case 1:
         default: text = table->entryPointers[entry]; break;
-        case 5: text = x3_messageTextGet((s32)table->entryPointers[entry]); break;
+        case 5: text = x3_messageTextGet(PAGED_TABLE_INT(table->entryPointers[entry])); break;
         }
         if (!(table->entryKeys[entry].flags & PAGED_TABLE_KEY_HIDDEN)) {
             if (table->entryKeys[entry].flags & PAGED_TABLE_KEY_FIXED_FRAME) {
@@ -820,11 +822,11 @@ void x3_characterStatusCardDraw(ScreenPoint *position, s32 character, s32 layout
     rect.bottom = rect.top + card->boxHeight;
     x3_fontQueueColorState(0x73221E1D);
     x3_xglFontDrawBoxBlend(&rect, 2, 0, 0);
-    colours[0] = GS_SET_RGBAQ(0x2F, 0x80, 0x71, highlight >> 9, 0);
-    colours[1] = GS_SET_RGBAQ(0x2F, 0x80, 0x71, 0, 0);
+    colours[0] = STATUS_CARD_COLOUR(0x2F, 0x80, 0x71, highlight >> 9);
+    colours[1] = STATUS_CARD_COLOUR(0x2F, 0x80, 0x71, 0);
     x3_fontQueueRectFourColors(&rect, colours, 0x101);
-    colours[0] = GS_SET_RGBAQ(0x50, 0x54, 0x80, 0, 0);
-    colours[1] = GS_SET_RGBAQ(0x50, 0x54, 0x80, (highlight & 0xFF) >> 1, 0);
+    colours[0] = STATUS_CARD_COLOUR(0x50, 0x54, 0x80, 0);
+    colours[1] = STATUS_CARD_COLOUR(0x50, 0x54, 0x80, (highlight & 0xFF) >> 1);
     x3_fontQueueRectFourColors(&rect, colours, 0x101);
     x3_fontQueueColorState(0x80808080);
     /* rect's left/top are the point the glyph drawer reads. */
@@ -996,11 +998,11 @@ void x3_unitStatusCardDraw(ScreenPoint *position, s32 unit, s32 layout, s32 high
     rect.bottom = rect.top + card->boxHeight;
     x3_fontQueueColorState(0x73221E1D);
     x3_xglFontDrawBoxBlend(&rect, 2, 0, 0);
-    colours[0] = GS_SET_RGBAQ(0x2F, 0x80, 0x71, highlight >> 9, 0);
-    colours[1] = GS_SET_RGBAQ(0x2F, 0x80, 0x71, 0, 0);
+    colours[0] = STATUS_CARD_COLOUR(0x2F, 0x80, 0x71, highlight >> 9);
+    colours[1] = STATUS_CARD_COLOUR(0x2F, 0x80, 0x71, 0);
     x3_fontQueueRectFourColors(&rect, colours, 0x101);
-    colours[0] = GS_SET_RGBAQ(0x50, 0x54, 0x80, 0, 0);
-    colours[1] = GS_SET_RGBAQ(0x50, 0x54, 0x80, (highlight & 0xFF) >> 1, 0);
+    colours[0] = STATUS_CARD_COLOUR(0x50, 0x54, 0x80, 0);
+    colours[1] = STATUS_CARD_COLOUR(0x50, 0x54, 0x80, (highlight & 0xFF) >> 1);
     x3_fontQueueRectFourColors(&rect, colours, 0x101);
     x3_fontQueueColorState(0x80808080);
     /* rect's left/top are the point the glyph drawers read. */
@@ -1618,19 +1620,19 @@ void x3_optionListDraw(s32 x, s32 y, PagedTable *table, s32 separateLast) {
     x3_xglFontSetColor(0x62, 0x62, 0x62);
     rect.top = y + 0xF;
     for (i = 0; i < count; i++) {
-        x3_xglFontPrintIndexed(x + 0x11, rect.top, x3_messageTextGet((s32)x3_pagedTableGetEntryAt(table, i) + 0x19A));
+        x3_xglFontPrintIndexed(x + 0x11, rect.top, x3_messageTextGet(PAGED_TABLE_INT(x3_pagedTableGetEntryAt(table, i)) + 0x19A));
         rect.top += 0x16;
     }
     if (separateLast) {
         grey = (0x62 * x3_pagedTableGetFlagByte(table, count)) >> 7;
         x3_xglFontSetColor(grey, grey, grey);
         rect.top = y + count * 22 + 0x1E;
-        x3_xglFontPrintIndexed(x + 0x11, rect.top, x3_messageTextGet((s32)x3_pagedTableGetEntryAt(table, count) + 0x19A));
+        x3_xglFontPrintIndexed(x + 0x11, rect.top, x3_messageTextGet(PAGED_TABLE_INT(x3_pagedTableGetEntryAt(table, count)) + 0x19A));
     }
     rect.top = y + 0xF;
     for (i = 0; i < count; i++) {
         valueTextId = 0;
-        switch ((s32)x3_pagedTableGetEntryAt(table, i)) {
+        switch (PAGED_TABLE_INT(x3_pagedTableGetEntryAt(table, i))) {
         case 0: valueTextId = x3_gSaveImage.soundMode + 0x1B0; break;
         case 1: valueTextId = 0x1AF - x3_gSaveImage.subtitlesOn; break;
         case 2: valueTextId = x3_gSaveImage.vibrationOff + 0x1AE; break;

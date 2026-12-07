@@ -1,67 +1,37 @@
+/* The interaction targets of the player: the units the player can talk to or examine this frame, sorted by distance.
+ * For the port the units are the map unit records (RgDispModel) and their actors, and the sorted list holds the event
+ * entries themselves (the original kept them in a table it declared as unit pointers). */
 #include "common.h"
 
 #include "shared.h"
-#include "quadword.h"
-typedef int s32;
+#include "main/rg_dispmodel.h"
+#include "main/xenoActor.h"
+#include "main/gameLoop.h"
+#include "main/undulate.h"
+#include "main/xgl_2.h"
+#include "main/interactTargets.h"
+
+/* A distance above every candidate's: the start of the search for the nearest. */
+#define INTERACT_DISTANCE_NONE (7 << 28)
 
 extern s32 x3_gDispModelEventCount;
-
-typedef struct DispModelBlock {
-    u8 unmodeled_00[0xC0];
-    s32 lookupKey;
-} DispModelBlock;
-
-typedef struct DistancePose {
-    u8 unmodeled_00[0x14];
-    f32 scaleAt14;
-    u8 unmodeled_18[0x1C - 0x18];
-    f32 scaleAt1C;
-    u8 unmodeled_20[0x6A0 - 0x20];
-} DistancePose;
-
-typedef struct DistanceModel {
-    u32 modelFlags;
-    u8 unmodeled_04[0x10 - 0x04];
-    s32 displayKind;
-    u8 unmodeled_14[0x24 - 0x14];
-    DistancePose *pose;
-    s32 eventKind;
-    u8 unmodeled_2C[0x40 - 0x2C];
-    Vector4 position;
-    u8 unmodeled_50[0xB0 - 0x50];
-    Vector4 distanceTarget;
-    u8 unmodeled_C0[0x134 - 0xC0];
-    f32 eventRange;
-    f32 heightBand;
-    u32 sectorMaskBits;
-    u8 unmodeled_140[0x150 - 0x140];
-    DispModelBlock eventKeyBlock;
-} DistanceModel;
-
 extern s32 x3_gDispModelPreviousEventCount;
-extern DistanceModel *x3_gDispModelEventSorted[];
-DistanceModel *x3_RgDispModelFindByKey(s32 key);
-DistanceModel *x3_RgDispModelNextByKind(s32 displayKind, DistanceModel *prev);
-s32 x3_interactTargetTest(DistanceModel *owner, DistanceModel *model);
+extern InteractCandidate *x3_gDispModelEventSorted[INTERACT_CANDIDATE_COUNT];
+extern InteractCandidate x3_gDispModelEventSlots[INTERACT_CANDIDATE_COUNT];
 
-s32 x3_interactTargetPush(DistanceModel *owner, DistanceModel *model);
-void x3_interactCandidatesSort(void);
-
-/* The event array: each slot holds slotEventKind (flag bits 0x40000000 and 0x20000000 mark state) and distanceMilli. */
-DistanceModel *x3_interactTargetFind(s32 key, u32 selectionMode);
 void x3_seVoiceStartDefault(unsigned int handle);
 
 /* Per-frame rebuild of the list of interaction targets of the player: resets the pending event slots, collects the
    candidates (kind 0x10052 and 2), sorts them with interactCandidatesSort and starts the default voice (13) when the
    first event lacks flag 0x20000000. */
 void x3_interactTargetsRebuild(void) {
-    DistanceModel *owner;
-    DistanceModel *candidate;
+    RgDispModel *owner;
+    RgDispModel *candidate;
 
     owner = x3_RgDispModelFindByKey(0);
     x3_gDispModelPreviousEventCount = x3_gDispModelEventCount;
     x3_gDispModelEventCount = 0;
-    memset(x3_gDispModelEventSorted, 0, 0x50);
+    memset(x3_gDispModelEventSorted, 0, sizeof(x3_gDispModelEventSorted));
     if (!(owner->modelFlags & 0x400000)) {
         return;
     }
@@ -82,38 +52,24 @@ void x3_interactTargetsRebuild(void) {
     if (x3_gDispModelEventCount == 0) {
         return;
     }
-    if (!(x3_interactTargetFind(0, 3)->modelFlags & 0x20000000)) {
+    if (!(x3_interactTargetFind(0, 3)->slotEventKind & 0x20000000)) {
         x3_seVoiceStartDefault(13);
     }
 }
 
 f32 x3_MMathCalcDist(const Vector4 *fromPoint, const Vector4 *toPoint);
 s32 x3_interactCandidatePush(s32 eventKind, f32 scale);
-
-typedef struct DistanceCamera {
-    u8 unmodeled_00[0x94];
-    f32 fov;
-    u8 unmodeled_98[0xD0 - 0x98];
-    u8 eye[0x10];
-} DistanceCamera;
-
-typedef struct DistanceLoopRuntime {
-    u8 unmodeled_00[0x28];
-    DistanceCamera *camera;
-    u8 unmodeled_2C[0x30 - 0x2C];
-    Vector4 direction;
-} DistanceLoopRuntime;
-
-extern DistanceLoopRuntime x3_gGameLoopRuntimeStorage;
 float x3_MMathVectorDotProduct(const Vector4 *a, const Vector4 *b);
-void x3_MMathCalcDirVector(Vector4 *dst, void *eye, Vector4 *pos);
-s32 x3_mapUnitSectorClassify(DistanceModel *box, DistanceModel *point);
+Vector4 *x3_MMathCalcDirVector(Vector4 *outVector, const Vector4 *fromPoint, const Vector4 *toPoint);
+s32 x3_mapUnitSectorClassify(RgDispModel *box, RgDispModel *point);
 
-s32 x3_interactTargetOcclusionClear(DistanceModel *owner, DistanceModel *model);
+s32 x3_interactTargetOcclusionClear(RgDispModel *owner, RgDispModel *model);
 
 /* Tests whether the player (owner) can interact with model: range, height band, sector mask, view direction and
-   occlusion; a hit pushes it as an event (interactCandidatePush). The 0x400 flag skips the occlusion test. */
-s32 x3_interactTargetTest(DistanceModel *owner, DistanceModel *model) {
+   occlusion; a hit pushes it as an event (interactCandidatePush). The 0x400 flag skips the occlusion test. The range,
+   the height band and the sector mask are the unit's halfScale0, halfScale1 and unk_13C, the view comes from the
+   camera of the game loop block (its travel view: the field of view and the eye). */
+s32 x3_interactTargetTest(RgDispModel *owner, RgDispModel *model) {
     AlignedVector4 targetPos;
     AlignedVector4 viewDir;
     f32 distance;
@@ -122,31 +78,33 @@ s32 x3_interactTargetTest(DistanceModel *owner, DistanceModel *model) {
     s32 sectorIndex;
     s32 sectorMask;
     f32 viewDot;
+    XglCamera *camera;
 
     if (!(model->modelFlags & 0x200000)) {
         return 0;
     }
-    QuadwordCopyT0NoClobber(&targetPos, &model->position);
-    if (model->pose != 0) {
-        targetPos.y += model->pose->scaleAt14 * 0.5f;
+    targetPos = model->position;
+    if (model->actor != 0) {
+        targetPos.y += model->actor->extents.y * 0.5f;
     }
     distance = x3_MMathCalcDist(&owner->position, &targetPos);
-    if (distance > model->eventRange) {
+    if (distance > model->halfScale0) {
         return 0;
     }
     ownerHeight = owner->position.y;
     heightDelta = ownerHeight - model->position.y;
-    if (heightDelta < -model->heightBand || heightDelta > model->heightBand) {
+    if (heightDelta < -model->halfScale1 || heightDelta > model->halfScale1) {
         return 0;
     }
     sectorIndex = x3_mapUnitSectorClassify(model, owner);
     sectorMask = 1 << (sectorIndex * 4);
-    if (!(model->sectorMaskBits & sectorMask)) {
+    if (!((u32)model->unk_13C & sectorMask)) {
         return 0;
     }
-    x3_MMathCalcDirVector(&viewDir, x3_gGameLoopRuntimeStorage.camera->eye, &targetPos);
-    viewDot = x3_MMathVectorDotProduct(&x3_gGameLoopRuntimeStorage.direction, &viewDir);
-    heightDelta = viewDot + x3_gGameLoopRuntimeStorage.camera->fov * 0.15915495f;
+    camera = GAME_LOOP_BLOCK->camera;
+    x3_MMathCalcDirVector(&viewDir, &camera->travel.position, &targetPos);
+    viewDot = x3_MMathVectorDotProduct(&GAME_LOOP_BLOCK->viewDirection, &viewDir);
+    heightDelta = viewDot + camera->travel.fov * 0.15915495f;
     if (heightDelta < 1.0f) {
         return 0;
     }
@@ -155,37 +113,38 @@ s32 x3_interactTargetTest(DistanceModel *owner, DistanceModel *model) {
             return 0;
         }
     }
-    return x3_interactCandidatePush(model->eventKind, distance);
+    return x3_interactCandidatePush(model->lookupKey, distance);
 }
 
-s32 x3_walkMeshSegmentClear(Vector4 *a, Vector4 *b, void *c, void *d);
-s32 x3_isPointNearSegmentXZ(Vector4 *a, Vector4 *b, Vector4 *c, f32 scale);
+s32 x3_walkMeshSegmentClear(Vector4 *segmentFrom, Vector4 *segmentTo, MapCollisionObject *walker, MapRecord **cursor);
+s32 x3_isPointNearSegmentXZ(Vector4 *segmentStart, Vector4 *segmentEnd, Vector4 *point, f32 radius);
 
-/* The top of a model's band: its position.y plus 95% of pose scaleAt14. */
-static inline f32 distanceTop(DistanceModel *model) {
-    return model->position.y + model->pose->scaleAt14 * 0.95f;
+/* The top of a unit's band: its position.y plus 95% of the height of its actor. */
+static inline f32 distanceTop(RgDispModel *model) {
+    return model->position.y + model->actor->extents.y * 0.95f;
 }
 
-/* Occlusion test: walkMeshSegmentClear must pass for the pair, then each other kind-0xD0 model must clear it in height
-   or pass isPointNearSegmentXZ. Returns 1 when clear. */
-s32 x3_interactTargetOcclusionClear(DistanceModel *owner, DistanceModel *model) {
+/* Occlusion test: walkMeshSegmentClear must pass for the pair (with the collision object of the target's actor and the
+   triangle of the owner's), then each other kind-0xD0 unit must clear it in height or pass isPointNearSegmentXZ with
+   the radius of its actor. Returns 1 when clear. */
+s32 x3_interactTargetOcclusionClear(RgDispModel *owner, RgDispModel *model) {
     s32 occlusionClear;
-    DistanceModel *otherModel;
+    RgDispModel *otherModel;
     f32 bottom;
     f32 top;
-    Vector4 unused; /* kept: its stack slot keeps the frame layout that matches */
 
-    occlusionClear = x3_walkMeshSegmentClear(&model->position, &owner->position, model->pose + 1, owner->pose + 1);
+    occlusionClear = x3_walkMeshSegmentClear(&model->position, &owner->position, &model->actor->collision[0],
+                                             &owner->actor->collision[0].record);
     if (occlusionClear) {
         bottom = model->position.y;
         top = distanceTop(model);
         otherModel = 0;
         occlusionClear = 1;
         while ((otherModel = x3_RgDispModelNextByKind(0xD0, otherModel)) != 0) {
-            if (otherModel != model && !(otherModel->modelFlags & 0x0C) && otherModel->pose != 0 &&
-                (otherModel->displayKind != 16 || (otherModel->modelFlags & 0x200000))) {
+            if (otherModel != model && !(otherModel->modelFlags & 0x0C) && otherModel->actor != 0 &&
+                (otherModel->spawnKind != 16 || (otherModel->modelFlags & 0x200000))) {
                 occlusionClear = x3_isPointNearSegmentXZ(&owner->position, &model->position, &otherModel->position,
-                                                      otherModel->pose->scaleAt1C) == 0;
+                                                         otherModel->actor->extents.w) == 0;
                 if (!occlusionClear) {
                     if (distanceTop(otherModel) <= bottom) {
                         occlusionClear = 1;
@@ -203,23 +162,16 @@ s32 x3_interactTargetOcclusionClear(DistanceModel *owner, DistanceModel *model) 
     return occlusionClear;
 }
 
-/* Pushes model as an event when its 0x04000000 flag is set, at the owner-to-target distance. */
-s32 x3_interactTargetPush(DistanceModel *owner, DistanceModel *model) {
+/* Pushes a person as an event when its 0x04000000 flag is set, at the distance from the owner to its talk point. */
+s32 x3_interactTargetPush(RgDispModel *owner, RgDispModel *model) {
     f32 distance;
 
     if (!(model->modelFlags & 0x04000000)) {
         return 0;
     }
-    distance = x3_MMathCalcDist(&owner->position, &model->distanceTarget);
-    return x3_interactCandidatePush(model->eventKind | 0x20000000, distance);
+    distance = x3_MMathCalcDist(&owner->position, &model->vectorB0);
+    return x3_interactCandidatePush(model->lookupKey | 0x20000000, distance);
 }
-
-typedef struct InteractCandidate {
-    s32 slotEventKind;
-    s32 distanceMilli;
-} InteractCandidate;
-
-extern InteractCandidate x3_gDispModelEventSlots[];
 
 /* Appends one event (kind, scale * 1000) to the 20-slot array; returns 0 when it is full. */
 s32 x3_interactCandidatePush(s32 eventKind, f32 scale) {
@@ -227,7 +179,7 @@ s32 x3_interactCandidatePush(s32 eventKind, f32 scale) {
     s32 *pendingCount;
     InteractCandidate *candidateSlot;
 
-    if (x3_gDispModelEventCount >= 20) {
+    if (x3_gDispModelEventCount >= INTERACT_CANDIDATE_COUNT) {
         return 0;
     }
     pendingCount = &x3_gDispModelEventCount;
@@ -259,15 +211,15 @@ void x3_interactCandidatesSort(void) {
         interactCandidateMark(&candidateSlot->slotEventKind);
     }
     for (i = 0; i < x3_gDispModelEventCount; i++) {
-        best = 0x70000000;
+        best = INTERACT_DISTANCE_NONE;
         candidateSlot = x3_gDispModelEventSlots;
         for (j = 0; j < x3_gDispModelEventCount; j++, candidateSlot++) {
             if ((candidateSlot->slotEventKind & 0x40000000) && candidateSlot->distanceMilli < best) {
-                x3_gDispModelEventSorted[i] = (DistanceModel *)candidateSlot;
+                x3_gDispModelEventSorted[i] = candidateSlot;
                 best = candidateSlot->distanceMilli;
             }
         }
-        candidateSlot = (InteractCandidate *)x3_gDispModelEventSorted[i];
+        candidateSlot = x3_gDispModelEventSorted[i];
         candidateSlot->slotEventKind &= ~0x40000000;
     }
 }
@@ -278,8 +230,8 @@ s32 x3_eventCountGet(void) {
 }
 
 /* Finds an entry of the event array by key (its flags): mode 0 exact, 1 previous, 2 next, 3 the first entry. */
-DistanceModel *x3_interactTargetFind(s32 key, u32 selectionMode) {
-    DistanceModel *candidate;
+InteractCandidate *x3_interactTargetFind(s32 key, u32 selectionMode) {
+    InteractCandidate *candidate;
     s32 pendingCount;
     s32 i;
 
@@ -294,7 +246,7 @@ DistanceModel *x3_interactTargetFind(s32 key, u32 selectionMode) {
     case 0:
         for (i = 0; i < x3_gDispModelEventCount; i++) {
             candidate = x3_gDispModelEventSorted[i];
-            if (candidate->modelFlags == key) {
+            if (candidate->slotEventKind == key) {
                 return candidate;
             }
         }
@@ -302,7 +254,7 @@ DistanceModel *x3_interactTargetFind(s32 key, u32 selectionMode) {
     case 1:
         for (i = 0; i < x3_gDispModelEventCount; i++) {
             candidate = x3_gDispModelEventSorted[i];
-            if (candidate->modelFlags == key) {
+            if (candidate->slotEventKind == key) {
                 break;
             }
         }
@@ -317,7 +269,7 @@ DistanceModel *x3_interactTargetFind(s32 key, u32 selectionMode) {
     case 2:
         for (i = 0; i < x3_gDispModelEventCount; i++) {
             candidate = x3_gDispModelEventSorted[i];
-            if (candidate->modelFlags == key) {
+            if (candidate->slotEventKind == key) {
                 break;
             }
         }
@@ -335,11 +287,10 @@ DistanceModel *x3_interactTargetFind(s32 key, u32 selectionMode) {
     return 0;
 }
 
-/* Sets the 0x08000000 or 0x02000000 flag of the display record whose key is key & 0xFFFFFF, by the flags of the event
- * entry. */
+/* Sets the 0x08000000 or 0x02000000 flag of the unit whose key is key & 0xFFFFFF, by the flags of the event entry. */
 s32 x3_eventKeyApplyToRecord(s32 key) {
-    DistanceModel *eventEntry;
-    DistanceModel *displayRecord;
+    InteractCandidate *eventEntry;
+    RgDispModel *displayRecord;
     s32 recordKey;
 
     eventEntry = x3_interactTargetFind(key, 0);
@@ -351,7 +302,7 @@ s32 x3_eventKeyApplyToRecord(s32 key) {
     if (displayRecord == 0) {
         return 0;
     }
-    if (eventEntry->modelFlags & 0x20000000) {
+    if (eventEntry->slotEventKind & 0x20000000) {
         displayRecord->modelFlags |= 0x08000000;
     } else {
         displayRecord->modelFlags |= 0x02000000;
@@ -359,35 +310,34 @@ s32 x3_eventKeyApplyToRecord(s32 key) {
     return 1;
 }
 
-/* Frame driver: keeps block->lookupKey pointing at the first event while the event entry still exists. */
+/* Frame driver: keeps the talk entry of the player (its kind block) on the first event while that event still
+ * exists. */
 void x3_interactTargetFrameDriver(void) {
-    DistanceModel *owner;
-    DispModelBlock *modelBlock;
-    DistanceModel *firstEvent;
+    RgDispModel *owner;
+    InteractCandidate *firstEvent;
 
     owner = x3_RgDispModelFindByKey(0);
     if (owner == 0) {
         return;
     }
-    modelBlock = &owner->eventKeyBlock;
     x3_interactTargetsRebuild();
-    if (modelBlock->lookupKey == 0) {
+    if (owner->talkEntry == 0) {
         if (x3_eventCountGet() == 0) {
             return;
         }
         firstEvent = x3_interactTargetFind(0, 3);
-        modelBlock->lookupKey = firstEvent->modelFlags;
-        x3_eventKeyApplyToRecord(modelBlock->lookupKey);
+        owner->talkEntry = firstEvent->slotEventKind;
+        x3_eventKeyApplyToRecord(owner->talkEntry);
         return;
     }
-    if (x3_interactTargetFind(modelBlock->lookupKey, 0) == 0) {
-        modelBlock->lookupKey = 0;
+    if (x3_interactTargetFind(owner->talkEntry, 0) == 0) {
+        owner->talkEntry = 0;
         return;
     }
-    x3_eventKeyApplyToRecord(modelBlock->lookupKey);
+    x3_eventKeyApplyToRecord(owner->talkEntry);
 }
 
-void x3_Game();
+void x3_Game(void);
 
 /* Only calls Game; it is not a counter refresh (the caller is not yet identified). */
 void x3_gameEnter(void) {
@@ -402,5 +352,5 @@ char x3_gEffectCommandNameEneText[8] = "ene";
 char x3_gEffectCommandNameActText[8] = "act";
 char x3_gEffectCommandNameMapText[4] = "map";
 
-InteractCandidate x3_gDispModelEventSlots[20];
-DistanceModel *x3_gDispModelEventSorted[20];
+InteractCandidate x3_gDispModelEventSlots[INTERACT_CANDIDATE_COUNT];
+InteractCandidate *x3_gDispModelEventSorted[INTERACT_CANDIDATE_COUNT];

@@ -7,7 +7,7 @@
 #include "ov02/robo.h"
 #include "ov02/unit_tbl.h"
 
-/* A command record (Combatant.command). */
+/* A command record (BattleCombatant.command). */
 typedef struct CombatCommand {
     u8 unmodeled_00[4];
     u16 readyFlags; /* +0x04: not sure; tested by vpadMenuBuild and battleEntryEquip; ITEM_NOT_SELLABLE */
@@ -58,15 +58,17 @@ typedef struct CombatCommand {
 
 /* A command of a unit: what thinkDispatch and the command list take and what the queues of ov02/mons_session keep. */
 typedef struct BattleCommand {
-    s32 kind;     /* +0x00 */
-    s32 command;  /* +0x04: its CombatCommand, stored as an int */
-    s32 argument; /* +0x08: the entry number of the record */
-    s32 target;   /* +0x0C: a unit index; thinkDispatch replaces it with the BattleUnit */
-    s32 unk_10;   /* +0x10 */
+    s32 kind;               /* the command kind, the dispatch index of the unit command it becomes */
+    CombatCommand *command; /* its CombatCommand, resolved by thinkDispatch */
+    s32 commandValue;       /* kind 15 keeps its number here instead of a record */
+    s32 argument;           /* the entry number of the record */
+    s32 targetIndex;        /* a unit index chosen by a target pick, -1 for none */
+    BattleUnit *target;     /* the BattleUnit thinkDispatch resolves from targetIndex */
+    s32 unk_10;
 } BattleCommand;
 
 /* The unit that acts and its command. */
-typedef struct Combatant {
+typedef struct BattleCombatant {
     BattleUnit *unit;           /* +0x00 */
     s32 commandKind;            /* +0x04 */
     CombatCommand *command;     /* +0x08 */
@@ -74,7 +76,7 @@ typedef struct Combatant {
     DoublewordVector4 position; /* +0x10 */
     float facing;               /* +0x20 */
     u8 unmodeled_24[0xC];
-} Combatant;
+} BattleCombatant;
 
 /* One target of the command and what the command does to it. */
 typedef struct CombatTarget {
@@ -98,7 +100,7 @@ typedef struct CombatSession {
     s32 phase; /* +0x000 */
     s32 count; /* +0x004 */
     u8 unmodeled_008[8];
-    Combatant attackers[8]; /* +0x010 */
+    BattleCombatant attackers[8]; /* +0x010 */
     s32 targetCount;        /* +0x190 */
     u8 unmodeled_194[0xC];
     CombatTarget targets[8]; /* +0x1A0 */
@@ -114,25 +116,25 @@ CombatSession *x3_battleRecordBlockGet(void);
 s32 x3_combatSessionTargetEvades(CombatSession *session);
 s32 x3_combatSessionCanChain(CombatSession *session);
 s32 x3_combatSessionCanCounter(CombatSession *session);
-void x3_calcHit(Combatant *attacker, CombatTarget *target);
-void x3_calcHitItem(Combatant *attacker, CombatTarget *target);
-void x3_battleUnitSetValueByKind(Combatant *attacker, CombatTarget *target);
-s32 x3_calcHitRate(Combatant *attacker, CombatTarget *target);
-s32 x3_battleUnitPairFlagTest(Combatant *attacker, CombatTarget *target);
-void x3_calcHitDmg(Combatant *attacker, CombatTarget *target);
-void x3_calcHitDmgItem(Combatant *attacker, CombatTarget *target);
-void x3_battleUnitSetValueByKindSecondary(Combatant *attacker, CombatTarget *target);
-void x3_calcHitStateStep(Combatant *attacker, CombatTarget *target);
-s32 x3_calcAtk(Combatant *attacker);
-s32 x3_calcDef(Combatant *attacker, CombatTarget *target);
-s32 x3_calcDmg(Combatant *attacker, CombatTarget *target);
-s32 x3_calcTypeFlags(Combatant *attacker, CombatTarget *target);
-s8 x3_calcElementResist(Combatant *attacker, CombatTarget *target);
+void x3_calcHit(BattleCombatant *attacker, CombatTarget *target);
+void x3_calcHitItem(BattleCombatant *attacker, CombatTarget *target);
+void x3_battleUnitSetValueByKind(BattleCombatant *attacker, CombatTarget *target);
+s32 x3_calcHitRate(BattleCombatant *attacker, CombatTarget *target);
+s32 x3_battleUnitPairFlagTest(BattleCombatant *attacker, CombatTarget *target);
+void x3_calcHitDmg(BattleCombatant *attacker, CombatTarget *target);
+void x3_calcHitDmgItem(BattleCombatant *attacker, CombatTarget *target);
+void x3_battleUnitSetValueByKindSecondary(BattleCombatant *attacker, CombatTarget *target);
+void x3_calcHitStateStep(BattleCombatant *attacker, CombatTarget *target);
+s32 x3_calcAtk(BattleCombatant *attacker);
+s32 x3_calcDef(BattleCombatant *attacker, CombatTarget *target);
+s32 x3_calcDmg(BattleCombatant *attacker, CombatTarget *target);
+s32 x3_calcTypeFlags(BattleCombatant *attacker, CombatTarget *target);
+s8 x3_calcElementResist(BattleCombatant *attacker, CombatTarget *target);
 s32 x3_flagsFirstSetBit(s32 bitField);
-s32 x3_calcCritRoll(Combatant *attacker, CombatTarget *target, s32 flags);
+s32 x3_calcCritRoll(BattleCombatant *attacker, CombatTarget *target, s32 flags);
 s32 x3_calcDrainAmount(BattleUnit *unit, s32 amount, s32 kind);
-void x3_calcHpDmg(Combatant *attacker, CombatTarget *target);
-void x3_calcBoostGain(Combatant *attacker, CombatTarget *target);
+void x3_calcHpDmg(BattleCombatant *attacker, CombatTarget *target);
+void x3_calcBoostGain(BattleCombatant *attacker, CombatTarget *target);
 void x3_calcBreak(BattleUnit *unit, s32 amount);
 s32 x3_unitIsBroken(BattleUnit *unit);
 s32 x3_entryCostGet(BattleUnit *unit, CombatCommand *costEntry);

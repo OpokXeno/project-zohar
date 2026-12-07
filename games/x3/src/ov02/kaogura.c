@@ -6,6 +6,11 @@
  * names are cut-in records.
  */
 #include "common.h"
+#include "ov02/ksprite.h"
+#include "x3_memory.h"
+#include "x3_picture.h"
+#include "x3_sound.h"
+#include "main/sound_driver.h"
 #include "main/runtime.h"
 #include "main/sound_driver.h"
 #include "main/xglCdReadQueue.h"
@@ -26,8 +31,7 @@ typedef unsigned int u32;
 
 typedef unsigned char u8;
 
-/* One face cut-in record: 0x90 bytes. gFaceCutIns (the cut-in table) holds two of them. */
-#define FACE_CUT_IN_SIZE 0x90
+/* gFaceCutIns (the cut-in table) holds two cut-in records. */
 #define FACE_CUT_IN_COUNT 2
 
 /* One entry of gFaceCutInPlacements: the cut-in's model transform. */
@@ -40,43 +44,36 @@ typedef struct FaceCutInPlacement {
 enum { FACE_CUT_IN_PLACEMENT_CENTER, FACE_CUT_IN_PLACEMENT_LEFT, FACE_CUT_IN_PLACEMENT_RIGHT };
 
 typedef struct FaceCutInRecord {
-    float matrix[4][4];          /* +0x00 */
-    Vector4 unk_40;              /* +0x40 */
-    s32 inUse;                   /* +0x50 */
-    const FaceCutInImage *image; /* +0x54: cleared by faceCutInEnable */
-    const char **captionName;    /* +0x58: written by faceCutInSetCaptionName */
-    s32 tag;                     /* +0x5C: written by faceCutInSetTag */
-    u8 *jpegBytes;               /* +0x60: file buffer of the CD read, decoded by faceCutInJpegReadDone */
-    u8 *decodedBuffer;           /* +0x64: JpegDecodeControl.decodedBuffer */
-    s32 enabled;                 /* +0x68: set by faceCutInEnable */
-    s32 playState;               /* +0x6C: 2 and 3 count as finished (faceCutInIsFinished) */
-    s32 timer;                   /* +0x70: compared with the limit while playState is 1 */
-    s32 unk_74;                  /* +0x74 */
-    s32 unk_78;                  /* +0x78 */
-    f32 unk_7C;                  /* +0x7C */
-    f32 unk_80;                  /* +0x80 */
-    f32 unk_84;                  /* +0x84: float argument of faceCutInJpegLoad */
-    u8 unk_88[FACE_CUT_IN_SIZE - 0x88];
+    float matrix[4][4];          
+    Vector4 unk_40;              
+    s32 inUse;                   
+    const FaceCutInImage *image; /* cleared by faceCutInEnable */
+    const char **captionName;    /* written by faceCutInSetCaptionName */
+    s32 tag;                     /* written by faceCutInSetTag */
+    u8 *jpegBytes;               /* file buffer of the CD read, decoded by faceCutInJpegReadDone */
+    u8 *decodedBuffer;           /* JpegDecodeControl.decodedBuffer */
+    s32 enabled;                 /* set by faceCutInEnable */
+    s32 playState;               /* 2 and 3 count as finished (faceCutInIsFinished) */
+    s32 timer;                   /* compared with the limit while playState is 1 */
+    s32 unk_74;                  
+    s32 unk_78;                  
+    f32 unk_7C;                  
+    f32 unk_80;                  
+    f32 unk_84;                  /* float argument of faceCutInJpegLoad */
 } FaceCutInRecord;
 
-/* gFaceCutIns, 0x140 bytes: the two cut-in records, then the state of the caption file read. */
+/* gFaceCutIns: the two cut-in records, then the state of the caption file read. */
 typedef struct FaceCutInTable {
-    FaceCutInRecord cutIns[FACE_CUT_IN_COUNT]; /* +0x00 */
-    u8 *workBuffer;                            /* +0x120 */
-    s32 startConfirmState;                     /* +0x124: 1 becomes 2 in captionConfirmStart */
-    s32 unk_128;                               /* +0x128: cleared by musicQueueReset */
-    s32 sampleAverage;                         /* +0x12C: written by faceCutInVoiceLevelSample */
-    s32 paused;                                /* +0x130: written by faceCutInVoiceSetPaused */
-    u8 unk_134[0x140 - 0x134];
+    FaceCutInRecord cutIns[FACE_CUT_IN_COUNT]; 
+    u8 *workBuffer;                            
+    s32 startConfirmState;                     /* 1 becomes 2 in captionConfirmStart */
+    s32 unk_128;                               /* cleared by musicQueueReset */
+    s32 sampleAverage;                         /* written by faceCutInVoiceLevelSample */
+    s32 paused;                                /* written by faceCutInVoiceSetPaused */
 } FaceCutInTable;
 
-/* Fixed work memory below the overlay: a picture file buffer and a decode buffer per cut-in, then the caption file
- * buffer. */
-#define FACE_CUT_IN0_FILE_ADDRESS 0x00A58000
-#define FACE_CUT_IN1_FILE_ADDRESS 0x00A5BC00
-#define FACE_CUT_IN0_DECODE_ADDRESS 0x00A5F800
-#define FACE_CUT_IN1_DECODE_ADDRESS 0x00A6F800
-#define CAPTION_WORK_BUFFER_ADDRESS 0x00A7F800
+/* Fixed work memory below the overlay (x3_memory.h): a picture file buffer and a decode buffer per cut-in, then the
+ * caption file buffer. */
 /* Camera window rectangles: the whole 512x448 frame, and the horizontal band set by cameraWindowSetBand. */
 #define CAMERA_WINDOW_WIDTH 0x200
 #define CAMERA_WINDOW_HEIGHT 0x1C0
@@ -112,12 +109,6 @@ const f32 x3_gFaceCutInKeyframes[36] = {
 const f32 x3_gFaceCutInColourKeys[16] = {1.0f, 1.0f,         1.0f,         1.0f, 0.699999988f, 0.800000012f,
                                       1.0f, 0.600000024f, 0.600000024f, 1.0f, 0.400000006f, 0.400000006f,
                                       1.0f, 0.200000003f, 0.200000003f, 0.0f};
-
-typedef struct GifAdTexInfo {
-    s32 values[6];
-} GifAdTexInfo;
-
-const GifAdTexInfo x3_gFaceCutInTextureSize = {{0, 0, 256, 128, 0, 0}};
 
 const char x3_gCaptionControlCodes[120] =
     "$bg3;$prop1;$han1;$xx0,24;$xx1,8;$xx2,0;$xx6,1;$alpha0,2,0,2,0,0x80;$shadow+1,+1,01000000;$col707070;\x12"
@@ -158,35 +149,42 @@ void x3_faceCutInVoiceLevelSample(s32 unused_arg0, s32 unused_arg1, s16 *samples
 }
 
 void x3_letterboxOff(void);
-/* void: with an s32 return the buffer stores of faceCutInsInit are scheduled differently (6 words). */
-void soundVoiceSetSampleCallback(s32 value, void (*callback)(s32, s32, s16 *), s32 zeroB);
-extern s32 gSoundVoices[];
+
+/* Puts the sample tap on the stream of the voice slot, which the caption timing and the level read. A slot without a
+ * stream (no work buffer) has no tap. */
+static void x3_faceCutInVoiceTapSet(X3SndStreamTap tap) {
+    X3SndStream *stream = x3_soundSlotStream(FACE_CUT_IN_VOICE_SLOT);
+
+    if (stream != 0) {
+        x3_snd_stream_set_tap(stream, tap);
+    }
+}
 
 void x3_faceCutInsInit(void) {
     memset(&gFaceCutIns, 0, sizeof(FaceCutInTable));
-    gFaceCutIns.cutIns[0].jpegBytes = (u8 *)FACE_CUT_IN0_FILE_ADDRESS;
-    gFaceCutIns.cutIns[1].jpegBytes = (u8 *)FACE_CUT_IN1_FILE_ADDRESS;
-    gFaceCutIns.cutIns[0].decodedBuffer = (u8 *)FACE_CUT_IN0_DECODE_ADDRESS;
-    gFaceCutIns.cutIns[1].decodedBuffer = (u8 *)FACE_CUT_IN1_DECODE_ADDRESS;
-    gFaceCutIns.workBuffer = (u8 *)CAPTION_WORK_BUFFER_ADDRESS;
-    soundVoiceSetSampleCallback(gSoundVoices[4], x3_faceCutInVoiceLevelSample, 0);
+    gFaceCutIns.cutIns[0].jpegBytes = x3_memWindowAt(X3_WIN_FACE_FILE_0);
+    gFaceCutIns.cutIns[1].jpegBytes = x3_memWindowAt(X3_WIN_FACE_FILE_1);
+    gFaceCutIns.cutIns[0].decodedBuffer = x3_memWindowAt(X3_WIN_FACE_DECODE_0);
+    gFaceCutIns.cutIns[1].decodedBuffer = x3_memWindowAt(X3_WIN_FACE_DECODE_1);
+    gFaceCutIns.workBuffer = x3_memWindowAt(X3_WIN_SYSTEM_CNF);
+    x3_faceCutInVoiceTapSet(x3_faceCutInVoiceLevelSample);
     x3_gLetterboxFlag = 1;
 }
 
 void x3_faceCutInsShutdown(void) {
     x3_letterboxOff();
-    soundVoiceSetSampleCallback(gSoundVoices[4], 0, 0);
+    x3_faceCutInVoiceTapSet(0);
 }
 
-/* CD read callback set up by faceCutInJpegLoad: the argument is the cut-in record; decodes the JPEG face picture just
- * read. */
+/* CD read callback set up by faceCutInJpegLoad: the argument is the request, whose parameter is the number of the cut-in
+ * record. Decodes the JPEG face picture just read. */
 void x3_faceCutInJpegReadDone(void *argument) {
     CdFileRequest *fileRequest = argument;
     JpegDecodeControl decodeControl;
     FaceCutInRecord *cutIn;
     u8 *jpegBytes;
 
-    cutIn = (FaceCutInRecord *)fileRequest->callbackParam;
+    cutIn = &gFaceCutIns.cutIns[fileRequest->callbackParam];
     cutIn->enabled = 1;
     memset(&decodeControl, 0, sizeof(JpegDecodeControl));
     /* jpegBytes is read before decodedBuffer is stored: two direct member assignments differ by 2 words. */
@@ -250,7 +248,8 @@ void x3_faceCutInsUpdate(void) {
         cutInTable->startConfirmState = 3;
     }
     if (cutInTable->startConfirmState == 3 && x3_faceCutInVoiceBusy(voiceSlotStatus) != 0) {
-        voiceLevel = soundVoiceGetLevel(gSoundVoices[4]);
+        /* The played time of the voice in hundredths of a second, as frames of 30 a second. */
+        voiceLevel = x3_snd_stream_time_hundredths(x3_soundSlotStream(FACE_CUT_IN_VOICE_SLOT));
         cutInTable->unk_128 = voiceLevel * 30 / 100;
     }
     if (allIdle != 0 && x3_faceCutInVoiceBusy(voiceSlotStatus) == 0) {
@@ -320,133 +319,86 @@ void x3_faceCutInVoiceSetPaused(s32 paused) {
     cutInTable->paused = paused;
 }
 
-/* Frame of faceCutInsDraw: the texture-size copy, the GS packet, two saved matrices and the default rect. */
-typedef struct GifQuad {
-    float x0;
-    float y0;
-    float x1;
-    float y1;
-    u8 color[4];
-    u8 pad[12];
-} GifQuad;
+/* The picture of a face cut-in: the decoder writes 128 by 128 pixels of 4 bytes, red first, with alpha 0. */
+#define FACE_PICTURE_WIDTH 128
+#define FACE_PICTURE_HEIGHT 128
+/* Alpha of the picture's pixels on the original's scale: the picture was sent as 24-bit pixels, which show as opaque. */
+#define FACE_PICTURE_ALPHA 0x80
+/* Half-extent of the rectangle in model space, and the translation of the rectangle in front of the cut-in. */
+#define FACE_RECT_EDGE 1.0f
 
-typedef struct GifAdRectPrim {
-    float left;
-    float top;
-    float right;
-    float bottom;
-    s16 offsetX;
-    s16 offsetY;
-    s16 extentX;
-    s16 extentY;
-    u8 color[4];
-    GifAdTexInfo *texInfo;
-} GifAdRectPrim;
-
-extern u8 x3_gFaceCutInTextureDescriptors[];
-void x3_gsPacketBegin(void);
-void x3_gsPacketResetContextState(void);
-void x3_gsPacketAddAD(s64 gsRegister, s64 gsRegisterValue);
-void x3_gsPacketEnd(void);
-void x3_gsTextureTransfer(const u8 *descriptor, u8 *buffer);
-void x3_gifAdDrawRectPrim(void *quad, void *matrix);
 void x3_captionPlayIndex(s32 index);
 void x3_xglFontPrint(int x, int y, unsigned int color, const char *text);
 void x3_xglMatrixStackScale(const Vector4 *vector);
 
-/* Draws the caption text and each face cut-in that is in use, enabled and has an image: a textured quad transformed by
- * the camera, the cut-in's matrix, its scale and its translation. The caption control codes are drawn while
- * startConfirmState is 3. */
+/* The image of the decoded picture of a cut-in, filled from its decode buffer (the original sent the picture to
+ * texture memory before each draw). */
+static ZrImage *faceCutInImage(FaceCutInRecord *cutIn) {
+    static u8 rgba[FACE_PICTURE_WIDTH * FACE_PICTURE_HEIGHT * 4];
+    ZrImage *image;
+    s32 pixel;
+
+    image = x3_picture_image(cutIn->decodedBuffer, FACE_PICTURE_WIDTH, FACE_PICTURE_HEIGHT);
+    if (image == 0) {
+        return 0;
+    }
+    for (pixel = 0; pixel < FACE_PICTURE_WIDTH * FACE_PICTURE_HEIGHT; pixel++) {
+        rgba[pixel * 4 + 0] = cutIn->decodedBuffer[pixel * 4 + 0];
+        rgba[pixel * 4 + 1] = cutIn->decodedBuffer[pixel * 4 + 1];
+        rgba[pixel * 4 + 2] = cutIn->decodedBuffer[pixel * 4 + 2];
+        rgba[pixel * 4 + 3] = FACE_PICTURE_ALPHA;
+    }
+    zr_image_update(image, rgba);
+    return image;
+}
+
+/* Draws the caption text and each face cut-in that is in use, enabled and has an image: a textured rectangle
+ * transformed by the camera, the cut-in's matrix, its scale and its translation. The caption control codes are drawn
+ * while startConfirmState is 3. */
 void x3_faceCutInsDraw(void) {
-    GifAdTexInfo texInfo;
-    GifQuad colorQuad;
-    GifAdRectPrim rectPrim;
+    SpriteRectPrim rectPrim;
     Matrix4 savedMatrix;
-    Matrix4 unitSavedMatrix;
-    DoublewordVector4 defaultRect;
     FaceCutInRecord *cutIn;
     struct XglCamera *camera;
     FaceCutInTable *cutInTable;
     s32 slotIndex;
     s32 alpha;
-    f32 fade;
-    f32 level;
-    s32 colorRed;
-    s32 colorGreen;
-    u64 rectHi;
 
-    texInfo = x3_gFaceCutInTextureSize;
     cutInTable = &gFaceCutIns;
     camera = x3_xglStudioGetCamera2(0);
     if (cutInTable->startConfirmState == 3) {
         x3_xglFontPrint(0, 0, 0xFFFFFF, x3_gCaptionControlCodes);
         x3_captionPlayIndex(cutInTable->unk_128);
     }
-    x3_gsPacketBegin();
-    x3_gsPacketResetContextState();
-    x3_gsPacketAddAD(GS_ZBUF_1, GS_SET_ZBUF(0, GS_PSMZ24, 1));
-    x3_gsPacketAddAD(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
-    x3_gsPacketEnd();
 
     for (slotIndex = 0; slotIndex < FACE_CUT_IN_COUNT; slotIndex++) {
         cutIn = &cutInTable->cutIns[slotIndex];
         if (cutIn->inUse != 0 && cutIn->enabled == 1 && cutIn->image != 0) {
-            /* kept: the zero-index stores and the arithmetic on cutIn decide the register allocation. */
-            defaultRect.words[0] = x3_gFaceCutInDefaultRect.words[0];
-            colorGreen = 0x40 + (((s32)cutIn->image & 0xFF) >> 8);
-            colorRed = 0x20 + (((s32)cutIn & 0xFF) >> 8);
-            colorQuad.color[0] = colorRed;
-            rectHi = x3_gFaceCutInDefaultRect.words[1];
-            fade = cutIn->unk_7C;
-            level = cutIn->unk_80;
-            alpha = level * fade;
-            defaultRect.words[1] = rectHi;
-            colorQuad.x0 = -1.0f;
-            colorQuad.y0 = 1.0f;
-            colorQuad.x1 = 1.0f;
-            colorQuad.y1 = -1.0f;
-            colorQuad.color[1] = colorGreen;
-            (&colorQuad.x0)[((((s32)cutIn + 4) & 0xFF) >> 8)] = -1.0f;
-            (&colorQuad.y0)[((((s32)cutIn + 5) & 0xFF) >> 8)] = 1.0f;
-            (&colorQuad.x1)[((((s32)cutIn + 6) & 0xFF) >> 8)] = 1.0f;
-            (&colorQuad.y1)[((((s32)cutIn + 7) & 0xFF) >> 8)] = -1.0f;
-            /* kept: the empty do/while(0) decides the emitted order. */
-            do {
-            } while (0);
-            colorQuad.color[2] = 0x80;
-            (&defaultRect.words[1])[((((s32)cutIn + 2) & 0xFF) >> 8)] = rectHi;
-            rectHi = (&defaultRect.words[1])[((alpha & 0xFF) >> 8)];
-            defaultRect.words[1] = rectHi;
-            (&colorQuad.color[1])[((((s32)cutIn + 3) & 0xFF) >> 8)] = colorGreen;
-            colorQuad.color[3] = alpha;
-            rectPrim.left = -1.0f;
-            rectPrim.top = 1.0f;
-            rectPrim.right = 1.0f;
-            rectPrim.bottom = -1.0f;
+            alpha = cutIn->unk_80 * cutIn->unk_7C;
+            rectPrim.left = -FACE_RECT_EDGE;
+            rectPrim.top = FACE_RECT_EDGE;
+            rectPrim.right = FACE_RECT_EDGE;
+            rectPrim.bottom = -FACE_RECT_EDGE;
             rectPrim.offsetX = 0;
             rectPrim.offsetY = 0;
-            rectPrim.extentX = 0x80;
-            (&colorQuad.color[0])[((((s32)cutIn + 1) & 0xFF) >> 8)] = colorRed;
-            rectPrim.extentY = 0x80;
-            /* kept: the empty do/while(0) decides the emitted order. */
-            do {
-            } while (0);
-            rectPrim.color[3] = alpha;
+            rectPrim.extentX = FACE_PICTURE_WIDTH;
+            rectPrim.extentY = FACE_PICTURE_HEIGHT;
             rectPrim.color[0] = 0x80;
             rectPrim.color[1] = 0x80;
             rectPrim.color[2] = 0x80;
-            rectPrim.texInfo = &texInfo;
+            rectPrim.color[3] = alpha;
+            rectPrim.texOriginX = 0;
+            rectPrim.texOriginY = 0;
+            rectPrim.texWidth = FACE_PICTURE_WIDTH;
+            rectPrim.texHeight = FACE_PICTURE_HEIGHT;
+            rectPrim.image = faceCutInImage(cutIn);
             x3_xglMatrixStackUnit();
             x3_xglMatrixStackMul(camera->travel.transform.rows);
             x3_xglMatrixStackMul(cutIn->matrix);
             x3_xglMatrixStackScale(&cutIn->unk_40);
-            x3_xglMatrixStackSave(unitSavedMatrix);
-            x3_xglMatrixStackTrans(&defaultRect.vector);
+            x3_xglMatrixStackTrans(&x3_gFaceCutInDefaultRect.vector);
             x3_xglMatrixStackSave(savedMatrix);
-            x3_gsPacketBegin();
-            x3_gsTextureTransfer(x3_gFaceCutInTextureDescriptors, cutIn->decodedBuffer);
-            x3_gifAdDrawRectPrim(&rectPrim, savedMatrix);
-            x3_gsPacketEnd();
+            x3_spriteRectDraw(&rectPrim, savedMatrix);
         }
     }
 }
@@ -524,6 +476,7 @@ void x3_faceCutInVoicePlay(const char **voiceName) {
     if (voiceName != 0) {
         sprintf(gFaceCutInVoiceNameBuffer, "bat_voice\\%s", *voiceName);
         x3_soundSlotStartNumbered(FACE_CUT_IN_VOICE_SLOT, gFaceCutInVoiceNameBuffer);
+        x3_faceCutInVoiceTapSet(x3_faceCutInVoiceLevelSample);
     }
 }
 
@@ -547,7 +500,7 @@ void x3_faceCutInJpegLoad(FaceCutInRecord *cutIn, const char *path, f32 value) {
     cdRequest.path = path;
     cdRequest.fileBuffer = cutIn->jpegBytes;
     cdRequest.callback = x3_faceCutInJpegReadDone;
-    cdRequest.callbackParam = (int)cutIn;
+    cdRequest.callbackParam = (int)(cutIn - gFaceCutIns.cutIns);
     cdRequest.channel = 0;
     if (x3_xglCdReadRecordPrepare(&cdRequest) == 0) {
         x3_assertFailed("bSuccess", "kaogura.euc.c", 0x2B2);
@@ -572,7 +525,7 @@ void x3_captionConfirmLoad(const char *path) {
     cdRequest.path = path;
     cdRequest.fileBuffer = gFaceCutIns.workBuffer;
     cdRequest.callback = x3_captionConfirmStart;
-    cdRequest.callbackParam = (int)&gFaceCutIns;
+    cdRequest.callbackParam = 0;
     cdRequest.channel = 0;
     x3_caption_begin(0);
     if (x3_xglCdReadRecordPrepare(&cdRequest) == 0) {

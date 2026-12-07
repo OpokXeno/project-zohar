@@ -1,15 +1,15 @@
 #ifndef INCLUDE_MAIN_TEXTSTEPMEASURE_H
 #define INCLUDE_MAIN_TEXTSTEPMEASURE_H
 
-typedef unsigned char u8;
+#include "main/textStep.h"
 
-typedef int s32;
+/* Measures a text with literal newline escapes: *maxWidth gets the widest line, *height and the result the line count. */
+s32 x3_textMeasureLines(f32 *maxWidth, f32 *height, char *text);
 
-/* View of a text step or movie layer record: redrawFlags at +0x00, pendingCount at +0x38. */
-typedef struct TextStepRecord {
-    s32 redrawFlags;
-    u8 unk_04[0x38 - 0x04];
-    s32 pendingCount;
-} TextStepRecord;
+/* Pixel width of a line of text. */
+s32 x3_textLineWidth(char *text);
+
+/* Starts the opening animation of a text step: clears the open timer and sets status bit 0x2. */
+void x3_textStepBeginOpening(TextStep *textStep);
 
 #endif /* INCLUDE_MAIN_TEXTSTEPMEASURE_H */

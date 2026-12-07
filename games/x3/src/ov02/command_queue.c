@@ -5,12 +5,22 @@
 #include "common.h"
 #include "shared.h"
 #include "ov02/command_queue.h"
+#include "ov02/unit_tbl.h"
 
 /* Starts an empty queue over the caller's entry storage. */
 void x3_commandQueueInit(CommandQueue *queue, void *entryStorage, int entryCapacity) {
     x3_commandQueueReset(queue);
     queue->entryStorage = entryStorage;
     queue->entryCapacity = entryCapacity;
+    queue->entryBytes = sizeof(BattleUnitCommand);
+}
+
+/* Starts an empty queue over a table of entryBytes entries (the action session keeps its entries in tables of its own). */
+void x3_commandQueueInitSized(CommandQueue *queue, void *entryStorage, int entryCapacity, int entryBytes) {
+    x3_commandQueueReset(queue);
+    queue->entryStorage = entryStorage;
+    queue->entryCapacity = entryCapacity;
+    queue->entryBytes = entryBytes;
 }
 
 /* Empties the queue: no wait frames, no steps, cursor at 0, limit -1 (no entry yet). */
@@ -26,15 +36,10 @@ int x3_commandQueueDone(CommandQueue *queue) {
     return queue->cursor > queue->limit;
 }
 
-/* The part of a BattleUnitCommand the queue keeps. */
-typedef struct CommandQueueEntry {
-    int entryWords[COMMAND_QUEUE_ENTRY_BYTES / sizeof(int)];
-} CommandQueueEntry;
-
 /* Appends a copy of command as the next entry when there is room; a null command only advances the limit. */
 void x3_commandQueuePush(CommandQueue *queue, const void *command) {
     if (++queue->limit < queue->entryCapacity && command != 0) {
-        ((CommandQueueEntry *)queue->entryStorage)[queue->limit] = *(const CommandQueueEntry *)command;
+        memcpy((u8 *)queue->entryStorage + (size_t)queue->limit * queue->entryBytes, command, queue->entryBytes);
     }
 }
 
@@ -44,7 +49,7 @@ void *x3_commandQueueNext(CommandQueue *queue) {
         x3_commandQueueReset(queue);
         return 0;
     }
-    return (s8 *)queue->entryStorage + (queue->cursor * COMMAND_QUEUE_ENTRY_BYTES);
+    return (u8 *)queue->entryStorage + ((size_t)queue->cursor * queue->entryBytes);
 }
 
 /* Returns the entry at the cursor and moves the cursor past it. */

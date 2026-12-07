@@ -26,7 +26,7 @@ void x3_xglFontDebugPrintfCell(s32 column, s32 row, const char *format, ...) {
     char formattedText[0x100];
     va_start(formatArgs, format);
 
-    vsprintf(formattedText, format, formatArgs);
+    vsnprintf(formattedText, sizeof(formattedText), format, formatArgs);
     x3_xglFontDebugPrintf(column * 4, row * 0xA, formattedText);
 }
 

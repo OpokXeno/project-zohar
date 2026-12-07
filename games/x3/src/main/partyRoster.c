@@ -247,12 +247,13 @@ void x3_mcFileListScrollStep(McFileList *fileList, u16 step) {
     x3_drawEntrySetScale(fileList, (f32)fileList->shownPosition * fileList->spriteOffset / (f32)fileList->scrollLimit);
 }
 
-s32 x3_drawEntrySetPosition();
-s32 x3_hudGaugeBarDraw(s32);
+void x3_drawEntrySetPosition(void *drawEntry, s32 x, s32 y);
+void x3_hudGaugeBarDraw(void *drawEntry);
 
-/* Positions a draw entry (drawEntrySetPosition) and draws it as a gauge bar (hudGaugeBarDraw). */
-void x3_gaugeBarDrawAt(s32 drawEntry) {
-    x3_drawEntrySetPosition();
+/* Positions a draw entry (drawEntrySetPosition) at (x, y) and draws it as a gauge bar (hudGaugeBarDraw). The draw
+   entry is passed as a pointer: the original handed the address through a 32-bit argument. */
+void x3_gaugeBarDrawAt(void *drawEntry, s32 x, s32 y) {
+    x3_drawEntrySetPosition(drawEntry, x, y);
     x3_hudGaugeBarDraw(drawEntry);
 }
 
@@ -261,13 +262,6 @@ void x3_gaugeBarDrawAt(s32 drawEntry) {
    makes the function 8 bytes longer. */
 void x3_sheetFrameSetCellAlpha(TiFrameSheet *sheet, s32 index, u64 alpha) {
     x3_sheetFrameDrawHighlight(sheet, index, (s32)(((alpha & 0xFF) << 24) | 0xE3FF5F));
-}
-
-extern s8 gHelpLineOffset;
-
-/* Returns the latched help line offset gHelpLineOffset. */
-s32 x3_helpLineGetOffset(void) {
-    return gHelpLineOffset;
 }
 
 extern u8 x3_gEpisodeTwoBonusFlag;
@@ -300,7 +294,7 @@ void x3_newGameStateReset(void) {
     x3_gBattleRosterTable.characters[15].newGameDefaults[1] = 0x8F;
     x3_gBattleRosterTable.characters[16].newGameDefaults[0] = 0x9E;
     x3_gBattleRosterTable.characters[16].newGameDefaults[1] = 0;
-    memset(x3_gSaveImage.newGameClearedRegion3A0C, 0, sizeof(x3_gSaveImage.newGameClearedRegion3A0C));
+    memset(&x3_gSaveImage.optionImage, 0, sizeof(x3_gSaveImage.optionImage));
     memset(x3_gSaveImage.newGameClearedRegion157C, 0, sizeof(x3_gSaveImage.newGameClearedRegion157C));
     memset(x3_gSaveImage.newGameClearedRegion146D, 0, sizeof(x3_gSaveImage.newGameClearedRegion146D));
     memset(x3_gSaveImage.newGameClearedRegion147C, 0, sizeof(x3_gSaveImage.newGameClearedRegion147C));
@@ -331,6 +325,10 @@ s32 x3_battleRosterEntryIdGet(s32 entryIdIndex, s32 rosterIndex) {
     if (!(entryIdIndex < x3_battleRosterEntryIdCountGet(rosterIndex))) {
         return 0;
     }
+    if (entryIdIndex < 0) {
+        /* B38: a roster entry id read at a negative index (ptSetLeader with an id the roster lacks) read the byte before the list */
+        return 0;
+    }
     return x3_gBattleRosterTable.rosterPair.rosters[rosterIndex].entryIds[entryIdIndex];
 }
 
@@ -346,6 +344,10 @@ s32 x3_battleCurrentRosterEntryCountGet(void) {
 
 /* Entry id number entryIdIndex of the current roster (no range check). */
 s32 x3_battleCurrentRosterEntryIdGet(s32 entryIdIndex) {
+    if (entryIdIndex < 0 || entryIdIndex >= (s32)sizeof(x3_gBattleRosterTable.rosterPair.rosters[0].entryIds)) {
+        /* B38: the current roster read past its list of entry ids */
+        return 0;
+    }
     return x3_gBattleRosterTable.rosterPair.rosters[x3_gBattleRosterTable.currentRosterIndex].entryIds[entryIdIndex];
 }
 
@@ -392,7 +394,8 @@ void x3_battleRosterEntryIdAdd(s32 entryId) {
     }
     rosterIndex = entryId >= BATTLE_ROSTER1_FIRST_ENTRY_ID;
     roster = x3_battleRosterGet(rosterIndex);
-    mask = 1 << entryId;
+    /* The console shift uses the low five bits of the count, as written here. */
+    mask = 1 << (entryId & 31);
     count = roster->entryIdCount;
     if (rosterIndex != 0 ? count >= BATTLE_ROSTER1_ENTRY_ID_CAPACITY : count >= BATTLE_ROSTER0_ENTRY_ID_CAPACITY) {
         return;
@@ -446,6 +449,10 @@ void x3_battleRosterEntrySwap(s32 indexA, s32 indexB, s32 rosterIndex) {
     s32 index;
     s32 entryId;
     BattleRoster *roster;
+    if (indexA < 0 || indexB < 0) {
+        /* B38: an entry swap at index -1 (an id the roster could not take) wrote the byte before the list */
+        return;
+    }
     value = x3_battleRosterEntryIdCountGet(rosterIndex);
     if (!(indexA < value)) {
         return;
@@ -573,7 +580,7 @@ s32 x3_battleCurrentRosterIndexGet(void) {
 /* Returns 1 when bit bitIndex is set in the roster table's entry mask, else 0. */
 s32 x3_testFlagBit(s32 bitIndex) {
     int mask;
-    mask = 1 << bitIndex;
+    mask = 1 << (bitIndex & 31);
     return (x3_gBattleRosterTable.entryMask & mask) != 0;
 }
 
@@ -618,6 +625,5 @@ s32 x3_battleRosterLinkedEntryIdGet(s32 entryId, s32 index) {
 BattleRosterTable x3_gBattleRosterTable = {0};
 
 /* .sdata: the save abort flag and two words after it that nothing reads. */
-u8 x3_gEpisodeTwoBonusFlag = 0;
 s32 x3_gSaveAbortTrailingWordA = 0;
 s32 x3_gSaveAbortTrailingWordB = 0;

@@ -54,6 +54,9 @@ void x3_xglFontSetColorScale(u8 colorScale);
 u8 x3_xglFontGetColorScale(void);
 /* The packed RGBA colour state set by fontQueueColorState. */
 s32 x3_xglFontGetStateMask(void);
+/* The font depth index (the Z of every 2D primitive) and its setter. */
+s32 x3_xglFontGetDepthIndex(void);
+void x3_xglFontSetDepthIndex(s32 depthIndex);
 /* alpha multiplied by the alpha scale (0x80 = 1). */
 s32 x3_xglFontScaleAlpha(s32 alpha);
 /* Adds delta to the font depth index (gFontDepthIndex), the Z of every 2D primitive. */
@@ -72,6 +75,8 @@ void x3_xglFontExpandButtonEscapes(char *text);
 char *x3_xglFontCopyWithSpaceBreaks(const char *text);
 
 void x3_xglFontSetAlphaScale(s32 alphaScale);
+/* The font alpha scale (0 to 255, 128 for full alpha). */
+s32 x3_xglFontGetAlphaScale(void);
 
 void x3_fontQueueColorState(int mask);
 void x3_fontQueueDepthTest(int depthTest);
@@ -91,5 +96,17 @@ void x3_fontQueueRectTwoColors(FontRect *rect, u32 firstColour, u32 secondColour
 /* Draws a framed rect: the two-colour bevel frame, then the inner rect filled with colour (blend set) or as a sprite.
  */
 void x3_fontDrawFramedRect(FontRect *rect, int inset, u32 colour, u32 blend);
+
+void x3_fontQueueColorStateRaw(int mask);
+void x3_fontQueueAlphaBlend(int alphaBlendMode);
+/* The picture drawn into: a page of picture memory, or the page the frame is drawn into. */
+void x3_fontQueueFrameBuffer(u16 page, s32 psm);
+void x3_fontQueueDisplayFrameBuffer(void);
+void x3_fontQueuePoints(u16 *points, int pointCount);
+void x3_fontQueueColoredPoints(ScreenPoint *points, u32 *colourTable, u32 nibbles, int pointCount);
+void x3_fontQueueFanPoints(ScreenPoint *points, u32 *colourTable, u32 colourIndexes, int pointCount);
+void x3_fontQueueOutline(u16 startX, u16 startY, u16 endX, u16 endY);
+void x3_fontQueueBevelFrame(FontRect *rect, int inset, int firstColor, int secondColor);
+void x3_fontQueueBevelFrameReversed(FontRect *rect, int inset, int firstColor, int secondColor);
 
 #endif /* INCLUDE_MAIN_FONTQUEUE_H */

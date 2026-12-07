@@ -1,21 +1,20 @@
 #include "common.h"
 #include "main/undulateFlags.h"
 #include "main/find_native_method.h"
+#include "main/sb_natives.h"
+#include "main/elevator.h"
 
 typedef int s32;
 
 /* Native with an empty body: the script call has no effect. */
 void x3_sbNativeIgnoredCall(void) {}
 
-s32 x3_VM_PLUGIN_CNT_GET();
-s32 x3_vmArgGet(s32 vm, s32 argIndex);
-s32 x3_sbSlotJumpRequest(s32 vm, s32 jumpCode);
 void x3_elevatorSetActive(s32 elevatorIndex, s32 bitIsSet);
-s32 x3_elevatorFindById();
+s32 x3_elevatorFindById(s32 wantedValue);
 
 /* Native "elvActive": sets bit 0 (active) of the flags of the elevator of argument 1 to argument 2; needs exactly 2
  * arguments. Returns 1, or 0 after a jump request for a bad argument count or elevatorIndex. */
-s32 x3_elevatorActiveSetNative(s32 vm) {
+int x3_elevatorActiveSetNative(SbThread *vm, int *status) {
     s32 elevatorIndex;
 
     if (x3_VM_PLUGIN_CNT_GET(vm) != 2) {
@@ -35,7 +34,7 @@ void x3_elevatorSetExitOpen(s32 elevatorIndex, s32 bitIsSet);
 
 /* Native "elvNoOut": sets bit 1 (no exit) of the flags of the elevator of argument 1 to argument 2; needs exactly 2
  * arguments. Returns 1, or 0 after a jump request for a bad argument count or elevatorIndex. */
-s32 x3_elevatorNoExitSetNative(s32 vm) {
+int x3_elevatorNoExitSetNative(SbThread *vm, int *status) {
     s32 elevatorIndex;
 
     if (x3_VM_PLUGIN_CNT_GET(vm) != 2) {
@@ -51,26 +50,12 @@ s32 x3_elevatorNoExitSetNative(s32 vm) {
     return 1;
 }
 
-s32 x3_elevatorStartMove();
-s32 x3_vmArgTagGet();
-
-/* Argument block of elevatorMoveStartNative, passed to elevatorStartMove as a whole. */
-struct VmArgRecord {
-    /* 0x00 */ s32 hasVmArgSecond;
-    /* 0x04 */ s32 vmArgSecond;
-    /* 0x08 */ s32 hasVmArgThird;
-    /* 0x0C */ s32 vmArgThird;
-    /* 0x10 */ s32 hasVmArgFourth;
-    /* 0x14 */ s32 vmArgFourth;
-    /* 0x18 */ s32 vmArgFifth;
-    /* 0x1C */ s32 slotId;
-};
 
 /* Native "elvMove": starts a move of the elevator (argument 1 is its id) to x, y, z (arguments 2-4, hundredths,
    each optional: an omitted one keeps the present coordinate, present only when its tag (vmArgTagGet) is set) in
    argument 5 frames. Needs exactly 5 arguments. */
-s32 x3_elevatorMoveStartNative(s32 vm) {
-    struct VmArgRecord startCallArgs;
+int x3_elevatorMoveStartNative(SbThread *vm, int *status) {
+    ElevatorMoveRequest startCallArgs;
     s32 slotId;
     s32 slotNumber;
 
@@ -81,39 +66,38 @@ s32 x3_elevatorMoveStartNative(s32 vm) {
         return 0;
     }
     if (x3_vmArgTagGet(vm, 2) != 0) {
-        startCallArgs.hasVmArgSecond = 1;
-        startCallArgs.vmArgSecond = x3_vmArgGet(vm, 2);
+        startCallArgs.hasX = 1;
+        startCallArgs.x = x3_vmArgGet(vm, 2);
     } else {
-        startCallArgs.hasVmArgSecond = 0;
-        startCallArgs.vmArgSecond = 0;
+        startCallArgs.hasX = 0;
+        startCallArgs.x = 0;
     }
     if (x3_vmArgTagGet(vm, 3) != 0) {
-        startCallArgs.hasVmArgThird = 1;
-        startCallArgs.vmArgThird = x3_vmArgGet(vm, 3);
+        startCallArgs.hasY = 1;
+        startCallArgs.y = x3_vmArgGet(vm, 3);
     } else {
-        startCallArgs.hasVmArgThird = 0;
-        startCallArgs.vmArgThird = 0;
+        startCallArgs.hasY = 0;
+        startCallArgs.y = 0;
     }
     if (x3_vmArgTagGet(vm, 4) != 0) {
-        startCallArgs.hasVmArgFourth = 1;
-        startCallArgs.vmArgFourth = x3_vmArgGet(vm, 4);
+        startCallArgs.hasZ = 1;
+        startCallArgs.z = x3_vmArgGet(vm, 4);
     } else {
-        startCallArgs.hasVmArgFourth = 0;
-        startCallArgs.vmArgFourth = 0;
+        startCallArgs.hasZ = 0;
+        startCallArgs.z = 0;
     }
-    startCallArgs.vmArgFifth = x3_vmArgGet(vm, 5);
-    startCallArgs.slotId = slotId;
-    x3_elevatorStartMove(slotNumber, &startCallArgs.hasVmArgSecond);
+    /* The original stores the whole word and the id after it. elevatorStartMove reads only the low half of the word. */
+    startCallArgs.count = (unsigned short)x3_vmArgGet(vm, 5);
+    x3_elevatorStartMove(slotNumber, &startCallArgs);
     return 1;
 }
 
-void x3_elevatorSetBox(s32 elevatorIndex, s32 *boxWords);
 
 /* Native "elvSetBox": passes arguments 2 and 3 as boxWords to elevatorSetBox for the elevator of argument 1; needs
  * exactly 3 arguments. */
-s32 x3_elevatorBoxSetNative(s32 vm) {
+int x3_elevatorBoxSetNative(SbThread *vm, int *status) {
     s32 elevatorIndex;
-    s32 boxWords[2];
+    ElevatorBoxBits boxWords;
 
     if (x3_VM_PLUGIN_CNT_GET(vm) != 3) {
         x3_sbSlotJumpRequest(vm, 2);
@@ -124,9 +108,9 @@ s32 x3_elevatorBoxSetNative(s32 vm) {
         x3_sbSlotJumpRequest(vm, 2);
         return 0;
     }
-    boxWords[0] = x3_vmArgGet(vm, 2);
-    boxWords[1] = x3_vmArgGet(vm, 3);
-    x3_elevatorSetBox(elevatorIndex, boxWords);
+    boxWords.firstBit = x3_vmArgGet(vm, 2);
+    boxWords.secondBit = x3_vmArgGet(vm, 3);
+    x3_elevatorSetBox(elevatorIndex, &boxWords);
     return 1;
 }
 
@@ -134,7 +118,7 @@ void x3_slopeSetSpeedMode(s32 vectorIndex, s32 *callArgs);
 
 /* Native "slopeSet": sets undulate point (argument 1, 1-based) from three arguments through slopeSetSpeedMode; needs
  * exactly 4 arguments. */
-s32 x3_undulateVectorSetInScaleNative(s32 vm) {
+int x3_undulateVectorSetInScaleNative(SbThread *vm, int *status) {
     s32 vectorIndex;
     s32 scriptVectorNumber;
     s32 callArgs[3];
@@ -162,7 +146,7 @@ void x3_slopeSetConstantMode(s32 vectorIndex, s32 *callArgs);
 
 /* Native "slopeSpeed": sets undulate point (argument 1, 1-based) from three arguments through slopeSetConstantMode;
  * needs exactly 4 arguments. */
-s32 x3_undulateVectorSetPointScaleNative(s32 vm) {
+int x3_undulateVectorSetPointScaleNative(SbThread *vm, int *status) {
     s32 vectorIndex;
     s32 scriptVectorNumber;
     s32 callArgs[3];
@@ -190,7 +174,7 @@ void x3_slopeSetStreamActors(s32 vectorIndex, s32 enabled);
 
 /* Native "slopeoff": enables or disables undulate point (argument 1, 1-based) with argument 2; needs exactly 2
  * arguments. */
-s32 x3_undulateVectorEnableNative(s32 vm) {
+int x3_undulateVectorEnableNative(SbThread *vm, int *status) {
     s32 vectorIndex;
     s32 scriptVectorNumber;
 
@@ -214,7 +198,7 @@ void x3_keepOffSet(s32 flagNumber, s32 flagBits);
 
 /* Native "keepoff": sets undulate flag (argument 1, 1-based, up to 32) to the low byte of argument 2; needs exactly 2
  * arguments. */
-s32 x3_undulateFlagSetNative(s32 vm) {
+int x3_undulateFlagSetNative(SbThread *vm, int *status) {
     s32 flagNumber;
     s32 flagBits;
     s32 scriptFlagNumber;
@@ -236,7 +220,7 @@ s32 x3_undulateFlagSetNative(s32 vm) {
 
 /* Native "camxid": sets or clears bit argument 1 - 1 of the 32-bit flag mask (cameraAreaMaskSetBit) according to the
    low byte of argument 2; needs exactly 2 arguments. */
-s32 x3_undulateMaskBitSetNative(s32 vm) {
+int x3_undulateMaskBitSetNative(SbThread *vm, int *status) {
     s32 flagNumber;
     s32 flagBits;
     s32 scriptFlagNumber;
@@ -256,14 +240,14 @@ s32 x3_undulateMaskBitSetNative(s32 vm) {
     return 1;
 }
 
-s32 x3_mapSoundAreaSelect(s32);
+void x3_mapSoundAreaSelect(s32 probeIndex);
 
 /* Native "seid": binds the static collision object to the record of group 0x700 with the keep id of argument 1
    (mapSoundAreaSelect); needs exactly 1 argument. */
-s32 x3_staticCollisionBindNative(s32 vm) {
+int x3_staticCollisionBindNative(SbThread *vm, int *status) {
     s32 mapGroupId;
 
-    if (x3_VM_PLUGIN_CNT_GET() != 1) {
+    if (x3_VM_PLUGIN_CNT_GET(vm) != 1) {
         x3_sbSlotJumpRequest(vm, 2);
         return 0;
     }
@@ -278,7 +262,6 @@ typedef unsigned char u8;
 
 extern SbNativeMethod x3_idNativeTable[];
 extern char x3_gIdModuleName[];
-s32 x3_sbNativeOwnerAdd(const char *name, void *methods);
 
 /* Registers the id module native table idNativeTable (elevators and undulate data of the collision mesh) under the
    module name gIdModuleName with sbNativeOwnerAdd. */
@@ -321,21 +304,14 @@ void x3_debugPrintf(const char *format, ...) {
     u8 messageBuffer[0x100];
     va_start(formatArgs, format);
 
-    vsprintf(messageBuffer, format, formatArgs);
-    printf(messageBuffer);
+    /* B32: the original formats with no bound into the 256-byte buffer. The text is cut at its end. */
+    vsnprintf((char *)messageBuffer, sizeof(messageBuffer), format, formatArgs);
+    va_end(formatArgs);
+    /* The text is printed as it is: the original passes it to printf as the format, which a % in it would misread. */
+    printf("%s", messageBuffer);
     printf(x3_gDebugNewline);
 }
 
-s32 x3_elevatorActiveSetNative();
-s32 x3_elevatorNoExitSetNative();
-s32 x3_elevatorMoveStartNative(s32 vm);
-s32 x3_elevatorBoxSetNative();
-s32 x3_undulateVectorSetInScaleNative();
-s32 x3_undulateVectorSetPointScaleNative();
-s32 x3_undulateVectorEnableNative();
-s32 x3_undulateFlagSetNative();
-s32 x3_undulateMaskBitSetNative();
-s32 x3_staticCollisionBindNative(s32 vm);
 extern char x3_gNameElvActiveText[];
 extern char x3_gNameElvNoOutText[];
 extern char x3_gNameElvMoveText[];

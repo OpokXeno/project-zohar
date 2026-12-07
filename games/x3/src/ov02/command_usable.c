@@ -15,7 +15,7 @@ struct BattleUnit;
 
 /* The number of targets that combatSessionCollectTargets finds for the command entry. */
 s32 x3_unitCountCommandTargets(BattleUnit *battleUnit, void *commandEntry) {
-    Combatant targetRequest;
+    BattleCombatant targetRequest;
 
     targetRequest.unit = battleUnit;
     targetRequest.command = commandEntry;

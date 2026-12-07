@@ -9,6 +9,9 @@
 #include "ov02/battle_advance.h"
 #include "ov02/scene_load.h"
 #include "ov02/battle_data_records.h"
+#include "ov02/calc.h"
+#include "ov02/battle_model_load.h"
+#include "ov02/kaogura.h"
 #include "ov02/unit_tbl.h"
 #include "ov02/unit_cmd.h"
 #include "ov02/unit_cmd_vanish.h"
@@ -21,6 +24,7 @@
 #include "main/xeno_actor_motion.h"
 
 struct XenoActor;
+struct XenoActor *x3_XenoActorAlloc(void);
 void x3_XenoActorRequestLocalBlendB(struct XenoActor *actor);
 void x3_XenoActorSetFaceBlendFrames(struct XenoActor *actor, float value);
 void x3_XenoActorSetFaceMode(struct XenoActor *actor, int selector);
@@ -72,11 +76,10 @@ BattleUnit *x3_unitCreate(int id, int side) {
     if (battleUnit == 0) {
         return 0;
     }
-    /* +4 and +8 hold the tick and key callbacks; BattleUnit does not model them yet. */
-    *(void **)&battleUnit->unmodeled_00[4] = (void *)x3_unitTickCommandQueues;
-    *(void **)&battleUnit->unmodeled_00[8] = (void *)x3_unitActorSetKey;
+    battleUnit->update = x3_unitTickCommandQueues;
+    battleUnit->draw = x3_unitActorSetKey;
     battleUnit->targetingFlags = 0;
-    x3_commandQueueInit(&battleUnit->commandQueue, battleUnit->commandQueueStorage, 32);
+    x3_commandQueueInit(&battleUnit->commandQueue, battleUnit->commandQueueStorage, BATTLE_UNIT_COMMAND_CAPACITY);
     existingEntry = x3_battleEntryFindByKey(id);
     battleUnit->stats = x3_battleEntryAcquire(battleUnit, id);
     if (battleUnit->stats == 0) {
@@ -115,7 +118,7 @@ void x3_unitCreateActors(BattleUnit *battleUnit) {
 /* Callees of this file, declared where the file needs them. */
 void x3_XenoActorRelease(XenoActor *actor);
 s32 x3_srsReleaseEffectRecordsByKey(s32 effectKey, s32 shouldRelease);
-s32 x3_scWaterCrossingSample(XenoActor *actor, s16 lookupKey);
+void x3_scWaterCrossingSample(XenoActor *actor);
 void x3_XenoActorWrapRotation(XenoActor *actor);
 s32 x3_unitCommandQueueRun(BattleUnit *battleUnit);
 
@@ -154,7 +157,7 @@ s32 x3_unitTickCommandQueues(BattleUnit *battleUnit) {
 }
 
 void x3_unitActorSetKey(BattleUnit *battleUnit) {
-    x3_scWaterCrossingSample(battleUnit->motionActor, battleUnit->stats->lookupKey);
+    x3_scWaterCrossingSample(battleUnit->motionActor);
 }
 
 void x3_unitSetPositionPercent(BattleUnit *battleUnit, s32 xPercent, s32 zPercent) {
@@ -369,16 +372,15 @@ s32 x3_unitCommandQueueRun(BattleUnit *battleUnit) {
     return 0;
 }
 
-s32 x3_unitCmdNoop(void) {
+s32 x3_unitCmdNoop(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     return 1;
 }
 
-/* unitCmdStartSlotCode and unitCmdStartSlotCodeRefresh read BattleUnitCommand.state (+0x4) as the pointer to a battle
- * slot record. */
+/* unitCmdStartSlotCode and unitCmdStartSlotCodeRefresh read BattleUnitCommand.combatCommand, the battle slot record. */
 s32 x3_unitCmdStartSlotCode(BattleUnit *battleUnit, BattleUnitCommand *command) {
     CombatCommand *combatCommand;
 
-    combatCommand = (CombatCommand *)command->state;
+    combatCommand = command->combatCommand;
     if (battleUnit->commandQueue.commandSteps == 0) {
         x3_unitSetMotionPhase(battleUnit, combatCommand->code);
         battleUnit->commandQueue.commandSteps += 1;
@@ -394,7 +396,7 @@ s32 x3_unitCmdStartSlotCode(BattleUnit *battleUnit, BattleUnitCommand *command) 
 s32 x3_unitCmdStartSlotCodeRefresh(BattleUnit *battleUnit, BattleUnitCommand *command) {
     CombatCommand *combatCommand;
 
-    combatCommand = (CombatCommand *)command->state;
+    combatCommand = command->combatCommand;
     if (battleUnit->commandQueue.commandSteps == 0) {
         x3_unitSetMotionPhase(battleUnit, combatCommand->code);
         battleUnit->commandQueue.commandSteps += 1;
@@ -412,7 +414,7 @@ s32 x3_unitCmdStartSlotCodeRefresh(BattleUnit *battleUnit, BattleUnitCommand *co
 
 /* Starts the unit once (refresh phase, steps 0 -> 1, returns 0), then reports whether UNIT_CMD_REFRESH_WAIT_FRAMES
  * frames have passed. A return 0 inside the start block differs by 15 words (20 words instead of 22). */
-s32 x3_unitCmdRefreshPhaseWait(BattleUnit *battleUnit) {
+s32 x3_unitCmdRefreshPhaseWait(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     if (battleUnit->commandQueue.commandSteps == 0) {
         x3_unitRefreshPhase(battleUnit);
         battleUnit->commandQueue.commandSteps += 1;
@@ -423,7 +425,7 @@ s32 x3_unitCmdRefreshPhaseWait(BattleUnit *battleUnit) {
 }
 
 /* Same shape as unitCmdRefreshPhaseWait. */
-s32 x3_unitCmdRefreshPhaseWait2(BattleUnit *battleUnit) {
+s32 x3_unitCmdRefreshPhaseWait2(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     if (battleUnit->commandQueue.commandSteps == 0) {
         x3_unitRefreshPhase(battleUnit);
         battleUnit->commandQueue.commandSteps += 1;
@@ -435,7 +437,7 @@ s32 x3_unitCmdRefreshPhaseWait2(BattleUnit *battleUnit) {
 
 /* Starts the command once, then reports whether the unit actor is done. A return 0 inside the start block differs by
  * 8 words (21 words instead of 23). */
-s32 x3_unitCmdDeadMotionWait(BattleUnit *battleUnit) {
+s32 x3_unitCmdDeadMotionWait(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     if (battleUnit->commandQueue.commandSteps == 0) {
         x3_unitStartDeadMotion(battleUnit);
         battleUnit->commandQueue.commandSteps += 1;
@@ -445,7 +447,7 @@ s32 x3_unitCmdDeadMotionWait(BattleUnit *battleUnit) {
     return 0;
 }
 
-s32 x3_unitCmdRelease(BattleUnit *battleUnit) {
+s32 x3_unitCmdRelease(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     if (battleUnit->commandQueue.commandSteps == 0) {
         x3_unitSetMotionPhase(battleUnit, 0xB);
         x3_unitFadeOutStart(battleUnit);
@@ -460,7 +462,7 @@ s32 x3_unitCmdRelease(BattleUnit *battleUnit) {
 /* First frame: releases the command (unitSetMotionPhase with 0xB for pool keys below BATTLE_UNIT_COUNT), runs the unit
  * set-up calls and counts the step. Later frames wait until the fade task is gone, then set the draw flags of a pool
  * key below BATTLE_UNIT_COUNT, clear the active flag and record the side in the advance block. */
-s32 x3_unitCmdFadeOut(BattleUnit *battleUnit) {
+s32 x3_unitCmdFadeOut(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     if (battleUnit->commandQueue.commandSteps == 0) {
         if (battleUnit->stats->lookupKey < BATTLE_UNIT_COUNT) {
             x3_unitSetMotionPhase(battleUnit, 0xB);
@@ -492,9 +494,9 @@ int x3_unitCmdFinish(BattleUnit *battleUnit, BattleUnitCommand *unusedStep) {
     return 1;
 }
 
-void x3_unitCmdFinishFlagged(BattleUnit *battleUnit, BattleUnitCommand *command) {
+s32 x3_unitCmdFinishFlagged(BattleUnit *battleUnit, BattleUnitCommand *command) {
     battleUnit->targetingFlags |= 0x10;
-    x3_unitCmdFinish(battleUnit, command);
+    return x3_unitCmdFinish(battleUnit, command);
 }
 
 /* Frames the pose-arrive command waits before it finishes; 100 when the unit is at the quarter. */
@@ -503,7 +505,7 @@ void x3_unitCmdFinishFlagged(BattleUnit *battleUnit, BattleUnitCommand *command)
 
 /* Starts the command once (unitSetMotionPhase with 0xA), then reports whether the unit actor is done. Same layout as
  * unitCmdDeadMotionWait. */
-s32 x3_unitCmdStartCodeA(BattleUnit *battleUnit) {
+s32 x3_unitCmdStartCodeA(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     if (battleUnit->commandQueue.commandSteps == 0) {
         x3_unitSetMotionPhase(battleUnit, 0xA);
         battleUnit->commandQueue.commandSteps += 1;
@@ -517,9 +519,8 @@ s32 x3_unitCmdStartCodeA(BattleUnit *battleUnit) {
  * case in the switch, with a shared return 0 after it: an if-chain with a single exit differs by 55 words. The
  * packed faceTarget word is read before the record: loading the record first differs by 2 words. The zero arm of the
  * reverse flag is a ternary: an if that sets reverse = 0 first differs by 3 words. */
-/* command->faceTarget carries the packed kind/flag word and command->code the record's unit pointer for this command
- * kind, as its producer in tu044.c (about line 657) stores them; BattleUnitCommand (main/saveScreen.h) declares them
- * as BattleUnit * and int. */
+/* The producer (actionSessionQueueReaction) stores the packed kind and flag word in faceFlags and the record's unit in
+ * codeUnit. The original kept them in the words of faceTarget and code. */
 s32 x3_unitCmdSlotMotionStep(BattleUnit *battleUnit, BattleUnitCommand *command) {
     CombatCommand *combatCommand;
     s32 packedFaceTarget;
@@ -527,14 +528,14 @@ s32 x3_unitCmdSlotMotionStep(BattleUnit *battleUnit, BattleUnitCommand *command)
     s32 faceFlag;
     s32 reverse;
 
-    packedFaceTarget = (s32)command->faceTarget;
+    packedFaceTarget = command->faceFlags;
     faceKind = packedFaceTarget & 0xFF;
     faceFlag = (packedFaceTarget >> 8) & 0xFF;
-    combatCommand = (CombatCommand *)command->state;
+    combatCommand = command->combatCommand;
     switch (battleUnit->commandQueue.commandSteps) {
     case 0:
         x3_unitSetModeMotion(battleUnit, combatCommand, faceKind, faceFlag);
-        reverse = command->code != 0 ? ((BattleUnit *)command->code)->targetingFlags & 0x80 : 0;
+        reverse = command->codeUnit != 0 ? command->codeUnit->targetingFlags & 0x80 : 0;
         if (combatCommand != 0 && (combatCommand->moveFlags & BATTLE_SLOT_NO_SHORT_STEP) == 0) {
             x3_unitSetupShortStep(battleUnit, reverse);
         }
@@ -575,7 +576,7 @@ s32 x3_unitCmdSlotMotionStep(BattleUnit *battleUnit, BattleUnitCommand *command)
     return 0;
 }
 
-s32 x3_unitCmdWaitClearActive(BattleUnit *battleUnit) {
+s32 x3_unitCmdWaitClearActive(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     if (battleUnit->commandQueue.commandSteps == 0) {
         x3_unitSetMotionPhase(battleUnit, 6);
         x3_unitSoundSlotStart(battleUnit, 1);
@@ -593,7 +594,7 @@ s32 x3_unitCmdWaitClearActive(BattleUnit *battleUnit) {
 s32 x3_unitCmdShortStep(BattleUnit *battleUnit, BattleUnitCommand *command) {
     CombatCommand *combatCommand;
 
-    combatCommand = (CombatCommand *)command->state;
+    combatCommand = command->combatCommand;
     switch (battleUnit->commandQueue.commandSteps) {
     case 0:
         x3_unitSetMotionPhase(battleUnit, 7);
@@ -624,8 +625,6 @@ s32 x3_unitCmdShortStep(BattleUnit *battleUnit, BattleUnitCommand *command) {
 
 int x3_calcStatGet(BattleUnit *battleUnit, int row, int statMask);
 void x3_calcStatSet(BattleUnit *unit, s32 row, s32 statMask);
-struct XenoActor *x3_XenoActorAlloc(void);
-s32 x3_weaponModelFileKeyGet(s32 id);
 s32 x3_sefGroupHasMatch(struct XenoActor *actor, s32 flags);
 
 /* Runs the command state machine of the unit: a sound and setup step, the stat set-up, then the wait for the motion. */
@@ -732,7 +731,7 @@ s32 x3_unitCmdStartCode(BattleUnit *battleUnit, BattleUnitCommand *command) {
     return 0;
 }
 
-s32 x3_unitCmdPoseArrive(BattleUnit *battleUnit) {
+s32 x3_unitCmdPoseArrive(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     BattleStats *poolRow;
     s32 arriveFrameLimit;
 
@@ -766,12 +765,12 @@ s32 x3_unitCmdPoseArrive(BattleUnit *battleUnit) {
     return 0;
 }
 
-s32 x3_unitCmdClearActive(BattleUnit *battleUnit) {
+s32 x3_unitCmdClearActive(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     battleUnit->targetingFlags &= ~BATTLE_UNIT_COMMAND_ACTIVE;
     return 1;
 }
 
-s32 x3_unitCmdSoundWaitRefresh(BattleUnit *battleUnit) {
+s32 x3_unitCmdSoundWaitRefresh(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     if (battleUnit->commandQueue.commandSteps == 0) {
         x3_unitSetMotionPhase(battleUnit, 0x12);
         x3_unitSoundPlay(battleUnit, 0xB);
@@ -786,7 +785,7 @@ s32 x3_unitCmdSoundWaitRefresh(BattleUnit *battleUnit) {
     return 0;
 }
 
-s32 x3_unitCmdSetupPhaseActor(BattleUnit *battleUnit) {
+s32 x3_unitCmdSetupPhaseActor(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     if (battleUnit->commandQueue.commandSteps == 0) {
         x3_unitSetMotionPhase(battleUnit, 9);
         x3_unitSetupPhaseActor(battleUnit, 4);
@@ -830,7 +829,7 @@ s32 x3_unitCmdPlayOwnerSound(BattleUnit *battleUnit, BattleUnitCommand *command)
         x3_unitSetMotionPhase(battleUnit, 5);
         /* Held in a local: the original reads it before the call; command->arg.owner in the ternary differs (21 words).
          */
-        owner = command->arg.owner;
+        owner = command->owner;
         if ((x3_battleItemRecordGet(command->code)->flags & BATTLE_SLOT_OWNER_VOICE) != 0) {
             x3_unitSoundPlay(battleUnit, owner == battleUnit ? 8 : 9);
         }
@@ -841,7 +840,7 @@ s32 x3_unitCmdPlayOwnerSound(BattleUnit *battleUnit, BattleUnitCommand *command)
     return 0;
 }
 
-s32 x3_unitCmdPlayMotionAndWait(BattleUnit *battleUnit) {
+s32 x3_unitCmdPlayMotionAndWait(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     if (battleUnit->commandQueue.commandSteps == 0) {
         x3_unitSetMotionPhase(battleUnit, 4);
         x3_unitSoundSlotStart(battleUnit, 0x11);
@@ -852,7 +851,7 @@ s32 x3_unitCmdPlayMotionAndWait(BattleUnit *battleUnit) {
     return 0;
 }
 
-s32 x3_unitCmdResetPlacement(BattleUnit *battleUnit) {
+s32 x3_unitCmdResetPlacement(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     XenoActor *actor;
 
     actor = battleUnit->motionActor;
@@ -865,12 +864,12 @@ s32 x3_unitCmdResetPlacement(BattleUnit *battleUnit) {
 
 /* Runs the command state machine of the unit: a sound and setup step, the stat set-up, then the wait for the motion. */
 s32 x3_unitCmdStartMotionSef(BattleUnit *battleUnit, BattleUnitCommand *command);
-s32 x3_unitCmdPlayMotionAndWait(BattleUnit *battleUnit);
-s32 x3_unitCmdVanish(BattleUnit *battleUnit);
+s32 x3_unitCmdPlayMotionAndWait(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand);
+s32 x3_unitCmdVanish(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand);
 s32 x3_counterReachesLimit(BattleUnit *battleUnit, BattleUnitCommand *command);
-s32 x3_unitCmdSessionTryEnd(void);
-s32 x3_unitCmdStartCode7(BattleUnit *battleUnit);
-void x3_unitCmdFaceCutInsFree(void);
+s32 x3_unitCmdSessionTryEnd(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand);
+s32 x3_unitCmdStartCode7(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand);
+s32 x3_unitCmdFaceCutInsFree(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand);
 
 s32 (*x3_gUnitCommandHandlers[UNIT_COMMAND_COUNT + 3])(BattleUnit *battleUnit, BattleUnitCommand *command) = {
     x3_unitCmdNoop,

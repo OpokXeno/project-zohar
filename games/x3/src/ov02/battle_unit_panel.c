@@ -8,6 +8,7 @@
 #include "ov02/robo.h"
 #include "ov02/battle_unit_panel.h"
 
+void x3_reticlePoint(struct XenoActor *actor, s32 colourSet);
 void x3_hudTargetPanelSetVisible(s32 bitOn);
 void x3_hudReticlesSetVisible(s32 bitOn);
 
@@ -26,7 +27,6 @@ void x3_sceneDisableBlockFlags(void) {
     x3_sceneFlagsClearSlots();
 }
 
-void x3_reticlePoint(s32 actorHandle, s32 level);
 void x3_sceneIndexFlagSet(s32 slotNumber);
 void x3_sceneRecordFlagSet(s32 recordNumber);
 
@@ -40,7 +40,7 @@ void x3_vpadUnitPanelHighlight(BattleUnit *panelUnit) {
     s32 column;
     BattleUnit *candidate;
 
-    x3_reticlePoint((s32)panelUnit->motionActor, (panelUnit->stats->lookupKey < BATTLE_UNIT_COUNT) * 2);
+    x3_reticlePoint(panelUnit->motionActor, (panelUnit->stats->lookupKey < BATTLE_UNIT_COUNT) * 2);
     for (i = 0; i < x3_battleUnitCount(); i++) {
         candidate = x3_battleUnitGet(i);
         if (candidate != 0) {
@@ -71,7 +71,7 @@ void x3_sceneResetAndRun(BattleUnit *panelUnit) {
 /* Clears the scene slots and enables the motion actor of one unit at level 1. */
 void x3_sceneActorResetFlags(BattleUnit *sceneUnit) {
     x3_sceneFlagsClearSlots();
-    x3_reticlePoint((s32)sceneUnit->motionActor, 1);
+    x3_reticlePoint(sceneUnit->motionActor, 1);
 }
 
 /* Clears the scene slots only. */

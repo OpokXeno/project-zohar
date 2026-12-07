@@ -1,44 +1,34 @@
+/*
+ * The line font of the developer tools (event viewer, profile list): glyphs of strokes drawn as line strips.
+ *
+ * PORT: the strokes are drawn through the 2D interface (x3_draw.h) with the original's colour, depth and test, in place
+ * of the drawing registers the original wrote into the direct queue. Both ways the original sent them (at once, or
+ * with the models' list) draw at once: the order against the models of the frame is not kept for the debug text.
+ * The colour word is the original's (red in the low byte, alpha on the original's scale).
+ */
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
 #include "common.h"
-#include "main/ee_stdarg.h"
+#include "shared.h"
+#include "x3_draw.h"
 
 typedef int s32;
 
 typedef float f32;
 
-#include "gs.h"
+/* The most points of one stroke: a glyph array holds at most 36 bytes. */
+#define DEBUG_GLYPH_MAX_POINTS 32
 
 /* Glyph stroke data of the debug text: a glyph is its advance, then (x, y) byte pairs; GLYPH_BREAK lifts the pen
  * and DEBUG_GLYPH_END ends it. Each glyph array is named after its character; the pointer tables are indexed by
  * character code minus a base (the compiler folds the base into the table address). The strokes are lines drawn by the
  * developer tools (event viewer, profile list). */
-extern u16 gRenderDepthBase[];
-extern u64 (*x3_xglDirectQueueBuffer)[2];
-extern int x3_xglDirectQueueCount;
-
-/* kept: the one-member views keep the int queue count and the buffer pointer in their own alias sets. */
-typedef struct DirectQueueBufferView {
-    u64 (*records)[2];
-} DirectQueueBufferView;
-
-typedef struct DirectQueueCountView {
-    int queueCount;
-} DirectQueueCountView;
-
 #define DEBUG_GLYPH_STROKE_BREAK 0xFE
 #define DEBUG_GLYPH_END 0xFF
 #define GLYPH_BREAK DEBUG_GLYPH_STROKE_BREAK, DEBUG_GLYPH_STROKE_BREAK
 
-#define QUEUE_COUNT (((DirectQueueCountView *)&x3_xglDirectQueueCount)->queueCount)
-
-/* The next free A+D record of the direct queue, as two words. */
-static inline u64 *queueBegin(void) {
-    return ((DirectQueueBufferView *)&x3_xglDirectQueueBuffer)->records[QUEUE_COUNT];
-}
-
-/* Adds the quadwords written between packetStart and cursor to the queue count. */
-static inline void queueCommit(u64 *cursor, u64 *packetStart) {
-    QUEUE_COUNT += ((u32)cursor - (u32)packetStart) >> 4;
-}
 
 /* The digit glyphs '0'..'9' (the first ten entries of the upper-case table). */
 
@@ -503,14 +493,14 @@ DebugGlyphLowerZAndTable x3_gDebugGlyphLowerZAndTable = {
     },
 };
 
-void x3_nmlPacketGsInit(void);
-void x3_xglDirectQueueSubmitRef(void);
-void x3_xglDirectQueueDefer(int sendFlag, int key);
-
-/* Draws one glyph of the debug text at (penX, penY) as one GS packet in the direct queue: submitted now when
- * flushNow is set, deferred otherwise. Returns the advance: the glyph's first byte, 7 for a space, 0 for a
- * character without a glyph. */
+/* Draws one glyph of the debug text at (penX, penY) as line strips with the depth test greater or equal and depth
+ * writes (TEST_1 0x50000), in the colour given. The original sent the strokes as one packet that was submitted at once
+ * when flushNow is set, or handed to the model library's list (key 11) to be drawn with the models otherwise. Returns
+ * the advance: the glyph's first byte, 7 for a space, 0 for a character without a glyph. */
 u8 x3_debugDrawChar(u8 character, int penX, int penY, float scale, u32 color, u32 z, int flushNow) {
+    X3DrawVertex strip[DEBUG_GLYPH_MAX_POINTS];
+    ZrState state;
+    int points = 0;
     u8 advance = 0;
     u8 *glyph = 0;
     int charCode = character;
@@ -539,61 +529,27 @@ u8 x3_debugDrawChar(u8 character, int penX, int penY, float scale, u32 color, u3
     }
     advance = *glyph++;
 
-    if (flushNow != 0) {
-        u64 *cursor;
-
-        x3_nmlPacketGsInit();
-        cursor = queueBegin();
-        {
-            u64 *packetStart = cursor;
-            cursor[0] = 0x50000;
-            cursor[1] = 0x47;
-            cursor += 2;
-            GS_PUT(cursor, GS_ZBUF_1, GS_SET_ZBUF(gRenderDepthBase[0], 1, 0));
-            GS_PUT(cursor, GS_RGBAQ,
-                   GS_SET_RGBAQ(color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF, color >> 24, 0x3F800000));
-            GS_PUT(cursor, GS_PRIM, 2);
-            while (*glyph != DEBUG_GLYPH_END) {
-                if (*glyph == DEBUG_GLYPH_STROKE_BREAK) {
-                    GS_PUT(cursor, GS_PRIM, 2);
-                } else {
-                    GS_PUT(cursor, GS_XYZF2,
-                           GS_SET_XYZ((penX + (int)(scale * (float)glyph[0]) + 0x700) << 4,
-                                      (penY + (int)(scale * (float)glyph[1]) + 0x720) << 4, z));
-                }
-                glyph += 2;
-            }
-            queueCommit(cursor, packetStart);
+    (void)flushNow;
+    x3_draw_state(&state);
+    x3_draw_test_word(&state, 0x50000);
+    x3_draw_depth_write(&state, 1);
+    while (*glyph != DEBUG_GLYPH_END) {
+        if (*glyph == DEBUG_GLYPH_STROKE_BREAK) {
+            /* A new PRIM starts a new strip. */
+            x3_draw_primitives(&state, X3_DRAW_LINE_STRIP, strip, points, 0, 0);
+            points = 0;
+        } else if (points < DEBUG_GLYPH_MAX_POINTS) {
+            strip[points].x = (penX + (int)(scale * (float)glyph[0])) << 4;
+            strip[points].y = (penY + (int)(scale * (float)glyph[1])) << 4;
+            strip[points].z = z;
+            strip[points].rgba = color;
+            strip[points].u = 0;
+            strip[points].v = 0;
+            points++;
         }
-        x3_xglDirectQueueSubmitRef();
-    } else {
-        u64 *cursor;
-
-        x3_nmlPacketGsInit();
-        cursor = queueBegin();
-        {
-            u64 *packetStart = cursor;
-            cursor[0] = 0x50000;
-            cursor[1] = 0x47;
-            cursor += 2;
-            GS_PUT(cursor, GS_ZBUF_1, GS_SET_ZBUF(gRenderDepthBase[0], 1, 0));
-            GS_PUT(cursor, GS_RGBAQ,
-                   GS_SET_RGBAQ(color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF, color >> 24, 0x3F800000));
-            GS_PUT(cursor, GS_PRIM, 2);
-            while (*glyph != DEBUG_GLYPH_END) {
-                if (*glyph == DEBUG_GLYPH_STROKE_BREAK) {
-                    GS_PUT(cursor, GS_PRIM, 2);
-                } else {
-                    GS_PUT(cursor, GS_XYZF2,
-                           GS_SET_XYZ((penX + (int)(scale * (float)glyph[0]) + 0x700) << 4,
-                                      (penY + (int)(scale * (float)glyph[1]) + 0x720) << 4, z));
-                }
-                glyph += 2;
-            }
-            queueCommit(cursor, packetStart);
-        }
-        x3_xglDirectQueueDefer(0, 10);
+        glyph += 2;
     }
+    x3_draw_primitives(&state, X3_DRAW_LINE_STRIP, strip, points, 0, 0);
     return advance;
 }
 
@@ -655,6 +611,7 @@ void x3_debugDrawPrintf(s32 x, s32 y, const char *format, ...) {
     va_list formatArgs;
 
     va_start(formatArgs, format);
-    vsprintf(text, format, formatArgs);
+    vsnprintf(text, sizeof(text), format, formatArgs);
+    va_end(formatArgs);
     x3_debugDrawString(text, x, y, x3_gDebugTextScale, x3_gDebugTextColor, x3_gDebugTextDepth, 1);
 }

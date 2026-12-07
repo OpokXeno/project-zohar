@@ -2,21 +2,17 @@
  * Battle TU 88: 0x00ab12b8..0x00ab1310 (3 functions). Three one-call wrappers over the pool and sound helpers.
  */
 #include "common.h"
+#include "main/poolBlock.h"
 
-typedef int s32;
-s32 x3_poolBlockAlloc();
-
-/* Allocates a pool block and drops the handle (its callers use it for the side effect). */
-void x3_bufferAllocThunk(void) {
-    x3_poolBlockAlloc();
+/* Allocates a pool block of size bytes and returns it. */
+void *x3_bufferAllocThunk(s32 size) {
+    return x3_poolBlockAlloc(size);
 }
 
-s32 x3_poolBlockFree();
-
-/* Frees a pool block when releaseBlock is nonzero. */
-void x3_poolBlockFreeIf(s32 releaseBlock) {
+/* Frees a pool block when releaseBlock is not null. */
+void x3_poolBlockFreeIf(void *releaseBlock) {
     if (releaseBlock != 0) {
-        x3_poolBlockFree();
+        x3_poolBlockFree(releaseBlock);
     }
 }
 

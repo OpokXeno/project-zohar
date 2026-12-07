@@ -69,8 +69,6 @@ s32 x3_battleAttackCodeFromFlags(s32 attackFlags) {
 
 void x3_sefRequestInitAttached(SefSpawnRequest *sefRequest);
 
-s32 x3_sefSpawnEffectFromRequest(SefSpawnRequest *sefRequest);
-
 /* The actors are stored as pointers here: with the int members the stores of combatSessionSpawnSef and unitSpawnSef
  * move. */
 #define REQUEST_ACTOR(member) (*(struct XenoActor **)&sefRequest.member)
@@ -79,7 +77,7 @@ s32 x3_sefSpawnEffectFromRequest(SefSpawnRequest *sefRequest);
  * event. For a target kind of 1 the command's element goes into the target's request word 0x3C. */
 void x3_combatSessionSpawnSef(CombatSession *session) {
     SefSpawnRequest sefRequest;
-    Combatant *attacker = &session->attackers[0];
+    BattleCombatant *attacker = &session->attackers[0];
     CombatCommand *command;
     BattleUnit *unit;
     s32 category;
@@ -133,7 +131,7 @@ void x3_unitSpawnSef(BattleUnit *battleUnit, s32 category, s32 event) {
     x3_sefSpawnEffectFromRequest(&sefRequest);
 }
 
-s32 x3_sefReleaseGroupMatches(struct XenoActor *, s32);
+void x3_sefReleaseGroupMatches(struct XenoActor *actor, s32 group);
 
 /* Releases the SEFs of a unit with the given category and event. */
 void x3_unitReleaseSef(BattleUnit *battleUnit, s32 category, s32 event) {

@@ -2,6 +2,23 @@
  * OV02 original TU 74: 0x00aa52f8..0x00aa6348 (11 functions)
  */
 #include "common.h"
+#include "ov02/robo_param.h"
+#include "ov02/robo_res.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_order.h"
+#include "ov02/robo_cmd.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_menu.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 #include "ov02/robo.h"
 #include "ov02/robo_motion.h"
 #include "ov02/robo_battle.h"
@@ -214,7 +231,6 @@ s32 x3_battleActorStartMotionChain(BattleActor *actor, s32 mode, float channelVa
                                   callerLine);
 }
 
-s32 x3_battleActorIsReady(BattleActor *actor);
 
 /* Sets actorState to nextActorState and starts that state's motion: states 13..19 hold motion nextActorState+6,
  * states 20..26 chain to motion nextActorState-1; the rest are the cases of the switch. The channel value is 5.0 while

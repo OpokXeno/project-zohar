@@ -1,83 +1,43 @@
 #include "common.h"
+#include "main/balloonTail.h"
 #include "shared.h"
 
-typedef struct {
-    unsigned char bytes[8];
-} TailTarget;
+/* Port: the state holds Corner values where the original held 16-byte blocks, the balloon rectangle is the four floats
+ * (left, top, right, bottom) and the speaker point is a Corner. The tail geometry is plain 2D float math. */
 
-typedef int s32;
-
-typedef unsigned char u8;
-
-typedef struct BalloonTailState {
-    /* 0x00 */ u8 primaryDest[0x10];
-    /* 0x10 */ u8 gateDest[0x10];
-    /* 0x20 */ u8 secondaryDest[0x10];
-    /* 0x30 */ s32 primaryResult;
-    /* 0x34 */ s32 secondaryResult;
-    /* 0x38 */ s32 valid;
-    /* 0x3C */ s32 tailKind;
-    /* 0x40 */ u8 primarySource[0x10];
-    /* 0x50 */ u8 gateSource[0x10];
-    /* 0x60 */ u8 secondarySource[0x10];
-    /* 0x70 */ TailTarget sourceSnapshot;
-    /* 0x78 */ u8 unk78[8];
-} BalloonTailState;
-
-s32 x3_balloonBoxContains(Vector4 *point);
-typedef struct Corner {
-    f32 x;
-    f32 y;
-} Corner;
-
-s32 x3_balloonBoxEdgeHit(Corner *edgePoint, s32 *edgeIndex, Corner *startPoint, s32 scanSide);
-
-void x3_balloonTailPairInset(Corner *cornerPair, Corner *sourceCorner, s32 edgeSide);
-void x3_balloonTailEndpointInset(f32 *edgeSegment, s32 edgeSide, s32 shortPush);
-void x3_balloonBoxSet(f32 *bounds);
+s32 x3_balloonBoxContains(const Corner *point);
+s32 x3_balloonBoxEdgeHit(Corner *edgePoint, s32 *edgeIndex, const Corner *startPoint, s32 scanSide);
+void x3_balloonTailPairInset(Corner *cornerPair, const Corner *sourceCorner, s32 edgeSide);
+void x3_balloonTailEndpointInset(Corner *edgeSegment, s32 edgeSide, s32 shortPush);
+void x3_balloonBoxSet(const f32 *bounds);
 s32 x3_balloonTailEdgeIsRightOrBottom(s32 mode);
 
 /* Builds the balloon tail state for a speaker point outside the balloon box (the balloon rectangle is balloonRect):
  * when the gate edge (balloonBoxEdgeHit, scanSide 1) is hit, it sets the primary, gate and secondary destinations and
- * their results, copies the source and sets valid to 1; otherwise valid is 0. Returns valid. */
-s32 x3_balloonTailStateBuild(BalloonTailState *tailState, s32 balloonRect, TailTarget *speakerPoint, s32 tailKind) {
+ * their results, copies the source and sets valid to 1, otherwise valid is 0. Returns valid. */
+s32 x3_balloonTailStateBuild(BalloonTailState *tailState, const f32 *balloonRect, const Corner *speakerPoint,
+                             s32 tailKind) {
     s32 primaryValue;
     s32 gateValue;
     s32 secondaryValue;
-    s32 primaryResult;
-    s32 secondaryResult;
-    u8 *primarySourceBlock;
-    u8 *gateDestBlock;
-    u8 *secondarySourceBlock;
-    u8 *secondaryDestBlock;
-    s32 *primaryValuePtr;
-    u8 *gateSourceBlock;
-    memset(tailState, 0, 0x80);
+
+    memset(tailState, 0, sizeof(*tailState));
     tailState->tailKind = tailKind;
     if (speakerPoint != 0) {
-        primaryValuePtr = &primaryValue;
         x3_balloonBoxSet(balloonRect);
-        /* the original call passes a TailTarget *; the definition is src/main/tu291.c:93 */
-        if (x3_balloonBoxContains((Vector4 *)speakerPoint) == 0) {
-            gateSourceBlock = tailState->gateSource;
-            if (x3_balloonBoxEdgeHit(gateSourceBlock, &gateValue, speakerPoint, 1) != 0) {
-                primarySourceBlock = tailState->primarySource;
-                secondarySourceBlock = tailState->secondarySource;
-                gateDestBlock = tailState->gateDest;
-                secondaryDestBlock = tailState->secondaryDest;
-                x3_balloonBoxEdgeHit(primarySourceBlock, primaryValuePtr, speakerPoint, 0);
-                x3_balloonBoxEdgeHit(secondarySourceBlock, &secondaryValue, speakerPoint, 2);
-                x3_balloonTailPairInset(tailState, primarySourceBlock, primaryValue);
-                x3_balloonTailEndpointInset(tailState, primaryValue, 0);
-                x3_balloonTailPairInset(gateDestBlock, gateSourceBlock, gateValue);
-                x3_balloonTailEndpointInset(gateDestBlock, gateValue, 1);
-                x3_balloonTailPairInset(secondaryDestBlock, secondarySourceBlock, secondaryValue);
-                x3_balloonTailEndpointInset(secondaryDestBlock, secondaryValue, 0);
-                primaryResult = x3_balloonTailEdgeIsRightOrBottom(primaryValue);
-                tailState->primaryResult = primaryResult;
-                secondaryResult = x3_balloonTailEdgeIsRightOrBottom(secondaryValue);
+        if (x3_balloonBoxContains(speakerPoint) == 0) {
+            if (x3_balloonBoxEdgeHit(&tailState->gateSource, &gateValue, speakerPoint, 1) != 0) {
+                x3_balloonBoxEdgeHit(&tailState->primarySource, &primaryValue, speakerPoint, 0);
+                x3_balloonBoxEdgeHit(&tailState->secondarySource, &secondaryValue, speakerPoint, 2);
+                x3_balloonTailPairInset(tailState->primaryDest, &tailState->primarySource, primaryValue);
+                x3_balloonTailEndpointInset(tailState->primaryDest, primaryValue, 0);
+                x3_balloonTailPairInset(tailState->gateDest, &tailState->gateSource, gateValue);
+                x3_balloonTailEndpointInset(tailState->gateDest, gateValue, 1);
+                x3_balloonTailPairInset(tailState->secondaryDest, &tailState->secondarySource, secondaryValue);
+                x3_balloonTailEndpointInset(tailState->secondaryDest, secondaryValue, 0);
+                tailState->primaryResult = x3_balloonTailEdgeIsRightOrBottom(primaryValue);
+                tailState->secondaryResult = x3_balloonTailEdgeIsRightOrBottom(secondaryValue);
                 tailState->sourceSnapshot = *speakerPoint;
-                tailState->secondaryResult = secondaryResult;
                 tailState->valid = 1;
                 return 1;
             }
@@ -90,7 +50,7 @@ s32 x3_balloonTailStateBuild(BalloonTailState *tailState, s32 balloonRect, TailT
 Corner x3_gBalloonBoxCorners[6];
 
 /* 1 when the point lies inside the box spanned by gBalloonBoxCorners[0] and [2]. */
-s32 x3_balloonBoxContains(Vector4 *point) {
+s32 x3_balloonBoxContains(const Corner *point) {
     if (point->x < x3_gBalloonBoxCorners[0].x) {
         return 0;
     }
@@ -116,41 +76,42 @@ void x3_xglVectorScale(Vector4 *dst, Vector4 *src, f32 scale);
  * 0 or 2 first moves the centre 15 units along its normal. The nearest hit inside the box is
  * written to edgePoint with its edge index: 0 on y = corner 0 y, 1 on x = corner 2 x, 2 on
  * y = corner 2 y, 3 on x = corner 0 x. Returns 1 when a hit was found.
- * kept: the (u64 *) store of words[0] and the (f32 *) view of scanOffset stay (a Corner struct
- * copy and the .z/.w spelling compile differently). */
-s32 x3_balloonBoxEdgeHit(Corner *edgePoint, s32 *edgeIndex, Corner *startPoint, s32 scanSide) {
+ */
+s32 x3_balloonBoxEdgeHit(Corner *edgePoint, s32 *edgeIndex, const Corner *startPoint, s32 scanSide) {
     f32 bestDistance;
     Corner scanPoint;
-    DoublewordVector4 edgeHit;
-    DoublewordAlignedVector4 scanDir;
-    DoublewordAlignedVector4 scanOffset;
+    Corner edgeHit;
+    f32 scanDir[4];
+    f32 scanOffset[4];
     f32 deltaX;
     f32 slope;
     f32 lineOffset;
     f32 distance;
-    s32 zIndex;
-    f32 *tp;
+    Vector4 hitVector;
+    Vector4 startVector;
 
     bestDistance = 9999.0f;
     scanPoint.x = dptofp(dpmul(x3_gBalloonBoxCorners[2].x + x3_gBalloonBoxCorners[0].x, 0.5));
     scanPoint.y = dptofp(dpmul(x3_gBalloonBoxCorners[2].y + x3_gBalloonBoxCorners[0].y, 0.5));
     if (scanSide == 0 || scanSide == 2) {
-        zIndex = 2;
-        tp = (f32 *)&scanOffset;
-        tp[zIndex] = 0.0f;
-        tp[zIndex + 1] = 1.0f;
-        scanOffset.x = scanPoint.x - startPoint->x;
-        scanOffset.y = scanPoint.y - startPoint->y;
-        scanDir = scanOffset;
-        x3_xglVectorNormal(&scanDir, &scanDir);
+        scanOffset[2] = 0.0f;
+        scanOffset[3] = 1.0f;
+        scanOffset[0] = scanPoint.x - startPoint->x;
+        scanOffset[1] = scanPoint.y - startPoint->y;
+        memcpy(scanDir, scanOffset, sizeof(scanDir));
+        x3_xglVectorNormal((Vector4 *)scanDir, (Vector4 *)scanDir);
         if (scanSide != 0) {
-            x3_xglVectorScale(&scanDir, &scanDir, 15.0f);
+            x3_xglVectorScale((Vector4 *)scanDir, (Vector4 *)scanDir, 15.0f);
         } else {
-            x3_xglVectorScale(&scanDir, &scanDir, -15.0f);
+            x3_xglVectorScale((Vector4 *)scanDir, (Vector4 *)scanDir, -15.0f);
         }
-        scanPoint.x -= scanDir.y;
-        scanPoint.y += scanDir.x;
+        scanPoint.x -= scanDir[1];
+        scanPoint.y += scanDir[0];
     }
+    startVector.x = startPoint->x;
+    startVector.y = startPoint->y;
+    startVector.z = 0.0f;
+    startVector.w = 0.0f;
     deltaX = scanPoint.x - startPoint->x;
     if (deltaX != 0.0f) {
         slope = (scanPoint.y - startPoint->y) / deltaX;
@@ -159,55 +120,63 @@ s32 x3_balloonBoxEdgeHit(Corner *edgePoint, s32 *edgeIndex, Corner *startPoint, 
     }
     lineOffset = startPoint->y - slope * startPoint->x;
 
-    edgeHit.vector.x = (x3_gBalloonBoxCorners[0].y - lineOffset) / slope;
-    edgeHit.vector.y = x3_gBalloonBoxCorners[0].y;
-    distance = x3_CheckDist2DXY(
-        &edgeHit.vector,
-        (const Vector4 *)startPoint); /* the original call passes Corner *; the definition is src/main/vec2.c:9 */
-    if (x3_balloonBoxContains(&edgeHit.vector) != 0) {
+    edgeHit.x = (x3_gBalloonBoxCorners[0].y - lineOffset) / slope;
+    edgeHit.y = x3_gBalloonBoxCorners[0].y;
+    hitVector.x = edgeHit.x;
+    hitVector.y = edgeHit.y;
+    hitVector.z = 0.0f;
+    hitVector.w = 0.0f;
+    distance = x3_CheckDist2DXY(&hitVector, &startVector);
+    if (x3_balloonBoxContains(&edgeHit) != 0) {
         if (distance < bestDistance) {
             *edgeIndex = 0;
             bestDistance = distance;
-            *(u64 *)edgePoint = edgeHit.words[0];
+            *edgePoint = edgeHit;
         }
     }
 
-    edgeHit.vector.x = x3_gBalloonBoxCorners[2].x;
-    edgeHit.vector.y = slope * x3_gBalloonBoxCorners[2].x + lineOffset;
-    distance = x3_CheckDist2DXY(
-        &edgeHit.vector,
-        (const Vector4 *)startPoint); /* the original call passes Corner *; the definition is src/main/vec2.c:9 */
-    if (x3_balloonBoxContains(&edgeHit.vector) != 0) {
+    edgeHit.x = x3_gBalloonBoxCorners[2].x;
+    edgeHit.y = slope * x3_gBalloonBoxCorners[2].x + lineOffset;
+    hitVector.x = edgeHit.x;
+    hitVector.y = edgeHit.y;
+    hitVector.z = 0.0f;
+    hitVector.w = 0.0f;
+    distance = x3_CheckDist2DXY(&hitVector, &startVector);
+    if (x3_balloonBoxContains(&edgeHit) != 0) {
         if (distance < bestDistance) {
             *edgeIndex = 1;
             bestDistance = distance;
-            *(u64 *)edgePoint = edgeHit.words[0];
+            *edgePoint = edgeHit;
         }
     }
 
-    edgeHit.vector.x = (x3_gBalloonBoxCorners[2].y - lineOffset) / slope;
-    edgeHit.vector.y = x3_gBalloonBoxCorners[2].y;
-    distance = x3_CheckDist2DXY(
-        &edgeHit.vector,
-        (const Vector4 *)startPoint); /* the original call passes Corner *; the definition is src/main/vec2.c:9 */
-    if (x3_balloonBoxContains(&edgeHit.vector) != 0) {
+    edgeHit.x = (x3_gBalloonBoxCorners[2].y - lineOffset) / slope;
+    edgeHit.y = x3_gBalloonBoxCorners[2].y;
+    hitVector.x = edgeHit.x;
+    hitVector.y = edgeHit.y;
+    hitVector.z = 0.0f;
+    hitVector.w = 0.0f;
+    distance = x3_CheckDist2DXY(&hitVector, &startVector);
+    if (x3_balloonBoxContains(&edgeHit) != 0) {
         if (distance < bestDistance) {
             *edgeIndex = 2;
             bestDistance = distance;
-            *(u64 *)edgePoint = edgeHit.words[0];
+            *edgePoint = edgeHit;
         }
     }
 
-    edgeHit.vector.x = x3_gBalloonBoxCorners[0].x;
-    edgeHit.vector.y = slope * x3_gBalloonBoxCorners[0].x + lineOffset;
-    distance = x3_CheckDist2DXY(
-        &edgeHit.vector,
-        (const Vector4 *)startPoint); /* the original call passes Corner *; the definition is src/main/vec2.c:9 */
-    if (x3_balloonBoxContains(&edgeHit.vector) != 0) {
+    edgeHit.x = x3_gBalloonBoxCorners[0].x;
+    edgeHit.y = slope * x3_gBalloonBoxCorners[0].x + lineOffset;
+    hitVector.x = edgeHit.x;
+    hitVector.y = edgeHit.y;
+    hitVector.z = 0.0f;
+    hitVector.w = 0.0f;
+    distance = x3_CheckDist2DXY(&hitVector, &startVector);
+    if (x3_balloonBoxContains(&edgeHit) != 0) {
         if (distance < bestDistance) {
             *edgeIndex = 3;
             bestDistance = distance;
-            *(u64 *)edgePoint = edgeHit.words[0];
+            *edgePoint = edgeHit;
         }
     }
     if (bestDistance == 9999.0f) {
@@ -219,7 +188,7 @@ s32 x3_balloonBoxEdgeHit(Corner *edgePoint, s32 *edgeIndex, Corner *startPoint, 
 /* Copies src into dst[0] and dst[1], then moves them across the edge edgeSide names: 0 and 3
  * move dst[0] by -1 and dst[1] by +2, 1 and 2 move dst[0] by +1 and dst[1] by -2 (y for 0 and
  * 2, x for 1 and 3). */
-void x3_balloonTailPairInset(Corner *cornerPair, Corner *sourceCorner, s32 edgeSide) {
+void x3_balloonTailPairInset(Corner *cornerPair, const Corner *sourceCorner, s32 edgeSide) {
     cornerPair[0] = *sourceCorner;
     cornerPair[1] = *sourceCorner;
     switch (edgeSide) {
@@ -267,53 +236,57 @@ static inline void vec2ScaleAddInto(f32 *targetPoint, f32 *scaled, f32 *addend, 
  * the normalized vector from the edgeSegment start to clampedEnd. The push is 3 units when
  * useThreeUnitPush is nonzero, else 4. Returns without change when clampedEnd has a zero
  * component. */
-void x3_balloonTailEndpointInset(f32 *edgeSegment, s32 edgeSide, s32 useThreeUnitPush) {
-    DoublewordVector4 clampedEnd;
-    f32 direction[4];
+void x3_balloonTailEndpointInset(Corner *edgeSegment, s32 edgeSide, s32 useThreeUnitPush) {
+    f32 clampedEnd[2];
+    f32 direction[2];
     f32 pushScale;
+    f32 segmentStart[2];
 
-    clampedEnd.words[0] = 0;
+    clampedEnd[0] = 0.0f;
+    clampedEnd[1] = 0.0f;
     switch (edgeSide) {
-    case 3: clampedEnd.vector.x = 8.0f; break;
-    case 1: clampedEnd.vector.x = x3_gBalloonBoxSize[0] - 8.0f; break;
-    case 0: clampedEnd.vector.y = 8.0f; break;
-    case 2: clampedEnd.vector.y = x3_gBalloonBoxSize[3] - 8.0f; break;
+    case 3: clampedEnd[0] = 8.0f; break;
+    case 1: clampedEnd[0] = x3_gBalloonBoxSize[0] - 8.0f; break;
+    case 0: clampedEnd[1] = 8.0f; break;
+    case 2: clampedEnd[1] = x3_gBalloonBoxSize[1] - 8.0f; break;
     }
     switch (edgeSide) {
     case 1:
     case 3:
-        if (edgeSegment[3] < 8.0f) {
-            clampedEnd.vector.y = 8.0f;
-        } else if (x3_gBalloonBoxSize[3] - 8.0f < edgeSegment[3]) {
-            clampedEnd.vector.y = x3_gBalloonBoxSize[3] - 8.0f;
+        if (edgeSegment[1].y < 8.0f) {
+            clampedEnd[1] = 8.0f;
+        } else if (x3_gBalloonBoxSize[1] - 8.0f < edgeSegment[1].y) {
+            clampedEnd[1] = x3_gBalloonBoxSize[1] - 8.0f;
         }
         break;
     case 0:
     case 2:
-        if (edgeSegment[2] < 8.0f) {
-            clampedEnd.vector.x = 8.0f;
-        } else if (x3_gBalloonBoxSize[0] - 8.0f < edgeSegment[2]) {
-            clampedEnd.vector.x = x3_gBalloonBoxSize[0] - 8.0f;
+        if (edgeSegment[1].x < 8.0f) {
+            clampedEnd[0] = 8.0f;
+        } else if (x3_gBalloonBoxSize[0] - 8.0f < edgeSegment[1].x) {
+            clampedEnd[0] = x3_gBalloonBoxSize[0] - 8.0f;
         }
         break;
     }
-    if (clampedEnd.vector.x == 0.0f || clampedEnd.vector.y == 0.0f) {
+    if (clampedEnd[0] == 0.0f || clampedEnd[1] == 0.0f) {
         return;
     }
-    vec2SubInto(direction, edgeSegment, &clampedEnd.vector);
+    segmentStart[0] = edgeSegment[0].x;
+    segmentStart[1] = edgeSegment[0].y;
+    vec2SubInto(direction, segmentStart, clampedEnd);
     vec2NormalizeInPlace(direction);
     pushScale = 3.0f;
     if (useThreeUnitPush == 0) {
         pushScale = 4.0f;
     }
-    vec2ScaleAddInto(&edgeSegment[2], direction, &clampedEnd.vector, pushScale);
+    vec2ScaleAddInto(&edgeSegment[1].x, direction, clampedEnd, pushScale);
 }
 
 /* Sets the box from bounds: corner 0 is (bounds[0], bounds[1]), corner 2 is (maxX, maxY) with
  * maxX = bounds[2] and maxY = bounds[3]; corner 1 is (maxX, corner 0 y), corner 3 is
  * (corner 0 x, maxY) and corner 4 repeats corner 0. gBalloonBoxSize gets the width and height
  * from corner 0. */
-void x3_balloonBoxSet(f32 *bounds) {
+void x3_balloonBoxSet(const f32 *bounds) {
     f32 maxX;
     f32 maxY;
 
@@ -328,9 +301,6 @@ void x3_balloonBoxSet(f32 *bounds) {
     x3_gBalloonBoxCorners[1].y = x3_gBalloonBoxCorners[0].y;
     x3_gBalloonBoxSize[0] = maxX - x3_gBalloonBoxCorners[0].x;
     x3_gBalloonBoxCorners[1].x = maxX;
-    x3_gBalloonBoxSize[3] = maxY - x3_gBalloonBoxCorners[0].y;
-    /* kept: the empty do/while(0) orders the gBalloonBoxCorners[3].x store after the span stores. */
-    do {
-    } while (0);
+    x3_gBalloonBoxSize[1] = maxY - x3_gBalloonBoxCorners[0].y;
     x3_gBalloonBoxCorners[3].x = x3_gBalloonBoxCorners[0].x;
 }

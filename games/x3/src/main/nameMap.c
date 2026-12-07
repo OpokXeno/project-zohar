@@ -1,5 +1,10 @@
+/* The name map from a model name to the name of its motion pack, and the two lookups from a model key to a motion pack
+ * key. The port reads the loop flags through the game loop block's members, where the original read its first two
+ * words as one 64-bit word, and returns the keys as numbers. */
 #include "common.h"
 #include "shared.h"
+#include "main/gameLoop.h"
+#include "main/xc_decode.h"
 
 /* One entry of the name map gNameMapTable: a model name and the name of the motion pack it uses.
  * The table ends with an entry whose name is 0. */
@@ -9,8 +14,14 @@ typedef struct NameMapEntry {
 } NameMapEntry;
 
 extern NameMapEntry x3_gNameMapTable[];
-extern u64 x3_gGameLoopRuntimeStorage;
-char *x3_xcKeyRecordName(int requestId);
+
+/* The rows of the table, from the first, that the shared motion pack replaces: the C3 models up to C3saru00. */
+#define NAME_MAP_SHARED_PACK_ROWS 264
+/* The pack name all those rows answer with while the flags below are set (C3_hakase). */
+#define NAME_MAP_SHARED_PACK_KEY 0x0300001B
+/* The loop flag and the loop sub-flag that select the shared pack (gameStartRequestedMap). */
+#define NAME_MAP_LOOP_FLAG_SHARED_PACK 0x02000000
+#define NAME_MAP_LOOP_SUBFLAG_SHARED_PACK 0x08000000
 
 /* Maps a model name to its motion pack name through gNameMapTable (0 when absent); with the runtime bits set, the first
  * 264 entries answer with the pack name of key 0x0300001B instead. */
@@ -20,11 +31,13 @@ char *x3_nameMapLookup(char *name) {
     int nameRow;
 
     nameMapRow = x3_gNameMapTable;
-    fixedName = x3_xcKeyRecordName(0x0300001B);
+    fixedName = x3_xcKeyRecordName(NAME_MAP_SHARED_PACK_KEY);
     nameRow = 0;
     for (; nameMapRow->name != 0; nameMapRow++, nameRow++) {
         if (strcmp(nameMapRow->name, name) == 0) {
-            if ((x3_gGameLoopRuntimeStorage & 0x0800000002000000ULL) != 0 && nameRow < 264) {
+            if (((GAME_LOOP_BLOCK->loopFlags & NAME_MAP_LOOP_FLAG_SHARED_PACK) != 0 ||
+                 (GAME_LOOP_BLOCK->subFlags & NAME_MAP_LOOP_SUBFLAG_SHARED_PACK) != 0) &&
+                nameRow < NAME_MAP_SHARED_PACK_ROWS) {
                 return fixedName;
             }
             return nameMapRow->mappedName;
@@ -33,12 +46,10 @@ char *x3_nameMapLookup(char *name) {
     return 0;
 }
 
-char *x3_xcKeyFindByName(char *name, int mode);
-
 /* Returns the field motion pack key (a 0x0300xxxx key) of a model key: the model name of the key is mapped by
  * nameMapLookup to a pack name, which xcKeyFindByName resolves with mode 0x03000000. 0 when there is no name or no
  * mapping. The result is a key, not a path. */
-char *x3_motionPackKeyFieldGet(int requestId) {
+int x3_motionPackKeyFieldGet(int requestId) {
     char *requestName;
     char *mappedName;
 
@@ -56,7 +67,7 @@ char *x3_motionPackKeyFieldGet(int requestId) {
 }
 
 /* Same as motionPackKeyFieldGet, but returns the battle motion pack key (a 0x0301xxxx key; mode 0x03010000). */
-char *x3_motionPackKeyBattleGet(int requestId) {
+int x3_motionPackKeyBattleGet(int requestId) {
     char *requestName;
     char *mappedName;
 

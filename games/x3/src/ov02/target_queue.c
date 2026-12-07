@@ -45,7 +45,7 @@ TargetQueue *x3_targetQueueForUnit(BattleUnit *unit) {
 
 /* Fills the unit's queue with the targets the command collects, then runs the scene of the first target. */
 void x3_targetQueueBuild(BattleUnit *unit, CombatCommand *command) {
-    Combatant combatant;
+    BattleCombatant combatant;
     CombatSession *session = x3_battleRecordBlockGet();
     TargetQueue *queue = x3_targetQueueForUnit(unit);
     s32 targetCount;

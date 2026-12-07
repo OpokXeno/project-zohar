@@ -137,7 +137,9 @@ typedef struct PadRecordUnaligned {
     unsigned char unmodeled_68[0x18];
 } PadRecordUnaligned;
 
-/* The PadData record of the port. */
+/* The PadData record of the port. Code that read a halfword of port 0's record by its own name reads the member
+ * through it: the held buttons (x3_padGetPortData(0)->held, the original's gPad0HeldButtons at +0x28) and the
+ * buttons pressed this frame (x3_padGetPortData(0)->pressed, gPadDataPressed at +0x2A). */
 PadRecord *x3_padGetPortData(u32 port);
 
 /* Constants of ov04/minigame_main.c. */
@@ -149,5 +151,10 @@ void x3_xglPadSetRepeat(int port, unsigned short mask, int delay, int interval);
 void x3_xglPadInitial(void);
 
 void x3_xglPadSetDefaults(void);
+void x3_xglPadSetGroupRepeat(int port, unsigned short mask);
+/* Reads both ports once per logic frame (the render step, main/xgl_render.c). */
+void x3_xglPadRead(void);
+/* PORT: the pad of a port as it is now, without changing the records the logic frame read. */
+void x3_xglPadReadNow(int port, PadRecord *out);
 
 #endif

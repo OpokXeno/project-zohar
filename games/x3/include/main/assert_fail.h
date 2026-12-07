@@ -9,7 +9,8 @@ void x3_assertFailedWithFormat(const char *condition, const char *file, int line
 /* Debug log and condition warning with a source position: both do nothing in the retail program. */
 void x3_debugLogSourcePosition(const char *file, int line, const char *format, ...);
 void x3_assertWarnFormatted(const char *condition, const char *file, int line, const char *format, ...);
-/* Binds the IOP sub module's RPC server, retrying until it answers. */
-int x3_iopSubBindRpcServer(void);
+/* The exit path of the reporters. */
+void x3_assertExit(void);
+void x3_errorFatal(const char *format, ...);
 
 #endif /* INCLUDE_MAIN_ASSERT_FAIL_H */

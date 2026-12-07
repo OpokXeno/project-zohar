@@ -11,6 +11,7 @@
 #include "ov02/battleMapRecords.h"
 #include "ov02/actionSession.h"
 #include "ov02/unit_motion.h"
+#include "ov02/data_vpad.h"
 #include "ov02/battle_turn_order.h"
 #include "ov02/battle_sef.h"
 #include "ov02/battle_sound_slots.h"
@@ -18,9 +19,6 @@
 #include "ov02/unit_cmd.h"
 #include "ov02/kaogura.h"
 
-/* Unprototyped: the original call passes no argument (a0 is stale), while data_vpad.h declares the function with the
- * unit. */
-void x3_vpadUnitPanelClear();
 
 /* Frames the command waits before it finishes. */
 #define UNIT_CMD_END_WAIT_FRAMES 0x5B
@@ -31,7 +29,7 @@ void x3_vpadUnitPanelClear();
 
 /* First step: sets up the shadow fields of the unit's actor and plays voice 0x31. After UNIT_CMD_END_WAIT_FRAMES it
  * finishes the command and leaves the unit hidden and untargetable. */
-s32 x3_unitCmdVanish(BattleUnit *battleUnit) {
+s32 x3_unitCmdVanish(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     XenoActor *actor;
 
     switch (battleUnit->commandQueue.commandSteps) {
@@ -56,7 +54,7 @@ s32 x3_unitCmdVanish(BattleUnit *battleUnit) {
         if (battleUnit->commandQueue.commandWaitFrames < UNIT_CMD_END_WAIT_FRAMES) {
             break;
         }
-        x3_vpadUnitPanelClear();
+        x3_vpadUnitPanelClear(battleUnit);
         x3_boostGridRemove(battleUnit);
         x3_calcStatReset(battleUnit, 0, -1);
         x3_calcStatReset(battleUnit, 1, -1);
@@ -79,13 +77,13 @@ s32 x3_counterReachesLimit(BattleUnit *battleUnit, BattleUnitCommand *command) {
 }
 
 /* Unit command 26: 1 when the running action session can end (actionSessionTryEnd). */
-s32 x3_unitCmdSessionTryEnd(void) {
+s32 x3_unitCmdSessionTryEnd(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     return x3_actionSessionTryEnd() != 0;
 }
 
 /* Starts the command once (unitSetMotionPhase with 7, sets targetingFlags bit 0x2000), then refreshes the phase and
  * reports done once the count has reached UNIT_CMD_START_WAIT_FRAMES. */
-s32 x3_unitCmdStartCode7(BattleUnit *battleUnit) {
+s32 x3_unitCmdStartCode7(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
     if (battleUnit->commandQueue.commandSteps == 0) {
         x3_unitSetMotionPhase(battleUnit, 7);
         battleUnit->targetingFlags |= 0x2000;
@@ -97,10 +95,9 @@ s32 x3_unitCmdStartCode7(BattleUnit *battleUnit) {
     return 0;
 }
 
-/* Unit command 28: asks whether every face cut-in record is free (faceCutInsAllFree). Declared void, but the value of
- * the call is left in the return register and the command reads it. */
-void x3_unitCmdFaceCutInsFree(void) {
-    x3_faceCutInsAllFree();
+/* Unit command 28: asks whether every face cut-in record is free (faceCutInsAllFree). The command reader takes the value. */
+s32 x3_unitCmdFaceCutInsFree(BattleUnit *battleUnit, BattleUnitCommand *unusedCommand) {
+    return x3_faceCutInsAllFree();
 }
 
 void x3_unitFadeOutStep(struct FadeTask *task);

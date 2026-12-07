@@ -2,6 +2,24 @@
  * Original TU 96: 0x00ab6298..0x00ab6770 (11 functions)
  */
 #include "common.h"
+#include "ov02/robo_param.h"
+#include "ov02/robo_res.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_motion.h"
+#include "ov02/robo_order.h"
+#include "ov02/robo_cmd.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_menu.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 
 typedef int s32;
 
@@ -253,6 +271,7 @@ const RoboIndexRow *x3_roboScriptIndexRowGet(const BattleActor *actor) {
     return 0;
 }
 
+#include "main/assert_fail.h"
 #include "ov02/kaogura.h"
 #include "ov02/robo_battle.h"
 
@@ -296,8 +315,6 @@ s32 x3_roboVoiceLineIndexResolve(s32 scriptArg) {
     return scriptArg;
 }
 
-const FaceCutInImage *x3_roboFacePictureGet(s32 scriptArg);
-const char **x3_roboVoiceLineGet(s32 scriptArg);
 
 /* Plays a face cut-in of the actor: the row is (battleKey - 13) * 4 + slot in gRoboScriptSlotTable (slots 0 and 1 are
  * the combination lines _cmb1 and _cmb2, 2 and 3 the defeat lines _dead1 and _dead2), and its picture and voice line go
@@ -340,7 +357,7 @@ void x3_roboBattleFirstTwoFind(BattleActor **first, BattleActor **second) {
     *second = candidates[1];
 }
 
-void x3_faceCutInSetCaptionName(s32 slot, const char **captionName);
+void x3_faceCutInSetCaptionName(s32 cutInNumber, const char **captionName);
 
 /* Plays the strategy change lines of the one or two E.S. that were changed. With one row it plays that picture and
  * its voice line; with two, both pictures play on the two sides and the shared caption comes from the pair code. */
@@ -388,7 +405,6 @@ const char *const *x3_roboNameListGet(s32 nameIndex) {
 /* The size of the script buffer that roboScriptBufferClear zeroes. */
 #define ROBO_SCRIPT_BUFFER_BYTES 0x44
 
-const RoboNameEntry *x3_roboNameEntryGet(s32 entryIndex);
 
 /* Gets the face picture entry: resolves the index with roboFacePictureIndexResolve (it changes with the story for
  * Dinah) and passes it to roboNameEntryGet. */

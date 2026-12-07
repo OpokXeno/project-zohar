@@ -1,57 +1,49 @@
 #include "common.h"
 
 #include "main/textStep.h"
-typedef int s32;
+#include "main/textPacketList.h"
+#include "main/textPacketWrite.h"
 
-typedef struct TextPacketEntry {
-    s8 packetKind;
-    s8 buttonNumber;
-    u8 unk_02[2];
-    s32 textPosition;
-} TextPacketEntry;
+/* The tags of a text step that need a picture: the keyword labels and the button tags that textScanTags listed while
+ * the text was revealed (textPacketWrite.c). Changes for the port: the positions in the text and the text step are
+ * pointers (the original passed them as 32-bit integers). */
 
 typedef struct {
     unsigned char bytes[8];
 } Doubleword;
 
-typedef float f32;
-
-s32 x3_textRectDivideBySize(f32 *position, s8 *windowStart, s32 textPosition, TextStep *textStep);
-s32 x3_buttonPicturePositionGet(f32 *position, s8 *windowStart, s32 textPosition, s8 buttonNumber, TextStep *textStep);
+s32 x3_textRectDivideBySize(f32 *position, char *windowStart, char *textPosition, TextStep *textStep);
+s32 x3_buttonPicturePositionGet(f32 *position, char *windowStart, char *textPosition, s8 buttonNumber, TextStep *textStep);
 void x3_rectCentre(f32 *center, const f32 *rect);
-void x3_keywordLabelActivate(s32 key, Doubleword *anchorOffset, Doubleword *source);
-void x3_buttonPictureAdd(s32 textPosition, s32 buttonNumber, s32 key, Doubleword *placementOffset);
+void x3_keywordLabelActivate(const char *key, Doubleword *anchorOffset, Doubleword *source);
+void x3_buttonPictureAdd(const char *textPosition, s32 buttonNumber, TextStep *key, const f32 *placementOffset);
 
-/* Walks the text packet list in scratchpad until kind 0. Kind 1 entries (keyword labels) centre the
-   label rect and activate a follow slot; the other kinds add a button picture at the tag position.
-   stepStateAdvanceText (tu278) passes the list at scratchpad 0x70003000. */
+/* Walks the tag list until kind 0. A keyword label (kind 1) centres its rectangle and activates its follow slot. A
+ * button tag adds a button picture at the tag's place. stepStateAdvanceText (textStep.c) passes the list the reveal
+ * filled (x3_textPacketListArea). */
 void x3_textPacketListProcess(TextPacketEntry *packetEntry, TextStep *textStep) {
     f32 textRect[4];
     f32 textRectCenter[4];
 
     while (packetEntry->packetKind != 0) {
         if (packetEntry->packetKind == 1) {
-            x3_textRectDivideBySize(textRect, textStep->windowStart, packetEntry->textPosition, textStep);
+            x3_textRectDivideBySize(textRect, textStep->windowStart, (char *)packetEntry->textPosition, textStep);
             x3_rectCentre(textRectCenter, textRect);
             x3_keywordLabelActivate(packetEntry->textPosition, (Doubleword *)textRectCenter, (Doubleword *)textRect);
         } else {
-            x3_buttonPicturePositionGet(textRect, textStep->windowStart, packetEntry->textPosition,
-                                     packetEntry->buttonNumber, textStep);
-            x3_buttonPictureAdd(packetEntry->textPosition, packetEntry->buttonNumber, (s32)textStep,
-                             (Doubleword *)textRect);
+            x3_buttonPicturePositionGet(textRect, textStep->windowStart, (char *)packetEntry->textPosition,
+                                        packetEntry->buttonNumber, textStep);
+            x3_buttonPictureAdd(packetEntry->textPosition, packetEntry->buttonNumber, textStep, textRect);
         }
         packetEntry++;
     }
 }
 
-s32 x3_textStepMeasureRect(void *, s8 *, s32, s32, void *);
-s32 x3_textFindCloseAngle(s32);
-
-/* Divides the text rect by the window size (offsetX, offsetY) when the text rect is found.
-   Returns 1 when it was found. */
-s32 x3_textRectDivideBySize(f32 *position, s8 *windowStart, s32 textPosition, TextStep *textStep) {
+/* Divides the text rect by the window size (offsetX, offsetY) when the text rect is found. Returns 1 when it was
+ * found. */
+s32 x3_textRectDivideBySize(f32 *position, char *windowStart, char *textPosition, TextStep *textStep) {
     s32 hasTextRect;
-    s32 tagEnd;
+    char *tagEnd;
 
     tagEnd = x3_textFindCloseAngle(textPosition);
     hasTextRect = x3_textStepMeasureRect(position, windowStart, textPosition, tagEnd, textStep);
@@ -66,12 +58,13 @@ s32 x3_textRectDivideBySize(f32 *position, s8 *windowStart, s32 textPosition, Te
 }
 
 /* Button picture position: the text rect found at the close angle, offset by (1, 5) on a balloon (textFlags bit 0) or
-   (0, 7) on a screen window, divided by the window size. Returns 1 when the rect was found. */
-s32 x3_buttonPicturePositionGet(f32 *position, s8 *windowStart, s32 textPosition, s8 buttonNumber, TextStep *textStep) {
+ * (0, 7) on a screen window, divided by the window size. Returns 1 when the rect was found. */
+s32 x3_buttonPicturePositionGet(f32 *position, char *windowStart, char *textPosition, s8 buttonNumber, TextStep *textStep) {
     f32 textRect[4];
     s32 hasTextRect;
-    s32 tagEnd;
+    char *tagEnd;
 
+    (void)buttonNumber;
     tagEnd = x3_textFindCloseAngle(textPosition);
     hasTextRect = x3_textStepMeasureRect(textRect, windowStart, textPosition, tagEnd, textStep);
     if (hasTextRect != 0) {

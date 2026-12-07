@@ -3,7 +3,6 @@
 #include "shared.h"
 #include "main/xglDebugFile.h"
 #include "main/xgl_cd.h"
-#include "main/pxy_packet_state.h"
 #include "main/xgl_font.h"
 #include "main/gameLoop.h"
 #include "main/sound_driver.h"
@@ -12,56 +11,67 @@
 #include "main/gameLoopRuntime.h"
 #include "main/xgl_jpeg.h"
 #include "main/moviePlayer.h"
-#include "gs.h"
 #include "main/optionsSceneReturn.h"
+#include "main/Packet.h"
+#include "main/xgl_render.h"
+#include "main/xgl_pad.h"
+#include "main/control_entry.h"
+#include "main/messageRuntime.h"
+#include "main/screenMonitor.h"
+#include "x3_draw.h"
+#include "x3_frame.h"
+#include "x3_memory.h"
+#include "x3_page.h"
+#include "x3_picture.h"
+#include "x3_png.h"
+
+/* The movies with their captions, and the full-screen pictures of the game over, intermission, disc change and
+ * synopsis screens.
+ *
+ * Port: the original sent its pictures to picture memory with transfer packets and drew its sprites, fades and copies
+ * with packets of its own. Here a decoded picture goes into a runtime image (x3_picture.h) and the sprites are draws
+ * of x3_draw.h with the same blends, tests and corners. The page copies go through the pages of x3_page.h. The
+ * caption cues and the name table of a "mono" script keep places in the caption picture buffer where the original
+ * kept 32-bit addresses. The text tables of the screens (.txd) keep their word offsets in the file and their strings
+ * are found through a table of pointers beside them. The fixed places of the original (the PNG work area at 0x980000,
+ * the overlay pixels at 0xA40000, the synopsis table at 0x1F00000 and the disc change work at 0xE00000) are the
+ * places of x3_memory.h that stand for them. */
 
 /* Callees no header declares for this TU. */
-void x3_soundSlotPlayPlaylist(int a0, const char *a1, const char *a2, int a3);
-int x3_saveScreenRun(int a0);
-void sceVif1PkCall(int packet, int dma_address, int flags);
-s32 x3_seVoiceStartDriver(s32 voice);
-void x3_xglFontPrint(int x, int y, unsigned int color, const char *text);
-void FlushCache(int operation);
+void x3_soundSlotPlayPlaylist(int soundSlotNumber, const char *fileName, ...);
+int x3_saveScreenRun(int mode);
+int x3_seVoiceStartDriver(int voice);
 int x3_soundSlotStatus(int soundSlotNumber);
-void x3_soundSlotStartMemory(s32 soundSlotNumber, s32 driverValue);
-void x3_xglCdArcReset(void);
-int x3_xglCdDiskCheck(void);
-void *x3_soundWorkSource(s32 soundSlotNumber, void *packetData, s32 packetSize);
-void x3_xglRenderGlobalFadeValueSet(s32 fadeValue);
-s32 x3_xglRenderGlobalFadeValueGet(void);
+void x3_soundSlotStartMemory(s32 soundSlotNumber, const void *adx);
+void *x3_soundWorkSource(s32 soundSlotNumber, void *workBuffer, s32 workBufferSize);
 void x3_xglRenderClearDepth(void);
 int x3_xglCdServiceIfPending(void);
-void x3_xglFontPrintDirect(const char *text);
+void x3_soundSlotStop(int soundSlotNumber);
 
-/* The owner takes a callback pointer as the last argument; the calls here pass 0 or 1. */
 /* Buffers and offsets of the screen images this file loads. */
 #define SCREEN_BUFFER_SIZE 0x140000       /* decoded 512x448 picture plus the file read area */
 #define SCREEN_JPEG_OFFSET 0xE0000        /* game over screen: the jpeg file is read here */
 #define INTERMISSION_FILE_OFFSET 0x100000 /* intermission: the jpeg file, then the caption table */
-#define FRAME_HALF_BYTES 0x70000          /* one of the two transfers of a 512x448x32 frame */
-#define FRAME_HALF_QWC 0x7000
 #define CAPTION_SLICE_BYTES 0x28000 /* one of the four transfers of a caption image */
-#define CAPTION_SLICE_QWC 0x2800
 #define CAPTION_IMAGE_BYTES (4 * CAPTION_SLICE_BYTES)
-#define CAPTION_PNG_WORK_ADDRESS 0x980000 /* fixed address of the caption png decode work area */
+#define CAPTION_IMAGE_WIDTH 512
+#define CAPTION_IMAGE_HEIGHT 320
 #define SYNOPSIS_BLEND_PIXELS 0x10000
 
 #define CAPTION_MAGIC_MONO 0x6F6E6F6D    /* "mono" read as a little-endian word */
 #define CAPTION_MODE_MONO 1              /* captionPlayMode.scriptFormat of a "mono" script */
-#define SYNOPSIS_TABLE_ADDRESS 0x1F00000 /* the synopsis screen is built here */
 
 #define SYNOPSIS_IMAGE_OFFSET 0x1FE00 /* decoded background */
 #define SYNOPSIS_BLEND_OFFSET 0xA0000 /* from the image: where the overlay png is blended */
 
 #define SYNOPSIS_PANEL_OFFSET 0xC0000 /* from the image: the overlay panel */
 
-#define SYNOPSIS_PNG_PIXELS_ADDRESS 0xA40000 /* fixed address the overlay png is decoded to */
 #define SYNOPSIS_TEXT_OFFSET 0xFFF00         /* the two 0x100-byte text blocks end here */
 /* Disc change screen work area. */
-#define DISC_CHANGE_FIXED_WORK_ADDRESS 0xE00000
+#define DISC_CHANGE_FIXED_WORK_ADDRESS 0x00E00000u
 #define MOVIE_CLEAR_BYTES 0x40000
 
-#define DISC_CHANGE_NAMES_BYTES 0x400   /* the text pointers loaded by screenTextTableLoad */
+#define DISC_CHANGE_NAMES_BYTES 0x400   /* the text table loaded by screenTextTableLoad */
 #define DISC_CHANGE_TABLE_BYTES 0x3FC00 /* diskchg.bin */
 /* xglCdDiskCheck results the screen tests, and the one it substitutes while a disc is being removed. */
 #define DISC_CHECK_RETRY (-2)
@@ -79,23 +89,55 @@ void x3_xglFontPrintDirect(const char *text);
 #define SYNOPSIS_PANEL_PIXELS (SYNOPSIS_PANEL_WIDTH * SYNOPSIS_PANEL_HEIGHT)
 #define MOVIE_ICON_RGB 0x80
 
+/* The pictures of these screens: 512 x 448, 32-bit RGBA. */
+#define SCREEN_PICTURE_WIDTH 512
+#define SCREEN_PICTURE_HEIGHT 448
+/* The corners of the sprites over the whole picture in the original's drawing space (sixteenths of a pixel, the
+ * drawing origin added). */
+#define SCREEN_SPRITE_X0 0x6FF8
+#define SCREEN_SPRITE_Y0 0x71F7
+#define SCREEN_SPRITE_X1 0x8FF8
+#define SCREEN_SPRITE_Y1 0x8DF7
+#define SCREEN_COLOR_NEUTRAL 0x80808080u
+
+/* The texts of a screen text table (.txd): the first word of the file is the size of its table of word offsets. */
+#define SCREEN_TEXT_MAX 0x400
+
+/* The room the caption file of a movie has in the movie's work buffer. The original loaded it at the start of the
+ * work area of its movie library, which was several MiB. Here the player takes no work memory. */
+#define MOVIE_CAPTION_ROOM 0x40000
+
 char *x3_caption_nextline(char *cursor);
-struct XglPacket;
+void x3_DrawImage(u8 *framebuffer);
+void x3_redraw_frame(void *framebuffer);
 
-#include "main/Packet.h"
-#include "main/xgl_render.h"
+/* The pause backdrop: black at half the full alpha 0x80, over the whole picture. */
+#define PAUSE_SHADE_RGBA 0x40000000u
 
-XglPacket *x3_xglPacketGetCurrent(void);
-void sceVif1PkRef(XglPacket *packet, const void *data, unsigned int qwc, unsigned int a3, unsigned int a4,
-                  unsigned int a5);
-void x3_pauseRefBackdrop(void);
-/* 8 quadwords of direct GIF/VIF data: the pause backdrop state added to the packet. */
-extern u8 x3_pauseBackdropPacket[128];
-
-/* Adds the 8-quadword pause backdrop packet (pauseBackdropPacket) to the current GS packet. */
+/* Dims the picture for the pause: one untextured black sprite at alpha 0x40 over the whole picture, mixed as
+ * (Cs - Cd) * As + Cd, so the picture keeps half its brightness. The alpha test never passes and a failing pixel still
+ * writes its colour (not its depth), the depth test always passes. The original limited it to x 0..511, y 0..511.
+ * The shade covers the whole of a wider picture. */
 void x3_pauseRefBackdrop(void) {
-    sceVif1PkRef(x3_xglPacketGetCurrent(), x3_pauseBackdropPacket, 8, 0, 0, 0);
+    ZrState state;
+    X3DrawVertex corners[2];
+
+    x3_draw_state(&state);
+    x3_draw_blend(&state, 0, 1, 0, 1, 0);
+    x3_draw_test(&state, 1, 0, 0, 1, 0, 0, 1, 1);
+    state.anchor = ZR_ANCHOR_FILL;
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = X3_DRAW_X(SCREEN_SPRITE_X0);
+    corners[0].y = X3_DRAW_Y(SCREEN_SPRITE_Y0);
+    corners[0].rgba = PAUSE_SHADE_RGBA;
+    corners[1].x = X3_DRAW_X(SCREEN_SPRITE_X1);
+    corners[1].y = X3_DRAW_Y(SCREEN_SPRITE_Y1);
+    corners[1].rgba = PAUSE_SHADE_RGBA;
+    x3_frame_layer_begin(ZR_LAYER_INTERFACE);
+    x3_draw_primitives(&state, X3_DRAW_SPRITES, corners, 2, 0, 0);
+    x3_frame_layer_end();
 }
+
 
 /* Returns the cursor of the caption line after the one at cursor: a leading ';' or a line break moves past the
  * line and the CR, LF and ';' separators that follow it. Any other character is returned unchanged. */
@@ -170,18 +212,6 @@ char *x3_captionParseTime(char *cursor, int *frames) {
     return cursor;
 }
 
-typedef unsigned int XglQuadword __attribute__((mode(TI)));
-
-typedef union ImageSyncPacket {
-    u64 doublewords[4];
-    XglQuadword quadwords[2];
-} ImageSyncPacket;
-
-typedef union ImageFlushPacket {
-    u64 doublewords[6];
-    XglQuadword quadwords[3];
-} ImageFlushPacket;
-
 typedef struct GameSynopsisPanel {
     void *image;
     int width;
@@ -189,46 +219,11 @@ typedef struct GameSynopsisPanel {
     int qwc;
 } GameSynopsisPanel;
 
-typedef union ImageBitbltPacket {
-    u64 doublewords[12];
-    XglQuadword quadwords[6];
-} ImageBitbltPacket;
-
-typedef struct GameSynopsisPanelHeader {
-    u8 unmodeled_00[0x40];
-    u64 extent; /* +0x40: width in the low word, height in the high word */
-    u8 unmodeled_48[0x18];
-    int qwc; /* +0x60: the image's quadword count */
-    u8 unmodeled_64[0x0C];
-} GameSynopsisPanelHeader;
-
-typedef struct GameSynopsisPanelRect {
-    u8 unmodeled_00[0x6C];
-    int alpha; /* +0x6C */
-    u8 unmodeled_70[0x10];
-    int top_left_x; /* +0x80 */
-    int top_left_y; /* +0x84 */
-    u8 unmodeled_88[0x08];
-    int width;  /* +0x90 */
-    int height; /* +0x94 */
-    u8 unmodeled_98[0x08];
-    int bottom_right_x; /* +0xA0 */
-    int bottom_right_y; /* +0xA4 */
-    u8 unmodeled_A8[0x08];
-} GameSynopsisPanelRect;
-
-typedef union BackdropPacket {
-    u64 doublewords[20];
-    XglQuadword quadwords[10];
-} BackdropPacket;
-
 typedef struct GameSynopsisWaitState {
-    /* Addresses held as ints: pointer-typed members move the store of imageAddress in synopsisLoad. */
-    int imageAddress;   /* the background picture; 0 when the synopsis screen is not loaded */
-    int outTextAddress; /* the two 0x100-byte text blocks */
-    int inTextAddress;
+    u8 *imageAddress;     /* the background picture; 0 when the synopsis screen is not loaded */
+    char *outTextAddress; /* the two 0x100-byte text blocks */
+    char *inTextAddress;
     GameSynopsisPanel panel;
-    u8 unmodeled_1C[0x04];
 } GameSynopsisWaitState;
 
 /* Reads one frame argument of a caption record: an empty ',' argument is skipped, anything else goes to
@@ -240,13 +235,10 @@ char *x3_caption_parseFrameArg(char *cursor, s32 *frames) {
     return cursor + 1;
 }
 
-#include "main/xgl_pad.h"
-
 extern PadRecord x3_PadData[2];
 static GameSynopsisWaitState synopsisCrossfadeState;
-extern short x3_gGameBootMode;
-/* synopsis menu flag */
-int x3_xglFontGetStringWidth(const char *text);
+/* The texts of the synopsis table (synopsisLoad). */
+static char *synopsisStrings[SCREEN_TEXT_MAX];
 
 /* Parses one caption text line at cursor into outCursor: its time argument (captionParseTime) goes to
  * *captionFrames (-1 without one). The text is copied with each '[' ruby run expanded to the $rubyb;, $rubys;
@@ -325,7 +317,7 @@ typedef struct CaptionPlayState {
     char *name;               /* +0x10 */
     char *nameTable;          /* +0x14 */
     char *textWritePos;       /* +0x18 */
-    void *imageBuffer;        /* +0x1C */
+    u8 *imageBuffer;          /* +0x1C: the caption pictures, then the texts of the cues */
 } CaptionPlayState;
 
 static CaptionPlayState captionPlayMode;
@@ -364,29 +356,42 @@ int x3_caption_convert(char *text) {
     return writeCursor - text;
 }
 
-/* The decoder context of pngContextInit / pngContextReadInfo (source data, then the decoded pixels). */
-typedef struct PngContext {
-    u8 *source;
-    void *pixels;
-    u8 unk_08[0x58];
-} PngContext;
+/* Puts a decoded caption picture (512 x 320, RGBA with alpha on the original scale) into its image. */
+static void captionImageFill(const u8 *pixels) {
+    ZrImage *image = x3_picture_image(pixels, CAPTION_IMAGE_WIDTH, CAPTION_IMAGE_HEIGHT);
 
-void pngContextInit(PngContext *context, void *workBuffer);
-void pngContextReadInfo(PngContext *context);
-void pngContextReadImage(PngContext *context, void *pixels);
+    if (image != 0) {
+        zr_image_update(image, pixels);
+    }
+}
+
+/* Destroys the images of the caption pictures of a "mono" script (slot 0 of the buffer holds the texts). */
+static void captionImagesRelease(void) {
+    int slot;
+
+    if (captionPlayMode.imageBuffer == 0) {
+        return;
+    }
+    for (slot = 1; slot < captionPlayMode.imageCount; slot++) {
+        x3_picture_release(captionPlayMode.imageBuffer + slot * CAPTION_IMAGE_BYTES);
+    }
+}
+
 
 /*
  * Parses one caption record line at `cursor`: three time arguments (frames,
  * *frames is the base of a '+' relative one), three frame arguments kept in
  * captionPlayMode, then either an image name (registered once in the table at
- * captionPlayMode.nameTable and decoded from "<name><image>.png") or caption text.
+ * captionPlayMode.nameTable and decoded from "<name><image>.png") or caption text. The last field of a record and
+ * the value of a name in the table are places in captionPlayMode.imageBuffer.
  * With `recordOut` set, the record is written there as little-endian values (a
  * counting pass passes NULL). Returns the cursor of the next line, or 0 for a
  * line that is not a record.
  */
 char *x3_captionParseRecord(char *cursor, int *frames, char *captionWriteAt) {
     char path[0x100];
-    PngContext pngDecode;
+    X3PngContext pngDecode;
+    u8 *pngWork;
     int times[3];
     char *nameStart;
     char *nameTable;
@@ -492,14 +497,17 @@ char *x3_captionParseRecord(char *cursor, int *frames, char *captionWriteAt) {
                 appendedName[4] = 0;
                 times[0] = 0;
                 if (captionWriteAt != 0) {
-                    pngDecode.source = (u8 *)CAPTION_PNG_WORK_ADDRESS;
-                    pngDecode.pixels = (u8 *)captionPlayMode.imageBuffer + nameIndex * CAPTION_IMAGE_BYTES;
-                    pngContextInit(&pngDecode, (u8 *)CAPTION_PNG_WORK_ADDRESS);
+                    pngWork = x3_memWindowAt(X3_WIN_CAPTION_PNG_WORK);
+                    pngDecode.source = pngWork;
+                    pngDecode.pixels = captionPlayMode.imageBuffer + nameIndex * CAPTION_IMAGE_BYTES;
+                    x3_pngContextInit(&pngDecode, pngWork);
                     pngDecode.source += SYNOPSIS_BLEND_PIXELS;
                     x3_xglCdReadFile(path, pngDecode.source, 0, CD_NOTIFY_CURRENT);
-                    pngContextReadInfo(&pngDecode);
-                    pngContextReadImage(&pngDecode, pngDecode.pixels);
-                    times[0] = (int)pngDecode.pixels;
+                    x3_pngContextReadInfo(&pngDecode, CAPTION_IMAGE_BYTES);
+                    x3_pngContextReadImage(&pngDecode, pngDecode.pixels);
+                    captionImageFill(pngDecode.pixels);
+                    /* The place of the picture in the picture buffer (the original stored its address). */
+                    times[0] = nameIndex * CAPTION_IMAGE_BYTES;
                 }
                 nameEntry[1] = times[0];
                 nameEntry[2] = times[0] >> 8;
@@ -515,7 +523,8 @@ char *x3_captionParseRecord(char *cursor, int *frames, char *captionWriteAt) {
             textSrc = cursor;
             if (captionWriteAt != 0) {
                 text = captionPlayMode.textWritePos;
-                times[0] = (int)text;
+                /* The place of the text in the picture buffer (the original stored its address). */
+                times[0] = (int)(text - (char *)captionPlayMode.imageBuffer);
                 while ((u8)*textSrc >= 0x20) {
                     *text++ = *textSrc++;
                 }
@@ -577,7 +586,7 @@ int x3_captionConvertMono(char *name, char *scriptBuf) {
     *nameTableEnd = 0;
     captionPlayMode.nameTable = nameTableEnd;
     captionPlayMode.imageCount = 1;
-    captionPlayMode.textWritePos = captionPlayMode.imageBuffer;
+    captionPlayMode.textWritePos = (char *)captionPlayMode.imageBuffer;
     nameTableEnd = x3_caption_nextline(firstLine);
     frames = 0;
     captionWriteAt = scriptBuf;
@@ -639,7 +648,7 @@ char *x3_captionLoadFile(char *captionFileBuffer, const char *prefix, const char
         captionTextCursor.text = 0;
         fileSize = 0;
     } else {
-        magic = *(unsigned int *)captionFileBuffer;
+        memcpy(&magic, captionFileBuffer, sizeof(magic));
         captionTextBegin.text = captionFileBuffer;
         captionTextCursor.text = captionFileBuffer;
         if (magic == CAPTION_MAGIC_MONO) {
@@ -704,58 +713,58 @@ void x3_captionStepText(int frame, unsigned char drawText) {
     cursor = 0;
 }
 
-void sceVif1PkCnt(XglPacket *packet, unsigned int count);
-void sceVif1PkAddDataN(XglPacket *packet, const void *data, unsigned int qwc);
-
 /*
- * Uploads a full-screen caption image in four CAPTION_SLICE_BYTES slices: each slice is
- * referenced into the VIF1 packet behind the gCaptionImageVifHeader header, then the GIF
- * template at gCaptionImageGifTemplate (alpha in word 27, slice rows in words 33/41) is sent.
+ * Draws a full-screen caption picture of 512 x 320 at line 55 with the given alpha: blended as (Cs - Cd) * As + Cd,
+ * texels with alpha 0 left out by the alpha test (greater than 0), the depth test always passing. The original sent
+ * the picture in four slices of 80 lines, each a transfer and a sprite of its own. Here it is one sprite of its image.
  */
-void x3_captionDrawImage(int image, int alpha) {
-    extern u8 x3_gCaptionImageVifHeader[];
-    extern u32 x3_gCaptionImageGifTemplate[];
-    XglPacket *packet;
-    int row;
-    int sliceOffset;
+void x3_captionDrawImage(u8 *image, int alpha) {
+    ZrImage *picture;
+    ZrState state;
+    X3DrawVertex corners[2];
+    uint32_t rgba;
 
-    sliceOffset = 0;
-    packet = x3_xglPacketGetCurrent();
-    x3_gCaptionImageGifTemplate[27] = alpha;
-    row = 0;
-    do {
-        sceVif1PkRef(packet, x3_gCaptionImageVifHeader, 7, 0, 0, 0);
-        sceVif1PkRef(packet, (void *)(image + sliceOffset), CAPTION_SLICE_QWC, 0, VIF_CODE_DIRECTHL | CAPTION_SLICE_QWC,
-                     0);
-        x3_gCaptionImageGifTemplate[33] = (row << 4) + 0x7567;
-        x3_gCaptionImageGifTemplate[41] = (row << 4) + 0x7A67;
-        sliceOffset += CAPTION_SLICE_BYTES;
-        row += 0x50;
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, x3_gCaptionImageGifTemplate, 0x2C);
-    } while (row < 0x140);
+    picture = x3_picture_image(image, CAPTION_IMAGE_WIDTH, CAPTION_IMAGE_HEIGHT);
+    if (picture == 0) {
+        return;
+    }
+    x3_draw_state(&state);
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = picture;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 1;
+    x3_draw_blend(&state, 0, 1, 0, 1, 0);
+    x3_draw_test(&state, 1, 6, 0, 0, 0, 0, 1, 1);
+    rgba = 0x808080u | ((uint32_t)(alpha & 0xFF) << 24);
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = X3_DRAW_X(0x6FF8);
+    corners[0].y = X3_DRAW_Y(0x7567);
+    corners[0].rgba = rgba;
+    corners[1].x = X3_DRAW_X(0x8FF8);
+    corners[1].y = X3_DRAW_Y(0x7567 + (CAPTION_IMAGE_HEIGHT << 4));
+    corners[1].u = CAPTION_IMAGE_WIDTH << 4;
+    corners[1].v = CAPTION_IMAGE_HEIGHT << 4;
+    corners[1].rgba = rgba;
+    x3_draw_primitives(&state, X3_DRAW_SPRITES, corners, 2, CAPTION_IMAGE_WIDTH, CAPTION_IMAGE_HEIGHT);
 }
 
 /*
  * Caption cue records are 16 bytes of little-endian fields read byte by byte:
- * +0 start frame, +2 x, +4 y, +6 fade-in, +8 hold, +10 fade-out, +12 text pointer.
+ * +0 start frame, +2 x, +4 y, +6 fade-in, +8 hold, +10 fade-out, +12 the place of the text or picture in
+ * captionPlayMode.imageBuffer.
  */
 #define CUE_U16(p, o) ((p)[o] + ((p)[(o) + 1] << 8))
 
 const char x3_gCaptionAlphaTagTemplate[48] = "$bg3;$prop1;$han1;\000\000\000\000\000\000$alpha0,1,0,1,0,0xXX;\000\000\000";
 const char x3_gHexDigitChars[24] = "0123456789abcdef\000\000\000\000\000\000\000\000";
+char x3_gCaptionAlphaTag[24] = "$alpha0,1,0,1,0,0xXX;";
 
 /*
  * Draws the caption cues active at the given frame: each cue fades in, holds
  * and fades out; cues at (0, 0) are full-screen images (captionDrawImage), the
  * others are text drawn with an alpha prefix when the caption option is on.
- * xglFontPrintDirect is declared void here, with its prototype (the later
- * file-scope declaration is K&R).
  */
 void x3_captionDrawCues(s32 frame) {
-    extern const char x3_gCaptionAlphaTagTemplate[];
-    extern const char x3_gHexDigitChars[];
-    extern char *x3_gCaptionAlphaTagPtr;
     u8 *cue;
     s16 cueStart;
     u16 fadeIn;
@@ -763,7 +772,7 @@ void x3_captionDrawCues(s32 frame) {
     u16 fadeOut;
     int x;
     int y;
-    char *text;
+    u32 place;
     s32 alpha;
 
     cue = (u8 *)captionTextBegin.text;
@@ -793,14 +802,14 @@ void x3_captionDrawCues(s32 frame) {
             }
             x = (cue[3] << 8) + cue[2];
             y = (cue[5] << 8) + cue[4];
-            text = (char *)((cue[15] << 24) + (cue[14] << 16) + (cue[13] << 8) + cue[12]);
+            place = ((u32)cue[15] << 24) + ((u32)cue[14] << 16) + ((u32)cue[13] << 8) + cue[12];
             if (x == 0 && y == 0) {
-                x3_captionDrawImage((int)text, alpha);
+                x3_captionDrawImage(captionPlayMode.imageBuffer + place, alpha);
             } else if (x3_gSaveImage.subtitlesOn != 0) {
-                x3_gCaptionAlphaTagPtr[0x12] = x3_gHexDigitChars[alpha >> 4];
-                x3_gCaptionAlphaTagPtr[0x13] = x3_gHexDigitChars[alpha & 0xF];
-                x3_xglFontPrintDirect(x3_gCaptionAlphaTagPtr);
-                x3_xglFontPrint(x, y + 0x37, 0xFFFFFFFF, text);
+                x3_gCaptionAlphaTag[0x12] = x3_gHexDigitChars[alpha >> 4];
+                x3_gCaptionAlphaTag[0x13] = x3_gHexDigitChars[alpha & 0xF];
+                x3_xglFontPrintDirect(x3_gCaptionAlphaTag);
+                x3_xglFontPrint(x, y + 0x37, 0xFFFFFFFF, (const char *)captionPlayMode.imageBuffer + place);
             }
         }
         cue += 0x10;
@@ -825,6 +834,21 @@ const u8 x3_gMovieErrorMessage[96] = {0x0B, 0x15, 0x02, 0x01, 0x10, 0x0D, 0x03, 
                                    0x80, 0x42, 0x75, 0x74, 0x74, 0x6F, 0x6E, 0x3A, 0x20, 0x53, 0x6B, 0x69, 0x70, 0x00,
                                    0x00, 0x00, 0x00, 0x00, 0x2E, 0x73, 0x66, 0x64, 0x00, 0x00, 0x00, 0x00};
 
+/* What the original drew below a picture shorter than the window (frame height below 0x141): depth 0 written without
+ * colour over the window from line 55 to 375 (the alpha test never passes and a failing pixel writes its depth only),
+ * then opaque black over the bands above and below it. */
+static void moviePlayerFillShortFrame(void) {
+    ZrState state;
+
+    x3_draw_state(&state);
+    x3_draw_test(&state, 1, 0, 0, 2, 0, 0, 1, 1);
+    x3_draw_fill(&state, 0, 55, 512, 375, 0, 0);
+    x3_draw_state(&state);
+    x3_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
+    x3_draw_fill(&state, 0, 0, 512, 55, 0, 0);
+    x3_draw_fill(&state, 0, 375, 512, 448, 0, 0);
+}
+
 /*
  * Per-frame movie update: advances the player, refreshes the caption overlay,
  * and returns whether playback is still running. When the player reports an
@@ -832,15 +856,13 @@ const u8 x3_gMovieErrorMessage[96] = {0x0B, 0x15, 0x02, 0x01, 0x10, 0x0D, 0x03, 
  * CIRCLE stores 1 in *outChoice, TRIANGLE just continues.
  */
 int x3_moviePlayerFrameStep(MoviePlayerRecord *player, int *outChoice) {
-    extern u8 x3_gMovieShortFrameFillPacket[];
-    extern const u8 x3_gMovieErrorMessage[];
     int i;
     int status;
 
     status = x3_moviePlayerUpdate(player);
     if (player->frame_held != 0) {
         if (player->frame_height < 0x141) {
-            sceVif1PkCall((int)x3_xglPacketGetCurrent(), (int)x3_gMovieShortFrameFillPacket, 0);
+            moviePlayerFillShortFrame();
         }
         x3_captionPlayIndex(player->frame_stamp);
     }
@@ -848,7 +870,7 @@ int x3_moviePlayerFrameStep(MoviePlayerRecord *player, int *outChoice) {
         return status > 0;
     }
     for (i = 0; i < 2; i++) {
-        x3_xglFontPrint(0x60, 0xC8, 0xFFFFFF, (char *)x3_gMovieErrorMessage);
+        x3_xglFontPrint(0x60, 0xC8, 0xFFFFFF, (const char *)x3_gMovieErrorMessage);
         x3_pauseRefBackdrop();
         x3_xglSleep();
     }
@@ -865,109 +887,28 @@ int x3_moviePlayerFrameStep(MoviePlayerRecord *player, int *outChoice) {
     return 1;
 }
 
-#define MOVIE_CLEAR_QWC (MOVIE_CLEAR_BYTES / 16)
-#define MOVIE_CLEAR_COPIES 15
-/* The scratchpad packet: a VIF code quadword, a GIF tag, then 15 copies of 5 A+D pairs. */
-#define MOVIE_CLEAR_GIF_QWC (2 + MOVIE_CLEAR_COPIES * 5)
-#define MOVIE_CLEAR_GIFTAG 0x100000000000804BULL /* NLOOP 75, EOP, one register: A+D */
+/* Opaque black over the whole picture, the sides of a wider one too. */
+static void movieBlackScreen(void) {
+    int extend = x3_frame_picture_extend();
+
+    x3_picture_black(-extend, 0, SCREEN_PICTURE_WIDTH + extend, SCREEN_PICTURE_HEIGHT);
+}
 
 /*
- * Clears all of GS memory: zeroes the 256 KB buffer, writes it back with cacheWritebackRange (not
- * identified), uploads it as an image to GS memory (the gMovieClearSetupPacket/gMovieClearTransferPacket VIF packets
- * set up the transfer), then copies that first block inside GS memory over the other 15 blocks. The copy commands are
- * built in the scratchpad and added to the packet as a DIRECTHL transfer.
+ * Starts a movie on black. The original cleared all of its picture memory: it zeroed a 256 KiB buffer, sent it to
+ * the first block and copied that block over the 15 others. Here the frame is blacked, the only picture memory the
+ * movie shows.
  */
-void x3_movieClearGsMemory(XglQuadword *clearedBuffer) {
-    extern u8 x3_gMovieClearSetupPacket[];
-    extern u8 x3_gMovieClearTransferPacket[];
-    void sceVif1PkOpenDirectHLCode(XglPacket * packet, unsigned int count);
-    void sceVif1PkAddDirectDataN(XglPacket * packet, const void *data, unsigned int qwc);
-    void sceVif1PkCloseDirectHLCode(XglPacket * packet);
-    void cacheWritebackRange(void *start, void *end);
-    XglPacket *packet;
-    XglQuadword *clearCursor;
-    u64 *spr;
-    int i;
-    int count;
-
+void x3_movieClearGsMemory(void) {
     x3_xglSleep();
-    packet = x3_xglPacketGetCurrent();
-    clearCursor = clearedBuffer;
-    /* Clear the buffer. kept: the switch enters the do/while at its test, which keeps the loop shape of the original
-     * (the plain for and while forms compile differently). */
-    i = 0;
-    switch (0) {
-        do {
-            *clearCursor++ = 0;
-            i++;
-        case 0:;
-        } while (i < MOVIE_CLEAR_QWC);
-    }
-    cacheWritebackRange(clearedBuffer, (u8 *)clearedBuffer + MOVIE_CLEAR_BYTES);
-    sceVif1PkRef(packet, x3_gMovieClearSetupPacket, 3, 0, 0, 0);
-    sceVif1PkRef(packet, x3_gMovieClearTransferPacket, 7, 0, 0, 0);
-    sceVif1PkRef(packet, clearedBuffer, MOVIE_CLEAR_QWC, 0, VIF_CODE_DIRECTHL | MOVIE_CLEAR_QWC, 0);
-    sceVif1PkRef(packet, x3_gMovieClearSetupPacket, 3, 0, 0, 0);
-    spr = (u64 *)SCRATCHPAD_BASE;
-    spr[0] = 0;
-    spr[3] = GIF_AD;
-    spr += 4;
-    /* One local-to-local copy per block: source block 0, destination page i << 10 (BITBLTBUF
-     * DBP, bits 32 and up), buffer width 8, 512x128 pixels. The block
-     * number and the loop count are separate counters, as in the original (one shared counter
-     * swaps their registers). */
-    i = 1;
-    for (count = 0; count < MOVIE_CLEAR_COPIES; count++) {
-        spr[0] = ((u64)i << 42) | GS_SET_BITBLTBUF(0, 8, 0, 0, 8, 0);
-        spr[1] = GS_BITBLTBUF;
-        spr[2] = 0;
-        spr[3] = GS_TRXPOS;
-        spr[4] = GS_SET_TRXREG(512, 128);
-        spr[5] = GS_TRXREG;
-        spr[6] = GS_TRXDIR_LOCAL_TO_LOCAL;
-        spr[7] = GS_TRXDIR;
-        spr[8] = 0;
-        spr[9] = GS_TEXFLUSH;
-        spr += 10;
-        i++;
-    }
-    *(u64 *)(SCRATCHPAD_BASE + 8) = VIF_CODE_DIRECTHL | (MOVIE_CLEAR_GIF_QWC - 1);
-    *(u64 *)(SCRATCHPAD_BASE + 0x10) = MOVIE_CLEAR_GIFTAG;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, (void *)SCRATCHPAD_BASE, MOVIE_CLEAR_GIF_QWC);
-    sceVif1PkCloseDirectHLCode(packet);
+    movieBlackScreen();
     x3_xglSleep();
 }
 
-/* One-member struct views for gStudioEntrySkip and gVsyncsPerFrame: their stores carry the
- * struct's alias set instead of alias set 0, matching the original restore schedule after
- * moviePlayerReleaseHandle. */
-typedef struct StudioEntrySkip {
-    s32 value;
-} StudioEntrySkip;
-
-typedef struct VsyncsPerFrame {
-    s8 value;
-} VsyncsPerFrame;
-
-s32 x3_movieRenderBufferBaseSize(s32 index);
 extern u8 *x3_gameMovieSuffix;
-extern unsigned char x3_gMovieStartDmaPacket[];
-extern StudioEntrySkip x3_gStudioEntrySkip;
-extern s8 x3_gVsyncsPerFrame;
-extern XglRenderStateBlock x3_gRenderStateBlock;
-void x3_moviePlayerSetDimensions(int width, int height);
-s32 x3_moviePlayerSetupObject(MoviePlayerRecord *player, void *buffer, int flags);
-int x3_moviePlayerStartFile(MoviePlayerRecord *player, const char *name);
-int x3_moviePlayerPause(MoviePlayerRecord *player, int paused);
-s32 x3_moviePlayerReleaseHandle(MoviePlayerRecord *player);
-void x3_xglRenderLockSet(void);
-void x3_xglRenderLockClear(void);
-void x3_xglRenderSwapBase(void);
+extern s32 x3_gStudioEntrySkip;
 void x3_xglFontSelectFinalCallback(int mode);
 void x3_gameClearRuntimeFlag(void);
-void x3_monitorSetupRun(void *info);
 
 /*
  * Plays a movie file (the name plus the suffix at gameMovieSuffix) with its caption script: drives
@@ -984,7 +925,6 @@ void x3_moviePlayWithCaptions(char *movieName) {
     char *srcCursor;
     char *dstCursor;
     unsigned short padPressed;
-    VsyncsPerFrame vsyncs;
 
     captionPlayMode.imageBuffer = 0;
     if ((GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_ABORT) != 0) {
@@ -994,11 +934,11 @@ void x3_moviePlayWithCaptions(char *movieName) {
     } while (x3_xglCdServiceIfPending() != 0);
     x3_xglFontLoad(0, 0);
     x3_moviePlayerSetDimensions(512, 320);
-    movieWorkBuffer = x3_poolBlockAlloc(x3_movieRenderBufferBaseSize(x3_gSaveImage.unmodeled_0029[0]) + 0x4000);
-    workCursor = movieWorkBuffer;
+    movieWorkBuffer = x3_poolBlockAlloc(x3_movieRenderBufferBaseSize() + MOVIE_CAPTION_ROOM + 0x4000);
+    workCursor = (char *)movieWorkBuffer;
     x3_xglRenderClearDepth();
     x3_xglRenderLockSet();
-    x3_movieClearGsMemory((XglQuadword *)movieWorkBuffer);
+    x3_movieClearGsMemory();
     x3_gRenderStateBlock.stretchFullColor = 1;
     x3_soundSlotSetPause(0, 1);
 
@@ -1017,20 +957,21 @@ void x3_moviePlayWithCaptions(char *movieName) {
     do {
         choice = 0;
         workCursor = x3_captionLoadFile(workCursor, "mov/", fullName);
-        x3_moviePlayerSetupObject(&player, workCursor, x3_gSaveImage.unmodeled_0029[0]);
+        x3_moviePlayerSetupObject(&player, (unsigned char *)workCursor, x3_gSaveImage.unmodeled_0029[0]);
         player.origin_x = 0;
         player.origin_y = 55;
         if (x3_moviePlayerStartFile(&player, fullName) >= 0) {
             savedEnv = x3_xglRenderDispEnvBlock;
             x3_gRenderStateBlock.dispfb_base = 0x150; /* movie frame buffer and texture base words */
             x3_gRenderStateBlock.texture_base = 0xC0;
-            sceGsSetDefDispEnv(&x3_xglRenderDispEnvBlock, 0, 0x280, 0x1C0, 0, 0);
+            x3_xglRenderSetDefDispEnv(&x3_xglRenderDispEnvBlock, 0, 0x280, 0x1C0, 0, 0);
             x3_monitorSetupRun(0);
             x3_xglRenderDispEnvBlock.secondDispfb.packed = x3_xglRenderDispEnvBlock.firstDispfb.packed;
             x3_xglRenderDispEnvBlock.secondDisplay.packed = x3_xglRenderDispEnvBlock.firstDisplay.packed;
             player.waitFrames = 32;
-            x3_gVsyncsPerFrame = x3_gStudioEntrySkip.value = 1;
-            sceVif1PkCall((int)x3_xglPacketGetCurrent(), (int)x3_gMovieStartDmaPacket, 0);
+            x3_gVsyncsPerFrame = x3_gStudioEntrySkip = 1;
+            /* The original called a packet that drew opaque black over the whole picture. */
+            movieBlackScreen();
 
             while (x3_moviePlayerFrameStep(&player, &choice) == 0) {
                 if (player.frame_stamp >= 0) {
@@ -1062,10 +1003,6 @@ void x3_moviePlayWithCaptions(char *movieName) {
                             }
                             x3_xglSleep();
                         }
-                        /* kept: the empty do/while (0) is the loop boundary that decides the branch order (NOTSTRICT
-                         * without it). */
-                        do {
-                        } while (0);
                         if ((x3_PadData[0].heldAndPressed & PAD_SOFT_RESET) == PAD_SOFT_RESET) {
                             x3_gameAbortRequest();
                             break;
@@ -1086,9 +1023,8 @@ void x3_moviePlayWithCaptions(char *movieName) {
             }
             x3_xglSleep();
             x3_moviePlayerReleaseHandle(&player);
-            vsyncs.value = 2;
-            *(VsyncsPerFrame *)&x3_gVsyncsPerFrame = vsyncs;
-            x3_gStudioEntrySkip.value = 0;
+            x3_gVsyncsPerFrame = 2;
+            x3_gStudioEntrySkip = 0;
             x3_gRenderStateBlock.dispfb_base = 0x70;
             x3_gRenderStateBlock.texture_base = 0x1C0;
             x3_xglRenderDispEnvBlock = savedEnv;
@@ -1104,95 +1040,98 @@ void x3_moviePlayWithCaptions(char *movieName) {
     x3_xglFontLoad(1, 0);
     x3_xglFontPrintDirect("$init;");
     if (captionPlayMode.imageBuffer != 0) {
+        captionImagesRelease();
         x3_poolBlockFree(captionPlayMode.imageBuffer);
     }
     x3_poolBlockFree(movieWorkBuffer);
     x3_soundSlotSetPause(0, 0);
 }
 
-void x3_DrawImage(u8 *framebuffer);
-void x3_GameSynopsisDrawPanel(GameSynopsisPanel *panel, int x, int y, int alpha);
 
-/* Included here, not at the top: moviePlayerFrameStep and movieClearGsMemory above call xglSleep before any declaration
- * (an implicit int function), and declaring it earlier changes moviePlayerFrameStep's code. */
-#include "main/control_entry.h"
-
-void x3_redraw_frame(void *framebuffer);
-extern ImageBitbltPacket TestEnv_0_002BCD00;
-extern ImageSyncPacket TransEnv_1_002BCD60;
-extern ImageFlushPacket FlushEnv_2_002BCD80;
-/* The 28-word VIF payload at 0x002BCDB0 that GameSynopsisDrawPanel sends first. */
-extern GameSynopsisPanelHeader x3_gameSynopsisPanelHeaderPacket;
-/* The 44-word VIF payload at 0x002BCE20 that GameSynopsisDrawPanel sends second. */
-extern GameSynopsisPanelRect x3_gameSynopsisPanelRectPacket;
-
-/*
- * Redraws the displayed page into the work pages with three GS packet templates. TEX0 of the first is built here
- * (0x24020000: buffer width 8 and texture width 2^9; 0xE400 << 20: texture height 2^9, TCC and DECAL; the base is
- * prev_dispfb_base << 5). The second sets FRAME to the page at work_buffer_base (0x80000: buffer width 8) with a sprite
- * ending at XYZ (0x8FF8, 0x8DF7), then to page 0xC0 with width 4 (0x400C0) and a sprite ending at (0x7FF8,
- * 0x7FF7). The third sets FRAME back to prev_dispfb_base. XYZ values are 12.4 fixed point around 2048.
- */
+/* Keeps the picture on show for the fades of the screens below: the original drew the page shown into the work page
+ * (work_buffer_base), which DrawBack reads, and a half-size copy into the 256-wide page at 0xC0, each a plain sprite
+ * of the texels. */
 void x3_movieCopyDisplayPage(void) {
-    extern GifQword x3_gMovieCopyPageSetupPacket[];
-    extern GifQword x3_gMovieCopyPageSpritePacket[];
-    extern GifQword x3_gMovieCopyPageRestorePacket[];
-    XglPacket *packet;
-    u32 gsWord;
+    X3PageDraw draw;
+    ZrState state;
+    int reducedPage;
 
-    packet = x3_xglPacketGetCurrent();
-    x3_gMovieCopyPageSetupPacket[3].reg[0] =
-        (u64)(0x24020000 | (x3_gRenderStateBlock.prev_dispfb_base << 5)) | ((u64)0xE400 << 20);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, x3_gMovieCopyPageSetupPacket, 0x14);
-    gsWord = x3_gRenderStateBlock.work_buffer_base | 0x80000;
-    x3_gMovieCopyPageSpritePacket[3].reg[0] = gsWord;
-    x3_gMovieCopyPageSpritePacket[7].tagWords[0] = 0x8FF8;
-    x3_gMovieCopyPageSpritePacket[7].tagWords[1] = 0x8DF7;
-    sceVif1PkAddDataN(packet, x3_gMovieCopyPageSpritePacket, 0x20);
-    x3_gMovieCopyPageSpritePacket[3].reg[0] = 0x400C0;
-    x3_gMovieCopyPageSpritePacket[7].tagWords[0] = 0x7FF8;
-    x3_gMovieCopyPageSpritePacket[7].tagWords[1] = 0x7FF7;
-    sceVif1PkAddDataN(packet, x3_gMovieCopyPageSpritePacket, 0x20);
-    gsWord = x3_gRenderStateBlock.prev_dispfb_base | 0x80000;
-    x3_gMovieCopyPageRestorePacket[3].reg[0] = gsWord;
-    sceVif1PkAddDataN(packet, x3_gMovieCopyPageRestorePacket, 0x10);
+    x3_pageDrawValues(&draw, X3_PAGE_WORK, X3_PAGE_LAST, 1, 0);
+    draw.test = 0;
+    if (x3_pageDrawBegin(&draw, &state)) {
+        x3_pageDrawSprite(&draw, SCREEN_SPRITE_X0, SCREEN_SPRITE_Y0, SCREEN_SPRITE_X1, SCREEN_SPRITE_Y1, 0, 0,
+                          SCREEN_PICTURE_WIDTH << 4, SCREEN_PICTURE_HEIGHT << 4, 0, SCREEN_COLOR_NEUTRAL);
+    }
+    reducedPage = x3_pageOfBase(0xC0);
+    if (reducedPage >= 0) {
+        x3_pageDrawValues(&draw, reducedPage, X3_PAGE_LAST, 1, 0);
+        draw.test = 0;
+        if (x3_pageDrawBegin(&draw, &state)) {
+            x3_pageDrawSprite(&draw, SCREEN_SPRITE_X0, SCREEN_SPRITE_Y0, 0x7FF8, 0x7FF7, 0, 0, SCREEN_PICTURE_WIDTH << 4,
+                              SCREEN_PICTURE_HEIGHT << 4, 0, SCREEN_COLOR_NEUTRAL);
+        }
+    }
+    x3_pageDone();
 }
 
-extern ImageBitbltPacket x3_movieImageBitbltPacket;
-extern ImageSyncPacket x3_movieImageSyncPacket;
-extern ImageFlushPacket x3_movieImageFlushPacket;
+/* The image the decoded picture is shown with, and what it was filled from: the buffer and a check value of its
+ * pixels. The screens draw the same buffer on every frame, and the image is filled again only when the buffer is
+ * another one or its pixels changed (a new picture was decoded into it). */
+static const char screenPictureKey = 0;
+static const void *screenPictureSource;
+static unsigned long long screenPictureCheck;
 
-/* Sends the two halves of the 512x448 frame at framebuffer (FRAME_HALF_BYTES apart) to GS: the BITBLTBUF setup,
- * the sync packet, each half as a DIRECTHL transfer, then the flush packet. A null framebuffer draws nothing. */
+/* A check value of the picture's pixels: FNV-1a over its 32-bit words. */
+static unsigned long long screenPictureChecksum(const void *pixels, int count) {
+    const u32 *word = pixels;
+    unsigned long long check = 0xCBF29CE484222325ull;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        check = (check ^ word[i]) * 0x100000001B3ull;
+    }
+    return check;
+}
+
+/* Puts the 512 x 448 picture at framebuffer into the frame as the original's transfer into the page shown did: the
+ * pixels as they are, no blending, no tests, no depth written. On a wider picture it stays in the middle with black
+ * sides. A null framebuffer draws nothing. */
 void x3_DrawImage(u8 *framebuffer) {
-    XglPacket *packet;
-    u64 destWidthField;
+    ZrImage *image;
+    unsigned long long check;
 
     if (framebuffer == 0) {
         return;
     }
-
-    packet = x3_xglPacketGetCurrent();
-    /* BITBLTBUF: destination page buffer_select << 5, destination width 8
-     * (512 pixels) in bits 48-53. */
-    destWidthField = 0x8000;
-    x3_movieImageBitbltPacket.doublewords[4] = ((u64)x3_gRenderStateBlock.display_buffer_base << 37) | (destWidthField << 36);
-
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, x3_movieImageBitbltPacket.doublewords, 0x18);
-    sceVif1PkRef(packet, x3_movieImageSyncPacket.doublewords, 2, 0, 0, 0);
-    sceVif1PkRef(packet, framebuffer, FRAME_HALF_QWC, 0, VIF_CODE_DIRECTHL | FRAME_HALF_QWC, 0);
-    sceVif1PkRef(packet, x3_movieImageSyncPacket.doublewords, 2, 0, 0, 0);
-    sceVif1PkRef(packet, &framebuffer[FRAME_HALF_BYTES], FRAME_HALF_QWC, 0, VIF_CODE_DIRECTHL | FRAME_HALF_QWC, 0);
-    sceVif1PkRef(packet, x3_movieImageFlushPacket.doublewords, 3, 0, 0, 0);
+    image = x3_picture_image(&screenPictureKey, SCREEN_PICTURE_WIDTH, SCREEN_PICTURE_HEIGHT);
+    if (image == 0) {
+        return;
+    }
+    check = screenPictureChecksum(framebuffer, SCREEN_PICTURE_WIDTH * SCREEN_PICTURE_HEIGHT);
+    if ((const void *)framebuffer != screenPictureSource || check != screenPictureCheck) {
+        zr_image_update(image, framebuffer);
+        screenPictureSource = framebuffer;
+        screenPictureCheck = check;
+    }
+    x3_frame_layer_begin(ZR_LAYER_INTERFACE);
+    x3_picture_black_sides();
+    x3_picture_draw(image, 0, 0, SCREEN_PICTURE_WIDTH, SCREEN_PICTURE_HEIGHT, 0, 0);
+    x3_frame_layer_end();
 }
 
-/* Uploads the panel image and draws it at (x, y). 0x6FF8 and 0x71F7 are the GS 12.4 coordinates of the screen
- * origin (1791.5, 1823.4375); alpha goes into the sprite packet. */
+/* The panel the synopsis screen shows and what its image was filled from. */
+static const void *synopsisPanelSource;
+static unsigned long long synopsisPanelCheck;
+
+/* Draws the synopsis panel: its picture as one sprite at (x, y) in pixels, colour (0x80, 0x80, 0x80, alpha)
+ * modulating the picture with its alpha, blended as (Cs - Cd) * As + Cd, the depth test always passing. 0x6FF8 and
+ * 0x71F7 are the corners of the screen origin in sixteenths of a pixel. The original sent the picture into texture
+ * memory first. */
 void x3_GameSynopsisDrawPanel(GameSynopsisPanel *panel, int x, int y, int alpha) {
-    XglPacket *packet;
-    u64 extent;
+    ZrState state;
+    X3DrawVertex corners[2];
+    ZrImage *picture;
+    unsigned long long check;
     int origin_x;
     int origin_y;
 
@@ -1202,42 +1141,70 @@ void x3_GameSynopsisDrawPanel(GameSynopsisPanel *panel, int x, int y, int alpha)
     if (alpha == 0) {
         return;
     }
-    packet = x3_xglPacketGetCurrent();
+    if (panel->width <= 0 || panel->height <= 0) {
+        return;
+    }
+    picture = x3_picture_image(&synopsisPanelSource, panel->width, panel->height);
+    if (picture == 0) {
+        return;
+    }
+    check = screenPictureChecksum(panel->image, panel->width * panel->height);
+    if (panel->image != synopsisPanelSource || check != synopsisPanelCheck) {
+        zr_image_update(picture, panel->image);
+        synopsisPanelSource = panel->image;
+        synopsisPanelCheck = check;
+    }
     origin_x = 0x6FF8;
     origin_y = 0x71F7;
-    extent = (u64)panel->width | ((u64)panel->height << 32);
-    x3_gameSynopsisPanelHeaderPacket.qwc = panel->qwc;
-    x3_gameSynopsisPanelRectPacket.alpha = alpha;
-    x3_gameSynopsisPanelHeaderPacket.extent = extent;
-    x3_gameSynopsisPanelRectPacket.width = panel->width * 16;
-    x3_gameSynopsisPanelRectPacket.height = panel->height * 16;
-    x3_gameSynopsisPanelRectPacket.top_left_x = x * 16 + origin_x;
-    x3_gameSynopsisPanelRectPacket.top_left_y = y * 16 + origin_y;
-    x3_gameSynopsisPanelRectPacket.bottom_right_x = (x + panel->width) * 16 + origin_x;
-    x3_gameSynopsisPanelRectPacket.bottom_right_y = (y + panel->height) * 16 + origin_y;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &x3_gameSynopsisPanelHeaderPacket, 28);
-    sceVif1PkRef(packet, panel->image, panel->qwc, 0, VIF_CODE_DIRECTHL | panel->qwc, 0);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &x3_gameSynopsisPanelRectPacket, 44);
+    x3_draw_state(&state);
+    x3_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
+    x3_draw_blend(&state, 0, 1, 0, 1, 0);
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = picture;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 1;
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = X3_DRAW_X(x * 16 + origin_x);
+    corners[0].y = X3_DRAW_Y(y * 16 + origin_y);
+    corners[1].x = X3_DRAW_X((x + panel->width) * 16 + origin_x);
+    corners[1].y = X3_DRAW_Y((y + panel->height) * 16 + origin_y);
+    corners[1].u = panel->width * 16;
+    corners[1].v = panel->height * 16;
+    corners[1].rgba = 0x808080u | ((u32)(alpha & 0xFF) << 24);
+    corners[0].rgba = corners[1].rgba;
+    x3_frame_layer_begin(ZR_LAYER_INTERFACE);
+    x3_draw_primitives(&state, X3_DRAW_SPRITES, corners, 2, panel->width, panel->height);
+    x3_frame_layer_end();
 }
 
-extern BackdropPacket x3_movieBackdropPacket;
-
-/* Blends the page at work_buffer_base over the frame with the given strength: TEX0 (0x24120000: buffer width 8,
- * PSMCT24, texture width 2^9; 0xc800 << 0x13: height 2^9 and TCC) and ALPHA (100 = 0x64: (Cs - Cd) * FIX + Cd, FIX in
- * bits 32..39). */
+/* Draws the work page (the picture kept by movieCopyDisplayPage) over the whole picture with the given strength:
+ * (Cs - Cd) * FIX + Cd, 128 shows the kept picture only, 0 leaves the frame. The texels are 24-bit, the depth test
+ * always passes. */
 void x3_DrawBack(int alpha) {
-    u64 nonnegative_alpha;
-    u64 gs_frame_address_bits;
+    X3PageDraw draw;
+    ZrState state;
+    int nonnegative_alpha;
 
     nonnegative_alpha = alpha < 0 ? 0 : alpha;
-    gs_frame_address_bits = 0xc800;
-    x3_movieBackdropPacket.doublewords[6] =
-        (0x24120000 | (x3_gRenderStateBlock.work_buffer_base << 5)) | (gs_frame_address_bits << 0x13);
-    x3_movieBackdropPacket.doublewords[8] = (nonnegative_alpha << 32) | 100;
-    FlushCache(0);
-    sceVif1PkRef(x3_xglPacketGetCurrent(), x3_movieBackdropPacket.doublewords, 10, 0, 0, 0);
+    x3_pageDrawValues(&draw, X3_PAGE_FRAME, X3_PAGE_WORK, 0, 0);
+    x3_pageDrawBlend(&draw, 0, 1, 2, 1, nonnegative_alpha);
+    draw.test = 0x30000;
+    if (x3_pageDrawBegin(&draw, &state)) {
+        x3_pageDrawSprite(&draw, SCREEN_SPRITE_X0, 0x71F8, SCREEN_SPRITE_X1, 0x8DF8, 0, 0, SCREEN_PICTURE_WIDTH << 4,
+                          SCREEN_PICTURE_HEIGHT << 4, 0, SCREEN_COLOR_NEUTRAL);
+    }
+    x3_pageDone();
+}
+
+/* Darkens the whole picture: a grey sprite taken off it as Cd - Cs * FIX (at 0xFF the picture is black). */
+static void gameOverDrawFade(int fix) {
+    ZrState state;
+
+    x3_draw_state(&state);
+    x3_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
+    x3_draw_blend(&state, 2, 0, 2, 1, fix);
+    state.anchor = ZR_ANCHOR_FILL;
+    x3_draw_fill(&state, 0, 0, SCREEN_PICTURE_WIDTH, SCREEN_PICTURE_HEIGHT, 0, SCREEN_COLOR_NEUTRAL);
 }
 
 /* Draws framebuffer with DrawImage on two frames, with xglSleep before, between and after the draws. */
@@ -1249,28 +1216,7 @@ void x3_redraw_frame(void *framebuffer) {
     x3_xglSleep();
 }
 
-/* GIF packet of the icon (PACKED, 9 registers): texture flush, TEX0, ALPHA, then the sprite and
- * the ALPHA reset. Typed members (not one union of words) give the stores their alias sets. */
-typedef struct MovieIconPacket {
-    u32 giftag[4];     /* 0x00 */
-    u64 texflush[2];   /* 0x10: A+D, data unused */
-    u64 tex0[2];       /* 0x20: packed TEX0_1 */
-    u64 alpha[2];      /* 0x30: A+D ALPHA_1 */
-    u32 rgbaq[4];      /* 0x40 */
-    u32 uv0[4];        /* 0x50 */
-    u32 xyz0[4];       /* 0x60 */
-    u32 uv1[4];        /* 0x70 */
-    u32 xyz1[4];       /* 0x80 */
-    u64 alphaReset[2]; /* 0x90: A+D ALPHA_1 */
-} MovieIconPacket;
-
-#define MOVIE_ICON_PACKET ((MovieIconPacket *)(SCRATCHPAD_BASE + 0x100))
-#define MOVIE_ICON_PACKET_QWC 10
-#define MOVIE_ICON_GIFTAG_LO 0x8001       /* NLOOP 1, EOP */
-#define MOVIE_ICON_GIFTAG_HI 0x90AB4000   /* PRE, PRIM sprite (textured, blended), 9 registers */
-#define MOVIE_ICON_GIFTAG_REGS 0x53531E6E /* A+D, TEX0_1, A+D, RGBAQ, UV, XYZ2, UV, XYZ2 */
-#define MOVIE_ICON_TEX0 0x2007668629343800ULL
-#define MOVIE_ICON_ALPHA_BLEND 0x44 /* ALPHA_1: (Cs - Cd) * As + Cd */
+#define MOVIE_ICON_TEX0 0x2007668629343800ULL /* the menu atlas, 8-bit indexed, 1024 x 256 */
 #define MOVIE_ICON_WIDTH 18
 #define MOVIE_ICON_HEIGHT 17
 #define MOVIE_ICON_V 151        /* texel row of the icon strip */
@@ -1279,177 +1225,149 @@ typedef struct MovieIconPacket {
 #define MOVIE_ICON_SUBPIXEL_Y 0x27
 
 extern u8 x3_gMenuAtlasBuffer[];
-void x3_xglPacketTextureTrans(void *buffer);
-void sceVif1PkCloseDirectHLCode(XglPacket *packet);
-void sceVif1PkOpenDirectHLCode(XglPacket *packet, unsigned int count);
-void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, unsigned int qwc);
 
 /*
- * Closes an open DIRECTHL code of rec->packet (dropping it when it is still empty), flushes the
- * font buffer, then adds a textured 18x17 sprite (the icon of `iconIndex`) at the record's position
- * and advances rec->x. It is the font's inline icon callback; the original reads the positions signed.
+ * The font's inline icon callback (the \b escape of the screen texts): a textured 18 x 17 sprite of the icon
+ * iconIndex of the menu atlas at the cursor, blended as (Cs - Cd) * As + Cd with the cursor's alpha, then the cursor
+ * moves 20 pixels right. The original closed the font's open direct block, sent the atlas to texture memory and added
+ * the sprite to the font's packet.
  */
-void x3_movieFontIconDraw(FontDrawCursor *rec, s32 iconIndex) {
-    MovieIconPacket *spr;
-    s32 alphaMode;
+void x3_movieFontIconDraw(FontDrawCursor *rec, unsigned int iconIndex) {
+    ZrState state;
+    X3DrawVertex corners[2];
+    int texWidth;
+    int texHeight;
     int iconU;
     int iconLeft;
     int iconTop;
+    uint32_t rgba;
+    /* First texel column of each mode's icon. */
+    static const u8 iconColumn[4] = {0x01, 0x12, 0x24, 0x36};
 
-    /* An open DIRECTHL code that is still only its code word is taken back: the write cursor steps over it. */
-    if (rec->packet->directCode != 0) {
-        u32 *directCodeState = rec->packet->directState;
-        if (directCodeState != 0) {
-            sceVif1PkCloseDirectHLCode(rec->packet);
-            if (*directCodeState == VIF_CODE_DIRECTHL) {
-                rec->packet->write_cursor -= 4;
-            }
-        }
-    }
-    /* An array address, so always true (gcc warns): the original tests it. */
-    if (x3_gMenuAtlasBuffer) {
-        x3_xglPacketTextureTrans(x3_gMenuAtlasBuffer);
-    }
-    /* Held in a local: the original keeps it in a saved register across the calls. */
-    alphaMode = MOVIE_ICON_ALPHA_BLEND;
-    sceVif1PkCnt(rec->packet, 0);
-    sceVif1PkOpenDirectHLCode(rec->packet, 0);
+    x3_xglPacketTextureTrans(x3_gMenuAtlasBuffer);
     iconLeft = ((s16)rec->offset_x + (s16)rec->x) << 4;
-    {
-        /* First texel column of each mode's icon. A local initialised array, as in the original:
-         * it is copied from its constant (in .sdata) after the calls above. */
-        u8 iconColumn[4] = {0x01, 0x12, 0x24, 0x36};
-
-        iconU = iconColumn[iconIndex] << 4;
-        iconTop = ((s16)rec->offset_y + (s16)rec->y) << 4;
-        spr = MOVIE_ICON_PACKET;
-        spr->giftag[0] = MOVIE_ICON_GIFTAG_LO;
-        spr->giftag[1] = MOVIE_ICON_GIFTAG_HI;
-        spr->giftag[2] = MOVIE_ICON_GIFTAG_REGS;
-        spr->giftag[3] = GIF_AD;
-        spr->texflush[1] = GS_TEXFLUSH;
-        spr->tex0[0] = MOVIE_ICON_TEX0;
-        spr->alpha[0] = alphaMode;
-        spr->alpha[1] = GS_ALPHA_1;
-        spr->rgbaq[0] = MOVIE_ICON_RGB;
-        spr->rgbaq[1] = MOVIE_ICON_RGB;
-        spr->rgbaq[2] = MOVIE_ICON_RGB;
-        spr->rgbaq[3] = rec->alpha;
-        spr->uv0[0] = iconU;
-        spr->uv0[1] = MOVIE_ICON_V << 4;
-        spr->xyz0[0] = iconLeft + MOVIE_ICON_SUBPIXEL_X;
-        spr->xyz0[1] = iconTop + MOVIE_ICON_SUBPIXEL_Y;
-        spr->xyz0[2] = rec->depth;
-        spr->xyz0[3] = 0;
-        spr->uv1[0] = iconU + (MOVIE_ICON_WIDTH << 4);
-        spr->uv1[1] = (MOVIE_ICON_V + MOVIE_ICON_HEIGHT) << 4;
-        rec->x += MOVIE_ICON_STEP;
-        spr->xyz1[0] = iconLeft + MOVIE_ICON_SUBPIXEL_X + (MOVIE_ICON_WIDTH << 4);
-        spr->xyz1[1] = iconTop + MOVIE_ICON_SUBPIXEL_Y + (MOVIE_ICON_HEIGHT << 4);
-        spr->xyz1[2] = rec->depth;
-        spr->xyz1[3] = 0;
-        spr->alphaReset[0] = 0;
-        spr->alphaReset[1] = GS_ALPHA_1;
+    iconU = iconColumn[iconIndex & 3] << 4;
+    iconTop = ((s16)rec->offset_y + (s16)rec->y) << 4;
+    rec->x += MOVIE_ICON_STEP;
+    x3_draw_state(&state);
+    if (!x3_draw_texture_word(&state, MOVIE_ICON_TEX0, &texWidth, &texHeight)) {
+        return;
     }
-    sceVif1PkAddDirectDataN(rec->packet, spr, MOVIE_ICON_PACKET_QWC);
+    x3_draw_blend(&state, 0, 1, 0, 1, 0);
+    rgba = MOVIE_ICON_RGB | (MOVIE_ICON_RGB << 8) | (MOVIE_ICON_RGB << 16) | ((uint32_t)rec->alpha << 24);
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = X3_DRAW_X(iconLeft + MOVIE_ICON_SUBPIXEL_X);
+    corners[0].y = X3_DRAW_Y(iconTop + MOVIE_ICON_SUBPIXEL_Y);
+    corners[0].z = (u32)rec->depth;
+    corners[0].u = iconU;
+    corners[0].v = MOVIE_ICON_V << 4;
+    corners[0].rgba = rgba;
+    corners[1].x = X3_DRAW_X(iconLeft + MOVIE_ICON_SUBPIXEL_X + (MOVIE_ICON_WIDTH << 4));
+    corners[1].y = X3_DRAW_Y(iconTop + MOVIE_ICON_SUBPIXEL_Y + (MOVIE_ICON_HEIGHT << 4));
+    corners[1].z = (u32)rec->depth;
+    corners[1].u = iconU + (MOVIE_ICON_WIDTH << 4);
+    corners[1].v = (MOVIE_ICON_V + MOVIE_ICON_HEIGHT) << 4;
+    corners[1].rgba = rgba;
+    x3_draw_primitives(&state, X3_DRAW_SPRITES, corners, 2, texWidth, texHeight);
 }
 
-/* Relocates a caption string table (offsets to pointers), then expands the escape codes of every string in place. */
-void x3_captionTableRelocate(u8 *textTableBase, s32 tag) {
-    u32 *tableWords;
-    u32 *limit;
-    u32 wordValue;
+/* Finds the texts of a screen text table (.txd) at textTableBase and expands their escape codes in place. The table
+ * is a list of 32-bit offsets from the start of the file, the first of which is also the size of the table. The
+ * original added the address of the file to each word in place. Here the strings go into texts (at most maxTexts).
+ * Returns the number of texts. */
+int x3_captionTableRelocate(u8 *textTableBase, s32 tag, char **texts, int maxTexts) {
+    u32 tableBytes;
+    u32 offset;
+    int count;
+    int entry;
+    int callback;
     u8 *stringDst;
     u8 *stringSrc;
     s16 escapeCode; /* 16-bit character code: the original does its arithmetic in HImode */
 
-    /* Pass 1: add the base address to every word; the first word sets the end of the table. */
-    limit = (u32 *)(textTableBase + 0x1000);
-    tableWords = (u32 *)textTableBase;
-    if (tableWords < limit) {
-        do {
-            wordValue = *tableWords + (u32)textTableBase;
-            *tableWords = wordValue;
-            if (tableWords == (u32 *)textTableBase) {
-                limit = (u32 *)wordValue;
-            }
-            tableWords++;
-        } while (tableWords < limit);
+    memcpy(&tableBytes, textTableBase, sizeof(tableBytes));
+    count = (int)(tableBytes / sizeof(u32));
+    if (count > maxTexts) {
+        count = maxTexts;
     }
+    for (entry = 0; entry < count; entry++) {
+        memcpy(&offset, textTableBase + entry * sizeof(u32), sizeof(offset));
+        texts[entry] = (char *)textTableBase + offset;
+    }
+    callback = x3_xglFontRegisterExtFunc(x3_movieFontIconDraw);
 
-    /* Pass 2: rewrite each text string in place, expanding escape codes. */
-    tableWords = (u32 *)textTableBase;
-    if (tableWords < limit) {
+    /* Rewrite each text string in place, expanding escape codes. */
+    for (entry = 0; entry < count; entry++) {
+        stringSrc = (u8 *)texts[entry];
+        stringDst = stringSrc;
         do {
-            stringSrc = (u8 *)*tableWords;
-            stringDst = stringSrc;
-            do {
+            escapeCode = (s8)*stringSrc++;
+            if (escapeCode == '\\') {
                 escapeCode = (s8)*stringSrc++;
-                if (escapeCode == '\\') {
-                    escapeCode = (s8)*stringSrc++;
-                    if (escapeCode == 'n') {
-                        escapeCode = 0xA;
-                    } else if (escapeCode == 'b') {
-                        stringDst[0] = 0x17;
-                        stringDst[1] = (u32)x3_movieFontIconDraw >> 16;
-                        stringDst[2] = (u32)x3_movieFontIconDraw >> 8;
-                        stringDst[3] = (u32)x3_movieFontIconDraw;
-                        stringDst[4] = 0;
-                        stringDst[5] = 0;
-                        stringDst[6] = 0;
-                        stringDst += 7;
-                        escapeCode = (s8)stringSrc[5] + 0xD0;
-                        stringSrc += 6;
-                    } else if ((u16)(escapeCode - '0') < 8) {
-                        u32 octal = 0;
-                        do {
-                            octal = octal * 8 + (escapeCode & 7);
-                            escapeCode = (s8)*stringSrc++;
-                        } while ((u32)(escapeCode - '0') < 8);
-                        stringSrc--;
-                        escapeCode = (s16)(octal + 0x100);
-                    }
-                } else if (escapeCode == '$') {
+                if (escapeCode == 'n') {
+                    escapeCode = 0xA;
+                } else if (escapeCode == 'b') {
+                    /* The number of the registered callback in place of its address. */
+                    stringDst[0] = 0x17;
+                    stringDst[1] = (u32)callback >> 16;
+                    stringDst[2] = (u32)callback >> 8;
+                    stringDst[3] = (u32)callback;
+                    stringDst[4] = 0;
+                    stringDst[5] = 0;
+                    stringDst[6] = 0;
+                    stringDst += 7;
+                    escapeCode = (s8)stringSrc[5] + 0xD0;
+                    stringSrc += 6;
+                } else if ((u16)(escapeCode - '0') < 8) {
+                    u32 octal = 0;
                     do {
-                        *stringDst++ = escapeCode;
+                        octal = octal * 8 + (escapeCode & 7);
                         escapeCode = (s8)*stringSrc++;
-                    } while (escapeCode != ';');
-                } else if ((s8)escapeCode < 0) {
+                    } while ((u32)(escapeCode - '0') < 8);
+                    stringSrc--;
+                    escapeCode = (s16)(octal + 0x100);
+                }
+            } else if (escapeCode == '$') {
+                do {
                     *stringDst++ = escapeCode;
                     escapeCode = (s8)*stringSrc++;
-                } else if (tag > 0) {
-                    if ((escapeCode & 0xF8) == '0') {
-                        escapeCode = tag + '0';
-                    }
-                }
+                } while (escapeCode != ';');
+            } else if ((s8)escapeCode < 0) {
                 *stringDst++ = escapeCode;
-            } while (escapeCode != 0);
-            tableWords++;
-        } while (tableWords < limit);
+                escapeCode = (s8)*stringSrc++;
+            } else if (tag > 0) {
+                if ((escapeCode & 0xF8) == '0') {
+                    escapeCode = tag + '0';
+                }
+            }
+            *stringDst++ = escapeCode;
+        } while (escapeCode != 0);
     }
+    return count;
 }
 
-extern unsigned char movieCdReadBuffer[];
+/* The disc change text path; its "xx" (+4) is where the language code goes. */
+extern u8 x3_gDiscChangeTxdPath[];
 
-/* Loads a text table of a screen (the intermission, the disc change screen) to location: the language code goes into
- * movieCdReadBuffer and the file is read there; captionTableRelocate then relocates the table with textTag as its
- * digit tag. Nothing is started. */
-void x3_screenTextTableLoad(s32 location, s32 textTag) {
-    x3_xglGetLanguageCode((char *)movieCdReadBuffer);
-    x3_xglCdReadFile(movieCdReadBuffer - 4, (void *)location, 0, CD_NOTIFY_CURRENT);
-    x3_captionTableRelocate((u8 *)location, textTag);
+/* Loads the text table of the screens (mnu\xx\discchg.txd, which holds the texts of the intermission and the disc
+ * change screens) to location and finds its texts with captionTableRelocate, textTag as the digit tag. */
+int x3_screenTextTableLoad(u8 *location, s32 textTag, char **texts, int maxTexts) {
+    x3_xglGetLanguageCode((char *)x3_gDiscChangeTxdPath + 4);
+    x3_xglCdReadFile((const char *)x3_gDiscChangeTxdPath, location, 0, CD_NOTIFY_CURRENT);
+    return x3_captionTableRelocate(location, textTag, texts, maxTexts);
 }
+
+/* The texts of the screen text table of the intermission and the disc change screens. */
+static char *screenTexts[SCREEN_TEXT_MAX];
 
 /* Game over screen: decodes its picture, fades it in from the previous frame, waits at least 121 frames for START or
- * CIRCLE, then fades it out (ALPHA 0x62: Cd - Cs * FIX, FIX rising to 0xFF). */
+ * CIRCLE, then fades it out (Cd - Cs * FIX, FIX rising to 0xFF). */
 void x3_gameOverScreen(void) {
-    extern u8 gGameOverPictureLangPath[];
-    extern u64 x3_gGameOverFadePacket[];
+    extern u8 x3_gGameOverPicturePath[];
     u8 *screenBuffer;
     JpegDecodeControl jpegRequest;
     int fade;
     int idleFrames;
-    XglPacket *packet;
 
     x3_soundChannelsReset();
     x3_soundSlotsReset();
@@ -1457,8 +1375,8 @@ void x3_gameOverScreen(void) {
     x3_xglSleep();
     x3_xglRenderClearDepth();
     screenBuffer = (u8 *)x3_poolBlockAlloc(SCREEN_BUFFER_SIZE);
-    x3_xglGetLanguageCode(gGameOverPictureLangPath);
-    x3_xglCdReadFile(&gGameOverPictureLangPath[-4], screenBuffer + SCREEN_JPEG_OFFSET, 0, CD_NOTIFY_DUMMY);
+    x3_xglGetLanguageCode((char *)x3_gGameOverPicturePath + 4);
+    x3_xglCdReadFile((const char *)x3_gGameOverPicturePath, screenBuffer + SCREEN_JPEG_OFFSET, 0, CD_NOTIFY_DUMMY);
     memset(&jpegRequest, 0, sizeof(jpegRequest));
     jpegRequest.jpegBytes = screenBuffer + SCREEN_JPEG_OFFSET;
     jpegRequest.decodedBuffer = screenBuffer;
@@ -1482,10 +1400,7 @@ void x3_gameOverScreen(void) {
     fade = 4;
     do {
         x3_DrawImage(screenBuffer);
-        x3_gGameOverFadePacket[4] = ((u64)fade << 32) | 0x62;
-        FlushCache(0);
-        packet = x3_xglPacketGetCurrent();
-        sceVif1PkRef(packet, x3_gGameOverFadePacket, 6, 0, 0, 0);
+        gameOverDrawFade(fade);
         x3_xglSleep();
         if (fade >= 0xFF) {
             break;
@@ -1498,13 +1413,13 @@ void x3_gameOverScreen(void) {
     x3_soundSlotsReset();
     x3_xglSleep();
     x3_xglSleep();
+    x3_picture_release(&screenPictureKey);
+    screenPictureSource = 0;
     x3_poolBlockFree(screenBuffer);
 }
 
-/* K&R on purpose: the real function returns nothing, but the full prototype, void (const char *), changes this
- * TU's code. captionStepText above calls it as an implicit int function and captionDrawCues declares it void in
- * block scope. An int return here would make discChangeScreenRun below keep a result the original never had. */
-void x3_screenTextPrintEntry(u8 **textTable, s32 textIndex) {
+/* Prints text 10 of the screen text table (the style of the texts) and then text textIndex, at full alpha. */
+void x3_screenTextPrintEntry(char **textTable, s32 textIndex) {
     x3_xglFontPrintDirect("$alpha0,1,0,1,0,0x80;");
     x3_xglFontPrintDirect(textTable[10]);
     x3_xglFontPrintDirect(textTable[textIndex]);
@@ -1521,9 +1436,6 @@ const char x3_gIntermissionPlaylistNextName[16] = "sys\\system10\000\000\000\000
  * the disc change screen (discChangeScreenRun) when the save state index is 0xF0. */
 void x3_intermissionScreenRun(void) {
     extern u8 x3_gIntermissionPicturePath[];
-    extern const char x3_gIntermissionSoundName[];
-    extern const char x3_gIntermissionPlaylistStartName[];
-    extern const char x3_gIntermissionPlaylistNextName[];
     s32 pendingCount;
     u8 *screenBuffer;
     u8 *movieDst;
@@ -1550,14 +1462,14 @@ void x3_intermissionScreenRun(void) {
     movieDst = screenBuffer + INTERMISSION_FILE_OFFSET;
     x3_gIntermissionPicturePath[9] = pendingCount / 10 + '0';
     x3_gIntermissionPicturePath[10] = pendingCount % 10 + '0';
-    if (x3_xglCdReadFile(x3_gIntermissionPicturePath, movieDst, 0, CD_NOTIFY_DUMMY) < 0) {
+    if (x3_xglCdReadFile((const char *)x3_gIntermissionPicturePath, movieDst, 0, CD_NOTIFY_DUMMY) < 0) {
         return;
     }
     memset(&jpegRequest, 0, sizeof(jpegRequest));
     jpegRequest.jpegBytes = movieDst;
     jpegRequest.decodedBuffer = screenBuffer;
     x3_xglJpegDecode(&jpegRequest);
-    x3_screenTextTableLoad((s32)movieDst, 0);
+    x3_screenTextTableLoad(movieDst, 0, screenTexts, SCREEN_TEXT_MAX);
     x3_movieCopyDisplayPage();
     x3_xglSleep();
     fade = 0x80;
@@ -1577,7 +1489,7 @@ void x3_intermissionScreenRun(void) {
     }
     x3_soundSlotStop(1);
     x3_soundSlotSetVolume(1, -1, 0);
-    x3_soundSlotStartNumbered(1, (s32)x3_gIntermissionSoundName);
+    x3_soundSlotStartNumbered(1, x3_gIntermissionSoundName);
     for (;;) {
         x3_DrawImage(screenBuffer);
         if ((x3_PadData[0].pressed & PAD_CIRCLE) != 0) {
@@ -1586,22 +1498,24 @@ void x3_intermissionScreenRun(void) {
             x3_xglSleep();
             x3_DrawImage(screenBuffer);
             if (x3_saveScreenRun(4) != 0) {
+                x3_picture_release(&screenPictureKey);
+                screenPictureSource = 0;
                 x3_poolBlockFree(screenBuffer);
                 screenBuffer = 0;
                 break;
             }
             x3_soundSlotStop(1);
             x3_soundSlotSetVolume(1, -1, 0);
-            x3_soundSlotStartNumbered(1, (s32)x3_gIntermissionSoundName);
+            x3_soundSlotStartNumbered(1, x3_gIntermissionSoundName);
         }
-        x3_screenTextPrintEntry((u8 **)movieDst, 0xB);
+        x3_screenTextPrintEntry(screenTexts, 0xB);
         if ((x3_PadData[0].pressed & PAD_CROSS) != 0) {
             x3_seVoiceStartDefault(8);
             x3_soundSlotPlayPlaylist(1, x3_gIntermissionPlaylistStartName, x3_gIntermissionPlaylistNextName, 0);
             do {
                 x3_xglSleep();
                 x3_DrawImage(screenBuffer);
-                x3_screenTextPrintEntry((u8 **)movieDst, 0xC);
+                x3_screenTextPrintEntry(screenTexts, 0xC);
             } while ((x3_PadData[0].pressed & (PAD_CIRCLE | PAD_CROSS)) == 0);
             if ((x3_PadData[0].pressed & PAD_CIRCLE) != 0) {
                 x3_seVoiceStartDefault(2);
@@ -1610,7 +1524,7 @@ void x3_intermissionScreenRun(void) {
                 break;
             }
             x3_seVoiceStartDefault(8);
-            x3_soundSlotStartNumbered(1, (s32)x3_gIntermissionSoundName);
+            x3_soundSlotStartNumbered(1, x3_gIntermissionSoundName);
         }
         if ((x3_PadData[0].heldAndPressed & PAD_SOFT_RESET) == PAD_SOFT_RESET) {
             x3_gameAbortRequest();
@@ -1621,6 +1535,8 @@ void x3_intermissionScreenRun(void) {
     }
     x3_xglSleep();
     if (screenBuffer != 0) {
+        x3_picture_release(&screenPictureKey);
+        screenPictureSource = 0;
         x3_poolBlockFree(screenBuffer);
     }
     if (quit == 0 && x3_storyProgressGet() == 0xF0) {
@@ -1629,6 +1545,17 @@ void x3_intermissionScreenRun(void) {
 }
 
 const char x3_gDiscChangeTablePath[16] = "mnu\\diskchg.bin\000";
+
+/* Word index of the table of diskchg.bin, entry 0 taken as offset 0. */
+static u32 discChangeTableWord(const u8 *table, int index) {
+    u32 word;
+
+    if (index == 0) {
+        return 0;
+    }
+    memcpy(&word, table + index * sizeof(u32), sizeof(word));
+    return word;
+}
 
 /*
  * Disc change screen: discMode & 0xF is the disc wanted (1 or 2; anything else returns -1). Loads the
@@ -1640,7 +1567,7 @@ s32 x3_discChangeScreenRun(s32 discMode) {
     extern const char x3_gDiscChangeTablePath[];
     extern u8 x3_gDiscChangeSoundIndexTable[];
     JpegDecodeControl jpegRequest;
-    s32 soundCheck;
+    void *soundCheck; /* the work buffer of sound slot 1, as soundWorkSource stores it */
     u8 *discWork;
     s32 soundWorkBytes;
     s32 disc;
@@ -1649,14 +1576,13 @@ s32 x3_discChangeScreenRun(s32 discMode) {
     s32 quitResult;
     s32 diskStatus;
     s32 selected;
-    int *soundTable;
+    u8 *soundTable;
+    u8 *soundData;
     s32 shownSound;
     u8 *workCursor;
     s32 pending;
-    char **discTexts;
+    char **discTexts = screenTexts;
     s32 hadError;
-    int *relocCursor;
-    int *soundTableEnd;
     s32 readyText;
     s32 wrongDiscText;
 
@@ -1672,7 +1598,7 @@ s32 x3_discChangeScreenRun(s32 discMode) {
     soundWorkBytes = soundCheck != 0 ? 0 : MOVIE_CLEAR_BYTES;
     /* discMode == 0x10 allocates and is never freed below; not reachable, disc 0 has returned. */
     if (discMode > 0x10) {
-        discWork = (u8 *)DISC_CHANGE_FIXED_WORK_ADDRESS;
+        discWork = x3_memUpperAt(DISC_CHANGE_FIXED_WORK_ADDRESS);
     } else {
         discWork = x3_poolBlockAlloc(SCREEN_BUFFER_SIZE + soundWorkBytes);
     }
@@ -1695,22 +1621,18 @@ s32 x3_discChangeScreenRun(s32 discMode) {
             }
             break;
         }
-        discTexts = (char **)workCursor;
-        x3_screenTextTableLoad((s32)discTexts, disc);
+        x3_screenTextTableLoad(workCursor, disc, discTexts, SCREEN_TEXT_MAX);
         workCursor += DISC_CHANGE_NAMES_BYTES;
-        /* The table's words are offsets turned into addresses in place, kept as ints. */
-        soundTable = (int *)workCursor;
+        /* diskchg.bin: the size of its table of word offsets, then the other offsets, all from the 64-byte aligned end
+         * of the table. Entry 0 (the size) stands for offset 0, the JPEG picture. The original turned the words into
+         * addresses in place. Here the data is found through discChangeTableEntry. */
+        soundTable = workCursor;
         workCursor += DISC_CHANGE_TABLE_BYTES;
         x3_xglCdReadFile(x3_gDiscChangeTablePath, soundTable, 4, CD_NOTIFY_DUMMY);
-        relocCursor = soundTable;
-        soundTableEnd = (int *)((u8 *)soundTable + ((soundTable[0] + 0x3F) & ~0x3F));
-        soundTable[0] = 0;
-        for (; relocCursor < soundTableEnd; relocCursor++) {
-            *relocCursor += (int)soundTableEnd;
-        }
+        soundData = soundTable + ((discChangeTableWord(soundTable, 0) + 0x3F) & ~0x3Fu);
         memset(&jpegRequest, 0, sizeof(jpegRequest));
         hadError = 0;
-        jpegRequest.jpegBytes = (u8 *)soundTable[0];
+        jpegRequest.jpegBytes = soundData;
         jpegRequest.decodedBuffer = workCursor;
         x3_xglJpegDecode(&jpegRequest);
         x3_soundSlotStop(1);
@@ -1756,11 +1678,11 @@ s32 x3_discChangeScreenRun(s32 discMode) {
             {
                 u8 want = x3_gDiscChangeSoundIndexTable[selected * 2 + disc - 3];
                 if (want != (shownSound & 0xFF)) {
-                    x3_soundSlotStartMemory(1, soundTable[want & 0xF]);
+                    x3_soundSlotStartMemory(1, soundData + discChangeTableWord(soundTable, want & 0xF));
                     shownSound = want;
                 } else if (shownSound < 0x100 && (shownSound & 0xF0) != 0) {
                     if (x3_soundSlotStatus(1) == 5) {
-                        x3_soundSlotStartMemory(1, soundTable[(shownSound >> 4) & 0xF]);
+                        x3_soundSlotStartMemory(1, soundData + discChangeTableWord(soundTable, (shownSound >> 4) & 0xF));
                         shownSound += 0x100;
                     }
                 }
@@ -1779,6 +1701,8 @@ s32 x3_discChangeScreenRun(s32 discMode) {
     if (soundWorkBytes > 0) {
         x3_soundWorkSource(1, 0, 0);
     }
+    x3_picture_release(&screenPictureKey);
+    screenPictureSource = 0;
     if (discMode < 0x10) {
         x3_poolBlockFree(discWork);
     }
@@ -1846,7 +1770,8 @@ SynopsisStepTable x3_gSynopsisStepTable = {
      {199, 470}, {205, 480}, {209, 490}, {211, 500}, {220, 510}, {222, 520}, {223, 530}, {240, 540}, {257, 550},
      {262, 560}, {269, 570}, {271, 580}, {284, 590}, {286, 600}, {289, 610}, {309, 620}, {314, 630}, {325, 640},
      {332, 641}, {336, 642}, {344, 643}, {353, 643}, {366, 650}, {390, 660}, {393, 670}}};
-const char x3_gSynopsisOverlayPath[16] = "mnu\\xx\\syno.png\000";
+/* The letters of the language are written over the xx, so the path is not const. */
+char x3_gSynopsisOverlayPath[16] = "mnu\\xx\\syno.png";
 
 /*
  * Loads the synopsis screen for the current story progress to loadAddress:
@@ -1855,16 +1780,14 @@ const char x3_gSynopsisOverlayPath[16] = "mnu\\xx\\syno.png\000";
  * the text table and copies the two text blocks next to it. Returns the
  * table step index, or -1 when the image file is missing.
  */
-int x3_synopsisLoad(int synopsisLoadAddress) {
+int x3_synopsisLoad(u8 *synopsisLoadAddress) {
     extern u8 x3_gSynopsisPicturePath[];
-    extern u8 gSynopsisTextLangPath[];
+    extern u8 x3_gSynopsisTextPath[];
     extern char *x3_gSynopsisOverlayPathPtr;
     s32 progress = x3_gSaveImage.savedState.storyProgress;
     SynopsisStepTable table = x3_gSynopsisStepTable;
-    /* The words of a JpegDecodeControl (word 0 jpegBytes, word 1 decodedBuffer). Written as an int array here:
-     * the struct form moves the store of synopsisCrossfadeState.imageAddress ahead of these two stores. */
-    s32 jpegRequest[8];
-    PngContext pngDecode;
+    JpegDecodeControl jpegRequest;
+    X3PngContext pngDecode;
     u8 *synopsisBytes;
     u8 *pngWorkBuffer;
     s32 rowIndex;
@@ -1877,7 +1800,7 @@ int x3_synopsisLoad(int synopsisLoadAddress) {
     Rgba8 *pixel;
     s32 i;
 
-    synopsisBytes = (u8 *)synopsisLoadAddress;
+    synopsisBytes = synopsisLoadAddress;
     /* A negative progress selects table row -progress - 1 directly; otherwise the row is searched by threshold. */
     rowIndex = -progress;
     if (progress >= 0) {
@@ -1894,17 +1817,17 @@ int x3_synopsisLoad(int synopsisLoadAddress) {
     x3_gSynopsisPicturePath[9] = number / 100 + '0';
     x3_gSynopsisPicturePath[10] = number / 10 % 10 + '0';
     x3_gSynopsisPicturePath[11] = number % 10 + '0';
-    if (x3_xglCdReadFile(x3_gSynopsisPicturePath, synopsisBytes, 0, CD_NOTIFY_DUMMY) < 0) {
+    if (x3_xglCdReadFile((const char *)x3_gSynopsisPicturePath, synopsisBytes, 0, CD_NOTIFY_DUMMY) < 0) {
         return -1;
     }
-    memset(jpegRequest, 0, sizeof(JpegDecodeControl));
-    jpegRequest[0] = (s32)synopsisBytes;
-    synopsisCrossfadeState.imageAddress = (int)(synopsisBytes + SYNOPSIS_IMAGE_OFFSET);
-    jpegRequest[1] = (s32)(synopsisBytes + SYNOPSIS_IMAGE_OFFSET);
-    x3_xglJpegDecode((JpegDecodeControl *)jpegRequest);
+    memset(&jpegRequest, 0, sizeof(jpegRequest));
+    jpegRequest.jpegBytes = synopsisBytes;
+    synopsisCrossfadeState.imageAddress = synopsisBytes + SYNOPSIS_IMAGE_OFFSET;
+    jpegRequest.decodedBuffer = synopsisBytes + SYNOPSIS_IMAGE_OFFSET;
+    x3_xglJpegDecode(&jpegRequest);
     synopsisCrossfadeState.panel.width = SYNOPSIS_PANEL_WIDTH;
     synopsisCrossfadeState.panel.height = SYNOPSIS_PANEL_HEIGHT;
-    synopsisCrossfadeState.panel.image = (void *)(synopsisCrossfadeState.imageAddress + SYNOPSIS_PANEL_OFFSET);
+    synopsisCrossfadeState.panel.image = synopsisCrossfadeState.imageAddress + SYNOPSIS_PANEL_OFFSET;
     synopsisCrossfadeState.panel.qwc = SYNOPSIS_PANEL_PIXELS * 4 / 16;
     /* Opaque alpha for the overlay panel. */
     pixel = (Rgba8 *)synopsisCrossfadeState.panel.image;
@@ -1914,11 +1837,11 @@ int x3_synopsisLoad(int synopsisLoadAddress) {
     }
     pngWorkBuffer = synopsisBytes + SYNOPSIS_BLEND_PIXELS;
     x3_xglGetLanguageCode(x3_gSynopsisOverlayPathPtr + 4);
-    pngDecode.pixels = (Rgba8 *)SYNOPSIS_PNG_PIXELS_ADDRESS;
+    pngDecode.pixels = x3_memWindowAt(X3_WIN_SYNOPSIS_PIXELS);
     pngDecode.source = synopsisBytes;
     x3_xglCdReadFile(x3_gSynopsisOverlayPathPtr, synopsisBytes, 0, CD_NOTIFY_DUMMY);
-    pngContextInit(&pngDecode, pngWorkBuffer);
-    pngContextReadInfo(&pngDecode);
+    x3_pngContextInit(&pngDecode, pngWorkBuffer);
+    x3_pngContextReadInfo(&pngDecode, SYNOPSIS_BLEND_PIXELS * sizeof(Rgba8));
     /* Blend the decoded overlay into the background (weights out of 0x80). */
     blendSrc = pngDecode.pixels;
     blendDst = (Rgba8 *)(synopsisCrossfadeState.imageAddress + SYNOPSIS_BLEND_OFFSET);
@@ -1933,49 +1856,37 @@ int x3_synopsisLoad(int synopsisLoadAddress) {
         blendSrc++;
         blendDst++;
     }
-    /* gSynopsisTextLangPath points 4 bytes into the path string (past its directory prefix); the read takes the whole
-     * path. */
-    x3_xglGetLanguageCode(gSynopsisTextLangPath);
-    x3_xglCdReadFile(&gSynopsisTextLangPath[-4], synopsisBytes, 0, CD_NOTIFY_DUMMY);
-    x3_captionTableRelocate(synopsisBytes, 0);
-    synopsisCrossfadeState.outTextAddress = (int)(synopsisBytes + SYNOPSIS_TEXT_OFFSET);
-    *(SynopsisText *)synopsisCrossfadeState.outTextAddress = *((SynopsisText **)synopsisBytes)[0];
+    /* The language code goes 4 bytes into the path string (past its directory prefix). */
+    x3_xglGetLanguageCode((char *)x3_gSynopsisTextPath + 4);
+    x3_xglCdReadFile((const char *)x3_gSynopsisTextPath, synopsisBytes, 0, CD_NOTIFY_DUMMY);
+    x3_captionTableRelocate(synopsisBytes, 0, synopsisStrings, SCREEN_TEXT_MAX);
+    synopsisCrossfadeState.outTextAddress = (char *)synopsisBytes + SYNOPSIS_TEXT_OFFSET;
+    /* 0x100 bytes of each of the first two texts, whatever their length, as the original copied them. */
+    memcpy(synopsisCrossfadeState.outTextAddress, synopsisStrings[0], 0x100);
     synopsisCrossfadeState.inTextAddress = synopsisCrossfadeState.outTextAddress - 0x100;
-    *(SynopsisText *)synopsisCrossfadeState.inTextAddress = *((SynopsisText **)synopsisBytes)[1];
+    memcpy(synopsisCrossfadeState.inTextAddress, synopsisStrings[1], 0x100);
     return rowIndex;
 }
 
-/* A text/label pair of the synopsis table. */
-typedef struct SynopsisLine {
-    char *text;
-    char *label;
-} SynopsisLine;
-
-/* The table starts with string pointers (indexed by SYNOPSIS_STRING_*); from +0x18 it is read as one text/label
- * pair per row. Rows start at 1, so the pairs read as rows follow the header strings. */
-typedef union SynopsisTable {
-    char *strings[8];
-    struct {
-        char *unmodeled_00[6];
-        SynopsisLine lines[2]; /* indexed by the row synopsisLoad returns; more follow */
-    };
-} SynopsisTable;
-
+/* The texts of the synopsis table: header strings (indexed by SYNOPSIS_STRING_*), then from text 6 one text/label pair
+ * per row. Rows start at 1, so the pairs read as rows follow the header strings. */
 #define SYNOPSIS_STRING_TITLE 2
 #define SYNOPSIS_STRING_TEXT_PREFIX 3
 #define SYNOPSIS_STRING_LABEL_PREFIX 4
 #define SYNOPSIS_STRING_TEXT_HEADING 5
 #define SYNOPSIS_STRING_LABEL_HEADING 6
 #define SYNOPSIS_STRING_LINE_PREFIX 7
+#define SYNOPSIS_ROW_TEXT(row) (6 + (row) * 2)
+#define SYNOPSIS_ROW_LABEL(row) (7 + (row) * 2)
 
 /*
  * Shows the synopsis text/label pair of the selected table row for two frames. It first runs the disc change
  * screen when a save state exists, then, when the synopsis menu flag gGameBootMode is set, loads the table at
- * SYNOPSIS_TABLE_ADDRESS with synopsisLoad.
+ * the synopsis place of upper memory with synopsisLoad.
  */
 void x3_synopsisShow(void) {
     unsigned short menuFlag;
-    SynopsisTable *synopsisTable;
+    char **strings;
     char *text;
     char *label;
     int bootMode;
@@ -1983,7 +1894,7 @@ void x3_synopsisShow(void) {
     int row;
     int frame;
 
-    synopsisTable = (SynopsisTable *)SYNOPSIS_TABLE_ADDRESS;
+    strings = synopsisStrings;
     /* Read twice, as in the original: mode is range-checked, menuFlag is refreshed after discChangeScreenRun below. */
     bootMode = x3_gGameBootMode;
     menuFlag = x3_gGameBootMode;
@@ -2009,28 +1920,26 @@ void x3_synopsisShow(void) {
         return;
     }
     x3_xglRenderClearDepth();
-    row = x3_synopsisLoad(SYNOPSIS_TABLE_ADDRESS);
+    row = x3_synopsisLoad(x3_memUpperAt(X3_UPPER_MASTER_BANK));
     if (row < 0) {
         return;
     }
     x3_xglSleep();
-    text = ((SynopsisTable *)SYNOPSIS_TABLE_ADDRESS)->lines[row].text;
-    label = ((SynopsisTable *)SYNOPSIS_TABLE_ADDRESS)->lines[row].label;
+    text = strings[SYNOPSIS_ROW_TEXT(row)];
+    label = strings[SYNOPSIS_ROW_LABEL(row)];
     for (frame = 0; frame < 2; frame++) {
-        x3_DrawImage((u8 *)synopsisCrossfadeState.imageAddress);
-        x3_fontPrintLabelValue((char *)synopsisCrossfadeState.outTextAddress, 0);
+        x3_DrawImage(synopsisCrossfadeState.imageAddress);
+        x3_fontPrintLabelValue(synopsisCrossfadeState.outTextAddress, 0);
         if (*text != '-') {
-            x3_fontPrintOutlined(synopsisTable->strings[SYNOPSIS_STRING_TEXT_PREFIX],
-                              synopsisTable->strings[SYNOPSIS_STRING_TEXT_HEADING]);
-            x3_fontPrintLabelValue(synopsisTable->strings[SYNOPSIS_STRING_LINE_PREFIX], text);
+            x3_fontPrintOutlined(strings[SYNOPSIS_STRING_TEXT_PREFIX], strings[SYNOPSIS_STRING_TEXT_HEADING]);
+            x3_fontPrintLabelValue(strings[SYNOPSIS_STRING_LINE_PREFIX], text);
             if (*label != '-') {
-                x3_fontPrintOutlined(synopsisTable->strings[SYNOPSIS_STRING_LABEL_PREFIX],
-                                  synopsisTable->strings[SYNOPSIS_STRING_LABEL_HEADING]);
-                x3_fontPrintLabelValue(synopsisTable->strings[SYNOPSIS_STRING_LINE_PREFIX], label);
+                x3_fontPrintOutlined(strings[SYNOPSIS_STRING_LABEL_PREFIX], strings[SYNOPSIS_STRING_LABEL_HEADING]);
+                x3_fontPrintLabelValue(strings[SYNOPSIS_STRING_LINE_PREFIX], label);
             }
         } else {
-            x3_fontPrintOutlined(synopsisTable->strings[SYNOPSIS_STRING_TEXT_PREFIX], label);
-            x3_fontPrintLabelValue(synopsisTable->strings[SYNOPSIS_STRING_LINE_PREFIX], text + 1);
+            x3_fontPrintOutlined(strings[SYNOPSIS_STRING_TEXT_PREFIX], label);
+            x3_fontPrintLabelValue(strings[SYNOPSIS_STRING_LINE_PREFIX], text + 1);
         }
         x3_xglSleep();
     }
@@ -2051,15 +1960,15 @@ int x3_GameSynopsisCrossfadeWait(void) {
     x3_seVoiceStartDefault(4);
     for (;;) {
         x3_GameSynopsisDrawPanel(&synopsisCrossfadeState.panel, 512 - synopsisCrossfadeState.panel.width,
-                              448 - synopsisCrossfadeState.panel.height, 128);
+                                 448 - synopsisCrossfadeState.panel.height, 128);
         alpha += 4;
         if (alpha > 128) {
             alpha = 128;
         }
         sprintf(labelBuffer, "$alpha0,1,0,1,0,%d;", 128 - alpha);
-        x3_fontPrintLabelValue(labelBuffer, (char *)synopsisCrossfadeState.outTextAddress);
+        x3_fontPrintLabelValue(labelBuffer, synopsisCrossfadeState.outTextAddress);
         sprintf(labelBuffer, "$alpha0,1,0,1,0,%d;", alpha);
-        x3_fontPrintLabelValue(labelBuffer, (char *)synopsisCrossfadeState.inTextAddress);
+        x3_fontPrintLabelValue(labelBuffer, synopsisCrossfadeState.inTextAddress);
         if ((x3_PadData[0].heldAndPressed & PAD_SOFT_RESET) == PAD_SOFT_RESET) {
             x3_gameAbortRequest();
             return 1;
@@ -2072,22 +1981,21 @@ int x3_GameSynopsisCrossfadeWait(void) {
     }
     x3_seVoiceStartDefault(2);
     x3_GameSynopsisDrawPanel(&synopsisCrossfadeState.panel, 512 - synopsisCrossfadeState.panel.width,
-                          448 - synopsisCrossfadeState.panel.height, 128);
+                             448 - synopsisCrossfadeState.panel.height, 128);
     x3_xglSleep();
     x3_GameSynopsisDrawPanel(&synopsisCrossfadeState.panel, 512 - synopsisCrossfadeState.panel.width,
-                          448 - synopsisCrossfadeState.panel.height, 128);
+                             448 - synopsisCrossfadeState.panel.height, 128);
     x3_xglSleep();
     return 0;
 }
 
 /*
- * Synopsis text viewer: draws the synopsis panel and the selected text/label pair of the table at
- * suppliedTable (or of a freshly allocated table when it is NULL) until PAD_SOFT_RESET, CIRCLE or CROSS
- * is pressed. kept: fontPrintOutlined and fontPrintLabelValue are called through their file-scope
- * declarations; a block-scope redeclaration changes the code.
+ * Synopsis text viewer: draws the synopsis panel and the selected text/label pair of the table loaded to
+ * suppliedTable (or to a freshly allocated buffer when it is NULL) until PAD_SOFT_RESET, CIRCLE or CROSS
+ * is pressed.
  */
 void x3_synopsisViewer(void *suppliedTable) {
-    SynopsisTable *synopsisTable;
+    u8 *synopsisBuffer;
     char **strings;
     char *text;
     char *label;
@@ -2095,21 +2003,19 @@ void x3_synopsisViewer(void *suppliedTable) {
 
     x3_xglRenderClearDepth();
     if (suppliedTable != 0) {
-        synopsisTable = (SynopsisTable *)suppliedTable;
+        synopsisBuffer = suppliedTable;
     } else {
-        synopsisTable = (SynopsisTable *)x3_poolBlockAlloc(INTERMISSION_FILE_OFFSET);
+        synopsisBuffer = x3_poolBlockAlloc(INTERMISSION_FILE_OFFSET);
         x3_seVoiceStartDefault(4);
     }
-    row = x3_synopsisLoad((int)synopsisTable);
-    strings = synopsisTable->strings;
-    /* The row's pair is read through the string array (words 6 + row * 2 and the next one); the lines[row] spelling
-     * that synopsisShow uses changes this function's code. */
+    row = x3_synopsisLoad(synopsisBuffer);
+    strings = synopsisStrings;
     while (1) {
-        text = strings[6 + row * 2];
-        label = strings[7 + row * 2];
-        x3_DrawImage((u8 *)synopsisCrossfadeState.imageAddress);
+        text = strings[SYNOPSIS_ROW_TEXT(row)];
+        label = strings[SYNOPSIS_ROW_LABEL(row)];
+        x3_DrawImage(synopsisCrossfadeState.imageAddress);
         if (suppliedTable != 0) {
-            x3_fontPrintLabelValue(strings[CAPTION_MODE_MONO], 0);
+            x3_fontPrintLabelValue(strings[1], 0);
         } else {
             x3_fontPrintLabelValue(strings[SYNOPSIS_STRING_TITLE], 0);
         }
@@ -2136,162 +2042,18 @@ void x3_synopsisViewer(void *suppliedTable) {
     }
     x3_xglSleep();
     synopsisCrossfadeState.imageAddress = 0;
+    x3_picture_release(&screenPictureKey);
+    screenPictureSource = 0;
     if (suppliedTable == 0) {
-        x3_poolBlockFree(synopsisTable);
+        x3_poolBlockFree(synopsisBuffer);
     }
 }
 
-u8 x3_pauseBackdropPacket[128] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x51, 0x01, 0x80, 0x00,
-    0x00, 0x00, 0x40, 0x23, 0x60, 0xEE, 0x1E, 0x55, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x01, 0x00, 0x00,
-    0xFF, 0x01, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x10, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x47,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x42, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00,
-    0x00, 0xF8, 0x6F, 0x00, 0x00, 0xF7, 0x71, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x8F,
-    0x00, 0x00, 0xF7, 0x8D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00};
-
-u32 x3_gCaptionImageGifTemplate[44] = {
-    0x00000000, 0x00000000, 0x00000000, 0x5100000A, 0x00008001, 0x90AB4000, 0x3531E6EE, 0x00000005, 0x00000000,
-    0x00000000, 0x0000003F, 0x00000000, 0x0003000D, 0x00000000, 0x00000047, 0x00000000, 0x64021800, 0x00000006,
-    0x00000006, 0x00000000, 0x00000044, 0x00000080, 0x00000042, 0x00000000, 0x00000080, 0x00000080, 0x00000080,
-    0x00000080, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00006FF8, 0x000071F7, 0x00100000, 0x00000000,
-    0x00002000, 0x00000500, 0x00000000, 0x00000000, 0x00008FF8, 0x00008DF7, 0x00100000, 0x00000000};
-
-u8 x3_gCaptionImageVifHeader[112] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x51, 0x04, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x10, 0x0E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x18,
-    0x08, 0x00, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x51,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x50, 0x00, 0x00, 0x00, 0x52, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x28, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-
-u8 x3_gMovieShortFrameFillPacket[192] = {
-    0x0B, 0x00, 0x00, 0x60, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0B, 0x00, 0x00, 0x51, 0x01, 0x80,
-    0x00, 0x00, 0x00, 0x40, 0x03, 0xA0, 0x1E, 0x55, 0x1E, 0x55, 0x55, 0x00, 0x00, 0x00, 0x01, 0x20, 0x03, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x6F, 0x00, 0x00, 0x67, 0x75, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x8F, 0x00, 0x00, 0x67, 0x89, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x47, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0xF8, 0x6F, 0x00, 0x00, 0xF7, 0x71, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0xF8, 0x8F, 0x00, 0x00, 0x67, 0x75, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x6F,
-    0x00, 0x00, 0x67, 0x89, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x8F, 0x00, 0x00,
-    0xF7, 0x8D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-
-u8 x3_gMovieClearTransferPacket[112] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x51, 0x04, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x10, 0x0E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x08, 0x00, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x51,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x52, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-
-u8 x3_gMovieClearSetupPacket[48] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                 0x02, 0x00, 0x00, 0x51, 0x01, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
-                                 0x0E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                 0x00, 0x00, 0x00, 0x00, 0x3F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-
-u8 x3_gMovieStartDmaPacket[96] = {0x05, 0x00, 0x00, 0x60, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00,
-                               0x00, 0x51, 0x01, 0x80, 0x00, 0x00, 0x00, 0x40, 0x03, 0x40, 0x1E, 0x55, 0x00, 0x00,
-                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x47, 0x00,
-                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00,
-                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x6F, 0x00, 0x00, 0xF7, 0x71,
-                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x8F, 0x00, 0x00,
-                               0xF7, 0x8D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-
-GifQword x3_gMovieCopyPageSetupPacket[5] = {{0x00000000, 0x00000000, 0x00000000, 0x50000004},
-                                         {0x00008003, 0x10000000, 0x0000000E, 0x00000000},
-                                         {0x00031001, 0x00000000, 0x00000047, 0x00000000},
-                                         {0x00000000, 0x00000000, 0x00000006, 0x00000000},
-                                         {0x00000060, 0x00000000, 0x00000014, 0x00000000}};
-
-GifQword x3_gMovieCopyPageSpritePacket[8] = {
-    {0x00000000, 0x00000000, 0x00000000, 0x50000007}, {0x00008001, 0x608B4000, 0x005353EE, 0x00000000},
-    {0x00000000, 0x00000000, 0x0000003F, 0x00000000}, {0x00000000, 0x00000000, 0x0000004C, 0x00000000},
-    {0x00000000, 0x00000000, 0x00000000, 0x00000000}, {0x00006FF8, 0x000071F7, 0x00000000, 0x00000000},
-    {0x00002000, 0x00001C00, 0x00000000, 0x00000000}, {0x00008FF8, 0x00008DF7, 0x00000000, 0x00000000}};
-
-GifQword x3_gMovieCopyPageRestorePacket[4] = {{0x00000000, 0x00000000, 0x00000000, 0x50000003},
-                                           {0x00008002, 0x10000000, 0x0000000E, 0x00000000},
-                                           {0x00000000, 0x00000000, 0x0000003F, 0x00000000},
-                                           {0x00000000, 0x00000000, 0x0000004C, 0x00000000}};
-
-ImageBitbltPacket x3_movieImageBitbltPacket = {{0x0, 0x5100000500000000ULL, 0x1000000000000004ULL, 0xEULL, 0x0, 0x50ULL,
-                                             0x0, 0x51ULL, 0x000001C000000200ULL, 0x52ULL, 0x0, 0x53ULL}};
-
-ImageSyncPacket x3_movieImageSyncPacket = {{0x0, 0x5100000100000000ULL, 0x0800000000007000ULL, 0x0}};
-
-ImageFlushPacket x3_movieImageFlushPacket = {{0x0, 0x5100000200000000ULL, 0x1000000000008001ULL, 0xEULL, 0x0, 0x3FULL}};
-
-GameSynopsisPanelHeader x3_gameSynopsisPanelHeaderPacket = {
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x51,
-     0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x0E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-     0x00, 0x00, 0x00, 0x00, 0x00, 0x38, 0x08, 0x00, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x51, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-    0x0,
-    {0x52, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-     0x00, 0x00, 0x00, 0x00, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-    28672,
-    {0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}};
-
-GameSynopsisPanelRect x3_gameSynopsisPanelRectPacket = {
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x00, 0x51, 0x01, 0x80,
-     0x00, 0x00, 0x00, 0x40, 0xAB, 0x90, 0xEE, 0xEE, 0x31, 0x35, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-     0x00, 0x00, 0x00, 0x00, 0x3F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00,
-     0x00, 0x00, 0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x38, 0x02, 0x64, 0x06, 0x00, 0x00, 0x00,
-     0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x44, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x42, 0x00,
-     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00},
-    128,
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-    28664,
-    29175,
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-    8192,
-    3584,
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-    36856,
-    36343,
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}};
-
-BackdropPacket x3_movieBackdropPacket = {{0x0,
-                                       0x5000000900000000ULL,
-                                       0x80AB400000008001ULL,
-                                       0x53531E6EULL,
-                                       0x30000ULL,
-                                       0x47ULL,
-                                       0x0,
-                                       0x6ULL,
-                                       0x0,
-                                       0x42ULL,
-                                       0x0000008000000080ULL,
-                                       0x0000008000000080ULL,
-                                       0x0,
-                                       0x0,
-                                       0x000071F800006FF8ULL,
-                                       0x0,
-                                       0x00001C0000002000ULL,
-                                       0x0,
-                                       0x00008DF800008FF8ULL,
-                                       0x0}};
-
-/* The disc change texture path; movieCdReadBuffer is its "xx\\..." part (+4), where the language code goes. */
+/* The disc change texture path: its "xx" (+4) is where the language code goes. */
 u8 x3_gDiscChangeTxdPath[] = "mnu\\xx\\discchg.txd";
 
-/* The game over picture path; gGameOverPictureLangPath is its "xx\\..." part (+4). */
+/* The game over picture path: its "xx" (+4) is where the language code goes. */
 u8 x3_gGameOverPicturePath[] = "mnu\\xx\\gameov1.jpg";
-
-u64 x3_gGameOverFadePacket[12] = {0x0,
-                               0x5000000500000000ULL,
-                               0x4023400000008001ULL,
-                               0x551EULL,
-                               0x0,
-                               0x42ULL,
-                               0x0000008000000080ULL,
-                               0x0000008000000080ULL,
-                               0x000071F800006FF8ULL,
-                               0x0,
-                               0x00008DF800008FF8ULL,
-                               0x0};
 
 u8 x3_gIntermissionPicturePath[16] = "mnu\\intm\\00.jpg\000";
 
@@ -2299,17 +2061,10 @@ u8 x3_gDiscChangeSoundIndexTable[8] = {0x01, 0x02, 0x43, 0x53, 0x46, 0x56, 0x07,
 
 u8 x3_gSynopsisPicturePath[] = "mnu\\syno\\000.jpg";
 
-/* The synopsis text path; gSynopsisTextLangPath is its "xx\\..." part (+4). */
+/* The synopsis text path: its "xx" (+4) is where the language code goes. */
 u8 x3_gSynopsisTextPath[32] = "mnu\\xx\\synopsis.txd";
 
-char *x3_gCaptionAlphaTagPtr = (char *)(x3_gCaptionAlphaTagTemplate + 0x18);
 u8 *x3_gameMovieSuffix = (u8 *)(x3_gMovieErrorMessage + 0x58);
 /* An empty pointer slot after the suffix; nothing reads it. */
 char *x3_gameMovieSpareSuffixPtr = 0;
-char *x3_gSynopsisOverlayPathPtr = (char *)x3_gSynopsisOverlayPath;
-
-/* .bss/.sbss, autobss: the uninitialized data of this file, in address order. */
-static CaptionTextPointer captionTextBegin;
-static CaptionTextPointer captionTextCursor;
-static CaptionPlayState captionPlayMode;
-static GameSynopsisWaitState synopsisCrossfadeState;
+char *x3_gSynopsisOverlayPathPtr = x3_gSynopsisOverlayPath;

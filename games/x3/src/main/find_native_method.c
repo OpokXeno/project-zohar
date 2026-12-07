@@ -1,37 +1,22 @@
 #include "common.h"
+#include "x3_original_defect.h"
 #include "shared.h"
 #include "vu0_macro.h"
+#include "main/find_native_method.h"
+#include "main/sb_natives.h"
+#include "main/rg_dispmodel.h"
+#include "main/mapUnitKinds.h"
+#include "main/stageState.h"
+#include "main/xenoActor.h"
 
 typedef int s32;
 
 typedef float f32;
 
-typedef struct GameStateScaleParts {
-    unsigned char pad_0000[0x830];
-    s32 partsSelf;
-    f32 partsScaleA;
-    f32 partsScaleB;
-} GameStateScaleParts;
-
-s32 x3_VM_PLUGIN_CNT_GET();
-
-void x3_sbSlotJumpRequest(s32 thread, s32 key);
-
-s32 x3_vmArgTagIsZero(s32 thread, s32 index);
-
-s32 x3_vmArgGet(s32 thread, s32 index);
-
-typedef struct GameStateParts {
-    unsigned char pad_0000[0x830];
-    s32 partsSelf;
-} GameStateParts;
-
-void *x3_stateBlockGet();
-
 /* Script native cfmap.setGravity: stores two part scales in the game state block (partsScaleA from arg 1, partsScaleB
    from arg 2, both hundredths; a missing tag uses the default). The script name does not describe it. */
-s32 x3_sbNativeSetPartScales(s32 thread) {
-    GameStateScaleParts *gameState;
+int x3_sbNativeSetPartScales(SbThread *thread, int *status) {
+    GameStateBlock *gameState;
     f32 scaleA;
     f32 scaleB;
 
@@ -50,22 +35,17 @@ s32 x3_sbNativeSetPartScales(s32 thread) {
         scaleB = 0.5f;
     }
     gameState = x3_stateBlockGet();
-    gameState->partsScaleB = scaleB;
-    gameState->partsScaleA = scaleA;
+    gameState->gravityParam = scaleB;
+    gameState->gravity = scaleA;
     return 1;
 }
 
 void x3_mapFloorLightSelect(int timeout);
 
-struct GameStateTimeout {
-    unsigned char unmodeled_0000[0x9E0];
-    int floorLightId;
-};
-
 /* Script native cfmap.setFloorLightID: stores the map-probe timeout (arg 1, default -1) in the game state and passes it
    to mapFloorLightSelect. The script name does not describe it. */
-int x3_sbNativeSetMapProbeTimeout(int thread) {
-    struct GameStateTimeout *gameState;
+int x3_sbNativeSetMapProbeTimeout(SbThread *thread, int *status) {
+    GameStateBlock *gameState;
     int timeout;
 
     gameState = x3_stateBlockGet();
@@ -84,7 +64,7 @@ int x3_sbNativeSetMapProbeTimeout(int thread) {
 }
 
 /* Script native cfmap.setFloorLightRatio: does nothing and returns 0. */
-s32 x3_sbNativeReturnZero(void) {
+int x3_sbNativeReturnZero(SbThread *thread, int *status) {
     return 0;
 }
 
@@ -95,11 +75,11 @@ typedef struct SetupParams {
     f32 fractionA;
 } SetupParams;
 
-void x3_floorLightRatioStore(void *params);
+int x3_floorLightRatioStore(void *params);
 
 /* Script native cfmap.setFloorLightRatio2: arg 2 is the mode; args 3-5 are percentages (fractions after *0.01) with
    defaults (0.4, then half of the rest each); calls floorLightRatioStore. */
-s32 x3_sbNativeSetPointSlotFractions(s32 thread) {
+int x3_sbNativeSetPointSlotFractions(SbThread *thread, int *status) {
     s32 fractionATagZero;
     s32 mode;
     f32 fractionA;
@@ -139,124 +119,8 @@ s32 x3_sbNativeSetPointSlotFractions(s32 thread) {
     return 1;
 }
 
-s32 x3_MMathNormalizeVector2(Vector4 *outVector, Vector4 *inputVector);
+Vector4 *x3_MMathNormalizeVector2(Vector4 *outVector, const Vector4 *inputVector);
 
-void *x3_RgDispModelNextByKind(s32 kind, void *previous);
-
-typedef struct GameStateLightParts {
-    unsigned char unmodeled_0000[0x830];
-    s32 partsSelf;
-    f32 partsScaleA;
-    f32 partsScaleB;
-    f32 partsScaleC;
-    f32 partsScaleD;
-    unsigned char unmodeled_0844[0x45C];
-    unsigned char partsFlags[0x100];
-    f32 partsScales[0x100];
-} GameStateLightParts;
-
-enum SlotKind {
-    SLOT_KIND_NONE,
-    SLOT_KIND_WIDTH = 0x7fffffff /* kept: the enum width decides the alias set of the kind field */
-};
-
-enum SlotFlags {
-    SLOT_FLAGS_NONE,
-    SLOT_FLAGS_WIDTH = 0x7fffffff /* kept: the enum width decides the alias set of the flags field */
-};
-
-/* The actor block a slot object points to (+0x24): size/extents, angles, rotation and scale vectors. */
-typedef struct SlotActor {
-    s32 unmodeled_00;
-    s32 mode;
-    u8 unmodeled_08[8];
-    union {
-        Vector4 vector;
-        s32 words[4];
-    } extents;
-    Vector4 position;
-    Vector4 vector30;
-    Vector4 angle;
-    Vector4 rot;
-    Vector4 vector60;
-    Vector4 vector70;
-    Vector4 scale;
-    s32 flags90;
-    u8 unmodeled_98[8];
-    s16 halfword9C;
-    s16 halfword9E;
-    f32 fogDensity;
-    u8 unmodeled_A4[0xf8 - 0xa4];
-    s32 field0F8;
-    u8 unmodeled_FC[0x12c - 0xfc];
-    f32 field12C;
-    u8 unmodeled_130[0x4ec - 0x130];
-    s32 field4EC;
-    u8 unmodeled_4F0[0x510 - 0x4f0];
-    void *field510;
-    u8 unmodeled_514[0x528 - 0x514];
-    void *field528;
-    u8 unmodeled_52C[0x6cc - 0x52c];
-    f32 field6CC;
-} SlotActor;
-
-typedef struct SlotState {
-    s32 unmodeled_00;
-    s32 unmodeled_04;
-    union {
-        void *pointer;
-        s32 handle;
-        f32 fraction;
-    } value;
-    u8 unmodeled_0C[0x20 - 0x0C];
-    f32 timer;
-    u8 unmodeled_24[0x90 - 0x24];
-    s16 slotA;
-    s16 slotB;
-} SlotState;
-
-/* A slot object allocated by RgDispModelAlloc (stride 0x230). */
-typedef struct SlotObject {
-    enum SlotFlags flags;
-    s32 unmodeled_04;
-    s32 statusFlags;
-    s32 flags0C;
-    enum SlotKind kind;
-    s32 unmodeled_14;
-    u8 unmodeled_18[4];
-    void (*update)();
-    void (*release)();
-    SlotActor *model;
-    s32 slotIndex;
-    u8 unmodeled_2C[4];
-    s32 childId;
-    s32 linkedSlot;
-    u8 unmodeled_38[8];
-    Vector4 pos;
-    Vector4 vector50;
-    Vector4 ang;
-    Vector4 vector70;
-    Vector4 scale;
-    u8 unmodeled_90[0xC0 - 0x90];
-    f32 vectorC0[3];
-    u8 unmodeled_CC[0x128 - 0xCC];
-    f32 vectorW;
-    s32 field12C;
-    void *field130;
-    f32 halfScale;
-    f32 field138;
-    s32 field13C;
-    u8 unmodeled_140[4];
-    s16 shortA;
-    s16 shortB;
-    u8 unmodeled_148[0x150 - 0x148];
-    SlotState state;
-} SlotObject;
-
-/* Zeroes the 16-byte vector at destination with sqc2 of the VU0 zero register vf0. */
-static inline void Vector4ZeroSqc2(Vector4 *vector) {
-    __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(vector) : "memory");
-}
 
 typedef struct {
     Vector4 dir[7];
@@ -266,12 +130,8 @@ typedef struct {
     Vector4 fog;
 } LightTable;
 
-typedef struct {
-    u8 unmodeled_0000[0x860];
-    LightTable lights;
-    u8 unmodeled_0960[0xc74 - 0x960];
-    f32 fogDensity;
-} LightStateBlock;
+/* The light set of the map (GameStateBlock.light) as directions, colours, the ambient colour and the fog. */
+_Static_assert(sizeof(LightTable) <= sizeof(((GameStateBlock *)0)->light), "the light table fits the light set");
 
 /* kept apart: float-array indexing of the light table decides the emitted addressing */
 typedef struct {
@@ -280,18 +140,18 @@ typedef struct {
 } LightComponentView;
 
 /* Script native: set directional light 0/1, ambient (2) or fog (3) colour and direction from the arguments. */
-int x3_sbNativeSetLight(s32 thread) {
-    LightStateBlock *stateBlock;
+int x3_sbNativeSetLight(SbThread *thread, int *status) {
+    GameStateBlock *stateBlock;
     Vector4 direction;
     s32 lightId;
-    SlotObject *slotObject;
+    RgDispModel *slotObject;
     f32 red;
     f32 green;
     f32 blue;
     LightTable *lights;
     LightComponentView *components;
     stateBlock = x3_stateBlockGet();
-    lights = &stateBlock->lights;
+    lights = (LightTable *)stateBlock->light;
     components = (LightComponentView *)lights;
     if (x3_VM_PLUGIN_CNT_GET(thread) < 1 || x3_VM_PLUGIN_CNT_GET(thread) > 7) {
         x3_sbSlotJumpRequest(thread, 2);
@@ -313,7 +173,7 @@ int x3_sbNativeSetLight(s32 thread) {
     } else {
         blue = red;
     }
-    Vector4ZeroSqc2(&direction);
+    Vu0SetOrigin(&direction);
     direction.x = x3_vmArgTagIsZero(thread, 5) ? lights->dir[0].x : x3_vmArgGet(thread, 5) * 0.01f;
     direction.y = x3_vmArgTagIsZero(thread, 6) ? lights->dir[0].y : x3_vmArgGet(thread, 6) * 0.01f;
     direction.z = x3_vmArgTagIsZero(thread, 7) ? lights->dir[0].z : x3_vmArgGet(thread, 7) * 0.01f;
@@ -341,14 +201,14 @@ int x3_sbNativeSetLight(s32 thread) {
         slotObject = 0;
         if (!x3_vmArgTagIsZero(thread, 2)) {
             red = x3_vmArgGet(thread, 2) / 100.0f;
-            stateBlock->fogDensity = red;
+            stateBlock->shadowStrength = red;
         } else {
             red = 0.2f;
-            stateBlock->fogDensity = red;
+            stateBlock->shadowStrength = red;
         }
         while ((slotObject = x3_RgDispModelNextByKind(7, slotObject)) != 0) {
-            if (slotObject->model != 0) {
-                slotObject->model->fogDensity = red;
+            if (slotObject->actor != 0) {
+                slotObject->actor->shadowStrength = red;
             }
         }
         break;
@@ -357,18 +217,22 @@ int x3_sbNativeSetLight(s32 thread) {
     return 1;
 }
 
+/* The colour of a point light, then its 0x20-byte light record (flags, then the position and radius words). */
 typedef struct DispParamBlock {
     f32 pos[4];
     s32 flag;
     s32 reserved[3];
     f32 scale[4];
 } DispParamBlock;
+_Static_assert(sizeof(DispParamBlock) - offsetof(DispParamBlock, flag) == 0x20, "the light record is 0x20 bytes");
 
-void x3_xenoActorLightSetPointLight(s32 object, DispParamBlock *block, s32 *flag);
+/* The light record type is defined in main/xenoActorLight.c, which has no header of its own yet. */
+union XenoActorLightRecord;
+void x3_xenoActorLightSetPointLight(s32 slotIndex, const float *colour, const union XenoActorLightRecord *record);
 
 /* Script native: 8 arguments: object id (arg 1), colour (args 2-4, 0..255), flag 1, four scales (args 5-8, hundredths)
  * passed to xenoActorLightSetPointLight. */
-s32 x3_sbNativeSetPointLight(s32 thread) {
+int x3_sbNativeSetPointLight(SbThread *thread, int *status) {
     DispParamBlock block;
     s32 object;
     f32 scaleUnit;
@@ -387,16 +251,16 @@ s32 x3_sbNativeSetPointLight(s32 thread) {
     block.scale[1] = x3_vmArgGet(thread, 6) * scaleUnit;
     block.scale[2] = x3_vmArgGet(thread, 7) * scaleUnit;
     block.scale[3] = x3_vmArgGet(thread, 8) * scaleUnit;
-    x3_xenoActorLightSetPointLight(object, &block, &block.flag);
+    x3_xenoActorLightSetPointLight(object, block.pos, (const union XenoActorLightRecord *)&block.flag);
     return 1;
 }
 
 void x3_xenoActorLightSlotClear(s32 index);
 
 /* Script native: clears the light slot given by arg 1. */
-s32 x3_sbNativeLightClear(s32 thread) {
+int x3_sbNativeLightClear(SbThread *thread, int *status) {
     s32 lightSlot;
-    if (x3_VM_PLUGIN_CNT_GET() != 1) {
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 1) {
         x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
@@ -405,21 +269,12 @@ s32 x3_sbNativeLightClear(s32 thread) {
     return 1;
 }
 
-struct GameStateView {
-    unsigned char unmodeled_0000[0x9E0];
-    int mapProbeTimeout;
-    unsigned char unmodeled_09E4[0xAE4 - 0x9E4];
-    int slotValue[100];
-};
-
-void *x3_vmStringGet(int thread, int key);
-
-int x3_srsParseEffectFileName(void *dest);
+int x3_srsParseEffectFileName(char *fileName);
 
 /* Script native: stores srsParseEffectFileName of the keyed entry (arg 2) at gameState->slotValue[arg 1] (index below
  * 100). */
-int x3_sbNativeSetFootEffectSlot(int thread) {
-    struct GameStateView *gameState;
+int x3_sbNativeSetFootEffectSlot(SbThread *thread, int *status) {
+    GameStateBlock *gameState;
     unsigned int slotIndex;
     int slotValue;
 
@@ -429,24 +284,25 @@ int x3_sbNativeSetFootEffectSlot(int thread) {
     }
     slotIndex = x3_vmArgGet(thread, 1);
     slotValue = x3_srsParseEffectFileName(x3_vmStringGet(thread, x3_vmArgGet(thread, 2)));
-    if (slotIndex >= 100) {
+    if (slotIndex >= FOOT_EFFECT_COUNT) {
         return 0;
     }
     gameState = x3_stateBlockGet();
-    gameState->slotValue[slotIndex] = slotValue;
+    gameState->footEffects[slotIndex] = slotValue;
     return 1;
 }
 
-void x3_xrgObjectSetPartsFlags(s32 object, s32 partIndex, s32 flags);
-
-void x3_xrgObjectClearPartsFlags(s32 object, s32 partIndex, s32 flags);
-
-void x3_xrgObjectResetPartsFlags(s32 object, s32 partIndex);
+/* The parts of the map model (main/xrgObjectParts.c). */
+void x3_xrgObjectSetPartsFlags(XenoActor *self, s32 partId, s32 bitsToSet);
+void x3_xrgObjectClearPartsFlags(XenoActor *self, s32 partId, s32 bitsToClear);
+void x3_xrgObjectResetPartsFlags(XenoActor *self, s32 partId);
+void x3_xrgObjectSetPartsTime(XenoActor *self, s32 partId, f32 partsTime);
+void x3_xrgObjectSetPartsWeight(XenoActor *self, s32 partId, f32 partsWeight);
 
 /* Script native: set (mode 0), clear (mode 1) or reset (mode 2) the parts flags of partsSelf in the game state block.
  */
-int x3_sbNativeSetPartsFlags(s32 thread) {
-    GameStateParts *gameState = x3_stateBlockGet();
+int x3_sbNativeSetPartsFlags(SbThread *thread, int *status) {
+    GameStateBlock *gameState = x3_stateBlockGet();
     s32 partIndex;
     s32 mode;
     if (gameState == 0) {
@@ -463,19 +319,18 @@ int x3_sbNativeSetPartsFlags(s32 thread) {
         return 0;
     }
     switch (mode) {
-    case 0: x3_xrgObjectSetPartsFlags(gameState->partsSelf, partIndex, x3_vmArgGet(thread, 3)); break;
-    case 1: x3_xrgObjectClearPartsFlags(gameState->partsSelf, partIndex, x3_vmArgGet(thread, 3)); break;
-    case 2: x3_xrgObjectResetPartsFlags(gameState->partsSelf, partIndex); break;
+    case 0: x3_xrgObjectSetPartsFlags(gameState->stageModel, partIndex, x3_vmArgGet(thread, 3)); break;
+    case 1: x3_xrgObjectClearPartsFlags(gameState->stageModel, partIndex, x3_vmArgGet(thread, 3)); break;
+    case 2: x3_xrgObjectResetPartsFlags(gameState->stageModel, partIndex); break;
     default: return 0;
     }
     return 1;
 }
 
-s32 x3_xrgObjectSetPartsTime(s32 self, s32 partNumber, f32 fraction);
 
 /* Script native: sets the time fraction (arg 2, percent) of part arg 1 of partsSelf. */
-s32 x3_sbNativeSetPartsFirstFraction(s32 thread) {
-    GameStateParts *gameState;
+int x3_sbNativeSetPartsFirstFraction(SbThread *thread, int *status) {
+    GameStateBlock *gameState;
     s32 partNumber;
     s32 percent;
 
@@ -487,17 +342,16 @@ s32 x3_sbNativeSetPartsFirstFraction(s32 thread) {
         }
         partNumber = x3_vmArgGet(thread, 1);
         percent = x3_vmArgGet(thread, 2);
-        x3_xrgObjectSetPartsTime(gameState->partsSelf, partNumber, percent / 100.0f);
+        x3_xrgObjectSetPartsTime(gameState->stageModel, partNumber, percent / 100.0f);
         return 1;
     }
     return 0;
 }
 
-s32 x3_xrgObjectSetPartsWeight(s32 self, s32 partNumber, f32 fraction);
 
 /* Script native: sets the weight fraction (arg 2, percent) of part arg 1 of partsSelf. */
-s32 x3_sbNativeSetPartsSecondFraction(s32 thread) {
-    GameStateParts *gameState;
+int x3_sbNativeSetPartsSecondFraction(SbThread *thread, int *status) {
+    GameStateBlock *gameState;
     s32 partNumber;
     s32 percent;
 
@@ -509,60 +363,48 @@ s32 x3_sbNativeSetPartsSecondFraction(s32 thread) {
         }
         partNumber = x3_vmArgGet(thread, 1);
         percent = x3_vmArgGet(thread, 2);
-        x3_xrgObjectSetPartsWeight(gameState->partsSelf, partNumber, percent / 100.0f);
+        x3_xrgObjectSetPartsWeight(gameState->stageModel, partNumber, percent / 100.0f);
         return 1;
     }
     return 0;
 }
 
-/* Sets the mask bits in the word at address (block->partsSelf + offset). */
-static inline void setFlagWordBits(GameStateParts *gameState, s32 wordOffset, s32 mask) {
-    *(s32 *)((char *)gameState->partsSelf + wordOffset) |= mask;
-}
+/* Visibility words of the map model: 32 parts each. */
+#define MAP_PART_VISIBILITY_WORDS 8
 
-/* Clears the mask bits in the word at address (block->partsSelf + offset). */
-static inline void clearFlagWordBits(GameStateParts *gameState, s32 wordOffset, s32 mask) {
-    *(s32 *)((char *)gameState->partsSelf + wordOffset) &= ~mask;
-}
-
-/* Script native: arg 1 is a bit index into the 32-bit flag words at partsSelf + 0x2F0; arg 2 nonzero clears the bit,
- * zero sets it. */
-s32 x3_sbNativeSetMapPartVisible(s32 thread) {
-    GameStateParts *gameState;
+/* Script native: arg 1 is a bit index into the visibility words of the map model (+0x2F0); arg 2 nonzero clears the
+ * bit, zero sets it. */
+int x3_sbNativeSetMapPartVisible(SbThread *thread, int *status) {
+    GameStateBlock *gameState;
     s32 bitIndex;
     s32 clearBit;
 
-    if (x3_VM_PLUGIN_CNT_GET() != 2) {
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 2) {
         x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
     bitIndex = x3_vmArgGet(thread, 1);
     clearBit = x3_vmArgGet(thread, 2);
     gameState = x3_stateBlockGet();
+    /* B33: the original writes the word of any bit index, outside the visibility words for one past 255
+     * or below 0. Such an index changes nothing. */
+    if ((unsigned int)(bitIndex >> 5) >= MAP_PART_VISIBILITY_WORDS) {
+        X3_ORIGINAL_DEFECT(B33, "a map part visibility number outside the visibility words");
+        return 1;
+    }
     if (clearBit != 0) {
-        clearFlagWordBits(gameState, (bitIndex >> 5) * 4 + 0x2F0, 1 << (bitIndex & 31));
+        gameState->stageModel->visibility[bitIndex >> 5] &= ~(1u << (bitIndex & 31));
     } else {
-        setFlagWordBits(gameState, (bitIndex >> 5) * 4 + 0x2F0, 1 << (bitIndex & 31));
+        gameState->stageModel->visibility[bitIndex >> 5] |= 1u << (bitIndex & 31);
     }
     return 1;
 }
 
-typedef struct GameStatePartsTable {
-    unsigned char pad_0000[0x830];
-    s32 partsSelf;
-    f32 partsScaleA;
-    f32 partsScaleB;
-    f32 partsScaleC;
-    f32 partsScaleD;
-    unsigned char unmodeled_0844[0x45C];
-    unsigned char partsFlags[0x100];
-    f32 partsScales[0x100];
-} GameStatePartsTable;
 
 /* Script native: index (arg 1, below 0x101) sets partsScales[index] from arg 3 (hundredths, unless its tag is zero) and
  * bit 0 of partsFlags[index] from arg 2. */
-s32 x3_sbNativeSetMapPartTransparency(s32 thread) {
-    GameStatePartsTable *gameState;
+int x3_sbNativeSetMapPartTransparency(SbThread *thread, int *status) {
+    GameStateBlock *gameState;
     s32 index;
     s32 flagBitValue;
 
@@ -576,21 +418,27 @@ s32 x3_sbNativeSetMapPartTransparency(s32 thread) {
     if ((unsigned int)index >= 0x101) {
         return 0;
     }
+    /* B33: the original takes index 0x100 too, one past both tables: its flag byte is the first byte of
+     * partWeights and its weight the word after the block. That index changes nothing. */
+    if (index == 0x100) {
+        X3_ORIGINAL_DEFECT(B33, "the map part transparency number 0x100, one past the tables");
+        return 1;
+    }
     if (x3_vmArgTagIsZero(thread, 3) == 0) {
-        gameState->partsScales[index] = x3_vmArgGet(thread, 3) * 0.01f;
+        gameState->partWeights[index] = x3_vmArgGet(thread, 3) * 0.01f;
     }
     if (flagBitValue != 0) {
-        gameState->partsFlags[index] |= 1;
+        gameState->partFlags[index] |= 1;
     } else {
-        gameState->partsFlags[index] &= 0xFE;
+        gameState->partFlags[index] &= 0xFE;
     }
     return 1;
 }
 
 /* Script native: sets partsScaleC (arg 1, hundredths, default 3.0) and partsScaleD (arg 2, hundredths, default
  * 10000.0). */
-s32 x3_sbNativeSetShootScales(s32 thread) {
-    GameStatePartsTable *gameState;
+int x3_sbNativeSetShootScales(SbThread *thread, int *status) {
+    GameStateBlock *gameState;
     f32 scaleC;
     f32 scaleD;
     s32 scaleDTagZero;
@@ -611,44 +459,30 @@ s32 x3_sbNativeSetShootScales(s32 thread) {
     } else {
         scaleD = 10000.0f;
     }
-    gameState->partsScaleC = scaleC;
-    gameState->partsScaleD = scaleD;
+    gameState->unitRange = scaleC;
+    gameState->unitHeightBand = scaleD;
     return 1;
 }
 
 /* Script native deb.put: does nothing and returns 1. */
-s32 x3_sbNativeReturnOne(void) {
+int x3_sbNativeReturnOne(SbThread *thread, int *status) {
     return 1;
 }
 
 float x3_srsAtan2(float x, float y);
 
 /* Script native: returns srsAtan2(arg 1, arg 2) (both hundredths) scaled by 10000, truncated to s32. */
-s32 x3_sbNativeAtan2(s32 thread) {
-    if (x3_VM_PLUGIN_CNT_GET() != 2) {
+int x3_sbNativeAtan2(SbThread *thread, int *status) {
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 2) {
         x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
     return (s32)(x3_srsAtan2(x3_vmArgGet(thread, 1) * 0.01f, x3_vmArgGet(thread, 2) * 0.01f) * 10000.0f);
 }
 
-/* Cosine of an angle in radians through the VU0 microprogram at 0xE8 (argument in vf4, result in vf1). */
-static inline f32 VuCosine(f32 angle) {
-    f32 result;
-
-    __asm__ __volatile__("mfc1 $8, %1\n\t"
-                         "qmtc2.ni $8, $vf4\n\t"
-                         "vcallms 0xE8\n\t"
-                         "qmfc2.i $8, $vf1\n\t"
-                         "mtc1 $8, %0"
-                         : "=f"(result)
-                         : "f"(angle)
-                         : "$8");
-    return result;
-}
-
-/* Script native: cosine of an angle given in hundredths of a degree, scaled by 10000 (VU0 microprogram 0xE8). */
-s32 x3_sbNativeCosine(s32 thread) {
+/* Script native: cosine of an angle given in hundredths of a degree, scaled by 10000 (the cosine of the vector unit).
+ */
+int x3_sbNativeCosine(SbThread *thread, int *status) {
     s32 angleDegrees;
     f32 cosine;
     f32 cosineSlot[4]; /* kept: the array store decides the emitted order */
@@ -658,28 +492,13 @@ s32 x3_sbNativeCosine(s32 thread) {
         return 0;
     }
     angleDegrees = x3_vmArgGet(thread, 1);
-    cosine = VuCosine(angleDegrees * 0.01f * 0.017453292f);
+    Vu0Cos(cosine, angleDegrees * 0.01f * 0.017453292f);
     cosineSlot[0] = cosine;
     return (s32)(cosineSlot[0] * 10000.0f);
 }
 
-/* Sine of an angle in radians through the VU0 microprogram at 0x20 (argument in vf4, result in vf1). */
-static inline f32 VuSine(f32 angle) {
-    f32 result;
-
-    __asm__ __volatile__("mfc1 $8, %1\n\t"
-                         "qmtc2.ni $8, $vf4\n\t"
-                         "vcallms 0x20\n\t"
-                         "qmfc2.i $8, $vf1\n\t"
-                         "mtc1 $8, %0"
-                         : "=f"(result)
-                         : "f"(angle)
-                         : "$8");
-    return result;
-}
-
-/* Script native: sine of an angle given in hundredths of a degree, scaled by 10000 (VU0 microprogram 0x20). */
-s32 x3_sbNativeSine(s32 thread) {
+/* Script native: sine of an angle given in hundredths of a degree, scaled by 10000 (the sine of the vector unit). */
+int x3_sbNativeSine(SbThread *thread, int *status) {
     s32 angleDegrees;
     f32 sine;
     f32 sineSlot[4]; /* kept: the array store decides the emitted order */
@@ -689,36 +508,34 @@ s32 x3_sbNativeSine(s32 thread) {
         return 0;
     }
     angleDegrees = x3_vmArgGet(thread, 1);
-    sine = VuSine(angleDegrees * 0.01f * 0.017453292f);
+    Vu0Sin(sine, angleDegrees * 0.01f * 0.017453292f);
     sineSlot[0] = sine;
     return (s32)(sineSlot[0] * 10000.0f);
 }
 
-s32 x3_MMathMakeRandomInt();
+u32 x3_MMathMakeRandomInt(void);
 
 /* Script native: random integer from arg 1 up to arg 2 (inclusive). */
-s32 x3_sbNativeRandomRange(s32 thread) {
+int x3_sbNativeRandomRange(SbThread *thread, int *status) {
     s32 spanLength;
     s32 randomLow;
 
-    if (x3_VM_PLUGIN_CNT_GET() != 2) {
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 2) {
         x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
     randomLow = x3_vmArgGet(thread, 1);
     spanLength = x3_vmArgGet(thread, 2) - randomLow;
-    return randomLow + (x3_MMathMakeRandomInt() % (spanLength + 1));
+    return randomLow + ((s32)x3_MMathMakeRandomInt() % (spanLength + 1));
 }
 
 float x3_MMathCalcLengthXZ(const Vector4 *vector);
 
-void *x3_RgDispModelFindByKey(s32 dispModelIndex);
-
 /* Script native: set the size extents of a slot's model; mode 0 uses X/Y, mode 1 derives the radius from the XZ length.
  */
-int x3_sbNativeSetModelSize(s32 thread) {
-    SlotObject *slotObject;
-    SlotActor *model;
+int x3_sbNativeSetModelSize(SbThread *thread, int *status) {
+    RgDispModel *slotObject;
+    XenoActor *model;
     s32 mode;
     f32 extentX;
     f32 extentY;
@@ -732,25 +549,25 @@ int x3_sbNativeSetModelSize(s32 thread) {
     if (slotObject == 0) {
         return 0;
     }
-    model = slotObject->model;
-    mode = x3_vmArgTagIsZero(thread, 2) ? model->mode : x3_vmArgGet(thread, 2);
-    extentX = x3_vmArgTagIsZero(thread, 3) ? model->extents.vector.x : x3_vmArgGet(thread, 3) * 0.01f;
-    extentY = x3_vmArgTagIsZero(thread, 4) ? model->extents.vector.y : x3_vmArgGet(thread, 4) * 0.01f;
-    extentZ = x3_vmArgTagIsZero(thread, 5) ? model->extents.vector.z : x3_vmArgGet(thread, 5) * 0.01f;
+    model = slotObject->actor;
+    mode = x3_vmArgTagIsZero(thread, 2) ? model->shape : x3_vmArgGet(thread, 2);
+    extentX = x3_vmArgTagIsZero(thread, 3) ? model->extents.x : x3_vmArgGet(thread, 3) * 0.01f;
+    extentY = x3_vmArgTagIsZero(thread, 4) ? model->extents.y : x3_vmArgGet(thread, 4) * 0.01f;
+    extentZ = x3_vmArgTagIsZero(thread, 5) ? model->extents.z : x3_vmArgGet(thread, 5) * 0.01f;
     switch (mode) {
     case 0:
-        model->mode = mode;
-        model->extents.vector.x = extentX;
-        model->extents.vector.y = extentY;
-        model->extents.vector.w = extentX;
-        model->field6CC = extentX;
+        model->shape = mode;
+        model->extents.x = extentX;
+        model->extents.y = extentY;
+        model->extents.w = extentX;
+        model->collision[0].radius = extentX;
         break;
     case 1:
-        model->mode = mode;
-        model->extents.vector.x = extentX;
-        model->extents.vector.y = extentY;
-        model->extents.vector.z = extentZ;
-        model->field6CC = model->extents.vector.w = x3_MMathCalcLengthXZ((Vector4 *)&model->extents) * 0.5f;
+        model->shape = mode;
+        model->extents.x = extentX;
+        model->extents.y = extentY;
+        model->extents.z = extentZ;
+        model->collision[0].radius = model->extents.w = x3_MMathCalcLengthXZ(&model->extents) * 0.5f;
         break;
     default: return 0;
     }
@@ -759,9 +576,9 @@ int x3_sbNativeSetModelSize(s32 thread) {
 
 /* Script native objx.setOffsetPivot: moves a slot's actor by the given offset (hundredths, default the stored vector60)
    and stores the negated offset in vector60, so a call without arguments undoes the last shift. */
-s32 x3_sbNativeSetObjectOffsetPivot(s32 thread) {
-    SlotObject *slotObject;
-    SlotActor *actor;
+int x3_sbNativeSetObjectOffsetPivot(SbThread *thread, int *status) {
+    RgDispModel *slotObject;
+    XenoActor *actor;
     f32 valueX;
     f32 valueY;
     f32 valueZ;
@@ -774,7 +591,7 @@ s32 x3_sbNativeSetObjectOffsetPivot(s32 thread) {
     if (slotObject == 0) {
         return 0;
     }
-    actor = slotObject->model;
+    actor = slotObject->actor;
     if (actor == 0) {
         return 0;
     }
@@ -802,15 +619,15 @@ s32 x3_sbNativeSetObjectOffsetPivot(s32 thread) {
     return 1;
 }
 
-void x3_XenoActorRequestLocalBlend(void *actor);
+void x3_XenoActorRequestLocalBlend(XenoActor *actor);
 
-void x3_XenoActorCheckMode(void *actor, s32 mode);
+void x3_XenoActorCheckMode(XenoActor *actor, int motionSlot);
 
 /* Script native: set or clear the flag mask on a slot; mask bit 0x400000 also resets the effect state and the actor
  * channel. */
-s32 x3_sbNativeSetObjectFlags(s32 thread) {
-    SlotObject *object;
-    SlotState *state;
+int x3_sbNativeSetObjectFlags(SbThread *thread, int *status) {
+    RgDispModel *object;
+    PlayerKindBlock *state;
     s32 partIndex;
     u32 mask;
     s32 enable;
@@ -826,34 +643,34 @@ s32 x3_sbNativeSetObjectFlags(s32 thread) {
     if (object == 0) {
         return 0;
     }
-    object->flags = enable ? (object->flags | mask) : (object->flags & ~mask);
+    object->modelFlags = enable ? (object->modelFlags | mask) : (object->modelFlags & ~mask);
     if (mask & 0x400000) {
-        if (object->kind == 1) {
-            state = &object->state;
+        if (object->spawnKind == 1) {
+            state = &object->block.player;
             if (enable == 0) {
-                if (state->timer <= 0.0f) {
-                    object->flags0C &= ~0x10000;
+                if (state->previousMagnitude <= 0.0f) {
+                    object->previousStateBits &= ~0x10000;
                 } else {
-                    object->flags0C |= 0x10000;
+                    object->previousStateBits |= 0x10000;
                 }
             }
-            state->slotA = 0;
-            state->slotB = 0;
+            state->requestedMode = 0;
+            state->appliedMode = 0;
         }
-        if (object->model != 0) {
-            x3_XenoActorRequestLocalBlend(object->model);
-            x3_XenoActorCheckMode(object->model, 0);
+        if (object->actor != 0) {
+            x3_XenoActorRequestLocalBlend(object->actor);
+            x3_XenoActorCheckMode(object->actor, 0);
         }
     }
     return 1;
 }
 
 /* Script native: set or clear the bit mask in a slot's statusFlags. */
-s32 x3_sbNativeSetObjectStatusBits(s32 thread) {
+int x3_sbNativeSetObjectStatusBits(SbThread *thread, int *status) {
     s32 modelIndex;
     s32 bitMask;
     s32 setBits;
-    SlotObject *slotObject;
+    RgDispModel *slotObject;
 
     if (x3_VM_PLUGIN_CNT_GET(thread) < 2 || x3_VM_PLUGIN_CNT_GET(thread) >= 4) {
         x3_sbSlotJumpRequest(thread, 2);
@@ -870,18 +687,18 @@ s32 x3_sbNativeSetObjectStatusBits(s32 thread) {
     if (0 == slotObject) {
         return 0;
     }
-    slotObject->statusFlags = setBits ? (slotObject->statusFlags | bitMask) : (slotObject->statusFlags & ~bitMask);
+    slotObject->stateBits = setBits ? (slotObject->stateBits | bitMask) : (slotObject->stateBits & ~bitMask);
     return 1;
 }
 
-void x3_mapUnitBindGround(SlotObject *slotObject, s32 mode);
+void x3_mapUnitBindGround(void *request, int arg);
 
 /* Script native: apply mapUnitBindGround with a mode to one slot, or to every slot of kind 0x10017 when the index is
  * negative. */
-s32 x3_sbNativeSetObjectBindMode(s32 thread) {
+int x3_sbNativeSetObjectBindMode(SbThread *thread, int *status) {
     s32 partIndex;
     s32 mode;
-    SlotObject *slotObject;
+    RgDispModel *slotObject;
 
     if (x3_VM_PLUGIN_CNT_GET(thread) < 1 || x3_VM_PLUGIN_CNT_GET(thread) >= 3) {
         x3_sbSlotJumpRequest(thread, 2);
@@ -913,12 +730,12 @@ s32 x3_sbNativeSetObjectBindMode(s32 thread) {
 }
 
 /* Script native: store a value in shortA of one slot, or of every kind-7 slot when the index is negative. */
-s32 x3_sbNativeSetObjectShortA(s32 thread) {
+int x3_sbNativeSetObjectShortA(SbThread *thread, int *status) {
     s32 dispModelIndex;
-    SlotObject *slotObject;
+    RgDispModel *slotObject;
     s32 value;
 
-    if (x3_VM_PLUGIN_CNT_GET() != 2) {
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 2) {
         x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
@@ -927,7 +744,7 @@ s32 x3_sbNativeSetObjectShortA(s32 thread) {
     if (dispModelIndex < 0) {
         slotObject = 0;
         while ((slotObject = x3_RgDispModelNextByKind(7, slotObject)) != 0) {
-            slotObject->shortA = value;
+            slotObject->footId = value;
         }
         return 1;
     }
@@ -935,18 +752,19 @@ s32 x3_sbNativeSetObjectShortA(s32 thread) {
     if (slotObject == 0) {
         return 0;
     }
-    slotObject->shortA = value;
+    slotObject->footId = value;
     return 1;
 }
 
-void x3_RgDispModelSetOwner(SlotObject *slotObject, SlotObject *targetObject);
+
+void x3_RgDispModelSetOwner(RgDispModel *model, RgDispModel *owner);
 
 /* Script native: link a slot to another slot (RgDispModelSetOwner), or unlink it when the value is negative. */
-s32 x3_sbNativeSetObjectParent(s32 thread) {
+int x3_sbNativeSetObjectParent(SbThread *thread, int *status) {
     s32 dispModelIndex;
     s32 value;
-    SlotObject *slotObject;
-    SlotObject *targetObject;
+    RgDispModel *slotObject;
+    RgDispModel *targetObject;
 
     if (x3_VM_PLUGIN_CNT_GET(thread) <= 0 || x3_VM_PLUGIN_CNT_GET(thread) >= 3) {
         x3_sbSlotJumpRequest(thread, 2);
@@ -970,15 +788,15 @@ s32 x3_sbNativeSetObjectParent(s32 thread) {
     return 1;
 }
 
-void x3_mapUnitCollisionSet(SlotObject *slotObject, s32 mode);
+s32 x3_mapUnitCollisionSet(void *slot, s32 useAlternate);
 
 /* Script native: call mapUnitCollisionSet on a slot with a mode. */
-s32 x3_sbNativeSetObjectChildState(s32 thread) {
-    SlotObject *slotObject;
+int x3_sbNativeSetObjectChildState(SbThread *thread, int *status) {
+    RgDispModel *slotObject;
     s32 dispModelIndex;
     s32 mode;
 
-    if (x3_VM_PLUGIN_CNT_GET() != 2) {
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 2) {
         x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
@@ -992,17 +810,9 @@ s32 x3_sbNativeSetObjectChildState(s32 thread) {
     return 0;
 }
 
-s32 x3_roundScaledToInt(f32 value, f32 scale);
+s32 x3_roundScaledToInt(f32 firstFactor, f32 secondFactor);
 
-s32 x3_angleWrapTurns(f32 angle, f32 scale);
-
-/* A native method row: the script name, the native and the minimum argument count (the record that include/main/sb_vm.h
-   declares as SbNativeMethod with 4 bytes of minimum count); a table ends with a null name. */
-typedef struct SbNativeMethod {
-    const char *name;
-    int (*func)();
-    s32 argCount;
-} SbNativeMethod;
+s32 x3_angleWrapTurns(f32 angle, f32 turns);
 
 /* Natives of the owner cfmap, in table order (14 rows and the end row). The script names do not match what several
    natives do (setGravity, setFloorLightID, setFloorLightRatio); the function names say what the code does. */
@@ -1038,8 +848,8 @@ SbNativeMethod x3_gSbMathNativeTable[5] = {
 };
 
 /* Script native: return position, angle or scale component (selected by field 0-8) of a slot object, scaled by 100. */
-int x3_sbNativeGetObjectTransform(s32 thread) {
-    SlotObject *slotObject;
+int x3_sbNativeGetObjectTransform(SbThread *thread, int *status) {
+    RgDispModel *slotObject;
     s32 slotKind;
     s32 result;
     s32 field;
@@ -1054,12 +864,12 @@ int x3_sbNativeGetObjectTransform(s32 thread) {
         return 0;
     }
     switch (field) {
-    case 0: result = x3_roundScaledToInt(slotObject->pos.x, 100.0f); break;
-    case 1: result = x3_roundScaledToInt(slotObject->pos.y, 100.0f); break;
-    case 2: result = x3_roundScaledToInt(slotObject->pos.z, 100.0f); break;
-    case 3: result = x3_angleWrapTurns(slotObject->ang.x, 100.0f); break;
-    case 4: result = x3_angleWrapTurns(slotObject->ang.y, 100.0f); break;
-    case 5: result = x3_angleWrapTurns(slotObject->ang.z, 100.0f); break;
+    case 0: result = x3_roundScaledToInt(slotObject->position.x, 100.0f); break;
+    case 1: result = x3_roundScaledToInt(slotObject->position.y, 100.0f); break;
+    case 2: result = x3_roundScaledToInt(slotObject->position.z, 100.0f); break;
+    case 3: result = x3_angleWrapTurns(slotObject->rotation.x, 100.0f); break;
+    case 4: result = x3_angleWrapTurns(slotObject->rotation.y, 100.0f); break;
+    case 5: result = x3_angleWrapTurns(slotObject->rotation.z, 100.0f); break;
     case 6: result = x3_roundScaledToInt(slotObject->scale.x, 100.0f); break;
     case 7: result = x3_roundScaledToInt(slotObject->scale.y, 100.0f); break;
     case 8: result = x3_roundScaledToInt(slotObject->scale.z, 100.0f); break;
@@ -1068,19 +878,20 @@ int x3_sbNativeGetObjectTransform(s32 thread) {
     return result;
 }
 
-void x3_breakableShakeClassSet(SlotObject *slotObject, s32 value);
+/* The setters of the map unit kinds (main/mapUnitHelpers.c, main/terminalObject.c). */
+int x3_breakableShakeClassSet(void *slot, int value);
 
-void x3_breakableEffectSet(SlotObject *slotObject, s32 value);
+int x3_breakableEffectSet(void *slot, int value);
 
-void x3_breakableVoiceSet(SlotObject *slotObject, s32 value);
+int x3_breakableVoiceSet(void *slot, int value);
 
-void x3_terminalScaleSelect(SlotObject *slotObject, s32 value);
+int x3_terminalScaleSelect(void *owner, s32 useLargeScale);
 
 /* Script native: set the slot property chosen by argument 2 (halfScale, flags, effect scale, handlers, state bits...)
  * from argument 3. */
-s32 x3_sbNativeSetObjectParam(s32 thread) {
-    SlotObject *slotObject;
-    SlotActor *actor;
+int x3_sbNativeSetObjectParam(SbThread *thread, int *status) {
+    RgDispModel *slotObject;
+    XenoActor *actor;
     s32 selector;
     s32 index;
     f32 value;
@@ -1095,18 +906,18 @@ s32 x3_sbNativeSetObjectParam(s32 thread) {
     if (slotObject == 0) {
         return 0;
     }
-    actor = slotObject->model;
+    actor = slotObject->actor;
     switch (selector) {
     case 0:
         value = x3_vmArgGet(thread, 3) * 0.01f;
-        slotObject->halfScale = value;
+        slotObject->halfScale0 = value;
         break;
     case 1: {
         s32 bits = x3_vmArgGet(thread, 3);
         if ((bits & 0xEEEEEEEE) != 0) {
             return 0;
         }
-        slotObject->field13C = bits;
+        slotObject->unk_13C = bits;
     } break;
     case 2:
         if (actor != 0) {
@@ -1117,53 +928,55 @@ s32 x3_sbNativeSetObjectParam(s32 thread) {
             if (value > 1.0f) {
                 value = 1.0f;
             }
-            slotObject->model->fogDensity = value;
+            slotObject->actor->shadowStrength = value;
         }
         break;
     case 3: x3_breakableShakeClassSet(slotObject, x3_vmArgGet(thread, 3)); break;
-    case 4: x3_breakableEffectSet(slotObject, x3_srsParseEffectFileName(x3_vmStringGet(thread, x3_vmArgGet(thread, 3)))); break;
+    case 4:
+        x3_breakableEffectSet(slotObject, x3_srsParseEffectFileName(x3_vmStringGet(thread, x3_vmArgGet(thread, 3))));
+        break;
     case 5: x3_breakableVoiceSet(slotObject, x3_vmArgGet(thread, 3)); break;
     case 6:
         if (actor != 0) {
             if (x3_vmArgGet(thread, 3) != 0) {
-                actor->flags90 &= 0x7FFFFFFF;
+                actor->drawFlags &= 0x7FFFFFFF;
             } else {
-                actor->flags90 |= 0x80000000;
+                actor->drawFlags |= 0x80000000;
             }
         }
         break;
     case 7:
         if (actor != 0) {
             if (x3_vmArgGet(thread, 3) != 0) {
-                actor->flags90 |= 0x20000;
+                actor->drawFlags |= 0x20000;
             } else {
-                actor->flags90 &= 0xFFFDFFFF;
+                actor->drawFlags &= 0xFFFDFFFF;
             }
         }
         break;
     case 8:
         value = x3_vmArgGet(thread, 3) * 0.01f;
-        slotObject->field138 = value;
+        slotObject->halfScale1 = value;
         break;
     case 9: x3_terminalScaleSelect(slotObject, x3_vmArgGet(thread, 3)); break;
     case 10:
-        if (slotObject->kind != 4) {
+        if (slotObject->spawnKind != 4) {
             return 0;
         }
-        slotObject->state.value.handle = x3_vmArgGet(thread, 3);
+        slotObject->block.castCharacter.playingHandle = x3_vmArgGet(thread, 3);
         break;
     case 11: {
         s32 step = x3_vmArgGet(thread, 3);
         if ((unsigned int)(step + 1) >= 5) {
             return 0;
         }
-        slotObject->shortB = step;
+        slotObject->unk_146 = step;
     } break;
     case 12:
         if (x3_vmArgGet(thread, 3) != 0) {
-            slotObject->statusFlags &= 0xFFEFFFFF;
+            slotObject->stateBits &= 0xFFEFFFFF;
         } else {
-            slotObject->statusFlags |= 0x100000;
+            slotObject->stateBits |= 0x100000;
         }
         break;
     default: return 0;
@@ -1171,23 +984,20 @@ s32 x3_sbNativeSetObjectParam(s32 thread) {
     return 1;
 }
 
-void x3_sefHandleSetColour(void *target, AlignedVector4 *vector);
+/* The effect calls of a script effect unit (main/sefLinkedObject.c, main/sefEffectRuntime.c): they take the effect
+ * object of the unit. */
+void x3_sefHandleSetColour(void *linkedObject, const void *vector);
 
 typedef Vector4 EffectVector;
 
-/* Kept as its own helper: merging it with Vector4ZeroSqc2 renumbers the compiler's labels. */
-static inline void EffectVectorZeroSqc2(Vector4 *vector) {
-    __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(vector) : "memory");
-}
-
 /* Script native: set the vector of a slot object's effect (kind 0x4000) from three arguments in hundredths. */
-int x3_sbNativeSetEffectVector(s32 thread) {
+int x3_sbNativeSetEffectVector(SbThread *thread, int *status) {
     EffectVector vector;
-    SlotObject *slotObject;
+    RgDispModel *slotObject;
     s32 xArg;
     s32 yArg;
     s32 zArg;
-    SlotState *state;
+    ScriptEffectKindBlock *state;
     if (x3_VM_PLUGIN_CNT_GET(thread) != 4) {
         x3_sbSlotJumpRequest(thread, 2);
         return 0;
@@ -1199,32 +1009,32 @@ int x3_sbNativeSetEffectVector(s32 thread) {
     xArg = x3_vmArgGet(thread, 2);
     yArg = x3_vmArgGet(thread, 3);
     zArg = x3_vmArgGet(thread, 4);
-    state = &slotObject->state;
-    if (slotObject->kind != 0x4000) {
+    state = &slotObject->block.scriptEffect;
+    if (slotObject->spawnKind != 0x4000) {
         return 0;
     }
-    if (state->value.pointer == 0) {
+    if (state->effectObject == 0) {
         return 0;
     }
-    EffectVectorZeroSqc2(&vector);
+    Vu0SetOrigin(&vector);
     vector.x = xArg * 0.01f;
     vector.y = yArg * 0.01f;
     vector.z = zArg * 0.01f;
-    vector.w = slotObject->vectorW;
-    x3_sefHandleSetColour(state->value.pointer, &vector);
+    vector.w = slotObject->alpha;
+    x3_sefHandleSetColour(state->effectObject, &vector);
     return 1;
 }
 
-void x3_mapUnitRelease(SlotObject *slotObject);
+void x3_mapUnitRelease(RgDispModel *model);
 
-void x3_treasureBoxReset(SlotObject *object);
+void x3_treasureBoxReset(void *spawnSlot);
 
-void x3_pickupResetHandler(SlotObject *actor);
+void x3_pickupResetHandler(void *actor);
 
 /* Script native: free a slot through mapUnitRelease, first resetting its linked object by kind when mode is 1. */
-s32 x3_sbNativeDeleteObject(s32 thread) {
-    SlotObject *slotObject;
-    SlotObject *linkedObject;
+int x3_sbNativeDeleteObject(SbThread *thread, int *status) {
+    RgDispModel *slotObject;
+    RgDispModel *linkedObject;
     s32 mode;
 
     if (x3_VM_PLUGIN_CNT_GET(thread) <= 0 || x3_VM_PLUGIN_CNT_GET(thread) >= 3) {
@@ -1240,10 +1050,10 @@ s32 x3_sbNativeDeleteObject(s32 thread) {
     } else {
         mode = x3_vmArgGet(thread, 2);
     }
-    if (mode == 1 && slotObject->kind == 16 && slotObject->linkedSlot != 0) {
-        linkedObject = x3_RgDispModelFindByKey(slotObject->linkedSlot);
+    if (mode == 1 && slotObject->spawnKind == 16 && slotObject->linkedKey != 0) {
+        linkedObject = x3_RgDispModelFindByKey(slotObject->linkedKey);
         if (linkedObject != 0) {
-            switch (linkedObject->kind) {
+            switch (linkedObject->spawnKind) {
             case 512: x3_treasureBoxReset(linkedObject); break;
             case 1024: x3_pickupResetHandler(linkedObject); break;
             }
@@ -1253,13 +1063,13 @@ s32 x3_sbNativeDeleteObject(s32 thread) {
     return 1;
 }
 
-void x3_mapUnitMoveStart(SlotObject *slotObject, s32 index, Vector4 *offset);
+void x3_mapUnitMoveStart(void *object, int frameCount, const Vector4 *target);
 
 /* Script native: build an offset vector from arguments (defaults: the slot position) and pass it to mapUnitMoveStart.
  */
-s32 x3_sbNativeMoveObject(s32 thread) {
+int x3_sbNativeMoveObject(SbThread *thread, int *status) {
     AlignedVector4 offset;
-    SlotObject *slotObject;
+    RgDispModel *slotObject;
     s32 index;
     f32 value;
 
@@ -1274,19 +1084,19 @@ s32 x3_sbNativeMoveObject(s32 thread) {
     }
     index = x3_vmArgGet(thread, 2);
     if (x3_vmArgTagIsZero(thread, 3) != 0) {
-        value = slotObject->pos.x;
+        value = slotObject->position.x;
     } else {
         value = x3_vmArgGet(thread, 3) * 0.01f;
     }
     offset.x = value;
     if (x3_vmArgTagIsZero(thread, 4) != 0) {
-        value = slotObject->pos.y;
+        value = slotObject->position.y;
     } else {
         value = x3_vmArgGet(thread, 4) * 0.01f;
     }
     offset.y = value;
     if (x3_vmArgTagIsZero(thread, 5) != 0) {
-        value = slotObject->pos.z;
+        value = slotObject->position.z;
     } else {
         value = x3_vmArgGet(thread, 5) * 0.01f;
     }
@@ -1296,9 +1106,9 @@ s32 x3_sbNativeMoveObject(s32 thread) {
 }
 
 /* Script native: add the argument offsets to the slot position and pass the result to mapUnitMoveStart. */
-s32 x3_sbNativeMoveObjectOffset(s32 thread) {
+int x3_sbNativeMoveObjectOffset(SbThread *thread, int *status) {
     AlignedVector4 offset;
-    SlotObject *slotObject;
+    RgDispModel *slotObject;
     s32 index;
     f32 value;
 
@@ -1330,18 +1140,18 @@ s32 x3_sbNativeMoveObjectOffset(s32 thread) {
         value = 0.0f;
     }
     offset.z = value;
-    Vu0SefAddVectorXYZ(&offset, &slotObject->pos, &offset);
+    Vu0SefAddVectorXYZ(&offset, &slotObject->position, &offset);
     x3_mapUnitMoveStart(slotObject, index, &offset);
     return 1;
 }
 
-void x3_mapUnitRotateStart(SlotObject *slotObject, s32 index, Vector4 *offset);
+void x3_mapUnitRotateStart(void *object, int frameCount, const Vector4 *target);
 
 /* Script native: build an angle vector (degrees to radians, defaults: the slot ang) and pass it to mapUnitRotateStart.
  */
-s32 x3_sbNativeRotateObject(s32 thread) {
+int x3_sbNativeRotateObject(SbThread *thread, int *status) {
     AlignedVector4 offset;
-    SlotObject *slotObject;
+    RgDispModel *slotObject;
     s32 index;
     f32 value;
 
@@ -1356,19 +1166,19 @@ s32 x3_sbNativeRotateObject(s32 thread) {
     }
     index = x3_vmArgGet(thread, 2);
     if (x3_vmArgTagIsZero(thread, 3) != 0) {
-        value = slotObject->ang.x;
+        value = slotObject->rotation.x;
     } else {
         value = x3_vmArgGet(thread, 3) * 0.01f * 0.0174532925f;
     }
     offset.x = value;
     if (x3_vmArgTagIsZero(thread, 4) != 0) {
-        value = slotObject->ang.y;
+        value = slotObject->rotation.y;
     } else {
         value = x3_vmArgGet(thread, 4) * 0.01f * 0.0174532925f;
     }
     offset.y = value;
     if (x3_vmArgTagIsZero(thread, 5) != 0) {
-        value = slotObject->ang.z;
+        value = slotObject->rotation.z;
     } else {
         value = x3_vmArgGet(thread, 5) * 0.01f * 0.0174532925f;
     }
@@ -1377,12 +1187,12 @@ s32 x3_sbNativeRotateObject(s32 thread) {
     return 1;
 }
 
-void x3_mapUnitScaleStart(SlotObject *slotObject, s32 index, Vector4 *offset);
+void x3_mapUnitScaleStart(void *object, int frameCount, const Vector4 *target);
 
 /* Script native: build a scale vector (w = 1, defaults: the slot scale) and pass it to mapUnitScaleStart. */
-s32 x3_sbNativeScaleObject(s32 thread) {
+int x3_sbNativeScaleObject(SbThread *thread, int *status) {
     AlignedVector4 offset;
-    SlotObject *slotObject;
+    RgDispModel *slotObject;
     s32 index;
     f32 value;
     f32 zValue;
@@ -1420,14 +1230,14 @@ s32 x3_sbNativeScaleObject(s32 thread) {
     return 1;
 }
 
-void x3_mapUnitFadeStart(SlotObject *slotObject, s32 value, float scale);
+void x3_mapUnitFadeStart(void *object, int frameCount, float ratio);
 
 /* Script native: call mapUnitFadeStart with a slot, a value and argument 3 scaled by 0.01f. */
-s32 x3_sbNativeTransparentObject(s32 thread) {
-    SlotObject *slotObject;
+int x3_sbNativeTransparentObject(SbThread *thread, int *status) {
+    RgDispModel *slotObject;
     s32 value;
 
-    if (x3_VM_PLUGIN_CNT_GET() != 3) {
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 3) {
         x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
@@ -1440,15 +1250,15 @@ s32 x3_sbNativeTransparentObject(s32 thread) {
     return 1;
 }
 
-void x3_sefRunEffectFrames(s32 value, f32 x, f32 y);
+void x3_sefRunEffectFrames(struct SefEffectObject *effectObject, f32 frames, f32 frameStep);
 
 /* Script native: call sefRunEffectFrames with x and y on the effect handle of one kind-0x4000 slot, or of all of them
  * when the index is negative. */
-s32 x3_sbNativeProgressEffect(s32 thread) {
+int x3_sbNativeProgressEffect(SbThread *thread, int *status) {
     s32 index;
     f32 x;
     f32 y;
-    SlotObject *slotObject;
+    RgDispModel *slotObject;
 
     if (x3_VM_PLUGIN_CNT_GET(thread) >= 4) {
         x3_sbSlotJumpRequest(thread, 2);
@@ -1468,7 +1278,7 @@ s32 x3_sbNativeProgressEffect(s32 thread) {
     if (index < 0) {
         slotObject = 0;
         while ((slotObject = x3_RgDispModelNextByKind(16384, slotObject)) != 0) {
-            x3_sefRunEffectFrames(slotObject->state.value.handle, x, y);
+            x3_sefRunEffectFrames(slotObject->block.scriptEffect.effectObject, x, y);
         }
         return 1;
     }
@@ -1476,22 +1286,22 @@ s32 x3_sbNativeProgressEffect(s32 thread) {
     if (slotObject == 0) {
         return 0;
     }
-    if (slotObject->kind != 16384) {
+    if (slotObject->spawnKind != 16384) {
         return 0;
     }
-    x3_sefRunEffectFrames(slotObject->state.value.handle, x, y);
+    x3_sefRunEffectFrames(slotObject->block.scriptEffect.effectObject, x, y);
     return 1;
 }
 
-void x3_sefHandleSetFrozen(s32 object, s32 flag);
+void x3_sefHandleSetFrozen(void *linkedObject, s32 linkEnabled);
 
 /* Script native: call sefHandleSetFrozen on the effect handle of a kind-0x4000 slot. */
-s32 x3_sbNativePauseEffect(s32 thread) {
-    SlotObject *slotObject;
+int x3_sbNativePauseEffect(SbThread *thread, int *status) {
+    RgDispModel *slotObject;
     s32 dispModelIndex;
     s32 flag;
 
-    if (x3_VM_PLUGIN_CNT_GET() != 2) {
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 2) {
         x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
@@ -1501,19 +1311,19 @@ s32 x3_sbNativePauseEffect(s32 thread) {
     if (slotObject == 0) {
         return 0;
     }
-    if (slotObject->kind != 16384) {
+    if (slotObject->spawnKind != 16384) {
         return 0;
     }
-    x3_sefHandleSetFrozen(slotObject->state.value.handle, flag);
+    x3_sefHandleSetFrozen(slotObject->block.scriptEffect.effectObject, flag);
     return 1;
 }
 
 /* Script native: return 1 when the slot is of kind 2 and its state word, masked with 0x7FFF0000, equals 0x02000000. */
-s32 x3_sbNativeIsModelPc(s32 thread) {
-    SlotObject *slotObject;
+int x3_sbNativeIsModelPc(SbThread *thread, int *status) {
+    RgDispModel *slotObject;
     s32 dispModelIndex;
 
-    if (x3_VM_PLUGIN_CNT_GET() != 1) {
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 1) {
         x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
@@ -1522,15 +1332,15 @@ s32 x3_sbNativeIsModelPc(s32 thread) {
     if (slotObject == 0) {
         return 0;
     }
-    if (slotObject->kind == 2 && (slotObject->state.unmodeled_00 & 0x7FFF0000) == 0x02000000) {
+    if (slotObject->spawnKind == 2 && (slotObject->block.person.modelKey & 0x7FFF0000) == 0x02000000) {
         return 1;
     }
     return 0;
 }
 
 /* Script native: set the vectorC0 components of a slot from the given arguments (hundredths). */
-s32 x3_sbNativeSetTargetOffset(s32 thread) {
-    SlotObject *slotObject;
+int x3_sbNativeSetTargetOffset(SbThread *thread, int *status) {
+    RgDispModel *slotObject;
 
     if (x3_VM_PLUGIN_CNT_GET(thread) <= 0 || x3_VM_PLUGIN_CNT_GET(thread) >= 5) {
         x3_sbSlotJumpRequest(thread, 2);
@@ -1541,26 +1351,26 @@ s32 x3_sbNativeSetTargetOffset(s32 thread) {
         return 0;
     }
     if (x3_vmArgTagIsZero(thread, 2) == 0) {
-        slotObject->vectorC0[0] = x3_vmArgGet(thread, 2) * 0.01f;
+        slotObject->effectOffset.x = x3_vmArgGet(thread, 2) * 0.01f;
     }
     if (x3_vmArgTagIsZero(thread, 3) == 0) {
-        slotObject->vectorC0[1] = x3_vmArgGet(thread, 3) * 0.01f;
+        slotObject->effectOffset.y = x3_vmArgGet(thread, 3) * 0.01f;
     }
     if (x3_vmArgTagIsZero(thread, 4) == 0) {
-        slotObject->vectorC0[2] = x3_vmArgGet(thread, 4) * 0.01f;
+        slotObject->effectOffset.z = x3_vmArgGet(thread, 4) * 0.01f;
     }
     return 1;
 }
 
-s32 x3_breakableCountdownStart(SlotObject *slotObject, s32 mode);
+void x3_breakableCountdownStart(void *slot, s32 value);
 
 /* Script native: for a slot, clear flag 0x800000, set 0x800 and call breakableCountdownStart when argument 2 is zero.
  */
-s32 x3_sbNativeEntrySetFlag(s32 thread) {
-    SlotObject *slotObject;
+int x3_sbNativeEntrySetFlag(SbThread *thread, int *status) {
+    RgDispModel *slotObject;
     s32 dispModelIndex;
 
-    if (x3_VM_PLUGIN_CNT_GET() != 2) {
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 2) {
         x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
@@ -1570,21 +1380,21 @@ s32 x3_sbNativeEntrySetFlag(s32 thread) {
         if (x3_vmArgGet(thread, 2) != 0) {
             return 0;
         }
-        slotObject->flags = (slotObject->flags & 0xFF7FFFFF) | 0x800;
+        slotObject->modelFlags = (slotObject->modelFlags & 0xFF7FFFFF) | 0x800;
         x3_breakableCountdownStart(slotObject, 1);
         return 1;
     }
     return 0;
 }
 
-s32 x3_characterStunStart(SlotObject *slotObject, s32 mode);
+int x3_characterStunStart(void *slot, s32 endless);
 
 /* Script native: return characterStunStart(slot, 1) != 0 for a slot. */
-s32 x3_sbNativeTrapEffect(s32 thread) {
-    SlotObject *slotObject;
+int x3_sbNativeTrapEffect(SbThread *thread, int *status) {
+    RgDispModel *slotObject;
     s32 dispModelIndex;
 
-    if (x3_VM_PLUGIN_CNT_GET() != 1) {
+    if (x3_VM_PLUGIN_CNT_GET(thread) != 1) {
         x3_sbSlotJumpRequest(thread, 2);
         return 0;
     }
@@ -1596,14 +1406,12 @@ s32 x3_sbNativeTrapEffect(s32 thread) {
     return 0;
 }
 
-void x3_mapUnitSetPosition(SlotObject *linkedObject, Vector4 *dest);
-
-void x3_breakableDetachOpenBox(SlotObject *slotObject);
+void x3_breakableDetachOpenBox(void *dispModel);
 
 /* Script native: link a slot to another slot id (linkedSlot) and copy its vector with mapUnitSetPosition. */
-s32 x3_sbNativeSikomiObject(s32 thread) {
-    SlotObject *slotObject;
-    SlotObject *linkedObject;
+int x3_sbNativeSikomiObject(SbThread *thread, int *status) {
+    RgDispModel *slotObject;
+    RgDispModel *linkedObject;
     s32 value;
     s32 mode;
 
@@ -1617,17 +1425,17 @@ s32 x3_sbNativeSikomiObject(s32 thread) {
     }
     value = x3_vmArgGet(thread, 2);
     if (value == 0) {
-        slotObject->linkedSlot = 0;
+        slotObject->linkedKey = 0;
         return 1;
     }
     linkedObject = x3_RgDispModelFindByKey(value);
     if (linkedObject == 0) {
         return 0;
     }
-    slotObject->linkedSlot = value;
-    x3_mapUnitSetPosition(linkedObject, &slotObject->pos);
-    if (linkedObject->kind == 4) {
-        linkedObject->flags |= 8;
+    slotObject->linkedKey = value;
+    x3_mapUnitSetPosition(linkedObject, &slotObject->position);
+    if (linkedObject->spawnKind == 4) {
+        linkedObject->modelFlags |= 8;
         x3_mapUnitCollisionSet(linkedObject, 0);
     }
     if (x3_vmArgTagIsZero(thread, 3) != 0) {
@@ -1644,44 +1452,43 @@ s32 x3_sbNativeSikomiObject(s32 thread) {
     return 1;
 }
 
-s32 x3_slotCreateKindFourByCode(s32 thread, s32 value);
+s32 x3_slotCreateKindFourByCode(s32 index, s32 value);
 
-s32 x3_slotCreateActorChild(s32 thread);
+s32 x3_slotCreateActorChild(s32 index);
 
-s32 x3_slotCreateDoor(s32 thread, s32 value);
+s32 x3_slotCreateDoor(s32 index, s32 value);
 
-s32 x3_slotCreateDisplayRecord(s32 thread, s32 value);
+s32 x3_slotCreateDisplayRecord(s32 index, s32 value);
 
-s32 x3_slotCreateEmitter(s32 thread, s32 value);
+s32 x3_slotCreateEmitter(s32 index, s32 value);
 
-s32 x3_slotCreateShape(s32 thread, s32 value);
+s32 x3_slotCreateShape(s32 index, s32 value);
 
-s32 x3_slotCreateChildTable(s32 thread, s32 value);
+s32 x3_slotCreateChildTable(s32 index, s32 value);
 
-s32 x3_slotCreateEffect(s32 firstNativeArg, s32 secondNativeArg, s32 thirdNativeArg);
+s32 x3_slotCreateEffect(s32 firstNativeArg, char *effectFileName, s32 thirdNativeArg);
 
-s32 x3_slotCreateFromActorScan(s32 thread, s32 value, s32 second);
+s32 x3_slotCreateFromActorScan(s32 index, s32 value, s32 second);
 
-s32 x3_slotCreateFromSpawnDescriptor(s32 thread, s32 value, s32 second);
+s32 x3_slotCreateFromSpawnDescriptor(s32 index, s32 value, s32 second);
 
-s32 x3_slotCreateMatrixTable(s32 thread, s32 value, s32 second);
+s32 x3_slotCreateMatrixTable(s32 index, s32 value, s32 second);
 
-s32 x3_slotCreateKindFour(s32 thread, s32 value);
+s32 x3_slotCreateKindFour(s32 index, s32 value);
 
-s32 x3_slotCreateFocus(s32 thread, s32 value, s32 second);
+s32 x3_slotCreateFocus(s32 index, s32 value, s32 second);
 
 s32 x3_rgDispModelLinkPairAt(s32 index);
 
-s32 x3_vmArgTagGet(s32 thread, s32 index);
 
 /* Script native runtime.setNumber: creates the slot number given by arg 1 of the kind chosen by the selector mask of
    arg 2 (emitter, kind four, shape, door, effect, ...), through the nativeInvoke* helpers, with the optional arguments
    3 and 4. Not a setter of a number. */
-s32 x3_slotCreateBySelector(s32 thread) {
+int x3_slotCreateBySelector(SbThread *thread, int *status) {
     s32 index;
     s32 selector;
     s32 thirdNativeValue;
-    void *thirdNativeEntry;
+    char *thirdNativeEntry;
     s32 fourthNativeValue;
     s32 result;
 
@@ -1725,15 +1532,13 @@ s32 x3_slotCreateBySelector(s32 thread) {
     case 0x200: result = x3_slotCreateFromSpawnDescriptor(index, thirdNativeValue, fourthNativeValue); break;
     case 0x400: result = x3_slotCreateFromActorScan(index, thirdNativeValue, fourthNativeValue); break;
     case 0x2000: result = x3_slotCreateMatrixTable(index, thirdNativeValue, fourthNativeValue); break;
-    case 0x4000: result = x3_slotCreateEffect(index, (s32)thirdNativeEntry, fourthNativeValue); break;
+    case 0x4000: result = x3_slotCreateEffect(index, thirdNativeEntry, fourthNativeValue); break;
     case 0x8000: result = x3_slotCreateFocus(index, thirdNativeValue, fourthNativeValue); break;
     case 0x20000: result = x3_slotCreateChildTable(index, thirdNativeValue); break;
     default: return 0;
     }
     return result;
 }
-
-typedef struct RgDispModel RgDispModel;
 
 /* Argument block passed by address to the native lookup helpers. */
 typedef struct NativeArgPair {
@@ -1747,27 +1552,24 @@ typedef struct NativeArgTriple {
     /* 0x8 */ s32 thirdNativeArg;
 } NativeArgTriple;
 
-s32 x3_personCreate();
-
-/* Packs the two arguments into a NativeArgPair and passes its address to personCreate. */
+/* Passes the key and value to personCreate. */
 s32 x3_slotCreateEmitter(s32 firstNativeArg, s32 secondNativeArg) {
-    NativeArgPair nativeArgs;
+    ModelSlotRequest nativeArgs;
 
-    nativeArgs.firstNativeArg = firstNativeArg;
-    nativeArgs.secondNativeArg = secondNativeArg;
-    return x3_personCreate(&nativeArgs.firstNativeArg);
+    nativeArgs.key = firstNativeArg;
+    nativeArgs.value = secondNativeArg;
+    return x3_personCreate(&nativeArgs);
 }
 
-s32 x3_castCharacterCreate();
-
-/* Packs (second, third) with a zero first word into a NativeArgTriple and passes it to castCharacterCreate. */
+/* Passes (key, character) with no encounter code to castCharacterCreate. The original passes a 12-byte block, and the
+ * callee writes its result word after it. The port passes the whole request. */
 s32 x3_slotCreateKindFour(s32 secondNativeArg, s32 thirdNativeArg) {
-    NativeArgTriple nativeArgs;
+    CastCharacterRequest nativeArgs = {0};
 
-    nativeArgs.secondNativeArg = secondNativeArg;
-    nativeArgs.thirdNativeArg = thirdNativeArg;
-    nativeArgs.firstNativeArg = 0;
-    return x3_castCharacterCreate(&nativeArgs.firstNativeArg);
+    nativeArgs.slotResourceId = secondNativeArg;
+    nativeArgs.variantId = thirdNativeArg;
+    nativeArgs.sourceId = 0;
+    return x3_castCharacterCreate(&nativeArgs);
 }
 
 typedef struct NativeMethodEntry {
@@ -1775,32 +1577,32 @@ typedef struct NativeMethodEntry {
     /* 0x2 */ short methodSlot;
 } NativeMethodEntry;
 
-NativeMethodEntry *x3_encounterCodeFind(s32 index);
+const NativeMethodEntry *x3_encounterCodeFind(s32 nativeCode);
 
-void x3_characterResourceGet(short methodSlot);
+void *x3_characterResourceGet(s32 id);
 
 /* Looks up the method entry of secondNativeArg; when it exists, creates a kind-four slot from (second, first, method
  * slot) and, on success, calls characterResourceGet with the method slot. */
 s32 x3_slotCreateKindFourByCode(s32 firstNativeArg, s32 secondNativeArg) {
-    NativeMethodEntry *methodEntry;
-    NativeArgTriple nativeArgs;
+    const NativeMethodEntry *methodEntry;
+    CastCharacterRequest nativeArgs = {0};
     s32 invokeResult;
 
     methodEntry = x3_encounterCodeFind(secondNativeArg);
     if (methodEntry == 0) {
         return 0;
     }
-    nativeArgs.firstNativeArg = secondNativeArg;
-    nativeArgs.secondNativeArg = firstNativeArg;
-    nativeArgs.thirdNativeArg = methodEntry->methodSlot;
-    invokeResult = x3_castCharacterCreate(&nativeArgs.firstNativeArg);
+    nativeArgs.sourceId = secondNativeArg;
+    nativeArgs.slotResourceId = firstNativeArg;
+    nativeArgs.variantId = methodEntry->methodSlot;
+    invokeResult = x3_castCharacterCreate(&nativeArgs);
     if (invokeResult != 0) {
         x3_characterResourceGet(methodEntry->methodSlot);
     }
     return invokeResult;
 }
 
-s32 x3_breakablePartCreate();
+s32 x3_breakablePartCreate(void *request);
 
 /* Packs the two arguments into a NativeArgPair and passes its address to breakablePartCreate. */
 s32 x3_slotCreateDisplayRecord(s32 firstNativeArg, s32 secondNativeArg) {
@@ -1811,15 +1613,13 @@ s32 x3_slotCreateDisplayRecord(s32 firstNativeArg, s32 secondNativeArg) {
     return x3_breakablePartCreate(&nativeArgs.firstNativeArg);
 }
 
-s32 x3_breakableObjectCreate();
-
-/* Packs the two arguments into a NativeArgPair and passes its address to breakableObjectCreate. */
+/* Passes the key and value to breakableObjectCreate. */
 s32 x3_slotCreateShape(s32 firstNativeArg, s32 secondNativeArg) {
-    NativeArgPair nativeArgs;
+    ModelSlotRequest nativeArgs;
 
-    nativeArgs.firstNativeArg = firstNativeArg;
-    nativeArgs.secondNativeArg = secondNativeArg;
-    return x3_breakableObjectCreate(&nativeArgs.firstNativeArg);
+    nativeArgs.key = firstNativeArg;
+    nativeArgs.value = secondNativeArg;
+    return x3_breakableObjectCreate(&nativeArgs);
 }
 
 s32 x3_invisibleActorCreate(s32 *argument);
@@ -1832,15 +1632,13 @@ s32 x3_slotCreateActorChild(s32 signature) {
     return x3_invisibleActorCreate(&argument);
 }
 
-s32 x3_doorLeafCreate();
-
-/* Packs the two arguments into a NativeArgPair and passes its address to doorLeafCreate. */
+/* Passes the key and the part table row to doorLeafCreate, which does not read the variant. */
 s32 x3_slotCreateDoor(s32 firstNativeArg, s32 secondNativeArg) {
-    NativeArgPair nativeArgs;
+    TableSlotRequest nativeArgs = {0};
 
-    nativeArgs.firstNativeArg = firstNativeArg;
-    nativeArgs.secondNativeArg = secondNativeArg;
-    return x3_doorLeafCreate(&nativeArgs.firstNativeArg);
+    nativeArgs.resourceId = firstNativeArg;
+    nativeArgs.index = secondNativeArg;
+    return x3_doorLeafCreate(&nativeArgs);
 }
 
 void x3_RgDispModelLink(RgDispModel *model, RgDispModel *partner);
@@ -1859,7 +1657,7 @@ s32 x3_rgDispModelLinkPairAt(s32 modelIndex) {
     return 1;
 }
 
-s32 x3_treasureBoxCreate();
+s32 x3_treasureBoxCreate(void *request);
 
 /* Packs (first, third, second) into a NativeArgTriple and passes its address to treasureBoxCreate. */
 s32 x3_slotCreateFromSpawnDescriptor(s32 firstNativeArg, s32 secondNativeArg, s32 thirdNativeArg) {
@@ -1871,58 +1669,48 @@ s32 x3_slotCreateFromSpawnDescriptor(s32 firstNativeArg, s32 secondNativeArg, s3
     return x3_treasureBoxCreate(&nativeArgs.firstNativeArg);
 }
 
-s32 x3_pickupCreate();
 
-/* Packs (first, third, second) into a NativeArgTriple and passes its address to pickupCreate. */
+/* Passes (first, third, second) as a pickup request to pickupCreate. */
 s32 x3_slotCreateFromActorScan(s32 firstNativeArg, s32 secondNativeArg, s32 thirdNativeArg) {
-    NativeArgTriple nativeArgs;
+    PickupRequest nativeArgs;
 
-    nativeArgs.firstNativeArg = firstNativeArg;
-    nativeArgs.secondNativeArg = thirdNativeArg;
-    nativeArgs.thirdNativeArg = secondNativeArg;
-    return x3_pickupCreate(&nativeArgs.firstNativeArg);
+    nativeArgs.scanFromIndex = firstNativeArg;
+    nativeArgs.scanMode = thirdNativeArg;
+    nativeArgs.itemKey = secondNativeArg;
+    return x3_pickupCreate(&nativeArgs);
 }
 
-s32 x3_elevatorPartCreate();
-
-/* Packs the three arguments into a NativeArgTriple and passes its address to elevatorPartCreate. */
+/* Passes the key, the part table row and the variant to elevatorPartCreate. */
 s32 x3_slotCreateMatrixTable(s32 firstNativeArg, s32 secondNativeArg, s32 thirdNativeArg) {
-    NativeArgTriple nativeArgs;
+    TableSlotRequest nativeArgs;
 
-    nativeArgs.firstNativeArg = firstNativeArg;
-    nativeArgs.secondNativeArg = secondNativeArg;
-    nativeArgs.thirdNativeArg = thirdNativeArg;
-    return x3_elevatorPartCreate(&nativeArgs.firstNativeArg);
+    nativeArgs.resourceId = firstNativeArg;
+    nativeArgs.index = secondNativeArg;
+    nativeArgs.variant = thirdNativeArg;
+    return x3_elevatorPartCreate(&nativeArgs);
 }
 
-s32 x3_effectSlotCreate();
+/* Passes the key, the source unit and the effect key of the file name to effectSlotCreate. */
+s32 x3_slotCreateEffect(s32 firstNativeArg, char *effectFileName, s32 thirdNativeArg) {
+    ScriptEffectRequest nativeArgs;
 
-s32 x3_srsParseEffectFileName();
-
-/* Packs (first, third, srsParseEffectFileName(second)) into a NativeArgTriple and passes its address to
- * effectSlotCreate. */
-s32 x3_slotCreateEffect(s32 firstNativeArg, s32 secondNativeArg, s32 thirdNativeArg) {
-    NativeArgTriple nativeArgs;
-
-    nativeArgs.firstNativeArg = firstNativeArg;
-    nativeArgs.secondNativeArg = thirdNativeArg;
-    nativeArgs.thirdNativeArg = x3_srsParseEffectFileName(secondNativeArg);
-    return x3_effectSlotCreate(&nativeArgs.firstNativeArg);
+    nativeArgs.id = firstNativeArg;
+    nativeArgs.sourceId = thirdNativeArg;
+    nativeArgs.variantId = x3_srsParseEffectFileName(effectFileName);
+    return x3_effectSlotCreate(&nativeArgs);
 }
 
-s32 x3_servicePointCreate();
-
-/* Packs the three arguments into a NativeArgTriple and passes its address to servicePointCreate. */
+/* Passes the three arguments to servicePointCreate. */
 s32 x3_slotCreateFocus(s32 firstNativeArg, s32 secondNativeArg, s32 thirdNativeArg) {
-    NativeArgTriple nativeArgs;
+    PointRequest nativeArgs;
 
-    nativeArgs.firstNativeArg = firstNativeArg;
-    nativeArgs.secondNativeArg = secondNativeArg;
-    nativeArgs.thirdNativeArg = thirdNativeArg;
-    return x3_servicePointCreate(&nativeArgs.firstNativeArg);
+    nativeArgs.id = firstNativeArg;
+    nativeArgs.index = secondNativeArg;
+    nativeArgs.argument = thirdNativeArg;
+    return x3_servicePointCreate(&nativeArgs);
 }
 
-s32 x3_childPartCreate();
+s32 x3_childPartCreate(void *request);
 
 /* Packs the two arguments into a NativeArgPair and passes its address to childPartCreate. */
 s32 x3_slotCreateChildTable(s32 firstNativeArg, s32 secondNativeArg) {

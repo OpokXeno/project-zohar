@@ -1,11 +1,17 @@
 #include "common.h"
 #include "shared.h"
-
-/* A 128-bit store or load of the +0x30 analog group (a C store of a zero is `por $4,$0,$0; sq $4,0x30(pad)`;
- * QuadwordZero would drop the por and change the register allocation of xglPadRead). */
-typedef unsigned int PadQuadword __attribute__((mode(TI)));
-
+#include "main/assert_fail.h"
+#include "debug_break.h"
+#include "main/heap_test.h"
 #include "main/xgl_pad.h"
+
+/* The RgHeap allocator with its six heaps, its checks and dumps, and the windows of the heap viewer.
+ *
+ * Port: the block header holds two pointers, so it grows from 0x40 bytes and keeps a multiple of
+ * 16 bytes (the payload alignment the allocator checks). Every size the code derives from it is
+ * sizeof. The heaps are an array of the head record, which the original kept 0x20 bytes apart.
+ * The window rows of the heap viewer carry the heap or the heap id in one pointer slot (the
+ * window's user data) and their callbacks as typed function pointers. */
 
 extern PadRecord x3_PadData[2];
 
@@ -76,7 +82,7 @@ struct RgHeapBlock {
     u16 line;
     char module[32];
     u8 magic[16];
-};
+} __attribute__((aligned(16))); /* the header keeps a multiple of 16 bytes with pointers of any size */
 
 /*
  * The heap head: top and size are printed as "heap = %p top = %p size = %d",
@@ -104,15 +110,10 @@ extern const char x3_heapMakeBlockComment[];
 
 struct RgHeapBlock *x3__SetHeapHead(struct RgHeapBlock *heapBlock, u32 blockLength);
 
-/* One 0x20-byte heap slot per heap id: the RgHeap head, then 0xC bytes not modeled. */
-struct RgHeapSlot {
-    struct RgHeap heap;
-    unsigned char unmodeled_14[0xC];
-};
-
-/* InstanceOfRgHeapById: the heap heapId (0x20 bytes apart); its 0x800-byte arena is set up by the first call, tracked
- * by a word flag per id. */
-static struct RgHeapSlot heapInstances[HEAP_MAX];
+/* InstanceOfRgHeapById: the heap heapId (the original kept them 0x20 bytes apart; the record is larger with 8-byte
+ * pointers, so they are an array of the record); its 0x800-byte arena is set up by the first call, tracked by a word
+ * flag per id. */
+static struct RgHeap heapInstances[HEAP_MAX];
 
 static unsigned char heapArenas[HEAP_MAX][HEAP_ARENA_SIZE];
 extern int x3_heapArenaInitialized[HEAP_MAX];
@@ -132,17 +133,18 @@ struct HeapMapLayout {
 void testWindowGetInfo(int window, struct HeapMapLayout *pInfo);
 void testWindowDrawLine(int window, int x0, int y0, int x1, int y1, u32 color);
 
+/* A row of a debug window: its two callbacks (the pad and the paint of the heap map), its name and line, the
+ * window's user data (the heap of a map window, the heap id of a row of the overview) and the callback that opens
+ * the row's window. */
+typedef void (*HeapWindowCallback)(int window);
 struct HeapWindowRow {
-    void *callbacks[2];
+    HeapWindowCallback callbacks[2];
     char *pModuleName;
     u16 *pLine;
     unsigned char unmodeled_10[0x24];
-    union {
-        struct RgHeap *pHeap;
-        u32 heapId;
-    } heap;
+    void *userData;
     unsigned char unmodeled_38[0x8];
-    void *windowCallback;
+    HeapWindowCallback windowCallback;
     unsigned char unmodeled_44[0xc];
 };
 
@@ -170,6 +172,7 @@ int testWindowFindByName(int parentWindow, const char *pName);
 void testWindowShow(int window);
 
 int testWindowCreate(struct WindowCreateParam *pParam, int parentWindow);
+void testWindowSetRefreshCallback(int window, HeapWindowCallback refresh);
 
 extern const char x3_heapAssertHeapNilFormat[40];
 extern const char x3_heapMakeBlockComment[48];
@@ -178,18 +181,21 @@ extern const char x3_heapMakeBlockComment[48];
 extern char x3_heapWindowAllocTitle[16];
 
 /* Heap assert: prints the failed expression with its source position, dumps pHeap when it is set (else the NIL text),
- * then spins forever. */
-void x3__Error(const char *pExpression, const void *unused, struct RgHeap *pHeap, const char *pSourceFile, int line) {
-    printf("-------- Heap Assert %s ---------\n");
+ * then stops.
+ *
+ * The header line names the comment of the check (make block, init-2): its format has a %s that the original filled
+ * from the comment, which its call happened to leave in the right place. The port passes it. The original stopped by
+ * spinning for ever. The port reports the trap and returns, as its other traps do. */
+void x3__Error(const char *pExpression, const void *comment, struct RgHeap *pHeap, const char *pSourceFile, int line) {
+    printf("-------- Heap Assert %s ---------\n", comment != 0 ? (const char *)comment : "");
     printf("%s (in %s at %d)\n\n", pExpression, pSourceFile, line);
     if (pHeap != 0) {
-        printf("heap = %p top = %p size = %d\n\n", pHeap, pHeap->top, pHeap->arenaSize);
+        printf("heap = %p top = %p size = %d\n\n", (void *)pHeap, (void *)pHeap->top, pHeap->arenaSize);
         x3_RgHeapDump_sub(pHeap, "heap-dump", "test.euc.c", 41);
     } else {
-        printf(x3_heapAssertHeapNilFormat);
+        printf("%s", x3_heapAssertHeapNilFormat);
     }
-    for (;;) {
-    }
+    DEBUG_BREAK();
 }
 
 /* Format of the assert dump when there is no heap; the "gAMe sHoW" stamp at +0x10 is heapMagicStringPtr. */
@@ -302,9 +308,9 @@ void x3__MergeBlocks(struct RgHeapBlock *pHead) {
 struct RgHeap *x3_InstanceOfRgHeapById(u32 heapId) {
     if (x3_heapArenaInitialized[heapId] == 0) {
         x3_heapArenaInitialized[heapId] = 1;
-        x3_InitRgHeap(&heapInstances[heapId].heap, heapArenas[heapId], HEAP_ARENA_SIZE);
+        x3_InitRgHeap(&heapInstances[heapId], heapArenas[heapId], HEAP_ARENA_SIZE);
     }
-    return &heapInstances[heapId].heap;
+    return &heapInstances[heapId];
 }
 
 /* Resets pHeap to one free block that covers its whole arena. */
@@ -415,7 +421,7 @@ void *x3_RgHeapAllocById(u32 heapId, u32 requestedBytes, const char *pSourceFile
         x3__InsertNext(pHeap->allocHead, pFit);
     }
     payloadAddress = pFit + 1;
-    if (((u32)payloadAddress & (HEAP_PAYLOAD_ALIGN - 1)) != 0) {
+    if (((uintptr_t)payloadAddress & (HEAP_PAYLOAD_ALIGN - 1)) != 0) {
         x3__Error("(((int)(u_char*)pAlloc + HEAD_SIZE) & 0xf) == 0", "not aligned block", pHeap, "test.euc.c", 309);
     }
     return payloadAddress;
@@ -535,7 +541,8 @@ void x3_RgHeapDump_sub(struct RgHeap *pHeap, const char *pComment, const char *p
     if (heapBlock != 0) {
         do {
             printf("%p : size = %x(%d) next:%p allocated at %s,%d\n", heapBlock,
-                   heapBlock->blockLength - sizeof(struct RgHeapBlock), heapBlock->blockLength, heapBlock->chainNext,
+                   (unsigned int)(heapBlock->blockLength - sizeof(struct RgHeapBlock)), heapBlock->blockLength,
+                   (void *)heapBlock->chainNext,
                    heapBlock->module + 1, heapBlock->line);
             heapBlock = heapBlock->chainNext;
         } while (heapBlock != pHeap->allocHead);
@@ -635,7 +642,7 @@ void x3_heapWindowPaintMap(int window) {
     heapBlock = pHeap->allocHead;
     if (heapBlock != 0) {
         do {
-            arenaOffset = (u8 *)heapBlock - (u8 *)pHeap->top;
+            arenaOffset = (u32)((u8 *)heapBlock - (u8 *)pHeap->top);
             cellIndex = arenaOffset / pHeap->mapStride;
             blockCells = heapBlock->blockLength / pHeap->mapStride;
             blockRow = cellIndex / pHeap->mapStride;
@@ -697,7 +704,6 @@ extern char *x3_heapWindowTitles[8];
 extern struct HeapWindowRowTemplate x3_heapWindowRowTemplate;
 extern char x3_heapWindowEmptyModuleName[4];
 
-void x3_assertFailed(const char *pText, const char *pSourceFile, int line);
 
 /* Shows the window of one heap (heap id from the user data of parentWindow) or creates it with one row bound to that
  * heap. */
@@ -707,7 +713,8 @@ void x3_heapWindowCreate(int parentWindow) {
     u32 heapId;
     int window;
 
-    heapId = (u32)testWindowGetUserData(parentWindow);
+    /* The window user data of a heap list entry is the heap id itself, stored in the pointer-sized slot. */
+    heapId = (u32)(uintptr_t)testWindowGetUserData(parentWindow);
     if (heapId >= HEAP_MAX) {
         x3_assertFailed("nId>=0 && nId < HEAP_MAX", "test.euc.c", 680);
     }
@@ -724,7 +731,7 @@ void x3_heapWindowCreate(int parentWindow) {
     window = testWindowCreate(&windowSpec, parentWindow);
     row = x3_heapWindowRowTemplate.row;
     row.pModuleName = x3_heapWindowEmptyModuleName;
-    row.heap.pHeap = x3_InstanceOfRgHeapById(heapId);
+    row.userData = x3_InstanceOfRgHeapById(heapId);
     testWindowAddRow(window, &row);
 }
 
@@ -786,27 +793,27 @@ void x3_heapOverviewWindowOpen(int parentWindow) {
     testWindowSetColumnTable(window, (const unsigned char *)&x3_heapOverviewWindowColumnTable);
     row = x3_heapOverviewRowTemplate.row;
     row.pModuleName = x3_heapWindowTitleHeapZero;
-    row.heap.heapId = 0;
+    row.userData = (void *)(uintptr_t)0;
     testWindowAddRow(window, &row);
     row = x3_heapOverviewRowTemplate.row;
     row.pModuleName = x3_heapWindowTitleHeapOne;
-    row.heap.heapId = 1;
+    row.userData = (void *)(uintptr_t)1;
     testWindowAddRow(window, &row);
     row = x3_heapOverviewRowTemplate.row;
     row.pModuleName = x3_heapWindowTitleHeapTwo;
-    row.heap.heapId = 2;
+    row.userData = (void *)(uintptr_t)2;
     testWindowAddRow(window, &row);
     row = x3_heapOverviewRowTemplate.row;
     row.pModuleName = x3_heapWindowTitleHeapThree;
-    row.heap.heapId = 3;
+    row.userData = (void *)(uintptr_t)3;
     testWindowAddRow(window, &row);
     row = x3_heapOverviewRowTemplate.row;
     row.pModuleName = x3_heapWindowTitleSystem;
-    row.heap.heapId = 4;
+    row.userData = (void *)(uintptr_t)4;
     testWindowAddRow(window, &row);
     row = x3_heapOverviewRowTemplate.row;
     row.pModuleName = x3_heapWindowTitleMatrix;
-    row.heap.heapId = 5;
+    row.userData = (void *)(uintptr_t)5;
     testWindowAddRow(window, &row);
     debugWindowPrintf("window close not %d", window);
 }
@@ -970,27 +977,27 @@ char *x3_heapWindowTitles[8] = {
 /* Row templates: a HeapWindowRow (callbacks, module name, line pointer, the bytes the code does not read,
  * the window callback at +0x40) followed by 0x50 more bytes; the -1 word at +0x58 is in that tail. */
 struct HeapWindowRowTemplate x3_heapWindowAllocRowTemplate = {
-    {{0, 0}, x3_heapWindowEmptyModuleName, (u16 *)&x3_heapWindowEmptyModuleName[2], {4}, {0}, {0}, 0, {0}},
+    {{0, 0}, x3_heapWindowEmptyModuleName, (u16 *)&x3_heapWindowEmptyModuleName[2], {4}, 0, {0}, 0, {0}},
     {0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff},
 };
 
 struct HeapWindowRowTemplate x3_heapOverviewMenuColumnTable = {
-    {{0, 0}, x3_heapOverviewTitle, 0, {18}, {0}, {0}, (void *)x3_heapOverviewWindowOpen, {0}},
+    {{0, 0}, x3_heapOverviewTitle, 0, {18}, 0, {0}, x3_heapOverviewWindowOpen, {0}},
     {0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff},
 };
 
 struct HeapWindowRowTemplate x3_heapOverviewWindowColumnTable = {
-    {{0, 0}, x3_heapWindowAllocTitle, 0, {18}, {0}, {0}, (void *)x3_heapWindowOpen, {0}},
+    {{0, 0}, x3_heapWindowAllocTitle, 0, {18}, 0, {0}, x3_heapWindowOpen, {0}},
     {0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff},
 };
 
 struct HeapWindowRowTemplate x3_heapOverviewRowTemplate = {
-    {{0, 0}, x3_heapWindowTitleHeapZero, 0, {18}, {0}, {0}, (void *)x3_heapWindowCreate, {0}},
+    {{0, 0}, x3_heapWindowTitleHeapZero, 0, {18}, 0, {0}, x3_heapWindowCreate, {0}},
     {0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff},
 };
 
 struct HeapWindowRowTemplate x3_heapWindowRowTemplate = {
-    {{(void *)x3_heapWindowMapZoom, (void *)x3_heapWindowPaintMap}, x3_heapWindowTitleHeapZero, 0, {20}, {0}, {0}, 0, {0}},
+    {{x3_heapWindowMapZoom, x3_heapWindowPaintMap}, x3_heapWindowTitleHeapZero, 0, {20}, 0, {0}, 0, {0}},
     {0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff},
 };
 

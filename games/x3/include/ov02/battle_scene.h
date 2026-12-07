@@ -4,7 +4,7 @@
 
 #include "ov02/calc_hit.h"
 
-void x3_calcStatAtk(Combatant *attacker, CombatTarget *target);
+void x3_calcStatAtk(BattleCombatant *attacker, CombatTarget *target);
 /* Awards experience and skill points to the roster and applies the learn tables (the test loop's award step). */
 void x3_battleTestAwardExperience(void);
 

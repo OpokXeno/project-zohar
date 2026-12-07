@@ -30,4 +30,8 @@ CharacterResourceEntry *x3_characterResourceGet(int id);
 int x3_characterIdFindByModelKey(int key);
 void *x3_weaponModelKeyAt(int slotNumber);
 
+/* Tests flag 0x800 of the character record with this id; 0 when there is no record. Not related to the game-over table.
+ */
+s32 x3_characterInfoHasFlag800(s32 id);
+
 #endif

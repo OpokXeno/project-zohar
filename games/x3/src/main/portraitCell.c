@@ -1,9 +1,10 @@
 #include "common.h"
 #include "main/portraitCell.h"
 
-#include "gs.h"
 #include "main/fontSprite.h"
-#include "main/xgl_direct_queue.h"
+#include "main/fontQueue.h"
+#include "x3_nj_draw.h"
+#include "main/xglFontDraw.h"
 typedef signed char s8;
 
 typedef unsigned char u8;
@@ -52,63 +53,39 @@ u8 x3_portraitSmallCropRowGet(s32 cellIndex) {
     return x3_gPortraitSmallCropRowTable[cellIndex];
 }
 
-extern u16 gFontClutBase[];
-
-typedef struct GifRecord {
-    u64 packedValue;
-    u64 gsRegister;
-} GifRecord;
-
-#define GIF_PUT(cursor, registerValue, registerAddress)                                                                \
-    (cursor)->packedValue = (registerValue);                                                                           \
-    (cursor)->gsRegister = (registerAddress);                                                                          \
-    (cursor)++
-
-extern GifRecord *x3_xglDirectQueueBuffer;
-extern s32 x3_xglDirectQueueCount;
-void x3_xglDirectQueueSubmitRef(void);
-
-#define GS_TEX2_1 0x16
-
-/* Adds the records written since queueWriteStart to the direct queue count, then submits the queue. */
-static inline void queueCommit(GifRecord *gifCursor, GifRecord *queueWriteStart) {
-    QUEUE_COUNT += ((u32)gifCursor - (u32)queueWriteStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
-}
-
-void x3_nmlPacketGsInit(void);
 int x3_xglFontGetDepthIndex(void);
 /* Draws one portrait cell, 32 pixels wide and height rows high, at origin: the atlas picture (cell index 0 or more,
  * starting at row rowBase of its cell) or a black rectangle (-1). Then the dark frame: six black lines (two on the
- * top edge, left and right edges, two on the bottom edge). */
+ * top edge, left and right edges, two on the bottom edge). The picture takes the colour the font state holds (its
+ * mask), as the original's packet wrote none of its own. The original's region clamp to the cell is not kept: the
+ * texture coordinates already stay inside the cell. */
 void x3_portraitDrawCell(ScreenPoint *origin, s32 cellIndex, s32 rowBase, s32 height) {
     s32 savedMask = x3_xglFontGetStateMask();
     s32 atlasU;
     s32 atlasV;
-    GifRecord *gifCursor;
-    GifRecord *queueWriteStart;
+    X3NjBuilder builder;
+    u32 depth;
 
     if (cellIndex >= 0) {
         atlasU = (cellIndex & 7) * 32 + 256;
         atlasV = (cellIndex >> 3) * 64 + rowBase;
-        x3_nmlPacketGsInit();
-        queueWriteStart = gifCursor = &x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-        GIF_PUT(gifCursor,
-                GS_SET_TEX0(0, 0, GS_PSMT8, 0, 0, 0, 0, gFontClutBase[0] * 32 + x3_portraitPaletteOffsetGet(cellIndex), 0,
-                            0, 0, 1),
-                GS_TEX2_1);
-        GIF_PUT(gifCursor, GS_PRIM_TEXTURED_SPRITE, GS_PRIM);
-        GIF_PUT(gifCursor, GS_SET_CLAMP(2, 2, atlasU, atlasU + 31, atlasV, atlasV + height - 1), GS_CLAMP_1);
-        atlasU <<= 4;
-        atlasV <<= 4;
-        height <<= 4;
-        GIF_PUT(gifCursor, GS_SET_UV(atlasU, atlasV), GS_UV);
-        GIF_PUT(gifCursor, GS_SET_XYZ(origin->x, origin->y, x3_xglFontGetDepthIndex()), GS_XYZ2);
-        atlasU += 512;
-        atlasV += height;
-        GIF_PUT(gifCursor, GS_SET_UV(atlasU, atlasV), GS_UV);
-        GIF_PUT(gifCursor, GS_SET_XYZ(origin->x + 512, origin->y + height, x3_xglFontGetDepthIndex()), GS_XYZ2);
-        queueCommit(gifCursor, queueWriteStart);
+        x3_njb_init(&builder);
+        x3_njb_blend_word(&builder, 0x8000000044ULL);
+        if (x3_njb_atlas(&builder, (unsigned int)x3_portraitPaletteOffsetGet(cellIndex))) {
+            depth = (u32)x3_xglFontGetDepthIndex();
+            atlasU <<= 4;
+            atlasV <<= 4;
+            height <<= 4;
+            x3_njb_begin(&builder, X3_NJB_SPRITES, 0);
+            x3_njb_color(&builder, (uint32_t)savedMask);
+            x3_njb_uv(&builder, atlasU, atlasV);
+            x3_njb_vertex_held(&builder, origin->x, origin->y, depth);
+            x3_njb_uv(&builder, atlasU + 512, atlasV + height);
+            x3_njb_vertex(&builder, origin->x + 512, origin->y + height, depth);
+            x3_njb_end(&builder);
+        } else {
+            height <<= 4;
+        }
     } else {
         height <<= 4;
         x3_fontQueueColorState(0x80000000);

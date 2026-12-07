@@ -2,22 +2,35 @@
 #ifndef INCLUDE_OV04_WORK_AREA_H
 #define INCLUDE_OV04_WORK_AREA_H
 
-/* The minigame's fixed work area in main RAM from 0x980000 (the same region main uses as a scratch buffer for item
-   reads). The overlay does not allocate it: its buffer pointers are initialized to these fixed places. */
+#include "ov04/board.h"
+#include "ov04/actor.h"
+#include "ov04/placed_record.h"
+
+/* The minigame's work area. The console build placed these buffers at fixed addresses from 0x980000. On the host they
+   are one static object, x3_gMinigameWorkArea (defined in minigame_main.c), and the overlay's buffer pointers are
+   initialized to its members. The members that hold structs are typed, so that their sizes follow the host layout. The
+   spare board and the board table keep their original byte sizes because stage files are read into them whole. */
 typedef struct MinigameWorkArea {
-    unsigned char spareBoard[0x4000];      /* 0x00000: gSpareBoard */
-    unsigned char movingActorSlots[0xA80]; /* 0x04000: gMovingActorSlots.slots */
-    unsigned char actorFiles[0x140];       /* 0x04A80: gActorFiles */
-    unsigned char transformPool[0xCFC0];   /* 0x04BC0: gTransformPool */
-    unsigned char placedRecords[0x3F10];   /* 0x11B80: gPlacedRecordTable */
-    unsigned char boardTable[0x97CE0];     /* 0x15A90: gBoardTable */
-    unsigned char passwordData[0x120];     /* 0xAD770: gPasswordData */
-    char passwordTextBuffers[2][0x230];    /* 0xAD890: gPasswordTextBuffer and the word after it */
-    char passwordText[0x230];              /* 0xADCF0: gPasswordText */
-    char passwordTextCopy[0x230];          /* 0xADF20: gPasswordTextCopy */
-    char wrappedPasswordText[0x230];       /* 0xAE150: gWrappedPasswordText */
+    union {
+        BoardImage board;
+        unsigned char bytes[0x4000];
+    } spareBoard;                                        /* gSpareBoard */
+    MovingActorSlot movingActorSlots[MOVING_ACTOR_COUNT]; /* gMovingActorSlots.slots */
+    ActorFileSet actorFiles[4];                           /* gActorFiles */
+    TransformPool transformPool;                          /* gTransformPool */
+    PlacedRecord placedRecords[PLACED_RECORD_COUNT];      /* gPlacedRecordTable */
+    union {
+        BoardImage boards[BOARD_COUNT];
+        unsigned char bytes[0x97CE0];
+    } boardTable;                          /* gBoardTable */
+    unsigned char passwordData[0x120];     /* gPasswordData */
+    char passwordTextBuffers[2][0x230];    /* gPasswordTextBuffer and the word after it */
+    char passwordText[0x230];              /* gPasswordText */
+    char passwordTextCopy[0x230];          /* gPasswordTextCopy */
+    char wrappedPasswordText[0x230];       /* gWrappedPasswordText */
 } MinigameWorkArea;
 
-#define MINIGAME_WORK_AREA ((MinigameWorkArea *)0x00980000)
+extern MinigameWorkArea x3_gMinigameWorkArea;
+#define MINIGAME_WORK_AREA (&x3_gMinigameWorkArea)
 
 #endif

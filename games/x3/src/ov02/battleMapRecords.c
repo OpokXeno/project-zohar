@@ -3,7 +3,6 @@
 #include "ov02/battle_slot.h"
 #include "ov02/battleMapRecords.h"
 
-void x3_battleSlotRelease();
 
 /* Ends a task: the fade steps, screenFlashTick, screenFillEnd and msgObjRelease call it. It releases a task slot
  * (battleSlotRelease), not the map table of this file. */

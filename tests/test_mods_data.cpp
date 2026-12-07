@@ -216,7 +216,7 @@ ZfsSystem *mount_with_layer(const ZGameModule &module, const std::string &folder
 }
 
 void x1_mod(const std::string &folder, const fs::path &out) {
-    const ZGameDiscSpec discs[] = {{"disc 1", "SLUS_204.69", "SLUS-20469", 59940, nullptr}};
+    const ZGameDiscSpec discs[] = {{"disc 1", "SLUS_204.69", "SLUS-20469", 59940, nullptr, nullptr}};
     ZGameModule module = {};
     module.id = "x1";
     module.discs = discs;
@@ -336,8 +336,8 @@ void x1_mod(const std::string &folder, const fs::path &out) {
 }
 
 void x2_mod(const std::string &folder, const fs::path &out) {
-    const ZGameDiscSpec discs[] = {{"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk"},
-                                   {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk"}};
+    const ZGameDiscSpec discs[] = {{"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk", nullptr},
+                                   {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk", nullptr}};
     ZGameModule module = {};
     module.id = "x2";
     module.discs = discs;

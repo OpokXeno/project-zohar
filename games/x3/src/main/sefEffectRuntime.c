@@ -1,57 +1,70 @@
 #include "common.h"
+#include "main/sc_get.h"
 #include "main/sefEffectRuntime.h"
+#include "main/sefEffectTable.h"
+#include "main/sefGeometry.h"
 #include "main/sv_get_image_item.h"
+#include "main/xenoActor.h"
 #include "quadword.h"
+#include "vu0_macro.h"
 
-typedef int s32;
-
-/* One effect record of sefEffectRecords, 0x150 bytes each (sefGeometry.h has the full layout); only the fields below
- * are read here. */
-typedef struct SefEffectRecord {
-    unsigned char unmodeled_00[0x04];
-    s32 noReleaseFlags; /* +0x04: 0x04000000 marks a record that is not released here */
-    s16 resourceType;   /* +0x08: index into svResourceTypeLists */
-    unsigned char unmodeled_0A[0x50 - 0x0A];
-    s32 inUse; /* +0x50: zero for a free record */
-    unsigned char unmodeled_54[0x58 - 0x54];
-    s32 sourceActor; /* +0x58: source actor, compared with the actor argument of sefRunGroupEffectFrames */
-    unsigned char unmodeled_5C[0x70 - 0x5C];
-    s32 effectKey; /* +0x70: effect key, the value the table at sefKeptEffectKeys lists */
-    unsigned char unmodeled_74[0x150 - 0x74];
-} SefEffectRecord;
-
-extern s32 x3_sefEffectRecordCount;
-
+extern int x3_sefEffectRecordCount;
 extern SefEffectRecord *x3_sefEffectRecords;
-s32 x3_sefReleaseEffectRecord(s32);
+extern SefEntryTableShort x3_sefEffectEntryTable;
+extern int x3_gSefAllocRecordCursor;
+extern int x3_gSefEffectSlotCursor;
+extern int x3_gSefFieldTypeFlags[];
+SefEffectRecord *x3_sefGetScheduler(void);
+int x3_sefCreateScheduler(unsigned short *tableId, const SefLinkedContext *scheduleRequest,
+                          const Vector4 *scheduleOffset, const void *loadTag, int reuseIndex);
+int x3_sefScheduleEffectRecord(unsigned short *table, const SefLinkedContext *request, const Vector4 *offset,
+                               const void *loadTag, int delayFrames, int reuseIndex, int flag, int loadFlags);
+void x3_sefReleaseEffectRecord(int recordIndex);
+int x3_sefEffectFlagTest(int mask);
+void x3_sefRunEffectStep(void);
+void x3_sefInstallDrawCallbacks(void);
+void x3_sefClearEffectTallies(void);
+int x3_sefRunEffectRecords(SefEffectRecord *only);
+void x3_sdvExecOwnerAlters(SefEffectRecord *record);
+void x3_sefEffectGroupStep(SefEffectGroup *group);
+int x3_sefCountOwnerGroupRecords(int effectKey, unsigned short createdStep);
+void x3_sefClearOwnerGroupFlags(int effectKey, unsigned short createdStep, int mask);
+void x3_sefRegisterGroupCenter(int effectKey, unsigned short createdStep);
+int x3_sefCountFlaggedEffects(const SefEffectRecord *record);
+int x3_srsParseEffectFileName(char *fileName);
+void x3_svSceneFlagsSet(unsigned int mask);
+void x3_scWaterCrossingTableReset(int mode);
+
+/* The kind of record flags: the record is kept for the replay after a battle and is not released here. */
+#define SEF_RECORD_KEPT 0x04000000
 
 /* Calls sefReleaseEffectRecord for every in-use effect record whose bit 0x04000000 (a record kept for replay) is clear.
  */
 void x3_sefReleaseUnflaggedRecords(void) {
-    s32 i;
+    int i;
 
     for (i = 0; i < x3_sefEffectRecordCount; i++) {
-        if (x3_sefEffectRecords[i].inUse != 0 && (x3_sefEffectRecords[i].noReleaseFlags & 0x04000000) == 0) {
+        if (x3_sefEffectRecords[i].inUse != 0 && (x3_sefEffectRecords[i].flags & SEF_RECORD_KEPT) == 0) {
             x3_sefReleaseEffectRecord(i);
         }
     }
 }
 
-/* sefKeptEffectKeys: owner keys, -1 terminated. */
-extern s32 x3_sefKeptEffectKeys[];
+/* sefKeptEffectKeys: effect keys, -1 terminated. */
+int x3_sefKeptEffectKeys[] = {0x00136014, 0x00136015, -1, 0};
 
 /* Calls sefReleaseEffectRecord for every in-use effect record whose effect key is not in the sefKeptEffectKeys list
  * (the two effects kept in an E.S. battle). */
 void x3_sefReleaseUnlistedEffects(void) {
-    s32 i;
-    s32 ownerIndex;
-    s32 isUnlisted;
+    int i;
+    int keyIndex;
+    int isUnlisted;
 
     for (i = 0; i < x3_sefEffectRecordCount; i++) {
         if (x3_sefEffectRecords[i].inUse != 0) {
             isUnlisted = 1;
-            for (ownerIndex = 0; x3_sefKeptEffectKeys[ownerIndex] != -1; ownerIndex++) {
-                if (x3_sefEffectRecords[i].effectKey == x3_sefKeptEffectKeys[ownerIndex]) {
+            for (keyIndex = 0; x3_sefKeptEffectKeys[keyIndex] != -1; keyIndex++) {
+                if (x3_sefEffectRecords[i].effectKey == x3_sefKeptEffectKeys[keyIndex]) {
                     isUnlisted = 0;
                 }
             }
@@ -62,58 +75,39 @@ void x3_sefReleaseUnlistedEffects(void) {
     }
 }
 
-extern SvTypeList x3_svResourceTypeLists[];
-void *x3_sefGetActorSlot(s32 index);
-s32 x3_sefEffectInstanceRelease();
-s32 x3_sefReleaseSlotsByKey();
-
-/* One actor of the table sefGetActorSlot indexes. */
-typedef struct SefGroupActor {
-    unsigned char unmodeled_00[0x04];
-    s32 sourceActor; /* +0x04: source actor, compared with the actor argument of sefRunGroupEffectFrames */
-    unsigned char unmodeled_08[0x14 - 0x08];
-    s32 effectKey; /* +0x14: effect key */
-    unsigned char unmodeled_18[0x5C - 0x18];
-    s16 actorId; /* +0x5C: id sefGetEffectTransform maps to a spawn output */
-    signed char unmodeled_5E;
-    signed char resourceType; /* +0x5F: index into svResourceTypeLists */
-} SefGroupActor;
-
-extern s32 x3_gSefAllocRecordCursor;
-extern s32 x3_gSefEffectSlotCursor;
-
 /*
- * Releases the in-use effect records and the actors whose image list carries the file key fileKey
- * (the effect key of the file). A negative fileKey matches every record and actor.
+ * Releases the in-use effect records and the groups whose image list carries the file key fileKey (the effect key of
+ * the file). A negative fileKey matches every record and group.
  */
-void x3_sefReleaseFileEffects(s32 fileKey) {
-    s32 i;
+void x3_sefReleaseFileEffects(int fileKey) {
+    int i;
 
     for (i = 0; i < x3_sefEffectRecordCount; i++) {
         if (x3_sefEffectRecords[i].inUse != 0) {
-            if (fileKey < 0 || x3_svResourceTypeLists[x3_sefEffectRecords[i].resourceType].effectKey == fileKey) {
+            if (fileKey < 0 || x3_svResourceTypeLists[x3_sefEffectRecords[i].mapper].effectKey == fileKey) {
                 x3_sefReleaseSlotsByKey(i, 1);
                 x3_sefReleaseEffectRecord(i);
             }
         }
     }
-    for (i = 0; i < 40; i++) {
-        SefGroupActor *actor = x3_sefGetActorSlot(i);
-        if (actor != 0) {
-            if (fileKey < 0 || x3_svResourceTypeLists[actor->resourceType].effectKey == fileKey) {
-                x3_sefEffectInstanceRelease(actor);
+    for (i = 0; i < SEF_GROUP_COUNT; i++) {
+        SefEffectGroup *group = x3_sefGetActorSlot(i);
+
+        if (group != 0) {
+            if (fileKey < 0 || x3_svResourceTypeLists[group->mapper].effectKey == fileKey) {
+                x3_sefEffectInstanceRelease(group);
             }
         }
     }
 }
 
 /*
- * Releases the effect records and actors of the effect key effectKey. A negative
- * effectKey matches all of them (and resets the record and slot cursors); a key of kind 3 or with sub number 0 names a
- * file and goes to sefReleaseFileEffects instead.
+ * Releases the effect records and groups of the effect key effectKey. A negative effectKey matches all of them (and
+ * resets the record and slot cursors), a key of kind 3 or with sub number 0 names a file and goes to
+ * sefReleaseFileEffects instead.
  */
-void x3_sefReleaseOwnerEffects(s32 effectKey) {
-    s32 i;
+void x3_sefReleaseOwnerEffects(int effectKey) {
+    int i;
 
     if (effectKey < 0) {
         x3_gSefAllocRecordCursor = 0;
@@ -129,67 +123,35 @@ void x3_sefReleaseOwnerEffects(s32 effectKey) {
             x3_sefReleaseEffectRecord(i);
         }
     }
-    for (i = 0; i < 40; i++) {
-        SefGroupActor *actor = x3_sefGetActorSlot(i);
-        if (actor != 0 && (actor->effectKey == effectKey || effectKey < 0)) {
-            x3_sefEffectInstanceRelease(actor);
+    for (i = 0; i < SEF_GROUP_COUNT; i++) {
+        SefEffectGroup *group = x3_sefGetActorSlot(i);
+
+        if (group != 0 && (group->effectKey == effectKey || effectKey < 0)) {
+            x3_sefEffectInstanceRelease(group);
         }
     }
 }
 
-/* The object an effect handle names: handleClass 0 marks an effect record, any other value a group (an actor of the
- * group table). */
-typedef struct SefEffectObject {
-    s32 handleClass; /* +0x00 */
-    unsigned char unmodeled_04[0x24 - 0x04];
-    s32 playState; /* +0x24: 0, 1 or 2 (set by sefRequestInitAttached, sefRequestInitPlaced and sefRequestInitPlacedStop
-                      below); the spawn code only tests for 0 */
-    unsigned char unmodeled_28[0x30 - 0x28];
-    f32 resetFloat30; /* +0x30: 1.0f after sefEffectObjectReset */
-    s32 resetIndex34; /* +0x34: -1 after sefEffectObjectReset */
-    unsigned char unmodeled_38[0x3A - 0x38];
-    s16 resetShort3A; /* +0x3A: zero after sefEffectObjectReset */
-    s16 resetShort3C; /* +0x3C: zero after sefEffectObjectReset */
-    unsigned char unmodeled_3E[0x40 - 0x3E];
-    Vector4 resetVector40; /* +0x40: zero vector */
-    union {
-        Vector4 resetVector50; /* +0x50: zero vector */
-        s32 resetVector50Word; /* +0x50: first word, nonzero while the record still plays (tested by sefEffectIsAlive)
-                                */
-    };
-    Vector4 resetVector60; /* +0x60: (1, 1, 1, 1) */
-    Vector4 resetVector70; /* +0x70: (1, 1, 1, 1) */
-    unsigned char unmodeled_80[0x13E - 0x80];
-    s16 effectIndex; /* +0x13E: index into sefEffectRecords */
-    unsigned char unmodeled_140[0x14A - 0x140];
-    u8 liveSlotCount; /* +0x14A */
-} SefEffectObject;
-
 /* Releases the effect or group a handle names: a record (handleClass 0) frees itself when in use. */
 void x3_sefEffectHandleRelease(SefEffectObject *effectObject) {
-    s32 effectIndex;
-
     if (effectObject != 0) {
         if (effectObject->handleClass == 0) {
-            effectIndex = effectObject->effectIndex;
+            SefEffectRecord *record = (SefEffectRecord *)effectObject;
+            int effectIndex = record->recordIndex;
+
             if (x3_sefEffectRecords[effectIndex].inUse != 0) {
                 x3_sefReleaseSlotsByKey(effectIndex, 1);
                 x3_sefReleaseEffectRecord(effectIndex);
             }
         } else {
-            x3_sefEffectInstanceRelease(effectObject);
+            x3_sefEffectInstanceRelease((SefEffectGroup *)effectObject);
         }
     }
 }
 
-extern SefEntryTable x3_sefEffectEntryTable;
-int x3_sefEffectFlagTest(int mask);
-void x3_sefRunEffectStep(void);
-void x3_sefInstallDrawCallbacks(void);
-
-/* Per-frame effect update; gGameLoopRuntimeStorage flag 0x400 resets the draw state instead. */
+/* Per-frame effect update, the game loop's flag 0x400 resets the draw state instead. */
 void x3_sefFrameUpdate(void) {
-    if (x3_gGameLoopRuntimeStorage.flags & 0x400) {
+    if (x3_gGameLoopRuntimeStorage.loopFlags & 0x400) {
         x3_sefResetDrawState();
         return;
     }
@@ -199,28 +161,19 @@ void x3_sefFrameUpdate(void) {
     x3_sefInstallDrawCallbacks();
 }
 
-extern s32 x3_sefKeyframeStepBlock[];
-void x3_sefClearEffectTallies(void);
-void x3_sefRunEffectRecords(SefEffectObject *effectObject);
-void x3_sdvExecOwnerAlters(SefEffectObject *effectObject);
-void *x3_sefFindEffectById(s32 index);
-void x3_sefEffectGroupStep(void *target);
-void x3_sefRunEffectFrames(SefEffectObject *effectObject, f32 frames, f32 frameStep);
-
 /*
- * Runs the effect object for `frames` frames, `frameStep` at a time (with no
- * object, the whole effect system). sefKeyframeStepBlock[0] holds the step in
- * thousandths for the length of the run and is restored afterwards.
+ * Runs the effect object for `frames` frames, `frameStep` at a time (with no object, the whole effect system). The
+ * step of the keyframe block holds the step in thousandths for the length of the run and is restored afterwards.
  */
-void x3_sefRunEffectFrames(SefEffectObject *effectObject, f32 frames, f32 frameStep) {
-    f32 elapsed;
-    s32 savedStepBlock;
+void x3_sefRunEffectFrames(SefEffectObject *effectObject, float frames, float frameStep) {
+    float elapsed;
+    int savedStep;
 
     if (frameStep <= 0.0f) {
         return;
     }
-    savedStepBlock = x3_sefKeyframeStepBlock[0];
-    x3_sefKeyframeStepBlock[0] = (s32)((frameStep + 0.0001f) * 1000.0f);
+    savedStep = x3_sefKeyframeStepBlock.stepThousandths;
+    x3_sefKeyframeStepBlock.stepThousandths = (int)((frameStep + 0.0001f) * 1000.0f);
     elapsed = 0.0f;
     if (effectObject == 0) {
         while (elapsed < frames) {
@@ -230,29 +183,30 @@ void x3_sefRunEffectFrames(SefEffectObject *effectObject, f32 frames, f32 frameS
     } else {
         x3_sefClearEffectTallies();
         if (effectObject->handleClass == 0) {
+            SefEffectRecord *record = (SefEffectRecord *)effectObject;
+
             elapsed = 0.0f;
             while (elapsed < frames) {
                 elapsed += frameStep;
-                x3_sefRunEffectRecords(effectObject);
-                x3_sdvExecOwnerAlters(effectObject);
-                x3_sefEffectGroupStep(x3_sefFindEffectById(effectObject->effectIndex));
+                x3_sefRunEffectRecords(record);
+                x3_sdvExecOwnerAlters(record);
+                x3_sefEffectGroupStep(x3_sefFindEffectById(record->recordIndex));
             }
         } else {
             for (elapsed = 0.0f; elapsed < frames; elapsed += frameStep) {
-                x3_sefEffectGroupStep(effectObject);
+                x3_sefEffectGroupStep((SefEffectGroup *)effectObject);
             }
         }
     }
-    x3_sefKeyframeStepBlock[0] = savedStepBlock;
+    x3_sefKeyframeStepBlock.stepThousandths = savedStep;
 }
 
 /*
- * Runs the records and groups of the source actor for `frames` frames, `frameStep` at a
- * time; a negative effectKey matches every effect key.
+ * Runs the records and groups of the source actor for `frames` frames, `frameStep` at a time, a negative effectKey
+ * matches every effect key.
  */
-void x3_sefRunGroupEffectFrames(s32 sourceActor, s32 effectKey, f32 frames, f32 frameStep) {
-    s32 i;
-    SefGroupActor *actor;
+void x3_sefRunGroupEffectFrames(struct XenoActor *sourceActor, int effectKey, float frames, float frameStep) {
+    int i;
 
     if (sourceActor != 0) {
         for (i = 0; i < x3_sefEffectRecordCount; i++) {
@@ -262,11 +216,12 @@ void x3_sefRunGroupEffectFrames(s32 sourceActor, s32 effectKey, f32 frames, f32 
                 }
             }
         }
-        for (i = 0; i < 40; i++) {
-            actor = x3_sefGetActorSlot(i);
-            if (actor != 0 && actor->sourceActor == sourceActor) {
-                if (actor->effectKey == effectKey || effectKey < 0) {
-                    x3_sefRunEffectFrames((SefEffectObject *)actor, frames, frameStep);
+        for (i = 0; i < SEF_GROUP_COUNT; i++) {
+            SefEffectGroup *group = x3_sefGetActorSlot(i);
+
+            if (group != 0 && group->sourceActor == sourceActor) {
+                if (group->effectKey == effectKey || effectKey < 0) {
+                    x3_sefRunEffectFrames((SefEffectObject *)group, frames, frameStep);
                 }
             }
         }
@@ -274,214 +229,109 @@ void x3_sefRunGroupEffectFrames(s32 sourceActor, s32 effectKey, f32 frames, f32 
 }
 
 /* Starts the effect object for effectScale frames, stepping one frame at a time. */
-void x3_sefEffectStartScaled(SefEffectObject *effectObject, f32 effectScale) {
+void x3_sefEffectStartScaled(SefEffectObject *effectObject, float effectScale) {
     x3_sefRunEffectFrames(effectObject, effectScale, 1.0f);
 }
 
-/* Stores the zero vector (vf0) to *vector with sqc2. */
-static inline void effectVectorZero(Vector4 *vector) {
-    __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(vector) : "memory");
-}
-
-/* Stores (1, 1, 1, 1) to *vector: vmaxw of vf0 with its w component (1) broadcasts the one. */
-static inline void effectVectorSetOne(Vector4 *vector) {
-    __asm__ __volatile__("vmaxw.xyzw $vf1, $vf0, $vf0w\n sqc2 $vf1, 0(%0)" : : "r"(vector) : "memory");
-}
-
-
 /*
- * Resets an effect object: clears its first 0x80 bytes, then writes the reset
- * values of SefEffectObject (float 1.0 and index -1, zero shorts and vectors,
- * and (1, 1, 1, 1) in the two last vectors).
+ * Resets a request block: clears it, then writes the reset values (speed 1.0, no record to reuse, the origin in the
+ * position and the rotation and (1, 1, 1, 1) in the scale and the colour).
  */
-void x3_sefEffectObjectReset(SefEffectObject *effectObject) {
-    memset(effectObject, 0, 0x80);
-    effectObject->resetFloat30 = 1.0f;
-    effectObject->resetIndex34 = -1;
-    effectObject->resetShort3A = 0;
-    effectObject->resetShort3C = 0;
-    effectVectorZero(&effectObject->resetVector40);
-    effectVectorZero(&effectObject->resetVector50);
-    effectVectorSetOne(&effectObject->resetVector60);
-    effectVectorSetOne(&effectObject->resetVector70);
+static void sefRequestReset(SefSpawnRequest *request) {
+    memset(request, 0, sizeof(*request));
+    request->speed = 1.0f;
+    request->reuseRecord = -1;
+    request->unk_3A = 0;
+    request->unk_3C = 0;
+    Vu0SetOrigin(&request->vector40);
+    Vu0SetOrigin(&request->vector50);
+    request->vector60.x = 1.0f;
+    request->vector60.y = 1.0f;
+    request->vector60.z = 1.0f;
+    request->vector60.w = 1.0f;
+    request->vector70.x = 1.0f;
+    request->vector70.y = 1.0f;
+    request->vector70.z = 1.0f;
+    request->vector70.w = 1.0f;
 }
 
-/* Initialises a request block (resets it) with play state 0: the effect attaches to its actors. */
-void x3_sefRequestInitAttached(SefEffectObject *effectObject) {
-    x3_sefEffectObjectReset(effectObject);
-    effectObject->playState = 0;
+/* Initialises a request block with play state 0: the effect attaches to its actors. */
+void x3_sefRequestInitAttached(SefSpawnRequest *request) {
+    sefRequestReset(request);
+    request->playState = 0;
 }
 
 /* Initialises a request block with play state 1: the effect is placed with the vectors of the block. */
-void x3_sefRequestInitPlaced(SefEffectObject *effectObject) {
-    x3_sefEffectObjectReset(effectObject);
-    effectObject->playState = 1;
+void x3_sefRequestInitPlaced(SefSpawnRequest *request) {
+    sefRequestReset(request);
+    request->playState = 1;
 }
 
-/* Initialises a request block with play state 2 (treated like state 1 by the spawn code); it stops nothing. */
-void x3_sefRequestInitPlacedStop(SefEffectObject *effectObject) {
-    x3_sefEffectObjectReset(effectObject);
-    effectObject->playState = 2;
+/* Initialises a request block with play state 2 (treated like state 1 by the spawn code). */
+void x3_sefRequestInitPlacedStop(SefSpawnRequest *request) {
+    sefRequestReset(request);
+    request->playState = 2;
 }
 
-extern s32 x3_sefCountOwnerGroupRecords();
-extern void x3_sefClearOwnerGroupFlags();
-extern void x3_sefRegisterGroupCenter();
-extern s32 x3_sefCountFlaggedEffects();
-extern s32 x3_sefGroupSpawn();
-extern s32 x3_sefScheduleEffectRecord();
-extern s32 x3_srsParseEffectFileName();
-extern void x3_svSceneFlagsSet();
-
-typedef long long s64;
-
-/* The key block sefCreateScheduler reads (source and target actor, children, effect key); sefRequestKeyBlock keeps the
- * last one stored with earlyMode 0. */
-typedef struct SefSpawnKey {
-    s32 unk_00;
-    s32 unk_04;
-    s32 unk_08;
-    s32 unk_0C;
-    s32 unk_10;
-    s32 unk_14;
-    s32 *effectKey; /* +0x18: the effect key, stored as a pointer (the scheduler reads it so) */
-    f32 scale;      /* +0x1C */
-    u16 unk_20;
-    u16 unk_22;
-    s32 unk_24;
-    s32 unk_28;
-    s32 unk_2C;
-} SefSpawnKey;
-
-/* One scheduler entry (0x150 bytes) of the table sefGetScheduler returns. */
-typedef struct SefSchedulerEntry {
-    s32 unk_00;
-    u32 schedFlags; /* +0x04 */
-    s16 refId;      /* +0x08: index into sefReferenceCounts for sefIncrementRef */
-    s16 unk_0A;
-    s32 unk_0C;
-    AlignedVector4 vector10;
-    AlignedVector4 vector20;
-    AlignedVector4 vector30;
-    AlignedVector4 vector40;
-    char unk_50[0xFC - 0x50];
-    s16 subSlotBusy[32]; /* +0xFC: a value of 0 or more marks a busy sub-slot */
-    s16 unk_13C;
-    s16 unk_13E;
-    u16 spawnCounter; /* +0x140 */
-    char unk_142[0x150 - 0x142];
-} SefSchedulerEntry;
-
-/* One output record of sefGetEffectTransform (0x3C bytes). */
-typedef struct SefSpawnOutput {
-    AlignedVector4 vector00;
-    AlignedVector4 vector10;
-    AlignedVector4 vector20;
-    s32 unk_30;
-    s32 unk_34;
-    s32 effectKey; /* +0x38 */
-} SefSpawnOutput;
-
-/* A reference count per entry of sefReferenceCounts (one per type list: 0x13DC bytes, the size of an SvTypeList). */
-typedef struct SefReferenceCount {
-    char unk_00[8];
-    u16 referenceCount; /* +0x08 */
-    char unk_0A[0x13DC - 10];
-} SefReferenceCount;
-
-/* An effect slot of the table sefGetEffectSlot returns: flags at +0x64. */
-typedef struct SefEffectSlot {
-    char unk_00[0x64];
-    u32 effectFlags; /* +0x64 */
-} SefEffectSlot;
-
-/* The studio block (gSbStudioBlock): flags at +0x10. */
-typedef struct SbStudioBlock {
-    char unk_00[0x10];
-    union {
-        s64 studioFlags;
-        u64 studioFlagsUnsigned;
-    };
-} SbStudioBlock;
-
-extern SbStudioBlock x3_gSbStudioBlock;
-extern s32 x3_sefScriptKind;
-extern s32 x3_sefOwnerGroupDelay;
-extern s32 x3_sefSpecListAddress;
-extern u16 x3_gSefExecSteps;
-extern SefReferenceCount sefReferenceCounts[];
-extern SefSpawnKey x3_sefRequestKeyBlock;
-SefSchedulerEntry *x3_sefGetScheduler(void);
-s16 *x3_scScriptLookup(s32, s32 *, s32, s32 *);
-s32 x3_sefCreateScheduler(s16 *, SefSpawnKey *, s32, s16 *, s32);
-SefSpawnOutput *x3_sefGetEffectTransform(s32);
-SefEffectSlot *x3_sefGetEffectSlot(s32);
-
-/* Adds one reference to the sefReferenceCounts entry at index. */
-static inline void sefIncrementRef(s32 referenceIndex) {
-    SefReferenceCount *referenceSlot = &sefReferenceCounts[referenceIndex];
-    referenceSlot->referenceCount++;
-}
-
-/* Copies the request's vectors into the output record and stores the group. */
-static inline void copyRequestVectorsToOutput(SefSpawnOutput *spawnOutput, SefSpawnRequest *spawnRequest,
-                                              s32 effectKey) {
-    QuadwordCopyT0(&spawnOutput->vector00, &spawnRequest->vector40);
-    QuadwordCopyT0(&spawnOutput->vector10, &spawnRequest->vector60);
-    QuadwordCopyT0(&spawnOutput->vector20, &spawnRequest->vector70);
-    spawnOutput->effectKey = effectKey;
+/* The effect system's reference of the list of an effect file: one more user. */
+static void sefIncrementRef(int listIndex) {
+    x3_svResourceTypeLists[listIndex].userCount++;
 }
 
 /*
- * Output link used by two spawn modes: when sefSpecListAddress is set, sefGroupSpawn
- * picks an actor, and that actor's output record receives the request.
+ * The output link of the spawn modes that make a group: when the script has a spec list, a group is built for it (its
+ * link key is the record index) and the request's vectors are stored in its transform record. Returns the group, or
+ * null, and the new record index in *linkKey.
  */
-#define SPAWN_LINK_OUTPUT()                                                                                            \
-    if (x3_sefSpecListAddress) {                                                                                          \
-        schedIndex = x3_sefGroupSpawn(x3_sefSpecListAddress, schedTable, schedIndex, effectKey, &requestKey);                \
-        if (schedIndex >= 0) {                                                                                         \
-            actor = x3_sefGetActorSlot(schedIndex);                                                                       \
-            spawnOutput = x3_sefGetEffectTransform(actor->actorId);                                                       \
-            if (spawnOutput) {                                                                                         \
-                copyRequestVectorsToOutput(spawnOutput, spawnRequest, effectKey);                                      \
-            }                                                                                                          \
-        }                                                                                                              \
+static SefEffectGroup *sefLinkGroupOutput(const SefSpawnRequest *request, const ScScript *tag, int *linkKey,
+                                          int effectKey, const SefLinkedContext *requestKey) {
+    SefEffectGroup *group = 0;
+
+    if (x3_sefSpecListAddress != 0) {
+        *linkKey = x3_sefGroupSpawn(x3_sefSpecListAddress, tag, *linkKey, effectKey, requestKey->source,
+                                    requestKey->target);
+        if (*linkKey >= 0) {
+            SefEffectTransform *output;
+
+            group = x3_sefGetActorSlot(*linkKey);
+            output = x3_sefGetEffectTransform(group->transform);
+            if (output != 0) {
+                QuadwordCopyT0(&output->position, &request->vector40);
+                QuadwordCopyT0(&output->scale, &request->vector60);
+                QuadwordCopyT0(&output->colour, &request->vector70);
+                output->effectKey = effectKey;
+            }
+        }
     }
+    return group;
+}
 
 /*
- * Spawns the effect a request describes: picks the scheduler table of its
- * group, creates the scheduler entry for the current spawn mode (sefScriptKind),
- * then either stores the vectors of an early request in the entry or keeps
- * the key block for the next request. Returns the entry, or the actor when no
- * entry was made.
+ * Spawns the effect a request describes: picks the scheduler table of its group, creates the scheduler entry for the
+ * current spawn mode (sefScriptKind), then either stores the vectors of an early request in the entry or keeps the key
+ * block for the next request. Returns the record, or the group when no record was made.
  */
-void *x3_sefSpawnEffectFromRequest(SefSpawnRequest *spawnRequest) {
-    SefSpawnKey requestKey;
-    s32 schedTableOffset;
-    s32 schedTableFlag;
-    s32 otherSchedOffset;
-    SefSchedulerEntry *ownerGroupSlot;
-    s32 ownerGroupCount;
-    SefSchedulerEntry *schedSlot;
-    SefGroupActor *actor;
-    s32 effectKey;
-    SefSchedulerEntry *sched;
-    s16 *schedTable;
-    s16 *otherSchedTable;
-    u32 updatedFlags;
-    s32 schedIndex;
-    s32 spawnMode;
-    s32 anySlotBusy;
-    s32 subSlotNumber;
-    SefSpawnOutput *spawnOutput;
+SefEffectObject *x3_sefSpawnEffectFromRequest(SefSpawnRequest *spawnRequest) {
+    SefLinkedContext requestKey;
+    int schedTableOffset;
+    int schedTableFlag;
+    int otherSchedOffset;
+    SefEffectRecord *ownerGroupSlot = 0;
+    int ownerGroupCount;
+    SefEffectRecord *schedSlot = 0;
+    SefEffectGroup *group = 0;
+    SefEffectRecord *sched;
+    ScScript *schedTable;
+    ScScript *otherSchedTable;
+    int effectKey;
+    int schedIndex;
+    int spawnMode;
+    int anySlotBusy;
+    int subSlotNumber;
     SefEffectSlot *effectSlot;
-    SefSchedulerEntry *schedEntry;
 
-    schedSlot = 0;
-    actor = 0;
-    ownerGroupSlot = 0;
     if (spawnRequest->effectName) {
-        effectKey = x3_srsParseEffectFileName(spawnRequest->effectName);
+        effectKey = x3_srsParseEffectFileName((char *)spawnRequest->effectName);
     } else {
         effectKey = spawnRequest->effectKey;
     }
@@ -496,44 +346,44 @@ void *x3_sefSpawnEffectFromRequest(SefSpawnRequest *spawnRequest) {
         return 0;
     }
     memset(&requestKey, 0, sizeof(requestKey));
-    requestKey.unk_00 = spawnRequest->sourceActor;
-    requestKey.unk_04 = spawnRequest->target;
-    requestKey.unk_08 = spawnRequest->children[0];
-    requestKey.unk_0C = spawnRequest->children[1];
-    requestKey.unk_10 = spawnRequest->children[2];
-    requestKey.unk_14 = spawnRequest->unk_14;
-    requestKey.effectKey = (s32 *)effectKey;
+    requestKey.source = spawnRequest->sourceActor;
+    requestKey.target = spawnRequest->target;
+    requestKey.actors[0] = spawnRequest->children[0];
+    requestKey.actors[1] = spawnRequest->children[1];
+    requestKey.actors[2] = spawnRequest->children[2];
+    requestKey.actors[3] = spawnRequest->children[3];
+    requestKey.effectKey = effectKey;
     requestKey.scale = spawnRequest->speed;
-    requestKey.unk_20 = spawnRequest->unk_3A;
-    requestKey.unk_22 = spawnRequest->unk_3C;
-    requestKey.unk_24 = spawnRequest->unk_18;
-    requestKey.unk_28 = spawnRequest->unk_1C;
-    requestKey.unk_2C = spawnRequest->unk_20;
-    x3_gSbStudioBlock.studioFlags &= ~0x10;
+    requestKey.word20 = spawnRequest->unk_3A;
+    requestKey.word22 = spawnRequest->unk_3C;
+    requestKey.word24 = spawnRequest->unk_18;
+    requestKey.word28 = spawnRequest->unk_1C;
+    requestKey.word2C = spawnRequest->unk_20;
+    x3_gSbStudioBlock[2] &= ~0x10ULL;
     spawnMode = x3_sefScriptKind;
     if (spawnMode == 64) {
         if (schedTableOffset) {
-            schedIndex = x3_sefCreateScheduler(schedTable + schedTableOffset, &requestKey, 0, schedTable,
-                                            spawnRequest->reuseRecord);
+            schedIndex = x3_sefCreateScheduler((unsigned short *)schedTable + schedTableOffset, &requestKey, 0,
+                                               schedTable, spawnRequest->reuseRecord);
             if (schedIndex >= 0) {
                 schedSlot = sched + schedIndex;
                 subSlotNumber = 0;
                 anySlotBusy = 0;
                 for (; subSlotNumber < 32; subSlotNumber++) {
-                    if (schedSlot->subSlotBusy[subSlotNumber] >= 0) {
+                    if (schedSlot->slotIds[subSlotNumber] >= 0) {
                         anySlotBusy = 1;
                         break;
                     }
                 }
                 if (!anySlotBusy) {
-                    sefIncrementRef(schedSlot->refId);
+                    sefIncrementRef(schedSlot->mapper);
                     schedSlot = 0;
                     x3_sefReleaseEffectRecord(schedIndex);
                     schedIndex = -1;
                 }
             }
         }
-        SPAWN_LINK_OUTPUT()
+        group = sefLinkGroupOutput(spawnRequest, schedTable, &schedIndex, effectKey, &requestKey);
     } else if (spawnMode == 62 || spawnMode == 65 || spawnMode == 66) {
         ownerGroupCount = x3_sefCountOwnerGroupRecords(effectKey, x3_gSefExecSteps);
         if (x3_sefScriptKind == 65) {
@@ -542,99 +392,95 @@ void *x3_sefSpawnEffectFromRequest(SefSpawnRequest *spawnRequest) {
         if (ownerGroupCount == 0) {
             otherSchedTable = x3_scScriptLookup(effectKey, &otherSchedOffset, 0, 0);
             if (otherSchedTable) {
-                schedIndex =
-                    x3_sefCreateScheduler(otherSchedTable + otherSchedOffset, &requestKey, 0, otherSchedTable, -1);
+                schedIndex = x3_sefCreateScheduler((unsigned short *)otherSchedTable + otherSchedOffset, &requestKey,
+                                                   0, otherSchedTable, -1);
                 if (schedIndex >= 0) {
-                    schedEntry = sched + schedIndex;
+                    SefEffectRecord *schedEntry = sched + schedIndex;
+
                     if (x3_sefCountFlaggedEffects(schedEntry) == 0) {
-                        schedEntry->schedFlags = (schedEntry->schedFlags | 0x08000000) & 0xFDFFFFFF;
+                        schedEntry->flags = (schedEntry->flags | 0x08000000) & 0xFDFFFFFF;
                     } else {
-                        schedEntry->schedFlags |= 0x0A000000;
+                        schedEntry->flags |= 0x0A000000;
                     }
                     ownerGroupSlot = &sched[schedIndex];
                     if (x3_sefScriptKind == 65) {
-                        updatedFlags = ownerGroupSlot->schedFlags | 0x00802000;
-                        ownerGroupSlot->schedFlags = updatedFlags;
+                        ownerGroupSlot->flags |= 0x00802000;
                     }
                 }
             }
             if (x3_sefScriptKind == 66) {
-                SPAWN_LINK_OUTPUT()
+                group = sefLinkGroupOutput(spawnRequest, schedTable, &schedIndex, effectKey, &requestKey);
             }
         } else {
             x3_sefClearOwnerGroupFlags(effectKey, x3_gSefExecSteps, 0x02000000);
-            x3_gSbStudioBlock.studioFlags |= 0x10;
+            x3_gSbStudioBlock[2] |= 0x10ULL;
         }
         if (schedTableOffset) {
-            schedIndex = x3_sefScheduleEffectRecord(schedTable + schedTableOffset, &requestKey, 0, schedTable,
-                                                 x3_sefOwnerGroupDelay * ownerGroupCount, -1, 1, 0);
+            schedIndex = x3_sefScheduleEffectRecord((unsigned short *)schedTable + schedTableOffset, &requestKey, 0,
+                                                    schedTable, x3_sefOwnerGroupDelay * ownerGroupCount, -1, 1, 0);
             if (schedIndex >= 0) {
                 schedSlot = sched + schedIndex;
                 if (x3_sefScriptKind == 65) {
-                    schedSlot->schedFlags |= 0x00804000;
+                    schedSlot->flags |= 0x00804000;
                 }
-                effectSlot = x3_sefGetEffectSlot(schedSlot->subSlotBusy[0]);
+                effectSlot = x3_sefGetEffectSlot(schedSlot->slotIds[0]);
                 if (effectSlot && schedTableFlag) {
-                    effectSlot->effectFlags |= 0x20000000;
+                    effectSlot->flags |= 0x20000000;
                 }
             }
         }
         x3_sefRegisterGroupCenter(effectKey, x3_gSefExecSteps);
     } else {
-        schedIndex =
-            x3_sefCreateScheduler(schedTable + schedTableOffset, &requestKey, 0, schedTable, spawnRequest->reuseRecord);
+        schedIndex = x3_sefCreateScheduler((unsigned short *)schedTable + schedTableOffset, &requestKey, 0, schedTable,
+                                           spawnRequest->reuseRecord);
         if (schedIndex >= 0) {
             schedSlot = sched + schedIndex;
             if (x3_sefScriptKind == 61) {
-                schedSlot->schedFlags |= 0x00800000;
+                schedSlot->flags |= 0x00800000;
             }
         }
     }
     if (schedSlot) {
-        sefIncrementRef(schedSlot->refId);
+        sefIncrementRef(schedSlot->mapper);
     }
     if (ownerGroupSlot) {
-        sefIncrementRef(ownerGroupSlot->refId);
+        sefIncrementRef(ownerGroupSlot->mapper);
     }
-    if (actor) {
-        sefIncrementRef(actor->resourceType);
+    if (group) {
+        sefIncrementRef(group->mapper);
     }
     if (schedSlot == 0) {
-        return actor;
+        return (SefEffectObject *)group;
     }
-    schedSlot->spawnCounter = spawnRequest->spawnCounter;
+    schedSlot->scalePercent = spawnRequest->spawnCounter;
     if (spawnRequest->playState == 0) {
-        x3_sefRequestKeyBlock.unk_00 = spawnRequest->sourceActor;
-        x3_sefRequestKeyBlock.unk_20 = spawnRequest->unk_3A;
-        x3_sefRequestKeyBlock.unk_04 = spawnRequest->target;
-        x3_sefRequestKeyBlock.unk_22 = spawnRequest->unk_3C;
-        x3_sefRequestKeyBlock.unk_08 = spawnRequest->children[0];
-        x3_sefRequestKeyBlock.effectKey = (s32 *)effectKey;
-        x3_sefRequestKeyBlock.scale = spawnRequest->speed;
-        x3_sefRequestKeyBlock.unk_0C = spawnRequest->children[1];
-        x3_sefRequestKeyBlock.unk_10 = spawnRequest->children[2];
-        x3_sefRequestKeyBlock.unk_14 = spawnRequest->unk_14;
+        SefLinkedContext *keys = x3_sefGetRequestKeys();
+
+        keys->source = spawnRequest->sourceActor;
+        keys->word20 = spawnRequest->unk_3A;
+        keys->target = spawnRequest->target;
+        keys->word22 = spawnRequest->unk_3C;
+        keys->actors[0] = spawnRequest->children[0];
+        keys->effectKey = effectKey;
+        keys->scale = spawnRequest->speed;
+        keys->actors[1] = spawnRequest->children[1];
+        keys->actors[2] = spawnRequest->children[2];
+        keys->actors[3] = spawnRequest->children[3];
     } else {
-        QuadwordCopyT0(&schedSlot->vector10, &spawnRequest->vector40);
-        QuadwordCopyT0(&schedSlot->vector20, &spawnRequest->vector50);
-        QuadwordCopyT0(&schedSlot->vector30, &spawnRequest->vector60);
-        QuadwordCopyT0(&schedSlot->vector40, &spawnRequest->vector70);
-        {
-            updatedFlags = schedSlot->schedFlags | 0x12;
-            schedSlot->schedFlags = updatedFlags;
-        }
+        QuadwordCopyT0(&schedSlot->position, &spawnRequest->vector40);
+        QuadwordCopyT0(&schedSlot->rotation, &spawnRequest->vector50);
+        QuadwordCopyT0(&schedSlot->scale, &spawnRequest->vector60);
+        QuadwordCopyT0(&schedSlot->color, &spawnRequest->vector70);
+        schedSlot->flags |= 0x12;
     }
-    return schedSlot;
+    return (SefEffectObject *)schedSlot;
 }
 
-extern s32 x3_gSefFieldTypeFlags[];
-void x3_scWaterCrossingTableReset(s32 mode);
-
-/* Stores the field type of the stage (the value a battle script native keeps in gMapFieldType): resets the water
- * crossing table with it (scWaterCrossingTableReset), then sets the three gSefFieldTypeFlags words: field type 1 clears
- * them all, 2 clears word 2 and sets words 0 and 1, any other type sets them all. Word 0 lets line effects keep their
- * gravity and word 1 their bounce (seft.c); word 2 is not read. */
-void x3_sefSetFieldType(s32 fieldType) {
+/* Stores the field type of the stage: resets the water crossing table with it (scWaterCrossingTableReset), then sets
+ * the three x3_gSefFieldTypeFlags words: field type 1 clears them all, 2 clears word 2 and sets words 0 and 1, any
+ * other type sets them all. Word 0 lets line effects keep their gravity and word 1 their bounce (seft.c), word 2 is
+ * not read. */
+void x3_sefSetFieldType(int fieldType) {
     x3_scWaterCrossingTableReset(fieldType);
     switch (fieldType) {
     case 1:
@@ -655,56 +501,44 @@ void x3_sefSetFieldType(s32 fieldType) {
     }
 }
 
-/* Returns the effectEntryFlags of the sef entry whose id is entryId, or 0 when there is none. */
-int x3_sefActorFlagsGet(int entryId) {
-    SefEntryTable *effectEntryTable;
-    SefEntry *effectEntry;
+/* Returns the effectEntryFlags of the entry of the actor, or 0 when there is none. */
+int x3_sefActorFlagsGet(struct XenoActor *actor) {
     int i;
 
-    if (entryId != 0) {
-        effectEntryTable = &x3_sefEffectEntryTable;
-        i = 0;
-        if (effectEntryTable->effectEntryCount > 0) {
-            do {
-                effectEntry = &effectEntryTable->effectEntries[i];
-                if (effectEntry->id == entryId) {
-                    return effectEntry->effectEntryFlags;
-                }
-                i++;
-            } while (i < effectEntryTable->effectEntryCount);
+    if (actor != 0) {
+        for (i = 0; i < x3_sefEffectEntryTable.effectEntryCount; i++) {
+            if (x3_sefEffectEntryTable.effectEntries[i].owner == actor) {
+                return x3_sefEffectEntryTable.effectEntries[i].effectEntryFlags;
+            }
         }
     }
     return 0;
 }
 
-/* Returns the count of live slots of a record (byte +0x14A), or 0 for a group handle. */
-u8 x3_sefEffectLiveSlotCount(SefEffectObject *effectObject) {
+/* Returns the count of live slots of a record, or 0 for a group handle. */
+unsigned char x3_sefEffectLiveSlotCount(SefEffectObject *effectObject) {
     if ((effectObject != 0) && (effectObject->handleClass == 0)) {
-        return effectObject->liveSlotCount;
+        return ((SefEffectRecord *)effectObject)->liveSlotCount;
     }
-    return 0U;
+    return 0;
 }
 
-s32 x3_sefGroupIsAlive();
-s32 x3_sefKeyedSlotIsFlagged();
-
-/* Returns nonzero while the effect still plays: for a record its word at +0x50 or its keyed-slot flag, for a group
+/* Returns nonzero while the effect still plays: for a record its slot list or its keyed-group flag, for a group
  * sefGroupIsAlive (the group has live emitters). */
-s32 x3_sefEffectIsAlive(SefEffectObject *effectObject) {
-    s32 isFlagged;
+int x3_sefEffectIsAlive(SefEffectObject *effectObject) {
+    int isFlagged = 0;
 
-    isFlagged = 0;
     if (effectObject != 0) {
         if (effectObject->handleClass == 0) {
-            isFlagged = effectObject->resetVector50Word != 0;
+            SefEffectRecord *record = (SefEffectRecord *)effectObject;
+
+            isFlagged = record->slotList != 0;
             if (isFlagged == 0) {
-                isFlagged = x3_sefKeyedSlotIsFlagged(effectObject->effectIndex);
+                isFlagged = x3_sefKeyedSlotIsFlagged(record->recordIndex);
             }
         } else {
-            isFlagged = x3_sefGroupIsAlive(effectObject);
+            isFlagged = x3_sefGroupIsAlive((SefEffectGroup *)effectObject);
         }
     }
     return isFlagged;
 }
-
-s32 x3_sefKeptEffectKeys[] = {0x00136014, 0x00136015, -1, 0};

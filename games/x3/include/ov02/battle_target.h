@@ -7,8 +7,8 @@
 #include "shared.h"
 #include "ov02/unit_tbl.h"
 
-s32 x3_combatSessionCollectTargets(Combatant *combatant, BattleUnit *pickedUnit);
-s32 x3_unitCanBeTargeted(Combatant *combatant, BattleUnit *unit);
-s32 x3_combatSessionPickTargets(Combatant *record, BattleUnit *pickedUnit);
+s32 x3_combatSessionCollectTargets(BattleCombatant *combatant, BattleUnit *pickedUnit);
+s32 x3_unitCanBeTargeted(BattleCombatant *combatant, BattleUnit *unit);
+s32 x3_combatSessionPickTargets(BattleCombatant *record, BattleUnit *pickedUnit);
 
 #endif /* INCLUDE_OV02_BATTLE_TARGET_H */

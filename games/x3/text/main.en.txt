@@ -1,0 +1,51 @@
+# Game text of Episode III: unit main, language en.
+# Each entry is an identifier, one space and the text as one or more C string literals
+# (the escapes of C, adjacent literals joined). A line that starts with # is a comment.
+# The file was made by tools/port/text_pass.py from the recovered source. A file of the
+# same path in a pack or folder mounted above the project pack replaces its entries one by one.
+
+autosave_slot_label "AUTOSAVE"
+autosave_slot_empty "No autosave yet"
+autosave_slot_locked "Autosave: load only"
+autosave_age_now "just now"
+autosave_age_minutes "%d min ago"
+autosave_age_hours "%d h ago"
+autosave_age_days "%d days ago"
+button_symbols_xbox_words "L1=LB|R1=RB|L2=LT|R2=RT|L3=LS|R3=RS|SELECT button=BACK button|left analog stick=left stick|" "right analog stick=right stick|Left analog stick=Left stick|Right analog stick=Right stick|" "analog controller (DUALSHOCK*)=controller|analog controller's=controller's"
+save_pc_vibration "Set controller vibration."
+save_pc_folder "Save folder"
+save_pc_title_save "Save"
+save_pc_title_load "Load"
+save_pc_prepare_question "Prepare the save folder?"
+save_pc_no_access "Unable to access the save folder."
+save_pc_no_space "Insufficient space in the save folder.\nXenosaga III requires\n%dKB of free space to save data."
+save_pc_folder_not_ready "The save folder is not ready."
+save_pc_preparing "Preparing the save folder.\nPlease do not close the game."
+save_pc_prepare_failed "The save folder could not be prepared.\nCheck the save folder and try again."
+save_pc_checking "Checking save data.\nPlease do not close the game."
+save_pc_creating "Creating Xenosaga III save data."
+save_pc_loading_selected "Loading selected data."
+save_pc_saving "Saving.\nPlease do not close the game."
+save_pc_loading "Loading data.\nPlease do not close the game."
+save_pc_save_failed "Save failed.\nCheck the save folder and try again."
+save_pc_load_failed "Load failed.\nCheck the save folder and try again."
+save_pc_checking_short "Checking save data."
+# src/main/movieList.c
+movie_dolby_on_text "ON"
+movie_dolby_off_text "OFF"
+
+# src/main/pickupCreate.c
+pickup_create_gold "GOLD"
+
+# src/main/effectTestPages.c
+g_effect_test_cast_name_kosmos "KOS-MOS"
+
+# src/main/gameLoop.c
+profile_effect_label "Effect"
+
+# src/ov02/debug_camera.c
+camera_mode_special "SPECIAL"
+
+# src/main/dbEntryViewer.c
+g_panel_no_label "No."
+g_panel_unknown_label "?" "?" "?"

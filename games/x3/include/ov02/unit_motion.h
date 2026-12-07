@@ -11,7 +11,7 @@ void x3_unitClearSlotCounters(BattleUnit *battleUnit);
 void x3_unitResetActor(struct XenoActor *actor);
 void x3_unitResetMotion(BattleUnit *battleUnit);
 void x3_unitSetMotionPhase(BattleUnit *battleUnit, s32 phase);
-int x3_unitSetupPhaseActor(BattleUnit *battleUnit, int selector);
+void x3_unitSetupPhaseActor(BattleUnit *battleUnit, int selector);
 void x3_unitStartDeadMotion(BattleUnit *battleUnit);
 s32 x3_unitIsActorDone(BattleUnit *battleUnit);
 void x3_unitRefreshPhase(BattleUnit *battleUnit);

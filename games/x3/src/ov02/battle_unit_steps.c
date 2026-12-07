@@ -57,7 +57,7 @@ s32 x3_unitPlaceAt(CommandQueue *queue, ActionStep *step) {
 
 s32 x3_xglCdReadQueuedCount(s32 slot);
 /* Step: ready when no primary sound slot plays and CD read queue 3 is empty. */
-s32 x3_unitStepWaitDisc(void) {
+s32 x3_unitStepWaitDisc(CommandQueue *queue, ActionStep *step) {
     if (x3_soundSlotPrimaryActive() != 0) {
         return 0;
     }
@@ -87,7 +87,7 @@ s32 x3_unitStepActionModelBind(CommandQueue *queue, ActionStep *step) {
 }
 
 /* Step: nonzero when soundSlotLoadUpdate reports the sound slot load ready. */
-s32 x3_unitStepWaitVoiceBanks(void) {
+s32 x3_unitStepWaitVoiceBanks(CommandQueue *queue, ActionStep *step) {
     return x3_soundSlotLoadUpdate() != 0;
 }
 
@@ -105,11 +105,11 @@ s32 x3_unitActionInitFromTable(CommandQueue *queue, ActionStep *step) {
 
 extern s32 x3_gMenuUnitKeys[32];
 
-extern void x3_turnOrderApplyKeys(s32 *list);
+s32 x3_turnOrderApplyKeys(s32 *activeSlotLevels);
 
 
 /* Copies the lookup key of every battle unit into gMenuUnitKeys and applies the panel slots. */
-s32 x3_menuWepSpPanelSetUnits(void) {
+s32 x3_menuWepSpPanelSetUnits(CommandQueue *queue, ActionStep *step) {
     s32 *unitKeyOut;
     s32 i;
     BattleUnit *battleUnit;

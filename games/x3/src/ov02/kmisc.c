@@ -69,18 +69,16 @@ char *x3_textBuildColored(const char *text, f32 red, f32 green, f32 blue, f32 sc
     return gTextBuildBuffer;
 }
 
-/* K&R form for these callers; src/main/tu058.c declares the prototype. */
-
-char *x3_formatCopyName(char *nameBuffer, s32 nameBufferSize) {
+/* Writes "directory\\file" into nameBuffer, cut to nameBufferSize. */
+char *x3_formatCopyName(char *nameBuffer, s32 nameBufferSize, const char *directory, const char *file) {
     char formattedName[0x200];
 
-    sprintf(formattedName, "%s\\%s");
+    snprintf(formattedName, sizeof(formattedName), "%s\\%s", directory, file);
     strncpy(nameBuffer, formattedName, nameBufferSize);
     return nameBuffer;
 }
 
 extern const char x3_gPathCopyAssertFile[];
-s8 *stringFindLastChar(const s8 *, s32);
 
 /* Copies the directory part of the path source (everything before its last '\\' or '/') into destination. */
 s8 *x3_pathDirectoryCopy(s8 *dirBuffer, s32 dirBufferSize, const s8 *pathSource) {
@@ -90,8 +88,8 @@ s8 *x3_pathDirectoryCopy(s8 *dirBuffer, s32 dirBufferSize, const s8 *pathSource)
     s8 *lastSlash;
     s8 *lastSeparator;
 
-    lastBackslash = stringFindLastChar(pathSource, '\\');
-    lastSlash = stringFindLastChar(pathSource, '/');
+    lastBackslash = strrchr(pathSource, '\\');
+    lastSlash = strrchr(pathSource, '/');
     lastSeparator = lastBackslash;
     if (lastBackslash < lastSlash) {
         lastSeparator = lastSlash;
@@ -116,8 +114,8 @@ s8 *x3_pathFileNameCopy(s8 *nameBuffer, s32 nameBufferSize, const s8 *pathSource
     s8 *lastSlash;
     s8 *lastSeparator;
 
-    lastBackslash = stringFindLastChar(pathSource, '\\');
-    lastSlash = stringFindLastChar(pathSource, '/');
+    lastBackslash = strrchr(pathSource, '\\');
+    lastSlash = strrchr(pathSource, '/');
     lastSeparator = lastBackslash;
     if (lastBackslash < lastSlash) {
         lastSeparator = lastSlash;

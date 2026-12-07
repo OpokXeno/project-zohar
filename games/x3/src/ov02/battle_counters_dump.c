@@ -8,6 +8,8 @@
 #include "ov02/battle_text.h"
 #include "main/battle_shared.h"
 #include "shared.h"
+#include <stdio.h>
+#include "main/optionsSceneReturn.h"
 
 #define DUMP_FILE_COUNT 50
 /* Party and E.S. units of BattleCounterBody, and the frame rate counterSeconds divides by. */
@@ -18,7 +20,6 @@
 
 void x3_systemMessageTableEnable(void);
 
-int x3_stubReturnZeroSecondary(int value);
 
 /* Rewinds the buffer pointers, then dumps the counter file of every number in 0..DUMP_FILE_COUNT-1 that
  * stubReturnZeroSecondary accepts. */
@@ -27,7 +28,7 @@ void x3_battleCountersDumpAll(void) {
 
     x3_systemMessageTableEnable();
     for (i = 0; i < DUMP_FILE_COUNT; i++) {
-        if (x3_stubReturnZeroSecondary(i) != 0) {
+        if (x3_stubReturnZeroSecondary() != 0) {
             x3_battleCountersDump(i);
         }
     }
@@ -128,21 +129,20 @@ char *x3_messageGetOrFromBeginning(s32 messageId) {
     return text;
 }
 
-const char x3_gDumpFilePrefix[48] = "host0:/home/xeno3/work/testplaydata/xeno3_";
+/* The original wrote to the development host's test play data folder. The port writes to the working folder. */
+const char x3_gDumpFilePrefix[48] = "xeno3_";
 const char x3_gDumpCsvExtension[8] = "csv";
 
-int sceWrite(int descriptor, const void *buffer, int size);
-
 /* Writes an EUC-JP text to the file as Shift-JIS; returns 1 when all of it was written. */
-s32 x3_dumpWriteText(s32 descriptor, const char *text) {
+s32 x3_dumpWriteText(FILE *file, const char *text) {
     char *shiftJis;
-    s32 length;
-    s32 written;
+    size_t length;
+    size_t written;
 
     shiftJis = x3_eucToShiftJis(text);
     length = strlen(shiftJis);
-    written = sceWrite(descriptor, shiftJis, length);
-    return written == strlen(shiftJis);
+    written = fwrite(shiftJis, 1, length, file);
+    return written == length;
 }
 
 static char gDumpLine[512];
@@ -151,25 +151,19 @@ extern const char *x3_gDumpDirectory;
 extern const char *x3_gDumpExtension;
 extern const char x3_gDumpLineEnd[];
 
-int sceOpen(const char *path, int flags, ...);
-
-
-int sceClose(int descriptor);
-
 /* Dumps the battle counter block to a numbered file, one sprintf line at a time. */
 void x3_battleCountersDump(s32 fileNumber) {
     s32 hours;
     s32 minutes;
     s32 seconds;
     BattleCounterBlock *counterRecord;
-    s32 fd;
+    FILE *fd;
     s32 i;
 
     counterRecord = x3_battleCountersGet();
     sprintf(gDumpLine, "%s%02d.%s", x3_gDumpDirectory, fileNumber, x3_gDumpExtension);
-    /* 0x602: write, create and truncate; 0x1FF: the file mode. */
-    fd = sceOpen(gDumpLine, 0x602, 0x1FF);
-    if (fd >= 0) {
+    fd = fopen(gDumpLine, "wb");
+    if (fd != 0) {
         /* JP: ゼノサーガ ＥＰ\255\267 テストプレイデータ\n\n
          * EN: Xenosaga EP III test play data */
         sprintf(gDumpLine, "\245\274\245\316\245\265\241\274\245\254 \243\305\243\320\255\267 "
@@ -320,7 +314,7 @@ void x3_battleCountersDump(s32 fileNumber) {
             x3_dumpWriteText(fd, gDumpLine);
         }
 
-        sceClose(fd);
+        fclose(fd);
     }
 }
 
@@ -332,7 +326,7 @@ static inline s32 counterSeconds(s32 frames, s32 rate) {
 }
 
 /* Writes the average time and turns of mode slot, then the same for its boss battles. */
-void x3_battleCountersDumpMode(s32 fileDescriptor, s32 modeSlot) {
+void x3_battleCountersDumpMode(FILE *fileDescriptor, s32 modeSlot) {
     s32 hours;
     s32 minutes;
     s32 seconds;

@@ -23,7 +23,6 @@ extern u8 x3_gSceneMode0File[];
 extern u8 x3_gSystemMessageTable[];
 
 void x3_soundDriverSetStreamMode(s32 streamEnable);
-RgDispModel *x3_RgDispModelFindByKey(s32 key);
 void x3_clearSaveWordTable(void);
 void x3_placeChangeRequest(s16 slotId, s16 slotIndex);
 void x3_placeChangeToPosition(s16 slotId, DoublewordVector4 *position);

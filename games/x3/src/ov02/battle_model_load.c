@@ -5,6 +5,8 @@
 #include "main/battle_shared.h"
 #include "ov02/battle_data_records.h"
 #include "main/xc_decode.h"
+#include "main/poolBlock.h"
+#include "x3_memory.h"
 #include "main/control_entry.h"
 #include "main/xglCdReadQueue.h"
 #include "ov02/battle_model_load.h"
@@ -15,6 +17,7 @@
 #include "main/xenoActor.h"
 #include "ov02/unit_motion.h"
 #include "ov02/calc.h"
+#include "main/srs.h"
 
 /* Pool block tags (tag word 1) of the battle model blocks: the kind in the high bits, the slot or weapon index added
  * at the use. Each one is looked up with the same value it is stored with. */
@@ -26,8 +29,8 @@
 #define POOL_TAG_PRELOAD_MOTION 0xCF040100
 
 /* Staging buffers of the action model: actionModelLoad writes them, actionModelBind reads them back. */
-#define ACTION_MODEL_BUFFER 0x980000
-#define ACTION_TEMPLATE_BUFFER 0xA19000
+#define ACTION_MODEL_BUFFER x3_memWindowAt(X3_WIN_ACTION_MODEL)
+#define ACTION_TEMPLATE_BUFFER x3_memWindowAt(X3_WIN_ACTION_TEMPLATE)
 
 s32 x3_unitChildModelBind(BattleUnit *battleUnit, s32 childIndex, void *childBlock);
 
@@ -42,7 +45,6 @@ void x3_sbScriptImageInit(void) {
 
 extern void *x3_poolBlockAlloc(s32 size);
 
-extern int x3_poolBlockTagWordSet(void *payloadAddr, int fieldNumber, int storedWord);
 
 /* Allocates and tags the battle model blocks: one map block, then for each of the three unit slots a body block,
  * a motion block and two weapon blocks. Stops at the first failed allocation. */
@@ -81,7 +83,6 @@ void x3_battleModelBlocksAlloc(void) {
     }
 }
 
-void *x3_poolBlockFindByTag();
 
 /* Loads the battle map model of a battle handle into the map block, unless its key is already resident. */
 void x3_battleMapModelLoad(s32 battleHandleIndex) {
@@ -104,8 +105,6 @@ void x3_battleMapModelLoad(s32 battleHandleIndex) {
     x3_poolBlockTagWordSet(cmd.buffer, 0, cmd.key);
 }
 
-int x3_xcLocatePayload(void *payload, void *source);
-
 int x3_XenoActorRebuildBuffers(struct XenoActor *actor);
 
 /* Binds the resident map model to the actor of a map record: sets its resource pointers, the optional extra resource
@@ -114,15 +113,15 @@ s32 x3_battleMapModelBind(struct BattleMapRecord *mapRecord) {
     XcPayloadLinks *payloadLinks;
     XcPayloadLinks *links;
     XenoActor *actor;
-    s32 resource;
+    void *resource;
     s32 found;
 
     resource = x3_poolBlockFindByTag(0, 1, POOL_TAG_MAP_MODEL, -1);
     if (resource == 0) {
-        return resource;
+        return 0;
     }
     actor = mapRecord->actor;
-    found = x3_xcLocatePayload(&payloadLinks, (void *)resource);
+    found = x3_xcLocatePayload(&payloadLinks, resource);
     if (found == 0) {
         return found;
     }
@@ -242,9 +241,7 @@ void x3_unitModelPreload(s32 actionKind, s32 actionValue) {
 
 extern unsigned char x3_gCharacterFaceTable[];
 
-void x3_srsStartResourceLoad(u8 *resource, s32 flag);
 
-s32 x3_poolBlockTagWordGet(s32 poolBlock, s32 fieldNumber);
 
 /* Binds a resident unit kind to a battle unit: the body and motion payloads go to the unit's motion actor, its resident
  * weapon models to the child actors, and the sound slot is assigned. Returns 0 when a payload is missing. */
@@ -387,7 +384,7 @@ void x3_actionModelLoad(s32 actionKind, s32 actionValue) {
     }
 
     keyOffset = actionValue - 1;
-    cmd.buffer = (void *)ACTION_MODEL_BUFFER;
+    cmd.buffer = ACTION_MODEL_BUFFER;
     cmd.key += keyOffset;
     cmd.channel = 0;
     cmd.completionCallback = 0;
@@ -396,7 +393,7 @@ void x3_actionModelLoad(s32 actionKind, s32 actionValue) {
     x3_xcLoadFile(&cmd);
 
     if (actionKind == 5 && x3_battleSpecialEntryGet(actionValue)->templateId != 0) {
-        cmd.buffer = (void *)ACTION_TEMPLATE_BUFFER;
+        cmd.buffer = ACTION_TEMPLATE_BUFFER;
         cmd.key = *x3_weaponModelKeyAt(x3_battleSpecialEntryGet(actionValue)->templateId);
         x3_xcLoadFile(&cmd);
     }
@@ -410,7 +407,7 @@ s32 x3_actionModelBind(BattleUnit *battleUnit, s32 actionKind, s32 id) {
     s32 i;
     XenoActor *child;
 
-    if (x3_xcLocatePayload(&modelLinks, (void *)ACTION_MODEL_BUFFER) == 0) {
+    if (x3_xcLocatePayload(&modelLinks, ACTION_MODEL_BUFFER) == 0) {
         return 0;
     }
     if (modelLinks->firstPresent > 0) {
@@ -429,7 +426,7 @@ s32 x3_actionModelBind(BattleUnit *battleUnit, s32 actionKind, s32 id) {
     }
     if (actionKind == 5) {
         if (x3_battleSpecialEntryGet(id)->templateId != 0) {
-            if (x3_unitChildModelBind(battleUnit, 3, (void *)ACTION_TEMPLATE_BUFFER) == 0) {
+            if (x3_unitChildModelBind(battleUnit, 3, ACTION_TEMPLATE_BUFFER) == 0) {
                 return 0;
             }
             x3_unitResetActor(battleUnit->children[3]);

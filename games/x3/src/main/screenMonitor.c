@@ -10,6 +10,7 @@
 #include "main/gameLoop.h"
 #include "main/xgl_cd.h"
 #include "main/systemMessageTable.h"
+#include "zohar/zlog.h"
 
 void testWindowSetColumnTable(int, void *);
 
@@ -32,20 +33,21 @@ void x3_testOverlayEntryCall(int menuIndex) {
 
 typedef int s32;
 void x3_xglPacketTextureTrans(void *);
-void sceVif1PkAddDataN(s32, void *, s32);
-void sceVif1PkCnt(s32, unsigned int);
 void x3_xglFontPrint(int x, int y, unsigned int color, const char *text);
-s32 x3_xglPacketGetCurrent();
 
+/* The second piece of mnu\monitor.bin: a transfer code whose low half word counts the quadwords of the list of
+ * drawing registers that follows it (the picture of the page, drawn with the texture of the first piece). */
 typedef struct MonitorPacketData {
     unsigned char unk_00[0x0C];
     u16 quadwordCount;
 } MonitorPacketData;
 
-/* Draws the monitor setup screen: sends the packet data of the loaded mnu\monitor.bin
- * buffer, then prints the five labels of messageTextGet ids 0x140, 0x1E, 0x142, 0x143 and 0x144. */
+/* Draws the monitor setup screen: the picture of the loaded mnu\monitor.bin buffer, then prints the five labels of
+ * messageTextGet ids 0x140, 0x1E, 0x142, 0x143 and 0x144.
+ *
+ * PORT: the original sent the second piece of the file, a list of drawing registers, as it was. That list is data of
+ * the file and has no reader yet (see the screenfx report): it is not drawn, and the page shows the labels alone. */
 void x3_monitorSetupDraw(MonitorMenuBuffer *menuBuffer) {
-    s32 packet;
     MonitorPacketData *packetData;
     void *packetBase;
     const char *message140;
@@ -54,14 +56,21 @@ void x3_monitorSetupDraw(MonitorMenuBuffer *menuBuffer) {
     const char *message143;
     const char *message144;
 
-    packet = x3_xglPacketGetCurrent();
     packetBase = menuBuffer->packetBase;
     packetData = (MonitorPacketData *)(menuBuffer->packetBase + menuBuffer->packetDataOffset);
     if (packetBase != 0) {
         x3_xglPacketTextureTrans(packetBase);
     }
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, packetData, (packetData->quadwordCount * 4) + 4);
+    {
+        static int reported;
+
+        if (!reported) {
+            reported = 1;
+            zlog_write(zlog_channel("x3.draw"), ZLOG_WARN,
+                       "the screen adjustment page's list of %d quadwords from mnu\\monitor.bin is not drawn",
+                       (int)packetData->quadwordCount);
+        }
+    }
     x3_xglFontPrint(0, 0, -1, "$bg2;$zoom12;$col808080;");
     message140 = x3_messageTextGet(0x140);
     x3_xglFontPrint(0x56, 0x13D, -1, message140);
@@ -75,17 +84,16 @@ void x3_monitorSetupDraw(MonitorMenuBuffer *menuBuffer) {
     x3_xglFontPrint(0x28, 0x60, -1, message144);
 }
 
-/* gRenderStateBlock + 0x84 (xgl_render.c): [3] is its fade level. */
-extern signed char gRenderStateBlockTail[];
+extern XglRenderStateBlock x3_gRenderStateBlock;
 
-/* Writes the fade byte at gRenderStateBlock + 0x87 (gRenderStateBlockTail[3]): level * 2 - 0x80 for level >= 0, level -
- * 0x80 below zero. */
+/* Writes the fade level of the render state block (+0x87): level * 2 - 0x80 for level >= 0, level - 0x80 below zero.
+ * PORT: the original wrote it through a byte view of the block's tail, the member is named here. */
 void x3_monitorBrightnessStore(s32 level) {
     if (level < 0) {
-        gRenderStateBlockTail[3] = level - 0x80;
+        x3_gRenderStateBlock.fade_level = (unsigned char)(level - 0x80);
         return;
     }
-    gRenderStateBlockTail[3] = (level * 2) - 0x80;
+    x3_gRenderStateBlock.fade_level = (unsigned char)((level * 2) - 0x80);
 }
 
 #define PAD_ANY_DIRECTION (PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT | PAD_L1 | PAD_R1)
@@ -103,76 +111,52 @@ void x3_monitorBrightnessStore(s32 level) {
 #define MONITOR_SE_DECIDE 2
 #define MONITOR_SE_CANCEL 8
 
-/* The default display environment sceGsSetDefDispEnv writes: a 0x50-byte GsDispEnv, with 0x60 bytes reserved for the
- * original frame. */
-typedef union DefaultDispEnv {
-    GsDispEnv env;
-    u64 frameWords[12];
-} DefaultDispEnv;
+/* PORT: the original moved the picture on the television by writing the offsets into the display register of the
+ * display environment (DX 5 units a step from the default of a 640 x 448 display, DY 1 line a step, 16 lines lower
+ * in the progressive mode). A computer's window has no such register: the offsets the player chose are kept here in
+ * steps for whatever shows the picture (x3_monitorScreenOffsetGet), and the saved values stay those of the original.
+ * The brightness level goes to the render state as in the original. */
+static struct {
+    s32 x;
+    s32 y;
+} monitorScreenOffset;
 
-/* sceGsSetDefDispEnv arguments of the default display environment. */
-#define SCREEN_WIDTH 640
-#define SCREEN_HEIGHT 448
+/* The screen offset of the screen adjustment, in the original's steps (x: 5 units of the display, y: 1 line). */
+void x3_monitorScreenOffsetGet(s32 *x, s32 *y) {
+    *x = monitorScreenOffset.x;
+    *y = monitorScreenOffset.y;
+}
 
-/* GS DISPLAY register: DX in bits 0-11, DY in bits 12-22. */
-#define DISPLAY_DX_MASK 0xFFF
-#define DISPLAY_DY_MASK 0x7FF
-#define DISPLAY_DY_SHIFT 12
-#define DISPLAY_CLEAR_DY_MASK ((s32)0xFF800FFF)
-/* DX units per X offset step (Y moves one unit per step). */
-#define DISPLAY_DX_STEP 5
-/* DY added to the default environment while gRenderStateBlock.progressiveMode is set. */
-#define DISPLAY_START_DY_OFFSET 0x10
-
-extern XglRenderStateBlock x3_gRenderStateBlock;
+static void monitorScreenOffsetSet(s32 x, s32 y) {
+    monitorScreenOffset.x = x;
+    monitorScreenOffset.y = y;
+}
 
 extern PadRecord x3_PadData[2];
 
 /* Monitor (screen position) setup. menuBuffer == NULL re-applies the saved X/Y offset steps and level,
- * menuBuffer == 1 resets them; any other value is a buffer that receives mnu\monitor.bin and the adjust loop runs:
+ * menuBuffer == 1 resets them. Any other value is a buffer that receives mnu\monitor.bin and the adjust loop runs:
  * the directions move the screen, SQUARE resets to 0, CIRCLE leaves with the new values, CROSS restores the
  * saved values and leaves, and SELECT+L1+R1+START restores them, sets the abort request flag (gameAbortRequest)
- * and leaves. L1 and R1 only count in the test that plays the move sound; no code changes a value with them. */
+ * and leaves. L1 and R1 only count in the test that plays the move sound. No code changes a value with them. */
 void x3_monitorSetupRun(MonitorMenuBuffer *menuBuffer) {
-    DefaultDispEnv defaultEnv;
     s32 savedX;
     s32 savedY;
     s32 savedLevel;
     s32 x;
     s32 y;
     s32 level;
-    s32 dx;
-    s32 dy;
-
-    sceGsSetDefDispEnv(&defaultEnv.env, GS_PSMCT16, SCREEN_WIDTH, SCREEN_HEIGHT, 0, 0);
-    if (x3_gRenderStateBlock.progressiveMode != 0) {
-        defaultEnv.env.firstDisplay.packed =
-            (defaultEnv.env.firstDisplay.packed & DISPLAY_CLEAR_DY_MASK) |
-            ((((s32)(defaultEnv.env.firstDisplay.packed >> DISPLAY_DY_SHIFT) & DISPLAY_DY_MASK) +
-              DISPLAY_START_DY_OFFSET) &
-             DISPLAY_DY_MASK)
-                << DISPLAY_DY_SHIFT;
-    }
 
     savedX = x3_gSaveImage.screenOffsetX;
     savedY = x3_gSaveImage.screenOffsetY;
     savedLevel = x3_gSaveImage.screenLevel;
     if (menuBuffer == MONITOR_APPLY_SAVED) {
-        dx = (((s32)defaultEnv.env.firstDisplay.packed & DISPLAY_DX_MASK) + savedX * DISPLAY_DX_STEP) & DISPLAY_DX_MASK;
-        dy = (((s32)(defaultEnv.env.firstDisplay.packed >> DISPLAY_DY_SHIFT) & DISPLAY_DY_MASK) + savedY) &
-             DISPLAY_DY_MASK;
-        x3_xglRenderDispEnvBlock.firstDisplay.packed =
-            ((x3_xglRenderDispEnvBlock.firstDisplay.packed & ~(u64)DISPLAY_DX_MASK) | dx) & DISPLAY_CLEAR_DY_MASK;
-        x3_xglRenderDispEnvBlock.firstDisplay.packed |= (u64)dy << DISPLAY_DY_SHIFT;
+        monitorScreenOffsetSet(savedX, savedY);
         x3_monitorBrightnessStore(savedLevel);
         return;
     }
     if (menuBuffer == MONITOR_RESET) {
-        dx = (s32)defaultEnv.env.firstDisplay.packed & DISPLAY_DX_MASK;
-        dy = (s32)(defaultEnv.env.firstDisplay.packed >> DISPLAY_DY_SHIFT) & DISPLAY_DY_MASK;
-        x3_xglRenderDispEnvBlock.firstDisplay.packed =
-            ((x3_xglRenderDispEnvBlock.firstDisplay.packed & ~(u64)DISPLAY_DX_MASK) | dx) & DISPLAY_CLEAR_DY_MASK;
-        x3_xglRenderDispEnvBlock.firstDisplay.packed |= (u64)dy << DISPLAY_DY_SHIFT;
+        monitorScreenOffsetSet(0, 0);
         x3_monitorBrightnessStore(0);
         x3_gSaveImage.screenOffsetX = 0;
         x3_gSaveImage.screenOffsetY = 0;
@@ -186,13 +170,7 @@ void x3_monitorSetupRun(MonitorMenuBuffer *menuBuffer) {
             x3_gSaveImage.screenOffsetX = savedX;
             x3_gSaveImage.screenOffsetY = savedY;
             x3_gSaveImage.screenLevel = savedLevel;
-            dx = (((s32)defaultEnv.env.firstDisplay.packed & DISPLAY_DX_MASK) + savedX * DISPLAY_DX_STEP) &
-                 DISPLAY_DX_MASK;
-            dy = (((s32)(defaultEnv.env.firstDisplay.packed >> DISPLAY_DY_SHIFT) & DISPLAY_DY_MASK) + savedY) &
-                 DISPLAY_DY_MASK;
-            x3_xglRenderDispEnvBlock.firstDisplay.packed =
-                ((x3_xglRenderDispEnvBlock.firstDisplay.packed & ~(u64)DISPLAY_DX_MASK) | dx) & DISPLAY_CLEAR_DY_MASK;
-            x3_xglRenderDispEnvBlock.firstDisplay.packed |= (u64)dy << DISPLAY_DY_SHIFT;
+            monitorScreenOffsetSet(savedX, savedY);
             x3_monitorBrightnessStore(savedLevel);
             x3_gameAbortRequest();
             break;
@@ -202,8 +180,7 @@ void x3_monitorSetupRun(MonitorMenuBuffer *menuBuffer) {
         y = x3_gSaveImage.screenOffsetY;
         level = x3_gSaveImage.screenLevel;
         if (x == 0) {
-            /* From 0 a press moves to +1 (RIGHT) or -1 (LEFT). Writing the steps through the `right`/`flip`
-               temporaries compiles to the original andi/sltu/sltiu/negu; a plain `-(x == 0)` becomes movn. */
+            /* From 0 a press moves to +1 (RIGHT) or -1 (LEFT). */
             u32 right = x3_PadData[0].directionPressed & PAD_RIGHT;
             x = right != 0;
             if (x3_PadData[0].directionPressed & PAD_LEFT) {
@@ -211,7 +188,7 @@ void x3_monitorSetupRun(MonitorMenuBuffer *menuBuffer) {
                 x = -flip;
             }
         } else {
-            /* The (s16) casts on the x/y steps are needed: plain x++/x-- changes the generated code. */
+            /* The steps wrap as 16-bit values, as the original's did. */
             if (x3_PadData[0].directionRepeated & PAD_RIGHT) {
                 x = (s16)(x + 1);
             }
@@ -220,7 +197,6 @@ void x3_monitorSetupRun(MonitorMenuBuffer *menuBuffer) {
             }
         }
         if (y == 0) {
-            /* Same andi/sltu/sltiu/negu form as for x. */
             u32 down = x3_PadData[0].directionPressed & PAD_DOWN;
             y = down != 0;
             if (x3_PadData[0].directionPressed & PAD_UP) {
@@ -272,13 +248,9 @@ void x3_monitorSetupRun(MonitorMenuBuffer *menuBuffer) {
             x3_seVoiceStartDefault(MONITOR_SE_MOVE);
         }
 
-        dx = (((s32)defaultEnv.env.firstDisplay.packed & DISPLAY_DX_MASK) + x * DISPLAY_DX_STEP) & DISPLAY_DX_MASK;
-        dy = (((s32)(defaultEnv.env.firstDisplay.packed >> DISPLAY_DY_SHIFT) & DISPLAY_DY_MASK) + y) & DISPLAY_DY_MASK;
         x3_gSaveImage.screenOffsetX = x;
         x3_gSaveImage.screenOffsetY = y;
-        x3_xglRenderDispEnvBlock.firstDisplay.packed =
-            ((x3_xglRenderDispEnvBlock.firstDisplay.packed & ~(u64)DISPLAY_DX_MASK) | dx) & DISPLAY_CLEAR_DY_MASK;
-        x3_xglRenderDispEnvBlock.firstDisplay.packed |= (u64)dy << DISPLAY_DY_SHIFT;
+        monitorScreenOffsetSet(x, y);
         x3_gSaveImage.screenLevel = level;
         x3_monitorBrightnessStore(level);
 
@@ -296,19 +268,7 @@ void x3_monitorSetupRun(MonitorMenuBuffer *menuBuffer) {
     x3_xglSleep();
 }
 
-/* Rebuilds the DISPLAY register of xglRenderDispEnvBlock from the default display environment sceGsSetDefDispEnv
- * writes for 640x448 PSMCT16 (a 0x50-byte GsDispEnv whose DISPLAY is word 3). The DX field is offset by 5 * dxStep,
- * the DY field by dyStep; the other bits of the block word are kept. */
+/* Moves the picture by dxStep and dyStep steps of the screen adjustment (see monitorScreenOffset). */
 void x3_monitorApplyOffset(s32 dxStep, s32 dyStep) {
-    DefaultDispEnv defaultEnv;
-    s32 dx;
-    s32 dy;
-    GsDispEnv *display;
-
-    sceGsSetDefDispEnv(&defaultEnv.env, GS_PSMCT16, SCREEN_WIDTH, SCREEN_HEIGHT, 0, 0);
-    display = &x3_xglRenderDispEnvBlock;
-    dx = (((s32)defaultEnv.env.firstDisplay.packed & DISPLAY_DX_MASK) + dxStep * DISPLAY_DX_STEP) & DISPLAY_DX_MASK;
-    dy = (((s32)(defaultEnv.env.firstDisplay.packed >> DISPLAY_DY_SHIFT) & DISPLAY_DY_MASK) + dyStep) & DISPLAY_DY_MASK;
-    display->firstDisplay.packed = ((display->firstDisplay.packed & ~DISPLAY_DX_MASK) | dx) & DISPLAY_CLEAR_DY_MASK;
-    display->firstDisplay.packed |= (u64)dy << DISPLAY_DY_SHIFT;
+    monitorScreenOffsetSet(dxStep, dyStep);
 }

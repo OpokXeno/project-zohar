@@ -2,9 +2,33 @@
  * OV02 original TU 69: 0x00aa00f8..0x00aa1908 (41 functions)
  */
 #include "common.h"
+#include "ov02/battle_model_load.h"
+#include "main/poolBlock.h"
+#include "main/xgl_matrix_stack.h"
+#include "ov02/battleSoundNatives.h"
+#include "ov02/batNativesMapLook.h"
+#include "ov02/battleFogLight.h"
+#include "ov02/battle_sound_slots.h"
+#include "main/nml_model_set.h"
+#include "ov02/battle_camera_shot.h"
+#include "main/control_entry.h"
+#include "main/gameLoop.h"
+#include "ov02/robo_res.h"
+#include "ov02/robo_cmd.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_menu.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 #include "main/battle_shared.h"
 #include "ov02/robo_battle_table.h"
 #include "ov02/robo_battle.h"
+#include "main/xgl_render.h"
+#include "ov02/sound_effect.h"
 #include "ov02/unit_tbl.h"
 #include "main/assert_fail.h"
 #include "ov02/robo.h"
@@ -47,47 +71,38 @@ const char x3_gRoboBattleMainLoopName[16] = "mainLoop";
 
 void x3_faceCutInsDraw(void);
 /* Unprototyped: it takes a unit index, which roboCurrentBattleUnitGet leaves in $a0 from its own caller. */
-void x3_sefResetEffectWorld();
-void x3_sefReleaseUnlistedEffects();
-s32 x3_battleSourceEntryEnd(void);
-void x3_roboPosLayoutBattle(void);
+void x3_sefResetEffectWorld(void);
+void x3_sefReleaseUnlistedEffects(void);
 /* void here: declared s32 roboBattleTurnBegin differs by 2 words. */
-void x3_roboBattleFlowSetState(s32 kind, const char *file, s32 line);
 
 #include "main/xgl_pad.h"
 #include "vu0_macro.h"
 
-extern s32 x3_gSoftResetPressed;
-extern RoboBattleState gRoboBattleStateBlock;
-extern s32 gRoboStartupStage;
-extern s32 x3_battleMapNumberGet(void);
-extern s32 x3_mapModelKeyMake(s32 v);
-extern s32 x3_poolBlockFindByTag(s32 a, s32 b, s32 c, s32 d);
-extern void *x3_xglStudioSelectGetActiveCamera(s32 a);
-extern void x3_xglCameraSetWindow(void *camera, s32 a, s32 b, s32 c, s32 d);
-extern void x3_assertFailedWithFormat(const char *expr, const char *file, s32 line, const char *fmt, ...);
-extern void x3_debugLogSourcePosition(const char *file, s32 line, const char *fmt, ...);
-extern void x3_assertWarnFormatted(const char *expr, const char *file, s32 line, const char *fmt, ...);
-extern void x3_poolBlockTagWordSet(s32 a, s32 b, s32 c);
-extern void x3_roboMapInit(void *a, s32 b);
-extern void x3_sefSetSceneMode(s32 a);
-extern void x3_scSampleEnableClear(void);
-extern s32 x3_battleCurrentRosterEntryCountGet(void);
-extern s32 x3_battleCurrentRosterEntryIdGet(s32 i);
-extern s32 x3_battleCurrentRosterCursorEntryIdGet(void);
-extern void x3_roboMapSetPosition(void *actor, void *pos);
-extern s32 x3_batMapFieldTypeGet(void);
-extern s32 x3_sefSetFieldType(s32 a);
-extern void x3_roboMapSetFieldType(void *actor, s32 mode);
-extern float x3_batMapAngleGet(void);
-extern void x3_roboMapSetYaw(void *actor, float y);
-extern s32 x3_lightBlockGet(void);
-extern void x3_xglLightSetDefaults(s32 a);
-extern u8 gSceneScriptHandlerBlock[];
+/* Declarations of functions of other files that have no header yet. */
+void x3_pxySetFieldMode(s32 enabled);
+void x3_faceCutInVoiceSetPaused(s32 paused);
+void x3_faceCutInsUpdate(void);
+void x3_sefFrameUpdate(void);
+void x3_pxyEnableFlag80000(void);
+s32 x3_padHeldAll(PadRecord *pad, s32 buttons);
+s32 x3_padPressedAll(PadRecord *pad, s32 buttons);
 
-void x3_roboSceneHookCall(void);
-void x3_battleActorAttachUnitSide(BattleActor *actor);
-extern int gRoboSceneHookTable[];
+extern s32 x3_gSoftResetPressed;
+#include "ov02/battle_bench.h"
+#define gRoboStartupStage (x3_gBattleBench.stage[BATTLE_BENCH_STAGE_MAIN_LOOP])
+extern void x3_xglCameraSetWindow(XglCamera *camera, int left, int top, int right, int bottom);
+extern void x3_sefSetSceneMode(s32 sceneMode);
+extern void x3_scSampleEnableClear(void);
+extern void x3_sefSetFieldType(s32 fieldType);
+#include "main/xgl_light.h"
+void x3_xglLightSetDefaults(XglLightSet *lightSet);
+void x3_pxyEnableFlag8(void);
+void x3_XenoActorDoit(void);
+void x3_XenoActorDisp(void);
+
+/* The scene hook of the battle: called by the frame code after the models are drawn, set while a robo battle runs and
+ * cleared by the battle shutdown (main/sb_vm.c). */
+void (*gRoboSceneHookTable[1])(void);
 
 /* Battle startup: prepares the scene and the camera, counts the enemy and player rosters, initializes the units, starts
  * the script and the main loop thread, and hooks the scene callback. */
@@ -95,9 +110,8 @@ void x3_roboBattleStartup(void) {
     s32 i;
     s32 rosterCount;
     s32 monsRecordHandle;
-    s32 battlePoolBlock;
+    void *battlePoolBlock;
     s32 threadStatus;
-    s32 *threadWords;
     s32 entryId;
     s32 enemyIndex;
     s32 playerCount;
@@ -108,25 +122,24 @@ void x3_roboBattleStartup(void) {
     BattleActor *actor;
     struct XenoActor *motionActor;
     float rotationY;
-    f32 slotPositions[16];
+    Vector4 slotPosition;
 
     monsRecordHandle = x3_mapModelKeyMake(x3_battleMapNumberGet());
     battlePoolBlock = x3_poolBlockFindByTag(0, 1, 0xCF010001, -1);
-    gSceneScriptHandlerBlock[64] = 0;
-    gSceneScriptHandlerBlock[65] = 0;
-    gSceneScriptHandlerBlock[66] = 0;
-    gSceneScriptHandlerBlock[67] = 0x80;
+    x3_gEnvFlags.color.red = 0;
+    x3_gEnvFlags.color.green = 0;
+    x3_gEnvFlags.color.blue = 0;
+    x3_gEnvFlags.color.alpha = 0x80;
     x3_xglCameraSetWindow(x3_xglStudioSelectGetActiveCamera(0), 0, 0, 512, 448);
     x3_gRoboBattleTable.startMode = 0;
-    threadWords = (s32 *)&x3_gBattleRequest;
-    threadStatus = threadWords[6];
+    threadStatus = x3_gBattleRequest.battleFlags;
     if ((threadStatus & 0x20) != 0) {
         x3_gRoboBattleTable.startMode = 5;
-    } else if (threadWords[8] == 3) {
+    } else if (x3_gBattleRequest.battleMode == 3) {
         x3_gRoboBattleTable.startMode = 2;
-    } else if (threadWords[8] == 2) {
+    } else if (x3_gBattleRequest.battleMode == 2) {
         x3_gRoboBattleTable.startMode = 1;
-    } else if ((threadStatus & 0x8) != 0 && threadWords[8] == 0) {
+    } else if ((threadStatus & 0x8) != 0 && x3_gBattleRequest.battleMode == 0) {
         x3_gRoboBattleTable.startMode = 3;
     }
     x3_roboEnemyListBuild();
@@ -134,7 +147,7 @@ void x3_roboBattleStartup(void) {
         x3_assertFailedWithFormat(x3_gRoboBattleAdrTag, x3_gRoboBattleSourceFile, 214, x3_gRoboBattleMapMemoryMissingText);
     }
     x3_poolBlockTagWordSet(battlePoolBlock, 0, monsRecordHandle);
-    x3_roboMapInit(&gRoboBattleStateBlock, monsRecordHandle);
+    x3_roboMapInit(&x3_gRoboBattleTable.state, monsRecordHandle);
     x3_sefSetSceneMode(0);
     x3_scSampleEnableClear();
     /* The enemies start at unit slot ROBO_BATTLE_PLAYER_COUNT; the first five of them attach to a unit side. */
@@ -197,34 +210,34 @@ void x3_roboBattleStartup(void) {
      * -30. */
     currentWord = x3_roboSpecialFlagsGet();
     if ((currentWord & 0x4) != 0) {
-        memset(slotPositions, 0, 16);
-        slotPositions[1] = 15.0f;
-        x3_roboMapSetPosition(&gRoboBattleStateBlock, slotPositions);
+        memset(&slotPosition, 0, sizeof(slotPosition));
+        slotPosition.y = 15.0f;
+        x3_roboMapSetPosition(&x3_gRoboBattleTable.state, &slotPosition);
     }
     currentWord = x3_roboSpecialFlagsGet();
     if ((currentWord & 0x80) != 0) {
-        memset(&slotPositions[4], 0, 16);
-        slotPositions[5] = -10.0f;
-        x3_roboMapSetPosition(&gRoboBattleStateBlock, &slotPositions[4]);
+        memset(&slotPosition, 0, sizeof(slotPosition));
+        slotPosition.y = -10.0f;
+        x3_roboMapSetPosition(&x3_gRoboBattleTable.state, &slotPosition);
     }
     currentWord = x3_roboSpecialFlagsGet();
     if ((currentWord & 0x100) != 0) {
-        memset(&slotPositions[8], 0, 16);
-        slotPositions[9] = -20.0f;
-        x3_roboMapSetPosition(&gRoboBattleStateBlock, &slotPositions[8]);
+        memset(&slotPosition, 0, sizeof(slotPosition));
+        slotPosition.y = -20.0f;
+        x3_roboMapSetPosition(&x3_gRoboBattleTable.state, &slotPosition);
     }
     currentWord = x3_roboSpecialFlagsGet();
     if ((currentWord & 0x200) != 0) {
-        memset(&slotPositions[12], 0, 16);
-        slotPositions[13] = -30.0f;
-        x3_roboMapSetPosition(&gRoboBattleStateBlock, &slotPositions[12]);
+        memset(&slotPosition, 0, sizeof(slotPosition));
+        slotPosition.y = -30.0f;
+        x3_roboMapSetPosition(&x3_gRoboBattleTable.state, &slotPosition);
     }
     x3_gMapFieldType = x3_batMapFieldTypeGet();
     x3_sefSetFieldType(x3_gMapFieldType);
-    x3_roboMapSetFieldType(&gRoboBattleStateBlock, x3_gMapFieldType);
+    x3_roboMapSetFieldType(&x3_gRoboBattleTable.state, x3_gMapFieldType);
     rotationY = x3_batMapAngleGet();
-    x3_roboMapSetYaw(&gRoboBattleStateBlock, rotationY);
-    if (x3_roboMapIsAirField(&gRoboBattleStateBlock) == 0) {
+    x3_roboMapSetYaw(&x3_gRoboBattleTable.state, rotationY);
+    if (x3_roboMapIsAirField(&x3_gRoboBattleTable.state) == 0) {
         i = 0;
         do {
             actor = x3_roboBattleUnitGet(i, x3_gRoboBattleSourceFile, 352);
@@ -235,8 +248,8 @@ void x3_roboBattleStartup(void) {
             }
         } while (i < ROBO_BATTLE_UNIT_COUNT);
     }
-    x3_xglLightSetDefaults(x3_lightBlockGet());
-    gRoboSceneHookTable[0] = (int)x3_roboSceneHookCall;
+    x3_xglLightSetDefaults((XglLightSet *)x3_lightBlockGet());
+    gRoboSceneHookTable[0] = x3_roboSceneHookCall;
 }
 
 /* The records of enemyRecordTableGet that are listed; entryId is 0 if the slot is unused. The table has
@@ -315,11 +328,6 @@ void x3_roboBattleStart(void) {
     x3_roboBattleFlowSetState(1, x3_gRoboBattleSourceFile, 0x1D5);
 }
 
-void x3_battleActorApplyEntryFlags(BattleActor *actor);
-void x3_battleActorRunCallback(BattleActor *actor);
-void x3_roboActorSteerTowardTarget(BattleActor *actor);
-void x3_roboSoftResetAllowSet(void);
-void x3_xglSleep(void);
 
 /* Battle main loop thread: starts the round, then updates every unit each frame until a resume is requested. Once the
  * battle has ended, the pad buttons 0x4, 0x8 and 0x100 held with 0x800 pressed request the exit. */
@@ -340,7 +348,7 @@ void x3_roboBattleMainLoop(void) {
         }
         x3_pxyEnableFlag8();
         x3_pxySetFieldMode(1);
-        if (x3_roboIsEnabled(pad) != 0) {
+        if (x3_roboIsEnabled() != 0) {
             x3_faceCutInVoiceSetPaused(0);
             x3_faceCutInsUpdate();
             for (i = 0; i < ROBO_BATTLE_UNIT_COUNT;) {
@@ -368,7 +376,7 @@ void x3_roboBattleMainLoop(void) {
             x3_faceCutInVoiceSetPaused(1);
         }
         x3_pxyEnableFlag80000();
-        x3_pxyLoadCurrentLight(&x3_gRoboBattleTable.state);
+        x3_pxyLoadCurrentLight();
         x3_XenoActorDisp();
         x3_xglSleep();
         if (x3_gRoboBattleTable.softResetAllowed != 0 && x3_padHeldAll(pad, 4) != 0 && x3_padHeldAll(pad, 8) != 0 &&
@@ -423,14 +431,6 @@ void x3_roboSoftResetAllowClear(void) {
     x3_gRoboBattleTable.softResetAllowed = 0;
 }
 
-void x3_battleActiveRecordsRebuild(void);
-void x3_roboParamEnsureActive(void);
-void x3_roboEffectsCleanup(s32 active);
-void x3_roboFacingOffsetClear(RoboBattleState *object);
-void x3_entryTeardown(void);
-s32 x3_roboOrderCursorKey(void);
-void x3_battleActorBeginEntry(BattleActor *actor);
-s32 x3_roboActorStartEntry(BattleActor *actor);
 
 /* Resets every battle actor, begins the entry of the order's current unit and sets battle flow state 0. */
 void x3_roboBattleTurnBegin(void) {
@@ -473,7 +473,6 @@ void x3_roboDeadListAdd(BattleActor *battleUnit) {
 /* BattleActor.actorFlags: a reserve member is to take the place of a dead unit ("RESERVER REPLASE"). */
 #define ROBO_ACTOR_FLAG_RESERVE_REPLACE 0x20
 
-void x3_roboActorLoadModelResources(BattleActor *actor);
 
 /* Brings in the reserve actor if it is flagged: takes a dead unit of its side out of the registered units
    (players also swap roster entries) and appends the actor to the order. */
@@ -531,14 +530,12 @@ void x3_roboBattleReserveReplace(BattleActor *actor) {
 /* Empty step: does nothing. */
 void x3_roboNoopStep(void) {}
 
-extern const DoublewordAlignedVector4 gRoboMoveStartVelocity;
-extern float x3_cameraYawOpposite(void);
-extern void x3_xglPadGetAnalog(Vector4 *src, float *x, float *z, s32 flag);
-extern void x3_xglVectorLength(Vector4 *dst, Vector4 *src);
-extern void x3_xglDirectionToRotation(Vector4 *dst, Vector4 *src);
-extern void x3_xglMatrixStackUnit(void);
-extern void x3_xglMatrixStackRotY(float value);
-extern void x3_xglMatrixStackMulVector(Vector4 *dst, Vector4 *src);
+/* The start velocity of the stick move: all zero. */
+static const DoublewordAlignedVector4 gRoboMoveStartVelocity = {0.0f, 0.0f, 0.0f, 0.0f};
+extern f32 x3_cameraYawOpposite(void);
+extern void x3_xglPadGetAnalog(PadRecord *pad, f32 *axisX, f32 *axisY, s32 useDpad);
+extern void x3_xglVectorLength(float *destination, const Vector4 *vector);
+extern void x3_xglDirectionToRotation(Vector4 *rotation, const Vector4 *direction);
 extern float x3_xglWrapAngleSigned(float angle);
 
 /* Turn angle limits of the stick move: pi/4 walks forward, 3*pi/4 turns the unit around. */
@@ -557,7 +554,7 @@ void x3_roboPlayerMoveFromPad(BattleActor *actor, PadRecord *pad) {
     DoublewordAlignedVector4 velocity;
     Vector4 stickAngles;
     Vector4 nextPosition;
-    Vector4 stickLength;
+    float stickLength;
 
     cameraYaw = x3_cameraYawOpposite();
     velocity = gRoboMoveStartVelocity;
@@ -567,17 +564,17 @@ void x3_roboPlayerMoveFromPad(BattleActor *actor, PadRecord *pad) {
     } else if (x3_padHeldAll(pad, 1) != 0) {
         lift = -0.6f;
     }
-    x3_xglPadGetAnalog((Vector4 *)pad, &dir.x, &dir.z, 1);
+    x3_xglPadGetAnalog(pad, &dir.x, &dir.z, 1);
     dir.y = 0.0f;
     dir.w = 1.0f;
     x3_xglVectorLength(&stickLength, &dir);
-    if (0.1f < stickLength.x) {
+    if (0.1f < stickLength) {
         dir.x = -dir.x;
         dir.z = -dir.z;
         x3_xglDirectionToRotation(&stickAngles, &dir);
         velocity.x = 0.0f;
         velocity.y = 0.0f;
-        velocity.z = stickLength.x;
+        velocity.z = stickLength;
         x3_xglMatrixStackUnit();
         x3_xglMatrixStackRotY(stickAngles.y + cameraYaw);
         x3_xglMatrixStackMulVector(&velocity, &velocity);
@@ -805,7 +802,7 @@ void *x3_roboCurrentMotionActorGet(s32 battleSlot) {
     return 0;
 }
 
-/* Returns the battle key of the current unit at index; kept: the null path returns nothing, as in the original. */
+/* Returns the battle key of the current unit at index; The null path returns the null the lookup left in the result register, which is 0. */
 s32 x3_roboCurrentBattleKeyGet(s32 battleSlot) {
     BattleActor *currentBattleActor;
 
@@ -813,6 +810,7 @@ s32 x3_roboCurrentBattleKeyGet(s32 battleSlot) {
     if (currentBattleActor != 0) {
         return currentBattleActor->battleKey;
     }
+    return 0;
 }
 
 /* Percent of the current unit at index as a ratio, or 5.0 when it has no stats; limit is always 10.0. */

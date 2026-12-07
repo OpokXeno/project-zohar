@@ -43,9 +43,9 @@ void x3_xenoActorFreezeAll(s32 bitIsSet) {
     }
 }
 
-void x3_xrgPartsResetStates(Vector4 *vector);
+void x3_xrgPartsResetStates(TiMRPackage *pPack);
 
-/* Resets the parts states of the actor motion package (shadowB, +0x560) through xrgPartsResetStates. */
+/* Resets the parts states of the actor motion package (motionPack, +0x560) through xrgPartsResetStates. */
 void x3_xenoActorResetParts(XenoActor *actor) {
     x3_xrgPartsResetStates(&actor->motionPack);
 }

@@ -52,7 +52,7 @@ target_link_libraries(zpack PRIVATE zohar_base zohar_warnings)
 
 # The project data pack of each game beside the program: the game text tables.
 # The session mounts it below the user's packs.
-foreach(_game x1 x2)
+foreach(_game x1 x2 x3)
     if(TARGET zohar_${_game}_port)
         file(GLOB _text_tables CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/games/${_game}/text/*.txt")
         # Beside the program: the folder the program is built in (it sets no output folder of its own).

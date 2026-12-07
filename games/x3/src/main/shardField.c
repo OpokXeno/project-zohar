@@ -1,21 +1,14 @@
 #include "common.h"
-#include "gs.h"
+#include "x3_shard.h"
+#include "main/gameLoop.h"
 #include "main/xgl_2.h"
 #include "main/xgl_render.h"
 #include "main/nml_model_set.h"
 #include "main/shardField.h"
 
-typedef struct GameLoopRuntime {
-    s32 loopFlags;
-} GameLoopRuntime;
-
-extern unsigned char x3_gGameLoopRuntimeStorage[];
-
-#define gGameLoopRuntime (*(GameLoopRuntime *)x3_gGameLoopRuntimeStorage)
-
-s32 x3_xglSRand(void);
+#include "main/padStatus.h"
 f32 x3_xglFRand(void);
-void x3_menuBgLoadSections(void);
+s32 x3_menuBgLoadSections(void);
 void x3_xglCameraSetWindow(XglCamera *camera, s32 x, s32 y, s32 width, s32 height);
 
 /* Resets a shard field block: the camera window, random NUL-terminated text (letters, spaces and up to 16 newlines),
@@ -34,7 +27,7 @@ void x3_shardFieldInit(ShardFieldBlock *block) {
     s32 newlineRoll = 31;
     s32 newlineChar = 10;
 
-    gGameLoopRuntime.loopFlags |= 0x400;
+    x3_gGameLoopRuntimeStorage.loopFlags |= 0x400;
     x3_menuBgLoadSections();
     camera = x3_xglStudioGetCamera2(0);
     camera->cameraState = 4;
@@ -100,15 +93,15 @@ void x3_shardFieldInit(ShardFieldBlock *block) {
     block->lanes[0] = block->lanes[1];
 }
 
-s32 x3_menuBgClearSections();
+void x3_menuBgClearSections(void);
 
-/* Releases what shardFieldInit loaded: clears flag 0x400 of gGameLoopRuntime.loopFlags, then the payload sections
+/* Releases what shardFieldInit loaded: clears flag 0x400 of x3_gGameLoopRuntimeStorage.loopFlags, then the payload sections
    (menuBgClearSections). The block is not read. */
 void x3_shardFieldRelease(ShardFieldBlock *block) {
     s32 remainingFlags;
 
-    remainingFlags = gGameLoopRuntime.loopFlags & ~0x400;
-    gGameLoopRuntime.loopFlags = remainingFlags;
+    remainingFlags = x3_gGameLoopRuntimeStorage.loopFlags & ~0x400;
+    x3_gGameLoopRuntimeStorage.loopFlags = remainingFlags;
     x3_menuBgClearSections();
 }
 
@@ -120,102 +113,42 @@ void x3_quadTexOffsetReset(void) {
     x3_gQuadTexOffsetT = 0.0f;
 }
 
-s32 x3_menuPulseCounterGet(void *block);
 s32 x3__CurRotTransPersClipScreen(ScreenVector4 *screenOut, const Vector4 *point);
 s32 x3_xglFontScaleColorAlpha(u32 color);
-s32 x3_nmlPacketGsInit(void);
-void x3_xglDirectQueueSubmitRef(void);
-extern s32 x3_xglDirectQueueCount;
-
-/* The direct queue buffer pointer as a one-member record: its load does not conflict with the packet stores. */
-typedef struct DirectQueueBuffer {
-    u64 *queueBase;
-} DirectQueueBuffer;
-
-extern DirectQueueBuffer x3_xglDirectQueueBuffer;
-void x3__CurMatrixSet(Matrix4 matrix);
+void x3__CurMatrixSet(Matrix4 *matrix);
 void x3__CurSetViewScaleTrans(Vector4 *scale, Vector4 *offset);
 void x3_quadTexOffsetReset(void);
-extern u16 x3_gRenderStateBlock[];
 
-/* Appends one quad to the direct queue: clips four corners, then writes the PRIM tag and RGBAQ, ST and XYZ2
-   words of each corner and advances the queue count. */
+/* Draws one quad of a shard through the glue (x3_shard.h): projects the four corners and gives them the two colours and
+ * the texture rows. The original wrote them as the PRIM, RGBAQ, ST and XYZ2 words of its direct queue. */
 void x3_xglDirectQueueAppendTexQuad(Vector4 *corners, u32 colorA, u32 colorB, f32 scale) {
-    union ScreenVertex {
-        ScreenVector4 point;
-        s32 words[4];
-        f32 floats[4];
-    } screen[4];
-    union {
-        s32 words[2];
-        f32 floats[2];
-    } stValue;
+    ScreenVector4 screen[4];
+    X3ShardCorner shardCorners[4];
     u32 remainingBits;
     f32 remainingFloat;
-    f32 stScale;
-    u64 rgbaColorA;
-    u64 rgbaColorB;
-    u64 primTag;
-    u64 *queueBuffer;
     f32 texT;
     f32 texTNext;
-    u64 *packetStart;
-    u64 *packet;
-    s32 queueCount;
-    ScreenVector4 *firstPoint;
+    s32 i;
 
-    firstPoint = &screen[0].point;
-    remainingBits = 512 - (x3_menuPulseCounterGet(corners) & 0x1ff);
+    remainingBits = 512 - (x3_menuPulseCounterGet() & 0x1ff);
     remainingFloat = remainingBits;
     texT = remainingFloat * 0.00048828125f + x3_gQuadTexOffsetT;
     x3_gQuadTexOffsetT += scale;
-    if (x3__CurRotTransPersClipScreen(firstPoint, &corners[0]) != 0) {
-        return;
-    }
-    if (x3__CurRotTransPersClipScreen(&screen[1].point, &corners[1]) != 0) {
-        return;
-    }
-    if (x3__CurRotTransPersClipScreen(&screen[2].point, &corners[2]) != 0) {
-        return;
-    }
-    if (x3__CurRotTransPersClipScreen(&screen[3].point, &corners[3]) != 0) {
-        return;
+    for (i = 0; i < 4; i++) {
+        if (x3__CurRotTransPersClipScreen(&screen[i], &corners[i]) != 0) {
+            return;
+        }
     }
     colorA = x3_xglFontScaleColorAlpha(colorA);
     colorB = x3_xglFontScaleColorAlpha(colorB);
-    x3_nmlPacketGsInit();
-    rgbaColorB = colorB;
-    rgbaColorA = colorA;
-    queueCount = x3_xglDirectQueueCount;
-    queueBuffer = x3_xglDirectQueueBuffer.queueBase;
-    packet = queueBuffer + queueCount * 2;
-    primTag = 93;
-    packetStart = packet;
-    GS_PUT(packet, GS_PRIM, primTag);
-    GS_PUT(packet, GS_RGBAQ, rgbaColorA | ((u64)screen[0].words[3] << 32));
-    stScale = 0.4f;
-    stValue.floats[0] = 0.0f;
-    stValue.floats[1] = texT * screen[0].floats[3];
-    GS_PUT(packet, GS_ST, (u64)stValue.words[0] | ((u64)stValue.words[1] << 32));
-    GS_PUT(packet, GS_XYZ2, GS_SET_XYZ(screen[0].point.x, screen[0].point.y, screen[0].point.z));
-    GS_PUT(packet, GS_RGBAQ, rgbaColorA | ((u64)screen[1].words[3] << 32));
-    stValue.floats[0] = screen[1].floats[3] * stScale;
-    stValue.floats[1] = texT * screen[1].floats[3];
-    GS_PUT(packet, GS_ST, (u64)stValue.words[0] | ((u64)stValue.words[1] << 32));
-    GS_PUT(packet, GS_XYZ2, GS_SET_XYZ(screen[1].point.x, screen[1].point.y, screen[1].point.z));
-    GS_PUT(packet, GS_RGBAQ, rgbaColorB | ((u64)screen[2].words[3] << 32));
     texTNext = texT + scale;
-    stValue.floats[0] = screen[2].floats[3] * stScale;
-    stValue.floats[1] = texTNext * screen[2].floats[3];
-    GS_PUT(packet, GS_ST, (u64)stValue.words[0] | ((u64)stValue.words[1] << 32));
-    GS_PUT(packet, GS_XYZ2, GS_SET_XYZ(screen[2].point.x, screen[2].point.y, screen[2].point.z));
-    GS_PUT(packet, GS_RGBAQ, rgbaColorB | ((u64)screen[3].words[3] << 32));
-    stValue.floats[0] = 0.0f;
-    stValue.floats[1] = texTNext * screen[3].floats[3];
-    GS_PUT(packet, GS_ST, (u64)stValue.words[0] | ((u64)stValue.words[1] << 32));
-    GS_PUT(packet, GS_XYZ2, GS_SET_XYZ(screen[3].point.x, screen[3].point.y, screen[3].point.z));
-    x3_xglDirectQueueCount = queueCount + (((u32)packet - (u32)packetStart) >> 4);
-    x3_xglDirectQueueSubmitRef();
+    for (i = 0; i < 4; i++) {
+        shardCorners[i].x = screen[i].x;
+        shardCorners[i].y = screen[i].y;
+        shardCorners[i].z = screen[i].z;
+        shardCorners[i].w = screen[i].w;
+    }
+    x3_shardQuadDraw(shardCorners, colorA, colorB, texT, texTNext);
 }
 
 /* Subdivides the patch into four corner points, draws the two halves through xglDirectQueueAppendTexQuad with a GS
@@ -227,9 +160,6 @@ void x3_shardFieldDrawPatch(Vector4 *patchCorners, s32 colorIndex, f32 scale) {
     Vector4 subPatch[4];
     f32 outerScale;
     u32 colorWithAlpha;
-    u64 *packet;
-    s32 queueCount;
-    u64 *packetStart;
     u32 alphaByte;
 
     alphaByte = colorIndex & 0xFF;
@@ -252,20 +182,11 @@ void x3_shardFieldDrawPatch(Vector4 *patchCorners, s32 colorIndex, f32 scale) {
     point[2].x = (patchCorners[2].x + midpointBC.x) * 0.5f;
     point[2].y = (patchCorners[2].y + midpointBC.y) * 0.5f;
     point[2].z = (patchCorners[2].z + midpointBC.z) * 0.5f;
-    x3__CurMatrixSet(camera->volume[0].viewMatrix);
+    x3__CurMatrixSet(&camera->volume[0].viewMatrix);
     x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
-    x3_nmlPacketGsInit();
-    queueCount = x3_xglDirectQueueCount;
-    packet = x3_xglDirectQueueBuffer.queueBase + queueCount * 2;
-    packetStart = packet;
-    GS_PUT(packet, GS_TEST_1, 0x30000);
-    GS_PUT(packet, GS_ZBUF_1, GS_SET_ZBUF(x3_gRenderStateBlock[4], 1, 1));
-    GS_PUT(packet, GS_CLAMP_1, GS_SET_CLAMP(3, 3, 0x1FF, 0, 0x7F, 0));
-    GS_PUT(packet, GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock[7] << 5, 8, 2, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-    GS_PUT(packet, GS_TEX1_1, 0x60);
-    GS_PUT(packet, GS_ALPHA_1, 0x48);
-    x3_xglDirectQueueCount = queueCount + (((u32)packet - (u32)packetStart) >> 4);
-    x3_xglDirectQueueSubmitRef();
+    /* The state the quads are drawn with (depth always passes and is not written, the work page as a clamped linear
+     * texture, additive blend) is set by the glue in each quad: the original's header words were TEST_1 0x30000,
+     * ZBUF_1, CLAMP_1, TEX0_1, TEX1_1 0x60 and ALPHA_1 0x48. */
     x3_quadTexOffsetReset();
     outerScale = scale * 0.025f;
     subPatch[0] = patchCorners[0];
@@ -375,9 +296,8 @@ void x3_springFloatStep(f32 *position, f32 *previousPosition, f32 *targetPositio
 extern const Vector4 x3_gShardSeedX;
 extern const Vector4 x3_gShardSeedY;
 extern const unsigned char x3_gShardFieldTitleText[];
-extern s32 x3_gMenuBgModel;
-extern s32 x3_gMenuBgTexture;
-extern u16 gRenderWorkBufferBase[];
+extern void *x3_gMenuBgModel;
+extern void *x3_gMenuBgTexture;
 s32 x3_xglFontGetAlphaScale(void);
 void x3_xglFontSetAlphaScale(s32 scale);
 void x3_xglFontPrintTitle(void);
@@ -386,8 +306,8 @@ void x3_xglFontPrintIndexed(s32 x, s32 y, const void *text);
 void x3_nmlModelSetDrawMatrix(Matrix4 matrix);
 void x3_nmlModelSetStencil(s32 enable);
 void x3_nmlModelSetTransparency(f32 alpha);
-void x3_nmlModelSetTexture(s32 texture);
-void x3_pxySubmitModel(s32 model);
+void x3_nmlModelSetTexture(void *texture);
+int x3_pxySubmitModel(void *model);
 void x3_xglFontPrintOutlineEffect(s32 a, s32 b, s32 c, s32 d);
 void x3_fontQueueFrameBuffer(u16 page, s32 mode);
 void x3_fontQueueSpriteReset(void);
@@ -499,7 +419,7 @@ void x3_shardFieldUpdate(ShardField *shardField) {
         x3_pxyFlush();
     }
 
-    x3_fontQueueFrameBuffer(gRenderWorkBufferBase[0], 2);
+    x3_fontQueueFrameBuffer(x3_gRenderStateBlock.work_buffer_base, 2);
     x3_fontQueueSpriteReset();
     x3_xglFontSetAlphaScale(0x80);
     x3_xglFontPrintTitle();

@@ -1,50 +1,24 @@
 #include "common.h"
 #include "main/xgl_pad.h"
+#include "main/selectBox.h"
+#include "main/gameLoop.h"
+#include "main/textPacketWrite.h"
+#include "main/textStepMeasure.h"
+#include "main/windowFrame.h"
+#include "main/xgl_font.h"
 
-/* One value of the scratchpad block at 0x70000000 (the effect work area). */
-#define SEF_SCRATCHPAD(type, offset) (*(type *)(0x70000000 + (offset)))
-
-typedef int s32;
-
-typedef float f32;
-
-typedef unsigned char u8;
-
-struct SelectBox {
-    s32 boxFlags;
-    s32 drawKind;
-    u8 unmodeled_08[0x8];
-    f32 originX;
-    f32 originY;
-    u8 unmodeled_18[0x8];
-    f32 posX;
-    f32 posY;
-    f32 posZ;
-    f32 posW;
-    u8 unmodeled_30[0x4];
-    f32 scale;
-    f32 fadeLevel;
-    s32 colorWord0;
-    s32 colorWord1;
-    s32 id;
-    signed char firstVisibleRow;
-    signed char rowCount;
-    signed char visibleRows;
-    signed char cursorRow;
-    f32 scroll;
-    f32 scrollTarget;
-    u8 unmodeled_54[0xC];
-};
-
-void x3_selectBoxMeasure(f32 *pos, s32 placeMode, s32 placeIndex);
-s32 x3_textCountNewlines(s32 index);
+void x3_drawListInsert(void *drawObject);
+void x3_scratchBatchRunCallbacks(void);
+void x3_selectBoxMeasure(f32 *pos, f32 *height, char *text);
+#include "main/sound_driver.h"
+#include "main/windowFrame.h"
 
 /* Sets up the selection box (runtime Sel) for the text of keyedEntry, one choice per line: clears it, then places a box
  * centred on (256, 224) whose width is the measured widest line plus 32 and whose height is 27 pixels per visible row
  * plus 8 (at most 5 rows shown). */
-void x3_selectBoxSetup(struct SelectBox *box, s32 keyedEntry) {
+void x3_selectBoxSetup(struct SelectBox *box, char *keyedEntry) {
     f32 pos;
-    s32 placeSlot;
+    f32 placeSlot;
     s32 totalRows;
     f32 layerHeight;
     double halfPos;
@@ -52,7 +26,6 @@ void x3_selectBoxSetup(struct SelectBox *box, s32 keyedEntry) {
 
     memset(box, 0, sizeof(*box));
     box->drawKind = 2;
-    /* kept: &placeSlot goes in as the placeMode argument; passing the value is NOTSTRICT. */
     x3_selectBoxMeasure(&pos, &placeSlot, keyedEntry);
     totalRows = x3_textCountNewlines(keyedEntry) + 1;
     box->rowCount = totalRows;
@@ -72,24 +45,12 @@ void x3_selectBoxSetup(struct SelectBox *box, s32 keyedEntry) {
     box->posW = (f32)(halfHeight + 224.0);
     box->colorWord0 = 0x6E2F2F2F;
     box->colorWord1 = 0x786C6448;
-    box->id = keyedEntry;
+    box->text = keyedEntry;
     box->scale = 1.0f;
     box->fadeLevel = 1.0f;
     box->scroll = -9999.0f;
     box->boxFlags |= 1;
 }
-
-/* Position block of an object: the origin (0x10/0x14) and the local and world coordinates (0x20-0x2C). */
-struct ObjectPosition {
-    u8 pad_00[0x10];
-    f32 originX;
-    f32 originY;
-    u8 pad_18[0x8];
-    f32 localX;
-    f32 localY;
-    f32 worldX;
-    f32 worldY;
-};
 
 /* Clears the active bit (1) of a selection box flags word. */
 void x3_selectBoxClearActive(s32 *boxFlags) {
@@ -104,34 +65,31 @@ void x3_objectPositionSetLocal(struct ObjectPosition *position, f32 x, f32 y) {
     position->worldY = y + position->originY;
 }
 
-extern s32 x3_gGameLoopRuntimeStorage[];
-s32 x3_selectBoxCursorStep(struct SelectBox *box);
-void x3_drawListInsert(s32 *drawObject);
+void x3_selectBoxCursorStep(struct SelectBox *box);
 
 /* Per-frame update of an active selection box: runs the cursor step unless gGameLoopRuntimeStorage[0] has bit 0x4000,
  * then queues the box in the draw list while it is still active. */
-void x3_selectBoxUpdate(s32 *boxFlags) {
+void x3_selectBoxUpdate(struct SelectBox *box) {
     s32 layerFlagWord;
 
-    layerFlagWord = *boxFlags;
+    layerFlagWord = box->boxFlags;
     if (layerFlagWord & 1) {
-        if (!(x3_gGameLoopRuntimeStorage[0] & 0x4000)) {
-            x3_selectBoxCursorStep(boxFlags);
+        if (!(x3_gGameLoopRuntimeStorage.loopFlags & LOOP_FLAG_START_MENU_OPEN)) {
+            x3_selectBoxCursorStep(box);
         }
-        if (*boxFlags & 1) {
-            x3_drawListInsert(boxFlags);
+        if (box->boxFlags & 1) {
+            x3_drawListInsert(box);
         }
     }
 }
 
 void x3_selectBoxRender(struct SelectBox *box);
-s32 x3_textSetBalloonMode(s32 value);
 
 /* Draws a selection box (kind 2 entry of the draw list): resets the text draw mode to 0, then calls selectBoxRender on
-   the box that value points to. */
-void x3_selectBoxDrawEntry(s32 value) {
+   the box. */
+void x3_selectBoxDrawEntry(void *drawEntry) {
     x3_textSetBalloonMode(0);
-    x3_selectBoxRender(value);
+    x3_selectBoxRender(drawEntry);
 }
 
 /* Returns the origin (originX, originY) of an object position block. */
@@ -140,21 +98,17 @@ void x3_objectPositionGetOrigin(f32 *outX, f32 *outY, struct ObjectPosition *pos
     *outY = position->originY;
 }
 
-s32 x3_textMeasureLines(f32 *pos, s32 placeMode, s32 id);
-s32 x3_textSkipBracketGroup(s32);
-
 /* Measures the choice text: resets the text draw mode, skips the leading bracket group of the text placeIndex
    (textSkipBracketGroup), measures the widest line into pos with textMeasureLines, then adds 32 pixels of padding. */
-void x3_selectBoxMeasure(f32 *pos, s32 placeMode, s32 placeIndex) {
-    s32 objectId;
+void x3_selectBoxMeasure(f32 *pos, f32 *height, char *text) {
+    char *objectId;
 
     x3_textSetBalloonMode(0);
-    objectId = x3_textSkipBracketGroup(placeIndex);
-    x3_textMeasureLines(pos, placeMode, objectId);
+    objectId = x3_textSkipBracketGroup(text);
+    x3_textMeasureLines(pos, height, objectId);
     *pos += 32.0f;
 }
 
-void x3_seVoiceStartDefault(unsigned int voice);
 s32 x3_selectBoxFadeInStep(struct SelectBox *box);
 s32 x3_selectBoxFadeOutStep(struct SelectBox *box);
 extern PadRecord x3_PadData[];
@@ -170,7 +124,7 @@ static inline int rowBeforeEnd(struct SelectBox *box, int candidateRow) {
  * change plays sound effect 1.
  * kept: the goto blockADone and the do { } while (0) blocks order the
  * branches as the match needs; the restructured forms were NOTSTRICT. */
-s32 x3_selectBoxCursorStep(struct SelectBox *box) {
+void x3_selectBoxCursorStep(struct SelectBox *box) {
     s32 padPressed;
     s32 padRepeated;
     signed char originalRow;
@@ -251,32 +205,28 @@ s32 x3_selectBoxCursorStep(struct SelectBox *box) {
     }
 }
 
-u8 x3_gSelectBoxCursorRect[64];
-void x3_windowBoxDraw(struct SelectBox *box);
-void x3_windowBoxAnimatedDraw(struct SelectBox *box);
-s32 x3_textSkipNewlines(s32 id, s32 row);
-void x3_textCopyMarked(u8 *text, s32 first, s32 middle, s32 last);
-void x3_windowBoxCommandSend();
-void x3_scratchBatchRunCallbacks();
-void x3_xglFontPrint(int x, int y, unsigned int color, u8 *text);
-int x3_xglFontPrintExtFunc(int z, void *callback, void *arg);
+/* The cursor bar rectangle (left, top, right, bottom). The font queue calls windowBoxCommandSend with it when the
+ * text is flushed, so it outlives the call that fills it. */
+f32 x3_gSelectBoxCursorRect[4];
+/* The text of the visible rows with the cursor row marked, in the form the font queue reads. */
+static char gSelectBoxRowText[2048];
 
 /* Draws one selection box. While a fade runs (flags 2 or 4) it is drawn by windowBoxAnimatedDraw; otherwise
  * windowBoxDraw draws the box, the cursor bar eases toward the cursor row (27 pixels per row) and the visible
  * rows are printed inside the box with the cursor row marked. */
 void x3_selectBoxRender(struct SelectBox *box) {
-    s32 firstRowId;
-    s32 lastRowId;
-    s32 middleRowId;
+    char *firstRowId;
+    char *lastRowId;
+    char *middleRowId;
     s32 scrollDistance;
     f32 boxTop;
     f32 *boxRect;
-    u8 *rowText;
+    char *rowText;
 
     if (box->boxFlags & 6) {
-        x3_windowBoxAnimatedDraw(box);
+        x3_windowBoxAnimatedDraw((const WindowBoxView *)box);
     } else {
-        x3_windowBoxDraw(box);
+        x3_windowBoxDraw((const WindowBoxView *)box);
         scrollDistance = 27 * (box->cursorRow - box->firstVisibleRow);
         box->scrollTarget = (f32)scrollDistance;
         if (box->scroll == -9999.0f) {
@@ -285,16 +235,16 @@ void x3_selectBoxRender(struct SelectBox *box) {
             box->scroll = ((f32)scrollDistance - box->scroll) * 0.5f + box->scroll;
         }
         boxTop = box->posY + 4.0f + box->scroll - 1.0f;
-        boxRect = (f32 *)x3_gSelectBoxCursorRect;
+        boxRect = x3_gSelectBoxCursorRect;
         boxRect[1] = boxTop;
         boxRect[3] = boxTop + 27.0f + 2.0f;
         boxRect[0] = box->posX + 2.0f;
         boxRect[2] = box->posZ - 4.0f;
         x3_xglFontPrintExtFunc(0, x3_windowBoxCommandSend, boxRect);
-        firstRowId = x3_textSkipNewlines(box->id, box->firstVisibleRow);
-        lastRowId = x3_textSkipNewlines(box->id, box->cursorRow);
+        firstRowId = x3_textSkipNewlines(box->text, box->firstVisibleRow);
+        lastRowId = x3_textSkipNewlines(box->text, box->cursorRow);
         middleRowId = x3_textSkipNewlines(firstRowId, box->visibleRows);
-        rowText = &SEF_SCRATCHPAD(u8, 0x0);
+        rowText = gSelectBoxRowText;
         x3_textCopyMarked(rowText, firstRowId, middleRowId, lastRowId);
         x3_xglFontPrint((s32)(box->posX + 16.0f), (s32)(box->posY + 4.0f), 0xFFFFFF, rowText);
     }

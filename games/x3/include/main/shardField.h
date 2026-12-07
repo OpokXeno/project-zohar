@@ -38,6 +38,7 @@ typedef struct ShardFieldBlock {
     s32 scroll;
     s8 randomText[512];
 } ShardFieldBlock;
+_Static_assert(sizeof(ShardFieldBlock) == 0x340, "a shard field block keeps its size");
 
 /* One shard of the field: where it is, its pivot offset and rotation, and its timer and state. */
 typedef struct FieldShard {

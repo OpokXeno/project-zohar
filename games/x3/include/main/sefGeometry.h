@@ -6,6 +6,9 @@
  * measured with the compiler). */
 
 #include "shared.h"
+#include "main/sdv.h"
+#include "main/sdvFlare.h"
+#include "main/seft.h"
 
 /* The object a live effect record belongs to; only its position (+0x20, an xyz vector) is read here. */
 typedef struct SefRecordOwner {
@@ -13,27 +16,60 @@ typedef struct SefRecordOwner {
     Vector4 position; /* +0x20 */
 } SefRecordOwner;
 
+struct XenoActor;
+
 /*
- * One effect record of the table sefGetScheduler returns, 0x150 bytes apart (the stride the owner-group loops step by).
- * Only the fields those loops read are named.
+ * One effect record, 0x150 bytes in the original (the offsets in the comments are the original's): one running
+ * effect with its position, rotation, scale and colour, the actors it is attached to, its time, its speed, the sdv
+ * sequences and the 32 slot handles. The pool is x3_sefEffectRecords (40 records). The pointers are real pointers, so
+ * the record grows on a 64-bit host.
  */
 typedef struct SefEffectRecord {
-    int unmodeled_00;    /* +0x00 */
-    int ownerGroupFlags; /* +0x04: 0x8000000 keeps the record out of the owner-group counts */
-    unsigned char unmodeled_08[0x10 - 0x08];
-    Vector4 unmodeled_10; /* +0x10 */
-    Vector4 unmodeled_20; /* +0x20 */
-    Vector4 unmodeled_30; /* +0x30 */
-    unsigned char unmodeled_40[0x50 - 0x40];
-    int inUse; /* +0x50: zero for a free record */
-    unsigned char unmodeled_54[0x5C - 0x54];
-    struct SefRecordOwner *ownedObject; /* +0x5C: the object (actor) the record follows */
-    unsigned char unmodeled_60[0x70 - 0x60];
-    int effectKey; /* +0x70: effect key the group functions compare */
-    unsigned char unmodeled_74[0x13C - 0x74];
-    unsigned short createdStep; /* +0x13C: step counter value (gSefExecSteps) at which the record was created; the group
-                                   functions compare it */
-    unsigned char unmodeled_13e[0x150 - 0x13E];
+    int handleClass; /* +0x00: 0 in a record (a group has 1) */
+    union {
+        unsigned int flags;           /* +0x04: record flags (sef.md) */
+        unsigned int ownerGroupFlags; /* 0x8000000 keeps the record out of the owner-group counts */
+    };
+    short mapper; /* +0x08: image list of the script file, the record holds one reference on it */
+    short gate;   /* +0x0A: zero skips the record in the time scale scan */
+    int time;     /* +0x0C: time since the start in thousandths of a frame */
+    AlignedVector4 position; /* +0x10 */
+    AlignedVector4 rotation; /* +0x20 */
+    AlignedVector4 scale;    /* +0x30 */
+    AlignedVector4 color;    /* +0x40: w is the alpha */
+    union {
+        const unsigned short *slotList; /* +0x50: slot list of the script, not null while the record is in use */
+        const void *inUse;
+    };
+    const void *scriptBase; /* +0x54: base of the script */
+    union {
+        struct XenoActor *actors[6]; /* +0x58: the source, the target, then up to four more */
+        SdvSefRequest request;       /* the same six actors as the alter sequences read them */
+        struct {
+            struct XenoActor *sourceActor;
+            struct SefRecordOwner *ownedObject; /* +0x5C: the object (actor) the record follows */
+        };
+    };
+    int effectKey;  /* +0x70 */
+    float speed;    /* +0x74: a request speed of 0 becomes 1.0 */
+    int word78;     /* +0x78 */
+    SdvSequence effectSeq;      /* +0x7C */
+    SdvSequence alter;          /* +0x88 */
+    SdvCameraSchedule camera;   /* +0x94 */
+    SdvSlotOwner special;       /* +0xC0: the specials of the record and their slots */
+    SdvSequence wind;           /* +0xD8 */
+    SdvFlareOwner tail;         /* +0xE4: the flare owner, its head ids at +0xF0 (main/sdvFlare.h) */
+    float floatF4;              /* +0xF4 */
+    float cullRadius;           /* +0xF8 */
+    short slotIds[32];          /* +0xFC: indices of the record slots, -1 for none */
+    unsigned short createdStep; /* +0x13C: step counter value (gSefExecSteps) at which the record was created */
+    short recordIndex;          /* +0x13E: index of the record itself, the key of a linked group */
+    unsigned short scalePercent; /* +0x140: scale in 0.01 units, 0 = use the entry scale */
+    signed char delayFrames;    /* +0x142: frames left before the record starts */
+    signed char linkValue;      /* +0x143 */
+    signed char bytes144[6];    /* +0x144 */
+    unsigned char liveSlotCount; /* +0x14A */
+    unsigned char unmodeled_14B[0x150 - 0x14B];
 } SefEffectRecord;
 
 /* Types owned by main/sefGeometry and shared with other TUs (unified 2026-11-20 from the TU-local copies; offsets
@@ -61,22 +97,39 @@ typedef struct SefEffectEntry {
 } SefEffectEntry;
 
 /* The request key block sefGetRequestKeys returns (sefRequestKeyBlock; field effects use it too, it is not
- * battle-only). X3 layout measured from the asm of the sef, sdv and effect-entry code: the source and target actors of
- * the request at +0x00/+0x04, the hit-wait byte at +0x20, two kind matrices (kind 0x100 at +0x70, kind 0x200 at +0xB0)
- * and, from +0x2C8, one table word per kind (kinds 1, 0, 2, 3, 4, 6; the kind tables hold 64-byte matrices from +0x00,
- * 16-byte slot vectors from +0xCC0 and flag bytes from +0x155C). */
+ * battle-only): the actors and the key of the request being started, the matrices of the kinds and of the actors, the
+ * line the step is on, and the tables of the battle (the kind 1 table holds the linked objects; the kind tables hold
+ * 64-byte matrices from +0x00, 16-byte slot vectors from +0xCC0 and flag bytes from +0x155C). The offsets in the
+ * comments are the original's. sevInitPtAllocator clears the block up to +0x2E0. */
+struct SefLineData;
 typedef struct SefLinkedContext {
-    struct XenoActor *source; /* +0x000 */
-    struct XenoActor *target; /* +0x004 */
-    unsigned char unmodeled_008[0x20 - 0x08];
-    unsigned char waitHit; /* +0x020 */
-    unsigned char unmodeled_021[0x70 - 0x21];
-    float kind256Matrix[4][4]; /* +0x070 */
-    float kind512Matrix[4][4]; /* +0x0B0 */
-    unsigned char unmodeled_0F0[0x2C4 - 0xF0];
-    float kind1VectorY;     /* +0x2C4: stored into the slot vector's y when not 0 */
-    int objectOffset;       /* +0x2C8: address of the kind 1 table (the linked object table) */
-    int kindTableOffset[5]; /* +0x2CC: tables of kinds 0, 2, 3, 4 and 6 */
+    struct XenoActor *source;    /* +0x000 */
+    struct XenoActor *target;    /* +0x004 */
+    struct XenoActor *actors[4]; /* +0x008: the children of a large unit */
+    int effectKey;               /* +0x018 */
+    float scale;                 /* +0x01C */
+    union {
+        unsigned char waitHit; /* +0x020 */
+        unsigned short word20;
+    };
+    unsigned short word22; /* +0x022 */
+    int word24;            /* +0x024 */
+    int word28;            /* +0x028 */
+    int word2C;            /* +0x02C */
+    unsigned char unmodeled_030[0x70 - 0x30];
+    float kind256Matrix[4][4];    /* +0x070 */
+    float kind512Matrix[4][4];    /* +0x0B0 */
+    float actorMatrices[4][4][4]; /* +0x0F0: one matrix per child actor */
+    float directionMatrix[4][4];  /* +0x1F0: set from the slot direction, row 3 from kind512 */
+    unsigned char unmodeled_230[0x2B0 - 0x230];
+    struct SefLineData *activeLine; /* +0x2B0: the line being stepped when its flags have 0x40, else null */
+    int word2B4;                    /* +0x2B4 */
+    int flags;                      /* +0x2B8 */
+    int word2BC;                    /* +0x2BC */
+    float float2C0;                 /* +0x2C0 */
+    float kind1VectorY;             /* +0x2C4: stored into the slot vector's y when not 0 */
+    struct SefEntry *objectTable;   /* +0x2C8: the entry of the source (the kind 1 table) */
+    struct SefEntry *kindTables[5]; /* +0x2CC: the entries of the target and the four children (kinds 0, 2, 3, 4, 6) */
     unsigned char unmodeled_2E0[0x340 - 0x2E0];
 } SefLinkedContext;
 
@@ -84,53 +137,45 @@ SefLinkedContext *x3_sefGetRequestKeys(void);
 void *x3_sefGetActiveTableSlot(int index);
 extern Matrix4 x3_sefCameraMatrix[1];
 
-/* Partial local effect record: the point handles and the count of handles still held. The offsets of direction (+0x80),
- * noise
- * (+0xA0), position (+0xB0) and the vectors after them are 0x30 higher than in SefLineData of seft.c (+0x50, +0x70,
- * +0x80); only the fields from +0x67E on agree with it. */
-typedef struct SefLocalData {
-    float matrix[4][4]; /* +0x000 */
-    unsigned char unmodeled_040[0x80 - 0x40];
-    Vector4 direction; /* +0x080 */
-    unsigned char unmodeled_090[0xa0 - 0x90];
-    Vector4 noise;    /* +0x0a0 */
-    Vector4 position; /* +0x0b0 */
-    Vector4 drift;    /* +0x0c0 */
-    unsigned char unmodeled_0d0[0xd8 - 0xd0];
-    float scaleTime; /* +0x0d8 */
-    unsigned char unmodeled_0dc[0xe0 - 0xdc];
-    Vector4 positionValue; /* +0x0e0 */
-    unsigned char unmodeled_0f0[0xf8 - 0xf0];
-    short directionMode; /* +0x0f8 */
-    unsigned char unmodeled_0fa[0x100 - 0xfa];
-    Vector4 velocityValue; /* +0x100 */
-    unsigned char unmodeled_110[0x118 - 0x110];
-    int constantKeys; /* +0x118 */
-    unsigned char unmodeled_11c[0x140 - 0x11c];
-    Vector4 rotationValue; /* +0x140 */
-    unsigned char unmodeled_150[0x160 - 0x150];
-    Vector4 scaleValue; /* +0x160 */
-    unsigned char unmodeled_170[0x67E - 0x170];
-    short allocScanFlag; /* +0x67E: zero takes the one-slot check (sefAllocLocalData) */
-    unsigned char unmodeled_680[0x694 - 0x680];
-    int inUse; /* +0x694 */
-    unsigned char unmodeled_698[0x69C - 0x698];
-    short pointHandles[0x100];                  /* +0x69C */
-    short cursor;                               /* +0x89C: the next slot the allocator tries */
-    unsigned short pointCount;                  /* +0x89E: incremented on alloc, decremented when a handle is freed */
-    unsigned char unmodeled_8A0[0x8B0 - 0x8A0]; /* the record stride is 0x8B0 (sefAllocEffectData) */
-} SefLocalData;
+/* The line record SefLocalData is SefLineData of main/seft.h. */
 
 /* Shared by src/main/seft.c and src/main/sefGeometry.c (one object until the cut at 0x203B18, 2026-11-24). */
 
-/* One value of the scratchpad block at 0x70000000 (the effect work area). */
-#define SEF_SCRATCHPAD(type, offset) (*(type *)(0x70000000 + (offset)))
-typedef struct SefHermiteKey {
-    unsigned char unmodeled_00[12];
-    short key;                /* +12 */
-    signed char nextKeyIndex; /* +14 */
-    unsigned char curveFlags; /* +15: high nibble the ease mode, low nibble the curve kind */
-} SefHermiteKey;
+/* The work area of the effect step (seft.c). The original kept it in the processor's scratchpad memory: the line step
+ * copies the previous emission points of a line to its start, then stores the line there, and the point step keeps
+ * its matrices, its work vectors and the switches of the line behind them. The offsets are the original's, the
+ * pointers it holds (the line at +0x0, the drift at +0x26C) take eight bytes on a 64-bit host and nothing else lies
+ * within them. SEF_SCRATCHPAD(type, offset) is one value of it. */
+typedef union SefScratchpad {
+    unsigned char bytes[0x400];
+    AlignedVector4 vectors[0x40];
+} SefScratchpad;
+
+extern SefScratchpad x3_sefScratchpad;
+
+/* The pointers of the work area: the line being stepped (+0x0 in the original), the key lists of its point tracks
+ * (+0x250 to +0x264), its drift vector (+0x268) and its drift (+0x26C). They live beside the work area, so that the
+ * values around them keep their offsets on every host. */
+typedef struct SefStepRefs {
+    struct SefLineData *line;
+    SefTrackKey16 *scaleKeys;     /* +0x250 */
+    SefTrackKey16 *angleKeys;     /* +0x254 */
+    SefTrackKey *speedKeys;       /* +0x258 */
+    SefTrackKey *alphaKeys;       /* +0x25C */
+    SefTrackKey16 *colorKeys;     /* +0x260 */
+    SefTrackKey16 *directionKeys; /* +0x264 */
+    AlignedVector4 *driftVector;  /* +0x268: the line's constant drift vector */
+    AlignedVector4 *drift;        /* +0x26C: the line's drift of this frame */
+} SefStepRefs;
+
+extern SefStepRefs x3_sefStepRefs;
+
+/* The header shorts in front of a key list: index -1 is the tag, -2 the kind of the list. */
+#define SEF_KEY_HEADER(keys, index) (((const short *)(const void *)(keys))[index])
+#define SEF_SCRATCHPAD(type, offset) (*(type *)(void *)(x3_sefScratchpad.bytes + (offset)))
+/* A key of a vector track read as a curve key (SefTrackKey16 of main/seft.h): curveFlags has the curve kind in the low
+ * nibble and the ease mode in the high nibble. */
+typedef SefTrackKey16 SefHermiteKey;
 typedef struct SefEffectEntryRecord {
     unsigned char unmodeled_00[0x08];
     short entryId; /* +0x08 */
@@ -140,6 +185,8 @@ typedef struct SefEntryTableShort {
     AlignedVector4 originVector; /* +0x20700 */
     int effectEntryCount;        /* +0x20710 */
 } SefEntryTableShort;
+
+extern SefEntryTableShort x3_sefEffectEntryTable;
 typedef struct SefPartPlacement {
     Matrix4 matrix; /* +0x000 */
     unsigned char unmodeled_040[0xA0 - 0x40];

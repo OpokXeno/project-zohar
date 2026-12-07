@@ -1,198 +1,83 @@
 #include "common.h"
-#include "gs.h"
 #include "main/fontQueue.h"
 #include "main/fontSprite.h"
-#include "main/xgl_direct_queue.h"
-#define GS_TEX2_1 0x16
-#define GIF_PUT(cursor, registerValue, registerAddress)                                                                \
-    (cursor)->packedValue = (registerValue);                                                                           \
-    (cursor)->gsRegister = (registerAddress);                                                                          \
-    (cursor)++
+#include "main/xglFontDraw.h"
+#include "x3_ui2d.h"
 
-typedef struct GifRecord {
-    u64 packedValue;
-    u64 gsRegister;
-} GifRecord;
+/* Cells, quads and frames of the menu atlas. The original wrote the palette, clamp and vertex registers into the
+ * direct queue with the atlas bound before (xglFontBindAtlas); the port draws through xglFontAtlasDraw. Vertices are
+ * register values (sixteenths of a pixel with the drawing origin, texels in sixteenths). */
 
-extern u16 gFontClutBase[];
-
-typedef struct GifBufferPointer {
-    GifRecord *gifRecords;
-} GifBufferPointer;
-
-extern GifRecord *x3_xglDirectQueueBuffer;
-
-typedef int s32;
-
-extern s32 x3_xglDirectQueueCount;
-void x3_nmlPacketGsInit(void);
-void x3_xglDirectQueueSubmitRef(void);
 s32 x3_xglFontGetDepthIndex(void);
-
-#define QUEUE_BUFFER (((GifBufferPointer *)&x3_xglDirectQueueBuffer)->gifRecords)
 
 /* Draws one 16 x 16 cell of the font atlas at (x, y); cells are three per row, 16 texels apart. */
 void x3_fontDrawAtlasCell(u16 x, u16 y, s32 cellIndex) {
-    GifRecord *gifCursor;
-    GifRecord *gifStart;
+    X3DrawVertex corners[2];
     s32 atlasU;
     s32 atlasV;
+    s32 cu;
+    s32 cv;
 
     atlasU = cellIndex % 3 * 16 + 180;
     atlasV = cellIndex / 3 * 16 + 87;
-    x3_nmlPacketGsInit();
-    gifStart = gifCursor = &QUEUE_BUFFER[x3_xglDirectQueueCount];
-    GIF_PUT(gifCursor, GS_SET_TEX0(0, 0, GS_PSMT8, 0, 0, 0, 0, (gFontClutBase[0] << 5) + 0x338, 0, 0, 0, 1), GS_TEX2_1);
-    GIF_PUT(gifCursor, GS_PRIM_TEXTURED_SPRITE, GS_PRIM);
-    GIF_PUT(gifCursor, GS_SET_CLAMP(2, 2, atlasU, atlasU + 15, atlasV, atlasV + 15), GS_CLAMP_1);
+    cu = atlasU;
+    cv = atlasV;
     atlasU <<= 4;
     atlasV <<= 4;
-    GIF_PUT(gifCursor, GS_SET_UV(atlasU, atlasV), GS_UV);
-    GIF_PUT(gifCursor, GS_SET_XYZ(x, y, x3_xglFontGetDepthIndex()), GS_XYZ2);
+    x3_ui2d_vertex(&corners[0], x, y, (u32)x3_xglFontGetDepthIndex(), atlasU, atlasV);
     atlasU += 256;
     atlasV += 256;
-    GIF_PUT(gifCursor, GS_SET_UV(atlasU, atlasV), GS_UV);
-    GIF_PUT(gifCursor, GS_SET_XYZ(x + 256, y + 256, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    x3_xglDirectQueueCount += ((u32)gifCursor - (u32)gifStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    x3_ui2d_vertex(&corners[1], x + 256, y + 256, (u32)x3_xglFontGetDepthIndex(), atlasU, atlasV);
+    x3_xglFontAtlasDraw(0x338, X3_DRAW_SPRITES, X3_UI2D_BLEND, cu, cu + 15, cv, cv + 15, corners, 2);
 }
 
-#define GS_XYZ(x, y, z) GS_SET_XYZ(x, y, (u32)(z))
+/* A blended, shaded quad (a fan of four corners) of the atlas over the rectangle pos .. pos + (offsetX, offsetY): the
+ * four texel corners uv[] go to the rectangle's corners from the one cornerIndex names on, clockwise. */
+static void rotatedQuad(ScreenPoint *pos, s32 cornerIndex, s32 offsetX, s32 offsetY, unsigned int clutOffset, int cu0,
+                        int cu1, int cv0, int cv1, const int uv[4][2]) {
+    X3DrawVertex quad[4];
+    ScreenPoint corners[2];
+    static const u8 cornerColumn[] = {0, 1, 1, 0};
+    static const u8 cornerRow[] = {0, 0, 1, 1};
+    int i;
+
+    corners[0].x = pos->x;
+    corners[0].y = pos->y;
+    corners[1].x = pos->x + offsetX;
+    corners[1].y = pos->y + offsetY;
+    for (i = 0; i < 4; i++) {
+        x3_ui2d_vertex(&quad[i], corners[cornerColumn[cornerIndex]].x, corners[cornerRow[cornerIndex]].y,
+                       (u32)x3_xglFontGetDepthIndex(), uv[i][0], uv[i][1]);
+        cornerIndex = (cornerIndex + 1) & 3;
+    }
+    x3_xglFontAtlasDraw(clutOffset, X3_DRAW_TRIANGLE_FAN, X3_UI2D_BLEND | X3_UI2D_GOURAUD, cu0, cu1, cv0, cv1, quad, 4);
+}
 
 /* Textured quad over the rectangle pos .. pos + (offsetX, offsetY), atlas cell at u 143..159, v 32..48;
  * cornerIndex rotates the corner order. */
 void x3_fontDrawRotatedSpriteU143(ScreenPoint *pos, s32 cornerIndex, s32 offsetX, s32 offsetY) {
-    GifRecord *gifCursor;
-    GifRecord *gifStart;
-    ScreenPoint corners[2];
-    u8 cornerColumn[] = {0, 1, 1, 0};
-    u8 cornerRow[] = {0, 0, 1, 1};
+    static const int uv[4][2] = {{0x8F0, 0x200}, {0xA00, 0x200}, {0xA00, 0x310}, {0x8F0, 0x310}};
 
-    corners[0].x = pos->x;
-    corners[0].y = pos->y;
-    corners[1].x = pos->x + offsetX;
-    corners[1].y = pos->y + offsetY;
-    x3_nmlPacketGsInit();
-    gifStart = gifCursor = &x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    GIF_PUT(gifCursor, GS_SET_TEX0(0, 0, GS_PSMT8, 0, 0, 0, 0, (gFontClutBase[0] << 5) + 780, 0, 0, 0, 1), GS_TEX2_1);
-    GIF_PUT(gifCursor, GS_SET_PRIM(5, 1, 1, 0, 1, 0, 1, 0, 0), GS_PRIM);
-    GIF_PUT(gifCursor, GS_SET_CLAMP(2, 2, 143, 159, 32, 48), GS_CLAMP_1);
-    GIF_PUT(gifCursor, GS_SET_UV(0x8F0, 0x200), GS_UV);
-    cornerIndex = (cornerIndex + 1) & 3;
-    GIF_PUT(gifCursor,
-            GS_XYZ(corners[cornerColumn[cornerIndex]].x, corners[cornerRow[cornerIndex]].y, x3_xglFontGetDepthIndex()),
-            GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0xA00, 0x200), GS_UV);
-    cornerIndex = (cornerIndex + 1) & 3;
-    GIF_PUT(gifCursor,
-            GS_XYZ(corners[cornerColumn[cornerIndex]].x, corners[cornerRow[cornerIndex]].y, x3_xglFontGetDepthIndex()),
-            GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0xA00, 0x310), GS_UV);
-    cornerIndex = (cornerIndex + 1) & 3;
-    GIF_PUT(gifCursor,
-            GS_XYZ(corners[cornerColumn[cornerIndex]].x, corners[cornerRow[cornerIndex]].y, x3_xglFontGetDepthIndex()),
-            GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0x8F0, 0x310), GS_UV);
-    cornerIndex = (cornerIndex + 1) & 3;
-    GIF_PUT(gifCursor,
-            GS_XYZ(corners[cornerColumn[cornerIndex]].x, corners[cornerRow[cornerIndex]].y, x3_xglFontGetDepthIndex()),
-            GS_XYZ2);
-    x3_xglDirectQueueCount += ((u32)gifCursor - (u32)gifStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    rotatedQuad(pos, (cornerIndex + 1) & 3, offsetX, offsetY, 780, 143, 159, 32, 48, uv);
 }
 
 /* Textured quad like fontDrawRotatedSpriteU143 with the atlas cell at u 160..172, v 32..48. */
 void x3_fontDrawRotatedSpriteU160(ScreenPoint *pos, s32 cornerIndex, s32 offsetX, s32 offsetY) {
-    GifRecord *gifCursor;
-    GifRecord *gifStart;
-    ScreenPoint corners[2];
-    u8 cornerColumn[] = {0, 1, 1, 0};
-    u8 cornerRow[] = {0, 0, 1, 1};
+    static const int uv[4][2] = {{0xA00, 0x200}, {0xAD0, 0x200}, {0xAD0, 0x310}, {0xA00, 0x310}};
 
-    corners[0].x = pos->x;
-    corners[0].y = pos->y;
-    corners[1].x = pos->x + offsetX;
-    corners[1].y = pos->y + offsetY;
-    x3_nmlPacketGsInit();
-    gifStart = gifCursor = &x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    GIF_PUT(gifCursor, GS_SET_TEX0(0, 0, GS_PSMT8, 0, 0, 0, 0, (gFontClutBase[0] << 5) + 780, 0, 0, 0, 1), GS_TEX2_1);
-    GIF_PUT(gifCursor, GS_SET_PRIM(5, 1, 1, 0, 1, 0, 1, 0, 0), GS_PRIM);
-    GIF_PUT(gifCursor, GS_SET_CLAMP(2, 2, 160, 172, 32, 48), GS_CLAMP_1);
-    GIF_PUT(gifCursor, GS_SET_UV(0xA00, 0x200), GS_UV);
-    cornerIndex = cornerIndex & 3;
-    GIF_PUT(gifCursor,
-            GS_XYZ(corners[cornerColumn[cornerIndex]].x, corners[cornerRow[cornerIndex]].y, x3_xglFontGetDepthIndex()),
-            GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0xAD0, 0x200), GS_UV);
-    cornerIndex = (cornerIndex + 1) & 3;
-    GIF_PUT(gifCursor,
-            GS_XYZ(corners[cornerColumn[cornerIndex]].x, corners[cornerRow[cornerIndex]].y, x3_xglFontGetDepthIndex()),
-            GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0xAD0, 0x310), GS_UV);
-    cornerIndex = (cornerIndex + 1) & 3;
-    GIF_PUT(gifCursor,
-            GS_XYZ(corners[cornerColumn[cornerIndex]].x, corners[cornerRow[cornerIndex]].y, x3_xglFontGetDepthIndex()),
-            GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0xA00, 0x310), GS_UV);
-    cornerIndex = (cornerIndex + 1) & 3;
-    GIF_PUT(gifCursor,
-            GS_XYZ(corners[cornerColumn[cornerIndex]].x, corners[cornerRow[cornerIndex]].y, x3_xglFontGetDepthIndex()),
-            GS_XYZ2);
-    x3_xglDirectQueueCount += ((u32)gifCursor - (u32)gifStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    rotatedQuad(pos, cornerIndex & 3, offsetX, offsetY, 780, 160, 172, 32, 48, uv);
 }
 
 /* Textured quad like fontDrawRotatedSpriteU143 with the atlas cell at u 232..255, v 119..137. */
 void x3_fontDrawRotatedSpriteU232(ScreenPoint *pos, s32 cornerIndex, s32 offsetX, s32 offsetY) {
-    GifRecord *gifCursor;
-    GifRecord *gifStart;
-    ScreenPoint corners[2];
-    u8 cornerColumn[] = {0, 1, 1, 0};
-    u8 cornerRow[] = {0, 0, 1, 1};
+    static const int uv[4][2] = {{0xE80, 0x770}, {0x1000, 0x770}, {0x1000, 0x8A0}, {0xE80, 0x8A0}};
 
-    corners[0].x = pos->x;
-    corners[0].y = pos->y;
-    corners[1].x = pos->x + offsetX;
-    corners[1].y = pos->y + offsetY;
-    x3_nmlPacketGsInit();
-    gifStart = gifCursor = &x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    GIF_PUT(gifCursor, GS_SET_TEX0(0, 0, GS_PSMT8, 0, 0, 0, 0, (gFontClutBase[0] << 5) + 816, 0, 0, 0, 1), GS_TEX2_1);
-    GIF_PUT(gifCursor, GS_SET_PRIM(5, 1, 1, 0, 1, 0, 1, 0, 0), GS_PRIM);
-    GIF_PUT(gifCursor, GS_SET_CLAMP(2, 2, 232, 255, 119, 137), GS_CLAMP_1);
-    GIF_PUT(gifCursor, GS_SET_UV(0xE80, 0x770), GS_UV);
-    cornerIndex = (cornerIndex + 3) & 3;
-    GIF_PUT(gifCursor,
-            GS_XYZ(corners[cornerColumn[cornerIndex]].x, corners[cornerRow[cornerIndex]].y, x3_xglFontGetDepthIndex()),
-            GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0x1000, 0x770), GS_UV);
-    cornerIndex = (cornerIndex + 1) & 3;
-    GIF_PUT(gifCursor,
-            GS_XYZ(corners[cornerColumn[cornerIndex]].x, corners[cornerRow[cornerIndex]].y, x3_xglFontGetDepthIndex()),
-            GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0x1000, 0x8A0), GS_UV);
-    cornerIndex = (cornerIndex + 1) & 3;
-    GIF_PUT(gifCursor,
-            GS_XYZ(corners[cornerColumn[cornerIndex]].x, corners[cornerRow[cornerIndex]].y, x3_xglFontGetDepthIndex()),
-            GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0xE80, 0x8A0), GS_UV);
-    cornerIndex = (cornerIndex + 1) & 3;
-    GIF_PUT(gifCursor,
-            GS_XYZ(corners[cornerColumn[cornerIndex]].x, corners[cornerRow[cornerIndex]].y, x3_xglFontGetDepthIndex()),
-            GS_XYZ2);
-    x3_xglDirectQueueCount += ((u32)gifCursor - (u32)gifStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
-}
-
-/* Adds the records written since gifStart to the direct queue count, then submits the queue. */
-static inline void queueCommit(GifRecord *gifCursor, GifRecord *gifStart) {
-    QUEUE_COUNT += ((u32)gifCursor - (u32)gifStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    rotatedQuad(pos, (cornerIndex + 3) & 3, offsetX, offsetY, 816, 232, 255, 119, 137, uv);
 }
 
 /* Draws the rectangle rect as a textured font cell: cells are six per row, 30 texels wide (16 for cell 16). */
 void x3_fontDrawRectCell(FontRect *rect, s32 cell) {
-    GifRecord *gifCursor;
-    GifRecord *gifStart;
+    X3DrawVertex corners[2];
     s32 atlasU;
     s32 atlasV;
     s32 width;
@@ -202,22 +87,11 @@ void x3_fontDrawRectCell(FontRect *rect, s32 cell) {
     atlasV = cell / 6 * 32 + 54;
     width = cell == 16 ? 16 : 30;
     height = (cell >= 12 && cell <= 16) ? 21 : 32;
-    x3_nmlPacketGsInit();
-    gifStart = gifCursor = &x3_xglDirectQueueBuffer[QUEUE_COUNT];
-    GIF_PUT(gifCursor, GS_SET_TEX0(0, 0, GS_PSMT8, 0, 0, 0, 0, (gFontClutBase[0] << 5) + 0x31C, 0, 0, 0, 1), GS_TEX2_1);
-    GIF_PUT(gifCursor, GS_PRIM_TEXTURED_SPRITE, GS_PRIM);
-    GIF_PUT(gifCursor, GS_SET_CLAMP(2, 2, atlasU, atlasU + width - 1, atlasV, atlasV + height - 1), GS_CLAMP_1);
-    atlasU <<= 4;
-    atlasV <<= 4;
-    height <<= 4;
-    width <<= 4;
-    GIF_PUT(gifCursor, GS_SET_UV(atlasU, atlasV), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect->left, rect->top, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    atlasU += width;
-    atlasV += height;
-    GIF_PUT(gifCursor, GS_SET_UV(atlasU, atlasV), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect->right, rect->bottom, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    queueCommit(gifCursor, gifStart);
+    x3_ui2d_vertex(&corners[0], rect->left, rect->top, (u32)x3_xglFontGetDepthIndex(), atlasU << 4, atlasV << 4);
+    x3_ui2d_vertex(&corners[1], rect->right, rect->bottom, (u32)x3_xglFontGetDepthIndex(), (atlasU + width) << 4,
+                   (atlasV + height) << 4);
+    x3_xglFontAtlasDraw(0x31C, X3_DRAW_SPRITES, X3_UI2D_BLEND, atlasU, atlasU + width - 1, atlasV, atlasV + height - 1,
+                        corners, 2);
 }
 
 /* Builds the rectangle of font cell `cell` at (x, y) and draws it with fontDrawRectCell. */
@@ -239,139 +113,95 @@ void x3_fontDrawRectOfCell(u16 x, u16 y, int cell) {
     x3_fontDrawRectCell(&rect, cell);
 }
 
-extern u16 gRenderDepthBase[];
-
 /* Draws a 16 x 16 pixel textured sprite at (x, y); coordinates are 12.4 fixed point (256 = 16 pixels). */
 void x3_fontDrawSprite16(u16 x, u16 y) {
-    GifRecord *gifCursor;
-    GifRecord *gifStart;
+    X3DrawVertex corners[2];
 
-    x3_nmlPacketGsInit();
-    gifStart = gifCursor = &x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    GIF_PUT(gifCursor, GS_SET_TEX0(0, 0, GS_PSMT8, 0, 0, 0, 0, (gRenderDepthBase[5] << 5) + 816, GS_PSMCT32, 0, 0, 1),
-            GS_TEX2_1);
-    GIF_PUT(gifCursor, GS_PRIM_TEXTURED_SPRITE, GS_PRIM);
-    GIF_PUT(gifCursor, GS_SET_CLAMP(2, 2, 212, 227, 135, 150), GS_CLAMP_1);
-    GIF_PUT(gifCursor, GS_SET_UV(0xD40, 0x870), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(x, y, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0xE40, 0x970), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(x + 256, y + 256, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    x3_xglDirectQueueCount += ((u32)gifCursor - (u32)gifStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    x3_ui2d_vertex(&corners[0], x, y, (u32)x3_xglFontGetDepthIndex(), 0xD40, 0x870);
+    x3_ui2d_vertex(&corners[1], x + 256, y + 256, (u32)x3_xglFontGetDepthIndex(), 0xE40, 0x970);
+    x3_xglFontAtlasDraw(816, X3_DRAW_SPRITES, X3_UI2D_BLEND, 212, 227, 135, 150, corners, 2);
 }
 
 /* Draws a 17 x 17 pixel textured sprite at (x, y) from another atlas cell (272 = 17 pixels). */
 void x3_fontDrawSprite17(u16 x, u16 y) {
-    GifRecord *gifCursor;
-    GifRecord *gifStart;
+    X3DrawVertex corners[2];
 
-    x3_nmlPacketGsInit();
-    gifStart = gifCursor = &x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    GIF_PUT(gifCursor, GS_SET_TEX0(0, 0, GS_PSMT8, 0, 0, 0, 0, (gRenderDepthBase[5] << 5) + 908, GS_PSMCT32, 0, 0, 1),
-            GS_TEX2_1);
-    GIF_PUT(gifCursor, GS_PRIM_TEXTURED_SPRITE, GS_PRIM);
-    GIF_PUT(gifCursor, GS_SET_CLAMP(2, 2, 727, 743, 154, 170), GS_CLAMP_1);
-    GIF_PUT(gifCursor, GS_SET_UV(0x2D70, 0x9A0), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(x, y, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0x2E80, 0xAB0), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(x + 272, y + 272, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    x3_xglDirectQueueCount += ((u32)gifCursor - (u32)gifStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    x3_ui2d_vertex(&corners[0], x, y, (u32)x3_xglFontGetDepthIndex(), 0x2D70, 0x9A0);
+    x3_ui2d_vertex(&corners[1], x + 272, y + 272, (u32)x3_xglFontGetDepthIndex(), 0x2E80, 0xAB0);
+    x3_xglFontAtlasDraw(908, X3_DRAW_SPRITES, X3_UI2D_BLEND, 727, 743, 154, 170, corners, 2);
 }
 
-/* Draws a frame of textured panels around pos; the panel UVs are three atlas corners. */
-void x3_fontDrawPanelFrame(ScreenPoint *pos, u16 offsetX, u16 offsetY) {
-    GifRecord *gifCursor;
-    GifRecord *gifStart;
-    FontRect rect;
-    u64 uvTopRight = GS_SET_UV(0xC40, 0x770);
-    u64 uvBottomRight = GS_SET_UV(0xC40, 0x870);
-    u64 uvTopLeft = GS_SET_UV(0xB40, 0x770);
+/* The panel frame's texels: the corner piece and the edge column, in sixteenths. */
+#define PANEL_UV_TOP_LEFT 0xB40, 0x770
+#define PANEL_UV_TOP_RIGHT 0xC40, 0x770
+#define PANEL_UV_BOTTOM_RIGHT 0xC40, 0x870
+#define PANEL_UV_BOTTOM_LEFT 0xB40, 0x870
 
-    x3_nmlPacketGsInit();
-    gifStart = gifCursor = &x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    GIF_PUT(gifCursor, GS_SET_TEX0(0, 0, GS_PSMT8, 0, 0, 0, 0, (gRenderDepthBase[5] << 5) + 816, GS_PSMCT32, 0, 0, 1),
-            GS_TEX2_1);
-    GIF_PUT(gifCursor, GS_SET_CLAMP(2, 2, 180, 195, 119, 134), GS_CLAMP_1);
-    GIF_PUT(gifCursor, GS_SET_PRIM(5, 1, 1, 0, 1, 0, 1, 0, 0), GS_PRIM);
+/* One piece of the panel frame: a shaded fan of four corners or a sprite of two, all with the same palette and region
+ * clamp. */
+static void panelPiece(int kind, const X3DrawVertex *vertices, int count) {
+    x3_xglFontAtlasDraw(816, kind, X3_UI2D_BLEND | (kind == X3_DRAW_TRIANGLE_FAN ? X3_UI2D_GOURAUD : 0), 180, 195, 119,
+                        134, vertices, count);
+}
+
+/* Draws a frame of textured panels around pos: a 16 x 16 corner piece at each corner (turned for each) and a stretched
+ * edge between each two, the texels from one corner piece of the atlas. */
+void x3_fontDrawPanelFrame(ScreenPoint *pos, u16 offsetX, u16 offsetY) {
+    X3DrawVertex v[4];
+    FontRect rect;
+    u32 z = (u32)x3_xglFontGetDepthIndex();
+
     rect.left = pos->x - 112;
     rect.top = pos->y - 144;
     rect.right = rect.left + 256;
     rect.bottom = rect.top + 256;
-    GIF_PUT(gifCursor, uvTopLeft, GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.left, rect.top, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, uvTopRight, GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.right, rect.top, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, uvBottomRight, GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.right, rect.bottom, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0xB40, 0x870), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.left, rect.bottom, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_PRIM_TEXTURED_SPRITE, GS_PRIM);
-    GIF_PUT(gifCursor, GS_SET_UV(0xC30, 0x770), GS_UV);
+    x3_ui2d_vertex(&v[0], rect.left, rect.top, z, PANEL_UV_TOP_LEFT);
+    x3_ui2d_vertex(&v[1], rect.right, rect.top, z, PANEL_UV_TOP_RIGHT);
+    x3_ui2d_vertex(&v[2], rect.right, rect.bottom, z, PANEL_UV_BOTTOM_RIGHT);
+    x3_ui2d_vertex(&v[3], rect.left, rect.bottom, z, PANEL_UV_BOTTOM_LEFT);
+    panelPiece(X3_DRAW_TRIANGLE_FAN, v, 4);
     rect.left = rect.right;
     rect.right = offsetX + pos->x - 144;
-    GIF_PUT(gifCursor, GS_XYZ(rect.left, rect.top, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, uvBottomRight, GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.right, rect.bottom, x3_xglFontGetDepthIndex()), GS_XYZ2);
+    x3_ui2d_vertex(&v[0], rect.left, rect.top, z, 0xC30, 0x770);
+    x3_ui2d_vertex(&v[1], rect.right, rect.bottom, z, PANEL_UV_BOTTOM_RIGHT);
+    panelPiece(X3_DRAW_SPRITES, v, 2);
     rect.left = rect.right;
     rect.right = rect.left + 256;
-    GIF_PUT(gifCursor, GS_SET_PRIM(5, 1, 1, 0, 1, 0, 1, 0, 0), GS_PRIM);
-    GIF_PUT(gifCursor, uvTopLeft, GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.right, rect.top, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, uvTopRight, GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.left, rect.top, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, uvBottomRight, GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.left, rect.bottom, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0xB40, 0x870), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.right, rect.bottom, x3_xglFontGetDepthIndex()), GS_XYZ2);
+    x3_ui2d_vertex(&v[0], rect.right, rect.top, z, PANEL_UV_TOP_LEFT);
+    x3_ui2d_vertex(&v[1], rect.left, rect.top, z, PANEL_UV_TOP_RIGHT);
+    x3_ui2d_vertex(&v[2], rect.left, rect.bottom, z, PANEL_UV_BOTTOM_RIGHT);
+    x3_ui2d_vertex(&v[3], rect.right, rect.bottom, z, PANEL_UV_BOTTOM_LEFT);
+    panelPiece(X3_DRAW_TRIANGLE_FAN, v, 4);
     rect.top = rect.bottom;
-    GIF_PUT(gifCursor, GS_PRIM_TEXTURED_SPRITE, GS_PRIM);
-    GIF_PUT(gifCursor, GS_SET_UV(0xB40, 0x860), GS_UV);
     rect.bottom = offsetY + pos->y - 112;
-    GIF_PUT(gifCursor, GS_XYZ(rect.right, rect.top, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0xC40, 0x860), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.left, rect.bottom, x3_xglFontGetDepthIndex()), GS_XYZ2);
+    x3_ui2d_vertex(&v[0], rect.right, rect.top, z, 0xB40, 0x860);
+    x3_ui2d_vertex(&v[1], rect.left, rect.bottom, z, 0xC40, 0x860);
+    panelPiece(X3_DRAW_SPRITES, v, 2);
     rect.top = rect.bottom;
     rect.bottom = rect.bottom + 256;
-    GIF_PUT(gifCursor, GS_SET_PRIM(5, 1, 1, 0, 1, 0, 1, 0, 0), GS_PRIM);
-    GIF_PUT(gifCursor, uvTopLeft, GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.right, rect.bottom, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, uvTopRight, GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.left, rect.bottom, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, uvBottomRight, GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.left, rect.top, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0xB40, 0x870), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.right, rect.top, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_PRIM_TEXTURED_SPRITE, GS_PRIM);
-    GIF_PUT(gifCursor, GS_SET_UV(0xC30, 0x770), GS_UV);
+    x3_ui2d_vertex(&v[0], rect.right, rect.bottom, z, PANEL_UV_TOP_LEFT);
+    x3_ui2d_vertex(&v[1], rect.left, rect.bottom, z, PANEL_UV_TOP_RIGHT);
+    x3_ui2d_vertex(&v[2], rect.left, rect.top, z, PANEL_UV_BOTTOM_RIGHT);
+    x3_ui2d_vertex(&v[3], rect.right, rect.top, z, PANEL_UV_BOTTOM_LEFT);
+    panelPiece(X3_DRAW_TRIANGLE_FAN, v, 4);
     rect.right = rect.left;
     rect.left = pos->x + 144;
-    GIF_PUT(gifCursor, GS_XYZ(rect.right, rect.bottom, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, uvBottomRight, GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.left, rect.top, x3_xglFontGetDepthIndex()), GS_XYZ2);
+    x3_ui2d_vertex(&v[0], rect.right, rect.bottom, z, 0xC30, 0x770);
+    x3_ui2d_vertex(&v[1], rect.left, rect.top, z, PANEL_UV_BOTTOM_RIGHT);
+    panelPiece(X3_DRAW_SPRITES, v, 2);
     rect.right = rect.left;
-    GIF_PUT(gifCursor, GS_SET_PRIM(5, 1, 1, 0, 1, 0, 1, 0, 0), GS_PRIM);
-    GIF_PUT(gifCursor, uvTopLeft, GS_UV);
     rect.left = pos->x - 112;
-    GIF_PUT(gifCursor, GS_XYZ(rect.left, rect.bottom, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, uvTopRight, GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.right, rect.bottom, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, uvBottomRight, GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.right, rect.top, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0xB40, 0x870), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.left, rect.top, x3_xglFontGetDepthIndex()), GS_XYZ2);
+    x3_ui2d_vertex(&v[0], rect.left, rect.bottom, z, PANEL_UV_TOP_LEFT);
+    x3_ui2d_vertex(&v[1], rect.right, rect.bottom, z, PANEL_UV_TOP_RIGHT);
+    x3_ui2d_vertex(&v[2], rect.right, rect.top, z, PANEL_UV_BOTTOM_RIGHT);
+    x3_ui2d_vertex(&v[3], rect.left, rect.top, z, PANEL_UV_BOTTOM_LEFT);
+    panelPiece(X3_DRAW_TRIANGLE_FAN, v, 4);
     rect.bottom = rect.top;
-    GIF_PUT(gifCursor, GS_PRIM_TEXTURED_SPRITE, GS_PRIM);
-    GIF_PUT(gifCursor, GS_SET_UV(0xB40, 0x860), GS_UV);
     rect.top = pos->y + 112;
-    GIF_PUT(gifCursor, GS_XYZ(rect.left, rect.top, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(0xC40, 0x860), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(rect.right, rect.bottom, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    x3_xglDirectQueueCount += ((u32)gifCursor - (u32)gifStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    x3_ui2d_vertex(&v[0], rect.left, rect.top, z, 0xB40, 0x860);
+    x3_ui2d_vertex(&v[1], rect.right, rect.bottom, z, 0xC40, 0x860);
+    panelPiece(X3_DRAW_SPRITES, v, 2);
 }
-
-typedef float f32;
 
 float x3_xglSin(float angle);
 float x3_xglCos(float angle);
@@ -382,12 +212,12 @@ void x3_drawRotatedSquare(u16 *origin, u16 drawSize, int tileColumn, f32 angle);
  * and tileColumn >= 3 mirrors the corner order. */
 void x3_drawRotatedSquare(u16 *origin, u16 drawSize, int tileColumn, f32 angle) {
     ScreenPoint corner[4];
-    GifRecord *gifCursor;
-    GifRecord *gifStart;
+    X3DrawVertex quad[4];
     int i;
     int tileU;
     f32 x;
     f32 y;
+    u32 z;
 
     corner[0].x = 0;
     corner[0].y = 0;
@@ -413,24 +243,13 @@ void x3_drawRotatedSquare(u16 *origin, u16 drawSize, int tileColumn, f32 angle) 
         corner[i].x = origin[0] + (s32)(x3_xglCos(angle) * x - x3_xglSin(angle) * y);
         corner[i].y = origin[1] + (s32)(x3_xglSin(angle) * x + x3_xglCos(angle) * y);
     }
-
-    x3_nmlPacketGsInit();
-    gifStart = gifCursor = &x3_xglDirectQueueBuffer[x3_xglDirectQueueCount];
-    GIF_PUT(gifCursor, GS_SET_TEX0(0, 0, GS_PSMT8, 0, 0, 0, 0, (gFontClutBase[0] << 5) + 904, GS_PSMCT32, 0, 0, 1),
-            GS_TEX2_1);
-    GIF_PUT(gifCursor, GS_SET_PRIM(5, 1, 1, 0, 1, 0, 1, 0, 0), GS_PRIM);
-    GIF_PUT(gifCursor, GS_SET_CLAMP(2, 2, tileU, tileU + 0x27, 0x71, 0x98), GS_CLAMP_1);
-    tileU = tileU << 4;
-    GIF_PUT(gifCursor, GS_SET_UV(tileU + 0x280, 0x990), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(corner[0].x, corner[0].y, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(tileU, 0x990), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(corner[1].x, corner[1].y, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(tileU, 0x710), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(corner[2].x, corner[2].y, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    GIF_PUT(gifCursor, GS_SET_UV(tileU + 0x280, 0x710), GS_UV);
-    GIF_PUT(gifCursor, GS_XYZ(corner[3].x, corner[3].y, x3_xglFontGetDepthIndex()), GS_XYZ2);
-    x3_xglDirectQueueCount += ((u32)gifCursor - (u32)gifStart) >> 4;
-    x3_xglDirectQueueSubmitRef();
+    z = (u32)x3_xglFontGetDepthIndex();
+    x3_ui2d_vertex(&quad[0], corner[0].x, corner[0].y, z, (tileU << 4) + 0x280, 0x990);
+    x3_ui2d_vertex(&quad[1], corner[1].x, corner[1].y, z, tileU << 4, 0x990);
+    x3_ui2d_vertex(&quad[2], corner[2].x, corner[2].y, z, tileU << 4, 0x710);
+    x3_ui2d_vertex(&quad[3], corner[3].x, corner[3].y, z, (tileU << 4) + 0x280, 0x710);
+    x3_xglFontAtlasDraw(904, X3_DRAW_TRIANGLE_FAN, X3_UI2D_BLEND | X3_UI2D_GOURAUD, tileU, tileU + 0x27, 0x71, 0x98,
+                        quad, 4);
 }
 
 typedef short s16;

@@ -1,6 +1,8 @@
 #include "common.h"
 #include "shared.h"
 #include "vu0_macro.h"
+#include "main/battleCamShotShared.h"
+#include "main/cameraShared.h"
 #include "main/xgl_2.h"
 
 typedef struct Vector2 {
@@ -8,16 +10,13 @@ typedef struct Vector2 {
     float y;
 } Vector2;
 
-typedef unsigned char u8;
-
-extern u8 x3_gScratchWindowViewport[16];
-extern u8 x3_gScratchWindowSourceSize[16];
-
-typedef int s32;
+/* The scratch window viewport rectangle (origin xy, far corner zw) and the size of its source. The far corner is also
+ * the screen edge that a point on the source extent maps to. */
+static Vector4 sScratchWindowViewport;
+static Vector2 sScratchWindowSourceSize;
 
 /* Scratch window screen mapping state set by scratchWindowMapSet (it belongs to the window code, not to the camera
-   waves). The symbol names stay: static data names reach the object file, so a rename breaks the byte-identical gate.
-   sWaveScaleX scale x, sWaveScaleY scale y, sWaveInvScaleX inverse scale x,
+   waves). sWaveScaleX scale x, sWaveScaleY scale y, sWaveInvScaleX inverse scale x,
    sWaveInvScaleY inverse scale y, sWaveOriginX origin x, sWaveOriginY origin y. */
 static float sWaveScaleX;
 static float sWaveScaleY;
@@ -28,22 +27,21 @@ static float sWaveOriginY;
 
 /* Stores the viewport rectangle (dest: origin xy, far corner zw), its
    scale from the source size, and the source size itself. */
-void x3_scratchWindowMapSet(DoublewordVector4 *viewportRect, const Vector2 *sourceExtent) {
+void x3_scratchWindowMapSet(const Vector4 *viewportRect, const Vector2 *sourceExtent) {
     float scaleX;
     float scaleY;
 
-    /* kept: the int subtraction, then the float conversion, is the emitted order */
-    scaleX = sourceExtent->x / __builtin_fabsf((float)((int)viewportRect->vector.z - (int)viewportRect->vector.x));
-    scaleY = sourceExtent->y / __builtin_fabsf((float)((int)viewportRect->vector.w - (int)viewportRect->vector.y));
-    sWaveOriginX = viewportRect->vector.x;
-    sWaveOriginY = viewportRect->vector.y;
-    ((u64 *)x3_gScratchWindowViewport)[0] = viewportRect->words[0];
-    ((u64 *)x3_gScratchWindowViewport)[1] = viewportRect->words[1];
+    /* The int subtraction, then the float conversion, is the order of the original. */
+    scaleX = sourceExtent->x / __builtin_fabsf((float)((int)viewportRect->z - (int)viewportRect->x));
+    scaleY = sourceExtent->y / __builtin_fabsf((float)((int)viewportRect->w - (int)viewportRect->y));
+    sWaveOriginX = viewportRect->x;
+    sWaveOriginY = viewportRect->y;
+    sScratchWindowViewport = *viewportRect;
     sWaveScaleX = scaleX;
     sWaveScaleY = scaleY;
     sWaveInvScaleX = 1.0f / scaleX;
     sWaveInvScaleY = 1.0f / scaleY;
-    *(Vector2 *)x3_gScratchWindowSourceSize = *sourceExtent;
+    sScratchWindowSourceSize = *sourceExtent;
 }
 
 /* Maps a screen point into the space of the scratch window: origin-relative, scaled by sWaveScaleX/sWaveScaleY. */
@@ -52,31 +50,24 @@ void x3_scratchWindowScreenToLocal(Vector2 *wavePoint, const Vector2 *screenPoin
     wavePoint->y = (screenPoint->y - sWaveOriginY) * sWaveScaleY;
 }
 
-extern float gCameraWaveSavedEdgeX[2];
-extern float gCameraWaveSavedEdgeY[2];
-
 /* Maps a point of the window space back to the screen; the source-extent and zero
    coordinates are the two edge cases that use saved values. */
 void x3_scratchWindowLocalToScreen(Vector2 *screenPoint, const Vector2 *wavePoint) {
-    if (wavePoint->x == ((Vector2 *)x3_gScratchWindowSourceSize)->x) {
-        screenPoint->x = gCameraWaveSavedEdgeX[0];
+    if (wavePoint->x == sScratchWindowSourceSize.x) {
+        screenPoint->x = sScratchWindowViewport.z;
     } else if (wavePoint->x == 0.0f) {
-        screenPoint->x = ((Vector4 *)x3_gScratchWindowViewport)->x;
+        screenPoint->x = sScratchWindowViewport.x;
     } else {
         screenPoint->x = wavePoint->x * sWaveInvScaleX + sWaveOriginX;
     }
-    if (wavePoint->y == ((Vector2 *)x3_gScratchWindowSourceSize)->y) {
-        screenPoint->y = gCameraWaveSavedEdgeY[0];
+    if (wavePoint->y == sScratchWindowSourceSize.y) {
+        screenPoint->y = sScratchWindowViewport.w;
     } else if (wavePoint->y == 0.0f) {
-        screenPoint->y = ((Vector4 *)x3_gScratchWindowViewport)->y;
+        screenPoint->y = sScratchWindowViewport.y;
     } else {
         screenPoint->y = wavePoint->y * sWaveInvScaleY + sWaveOriginY;
     }
 }
-
-typedef signed char s8;
-
-typedef float f32;
 
 typedef struct CameraWaveSlot {
     s8 waveMode;
@@ -93,15 +84,14 @@ typedef struct CameraWaveSlot {
     Vector4 jitterOffset;
 } CameraWaveSlot;
 
-extern CameraWaveSlot x3_gCameraWaveSlotArray[6];
+static CameraWaveSlot x3_gCameraWaveSlotArray[6];
 
-/* Stops and zeroes all six camera wave slots (0x240 bytes). */
+/* Stops and zeroes all six camera wave slots. */
 void x3_cameraWaveSlotsClear(void) {
-    memset(x3_gCameraWaveSlotArray, 0, 0x240);
+    memset(x3_gCameraWaveSlotArray, 0, sizeof(x3_gCameraWaveSlotArray));
 }
 
-s32 x3_cameraPendingSave();
-s32 x3_cameraWaveSlotStep();
+s32 x3_cameraWaveSlotStep(CameraWaveSlot *waveSlot);
 
 /* Steps every running camera wave slot (waveMode != 0) once: cameraPendingSave runs first, and the slot is switched off
  * when cameraWaveSlotStep returns nonzero. */
@@ -120,7 +110,7 @@ void x3_cameraWaveSlotsUpdate(void) {
     }
 }
 
-void x3_cameraWaveSlotsClear();
+void x3_cameraWaveSlotsClear(void);
 
 /* Resets every camera wave slot (same as cameraWaveSlotsClear). */
 void x3_cameraWaveSlotsReset(void) {
@@ -214,24 +204,17 @@ f32 x3_floatWrapToPeriod(f32 unwrapped, f32 period) {
     return remainder;
 }
 
-typedef struct Vector3 {
-    float x;
-    float y;
-    float z;
-} Vector3;
-
-void x3_cameraWaveAddToSourceSlotOne(int unused, const Vector3 *a, const Vector3 *b);
-void x3_cameraWaveAddToSourceSlotZero(int unused, const Vector3 *a, const Vector3 *b);
-void x3_cameraWaveAddWorldOffset(int unused, const Vector3 *a, const Vector3 *b);
+void x3_cameraWaveAddToSourceSlotOne(const Vector4 *wavePosition, const Vector4 *waveOffset);
+void x3_cameraWaveAddToSourceSlotZero(const Vector4 *wavePosition, const Vector4 *waveOffset);
+void x3_cameraWaveAddWorldOffset(const Vector4 *wavePosition, const Vector4 *waveOffset);
 void x3_vector3fLerp(Vector4 *out, const Vector4 *a, const Vector4 *b, f32 t);
-u32 x3_xglSRand(void);
+unsigned short x3_xglSRand(void);
 
 /* Advances wave slot `waveSlot` by one frame: lerps the wave position, adds the
    per-kind wave offset, then applies it with
    cameraWaveAddToSourceSlotOne/cameraWaveAddToSourceSlotZero/cameraWaveAddWorldOffset. Returns nonzero when the slot
    has run its duration. */
 s32 x3_cameraWaveSlotStep(CameraWaveSlot *waveSlot) {
-    f32 x3_floatWrapToPeriod(f32 value, f32 period);
     Vector4 wavePosition;
     Vector4 waveOffset;
     f32 timeStep;
@@ -283,44 +266,37 @@ s32 x3_cameraWaveSlotStep(CameraWaveSlot *waveSlot) {
     switch (waveSlot->waveMode) {
     case 1:
     case 4:
-    case 11: x3_cameraWaveAddToSourceSlotOne(waveSlot, &wavePosition, &waveOffset); break;
+    case 11: x3_cameraWaveAddToSourceSlotOne(&wavePosition, &waveOffset); break;
     case 2:
     case 5:
-    case 12: x3_cameraWaveAddToSourceSlotZero(waveSlot, &wavePosition, &waveOffset); break;
+    case 12: x3_cameraWaveAddToSourceSlotZero(&wavePosition, &waveOffset); break;
     case 3:
     case 6:
-    case 13: x3_cameraWaveAddWorldOffset(waveSlot, &wavePosition, &waveOffset); break;
+    case 13: x3_cameraWaveAddWorldOffset(&wavePosition, &waveOffset); break;
     default: return 1;
     }
     return waveSlot->duration <= waveSlot->elapsed;
 }
 
-/* One-member union: the view of a source vector slot that the wave adds into. */
-typedef union WaveSourceVector {
-    Vector3 v;
-} WaveSourceVector;
-
-extern WaveSourceVector *x3_gCameraSlotPointers[];
-
-/* Adds the componentwise product of the wave position and offset to source slot 1. */
-void x3_cameraWaveAddToSourceSlotOne(int unused, const Vector3 *wavePosition, const Vector3 *waveOffset) {
-    x3_gCameraSlotPointers[1]->v.x += wavePosition->x * waveOffset->x;
-    x3_gCameraSlotPointers[1]->v.y += wavePosition->y * waveOffset->y;
-    x3_gCameraSlotPointers[1]->v.z += wavePosition->z * waveOffset->z;
+/* Adds the componentwise product of the wave position and offset to the camera angles. */
+void x3_cameraWaveAddToSourceSlotOne(const Vector4 *wavePosition, const Vector4 *waveOffset) {
+    x3_gCameraSlotPointers.angles->x += wavePosition->x * waveOffset->x;
+    x3_gCameraSlotPointers.angles->y += wavePosition->y * waveOffset->y;
+    x3_gCameraSlotPointers.angles->z += wavePosition->z * waveOffset->z;
 }
 
-/* Same as cameraWaveAddToSourceSlotOne, into source slot 0. */
-void x3_cameraWaveAddToSourceSlotZero(int unused, const Vector3 *wavePosition, const Vector3 *waveOffset) {
-    x3_gCameraSlotPointers[0]->v.x += wavePosition->x * waveOffset->x;
-    x3_gCameraSlotPointers[0]->v.y += wavePosition->y * waveOffset->y;
-    x3_gCameraSlotPointers[0]->v.z += wavePosition->z * waveOffset->z;
+/* Same as cameraWaveAddToSourceSlotOne, into the camera position. */
+void x3_cameraWaveAddToSourceSlotZero(const Vector4 *wavePosition, const Vector4 *waveOffset) {
+    x3_gCameraSlotPointers.position->x += wavePosition->x * waveOffset->x;
+    x3_gCameraSlotPointers.position->y += wavePosition->y * waveOffset->y;
+    x3_gCameraSlotPointers.position->z += wavePosition->z * waveOffset->z;
 }
 
 void x3_xglStudioCameraVectorFromScale(Vector4 *dst, const Vector4 *src);
 
 /* Scales the wave position by the wave offset, transforms the product with
    xglStudioCameraVectorFromScale, and adds it to source slot 0 with a VU0 vector add. */
-void x3_cameraWaveAddWorldOffset(int unused, const Vector3 *wavePosition, const Vector3 *waveOffset) {
+void x3_cameraWaveAddWorldOffset(const Vector4 *wavePosition, const Vector4 *waveOffset) {
     AlignedVector4 worldOffset;
     AlignedVector4 scaledOffset;
 
@@ -329,49 +305,29 @@ void x3_cameraWaveAddWorldOffset(int unused, const Vector3 *wavePosition, const 
     scaledOffset.z = wavePosition->z * waveOffset->z;
     scaledOffset.w = 1.0f;
     x3_xglStudioCameraVectorFromScale(&worldOffset, &scaledOffset);
-    Vu0AddVector(x3_gCameraSlotPointers[0], x3_gCameraSlotPointers[0], &worldOffset);
+    Vu0AddVector(x3_gCameraSlotPointers.position, x3_gCameraSlotPointers.position, &worldOffset);
 }
 
-extern s32 x3_gCameraLastLookAtActorSlot[1];
+/* The look-at actor of the last pair view. */
+static s32 sCameraLastLookAtActorSlot;
 
 /* Forgets the look-at actor of the last pair view (cameraAnimUpdate), so the next look-at phase cuts in. */
 void x3_cameraForgetLookAtActor(void) {
-    x3_gCameraLastLookAtActorSlot[0] = 0;
+    sCameraLastLookAtActorSlot = 0;
 }
 
-typedef struct CameraAnim {
-    u8 unmodeled_00[16];
-    Vector4 blendedAngles;
-    u8 unmodeled_20[4];
-    s32 lookAtActorSlot;
-    s32 cameraActorSlot;
-    f32 radiusBase;
-    Vector4 endAngles;
-    Vector4 startAngles;
-    s32 transitionStep;
-    s32 started;
-} CameraAnim;
-
-extern s8 gBattleSyncMode[];
-extern Vector4 *x3_gCameraAnglePointers[];
-void x3_actorSlotGetVector();
-void x3_cameraAnglesBetween();
-void x3_cameraAnglesWrapPi();
-void x3_cameraSourcesCopyFromObject();
 f32 x3_progressCurveQ15A(s32 index);
-void x3_cameraAnglesLerp(f32 *outAngles, f32 *a, f32 *b, f32 t);
-f32 x3_actorSlotGetRadius();
-void x3_pointPlaceAtAngles(CameraAnim *anim, Vector4 *a, Vector4 *b, f32 r);
+f32 x3_actorSlotGetRadius(s32 actorSlotIndex);
+s32 x3_actorSlotGetVector(Vector4 *vectorOut, s32 actorSlotIndex, s32 k);
 
 /* Pair view of the battle: aims from the camera actor (lowered 10 units) at the look-at
    actor (raised 2 units), blends the angles from startAngles to endAngles over
    15 steps and places the camera behind the camera actor (pointPlaceAtAngles), then records the look-at actor. */
-void x3_cameraAnimUpdate(CameraAnim *anim) {
+void x3_cameraAnimUpdate(BattleCameraRecord *anim) {
     Vector4 lookAtTarget;
     Vector4 cameraSubject;
     s32 lerpWeight;
     f32 actorRadius;
-    s32 *lastActorSlot = x3_gCameraLastLookAtActorSlot;
 
     x3_actorSlotGetVector(&lookAtTarget, anim->lookAtActorSlot, 0);
     lookAtTarget.y = lookAtTarget.y + 2.0f;
@@ -379,10 +335,10 @@ void x3_cameraAnimUpdate(CameraAnim *anim) {
         x3_actorSlotGetVector(&cameraSubject, anim->cameraActorSlot, 1);
         cameraSubject.y = cameraSubject.y + -10.0f;
         x3_cameraAnglesBetween(&anim->endAngles, &cameraSubject, &lookAtTarget);
-        x3_cameraAnglesWrapPi(&anim->endAngles);
-        anim->startAngles = *x3_gCameraAnglePointers[0];
-        x3_cameraAnglesWrapPi(&anim->startAngles);
-        if (!(gBattleSyncMode[0] == 3 && *lastActorSlot == anim->lookAtActorSlot)) {
+        x3_cameraAnglesWrapPi(&anim->endAngles.x);
+        anim->startAngles = *x3_gCameraSlotPointers.angles;
+        x3_cameraAnglesWrapPi(&anim->startAngles.x);
+        if (!(x3_gBattleModeActors.syncMode == 3 && sCameraLastLookAtActorSlot == anim->lookAtActorSlot)) {
             anim->transitionStep = 15;
         } else {
             anim->transitionStep = 0;
@@ -394,20 +350,16 @@ void x3_cameraAnimUpdate(CameraAnim *anim) {
     }
     if (anim->transitionStep < 16) {
         lerpWeight = (s32)((f32)anim->transitionStep / 15.0f * 32768.0f);
-        /* the anim fields are Vector4 and the lerp takes float arrays: the casts only change the pointer type */
-        x3_cameraAnglesLerp((f32 *)&anim->blendedAngles, (f32 *)&anim->startAngles, (f32 *)&anim->endAngles,
-                         x3_progressCurveQ15A(lerpWeight));
+        x3_cameraAnglesLerp(&anim->angles, &anim->startAngles, &anim->endAngles, x3_progressCurveQ15A(lerpWeight));
         actorRadius = x3_actorSlotGetRadius(anim->lookAtActorSlot);
-        x3_pointPlaceAtAngles(anim, &lookAtTarget, &anim->blendedAngles, anim->radiusBase + actorRadius);
+        x3_pointPlaceAtAngles(&anim->position, &lookAtTarget, &anim->angles, anim->radiusBase + actorRadius);
     }
     if (anim->transitionStep == 15) {
         anim->transitionStep = 9999;
     }
-    x3_cameraSourcesCopyFromObject(anim);
-    *lastActorSlot = anim->lookAtActorSlot;
+    x3_cameraSourcesCopyFromObject((const CameraSourceBlock *)anim);
+    sCameraLastLookAtActorSlot = anim->lookAtActorSlot;
 }
 
-CameraWaveSlot x3_gCameraWaveSlotArray[6];
-u8 x3_gTextLineBuffer[16];
-
-s32 x3_gCameraLastLookAtActorSlot[1] = {0};
+/* The measured rectangle of a text line (textStep.c). */
+f32 x3_gTextLineBuffer[4];

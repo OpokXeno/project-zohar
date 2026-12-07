@@ -2,6 +2,25 @@
  * Original TU 94: 0x00ab3200..0x00ab4ab8 (29 functions)
  */
 #include "common.h"
+#include "main/sb_vm.h"
+#include "ov02/item_pool_bonus.h"
+#include "ov02/robo_param.h"
+#include "ov02/robo_res.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_motion.h"
+#include "ov02/robo_order.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_menu.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 #include "ov02/robo.h"
 #include "ov02/battle_data_records.h"
 #include "ov02/battle_inventory.h"
@@ -12,6 +31,7 @@
 #include "ov02/robo_battle.h"
 #include "ov02/robo_cmd.h"
 #include "main/find_native_method.h"
+#include "ov02/battle_camera_shot.h"
 
 typedef int s32;
 
@@ -37,38 +57,6 @@ typedef struct RoboThinkRow {
     RoboThinkTable thinkTable;
 } RoboThinkRow;
 
-s32 x3_roboAttackSeqKindGet();
-s32 x3_roboScriptNativeNoOp();
-s32 x3_roboScriptNativeSetUnitIndex();
-s32 x3_roboScriptNativeAddPoints();
-s32 x3_roboScriptNativeStopWait();
-s32 x3_roboScriptNativeFindByKey();
-s32 x3_roboMethodSearchTarget();
-s32 x3_roboScriptNativeCanStartMode();
-s32 x3_roboScriptNativeModeActive();
-s32 x3_roboScriptFirstLivingPartyIndex();
-s32 x3_roboScriptNativeShowCursor();
-s32 x3_roboVmObjectSetValue();
-s32 x3_roboVmObjectReset();
-s32 x3_roboVmUnitStoreResult();
-s32 x3_roboScriptNativeEventEndWait();
-s32 x3_roboVmDispatchFourArgs();
-s32 x3_roboVmDispatchKeyed();
-s32 x3_roboScriptNativeFaceCutInsWait();
-s32 x3_roboVmUnitGetValue();
-s32 x3_roboVmUnitAddFlags();
-s32 x3_roboVmStartEntry();
-s32 x3_roboVmMessageWindowStart();
-s32 x3_roboWaitMessageWindowEnabled();
-s32 x3_roboVmMessageWindowStop();
-s32 x3_roboScriptNativeMenuCtrl();
-s32 x3_roboScriptNativeTutorial();
-s32 x3_roboScriptNativeHideCursor();
-s32 x3_roboScriptNativeMapRotXY();
-s32 x3_roboScriptNativeSpecialFlag();
-s32 x3_roboScriptNativeIsManual();
-s32 x3_roboScriptNativeSetAlpha();
-int x3_sbNativeOwnerAdd(const char *name, SbNativeMethod *methods);
 extern SbNativeMethod x3_gRoboNativeMethods[];
 
 const char x3_gRoboMethodNameDamageKind[16] = "damageKind";
@@ -134,8 +122,9 @@ const char x3_gRoboMethodNameTerminateCmd[16] = "terminateCmd";
 const char x3_gRoboMethodNameAddCmd[8] = "addCmd";
 
 /* The script native damageKind (an empty stub that only calls roboAttackSeqKindGet). */
-void x3_roboScriptNativeDamageKind(void) {
+int x3_roboScriptNativeDamageKind(SbThread *thread, int *status) {
     x3_roboAttackSeqKindGet();
+    return 0;
 }
 
 /* Registers the robo native owner. */
@@ -283,15 +272,7 @@ void x3_roboDebugLog(const char *file, s32 line, const char *format, ...) {
     printf(x3_gRoboConsoleColorOff);
 }
 
-void x3_roboDebugLog(const char *file, s32 line, const char *format, ...);
-u32 x3_xglSRand();
-void x3_roboThinkPartyHeal(BattleActor *roboActor, s32 targetId, s32 actionMode);
-void x3_roboThinkAnimaOrSpecial(BattleActor *roboActor, s32 chance);
-void x3_roboStartModeAction(s32 actorId, s32 actionMode);
-s32 x3_roboLevelDeltaChance(BattleActor *roboActor);
-void x3_roboSelectTargetByMode(s32 roboActor, u32 targetMode);
-void x3_roboThinkHealMostEndangered(BattleActor *roboActor, s32 restartFlag, const ScalarKey *keys, s32 keyCount);
-void x3_roboThinkCureStatus(BattleActor *roboActor, s32 chancePercent);
+unsigned short x3_xglSRand(void);
 
 /* Think step of one actor: rolls 0 to 9 and picks a state id, from the class A/B tables when the actor is an enemy (the
  * entry of battleEnemyFlagsGet decides the action mode), else from its weight row, then starts the status and mode
@@ -330,8 +311,8 @@ void x3_roboThinkActor(BattleActor *roboActor) {
         row = &x3_gRoboThinkWeightRows[ROBO_ACTOR_STATS(roboActor)->unk_8E];
         weightTable = &row->thinkTable;
         x3_roboSelectTargetByMode(roboActor, weightTable->targetModes[roll]);
-        x3_roboThinkPartyHeal(roboActor, (s32)weightTable, 4);
-        x3_roboThinkHealMostEndangered(roboActor, row->unk_00[1], weightTable, 4);
+        x3_roboThinkPartyHeal(roboActor, (const ScalarKey *)weightTable->keys, 4);
+        x3_roboThinkHealMostEndangered(roboActor, row->unk_00[1], (const ScalarKey *)weightTable->keys, 4);
         x3_roboThinkCureStatus(roboActor, row->unk_00[2]);
         x3_roboThinkAnimaOrSpecial(roboActor, x3_roboLevelDeltaChance(roboActor));
         x3_roboStartModeAction(roboActor, 2);
@@ -343,11 +324,10 @@ void x3_roboThinkActor(BattleActor *roboActor) {
 }
 
 /* Does nothing: the body of an empty native (it is never listed in the native table). */
-void x3_roboNoOp(void) {}
+void x3_roboNoOp(BattleActor *actor) {}
 
 /* Collects the slots of roboGetSideRange's side range whose unit has a battle handle into targets, up to capacity;
  * an overflow reports the assertion "nCount < nListSize" at line 299 and still stores the slot. Returns the count. */
-void x3_roboGetSideRange(BattleActor *actor, s32 sameSide, s32 *sideFirstSlot, s32 *sideEndSlot);
 
 s32 x3_roboCollectSideTargets(BattleActor *roboActor, s32 sameSide, s32 *targets, s32 capacity) {
     s32 sideFirstSlot;
@@ -371,16 +351,15 @@ s32 x3_roboCollectSideTargets(BattleActor *roboActor, s32 sameSide, s32 *targets
     return count;
 }
 
-s32 x3_roboCollectSideTargets(BattleActor *roboActor, s32 sameSide, s32 *targets, s32 capacity);
 
 /* Collects the target slots of the own side of the actor (no command is started). */
-s32 x3_roboCollectOwnSide(s32 actorId, s32 targetId, s32 commandValue) {
-    return x3_roboCollectSideTargets(actorId, 1, targetId, commandValue);
+s32 x3_roboCollectOwnSide(BattleActor *roboActor, s32 *targets, s32 capacity) {
+    return x3_roboCollectSideTargets(roboActor, 1, targets, capacity);
 }
 
 /* Collects the target slots of the opposing side of the actor (no command is started). */
-s32 x3_roboCollectOtherSide(s32 actorId, s32 targetId, s32 commandValue) {
-    return x3_roboCollectSideTargets(actorId, 0, targetId, commandValue);
+s32 x3_roboCollectOtherSide(BattleActor *roboActor, s32 *targets, s32 capacity) {
+    return x3_roboCollectSideTargets(roboActor, 0, targets, capacity);
 }
 
 typedef struct RoboWeaponEntry {
@@ -417,7 +396,9 @@ s32 x3_roboCollectAffordableWeapons(BattleActor *roboActor, RoboWeaponEntry *wea
 }
 
 /* The hp of the left unit minus the hp of the right unit (a side without stats counts as 0 hp). */
-s32 x3_roboPairStatDelta(s32 *leftId, s32 *rightId) {
+s32 x3_roboPairStatDelta(const void *leftSlot, const void *rightSlot) {
+    const s32 *leftId = leftSlot;
+    const s32 *rightId = rightSlot;
     BattleActor *leftUnit;
     BattleActor *rightUnit;
     BattleUnitSide *rightSide;
@@ -523,21 +504,19 @@ s32 x3_roboFindOwnedStatId(BattleActor *roboActor, s32 actionMask, s32 requireFl
     return foundStatId;
 }
 
-void x3_roboQueueWeaponCommands(BattleActor *roboActor, s32 actionMode);
-void x3_roboQueueAttackRoll(BattleActor *roboActor);
 
 /* Starts the action for actorId: modes 0 and 1 through roboQueueWeaponCommands, any other mode through
  * roboQueueAttackRoll. */
-void x3_roboStartModeAction(s32 actorId, s32 actionMode) {
+void x3_roboStartModeAction(BattleActor *roboActor, s32 actionMode) {
     if (actionMode == 0) {
-        x3_roboQueueWeaponCommands(actorId, actionMode);
+        x3_roboQueueWeaponCommands(roboActor, actionMode);
         return;
     }
     if (actionMode == 1) {
-        x3_roboQueueWeaponCommands(actorId, actionMode);
+        x3_roboQueueWeaponCommands(roboActor, actionMode);
         return;
     }
-    x3_roboQueueAttackRoll(actorId);
+    x3_roboQueueAttackRoll(roboActor);
 }
 
 void x3_roboQueueWeaponCommands(BattleActor *roboActor, s32 actionMode) {
@@ -745,8 +724,8 @@ s32 x3_roboAverageHitThreshold(BattleActor *roboActor, const ScalarKey *keys, s3
 
 /* Walks the stat id list and applies the first stat the unit owns to the target: queues the pair and
  * restarts the queue with command value 0x12 (the original's id). */
-void x3_roboUnitApplyFirstOwned(BattleActor *roboActor, s32 targetId, s32 *statIdList, s32 statIdCount) {
-    s32 *statIdCursor;
+void x3_roboUnitApplyFirstOwned(BattleActor *roboActor, BattleActor *targetActor, const s32 *statIdList, s32 statIdCount) {
+    const s32 *statIdCursor;
     s32 statIdIndex;
     s32 hasMore;
     s32 statId;
@@ -763,7 +742,7 @@ void x3_roboUnitApplyFirstOwned(BattleActor *roboActor, s32 targetId, s32 *statI
         statId = *statIdCursor;
         statIdCursor += 1;
         if (x3_roboUnitOwnedStat(roboActor, statId) != 0) {
-            battleSlot = x3_roboBattleUnitSlot(targetId);
+            battleSlot = x3_roboBattleUnitSlot(targetActor);
             x3_queueSetPair(roboActor, statId, battleSlot);
             x3_queueRestartWithValue(roboActor, 0x12);
             break;
@@ -771,14 +750,10 @@ void x3_roboUnitApplyFirstOwned(BattleActor *roboActor, s32 targetId, s32 *statI
     }
 }
 
-void x3_roboDebugLog(const char *file, s32 line, const char *format, ...);
-s32 x3_roboAverageHitThreshold(BattleActor *roboActor, const ScalarKey *keys, s32 keyCount, s32 *thresholdOut,
-                            s32 *percentOut);
-
 /* Party-wide healing decision: when the roll under the threshold hits, applies stat set A if hpPercent >= limit, else
  * set B. limit is 0x2D plus a roll of 0 to 9 (kept: the 0x2D base is the original's). The condition below keeps the
  * original's evaluation order, which decides the emitted code. */
-void x3_roboThinkPartyHeal(BattleActor *roboActor, s32 targetId, s32 actionMode) {
+void x3_roboThinkPartyHeal(BattleActor *roboActor, const ScalarKey *keys, s32 keyCount) {
     s32 hitThreshold;
     s32 hpPercent;
     s32 isHit;
@@ -790,7 +765,7 @@ void x3_roboThinkPartyHeal(BattleActor *roboActor, s32 targetId, s32 actionMode)
     /* JP: 全体 危険度:%d％ HP:%d％
      * EN: Overall danger:%d%% HP:%d%% */
     if ((x3_queueIsEmpty(roboActor) != 0) &&
-        (x3_roboAverageHitThreshold(roboActor, targetId, actionMode, &hitThreshold, &hpPercent) >= 2) &&
+        (x3_roboAverageHitThreshold(roboActor, keys, keyCount, &hitThreshold, &hpPercent) >= 2) &&
         (x3_roboDebugLog(x3_gRoboThinkSourceFile, 0x299, "\301\264\302\316 \264\355\270\261\305\331:%d\241\363 HP:%d\241\363",
                       hitThreshold, hpPercent),
          hitRoll = x3_xglSRand(), hitRollPercent = hitRoll % 100U, isHit = (s32)hitRollPercent < hitThreshold,
@@ -975,8 +950,6 @@ void x3_roboThinkCureStatus(BattleActor *roboActor, s32 chancePercent) {
     }
 }
 
-s32 x3_roboParamCanStartMode(BattleActor *actor, s32 modeNumber);
-s32 x3_roboModeIsActive(void *, s16);
 
 /* Decides the Anima start or the special: this reads the unit's mode fields (BattleStats modeNumber and activeMode):
  * while activeMode is 0 it may queue command modeNumber + 0xB (chance percent), otherwise, if roboModeIsActive accepts
@@ -1038,7 +1011,7 @@ void x3_roboThinkAnimaOrSpecial(BattleActor *roboActor, s32 chance) {
 
 /* Starts a command with the flag clear, then stores a random slot of its list as the unit target (asserts when the list
  * is empty; a -1 target reports a message). */
-s32 x3_roboPickRandomTarget(BattleActor *roboActor) {
+void x3_roboPickRandomTarget(BattleActor *roboActor) {
     s32 commandList[16];
     s32 commandCount;
     s32 listByteOffset;
@@ -1051,10 +1024,9 @@ s32 x3_roboPickRandomTarget(BattleActor *roboActor) {
     listByteOffset = ((s32)x3_xglSRand() % commandCount) << 2;
     chosenTarget = commandList[listByteOffset >> 2];
     roboActor->targetSlot = chosenTarget;
-    if (chosenTarget != -1) {
-        return;
+    if (chosenTarget == -1) {
+        x3_assertFailedWithFormat(x3_gRoboAssertTargetSet, x3_gRoboThinkSourceFile, 792, x3_gRoboMsgThinkAfterEnd, listByteOffset);
     }
-    x3_assertFailedWithFormat(x3_gRoboAssertTargetSet, x3_gRoboThinkSourceFile, 792, x3_gRoboMsgThinkAfterEnd, listByteOffset);
 }
 
 /* Starts a command of the unit with the flag set and stores the slot of the first active unit in its list. */
@@ -1089,7 +1061,7 @@ void x3_roboPickTargetByRank(BattleActor *roboActor, s32 useLast) {
     if (commandCount <= 0) {
         x3_assertFailed(x3_gRoboAssertCountPositive, x3_gRoboThinkSourceFile, 830);
     }
-    qsort(commandList, commandCount, 4, x3_roboPairStatDelta);
+    qsort(commandList, commandCount, sizeof(commandList[0]), x3_roboPairStatDelta);
     if (useLast != 0) {
         roboActor->targetSlot = commandList[commandCount - 1];
     } else {
@@ -1101,7 +1073,7 @@ void x3_roboPickTargetByRank(BattleActor *roboActor, s32 useLast) {
 }
 
 /* Picks a target by the think mode: HPMAX, HPMIN, RANDOM, LEADER or LAST. */
-void x3_roboSelectTargetByMode(s32 roboActor, u32 targetMode) {
+void x3_roboSelectTargetByMode(BattleActor *roboActor, u32 targetMode) {
     switch (targetMode) {
     case 0:
         x3_roboDebugLog(x3_gRoboThinkSourceFile, 0x358, x3_gRoboTargetLabelHpMax);

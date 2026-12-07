@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/filter.h"
 
 typedef int s32;
 
@@ -33,14 +34,13 @@ typedef struct DrawArea {
     u64 drawFlags;
 } DrawArea;
 
-void *x3_drawEnvGetRecord();
 
 /* Sets the blend FIX and blend mode and the source and target rectangles of the draw environment record. */
 void x3_drawAreaSetWindow(s32 blendFix, s32 blendMode, s32 sourceLeft, s32 sourceTop, s32 sourceRight, s32 sourceBottom,
                        s32 destinationLeft, s32 destinationTop, s32 destinationRight, s32 destinationBottom) {
     DrawArea *drawArea;
 
-    drawArea = x3_drawEnvGetRecord();
+    drawArea = (DrawArea *)x3_drawEnvGetRecord();
     drawArea->blendFix = blendFix;
     drawArea->blendMode = blendMode;
     drawArea->sourceLeft = sourceLeft;
@@ -60,7 +60,7 @@ void x3_drawAreaSetExtended(s32 sourcePage, s32 sourceWidth, s32 sourceFormat, s
                          s32 destinationBottom) {
     DrawArea *drawArea;
 
-    drawArea = x3_drawEnvGetRecord();
+    drawArea = (DrawArea *)x3_drawEnvGetRecord();
     drawArea->sourcePage = sourcePage;
     drawArea->sourceWidth = sourceWidth;
     drawArea->sourceFormat = sourceFormat;
@@ -87,7 +87,7 @@ void x3_drawAreaSetExtendedWide(s32 sourcePage, s32 sourceWidth, s32 sourceForma
                              s32 destinationLeft, s32 destinationTop, s32 destinationRight, s32 destinationBottom) {
     DrawArea *drawArea;
 
-    drawArea = x3_drawEnvGetRecord();
+    drawArea = (DrawArea *)x3_drawEnvGetRecord();
     drawArea->sourcePage = sourcePage;
     drawArea->sourceWidth = sourceWidth;
     drawArea->sourceFormat = sourceFormat;

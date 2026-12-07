@@ -2,13 +2,17 @@
 #include "shared.h"
 
 #include "quadword.h"
-void x3_vu0NormalizeVf20(void);
-void x3_vu0CurMatrixMul(Matrix4 matrix);
-void x3_vu0CurMatrixMulRight(Vector4 *rows);
+#include "main/vu0_matrix.h"
+#include "main/vu0_vector.h"
+#include "engine/zgs_vec.h"
 
 typedef int s32;
 
-/* The effect owner record: the 32 effect slot numbers of the owner sit at +0xFC. */
+/* The effect owner record: the 32 effect slot numbers of the owner sit at +0xFC. It is the scheduler entry
+ * of sefEffectRuntime.c (SefSchedulerEntry.subSlotBusy), and the slot is an entry of the effect slot table of
+ * seft.c. Neither has a shared header yet: both views hold only integers before the members read here, so
+ * their offsets are the same on every host. They are to be replaced by the effect library's own types when
+ * that library gives them a header. */
 typedef struct SefEffectOwner {
     unsigned char unk_00[0xFC];
     short slotIds[32];
@@ -54,74 +58,52 @@ void x3_vu0CopyVectorSetW(Vector4 *destinationVector, Vector4 *sourceVector, flo
     destinationVector->w = w;
 }
 
-/* Normalizes vf20 in place (xyz divided by its length) and sets w to 1. */
-void x3_vu0NormalizeVf20(void) {
-    __asm__ __volatile__("vmul.xyz vf1, vf20, vf20\n"
-                         "vaddy.x vf1, vf1, vf1y\n"
-                         "vaddz.x vf1, vf1, vf1z\n"
-                         "vrsqrt Q, vf0w, vf1x\n"
-                         "vmove.w vf20, vf0\n"
-                         "vwaitq\n"
-                         "vmulq.xyz vf20, vf20, Q\n"
-                         :
-                         :
-                         : "memory");
+/* Normalizes vector in place: x, y and z times 1 / sqrt(x * x + y * y + z * z), summed as (x + y) + z,
+ * and w = 1. The original worked on a register of its vector unit that its callers loaded and stored,
+ * so the port takes the vector itself. */
+void x3_vu0NormalizeInPlace(Vector4 *vector) {
+    Vector4 value = zgs_vec_load(vector);
+    float sum = value.x * value.x;
+    float scale;
+
+    sum = sum + value.y * value.y;
+    sum = sum + value.z * value.z;
+    scale = zgs_vec_quotient_root(1.0f, sum);
+    value.w = 1.0f;
+    value.x = value.x * scale;
+    value.y = value.y * scale;
+    value.z = value.z * scale;
+    zgs_vec_store(vector, value);
 }
 
-/* Loads vector into vf20 and normalizes it in place. */
-void x3_vu0NormalizeVector(Vector4 *vector) {
-    __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(vector) : "memory");
-    x3_vu0NormalizeVf20();
+/* result = vector normalized as x3_vu0NormalizeInPlace does it. The original left the result in a
+ * register of its vector unit and has no caller, so the port stores it in result. */
+void x3_vu0NormalizeVector(Vector4 *result, const Vector4 *vector) {
+    zgs_vec_store(result, zgs_vec_load(vector));
+    x3_vu0NormalizeInPlace(result);
 }
 
-/* Current matrix = M x current matrix: the four rows of matrix are multiplied by vf26-vf29, the product is kept in
- * vf26-vf29. */
+/* Current matrix = matrix * current matrix: each row of matrix goes through the current matrix, and
+ * the four products become the current matrix. */
 void x3_vu0CurMatrixMul(Matrix4 matrix) {
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("lqc2 vf2, 16(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 32(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("lqc2 vf4, 48(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("vmulax.xyzw ACC, vf26, vf1x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf27, vf1y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf28, vf1z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf1, vf29, vf1w" : : : "memory");
-    __asm__ __volatile__("vmulax.xyzw ACC, vf26, vf2x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf27, vf2y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf28, vf2z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf2, vf29, vf2w" : : : "memory");
-    __asm__ __volatile__("vmulax.xyzw ACC, vf26, vf3x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf27, vf3y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf28, vf3z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf3, vf29, vf3w" : : : "memory");
-    __asm__ __volatile__("vmulax.xyzw ACC, vf26, vf4x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf27, vf4y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf28, vf4z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf29, vf29, vf4w" : : : "memory");
-    __asm__ __volatile__("vmove.xyzw vf26, vf1" : : : "memory");
-    __asm__ __volatile__("vmove.xyzw vf27, vf2" : : : "memory");
-    __asm__ __volatile__("vmove.xyzw vf28, vf3" : : : "memory");
+    Matrix4 product;
+    int row;
+
+    for (row = 0; row < 4; row++) {
+        zgs_vec_set_row(product, row, zgs_vec_apply(x3_vu0CurrentMatrix, zgs_vec_row(matrix, row)));
+    }
+    memcpy(x3_vu0CurrentMatrix, product, sizeof(Matrix4));
 }
 
-/* Current matrix = current x M, M given by four rows (vf26-vf29 are the current matrix). */
+/* Current matrix = current x M, M given by four rows: each row of the current matrix goes through M. */
 void x3_vu0CurMatrixMulRight(Vector4 *rows) {
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(rows) : "memory");
-    __asm__ __volatile__("lqc2 vf2, 16(%0)" : : "r"(rows) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 32(%0)" : : "r"(rows) : "memory");
-    __asm__ __volatile__("lqc2 vf4, 48(%0)" : : "r"(rows) : "memory");
-    __asm__ __volatile__("vmulax.xyzw ACC, vf1, vf26x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf2, vf26y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf3, vf26z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf26, vf4, vf26w" : : : "memory");
-    __asm__ __volatile__("vmulax.xyzw ACC, vf1, vf27x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf2, vf27y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf3, vf27z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf27, vf4, vf27w" : : : "memory");
-    __asm__ __volatile__("vmulax.xyzw ACC, vf1, vf28x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf2, vf28y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf3, vf28z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf28, vf4, vf28w" : : : "memory");
-    __asm__ __volatile__("vmulax.xyzw ACC, vf1, vf29x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf2, vf29y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf3, vf29z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf29, vf4, vf29w" : : : "memory");
+    Matrix4 m;
+    int row;
+
+    memcpy(m, rows, sizeof(Matrix4));
+    for (row = 0; row < 4; row++) {
+        Vector4 current = zgs_vec_load(x3_vu0CurrentMatrix[row]);
+
+        zgs_vec_store(x3_vu0CurrentMatrix[row], zgs_vec_apply(m, current));
+    }
 }

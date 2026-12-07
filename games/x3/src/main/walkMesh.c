@@ -1,10 +1,11 @@
 #include "common.h"
 #include "shared.h"
+#include "vu0_macro.h"
+#include "main/undulate.h"
+#include "x3_original_defect.h"
 
-/* One value of the scratchpad block at 0x70000000, used here as the work area of the walk-mesh searches. */
-#define PATH_SCRATCHPAD(type, offset) (*(type *)(0x70000000 + (offset)))
-
-
+#include "main/xgl_2.h"
+#include "main/walkMesh.h"
 /* Turns currentAngle toward the heading of (deltaX, deltaY) by at most maxStep, the short way round the circle.
    Returns the heading itself when one step reaches it. Returns currentAngle unchanged when the delta is zero. */
 float x3_angleTurnTowardHeading(float deltaY, float deltaX, float currentAngle, float maxStep) {
@@ -113,7 +114,6 @@ float x3_angleStepTowardTarget(float fromAngle, float toAngle, float maxStep) {
     return toAngle;
 }
 
-u32 x3_xglSRand(void);
 float x3_xglSin(float angle);
 float x3_xglCos(float angle);
 
@@ -127,104 +127,65 @@ void x3_vectorRandomOffsetXZ(Vector4 *dst, const Vector4 *src, float radius) {
     dst->z += radius * x3_xglCos(angle);
 }
 
-typedef struct MeshTriangle {
-    u8 unmodeled_00[8];
-    u16 vertexIndex[3]; /* indexes of 16-byte vertices in TriangleList.vertexTable */
-    u16 unmodeled_0E;
-} MeshTriangle;
-
-typedef struct TriangleList {
-    u16 triangleCount;
-    u8 unmodeled_02[2];
-    u8 *vertexTable;
-    u8 unmodeled_08[8];
-    MeshTriangle triangles[1];
-} TriangleList;
-
-int x3_isOutsideRadiusXZ(const Vector4 *point, int channel, float radius);
+/* The mesh of a walk is a map mesh (MapRecordGroup): the triangles are its records and the vertices its vertex array. */
+Vector4 *x3_MMathNormalizeVector2(Vector4 *destination, const Vector4 *source);
+s32 x3_isOutsideRadiusXZ(const Vector4 *target, const Vector4 *origin, f32 radius);
 void x3_xglVectorScale(Vector4 *destination, const Vector4 *source, float scale);
 
 /* Picks a random triangle of list, sums its three vertices and scales the sum by 0.33333f (its centroid), and writes it
-   to dst when it is not outside the radius of the channel. Tries each triangle once and writes nothing when every try
+   to dst when it is not outside the radius of origin. Tries each triangle once and writes nothing when every try
    is outside. */
-void x3_walkMeshRandomCentroid(Vector4 *dst, int channel, TriangleList *list, float radius) {
+void x3_walkMeshRandomCentroid(Vector4 *dst, const Vector4 *origin, MapRecordGroup *list, float radius) {
     AlignedVector4 scaled;
-    MeshTriangle *triangle;
-    u8 *vertexTable;
+    MapRecord *triangle;
+    Vector4 *vertexTable;
     int triangleIndex;
     int tryCount;
     int isOutside;
 
     if (list != 0) {
-        tryCount = 0;
-        triangleIndex = (u16)(x3_xglSRand() % list->triangleCount);
-        if (list->triangleCount != 0) {
-            do {
-                triangle = list->triangles + triangleIndex;
-                vertexTable = list->vertexTable;
-                scaled = *(const AlignedVector4 *)((u8 *)((int)triangle->vertexIndex[0] * 16 + (int)vertexTable));
-                __asm__ __volatile__("lqc2 $vf1, 0(%0)\n"
-                                     "lqc2 $vf2, 0(%1)\n"
-                                     "vadd.xyz $vf1, $vf1, $vf2\n"
-                                     "sqc2 $vf1, 0(%0)\n"
-                                     :
-                                     : "r"(&scaled), "r"((u8 *)((int)triangle->vertexIndex[1] * 16 + (int)vertexTable))
-                                     : "memory");
-                __asm__ __volatile__("lqc2 $vf1, 0(%0)\n"
-                                     "lqc2 $vf2, 0(%1)\n"
-                                     "vadd.xyz $vf1, $vf1, $vf2\n"
-                                     "sqc2 $vf1, 0(%0)\n"
-                                     :
-                                     : "r"(&scaled), "r"((u8 *)((int)triangle->vertexIndex[2] * 16 + (int)vertexTable))
-                                     : "memory");
-                triangleIndex = triangleIndex + 1;
-                x3_xglVectorScale(&scaled, &scaled, 0.33333f);
-                tryCount += 1;
-                isOutside = x3_isOutsideRadiusXZ(&scaled, channel, radius);
-                if (isOutside == 0) {
-                    *dst = scaled;
-                    return;
-                }
-                triangleIndex = triangleIndex % list->triangleCount;
-            } while (tryCount < list->triangleCount);
+        if (list->recordCount == 0) {
+            /* B17: a triangle list with no triangles made the random pick divide by zero */
+            X3_ORIGINAL_DEFECT(B17, "empty triangle list in the random centroid pick");
+            return;
         }
+        tryCount = 0;
+        triangleIndex = (u16)(x3_xglSRand() % list->recordCount);
+        do {
+            triangle = list->records + triangleIndex;
+            vertexTable = list->vertices;
+            scaled = *(const AlignedVector4 *)(vertexTable + triangle->vertexIndex[0]);
+            Vu0SefAddVectorXYZ(&scaled, &scaled, vertexTable + triangle->vertexIndex[1]);
+            Vu0SefAddVectorXYZ(&scaled, &scaled, vertexTable + triangle->vertexIndex[2]);
+            triangleIndex = triangleIndex + 1;
+            x3_xglVectorScale(&scaled, &scaled, 0.33333f);
+            tryCount += 1;
+            isOutside = x3_isOutsideRadiusXZ(&scaled, origin, radius);
+            if (isOutside == 0) {
+                *dst = scaled;
+                return;
+            }
+            triangleIndex = triangleIndex % list->recordCount;
+        } while (tryCount < list->recordCount);
     }
 }
 
-/* A triangle of the walk mesh: the neighbour across each edge (-1 for a border) and three vertex indexes. */
-typedef struct WalkTriangle {
-    u16 flags;
-    s16 neighbour[3];
-    u16 vertex[3];
-    u16 pad;
-} WalkTriangle;
-
-typedef struct WalkMesh {
-    u16 count;
-    u8 pad0[2];
-    Vector4 *vertices;
-    u8 pad1[8];
-    WalkTriangle triangles[1];
-} WalkMesh;
-
-typedef struct MeshCollisionObject {
-    WalkTriangle *currentTriangle;
-    u8 pad0[6];
-    u16 field0A;
-    u8 pad1[0x10];
-    WalkMesh *mesh;
-} MeshCollisionObject;
-
 s32 x3_segmentsCrossXZ(Vector4 *start, Vector4 *end, Vector4 *otherStart, Vector4 *otherEnd);
-void x3_UnduCheck(Vector4 *arg0, int arg1, MeshCollisionObject *walker);
 
-// Walks the walk mesh from the triangle *cursor toward the triangle of walker across the edges that the XZ segment
-// segmentFrom->segmentTo crosses; returns 1 when the walk reaches walker->currentTriangle, 0 when a crossed edge is a
-// border (neighbour -1).
-int x3_walkMeshSegmentClear(Vector4 *segmentFrom, Vector4 *segmentTo, MeshCollisionObject *walker, WalkTriangle **cursor) {
-    WalkMesh *mesh;
-    WalkTriangle *triangles;
-    WalkTriangle *triangle;
+/* The visited bits and the queue of the walk-mesh searches. The original kept them on the scratchpad. A mesh has at
+ * most 65535 triangles, so these sizes hold any mesh. The two searches never run inside each other. */
+#define WALK_MESH_LIMIT 0x10000
+static u32 walkMeshVisited[(WALK_MESH_LIMIT >> 5) + 1];
+static s16 walkMeshQueue[WALK_MESH_LIMIT];
+static s8 walkMeshEnteredFrom[WALK_MESH_LIMIT];
+
+/* Walks the walk mesh from the triangle *cursor toward the triangle of walker across the edges that the XZ segment
+ * segmentFrom->segmentTo crosses. Returns 1 when the walk reaches walker->record, 0 when a crossed edge is a
+ * border (neighbour -1). */
+int x3_walkMeshSegmentClear(Vector4 *segmentFrom, Vector4 *segmentTo, MapCollisionObject *walker, MapRecord **cursor) {
+    MapRecordGroup *mesh;
+    MapRecord *triangles;
+    MapRecord *triangle;
     Vector4 *vertices;
     u32 *visited;
     u32 startIndex;
@@ -242,30 +203,34 @@ int x3_walkMeshSegmentClear(Vector4 *segmentFrom, Vector4 *segmentTo, MeshCollis
     if (*cursor == 0) {
         return 0;
     }
-    if (walker->currentTriangle == 0) {
-        savedField = walker->field0A;
-        walker->field0A = 0;
+    if (walker->record == 0) {
+        savedField = walker->bits;
+        walker->bits = 0;
         x3_UnduCheck(segmentFrom, 0, walker);
-        walker->field0A = savedField;
-        if (walker->currentTriangle == 0) {
+        walker->bits = savedField;
+        if (walker->record == 0) {
             return 0;
         }
     }
-    if (walker->currentTriangle == *cursor) {
+    if (walker->record == *cursor) {
         return 1;
     }
     prevIndex = -2;
-    mesh = walker->mesh;
-    triangles = mesh->triangles;
-    curIndex = ((u32)*cursor - (u32)triangles) >> 4;
+    mesh = walker->block;
+    triangles = mesh->records;
     triangle = *cursor;
-    startIndex = ((u32)walker->currentTriangle - (u32)triangles) >> 4;
-    words = (mesh->count >> 5) + 1;
-    vertices = mesh->vertices;
-    if (mesh->count < curIndex || mesh->count < startIndex) {
+    /* A record of another mesh gives an index far outside the mesh, which the range test below rejects. */
+    if (triangle < triangles || walker->record < triangles) {
         return 0;
     }
-    visited = &PATH_SCRATCHPAD(u32, 0x0);
+    curIndex = (u32)(triangle - triangles);
+    startIndex = (u32)(walker->record - triangles);
+    words = (mesh->recordCount >> 5) + 1;
+    vertices = mesh->vertices;
+    if (mesh->recordCount < curIndex || mesh->recordCount < startIndex) {
+        return 0;
+    }
+    visited = walkMeshVisited;
     memset(visited, 0, words * 4);
     visited[curIndex >> 5] |= 1u << (curIndex & 31);
     for (;;) {
@@ -274,14 +239,14 @@ int x3_walkMeshSegmentClear(Vector4 *segmentFrom, Vector4 *segmentTo, MeshCollis
                 continue;
             }
             if (edge == 0) {
-                vertexA = &vertices[triangle->vertex[0]];
-                vertexB = &vertices[triangle->vertex[1]];
+                vertexA = &vertices[triangle->vertexIndex[0]];
+                vertexB = &vertices[triangle->vertexIndex[1]];
             } else if (edge == 1) {
-                vertexA = &vertices[triangle->vertex[1]];
-                vertexB = &vertices[triangle->vertex[2]];
+                vertexA = &vertices[triangle->vertexIndex[1]];
+                vertexB = &vertices[triangle->vertexIndex[2]];
             } else {
-                vertexA = &vertices[triangle->vertex[0]];
-                vertexB = &vertices[triangle->vertex[2]];
+                vertexA = &vertices[triangle->vertexIndex[0]];
+                vertexB = &vertices[triangle->vertexIndex[2]];
             }
             if (x3_segmentsCrossXZ(segmentFrom, segmentTo, vertexA, vertexB) == 0) {
                 continue;
@@ -311,30 +276,20 @@ int x3_walkMeshSegmentClear(Vector4 *segmentFrom, Vector4 *segmentTo, MeshCollis
     }
 }
 
-void x3_MMathNormalizeVector2();
-
-// dest.xyz = minuend.xyz - subtrahend.xyz (VU0 vsub.xyz); dest.w is the minuend w.
-static inline void SubVectorXYZ(Vector4 *dest, Vector4 *minuend, Vector4 *subtrahend) {
-    __asm__ __volatile__("lqc2 $vf1,0(%5)\n lqc2 $vf2,0(%6)\n vsub.xyz $vf1,$vf1,$vf2\n sqc2 $vf1,0(%4)"
-                         : "=m"(dest->x), "=m"(dest->y), "=m"(dest->z), "=m"(dest->w)
-                         : "r"(dest), "r"(minuend), "r"(subtrahend)
-                         : "memory");
-}
-
-// Breadth-first search of the walk mesh from the triangle of walker for a border triangle whose centroid lies
-// beyond radius from segmentFrom in the segmentFrom->segmentTo direction; stores it in *centroidOut and returns 1, else
-// 0.
+/* Breadth-first search of the walk mesh from the triangle of walker for a border triangle whose centroid lies
+ * beyond radius from segmentFrom in the segmentFrom->segmentTo direction. Stores it in *centroidOut and returns 1, else
+ * 0. */
 int x3_walkMeshFindHidingCentroid(Vector4 *centroidOut, Vector4 *segmentFrom, Vector4 *segmentTo,
-                               MeshCollisionObject *walker, float radius) {
+                                  MapCollisionObject *walker, float radius) {
     Vector4 segmentDir;
     Vector4 toCentroid;
     AlignedVector4 centroid;
     s16 *neighbours;
     Vector4 *toCentroidPtr;
     Vector4 *centroidPtr;
-    WalkMesh *mesh;
-    WalkTriangle *triangles;
-    WalkTriangle *triangle;
+    MapRecordGroup *mesh;
+    MapRecord *triangles;
+    MapRecord *triangle;
     Vector4 *vertices;
     s16 *queue;
     s8 *enteredFrom;
@@ -354,18 +309,18 @@ int x3_walkMeshFindHidingCentroid(Vector4 *centroidOut, Vector4 *segmentFrom, Ve
     Vector4 *vertexB;
     Vector4 *vertexC;
 
-    if (walker->currentTriangle == 0) {
+    if (walker->record == 0) {
         return 0;
     }
-    mesh = walker->mesh;
-    triangles = mesh->triangles;
-    queue = &PATH_SCRATCHPAD(s16, 0xF0);
-    startIndex = ((u32)walker->currentTriangle - (u32)triangles) >> 4;
-    words = (mesh->count >> 5) + 1;
-    enteredFrom = (s8 *)(queue + mesh->count);
-    visited = (u32 *)(((u32)enteredFrom + mesh->count + 15) & ~15);
+    mesh = walker->block;
+    triangles = mesh->records;
+    queue = walkMeshQueue;
+    startIndex = (u32)(walker->record - triangles);
+    words = (mesh->recordCount >> 5) + 1;
+    enteredFrom = walkMeshEnteredFrom;
+    visited = walkMeshVisited;
     vertices = mesh->vertices;
-    SubVectorXYZ(&segmentDir, segmentFrom, segmentTo);
+    Vu0SefSubVectorXYZ(&segmentDir, segmentFrom, segmentTo);
     x3_MMathNormalizeVector2(&segmentDir, &segmentDir);
     memset(visited, 0, words * 4);
     queue[0] = startIndex;
@@ -384,30 +339,30 @@ int x3_walkMeshFindHidingCentroid(Vector4 *centroidOut, Vector4 *segmentFrom, Ve
                 nextIndex = (s16)triangle->neighbour[edge];
                 if (nextIndex == -1) {
                     if (edge == 0) {
-                        vertexA = &vertices[triangle->vertex[0]];
-                        vertexB = &vertices[triangle->vertex[1]];
-                        vertexC = &vertices[triangle->vertex[2]];
+                        vertexA = &vertices[triangle->vertexIndex[0]];
+                        vertexB = &vertices[triangle->vertexIndex[1]];
+                        vertexC = &vertices[triangle->vertexIndex[2]];
                     } else if (edge == 1) {
-                        vertexA = &vertices[triangle->vertex[1]];
-                        vertexB = &vertices[triangle->vertex[2]];
-                        vertexC = &vertices[triangle->vertex[0]];
+                        vertexA = &vertices[triangle->vertexIndex[1]];
+                        vertexB = &vertices[triangle->vertexIndex[2]];
+                        vertexC = &vertices[triangle->vertexIndex[0]];
                     } else {
-                        vertexA = &vertices[triangle->vertex[0]];
-                        vertexB = &vertices[triangle->vertex[2]];
-                        vertexC = &vertices[triangle->vertex[1]];
+                        vertexA = &vertices[triangle->vertexIndex[0]];
+                        vertexB = &vertices[triangle->vertexIndex[2]];
+                        vertexC = &vertices[triangle->vertexIndex[1]];
                     }
                     centroidPtr = &centroid;
-                    centroid.x = 0.3333333f;
-                    __asm__ __volatile__(
-                        "lqc2 $vf12,0(%4)\n lqc2 $vf1,0(%1)\n lqc2 $vf2,0(%2)\n lqc2 $vf3,0(%3)\n vadd.xyz "
-                        "$vf11,$vf1,$vf2\n vadd.xyz $vf11,$vf11,$vf3\n vmulx.xyz $vf11,$vf11,$vf12x\n sqc2 $vf11,0(%0)"
-                        :
-                        : "r"(centroidPtr), "r"(vertexA), "r"(vertexB), "r"(vertexC), "r"(centroidPtr));
-                    if (x3_isOutsideRadiusXZ(centroidPtr, (int)segmentFrom, radius) == 0) {
+                    /* The centroid is the sum of the three vertices times 0.3333333. The vector unit leaves the w lane
+                     * at the w of the first vertex. */
+                    centroid.w = vertexA->w;
+                    centroid.x = (vertexA->x + vertexB->x + vertexC->x) * 0.3333333f;
+                    centroid.y = (vertexA->y + vertexB->y + vertexC->y) * 0.3333333f;
+                    centroid.z = (vertexA->z + vertexB->z + vertexC->z) * 0.3333333f;
+                    if (x3_isOutsideRadiusXZ(centroidPtr, segmentFrom, radius) == 0) {
                         continue;
                     }
                     toCentroidPtr = &toCentroid;
-                    SubVectorXYZ(toCentroidPtr, centroidPtr, segmentTo);
+                    Vu0SefSubVectorXYZ(toCentroidPtr, centroidPtr, segmentTo);
                     if (!(toCentroid.x * segmentDir.x + toCentroid.z * segmentDir.z <= 0.0f)) {
                         continue;
                     }

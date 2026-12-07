@@ -11,22 +11,7 @@
 /* Battle units: the key slots and the experience records have one entry each. */
 #define BATTLE_UNIT_COUNT 18
 
-typedef struct SbThreadEntry {
-    int entryWord0; /* +0x00 */
-    int entryWord4; /* +0x04: copied into BattleRequest.unk_00 */
-    int threadSlot; /* +0x08 */
-} SbThreadEntry;
-
-/* The thread table made by RgDispModelFindByActor; its SbThreadEntry array starts at +0x150. */
-typedef struct SbThreadEntryTable {
-    int tableFlags; /* +0x00 */
-    unsigned char unk_004[0x10 - 0x4];
-    int tableTypeId; /* +0x10: must be 4 to start the threads */
-    unsigned char unk_014[0x28 - 0x14];
-    int unk_28; /* +0x28: passed to sbEventMessagePost */
-    unsigned char unk_2C[0x150 - 0x2C];
-    SbThreadEntry threadEntries[1]; /* +0x150 */
-} SbThreadEntryTable;
+struct RgDispModel;
 
 /* BattleRequest.threadFlags bit set by main gameSuspendPlaceScript when it saves currentThreadSlot. */
 #define BATTLE_REQUEST_SLOT_SAVED 0x20
@@ -40,7 +25,9 @@ typedef struct BattleRequest {
                          when it is 2 */
     int battleMode;   /* +0x20 */
     int enemySlot;    /* +0x24 */
-    SbThreadEntryTable *enemyRecord; /* +0x28 */
+    /* +0x28: the map unit of the enemy met in the field (a unit of RgDispModel in the original's 32-bit word). Its kind
+     * block (CastCharacterKindBlock) holds the save word bit, the battle and the thread slot of the enemy. */
+    struct RgDispModel *enemyRecord;
 } BattleRequest;
 
 typedef struct ExpRecord {

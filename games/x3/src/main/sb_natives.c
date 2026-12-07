@@ -1,9 +1,14 @@
 #include "common.h"
 #include "shared.h"
 #include "main/sb_vm.h"
+#include "main/sb_natives.h"
 #include "main/xgl_2.h"
+#include "x3_sb_ref.h"
 #include "quadword.h"
+#include "main/cameraShared.h"
+#include "main/battleCamShotShared.h"
 
+#include "main/filter.h"
 /* Messages in a thread's queue (sbQueueReset: first 0, last 0xF). */
 #define SB_QUEUE_LAST 0xF
 
@@ -118,14 +123,14 @@ char *x3_vmStringGet(SbThread *thread, int key) {
     return indexArray + stringTable->stringCount * 4 + ((int *)indexArray)[key];
 }
 
-/* Address of entry `index` of the SBL library image attached to the thread's image (image->keys, header +0x20): the
- * entry count is the word at the library header's +8, the name index array is at its name table offset, the entry data
- * at the offset stored at +0x18. */
+/* Address of entry `index` of the SBL library image attached to the thread's image (header +0x20, a reference number):
+ * the entry count is the word at the library header's +8, the name index array is at its name table offset, the entry
+ * data at the offset stored at +0x18. */
 void *x3_sbLibraryEntryGet(SbThread *thread, int libraryEntryIndex) {
     struct SbImageHeader *library;
     char *nameIndexArray;
 
-    library = thread->image->library;
+    library = x3_sb_deref(thread->image->library);
     if (libraryEntryIndex >= library->codeTableOffset) {
         return 0;
     }
@@ -133,27 +138,27 @@ void *x3_sbLibraryEntryGet(SbThread *thread, int libraryEntryIndex) {
     return (char *)library + ((int *)library)[0x18 / 4] + ((int *)nameIndexArray)[libraryEntryIndex];
 }
 
-/* Base of the image's global section (a leaf in main/tu105). */
-int *x3_sbGlobalSection(struct SbImageHeader *image);
+/* Base of the image's global section (a leaf in main/sb_vm.c). */
+unsigned char *x3_sbGlobalSection(struct SbImageHeader *image);
 
 /* Address of global word `globalWordNumber` of the thread's image: the section base plus the offset of the values (the
- * section's first word) plus 4 bytes per word. */
-int x3_sbGlobalEntryGet(SbThread *thread, int globalWordNumber) {
-    int globalSectionAddress;
+ * section's first word) plus 4 bytes per word. sbOpSend and sbOpReceive copy a whole message record from there. */
+SbMessage *x3_sbGlobalEntryGet(SbThread *thread, int globalWordNumber) {
+    unsigned char *globalSection;
 
-    globalSectionAddress = (int)x3_sbGlobalSection(thread->image);
-    return globalSectionAddress + x3_sbGlobalSection(thread->image)[0] + globalWordNumber * 4;
+    globalSection = x3_sbGlobalSection(thread->image);
+    return (SbMessage *)(globalSection + *(int *)globalSection + globalWordNumber * 4);
 }
 
 /* Address of entry word entryWordNumber of the global section entry sectionWordNumber (each word is 4 bytes). */
-int x3_sbGlobalSectionWordAddress(SbThread *thread, int sectionWordNumber, int entryWordNumber) {
-    int globalSectionBase;
+int *x3_sbGlobalSectionWordAddress(SbThread *thread, int sectionWordNumber, int entryWordNumber) {
+    unsigned char *globalSectionBase;
     int *indexedGlobalEntry;
 
-    globalSectionBase = (int)x3_sbGlobalSection(thread->image);
-    globalSectionBase += x3_sbGlobalSection(thread->image)[0];
+    globalSectionBase = x3_sbGlobalSection(thread->image);
+    globalSectionBase += *(int *)globalSectionBase;
     indexedGlobalEntry = (int *)(globalSectionBase + sectionWordNumber * 4);
-    return globalSectionBase + indexedGlobalEntry[entryWordNumber] * 4;
+    return (int *)(globalSectionBase + indexedGlobalEntry[entryWordNumber] * 4);
 }
 
 /* Empty in this build: sbFatal passes the thread and its pc, as for a debug report. Called for every fatal VM error. */
@@ -161,11 +166,11 @@ void x3_sbFatalReport(SbThread *thread, int pc) {}
 
 extern unsigned char x3_gSbStudioBlock[];
 
-void x3_cameraTablesReset();
+void x3_cameraTablesReset(void);
 
-void x3_cameraPendingClear();
+void x3_cameraPendingClear(void);
 
-void x3_cameraWaveSlotsReset();
+void x3_cameraWaveSlotsReset(void);
 
 struct XglCamera *x3_xglStudioGetCamera2(int camera_index);
 
@@ -191,11 +196,9 @@ void x3_sbStudioCameraReset(void) {
     SB_STUDIO_BLOCK.studioFlags = studioFlags;
 }
 
-extern signed char gBattlePhase[];
-
-/* Resets the camera tables, slots and pending state when the battle phase byte gBattlePhase is 1. */
+/* Resets the camera tables, slots and pending state when the battle phase byte (x3_gBattleModeActors.nextSyncMode) is 1. */
 void x3_sbStudioCameraResetIfFlagged(void) {
-    if (gBattlePhase[0] == 1) {
+    if (x3_gBattleModeActors.nextSyncMode == 1) {
         x3_cameraTablesReset();
         x3_cameraWaveSlotsReset();
         x3_cameraPendingClear();
@@ -236,28 +239,19 @@ void x3_sbStudioCameraStep(void) {
 
 typedef int s32;
 
-/* EE scratchpad: the VM natives below build their command packets here. */
-#define SCRATCHPAD_BASE 0x70000000
+/* The natives below build their command packet in a block of words and pass its address. The block is 16 words, as
+ * the senders copy up to 15 words of a packet (slotSendPoolRecord copies a whole send block). The words a native does
+ * not write are 0. */
+#define SB_PACKET_WORDS 16
 
-#define SCRATCHPAD_WORDS ((s32 *)SCRATCHPAD_BASE)
 
-s32 x3_vmArgGet();
 
-s32 x3_filterWipeStart();
 
-void x3_filterCrossFadeStart();
 
-void x3_filterPrevFadeInStart();
-
-void x3_filterPrevFadeOutStart();
-
-void x3_slotPoolSendKeep();
 
 void x3_xglRenderGlobalFadeValueSet(s32);
 
-void x3_slotReleaseFixedSlots();
 
-void x3_slotReleasePoolHooks();
 
 int x3_sbNativeOwnerAdd(const char *name, SbNativeMethod *methods);
 
@@ -269,32 +263,35 @@ extern const char x3_gScreenFilterNames[];
 extern const char x3_gSbOwnerNameFade[];
 
 /* VM native: word 1 is 2, words 0 and 2 are VM args; sent with cmd 0x1F. */
-s32 x3_vmFadeWipe(s32 vm) {
+int x3_vmFadeWipe(SbThread *vm, int *status) {
+    s32 packet[SB_PACKET_WORDS] = {0};
     s32 packetFirstWord;
     s32 packetThirdWord;
 
     packetFirstWord = x3_vmArgGet(vm, 1);
-    SCRATCHPAD_WORDS[1] = 2;
-    SCRATCHPAD_WORDS[0] = packetFirstWord;
+    packet[1] = 2;
+    packet[0] = packetFirstWord;
     packetThirdWord = x3_vmArgGet(vm, 2);
-    SCRATCHPAD_WORDS[2] = packetThirdWord;
-    x3_filterWipeStart(SCRATCHPAD_BASE);
+    packet[2] = packetThirdWord;
+    x3_filterWipeStart(packet);
     return 1;
 }
 
 /* VM native: word 1 is 2, word 0 is one VM arg; sent with cmd 0x0A. */
-s32 x3_vmFadeCross(s32 vm) {
+int x3_vmFadeCross(SbThread *vm, int *status) {
+    s32 packet[SB_PACKET_WORDS] = {0};
     s32 packetFirstWord;
 
     packetFirstWord = x3_vmArgGet(vm, 1);
-    SCRATCHPAD_WORDS[0] = packetFirstWord;
-    SCRATCHPAD_WORDS[1] = 2;
-    x3_filterCrossFadeStart(SCRATCHPAD_BASE);
+    packet[0] = packetFirstWord;
+    packet[1] = 2;
+    x3_filterCrossFadeStart(packet);
     return 1;
 }
 
 /* VM native: five VM args as packet words 0-4, sent through filterPrevFadeInStart. */
-s32 x3_vmFadeIn(s32 vm) {
+int x3_vmFadeIn(SbThread *vm, int *status) {
+    s32 packet[SB_PACKET_WORDS] = {0};
     s32 packetFirstWord;
     s32 packetSecondWord;
     s32 packetThirdWord;
@@ -302,21 +299,22 @@ s32 x3_vmFadeIn(s32 vm) {
     s32 packetFifthWord;
 
     packetFirstWord = x3_vmArgGet(vm, 1);
-    SCRATCHPAD_WORDS[0] = packetFirstWord;
+    packet[0] = packetFirstWord;
     packetSecondWord = x3_vmArgGet(vm, 2);
-    SCRATCHPAD_WORDS[1] = packetSecondWord;
+    packet[1] = packetSecondWord;
     packetThirdWord = x3_vmArgGet(vm, 3);
-    SCRATCHPAD_WORDS[2] = packetThirdWord;
+    packet[2] = packetThirdWord;
     packetFourthWord = x3_vmArgGet(vm, 4);
-    SCRATCHPAD_WORDS[3] = packetFourthWord;
+    packet[3] = packetFourthWord;
     packetFifthWord = x3_vmArgGet(vm, 5);
-    SCRATCHPAD_WORDS[4] = packetFifthWord;
-    x3_filterPrevFadeInStart(SCRATCHPAD_BASE);
+    packet[4] = packetFifthWord;
+    x3_filterPrevFadeInStart(packet);
     return 1;
 }
 
 /* Same five-word packet as vmFadeIn, sent through filterPrevFadeOutStart (command 0x27, mode 5). */
-s32 x3_vmFadeOut(s32 vm) {
+int x3_vmFadeOut(SbThread *vm, int *status) {
+    s32 packet[SB_PACKET_WORDS] = {0};
     s32 packetFirstWord;
     s32 packetSecondWord;
     s32 packetThirdWord;
@@ -324,28 +322,29 @@ s32 x3_vmFadeOut(s32 vm) {
     s32 packetFifthWord;
 
     packetFirstWord = x3_vmArgGet(vm, 1);
-    SCRATCHPAD_WORDS[0] = packetFirstWord;
+    packet[0] = packetFirstWord;
     packetSecondWord = x3_vmArgGet(vm, 2);
-    SCRATCHPAD_WORDS[1] = packetSecondWord;
+    packet[1] = packetSecondWord;
     packetThirdWord = x3_vmArgGet(vm, 3);
-    SCRATCHPAD_WORDS[2] = packetThirdWord;
+    packet[2] = packetThirdWord;
     packetFourthWord = x3_vmArgGet(vm, 4);
-    SCRATCHPAD_WORDS[3] = packetFourthWord;
+    packet[3] = packetFourthWord;
     packetFifthWord = x3_vmArgGet(vm, 5);
-    SCRATCHPAD_WORDS[4] = packetFifthWord;
-    x3_filterPrevFadeOutStart(SCRATCHPAD_BASE);
+    packet[4] = packetFifthWord;
+    x3_filterPrevFadeOutStart(packet);
     return 1;
 }
 
 /* VM native: calls slotReleaseFixedSlots and sets the global fade value to 0. */
-s32 x3_vmFadeClear(void) {
+int x3_vmFadeClear(SbThread *vm, int *status) {
     x3_slotReleaseFixedSlots();
     x3_xglRenderGlobalFadeValueSet(0);
     return 1;
 }
 
 /* VM native: five VM args as packet words 0-4, command 0x49 with subId 9. */
-s32 x3_vmFilterMonochrome(s32 vm) {
+int x3_vmFilterMonochrome(SbThread *vm, int *status) {
+    s32 packet[SB_PACKET_WORDS] = {0};
     s32 packetFirstWord;
     s32 packetSecondWord;
     s32 packetThirdWord;
@@ -353,16 +352,16 @@ s32 x3_vmFilterMonochrome(s32 vm) {
     s32 packetFifthWord;
 
     packetFirstWord = x3_vmArgGet(vm, 1);
-    SCRATCHPAD_WORDS[0] = packetFirstWord;
+    packet[0] = packetFirstWord;
     packetSecondWord = x3_vmArgGet(vm, 2);
-    SCRATCHPAD_WORDS[1] = packetSecondWord;
+    packet[1] = packetSecondWord;
     packetThirdWord = x3_vmArgGet(vm, 3);
-    SCRATCHPAD_WORDS[2] = packetThirdWord;
+    packet[2] = packetThirdWord;
     packetFourthWord = x3_vmArgGet(vm, 4);
-    SCRATCHPAD_WORDS[3] = packetFourthWord;
+    packet[3] = packetFourthWord;
     packetFifthWord = x3_vmArgGet(vm, 5);
-    SCRATCHPAD_WORDS[4] = packetFifthWord;
-    x3_slotPoolSendKeep(0x49, 9, SCRATCHPAD_BASE);
+    packet[4] = packetFifthWord;
+    x3_slotPoolSendKeep(0x49, 9, packet);
     return 1;
 }
 
@@ -370,7 +369,8 @@ XglCamera *x3_xglStudioSelectGetActiveCamera(int studio_index);
 
 /* VM native (the "Negaposi" method): sends command 0x46 with subId 6, built from the active camera window: word 0 is
    0xffffff, words 1-2 the window centre, words 3-4 its size, then three VM args. */
-s32 x3_vmFilterNegaposi(s32 vm) {
+int x3_vmFilterNegaposi(SbThread *vm, int *status) {
+    s32 packet[SB_PACKET_WORDS] = {0};
     XglCamera *camera;
     s32 left;
     s32 top;
@@ -385,23 +385,24 @@ s32 x3_vmFilterNegaposi(s32 vm) {
     top = (s32)camera->screen.window.component[1];
     width = (s32)camera->screen.window.component[2] - left;
     height = (s32)camera->screen.window.component[3] - top;
-    SCRATCHPAD_WORDS[0] = 0xffffff;
-    SCRATCHPAD_WORDS[1] = left + (width >> 1);
-    SCRATCHPAD_WORDS[2] = top + (height >> 1);
-    SCRATCHPAD_WORDS[3] = width;
-    SCRATCHPAD_WORDS[4] = height;
+    packet[0] = 0xffffff;
+    packet[1] = left + (width >> 1);
+    packet[2] = top + (height >> 1);
+    packet[3] = width;
+    packet[4] = height;
     packetFirstWord = x3_vmArgGet(vm, 1);
-    SCRATCHPAD_WORDS[5] = packetFirstWord;
+    packet[5] = packetFirstWord;
     packetSecondWord = x3_vmArgGet(vm, 2);
-    SCRATCHPAD_WORDS[6] = packetSecondWord;
+    packet[6] = packetSecondWord;
     packetThirdWord = x3_vmArgGet(vm, 3);
-    SCRATCHPAD_WORDS[7] = packetThirdWord;
-    x3_slotPoolSendKeep(0x46, 6, SCRATCHPAD_BASE);
+    packet[7] = packetThirdWord;
+    x3_slotPoolSendKeep(0x46, 6, packet);
     return 1;
 }
 
 /* VM native: five VM args as packet words 0-4, command 0x5D with subId 0x1D. */
-s32 x3_vmFilterCorrect(s32 vm) {
+int x3_vmFilterCorrect(SbThread *vm, int *status) {
+    s32 packet[SB_PACKET_WORDS] = {0};
     s32 packetFirstWord;
     s32 packetSecondWord;
     s32 packetThirdWord;
@@ -409,21 +410,22 @@ s32 x3_vmFilterCorrect(s32 vm) {
     s32 packetFifthWord;
 
     packetFirstWord = x3_vmArgGet(vm, 1);
-    SCRATCHPAD_WORDS[0] = packetFirstWord;
+    packet[0] = packetFirstWord;
     packetSecondWord = x3_vmArgGet(vm, 2);
-    SCRATCHPAD_WORDS[1] = packetSecondWord;
+    packet[1] = packetSecondWord;
     packetThirdWord = x3_vmArgGet(vm, 3);
-    SCRATCHPAD_WORDS[2] = packetThirdWord;
+    packet[2] = packetThirdWord;
     packetFourthWord = x3_vmArgGet(vm, 4);
-    SCRATCHPAD_WORDS[3] = packetFourthWord;
+    packet[3] = packetFourthWord;
     packetFifthWord = x3_vmArgGet(vm, 5);
-    SCRATCHPAD_WORDS[4] = packetFifthWord;
-    x3_slotPoolSendKeep(0x5D, 0x1D, SCRATCHPAD_BASE);
+    packet[4] = packetFifthWord;
+    x3_slotPoolSendKeep(0x5D, 0x1D, packet);
     return 1;
 }
 
 /* VM native: six VM args as packet words 0-5, words 6-8 zeroed, command 0x60 with subId 0x20. */
-s32 x3_vmFilterGradation(s32 vm) {
+int x3_vmFilterGradation(SbThread *vm, int *status) {
+    s32 packet[SB_PACKET_WORDS] = {0};
     s32 packetFirstWord;
     s32 packetSecondWord;
     s32 packetThirdWord;
@@ -432,27 +434,28 @@ s32 x3_vmFilterGradation(s32 vm) {
     s32 packetSixthWord;
 
     packetFirstWord = x3_vmArgGet(vm, 1);
-    SCRATCHPAD_WORDS[0] = packetFirstWord;
+    packet[0] = packetFirstWord;
     packetSecondWord = x3_vmArgGet(vm, 2);
-    SCRATCHPAD_WORDS[1] = packetSecondWord;
+    packet[1] = packetSecondWord;
     packetThirdWord = x3_vmArgGet(vm, 3);
-    SCRATCHPAD_WORDS[2] = packetThirdWord;
+    packet[2] = packetThirdWord;
     packetFourthWord = x3_vmArgGet(vm, 4);
-    SCRATCHPAD_WORDS[3] = packetFourthWord;
+    packet[3] = packetFourthWord;
     packetFifthWord = x3_vmArgGet(vm, 5);
-    SCRATCHPAD_WORDS[4] = packetFifthWord;
+    packet[4] = packetFifthWord;
     packetSixthWord = x3_vmArgGet(vm, 6);
-    SCRATCHPAD_WORDS[5] = packetSixthWord;
-    SCRATCHPAD_WORDS[6] = 0;
-    SCRATCHPAD_WORDS[7] = 0;
-    SCRATCHPAD_WORDS[8] = 0;
-    x3_slotPoolSendKeep(0x60, 0x20, SCRATCHPAD_BASE);
+    packet[5] = packetSixthWord;
+    packet[6] = 0;
+    packet[7] = 0;
+    packet[8] = 0;
+    x3_slotPoolSendKeep(0x60, 0x20, packet);
     return 1;
 }
 
 /* VM native (the "GradFrame" method): command 0x60 with subId 0x20, nine VM args as words 0-8; words 4-6 also get +8,
    +half the active camera window's width and +half its height. */
-s32 x3_vmFilterGradFrame(s32 vm) {
+int x3_vmFilterGradFrame(SbThread *vm, int *status) {
+    s32 packet[SB_PACKET_WORDS] = {0};
     XglCamera *camera;
     s32 left;
     s32 top;
@@ -476,50 +479,51 @@ s32 x3_vmFilterGradFrame(s32 vm) {
     right = (s32)camera->screen.window.component[2];
     bottom = (s32)camera->screen.window.component[3];
     packetFirstWord = x3_vmArgGet(vm, 1);
-    SCRATCHPAD_WORDS[0] = packetFirstWord;
+    packet[0] = packetFirstWord;
     packetSecondWord = x3_vmArgGet(vm, 2);
-    SCRATCHPAD_WORDS[1] = packetSecondWord;
+    packet[1] = packetSecondWord;
     packetThirdWord = x3_vmArgGet(vm, 3);
-    SCRATCHPAD_WORDS[2] = packetThirdWord;
+    packet[2] = packetThirdWord;
     packetFourthWord = x3_vmArgGet(vm, 4);
-    SCRATCHPAD_WORDS[3] = packetFourthWord;
+    packet[3] = packetFourthWord;
     packetFifthWord = x3_vmArgGet(vm, 5);
     width = right - left;
-    SCRATCHPAD_WORDS[4] = packetFifthWord + 8;
+    packet[4] = packetFifthWord + 8;
     packetSixthWord = x3_vmArgGet(vm, 6);
     height = bottom - top;
-    SCRATCHPAD_WORDS[5] = packetSixthWord + width / 2;
+    packet[5] = packetSixthWord + width / 2;
     packetSeventhWord = x3_vmArgGet(vm, 7);
-    SCRATCHPAD_WORDS[6] = packetSeventhWord + height / 2;
+    packet[6] = packetSeventhWord + height / 2;
     packetEighthWord = x3_vmArgGet(vm, 8);
-    SCRATCHPAD_WORDS[7] = packetEighthWord;
+    packet[7] = packetEighthWord;
     packetNinthWord = x3_vmArgGet(vm, 9);
-    SCRATCHPAD_WORDS[8] = packetNinthWord;
-    x3_slotPoolSendKeep(0x60, 0x20, SCRATCHPAD_BASE);
+    packet[8] = packetNinthWord;
+    x3_slotPoolSendKeep(0x60, 0x20, packet);
     return 1;
 }
 
 /* VM native: four VM args as packet words 0-3, command 0x64 with subId 0x24. */
-s32 x3_vmFilterFog(s32 vm) {
+int x3_vmFilterFog(SbThread *vm, int *status) {
+    s32 packet[SB_PACKET_WORDS] = {0};
     s32 packetFirstWord;
     s32 packetSecondWord;
     s32 packetThirdWord;
     s32 packetFourthWord;
 
     packetFirstWord = x3_vmArgGet(vm, 1);
-    SCRATCHPAD_WORDS[0] = packetFirstWord;
+    packet[0] = packetFirstWord;
     packetSecondWord = x3_vmArgGet(vm, 2);
-    SCRATCHPAD_WORDS[1] = packetSecondWord;
+    packet[1] = packetSecondWord;
     packetThirdWord = x3_vmArgGet(vm, 3);
-    SCRATCHPAD_WORDS[2] = packetThirdWord;
+    packet[2] = packetThirdWord;
     packetFourthWord = x3_vmArgGet(vm, 4);
-    SCRATCHPAD_WORDS[3] = packetFourthWord;
-    x3_slotPoolSendKeep(0x64, 0x24, SCRATCHPAD_BASE);
+    packet[3] = packetFourthWord;
+    x3_slotPoolSendKeep(0x64, 0x24, packet);
     return 1;
 }
 
 /* VM native: calls slotReleasePoolHooks, which releases the 8-record slot pool, and returns 1. */
-s32 x3_vmFilterClear(void) {
+int x3_vmFilterClear(SbThread *vm, int *status) {
     x3_slotReleasePoolHooks();
     return 1;
 }
@@ -541,23 +545,23 @@ const char x3_gSbMethodNameMonochrome[16] = "Monochrome";
 const char x3_gSbOwnerNameFade[8] = "fade";
 
 SbNativeMethod x3_gSbFadeNativeMethods[] = {
-    {x3_gSbMethodNameWipe, x3_vmFadeWipe, {2, 0, 0, 0}},
-    {x3_gSbMethodNameCross, x3_vmFadeCross, {1, 0, 0, 0}},
-    {"In", x3_vmFadeIn, {4, 0, 0, 0}},
-    {"Out", x3_vmFadeOut, {4, 0, 0, 0}},
-    {x3_gSbMethodNameClear, x3_vmFadeClear, {0, 0, 0, 0}},
-    {0, 0, {0, 0, 0, 0}},
+    {x3_gSbMethodNameWipe, x3_vmFadeWipe, 2},
+    {x3_gSbMethodNameCross, x3_vmFadeCross, 1},
+    {"In", x3_vmFadeIn, 4},
+    {"Out", x3_vmFadeOut, 4},
+    {x3_gSbMethodNameClear, x3_vmFadeClear, 0},
+    {0, 0, 0},
 };
 
 SbNativeMethod x3_gSbFilterNativeMethods[] = {
-    {x3_gSbMethodNameMonochrome, x3_vmFilterMonochrome, {5, 0, 0, 0}},
-    {x3_gSbMethodNameNegaposi, x3_vmFilterNegaposi, {3, 0, 0, 0}},
-    {x3_gSbMethodNameCorrect, x3_vmFilterCorrect, {4, 0, 0, 0}},
-    {x3_gSbMethodNameGradation, x3_vmFilterGradation, {6, 0, 0, 0}},
-    {x3_gSbMethodNameGradFrame, x3_vmFilterGradFrame, {9, 0, 0, 0}},
-    {"Fog", x3_vmFilterFog, {4, 0, 0, 0}},
-    {x3_gSbMethodNameClear, x3_vmFilterClear, {0, 0, 0, 0}},
-    {0, 0, {0, 0, 0, 0}},
+    {x3_gSbMethodNameMonochrome, x3_vmFilterMonochrome, 5},
+    {x3_gSbMethodNameNegaposi, x3_vmFilterNegaposi, 3},
+    {x3_gSbMethodNameCorrect, x3_vmFilterCorrect, 4},
+    {x3_gSbMethodNameGradation, x3_vmFilterGradation, 6},
+    {x3_gSbMethodNameGradFrame, x3_vmFilterGradFrame, 9},
+    {"Fog", x3_vmFilterFog, 4},
+    {x3_gSbMethodNameClear, x3_vmFilterClear, 0},
+    {0, 0, 0},
 };
 
 /* 800 bytes of 16-byte name cells: the first holds the owner name "filter", the names of the screen filter effects

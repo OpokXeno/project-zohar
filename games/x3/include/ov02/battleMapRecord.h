@@ -22,13 +22,10 @@ struct BattleMapRecord {
         int (*update)(struct BattleMapRecord *slot); /* +0x4: update sweep */
         void (*callback)(void);                      /* +0x4: battleMapRecordInit stores the empty callback */
     };
-    union {
-        int (*draw)(struct BattleMapRecord *slot); /* +0x8: draw sweep */
-        unsigned int initWord08;                   /* +0x8: battleMapRecordInit clears it */
-    };
-    unsigned int initWord0C; /* +0xC: battleMapRecordInit clears it */
-    void *initArgument;      /* +0x10: battleMapRecordInit stores its argument */
-    struct XenoActor *actor; /* +0x14: the actor the record drives (battleMapAllocActor stores it) */
+    int (*draw)(struct BattleMapRecord *slot); /* draw sweep, cleared by battleMapRecordInit */
+    unsigned int initWord0C;                   /* battleMapRecordInit clears it */
+    s32 initArgument;        /* battleMapRecordInit stores its argument (the map number or model key) */
+    struct XenoActor *actor; /* the actor the record drives (battleMapAllocActor stores it) */
 };
 
 void x3_battleSceneFrameCountReset(void);
@@ -41,7 +38,7 @@ void x3_battleMapColorApply(void);
 s32 x3_battleMapNumberGet(void);
 int x3_rnd(int upperBound);
 int x3_battleRollPercent(int percent);
-struct BattleMapRecord *x3_battleMapRecordCreate(void *initArgument);
+struct BattleMapRecord *x3_battleMapRecordCreate(s32 initArgument);
 int x3_battleMapRelease(struct BattleMapRecord *mapRecord);
 int x3_battleMapActiveGet(struct BattleMapRecord ***activeSlotsOut);
 void x3_battleMapColorStore(DoublewordVector4 *color);

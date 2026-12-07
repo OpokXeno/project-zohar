@@ -36,4 +36,16 @@ int x3_queueGetTechNumber(BattleActor *commandUnit, int commandId);
 int x3_roboCommandWeaponFirstGet(BattleActor *unusedActor);
 void x3_queueGetCommandInfo(BattleActor *commandUnit, int commandId, RoboCommandInfo *info);
 
+/* Functions of ov02/robo_cmd. */
+void x3_queueExecuteCurrent(BattleActor *commandUnit);
+void x3_queueRunQueuedAttack(BattleActor *commandUnit);
+void x3_queueRunLookupAttack(BattleActor *commandUnit, s32 paramIndex);
+void x3_queueCommitWithMode(BattleActor *commandUnit, s32 commitMode);
+void x3_queueCommitCharge(BattleActor *commandUnit);
+void x3_queueSkipCurrent(BattleActor *commandUnit);
+void x3_queueRunItemAttack(BattleActor *commandUnit);
+void x3_queueCommitEscape(BattleActor *commandUnit);
+s32 x3_queueIsValidSlot(s32 commandIndex, u32 slotNumber);
+s32 x3_queueIsSlotEightCommand(s32 commandIndex, s32 slotNumber);
+
 #endif /* INCLUDE_OV02_ROBO_CMD_H */

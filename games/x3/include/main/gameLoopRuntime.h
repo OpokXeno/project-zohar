@@ -24,6 +24,9 @@ typedef struct StateSaveImage {
     u8 tail[0x44];            /* 0x9FC: copy of gPartyCostumes (per-character resource slot values) */
 } StateSaveImage;
 
+/* The image is part of the save file: its size is the original's. */
+_Static_assert(sizeof(StateSaveImage) == 0xA40, "the saved state keeps its file layout");
+
 s32 x3_stateSave(StateSaveImage *saveImage);
 s32 x3_stateRestore(StateSaveImage *saveImage);
 
@@ -58,17 +61,41 @@ void x3_partyResourcesUpdate(void);
 
 /* Types owned by main/gameLoopRuntime (the stream/payload loader) and shared with other TUs. */
 
-/* Payload header returned by xcLocatePayload. */
-typedef struct XcDataSection {
-    unsigned char unk_00[0x8];
-    int headerWord08;  /* 0x08: read by partyResourcesUpdate */
-    int headerWord0C;  /* 0x0C: read by partyResourcesUpdate */
-    int contentOffset; /* 0x10, added to the header address */
-    int contentSize;   /* 0x14 */
-} XcDataSection;
-
 int x3_gameLoopLoadStreams(void);
 /* Fetches and installs the loaded stream blocks (character code stream, no VM involved). */
 int x3_streamInstallPoll(int resetRequested);
+
+/* Reset the game-loop runtime state that tracks RPC query results and per-session flags. */
+s32 x3_gameLoopResetRpcState(void);
+
+/* Picks the file key of the menu atlas (gMenuAtlasBuffer) for the current story progress and queues its load unless the
+ * runtime storage already holds it. `forceDefault` resets the stored id first. */
+s32 x3_menuAtlasLoadForStoryProgress(s32 forceDefault);
+
+/* Requests the resident file (RESIDENT_FILE_KEY) into the block RESIDENT_FILE_TAG; returns non-zero when the request
+   was queued or the block already holds it. */
+s32 x3_residentFileRequest(void);
+
+/* Caches up to three ids of the current battle roster and finds the slot of the cursor entry. */
+void x3_battleRosterCacheRefresh(void);
+
+/* The runtime block is read through the global directly: a local pointer changes the base register allocation. */
+s32 x3_gameLoopLoadFirstStream(s32 forceReload);
+
+/* pathBuffer is held in a register across the calls, as in the original. */
+s32 x3_gameLoopLoadSoundStream(void);
+
+/* Rebuilds the queue of resolved block slots in the game-loop runtime block: every non-zero first key of the state
+ * block's committed triples is resolved and the results are appended to the queue, counted by queueCount. */
+void x3_gameLoopRebuildQueue(void);
+
+/*
+ * Queues the loads of the party resource files: for every cached roster entry its model file, two selectable files and
+ * second file go into the tagged pool blocks (no hardware register is written), then the cursor entry's payload;
+ * returns 1 when every request succeeded.
+ * Every storage access goes through gameLoopRuntimeStorageGet(), as the original reloads the
+ * storage address for the loop test, the id walk and the cursor read.
+ */
+s32 x3_partyResourcesRequest(void);
 
 #endif

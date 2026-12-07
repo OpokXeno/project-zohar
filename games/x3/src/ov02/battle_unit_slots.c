@@ -89,7 +89,7 @@ typedef struct UnitMotionResult {
     XenoActor **motionActorSlot; /* +0x8: &BattleUnit.motionActor, 0 when the unit cannot be used */
 } UnitMotionResult;
 
-extern s32 x3_XenoActorMulVector(s32 actor, s32 value, void *out, s32 count);
+int x3_XenoActorMulVector(struct XenoActor *actor, u32 nodeKey, Vector4 *vector, int useGlobalMatrix);
 
 /* Fills the result of one unit: its percent ratio and the y of its motion vector. motionActorSlot is 0 when the unit
  * has no usable motion actor or its motionFlags carry bit 0x400. */
@@ -105,7 +105,7 @@ void x3_unitMotionResultGet(UnitMotionResult *motionResult, s32 unitSlotNo) {
         motionResult->motionActorSlot = 0;
         return;
     }
-    x3_XenoActorMulVector((s32)motionUnit->motionActor, 0, &vector, 1);
+    x3_XenoActorMulVector(motionUnit->motionActor, 0, &vector, 1);
     motionResult->ratio = motionUnit->stats->percent / 100.0f;
     motionResult->motionActorSlot = &motionUnit->motionActor;
     motionResult->vectorY = vector.y;
@@ -178,7 +178,7 @@ static s32 gEtherTargetIds[18];
 
 /* Uses an Ether entry of the unit on its target, or on every party roster entry when the entry targets the party. */
 void x3_unitUseEtherOnTargets(s32 unitId, s32 targetId, s32 slotId) {
-    Combatant attacker;
+    BattleCombatant attacker;
     CombatTarget combatTarget;
     BattleUnit *actingUnit;
     s32 rosterTargetTotal;

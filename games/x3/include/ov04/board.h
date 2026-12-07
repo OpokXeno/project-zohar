@@ -35,6 +35,10 @@ typedef struct BoardImage {
     char hint[0x90];  /* 0x1740 */
 } BoardImage;
 
+/* A board is read from stage files and saved in the option image: its size is that of the file data. */
+_Static_assert(sizeof(BoardImage) == 0x17D0, "BoardImage is 0x17D0 bytes");
+_Static_assert(offsetof(BoardImage, cameraFocus) == 0x1700, "BoardImage camera at 0x1700");
+
 extern BoardImage *x3_gBoardTable;
 
 /* A cell of the current board. Some functions only match through this function: gBoardTable->cells[cellIndex]
@@ -138,10 +142,9 @@ typedef struct TransformPool {
 
 extern TransformPool *x3_gTransformPool;
 
-/* The address of transform slot index. Some functions compute it as the byte offset plus the pool address (addu
-   offset, pool); &gTransformPool->slots[index] gives the other operand order. */
+/* The address of transform slot index, as a byte offset from the pool address. */
 static inline TransformSlot *transformSlotAt(s32 index) {
-    return (TransformSlot *)(index * sizeof(TransformSlot) + (u32)x3_gTransformPool);
+    return (TransformSlot *)((char *)x3_gTransformPool + index * sizeof(TransformSlot));
 }
 
 /* MovingActorSlot.motionState values whose meaning the code proves; the others stay literal. */

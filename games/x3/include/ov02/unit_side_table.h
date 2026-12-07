@@ -5,7 +5,8 @@
 #include "shared.h"
 #include "ov02/unit_tbl.h"
 
-void x3_battleMapRecordRelease(void);
+struct BattleMapRecord;
+void x3_battleMapRecordRelease(struct BattleMapRecord *mapRecord);
 void x3_battleClearTaskAndSlotTables(void);
 void x3_battleResetCallbacksAndTables(void);
 void x3_battleRunUpdateAll(void);

@@ -1,16 +1,135 @@
+/*
+ * The game's controller module on the program's logical pads (zohar/zi.h). The controller record PadRecord
+ * (main/xgl_pad.h) holds one port: the buttons held, pressed, released and repeated, the same for the directions with
+ * the right stick folded in, a group of the left stick's and the right stick's directions, the sticks and the
+ * pressures. The same design as Episode II's controller module.
+ */
 #include "common.h"
 #include "shared.h"
 #include "main/xgl_pad.h"
+#include "zohar/zi.h"
+
+#include <string.h>
 
 extern PadRecord x3_PadData[2];
-static unsigned char gPadDmaBuffer[512];
-int scePadInit(int mode);
-void scePadPortOpen(int port, int slot, unsigned char *dma_buffer);
 void x3_xglPadSetDefaults(void);
 void x3_xglPadSetRepeat(int port, unsigned short mask, int delay, int interval);
 
-/* Initial pad setup: opens both ports, clears both PadData records, maps bit i of buttonMap to 1 << i, and sets the
- * d-pad pressure dead zones (64) and the four axis dead zones (32). */
+/* Connection states and the terminal ids of a controller's mode list. */
+#define PAD_STATE_ERROR 7
+#define PAD_STATE_STABLE 6
+#define PAD_STATE_EXECCMD 5
+#define PAD_STATE_FINDCTP1 2
+#define PAD_ID_DIGITAL 4
+#define PAD_ID_ANALOG 7
+#define PAD_INFO_MODE_TABLE 4
+
+/* High nibble of packet[1]: the controller type. */
+#define PAD_TYPE_DUALSHOCK 0x70
+
+/*
+ * The controller as this module sees it. The original talked to the console's pad driver: it opened both ports,
+ * asked for the connection state, walked the controller's mode list, set up its motors and pressure mode, and then
+ * read a packet each frame. Here the program's logical pad stands behind the same small set of questions. A connected
+ * pad answers as a dual-stick analog controller with two motors and without pressure-sensitive buttons, which sends
+ * the code below down the path the original took for such a controller.
+ */
+static int padGetState(int port, int slot) {
+    ZiPadState state;
+
+    (void)slot;
+    zi_pad_poll(port, &state);
+    return state.connected ? PAD_STATE_STABLE : 0;
+}
+
+/* term 1 asks for the current terminal id, term 2 for the mode id, PAD_INFO_MODE_TABLE with offset -1 for the size
+ * of the mode list. */
+static int padInfoMode(int port, int slot, int term, int offset) {
+    (void)port;
+    (void)slot;
+    (void)offset;
+    if (term == 1)
+        return PAD_ID_ANALOG;
+    if (term == 2)
+        return PAD_TYPE_DUALSHOCK >> 4;
+    return 0;
+}
+
+static int padSetMainMode(int port, int slot, int mode, int lock) {
+    (void)port;
+    (void)slot;
+    (void)mode;
+    (void)lock;
+    return 1;
+}
+
+/* 0: the last request completed. */
+static int padGetReqState(int port, int slot) {
+    (void)port;
+    (void)slot;
+    return 0;
+}
+
+/* Two motors: a small one that is on or off and a large one with a strength. */
+static int padInfoAct(int port, int slot, int actuator, int term) {
+    (void)port;
+    (void)slot;
+    (void)actuator;
+    (void)term;
+    return 2;
+}
+
+static int padSetActAlign(int port, int slot, unsigned char *alignment) {
+    (void)port;
+    (void)slot;
+    (void)alignment;
+    return 1;
+}
+
+/* Pressure-sensitive buttons are reported as absent. The game then derives pressure from the buttons. */
+static int padInfoPressMode(int port, int slot) {
+    (void)port;
+    (void)slot;
+    return 0;
+}
+
+static int padEnterPressMode(int port, int slot) {
+    (void)port;
+    (void)slot;
+    return 0;
+}
+
+/* Builds the packet of a dual-stick analog controller: a status byte, the type and length, two bytes of buttons with
+ * a cleared bit for a pressed button, then the right and left sticks. */
+static int padRead(int port, int slot, unsigned char *packet) {
+    ZiPadState state;
+
+    (void)slot;
+    zi_pad_poll(port, &state);
+    memset(packet, 0, 32);
+    packet[1] = PAD_TYPE_DUALSHOCK | 3;
+    packet[2] = (unsigned char)~(state.buttons & 0xff);
+    packet[3] = (unsigned char)~(state.buttons >> 8);
+    packet[4] = state.sticks[0];
+    packet[5] = state.sticks[1];
+    packet[6] = state.sticks[2];
+    packet[7] = state.sticks[3];
+    return 1;
+}
+
+/* PORT: 1 while x3_xglPadReadNow reads: the motors keep what the logic frame's read gave them. */
+static int padReadingNow;
+
+/* With the alignment set at setup, byte 0 switches the small motor and byte 1 is the large motor's strength. */
+static void padSetActDirect(int port, int slot, unsigned char *actuator) {
+    (void)slot;
+    if (padReadingNow)
+        return;
+    zi_pad_rumble(port, actuator[0] ? 255 : 0, actuator[1]);
+}
+
+/* Initial pad setup: clears both PadData records, maps bit i of buttonMap to 1 << i, and sets the d-pad pressure
+ * dead zones (64) and the four axis dead zones (32). The original first opened both ports of the pad driver. */
 void x3_xglPadInitial(void) {
     unsigned int clearedByteCount;
     unsigned char *portZeroRecordBytes;
@@ -18,10 +137,6 @@ void x3_xglPadInitial(void) {
     int buttonBit;
     int buttonIndex;
     int deadZoneIndex;
-
-    scePadInit(0);
-    scePadPortOpen(0, 0, gPadDmaBuffer);
-    scePadPortOpen(1, 0, gPadDmaBuffer + 256);
 
     portZeroRecordBytes = (unsigned char *)&x3_PadData[0];
     portOneRecordBytes = (unsigned char *)&x3_PadData[1];
@@ -82,9 +197,6 @@ void x3_xglPadSetGroupRepeat(int port, unsigned short mask) {
     x3_PadData[port].groupRepeatMask = mask;
 }
 
-typedef int s32;
-
-void x3_xglPadSetGroupRepeat(int port, unsigned short mask);
 
 /* Sets the default repeat (mask 0xF000, delay 5, interval 1) and the group repeat mask (0xF0F0) on both ports. */
 void x3_xglPadSetDefaults(void) {
@@ -92,52 +204,31 @@ void x3_xglPadSetDefaults(void) {
     x3_xglPadSetGroupRepeat(-1, 0xF0F0);
 }
 
-/* Controller setup state machine (PadRecord.setupState). */
+/* Controller setup state machine (PadRecord.setupState). The types of the controller share the numbers of the states
+ * that set them up. */
 #define PAD_SETUP_PROBE 0
 #define PAD_TYPE_DIGITAL 0x40
-
 #define PAD_SETUP_SET_MAIN_MODE 0x41
 #define PAD_SETUP_WAIT_MAIN_MODE 0x42
-#define PAD_TYPE_DUALSHOCK 0x70
-
 #define PAD_SETUP_WAIT_ALIGN 0x71
 #define PAD_SETUP_PRESSURE_INFO 0x80
 #define PAD_SETUP_PRESSURE_ENTER 0x81
 #define PAD_SETUP_WAIT_PRESSURE 0x82
 #define PAD_SETUP_READY 0xff
-/* scePadGetState results. */
-#define PAD_STATE_ERROR 7
-#define PAD_STATE_STABLE 6
 #define PAD_PORT_COUNT 2 /* the two controller ports; the loop of xglPadRead */
-
-#define PAD_STATE_EXECCMD 5
-#define PAD_ID_DIGITAL 4      /* scePadInfoMode current id of a digital pad */
-#define PAD_ID_ANALOG 7       /* current id of an analog (DualShock) pad */
-#define PAD_INFO_MODE_TABLE 4 /* scePadInfoMode term: the mode table of the pad */
-#define PAD_STATE_FINDCTP1 2  /* scePadGetState: the controller is being searched */
 
 #define PAD_TYPE_MASK 0xf0
 #define PAD_TYPE_MOUSE 0x10
 #define PAD_TYPE_NEGCON 0x20
-
 #define PAD_TYPE_ANALOG_JOYSTICK 0x50
-
 #define PAD_PACKET_ID_PRESSURE 0x79
 
 #define PAD_ANALOG_CENTER 128
 #define PAD_FULL_PRESSURE 255
 
-int xglPadQueryState(int port, int slot);
-int scePadInfoMode(int port, int slot, int term, int offset);
-int scePadSetMainMode(int port, int slot, int mode, int lock);
-int scePadGetReqState(int port, int slot);
-int scePadInfoAct(int port, int slot, int actuator, int term);
-int scePadSetActAlign(int port, int slot, unsigned char *alignment);
-int scePadInfoPressMode(int port, int slot);
-int scePadEnterPressMode(int port, int slot);
-int scePadRead(int port, int slot, unsigned char *packet);
-void scePadSetActDirect(int port, int slot, unsigned char *actuator);
 extern unsigned char x3_gPadActAlign[];
+
+void x3_xglPadSetGroupRepeat(int port, unsigned short mask);
 
 /* Reads both controller ports once per frame: runs the port setup state machine (probe, digital or analog mode,
  * pressure, actuator alignment), decodes the raw packet into PadData, and updates the pressed, released, held and
@@ -157,7 +248,7 @@ void x3_xglPadRead(void) {
 
         pad = &x3_PadData[port];
         buttons = 0;
-        connection = xglPadQueryState(port, 0);
+        connection = padGetState(port, 0);
         pad->connectionState = connection;
         if (pad->connectionState == 0 || pad->connectionState == PAD_STATE_ERROR ||
             (pad->setupState == PAD_SETUP_READY && pad->connectionState != PAD_STATE_STABLE &&
@@ -176,10 +267,10 @@ void x3_xglPadRead(void) {
             pad->actuatorHigh = 0;
             pad->axisState = 0;
             if (pad->connectionState == PAD_STATE_STABLE || pad->connectionState == PAD_STATE_FINDCTP1) {
-                int modeReply = scePadInfoMode(port, 0, 1, 0);
+                int modeReply = padInfoMode(port, 0, 1, 0);
 
                 if (modeReply) {
-                    pad->modeId = scePadInfoMode(port, 0, 2, 0);
+                    pad->modeId = padInfoMode(port, 0, 2, 0);
                     if (modeReply == PAD_ID_DIGITAL) {
                         pad->setupState = PAD_TYPE_DIGITAL;
                     } else if (modeReply == PAD_ID_ANALOG) {
@@ -196,28 +287,28 @@ void x3_xglPadRead(void) {
                 break;
             }
         case PAD_TYPE_DIGITAL:
-            if (scePadInfoMode(port, 0, PAD_INFO_MODE_TABLE, -1)) {
+            if (padInfoMode(port, 0, PAD_INFO_MODE_TABLE, -1)) {
                 pad->setupState = PAD_SETUP_SET_MAIN_MODE;
             } else {
                 pad->setupState = PAD_SETUP_READY;
                 break;
             }
         case PAD_SETUP_SET_MAIN_MODE:
-            if (scePadSetMainMode(port, 0, 1, 3) != 1) {
+            if (padSetMainMode(port, 0, 1, 3) != 1) {
                 break;
             }
             pad->setupState = PAD_SETUP_WAIT_MAIN_MODE;
         case PAD_SETUP_WAIT_MAIN_MODE:
-            switch (scePadGetReqState(port, 0)) {
+            switch (padGetReqState(port, 0)) {
             case 1: pad->setupState = PAD_SETUP_SET_MAIN_MODE; break;
             case 0: pad->setupState = PAD_SETUP_PROBE; goto probe;
             }
             break;
         case PAD_TYPE_DUALSHOCK:
         actuator_align:
-            pad->actuatorCount = scePadInfoAct(port, 0, -1, 0);
+            pad->actuatorCount = padInfoAct(port, 0, -1, 0);
             if (pad->actuatorCount) {
-                if (!scePadSetActAlign(port, 0, x3_gPadActAlign)) {
+                if (!padSetActAlign(port, 0, x3_gPadActAlign)) {
                     break;
                 }
                 pad->setupState = PAD_SETUP_WAIT_ALIGN;
@@ -230,18 +321,18 @@ void x3_xglPadRead(void) {
             }
             pad->setupState = PAD_SETUP_PRESSURE_INFO;
         case PAD_SETUP_PRESSURE_INFO:
-            if (scePadInfoPressMode(port, 0) != 1) {
+            if (padInfoPressMode(port, 0) != 1) {
                 pad->setupState = PAD_SETUP_READY;
                 break;
             }
             pad->setupState = PAD_SETUP_PRESSURE_ENTER;
         case PAD_SETUP_PRESSURE_ENTER:
-            if (scePadEnterPressMode(port, 0) != 1) {
+            if (padEnterPressMode(port, 0) != 1) {
                 break;
             }
             pad->setupState = PAD_SETUP_WAIT_PRESSURE;
         case PAD_SETUP_WAIT_PRESSURE:
-            switch (scePadGetReqState(port, 0)) {
+            switch (padGetReqState(port, 0)) {
             case 1: pad->setupState = PAD_SETUP_PRESSURE_ENTER; break;
             case 0: pad->setupState = PAD_SETUP_READY; break;
             }
@@ -249,7 +340,7 @@ void x3_xglPadRead(void) {
                 break;
             }
         case PAD_SETUP_READY:
-            scePadRead(port, 0, pad->packet);
+            padRead(port, 0, pad->packet);
             pad->mode = pad->packet[1];
             if (pad->actuatorCount) {
                 if (pad->actuatorMode) {
@@ -260,7 +351,7 @@ void x3_xglPadRead(void) {
                     pad->actuator[4] = 0;
                     pad->actuator[5] = 0;
                 }
-                scePadSetActDirect(port, 0, pad->actuator);
+                padSetActDirect(port, 0, pad->actuator);
                 pad->actuator[0] = 0;
                 pad->actuator[1] = 0;
                 pad->actuator[2] = 0;
@@ -483,12 +574,12 @@ void x3_xglPadRead(void) {
     }
 }
 
-/* .data, autolit: the port probe command bytes read by xglPadRead (scePadSetActAlign). */
+/* .data, autolit: the port probe command bytes read by xglPadRead (padSetActAlign). */
 unsigned char x3_gPadActAlign[16] = {
     0x00, 0x01, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
-/* .data: the two pad records (port 0 and 1), zero until xglPadInitial fills them. */
+/* The two pad records (port 0 and 1), zero until xglPadInitial fills them. */
 PadRecord x3_PadData[2] = {0};
 
 /* .bss, autobss: the uninitialized data of this file, in address order. */

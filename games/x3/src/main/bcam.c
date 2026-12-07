@@ -1,14 +1,11 @@
 #include "common.h"
 #include "shared.h"
+#include "main/battleCamShotShared.h"
 #include "main/sb_vm.h"
 
-typedef unsigned char u8;
-
-typedef int s32;
-
-typedef unsigned int u32;
-
-typedef float f32;
+s32 x3_vmArgGet(SbThread *vm, s32 index);
+float dptofp(double value);
+double dpmul(double lhs, double rhs);
 
 /* JP: スクリCam
  * EN: most likely "script camera" (スクリプト): the name of the script shot buffer. */
@@ -20,17 +17,22 @@ const char x3_gScriptCamNameText[16] = "\xa5"
                                     "\xea"
                                     "Cam";
 
-extern unsigned char x3_gBattleRecordBuffer[];
-extern void *x3_gBattleRecordBufferBaseStorage[];
+/* The script shot buffer: 0x180 bytes of float records that the bcam natives append to. */
+#define BATTLE_RECORD_FLOATS 96
+static f32 gBattleRecordBuffer[BATTLE_RECORD_FLOATS];
 
-/* The word at gBattleRecordBufferBaseStorage: the record base address. */
-#define gBattleRecordBufferBase (*(f32 **)x3_gBattleRecordBufferBaseStorage)
+/* The script shot as a shot entry (the stream is the buffer), and the list that holds it. The original kept the entry
+ * as two words after the buffer and the list as a word that pointed at them. */
+static CamShotEntry gBattleRecordEntry = {gBattleRecordBuffer, x3_gScriptCamNameText};
+static CamShotEntry *const gBattleTextCandidates[2] = {&gBattleRecordEntry, 0};
+
+#define gBattleRecordBufferBase gBattleRecordBuffer
 
 static f32 *gBattleRecordCursor;
 
 /* Clears the 0x180-byte battle record buffer and points the record cursor at its base. */
 void x3_battleRecordReset(void) {
-    memset(x3_gBattleRecordBuffer, 0, 0x180);
+    memset(gBattleRecordBuffer, 0, sizeof(gBattleRecordBuffer));
     gBattleRecordCursor = gBattleRecordBufferBase;
 }
 
@@ -46,11 +48,9 @@ s32 x3_battleRecordIsFull(void) {
     return 1;
 }
 
-s32 x3_battleSetActorSlots(s32 first, s32 second);
-s32 x3_vmArgGet(s32 vm, s32 index);
 
 /* VM native "AB" of the bcam table: sets the two actor slots of the shot (slot A, slot B) with battleSetActorSlots. */
-s32 x3_bcamSetActorSlots(s32 vm) {
+s32 x3_bcamSetActorSlots(SbThread *vm, int *status) {
     s32 actorSlotA;
     s32 actorSlotB;
 
@@ -62,23 +62,11 @@ s32 x3_bcamSetActorSlots(s32 vm) {
 
 void x3_camShotReset(void);
 void x3_camShotSuspend(void);
-void x3_camShotSubmitRandom(s32 *candidateIds, s32 actorSlotA, s32 actorSlotB);
-
-typedef struct BattleModeState {
-    u8 battleMode;
-    u8 firstActorSlot;
-    u8 secondActorSlot;
-    u8 unk_03[3];
-} BattleModeState;
-
-extern BattleModeState x3_gBattleModeActors;
-extern void *x3_gBattleTextCandidateIds[];
-s32 x3_battleRecordIsFull();
 f32 *x3_battleRecordAdvance(f32 *recordCursor);
 
 /* "Start" native of the bcam table: submits the script shot for the two actor slots, clears the record buffer, suspends
  * other shot requests, then appends a type 2 record with the shot flags. */
-s32 x3_bcamStart(s32 vm) {
+s32 x3_bcamStart(SbThread *vm, int *status) {
     f32 cameraArg;
     f32 *recordCursor;
 
@@ -86,7 +74,7 @@ s32 x3_bcamStart(s32 vm) {
         return 1;
     }
     x3_camShotReset();
-    x3_camShotSubmitRandom(x3_gBattleTextCandidateIds, x3_gBattleModeActors.firstActorSlot, x3_gBattleModeActors.secondActorSlot);
+    x3_camShotSubmitRandom(gBattleTextCandidates, x3_gBattleModeActors.firstActorSlot, x3_gBattleModeActors.secondActorSlot);
     x3_battleRecordReset();
     x3_camShotSuspend();
     *gBattleRecordCursor = 2.0f;
@@ -97,7 +85,9 @@ s32 x3_bcamStart(s32 vm) {
     return 1;
 }
 
-extern s32 x3_gBattleRecordPayloadWords[];
+
+/* The number of payload words after the header word of each record type. */
+static const s32 x3_gBattleRecordPayloadWords[8] = {0, 1, 1, 4, 4, 2, 1, 0};
 
 /* Returns the cursor past the record at recordCursor: a type id 1..9 skips the header word and
  * gBattleRecordPayloadWords[id] payload words; other ids return the cursor unchanged. */
@@ -111,12 +101,9 @@ f32 *x3_battleRecordAdvance(f32 *recordCursor) {
     return recordCursor + x3_gBattleRecordPayloadWords[(s32)recordTypeId] + 1;
 }
 
-float dptofp(double value);
-double dpmul(double lhs, double rhs);
-
 /* "Pos" native of the bcam table: appends a type 4 record, the eye point (blend between actors A and B, x, y, z), each
  * value scaled by 0.01. */
-s32 x3_bcamPos(s32 vm) {
+s32 x3_bcamPos(SbThread *vm, int *status) {
     f32 cameraArg;
     f32 *recordCursor;
     f32 *recordHead;
@@ -147,7 +134,7 @@ s32 x3_bcamPos(s32 vm) {
 
 /* "Look" native of the bcam table: appends a type 3 record, the look-at point (blend, x, y, z), each value scaled by
  * 0.01. */
-s32 x3_bcamLook(s32 vm) {
+s32 x3_bcamLook(SbThread *vm, int *status) {
     f32 cameraArg;
     f32 *recordCursor;
     f32 *recordHead;
@@ -177,7 +164,7 @@ s32 x3_bcamLook(s32 vm) {
 }
 
 /* "Cvr" native of the bcam table: appends a type 5 record, a move (curve, frames), stored as given. */
-s32 x3_bcamCvr(s32 vm) {
+s32 x3_bcamCvr(SbThread *vm, int *status) {
     f32 *recordCursor;
     f32 cameraArg;
 
@@ -195,7 +182,7 @@ s32 x3_bcamCvr(s32 vm) {
 
 /* "RotZ" native of the bcam table: appends a type 6 record, the roll: hundredths of a degree turned into radians (x
  * 0.01, x pi/180). */
-s32 x3_bcamRotZ(s32 vm) {
+s32 x3_bcamRotZ(SbThread *vm, int *status) {
     f32 cameraArg;
     f32 *recordCursor;
     f32 *recordHead;
@@ -212,10 +199,8 @@ s32 x3_bcamRotZ(s32 vm) {
     return 1;
 }
 
-f32 *x3_battleRecordAdvance(f32 *record);
-
 /* "Wait" native of the bcam table: appends a type 1 record, the number of frames to wait, while the buffer has room. */
-s32 x3_bcamWait(s32 vm) {
+s32 x3_bcamWait(SbThread *vm, int *status) {
     f32 cameraArg;
     f32 *recordCursor;
 
@@ -226,17 +211,14 @@ s32 x3_bcamWait(s32 vm) {
         recordCursor[1] = cameraArg;
         gBattleRecordCursor = x3_battleRecordAdvance(recordCursor);
     }
-    /* kept: the do-while(0) decides the order of the saved-register reloads. */
-    do {
-        return 1;
-    } while (0);
+    return 1;
 }
 
-s32 x3_battleCameraRecordSetScale(s32 mode, f32 pitch, f32 yaw, f32 x, f32 y, f32 z);
+void x3_battleCameraRecordSetScale(s32 scaleMode, f32 scaleA, f32 scaleB, f32 scaleC, f32 scaleD, f32 scaleE);
 
 /* "Over" native of the bcam table: fills the closing view record with battleCameraRecordSetScale: pitch and yaw
  * (hundredths of a degree, to radians), the position x, y, z (/ 100) and the mode from argument 6. */
-s32 x3_bcamOver(s32 vm) {
+s32 x3_bcamOver(SbThread *vm, int *status) {
     f32 pitch;
     f32 yaw;
     f32 x;
@@ -252,10 +234,10 @@ s32 x3_bcamOver(s32 vm) {
     return 1;
 }
 
-s32 x3_camShotEnd();
+void x3_camShotEnd(void);
 
 /* "Overcam" native of the bcam table: ends the scene and enters the closing view (camShotEnd). */
-s32 x3_bcamOvercam(void) {
+s32 x3_bcamOvercam(SbThread *vm, int *status) {
     x3_camShotEnd();
     return 1;
 }
@@ -264,7 +246,7 @@ void x3_actorSlotSetRadius(s32 actorSlot, f32 radius);
 
 /* "Def" native of the bcam table: sets the radius (argument 2, / 100) of actor slot 0..7 through actorSlotSetRadius;
  * another slot returns 0. */
-s32 x3_bcamDef(s32 vm) {
+s32 x3_bcamDef(SbThread *vm, int *status) {
     s32 actorSlot;
     f32 radius;
 
@@ -281,40 +263,19 @@ s32 x3_bcamDef(s32 vm) {
     return 1;
 }
 
-unsigned char x3_gBattleRecordBuffer[384] = {0};
-
-void *x3_gBattleRecordBufferBaseStorage[2] = {x3_gBattleRecordBuffer, (void *)x3_gScriptCamNameText};
-
-void *x3_gBattleTextCandidateIds[2] = {x3_gBattleRecordBufferBaseStorage, 0};
-
-s32 x3_gBattleRecordPayloadWords[8] = {0, 1, 1, 4, 4, 2, 1, 0};
-
 void x3_camShotIndexEnable(void);
 
-int x3_bcamSetActorSlots();
-int x3_bcamStart();
-int x3_bcamPos();
-int x3_bcamLook();
-int x3_bcamCvr();
-int x3_bcamRotZ();
-int x3_bcamWait();
-int x3_bcamOver();
-int x3_bcamOvercam();
-int x3_bcamDef();
-
 /* "SoroMode" native of the bcam table: lets the index shots play for enemy slots (camShotIndexEnable). */
-s32 x3_bcamSoroMode(void) {
+s32 x3_bcamSoroMode(SbThread *vm, int *status) {
     x3_camShotIndexEnable();
     return 1;
 }
 
 SbNativeMethod x3_gBcamNativeMethods[12] = {
-    {"AB", x3_bcamSetActorSlots, {2, 0, 0, 0}},  {"Start", x3_bcamStart, {1, 0, 0, 0}},
-    {"Pos", x3_bcamPos, {4, 0, 0, 0}},           {"Look", x3_bcamLook, {4, 0, 0, 0}},
-    {"Cvr", x3_bcamCvr, {2, 0, 0, 0}},           {"RotZ", x3_bcamRotZ, {1, 0, 0, 0}},
-    {"Wait", x3_bcamWait, {1, 0, 0, 0}},         {"Over", x3_bcamOver, {6, 0, 0, 0}},
-    {"Overcam", x3_bcamOvercam, {0, 0, 0, 0}},   {"Def", x3_bcamDef, {2, 0, 0, 0}},
-    {"SoroMode", x3_bcamSoroMode, {0, 0, 0, 0}}, {0, 0, {0, 0, 0, 0}},
+    {"AB", x3_bcamSetActorSlots, 2},  {"Start", x3_bcamStart, 1}, {"Pos", x3_bcamPos, 4},
+    {"Look", x3_bcamLook, 4},         {"Cvr", x3_bcamCvr, 2},     {"RotZ", x3_bcamRotZ, 1},
+    {"Wait", x3_bcamWait, 1},         {"Over", x3_bcamOver, 6},   {"Overcam", x3_bcamOvercam, 0},
+    {"Def", x3_bcamDef, 2},           {"SoroMode", x3_bcamSoroMode, 0}, {0, 0, 0},
 };
 
 s32 x3_sbNativeOwnerAdd(const char *name, SbNativeMethod *methods);
@@ -324,7 +285,7 @@ void x3_cameraRegisterBcamNatives(void) {
     x3_sbNativeOwnerAdd("bcam", x3_gBcamNativeMethods);
 }
 
-/* Returns the record base address word at gBattleRecordBufferBaseStorage[0]. */
-s32 x3_bcamShotBufferBase(void) {
-    return x3_gBattleRecordBufferBaseStorage[0];
+/* Returns the stream of the script shot (the record buffer). */
+f32 *x3_bcamShotBufferBase(void) {
+    return gBattleRecordBuffer;
 }

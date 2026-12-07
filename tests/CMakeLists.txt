@@ -256,7 +256,8 @@ if(Python3_FOUND)
         list(PREPEND _zohar_programs $<TARGET_FILE:zohar>)
     endif()
     add_test(NAME legal_scan_binary COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py binary
-             --text ${PROJECT_SOURCE_DIR}/games/x1/text --text ${PROJECT_SOURCE_DIR}/games/x2/text ${_zohar_programs})
+             --text ${PROJECT_SOURCE_DIR}/games/x1/text --text ${PROJECT_SOURCE_DIR}/games/x2/text
+             --text ${PROJECT_SOURCE_DIR}/games/x3/text ${_zohar_programs})
     if(TARGET zohar_archive)
         # The release archive of this build (cmake/Package.cmake) passes the release checklist: only
         # release files, no disc data, no names, no network imports, the license texts of every
@@ -274,6 +275,7 @@ if(Python3_FOUND)
         endif()
         add_test(NAME legal_scan_archive COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py archive
                  --repo ${PROJECT_SOURCE_DIR} --text ${PROJECT_SOURCE_DIR}/games/x1/text --text ${PROJECT_SOURCE_DIR}/games/x2/text
+                 --text ${PROJECT_SOURCE_DIR}/games/x3/text
                  --forbid-path ${CMAKE_BINARY_DIR} --forbid-path ${ZOHAR_DEP_CACHE} ${_archive_movies}
                  ${ZOHAR_PACKAGE_FILE})
         set_tests_properties(legal_scan_archive PROPERTIES FIXTURES_REQUIRED release_archive)
@@ -283,6 +285,8 @@ if(Python3_FOUND)
     add_test(NAME text_pass_report COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/port/text_pass.py report)
     add_test(NAME x2_text_pass_report
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/port/text_pass.py --game x2 report)
+    add_test(NAME x3_text_pass_report
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/port/text_pass.py --game x3 report)
     # Every float operation of the game code whose result can differ from the console's follows the
     # console's rules. Reads the syntax trees of the compiler that builds the game code.
     if(TARGET zohar_x1_main AND CMAKE_GENERATOR MATCHES "Ninja|Makefiles")
@@ -333,6 +337,12 @@ zohar_test(test_x3_xc test_x3_xc.cpp)
 target_link_libraries(test_x3_xc PRIVATE zohar_x3_convert)
 target_compile_definitions(test_x3_xc PRIVATE ZOHAR_X3_DATA_DIR="${PROJECT_SOURCE_DIR}/out/x3")
 set_tests_properties(test_x3_xc PROPERTIES SKIP_RETURN_CODE 77)
+# Episode III's model twins: the fixed point and the map vertex forms on made data, and the models of
+# the converted packs in out/x3 when they are there.
+zohar_test(test_x3_model_twin test_x3_model_twin.cpp)
+target_link_libraries(test_x3_model_twin PRIVATE zohar_x3_convert zohar_xxhash)
+target_compile_definitions(test_x3_model_twin PRIVATE ZOHAR_X3_DATA_DIR="${PROJECT_SOURCE_DIR}/out/x3")
+set_tests_properties(test_x3_model_twin PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 # The mods on the user's data of both games: every container split and joined back, and the twins
 # of a mod's texture set and model member built into the generated layer and found.
 zohar_test(test_mods_data test_mods_data.cpp)
@@ -1471,4 +1481,11 @@ if(TARGET zohar_x2_port)
         get_target_property(_zohar_folder zohar BINARY_DIR)
         add_test(NAME test_x2_symbols COMMAND test_x2_symbols ${_zohar_folder}/x2.project.zpk)
     endif()
+endif()
+
+# ---- Episode III --------------------------------------------------------------------------------
+if(TARGET zohar_x3_port)
+    # The sound system of Episode III on a voice bank of the test, rendered offline.
+    zohar_test(test_x3_sound test_x3_sound.c)
+    target_link_libraries(test_x3_sound PRIVATE zohar_x3_port)
 endif()

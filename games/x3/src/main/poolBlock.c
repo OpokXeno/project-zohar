@@ -1,27 +1,50 @@
 #include "common.h"
+#include "x3_original_defect.h"
 #include "main/poolBlock.h"
 #include "main/xc_decode.h"
 #include "main/srs.h"
 #include "main/runtime.h"
+#include "x3_memory.h"
 
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef int s32;
+#include "zohar/zmem.h"
 
 /*
  * Block header that sits 0x40 bytes before the payload handed to these functions.
  * magic is 0xAAAA while the block is live; nextTag links the active list; tagWords[] is
  * indexed by a field number (field N is at header + 0x10 + 4 * N).
+ *
+ * Port: the header keeps its 0x40 bytes, the unit of every block size, so that a pool holds as
+ * much as the original's and every payload keeps its 64-byte alignment. The two links were
+ * addresses: they are 32-bit references of the game memory range (zref), where the pool lies
+ * (x3_memory.h, upper memory), read and written through tagPrev, tagNext and their setters.
  */
 typedef struct PoolBlockTag PoolBlockTag;
 struct PoolBlockTag {
-    u16 magic;             /* 0x00 */
-    u8 unk_02[2];          /* 0x02 */
-    s32 blockUnits;        /* 0x04: payload size in 0x40-byte units (the header is not counted) */
-    PoolBlockTag *prevTag; /* 0x08 */
-    PoolBlockTag *nextTag; /* 0x0C */
-    s32 tagWords[12];      /* 0x10..0x3F; the payloadAddr starts at 0x40 */
+    u16 magic;        /* 0x00 */
+    u8 unk_02[2];     /* 0x02 */
+    s32 blockUnits;   /* 0x04: payload size in 0x40-byte units (the header is not counted) */
+    zref prevRef;     /* 0x08: the block before in address order, 0 for the first */
+    zref nextRef;     /* 0x0C: the block after in address order, 0 for the last */
+    s32 tagWords[12]; /* 0x10..0x3F; the payloadAddr starts at 0x40 */
 };
+
+_Static_assert(sizeof(PoolBlockTag) == 0x40, "the pool block header is the pool's unit of 0x40 bytes");
+
+static PoolBlockTag *tagPrev(const PoolBlockTag *tag) {
+    return (PoolBlockTag *)zref_to_ptr(tag->prevRef);
+}
+
+static PoolBlockTag *tagNext(const PoolBlockTag *tag) {
+    return (PoolBlockTag *)zref_to_ptr(tag->nextRef);
+}
+
+static void tagSetPrev(PoolBlockTag *tag, PoolBlockTag *prev) {
+    tag->prevRef = zref_from_ptr(prev);
+}
+
+static void tagSetNext(PoolBlockTag *tag, PoolBlockTag *next) {
+    tag->nextRef = zref_from_ptr(next);
+}
 
 #define POOL_BLOCK_MAGIC_LIVE 0xAAAA /* magic of an allocated block */
 #define POOL_BLOCK_MAGIC_FREE 0x1111 /* magic of a free block */
@@ -31,12 +54,23 @@ extern PoolBlockTag *x3_gPoolActiveTagHead;
 extern s32 x3_gPoolTotalUnits;
 
 /* Initialises the pool: the whole region becomes one free block (blockUnits excludes its own header). */
-void x3_poolInit(PoolBlockTag *poolStart, unsigned int poolSizeBytes) {
+void x3_poolInit(void *poolArea, unsigned int poolSizeBytes) {
+    PoolBlockTag *poolStart = (PoolBlockTag *)poolArea;
     PoolBlockTag *blockTag;
+    const size_t room = x3_memRoomFrom(poolArea);
+
+    /* PORT: the pool must lie in the game memory range (its links are references of it), and the original's callers
+     * give it upper memory (x3_memUpperAt). A size that runs past the end of that area (movieList.c asks for
+     * 0xFEE50000 bytes) is cut to the area: the original's pool reached past the end of the console's memory there.
+     * B26: poolInit with a region that runs past the end of memory. */
+    if (room != 0 && poolSizeBytes > room) {
+        X3_ORIGINAL_DEFECT(B26, "poolInit was given a region that runs past the end of memory");
+        poolSizeBytes = (unsigned int)room;
+    }
 
     x3_gPoolActiveTagHead = poolStart;
     x3_gPoolTotalUnits = poolSizeBytes >> POOL_BLOCK_UNIT_SHIFT;
-    memset(poolStart, 0, 0x40);
+    memset(poolStart, 0, sizeof(PoolBlockTag));
     blockTag = x3_gPoolActiveTagHead;
     blockTag->magic = POOL_BLOCK_MAGIC_FREE;
     blockTag->blockUnits = x3_gPoolTotalUnits - 1;
@@ -73,7 +107,7 @@ void *x3_poolBlockAlloc(s32 requestBytes) {
             x3_poolBlockWalkReport();
             break;
         }
-        blockTag = blockTag->nextTag;
+        blockTag = tagNext(blockTag);
     }
     if (found == 0) {
         return 0;
@@ -86,14 +120,14 @@ void *x3_poolBlockAlloc(s32 requestBytes) {
         blockTag = found + unitsNeeded + 1;
         blockTag->magic = POOL_BLOCK_MAGIC_FREE;
         blockTag->blockUnits = foundUnits - unitsNeeded - 1;
-        blockTag->prevTag = found;
-        followingTag = found->nextTag;
-        blockTag->nextTag = followingTag;
+        tagSetPrev(blockTag, found);
+        followingTag = tagNext(found);
+        tagSetNext(blockTag, followingTag);
         if (followingTag != 0) {
-            followingTag->prevTag = blockTag;
+            tagSetPrev(followingTag, blockTag);
         }
         found->blockUnits = unitsNeeded;
-        found->nextTag = blockTag;
+        tagSetNext(found, blockTag);
     }
     return &found[1];
 }
@@ -134,22 +168,22 @@ void *x3_poolBlockResize(void *payloadAddr, s32 requestBytes) {
         /* kept: blockTag is reused for the split-off tail block; that decides the register use. */
         headerTag = blockTag;
         blockTag = headerTag + unitsNeeded + 1;
-        blockTag->prevTag = headerTag;
+        tagSetPrev(blockTag, headerTag);
         blockTag->magic = POOL_BLOCK_MAGIC_FREE;
         blockTag->blockUnits = headerTag->blockUnits - unitsNeeded - 1;
-        blockTag->nextTag = headerTag->nextTag;
+        tagSetNext(blockTag, tagNext(headerTag));
         memset(&headerTag->tagWords[0], 0, 12);
         headerTag->blockUnits = unitsNeeded;
-        headerTag->nextTag = blockTag;
-        followingTag = blockTag->nextTag;
+        tagSetNext(headerTag, blockTag);
+        followingTag = tagNext(blockTag);
         if (followingTag != 0) {
-            followingTag->prevTag = blockTag;
+            tagSetPrev(followingTag, blockTag);
             if (followingTag->magic == POOL_BLOCK_MAGIC_FREE) {
                 blockTag->blockUnits = blockTag->blockUnits + followingTag->blockUnits + 1;
-                followingTag = followingTag->nextTag;
-                blockTag->nextTag = followingTag;
+                followingTag = tagNext(followingTag);
+                tagSetNext(blockTag, followingTag);
                 if (followingTag != 0) {
-                    followingTag->prevTag = blockTag;
+                    tagSetPrev(followingTag, blockTag);
                 }
             }
         }
@@ -176,24 +210,24 @@ void x3_poolBlockFree(void *payloadAddr) {
     if (blockTag->magic != POOL_BLOCK_MAGIC_LIVE) {
         return;
     }
-    neighbour = blockTag->nextTag;
+    neighbour = tagNext(blockTag);
     blockTag->magic = POOL_BLOCK_MAGIC_FREE;
     if (neighbour != 0 && neighbour->magic == POOL_BLOCK_MAGIC_FREE) {
         blockTag->blockUnits = blockTag->blockUnits + neighbour->blockUnits + 1;
-        neighbour = neighbour->nextTag;
-        blockTag->nextTag = neighbour;
+        neighbour = tagNext(neighbour);
+        tagSetNext(blockTag, neighbour);
         if (neighbour != 0) {
-            neighbour->prevTag = blockTag;
+            tagSetPrev(neighbour, blockTag);
         }
     }
-    neighbour = blockTag->prevTag;
+    neighbour = tagPrev(blockTag);
     if (neighbour != 0 && neighbour->magic == POOL_BLOCK_MAGIC_FREE) {
-        PoolBlockTag *after = blockTag->nextTag;
+        PoolBlockTag *after = tagNext(blockTag);
 
         neighbour->blockUnits = neighbour->blockUnits + blockTag->blockUnits + 1;
-        neighbour->nextTag = after;
+        tagSetNext(neighbour, after);
         if (after != 0) {
-            after->prevTag = neighbour;
+            tagSetPrev(after, neighbour);
         }
     }
 }
@@ -218,7 +252,7 @@ u32 x3_poolBlockLargestFree(void) {
                     largest = blockBytes;
                 }
             }
-            blockTag = blockTag->nextTag;
+            blockTag = tagNext(blockTag);
         } while (blockTag != 0);
     }
     return largest;
@@ -272,7 +306,7 @@ void *x3_poolBlockFindByTag(void *previousPayload, s32 fieldNumber, s32 expected
     blockTag = x3_gPoolActiveTagHead;
     if (previousPayload != 0) {
         blockTag = (PoolBlockTag *)previousPayload - 1;
-        blockTag = blockTag->nextTag;
+        blockTag = tagNext(blockTag);
     }
     while (blockTag != 0) {
         if (blockTag->magic == POOL_BLOCK_MAGIC_LIVE) {
@@ -280,7 +314,7 @@ void *x3_poolBlockFindByTag(void *previousPayload, s32 fieldNumber, s32 expected
                 return blockTag + 1;
             }
         }
-        blockTag = blockTag->nextTag;
+        blockTag = tagNext(blockTag);
     }
     return 0;
 }
@@ -297,10 +331,10 @@ s32 x3_poolReleaseMatching(s32 fieldNumber, s32 expected, s32 mask) {
         do {
             if ((blockTag->magic == POOL_BLOCK_MAGIC_LIVE) && ((blockTag->tagWords[fieldNumber] & mask) == expected)) {
                 releasedCount += 1;
-                x3_poolBlockFree(&blockTag->tagWords[12]);
+                x3_poolBlockFree(&blockTag[1]);
                 blockTag = x3_gPoolActiveTagHead;
             } else {
-                blockTag = blockTag->nextTag;
+                blockTag = tagNext(blockTag);
             }
         } while (blockTag != 0);
     }
@@ -319,10 +353,10 @@ s32 x3_poolReleaseNonMatching(s32 fieldNumber, s32 expected, s32 mask) {
         do {
             if ((blockTag->magic == POOL_BLOCK_MAGIC_LIVE) && ((blockTag->tagWords[fieldNumber] & mask) != expected)) {
                 releasedCount += 1;
-                x3_poolBlockFree(&blockTag->tagWords[12]);
+                x3_poolBlockFree(&blockTag[1]);
                 blockTag = x3_gPoolActiveTagHead;
             } else {
-                blockTag = blockTag->nextTag;
+                blockTag = tagNext(blockTag);
             }
         } while (blockTag != 0);
     }
@@ -358,7 +392,7 @@ void x3_poolBlockWalkReport(void) {
     blockTag = x3_gPoolActiveTagHead;
     while (blockTag != 0) {
         if (blockTag->magic == POOL_BLOCK_MAGIC_FREE) {
-            blockTag = blockTag->nextTag;
+            blockTag = tagNext(blockTag);
             continue;
         }
         if (blockTag->magic != POOL_BLOCK_MAGIC_LIVE) {
@@ -366,24 +400,29 @@ void x3_poolBlockWalkReport(void) {
         }
         key = tagWordGet(&blockTag[1], 1);
         switch (key) {
-        case POOL_TAG_SOUND_WORK: blockTag = blockTag->nextTag; continue;
+        case POOL_TAG_SOUND_WORK: blockTag = tagNext(blockTag); continue;
         case POOL_TAG_EFFECT_PARAM:
             name = x3_srsEffectPrepare(tagWordGet(&blockTag[1], 2));
+            /* PORT: the scan stops at the start of the name, which the original read past for a name without a
+             * folder. B27: poolBlockWalkReport scans before an effect name without a backslash. */
+            if (name == 0) {
+                break;
+            }
             separator = name + strlen((char *)name);
             do {
                 separator--;
-            } while (*separator != '\\');
+            } while (separator > name && *separator != '\\');
             break;
-        case POOL_TAG_EFFECT: blockTag = blockTag->nextTag; continue;
-        case POOL_TAG_UNPACKED_MAP: blockTag = blockTag->nextTag; continue;
+        case POOL_TAG_EFFECT: blockTag = tagNext(blockTag); continue;
+        case POOL_TAG_UNPACKED_MAP: blockTag = tagNext(blockTag); continue;
         default:
             if (x3_xcKeyRecordName(blockTag->tagWords[0]) != 0) {
                 x3_xcKeyRecordSuffix(blockTag->tagWords[0]);
             }
-            blockTag = blockTag->nextTag;
+            blockTag = tagNext(blockTag);
             continue;
         }
-        blockTag = blockTag->nextTag;
+        blockTag = tagNext(blockTag);
     }
 }
 

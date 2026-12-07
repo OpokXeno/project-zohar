@@ -1,112 +1,74 @@
+#include <stdint.h>
+#include <string.h>
+
 #include "common.h"
 #include "shared.h"
 #include "vu0_macro.h"
+#include "engine/zgs_console_float.h"
+#include "main/pathAgent.h"
 #include "main/undulate.h"
-/* One value of the scratchpad block at 0x70000000 (the work area of the path search). */
-#define SPAD(type, offset) (*(type *)(0x70000000 + (offset)))
+#include "main/xenoActor.h"
+#include "x3_original_defect.h"
 
-typedef float f32;
+#include "main/xgl_2.h"
+/* The path agents keep away from the owner's body: the actor's collision object (the first of its array), its radius
+ * and its triangle, and the vertical bound that the actor keeps at +0x14 (the y of its extents). */
+#define OWNER_RECORD(actor) ((actor)->collision[0].record)
+#define OWNER_BOUND(actor) ((actor)->collision[0].radius)
+#define OWNER_HEIGHT(actor) ((actor)->extents.y)
 
-typedef short s16;
-
-typedef int s32;
-
-typedef unsigned char u8;
-
-typedef long long s64;
+/* Probe flag: the probe runs from the way point nextWaypoint to the way point numbered in the low bits. Agent bit: the
+ * path validity check is on. Both are bit 28. */
+#define PATH_PROBE_FROM_INDEX (1u << 28)
+#define PATH_AGENT_VALIDITY_CHECK (1u << 28)
 
 static f32 gPointScratchX;
 static f32 gPointScratchY;
 
-/* One 0x10-byte path point: the position sits at +0x04. */
-typedef struct PathPoint {
-    s32 unk_00;
-    f32 position;
-    u8 unk_08[0x8];
-} PathPoint;
+/* The state of the path collision object: the collision object the path lookups probe with, then the search counter
+ * (0..31) and the numbers of agents and obstacles. The mesh the agents walk is its block. */
+typedef struct PathCollision {
+    MapCollisionObject object;
+    s32 searchCounter;
+    s32 agentCount;
+    s32 obstacleCount;
+} PathCollision;
 
-/* The actor that a path agent walks for, at +0x30 of the agent (the owner). */
-typedef struct PathAgentOwner {
-    u8 unk_00[0x14];
-    f32 radius; /* +0x14 */
-    u8 unk_18[0x24 - 0x18];
-    f32 center; /* +0x24 */
-    u8 unk_28[0x6A0 - 0x28];
-    s32 ownerValue; /* +0x6A0 */
-    u8 unk_6A4[0x6CC - 0x6A4];
-    f32 boundRadius; /* +0x6CC */
-} PathAgentOwner;
+static PathCollision sPathCollision;
+static MapRecordSet sPathRecordSet;
 
-/* Path agent. */
-typedef struct PathAgentPathView {
-    u8 unk_00[0xC];
-    f32 radiusCopy; /* +0x0C */
-    u8 unk_10[0x1C - 0x10];
-    f32 radiusSquared; /* +0x1C */
-    s32 syncedValue;   /* +0x20 */
-    s32 id;            /* +0x24 */
-    u8 unk_28[0x2C - 0x28];
-    s32 actorFlags;        /* +0x2C */
-    PathAgentOwner *owner; /* +0x30 */
-    u8 unk_34[0x4C - 0x34];
-    PathPoint *pathPoints; /* +0x4C: PathPoint array */
-    u8 unk_50[0x6A - 0x50];
-    s16 steerFrames;         /* +0x6A */
-    s16 pointCapacityLess20; /* +0x6C */
-    s16 pointsAhead;         /* +0x6E */
-    s16 nextWaypoint;        /* +0x70 */
-    s16 lastWaypoint;        /* +0x72 */
-    s16 framesSinceSearch;   /* +0x74 */
-    u8 unk_76[0x78 - 0x76];
-    s32 stateFlags; /* +0x78 */
-    u8 unk_7C[0x80 - 0x7C];
-    s32 agentBits;          /* +0x80 */
-    s16 forwardCheckIndex;  /* +0x84 */
-    s16 backwardCheckIndex; /* +0x86 */
-} PathAgentPathView;
+/* The path agents and the obstacles. */
+static PathAgent gPathAgentTable[PATH_AGENT_COUNT];
+static ObstacleEntry gObstacleTable[PATH_OBSTACLE_LIMIT];
 
-/* Path agent: record of 0xB0 bytes in the table at gPathAgentTable (the main view of the record; the other views below
- * name other fields). */
-typedef struct PathAgent {
-    Vector4 pendingVector; /* +0x00: copied in when the pending bit 0x400 is set */
-    u8 unk_10[0x20 - 0x10];
-    Vector4 heading; /* +0x20 */
-    u8 unk_30[0x38 - 0x30];
-    s32 walkerTriangle;  /* +0x38 */
-    s32 goalTriangle;    /* +0x3C */
-    s32 fromPoint;       /* +0x40 */
-    s32 toPoint;         /* +0x44 */
-    s32 pendingToPoint;  /* +0x48 */
-    s32 linkedSegment;   /* +0x4C */
-    s32 pathTriangles;   /* +0x50 */
-    s32 avoidBlock;      /* +0x54 */
-    s32 detourTriangles; /* +0x58 */
-    u8 unk_5C[0x68 - 0x5C];
-    s16 limit;               /* +0x68 */
-    s16 steerFrames;         /* +0x6A */
-    s16 pointCapacityLess20; /* +0x6C */
-    s16 pointsAhead;         /* +0x6E */
-    s16 nextWaypoint;        /* +0x70 */
-    s16 lastWaypoint;        /* +0x72 */
-    s16 framesSinceSearch;   /* +0x74 */
-    s16 sideSign;            /* +0x76 */
-    s32 avoidWord;           /* +0x78 */
-    f32 scale;               /* +0x7C */
-    s32 agentBits;           /* +0x80: read as a 64-bit word by the length and scale paths */
-    s16 forwardCheckIndex;   /* +0x84 */
-    s16 backwardCheckIndex;  /* +0x86 */
-    u8 unk_88[0x90 - 0x88];
-    u8 steerOutput[0x14]; /* +0x90 */
-    s32 steerFlags;       /* +0xA4 */
-    u8 unk_A8[0x08];
-} PathAgent;
+/* Bytes the tables took in the caller's buffer on the console: 32 agents of 0xB0 and obstacles of 0x40 each. The tables
+ * are static here, the area stays reserved so that what the caller puts after it does not move. */
+#define PATH_BUFFER_AGENT_BYTES 0x1600
+#define PATH_BUFFER_OBSTACLE_BYTES 0x40
 
-/* 0x40-byte obstacle entry in the table at gObstacleTable. */
-typedef struct ObstacleEntry {
-    u8 unk_00[0x2C];
-    s32 active; /* +0x2C */
-    u8 unk_30[0x10];
-} ObstacleEntry;
+/* The work area of the path search. The console kept it on the scratchpad, after tables sized by the triangle count of
+ * the mesh. The frontier lists, the parent and visit tables and the path points that the search builds are static
+ * here, sized for the largest mesh (a triangle number is 16 bits). */
+#define PATH_WORK_NODES 0x10000
+#define PATH_WORK_POINTS 1024
+typedef struct PathWork {
+    s16 listA[PATH_WORK_NODES];
+    s16 listB[PATH_WORK_NODES];
+    s16 parents[PATH_WORK_NODES];
+    s16 counts[2];
+    u8 visited[PATH_WORK_NODES];
+    Vector4 path[PATH_WORK_POINTS];
+    s32 visitedSize;
+    s16 mask;
+    s16 generation;
+    s32 maxDepth; /* the longest path the scratchpad had room for, from the size of the mesh */
+} PathWork;
+
+static PathWork sPathWork;
+
+/* Where the console's work tables began and ended, only to keep the longest path the same (see pathScratchSetup). */
+#define PATH_SCRATCH_TABLES_END 0x51B
+#define PATH_SCRATCH_SIZE 0x4000
 
 /* Stores the scratch point (gPointScratchX, gPointScratchY) that bounds the XZ probes and flood fills. */
 void x3_pointScratchSet(f32 x, f32 y) {
@@ -114,7 +76,6 @@ void x3_pointScratchSet(f32 x, f32 y) {
     gPointScratchY = y;
 }
 
-extern void x3_xglVectorScaleAddXYZ(Vector4 *destination, const Vector4 *source, float scale, const Vector4 *addend);
 
 /*
  * Returns 1 when the probe segment (probeStart-probeEnd) crosses the edge
@@ -139,13 +100,13 @@ s32 x3_probeCrossesEdgeXZ(Vector4 *probeStart, Vector4 *probeEnd, Vector4 *edgeS
     if (denominator == 0.0f) {
         return 0;
     }
-    edgeFraction =
-        (probeDir.x * (edgeStart->z - probeStart->z) - probeDir.z * (edgeStart->x - probeStart->x)) / denominator;
+    edgeFraction = zgs_console_div(probeDir.x * (edgeStart->z - probeStart->z) - probeDir.z * (edgeStart->x - probeStart->x),
+                                   denominator);
     if (!(gPointScratchX <= edgeFraction) || !(edgeFraction <= gPointScratchY)) {
         return 0;
     }
 
-    x3_xglVectorScaleAddXYZ(&crossing, &edgeDir, edgeFraction, edgeStart);
+    x3_xglVectorScaleAddXYZ(&crossing, &edgeDir, edgeStart, edgeFraction);
 
     absProbeX = probeDir.x;
     if (absProbeX < 0.0) {
@@ -156,9 +117,9 @@ s32 x3_probeCrossesEdgeXZ(Vector4 *probeStart, Vector4 *probeEnd, Vector4 *edgeS
         absProbeZ = 0.0 - absProbeZ;
     }
     if (absProbeX > absProbeZ) {
-        probeFraction = (crossing.x - probeStart->x) / probeDir.x;
+        probeFraction = zgs_console_div(crossing.x - probeStart->x, probeDir.x);
     } else {
-        probeFraction = (crossing.z - probeStart->z) / probeDir.z;
+        probeFraction = zgs_console_div(crossing.z - probeStart->z, probeDir.z);
     }
     if (0.0f <= probeFraction && probeFraction <= 1.0f) {
         return 1;
@@ -182,9 +143,9 @@ f32 x3_segmentPointDistanceSquaredXZ(Vector4 *segmentStart, Vector4 *segmentEnd,
     segment.z = segmentEnd->z - segmentStart->z;
     perpendicular.x = -segment.z;
     perpendicular.z = segment.x;
-    segmentT = (perpendicular.x * ((segmentStart->z - point->z) - segment.x * 0.5f) -
-                segment.x * ((segmentStart->x - point->x) - perpendicular.x * 0.5f)) /
-               (segment.x * segment.x - segment.z * perpendicular.x);
+    segmentT = zgs_console_div(perpendicular.x * ((segmentStart->z - point->z) - segment.x * 0.5f) -
+                                   segment.x * ((segmentStart->x - point->x) - perpendicular.x * 0.5f),
+                               segment.x * segment.x - segment.z * perpendicular.x);
     if (0.0f <= segmentT && segmentT <= 1.0f) {
         closestOffset->x = point->x - (segmentStart->x + segment.x * segmentT);
         closestOffset->z = point->z - (segmentStart->z + segment.z * segmentT);
@@ -205,85 +166,31 @@ f32 x3_segmentPointDistanceSquaredXZ(Vector4 *segmentStart, Vector4 *segmentEnd,
     return squaredDeltaX + deltaZ * deltaZ;
 }
 
-typedef struct PathTriangle {
-    u8 unk_00[2];
-    s16 tags[3]; /* +2: -1 when the edge is unused */
-    u16 pointA;  /* +8 */
-    u16 pointB;  /* +10 */
-    u16 pointC;  /* +12 */
-    u8 unk_0E[2];
-} PathTriangle;
-
-/* kept apart: +0x38 recordA, +0x40 fromPoint and the +0x6C..+0x72 index fields name other types or offsets than
- * PathAgentPathView */
-typedef struct PathSearchView {
-    u8 unk_00[0x38];
-    PathTriangle *recordA; /* +0x38 */
-    PathTriangle *recordB; /* +0x3C */
-    Vector4 *fromPoint;    /* +0x40 */
-    Vector4 *toPoint;      /* +0x44 */
-    u8 unk_48[4];
-    Vector4 *points; /* +0x4C */
-    s16 *indices;    /* +0x50 */
-    u8 unk_54[0x60 - 0x54];
-    f32 scale; /* +0x60 */
-    u8 unk_64[0x6C - 0x64];
-    s16 maxNodes; /* +0x6C */
-    u8 unk_6E[2];
-    s16 index;  /* +0x70 */
-    s16 index2; /* +0x72 */
-} PathSearchView;
-
 void x3_xglVectorScaleXYZ(Vector4 *destination, const Vector4 *source, f32 scale);
-s32 x3_gSysHandle[9];
-
-typedef struct ScratchWork {
-    s16 *listA;            /* +0x00 */
-    s16 *listB;            /* +0x04 */
-    s16 *parentsInit;      /* +0x08 */
-    s16 *countsInit;       /* +0x0C */
-    u8 *visitedInit;       /* +0x10 */
-    Vector4 *pathInit;     /* +0x14 */
-    s32 visitedSize;       /* +0x18 */
-    s16 mask;              /* +0x1C */
-    s16 generation;        /* +0x1E */
-    s16 *counts;           /* +0x20 */
-    PathTriangle *records; /* +0x24 */
-    Vector4 *points;       /* +0x28 */
-    Vector4 *probeStart;   /* +0x2C */
-    Vector4 *probeEnd;     /* +0x30 */
-    u8 *visited;           /* +0x34 */
-    s16 *lists[2];         /* +0x38 */
-    s16 *parents;          /* +0x40 */
-} ScratchWork;
-
-typedef struct ScratchBody {
-    u8 unk_00[48];
-    s16 *lists[2];
-} ScratchBody;
-
-typedef union {
-    Vector4 v;
-    s32 words[4];
-} Vector4Words;
-
 Vector4 *x3_MMathNormalizeVector2(Vector4 *outVector, const Vector4 *inputVector);
-s32 x3_probeSegmentBlocked();
+
+/* The mesh the agents walk and the other state the path lookups share. */
+void x3_pathSystemSetBlock(MapRecordGroup *group) {
+    sPathCollision.object.block = group;
+}
+
+MapRecordGroup *x3_pathSystemBlock(void) {
+    return sPathCollision.object.block;
+}
 
 /*
- * Breadth-first walk over the segment's edge records in the scratchpad work
- * area. movingFloorKeepId selects the start and end points (and whether the probe is
- * nudged sideways for a second pass). Each boundary edge is tested against the
- * probe with probeCrossesEdgeXZ; returns 1 on the first crossing, 0 when the walk ends.
+ * Breadth-first walk over the segment's edge records in the work area. movingFloorKeepId selects the start and
+ * end points (and whether the probe is nudged sideways for a second pass). Each boundary edge is tested against the
+ * probe with probeCrossesEdgeXZ. Returns 1 on the first crossing, 0 when the walk ends.
  */
-/* kept: the path agent record is the same block read as its PathSearchView view; every caller passes (PathSearchView *)
- * actor. */
-s32 x3_probeSegmentBlocked(PathSearchView *segmentDesc, u32 probeFlags) {
-    Vector4Words direction;
-    Vector4Words probeEnd;
-    Vector4Words probeStart;
-    s32 *sysWords;
-    PathTriangle *records;
+s32 x3_probeSegmentBlocked(PathAgent *segmentDesc, u32 probeFlags) {
+    Vector4 direction;
+    Vector4 probeEnd;
+    Vector4 probeStart;
+    MapRecord *records;
+    Vector4 *vertices;
+    Vector4 *probeStartPoint;
+    Vector4 *probeEndPoint;
     s32 pass;
     s16 targetNode;
     s16 startNode;
@@ -295,111 +202,101 @@ s32 x3_probeSegmentBlocked(PathSearchView *segmentDesc, u32 probeFlags) {
     s32 found;
     s32 j;
     s16 *readCursor;
-    PathTriangle *record;
+    MapRecord *record;
     s16 *counts;
-    ScratchBody *listView;
-    ScratchWork *scratch;
+    s16 *lists[2];
+    PathWork *work = &sPathWork;
+    MapRecordGroup *block = sPathCollision.object.block;
 
-    scratch = &SPAD(ScratchWork, 0x0);
-    sysWords = (s32 *)x3_gSysHandle[0];
-    records = (PathTriangle *)(sysWords + 4);
-    scratch->records = records;
-    scratch->points = (Vector4 *)sysWords[1];
-    scratch->lists[0] = scratch->listA;
-    scratch->lists[1] = scratch->listB;
-    scratch->counts = scratch->countsInit;
-    scratch->visited = scratch->visitedInit;
+    records = block->records;
+    vertices = block->vertices;
+    lists[0] = work->listA;
+    lists[1] = work->listB;
+    counts = work->counts;
 
     if (probeFlags & 0x1000000) {
-        scratch->probeStart = segmentDesc->points + segmentDesc->index;
-        startNode = segmentDesc->recordA - records;
-        targetNode = segmentDesc->indices[segmentDesc->index];
-        scratch->probeEnd = segmentDesc->fromPoint;
+        probeStartPoint = segmentDesc->pathPoints + segmentDesc->nextWaypoint;
+        startNode = segmentDesc->walkerTriangle - records;
+        targetNode = segmentDesc->keyIndices[segmentDesc->nextWaypoint];
+        probeEndPoint = segmentDesc->fromPoint;
     } else if (probeFlags & 0x2000000) {
-        scratch->probeStart = segmentDesc->points + segmentDesc->index2;
-        startNode = segmentDesc->recordB - records;
-        targetNode = segmentDesc->indices[segmentDesc->index2];
-        scratch->probeEnd = segmentDesc->toPoint;
+        probeStartPoint = segmentDesc->pathPoints + segmentDesc->lastWaypoint;
+        startNode = segmentDesc->goalTriangle - records;
+        targetNode = segmentDesc->keyIndices[segmentDesc->lastWaypoint];
+        probeEndPoint = segmentDesc->toPoint;
     } else if (probeFlags & 0x4000000) {
         pointIndex = probeFlags & 0x7BFFFFFF;
-        scratch->probeStart = segmentDesc->points + pointIndex;
-        startNode = segmentDesc->recordA - records;
-        targetNode = segmentDesc->indices[pointIndex];
-        scratch->probeEnd = segmentDesc->fromPoint;
+        probeStartPoint = segmentDesc->pathPoints + pointIndex;
+        startNode = segmentDesc->walkerTriangle - records;
+        targetNode = segmentDesc->keyIndices[pointIndex];
+        probeEndPoint = segmentDesc->fromPoint;
     } else if (probeFlags & 0x8000000) {
         pointIndex = probeFlags & 0x77FFFFFF;
-        scratch->probeStart = segmentDesc->points + pointIndex;
-        startNode = segmentDesc->recordB - records;
-        targetNode = segmentDesc->indices[pointIndex];
-        scratch->probeEnd = segmentDesc->toPoint;
-    } else if (probeFlags & 0x10000000) {
+        probeStartPoint = segmentDesc->pathPoints + pointIndex;
+        startNode = segmentDesc->goalTriangle - records;
+        targetNode = segmentDesc->keyIndices[pointIndex];
+        probeEndPoint = segmentDesc->toPoint;
+    } else if (probeFlags & PATH_PROBE_FROM_INDEX) {
         endIndex = probeFlags & 0x6FFFFFFF;
-        scratch->probeStart = segmentDesc->points + segmentDesc->index;
-        startNode = segmentDesc->indices[endIndex];
-        endIndex <<= 4;
-        scratch->probeEnd = (Vector4 *)((u8 *)segmentDesc->points + endIndex);
-        targetNode = segmentDesc->indices[segmentDesc->index];
+        probeStartPoint = segmentDesc->pathPoints + segmentDesc->nextWaypoint;
+        startNode = segmentDesc->keyIndices[endIndex];
+        probeEndPoint = segmentDesc->pathPoints + endIndex;
+        targetNode = segmentDesc->keyIndices[segmentDesc->nextWaypoint];
     } else if (probeFlags & 0x20000000) {
-        scratch->probeStart = segmentDesc->toPoint;
-        startNode = segmentDesc->recordB - records;
-        targetNode = segmentDesc->recordA - records;
-        scratch->probeEnd = segmentDesc->fromPoint;
+        probeStartPoint = segmentDesc->toPoint;
+        startNode = segmentDesc->goalTriangle - records;
+        targetNode = segmentDesc->walkerTriangle - records;
+        probeEndPoint = segmentDesc->fromPoint;
     } else {
-        scratch->probeStart = segmentDesc->fromPoint;
-        startNode = segmentDesc->recordA - records;
-        targetNode = segmentDesc->recordB - records;
-        scratch->probeEnd = segmentDesc->toPoint;
+        probeStartPoint = segmentDesc->fromPoint;
+        startNode = segmentDesc->walkerTriangle - records;
+        targetNode = segmentDesc->goalTriangle - records;
+        probeEndPoint = segmentDesc->toPoint;
     }
 
     passCount = 1;
     if ((s32)probeFlags >= 0) {
         passCount = 2;
-        direction.v.x = -(scratch->probeEnd->z - scratch->probeStart->z);
-        direction.v.z = scratch->probeEnd->x - scratch->probeStart->x;
-        direction.v.y = 0.0f;
-        x3_MMathNormalizeVector2(&direction.v, &direction.v);
-        x3_xglVectorScaleXYZ(&direction.v, &direction.v, segmentDesc->scale);
+        direction.x = -(probeEndPoint->z - probeStartPoint->z);
+        direction.z = probeEndPoint->x - probeStartPoint->x;
+        direction.y = 0.0f;
+        x3_MMathNormalizeVector2(&direction, &direction);
+        x3_xglVectorScaleXYZ(&direction, &direction, segmentDesc->radius);
     }
 
     for (pass = 0; pass < passCount; pass++) {
-        if (scratch->generation < 8) {
-            scratch->mask = 1 << scratch->generation;
-            scratch->generation++;
+        if (work->generation < 8) {
+            work->mask = 1 << work->generation;
+            work->generation++;
         } else {
-            scratch->mask = 1;
-            scratch->generation = 1;
-            memset(scratch->visitedInit, 0, scratch->visitedSize);
+            work->mask = 1;
+            work->generation = 1;
+            memset(work->visited, 0, work->visitedSize);
         }
 
         if ((s32)probeFlags < 0) {
-            Vector4 *endPoint = scratch->probeEnd;
-            Vector4 *startPoint = scratch->probeStart;
-
-            probeEnd.v = *endPoint;
-            probeStart.v = *startPoint;
+            probeEnd = *probeEndPoint;
+            probeStart = *probeStartPoint;
         } else if (pass != 0) {
-            probeEnd.v.x = scratch->probeEnd->x + direction.v.x;
-            probeEnd.v.y = scratch->probeEnd->y;
-            probeEnd.v.z = scratch->probeEnd->z + direction.v.z;
-            probeStart.v.x = scratch->probeStart->x + direction.v.x;
-            probeStart.v.y = scratch->probeStart->y;
-            probeStart.v.z = scratch->probeStart->z + direction.v.z;
+            probeEnd.x = probeEndPoint->x + direction.x;
+            probeEnd.y = probeEndPoint->y;
+            probeEnd.z = probeEndPoint->z + direction.z;
+            probeStart.x = probeStartPoint->x + direction.x;
+            probeStart.y = probeStartPoint->y;
+            probeStart.z = probeStartPoint->z + direction.z;
         } else {
-            probeEnd.v.x = scratch->probeEnd->x - direction.v.x;
-            probeEnd.v.y = scratch->probeEnd->y;
-            probeEnd.v.z = scratch->probeEnd->z - direction.v.z;
-            probeStart.v.x = scratch->probeStart->x - direction.v.x;
-            probeStart.v.y = scratch->probeStart->y;
-            probeStart.v.z = scratch->probeStart->z - direction.v.z;
+            probeEnd.x = probeEndPoint->x - direction.x;
+            probeEnd.y = probeEndPoint->y;
+            probeEnd.z = probeEndPoint->z - direction.z;
+            probeStart.x = probeStartPoint->x - direction.x;
+            probeStart.y = probeStartPoint->y;
+            probeStart.z = probeStartPoint->z - direction.z;
         }
 
-        listView = (ScratchBody *)scratch;
-        counts = SPAD(s16 *, 32);
         counts[0] = 1;
         listRead = 0;
         listWrite = 1;
-        SPAD(s16 *, 56)[0] = (s16)startNode;
-        listView = (ScratchBody *)((u8 *)listView + 8);
+        lists[0][0] = (s16)startNode;
         for (;;) {
             s16 *writeList;
             s16 *readCount = &counts[listRead];
@@ -407,38 +304,36 @@ s32 x3_probeSegmentBlocked(PathSearchView *segmentDesc, u32 probeFlags) {
 
             *writeCount = 0;
             found = 0;
-            readCursor = listView->lists[listRead];
-            writeList = listView->lists[listWrite];
+            readCursor = lists[listRead];
+            writeList = lists[listWrite];
             for (j = 0; j < *readCount; j++) {
-                /* kept: the scratchpad is read through SPAD() derefs here; ScratchWork
-                 * member access puts these loads in other alias sets and breaks the match. */
-                record = &SPAD(PathTriangle *, 36)[*readCursor];
-                if (record->tags[0] == -1) {
-                    if (x3_probeCrossesEdgeXZ(&probeStart.v, &probeEnd.v, &SPAD(Vector4 *, 40)[record->pointA],
-                                           &SPAD(Vector4 *, 40)[record->pointB])) {
+                record = &records[*readCursor];
+                if (record->neighbour[0] == -1) {
+                    if (x3_probeCrossesEdgeXZ(&probeStart, &probeEnd, &vertices[record->vertexIndex[0]],
+                                              &vertices[record->vertexIndex[1]])) {
                         return 1;
                     }
-                } else if (!(SPAD(u8 *, 52)[record->tags[0]] & SPAD(s16, 28))) {
-                    writeList[(*writeCount)++] = record->tags[0];
-                    SPAD(u8 *, 52)[record->tags[0]] = (u8)SPAD(s16, 28);
+                } else if (!(work->visited[record->neighbour[0]] & work->mask)) {
+                    writeList[(*writeCount)++] = record->neighbour[0];
+                    work->visited[record->neighbour[0]] = (u8)work->mask;
                 }
-                if (record->tags[1] == -1) {
-                    if (x3_probeCrossesEdgeXZ(&probeStart.v, &probeEnd.v, &SPAD(Vector4 *, 40)[record->pointB],
-                                           &SPAD(Vector4 *, 40)[record->pointC])) {
+                if (record->neighbour[1] == -1) {
+                    if (x3_probeCrossesEdgeXZ(&probeStart, &probeEnd, &vertices[record->vertexIndex[1]],
+                                              &vertices[record->vertexIndex[2]])) {
                         return 1;
                     }
-                } else if (!(SPAD(u8 *, 52)[record->tags[1]] & SPAD(s16, 28))) {
-                    writeList[(*writeCount)++] = record->tags[1];
-                    SPAD(u8 *, 52)[record->tags[1]] = (u8)SPAD(s16, 28);
+                } else if (!(work->visited[record->neighbour[1]] & work->mask)) {
+                    writeList[(*writeCount)++] = record->neighbour[1];
+                    work->visited[record->neighbour[1]] = (u8)work->mask;
                 }
-                if (record->tags[2] == -1) {
-                    if (x3_probeCrossesEdgeXZ(&probeStart.v, &probeEnd.v, &SPAD(Vector4 *, 40)[record->pointC],
-                                           &SPAD(Vector4 *, 40)[record->pointA])) {
+                if (record->neighbour[2] == -1) {
+                    if (x3_probeCrossesEdgeXZ(&probeStart, &probeEnd, &vertices[record->vertexIndex[2]],
+                                              &vertices[record->vertexIndex[0]])) {
                         return 1;
                     }
-                } else if (!(SPAD(u8 *, 52)[record->tags[2]] & SPAD(s16, 28))) {
-                    writeList[(*writeCount)++] = record->tags[2];
-                    SPAD(u8 *, 52)[record->tags[2]] = (u8)SPAD(s16, 28);
+                } else if (!(work->visited[record->neighbour[2]] & work->mask)) {
+                    writeList[(*writeCount)++] = record->neighbour[2];
+                    work->visited[record->neighbour[2]] = (u8)work->mask;
                 }
                 if (*readCursor == targetNode) {
                     found = 1;
@@ -451,84 +346,17 @@ s32 x3_probeSegmentBlocked(PathSearchView *segmentDesc, u32 probeFlags) {
             listWrite = listRead;
             listRead++;
             listRead &= 1;
-            counts = SPAD(s16 *, 32);
         }
     }
     return 0;
 }
 
-typedef struct ProbeTriangle {
-    s16 unk_00;
-    s16 neighbor[3]; /* +0x02: -1 when the edge borders nothing */
-    u16 vertex[3];   /* +0x08 */
-    u8 unk_0E[2];
-} ProbeTriangle;
-
-typedef struct SysBlock {
-    u8 unk_00[4];
-    Vector4 *vertices; /* +0x04 */
-    u8 unk_08[0x10 - 0x08];
-    ProbeTriangle triangles[1]; /* +0x10 */
-} SysBlock;
-
-typedef union ProbePoint {
-    void *pointer;
-    s32 word;
-} ProbePoint;
-
-typedef struct ProbeWork {
-    s16 *seedList0; /* +0x00 */
-    s16 *seedList1; /* +0x04 */
-    u8 unk_08[4];
-    s16 *seedCounts; /* +0x0C */
-    u8 *seedVisited; /* +0x10 */
-    u8 unk_14[4];
-    s32 visitedSize;          /* +0x18 */
-    s16 mask;                 /* +0x1C */
-    s16 generation;           /* +0x1E */
-    s16 *counts;              /* +0x20 */
-    ProbeTriangle *triangles; /* +0x24 */
-    PathPoint *vertices;      /* +0x28 */
-    ProbePoint probe;         /* +0x2C */
-    Vector4 *origin;          /* +0x30 */
-    u8 *visited;              /* +0x34 */
-    s16 *frontier[2];         /* +0x38 */
-} ProbeWork;
-
-/* kept apart: this view reads the same record with other field types than PathAgentPathView */
-typedef struct PathAgentDetourView {
-    u8 unk_00[0xC];
-    f32 radiusCopy; /* +0x0C */
-    u8 unk_10[0x1C - 0x10];
-    f32 radiusSquared; /* +0x1C */
-    s32 syncedValue;   /* +0x20 */
-    s32 id;            /* +0x24 */
-    u8 unk_28[0x2C - 0x28];
-    s32 actorFlags;        /* +0x2C */
-    PathAgentOwner *owner; /* +0x30 */
-    u8 unk_34[0x38 - 0x34];
-    ProbeTriangle *triangle; /* +0x38 */
-    u8 unk_3C[0x4C - 0x3C];
-    PathPoint *pathPoints; /* +0x4C: PathPoint array */
-    u8 unk_50[0x54 - 0x50];
-    Vector4 *position;     /* +0x54 */
-    s16 *detourTriangle;   /* +0x58 */
-    f32 bodyRadiusSquared; /* +0x5C */
-    u8 unk_60[0x6A - 0x60];
-    s16 steerFrames; /* +0x6A */
-    u8 unk_6C[0x6E - 0x6C];
-    s16 pointsAhead;  /* +0x6E */
-    s16 nextWaypoint; /* +0x70 */
-    u8 unk_72[0x86 - 0x72];
-    s16 backwardCheckIndex; /* +0x86 */
-} PathAgentDetourView;
-
 /*
- * Flood fill over the probe triangles, starting at actor->triangle and looking
- * for detourTriangle. Returns 1.0f when a boundary edge lies within actor->bodyRadiusSquared
- * of the probe (segmentPointDistanceSquaredXZ), 0.0f when the fill ends first.
+ * Flood fill over the walk mesh, starting at the actor's triangle and looking for the goal triangle. Returns 1.0f when a
+ * boundary edge lies within actor->rangeSquared of the probe (segmentPointDistanceSquaredXZ), 0.0f when the fill ends
+ * first.
  */
-f32 x3_pathAgentDetourWallNear(PathAgentDetourView *actor) {
+f32 x3_pathAgentDetourWallNear(PathAgent *actor) {
     s32 currentSlot;
     s32 nextSlot;
     s32 found;
@@ -539,106 +367,99 @@ f32 x3_pathAgentDetourWallNear(PathAgentDetourView *actor) {
     s16 *nextFrontier;
     s16 *currentFrontierCount;
     s16 *nextFrontierCount;
-    ProbeTriangle *triangle;
+    MapRecord *triangle;
     Vector4 closestPoint;
-    SysBlock *sysBlock;
-    ProbeWork *scratch;
+    Vector4 *probePoint;
+    Vector4 *origin;
+    s16 *frontier[2];
+    PathWork *work = &sPathWork;
+    MapRecordGroup *block = sPathCollision.object.block;
+    MapRecord *triangles = block->records;
+    Vector4 *vertices = block->vertices;
 
-    scratch = &SPAD(ProbeWork, 0x0);
-    sysBlock = (SysBlock *)x3_gSysHandle[0];
-    oldGeneration = scratch->generation;
-    /* kept: the scratch vertex block is the PathPoint view the probe walk reads */
-    scratch->vertices = (PathPoint *)sysBlock->vertices;
-    scratch->probe.pointer = actor->pathPoints + actor->nextWaypoint;
-    scratch->triangles = sysBlock->triangles;
-    scratch->frontier[0] = scratch->seedList0;
-    scratch->frontier[1] = scratch->seedList1;
-    scratch->counts = scratch->seedCounts;
-    scratch->origin = actor->position;
-    scratch->visited = scratch->seedVisited;
+    oldGeneration = work->generation;
+    probePoint = actor->pathPoints + actor->nextWaypoint;
+    frontier[0] = work->listA;
+    frontier[1] = work->listB;
+    origin = &actor->avoidBlock->target;
     if (oldGeneration < 8) {
-        scratch->generation = scratch->generation + 1;
-        scratch->mask = 1 << oldGeneration;
+        work->generation = work->generation + 1;
+        work->mask = 1 << oldGeneration;
     } else {
-        scratch->mask = 1;
-        scratch->generation = 1;
-        memset(scratch->seedVisited, 0, scratch->visitedSize);
+        work->mask = 1;
+        work->generation = 1;
+        memset(work->visited, 0, work->visitedSize);
     }
-    goalTriangle = *actor->detourTriangle;
-    scratch->counts[0] = 1;
-    scratch->frontier[0][0] = (u32)((u8 *)actor->triangle - (u8 *)scratch->triangles) >> 4;
+    goalTriangle = actor->detourTriangles[0];
+    work->counts[0] = 1;
+    frontier[0][0] = (s16)(actor->walkerTriangle - triangles);
     currentSlot = 0;
     nextSlot = 1;
     for (;; currentSlot &= 1) {
-        currentFrontierCount = &scratch->counts[currentSlot];
-        nextFrontierCount = &scratch->counts[nextSlot];
+        currentFrontierCount = &work->counts[currentSlot];
+        nextFrontierCount = &work->counts[nextSlot];
         *nextFrontierCount = 0;
         processed = 0;
         found = 0;
-        currentFrontier = scratch->frontier[currentSlot];
-        nextFrontier = scratch->frontier[nextSlot];
+        currentFrontier = frontier[currentSlot];
+        nextFrontier = frontier[nextSlot];
         if (*currentFrontierCount > 0) {
             do {
-                triangle = &scratch->triangles[*currentFrontier];
-                if (triangle->neighbor[0] == -1) {
-                    if (x3_segmentPointDistanceSquaredXZ(scratch->probe.pointer, scratch->origin,
-                                                      (Vector4 *)&scratch->vertices[triangle->vertex[0]],
-                                                      &closestPoint) < actor->bodyRadiusSquared) {
+                triangle = &triangles[*currentFrontier];
+                if (triangle->neighbour[0] == -1) {
+                    if (x3_segmentPointDistanceSquaredXZ(probePoint, origin, &vertices[triangle->vertexIndex[0]],
+                                                         &closestPoint) < actor->rangeSquared) {
                         return 1.0f;
                     }
-                    if (x3_segmentPointDistanceSquaredXZ(scratch->probe.pointer, scratch->origin,
-                                                      (Vector4 *)&scratch->vertices[triangle->vertex[1]],
-                                                      &closestPoint) < actor->bodyRadiusSquared) {
+                    if (x3_segmentPointDistanceSquaredXZ(probePoint, origin, &vertices[triangle->vertexIndex[1]],
+                                                         &closestPoint) < actor->rangeSquared) {
                         return 1.0f;
                     }
-                    if (x3_segmentPointDistanceSquaredXZ((Vector4 *)&scratch->vertices[triangle->vertex[0]],
-                                                      (Vector4 *)&scratch->vertices[triangle->vertex[1]],
-                                                      scratch->origin, &closestPoint) < actor->bodyRadiusSquared) {
+                    if (x3_segmentPointDistanceSquaredXZ(&vertices[triangle->vertexIndex[0]],
+                                                         &vertices[triangle->vertexIndex[1]], origin,
+                                                         &closestPoint) < actor->rangeSquared) {
                         return 1.0f;
                     }
-                } else if (!(scratch->visited[triangle->neighbor[0]] & scratch->mask)) {
-                    nextFrontier[(*nextFrontierCount)++] = triangle->neighbor[0];
-                    scratch->visited[triangle->neighbor[0]] = (u8)scratch->mask;
+                } else if (!(work->visited[triangle->neighbour[0]] & work->mask)) {
+                    nextFrontier[(*nextFrontierCount)++] = triangle->neighbour[0];
+                    work->visited[triangle->neighbour[0]] = (u8)work->mask;
                 }
-                if (triangle->neighbor[1] == -1) {
-                    if (x3_segmentPointDistanceSquaredXZ(scratch->probe.pointer, scratch->origin,
-                                                      (Vector4 *)&scratch->vertices[triangle->vertex[1]],
-                                                      &closestPoint) < actor->bodyRadiusSquared) {
+                if (triangle->neighbour[1] == -1) {
+                    if (x3_segmentPointDistanceSquaredXZ(probePoint, origin, &vertices[triangle->vertexIndex[1]],
+                                                         &closestPoint) < actor->rangeSquared) {
                         return 1.0f;
                     }
-                    if (x3_segmentPointDistanceSquaredXZ(scratch->probe.pointer, scratch->origin,
-                                                      (Vector4 *)&scratch->vertices[triangle->vertex[2]],
-                                                      &closestPoint) < actor->bodyRadiusSquared) {
+                    if (x3_segmentPointDistanceSquaredXZ(probePoint, origin, &vertices[triangle->vertexIndex[2]],
+                                                         &closestPoint) < actor->rangeSquared) {
                         return 1.0f;
                     }
-                    if (x3_segmentPointDistanceSquaredXZ((Vector4 *)&scratch->vertices[triangle->vertex[2]],
-                                                      (Vector4 *)&scratch->vertices[triangle->vertex[2]],
-                                                      scratch->origin, &closestPoint) < actor->bodyRadiusSquared) {
+                    /* The original tests the edge from vertex 2 to vertex 2 here, not 1 to 2, and so it is kept. */
+                    if (x3_segmentPointDistanceSquaredXZ(&vertices[triangle->vertexIndex[2]],
+                                                         &vertices[triangle->vertexIndex[2]], origin,
+                                                         &closestPoint) < actor->rangeSquared) {
                         return 1.0f;
                     }
-                } else if (!(scratch->visited[triangle->neighbor[1]] & scratch->mask)) {
-                    nextFrontier[(*nextFrontierCount)++] = triangle->neighbor[1];
-                    scratch->visited[triangle->neighbor[1]] = (u8)scratch->mask;
+                } else if (!(work->visited[triangle->neighbour[1]] & work->mask)) {
+                    nextFrontier[(*nextFrontierCount)++] = triangle->neighbour[1];
+                    work->visited[triangle->neighbour[1]] = (u8)work->mask;
                 }
-                if (triangle->neighbor[2] == -1) {
-                    if (x3_segmentPointDistanceSquaredXZ(scratch->probe.pointer, scratch->origin,
-                                                      (Vector4 *)&scratch->vertices[triangle->vertex[0]],
-                                                      &closestPoint) < actor->bodyRadiusSquared) {
+                if (triangle->neighbour[2] == -1) {
+                    if (x3_segmentPointDistanceSquaredXZ(probePoint, origin, &vertices[triangle->vertexIndex[0]],
+                                                         &closestPoint) < actor->rangeSquared) {
                         return 1.0f;
                     }
-                    if (x3_segmentPointDistanceSquaredXZ(scratch->probe.pointer, scratch->origin,
-                                                      (Vector4 *)&scratch->vertices[triangle->vertex[2]],
-                                                      &closestPoint) < actor->bodyRadiusSquared) {
+                    if (x3_segmentPointDistanceSquaredXZ(probePoint, origin, &vertices[triangle->vertexIndex[2]],
+                                                         &closestPoint) < actor->rangeSquared) {
                         return 1.0f;
                     }
-                    if (x3_segmentPointDistanceSquaredXZ((Vector4 *)&scratch->vertices[triangle->vertex[0]],
-                                                      (Vector4 *)&scratch->vertices[triangle->vertex[2]],
-                                                      scratch->origin, &closestPoint) < actor->bodyRadiusSquared) {
+                    if (x3_segmentPointDistanceSquaredXZ(&vertices[triangle->vertexIndex[0]],
+                                                         &vertices[triangle->vertexIndex[2]], origin,
+                                                         &closestPoint) < actor->rangeSquared) {
                         return 1.0f;
                     }
-                } else if (!(scratch->visited[triangle->neighbor[2]] & scratch->mask)) {
-                    nextFrontier[(*nextFrontierCount)++] = triangle->neighbor[2];
-                    scratch->visited[triangle->neighbor[2]] = (u8)scratch->mask;
+                } else if (!(work->visited[triangle->neighbour[2]] & work->mask)) {
+                    nextFrontier[(*nextFrontierCount)++] = triangle->neighbour[2];
+                    work->visited[triangle->neighbour[2]] = (u8)work->mask;
                 }
                 processed++;
                 if (*currentFrontier++ == goalTriangle) {
@@ -658,16 +479,18 @@ f32 x3_pathAgentDetourWallNear(PathAgentDetourView *actor) {
     return 0.0f;
 }
 
-void x3_pointScratchSet(f32 x, f32 y);
+/* True when keyPosition lies in the vertical range of the owner: its y plus or minus its bound. */
+static int pathKeyInOwnerBound(const PathAgent *actor, f32 keyPosition) {
+    f32 boundCenter = actor->owner->position.y;
+    f32 boundRadius = OWNER_HEIGHT(actor->owner);
+
+    return keyPosition <= boundCenter + boundRadius && boundCenter - boundRadius <= keyPosition;
+}
 
 /* Forward waypoint step of the shortcut check: moves forwardCheckIndex through the nextWaypoint..lastWaypoint range,
  * and when the waypoint is inside the owner bound and probeSegmentBlocked finds the way clear (flag 0x4000000) returns
  * 1 after recording the hit. */
-s32 x3_pathAgentShortcutForward(PathAgentPathView *actor) {
-    PathAgentOwner *owner;
-    f32 keyPosition;
-    f32 boundCenter;
-    f32 boundRadius;
+s32 x3_pathAgentShortcutForward(PathAgent *actor) {
     s32 hit;
     s32 rangeCount;
 
@@ -679,12 +502,8 @@ s32 x3_pathAgentShortcutForward(PathAgentPathView *actor) {
         rangeCount = actor->pointCapacityLess20 - actor->nextWaypoint + actor->lastWaypoint + 1;
     }
     if (rangeCount >= 2) {
-        owner = actor->owner;
-        boundCenter = owner->center;
-        boundRadius = owner->radius;
-        keyPosition = actor->pathPoints[actor->forwardCheckIndex].position;
-        if (keyPosition <= boundCenter + boundRadius && boundCenter - boundRadius <= keyPosition) {
-            if (x3_probeSegmentBlocked((PathSearchView *)actor, actor->forwardCheckIndex | 0x4000000) == 0) {
+        if (pathKeyInOwnerBound(actor, actor->pathPoints[actor->forwardCheckIndex].y)) {
+            if (x3_probeSegmentBlocked(actor, actor->forwardCheckIndex | 0x4000000) == 0) {
                 hit = 1;
                 actor->pointsAhead = rangeCount;
                 actor->nextWaypoint = actor->forwardCheckIndex;
@@ -700,12 +519,8 @@ s32 x3_pathAgentShortcutForward(PathAgentPathView *actor) {
             }
         }
     } else if (actor->pointsAhead != 0) {
-        owner = actor->owner;
-        boundCenter = owner->center;
-        boundRadius = owner->radius;
-        keyPosition = actor->pathPoints[actor->forwardCheckIndex].position;
-        if (keyPosition <= boundCenter + boundRadius && boundCenter - boundRadius <= keyPosition) {
-            if (x3_probeSegmentBlocked((PathSearchView *)actor, 0x40000000) == 0) {
+        if (pathKeyInOwnerBound(actor, actor->pathPoints[actor->forwardCheckIndex].y)) {
+            if (x3_probeSegmentBlocked(actor, 0x40000000) == 0) {
                 actor->pointsAhead = 0;
                 hit = 1;
             } else {
@@ -719,11 +534,7 @@ s32 x3_pathAgentShortcutForward(PathAgentPathView *actor) {
 
 /* Backward waypoint step, the mirror of pathAgentShortcutForward: moves backwardCheckIndex down through the range, flag
  * 0x08000000 for the test, 1 when the way is clear. */
-s32 x3_pathAgentShortcutBackward(PathAgentPathView *actor) {
-    PathAgentOwner *owner;
-    f32 keyPosition;
-    f32 boundCenter;
-    f32 boundRadius;
+s32 x3_pathAgentShortcutBackward(PathAgent *actor) {
     s32 hit;
     s32 rangeCount;
 
@@ -735,12 +546,8 @@ s32 x3_pathAgentShortcutBackward(PathAgentPathView *actor) {
         rangeCount = actor->pointCapacityLess20 - actor->nextWaypoint + actor->lastWaypoint + 1;
     }
     if (rangeCount >= 2) {
-        owner = actor->owner;
-        boundCenter = owner->center;
-        boundRadius = owner->radius;
-        keyPosition = actor->pathPoints[actor->backwardCheckIndex].position;
-        if (keyPosition <= boundCenter + boundRadius && boundCenter - boundRadius <= keyPosition) {
-            if (x3_probeSegmentBlocked((PathSearchView *)actor, actor->backwardCheckIndex | 0x08000000) == 0) {
+        if (pathKeyInOwnerBound(actor, actor->pathPoints[actor->backwardCheckIndex].y)) {
+            if (x3_probeSegmentBlocked(actor, actor->backwardCheckIndex | 0x08000000) == 0) {
                 hit = 1;
                 actor->pointsAhead = rangeCount;
                 actor->lastWaypoint = actor->backwardCheckIndex;
@@ -756,12 +563,8 @@ s32 x3_pathAgentShortcutBackward(PathAgentPathView *actor) {
             }
         }
     } else if (actor->pointsAhead != 0) {
-        owner = actor->owner;
-        boundCenter = owner->center;
-        boundRadius = owner->radius;
-        keyPosition = actor->pathPoints[actor->backwardCheckIndex].position;
-        if (keyPosition <= boundCenter + boundRadius && boundCenter - boundRadius <= keyPosition) {
-            if (x3_probeSegmentBlocked((PathSearchView *)actor, 0x20000000) == 0) {
+        if (pathKeyInOwnerBound(actor, actor->pathPoints[actor->backwardCheckIndex].y)) {
+            if (x3_probeSegmentBlocked(actor, 0x20000000) == 0) {
                 actor->pointsAhead = 0;
                 hit = 1;
             } else {
@@ -775,18 +578,10 @@ s32 x3_pathAgentShortcutBackward(PathAgentPathView *actor) {
 
 /* Resets both check indexes to 0 when the current waypoint lies inside the owner bound and the probe segment is clear
  * (flag 0x40000000): the path is dropped when the goal is in a straight line. */
-void x3_pathAgentShortcutReset(PathAgentPathView *actor) {
-    f32 position;
-    f32 center;
-    f32 radius;
-    PathAgentOwner *owner;
+void x3_pathAgentShortcutReset(PathAgent *actor) {
     x3_pointScratchSet(0.0f, 1.0f);
-    owner = actor->owner;
-    center = owner->center;
-    radius = owner->radius;
-    position = actor->pathPoints[actor->backwardCheckIndex].position;
-    if (((position <= (center + radius)) && ((center - radius) <= position)) &&
-        (x3_probeSegmentBlocked((PathSearchView *)actor, 0x40000000) == 0)) {
+    if (pathKeyInOwnerBound(actor, actor->pathPoints[actor->backwardCheckIndex].y) &&
+        (x3_probeSegmentBlocked(actor, 0x40000000) == 0)) {
         actor->pointsAhead = 0;
         actor->steerFrames = 0;
     }
@@ -795,7 +590,7 @@ void x3_pathAgentShortcutReset(PathAgentPathView *actor) {
 /* Waypoint shortcut tick. Every 31 frames it flips the forward/backward phase in agentBits (0x200000 / 0x400000), steps
  * the check for that phase and resets the check indexes when pointsAhead is set. Before that it only counts
  * framesSinceSearch. */
-void x3_pathAgentShortcutTick(PathAgentPathView *actor) {
+void x3_pathAgentShortcutTick(PathAgent *actor) {
     if (actor->framesSinceSearch >= 31) {
         if (actor->agentBits & 0x200000) {
             if (x3_pathAgentShortcutForward(actor) != 0) {
@@ -818,52 +613,21 @@ void x3_pathAgentShortcutTick(PathAgentPathView *actor) {
     }
 }
 
-typedef struct PathSysHeader {
-    u16 nodeCount;
-    u8 unmodeled_02[2];
-    Vector4 *points;
-    u8 unmodeled_08[8];
-    PathTriangle records[1];
-} PathSysHeader;
-
-typedef union PathEdge {
-    s16 value;
-    u16 bits;
-} PathEdge;
-
-typedef struct PathScratch {
-    s16 *listA;        /* +0x00 */
-    s16 *listB;        /* +0x04 */
-    s16 *parentsInit;  /* +0x08 */
-    s16 *countsInit;   /* +0x0C */
-    u8 *visitedInit;   /* +0x10 */
-    Vector4 *pathInit; /* +0x14 */
-    u8 unmodeled_18[8];
-    s16 *counts;           /* +0x20 */
-    PathTriangle *records; /* +0x24 */
-    Vector4 *points;       /* +0x28 */
-    Vector4 *path;         /* +0x2C */
-    u8 unmodeled_30[4];
-    u8 *visited;   /* +0x34 */
-    s16 *lists[2]; /* +0x38 */
-    s16 *parents;  /* +0x40 */
-} PathScratch;
-
 /* destination = midpoint of source and addend: (source - addend) * 0.5 + addend. */
 static inline void setMidpoint(Vector4 *destination, Vector4 *source, Vector4 *addend) {
     Vu0SubVectorXYZ12(destination, source, addend);
-    x3_xglVectorScaleAddXYZ(destination, destination, 0.5f, addend);
+    x3_xglVectorScaleAddXYZ(destination, destination, addend, 0.5f);
 }
 
 /*
- * Breadth-first search of the triangle graph from recordA to recordB in the
- * scratchpad, then the edge-midpoint path and XZ string pulling (probeCrossesEdgeXZ).
- * Writes the waypoints and node indices to outPoints and outNodes and returns their
- * count, or -1 when there is no path or the scratch overflows.
+ * Breadth-first search of the triangle graph from the agent's walker triangle to its goal triangle in the work area,
+ * then the edge-midpoint path and XZ string pulling (probeCrossesEdgeXZ). Writes the waypoints and node indices to
+ * outPoints and outNodes and returns their count, or -1 when there is no path or the work area overflows.
  */
-s32 x3_pathAgentFindPath(PathSearchView *segment, Vector4 **outPoints, s16 **outNodes) {
-    s32 *sysBase;
-    PathTriangle *edgeRecords;
+s32 x3_pathAgentFindPath(PathAgent *segment, Vector4 **outPoints, s16 **outNodes) {
+    MapRecordGroup *block = sPathCollision.object.block;
+    MapRecord *edgeRecords;
+    Vector4 *points;
     s16 goalNode;
     s16 startNode;
     s16 *frontierList0;
@@ -875,8 +639,7 @@ s32 x3_pathAgentFindPath(PathSearchView *segment, Vector4 **outPoints, s16 **out
     s16 edgeIndex;
     s16 j;
     s16 k;
-    /* walkCount: next-frontier size during the search, then the last path index while pulling (kept: one variable, the
-     * emitted order needs it) */
+    /* walkCount: next-frontier size during the search, then the last path index while pulling */
     s16 walkCount;
     s32 waypointCount;
     s16 headIndex;
@@ -886,31 +649,23 @@ s32 x3_pathAgentFindPath(PathSearchView *segment, Vector4 **outPoints, s16 **out
     s16 *levelCounts;
     s16 *nodeParents;
     s16 *frontierCursor;
-    PathTriangle *edgeRecord;
+    MapRecord *edgeRecord;
     s16 neighbourNode;
-    ScratchBody *scratchBody;
-    PathScratch *pathScratch;
+    PathWork *pathScratch = &sPathWork;
+    Vector4 *path;
 
-    pathScratch = &SPAD(PathScratch, 0x0);
-    sysBase = (s32 *)x3_gSysHandle[0];
-    edgeRecords = (PathTriangle *)(sysBase + 4);
-    pathScratch->records = edgeRecords;
-    startNode = segment->recordA - edgeRecords;
-    goalNode = segment->recordB - edgeRecords;
-    pathScratch->points = (Vector4 *)sysBase[1];
-    pathScratch->lists[0] = pathScratch->listA;
-    pathScratch->lists[1] = pathScratch->listB;
-    pathScratch->parents = pathScratch->parentsInit;
-    pathScratch->counts = pathScratch->countsInit;
-    pathScratch->visited = pathScratch->visitedInit;
-    pathScratch->path = pathScratch->pathInit;
+    edgeRecords = block->records;
+    points = block->vertices;
+    startNode = segment->walkerTriangle - edgeRecords;
+    goalNode = segment->goalTriangle - edgeRecords;
+    path = pathScratch->path;
 
-    for (j = 0; j < ((PathSysHeader *)x3_gSysHandle[0])->nodeCount; j++) {
+    for (j = 0; j < block->recordCount; j++) {
         pathScratch->parents[j] = 1000;
     }
 
     levelCounts = pathScratch->counts;
-    frontierList0 = pathScratch->lists[0];
+    frontierList0 = pathScratch->listA;
     nodeParents = pathScratch->parents;
     listOrder[0] = 0;
     listOrder[1] = 1;
@@ -918,28 +673,26 @@ s32 x3_pathAgentFindPath(PathSearchView *segment, Vector4 **outPoints, s16 **out
     frontierList0[0] = startNode;
     nodeParents[startNode] = 0;
     searchDepth = 1;
-    maxDepth = ((u32)0x70004000 - (u32)pathScratch->path) >> 4;
-    maxDepth -= 2;
+    maxDepth = pathScratch->maxDepth;
     if (startNode != goalNode) {
         for (;;) {
             targetFound = 0;
             frontierEmpty = 1;
-            scratchBody = (ScratchBody *)((u8 *)pathScratch + 8);
             frontierRead = listOrder[0];
             frontierWrite = listOrder[1];
-            frontierCursor = scratchBody->lists[frontierRead];
+            frontierCursor = frontierRead == 0 ? pathScratch->listA : pathScratch->listB;
             walkCount = 0;
-            frontierList1 = scratchBody->lists[frontierWrite];
+            frontierList1 = frontierWrite == 0 ? pathScratch->listA : pathScratch->listB;
             for (j = 0; j < pathScratch->counts[frontierRead]; j++) {
-                edgeRecord = &pathScratch->records[*frontierCursor];
+                edgeRecord = &edgeRecords[*frontierCursor];
                 for (k = 0; k < 3; k++) {
-                    neighbourNode = edgeRecord->tags[k];
+                    neighbourNode = edgeRecord->neighbour[k];
                     if (neighbourNode != -1) {
                         if (searchDepth < nodeParents[neighbourNode]) {
                             nodeParents[neighbourNode] = searchDepth;
-                            frontierList1[walkCount++] = edgeRecord->tags[k];
+                            frontierList1[walkCount++] = edgeRecord->neighbour[k];
                             frontierEmpty = 0;
-                            if (goalNode == edgeRecord->tags[k]) {
+                            if (goalNode == edgeRecord->neighbour[k]) {
                                 targetFound = 1;
                             }
                         }
@@ -962,32 +715,31 @@ s32 x3_pathAgentFindPath(PathSearchView *segment, Vector4 **outPoints, s16 **out
         if (maxDepth < searchDepth || !targetFound) {
             return -1;
         }
-        pathScratch->path[0] = *segment->fromPoint;
+        path[0] = *segment->fromPoint;
         levelCounts[0] = searchDepth + 1;
         frontierList0[0] = startNode;
         frontierList0[searchDepth] = goalNode;
-        (pathScratch->path + searchDepth)[1] = *segment->toPoint;
-        frontierList1 = pathScratch->lists[1];
-        ((Vector4Words *)pathScratch->path)->v.w = 1.0f;
-        (pathScratch->path + searchDepth)[1].w = 1.0f;
+        (path + searchDepth)[1] = *segment->toPoint;
+        frontierList1 = pathScratch->listB;
+        path[0].w = 1.0f;
+        (path + searchDepth)[1].w = 1.0f;
         while (searchDepth > 0) {
-            edgeRecord = &pathScratch->records[frontierList0[searchDepth]];
+            edgeRecord = &edgeRecords[frontierList0[searchDepth]];
             for (k = 0; k < 3; k++) {
-                if (edgeRecord->tags[k] != -1 && nodeParents[edgeRecord->tags[k]] < searchDepth) {
-                    PathEdge *edgeSlotPtr = (PathEdge *)frontierList1;
-                    frontierList0[searchDepth - 1] = edgeRecord->tags[k];
-                    edgeSlotPtr[searchDepth].value = k;
+                if (edgeRecord->neighbour[k] != -1 && nodeParents[edgeRecord->neighbour[k]] < searchDepth) {
+                    frontierList0[searchDepth - 1] = edgeRecord->neighbour[k];
+                    frontierList1[searchDepth] = k;
                     if (k == 0) {
-                        setMidpoint(&pathScratch->path[searchDepth], &pathScratch->points[edgeRecord->pointA],
-                                    &pathScratch->points[edgeRecord->pointB]);
+                        setMidpoint(&path[searchDepth], &points[edgeRecord->vertexIndex[0]],
+                                    &points[edgeRecord->vertexIndex[1]]);
                     } else if (k == 1) {
-                        setMidpoint(&pathScratch->path[searchDepth], &pathScratch->points[edgeRecord->pointB],
-                                    &pathScratch->points[edgeRecord->pointC]);
+                        setMidpoint(&path[searchDepth], &points[edgeRecord->vertexIndex[1]],
+                                    &points[edgeRecord->vertexIndex[2]]);
                     } else if (k == 2) {
-                        setMidpoint(&pathScratch->path[searchDepth], &pathScratch->points[edgeRecord->pointC],
-                                    &pathScratch->points[edgeRecord->pointA]);
+                        setMidpoint(&path[searchDepth], &points[edgeRecord->vertexIndex[2]],
+                                    &points[edgeRecord->vertexIndex[0]]);
                     }
-                    pathScratch->path[searchDepth].w = 0.5f;
+                    path[searchDepth].w = 0.5f;
                     break;
                 }
             }
@@ -1003,26 +755,26 @@ s32 x3_pathAgentFindPath(PathSearchView *segment, Vector4 **outPoints, s16 **out
                     for (searchDepth = walkCount - 2; searchDepth >= 0; searchDepth--) {
                         targetFound = 0;
                         for (j = walkCount - 1; j >= searchDepth; j--) {
-                            edgeRecord = &pathScratch->records[frontierList0[j]];
+                            edgeRecord = &edgeRecords[frontierList0[j]];
                             edgeIndex = frontierList1[j];
                             if (edgeIndex == 0) {
-                                if (!x3_probeCrossesEdgeXZ(&pathScratch->path[walkCount], &pathScratch->path[searchDepth],
-                                                        &pathScratch->points[edgeRecord->pointA],
-                                                        &pathScratch->points[edgeRecord->pointB])) {
+                                if (!x3_probeCrossesEdgeXZ(&path[walkCount], &path[searchDepth],
+                                                           &points[edgeRecord->vertexIndex[0]],
+                                                           &points[edgeRecord->vertexIndex[1]])) {
                                     targetFound = 1;
                                     break;
                                 }
                             } else if (edgeIndex == 1) {
-                                if (!x3_probeCrossesEdgeXZ(&pathScratch->path[walkCount], &pathScratch->path[searchDepth],
-                                                        &pathScratch->points[edgeRecord->pointB],
-                                                        &pathScratch->points[edgeRecord->pointC])) {
+                                if (!x3_probeCrossesEdgeXZ(&path[walkCount], &path[searchDepth],
+                                                           &points[edgeRecord->vertexIndex[1]],
+                                                           &points[edgeRecord->vertexIndex[2]])) {
                                     targetFound = 1;
                                     break;
                                 }
                             } else if (edgeIndex == 2) {
-                                if (!x3_probeCrossesEdgeXZ(&pathScratch->path[walkCount], &pathScratch->path[searchDepth],
-                                                        &pathScratch->points[edgeRecord->pointC],
-                                                        &pathScratch->points[edgeRecord->pointA])) {
+                                if (!x3_probeCrossesEdgeXZ(&path[walkCount], &path[searchDepth],
+                                                           &points[edgeRecord->vertexIndex[2]],
+                                                           &points[edgeRecord->vertexIndex[0]])) {
                                     targetFound = 1;
                                     break;
                                 }
@@ -1036,7 +788,7 @@ s32 x3_pathAgentFindPath(PathSearchView *segment, Vector4 **outPoints, s16 **out
                         s16 idx;
                         pathScratch->counts[1]--;
                         idx = pathScratch->counts[1];
-                        pathScratch->path[idx] = pathScratch->path[searchDepth + 1];
+                        path[idx] = path[searchDepth + 1];
                         nodeParents[idx] = frontierList0[searchDepth + 1];
                     }
                     walkCount = searchDepth + 1;
@@ -1046,7 +798,7 @@ s32 x3_pathAgentFindPath(PathSearchView *segment, Vector4 **outPoints, s16 **out
             pathScratch->counts[1]--;
             headIndex = pathScratch->counts[1];
             nodeParents[headIndex] = startNode;
-            pathScratch->path[headIndex] = pathScratch->path[0];
+            path[headIndex] = path[0];
             nodeParents[pathScratch->counts[0] - 1] = goalNode;
         } else {
             pathScratch->counts[1] = 0;
@@ -1054,150 +806,77 @@ s32 x3_pathAgentFindPath(PathSearchView *segment, Vector4 **outPoints, s16 **out
             nodeParents[1] = goalNode;
         }
     } else {
-        pathScratch->path[0] = *segment->fromPoint;
-        pathScratch->path[1] = *segment->toPoint;
+        path[0] = *segment->fromPoint;
+        path[1] = *segment->toPoint;
         frontierList0[0] = goalNode;
         frontierList0[1] = goalNode;
-        ((Vector4Words *)pathScratch->path)->v.w = 1.0f;
-        ((Vector4Words *)pathScratch->path)[1].v.w = 1.0f;
+        path[0].w = 1.0f;
+        path[1].w = 1.0f;
         pathScratch->parents[0] = goalNode;
         pathScratch->parents[1] = goalNode;
         pathScratch->counts[0] = 2;
         pathScratch->counts[1] = 0;
     }
-    *outPoints = &pathScratch->path[pathScratch->counts[1]];
+    *outPoints = &path[pathScratch->counts[1]];
     *outNodes = &pathScratch->parents[pathScratch->counts[1]];
     waypointCount = pathScratch->counts[0] - pathScratch->counts[1];
-    return (waypointCount > segment->maxNodes - 2) ? -1 : waypointCount;
+    return (waypointCount > segment->pointCapacityLess20 - 2) ? -1 : waypointCount;
 }
 
-/* kept apart: this view reads the same record with other field names and types than PathAgentPathView */
-typedef struct PathAgentValidityView {
-    u8 unk_00[0xC];
-    f32 radiusCopy; /* +0x0C */
-    u8 unk_10[0x1C - 0x10];
-    f32 radiusSquared; /* +0x1C */
-    s32 syncedValue;   /* +0x20 */
-    s32 id;            /* +0x24 */
-    u8 unk_28[0x2C - 0x28];
-    s32 actorFlags;        /* +0x2C */
-    PathAgentOwner *owner; /* +0x30 */
-    u8 unk_34[0x4C - 0x34];
-    PathPoint *pathPoints; /* +0x4C: PathPoint array */
-    u8 unk_50[0x6A - 0x50];
-    s16 steerFrames; /* +0x6A */
-    u8 unk_6C[0x6E - 0x6C];
-    s16 pointsAhead; /* +0x6E */
-    u8 unk_70[0x80 - 0x70];
-    s32 stateFlags; /* +0x80 */
-    u8 unk_84[0x86 - 0x84];
-    s16 backwardCheckIndex; /* +0x86 */
-} PathAgentValidityView;
-
 /*
- * One step of the path validity check (stateFlags): in phase 0x20000000 it probes with probeSegmentBlocked
- * and sets 0x20000 when the path is blocked, then moves to phase 0x40000000; in
+ * One step of the path validity check (agentBits): in phase 0x20000000 it probes with probeSegmentBlocked
+ * and sets 0x20000 when the path is blocked, then moves to phase 0x40000000. In
  * phase 0x40000000 it probes the other way and moves to 0x20000000 (the probe
  * flag depends on pointsAhead). With neither phase set it enters phase 0x20000000.
  */
-void x3_pathAgentValidityCheck(PathAgentValidityView *actor) {
+void x3_pathAgentValidityCheck(PathAgent *actor) {
     x3_pointScratchSet(0.0f, 1.0f);
-    if (actor->stateFlags & 0x20000000) {
+    if (actor->agentBits & 0x20000000) {
         s32 mask = 0x01000000;
         if (actor->pointsAhead == 0) {
             mask = 0x40000000;
         }
-        if (x3_probeSegmentBlocked((PathSearchView *)actor, 0x80000000 | mask) != 0) {
-            actor->stateFlags |= 0x20000;
+        if (x3_probeSegmentBlocked(actor, 0x80000000 | mask) != 0) {
+            actor->agentBits |= 0x20000;
         }
-        actor->stateFlags = (actor->stateFlags & ~0x20000000) | 0x40000000;
-    } else if (actor->stateFlags & 0x40000000) {
+        actor->agentBits = (actor->agentBits & ~0x20000000) | 0x40000000;
+    } else if (actor->agentBits & 0x40000000) {
         s32 mask = 0x02000000;
         if (actor->pointsAhead == 0) {
             mask = 0x20000000;
         }
-        if (x3_probeSegmentBlocked((PathSearchView *)actor, 0x80000000 | mask) != 0) {
-            actor->stateFlags |= 0x20000;
+        if (x3_probeSegmentBlocked(actor, 0x80000000 | mask) != 0) {
+            actor->agentBits |= 0x20000;
         }
-        actor->stateFlags = (actor->stateFlags & ~0x40000000) | 0x20000000;
+        actor->agentBits = (actor->agentBits & ~0x40000000) | 0x20000000;
     } else {
-        actor->stateFlags |= 0x20000000;
+        actor->agentBits |= 0x20000000;
     }
 }
 
-typedef struct PathPointView {
-    f32 x;
-    f32 position;
-    f32 z;
-    f32 w;
-} PathPointView;
-
-/* kept apart: +0x4C pathPoints is PathPointView * here and PathPoint * in PathAgentPathView */
-typedef struct PathAgentReplanView {
-    u8 unk_00[0xC];
-    f32 radiusCopy; /* +0x0C */
-    u8 unk_10[0x1C - 0x10];
-    f32 radiusSquared; /* +0x1C */
-    s32 syncedValue;   /* +0x20 */
-    s32 id;            /* +0x24 */
-    u8 unk_28[0x2C - 0x28];
-    s32 actorFlags;        /* +0x2C */
-    PathAgentOwner *owner; /* +0x30 */
-    u8 unk_34[0x40 - 0x34];
-    Vector4 *position; /* +0x40 */
-    u8 unk_44[0x4C - 0x44];
-    PathPointView *pathPoints; /* +0x4C: PathPointView array */
-    u16 *keyIndices;           /* +0x50 */
-    Vector4 *target;           /* +0x54 */
-    u8 unk_58[0x5C - 0x58];
-    f32 rangeSquared; /* +0x5C */
-    u8 unk_60[0x6A - 0x60];
-    s16 steerFrames;         /* +0x6A */
-    s16 pointCapacityLess20; /* +0x6C */
-    s16 pointsAhead;         /* +0x6E */
-    u16 nextWaypoint;        /* +0x70 */
-    s16 lastWaypoint;        /* +0x72 */
-    s16 framesSinceSearch;   /* +0x74 */
-    u8 unk_76[0x78 - 0x76];
-    u32 flags; /* +0x78 */
-    u8 unk_7C[0x80 - 0x7C];
-    u32 stateFlags;         /* +0x80 */
-    s16 forwardCheckIndex;  /* +0x84 */
-    s16 backwardCheckIndex; /* +0x86 */
-    u8 unk_88[0xA4 - 0x88];
-    u32 steerFlags; /* +0xA4 */
-} PathAgentReplanView;
-
-/* * Breadth-first pathfinder over the triangle graph in the scratchpad work * area, followed by edge-midpoint path
- * construction and XZ string-pulling with * probeCrossesEdgeXZ. Writes the resulting point and node pointers to
- * outPoints * and outNodes and returns the waypoint count (or -1 on failure / overflow). */ s32 x3_pathAgentFindPath(PathSearchView *segment, Vector4 **outPoints, s16 **outNodes);
-
-/* Replans the path when stateFlags 0x20000 is set: copies the points that pathAgentFindPath returns, resets the check
+/* Replans the path when agentBits 0x20000 is set: copies the points that pathAgentFindPath returns, resets the check
  * indexes and runs the shortcut tick six times. When the search fails (-1) it drops the path and sets steerFlags 0x800.
  * Always returns 1. */
-s32 x3_pathAgentReplan(PathAgentReplanView *actor) {
-    struct {
-        PathPointView *keys;
-        u16 *indices;
-    } keyLookup;
+s32 x3_pathAgentReplan(PathAgent *actor) {
+    Vector4 *keys;
+    s16 *indices;
     s32 pointCapacityLess20;
     s32 i;
     u32 newExtraFlags;
 
     pointCapacityLess20 = 0;
-    if (actor->stateFlags & 0x20000) {
+    if (actor->agentBits & 0x20000) {
         actor->nextWaypoint = 0;
         actor->lastWaypoint = 0;
         actor->pointsAhead = 0;
-        pointCapacityLess20 = x3_pathAgentFindPath(actor, &keyLookup.keys, &keyLookup.indices);
+        pointCapacityLess20 = x3_pathAgentFindPath(actor, &keys, &indices);
         if (pointCapacityLess20 != -1) {
             for (i = 0; i < pointCapacityLess20; i++) {
-                actor->pathPoints[i] = keyLookup.keys[i];
-                actor->keyIndices[i] = keyLookup.indices[i];
+                actor->pathPoints[i] = keys[i];
+                actor->keyIndices[i] = indices[i];
             }
-            /* kept: removing this self-cast changes the object code (checked) */
-            actor->flags = (u16)actor->flags;
-            actor->stateFlags &= ~0x20000;
+            actor->avoidWord = (u16)actor->avoidWord;
+            actor->agentBits &= ~0x20000;
             actor->nextWaypoint = 0;
             actor->lastWaypoint = pointCapacityLess20 - 1;
             actor->pointsAhead = pointCapacityLess20;
@@ -1205,18 +884,18 @@ s32 x3_pathAgentReplan(PathAgentReplanView *actor) {
             actor->framesSinceSearch = 0;
             actor->backwardCheckIndex = pointCapacityLess20 - 1;
             actor->forwardCheckIndex = 0;
-            x3_pathAgentShortcutReset((PathAgentPathView *)actor);
+            x3_pathAgentShortcutReset(actor);
             for (i = 0; i < 6; i++) {
-                x3_pathAgentShortcutTick((PathAgentPathView *)actor);
+                x3_pathAgentShortcutTick(actor);
             }
-            actor->stateFlags &= ~4;
+            actor->agentBits &= ~4;
         }
     }
     if (pointCapacityLess20 == -1) {
-        newExtraFlags = actor->steerFlags | 0x800;
-        actor->stateFlags &= ~0xE0000;
-        actor->stateFlags |= 4;
-        actor->steerFlags = newExtraFlags;
+        newExtraFlags = actor->steerOutput.flags | 0x800;
+        actor->agentBits &= ~0xE0000;
+        actor->agentBits |= 4;
+        actor->steerOutput.flags = newExtraFlags;
         actor->nextWaypoint = 0;
         actor->lastWaypoint = 0;
         actor->pointsAhead = 0;
@@ -1224,337 +903,187 @@ s32 x3_pathAgentReplan(PathAgentReplanView *actor) {
         actor->framesSinceSearch = 0;
         actor->forwardCheckIndex = 0;
         actor->backwardCheckIndex = 0;
-        actor->flags = 0;
+        actor->avoidWord = 0;
     }
     return 1;
 }
 
-typedef struct PathAgentOwnerView {
-    u8 unk_00[0x14];
-    f32 radius; /* +0x14 */
-    u8 unk_18[0x24 - 0x18];
-    f32 center; /* +0x24 */
-    u8 unk_28[0x54 - 0x28];
-    f32 angle; /* +0x54 */
-    u8 unk_58[0x6A0 - 0x58];
-    s32 ownerValue; /* +0x6A0 */
-    u8 unk_6A4[0x6CC - 0x6A4];
-    f32 boundRadius; /* +0x6CC */
-} PathAgentOwnerView;
-
-/* kept apart: +0x28 pathKey, the union at +0x10 and +0x30 owner use other types than PathAgentPathView */
-typedef struct PathAgentGoalView PathAgentGoalView;
-
-struct PathAgentGoalView {
-    DoublewordAlignedVector4 origin; /* +0x00: w is the owner radius */
-    union {
-        Vector4 vector;
-        f32 values[4];
-    } point;                   /* +0x10: y receives the lookup result, w the squared radius */
-    s32 syncedValue;           /* +0x20 */
-    s32 id;                    /* +0x24 */
-    PathPointView *pathKey;    /* +0x28 */
-    s32 actorFlags;            /* +0x2C */
-    PathAgentOwnerView *owner; /* +0x30 */
-    union {
-        PathAgentOwnerView *owner;
-        PathAgentGoalView *actor;
-    } link;                    /* +0x34 */
-    s32 walkerTriangle;        /* +0x38 */
-    s32 goalTriangle;          /* +0x3C */
-    Vector4 *position;         /* +0x40 */
-    Vector4 *anchor;           /* +0x44 */
-    Vector4 *source;           /* +0x48 */
-    PathPointView *pathPoints; /* +0x4C: PathPointView array */
-    u16 *keyIndices;           /* +0x50 */
-    Vector4 *target;           /* +0x54 */
-    u8 unk_58[0x5C - 0x58];
-    f32 rangeSquared; /* +0x5C */
-    f32 radius;       /* +0x60 */
-    u8 unk_64[0x6A - 0x64];
-    s16 steerFrames;         /* +0x6A */
-    s16 pointCapacityLess20; /* +0x6C */
-    s16 pointsAhead;         /* +0x6E */
-    u16 nextWaypoint;        /* +0x70 */
-    s16 lastWaypoint;        /* +0x72 */
-    s16 framesSinceSearch;   /* +0x74 */
-    u8 unk_76[0x78 - 0x76];
-    u32 flags; /* +0x78 */
-    u8 unk_7C[0x80 - 0x7C];
-    u32 stateFlags;         /* +0x80 */
-    s16 forwardCheckIndex;  /* +0x84 */
-    s16 backwardCheckIndex; /* +0x86 */
-    u8 unk_88[0xA4 - 0x88];
-    u32 steerFlags; /* +0xA4 */
-};
-
-static s32 sPathCollision[7];
-void x3_UnduCheck();
 void x3_xglMatrixStackUnit(void);
 void x3_xglMatrixStackRotY(f32 angle);
 void x3_xglMatrixStackMulVector(Vector4 *result, Vector4 *vector);
 
-/*
- * Refreshes the value fields of a PathAgentGoalView from its owner or linked actor.
- * The bound (owner->boundRadius) is copied first; then the stateFlags mode
- * (flags & 0xF0: 0x10..0x50) selects walkerTriangle and goalTriangle, using UnduCheck
- * lookups when 0x400 is set. steerFlags is cleared at the end.
- */
-typedef f32 (*LookupFn)();
+/* The local origin of a goal: the agent's origin offset, turned by the angle when bit 0x800 is set. */
+static void pathGoalLocalOrigin(PathAgent *actor, f32 angle, Vector4 *localOrigin) {
+    if (actor->agentBits & 0x800) {
+        x3_xglMatrixStackUnit();
+        x3_xglMatrixStackRotY(angle);
+        x3_xglMatrixStackMulVector(localOrigin, &actor->origin);
+    } else {
+        *localOrigin = actor->origin;
+    }
+}
 
 /*
- * Per-tick update of the goal of a path agent (PathAgentGoalView): range and radius from the owner bound, then
- * walkerTriangle and goalTriangle chosen by the link kind (stateFlags & 0xF0 = 0x10 .. 0x50); lookups go
- * through UnduCheck with the path collision block sPathCollision; steerFlags is cleared at the end.
+ * Per-tick update of the goal of a path agent: range and radius from the owner bound, then walkerTriangle and
+ * goalTriangle chosen by the link kind (agentBits & 0xF0 = 0x10 .. 0x50). The lookups go through UnduCheck with the
+ * path collision object. steerOutput.flags is cleared at the end.
  */
-void x3_pathAgentGoalUpdate(PathAgentGoalView *actor) {
+void x3_pathAgentGoalUpdate(PathAgent *actor) {
     DoublewordAlignedVector4 localOrigin;
-    PathAgentGoalView *linked;
-    PathAgentOwnerView *owner;
-    s32 *lookupBlock;
-    s32 linkedFlags;
+    PathAgent *linked;
+    XenoActor *owner;
     Vector4 *sourcePosition;
     Vector4 *lookupFromPoint;
-    PathAgentGoalView *lookupToPoint;
+    Vector4 *lookupToPoint;
     u32 linkFlags;
+    MapCollisionObject *lookup = &sPathCollision.object;
 
     owner = actor->owner;
     if (owner != 0) {
-        actor->rangeSquared = owner->boundRadius * owner->boundRadius;
-        actor->radius = owner->boundRadius;
+        actor->rangeSquared = OWNER_BOUND(owner) * OWNER_BOUND(owner);
+        actor->radius = OWNER_BOUND(owner);
     }
-    linkFlags = actor->stateFlags;
+    linkFlags = actor->agentBits;
     if ((linkFlags & 0xF0) == 0x10) {
-        actor->walkerTriangle = owner->ownerValue;
+        actor->walkerTriangle = OWNER_RECORD(owner);
     } else if ((linkFlags & 0xF0) == 0x20) {
-        actor->walkerTriangle = owner->ownerValue;
+        actor->walkerTriangle = OWNER_RECORD(owner);
         if (linkFlags & 0x400) {
-            if (linkFlags & 0x800) {
-                x3_xglMatrixStackUnit();
-                x3_xglMatrixStackRotY(actor->link.owner->angle);
-                x3_xglMatrixStackMulVector(&localOrigin, &actor->origin);
-            } else {
-                localOrigin = actor->origin;
-            }
-            actor->point.vector = *actor->source;
-            ((LookupFn)x3_UnduCheck)(&actor->point.vector, &localOrigin, sPathCollision);
-            actor->goalTriangle = sPathCollision[0];
-        } else if (actor->link.owner != 0) {
-            actor->goalTriangle = actor->link.owner->ownerValue;
+            pathGoalLocalOrigin(actor, actor->link.actor->rotation.y, &localOrigin);
+            actor->point = *actor->pendingToPoint;
+            x3_UnduCheck(&actor->point, &localOrigin, lookup);
+            actor->goalTriangle = lookup->record;
+        } else if (actor->link.actor != 0) {
+            actor->goalTriangle = OWNER_RECORD(actor->link.actor);
         } else {
             actor->goalTriangle = 0;
         }
     } else if ((linkFlags & 0xF0) == 0x40) {
-        linked = actor->link.actor;
-        actor->walkerTriangle = owner->ownerValue;
+        linked = actor->link.agent;
+        actor->walkerTriangle = OWNER_RECORD(owner);
         if (linkFlags & 0x400) {
-            if (linkFlags & 0x800) {
-                x3_xglMatrixStackUnit();
-                x3_xglMatrixStackRotY(linked->owner->angle);
-                x3_xglMatrixStackMulVector(&localOrigin, &actor->origin);
-            } else {
-                localOrigin = actor->origin;
-            }
-            sourcePosition = linked->position;
-            actor->point.vector = *sourcePosition;
-            actor->source = sourcePosition;
-            actor->point.values[1] = ((LookupFn)x3_UnduCheck)(&actor->point.vector, &localOrigin, sPathCollision);
-            actor->goalTriangle = sPathCollision[0];
+            pathGoalLocalOrigin(actor, linked->owner->rotation.y, &localOrigin);
+            sourcePosition = linked->fromPoint;
+            actor->point = *sourcePosition;
+            actor->pendingToPoint = sourcePosition;
+            actor->point.y = x3_UnduCheck(&actor->point, &localOrigin, lookup);
+            actor->goalTriangle = lookup->record;
         } else {
-            actor->anchor = linked->position;
-            actor->goalTriangle = linked->owner->ownerValue;
+            actor->toPoint = linked->fromPoint;
+            actor->goalTriangle = OWNER_RECORD(linked->owner);
         }
     } else if ((linkFlags & 0xF0) == 0x30) {
-        lookupBlock = sPathCollision;
-        actor->walkerTriangle = owner->ownerValue;
-        x3_UnduCheck(actor->position, 0, lookupBlock);
-        actor->walkerTriangle = lookupBlock[0];
-        if (actor->stateFlags & 0x400) {
-            actor->point.vector = *actor->source;
-            lookupFromPoint = &actor->point.vector;
-            lookupToPoint = actor;
+        actor->walkerTriangle = OWNER_RECORD(owner);
+        x3_UnduCheck(actor->fromPoint, 0, lookup);
+        actor->walkerTriangle = lookup->record;
+        if (actor->agentBits & 0x400) {
+            actor->point = *actor->pendingToPoint;
+            lookupFromPoint = &actor->point;
+            lookupToPoint = &actor->origin;
         } else {
-            lookupFromPoint = actor->anchor;
+            lookupFromPoint = actor->toPoint;
             lookupToPoint = 0;
         }
-        ((LookupFn)x3_UnduCheck)(lookupFromPoint, lookupToPoint, lookupBlock);
-        actor->goalTriangle = lookupBlock[0];
+        x3_UnduCheck(lookupFromPoint, lookupToPoint, lookup);
+        actor->goalTriangle = lookup->record;
     } else if ((linkFlags & 0xF0) == 0x50) {
-        linked = actor->link.actor;
-        linkedFlags = linked->actorFlags;
-        actor->walkerTriangle = owner->ownerValue;
-        if (linkedFlags != 0) {
+        ObstacleEntry *obstacle = actor->link.obstacle;
+
+        actor->walkerTriangle = OWNER_RECORD(owner);
+        if (obstacle->active != 0) {
             if (linkFlags & 0x400) {
-                if (linkFlags & 0x800) {
-                    x3_xglMatrixStackUnit();
-                    x3_xglMatrixStackRotY(linked->pathKey->position);
-                    x3_xglMatrixStackMulVector(&localOrigin, &actor->origin);
-                } else {
-                    localOrigin = actor->origin;
-                }
-                actor->point.vector = *actor->source;
-                ((LookupFn)x3_UnduCheck)(&actor->point.vector, &localOrigin, sPathCollision);
-                actor->goalTriangle = sPathCollision[0];
+                pathGoalLocalOrigin(actor, obstacle->directionRef->y, &localOrigin);
+                actor->point = *actor->pendingToPoint;
+                x3_UnduCheck(&actor->point, &localOrigin, lookup);
+                actor->goalTriangle = lookup->record;
             } else {
-                actor->goalTriangle = linked->syncedValue;
+                actor->goalTriangle = obstacle->record;
             }
         } else {
             actor->goalTriangle = 0;
         }
     }
-    actor->steerFlags = 0;
+    actor->steerOutput.flags = 0;
 }
 
-/* Syncs an obstacle with its owner: flag 0x200 copies the owner value and the plain and squared bound radius; flag
- * 0x100 finds the triangle of actor->id through UnduCheck into sPathCollision. */
-void x3_obstacleSync(PathAgentPathView *actor) {
+/* Syncs an obstacle with its owner: flag 0x200 copies the owner triangle and the plain and squared bound radius, flag
+ * 0x100 finds the triangle of its position through UnduCheck with the path collision object. */
+void x3_obstacleSync(ObstacleEntry *actor) {
     f32 radius;
-    f32 radiusSquared;
-    f32 radiusCopy;
-    s32 actorFlags;
-    s32 ownerValue;
-    s32 lookedUpSyncValue;
-    PathAgentOwner *owner;
+    unsigned int actorFlags;
+    XenoActor *owner;
 
-    actorFlags = actor->actorFlags;
+    actorFlags = actor->active;
     if (actorFlags & 0x200) {
         owner = actor->owner;
         if (owner != 0) {
-            radius = owner->boundRadius;
-            ownerValue = owner->ownerValue;
-            radiusSquared = radius * radius;
-            actor->syncedValue = ownerValue;
-            actor->radiusSquared = radiusSquared;
-            radiusCopy = owner->boundRadius;
-            actor->radiusCopy = radiusCopy;
+            radius = OWNER_BOUND(owner);
+            actor->record = OWNER_RECORD(owner);
+            actor->direction.w = radius * radius;
+            actor->position.w = OWNER_BOUND(owner);
         }
     } else if (actorFlags & 0x100) {
-        x3_UnduCheck(actor->id, 0, sPathCollision);
-        lookedUpSyncValue = sPathCollision[0];
-        actor->syncedValue = lookedUpSyncValue;
+        x3_UnduCheck(actor->positionRef, 0, &sPathCollision.object);
+        actor->record = sPathCollision.object.record;
     }
 }
 
-typedef struct PathCollisionBlock {
-    s32 lookup[7];                      /* +0x00 */
-    unsigned short *groupTriangleCount; /* +0x1C */
-    s32 pathAreaAddr;                   /* +0x20 */
-    u8 unmodeled_24[0x30 - 0x24];
-    s32 searchCounter; /* +0x30: search counter, 0..31 */
-    u8 unmodeled_34[0x38 - 0x34];
-    s32 agentCount;    /* +0x38: number of path agents (32), copied to the scratchpad at +0x50 */
-    s32 obstacleCount; /* +0x3C: number of obstacles, copied to the scratchpad at +0x54 */
-} PathCollisionBlock;
-
-typedef union ScratchHalf {
-    short value;
-    unsigned short bits;
-} ScratchHalf;
-
 /*
- * Sets up the scratchpad work area of the path search and advances the search counter (state in sPathCollision, a
- * PathCollisionBlock): searchCounter wraps modulo 32, and when a triangle group is set the table of pointers at
- * 0x70000000 is written for it. Returns 1 when the work area was set up, 0 when no group is set. No stream is
- * scheduled.
+ * Sets up the work area of the path search and advances the search counter: searchCounter wraps modulo 32, and when a
+ * mesh is set the tables are reset for it. Returns 1 when the work area was set up, 0 when no mesh is set. No stream is
+ * scheduled. The console sized its tables by the triangle count, only the longest path it had room for depends on
+ * it, so that one number is kept.
  */
 s32 x3_pathScratchSetup(void) {
     s32 nextIndex;
-    unsigned short cursorValue;
-    s32 cursorOffset;
-    s32 pathAreaAddr;
-    s32 slotTableBase;
-    s32 srcDAddr;
-    s32 srcEAddr;
-    nextIndex = (*(PathCollisionBlock *)&sPathCollision).searchCounter + 1;
-    (*(PathCollisionBlock *)&sPathCollision).searchCounter = nextIndex;
+    unsigned short triangleCount;
+    s32 pathOffset;
+
+    nextIndex = sPathCollision.searchCounter + 1;
+    sPathCollision.searchCounter = nextIndex;
     if (nextIndex >= 32) {
-        (*(PathCollisionBlock *)&sPathCollision).searchCounter = nextIndex - 32;
+        sPathCollision.searchCounter = nextIndex - 32;
     }
-    if ((*(PathCollisionBlock *)&sPathCollision).groupTriangleCount != 0) {
-        slotTableBase = 0x70000508;
-        cursorValue = *(*(PathCollisionBlock *)&sPathCollision).groupTriangleCount;
-        cursorOffset = cursorValue * 2;
-        srcDAddr = slotTableBase + cursorOffset;
-        srcEAddr = 0x7000050C + cursorOffset;
-        pathAreaAddr = (0x7000051B + cursorOffset) & -16;
-        SPAD(s32, 0x00) = 0x70000058;
-        SPAD(s32, 0x04) = 0x700002B0;
-        SPAD(s32, 0x0C) = srcDAddr;
-        SPAD(s32, 0x10) = srcEAddr;
-        SPAD(s32, 0x18) = (cursorValue + 15) & -16;
-        SPAD(ScratchHalf, 0x1E).bits = 0xFF;
-        SPAD(s32, 0x50) = (*(PathCollisionBlock *)&sPathCollision).agentCount;
-        SPAD(s32, 0x54) = (*(PathCollisionBlock *)&sPathCollision).obstacleCount;
-        SPAD(s32, 0x08) = slotTableBase;
-        SPAD(s32, 0x14) = pathAreaAddr;
-        (*(PathCollisionBlock *)&sPathCollision).pathAreaAddr = pathAreaAddr;
+    if (sPathCollision.object.block != 0) {
+        triangleCount = sPathCollision.object.block->recordCount;
+        pathOffset = (PATH_SCRATCH_TABLES_END + triangleCount * 2) & -16;
+        sPathWork.visitedSize = (triangleCount + 15) & -16;
+        sPathWork.generation = 0xFF;
+        sPathWork.maxDepth = ((PATH_SCRATCH_SIZE - pathOffset) >> 4) - 2;
+        if (sPathWork.maxDepth > PATH_WORK_POINTS - 3) {
+            sPathWork.maxDepth = PATH_WORK_POINTS - 3;
+        }
+        sPathCollision.object.recordSet = &sPathRecordSet;
         return 1;
     }
     return 0;
 }
 
-/* kept apart: +0x4C pathPoints is PathPointView *, +0x70 nextWaypoint is u16 and +0x78 flags is u32 */
-typedef struct PathAgentWaypointView {
-    u8 unk_00[0xC];
-    f32 radiusCopy; /* +0x0C */
-    u8 unk_10[0x1C - 0x10];
-    f32 radiusSquared; /* +0x1C */
-    s32 syncedValue;   /* +0x20 */
-    s32 id;            /* +0x24 */
-    u8 unk_28[0x2C - 0x28];
-    s32 actorFlags;        /* +0x2C */
-    PathAgentOwner *owner; /* +0x30 */
-    u8 unk_34[0x40 - 0x34];
-    Vector4 *position; /* +0x40 */
-    u8 unk_44[0x4C - 0x44];
-    PathPointView *pathPoints; /* +0x4C: PathPointView array */
-    u8 unk_50[0x54 - 0x50];
-    Vector4 *target; /* +0x54 */
-    u8 unk_58[0x5C - 0x58];
-    f32 rangeSquared; /* +0x5C */
-    u8 unk_60[0x6A - 0x60];
-    s16 steerFrames;         /* +0x6A */
-    s16 pointCapacityLess20; /* +0x6C */
-    s16 pointsAhead;         /* +0x6E */
-    u16 nextWaypoint;        /* +0x70 */
-    s16 lastWaypoint;        /* +0x72 */
-    u8 unk_74[0x78 - 0x74];
-    u32 flags; /* +0x78 */
-    u8 unk_7C[0x84 - 0x7C];
-    s16 forwardCheckIndex;  /* +0x84 */
-    s16 backwardCheckIndex; /* +0x86 */
-} PathAgentWaypointView;
-
 /*
- * Advances the nextWaypoint of a PathAgentWaypointView along its pathPoints. With flags 0x20000
+ * Advances the nextWaypoint of an agent along its pathPoints. With avoidWord 0x20000
  * set it clears the flag once the target is within rangeSquared. Otherwise, with
  * pointsAhead set, it measures the current pathPoints key against the position (VU0 sub)
  * and steps nextWaypoint, wrapping at pointCapacityLess20. The nextWaypoint step ends at lastWaypoint.
  */
-void x3_pathAgentWaypointStep(PathAgentWaypointView *actor) {
+void x3_pathAgentWaypointStep(PathAgent *actor) {
     Vector4 delta;
     f32 distanceSquared;
     u32 flags;
 
-    flags = actor->flags;
+    flags = actor->avoidWord;
     if (flags & 0x20000) {
-        Vu0SubVectorXYZ12(&delta, actor->target, actor->position);
+        Vu0SubVectorXYZ12(&delta, &actor->avoidBlock->target, actor->fromPoint);
         delta.x *= 0.5f;
         delta.z *= 0.5f;
         distanceSquared = delta.x * delta.x + delta.z * delta.z;
         if (distanceSquared < actor->rangeSquared) {
-            actor->flags = flags & 0xFFFF;
+            actor->avoidWord = flags & 0xFFFF;
         }
     } else if (actor->pointsAhead != 0) {
         s16 nextWaypoint = actor->nextWaypoint;
         u16 savedCursor = actor->nextWaypoint;
-        __asm__ __volatile__("lqc2 vf1, %1\n"
-                             "lqc2 vf2, 0(%2)\n"
-                             "vsub.xyz vf1, vf1, vf2\n"
-                             "sqc2 vf1, 0(%0)\n"
-                             :
-                             : "r"(&delta), "m"(actor->pathPoints[nextWaypoint]), "r"(actor->position)
-                             : "memory");
+
+        Vu0SubVectorXYZ12(&delta, &actor->pathPoints[nextWaypoint], actor->fromPoint);
         distanceSquared = delta.x * delta.x + delta.z * delta.z;
         if (distanceSquared < actor->rangeSquared) {
             if (actor->lastWaypoint != nextWaypoint) {
@@ -1568,241 +1097,107 @@ void x3_pathAgentWaypointStep(PathAgentWaypointView *actor) {
             } else {
                 actor->pointsAhead = 0;
             }
-            actor->flags = flags & 0xFFFF;
+            actor->avoidWord = flags & 0xFFFF;
         }
     }
 }
 
-/* Detour room check for stateFlags 0x80000: runs pathAgentDetourWallNear once. The result sets 0x20000 (and clears
+/* Detour room check for avoidWord 0x80000: runs pathAgentDetourWallNear once. The result sets 0x20000 (and clears
  * 0x10000) when it returns 0.0f, otherwise 0x40000. */
-void x3_pathAgentDetourCheck(PathAgentPathView *actor) {
-    s32 stateFlags;
+void x3_pathAgentDetourCheck(PathAgent *actor) {
+    u32 avoidWord;
 
     x3_pointScratchSet(0.0f, 1.0f);
-    stateFlags = actor->stateFlags;
-    if (stateFlags & 0x80000) {
-        actor->stateFlags = stateFlags & ~0x80000;
-        /* kept: the detour room check reads the agent through PathAgentDetourView */
-        if (x3_pathAgentDetourWallNear((PathAgentDetourView *)actor) == 0.0f) {
-            actor->stateFlags = (actor->stateFlags & ~0x10000) | 0x20000;
+    avoidWord = actor->avoidWord;
+    if (avoidWord & 0x80000) {
+        actor->avoidWord = avoidWord & ~0x80000;
+        if (x3_pathAgentDetourWallNear(actor) == 0.0f) {
+            actor->avoidWord = (actor->avoidWord & ~0x10000) | 0x20000;
         } else {
-            actor->stateFlags |= 0x40000;
+            actor->avoidWord |= 0x40000;
         }
     }
 }
 
-typedef struct MotionPoint {
-    union {
-        f32 x;
-        u8 xBytes[4];
-    };
-    union {
-        f32 y;
-        u8 yBytes[4];
-    };
-    union {
-        f32 z;
-        u8 zBytes[4];
-    };
-    union {
-        f32 w;
-        u8 wBytes[4];
-    };
-} MotionPoint;
-
-typedef struct SidestepMotion {
-    MotionPoint origin; /* +0x00 */
-    MotionPoint anchor; /* +0x10 */
-    u8 unmodeled_20[0xC];
-    union {
-        f32 mode; /* +0x2C */
-        s32 modeWord;
-    };
-    f32 dirX; /* +0x30 */
-    u8 unmodeled_34[4];
-    f32 dirZ; /* +0x38 */
-    union {
-        f32 sign; /* +0x3C */
-        s32 signWord;
-    };
-    MotionPoint current; /* +0x40: w is the step timer */
-} SidestepMotion;
-
-typedef struct PathAgentSidestepView {
-    u8 unmodeled_00[0x30];
-    PathAgentOwnerView *owner; /* +0x30 */
-    u8 unmodeled_34[0xC];
-    MotionPoint *position; /* +0x40 */
-    u8 unmodeled_44[0x10];
-    SidestepMotion *motion; /* +0x54 */
-    s16 *keyOut;            /* +0x58 */
-    u8 unmodeled_5C[0x1C];
-    union {
-        s32 flags;
-        u32 flagBits;
-    }; /* +0x78 */
-} PathAgentSidestepView;
-
-typedef struct CollisionRequest {
-    s32 value;
-    u8 unmodeled_04[6];
-    s16 mode;
-    u8 unmodeled_0C[0x10];
-    s32 base;
-} CollisionRequest;
-
 /*
- * One step of a pathPoints probe actor: moves its motion point along the signed direction,
- * probes the ground under it with UnduCheck (groundY, -1000 when nothing is hit) and
- * updates keyOut and the flags, then flips the sign and advances the mode and step counter.
+ * One step of the sidestep search: moves the motion point (the avoidance block's normal) along the signed direction,
+ * probes the ground under it with UnduCheck (groundY, -1000 when nothing is hit) and updates the key and the flags, then
+ * flips the sign and advances the mode and step counter. The block's direction.w is the mode, offset.x and offset.z the
+ * direction, offset.w the sign.
  */
-void x3_pathAgentSidestepStep(PathAgentSidestepView *actor) {
+void x3_pathAgentSidestepStep(PathAgent *actor) {
     DoublewordAlignedVector4 moveStep;
     f32 groundY;
-    s32 keyBase;
     s32 flagWord;
+    PathContact *motion = actor->avoidBlock;
+    Vector4 *position = actor->fromPoint;
+    MapCollisionObject *lookup = &sPathCollision.object;
 
-    keyBase = ((CollisionRequest *)sPathCollision)->base + 0x10;
-    if (actor->motion->mode == 3.0f) {
-        actor->motion->current.x -= actor->motion->dirX * actor->motion->sign * (16.0f - actor->motion->current.w);
-        actor->motion->current.z -= actor->motion->dirZ * actor->motion->sign * (16.0f - actor->motion->current.w);
-    } else if (actor->motion->mode == 1.0f) {
-        actor->motion->current.x +=
-            actor->motion->dirX * actor->motion->sign * (2.0f * (7.0f - actor->motion->current.w));
-        actor->motion->current.z +=
-            actor->motion->dirZ * actor->motion->sign * (2.0f * (7.0f - actor->motion->current.w));
+    if (motion->direction.w == 3.0f) {
+        motion->normal.x -= motion->offset.x * motion->offset.w * (16.0f - motion->normal.w);
+        motion->normal.z -= motion->offset.z * motion->offset.w * (16.0f - motion->normal.w);
+    } else if (motion->direction.w == 1.0f) {
+        motion->normal.x += motion->offset.x * motion->offset.w * (2.0f * (7.0f - motion->normal.w));
+        motion->normal.z += motion->offset.z * motion->offset.w * (2.0f * (7.0f - motion->normal.w));
     } else {
-        actor->motion->current.x += actor->motion->dirX * actor->motion->sign * actor->motion->current.w;
-        actor->motion->current.z += actor->motion->dirZ * actor->motion->sign * actor->motion->current.w;
+        motion->normal.x += motion->offset.x * motion->offset.w * motion->normal.w;
+        motion->normal.z += motion->offset.z * motion->offset.w * motion->normal.w;
     }
-    moveStep = (DoublewordAlignedVector4){actor->motion->current.x - actor->position->x, 0.0f,
-                                          actor->motion->current.z - actor->position->z, 1.0f};
+    moveStep = (DoublewordAlignedVector4){motion->normal.x - position->x, 0.0f, motion->normal.z - position->z, 1.0f};
     {
         DoublewordAlignedVector4 probe;
-        probe = (DoublewordAlignedVector4){actor->position->x, actor->position->y, actor->position->z, 1.0f};
-        ((CollisionRequest *)sPathCollision)->mode = 0x4001;
-        ((CollisionRequest *)sPathCollision)->value = actor->owner->ownerValue;
-        groundY = ((LookupFn)x3_UnduCheck)(&probe, &moveStep, sPathCollision);
-        ((CollisionRequest *)sPathCollision)->mode = 0x4003;
+        probe = (DoublewordAlignedVector4){position->x, position->y, position->z, 1.0f};
+        lookup->bits = 0x4001;
+        lookup->record = OWNER_RECORD(actor->owner);
+        groundY = x3_UnduCheck(&probe, &moveStep, lookup);
+        lookup->bits = 0x4003;
     }
-    if (groundY != -1000.0f) {
-        actor->motion->current.y = groundY;
-        actor->motion->origin = actor->motion->current;
-        flagWord = actor->flags;
-        *actor->keyOut = (u32)(((CollisionRequest *)sPathCollision)->value - keyBase) >> 4;
-        actor->flags = (flagWord | 0x10000) & ~0x40000;
+    if (groundY != MAP_HEIGHT_NONE) {
+        motion->normal.y = groundY;
+        motion->target = motion->normal;
+        flagWord = actor->avoidWord;
+        /* The triangle number of the ground under the point, in the table of the mesh. */
+        *actor->detourTriangles = (s16)(lookup->record - lookup->block->records);
+        actor->avoidWord = (flagWord | 0x10000) & ~0x40000;
     } else {
-        actor->flags |= 0x40000;
+        actor->avoidWord |= 0x40000;
     }
-    if (actor->motion->mode == 2.0f) {
-        if ((s32)actor->motion->current.w & 1) {
-            if (!(actor->flags & 0x40000000) && groundY != -1000.0f) {
-                actor->flags |= 0x40000000;
+    if (motion->direction.w == 2.0f) {
+        if ((s32)motion->normal.w & 1) {
+            if (!(actor->avoidWord & 0x40000000) && groundY != MAP_HEIGHT_NONE) {
+                actor->avoidWord |= 0x40000000;
             }
-        } else if (actor->flags >= 0 && groundY != -1000.0f) {
-            actor->flags |= 0x80000000;
+        } else if ((s32)actor->avoidWord >= 0 && groundY != MAP_HEIGHT_NONE) {
+            actor->avoidWord |= 0x80000000;
         }
     }
-    actor->motion->sign = -actor->motion->sign;
-    actor->motion->current.w += 1.0f;
-    if (actor->motion->current.w > 10.0f) {
-        if (actor->motion->mode == 1.0f) {
-            actor->motion->current = actor->motion->anchor;
-            actor->motion->mode = 2.0f;
-            actor->motion->current.w = 1.0f;
-        } else if (actor->motion->mode == 2.0f) {
-            actor->motion->current.x = actor->position->x + actor->motion->dirX * -5.0f;
-            actor->motion->current.y = actor->position->y;
-            actor->motion->current.z = actor->position->z + actor->motion->dirZ * -5.0f;
-            actor->motion->mode = 3.0f;
-            actor->motion->current.w = 6.0f;
-            actor->flags = (actor->flags & ~0xFFF) | ((actor->flags & 0xFFF) + 1);
-        } else if (actor->motion->mode == 3.0f) {
-            actor->motion->current.w = 1.0f;
-            actor->flags |= 0x200000;
+    motion->offset.w = -motion->offset.w;
+    motion->normal.w += 1.0f;
+    if (motion->normal.w > 10.0f) {
+        if (motion->direction.w == 1.0f) {
+            motion->normal = motion->contact;
+            motion->direction.w = 2.0f;
+            motion->normal.w = 1.0f;
+        } else if (motion->direction.w == 2.0f) {
+            motion->normal.x = position->x + motion->offset.x * -5.0f;
+            motion->normal.y = position->y;
+            motion->normal.z = position->z + motion->offset.z * -5.0f;
+            motion->direction.w = 3.0f;
+            motion->normal.w = 6.0f;
+            actor->avoidWord = (actor->avoidWord & ~0xFFF) | ((actor->avoidWord & 0xFFF) + 1);
+        } else if (motion->direction.w == 3.0f) {
+            motion->normal.w = 1.0f;
+            actor->avoidWord |= 0x200000;
         }
     }
 }
 
-/* Block the avoidance writes into: contact point, direction, offset and normal vectors. */
-typedef union ScratchView {
-    Vector4 vector;
-    s32 words[4];
-} ScratchView;
-
-typedef struct ContactOutput {
-    u8 unk_00[0x10];
-    Vector4 contact;       /* +0x10 */
-    ScratchView direction; /* +0x20 */
-    ScratchView offset;    /* +0x30 */
-    ScratchView normal;    /* +0x40 */
-} ContactOutput;
-
-/* kept apart: the contact pass reads +0x30 as the owner and +0x54/+0x58 as the output and writeback blocks */
-typedef struct PathAgentAvoidView {
-    u8 unk_00[0x20];
-    f32 headingX; /* +0x20 */
-    u8 unk_24[0x4];
-    f32 headingZ; /* +0x28 */
-    u8 unk_2C[0x4];
-    PathAgentOwner *owner; /* +0x30 */
-    u8 unk_34[0x4];
-    Vector4 *pointRef; /* +0x38 */
-    u8 unk_3C[0x4];
-    Vector4 *fromPoint; /* +0x40 */
-    Vector4 *toPoint;   /* +0x44 */
-    u8 unk_48[0x4];
-    Vector4 *linkedPoints; /* +0x4C */
-    u8 unk_50[0x4];
-    ContactOutput *output; /* +0x54 */
-    s16 *writeback;        /* +0x58 */
-    u8 unk_5C[0x4];
-    f32 radius; /* +0x60 */
-    u8 unk_64[0x6E - 0x64];
-    s16 pointsAhead;  /* +0x6E */
-    s16 nextWaypoint; /* +0x70 */
-    u8 unk_72[0x76 - 0x72];
-    s16 sideSign; /* +0x76 */
-    u32 flags;    /* +0x78 */
-    u8 unk_7C[0x4];
-    s32 agentBits; /* +0x80 */
-    u8 unk_84[0xB0 - 0x84];
-} PathAgentAvoidView;
-
-typedef struct ObstacleAvoidView {
-    u8 unk_00[0x0C];
-    f32 radius; /* +0x0C */
-    u8 unk_10[0x20 - 0x10];
-    s32 pointCount;  /* +0x20 */
-    Vector4 *points; /* +0x24 */
-    u8 unk_28[0x2C - 0x28];
-    s32 active; /* +0x2C */
-    u8 unk_30[0x10];
-} ObstacleAvoidView;
-
-static PathAgent *gPathAgentTable;
-static ObstacleEntry *gObstacleTable;
-
-#define avoidAgentAt(index) ((PathAgentAvoidView *)((index) * sizeof(PathAgentAvoidView) + (s32)gPathAgentTable))
-#define avoidAgentIn(table, index) ((PathAgentAvoidView *)((index) * sizeof(PathAgentAvoidView) + (s32)(table)))
-#define avoidObstacleAt(index) ((ObstacleAvoidView *)((index) * sizeof(ObstacleAvoidView) + (s32)gObstacleTable))
-
-typedef struct PathAgentTableView {
-    PathAgent *records;
-} PathAgentTableView;
-
-#define pathAgentTableView() (((PathAgentTableView *)&gPathAgentTable)->records)
-
-/* libgcc double-to-float truncation (dptofp), called by address in the original */
-
-extern f32 dptofp(double);
-
 /*
- * Finds the nearest contact segment or channel of a PathAgentAvoidView node within
- * its radius, writes the node output (normal, direction, offset, contact point) and the
- * writeback slot, then applies the flag transitions and calls the sidestep search pathAgentSidestepStep for a contact.
+ * Finds the nearest contact agent or obstacle of a path agent within its radius, writes the avoidance block (normal,
+ * direction, offset, contact point) and the contact triangle slot, then applies the flag transitions and calls the
+ * sidestep search pathAgentSidestepStep for a contact.
  */
-void x3_pathAgentAvoid(PathAgentAvoidView *node) {
+void x3_pathAgentAvoid(PathAgent *node) {
     s32 contactFound = 0;
     s32 bestSegment = -1;
     s32 bestChannel = -1;
@@ -1811,10 +1206,9 @@ void x3_pathAgentAvoid(PathAgentAvoidView *node) {
     f32 bestDot;
     f32 pointDistSq = 0.0f;
     u32 flags;
-    PathAgent *table;
-    ContactOutput *output;
-    PathAgentAvoidView *segment;
-    ObstacleAvoidView *channel;
+    PathAgent *segment;
+    ObstacleEntry *channel;
+    PathContact *output = node->avoidBlock;
     Vector4 scratch;
     f32 deltaZ;
     f32 heightDist;
@@ -1830,7 +1224,7 @@ void x3_pathAgentAvoid(PathAgentAvoidView *node) {
     if (!(node->agentBits & 0x1000)) {
         return;
     }
-    flags = node->flags;
+    flags = node->avoidWord;
     if (flags & 0x100000) {
         return;
     }
@@ -1838,12 +1232,11 @@ void x3_pathAgentAvoid(PathAgentAvoidView *node) {
         contactFound = 1;
     } else {
         bestDot = 0.0f;
-        for (index = 0; index < 32; index++) {
+        for (index = 0; index < PATH_AGENT_COUNT; index++) {
             f32 deltaX;
             f32 planarDistSq;
 
-            table = gPathAgentTable;
-            segment = avoidAgentIn(table, index);
+            segment = &gPathAgentTable[index];
             if (!(segment->agentBits & 0x1000)) {
                 continue;
             }
@@ -1860,76 +1253,71 @@ void x3_pathAgentAvoid(PathAgentAvoidView *node) {
             if (absYDelta < 0.0) {
                 absYDelta = 0.0 - absYDelta;
             }
-            heightDist = dptofp(absYDelta);
+            heightDist = (f32)absYDelta;
             deltaZ = other->z - from->z;
             planarDistSq = deltaX * deltaX + deltaZ * deltaZ;
-            if (node->owner->radius + segment->owner->radius < heightDist) {
+            if (OWNER_HEIGHT(node->owner) + OWNER_HEIGHT(segment->owner) < heightDist) {
                 continue;
             }
             if (!(planarDistSq < 64.0f)) {
                 continue;
             }
-            headingDot = node->headingX * segment->headingX + node->headingZ * segment->headingZ;
+            headingDot = node->heading.x * segment->heading.x + node->heading.z * segment->heading.z;
             if (bestDot < headingDot) {
                 continue;
             }
             radiusSq = (node->radius + segment->radius) * (node->radius + segment->radius);
-            flags = node->flags;
+            flags = node->avoidWord;
             if (flags & 0x20000) {
-                pointDistSq = x3_segmentPointDistanceSquaredXZ((Vector4 *)node->output, from, other, &scratch);
+                pointDistSq = x3_segmentPointDistanceSquaredXZ(&output->target, from, other, &scratch);
                 if (pointDistSq < radiusSq) {
-                    node->flags = (u16)node->flags;
-                    flags = node->flags;
-                    table = pathAgentTableView();
+                    node->avoidWord = (u16)node->avoidWord;
+                    flags = node->avoidWord;
                 } else {
-                    flags = node->flags;
-                    table = gPathAgentTable;
+                    flags = node->avoidWord;
                 }
                 from = node->fromPoint;
             }
             if (flags & 0x10000) {
-                pointDistSq = x3_segmentPointDistanceSquaredXZ((Vector4 *)node->output, from,
-                                                            avoidAgentIn(table, index)->fromPoint, &scratch);
+                pointDistSq = x3_segmentPointDistanceSquaredXZ(&output->target, from, segment->fromPoint, &scratch);
             } else if (node->pointsAhead != 0) {
-                pointDistSq = x3_segmentPointDistanceSquaredXZ(&node->linkedPoints[node->nextWaypoint], from,
-                                                            avoidAgentIn(table, index)->fromPoint, &scratch);
+                pointDistSq = x3_segmentPointDistanceSquaredXZ(&node->pathPoints[node->nextWaypoint], from,
+                                                               segment->fromPoint, &scratch);
             } else {
-                pointDistSq =
-                    x3_segmentPointDistanceSquaredXZ(node->toPoint, from, avoidAgentIn(table, index)->fromPoint, &scratch);
+                pointDistSq = x3_segmentPointDistanceSquaredXZ(node->toPoint, from, segment->fromPoint, &scratch);
             }
             if (!(pointDistSq < radiusSq)) {
                 continue;
             }
-            flags = node->flags;
+            flags = node->avoidWord;
             if (!(flags & 0x30000) && planarDistSq < bestScore) {
                 bestSegment = index;
                 bestScore = planarDistSq;
-                node->output->normal.vector.x = deltaX;
-                node->output->normal.vector.z = deltaZ;
-                node->output->normal.words[1] = 0;
+                output->normal.x = deltaX;
+                output->normal.z = deltaZ;
+                output->normal.y = 0.0f;
                 if (pointDistSq == bestDot) {
-                    node->output->direction.vector.x = -deltaZ;
-                    node->output->direction.vector.z = deltaX;
+                    output->direction.x = -deltaZ;
+                    output->direction.z = deltaX;
                 } else {
-                    node->output->direction.vector.x = scratch.x;
-                    node->output->direction.vector.z = scratch.z;
+                    output->direction.x = scratch.x;
+                    output->direction.z = scratch.z;
                 }
             }
             contactFound = 1;
         }
-        for (index = 0; (u32)index < (u32)sPathCollision[15]; index++) {
+        for (index = 0; (u32)index < (u32)sPathCollision.obstacleCount; index++) {
             f32 deltaX;
             f32 planarDistSq;
-            Vector4 *other;
 
-            channel = avoidObstacleAt(index);
+            channel = &gObstacleTable[index];
             if (!(channel->active & 0x1000)) {
                 continue;
             }
-            if (node->toPoint == channel->points) {
+            if (node->toPoint == channel->positionRef) {
                 continue;
             }
-            other = channel->points;
+            other = channel->positionRef;
             from = node->fromPoint;
             deltaX = other->x - from->x;
             deltaZ = other->z - from->z;
@@ -1937,183 +1325,132 @@ void x3_pathAgentAvoid(PathAgentAvoidView *node) {
             if (!(planarDistSq < 64.0f)) {
                 continue;
             }
-            radiusSq = (node->radius + channel->radius) * (node->radius + channel->radius);
-            flags = node->flags;
+            radiusSq = (node->radius + channel->position.w) * (node->radius + channel->position.w);
+            flags = node->avoidWord;
             if (flags & 0x20000) {
-                pointDistSq = x3_segmentPointDistanceSquaredXZ((Vector4 *)node->output, from, other, &scratch);
+                pointDistSq = x3_segmentPointDistanceSquaredXZ(&output->target, from, other, &scratch);
                 if (pointDistSq < radiusSq) {
-                    node->flags = (u16)node->flags;
-                    flags = node->flags;
+                    node->avoidWord = (u16)node->avoidWord;
+                    flags = node->avoidWord;
                     from = node->fromPoint;
                 } else {
-                    flags = node->flags;
+                    flags = node->avoidWord;
                     from = node->fromPoint;
                 }
             }
             if (flags & 0x10000) {
-                pointDistSq = x3_segmentPointDistanceSquaredXZ((Vector4 *)node->output, from,
-                                                            avoidObstacleAt(index)->points, &scratch);
+                pointDistSq = x3_segmentPointDistanceSquaredXZ(&output->target, from, channel->positionRef, &scratch);
             } else if (node->pointsAhead != 0) {
-                pointDistSq = x3_segmentPointDistanceSquaredXZ(&node->linkedPoints[node->nextWaypoint], from,
-                                                            avoidObstacleAt(index)->points, &scratch);
+                pointDistSq = x3_segmentPointDistanceSquaredXZ(&node->pathPoints[node->nextWaypoint], from,
+                                                               channel->positionRef, &scratch);
             } else {
-                pointDistSq =
-                    x3_segmentPointDistanceSquaredXZ(node->toPoint, from, avoidObstacleAt(index)->points, &scratch);
+                pointDistSq = x3_segmentPointDistanceSquaredXZ(node->toPoint, from, channel->positionRef, &scratch);
             }
             if (!(pointDistSq < radiusSq)) {
                 continue;
             }
-            flags = node->flags;
+            flags = node->avoidWord;
             if (!(flags & 0x30000) && planarDistSq < bestScore) {
                 bestChannel = index;
                 bestScore = planarDistSq;
-                node->output->normal.vector.x = deltaX;
-                node->output->normal.vector.z = deltaZ;
-                output = node->output;
-                output->normal.words[1] = 0;
-                if (pointDistSq == output->normal.vector.y) {
-                    node->output->direction.vector.x = -deltaZ;
-                    node->output->direction.vector.z = deltaX;
+                output->normal.x = deltaX;
+                output->normal.z = deltaZ;
+                output->normal.y = 0.0f;
+                if (pointDistSq == output->normal.y) {
+                    output->direction.x = -deltaZ;
+                    output->direction.z = deltaX;
                 } else {
-                    node->output->direction.vector.x = scratch.x;
-                    node->output->direction.vector.z = scratch.z;
+                    output->direction.x = scratch.x;
+                    output->direction.z = scratch.z;
                 }
             }
             contactFound = 1;
         }
         if (bestChannel != -1) {
-            ObstacleAvoidView *best = avoidObstacleAt(bestChannel);
+            ObstacleEntry *best = &gObstacleTable[bestChannel];
 
-            node->output->contact = *best->points;
-            if (best->pointCount == 0) {
-                s32 firstPoint = sPathCollision[7] + 16;
-
-                node->writeback[1] = (u32)-firstPoint >> 4;
-            } else {
-                node->writeback[1] = 30000;
-            }
-            node->output->direction.words[1] = 0;
-            x3_MMathNormalizeVector2(&scratch, &node->output->direction.vector);
-            node->output->direction.vector.x = scratch.x;
-            node->output->direction.vector.z = scratch.z;
-            node->output->direction.vector.w = 1.0f;
+            output->contact = *best->positionRef;
+            /* The original stored 30000 here for an obstacle that has a triangle and the triangle's number from the
+             * start of the table for one that has none. The number of a missing triangle depended on where the console
+             * had loaded the mesh, so 30000 (no triangle) is stored for both. */
+            node->detourTriangles[1] = 30000;
+            output->direction.y = 0.0f;
+            x3_MMathNormalizeVector2(&scratch, &output->direction);
+            output->direction.x = scratch.x;
+            output->direction.z = scratch.z;
+            output->direction.w = 1.0f;
             x3_xglVectorScaleXYZ(&scratch, &scratch, node->radius * 1.2f);
-            node->output->offset.vector.x = scratch.x;
-            node->output->offset.vector.z = ((ScratchView *)&scratch)->vector.z;
-            node->output->offset.vector.w = node->sideSign;
+            output->offset.x = scratch.x;
+            output->offset.z = scratch.z;
+            output->offset.w = node->sideSign;
             node->sideSign = -node->sideSign;
-            x3_MMathNormalizeVector2(&node->output->normal.vector, &node->output->normal.vector);
-            node->output->normal.vector.x = avoidObstacleAt(bestChannel)->points->x;
-            node->output->normal.vector.y = avoidObstacleAt(bestChannel)->points->y;
-            node->output->normal.vector.z = avoidObstacleAt(bestChannel)->points->z;
-            node->output->normal.vector.w = 6.0f;
+            x3_MMathNormalizeVector2(&output->normal, &output->normal);
+            output->normal.x = best->positionRef->x;
+            output->normal.y = best->positionRef->y;
+            output->normal.z = best->positionRef->z;
+            output->normal.w = 6.0f;
         } else if (bestSegment != -1) {
-            PathAgentAvoidView *best = avoidAgentAt(bestSegment);
-            s32 firstPoint;
+            PathAgent *best = &gPathAgentTable[bestSegment];
 
-            node->output->contact = *best->fromPoint;
-            firstPoint = sPathCollision[7] + 16;
-            node->writeback[1] = ((u32)best->pointRef - firstPoint) >> 4;
-            node->output->direction.words[1] = 0;
-            x3_MMathNormalizeVector2(&scratch, &node->output->direction.vector);
-            node->output->direction.vector.x = scratch.x;
-            node->output->direction.vector.z = scratch.z;
-            node->output->direction.vector.w = 1.0f;
+            output->contact = *best->fromPoint;
+            if (best->walkerTriangle != 0) {
+                node->detourTriangles[1] = (s16)(best->walkerTriangle - sPathCollision.object.block->records);
+            } else {
+                /* B23: an agent without a triangle gave a number from a null pointer, 30000 (no triangle) is stored */
+                X3_ORIGINAL_DEFECT(B23, "path agent contact without a triangle");
+                node->detourTriangles[1] = 30000;
+            }
+            output->direction.y = 0.0f;
+            x3_MMathNormalizeVector2(&scratch, &output->direction);
+            output->direction.x = scratch.x;
+            output->direction.z = scratch.z;
+            output->direction.w = 1.0f;
             x3_xglVectorScaleXYZ(&scratch, &scratch, node->radius * 1.2f);
-            node->output->offset.vector.x = scratch.x;
-            node->output->offset.vector.z = ((ScratchView *)&scratch)->vector.z;
-            node->output->offset.vector.w = node->sideSign;
+            output->offset.x = scratch.x;
+            output->offset.z = scratch.z;
+            output->offset.w = node->sideSign;
             node->sideSign = -node->sideSign;
-            x3_MMathNormalizeVector2(&node->output->normal.vector, &node->output->normal.vector);
-            node->output->normal.vector.x = avoidAgentAt(bestSegment)->fromPoint->x;
-            node->output->normal.vector.y = avoidAgentAt(bestSegment)->fromPoint->y;
-            node->output->normal.vector.z = avoidAgentAt(bestSegment)->fromPoint->z;
-            node->output->normal.vector.w = 6.0f;
+            x3_MMathNormalizeVector2(&output->normal, &output->normal);
+            output->normal.x = best->fromPoint->x;
+            output->normal.y = best->fromPoint->y;
+            output->normal.z = best->fromPoint->z;
+            output->normal.w = 6.0f;
         }
-        flags = node->flags;
+        flags = node->avoidWord;
     }
     if (contactFound) {
         if (!(flags & 0x20000)) {
-            x3_pathAgentSidestepStep((PathAgentSidestepView *)node);
-            flags = node->flags;
+            x3_pathAgentSidestepStep(node);
+            flags = node->avoidWord;
         }
     } else if (flags & 0x10000) {
-        node->flags = flags | 0x80000;
-        flags = node->flags;
+        node->avoidWord = flags | 0x80000;
+        flags = node->avoidWord;
     } else if (flags & 0x20000) {
-        node->flags = flags & 0xF000;
-        flags = node->flags;
+        node->avoidWord = flags & 0xF000;
+        flags = node->avoidWord;
     }
     phaseBits = flags & 0xFFF;
     if (flags & 0xFFFF0000) {
         if (phaseBits >= 2) {
-            node->flags = (flags | 0x100000) & 0xFFFFF000;
-            flags = node->flags;
+            node->avoidWord = (flags | 0x100000) & 0xFFFFF000;
+            flags = node->avoidWord;
         }
     } else {
-        node->flags = flags & 0xF000;
-        flags = node->flags;
+        node->avoidWord = flags & 0xF000;
+        flags = node->avoidWord;
     }
     if (flags & 0x200000) {
-        node->flags = flags & 0xFFFF;
+        node->avoidWord = flags & 0xFFFF;
     }
-}
-
-typedef struct PathAgentPose {
-    DoublewordAlignedVector4 position;
-} PathAgentPose;
-
-/* kept apart: +0x6A steerFrames is u16 here, not s16 as in PathAgentPathView */
-typedef struct PathAgentSteerView {
-    u8 unk_00[0xC];
-    f32 radiusCopy; /* +0x0C */
-    u8 unk_10[0x1C - 0x10];
-    f32 radiusSquared; /* +0x1C */
-    s32 syncedValue;   /* +0x20 */
-    s32 id;            /* +0x24 */
-    u8 unk_28[0x2C - 0x28];
-    s32 actorFlags;        /* +0x2C */
-    PathAgentOwner *owner; /* +0x30 */
-    u8 unk_34[0x40 - 0x34];
-    Vector4 *fromVector; /* +0x40 */
-    Vector4 *toVector;   /* +0x44 */
-    u8 unk_48[0x4C - 0x48];
-    PathPoint *pathPoints; /* +0x4C: PathPoint array */
-    u8 unk_50[0x54 - 0x50];
-    Vector4 *targetVector; /* +0x54 */
-    u8 unk_58[0x64 - 0x58];
-    f32 threshold; /* +0x64 */
-    u8 unk_68[0x6A - 0x68];
-    u16 steerFrames; /* +0x6A */
-    u8 unk_6C[0x6E - 0x6C];
-    s16 pointsAhead;  /* +0x6E */
-    s16 nextWaypoint; /* +0x70 */
-    u8 unk_72[0x78 - 0x72];
-    s32 stateFlags;  /* +0x78 */
-    f32 scale;       /* +0x7C */
-    s32 motionFlags; /* +0x80 */
-    u8 unk_84[0x86 - 0x84];
-    s16 backwardCheckIndex; /* +0x86 */
-    u8 unk_88[0x90 - 0x88];
-    DoublewordAlignedVector4 scratch; /* +0x90 */
-    Vector4 *selectedVector;          /* +0xA0 */
-    s32 cursorFlags;                  /* +0xA4 */
-} PathAgentSteerView;
-
-/* VU0 helper: difference = minuend - subtrahend on the xyz lanes (vsub.xyz), one lqc2 pair and one sqc2. */
-static inline void vu0SubVectorXYZ12(Vector4 *difference, const Vector4 *minuend, const Vector4 *subtrahend) {
-    __asm__ __volatile__("lqc2 vf1, 0(%4)\n\tlqc2 vf2, 0(%5)\n\tvsub.xyz vf1, vf1, vf2\n\tsqc2 vf1, 0(%6)"
-                         : "=m"(difference->x), "=m"(difference->y), "=m"(difference->z), "=m"(difference->w)
-                         : "r"(minuend), "r"(subtrahend), "r"(difference));
 }
 
 /*
- * Per-tick steering update of a PathAgentSteerView: computes the unit direction in
- * scratch from the from/target/pathPoints vectors (VU0 sub, then normalize), zeroes
- * the stored position when stateFlags bit 4 is set, and copies scratch to the
- * position record unless motion (motionFlags 0x4000) asks for a blended step.
+ * Per-tick steering update of an agent: computes the unit direction in steerOutput.direction from the from, target and
+ * pathPoints vectors (VU0 sub, then normalize), zeroes the stored heading when avoidWord bit 4 is set, and blends it
+ * into the heading when the motion flag 0x4000 asks for a blended step.
  */
-void x3_pathAgentSteer(PathAgentSteerView *actor) {
+void x3_pathAgentSteer(PathAgent *actor) {
     f32 dotProduct;
     f32 scratchLengthSquared;
     f32 zeroDot;
@@ -2122,187 +1459,131 @@ void x3_pathAgentSteer(PathAgentSteerView *actor) {
     f32 zeroScratch;
     Vector4 *toVector;
     s32 motionFlagSet;
-    s32 stateFlagsCopy;
+    Vector4 *pose = &actor->heading;
+    DoublewordAlignedVector4 *scratchVector = &actor->steerOutput.direction;
 
     actor->steerFrames = actor->steerFrames + 1;
-    if ((s16)actor->steerFrames >= 1000) {
+    if (actor->steerFrames >= 1000) {
         actor->steerFrames = 1000;
-        actor->cursorFlags |= 0x1000;
+        actor->steerOutput.flags |= 0x1000;
     }
-    if (actor->stateFlags & 4) {
+    if (actor->avoidWord & 4) {
         zeroAtStop = 0.0f;
-        ((PathAgentPose *)&actor->syncedValue)->position.z = zeroAtStop;
-        ((PathAgentPose *)&actor->syncedValue)->position.y = zeroAtStop;
-        ((PathAgentPose *)&actor->syncedValue)->position.x = zeroAtStop;
-        ((DoublewordVector4 *)&actor->scratch)->words[1] = ((DoublewordVector4 *)&actor->syncedValue)->words[1];
-        ((DoublewordVector4 *)&actor->scratch)->words[0] = ((DoublewordVector4 *)&actor->syncedValue)->words[0];
+        pose->z = zeroAtStop;
+        pose->y = zeroAtStop;
+        pose->x = zeroAtStop;
+        *scratchVector = *(DoublewordAlignedVector4 *)pose;
         return;
     }
-    if (actor->stateFlags & 0x20000) {
-        vu0SubVectorXYZ12(&actor->scratch, actor->targetVector, actor->fromVector);
-        x3_MMathNormalizeVector2(&actor->scratch, &actor->scratch);
-        actor->selectedVector = actor->targetVector;
-        actor->motionFlags &= 0xFFFBFFFF;
+    if (actor->avoidWord & 0x20000) {
+        Vu0SubVectorXYZ12(scratchVector, &actor->avoidBlock->target, actor->fromPoint);
+        x3_MMathNormalizeVector2(scratchVector, scratchVector);
+        actor->steerOutput.selected = &actor->avoidBlock->target;
+        actor->agentBits &= 0xFFFBFFFF;
     } else if (actor->pointsAhead == 0) {
-        toVector = actor->toVector;
-        vu0SubVectorXYZ12(&actor->scratch, toVector, actor->fromVector);
-        actor->selectedVector = toVector;
-        scratchLengthSquared = actor->scratch.x * actor->scratch.x + actor->scratch.z * actor->scratch.z;
-        ((union {
-             u16 value;
-             s32 alias;
-         } *)&actor->steerFrames)
-            ->value = 0;
-        if (actor->motionFlags & 0x40000) {
-            dotProduct = actor->scratch.x * ((PathAgentPose *)&actor->syncedValue)->position.x +
-                         actor->scratch.z * ((PathAgentPose *)&actor->syncedValue)->position.z;
+        toVector = actor->toPoint;
+        Vu0SubVectorXYZ12(scratchVector, toVector, actor->fromPoint);
+        actor->steerOutput.selected = toVector;
+        scratchLengthSquared = scratchVector->x * scratchVector->x + scratchVector->z * scratchVector->z;
+        actor->steerFrames = 0;
+        if (actor->agentBits & 0x40000) {
+            dotProduct = scratchVector->x * pose->x + scratchVector->z * pose->z;
             zeroDot = 0.0f;
             if (dotProduct < zeroDot) {
-                ((PathAgentPose *)&actor->syncedValue)->position.z = zeroDot;
-                actor->cursorFlags |= 0x2000;
-                ((PathAgentPose *)&actor->syncedValue)->position.y = zeroDot;
-                ((PathAgentPose *)&actor->syncedValue)->position.x = zeroDot;
+                pose->z = zeroDot;
+                actor->steerOutput.flags |= 0x2000;
+                pose->y = zeroDot;
+                pose->x = zeroDot;
             }
         } else {
-            actor->motionFlags |= 0x40000;
+            actor->agentBits |= 0x40000;
         }
-        if (scratchLengthSquared < actor->threshold) {
+        if (scratchLengthSquared < actor->radiusSquared) {
             zeroScratch = 0.0f;
-            actor->scratch.w = zeroScratch;
-            actor->scratch.z = zeroScratch;
-            actor->scratch.y = zeroScratch;
-            actor->scratch.x = zeroScratch;
-            ((DoublewordVector4 *)&actor->syncedValue)->words[0] = ((DoublewordVector4 *)&actor->scratch)->words[0];
-            ((DoublewordVector4 *)&actor->syncedValue)->words[1] = ((DoublewordVector4 *)&actor->scratch)->words[1];
-            actor->cursorFlags |= 0x200;
+            scratchVector->w = zeroScratch;
+            scratchVector->z = zeroScratch;
+            scratchVector->y = zeroScratch;
+            scratchVector->x = zeroScratch;
+            *(DoublewordAlignedVector4 *)pose = *scratchVector;
+            actor->steerOutput.flags |= 0x200;
             return;
         }
-        x3_MMathNormalizeVector2(&actor->scratch, &actor->scratch);
+        x3_MMathNormalizeVector2(scratchVector, scratchVector);
     } else {
-        vu0SubVectorXYZ12(&actor->scratch, &((DoublewordAlignedVector4 *)actor->pathPoints)[actor->nextWaypoint],
-                          actor->fromVector);
-        x3_MMathNormalizeVector2(&actor->scratch, &actor->scratch);
-        actor->selectedVector = &((DoublewordAlignedVector4 *)actor->pathPoints)[actor->nextWaypoint];
-        actor->motionFlags &= 0xFFFBFFFF;
+        Vu0SubVectorXYZ12(scratchVector, &actor->pathPoints[actor->nextWaypoint], actor->fromPoint);
+        x3_MMathNormalizeVector2(scratchVector, scratchVector);
+        actor->steerOutput.selected = &actor->pathPoints[actor->nextWaypoint];
+        actor->agentBits &= 0xFFFBFFFF;
     }
-    stateFlagsCopy = actor->stateFlags;
-    /* kept: the empty do/while(0) orders the two loads below (checked) */
-    do {
-    } while (0);
-    motionFlagSet = actor->motionFlags & 0x4000;
-    /* kept: both arms below are the same blend (the match needs the two copies) */
-    if (stateFlagsCopy < 0) {
-        if (motionFlagSet != 0) {
-            scale = actor->scale;
-            vu0SubVectorXYZ12(&actor->scratch, &actor->scratch, &((PathAgentPose *)&actor->syncedValue)->position);
-            x3_xglVectorScaleAddXYZ(&((PathAgentPose *)&actor->syncedValue)->position, &actor->scratch, scale,
-                                 &((PathAgentPose *)&actor->syncedValue)->position);
-            x3_MMathNormalizeVector2(&((PathAgentPose *)&actor->syncedValue)->position,
-                                  &((PathAgentPose *)&actor->syncedValue)->position);
-            ((DoublewordVector4 *)&actor->scratch)->words[0] = ((DoublewordVector4 *)&actor->syncedValue)->words[0];
-            ((DoublewordVector4 *)&actor->scratch)->words[1] = ((DoublewordVector4 *)&actor->syncedValue)->words[1];
-            return;
-        }
-        ((DoublewordVector4 *)&actor->syncedValue)->words[0] = ((DoublewordVector4 *)&actor->scratch)->words[0];
-        ((DoublewordVector4 *)&actor->syncedValue)->words[1] = ((DoublewordVector4 *)&actor->scratch)->words[1];
-    } else {
-        if (motionFlagSet != 0) {
-            scale = actor->scale;
-            vu0SubVectorXYZ12(&actor->scratch, &actor->scratch, &((PathAgentPose *)&actor->syncedValue)->position);
-            x3_xglVectorScaleAddXYZ(&((PathAgentPose *)&actor->syncedValue)->position, &actor->scratch, scale,
-                                 &((PathAgentPose *)&actor->syncedValue)->position);
-            x3_MMathNormalizeVector2(&((PathAgentPose *)&actor->syncedValue)->position,
-                                  &((PathAgentPose *)&actor->syncedValue)->position);
-            ((DoublewordVector4 *)&actor->scratch)->words[0] = ((DoublewordVector4 *)&actor->syncedValue)->words[0];
-            ((DoublewordVector4 *)&actor->scratch)->words[1] = ((DoublewordVector4 *)&actor->syncedValue)->words[1];
-            return;
-        }
-        ((DoublewordVector4 *)&actor->syncedValue)->words[0] = ((DoublewordVector4 *)&actor->scratch)->words[0];
-        ((DoublewordVector4 *)&actor->syncedValue)->words[1] = ((DoublewordVector4 *)&actor->scratch)->words[1];
+    motionFlagSet = actor->agentBits & 0x4000;
+    /* The original had one copy of this blend for each sign of avoidWord, the two are the same. */
+    if (motionFlagSet != 0) {
+        scale = actor->scale;
+        Vu0SubVectorXYZ12(scratchVector, scratchVector, pose);
+        x3_xglVectorScaleAddXYZ(pose, scratchVector, pose, scale);
+        x3_MMathNormalizeVector2(pose, pose);
+        *scratchVector = *(DoublewordAlignedVector4 *)pose;
+        return;
     }
+    *(DoublewordAlignedVector4 *)pose = *scratchVector;
 }
 
-static PathAgent *gPathAgentTable;
-static ObstacleEntry *gObstacleTable;
-u8 *x3_auxBufferGet();
-
-/* Clears the path agent table (32 records) and the obstacle table (32 entries) in the aux buffer, then initialises the
- * path collision block sPathCollision for 32 obstacles. */
-void x3_pathAgentSystemInit(void) {
+/* Clears the path agent table and the obstacle table and initialises the path collision object for the given number of
+ * obstacles. */
+static void pathSystemReset(s32 obstacleCount) {
     s32 i;
-    ObstacleEntry *channels;
 
-    gPathAgentTable = (PathAgent *)x3_auxBufferGet();
-    channels = (ObstacleEntry *)((u8 *)gPathAgentTable + 0x1600);
-    gObstacleTable = channels;
-    for (i = 31; i >= 0; i--) {
+    for (i = PATH_AGENT_COUNT - 1; i >= 0; i--) {
         gPathAgentTable[i].agentBits = 0;
     }
-    channels = gObstacleTable;
-    for (i = 31; i >= 0; i--) {
-        channels[i].active = 0;
+    for (i = obstacleCount - 1; i >= 0; i--) {
+        gObstacleTable[i].active = 0;
     }
-    i = 0x20;
-    sPathCollision[12] = -1;
-    sPathCollision[14] = i;
-    sPathCollision[15] = i;
-    /* kept: sPathCollision is the static s32[7] block; the callee reads it as the MapCollisionObject it was set up as
-     */
-    x3_mapCollisionObjectInit((MapCollisionObject *)sPathCollision);
-    *(s16 *)((u8 *)sPathCollision + 0xA) = 0x4000;
+    sPathCollision.searchCounter = -1;
+    sPathCollision.agentCount = PATH_AGENT_COUNT;
+    sPathCollision.obstacleCount = obstacleCount;
+    x3_mapCollisionObjectInit(&sPathCollision.object);
+    sPathCollision.object.bits = 0x4000;
+}
+
+/* Clears the path agent table (32 agents) and the obstacle table (32 entries), then initialises the path collision
+ * object for 32 obstacles. */
+void x3_pathAgentSystemInit(void) {
+    pathSystemReset(32);
 }
 
 /*
  * Buffer variant of pathAgentSystemInit: 32 path agents, 128 obstacle entries, and
- * the path collision block for 128 obstacles. Returns the end of the obstacle table.
+ * the path collision object for 128 obstacles. Returns the end of the area the tables take in the caller's buffer.
  */
 ObstacleEntry *x3_pathAgentSystemInitBuffer(u8 *auxBuffer) {
-    s32 i;
-    ObstacleEntry *channels;
-
-    gPathAgentTable = (PathAgent *)auxBuffer;
-    channels = (ObstacleEntry *)(auxBuffer + 0x1600);
-    gObstacleTable = channels;
-    for (i = 31; i >= 0; i--) {
-        gPathAgentTable[i].agentBits = 0;
-    }
-    channels = gObstacleTable;
-    for (i = 127; i >= 0; i--) {
-        channels[i].active = 0;
-    }
-    i = 0x80;
-    sPathCollision[12] = -1;
-    sPathCollision[14] = 0x20;
-    sPathCollision[15] = i;
-    /* kept: sPathCollision is the static s32[7] block; the callee reads it as the MapCollisionObject it was set up as
-     */
-    x3_mapCollisionObjectInit((MapCollisionObject *)sPathCollision);
-    *(s16 *)((u8 *)sPathCollision + 0xA) = 0x4000;
-    return gObstacleTable + 128;
+    pathSystemReset(PATH_OBSTACLE_LIMIT);
+    return (ObstacleEntry *)(auxBuffer + PATH_BUFFER_AGENT_BYTES + PATH_OBSTACLE_LIMIT * PATH_BUFFER_OBSTACLE_BYTES);
 }
 
 /*
- * Allocates the first free path agent (agentBits == 0), links it to
- * linkedSegment (the path buffer) and sets the path, avoidance and detour pointers from anchorIndex. Returns the slot,
- * or -1.
+ * Allocates the first free path agent (agentBits == 0), links it to the path buffer linkedSegment and sets the path,
+ * avoidance and detour pointers from anchorIndex. The buffer holds the way points (16 bytes each, anchorIndex of
+ * them), then the triangle numbers of the way points, and the contact triangles in the bytes 20 before the end of
+ * 18 bytes per point. Returns the slot, or -1.
  */
-s32 x3_pathAgentAllocate(s32 linkedSegment, s32 anchorIndex) {
+s32 x3_pathAgentAllocate(void *linkedSegment, s32 anchorIndex) {
     s32 i;
     PathAgent *segment;
 
-    for (i = 0; i < 32; i++) {
-        segment = &((PathAgent *)gPathAgentTable)[i];
+    for (i = 0; i < PATH_AGENT_COUNT; i++) {
+        segment = &gPathAgentTable[i];
         if (segment->agentBits == 0) {
             if (linkedSegment == 0) {
-                segment->linkedSegment = 0;
-                segment->pathTriangles = 0;
+                segment->pathPoints = 0;
+                segment->keyIndices = 0;
                 segment->avoidBlock = 0;
                 segment->detourTriangles = 0;
             } else {
-                segment->linkedSegment = linkedSegment;
-                segment->avoidBlock = linkedSegment + anchorIndex * 16 - 160;
-                segment->pathTriangles = linkedSegment + anchorIndex * 16;
-                segment->detourTriangles = linkedSegment + (anchorIndex << 4) + (anchorIndex << 1) - 20;
+                segment->pathPoints = linkedSegment;
+                segment->avoidBlock = (PathContact *)((u8 *)linkedSegment + anchorIndex * 16 - 160);
+                segment->keyIndices = (unsigned short *)((u8 *)linkedSegment + anchorIndex * 16);
+                segment->detourTriangles = (short *)((u8 *)linkedSegment + (anchorIndex << 4) + (anchorIndex << 1) - 20);
             }
             segment->pointCapacityLess20 = (unsigned int)anchorIndex - 20;
             segment->scale = 0.5f;
@@ -2327,8 +1608,8 @@ s32 x3_pathAgentAllocate(s32 linkedSegment, s32 anchorIndex) {
 /* Resets one path agent to the default state (sideSign 1, agentBits 0x20002, heading zeroed, scale 0.5). */
 void x3_pathAgentReset(s32 pointSegmentIndex) {
     f32 zeroAnchor = 0.0f;
-    s32 offset = pointSegmentIndex * sizeof(PathAgent);
-    PathAgent *segment = (PathAgent *)(offset + (s32)((PathAgent *)gPathAgentTable));
+    PathAgent *segment = &gPathAgentTable[pointSegmentIndex];
+
     segment->sideSign = 1;
     segment->agentBits = 0x20002;
     segment->nextWaypoint = 0;
@@ -2343,7 +1624,7 @@ void x3_pathAgentReset(s32 pointSegmentIndex) {
     segment->heading.w = zeroAnchor;
     segment->heading.y = zeroAnchor;
     segment->heading.x = zeroAnchor;
-    segment->steerFlags = 0;
+    segment->steerOutput.flags = 0;
     segment->scale = 0.5f;
 }
 
@@ -2352,22 +1633,20 @@ void x3_pathAgentRelease(s32 pointSegmentIndex) {
     gPathAgentTable[pointSegmentIndex].agentBits = 0;
 }
 
-void x3_pathAgentAvoid(PathAgentAvoidView *node);
-
 /* One tick of the path agent table: syncs the owner state of the obstacles, then advances each live agent (replan,
  * shortcut tick, flags) and runs the avoidance pathAgentAvoid, the steering and the waypoint step on the live list. */
 void x3_pathAgentsTick(void) {
-    s16 liveList[32];
+    s16 liveList[PATH_AGENT_COUNT];
     s16 liveCount;
     s32 i;
 
     if (x3_pathScratchSetup() == 0) {
         return;
     }
-    for (i = 0; i < (u32)sPathCollision[15]; i++) {
-        x3_obstacleSync((PathAgentPathView *)&gObstacleTable[i]);
+    for (i = 0; i < (u32)sPathCollision.obstacleCount; i++) {
+        x3_obstacleSync(&gObstacleTable[i]);
     }
-    for (i = 0, liveCount = 0; i < 32; i++) {
+    for (i = 0, liveCount = 0; i < PATH_AGENT_COUNT; i++) {
         PathAgent *segment = &gPathAgentTable[i];
 
         if (!(segment->agentBits & 2)) {
@@ -2376,27 +1655,27 @@ void x3_pathAgentsTick(void) {
         if (!(segment->agentBits & 1)) {
             continue;
         }
-        x3_pathAgentGoalUpdate((PathAgentGoalView *)segment);
+        x3_pathAgentGoalUpdate(segment);
         if (segment->walkerTriangle == 0 || segment->goalTriangle == 0) {
             continue;
         }
         if (segment->agentBits & 0x20000) {
-            if (sPathCollision[12] >= i) {
-                x3_pathAgentReplan((PathAgentReplanView *)segment);
-                sPathCollision[12] += 32;
+            if (sPathCollision.searchCounter >= i) {
+                x3_pathAgentReplan(segment);
+                sPathCollision.searchCounter += 32;
             } else {
-                segment->steerFlags |= 0x4000;
+                segment->steerOutput.flags |= 0x4000;
                 continue;
             }
         } else {
-            if (segment->agentBits & 0x10000000) {
-                x3_pathAgentValidityCheck((PathAgentValidityView *)segment);
+            if (segment->agentBits & PATH_AGENT_VALIDITY_CHECK) {
+                x3_pathAgentValidityCheck(segment);
             }
             if (segment->agentBits & 0x100000) {
-                x3_pathAgentShortcutTick((PathAgentPathView *)segment);
+                x3_pathAgentShortcutTick(segment);
             }
         }
-        x3_pathAgentDetourCheck((PathAgentPathView *)segment);
+        x3_pathAgentDetourCheck(segment);
         if (segment->avoidWord & 0x100000) {
             segment->avoidWord = segment->avoidWord & 0xFFFF;
             segment->agentBits |= 0x20000;
@@ -2408,231 +1687,133 @@ void x3_pathAgentsTick(void) {
         PathAgent *segment = &gPathAgentTable[liveList[i]];
 
         x3_pathAgentAvoid(segment);
-        x3_pathAgentSteer((PathAgentSteerView *)segment);
-        x3_pathAgentWaypointStep((PathAgentWaypointView *)segment);
+        x3_pathAgentSteer(segment);
+        x3_pathAgentWaypointStep(segment);
     }
 }
-
-typedef struct TrackOwnerFull {
-    u8 unk_00[0x20];
-    f32 positionX; /* +0x20 */
-    u8 unk_24[0x6A0 - 0x24];
-    s32 ownerValue; /* +0x6A0 */
-    u8 unk_6A4[0x6CC - 0x6A4];
-    f32 boundRadius; /* +0x6CC */
-} TrackOwnerFull;
-
-typedef struct PathAgentFull {
-    Vector4 origin; /* +0x00 */
-    u8 unk_10[0x20 - 0x10];
-    f32 resetValues[4];      /* +0x20 */
-    TrackOwnerFull *owner;   /* +0x30 */
-    Vector4 *link;           /* +0x34 */
-    s32 walkerTriangle;      /* +0x38 */
-    s32 goalTriangle;        /* +0x3C */
-    Vector4 *fromPoint;      /* +0x40 */
-    Vector4 *toPoint;        /* +0x44 */
-    Vector4 *pendingToPoint; /* +0x48 */
-    s32 linkedSegment;       /* +0x4C */
-    u8 unk_50[0x5C - 0x50];
-    f32 rangeSquared;  /* +0x5C */
-    f32 radius;        /* +0x60 */
-    f32 radiusSquared; /* +0x64 */
-    s16 limit;         /* +0x68 */
-    s16 steerFrames;   /* +0x6A */
-    u8 unk_6C[0x6E - 0x6C];
-    s16 pointsAhead;        /* +0x6E */
-    s16 nextWaypoint;       /* +0x70 */
-    s16 lastWaypoint;       /* +0x72 */
-    s16 framesSinceSearch;  /* +0x74 */
-    s16 sideSign;           /* +0x76 */
-    s32 flags;              /* +0x78 */
-    f32 scale;              /* +0x7C */
-    s32 agentBits;          /* +0x80 */
-    s16 forwardCheckIndex;  /* +0x84 */
-    s16 backwardCheckIndex; /* +0x86 */
-    u8 unk_88[0x90 - 0x88];
-    struct {
-        f32 x; /* +0x90 */
-        f32 y; /* +0x94 */
-        f32 z; /* +0x98 */
-        u8 unk_0C[0x14 - 0x0C];
-        s32 flags; /* +0xA4 */
-        u8 unk_18[0x20 - 0x18];
-    } steerOutput; /* +0x90 */
-} PathAgentFull;
-
-typedef struct ObstacleEntryFull {
-    u8 unk_00[0x20];
-    s32 linkedValue;      /* +0x20 */
-    Vector4 *linkedPoint; /* +0x24 */
-    u8 unk_28[0x2C - 0x28];
-    s32 active; /* +0x2C */
-    u8 unk_30[0x10];
-} ObstacleEntryFull;
-
-typedef struct PathAgentPoolView {
-    PathAgentFull *records;
-} PathAgentPoolView;
-
-/* The PathAgent table viewed as its full records (see PathAgentFull). */
-static inline PathAgentFull *pathAgentRecords(void) {
-    return ((PathAgentPoolView *)&gPathAgentTable)->records;
-}
-
-typedef union PathAgentGoalSource {
-    s32 index;
-    struct {
-        Vector4 *point;
-        s32 value;
-    } link;
-} PathAgentGoalSource;
 
 /*
  * Fills path agent index from owner. The high nibble of kind selects how the
  * goal is read from linkArg: 0x10 a point copied to the origin, 0x20 an optional owner, 0x30 a
  * point pair, 0x40 a linked agent index, 0x50 an obstacle entry.
  */
-void x3_pathAgentSetGoal(s32 index, TrackOwnerFull *owner, void *linkArg, u32 kind, f32 radius) {
-    PathAgentFull *linked;
-    TrackOwnerFull *otherOwner;
+void x3_pathAgentSetGoal(s32 index, XenoActor *owner, void *linkArg, u32 kind, f32 radius) {
+    PathAgent *agent = &gPathAgentTable[index];
+    PathAgent *linked;
+    XenoActor *otherOwner;
+    ObstacleEntry *channel;
     f32 zero;
-    PathAgentFull *table;
-    ObstacleEntryFull *channel;
 
     if ((kind & 0xF0) == 0x10) {
-        pathAgentRecords()[index].rangeSquared = owner->boundRadius * owner->boundRadius;
-        pathAgentRecords()[index].fromPoint = (Vector4 *)&owner->positionX;
-        pathAgentRecords()[index].owner = owner;
-        pathAgentRecords()[index].radius = owner->boundRadius;
-        x3_UnduCheck(linkArg, 0, sPathCollision);
-        table = pathAgentRecords();
-        table[index].goalTriangle = sPathCollision[0];
-        table[index].origin = *(Vector4 *)linkArg;
-        table[index].radiusSquared = radius * radius;
-        table[index].toPoint = (Vector4 *)&table[index];
-        table[index].walkerTriangle = owner->ownerValue;
+        agent->rangeSquared = OWNER_BOUND(owner) * OWNER_BOUND(owner);
+        agent->fromPoint = &owner->position;
+        agent->owner = owner;
+        agent->radius = OWNER_BOUND(owner);
+        x3_UnduCheck(linkArg, 0, &sPathCollision.object);
+        agent->goalTriangle = sPathCollision.object.record;
+        agent->origin = *(Vector4 *)linkArg;
+        agent->radiusSquared = radius * radius;
+        agent->toPoint = &agent->origin;
+        agent->walkerTriangle = OWNER_RECORD(owner);
     } else if ((kind & 0xF0) == 0x20) {
-        pathAgentRecords()[index].rangeSquared = owner->boundRadius * owner->boundRadius;
-        pathAgentRecords()[index].fromPoint = (Vector4 *)&owner->positionX;
-        pathAgentRecords()[index].walkerTriangle = owner->ownerValue;
-        pathAgentRecords()[index].radius = owner->boundRadius;
-        pathAgentRecords()[index].owner = owner;
+        agent->rangeSquared = OWNER_BOUND(owner) * OWNER_BOUND(owner);
+        agent->fromPoint = &owner->position;
+        agent->walkerTriangle = OWNER_RECORD(owner);
+        agent->radius = OWNER_BOUND(owner);
+        agent->owner = owner;
         otherOwner = linkArg;
         if (otherOwner != 0) {
-            pathAgentRecords()[index].link = (Vector4 *)otherOwner;
-            pathAgentRecords()[index].toPoint = (Vector4 *)&otherOwner->positionX;
-            pathAgentRecords()[index].goalTriangle = otherOwner->ownerValue;
+            agent->link.actor = otherOwner;
+            agent->toPoint = &otherOwner->position;
+            agent->goalTriangle = OWNER_RECORD(otherOwner);
         } else {
-            pathAgentRecords()[index].link = 0;
+            agent->link.actor = 0;
         }
-        pathAgentRecords()[index].radiusSquared = radius * radius;
+        agent->radiusSquared = radius * radius;
     } else if ((kind & 0xF0) == 0x40) {
-        table = pathAgentRecords();
-        linked = &table[*(s32 *)linkArg];
-        pathAgentRecords()[index].fromPoint = (Vector4 *)&owner->positionX;
-        pathAgentRecords()[index].rangeSquared = owner->boundRadius * owner->boundRadius;
-        pathAgentRecords()[index].walkerTriangle = owner->ownerValue;
-        pathAgentRecords()[index].radius = owner->boundRadius;
-        pathAgentRecords()[index].toPoint = linked->fromPoint;
-        pathAgentRecords()[index].goalTriangle = linked->walkerTriangle;
-        pathAgentRecords()[index].owner = owner;
-        *(s32 *)&pathAgentRecords()[index].link = (s32)linked;
-        pathAgentRecords()[index].radiusSquared = radius * radius;
+        linked = &gPathAgentTable[*(s32 *)linkArg];
+        agent->fromPoint = &owner->position;
+        agent->rangeSquared = OWNER_BOUND(owner) * OWNER_BOUND(owner);
+        agent->walkerTriangle = OWNER_RECORD(owner);
+        agent->radius = OWNER_BOUND(owner);
+        agent->toPoint = linked->fromPoint;
+        agent->goalTriangle = linked->walkerTriangle;
+        agent->owner = owner;
+        agent->link.agent = linked;
+        agent->radiusSquared = radius * radius;
     } else if ((kind & 0xF0) == 0x30) {
-        pathAgentRecords()[index].fromPoint = (Vector4 *)&owner->positionX;
-        pathAgentRecords()[index].owner = owner;
-        pathAgentRecords()[index].toPoint = ((PathAgentGoalSource *)linkArg)->link.point;
-        pathAgentRecords()[index].goalTriangle = (s32)((Vector4 **)linkArg)[1];
-        pathAgentRecords()[index].rangeSquared = owner->boundRadius * owner->boundRadius;
-        pathAgentRecords()[index].radius = owner->boundRadius;
-        pathAgentRecords()[index].walkerTriangle = owner->ownerValue;
-        pathAgentRecords()[index].radiusSquared = radius * radius;
+        PathGoalPair *pair = linkArg;
+
+        agent->fromPoint = &owner->position;
+        agent->owner = owner;
+        agent->toPoint = pair->point;
+        agent->goalTriangle = pair->triangle;
+        agent->rangeSquared = OWNER_BOUND(owner) * OWNER_BOUND(owner);
+        agent->radius = OWNER_BOUND(owner);
+        agent->walkerTriangle = OWNER_RECORD(owner);
+        agent->radiusSquared = radius * radius;
     } else if ((kind & 0xF0) == 0x50) {
-        channel = &((ObstacleEntryFull *)gObstacleTable)[(s32) * (Vector4 **)linkArg];
-        pathAgentRecords()[index].fromPoint = (Vector4 *)&owner->positionX;
-        pathAgentRecords()[index].rangeSquared = owner->boundRadius * owner->boundRadius;
-        pathAgentRecords()[index].goalTriangle = channel->linkedValue;
-        pathAgentRecords()[index].radius = owner->boundRadius;
-        pathAgentRecords()[index].toPoint = channel->linkedPoint;
-        pathAgentRecords()[index].walkerTriangle = owner->ownerValue;
-        pathAgentRecords()[index].owner = owner;
-        *(s32 *)&pathAgentRecords()[index].link = (s32)channel;
-        pathAgentRecords()[index].radiusSquared = radius * radius;
+        channel = &gObstacleTable[*(s32 *)linkArg];
+        agent->fromPoint = &owner->position;
+        agent->rangeSquared = OWNER_BOUND(owner) * OWNER_BOUND(owner);
+        agent->goalTriangle = channel->record;
+        agent->radius = OWNER_BOUND(owner);
+        agent->toPoint = channel->positionRef;
+        agent->walkerTriangle = OWNER_RECORD(owner);
+        agent->owner = owner;
+        agent->link.obstacle = channel;
+        agent->radiusSquared = radius * radius;
     }
-    pathAgentRecords()[index].sideSign = 1;
-    pathAgentRecords()[index].agentBits = kind | 0x20002;
-    pathAgentRecords()[index].steerOutput.flags = 0x4000;
+    agent->sideSign = 1;
+    agent->agentBits = kind | 0x20002;
+    agent->steerOutput.flags = 0x4000;
     zero = 0.0f;
-    pathAgentRecords()[index].nextWaypoint = 0;
-    pathAgentRecords()[index].lastWaypoint = 0;
-    pathAgentRecords()[index].pointsAhead = 0;
-    pathAgentRecords()[index].flags = 0;
-    pathAgentRecords()[index].steerFrames = 0;
-    pathAgentRecords()[index].framesSinceSearch = 0;
-    pathAgentRecords()[index].forwardCheckIndex = 0;
-    pathAgentRecords()[index].backwardCheckIndex = 0;
-    pathAgentRecords()[index].resetValues[2] = zero;
-    pathAgentRecords()[index].resetValues[3] = zero;
-    pathAgentRecords()[index].resetValues[1] = zero;
-    pathAgentRecords()[index].resetValues[0] = zero;
-    pathAgentRecords()[index].steerOutput.z = zero;
-    pathAgentRecords()[index].steerOutput.y = zero;
-    pathAgentRecords()[index].steerOutput.x = zero;
-    pathAgentRecords()[index].scale = 0.5f;
+    agent->nextWaypoint = 0;
+    agent->lastWaypoint = 0;
+    agent->pointsAhead = 0;
+    agent->avoidWord = 0;
+    agent->steerFrames = 0;
+    agent->framesSinceSearch = 0;
+    agent->forwardCheckIndex = 0;
+    agent->backwardCheckIndex = 0;
+    agent->heading.z = zero;
+    agent->heading.w = zero;
+    agent->heading.y = zero;
+    agent->heading.x = zero;
+    agent->steerOutput.direction.z = zero;
+    agent->steerOutput.direction.y = zero;
+    agent->steerOutput.direction.x = zero;
+    agent->scale = 0.5f;
 }
 
-typedef struct PathAgentLocal {
-    u8 unk_00[0x40];
-    s32 fromPoint;      /* +0x40 */
-    s32 toPoint;        /* +0x44 */
-    s32 pendingToPoint; /* +0x48 */
-    s32 linkedSegment;  /* +0x4C */
-    u8 unk_50[0x68 - 0x50];
-    s16 limit; /* +0x68 */
-    u8 unk_6A[0x6C - 0x6A];
-    s16 pointCount;  /* +0x6C */
-    s16 pointsAhead; /* +0x6E */
-    u16 pointBegin;  /* +0x70 */
-    s16 pointEnd;    /* +0x72 */
-    u8 unk_74[0x7C - 0x74];
-    f32 scale;     /* +0x7C */
-    s32 agentBits; /* +0x80: read as a 64-bit word by the length and scale paths */
-    u8 unk_84[0x90 - 0x84];
-    u8 steerOutput[0x20]; /* +0x90 */
-} PathAgentLocal;
-
-f32 x3_xglPointLength();
+f32 x3_xglPointLength(const Vector4 *from, const Vector4 *to);
 
 /*
  * Length of a path agent when its low agentBits are 3: the sum of the ring
  * edges (pointsAhead set) plus the two end links, or the from-to distance. 0 otherwise.
  */
 f32 x3_pathAgentRemainingLength(s32 pointSegmentIndex) {
-    PathAgentLocal *pointSegment;
+    PathAgent *pointSegment;
     f32 lengthSum;
     s32 ringCount;
     s32 pointIndex;
     s32 k;
 
     lengthSum = 0.0f;
-    pointSegment = &((PathAgentLocal *)gPathAgentTable)[pointSegmentIndex];
-    if ((*(s64 *)&pointSegment->agentBits & 3) == 3) {
+    pointSegment = &gPathAgentTable[pointSegmentIndex];
+    if ((pointSegment->agentBits & 3) == 3) {
         if (pointSegment->pointsAhead != 0) {
-            if (pointSegment->pointEnd >= (s16)pointSegment->pointBegin) {
-                ringCount = pointSegment->pointEnd - (s16)pointSegment->pointBegin + 1;
+            if (pointSegment->lastWaypoint >= pointSegment->nextWaypoint) {
+                ringCount = pointSegment->lastWaypoint - pointSegment->nextWaypoint + 1;
             } else {
-                ringCount = pointSegment->pointCount - (s16)pointSegment->pointBegin + pointSegment->pointEnd + 1;
+                ringCount = pointSegment->pointCapacityLess20 - pointSegment->nextWaypoint + pointSegment->lastWaypoint + 1;
             }
-            pointIndex = (s16)pointSegment->pointBegin;
+            pointIndex = pointSegment->nextWaypoint;
             for (k = 0; k < ringCount - 1; k++, pointIndex++) {
-                lengthSum += x3_xglPointLength(&((Vector4 *)pointSegment->linkedSegment)[pointIndex],
-                                            &((Vector4 *)pointSegment->linkedSegment)[pointIndex + 1]);
+                lengthSum += x3_xglPointLength(&pointSegment->pathPoints[pointIndex], &pointSegment->pathPoints[pointIndex + 1]);
             }
-            lengthSum += x3_xglPointLength(pointSegment->fromPoint,
-                                        &((Vector4 *)pointSegment->linkedSegment)[(s16)pointSegment->pointBegin]);
-            lengthSum += x3_xglPointLength(pointSegment->toPoint,
-                                        &((Vector4 *)pointSegment->linkedSegment)[pointSegment->pointEnd]);
+            lengthSum += x3_xglPointLength(pointSegment->fromPoint, &pointSegment->pathPoints[pointSegment->nextWaypoint]);
+            lengthSum += x3_xglPointLength(pointSegment->toPoint, &pointSegment->pathPoints[pointSegment->lastWaypoint]);
         } else {
             lengthSum = x3_xglPointLength(pointSegment->fromPoint, pointSegment->toPoint);
         }
@@ -2648,7 +1829,7 @@ f32 x3_pathAgentGoalDistance(s32 pointSegmentIndex) {
 
     linkLength = 0.0f;
     pointSegment = &gPathAgentTable[pointSegmentIndex];
-    if ((*(s64 *)&pointSegment->agentBits & 3) == 3) {
+    if ((pointSegment->agentBits & 3) == 3) {
         pointDistance = x3_xglPointLength(pointSegment->fromPoint, pointSegment->toPoint);
 
         linkLength = pointDistance;
@@ -2656,123 +1837,80 @@ f32 x3_pathAgentGoalDistance(s32 pointSegmentIndex) {
     return linkLength;
 }
 
-typedef enum ObstacleFlags { CHANNEL_FLAGS_NONE = 0 } ObstacleFlags;
-
-typedef struct ObstacleVec {
-    f32 x;
-    f32 y;
-    f32 z;
-    union {
-        f32 f;
-        ObstacleFlags bits;
-    } w;
-} ObstacleVec;
-
-typedef struct ObstacleLink {
-    ObstacleVec *positionRef;  /* +0x00 */
-    ObstacleVec *directionRef; /* +0x04 */
-    ObstacleVec *value;        /* +0x08 */
-    ObstacleVec *target;       /* +0x0C */
-} ObstacleLink;
-
-typedef struct ObstacleSource {
-    ObstacleVec position;      /* +0x00 */
-    ObstacleVec direction;     /* +0x10 */
-    ObstacleVec ownerPosition; /* +0x20 */
-    u8 unk_30[0x50 - 0x30];
-    ObstacleVec ownerVector; /* +0x50 */
-    u8 unk_60[0x6A0 - 0x60];
-    s32 ownerValue; /* +0x6A0 */
-    u8 unk_6A4[0x6CC - 0x6A4];
-    f32 boundRadius; /* +0x6CC */
-} ObstacleSource;
-
-typedef struct ObstacleEntryView {
-    ObstacleVec position;      /* +0x00: w holds the radius */
-    ObstacleVec direction;     /* +0x10: w holds the squared radius */
-    s32 syncedValue;           /* +0x20 */
-    ObstacleVec *positionRef;  /* +0x24 */
-    ObstacleVec *directionRef; /* +0x28 */
-    ObstacleFlags active;      /* +0x2C */
-    ObstacleSource *owner;     /* +0x30 */
-    u8 unk_34[0xC];
-} ObstacleEntryView;
-
-/* Claims the first free entry of the obstacle table (count sPathCollision[15]) for a source with flags kind 0x60 or
- * 0x70 and fills it from the source. Returns the obstacle index, or -1 when every entry is in use. */
-s32 x3_obstacleClaim(ObstacleSource *source, s32 flags) {
+/* Claims the first free entry of the obstacle table (count sPathCollision.obstacleCount) for a source with flags kind 0x60
+ * or 0x70 and fills it from the source. Returns the obstacle index, or -1 when every entry is in use. */
+s32 x3_obstacleClaim(void *source, s32 flags) {
     unsigned int i;
-    ObstacleEntryView *entry;
+    ObstacleEntry *entry;
     f32 squared;
-    ObstacleVec *value;
-    ObstacleLink *link = (ObstacleLink *)source;
-    unsigned int offset;
 
     i = 0;
-    if (sPathCollision[15] != 0) {
-        entry = ((ObstacleEntryView *)gObstacleTable);
+    if (sPathCollision.obstacleCount != 0) {
+        entry = gObstacleTable;
         do {
-            offset = i << 6;
             if (entry->active == 0) {
                 if ((flags & 0xF0) == 0x70) {
                     if (flags & 0x100) {
+                        PathObstacleLink *link = source;
+
                         entry->active = flags;
                         entry->positionRef = link->positionRef;
                         entry->directionRef = link->directionRef;
-                        value = link->value;
                         entry->direction = *link->target;
-                        entry->syncedValue = (s32)value;
+                        entry->record = link->value;
                         squared = link->target->x * link->target->x + link->target->z * link->target->z;
-                        entry->direction.w.f = squared;
-                        entry->position.w.f = __builtin_sqrtf(squared);
+                        entry->direction.w = squared;
+                        entry->position.w = __builtin_sqrtf(squared);
                     } else {
+                        PathObstacleVectors *vectors = source;
+
                         entry->active = flags;
-                        x3_UnduCheck(source, 0, sPathCollision);
-                        entry = (ObstacleEntryView *)(offset + (int)((ObstacleEntryView *)gObstacleTable));
-                        entry->position = source->position;
-                        entry->direction = source->direction;
-                        squared = source->direction.x * source->direction.x + source->direction.z * source->direction.z;
-                        entry->direction.w.f = squared;
-                        entry->position.w.f = __builtin_sqrtf(squared);
-                        ((ObstacleEntryView *)gObstacleTable)[i].syncedValue = sPathCollision[0];
-                        ((ObstacleEntryView *)gObstacleTable)[i].directionRef =
-                            &((ObstacleEntryView *)gObstacleTable)[i].direction;
-                        ((ObstacleEntryView *)gObstacleTable)[i].positionRef =
-                            &((ObstacleEntryView *)gObstacleTable)[i].position;
+                        x3_UnduCheck(&vectors->position, 0, &sPathCollision.object);
+                        entry->position = vectors->position;
+                        entry->direction = vectors->direction;
+                        squared = vectors->direction.x * vectors->direction.x + vectors->direction.z * vectors->direction.z;
+                        entry->direction.w = squared;
+                        entry->position.w = __builtin_sqrtf(squared);
+                        entry->record = sPathCollision.object.record;
+                        entry->directionRef = &entry->direction;
+                        entry->positionRef = &entry->position;
                     }
                 } else if ((flags & 0xF0) == 0x60) {
                     if (flags & 0x100) {
+                        PathObstacleLink *link = source;
+
                         entry->active = flags;
                         entry->positionRef = link->positionRef;
                         entry->directionRef = link->directionRef;
-                        entry->syncedValue = (s32)link->value;
-                        entry->direction.w.f = link->target->w.f * link->target->w.f;
-                        entry->position.w.f = link->target->w.f;
+                        entry->record = link->value;
+                        entry->direction.w = link->target->w * link->target->w;
+                        entry->position.w = link->target->w;
                     } else if (flags & 0x200) {
-                        entry->active = flags;
-                        entry->syncedValue = source->ownerValue;
-                        entry->positionRef = &source->ownerPosition;
-                        entry->direction.w.f = source->boundRadius * source->boundRadius;
-                        entry->directionRef = &source->ownerVector;
-                        entry->position.w.f = source->boundRadius;
-                        entry->owner = source;
-                    } else {
-                        ObstacleEntryView *slot;
+                        XenoActor *actor = source;
 
-                        x3_UnduCheck(source, 0, sPathCollision);
-                        slot = (ObstacleEntryView *)(offset + (int)((ObstacleEntryView *)gObstacleTable));
-                        slot->active = flags;
-                        slot->syncedValue = sPathCollision[0];
-                        slot->position = source->position;
-                        slot->direction.w.f = source->position.w.f * source->position.w.f;
-                        slot->positionRef = &slot->position;
+                        entry->active = flags;
+                        entry->record = OWNER_RECORD(actor);
+                        entry->positionRef = &actor->position;
+                        entry->direction.w = OWNER_BOUND(actor) * OWNER_BOUND(actor);
+                        entry->directionRef = &actor->rotation;
+                        entry->position.w = OWNER_BOUND(actor);
+                        entry->owner = actor;
+                    } else {
+                        Vector4 *position = source;
+
+                        x3_UnduCheck(position, 0, &sPathCollision.object);
+                        entry->active = flags;
+                        entry->record = sPathCollision.object.record;
+                        entry->position = *position;
+                        entry->direction.w = position->w * position->w;
+                        entry->positionRef = &entry->position;
                     }
                 }
                 return i;
             }
             i++;
             entry++;
-        } while (i < sPathCollision[15]);
+        } while (i < (u32)sPathCollision.obstacleCount);
     }
     return -1;
 }
@@ -2782,25 +1920,25 @@ void x3_obstacleRelease(s32 channelIndex) {
     gObstacleTable[channelIndex].active = 0;
 }
 
-/* Returns the sub-record pointer of a path agent. */
-u8 *x3_pathAgentSteerOutput(s32 pointSegmentIndex) {
-    return gPathAgentTable[pointSegmentIndex].steerOutput;
+/* Returns the steering output of a path agent. */
+PathSteerOutput *x3_pathAgentSteerOutput(s32 pointSegmentIndex) {
+    return &gPathAgentTable[pointSegmentIndex].steerOutput;
 }
 
 /*
  * Queues a pending vector on a path agent whose kind (agentBits & 0xF0) is
- * 0x20, 0x30, 0x40 or 0x50: copies source to pendingVector, saves toPoint into
+ * 0x20, 0x30, 0x40 or 0x50: copies source to the origin (the pending vector), saves toPoint into
  * pendingToPoint and sets the pending bits 0x20C00.
  */
 void x3_pathAgentQueueOffset(s32 pointSegmentIndex, Vector4 *newVector) {
-    s32 offset = pointSegmentIndex * sizeof(PathAgent);
-    s32 kind = ((PathAgent *)(offset + (s32)((PathAgent *)gPathAgentTable)))->agentBits & 0xF0;
+    PathAgent *segment = &gPathAgentTable[pointSegmentIndex];
+    s32 kind = segment->agentBits & 0xF0;
+
     if (kind == 0x20 || kind == 0x40 || kind == 0x30 || kind == 0x50) {
-        PathAgent *segment = (PathAgent *)(pointSegmentIndex * sizeof(PathAgent) + (s32)((PathAgent *)gPathAgentTable));
-        ((DoublewordVector4 *)&segment->pendingVector)->vector = ((DoublewordVector4 *)newVector)->vector;
+        segment->origin = *newVector;
         segment->pendingToPoint = segment->toPoint;
         segment->agentBits |= 0x20C00;
-        segment->toPoint = (s32)((Vector4 *)segment + 1);
+        segment->toPoint = &segment->point;
     }
 }
 
@@ -2815,24 +1953,23 @@ void x3_pathAgentSetOffsetTurns(s32 pointSegmentIndex, s32 isEnabled) {
 
 /* When bit 0x400 is set, clears the pending bits 0xC00 and copies pendingToPoint into toPoint. */
 void x3_pathAgentEndOffset(s32 pointSegmentIndex) {
-    s32 remainingBits;
-    s32 committedTo;
-    s32 agentBits;
-    agentBits = gPathAgentTable[pointSegmentIndex].agentBits;
+    PathAgent *segment = &gPathAgentTable[pointSegmentIndex];
+    u32 agentBits = segment->agentBits;
+
     if (agentBits & 0x400) {
-        committedTo = gPathAgentTable[pointSegmentIndex].pendingToPoint;
-        remainingBits = agentBits & ~0xC00;
-        gPathAgentTable[pointSegmentIndex].agentBits = remainingBits;
-        gPathAgentTable[pointSegmentIndex].toPoint = committedTo;
+        Vector4 *committedTo = segment->pendingToPoint;
+
+        segment->agentBits = agentBits & ~0xC00;
+        segment->toPoint = committedTo;
     }
 }
 
-/* Copies source into pendingVector when the pending bit 0x400 is set. */
+/* Copies source into the pending vector when the pending bit 0x400 is set. */
 void x3_pathAgentStoreOffset(s32 pointSegmentIndex, Vector4 *newVector) {
-    s32 offset = pointSegmentIndex * sizeof(PathAgent);
-    PathAgent *segment = (PathAgent *)(offset + (s32)((PathAgent *)gPathAgentTable));
+    PathAgent *segment = &gPathAgentTable[pointSegmentIndex];
+
     if (segment->agentBits & 0x400) {
-        segment->pendingVector = *newVector;
+        segment->origin = *newVector;
     }
 }
 
@@ -2845,21 +1982,21 @@ void x3_pathAgentSetLimit(s32 pointSegmentIndex, s16 limit) {
 
 /* Sets bit 0x20000 on a path agent whose low agentBits are 3. */
 void x3_pathAgentRequestReplan(s32 pointSegmentIndex) {
-    s32 offset = pointSegmentIndex * sizeof(PathAgent);
-    PathAgent *segment = (PathAgent *)(offset + (s32)((PathAgent *)gPathAgentTable));
-    if ((*(s64 *)&segment->agentBits & 3) == 3) {
+    PathAgent *segment = &gPathAgentTable[pointSegmentIndex];
+
+    if ((segment->agentBits & 3) == 3) {
         segment->agentBits |= 0x20000;
     }
 }
 
 /* Stores scale on the path agent when its low agentBits are 3. */
 void x3_pathAgentSetScale(s32 pointSegmentIndex, f32 scale) {
-    if ((*(s64 *)&gPathAgentTable[pointSegmentIndex].agentBits & 3) == 3) {
+    if ((gPathAgentTable[pointSegmentIndex].agentBits & 3) == 3) {
         gPathAgentTable[pointSegmentIndex].scale = scale;
     }
 }
 
-/* Returns the linked segment index of a path agent. */
-s32 x3_pointSegmentGetLinkedSegment(s32 pointSegmentIndex) {
-    return gPathAgentTable[pointSegmentIndex].linkedSegment;
+/* Returns the path buffer (the way points) of a path agent. */
+Vector4 *x3_pointSegmentGetLinkedSegment(s32 pointSegmentIndex) {
+    return gPathAgentTable[pointSegmentIndex].pathPoints;
 }

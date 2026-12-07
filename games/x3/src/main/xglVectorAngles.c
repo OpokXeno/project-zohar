@@ -1,15 +1,17 @@
 #include "common.h"
+#include "shared.h"
+#include "engine/zgs_vec.h"
 
 typedef int s32;
 
 typedef float f32;
 
-s32 x3_xglMatrixUnit();
-f32 x3_floatClamp(f32, f32, f32);
-f32 x3_xglAtan2(f32, f32);
-s32 x3_xglMatrixRotY(f32 *, f32 *, f32);
-s32 x3_xglVectorMulMat();
-s32 x3_xglVectorNormal();
+void x3_xglMatrixUnit(Matrix4 destination);
+f32 x3_floatClamp(f32 valueToClamp, f32 lowerBound, f32 upperBound);
+f32 x3_xglAtan2(f32 y, f32 x);
+void x3_xglMatrixRotY(Matrix4 destination, const Matrix4 source, float angle);
+void x3_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
+void x3_xglVectorNormal(Vector4 *destination, const Vector4 *source);
 
 /* Address of component axis of a float vector (0 is x, 1 y, 2 z). */
 static inline f32 *axisElement(f32 *vector, s32 axis) {
@@ -40,28 +42,25 @@ s32 x3_xglIsBetweenOnWideAxis(f32 *startPoint, f32 *endPoint, f32 *testPoint) {
 
 /* Angles out: [0] pitch, [1] yaw, [3] set to 1. The direction is targetPoint - basePoint. */
 void x3_xglVectorToAngles(f32 *angles, void *targetPoint, void *basePoint, f32 *pitchLimits, f32 *yawLimits) {
-    f32 worldDirection[4];
-    f32 yawLocalDirection[4];
-    f32 baseMatrix[0x10];
-    f32 yawMatrix[0x10];
+    Vector4 worldDirection;
+    Vector4 yawLocalDirection;
+    Matrix4 baseMatrix;
+    Matrix4 yawMatrix;
     f32 yaw;
     f32 clampedYaw;
     f32 pitch;
     f32 clampedPitch;
 
-    __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(targetPoint) : "memory");
-    __asm__ __volatile__("lqc2 vf21, 0(%0)" : : "r"(basePoint) : "memory");
-    __asm__ __volatile__("vsub.xyzw vf20, vf20, vf21" : : : "memory");
-    __asm__ __volatile__("sqc2 vf20, 0(%0)" : : "r"(worldDirection) : "memory");
-    x3_xglVectorNormal(&worldDirection[0], &worldDirection[0]);
-    yaw = x3_xglAtan2(-worldDirection[0], -worldDirection[2]);
+    worldDirection = zgs_vec_sub(zgs_vec_load(targetPoint), zgs_vec_load(basePoint));
+    x3_xglVectorNormal(&worldDirection, &worldDirection);
+    yaw = x3_xglAtan2(-worldDirection.x, -worldDirection.z);
     angles[1] = yaw;
     clampedYaw = x3_floatClamp(yaw, yawLimits[0], yawLimits[1]);
     angles[1] = clampedYaw;
-    x3_xglMatrixUnit(&baseMatrix[0]);
-    x3_xglMatrixRotY(&yawMatrix[0], &baseMatrix[0], -angles[1]);
-    x3_xglVectorMulMat(&yawLocalDirection[0], &yawMatrix[0], &worldDirection[0]);
-    pitch = x3_xglAtan2(yawLocalDirection[1], -yawLocalDirection[2]);
+    x3_xglMatrixUnit(baseMatrix);
+    x3_xglMatrixRotY(yawMatrix, baseMatrix, -angles[1]);
+    x3_xglVectorMulMat(&yawLocalDirection, yawMatrix, &worldDirection);
+    pitch = x3_xglAtan2(yawLocalDirection.y, -yawLocalDirection.z);
     angles[0] = pitch;
     clampedPitch = x3_floatClamp(pitch, pitchLimits[0], pitchLimits[1]);
     angles[0] = clampedPitch;

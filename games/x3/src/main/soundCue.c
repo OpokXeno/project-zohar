@@ -4,11 +4,12 @@
 #include "main/soundCue.h"
 #include "main/undulate.h"
 
-/* Kept as its own helper: merging it with the QuadwordCopy macro renumbers the compiler's labels. */
-static inline void QuadwordCopyT0(Vector4 *dstVector, Vector4 *srcVector) {
-    __asm__ __volatile__("lq $2,0(%1)\n sq $2,0(%0)" : : "r"(dstVector), "r"(srcVector) : "$2", "memory");
-}
+#include "quadword.h"
+#include "engine/zgs_vec.h"
 
+#include "main/xgl_2.h"
+#include "main/rg_dispmodel.h"
+#include "main/gameLoop.h"
 typedef int s32;
 
 typedef short s16;
@@ -24,65 +25,7 @@ typedef signed char s8;
 /* The sound cue state at gSoundCueStorage: the listener, a list of 64 cue records (ambient tracks, fades,
  * positional sources, area zones, sound slots) and the bookkeeping of the current ambient track. */
 
-/* Kinds of SoundCueRecord. */
-enum {
-    SOUND_CUE_FREE = 0,
-    SOUND_CUE_TRACK = 2, /* a started voice followed until it ends */
-    SOUND_CUE_VOLUME_FADE = 3,
-    SOUND_CUE_PAN_FADE = 4,
-    SOUND_CUE_POINT_SOURCE = 5, /* volume and pan follow the distance to a point */
-    SOUND_CUE_LINE_SOURCE = 6,  /* the same for the nearest point of a segment */
-    SOUND_CUE_AREA_AMBIENT = 7, /* ambient voice of a map area */
-    SOUND_CUE_SOUND_SLOT = 8,   /* one of the numbered sound slots */
-    SOUND_CUE_LISTENER = 9      /* where the listener is placed */
-};
-
-/* Operations of soundCueCommand besides pushing a record of the given kind. */
-enum {
-    SOUND_CUE_OP_RELEASE = 1,
-    SOUND_CUE_OP_LISTENER = 9,
-    SOUND_CUE_OP_REFRESH_LISTENER = 10,
-    SOUND_CUE_OP_SELECT_PRESET = 11
-};
-
-/* One 0x30-byte cue record; the kind selects the view of the union at +0x0C. */
-typedef struct SoundCueRecord {
-    u8 kind;         /* +0x00 */
-    u8 soundNumber;  /* +0x01 */
-    u16 voiceHandle; /* +0x02 */
-    u16 recordId;    /* +0x04: n + 0x200 for a pushed record */
-    u8 unk_06[6];
-    union {
-        s32 slotStartArg; /* kind 8: handed to soundSlotStartNumbered */
-        struct {
-            s32 targetId; /* +0x0C: slot object kind, or -3 for the position below */
-            Vector4 pos;  /* +0x10: w = audible radius */
-        } listener;
-        struct {
-            u16 startVolume;   /* +0x0C */
-            u16 endVolume;     /* +0x0E */
-            s16 fadeTick;      /* +0x10: starts negative, the fade runs once it is above 0 */
-            s16 durationTicks; /* +0x12 */
-            u8 stopWhenDone;   /* +0x14 */
-        } fade;
-        struct {
-            u8 volumeLow;       /* +0x0C */
-            u8 volumeHigh;      /* +0x0D */
-            u8 isMono;          /* +0x0E */
-            u8 voicePreStarted; /* +0x0F */
-            Vector4 pos;        /* +0x10: w = radius */
-            Vector4 dir;        /* +0x20: x = 256 / radius for a point, the axis for a line */
-        } positional;
-        struct {
-            u8 soundNumber; /* +0x0C */
-            u8 areaId;      /* +0x0D */
-            u8 voiceLevel;  /* +0x0E */
-            u8 voicePan;    /* +0x0F */
-            u8 zoneFlags;   /* +0x10: bit 0 fades the voice in */
-            u8 isActive;    /* +0x11 */
-        } zone;
-    } u;
-} SoundCueRecord;
+/* The kinds of SoundCueRecord, the operations of soundCueCommand and the record are in main/soundCue.h. */
 
 /* A voice saved by soundCueSnapshotSave: the voice table word with the handle byte replaced. */
 typedef struct SavedVoice {
@@ -120,7 +63,7 @@ typedef struct SoundCueList {
     u8 ambientSoundNumber;         /* +0xC2D */
     u8 unk_C2E[2];
     SavedVoiceTable savedVoices; /* +0xC30 */
-    s32 savedSlotStartArgs[4];   /* +0xCB0 */
+    const char *savedSlotStartArgs[4]; /* +0xCB0: the track path of each sound slot */
     u8 voiceGroupTags[6];        /* +0xCC0 */
     u8 selectedPreset;           /* +0xCC6 */
     u8 unk_CC7;
@@ -138,22 +81,7 @@ extern SoundCueState x3_gSoundCueStorage;
 
 #define gSoundCue (x3_gSoundCueStorage)
 
-/* The slot object found by RgDispModelFindByKey: state bits at +0x00, position at +0x40. */
-typedef struct SlotObjectProbe {
-    s32 slotStateBits;
-    u8 unmodeled_04[0x3C];
-    Vector4 position;
-} SlotObjectProbe;
-
-/* The studio camera block: its position at +0xD0. */
-typedef struct CameraPositionView {
-    u8 unmodeled_00[0xD0];
-    Vector4 position;
-} CameraPositionView;
-
-SlotObjectProbe *x3_RgDispModelFindByKey();
 s32 x3_mapSoundAreaProbe(Vector4 *position, f32 *outDistance);
-CameraPositionView *x3_xglStudioGetCamera2();
 void x3_xglVectorInter(Vector4 *interpolated, const Vector4 *startVector, const Vector4 *endVector, f32 ratio);
 
 /* Places the listener: at the player (or the listener record, or the camera) and keeps the area
@@ -161,7 +89,7 @@ void x3_xglVectorInter(Vector4 *interpolated, const Vector4 *startVector, const 
 void x3_soundCueListenerUpdate() {
     Vector4 playerPos;
     s32 i;
-    SlotObjectProbe *player = x3_RgDispModelFindByKey(0);
+    RgDispModel *player = x3_RgDispModelFindByKey(0);
     if (player) {
         s32 areaId;
         QuadwordCopyT0(&playerPos, &player->position);
@@ -174,17 +102,17 @@ void x3_soundCueListenerUpdate() {
         gSoundCue.cues.activeAreaId = 0;
     }
     {
-        CameraPositionView *camera = x3_xglStudioGetCamera2(0);
+        XglCamera *camera = x3_xglStudioGetCamera2(0);
         gSoundCue.cues.audibleRadius = 10.0f;
-        if (player && (player->slotStateBits & 0x100)) {
+        if (player && (player->modelFlags & 0x100)) {
             gSoundCue.cues.audibleRadius = 40.0f;
         }
         gSoundCue.cues.listenerTargetId = -1;
         if (gSoundCue.cues.listenerMode == 0 && player) {
             QuadwordCopyT0(&gSoundCue.listenerPos, &player->position);
-            x3_xglVectorInter(&gSoundCue.panReferencePos, &camera->position, &player->position, 0.5f);
+            x3_xglVectorInter(&gSoundCue.panReferencePos, &camera->travel.position, &player->position, 0.5f);
         } else {
-            Vector4 *listenerSource = &camera->position;
+            Vector4 *listenerSource = &camera->travel.position;
             for (i = 0; i < 64; i++) {
                 SoundCueRecord *cueRecord = &gSoundCue.cues.cueRecords[i];
                 if (cueRecord->kind == SOUND_CUE_LISTENER) {
@@ -206,7 +134,6 @@ void x3_soundCueListenerUpdate() {
     gSoundCue.listenerPos.w = gSoundCue.panReferencePos.w = 1.0f;
 }
 
-void x3_soundEffectReturnRamp(int, int);
 
 /* Cue list entry point: pushes a record of the given kind, or runs one of the SOUND_CUE_OP_*
  * operations. Returns the record (0 for the operations that return none). */
@@ -282,7 +209,7 @@ void x3_soundCueAmbientFadeOut(void) {
             unsigned char stopWhenDone;
 
             fadeRecord = x3_soundCueCommand(SOUND_CUE_VOLUME_FADE, gSoundCue.cues.ambientHandle);
-            startVolume = gSoundChannelVolumeBytes[(unsigned char)gSoundCue.cues.ambientHandle * 4];
+            startVolume = x3_soundHandleChannelState(gSoundCue.cues.ambientHandle).bytes.volume;
             stopWhenDone = 1;
             fadeRecord->u.fade.durationTicks = 10;
             fadeRecord->u.fade.startVolume = startVolume;
@@ -297,14 +224,6 @@ void x3_soundCueAmbientFadeOut(void) {
     }
 }
 
-/* The scene root block: the camera yaw at +0xA4 (a float, read the same way by tu075). */
-typedef struct SceneRootView {
-    u8 unmodeled_00[0xA4];
-    float cameraYaw;
-} SceneRootView;
-
-extern SceneRootView *x3_gRgSceneRoot[];
-
 #define TWO_PI 6.2831855f
 
 float x3_xglAtan2(float, float);
@@ -315,7 +234,8 @@ int x3_soundPanAngleFromOffset(float offsetX, float offsetZ) {
     float angle;
     int panAngle;
 
-    angle = x3_xglAtan2(offsetZ, offsetX) - x3_gRgSceneRoot[0]->cameraYaw;
+    /* The yaw of the active camera of the game loop block. */
+    angle = x3_xglAtan2(offsetZ, offsetX) - GAME_LOOP_BLOCK->camera->travel.rotation.y;
     while (angle > TWO_PI) {
         angle -= TWO_PI;
     }
@@ -357,13 +277,6 @@ void x3_soundCueVoiceSync(SoundCueRecord *cueRecord, int voicePreStarted, int vo
     }
 }
 
-/* The game loop runtime block: its flag word at +0x00 (bit 0x100 lets the positional cues run). */
-typedef struct GameLoopFlagsView {
-    s32 loopFlagBits;
-    u8 unmodeled_04[0x200];
-} GameLoopFlagsView;
-
-extern GameLoopFlagsView x3_gGameLoopRuntimeStorage;
 int x3_soundSlotStatus(int);
 float x3_xglPointLength(void *, void *);
 
@@ -381,7 +294,7 @@ void x3_soundCueUpdate() {
     x3_soundCueListenerUpdate();
     {
         unsigned short ambientHandle = gSoundCue.cues.ambientHandle;
-        if (ambientHandle != 0 && x3_gSoundRecordBlock.channelStates[ambientHandle & 0xff].bytes.counter == 0) {
+        if (ambientHandle != 0 && x3_soundHandleChannelState(ambientHandle).bytes.counter == 0) {
             gSoundCue.cues.ambientHandle = 0;
         }
     }
@@ -394,7 +307,7 @@ void x3_soundCueUpdate() {
         switch (cueKind) {
         case SOUND_CUE_TRACK: {
             if (cueRecord->voiceHandle == 0 ||
-                x3_gSoundRecordBlock.channelStates[(cueRecord->voiceHandle & 0xff)].bytes.counter == 0) {
+                x3_soundHandleChannelState(cueRecord->voiceHandle).bytes.counter == 0) {
                 cueRecord->kind = SOUND_CUE_FREE;
                 gSoundCue.cues.ambientHandle = 0;
                 gSoundCue.cues.ambientSoundNumber = 0;
@@ -402,7 +315,7 @@ void x3_soundCueUpdate() {
                 if (gSoundCue.cues.ambientHandle != cueRecord->voiceHandle) {
                     if (gSoundCue.cues.ambientHandle != 0 &&
                         cueRecord->u.zone.soundNumber !=
-                            x3_gSoundRecordBlock.channelStates[(gSoundCue.cues.ambientHandle & 0xff)].bytes.counter) {
+                            x3_soundHandleChannelState(gSoundCue.cues.ambientHandle).bytes.counter) {
                         x3_soundCueAmbientFadeOut();
                     }
                     gSoundCue.cues.ambientHandle = cueRecord->voiceHandle;
@@ -415,7 +328,7 @@ void x3_soundCueUpdate() {
         }
         case SOUND_CUE_VOLUME_FADE:
         case SOUND_CUE_PAN_FADE:
-            if (x3_gSoundRecordBlock.channelStates[(cueRecord->voiceHandle & 0xff)].bytes.counter == 0) {
+            if (x3_soundHandleChannelState(cueRecord->voiceHandle).bytes.counter == 0) {
                 cueRecord->kind = SOUND_CUE_FREE;
                 break;
             }
@@ -446,11 +359,11 @@ void x3_soundCueUpdate() {
             int pan;
             float distance;
             if (cueRecord->u.positional.voicePreStarted != 0 &&
-                x3_gSoundRecordBlock.channelStates[(cueRecord->voiceHandle & 0xff)].word == 0) {
+                x3_soundHandleChannelState(cueRecord->voiceHandle).word == 0) {
                 cueRecord->kind = SOUND_CUE_FREE;
                 break;
             }
-            if (!(x3_gGameLoopRuntimeStorage.loopFlagBits & 0x100)) {
+            if (!(x3_gGameLoopRuntimeStorage.loopFlags & 0x100)) {
                 break;
             }
             distance = x3_xglPointLength(&gSoundCue.listenerPos, &cueRecord->u.positional.pos);
@@ -475,59 +388,46 @@ void x3_soundCueUpdate() {
             int pan;
             float nearestDistance;
             if (cueRecord->u.positional.voicePreStarted != 0 &&
-                x3_gSoundRecordBlock.channelStates[(cueRecord->voiceHandle & 0xff)].word == 0) {
+                x3_soundHandleChannelState(cueRecord->voiceHandle).word == 0) {
                 cueRecord->kind = SOUND_CUE_FREE;
                 break;
             }
-            if (!(x3_gGameLoopRuntimeStorage.loopFlagBits & 0x100)) {
+            if (!(x3_gGameLoopRuntimeStorage.loopFlags & 0x100)) {
                 break;
             }
-            asm volatile("lqc2 vf2,0(%1)\n"
-                         "lqc2 vf3,0(%2)\n"
-                         "lqc2 vf4,0(%3)\n"
-                         "vsub.xyz vf8,vf3,vf2\n"
-                         "vmul.xyz vf1,vf8,vf8\n"
-                         "vaddy.x vf1,vf1,vf1y\n"
-                         "vaddz.x vf1,vf1,vf1z\n"
-                         "vmul.xyz vf5,vf8,vf4\n"
-                         "vaddy.x vf5,vf5,vf5y\n"
-                         "vaddz.x vf5,vf5,vf5z\n"
-                         "vmul.x vf6,vf5,vf5\n"
-                         "vsub.x vf6,vf1,vf6\n"
-                         "vsqrt Q,vf6x\n"
-                         "vadda.xyz ACC,vf0,vf2\n"
-                         "vmaddw.xyz vf10,vf4,vf4w\n"
-                         "vaddx.y vf5,vf5,vf5x\n"
-                         "vaddz.y vf1,vf5,vf5z\n"
-                         "vsub.xyz vf9,vf10,vf3\n"
-                         "vmul.xyz vf7,vf9,vf4\n"
-                         "vaddx.y vf7,vf7,vf7x\n"
-                         "vaddz.y vf5,vf7,vf7z\n"
-                         "vmul.y vf1,vf1,vf5\n"
-                         "vaddq.x vf1,vf0,Q\n"
-                         "vmul.xyz vf5,vf8,vf8\n"
-                         "vmul.xyz vf6,vf9,vf9\n"
-                         "vaddy.x vf5,vf5,vf5y\n"
-                         "vaddy.x vf6,vf6,vf6y\n"
-                         "vaddz.x vf5,vf5,vf5z\n"
-                         "vaddz.x vf6,vf6,vf6z\n"
-                         "vsqrt Q,vf5x\n"
-                         "vwaitq \n"
-                         "vaddq.z vf1,vf0,Q\n"
-                         "vsqrt Q,vf6x\n"
-                         "vsub.z vf5,vf0,vf4\n"
-                         "vmulz.x vf5,vf8,vf5z\n"
-                         "vmulx.z vf5,vf8,vf4x\n"
-                         "vaddz.x vf5,vf5,vf5z\n"
-                         "vmulx.w vf10,vf0,vf5x\n"
-                         "vwaitq \n"
-                         "vmulq.w vf1,vf0,Q\n"
-                         "sqc2 vf1,0(%0)\n"
-                         "sqc2 vf10,16(%0)\n"
-                         :
-                         : "r"(segmentProbe), "r"(&cueRecord->u.positional.pos), "r"(&gSoundCue.listenerPos),
-                           "r"(&cueRecord->u.positional.dir)
-                         : "memory");
+            {
+                /* The nearest point of the segment from pos along the axis dir (dir.w its length) to the listener.
+                 * segmentProbe[0] gets the distance from the axis line, the product that is negative when the
+                 * listener lies beyond either end, and the distances to the start and to the end, segmentProbe[1]
+                 * the end point and the side of the axis the listener is on. The sums keep the original's order. */
+                const Vector4 *start = &cueRecord->u.positional.pos;
+                const Vector4 *listener = &gSoundCue.listenerPos;
+                const Vector4 *axis = &cueRecord->u.positional.dir;
+                float dx = listener->x - start->x;
+                float dy = listener->y - start->y;
+                float dz = listener->z - start->z;
+                float startSquared = ((dx * dx) + (dy * dy)) + (dz * dz);
+                float along = ((dx * axis->x) + (dy * axis->y)) + (dz * axis->z);
+                float startSide = ((dy * axis->y) + along) + (dz * axis->z);
+                float endX = start->x + (axis->x * axis->w);
+                float endY = start->y + (axis->y * axis->w);
+                float endZ = start->z + (axis->z * axis->w);
+                float ex = endX - listener->x;
+                float ey = endY - listener->y;
+                float ez = endZ - listener->z;
+                float endSide = ((ey * axis->y) + (ex * axis->x)) + (ez * axis->z);
+                float endSquared = ((ex * ex) + (ey * ey)) + (ez * ez);
+                float side = (dx * (0.0f - axis->z)) + (dz * axis->x);
+
+                segmentProbe[0].x = zgs_vec_root(startSquared - (along * along));
+                segmentProbe[0].y = startSide * endSide;
+                segmentProbe[0].z = zgs_vec_root(startSquared);
+                segmentProbe[0].w = zgs_vec_root(endSquared);
+                segmentProbe[1].x = endX;
+                segmentProbe[1].y = endY;
+                segmentProbe[1].z = endZ;
+                segmentProbe[1].w = side;
+            }
             volume = 0;
             pan = -1;
             nearestDistance = 0.0f;
@@ -573,7 +473,7 @@ void x3_soundCueUpdate() {
             int ambientVoiceHandle;
             SoundCueRecord *fadeRecord;
             int startVolume;
-            if (!(x3_gGameLoopRuntimeStorage.loopFlagBits & 0x100)) {
+            if (!(x3_gGameLoopRuntimeStorage.loopFlags & 0x100)) {
                 break;
             }
             hasAmbientCue = 1;
@@ -598,7 +498,7 @@ void x3_soundCueUpdate() {
                 if (cueRecord->u.zone.zoneFlags & 1) {
                     fadeRecord = x3_soundCueCommand(SOUND_CUE_VOLUME_FADE, ambientVoiceHandle);
                     fadeRecord->u.fade.startVolume =
-                        x3_gSoundRecordBlock.channelStates[ambientVoiceHandle & 0xff].bytes.volume;
+                        x3_soundHandleChannelState(ambientVoiceHandle).bytes.volume;
                     fadeRecord->u.fade.endVolume = cueRecord->u.zone.voiceLevel;
                     fadeRecord->u.fade.fadeTick = 0;
                     fadeRecord->u.fade.durationTicks = 10;
@@ -642,7 +542,7 @@ void x3_soundCueSnapshotSave(void) {
         case SOUND_CUE_LINE_SOURCE: {
             /* kept: the char read of the handle byte is reloaded after the word store */
             *(s32 *)&gSoundCue.cues.savedVoices.halfAlignedVoices[savedCount] =
-                x3_gSoundRecordBlock.channelStates[*(unsigned char *)&cueList->cueRecords[i].voiceHandle].word;
+                x3_soundHandleChannelState(cueList->cueRecords[i].voiceHandle).word;
             gSoundCue.cues.savedVoices.halfAlignedVoices[savedCount].voiceHandleByte =
                 cueList->cueRecords[i].voiceHandle;
             savedCount++;
@@ -651,7 +551,7 @@ void x3_soundCueSnapshotSave(void) {
             (cueList->savedVoices.halfAlignedVoices + savedCount)->soundNumber = cueList->cueRecords[i].voiceHandle + 1;
             cueList->savedVoices.halfAlignedVoices[savedCount].voiceHandleByte = -1;
             gSoundCue.cues.savedSlotStartArgs[cueList->cueRecords[i].voiceHandle] =
-                cueList->cueRecords[i].u.slotStartArg;
+                cueList->cueRecords[i].u.slotTrackPath;
             break;
         }
     }
@@ -676,8 +576,7 @@ void x3_soundCueSnapshotRestore(void) {
                 int restoredSlot = gSoundCue.cues.savedVoices.voices[i].soundNumber - 1;
 
                 x3_soundSlotSetVolume(restoredSlot, -1, 0);
-                /* The saved argument is held as an int; the owner's prototype takes const char *. */
-                x3_soundSlotStartNumbered(restoredSlot, (const char *)gSoundCue.cues.savedSlotStartArgs[restoredSlot]);
+                x3_soundSlotStartNumbered(restoredSlot, gSoundCue.cues.savedSlotStartArgs[restoredSlot]);
                 x3_soundSlotClearLoopFlag(restoredSlot);
             } else {
                 x3_soundCueStart((((int)gSoundCue.cues.savedVoices.voices[i].voiceHandleByte + 256) << 16) +
@@ -691,7 +590,6 @@ void x3_soundCueSnapshotRestore(void) {
 extern u8 x3_gSoundBankTagTable[];
 static u8 gSeVoiceStartDelay;
 static u8 gSeVoiceStartParity;
-void x3_seVoiceStartDriver();
 
 /* The footstep command (not a music or voice command). With group 0, the leader: mode -2 only selects the reverb
  * preset of the area areaId, -3 stops the footstep sounds 64..89, other negative modes count down the delayed
@@ -802,11 +700,11 @@ typedef struct SoundBankTagEntry {
 } SoundBankTagEntry;
 
 extern SoundBankTagEntry x3_gSoundBankNameTable[];
-void x3_seBankInstall();
+void x3_seBankInstall(int id, void *bankAddress);
 
-/* Sets two driver parameters (7 and 14) and copies the group tags of the bank named bankName
- * into voiceGroupTags. */
-void x3_soundBankTagsSet(int driverParamFirst, int driverParamSecond, signed char *bankName) {
+/* Installs the two banks given (as banks 7 and 14) and copies the group tags of the bank named bankName into
+ * voiceGroupTags. */
+void x3_soundBankTagsSet(void *driverParamFirst, void *driverParamSecond, signed char *bankName) {
     int i;
     int j;
 
@@ -838,30 +736,11 @@ again: /* kept: a plain for loop gives different code */
 
 typedef unsigned int u32;
 
-/* The cue list resource (mapRecordGroupFind): items point into a key table. */
-typedef struct CueListItem {
-    u16 keyIndex;
-    u8 unk_02[14];
-} CueListItem;
-
-typedef struct CueKeyEntry {
-    u32 key;
-    u32 unk_04;
-} CueKeyEntry;
-
-typedef struct CueList {
-    u16 cueItemCount;
-    u8 unk_02[10];
-    CueKeyEntry *keyTable;
-    CueListItem cueItems[1];
-} CueList;
-
-void x3_soundCueReset();
 
 /* Resets the cue list: stops the positional voices, keeps the ambient voice when an ambient
  * record existed, clears the state and fills slotGroupTags with the sorted distinct group tags
  * of the cue list resource (unused slots get 0xFF). */
-void x3_soundCueReset() {
+void x3_soundCueReset(void) {
     u32 groupKeys[32];
     s32 i;
     s32 j;
@@ -869,10 +748,9 @@ void x3_soundCueReset() {
     s32 hadAmbientCue = 0;
     u16 savedAmbientHandle;
     u8 savedAmbientSoundNumber;
-    CueList *cueList;
-    CueListItem *cueItem;
-    CueKeyEntry *keyTable;
-    s32 cueItemCount;
+    MapFixupEntry *areaMesh;
+    MapRecord *areaRecord;
+    MapRecordKind *kindTable;
     u32 key;
     u32 groupTag;
     u32 *keyEnd;
@@ -904,13 +782,14 @@ void x3_soundCueReset() {
     gSoundCue.cues.selectedPreset = -1;
     groupKeys[0] = 0;
     keyEnd = groupKeys;
-    /* kept: the sound view of the same resource: cueItems and keyTable are read as a CueList */
-    cueList = (CueList *)x3_mapRecordGroupFind(0x700, -1);
-    if (cueList) {
-        cueItem = cueList->cueItems;
-        keyTable = cueList->keyTable;
-        for (cueItemIndex = 0; cueItemIndex < cueList->cueItemCount; cueItemIndex++, cueItem++) {
-            key = keyTable[cueItem->keyIndex].key;
+    /* The kind codes of the triangles of the sound area mesh (group 0x700). The original read the mesh entry of the
+     * map file through a view of its own: the count, the kind table at +0x0C and the triangles from +0x10. */
+    areaMesh = x3_mapRecordGroupFind(0x700, -1);
+    if (areaMesh) {
+        areaRecord = areaMesh->records;
+        kindTable = areaMesh->kindTable;
+        for (cueItemIndex = 0; cueItemIndex < areaMesh->recordCount; cueItemIndex++, areaRecord++) {
+            key = (u32)kindTable[areaRecord->kind].kindCode;
             for (scan = groupKeys; scan < keyEnd; scan++) {
                 if (*scan == key) {
                     break;
@@ -953,12 +832,11 @@ void x3_soundCueReset() {
     }
 }
 
-extern s16 gSoundSubsystemResetWord[];
-
-/* Resets the sound cue state (soundCueReset) and clears the 16-bit word gSoundSubsystemResetWord at system reset. */
+/* Resets the sound cue state (soundCueReset) and clears the ambient voice handle (the 16-bit word the original named gSoundSubsystemResetWord) at
+ * system reset. */
 void x3_soundCueResetAtSystemReset(void) {
     x3_soundCueReset();
-    gSoundSubsystemResetWord[0] = 0;
+    gSoundCue.cues.ambientHandle = 0;
 }
 
 /* Bank names of gSoundBankNameTable. */

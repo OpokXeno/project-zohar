@@ -8,37 +8,50 @@
 #include "main/optionsSceneReturn.h"
 #include "main/systemMessageTable.h"
 #include "main/xglFontDraw.h"
+#include "main/xgl_cd.h"
+#include "main/xgl_jpeg.h"
+#include "x3_draw.h"
+#include "x3_picture.h"
+#include "x3_memory.h"
+#include "main/memPool.h"
+#include "main/fontQueue.h"
+#include "main/fontSprite.h"
+#include "main/shardField.h"
+#include "main/xglFontEscape.h"
+#include "main/xgl_font.h"
+#include "main/xgl_pad.h"
 
 extern char *x3_gFontEscapeBuffer;
 
-s32 x3_previewPathBuild(s32 entry);
+char *x3_previewPathBuild(s32 entry);
 
-/* Formats the preview picture path of an entry, mnu\umn\<entry + 1>.jpg, into gFontEscapeBuffer and returns that buffer
- * address. */
-s32 x3_previewPathBuild(s32 entry) {
+/* Formats the preview picture path of an entry, mnu\umn\<entry + 1>.jpg, into gFontEscapeBuffer and returns that
+ * buffer. */
+char *x3_previewPathBuild(s32 entry) {
     char pathFormat[15] = "mnu\\umn\\%d.jpg";
 
     sprintf(x3_gFontEscapeBuffer, pathFormat, entry + 1);
-    return (s32)x3_gFontEscapeBuffer;
+    return x3_gFontEscapeBuffer;
 }
 
-s32 x3_xglJpegDecode(void *jpegRequest);
-
-/* Decodes a JPEG image: builds a zeroed 0x20-byte request for xglJpegDecode with the input in word 0 and the output in
- * word 1. */
+/* Decodes a JPEG image: builds a zeroed request for xglJpegDecode with the input and the output buffer. */
 void x3_jpegDecode(void *previewPicture, void *jpegInput) {
-    void *jpegRequest[8];
+    JpegDecodeControl jpegRequest;
 
-    memset(&jpegRequest[0], 0, 0x20);
-    jpegRequest[0] = jpegInput;
-    jpegRequest[1] = previewPicture;
-    x3_xglJpegDecode(&jpegRequest[0]);
+    memset(&jpegRequest, 0, sizeof(jpegRequest));
+    jpegRequest.jpegBytes = jpegInput;
+    jpegRequest.decodedBuffer = previewPicture;
+    x3_xglJpegDecode(&jpegRequest);
 }
+
+/* A preview picture is 128 x 112 pixels of 32 bits, 0xE000 bytes. */
+#define SCENE_PREVIEW_WIDTH 128
+#define SCENE_PREVIEW_HEIGHT 112
 
 typedef struct SceneList {
     u8 previewPicture[8][0xE000];   /* +0x000: one decoded preview picture per entry, written by jpegDecode */
     u8 previewFileBuffer[0xE000];   /* +0x70000: receives one whole preview file (the read has no size limit) */
-    u8 backgroundFieldBlock[0x340]; /* +0x7E000: the block of the background field, whose address shardFieldInit takes
+    ShardFieldBlock backgroundFieldBlock; /* +0x7E000: the block of the background field, whose address shardFieldInit takes
                                      */
     PagedTable pagedTable;          /* +0x7E340: the list of entries; its cursor is the entry under the cursor */
     ChoicePrompt prompt;            /* +0x7E37C: the Yes/No prompt that sceneListPromptSet opens */
@@ -61,13 +74,14 @@ typedef struct SceneList {
     s8 exitPhase;         /* +0x7E3B2: set to 2 by a soft reset and 1 on back; the loop ends when nonzero */
     u8 unmodeled_7e3b3[0x7E3C0 - 0x7E3B3];
 } SceneList;
+/* The offsets in the comments above are the original's. The grown PagedTable and ChoicePrompt move what follows them. */
 
 static SceneList *gSceneListBlock;
 
 #define gSceneList (*gSceneListBlock)
 
 void x3_previewReadStart(s32 entry);
-void x3_previewReadCallback();
+void x3_previewReadCallback(s32 cdReadEvent, s32 unusedArg, s32 entry);
 
 /* CD read callback: a finished read (status 4) decodes its JPEG and marks the entry ready; the next entry's read then
  * starts while entries remain. */
@@ -77,6 +91,16 @@ void x3_previewReadCallback(s32 cdReadEvent, s32 unusedArg, s32 entry) {
     case -1: break;
     case 4:
         x3_jpegDecode(gSceneList.previewPicture[entry], gSceneList.previewFileBuffer);
+        {
+            /* The decoded picture goes to the image of the render services that the buffer names, which
+               x3_previewPictureSubmit draws. */
+            ZrImage *image = x3_picture_image(gSceneList.previewPicture[entry], SCENE_PREVIEW_WIDTH,
+                                              SCENE_PREVIEW_HEIGHT);
+
+            if (image != 0) {
+                zr_image_update(image, gSceneList.previewPicture[entry]);
+            }
+        }
         gSceneList.previewState[entry] = 2;
         break;
     case 0:
@@ -91,106 +115,62 @@ void x3_previewReadCallback(s32 cdReadEvent, s32 unusedArg, s32 entry) {
     }
 }
 
-s32 x3_xglCdSetReadTag(s32 slot);
+void x3_xglCdSetReadTag(s32 slot);
 
 /* Starts the read of the preview picture of an entry: marks it as reading, sets the CD read tag, builds the path and
  * reads the whole file into the shared preview file buffer. */
 void x3_previewReadStart(s32 entry) {
-    s32 cdFileHandle;
+    const char *previewPath;
     gSceneList.previewState[entry] = 1;
     x3_xglCdSetReadTag(entry);
-    cdFileHandle = x3_previewPathBuild(entry);
-    x3_xglCdReadFile(cdFileHandle, &gSceneList.previewFileBuffer, 1, x3_previewReadCallback);
+    previewPath = x3_previewPathBuild(entry);
+    x3_xglCdReadFile(previewPath, &gSceneList.previewFileBuffer, 1, x3_previewReadCallback);
 }
 
-extern s32 x3_xglDirectQueueBuffer;
-extern s32 x3_xglDirectQueueCount;
-extern u8 x3_gPicturePacketTemplate[];
-s32 x3_xglPacketGetCurrent(void);
-void sceVif1PkCnt(s32 packet, s32 count);
-void sceVif1PkAddDataN(s32 packet, void *data, s32 size);
-void sceVif1PkRef(s32 packet, s32 address, s32 size, s32 a, s32 b, s32 c);
-void x3_nmlPacketGsInit(void);
-s32 x3_xglFontGetDepthIndex(void);
-void x3_xglDirectQueueSubmitRef(void);
+extern s32 x3_xglFontGetDepthIndex(void);
+extern int x3_fontColorModulateRgba(int mask);
 
-typedef struct GifAdEntry {
-    x3_u64 gifDataWord;   /* +0x00 */
-    x3_u64 gifRegAddress; /* +0x08: the A+D register address */
-} GifAdEntry;
-
-typedef struct FontVifBlock {
-    u8 unmodeled_00[0x40];
-    x3_u64 vifSetupWords; /* +0x40 */
-    u8 unmodeled_48[0x18];
-    s32 vifTransferSize; /* +0x60: 0xE00 for the sceVif1PkRef size */
-} FontVifBlock;
-
-/* Draws one decoded preview picture: a VIF setup packet in gPicturePacketTemplate and a GIF queue of font state and
- * quad packets, submitted at the end. */
-void x3_previewPictureSubmit(s32 x, s32 y, s32 packetRefAddress, s32 colour) {
-    s32 packet;
+/* Draws one decoded preview picture: the black frame behind it, then the 128 x 112 picture shown as a sprite of
+ * 80 x 70 pixels at (x, y), one picture buffer a sprite, linear filter and clamped at its edges. The colour is
+ * (0x80, 0x80, 0x80) with the given alpha, mixed by that alpha over what lies there ((Cs - Cd) * As + Cd), and the
+ * texture's own alpha is not used. The original sent the picture to texture memory and queued the register writes of
+ * that sprite. */
+void x3_previewPictureSubmit(s32 x, s32 y, const void *picture, s32 colour) {
     u8 alpha;
-    GifAdEntry *queueStart;
-    GifAdEntry *queue;
-    s32 colourIndex;
-    FontVifBlock *vifBlock;
-    s32 queueCount;
-    x3_u64 xyPacked;
+    ZrImage *image;
+    ZrState state;
+    X2DrawVertex corners[2];
+    s32 depth;
 
     alpha = colour;
-    vifBlock = (FontVifBlock *)x3_gPicturePacketTemplate;
-    packet = x3_xglPacketGetCurrent();
-    vifBlock->vifSetupWords = ((x3_u64)0x70 << 32) | 0x80;
-    vifBlock->vifTransferSize = 0xE00;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, vifBlock, 0x1C);
-    sceVif1PkRef(packet, packetRefAddress, 0xE00, 0, 0x51000E00, 0);
     x3_fontQueueColorState(alpha << 24);
     x3_fontQueueSprite(CELL_GS_X_SNAPPED(x - 2), CELL_GS_Y_SNAPPED(y - 2), CELL_GS_X_SNAPPED(x + 0x52),
                     CELL_GS_Y_SNAPPED(y + 0x48));
     x3_fontQueueColorState((x3_u64)alpha << 24 | 0x808080);
-    x3_nmlPacketGsInit();
-
-    queue = (GifAdEntry *)(x3_xglDirectQueueBuffer + x3_xglDirectQueueCount * 16);
-    queueStart = queue;
-    queue->gifRegAddress = 0x3F;
-    queue->gifDataWord = 0;
-    queue += 1;
-    queue->gifDataWord = ((x3_u64)2 << 16 | 0x6402) << 16 | 0x3800;
-    queue->gifRegAddress = 6;
-    queue += 1;
-    queue->gifDataWord = ((x3_u64)0x80 << 32) | 0x80;
-    queue->gifRegAddress = 0x3B;
-    queue += 1;
-    queue->gifRegAddress = 8;
-    queue->gifDataWord = 5;
-    queue += 1;
-    queue->gifDataWord = 0x60;
-    queue->gifRegAddress = 0x14;
-    queue += 1;
-    queue->gifRegAddress = 0;
-    queue->gifDataWord = 0x156;
-    queue += 1;
-    queue->gifRegAddress = 3;
-    queue->gifDataWord = 0;
-    queue += 1;
-    colourIndex = x3_xglFontGetDepthIndex();
-    xyPacked = ((x + 0x700) << 4) | (((x3_u64)((y + 0x720) << 4)) << 16);
-    queue->gifRegAddress = 5;
-    queue->gifDataWord = xyPacked | ((x3_u64)colourIndex << 32);
-    queue += 1;
-    queue->gifDataWord = 0x07000800;
-    queue->gifRegAddress = 3;
-    queue += 1;
-    colourIndex = x3_xglFontGetDepthIndex();
-    queue->gifRegAddress = 5;
-    queueCount = x3_xglDirectQueueCount;
-    queue->gifDataWord =
-        ((x + 0x750) << 4) | (((x3_u64)((y + 0x766) << 4)) << 16) | ((x3_u64)colourIndex << 32);
-    queue += 1;
-    x3_xglDirectQueueCount = queueCount + ((u32)queue - (u32)queueStart) / 16;
-    x3_xglDirectQueueSubmitRef();
+    image = x3_picture_image(picture, SCENE_PREVIEW_WIDTH, SCENE_PREVIEW_HEIGHT);
+    if (image == 0) {
+        return;
+    }
+    depth = x3_xglFontGetDepthIndex();
+    x3_draw_state(&state);
+    x3_draw_blend(&state, 0, 1, 0, 1, 0x80);
+    x3_draw_filter(&state, 1);
+    state.clamp_u = 1;
+    state.clamp_v = 1;
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = image;
+    state.texture_alpha = 0;
+    state.texture_function = ZR_TFX_MODULATE;
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = X3_DRAW_X((x + 0x700) << 4);
+    corners[0].y = X3_DRAW_Y((y + 0x720) << 4);
+    corners[1].x = X3_DRAW_X((x + 0x750) << 4);
+    corners[1].y = X3_DRAW_Y((y + 0x766) << 4);
+    corners[1].u = SCENE_PREVIEW_WIDTH << 4;
+    corners[1].v = SCENE_PREVIEW_HEIGHT << 4;
+    corners[0].z = corners[1].z = (uint32_t)depth;
+    corners[0].rgba = corners[1].rgba = (uint32_t)x3_fontColorModulateRgba(x3_xglFontGetStateMask());
+    x3_draw_primitives(&state, X3_DRAW_SPRITES, corners, 2, SCENE_PREVIEW_WIDTH, SCENE_PREVIEW_HEIGHT);
 }
 
 /* Opens (openPrompt != 0) or closes the confirmation prompt of the chosen entry. Open: sets the help sheet and the
@@ -223,17 +203,16 @@ void x3_sceneListPromptSet(s32 openPrompt) {
     gSceneList.slideState = 0;
 }
 
-void *x3_memPoolAlloc(s32 size);
 
-/* Allocates and zeroes the 0x7E3C0-byte scene list state at gSceneListBlock. Always returns 1. */
+/* Allocates and zeroes the scene list state at gSceneListBlock. Always returns 1. */
 s32 x3_sceneListAlloc(void) {
     SceneList *newList;
 
     x3_menuDrawListInit();
     x3_pagedTablePoolInit();
-    newList = x3_memPoolAlloc(0x7E3C0);
+    newList = x3_memPoolAlloc(sizeof(SceneList));
     gSceneListBlock = newList;
-    memset(newList, 0, 0x7E3C0);
+    memset(newList, 0, sizeof(SceneList));
     x3_systemMessageTableEnable();
     return 1;
 }
@@ -241,7 +220,6 @@ s32 x3_sceneListAlloc(void) {
 void x3_xglPadSetDefaults(void);
 s32 x3_xglCdServiceIfPending(void);
 void x3_menuFrameStep(void);
-void x3_shardFieldRelease(void *block);
 void x3_memPoolFree(void *block);
 void x3_sceneListShutdown(void);
 
@@ -252,14 +230,13 @@ void x3_sceneListShutdown(void) {
     while (x3_xglCdServiceIfPending() != 0) {
         x3_menuFrameStep();
     }
-    x3_shardFieldRelease(gSceneList.backgroundFieldBlock);
+    x3_shardFieldRelease(&gSceneList.backgroundFieldBlock);
     x3_memPoolFree(gSceneListBlock);
     gSceneListBlock = 0;
 }
 
 s32 x3_storyProgressGet(void);
 void x3_sceneListPromptSet(s32 openPrompt);
-void x3_xglPadSetRepeat(s32 a, s32 b, s32 c, s32 d);
 extern u16 x3_gSceneListEntries[][4];
 void x3_sceneListSetup(void);
 
@@ -283,9 +260,9 @@ void x3_sceneListSetup(void) {
     for (i = 0; i < 8; i++) {
         if (x3_storyProgressGet() >= x3_gSceneListEntries[i][2]) {
             if (x3_battleRosterEntryIdCountGet(0) < 3) {
-                x3_pagedTableAppend(pagedTable, (void *)i, 258);
+                x3_pagedTableAppend(pagedTable, PAGED_TABLE_VALUE(i), 258);
             } else {
-                x3_pagedTableAppend(pagedTable, (void *)i, 2);
+                x3_pagedTableAppend(pagedTable, PAGED_TABLE_VALUE(i), 2);
             }
         }
     }
@@ -380,37 +357,20 @@ void x3_sceneEntryPanelDraw(s32 entry, s32 row, u8 alpha) {
     x3_xglFontPrintIndexed(0x3F, row + 0x31, x3_messageTextGet(entry * 2 + 0x320));
     x3_xglFontPrintIndexed(0x3F, row + 0x47, x3_messageTextGet(entry * 2 + 0x321));
     if ((u8)gSceneListBlock->previewState[entry] == 2) {
-        x3_previewPictureSubmit(0x17E, row + 0x1B, (s32)gSceneListBlock->previewPicture[entry], alpha);
+        x3_previewPictureSubmit(0x17E, row + 0x1B, gSceneListBlock->previewPicture[entry], alpha);
         x3_xglFontBindAtlas();
     } else {
         x3_scenePlaceholderDraw(row, 0x264, 2, colour);
     }
 }
 
-typedef struct SpritePos {
-    s16 x;
-    u16 y;
-} SpritePos;
-
-typedef struct ScrollWord {
-    s32 scrollTargetWord;
-} ScrollWord;
-
-void x3_xglFontFlush(void);
 void x3_fontQueueSpriteReset(void);
-void x3_shardFieldUpdate(void *block);
-s32 x3_colorModulateByte(u8 level, u8 flag);
 void x3_keyGuideDrawAt(s32);
-void x3_fontDrawRotatedSpriteU143(SpritePos *pos, s32, s32, s32);
-void x3_fontDrawPanelFrame(SpritePos *pos, s32, s32);
+void x3_fontDrawRotatedSpriteU143(ScreenPoint *pos, s32, s32, s32);
 
-typedef struct SceneListRef {
-    SceneList *player;
-} SceneListRef;
-
-/* Returns the scene list state block, read through the SceneListRef view of gSceneListBlock. */
+/* Returns the scene list state block. */
 static inline SceneList *sceneList(void) {
-    return ((SceneListRef *)&gSceneListBlock)->player;
+    return gSceneListBlock;
 }
 
 /* Same product as alphaMul with the operands in the other order (alpha * scale >> 7). Kept separate: the operand order
@@ -423,7 +383,7 @@ static inline unsigned long long alphaMulView(s32 scale, s32 alpha) {
  * locked window, help window and key guide. */
 void x3_sceneListDraw(void) {
     PagedTable *pagedTableView = &sceneList()->pagedTable;
-    SpritePos sprite;
+    ScreenPoint sprite;
     s32 alpha;
     s32 i;
     s32 pos;
@@ -442,14 +402,14 @@ void x3_sceneListDraw(void) {
     x3_xglFontSetAlphaScale(0x80);
     x3_fontQueueSpriteReset();
     x3_xglFontSetAlphaScale(sceneList()->fadeInTimer < 16 ? ((u8)sceneList()->fadeInTimer * 8) & 0xFF : 0x80);
-    x3_shardFieldUpdate(sceneList()->backgroundFieldBlock);
+    x3_shardFieldUpdate((ShardField *)&sceneList()->backgroundFieldBlock);
     x3_xglFontBindAtlas();
     x3_xglFontSetAlphaScale((0x80 - x3_colorModulateByte((u8)sceneList()->prompt.fadeIn, sceneList()->prompt.fadeOut)) &
                          0xFF);
 
     smoothed = sceneList()->scrollPosition +
                ((sceneList()->scrollPosition - sceneList()->scrollPrevious) +
-                ((((ScrollWord *)&sceneList()->scrollTarget)->scrollTargetWord - sceneList()->scrollPosition) >> 3));
+                ((sceneList()->scrollTarget - sceneList()->scrollPosition) >> 3));
     sceneList()->scrollPosition = smoothed;
     sceneList()->scrollPrevious = smoothed;
 
@@ -705,8 +665,6 @@ s32 x3_sceneListRunLoop(void) {
     return 0;
 }
 
-void x3_memPoolInit(s32 base, s32 size);
-void x3_memPoolReset();
 s32 x3_sceneListPipeline();
 
 /* Runs the scene list: opens the screen with one vsync per frame and a private pool, then enters the place of the entry
@@ -715,25 +673,25 @@ s32 x3_sceneListRun(void) {
     s32 loopResult;
     s32 savedVsyncs;
     u32 entryWord;
-    u32 *entryRecord;
+    const u16 *entryRecord;
 
     savedVsyncs = x3_gVsyncsPerFrame;
     x3_gVsyncsPerFrame = 1;
-    x3_memPoolInit(0x980000, 0x100000);
+    x3_memPoolInit(x3_memWindowAt(X3_WIN_MENU_POOL), 0x100000);
     x3_gSceneListChoice = -1;
     loopResult = x3_sceneListPipeline();
     x3_pagedTablePoolShutdown();
     x3_memPoolReset();
     x3_gVsyncsPerFrame = savedVsyncs;
     if (x3_gSceneListChoice != 0xFF) {
-        entryRecord = &((u32 *)x3_gSceneListEntries)[x3_gSceneListChoice * 2];
-        entryWord = entryRecord[0];
-        x3_sceneEnterWithReturn(entryWord & 0x3FFF, ((s16 *)entryRecord)[1], (entryWord >> 0xE) & 3);
+        /* A record is four 16-bit words: the first two make the word that carries the place and the entry kind. */
+        entryRecord = x3_gSceneListEntries[x3_gSceneListChoice];
+        entryWord = entryRecord[0] | ((u32)entryRecord[1] << 16);
+        x3_sceneEnterWithReturn(entryWord & 0x3FFF, (s16)entryRecord[2], (entryWord >> 0xE) & 3);
     }
     return loopResult;
 }
 
-s32 x3_shardFieldInit(void *block);
 s32 x3_sceneListAlloc();
 
 /* Runs the scene list screen: allocates the state (-1 when that fails), starts the background field and sound 0xB, runs
@@ -754,12 +712,6 @@ s32 x3_sceneListPipeline(void) {
 
 u16 x3_gSceneListEntries[][4] = {{1010, 1, 0, 0},     {1150, 101, 102, 0},  {1810, 100, 102, 0}, {18494, 3, 116, 0},
                               {2670, 101, 257, 0}, {20094, 101, 269, 0}, {3830, 100, 284, 0}, {20394, 100, 314, 0}};
-
-u8 x3_gPicturePacketTemplate[112] = {0,  0,  0, 0,  0, 0,   0, 0, 0, 0, 0,  0, 6, 0, 0,  81, 4, 0,  0, 0,  0, 0, 0,
-                                  16, 14, 0, 0,  0, 0,   0, 0, 0, 0, 0,  0, 0, 0, 56, 8,  0, 80, 0, 0,  0, 0, 0,
-                                  0,  0,  0, 0,  0, 0,   0, 0, 0, 0, 81, 0, 0, 0, 0,  0,  0, 0,  0, 0,  0, 0, 0,
-                                  0,  0,  0, 82, 0, 0,   0, 0, 0, 0, 0,  0, 0, 0, 0,  0,  0, 0,  0, 83, 0, 0, 0,
-                                  0,  0,  0, 0,  0, 112, 0, 0, 0, 0, 0,  8, 0, 0, 0,  0,  0, 0,  0, 0};
 
 u8 x3_gSceneListChoice = 0xFF;
 s32 x3_gSceneListUnusedWord = 0;

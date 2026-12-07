@@ -13,6 +13,9 @@
 #include "main/runtime.h"
 #include "main/partyRoster.h"
 #include "main/control_entry.h"
+#include "main/srs.h"
+#include "main/ioRpc.h"
+#include "x3_memory.h"
 
 /* Pool block tags (the 0xCF.. space) that poolBlockLoadKey fills with a file key and poolBlockFindByTag looks up. */
 #define RESIDENT_FILE_TAG 0xCF801000 /* block of the resident file whose parts residentFilePartGet returns */
@@ -37,29 +40,9 @@ extern s32 x3_gSaveBitmapB[];
 extern s32 x3_gStoryProgress;
 
 
-/* Object whose position stateSave copies. Its 0x24 field points at a sub-object that also supplies one float. */
-typedef struct PositionObject {
-    u8 unk_00[0x24];
-    struct StateSubobject *subobject; /* 0x24 */
-    u8 unk_28[0x40 - 0x28];
-    f32 x; /* 0x40 */
-    f32 y; /* 0x44 */
-    f32 z; /* 0x48 */
-} PositionObject;
 
-typedef struct StateSubobject {
-    u8 unk_00[0x54];
-    f32 w; /* 0x54 */
-} StateSubobject;
-
-/* The footstep bank name format "fs_%s_%s" (the name does not concern MPEG), then the profile labels that tu064.c
- * points into this block at +0x10, +0x18, +0x28, +0x38 and +0x40. */
-const char x3_gFootstepNameFormatTable[72] = "fs_%s_%s\0\0\0\0\0\0\0\0"
-                                          "Camera\0\0"
-                                          "ActorDoit\0\0\0\0\0\0\0"
-                                          "ActorDisp\0\0\0\0\0\0\0"
-                                          "Effect\0\0"
-                                          "Talk\0\0\0\0";
+/* The footstep bank name format (the name does not concern MPEG). */
+const char x3_gFootstepNameFormatTable[] = "fs_%s_%s";
 
 /* Resets the save state: the story progress word, both bitmaps, the flag bytes, the word table, the inventory table and
  * the money. */
@@ -96,7 +79,8 @@ s32 x3_bitmapTestBit(s32 bitIndex) {
     if (bitIndex < 0) {
         adjusted = bitIndex + 0x1F;
     }
-    maskedWord = x3_gSaveBitmapA[adjusted >> 5] & (1 << bitIndex);
+    /* The console's shift takes the low five bits of the count. */
+    maskedWord = x3_gSaveBitmapA[adjusted >> 5] & (1u << (bitIndex & 0x1F));
     return maskedWord != 0;
 }
 
@@ -145,7 +129,7 @@ s32 x3_saveWordTestBit(s32 bitIndex, s32 useSecondHalf) {
         adjusted = bitIndex + 0x1F;
     }
     byteOffset = (adjusted >> 5) * 4 + (useSecondHalf != 0 ? 0x100 : 0);
-    masked = *(s32 *)((u8 *)x3_gSaveWordTable + byteOffset) & (1 << bitIndex);
+    masked = *(s32 *)((u8 *)x3_gSaveWordTable + byteOffset) & (1u << (bitIndex & 0x1F));
     return masked != 0;
 }
 
@@ -193,7 +177,7 @@ s32 x3_bitmapSecondTestBit(s32 bitIndex) {
         adjusted = bitIndex + 0x1F;
     }
     zeroValue = 0;
-    return (x3_gSaveBitmapB[adjusted >> 5] & (1 << bitIndex)) != zeroValue;
+    return (x3_gSaveBitmapB[adjusted >> 5] & (1u << (bitIndex & 0x1F))) != zeroValue;
 }
 
 /* Writes the low bit of newBit to bit bitIndex of gSaveBitmapB and returns that bit. */
@@ -438,9 +422,8 @@ s32 x3_poolBlockLoadKey(s32 address, s32 value) {
     return x3_xcLoadFile(&command);
 }
 
-s32 x3_xcLocatePayload(XcDataSection **payload, void *handle);
-s32 x3_srsReleaseEffectRecordsByResource(s32 address, s32 enable);
-void x3_playerRebuild(void *object);
+/* The player unit (playerSpawner.c views it as its SpawnActor). */
+s32 x3_playerRebuild(RgDispModel *unit);
 
 #define SCALE_OBJECT_FLAG_ENLARGED 0x100 /* flag word bit: models drawn at 5x */
 #define SCALE_RATIO_ENLARGED 5.0f
@@ -459,8 +442,8 @@ void x3_partyResourcesUpdate(void) {
     s32 oldSlot = storage->rosterSlot;
     s32 changed = 0;
     void *payload;
-    XcDataSection *header;
-    s32 *object;
+    XcPayloadLinks *header;
+    RgDispModel *object;
     s32 oldFlags;
     s32 newFlags;
     f32 oldRatio;
@@ -475,8 +458,9 @@ void x3_partyResourcesUpdate(void) {
         payload = x3_poolBlockFindByTag(0, 1, POOL_TAG_MAP_SLOT_BANK_0300, -1);
         if (payload != 0) {
             x3_xcLocatePayload(&header, payload);
-            if (header->headerWord0C != 0) {
-                x3_srsReleaseEffectRecordsByResource((s32)header + header->headerWord08, 1);
+            /* The second section of the map's payload holds the effects of the old leader. */
+            if (header->secondPresent != 0) {
+                x3_srsReleaseEffectRecordsByResource((u8 *)header + header->secondOffset, 1);
             }
         }
     }
@@ -485,9 +469,9 @@ void x3_partyResourcesUpdate(void) {
     storage = GAME_LOOP_BLOCK;
     object = storage->scaleObject;
     if (object != 0) {
-        oldFlags = object[0];
+        oldFlags = object->modelFlags;
         x3_playerRebuild(object);
-        newFlags = storage->scaleObject[0];
+        newFlags = storage->scaleObject->modelFlags;
         if (((oldFlags ^ newFlags) & SCALE_OBJECT_FLAG_ENLARGED) != 0) {
             /* The walk cursor is reset before the ratios, matching the original's schedule. */
             block = 0;
@@ -507,7 +491,7 @@ void x3_partyResourcesUpdate(void) {
 /* Returns the address of part index (below 0x19) of the resident file at RESIDENT_FILE_TAG: word index of the file is
    the part's offset (0 for part 0) and the part starts 0x80 bytes after it. 0 when the index or the block is
    unavailable. */
-s32 x3_residentFilePartGet(s32 index) {
+void *x3_residentFilePartGet(s32 index) {
     void *base;
     s32 value;
 
@@ -520,7 +504,7 @@ s32 x3_residentFilePartGet(s32 index) {
     }
     value = (index != 0) ? ((s32 *)base)[index] : 0;
     value += 0x80;
-    return (s32)base + value;
+    return (u8 *)base + value;
 }
 
 extern unsigned char x3_gMenuAtlasBuffer[];
@@ -612,24 +596,23 @@ s32 x3_resourceKeyReplace(s32 key) {
     return key;
 }
 
-PositionObject *x3_RgDispModelFindByKey(s32 mode);
 
-/* Fills saveImage from the current save state: the position of the object RgDispModelFindByKey(0) returns (when there
- * is one), the story progress, the bitmaps, flag bytes, word table, inventory table, money and the gPartyCostumes
+/* Fills saveImage from the current save state: the position of the player unit RgDispModelFindByKey(0) returns and the
+ * yaw of its actor (when there is one), the story progress, the bitmaps, flag bytes, word table, inventory table, money and the gPartyCostumes
  * block. Returns 1. */
 s32 x3_stateSave(StateSaveImage *saveImage) {
-    PositionObject *positionObject;
+    RgDispModel *positionObject;
     s32 storyProgress;
     s32 moneyTotal;
 
     positionObject = x3_RgDispModelFindByKey(0);
-    memset(saveImage, 0, 0xA40);
+    memset(saveImage, 0, sizeof(*saveImage));
     saveImage->saveTag = (s16)GAME_LOOP_BLOCK->placeNumber;
     if (positionObject != 0) {
-        saveImage->positionX = positionObject->x;
-        saveImage->positionY = positionObject->y;
-        saveImage->positionZ = positionObject->z;
-        saveImage->positionW = positionObject->subobject->w;
+        saveImage->positionX = positionObject->position.x;
+        saveImage->positionY = positionObject->position.y;
+        saveImage->positionZ = positionObject->position.z;
+        saveImage->positionW = positionObject->actor->rotation.y;
     }
     storyProgress = x3_gStoryProgress;
     saveImage->storyProgress = storyProgress;
@@ -685,23 +668,21 @@ s32 x3_gameLoopResetRpcState(void) {
 extern char *x3_gCharacterCodes[];
 
 s32 x3_seBankBusy(s32 mode);
-s32 x3_ioRpcFetchBlock(s32 source, s32 target, s32 size);
 s32 x3_gameLoopLoadSoundStream(void);
 
-#define STREAM_PATH_BUFFER 0x980800
-#define STREAM_FIRST_DEST 0x990000
+/* The buffers of the field streams lie in the fixed window of main memory where the original placed them. */
+#define STREAM_PATH_BUFFER ((char *)x3_memWindowAt(X3_WIN_STREAM_PATH))
+#define STREAM_FIRST_DEST x3_memWindowAt(X3_WIN_STREAM_FIRST)
 #define SOUND_BANK_STREAM 0x110
-/* sound_driver.c declares the bank address as a pointer; this file passes it as s32. */
-void x3_seBankInstall(s32 soundId, s32 bankAddress);
-s32 x3_characterCodeGet(u32 streamNumber);
+void x3_seBankInstall(int id, void *bankAddress);
+char *x3_characterCodeGet(u32 streamNumber);
 
 #define STREAM_PATH_TYPE 0x5010000
 #define CD_CHANNEL_STREAM 2
-#define STREAM_LOAD_BUFFER 0x9D8000
+#define STREAM_LOAD_BUFFER x3_memWindowAt(X3_WIN_STREAM_LOAD)
 
-s32 x3_ioRpcPostRecord(s32 command, s32 firstOperand, s32 secondOperand);
-#define STREAM_SECOND_DEST 0xA50000
-#define STREAM_FOOTSTEP_NAME 0x980C00
+#define STREAM_SECOND_DEST x3_memWindowAt(X3_WIN_STREAM_SECOND)
+#define STREAM_FOOTSTEP_NAME ((char *)x3_memWindowAt(X3_WIN_STREAM_FOOTSTEP_NAME))
 
 /* Requests the CD read of the stream named in the state block (first slot) and of the footstep bank file named from
    the leader's code and that stream (second slot) when they changed, then posts each loaded record. */
@@ -709,27 +690,27 @@ s32 x3_gameLoopLoadStreams(void) {
     struct CdFileRequest request;
     GameStateBlock *state = x3_stateBlockGet();
     char *streamName;
-    s32 handle;
+    char *handle;
     /* Assigned once: a single-assignment pointer lets the scheduler keep the flag word apart
        from the request on the stack (re-assigning it, as the second slot would, does not). */
     GameLoopBlock *runtime = GAME_LOOP_BLOCK;
 
     x3_xglCdFileRequestClear(&request);
     request.channel = CD_CHANNEL_STREAM;
-    request.path = (const char *)STREAM_PATH_BUFFER;
+    request.path = STREAM_PATH_BUFFER;
     /* The stream names are the second and third effect records of the committed lists. */
     streamName = (char *)&state->committedRecord.effectRecords[1];
     runtime->loopFlags &= ~LOOP_FLAG_STREAM_LOADED;
     if (*streamName == 0) {
         runtime->firstStreamName[0] = 0;
     } else if (strcmp(streamName, runtime->firstStreamName) != 0) {
-        x3_xcKeyBuildNamedPath((char *)STREAM_PATH_BUFFER, STREAM_PATH_TYPE, streamName);
-        request.fileBuffer = (void *)STREAM_FIRST_DEST;
+        x3_xcKeyBuildNamedPath(STREAM_PATH_BUFFER, STREAM_PATH_TYPE, streamName);
+        request.fileBuffer = STREAM_FIRST_DEST;
         if (x3_xglCdReadRecordPrepare(&request) != 0) {
             strcpy(runtime->firstStreamName, streamName);
-            runtime->firstStreamSize = x3_xglCdGetFileSizeForward((char *)STREAM_PATH_BUFFER);
+            runtime->firstStreamSize = x3_xglCdGetFileSizeForward(STREAM_PATH_BUFFER);
             x3_xglCdWaitQueueDrain(CD_CHANNEL_STREAM, 1, 0);
-            x3_ioRpcPostRecord(runtime->firstStreamAddress, (s32)request.fileBuffer, runtime->firstStreamSize);
+            x3_ioRpcPostRecord(runtime->firstStreamAddress, request.fileBuffer, runtime->firstStreamSize);
         }
     } else {
         runtime->loopFlags |= LOOP_FLAG_STREAM_LOADED;
@@ -741,15 +722,15 @@ s32 x3_gameLoopLoadStreams(void) {
         handle =
             x3_characterCodeGet(companion->cursorEntryId) /* the cursor entry id doubles as the stream handle index */;
         if (handle != 0) {
-            sprintf((void *)STREAM_FOOTSTEP_NAME, x3_gFootstepNameFormatTable, handle, (s32)streamName);
-            if (strcmp((char *)STREAM_FOOTSTEP_NAME, companion->secondStreamName) != 0) {
-                x3_xcKeyBuildNamedPath((char *)STREAM_PATH_BUFFER, STREAM_PATH_TYPE, (char *)STREAM_FOOTSTEP_NAME);
-                request.fileBuffer = (void *)STREAM_SECOND_DEST;
+            sprintf(STREAM_FOOTSTEP_NAME, x3_gFootstepNameFormatTable, handle, streamName);
+            if (strcmp(STREAM_FOOTSTEP_NAME, companion->secondStreamName) != 0) {
+                x3_xcKeyBuildNamedPath(STREAM_PATH_BUFFER, STREAM_PATH_TYPE, STREAM_FOOTSTEP_NAME);
+                request.fileBuffer = STREAM_SECOND_DEST;
                 if (x3_xglCdReadRecordPrepare(&request) != 0) {
-                    strcpy(companion->secondStreamName, (char *)STREAM_FOOTSTEP_NAME);
-                    companion->streamSize = x3_xglCdGetFileSizeForward((char *)STREAM_PATH_BUFFER);
+                    strcpy(companion->secondStreamName, STREAM_FOOTSTEP_NAME);
+                    companion->streamSize = x3_xglCdGetFileSizeForward(STREAM_PATH_BUFFER);
                     x3_xglCdWaitQueueDrain(CD_CHANNEL_STREAM, 1, 0);
-                    x3_ioRpcPostRecord(companion->streamAddress, (s32)request.fileBuffer, companion->streamSize);
+                    x3_ioRpcPostRecord(companion->streamAddress, request.fileBuffer, companion->streamSize);
                 }
             }
         }
@@ -757,12 +738,12 @@ s32 x3_gameLoopLoadStreams(void) {
     return 1;
 }
 
-/* Returns the stream handle for streamNumber from gCharacterCodes, or 0 for numbers of 0x12 and above. */
-s32 x3_characterCodeGet(u32 streamNumber) {
+/* Returns the short character code of streamNumber from gCharacterCodes, or 0 for numbers of 0x12 and above. */
+char *x3_characterCodeGet(u32 streamNumber) {
     if (!(streamNumber < 0x12U)) {
         return 0;
     }
-    return (s32)x3_gCharacterCodes[streamNumber];
+    return x3_gCharacterCodes[streamNumber];
 }
 
 /* Stream poll run after a party change: fetches a pending stream block and installs its sound tags, reloads the
@@ -770,14 +751,14 @@ s32 x3_characterCodeGet(u32 streamNumber) {
  */
 s32 x3_streamInstallPoll(s32 resetRequested) {
     GameLoopBlock *loopBlock = GAME_LOOP_BLOCK;
-    XcDataSection *fetchedPayload;
+    XcPayloadLinks *fetchedPayload;
     s32 ready;
     void *cursorPayload;
 
     ready = loopBlock->firstStreamName[0] != 0;
     if ((loopBlock->streamSize != 0) && (ready != 0)) {
         x3_ioRpcFetchBlock(loopBlock->streamAddress, STREAM_SECOND_DEST, loopBlock->streamSize);
-        x3_soundBankTagsSet(STREAM_SECOND_DEST, 0, (signed char *)loopBlock->firstStreamName);
+        x3_soundBankTagsSet(STREAM_SECOND_DEST, NULL, (signed char *)loopBlock->firstStreamName);
         while (x3_seBankBusy(7) > 0) {
             x3_xglSleep();
         }
@@ -788,9 +769,10 @@ s32 x3_streamInstallPoll(s32 resetRequested) {
     cursorPayload = x3_poolBlockFindByTag(0, 1, POOL_TAG_MAP_SLOT_BANK_0300, -1);
     if (cursorPayload != 0) {
         x3_poolBlockTagWordGet(cursorPayload, 0);
-        if (((x3_xcLocatePayload(&fetchedPayload, cursorPayload) != 0) && (fetchedPayload->contentSize != 0)) &&
+        /* The third section of the map's payload is the sound bank of the place. */
+        if (((x3_xcLocatePayload(&fetchedPayload, cursorPayload) != 0) && (fetchedPayload->thirdPresent != 0)) &&
             (ready != 0)) {
-            x3_soundBankTagsSet(0, (s32)((s8 *)fetchedPayload + fetchedPayload->contentOffset),
+            x3_soundBankTagsSet(NULL, (u8 *)fetchedPayload + fetchedPayload->thirdOffset,
                              (signed char *)GAME_LOOP_BLOCK->firstStreamName);
             while (x3_seBankBusy(0xE) > 0) {
                 x3_xglSleep();
@@ -817,20 +799,20 @@ s32 x3_gameLoopLoadFirstStream(s32 forceReload) {
 /* pathBuffer is held in a register across the calls, as in the original. */
 s32 x3_gameLoopLoadSoundStream(void) {
     struct CdFileRequest request;
-    char *pathBuffer = (char *)STREAM_PATH_BUFFER;
+    char *pathBuffer = STREAM_PATH_BUFFER;
     GameStateBlock *state = x3_stateBlockGet();
     char *streamName;
 
     x3_xglCdFileRequestClear(&request);
     request.channel = CD_CHANNEL_STREAM;
     request.path = pathBuffer;
-    request.fileBuffer = (void *)STREAM_LOAD_BUFFER;
+    request.fileBuffer = STREAM_LOAD_BUFFER;
     streamName = (char *)&state->committedRecord.effectRecords[2];
     if (*streamName != 0) {
         x3_xcKeyBuildNamedPath(pathBuffer, STREAM_PATH_TYPE, streamName);
         if (x3_xglCdReadRecordPrepare(&request) != 0) {
             x3_xglCdWaitQueueDrain(2, 1, 0);
-            x3_seBankInstall(SOUND_BANK_STREAM, (s32)request.fileBuffer);
+            x3_seBankInstall(SOUND_BANK_STREAM, request.fileBuffer);
             return 1;
         }
     }
@@ -849,21 +831,21 @@ s32 x3_gResourceKeyReplacements[] = {
     0,          0,          0,
 };
 
-/* Stream names of the second data section (tu282.c); the NULL entries have no stream. */
-extern char x3_gStreamNameAsh[];
-extern char x3_gStreamNameReu[];
-extern char x3_gStreamNameDin[];
-extern char x3_gStreamNameZeb[];
-extern char x3_gStreamNameAll[];
-extern char x3_gStreamNameCan[];
-extern char x3_gStreamNameMiy[];
-extern char x3_gStreamNameJrr[];
-extern char x3_gStreamNameCha[];
-extern char x3_gStreamNameKos[];
-extern char x3_gStreamNameZig[];
-extern char x3_gStreamNameMom[];
-extern char x3_gStreamNameJin[];
-extern char x3_gStreamNameShi[];
+/* The stream name of each character of the character code table below (the NULL entries have no stream). */
+static char x3_gStreamNameAsh[] = "ash";
+static char x3_gStreamNameReu[] = "reu";
+static char x3_gStreamNameDin[] = "din";
+static char x3_gStreamNameZeb[] = "zeb";
+static char x3_gStreamNameAll[] = "all";
+static char x3_gStreamNameCan[] = "can";
+static char x3_gStreamNameMiy[] = "miy";
+static char x3_gStreamNameJrr[] = "jrr";
+static char x3_gStreamNameCha[] = "cha";
+static char x3_gStreamNameKos[] = "kos";
+static char x3_gStreamNameZig[] = "zig";
+static char x3_gStreamNameMom[] = "mom";
+static char x3_gStreamNameJin[] = "jin";
+static char x3_gStreamNameShi[] = "shi";
 
 char *x3_gCharacterCodes[] = {
     0,

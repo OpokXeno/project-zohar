@@ -1,3 +1,10 @@
+/* Resource keys, loading by key and the decoders of the packed XC blocks.
+ *
+ * Port: the key functions that returned the address of a path or a suffix as a number return a pointer, the buffer a
+ * request keeps for the key loaders (CdFileRequest.ownerBuffer) is a pointer, and the two completion handlers take the
+ * request as the read queue passes it. The original called the caller's completion callback of xcRunCompletionCallback
+ * without arguments, and the request was still in the first argument register, where the callbacks read it
+ * (memPool.c's completionRequestClearFlag takes its done flag from it): the port passes the request. */
 #include "common.h"
 #include "main/xglDebugFile.h"
 #include "main/runtime.h"
@@ -6,32 +13,10 @@
 #include "main/xc_decode.h"
 #include "main/assert_fail.h"
 #include "shared.h"
+#include "x3_original_defect.h"
 
 
 #define XC_HEADER_MAGIC 0x6358
-
-/* The header of one XC block: the magic word, a version word that must be 1, and a flag at +0x0C that selects the long
- * payload at +0x40. */
-typedef struct XcBlockEnvelope {
-    u16 magic;      /* +0x00: XC_HEADER_MAGIC */
-    u16 version;    /* +0x02 */
-    s32 copyLength; /* +0x04: copied to the stream length */
-    unsigned char unmodeled_08[4];
-    s16 useLongForm; /* +0x0C: nonzero selects longFormPayload */
-    unsigned char unmodeled_0E[2];
-    unsigned char shortFormPayload[0x30]; /* +0x10: the short payload */
-    unsigned char longFormPayload[0];     /* +0x40: the long payload */
-} XcBlockEnvelope;
-
-/* A stream copy request: source and destination pointers, the byte count, and the copied count written back at +0x10.
- */
-typedef struct XcStream {
-    u8 *sourceAddress;      /* +0x00 */
-    s32 copyLength;         /* +0x04 */
-    u8 *destinationAddress; /* +0x08 */
-    s32 unk_0C;             /* copied from the request to the decoder's stream; no decoder reads it */
-    s32 copied;             /* +0x10 */
-} XcStream;
 
 /* One 0x14-byte entry of the key table at gXcKeyRecords: a masked key, a string table indexed by the low 16 bits of a
  * key, and the largest valid index. */
@@ -42,7 +27,10 @@ typedef struct XcKeyRecord {
     s16 maxIndex;                  /* +0x0C: xcKeyRecordName accepts it, xcKeyFindByName's search stops before it */
     unsigned char unmodeled_0E[2]; /* +0x0E */
     s32 appendText;                /* +0x10: nonzero appends the packed text in xcKeyRecordBaseName */
+    s32 tableEntries;              /* the port's: the number of entries of indexedTable, for the guard below */
 } XcKeyRecord;
+
+#define XC_TABLE_ENTRIES(table) ((s32)(sizeof(table) / sizeof((table)[0])))
 
 extern XcKeyRecord x3_gXcKeyRecords[];
 
@@ -55,9 +43,24 @@ extern const char *x3_gXcMdlMapCfTstNames[];
 extern const char *x3_gXcMdlMapCfChkNames[];
 
 #define XC_TABLE_END 284
+/* The key table of the minigame files (mg1\). */
+#define XC_KEY_TABLE_MINIGAME 0x10000000u
 
 static char sXcLabelBuffer[64];
 extern const char x3_gXcEmptyText[];
+
+/* The entry index of the record's table, which the callers already checked against maxIndex. Fifteen tables hold
+ * exactly maxIndex entries, so the index maxIndex, which the original accepted, read the word after the table, and
+ * the tables of the test and check folders hold no names until xcLoadTablesReset fills them. Such an entry is
+ * reported and gives no name.
+ * Register entry B3. */
+static const char *xcKeyEntry(const XcKeyRecord *record, s32 index) {
+    if (index >= record->tableEntries || record->indexedTable[index] == 0) {
+        X3_ORIGINAL_DEFECT(B3, "a resource key names no entry of its table");
+        return 0;
+    }
+    return record->indexedTable[index];
+}
 
 const char x3_gXcEmptyText[4] = "";
 const char x3_gXcTSuffixText[4] = ".t";
@@ -75,8 +78,8 @@ void x3_xcLoadTablesReset(void) {
 /* Prints the debug label of a key (any key, not only movies: a yellow "$XXXXXXXX[name suffix]") into sXcLabelBuffer via
  * sprintf (the table string at the key and the suffix, with defaults for missing entries) and returns the buffer. */
 char *x3_xcFormatKeyLabel(u32 key) {
-    char *name = (char *)x3_xcKeyRecordName(key);
-    char *suffixText = (char *)x3_xcKeyRecordSuffix(key);
+    const char *name = x3_xcKeyRecordName(key);
+    const char *suffixText = x3_xcKeyRecordSuffix(key);
 
     sprintf(sXcLabelBuffer, "\033[33m$%08X[%s%s]\033[m", key, name ? name : "Unknown",
             suffixText ? suffixText : x3_gXcEmptyText);
@@ -101,6 +104,13 @@ int x3_xcKeyFindByName(const char *name, unsigned int key) {
         record = &x3_gXcKeyRecords[recordIndex];
         if (key == 0 || record->key == key) {
             for (i = 1; i < record->maxIndex; i++) {
+                /* The tables of the test and check folders hold no names until xcLoadTablesReset fills them, and the
+                 * original compared the name with the bytes at address 0 then. An empty entry matches no name here.
+                 * Register entry B3. */
+                if (record->indexedTable[i] == 0) {
+                    X3_ORIGINAL_DEFECT(B3, "a key search met an empty entry of a name table");
+                    continue;
+                }
                 if (strcmp(record->indexedTable[i], name) == 0) {
                     return record->key + i;
                 }
@@ -127,14 +137,13 @@ char *x3_xcKeyRecordName(int key) {
             if (record->maxIndex < index) {
                 return 0;
             }
-            return (char *)record->indexedTable[index];
+            return (char *)xcKeyEntry(record, index);
         }
     }
     return 0;
 }
 
 static char sXcNameBuffer[64];
-void *x3_xcLanguageFolder(void);
 
 /* Copies the first string of the key record's table into sXcNameBuffer and appends the packed text when the record flag
  * at +0x10 is set; returns the buffer, or 0 when key is 0 or unmatched. */
@@ -153,7 +162,7 @@ char *x3_xcKeyRecordBaseName(unsigned int key) {
             nameBuffer = sXcNameBuffer;
             strcpy(nameBuffer, record->indexedTable[0]);
             if (record->appendText != 0) {
-                strcat(nameBuffer, (char *)x3_xcLanguageFolder());
+                strcat(nameBuffer, x3_xcLanguageFolder());
             }
             return nameBuffer;
         }
@@ -164,7 +173,7 @@ char *x3_xcKeyRecordBaseName(unsigned int key) {
 
 /* Returns the suffix word of the key-table record whose key matches the id bits of key; 0 when key is 0 or unmatched.
  */
-int x3_xcKeyRecordSuffix(unsigned int key) {
+const char *x3_xcKeyRecordSuffix(unsigned int key) {
     u32 recordId = key & XC_KEY_ID_MASK;
     u32 i;
     XcKeyRecord *record;
@@ -175,7 +184,7 @@ int x3_xcKeyRecordSuffix(unsigned int key) {
     record = x3_gXcKeyRecords;
     for (i = 0; i < XC_KEY_RECORD_COUNT; i++) {
         if (record->key == recordId) {
-            return (int)record->suffix;
+            return record->suffix;
         }
         record++;
     }
@@ -185,7 +194,7 @@ int x3_xcKeyRecordSuffix(unsigned int key) {
 /* Writes the name for key into buffer: the record's first string, the packed text when its flag at +0x10 is set, the
  * table string at the key's low 16 bits, then the record's suffix string. Returns buffer, or 0 when key is 0, unmatched
  * or past maxIndex. */
-s32 x3_xcKeyBuildFilePath(char *buffer, s32 key) {
+char *x3_xcKeyBuildFilePath(char *buffer, s32 key) {
     s32 index = key & XC_KEY_INDEX_MASK;
     u32 i;
     XcKeyRecord *record;
@@ -200,13 +209,16 @@ s32 x3_xcKeyBuildFilePath(char *buffer, s32 key) {
             if (record->maxIndex < index) {
                 return 0;
             }
+            if (xcKeyEntry(record, index) == 0) {
+                return 0;
+            }
             strcpy(buffer, record->indexedTable[0]);
             if (record->appendText != 0) {
-                strcat(buffer, (char *)x3_xcLanguageFolder());
+                strcat(buffer, x3_xcLanguageFolder());
             }
             strcat(buffer, record->indexedTable[index]);
             strcat(buffer, record->suffix);
-            return (s32)buffer;
+            return buffer;
         }
         record++;
     }
@@ -215,7 +227,7 @@ s32 x3_xcKeyBuildFilePath(char *buffer, s32 key) {
 
 /* Writes the name for key into buffer: the record's first string, the packed text when its flag at +0x10 is set, then
  * suffix and the record's suffix string. Returns buffer, or 0 when key is 0 or unmatched or past maxIndex. */
-int x3_xcKeyBuildNamedPath(char *buffer, int key, char *suffix) {
+char *x3_xcKeyBuildNamedPath(char *buffer, int key, const char *suffix) {
     u32 recordId = key & XC_KEY_ID_MASK;
     s32 index = key & XC_KEY_INDEX_MASK;
     u32 i;
@@ -233,24 +245,21 @@ int x3_xcKeyBuildNamedPath(char *buffer, int key, char *suffix) {
             }
             strcpy(buffer, record->indexedTable[0]);
             if (record->appendText != 0) {
-                strcat(buffer, (char *)x3_xcLanguageFolder());
+                strcat(buffer, x3_xcLanguageFolder());
             }
             strcat(buffer, suffix);
             strcat(buffer, record->suffix);
-            return (s32)buffer;
+            return buffer;
         }
         record++;
     }
     return 0;
 }
 
-/* Clears the 0x18-byte command block at clearedBlock. */
+/* Clears the command block at clearedBlock (0x18 bytes on the console). */
 void x3_xcBlockClear(void *clearedBlock) {
-    memset(clearedBlock, 0, 0x18);
+    memset(clearedBlock, 0, sizeof(XcLoadCommand));
 }
-
-void x3_xcTagBlockAndNotify(CdFileRequest *request);
-void x3_xcRunCompletionCallback(CdFileRequest *request);
 
 /* Queues a read of the file named by command->key into command->buffer. Returns 0 when the key has no name, else the
  * result of xglCdReadRecordPrepare. */
@@ -265,12 +274,11 @@ int x3_xcLoadFile(XcLoadCommand *command) {
     fileRequest.channel = command->channel;
     fileRequest.path = name;
     fileRequest.fileBuffer = command->buffer;
-    fileRequest.callback = (command->flags & XC_LOAD_FLAG_TAG_BLOCK) ? (void (*)(void *))x3_xcTagBlockAndNotify
-                                                                     : (void (*)(void *))x3_xcRunCompletionCallback;
+    fileRequest.callback = (command->flags & XC_LOAD_FLAG_TAG_BLOCK) ? x3_xcTagBlockAndNotify : x3_xcRunCompletionCallback;
     fileRequest.callbackParam = command->callbackParam;
     fileRequest.requestFlags = command->flags;
     fileRequest.requestKey = command->key;
-    fileRequest.ownerBuffer = (s32)command->buffer;
+    fileRequest.ownerBuffer = command->buffer;
     fileRequest.completionCallback = command->completionCallback;
     return x3_xglCdReadRecordPrepare(&fileRequest);
 }
@@ -298,11 +306,11 @@ void *x3_xcLoadToPool(XcLoadCommand *command) {
     fileRequest.channel = command->channel;
     fileRequest.path = name;
     fileRequest.fileBuffer = fileBuffer;
-    fileRequest.callback = (void (*)(void *))x3_xcTagBlockAndNotify;
+    fileRequest.callback = x3_xcTagBlockAndNotify;
     fileRequest.callbackParam = command->callbackParam;
     fileRequest.requestFlags = command->flags;
     fileRequest.requestKey = command->key;
-    fileRequest.ownerBuffer = (s32)fileBuffer;
+    fileRequest.ownerBuffer = fileBuffer;
     fileRequest.completionCallback = command->completionCallback;
     if (x3_xglCdReadRecordPrepare(&fileRequest) == 0) {
         x3_poolBlockFree(fileBuffer);
@@ -311,11 +319,11 @@ void *x3_xcLoadToPool(XcLoadCommand *command) {
     return fileBuffer;
 }
 
-static unsigned char gXcLanguageFolderText[8];
+static char gXcLanguageFolderText[8];
 
-/* Formats the language folder prefix (e.g. "us\") of a file name into gXcLanguageFolderText (a language folder buffer,
- * no MPEG involved): the two code bytes of xglGetLanguageCode(0), then a backslash. Returns the buffer. */
-void *x3_xcLanguageFolder(void) {
+/* Formats the language folder (e.g. "us\") of a file name into gXcLanguageFolderText: the two code bytes of
+ * xglGetLanguageCode(0), then a backslash. Returns the buffer. */
+char *x3_xcLanguageFolder(void) {
     u32 packed;
 
     packed = x3_xglGetLanguageCode(0);
@@ -323,22 +331,25 @@ void *x3_xcLanguageFolder(void) {
     return gXcLanguageFolderText;
 }
 
-/* Read-completion handler: calls the request's completion callback when one is set. */
-void x3_xcRunCompletionCallback(CdFileRequest *request) {
-    void (*completionCallback)();
+/* Read-completion handler: calls the request's completion callback, when one is set, with the request (see the head
+ * of the file). requestRecord is the CdFileRequest the read queue completed. */
+void x3_xcRunCompletionCallback(void *requestRecord) {
+    CdFileRequest *request = requestRecord;
+    void (*completionCallback)(void *);
 
     completionCallback = request->completionCallback;
     if (completionCallback != 0) {
-        completionCallback();
+        completionCallback(request);
     }
 }
 
 /* Read-completion handler for pool-backed loads: tags the owner pool block with the request key (tag word 0; it
  * releases nothing), then calls the completion callback with the request. */
-void x3_xcTagBlockAndNotify(CdFileRequest *request) {
-    void (*completionCallback)();
+void x3_xcTagBlockAndNotify(void *requestRecord) {
+    CdFileRequest *request = requestRecord;
+    void (*completionCallback)(void *);
 
-    x3_poolBlockTagWordSet((void *)request->ownerBuffer, 0, request->requestKey);
+    x3_poolBlockTagWordSet(request->ownerBuffer, 0, request->requestKey);
     completionCallback = request->completionCallback;
     if (completionCallback != 0) {
         completionCallback(request);
@@ -347,7 +358,6 @@ void x3_xcTagBlockAndNotify(CdFileRequest *request) {
 
 s32 x3_xcDecodeLzShortStream(XcStream *stream);
 
-s32 x3_xcLocatePayload(void **selectedPayload, XcBlockEnvelope *envelope);
 s32 x3_xcStreamCopy(XcStream *stream);
 s32 x3_xcDecodeLz12BitB(XcStream *stream);
 s32 x3_xcDecodeLzLongStream(XcStream *stream);
@@ -372,7 +382,7 @@ s32 x3_xcBlockDecode(XcStream *request) {
     if (envelope->magic != XC_HEADER_MAGIC) {
         return 0;
     }
-    x3_xcLocatePayload((void **)&stream.sourceAddress, envelope);
+    x3_xcLocatePayload(&stream.sourceAddress, envelope);
     stream.copyLength = envelope->copyLength;
     stream.destinationAddress = request->destinationAddress;
     stream.unk_0C = request->unk_0C;
@@ -557,7 +567,10 @@ s32 x3_xcDecodeLzTwoBitStream(XcStream *stream) {
 
 /* Selects the payload of an XC block envelope: the long form when useLongForm is set, else the short form. Returns 1
  * when the version word is 1. A bad magic clears the payload and returns 0; a null envelope asserts. */
-s32 x3_xcLocatePayload(void **selectedPayload, XcBlockEnvelope *envelope) {
+s32 x3_xcLocatePayload(void *payloadOut, void *block) {
+    void **selectedPayload = (void **)payloadOut;
+    XcBlockEnvelope *envelope = (XcBlockEnvelope *)block;
+
     if (envelope == 0) {
         x3_assertFailed("h", "xc_decode.euc.c", 0x17F);
     }
@@ -569,10 +582,6 @@ s32 x3_xcLocatePayload(void **selectedPayload, XcBlockEnvelope *envelope) {
     return envelope->version == 1;
 }
 
-/* Uninitialized data of this file, in address order. */
-static char sXcLabelBuffer[64];
-static char sXcNameBuffer[64];
-static unsigned char gXcLanguageFolderText[8];
 
 /* .data: the name tables (pointers into the string pool of the other TUs) and the key records (XcKeyRecord). */
 extern const char x3_gXcNameMdlMapCf[];
@@ -4672,41 +4681,41 @@ const char *x3_gXcMgComNames[20] = {x3_gXcNameMg1Com,
 
 const char *x3_gXcProgNames[2] = {x3_gXcNameProg, 0};
 
-XcKeyRecord x3_gXcKeyRecords[38] = {{0x01000000, x3_gXcMdlMapCfNames, x3_gXcNameMap, 284, {0, 0}, 0},
-                                 {0x01010000, x3_gXcMdlMapBatNames, x3_gXcNameMap, 70, {0, 0}, 0},
-                                 {0x01020000, x3_gXcTPrefixNames, x3_gXcTSuffixText, 1, {0, 0}, 1},
-                                 {0x01030000, x3_gXcTPrefixNamesB, x3_gXcTSuffixText, 1, {0, 0}, 0},
-                                 {0x01100000, x3_gXcMdlMapCfTstNames, x3_gXcNameMap, 284, {0, 0}, 0},
-                                 {0x01110000, x3_gXcMdlMapCfChkNames, x3_gXcNameMap, 284, {0, 0}, 0},
-                                 {0x02000000, x3_gXcMdlChrPcNames, x3_gXcNameChr, 73, {0, 0}, 0},
-                                 {0x02010000, x3_gXcMdlChrNpcNames, x3_gXcNameChr, 84, {0, 0}, 0},
-                                 {0x02020000, x3_gXcMdlChrCfnNames, x3_gXcNameChr, 70, {0, 0}, 0},
-                                 {0x02030000, x3_gXcMdlChrCitNames, x3_gXcNameChr, 88, {0, 0}, 0},
-                                 {0x02040000, x3_gXcMdlObjNames, x3_gXcNameChr, 397, {0, 0}, 0},
-                                 {0x02050000, x3_gXcMdlEneNames, x3_gXcNameChr, 159, {0, 0}, 0},
-                                 {0x02060000, x3_gXcMdlRobPcrNames, x3_gXcNameChr, 7, {0, 0}, 0},
-                                 {0x02070000, x3_gXcMdlRobNprNames, x3_gXcNameChr, 7, {0, 0}, 0},
-                                 {0x02080000, x3_gXcMdlEtcNames, x3_gXcNameChr, 7, {0, 0}, 0},
-                                 {0x02090000, x3_gXcMdlWpnNames, x3_gXcNameWpn, 134, {0, 0}, 0},
-                                 {0x020B0000, x3_gXcMdlPacNames, x3_gXcEmptyText, 2, {0, 0}, 0},
-                                 {0x020A0000, x3_gXcKaoNames, x3_gXcNameXtx, 351, {0, 0}, 0},
-                                 {0x03000000, x3_gXcPacCfNames, x3_gXcNameSme, 568, {0, 0}, 0},
-                                 {0x03010000, x3_gXcPacBatNames, x3_gXcNameSme, 362, {0, 0}, 0},
-                                 {0x03100000, x3_gXcMotNames, x3_gXcEmptyText, 2, {0, 0}, 0},
-                                 {0x04000000, x3_gXcEfEspNames, x3_gXcEmptyText, 3, {0, 0}, 1},
-                                 {0x04030000, x3_gXcEfMapNames, x3_gXcNameEsp, 1, {0, 0}, 0},
-                                 {0x05000000, x3_gXcSndDatNames, x3_gXcNameDat, 1, {0, 0}, 0},
-                                 {0x05010000, x3_gXcSndDatLinkNames, x3_gXcNameDap, 1, {0, 0}, 0},
-                                 {0x05100000, x3_gXcSndAdxNames, x3_gXcNameAdx, 166, {0, 0}, 0},
-                                 {0x05200000, x3_gXcSndAdxBatVoiceNames, x3_gXcNameAdx, 39, {0, 0}, 0},
-                                 {0x06000000, x3_gXcSbPrefixNames, x3_gSoundBankSuffixText, 1, {0, 0}, 1},
-                                 {0x06010000, x3_gXcBatNames, x3_gXcEmptyText, 70, {0, 0}, 1},
-                                 {0x06020000, x3_gXcBatRoboNames, x3_gXcEmptyText, 2, {0, 0}, 0},
-                                 {0x07000000, x3_gXcEvtNames, x3_gXcEmptyText, 1, {0, 0}, 1},
-                                 {0x08000000, x3_gXcMovNames, x3_gXcEmptyText, 1, {0, 0}, 1},
-                                 {0x09000000, x3_gXcMnuNames, x3_gXcEmptyText, 13, {0, 0}, 1},
-                                 {0x09010000, x3_gXcMnuUmnNames, x3_gXcEmptyText, 8, {0, 0}, 0},
-                                 {0x0A000000, x3_gXcJpgNames, x3_gXcEmptyText, 45, {0, 0}, 0},
-                                 {0x10000000, x3_gXcMgNames, x3_gXcEmptyText, 1, {0, 0}, 1},
-                                 {0x10010000, x3_gXcMgComNames, x3_gXcEmptyText, 20, {0, 0}, 0},
-                                 {0x7F000000, x3_gXcProgNames, x3_gXcEmptyText, 1, {0, 0}, 0}};
+XcKeyRecord x3_gXcKeyRecords[38] = {{0x01000000, x3_gXcMdlMapCfNames, x3_gXcNameMap, 284, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlMapCfNames)},
+                                 {0x01010000, x3_gXcMdlMapBatNames, x3_gXcNameMap, 70, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlMapBatNames)},
+                                 {0x01020000, x3_gXcTPrefixNames, x3_gXcTSuffixText, 1, {0, 0}, 1, XC_TABLE_ENTRIES(x3_gXcTPrefixNames)},
+                                 {0x01030000, x3_gXcTPrefixNamesB, x3_gXcTSuffixText, 1, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcTPrefixNamesB)},
+                                 {0x01100000, x3_gXcMdlMapCfTstNames, x3_gXcNameMap, 284, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlMapCfTstNames)},
+                                 {0x01110000, x3_gXcMdlMapCfChkNames, x3_gXcNameMap, 284, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlMapCfChkNames)},
+                                 {0x02000000, x3_gXcMdlChrPcNames, x3_gXcNameChr, 73, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlChrPcNames)},
+                                 {0x02010000, x3_gXcMdlChrNpcNames, x3_gXcNameChr, 84, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlChrNpcNames)},
+                                 {0x02020000, x3_gXcMdlChrCfnNames, x3_gXcNameChr, 70, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlChrCfnNames)},
+                                 {0x02030000, x3_gXcMdlChrCitNames, x3_gXcNameChr, 88, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlChrCitNames)},
+                                 {0x02040000, x3_gXcMdlObjNames, x3_gXcNameChr, 397, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlObjNames)},
+                                 {0x02050000, x3_gXcMdlEneNames, x3_gXcNameChr, 159, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlEneNames)},
+                                 {0x02060000, x3_gXcMdlRobPcrNames, x3_gXcNameChr, 7, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlRobPcrNames)},
+                                 {0x02070000, x3_gXcMdlRobNprNames, x3_gXcNameChr, 7, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlRobNprNames)},
+                                 {0x02080000, x3_gXcMdlEtcNames, x3_gXcNameChr, 7, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlEtcNames)},
+                                 {0x02090000, x3_gXcMdlWpnNames, x3_gXcNameWpn, 134, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlWpnNames)},
+                                 {0x020B0000, x3_gXcMdlPacNames, x3_gXcEmptyText, 2, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMdlPacNames)},
+                                 {0x020A0000, x3_gXcKaoNames, x3_gXcNameXtx, 351, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcKaoNames)},
+                                 {0x03000000, x3_gXcPacCfNames, x3_gXcNameSme, 568, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcPacCfNames)},
+                                 {0x03010000, x3_gXcPacBatNames, x3_gXcNameSme, 362, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcPacBatNames)},
+                                 {0x03100000, x3_gXcMotNames, x3_gXcEmptyText, 2, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMotNames)},
+                                 {0x04000000, x3_gXcEfEspNames, x3_gXcEmptyText, 3, {0, 0}, 1, XC_TABLE_ENTRIES(x3_gXcEfEspNames)},
+                                 {0x04030000, x3_gXcEfMapNames, x3_gXcNameEsp, 1, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcEfMapNames)},
+                                 {0x05000000, x3_gXcSndDatNames, x3_gXcNameDat, 1, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcSndDatNames)},
+                                 {0x05010000, x3_gXcSndDatLinkNames, x3_gXcNameDap, 1, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcSndDatLinkNames)},
+                                 {0x05100000, x3_gXcSndAdxNames, x3_gXcNameAdx, 166, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcSndAdxNames)},
+                                 {0x05200000, x3_gXcSndAdxBatVoiceNames, x3_gXcNameAdx, 39, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcSndAdxBatVoiceNames)},
+                                 {0x06000000, x3_gXcSbPrefixNames, x3_gSoundBankSuffixText, 1, {0, 0}, 1, XC_TABLE_ENTRIES(x3_gXcSbPrefixNames)},
+                                 {0x06010000, x3_gXcBatNames, x3_gXcEmptyText, 70, {0, 0}, 1, XC_TABLE_ENTRIES(x3_gXcBatNames)},
+                                 {0x06020000, x3_gXcBatRoboNames, x3_gXcEmptyText, 2, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcBatRoboNames)},
+                                 {0x07000000, x3_gXcEvtNames, x3_gXcEmptyText, 1, {0, 0}, 1, XC_TABLE_ENTRIES(x3_gXcEvtNames)},
+                                 {0x08000000, x3_gXcMovNames, x3_gXcEmptyText, 1, {0, 0}, 1, XC_TABLE_ENTRIES(x3_gXcMovNames)},
+                                 {0x09000000, x3_gXcMnuNames, x3_gXcEmptyText, 13, {0, 0}, 1, XC_TABLE_ENTRIES(x3_gXcMnuNames)},
+                                 {0x09010000, x3_gXcMnuUmnNames, x3_gXcEmptyText, 8, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMnuUmnNames)},
+                                 {0x0A000000, x3_gXcJpgNames, x3_gXcEmptyText, 45, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcJpgNames)},
+                                 {XC_KEY_TABLE_MINIGAME, x3_gXcMgNames, x3_gXcEmptyText, 1, {0, 0}, 1, XC_TABLE_ENTRIES(x3_gXcMgNames)},
+                                 {0x10010000, x3_gXcMgComNames, x3_gXcEmptyText, 20, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcMgComNames)},
+                                 {0x7F000000, x3_gXcProgNames, x3_gXcEmptyText, 1, {0, 0}, 0, XC_TABLE_ENTRIES(x3_gXcProgNames)}};

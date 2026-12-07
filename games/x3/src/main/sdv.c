@@ -1,5 +1,19 @@
+/*
+ * The effect sequences: key sequences, the wind keys, the camera schedule, the special records and their slot events,
+ * and the alters (ribbons and lines that trail parts).
+ *
+ * PORT: the alter strips are drawn through the effects layer (x3_effect.h) as the alter program drew them, in place of
+ * the packets the original sent to it. Pointers held by the records are real pointers.
+ */
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
 #include "common.h"
+#include "main/seft.h"
 #include "shared.h"
+#include "main/m_math.h"
 #include "main/sdv.h"
 #include "main/sefGeometry.h"
 #include "main/xenoActor.h"
@@ -8,7 +22,17 @@
 #include "vu0_macro.h"
 #include "quadword.h"
 #include "main/sv_get_image_item.h"
+#include "main/sc_get.h"
+#include "main/xgl_matrix_stack.h"
+
+/* Defined in xgl_2.c, which no header declares yet. */
+void x3_xglMatrix2Quaternion(Matrix *quaternionOut, Matrix *rotationMatrix);
+#include "x3_draw.h"
+#include "x3_effect.h"
+#include "engine/zgs_vec.h"
 #include "gs.h"
+#include "main/filter.h"
+#include "main/sefEffectTable.h"
 #define SDV_KEY_END 0x1000        /* the sequence has ended */
 #define SDV_KEY_WAIT_HIT 0x4000   /* the row waits for the hit signal */
 #define SDV_KEY_FRAME_MASK 0x3FFF /* frame of a hit-wait row */
@@ -36,7 +60,6 @@ int x3_sdvCheckSeqKey(SdvSequence *sequence) {
 }
 
 /* Per-tick frame delta (sdata); index 0 is the step added to the sequence's elapsed time. */
-extern float gSdvFrameDelta[];
 
 /* Steps the sequence's frame counter (in thousandths, capped at 4095) and returns the row it reaches. */
 int x3_sdvStepSequence(SdvSequence *sequence) {
@@ -45,7 +68,7 @@ int x3_sdvStepSequence(SdvSequence *sequence) {
     if (sequence->keys[sequence->position * sequence->stride] == SDV_KEY_END) {
         return SDV_KEY_END;
     }
-    thousandths = (sequence->elapsed + gSdvFrameDelta[0] + 0.0001f) * 1000.0f;
+    thousandths = (sequence->elapsed + x3_sefKeyframeStepBlock.recordStep + 0.0001f) * 1000.0f;
     sequence->elapsed = thousandths / 1000.0f;
     if (sequence->elapsed > 4095.0f) {
         sequence->elapsed = 4095.0f;
@@ -414,21 +437,17 @@ typedef struct CameraRequest {
 } CameraRequest;
 
 /* A 64-bit state word; bit 4 set makes the selection return 0. */
-extern unsigned long long gCameraSelectFlags[];
-int xglRandomNext(void);
-int x3_scGetImmAdrImmIdx2(int scriptBase, unsigned short *cameraEntryTable, int index);
-short x3_scGetImmNumIdx(unsigned short *cameraEntryTable, int index);
 
 /* Picks one camera script by a random roll weighted by the four weights, or the override camera when the request
  * search bits select it (the override id list below holds only its terminator, so cameraRequest->overrideId never
- * selects it); loads its four key channels into schedule and returns the camera (0 when none). */
-int x3_sdvSelectCamera(SdvCameraSchedule *schedule, int scriptBase, unsigned short *cameraEntryTable,
-                    CameraRequest *cameraRequest) {
+ * selects it); loads its four key channels into schedule and returns the camera (null when none). */
+const void *x3_sdvSelectCamera(SdvCameraSchedule *schedule, const void *scriptBase, unsigned short *cameraEntryTable,
+                               CameraRequest *cameraRequest) {
     int cameraWeights[5];
-    int cameraScripts[5];
+    const void *cameraScripts[5];
     int overrideIds[1];
     int cameraRoll;
-    int selectedCamera;
+    const void *selectedCamera;
     int cumulativeWeight;
     int i;
     int searchFlagBits;
@@ -436,7 +455,7 @@ int x3_sdvSelectCamera(SdvCameraSchedule *schedule, int scriptBase, unsigned sho
     unsigned short *cameraChannelTable;
 
     selectedCamera = 0;
-    cameraRoll = xglRandomNext() % 100;
+    cameraRoll = rand() % 100;
     if (cameraEntryTable == 0 || scriptBase == 0) {
         return 0;
     }
@@ -457,7 +476,7 @@ int x3_sdvSelectCamera(SdvCameraSchedule *schedule, int scriptBase, unsigned sho
             break;
         }
     }
-    if (((gCameraSelectFlags[0] >> 4) & 1) != 0) {
+    if (((x3_gSbStudioBlock[2] >> 4) & 1) != 0) {
         return 0;
     }
     if (useOverrideCamera != 0 && cameraScripts[4] != 0) {
@@ -473,7 +492,7 @@ int x3_sdvSelectCamera(SdvCameraSchedule *schedule, int scriptBase, unsigned sho
         }
     }
     if (selectedCamera != 0) {
-        cameraChannelTable = (unsigned short *)selectedCamera;
+        cameraChannelTable = (unsigned short *)(uintptr_t)selectedCamera;
         schedule->channels[0].keys = (short *)x3_scGetImmAdrImmIdx2(scriptBase, cameraChannelTable, 0);
         schedule->channels[1].keys = (short *)x3_scGetImmAdrImmIdx2(scriptBase, cameraChannelTable, 1);
         schedule->channels[2].keys = (short *)x3_scGetImmAdrImmIdx2(scriptBase, cameraChannelTable, 2);
@@ -484,19 +503,11 @@ int x3_sdvSelectCamera(SdvCameraSchedule *schedule, int scriptBase, unsigned sho
     return selectedCamera;
 }
 
-typedef struct SdvCameraTransform {
-    unsigned char unmodeled_00[0x50];
-    float scale;  /* +0x50 */
-    short scaled; /* +0x54: nonzero when scale applies */
-} SdvCameraTransform;
-
 typedef struct SdvCameraPoint {
     Vector4 point;           /* +0x00 */
     Vector4 placementVector; /* +0x10: placement x, y, z and w = 1 */
 } SdvCameraPoint;
 
-extern SdvCameraTransform x3_gSdvCameraPartTransform;
-int x3_sefInitPartTransform(SdvCameraTransform *part, int kind, int scaleKey100, int scaleKey200);
 
 /* Builds one camera point from the three placement values, scaled by 10 when flags bit 1 is set and by 0.01; flags
  * bit 0 first initializes the part transform gSdvCameraPartTransform from the battle request, which also gives the
@@ -512,8 +523,8 @@ void x3_sdvBuildCameraPoint(SdvCameraPoint *point, int positionKind, short *plac
     partScale = 1.0f;
     memset(point, 0, sizeof(*point));
     if (placementFlags) {
-        x3_sefInitPartTransform(&x3_gSdvCameraPartTransform, positionKind, (int)battleRequest->source,
-                             (int)battleRequest->target);
+        x3_sefInitPartTransform(&x3_gSdvCameraPartTransform, positionKind, battleRequest->source,
+                                battleRequest->target);
         if (x3_gSdvCameraPartTransform.scaled != 0) {
             partScale = x3_gSdvCameraPartTransform.scale;
         }
@@ -540,17 +551,15 @@ void x3_sdvBuildCameraPoint(SdvCameraPoint *point, int positionKind, short *plac
 }
 
 int x3_sdvProgressKey(short *keys, short *position, int stride, int elapsed);
-void x3_cameraIndexedLookAt(int cameraHandle, int cameraValue, int cameraValueIndex);
-void x3_cameraIndexedPosition(int cameraHandle, int cameraValue, int cameraValueIndex);
-void x3_cameraIndexedOrbit(int cameraHandle, int cameraValue, int cameraValueIndex);
-void x3_cameraIndexedFov(int cameraHandle, int cameraValueIndex, float weight);
-void x3_cameraIndexedRoll(int cameraHandle, int cameraValueIndex, float amount);
+void x3_cameraIndexedLookAt(const Vector4 *point, int frames, int curveIndex);
+void x3_cameraIndexedPosition(const Vector4 *point, int frames, int curveIndex);
+void x3_cameraIndexedOrbit(const Vector4 *point, int frames, int curveIndex);
+void x3_cameraIndexedFov(int frames, int curveIndex, float weight);
+void x3_cameraIndexedRoll(int frames, int curveIndex, float amount);
 void x3_cameraWaveSlotStart(int wave, int value, Vector4 *amplitude, Vector4 *phase, int cycles, int remaining);
 void x3_cameraWaveSlotUpdate(int wave, int value, Vector4 *amplitude, Vector4 *phase, int cycles, int remaining);
 
-/* sdvBuildCameraPoint takes four parameters; the callers below also pass a fifth argument, a zero word the callee
- * ignores. */
-typedef void (*SdvCameraPointBuilder)(SdvCameraPoint *point, int kind, short *placement, int flags, int zero);
+/* The original's calls to sdvBuildCameraPoint below also passed a fifth argument, a zero word the function ignores. */
 
 /* Constant vectors read by the alters: gSdvForwardAxis and gSdvDefaultDelta are (0,0,-1,1), gSdvUpAxisVector is
  * (0,1,0,1), gSdvSignFlipVector is (-1,-1,1,1). */
@@ -604,24 +613,24 @@ int x3_sdvCameraChannelPlay(int channelKind, SdvScheduleChannel *channel, float 
     }
     if (channelKind == 1) {
         if (keyRowIndex == 0) {
-            ((SdvCameraPointBuilder)x3_sdvBuildCameraPoint)(&point, key[7], key + 4, key[3], 0);
-            x3_cameraIndexedLookAt((int)&point, 0, 0);
+            x3_sdvBuildCameraPoint(&point, key[7], key + 4, key[3]);
+            x3_cameraIndexedLookAt(&point.point, 0, 0);
         }
         if (remaining != 0) {
-            ((SdvCameraPointBuilder)x3_sdvBuildCameraPoint)(&nextPoint, key[7], nextKey + 4, key[3], 0);
-            x3_cameraIndexedLookAt((int)&nextPoint, remaining, key[1] & 0xFF);
+            x3_sdvBuildCameraPoint(&nextPoint, key[7], nextKey + 4, key[3]);
+            x3_cameraIndexedLookAt(&nextPoint.point, remaining, key[1] & 0xFF);
         }
     } else if (channelKind == 0) {
         if (keyRowIndex == 0) {
-            ((SdvCameraPointBuilder)x3_sdvBuildCameraPoint)(&point, key[7], key + 4, key[3], 0);
-            x3_cameraIndexedPosition((int)&point, 0, 0);
+            x3_sdvBuildCameraPoint(&point, key[7], key + 4, key[3]);
+            x3_cameraIndexedPosition(&point.point, 0, 0);
         }
         if (remaining != 0) {
-            ((SdvCameraPointBuilder)x3_sdvBuildCameraPoint)(&nextPoint, key[7], nextKey + 4, key[3], 0);
+            x3_sdvBuildCameraPoint(&nextPoint, key[7], nextKey + 4, key[3]);
             if ((unsigned short)key[1] & 0x100) {
-                x3_cameraIndexedOrbit((int)&nextPoint, remaining, (unsigned short)key[1] & 0xFF);
+                x3_cameraIndexedOrbit(&nextPoint.point, remaining, (unsigned short)key[1] & 0xFF);
             } else {
-                x3_cameraIndexedPosition((int)&nextPoint, remaining, (unsigned short)key[1] & 0xFF);
+                x3_cameraIndexedPosition(&nextPoint.point, remaining, (unsigned short)key[1] & 0xFF);
             }
         }
     } else if (channelKind == 2) {
@@ -703,7 +712,6 @@ int x3_sdvCameraChannelPlay(int channelKind, SdvScheduleChannel *channel, float 
     return 1;
 }
 
-extern long long x3_gSbStudioBlock[];
 void x3_sbStudioCameraReset(void);
 
 typedef struct SdvCameraFlags {
@@ -764,223 +772,97 @@ int x3_sdvCameraScheduleUpdate(SdvCameraSchedule *cameraSchedule, float frame) {
     return channelFlags.playing;
 }
 
-struct XglPacket;
-XglPacket *x3_xglPacketGetCurrent(void);
-void sceVif1PkCnt(XglPacket *packet, unsigned int count);
-void sceVif1PkAddCode(XglPacket *packet, unsigned int tag);
-void sceVif1PkRef(XglPacket *packet, const void *data, unsigned int qwc, unsigned int a3, unsigned int a4,
-                  unsigned int a5);
-
-typedef unsigned int XglQuadword __attribute__((mode(TI)));
-
-/* The header sdvDrawAlter puts in front of each strip it sends by reference: sdvSetStripHeader clears its first
-   two quadwords, fills the UNPACK code, primitive count and strip flag, and ORs the primitive count into the
-   loop count at +0x20 (the third quadword is not cleared). */
-typedef union SdvStripHeader {
-    XglQuadword quad[3];
-    struct {
-        unsigned int unmodeled_00[3];
-        unsigned int unpack;         /* +0x0C VIF UNPACK code for the whole strip */
-        unsigned int primitiveCount; /* +0x10 */
-        unsigned int strip;          /* +0x14 sdvDrawAlter passes 1 with its count / 2, else 0 with count / 3 */
-        unsigned int unmodeled_18[2];
-        unsigned short loopCount; /* +0x20 ORed with the primitive count */
-    } layout;
-} SdvStripHeader;
-
-/* Keeps the physical address of an EE pointer: DMA references take physical addresses. */
-#define SDV_PHYSICAL_ADDRESS_MASK 0x0FFFFFFF
-
 void x3_sefMemZero(void *dest, int size);
 void x3_gifStateClearModeHook(void);
-void x3_slotReleaseChecked(int slot, int flag);
 
-/* One 128-byte record of the table at gSdvSpecialRecords; sdvFindFreeSpecialWork takes the first record whose word at
- * +0x04 is zero. */
-typedef struct SdvSpecialRecord {
-    unsigned char unmodeled_00[0x04];
-    unsigned int inUse;
-    unsigned char unmodeled_08[0x78];
-} SdvSpecialRecord;
+#define SDV_ALTER_COUNT 49
+#define SDV_SPECIAL_COUNT 32
 
-extern SdvSpecialRecord x3_gSdvSpecialRecords[];
-
-/* One alter record, 0xE70 bytes; sdvInitAlter zeroes all of it. Only the two bytes sdvDestroyAlter reads are named. */
-typedef struct SdvAlterHeader {
-    unsigned char unmodeled_00[8];
-    unsigned short active;
-    unsigned char unmodeled_0A[0xE1E - 0xE1A];
-} SdvAlterHeader;
-
-typedef struct SdvAlter {
-    unsigned char unmodeled_000[0xAF2];
-    short owner; /* +0xAF2 compared with the owner argument of sdvDestroyOwnerAlters */
-    unsigned char unmodeled_AF4[0xE10 - 0xAF4];
-    SdvAlterHeader alterHeader;
-    signed char specialSlot; /* +0xE1E: the special record sdvClearSpecialRecord clears */
-    signed char ownedSlot;   /* +0xE1F: first argument of slotReleaseChecked in sdvDestroyAlter */
-    unsigned char unmodeled_E20[0xE70 - 0xE20];
-} SdvAlter;
-
-/* The 49 alter records (0xE70 bytes each) start at gSdvAlters. */
-extern SdvAlter x3_gSdvAlters[];
-
-typedef struct ApM4 {
-    AlignedVector4 rows[4];
-} ApM4;
-
-typedef struct ApI4 {
-    int x;
-    int y;
-    int z;
-    int w;
-} __attribute__((aligned(16))) ApI4;
-
-/* A screen vertex: a float vector, or the integer view that sdvProjectEffectPoint writes. */
-typedef union ScreenVertex {
-    AlignedVector4 vector;
-    ApI4 ints;
-} ScreenVertex;
-
-/* The active studio camera: its view matrix sits at +0x470. */
-typedef struct StudioCamera {
-    unsigned char unmodeled_000[0x470];
-    ApM4 matrix;
-} StudioCamera;
-
-/* The two scale keys of the battle request that sefInitPartTransform takes. */
-typedef struct PartScaleKeys {
-    int scaleKey100;
-    int scaleKey200;
-} PartScaleKeys;
-
-/* gSdvCameraPartTransform seen as the part transform used by sdvProjectEffectPoint: matrix, local translation, scale
- * and scaled flag. */
-typedef struct PartTransform {
-    ApM4 matrix;
-    AlignedVector4 localTranslation;
-    float scale;
-    short scaled;
-} PartTransform;
-
+XglCamera *x3_xglStudioGetActiveCamera(void);
+SefEffectRecord *x3_sefGetNowScheduler(void);
+SefEffectRecord *x3_sefGetScheduler(void);
+void x3_sefGetCameraPos(Matrix4 *destMatrix);
+void x3_sefApplyMatrixVector(Vector4 *transformedVector, Matrix4 *matrix, Vector4 *vector);
+int x3_sefBuildEffectMatrix(const Vector4 *rotation, const Vector4 *translation, const Vector4 *scale,
+                            Matrix4 *effectMatrix);
 extern const AlignedVector4 x3_gSdvOriginPoint;
-extern StudioCamera *x3_xglStudioGetActiveCamera(void);
-extern void x3_sefGetCameraPos(ApM4 *);
-extern void x3_MMathMulMatrix(ApM4 *, ApM4 *, ApM4 *);
-extern void x3_MMathApplyMatrix(AlignedVector4 *, ApM4 *, AlignedVector4 *);
-extern void x3_sefBuildEffectMatrix(AlignedVector4 *, AlignedVector4 *, AlignedVector4 *, ApM4 *);
-extern void x3_sefApplyMatrixVector(AlignedVector4 *, ApM4 *, AlignedVector4 *);
-extern void x3_MMathScaleMatrixRotS(ApM4 *, ApM4 *, float);
-extern void x3_MMathScaleMatrix(ApM4 *, ApM4 *, AlignedVector4 *);
-extern int x3_MMathRotTransPersClip(ScreenVertex *, StudioCamera *, ApM4 *, AlignedVector4 *);
 
-/* Copies one vector of four ints with a quadword load and store through $8. */
-static inline void apIntVectorCopy(ApI4 *outInts, ApI4 *inInts) {
-    __asm__ __volatile__("lq $8,0(%5)\n sq $8,0(%4)"
-                         : "=m"(outInts->x), "=m"(outInts->y), "=m"(outInts->z), "=m"(outInts->w)
-                         : "r"(outInts), "r"(inInts)
-                         : "$8");
+/* out.xyz = left.xyz + right.xyz, out.w = left.w (vadd.xyz). */
+static inline void sdvAddXYZ(Vector4 *out, const Vector4 *left, const Vector4 *right) {
+    Vector4 result = *left;
+
+    result.x = left->x + right->x;
+    result.y = left->y + right->y;
+    result.z = left->z + right->z;
+    *out = result;
 }
 
-/* out.xyz = lhs.xyz + rhs.xyz on VU0 (vadd.xyz); the w lane is lhs.w. */
-static inline void apVectorAdd(AlignedVector4 *outVector, AlignedVector4 *lhsVector, AlignedVector4 *rhsVector) {
-    __asm__ __volatile__("lqc2 vf1,0(%4)\n lqc2 vf2,0(%5)\n vadd.xyz vf1,vf1,vf2\n sqc2 vf1,0(%3)"
-                         : "=m"(outVector->x), "=m"(outVector->y), "=m"(outVector->z)
-                         : "r"(outVector), "r"(lhsVector), "r"(rhsVector));
+/* out.xyz = left.xyz - right.xyz, out.w = left.w (vsub.xyz). */
+static inline void sdvSubXYZ(Vector4 *out, const Vector4 *left, const Vector4 *right) {
+    Vector4 result = *left;
+
+    result.x = left->x - right->x;
+    result.y = left->y - right->y;
+    result.z = left->z - right->z;
+    *out = result;
 }
 
-/* out.xyz = lhs.xyz - rhs.xyz on VU0 (vsub.xyz); the w lane is lhs.w. */
-static inline void apVectorSub(AlignedVector4 *outVector, AlignedVector4 *lhsVector, AlignedVector4 *rhsVector) {
-    __asm__ __volatile__("lqc2 vf1,0(%4)\n lqc2 vf2,0(%5)\n vsub.xyz vf1,vf1,vf2\n sqc2 vf1,0(%3)"
-                         : "=m"(outVector->x), "=m"(outVector->y), "=m"(outVector->z)
-                         : "r"(outVector), "r"(lhsVector), "r"(rhsVector));
+/* out.xyz = left.xyz * right.xyz, out.w = left.w (vmul.xyz). */
+static inline void sdvMulXYZ(Vector4 *out, const Vector4 *left, const Vector4 *right) {
+    Vector4 result = *left;
+
+    result.x = left->x * right->x;
+    result.y = left->y * right->y;
+    result.z = left->z * right->z;
+    *out = result;
 }
 
-/* out.xyz = in.xyz * scale on VU0; the float scale is moved through $8 into vf2.x. */
-static inline void apVectorScale(AlignedVector4 *outVector, AlignedVector4 *inVector, float scale) {
-    __asm__ __volatile__("lqc2 vf1,0(%4)\n mfc1 $8,%5\n qmtc2.ni $8,vf2\n vmulx.xyz vf1,vf1,vf2x\n sqc2 vf1,0(%3)"
-                         : "=m"(outVector->x), "=m"(outVector->y), "=m"(outVector->z)
-                         : "r"(outVector), "r"(inVector), "f"(scale)
-                         : "$8");
-}
-
-/* out = the translation row matrix->rows[3] with w set to 1 (from vf0). */
-static inline void apVectorFromMatrixTranslation(AlignedVector4 *outVector, ApM4 *matrix) {
-    __asm__ __volatile__("lqc2 vf1,48(%5)\n vmove.w vf1,vf0\n sqc2 vf1,0(%4)"
-                         : "=m"(outVector->x), "=m"(outVector->y), "=m"(outVector->z), "=m"(outVector->w)
-                         : "r"(outVector), "r"(matrix));
-}
-
-/* matrix->rows[3] = inVector with w set to 1 (from vf0). */
-static inline void apMatrixTranslationSet(ApM4 *matrix, AlignedVector4 *inVector) {
-    __asm__ __volatile__("lqc2 vf1,0(%5)\n vmove.w vf1,vf0\n sqc2 vf1,48(%4)"
-                         : "=m"(matrix->rows[3].x), "=m"(matrix->rows[3].y), "=m"(matrix->rows[3].z),
-                           "=m"(matrix->rows[3].w)
-                         : "r"(matrix), "r"(inVector));
-}
-
-/* out = float(inInts): every int lane is converted by vitof0 with no fixed-point scale. */
-static inline void apIntToFloatVector(AlignedVector4 *outVector, ApI4 *inInts) {
-    __asm__ __volatile__("lqc2 vf1,0(%5)\n vitof0.xyzw vf1,vf1\n sqc2 vf1,0(%4)"
-                         : "=m"(outVector->x), "=m"(outVector->y), "=m"(outVector->z), "=m"(outVector->w)
-                         : "r"(outVector), "r"(inInts));
-}
-
-#define intAbs(x) __builtin_abs(x)
-
-/* The scheduler that sdv reads: bit 24 of flags enables the effect matrix of sdvProjectEffectPoint; the three vectors
- * build it. */
-typedef struct SefScheduler {
-    unsigned char unmodeled_00[4];
-    int flags; /* +0x04 */
-    unsigned char unmodeled_08[8];
-    AlignedVector4 effectOffset; /* +0x10: added to the point */
-    AlignedVector4 effectAxes;   /* +0x20: first input of sefBuildEffectMatrix */
-    AlignedVector4 effectScale;  /* +0x30: scale of the effect matrix */
-} SefScheduler;
-
-SefScheduler *x3_sefGetNowScheduler(void);
-int x3_sdvProjectEffectPoint(ScreenVertex *screenVertex, ApI4 *intPoint, int kind, int depth, AlignedVector4 *screenSize,
-                          int usePartTransform, ApM4 *localMatrix);
-
-/* Projects one point: kind 8 writes a pixel position from intPoint and depth and returns 1. Otherwise the point goes
- * to world space (through localMatrix, else sefGetPosition), is placed by the part transform or the scheduler effect
- * matrix and is projected into screenVertex. Returns 0 when clipped, else 1 with screenSize holding the projected
- * x and y extent. */
-int x3_sdvProjectEffectPoint(ScreenVertex *screenVertex, ApI4 *intPoint, int positionKind, int depth,
-                          AlignedVector4 *screenSize, int usePartTransform, ApM4 *localMatrix) {
+/* Projects one point: kind 8 writes a pixel position from point and depth and returns 1. Otherwise the point goes to
+ * world space (through localMatrix, else sefGetPosition), is placed by the part transform or the effect matrix of the
+ * current record and is projected into screen. Returns 0 when clipped, else 1 with screenSize holding the projected x
+ * and y extent of the size it held. screen gets the fixed point position MMathRotTransPersClip writes (x and y in
+ * pixels with the original's drawing origin taken away, z the depth). */
+int x3_sdvProjectEffectPoint(int screen[4], const int point[4], int positionKind, int depth, float screenSize[4],
+                             int usePartTransform, Matrix4 *localMatrix) {
     AlignedVector4 worldPos;
     AlignedVector4 scaledPoint;
-    ApM4 cameraPos;
-    ApM4 modelView;
-    ScreenVertex secondVertex;
-    ApM4 effectMatrix;
-    StudioCamera *camera;
-    PartScaleKeys *scaleKeys;
-    SefScheduler *scheduler;
-    ApM4 *viewMatrix;
+    Vector4 size;
+    union {
+        Matrix4 m;
+        AlignedVector4 rows[4];
+    } cameraPos, modelView, effectMatrix;
+    int secondVertex[4];
+    XglCamera *camera;
+    SefLinkedContext *scaleKeys;
+    SefEffectRecord *scheduler;
+    Matrix4 *viewMatrix;
     int schedulerEffectFlag;
     int useLocalMatrix;
-    ApM4 *cameraPosPtr;
+
     if (positionKind == 8) {
-        apIntVectorCopy(&screenVertex->ints, intPoint);
-        screenVertex->ints.x += 0x100;
-        screenVertex->ints.y += 0xE0;
-        screenVertex->ints.z = depth << 8;
+        memcpy(screen, point, sizeof(int) * 4);
+        screen[0] += 0x100;
+        screen[1] += 0xE0;
+        screen[2] = depth << 8;
         return 1;
     }
     camera = x3_xglStudioGetActiveCamera();
-    scaleKeys = (PartScaleKeys *)x3_sefGetRequestKeys();
+    scaleKeys = x3_sefGetRequestKeys();
     scheduler = x3_sefGetNowScheduler();
-    viewMatrix = &camera->matrix;
+    viewMatrix = &camera->volume[0].viewMatrix;
     schedulerEffectFlag = scheduler != 0 ? scheduler->flags & 0x1000000 : 0;
     useLocalMatrix = localMatrix != 0 && (positionKind & 0x100);
-    apIntToFloatVector(&scaledPoint, intPoint);
-    apVectorScale(&scaledPoint, &scaledPoint, 0.01f);
-    cameraPosPtr = &cameraPos;
+    /* vitof0 on every lane, then the xyz scale by 0.01 */
+    scaledPoint.x = (float)point[0];
+    scaledPoint.y = (float)point[1];
+    scaledPoint.z = (float)point[2];
+    scaledPoint.w = (float)point[3];
+    scaledPoint.x = scaledPoint.x * 0.01f;
+    scaledPoint.y = scaledPoint.y * 0.01f;
+    scaledPoint.z = scaledPoint.z * 0.01f;
     scaledPoint.w = 1.0f;
-    x3_sefGetCameraPos(cameraPosPtr);
-    x3_MMathMulMatrix(&modelView, viewMatrix, cameraPosPtr);
+    x3_sefGetCameraPos(&cameraPos.m);
+    x3_MMathMulMatrix(&modelView.m, viewMatrix, &cameraPos.m);
     if (useLocalMatrix) {
         x3_MMathApplyMatrix(&worldPos, localMatrix, &scaledPoint);
     } else {
@@ -988,44 +870,48 @@ int x3_sdvProjectEffectPoint(ScreenVertex *screenVertex, ApI4 *intPoint, int pos
     }
     if (scheduler != 0) {
         if (usePartTransform) {
-            PartTransform *partTransform = &x3_gSdvCameraPartTransform;
-            x3_sefInitPartTransform(partTransform, positionKind, scaleKeys->scaleKey100, scaleKeys->scaleKey200);
+            SefPartTransform *partTransform = &x3_gSdvCameraPartTransform;
+
+            x3_sefInitPartTransform(partTransform, positionKind, scaleKeys->source, scaleKeys->target);
             if (schedulerEffectFlag) {
-                x3_sefBuildEffectMatrix(&scheduler->effectAxes, &scheduler->effectOffset, &scheduler->effectScale,
-                                     &effectMatrix);
+                x3_sefBuildEffectMatrix(&scheduler->rotation, &scheduler->position, &scheduler->scale,
+                                        &effectMatrix.m);
             }
             if (useLocalMatrix) {
-                apVectorFromMatrixTranslation(&partTransform->localTranslation, localMatrix);
-                apMatrixTranslationSet(&partTransform->matrix, &partTransform->localTranslation);
+                /* the translation row of localMatrix with w 1 becomes the part's position and matrix row */
+                memcpy(&partTransform->position, (*localMatrix)[3], sizeof(Vector4));
+                partTransform->position.w = 1.0f;
+                partTransform->matrixRows[3] = partTransform->position;
             }
             if (partTransform->scaled != 0) {
-                apVectorSub(&worldPos, &worldPos, &partTransform->localTranslation);
+                sdvSubXYZ(&worldPos, &worldPos, &partTransform->position);
                 if (schedulerEffectFlag) {
-                    x3_sefApplyMatrixVector(&worldPos, &effectMatrix, &worldPos);
-                    apVectorAdd(&partTransform->matrix.rows[3], &partTransform->matrix.rows[3], &effectMatrix.rows[3]);
+                    x3_sefApplyMatrixVector(&worldPos, &effectMatrix.m, &worldPos);
+                    sdvAddXYZ(&partTransform->matrixRows[3], &partTransform->matrixRows[3], &effectMatrix.rows[3]);
                 }
-                x3_MMathMulMatrix(cameraPosPtr, viewMatrix, &partTransform->matrix);
-                x3_MMathScaleMatrixRotS(&modelView, &modelView, partTransform->scale);
-                viewMatrix = cameraPosPtr;
+                x3_MMathMulMatrix(&cameraPos.m, viewMatrix, &partTransform->matrix);
+                x3_MMathScaleMatrixRotS(&modelView.m, &modelView.m, partTransform->scale);
+                viewMatrix = &cameraPos.m;
             }
         } else if (schedulerEffectFlag) {
-            apVectorAdd(&worldPos, &worldPos, &scheduler->effectOffset);
-            x3_MMathScaleMatrix(&modelView, &modelView, &scheduler->effectScale);
+            sdvAddXYZ(&worldPos, &worldPos, &scheduler->position);
+            x3_MMathScaleMatrix(&modelView.m, &modelView.m, &scheduler->scale);
         }
     }
     x3_MMathApplyMatrix(&modelView.rows[3], viewMatrix, &worldPos);
-    if (x3_MMathRotTransPersClip(screenVertex, camera, &modelView, &x3_gSdvOriginPoint) != 0) {
+    if (x3_MMathRotTransPersClip((Vector4 *)screen, camera, &modelView.m, &x3_gSdvOriginPoint) != 0) {
         return 0;
     }
-    x3_MMathRotTransPersClip(&secondVertex, camera, &modelView, screenSize);
-    screenSize->x = intAbs(screenVertex->ints.x - secondVertex.ints.x) >> 4;
-    screenSize->y = intAbs(screenVertex->ints.y - secondVertex.ints.y) >> 4;
-    screenVertex->ints.x = (screenVertex->ints.x >> 4) - 0x700;
-    screenVertex->ints.y = (screenVertex->ints.y >> 4) - 0x720;
+    memcpy(&size, screenSize, sizeof(size));
+    x3_MMathRotTransPersClip((Vector4 *)secondVertex, camera, &modelView.m, &size);
+    screenSize[0] = abs(screen[0] - secondVertex[0]) >> 4;
+    screenSize[1] = abs(screen[1] - secondVertex[1]) >> 4;
+    screen[0] = (screen[0] >> 4) - 0x700;
+    screen[1] = (screen[1] >> 4) - 0x720;
     if (depth != 0) {
-        screenVertex->ints.z += depth << 8;
-        if (screenVertex->ints.z > 0xF00000) {
-            screenVertex->ints.z = 0xF00000;
+        screen[2] += depth << 8;
+        if (screen[2] > 0xF00000) {
+            screen[2] = 0xF00000;
         }
     }
     return 1;
@@ -1033,19 +919,16 @@ int x3_sdvProjectEffectPoint(ScreenVertex *screenVertex, ApI4 *intPoint, int pos
 
 /* Clears every special record and the gif mode hook state. */
 void x3_sdvResetSpecialWork(void) {
-    memset(x3_gSdvSpecialRecords, 0, 4096);
+    memset(x3_gSdvSpecialRecords, 0, sizeof(x3_gSdvSpecialRecords));
     x3_gifStateClearModeHook();
 }
 
-/* The first special record from 1 whose inUse word is zero, or 0 when all are taken. */
+/* The first special record from 1 whose table is null, or 0 when all are taken. */
 int x3_sdvFindFreeSpecialWork(void) {
-    SdvSpecialRecord *specialRecords = x3_gSdvSpecialRecords;
-    SdvSpecialRecord *specialRecord;
     int freeSpecialSlot;
 
-    specialRecord = &specialRecords[1];
-    for (freeSpecialSlot = 1; freeSpecialSlot < 32; freeSpecialSlot++, specialRecord++) {
-        if (specialRecord->inUse == 0) {
+    for (freeSpecialSlot = 1; freeSpecialSlot < SDV_SPECIAL_COUNT; freeSpecialSlot++) {
+        if (x3_gSdvSpecialRecords[freeSpecialSlot].table == 0) {
             return freeSpecialSlot;
         }
     }
@@ -1059,272 +942,130 @@ void x3_sdvClearSpecialRecord(int specialSlot) {
     }
 }
 
-/* One special record as the effect code reads it: the first word is unmodeled, the second is the key table of the
-   record while it plays. Kept apart from SdvSpecialRecord: the field types decide the emitted order. */
-typedef struct SdvSpecialSlot {
-    int unmodeled_00;
-    void *keyTable;
-    unsigned char unmodeled_08[0x78];
-} SdvSpecialSlot;
-
-/* The owner of up to six special records of one key sequence: the head matches SdvSequence (keys at +0x04, row
-   count at +0x08, row stride at +0x09); the special ids and their channels follow. */
-typedef struct SdvSlotOwner {
-    s16 unmodeled_00;
-    signed char unmodeled_02[2];
-    s16 *keys;
-    signed char count;
-    signed char stride;
-    signed char unmodeled_0A[2];
-    signed char specialIds[6];
-    signed char channels[6];
-} SdvSlotOwner;
-
-#define SDV_SPECIAL_SLOTS ((SdvSpecialSlot *)x3_gSdvSpecialRecords)
-#define SDV_SLOT_RELEASE ((void (*)(int, int))x3_slotReleaseChecked)
-#define SDV_CLEAR_SPECIAL_RECORD ((void (*)(int))x3_sdvClearSpecialRecord)
-
 /* The special record of an id, or null when the id is out of range. */
-static inline SdvSpecialSlot *specialSlotAt(int id) {
-    if ((unsigned int)id >= 32) {
+static inline SdvSpecialRecord *specialRecordAt(int id) {
+    if ((unsigned int)id >= SDV_SPECIAL_COUNT) {
         return 0;
     }
-    return &SDV_SPECIAL_SLOTS[id];
+    return &x3_gSdvSpecialRecords[id];
 }
 
 /* Gives back the special records of an owner: each id above zero releases its slot when the record still plays,
    then the id and its channel are cleared. */
 void x3_sdvReleaseOwnerSpecials(SdvSlotOwner *owner) {
     int i;
-    signed char *ownerCountRef;
 
-    if (owner == 0 || owner->keys == 0) {
+    if (owner == 0 || owner->sequence.keys == 0) {
         return;
     }
-    ownerCountRef = &owner->count;
     i = 0;
-    if (*ownerCountRef <= 0) {
+    if (owner->sequence.position <= 0) {
         return;
     }
     do {
         int id = owner->specialIds[i];
 
         if (id > 0) {
-            SdvSpecialSlot *slot = specialSlotAt(id);
+            SdvSpecialRecord *record = specialRecordAt(id);
 
-            if (slot->keyTable != 0) {
-                slot->keyTable = 0;
-                SDV_SLOT_RELEASE(owner->channels[i], 1);
-                SDV_CLEAR_SPECIAL_RECORD(id);
+            if (record->table != 0) {
+                record->table = 0;
+                x3_slotReleaseChecked(owner->channels[i], 1);
+                x3_sdvClearSpecialRecord(id);
             }
             owner->specialIds[i] = 0;
             owner->channels[i] = 0;
         }
         i++;
-        if (i >= owner->count) {
+        if (i >= owner->sequence.position) {
             break;
         }
     } while (i < 6);
 }
 
-void *x3_sefResolveKindPoint(void *buffer, const void *table, int mode);
-void x3_sefGetEmissionOffset(AlignedVector4 *out, void *in, int zero, int selector);
+Matrix4 *x3_sefResolveKindPoint(Vector4 *dest, const Vector4 *sourcePoint, int kind);
+void x3_sefGetEmissionOffset(AlignedVector4 *dest, AlignedVector4 *params, AlignedVector4 *source, int kind);
 extern const Matrix4 x3_MMathUnitMatrix;
 
-/* A vector seen as its aligned quadword or as four floats. */
-typedef union EffectVectorView {
-    AlignedVector4 vector;
-    f32 floats[4];
-} EffectVectorView;
-
-/* The key of an effect entry: the table selector and the transform of its vector, then the three vector values. */
-typedef struct EffectKey {
-    s16 unmodeled_00;
-    s16 tableSelector;
-    s16 transform;
-    s16 vectorX;
-    s16 vectorY;
-    s16 vectorZ;
-} EffectKey;
-
-/* One effect entry of a special record: its matrix (from the table, or the unit matrix) and its integer vector. */
-typedef struct EffectEntry {
-    int unmodeled_00;
-    EffectKey *key;
-    unsigned char unmodeled_08[0x20];
-    s16 unmodeled_28;
-    s16 matrixFound;
-    unsigned char unmodeled_2C[4];
-    ApM4 matrix;
-    ApI4 intVector;
-} EffectEntry;
-
-/* Copies the four matrix quadwords from source to destination (lq/sq through $8-$11). */
-static inline void effectCopyMatrix(ApM4 *destination, ApM4 *source) {
-    __asm__ __volatile__("lq $8, 0(%1)\n lq $9, 16(%1)\n lq $10, 32(%1)\n lq $11, 48(%1)\n"
-                         "sq $8, 0(%0)\n sq $9, 16(%0)\n sq $10, 32(%0)\n sq $11, 48(%0)"
-                         :
-                         : "r"(destination), "r"(source)
-                         : "$8", "$9", "$10", "$11", "memory");
-}
-
-/* Stores the unit matrix (MMathUnitMatrix columns through vf1-vf3, vf0 as the fourth) into destination. */
-static inline void effectStoreUnitMatrix(ApM4 *destination) {
-    __asm__ __volatile__("lqc2 vf1, 32(%1)\n lqc2 vf2, 16(%1)\n lqc2 vf3, 0(%1)\n"
-                         "sqc2 vf0, 48(%0)\n sqc2 vf1, 32(%0)\n sqc2 vf2, 16(%0)\n sqc2 vf3, 0(%0)"
-                         :
-                         : "r"(destination), "r"(&x3_MMathUnitMatrix)
-                         : "memory");
-}
-
-/* Converts the vector source to integers (vftoi0) and stores it into destination. */
-static inline void effectVectorToInt(ApI4 *destination, AlignedVector4 *source) {
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\n vftoi0.xyzw vf1, vf1\n sqc2 vf1, 0(%0)"
-                         :
-                         : "r"(destination), "r"(source)
-                         : "memory");
-}
-
-/* Fills the matrix and the integer vector of an effect entry from its key: the matrix is the table's, or the unit
-   matrix when the table has none; transform 0x16 clears the vector. */
-void x3_sdvSetupEffectEntry(EffectEntry *effectEntry) {
+/* Fills the matrix and the integer vector of a special record from its key table: the matrix is the table's, or the
+   unit matrix when the table has none; transform 0x16 clears the vector. */
+void x3_sdvSetupEffectEntry(SdvSpecialRecord *record) {
     AlignedVector4 transformed;
-    EffectVectorView keyVector;
+    AlignedVector4 keyVector;
     int transform;
     int tableSelector;
-    ApM4 *tableMatrix;
+    Matrix4 *tableMatrix;
 
-    effectEntry->unmodeled_28 = 0;
-    effectEntry->matrixFound = 0;
-    effectEntry->unmodeled_00 = 0;
-    if (effectEntry->key != 0) {
-        tableSelector = effectEntry->key->tableSelector;
-        transform = effectEntry->key->transform;
-        tableMatrix = x3_sefResolveKindPoint(&keyVector.vector, (*(char (*)[]) & x3_gSdvOriginPoint), tableSelector);
+    record->keyIndex = 0;
+    record->windowed = 0;
+    record->time = 0.0f;
+    if (record->table != 0) {
+        tableSelector = record->table->mode;
+        transform = record->table->transform;
+        tableMatrix = x3_sefResolveKindPoint(&keyVector, &x3_gSdvOriginPoint, tableSelector);
         if (tableMatrix != 0) {
-            effectEntry->matrixFound = 1;
-            effectCopyMatrix(&effectEntry->matrix, tableMatrix);
+            record->windowed = 1;
+            memcpy(record->matrix, *tableMatrix, sizeof(Matrix4));
         } else {
-            effectEntry->matrixFound = 0;
-            effectStoreUnitMatrix(&effectEntry->matrix);
+            record->windowed = 0;
+            memcpy(record->matrix, x3_MMathUnitMatrix, sizeof(Matrix4));
         }
         if (transform != 0x16) {
-            keyVector.floats[0] = effectEntry->key->vectorX;
-            keyVector.floats[1] = effectEntry->key->vectorY;
-            keyVector.floats[2] = effectEntry->key->vectorZ;
-            x3_sefGetEmissionOffset(&transformed, &keyVector.vector, 0, transform);
-            effectVectorToInt(&effectEntry->intVector, &transformed);
+            keyVector.x = record->table->vector[0];
+            keyVector.y = record->table->vector[1];
+            keyVector.z = record->table->vector[2];
+            x3_sefGetEmissionOffset(&transformed, &keyVector, 0, transform);
+            /* vftoi0 on every lane */
+            record->offset[0] = (int)transformed.x;
+            record->offset[1] = (int)transformed.y;
+            record->offset[2] = (int)transformed.z;
+            record->offset[3] = (int)transformed.w;
         } else {
-            x3_sefMemZero(&effectEntry->intVector, 16);
+            x3_sefMemZero(record->offset, 16);
         }
     }
 }
-
-/* One keyframe: its frame and fifteen values. Frame 0x2000 is the always-due marker of SdvSlotEntry; 0x1000 is
-   kept as the end marker of a track (not proven beyond the comparisons). */
-typedef struct SdvKeyframe {
-    unsigned short frame;
-    short components[15];
-} SdvKeyframe;
-
-/* A key table: twelve header bytes, then its keyframes. */
-typedef struct SdvKeyTable {
-    unsigned char unmodeled_00[12];
-    SdvKeyframe keys[1];
-} SdvKeyTable;
-
-/* The track of one special record while its effect plays: the time, the table, the interpolated key and the index
-   of the key segment. Kept apart from SdvSpecialSlot: the field types decide the emitted order. */
-typedef struct SdvSpecialTrack {
-    float time;
-    SdvKeyTable *table;
-    SdvKeyframe key;
-    short keyIndex;
-    unsigned short unmodeled_2A;
-    unsigned char unmodeled_2C[0x54];
-} SdvSpecialTrack;
 
 #define SDV_LERP(start, end, fraction)                                                                                 \
     ((end) == (start) ? (float)(start) : (float)((end) - (start)) * (fraction) + (float)(start))
 
-/* The track of a special record id, or null when the id is out of range. */
-static inline SdvSpecialTrack *specialTrackAt(int id) {
-    SdvSpecialTrack *track = 0;
-
-    if ((unsigned)id < 32) {
-        track = &((SdvSpecialTrack *)x3_gSdvSpecialRecords)[id];
-    }
-    return track;
-}
-
-/* A keyframe read either as its fields or as sixteen halfwords. */
-typedef union SdvKeyframeWords {
-    SdvKeyframe key;
-    short words[16];
-} SdvKeyframeWords;
-
 /* Steps the key segment of a special track to its new time and interpolates its current key. Returns the id while the
    track plays; releases the slot (and returns 0) once the track has run past its last key. */
 int x3_sdvStepSpecialTrack(signed char id, signed char slot) {
-    SdvSpecialTrack *track;
-    SdvKeyframe *key;
-    SdvKeyframe *nextKey;
-    SdvKeyframe *trailingKey;
+    SdvSpecialRecord *track;
+    const SdvKeyframe *key;
+    const SdvKeyframe *nextKey;
+    const SdvKeyframe *trailingKey;
     float fraction;
+    int i;
 
-    track = specialTrackAt(id);
+    track = specialRecordAt(id);
     if (track == 0 || track->table == 0) {
         return id;
     }
-    {
-        SdvKeyframe *keys = track->table->keys;
-
-        key = &keys[track->keyIndex];
-        nextKey = key + 1;
-        trailingKey = nextKey;
-    }
+    key = &track->table->keys[track->keyIndex];
+    nextKey = key + 1;
+    trailingKey = nextKey;
     if (key->frame != 0x1000 && (key->frame == 0x2000 || !(track->time < (float)key->frame))) {
         if (nextKey->frame != 0x2000 && track->time >= (float)key->frame && nextKey->frame >= 0x1000) {
             track->table = 0;
             goto slotReleasePath;
         }
-        /* kept: this unreachable release path decides the emitted order of the code after it */
-        if (0) {
-            track->table = 0;
-            x3_slotReleaseChecked(slot, 0);
-            x3_sdvClearSpecialRecord(id);
-            return 0;
-        }
         if (key->frame == 0x2000 && nextKey->frame >= 0x1000) {
             track->key = *key;
-            ((SdvKeyframeWords *)&track->key)->words[0] = 0;
+            track->key.frame = 0;
         } else if (key->frame != nextKey->frame) {
             fraction = (track->time - (float)key->frame) / (float)(nextKey->frame - key->frame);
-            track->key.components[0] = (short)SDV_LERP(key->components[0], nextKey->components[0], fraction);
-            track->key.components[1] = (short)SDV_LERP(key->components[1], nextKey->components[1], fraction);
-            track->key.components[2] = (short)SDV_LERP(key->components[2], nextKey->components[2], fraction);
-            track->key.components[3] = (short)SDV_LERP(key->components[3], nextKey->components[3], fraction);
-            track->key.components[4] = (short)SDV_LERP(key->components[4], nextKey->components[4], fraction);
-            track->key.components[5] = (short)SDV_LERP(key->components[5], nextKey->components[5], fraction);
-            track->key.components[6] = (short)SDV_LERP(key->components[6], nextKey->components[6], fraction);
-            track->key.components[7] = (short)SDV_LERP(key->components[7], nextKey->components[7], fraction);
-            track->key.components[8] = (short)SDV_LERP(key->components[8], nextKey->components[8], fraction);
-            track->key.components[9] = (short)SDV_LERP(key->components[9], nextKey->components[9], fraction);
-            track->key.components[10] = (short)SDV_LERP(key->components[10], nextKey->components[10], fraction);
-            track->key.components[11] = (short)SDV_LERP(key->components[11], nextKey->components[11], fraction);
-            track->key.components[12] = (short)SDV_LERP(key->components[12], nextKey->components[12], fraction);
-            track->key.components[13] = (short)SDV_LERP(key->components[13], nextKey->components[13], fraction);
-            track->key.components[14] = (short)SDV_LERP(key->components[14], nextKey->components[14], fraction);
+            for (i = 0; i < 15; i++) {
+                track->key.components[i] = (short)SDV_LERP(key->components[i], nextKey->components[i], fraction);
+            }
         }
     }
     if (!(track->time < 4096.0f) || key->frame == 0x2000) {
         return id;
     }
-    track->time = (float)(int)((track->time + gSdvFrameDelta[0] + 0.0001f) * 1000.0f) / 1000.0f;
+    track->time = (float)(int)((track->time + x3_sefKeyframeStepBlock.recordStep + 0.0001f) * 1000.0f) / 1000.0f;
     if (track->time >= (float)nextKey->frame) {
-        /* kept: the empty do/while decides where the stepping block is scheduled */
-        do {
-        } while (0);
         goto advanceSegment;
     releaseTrack:
         track->table = 0;
@@ -1350,39 +1091,30 @@ typedef signed char s8;
 
 typedef int s32;
 
-/* Same record as specialSlotAt, reached through the signed index of the sequence owners. Both stay: an unused
-   static inline is still emitted, so the two definitions are kept. */
-static inline SdvSpecialSlot *specialSlotAtSigned(s32 id) {
-    if ((u32)id >= 32) {
-        return 0;
-    }
-    return &SDV_SPECIAL_SLOTS[id];
-}
-
 int x3_sdvFindFreeSpecialWork(void);
 int x3_sdvCheckSeqKey(SdvSequence *sequence);
 
 /* Keeps the special records of a sequence owner fed: each key that comes due takes a free record and starts its
-   effect, then every owned record is stepped by sdvStepSpecialTrack. base is the scratchpad base of the key lookup. */
-void x3_sdvFeedOwnerSpecials(SdvSlotOwner *owner, s32 base) {
+   effect, then every owned record is stepped by sdvStepSpecialTrack. base is the script base of the key lookup. */
+void x3_sdvFeedOwnerSpecials(SdvSlotOwner *owner, const void *base) {
     s32 i;
     u32 sequenceTime;
 
-    if (owner == 0 || owner->keys == 0) {
+    if (owner == 0 || owner->sequence.keys == 0) {
         return;
     }
-    sequenceTime = x3_sdvStepSequence((SdvSequence *)owner);
+    sequenceTime = x3_sdvStepSequence(&owner->sequence);
     while (sequenceTime < 0x1000) {
         for (i = 0; i < 6; i++) {
             if (owner->specialIds[i] <= 0) {
                 owner->specialIds[i] = x3_sdvFindFreeSpecialWork();
                 owner->channels[i] = 0;
                 if (owner->specialIds[i] > 0) {
-                    SdvSpecialSlot *slot = specialSlotAtSigned(owner->specialIds[i]);
+                    SdvSpecialRecord *record = specialRecordAt(owner->specialIds[i]);
 
-                    slot->keyTable = ((void *(*)(s32, s16 *, s32))x3_scGetImmAdrImmIdx2)(
-                        base, owner->keys + sequenceTime * owner->stride, 1);
-                    x3_sdvSetupEffectEntry((EffectEntry *)slot);
+                    record->table = x3_scGetImmAdrImmIdx2(
+                        base, (unsigned short *)(owner->sequence.keys + sequenceTime * owner->sequence.stride), 1);
+                    x3_sdvSetupEffectEntry(record);
                     break;
                 }
             }
@@ -1390,9 +1122,9 @@ void x3_sdvFeedOwnerSpecials(SdvSlotOwner *owner, s32 base) {
         if (i == 6) {
             break;
         }
-        sequenceTime = x3_sdvCheckSeqKey((SdvSequence *)owner);
+        sequenceTime = x3_sdvCheckSeqKey(&owner->sequence);
     }
-    for (i = 0; i < owner->count; i++) {
+    for (i = 0; i < owner->sequence.position; i++) {
         if (i >= 6) {
             break;
         }
@@ -1414,42 +1146,25 @@ s32 x3_sdvEffectKeyInWindow(void) {
     return keyIsInWindow;
 }
 
-/* One effect record of a slot event: entries[] start at +0x0C, 32 bytes each, the first halfword is the frame the
-   effectEntry becomes due (0x2000: always). */
-typedef struct SdvSlotEntry {
-    unsigned short frame;
-    unsigned char unmodeled_02[0x1E];
-} SdvSlotEntry;
-
-typedef struct SdvSlotData {
-    unsigned short kind; /* +0x00 low byte: effect opcode; high byte (signed): target passed to sdvProjectEffectPoint */
-    unsigned short mode; /* +0x02 8: arguments are absolute (not scaled) */
-    unsigned char unmodeled_04[8];
-    SdvSlotEntry entries[1]; /* +0x0C */
-} SdvSlotData;
-
-typedef struct SdvSlotEvent {
-    float frame;             /* +0x00 */
-    SdvSlotData *data;       /* +0x04 */
-    short args[16];          /* +0x08 */
-    short entryIndex;        /* +0x28 */
-    unsigned short windowed; /* +0x2A nonzero: the window at +0x30 limits the effect */
-    unsigned char unmodeled_2C[4];
-    unsigned char window[0x40]; /* +0x30 */
-    int offset[3];              /* +0x70 added to the event position */
-} SdvSlotEvent;
-
 extern short x3_gSdvSizeThresholds[];
-int x3_slotSetupMode0(int slot, int opcode, int *setup);
-int x3_slotUpdateMode1(int slot, int opcode, int *setup);
 void x3_sefGetMatrixPoint(Vector4 *destination, Vector4 *source, int mode);
-void x3_MMathInvertAffineMatrix(Matrix4 *out, float *src);
-void x3_xglMatrixRotX(float *matrix, float *source, float angle);
-void x3_xglMatrixRotY(float *matrix, float *source, float angle);
-void x3_xglMatrixRotZ(float *matrix, float *source, float angle);
-void x3_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
-void x3_xglVectorScaleXYZ(Vector4 *destination, const Vector4 *source, float scale);
 XglCamera *x3_xglStudioSelectGetActiveCamera(int index);
+
+/* The setup words of a slot event are integers: the effect record of the event goes in as its index plus one (0 for
+ * none). The original stored the record's address in the word. */
+static int sdvSetupWordOfRecord(const SefEffectRecord *record) {
+    if (record == 0) {
+        return 0;
+    }
+    return (int)(record - x3_sefGetScheduler()) + 1;
+}
+
+SefEffectRecord *x3_sdvSetupWordRecord(int word) {
+    if (word <= 0) {
+        return 0;
+    }
+    return &x3_sefGetScheduler()[word - 1];
+}
 
 /* Normalizes direction in place through MMathNormalizeVector2. */
 static inline void normalizeInPlace(Vector4 *direction) {
@@ -1467,7 +1182,7 @@ const AlignedVector4 x3_gSdvOriginPoint = {0.0f, 0.0f, 0.0f, 1.0f};
 
 /* Starts (update == 0) or updates the slot effect of one event: decodes the opcode's arguments into the setup words
    and hands them to the slot system; slot receives the slot number. */
-void x3_sdvApplySlotEvent(signed char *slot, SdvSlotEvent *event, int update) {
+void x3_sdvApplySlotEvent(signed char *slot, SdvSpecialRecord *event, int update) {
     int position[4];
     int located[4];
     float scale[4];
@@ -1475,19 +1190,19 @@ void x3_sdvApplySlotEvent(signed char *slot, SdvSlotEvent *event, int update) {
     AlignedVector4 vector;
     Matrix4 matrix;
     double percentScale;
-    SdvSlotData *effectData;
-    SdvSlotEntry *dueEntry;
-    SdvSlotEntry *effectEntries;
+    const SdvKeyTable *effectData;
+    const SdvKeyframe *dueEntry;
+    const SdvKeyframe *effectEntries;
     short *eventArgs;
     int opcode;
     int targetId;
     int argumentMode;
-    void *window;
+    Matrix4 *window;
     int sizeOrDepth;
     unsigned int tableIndex;
     int schedulerBit22;
     int depth;
-    long long *studioBlock;
+    unsigned long long *studioBlock;
     unsigned short kindWord;
     int windowActive;
     XglCamera *camera;
@@ -1495,25 +1210,25 @@ void x3_sdvApplySlotEvent(signed char *slot, SdvSlotEvent *event, int update) {
     if (event == 0) {
         return;
     }
-    effectData = event->data;
+    effectData = event->table;
     if (effectData == 0) {
         return;
     }
-    effectEntries = effectData->entries;
+    effectEntries = effectData->keys;
     kindWord = effectData->kind;
     eventArgs = event->args;
-    dueEntry = &effectEntries[event->entryIndex];
+    dueEntry = &effectEntries[event->keyIndex];
     argumentMode = effectData->mode;
     opcode = kindWord & 0xFF;
     targetId = (short)kindWord >> 8;
     windowActive = x3_sdvEffectKeyInWindow();
     if (event->windowed != 0 && windowActive != 0) {
-        window = event->window;
+        window = &event->matrix;
     } else {
         window = 0;
     }
     memset(setup, 0, sizeof(setup));
-    if (dueEntry->frame != SDV_ENTRY_ALWAYS_DUE && (float)dueEntry->frame > event->frame) {
+    if (dueEntry->frame != SDV_ENTRY_ALWAYS_DUE && (float)dueEntry->frame > event->time) {
         return;
     }
     Vu0SetOrigin(position);
@@ -1634,9 +1349,9 @@ void x3_sdvApplySlotEvent(signed char *slot, SdvSlotEvent *event, int update) {
         x3_sefGetMatrixPoint(&vector, &vector, argumentMode);
         vector.w = 1.0f;
         x3_xglMatrixUnit(matrix);
-        x3_xglMatrixRotY(matrix[0], matrix[0], camera->travel.rotation.y);
-        x3_xglMatrixRotX(matrix[0], matrix[0], camera->travel.rotation.x);
-        x3_xglMatrixRotZ(matrix[0], matrix[0], camera->travel.rotation.z);
+        x3_xglMatrixRotY(matrix, matrix, camera->travel.rotation.y);
+        x3_xglMatrixRotX(matrix, matrix, camera->travel.rotation.x);
+        x3_xglMatrixRotZ(matrix, matrix, camera->travel.rotation.z);
         x3_MMathInvertAffineMatrix(&matrix, matrix[0]);
         x3_xglVectorMulMat(&vector, matrix, &vector);
         setup[0] = (unsigned short)eventArgs[1] << 8;
@@ -1741,7 +1456,7 @@ void x3_sdvApplySlotEvent(signed char *slot, SdvSlotEvent *event, int update) {
         setup[9] = eventArgs[10];
         setup[10] = eventArgs[11] | (eventArgs[12] << 8) | (eventArgs[13] << 16) | (eventArgs[14] << 24);
         setup[11] = argumentMode | (targetId << 16);
-        setup[12] = (int)x3_sefGetNowScheduler();
+        setup[12] = sdvSetupWordOfRecord(x3_sefGetNowScheduler());
         setup[14] = eventArgs[15];
         break;
     case 27:
@@ -1764,7 +1479,7 @@ void x3_sdvApplySlotEvent(signed char *slot, SdvSlotEvent *event, int update) {
         setup[11] = eventArgs[12] | (eventArgs[13] << 16);
         setup[12] = eventArgs[14];
         setup[13] = argumentMode | (targetId << 16);
-        setup[14] = (int)x3_sefGetNowScheduler();
+        setup[14] = sdvSetupWordOfRecord(x3_sefGetNowScheduler());
         break;
     case 21:
         setup[0] = (unsigned short)eventArgs[1] << 8;
@@ -1858,13 +1573,13 @@ void x3_sdvApplySlotEvent(signed char *slot, SdvSlotEvent *event, int update) {
     }
 
     /* copies bit 22 of the scheduler flags into bit 32 of studio block word 5 */
-    studioBlock = x3_gSbStudioBlock;
+    studioBlock = (unsigned long long *)x3_gSbStudioBlock;
     if (x3_sefGetNowScheduler() != 0) {
         schedulerBit22 = (x3_sefGetNowScheduler()->flags >> 22) & 1;
     } else {
         schedulerBit22 = 0;
     }
-    studioBlock[5] = (studioBlock[5] & ~((long long)1 << 32)) | ((long long)schedulerBit22 << 32);
+    studioBlock[5] = (studioBlock[5] & ~((unsigned long long)1 << 32)) | ((unsigned long long)schedulerBit22 << 32);
     if (update != 0) {
         *slot = x3_slotUpdateMode1(*slot, opcode, setup);
     } else {
@@ -1872,71 +1587,18 @@ void x3_sdvApplySlotEvent(signed char *slot, SdvSlotEvent *event, int update) {
     }
 }
 
-const u64 x3_sdvAlphaBlendTable[4] = {0x44ULL, 0x48ULL, 0x8000000042ULL, 0x6AULL};
-
-typedef struct SdvSlotEventList {
-    unsigned char unmodeled_00[8];
-    signed char count;
-    unsigned char unmodeled_09[3];
-    signed char eventIds[6];
-    signed char slotIds[6];
-} SdvSlotEventList;
-
-/* Starts the slot effects of an event list: each of its first six entries names a special record (its event) and
-   the slot that plays it; an id out of range starts nothing. */
-void x3_sdvStartSlotEvents(SdvSlotEventList *list) {
+/* Starts the slot effects of an owner: each of its first six entries names a special record (its event) and the slot
+   that plays it; an id out of range starts nothing. */
+void x3_sdvStartSlotEvents(SdvSlotOwner *list) {
     int i;
-    unsigned int eventId;
-    SdvSlotEvent *event;
 
-    for (i = 0; i < list->count && i < 6; i++) {
-        eventId = list->eventIds[i];
-        event = 0;
-        if (eventId < 32) {
-            event = (SdvSlotEvent *)&x3_gSdvSpecialRecords[eventId];
-        }
-        x3_sdvApplySlotEvent(&list->slotIds[i], event, 0);
+    for (i = 0; i < list->sequence.position && i < 6; i++) {
+        x3_sdvApplySlotEvent(&list->channels[i], specialRecordAt(list->specialIds[i]), 0);
     }
 }
 
-typedef struct SdvAlterRequest {
-    unsigned int tex0[2][2];          /* +0x00 GS TEX0 of the two images, low word first */
-    struct SdvSefRequest *sefRequest; /* +0x10 */
-    unsigned char rgba[4];            /* +0x14 */
-    unsigned int anchor;              /* +0x18 nonzero: the position comes from the anchor */
-    short anchorTarget;               /* +0x1C allocator index of the anchor's target; negative for none */
-    unsigned char unmodeled_1E[0x24 - 0x1E];
-    float length; /* +0x24 */
-    unsigned char unmodeled_28[4];
-    float imageFrames;     /* +0x2C */
-    float life;            /* +0x30 */
-    float ringSpacing;     /* +0x34 */
-    float height;          /* +0x38 */
-    float minDelta;        /* +0x3C */
-    short parts[2];        /* +0x40 */
-    short maxSamples;      /* +0x44 */
-    unsigned short shrink; /* +0x46 */
-    short blend;           /* +0x48 */
-    short imageCount;      /* +0x4A */
-    short mode;            /* +0x4C */
-    unsigned char unmodeled_4E[2];
-    short layer;         /* +0x50 */
-    short owner;         /* +0x52 */
-    short follow;        /* +0x54 */
-    short spread;        /* +0x56 */
-    unsigned short spin; /* +0x58 */
-    short timeBase;      /* +0x5A */
-    short timeStep;      /* +0x5C */
-    unsigned char unmodeled_5E[2];
-    float drift;                 /* +0x60: downward drift of every sample per step */
-    unsigned short unmodeled_64; /* +0x64 */
-    unsigned char unmodeled_66[2];
-} SdvAlterRequest;
 
-typedef struct SdvAlterTex0View {
-    unsigned long long tex0[2];
-} SdvAlterTex0View;
-
+/* One key row of an alter sequence (in the loaded effect file). */
 typedef struct SdvAlterEvent {
     unsigned char unmodeled_00[2];
     short life;                  /* +0x02 */
@@ -1956,12 +1618,52 @@ typedef struct SdvAlterEvent {
     unsigned short timeBase;     /* +0x30 */
     unsigned short timeStep;     /* +0x32 */
     short minDelta;              /* +0x34 in 1/1000 */
-    unsigned short unmodeled_36; /* +0x36 */
+    unsigned short driftMode;    /* +0x36 */
     float drift;                 /* +0x38 downward drift per step (times 0.01 in the request) */
     short scriptEntry;           /* +0x3C */
 } SdvAlterEvent;
 
-int x3_sdvAllocAlter(SdvAlterRequest *alterRequest, int specialTag, int partArg);
+/* One point of an alter ring. */
+typedef union SdvAlterPoint {
+    AlignedVector4 vector;
+    float f[4];
+} SdvAlterPoint;
+
+/* One alter record (0xE70 bytes on the console; sdvInitAlter zeroes all of it). */
+typedef struct SdvAlter {
+    AlignedVector4 orientation; /* +0x000: the rotation of the trailing ring, a quaternion */
+    union {
+        Matrix4 matrix; /* +0x010 */
+        AlignedVector4 matrixRows[4];
+    };
+    SdvAlterPoint points[2][64];     /* +0x050: two 64-point rings */
+    AlignedVector4 quats[33];        /* +0x850: heading quaternions, newest first */
+    AlignedVector4 heading;          /* +0xA60 */
+    AlignedVector4 lastDelta;        /* +0xA70 */
+    AlignedVector4 position;         /* +0xA80 */
+    AlignedVector4 previousPosition; /* +0xA90 */
+    SdvAlterRequest request;         /* +0xAA0 */
+    float texturePhases[64];         /* +0xB08 */
+    float progress;                  /* +0xC08 */
+    float angles[32];                /* +0xC0C */
+    unsigned char unmodeled_C8C[4];
+    float radii[32]; /* +0xC90 */
+    unsigned char unmodeled_D10[4];
+    float driftValues[64];                 /* +0xD14 */
+    short frame;                           /* +0xE14: the samples drawn */
+    unsigned short index;                  /* +0xE16: the point written this step */
+    unsigned short active;                 /* +0xE18 */
+    unsigned short wrapped;                /* +0xE1A */
+    short serial;                          /* +0xE1C */
+    signed char specialSlot;               /* +0xE1E: the special record sdvClearSpecialRecord clears */
+    signed char ownedSlot;                 /* +0xE1F: the slot of the special record's event */
+    unsigned char segmentSubdivisions[64]; /* +0xE20: Hermite sub steps per segment */
+    signed char effectTarget;              /* +0xE60: the partArg argument of sdvAllocAlter */
+} SdvAlter;
+
+SdvAlter x3_gSdvAlters[SDV_ALTER_COUNT];
+
+int x3_sdvAllocAlter(const SdvAlterRequest *alterRequest, const void *specialTag, int partArg);
 int x3_sefGetLinkedFlag(int linkedPart);
 extern unsigned short x3_gSdvLinkedPartsFirst[];
 extern unsigned short x3_gSdvLinkedPartsSecond[];
@@ -1969,17 +1671,17 @@ extern unsigned short x3_gSdvLinkedPartsSecond[];
 /* Starts the alters of one sequence: each key of the sequence fills an SdvAlterRequest from its SdvAlterEvent and
    starts it through sdvAllocAlter. Keys whose first part is 321 or 322 start once per linked part of
    gSdvLinkedPartsFirst or gSdvLinkedPartsSecond instead. */
-void x3_sdvStartSequenceAlters(SdvSequence *sequence, struct SdvSefRequest *sefRequest, int layer, int owner,
-                            int scriptBase) {
+void x3_sdvStartSequenceAlters(SdvSequence *sequence, SdvSefRequest *sefRequest, int layer, int owner,
+                               const void *scriptBase) {
     SdvAlterRequest alterRequest;
     SdvAlterEvent *keyEvent;
     SvTypeListEntry *imageItem;
     SvTypeListEntry *paletteItem;
     unsigned short *partIds;
+    const SdvKeyTable *specialTable;
     int keyStep;
     int i;
     int partIndex;
-    int specialTag;
     short imageIndex;
     short paletteIndex;
     int pixelStorage;
@@ -1994,14 +1696,14 @@ void x3_sdvStartSequenceAlters(SdvSequence *sequence, struct SdvSefRequest *sefR
     for (keyStep = x3_sdvStepSequence(sequence); (unsigned int)keyStep < 4096; keyStep = x3_sdvCheckSeqKey(sequence)) {
         keyEvent = (SdvAlterEvent *)&sequence->keys[keyStep * sequence->stride];
         if (keyEvent->scriptEntry >= 0) {
-            specialTag = x3_scGetImmAdrImmIdx2(scriptBase, (unsigned short *)&keyEvent->scriptEntry, 0);
+            specialTable = x3_scGetImmAdrImmIdx2(scriptBase, (unsigned short *)&keyEvent->scriptEntry, 0);
         } else {
-            specialTag = 0;
+            specialTable = 0;
         }
         memset(&alterRequest, 0, sizeof(alterRequest));
         alterRequest.life = keyEvent->life;
         alterRequest.parts[0] = keyEvent->parts[0];
-        alterRequest.sefRequest = sefRequest;
+        alterRequest.actors = sefRequest->actors;
         alterRequest.parts[1] = keyEvent->parts[1];
         alterRequest.maxSamples = keyEvent->maxSamples > 64 ? 64 : keyEvent->maxSamples;
         alterRequest.shrink = keyEvent->shrink;
@@ -2024,7 +1726,7 @@ void x3_sdvStartSequenceAlters(SdvSequence *sequence, struct SdvSefRequest *sefR
         alterRequest.timeStep = keyEvent->timeStep;
         alterRequest.minDelta = keyEvent->minDelta * 0.001f;
         alterRequest.drift = keyEvent->drift * 0.01f;
-        alterRequest.unmodeled_64 = keyEvent->unmodeled_36;
+        alterRequest.driftMode = keyEvent->driftMode;
         if (alterRequest.follow != 0 && alterRequest.maxSamples > 32) {
             alterRequest.maxSamples = 32;
         }
@@ -2036,10 +1738,10 @@ void x3_sdvStartSequenceAlters(SdvSequence *sequence, struct SdvSefRequest *sefR
                 paletteItem = x3_svGetImageListItem(layer, paletteIndex);
                 if (imageItem != 0 && paletteItem != 0) {
                     pixelStorage = imageItem->bitsPerPixel == 8 ? GS_PSMT8 : GS_PSMT4;
-                    ((SdvAlterTex0View *)&alterRequest)->tex0[alterRequest.imageCount] =
-                        GS_SET_TEX0(imageItem->basePointer, imageItem->bufferWidthPixels >> 6, pixelStorage,
-                                    imageItem->textureWidthExponent, imageItem->textureHeightExponent, 1, 0,
-                                    paletteItem->basePointer, 0, 0, 0, 1);
+                    alterRequest.tex0[alterRequest.imageCount] =
+                        svTextureWord(imageItem->basePointer, imageItem->bufferWidthPixels >> 6, pixelStorage,
+                                      imageItem->textureWidthExponent, imageItem->textureHeightExponent, 1, 0,
+                                      paletteItem->basePointer, 0, 0, 0, 1);
                     alterRequest.imageCount++;
                     alterRequest.layer = layer;
                 }
@@ -2051,11 +1753,11 @@ void x3_sdvStartSequenceAlters(SdvSequence *sequence, struct SdvSefRequest *sefR
             for (partIndex = 0; partIds[partIndex] != 0; partIndex++) {
                 if (x3_sefGetLinkedFlag(partIds[partIndex] - 257) != 0) {
                     alterRequest.parts[0] = partIds[partIndex];
-                    x3_sdvAllocAlter(&alterRequest, specialTag, 0);
+                    x3_sdvAllocAlter(&alterRequest, specialTable, 0);
                 }
             }
         } else {
-            x3_sdvAllocAlter(&alterRequest, specialTag, 0);
+            x3_sdvAllocAlter(&alterRequest, specialTable, 0);
         }
     }
 }
@@ -2065,73 +1767,13 @@ void x3_sdvInitAlter(SdvAlter *alter) {
     x3_sefMemZero(alter, sizeof(*alter));
 }
 
-/* The alter header as SdvAlterSpawnView reads it. Proposal: merge with SdvAlterHeader of the owner region. */
-typedef struct SdvAlterHeaderFields {
-    unsigned char unmodeled_00[4];
-    short frame;            /* +0x04 */
-    short index;            /* +0x06 */
-    unsigned short active;  /* +0x08 */
-    unsigned short wrapped; /* +0x0A */
-    short serial;           /* +0x0C */
-} SdvAlterHeaderFields;
-
-/* The 0xE70-byte alter record as the spawn code (sdvAllocAlter) writes it. Kept apart from SdvAlterBody: the field
-   types decide the emitted order. */
-typedef struct SdvAlterSpawnView {
-    AlignedVector4 orientation; /* +0x000 */
-    unsigned char unmodeled_010[0x50 - 0x10];
-    SdvVectorView points[2][64];     /* +0x050 */
-    AlignedVector4 quats[33];        /* +0x850 */
-    AlignedVector4 heading;          /* +0xA60 */
-    AlignedVector4 lastDelta;        /* +0xA70 */
-    AlignedVector4 position;         /* +0xA80 */
-    AlignedVector4 previousPosition; /* +0xA90 */
-    SdvAlterRequest request;         /* +0xAA0 */
-    unsigned char unmodeled_B08[0xC08 - 0xB08];
-    float progress;   /* +0xC08 */
-    float angles[32]; /* +0xC0C */
-    unsigned char unmodeled_C8C[4];
-    float radii[32]; /* +0xC90 */
-    unsigned char unmodeled_D10[0xE10 - 0xD10];
-    SdvAlterHeaderFields alterHeader;
-    signed char specialSlot; /* +0xE1E: the special record sdvClearSpecialRecord clears */
-    signed char ownedSlot;   /* +0xE1F: first argument of slotReleaseChecked in sdvDestroyAlter */
-    unsigned char unmodeled_E20[0xE60 - 0xE20];
-    unsigned char partArg; /* +0xE60: the partArg argument of sdvAllocAlter */
-    unsigned char unmodeled_E61[0xE70 - 0xE61];
-} SdvAlterSpawnView;
-
-extern SdvAlterSpawnView gSdvAlters_1F1220[];
 extern int x3_sdvAlterSerial;
 extern const AlignedVector4 x3_gSdvForwardAxis;
 extern const AlignedVector4 x3_gSdvDefaultDelta;
 extern const AlignedVector4 x3_gSdvSignFlipVector;
 float x3_sefRandf(void);
-SefEffectRecord *x3_sefGetScheduler(void);
 void x3_sefNoiseNextVector(Vector4 *dest);
-Matrix4 *x3_MMathRotateMatrixXYZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *angles);
-void x3_xglMatrix2Quaternion(Vector4 *dest, Matrix4 matrix);
-Vector4 *x3_sevGetPtAllocator2(int index);
-int x3_MMathQuatBetweenVectors(Vector4 *destination, const Vector4 *from, const Vector4 *to);
-int x3_sefGetPartKindPoint(Vector4 *position, unsigned int *anchor, int part, int partArg);
-
-#define SdvCopyQuadword(destination, source)                                                                           \
-    __asm__ __volatile__("lq $8, 0(%1)\nsq $8, 0(%0)\n"                                                                \
-                         :                                                                                             \
-                         : "r"(destination), "r"(source), "m"(*(source))                                               \
-                         : "$8", "memory")
-#define SdvMulVectorXYZ(destination, first, second)                                                                    \
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\nlqc2 vf2, 0(%2)\nvmul.xyz vf1, vf1, vf2\nsqc2 vf1, 0(%0)\n"                 \
-                         :                                                                                             \
-                         : "r"(destination), "r"(first), "r"(second), "m"(*(second))                                   \
-                         : "memory")
-#define SdvSubVectorXYZ(destination, first, second)                                                                    \
-    __asm__ __volatile__("lqc2 vf1, 0(%3)\nlqc2 vf2, 0(%4)\nvsub.xyz vf1, vf1, vf2\nsqc2 vf1, 0(%5)\n"                 \
-                         : "=m"((destination)->x), "=m"((destination)->y), "=m"((destination)->z)                      \
-                         : "r"(first), "r"(second), "r"(destination)                                                   \
-                         : "memory")
-#define SDV_ALTER_COUNT 49
-#define SDV_SPECIAL_COUNT 32
+void x3_sefGetPartKindPoint(Vector4 *dest, unsigned char *partRef, int kind, int applyScale);
 
 #define SDV_ALTER_RADIUS_RANDOM 0.1f
 #define SDV_ALTER_RADIUS_UNIT 0.001f
@@ -2141,28 +1783,22 @@ int x3_sefGetPartKindPoint(Vector4 *position, unsigned int *anchor, int part, in
 
 #define SEF_RECORD_BUILDS_MATRIX 0x01000000
 
-/* The special record at slot, or null when slot is SDV_SPECIAL_COUNT or more. */
-static inline SdvSpecialRecord *specialRecordAt(unsigned int slot) {
-    SdvSpecialRecord *specialRecord = 0;
-
-    if (slot < SDV_SPECIAL_COUNT) {
-        specialRecord = &x3_gSdvSpecialRecords[slot];
-    }
-    return specialRecord;
-}
-
 /* Claims a free alter slot for alterRequest and returns (serial << 16) | slot, or -1 when all SDV_ALTER_COUNT slots are
-   busy. partArg is stored at +0xE60 and passed to sefGetPartKindPoint. Alters with follow set also get their start
-   position, orientation, heading and sample ring here. */
-int x3_sdvAllocAlter(SdvAlterRequest *alterRequest, int specialTag, int partArg) {
+   busy. partArg is stored as the alter's effect target and passed to sefGetPartKindPoint. Alters with follow set also
+   get their start position, orientation, heading and sample ring here. */
+int x3_sdvAllocAlter(const SdvAlterRequest *alterRequest, const void *specialTag, int partArg) {
+    const SdvKeyTable *specialTable = specialTag;
     AlignedVector4 position;
-    Matrix4 matrix;
+    union {
+        Matrix4 m;
+        AlignedVector4 rows[4];
+    } matrix;
     AlignedVector4 normal;
     AlignedVector4 tangent;
-    SdvAlterSpawnView *alter;
+    SdvAlter *alter;
     SdvSpecialRecord *specialRecord;
     SefEffectRecord *effect;
-    Vector4 *targetPoints;
+    SefPoint *targetPoint;
     int hasTarget;
     int i;
     int k;
@@ -2171,22 +1807,22 @@ int x3_sdvAllocAlter(SdvAlterRequest *alterRequest, int specialTag, int partArg)
     float angle;
 
     hasTarget = 0;
-    if (alterRequest->anchorTarget >= 0) {
-        hasTarget = alterRequest->anchor != 0;
+    if (alterRequest->anchor.point >= 0) {
+        hasTarget = alterRequest->anchor.part != 0;
     }
     for (i = 0; i < SDV_ALTER_COUNT; i++) {
-        if (gSdvAlters_1F1220[i].alterHeader.active == 0) {
-            alter = &gSdvAlters_1F1220[i];
+        if (x3_gSdvAlters[i].active == 0) {
+            alter = &x3_gSdvAlters[i];
             x3_sdvAlterSerial++;
             x3_sdvAlterSerial &= 0xFF;
             alter->request = *alterRequest;
-            alter->alterHeader.active = 1;
-            alter->alterHeader.serial = x3_sdvAlterSerial;
-            alter->alterHeader.frame = 0;
-            alter->alterHeader.index = 0;
+            alter->active = 1;
+            alter->serial = x3_sdvAlterSerial;
+            alter->frame = 0;
+            alter->index = 0;
             alter->progress = 0.0f;
-            alter->partArg = partArg;
-            if (specialTag != 0) {
+            alter->effectTarget = partArg;
+            if (specialTable != 0) {
                 alter->specialSlot = x3_sdvFindFreeSpecialWork();
             } else {
                 alter->specialSlot = -1;
@@ -2194,52 +1830,52 @@ int x3_sdvAllocAlter(SdvAlterRequest *alterRequest, int specialTag, int partArg)
             alter->ownedSlot = 0;
             if (alter->specialSlot > 0) {
                 specialRecord = specialRecordAt(alter->specialSlot);
-                specialRecord->inUse = specialTag;
+                specialRecord->table = specialTable;
                 x3_sdvSetupEffectEntry(specialRecord);
             }
             if (alterRequest->follow != 0) {
                 maxSamples = alterRequest->maxSamples;
                 radius = x3_sefRandf() * SDV_ALTER_RADIUS_RANDOM;
                 if (hasTarget != 0) {
-                    x3_sefGetPartKindPoint(&position, &alterRequest->anchor, alterRequest->parts[0], partArg);
+                    x3_sefGetPartKindPoint(&position, (unsigned char *)&alter->request.anchor, alterRequest->parts[0],
+                                           partArg);
                     effect = &x3_sefGetScheduler()[alterRequest->owner];
                     if ((effect->ownerGroupFlags & SEF_RECORD_BUILDS_MATRIX) != 0) {
-                        x3_sefBuildEffectMatrix(&effect->unmodeled_20, &effect->unmodeled_10, &effect->unmodeled_30,
-                                             matrix);
-                        x3_MMathApplyMatrix(&position, matrix, &position);
+                        x3_sefBuildEffectMatrix(&effect->rotation, &effect->position, &effect->scale, &matrix.m);
+                        x3_MMathApplyMatrix(&position, &matrix.m, &position);
                     }
                 } else {
                     x3_sefGetPosition(&position, 0, alterRequest->parts[0]);
                 }
-                QuadwordCopyT0(&alter->position, &position);
-                QuadwordCopyT0(&alter->previousPosition, &position);
+                alter->position = position;
+                alter->previousPosition = position;
                 x3_sefNoiseNextVector(&normal);
                 normal.x *= SDV_ALTER_NOISE_ANGLE;
                 normal.y *= SDV_ALTER_NOISE_ANGLE;
                 normal.z *= SDV_ALTER_NOISE_ANGLE;
-                x3_MMathRotateMatrixXYZ(&matrix, 0, &normal);
-                x3_xglMatrix2Quaternion(&alter->orientation, matrix);
+                x3_MMathRotateMatrixXYZ(&matrix.m, 0, &normal);
+                x3_xglMatrix2Quaternion((void *)&alter->orientation, (void *)&matrix.m);
                 if (hasTarget != 0) {
-                    targetPoints = x3_sevGetPtAllocator2(alterRequest->anchorTarget);
-                    SdvSubVectorXYZ(&tangent, &targetPoints[10], &targetPoints[11]);
+                    targetPoint = x3_sevGetPtAllocator2(alterRequest->anchor.point);
+                    sdvSubXYZ(&tangent, &targetPoint->position, &targetPoint->target);
                     x3_MMathNormalizeVector2(&tangent, &tangent);
-                    QuadwordCopyT0(&alter->heading, &tangent);
-                    QuadwordCopyT0(&alter->lastDelta, &tangent);
+                    alter->heading = tangent;
+                    alter->lastDelta = tangent;
                     for (k = 0; k < SDV_SPECIAL_COUNT; k++) {
-                        SdvMulVectorXYZ(&alter->quats[k], &alter->quats[k], &x3_gSdvSignFlipVector);
+                        sdvMulXYZ(&alter->quats[k], &alter->quats[k], &x3_gSdvSignFlipVector);
                         x3_MMathQuatBetweenVectors(&alter->quats[k], &alter->quats[k], &tangent);
                     }
                 } else {
-                    QuadwordCopyT0(&alter->heading, &x3_gSdvForwardAxis);
-                    SdvCopyQuadword(&alter->lastDelta, &x3_gSdvDefaultDelta);
+                    alter->heading = x3_gSdvForwardAxis;
+                    alter->lastDelta = x3_gSdvDefaultDelta;
                     for (k = 0; k < SDV_SPECIAL_COUNT; k++) {
-                        SdvMulVectorXYZ(&alter->quats[k], &alter->quats[k], &x3_gSdvSignFlipVector);
+                        sdvMulXYZ(&alter->quats[k], &alter->quats[k], &x3_gSdvSignFlipVector);
                         x3_MMathQuatBetweenVectors(&alter->quats[k], &alter->quats[k], &x3_gSdvForwardAxis);
                     }
                 }
                 angle = x3_sefRandf() * SDV_PI;
                 for (k = 0; k <= maxSamples; k++) {
-                    SdvVectorView *samplePoint = &alter->points[0][k];
+                    SdvAlterPoint *samplePoint = &alter->points[0][k];
 
                     Vu0SetOrigin(samplePoint);
                     Vu0SetOrigin(&alter->points[1][k]);
@@ -2262,139 +1898,24 @@ void x3_sdvDestroyAlter(SdvAlter *alter) {
     x3_sefMemZero(alter, sizeof(*alter));
 }
 
-/* Destroys the alters of one owner, visited in address order. kept: the byte-offset walk decides the emitted loop. */
+/* Destroys the alters of one owner, in record order. */
 void x3_sdvDestroyOwnerAlters(int owner) {
-    SdvAlter *alters;
-    SdvAlterHeader *alterHeader;
-    SdvAlter *alter;
     int i;
-    unsigned int alterByteOffset;
 
     if (owner < 0) {
         return;
     }
-    alterByteOffset = 0;
-    alters = x3_gSdvAlters;
-    alterHeader = &x3_gSdvAlters[0].alterHeader;
-    for (i = 48; i >= 0; i--) {
-        if (alterHeader->active != 0) {
-            alter = (SdvAlter *)(alterByteOffset + (unsigned int)alters);
-            if (alter->owner == owner) {
-                x3_sdvDestroyAlter(alter);
-            }
+    for (i = 0; i < SDV_ALTER_COUNT; i++) {
+        if (x3_gSdvAlters[i].active != 0 && x3_gSdvAlters[i].request.owner == owner) {
+            x3_sdvDestroyAlter(&x3_gSdvAlters[i]);
         }
-        alterHeader = (SdvAlterHeader *)((char *)alterHeader + sizeof(SdvAlter));
-        alterByteOffset += sizeof(SdvAlter);
     }
 }
 
-typedef union VectorUnion {
-    AlignedVector4 vector;
-    float f[4];
-    long long d[2];
-} VectorUnion;
-
-typedef struct SevPtBlock {
-    unsigned char unmodeled_00[0x1BC];
-    float life;
-} SevPtBlock;
-
-typedef struct SdvSchedRecord {
-    int state;
-    int flags;
-    unsigned char unmodeled_08[8];
-    AlignedVector4 scale;
-    AlignedVector4 rotation;
-    AlignedVector4 position;
-    unsigned char unmodeled_40[0x74 - 0x40];
-    float frameDelta;
-    unsigned char unmodeled_78[0x142 - 0x78];
-    signed char stopped;
-    unsigned char unmodeled_143[0x150 - 0x143];
-} SdvSchedRecord;
-
-typedef struct SdvSefTarget {
-    unsigned char unmodeled_00[0xB0];
-    Matrix4 localMatrix;
-} SdvSefTarget;
-
-typedef struct SdvSefRequestWords {
-    int words[6];
-} SdvSefRequestWords;
-
-/* SdvAlterRequest as the step code reads it: emitterKey and lifeIndex sit where SdvAlterRequest has rgba and anchor. */
-typedef struct SdvAlterEmitterRequest {
-    unsigned char unmodeled_00[0x10];
-    SdvSefRequestWords *sefRequest;
-    unsigned char unmodeled_14[4];
-    int emitterKey;
-    short lifeIndex;
-    unsigned char unmodeled_1E[0x24 - 0x1E];
-    float length;
-    unsigned char unmodeled_28[8];
-    float life;
-    unsigned char unmodeled_34[8];
-    float minDelta;
-    short parts[2];
-    short maxSamples;
-    short shrink;
-    unsigned char unmodeled_48[4];
-    short mode;
-    unsigned char unmodeled_4E[4];
-    short owner;
-    short follow;
-    unsigned char unmodeled_56[2];
-    short spin;
-    unsigned char unmodeled_5A[6];
-} SdvAlterEmitterRequest;
-
-/* The same alter record as the step code (sdvStepAlter) reads it: VectorUnion points and float sample views. */
-typedef struct SdvAlterBody {
-    AlignedVector4 rotation;
-    Matrix4 matrix;
-    VectorUnion points[2][64];
-    AlignedVector4 quats[33];
-    AlignedVector4 heading;
-    AlignedVector4 lastDelta;
-    AlignedVector4 position;
-    AlignedVector4 previousPosition;
-    SdvAlterEmitterRequest request;
-    float drift;     /* +0xB00 downward drift of every sample per step */
-    short driftMode; /* +0xB04 0 lets the drift accumulate */
-    unsigned char unmodeled_B06[2];
-    float texturePhases[64];
-    float progress;
-    float angles[32];
-    unsigned char unmodeled_C8C[4];
-    float radii[32];
-    unsigned char unmodeled_D10[4];
-    float driftValues[64];
-    short frame;
-    unsigned short index;
-    unsigned short active;
-    unsigned short wrapped;
-    short serial;
-    signed char specialSlot;
-    signed char ownedSlot;
-    unsigned char segmentSubdivisions[64]; /* +0xE20 Hermite sub steps per segment */
-    signed char effectTarget;
-    unsigned char unmodeled_E61[0xF];
-} SdvAlterBody;
-
-typedef struct KeyframeStepBlock {
-    int step;
-    float limit;
-    float delta;
-    float cursor;
-} KeyframeStepBlock;
-
-extern KeyframeStepBlock x3_sefKeyframeStepBlock;
-void x3_sefMergeMatrixPos(Matrix4 *destination, Matrix4 *source, AlignedVector4 *position);
-void x3_sefFillRequestKeyBlock(int a, int b, int c, int d, int e, int f);
-void x3_vu0VectorSlerp(AlignedVector4 *destination, AlignedVector4 *source, AlignedVector4 *delta, float scale);
-void x3_MMathQuatToMatrix(Matrix4 *destination, AlignedVector4 *quaternion);
-float x3_MMathCalcLength(AlignedVector4 *vector);
-float x3_MMathVectorDotProduct(AlignedVector4 *first, AlignedVector4 *second);
+void x3_sefMergeMatrixPos(Matrix4 *destinationMatrix, Matrix4 *matrix, const Vector4 *position);
+void x3_sefFillRequestKeyBlock(struct XenoActor *source, struct XenoActor *target, struct XenoActor *actor0,
+                               struct XenoActor *actor1, struct XenoActor *actor2, struct XenoActor *actor3);
+int x3_vu0VectorSlerp(AlignedVector4 *outVector, AlignedVector4 *startVector, AlignedVector4 *endVector, float blend);
 
 /* Maps a negative index back into a ring of 64 entries. */
 static inline int wrapIndex(int index) {
@@ -2404,105 +1925,44 @@ static inline int wrapIndex(int index) {
     return index;
 }
 
-/* The shared step block (sefKeyframeStepBlock) holding the step limit and the step delta. */
-static inline KeyframeStepBlock *keyframeStepBlock(void) {
-    return &x3_sefKeyframeStepBlock;
-}
-
-/* Normalizes destination->vector in place through MMathNormalizeVector2. */
-static inline void normalizeVector(VectorUnion *destination) {
-    ((AlignedVector4 * (*)(AlignedVector4 * destination, AlignedVector4 * s))
-         x3_MMathNormalizeVector2)(&destination->vector, &destination->vector);
-}
-
-/* destination.xyz = left.xyz - third.xyz on VU0 (vsub.xyz); the w lane is left.w. */
-static inline void vuSubXYZ(void *destination, const void *left, const void *third) {
-    __asm__ __volatile__("lqc2 vf1, 0(%5)\n"
-                         "lqc2 vf2, 0(%6)\n"
-                         "vsub.xyz vf1, vf1, vf2\n"
-                         "sqc2 vf1, 0(%4)\n"
-                         : "=m"(((float *)(destination))[0]), "=m"(((float *)(destination))[1]),
-                           "=m"(((float *)(destination))[2]), "=m"(((float *)(destination))[3])
-                         : "r"(destination), "r"(left), "r"(third)
-                         : "memory");
-}
-
-/* destination.xyz = left.xyz * third.xyz on VU0 (vmul.xyz); the w lane is left.w. */
-static inline void vuMulXYZ(void *destination, const void *left, const void *third) {
-    __asm__ __volatile__("lqc2 vf1, 0(%5)\n"
-                         "lqc2 vf2, 0(%6)\n"
-                         "vmul.xyz vf1, vf1, vf2\n"
-                         "sqc2 vf1, 0(%4)\n"
-                         : "=m"(((float *)(destination))[0]), "=m"(((float *)(destination))[1]),
-                           "=m"(((float *)(destination))[2]), "=m"(((float *)(destination))[3])
-                         : "r"(destination), "r"(left), "r"(third)
-                         : "memory");
-}
-
-/* Stores the VU0 origin register vf0 to destination. */
-static inline void vuStoreOrigin(void *destination) {
-    __asm__ __volatile__("sqc2 vf0, 0(%4)\n"
-                         : "=m"(((float *)(destination))[0]), "=m"(((float *)(destination))[1]),
-                           "=m"(((float *)(destination))[2]), "=m"(((float *)(destination))[3])
-                         : "r"(destination)
-                         : "memory");
-}
-
-/* Copies one 16-byte quadword from left to destination (lq/sq through $8). */
-static inline void copyQuadword(void *destination, const void *left) {
-    __asm__ __volatile__("lq $8, 0(%5)\n"
-                         "sq $8, 0(%4)\n"
-                         : "=m"(((float *)destination)[0]), "=m"(((float *)destination)[1]),
-                           "=m"(((float *)destination)[2]), "=m"(((float *)destination)[3])
-                         : "r"(destination), "r"(left)
-                         : "$8", "memory");
-}
-
 /* 1 when x, y or z of the vector is nonzero, else 0; the w lane is not tested. */
-static inline int vecNonZero(AlignedVector4 *vector) {
-    return (((int *)vector)[2] | ((long long *)vector)[0]) != 0;
+static inline int vecNonZero(const AlignedVector4 *vector) {
+    int words[3];
+
+    memcpy(words, vector, sizeof(words));
+    return (words[0] | words[1] | words[2]) != 0;
 }
 
-/* Sets matrix to the unit matrix (MMathUnitMatrix) with its translation row set to point (w = 1). */
-static inline void setTranslationMatrix(Matrix4 *matrix, AlignedVector4 *point) {
-    __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
-                         "vmove.w $vf1, $vf0\n"
-                         "lqc2 $vf2, 32(%2)\n"
-                         "lqc2 $vf3, 16(%2)\n"
-                         "lqc2 $vf4, 0(%2)\n"
-                         "sqc2 $vf1, 48(%0)\n"
-                         "sqc2 $vf2, 32(%0)\n"
-                         "sqc2 $vf3, 16(%0)\n"
-                         "sqc2 $vf4, 0(%0)\n"
-                         :
-                         : "r"(matrix), "r"(point), "r"(&x3_MMathUnitMatrix)
-                         : "memory");
+/* Sets matrix to the unit matrix with its translation row set to point (w = 1). */
+static inline void setTranslationMatrix(Matrix4 *matrix, const AlignedVector4 *point) {
+    memcpy(*matrix, x3_MMathUnitMatrix, sizeof(Matrix4));
+    (*matrix)[3][0] = point->x;
+    (*matrix)[3][1] = point->y;
+    (*matrix)[3][2] = point->z;
+    (*matrix)[3][3] = 1.0f;
 }
 
-void x3_sdvStepAlter(SdvAlterBody *alter);
-
-/* Advances one alter through the sample steps of keyframeStepBlock(). It returns at once when its owner record is
-   stopped or flagged 0x400000, and destroys the alter when its life is spent and no frames remain. Otherwise it moves
-   the sample count, records the part positions along the ring and updates the texture phases and the sub step count of
+/* Advances one alter through the sample steps of the step block. It returns at once when its owner record is stopped
+   or flagged 0x400000, and destroys the alter when its life is spent and no frames remain. Otherwise it moves the
+   sample count, records the part positions along the ring and updates the texture phases and the sub step count of
    each segment. */
-void x3_sdvStepAlter(SdvAlterBody *alter) {
+void x3_sdvStepAlter(SdvAlter *alter) {
     AlignedVector4 delta;
-    Matrix4 localMatrix;
-    Matrix4 inverse;
-    Matrix4 effectMatrix;
-    VectorUnion sinFirst;
-    VectorUnion sinValue;
-    VectorUnion axisA;
-    VectorUnion axisB;
-    SdvAlterEmitterRequest *alterRequest = &alter->request;
+    union {
+        Matrix4 m;
+        AlignedVector4 rows[4];
+    } localMatrix, inverse, effectMatrix;
+    AlignedVector4 axisA;
+    AlignedVector4 axisB;
+    float sinFirst;
+    float sinValue;
+    SdvAlterRequest *alterRequest = &alter->request;
     AlignedVector4 *position;
     AlignedVector4 *previousPosition;
-    SdvSefRequestWords *sefRequest;
-    SdvSefRequestWords *sefBuffer;
-    float *pointFloats;
-
-    SdvSchedRecord *emitterRecord;
-    SdvSchedRecord *followRecord;
+    struct XenoActor **requestActors;
+    SefLinkedContext *sefBuffer;
+    SefEffectRecord *emitterRecord;
+    SefEffectRecord *followRecord;
     int hidden = 0;
     int follow = alterRequest->follow;
     int hasEmitter = 0;
@@ -2516,36 +1976,35 @@ void x3_sdvStepAlter(SdvAlterBody *alter) {
     int lastSampleSlot;
     int prevPrevIndex;
 
-    if (alterRequest->emitterKey != 0) {
-        if (alterRequest->lifeIndex >= 0) {
+    if (alterRequest->anchor.part != 0) {
+        if (alterRequest->anchor.point >= 0) {
             hasEmitter = 1;
         }
     }
     if (alterRequest->owner >= 0) {
-        {
-            SdvSchedRecord *owner = ((SdvSchedRecord * (*)()) x3_sefGetScheduler)() + alterRequest->owner;
-            if (owner->flags & 0x80) {
-                hidden = 1;
-            }
-            if (owner->flags & 0x400000) {
-                return;
-            }
-            if (owner->stopped > 0) {
-                return;
-            }
-            gSdvFrameDelta[0] = owner->frameDelta;
+        SefEffectRecord *owner = x3_sefGetScheduler() + alterRequest->owner;
+
+        if (owner->flags & 0x80) {
+            hidden = 1;
         }
+        if (owner->flags & 0x400000) {
+            return;
+        }
+        if (owner->delayFrames > 0) {
+            return;
+        }
+        x3_sefKeyframeStepBlock.recordStep = owner->speed;
     }
     if (hasEmitter) {
-        if (((SevPtBlock * (*)(int index)) x3_sevGetPtAllocator2)(alterRequest->lifeIndex)->life <= 0.0f) {
-            x3_sdvDestroyAlter((SdvAlter *)alter);
+        if (x3_sevGetPtAllocator2(alterRequest->anchor.point)->life <= 0.0f) {
+            x3_sdvDestroyAlter(alter);
             return;
         }
     }
-    for (stepTime = 0.0f; stepTime < keyframeStepBlock()->limit; stepTime += 1.0f) {
+    for (stepTime = 0.0f; stepTime < x3_sefKeyframeStepBlock.frameStep; stepTime += 1.0f) {
         alter->specialSlot = x3_sdvStepSpecialTrack(alter->specialSlot, alter->ownedSlot);
         if (alterRequest->life != 8192.0f) {
-            alterRequest->life -= keyframeStepBlock()->delta;
+            alterRequest->life -= x3_sefKeyframeStepBlock.recordStep;
         }
         if (hidden) {
             if (alter->frame > 0) {
@@ -2559,81 +2018,77 @@ void x3_sdvStepAlter(SdvAlterBody *alter) {
             alter->frame -= alter->request.shrink;
         }
         if (alter->frame > 0) {
-            sefRequest = alterRequest->sefRequest;
-            sefBuffer = ((SdvSefRequestWords * (*)(void)) x3_sefGetRequestKeys)();
-            sefBuffer->words[0] = sefRequest->words[0];
-            sefBuffer->words[1] = sefRequest->words[1];
-            sefBuffer->words[2] = sefRequest->words[2];
-            sefBuffer->words[3] = sefRequest->words[3];
-            sefBuffer->words[4] = sefRequest->words[4];
-            sefBuffer->words[5] = sefRequest->words[5];
-            x3_sefFillRequestKeyBlock(sefRequest->words[0], sefRequest->words[1], sefRequest->words[2],
-                                   sefRequest->words[3], sefRequest->words[4], sefRequest->words[5]);
+            /* The original copied the six actors into the request key block before filling it; the fill writes all of
+               them again. */
+            requestActors = alterRequest->actors;
+            sefBuffer = x3_sefGetRequestKeys();
+            sefBuffer->source = requestActors[0];
+            sefBuffer->target = requestActors[1];
+            x3_sefFillRequestKeyBlock(requestActors[0], requestActors[1], requestActors[2],
+                                      requestActors[3], requestActors[4], requestActors[5]);
             if (follow) {
                 position = &alter->position;
                 previousPosition = &alter->previousPosition;
-                copyQuadword(previousPosition, position);
+                *previousPosition = *position;
                 if (hasEmitter) {
-                    x3_sefGetPartKindPoint(position, &alterRequest->emitterKey, alterRequest->parts[0],
-                                        alter->effectTarget);
-                    followRecord = ((SdvSchedRecord * (*)()) x3_sefGetScheduler)() + alterRequest->owner;
+                    x3_sefGetPartKindPoint(position, (unsigned char *)&alterRequest->anchor, alterRequest->parts[0],
+                                           alter->effectTarget);
+                    followRecord = x3_sefGetScheduler() + alterRequest->owner;
                     if (followRecord->flags & 0x1000000) {
-                        x3_sefBuildEffectMatrix(&followRecord->rotation, &followRecord->scale, &followRecord->position,
-                                             &effectMatrix);
-                        x3_MMathApplyMatrix(position, &effectMatrix, position);
+                        x3_sefBuildEffectMatrix(&followRecord->rotation, &followRecord->position, &followRecord->scale,
+                                                &effectMatrix.m);
+                        x3_MMathApplyMatrix(position, &effectMatrix.m, position);
                     }
                 } else {
                     x3_sefGetPosition(position, 0, alterRequest->parts[0]);
                 }
-                vuSubXYZ(&delta, previousPosition, position);
-                if (sefRequest->words[0] != 0) {
-                    x3_sefMergeMatrixPos(&alter->matrix, &((SdvSefTarget *)sefRequest->words[0])->localMatrix, position);
+                sdvSubXYZ(&delta, previousPosition, position);
+                if (requestActors[0] != 0) {
+                    x3_sefMergeMatrixPos(&alter->matrix, (Matrix4 *)requestActors[0]->localMatrix, position);
                 } else {
                     setTranslationMatrix(&alter->matrix, position);
                 }
-                QuadwordCopyMatrixT0(localMatrix, &alter->matrix);
-                vuStoreOrigin(localMatrix[3]);
-                x3_MMathInvertAffineMatrix(&inverse, &localMatrix);
-                x3_MMathQuatToMatrix(&localMatrix, &alter->rotation);
-                x3_MMathMulMatrix(&alter->matrix, &alter->matrix, &localMatrix);
-                x3_MMathApplyMatrix(&delta, &inverse, &delta);
+                memcpy(localMatrix.m, alter->matrix, sizeof(Matrix4));
+                Vu0SetOrigin(&localMatrix.rows[3]);
+                x3_MMathInvertAffineMatrix(&inverse.m, &localMatrix.m[0][0]);
+                x3_MMathQuatToMatrix(localMatrix.rows, &alter->orientation);
+                x3_MMathMulMatrix(&alter->matrix, &alter->matrix, &localMatrix.m);
+                x3_MMathApplyMatrix(&delta, &inverse.m, &delta);
                 length = x3_MMathCalcLength(&delta);
-                ((AlignedVector4 * (*)(AlignedVector4 * d, AlignedVector4 * s)) x3_MMathNormalizeVector2)(&delta, &delta);
+                x3_MMathNormalizeVector2(&delta, &delta);
                 if (length < alter->request.minDelta) {
-                    QuadwordCopyT0(&delta, &alter->lastDelta);
+                    delta = alter->lastDelta;
                 } else {
-                    QuadwordCopyT0(&alter->lastDelta, &delta);
+                    alter->lastDelta = delta;
                 }
                 x3_vu0VectorSlerp(&alter->heading, &alter->heading, &delta, (float)alterRequest->parts[1] * 0.01f);
                 for (i = 32; i > 0; i--) {
-                    QuadwordCopyT0(&alter->quats[i], &alter->quats[i - 1]);
+                    alter->quats[i] = alter->quats[i - 1];
                 }
-                vuMulXYZ(&delta, &alter->heading, &x3_gSdvSignFlipVector);
+                sdvMulXYZ(&delta, &alter->heading, &x3_gSdvSignFlipVector);
                 x3_MMathQuatBetweenVectors(&alter->quats[0], &delta, &x3_gSdvForwardAxis);
-                Vu0Sin(sinFirst.f[0], alter->angles[0]);
-                length = sinFirst.f[0] * alter->radii[0];
-                pointFloats = &alter->points[1][0].vector.y;
+                Vu0Sin(sinFirst, alter->angles[0]);
+                length = sinFirst * alter->radii[0];
                 for (i = 0; i < 32; i++) {
+                    SdvAlterPoint *point = &alter->points[1][i];
+
                     alter->angles[i] += (float)-alter->request.spin * 0.017453292f;
-                    pointFloats[i * 4 - 1] = 0.0f;
-                    pointFloats[i * 4 + 1] = 0.0f;
-                    Vu0Sin(sinValue.f[0], alter->angles[i]);
-                    pointFloats[i * 4] = sinValue.f[0] * alter->radii[i];
-                    Vu0SefAddVectorXYZ(&alter->points[1][i], &alter->points[1][i], &alter->points[0][i]);
-                    pointFloats[i * 4] -= length;
+                    point->f[0] = 0.0f;
+                    point->f[2] = 0.0f;
+                    Vu0Sin(sinValue, alter->angles[i]);
+                    point->f[1] = sinValue * alter->radii[i];
+                    sdvAddXYZ(&point->vector, &point->vector, &alter->points[0][i].vector);
+                    point->f[1] -= length;
                 }
                 for (i = 0; i < alter->frame; i++) {
-                    {
-                        int newestIndex = alter->index - 1;
-                        sampleSlot = newestIndex - i;
-                        if (sampleSlot < 0) {
-                            sampleSlot += 64;
-                        }
+                    sampleSlot = alter->index - 1 - i;
+                    if (sampleSlot < 0) {
+                        sampleSlot += 64;
                     }
-                    if (alter->driftMode == 0) {
-                        alter->driftValues[sampleSlot] += alter->drift * keyframeStepBlock()->delta;
+                    if (alterRequest->driftMode == 0) {
+                        alter->driftValues[sampleSlot] += alterRequest->drift * x3_sefKeyframeStepBlock.recordStep;
                     } else {
-                        alter->driftValues[sampleSlot] = alter->drift * keyframeStepBlock()->delta;
+                        alter->driftValues[sampleSlot] = alterRequest->drift * x3_sefKeyframeStepBlock.recordStep;
                     }
                     alter->points[0][sampleSlot].f[1] -= alter->driftValues[sampleSlot];
                 }
@@ -2643,20 +2098,19 @@ void x3_sdvStepAlter(SdvAlterBody *alter) {
                     partCount = 1;
                 }
                 if (hasEmitter) {
-                    emitterRecord = ((SdvSchedRecord * (*)()) x3_sefGetScheduler)() + alterRequest->owner;
+                    emitterRecord = x3_sefGetScheduler() + alterRequest->owner;
                     if (emitterRecord->flags & 0x1000000) {
-                        x3_sefBuildEffectMatrix(&emitterRecord->rotation, &emitterRecord->scale, &emitterRecord->position,
-                                             &effectMatrix);
-                        x3_MMathApplyMatrix(&alter->position, &effectMatrix, &alter->position);
+                        x3_sefBuildEffectMatrix(&emitterRecord->rotation, &emitterRecord->position,
+                                                &emitterRecord->scale, &effectMatrix.m);
+                        x3_MMathApplyMatrix(&alter->position, &effectMatrix.m, &alter->position);
                     }
                     for (i = 0; i < partCount; i++) {
-                        ((void (*)(AlignedVector4 *destination, int *alterRequest, int part,
-                                   int slot))x3_sefGetPartKindPoint)(&alter->points[i][alter->index].vector,
-                                                                  &alterRequest->emitterKey, alterRequest->parts[i],
-                                                                  alter->effectTarget);
+                        x3_sefGetPartKindPoint(&alter->points[i][alter->index].vector,
+                                               (unsigned char *)&alterRequest->anchor, alterRequest->parts[i],
+                                               alter->effectTarget);
                         if (emitterRecord->flags & 0x1000000) {
-                            x3_MMathApplyMatrix(&alter->points[i][alter->index].vector, &effectMatrix,
-                                             &alter->points[i][alter->index].vector);
+                            x3_MMathApplyMatrix(&alter->points[i][alter->index].vector, &effectMatrix.m,
+                                                &alter->points[i][alter->index].vector);
                         }
                     }
                     alter->driftValues[alter->index] = 0.0f;
@@ -2667,17 +2121,14 @@ void x3_sdvStepAlter(SdvAlterBody *alter) {
                     alter->driftValues[alter->index] = 0.0f;
                 }
                 for (i = 0; i < alter->frame; i++) {
-                    {
-                        int newestIndex = alter->index - 1;
-                        sampleSlot = newestIndex - i;
-                        if (sampleSlot < 0) {
-                            sampleSlot += 64;
-                        }
+                    sampleSlot = alter->index - 1 - i;
+                    if (sampleSlot < 0) {
+                        sampleSlot += 64;
                     }
-                    if (alter->driftMode == 0) {
-                        alter->driftValues[sampleSlot] += alter->drift * keyframeStepBlock()->delta;
+                    if (alterRequest->driftMode == 0) {
+                        alter->driftValues[sampleSlot] += alterRequest->drift * x3_sefKeyframeStepBlock.recordStep;
                     } else {
-                        alter->driftValues[sampleSlot] = alter->drift * keyframeStepBlock()->delta;
+                        alter->driftValues[sampleSlot] = alterRequest->drift * x3_sefKeyframeStepBlock.recordStep;
                     }
                     alter->points[0][sampleSlot].f[1] -= alter->driftValues[sampleSlot];
                     alter->points[1][sampleSlot].f[1] -= alter->driftValues[sampleSlot];
@@ -2737,12 +2188,12 @@ void x3_sdvStepAlter(SdvAlterBody *alter) {
                         prevPrevIndex = 0;
                     }
                 }
-                vuSubXYZ(&axisA, alter->points[0] + prevIndex, alter->points[0] + prevPrevIndex);
-                normalizeVector(&axisA);
-                vuSubXYZ(&axisB, alter->points[0] + lastSampleSlot, alter->points[0] + prevIndex);
-                normalizeVector(&axisB);
+                sdvSubXYZ(&axisA, &alter->points[0][prevIndex].vector, &alter->points[0][prevPrevIndex].vector);
+                x3_MMathNormalizeVector2(&axisA, &axisA);
+                sdvSubXYZ(&axisB, &alter->points[0][lastSampleSlot].vector, &alter->points[0][prevIndex].vector);
+                x3_MMathNormalizeVector2(&axisB, &axisB);
                 {
-                    double dot = x3_MMathVectorDotProduct(&axisA.vector, &axisB.vector);
+                    double dot = x3_MMathVectorDotProduct(&axisA, &axisB);
                     if (dot < 0) {
                         dot = -dot;
                     }
@@ -2756,13 +2207,13 @@ void x3_sdvStepAlter(SdvAlterBody *alter) {
                     alter->segmentSubdivisions[prevPrevIndex] = alter->segmentSubdivisions[prevIndex] = 6;
                 } else if (alignment > 0.3f) {
                     alter->segmentSubdivisions[prevPrevIndex] = alter->segmentSubdivisions[prevIndex] = 8;
-                } else if (alignment != 0.0f || vecNonZero(&axisA.vector)) {
+                } else if (alignment != 0.0f || vecNonZero(&axisA)) {
                     alter->segmentSubdivisions[prevPrevIndex] = alter->segmentSubdivisions[prevIndex] = 8;
                 } else {
                     alter->segmentSubdivisions[prevPrevIndex] = alter->segmentSubdivisions[prevIndex] = 1;
                 }
             }
-            if (alter->drift == 0.0f || !(alterRequest->life <= 0.0f)) {
+            if (alterRequest->drift == 0.0f || !(alterRequest->life <= 0.0f)) {
                 alter->index++;
             }
             if (alter->index >= 64) {
@@ -2770,207 +2221,200 @@ void x3_sdvStepAlter(SdvAlterBody *alter) {
                 alter->index &= 63;
             }
         } else if (alterRequest->life < 0.0f) {
-            x3_sdvDestroyAlter((SdvAlter *)alter);
+            x3_sdvDestroyAlter(alter);
         }
     }
 }
 
-/* VIF codes appended to the packet: FLUSH and MSCNT. */
-#define SDV_VIF_CODE_FLUSH 0x11000000
-#define SDV_VIF_CODE_MSCNT 0x17000000
 
-/* Resets the VIF packet counter and appends the FLUSH and MSCNT codes to the current packet. */
-void x3_sdvPacketFlushMscnt(void) {
-    XglPacket *packet;
+/* The draw state the alters were drawn with, as the original sent it to the alter program before the strips: TEST_1
+ * 0x5000D (alpha test greater than 0, depth test greater or equal), TEX1_1 0x60 (bilinear), ZBUF_1 with depth writes
+ * masked, the clamp (5, u and v clamped, for the repeating mode, 4 otherwise) and the blend of the request. */
+#define SDV_ALTER_TEST 0x5000DULL
 
-    packet = x3_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddCode(packet, SDV_VIF_CODE_FLUSH);
-    sceVif1PkAddCode(packet, SDV_VIF_CODE_MSCNT);
+/* ALPHA_1 per alter blend mode: normal (Cs - Cd) * As + Cd, (Cs - 0) * As + Cd, (0 - Cs) * As + Cd with FIX 0x80
+ * (the original's table, 0x8000000042), and (Cs - Cd) * FIX + Cd. */
+const u64 x3_sdvAlphaBlendTable[4] = {0x44ULL, 0x48ULL, 0x8000000042ULL, 0x6AULL};
+
+#define SDV_ALTER_MODE_REPEAT 3
+#define SDV_ALTER_FOLLOW_LINE 2
+/* The most Hermite steps of one segment (sdvStepAlter sets 1, 3, 6 or 8) and the vertices of one strip. */
+#define SDV_ALTER_MAX_STEPS 8
+#define SDV_ALTER_STRIP_VERTICES (2 * (SDV_ALTER_MAX_STEPS + 1))
+
+/* The thirds the alter program cut a ribbon into, as Episode II's alter program held them. */
+#define SDV_ALTER_THIRD 0.333332986f
+#define SDV_ALTER_TWO_THIRDS 0.666665971f
+
+extern s32 x3_svEffectSceneFlag;
+void x3_svLoadDrawViewMatrix(void);
+void x3_svBuildDrawStatePacket(void);
+void x3_sefPacketFlush(void);
+
+/* A vertex of an alter strip as the program read it: texture position (s, t and q), colour and position. */
+typedef struct SdvAlterVertex {
+    float st[4];
+    int rgba[4];
+    float xyz[4];
+} SdvAlterVertex;
+
+/* A vertex through the clip matrix of the effects (w 1) and divided by its w: the vertex of the 2D interface, with its
+ * texture position kept with 1 / w, and whether it lies outside the clip volume. */
+static int sdvAlterProject(Zr2dVertex *out, const SdvAlterVertex *vertex, const float stScale[2]) {
+    const float (*clip)[4] = (const float (*)[4])x3_effect_view_clip();
+    float point[4];
+    float divided[3];
+    float q;
+    float w;
+    float s = vertex->st[0];
+    float t = vertex->st[1];
+    int lane;
+
+    for (lane = 0; lane < 4; lane++) {
+        point[lane] = vertex->xyz[0] * clip[0][lane] + vertex->xyz[1] * clip[1][lane];
+        point[lane] = point[lane] + vertex->xyz[2] * clip[2][lane];
+        point[lane] = point[lane] + clip[3][lane];
+    }
+    q = zgs_console_div(1.0f, point[3]);
+    divided[0] = point[0] * q;
+    divided[1] = point[1] * q;
+    divided[2] = point[2] * q;
+    if (vertex->st[2] != 0.0f) {
+        s = zgs_console_div(s, vertex->st[2]);
+        t = zgs_console_div(t, vertex->st[2]);
+    }
+    x3_effect_vertex(out, divided, s * stScale[0], t * stScale[1], vertex->st[2] * q, x3_effect_rgba(vertex->rgba));
+    w = fabsf(point[3]);
+    return point[0] > w || point[0] < -w || point[1] > w || point[1] < -w || point[2] > w || point[2] < -w;
 }
 
-/* Clears and fills a strip stripHeader, then references its quadwords in the current packet by physical address.
-   kept: the mask is applied before the packet calls, which decides the emitted order. */
-void x3_sdvSetStripHeader(SdvStripHeader *stripHeader, int unused, int qwc, int primitiveCount, int strip) {
-    XglPacket *packet;
-    void *physical;
+/* Draws a triangle strip of count vertices as the program kicked it: a vertex that closes a triangle with a vertex
+ * outside the clip volume draws nothing (its triangle is left out, the strip goes on). */
+static void sdvAlterDrawBand(const ZrState *state, const SdvAlterVertex *band, int count, const float stScale[2]) {
+    Zr2dVertex projected[SDV_ALTER_STRIP_VERTICES];
+    Zr2dVertex triangles[3 * SDV_ALTER_STRIP_VERTICES];
+    unsigned char outside[SDV_ALTER_STRIP_VERTICES];
+    int used = 0;
+    int i;
 
-    physical = (void *)((uintptr_t)stripHeader & SDV_PHYSICAL_ADDRESS_MASK);
-    packet = x3_xglPacketGetCurrent();
-    x3_sdvPacketFlushMscnt();
-    stripHeader->quad[0] = 0;
-    stripHeader->quad[1] = 0;
-    stripHeader->layout.unpack = ((qwc - 1) << 16) | 0x6C008000;
-    stripHeader->layout.primitiveCount = primitiveCount;
-    stripHeader->layout.strip = strip;
-    stripHeader->layout.loopCount |= primitiveCount;
-    sceVif1PkRef(packet, physical, qwc, 0, 0, 0);
+    for (i = 0; i < count; i++) {
+        outside[i] = (unsigned char)sdvAlterProject(&projected[i], &band[i], stScale);
+        if (i >= 2 && !outside[i] && !outside[i - 1] && !outside[i - 2]) {
+            triangles[used++] = projected[i - 2];
+            triangles[used++] = projected[i - 1];
+            triangles[used++] = projected[i];
+        }
+    }
+    if (used > 0) {
+        x3_effect_draw(state, X3_EFFECT_TRIANGLES, triangles, used);
+    }
 }
 
-/* The draw view of an alter request: the fields sdvDrawAlters and sdvAlterDraw read. */
-typedef struct SdvAlterDrawRequest {
-    unsigned int tex0[2][2];       /* +0x00 GS TEX0 of the two images, low word first */
-    unsigned char unmodeled_10[4]; /* +0x10 */
-    unsigned char rgba[4];         /* +0x14 */
-    unsigned char unmodeled_18[0x24 - 0x18];
-    float length;          /* +0x24 */
-    float imageTime;       /* +0x28 frames the current image has been shown */
-    float imageFrames;     /* +0x2C frames each image is shown */
-    float life;            /* +0x30 */
-    float ringSpacing;     /* +0x34 */
-    float height;          /* +0x38 */
-    float minDelta;        /* +0x3C */
-    short parts[2];        /* +0x40 */
-    short maxSamples;      /* +0x44 */
-    unsigned short shrink; /* +0x46 */
-    short blend;           /* +0x48 */
-    short imageCount;      /* +0x4A */
-    short alterMode;       /* +0x4C */
-    short image;           /* +0x4E the image drawn, 0..imageCount-1 */
-    short layer;           /* +0x50 */
-    short owner;           /* +0x52 index of the owning effect record */
-    short follow;          /* +0x54 nonzero: the record trails the part of parts[0] */
-    short spread;          /* +0x56 */
-    short spin;            /* +0x58 */
-    short timeBase;        /* +0x5A */
-    short timeStep;        /* +0x5C */
-    unsigned char unmodeled_5E[2];
-    float drift; /* +0x60 nonzero: the strip fades by the alterRequest life */
-    unsigned char unmodeled_64[4];
-} SdvAlterDrawRequest;
+/* Draws one alter strip as the alter program did, with the effects' clip matrix and screen:
+ * - a line strip (lines set): every vertex through the clip matrix and divided; a segment with a vertex outside the
+ *   clip volume is left out;
+ * - a ribbon: its vertices come in pairs, one on each edge, cut into three bands along its length (the inner edges at
+ *   one third and two thirds of the way from the first edge to the second, with the second texture coordinate at 1/3
+ *   and 2/3 there), drawn one after the other. */
+static void sdvAlterDrawStrip(const SdvAlterVertex *in, int count, int lines, u64 tex0, u64 alpha, unsigned int clamp) {
+    ZrState state;
+    float stScale[2];
+    int i;
 
-/* The draw view of the alter header (the strip counters sdvDrawAlters reads). */
-typedef struct SdvAlterDrawHeader {
-    unsigned char unmodeled_00[4];
-    short frame;               /* +0x04 (alter +0xE14) segments drawn by sdvDrawAlter */
-    unsigned short ringCursor; /* +0x06 (alter +0xE16) the point written this frame */
-    unsigned short active;     /* +0x08 */
-    unsigned char unmodeled_0A[0xE1E - 0xE1A];
-} SdvAlterDrawHeader;
+    if (count > SDV_ALTER_STRIP_VERTICES) {
+        count = SDV_ALTER_STRIP_VERTICES;
+    }
+    if (!x3_effect_state(&state, tex0, SDV_ALTER_TEST, alpha, clamp, stScale)) {
+        return;
+    }
+    if (lines) {
+        Zr2dVertex projected[SDV_ALTER_STRIP_VERTICES];
+        unsigned char outside[SDV_ALTER_STRIP_VERTICES];
 
-/* The draw view of one alter record (0xE70 bytes), shared by the three draw functions. */
-typedef struct SdvAlterDraw {
-    unsigned char unmodeled_000[0x10];
-    Matrix4 matrix;           /* +0x010 */
-    Vector4 points[2][64];    /* +0x050 two 64-point rings */
-    AlignedVector4 quats[33]; /* +0x850 heading quaternions, newest first */
-    AlignedVector4 unmodeled_A60[4];
-    SdvAlterDrawRequest request; /* +0xAA0 */
-    float texturePhases[64];     /* +0xB08 */
-    float progress;              /* +0xC08 */
-    unsigned char unmodeled_C0C[0xE10 - 0xC0C];
-    SdvAlterDrawHeader alterHeader;
-    signed char specialSlot; /* +0xE1E: the special record sdvClearSpecialRecord clears */
-    signed char ownedSlot;   /* +0xE1F: first argument of slotReleaseChecked in sdvDestroyAlter */
-    unsigned char segmentSubdivisions[0xE70 - 0xE20]; /* +0xE20 Hermite sub steps per segment */
-} SdvAlterDraw;
+        for (i = 0; i < count; i++) {
+            outside[i] = (unsigned char)sdvAlterProject(&projected[i], &in[i], stScale);
+            if (i >= 1 && !outside[i] && !outside[i - 1]) {
+                x3_effect_draw(&state, X3_EFFECT_LINE_STRIP, &projected[i - 1], 2);
+            }
+        }
+    } else {
+        SdvAlterVertex bands[3][SDV_ALTER_STRIP_VERTICES];
 
-/* GIF tag and the GS state registers that sdvDrawAlter loads for each strip. */
-typedef struct SdvAlterEnvironment {
-    u64 giftag[2];
-    DrawStateRegister tex0;
-    DrawStateRegister test;
-    DrawStateRegister tex1;
-    DrawStateRegister clamp;
-    DrawStateRegister zbuf;
-    DrawStateRegister alpha;
-} SdvAlterEnvironment;
+        for (i = 0; i + 1 < count; i += 2) {
+            const SdvAlterVertex *a = &in[i];
+            const SdvAlterVertex *b = &in[i + 1];
+            float third[4];
+            float twoThirds[4];
+            int lane;
 
-/* One 16-byte vertex or tag word, viewed as the form the packet needs. */
-typedef union SdvAlterQuad {
-    XglQuadword quad;
-    float f[4];
+            for (lane = 0; lane < 3; lane++) {
+                float edge = b->xyz[lane] - a->xyz[lane];
+
+                third[lane] = a->xyz[lane] + edge * SDV_ALTER_THIRD;
+                twoThirds[lane] = a->xyz[lane] + edge * SDV_ALTER_TWO_THIRDS;
+            }
+            third[3] = twoThirds[3] = 1.0f;
+            bands[0][i] = *a;
+            bands[0][i + 1] = *b;
+            memcpy(bands[0][i + 1].st, a->st, sizeof(a->st));
+            bands[0][i + 1].st[1] = SDV_ALTER_THIRD;
+            memcpy(bands[0][i + 1].xyz, third, sizeof(third));
+            bands[1][i] = bands[0][i + 1];
+            memcpy(bands[1][i].rgba, a->rgba, sizeof(a->rgba));
+            bands[1][i + 1] = *b;
+            bands[1][i + 1].st[1] = SDV_ALTER_TWO_THIRDS;
+            memcpy(bands[1][i + 1].xyz, twoThirds, sizeof(twoThirds));
+            bands[2][i] = bands[1][i + 1];
+            memcpy(bands[2][i].rgba, a->rgba, sizeof(a->rgba));
+            bands[2][i + 1] = *b;
+        }
+        count &= ~1;
+        for (i = 0; i < 3; i++) {
+            sdvAlterDrawBand(&state, bands[i], count, stScale);
+        }
+    }
+}
+
+/* With a special record the original first cleared the alpha of the whole frame (a 512 x 448 sprite of alpha 0 with
+ * only the alpha written, depth test ALWAYS), so that the slot effect of the record, updated after the strips, reads
+ * the alpha the strips leave. */
+static void sdvAlterClearFrameAlpha(void) {
+    ZrState state;
+
+    x3_draw_state(&state);
+    x3_draw_test_word(&state, 0x30000);
+    state.color_mask = ZR_WRITE_A;
+    x3_draw_fill(&state, 0, 0, 512, 448, 0, 0);
+}
+
+/* The colour of an alter as the original kept it: three ints scaled by the record's colour and the alpha, in one
+ * quadword that the clamp reads as floats. */
+typedef union SdvAlterColor {
     Vector4 vector;
     unsigned int rgba[4];
-    u64 words[2];
-} SdvAlterQuad;
-
-#define SDV_GIF_TAG(prim, registerCount)                                                                               \
-    (((u64)(registerCount) << 60) | ((u64)(prim) << 47) | ((u64)1 << 46) | GIF_TAG_EOP)
-#define SDV_PRIM_LINE_STRIP 0x4A
-#define SDV_PRIM_TRIANGLE_STRIP 0x4C
-#define SDV_PRIM_TEXTURED 0x10
-#define SDV_ALTER_MODE_REPEAT 3
-
-#define SDV_ALTER_FOLLOW_LINE 2
-#define SDV_UNCACHED 0x20000000
-
-extern SdvAlterEnvironment x3_sdvAlterEnvironment;
-extern unsigned char gSdvVu1SegmentEntry[];
-extern unsigned char gSdvVu1FlushEntry[];
-extern const u64 x3_sdvAlphaBlendTable[4];
-extern unsigned short x3_gRenderStateBlock[];
-void *x3_xglPacketReserve(int drawnSegments);
-void x3_xglPacketBufferInit(unsigned int address);
-void x3_xglPacketAppendEntry(u64 a, u64 b, int c, int d);
-void x3_xglPacketAppendQuad(unsigned int reg, u64 value);
-void x3_xglPacketFinishTag(void);
-unsigned int x3_xglPacketGetEntryCount(void);
-void sceVif1PkOpenUpkCode(XglPacket *packet, unsigned int a, unsigned int b, unsigned int c, unsigned int d);
-void sceVif1PkAddUpkData128N(XglPacket *packet, void *data, unsigned int drawnSegments);
-void sceVif1PkCloseUpkCode(XglPacket *packet);
-
-/* The part of an effect record (0x150 bytes) that sdvDrawAlter reads: its color scale. */
-typedef struct SdvEffectRecord {
-    unsigned char unmodeled_00[0x40];
-    float colorScale[4]; /* +0x40 */
-    unsigned char unmodeled_50[0x150 - 0x50];
-} SdvEffectRecord;
-
-void x3_sefPacketFlush(void);
-void x3_sdvPacketFlushMscnt(void);
-Vector4 *x3_MMathClampVectorXYZ(Vector4 *outVector, const Vector4 *inputVector, float minimum, float maximum);
-void x3_MMathCalcHermitePrm(Vector4 *tangent_start, Vector4 *tangent_end, const Vector4 *point_prev,
-                         const Vector4 *point_cur, const Vector4 *point_next, const Vector4 *point_last);
-float *x3_MMathCalcHermite(float *outPoint, Vector4 *tangent_first, Vector4 *tangent_second, const Vector4 *point_a,
-                        const Vector4 *point_b, float parameter);
-
-/* Copies one vector of four floats with a quadword load and store through $8. */
-static inline void sdvCopyVector(float *outVector, float *inVector) {
-    __asm__ __volatile__("lq $8, 0(%5)\n"
-                         "sq $8, 0(%4)\n"
-                         : "=m"(outVector[0]), "=m"(outVector[1]), "=m"(outVector[2]), "=m"(outVector[3])
-                         : "r"(outVector), "r"(inVector)
-                         : "$8");
-}
-
-/* 1 when the alter follows a line (SDV_ALTER_FOLLOW_LINE), else 0. */
-static inline int sdvAlterIsFlat(const SdvAlterDrawRequest *alterRequest) {
-    return alterRequest->follow == SDV_ALTER_FOLLOW_LINE;
-}
+} SdvAlterColor;
 
 /* 1 when the follow code is SDV_ALTER_FOLLOW_LINE, else 0. */
 static inline int sdvFollowIsFlat(int follow) {
     return follow == SDV_ALTER_FOLLOW_LINE;
 }
 
-/* The special record at specialIndex viewed as a slot event, or null when the index is 32 or more. */
-static inline SdvSlotEvent *sdvSpecialEventAt(int specialIndex) {
-    SdvSlotEvent *event = 0;
-
-    if ((unsigned int)specialIndex < 32) {
-        event = (SdvSlotEvent *)&x3_gSdvSpecialRecords[specialIndex];
-    }
-    return event;
-}
-
-/* Draws one alter record: its ring of points (or the heading quaternions when it follows a part) becomes a
-   strip of textured or line vertices, appended to the current packet with its strip stripHeader. */
-void x3_sdvAlterDraw(SdvAlterDraw *alter) {
+/* Draws one alter record: its ring of points (or the heading quaternions when it follows a part) becomes strips of
+   textured or line vertices, one strip a segment, each Hermite step of the segment one pair of vertices. */
+void x3_sdvAlterDraw(SdvAlter *alter) {
     Vector4 tangents[2];
-    float edges[2][9][4];
+    float edges[2][SDV_ALTER_MAX_STEPS + 1][4];
     AlignedVector4 positions[32];
-    SdvAlterQuad color;
-    SdvAlterQuad giftag;
-    SdvAlterQuad texcoords[2];
-    Matrix4 heading;
+    SdvAlterColor color;
+    SdvAlterVertex strip[SDV_ALTER_STRIP_VERTICES];
+    union {
+        Matrix4 m;
+        AlignedVector4 rows[4];
+    } heading;
     int previousPoint;
     int lastPoint;
-    XglPacket *packet;
-    SdvAlterQuad *vertex;
     Vector4 *turned;
-    Vector4 *points;
-    void *buffer;
+    SdvAlterPoint *points;
     float progress;
     float lengthStep;
     float alpha;
@@ -2984,56 +2428,42 @@ void x3_sdvAlterDraw(SdvAlterDraw *alter) {
     int step;
     int nextPoint;
     int i;
-    int reserveSize;
     int vertexCount;
     int newestIndex;
     int segmentCount;
-    SdvAlterDrawRequest *alterRequest;
-    SdvStripHeader *stripHeader;
-    int reservedTotal;
+    SdvAlterRequest *alterRequest;
+    int drewStrip;
     int follow;
     int drawAsLines;
-    SdvEffectRecord *record;
+    SefEffectRecord *record;
     int hasSpecial;
     float alphaValue;
+    u64 tex0;
+    u64 blend;
+    unsigned int clamp;
 
     alterRequest = &alter->request;
-    reserveSize = 0;
-    newestIndex = alter->alterHeader.ringCursor - 1;
-    segmentCount = alter->alterHeader.frame;
-    reservedTotal = 0;
+    newestIndex = alter->index - 1;
+    segmentCount = alter->frame;
+    drewStrip = 0;
     progress = alter->progress;
-    packet = x3_xglPacketGetCurrent();
     follow = alterRequest->follow;
     drawAsLines = 0;
-    if (sdvFollowIsFlat(follow) || alterRequest->alterMode == SDV_ALTER_MODE_SINGLE) {
+    if (sdvFollowIsFlat(follow) || alterRequest->mode == SDV_ALTER_MODE_SINGLE) {
         drawAsLines = 1;
     }
-    record = (SdvEffectRecord *)x3_sefGetScheduler() + alter->request.owner;
+    record = x3_sefGetScheduler() + alter->request.owner;
     hasSpecial = alter->specialSlot > 0;
-    texcoords[0].f[0] = 0.0f;
-    texcoords[0].f[1] = 0.0f;
-    texcoords[0].f[2] = 1.0f;
-    texcoords[0].f[3] = 0.0f;
-    texcoords[1].quad = texcoords[0].quad;
-    texcoords[1].f[1] = 1.0f;
     if (segmentCount < 2) {
-        return;
-    }
-    for (i = 0; i < segmentCount; i++) {
-        reserveSize += alter->segmentSubdivisions[i] * 6 + 9;
-    }
-    buffer = x3_xglPacketReserve(reserveSize);
-    stripHeader = (SdvStripHeader *)((unsigned int)buffer + SDV_UNCACHED);
-    if (buffer == 0) {
         return;
     }
     color.rgba[0] = alter->request.rgba[0];
     color.rgba[1] = alter->request.rgba[1];
     color.rgba[2] = alter->request.rgba[2];
-    color.rgba[0] = (unsigned int)((float)color.rgba[0] * record->colorScale[0]);
-    color.rgba[1] = (unsigned int)((float)color.rgba[1] * record->colorScale[1]);
-    color.rgba[2] = (unsigned int)((float)color.rgba[2] * record->colorScale[2]);
+    color.rgba[3] = 0;
+    color.rgba[0] = (unsigned int)((float)color.rgba[0] * record->color.x);
+    color.rgba[1] = (unsigned int)((float)color.rgba[1] * record->color.y);
+    color.rgba[2] = (unsigned int)((float)color.rgba[2] * record->color.z);
     x3_MMathClampVectorXYZ(&color.vector, &color.vector, 0.0f, 255.0f);
     if (alterRequest->drift != 0.0f && alterRequest->life < 0.0f) {
         return;
@@ -3050,56 +2480,20 @@ void x3_sdvAlterDraw(SdvAlterDraw *alter) {
                 alterRequest->image = 0;
             }
         }
-        giftag.words[1] = GS_ST | (GS_RGBAQ << 4) | (GS_XYZ2 << 8);
-        giftag.words[0] = SDV_GIF_TAG(SDV_PRIM_TRIANGLE_STRIP | SDV_PRIM_TEXTURED, 3);
-    } else {
-        giftag.words[1] = GS_ST | (GS_RGBAQ << 4) | (GS_XYZ2 << 8);
-        giftag.words[0] = SDV_GIF_TAG(SDV_PRIM_TRIANGLE_STRIP, 3);
     }
-    if (drawAsLines) {
-        giftag.words[1] = GS_RGBAQ | (GS_XYZ2 << 4);
-        giftag.words[0] = SDV_GIF_TAG(SDV_PRIM_LINE_STRIP, 2);
-    }
-    x3_sdvAlterEnvironment.tex0.data =
-        alterRequest->imageCount != 0 ? ((unsigned long long *)alter->request.tex0)[alterRequest->image] : 0;
-    x3_sdvAlterEnvironment.clamp.data = alterRequest->alterMode == SDV_ALTER_MODE_REPEAT ? 5 : 4;
-    x3_sdvAlterEnvironment.alpha.data = x3_sdvAlphaBlendTable[alterRequest->blend];
-    sceVif1PkCnt(packet, 0);
+    /* The texture applies to ribbons with images; lines are never textured. */
+    tex0 = alterRequest->imageCount != 0 && !drawAsLines ? alter->request.tex0[alterRequest->image] : 0;
+    clamp = alterRequest->mode == SDV_ALTER_MODE_REPEAT ? 5 : 4;
+    blend = x3_sdvAlphaBlendTable[alterRequest->blend];
+    x3_effect_view_set_clamp(clamp);
     if (hasSpecial) {
-        x3_xglPacketBufferInit(0x70000000);
-        x3_xglPacketAppendEntry(0x8000, 0x10000000, 14, 0);
-        x3_xglPacketAppendQuad(74, 0);
-        x3_xglPacketAppendQuad(71, 0x30000);
-        x3_xglPacketAppendQuad(66, 168);
-        x3_xglPacketAppendQuad(76, x3_gRenderStateBlock[11] | 0xFFFFFF00080000ULL);
-        x3_xglPacketAppendQuad(0, 326);
-        x3_xglPacketAppendQuad(1, 0xFE00ULL << 46);
-        x3_xglPacketAppendQuad(4, 0x71F76FF8ULL);
-        x3_xglPacketAppendQuad(4, 0x8DF78FF8ULL);
-        x3_xglPacketAppendQuad(76, x3_gRenderStateBlock[11] | 0x80000ULL);
-        x3_xglPacketFinishTag();
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkOpenUpkCode(packet, 0, 0x6C, 1, 1);
-        sceVif1PkAddUpkData128N(packet, (void *)0x70000000, x3_xglPacketGetEntryCount());
-        sceVif1PkCloseUpkCode(packet);
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddCode(packet, SDV_VIF_CODE_FLUSH);
-        sceVif1PkAddCode(packet, ((unsigned int)gSdvVu1FlushEntry >> 3) | 0x14000000);
-        x3_sefPacketFlush();
+        sdvAlterClearFrameAlpha();
     }
     vertexCount = 0;
-    sceVif1PkOpenUpkCode(packet, 0, 0x6C, 4, 4);
-    sceVif1PkAddUpkData128N(packet, &x3_sdvAlterEnvironment, 7);
-    sceVif1PkCloseUpkCode(packet);
-    vertex = (SdvAlterQuad *)(stripHeader + 1);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddCode(packet, SDV_VIF_CODE_FLUSH);
-    sceVif1PkAddCode(packet, ((unsigned int)gSdvVu1SegmentEntry >> 3) | 0x14000000);
     if (follow != 0) {
         for (i = 0; i < segmentCount; i++) {
-            x3_MMathQuatToMatrix(heading, &alter->quats[i]);
-            ((Vector4 * (*)(Vector4 * outVector, Matrix4 * matrix, const Vector4 *vector))
-                 x3_MMathApplyMatrix)(&positions[i], &heading, &alter->points[1][i]);
+            x3_MMathQuatToMatrix(heading.rows, &alter->quats[i]);
+            x3_MMathApplyMatrix(&positions[i], &heading.m, &alter->points[1][i].vector);
         }
     }
     for (i = segmentCount - 2; i >= 0; i--) {
@@ -3107,8 +2501,11 @@ void x3_sdvAlterDraw(SdvAlterDraw *alter) {
         int isFlat;
 
         packets = alter->segmentSubdivisions[segmentCount - 2 - i];
+        if (packets > SDV_ALTER_MAX_STEPS) {
+            packets = SDV_ALTER_MAX_STEPS;
+        }
         parameterStep = 1.0f / (float)packets;
-        alphaValue = (float)alter->request.rgba[3] * record->colorScale[3];
+        alphaValue = (float)alter->request.rgba[3] * record->color.w;
         if (alterRequest->drift != 0.0f) {
             int halfSamples = alterRequest->maxSamples / 2;
             if (alterRequest->life < (float)halfSamples) {
@@ -3151,15 +2548,15 @@ void x3_sdvAlterDraw(SdvAlterDraw *alter) {
             }
         }
         if (follow != 0) {
-            isFlat = sdvAlterIsFlat(alterRequest);
+            isFlat = alterRequest->follow == SDV_ALTER_FOLLOW_LINE;
             turned = positions;
             x3_MMathCalcHermitePrm(&tangents[0], &tangents[1], &turned[previousPoint], &turned[currentPoint],
-                                &turned[nextPoint], &turned[lastPoint]);
+                                   &turned[nextPoint], &turned[lastPoint]);
             parameter = 0.0f;
             for (step = 0; step <= packets; step++) {
-                x3_MMathCalcHermite(edges[0][step], &tangents[0], &tangents[1], &turned[currentPoint], &turned[nextPoint],
-                                 parameter);
-                sdvCopyVector(edges[1][step], edges[0][step]);
+                x3_MMathCalcHermite(edges[0][step], &tangents[0], &tangents[1], &turned[currentPoint],
+                                    &turned[nextPoint], parameter);
+                memcpy(edges[1][step], edges[0][step], sizeof(edges[0][step]));
                 if (!isFlat) {
                     edges[0][step][1] += alter->request.height;
                     edges[1][step][1] -= alter->request.height;
@@ -3167,48 +2564,52 @@ void x3_sdvAlterDraw(SdvAlterDraw *alter) {
                 parameter += parameterStep;
             }
         } else {
-            sides = alterRequest->alterMode == SDV_ALTER_MODE_SINGLE ? 1 : 2;
+            sides = alterRequest->mode == SDV_ALTER_MODE_SINGLE ? 1 : 2;
             for (side = 0; side < sides; side++) {
                 points = alter->points[side];
-                x3_MMathCalcHermitePrm(&tangents[0], &tangents[1], &points[previousPoint], &points[currentPoint],
-                                    &points[nextPoint], &points[lastPoint]);
+                x3_MMathCalcHermitePrm(&tangents[0], &tangents[1], &points[previousPoint].vector,
+                                       &points[currentPoint].vector, &points[nextPoint].vector,
+                                       &points[lastPoint].vector);
                 parameter = 0.0f;
                 for (step = 0; step <= packets; step++) {
-                    x3_MMathCalcHermite(edges[side][step], &tangents[0], &tangents[1], &points[currentPoint],
-                                     &points[nextPoint], parameter);
+                    x3_MMathCalcHermite(edges[side][step], &tangents[0], &tangents[1], &points[currentPoint].vector,
+                                        &points[nextPoint].vector, parameter);
                     parameter += parameterStep;
                 }
             }
         }
-        if (alterRequest->alterMode >= 3 && alterRequest->alterMode <= 7) {
+        if (alterRequest->mode >= 3 && alterRequest->mode <= 7) {
             progress = alter->texturePhases[currentPoint];
             lengthStep = (alter->texturePhases[nextPoint] - progress) / (float)packets;
         }
         for (step = packets; step >= 0; step--) {
             color.rgba[3] = (unsigned int)alpha;
             if (drawAsLines) {
-                vertex[0].quad = color.quad;
-                if (sdvAlterIsFlat(alterRequest)) {
-                    ((Vector4 * (*)(Vector4 * outVector, Matrix4 * matrix, const Vector4 *vector))
-                         x3_MMathApplyMatrix)(&vertex[1].vector, &alter->matrix, (Vector4 *)edges[0][step]);
+                SdvAlterVertex *vertex = &strip[vertexCount++];
+
+                memset(vertex, 0, sizeof(*vertex));
+                vertex->st[2] = 1.0f;
+                memcpy(vertex->rgba, color.rgba, sizeof(vertex->rgba));
+                if (alterRequest->follow == SDV_ALTER_FOLLOW_LINE) {
+                    x3_MMathApplyMatrix((Vector4 *)vertex->xyz, &alter->matrix, (Vector4 *)edges[0][step]);
                 } else {
-                    vertex[1].quad = *(XglQuadword *)edges[0][step];
+                    memcpy(vertex->xyz, edges[0][step], sizeof(vertex->xyz));
                 }
-                vertex += 2;
-                vertexCount += 2;
             } else {
                 for (side = 0; side < 2; side++) {
-                    vertex[0].quad = side != 0 ? texcoords[1].quad : texcoords[0].quad;
-                    vertex[0].f[0] = progress;
-                    vertex[1].quad = color.quad;
+                    SdvAlterVertex *vertex = &strip[vertexCount++];
+
+                    /* s the texture phase, t 0 on the first edge and 1 on the second, q 1 */
+                    vertex->st[0] = progress;
+                    vertex->st[1] = side != 0 ? 1.0f : 0.0f;
+                    vertex->st[2] = 1.0f;
+                    vertex->st[3] = 0.0f;
+                    memcpy(vertex->rgba, color.rgba, sizeof(vertex->rgba));
                     if (follow != 0) {
-                        ((Vector4 * (*)(Vector4 * outVector, Matrix4 * matrix, const Vector4 *vector))
-                             x3_MMathApplyMatrix)(&vertex[2].vector, &alter->matrix, (Vector4 *)edges[side][step]);
+                        x3_MMathApplyMatrix((Vector4 *)vertex->xyz, &alter->matrix, (Vector4 *)edges[side][step]);
                     } else {
-                        vertex[2].quad = *(XglQuadword *)edges[side][step];
+                        memcpy(vertex->xyz, edges[side][step], sizeof(vertex->xyz));
                     }
-                    vertex += 3;
-                    vertexCount += 3;
                 }
             }
             if (step > 0) {
@@ -3216,47 +2617,33 @@ void x3_sdvAlterDraw(SdvAlterDraw *alter) {
                 alpha += alphaStep;
             }
         }
-        reservedTotal += reserveSize;
-        stripHeader->quad[2] = giftag.quad;
-        if (drawAsLines) {
-            x3_sdvSetStripHeader(stripHeader, 0, vertexCount + 3, vertexCount / 2, 1);
-        } else {
-            x3_sdvSetStripHeader(stripHeader, 0, vertexCount + 3, vertexCount / 3, 0);
-        }
-        stripHeader = (SdvStripHeader *)vertex;
-        vertex += 3;
+        sdvAlterDrawStrip(strip, vertexCount, drawAsLines, tex0, blend, clamp);
+        drewStrip = 1;
         vertexCount = 0;
     }
-    if (reservedTotal > 0) {
-        x3_sdvPacketFlushMscnt();
+    if (drewStrip) {
         x3_sefPacketFlush();
         if (hasSpecial) {
-            x3_sdvApplySlotEvent(&alter->ownedSlot, sdvSpecialEventAt(alter->specialSlot), 1);
+            x3_sdvApplySlotEvent(&alter->ownedSlot, specialRecordAt(alter->specialSlot), 1);
         }
     }
 }
 
 /* Zeroes every alter of gSdvAlters. */
 void x3_sdvInitAlters(void) {
-    SdvAlter *alter;
     int i;
 
-    alter = x3_gSdvAlters;
     for (i = 0; i < SDV_ALTER_COUNT; i++) {
-        x3_sdvInitAlter(alter);
-        alter++;
+        x3_sdvInitAlter(&x3_gSdvAlters[i]);
     }
 }
 
 /* Destroys every alter of gSdvAlters. */
 void x3_sdvDestroyAlters(void) {
-    SdvAlter *alter;
     int i;
 
-    alter = x3_gSdvAlters;
     for (i = 0; i < SDV_ALTER_COUNT; i++) {
-        x3_sdvDestroyAlter(alter);
-        alter++;
+        x3_sdvDestroyAlter(&x3_gSdvAlters[i]);
     }
 }
 
@@ -3265,103 +2652,82 @@ void x3_sdvExecAlters(void) {
     int i;
 
     for (i = 0; i < SDV_ALTER_COUNT; i++) {
-        if (x3_gSdvAlters[i].alterHeader.active != 0) {
+        if (x3_gSdvAlters[i].active != 0) {
             x3_sdvStepAlter(&x3_gSdvAlters[i]);
         }
     }
 }
 
-/* The work block of an owner whose alters sdvExecOwnerAlters runs; only its owner id is named. */
-typedef struct SdvOwnerWork {
-    unsigned char unmodeled_000[0x13E];
-    short ownerId; /* +0x13E compared with SdvAlter.owner */
-} SdvOwnerWork;
-
-/* Steps the active alters whose owner id equals ownerWork->ownerId. */
-void x3_sdvExecOwnerAlters(SdvOwnerWork *ownerWork) {
-    SdvAlter *alter;
+/* Steps the active alters of the effect record ownerRecord. */
+void x3_sdvExecOwnerAlters(SefEffectRecord *ownerRecord) {
     s32 i;
 
-    alter = x3_gSdvAlters;
     for (i = 0; i < SDV_ALTER_COUNT; i++) {
-        if ((alter->alterHeader.active != 0) && (alter->owner == ownerWork->ownerId)) {
-            x3_sdvStepAlter(alter);
+        if (x3_gSdvAlters[i].active != 0 && x3_gSdvAlters[i].request.owner == ownerRecord->recordIndex) {
+            x3_sdvStepAlter(&x3_gSdvAlters[i]);
         }
-        alter++;
     }
 }
 
-extern SdvAlterDraw gSdvAlters_sdvDrawAlters[];
-extern s32 x3_svEffectSceneFlag;
-void x3_svLoadDrawViewMatrix(void);
-void x3_svBuildDrawStatePacket(void);
+/* Whether the scene draws the alters: no scene effect, and the studio off or its draw word set. */
+static int sdvAltersShown(void) {
+    return x3_svEffectSceneFlag == 0 &&
+           (((s32)(x3_gSbStudioBlock[0] & 1)) == 0 || ((unsigned long long)x3_gSbStudioBlock[4] >> 32) != 0);
+}
 
-/* Draws the alters of one layer whose owning effect record has its flag at +0x0A set. The scene state is
-   built once, before the first alter drawn. */
+/* Draws the alters of one layer whose owning effect record has its gate set. The scene state is built once, before
+   the first alter drawn. */
 void x3_sdvDrawAlters(s32 layer) {
     SefEffectRecord *record;
     s32 i;
     s32 stateBuilt = 0;
 
-    if (x3_svEffectSceneFlag == 0 && (((s32)(x3_gSbStudioBlock[0] & 1)) == 0 || (x3_gSbStudioBlock[4] >> 32) != 0)) {
+    if (sdvAltersShown()) {
         for (i = 0; i < SDV_ALTER_COUNT; i++) {
-            if (gSdvAlters_sdvDrawAlters[i].alterHeader.active != 0 &&
-                gSdvAlters_sdvDrawAlters[i].request.layer == layer) {
-                record = x3_sefGetScheduler() + gSdvAlters_sdvDrawAlters[i].request.owner;
-                if (record != 0 && *(short *)&record->unmodeled_08[2] != 0) {
+            if (x3_gSdvAlters[i].active != 0 && x3_gSdvAlters[i].request.layer == layer) {
+                record = x3_sefGetScheduler() + x3_gSdvAlters[i].request.owner;
+                if (record != 0 && record->gate != 0) {
                     if (!stateBuilt) {
                         stateBuilt = 1;
                         x3_svLoadDrawViewMatrix();
                         x3_svBuildDrawStatePacket();
                     }
-                    x3_sdvAlterDraw(&gSdvAlters_sdvDrawAlters[i]);
+                    x3_sdvAlterDraw(&x3_gSdvAlters[i]);
                 }
             }
         }
     }
 }
-
-extern SdvAlterDraw gSdvAlters_1F35E0[];
 
 /* Draws the alters that belong to owner, under the same scene gate as sdvDrawAlters. */
 void x3_sdvAlterDrawOwned(s32 owner) {
     s32 i;
     s32 stateBuilt = 0;
 
-    if (x3_svEffectSceneFlag == 0 && (((s32)(x3_gSbStudioBlock[0] & 1)) == 0 || (x3_gSbStudioBlock[4] >> 32) != 0)) {
+    if (sdvAltersShown()) {
         for (i = 0; i < SDV_ALTER_COUNT; i++) {
-            if (gSdvAlters_1F35E0[i].alterHeader.active != 0 && gSdvAlters_1F35E0[i].request.owner == owner) {
+            if (x3_gSdvAlters[i].active != 0 && x3_gSdvAlters[i].request.owner == owner) {
                 if (!stateBuilt) {
                     stateBuilt = 1;
                     x3_svLoadDrawViewMatrix();
                     x3_svBuildDrawStatePacket();
                 }
-                x3_sdvAlterDraw(&gSdvAlters_1F35E0[i]);
+                x3_sdvAlterDraw(&x3_gSdvAlters[i]);
             }
         }
     }
 }
 
-/* Per-part key tables of the slot effects. */
 /* Size thresholds (2^n - 1, then zeros) searched by the slot event sizeOrDepth. */
 short x3_gSdvSizeThresholds[] = {1, 3, 7, 15, 31, 63, 127, 255, 511, 0, 0, 0};
 
 /* Linked part ids (260..287, then zeros) used by the sequence alters of first part 321. */
 unsigned short x3_gSdvLinkedPartsFirst[] = {260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275,
-                                         276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 0,   0,   0,   0};
+                                            276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 0,   0,   0,   0};
 
 /* Linked part ids (262..278, then zeros) used by the sequence alters of first part 322. */
 unsigned short x3_gSdvLinkedPartsSecond[] = {262, 264, 265, 266, 267, 268, 269, 270, 271, 272,
-                                          273, 274, 275, 276, 277, 278, 0,   0,   0,   0};
-
-/* The GIF tag and the GS registers of the alter pass: TEX0, TEST, TEX1, CLAMP, ZBUF and ALPHA. */
-SdvAlterEnvironment x3_sdvAlterEnvironment = {{0x1000000000008006ULL, 0x0EULL},
-                                           {0x0ULL, 0x06ULL},
-                                           {0x0005000DULL, 0x47ULL},
-                                           {0x60ULL, 0x14ULL},
-                                           {0x5ULL, 0x08ULL},
-                                           {0x131000000ULL, 0x4EULL},
-                                           {0x48ULL, 0x42ULL}};
+                                             273, 274, 275, 276, 277, 278, 0,   0,   0,   0};
 
 int x3_sdvAlterSerial = 0;
 
@@ -3369,4 +2735,3 @@ TiWindSlot x3_gSdvWindSlotArray[4];
 
 SdvSpecialRecord x3_gSdvSpecialRecords[32];
 
-SdvAlter x3_gSdvAlters[49];

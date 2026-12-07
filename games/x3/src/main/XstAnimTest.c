@@ -4,10 +4,10 @@
 #include "main/xgl_pad.h"
 #include "main/xenoActor.h"
 #include "main/xgl_2.h"
+#include "main/test.h"
+#include "ov04/main_calls.h"
 
-enum XstAnimTestRsrc {
-    XAct_Rsrc_XST = 14 /* the xst slot lies beyond XActRsrc */
-};
+/* XAct_Rsrc_XST (the xst slot, 14) comes from main/xenoActor.h. */
 
 typedef struct XstAnimTestPaths {
     const char *mdl;
@@ -31,7 +31,6 @@ XenoActor *x3_XenoActorAlloc(void);
 int x3_XenoActorRebuildBuffers(XenoActor *actor);
 void x3_XenoActorDoit(void);
 void x3_XenoActorDisp(void);
-void x3_XenoActorPoolInitDefault(void);
 void x3_XenoActorReleaseAll(void);
 void x3_XenoActorSetHoldFlag(void);
 void x3_XenoActorClearHoldFlag(void);
@@ -42,15 +41,14 @@ void x3_xglRenderClearFrame(void);
 void x3_xglSleep(void);
 void x3_setCurrentStudio(int studio);
 void x3_studioCameraAt(XglCamera **camera, int index);
-void x3_pxySetFieldMode(int enabled);
-int x3_testLoadFile(int *loadAddr, const char *path);
+void x3_pxySetFieldMode(s32 enabled);
 
 /* Test loop for the XstAnimTest scene: loads the map and two actors (gaignun, jr) from host0 paths,
    then runs until SELECT and START are held together. Pad bits 0x10 / 0x80 held count the frame up / down every pass,
    0x1000 toggles hold mode, 0x4000 sets hold mode 2 (which ends as 1). */
 void x3_XstAnimTestMain(void) {
     XstAnimTestPathTable actorPathTable = x3_gXstAnimTestActorPaths;
-    int loadCursor;
+    unsigned char *loadCursor;
     XglCamera *camera;
     XenoActor *mapActor;
     XenoActor *actors[2];
@@ -59,7 +57,7 @@ void x3_XstAnimTestMain(void) {
     int holdMode;
     int frame;
 
-    loadCursor = 0xE00000;
+    loadCursor = x3_testHeapBase();
     frame = 0;
     holdMode = 0;
     x3_XenoActorPoolInitDefault();
@@ -102,7 +100,7 @@ void x3_XstAnimTestMain(void) {
         if (actors[i]->rsrc[XAct_Rsrc_XST] == 0) {
             x3_assertFailed("pAct[i]->rsrc[XAct_Rsrc_XST] != NULL", "XstAnimTest.euc.c", 70);
         }
-        ((DoublewordVector4 *)&actors[i]->position)->vector.x += (float)i;
+        actors[i]->position.x += (float)i;
         x3_XenoActorRebuildBuffers(actors[i]);
     }
 

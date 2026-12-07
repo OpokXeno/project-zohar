@@ -28,6 +28,7 @@
 #include "ov02/data_vpad.h"
 #include "ov02/battle_text.h"
 #include "ov02/battle_counters.h"
+#include "main/battleMode.h"
 
 /* Step: nonzero when the target unit's command queue is done. */
 s32 x3_battleTargetUnitStep(CommandQueue *queue, ActionStep *monsStep) {
@@ -36,7 +37,7 @@ s32 x3_battleTargetUnitStep(CommandQueue *queue, ActionStep *monsStep) {
 
 /* Starts an action block: spawns the session's SEF, resets the sound toggle and records the attacker's sound. */
 void x3_battleActionBlockStart(CombatSession *session) {
-    Combatant *attacker;
+    BattleCombatant *attacker;
 
     attacker = &session->attackers[0];
     x3_combatSessionSpawnSef(session);
@@ -78,9 +79,9 @@ void x3_turnLaneTailReset(void);
 /* Action state machine: steps 0 to 5 run the action, apply the targets' stat updates and pick the chain, counter or
  * end; returns 1 when the action is over. kept: the command id range 0x41..0x44 and the targetingFlags mask 0x300 have
  * no proven names. */
-s32 x3_actionStateStep(CommandQueue *queue) {
+s32 x3_actionStateStep(CommandQueue *queue, ActionStep *step) {
     CombatSession *session;
-    Combatant *attacker;
+    BattleCombatant *attacker;
     s32 done;
     s32 i;
     u16 dropActionFlag;
@@ -172,7 +173,7 @@ s32 x3_actionStateStep(CommandQueue *queue) {
  * commands. */
 void x3_combatSessionSetupChain(CombatSession *session) {
     BattleUnitCommand commandArgs;
-    Combatant *attacker;
+    BattleCombatant *attacker;
     short *keyTable;
     BattleUnit **targetUnitRef;
 
@@ -192,8 +193,8 @@ void x3_combatSessionSetupChain(CombatSession *session) {
 
     commandArgs.command = attacker->commandKind;
     commandArgs.code = attacker->commandId;
-    commandArgs.state = (s32)attacker->command;
-    commandArgs.arg.wait = (*targetUnitRef)->stats->tblSlot;
+    commandArgs.combatCommand = attacker->command;
+    commandArgs.wait = (*targetUnitRef)->stats->tblSlot;
     x3_unitCommandQueuePush(attacker->unit, &commandArgs);
     x3_actionSessionSetOutcomes();
 }
@@ -202,7 +203,7 @@ void x3_combatSessionSetupChain(CombatSession *session) {
 void x3_combatSessionSetupCounter(CombatSession *session) {
     BattleUnitCommand commandArgs;
     DoublewordVector4 position;
-    Combatant *attacker;
+    BattleCombatant *attacker;
     CombatTarget *targetEntry;
     BattleUnit *swapUnit;
     float facing;
@@ -247,8 +248,8 @@ void x3_combatSessionSetupCounter(CombatSession *session) {
     x3_unitCommandQueuePush(attacker->unit, &commandArgs);
     commandArgs.command = attacker->commandKind;
     commandArgs.code = attacker->commandId;
-    commandArgs.state = (s32)attacker->command;
-    commandArgs.arg.wait = targetEntry->unit->stats->tblSlot;
+    commandArgs.combatCommand = attacker->command;
+    commandArgs.wait = targetEntry->unit->stats->tblSlot;
     x3_unitCommandQueuePush(attacker->unit, &commandArgs);
     attacker->unit->targetingFlags &= ~0x300;
     targetEntry->unit->motionActor->rsrc[6] = attacker->unit->motionActor->rsrc[4];
@@ -267,9 +268,8 @@ void x3_battleStateEnterStep3(CombatSession *session) {
     x3_combatSessionSetupCounter(session);
 }
 
-s32 x3_battleCameraSuspend(s32);
 /* Clears the pending flag and returns 1 once no unit is flagged 2. */
-s32 x3_battleReviveQueueTryClose(void) {
+s32 x3_battleReviveQueueTryClose(CommandQueue *queue, ActionStep *step) {
     if (x3_unitCountCommandActive(2) == 0) {
         x3_battleCameraSuspend(0);
         return 1;
@@ -279,7 +279,7 @@ s32 x3_battleReviveQueueTryClose(void) {
 
 /* Queues the dead command for every targetable unit with zero HP, clears its panel and removes it from the Boost grid.
  */
-s32 x3_battleExecDead(void) {
+s32 x3_battleExecDead(CommandQueue *queue, ActionStep *step) {
     BattleUnitCommand deadArgs;
     BattleUnit **units;
     BattleUnit *deadUnit;
@@ -371,7 +371,7 @@ void x3_unitShowTurnDamage(BattleUnit *unit, s32 shownValue, s32 displayMode) {
 
 /* End of turn: once the unit's queues are done, applies the end drains and, when calcStatGet(..., 0x1000) is 2 or more,
  * queues the event. */
-s32 x3_battleTurnEndUpdate(void) {
+s32 x3_battleTurnEndUpdate(CommandQueue *queue, ActionStep *step) {
     BattleUnit *battleUnit;
     BattleUnitCommand command;
     s32 endValue;
@@ -399,7 +399,7 @@ s32 x3_battleTurnEndUpdate(void) {
 
 /* Returns 0 while a unit with a revive status still has queued commands; otherwise runs the auto-revive
  * (battleUnitsAutoRevive) and returns 1. */
-int x3_battleReviveQueueWait(void) {
+s32 x3_battleReviveQueueWait(CommandQueue *queue, ActionStep *step) {
     BattleUnit **units;
     BattleUnit *battleUnit;
     int sideUnitCount;

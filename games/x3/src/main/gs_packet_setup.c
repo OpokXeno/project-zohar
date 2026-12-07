@@ -1,18 +1,21 @@
 #include "common.h"
-#include "main/ee_stdarg.h"
-#include "shared.h"
-#include "gs.h"
+#include "main/gs_packet_setup.h"
 
-void x3_xglPacketScratchAddQuad(long long quadwordHigh, long long quadwordLow);
-
+#include "main/xgl_font.h"
 #include "main/xgl_render.h"
+#include "vu0_macro.h"
+#include "x3_frame.h"
+#include "x3_ui2d.h"
 
-/* One value of the scratchpad block at 0x70000000 (the effect work area). */
-#define SEF_SCRATCHPAD(type, offset) (*(type *)(0x70000000 + (offset)))
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
 
-/* The batch: A+D pairs, the first one carries the GIF tag. */
-static GsAdPair *xglScratchQuads;
-static int xglScratchBatchQuadCount;
+/* The fades of the letterbox and of the menu, the frame page words and some helpers. The original wrote GS register
+ * pairs into a batch at the scratchpad and sent it into the packet. The port draws the same primitives through the 2D
+ * state (x3_ui2d.h). */
+
+extern XglRenderStateBlock x3_gRenderStateBlock;
 
 typedef struct ScriptedCameraSlot {
     float paramValue;  /* +0x00 */
@@ -33,8 +36,6 @@ typedef struct ScriptedCameraSetup {
     unsigned char unmodeled_96[0xB0 - 0x96];
     ScriptedCameraSlot cameraParamSlots[2]; /* +0xB0 */
 } ScriptedCameraSetup;
-
-typedef int s32;
 
 int x3_rgDispModelHasFlag100(void);
 
@@ -93,21 +94,6 @@ int x3_rgDispModelHasFlag100(void) {
     return 0;
 }
 
-typedef struct SRenderPages {
-    unsigned char unmodeled_00[0x0e];
-    unsigned short workBufferBase; /* sRender+0x18: the work page (gRenderStateBlock.work_buffer_base) */
-    unsigned short unmodeled_10;
-    unsigned short textureBase; /* sRender+0x1C: the texture page (gRenderStateBlock.texture_base) */
-    unsigned short unmodeled_14;
-    unsigned short display_buffer_base; /* sRender+0x20: the page the packet being built draws into */
-    unsigned short flipBase; /* sRender+0x22: the page that holds the previous picture (gRenderStateBlock.flip_base) */
-} SRenderPages;
-
-typedef struct SRenderState {
-    unsigned char unmodeled_00[0x0a];
-    SRenderPages pages; /* +0x0A */
-} SRenderState;
-
 static unsigned char sLetterboxFade[8];
 
 /* Clears the 8-byte letterbox fade control (the block gLetterboxFade views). */
@@ -125,80 +111,66 @@ typedef struct FadeControl {
     float fade;         /* +4 */
 } FadeControl;
 
-void x3_xglPacketScratchBegin(void);
-void x3_xglPacketScratchFlush(void);
-u64 x3_gsMakeFrame(int framePage, int unusedFlag);
-
 /* The letterbox fade control (sLetterboxFade) as a typed view: the fadeIn flag and the fade amount that
  * gsLetterboxFadeDraw steps. */
 #define gLetterboxFade (*(FadeControl *)sLetterboxFade)
 
-/*
- * Steps the letterbox fade (up by 0.1 per call while fadeIn is set, down otherwise, held in 0..1) and, while the
- * fade is not zero, adds the two black bands at the top and bottom of the screen to the scratchpad batch and flushes
- * it.
- */
-void x3_gsLetterboxFadeDraw(void) {
-    int bandOffset;
-    int topRowY;
-    int bottomBandOffset;
-    int bottomRowY;
-    long long leftVertexLow;
-    long long rightVertexLow;
-    long long bottomRowCoords;
-
-    if (gLetterboxFade.fadeIn != 0) {
-        if (gLetterboxFade.fade < 1.0f) {
-            gLetterboxFade.fade = gLetterboxFade.fade + 0.1f;
-            if (gLetterboxFade.fade >= 1.0f) {
-                gLetterboxFade.fade = 1.0f;
+/* Steps a fade: up by 0.1 per call while fadeIn is set, down otherwise, held in 0..1. */
+static void fadeStep(FadeControl *control) {
+    if (control->fadeIn != 0) {
+        if (control->fade < 1.0f) {
+            control->fade = control->fade + 0.1f;
+            if (control->fade >= 1.0f) {
+                control->fade = 1.0f;
             }
         }
     } else {
-        if (gLetterboxFade.fade > 0.0f) {
-            gLetterboxFade.fade = gLetterboxFade.fade - 0.1f;
-            if (gLetterboxFade.fade <= 0.0f) {
-                gLetterboxFade.fade = 0.0f;
+        if (control->fade > 0.0f) {
+            control->fade = control->fade - 0.1f;
+            if (control->fade <= 0.0f) {
+                control->fade = 0.0f;
             }
         }
     }
+}
+
+/* One black band of the letterbox as a shaded, blended strip of six corners: opaque from row edgeY to row solidY, then
+ * fading to nothing at row clearY (rows in sixteenths with the origin). The band runs across the whole picture, the
+ * sides of a wider one included, as it ran across the whole of the original's. */
+static void letterboxBand(u32 edgeY, u32 solidY, u32 clearY) {
+    X3DrawVertex strip[6];
+    const u32 extend = (u32)x3_frame_picture_extend() << 4;
+    const u32 leftX = 0x7000 - extend;
+    const u32 rightX = 0x9000 + extend;
+
+    x3_ui2d_color(0x80000000u);
+    x3_ui2d_vertex(&strip[0], leftX, edgeY, 0xFFFFFFFFu, 0, 0);
+    x3_ui2d_vertex(&strip[1], rightX, edgeY, 0xFFFFFFFFu, 0, 0);
+    x3_ui2d_vertex(&strip[2], leftX, solidY, 0xFFFFFFFFu, 0, 0);
+    x3_ui2d_vertex(&strip[3], rightX, solidY, 0xFFFFFFFFu, 0, 0);
+    x3_ui2d_color(0);
+    x3_ui2d_vertex(&strip[4], leftX, clearY, 0xFFFFFFFFu, 0, 0);
+    x3_ui2d_vertex(&strip[5], rightX, clearY, 0xFFFFFFFFu, 0, 0);
+    x3_ui2d_draw(X3_DRAW_TRIANGLE_STRIP, X3_UI2D_GOURAUD | X3_UI2D_BLEND, strip, 6);
+}
+
+/*
+ * Steps the letterbox fade and, while the fade is not zero, draws the two black bands at the top and bottom of the
+ * screen into the page the frame is drawn in, with the normal blend.
+ */
+void x3_gsLetterboxFadeDraw(void) {
+    int bandOffset;
+
+    fadeStep(&gLetterboxFade);
     if (gLetterboxFade.fade == 0.0f) {
         return;
     }
-    x3_xglPacketScratchBegin();
-    leftVertexLow = ((long long)-1 << 32) | 0x7000;
-    rightVertexLow = ((long long)-1 << 32) | 0x9000;
-    x3_xglPacketScratchAddQuad(GS_PRIM, 76);
-    x3_xglPacketScratchAddQuad(GS_ALPHA_1, 68);
-    x3_xglPacketScratchAddQuad(GS_FRAME_1, ((u64 (*)(int framePage))x3_gsMakeFrame)(0));
+    x3_ui2d_blend(0, 1, 0, 1, 0);
+    x3_ui2d_target(x3_gRenderStateBlock.display_buffer_base);
     bandOffset = (int)(sinf(gLetterboxFade.fade * 1.57f) * 30.0f);
-    x3_xglPacketScratchAddQuad(GS_RGBAQ, 0x80000000LL);
-    x3_xglPacketScratchAddQuad(GS_XYZ3, ((long long)-1 << 32) | ((long long)0x7200 << 16) | 0x7000);
-    topRowY = bandOffset - 5;
-    x3_xglPacketScratchAddQuad(GS_XYZ3, ((long long)-1 << 32) | ((long long)0x7200 << 16) | 0x9000);
-    topRowY = topRowY << 4;
-    topRowY = topRowY + 0x7200;
-    x3_xglPacketScratchAddQuad(GS_XYZF2, ((long long)topRowY << 16) | leftVertexLow);
-    x3_xglPacketScratchAddQuad(GS_XYZF2, ((long long)topRowY << 16) | rightVertexLow);
-    x3_xglPacketScratchAddQuad(GS_RGBAQ, 0);
-    x3_xglPacketScratchAddQuad(GS_XYZF2, ((long long)((bandOffset << 4) + 0x7200) << 16) | leftVertexLow);
-    x3_xglPacketScratchAddQuad(GS_XYZF2, ((long long)((bandOffset << 4) + 0x7200) << 16) | rightVertexLow);
+    letterboxBand(0x7200, (u32)(((bandOffset - 5) << 4) + 0x7200), (u32)((bandOffset << 4) + 0x7200));
     bandOffset = 448 - bandOffset;
-    bottomBandOffset = bandOffset + 5;
-    bottomRowY = bandOffset << 4;
-    x3_xglPacketScratchAddQuad(GS_RGBAQ, 0x80000000LL);
-    bottomBandOffset <<= 4;
-    x3_xglPacketScratchAddQuad(GS_XYZ3, (long long)(int)0x8E007000);
-    x3_xglPacketScratchAddQuad(GS_XYZ3, (long long)(int)0x8E009000);
-    x3_xglPacketScratchAddQuad(GS_XYZF2, ((long long)(bottomBandOffset + 0x7200) << 16) | leftVertexLow);
-    bottomRowY += 0x7200;
-    bottomRowCoords = bottomRowY;
-    bottomRowCoords <<= 16;
-    x3_xglPacketScratchAddQuad(GS_XYZF2, ((long long)(bottomBandOffset + 0x7200) << 16) | rightVertexLow);
-    x3_xglPacketScratchAddQuad(GS_RGBAQ, 0);
-    x3_xglPacketScratchAddQuad(GS_XYZF2, bottomRowCoords | leftVertexLow);
-    x3_xglPacketScratchAddQuad(GS_XYZF2, bottomRowCoords | rightVertexLow);
-    x3_xglPacketScratchFlush();
+    letterboxBand(0x8E00, (u32)(((bandOffset + 5) << 4) + 0x7200), (u32)((bandOffset << 4) + 0x7200));
 }
 
 static unsigned char sMenuDimFade[8];
@@ -213,64 +185,43 @@ void x3_gsMenuDimFadeSet(s32 enabled) {
     sMenuDimFade[0] = enabled;
 }
 
-void x3_xglPacketScratchGetBatch(GsAdPair **quadsOut, s32 **batchQuadCountOut);
-void x3_fadeLayerAppend(s32 scratchQuads, s32 scratchQuadsUsed, float fadeAmount);
+/* The darkening of the whole picture (windowFrame.c). */
+void x3_fadeLayerAppend(f32 fadeAmount);
 
 /* The menu dim fade control (sMenuDimFade) as a typed view: the fadeIn flag and the fade amount that gsMenuDimFadeDraw
  * steps. */
 #define gMenuDimFade (*(FadeControl *)sMenuDimFade)
 
 /*
- * Steps the menu dim fade the same way, and while it is not zero adds the frame page 0 and the fade to the
- * batch through fadeLayerAppend (which only appends a fade template to the batch).
+ * Steps the menu dim fade the same way, and while it is not zero draws the fade layer (fadeLayerAppend) into the page
+ * the frame is drawn in.
  */
 void x3_gsMenuDimFadeDraw(void) {
-    GsAdPair *scratchQuads;
-    s32 *scratchQuadsUsed;
-
-    if (gMenuDimFade.fadeIn != 0) {
-        if (gMenuDimFade.fade < 1.0f) {
-            gMenuDimFade.fade = gMenuDimFade.fade + 0.1f;
-            if (gMenuDimFade.fade >= 1.0f) {
-                gMenuDimFade.fade = 1.0f;
-            }
-        }
-    } else {
-        if (gMenuDimFade.fade > 0.0f) {
-            gMenuDimFade.fade = gMenuDimFade.fade - 0.1f;
-            if (gMenuDimFade.fade <= 0.0f) {
-                gMenuDimFade.fade = 0.0f;
-            }
-        }
-    }
+    fadeStep(&gMenuDimFade);
     if (gMenuDimFade.fade == 0.0f) {
         return;
     }
-    x3_xglPacketScratchBegin();
-    x3_xglPacketScratchGetBatch(&scratchQuads, &scratchQuadsUsed);
-    x3_xglPacketScratchAddQuad(GS_FRAME_1, ((u64 (*)(int framePage))x3_gsMakeFrame)(0));
-    x3_fadeLayerAppend((s32)scratchQuads, (s32)scratchQuadsUsed, gMenuDimFade.fade);
-    x3_xglPacketScratchFlush();
+    x3_ui2d_target(x3_gRenderStateBlock.display_buffer_base);
+    x3_fadeLayerAppend(gMenuDimFade.fade);
 }
 
-/* The render page bases of sRender (0x004C8386, owned outside this TU): only the halfwords this TU reads are modeled.
- * The layout is the X3 one (work page +0x18, texture page +0x1C, which the X2 copies of the struct do not use); sRender
- * lies 10 bytes before gRenderStateBlock. */
-extern SRenderState sRender;
+/* The texture word naming a frame page: its base in blocks (page << 5), 512 texels a row (8), 32-bit texels, 512 x
+ * 512 (9 and 9), the alpha flag and the palette page. */
+static u64 framePageTexture(u32 page, int tex_cc, u32 palettePage) {
+    return (u64)(page << 5) | (u64)8 << 14 | (u64)9 << 26 | (u64)9 << 30 | (u64)(tex_cc & 1) << 34 |
+           (u64)(palettePage & 0x3FFF) << 37;
+}
 
 /* GS TEX0 of a 512x512 PSMCT32 frame page (TBW 8, TW and TH 9): framePage 0 is the page the packet draws into with CBP
  * set to the texture page, framePage 1 the flip page (the previous picture), framePage 2 the work page; tex_cc goes to
- * TCC, TFX stays 0. */
+ * TCC, TFX stays 0. The port keeps the words as the names of the pages (x3_frame.h maps each to a capture). */
 u64 x3_gsFramePageTexture(int framePage, int tex_cc) {
-    switch (framePage) {
-    case 0: {
-        SRenderPages *pages = &sRender.pages;
+    const XglRenderStateBlock *pages = &x3_gRenderStateBlock;
 
-        return GS_SET_TEX0(pages->display_buffer_base << 5, 8, GS_PSMCT32, 9, 9, tex_cc, 0, pages->textureBase, 0, 0, 0,
-                           0);
-    }
-    case 1: return GS_SET_TEX0(sRender.pages.flipBase << 5, 8, GS_PSMCT32, 9, 9, tex_cc, 0, 0, 0, 0, 0, 0);
-    case 2: return GS_SET_TEX0(sRender.pages.workBufferBase << 5, 8, GS_PSMCT32, 9, 9, tex_cc, 0, 0, 0, 0, 0, 0);
+    switch (framePage) {
+    case 0: return framePageTexture(pages->display_buffer_base, tex_cc, pages->texture_base);
+    case 1: return framePageTexture(pages->flip_base, tex_cc, 0);
+    case 2: return framePageTexture(pages->work_buffer_base, tex_cc, 0);
     default: return 0;
     }
 }
@@ -278,10 +229,11 @@ u64 x3_gsFramePageTexture(int framePage, int tex_cc) {
 /* GS FRAME register value of a 512-pixel-wide (FBW 8) frame page: framePage 0 the page the packet draws into, 1 the
  * flip page (the previous picture), 2 the work page; unusedFlag is not read. */
 u64 x3_gsMakeFrame(int framePage, int unusedFlag) {
+    (void)unusedFlag;
     switch (framePage) {
-    case 0: return sRender.pages.display_buffer_base | 0x80000;
-    case 1: return sRender.pages.flipBase | 0x80000;
-    case 2: return sRender.pages.workBufferBase | 0x80000;
+    case 0: return x3_gRenderStateBlock.display_buffer_base | 0x80000;
+    case 1: return x3_gRenderStateBlock.flip_base | 0x80000;
+    case 2: return x3_gRenderStateBlock.work_buffer_base | 0x80000;
     default: return 0;
     }
 }
@@ -297,7 +249,7 @@ void x3_xglVectorScale(Vector4 *destination, const Vector4 *source, float scale)
  * writing when the denominator is zero, 1 otherwise.
  */
 int x3_xglPointOffsetAlongDirection(Vector4 *resultPoint, const Vector4 *originPoint, const Vector4 *firstDirection,
-                                 const Vector4 *basePoint, const DoublewordAlignedVector4 *secondDirection) {
+                                    const Vector4 *basePoint, const DoublewordAlignedVector4 *secondDirection) {
     AlignedVector4 originToBase;
     float firstDirectionLength;
     float secondDirectionLength;
@@ -309,15 +261,12 @@ int x3_xglPointOffsetAlongDirection(Vector4 *resultPoint, const Vector4 *originP
     float denominator;
     float numerator;
 
-    __asm__ __volatile__("lqc2 $vf20,0(%1)\n lqc2 $vf21,0(%2)\n vsub.xyzw $vf20,$vf20,$vf21\n sqc2 $vf20,0(%0)"
-                         :
-                         : "r"(&originToBase), "r"(basePoint), "r"(originPoint)
-                         : "memory");
+    Vu0SubVector(&originToBase, basePoint, originPoint);
     x3_xglVectorLength(&firstDirectionLength, firstDirection);
     x3_xglVectorLength(&secondDirectionLength, secondDirection);
     x3_xglVectorInner(&dotFirstSecond, firstDirection, secondDirection);
-    x3_xglVectorInner(&dotOriginToBaseFirst, &originToBase, firstDirection);
-    x3_xglVectorInner(&dotOriginToBaseSecond, &originToBase, secondDirection);
+    x3_xglVectorInner(&dotOriginToBaseFirst, (const Vector4 *)&originToBase, firstDirection);
+    x3_xglVectorInner(&dotOriginToBaseSecond, (const Vector4 *)&originToBase, secondDirection);
     firstDirectionLengthSquared = firstDirectionLength * firstDirectionLength;
     numerator = dotFirstSecond * dotOriginToBaseFirst - firstDirectionLengthSquared * dotOriginToBaseSecond;
     denominator =
@@ -327,52 +276,52 @@ int x3_xglPointOffsetAlongDirection(Vector4 *resultPoint, const Vector4 *originP
     }
     scaledSecondDirection = *secondDirection;
     x3_xglVectorScale((Vector4 *)&scaledSecondDirection, (const Vector4 *)&scaledSecondDirection, numerator / denominator);
-    __asm__ __volatile__("lqc2 $vf20,0(%1)\n lqc2 $vf21,0(%2)\n vadd.xyzw $vf20,$vf20,$vf21\n sqc2 $vf20,0(%0)"
-                         :
-                         : "r"(resultPoint), "r"(basePoint), "r"(&scaledSecondDirection)
-                         : "memory");
+    Vu0AddVector(resultPoint, basePoint, &scaledSecondDirection);
     return 1;
 }
 
+/* The prefix of a debug text: the control codes of the debug colour and size, then the text. */
 const unsigned char x3_xglFontDebugTextFormat[8] = {0x0b, 0x0d, 0x02, 0x25, 0x73, 0x00, 0x00, 0x00};
-
-char *xglFontDebugTextAlloc();
-s32 xglFontDebugTextFree();
-s32 x3_xglFontDebugPrintf();
 
 /* printf-style debug text at pixel (x, y) (halved for the font grid): formats into a temporary buffer, prints it
  * through xglFontDebugPrintf with the control-code prefix xglFontDebugTextFormat, then frees the buffer. */
 void x3_xglFontDebugPrintAt(s32 x, s32 y, const char *format, ...) {
-    s32 formatLength;
+    va_list arguments;
+    va_list measured;
+    int textLength;
     char *text;
-    s32 pixelX;
-    s32 pixelY;
-    pixelX = x;
-    pixelY = y;
-    formatLength = strlen(format);
-    text = xglFontDebugTextAlloc(formatLength + 10);
-    vsprintf(text, format, ((va_list)__builtin_next_arg(format)) - ((8 - __builtin_args_info(2)) * 8));
-    x3_xglFontDebugPrintf(pixelX >> 1, pixelY >> 1, x3_xglFontDebugTextFormat, text);
-    xglFontDebugTextFree(text);
+
+    va_start(arguments, format);
+    va_copy(measured, arguments);
+    /* B32: the original sized the buffer by the format's length plus 10 and formatted past its end when
+     * the arguments made the text longer. The port sizes it by the formatted text. */
+    textLength = vsnprintf(0, 0, format, measured);
+    va_end(measured);
+    if (textLength >= 0) {
+        text = malloc((size_t)textLength + 1);
+        if (text != 0) {
+            vsnprintf(text, (size_t)textLength + 1, format, arguments);
+            x3_xglFontDebugPrintf(x >> 1, y >> 1, (const char *)x3_xglFontDebugTextFormat, text);
+            free(text);
+        }
+    }
+    va_end(arguments);
 }
 
 /*
- * Adds one flat blended sprite from (spriteLeft, spriteTop) to (spriteRight, spriteBottom) to the scratchpad batch
- * and flushes it. The 0x7000 and 0x7200 terms are the X and Y offsets the sprite coordinates carry.
+ * Draws one flat blended sprite from (spriteLeft, spriteTop) to (spriteRight, spriteBottom), in pixels, into the page
+ * the frame is drawn in: colour 0x40202020 with the normal blend, the depth test always passing.
  */
 void x3_gsSpriteDrawRect(int spriteLeft, int spriteTop, int spriteRight, int spriteBottom) {
-    x3_xglPacketScratchBegin();
-    x3_xglPacketScratchAddQuad(GS_TEXFLUSH, 0);
-    x3_xglPacketScratchAddQuad(GS_FRAME_1, ((u64 (*)(int framePage))x3_gsMakeFrame)(0));
-    x3_xglPacketScratchAddQuad(GS_ALPHA_1, 0x44);
-    x3_xglPacketScratchAddQuad(GS_TEST_1, GS_TEST_ZTE_ALWAYS);
-    x3_xglPacketScratchAddQuad(GS_PRIM, GS_PRIM_SPRITE_ABE);
-    x3_xglPacketScratchAddQuad(GS_RGBAQ, 0x40202020);
-    x3_xglPacketScratchAddQuad(GS_XYZ3,
-                            (long long)((spriteLeft << 4) + 0x7000) | ((long long)((spriteTop << 4) + 0x7200) << 16));
-    x3_xglPacketScratchAddQuad(GS_XYZF2, (long long)((spriteRight << 4) + 0x7000) |
-                                          ((long long)((spriteBottom << 4) + 0x7200) << 16));
-    x3_xglPacketScratchFlush();
+    X3DrawVertex corners[2];
+
+    x3_ui2d_target(x3_gRenderStateBlock.display_buffer_base);
+    x3_ui2d_blend(0, 1, 0, 1, 0);
+    x3_ui2d_test(0, 0, 0, 0, 0, 0, 1, 1);
+    x3_ui2d_color(0x40202020u);
+    x3_ui2d_vertex(&corners[0], (u32)((spriteLeft << 4) + 0x7000), (u32)((spriteTop << 4) + 0x7200), 0, 0, 0);
+    x3_ui2d_vertex(&corners[1], (u32)((spriteRight << 4) + 0x7000), (u32)((spriteBottom << 4) + 0x7200), 0, 0, 0);
+    x3_ui2d_draw(X3_DRAW_SPRITES, X3_UI2D_BLEND, corners, 2);
 }
 
 /*
@@ -415,62 +364,3 @@ s32 x3_countWordsUntilZero(s32 *zeroTermWords) {
     }
     return zeroTermWordCount;
 }
-
-struct XglPacket *x3_xglPacketGetCurrent(void);
-/* The scaffold word (splat name sCurrentPacket, gp-relative in .sbss): the packet the batch is added to. */
-static struct XglPacket *sCurrentPacket;
-
-/* Starts a scratchpad batch: the current packet, the scratchpad base, a zero count, then the first quadword (the GIF
- * tag, A+D register 0x0E). */
-void x3_xglPacketScratchBegin(void) {
-    sCurrentPacket = x3_xglPacketGetCurrent();
-    xglScratchQuads = &SEF_SCRATCHPAD(GsAdPair, 0x0);
-    xglScratchBatchQuadCount = 0;
-    x3_xglPacketScratchAddQuad(0xE, 0x1000000000008000LL);
-}
-
-s32 sceVif1PkAddDirectDataN(XglPacket *, GsAdPair *, s32);
-s32 sceVif1PkCloseDirectHLCode(XglPacket *);
-s32 sceVif1PkCnt(XglPacket *, s32, u64);
-s32 sceVif1PkOpenDirectHLCode(XglPacket *, s32);
-
-/* Closes the scratchpad batch: writes the quadword count minus one into the GIF tag (first quadword), then sends the
- * batch to the current packet as one VIF1 direct-data block. */
-void x3_xglPacketScratchFlush(void) {
-    u64 gifTag;
-
-    gifTag = xglScratchQuads->data + (xglScratchBatchQuadCount - 1);
-    xglScratchQuads->data = gifTag;
-    sceVif1PkCnt(sCurrentPacket, 0, gifTag);
-    sceVif1PkOpenDirectHLCode(sCurrentPacket, 0);
-    sceVif1PkAddDirectDataN(sCurrentPacket, xglScratchQuads, xglScratchBatchQuadCount);
-    sceVif1PkCloseDirectHLCode(sCurrentPacket);
-}
-
-/* Returns the scratchpad batch quadword array and the address of its quadword count through the two out pointers. */
-void x3_xglPacketScratchGetBatch(GsAdPair **quadsOut, s32 **batchQuadCountOut) {
-    GsAdPair *quads;
-
-    quads = xglScratchQuads;
-    *batchQuadCountOut = &xglScratchBatchQuadCount;
-    *quadsOut = quads;
-}
-
-/* Appends one 128-bit quadword (quadwordHigh, quadwordLow) to the batch. */
-void x3_xglPacketScratchAddQuad(long long quadwordHigh, long long quadwordLow) {
-    int newBatchQuadCount;
-
-    newBatchQuadCount = xglScratchBatchQuadCount + 1;
-    xglScratchQuads[xglScratchBatchQuadCount].reg = quadwordHigh;
-    xglScratchQuads[xglScratchBatchQuadCount].data = quadwordLow;
-    xglScratchBatchQuadCount = newBatchQuadCount;
-}
-
-/* The hook tables and flag words below are fields of gRenderStateBlock (xgl_render.c, 0x4C8390..0x4C8418):
-   its final packet callbacks (+0x18..+0x6F). */
-extern s32 gRenderStateHookTable[10];
-extern int gRoboSceneHookTable[];
-extern int gGameLoopCallbacks[];
-extern void *gifStateModeHook[];
-extern void (*gFrameUpdateHooks[])(void);
-extern unsigned char *gStateFrameCallbacks[];

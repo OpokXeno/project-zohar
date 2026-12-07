@@ -1,104 +1,59 @@
 #include "common.h"
 #include "shared.h"
-#include "gs.h"
 #include "main/xgl_2.h"
 #include "main/xgl_pad.h"
 #include "main/xenoActor.h"
 #include "main/assert_fail.h"
+#include "main/test.h"
+#include "x3_draw.h"
 
-/* One direct-queue record: a GS register value and its register address. */
-typedef struct QueueRecord {
-    u64 value;
-    u64 reg;
-} QueueRecord;
-
-/* 8-aligned RGBA words, copied with ld/sd; RGB share alias-0 union semantics while alpha is plain int. */
-typedef union ColourPair {
-    u64 word;
-    int i[2];
-} ColourPair;
-
-typedef union ColourInt {
-    u32 u;
-    int i;
-} ColourInt;
-
-typedef struct ColourWords {
-    ColourPair rg;
-    ColourInt blue;
-    int alpha;
-} ColourWords;
-
-/* A one-int view: the queue count read and written through a struct keeps its own alias set. */
-typedef struct SmallInt {
-    int value;
-} SmallInt;
-
-#define QUEUE_COUNT (((SmallInt *)&x3_xglDirectQueueCount)->value)
-
-extern QueueRecord *x3_xglDirectQueueBuffer;
-extern int x3_xglDirectQueueCount;
 extern const u32 x3_scisTestColourWords[4];
 XglCamera *x3_xglStudioSelectGetActiveCamera(int studio_index);
 void x3_xglCurMatrixSet(Matrix4 matrix);
 void x3_xglCurApplyVector(Vector4 *outVector, const Vector4 *vector);
-void x3_nmlPacketGsInit(void);
-void x3_xglDirectQueueDefer(int a, int b);
+/* Queues primitives of the 2D interface for the direct queue group key, played at the end of the frame. */
+void x3_nmlModelDirectPrimitives(int key, const ZrState *state, int kind, const X2DrawVertex *vertices, int count,
+                                 int width, int height);
 
-/* VU0: x and y of the vector to 12.4 fixed point, z to an integer (the GS vertex). */
-static inline void gsVertexFixed(ScreenVector4 *screenVertex, const Vector4 *sourceVector) {
-    __asm__ __volatile__("lqc2 vf31, 0(%2)\n"
-                         "vftoi4.xy vf23, vf31\n"
-                         "vftoi0.z vf23, vf31\n"
-                         "sqc2 vf23, 0(%1)\n"
-                         : "=m"(*screenVertex)
-                         : "r"(screenVertex), "r"(sourceVector), "m"(*sourceVector));
-}
-
-/* The next free record of the direct queue. */
-static inline QueueRecord *queueBegin(void) {
-    return (QueueRecord *)x3_xglDirectQueueBuffer + QUEUE_COUNT;
-}
-
-/* Adds the committed records to the queue count and defers the direct queue. */
-static inline void queueCommit(QueueRecord *nextRecord, QueueRecord *firstRecord) {
-    QUEUE_COUNT += ((u32)nextRecord - (u32)firstRecord) >> 4;
-    x3_xglDirectQueueDefer(0, 10);
-}
+/* The most points the test strip keeps. */
+#define SCIS_TEST_MAX_VISIBLE 128
 
 /*
  * Draws a small test line strip (it sets no scissor and draws no quad): projects four start points through the
- * active camera, keeps the ones in front of the screen (z >= 0), then queues a GS test state, a PRIM of type 2
- * (line strip) and one coloured vertex per visible point.
+ * active camera, keeps the ones in front of the screen (z >= 0), then draws a strip with the depth test greater or
+ * equal and one coloured vertex per visible point. The original queued a GS test state, a PRIM of type 2 (line strip)
+ * and the vertices in the direct queue. The port gives the same state and vertices to the 2D interface for the
+ * end of the frame (group key 10). A vertex is x and y in sixteenths of a pixel and z as an integer.
  */
 void x3_scisTestDrawLineStrip(void) {
     XglCamera *camera;
-    ColourWords colour;
+    u32 colourRed;
+    u32 colourGreen;
+    u32 colourBlue;
+    u32 colourAlpha;
     DoublewordAlignedVector4 pointA;
     DoublewordAlignedVector4 pointB;
-    ScreenVector4 xyz;
-    Vector4 cull;
     Vector4 startPoints[64];
     Vector4 screenPoints[64];
-    Vector4 visiblePoints[128];
-    QueueRecord *queueStart;
-    QueueRecord *queueRecord;
+    Vector4 visiblePoints[SCIS_TEST_MAX_VISIBLE];
+    X2DrawVertex strip[SCIS_TEST_MAX_VISIBLE];
+    ZrState state;
     int visibleCount;
     int i;
     int shade;
-    float *yCoord;
-    float *zCoord;
     float clipW;
     int pointCount;
     int clipped;
-    float *zCursor;
 
-    /* The two start vectors, read as plain (writable-typed) data: a const view reorders their loads. */
-    extern DoublewordAlignedVector4 x3_scisTestStartA;
-    extern DoublewordAlignedVector4 x3_scisTestStartB;
+    /* The two start vectors. */
+    extern const DoublewordAlignedVector4 x3_scisTestStartA;
+    extern const DoublewordAlignedVector4 x3_scisTestStartB;
 
     visibleCount = 0;
-    colour = *(const ColourWords *)x3_scisTestColourWords;
+    colourRed = x3_scisTestColourWords[0];
+    colourGreen = x3_scisTestColourWords[1];
+    colourBlue = x3_scisTestColourWords[2];
+    colourAlpha = x3_scisTestColourWords[3];
     pointA = x3_scisTestStartA;
     pointB = x3_scisTestStartB;
     camera = x3_xglStudioSelectGetActiveCamera(0);
@@ -128,55 +83,39 @@ void x3_scisTestDrawLineStrip(void) {
         screenPoints[i] = pointA;
     }
 
-    i = 0;
-    if (pointCount != 0) {
-        zCursor = &screenPoints[0].z;
-        do {
-            clipped = 0;
-            if (*zCursor < 0.0f) {
-                clipped = 1;
-            }
-            if (!clipped) {
-                visiblePoints[visibleCount] = screenPoints[i];
-                visibleCount++;
-            }
-            zCursor += 4;
-        } while (++i < pointCount);
+    for (i = 0; i < pointCount; i++) {
+        clipped = 0;
+        if (screenPoints[i].z < 0.0f) {
+            clipped = 1;
+        }
+        if (!clipped) {
+            visiblePoints[visibleCount] = screenPoints[i];
+            visibleCount++;
+        }
     }
 
-    x3_nmlPacketGsInit();
-    queueStart = queueRecord = queueBegin();
-    queueRecord->value = GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2);
-    queueRecord->reg = GS_TEST_1;
-    queueRecord++;
-    queueRecord->value = GS_SET_PRIM(2, 0, 0, 0, 0, 0, 0, 0, 0);
-    queueRecord->reg = GS_PRIM;
-    queueRecord++;
-
+    x3_draw_state(&state);
+    x3_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 2);
     for (i = 0; i < visibleCount; i++) {
-        float *zBase = &visiblePoints[0].y;
-
         shade = (int)((float)i * 30.0f);
-        colour.rg.i[0] = shade;
-        colour.rg.i[1] = shade;
-        (&visiblePoints[i])->x += camera->screen.screenOffset.x;
-        yCoord = &visiblePoints[i].y;
-        *yCoord += camera->screen.screenOffset.y;
-        /* kept: the z lane is reached by the stride-4 walk from word 1 (the direct &visiblePoints[i].z is NOTSTRICT).
-         */
-        zCoord = &zBase[i * 4 + 1];
-        *zCoord *= camera->screen.screenScale.z;
-        *zCoord += camera->screen.screenOffset.z;
-        gsVertexFixed(&xyz, &visiblePoints[i]);
-        queueRecord->value = GS_SET_RGBAQ(colour.rg.i[0], colour.rg.i[1], colour.blue.i, colour.alpha, 0x3F800000);
-        queueRecord->reg = GS_RGBAQ;
-        queueRecord++;
-        queueRecord->value = GS_SET_XYZ(xyz.x, xyz.y, xyz.z);
-        queueRecord->reg = GS_XYZF2;
-        queueRecord++;
+        colourRed = shade;
+        colourGreen = shade;
+        visiblePoints[i].x += camera->screen.screenOffset.x;
+        visiblePoints[i].y += camera->screen.screenOffset.y;
+        visiblePoints[i].z *= camera->screen.screenScale.z;
+        visiblePoints[i].z += camera->screen.screenOffset.z;
+        /* The vertex register took x and y as 12.4 fixed point (the vector unit's conversion truncates toward zero)
+         * and z as an integer. The origin of the drawing is the camera's screen offset, which the interface takes
+         * away again. */
+        strip[i].x = X3_DRAW_X((int32_t)(visiblePoints[i].x * 16.0f));
+        strip[i].y = X3_DRAW_Y((int32_t)(visiblePoints[i].y * 16.0f));
+        strip[i].z = (uint32_t)(int32_t)visiblePoints[i].z & 0xFFFFFF;
+        strip[i].rgba = (colourRed & 0xFF) | ((colourGreen & 0xFF) << 8) | ((colourBlue & 0xFF) << 16) |
+                        ((colourAlpha & 0xFF) << 24);
+        strip[i].u = 0;
+        strip[i].v = 0;
     }
-
-    queueCommit(queueRecord, queueStart);
+    x3_nmlModelDirectPrimitives(10, &state, X3_DRAW_LINE_STRIP, strip, visibleCount, 0, 0);
 }
 
 void x3_scisTestDrawLineStrip(void);
@@ -193,7 +132,6 @@ XenoActor *x3_XenoActorAlloc(void);
 int x3_XenoActorRebuildBuffers(XenoActor *actor);
 void x3_XenoActorDoit(void);
 void x3_XenoActorDisp(void);
-void x3_XenoActorPoolInitDefault(void);
 void x3_XenoActorReleaseAll(void);
 void x3_XenoActorSetHoldFlag(void);
 void x3_XenoActorClearHoldFlag(void);
@@ -205,18 +143,16 @@ void x3_xglStudioMainCameraInit(void);
 void x3_xglCameraSetPadPort(XglCamera *camera, int port);
 void x3_xglRenderClearFrame(void);
 void x3_xglSleep(void);
-u32 x3_xglSRand(void);
 void x3_setCurrentStudio(s32 studio_index);
 void x3_studioCameraAt(XglCamera **camera, int index);
-void x3_pxySetFieldMode(int enabled);
-int x3_testLoadFile(int *loadAddr, const char *path);
+void x3_pxySetFieldMode(s32 enabled);
 
 /* SCIS test data: the colour and start vectors read by scisTestDrawLineStrip and the path table of scisTestRun. */
 const u32 x3_scisTestColourWords[4] = {0x80, 0x80, 0x80, 0x80};
 
-const float x3_scisTestStartA[4] = {0.0f, 1.0f, 0.0f, 1.0f};
+const DoublewordAlignedVector4 x3_scisTestStartA = {0.0f, 1.0f, 0.0f, 1.0f};
 
-const float x3_scisTestStartB[4] = {0.0f, 1.0f, 0.0f, 1.0f};
+const DoublewordAlignedVector4 x3_scisTestStartB = {0.0f, 1.0f, 0.0f, 1.0f};
 
 const char x3_gScisTestJrModelPath[48] = "host0:/home/xeno/work/iwase/EP3/C3jr00.pxy";
 
@@ -243,21 +179,21 @@ const ScisTestPathTable x3_scisTestActorPathTable = {
  * control loop until the pad holds 0x0100 with 0x0800 pressed (heldAndPressed, low and high halfword). */
 void x3_scisTestRun(void) {
     ScisTestPathTable actorPathTable;
-    int loadCursor;
+    unsigned char *loadCursor;
     XglCamera *camera;
     XenoActor *mapActor;
     XenoActor *actors[2];
     u32 i;
     int holdMode;
 
-    loadCursor = 0xE00000;
+    loadCursor = x3_testHeapBase();
     actorPathTable = x3_scisTestActorPathTable;
     holdMode = 0;
     x3_XenoActorPoolInitDefault();
     x3_xglStudioReset();
     x3_setCurrentStudio(0);
     x3_xglStudioMainCameraInit();
-    camera = ((XglCamera * (*)(int camera_index)) x3_xglStudioGetCamera2)(0);
+    camera = x3_xglStudioGetCamera2(0);
     camera->cameraState = 2;
     x3_xglCameraSetPadPort(camera, 0);
 
@@ -292,8 +228,8 @@ void x3_scisTestRun(void) {
         if (actors[i]->rsrc[XAct_Rsrc_XAP] == 0) {
             x3_assertFailed("pAct[i]->rsrc[XAct_Rsrc_XAP] != NULL", "ScisTest.euc.c", 168);
         }
-        ((DoublewordVector4 *)&actors[i]->position)->vector.x += (float)i;
-        ((DoublewordVector4 *)&actors[i]->position)->vector.z -= 1.0f;
+        actors[i]->position.x += (float)i;
+        actors[i]->position.z -= 1.0f;
         x3_XenoActorRebuildBuffers(actors[i]);
     }
 

@@ -17,8 +17,8 @@ void x3_XrgMatrixToQuaternion(float quat[4], Matrix4 matrix);
 void x3_XrgQuaternionToMatrix(Matrix4 matrix, const Vector4 *quaternion);
 void x3_XrgQuaternionSlerp(Vector4 *result, Vector4 *from, Vector4 *to, float t);
 
-/* Swaps the global and blend matrix arrays when flag 0x4 is clear, then copies copySrc114/copySrc124 into
- * copyDst110/copyDst120. */
+/* Swaps the global and blend matrix arrays when flag 0x4 is clear, then copies the sampled values of the copy curves into
+ * their swapped values. */
 void x3_tiMtnBlendSwapGlobal(TiMRPackage *package, int *blendStateFlags) {
     Matrix4 *oldGlobalMat;
 
@@ -35,8 +35,8 @@ void x3_tiMtnBlendSwapGlobal(TiMRPackage *package, int *blendStateFlags) {
         oldGlobalMat = package->globalMat;
         package->globalMat = package->blendMat;
         package->blendMat = oldGlobalMat;
-        package->copyDst110 = package->copySrc114;
-        package->copyDst120 = package->copySrc124;
+        package->copyCurves[0].swappedValue = package->copyCurves[0].sampledValue;
+        package->copyCurves[1].swappedValue = package->copyCurves[1].sampledValue;
     }
 }
 
@@ -57,8 +57,8 @@ void x3_tiMtnBlendSwapLocal(TiMRPackage *package, int *blendStateFlags) {
         oldLocalMat = package->localMat;
         package->localMat = package->blendMat;
         package->blendMat = oldLocalMat;
-        package->copyDst110 = package->copySrc114;
-        package->copyDst120 = package->copySrc124;
+        package->copyCurves[0].swappedValue = package->copyCurves[0].sampledValue;
+        package->copyCurves[1].swappedValue = package->copyCurves[1].sampledValue;
     }
 }
 
@@ -90,18 +90,10 @@ void x3_tiMtnBlendNormalizeRows(Matrix4 *outMatrix, Matrix4 *inMatrix) {
 void x3_tiMtnBlendLerpMatrix(Matrix4 outMatrix, Matrix4 startMatrix, Matrix4 endMatrix, float t) {
     int row;
     int col;
-    int matrixCellIndex;
-    float *outCell;
-    float *startCell;
-    float *endCell;
 
     for (row = 0; row < 4; row++) {
         for (col = 0; col < 4; col++) {
-            matrixCellIndex = row * 4 + col;
-            outCell = outMatrix[0] + matrixCellIndex;
-            startCell = startMatrix[0] + matrixCellIndex;
-            endCell = endMatrix[0] + matrixCellIndex;
-            *outCell = *startCell * (1.0f - t) + *endCell * t;
+            outMatrix[row][col] = startMatrix[row][col] * (1.0f - t) + endMatrix[row][col] * t;
         }
     }
 }

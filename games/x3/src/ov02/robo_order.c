@@ -2,6 +2,23 @@
  * OV02 original TU 70: 0x00aa1908..0x00aa2268 (17 functions)
  */
 #include "common.h"
+#include "ov02/robo_param.h"
+#include "ov02/robo_res.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_motion.h"
+#include "ov02/robo_cmd.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_menu.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 #include "ov02/robo.h"
 #include "ov02/robo_battle_table.h"
 #include "ov02/robo_battle.h"
@@ -50,7 +67,6 @@ void x3_roboSpecialFlagsSet(s32 unitId) {
 
 const char x3_gRoboOrderCallerFile[24] = "robo_order.euc.c";
 
-s32 x3_roboOrderCursorOutOfRange(void);
 
 /* Key of the order entry under the cursor, or -1 when the cursor is out of range (robo_battle.c passes it to
  * roboBattleUnitGet). */
@@ -68,8 +84,6 @@ s32 x3_roboOrderCursorKey(void) {
     return order->orderEntries[cursor].key;
 }
 
-void x3_roboOrderReset(void);
-s32 x3_roboOrderAdvance(s32 orderMode);
 
 /* Marks units for a half turn (mode 1: the enemy slots, mode 2: the player slots), resets the order and advances it. */
 s32 x3_roboOrderStart(s32 orderMode) {
@@ -118,13 +132,13 @@ s32 x3_roboOrderGetCounter(void) {
     return gRoboOrderTable.orderEntryCount;
 }
 
-/* Marks every entry keyed key inactive and returns the key of the last entry visited. */
-s32 x3_roboOrderClearKey(s32 key) {
+/* Marks every entry keyed key inactive. The original also left the key of the last entry visited in the result
+ * register, which no caller reads. */
+void x3_roboOrderClearKey(s32 key) {
     RoboOrderEntry *orderEntry;
     s32 lastKey;
     s32 remaining;
 
-    lastKey = (s32)&gRoboOrderTable;
     remaining = gRoboOrderTable.orderEntryCount;
     if (remaining > 0) {
         orderEntry = gRoboOrderTable.orderEntries;
@@ -137,12 +151,11 @@ s32 x3_roboOrderClearKey(s32 key) {
             orderEntry += 1;
         } while (remaining != 0);
     }
-    return lastKey;
 }
 
 /* Advances the order in mode 0. The result of roboOrderAdvance(0) is left in $v0 and read by the caller. */
-void x3_roboOrderAdvanceDefault(void) {
-    x3_roboOrderAdvance(0);
+s32 x3_roboOrderAdvanceDefault(void) {
+    return x3_roboOrderAdvance(0);
 }
 
 /* Appends an active entry for battleSlot at the end of the order. */
@@ -228,7 +241,6 @@ s32 x3_roboOrderGetCursor(void) {
     return gRoboOrderTable.orderCursor;
 }
 
-void x3_roboOrderBuild(s32 orderMode);
 
 /* Advances the order to the next unit that has a handle and nonzero HP and stores its key as the current
  * key. Past the last entry it calls roboOrderBuild(orderMode) and returns 1, otherwise 0. */
@@ -260,11 +272,12 @@ s32 x3_roboOrderAdvance(s32 orderMode) {
     return pastEnd;
 }
 
-s32 x3_roboParamRollScore(BattleActor *);
 
 /* Compares two units by their turn score ((100 - speed) * delay plus a roll), then by slot; returns the difference of
  * the two ranks. */
-s32 x3_roboOrderCompare(s32 *firstUnitId, s32 *secondUnitId) {
+int x3_roboOrderCompare(const void *firstUnitIdPtr, const void *secondUnitIdPtr) {
+    const s32 *firstUnitId = firstUnitIdPtr;
+    const s32 *secondUnitId = secondUnitIdPtr;
     BattleActor *firstActor;
     BattleActor *secondActor;
     s32 firstRank;
@@ -303,7 +316,7 @@ void x3_roboOrderBuild(s32 orderMode) {
             unitCount++;
         }
     }
-    qsort(unitSlots, unitCount, 4, x3_roboOrderCompare);
+    qsort(unitSlots, unitCount, sizeof(s32), x3_roboOrderCompare);
     if (orderMode == 0) {
         for (i = 0; i < unitCount; i++) {
             x3_roboOrderAppend(unitSlots[i]);

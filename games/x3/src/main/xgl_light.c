@@ -5,6 +5,10 @@
 #include "main/xgl_light.h"
 #include "main/nml_model_set.h"
 #include "main/sv_get_image_item.h"
+#include <stdint.h>
+#include <string.h>
+#include "engine/zgs_vec.h"
+#include "zohar/zrt.h"
 
 float x3_xglFRand(void);
 int x3_F2I(float scalar);
@@ -21,30 +25,21 @@ void x3_xglMatrixStackTrans(const Vector4 *vector);
 void x3_xglMatrixStackScale(const Vector4 *vector);
 void x3_xglMatrixStackInverse(void);
 
-/* Next VU0 random value as a float: vrnext advances R, and the low 32 bits of vf1 are the result. */
+/* Next value of the random register shared with xgl_2.c, as a float. */
 float x3_xglFRand(void) {
-    __asm__ __volatile__("vrnext.x vf1x, R\n\tqmfc2 $2, vf1\n\tmtc1 $2, $f0" : : : "$2", "$f0", "memory");
+    return zgs_vec_random_next();
 }
 
 typedef int s32;
 
-/* Seeds the VU0 random generator: the float seed goes to vf1 and vrinit loads its bits into R. */
+/* Seeds the random register shared with xgl_2.c from seed. */
 void x3_xglFRandSeed(f32 seed) {
-    __asm__ __volatile__("qmtc2.ni %0, vf1" : : "r"(seed) : "memory");
-    __asm__ __volatile__("vrinit R, vf1x" : : : "memory");
+    zgs_vec_random_seed(seed);
 }
 
-/* Converts a float to an int with the COP1 cvt.w.s instruction; the float arrives as its bits in a general register. */
+/* A float to an int, toward zero, with the console's result for values out of range. */
 int x3_F2I(register f32 scalar) {
-    register int truncated;
-
-    __asm__ __volatile__("mtc1 %1,$f0\n\t"
-                         "cvt.w.s $f0,$f0\n\t"
-                         "mfc1 %0,$f0"
-                         : "=r"(truncated)
-                         : "r"(scalar)
-                         : "$f0");
-    return truncated;
+    return zrt_float_to_int(scalar);
 }
 
 /* Converts an int to a float (the compiler's int-to-float conversion). */
@@ -52,75 +47,26 @@ f32 x3_I2F(register int integer) {
     return integer;
 }
 
-extern char D_20[];
-
-/* Sine of angle through the VU0 micro-subroutine at D_20 (its address >> 3 goes to vi27 for vcallmsr); the result is
- * left in $f0. */
+/* Sine of angle, as the resident program of the vector unit computes it. */
 float x3_xglSin(float angle) {
-    u32 angleBits;
-
-    __asm__("mfc1 %0, %1" : "=r"(angleBits) : "f"(angle));
-    __asm__ __volatile__("ctc2.i %1, $vi27\n\t"
-                         "vnop\n\t"
-                         "qmtc2 %0, $vf4\n\t"
-                         "vcallmsr $vi27\n\t"
-                         "qmfc2.i %0, $vf1\n\t"
-                         "mtc1 %0, $f0"
-                         : "+r"(angleBits)
-                         : "r"((u32)&D_20 >> 3)
-                         : "$f0", "memory");
+    return zgs_vec_sin(angle);
 }
 
-extern char D_E8[];
-
-/* Cosine of angle through the VU0 micro-subroutine at D_E8 (its address >> 3 goes to vi27 for vcallmsr); the result is
- * left in $f0. */
+/* Cosine of angle, as the resident program of the vector unit computes it. */
 float x3_xglCos(float angle) {
-    u32 angleBits;
-
-    __asm__("mfc1 %0, %1" : "=r"(angleBits) : "f"(angle));
-    __asm__ __volatile__("ctc2.i %1, $vi27\n\t"
-                         "vnop\n\t"
-                         "qmtc2 %0, $vf4\n\t"
-                         "vcallmsr $vi27\n\t"
-                         "qmfc2.i %0, $vf1\n\t"
-                         "mtc1 %0, $f0"
-                         : "+r"(angleBits)
-                         : "r"((u32)&D_E8 >> 3)
-                         : "$f0", "memory");
+    return zgs_vec_cos(angle);
 }
 
-void x3_xglLightSetDefaults();
+void x3_xglLightSetDefaults(XglLightSet *lightSet);
 
-/* Calls xglLightSetDefaults; the callers pass a light set in $a0, which this wrapper forwards untouched (the
-   unprototyped declaration above passes nothing of its own). */
-void x3_xglLightPrepare(void) {
-    x3_xglLightSetDefaults();
+/* Sets the light set lightSet to the defaults through xglLightSetDefaults. The original passed the caller's argument on
+ * without naming it. */
+void x3_xglLightPrepare(XglLightSet *lightSet) {
+    x3_xglLightSetDefaults(lightSet);
 }
 
-/* X2 xglLightSetClear, inlined: clears the 18 quadwords of a light set. */
-#define XglLightSetClear(lightSet)                                                                                     \
-    __asm__ __volatile__("sq $0, 0x0(%0)\n"                                                                            \
-                         "sq $0, 0x10(%0)\n"                                                                           \
-                         "sq $0, 0x20(%0)\n"                                                                           \
-                         "sq $0, 0x30(%0)\n"                                                                           \
-                         "sq $0, 0x40(%0)\n"                                                                           \
-                         "sq $0, 0x50(%0)\n"                                                                           \
-                         "sq $0, 0x60(%0)\n"                                                                           \
-                         "sq $0, 0x70(%0)\n"                                                                           \
-                         "sq $0, 0x80(%0)\n"                                                                           \
-                         "sq $0, 0x90(%0)\n"                                                                           \
-                         "sq $0, 0xA0(%0)\n"                                                                           \
-                         "sq $0, 0xB0(%0)\n"                                                                           \
-                         "sq $0, 0xC0(%0)\n"                                                                           \
-                         "sq $0, 0xD0(%0)\n"                                                                           \
-                         "sq $0, 0xE0(%0)\n"                                                                           \
-                         "sq $0, 0xF0(%0)\n"                                                                           \
-                         "sq $0, 0x100(%0)\n"                                                                          \
-                         "sq $0, 0x110(%0)\n"                                                                          \
-                         :                                                                                             \
-                         : "r"(lightSet)                                                                               \
-                         : "memory")
+/* Clears the 18 quadwords of a light set. */
+#define XglLightSetClear(lightSet) memset((lightSet), 0, 0x120)
 
 extern s32 x3_gXglLightDefaultsCached;
 static XglLightSet gXglLightDefaultSet;
@@ -359,7 +305,7 @@ void x3_xglLightPackEvaluate(XglLightPack *pack, f32 curveTime) {
             case XGL_LIGHT_CHANNEL_ZERO: keyValues[channel] = 0.0f; break;
             case XGL_LIGHT_CHANNEL_ONE: keyValues[channel] = 1.0f; break;
             case XGL_LIGHT_CHANNEL_CURVE:
-                while (((s32)cursor & 0xf) != 0) {
+                while (((uintptr_t)cursor & 0xf) != 0) {
                     cursor++;
                 }
                 keyValues[channel] = x3_xglLightPackSampleCurve(&cursor, curveTime);
@@ -674,7 +620,7 @@ void x3_xglLightColorScaleInvalidate(void) {
     }
 
 /* X2 xglVectorCopy, inlined: one quadword through $2. */
-static inline void x3_xglVectorCopy(void *destination, void *source) {
+static inline void lightVectorCopy(void *destination, void *source) {
     QuadwordCopy(destination, source);
 }
 
@@ -730,7 +676,7 @@ void x3_xglLightPackBuildLightSet(XglLightPack *pack, XglLightSet *lightSet, Vec
                 x3_xglVectorScale(&lightSet->ambientColorLower, &key->extent, key->intensity);
                 XGL_LIGHT_KEY_ROTATION(key)
                 x3_xglMatrixStackMulVector(&axisDir, &axisDir);
-                x3_xglVectorCopy(&lightSet->viewDirection, &axisDir);
+                lightVectorCopy(&lightSet->viewDirection, &axisDir);
                 break;
             case XGL_LIGHT_POINTS:
                 lightColor = &pointColor;
@@ -801,7 +747,7 @@ void x3_xglLightPackBuildLightSet(XglLightPack *pack, XglLightSet *lightSet, Vec
                 switch (packEntry->entryType) {
                 case XGL_LIGHT_POINT:
                     if (pointCount < XGL_LIGHT_POINTS) {
-                        x3_xglVectorCopy(lightSet->pointPositions[pointCount], &key->position);
+                        lightVectorCopy(lightSet->pointPositions[pointCount], &key->position);
                         x3_xglVectorScale((Vector4 *)lightSet->pointColors[pointCount], &key->color,
                                        key->intensity * XGL_LIGHT_POINT_COLOR_SCALE);
                         lightSet->pointPositions[pointCount][3] = 1.0f;
@@ -846,8 +792,8 @@ void x3_xglLightPackBuildLightSet(XglLightPack *pack, XglLightSet *lightSet, Vec
         int lightSlotIndex;
 
         for (lightSlotIndex = 0; lightSlotIndex < LIGHT_SLOT_COUNT; lightSlotIndex++) {
-            x3_xglVectorCopy(lightSet->colors[lightSlotIndex], &lightSlots.colors[lightSlotIndex]);
-            x3_xglVectorCopy(lightSet->directions[lightSlotIndex], &lightSlots.directions[lightSlotIndex]);
+            lightVectorCopy(lightSet->colors[lightSlotIndex], &lightSlots.colors[lightSlotIndex]);
+            lightVectorCopy(lightSet->directions[lightSlotIndex], &lightSlots.directions[lightSlotIndex]);
             lightSet->colors[lightSlotIndex][3] = 0;
         }
     }

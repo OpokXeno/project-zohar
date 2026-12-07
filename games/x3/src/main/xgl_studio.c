@@ -59,10 +59,11 @@ typedef struct Studio {
     XglCamera cameras[8];
 } Studio;
 
-/* One studio record slot of gStudioRecords (0xD80 bytes; the records are not Studio-sized). */
+/* One studio record slot of gStudioRecords (0xD80 bytes; the records are not Studio-sized). Aligned to 16 bytes as
+ * the Studio view needs (its cameras hold quadword matrices). */
 typedef struct StudioSlot {
     unsigned char unk_0000[0xD80];
-} StudioSlot;
+} __attribute__((aligned(16))) StudioSlot;
 
 /* Number of studio records in gStudioRecords. */
 #define STUDIO_RECORD_COUNT 4
@@ -242,3 +243,19 @@ s32 x3_gStudioEntrySkip = 0;
 s32 x3_gStudioSpareFlag = 0;
 s32 x3_gCullingMapNameTerminator = 0;
 StudioSlot x3_gStudioRecords[STUDIO_RECORD_COUNT];
+
+void x3_xglCameraPictureWidth(XglCamera *camera, int before, int now);
+
+/* The picture's width changed from before to now: both cameras of every studio record take it. */
+void x3_xglStudioPictureWidth(int before, int now) {
+    int studio_index;
+    int camera_index;
+
+    for (studio_index = 0; studio_index < STUDIO_RECORD_COUNT; studio_index++) {
+        Studio *studio = (Studio *)&x3_gStudioRecords[studio_index];
+
+        for (camera_index = 0; camera_index < 2; camera_index++) {
+            x3_xglCameraPictureWidth(&studio->cameras[camera_index], before, now);
+        }
+    }
+}

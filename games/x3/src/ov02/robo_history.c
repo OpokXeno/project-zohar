@@ -2,6 +2,24 @@
  * Battle TU 82: 0x00aaca68..0x00aace98 (12 functions). The command slots and the target lookups of a battle unit.
  */
 #include "common.h"
+#include "ov02/robo_param.h"
+#include "ov02/robo_res.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_motion.h"
+#include "ov02/robo_order.h"
+#include "ov02/robo_cmd.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_menu.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 #include "main/mcSaveImage.h"
 #include "ov02/battle_data_records.h"
 #include "ov02/robo.h"
@@ -17,7 +35,6 @@ s32 x3_roboCursorMemoryOn(void) {
     return x3_gSaveImage.cursorMemoryOff == 0;
 }
 
-s32 x3_roboActorIsManual(BattleActor *actor);
 
 /* 1 when the actor is a player unit under manual control or the leader, so that its menu choices are remembered. */
 s32 x3_unitCommandSlotActive(BattleActor *actor) {
@@ -61,13 +78,11 @@ void x3_unitSetCommandUnitIndex(BattleActor *actor, s32 commandArg) {
 
 /* Stores the selected command index in the actor, and in command slot 1 when the slot is active. */
 void x3_unitSetCommandIndex(BattleActor *actor, s32 commandIndex) {
-    /* kept: the original calls unitCommandSlotActive without the actor argument. */
-    extern s32 x3_unitCommandSlotActive();
     s32 *commandSlots;
 
     commandSlots = gManualCommandMemory;
     actor->selectedCommandIndex = commandIndex;
-    if (x3_unitCommandSlotActive()) {
+    if (x3_unitCommandSlotActive(actor)) {
         commandSlots[1] = commandIndex;
     }
 }
@@ -77,8 +92,6 @@ void x3_unitSetCommandIndex(BattleActor *actor, s32 commandIndex) {
  * command slot 2 or 3 when the unit's command slot is active.
  */
 void x3_unitSetCommandTarget(BattleActor *actor, s32 commandIndex, s32 commandArg) {
-    /* kept: the original calls unitCommandSlotActive without the actor argument. */
-    extern s32 x3_unitCommandSlotActive();
     s32 *commandSlots;
     CombatCommand *battleSlotEntry;
 
@@ -160,8 +173,6 @@ s32 x3_roboSideFirstSlot(BattleActor *actor, s32 side) {
     return -1;
 }
 
-s32 x3_battleActorFirstOpponentSlot(BattleActor *actor);
-s32 x3_battleActorFirstAllySlot(BattleActor *actor);
 
 /* The stored command target (an opponent or ally slot, by the slot flag), else the first such unit with a handle. */
 s32 x3_unitGetCommandTarget(BattleActor *actor, s32 commandIndex) {

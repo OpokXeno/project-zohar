@@ -8,14 +8,22 @@
 #include "main/xgl_2.h"
 #include "vu0_macro.h"
 #include "quadword.h"
-
-/* One value of the scratchpad block at 0x70000000 (the effect work area). */
-#define SV_SCRATCHPAD_SORT_KEYS ((SvLineSortKey *)0x70000000)
+#include "main/xgl_render.h"
+#include "main/seft.h"
+#include "main/vu0_matrix.h"
+#include "x3_effect.h"
+#include "x3_draw.h"
+#include "x3_page.h"
+#include "engine/zgs_vec.h"
+#include "engine/zgs_console_float.h"
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+#include "main/sefEffectTable.h"
+#include "main/m_math.h"
 
 struct XglLightSet;
 void *x3_sefLightSetActiveGet(void);
-/* A vector kept as a plain float[4] (like sceVu0FVECTOR); its w is element 3. Vector4 here changes the
- * address arithmetic of the w stores, so the casts to Vector4 * at the calls stay. */
 /* 16-byte aligned in the original (its copies use ld/sd); the getters below only take its address. */
 extern XglLightSet x3_sefActiveLightSet;
 
@@ -67,15 +75,6 @@ void x3_svSortReset(void) {
     memset(x3_svDepthNodes, -1, 13200);
 }
 
-/* The camera select word: bits 2-3 are the scene mode (0 battle, 1 field, 2 viewers; the same layout sefGeometry.c
- * reads). */
-typedef struct CameraSelectFlags {
-    u64 unmodeled_lo : 2;
-    u64 sceneMode : 2;
-    u64 unmodeled_hi : 60;
-} CameraSelectFlags;
-
-extern u64 gCameraSelectFlags;
 
 /*
  * Inserts one node into depth bucket bucketIndex (40 buckets, depth * 20 clamped to 39)
@@ -92,7 +91,7 @@ void x3_svDepthListInsert(int itemId, int itemFlags, float depth) {
     int nextNodeIndex;
 
     if (depth < 0.0f) {
-        if (((CameraSelectFlags *)&gCameraSelectFlags)->sceneMode != 2) {
+        if (((int)((x3_gSbStudioBlock[2] >> 2) & 3)) != 2) {
             return;
         }
         depth = 0.0f;
@@ -138,45 +137,10 @@ void x3_svDepthListInsert(int itemId, int itemFlags, float depth) {
 /* Row-major 4x4 float matrix. */
 #define SV_ENTRY_COUNT 140
 
-/* SvTypeListEntry.resourceKind, equal to the chunk kind it was built from. */
-enum { SV_RES_CLUT = 3, SV_RES_IMAGE = 4, SV_RES_SCRIPT = 5, SV_RES_MODEL = 6 };
-
-typedef struct SvResourceBlob {
-    unsigned int byteSize;
-    unsigned char unmodeled_04[4];
-    short kind;
-    unsigned short typeFlags;
-    char payload[0x34];
-} SvResourceBlob;
-
 /* Byte offset from a base pointer by a runtime amount read from the data (no field expresses it). */
 #define BYTE_OFFSET(base, off) ((u8 *)(base) + (off))
 /* The chunk after this one: chunks are laid out back to back, each byteSize bytes long. */
 #define SV_CHUNK_NEXT(chunk) ((SvResourceBlob *)BYTE_OFFSET(chunk, (chunk)->byteSize))
-
-typedef struct SvImageBlob {
-    unsigned int byteSize;
-    unsigned int pixelDataSize; /* bytes of pixel data after the header */
-    unsigned char unmodeled_08[2];
-    unsigned short typeFlags;
-    unsigned short width;
-    unsigned short height;
-    short bitsPerPixel;
-    unsigned char unmodeled_12[2];
-    char name[0x2C];
-} SvImageBlob;
-
-/* A CLUT chunk: the payload's leading halfwords are the size and depth, the name follows at +0x14. */
-typedef struct SvClutBlob {
-    unsigned char unmodeled_00[10];
-    unsigned short typeFlags;
-    unsigned short width;
-    unsigned short height;
-    unsigned short bitsPerPixel;
-    unsigned char unmodeled_12[2];
-    char name[0x2C];
-    unsigned char data[1];
-} SvClutBlob;
 
 extern int x3__draw3D;
 
@@ -189,18 +153,9 @@ SvTypeListEntry *x3_svGetImageListItem(int type, unsigned int flags);
 #define GS_PSMT8 0x13
 #define GS_PSMT4 0x14
 
-XglPacket *x3_xglPacketGetCurrent(void);
-void sceVif1PkCnt(XglPacket *packet, unsigned int count);
-void sceVif1PkAddCode(XglPacket *packet, unsigned int tag);
-void sceVif1PkRef(XglPacket *packet, const void *data, unsigned int qwc, unsigned int a3, unsigned int a4,
-                  unsigned int a5);
-void sceVif1PkOpenUpkCode(XglPacket *packet, unsigned int address, unsigned int format, unsigned int a3,
-                          unsigned int a4);
-void sceVif1PkCloseUpkCode(XglPacket *packet);
-void sceVif1PkAddUpkData128N(XglPacket *packet, const void *data, unsigned int count);
 static int svDrawMode;
 void x3_svDrawListAppend(int code, int operandA, int operandB);
-void x3_svDrawListEmit(XglPacket *packet, DrawListEntry *entry, int pendingCount);
+void x3_svDrawListEmit(DrawListEntry *entry, int pendingCount);
 
 /* Queued records that trigger svDrawListFlush from svDrawListTryFlush. */
 #define SV_DRAW_LIST_FLUSH_THRESHOLD 0x1AE
@@ -223,12 +178,7 @@ typedef struct SvDrawMode {
 } SvDrawMode;
 
 extern SvDrawMode x3_svDrawModeTagTable[16];
-extern int svStaticRefQuadwordCount[];
-extern unsigned char svStaticRefQuadwords[];
 extern DrawStatePacket *x3_svDrawStatePacket;
-void sceVif1PkAddUpkData128(XglPacket *packet, Quadword word);
-extern u8 gSvDrawModeProgramA[];
-extern u8 gSvDrawModeProgramB[];
 
 /* VRAM size svAddImage reserves for a square 4-bit image of at most 16 pixels. */
 #define SV_IMAGE_SQUARE_4BIT_VRAM 0x100
@@ -250,8 +200,6 @@ const Matrix4 x3_svUnitQuadCornerMatrix = {
     {0.0f, 0.0f, 1.0f, 0.0f}, {1.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 0.0f}};
 SvTypeList *x3_svGetTypeList(int type);
 SvTypeListEntry *x3_svGetImageListItemSub(int type, unsigned int flags);
-int sceVif1PkRefLoadImage(void *packet, u16 basePointer, int psm, int bufferWidth, const void *data, int quadwordCount,
-                          int, int, int, int);
 
 int x3_svAddModel(SvTypeList *resourceTypeList, SvResourceBlob *chunk);
 int x3_svAddScript(SvTypeList *resourceTypeList, SvResourceBlob *chunk);
@@ -297,7 +245,14 @@ extern void *x3_xglPacketReserve(int);
  * Reserves the draw-list packet for this frame, sized from the scene mode and the draw-kind buffer counts,
  * starts the list in it and returns the reserved size.
  */
-u8 *x3_svDrawListBegin(int useFirst) {
+/* The records of the batch being built for the draw programs (see svQueue below). */
+static int svQueueCount;
+
+/*
+ * Reserves the draw-list packet for this frame, sized from the scene mode and the draw-kind buffer counts,
+ * starts the list in it and returns the reserved size.
+ */
+int x3_svDrawListBegin(int useFirst) {
     DrawKindEntry *drawKind;
     DrawListWithCapacity *list;
     int sceneMode;
@@ -307,7 +262,7 @@ u8 *x3_svDrawListBegin(int useFirst) {
     void *packet;
 
     drawKind = (DrawKindEntry *)x3_sefEffectTallyAt(0x2C);
-    sceneMode = ((CameraSelectFlags *)&gCameraSelectFlags)->sceneMode;
+    sceneMode = ((int)((x3_gSbStudioBlock[2] >> 2) & 3));
     if (sceneMode == 2) {
         baseOffset = 0x1000;
         bufferBytes = 0x400;
@@ -330,6 +285,7 @@ u8 *x3_svDrawListBegin(int useFirst) {
     list = &x3_svDrawList;
     list->list.entries = 0;
     list->capacity = 0;
+    svQueueCount = 0;
     if (packetSize == 0) {
         return 0;
     }
@@ -342,153 +298,30 @@ u8 *x3_svDrawListBegin(int useFirst) {
     list->list.end_index = 0;
     list->list.begin_index = 0;
     list->capacity = packetSize;
-    return (u8 *)packetSize;
+    return packetSize;
 }
 
 /*
- * Appends one draw record at the end cursor: a VIF FLUSH, STCYCL 4,4, an
- * UNPACK to VU address `vuAddress` and the operands. The record starts at the
- * old end, which becomes begin_index, and end_index moves on by 2.
+ * Appends the first record of a batch at the end cursor: the program address and the operands. The record starts at
+ * the old end, which becomes begin_index, and end_index moves on by 2.
  */
 void x3_svDrawListAppend(int vuAddress, int operandA, int operandB) {
     DrawListEntry *flushRecord;
 
     x3_svDrawList.list.begin_index = x3_svDrawList.list.end_index;
+    /* Records of the batch before that were not sent are not sent with this one either. */
+    svQueueCount = 0;
     flushRecord = SV_DRAW_LIST_BEGIN_RECORD;
-    flushRecord->payload = 0;
-    flushRecord->flush_word = 0x11000000;
-    flushRecord->nop_word = 0;
-    flushRecord->stcycl_word = 0x01000404;
-    flushRecord->unpack_word = vuAddress | 0x6C010000;
+    memset(flushRecord, 0, sizeof(*flushRecord));
+    flushRecord->unpack_word = vuAddress;
     flushRecord->count_word = 0;
     flushRecord->operand_a = operandA;
     flushRecord->operand_b = operandB;
     x3_svDrawList.list.end_index += 2;
 }
 
-/* A 16-byte slot of the draw list: one quadword, or its four words (the UNPACK header is word 3). */
-typedef union DrawListSlot {
-    Quadword quad;
-    struct {
-        unsigned int word0;
-        unsigned int word1;
-        unsigned int word2;
-        unsigned int unpack_word;
-    };
-} DrawListSlot;
-
-/* Emits the VIF packet for `count` records at `entry`: sceVif1PkRef calls and UNPACK headers, split at 0x100 records.
- */
-void x3_svDrawListEmit(XglPacket *packet, DrawListEntry *pendingRecords, int pendingCount) {
-    DrawListEntry *batchUnpackRecord;
-    DrawListSlot *drawSlots;
-    int drawMode;
-    int divisor;
-    int countMinusOne;
-    const void *recordsAddress;
-    Quadword carriedQuad;
-
-    drawMode = svDrawMode;
-    recordsAddress = (const void *)((uintptr_t)pendingRecords & 0xfffffff);
-    divisor = x3_svDrawModeTagTable[drawMode].recordQuadwords;
-    batchUnpackRecord = SV_DRAW_LIST_BEGIN_RECORD;
-    drawSlots = (DrawListSlot *)batchUnpackRecord;
-    countMinusOne = pendingCount - 1;
-    if (drawMode == 13) {
-        batchUnpackRecord->count_word = (pendingCount - 8) / divisor;
-        batchUnpackRecord->operand_a = divisor;
-    } else if (drawMode == 14) {
-        batchUnpackRecord->count_word = ((pendingCount - 14) / divisor) >> 1;
-        batchUnpackRecord->operand_a = divisor;
-    } else {
-        batchUnpackRecord->count_word = countMinusOne / divisor;
-        batchUnpackRecord->operand_a = divisor;
-    }
-    if (countMinusOne < 256) {
-        batchUnpackRecord->unpack_word = (countMinusOne << 16) | 0x6C000028;
-        sceVif1PkRef(packet, recordsAddress, pendingCount, 0, 0, 0);
-        return;
-    }
-    if (countMinusOne == 256) {
-        batchUnpackRecord->unpack_word = 0x6C000028;
-        sceVif1PkRef(packet, recordsAddress, pendingCount, 0, 0, 0);
-        return;
-    }
-    batchUnpackRecord->unpack_word = 0x6C000028;
-    carriedQuad = drawSlots[257].quad;
-    sceVif1PkRef(packet, recordsAddress, 257, 0, 0, 0);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenUpkCode(packet, 296, 108, 4, 4);
-    sceVif1PkAddUpkData128(packet, carriedQuad);
-    sceVif1PkCloseUpkCode(packet);
-    if (countMinusOne == 257) {
-        return;
-    }
-    drawSlots[257].quad = 0;
-    drawSlots[257].unpack_word = ((countMinusOne - 257) << 16) | 0x6C000129;
-    sceVif1PkRef(packet, &drawSlots[257], countMinusOne - 256, 0, 0, 0);
-}
-
-/*
- * Flushes the queued draw records. Runs only with at least three queued,
- * _draw3D != 2 and svDrawMode > 0: it emits the records, FLUSHes, calls the
- * draw microprogram of the current mode (MSCAL), then appends record 0x28.
- */
-void x3_svDrawListFlush(int pendingCount) {
-    XglPacket *packet;
-    u32 tag;
-    DrawListEntry *flushRecord;
-
-    if (pendingCount >= 3 && x3__draw3D != SV_RENDER_3D_MODEL && svDrawMode > 0) {
-        packet = x3_xglPacketGetCurrent();
-        x3_svDrawListEmit(packet, SV_DRAW_LIST_BEGIN_RECORD, pendingCount);
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddCode(packet, 0x11000000);
-        tag = x3_svDrawModeTagTable[svDrawMode].programAddress;
-        sceVif1PkAddCode(packet, (tag >> 3) | 0x14000000);
-        sceVif1PkAddCode(packet, 0x11000000);
-        flushRecord = SV_DRAW_LIST_BEGIN_RECORD;
-        x3_svDrawListAppend(0x28, flushRecord->operand_a, flushRecord->operand_b);
-    }
-}
-
-/* Flushes the draw list once it holds SV_DRAW_LIST_FLUSH_THRESHOLD pending records. */
-void x3_svDrawListTryFlush(void) {
-    int pendingCount;
-
-    pendingCount = x3_svDrawList.list.end_index - x3_svDrawList.list.begin_index;
-    if (pendingCount >= SV_DRAW_LIST_FLUSH_THRESHOLD) {
-        x3_svDrawListFlush(pendingCount);
-    }
-}
-
-/* Sends the static reference quadwords (svStaticRefQuadwords, count svStaticRefQuadwordCount[0]) to VIF. */
-void x3_svDrawSendStaticRef(void) {
-    XglPacket *packet;
-
-    packet = x3_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddCode(packet, 0x11000000);
-    sceVif1PkRef(packet, svStaticRefQuadwords, svStaticRefQuadwordCount[0], 0, 0, 0);
-}
-
-extern s16 x3_gRenderStateBlock[];
-/* One GS register setting of a packed A+D packet. */
-typedef struct SvGsRegister {
-    u64 value;
-    u64 address;
-} SvGsRegister;
-
-/* The GIF tag of the view frame packet, its five constant registers, FRAME_1 and SCISSOR_1 (filled for each frame). */
-extern SvGsRegister x3_gSvViewGsRegisters[8];
-/* The 2D view offset and view scale. */
-extern Vector4 x3_gSvViewOffsetScale[2];
-extern int x3_svEffectSceneFlag;
-extern const Matrix4 x3_MMathUnitMatrix;
-extern const Matrix4 x3_svUnitQuadCornerMatrix;
-extern char D_50[];
-struct XglCamera *x3_xglStudioGetActiveCamera(void);
-
+/* The view block the view setup program took: the unit rotation, the screen scale and offset, and the texture corners
+ * of the unit quad. */
 typedef struct SvViewUpload {
     Matrix4 unitRotation;
     Vector4 scale;
@@ -496,108 +329,464 @@ typedef struct SvViewUpload {
     Matrix4 viewMatrix;
 } SvViewUpload;
 
-extern SvViewUpload x3_svViewUpload;
-DrawListWithCapacity x3_svDrawList;
+/*
+ * The draw programs.
+ *
+ * The original ran a program of its vector unit 1 over each batch of records: it moved the record's point into the
+ * camera's clip space, built the four corners of the record's quad from the corner table of the state block, tested
+ * them against the clip volume, divided them, took them to the drawing coordinates and handed each record to the
+ * graphics chip as a textured, blended triangle strip of four vertices with the record's texture, test and blend
+ * words. Here the records of a batch are kept as they are appended (svQueue) and the same computation is made in C
+ * when the batch runs (sv_emit_run_draw_program); the strips go to the render services through x3_effect.h.
+ */
 
-typedef union {
-    float f;
-    u32 w;
-} CameraFloatCell;
+/* What the program held when a batch ran: the view block of the last view setup (the screen scale and offset, and the
+ * texture corners of the unit quad) and the state block last sent (the clip matrix, the base matrix, the corner table
+ * and the clamp). */
+static SvViewUpload svProgramView;
+static DrawStatePacket svProgramState;
+/* Lane z of the first record of the batch (svFogValue): nonzero when the record's scale applies before its point. */
+static int svProgramScaleFirst;
 
-/* One quadword through t0; an inline helper, so the copies the two arms below end with stay one asm statement. */
-static inline void svViewCopyQuadword(Vector4 *copyDestination, Vector4 *copySource) {
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "=m"(*copyDestination), "+m"(*copySource)
-                         : "r"(copyDestination), "r"(copySource)
-                         : "$8", "memory");
+/* The records a batch can hold: the list is sent at SV_DRAW_LIST_FLUSH_THRESHOLD quadwords, which is at most 31 records
+ * of the smallest kind, and a polygon pass is sent on its own. */
+#define SV_QUEUE_RECORDS 64
+/* The most vertices of a polygon cut by sefClipPolygon: the quad and one more per clip plane. */
+#define SV_POLYGON_VERTICES 9
+
+/* One record of a batch as the program read it. A pair has two layers that share the corners: the first draws the
+ * second image into the destination alpha only, the second blends the first image by it. */
+typedef struct SvQueuedRecord {
+    int layers;
+    u64 tex0[2];
+    u64 test[2];
+    u64 alpha[2];
+    Vector4 offset[2]; /* the texture offset of each layer, added to the texture corners of the unit quad */
+    int color[4];
+    Vector4 position; /* the record's point */
+    Vector4 point;    /* the point moved into the record's place (the point's point vector) */
+    Vector4 coords;   /* the size of the image on each axis */
+    Vector4 scale;    /* the scale of each row */
+    Matrix4 matrix;
+    /* A polygon pass (modes 13 and 14): its clamp and its cut vertices with their texture positions. */
+    unsigned int clamp;
+    int vertexCount;
+    Vector4 vertex[SV_POLYGON_VERTICES];
+    Vector4 texCoord[SV_POLYGON_VERTICES];
+} SvQueuedRecord;
+
+static SvQueuedRecord svQueue[SV_QUEUE_RECORDS];
+
+static void svProgramRun(int drawMode);
+
+/* The next free record of the batch. A full batch, which the list's own threshold prevents, is drawn first. */
+static SvQueuedRecord *svQueueNext(void) {
+    SvQueuedRecord *record;
+
+    if (svQueueCount >= SV_QUEUE_RECORDS) {
+        svProgramRun(svDrawMode);
+    }
+    record = &svQueue[svQueueCount++];
+    memset(record, 0, sizeof(*record));
+    return record;
+}
+
+/* A texture offset as a 2D point keeps it: two floats in one doubleword. */
+static Vector4 svOffsetFromWord(u64 word) {
+    float pair[2];
+
+    memcpy(pair, &word, sizeof(pair));
+    return zgs_vec_make(pair[0], pair[1], 0.0f, 0.0f);
+}
+
+/* out = v.x * m[0] + v.y * m[1] + v.z * m[2] + v.w * m[3], lane by lane, summed in that order as the program did. */
+static void svProgramApply(float out[4], const float v[4], const float m[4][4]) {
+    float r[4];
+    int lane;
+
+    for (lane = 0; lane < 4; lane++) {
+        r[lane] = v[0] * m[0][lane] + v[1] * m[1][lane];
+        r[lane] = r[lane] + v[2] * m[2][lane];
+        r[lane] = r[lane] + v[3] * m[3][lane];
+    }
+    memcpy(out, r, sizeof(r));
+}
+
+/* Rows 0 to 3 times the four lanes of scale. */
+static void svProgramScaleRows(float rows[4][4], const float scale[4]) {
+    int row;
+    int lane;
+
+    for (row = 0; row < 4; row++) {
+        for (lane = 0; lane < 4; lane++) {
+            rows[row][lane] *= scale[row];
+        }
+    }
+}
+
+/* Moves row 3 by the record's point through rows 0 to 2 and scales the rows by the record's scale, the scale first when
+ * the batch says so. */
+static void svProgramPlace(float rows[4][4], const SvQueuedRecord *record) {
+    const float point[4] = {record->point.x, record->point.y, record->point.z, 1.0f};
+
+    if (svProgramScaleFirst) {
+        svProgramScaleRows(rows, &record->scale.x);
+        svProgramApply(rows[3], point, rows);
+    } else {
+        svProgramApply(rows[3], point, rows);
+        svProgramScaleRows(rows, &record->scale.x);
+    }
+}
+
+/* The four rows the corners of a record go through, by draw mode:
+ *   1, 2: billboard. The record's matrix through the base matrix of the state block (the camera's turn), its point
+ *         through the clip matrix as row 3.
+ *   3, 4: screen sprite. The record's matrix rows as they are, its position as row 3.
+ *   5 to 10: board. The record's matrix through the clip matrix, its point through it as row 3.
+ *   11: the record's own rows, scaled; 12: the base matrix rows, scaled (the pair form does not read the record's).
+ * Then each row is scaled by the size of the image on its axis. */
+static void svProgramRows(const SvQueuedRecord *record, int drawMode, float rows[4][4]) {
+    const float (*clip)[4] = (const float (*)[4])svProgramState.matrixA;
+    const float (*base)[4] = (const float (*)[4])svProgramState.baseMatrix;
+    const float (*matrix)[4] = (const float (*)[4])record->matrix;
+    const float *scale = &record->scale.x;
+    float center[4];
+    float axes[4][4];
+    int row;
+    int lane;
+
+    switch (drawMode) {
+    case 1:
+    case 2:
+        svProgramApply(center, &record->position.x, clip);
+        memcpy(axes[0], base[0], sizeof(axes[0]));
+        memcpy(axes[1], base[1], sizeof(axes[1]));
+        memcpy(axes[2], base[2], sizeof(axes[2]));
+        memcpy(axes[3], center, sizeof(axes[3]));
+        for (row = 0; row < 4; row++) {
+            svProgramApply(rows[row], matrix[row], axes);
+        }
+        svProgramPlace(rows, record);
+        break;
+    case 3:
+    case 4:
+        memcpy(rows, matrix, sizeof(float) * 12);
+        if (svProgramScaleFirst) {
+            for (row = 0; row < 3; row++) {
+                for (lane = 0; lane < 4; lane++) {
+                    rows[row][lane] *= scale[row];
+                }
+            }
+            for (lane = 0; lane < 4; lane++) {
+                rows[3][lane] = (&record->position.x)[lane] * scale[3];
+            }
+            {
+                const float point[4] = {record->point.x, record->point.y, record->point.z, 1.0f};
+
+                svProgramApply(rows[3], point, rows);
+            }
+        } else {
+            const float point[4] = {record->point.x, record->point.y, record->point.z, 1.0f};
+
+            memcpy(rows[3], &record->position.x, sizeof(rows[3]));
+            svProgramApply(rows[3], point, rows);
+            svProgramScaleRows(rows, scale);
+        }
+        break;
+    case 11:
+    case 12:
+        svProgramApply(center, &record->position.x, clip);
+        for (row = 0; row < 3; row++) {
+            for (lane = 0; lane < 4; lane++) {
+                rows[row][lane] = (drawMode == 11 ? matrix[row][lane] : base[row][lane]) * scale[row];
+            }
+        }
+        for (lane = 0; lane < 4; lane++) {
+            rows[3][lane] = center[lane] * scale[3];
+        }
+        break;
+    default:
+        svProgramApply(center, &record->position.x, clip);
+        memcpy(axes[0], clip[0], sizeof(axes[0]));
+        memcpy(axes[1], clip[1], sizeof(axes[1]));
+        memcpy(axes[2], clip[2], sizeof(axes[2]));
+        memcpy(axes[3], center, sizeof(axes[3]));
+        for (row = 0; row < 4; row++) {
+            svProgramApply(rows[row], matrix[row], axes);
+        }
+        svProgramPlace(rows, record);
+        break;
+    }
+    svProgramScaleRows(rows, &record->coords.x);
+}
+
+/* Whether a point in clip space lies outside: x, y or z beyond the magnitude of its w. */
+static int svProgramOutside(const float point[4]) {
+    float w = fabsf(point[3]);
+
+    return point[0] > w || point[0] < -w || point[1] > w || point[1] < -w || point[2] > w || point[2] < -w;
+}
+
+/* The texture position of a vertex: the corner of the unit quad plus the layer's offset, s and t divided by its third
+ * lane (1 for the unit quad), which the vertex keeps as q times the perspective factor. */
+static void svProgramTexture(Zr2dVertex *vertex, const float corner[4], const Vector4 *offset, float perspective,
+                             const float stScale[2]) {
+    float s = corner[0] + offset->x;
+    float t = corner[1] + offset->y;
+    float q = corner[2] + offset->z;
+
+    if (q != 0.0f) {
+        s /= q;
+        t /= q;
+    }
+    vertex->s = s * stScale[0];
+    vertex->t = t * stScale[1];
+    vertex->q = q * perspective;
+}
+
+/* Draws one record of a sprite mode as the program kicked it: both layers of a pair with the same corners. */
+static void svProgramDrawQuad(const SvQueuedRecord *record, int drawMode) {
+    const float (*corners)[4] = (const float (*)[4])svProgramState.corners;
+    const float (*unit)[4] = (const float (*)[4])svProgramView.viewMatrix;
+    unsigned int clamp = (unsigned int)svProgramState.clamp.data;
+    float rows[4][4];
+    float clip[4][4];
+    float divided[4][3];
+    float perspective[4];
+    int corner;
+    int layer;
+
+    svProgramRows(record, drawMode, rows);
+    for (corner = 0; corner < 4; corner++) {
+        const float at[4] = {corners[corner][0], corners[corner][1], corners[corner][2], 1.0f};
+
+        svProgramApply(clip[corner], at, rows);
+    }
+    if (drawMode == 3 || drawMode == 4) {
+        /* Screen sprites: scaled and offset without a divide and without a clip test. */
+        for (corner = 0; corner < 4; corner++) {
+            memcpy(divided[corner], clip[corner], sizeof(divided[corner]));
+            perspective[corner] = 1.0f;
+        }
+    } else {
+        for (corner = 0; corner < 4; corner++) {
+            if (svProgramOutside(clip[corner])) {
+                return;
+            }
+        }
+        for (corner = 0; corner < 4; corner++) {
+            /* Boards divide each corner by its own w and keep 1 / w for the texture; the other modes divide every
+             * corner by the first corner's w. */
+            float q = drawMode >= 5 && drawMode <= 10 ? zgs_console_div(1.0f, clip[corner][3])
+                                                      : zgs_console_div(1.0f, clip[0][3]);
+
+            divided[corner][0] = clip[corner][0] * q;
+            divided[corner][1] = clip[corner][1] * q;
+            divided[corner][2] = clip[corner][2] * q;
+            perspective[corner] = drawMode >= 5 && drawMode <= 10 ? q : 1.0f;
+        }
+    }
+    for (layer = 0; layer < record->layers; layer++) {
+        Zr2dVertex vertices[4];
+        ZrState state;
+        float stScale[2];
+
+        if (!x3_effect_state(&state, record->tex0[layer], record->test[layer], record->alpha[layer], clamp, stScale)) {
+            continue;
+        }
+        for (corner = 0; corner < 4; corner++) {
+            x3_effect_vertex(&vertices[corner], divided[corner], 0.0f, 0.0f, 1.0f, x3_effect_rgba(record->color));
+            svProgramTexture(&vertices[corner], unit[corner], &record->offset[layer], perspective[corner], stScale);
+        }
+        x3_effect_draw(&state, X3_EFFECT_STRIP, vertices, 4);
+    }
+}
+
+/* Draws one polygon pass (modes 13 and 14): every vertex through the clip matrix and divided by its own w, its texture
+ * position kept with 1 / w, as a fan. sefClipPolygon cut it on the main processor, so no vertex is tested. */
+static void svProgramDrawPolygon(const SvQueuedRecord *record) {
+    const float (*clip)[4] = (const float (*)[4])svProgramState.matrixA;
+    Zr2dVertex vertices[SV_POLYGON_VERTICES];
+    ZrState state;
+    float stScale[2];
+    int i;
+
+    if (!x3_effect_state(&state, record->tex0[0], record->test[0], record->alpha[0], record->clamp, stScale)) {
+        return;
+    }
+    for (i = 0; i < record->vertexCount; i++) {
+        const float at[4] = {record->vertex[i].x, record->vertex[i].y, record->vertex[i].z, 1.0f};
+        float point[4];
+        float divided[3];
+        float q;
+
+        svProgramApply(point, at, clip);
+        q = zgs_console_div(1.0f, point[3]);
+        divided[0] = point[0] * q;
+        divided[1] = point[1] * q;
+        divided[2] = point[2] * q;
+        x3_effect_vertex(&vertices[i], divided, 0.0f, 0.0f, 1.0f, x3_effect_rgba(record->color));
+        svProgramTexture(&vertices[i], &record->texCoord[i].x, &record->offset[0], q, stScale);
+    }
+    x3_effect_draw(&state, X3_EFFECT_FAN, vertices, record->vertexCount);
+}
+
+/* Runs the program of drawMode over the records of the batch, in their order, and empties the batch. */
+static void svProgramRun(int drawMode) {
+    int i;
+
+    for (i = 0; i < svQueueCount; i++) {
+        if (drawMode == 13 || drawMode == 14) {
+            svProgramDrawPolygon(&svQueue[i]);
+        } else if (drawMode > 0 && drawMode < 13) {
+            svProgramDrawQuad(&svQueue[i], drawMode);
+        }
+    }
+    svQueueCount = 0;
+}
+
+/* The original sent the queued batch to vector unit 1: pendingCount quadwords from the first record of the batch on,
+ * with the record count, the record size and lane z (svFogValue) in the first record. The records are already in
+ * svQueue; the lane decides the order of the scale and the point for the whole batch. */
+static void sv_emit_record_batch(int drawMode, int pendingCount, int recordCount, int quadwordsPerRecord,
+                                 int fogValue) {
+    (void)drawMode;
+    (void)pendingCount;
+    (void)recordCount;
+    (void)quadwordsPerRecord;
+    svProgramScaleFirst = fogValue != 0;
+}
+
+/* Sends the queued batch of pending_count quadwords that starts at the first record: the record count of the batch
+ * goes into the first record (modes 13 and 14 hold polygons of their own size). */
+void x3_svDrawListEmit(DrawListEntry *records, int pending_count) {
+    DrawListEntry *header;
+    int drawMode;
+    int divisor;
+    int countMinusOne;
+
+    drawMode = svDrawMode;
+    divisor = x3_svDrawModeTagTable[drawMode].recordQuadwords;
+    header = (DrawListEntry *)(x3_svDrawList.list.entries + x3_svDrawList.list.begin_index);
+    countMinusOne = pending_count - 1;
+    if (drawMode == 13) {
+        header->count_word = (pending_count - 8) / divisor;
+        header->operand_a = divisor;
+    } else if (drawMode == 14) {
+        header->count_word = ((pending_count - 14) / divisor) >> 1;
+        header->operand_a = divisor;
+    } else {
+        header->count_word = countMinusOne / divisor;
+        header->operand_a = divisor;
+    }
+    sv_emit_record_batch(drawMode, pending_count, header->count_word, header->operand_a, records->operand_b);
+}
+
+/* Draws the batch: the program of drawMode over every record of it (svProgramRun). */
+static void sv_emit_run_draw_program(int drawMode, unsigned int programAddress) {
+    (void)programAddress;
+    svProgramRun(drawMode);
 }
 
 /*
- * Uploads the per-frame view block to VU0: a 4-halfword camera block from gRenderStateBlock into
- * gSvUnitMatrix and gSvViewMatrix, the unit and view matrices, the scale and offset vectors
- * (from the 3D list or the camera, by _draw3D) and the 0xA-quadword view block.
+ * Flushes the queued draw records. Runs only with at least three queued,
+ * _draw3D != 2 and svDrawMode > 0: it sends the records, runs the draw
+ * program of the current mode, then starts the next batch with record 0x28.
  */
-/* The camera fields svUploadViewFrame reads: four float cells at +0x60..+0x6C (the unmodeled ones keep unk_XX), then
- * the view offset and scale vectors. */
-typedef struct SvViewCamera {
-    unsigned char unmodeled_00[0x60];
-    CameraFloatCell unk_60;
-    CameraFloatCell unk_64;
-    CameraFloatCell unk_68;
-    CameraFloatCell unk_6C;
-    Vector4 viewOffset; /* +0x70 */
-    Vector4 viewScale;  /* +0x80 */
-} SvViewCamera;
+void x3_svDrawListFlush(int pending_count) {
+    DrawListEntry *entry;
 
-/*
- * Uploads the view frame to VIF: the render-state words and scissor into gSvViewGsRegisters, then the view unit,
- * scale and offset block svViewUpload, each in its own VIF unpack.
- */
-void x3_svUploadViewFrame(void) {
-    XglPacket *packet;
-    SvViewCamera *camera;
-    u16 lowHalf;
-    s16 scaled;
-    int highByte;
-    s16 *scissor;
+    if (pending_count >= 3 && x3__draw3D != SV_RENDER_3D_MODEL && svDrawMode > 0) {
+        x3_svDrawListEmit((DrawListEntry *)(x3_svDrawList.list.entries + x3_svDrawList.list.begin_index), pending_count);
+        sv_emit_run_draw_program(svDrawMode, x3_svDrawModeTagTable[svDrawMode].programAddress);
+        entry = (DrawListEntry *)(x3_svDrawList.list.entries + x3_svDrawList.list.begin_index);
+        x3_svDrawListAppend(SV_DRAW_LIST_FLUSH_CODE, entry->operand_a, entry->operand_b);
+    }
+}
 
-    camera = (SvViewCamera *)x3_xglStudioGetActiveCamera();
-    packet = x3_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddCode(packet, 0x11000000);
+void x3_svDrawListTryFlush(void) {
+    int pending_count;
+
+    pending_count = x3_svDrawList.list.end_index - x3_svDrawList.list.begin_index;
+    if (pending_count >= SV_DRAW_LIST_FLUSH_THRESHOLD) {
+        x3_svDrawListFlush(pending_count);
+    }
+}
+
+/* The original sent its effect program (the static reference block) to the code memory of vector unit 1 here. The
+ * port's program is the C code of this file (svProgramRun), so nothing is sent. */
+void x3_svDrawSendStaticRef(void) {
+}
+
+/* The 2D view offset and view scale. */
+extern Vector4 x3_gSvViewOffsetScale[2];
+extern int x3_svEffectSceneFlag;
+extern const Matrix4 x3_MMathUnitMatrix;
+extern const Matrix4 x3_svUnitQuadCornerMatrix;
+struct XglCamera *x3_xglStudioGetActiveCamera(void);
+
+extern SvViewUpload x3_svViewUpload;
+DrawListWithCapacity x3_svDrawList;
+
+/* Takes the view setup as the program did: the screen scale and offset (z scaled by 1/16) and the texture corners of
+ * the unit quad, and the clamp of the original's setup block (CLAMP_1 5: clamped in u and v), which the particles of
+ * sdv.c draw with. The screen of a camera spans the picture's own width, the default screen of the 2D sprites
+ * (_draw3D 1) the original picture. */
+static void sv_emit_view_setup(const SvViewUpload *view) {
+    svProgramView = *view;
+    if (x3__draw3D == 1) {
+        x3_effect_view_set_screen(&view->scale.x, &view->offset.x, (float)X3_DRAW_ORIGIN_X, (float)X3_DRAW_ORIGIN_Y,
+                                  ZR_ANCHOR_CENTRE);
+    } else {
+        x3_effect_view_set_screen(&view->scale.x, &view->offset.x,
+                                  2048.0f - (float)(x3_gRenderStateBlock.frame_width / 2),
+                                  2048.0f - (float)(x3_gRenderStateBlock.frame_height / 2), ZR_ANCHOR_PICTURE);
+    }
+    x3_effect_view_set_clamp(5);
+}
+
+/* The picture the effects draw into, which the original's FRAME_1 register of the view packet named: the work page
+ * (work_buffer_base) for the effect scene, the display page (display_buffer_base) otherwise. */
+static void sv_emit_view_target(void) {
+    unsigned int base;
+    int page;
 
     if (x3_svEffectSceneFlag != 0) {
-        scaled = x3_gRenderStateBlock[2] / 64;
-        lowHalf = ((u16 *)x3_gRenderStateBlock)[7];
-        highByte = x3_gRenderStateBlock[1];
-        x3_gSvViewGsRegisters[6].value = lowHalf | ((u64)scaled << 16) | ((u64)highByte << 24);
+        base = x3_gRenderStateBlock.work_buffer_base;
     } else {
-        scaled = x3_gRenderStateBlock[2] / 64;
-        lowHalf = ((u16 *)x3_gRenderStateBlock)[11];
-        highByte = x3_gRenderStateBlock[1];
-        x3_gSvViewGsRegisters[6].value = lowHalf | ((u64)scaled << 16) | ((u64)highByte << 24);
+        base = x3_gRenderStateBlock.display_buffer_base;
     }
+    page = x3_pageOfBase(base);
+    if (page >= 0) {
+        x3_pageTarget(page);
+    }
+}
 
-    scissor = (s16 *)&x3_gSvViewGsRegisters[7].value;
-    scissor[0] = (s16)camera->unk_60.f;
-    scissor[1] = (s16)((int)camera->unk_68.f - 1);
-    scissor[2] = (s16)camera->unk_64.f;
-    scissor[3] = (s16)((int)camera->unk_6C.f - 1);
+/*
+ * Sends the view frame: the target picture, then the view block svViewUpload (the unit rotation, the screen scale and
+ * offset of the active camera or, in 3D mode 1, the defaults, and svUnitQuadCornerMatrix) and the view setup program.
+ */
+void x3_svUploadViewFrame(void) {
+    XglCamera *camera;
 
-    sceVif1PkOpenUpkCode(packet, 0, 0x6C, 4, 4);
-    sceVif1PkAddUpkData128N(packet, x3_gSvViewGsRegisters, 8);
-    sceVif1PkCloseUpkCode(packet);
-
-    __asm__ __volatile__("lqc2 vf1, 32(%1)\n"
-                         "lqc2 vf2, 16(%1)\n"
-                         "lqc2 vf3, 0(%1)\n"
-                         "sqc2 vf0, 48(%0)\n"
-                         "sqc2 vf1, 32(%0)\n"
-                         "sqc2 vf2, 16(%0)\n"
-                         "sqc2 vf3, 0(%0)\n"
-                         :
-                         : "r"(x3_svViewUpload.unitRotation), "r"(x3_MMathUnitMatrix)
-                         : "memory");
-    QuadwordCopyMatrixT0(x3_svViewUpload.viewMatrix, x3_svUnitQuadCornerMatrix);
+    camera = x3_xglStudioGetActiveCamera();
+    sv_emit_view_target();
+    /* PORT: the original also set SCISSOR_1 from the camera's window (+0x60). The effect draws are not cut to it,
+     * the picture's own edges cut them. */
+    Vu0CopyUnitMatrix(x3_svViewUpload.unitRotation, x3_MMathUnitMatrix);
+    memcpy(x3_svViewUpload.viewMatrix, x3_svUnitQuadCornerMatrix, sizeof(Matrix4));
     if (x3__draw3D == 1) {
-        svViewCopyQuadword(&x3_svViewUpload.scale, &x3_gSvViewOffsetScale[1]);
-        svViewCopyQuadword(&x3_svViewUpload.offset, &x3_gSvViewOffsetScale[0]);
+        x3_svViewUpload.scale = x3_gSvViewOffsetScale[1];
+        x3_svViewUpload.offset = x3_gSvViewOffsetScale[0];
     } else {
-        svViewCopyQuadword(&x3_svViewUpload.scale, &camera->viewScale);
-        svViewCopyQuadword(&x3_svViewUpload.offset, &camera->viewOffset);
+        x3_svViewUpload.scale = camera->screen.screenScale;
+        x3_svViewUpload.offset = camera->screen.screenOffset;
     }
     x3_svViewUpload.scale.z = x3_svViewUpload.scale.z * 0.0625f;
     x3_svViewUpload.scale.w = 0;
     x3_svViewUpload.offset.z = x3_svViewUpload.offset.z * 0.0625f;
     x3_svViewUpload.offset.w = 0;
-
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenUpkCode(packet, 0xA, 0x6C, 4, 4);
-    sceVif1PkAddUpkData128N(packet, &x3_svViewUpload, 0xA);
-    sceVif1PkCloseUpkCode(packet);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddCode(packet, 0x11000000);
-    sceVif1PkAddCode(packet, ((unsigned int)D_50 >> 3) | 0x14000000);
+    sv_emit_view_setup(&x3_svViewUpload);
 }
 
 /* Fills the draw state packet: a GIF tag with the 0xE register list, CLAMP, ZBUF and the ALPHA entry alphaTableIndex of
@@ -624,26 +813,20 @@ void x3_svDrawSetState(int clampEnable, int alphaTableIndex, int clampRepeat) {
     statePacketAlias->alpha.data = alphaData;
 }
 
-/* Sends the draw state packet to VIF, then the tag address of the current mode (gSvDrawModeProgramA or
- * gSvDrawModeProgramB). */
-void x3_svDrawSubmitMode(void) {
-    XglPacket *packet;
+/* Takes the state block as the program did (svProgramState): the clip matrix, the base matrix, the corner table and the
+ * clamp of the records, which svProgramDrawQuad reads. The blend of the block is replaced by each record's own. */
+static void sv_emit_draw_state(const DrawStatePacket *state) {
+    svProgramState = *state;
+    x3_effect_view_set_clip(&state->matrixA[0][0]);
+}
 
-    packet = x3_xglPacketGetCurrent();
+/* Sends the draw state block, then runs the state program of the current mode (sprites or boards). Both programs took
+ * the same block. */
+void x3_svDrawSubmitMode(void) {
     if (x3__draw3D == SV_RENDER_3D_MODEL) {
         return;
     }
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddCode(packet, 0x11000000);
-    sceVif1PkOpenUpkCode(packet, 20, 108, 4, 4);
-    sceVif1PkAddUpkData128N(packet, x3_svDrawStatePacket, 16);
-    sceVif1PkCloseUpkCode(packet);
-    sceVif1PkAddCode(packet, 0x11000000);
-    if (svDrawMode < 5 || svDrawMode == 11 || svDrawMode == 12) {
-        sceVif1PkAddCode(packet, ((u32)gSvDrawModeProgramA >> 3) | 0x14000000);
-    } else {
-        sceVif1PkAddCode(packet, ((u32)gSvDrawModeProgramB >> 3) | 0x14000000);
-    }
+    sv_emit_draw_state(x3_svDrawStatePacket);
 }
 
 /* Clears the scratch type list svResourceTypeListScratch (no caller in this file). */
@@ -660,15 +843,12 @@ void x3_svImageListDestroy(SvTypeList *resourceTypeList) {
             resourceTypeList->entries[resourceEntryIndex].used = 0;
         }
     }
+    x3_effect_mapper_set((int)(resourceTypeList - x3_svResourceTypeLists), 0, 0);
     resourceTypeList->releaseWhenUnused = 0;
     resourceTypeList->vramCursor = resourceTypeList->vramStart;
-    do {
-    } while (0);
     resourceTypeList->userCount = 0;
-    resourceTypeList->fileAddress = 0;
-    do {
-    } while (0);
-    resourceTypeList->fileName = 0;
+    resourceTypeList->file = 0;
+    resourceTypeList->fileName[0] = 0;
     resourceTypeList->effectKey = 0;
 }
 
@@ -719,43 +899,26 @@ SvTypeListEntry *x3_svGetImageListItem(int resourceTypeId, unsigned int typeKey)
     return x3_svGetImageListItemSub(resourceTypeId, typeKey);
 }
 
-/* Queues the image load of one texture entry: its GS format (4 or 8 bits per pixel), base, width and size. */
+/* The original queued the image upload of one texture entry here (its format, base, width and size). The converter
+ * makes those uploads offline (x3_effect.h), so nothing is sent. */
 void x3_svLoadTexture(SvTypeListEntry *textureEntry) {
-    int psm;
-    int quadwordCount;
-    u16 gsTextureBase;
-    u16 width;
-    u16 height;
-    void *packet;
-
-    height = textureEntry->height;
-    gsTextureBase = textureEntry->basePointer;
-    width = textureEntry->width;
-    psm = GS_PSMT8;
-    if (textureEntry->bitsPerPixel != 8) {
-        psm = GS_PSMT4;
-    }
-    quadwordCount = (textureEntry->bufferWidthPixels * height) / 16;
-    packet = x3_xglPacketGetCurrent();
-    sceVif1PkRefLoadImage(packet, gsTextureBase, psm, (textureEntry->bufferWidthPixels >> 6) + 1, textureEntry->data,
-                          quadwordCount, 0, 0, width, height);
+    (void)textureEntry;
 }
 
-/* Uploads a palette: 16x16 for 8-bit entries, 8x2 for 4-bit, to the current packet. */
+/* The original queued the upload of a palette here (16x16 for 8-bit entries, 8x2 for 4-bit). The converter makes it
+ * offline, so nothing is sent. */
 void x3_svLoadClut(SvTypeListEntry *clutEntry) {
-    u16 gsClutBase;
-    void *packet;
-
-    gsClutBase = clutEntry->basePointer;
-    packet = x3_xglPacketGetCurrent();
-    if (clutEntry->bitsPerPixel == 8) {
-        sceVif1PkRefLoadImage(packet, gsClutBase, 0, 1, clutEntry->data, 0x40, 0, 0, 0x10, 0x10);
-        return;
-    }
-    sceVif1PkRefLoadImage(packet, gsClutBase, 0, 1, clutEntry->data, 4, 0, 0, 8, 2);
+    (void)clutEntry;
 }
 
-/* Queues every image and CLUT entry of a list into the current packet and returns the image count. */
+/* The original sent FLUSH before the first texture of a type list, so the uploads waited for the draws before them.
+ * The draws are made in order here. What remains is to note which list's pictures the texture area now holds next to
+ * list 0 (x3_effect_mapper_uploaded). */
+static void sv_emit_upload_flush(const SvTypeList *resourceTypeList) {
+    x3_effect_mapper_uploaded((int)(resourceTypeList - x3_svResourceTypeLists));
+}
+
+/* Loads every image and CLUT entry of a list and returns the image count. */
 int x3_svLoadImageList(SvTypeList *resourceTypeList) {
     int resourceEntryIndex;
     unsigned int imageCount;
@@ -765,11 +928,7 @@ int x3_svLoadImageList(SvTypeList *resourceTypeList) {
         if (resourceTypeList->entries[resourceEntryIndex].used) {
             if (resourceTypeList->entries[resourceEntryIndex].resourceKind == SV_RES_IMAGE) {
                 if (imageCount == 0) {
-                    void *packet;
-
-                    packet = x3_xglPacketGetCurrent();
-                    sceVif1PkCnt(packet, 0);
-                    sceVif1PkAddCode(packet, 0x11000000);
+                    sv_emit_upload_flush(resourceTypeList);
                 }
                 imageCount++;
                 x3_svLoadTexture(&resourceTypeList->entries[resourceEntryIndex]);
@@ -1032,19 +1191,9 @@ void x3_svInitImageMapper(void) {
         x3_svResourceTypeLists[resourceTypeId].vramCursor = typeListStorageBytes;
         x3_svResourceTypeLists[resourceTypeId].capacity = listCapacity;
         x3_svResourceTypeLists[resourceTypeId].userCount = 0;
+        x3_effect_mapper_set(resourceTypeId, 0, 0);
     }
 }
-
-/* The list kind a load request carries; its low byte becomes SvTypeList.releaseWhenUnused. */
-typedef enum SvListKind { SV_LIST_KIND_0, SV_LIST_KIND_1 } SvListKind;
-
-/* A resource file to register in a type list. */
-typedef struct SvFileRequest {
-    SvResourceBlob *data;
-    const char *name;
-    int size; /* bits 28..29: 3 for a file that holds nested lists */
-    SvListKind kind;
-} SvFileRequest;
 
 #define SV_FIRST_PART_LIST 4
 #define SV_PART_LIST_COUNT 40
@@ -1062,14 +1211,16 @@ void x3_svRegisterResourceFile(int type, SvFileRequest *request) {
 
         list = x3_svGetTypeList(type);
         if (request->name != 0) {
-            strcpy((char *)&list->fileName, request->name);
+            strcpy(list->fileName, request->name);
         } else {
-            list->fileName = 0;
+            list->fileName[0] = 0;
         }
         list->effectKey = request->size;
-        list->fileAddress = (int)request->data;
+        list->file = request->data;
         list->releaseWhenUnused = request->kind;
         x3_svAnalyzeChunk(list, &request->data);
+        /* The file whose pictures the list's blocks name. */
+        x3_effect_mapper_set(type, list->file, (unsigned int)list->vramStart >> 6);
         return;
     }
     chunk = request->data;
@@ -1081,7 +1232,7 @@ void x3_svRegisterResourceFile(int type, SvFileRequest *request) {
         case 10:
             chunk++;
             for (partIndex = 0; partIndex < SV_PART_LIST_COUNT; partIndex++) {
-                if (x3_svResourceTypeLists[partIndex + SV_FIRST_PART_LIST].fileAddress == 0) {
+                if (x3_svResourceTypeLists[partIndex + SV_FIRST_PART_LIST].file == 0) {
                     break;
                 }
             }
@@ -1095,13 +1246,14 @@ void x3_svRegisterResourceFile(int type, SvFileRequest *request) {
                 part.data = chunk;
                 part.kind = request->kind;
                 if (part.name != 0) {
-                    strcpy((char *)&list->fileName, part.name);
+                    strcpy(list->fileName, part.name);
                 } else {
-                    list->fileName = 0;
+                    list->fileName[0] = 0;
                 }
                 list->effectKey = request->size;
-                list->fileAddress = (int)chunk;
+                list->file = chunk;
                 x3_svAnalyzeChunk(list, &part.data);
+                x3_effect_mapper_set(partIndex + SV_FIRST_PART_LIST, list->file, (unsigned int)list->vramStart >> 6);
             }
             chunk = SV_CHUNK_NEXT(chunk);
             continue;
@@ -1127,64 +1279,33 @@ typedef struct SvDrawSlot {
 #undef SV_ENTRY_COUNT
 #define SV_ENTRY_COUNT 0x100
 
-/* A part's transform block, filled by sefInitPartTransform: the 4x4 matrix (rows 0..2 the scaled identity, row 3 the
- * position with w = 1), the position vector, the scale, whether the scale applies, and the kind. The first 0x58 bytes
- * of an SvScenePart, and the object sefGlobalTransform. */
-typedef struct SefPartTransform {
-    Matrix4 matrix;          /* +0x00 */
-    AlignedVector4 position; /* +0x40 */
-    float scale;             /* +0x50 */
-    short scaled;            /* +0x54: nonzero when scale applies */
-    short kind;              /* +0x56 */
-} SefPartTransform;
-
 void x3_svLoadDrawViewMatrix(void);
 void x3_svBuildDrawStatePacket(void);
 void x3_sefTransformClipPoint(Vector4 *out, const Vector4 *in);
-float x3_sefGetEntryScale(int id);
+/* The entry scale of an actor (the entry is found by the actor, sefFindEntryById). */
+float x3_sefGetEntryScale(struct XenoActor *actor);
 void x3_sefGetPosition(Vector4 *dest, const Vector4 *source, int kind);
-int x3_sefInitPartTransform(SefPartTransform *part, int kind, int scaleKey100, int scaleKey200);
-typedef struct SvKeyHeader {
-    short kind;
-    unsigned short parameter;
-} SvKeyHeader;
 
-typedef struct SvDrawItem {
-    unsigned char unmodeled_00[0x160];
-    short *entries; /* +0x160: entries[-2] is the mode key read by svSortLineSlots (X3 asm lw 352) */
-    unsigned char unmodeled_164[0x1BC - 0x164];
-    unsigned short imageFlags; /* +0x1BC: lhu 444, the clip bit 0x4000 and the draw flags */
-    unsigned char unmodeled_1BE[0x664 - 0x1BE];
-    short *s19Keys; /* +0x664: s19Keys[-1] is the s19 key (X3 asm lw 1636) */
-    unsigned char unmodeled_668[0x66C - 0x668];
-    SvKeyHeader *keyHeaders; /* +0x66C: keyHeaders[-1].kind (X3 asm lw 1644) */
-    unsigned char unmodeled_670[0x674 - 0x670];
-    short *transformOrder; /* +0x674: transformOrder[-1] is the transform order of a point (read into svTransformOrder):
-                              0 offsets then scales, a nonzero value scales first, negative adds no offset (X3 asm lw
-                              1652) */
-    unsigned char unmodeled_678[0x690 - 0x678];
-    union {
-        u64 modeWide; /* +0x690: the doubleword that the wide-mode test loads (ld 1680); modeFlags is its high word */
-        struct {
-            int modeWideLow;
-            int modeFlags;
-        } modeWords; /* +0x694: lw 1684 */
-    };
-    unsigned char unmodeled_698[0x69C - 0x698];
-    short pointHandles[0x100]; /* +0x69C: one slot handle per row, -1 when unused (X3 asm addiu 1692) */
-    unsigned char unmodeled_89C[0x89E - 0x89C];
-    unsigned short rowCount; /* +0x89E: the row count of the loop (X3 asm lhu 2206) */
-    unsigned short count;    /* +0x8A0: the item's count (X3 asm lhu 2208) */
-    unsigned char unmodeled_8A2[0x8A4 - 0x8A2];
-    short kindOverride; /* +0x8A4: read in place of the mode key when that key is 16 or 17 (X3 asm lh 2212) */
-    unsigned char unmodeled_8A6[0x8A9 - 0x8A6];
-    signed char clampRepeat; /* +0x8A9: lb 2217, the third svDrawSetState argument */
-} SvDrawItem;
+/* A line (SefLineData of main/seft.h) as the draws read it. The header shorts in front of its key lists give: the kind
+ * of the line (two before its first position key), its draw mode bits (one before its first angle key), the blend
+ * of its points (two before its first alpha key) and the order of the scale and the point (one before its first part
+ * key: 0 the point first, a positive value the scale first, a negative one no point at all). */
+typedef SefLineData SvDrawItem;
+#define SV_LINE_KIND(line) SEF_KEY_HEADER((line)->keys[0], -2)
+#define SV_LINE_MODE(line) ((line)->angleKeys != 0 ? SEF_KEY_HEADER((line)->angleKeys, -1) : 0)
+#define SV_LINE_SOURCE_KEY(line) ((line)->angleKeys != 0 ? SEF_KEY_HEADER((line)->angleKeys, -2) : 0)
+#define SV_LINE_ALPHA_KIND(line) ((line)->alphaKeys != 0 ? SEF_KEY_HEADER((line)->alphaKeys, -2) : 0)
+/* The flags of a line (its in-use word) and the image flags of its first image packet. */
+#define SV_LINE_FLAGS(line) ((line)->inUse)
+#define SV_LINE_IMAGE_FLAGS(line) ((line)->packets[0].flags)
+/* Flags 0x8000 and 0x1 of the line together: its points are moved by the frame between two kinds. */
+#define SV_LINE_FRAME_MOVED(line) ((SV_LINE_FLAGS(line) & 0x8001) == 0x8001)
+
 void x3_svDrawScene2D(void);
 void x3_svDrawSceneSprites(void);
 void x3_sdvDrawAlters(int layer);
 
-short x3_MMathIsVectorEqual(const Vector4 *first, const Vector4 *second);
+int x3_MMathIsVectorEqual(const Vector4 *first, const Vector4 *second);
 float x3_MMathVectorDotProduct(const Vector4 *first, const Vector4 *second);
 Vector4 *x3_MMathApplyMatrix(Vector4 *out, Matrix4 *matrix, const Vector4 *vector);
 Matrix4 *x3_MMathMulMatrix(Matrix4 *out, Matrix4 *rhs, Matrix4 *lhs);
@@ -1207,14 +1328,6 @@ typedef struct SefFogOverride {
 } SefFogOverride;
 
 SefFogOverride *x3_sefGetFogOverrideBlock(void);
-struct SvDrawItem *x3_sefGetLineAdr(int entryIndex);
-unsigned char *x3_sevGetPtAllocator2(int slotIndex);
-
-#define GS_TEX0_1 0x06
-#define GS_ALPHA_1 0x42
-#define GS_TEST_1 0x47
-/* GIFtag register descriptor of an A+D (address plus data) register. */
-#define GIF_AD 0x0E
 
 void x3_nmlModelSetAlphaReg(long long value);
 void x3_nmlModelSetDrawMatrix(Matrix4 matrix);
@@ -1230,8 +1343,6 @@ void x3_nmlModelSetZwrite(int enabled);
 void x3_pxySetAnimTime(float value);
 void x3_pxySetLightCopy(XglLightSet *light);
 int x3_pxySubmitModel(PxyModelHeader *header);
-/* The identity matrix the rotation functions start from (test_128.c defines it). */
-extern const Vector4 x3_vu0IdentityMatrix[4];
 void x3_vu0CurMatrixMulRight(Vector4 *rows);
 
 void x3_vu0RotateCurrentZ(float angle);
@@ -1239,33 +1350,20 @@ void x3_vu0TransformPoint(Vector4 *point);
 void x3_vu0CurMatrixMul(Matrix4 matrix);
 
 static u64 svZTestWord;
-/* Scaffold .sbss int svZTestEnable: the Z-test enable flag written by svSetZTestEnv. */
+/* The Z-test enable flag written by svSetZTestEnv. */
 static int svZTestEnable;
-/* Scaffold .sbss pointer svColourScale (4 bytes): the optional colour scale of the draw records (the alpha of the item
- * is scaled by its w), null when unset. */
+/* The optional colour scale of the draw records (the alpha of the item is scaled by its w), null when unset. */
 static const Vector4 *svColourScale;
-
-/* One depth-sort item (svSortItems, 12 bytes): the next item index in its bucket, -1 at the end, then the id, flags and
- * depth. */
-typedef struct SortItem {
-    short next;
-    short id;
-    short flags;
-    float depth;
-} SortItem;
 
 void x3_svSortReset(void);
 
-u8 *x3_svDrawListBegin(int useFirst);
-void x3_svDrawListAppend(int vuAddress, int operand_a, int operand_b);
+int x3_svDrawListBegin(int useFirst);
+void x3_svDrawListAppend(int code, int operand_a, int operand_b);
 
-void x3_svDrawListEmit(XglPacket *packet, DrawListEntry *records, int pending_count);
+void x3_svDrawListEmit(DrawListEntry *records, int pending_count);
 void x3_svDrawListFlush(int pending_count);
 void x3_svDrawListTryFlush(void);
 void x3_svDrawSendStaticRef(void);
-
-/* The static VU1 view setup packet, nine quadwords. */
-extern unsigned int svViewSetupPacket[];
 
 void x3_svDrawSubmitMode(void);
 
@@ -1279,122 +1377,39 @@ int x3_svLoadImageList(SvTypeList *resourceTypeList);
 
 void x3_sefInitClipViewVolume(void *clipVolume);
 
-/* * Draws the scene. List 0 (the scene package) is loaded first, when it holds a file. In 2D with flag 1 of
- * svSceneFlags every visible effect record is drawn in * depth order, switching type lists as the records need them;
- * otherwise each list 2..43 that has images is loaded and * its entries and alters are drawn. The records' lens flares
- * come last, outside the effect scene. */ void x3_svDrawScene(void);
-extern u64 x3_svMapperPacketEnv[6];
+/* Draws the scene (see the definition). */
+void x3_svDrawScene(void);
 
 typedef struct SvDrawTagArea {
-    u64 tags[4]; /* +0x00: the VIF and GIF tags */
+    u64 tags[4]; /* +0x00: the tags of the original's block */
     u64 tag;     /* +0x20: the TEST_1 value */
     u64 tagAddress;
     u64 zbuf[2];
 } SvDrawTagArea;
 
-/* Scaffold .data object svDrawStateTagArea (0x40 bytes): the draw-state tag area; its tag at +0x20 starts as the ON
- * word. */
+/* The draw-state tag area: its tag at +0x20 starts as the ON word. */
 extern SvDrawTagArea x3_svDrawStateTagArea;
 void x3_svSetZTestEnv(int enable);
 
-/* Scaffold .data object svColourClampMax (16 bytes): the upper per-lane clamp (255) of the scaled colour (vmini in the
- * scaled branch). */
+/* The upper per-lane clamp (255) of the scaled colour. */
 extern Vector4 x3_svColourClampMax;
 
-/* The texture object at SvDrawState+0x1EC: its tex0 word is at +0x10. */
-typedef struct SvDrawTexture {
-    unsigned char unmodeled_00[0x10];
-    u64 tex0;
-} SvDrawTexture;
-
-typedef struct SvDrawUv {
-    float u;
-    float v;
-    unsigned char unmodeled_08[0x8];
-    u64 tex0;
-    unsigned char unmodeled_18[0x4];
-    unsigned short flags;
-    short kind; /* +0x1E: 4 for the image kinds drawn by svDrawSortedImages */
-} SvDrawUv;
-
-typedef struct SvDrawState {
-    Matrix4 matrix;
-    /* +0x00 */ unsigned char unmodeled_040[0x60];
-    Vector4 pointA;
-    /* +0xA0 */ unsigned char unmodeled_0B0[0x10];
-    Vector4 pointB;
-    /* +0xC0 */ unsigned char unmodeled_0D0[0x60];
-    int colour[4];
-    /* +0x130 */ unsigned char unmodeled_140[0x18];
-    SvDrawUv *uv;
-    /* +0x158 */ SvDrawTexture *texture;
-    /* +0x15C */ u64 primaryPrim;
-    /* +0x160 */ u64 secondaryPrim;
-    /* +0x168 */ unsigned char unmodeled_170[0x28];
-    float angleZ;
-    /* +0x198 */ unsigned char unmodeled_19C[0xC];
-    float angleZOffset;
-    /* +0x1A8 */ unsigned char unmodeled_1AC[0x50];
-    int tableIndex;
-    /* +0x1FC: the svPairAlphaTable index (X3 asm lw 508) */ Vector4 extraState;
-/* +0x200 */ } SvDrawState;
-
-typedef struct SvDrawRecordC {
-    DoublewordVector4 gif;     /* +0x00: GIF tag and register list */
-    DoublewordVector4 texture; /* +0x10: the UV block's tex0, register 6 */
-    DoublewordVector4 test;    /* +0x20: svDrawTestWord, register 0x47 */
-    DoublewordVector4 alpha;   /* +0x30: the alpha argument, register 0x42 */
-    Vector4 pointA;
-    union {
-        Vector4 vector; /* +0x50: the colour the sqc2 writes */
-        int words[4];   /* the same as ints */
-        Quadword quad;  /* the same, moved as one quadword */
-    } colour;
-    DrawStateRegister prim;
-    Vector4 extraState;
-    DoublewordVector4 coords; /* +0x80: u and v of the UV block, z 0 and w 1.0f */
-    Vector4 pointB;
-    Matrix4 matrix;
-} SvDrawRecordC;
+/* The point records of the lines (SefPoint of main/seft.h, the slots of sevGetPtAllocator2) as the draws read them:
+ * the matrix, the position, the scale, the colour (its alpha 0 for a point that is not drawn), the two image packets
+ * (the first image and the second one of a pair), the texture offsets of the two images (drift x and y, z and w),
+ * the z angle (the sample of the angle track plus its value's z), the blend index (word1FC) and the point moved by
+ * the rows (partValue). */
+typedef SefPoint SvDrawState;
+typedef SefPoint SvRenderItem;
+typedef SefPoint SefDepthSlot;
+typedef SefPoint SvPolygonRecord;
+typedef SefPoint SvItemTransform;
+#define SV_POINT_IMAGE(point) ((point)->packets.packet)
+#define SV_POINT_SECOND_IMAGE(point) ((point)->packets.altPacket)
+#define SV_POINT_BLEND(point) ((point)->word1FC)
 
 void x3_svDrawListAppendSpriteRecord(SvDrawState *state, u64 alpha);
-/* * Appends a pair of kind C draw records (28 quadwords): the first carries the GIF tag, the texture block's * tex0,
- * the fixed test word 0x31003 and alpha 0x4A; the second the UV block's tex0, svZTestWord and the alpha * argument. The
- * colour (scaled by svColourScale when set) goes to both, the first point to the first, the * secondary and primary
- * prims to the first and second, then the extra state, coordinates (u, v, 0, 1), * second point and matrix like
- * svDrawListAppendSpriteRecord. */ void x3_svDrawListAppendSpriteRecordPair(SvDrawState *state, u64 alpha);
-
-typedef struct SvRenderItem {
-    unsigned char unmodeled_00[0xC0];
-    Vector4 scale; /* +0xC0 */
-    unsigned char unmodeled_0D0[0x130 - 0xD0];
-    int color[3];              /* +0x130 */
-    unsigned int transparency; /* +0x13C */
-    unsigned char unmodeled_140[0x158 - 0x140];
-    struct SvRenderPart *part; /* +0x158 */
-    unsigned char unmodeled_15C[0x1B8 - 0x15C];
-    float animTime; /* +0x1B8 */
-    unsigned char unmodeled_1BC[0x1FC - 0x1BC];
-    int stencilIndex; /* +0x1FC */
-} SvRenderItem;
-
-/* The part of the render item: the block pxySubmitModel takes at +0x8 and the block nmlModelSetTexture takes at +0xC.
- */
-typedef struct SvRenderPart {
-    unsigned char unmodeled_00[0x8];
-    PxyModelHeader *submitBlock;
-    TxyBlock *txyBlock;
-} SvRenderPart;
-
-/* The view block svSetModelRenderState writes: the scaled colour at +0xD0 and its copy at +0xE0. */
-typedef struct SvColourViewBlock {
-    unsigned char unmodeled_00[0xD0];
-    AlignedVector4 colour;
-    AlignedVector4 colourCopy;
-} SvColourViewBlock;
-
-extern const u64 svStencilTable[];
-extern const f32 svSortOffsetScale;
+void x3_svDrawListAppendSpriteRecordPair(SvDrawState *state, u64 alpha);
 void x3_svSetModelRenderState(SvRenderItem *item, Matrix4 *matrix, int sortKey);
 
 /* Screen vertex written by svProjectVertex: x and y in 12.4 fixed point, then z and the clip flags. */
@@ -1405,7 +1420,7 @@ typedef struct SvScreenVertex {
     int clipFlags;
 } SvScreenVertex;
 
-/* One unit of screen space is 16 subpixel steps (the GS 12.4 coordinate format). */
+/* One unit of screen space is 16 subpixel steps (12.4 fixed point coordinates). */
 #define SV_SUBPIXEL_STEPS 16.0f
 
 /* A vertex of the two clip buffers: the vector, its components (element[3] holds the signed plane distance
@@ -1422,176 +1437,25 @@ typedef struct SvClipVertex {
     Vector4 texCoord;
 } SvClipVertex;
 
-/* Clips the draw state quad, transformed by matrix, against the first five planes of the active camera's view * volume
- * (Sutherland-Hodgman, two vertex buffers). Each surviving vertex goes to out as a pair: the position * with w = 1,
- * then svUnitQuadCornerMatrix with x and y replaced by the position's projections on the quad's two edges. * Returns
- * the vertex count, 0 when the quad is degenerate or clipped away. */
 int x3_sefClipPolygon(void *slot, Matrix4 *matrix, SvClipVertex *out);
 
-/* A vector moved as one quadword. */
-typedef union SvQuadVector {
-    Quadword quad;
-    Vector4 vector;
-} SvQuadVector;
-
-/* A texture part: the two scale factors the polygon axes take and the TEX0 register word at +0x10. */
-typedef struct SvPolygonPart {
-    float scaleX;
-    float scaleY;
-    unsigned char unmodeled_08[0x10 - 0x08];
-    u64 tex0;
-} SvPolygonPart;
-
-/* The argument block the item draw (svDrawItemSlots) and the sorted-image draw (svDrawSortedImages) hand to the slot
- * callees, which read only quad: the vector at +0x4 (the entry's scale vector, or the slot state's second point),
- * then the two reference blocks at +0x8 and +0xC and the draw-mode bits (-1 before the first line). */
+/* The argument block the item draw and the sorted-line draw hand to the record builders, which read only quad: the
+ * vector of the rows' scale (the point's scale), then two reference blocks and the draw-mode bits (-1 before the
+ * first line). */
 typedef struct SvDrawCall {
-    unsigned char unmodeled_00[4];
     Vector4 *quad;
-    const void *texture; /* +0x08 */
-    const void *uv;      /* +0x0C */
-    int mode;            /* +0x10 */
+    const void *texture;
+    const void *uv;
+    int mode;
 } SvDrawCall;
-
-/* The packet head: the GIF A+D tag, TEX0, TEST, ALPHA and the CLAMP entry of the draw state, then the vertex tag. */
-typedef struct SvPolygonPacket {
-    DoublewordVector4 gif;
-    DoublewordVector4 tex;
-    DoublewordVector4 test;
-    DoublewordVector4 alpha;
-    Quadword clamp;
-    DoublewordVector4 vertexTag;
-} SvPolygonPacket;
-
-/* One packed vertex: ST, RGBAQ and XYZ2. */
-typedef struct SvPolygonVertex {
-    SvQuadVector texCoord;
-    Quadword color;
-    Quadword position;
-} SvPolygonVertex;
-
-/* Part record of a slot: the two floats the draw packet reads, the 64-bit word at +0x10, the flags halfword (bit 0x10
- * hides the slot unless the flag allows it) and the kind halfword (4 is drawn here). */
-typedef struct SefSlotPartDefinition {
-    float coordinateX;
-    float coordinateY;
-    unsigned char unmodeled_08[0x10 - 0x08];
-    unsigned long long word10;
-    unsigned char unmodeled_18[0x1C - 0x18];
-    unsigned short flags;
-    short kind;
-} SefSlotPartDefinition;
-
-typedef struct SefDepthSlot {
-    Matrix4 matrix;
-    unsigned char unmodeled_40[0xA0 - 0x40];
-    Vector4 position; /* +0xA0 */
-    unsigned char unmodeled_B0[0xC0 - 0xB0];
-    Vector4 scale; /* +0xC0 */
-    unsigned char unmodeled_D0[0x120 - 0xD0];
-    Vector4 pivot; /* +0x120 */
-    unsigned char scaleBlock[0x13C - 0x130];
-    void *drawData; /* +0x13C */
-    unsigned char unmodeled_140[0x158 - 0x140];
-    SefSlotPartDefinition *part; /* +0x158 */
-    unsigned char unmodeled_15C[0x160 - 0x15C];
-    Vector4 partBlock; /* +0x160 */
-    unsigned char unmodeled_170[0x1FC - 0x170];
-    int drawIndex;     /* +0x1FC */
-    Vector4 slotBlock; /* +0x200 */
-    unsigned char unmodeled_210[0x270 - 0x210];
-} SefDepthSlot;
-
-/* A draw record of 17 quadwords (0x110 bytes): the A+D registers, the position, the prim, the vertex, the extra state,
- * the float coordinates, the quadword of the reference and the matrix. */
-typedef struct SvDrawRecordB {
-    DoublewordVector4 gif;     /* +0x00: GIF tag and register list */
-    DoublewordVector4 texture; /* +0x10: tex0 word, register 6 */
-    DoublewordVector4 test;    /* +0x20: register 0x47 */
-    DoublewordVector4 alpha;   /* +0x30: register 0x42 */
-    Vector4 position;
-    DrawStateRegister prim;
-    Vector4 colour;
-    Vector4 extraState;
-    DoublewordVector4 coords; /* +0x80: u and v placed by svDrawMode, the remaining lane 0 and w 1.0f */
-    Vector4 quad;
-    Matrix4 matrix;
-    unsigned char unmodeled_E0[0x110 - 0xE0];
-} SvDrawRecordB;
-
-typedef struct SvDrawRecordA {
-    DoublewordVector4 gif;     /* +0x00: GIF tag and register list */
-    DoublewordVector4 texture; /* +0x10: tex0 word, register 6 */
-    DoublewordVector4 test;    /* +0x20: svDrawTestWord, register 0x47 */
-    DoublewordVector4 alpha;   /* +0x30: the svAlphaTestTable entry, register 0x42 */
-    Vector4 position;
-    union {
-        int words[4];  /* +0x50: the int colour the sqc2 writes */
-        Quadword quad; /* the same, moved as one quadword */
-    } colour;
-    DrawStateRegister prim;
-    Vector4 extraState;
-    DoublewordVector4 coords; /* +0x80: u and v from the UV block, then (0.0f, 1.0f) written as one doubleword */
-    Vector4 quad;
-    Matrix4 matrix;
-} SvDrawRecordA;
 
 /* The fixed TEST_1 data (0x31003) and alpha data (0x4A) of the first record of a pair. */
 #define SV_TEST_FIXED_DATA 0x31003
 #define SV_ALPHA_FIXED_DATA 0x4A
 
-/* One quadword as two doublewords. */
-typedef struct DrawQuad {
-    u64 lowDoubleword;
-    u64 highDoubleword;
-} DrawQuad;
-
-/* The 14-quadword draw packet appended to svDrawList: a GIF tag, the register list, then the A+D entries and the
- * vectors. */
-typedef struct SvPartPacket {
-    DoublewordVector4 gif;
-    DoublewordVector4 tex;    /* +0x10 */
-    DoublewordVector4 test;   /* +0x20 */
-    DoublewordVector4 alpha;  /* +0x30 */
-    Vector4 vertex;           /* +0x40 */
-    int colour[4];            /* +0x50: the scaled colour */
-    DrawQuad extentA;         /* +0x60: high doubleword zero */
-    Vector4 extentB;          /* +0x70 */
-    DoublewordVector4 source; /* +0x80: the source header, high doubleword 0x3F80000000000000 */
-    Vector4 ref;              /* +0x90 */
-    Matrix4 rows;             /* +0xA0 */
-} SvPartPacket;
-
-/* Copies one quadword with QuadwordCopyT0. */
-static inline void svCopyQuadword(Vector4 *dstVector, const Vector4 *srcVector) {
-    QuadwordCopyT0(dstVector, srcVector);
-}
-
-typedef struct SefEffectDrawState {
-    unsigned char unmodeled_00[0x20];
-    Vector4 scale;
-    unsigned char unmodeled_30[0x50 - 0x30];
-    int scaleKey40;  /* +0x50: the scale key for kind 0x40 */
-    int scaleKey100; /* +0x54: the scale key for kind 0x100 */
-    int scaleKey80;  /* +0x58: the scale key for kind 0x80 */
-    int scaleKey200; /* +0x5C: the scale key for kind 0x200 (svDrawImageItem passes scaleKey80 as the 0x100 key and this
-                        one as the 0x200 key) */
-    unsigned char unmodeled_60[0x74 - 0x60];
-    int drawSelector; /* +0x74 */
-} SefEffectDrawState;
-
-extern SefEffectDrawState *x3_sefCurrentEffectRecord;
+/* The record the effect is drawing (sef.c). */
+extern SefEffectRecord *x3_sefCurrentEffectRecord;
 extern int x3_svSceneFlags;
-
-/* sefCurrentEffectRecord seen as a one-member record slot. */
-typedef struct SefCurrentEffectSlot {
-    SefEffectRecord *record;
-} SefCurrentEffectSlot;
-
-void svDrawSortedImages(SefEffectRecord *effectRecord);
-
-/* Scratchpad base address: svCollectSortedLines fills the SvLineSortKey array here, and the cull code reuses it. */
-#define SV_SCRATCHPAD 0x70000000
 
 typedef struct SvLineSortKey {
     short lineIndex;
@@ -1599,34 +1463,28 @@ typedef struct SvLineSortKey {
     short on; /* +0x04: the on flag of the EffectRequest layout; zero in the collected pairs */
 } SvLineSortKey;
 
-/* Context block passed by svDrawEntry: the current matrix sits at +0x470. */
-typedef struct SvDrawContext {
-    unsigned char unmodeled_00[0x470];
-    Matrix4 matrix;
-} SvDrawContext;
+/* The pairs svCollectSortedLines gathers (the original kept them in the scratchpad): at most 32 lines of 32 slots. */
+#define SV_SORTED_PAIR_LIMIT 1024
+static SvLineSortKey svSortedPairs[SV_SORTED_PAIR_LIMIT];
 
-void svDrawSortedImages(SefEffectRecord *record);
-
-/* Read-only scaffold items after the C-owned literals: the stencil table svStencilTable and the matrix
- * svEffectProjectionMatrix. */
+/* The stencil words of svSetModelRenderState. */
 extern const u64 svStencilTable[3];
-/* .data of this TU: definitions in address order (data recovery pass 2). */
-extern const float svSortOffsetScale;
-extern unsigned int svViewSetupPacket[36];
-
-typedef int s32;
 
 /* Clears the image list of one resource type (through svImageListDestroy). */
-void x3_svImageListRelease(s32 resourceTypeId) {
+void x3_svImageListRelease(int resourceTypeId) {
     SvTypeList *resourceTypeList;
     resourceTypeList = x3_svGetTypeList(resourceTypeId);
     x3_svImageListDestroy(resourceTypeList);
 }
 
-/* Refers the current packet to the three-quadword environment block svMapperPacketEnv; runs after every mapper switch.
- */
+/* The original sent its mapper environment here (svMapperPacketEnv: a texture flush), so the draws after a switch of
+ * the image mapper read the textures just loaded. The pictures of the port need no flush. */
+static void sv_emit_mapper_env(void) {
+}
+
+/* Runs after every mapper switch. */
 void x3_svRefMapperPacket(void) {
-    sceVif1PkRef(x3_xglPacketGetCurrent(), x3_svMapperPacketEnv, 3, 0, 0, 0);
+    sv_emit_mapper_env();
 }
 
 /* Selects the Z test: on (GEQUAL, always pass) or off; the flag and the draw-state word follow. */
@@ -1640,432 +1498,288 @@ void x3_svSetZTestEnv(int zTestEnable) {
     svZTestWord = x3_svDrawStateTagArea.tag;
 }
 
-/* Loads the clip matrices of a camera volume into VU0 (Vu0SetClipMatrices). */
+/* The two clip matrices sefInitClipViewVolume takes from a camera (the original kept them in vector registers): the
+ * first for the second pass of sefClipViewVolumeA, the second for its first pass. */
+static Matrix4 svClipMatrices[2];
+/* The matrix sefTransformClipPoint applies (the camera's view matrix, set by sefCullSchedulerEntries; the original
+ * kept it in vector registers too). */
+static Matrix4 svClipTransform;
+
+/* Takes the clip matrices of a camera volume (its plane set). */
 void x3_sefInitClipViewVolume(void *clipVolume) {
-    Vu0SetClipMatrices(clipVolume);
+    memcpy(svClipMatrices, clipVolume, sizeof(svClipMatrices));
 }
 
 /*
- * sefClipViewVolumeA: the VU0 clip test as one hand-written block: the flag gate on gCameraSelectFlags, six lane
- * compares of the transformed point against limit (two passes of three), the set-clear join. Returns 0 when the
- * gate skips the test or every lane is below limit, 1 otherwise.
+ * The clip test of an effect against the view volume: 0 (inside) in scene mode 0 (battle). Otherwise the point
+ * (model's x, y and z, w 1) goes through the second clip matrix, and its x, y and z must each be below limit; then
+ * through the first, with the same test. Returns 1 at the first lane that is not below limit (a lane that is not a
+ * number included), else 0.
  */
 int x3_sefClipViewVolumeA(const Vector4 *model, float limit) {
-    __asm__ __volatile__(".set noreorder\n\t"
-                         "lui $2, %%hi(gCameraSelectFlags)\n\t"
-                         "daddu $5, $4, $0\n\t"
-                         "ld $3, %%lo(gCameraSelectFlags)($2)\n\t"
-                         "dsrl $3, $3, 2\n\t"
-                         "andi $3, $3, 3\n\t"
-                         "dsll32 $3, $3, 0\n\t"
-                         "dsra32 $3, $3, 0\n\t"
-                         "beq $3, $0, 4f\n\t"
-                         "daddu $2, $0, $0\n\t"
-                         "lqc2 vf20, 0($5)\n\t"
-                         "mfc1 $4, $f12\n\t"
-                         "qmtc2 $4, vf2\n\t"
-                         "mtc1 $4, $f1\n\t"
-                         "vaddx.x vf2x, vf2x, vf20x\n\t"
-                         "vmulax.xyzw ACC, vf16, vf20x\n\t"
-                         "vmadday.xyzw ACC, vf17, vf20y\n\t"
-                         "vmaddaz.xyzw ACC, vf18, vf20z\n\t"
-                         "vmaddw.xyzw vf9, vf19, vf0w\n\t"
-                         "qmfc2 $4, vf9\n\t"
-                         "mtc1 $4, $f0\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "bc1f 1f\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $4, vf9\n\t"
-                         "mtc1 $4, $f0\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "bc1f 1f\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $4, vf9\n\t"
-                         "mtc1 $4, $f0\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "bc1f 1f\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "vmulax.xyzw ACC, vf12, vf20x\n\t"
-                         "vmadday.xyzw ACC, vf13, vf20y\n\t"
-                         "vmaddaz.xyzw ACC, vf14, vf20z\n\t"
-                         "vmaddw.xyzw vf9, vf15, vf0w\n\t"
-                         "qmfc2 $4, vf9\n\t"
-                         "mtc1 $4, $f0\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "bc1f 1f\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $4, vf9\n\t"
-                         "mtc1 $4, $f0\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "bc1f 1f\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $4, vf9\n\t"
-                         "mtc1 $4, $f0\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "bc1f 1f\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "sub $4, $4, $4\n\t"
-                         "j 2f\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "sll $0, $0, 0\n\t"
-                         "1:\n\t"
-                         "sub $4, $4, $4\n\t"
-                         "addi $4, $4, 1\n\t"
-                         "2:\n\t"
-                         "daddu $2, $4, $0\n\t"
-                         "4:\n\t"
-                         ".set reorder"
-                         :
-                         :
-                         : "$2", "$3", "$4", "$5", "$f0", "$f1", "memory");
+    Vector4 point;
+    Vector4 clipped;
+
+    if (((int)((x3_gSbStudioBlock[2] >> 2) & 3)) == 0) {
+        return 0;
+    }
+    point = zgs_vec_with_w(zgs_vec_load(model), 1.0f);
+    clipped = zgs_vec_apply(svClipMatrices[1], point);
+    if (!(clipped.x < limit) || !(clipped.y < limit) || !(clipped.z < limit)) {
+        return 1;
+    }
+    clipped = zgs_vec_apply(svClipMatrices[0], point);
+    if (!(clipped.x < limit) || !(clipped.y < limit) || !(clipped.z < limit)) {
+        return 1;
+    }
+    return 0;
+}
+
+/* The colour of a record: the point's integer colour, or, when a colour scale is set, that colour as floats times the
+ * scale, with x, y and z limited to svColourClampMax, converted back to integers toward zero. */
+static void svScaleColour(int out[4], const int colour[4]) {
+    const Vector4 *scale = svColourScale;
+    float lanes[4];
+
+    if (scale == 0) {
+        out[0] = colour[0];
+        out[1] = colour[1];
+        out[2] = colour[2];
+        out[3] = colour[3];
+        return;
+    }
+    lanes[0] = zgs_vec_from_fixed(colour[0], 0) * scale->x;
+    lanes[1] = zgs_vec_from_fixed(colour[1], 0) * scale->y;
+    lanes[2] = zgs_vec_from_fixed(colour[2], 0) * scale->z;
+    lanes[3] = zgs_vec_from_fixed(colour[3], 0) * scale->w;
+    lanes[0] = zgs_vec_min(lanes[0], x3_svColourClampMax.x);
+    lanes[1] = zgs_vec_min(lanes[1], x3_svColourClampMax.y);
+    lanes[2] = zgs_vec_min(lanes[2], x3_svColourClampMax.z);
+    out[0] = zgs_vec_to_fixed(lanes[0], 0);
+    out[1] = zgs_vec_to_fixed(lanes[1], 0);
+    out[2] = zgs_vec_to_fixed(lanes[2], 0);
+    out[3] = zgs_vec_to_fixed(lanes[3], 0);
+}
+
+/* The current matrix (x3_vu0CurrentMatrix) = matrix. */
+static void svLoadCurrent(const Matrix4 matrix) {
+    memcpy(x3_vu0CurrentMatrix, matrix, sizeof(Matrix4));
+}
+
+/* The current matrix = the identity rotation with point as row 3. */
+static void svLoadCurrentAt(const Vector4 *point) {
+    memcpy(x3_vu0CurrentMatrix, x3_vu0IdentityMatrix, sizeof(Vector4) * 3);
+    zgs_vec_store(x3_vu0CurrentMatrix[3], zgs_vec_load(point));
+}
+
+/* Rows 0 to 3 of the current matrix times x, y, z and w of scale, all four lanes. */
+static void svScaleCurrentRows(const Vector4 *scale) {
+    zgs_vec_set_row(x3_vu0CurrentMatrix, 0, zgs_vec_scale(zgs_vec_row(x3_vu0CurrentMatrix, 0), scale->x));
+    zgs_vec_set_row(x3_vu0CurrentMatrix, 1, zgs_vec_scale(zgs_vec_row(x3_vu0CurrentMatrix, 1), scale->y));
+    zgs_vec_set_row(x3_vu0CurrentMatrix, 2, zgs_vec_scale(zgs_vec_row(x3_vu0CurrentMatrix, 2), scale->z));
+    zgs_vec_set_row(x3_vu0CurrentMatrix, 3, zgs_vec_scale(zgs_vec_row(x3_vu0CurrentMatrix, 3), scale->w));
+}
+
+/* Rows 0 to 2 of the current matrix times x, y and z, all four lanes; row 3 is kept. */
+static void svScaleCurrentRows3(float x, float y, float z) {
+    zgs_vec_set_row(x3_vu0CurrentMatrix, 0, zgs_vec_scale(zgs_vec_row(x3_vu0CurrentMatrix, 0), x));
+    zgs_vec_set_row(x3_vu0CurrentMatrix, 1, zgs_vec_scale(zgs_vec_row(x3_vu0CurrentMatrix, 1), y));
+    zgs_vec_set_row(x3_vu0CurrentMatrix, 2, zgs_vec_scale(zgs_vec_row(x3_vu0CurrentMatrix, 2), z));
+}
+
+/* Rows 0 to 2 of the current matrix times x, y and z, lanes x, y and z only; lane w and row 3 are kept. */
+static void svScaleCurrentRows3XYZ(float x, float y, float z) {
+    zgs_vec_set_row(x3_vu0CurrentMatrix, 0, zgs_vec_scale_xyz(zgs_vec_row(x3_vu0CurrentMatrix, 0), x));
+    zgs_vec_set_row(x3_vu0CurrentMatrix, 1, zgs_vec_scale_xyz(zgs_vec_row(x3_vu0CurrentMatrix, 1), y));
+    zgs_vec_set_row(x3_vu0CurrentMatrix, 2, zgs_vec_scale_xyz(zgs_vec_row(x3_vu0CurrentMatrix, 2), z));
+}
+
+/* (1, 1, 1, 1), the vector a record takes instead of the point's scale when its image flags have 0x10. */
+static Vector4 svOnes(void) {
+    return zgs_vec_make(1.0f, 1.0f, 1.0f, 1.0f);
+}
+
+/* The texture offset of a record: drift x and y of the point (the primary image), or z and w (the second image). */
+static Vector4 svPointOffset(const SefPoint *point, int secondary) {
+    if (secondary) {
+        return zgs_vec_make(point->drift.z, point->drift.w, 0.0f, 0.0f);
+    }
+    return zgs_vec_make(point->drift.x, point->drift.y, 0.0f, 0.0f);
+}
+
+/* The image's size as the texture coordinates of a record: (u, v, 0, 1). */
+static Vector4 svImageCoords(const SefImagePacket *image) {
+    return zgs_vec_make(image->scaledWidth, image->scaledHeight, 0.0f, 1.0f);
+}
+
+/* The z angle of a point: the sample of its angle track plus the z of the angle's value. */
+static float svPointAngleZ(const SefPoint *point) {
+    return point->angleCursor.track.sampled + point->angleCursor.value.z;
 }
 
 /*
- * Appends one kind C draw record (14 quadwords) to svDrawList: GIF tag, tex0, test and alpha words, the colour
- * (scaled by svColourScale when set), the points and prims, the extra state, coordinates (u, v, 0, 1) and the matrix.
+ * The records of the draw programs (14 quadwords for one, 28 or 34 for a pair, 17 for a board) all began with the tag
+ * of a textured, blended strip of four vertices (the quad corners of the state block through the record's matrix),
+ * and the texture, test and blend words of the record. In a pair the first record drew the texture of the point's
+ * second image with the test 0x31003 (alpha and depth tests always passing) and the blend 0x4A (the colour kept, only
+ * the destination alpha written), and the second record blended the first image's texture by that destination alpha
+ * (an svPairAlphaTable entry). Here each record is queued for the program of the batch (svQueue) with the values it
+ * held, and the list's cursor moves on by the record's size as before.
  */
-void x3_svDrawListAppendSpriteRecord(SvDrawState *state, u64 alpha) {
-    SvDrawRecordC *record;
-    Vector4 *vertexDst;
-    const Vector4 *colourScale;
-    Vector4 *extraDst;
-    Vector4 *extraSrc;
-    DoublewordVector4 *coordsDst;
 
-    record = (SvDrawRecordC *)(x3_svDrawList.list.entries + x3_svDrawList.list.end_index);
-    record->gif.words[0] = 0xD02A400000008001ULL;
-    record->gif.words[1] = 0x000525252521EEEEULL;
-    record->texture.words[0] = state->uv->tex0;
-    record->texture.words[1] = GS_TEX0_1;
-    record->test.words[0] = svZTestWord;
-    record->test.words[1] = GS_TEST_1;
-    record->alpha.words[0] = alpha;
-    record->alpha.words[1] = GS_ALPHA_1;
-    vertexDst = &record->colour.vector;
-    colourScale = svColourScale;
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(state->colour) : "memory");
-    if (colourScale != 0) {
-        __asm__ __volatile__("lqc2 vf2, 0(%0)\n\t"
-                             "lqc2 vf3, 0(%1)\n\t"
-                             "vitof0.xyzw vf1, vf1\n\t"
-                             "vmul.xyzw vf1, vf1, vf2\n\t"
-                             "vmini.xyz vf1, vf1, vf3\n\t"
-                             "vftoi0.xyzw vf1, vf1"
-                             :
-                             : "r"(colourScale), "r"(&x3_svColourClampMax)
-                             : "memory");
-    }
-    __asm__ __volatile__("sqc2 vf1, 0(%0)" : : "r"(vertexDst));
-    QuadwordCopyT0(&record->pointA, &state->pointA);
-    QuadwordCopyT0(&record->prim, &state->primaryPrim);
-    record->prim.address = 0;
-    extraDst = &record->extraState;
-    extraSrc = &state->extraState;
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "=m"(*extraDst), "+m"(*extraSrc)
-                         : "r"(extraDst), "r"(extraSrc)
-                         : "$8", "memory");
-    coordsDst = &record->coords;
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "=m"(*coordsDst), "+m"(*state->uv)
-                         : "r"(coordsDst), "r"(state->uv)
-                         : "$8", "memory");
-    record->coords.words[1] = 0x3F80000000000000ULL;
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "=m"(record->pointB), "+m"(state->pointB)
-                         : "r"(&record->pointB), "r"(&state->pointB)
-                         : "$8", "memory");
-    QuadwordCopyMatrixT0(record->matrix, state->matrix);
+/* Sprite record (modes 1 to 4, and the pairs of kind A and B): queued with the colour (four integers, 0x80 = 1.0),
+ * the position, the texture offset of each layer, the point moved by the rows, the image's size on each axis, the
+ * scale of the rows and the matrix. */
+static void sv_emit_sprite_record(int pair, u64 tex0, u64 test, u64 alpha, u64 pairTex0, u64 pairTest, u64 pairAlpha,
+                                  const int colour[4], const Vector4 *position, Vector4 offset, Vector4 pairOffset,
+                                  const Vector4 *point, const Vector4 *coords, const Vector4 *scale,
+                                  const Matrix4 matrix) {
+    SvQueuedRecord *record = svQueueNext();
+
+    record->layers = pair ? 2 : 1;
+    record->tex0[0] = tex0;
+    record->test[0] = test;
+    record->alpha[0] = alpha;
+    record->tex0[1] = pairTex0;
+    record->test[1] = pairTest;
+    record->alpha[1] = pairAlpha;
+    record->offset[0] = offset;
+    record->offset[1] = pairOffset;
+    memcpy(record->color, colour, sizeof(record->color));
+    record->position = *position;
+    record->point = *point;
+    record->coords = *coords;
+    record->scale = *scale;
+    memcpy(record->matrix, matrix, sizeof(Matrix4));
+}
+
+/* Appends one sprite record (14 quadwords): the image's tex0, svZTestWord, the alpha word, the position, the colour
+ * (scaled by svColourScale when set), the primary offset, the point vector, the coordinates (u, v, 0, 1), the scale
+ * and the point's matrix. */
+void x3_svDrawListAppendSpriteRecord(SvDrawState *state, u64 alpha) {
+    int colour[4];
+    Vector4 coords;
+
+    svScaleColour(colour, state->color);
+    coords = svImageCoords(SV_POINT_IMAGE(state));
+    sv_emit_sprite_record(0, SV_POINT_IMAGE(state)->tex0, svZTestWord, alpha, 0, 0, 0, colour,
+                          (const Vector4 *)&state->position, svPointOffset(state, 0), zgs_vec_origin(),
+                          (const Vector4 *)&state->partValue, &coords, (const Vector4 *)&state->scale, state->matrix);
     x3_svDrawList.list.end_index += 14;
 }
 
-/*
- * Appends a pair of kind C draw records (28 quadwords) for one sprite: the first record carries the GIF tag, the fixed
- * test and alpha words, the second the UV block's tex0. The colour goes to both, the prims and coordinates follow.
- */
+/* Appends a pair of sprite records (28 quadwords): the second image with the fixed test and blend, then the first
+ * image with svZTestWord and the alpha argument. The colour goes to both, the secondary and primary offsets to the
+ * first and second, the rest as svDrawListAppendSpriteRecord. */
 void x3_svDrawListAppendSpriteRecordPair(SvDrawState *drawState, u64 alpha) {
-    Vector4 *extraSrc;
-    Vector4 *extraDst;
-    DoublewordVector4 *coordsDst;
-    SvDrawRecordC *spritePair;
-    const Vector4 *colourScale;
-    int *firstVertexDst;
+    int colour[4];
+    Vector4 coords;
 
-    spritePair = (SvDrawRecordC *)(x3_svDrawList.list.entries + x3_svDrawList.list.end_index);
-    spritePair[0].gif.words[0] = 0xD02A400000008001ULL;
-    spritePair[0].gif.words[1] = 0x000525252521EEEEULL;
-    spritePair[0].texture.words[0] = drawState->texture->tex0;
-    colourScale = svColourScale;
-    spritePair[1].texture.words[0] = drawState->uv->tex0;
-    spritePair[1].texture.words[1] = GS_TEX0_1;
-    spritePair[1].test.words[1] = GS_TEST_1;
-    spritePair[0].texture.words[1] = GS_TEX0_1;
-    spritePair[0].test.words[0] = SV_TEST_FIXED_DATA;
-    spritePair[1].test.words[0] = svZTestWord;
-    spritePair[0].test.words[1] = GS_TEST_1;
-    spritePair[0].alpha.words[0] = SV_ALPHA_FIXED_DATA;
-    firstVertexDst = spritePair[0].colour.words;
-    spritePair[1].alpha.words[0] = alpha;
-    spritePair[1].alpha.words[1] = GS_ALPHA_1;
-    spritePair[0].alpha.words[1] = GS_ALPHA_1;
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(drawState->colour) : "memory");
-    if (colourScale != 0) {
-        __asm__ __volatile__("lqc2 vf2, 0(%0)\n\t"
-                             "lqc2 vf3, 0(%1)\n\t"
-                             "vitof0.xyzw vf1, vf1\n\t"
-                             "vmul.xyzw vf1, vf1, vf2\n\t"
-                             "vmini.xyz vf1, vf1, vf3\n\t"
-                             "vftoi0.xyzw vf1, vf1"
-                             :
-                             : "r"(colourScale), "r"(&x3_svColourClampMax)
-                             : "memory");
-    }
-    __asm__ __volatile__("sqc2 vf1, 0(%0)" : : "r"(firstVertexDst));
-    spritePair[1].colour.quad = spritePair[0].colour.quad;
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "=m"(spritePair[0].pointA), "+m"(drawState->pointA)
-                         : "r"(&spritePair[0].pointA), "r"(&drawState->pointA)
-                         : "$8", "memory");
-    spritePair[0].prim.data = drawState->secondaryPrim;
-    spritePair[0].prim.address = 0;
-    spritePair[1].prim.data = drawState->primaryPrim;
-    spritePair[1].prim.address = 0;
-    extraDst = &spritePair[0].extraState;
-    extraSrc = &drawState->extraState;
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "=m"(*extraDst), "+m"(*extraSrc)
-                         : "r"(extraDst), "r"(extraSrc)
-                         : "$8", "memory");
-    coordsDst = &spritePair[0].coords;
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "=m"(*coordsDst), "+m"(*drawState->uv)
-                         : "r"(coordsDst), "r"(drawState->uv)
-                         : "$8", "memory");
-    spritePair[0].coords.words[1] = 0x3F80000000000000ULL;
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "=m"(spritePair[0].pointB), "+m"(drawState->pointB)
-                         : "r"(&spritePair[0].pointB), "r"(&drawState->pointB)
-                         : "$8", "memory");
-    QuadwordCopyMatrixT0(spritePair[0].matrix, drawState->matrix);
+    svScaleColour(colour, drawState->color);
+    coords = svImageCoords(SV_POINT_IMAGE(drawState));
+    sv_emit_sprite_record(1, SV_POINT_SECOND_IMAGE(drawState)->tex0, SV_TEST_FIXED_DATA, SV_ALPHA_FIXED_DATA,
+                          SV_POINT_IMAGE(drawState)->tex0, svZTestWord, alpha, colour,
+                          (const Vector4 *)&drawState->position, svPointOffset(drawState, 1),
+                          svPointOffset(drawState, 0), (const Vector4 *)&drawState->partValue, &coords,
+                          (const Vector4 *)&drawState->scale, drawState->matrix);
     x3_svDrawList.list.end_index += 28;
 }
 
-/* The item transform svBuildItemMatrix builds: the matrix rows at +0x00, the quaternion MMathQuatToMatrix converts at
- * +0x60, the scale vector at +0xC0 and the point at +0x200 (offsets measured from the asm). */
-typedef struct SvItemTransform {
-    Matrix4 matrix; /* +0x000 */
-    unsigned char unmodeled_040[0x60 - 0x40];
-    Vector4 rotation; /* +0x060 */
-    unsigned char unmodeled_070[0xC0 - 0x70];
-    Vector4 scale; /* +0x0C0 */
-    unsigned char unmodeled_0D0[0x200 - 0xD0];
-    Vector4 point; /* +0x200 */
-} SvItemTransform;
-
 Vector4 *x3_MMathQuatToMatrix(Vector4 *outVector, const Vector4 *inputQuat);
-void x3_vu0CurMatrixMulRightAffine(Matrix4 rows);
-/* Scaffold data of svBuildItemMatrix by its splat names (config/symbols has none): the effect matrix, the effect scale
- * vector, the transform order of a point (gp-relative, svTransformOrder: nothing to do with fog) and the record matrix
- * pointer (gp-relative). */
+/* The effect matrix, the effect scale vector, the transform order of a point (svTransformOrder) and the record matrix
+ * pointer. */
 extern Matrix4 x3_svEffectMatrix;
 extern Vector4 x3_svEffectScaleVector;
 extern int x3_svTransformOrder;
 static Matrix4 *svRecordMatrix;
 
-/* Builds the current matrix of one item like svBuildItemMatrix: the fixed matrix svEffectMatrix, the record matrix
- * svRecordMatrix or the identity, times transform->matrix, then the scale rows. useItemRows also applies the rotation
- * rows of transform->rotation. */
+/* Builds the current matrix of one point: the fixed matrix svEffectMatrix, the record matrix svRecordMatrix (without
+ * its translation when ignoreRecordTranslation is set) or the identity at point, times the point's matrix, then the
+ * scale rows and the point vector in the order of svTransformOrder. useItemRows also replaces rows 0 to 2 by the rows
+ * of the point's rotation quaternion, scaled, and applies the camera rows to the right. */
 void x3_svBuildItemMatrix(Vector4 *point, SvItemTransform *transform, int useFixedMatrix, int useItemRows,
-                       int ignoreRecordTranslation) {
+                          int ignoreRecordTranslation) {
     Vector4 rotationRows[4];
 
     if (useFixedMatrix != 0) {
-        __asm__ __volatile__("lqc2 vf26, 0(%0)\n\t"
-                             "lqc2 vf27, 16(%0)\n\t"
-                             "lqc2 vf28, 32(%0)\n\t"
-                             "lqc2 vf29, 48(%0)"
-                             :
-                             : "r"(x3_svEffectMatrix));
+        svLoadCurrent(x3_svEffectMatrix);
         x3_vu0TransformPoint(point);
         x3_vu0CurMatrixMul(transform->matrix);
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                             "vmulx.xyzw vf26, vf26, vf1x\n\t"
-                             "vmuly.xyzw vf27, vf27, vf1y\n\t"
-                             "vmulz.xyzw vf28, vf28, vf1z\n\t"
-                             "vmulw.xyzw vf29, vf29, vf1w"
-                             :
-                             : "r"(&x3_svEffectScaleVector));
+        svScaleCurrentRows(&x3_svEffectScaleVector);
     } else {
         if (svRecordMatrix != 0) {
             if (ignoreRecordTranslation != 0) {
-                __asm__ __volatile__("lqc2 vf26, 0(%0)\n\t"
-                                     "lqc2 vf27, 16(%0)\n\t"
-                                     "lqc2 vf28, 32(%0)"
-                                     :
-                                     : "r"(svRecordMatrix));
-                __asm__ __volatile__("vmove.xyzw vf29, vf0");
-                x3_vu0TransformPoint(point);
+                memcpy(x3_vu0CurrentMatrix, *svRecordMatrix, sizeof(Vector4) * 3);
+                zgs_vec_store(x3_vu0CurrentMatrix[3], zgs_vec_origin());
             } else {
-                __asm__ __volatile__("lqc2 vf26, 0(%0)\n\t"
-                                     "lqc2 vf27, 16(%0)\n\t"
-                                     "lqc2 vf28, 32(%0)\n\t"
-                                     "lqc2 vf29, 48(%0)"
-                                     :
-                                     : "r"(svRecordMatrix));
-                x3_vu0TransformPoint(point);
+                svLoadCurrent(*svRecordMatrix);
             }
+            x3_vu0TransformPoint(point);
         } else {
-            __asm__ __volatile__("lqc2 vf26, 0(%0)\n\t"
-                                 "lqc2 vf27, 16(%0)\n\t"
-                                 "lqc2 vf28, 32(%0)"
-                                 :
-                                 : "r"(x3_vu0IdentityMatrix));
-            __asm__ __volatile__("lqc2 vf29, 0(%0)" : : "r"(point));
+            svLoadCurrentAt(point);
         }
         x3_vu0CurMatrixMul(transform->matrix);
     }
     if (x3_svTransformOrder != 0) {
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                             "vmulx.xyzw vf26, vf26, vf1x\n\t"
-                             "vmuly.xyzw vf27, vf27, vf1y\n\t"
-                             "vmulz.xyzw vf28, vf28, vf1z\n\t"
-                             "vmulw.xyzw vf29, vf29, vf1w"
-                             :
-                             : "r"(&transform->scale));
+        svScaleCurrentRows((const Vector4 *)&transform->scale);
         if (x3_svTransformOrder >= 0) {
-            x3_vu0TransformPoint(&transform->point);
+            x3_vu0TransformPoint((Vector4 *)&transform->partValue);
         }
     } else {
-        x3_vu0TransformPoint(&transform->point);
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                             "vmulx.xyzw vf26, vf26, vf1x\n\t"
-                             "vmuly.xyzw vf27, vf27, vf1y\n\t"
-                             "vmulz.xyzw vf28, vf28, vf1z\n\t"
-                             "vmulw.xyzw vf29, vf29, vf1w"
-                             :
-                             : "r"(&transform->scale));
+        x3_vu0TransformPoint((Vector4 *)&transform->partValue);
+        svScaleCurrentRows((const Vector4 *)&transform->scale);
     }
     if (useItemRows != 0) {
-        x3_MMathQuatToMatrix(rotationRows, &transform->rotation);
-        __asm__ __volatile__("lqc2 vf26, 0(%0)\n\t"
-                             "lqc2 vf27, 16(%0)\n\t"
-                             "lqc2 vf28, 32(%0)"
-                             :
-                             : "r"(rotationRows));
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                             "vmulx.xyzw vf26, vf26, vf1x\n\t"
-                             "vmuly.xyzw vf27, vf27, vf1y\n\t"
-                             "vmulz.xyzw vf28, vf28, vf1z\n\t"
-                             "vmulw.xyzw vf29, vf29, vf1w"
-                             :
-                             : "r"(&x3_svEffectScaleVector));
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                             "vmulx.xyzw vf26, vf26, vf1x\n\t"
-                             "vmuly.xyzw vf27, vf27, vf1y\n\t"
-                             "vmulz.xyzw vf28, vf28, vf1z\n\t"
-                             "vmulw.xyzw vf29, vf29, vf1w"
-                             :
-                             : "r"(&transform->scale));
-        x3_vu0CurMatrixMulRightAffine(x3_sefCameraMatrix[0]);
+        x3_MMathQuatToMatrix(rotationRows, (const Vector4 *)&transform->row60);
+        memcpy(x3_vu0CurrentMatrix, rotationRows, sizeof(Vector4) * 3);
+        svScaleCurrentRows(&x3_svEffectScaleVector);
+        svScaleCurrentRows((const Vector4 *)&transform->scale);
+        x3_vu0CurMatrixMulRightAffine((Vector4 *)x3_sefCameraMatrix[0]);
     }
 }
 
-/* Splat labels of the scaffold objects svSetModelRenderState reads (the X3 .data, .sbss, .sdata and .rodata objects).
- */
+/* The light set the model points read (the vertex view block: gSefDefaultLightSet or gSvVertexViewVectors). */
 extern void *x3_svCurrentVertexViewBlock;
 static int svModelDrawFlags;
-/* Callees of the other units, prototyped from their call sites. */
 void x3_pxyAddRenderLevel(int level);
-void x3_nmlModelSetFogDist(float d0, float d1, float d2, float d3);
-void x3_nmlModelSetSortOffset(float offset);
-void x3_nmlModelSetTexture(TxyBlock *txy);
-void x3_nmlModelSetScale(const Vector4 *scale);
-void x3_nmlModelSetZwrite(int zwrite);
-void x3_nmlModelSetTransparency(float transparency);
-void x3_nmlModelSetStencil(int stencil);
-void x3_pxySetAnimTime(float animTime);
 
-/* Sets the render state of one model item and submits it: the stencil word from svAlphaTestTable, the scaled colour
- * into the view block, the transparency, the flag bits, the fog override, the sort offset (sortKey, the depth rank of
- * the item, times -0.1), the scale and the submit. */
+/* Sets the render state of one model point and submits it: the stencil word from svAlphaTestTable, the scaled colour
+ * as the two ambient colours of the light set (x, y and z over 128, w as it is), the transparency, the flag bits, the
+ * fog override, the sort offset (sortKey, the depth rank of the item, times -0.1), the scale and the submit. */
 void x3_svSetModelRenderState(SvRenderItem *renderItem, Matrix4 *matrix, int sortKey) {
     u64 stencil;
-    const Vector4 *colourScale;
-    AlignedVector4 scaledColour;
-    AlignedVector4 *scaledColourOut;
-    int *itemColor;
-    SvColourViewBlock *colourViewBlock;
+    int scaledColour[4];
+    XglLightSet *lightSet;
+    SefImagePacket *part;
     SefFogOverride *fogOverride;
     int modelDrawFlags;
     float transparency;
 
-    if (renderItem->stencilIndex == 0 && renderItem->transparency == 0x80) {
+    if (SV_POINT_BLEND(renderItem) == 0 && renderItem->color[3] == 0x80) {
         stencil = 0;
     } else {
-        stencil = x3_svAlphaTestTable[renderItem->stencilIndex];
+        stencil = x3_svAlphaTestTable[SV_POINT_BLEND(renderItem)];
     }
-    scaledColourOut = &scaledColour;
-    itemColor = renderItem->color;
-    colourScale = svColourScale;
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(itemColor) : "memory");
-    if (colourScale != 0) {
-        __asm__ __volatile__("lqc2 vf2, 0(%0)\n\t"
-                             "lqc2 vf3, 0(%1)\n\t"
-                             "vitof0.xyzw vf1, vf1\n\t"
-                             "vmul.xyzw vf1, vf1, vf2\n\t"
-                             "vmini.xyz vf1, vf1, vf3\n\t"
-                             "vftoi0.xyzw vf1, vf1"
-                             :
-                             : "r"(colourScale), "r"(&x3_svColourClampMax)
-                             : "memory");
-    }
-    __asm__ __volatile__("sqc2 vf1, 0(%0)" : : "r"(scaledColourOut) : "memory");
-    colourViewBlock = x3_svCurrentVertexViewBlock;
-    __asm__ __volatile__("li.s $f0, 0.0078125" : : : "$f0");
-    __asm__ __volatile__("mfc1 $8, $f0\n\t"
-                         "qmtc2 $8, vf1\n\t"
-                         "lqc2 vf2, 0(%0)\n\t"
-                         "vitof0.xyzw vf2, vf2\n\t"
-                         "vmulx.xyz vf2, vf2, vf1x\n\t"
-                         "sqc2 vf2, 0(%1)"
-                         :
-                         : "r"(&scaledColour), "r"(&colourViewBlock->colour)
-                         : "$8", "$f0");
-    QuadwordCopyT0(&colourViewBlock->colourCopy, &colourViewBlock->colour);
+    svScaleColour(scaledColour, renderItem->color);
+    lightSet = x3_svCurrentVertexViewBlock;
+    lightSet->ambientColor.x = zgs_vec_from_fixed(scaledColour[0], 0) * 0.0078125f;
+    lightSet->ambientColor.y = zgs_vec_from_fixed(scaledColour[1], 0) * 0.0078125f;
+    lightSet->ambientColor.z = zgs_vec_from_fixed(scaledColour[2], 0) * 0.0078125f;
+    lightSet->ambientColor.w = zgs_vec_from_fixed(scaledColour[3], 0);
+    lightSet->ambientColorLower = lightSet->ambientColor;
 
     if (stencil != 0) {
         x3_nmlModelSetStencil(stencil);
         x3_nmlModelSetAlphaReg(stencil);
     }
-    if (renderItem->part->txyBlock != 0 && renderItem->part->submitBlock != 0) {
+    part = SV_POINT_IMAGE(renderItem);
+    if (part->palette != 0 && part->image != 0) {
         modelDrawFlags = svModelDrawFlags;
-        transparency = renderItem->transparency * 0.0078125f;
+        transparency = (unsigned int)renderItem->color[3] * 0.0078125f;
         x3_pxySetLightCopy(x3_svCurrentVertexViewBlock);
-        x3_pxySetAnimTime(renderItem->animTime);
-        x3_nmlModelSetTexture(renderItem->part->txyBlock);
-        x3_nmlModelSetDrawMatrix(matrix);
+        x3_pxySetAnimTime(renderItem->age);
+        x3_nmlModelSetTexture((TxyBlock *)part->palette);
+        x3_nmlModelSetDrawMatrix(*matrix);
         if (svColourScale != 0) {
             transparency *= svColourScale->w;
         }
@@ -2091,14 +1805,14 @@ void x3_svSetModelRenderState(SvRenderItem *renderItem, Matrix4 *matrix, int sor
             if (fogOverride->enabled != 0) {
                 x3_nmlModelSetFogCol(&fogOverride->fogColor);
                 x3_nmlModelSetFogDist(fogOverride->dist[0], fogOverride->dist[1], fogOverride->dist[2],
-                                   fogOverride->dist[3]);
+                                      fogOverride->dist[3]);
             }
         }
         if (sortKey > 0) {
             x3_nmlModelSetSortOffset(sortKey * -0.1f);
         }
-        x3_nmlModelSetScale(&renderItem->scale);
-        x3_pxySubmitModel(renderItem->part->submitBlock);
+        x3_nmlModelSetScale((const Vector4 *)&renderItem->scale);
+        x3_pxySubmitModel((PxyModelHeader *)part->image);
     }
 }
 
@@ -2111,15 +1825,8 @@ int x3_svProjectVertex(SvScreenVertex *screenVertex, Matrix4 *matrix, const Vect
     XglCamera *camera;
 
     x3_MMathApplyMatrix(&clip, matrix, vector);
-    invW = 1.0f / clip.w;
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                         "mfc1 $8, %1\n\t"
-                         "qmtc2 $8, vf2\n\t"
-                         "vmulx.xyz vf1, vf1, vf2x\n\t"
-                         "sqc2 vf1, 0(%0)"
-                         :
-                         : "r"(&clip), "f"(invW)
-                         : "$8", "memory");
+    invW = zgs_console_div(1.0f, clip.w);
+    clip = zgs_vec_scale_xyz(clip, invW);
     if (clip.x < -1.0f || 1.0f < clip.x || clip.y < -1.0f || 1.0f < clip.y || clip.z < -1.0f || 1.0f < clip.z) {
         clipFlags = 0x8000;
     } else {
@@ -2127,17 +1834,13 @@ int x3_svProjectVertex(SvScreenVertex *screenVertex, Matrix4 *matrix, const Vect
     }
     screenVertex->clipFlags = clipFlags;
     camera = x3_xglStudioGetActiveCamera();
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n\tlqc2 vf2, 0(%1)"
-                         :
-                         : "r"(&clip), "r"(&camera->screen.screenScale), "r"(&camera->screen.screenOffset)
-                         : "memory");
-    __asm__ __volatile__("lqc2 vf3, 0(%0)" : : "r"(&camera->screen.screenOffset) : "memory");
-    __asm__ __volatile__("vmula.xyz ACC, vf1, vf2" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyz vf1, vf3, vf0w" : : : "memory");
-    __asm__ __volatile__("sqc2 vf1, 0(%0)" : : "r"(&clip) : "memory");
-    screenVertex->z = clip.z;
-    screenVertex->x = clip.x * SV_SUBPIXEL_STEPS;
-    screenVertex->y = clip.y * SV_SUBPIXEL_STEPS;
+    /* x, y and z: clip * screen scale + screen offset * 1; w is kept. */
+    clip.x = clip.x * camera->screen.screenScale.x + camera->screen.screenOffset.x * 1.0f;
+    clip.y = clip.y * camera->screen.screenScale.y + camera->screen.screenOffset.y * 1.0f;
+    clip.z = clip.z * camera->screen.screenScale.z + camera->screen.screenOffset.z * 1.0f;
+    screenVertex->z = (int)clip.z;
+    screenVertex->x = (int)(clip.x * SV_SUBPIXEL_STEPS);
+    screenVertex->y = (int)(clip.y * SV_SUBPIXEL_STEPS);
     return screenVertex->clipFlags;
 }
 
@@ -2146,69 +1849,39 @@ f32 x3_sefClipPlaneDistance(Vector4 *plane, Vector4 *point) {
     return -(x3_MMathVectorDotProduct(plane, point) + plane->w);
 }
 
-/* Intersects the segment p1-p2 with a plane (VU0 dot products, one divide); writes the crossing point. */
+/* Intersects the segment p1-p2 with a plane (one divide); writes the crossing point with w = 1:
+ * p1 + (p1 - p2) * -(plane . p1 + plane.w) / (plane . (p1 - p2)), the dot products of x, y and z summed in that
+ * order. */
 void x3_sefClipEdgeToPlane(Vector4 *crossingPoint, const Vector4 *plane, const Vector4 *edgeStartPoint,
-                        const Vector4 *edgeEndPoint) {
-    __asm__ __volatile__("vmove.xyzw vf4, vf0" : : : "memory");
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(edgeStartPoint) : "memory");
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(edgeEndPoint) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 0(%0)" : : "r"(plane) : "memory");
-    __asm__ __volatile__("vsub.xyz vf4, vf1, vf2" : : : "memory");
-    __asm__ __volatile__("vmul.xyz vf5, vf3, vf1" : : : "memory");
-    __asm__ __volatile__("vaddy.x vf5, vf5, vf5y" : : : "memory");
-    __asm__ __volatile__("vaddz.x vf5, vf5, vf5z" : : : "memory");
-    __asm__ __volatile__("vmul.xyz vf6, vf3, vf4" : : : "memory");
-    __asm__ __volatile__("vaddy.x vf6, vf6, vf6y" : : : "memory");
-    __asm__ __volatile__("vaddz.x vf6, vf6, vf6z" : : : "memory");
-    __asm__ __volatile__("vaddw.x vf5, vf5, vf3w" : : : "memory");
-    __asm__ __volatile__("vsub.x vf5, vf0, vf5" : : : "memory");
-    __asm__ __volatile__("vdiv Q, vf5x, vf6x" : : : "memory");
-    __asm__ __volatile__("vwaitq" : : : "memory");
-    __asm__ __volatile__("vmulq.xyz vf4, vf4, Q" : : : "memory");
-    __asm__ __volatile__("vadd.xyz vf4, vf4, vf1" : : : "memory");
-    __asm__ __volatile__("sqc2 vf4, 0(%0)" : : "r"(crossingPoint) : "memory");
+                           const Vector4 *edgeEndPoint) {
+    Vector4 edge;
+    float distance;
+    float slope;
+    float q;
+
+    edge = zgs_vec_make(edgeStartPoint->x - edgeEndPoint->x, edgeStartPoint->y - edgeEndPoint->y,
+                        edgeStartPoint->z - edgeEndPoint->z, 1.0f);
+    distance = plane->x * edgeStartPoint->x + plane->y * edgeStartPoint->y;
+    distance = distance + plane->z * edgeStartPoint->z;
+    slope = plane->x * edge.x + plane->y * edge.y;
+    slope = slope + plane->z * edge.z;
+    distance = distance + plane->w;
+    distance = 0.0f - distance;
+    q = zgs_vec_quotient(distance, slope);
+    edge.x = edge.x * q;
+    edge.y = edge.y * q;
+    edge.z = edge.z * q;
+    edge.x = edge.x + edgeStartPoint->x;
+    edge.y = edge.y + edgeStartPoint->y;
+    edge.z = edge.z + edgeStartPoint->z;
+    *crossingPoint = edge;
 }
 
-/* vf20 = the matrix loaded in vf26..vf29 applied to the point at source. */
-static inline void sefTransformToVf20(Vector4 *inVector) {
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                         "vmulax.xyzw ACC, vf26, vf1x\n"
-                         "vmadday.xyzw ACC, vf27, vf1y\n"
-                         "vmaddaz.xyzw ACC, vf28, vf1z\n"
-                         "vmaddw.xyzw vf20, vf29, vf1w\n"
-                         :
-                         : "r"(inVector)
-                         : "memory");
-}
-
-/* Stores vf20 to destination. */
-static inline void sefStoreVf20(Vector4 *outVector) {
-    __asm__ __volatile__("sqc2 vf20, 0(%1)\n" : "=m"(outVector->w) : "r"(outVector) : "memory");
-}
-
-/* destination.xyz = minuend.xyz - subtrahend.xyz; the outputs are the four components of destination. */
-#define SefSubVectorXYZ(destination, minuend, subtrahend)                                                              \
-    __asm__ __volatile__("lqc2 vf1, 0(%5)\n"                                                                           \
-                         "lqc2 vf2, 0(%6)\n"                                                                           \
-                         "vsub.xyz vf1, vf1, vf2\n"                                                                    \
-                         "sqc2 vf1, 0(%4)\n"                                                                           \
-                         : "=m"((destination)->x), "=m"((destination)->y), "=m"((destination)->z),                     \
-                           "=m"((destination)->w)                                                                      \
-                         : "r"(destination), "r"(minuend), "r"(subtrahend)                                             \
-                         : "memory")
-/* *destination = *source through $8; the outputs are the four components of destination. */
-#define SefCopyVector(destination, source)                                                                             \
-    __asm__ __volatile__("lq $8, 0(%5)\n"                                                                              \
-                         "sq $8, 0(%4)\n"                                                                              \
-                         : "=m"((destination)->x), "=m"((destination)->y), "=m"((destination)->z),                     \
-                           "=m"((destination)->w)                                                                      \
-                         : "r"(destination), "r"(source)                                                               \
-                         : "$8", "memory")
-
-/* Clips the draw state quad, transformed by matrix, against the first five planes of the active camera's view
- * volume (Sutherland-Hodgman, two vertex buffers). Each surviving vertex goes to out as a pair: the position
- * with w = 1, then svUnitQuadCornerMatrix with x and y replaced by the position's projections on the quad's two edges.
- * Returns the vertex count, 0 when the quad is degenerate or clipped away. */
+/* Clips the state block's quad, transformed by matrix, against the first five planes of the active camera's view
+ * volume (Sutherland-Hodgman, two vertex buffers). Each surviving vertex goes to out as a pair: the position with
+ * w = 1, then the first row of svUnitQuadCornerMatrix with x and y replaced by the position's projections on the
+ * quad's two edges. The matrix becomes the current matrix. Returns the vertex count, 0 when the quad is degenerate
+ * or clipped away. */
 int x3_sefClipPolygon(void *drawSlot, Matrix4 *matrix, SvClipVertex *outVertices) {
     int vertexCounts[2];
     float edgeLengths[2];
@@ -2229,17 +1902,12 @@ int x3_sefClipPolygon(void *drawSlot, Matrix4 *matrix, SvClipVertex *outVertices
     int i;
     int nextVertex;
 
+    (void)drawSlot;
     camera = x3_xglStudioGetActiveCamera();
     clipBufferIndex = 0;
     vertexCounts[1] = 0;
     vertexCounts[0] = 0;
-    __asm__ __volatile__("lqc2 vf26, 0(%0)\n"
-                         "lqc2 vf27, 16(%0)\n"
-                         "lqc2 vf28, 32(%0)\n"
-                         "lqc2 vf29, 48(%0)\n"
-                         :
-                         : "r"(matrix)
-                         : "memory");
+    svLoadCurrent(*matrix);
     drawPacket = x3_svDrawStatePacket;
     /* the loop reads the packet corners in the order 0, 1, 3, 2 */
     for (i = 0; i < 4; i++) {
@@ -2250,14 +1918,13 @@ int x3_sefClipPolygon(void *drawSlot, Matrix4 *matrix, SvClipVertex *outVertices
         } else {
             packetCorner = i;
         }
-        sefTransformToVf20(&drawPacket->corners[packetCorner]);
-        sefStoreVf20(&corners[i]);
-        sefStoreVf20(&clipBuffers[clipBufferIndex][i].vector);
+        corners[i] = zgs_vec_apply(x3_vu0CurrentMatrix, drawPacket->corners[packetCorner]);
+        clipBuffers[clipBufferIndex][i].vector = corners[i];
     }
     vertexCounts[clipBufferIndex] = 4;
     origin = &corners[0];
-    SefSubVectorXYZ(&edges[0], &corners[1], origin);
-    SefSubVectorXYZ(&edges[1], &corners[3], origin);
+    Vu0SubVectorXYZ(&edges[0], &corners[1], origin);
+    Vu0SubVectorXYZ(&edges[1], &corners[3], origin);
     edgeLengths[0] = x3_MMathVectorDotProduct(&edges[0], &edges[0]);
     edgeLengths[1] = x3_MMathVectorDotProduct(&edges[1], &edges[1]);
     if (edgeLengths[0] == 0.0f || edgeLengths[1] == 0.0f) {
@@ -2277,13 +1944,13 @@ int x3_sefClipPolygon(void *drawSlot, Matrix4 *matrix, SvClipVertex *outVertices
                 clipBuffers[nextClipBufferIndex][clipCount++] = clipBuffers[clipBufferIndex][i];
                 if (clipBuffers[clipBufferIndex][nextVertex].element[3] < 0.0f) {
                     x3_sefClipEdgeToPlane(&clipBuffers[nextClipBufferIndex][clipCount++].vector, planeVector,
-                                       &clipBuffers[clipBufferIndex][i].vector,
-                                       &clipBuffers[clipBufferIndex][nextVertex].vector);
+                                          &clipBuffers[clipBufferIndex][i].vector,
+                                          &clipBuffers[clipBufferIndex][nextVertex].vector);
                 }
             } else if (clipBuffers[clipBufferIndex][nextVertex].element[3] >= 0.0f) {
                 x3_sefClipEdgeToPlane(&clipBuffers[nextClipBufferIndex][clipCount++].vector, planeVector,
-                                   &clipBuffers[clipBufferIndex][i].vector,
-                                   &clipBuffers[clipBufferIndex][nextVertex].vector);
+                                      &clipBuffers[clipBufferIndex][i].vector,
+                                      &clipBuffers[clipBufferIndex][nextVertex].vector);
             }
         }
         vertexCounts[nextClipBufferIndex] = clipCount;
@@ -2294,860 +1961,369 @@ int x3_sefClipPolygon(void *drawSlot, Matrix4 *matrix, SvClipVertex *outVertices
     }
     for (i = 0; i < vertexCounts[clipBufferIndex]; i++) {
         outVertex = &outVertices[i].position;
-        __asm__ __volatile__("lq $8, %5\n"
-                             "sq $8, 0(%4)\n"
-                             : "=m"(outVertex[0].x), "=m"(outVertex[0].y), "=m"(outVertex[0].z), "=m"(outVertex[0].w)
-                             : "r"(&outVertex[0]), "m"(*(&clipBuffers[clipBufferIndex][i]))
-                             : "$8", "memory");
+        outVertex[0] = clipBuffers[clipBufferIndex][i].vector;
         outVertex[0].w = 1.0f;
-        SefCopyVector(&outVertex[1], &x3_svUnitQuadCornerMatrix);
-        SefSubVectorXYZ(&cornerOffset, &outVertex[0], origin);
+        outVertex[1] = zgs_vec_load(x3_svUnitQuadCornerMatrix[0]);
+        Vu0SubVectorXYZ(&cornerOffset, &outVertex[0], origin);
         outVertex[1].x = x3_MMathVectorDotProduct(&cornerOffset, &edges[0]) / edgeLengths[0];
         outVertex[1].y = x3_MMathVectorDotProduct(&cornerOffset, &edges[1]) / edgeLengths[1];
     }
     return vertexCounts[clipBufferIndex];
 }
 
-/* One polygon item as svDrawPolygonItem reads it: the matrix at +0x00, the scale at +0xC0,
- * the colour at +0x130, the base and overlay parts at +0x158 and +0x15C, the texture offsets at +0x160 and the overlay
- * offsets at +0x168, the alpha table index at +0x1FC and the point at +0x200. */
-typedef struct SvPolygonRecord {
-    Matrix4 matrix;
-    unsigned char unmodeled_040[0xC0 - 0x40];
-    Vector4 scale;
-    unsigned char unmodeled_0D0[0x130 - 0xD0];
-    int color[4];
-    unsigned char unmodeled_140[0x158 - 0x140];
-    SvPolygonPart *part;
-    SvPolygonPart *overlayPart;
-    float texOffsetX;
-    float texOffsetY;
-    float overlayOffsetX;
-    float overlayOffsetY;
-    unsigned char unmodeled_170[0x1FC - 0x170];
-    int drawIndex;
-    Vector4 point;
-} SvPolygonRecord;
-
-/* Scaffold data of svDrawPolygonItem by splat names (gp-relative words: the clip flag, the record and view matrix
- * pointers, the axes mode, the colour scale pointer, the transform order above; the two alpha tables are 64-bit words).
- */
+/* The polygon flags and matrices of svDrawPolygonItem: the overlay flag (a pair), the battle-linked matrix of the
+ * line and the axes mode. */
 extern int x3_gSvPolygonOverlayEnabled;
 static Matrix4 *svBattleLinkedMatrix;
 static int svPolygonAxesMode;
-extern SefPartTransform x3_gSdvCameraPartTransform;
 
-/* The next free vertex slot of svDrawList, where a polygon packet starts. */
-static inline SvPolygonVertex *svPolygonPacketBegin(void) {
-    return (SvPolygonVertex *)(x3_svDrawList.list.entries + x3_svDrawList.list.end_index);
+/* One pass of a clipped polygon (modes 13 and 14): queued with its texture, test and blend words, its clamp (the
+ * clamp register value of the state block), the colour (four integers, 0x80 = 1.0) and the cut vertices, each with
+ * its texture position plus (offsetX, offsetY). The program draws it as a fan. */
+static void sv_emit_polygon(u64 tex0, u64 test, u64 alpha, unsigned int clamp, const SvClipVertex *vertices,
+                            int vertexCount, float offsetX, float offsetY, const int colour[4]) {
+    SvQueuedRecord *record = svQueueNext();
+    int i;
+
+    record->layers = 1;
+    record->tex0[0] = tex0;
+    record->test[0] = test;
+    record->alpha[0] = alpha;
+    record->clamp = clamp;
+    record->offset[0] = zgs_vec_make(offsetX, offsetY, 0.0f, 0.0f);
+    memcpy(record->color, colour, sizeof(record->color));
+    if (vertexCount > SV_POLYGON_VERTICES) {
+        vertexCount = SV_POLYGON_VERTICES;
+    }
+    record->vertexCount = vertexCount;
+    for (i = 0; i < vertexCount; i++) {
+        record->vertex[i] = vertices[i].position;
+        record->texCoord[i] = vertices[i].texCoord;
+    }
 }
 
-/* Transforms a polygon item's vertices by the item matrix, the axes and the scale, clips the polygon with
- * sefClipPolygon and appends its textured packet to svDrawList: an overlay packet and then the base packet when
- * gSvPolygonOverlayEnabled is set, one packet otherwise. */
+/* Transforms a polygon point by its matrix, the global part scale, its scale and the image's size on the axes
+ * svPolygonAxesMode picks, then the record and battle-linked matrices, clips the quad with sefClipPolygon and queues
+ * it: the second image over the first when gSvPolygonOverlayEnabled is set, the first image alone otherwise. */
 void x3_svDrawPolygonItem(SvPolygonRecord *polygonItem, Vector4 *position, SvDrawCall *drawCall, int scaled) {
-    Vector4 *axesPointer;
     Matrix4 matrix;
     int clipCount;
     Vector4 axes;
-    Quadword vertexColor;
     SvClipVertex clipVertices[9];
-    int *itemColor;
-    Quadword *colorStore;
-    SvPolygonPacket *packet;
-    const Vector4 *colourScale;
-    SvPolygonVertex *vertexCursor;
-    SvPolygonPart *polygonPart;
-    int i;
+    int colour[4];
+    SefImagePacket *polygonPart;
+    unsigned int clamp;
     int axesMode;
-    float texCoordOffsetX;
 
-    vertexCursor = svPolygonPacketBegin();
-    polygonPart = polygonItem->part;
-    __asm__ __volatile__("lqc2 vf26, 0(%0)\n\t"
-                         "lqc2 vf27, 16(%0)\n\t"
-                         "lqc2 vf28, 32(%0)"
-                         :
-                         : "r"(x3_vu0IdentityMatrix));
-    __asm__ __volatile__("lqc2 vf29, 0(%0)" : : "r"(position));
+    (void)drawCall;
+    (void)scaled;
+    polygonPart = SV_POINT_IMAGE(polygonItem);
+    svLoadCurrentAt(position);
     x3_vu0CurMatrixMul(polygonItem->matrix);
     if (x3_gSdvCameraPartTransform.scaled != 0) {
-        __asm__ __volatile__("mfc1 $8, %0\n\t"
-                             "qmtc2 $8, vf1\n\t"
-                             "vmulx.xyzw vf26, vf26, vf1x\n\t"
-                             "vmulx.xyzw vf27, vf27, vf1x\n\t"
-                             "vmulx.xyzw vf28, vf28, vf1x"
-                             :
-                             : "f"(x3_gSdvCameraPartTransform.scale)
-                             : "$8", "memory");
+        svScaleCurrentRows3(x3_gSdvCameraPartTransform.scale, x3_gSdvCameraPartTransform.scale,
+                            x3_gSdvCameraPartTransform.scale);
     }
     if (x3_svTransformOrder != 0) {
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                             "vmulx.xyzw vf26, vf26, vf1x\n\t"
-                             "vmuly.xyzw vf27, vf27, vf1y\n\t"
-                             "vmulz.xyzw vf28, vf28, vf1z\n\t"
-                             "vmulw.xyzw vf29, vf29, vf1w"
-                             :
-                             : "r"(&polygonItem->scale));
+        svScaleCurrentRows((const Vector4 *)&polygonItem->scale);
         if (x3_svTransformOrder >= 0) {
-            x3_vu0TransformPoint(&polygonItem->point);
+            x3_vu0TransformPoint((Vector4 *)&polygonItem->partValue);
         }
     } else {
-        x3_vu0TransformPoint(&polygonItem->point);
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                             "vmulx.xyzw vf26, vf26, vf1x\n\t"
-                             "vmuly.xyzw vf27, vf27, vf1y\n\t"
-                             "vmulz.xyzw vf28, vf28, vf1z\n\t"
-                             "vmulw.xyzw vf29, vf29, vf1w"
-                             :
-                             : "r"(&polygonItem->scale));
+        x3_vu0TransformPoint((Vector4 *)&polygonItem->partValue);
+        svScaleCurrentRows((const Vector4 *)&polygonItem->scale);
     }
-    axesPointer = &axes;
-    __asm__ __volatile__("vmaxw.xyzw vf1, vf0, vf0w\n\tsqc2 vf1, 0(%4)"
-                         : "=m"(axesPointer->x), "=m"(axesPointer->y), "=m"(axesPointer->z), "=m"(axesPointer->w)
-                         : "r"(axesPointer));
+    axes = svOnes();
     axesMode = svPolygonAxesMode;
     if (axesMode == 5) {
-        axes.x = polygonPart->scaleX;
-        axes.y = polygonPart->scaleY;
+        axes.x = polygonPart->scaledWidth;
+        axes.y = polygonPart->scaledHeight;
     } else if (axesMode == 7) {
-        axes.x = polygonPart->scaleX;
-        axes.z = polygonPart->scaleY;
+        axes.x = polygonPart->scaledWidth;
+        axes.z = polygonPart->scaledHeight;
     } else {
-        axes.y = polygonPart->scaleX;
-        axes.z = polygonPart->scaleY;
+        axes.y = polygonPart->scaledWidth;
+        axes.z = polygonPart->scaledHeight;
     }
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                         "vmulx.xyzw vf26, vf26, vf1x\n\t"
-                         "vmuly.xyzw vf27, vf27, vf1y\n\t"
-                         "vmulz.xyzw vf28, vf28, vf1z\n\t"
-                         "vmulw.xyzw vf29, vf29, vf1w"
-                         :
-                         : "r"(&axes)
-                         : "memory");
+    svScaleCurrentRows(&axes);
     if (svRecordMatrix != 0) {
-        x3_vu0CurMatrixMulRight((Vector4 *)svRecordMatrix);
+        x3_vu0CurMatrixMulRight((Vector4 *)*svRecordMatrix);
     }
     if (svBattleLinkedMatrix != 0) {
-        x3_vu0CurMatrixMulRight((Vector4 *)svBattleLinkedMatrix);
+        x3_vu0CurMatrixMulRight((Vector4 *)*svBattleLinkedMatrix);
     }
-    __asm__ __volatile__("sqc2 vf26, 0(%0)\n\t"
-                         "sqc2 vf27, 16(%0)\n\t"
-                         "sqc2 vf28, 32(%0)\n\t"
-                         "sqc2 vf29, 48(%0)"
-                         :
-                         : "r"(matrix)
-                         : "memory");
+    memcpy(matrix, x3_vu0CurrentMatrix, sizeof(Matrix4));
     clipCount = x3_sefClipPolygon(polygonItem, &matrix, clipVertices);
     if (clipCount == 0) {
         return;
     }
-
-    colorStore = &vertexColor;
-    itemColor = polygonItem->color;
-    colourScale = svColourScale;
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(itemColor) : "memory");
-    if (colourScale != 0) {
-        __asm__ __volatile__("lqc2 vf2, 0(%0)\n\t"
-                             "lqc2 vf3, 0(%1)\n\t"
-                             "vitof0.xyzw vf1, vf1\n\t"
-                             "vmul.xyzw vf1, vf1, vf2\n\t"
-                             "vmini.xyz vf1, vf1, vf3\n\t"
-                             "vftoi0.xyzw vf1, vf1"
-                             :
-                             : "r"(colourScale), "r"(&x3_svColourClampMax)
-                             : "memory");
-    }
-    __asm__ __volatile__("sqc2 vf1, 0(%0)" : : "r"(colorStore) : "memory");
+    svScaleColour(colour, polygonItem->color);
+    clamp = (unsigned int)x3_svDrawStatePacket->clamp.data;
     if (x3_gSvPolygonOverlayEnabled != 0) {
-        packet = (SvPolygonPacket *)vertexCursor;
-        packet->gif.words[0] = 0x1000000000008004ULL;
-        packet->gif.words[1] = GIF_AD;
-        packet->tex.words[0] = polygonItem->overlayPart->tex0;
-        packet->tex.words[1] = GS_TEX0_1;
-        packet->test.words[0] = 0x31003;
-        packet->test.words[1] = GS_TEST_1;
-        packet->alpha.words[0] = 0x4A;
-        packet->alpha.words[1] = GS_ALPHA_1;
-        packet->clamp = *(Quadword *)&x3_svDrawStatePacket->clamp;
-        packet->vertexTag.words[0] = ((u64)0xC0AB << 46) | (clipCount | 0x8000);
-        packet->vertexTag.words[1] = 0x512;
-        vertexCursor = (SvPolygonVertex *)(packet + 1);
-        for (i = 0; i < clipCount; i++) {
-            vertexCursor->texCoord.quad = *(Quadword *)&clipVertices[i].texCoord;
-            texCoordOffsetX = polygonItem->overlayOffsetX;
-            vertexCursor->texCoord.vector.x += texCoordOffsetX;
-            vertexCursor->texCoord.vector.y += polygonItem->overlayOffsetY;
-            vertexCursor->color = vertexColor;
-            vertexCursor->position = *(Quadword *)&clipVertices[i].position;
-            vertexCursor++;
-        }
-        packet = (SvPolygonPacket *)vertexCursor;
-        packet->gif.words[0] = 0x1000000000008004ULL;
-        packet->gif.words[1] = GIF_AD;
-        packet->tex.words[0] = polygonItem->part->tex0;
-        packet->tex.words[1] = GS_TEX0_1;
-        packet->test.words[0] = svZTestWord;
-        packet->test.words[1] = GS_TEST_1;
-        packet->alpha.words[0] = x3_svPairAlphaTable[polygonItem->drawIndex];
-        packet->alpha.words[1] = GS_ALPHA_1;
-        packet->clamp = *(Quadword *)&x3_svDrawStatePacket->clamp;
-        packet->vertexTag.words[0] = ((u64)0xC0AB << 46) | (clipCount | 0x8000);
-        packet->vertexTag.words[1] = 0x512;
-        vertexCursor = (SvPolygonVertex *)(packet + 1);
-        for (i = 0; i < clipCount; i++) {
-            vertexCursor->texCoord.quad = *(Quadword *)&clipVertices[i].texCoord;
-            texCoordOffsetX = polygonItem->texOffsetX;
-            vertexCursor->texCoord.vector.x += texCoordOffsetX;
-            vertexCursor->texCoord.vector.y += polygonItem->texOffsetY;
-            vertexCursor->color = vertexColor;
-            vertexCursor->position = *(Quadword *)&clipVertices[i].position;
-            vertexCursor++;
-        }
+        sv_emit_polygon(SV_POINT_SECOND_IMAGE(polygonItem)->tex0, SV_TEST_FIXED_DATA, SV_ALPHA_FIXED_DATA, clamp,
+                        clipVertices, clipCount, polygonItem->drift.z, polygonItem->drift.w, colour);
+        sv_emit_polygon(polygonPart->tex0, svZTestWord, x3_svPairAlphaTable[SV_POINT_BLEND(polygonItem)], clamp,
+                        clipVertices, clipCount, polygonItem->drift.x, polygonItem->drift.y, colour);
         x3_svDrawList.list.end_index += (unsigned int)((clipCount * 3 + 6) * 2);
     } else {
-        packet = (SvPolygonPacket *)vertexCursor;
-        packet->gif.words[0] = 0x1000000000008004ULL;
-        packet->gif.words[1] = GIF_AD;
-        packet->tex.words[0] = polygonItem->part->tex0;
-        packet->tex.words[1] = GS_TEX0_1;
-        packet->test.words[0] = svZTestWord;
-        packet->test.words[1] = GS_TEST_1;
-        packet->alpha.words[0] = x3_svAlphaTestTable[polygonItem->drawIndex];
-        packet->alpha.words[1] = GS_ALPHA_1;
-        packet->clamp = *(Quadword *)&x3_svDrawStatePacket->clamp;
-        packet->vertexTag.words[0] = ((u64)0xC0AB << 46) | (clipCount | 0x8000);
-        packet->vertexTag.words[1] = 0x512;
-        vertexCursor = (SvPolygonVertex *)(packet + 1);
-        for (i = 0; i < clipCount; i++) {
-            vertexCursor->texCoord.quad = *(Quadword *)&clipVertices[i].texCoord;
-            texCoordOffsetX = polygonItem->texOffsetX;
-            vertexCursor->texCoord.vector.x += texCoordOffsetX;
-            vertexCursor->texCoord.vector.y += polygonItem->texOffsetY;
-            vertexCursor->color = vertexColor;
-            vertexCursor->position = *(Quadword *)&clipVertices[i].position;
-            vertexCursor++;
-        }
+        sv_emit_polygon(polygonPart->tex0, svZTestWord, x3_svAlphaTestTable[SV_POINT_BLEND(polygonItem)], clamp,
+                        clipVertices, clipCount, polygonItem->drift.x, polygonItem->drift.y, colour);
         x3_svDrawList.list.end_index += (unsigned int)(clipCount * 3 + 6);
     }
 }
 
-static int sSvLinePivotPointer;
+/* The pivot of the global part scale of the line being drawn (the part transform's position or the point's parent
+ * position), null when no part scale applies; while it is set the records also scale their matrix rows by the part
+ * scale. */
+static const Vector4 *svLinePivot;
 
-void x3_svDrawListAppendRecordB(SvDrawState *drawState, Vector4 *point, SvDrawCall *drawCall, int useScale);
-
-/* Loads the integer vertex, scales and clamps it by the optional scale vector, and stores it. */
-static inline void svScaleColour(int *vertexDst, const int *vertexSrc) {
-    const Vector4 *colourScale = svColourScale;
-
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(vertexSrc) : "memory");
-    if (colourScale != 0) {
-        __asm__ __volatile__("lqc2 vf2, 0(%0)\n\t"
-                             "lqc2 vf3, 0(%1)\n\t"
-                             "vitof0.xyzw vf1, vf1\n\t"
-                             "vmul.xyzw vf1, vf1, vf2\n\t"
-                             "vmini.xyz vf1, vf1, vf3\n\t"
-                             "vftoi0.xyzw vf1, vf1"
-                             :
-                             : "r"(colourScale), "r"(&x3_svColourClampMax)
-                             : "memory");
+/* The texture coordinates of a board record: the image's size placed by the draw mode (u in x and v in y for
+ * xyMode, u in x and v in z for xzMode, u in y and v in z otherwise), the remaining lane 0 and w 1. */
+static Vector4 svModeCoords(const SefImagePacket *image, int xyMode, int xzMode) {
+    if (svDrawMode == xyMode) {
+        return zgs_vec_make(image->scaledWidth, image->scaledHeight, 0.0f, 1.0f);
     }
-    __asm__ __volatile__("sqc2 vf1, 0(%0)" : : "r"(vertexDst));
+    if (svDrawMode == xzMode) {
+        return zgs_vec_make(image->scaledWidth, 0.0f, image->scaledHeight, 1.0f);
+    }
+    return zgs_vec_make(0.0f, image->scaledWidth, image->scaledHeight, 1.0f);
 }
 
-/* Appends one kind-B draw record (17 quadwords, end_index += 17): the GIF tag, the texture and test words, the
- * position, the prim, the vertex, the coordinates placed by svDrawMode, and the scaled matrix rows. */
-void x3_svDrawListAppendRecordB(SvDrawState *drawState, Vector4 *point, SvDrawCall *drawCall, int useScale) {
-    SvDrawRecordB *drawRecord;
-    Vector4 *positionDst;
-
-    drawRecord = (SvDrawRecordB *)(x3_svDrawList.list.entries + x3_svDrawList.list.end_index);
-    drawRecord->gif.words[0] = 0x002A400000008001ULL;
-    drawRecord->gif.words[1] = 0x512512512512EEEEULL;
-    drawRecord->texture.words[0] = drawState->uv->tex0;
-    drawRecord->texture.words[1] = GS_TEX0_1;
-    drawRecord->test.words[0] = svZTestWord;
-    drawRecord->test.words[1] = GS_TEST_1;
-    positionDst = &drawRecord->position;
-    drawRecord->alpha.words[0] = x3_svAlphaTestTable[drawState->tableIndex];
-    drawRecord->alpha.words[1] = GS_ALPHA_1;
-    QuadwordCopyT0(positionDst, point);
-    QuadwordCopyT0(&drawRecord->prim, &drawState->primaryPrim);
-    svScaleColour((int *)&drawRecord->colour, drawState->colour);
-    QuadwordCopyT0(&drawRecord->extraState, &drawState->extraState);
-    if (svDrawMode == 5) {
-        drawRecord->coords.vector.x = drawState->uv->u;
-        drawRecord->coords.vector.y = drawState->uv->v;
-        drawRecord->coords.vector.w = 1.0f;
-        drawRecord->coords.vector.z = 0.0f;
-    } else if (svDrawMode == 7) {
-        drawRecord->coords.vector.x = drawState->uv->u;
-        drawRecord->coords.vector.z = drawState->uv->v;
-        drawRecord->coords.vector.w = 1.0f;
-        drawRecord->coords.vector.y = 0.0f;
-    } else {
-        drawRecord->coords.vector.y = drawState->uv->u;
-        drawRecord->coords.vector.z = drawState->uv->v;
-        drawRecord->coords.vector.w = 1.0f;
-        drawRecord->coords.vector.x = 0.0f;
-    }
-    if ((drawState->uv->flags & 0x10) != 0) {
-        __asm__ __volatile__("vmaxw.xyzw vf1, vf0, vf0w\n\tsqc2 vf1, 0(%0)" : : "r"(&drawRecord->quad) : "memory");
-    } else {
-        QuadwordCopyT0(&drawRecord->quad, drawCall->quad);
-    }
-    __asm__ __volatile__("lqc2 vf26, 0(%0)\n\tlqc2 vf27, 16(%0)\n\tlqc2 vf28, 32(%0)\n\tlqc2 vf29, 48(%0)"
-                         :
-                         : "r"(drawState->matrix)
-                         : "memory");
-    if (sSvLinePivotPointer != 0) {
-        __asm__ __volatile__("mfc1 $8, %0\n\tqmtc2 $8, vf1\n\tvmulx.xyz vf26, vf26, vf1x\n\tvmulx.xyz vf27, vf27, "
-                             "vf1x\n\tvmulx.xyz vf28, vf28, vf1x"
-                             :
-                             : "f"(x3_gSdvCameraPartTransform.scale)
-                             : "$8", "memory");
+/* The rows of a board record: the point's matrix, rows 0 to 2 scaled on x, y and z by the part scale while a pivot
+ * is set and by svEffectScaleVector when useScale is set. */
+static void svBoardRows(const SefPoint *drawState, int useScale) {
+    svLoadCurrent(drawState->matrix);
+    if (svLinePivot != 0) {
+        svScaleCurrentRows3XYZ(x3_gSdvCameraPartTransform.scale, x3_gSdvCameraPartTransform.scale,
+                               x3_gSdvCameraPartTransform.scale);
     }
     if (useScale != 0) {
-        __asm__ __volatile__(
-            "lqc2 vf1, 0(%0)\n\tvmulx.xyz vf26, vf26, vf1x\n\tvmuly.xyz vf27, vf27, vf1y\n\tvmulz.xyz vf28, vf28, vf1z"
-            :
-            : "r"(&x3_svEffectScaleVector)
-            : "memory");
+        svScaleCurrentRows3XYZ(x3_svEffectScaleVector.x, x3_svEffectScaleVector.y, x3_svEffectScaleVector.z);
     }
-    __asm__ __volatile__("sqc2 vf26, 0(%0)\n\tsqc2 vf27, 16(%0)\n\tsqc2 vf28, 32(%0)\n\tsqc2 vf29, 48(%0)"
-                         :
-                         : "r"(drawRecord->matrix)
-                         : "memory");
+}
+
+/* Appends one board record (17 quadwords): the first image's tex0, svZTestWord and the svAlphaTestTable entry, the
+ * position, the primary offset, the colour (scaled by svColourScale when set), the point vector, the coordinates
+ * placed by svDrawMode, the vector quad (all ones when the image's flags have 0x10) and the scaled matrix rows. */
+void x3_svDrawListAppendRecordB(SvDrawState *drawState, Vector4 *point, SvDrawCall *drawCall, int useScale) {
+    int colour[4];
+    Vector4 coords;
+    Vector4 quad;
+    SefImagePacket *image;
+
+    image = SV_POINT_IMAGE(drawState);
+    svScaleColour(colour, drawState->color);
+    coords = svModeCoords(image, 5, 7);
+    if ((image->flags & 0x10) != 0) {
+        quad = svOnes();
+    } else {
+        quad = *drawCall->quad;
+    }
+    svBoardRows(drawState, useScale);
+    sv_emit_sprite_record(0, image->tex0, svZTestWord, x3_svAlphaTestTable[SV_POINT_BLEND(drawState)], 0, 0, 0, colour,
+                          point, svPointOffset(drawState, 0), zgs_vec_origin(), (const Vector4 *)&drawState->partValue,
+                          &coords, &quad, x3_vu0CurrentMatrix);
     x3_svDrawList.list.end_index += 17;
 }
 
-/* Appends a pair of kind-B draw records (34 quadwords). */
+/* Appends a pair of board records (34 quadwords): the second image with the fixed test and blend, then the first image
+ * with svZTestWord and the svPairAlphaTable entry. The rows are those of svDrawListAppendRecordB, then the
+ * battle-linked matrix applied to the right. */
 void x3_svDrawListAppendRecordBPair(SvDrawState *drawState, Vector4 *point, SvDrawCall *drawCall, int useScale) {
-    Vector4 *positionDst;
-    SvDrawRecordB *drawRecord;
+    int colour[4];
+    Vector4 coords;
 
-    drawRecord = (SvDrawRecordB *)(x3_svDrawList.list.entries + x3_svDrawList.list.end_index);
-    drawRecord[0].gif.words[0] = 0x002A400000008001ULL;
-    drawRecord[0].gif.words[1] = 0x512512512512EEEEULL;
-    drawRecord[0].texture.words[0] = drawState->texture->tex0;
-    drawRecord[1].texture.words[0] = drawState->uv->tex0;
-    drawRecord[1].texture.words[1] = GS_TEX0_1;
-    drawRecord[1].test.words[1] = GS_TEST_1;
-    drawRecord[0].texture.words[1] = GS_TEX0_1;
-    drawRecord[0].test.words[0] = 0x31003;
-    drawRecord[1].test.words[0] = svZTestWord;
-    drawRecord[0].test.words[1] = GS_TEST_1;
-    drawRecord[0].alpha.words[0] = 0x4A;
-    drawRecord[1].alpha.words[0] = x3_svPairAlphaTable[drawState->tableIndex];
-    drawRecord[1].alpha.words[1] = GS_ALPHA_1;
-    drawRecord[0].alpha.words[1] = GS_ALPHA_1;
-    positionDst = &drawRecord[0].position;
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "+m"(*positionDst), "+m"(*point)
-                         : "r"(positionDst), "r"(point), "m"(*positionDst)
-                         : "$8", "memory");
-    drawRecord[0].prim.data = drawState->secondaryPrim;
-    drawRecord[0].prim.address = 0;
-    drawRecord[1].prim.data = drawState->primaryPrim;
-    drawRecord[1].prim.address = 0;
-    svScaleColour((int *)&drawRecord[0].colour, drawState->colour);
-    QuadwordCopyT0(&drawRecord[0].extraState, &drawState->extraState);
-    if (svDrawMode == 6) {
-        drawRecord[0].coords.vector.x = drawState->uv->u;
-        drawRecord[0].coords.vector.y = drawState->uv->v;
-        drawRecord[0].coords.vector.w = 1.0f;
-        drawRecord[0].coords.vector.z = 0.0f;
-    } else if (svDrawMode == 8) {
-        drawRecord[0].coords.vector.x = drawState->uv->u;
-        drawRecord[0].coords.vector.z = drawState->uv->v;
-        drawRecord[0].coords.vector.w = 1.0f;
-        drawRecord[0].coords.vector.y = 0.0f;
-    } else {
-        drawRecord[0].coords.vector.y = drawState->uv->u;
-        drawRecord[0].coords.vector.z = drawState->uv->v;
-        drawRecord[0].coords.vector.w = 1.0f;
-        drawRecord[0].coords.vector.x = 0.0f;
-    }
-    QuadwordCopyT0(&drawRecord[0].quad, drawCall->quad);
-    __asm__ __volatile__("lqc2 vf26, 0(%0)\n"
-                         "lqc2 vf27, 16(%0)\n"
-                         "lqc2 vf28, 32(%0)\n"
-                         "lqc2 vf29, 48(%0)\n"
-                         :
-                         : "r"(drawState->matrix));
-    if (sSvLinePivotPointer != 0) {
-        __asm__ __volatile__("mfc1 $8, %0\n"
-                             "qmtc2 $8, vf1\n"
-                             "vmulx.xyz vf26, vf26, vf1x\n"
-                             "vmulx.xyz vf27, vf27, vf1x\n"
-                             "vmulx.xyz vf28, vf28, vf1x\n"
-                             :
-                             : "f"(x3_gSdvCameraPartTransform.scale)
-                             : "$8", "memory");
-    }
-    if (useScale != 0) {
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                             "vmulx.xyz vf26, vf26, vf1x\n"
-                             "vmuly.xyz vf27, vf27, vf1y\n"
-                             "vmulz.xyz vf28, vf28, vf1z\n"
-                             :
-                             : "r"(&x3_svEffectScaleVector));
-    }
+    svScaleColour(colour, drawState->color);
+    coords = svModeCoords(SV_POINT_IMAGE(drawState), 6, 8);
+    svBoardRows(drawState, useScale);
     if (svBattleLinkedMatrix != 0) {
-        x3_vu0CurMatrixMulRight((Vector4 *)svBattleLinkedMatrix);
+        x3_vu0CurMatrixMulRight((Vector4 *)*svBattleLinkedMatrix);
     }
-    __asm__ __volatile__("sqc2 vf26, 0(%0)\n"
-                         "sqc2 vf27, 16(%0)\n"
-                         "sqc2 vf28, 32(%0)\n"
-                         "sqc2 vf29, 48(%0)\n"
-                         :
-                         : "r"(drawRecord[0].matrix)
-                         : "memory");
+    sv_emit_sprite_record(1, SV_POINT_SECOND_IMAGE(drawState)->tex0, SV_TEST_FIXED_DATA, SV_ALPHA_FIXED_DATA,
+                          SV_POINT_IMAGE(drawState)->tex0, svZTestWord, x3_svPairAlphaTable[SV_POINT_BLEND(drawState)],
+                          colour, point, svPointOffset(drawState, 1), svPointOffset(drawState, 0),
+                          (const Vector4 *)&drawState->partValue, &coords, drawCall->quad, x3_vu0CurrentMatrix);
     x3_svDrawList.list.end_index += 34;
 }
 
-/* Appends one part packet to svDrawList from an SvDrawState: the transform rows (scaled by svEffectScaleVector when
- * scaleRows is set), the position, the extents and the source. */ void x3_svDrawListAppendPart(SvDrawState *drawState, const Vector4 *vertex, SvDrawCall *ref, int scaleRows);
-
-/* Appends one kind-A draw record (14 quadwords). */
-void x3_svDrawListAppendRecordA(SvDrawState *drawState, Vector4 *point, SvDrawCall *drawCall, int useFixedMatrix) {
-    Vector4 *drawStateExtra;
-    Vector4 *drawRecordExtra;
-    DoublewordVector4 *coordsDst;
-    SvDrawRecordA *drawRecord;
+/* The matrix of a kind A record: the current matrix from the fixed matrix (useFixedMatrix, scaled by
+ * svEffectScaleVector), the record matrix or the identity at point, times the point's matrix. Rows 0 to 2 are scaled
+ * by the part scale while a pivot is set, the point's point vector goes into row 3 before or after the scale by quad
+ * as svTransformOrder says, and the battle-linked matrix applies to the right. Writes row 3 to position, then makes
+ * matrix the base matrix of the state block turned about z by the point's z angle. */
+static void svRecordAMatrix(SefPoint *drawState, Vector4 *point, const Vector4 *quad, int useFixedMatrix,
+                            Vector4 *position, Matrix4 matrix) {
     float zRotation;
-    DrawStatePacket *statePacket;
 
-    drawRecord = (SvDrawRecordA *)(x3_svDrawList.list.entries + x3_svDrawList.list.end_index);
-    drawRecord->gif.words[0] = 0xD02A400000008001ULL;
-    drawRecord->gif.words[1] = 0x000525252521EEEEULL;
-    drawRecord->texture.words[0] = drawState->uv->tex0;
-    drawRecord->texture.words[1] = GS_TEX0_1;
-    drawRecord->test.words[0] = svZTestWord;
-    drawRecord->test.words[1] = GS_TEST_1;
-    drawRecord->alpha.words[0] = x3_svAlphaTestTable[drawState->tableIndex];
-    drawRecord->alpha.words[1] = GS_ALPHA_1;
-    svScaleColour(drawRecord->colour.words, drawState->colour);
-    QuadwordCopyT0(&drawRecord->prim, &drawState->primaryPrim);
-    drawRecord->prim.address = 0;
-    drawRecordExtra = &drawRecord->extraState;
-    drawStateExtra = &drawState->extraState;
-    __asm__ __volatile__("lq $8, 0(%2)\nsq $8, 0(%1)\n"
-                         : "+m"(*drawStateExtra)
-                         : "r"(drawRecordExtra), "r"(drawStateExtra)
-                         : "$8", "memory");
-    coordsDst = &drawRecord->coords;
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "=m"(*coordsDst), "+m"(*drawState->uv)
-                         : "r"(coordsDst), "r"(drawState->uv)
-                         : "$8", "memory");
-    drawRecord->coords.words[1] = 0x3F80000000000000ULL;
-    if ((drawState->uv->flags & 0x10) != 0) {
-        __asm__ __volatile__("vmaxw.xyzw vf1, vf0, vf0w\n"
-                             "sqc2 vf1, 0(%0)\n"
-                             :
-                             : "r"(&drawRecord->quad)
-                             : "memory");
-    } else {
-        QuadwordCopyT0(&drawRecord->quad, drawCall->quad);
-    }
     if (useFixedMatrix != 0) {
-        __asm__ __volatile__("lqc2 vf26, 0(%0)\n"
-                             "lqc2 vf27, 16(%0)\n"
-                             "lqc2 vf28, 32(%0)\n"
-                             "lqc2 vf29, 48(%0)\n"
-                             :
-                             : "r"(&x3_svEffectMatrix));
+        svLoadCurrent(x3_svEffectMatrix);
         x3_vu0TransformPoint(point);
         x3_vu0CurMatrixMul(drawState->matrix);
-        __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(&x3_svEffectScaleVector));
-        __asm__ __volatile__("vmulx.xyzw vf26, vf26, vf1x\n"
-                             "vmuly.xyzw vf27, vf27, vf1y\n"
-                             "vmulz.xyzw vf28, vf28, vf1z\n"
-                             "vmulw.xyzw vf29, vf29, vf1w\n"
-                             :
-                             :);
+        svScaleCurrentRows(&x3_svEffectScaleVector);
     } else {
         if (svRecordMatrix != 0) {
-            __asm__ __volatile__("lqc2 vf26, 0(%0)\n"
-                                 "lqc2 vf27, 16(%0)\n"
-                                 "lqc2 vf28, 32(%0)\n"
-                                 "lqc2 vf29, 48(%0)\n"
-                                 :
-                                 : "r"(svRecordMatrix));
+            svLoadCurrent(*svRecordMatrix);
             x3_vu0TransformPoint(point);
         } else {
-            __asm__ __volatile__("lqc2 vf26, 0(%0)\n"
-                                 "lqc2 vf27, 16(%0)\n"
-                                 "lqc2 vf28, 32(%0)\n"
-                                 "lqc2 vf29, 0(%1)\n"
-                                 :
-                                 : "r"(x3_vu0IdentityMatrix), "r"(point));
+            svLoadCurrentAt(point);
         }
         x3_vu0CurMatrixMul(drawState->matrix);
     }
-    if (sSvLinePivotPointer != 0) {
-        __asm__ __volatile__("mfc1 $8, %0\n"
-                             "qmtc2 $8, vf1\n"
-                             "vmulx.xyzw vf26, vf26, vf1x\n"
-                             "vmulx.xyzw vf27, vf27, vf1x\n"
-                             "vmulx.xyzw vf28, vf28, vf1x\n"
-                             :
-                             : "f"(x3_gSdvCameraPartTransform.scale)
-                             : "$8", "memory");
+    if (svLinePivot != 0) {
+        svScaleCurrentRows3(x3_gSdvCameraPartTransform.scale, x3_gSdvCameraPartTransform.scale,
+                            x3_gSdvCameraPartTransform.scale);
     }
     if (x3_svTransformOrder != 0) {
-        __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(drawCall->quad));
-        __asm__ __volatile__("vmulx.xyzw vf26, vf26, vf1x\n"
-                             "vmuly.xyzw vf27, vf27, vf1y\n"
-                             "vmulz.xyzw vf28, vf28, vf1z\n"
-                             "vmulw.xyzw vf29, vf29, vf1w\n"
-                             :
-                             :);
+        svScaleCurrentRows(quad);
         if (x3_svTransformOrder >= 0) {
-            x3_vu0TransformPoint(drawStateExtra);
+            x3_vu0TransformPoint((Vector4 *)&drawState->partValue);
         }
     } else {
-        x3_vu0TransformPoint(drawStateExtra);
-        __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(drawCall->quad));
-        __asm__ __volatile__("vmulx.xyzw vf26, vf26, vf1x\n"
-                             "vmuly.xyzw vf27, vf27, vf1y\n"
-                             "vmulz.xyzw vf28, vf28, vf1z\n"
-                             "vmulw.xyzw vf29, vf29, vf1w\n"
-                             :
-                             :);
+        x3_vu0TransformPoint((Vector4 *)&drawState->partValue);
+        svScaleCurrentRows(quad);
     }
     if (svBattleLinkedMatrix != 0) {
-        x3_vu0CurMatrixMulRight((Vector4 *)svBattleLinkedMatrix);
+        x3_vu0CurMatrixMulRight((Vector4 *)*svBattleLinkedMatrix);
     }
-    __asm__ __volatile__("sqc2 vf29, 0(%0)" : : "r"(&drawRecord->position) : "memory");
-    zRotation = drawState->angleZ + drawState->angleZOffset;
-    statePacket = x3_svDrawStatePacket;
-    __asm__ __volatile__("lqc2 vf26, 0(%0)\n"
-                         "lqc2 vf27, 16(%0)\n"
-                         "lqc2 vf28, 32(%0)\n"
-                         "lqc2 vf29, 48(%0)\n"
-                         :
-                         : "r"(statePacket->baseMatrix));
+    *position = zgs_vec_load(x3_vu0CurrentMatrix[3]);
+    zRotation = svPointAngleZ(drawState);
+    svLoadCurrent(x3_svDrawStatePacket->baseMatrix);
     if (zRotation != 0.0f) {
         x3_vu0RotateCurrentZ(zRotation);
     }
-    __asm__ __volatile__("sqc2 vf26, 0(%0)\n"
-                         "sqc2 vf27, 16(%0)\n"
-                         "sqc2 vf28, 32(%0)\n"
-                         "sqc2 vf29, 48(%0)\n"
-                         :
-                         : "r"(drawRecord->matrix)
-                         : "memory");
+    memcpy(matrix, x3_vu0CurrentMatrix, sizeof(Matrix4));
+}
+
+/* Appends one kind A record (14 quadwords): the first image's tex0, svZTestWord and the svAlphaTestTable entry, the
+ * colour, the primary offset, the point vector, the coordinates (u, v, 0, 1), the vector quad (all ones when the
+ * image's flags have 0x10) and the matrix of svRecordAMatrix. */
+void x3_svDrawListAppendRecordA(SvDrawState *drawState, Vector4 *point, SvDrawCall *drawCall, int useFixedMatrix) {
+    int colour[4];
+    Vector4 coords;
+    Vector4 quad;
+    Vector4 position;
+    Matrix4 matrix;
+    SefImagePacket *image;
+
+    image = SV_POINT_IMAGE(drawState);
+    svScaleColour(colour, drawState->color);
+    coords = svImageCoords(image);
+    if ((image->flags & 0x10) != 0) {
+        quad = svOnes();
+    } else {
+        quad = *drawCall->quad;
+    }
+    svRecordAMatrix(drawState, point, drawCall->quad, useFixedMatrix, &position, matrix);
+    sv_emit_sprite_record(0, image->tex0, svZTestWord, x3_svAlphaTestTable[SV_POINT_BLEND(drawState)], 0, 0, 0, colour,
+                          &position, svPointOffset(drawState, 0), zgs_vec_origin(),
+                          (const Vector4 *)&drawState->partValue, &coords, &quad, matrix);
     x3_svDrawList.list.end_index += 14;
 }
 
-/* Appends a pair of kind-A draw records (28 quadwords). */
+/* Appends a pair of kind A records (28 quadwords): the second image with the fixed test and blend, then the first
+ * image with svZTestWord and the svPairAlphaTable entry, the rest as svDrawListAppendRecordA. */
 void x3_svDrawListAppendRecordAPair(SvDrawState *drawState, Vector4 *point, SvDrawCall *drawCall, int useFixedMatrix) {
-    Vector4 *drawStateExtra;
-    Vector4 *drawRecordExtra;
-    DoublewordVector4 *coordsDst;
-    SvDrawRecordA *drawRecord;
-    float zRotation;
-    DrawStatePacket *statePacket;
+    int colour[4];
+    Vector4 coords;
+    Vector4 quad;
+    Vector4 position;
+    Matrix4 matrix;
+    SefImagePacket *image;
 
-    drawRecord = (SvDrawRecordA *)(x3_svDrawList.list.entries + x3_svDrawList.list.end_index);
-    drawRecord[0].gif.words[0] = 0xD02A400000008001ULL;
-    drawRecord[0].gif.words[1] = 0x000525252521EEEEULL;
-    drawRecord[0].texture.words[0] = drawState->texture->tex0;
-    drawRecord[1].texture.words[0] = drawState->uv->tex0;
-    drawRecord[1].texture.words[1] = GS_TEX0_1;
-    drawRecord[1].test.words[1] = GS_TEST_1;
-    drawRecord[0].texture.words[1] = GS_TEX0_1;
-    drawRecord[0].test.words[0] = SV_TEST_FIXED_DATA;
-    drawRecord[1].test.words[0] = svZTestWord;
-    drawRecord[0].test.words[1] = GS_TEST_1;
-    drawRecord[0].alpha.words[0] = SV_ALPHA_FIXED_DATA;
-    drawRecord[1].alpha.words[0] = x3_svPairAlphaTable[drawState->tableIndex];
-    drawRecord[1].alpha.words[1] = GS_ALPHA_1;
-    drawRecord[0].alpha.words[1] = GS_ALPHA_1;
-    svScaleColour(drawRecord[0].colour.words, drawState->colour);
-    drawRecord[1].colour.quad = drawRecord[0].colour.quad;
-    drawRecord[0].prim.data = drawState->secondaryPrim;
-    drawRecord[0].prim.address = 0;
-    drawRecord[1].prim.data = drawState->primaryPrim;
-    drawRecord[1].prim.address = 0;
-    drawRecordExtra = &drawRecord[0].extraState;
-    drawStateExtra = &drawState->extraState;
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "+m"(*drawRecordExtra), "+m"(*drawStateExtra)
-                         : "r"(drawRecordExtra), "r"(drawStateExtra)
-                         : "$8", "memory");
-    coordsDst = &drawRecord[0].coords;
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "=m"(*coordsDst), "+m"(*drawState->uv)
-                         : "r"(coordsDst), "r"(drawState->uv)
-                         : "$8", "memory");
-    drawRecord[0].coords.words[1] = 0x3F80000000000000ULL;
-    if ((drawState->uv->flags & 0x10) != 0) {
-        __asm__ __volatile__("vmaxw.xyzw vf1, vf0, vf0w\n"
-                             "sqc2 vf1, 0(%0)\n"
-                             :
-                             : "r"(&drawRecord[0].quad)
-                             : "memory");
+    image = SV_POINT_IMAGE(drawState);
+    svScaleColour(colour, drawState->color);
+    coords = svImageCoords(image);
+    if ((image->flags & 0x10) != 0) {
+        quad = svOnes();
     } else {
-        QuadwordCopyT0(&drawRecord[0].quad, drawCall->quad);
+        quad = *drawCall->quad;
     }
-    if (useFixedMatrix != 0) {
-        __asm__ __volatile__("lqc2 vf26, 0(%0)\n"
-                             "lqc2 vf27, 16(%0)\n"
-                             "lqc2 vf28, 32(%0)\n"
-                             "lqc2 vf29, 48(%0)\n"
-                             :
-                             : "r"(&x3_svEffectMatrix));
-        x3_vu0TransformPoint(point);
-        x3_vu0CurMatrixMul(drawState->matrix);
-        __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(&x3_svEffectScaleVector));
-        __asm__ __volatile__("vmulx.xyzw vf26, vf26, vf1x\n"
-                             "vmuly.xyzw vf27, vf27, vf1y\n"
-                             "vmulz.xyzw vf28, vf28, vf1z\n"
-                             "vmulw.xyzw vf29, vf29, vf1w\n"
-                             :
-                             :);
-    } else {
-        if (svRecordMatrix != 0) {
-            __asm__ __volatile__("lqc2 vf26, 0(%0)\n"
-                                 "lqc2 vf27, 16(%0)\n"
-                                 "lqc2 vf28, 32(%0)\n"
-                                 "lqc2 vf29, 48(%0)\n"
-                                 :
-                                 : "r"(svRecordMatrix));
-            x3_vu0TransformPoint(point);
-        } else {
-            __asm__ __volatile__("lqc2 vf26, 0(%0)\n"
-                                 "lqc2 vf27, 16(%0)\n"
-                                 "lqc2 vf28, 32(%0)\n"
-                                 "lqc2 vf29, 0(%1)\n"
-                                 :
-                                 : "r"(x3_vu0IdentityMatrix), "r"(point));
-        }
-        x3_vu0CurMatrixMul(drawState->matrix);
-    }
-    if (sSvLinePivotPointer != 0) {
-        __asm__ __volatile__("mfc1 $8, %0\n"
-                             "qmtc2 $8, vf1\n"
-                             "vmulx.xyzw vf26, vf26, vf1x\n"
-                             "vmulx.xyzw vf27, vf27, vf1x\n"
-                             "vmulx.xyzw vf28, vf28, vf1x\n"
-                             :
-                             : "f"(x3_gSdvCameraPartTransform.scale)
-                             : "$8", "memory");
-    }
-    if (x3_svTransformOrder != 0) {
-        __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(drawCall->quad));
-        __asm__ __volatile__("vmulx.xyzw vf26, vf26, vf1x\n"
-                             "vmuly.xyzw vf27, vf27, vf1y\n"
-                             "vmulz.xyzw vf28, vf28, vf1z\n"
-                             "vmulw.xyzw vf29, vf29, vf1w\n"
-                             :
-                             :);
-        if (x3_svTransformOrder >= 0) {
-            x3_vu0TransformPoint(drawStateExtra);
-        }
-    } else {
-        x3_vu0TransformPoint(drawStateExtra);
-        __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(drawCall->quad));
-        __asm__ __volatile__("vmulx.xyzw vf26, vf26, vf1x\n"
-                             "vmuly.xyzw vf27, vf27, vf1y\n"
-                             "vmulz.xyzw vf28, vf28, vf1z\n"
-                             "vmulw.xyzw vf29, vf29, vf1w\n"
-                             :
-                             :);
-    }
-    if (svBattleLinkedMatrix != 0) {
-        x3_vu0CurMatrixMulRight((Vector4 *)svBattleLinkedMatrix);
-    }
-    __asm__ __volatile__("sqc2 vf29, 0(%0)" : : "r"(&drawRecord[0].position) : "memory");
-    zRotation = drawState->angleZ + drawState->angleZOffset;
-    statePacket = x3_svDrawStatePacket;
-    __asm__ __volatile__("lqc2 vf26, 0(%0)\n"
-                         "lqc2 vf27, 16(%0)\n"
-                         "lqc2 vf28, 32(%0)\n"
-                         "lqc2 vf29, 48(%0)\n"
-                         :
-                         : "r"(statePacket->baseMatrix));
-    if (zRotation != 0.0f) {
-        x3_vu0RotateCurrentZ(zRotation);
-    }
-    __asm__ __volatile__("sqc2 vf26, 0(%0)\n"
-                         "sqc2 vf27, 16(%0)\n"
-                         "sqc2 vf28, 32(%0)\n"
-                         "sqc2 vf29, 48(%0)\n"
-                         :
-                         : "r"(drawRecord[0].matrix)
-                         : "memory");
+    svRecordAMatrix(drawState, point, drawCall->quad, useFixedMatrix, &position, matrix);
+    sv_emit_sprite_record(1, SV_POINT_SECOND_IMAGE(drawState)->tex0, SV_TEST_FIXED_DATA, SV_ALPHA_FIXED_DATA,
+                          image->tex0, svZTestWord, x3_svPairAlphaTable[SV_POINT_BLEND(drawState)], colour, &position,
+                          svPointOffset(drawState, 1), svPointOffset(drawState, 0),
+                          (const Vector4 *)&drawState->partValue, &coords, &quad, matrix);
     x3_svDrawList.list.end_index += 28;
 }
 
-/* Appends one part packet to svDrawList from an SvDrawState: the transform rows (scaled by svEffectScaleVector when
- * scaleRows is set), the position, the extents and the source. */
+/* Appends one part record (14 quadwords): the point's matrix rows (scaled by svEffectScaleVector when scaleRows is
+ * set), the vertex (moved by the battle-linked matrix when one is set), the colour, the primary offset, the point
+ * vector, the image's size and the vector quad (all ones when the image's flags have 0x10). */
 void x3_svDrawListAppendPart(SvDrawState *drawState, const Vector4 *vertex, SvDrawCall *drawCall, int scaleRows) {
-    SvPartPacket *packet;
+    int colour[4];
+    Vector4 coords;
+    Vector4 quad;
+    Vector4 position;
+    SefImagePacket *image;
 
-    packet = (SvPartPacket *)(x3_svDrawList.list.entries + x3_svDrawList.list.end_index);
-    packet->gif.words[0] = 0xD02A400000008001ULL;
-    packet->gif.words[1] = 0x000525252521EEEEULL;
-    packet->tex.words[0] = drawState->uv->tex0;
-    packet->tex.words[1] = GS_TEX0_1;
-    packet->test.words[0] = svZTestWord;
-    packet->test.words[1] = GS_TEST_1;
-    packet->alpha.words[0] = x3_svAlphaTestTable[drawState->tableIndex];
-    packet->alpha.words[1] = GS_ALPHA_1;
-    svScaleColour(packet->colour, drawState->colour);
-    QuadwordCopyT0(&packet->vertex, vertex);
-    QuadwordCopyT0(&packet->extentA, &drawState->primaryPrim);
-    packet->extentA.highDoubleword = 0;
-    QuadwordCopyT0(&packet->extentB, &drawState->extraState);
-    QuadwordCopyT0(&packet->source, drawState->uv);
-    packet->source.words[1] = 0x3F80000000000000ULL;
-    if ((drawState->uv->flags & 0x10) != 0) {
-        __asm__ __volatile__("vmaxw.xyzw vf1, vf0, vf0w\n\tsqc2 vf1, 0(%0)" : : "r"(&packet->ref) : "memory");
+    image = SV_POINT_IMAGE(drawState);
+    svScaleColour(colour, drawState->color);
+    coords = svImageCoords(image);
+    if ((image->flags & 0x10) != 0) {
+        quad = svOnes();
     } else {
-        svCopyQuadword(&packet->ref, drawCall->quad);
+        quad = *drawCall->quad;
     }
-    __asm__ __volatile__("lqc2 vf26, 0(%0)\n\t"
-                         "lqc2 vf27, 16(%0)\n\t"
-                         "lqc2 vf28, 32(%0)\n\t"
-                         "lqc2 vf29, 48(%0)"
-                         :
-                         : "r"(drawState->matrix)
-                         : "memory");
+    svLoadCurrent(drawState->matrix);
     if (scaleRows != 0) {
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                             "vmulx.xyzw vf26, vf26, vf1x\n\t"
-                             "vmuly.xyzw vf27, vf27, vf1y\n\t"
-                             "vmulz.xyzw vf28, vf28, vf1z\n\t"
-                             "vmulw.xyzw vf29, vf29, vf1w"
-                             :
-                             : "r"(&x3_svEffectScaleVector)
-                             : "memory");
+        svScaleCurrentRows(&x3_svEffectScaleVector);
     }
-    __asm__ __volatile__("sqc2 vf26, 0(%0)\n\t"
-                         "sqc2 vf27, 16(%0)\n\t"
-                         "sqc2 vf28, 32(%0)\n\t"
-                         "sqc2 vf29, 48(%0)"
-                         :
-                         : "r"(packet->rows)
-                         : "memory");
+    position = *vertex;
     if (svBattleLinkedMatrix != 0) {
-        x3_MMathApplyMatrix(&packet->vertex, svBattleLinkedMatrix, vertex);
+        x3_MMathApplyMatrix(&position, svBattleLinkedMatrix, vertex);
     }
+    sv_emit_sprite_record(0, image->tex0, svZTestWord, x3_svAlphaTestTable[SV_POINT_BLEND(drawState)], 0, 0, 0, colour,
+                          &position, svPointOffset(drawState, 0), zgs_vec_origin(),
+                          (const Vector4 *)&drawState->partValue, &coords, &quad, x3_vu0CurrentMatrix);
     x3_svDrawList.list.end_index += 14;
 }
 
-/* Appends a pair of kind A draw records (28 quadwords) like svDrawListAppendRecordAPair, placing the point directly:
- * the point goes to the first record position, and the matrix is the state's own, scaled per row when scaleRows is set.
- */
+/* Appends a pair of kind A records (28 quadwords) like svDrawListAppendRecordAPair, placing the point directly: the
+ * point is the position, and the matrix is the point's own, scaled per row by svEffectScaleVector when scaleRows is
+ * set, then the battle-linked matrix applied to the right. */
 void x3_svDrawListAppendStatePair(SvDrawState *drawState, Vector4 *point, SvDrawCall *drawCall, int scaleRows) {
-    Vector4 *pointDst;
-    Vector4 *extraStateSrc;
-    Vector4 *extraStateDst;
-    DoublewordVector4 *coordsDst;
-    SvDrawRecordA *pairRecords;
+    int colour[4];
+    Vector4 coords;
 
-    pairRecords = (SvDrawRecordA *)(x3_svDrawList.list.entries + x3_svDrawList.list.end_index);
-    pairRecords[0].gif.words[0] = 0xD02A400000008001ULL;
-    pairRecords[0].gif.words[1] = 0x000525252521EEEEULL;
-    pairRecords[0].texture.words[0] = drawState->texture->tex0;
-    pairRecords[1].texture.words[0] = drawState->uv->tex0;
-    pairRecords[1].texture.words[1] = GS_TEX0_1;
-    pairRecords[1].test.words[1] = GS_TEST_1;
-    pairRecords[0].texture.words[1] = GS_TEX0_1;
-    pairRecords[0].test.words[0] = SV_TEST_FIXED_DATA;
-    pairRecords[1].test.words[0] = svZTestWord;
-    pairRecords[0].test.words[1] = GS_TEST_1;
-    pairRecords[0].alpha.words[0] = SV_ALPHA_FIXED_DATA;
-    pairRecords[1].alpha.words[0] = x3_svPairAlphaTable[drawState->tableIndex];
-    pairRecords[1].alpha.words[1] = GS_ALPHA_1;
-    pairRecords[0].alpha.words[1] = GS_ALPHA_1;
-    svScaleColour(pairRecords[0].colour.words, drawState->colour);
-    pairRecords[1].colour.quad = pairRecords[0].colour.quad;
-    pointDst = &pairRecords[0].position;
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "=m"(*pointDst), "+m"(*point)
-                         : "r"(pointDst), "r"(point)
-                         : "$8", "memory");
-    pairRecords[0].prim.data = drawState->secondaryPrim;
-    pairRecords[0].prim.address = 0;
-    pairRecords[1].prim.data = drawState->primaryPrim;
-    pairRecords[1].prim.address = 0;
-    extraStateDst = &pairRecords[0].extraState;
-    extraStateSrc = &drawState->extraState;
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "+m"(*extraStateDst), "+m"(*extraStateSrc)
-                         : "r"(extraStateDst), "r"(extraStateSrc)
-                         : "$8", "memory");
-    coordsDst = &pairRecords[0].coords;
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "=m"(*coordsDst), "+m"(*drawState->uv)
-                         : "r"(coordsDst), "r"(drawState->uv)
-                         : "$8", "memory");
-    pairRecords[0].coords.words[1] = 0x3F80000000000000ULL;
-    QuadwordCopyT0(&pairRecords[0].quad, drawCall->quad);
-    __asm__ __volatile__("lqc2 vf26, 0(%0)\n"
-                         "lqc2 vf27, 16(%0)\n"
-                         "lqc2 vf28, 32(%0)\n"
-                         "lqc2 vf29, 48(%0)\n"
-                         :
-                         : "r"(drawState->matrix));
+    svScaleColour(colour, drawState->color);
+    coords = svImageCoords(SV_POINT_IMAGE(drawState));
+    svLoadCurrent(drawState->matrix);
     if (scaleRows != 0) {
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                             "vmulx.xyzw vf26, vf26, vf1x\n"
-                             "vmuly.xyzw vf27, vf27, vf1y\n"
-                             "vmulz.xyzw vf28, vf28, vf1z\n"
-                             "vmulw.xyzw vf29, vf29, vf1w\n"
-                             :
-                             : "r"(&x3_svEffectScaleVector));
+        svScaleCurrentRows(&x3_svEffectScaleVector);
     }
     if (svBattleLinkedMatrix != 0) {
-        x3_vu0CurMatrixMulRight(svBattleLinkedMatrix);
+        x3_vu0CurMatrixMulRight((Vector4 *)*svBattleLinkedMatrix);
     }
-    __asm__ __volatile__("sqc2 vf26, 0(%0)\n"
-                         "sqc2 vf27, 16(%0)\n"
-                         "sqc2 vf28, 32(%0)\n"
-                         "sqc2 vf29, 48(%0)\n"
-                         :
-                         : "r"(pairRecords[0].matrix)
-                         : "memory");
+    sv_emit_sprite_record(1, SV_POINT_SECOND_IMAGE(drawState)->tex0, SV_TEST_FIXED_DATA, SV_ALPHA_FIXED_DATA,
+                          SV_POINT_IMAGE(drawState)->tex0, svZTestWord, x3_svPairAlphaTable[SV_POINT_BLEND(drawState)],
+                          colour, point, svPointOffset(drawState, 1), svPointOffset(drawState, 0),
+                          (const Vector4 *)&drawState->partValue, &coords, drawCall->quad, x3_vu0CurrentMatrix);
     x3_svDrawList.list.end_index += 28;
 }
 
 /*
- * Sets the scale of a part from its kind: kinds with flag 0x100 (or kinds 59 and 62) take scaleKey100,
- * kinds with flag 0x200 (or 61, 63, 64 and 65) take scaleKey200. A scale other than 1 fills the
- * diagonal of the part matrix and its position. Returns partKindId.
+ * Sets the scale of a part from its kind: kinds with flag 0x100 (or kinds 59 and 62) take the entry scale of
+ * scaleActor100, kinds with flag 0x200 (or 61, 63, 64 and 65) that of scaleActor200. A scale other than 1 makes the
+ * part matrix the scaled identity with the part's position in row 3. Returns partKindId.
  */
-int x3_sefInitPartTransform(SefPartTransform *partTransform, int partKindId, int scaleKey100, int scaleKey200) {
+int x3_sefInitPartTransform(SefPartTransform *partTransform, int partKindId, struct XenoActor *scaleActor100,
+                            struct XenoActor *scaleActor200) {
     float partScale = 1.0f;
-    const Matrix4 *unitMatrix;
 
     if ((partKindId & 0x100) != 0 || partKindId == 59 || partKindId == 62) {
-        partScale = x3_sefGetEntryScale(scaleKey100);
+        partScale = x3_sefGetEntryScale(scaleActor100);
     } else if ((partKindId & 0x200) != 0 || partKindId == 61 || partKindId == 63 || partKindId == 64 ||
                partKindId == 65) {
-        partScale = x3_sefGetEntryScale(scaleKey200);
+        partScale = x3_sefGetEntryScale(scaleActor200);
     }
     partTransform->scaled = 0;
     if (partScale != 1.0f) {
         partTransform->scale = partScale;
         partTransform->scaled = 1;
         partTransform->kind = partKindId;
-        x3_sefGetPosition(&partTransform->position, 0, partKindId);
-        unitMatrix = &x3_MMathUnitMatrix;
-        __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(&partTransform->position) : "memory");
-        __asm__ __volatile__("vmove.w vf1, vf0" : : : "memory");
-        __asm__ __volatile__("lqc2 vf2, 32(%0)" : : "r"(unitMatrix) : "memory");
-        __asm__ __volatile__("lqc2 vf3, 16(%0)" : : "r"(unitMatrix) : "memory");
-        __asm__ __volatile__("lqc2 vf4, 0(%0)" : : "r"(unitMatrix) : "memory");
-        __asm__ __volatile__("sqc2 vf1, 48(%0)\n\tsqc2 vf2, 32(%0)\n\tsqc2 vf3, 16(%0)\n\tsqc2 vf4, 0(%0)"
-                             :
-                             : "r"(partTransform)
-                             : "memory");
+        x3_sefGetPosition((Vector4 *)&partTransform->position, 0, partKindId);
+        Vu0CopyUnitMatrix(partTransform->matrix, x3_MMathUnitMatrix);
+        Vu0MMathSetTranslation(partTransform->matrix, &partTransform->position);
         partTransform->matrix[0][0] = partScale;
         partTransform->matrix[1][1] = partScale;
         partTransform->matrix[2][2] = partScale;
@@ -3155,37 +2331,28 @@ int x3_sefInitPartTransform(SefPartTransform *partTransform, int partKindId, int
     return partKindId;
 }
 
-/*
- * Reads the draw kind of an item (entries[-2]; kind 16 or 17 is replaced by kindOverride) and passes it
- * to sefInitPartTransform.
- */
-int x3_svInitItemDrawKind(SefPartTransform *partTransform, SvDrawItem *drawItem, int scaleKey100, int scaleKey200) {
-    int partKindId = drawItem->entries[-2];
+/* Reads the kind of a line (kinds 16 and 17 take the word at +0x8A4 of the line instead) and passes it to
+ * sefInitPartTransform. */
+int x3_svInitItemDrawKind(SefPartTransform *partTransform, SvDrawItem *drawItem, struct XenoActor *scaleActor100,
+                          struct XenoActor *scaleActor200) {
+    int partKindId = SV_LINE_KIND(drawItem);
 
     if ((unsigned int)(partKindId - 16) < 2) {
-        partKindId = drawItem->kindOverride;
+        partKindId = (short)drawItem->reserved8A4;
     }
-    return x3_sefInitPartTransform(partTransform, partKindId, scaleKey100, scaleKey200);
+    return x3_sefInitPartTransform(partTransform, partKindId, scaleActor100, scaleActor200);
 }
 
-void *x3_sefSelectRunThreshold(short *entries);
-void x3_sefBuildKindPairFrame(Matrix4 *out, Vector4 *basePosition, Vector4 *extraPosition, int kind, void *source);
+short x3_sefSelectRunThreshold(SefRunEntry *entries);
+void x3_sefBuildKindPairFrame(Matrix4 *destination, Vector4 *pointAOut, Vector4 *pointBOut, int kindA, int kindB);
+Matrix4 *x3_sefResolveKindPoint(Vector4 *dest, const Vector4 *source, int kind);
 void x3_sefCopyMatrixMidpoint(Matrix4 *out, Matrix4 *in, Vector4 *basePosition, Vector4 *extraPosition);
-void x3_sefResolveKindPoint(Vector4 *out, int mode, int kind);
-void x3_sefGetSourceMatrix(Matrix4 *out, int key);
+/* Takes its kind bits as an int (the lead's ruling, sefGeometry.c still has const void *). */
+void x3_sefGetSourceMatrix(void *matrix, int kindBits);
 
-void x3_svBuildItemMatrix(Vector4 *point, SvItemTransform *transform, int useFixedMatrix, int useItemRows,
-                       int ignoreRecordTranslation);
-void x3_svDrawListAppendStatePair(SvDrawState *state, Vector4 *point, SvDrawCall *quadRef, int scaleRows);
-void x3_svDrawListAppendRecordAPair(SvDrawState *state, Vector4 *point, SvDrawCall *quadRef, int useFixedMatrix);
-void x3_svDrawListAppendRecordBPair(SvDrawState *state, Vector4 *point, SvDrawCall *quadRef, int useScale);
-void x3_svDrawListAppendRecordA(SvDrawState *state, Vector4 *point, SvDrawCall *quadRef, int useFixedMatrix);
-struct SvPolygonRecord;
-struct SvDrawCall;
-void x3_svDrawPolygonItem(struct SvPolygonRecord *item, Vector4 *position, struct SvDrawCall *call, int scaled);
 static Matrix4 *svViewMatrix;
-static Vector4 *svRecordScale;
-static struct SefRecordOwner *svRecordFlagOwner;
+static const Vector4 *svRecordScale;
+static struct XenoActor *svRecordFlagOwner;
 static int sSvDrawFlagsMode;
 extern const DrawStateWords x3_gSvDrawStateTableA;
 extern const DrawStateWords x3_gSvDrawStateTableB;
@@ -3195,47 +2362,65 @@ extern const Vector4 x3_gSvOriginPoint;
 extern const u64 x3_gSvDefaultUvWords[2];
 extern Vector4 x3_gSvScaleIdentityPair[2];
 extern Matrix4 x3_gSvItemMatrixPair[2];
-extern Matrix4 gSvItemMatrixSingle;
 extern Vector4 x3_gSvVertexViewVectors[24];
-/* Stays asm-labelled: sSvLinePivotPointer is also stored as an int; a single declaration changes the code of one of the
- * two. */
-extern Vector4 *svPivot[1] __asm__("sSvLinePivotPointer");
 
-/* destination = minuend - subtrahend on x, y and z (vsub.xyz). */
-static inline void svSubVectorXYZ(Vector4 *destination, Vector4 *minuend, Vector4 *subtrahend) {
-    __asm__ __volatile__("lqc2 vf1, 0(%4)\nlqc2 vf2, 0(%5)\nvsub.xyz vf1, vf1, vf2\nsqc2 vf1, 0(%3)\n"
-                         : "=m"(destination->x), "=m"(destination->y), "=m"(destination->z)
-                         : "r"(destination), "r"(minuend), "r"(subtrahend));
+/* The position of a point moved by the part scale about pivot (pivot + (position - pivot) * scale on x, y and z),
+ * then through frameMatrix (w taken as 1) when one is given. */
+static Vector4 svScaleAboutPivot(const Vector4 *position, const Vector4 *pivot, const Matrix4 *frameMatrix) {
+    Vector4 moved;
+    float scale = x3_gSdvCameraPartTransform.scale;
+
+    moved = *position;
+    moved.x = moved.x - pivot->x;
+    moved.y = moved.y - pivot->y;
+    moved.z = moved.z - pivot->z;
+    moved.x = moved.x * scale;
+    moved.y = moved.y * scale;
+    moved.z = moved.z * scale;
+    moved.x = moved.x + pivot->x;
+    moved.y = moved.y + pivot->y;
+    moved.z = moved.z + pivot->z;
+    if (frameMatrix != 0) {
+        moved = zgs_vec_apply_point(*frameMatrix, moved);
+    }
+    return moved;
 }
 
-/* destination = left + right on x, y and z (vadd.xyz). */
-static inline void svAddVectorXYZ(Vector4 *destination, Vector4 *left, Vector4 *right) {
-    __asm__ __volatile__("lqc2 vf1, 0(%4)\nlqc2 vf2, 0(%5)\nvadd.xyz vf1, vf1, vf2\nsqc2 vf1, 0(%3)\n"
-                         : "=m"(destination->x), "=m"(destination->y), "=m"(destination->z)
-                         : "r"(destination), "r"(left), "r"(right));
+/* Row 3 of the part transform for the model points: the pivot, plus row 3 of the record matrix when one is set (x, y
+ * and z). */
+static void svSetPartTranslation(const Vector4 *pivot) {
+    Vector4 row;
+
+    row = zgs_vec_load(x3_gSdvCameraPartTransform.matrix[3]);
+    if (svRecordMatrix != 0) {
+        row.x = (*svRecordMatrix)[3][0] + pivot->x;
+        row.y = (*svRecordMatrix)[3][1] + pivot->y;
+        row.z = (*svRecordMatrix)[3][2] + pivot->z;
+        row.w = (*svRecordMatrix)[3][3];
+    } else {
+        row = *pivot;
+    }
+    zgs_vec_store(x3_gSdvCameraPartTransform.matrix[3], row);
 }
 
-/* Copies a 16-byte vector through $8 (lq/sq). */
-static inline void svCopyVector(Vector4 *destination, Vector4 *source) {
-    __asm__ __volatile__("lq $8, 0(%5)\nsq $8, 0(%4)\n"
-                         : "=m"(destination->x), "=m"(destination->y), "=m"(destination->z), "=m"(destination->w)
-                         : "r"(destination), "r"(source)
-                         : "$8");
+/* The original sent FLUSH after the last batch of a line, so the next line's state waited for its draws. The draws are
+ * made in order here. */
+static void sv_emit_line_end(void) {
 }
 
-/* Draws one image item (sortKey is the depth rank from the scratchpad sort keys, it only feeds the model sort offset):
- * sets the draw mode and state words from its flags, builds its matrices, then appends the record of each live point
- * handle for the current draw mode and flushes the list. */
+/* Draws one line (sortKey is the depth rank of the sorted pairs, it only feeds the model sort offset): sets the draw
+ * mode and state words from its flags, builds its matrices, then appends the record of each live point handle for the
+ * current draw mode and flushes the list. */
 void x3_svDrawImageItem(SvDrawItem *drawItem, int sortKey) {
-    AlignedVector4 matrixRows[4];
-    Matrix4 scratchMatrix;
+    Matrix4 matrixRows;
+    Matrix4 frameMatrix;
     Matrix4 sourceMatrix;
-    AlignedVector4 scaledPosition;
+    Vector4 scaledPosition;
     SvDrawCall drawCall;
-    AlignedVector4 basePosition;
-    AlignedVector4 extraPosition;
-    AlignedVector4 localPosition;
-    AlignedVector4 workPosition;
+    Vector4 basePosition;
+    Vector4 extraPosition;
+    Vector4 localPosition;
+    Vector4 workPosition;
     int i;
     int s19Bit3Flag;
     int hasPartScale;
@@ -3245,10 +2430,10 @@ void x3_svDrawImageItem(SvDrawItem *drawItem, int sortKey) {
     int clipFlag;
     int s19Mask8;
     int pivotFlag;
-    SefDepthSlot *depthSlots;
+    SefPoint *depthSlots;
     Matrix4 *itemMatrix;
     int s19;
-    SefDepthSlot *slot;
+    SefPoint *slot;
     SefPartTransform *cameraPart;
     const DrawStateWords *stateTable;
     Vector4 *slotPosition;
@@ -3263,30 +2448,30 @@ void x3_svDrawImageItem(SvDrawItem *drawItem, int sortKey) {
     int imageFlags;
     int remainingRows;
     int sceneMode;
+    int lineKind;
     SefLinkedContext *battleData;
+    SefEffectRecord *effectRecord;
 
     drawMode = x3__draw3D;
-    isKind8 = drawItem->entries[-2] == 8;
-    modeFlags = drawItem->modeWords.modeFlags;
-    wideModeMatch = (drawItem->modeWide & 0x800100000000ULL) == 0x800100000000ULL;
+    lineKind = SV_LINE_KIND(drawItem);
+    isKind8 = lineKind == 8;
+    modeFlags = SV_LINE_FLAGS(drawItem);
+    wideModeMatch = SV_LINE_FRAME_MOVED(drawItem);
     sourceFlag = modeFlags & 0x20000;
     s19Bit3Flag = 0;
     hasPartScale = 0;
     flagsMode = modeFlags & 0x6;
     hasRecordMatrix = 0;
-    if ((drawItem->entries[-2] & 0x100) != 0) {
+    if ((lineKind & 0x100) != 0) {
         hasRecordMatrix = svRecordMatrix != 0;
     }
-    usesItemMatrix = drawItem->entries[-2] == 3 || drawItem->entries[-2] == 7;
-    s19 = 0;
-    if (drawItem->s19Keys != 0) {
-        s19 = drawItem->s19Keys[-1];
-    }
-    clipFlag = drawItem->imageFlags & 0x4000;
+    usesItemMatrix = lineKind == 3 || lineKind == 7;
+    s19 = SV_LINE_MODE(drawItem);
+    clipFlag = SV_LINE_IMAGE_FLAGS(drawItem) & 0x4000;
     pivotFlag = modeFlags & 0x1;
     showFlagged = x3_svSceneFlags & 0x2;
     s19Mask8 = 0;
-    depthSlots = (SefDepthSlot *)x3_sevGetPtAllocator2(0);
+    depthSlots = (SefPoint *)x3_sevGetPtAllocator2(0);
     stateTable = &x3_gSvDrawStateTableA;
     if (svRecordFlagOwner == 0) {
         flagsMode = 0;
@@ -3294,10 +2479,10 @@ void x3_svDrawImageItem(SvDrawItem *drawItem, int sortKey) {
     x3_svTransformOrder = -1;
     sSvDrawFlagsMode = flagsMode;
     itemMatrix = 0;
-    imageFlags = drawItem->imageFlags;
+    imageFlags = SV_LINE_IMAGE_FLAGS(drawItem);
     svModelDrawFlags = imageFlags & 0xCB;
-    sceneMode = (gCameraSelectFlags >> 2) & 3;
-    if (sceneMode == 0 && drawItem->keyHeaders != 0 && drawItem->keyHeaders[-1].kind != 0) {
+    sceneMode = ((int)((x3_gSbStudioBlock[2] >> 2) & 3));
+    if (sceneMode == 0 && SV_LINE_ALPHA_KIND(drawItem) != 0) {
         svModelDrawFlags |= 0x40;
     }
     if ((imageFlags & 0x10) != 0 && showFlagged == 0) {
@@ -3313,22 +2498,23 @@ void x3_svDrawImageItem(SvDrawItem *drawItem, int sortKey) {
     drawCall.texture = x3_svUnitQuadCornerMatrix;
     drawCall.uv = x3_gSvDefaultUvWords;
     drawCall.mode = s19;
-    svPivot[0] = 0;
+    drawCall.quad = 0;
+    svLinePivot = 0;
     cameraPart = &x3_gSdvCameraPartTransform;
     cameraPart->scaled = 0;
     if (hasRecordMatrix != 0) {
         hasRecordMatrix = x3_MMathIsVectorEqual(&x3_svEffectScaleVector, x3_gSvScaleIdentityPair) == 0 ? hasRecordMatrix : 0;
     }
+    effectRecord = x3_sefCurrentEffectRecord;
     if (drawMode != 1) {
-        if ((drawItem->modeWords.modeFlags & 0x2000) != 0) {
-            x3_svInitItemDrawKind(cameraPart, drawItem, x3_sefCurrentEffectRecord->scaleKey80,
-                               x3_sefCurrentEffectRecord->scaleKey200);
+        if ((modeFlags & 0x2000) != 0) {
+            x3_svInitItemDrawKind(cameraPart, drawItem, effectRecord->actors[0], effectRecord->actors[1]);
             hasPartScale = cameraPart->scaled;
         }
         if (wideModeMatch != 0) {
-            void *source = x3_sefSelectRunThreshold(drawItem->entries);
-            x3_sefBuildKindPairFrame(&scratchMatrix, &basePosition, &extraPosition, drawItem->entries[-2], source);
-            x3_sefCopyMatrixMidpoint(&scratchMatrix, &scratchMatrix, &basePosition, &extraPosition);
+            x3_sefBuildKindPairFrame(&frameMatrix, &basePosition, &extraPosition, lineKind,
+                                     x3_sefSelectRunThreshold((SefRunEntry *)drawItem->keys[0]));
+            x3_sefCopyMatrixMidpoint(&frameMatrix, &frameMatrix, &basePosition, &extraPosition);
         }
     }
 
@@ -3336,7 +2522,7 @@ void x3_svDrawImageItem(SvDrawItem *drawItem, int sortKey) {
         svDrawMode = clipFlag != 0 ? 4 : 3;
         stateTable = &x3_gSvDrawStateTableD;
     } else if (drawMode == 0) {
-        if ((drawItem->modeWords.modeFlags & 0x80) != 0 || svZTestEnable == 0) {
+        if ((modeFlags & 0x80) != 0 || svZTestEnable == 0) {
             svZTestWord = SV_ZTEST_OFF;
         } else {
             svZTestWord = SV_ZTEST_ON;
@@ -3376,69 +2562,57 @@ void x3_svDrawImageItem(SvDrawItem *drawItem, int sortKey) {
         svDrawMode = 0;
         svPolygonAxesMode = 0;
         x3_svCurrentVertexViewBlock =
-            ((drawItem->imageFlags & 0x4) != 0) ? (void *)&x3_gSefDefaultLightSet : (void *)x3_gSvVertexViewVectors;
+            ((imageFlags & 0x4) != 0) ? (void *)&x3_gSefDefaultLightSet : (void *)x3_gSvVertexViewVectors;
     }
     x3_svDrawStatePacket->stateWords = *stateTable;
 
     if (usesItemMatrix != 0) {
-        itemMatrix = drawItem->entries[-2] == 3 ? &x3_gSvItemMatrixPair[0] : &gSvItemMatrixSingle;
-        __asm__ __volatile__("lqc2 vf1, 32(%0)\n\t"
-                             "lqc2 vf2, 16(%0)\n\t"
-                             "lqc2 vf3, 0(%0)\n\t"
-                             "sqc2 vf0, 48(%1)\n\t"
-                             "sqc2 vf1, 32(%1)\n\t"
-                             "sqc2 vf2, 16(%1)\n\t"
-                             "sqc2 vf3, 0(%1)"
-                             :
-                             : "r"(&x3_MMathUnitMatrix), "r"(&x3_svDrawStatePacket->baseMatrix)
-                             : "memory");
-        x3_MMathMulMatrix(x3_svDrawStatePacket, svViewMatrix, itemMatrix);
+        itemMatrix = lineKind == 3 ? &x3_gSvItemMatrixPair[0] : &x3_gSvItemMatrixPair[1];
+        Vu0CopyUnitMatrix(x3_svDrawStatePacket->baseMatrix, x3_MMathUnitMatrix);
+        x3_MMathMulMatrix(&x3_svDrawStatePacket->matrixA, svViewMatrix, itemMatrix);
     } else {
         x3_MMathMulMatrix(&x3_svDrawStatePacket->baseMatrix, svViewMatrix, x3_sefCameraMatrix);
         if (hasRecordMatrix == 0) {
             x3_MMathScaleMatrix(&x3_svDrawStatePacket->baseMatrix, &x3_svDrawStatePacket->baseMatrix,
-                             (Vector4 *)((u8 *)x3_sefCurrentEffectRecord + 48));
+                                (const Vector4 *)&effectRecord->scale);
         }
-        QuadwordCopyMatrixT0(x3_svDrawStatePacket, svViewMatrix);
+        memcpy(x3_svDrawStatePacket->matrixA, *svViewMatrix, sizeof(Matrix4));
     }
     if (s19Bit3Flag != 0) {
-        QuadwordCopyMatrixT0(x3_svDrawStatePacket, svViewMatrix);
+        memcpy(x3_svDrawStatePacket->matrixA, *svViewMatrix, sizeof(Matrix4));
     } else if (svRecordMatrix != 0 && (svModelDrawFlags & 0x2) == 0) {
         if (hasRecordMatrix != 0) {
-            x3_MMathMulMatrix(x3_svDrawStatePacket, x3_svDrawStatePacket, &x3_svEffectMatrix);
+            x3_MMathMulMatrix(&x3_svDrawStatePacket->matrixA, &x3_svDrawStatePacket->matrixA, &x3_svEffectMatrix);
         } else {
-            x3_MMathMulMatrix(x3_svDrawStatePacket, x3_svDrawStatePacket, svRecordMatrix);
+            x3_MMathMulMatrix(&x3_svDrawStatePacket->matrixA, &x3_svDrawStatePacket->matrixA, svRecordMatrix);
         }
     }
     if (hasPartScale != 0 && (svModelDrawFlags & 0x2) == 0) {
         x3_MMathScaleMatrixRotS(&x3_svDrawStatePacket->baseMatrix, &x3_svDrawStatePacket->baseMatrix,
-                             x3_gSdvCameraPartTransform.scale);
+                                x3_gSdvCameraPartTransform.scale);
         x3_svDrawStatePacket->baseMatrix[3][3] = 1.0f;
     }
-    if (drawItem->transformOrder != 0) {
-        x3_svTransformOrder = drawItem->transformOrder[-1];
+    if (drawItem->partKeys != 0) {
+        x3_svTransformOrder = SEF_KEY_HEADER(drawItem->partKeys, -1);
     }
     if (sourceFlag != 0) {
-        short sourceKey = drawItem->s19Keys != 0 ? drawItem->s19Keys[-2] : 0;
-        short entryKind = drawItem->entries != 0 ? drawItem->entries[-2] : 0;
-        x3_sefGetSourceMatrix(&sourceMatrix, sourceKey);
-        x3_sefResolveKindPoint((Vector4 *)sourceMatrix[3], 0, entryKind);
+        x3_sefGetSourceMatrix(&sourceMatrix, SV_LINE_SOURCE_KEY(drawItem));
+        x3_sefResolveKindPoint((Vector4 *)sourceMatrix[3], 0, lineKind);
     }
     svBattleLinkedMatrix = 0;
     if ((flagsMode & 0x2) != 0) {
         battleData = x3_sefGetRequestKeys();
         svBattleLinkedMatrix = (Matrix4 *)battleData->kind256Matrix;
         if ((unsigned int)(svDrawMode - 5) < 6U) {
-            x3_MMathMulMatrix(x3_svDrawStatePacket, x3_svDrawStatePacket, svBattleLinkedMatrix);
+            x3_MMathMulMatrix(&x3_svDrawStatePacket->matrixA, &x3_svDrawStatePacket->matrixA, svBattleLinkedMatrix);
         }
     }
     if (svDrawMode != 0) {
-        x3_svDrawSetState((drawItem->modeWords.modeFlags & 0x200),
-                       drawItem->keyHeaders != 0 ? drawItem->keyHeaders[-1].kind : 0, drawItem->clampRepeat);
+        x3_svDrawSetState(modeFlags & 0x200, SV_LINE_ALPHA_KIND(drawItem), (signed char)drawItem->imageMode);
         x3_svDrawSubmitMode();
         x3_svDrawListAppend(SV_DRAW_LIST_FLUSH_CODE, 0, x3_svTransformOrder);
     }
-    remainingRows = drawItem->rowCount;
+    remainingRows = drawItem->pointCount;
 
     for (i = 0; i < SV_ENTRY_COUNT && remainingRows > 0; i++) {
         pointHandleSlot = drawItem->pointHandles[i];
@@ -3447,137 +2621,76 @@ void x3_svDrawImageItem(SvDrawItem *drawItem, int sortKey) {
         }
         slot = depthSlots + pointHandleSlot;
         remainingRows--;
-        if (slot->drawData == 0) {
+        if (slot->color[3] == 0) {
             continue;
         }
         svColourScale = svRecordScale;
-        if (drawMode != 2 && x3_sefEffectFlagTest(2) != 0 && slot->drawIndex == 0) {
+        if (drawMode != 2 && x3_sefEffectFlagTest(2) != 0 && SV_POINT_BLEND(slot) == 0) {
             svColourScale = &x3_gSvOriginPoint;
         }
         switch (drawMode) {
         case 2:
-            if (slot->part->kind != 6) {
+            if (SV_POINT_IMAGE(slot)->resourceKind != 6) {
                 continue;
             }
             if (hasPartScale != 0) {
-                Vector4 *position = &slot->position;
+                Vector4 *position = (Vector4 *)&slot->position;
                 if (pivotFlag != 0) {
-                    svSubVectorXYZ(&localPosition, position, &x3_gSdvCameraPartTransform.position);
+                    Vu0SubVectorXYZ(&localPosition, position, &x3_gSdvCameraPartTransform.position);
                     x3_svBuildItemMatrix(&localPosition, slot, hasRecordMatrix, s19Mask8, 1);
-                    svCopyVector((Vector4 *)&x3_gSdvCameraPartTransform.matrix[3], &x3_gSdvCameraPartTransform.position);
-                    if (svRecordMatrix != 0) {
-                        svAddVectorXYZ((Vector4 *)&x3_gSdvCameraPartTransform.matrix[3], (Vector4 *)&(*svRecordMatrix)[3],
-                                       &x3_gSdvCameraPartTransform.position);
-                    } else {
-                        svCopyVector((Vector4 *)&x3_gSdvCameraPartTransform.matrix[3], &x3_gSdvCameraPartTransform.position);
-                    }
+                    zgs_vec_store(x3_gSdvCameraPartTransform.matrix[3], zgs_vec_load(&x3_gSdvCameraPartTransform.position));
+                    svSetPartTranslation((const Vector4 *)&x3_gSdvCameraPartTransform.position);
                 } else {
-                    svSubVectorXYZ(&localPosition, position, &slot->pivot);
+                    Vu0SubVectorXYZ(&localPosition, position, &slot->parentPosition);
                     x3_svBuildItemMatrix(&localPosition, slot, hasRecordMatrix, s19Mask8, 1);
-                    if (svRecordMatrix != 0) {
-                        svAddVectorXYZ((Vector4 *)&x3_gSdvCameraPartTransform.matrix[3], (Vector4 *)&(*svRecordMatrix)[3],
-                                       &slot->pivot);
-                    } else {
-                        svCopyVector((Vector4 *)&x3_gSdvCameraPartTransform.matrix[3], &slot->pivot);
-                    }
+                    svSetPartTranslation((const Vector4 *)&slot->parentPosition);
                 }
-                x3_vu0CurMatrixMulRight(&x3_gSdvCameraPartTransform);
+                x3_vu0CurMatrixMulRight((Vector4 *)x3_gSdvCameraPartTransform.matrix);
             } else if (sourceFlag != 0) {
-                x3_MMathApplyMatrix(&workPosition, &sourceMatrix, &slot->position);
+                x3_MMathApplyMatrix(&workPosition, &sourceMatrix, (const Vector4 *)&slot->position);
                 x3_svBuildItemMatrix(&workPosition, slot, hasRecordMatrix, s19Mask8, 0);
             } else {
-                x3_svBuildItemMatrix(&slot->position, slot, hasRecordMatrix, s19Mask8, 0);
+                x3_svBuildItemMatrix((Vector4 *)&slot->position, slot, hasRecordMatrix, s19Mask8, 0);
             }
             if (svBattleLinkedMatrix != 0) {
-                x3_vu0CurMatrixMulRight(svBattleLinkedMatrix);
+                x3_vu0CurMatrixMulRight((Vector4 *)*svBattleLinkedMatrix);
             }
             if (usesItemMatrix != 0) {
-                x3_vu0CurMatrixMulRight(itemMatrix);
+                x3_vu0CurMatrixMulRight((Vector4 *)*itemMatrix);
             }
-            __asm__ __volatile__("sqc2 vf26, 0(%0)\n\t"
-                                 "sqc2 vf27, 16(%0)\n\t"
-                                 "sqc2 vf28, 32(%0)\n\t"
-                                 "sqc2 vf29, 48(%0)"
-                                 :
-                                 : "r"(matrixRows)
-                                 : "memory");
-            x3_svSetModelRenderState((SvRenderItem *)slot, (Matrix4 *)matrixRows, sortKey);
+            memcpy(matrixRows, x3_vu0CurrentMatrix, sizeof(Matrix4));
+            x3_svSetModelRenderState(slot, &matrixRows, sortKey);
             break;
         case 1:
-            if (slot->part->kind != 4) {
+            if (SV_POINT_IMAGE(slot)->resourceKind != 4) {
                 continue;
             }
             if (clipFlag != 0) {
-                x3_svDrawListAppendSpriteRecordPair((SvDrawState *)slot, x3_svPairAlphaTable[slot->drawIndex]);
+                x3_svDrawListAppendSpriteRecordPair(slot, x3_svPairAlphaTable[SV_POINT_BLEND(slot)]);
             } else {
-                x3_svDrawListAppendSpriteRecord((SvDrawState *)slot, x3_svAlphaTestTable[slot->drawIndex]);
+                x3_svDrawListAppendSpriteRecord(slot, x3_svAlphaTestTable[SV_POINT_BLEND(slot)]);
             }
             x3_svDrawListTryFlush();
             break;
         case 0:
-            if (slot->part->kind != 4) {
+            if (SV_POINT_IMAGE(slot)->resourceKind != 4) {
                 continue;
             }
-            drawCall.quad = &slot->scale;
-            slotPosition = &slot->position;
+            drawCall.quad = (Vector4 *)&slot->scale;
+            slotPosition = (Vector4 *)&slot->position;
             if (hasPartScale != 0) {
-                __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(slotPosition));
                 if (pivotFlag != 0) {
-                    svPivot[0] = &x3_gSdvCameraPartTransform.position;
-                    __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                                         "vsub.xyz vf20, vf20, vf1"
-                                         :
-                                         : "r"(&x3_gSdvCameraPartTransform.position));
-                    __asm__ __volatile__("mfc1 $8, %0\n\t"
-                                         "qmtc2.ni $8, vf1\n\t"
-                                         "vmulx.xyz vf20, vf20, vf1x"
-                                         :
-                                         : "f"(x3_gSdvCameraPartTransform.scale)
-                                         : "$8");
-                    __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                                         "vadd.xyz vf20, vf20, vf1"
-                                         :
-                                         : "r"(&x3_gSdvCameraPartTransform.position));
+                    svLinePivot = (const Vector4 *)&x3_gSdvCameraPartTransform.position;
                 } else {
-                    svPivot[0] = &slot->pivot;
-                    __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                                         "vsub.xyz vf20, vf20, vf1"
-                                         :
-                                         : "r"(&slot->pivot));
-                    __asm__ __volatile__("mfc1 $8, %0\n\t"
-                                         "qmtc2.ni $8, vf1\n\t"
-                                         "vmulx.xyz vf20, vf20, vf1x"
-                                         :
-                                         : "f"(x3_gSdvCameraPartTransform.scale)
-                                         : "$8");
-                    __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                                         "vadd.xyz vf20, vf20, vf1"
-                                         :
-                                         : "r"(&slot->pivot));
+                    svLinePivot = (const Vector4 *)&slot->parentPosition;
                 }
-                if (wideModeMatch != 0) {
-                    __asm__ __volatile__("lqc2 vf26, 0(%0)\n\t"
-                                         "lqc2 vf27, 16(%0)\n\t"
-                                         "lqc2 vf28, 32(%0)\n\t"
-                                         "lqc2 vf29, 48(%0)\n\t"
-                                         "vmulax.xyzw ACC, vf26, vf20x\n\t"
-                                         "vmadday.xyzw ACC, vf27, vf20y\n\t"
-                                         "vmaddaz.xyzw ACC, vf28, vf20z\n\t"
-                                         "vmaddw.xyzw vf20, vf29, vf0w"
-                                         :
-                                         : "r"(&scratchMatrix)
-                                         : "memory");
-                }
-                __asm__ __volatile__("sqc2 vf20, 0(%4)"
-                                     : "=m"(scaledPosition.x), "=m"(scaledPosition.y), "=m"(scaledPosition.z),
-                                       "=m"(scaledPosition.w)
-                                     : "r"(&scaledPosition));
+                scaledPosition = svScaleAboutPivot(slotPosition, svLinePivot, wideModeMatch != 0 ? &frameMatrix : 0);
                 slotPosition = &scaledPosition;
             } else if (wideModeMatch != 0) {
-                x3_MMathApplyMatrix(&scaledPosition, &scratchMatrix, &slot->position);
+                x3_MMathApplyMatrix(&scaledPosition, &frameMatrix, (const Vector4 *)&slot->position);
                 slotPosition = &scaledPosition;
             } else if (sourceFlag != 0) {
-                x3_MMathApplyMatrix(&scaledPosition, &sourceMatrix, &slot->position);
+                x3_MMathApplyMatrix(&scaledPosition, &sourceMatrix, (const Vector4 *)&slot->position);
                 slotPosition = &scaledPosition;
             }
             if (drawCall.mode == 0) {
@@ -3614,21 +2727,11 @@ void x3_svDrawImageItem(SvDrawItem *drawItem, int sortKey) {
         }
     }
     x3_svDrawListFlush(x3_svDrawList.list.end_index - x3_svDrawList.list.begin_index);
-    {
-        XglPacket *packet = x3_xglPacketGetCurrent();
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddCode(packet, 0x11000000);
-    }
+    sv_emit_line_end();
 }
 
-typedef struct SefSortRecord {
-    unsigned char unmodeled_00[0x20];
-    Vector4 scale;
-    Vector4 scale2;
-} SefSortRecord;
-
 /* Draws the lines of the depth buckets, from bucket 39 down to 0, that the scene flag selects: sets each line's draw
- * mode and state table, moves the matrices for camera-facing or frame-moved lines, and sends every slot to the draw
+ * mode and state table, moves the matrices for camera-facing or frame-moved lines, and sends every point to the draw
  * helper of its mode. */
 void x3_svDrawSortedLines(SefEffectRecord *effectRecord) {
     SvDrawCall drawRef;
@@ -3639,15 +2742,15 @@ void x3_svDrawSortedLines(SefEffectRecord *effectRecord) {
     Vector4 movedPosition;
     int bucketIndex;
     int lastLineIndex;
-    unsigned char *slotBase;
+    SefPoint *points;
     int pendingCount;
     unsigned short additiveBit;
     int partScaled;
     int useRawViewMatrix;
     int usesFrameMatrix;
     SvDrawItem *lineData;
-    SortItem *sortItem;
-    SvDrawState *slotState;
+    SvDepthNode *sortItem;
+    SefPoint *slotState;
     Vector4 *position;
     Matrix4 *faceMatrix;
     const DrawStateWords *stateTable;
@@ -3657,17 +2760,22 @@ void x3_svDrawSortedLines(SefEffectRecord *effectRecord) {
     int facesCamera;
     int drawMode;
     int modeBit80;
+    int lineKind;
+    SefEffectRecord *currentRecord;
 
+    (void)effectRecord;
+    currentRecord = x3_sefCurrentEffectRecord;
     lastStateTable = 0;
     lastLineIndex = -1;
-    slotBase = x3_sevGetPtAllocator2(0);
+    points = (SefPoint *)x3_sevGetPtAllocator2(0);
     drawRef.uv = x3_gSvDefaultUvWords;
     drawRef.texture = x3_svUnitQuadCornerMatrix;
+    drawRef.quad = 0;
     svDrawMode = 5;
     drawRef.mode = -1;
-    sSvLinePivotPointer = 0;
-    ((DoublewordVector4 *)&x3_svDrawStatePacket->clamp)->words[1] = 8;
-    ((DoublewordVector4 *)&x3_svDrawStatePacket->clamp)->words[0] = 5;
+    svLinePivot = 0;
+    x3_svDrawStatePacket->clamp.address = 8;
+    x3_svDrawStatePacket->clamp.data = 5;
     pendingCount = 0;
     additiveBit = 0;
     partScaled = 0;
@@ -3675,55 +2783,53 @@ void x3_svDrawSortedLines(SefEffectRecord *effectRecord) {
     x3_MMathMulMatrix(&recordMatrix, svViewMatrix, x3_sefCameraMatrix);
     usesFrameMatrix = 0;
     for (bucketIndex = 39; bucketIndex >= 0; bucketIndex--) {
-        sortItem = (SortItem *)&x3_svDepthBuckets[bucketIndex];
+        sortItem = &x3_svDepthBuckets[bucketIndex];
         while (sortItem->next >= 0) {
             itemIndex = sortItem->next;
-            sortItem = (SortItem *)&x3_svDepthNodes[itemIndex];
-            lineData = x3_sefGetLineAdr(sortItem->flags);
+            sortItem = &x3_svDepthNodes[itemIndex];
+            lineData = (SvDrawItem *)x3_sefGetLineAdr(sortItem->itemFlags);
             if (lineData == 0) {
                 continue;
             }
-            if (x3_svEffectSceneFlag != 0 && (lineData->modeWords.modeFlags & 0x4000) == 0) {
+            if (x3_svEffectSceneFlag != 0 && (SV_LINE_FLAGS(lineData) & 0x4000) == 0) {
                 continue;
             }
-            if (x3_svEffectSceneFlag == 0 && (lineData->modeWords.modeFlags & 0x4000) != 0) {
+            if (x3_svEffectSceneFlag == 0 && (SV_LINE_FLAGS(lineData) & 0x4000) != 0) {
                 continue;
             }
-            if (sortItem->flags != lastLineIndex) {
-                lastLineIndex = sortItem->flags;
+            if (sortItem->itemFlags != lastLineIndex) {
+                lastLineIndex = sortItem->itemFlags;
+                lineKind = SV_LINE_KIND(lineData);
                 facesCamera = 0;
-                if (lineData->entries[-2] == 3 || lineData->entries[-2] == 7) {
+                if (lineKind == 3 || lineKind == 7) {
                     facesCamera = 1;
                 }
-                additiveBit = lineData->imageFlags & 0x4000;
-                lineMode = 0;
-                if (lineData->s19Keys != 0) {
-                    lineMode = lineData->s19Keys[-1];
-                }
+                additiveBit = SV_LINE_IMAGE_FLAGS(lineData) & 0x4000;
+                lineMode = SV_LINE_MODE(lineData);
                 drawRef.mode = lineMode;
                 x3_gSdvCameraPartTransform.scaled = 0;
                 partScaled = 0;
                 useRawViewMatrix = 0;
-                sSvLinePivotPointer = 0;
-                usesFrameMatrix = (lineData->modeWide & 0x800100000000ULL) == 0x800100000000ULL;
+                svLinePivot = 0;
+                usesFrameMatrix = SV_LINE_FRAME_MOVED(lineData);
                 if (usesFrameMatrix) {
-                    x3_sefBuildKindPairFrame(&frameMatrix, &framePointA, &framePointB, lineData->entries[-2],
-                                          x3_sefSelectRunThreshold(lineData->entries));
+                    x3_sefBuildKindPairFrame(&frameMatrix, &framePointA, &framePointB, lineKind,
+                                             x3_sefSelectRunThreshold((SefRunEntry *)lineData->keys[0]));
                     x3_sefCopyMatrixMidpoint(&frameMatrix, &frameMatrix, &framePointA, &framePointB);
                 }
-                modeBit80 = lineData->modeWords.modeFlags & 0x80;
-                svModelDrawFlags = lineData->imageFlags & 2;
+                modeBit80 = SV_LINE_FLAGS(lineData) & 0x80;
+                svModelDrawFlags = SV_LINE_IMAGE_FLAGS(lineData) & 2;
                 if (modeBit80 != 0 || svZTestEnable == 0) {
-                    svZTestWord = 0x3000D;
+                    svZTestWord = SV_ZTEST_OFF;
                 } else {
-                    svZTestWord = 0x5000D;
+                    svZTestWord = SV_ZTEST_ON;
                 }
                 if (pendingCount > 0) {
                     pendingCount = 0;
                     x3_svDrawListFlush(x3_svDrawList.list.end_index - x3_svDrawList.list.begin_index);
                 }
-                if (lineData->transformOrder != 0) {
-                    x3_svTransformOrder = lineData->transformOrder[-1];
+                if (lineData->partKeys != 0) {
+                    x3_svTransformOrder = SEF_KEY_HEADER(lineData->partKeys, -1);
                 } else {
                     x3_svTransformOrder = -1;
                 }
@@ -3758,121 +2864,60 @@ void x3_svDrawSortedLines(SefEffectRecord *effectRecord) {
                 }
                 if (lastStateTable != stateTable) {
                     lastStateTable = stateTable;
-                    x3_svDrawStatePacket->textureState[0].words[0] = lastStateTable->words[0];
-                    x3_svDrawStatePacket->textureState[0].words[1] = lastStateTable->words[1];
-                    x3_svDrawStatePacket->textureState[1].words[0] = lastStateTable->words[2];
-                    x3_svDrawStatePacket->textureState[1].words[1] = lastStateTable->words[3];
-                    x3_svDrawStatePacket->textureState[2].words[0] = lastStateTable->words[4];
-                    x3_svDrawStatePacket->textureState[2].words[1] = lastStateTable->words[5];
-                    x3_svDrawStatePacket->textureState[3].words[0] = lastStateTable->words[6];
-                    x3_svDrawStatePacket->textureState[3].words[1] = lastStateTable->words[7];
+                    x3_svDrawStatePacket->stateWords = *lastStateTable;
                 }
-                if ((lineData->modeWords.modeFlags & 0x2000) != 0) {
-                    x3_svInitItemDrawKind(&x3_gSdvCameraPartTransform, lineData, x3_sefCurrentEffectRecord->scaleKey80,
-                                       x3_sefCurrentEffectRecord->scaleKey200);
+                if ((SV_LINE_FLAGS(lineData) & 0x2000) != 0) {
+                    x3_svInitItemDrawKind(&x3_gSdvCameraPartTransform, lineData, currentRecord->actors[0],
+                                          currentRecord->actors[1]);
                     partScaled = x3_gSdvCameraPartTransform.scaled;
                 }
                 if (facesCamera) {
-                    if (lineData->entries[-2] == 3) {
+                    if (lineKind == 3) {
                         faceMatrix = &x3_gSvItemMatrixPair[0];
                     } else {
-                        faceMatrix = &gSvItemMatrixSingle;
+                        faceMatrix = &x3_gSvItemMatrixPair[1];
                     }
-                    __asm__ __volatile__("lqc2 vf1, 32(%1)\n"
-                                         "lqc2 vf2, 16(%1)\n"
-                                         "lqc2 vf3, 0(%1)\n"
-                                         "sqc2 vf0, 48(%0)\n"
-                                         "sqc2 vf1, 32(%0)\n"
-                                         "sqc2 vf2, 16(%0)\n"
-                                         "sqc2 vf3, 0(%0)\n"
-                                         :
-                                         : "r"(&x3_svDrawStatePacket->baseMatrix), "r"(&x3_MMathUnitMatrix)
-                                         : "memory");
+                    Vu0CopyUnitMatrix(x3_svDrawStatePacket->baseMatrix, x3_MMathUnitMatrix);
                     x3_MMathMulMatrix(&x3_svDrawStatePacket->matrixA, svViewMatrix, faceMatrix);
                 } else {
-                    QuadwordCopyMatrixT0(&x3_svDrawStatePacket->baseMatrix, &recordMatrix);
+                    memcpy(x3_svDrawStatePacket->baseMatrix, recordMatrix, sizeof(Matrix4));
                     x3_MMathScaleMatrix(&x3_svDrawStatePacket->baseMatrix, &x3_svDrawStatePacket->baseMatrix,
-                                     &((SefSortRecord *)x3_sefCurrentEffectRecord)->scale2);
-                    QuadwordCopyMatrixT0(&x3_svDrawStatePacket->matrixA, svViewMatrix);
+                                        (const Vector4 *)&currentRecord->scale);
+                    memcpy(x3_svDrawStatePacket->matrixA, *svViewMatrix, sizeof(Matrix4));
                 }
                 if (useRawViewMatrix) {
-                    QuadwordCopyMatrixT0(&x3_svDrawStatePacket->matrixA, svViewMatrix);
+                    memcpy(x3_svDrawStatePacket->matrixA, *svViewMatrix, sizeof(Matrix4));
                 } else if (svRecordMatrix != 0 && (svModelDrawFlags & 2) == 0) {
                     x3_MMathMulMatrix(&x3_svDrawStatePacket->matrixA, &x3_svDrawStatePacket->matrixA, svRecordMatrix);
                 }
                 if (partScaled && (svModelDrawFlags & 2) == 0) {
                     x3_MMathScaleMatrixRotS(&x3_svDrawStatePacket->baseMatrix, &x3_svDrawStatePacket->baseMatrix,
-                                         x3_gSdvCameraPartTransform.scale);
+                                            x3_gSdvCameraPartTransform.scale);
                     x3_svDrawStatePacket->baseMatrix[3][3] = 1.0f;
                 }
-                x3_svDrawSetState(lineData->modeWords.modeFlags & 0x200,
-                               lineData->keyHeaders != 0 ? lineData->keyHeaders[-1].kind : 0, lineData->clampRepeat);
+                x3_svDrawSetState(SV_LINE_FLAGS(lineData) & 0x200, SV_LINE_ALPHA_KIND(lineData),
+                                  (signed char)lineData->imageMode);
                 x3_svDrawSubmitMode();
-                x3_svDrawListAppend(0x28, 0, x3_svTransformOrder);
+                x3_svDrawListAppend(SV_DRAW_LIST_FLUSH_CODE, 0, x3_svTransformOrder);
             }
-            slotState = (SvDrawState *)(slotBase + sortItem->id * 0x270);
-            if (slotState->uv->kind != 4) {
+            slotState = &points[sortItem->itemId];
+            if (SV_POINT_IMAGE(slotState)->resourceKind != 4) {
                 continue;
             }
-            position = &slotState->pointA;
+            position = (Vector4 *)&slotState->position;
             if (partScaled) {
-                __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(position));
-                if ((lineData->modeWords.modeFlags & 1) != 0) {
-                    sSvLinePivotPointer = (int)&x3_gSdvCameraPartTransform.position;
-                    __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                                         "vsub.xyz vf20, vf20, vf1\n"
-                                         :
-                                         : "r"(&x3_gSdvCameraPartTransform.position));
-                    __asm__ __volatile__("mfc1 $8, %0\n"
-                                         "qmtc2.ni $8, vf1\n"
-                                         "vmulx.xyz vf20, vf20, vf1x\n"
-                                         :
-                                         : "f"(x3_gSdvCameraPartTransform.scale)
-                                         : "$8");
-                    __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                                         "vadd.xyz vf20, vf20, vf1\n"
-                                         :
-                                         : "r"(&x3_gSdvCameraPartTransform.position));
+                if ((SV_LINE_FLAGS(lineData) & 1) != 0) {
+                    svLinePivot = (const Vector4 *)&x3_gSdvCameraPartTransform.position;
                 } else {
-                    sSvLinePivotPointer = (int)&((char *)slotState)[0x120];
-                    __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                                         "vsub.xyz vf20, vf20, vf1\n"
-                                         :
-                                         : "r"(&((char *)slotState)[0x120]));
-                    __asm__ __volatile__("mfc1 $8, %0\n"
-                                         "qmtc2.ni $8, vf1\n"
-                                         "vmulx.xyz vf20, vf20, vf1x\n"
-                                         :
-                                         : "f"(x3_gSdvCameraPartTransform.scale)
-                                         : "$8");
-                    __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                                         "vadd.xyz vf20, vf20, vf1\n"
-                                         :
-                                         : "r"(&((char *)slotState)[0x120]));
+                    svLinePivot = (const Vector4 *)&slotState->parentPosition;
                 }
-                if (usesFrameMatrix) {
-                    __asm__ __volatile__("lqc2 vf26, 0(%0)\n"
-                                         "lqc2 vf27, 16(%0)\n"
-                                         "lqc2 vf28, 32(%0)\n"
-                                         "lqc2 vf29, 48(%0)\n"
-                                         "vmulax.xyzw ACC, vf26, vf20x\n"
-                                         "vmadday.xyzw ACC, vf27, vf20y\n"
-                                         "vmaddaz.xyzw ACC, vf28, vf20z\n"
-                                         "vmaddw.xyzw vf20, vf29, vf0w\n"
-                                         :
-                                         : "r"(&frameMatrix)
-                                         : "memory");
-                }
-                __asm__ __volatile__("sqc2 vf20, 0(%4)"
-                                     : "=m"(movedPosition.x), "=m"(movedPosition.y), "=m"(movedPosition.z),
-                                       "=m"(movedPosition.w)
-                                     : "r"(&movedPosition));
+                movedPosition = svScaleAboutPivot(position, svLinePivot, usesFrameMatrix ? &frameMatrix : 0);
                 position = &movedPosition;
             } else if (usesFrameMatrix) {
                 x3_MMathApplyMatrix(&movedPosition, &frameMatrix, position);
                 position = &movedPosition;
             }
-            drawRef.quad = &slotState->pointB;
+            drawRef.quad = (Vector4 *)&slotState->scale;
             if (drawRef.mode == 0) {
                 if (additiveBit) {
                     x3_svDrawListAppendStatePair(slotState, position, &drawRef, 0);
@@ -3905,113 +2950,67 @@ void x3_svDrawSortedLines(SefEffectRecord *effectRecord) {
     x3_svDrawListFlush(x3_svDrawList.list.end_index - x3_svDrawList.list.begin_index);
 }
 
-void x3_svDepthListInsert(int id, int flags, float depth);
-
-/* Adds each drawn slot of the pairs' lines to the depth sort, with the view-space z of its position under the current
- * matrix as depth; returns the summed line count. */
+/* Adds each drawn point of the pairs' lines to the depth sort, with the z of its position through viewMatrix as
+ * depth. Returns the summed point count. */
 int x3_svSortLineSlotsByDepth(SefEffectRecord *effectRecord, SvLineSortKey *sortPairs, int sortPairCount,
-                           SvDrawContext *drawContext) {
-    unsigned char *depthSlotArena;
+                              Matrix4 *viewMatrix) {
+    SefPoint *points;
     SvDrawItem *lineItem;
-    SefDepthSlot *depthSlot;
-    SefSlotPartDefinition *partDefinition;
-    short *pointHandleCursor;
+    SefPoint *depthSlot;
+    SefImagePacket *image;
     int showFlagged;
     int lineTotal;
     int pointSlotIndex;
     int lineIndex;
-    int pairsLeft;
-    SvLineSortKey *sortPair;
-    int slotsLeft;
-    int wantedPartKind;
+    int pairIndex;
+    int slotIndex;
     Vector4 depthVector;
 
-    depthSlotArena = x3_sevGetPtAllocator2(0);
+    (void)effectRecord;
+    points = (SefPoint *)x3_sevGetPtAllocator2(0);
     lineTotal = 0;
     showFlagged = x3_svSceneFlags & 2;
     x3_svSortReset();
-    __asm__ __volatile__("lqc2 vf26, 0(%0)\n\t"
-                         "lqc2 vf27, 16(%0)\n\t"
-                         "lqc2 vf28, 32(%0)\n\t"
-                         "lqc2 vf29, 48(%0)"
-                         :
-                         : "r"(drawContext->matrix));
-    if (sortPairCount > 0) {
-        sortPair = sortPairs;
-        for (pairsLeft = sortPairCount; pairsLeft != 0; pairsLeft--, sortPair++) {
-            lineIndex = sortPair->lineIndex;
-            lineItem = x3_sefGetLineAdr(lineIndex);
-            if (lineItem->count == 0 || lineItem->entries[-2] == 8) {
+    for (pairIndex = 0; pairIndex < sortPairCount; pairIndex++) {
+        lineIndex = sortPairs[pairIndex].lineIndex;
+        lineItem = (SvDrawItem *)x3_sefGetLineAdr(lineIndex);
+        if (lineItem->count == 0 || SV_LINE_KIND(lineItem) == 8) {
+            continue;
+        }
+        lineTotal += lineItem->count;
+        for (slotIndex = 0; slotIndex < SEF_LINE_PARTICLE_COUNT; slotIndex++) {
+            pointSlotIndex = lineItem->pointHandles[slotIndex];
+            if (pointSlotIndex < 0) {
                 continue;
             }
-            lineTotal += lineItem->count;
-            wantedPartKind = 4;
-            pointHandleCursor = lineItem->pointHandles;
-            for (slotsLeft = 255; slotsLeft >= 0; slotsLeft--, pointHandleCursor++) {
-                pointSlotIndex = *pointHandleCursor;
-                if (pointSlotIndex < 0) {
-                    continue;
-                }
-                depthSlot = (SefDepthSlot *)(depthSlotArena + pointSlotIndex * sizeof(SefDepthSlot));
-                partDefinition = depthSlot->part;
-                if ((partDefinition->flags & 0x10) != 0 && showFlagged == 0) {
-                    continue;
-                }
-                if (partDefinition->kind != wantedPartKind) {
-                    continue;
-                }
-                if (depthSlot->drawData == 0) {
-                    continue;
-                }
-                __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
-                                     "vmulax.xyzw ACC, vf26, vf1x\n\t"
-                                     "vmadday.xyzw ACC, vf27, vf1y\n\t"
-                                     "vmaddaz.xyzw ACC, vf28, vf1z\n\t"
-                                     "vmaddw.xyzw vf20, vf29, vf1w\n\t"
-                                     "vaddz.xyzw vf1, vf0, vf20z\n\t"
-                                     "qmfc2 $8, vf1\n\t"
-                                     "mtc1 $8, %0\n\t"
-                                     "nop"
-                                     : "=f"(depthVector.x)
-                                     : "r"(&depthSlot->position)
-                                     : "$8");
-                x3_svDepthListInsert(pointSlotIndex, lineIndex, depthVector.x);
+            depthSlot = &points[pointSlotIndex];
+            image = SV_POINT_IMAGE(depthSlot);
+            if ((image->flags & 0x10) != 0 && showFlagged == 0) {
+                continue;
             }
+            if (image->resourceKind != 4) {
+                continue;
+            }
+            if (depthSlot->color[3] == 0) {
+                continue;
+            }
+            depthVector = zgs_vec_apply(*viewMatrix, zgs_vec_load(&depthSlot->position));
+            x3_svDepthListInsert(pointSlotIndex, lineIndex, depthVector.z);
         }
     }
     return lineTotal;
 }
 
-struct SvSchedulerEntryView;
-/* Gathers the line index and sort key of every line of the active slots into out, sorts the pairs ascending by sort key
- * and returns their count. */ int x3_svCollectSortedLines(struct SvSchedulerEntryView *record, SvLineSortKey *out);
+/* The requests of a record (sefRibbon.c): an EffectRequest is a line index, a kind and an on flag, as SvLineSortKey. */
+struct EffectRequest;
+int x3_sefWriteEffectRequests(int id, struct EffectRequest *requests, int count);
 
-/* One scheduler entry of sefGetScheduler as svCollectSortedLines reads it: the sub-slot ids at +0xFC and the entry id
- * at +0x13E. */
-typedef struct SvSchedulerEntryView {
-    unsigned char unmodeled_00[0xFC];
-    short subSlotBusy[32]; /* +0xFC: slot ids of the sub-slots, negative when unused */
-    unsigned char unmodeled_13C[0x13E - 0x13C];
-    short entryId; /* +0x13E */
-} SvSchedulerEntryView;
-
-/* One effect slot of sefGetEffectSlot: 32 line indices and their sort keys, and the flags at +0x64. */
-typedef struct SvEffectSlotView {
-    short lineIndex[32];     /* +0x00 */
-    signed char sortKey[32]; /* +0x40 */
-    unsigned char unmodeled_60[0x64 - 0x60];
-    unsigned int flags; /* +0x64 */
-} SvEffectSlotView;
-
-int x3_sefWriteEffectRequests(int id, SvLineSortKey *requests, int count);
-SvEffectSlotView *x3_sefGetEffectSlot(s32 index);
-
-/* Gathers the line index and sort key of every line of the active effect slots into out, sorts the pairs by ascending
- * sort key and returns their count. Like its X2 homolog, without the sefWriteEffectRequests step. */
-int x3_svCollectSortedLines(SvSchedulerEntryView *schedulerEntry, SvLineSortKey *sortedPairs) {
-    SvEffectSlotView *effectSlot;
+/* Gathers the line index and sort key of every line of the active effect slots of a record into sortedPairs, lets
+ * sefWriteEffectRequests add the requests of the record, sorts the pairs by ascending sort key and returns their
+ * count. */
+int x3_svCollectSortedLines(SefEffectRecord *schedulerEntry, SvLineSortKey *sortedPairs) {
+    SefEffectSlot *effectSlot;
     SvDrawItem *lineItem;
-    SvLineSortKey *pair;
     SvLineSortKey *later;
     SvLineSortKey swapPair;
     int showFlagged;
@@ -4022,29 +3021,31 @@ int x3_svCollectSortedLines(SvSchedulerEntryView *schedulerEntry, SvLineSortKey 
     showFlagged = x3_svSceneFlags & 2;
     pairCount = 0;
     for (j = 0; j < 32; j++) {
-        effectSlot = x3_sefGetEffectSlot(schedulerEntry->subSlotBusy[j]);
+        effectSlot = x3_sefGetEffectSlot(schedulerEntry->slotIds[j]);
         if (effectSlot == 0 || !(effectSlot->flags & 0x80000000)) {
             continue;
         }
         for (i = 0; i < 32; i++) {
-            if (effectSlot->lineIndex[i] < 0) {
+            if (effectSlot->lineHandles[i] < 0) {
                 continue;
             }
-            lineItem = x3_sefGetLineAdr(effectSlot->lineIndex[i]);
-            if (lineItem->rowCount == 0) {
+            lineItem = (SvDrawItem *)x3_sefGetLineAdr(effectSlot->lineHandles[i]);
+            if (lineItem->pointCount == 0) {
                 continue;
             }
-            if ((lineItem->imageFlags & 0x10) && showFlagged == 0) {
+            if ((SV_LINE_IMAGE_FLAGS(lineItem) & 0x10) && showFlagged == 0) {
                 continue;
             }
-            pair = &sortedPairs[pairCount];
-            pair->lineIndex = effectSlot->lineIndex[i];
-            pair->sortKey = effectSlot->sortKey[i];
-            pair->on = 0;
+            if (pairCount >= SV_SORTED_PAIR_LIMIT) {
+                continue;
+            }
+            sortedPairs[pairCount].lineIndex = effectSlot->lineHandles[i];
+            sortedPairs[pairCount].sortKey = (signed char)effectSlot->lineTags[i];
+            sortedPairs[pairCount].on = 0;
             pairCount++;
         }
     }
-    pairCount = x3_sefWriteEffectRequests(schedulerEntry->entryId, sortedPairs, pairCount);
+    pairCount = x3_sefWriteEffectRequests(schedulerEntry->recordIndex, (struct EffectRequest *)sortedPairs, pairCount);
     for (i = 0; i < pairCount - 1; i++) {
         for (j = i + 1; j < pairCount; j++) {
             later = &sortedPairs[j];
@@ -4058,88 +3059,41 @@ int x3_svCollectSortedLines(SvSchedulerEntryView *schedulerEntry, SvLineSortKey 
     return pairCount;
 }
 
-/* Copies the active camera's view matrix (volume 0) into the draw-state packet. */
+/* Copies the active camera's view matrix (volume 0) into the clip matrix of the draw-state block. */
 void x3_svLoadDrawViewMatrix(void) {
     XglCamera *camera;
 
     camera = x3_xglStudioGetActiveCamera();
-    QuadwordCopyMatrixT0(x3_svDrawStatePacket, camera->volume[0].viewMatrix);
+    memcpy(x3_svDrawStatePacket->matrixA, camera->volume[0].viewMatrix, sizeof(Matrix4));
 }
 
-/* Builds the draw-state packet: a count, a 0x11000000 tag, two sized blocks (0x14 and 0x6C), then 0x10 bytes from
- * svDrawStatePacket. */
+/* Sends the draw-state block (sdv.c sends it before its alters): the program takes its clip matrix, base matrix,
+ * corner table and clamp. */
 void x3_svBuildDrawStatePacket(void) {
-    XglPacket *packet;
-
-    packet = x3_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddCode(packet, 0x11000000);
-    sceVif1PkOpenUpkCode(packet, 0x14, 0x6C, 4, 4);
-    sceVif1PkAddUpkData128N(packet, x3_svDrawStatePacket, 0x10);
-    sceVif1PkCloseUpkCode(packet);
+    sv_emit_draw_state(x3_svDrawStatePacket);
 }
 
-typedef struct SvEffectRecordView {
-    int unmodeled_00;    /* +0x00 */
-    int ownerGroupFlags; /* +0x04 */
-    short entryIndex;    /* +0x08: compared with the index argument of svDrawEntriesByKind */
-    short gate;          /* +0x0A */
-    unsigned char unmodeled_0C[0x10 - 0x0C];
-    Vector4 position;                   /* +0x10 */
-    Vector4 rotation;                   /* +0x20 */
-    Vector4 scale;                      /* +0x30 */
-    Vector4 colourScale;                /* +0x40: 1.0f in all four when unused */
-    int inUse;                          /* +0x50 */
-    int hasFlares;                      /* +0x54: draws the flare owner block at +0xE4 */
-    struct SefRecordOwner *flagOwner;   /* +0x58: owner read under flag 0x2000 */
-    struct SefRecordOwner *ownedObject; /* +0x5C: owner read under flag 0x4000 */
-    struct SefRecordOwner *actors[4];   /* +0x60: passed on to sefFillRequestKeyBlock */
-    int effectKey;                      /* +0x70 */
-    unsigned char unmodeled_74[0xE4 - 0x74];
-    unsigned char flareOwner[0xF4 - 0xE4]; /* +0xE4: the flare owner (SdvFlareOwner, up to four flares), drawn by
-                                              sdvFlareBlockDraw */
-    float cullRadius;                      /* +0xF4 */
-    float clipRadius;                      /* +0xF8: radius of the clip test in sefCullSchedulerEntries */
-    unsigned char unmodeled_FC[0x150 - 0xFC];
-} SvEffectRecordView;
-
-/* The request block's owner key and clip radius, as svDrawEntry fills them (SefLinkedContext,
- * include/main/sefGeometry.h). */
-typedef struct SvRequestBlock {
-    unsigned char unmodeled_000[0x18];
-    int effectKey; /* +0x018 */
-    unsigned char unmodeled_01C[0x2C4 - 0x1C];
-    float kind1VectorY; /* +0x2C4 */
-} SvRequestBlock;
-
-/* The draw item's flag word at +0x694: bit 0x4000 keeps the line for the effect scene. */
-typedef struct SvDrawItemFlags {
-    unsigned char unmodeled_000[0x694];
-    int flags;
-} SvDrawItemFlags;
-
-static struct SefRecordOwner *svRecordOwnedObject;
+static struct XenoActor *svRecordOwnedObject;
+void x3_sefFillRequestKeyBlock(struct XenoActor *source, struct XenoActor *target, struct XenoActor *actor0,
+                               struct XenoActor *actor1, struct XenoActor *actor2, struct XenoActor *actor3);
 extern Matrix4 x3_svEffectScaledMatrix;
 static int svLineEffectPending;
-void x3_sefFillRequestKeyBlock(struct SefRecordOwner *source, struct SefRecordOwner *target, struct SefRecordOwner *actor0,
-                            struct SefRecordOwner *actor1, struct SefRecordOwner *actor2,
-                            struct SefRecordOwner *actor3);
 int x3_sefBuildEffectMatrix(const Vector4 *rotation, const Vector4 *translation, const Vector4 *scale,
-                         Matrix4 *effectMatrix);
-void x3_sefRibbonDraw(int lineIndex, int mode);
+                            Matrix4 *effectMatrix);
+void x3_sefRibbonDraw(unsigned int emitterIndex, int *lastResourceType);
 
 /* Draws one effect record: sets its owners and matrices as the current ones, then draws its lines in sort order. */
-void x3_svDrawEntry(recordIndex) int recordIndex;
-{
-    SvEffectRecordView *record;
-    SvRequestBlock *requestBlock;
+void x3_svDrawEntry(int recordIndex) {
+    SefEffectRecord *record;
+    SefLinkedContext *requestBlock;
     XglCamera *camera;
     Matrix4 *viewMatrix;
-    Vector4 *scale;
-    SvDrawItemFlags *item;
+    const Vector4 *scale;
+    SvDrawItem *item;
     int pairCount;
+    int pairIndex;
 
-    record = &((SvEffectRecordView *)x3_sefGetScheduler())[recordIndex];
+    record = &x3_sefGetScheduler()[recordIndex];
     if (record->inUse == 0 || record->gate == 0) {
         return;
     }
@@ -4147,111 +3101,108 @@ void x3_svDrawEntry(recordIndex) int recordIndex;
         x3_svUploadViewFrame();
         x3_svSetZTestEnv(!((record->ownerGroupFlags >> 2) & 1));
     }
-    ((SefCurrentEffectSlot *)&x3_sefCurrentEffectRecord)->record = (SefEffectRecord *)record;
-    svRecordFlagOwner = record->flagOwner;
-    svRecordOwnedObject = record->ownedObject;
-    requestBlock = (SvRequestBlock *)x3_sefGetRequestKeys();
+    x3_sefCurrentEffectRecord = record;
+    svRecordFlagOwner = record->actors[0];
+    svRecordOwnedObject = record->actors[1];
+    requestBlock = x3_sefGetRequestKeys();
     requestBlock->effectKey = record->effectKey;
-    requestBlock->kind1VectorY = record->cullRadius;
-    x3_sefFillRequestKeyBlock(record->flagOwner, record->ownedObject, record->actors[0], record->actors[1],
-                           record->actors[2], record->actors[3]);
+    requestBlock->kind1VectorY = record->floatF4;
+    x3_sefFillRequestKeyBlock(record->actors[0], record->actors[1], record->actors[2], record->actors[3],
+                              record->actors[4], record->actors[5]);
     svRecordMatrix = 0;
-    __asm__ __volatile__("lqc2 vf1, 32(%1)\n"
-                         "lqc2 vf2, 16(%1)\n"
-                         "lqc2 vf3, 0(%1)\n"
-                         "sqc2 vf0, 48(%0)\n"
-                         "sqc2 vf1, 32(%0)\n"
-                         "sqc2 vf2, 16(%0)\n"
-                         "sqc2 vf3, 0(%0)\n"
-                         :
-                         : "r"(x3_svEffectMatrix), "r"(x3_MMathUnitMatrix)
-                         : "memory");
+    Vu0CopyUnitMatrix(x3_svEffectMatrix, x3_MMathUnitMatrix);
     camera = x3_xglStudioGetActiveCamera();
     viewMatrix = (Matrix4 *)camera->volume[0].viewMatrix;
     svViewMatrix = viewMatrix;
-    QuadwordCopyMatrixT0(x3_svDrawStatePacket, viewMatrix);
+    memcpy(x3_svDrawStatePacket->matrixA, *viewMatrix, sizeof(Matrix4));
     if (record->ownerGroupFlags & 0x1000000) {
-        x3_sefBuildEffectMatrix(&record->rotation, &record->position, 0, &x3_svEffectMatrix);
-        scale = &record->scale;
+        x3_sefBuildEffectMatrix((const Vector4 *)&record->rotation, (const Vector4 *)&record->position, 0,
+                                &x3_svEffectMatrix);
+        scale = (const Vector4 *)&record->scale;
         x3_MMathScaleMatrix(&x3_svEffectScaledMatrix, &x3_svEffectMatrix, scale);
         svRecordMatrix = &x3_svEffectScaledMatrix;
-        x3_MMathMulMatrix((Matrix4 *)x3_svDrawStatePacket, svViewMatrix, &x3_svEffectScaledMatrix);
+        x3_MMathMulMatrix(&x3_svDrawStatePacket->matrixA, svViewMatrix, &x3_svEffectScaledMatrix);
     } else {
-        scale = &record->scale;
+        scale = (const Vector4 *)&record->scale;
     }
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "=m"(x3_svEffectScaleVector), "+m"(*scale)
-                         : "r"(&x3_svEffectScaleVector), "r"(scale)
-                         : "$8", "memory");
-    x3_MMathMulMatrix((Matrix4 *)x3_svDrawStatePacket + 1, viewMatrix, x3_sefCameraMatrix);
-    pairCount = x3_svCollectSortedLines((SvSchedulerEntryView *)record, SV_SCRATCHPAD_SORT_KEYS);
-    if (record->colourScale.x == 1.0f && record->colourScale.y == 1.0f && record->colourScale.z == 1.0f &&
-        record->colourScale.w == 1.0f) {
+    x3_svEffectScaleVector = *scale;
+    x3_MMathMulMatrix(&x3_svDrawStatePacket->baseMatrix, viewMatrix, x3_sefCameraMatrix);
+    pairCount = x3_svCollectSortedLines(record, svSortedPairs);
+    if (record->color.x == 1.0f && record->color.y == 1.0f && record->color.z == 1.0f && record->color.w == 1.0f) {
         svColourScale = 0;
     } else {
-        svColourScale = &record->colourScale;
+        svColourScale = (const Vector4 *)&record->color;
     }
-    svRecordScale = (Vector4 *)svColourScale;
+    svRecordScale = svColourScale;
     if (x3__draw3D == SV_RENDER_2D && (record->ownerGroupFlags & 0x800000)) {
-        x3_svSortLineSlotsByDepth((SefEffectRecord *)record, SV_SCRATCHPAD_SORT_KEYS, pairCount, (SvDrawContext *)camera);
-        x3_svDrawSortedLines((SefEffectRecord *)record);
+        x3_svSortLineSlotsByDepth(record, svSortedPairs, pairCount, viewMatrix);
+        x3_svDrawSortedLines(record);
     } else {
         svLineEffectPending = 0;
-        /* The sorted pairs svCollectSortedLines left in the scratchpad. kept: the parameter is the loop counter (a new
-         * local changes the code). */
-        for (recordIndex = 0; recordIndex < pairCount; recordIndex++) {
-            if (SV_SCRATCHPAD_SORT_KEYS[recordIndex].on == 0) {
-                item = (SvDrawItemFlags *)x3_sefGetLineAdr(SV_SCRATCHPAD_SORT_KEYS[recordIndex].lineIndex);
-                if (x3__draw3D == SV_RENDER_2D && ((x3_svEffectSceneFlag != 0 && !(item->flags & 0x4000)) ||
-                                                (x3_svEffectSceneFlag == 0 && (item->flags & 0x4000)))) {
+        for (pairIndex = 0; pairIndex < pairCount; pairIndex++) {
+            if (svSortedPairs[pairIndex].on == 0) {
+                item = (SvDrawItem *)x3_sefGetLineAdr(svSortedPairs[pairIndex].lineIndex);
+                if (x3__draw3D == SV_RENDER_2D &&
+                    ((x3_svEffectSceneFlag != 0 && !(SV_LINE_FLAGS(item) & 0x4000)) ||
+                     (x3_svEffectSceneFlag == 0 && (SV_LINE_FLAGS(item) & 0x4000)))) {
                     continue;
                 }
                 if (svLineEffectPending != 0 && x3__draw3D != SV_RENDER_3D_MODEL) {
                     x3_svUploadViewFrame();
                     svLineEffectPending = 0;
                 }
-                x3_svDrawImageItem((SvDrawItem *)item, SV_SCRATCHPAD_SORT_KEYS[recordIndex].sortKey);
+                x3_svDrawImageItem(item, svSortedPairs[pairIndex].sortKey);
             } else if (x3__draw3D == SV_RENDER_2D) {
-                x3_sefRibbonDraw(SV_SCRATCHPAD_SORT_KEYS[recordIndex].lineIndex, 0);
+                x3_sefRibbonDraw(svSortedPairs[pairIndex].lineIndex, 0);
                 svLineEffectPending = 1;
             }
         }
     }
 }
 
-/* Transforms a point by the clip matrix (vf21-vf24, set by sefInitClipViewVolume); a null input means the origin. */
+/* Transforms a point by the clip transform (the camera's view matrix that sefCullSchedulerEntries sets); a null input
+ * means the origin. */
 void x3_sefTransformClipPoint(Vector4 *outPoint, const Vector4 *inPoint) {
+    Vector4 point;
+
     if (inPoint != 0) {
-        __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(inPoint) : "memory");
+        point = zgs_vec_load(inPoint);
     } else {
-        __asm__ __volatile__("vmove.xyzw vf1, vf0" : : : "memory");
+        point = zgs_vec_make(0.0f, 0.0f, 0.0f, 1.0f);
     }
-    __asm__ __volatile__("vmulax.xyzw ACC, vf21, vf1x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf22, vf1y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf23, vf1z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf1, vf24, vf1w" : : : "memory");
-    __asm__ __volatile__("sqc2 vf1, 0(%0)" : : "r"(outPoint) : "memory");
+    *outPoint = zgs_vec_apply(svClipTransform, point);
 }
 
-/* TU-local view of the effect record sefGetScheduler returns (0x150 apart): the gate, the 0x2000 and 0x4000 owners and
- * the cull radius are not in the shared SefEffectRecord. */
 extern int x3_sefEffectRecordCount;
 void x3_sefAppendVisibleEffectHits(void);
 extern SvDrawSlot x3_svVisibleSlots[];
 extern int x3_svVisibleEntryCount;
 
+/* The position a record is culled at: its source actor's (flag 0x2000) or its followed object's (flag 0x4000) when
+ * set, else its own. */
+static const Vector4 *svRecordCullPoint(const SefEffectRecord *record) {
+    const SefRecordOwner *owner;
+
+    if (record->ownerGroupFlags & 0x2000) {
+        owner = (const SefRecordOwner *)record->actors[0];
+    } else if (record->ownerGroupFlags & 0x4000) {
+        owner = record->ownedObject;
+    } else {
+        owner = 0;
+    }
+    return owner != 0 ? &owner->position : (const Vector4 *)&record->position;
+}
+
 /* Culls the effect records into the visible slot list (svVisibleEntryCount gets the count), then sorts it by depth,
  * largest first. */
 void x3_sefCullSchedulerEntries(void) {
     int recordIndex;
-    SvEffectRecordView *record;
-    struct XglCamera *camera;
+    SefEffectRecord *record;
+    XglCamera *camera;
     SvDrawSlot *visibleSlots;
-    SvDrawSlot *swapSlot;
-    SvDrawSlot *lowSlot;
-    SvDrawSlot *highSlot;
-    Vector4 *point;
-    Vector4 *clipPoint;
+    SvDrawSlot swapSlot;
+    const Vector4 *point;
+    Vector4 clipPoint;
     float originZ;
     float radius;
     int visibleCount = 0;
@@ -4259,20 +3210,14 @@ void x3_sefCullSchedulerEntries(void) {
     int sortGap;
     int sortPos;
 
-    record = (SvEffectRecordView *)x3_sefGetScheduler();
+    record = x3_sefGetScheduler();
     camera = x3_xglStudioGetActiveCamera();
-    clipPoint = (Vector4 *)SV_SCRATCHPAD;
     visibleSlots = x3_svVisibleSlots;
-    memset(visibleSlots, 0, 0x280);
-    __asm__ __volatile__("lqc2 vf21, 0(%0)\n\t"
-                         "lqc2 vf22, 16(%0)\n\t"
-                         "lqc2 vf23, 32(%0)\n\t"
-                         "lqc2 vf24, 48(%0)"
-                         :
-                         : "r"(&camera->volume[0].viewMatrix));
-    x3_sefInitClipViewVolume(camera->volume[0].planeSet[0][0]);
-    x3_sefTransformClipPoint(clipPoint, 0);
-    originZ = clipPoint->z;
+    memset(visibleSlots, 0, 80 * sizeof(SvDrawSlot));
+    memcpy(svClipTransform, camera->volume[0].viewMatrix, sizeof(Matrix4));
+    x3_sefInitClipViewVolume(camera->volume[0].planeSet);
+    x3_sefTransformClipPoint(&clipPoint, 0);
+    originZ = clipPoint.z;
     for (recordIndex = 0; recordIndex < x3_sefEffectRecordCount; recordIndex++, record++) {
         if (record->inUse == 0 || record->effectKey == 0 || record->gate == 0) {
             continue;
@@ -4280,24 +3225,14 @@ void x3_sefCullSchedulerEntries(void) {
         visibleSlots[visibleCount].recordIndex = recordIndex;
         visibleSlots[visibleCount].disabled = 0;
         if (record->ownerGroupFlags & 0x01006000) {
-            radius = record->clipRadius;
-            if (record->ownerGroupFlags & 0x2000) {
-                struct SefRecordOwner *flagOwner;
-                flagOwner = record->flagOwner;
-                point = (flagOwner != 0) ? &flagOwner->position : &record->position;
-            } else if (record->ownerGroupFlags & 0x4000) {
-                struct SefRecordOwner *ownedObject;
-                ownedObject = record->ownedObject;
-                point = (ownedObject != 0) ? &ownedObject->position : &record->position;
-            } else {
-                point = &record->position;
-                if (1.0f < record->scale.x) {
-                    radius = radius * record->scale.x;
-                }
+            radius = record->cullRadius;
+            point = svRecordCullPoint(record);
+            if ((record->ownerGroupFlags & 0x6000) == 0 && 1.0f < record->scale.x) {
+                radius = radius * record->scale.x;
             }
-            x3_sefTransformClipPoint(clipPoint, point);
+            x3_sefTransformClipPoint(&clipPoint, point);
             if (!((record->ownerGroupFlags & 0x10) == 0 && x3_sefClipViewVolumeA(point, radius))) {
-                visibleSlots[visibleCount].depth = clipPoint->z;
+                visibleSlots[visibleCount].depth = clipPoint.z;
                 visibleCount++;
             }
         } else {
@@ -4310,63 +3245,40 @@ void x3_sefCullSchedulerEntries(void) {
     visibleCount = x3_svVisibleEntryCount;
     for (sortGap = visibleCount / 2; sortGap > 0; sortGap /= 2) {
         for (sortPos = sortGap; sortPos < visibleCount; sortPos++) {
-            lowerIndex = sortPos - sortGap;
-            if (lowerIndex >= 0) {
-                do {
-                    lowSlot = (SvDrawSlot *)((lowerIndex << 3) + (int)visibleSlots);
-                    highSlot = (SvDrawSlot *)(((lowerIndex + sortGap) << 3) + (int)visibleSlots);
-                    lowerIndex -= sortGap;
-                    if (!(highSlot->depth > lowSlot->depth)) {
-                        break;
-                    }
-                    swapSlot = (SvDrawSlot *)(SV_SCRATCHPAD + 0x10);
-                    *swapSlot = *highSlot;
-                    *highSlot = *lowSlot;
-                    *lowSlot = *swapSlot;
-                } while (lowerIndex >= 0);
+            for (lowerIndex = sortPos - sortGap; lowerIndex >= 0; lowerIndex -= sortGap) {
+                if (!(visibleSlots[lowerIndex + sortGap].depth > visibleSlots[lowerIndex].depth)) {
+                    break;
+                }
+                swapSlot = visibleSlots[lowerIndex + sortGap];
+                visibleSlots[lowerIndex + sortGap] = visibleSlots[lowerIndex];
+                visibleSlots[lowerIndex] = swapSlot;
             }
         }
     }
 }
 
 extern int x3_sefDraw3DForced;
-/* Draws one effect record: sets its owners and matrices as the current ones, then draws its lines in sort order. */
-void x3_svDrawEntry();
 
-/* Draws the visible records whose entryIndex is index; while sefDraw3DForced is set, only the records with effectKey
- * 0x1006402A. unusedFlag is not read by the body (the callers pass 0). */
+/* Draws the visible records whose image list is entryIndex; while sefDraw3DForced is set, only the records with
+ * effectKey 0x1006402A. unusedFlag is not read (the callers pass 0). */
 void x3_svDrawEntriesByKind(int entryIndex, int unusedFlag) {
-    SvEffectRecordView *records;
-    SvDrawSlot *entry;
-    int visitedCount = 0;
+    SefEffectRecord *records;
+    int visibleIndex;
+    short recordIndex;
 
-    records = (SvEffectRecordView *)x3_sefGetScheduler();
-    if (x3_svVisibleEntryCount > 0) {
-        entry = x3_svVisibleSlots;
-        do {
-            short recordIndex = entry->recordIndex;
-            short disabled = entry->disabled;
-            int forcedMode = x3_sefDraw3DForced;
-            entry++;
-            if (forcedMode == 0) {
-                int slotIsFree = disabled == 0;
-                if (slotIsFree) {
-                    if (records[recordIndex].entryIndex == entryIndex) {
-                        x3_svDrawEntry(recordIndex, disabled, x3_svVisibleEntryCount);
-                    }
-                }
-            } else {
-                if (records[recordIndex].effectKey == 0x1006402A) {
-                    int slotIsFree = disabled == 0;
-                    if (slotIsFree) {
-                        if (records[recordIndex].entryIndex == entryIndex) {
-                            x3_svDrawEntry(recordIndex, disabled, x3_svVisibleEntryCount);
-                        }
-                    }
-                }
-            }
-            visitedCount++;
-        } while (visitedCount < x3_svVisibleEntryCount);
+    (void)unusedFlag;
+    records = x3_sefGetScheduler();
+    for (visibleIndex = 0; visibleIndex < x3_svVisibleEntryCount; visibleIndex++) {
+        recordIndex = x3_svVisibleSlots[visibleIndex].recordIndex;
+        if (x3_svVisibleSlots[visibleIndex].disabled != 0) {
+            continue;
+        }
+        if (x3_sefDraw3DForced != 0 && records[recordIndex].effectKey != 0x1006402A) {
+            continue;
+        }
+        if (records[recordIndex].mapper == entryIndex) {
+            x3_svDrawEntry(recordIndex);
+        }
     }
 }
 
@@ -4377,7 +3289,7 @@ void x3_svDrawAlters(int layer) {
     }
 }
 
-void x3_sdvFlareBlockDraw(unsigned char *block, int kind);
+void x3_sdvFlareBlockDraw(SdvFlareOwner *block, int resourceType);
 void x3_sefDrawEffectGroup(int index, int *activeMapper, int flag);
 void x3_sdvAlterDrawOwned(int index);
 void x3_sefDrawEffectsForKey(int layer, int drawn);
@@ -4389,7 +3301,7 @@ void x3_sefDrawEffectsForKey(int layer, int drawn);
  */
 void x3_svDrawScene(void) {
     SefDrawKindCounts *drawCounts;
-    SvEffectRecordView *record;
+    SefEffectRecord *record;
     int drawMode;
     int hasEntries;
     int activeMapper;
@@ -4412,22 +3324,22 @@ void x3_svDrawScene(void) {
         (x3_svEffectSceneFlag != 0 && drawCounts[0].counts[2] != 0)) {
         hasEntries = 1;
     }
-    if (x3_svResourceTypeLists[0].fileAddress != 0) {
+    if (x3_svResourceTypeLists[0].file != 0) {
         x3_svLoadImageList(&x3_svResourceTypeLists[0]);
         x3_svRefMapperPacket();
     }
     if ((x3_svSceneFlags & 1) && drawMode == SV_RENDER_2D) {
-        SvEffectRecordView *records;
+        SefEffectRecord *records;
 
-        records = (SvEffectRecordView *)x3_sefGetScheduler();
+        records = x3_sefGetScheduler();
         for (visibleIndex = 0; visibleIndex < x3_svVisibleEntryCount; visibleIndex++) {
             recordIndex = x3_svVisibleSlots[visibleIndex].recordIndex;
             if (x3_svVisibleSlots[visibleIndex].disabled == 0) {
                 record = &records[recordIndex];
-                if (record->entryIndex >= 2 && record->entryIndex != activeMapper &&
-                    x3_svResourceTypeLists[record->entryIndex].userCount > 0) {
-                    activeMapper = record->entryIndex;
-                    x3_svLoadImageList(&x3_svResourceTypeLists[record->entryIndex]);
+                if (record->mapper >= 2 && record->mapper != activeMapper &&
+                    x3_svResourceTypeLists[record->mapper].userCount > 0) {
+                    activeMapper = record->mapper;
+                    x3_svLoadImageList(&x3_svResourceTypeLists[record->mapper]);
                     x3_svRefMapperPacket();
                 }
                 if (record->gate != 0) {
@@ -4473,14 +3385,14 @@ void x3_svDrawScene(void) {
         }
     }
     if (x3_svEffectSceneFlag == 0) {
-        SvEffectRecordView *records;
+        SefEffectRecord *records;
 
-        records = (SvEffectRecordView *)x3_sefGetScheduler();
+        records = x3_sefGetScheduler();
         for (listIndex = 0; listIndex < x3_sefEffectRecordCount; listIndex++) {
             record = &records[listIndex];
-            if (record->hasFlares != 0) {
-                x3_sefCurrentEffectRecord = (SefEffectDrawState *)record;
-                x3_sdvFlareBlockDraw(record->flareOwner, record->entryIndex);
+            if (record->scriptBase != 0) {
+                x3_sefCurrentEffectRecord = record;
+                x3_sdvFlareBlockDraw(&record->tail, record->mapper);
             }
         }
     }
@@ -4509,10 +3421,11 @@ void x3_svDrawSceneEffects(void) {
         x3_svEffectSceneFlag = 1;
         x3_svDrawScene();
         x3_svEffectSceneFlag = 0;
+        /* PORT: the effect scene drew into the work page (svUploadViewFrame), the frame is the target again. */
+        x3_pageDone();
     }
 }
 
-void x3_MMathInvertAffineMatrix(Matrix4 *out, float *src);
 extern const Matrix4 x3_gSvVolumeProjectionMatrix;
 
 /* Original names that no function of this file uses. */
@@ -4542,11 +3455,11 @@ void x3_svDrawEffectRecords3D(void) {
     drawKindCounts = x3_sefEffectTallyAt(0);
     x3__draw3D = SV_RENDER_3D_MODEL;
     camera = x3_xglStudioGetActiveCamera();
-    QuadwordCopyMatrixT0(x3_gSvItemMatrixPair, camera->travel.transform.rows);
+    memcpy(x3_gSvItemMatrixPair[0], camera->travel.transform.rows, sizeof(Matrix4));
     x3_MMathInvertAffineMatrix(&volumeMatrix, camera->volume[0].viewMatrix[0]);
-    x3_MMathMulMatrix(&x3_gSvItemMatrixPair[1], &volumeMatrix, &x3_gSvVolumeProjectionMatrix);
+    x3_MMathMulMatrix(&x3_gSvItemMatrixPair[1], &volumeMatrix, (Matrix4 *)&x3_gSvVolumeProjectionMatrix);
     memset(x3_gSvVertexViewVectors, 0, 0x180);
-    QuadwordCopyT0(&x3_gSvVertexViewVectors[6], &x3_vu0IdentityMatrix[0]);
+    x3_gSvVertexViewVectors[6] = zgs_vec_load(x3_vu0IdentityMatrix[0]);
     x3_sefCullSchedulerEntries();
     for (drawKindIndex = 0; drawKindIndex < 44; drawKindIndex++) {
         if (drawKindCounts[drawKindIndex].counts[3] > 0) {
@@ -4560,6 +3473,13 @@ SvDrawMode x3_svDrawModeTagTable[16] = {
     {0, 0},      {0x6D0, 14}, {0x9D8, 28}, {0x1D8, 14},  {0x430, 28},  {0xD28, 17}, {0xD58, 34}, {0xD38, 17},
     {0xD68, 34}, {0xD48, 17}, {0xD78, 34}, {0x1688, 14}, {0x18D8, 28}, {0xD88, 3},  {0xDD8, 3},  {0, 14},
 };
+/* One GS register setting of a packed A+D packet. */
+typedef struct SvGsRegister {
+    u64 value;
+    u64 address;
+} SvGsRegister;
+
+/* The register list of the original's view frame packet (the port sets the target and the screen itself). */
 SvGsRegister x3_gSvViewGsRegisters[8] = {
     {0x1000000000008007ULL, 0xE},
     {0x5000D, 0x47},        /* TEST_1 */

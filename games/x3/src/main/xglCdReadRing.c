@@ -1,121 +1,97 @@
+/* The read ring of the event player: four buffers that the blocks (clusters) of an event file stream through,
+ * one after the other, in a loop.
+ *
+ * Port: the original reached the event descriptor through a view of fixed offsets of its own and through a second
+ * symbol for the read stage (xglCdPendingReadStage, the address of the descriptor's readStage). Here the file uses the
+ * descriptor's real members (main/XenoActorEvent.h). */
 #include "common.h"
+#include "main/XenoActorEvent.h"
+#include "main/xgl_cd.h"
+#include "main/xglCdReadRing.h"
 
-typedef int s32;
-typedef unsigned int u32;
-typedef unsigned char u8;
+/* The header of an event file comes before its clusters, and the ring wraps back to the first cluster. */
+#define XEV_CLUSTERS_START ((u32)sizeof(XevHeader))
+/* The bytes of a cluster before its data, and the head of a cluster that a first read brings in. */
+#define XEV_CLUSTER_HEAD_BYTES ((u32)sizeof(XevCluster))
+#define XEV_HEAD_READ_BYTES 0x800
+#define XEV_RING_ENTRIES 4
 
-/* Header of one event cluster in a ring buffer: length is the size of the data it holds (+0x0C). */
-typedef struct EventClusterBlock {
-    u8 unk_00[0x0C];
-    s32 length; /* +0x0C */
-} EventClusterBlock;
-
-/* Header of the event file being streamed: readRingSize is the size of its cluster data, so the reads end at 0x1800 +
- * readRingSize (+0x14). */
-typedef struct EventFileHeader {
-    u8 unk_00[0x14];
-    s32 readRingSize; /* +0x14 */
-} EventFileHeader;
-
-/* The event descriptor gXevDesc, the static block of the event player (shared with the other TUs that use it; this file
- * reads the fields of its cluster read ring). */
-typedef struct XevDesc {
-    u8 unk_0000[0x1800];
-    EventClusterBlock *slotBuffers[4]; /* +0x1800: the buffer of each read slot */
-    char fileName[0xC0];               /* +0x1810: the file name the slot reads use */
-    EventFileHeader *stream;           /* +0x18D0 */
-    s32 currentActorRecord;            /* +0x18D4: xglCdPollRead does nothing while 0 */
-    u8 unk_18D8[0x2628];
-    u32 readSlotNumber; /* +0x3F00: the slot read last, 0 to 3 */
-    u32 lastPolledSlot; /* +0x3F04: the slot xglCdPollRead last saw */
-    s32 readStage;      /* +0x3F08: 0 idle, 2 start the next slot read */
-    u8 unk_3F0C[0x0C];
-    u32 readPosition; /* +0x3F18: where the next read of the slot starts */
-} XevDesc;
-
-extern XevDesc x3_gXevDesc[];
-#define gEventDesc (x3_gXevDesc[0])
+/* The read stage of the ring (XevDesc.readStage). */
+#define RING_STAGE_IDLE 0
+#define RING_STAGE_HEAD_READ 1
+#define RING_STAGE_REQUESTED 2
 
 /* Stores the four buffers of the read ring, one per read slot. */
-void x3_xglCdSetReadBuffers(EventClusterBlock *ringSlotZeroBlock, EventClusterBlock *ringSlotOneBlock,
-                         EventClusterBlock *ringSlotTwoBlock, EventClusterBlock *ringSlotThreeBlock) {
-    gEventDesc.slotBuffers[0] = ringSlotZeroBlock;
-    gEventDesc.slotBuffers[1] = ringSlotOneBlock;
-    gEventDesc.slotBuffers[2] = ringSlotTwoBlock;
-    gEventDesc.slotBuffers[3] = ringSlotThreeBlock;
+void x3_xglCdSetReadBuffers(XevCluster *ringSlotZeroBlock, XevCluster *ringSlotOneBlock, XevCluster *ringSlotTwoBlock,
+                            XevCluster *ringSlotThreeBlock) {
+    x3_gXevDesc.ringEntry[0] = ringSlotZeroBlock;
+    x3_gXevDesc.ringEntry[1] = ringSlotOneBlock;
+    x3_gXevDesc.ringEntry[2] = ringSlotTwoBlock;
+    x3_gXevDesc.ringEntry[3] = ringSlotThreeBlock;
 }
 
-extern s32 x3_xglCdPendingReadStage[];
-
-/* Sets the pending read stage to 2, which asks the ring service to issue the next slot read. */
+/* Sets the read stage to 2, which asks the ring service to issue the next slot read. */
 void x3_xglCdQueueSlotRead(void) {
-    x3_xglCdPendingReadStage[0] = 2;
+    x3_gXevDesc.readStage = RING_STAGE_REQUESTED;
 }
 
-void x3_xglCdRingReadNoNotify(void);
-s32 x3_xglCdReadFilePart(const char *name, void *buffer, s32 mode, void (*notify)(void), s32 offset, s32 length);
-
-/* Moves to the next read slot (wrapping to 0 after slot 3), reads one 0x800-byte block of the ring file into it at
- * readPosition and sets readStage to 1. */
+/* Moves to the next read slot (wrapping to 0 after slot 3), reads the first 0x800 bytes of the next cluster into it at
+ * readOffset and sets the read stage to 1. */
 void x3_xglCdIssueSlotRead(void) {
     u32 nextReadSlotNumber;
 
-    nextReadSlotNumber = gEventDesc.readSlotNumber + 1;
-    gEventDesc.readSlotNumber = nextReadSlotNumber;
-    if (nextReadSlotNumber >= 4U) {
-        gEventDesc.readSlotNumber = 0U;
+    nextReadSlotNumber = x3_gXevDesc.ringReadIndex + 1;
+    x3_gXevDesc.ringReadIndex = nextReadSlotNumber;
+    if (nextReadSlotNumber >= XEV_RING_ENTRIES) {
+        x3_gXevDesc.ringReadIndex = 0;
     }
-    x3_xglCdReadFilePart(gEventDesc.fileName, gEventDesc.slotBuffers[gEventDesc.readSlotNumber], 1, x3_xglCdRingReadNoNotify,
-                      gEventDesc.readPosition, 0x800);
-    gEventDesc.readStage = 1;
+    x3_xglCdReadFilePart(x3_gXevDesc.pathXev, x3_gXevDesc.ringEntry[x3_gXevDesc.ringReadIndex], CD_READ_ASYNC,
+                         x3_xglCdRingReadNoNotify, (int)x3_gXevDesc.readOffset, XEV_HEAD_READ_BYTES);
+    x3_gXevDesc.readStage = RING_STAGE_HEAD_READ;
 }
 
-s32 x3_xglCdGetServicePending(void);
-
-/* While currentActorRecord is set, queues a slot read when the slot after the current one has not been polled yet and
- * no service is pending. */
+/* While a cluster is current, asks for a slot read when the slot after the one read last is not the one the player
+ * is in and no read is active. */
 void x3_xglCdPollRead(void) {
     u32 nextReadSlotNumber;
 
-    if (!(gEventDesc.currentActorRecord != 0)) {
+    if (!(x3_gXevDesc.cluster != 0)) {
         return;
     }
-    nextReadSlotNumber = gEventDesc.readSlotNumber + 1;
-    if (nextReadSlotNumber >= 4U) {
-        nextReadSlotNumber = 0U;
+    nextReadSlotNumber = x3_gXevDesc.ringReadIndex + 1;
+    if (nextReadSlotNumber >= XEV_RING_ENTRIES) {
+        nextReadSlotNumber = 0;
     }
-    if (gEventDesc.lastPolledSlot != nextReadSlotNumber) {
+    if (x3_gXevDesc.ringEntryIndex != nextReadSlotNumber) {
         if (x3_xglCdGetServicePending() == 0) {
             x3_xglCdQueueSlotRead();
         }
     }
 }
 
-void x3_xglCdIssueSlotRead(void);
-
-/* Drives the read ring while readStage is not 0: stage 2 issues the next slot read; otherwise, once no service is
- * pending, the finished slot block is read (length + 0xB0 bytes) at readPosition, readPosition moves past it, and it
- * wraps to 0x1800 at the end of the ring (0x1800 + readRingSize). */
+/* Drives the read ring while the read stage is not 0: stage 2 issues the next slot read. Otherwise, once no read is
+ * active, the whole cluster (its data size plus the head) is read at readOffset into the slot whose head came in,
+ * readOffset moves past it, and it wraps to the first cluster at the end of the clusters. */
 void x3_xglCdServiceSlotRead(void) {
     u32 readRingEnd;
     u32 readPosition;
-    EventClusterBlock *finishedReadBlock;
+    XevCluster *finishedReadBlock;
 
-    if (gEventDesc.readStage != 0) {
-        if (gEventDesc.readStage == 2) {
+    if (x3_gXevDesc.readStage != RING_STAGE_IDLE) {
+        if (x3_gXevDesc.readStage == RING_STAGE_REQUESTED) {
             x3_xglCdIssueSlotRead();
             return;
         }
         if (x3_xglCdGetServicePending() == 0) {
-            gEventDesc.readStage = 0;
-            finishedReadBlock = gEventDesc.slotBuffers[gEventDesc.readSlotNumber];
-            x3_xglCdReadFilePart(gEventDesc.fileName, finishedReadBlock, 1, x3_xglCdRingReadNoNotify, gEventDesc.readPosition,
-                              finishedReadBlock->length + 0xB0);
-            readPosition = (gEventDesc.readPosition + finishedReadBlock->length) + 0xB0;
-            gEventDesc.readPosition = readPosition;
-            readRingEnd = gEventDesc.stream->readRingSize + 0x1800;
+            x3_gXevDesc.readStage = RING_STAGE_IDLE;
+            finishedReadBlock = x3_gXevDesc.ringEntry[x3_gXevDesc.ringReadIndex];
+            x3_xglCdReadFilePart(x3_gXevDesc.pathXev, finishedReadBlock, CD_READ_ASYNC, x3_xglCdRingReadNoNotify,
+                                 (int)x3_gXevDesc.readOffset, finishedReadBlock->dataSize + (int)XEV_CLUSTER_HEAD_BYTES);
+            readPosition = (x3_gXevDesc.readOffset + finishedReadBlock->dataSize) + XEV_CLUSTER_HEAD_BYTES;
+            x3_gXevDesc.readOffset = readPosition;
+            readRingEnd = x3_gXevDesc.eventHeader->clusterBytes + XEV_CLUSTERS_START;
             if (readPosition >= readRingEnd) {
-                gEventDesc.readPosition = 0x1800U;
+                x3_gXevDesc.readOffset = XEV_CLUSTERS_START;
             }
         }
     }

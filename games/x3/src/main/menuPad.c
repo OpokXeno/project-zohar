@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/menuPad.h"
 typedef int s32;
 typedef unsigned char u8;
 typedef signed char s8;
@@ -6,6 +7,9 @@ typedef short s16;
 typedef unsigned short u16;
 #include "main/xgl_pad.h"
 #include "main/sceneStateBlock.h"
+#include "main/memPool.h"
+#include "main/xglCdReadQueue.h"
+#include "main/xgl_jpeg.h"
 
 /* Slides planeGroup->y toward labelY by scale, from whichever side it starts; on arrival it snaps to labelY and
  * stops (scale 0). Returns 1 once it has arrived. */
@@ -36,18 +40,14 @@ s32 x3_planeGroupSlideToLabelY(PlaneGroup *planeGroup) {
     return arrived;
 }
 
-extern void x3_xglCdFileRequestClear(s32 *request);
-extern s32 x3_xglCdReadRecordPrepare(s32 *request);
-extern void x3_xglCdWaitQueueDrain(s32 a, s32 b, s32 c);
-extern s32 x3_memPoolAlloc(s32 size);
-extern void x3_memPoolFree(s32 block);
-extern void x3_xglJpegDecode(s32 *request);
-
-/* Reads CD record cdRecordId into a 0x6E72-byte pool jpegBuffer and JPEG-decodes it into decodeDestination. Returns the
- * read result, or 0 when the pool allocation, the decodeDestination or the record read fails. */
-s32 x3_xglJpegLoadRecord(s32 decodeDestination, s32 cdRecordId) {
-    s32 jpegRequestWords[40];
-    s32 jpegBuffer;
+/* Reads CD record recordPath into a 0x6E72-byte pool jpegBuffer and JPEG-decodes it into decodeDestination. Returns the
+ * read result, or 0 when the pool allocation, the decodeDestination or the record read fails. Port: the original kept the
+ * request as words of a stack array and gave the record as a number in the path word, the request and the decode control
+ * are typed records now. */
+s32 x3_xglJpegLoadRecord(void *decodeDestination, const char *recordPath) {
+    CdFileRequest request;
+    JpegDecodeControl decodeControl;
+    void *jpegBuffer;
     s32 cdPrepareResult;
 
     jpegBuffer = x3_memPoolAlloc(0x6E72);
@@ -59,39 +59,23 @@ s32 x3_xglJpegLoadRecord(s32 decodeDestination, s32 cdRecordId) {
         x3_memPoolFree(jpegBuffer);
         return 0;
     }
-    x3_xglCdFileRequestClear(&jpegRequestWords[8]);
-    jpegRequestWords[9] = cdRecordId;
-    jpegRequestWords[10] = jpegBuffer;
-    jpegRequestWords[11] = 0;
-    jpegRequestWords[8] = 0;
-    cdPrepareResult = x3_xglCdReadRecordPrepare(&jpegRequestWords[8]);
+    x3_xglCdFileRequestClear(&request);
+    request.path = recordPath;
+    request.fileBuffer = jpegBuffer;
+    request.callback = 0;
+    request.channel = 0;
+    cdPrepareResult = x3_xglCdReadRecordPrepare(&request);
     x3_xglCdWaitQueueDrain(0, 0, 0);
     if (cdPrepareResult == 0) {
         x3_memPoolFree(jpegBuffer);
         return 0;
     }
-    memset(jpegRequestWords, 0, 0x20);
-    jpegRequestWords[0] = jpegBuffer;
-    jpegRequestWords[1] = decodeDestination;
-    x3_xglJpegDecode(jpegRequestWords);
+    memset(&decodeControl, 0, sizeof(decodeControl));
+    decodeControl.jpegBytes = jpegBuffer;
+    decodeControl.decodedBuffer = decodeDestination;
+    x3_xglJpegDecode(&decodeControl);
     return cdPrepareResult;
 }
-
-/* Menu pad snapshot at gMenuPad (pad 0, masked once per frame); the word at +0x04 is the repeated-buttons word. */
-typedef struct MenuPad {
-    u16 directionHeld;            /* +0x00 */
-    u16 directionPressed;         /* +0x02 */
-    u16 repeated;                 /* +0x04 */
-    u16 previousDirectionPressed; /* +0x06 */
-    u16 groupPressed;             /* +0x08 */
-    u16 groupRepeated;            /* +0x0A */
-    s8 rightStickX;               /* +0x0C */
-    s8 rightStickY;               /* +0x0D */
-    s8 leftStickX;                /* +0x0E */
-    s8 leftStickY;                /* +0x0F */
-} MenuPad;
-
-extern MenuPad x3_gMenuPad[];
 
 /* Returns the address of gMenuPad[0], the menu pad snapshot of pad 0. */
 MenuPad *x3_menuPadGet(void) {

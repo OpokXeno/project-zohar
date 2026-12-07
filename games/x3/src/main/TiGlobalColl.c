@@ -1,4 +1,5 @@
 #include "common.h"
+#include "x3_original_defect.h"
 #include "shared.h"
 #include "main/TiDynamicsColl.h"
 #include "main/TiGlobalColl.h"
@@ -185,25 +186,34 @@ typedef struct TiGlobalCollPlane {
 
 typedef int s32;
 
-extern s32 x3_gTiGlobalCollState[];
+/* The global collision state: the sphere, plane and cylinder counts, then the sphere entries (10), the plane entries
+ * (10) and the cylinder records (12, 0x90 bytes each, the transform cells of tiTransformCellBuild are the same
+ * records). It is built each frame from the collision sets by tiGlobalCollBuildTables. */
+#define TI_GLOBAL_COLL_SPHERE_MAX 10
+#define TI_GLOBAL_COLL_PLANE_MAX 10
+#define TI_GLOBAL_COLL_CYLINDER_MAX 12
 
-/* The global collision state gTiGlobalCollState in words: the sphere, plane and cylinder counts at words 0, 1 and 2,
- * the sphere entries from word 4, the plane entries from word 84 and the cylinder records from word 404 (0x90 bytes
- * each, the transform cells of tiTransformCellBuild are the same records). */
 typedef struct TiGlobalCollState {
-    s32 sphereCount;                /* word 0 */
-    s32 planeCount;                 /* word 1 */
-    s32 cylinderCount;              /* word 2 */
-    s32 unmodeled_0C;               /* word 3 */
-    TiGlobalCollSphere spheres[10]; /* words 4..83 */
-    TiGlobalCollPlane planes[10];   /* words 84..403 */
+    s32 sphereCount;
+    s32 planeCount;
+    s32 cylinderCount;
+    s32 unmodeled_0C;
+    TiGlobalCollSphere spheres[TI_GLOBAL_COLL_SPHERE_MAX];
+    TiGlobalCollPlane planes[TI_GLOBAL_COLL_PLANE_MAX];
     union {
-        TiGlobalCollCylinder cylinders[12]; /* collision cylinders (tiGlobalCollPushOutCylinders) */
-        TiTransformCell cells[12];          /* transform cells (tiTransformCellBuild) */
-    } records;                              /* words 404..835 */
+        TiGlobalCollCylinder cylinders[TI_GLOBAL_COLL_CYLINDER_MAX]; /* collision cylinders (tiGlobalCollPushOutCylinders) */
+        TiTransformCell cells[TI_GLOBAL_COLL_CYLINDER_MAX];          /* transform cells (tiTransformCellBuild) */
+    } records;
 } TiGlobalCollState;
 
-#define TI_GLOBAL_COLL_STATE ((TiGlobalCollState *)x3_gTiGlobalCollState)
+_Static_assert(sizeof(TiGlobalCollSphere) == 0x20, "sphere entry size");
+_Static_assert(sizeof(TiGlobalCollPlane) == 0x80, "plane entry size");
+_Static_assert(sizeof(TiGlobalCollCylinder) == 0x90, "cylinder record size");
+_Static_assert(sizeof(TiTransformCell) == 0x90, "transform cell size");
+
+extern TiGlobalCollState x3_gTiGlobalCollState;
+
+#define TI_GLOBAL_COLL_STATE (&x3_gTiGlobalCollState)
 
 /* Resets the sphere, plane and cylinder counts (words 0, 1 and 2) of the global collision state. */
 void x3_tiGlobalCollClearCounters(void) {
@@ -282,13 +292,11 @@ void x3_tiGlobalCollPushOutSpheres(TiGlobalCollSet *collisionSet, TiHrcDynamics 
     if (TI_GLOBAL_COLL_STATE->sphereCount != 0) {
         globalSphereEntries = TI_GLOBAL_COLL_STATE->spheres;
         sphere = globalSphereEntries;
-        /* kept: the bound is the count word read back through the entries pointer (-16 bytes); the typed count changes
-         * the base register. */
         do {
             x3_tiGlobalCollPushOutSphere(sphere, dynamicsNode, solverBody);
             sphere++;
             sphereIndex++;
-        } while (sphereIndex < ((s32 *)globalSphereEntries)[-4]);
+        } while (sphereIndex < (u32)TI_GLOBAL_COLL_STATE->sphereCount);
     }
 }
 
@@ -415,13 +423,9 @@ void x3_tiGlobalCollSolveBody(TiHrcDynamics *dynamicsNode, TiSolverState *solver
 }
 
 /* Reads one sphere record from the sample stream: the radius, then the centre (four sampled words). */
-void x3_tiGlobalCollSampleSphere(void *unused0, int sampleMode, void *unused2, int sampleCursor,
-                              TiGlobalCollSphere *sphere) {
+static void tiGlobalCollSampleSphere(int sampleMode, unsigned char *sampleParam, TiGlobalCollSphere *sphere) {
     f32 sampledBlock[4];
-    unsigned char *sampleParam;
 
-    /* kept: the callback receives the stream cursor as an int word */
-    sampleParam = (unsigned char *)sampleCursor;
     x3_tiMotionReadAnimatedValues(sampledBlock, &sampleParam, sampleMode, 4);
     sphere->centre.x = sampledBlock[1];
     sphere->centre.y = sampledBlock[2];
@@ -431,12 +435,9 @@ void x3_tiGlobalCollSampleSphere(void *unused0, int sampleMode, void *unused2, i
 
 /* Reads one transform record from the sample stream: the translate, then the rotations Z, Y and X; matrices[0]
  * receives the current matrix and matrices[1] its inverse. */
-void x3_tiGlobalCollSamplePlane(void *unused0, int sampleMode, void *unused2, int sampleCursor, Matrix4 *matrices) {
+static void tiGlobalCollSamplePlane(int sampleMode, unsigned char *sampleParam, Matrix4 *matrices) {
     f32 sampledBlock[8];
-    unsigned char *sampleParam;
 
-    /* kept: the callback receives the stream cursor as an int word */
-    sampleParam = (unsigned char *)sampleCursor;
     x3_tiMotionReadAnimatedValues(sampledBlock, &sampleParam, sampleMode, 6);
     x3_xglCurSetTranslate(&sampledBlock[0]);
     x3_xglCurMulRotateZ(sampledBlock[5]);
@@ -447,14 +448,11 @@ void x3_tiGlobalCollSamplePlane(void *unused0, int sampleMode, void *unused2, in
 }
 
 /* Builds the cell's current matrix from the sampled translate, rotation and scale, then its inverse. */
-void x3_tiTransformCellBuild(void *unused0, int sampleMode, void *unused2, int sampleCursor, TiTransformCell *cell) {
+static void tiTransformCellBuild(int sampleMode, unsigned char *sampleParam, TiTransformCell *cell) {
     TiSampleBlock sampledBlock;
     TiVector3 scale;
     TiVector3 sample;
-    unsigned char *sampleParam;
 
-    /* kept: the callback receives the stream cursor as an int word */
-    sampleParam = (unsigned char *)sampleCursor;
     x3_tiMotionReadAnimatedValues(&sampledBlock.scaleX, &sampleParam, sampleMode, 9);
     x3_xglCurSetTranslate(&sampledBlock.translate.x);
     x3_xglCurMulRotateZ(sampledBlock.rotate.z);
@@ -472,70 +470,66 @@ void x3_tiTransformCellBuild(void *unused0, int sampleMode, void *unused2, int s
     cell->blend = sampledBlock.blend;
 }
 
+/* The head of a collision file (collision set of an actor): the entry count at +0xC, the entry kinds from +0x10 and the
+ * byte offsets of the entry data from the file start from +0x90. The bytes stay as loaded, the offsets are added to the
+ * file start. */
+typedef struct TiGlobalCollFileHead {
+    unsigned char unmodeled_00[12];
+    int entryCount;         /* +0x0C */
+    int entryKinds[32];     /* +0x10 */
+    int entryOffsets[1];    /* +0x90 */
+} TiGlobalCollFileHead;
+
 /* Fills the global tables from the entries of the collision set: the three counts are reset, then kind 54 appends a
- * sphere, 55 a plane and 56 a transform cell, in entry order. */
+ * sphere, 55 a plane and 56 a transform cell, in entry order. A table that is full ignores further entries (the
+ * original wrote past the end of the table into the next one). */
 void x3_tiGlobalCollBuildTables(unsigned char *collisionSet, int sampleMode) {
     TiGlobalCollState *globalState;
-    TiGlobalCollSphere *sphere;
-    u32 entryIndex;
-    u32 entryCount;
-    u32 entryKind;
-    int slotIndex;
-    int *entryWordCursor;
-    s32 *sphereCountWord;
-    s32 *planeCountWord;
-    s32 *cellCountWord;
-    TiTransformCell *cellTable;
-    Matrix4 *planeTable;
+    const TiGlobalCollFileHead *head;
+    int entryIndex;
+    unsigned char *entryData;
 
-    TI_GLOBAL_COLL_STATE->sphereCount = 0;
-    TI_GLOBAL_COLL_STATE->planeCount = 0;
-    TI_GLOBAL_COLL_STATE->cylinderCount = 0;
-    if (collisionSet != 0) {
-        entryCount = *(int *)(collisionSet + 12);
-        entryIndex = 0;
-        if (entryCount != 0) {
-            entryWordCursor = (int *)(collisionSet + 144);
-            do {
-                globalState = TI_GLOBAL_COLL_STATE;
-                sphereCountWord = &globalState->sphereCount;
-                entryKind = entryWordCursor[-32];
-                /* kept: the comma expressions that set the counts and table pointers inside the call arguments; the
-                 * statement forms are NOTSTRICT (argument order decides the emitted code). */
-                switch (entryKind) {
-                case 54:
-                    slotIndex = *sphereCountWord;
-                    entryKind = (u32)globalState->spheres;
-                    sphere = (TiGlobalCollSphere *)(entryKind + (slotIndex << 5));
-                    x3_tiGlobalCollSampleSphere(collisionSet, sampleMode, (void *)slotIndex++,
-                                             (int)(collisionSet + entryWordCursor[0]),
-                                             (*sphereCountWord = slotIndex, sphere));
-                    break;
-                case 55:
-                    x3_tiGlobalCollSamplePlane(collisionSet, sampleMode, (void *)globalState->planeCount,
-                                            (int)(collisionSet + entryWordCursor[0]),
-                                            (planeCountWord = &globalState->planeCount, slotIndex = *planeCountWord,
-                                             *planeCountWord = slotIndex + 1,
-                                             (planeTable = (Matrix4 *)globalState->planes) + slotIndex * 2));
-                    break;
-                case 56:
-                    x3_tiTransformCellBuild(collisionSet, sampleMode, (void *)globalState->cylinderCount,
-                                         (int)(collisionSet + entryWordCursor[0]),
-                                         (cellCountWord = &globalState->cylinderCount, slotIndex = *cellCountWord,
-                                          *cellCountWord = slotIndex + 1,
-                                          (cellTable = globalState->records.cells) + slotIndex));
-                    break;
-                }
-                entryIndex++;
-                entryWordCursor++;
-            } while (entryIndex < *(int *)(collisionSet + 12));
+    globalState = TI_GLOBAL_COLL_STATE;
+    globalState->sphereCount = 0;
+    globalState->planeCount = 0;
+    globalState->cylinderCount = 0;
+    if (collisionSet == 0) {
+        return;
+    }
+    head = (const TiGlobalCollFileHead *)collisionSet;
+    for (entryIndex = 0; entryIndex < head->entryCount; entryIndex++) {
+        entryData = collisionSet + head->entryOffsets[entryIndex];
+        switch (head->entryKinds[entryIndex]) {
+        case 54:
+            /* The original wrote an eleventh sphere into the plane table. */
+            if (globalState->sphereCount < TI_GLOBAL_COLL_SPHERE_MAX) {
+                tiGlobalCollSampleSphere(sampleMode, entryData, &globalState->spheres[globalState->sphereCount++]);
+            } else {
+                X3_ORIGINAL_DEFECT(B2, "global collision sphere table full, entry left out");
+            }
+            break;
+        case 55:
+            /* The original wrote an eleventh plane into the cylinder table. */
+            if (globalState->planeCount < TI_GLOBAL_COLL_PLANE_MAX) {
+                tiGlobalCollSamplePlane(sampleMode, entryData, (Matrix4 *)&globalState->planes[globalState->planeCount++]);
+            } else {
+                X3_ORIGINAL_DEFECT(B2, "global collision plane table full, entry left out");
+            }
+            break;
+        case 56:
+            /* The original wrote a thirteenth cylinder past the state block. */
+            if (globalState->cylinderCount < TI_GLOBAL_COLL_CYLINDER_MAX) {
+                tiTransformCellBuild(sampleMode, entryData, &globalState->records.cells[globalState->cylinderCount++]);
+            } else {
+                X3_ORIGINAL_DEFECT(B2, "global collision cylinder table full, entry left out");
+            }
+            break;
         }
     }
 }
 
-/* Global collision state read by the asm of this TU: three entry counts at +0x00, +0x04 and +0x08, then the sphere,
- * the cylinder and the transform arrays that the asm walks. The layout is not modeled yet; it is zero at load. */
-s32 x3_gTiGlobalCollState[836] = {0};
+/* The global collision state: zero at load. */
+TiGlobalCollState x3_gTiGlobalCollState;
 
 /* Handle of the global collision set, read by tiGlobalCollGetHandle in src/main/TiDynamicsColl.c. */
 TiGlobalCollSet *x3_tiGlobalCollHandle = 0;

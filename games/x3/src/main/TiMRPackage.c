@@ -80,7 +80,7 @@ void x3_tiMRPackageInit(TiMRPackage *pMRPackage) {
     if (pMRPackage == 0) {
         x3_assertFailed(x3_tiPackageArgName, x3_tiSourceFileName, 46);
     }
-    memset(pMRPackage, 0, 0x140);
+    memset(pMRPackage, 0, sizeof(TiMRPackage));
     x3_tiMRStateFlagsZero(&motionStateA->motionFlags);
     x3_tiMRStateFlagsZero(&motionStateB->motionFlags);
     x3_tiMRStateSetPosition(motionStateA, 0.0f);
@@ -623,13 +623,13 @@ typedef union TiFourCC {
     unsigned char fourCCChars[4];
 } TiFourCC;
 
-/* The Xst file header that localMat points at: tag "XST ", the cluster count at +8, the first cluster at +0x40. */
+/* The Xst file header that xstData points at: tag "XST ", the cluster count at +8, the first cluster at +0x40. */
 typedef struct TiXstHeader {
     TiFourCC tag;
     unsigned char unmodeled_04[4];
     unsigned int clusterCount; /* +8 */
     unsigned char unmodeled_0C[0x34];
-    struct TiXstCluster *firstCluster; /* +0x40 */
+    /* +0x40: the first cluster follows. It is reached by byte offset, the file keeps its bytes as loaded. */
 } TiXstHeader;
 
 /* One cluster: tag "CLST", the float range (int fields) at +4 and +8, its size at +0xC, the flag at +0x18 and the
@@ -657,7 +657,7 @@ const char x3_gTiMRPackageElementTagMessageText[40] = "*** Element is not \"ECHR
 
 /*
  * Finds the cluster whose range holds the state A position and binds its element to xstRecord (0 when none); the
- * offset of the position inside that cluster goes to unmodeled_e8. A failed tag check prints its message and stops.
+ * offset of the position inside that cluster goes to xstFrameOffset. A failed tag check prints its message and stops.
  */
 void x3_tiMRPackageSelectXstElement(TiMRPackage *pMRPackage) {
     TiXstHeader *xstHeader;
@@ -671,8 +671,7 @@ void x3_tiMRPackageSelectXstElement(TiMRPackage *pMRPackage) {
             printf(x3_gTiMRPackageXstTagMessageText);
         } else {
             unsigned int clusterTotal = xstHeader->clusterCount;
-            /* kept: the record pointer is cleared as one word; the word store decides the emitted code. */
-            *(unsigned int *)&pMRPackage->xstRecord = 0;
+            pMRPackage->xstRecord = 0;
             /* kept: the first cluster is computed at +0x40, not read from firstCluster; a pointer load changes the
              * code. */
             cluster = BYTE_OFFSET(xstHeader, 0x40);
@@ -692,7 +691,7 @@ void x3_tiMRPackageSelectXstElement(TiMRPackage *pMRPackage) {
                         if (cluster->echrOffset != 0) {
                             xstElement = BYTE_OFFSET(xstHeader, cluster->echrOffset);
                             pMRPackage->xstRecord = xstElement;
-                            pMRPackage->unmodeled_e8 =
+                            pMRPackage->xstFrameOffset =
                                 (int)(pMRPackage->bodyAnimBlend.position - (float)cluster->clusterRangeMin);
                             if (xstElement->tag.fourCC != 0x52484345) {
                                 printf(x3_gTiMRPackageElementTagMessageText, xstElement->tag.fourCCChars[0],

@@ -28,9 +28,6 @@ s32 sscanf(const char *line, const char *format, ...);
 /* A key table id is a table number (high halfword) plus an entry index (low halfword); xcKeyFindByName looks a
  * name up in the table with the given number. */
 #define SCENE_KEY_TABLE(group, number) (((group) << 24) | ((number) << 16))
-/* When either bit is set in the loop flags words, sceneListActLine remaps its key through resourceKeyReplace:
- * LOOP_SUBFLAG_ROLL_BYPASS in the high word and LOOP_FLAG_RANDOM_ROLL in the low word. */
-#define SCENE_KEY_REMAP_FLAGS (((unsigned long long)LOOP_SUBFLAG_ROLL_BYPASS << 32) | LOOP_FLAG_RANDOM_ROLL)
 
 /* One entry of the command table of the scene resource list: a command name and the routine that parses its line. */
 typedef struct SceneCommandEntry {
@@ -174,9 +171,9 @@ void x3_sceneListActLine(SceneResourceList *table, char *line) {
         (matchId = x3_xcKeyFindByName(buffer, SCENE_KEY_TABLE(2, 7))) == 0) {
         matchId = x3_xcKeyFindByName(buffer, SCENE_KEY_TABLE(2, 8));
     }
-    /* kept: both flag words as one 64-bit load; a union member in GameLoopBlock changes the alias sets of tu065.c and
-     * tu066.c. */
-    if (*(unsigned long long *)&GAME_LOOP_BLOCK->loopFlags & SCENE_KEY_REMAP_FLAGS) {
+    /* The original tested both flag words as one 64-bit word: LOOP_SUBFLAG_ROLL_BYPASS in the high word and
+     * LOOP_FLAG_RANDOM_ROLL in the low word. The port tests the two members. */
+    if ((GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_RANDOM_ROLL) || (GAME_LOOP_BLOCK->subFlags & LOOP_SUBFLAG_ROLL_BYPASS)) {
         matchId = x3_resourceKeyReplace(matchId);
         buffer = (char *)x3_xcKeyRecordName(matchId);
     }
@@ -335,14 +332,13 @@ typedef unsigned char u8;
 typedef int s32;
 typedef unsigned int u32;
 
-s32 x3_srsStartResourceLoad(s32, s32);
 
 s32 x3_sceneListQueueKeyRead(s32 key);
 s32 x3_sceneListQueueReplaceRead(s32 key, s32 value);
 s32 x3_sceneListQueueEffectParamRead(s32 commandParam);
 s32 x3_sceneListQueueEffectRead(SceneResourceList *table);
-void x3_sceneListEffectParamReadDone(CdFileRequest *fileRequest);
-void x3_sceneListEffectReadDone(CdFileRequest *fileRequest);
+void x3_sceneListEffectParamReadDone(void *request);
+void x3_sceneListEffectReadDone(void *request);
 
 /* Command key bases (0xCF04xxxx); the tag words stored in field 1 of a pool block are in include/main/poolBlock.h. */
 #define CMD_KEY_TRIPLE_A 0xCF040000
@@ -478,15 +474,17 @@ s32 x3_sceneListQueueEffectParamRead(s32 commandParam) {
     x3_xglCdFileRequestClear(&fileRequest);
     fileRequest.path = effectPath;
     fileRequest.callbackParam = commandParam;
-    fileRequest.callback = (void (*)(void *))x3_sceneListEffectParamReadDone;
+    fileRequest.callback = x3_sceneListEffectParamReadDone;
     fileRequest.channel = 0;
     return x3_xglCdReadRecordAllocate(&fileRequest) != 0;
 }
 
 /* Completion of the effect parameter read queued by sceneListQueueEffectParamRead: starts the resource load of the file
    buffer, tags it POOL_TAG_EFFECT_PARAM and stores the fileRequest's callback parameter in tag word 2. */
-void x3_sceneListEffectParamReadDone(CdFileRequest *fileRequest) {
-    x3_srsStartResourceLoad((s32)fileRequest->fileBuffer, 0);
+void x3_sceneListEffectParamReadDone(void *request) {
+    CdFileRequest *fileRequest = request;
+
+    x3_srsStartResourceLoad(fileRequest->fileBuffer, 0);
     x3_poolBlockTagWordSet(fileRequest->fileBuffer, 1, POOL_TAG_EFFECT_PARAM);
     x3_poolBlockTagWordSet(fileRequest->fileBuffer, 2, fileRequest->callbackParam);
 }
@@ -499,14 +497,16 @@ s32 x3_sceneListQueueEffectRead(SceneResourceList *table) {
     const char *effectPath = (const char *)x3_srsEffectPrepare(table->listKey | SRS_EFFECT_KEY_MAP_FILE);
     x3_xglCdFileRequestClear(&fileRequest);
     fileRequest.path = effectPath;
-    fileRequest.callback = (void (*)(void *))x3_sceneListEffectReadDone;
+    fileRequest.callback = x3_sceneListEffectReadDone;
     fileRequest.channel = 0;
     return x3_xglCdReadRecordAllocate(&fileRequest) != 0;
 }
 
 /* Completion of the effect read queued by sceneListQueueEffectRead: starts the resource load of the file buffer and
    tags it POOL_TAG_EFFECT. */
-void x3_sceneListEffectReadDone(CdFileRequest *fileRequest) {
-    x3_srsStartResourceLoad((s32)fileRequest->fileBuffer, 0);
+void x3_sceneListEffectReadDone(void *request) {
+    CdFileRequest *fileRequest = request;
+
+    x3_srsStartResourceLoad(fileRequest->fileBuffer, 0);
     x3_poolBlockTagWordSet(fileRequest->fileBuffer, 1, POOL_TAG_EFFECT);
 }

@@ -26,4 +26,9 @@ typedef struct XglLightKey {
     float intensity;                   /* +0x48 */
 } XglLightKey;
 
+struct XglLightSet;
+/* Sets the light set lightSet to the defaults through xglLightSetDefaults. The original passed the caller's argument on
+ * without naming it. */
+void x3_xglLightPrepare(struct XglLightSet *lightSet);
+
 #endif

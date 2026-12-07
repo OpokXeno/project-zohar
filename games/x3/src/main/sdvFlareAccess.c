@@ -1,59 +1,40 @@
-#include "common.h"
-
-typedef signed char s8;
-
-typedef unsigned int u32;
-
-/* One lens flare head (0x90 bytes): the motion of one flare. Kept as one byte array: a field split changes the object.
+/*
+ * The two checked accessors of the lens flare table and three functions that return 0.
+ *
+ * PORT: the accessors use the table's one definition (main/sdvFlare.h) in place of a view of their own with opaque
+ * heads and image records, whose sizes no longer agree with the table once a head holds a 64-bit pointer.
  */
-typedef struct SdvFlareHead {
-    unsigned char unmodeled_00[0x90];
-} SdvFlareHead;
+#include "common.h"
+#include "main/sdvFlare.h"
 
-/* One flare image record (0x18 bytes: one sprite picture); sdvFlareImageRelease clears it when it is released. */
-typedef struct SdvFlareImage {
-    unsigned char unmodeled_00[0x18];
-} SdvFlareImage;
-
-/* The flare table (0xF50 bytes of gSdvFlareTable): 16 heads, 64 image records, then their in-use flags. */
-typedef struct SdvFlareTable {
-    SdvFlareHead heads[16];
-    SdvFlareImage imageRecords[64];
-    s8 headUsed[16];
-    s8 imageUsed[64];
-} SdvFlareTable;
-
-extern SdvFlareTable x3_gSdvFlareTable;
-
-/* Returns the flare head at headIndex when its in-use flag is set, otherwise 0. */
-void *x3_sdvFlareHeadGet(u32 headIndex) {
-    if (headIndex < 16 && x3_gSdvFlareTable.headUsed[headIndex] == 1) {
+/* Returns the flare head at headIndex when its in-use flag is set, otherwise 0. The index is compared unsigned, so -1
+   is out of range. */
+void *x3_sdvFlareHeadGet(unsigned int headIndex) {
+    if (headIndex < SDV_FLARE_HEAD_COUNT && x3_gSdvFlareTable.headFlags[headIndex] == 1) {
         return &x3_gSdvFlareTable.heads[headIndex];
     }
     return 0;
 }
 
 /* Returns the image record at recordIndex when its in-use flag is set, otherwise 0. */
-void *x3_sdvFlareImageGet(u32 recordIndex) {
-    if (recordIndex < 64 && x3_gSdvFlareTable.imageUsed[recordIndex] == 1) {
+void *x3_sdvFlareImageGet(unsigned int recordIndex) {
+    if (recordIndex < SDV_FLARE_IMAGE_COUNT && x3_gSdvFlareTable.imageFlags[recordIndex] == 1) {
         return &x3_gSdvFlareTable.imageRecords[recordIndex];
     }
     return 0;
 }
 
-typedef int s32;
-
-/* Stub: returns 0. No caller, and unrelated to the flare table above. */
-s32 x3_sefFlagGetOff(void) {
+/* Returns 0. No caller, and unrelated to the flare table above. */
+int x3_sefFlagGetOff(void) {
     return 0;
 }
 
-/* Stub: returns 0. No caller, and unrelated to the flare table above. */
-s32 x3_sefFlagGetOffB(void) {
+/* Returns 0. No caller, and unrelated to the flare table above. */
+int x3_sefFlagGetOffB(void) {
     return 0;
 }
 
-/* Stub: returns 0. No caller, and unrelated to the flare table above. */
-s32 x3_sefFlagGetOffC(void) {
+/* Returns 0. No caller, and unrelated to the flare table above. */
+int x3_sefFlagGetOffC(void) {
     return 0;
 }

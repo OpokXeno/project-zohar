@@ -1,16 +1,23 @@
 #include "common.h"
 #include "main/helpLine.h"
 #include "main/keyGuide.h"
+#include "main/hudSceneStorage.h"
+#include "main/hudSequence.h"
+#include "ov02/data_vpad.h"
+#include "main/sceneStateLayout.h"
 
-void x3_battleHudBenchOpen(void);
 
 typedef int s32;
+s32 x3_battleHudBenchOpen(void);
 #include "main/hudPanels.h"
+#include "main/hudSceneCalls.h"
+#include "main/xgl_render.h"
+#include "main/gs_packet_setup.h"
 
 s32 x3_databaseReturnFalse(void);
 void x3_databaseNoop(void);
 void x3_xglSleep(void);
-extern void (*x3_gRenderCallback)(void);
+extern s32 (*x3_gRenderCallback)(void);
 
 /* Installs battleHudBenchOpen as the pending-step hook and runs it until it returns non-zero,
    calling databaseReturnFalse/databaseNoop and xglSleep between tries. */
@@ -19,8 +26,7 @@ void x3_sceneBattleHudBenchRun(void) {
 
     x3_gRenderCallback = x3_battleHudBenchOpen;
     do {
-        /* kept: the slot is declared void (*)(void) but the hook returns s32 */
-        hookResult = ((s32 (*)(void))x3_gRenderCallback)();
+        hookResult = x3_gRenderCallback();
         if (x3_databaseReturnFalse()) {
             x3_databaseNoop();
         }
@@ -34,51 +40,24 @@ typedef unsigned char u8;
 
 typedef float f32;
 
-typedef struct SceneWordQuad {
-    s32 word0;
-    s32 word1;
-    s32 word2;
-    s32 word3;
-} SceneWordQuad;
-
-typedef struct BattleSpoils {
-    s32 headWord; /* 0x0000, cleared by sceneSystemsInit */
-    u8 unmodeled_0004[0xE2C];
-    f32 sceneFloatE30;
-    f32 sceneFloatE34;
-    f32 sceneFloatE38;
-    SceneWordQuad quadPair[2]; /* 0xE3C, written by sceneQuadPairSet */
-    u8 unmodeled_0E5C[0xF4];
-    s32 sceneWordF50;
-    s32 counterA; /* 0xF54, cleared by sceneStateCountersClear */
-    s32 sceneWordF58;
-    s32 sceneWordF5C;
-    s32 sceneWordF60;
-    s32 counterB; /* 0xF64, cleared by sceneStateCountersClear */
-    u8 unmodeled_0F68[0x04];
-    s32 mask;       /* 0xF6C, set to 0xFFFF by sceneSystemsInit */
-    s32 sceneFlags; /* 0xF70, bit set/clear pairs below */
-} BattleSpoils;
 
 typedef struct KeyGuidePairs {
     s32 firstSelector;
-    s32 firstTextId;
+    const char *firstText; /* the HUD texts are pointers into the loaded text table */
     s32 secondSelector;
-    s32 secondTextId;
+    const char *secondText;
 } KeyGuidePairs;
 
-extern void (*gGameLoopCallbacks[])(void);
-static unsigned char sceneLinkPairBlock[16];
-extern unsigned char x3_gHudSceneStorage[];
+#define gGameLoopCallback (x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_GAME_LOOP])
+static KeyGuidePairs gKeyGuidePairs;
 extern f32 x3_gHudTimer;
 
-#define gSceneState (*(BattleSpoils *)x3_gHudSceneStorage)
-#define gKeyGuidePairs (*(KeyGuidePairs *)sceneLinkPairBlock)
+#define gSceneState x3_gHudSceneStorage
 
 void x3_sceneFrameUpdate(void);
 void x3_keyGuideClearEntries(void);
 void x3_sceneWordBlockReset(void);
-void x3_sceneDrawLayers(void);
+void x3_sceneDrawLayers(XglPacket *packet);
 void x3_sceneFlagsClearSlots(void);
 void x3_boostGaugePlanesReset(void);
 void x3_boostGaugeGroupsReset(void);
@@ -99,35 +78,34 @@ void x3_unitMarkersClear(void);
 void x3_analysisPanelReset(void);
 void x3_pointerRingInit(void);
 void x3_bannerStateClear(void);
-void x3_bannerSetPhase(s32 mode);
-s32 x3_hudTextLookup(s32 index);
+void x3_bannerSetPhase(s8 sceneStage);
+const char *x3_hudTextLookup(s32 index);
 void x3_sineWavesReset(void);
 
 /* Initialises the scene: the key guide pairs (selectors 8 and 4 with the HUD text keys 0x29 and 0x28), the slot,
    layout, state, menu, effect, key guide, sheet, plane, sound and link subsystems, then clears the flags and sets
-   gGameLoopCallbacks[0] to sceneDrawLayers. */
+   gGameLoopCallback to sceneDrawLayers. */
 void x3_sceneSystemsInit(void) {
-    s32 firstTextId;
-    s32 secondTextId;
+    const char *firstTextId;
+    const char *secondTextId;
     x3_commandListSystemInit();
     gKeyGuidePairs.firstSelector = 8;
     firstTextId = x3_hudTextLookup(0x29);
-    gKeyGuidePairs.firstTextId = firstTextId;
+    gKeyGuidePairs.firstText = firstTextId;
     gKeyGuidePairs.secondSelector = 4;
     secondTextId = x3_hudTextLookup(0x28);
-    gKeyGuidePairs.secondTextId = secondTextId;
+    gKeyGuidePairs.secondText = secondTextId;
     x3_slotSystemReset();
     x3_slotLayoutPlaceAll(0);
     x3_sceneStateBlockClear();
-    gSceneState.headWord = 0;
+    gSceneState.active = 0;
     x3_boostGaugePlanesReset();
     x3_boostGaugeGroupsReset();
     x3_reticlesInit();
     x3_keyGuideReset();
     x3_keyGuideClearEntries();
-    x3_keyGuideAddEntry(gKeyGuidePairs.firstSelector, gKeyGuidePairs.firstTextId);
-    firstTextId = gKeyGuidePairs.secondSelector;
-    x3_keyGuideAddEntry(firstTextId, gKeyGuidePairs.secondTextId);
+    x3_keyGuideAddEntry(gKeyGuidePairs.firstSelector, gKeyGuidePairs.firstText);
+    x3_keyGuideAddEntry(gKeyGuidePairs.secondSelector, gKeyGuidePairs.secondText);
     x3_keyGuideCommit();
     x3_helpLineReset();
     x3_damageNumbersReset();
@@ -144,18 +122,18 @@ void x3_sceneSystemsInit(void) {
     x3_bannerSetPhase(0);
     x3_gHudTimer = 0.0f;
     x3_sceneFlagsClearSlots();
-    gSceneState.mask = 0xFFFF;
-    gSceneState.sceneFlags = 0x4100;
+    x3_sceneMaskBits[0] = 0xFFFF;
+    x3_sceneMaskBits[1] = 0x4100;
     x3_sceneSharedModeSet(0);
     x3_sineWavesReset();
     x3_sceneFrameUpdate();
     x3_sceneWordBlockReset();
-    gGameLoopCallbacks[0] = x3_sceneDrawLayers;
+    gGameLoopCallback = x3_sceneDrawLayers;
 }
 
-/* Clears the scene draw hook gGameLoopCallbacks[0]. */
+/* Clears the scene draw hook gGameLoopCallback. */
 void x3_sceneHookClear(void) {
-    gGameLoopCallbacks[0] = 0;
+    gGameLoopCallback = 0;
 }
 
 void x3_effectPoolClearTails(void);
@@ -167,31 +145,27 @@ void x3_sceneHookRunStep(void) {
 
 /* Resets the scene word block at 0xF50..0xF70 to its start-of-scene values. */
 void x3_sceneWordBlockReset(void) {
-    gSceneState.sceneWordF5C = 1;
-    gSceneState.counterB = 0;
-    gSceneState.sceneWordF50 = 0;
-    gSceneState.sceneWordF60 = 0;
-    gSceneState.sceneWordF58 = 0;
+    x3_gCellMarker.hudWords[3] = 1;
+    x3_gSceneSecondWord[0] = 0;
+    x3_gCellMarker.hudWords[0] = 0;
+    x3_gCellMarker.hudWords[4] = 0;
+    x3_gCellMarker.hudWords[2] = 0;
     /* kept: the empty do/while(0) is a scheduling barrier; removing it changes the emitted order */
     do {
     } while (0);
-    gSceneState.counterA = 0;
+    x3_gCellMarker.hudWords[1] = 0;
 }
 
-extern s32 gSceneWordPairFirst[];
-
-/* Returns the word at gSceneWordPairFirst. */
+/* Returns the last scene word of the cell marker block (hudWords[4]). */
 s32 x3_sceneFirstWordGet(void) {
-    return gSceneWordPairFirst[0];
+    return x3_gCellMarker.hudWords[4];
 }
 
 /* Clears counterA and counterB. */
 void x3_sceneStateCountersClear(void) {
-    gSceneState.counterA = 0;
-    gSceneState.counterB = 0;
+    x3_gCellMarker.hudWords[1] = 0;
+    x3_gSceneSecondWord[0] = 0;
 }
-
-extern s32 x3_gSceneSecondWord[];
 
 /* Returns the word at gSceneSecondWord. */
 s32 x3_sceneSecondWordGet(void) {
@@ -205,8 +179,8 @@ void x3_sceneCountersResetAndUpdatePacks(void);
 /* When counterGetValue is non-zero, resets both scene counters and updates the pack modes. */
 void x3_sceneCountersResetAndUpdatePacks(void) {
     if (x3_counterGetValue() != 0) {
-        gSceneState.counterA = 0;
-        gSceneState.counterB = 0;
+        x3_gCellMarker.hudWords[1] = 0;
+        x3_gSceneSecondWord[0] = 0;
         x3_sceneSlotPairsUpdate(0);
         x3_commandListUpdateModes();
     }
@@ -220,63 +194,63 @@ void x3_sceneLevelStep(void);
 /* Advances the level counters by one step: the level (sceneWordF50) rises while the
    layout is open, three floats are clamped to 0..128, and the slots take clamped levels. */
 void x3_sceneLevelStep(void) {
-    BattleSpoils *scene = &gSceneState;
+    HudSceneStorage *scene = &gSceneState;
     f32 level;
     f32 levelMinusTwo;
     s32 raise = 0;
     f32 levelScale;
 
-    if (scene->sceneWordF5C != 0) {
-        scene->sceneWordF50 += 1;
+    if (x3_gCellMarker.hudWords[3] != 0) {
+        x3_gCellMarker.hudWords[0] += 1;
     }
-    scene->counterA += 1;
-    if (scene->counterA >= 101) {
-        scene->counterA = 100;
+    x3_gCellMarker.hudWords[1] += 1;
+    if (x3_gCellMarker.hudWords[1] >= 101) {
+        x3_gCellMarker.hudWords[1] = 100;
     }
-    x3_slotLayoutUpdate(scene->sceneWordF50, 0);
-    scene->counterB = x3_sceneSlotPairsUpdate(scene->counterA);
+    x3_slotLayoutUpdate(x3_gCellMarker.hudWords[0], 0);
+    x3_gSceneSecondWord[0] = x3_sceneSlotPairsUpdate(x3_gCellMarker.hudWords[1]);
 
-    level = (f32)scene->sceneWordF50;
+    level = (f32)x3_gCellMarker.hudWords[0];
     if (6.0f < level) {
-        scene->sceneWordF58 = (s32)((level - 6.0f) * 19.166666f);
+        x3_gCellMarker.hudWords[2] = (s32)((level - 6.0f) * 19.166666f);
     }
-    if (scene->sceneWordF58 >= 129) {
-        scene->sceneWordF58 = 128;
+    if (x3_gCellMarker.hudWords[2] >= 129) {
+        x3_gCellMarker.hudWords[2] = 128;
         raise = 1;
     }
 
     levelScale = 19.166666f;
-    scene->sceneFloatE30 = level * levelScale;
-    if (128.0f < scene->sceneFloatE30) {
-        scene->sceneFloatE30 = 128.0f;
+    scene->level0 = level * levelScale;
+    if (128.0f < scene->level0) {
+        scene->level0 = 128.0f;
     }
-    if (scene->sceneFloatE30 < 0.0f) {
-        scene->sceneFloatE30 = 0.0f;
+    if (scene->level0 < 0.0f) {
+        scene->level0 = 0.0f;
     }
     levelMinusTwo = level - 2.0f;
-    scene->sceneFloatE34 = levelMinusTwo * levelScale;
-    if (128.0f < scene->sceneFloatE34) {
-        scene->sceneFloatE34 = 128.0f;
+    scene->level1 = levelMinusTwo * levelScale;
+    if (128.0f < scene->level1) {
+        scene->level1 = 128.0f;
     }
-    if (scene->sceneFloatE34 < 0.0f) {
-        scene->sceneFloatE34 = 0.0f;
+    if (scene->level1 < 0.0f) {
+        scene->level1 = 0.0f;
     }
-    scene->sceneFloatE38 = (level - 4.0f) * levelScale;
-    if (128.0f < scene->sceneFloatE38) {
-        scene->sceneFloatE38 = 128.0f;
+    scene->level2 = (level - 4.0f) * levelScale;
+    if (128.0f < scene->level2) {
+        scene->level2 = 128.0f;
     }
-    if (scene->sceneFloatE38 < 0.0f) {
-        scene->sceneFloatE38 = 0.0f;
+    if (scene->level2 < 0.0f) {
+        scene->level2 = 0.0f;
     }
 
     x3_boostPromptRowSet(0, x3_gBoostPromptRowMinimum[0] - levelMinusTwo * 10.0f);
-    x3_boostPromptRowSet(1, x3_gBoostPromptRowMinimum[0] - ((f32)scene->sceneWordF50 - 4.0f) * 10.0f);
-    x3_boostPromptRowSet(2, x3_gBoostPromptRowMinimum[0] - ((f32)scene->sceneWordF50 - 6.0f) * 10.0f);
+    x3_boostPromptRowSet(1, x3_gBoostPromptRowMinimum[0] - ((f32)x3_gCellMarker.hudWords[0] - 4.0f) * 10.0f);
+    x3_boostPromptRowSet(2, x3_gBoostPromptRowMinimum[0] - ((f32)x3_gCellMarker.hudWords[0] - 6.0f) * 10.0f);
 
     if (raise != 0) {
-        if (128.0f <= scene->sceneFloatE38) {
-            scene->sceneWordF5C = 0;
-            scene->sceneWordF60 = 1;
+        if (128.0f <= scene->level2) {
+            x3_gCellMarker.hudWords[3] = 0;
+            x3_gCellMarker.hudWords[4] = 1;
         }
     }
 }
@@ -363,51 +337,51 @@ void x3_unitMarkersDraw(void);
 void x3_analysisPanelDraw(s32 mode);
 void x3_battleMessageDraw(void);
 void x3_pointerRingDraw(void);
-void x3_bannerDraw(void);
+s32 x3_bannerDraw(void);
 void x3_sceneHookRunStep(void);
 
 /* Runs the per-frame scene layers; most are gated by a sceneFlags bit and a non-zero mask. */
-void x3_sceneDrawLayers(void) {
+void x3_sceneDrawLayers(XglPacket *packet) {
     x3_xglFontBindAtlas();
-    if ((gSceneState.sceneFlags & 0x200) != 0 && gSceneState.mask != 0) {
+    if ((x3_sceneMaskBits[1] & 0x200) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_slotSetWordA(0, 1);
     } else {
         x3_slotSetWordA(0, 0);
     }
-    if ((gSceneState.sceneFlags & 0x400) != 0 && gSceneState.mask != 0) {
+    if ((x3_sceneMaskBits[1] & 0x400) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_slotSetWordA(1, 1);
     } else {
         x3_slotSetWordA(1, 0);
     }
-    if ((gSceneState.sceneFlags & 0x800) != 0 && gSceneState.mask != 0) {
+    if ((x3_sceneMaskBits[1] & 0x800) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_slotSetWordA(2, 1);
     } else {
         x3_slotSetWordA(2, 0);
     }
-    if ((gSceneState.sceneFlags & 0x1000) != 0 && gSceneState.mask != 0) {
+    if ((x3_sceneMaskBits[1] & 0x1000) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_slotSetWordA(3, 1);
     } else {
         x3_slotSetWordA(3, 0);
     }
     x3_xglFontBindAtlas();
-    if ((gSceneState.sceneFlags & 0x8) != 0 && gSceneState.mask != 0) {
+    if ((x3_sceneMaskBits[1] & 0x8) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_sceneDispatchGroupUpdate();
         x3_wavePlaneDraw();
     }
-    if ((gSceneState.sceneFlags & 0x20) != 0 && gSceneState.mask != 0) {
+    if ((x3_sceneMaskBits[1] & 0x20) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_boostGaugeDraw();
     }
-    if ((gSceneState.sceneFlags & 0x40) != 0 && gSceneState.mask != 0) {
+    if ((x3_sceneMaskBits[1] & 0x40) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_effectPoolPlanePass();
         x3_targetPanelDraw(0);
     } else {
         x3_reticlesClearActors();
     }
-    if ((gSceneState.sceneFlags & 0x1) != 0 && gSceneState.mask != 0) {
+    if ((x3_sceneMaskBits[1] & 0x1) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_commandListTickModeBOff();
     }
     x3_hudSlotPanelsDraw(0);
-    if ((gSceneState.sceneFlags & 0x2000) != 0 && gSceneState.mask != 0) {
+    if ((x3_sceneMaskBits[1] & 0x2000) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_boostPromptDraw();
     }
     if (x3_slotGetWordA(0) != 0) {
@@ -422,28 +396,28 @@ void x3_sceneDrawLayers(void) {
     if (x3_slotGetWordA(3) != 0) {
         x3_breakGlowDraw(3);
     }
-    if ((gSceneState.sceneFlags & 0x2) != 0 && gSceneState.mask != 0) {
+    if ((x3_sceneMaskBits[1] & 0x2) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_commandListModeBDraw();
         x3_hudSheetFrameDraw();
-    } else if ((gSceneState.sceneFlags & 0x1) != 0 && gSceneState.mask != 0) {
+    } else if ((x3_sceneMaskBits[1] & 0x1) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_sceneCellUpdateIfEnabled();
     }
-    if ((gSceneState.sceneFlags & 0x4000) != 0 && gSceneState.mask != 0) {
+    if ((x3_sceneMaskBits[1] & 0x4000) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_actionBannerDraw();
     }
-    if ((gSceneState.sceneFlags & 0x100) != 0 && gSceneState.mask != 0) {
+    if ((x3_sceneMaskBits[1] & 0x100) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_damageMarkerATexts();
         x3_damageNumbersDraw();
         x3_damageMarkerBTexts();
     }
     x3_hitReadoutDraw();
-    if ((gSceneState.sceneFlags & 0x10) != 0 && gSceneState.mask != 0) {
+    if ((x3_sceneMaskBits[1] & 0x10) != 0 && x3_sceneMaskBits[0] != 0) {
         s32 savedAlpha = x3_xglFontGetAlphaScale();
-        x3_xglFontSetAlphaScale((u8)gSceneState.sceneWordF58);
+        x3_xglFontSetAlphaScale((u8)x3_gCellMarker.hudWords[2]);
         x3_hudKeyGuideDraw(0xB);
         x3_xglFontSetAlphaScale(savedAlpha & 0xFF);
     }
-    if ((gSceneState.sceneFlags & 0x80) != 0 && gSceneState.mask != 0) {
+    if ((x3_sceneMaskBits[1] & 0x80) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_hudSheetFrameDraw();
     }
     x3_unitMarkersDraw();
@@ -454,8 +428,6 @@ void x3_sceneDrawLayers(void) {
     x3_sceneHookRunStep();
     x3_xglFontFlush();
 }
-
-extern s32 x3_sceneMaskBits[];
 
 /* Sets sceneMaskBits[0] to 0xFFFF when maskOn is non-zero, to 0 otherwise. */
 void x3_sceneMaskSet(s32 maskOn) {
@@ -473,37 +445,21 @@ s32 x3_sceneStateTick(void) {
     return x3_commandListGetCurrentField();
 }
 
-typedef struct PackQuad {
-    s32 w0;
-    s32 w4;
-    s32 w8;
-    s32 w12;
-} PackQuad;
-
-typedef struct PackCall {
-    s32 w0;
-    s32 w4;
-    s32 w8;
-    u8 unmodeled_0C[4];
-    s32 w16;
-    s32 index;
-} PackCall;
-
 void x3_commandListClearPendingFlag(void);
 void x3_commandListModeAAppendEntry(PackCall *call);
 
-/* Calls commandListModeAAppendEntry for each PackQuad record, passing a PackCall built from it. */
-void x3_mrPackModeAAppendRecords(PackQuad *records, s32 count) {
+/* Calls commandListModeAAppendEntry for each menu line, passing a PackCall built from it. */
+void x3_mrPackModeAAppendRecords(VPadMenuSlot *records, s32 count) {
     PackCall call;
     s32 i;
 
     x3_commandListClearPendingFlag();
     for (i = 0; i < count; i++) {
         call.index = i;
-        call.w0 = records[i].w0;
-        call.w4 = records[i].w4;
-        call.w8 = records[i].w8;
-        call.w16 = records[i].w12;
+        call.text = records[i].name;
+        call.sheetText = records[i].help;
+        call.w8 = records[i].cost;
+        call.w16 = records[i].isUsable;
         x3_commandListModeAAppendEntry(&call);
     }
 }
@@ -514,7 +470,7 @@ void x3_commandListArmModeB(void);
 /* Opens a B command list: sets HUD flag 0x2; modes 2..5 and 7 pick a plane through njPlanePendingSet and call
  * commandListArmModeB, modes 1 and 6 only set the flag. */
 void x3_hudCommandListOpen(s32 mode) {
-    gSceneState.sceneFlags |= 2;
+    x3_sceneMaskBits[1] |= 2;
     switch (mode - 1) {
     case 0:
     case 5: break;
@@ -545,77 +501,44 @@ void x3_commandListArmModeA(void);
 
 /* Clears scene flag 0x2 and arms pack mode A through commandListArmModeA. */
 void x3_hudCommandListClose(void) {
-    gSceneState.sceneFlags &= 0xFFFD;
+    x3_sceneMaskBits[1] &= 0xFFFD;
     x3_commandListArmModeA();
 }
 
-typedef struct PackLatchRecord {
-    void *w0;
-    s32 w4;
-    s32 w8;
-    void *w12;
-} PackLatchRecord;
-
-typedef struct PackCallLatch {
-    void *w0;
-    s32 w4;
-    s32 w8;
-    s32 statusLatch;
-    void *w16;
-    s32 index;
-} PackCallLatch;
-
 void x3_commandListClearStatusLatch(void);
-void x3_commandListModeBAppendEntry(void *call);
+void x3_commandListModeBAppendEntry(PackCall *call);
 
-/* Calls commandListModeBAppendEntry for each record, passing a PackCallLatch built from it with a cleared status latch.
- */
-void x3_mrPackModeBAppendLatchRecords(PackLatchRecord *records, s32 count) {
-    PackCallLatch call;
+/* Calls commandListModeBAppendEntry for each menu line, passing a PackCall built from it with a cleared status latch
+ * (w12). */
+void x3_mrPackModeBAppendLatchRecords(VPadMenuSlot *records, s32 count) {
+    PackCall call;
     s32 i;
 
     x3_commandListClearStatusLatch();
     for (i = 0; i < count; i++) {
         call.index = i;
-        call.w0 = records[i].w0;
-        call.w4 = records[i].w4;
-        call.w8 = records[i].w8;
-        call.w16 = records[i].w12;
-        call.statusLatch = 0;
+        call.text = records[i].name;
+        call.sheetText = records[i].help;
+        call.w8 = records[i].cost;
+        call.w16 = records[i].isUsable;
+        call.w12 = 0;
         x3_commandListModeBAppendEntry(&call);
     }
 }
 
-typedef struct PackRecord5 {
-    void *w0;
-    s32 w4;
-    s32 w8;
-    s32 w12;
-    void *w16;
-} PackRecord5;
-
-typedef struct PackCallWide {
-    void *w0;
-    s32 w4;
-    s32 w8;
-    s32 w12;
-    void *w16;
-    s32 index;
-} PackCallWide;
-
-/* Calls commandListModeBAppendEntry for each PackRecord5, passing a PackCallWide built from it. */
-void x3_mrPackModeBAppendWideRecords(PackRecord5 *records, s32 count) {
-    PackCallWide call;
+/* Calls commandListModeBAppendEntry for each action menu line, passing a PackCall built from it. */
+void x3_mrPackModeBAppendWideRecords(BattleSlotLevelRecord *records, s32 count) {
+    PackCall call;
     s32 i;
 
     x3_commandListClearStatusLatch();
     for (i = 0; i < count; i++) {
         call.index = i;
-        call.w0 = records[i].w0;
-        call.w4 = records[i].w4;
-        call.w8 = records[i].w8;
-        call.w12 = records[i].w12;
-        call.w16 = records[i].w16;
+        call.text = records[i].name;
+        call.sheetText = records[i].help;
+        call.w8 = records[i].cost;
+        call.w12 = records[i].level;
+        call.w16 = records[i].isUsable;
         x3_commandListModeBAppendEntry(&call);
     }
 }
@@ -634,11 +557,11 @@ void x3_sceneStateRelease(void) {
     x3_commandListTickStateA();
 }
 
-void x3_commandListStepCurrent(void);
+void x3_commandListStepCurrent(s32 step);
 
 /* Steps the current pack state through commandListStepCurrent. */
-void x3_sceneStateDispatch(void) {
-    x3_commandListStepCurrent();
+void x3_sceneStateDispatch(s32 line) {
+    x3_commandListStepCurrent(line);
 }
 
 void x3_commandListUpdateByState(void);
@@ -660,13 +583,8 @@ void x3_mrPackDispatchMode(s32 mode) {
     }
 }
 
-typedef struct SlotTail {
-    s32 field2C;
-    s32 field30;
-} SlotTail;
-
 typedef struct SlotParam {
-    s32 field00;
+    const char *field00;
     s32 field04;
     s32 field08;
     s32 field0C;
@@ -680,7 +598,7 @@ typedef struct SlotParam {
     SlotTail tail;
 } SlotParam;
 
-void x3_slotSetWordB(s32 slot, s32 value);
+void x3_slotSetWordB(s32 slot, const char *value);
 void x3_slotSetPairA(s32 slot, s32 a, s32 b);
 void x3_slotSetCounterPairs(s32 slot, s32 a, s32 b);
 void x3_slotSetPairB(s32 slot, s32 a, s32 b);
@@ -689,7 +607,7 @@ void x3_slotSetWordH(s32 slot, s32 value);
 void x3_slotSetWordMaskedF(s32 slot, s32 value);
 void x3_slotSetWordG(s32 slot, s32 value);
 void x3_slotSetStyleBytes(s32 slot, SlotTail *tail);
-void x3_reservePanelSetName(s32 slot, s32 value);
+void x3_reservePanelSetName(s32 slot, const char *value);
 void x3_reservePanelSetHp(s32 slot, s32 a, s32 b);
 void x3_reservePanelSetEp(s32 slot, s32 a, s32 b);
 void x3_reservePanelSetBreak(s32 slot, s32 a, s32 b);
@@ -798,20 +716,20 @@ void x3_counterSetNonNegative(s32 counterAmount) {
 /* Opens or closes the boost prompts: sets or clears flag 0x2000 and stores bitOn in headWord. */
 void x3_hudBoostPromptsSetOpen(s32 bitOn) {
     if (bitOn != 0) {
-        gSceneState.sceneFlags |= 0x2000;
+        x3_sceneMaskBits[1] |= 0x2000;
     } else {
-        gSceneState.sceneFlags &= 0xDFFF;
+        x3_sceneMaskBits[1] &= 0xDFFF;
     }
-    gSceneState.headWord = bitOn;
+    gSceneState.active = bitOn;
 }
 
 /* Sets or clears flag 0x1: the command menu of a unit is open. */
 void x3_hudCommandMenuSetOpen(s32 bitOn) {
     if (bitOn != 0) {
-        gSceneState.sceneFlags |= 0x1;
+        x3_sceneMaskBits[1] |= 0x1;
         return;
     }
-    gSceneState.sceneFlags &= 0xFFFE;
+    x3_sceneMaskBits[1] &= 0xFFFE;
 }
 
 /* Shows or hides party panel 1..3: sets or clears the 0x200/0x400/0x800 flag for mode 1..3; mode 4 sets or clears all
@@ -819,101 +737,99 @@ void x3_hudCommandMenuSetOpen(s32 bitOn) {
 void x3_hudPartyPanelSetVisible(s32 mode, s32 bitOn) {
     if (mode == 4) {
         if (bitOn != 0) {
-            gSceneState.sceneFlags |= 0xE00;
+            x3_sceneMaskBits[1] |= 0xE00;
             return;
         }
-        gSceneState.sceneFlags &= 0xF1FF;
+        x3_sceneMaskBits[1] &= 0xF1FF;
         return;
     }
     if (mode == 1) {
         if (bitOn != 0) {
-            gSceneState.sceneFlags |= 0x200;
+            x3_sceneMaskBits[1] |= 0x200;
             return;
         }
-        gSceneState.sceneFlags &= 0xFDFF;
+        x3_sceneMaskBits[1] &= 0xFDFF;
         return;
     }
     if (mode == 2) {
         if (bitOn != 0) {
-            gSceneState.sceneFlags |= 0x400;
+            x3_sceneMaskBits[1] |= 0x400;
             return;
         }
-        gSceneState.sceneFlags &= 0xFBFF;
+        x3_sceneMaskBits[1] &= 0xFBFF;
         return;
     }
     if (mode == 3) {
         if (bitOn != 0) {
-            gSceneState.sceneFlags |= 0x800;
+            x3_sceneMaskBits[1] |= 0x800;
             return;
         }
-        gSceneState.sceneFlags &= 0xF7FF;
+        x3_sceneMaskBits[1] &= 0xF7FF;
     }
 }
 
 /* Sets or clears scene flag 0x1000 from bitOn. */
 void x3_hudTargetPanelSetVisible(s32 bitOn) {
     if (bitOn != 0) {
-        gSceneState.sceneFlags |= 0x1000;
+        x3_sceneMaskBits[1] |= 0x1000;
         return;
     }
-    gSceneState.sceneFlags &= 0xEFFF;
+    x3_sceneMaskBits[1] &= 0xEFFF;
 }
 
 /* Sets or clears scene flag 0x8 from bitOn. */
 void x3_hudTurnLaneSetVisible(s32 bitOn) {
     if (bitOn != 0) {
-        gSceneState.sceneFlags |= 8;
+        x3_sceneMaskBits[1] |= 8;
         return;
     }
-    gSceneState.sceneFlags &= 0xFFF7;
+    x3_sceneMaskBits[1] &= 0xFFF7;
 }
 
 /* Sets or clears scene flag 0x10 from bitOn. */
 void x3_hudFadingTextSetVisible(s32 bitOn) {
     if (bitOn != 0) {
-        gSceneState.sceneFlags |= 0x10;
+        x3_sceneMaskBits[1] |= 0x10;
         return;
     }
-    gSceneState.sceneFlags &= 0xFFEF;
+    x3_sceneMaskBits[1] &= 0xFFEF;
 }
 
 /* Sets or clears scene flag 0x20 from bitOn. */
 void x3_hudBoostGaugesSetVisible(s32 bitOn) {
     if (bitOn != 0) {
-        gSceneState.sceneFlags |= 0x20;
+        x3_sceneMaskBits[1] |= 0x20;
         return;
     }
-    gSceneState.sceneFlags &= 0xFFDF;
+    x3_sceneMaskBits[1] &= 0xFFDF;
 }
-
-void x3_reticleAssignActor(s32 enable);
 
 /* Sets or clears scene flag 0x40 from bitOn; clearing it also calls reticleAssignActor. */
 void x3_hudReticlesSetVisible(s32 bitOn) {
     if (bitOn != 0) {
-        gSceneState.sceneFlags |= 0x40;
+        x3_sceneMaskBits[1] |= 0x40;
         return;
     }
-    gSceneState.sceneFlags &= 0xFFBF;
-    x3_reticleAssignActor(bitOn);
+    x3_sceneMaskBits[1] &= 0xFFBF;
+    x3_reticleAssignActor(0);
 }
 
 /* Sets or clears scene flag 0x80 from bitOn. */
 void x3_hudQueuedTextSetVisible(s32 bitOn) {
     if (bitOn != 0) {
-        gSceneState.sceneFlags |= 0x80;
+        x3_sceneMaskBits[1] |= 0x80;
         return;
     }
-    gSceneState.sceneFlags &= 0xFF7F;
+    x3_sceneMaskBits[1] &= 0xFF7F;
 }
 
 /* Shows or hides the damage markers: sets or clears flag 0x100; clearing it also runs damageNumbersReset. */
 void x3_hudDamageMarkersSetVisible(s32 bitOn) {
     if (bitOn != 0) {
-        gSceneState.sceneFlags |= 0x100;
+        x3_sceneMaskBits[1] |= 0x100;
         return;
     }
-    gSceneState.sceneFlags &= 0xFEFF;
+    x3_sceneMaskBits[1] &= 0xFEFF;
     x3_damageNumbersReset();
 }
 
@@ -967,10 +883,8 @@ void x3_sceneQuadPairSet(s32 mode, SceneWordQuad *source) {
     }
 }
 
-/* The HUD scene block. This file reads it as BattleSpoils up to 0xF74, although the object is declared 0xE60 bytes here
-   (the symbol continues into the next object); boostGauge.c reads it as the slot menu state with its plane records
-   and level table inside. */
-unsigned char x3_gHudSceneStorage[0xE60];
+/* The HUD scene block, shared with boostGauge.c. */
+HudSceneStorage x3_gHudSceneStorage;
 
 const s32 x3_gBoostSparkOffsets[18] = {
     -2, 0, -1, -1, 0, -2, 1, -1, 2, 0, 1, 1, 0, 2, -1, 1, 0, 0,

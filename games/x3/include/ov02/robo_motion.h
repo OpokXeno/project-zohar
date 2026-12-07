@@ -14,4 +14,13 @@ void x3_battleActorUpdateMoveScript(BattleActor *actor);
  * differs by 4 words. */
 void x3_battleActorStateSet(BattleActor *actor, int state, const char *callerFile, int callerLine);
 
+/* Functions of ov02/robo_motion. */
+void x3_battleActorHandleMotionEnd(BattleActor *actor);
+void x3_unitClearStatusBits(BattleActor *actor, s32 mask);
+s32 x3_battleActorStartMotion(BattleActor *actor, s32 mode, float channelValue, s32 chainMotion, s32 endAction, const char *callerFile, int callerLine);
+void x3_battleActorStartExtMotion(BattleActor *actor, const char *callerFile, int callerLine, float channelValue);
+s32 x3_battleActorStartMotionLoop(BattleActor *actor, s32 mode, float channelValue, const char *callerFile, int callerLine);
+s32 x3_battleActorStartMotionHold(BattleActor *actor, s32 mode, float channelValue, const char *callerFile, int callerLine);
+s32 x3_battleActorStartMotionChain(BattleActor *actor, s32 mode, float channelValue, s32 chainMotion, const char *callerFile, int callerLine);
+
 #endif /* INCLUDE_OV02_ROBO_MOTION_H */

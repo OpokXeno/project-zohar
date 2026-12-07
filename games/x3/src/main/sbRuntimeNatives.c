@@ -4,20 +4,13 @@
 #include "main/xenoActor.h"
 #include "main/xgl_pad.h"
 #include "main/gameLoopRuntime.h"
+#include "main/gameLoop.h"
+#include "main/sb_natives.h"
+#include "main/rg_dispmodel.h"
+#include "main/stageState.h"
+#include "main/messageControl.h"
 
-/* Messages in a thread's queue (sbQueueReset: first 0, last 0xF). */
-#define SB_QUEUE_LAST 0xF
-
-int x3_sbSlotJumpRequest();
-
-struct SbThread;
-
-int x3_VM_PLUGIN_CNT_GET(struct SbThread *thread);
-
-int x3_vmArgGet(struct SbThread *thread, int vmArgPosition);
-
-int x3_scriptGetItem(SbThread *thread);
-
+#include "main/game_movie.h"
 extern const char x3_gSpaceSceneNames[7][16];
 extern const char x3_gRuntimeNameSetNumber[16];
 
@@ -25,7 +18,7 @@ extern PadRecord x3_PadData[];
 
 /* Script native "padRead": argument 1 picks the pad 0 state: 0 held, 1 pressed, 2 repeated (other keys read 0). Needs
  * exactly one argument. */
-int x3_scriptPadRead(SbThread *thread) {
+int x3_scriptPadRead(SbThread *thread, int *status) {
     int key;
     int autoSelectFlags;
 
@@ -45,7 +38,7 @@ int x3_scriptPadRead(SbThread *thread) {
 
 /* Script native "analogRead": argument 1 picks analog axis 0 to 3 of pad 0 (0 for other keys). Needs exactly one
  * argument. */
-int x3_scriptAnalogRead(SbThread *thread) {
+int x3_scriptAnalogRead(SbThread *thread, int *status) {
     int key;
     int axisValue;
 
@@ -64,29 +57,12 @@ int x3_scriptAnalogRead(SbThread *thread) {
     return axisValue;
 }
 
-typedef signed char s8;
-
 typedef int s32;
-
-/* The part of the game loop runtime these natives use. */
-typedef struct GameLoopRuntime {
-    u8 unmodeled_000[0x10];
-    s16 nextSceneNumber; /* +0x010: the two values scriptNextMapSet stores (setNextMap) */
-    s16 nextEntryIndex;  /* +0x012 */
-    u8 unmodeled_014[0x1E8 - 0x14];
-    float loopScaleFirst;  /* +0x1E8 */
-    float loopScaleSecond; /* +0x1EC */
-    s32 partHideFlags;     /* +0x1F0 */
-} GameLoopRuntime;
-
-extern GameLoopRuntime x3_gGameLoopRuntimeStorage[];
-
-s32 x3_vmArgTagIsZero(SbThread *thread, s32 vmArgPosition);
 
 /* Script native "setNextMap": takes one or two arguments (else a slot jump). Stores the scene number (argument 1) and
  * the entry index (argument 2, -1 when absent) in gGameLoopRuntimeStorage for the later "jumpToNext"
  * (scriptNextMapJump). */
-s32 x3_scriptNextMapSet(SbThread *thread) {
+int x3_scriptNextMapSet(SbThread *thread, int *status) {
     s16 firstVmArg;
     s16 secondVmArg;
     s16 storedSecondVmArg;
@@ -102,30 +78,30 @@ s32 x3_scriptNextMapSet(SbThread *thread) {
     } else {
         storedSecondVmArg = -1;
     }
-    x3_gGameLoopRuntimeStorage->nextSceneNumber = firstVmArg;
-    x3_gGameLoopRuntimeStorage->nextEntryIndex = storedSecondVmArg;
+    GAME_LOOP_BLOCK->nextPlaceNumber = firstVmArg;
+    GAME_LOOP_BLOCK->nextEntryMarker = storedSecondVmArg;
     return 1;
 }
 
-s32 x3_placeChangeRequest(s16 first, s16 second);
+void x3_placeChangeRequest(s16 slotId, s16 slotIndex);
 
 /* Script native "jumpToNext": when the stored scene number is positive, requests the change of place to it with the
  * stored entry index (placeChangeRequest) and returns 1; otherwise returns 0. */
-s32 x3_scriptNextMapJump(void) {
-    GameLoopRuntime *deferredCall;
+int x3_scriptNextMapJump(SbThread *thread, int *status) {
+    GameLoopBlock *deferredCall;
     s16 secondVmArg;
 
-    deferredCall = x3_gGameLoopRuntimeStorage;
-    secondVmArg = deferredCall->nextEntryIndex;
-    if (((deferredCall->nextSceneNumber) > 0) == 0U) {
+    deferredCall = GAME_LOOP_BLOCK;
+    secondVmArg = deferredCall->nextEntryMarker;
+    if (((deferredCall->nextPlaceNumber) > 0) == 0U) {
         return 0;
     }
-    x3_placeChangeRequest(deferredCall->nextSceneNumber, secondVmArg);
+    x3_placeChangeRequest(deferredCall->nextPlaceNumber, secondVmArg);
     return 1;
 }
 
 /* Script native "getItem": two arguments, the category and the item id; returns the item's inventory count. */
-int x3_scriptGetItem(SbThread *thread) {
+int x3_scriptGetItem(SbThread *thread, int *status) {
     int category;
     int itemId;
 
@@ -138,15 +114,13 @@ int x3_scriptGetItem(SbThread *thread) {
     return x3_itemCountGet(category, itemId);
 }
 
-s32 x3_pickupNameGet(s32 groupId, s32 entryId);
+/* The item text: pickupNameGet and pickupModelClassGet take the group and the entry (the group selects the record
+ * table), pickupLabelGet a model class. The texts are addresses of the message data. */
+const char *x3_pickupNameGet(s32 groupId, s32 entryId);
 
 s32 x3_pickupModelClassGet(s32 groupId, s32 entryId);
 
-s32 x3_pickupLabelGet(s32 entryIndex);
-
-void x3_itemNotice(s32 label, s32 itemName, s32 amount);
-
-void x3_moneyNotice(s32 label, s32 amount);
+const char *x3_pickupLabelGet(s32 entryIndex);
 
 void x3_seVoiceStartDefault(unsigned int handle);
 
@@ -154,16 +128,16 @@ void x3_seVoiceStartDefault(unsigned int handle);
  * Adds the bias to the item count of group/entry, updates the indexed tables and, unless argument 4 is zero, starts
  * voice 12 (group 10 builds the money notice through moneyNotice, others the item notice through itemNotice). Returns
  * the status from itemCountSet. */
-s32 x3_scriptSetItem(SbThread *thread) {
+int x3_scriptSetItem(SbThread *thread, int *status) {
     s32 groupId;
     s32 entryId;
     s32 scoreBias;
     s32 groupStatus;
     s32 playsVoice;
     s32 itemCount;
-    s32 itemName;
+    const char *itemName;
     s32 entryTally;
-    s32 itemLabel;
+    const char *itemLabel;
 
     if ((x3_VM_PLUGIN_CNT_GET(thread) < 3) || (x3_VM_PLUGIN_CNT_GET(thread) >= 5)) {
         x3_sbSlotJumpRequest(thread, 2);
@@ -198,7 +172,7 @@ s32 x3_partyCostumeSet(s32, s32);
 /* Script native "kisekae": two arguments (slot, value; else a slot jump). Stores the value in game over slot value
  * `slot` (partyCostumeSet, characterResourceTable.c) and returns 1 when it accepts the slot. Nothing in it tests maths;
  * the name scriptKisekae is a leftover. */
-s32 x3_scriptKisekae(SbThread *thread) {
+int x3_scriptKisekae(SbThread *thread, int *status) {
     s32 firstVmArg;
     int secondVmArg;
 
@@ -211,18 +185,10 @@ s32 x3_scriptKisekae(SbThread *thread) {
     return x3_partyCostumeSet(firstVmArg, secondVmArg) != 0;
 }
 
-/* The 0x210-byte display model record RgDispModelFindByKey returns; only storedValue at +0x210 is modeled. */
-typedef struct RgDispModelRecord {
-    unsigned char unmodeled_00[0x210];
-    s32 storedValue; /* +0x210 */
-} RgDispModelRecord;
-
-RgDispModelRecord *x3_RgDispModelFindByKey();
-
-/* Script native "chgTarget": one argument. Stores it at +0x210 of the record of key 0 (the owner model) when it names
- * an existing display model; returns 0 otherwise. */
-s32 x3_scriptDispModelValueStore(SbThread *thread) {
-    RgDispModelRecord *dispModelRecord;
+/* Script native "chgTarget": one argument. Stores it as the talk entry (+0x210) of the record of key 0 (the player)
+ * when it names an existing display model; returns 0 otherwise. */
+int x3_scriptDispModelValueStore(SbThread *thread, int *status) {
+    RgDispModel *dispModelRecord;
     s32 recordedValue;
 
     dispModelRecord = x3_RgDispModelFindByKey(0);
@@ -234,11 +200,11 @@ s32 x3_scriptDispModelValueStore(SbThread *thread) {
     if (x3_RgDispModelFindByKey(recordedValue) == 0) {
         return 0;
     }
-    dispModelRecord->storedValue = recordedValue;
+    dispModelRecord->talkEntry = recordedValue;
     return 1;
 }
 
-void x3_trapSetStart(f32 x, f32 y, f32 z);
+s32 x3_trapSetStart(float x, float y, float z);
 
 /* Argument vmArgPosition as a percentage: its integer value times 0.01. */
 static inline f32 argScaled(SbThread *thread, int vmArgPosition) {
@@ -247,7 +213,7 @@ static inline f32 argScaled(SbThread *thread, int vmArgPosition) {
 
 /* Script native "setTrap": three arguments (else a slot jump), each scaled by 0.01 (argScaled), passed to trapSetStart
  * as the aim point. Returns 1. */
-s32 x3_scriptSetTrap(SbThread *thread) {
+int x3_scriptSetTrap(SbThread *thread, int *status) {
     f32 x;
     f32 y;
     f32 z;
@@ -263,10 +229,10 @@ s32 x3_scriptSetTrap(SbThread *thread) {
     return 1;
 }
 
-s32 x3_trapShootAim();
+s32 x3_trapShootAim(void);
 
 /* Script native "shootTrap": aims the spawner at the first kind-0x10000 model (trapShootAim). Returns 1. */
-s32 x3_vmShootTrap(void) {
+int x3_vmShootTrap(SbThread *thread, int *status) {
     x3_trapShootAim();
     return 1;
 }
@@ -274,46 +240,37 @@ s32 x3_vmShootTrap(void) {
 s32 x3_trapClearAll(void);
 
 /* Script native "clearTrap": flags the kind-0x10000 models whose handler is trapStageStun (trapClearAll). Returns 1. */
-s32 x3_vmClearTrap(void) {
+int x3_vmClearTrap(SbThread *thread, int *status) {
     x3_trapClearAll();
     return 1;
 }
 
-s32 x3_minigameRun();
+void x3_minigameRun(void);
 
 /* Script native "minigame": resets the scene overlays (minigameRun). Returns 1. */
-s32 x3_vmMinigame(void) {
+int x3_vmMinigame(SbThread *thread, int *status) {
     x3_minigameRun();
     return 1;
 }
 
-s32 x3_vmArgGetOrDefault();
-
-s32 x3_intermissionScreenRun();
-
-extern short x3_gPendingIntermission[];
 
 /* Script native "setIntermis": argument 1 (default 0) is stored as the number of the pending intermission picture
- * (gPendingIntermission); a nonzero argument 2 (default 0) shows the intermission screen now (intermissionScreenRun).
- * Returns 1. */
-s32 x3_scriptIntermisSet(s32 thread) {
+ * (pendingMovie of the game loop block); a nonzero argument 2 (default 0) shows the intermission screen now
+ * (intermissionScreenRun). Returns 1. */
+int x3_scriptIntermisSet(SbThread *thread, int *status) {
     s32 storedHalfword;
     s32 applyImmediately;
 
     storedHalfword = x3_vmArgGetOrDefault(thread, 1, 0);
     applyImmediately = x3_vmArgGetOrDefault(thread, 2, 0);
-    x3_gPendingIntermission[0] = storedHalfword;
+    GAME_LOOP_BLOCK->pendingMovie = storedHalfword;
     if (applyImmediately != 0) {
         x3_intermissionScreenRun();
     }
     return 1;
 }
 
-s32 x3_vmArgGet();
-
-s32 x3_vmArgTagIsZero();
-
-s32 x3_padVibrationSmallStart();
+void x3_padVibrationSmallStart(s32 holdFrames);
 
 void x3_Vibration_Set_Strong(unsigned char startValue, unsigned char endValue, int framesTotal);
 
@@ -322,7 +279,7 @@ void x3_Vibration_Stop(void);
 /* Script native "vibration": pad value, duration, start strength (default 255) and end strength (default 0). When the
  * pad value or the duration is nonzero it latches the pad value and starts Vibration_Set_Strong; otherwise it stops the
  * vibration. Returns 1. */
-s32 x3_sbNativeVibrationStart(s32 thread) {
+int x3_sbNativeVibrationStart(SbThread *thread, int *status) {
     s32 latchedPadValue;
     s32 durationFrames;
     s32 startStrength;
@@ -361,26 +318,23 @@ void x3_gameAbortRequest(void);
 
 /* Script native "abort": sets loop flag bit 26 (gameAbortRequest: the game loop soft reset bit), which ends the
  * intermission screen at once. Returns 1. */
-s32 x3_scriptAbort(void) {
+int x3_scriptAbort(SbThread *thread, int *status) {
     x3_gameAbortRequest();
     return 1;
 }
 
 /* Script native "exist": returns 1 when a display model with the key of argument 1 exists (RgDispModelFindByKey), else
  * 0. */
-s32 x3_scriptExist(s32 thread) {
+int x3_scriptExist(SbThread *thread, int *status) {
     s32 stateSourceId;
     stateSourceId = x3_vmArgGet(thread, 1);
     return x3_RgDispModelFindByKey(stateSourceId) != 0;
 }
 
-s32 x3_VM_PLUGIN_CNT_GET();
-
-s32 x3_sbSlotJumpRequest();
 
 /* Script native "shadowRange": two arguments, the first and second loop scale in percent, stored as floats in the loop
  * runtime. Needs exactly two arguments. */
-s32 x3_scriptShadowRange(s32 thread) {
+int x3_scriptShadowRange(SbThread *thread, int *status) {
     s32 loopScaleFirstPercent;
     s32 loopScaleSecondPercent;
 
@@ -390,35 +344,28 @@ s32 x3_scriptShadowRange(s32 thread) {
     }
     loopScaleFirstPercent = x3_vmArgGet(thread, 1);
     loopScaleSecondPercent = x3_vmArgGet(thread, 2);
-    x3_gGameLoopRuntimeStorage->loopScaleSecond = (float)loopScaleSecondPercent / 100.0f;
-    x3_gGameLoopRuntimeStorage->loopScaleFirst = (float)loopScaleFirstPercent / 100.0f;
+    GAME_LOOP_BLOCK->shadowPlaneBottom = (float)loopScaleSecondPercent / 100.0f;
+    GAME_LOOP_BLOCK->shadowPlaneTop = (float)loopScaleFirstPercent / 100.0f;
     return 1;
 }
-
-typedef struct ActorOwnerBlock {
-    unsigned char unmodeled_000[0x830];
-    XenoActor *actor;
-} ActorOwnerBlock;
 
 typedef struct HidePartNames {
     const char *names[8];
 } HidePartNames;
 
 const HidePartNames x3_gActorHidePartNames[] = {
-    {x3_gSpaceSceneNames[0], x3_gSpaceSceneNames[1], x3_gSpaceSceneNames[2], x3_gSpaceSceneNames[3], x3_gSpaceSceneNames[4],
-     x3_gSpaceSceneNames[5], x3_gSpaceSceneNames[6], 0},
+    {x3_gSpaceSceneNames[0], x3_gSpaceSceneNames[1], x3_gSpaceSceneNames[2], x3_gSpaceSceneNames[3],
+     x3_gSpaceSceneNames[4], x3_gSpaceSceneNames[5], x3_gSpaceSceneNames[6], 0},
 };
 
-ActorOwnerBlock *x3_stateBlockGet(void);
-
-s32 x3_XenoActorHidePart(XenoActor *actor, const char *partName);
+int x3_XenoActorHidePart(XenoActor *actor, const char *partName);
 
 void x3_XenoActorSetFadeDistanceScale(float scale);
 
 /* Script native "setKonishi": seven optional arguments (default 0). Arguments 1 to 5 set bits 0x1 to 0x10 of
  * partHideFlags; argument 6 is a scale in percent passed to XenoActorSetFadeDistanceScale; a nonzero argument 7 hides
  * every part named in gActorHidePartNames on the state block actor. Returns 1. */
-s32 x3_sbNativeActorPartsHide(s32 thread) {
+int x3_sbNativeActorPartsHide(SbThread *thread, int *status) {
     s32 hideFirst;
     s32 hideSecond;
     s32 hideThird;
@@ -427,7 +374,7 @@ s32 x3_sbNativeActorPartsHide(s32 thread) {
     s32 modelScalePercent;
     s32 hideNamedParts;
     HidePartNames partNames;
-    ActorOwnerBlock *ownerBlock;
+    GameStateBlock *ownerBlock;
     s32 i;
 
     if (x3_vmArgTagIsZero(thread, 1) == 0) {
@@ -467,19 +414,19 @@ s32 x3_sbNativeActorPartsHide(s32 thread) {
     }
 
     if (hideFirst != 0) {
-        x3_gGameLoopRuntimeStorage->partHideFlags |= 0x1;
+        GAME_LOOP_BLOCK->displayFlags |= 0x1;
     }
     if (hideSecond != 0) {
-        x3_gGameLoopRuntimeStorage->partHideFlags |= 0x2;
+        GAME_LOOP_BLOCK->displayFlags |= 0x2;
     }
     if (hideThird != 0) {
-        x3_gGameLoopRuntimeStorage->partHideFlags |= 0x4;
+        GAME_LOOP_BLOCK->displayFlags |= 0x4;
     }
     if (hideFourth != 0) {
-        x3_gGameLoopRuntimeStorage->partHideFlags |= 0x8;
+        GAME_LOOP_BLOCK->displayFlags |= 0x8;
     }
     if (hideFifth != 0) {
-        x3_gGameLoopRuntimeStorage->partHideFlags |= 0x10;
+        GAME_LOOP_BLOCK->displayFlags |= 0x10;
     }
     if (modelScalePercent != 0) {
         x3_XenoActorSetFadeDistanceScale((float)modelScalePercent * 0.01f);
@@ -488,24 +435,17 @@ s32 x3_sbNativeActorPartsHide(s32 thread) {
         partNames = x3_gActorHidePartNames[0];
         ownerBlock = x3_stateBlockGet();
         for (i = 0; partNames.names[i] != 0; i++) {
-            x3_XenoActorHidePart(ownerBlock->actor, partNames.names[i]);
+            x3_XenoActorHidePart(ownerBlock->stageModel, partNames.names[i]);
         }
     }
     return 1;
 }
 
-typedef struct RgDispModel {
-    unsigned char unk_00[0x24];
-    s32 actorId;
-} RgDispModel;
-
-RgDispModel *x3_RgDispModelNextByKind();
-
-s32 x3_XenoActorSetSolverPasses();
+void x3_XenoActorSetSolverPasses(XenoActor *actor, int value);
 
 /* Script native "dynamaki": argument 1 is a timeout in frames (default 30), set on every kind-7 display model that has
  * an actor id (XenoActorSetSolverPasses). Returns 1. */
-s32 x3_sbNativeModelsTimeoutSet(s32 thread) {
+int x3_sbNativeModelsTimeoutSet(SbThread *thread, int *status) {
     RgDispModel *model;
     s32 timeoutFrames;
 
@@ -520,20 +460,20 @@ s32 x3_sbNativeModelsTimeoutSet(s32 thread) {
         if (model == 0) {
             break;
         }
-        if (model->actorId != 0) {
-            x3_XenoActorSetSolverPasses(model->actorId, timeoutFrames);
+        if (model->actor != 0) {
+            x3_XenoActorSetSolverPasses(model->actor, timeoutFrames);
         }
     }
     return 1;
 }
 
-s32 x3_warningEffectRelease();
+void x3_warningEffectRelease(void);
 
-s32 x3_warningOffFramesSet();
+void x3_warningOffFramesSet(s32 pendingCount);
 
 /* Script native "warningOff": argument 1 (default 0) is the pending count. Releases the scene effect handle
  * (warningEffectRelease), then sets the pending count when it is positive. Returns 1. */
-s32 x3_scriptWarningOff(s32 thread) {
+int x3_scriptWarningOff(SbThread *thread, int *status) {
     s32 pendingCount;
 
     if (x3_vmArgTagIsZero(thread, 1) == 0) {
@@ -548,46 +488,40 @@ s32 x3_scriptWarningOff(s32 thread) {
     return 1;
 }
 
-typedef struct RuntimeNativeMethod {
-    const char *name;
-    int (*func)();
-    s32 minimumArguments;
-} RuntimeNativeMethod;
+int x3_slotCreateBySelector(SbThread *thread, int *status);
+int x3_scriptJumpPos(SbThread *thread, int *status);
+int x3_sbNativeAlwaysSucceed(SbThread *thread, int *status);
+int x3_scriptMoviePlay(SbThread *thread, int *status);
+int x3_sbNativeCdUpdateMaxByte(SbThread *thread, int *status);
+int x3_scriptProgressGet(SbThread *thread, int *status);
+int x3_scriptEventPlay(SbThread *thread, int *status);
+int x3_sbNativeNoop(SbThread *thread, int *status);
+int x3_scriptJumpLocator(SbThread *thread, int *status);
+int x3_scriptFlagSet(SbThread *thread, int *status);
+int x3_scriptProgressSet(SbThread *thread, int *status);
+int x3_scriptEventHandlerSet(SbThread *thread, int *status);
+int x3_scriptFlagGet(SbThread *thread, int *status);
+int x3_scriptMapPreload(SbThread *thread, int *status);
+int x3_scriptMapJump(SbThread *thread, int *status);
+int x3_scriptDoorClose(SbThread *thread, int *status);
+int x3_scriptDoorOpen(SbThread *thread, int *status);
+int x3_scriptEncountBoss(SbThread *thread, int *status);
+int x3_scriptEncount(SbThread *thread, int *status);
+int x3_scriptFogOverrideSet(SbThread *thread, int *status);
+int x3_scriptSysParamGet(SbThread *thread, int *status);
+int x3_scriptMovingActorCreate(SbThread *thread, int *status);
+int x3_scriptSysParamSet(SbThread *thread, int *status);
+int x3_scriptColorFilterSet(SbThread *thread, int *status);
+int x3_scriptDoorFlagBitsSet(SbThread *thread, int *status);
+int x3_scriptDoorParamSet(SbThread *thread, int *status);
+int x3_scriptSlotPlace(SbThread *thread, int *status);
+int x3_scriptPlayerSpeedSet(SbThread *thread, int *status);
+int x3_scriptMapColorSet(SbThread *thread, int *status);
+int x3_scriptMapAlphaInvertSet(SbThread *thread, int *status);
+int x3_scriptFadeColorSet(SbThread *thread, int *status);
+int x3_scriptBattleMapSet(SbThread *thread, int *status);
 
-s32 x3_slotCreateBySelector();
-s32 x3_scriptJumpPos();
-s32 x3_sbNativeAlwaysSucceed();
-s32 x3_scriptMoviePlay();
-s32 x3_sbNativeCdUpdateMaxByte();
-s32 x3_scriptProgressGet();
-s32 x3_scriptEventPlay();
-s32 x3_sbNativeNoop();
-s32 x3_scriptJumpLocator();
-s32 x3_scriptFlagSet();
-s32 x3_scriptProgressSet();
-s32 x3_scriptEventHandlerSet();
-s32 x3_scriptFlagGet();
-s32 x3_scriptMapPreload();
-s32 x3_scriptMapJump();
-s32 x3_scriptDoorClose();
-s32 x3_scriptDoorOpen();
-s32 x3_scriptEncountBoss();
-s32 x3_scriptEncount();
-s32 x3_scriptFogOverrideSet();
-s32 x3_scriptSysParamGet();
-s32 x3_scriptMovingActorCreate();
-s32 x3_scriptSysParamSet();
-s32 x3_scriptColorFilterSet();
-s32 x3_scriptDoorFlagBitsSet();
-s32 x3_scriptDoorParamSet();
-s32 x3_scriptSlotPlace();
-s32 x3_scriptPlayerSpeedSet();
-s32 x3_scriptMapColorSet();
-s32 x3_scriptMapAlphaInvertSet();
-s32 x3_scriptFadeColorSet();
-s32 x3_scriptBattleMapSet();
-
-RuntimeNativeMethod x3_gSbRuntimeNativeTable[] = {
+SbNativeMethod x3_gSbRuntimeNativeTable[] = {
     {x3_gRuntimeNameSetNumber, x3_slotCreateBySelector, 2},
     {"setPos", x3_scriptSlotPlace, 1},
     {"setLocator", x3_scriptMovingActorCreate, 8},

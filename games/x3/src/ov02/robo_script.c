@@ -2,12 +2,32 @@
  * Original TU 91: 0x00ab1a40..0x00ab2f40 (35 functions)
  */
 #include "common.h"
+#include "ov02/battle_stat_flags.h"
+#include "ov02/robo_param.h"
+#include "ov02/robo_res.h"
+#include "ov02/robo_map.h"
+#include "ov02/robo_motion.h"
+#include "ov02/robo_order.h"
+#include "ov02/robo_deadseq.h"
+#include "ov02/robo_history.h"
+#include "ov02/robo_kaogura.h"
+#include "ov02/robo_pos.h"
+#include "ov02/robo_script.h"
+#include "ov02/robo_state.h"
+#include "ov02/robo_think.h"
+#include "ov02/robo_attackseq.h"
+#include "ov02/robo_attackseq_state.h"
+#include "ov02/robo_unit_natives.h"
+#include "ov02/roboFacing.h"
 #include "ov02/robo.h"
 #include "ov02/robo_cmd.h"
 #include "main/assert_fail.h"
 #include "ov02/kaogura.h"
 #include "ov02/robo_menu.h"
 #include "ov02/robo_battle.h"
+#include "main/sb_vm.h"
+#include "main/sb_natives.h"
+#include "main/battleHudWidgets.h"
 
 typedef int s32;
 
@@ -15,24 +35,23 @@ typedef signed char s8;
 
 typedef unsigned char u8;
 
-s32 x3_sbNativeBufferGet(s32);
+unsigned char *x3_sbNativeBufferGet(s32 nativeBufferId);
+void x3_sbRunThreads(void);
+int x3_sbImageLinkImports(struct SbImageHeader *image, struct SbImageHeader *library);
+void x3_sbStartImage(struct SbImageHeader *image);
 
 /* Returns the native buffer 1, which holds the robo script image. */
-s32 x3_roboScriptLoadImage(void) {
-    return x3_sbNativeBufferGet(1);
+struct SbImageHeader *x3_roboScriptLoadImage(void) {
+    return (struct SbImageHeader *)x3_sbNativeBufferGet(1);
 }
-
-s32 x3_sbRunThreads();
-s32 x3_sbImageLinkImports(s32);
-s32 x3_sbStartImage(s32);
 
 /* Links the image's imports, starts the image and runs its threads; a failed link asserts. */
 void x3_roboScriptStart(void) {
     extern const char x3_gRoboScriptSourceFile[];
-    s32 imageId;
+    struct SbImageHeader *imageId;
 
     imageId = x3_roboScriptLoadImage();
-    if (x3_sbImageLinkImports(imageId) == 0) {
+    if (x3_sbImageLinkImports(imageId, 0) == 0) {
         x3_assertFailed("bSuccess", x3_gRoboScriptSourceFile, 0x3B);
     }
     x3_sbStartImage(imageId);
@@ -44,11 +63,11 @@ void x3_roboScriptRunThreads(void) {
     x3_sbRunThreads();
 }
 
-s32 x3_sbThreadsRelease(s32);
+void x3_sbThreadsRelease(struct SbImageHeader *key);
 
 /* Releases the threads of the robo script image. */
 void x3_roboScriptReleaseThreads(void) {
-    s32 imageId;
+    struct SbImageHeader *imageId;
 
     imageId = x3_roboScriptLoadImage();
     x3_sbThreadsRelease(imageId);
@@ -74,31 +93,29 @@ const char x3_gRoboScriptInstanceMissingMessage[32] = "\245\244\245\363\245\271\
  * EN: Search failed: group:%d type:%d */
 const char x3_gRoboScriptSearchFailedFormat[40] = "\270\241\272\367\244\313\274\272\307\324 group:%d type:%d";
 
-s32 x3_roboUnitTblIndexFind(BattleActor *actor);
-s32 x3_sbThreadEnqueueByName(s32 imageId, const char *name, void *request);
 
 /* Enqueues a request for the thread named threadName on the robo script image. request[2] holds the unit slot of actor
  * (0 without an actor); in mode requestMode 2 extraByte is packed above it and extraWord goes to request[3]. */
 void x3_roboScriptEnqueueRequest(const char *threadName, int requestMode, BattleActor *actor, int extraByte,
                               int extraWord) {
-    s32 request[4];
+    SbMessage request;
     s32 unitSlot;
     u8 unitSlotByte;
-    s32 imageId;
+    struct SbImageHeader *imageId;
 
     unitSlot = 0;
     if (actor != 0) {
         unitSlot = x3_roboUnitTblIndexFind(actor);
     }
     unitSlotByte = unitSlot;
-    request[0] = requestMode;
-    request[2] = unitSlotByte;
+    request.kind = requestMode;
+    request.args[0] = unitSlotByte;
     if (requestMode == 2) {
-        request[3] = extraWord;
-        request[2] = unitSlotByte | ((extraByte & 0xFF) << 8);
+        request.args[1] = extraWord;
+        request.args[0] = unitSlotByte | ((extraByte & 0xFF) << 8);
     }
     imageId = x3_roboScriptLoadImage();
-    x3_sbThreadEnqueueByName(imageId, threadName, request);
+    x3_sbThreadEnqueueByName(imageId, threadName, &request);
 }
 
 /* Reads the tech and affordable flags of weapon command commandIndex of the unit in battleSlot into *hasTechOut and
@@ -132,18 +149,17 @@ void x3_roboScriptWeaponCommandFlags(s32 battleSlot, s32 commandIndex, s32 *hasT
     }
 }
 
-s32 x3_roboThinkActor(BattleActor *actor);
 
-/* The value roboThinkActor gives for the actor of unit. Logs when no actor has the unit; then the function returns
- * nothing (kept: the original falls through on that path). */
+/* Runs roboThinkActor for the actor of unit and returns 0 (roboThinkActor gives no value, and the caller ignores the result). Logs when no actor has the unit. */
 s32 x3_roboThinkForUnit(struct BattleUnit *unit) {
     struct BattleActor *actor = x3_roboBattleActorFindByUnit(unit);
 
     if (actor == 0) {
         x3_assertWarnFormatted(x3_gRoboScriptRoboName, x3_gRoboScriptSourceFile, 0xAC, x3_gRoboScriptInstanceMissingMessage);
     } else {
-        return x3_roboThinkActor(actor);
+        x3_roboThinkActor(actor);
     }
+    return 0;
 }
 
 /* 1 when the actor has a unit handle and its stats have hp above 0; 0 otherwise. */
@@ -159,7 +175,9 @@ s32 x3_roboActorIsAlive(BattleActor *actor) {
 
 /* Sort comparator of two battle actors by hp (not by turn order): -1 when the first has less hp, 1 when it has more,
  * else 0. The stats are read a second time after the first test (kept: the reload decides the emitted code). */
-s32 x3_roboActorCompareHp(BattleActor **firstBattleUnitSlot, BattleActor **secondBattleUnitSlot) {
+s32 x3_roboActorCompareHp(const void *firstSlotPointer, const void *secondSlotPointer) {
+    BattleActor *const *firstBattleUnitSlot = firstSlotPointer;
+    BattleActor *const *secondBattleUnitSlot = secondSlotPointer;
     BattleUnitSide *secondUnitSide;
     BattleUnitSide *firstUnitSide;
     BattleStats *secondStatsReloaded;
@@ -196,7 +214,9 @@ s32 x3_roboActorCompareHp(BattleActor **firstBattleUnitSlot, BattleActor **secon
 
 /* Sort comparator of two battle actors by activeMode of their unit stats: -1 when the first is lower, 1 when it is
  * higher, 0 when equal. Both stats are read again after the first check (kept: the reload decides the emitted code). */
-s32 x3_roboActorCompareActiveMode(BattleActor **firstBattleUnitSlot, BattleActor **secondBattleUnitSlot) {
+s32 x3_roboActorCompareActiveMode(const void *firstSlotPointer, const void *secondSlotPointer) {
+    BattleActor *const *firstBattleUnitSlot = firstSlotPointer;
+    BattleActor *const *secondBattleUnitSlot = secondSlotPointer;
     BattleUnitSide *secondUnitSide;
     BattleUnitSide *firstUnitSide;
     BattleStats *secondStatsReloaded;
@@ -230,7 +250,9 @@ s32 x3_roboActorCompareActiveMode(BattleActor **firstBattleUnitSlot, BattleActor
 }
 
 /* Orders two actors by rollBias (the rank): -1 when the first is lower, 1 when it is higher, else 0. */
-s32 x3_roboActorCompareRank(BattleActor **firstBattleUnitSlot, BattleActor **secondBattleUnitSlot) {
+s32 x3_roboActorCompareRank(const void *firstSlotPointer, const void *secondSlotPointer) {
+    BattleActor *const *firstBattleUnitSlot = firstSlotPointer;
+    BattleActor *const *secondBattleUnitSlot = secondSlotPointer;
     BattleUnitSide *secondUnitSide;
     BattleUnitSide *firstUnitSide;
     BattleStats *secondStatsReloaded;
@@ -265,7 +287,9 @@ s32 x3_roboActorCompareRank(BattleActor **firstBattleUnitSlot, BattleActor **sec
 
 /* Sort comparator of two battle actors by hitRate of their unit stats: -1 when the first is lower, 1 when it is higher,
  * 0 when equal. Both stats are read again after the first check (kept: the reload decides the emitted code). */
-s32 x3_roboActorCompareHitRate(BattleActor **firstBattleUnitSlot, BattleActor **secondBattleUnitSlot) {
+s32 x3_roboActorCompareHitRate(const void *firstSlotPointer, const void *secondSlotPointer) {
+    BattleActor *const *firstBattleUnitSlot = firstSlotPointer;
+    BattleActor *const *secondBattleUnitSlot = secondSlotPointer;
     BattleUnitSide *secondUnitSide;
     BattleUnitSide *firstUnitSide;
     BattleStats *secondStatsReloaded;
@@ -300,7 +324,9 @@ s32 x3_roboActorCompareHitRate(BattleActor **firstBattleUnitSlot, BattleActor **
 
 /* Sort comparator of two battle actors by physAttack of their unit stats: -1 when the first is lower, 1 when it is
  * higher, 0 when equal. Both stats are read again after the first check (kept: the reload decides the emitted code). */
-s32 x3_roboActorComparePhysAttack(BattleActor **firstBattleUnitSlot, BattleActor **secondBattleUnitSlot) {
+s32 x3_roboActorComparePhysAttack(const void *firstSlotPointer, const void *secondSlotPointer) {
+    BattleActor *const *firstBattleUnitSlot = firstSlotPointer;
+    BattleActor *const *secondBattleUnitSlot = secondSlotPointer;
     BattleUnitSide *secondUnitSide;
     BattleUnitSide *firstUnitSide;
     BattleStats *secondStatsReloaded;
@@ -333,11 +359,9 @@ s32 x3_roboActorComparePhysAttack(BattleActor **firstBattleUnitSlot, BattleActor
     return firstStatsReloaded->physAttack > secondStatsReloaded->physAttack;
 }
 
-s32 x3_vmArgGet(s32 thread, s32 argIndex);
-BattleActor *x3_roboCurrentBattleUnitGet(s32 unitId);
 
 /* VM native: pushes the value (second argument) onto the unit's queue; asserts when the unit is missing. */
-s32 x3_roboVmObjectSetValue(s32 thread) {
+int x3_roboVmObjectSetValue(SbThread *thread, int *status) {
     extern const char x3_gRoboScriptSourceFile[];
     s32 queuedValue;
     s32 unitId;
@@ -355,7 +379,7 @@ s32 x3_roboVmObjectSetValue(s32 thread) {
 }
 
 /* VM native: asserts that the unit's queue is not empty and flags it; asserts when the unit is missing. */
-s32 x3_roboVmObjectReset(s32 thread) {
+int x3_roboVmObjectReset(SbThread *thread, int *status) {
     extern const char x3_gRoboScriptSourceFile[];
     s32 unitId;
     BattleActor *battleUnit;
@@ -370,11 +394,10 @@ s32 x3_roboVmObjectReset(s32 thread) {
     return 1;
 }
 
-void x3_roboNoOp(BattleActor *actor);
 
 /* VM native: calls roboNoOp on the unit named by the first argument; reports through assertWarnFormatted when that unit
  * is missing. Returns 1. */
-s32 x3_roboScriptNativeNoOp(s32 thread) {
+int x3_roboScriptNativeNoOp(SbThread *thread, int *status) {
     extern const char x3_gRoboScriptSourceFile[];
     s32 unitId;
     BattleActor *battleUnit;
@@ -389,11 +412,10 @@ s32 x3_roboScriptNativeNoOp(s32 thread) {
     return 1;
 }
 
-void x3_roboParamAdjustCurrent(BattleActor *actor, s32 delta);
 
 /* VM native: adds the second argument, clamped to -300..300, to the current points of the unit in the first argument
  * when its activeMode is 0, then publishes the entry records. */
-s32 x3_roboScriptNativeAddPoints(s32 thread) {
+int x3_roboScriptNativeAddPoints(SbThread *thread, int *status) {
     s32 unitSlot;
     s32 amount;
     s32 clampedAmount;
@@ -417,12 +439,10 @@ s32 x3_roboScriptNativeAddPoints(s32 thread) {
     return 1;
 }
 
-s32 x3_entryStopWait(s32);
-s32 x3_roboBattleFlowSetInputActive(s32);
 
 /* VM native: calls roboBattleFlowSetInputActive(1), then entryStopWait with the inverse of the first argument (1 when
  * it is 0). */
-s32 x3_roboScriptNativeStopWait(s32 thread) {
+int x3_roboScriptNativeStopWait(SbThread *thread, int *status) {
     s32 entryRunFlag;
 
     entryRunFlag = x3_vmArgGet(thread, 1);
@@ -431,11 +451,10 @@ s32 x3_roboScriptNativeStopWait(s32 thread) {
     return 1;
 }
 
-s32 x3_roboFlowPhaseIsIdle();
 
 /* Wait callback of the eventEnd native: waits while the battle flow phase is not idle; once it is idle it stops the
  * entry wait and switches the battle flow input off. */
-s32 x3_roboScriptNativeEventEndWait(s32 thread, s32 *done) {
+int x3_roboScriptNativeEventEndWait(SbThread *thread, int *done) {
     if (x3_roboFlowPhaseIsIdle() == 0) {
         *done = 1;
     } else {
@@ -445,12 +464,10 @@ s32 x3_roboScriptNativeEventEndWait(s32 thread, s32 *done) {
     return 1;
 }
 
-const FaceCutInImage *x3_roboFacePictureGet();
-const char **x3_roboVoiceLineGet();
 
 /* VM native: starts a sound slot with the first, fourth arguments as given and the second and third
  * resolved by roboFacePictureGet and roboVoiceLineGet. */
-s32 x3_roboVmDispatchFourArgs(s32 thread) {
+int x3_roboVmDispatchFourArgs(SbThread *thread, int *status) {
     const FaceCutInImage *appliedSecond;
     s32 thirdArg;
     s32 secondArg;
@@ -469,11 +486,10 @@ s32 x3_roboVmDispatchFourArgs(s32 thread) {
 }
 
 extern const char *x3_roboKeyedEntryArg[];
-s32 x3_vmStringGet();
 
 /* VM native: like roboVmDispatchFourArgs, but the third argument is a keyed entry stored in roboKeyedEntryArg. */
-s32 x3_roboVmDispatchKeyed(s32 thread) {
-    s32 keyedEntry;
+int x3_roboVmDispatchKeyed(SbThread *thread, int *status) {
+    char *keyedEntry;
     s32 secondArg;
     s32 firstArg;
     s32 fourthArg;
@@ -485,7 +501,7 @@ s32 x3_roboVmDispatchKeyed(s32 thread) {
     entryKey = x3_vmArgGet(thread, 3);
     keyedEntry = x3_vmStringGet(thread, entryKey);
     fourthArg = x3_vmArgGet(thread, 4);
-    x3_roboKeyedEntryArg[0] = (const char *)keyedEntry;
+    x3_roboKeyedEntryArg[0] = keyedEntry;
     appliedSecond = x3_roboFacePictureGet(secondArg);
     x3_faceCutInStart(firstArg, appliedSecond, x3_roboKeyedEntryArg, fourthArg);
     return 1;
@@ -494,19 +510,17 @@ s32 x3_roboVmDispatchKeyed(s32 thread) {
 s32 x3_eventMessagesEnd();
 
 /* Wait callback of the kaoWait native: waits until every face cut-in is free (faceCutInsAllFree). */
-s32 x3_roboScriptNativeFaceCutInsWait(s32 thread, s32 *done) {
+int x3_roboScriptNativeFaceCutInsWait(SbThread *thread, int *done) {
     if (x3_faceCutInsAllFree() == 0) {
         *done = 1;
     }
     return 1;
 }
 
-s32 x3_roboParamCanStartMode(BattleActor *battleUnit, s32 mode);
-s32 x3_roboModeIsActive(BattleActor *battleUnit, s32 mode);
 
 /* VM native: the unit table index of the first unit whose battleKey is the second argument, searched in the enemy slots
  * (4..12) when the first argument is 1 and in the party slots (0..3) otherwise; -1 when none. */
-s32 x3_roboScriptNativeFindByKey(s32 thread) {
+int x3_roboScriptNativeFindByKey(SbThread *thread, int *status) {
     extern const char x3_gRoboScriptSourceFile[];
     BattleActor *battleActor;
     s32 searchRange;
@@ -536,16 +550,12 @@ s32 x3_roboScriptNativeFindByKey(s32 thread) {
     return -1;
 }
 
-s32 x3_roboActorIsAlive(BattleActor *actor);
-s32 x3_roboActorCompareActiveMode(BattleActor **firstBattleUnitSlot, BattleActor **secondBattleUnitSlot);
-s32 x3_roboActorCompareHitRate(BattleActor **firstBattleUnitSlot, BattleActor **secondBattleUnitSlot);
-s32 x3_roboActorComparePhysAttack(BattleActor **firstBattleUnitSlot, BattleActor **secondBattleUnitSlot);
-s32 x3_xglSRand(void);
+unsigned short x3_xglSRand(void);
 
 /* VM native: picks one living unit (roboActorIsAlive) of the searched slots (enemy slots 4..12 when the first argument
  * is 1, party slots 0..3 otherwise) by pickMode (the second argument, cases 0..17); returns its unit table index, or -1
  * when none is alive. */
-s32 x3_roboMethodSearchTarget(s32 thread) {
+int x3_roboMethodSearchTarget(SbThread *thread, int *status) {
     extern const char x3_gRoboScriptSourceFile[];
     BattleActor *candidates[13];
     BattleActor *chosen;
@@ -581,31 +591,31 @@ s32 x3_roboMethodSearchTarget(s32 thread) {
     switch (pickMode) {
     case 0: chosen = candidates[x3_xglSRand() % candidateCount]; break;
     case 1:
-        qsort(candidates, candidateCount, 4, x3_roboActorCompareHp);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorCompareHp);
         chosen = candidates[0];
         break;
     case 2:
-        qsort(candidates, candidateCount, 4, x3_roboActorCompareHp);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorCompareHp);
         chosen = candidates[candidateCount - 1];
         break;
     case 3:
-        qsort(candidates, candidateCount, 4, x3_roboActorCompareActiveMode);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorCompareActiveMode);
         chosen = candidates[0];
         break;
     case 4:
-        qsort(candidates, candidateCount, 4, x3_roboActorCompareActiveMode);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorCompareActiveMode);
         chosen = candidates[candidateCount - 1];
         break;
     case 5:
-        qsort(candidates, candidateCount, 4, x3_roboActorCompareRank);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorCompareRank);
         chosen = candidates[0];
         break;
     case 6:
-        qsort(candidates, candidateCount, 4, x3_roboActorCompareRank);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorCompareRank);
         chosen = candidates[candidateCount - 1];
         break;
     case 7:
-        qsort(candidates, candidateCount, 4, x3_roboActorCompareRank);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorCompareRank);
         chosen = candidates[x3_xglSRand() % candidateCount];
         {
             s32 i;
@@ -619,15 +629,15 @@ s32 x3_roboMethodSearchTarget(s32 thread) {
         }
         break;
     case 8:
-        qsort(candidates, candidateCount, 4, x3_roboActorCompareHitRate);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorCompareHitRate);
         chosen = candidates[0];
         break;
     case 9:
-        qsort(candidates, candidateCount, 4, x3_roboActorCompareHitRate);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorCompareHitRate);
         chosen = candidates[candidateCount - 1];
         break;
     case 10:
-        qsort(candidates, candidateCount, 4, x3_roboActorCompareHitRate);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorCompareHitRate);
         randomCandidate = candidates[x3_xglSRand() % candidateCount];
         chosen = randomCandidate;
         if (candidateCount >= 2) {
@@ -635,15 +645,15 @@ s32 x3_roboMethodSearchTarget(s32 thread) {
         }
         break;
     case 11:
-        qsort(candidates, candidateCount, 4, x3_roboActorComparePhysAttack);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorComparePhysAttack);
         chosen = candidates[0];
         break;
     case 12:
-        qsort(candidates, candidateCount, 4, x3_roboActorComparePhysAttack);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorComparePhysAttack);
         chosen = candidates[candidateCount - 1];
         break;
     case 13:
-        qsort(candidates, candidateCount, 4, x3_roboActorComparePhysAttack);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorComparePhysAttack);
         randomCandidate = candidates[x3_xglSRand() % candidateCount];
         chosen = randomCandidate;
         if (candidateCount >= 2) {
@@ -651,7 +661,7 @@ s32 x3_roboMethodSearchTarget(s32 thread) {
         }
         break;
     case 14:
-        qsort(candidates, candidateCount, 4, x3_roboActorCompareHp);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorCompareHp);
         chosen = candidates[x3_xglSRand() % candidateCount];
         {
             s32 i;
@@ -665,7 +675,7 @@ s32 x3_roboMethodSearchTarget(s32 thread) {
         }
         break;
     case 15:
-        qsort(candidates, candidateCount, 4, x3_roboActorCompareHp);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorCompareHp);
         chosen = candidates[x3_xglSRand() % candidateCount];
         {
             s32 i;
@@ -679,7 +689,7 @@ s32 x3_roboMethodSearchTarget(s32 thread) {
         }
         break;
     case 16:
-        qsort(candidates, candidateCount, 4, x3_roboActorCompareHp);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorCompareHp);
         chosen = candidates[x3_xglSRand() % candidateCount];
         {
             s32 i;
@@ -693,7 +703,7 @@ s32 x3_roboMethodSearchTarget(s32 thread) {
         }
         break;
     case 17:
-        qsort(candidates, candidateCount, 4, x3_roboActorCompareHp);
+        qsort(candidates, candidateCount, sizeof(BattleActor *), x3_roboActorCompareHp);
         chosen = candidates[x3_xglSRand() % candidateCount];
         {
             s32 i;
@@ -716,7 +726,7 @@ s32 x3_roboMethodSearchTarget(s32 thread) {
 
 /* VM native: stores the battle slot of the target unit (second argument) into the unit's unitIndex; asserts
  * when the target is missing. */
-s32 x3_roboVmUnitStoreResult(s32 thread) {
+int x3_roboVmUnitStoreResult(SbThread *thread, int *status) {
     extern const char x3_gRoboScriptSourceFile[];
     s32 unitId;
     s32 targetUnitId;
@@ -746,7 +756,7 @@ s32 x3_roboVmUnitStoreResult(s32 thread) {
 
 /* VM native: sets unitIndex of the unit in the first argument to the battle slot (0..12) of the first unit whose
  * battleKey is the second argument; asserts when the unit in the first argument is missing. */
-s32 x3_roboScriptNativeSetUnitIndex(s32 thread) {
+int x3_roboScriptNativeSetUnitIndex(SbThread *thread, int *status) {
     extern const char x3_gRoboScriptSourceFile[];
     BattleActor *battleActor;
     BattleActor *currentActor;
@@ -773,7 +783,7 @@ s32 x3_roboScriptNativeSetUnitIndex(s32 thread) {
 }
 
 /* VM native: returns the battle slot of the unit; asserts and returns -1 when the unit is missing. */
-s32 x3_roboVmUnitGetValue(s32 thread) {
+int x3_roboVmUnitGetValue(SbThread *thread, int *status) {
     extern const char x3_gRoboScriptSourceFile[];
     BattleActor *battleUnit;
     s32 unitId;
@@ -793,7 +803,7 @@ s32 x3_roboVmUnitGetValue(s32 thread) {
 
 /* VM native: 1 when roboParamCanStartMode allows the mode (second argument) for the unit in the first argument; 0
  * otherwise. Asserts when the unit is missing. */
-s32 x3_roboScriptNativeCanStartMode(s32 thread) {
+int x3_roboScriptNativeCanStartMode(SbThread *thread, int *status) {
     extern const char x3_gRoboScriptSourceFile[];
     s32 unitId;
     s32 modeNumber;
@@ -812,7 +822,7 @@ s32 x3_roboScriptNativeCanStartMode(s32 thread) {
 
 /* VM native: 1 when roboModeIsActive holds for the mode (second argument) of the unit in the first argument; 0
  * otherwise. Asserts when the unit is missing. */
-s32 x3_roboScriptNativeModeActive(s32 thread) {
+int x3_roboScriptNativeModeActive(SbThread *thread, int *status) {
     extern const char x3_gRoboScriptSourceFile[];
     s32 unitId;
     s32 modeNumber;
@@ -830,7 +840,7 @@ s32 x3_roboScriptNativeModeActive(s32 thread) {
 }
 
 /* VM native: ORs the flags (second argument) into the unit's actorFlags; asserts when the unit is missing. */
-s32 x3_roboVmUnitAddFlags(s32 thread) {
+int x3_roboVmUnitAddFlags(SbThread *thread, int *status) {
     extern const char x3_gRoboScriptSourceFile[];
     s32 addedFlags;
     s32 unitId;
@@ -850,8 +860,8 @@ s32 x3_roboVmUnitAddFlags(s32 thread) {
 }
 
 /* VM native: starts the keyed entry for the unit (-1: no target unit). */
-s32 x3_roboVmStartEntry(s32 thread) {
-    s32 keyedEntry;
+int x3_roboVmStartEntry(SbThread *thread, int *status) {
+    char *keyedEntry;
     s32 unitId;
     BattleActor *targetBattleUnit;
     s32 entryKey;
@@ -863,18 +873,16 @@ s32 x3_roboVmStartEntry(s32 thread) {
     if (unitId != -1) {
         targetBattleUnit = x3_roboCurrentBattleUnitGet(unitId);
     }
-    x3_battleEntryStartWithMode((const char *)keyedEntry, targetBattleUnit, 0);
+    x3_battleEntryStartWithMode(keyedEntry, targetBattleUnit, 0);
     return 1;
 }
 
-s32 x3_battleMessageStart();
-s32 x3_battleMessageOpen();
 
 /* VM native: starts the message window text of the keyed entry (the seVoice names are leftover labels: no voice plays),
  * then enables the message window. The fourth argument is read and ignored (kept: the read is part of the original's
  * sequence). */
-s32 x3_roboVmMessageWindowStart(s32 thread) {
-    s32 keyedEntry;
+int x3_roboVmMessageWindowStart(SbThread *thread, int *status) {
+    char *keyedEntry;
     s32 secondArg;
     s32 firstArg;
     s32 entryKey;
@@ -889,27 +897,25 @@ s32 x3_roboVmMessageWindowStart(s32 thread) {
     return 1;
 }
 
-s32 x3_battleMessageIsOpen();
 
 /* Wait callback: done once the message window is enabled. */
-s32 x3_roboWaitMessageWindowEnabled(s32 thread, s32 *done) {
+int x3_roboWaitMessageWindowEnabled(SbThread *thread, int *done) {
     if (x3_battleMessageIsOpen() != 0) {
         *done = 1;
     }
     return 1;
 }
 
-s32 x3_battleMessageClose();
 
 /* VM native: disables the message window. */
-s32 x3_roboVmMessageWindowStop(void) {
+int x3_roboVmMessageWindowStop(SbThread *thread, int *status) {
     x3_battleMessageClose();
     return 1;
 }
 
 /* The unit table index of the first party slot (0..3) whose unit has a handle, hp above 0 and active set; -1 when none.
  */
-s32 x3_roboScriptFirstLivingPartyIndex(void) {
+int x3_roboScriptFirstLivingPartyIndex(SbThread *thread, int *status) {
     extern const char x3_gRoboScriptSourceFile[];
     BattleActor *battleActor;
     BattleStats *stats;

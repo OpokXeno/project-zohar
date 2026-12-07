@@ -193,6 +193,11 @@ const char *x3_helpLineGetText(void) {
     return gHelpLineText;
 }
 
+/* Returns the help line offset. */
+s32 x3_helpLineGetOffset(void) {
+    return gHelpLineOffset;
+}
+
 /* Snaps gHelpLineOffset to gHelpLineTargetOffset at once. */
 void x3_helpLineSnapOffset(void) {
     gHelpLineOffset = gHelpLineTargetOffset;

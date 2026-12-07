@@ -1,18 +1,44 @@
+/* The game's sound layer: sound numbers, bank slots, channels and the four ADX sound slots.
+ *
+ * For the port, the calls of the original's sound driver client and of its ADX stream library are
+ * replaced by the port's sound system (x3_sound.h): x3_sndf_* for the driver, x3_snd_stream_* for the
+ * stream players. The game logic around them (numbering, channel states, ramps, layout modes) is
+ * unchanged. The names the original gave to words inside gSoundRecordBlock (the channel state words,
+ * the start volumes, the default slot level) are its fields here. ADX files are named by their game
+ * path instead of a disc location key. */
 #include "common.h"
 #include "main/xgl_cd.h"
 #include "main/sound_driver.h"
-#include "main/sce_libgraph.h"
-#include "main/ee_stdarg.h"
 #include "shared.h"
 #include "main/se_volume.h"
+#include "x3_sound.h"
+#include "x3_original_defect.h"
+
+#include "zohar/zlog.h"
+
+#include <stdarg.h>
 
 typedef int s32;
-extern s32 gSoundVoiceVolume[];
 
 /* Marks channel voiceIndex for stopping: it writes 0x200 (number 0, state 2) into its state word. Nothing to do with
  * volume. */
 void x3_soundChannelMarkStop(s32 voiceIndex) {
-    gSoundVoiceVolume[voiceIndex] = 0x200;
+    /* The original wrote any index it was given into the words after the channel states. Only the
+     * handle of a channel (1 to 63) reaches here from the game's data. */
+    if (voiceIndex < 0 || voiceIndex >= SOUND_CHANNEL_COUNT) {
+        /* B45: a channel index outside the 64 channel states would write past them */
+        X3_ORIGINAL_DEFECT(B45, "a sound channel index outside the channel states is ignored");
+        return;
+    }
+    x3_gSoundRecordBlock.channelStates[voiceIndex].word = 0x200;
+}
+
+/* The ADX player of a sound slot, or null (for the battle face cut-ins, which tap slot 1). */
+X3SndStream *x3_soundSlotStream(int soundSlotNumber) {
+    if (soundSlotNumber < 0 || soundSlotNumber >= SOUND_SLOT_RECORDS) {
+        return 0;
+    }
+    return x3_gSoundRecordBlock.soundSlotRecords[soundSlotNumber].stream;
 }
 
 /* The slot record of soundSlotNumber when it is in range and has a work buffer, else 0. */
@@ -31,12 +57,11 @@ SoundSlot *x3_soundSlotGet(int soundSlotNumber) {
 
 
 #define SOUND_PATH_SEPARATOR 0x5C /* backslash */
-#define SOUND_SECTOR_SIZE 0x800u
 
-/* Builds "snd\dir\file.ext" (slashes in fileName become backslashes) into path, looks the file up on disc and
- * replaces the path with the location string "%08x.%08x": start sector and sector count in hex. */
+/* Builds "snd\dir\file.ext" (slashes in fileName become backslashes) into path. The original then looked the
+ * file up on the disc and replaced the path with its location ("%08x.%08x", start sector and sector count), which
+ * its stream library took. The port's stream players open files by their game path, so the path is kept. */
 void x3_soundFileKeyBuild(char *path, const char *dirName, const char *fileName, const char *ext) {
-    CdFilePosition position;
     char *cursor;
     const char *sourceCursor;
     char character;
@@ -61,22 +86,32 @@ void x3_soundFileKeyBuild(char *path, const char *dirName, const char *fileName,
     sourceCursor = ext;
     while ((*cursor++ = *sourceCursor++) != 0) {
     }
-    x3_xglCdCheckFile(path, &position);
-    sprintf(path, "%08x.%08x", position.lbn, (position.stored_bytes + SOUND_SECTOR_SIZE - 1) / SOUND_SECTOR_SIZE);
 }
 
-s32 soundIopParam();
-
-/* Writes the effect return level outputVolume to the four registers (0xB80, 0xC80, 0xB81 and 0xC81 of chip 1,
- * register group 0x8010). */
+/* Writes the effect return level outputVolume to the left and right return of both cores (the registers 0xB80,
+ * 0xC80, 0xB81 and 0xC81 of the original's sound library). */
 void x3_soundEffectReturnWrite(s32 outputVolume) {
-    soundIopParam(1, 0x8010, 0xB80, outputVolume);
-    soundIopParam(1, 0x8010, 0xC80, outputVolume);
-    soundIopParam(1, 0x8010, 0xB81, outputVolume);
-    soundIopParam(1, 0x8010, 0xC81, outputVolume);
+    x3_snd_effect_return_write(0, 0, outputVolume);
+    x3_snd_effect_return_write(0, 1, outputVolume);
+    x3_snd_effect_return_write(1, 0, outputVolume);
+    x3_snd_effect_return_write(1, 1, outputVolume);
 }
 
-extern unsigned char gSoundVolumeCurve[];
+/* A level of 0x8000 + n selects reverb preset n. The original looked it up as gSoundVolumeCurve[0x8000 + n], which
+ * lands in two data words of xgl_jpeg.c (0x0064280F and 0): presets 0 to 3 are 15, 40, 100 and 0, and 4 to 7 read 0.
+ * The eight bytes are kept here as the table. */
+#define SOUND_PRESET_BASE 0x8000
+#define SOUND_PRESET_BYTES 8
+static const unsigned char sSoundReturnPresets[SOUND_PRESET_BYTES] = {15, 40, 100, 0, 0, 0, 0, 0};
+
+static int soundReturnPreset(int level) {
+    if (level - SOUND_PRESET_BASE >= SOUND_PRESET_BYTES) {
+        /* B46: a preset number above 7 read further data of the original, it gives 0 here */
+        X3_ORIGINAL_DEFECT(B46, "a reverb preset number above 7 gives the level 0");
+        return 0;
+    }
+    return sSoundReturnPresets[level - SOUND_PRESET_BASE];
+}
 
 /* Sets the effect (reverb) return level to requestedVolume. A value above 0x7FFF is looked up in gSoundVolumeCurve
  * first. A negative value writes nothing. Returns the level read back from register 0x8020/0xB80 before the call. */
@@ -85,10 +120,10 @@ s32 x3_soundEffectReturnSet(s32 requestedVolume) {
     s32 volume;
 
     volume = requestedVolume;
-    previousVolume = soundIopParam(1, 0x8020, 0xB80);
+    previousVolume = x3_snd_effect_return_read(0, 0);
     if (volume >= 0) {
         if (volume > 0x7FFF) {
-            volume = gSoundVolumeCurve[volume] * 0x102;
+            volume = soundReturnPreset(volume) * 0x102;
         }
         x3_soundEffectReturnWrite(volume);
     }
@@ -102,42 +137,19 @@ int x3_seVolumeRampSet(VolumeRamp *ramp, int level, int levelPerStep);
 s32 x3_soundEffectReturnRamp(s32 level, s32 levelPerStep) {
     if (level >= 0) {
         if (level > 0x7FFF) {
-            level = gSoundVolumeCurve[level];
+            level = soundReturnPreset(level);
         }
         level = x3_seVolumeRampSet(&x3_gSoundRecordBlock.effectReturnRamp, level, levelPerStep);
     }
     return x3_soundEffectReturnSet(level * 0x102);
 }
 
-/* Sends a sound driver command (0xA0nn0000 group) for a channel with one argument. */
-int soundDriverSendCommand(int channel, unsigned int command, int argument);
 int x3_soundBankSlotRelease(int channel);
 void x3_soundFileKeyBuild(char *path, const char *dirName, const char *fileName, const char *ext);
 int x3_sndfDriverReset(void);
-int korgEvagAllUnitsSoundOff(void);
 
-/* An older layout of the sound control block (unused: no code reads it, and it does not match gSoundRecordBlock): a
- * 16-byte head with the layout mode, the levels and the effect return ramp, then the two sound slots soundSlots. */
-typedef union SoundControl {
-    struct {
-        unsigned char initialized; /* +0x00: nonzero once the driver setup has run */
-        unsigned char unmodeled_01[2];
-        unsigned char mode;          /* +0x03: number of the loaded mode (seBgmLoad) */
-        unsigned char master_volume; /* +0x04: scales every level */
-        unsigned char master_level;  /* +0x05: default master (music) level */
-        unsigned char voice_level;   /* +0x06: default voice level */
-        unsigned char slot_level;    /* +0x07: default sound slot level */
-        unsigned char unmodeled_08[4];
-        VolumeRamp effect_return_ramp; /* +0x0C */
-        SoundSlot soundSlots[2];       /* +0x10 */
-    };
-    /* The head has a slot's layout too; soundSlotReopen indexes the slots as soundSlotRecords[index + 1]. */
-    SoundSlot soundSlotRecords[3];
-} SoundControl;
 
 typedef signed char s8;
-
-extern s32 gSoundDriverWorkPointer[];
 
 /* Ids below SOUND_RANGE_IDS take their channel range from the bank slot boundary row of the current layout mode. */
 #define SOUND_RANGE_IDS 0x100
@@ -202,8 +214,6 @@ typedef struct SeBankHeader {
 
 #define SE_BANK_KIND_MASK 0xF
 
-void soundSlotRegisterNumberedBank(int slot, void *bank);
-void soundSlotRegisterBank(int slot, void *bank);
 
 /* Registers a sound bank with the driver and assigns the channel ranges of its entries. */
 void x3_seBankRegister(int bankSlot, void *bank, int numbered) {
@@ -213,13 +223,10 @@ void x3_seBankRegister(int bankSlot, void *bank, int numbered) {
     int channelOffset;
     int length;
 
-    if (numbered != 0) {
-        soundSlotRegisterNumberedBank(bankSlot, bank);
-    } else {
-        /* kept: this assignment and the one after the join give the original's copy of bank in both branches. */
-        bankHeader = bank;
-        soundSlotRegisterBank(bankSlot, bank);
-    }
+    /* The original handed a numbered bank over without waiting and waited for the others. The port's driver
+     * registers a bank at once, so both calls are the same. */
+    (void)numbered;
+    x3_sndf_bank_register(bankSlot, bank);
     bankHeader = bank;
     entryTable = (SeBankEntry *)((unsigned char *)bankHeader + bankHeader->entryTableOffset);
     if ((SeBankEntry *)bankHeader != entryTable) {
@@ -308,27 +315,18 @@ void x3_seBankInstall(int id, void *bankAddress) {
     }
 }
 
-void seBankLoadFile();
-
-/* Stops the channels of slot id, then loads the numbered bank file (location built by soundFileKeyBuild from the
- * "dat" folder) with seBankLoadFile for slot id, from gSoundDriverWorkPointer[0] with size 0x20000. A null number only
- * stops the slot. */
+/* Stops the channels of slot id. The original then let its driver load snd\dat\<number>.dat into the slot through
+ * the driver work area. Nothing calls this function and the folder holds no such file, so the port keeps only the
+ * release. A null number only stops the slot in the original too. */
 void x3_seBankLoadNumbered(s32 id, const char *number) {
-    s8 bankLocation[0x100];
-
+    (void)number;
     x3_soundBankSlotRelease(id);
-    if (number != 0) {
-        x3_soundFileKeyBuild(bankLocation, "dat", number, ".dat");
-        seBankLoadFile(id, bankLocation, gSoundDriverWorkPointer[0], 0x20000, 0, 0);
-    }
 }
-
-int soundBankLoadStatus(int id);
 
 /* Reports the load state of sound bank `id`: 0 when idle or finished (status 0 or 2),
  * -2 on error (status 3), otherwise the raw status returned by soundBankLoadStatus. */
 int x3_seBankBusy(int id) {
-    int loadStatus = soundBankLoadStatus(id);
+    int loadStatus = x3_sndf_bank_status(id);
 
     if (loadStatus == 0) {
         return 0;
@@ -344,17 +342,25 @@ int x3_seBankBusy(int id) {
 
 void x3_seVoiceStart(unsigned int voice, unsigned int volume, unsigned int pan);
 void x3_seBankInstall(int id, void *bankAddress);
-void soundDriverSendUploadBlock(unsigned int a0, int a1);
 
-/* Reads the master bank snd\dat\Master.dap to 0x01F00000, installs it as slot 0 and sends soundDriverSendUploadBlock
- * (0xA4000000, 0x600). */
+/* The buffer the master bank is read into. The original read it to the fixed address 0x01F00000, which later code
+ * reuses: the driver keeps its own copy of the bank, so the buffer is free after the install. The file of the discs
+ * is 395,328 bytes. */
+#define SOUND_MASTER_BANK_BYTES 0x80000
+static unsigned char sSoundMasterBank[SOUND_MASTER_BANK_BYTES] __attribute__((aligned(64)));
+
+/* Reads the master bank snd\dat\Master.dap, installs it as slot 0 and sends the driver block (0xA4000000, 0x600). */
 void x3_seLoadMasterBank(void) {
-    x3_xglCdReadFile("snd\\dat\\Master.dap", (void *)0x01F00000, 0, 0);
-    x3_seBankInstall(0, (void *)0x01F00000);
-    soundDriverSendUploadBlock(0xA4000000, 0x600);
-}
+    CdFilePosition position;
 
-int soundChannelClearActive(int channel);
+    if (x3_xglCdCheckFile("snd\\dat\\Master.dap", &position) != 0 || position.stored_bytes > SOUND_MASTER_BANK_BYTES) {
+        zlog_write(zlog_channel("x3.sound"), ZLOG_ERROR, "snd\\dat\\Master.dap is missing or larger than its buffer");
+        return;
+    }
+    x3_xglCdReadFile("snd\\dat\\Master.dap", sSoundMasterBank, 0, 0);
+    x3_seBankInstall(0, sSoundMasterBank);
+    x3_sndf_upload_block(0xA4000000, 0x600);
+}
 
 /* Releases a bank slot (sends command 0xA0001100 and clears its active state), or for a negative id every slot
  * from 4 (id -1) or 7 (any other negative id) up to 47. */
@@ -364,22 +370,25 @@ int x3_soundBankSlotRelease(int channel) {
     if (channel < 0) {
         i = (channel == -1) ? 4 : 7;
         for (; i < 48; i++) {
-            soundChannelClearActive(i);
+            x3_sndf_bank_release(i);
         }
         return 0;
     }
-    soundDriverSendCommand(channel, 0xA0001100, 0);
-    return soundChannelClearActive(channel);
+    x3_sndf_command(channel, 0xA0001100, 0);
+    return x3_sndf_bank_release(channel);
 }
 
-s32 soundToneStart();
 void x3_soundChannelMarkStop(s32 voiceIndex);
 
-/* Starts a voice: ids tagged 0x1xxxxxxx go to soundToneStart (tag removed, volume and pan as bytes); any other id goes
- * to soundCueStart on slot voice & 0xFF. */
+/* Ids tagged with this in their top bits went to the original driver's tone start, which no caller reaches. */
+#define SOUND_TONE_TAG 0x10000000u
+#define SOUND_TAG_MASK 0xF0000000u
+
+/* Starts a voice on slot voice & 0xFF with soundCueStart. Ids tagged 0x1xxxxxxx went to the driver's own tone start
+ * (tag removed, volume and pan as bytes). No caller passes such an id, so the port does not have that start and
+ * plays nothing for them. */
 void x3_seVoiceStart(unsigned int voice, unsigned int volume, unsigned int pan) {
-    if ((voice & 0xF0000000) == 0x10000000) {
-        soundToneStart(voice & 0x0FFFFFFF, volume & 0xFF, pan & 0xFF);
+    if ((voice & SOUND_TAG_MASK) == SOUND_TONE_TAG) {
         return;
     }
     x3_soundCueStart(voice & 0xFF, volume, pan);
@@ -397,16 +406,17 @@ void x3_soundDriverCheckStatus(s32 driverStatus) {
     }
 }
 
-/* Turns every voice of the SNDF driver off (korgEvagAllUnitsSoundOff; Episode III has no KORG driver). */
+/* Turned the voices of the driver off through a driver call that queued commands 0xA8 to 0xAF. Nothing calls this
+ * function. The port stops every voice with the driver's stop command and returns 0. */
 int x3_sndfDriverReset(void) {
-    return korgEvagAllUnitsSoundOff();
+    x3_sndf_command(0, 0xA0000100, 0);
+    return 0;
 }
 
-s32 soundDriverReadVectorWords();
-
-/* Passes the four consecutive words vector, vector + 4, + 8 and + 0xC to soundDriverReadVectorWords. */
+/* Passed four consecutive words at vector to a driver call. Nothing calls this function and the driver call has no
+ * known effect, so the port does nothing. */
 void x3_soundDriverSetVector(s32 vector) {
-    soundDriverReadVectorWords(vector, vector + 4, vector + 8, vector + 0xC);
+    (void)vector;
 }
 
 /* Empty driver hook. */
@@ -428,12 +438,6 @@ extern unsigned char x3_soundCueGroupTable[];
 /* A pan of 0xFF centres the channel. */
 #define SOUND_PAN_CENTRE 0xFF
 
-/* Driver calls for one channel; each returns 0 or a negative error code. */
-int soundChannelStartVoice(int channel, int bank, int program, int key, int index);
-int soundChannelNoteOn(int channel);
-int soundChannelSetVolume(int channel, int volume);
-int soundChannelSetPan(int channel, int pan);
-int soundChannelSetCentre(int channel);
 
 /* Starts the cue `id` (slot id & 0xFF) at `volume` and `pan` on a free channel (or the one named in id >> 16) and
  * returns its channel handle, or 0 when the slot is unassigned or the named channel is busy. Starting a cue first stops
@@ -467,12 +471,12 @@ int x3_soundCueStart(int id, int volume, int pan) {
         }
         if (id >= SOUND_CUE_UPDATE_FIRST) {
             if (volume >= 0) {
-                gSoundChannelVolumeBytes[(id & 0xFF) * SOUND_BANK_MODE_4] = volume;
-                soundChannelSetVolume(cueSlot, volume);
+                x3_gSoundRecordBlock.channelStates[cueSlot].bytes.volume = volume;
+                x3_sndf_volume(cueSlot, volume);
             }
             if (pan >= 0) {
-                gSoundChannelVolumeBytes[(id & 0xFF) * SOUND_BANK_MODE_4 + 1] = pan;
-                soundChannelSetPan(cueSlot, pan);
+                x3_gSoundRecordBlock.channelStates[cueSlot].bytes.pan = pan;
+                x3_sndf_pan(cueSlot, pan);
             }
             return id;
         }
@@ -497,6 +501,11 @@ int x3_soundCueStart(int id, int volume, int pan) {
         }
     }
     if (channel != 0) {
+        if (channel >= SOUND_CHANNEL_COUNT) {
+            /* B45: a channel named in the id above 63 would read and write past the channel states */
+            X3_ORIGINAL_DEFECT(B45, "a sound id names a channel above 63, the sound is not started");
+            return 0;
+        }
         if (x3_gSoundRecordBlock.channelStates[channel].half != 0) {
             return 0;
         }
@@ -510,17 +519,24 @@ int x3_soundCueStart(int id, int volume, int pan) {
                 }
             } while (x3_gSoundRecordBlock.channelStates[channel].word != 0);
         }
+        if (channel >= SOUND_CHANNEL_COUNT) {
+            /* B45: with all 63 channels busy the original wrote the state of channel 64 over the first
+             * sound slot record (the handle of ADX slot 0) and sent the cue to a channel its driver does not have. The
+             * port starts nothing. */
+            X3_ORIGINAL_DEFECT(B45, "every sound channel is busy, a sound is not started");
+            return 0;
+        }
     }
     x3_gSoundRecordBlock.channelStates[channel].half = cueSlot;
     x3_gSoundRecordBlock.channelStates[channel].bytes.volume = volume;
     x3_gSoundRecordBlock.channelStates[channel].bytes.pan = pan;
-    soundChannelStartVoice(channel, bank, program, key, index);
-    soundChannelNoteOn(channel);
-    soundChannelSetVolume(channel, volume);
+    x3_sndf_channel_start(channel, bank, program, key, index);
+    x3_sndf_note_on(channel);
+    x3_sndf_volume(channel, volume);
     if ((pan & 0xFF) == SOUND_PAN_CENTRE) {
-        soundChannelSetCentre(channel);
+        x3_sndf_centre(channel);
     } else {
-        soundChannelSetPan(channel, pan);
+        x3_sndf_pan(channel, pan);
     }
     return channel + SOUND_RANGE_IDS;
 }
@@ -550,11 +566,26 @@ void x3_soundIdVoicesReset(int id) {
     }
 }
 
+/* The state word of the channel that a voice handle names with its low byte: the counter (the sound number), the
+ * state, and the start volume and pan of its cue. */
+SoundChannelState x3_soundHandleChannelState(int handle) {
+    int channel = handle & 0xff;
+
+    if (channel >= SOUND_CHANNEL_COUNT) {
+        /* B57: the handle is a sound number, not a channel. The original read past the channel states, into the pool
+         * of the playlist's file keys, whose bytes there are zero. */
+        SoundChannelState idle = {0};
+
+        X3_ORIGINAL_DEFECT(B57, "a sound number is used where a channel handle is expected");
+        return idle;
+    }
+    return x3_gSoundRecordBlock.channelStates[channel];
+}
+
 /* Looks up a sound channel by key: keys below 256 match a channel counter and return channel + 256; larger keys
  * return the state of channel key & 0xFF. Returns 0 when nothing matches. */
 s32 x3_soundChannelLookup(s32 key) {
     s32 channel;
-    u32 channelIndex;
 
     if (key > 0) {
         if (key < 256) {
@@ -564,8 +595,7 @@ s32 x3_soundChannelLookup(s32 key) {
                 }
             }
         } else {
-            channelIndex = key & 0xFF;
-            return x3_gSoundRecordBlock.channelStates[channelIndex].bytes.state;
+            return x3_soundHandleChannelState(key).bytes.state;
         }
     }
     return 0;
@@ -574,41 +604,34 @@ s32 x3_soundChannelLookup(s32 key) {
 /* Sends driver command 0xA0000500 for a nonzero outputSelect, else 0xA0000600 (soundDriverSendCommand on channel 0). */
 void x3_soundDriverSetOutputMode(s32 outputSelect) {
     if (outputSelect != 0) {
-        soundDriverSendCommand(0, 0xA0000500, 0);
+        x3_sndf_command(0, 0xA0000500, 0);
         return;
     }
-    soundDriverSendCommand(outputSelect, 0xA0000600, 0);
+    x3_sndf_command(outputSelect, 0xA0000600, 0);
 }
 
 /* Sends driver command 0xA0000100 and clears the channel states. */
 void x3_soundChannelsReset(void) {
     int channel;
 
-    soundDriverSendCommand(0, 0xA0000100, 0);
+    x3_sndf_command(0, 0xA0000100, 0);
     for (channel = 1; channel < SOUND_CHANNEL_COUNT; channel++) {
         x3_gSoundRecordBlock.channelStates[channel].word = 0;
     }
 }
 
 int x3_seVolumeCurve(int level);
-extern SoundControl soundCtrl;
 void x3_soundSlotStartFile(int soundSlotNumber, const char *fileKey);
-void ADXT_SetLpFlg(int id, int value);
-void ADXT_StartFname(int id, const char *key);
-int ADXT_SetOutVol(int id, int value);
-void ADXM_ExecVint(int value);
-int soundVoiceSetLoopFlag(int id, int value);
-void soundVoiceStartFile(int id, const char *key);
 
-/* Sets the loop flag of the driver voice of the sound slot index, then starts the file fileKey
- * on that voice. A null slot (the lookup failed) does nothing. */
+/* Sets the loop flag of the ADX player of the sound slot index, then starts the file at the game path fileKey
+ * on it. A null slot (the lookup failed) does nothing. */
 void x3_soundSlotStartFile(int soundSlotNumber, const char *fileKey) {
     SoundSlot *soundSlot;
 
     soundSlot = x3_soundSlotGet(soundSlotNumber);
     if (soundSlot != 0) {
-        soundVoiceSetLoopFlag(soundSlot->driver_id, 1);
-        soundVoiceStartFile(soundSlot->driver_id, fileKey);
+        x3_snd_stream_set_loop(soundSlot->stream, 1);
+        x3_snd_stream_start_file(soundSlot->stream, fileKey);
     }
 }
 
@@ -620,18 +643,9 @@ void x3_soundSlotStartNumbered(int soundSlotNumber, const char *fileNumber) {
     x3_soundSlotStartFile(soundSlotNumber, fileKey);
 }
 
-/* Every variadic argument takes one 8-byte slot (main/ee_stdarg.h). */
-#define VA_SLOT_SIZE 8
-
 /* The pool the playlist's file keys are written to, one after another (the driver keeps
  * the pointers). */
 extern char x3_gSoundPlaylistKeyPool[];
-/* The seamless playlist calls of the driver voice (shaped like CRI ADXT_ResetEntry,
- * ADXT_EntryFname, ADXT_SetSeamlessLp and ADXT_StartSeamless). */
-void soundPlaylistReset(int id);
-void soundPlaylistAddFile(int id, const char *key);
-void soundPlaylistSetLoop(int id, int loop);
-void soundPlaylistStart(int id);
 
 /* Plays the null-terminated list of file names on the sound slot as one seamless playlist:
  * each name's file key goes to the pool and into the list; a name starting with '<' ends
@@ -640,47 +654,40 @@ void x3_soundSlotPlayPlaylist(int soundSlotNumber, const char *fileName, ...) {
     SoundSlot *soundSlot;
     char *key;
     va_list argList;
-    va_list argCursor;
 
     key = x3_gSoundPlaylistKeyPool;
     soundSlot = x3_soundSlotGet(soundSlotNumber);
     if (soundSlot != 0) {
-        soundPlaylistReset(soundSlot->driver_id);
+        x3_snd_stream_playlist_reset(soundSlot->stream);
         va_start(argList, fileName);
         while (fileName != 0) {
             if (fileName[0] == '<') {
-                soundPlaylistSetLoop(soundSlot->driver_id, 1);
+                x3_snd_stream_playlist_set_loop(soundSlot->stream, 1);
                 break;
             }
             x3_soundFileKeyBuild(key, "adx", fileName, ".adx");
-            soundPlaylistAddFile(soundSlot->driver_id, key);
+            x3_snd_stream_playlist_add(soundSlot->stream, key);
             while (*key++ != 0) {
             }
-            /* the next argument's slot is kept before the step, as the original does */
-            argCursor = argList;
-            argList += VA_SLOT_SIZE;
-            fileName = *(const char **)argCursor;
+            fileName = va_arg(argList, const char *);
         }
-        soundPlaylistStart(soundSlot->driver_id);
+        va_end(argList);
+        x3_snd_stream_playlist_start(soundSlot->stream);
     }
 }
 
-s32 soundAdxtSetParameter(s32, s32);
-
-/* Like soundSlotStartFile: sets the loop flag of the slot's ADXT player to 1, then passes driverValue to
- * soundAdxtSetParameter, which starts the slot from memory (most likely ADXT_StartMem); nothing when the slot is not
- * open. */
-void x3_soundSlotStartMemory(s32 soundSlotNumber, s32 driverValue) {
+/* Like soundSlotStartFile: sets the loop flag of the slot's ADX player to 1, then starts the ADX stream at adx in
+ * memory (the disc change prompts); nothing when the slot is not open. The original passed the address as an int and
+ * its stream library found the size in the stream's header, as the port's player does with a size of 0. */
+void x3_soundSlotStartMemory(s32 soundSlotNumber, const void *adx) {
     SoundSlot *soundSlot;
 
     soundSlot = x3_soundSlotGet(soundSlotNumber);
     if (soundSlot != 0) {
-        soundVoiceSetLoopFlag(soundSlot->driver_id, 1);
-        soundAdxtSetParameter(soundSlot->driver_id, driverValue);
+        x3_snd_stream_set_loop(soundSlot->stream, 1);
+        x3_snd_stream_start_memory(soundSlot->stream, adx, 0);
     }
 }
-
-void soundVoicePause(int id, int value);
 
 /* Pauses or resumes a sound slot's voice and records the level in its ramp. */
 void x3_soundSlotSetPause(int soundSlotNumber, int level) {
@@ -688,7 +695,7 @@ void x3_soundSlotSetPause(int soundSlotNumber, int level) {
 
     soundSlot = x3_soundSlotGet(soundSlotNumber);
     if (soundSlot != 0) {
-        soundVoicePause(soundSlot->driver_id, level);
+        x3_snd_stream_pause(soundSlot->stream, level);
         soundSlot->ramp.set_level = level;
     }
 }
@@ -703,11 +710,10 @@ void x3_soundSlotSetLevelIfStill(s32 soundSlotNumber, s32 level) {
         return;
     }
     if (soundSlot->ramp.set_level == 0) {
-        soundVoicePause(soundSlot->driver_id, level);
+        x3_snd_stream_pause(soundSlot->stream, level);
     }
 }
 
-s32 soundVoiceStop(s32);
 
 /* Stops a sound slot: the driver stop call, then the voice is set to 0. */
 void x3_soundSlotStop(int soundSlotNumber) {
@@ -717,13 +723,12 @@ void x3_soundSlotStop(int soundSlotNumber) {
     if (soundSlot == 0) {
         return;
     }
-    soundVoiceStop(soundSlot->driver_id);
-    soundVoicePause(soundSlot->driver_id, 0);
+    x3_snd_stream_stop(soundSlot->stream);
+    x3_snd_stream_pause(soundSlot->stream, 0);
 }
 
 /* The sound block at gSoundRecordBlock (splat label; the slot records start at +0x630, the table the
  * lookup in main/tu019 reads). */
-int soundVoiceStatus(int id);
 void x3_soundSlotCreate(int soundSlotNumber);
 
 /* Runs the two per-slot hooks for every sound slot that has a work buffer. */
@@ -740,12 +745,13 @@ void x3_soundSlotsReset(void) {
 
 /* Applies the slot's current ramp level, through the volume curve, to its driver voice. */
 int x3_soundSlotApply(SoundSlot *soundSlot) {
-    int driver_id;
+    X3SndStream *stream;
     int outVolume;
 
-    driver_id = soundSlot->driver_id;
+    stream = soundSlot->stream;
     outVolume = x3_seVolumeCurve(soundSlot->ramp.currentLevel);
-    return ADXT_SetOutVol(driver_id, outVolume);
+    x3_snd_stream_set_volume(stream, outVolume);
+    return 0;
 }
 
 int x3_seVolumeRampSet(VolumeRamp *ramp, int level, int step);
@@ -753,8 +759,6 @@ int x3_seVolumeRampSet(VolumeRamp *ramp, int level, int step);
 /* The top of the sound level scale; it is also the divisor of the music scale (master_volume). */
 #define SOUND_LEVEL_MAX 127
 
-/* The default level of a sound slot, a splat label of its own at gSoundSlotDefaultLevel. */
-extern unsigned char gSoundSlotDefaultLevel[];
 
 /* Sets slot index's level and ramp step; a negative extra only reports whether the ramp is moving. */
 int x3_soundSlotSetVolume(int soundSlotNumber, int level, int rampStep) {
@@ -768,7 +772,8 @@ int x3_soundSlotSetVolume(int soundSlotNumber, int level, int rampStep) {
         return soundSlot->ramp.levelDelta != 0;
     }
     if (level < 0) {
-        level = gSoundSlotDefaultLevel[0];
+        /* The default level of a sound slot is the third of the record block's levels. */
+        level = x3_gSoundRecordBlock.volumeLevels[2];
     }
     if (soundSlotNumber == 0) {
         level = level * x3_gSoundRecordBlock.master_volume / SOUND_LEVEL_MAX;
@@ -787,11 +792,9 @@ int x3_soundSlotStatus(int soundSlotNumber) {
     if (soundSlot == 0) {
         return -1;
     }
-    return soundVoiceStatus(soundSlot->driver_id);
+    return x3_snd_stream_status(soundSlot->stream);
 }
 
-/* The play position of a voice as a sample count and the samples per second (shaped like CRI ADXT_GetTime). */
-void soundVoiceGetTime(int adxt, unsigned int *sampleCount, unsigned int *sampleRate);
 
 #define SOUND_FRAMES_PER_SECOND 30.0f
 
@@ -805,7 +808,7 @@ int x3_soundSlotPositionFrames(int soundSlotNumber) {
     if (soundSlot == 0) {
         return -1;
     }
-    soundVoiceGetTime(soundSlot->driver_id, &sampleCount, &sampleRate);
+    x3_snd_stream_time(soundSlot->stream, &sampleCount, &sampleRate);
     return (float)sampleCount / (float)sampleRate * SOUND_FRAMES_PER_SECOND;
 }
 
@@ -817,7 +820,7 @@ void x3_soundSlotClearLoopFlag(int soundSlotNumber) {
     if (soundSlot == 0) {
         return;
     }
-    soundVoiceSetLoopFlag(soundSlot->driver_id, 0);
+    x3_snd_stream_set_loop(soundSlot->stream, 0);
 }
 
 /* A buffer size for count entries (at least 2): count * 0xD511 + 0xDD11 rounded down to
@@ -851,33 +854,24 @@ void *x3_soundWorkSource(s32 soundSlotNumber, void *workBuffer, s32 workBufferSi
         soundSlot->voiceWork.voiceWorkBuffer = (unsigned char *)requestBuffer;
         soundSlot->voiceWork.voiceWorkSize = requestSize;
         x3_soundSlotCreate(soundSlotNumber);
-        return;
+        /* The original returned what its last call left behind. No caller reads it. */
+        return 0;
     }
-    return (void *)isValidSlot;
+    return 0;
 }
 
 /* Passes driverParam to soundVoiceSetSvrFreq on the driver voice of the slot (nothing when the slot is not open). */
 void x3_soundSlotSetDriverParam(s32 soundSlotNumber, s32 driverParam) {
-    extern s32 soundVoiceSetSvrFreq(s32, s32);
-    SoundSlot *soundSlot;
-
-    soundSlot = x3_soundSlotGet(soundSlotNumber);
-    if (soundSlot != 0) {
-        soundVoiceSetSvrFreq(soundSlot->driver_id, driverParam);
-    }
+    /* The value was the service rate of the original's stream library. The port's players need none. */
+    (void)soundSlotNumber;
+    (void)driverParam;
 }
 
-s32 soundDriverOutputOn();
-s32 soundDriverOutputOff();
-
-/* Enables the driver output (soundDriverOutputOn) when driverEnabled is nonzero, else disables it
- * (soundDriverOutputOff). The first argument is unused. */
+/* Switched the output of the original's stream library on its IOP side on or off around battle bank loads (two
+ * requests whose effect is not known). The port's players need no switch. The first argument is unused. */
 void x3_soundDriverSetEnable(s32 unused_arg0, s32 driverEnabled) {
-    if (driverEnabled != 0) {
-        soundDriverOutputOn();
-        return;
-    }
-    soundDriverOutputOff();
+    (void)unused_arg0;
+    (void)driverEnabled;
 }
 
 /* The same as soundSlotStartFile. */
@@ -885,18 +879,16 @@ void x3_soundSlotStartKey(int soundSlotNumber, const char *fileKey) {
     x3_soundSlotStartFile(soundSlotNumber, fileKey);
 }
 
-s32 soundStreamSetMode(s32);
-
 /* Sets the stream mode: enabling sends 0xA0000800 after soundStreamSetMode(0), disabling sends 0xA0000900 after
  * soundStreamSetMode(1). */
 void x3_soundDriverSetStreamMode(s32 streamEnable) {
     if (streamEnable != 0) {
-        soundStreamSetMode(0);
-        soundDriverSendCommand(0, 0xA0000800, 0);
+        x3_snd_stream_set_mono(0);
+        x3_sndf_command(0, 0xA0000800, 0);
         return;
     }
-    soundStreamSetMode(1);
-    soundDriverSendCommand(0, 0xA0000900, 0);
+    x3_snd_stream_set_mono(1);
+    x3_sndf_command(0, 0xA0000900, 0);
 }
 
 /* SoundChannelState.state values, per soundApplySettings. */
@@ -907,10 +899,6 @@ void x3_soundDriverSetStreamMode(s32 streamEnable) {
 
 int x3_seVolumeRampStep(VolumeRamp *ramp);
 void x3_soundEffectReturnWrite(s32 outputVolume);
-void soundDriverDrainEvents(void);
-void soundAdxmExecMain(void);
-int soundChannelIsPlaying(unsigned char channel);
-void soundChannelKeyOff(unsigned char channel);
 
 /* Per frame: steps the ramps of the open sound slots and the output volume ramp, runs the driver
  * services and advances every channel's state. */
@@ -933,8 +921,8 @@ void x3_soundApplySettings(void) {
     if (level >= 0) {
         x3_soundEffectReturnWrite(level * 0x102);
     }
-    soundDriverDrainEvents();
-    soundAdxmExecMain();
+    x3_sndf_drain();
+    x3_snd_update();
     channel = &x3_gSoundRecordBlock.channelStates[1];
     for (i = 1; i < SOUND_CHANNEL_COUNT; i++) {
         if (channel->half != 0) {
@@ -943,12 +931,12 @@ void x3_soundApplySettings(void) {
             case SOUND_CHANNEL_PLAYING:
                 if (channel->half == SOUND_CHANNEL_PLAYING_IDLE) {
                     channel->word = 0;
-                } else if (soundChannelIsPlaying(i) == 0) {
+                } else if (x3_sndf_playing(i) == 0) {
                     channel->word = 0;
                 }
                 break;
             case SOUND_BANK_MODE_2:
-                soundChannelKeyOff(i);
+                x3_sndf_key_off(i);
                 channel->word = SOUND_CHANNEL_PLAYING_IDLE;
                 break;
             }
@@ -982,7 +970,6 @@ typedef struct SoundLayoutPairTable {
 
 /* The pair list of each sound layout mode. */
 extern SoundLayoutPair *x3_soundLayoutMemoryPairs[];
-void soundSongSetPairTable(SoundLayoutPairTable *table);
 
 /* Song 3 stops the channels with SOUND_STOP_MODE3 (when it starts or ends), other changes with SOUND_STOP_OTHER. */
 
@@ -1015,7 +1002,7 @@ void x3_soundLayoutModeSelect(int mode) {
         pairTable.value[i] = pair->value;
         pair++;
     }
-    soundSongSetPairTable(&pairTable);
+    x3_sndf_pair_table(pairTable.key, pairTable.value);
     if (x3_gSoundRecordBlock.layoutMode == SOUND_BANK_MODE_1 || x3_gSoundRecordBlock.layoutMode == SOUND_BANK_MODE_2 ||
         x3_gSoundRecordBlock.layoutMode == SOUND_BANK_MODE_4) {
         for (i = 0; i < SOUND_BANK_CHANNELS; i++) {
@@ -1040,38 +1027,33 @@ void x3_soundLayoutModeSelect(int mode) {
     x3_gSoundRecordBlock.layoutMode = mode;
 }
 
-/* Vertical-sync callback: runs the ADX vint service (ADXM_ExecVint), then ends the handler. */
+/* The original installed a vertical blank handler that ran the vertical blank service of its stream library. The
+ * port's players are serviced by soundApplySettings (x3_snd_update) and by the bank's output, so nothing installs
+ * this any more. It does nothing. */
 int x3_soundVSyncCallback(void) {
-    ADXM_ExecVint(0);
-    /* The end of an INTC/DMAC handler (SDK eekernel.h ExitHandler): sync, then re-enable interrupts. */
-    __asm__ volatile("sync\n\tei" ::: "memory");
     return 0;
 }
 
-s32 soundVoiceCreate(s32 kind, unsigned char *packet, s32 packet_size);
-s32 soundVoiceDestroy();
-s32 soundVoiceSetReloadSct();
-
-/* Recreates the driver voice of slot soundSlotNumber: destroys the old voice, creates one from the slot's work
- * buffer, sets its reload count and server frequency and applies the volume. A slot without a buffer gets driver_id 0.
- */
+/* Recreates the ADX player of slot soundSlotNumber: gives back the old one, takes one when the slot has a work
+ * buffer and applies the volume. A slot without a buffer has no player. The original's stream library also took the
+ * buffer, a reload count of 30 sectors and a service rate of 1. The port's players read their files by themselves
+ * and need none of them: the buffer only marks the slot open, as the game's own code reads it. */
 void x3_soundSlotCreate(int soundSlotNumber) {
-    extern s32 soundVoiceSetSvrFreq();
     SoundSlot *soundSlot;
-    s32 voiceHandle;
 
     soundSlot = &x3_gSoundRecordBlock.soundSlotRecords[soundSlotNumber];
-    if (soundSlot->driver_id != 0) {
-        soundVoiceDestroy(soundSlot->driver_id);
+    if (soundSlot->stream != 0) {
+        x3_snd_stream_destroy(soundSlot->stream);
     }
     if (soundSlot->voiceWork.voiceWorkBuffer == 0) {
-        soundSlot->driver_id = 0;
+        soundSlot->stream = 0;
         return;
     }
-    voiceHandle = soundVoiceCreate(2, soundSlot->voiceWork.voiceWorkBuffer, soundSlot->voiceWork.voiceWorkSize);
-    soundSlot->driver_id = voiceHandle;
-    soundVoiceSetReloadSct(voiceHandle, 0x1E);
-    soundVoiceSetSvrFreq(soundSlot->driver_id, 1);
+    soundSlot->stream = x3_snd_stream_create();
+    /* Slot 0 plays the music, slot 1 the spoken lines and the sound tracks of events. */
+    x3_snd_stream_set_group(soundSlot->stream, soundSlotNumber == 0   ? ZA_GROUP_MUSIC
+                                               : soundSlotNumber == 1 ? ZA_GROUP_VOICES
+                                                                      : ZA_GROUP_NONE);
     x3_soundSlotSetVolume(soundSlotNumber, -1, 0);
 }
 
@@ -1084,58 +1066,42 @@ void x3_soundSlotsCreateAll(void) {
     }
 }
 
-/* The parameter block of the IOP sound driver setup (soundIopDriverSetup passes the six words on as they
- * are); the setup gives only the first and the last word. */
-typedef struct SoundIopSetup {
-    int workSize; /* +0x00 */
-    int unmodeled_04[4];
-    int workAddress; /* +0x14 */
-} SoundIopSetup;
-
 #define SOUND_IOP_WORK_SIZE 0x35100
 #define SOUND_IOP_WORK_ADDRESS 0x1D9000
 /* No layout mode set yet. */
 #define SOUND_LAYOUT_NONE 0xFF
-/* The slot records of the record block. */
+/* The command the setup sends with the argument 0x7D. Its effect is not known. */
+#define SOUND_SETUP_COMMAND 0xA0320000u
+#define SOUND_SETUP_ARGUMENT 0x7D
+/* The mix routing of both cores (the bits of the sound library's mix register): voices dry and to the reverb on
+ * both cores, the external input dry and to the reverb on core 0 and dry on core 1, the stream input dry on core 1. */
+#define SOUND_CORE0_MIX 0xFF0
+#define SOUND_CORE1_MIX 0xFCC
 
 static unsigned char sSoundDriverWork[18265];
-void soundAdxps2Setup(int value);
-void soundAdxmSetup(int value);
-void soundAdxtInit(void);
-void soundIopDriverSetup(SoundIopSetup *setup);
-void soundDriverStartOutputRate(void);
-int soundChannelSetEnable(unsigned char channel, int enable);
-s32 soundIopParam();
 
-/* The sound driver setup: no layout mode, the IOP driver with its work area, mode 0 at full volume, every
- * channel assignment, channel state and slot record cleared, then the two output settings. */
+/* The sound driver setup: no layout mode, the sound system with the driver's work sizes, mode 0 at full volume,
+ * every channel assignment, channel state and slot record cleared, then the routing of both cores. The original
+ * also set up its stream library and installed a vertical blank handler for it, which the port's players do not
+ * need. */
 void x3_soundDriverSetup(void) {
-    SoundIopSetup setup;
     int channel;
     int slot;
 
     x3_gSoundRecordBlock.layoutMode = SOUND_LAYOUT_NONE;
-    soundAdxps2Setup(0);
-    soundAdxmSetup(0);
-    sceGsSyncVCallback(x3_soundVSyncCallback);
-    soundAdxtInit();
-    soundDriverOutputOff(0);
-    memset(&setup, 0, sizeof(setup));
-    setup.workSize = SOUND_IOP_WORK_SIZE;
-    setup.unmodeled_04[0] = 0;
-    setup.unmodeled_04[1] = 0;
-    setup.unmodeled_04[2] = 0;
-    setup.workAddress = SOUND_IOP_WORK_ADDRESS;
-    soundIopDriverSetup(&setup);
-    soundDriverStartOutputRate();
-    soundDriverSendCommand(0, 0xA0320000, 0x7D);
+    if (x3_snd_init() != 0) {
+        zlog_write(zlog_channel("x3.sound"), ZLOG_ERROR, "the sound system cannot start, the game runs silent");
+    }
+    x3_sndf_setup(SOUND_IOP_WORK_SIZE, SOUND_IOP_WORK_ADDRESS);
+    x3_sndf_start();
+    x3_sndf_command(0, SOUND_SETUP_COMMAND, SOUND_SETUP_ARGUMENT);
     x3_soundLayoutModeSelect(0);
     x3_soundSetFullVolume();
     x3_gSoundRecordBlock.channelAssign[0] = 0;
     /* Channels below SOUND_RANGE_IDS have a voice the setup switches on. */
     for (channel = 1; channel < SOUND_RANGE_IDS; channel++) {
         x3_gSoundRecordBlock.channelAssign[channel] = 0;
-        soundChannelSetEnable(channel, 1);
+        x3_sndf_enable(channel, 1);
     }
     for (; channel < SOUND_ASSIGN_COUNT; channel++) {
         x3_gSoundRecordBlock.channelAssign[channel] = 0;
@@ -1146,11 +1112,11 @@ void x3_soundDriverSetup(void) {
     for (slot = 0; slot < SOUND_BANK_MODE_4; slot++) {
         x3_gSoundRecordBlock.soundSlotRecords[slot].voiceWork.voiceWorkBuffer = 0;
         x3_gSoundRecordBlock.soundSlotRecords[slot].voiceWork.voiceWorkSize = 0;
-        x3_gSoundRecordBlock.soundSlotRecords[slot].driver_id = 0;
+        x3_gSoundRecordBlock.soundSlotRecords[slot].stream = 0;
     }
     x3_gSoundRecordBlock.driver_work = sSoundDriverWork;
-    soundIopParam(1, 0x8010, 0x800, 0xFF0);
-    soundIopParam(1, 0x8010, 0x801, 0xFCC);
+    x3_snd_core_mix(0, SOUND_CORE0_MIX);
+    x3_snd_core_mix(1, SOUND_CORE1_MIX);
 }
 
 /* .data: the tables and the sound block (gSoundRecordBlock, 0x670 bytes at its splat label) in address order. */
@@ -1158,16 +1124,41 @@ unsigned char x3_soundBankSlotBounds[8] = {0, 1, 1, 2, 1, 0, 0, 0};
 
 unsigned char x3_soundBankGroups[16] = {7, 13, 14, 15, 16, 17, 18, 21, 0, 0, 0, 0, 0, 0, 0, 0};
 
-unsigned char x3_soundCueGroupTable[56] = {0, 1, 5, 1, 2, 2,  1,  1,  1,  2,  1, 0,  2,  2, 1, 2, 2, 2, 2,
-                                        4, 0, 0, 5, 3, 3,  3,  0,  3,  3,  3, 3,  0,  6, 6, 7, 7, 7, 7,
-                                        6, 7, 8, 9, 7, 10, 11, 11, 11, 11, 0, 12, 13, 0, 0, 0, 0, 0};
+/* The group table has 56 entries, and soundCueStart reads it for every number below 0x40. Numbers 56 to 63 read the
+ * first bytes of soundLayoutMemoryPairs, which followed it: the two pointers 0x004C6D20 and 0x004C6DD8 of the
+ * original, little endian. Those eight bytes are the last entries here, so the numbers keep the groups they had
+ * (59 and 63 stop every other cue, as group 0 does). */
+unsigned char x3_soundCueGroupTable[SOUND_CUE_GROUP_SLOTS] = {
+    0, 1, 5, 1, 2, 2,  1,  1,  1,  2,  1, 0,  2,  2, 1, 2, 2, 2, 2,    4,    0,    0,    5,    3,    3,    3,    0,  3,
+    3, 3, 3, 0, 6, 6,  7,  7,  7,  7,  6, 7,  8,  9, 7, 10, 11, 11, 11, 11, 0, 12, 13, 0, 0, 0, 0, 0,
+    0x20, 0x6D, 0x4C, 0x00, 0xD8, 0x6D, 0x4C, 0x00};
 
-/* The pair lists are rows of the xgl_jpeg table imm1_4 (the key/value pairs of each layout mode). */
-extern u32 x3_imm1_4[];
+/* The key and value pairs of the layout modes: the table bytes and the sample bytes of each bank slot, from slot 0
+ * on, ended by a key of -1. The original kept them in the data of xgl_jpeg.c (rows of imm1_4 from word 24 on). */
+static SoundLayoutPair sSoundPairsMode0[] = {
+    {18432, 0x60000}, {14336, 0},      {15360, 0},      {8128, 0},       {24576, 0x3A000}, {24576, 0x3A000},
+    {24576, 0x3A000}, {1024, 12288},   {1152, 18432},   {1152, 18432},   {1152, 18432},    {1152, 18432},
+    {1152, 18432},    {1152, 18432},   {4096, 45056},   {8192, 0},       {8192, 0},        {20480, 0x40000},
+    {64, 0},          {64, 0},         {36224, 0x62000}, {2048, 0},      {SOUND_PAIR_END, 0}};
+static SoundLayoutPair sSoundPairsMode1[] = {
+    {18432, 0x60000}, {14336, 0},      {15360, 0},      {8128, 0},       {24576, 0x3A000}, {24576, 0x3A000},
+    {24576, 0x3A000}, {4096, 0x20000}, {16384, 0x20000}, {16384, 0x20000}, {16384, 0x20000}, {32768, 0x4B000},
+    {SOUND_PAIR_END, 0}};
+static SoundLayoutPair sSoundPairsMode2[] = {
+    {18432, 0x60000}, {14336, 0},      {15360, 0},      {8128, 0},       {24576, 0x3A000}, {24576, 0x3A000},
+    {24576, 0x3A000}, {4096, 0x20000}, {24576, 0x30000}, {24576, 0x30000}, {0, 0},         {32768, 0x4B000},
+    {SOUND_PAIR_END, 0}};
+static SoundLayoutPair sSoundPairsMode4[] = {
+    {18432, 0x60000}, {14336, 0},      {15360, 0},      {8128, 0},       {24576, 0x3A000}, {24576, 0x3A000},
+    {24576, 0x3A000}, {4096, 0x20000}, {49152, 0x60000}, {0, 0},         {0, 0},           {32768, 0x4B000},
+    {SOUND_PAIR_END, 0}};
+static SoundLayoutPair sSoundPairsMode3[] = {
+    {18432, 0x60000}, {14336, 0},      {15360, 0},      {8128, 0},       {11264, 0x79000}, {6144, 0},
+    {12288, 0},       {2048, 0},       {4096, 0},       {0, 0},          {8192, 0x30000},  {8192, 0x30000},
+    {8192, 0x30000},  {8192, 0x30000}, {SOUND_PAIR_END, 0}};
 
 SoundLayoutPair *x3_soundLayoutMemoryPairs[] = {
-    (SoundLayoutPair *)&x3_imm1_4[24],  (SoundLayoutPair *)&x3_imm1_4[70],  (SoundLayoutPair *)&x3_imm1_4[96],
-    (SoundLayoutPair *)&x3_imm1_4[148], (SoundLayoutPair *)&x3_imm1_4[122], 0,
+    sSoundPairsMode0, sSoundPairsMode1, sSoundPairsMode2, sSoundPairsMode3, sSoundPairsMode4, 0,
 };
 
 SoundRecordBlock x3_gSoundRecordBlock = {0};
@@ -1184,7 +1175,6 @@ int x3_intrTimerStart = 0;
 int x3_intrTimerAccum = 0;
 
 /* .bss, autobss: the uninitialized data of this file, in address order. */
-static unsigned char sSoundDriverWork[18265];
 u8 x3_gSoundDriverScratchArea[423];
 u64 x3_gSoundDriverWorkWordsA[8192];
 u64 x3_gSoundDriverWorkWordsB[5856];

@@ -1,19 +1,15 @@
 #include "common.h"
 #include "shared.h"
 
+#include "engine/zgs_console_float.h"
 #include "main/undulate.h"
-typedef unsigned char u8;
-
-typedef int s32;
-
-typedef float f32;
 
 #include "main/mapProbeCollision.h"
 
-unsigned char x3_gMapFloorLightObject[48];
-
-/* The floor light object at gMapFloorLightObject, typed by MapCollisionObject of include/main/undulate.h. */
-#define gFloorLightObject (*(MapCollisionObject *)x3_gMapFloorLightObject)
+#include "main/xgl_2.h"
+/* The floor light object: a collision object bound to the floor light mesh. */
+MapCollisionObject x3_gMapFloorLightObject;
+#define gFloorLightObject x3_gMapFloorLightObject
 
 /* Resets the floor light object (behaviour bits 0x4800) and binds it to the first floor light mesh (record group 0xA00,
  * keep id -1). */
@@ -36,15 +32,8 @@ void x3_mapUnpackVertexColour(Vector4 *outColour, unsigned int colour) {
     outColour->w = (colour & 0xff) * scale;
 }
 
-/* A point in world space; mapSegmentProjectRatio reads x and z only. */
-typedef struct SegmentPoint {
-    f32 x; /* +0x0 */
-    f32 y; /* +0x4 */
-    f32 z; /* +0x8 */
-} SegmentPoint;
-
 /* Ratio t in 0..1 of the projection of point onto the segment start -> end (x and z at +0 and +8). */
-f32 x3_mapSegmentProjectRatio(SegmentPoint *segmentStartPoint, SegmentPoint *segmentEndPoint, SegmentPoint *point) {
+f32 x3_mapSegmentProjectRatio(const Vector4 *segmentStartPoint, const Vector4 *segmentEndPoint, const Vector4 *point) {
     f32 startX;
     f32 startZ;
     f32 dx;
@@ -55,7 +44,7 @@ f32 x3_mapSegmentProjectRatio(SegmentPoint *segmentStartPoint, SegmentPoint *seg
     startZ = segmentStartPoint->z;
     dx = segmentEndPoint->x - startX;
     dz = segmentEndPoint->z - startZ;
-    segmentRatio = ((dx * (point->x - startX)) + (dz * (point->z - startZ))) / ((dx * dx) + (dz * dz));
+    segmentRatio = zgs_console_div((dx * (point->x - startX)) + (dz * (point->z - startZ)), (dx * dx) + (dz * dz));
     if (segmentRatio < 0.0f) {
         segmentRatio = 0.0f;
     }
@@ -76,15 +65,15 @@ void x3_mapFloorLightSelect(s32 keepId) {
     gFloorLightObject.block = floorLightMesh;
 }
 
+/* A vertex of the floor light mesh: the position and a colour word packed as RGBA in the fourth word. */
 typedef struct MapColouredVertex {
     float x;
     float y;
     float z;
     unsigned int colour;
 } MapColouredVertex;
+_Static_assert(sizeof(MapColouredVertex) == sizeof(Vector4), "a coloured vertex takes the place of a Vector4");
 
-f32 x3_UnduCheck(void *, s32, void *);
-void x3_xglVectorScaleAdd(Vector4 *, const Vector4 *, float, const Vector4 *);
 
 /* A vertex offset from the probe point: the vector view, or its four floats. */
 typedef union VertexOffset {
@@ -94,7 +83,7 @@ typedef union VertexOffset {
 
 /* Blends the three vertex colours of the triangle of the floor light mesh under point into out, weighted by the x/z
  * offsets of point. Returns (kind & 0xF) + 1 on a hit, -1 when there is none. */
-s32 x3_mapFloorLightColourAt(Vector4 *outColour, SegmentPoint *point) {
+s32 x3_mapFloorLightColourAt(Vector4 *outColour, Vector4 *point) {
     MapRecordGroup *floorLightMesh;
     MapColouredVertex *vertices;
     MapColouredVertex *vertex;
@@ -131,7 +120,7 @@ s32 x3_mapFloorLightColourAt(Vector4 *outColour, SegmentPoint *point) {
         outColour->w = 0.0f;
     } else {
         floorLightMesh = gFloorLightObject.block;
-        vertices = (MapColouredVertex *)floorLightMesh->vertices;
+        vertices = (MapColouredVertex *)floorLightMesh->vertices; /* the floor light vertices carry a colour in w */
         vertex = &vertices[hitRecord->vertexIndex[0]];
         x3_mapUnpackVertexColour(&vertexColour[0], vertex->colour);
         vertex = &vertices[hitRecord->vertexIndex[1]];
@@ -147,38 +136,37 @@ s32 x3_mapFloorLightColourAt(Vector4 *outColour, SegmentPoint *point) {
         vertexWeight[0] = vertexOffset[0].v.z * vertexOffset[1].v.x - vertexOffset[0].v.x * vertexOffset[1].v.z;
         vertexWeight[1] = vertexOffset[1].v.z * vertexOffset[2].v.x - vertexOffset[1].v.x * vertexOffset[2].v.z;
         vertexWeight[2] = vertexOffset[2].v.z * vertexOffset[0].v.x - vertexOffset[2].v.x * vertexOffset[0].v.z;
-        /* kept: the vertices are read as SegmentPoint (x and z at +0 and +8); the point prototype of
-         * main/mapProbeCollision.h takes SegmentPoint, so one typedef cannot serve both. */
-        segmentRatioFirst = x3_mapSegmentProjectRatio((SegmentPoint *)&vertices[hitRecord->vertexIndex[0]],
-                                                   (SegmentPoint *)&vertices[hitRecord->vertexIndex[1]], point);
-        segmentRatioSecond = x3_mapSegmentProjectRatio((SegmentPoint *)&vertices[hitRecord->vertexIndex[1]],
-                                                    (SegmentPoint *)&vertices[hitRecord->vertexIndex[2]], point);
-        segmentRatioThird = x3_mapSegmentProjectRatio((SegmentPoint *)&vertices[hitRecord->vertexIndex[2]],
-                                                   (SegmentPoint *)&vertices[hitRecord->vertexIndex[0]], point);
+        /* the vertices are read through Vector4 for the x and z, the colour sits in w. */
+        segmentRatioFirst = x3_mapSegmentProjectRatio((Vector4 *)&vertices[hitRecord->vertexIndex[0]],
+                                                   (Vector4 *)&vertices[hitRecord->vertexIndex[1]], point);
+        segmentRatioSecond = x3_mapSegmentProjectRatio((Vector4 *)&vertices[hitRecord->vertexIndex[1]],
+                                                    (Vector4 *)&vertices[hitRecord->vertexIndex[2]], point);
+        segmentRatioThird = x3_mapSegmentProjectRatio((Vector4 *)&vertices[hitRecord->vertexIndex[2]],
+                                                   (Vector4 *)&vertices[hitRecord->vertexIndex[0]], point);
         if (vertexWeight[0] != 0.0f) {
-            vertexWeight[0] = 1.0f / vertexWeight[0];
+            vertexWeight[0] = zgs_console_div(1.0f, vertexWeight[0]);
         }
         if (vertexWeight[1] != 0.0f) {
-            vertexWeight[1] = 1.0f / vertexWeight[1];
+            vertexWeight[1] = zgs_console_div(1.0f, vertexWeight[1]);
         }
         if (vertexWeight[2] != 0.0f) {
-            vertexWeight[2] = 1.0f / vertexWeight[2];
+            vertexWeight[2] = zgs_console_div(1.0f, vertexWeight[2]);
             firstWeight = 0;
         }
         weightSum = vertexWeight[0] + vertexWeight[1] + vertexWeight[2];
-        vertexWeight[0] = vertexWeight[firstWeight] / weightSum;
-        vertexWeight[1] = vertexWeight[1] / weightSum;
-        vertexWeight[2] = vertexWeight[2] / weightSum;
+        vertexWeight[0] = zgs_console_div(vertexWeight[firstWeight], weightSum);
+        vertexWeight[1] = zgs_console_div(vertexWeight[1], weightSum);
+        vertexWeight[2] = zgs_console_div(vertexWeight[2], weightSum);
         outColour->w = 0.0f;
         outColour->z = 0.0f;
         outColour->y = 0.0f;
         outColour->x = 0.0f;
-        x3_xglVectorScaleAdd(outColour, &vertexColour[0], vertexWeight[0] * (1.0f - segmentRatioFirst), outColour);
-        x3_xglVectorScaleAdd(outColour, &vertexColour[1], vertexWeight[0] * segmentRatioFirst, outColour);
-        x3_xglVectorScaleAdd(outColour, &vertexColour[1], vertexWeight[1] * (1.0f - segmentRatioSecond), outColour);
-        x3_xglVectorScaleAdd(outColour, &vertexColour[2], vertexWeight[1] * segmentRatioSecond, outColour);
-        x3_xglVectorScaleAdd(outColour, &vertexColour[2], vertexWeight[2] * (1.0f - segmentRatioThird), outColour);
-        x3_xglVectorScaleAdd(outColour, &vertexColour[0], vertexWeight[2] * segmentRatioThird, outColour);
+        x3_xglVectorScaleAdd(outColour, &vertexColour[0], outColour, vertexWeight[0] * (1.0f - segmentRatioFirst));
+        x3_xglVectorScaleAdd(outColour, &vertexColour[1], outColour, vertexWeight[0] * segmentRatioFirst);
+        x3_xglVectorScaleAdd(outColour, &vertexColour[1], outColour, vertexWeight[1] * (1.0f - segmentRatioSecond));
+        x3_xglVectorScaleAdd(outColour, &vertexColour[2], outColour, vertexWeight[1] * segmentRatioSecond);
+        x3_xglVectorScaleAdd(outColour, &vertexColour[2], outColour, vertexWeight[2] * (1.0f - segmentRatioThird));
+        x3_xglVectorScaleAdd(outColour, &vertexColour[0], outColour, vertexWeight[2] * segmentRatioThird);
         return (gFloorLightObject.kind & 0xf) + 1;
     }
     return -1;

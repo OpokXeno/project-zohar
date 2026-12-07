@@ -6,6 +6,11 @@
 #include "main/nml_model_set.h"
 #include "main/xgl_2.h"
 #include "main/xgl_render.h"
+#include "x3_frame.h"
+#include "main/gs_packet_setup.h"
+#include "zohar/zr.h"
+#include "main/xeno_actor_motion.h"
+#include "main/filter.h"
 /* Address at a byte offset read from a header (the offset is data, not a field): base + off bytes. */
 #define BYTE_OFFSET(base, off) ((unsigned char *)(base) + (off))
 /* The same address typed as `type *`, so each use needs no cast. */
@@ -14,42 +19,12 @@
 struct PxyModelHeader;
 void x3_tiWaterObjectUpdate(struct PxyModelHeader *pxyModelPack, int stepMode);
 
-#define GS_TEX0_1 0x06
-#define GS_CLAMP_1 0x08
-#define GS_TEX1_1 0x14
-#define GS_TEXFLUSH 0x3F
-#define GS_ALPHA_1 0x42
-#define GS_TEST_1 0x47
-#define GS_FBA_1 0x4A
-#define GS_FRAME_1 0x4C
-#define GS_ZBUF_1 0x4E
-#define GS_SET_TEX0(tbp, tbw, psm, tw, th, tcc, tfx, cbp, cpsm, csm, csa, cld)                                         \
-    ((tbp) | ((tbw) << 14) | ((psm) << 20) | ((tw) << 26) | ((u64)(th) << 30) | ((u64)(tcc) << 34) |                   \
-     ((u64)(tfx) << 35) | ((u64)(cbp) << 37) | ((u64)(cpsm) << 51) | ((u64)(csm) << 55) | ((u64)(csa) << 56) |         \
-     ((u64)(cld) << 61))
-#define GS_SET_TEX1(lcm, mxl, mmag, mmin, mtba, l, k)                                                                  \
-    ((lcm) | ((mxl) << 2) | ((mmag) << 5) | ((mmin) << 6) | ((mtba) << 9) | ((l) << 19) | ((u64)(k) << 32))
-#define GS_SET_CLAMP(wms, wmt, minu, maxu, minv, maxv)                                                                 \
-    ((wms) | ((wmt) << 2) | ((minu) << 4) | ((maxu) << 14) | ((u64)(minv) << 24) | ((u64)(maxv) << 34))
-#define GS_SET_ALPHA(a, b, c, d, fix) ((a) | ((b) << 2) | ((c) << 4) | ((d) << 6) | ((u64)(fix) << 32))
-#define GS_SET_TEST(ate, atst, aref, afail, date, datm, zte, ztst)                                                     \
-    ((u64)(ate) | ((atst) << 1) | ((aref) << 4) | ((afail) << 12) | ((date) << 14) | ((datm) << 15) | ((zte) << 16) |  \
-     ((ztst) << 17))
-#define GS_SET_FRAME(fbp, fbw, psm, fbmsk) ((fbp) | ((fbw) << 16) | ((psm) << 24) | ((u64)(fbmsk) << 32))
-#define GS_SET_ZBUF(zbp, psm, zmsk) ((zbp) | ((psm) << 24) | ((u64)(zmsk) << 32))
-/* CLAMP wrap modes. */
-#define GS_REGION_CLAMP 2
-
-struct XglPacket;
 void x3_gifStateSetModeParam(unsigned int index, int enabled);
-void x3_gifStateAddReg(int gifAddress, u64 gifData);
 void x3_gifStateSetDecrease(f32 decrease);
 void x3_gifStateSetCenter(int centerX, int centerY);
 void x3_gifStateSetEffectAlpha(int alphaType, int alpha);
 void x3_gifStateSetFbp(int fbp);
 void x3_gifStateSetBlur(int blur);
-void x3_gifStateReset(void);
-void x3_gifStateFlush(void);
 void x3_xglMatrixInverse(Matrix *destination, Matrix *source);
 union Matrix;
 void x3_nmlPacketClrTextureCache(void);
@@ -77,7 +52,6 @@ extern float x3_gWaterTestEffectFbp;
 extern float x3_gWaterTestEffectBlur;
 extern float x3_gWaterTestEffectDecrease;
 extern float x3_tiWaterIntVals[4];
-extern XglRenderState sRender;
 
 void x3_xglFontDebugPrintf(int x, int y, const char *format, ...);
 struct XglCamera;
@@ -86,15 +60,11 @@ void x3_xglCurMulRotateY(float angle);
 void x3_xglCurMulScaleXYZ(const f32 scale[3]);
 void x3_xglCurMatrixGet(Matrix4 matrix);
 void x3_xglCurSetTranslate(const Vector4 *vector);
-XglPacket *x3_xglPacketGetCurrent(void);
-void sceVif1PkCnt(XglPacket *packet, unsigned int count);
-void sceVif1PkAddCode(XglPacket *packet, unsigned int tag);
-void sceVif1PkAddDataN(XglPacket *packet, const void *data, unsigned int qwc);
-void sceVif1PkOpenDirectHLCode(XglPacket *packet, unsigned int count);
-void sceVif1PkCloseDirectHLCode(XglPacket *packet);
 void x3_tiWaterSendFrame(XglCamera *camera, Matrix4 data);
 void x3_tiWaterSendDirection(XglCamera *camera, Matrix4 transform);
 void x3_tiWaterSendItemPair(float x, float y);
+/* The water strips are drawn as they are sent (waterPacketSend.c): the program only tells which view direction it uses. */
+void x3_tiWaterSendProgram(int perPointDirection);
 /* debug panel mode, toggled by select in the scene loop */
 static int tiWaterDebugIndex;
 extern const char x3_tiWaterMenuMarker[];
@@ -118,22 +88,11 @@ extern const char x3_tiWaterMenuMarker[];
  * Returns 0 when the list is full or the table is not a water table, 1 otherwise. */
 int x3_tiWaterRegisterSub(TiWaterSub *waterSub);
 
-void x3_tiWaterSendStateTemplate(void);
-void x3_tiWaterSendGrid(TiWatSimItem *waterItem, void *program);
-/* VU1 microprogram entry points of the water drawing (VU1 micro memory addresses, linked as absolute symbols
- * like sv_get_image_item.c's D_50 / D_80) and the grid tables sent with them. */
-extern unsigned char D_688[];
-/* the surface pass */
-extern unsigned char D_7F0[];
-/* the depth pass while tiWaterDepthProgramSelect is set */
-extern unsigned char D_9F0[];
-/* the depth pass otherwise */
+/* Which depth-pass program the original started: set, the one with a view direction per point. */
 extern int x3_tiWaterDepthProgramSelect;
 extern unsigned char x3_tiWaterSurfaceGridHeader[];
 extern unsigned char x3_tiWaterDepthGridHeader[];
 
-/* VIF MSCAL: start the VU1 microprogram at the given address (in 8-byte units). */
-#define TI_WATER_VIF_MSCAL(address) (0x14000000 | ((unsigned int)(address) >> 3))
 /* Item flags: the two draw passes. */
 #define TI_WATER_ITEM_DRAW_SURFACE 0x4
 #define TI_WATER_ITEM_DRAW_DEPTH 0x2
@@ -226,9 +185,9 @@ int x3_tiWaterRegisterSub(TiWaterSub *waterSub) {
     waterItem = registeredSub->items;
     for (i = 0; i < registeredSub->active; i += 1, waterItem++) {
         if ((waterItem->flags & TI_WATER_ITEM_SET_UP) == 0) {
-            waterItem->height_buffer_a = BYTE_OFFSET_AS(float, registeredSub, waterItem->height_offset_a);
-            waterItem->height_buffer_b = BYTE_OFFSET_AS(float, registeredSub, waterItem->height_offset_b);
-            waterItem->block = (u8 *)registeredSub;
+            waterItem->height_from_item_a = (int)((char *)registeredSub + waterItem->height_offset_a - (char *)waterItem);
+            waterItem->height_from_item_b = (int)((char *)registeredSub + waterItem->height_offset_b - (char *)waterItem);
+            waterItem->block_from_item = (int)((char *)registeredSub - (char *)waterItem);
             x3_xglCurSetTranslate(&waterItem->translate);
             x3_xglCurMulRotateY(waterItem->rotateY);
             x3_xglCurMulScaleXYZ(&waterItem->scale.x);
@@ -241,140 +200,44 @@ int x3_tiWaterRegisterSub(TiWaterSub *waterSub) {
     return 1;
 }
 
-#define GS_SCISSOR_1 0x40
-#define GS_SET_SCISSOR(x0, x1, y0, y1) ((u64)(x0) | ((u64)(x1) << 16) | ((u64)(y0) << 32) | ((u64)(y1) << 48))
-
-typedef struct TiWaterTemplateHalves {
-    unsigned int low;
-    unsigned int high;
-} TiWaterTemplateHalves;
-
-typedef struct TiWaterStateTemplate {
-    unsigned char unk_00[0x60];
-    u64 frame_1;
-    unsigned char unk_68[0x8];
-    u64 tex0_1;
-    unsigned char unk_78[0x28];
-    TiWaterTemplateHalves coordA;
-    unsigned char unk_a8[0x18];
-    TiWaterTemplateHalves coordB;
-    unsigned char unk_c8[0x38];
-} TiWaterStateTemplate;
-
-extern TiWaterStateTemplate x3_tiWaterStateTemplate;
-
-/* Window edge in GS 12.4 coordinates: the centre minus half the span, times 16, less 8. */
-static inline unsigned int tiWaterCoordinate(float centre, float span) {
-    return (unsigned int)((centre - span * 0.5f) * 16.0f - 8.0f);
-}
-
-u64 __fixunssfdi(f32 value);
-extern u16 x3_gRenderStateBlock[];
-
-/* Fills the water GIF state template (frame, texture, two coordinate highs) and sends it in a VIF1 direct packet
- * with the two scissor rectangles. */
+/* The original drew the display picture halved into the right half of its work page here (the state template: a
+ * sprite textured with the display picture, without depth, with the window scissor), which the surface pass then
+ * sampled. The port takes a capture of the picture as it is at this point of the frame instead, and the surface pass
+ * samples it at its full size. */
 void x3_tiWaterSendStateTemplate(void) {
-    XglPacket *packet = x3_xglPacketGetCurrent();
-    XglCamera *camera = x3_xglStudioSelectGetActiveCamera(0);
-    TiWaterStateTemplate *waterStateTemplate = &x3_tiWaterStateTemplate;
-    float windowSpan;
+    ZrFrame *frame = x3_frame_current();
 
-    /* kept: the block scopes decide the emitted order (STRICT). */
-    {
-        TiWaterStateTemplate *stateTemplate = &x3_tiWaterStateTemplate;
-        u64 frame = GS_SET_FRAME((u64)x3_gRenderStateBlock[7], 8, 0, 0);
-
-        stateTemplate->frame_1 = frame;
-        stateTemplate->tex0_1 = GS_SET_TEX0(x3_gRenderStateBlock[11] << 5, 8, 0, 9, 9, 1, 0, 0, 0, 0, 0, 0);
+    if (frame != 0) {
+        zr_target_capture(frame, X3_FRAME_CAPTURE_WORK);
     }
-    windowSpan = (camera->screen.window.vector.w + camera->screen.window.vector.y) * 0.5f -
-                 camera->screen.resolution.vector.y * 0.5f;
-    waterStateTemplate->coordA.high = tiWaterCoordinate(1824.0f, windowSpan);
-    {
-        TiWaterStateTemplate *coordTemplate = &x3_tiWaterStateTemplate;
-
-        coordTemplate->coordB.high = tiWaterCoordinate(2048.0f, windowSpan);
-    }
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x3_gifStateReset();
-    x3_gifStateAddReg(GS_SCISSOR_1, GS_SET_SCISSOR(0, 512, 0, 448));
-    x3_gifStateFlush();
-    sceVif1PkAddDataN(packet, &x3_tiWaterStateTemplate, TI_WATER_MAX_SUBS);
-    x3_gifStateReset();
-    {
-        u64 scissor;
-        u64 scissorY1;
-        u64 scissorY0;
-        scissor = __fixunssfdi(camera->screen.window.vector.x + 1.0f);
-        scissorY1 = __fixunssfdi(camera->screen.window.vector.w - 1.0f);
-        scissor |= scissorY1 << 48;
-        scissorY0 = __fixunssfdi(camera->screen.window.vector.y + 1.0f);
-        scissorY0 <<= 32;
-        scissorY0 |= __fixunssfdi(camera->screen.window.vector.z - 1.0f) << 16;
-        scissor |= scissorY0;
-        x3_gifStateAddReg(GS_SCISSOR_1, scissor);
-    }
-    x3_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
 }
 
-/* Draws one water item: sends its frame, values and direction, then for each enabled pass the GS state
- * (clamp, frame on the display page, blend, the frame page as texture, Z test) and the VU1 program with
- * the item's grid. */
+/* The grid sender (waterPacketSend.c) draws the strips of the grid as they are sent. */
+void x3_tiWaterSendGrid(TiWatSimItem *waterItem, void *header);
+
+/* Draws one water item: sends its frame, values and direction, then for each enabled pass the grid of the item. The
+ * original set the GS state of each pass here (clamp, frame on the display page, blend, the frame page as texture, Z
+ * test) and started the VU1 program. Those registers are the state of the pass, which the strips set when they are
+ * drawn, so nothing is sent for them. */
 void x3_tiWaterDrawItem(TiWatSimItem *waterItem) {
-    XglPacket *packet = x3_xglPacketGetCurrent();
     XglCamera *camera = x3_xglStudioSelectGetActiveCamera(0);
 
     x3_tiWaterSendFrame(camera, waterItem->transform.rows);
     x3_tiWaterSendItemPair(waterItem->drawPair[0], waterItem->drawPair[1]);
     x3_tiWaterSendDirection(camera, waterItem->transform.rows);
     if (waterItem->flags & TI_WATER_ITEM_DRAW_SURFACE) {
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkOpenDirectHLCode(packet, 0);
-        x3_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(GS_REGION_CLAMP, GS_REGION_CLAMP, 256, 510, 0, 222));
-        x3_gifStateAddReg(GS_FBA_1, 1);
-        x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock[11], 8, 0, 0));
-        x3_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, 0x4F));
-        x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock[7] << 5, 8, 0, 9, 9, 0, 0, 0, 0, 0, 0, 0));
-        x3_gifStateAddReg(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-        x3_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-        x3_gifStateAddReg(GS_TEXFLUSH, 0);
-        x3_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(0, 0x31, 1));
-        x3_gifStateFlush();
-        sceVif1PkCloseDirectHLCode(packet);
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddCode(packet, TI_WATER_VIF_MSCAL(D_688));
+        x3_tiWaterSendProgram(0);
         x3_tiWaterSendGrid(waterItem, x3_tiWaterSurfaceGridHeader);
     }
     if (waterItem->flags & TI_WATER_ITEM_DRAW_DEPTH) {
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkOpenDirectHLCode(packet, 0);
-        x3_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(GS_REGION_CLAMP, GS_REGION_CLAMP, 0, 254, 0, 222));
-        x3_gifStateAddReg(GS_FBA_1, 1);
-        x3_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(x3_gRenderStateBlock[11], 8, 0, 0));
-        x3_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x40));
-        x3_gifStateAddReg(GS_TEX0_1, GS_SET_TEX0(x3_gRenderStateBlock[7] << 5, 8, 0, 8, 8, 1, 0, 0, 0, 0, 0, 0));
-        x3_gifStateAddReg(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-        x3_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-        x3_gifStateAddReg(GS_TEXFLUSH, 0);
-        x3_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(0, 0x31, 0));
-        x3_gifStateFlush();
-        sceVif1PkCloseDirectHLCode(packet);
-        sceVif1PkCnt(packet, 0);
-        if (x3_tiWaterDepthProgramSelect != 0) {
-            sceVif1PkAddCode(packet, TI_WATER_VIF_MSCAL(D_7F0));
-        } else {
-            sceVif1PkAddCode(packet, TI_WATER_VIF_MSCAL(D_9F0));
-        }
+        x3_tiWaterSendProgram(x3_tiWaterDepthProgramSelect != 0);
         x3_tiWaterSendGrid(waterItem, x3_tiWaterDepthGridHeader);
     }
 }
 
-/* Draw callback: in pass 0, draws every registered table (CLAMP_1 and the state template first when
- * it has items, then each item) and empties the list; the packet state is reset afterwards. */
+/* Draw callback: in pass 0, draws every registered table (the state template first when it has items, then each
+ * item) and empties the list; the packet state is reset afterwards. */
 void x3_tiWaterDrawAll(int pass) {
-    XglPacket *packet = x3_xglPacketGetCurrent();
     unsigned int i;
     unsigned int j;
     TiWatSimItem *waterItem;
@@ -386,11 +249,6 @@ void x3_tiWaterDrawAll(int pass) {
         waterItem = x3_tiWaterSubList[i]->items;
         x3_gifStateReset();
         if (x3_tiWaterSubList[i]->active != 0) {
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkOpenDirectHLCode(packet, 0);
-            x3_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(0, 0, 0xFF, 0xFF, 0, 0));
-            x3_gifStateFlush();
-            sceVif1PkCloseDirectHLCode(packet);
             x3_tiWaterSendStateTemplate();
         }
         for (j = 0; j < x3_tiWaterSubList[i]->active; j++) {
@@ -468,7 +326,8 @@ void x3_tiWaterStepSub(TiWaterSub *waterSub) {
 #define TI_WATER_EXIT (PAD_SELECT | (PAD_START << 16))
 #define TI_WATER_FRAMES 120.0f
 
-extern void *gifStateModeHook[];
+/* The effect hook slot of the final packet callbacks (the original named it gifStateModeHook). */
+#define gifStateModeHook (x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_GIF_STATE])
 typedef struct TiWaterMulColorTable {
     DoublewordAlignedVector4 mulColor;
 } TiWaterMulColorTable;
@@ -482,10 +341,13 @@ void x3_studioCameraAt(struct XglCamera **camera, int index);
 void x3_pxyEnableFlag8(void);
 void x3_XenoActorDoit(void);
 void x3_XenoActorDisp(void);
-void x3_XenoActorPoolInitDefault(void);
 XenoActor *x3_XenoActorAlloc(void);
-int x3_testLoadFile(int *loadAddr, const char *path);
-void x3_XenoActorRebuildBuffers(XenoActor *actor);
+void *x3_testLoadFile(unsigned char **bufferCursor, const char *name);
+
+/* The test heap the scene files are loaded into. The original loaded them from the fixed address 0xE00000 of the
+ * console memory. */
+#define TI_WATER_HEAP_SIZE 0x1000000
+static unsigned char tiWaterHeap[TI_WATER_HEAP_SIZE] __attribute__((aligned(16)));
 void x3_XenoActorSetBlendFrames(XenoActor *actor, float value);
 void x3_XenoActorSetMode(XenoActor *actor, int mode);
 void x3_gifStateSetBlurDirection(const DoublewordAlignedVector4 *color);
@@ -495,12 +357,12 @@ void x3_gifStateSetBlurDirection(const DoublewordAlignedVector4 *color);
  * steered by tiWaterUpdateSource and L2 cycles the debug panel. */
 void x3_tiWaterSceneLoop(void) {
     DoublewordAlignedVector4 color;
-    int loadCursor;
+    unsigned char *loadCursor;
     struct XglCamera *camera;
     XenoActor *pLandscape;
     XenoActor *pKosmos;
 
-    loadCursor = 0x00e00000;
+    loadCursor = tiWaterHeap;
     x3_XenoActorPoolInitDefault();
     pLandscape = x3_XenoActorAlloc();
     if (pLandscape == 0) {
@@ -573,7 +435,7 @@ void x3_tiWaterSceneLoop(void) {
     }
     x3_XenoActorReleaseAll();
     x3_xglRenderClearFrame();
-    gifStateModeHook[0] = 0;
+    gifStateModeHook = 0;
 }
 
 /* Per-object update: the word at +0xC0 of the pxy header (waterFlag) is the offset of its water table; registers the
@@ -647,22 +509,6 @@ const char *x3_tiWaterDebugLabels[12] = {
     x3_gTiWaterDebugLabelAlphaType, x3_gTiWaterDebugLabelAlpha,       x3_gTiWaterDebugLabelFbp,
     x3_gTiWaterDebugLabelBlur,      x3_gTiWaterDebugLabelDecrease,    x3_gTiWaterDebugLabelIntValOne,
     x3_gTiWaterDebugLabelIntValTwo, x3_gTiWaterDebugLabelIntValThree, x3_gTiWaterDebugLabelIntValFour};
-
-TiWaterStateTemplate x3_tiWaterStateTemplate = {
-    {0,   0,   0,   0,  0,  0,   0,  0, 0,  0, 0, 0,  14, 0, 0, 81, 1,  128, 0, 0, 0, 64, 139, 208,
-     238, 238, 238, 49, 53, 229, 14, 0, 0,  0, 0, 49, 1,  0, 0, 0,  78, 0,   0, 0, 0, 0,  0,   0,
-     1,   16,  7,   0,  0,  0,   0,  0, 71, 0, 0, 0,  0,  0, 0, 0,  0,  0,   0, 0, 0, 0,  0,   0,
-     20,  0,   0,   0,  0,  0,   0,  0, 1,  0, 0, 0,  0,  0, 0, 0,  74, 0,   0, 0, 0, 0,  0,   0},
-    0x0,
-    {76, 0, 0, 0, 0, 0, 0, 0},
-    0x0,
-    {6, 0, 0, 0, 0, 0, 0, 0, 128, 0, 0, 0, 128, 0, 0, 0, 128, 0, 0, 0,
-     0, 0, 0, 0, 0, 0, 0, 0, 0,   0, 0, 0, 0,   0, 0, 0, 0,   0, 0, 0},
-    {0x7FF8, 0x71F7},
-    {255, 255, 255, 255, 0, 0, 0, 0, 0, 32, 0, 0, 0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-    {0x8FF8, 0x7FF7},
-    {255, 255, 255, 255, 0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-     0,   0,   0,   0,   74, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
 
 unsigned char x3_tiWaterSurfaceGridHeader[16] = {0, 128, 0, 0, 0, 64, 14, 48, 18, 5, 0, 0, 0, 0, 0, 0};
 

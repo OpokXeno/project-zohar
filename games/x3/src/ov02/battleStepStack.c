@@ -15,8 +15,8 @@ struct SaveStack *x3_battleStackNew(void) {
     stack = x3_battleCallbackSlotClaim();
     if (stack != 0) {
         stack->count = 0;
-        stack->top = 0;
-        stack->unmodeled_08 = 0;
+        stack->step = 0;
+        stack->drawHook = 0;
     }
     return stack;
 }
@@ -27,16 +27,14 @@ void x3_battleStackSetSuccessorStep(struct SaveStack *stack, SaveStackStep succe
     stack->step = successorStep;
 }
 
-/* Pushes a step on the stack: keeps the top in the cell below the new level and makes pushedStep the top.
+/* Pushes a step on the stack: keeps the top in the level it leaves and makes pushedStep the top.
  * The depth stops at SAVE_STACK_LEVELS - 1; a push that reaches the limit leaves the top alone. */
 void x3_battleStackPush(struct SaveStack *stack, SaveStackStep pushedStep) {
     int depth;
-    int *savedTop;
 
     depth = stack->count;
     stack->count = depth + 1;
-    savedTop = &stack->cells[depth * SAVE_STACK_LEVEL_CELLS - 1];
-    *savedTop = stack->top;
+    stack->levels[depth].savedStep = stack->step;
     if (depth + 1 >= SAVE_STACK_LEVELS) {
         stack->count = SAVE_STACK_LEVELS - 1;
         return;
@@ -47,7 +45,6 @@ void x3_battleStackPush(struct SaveStack *stack, SaveStackStep pushedStep) {
 /* Pops a step: restores the top kept by the last push. */
 void x3_battleStackPop(struct SaveStack *stack) {
     int depth;
-    int *savedTop;
 
     depth = stack->count - 1;
     stack->count = depth;
@@ -55,6 +52,5 @@ void x3_battleStackPop(struct SaveStack *stack) {
         stack->count = 0;
         return;
     }
-    savedTop = &stack->cells[depth * SAVE_STACK_LEVEL_CELLS - 1];
-    stack->top = *savedTop;
+    stack->step = stack->levels[depth].savedStep;
 }

@@ -66,37 +66,14 @@ typedef struct PointWind {
     float radius;
 } PointWind;
 
-/* The speed setter addresses the directional table through its own symbol at 0x8E5AD0 (0x40 into the DirWind table,
- * stride 0x60): the partial type names only the phase step and speed it stores. */
-typedef struct DirWindOscillationSpeed {
-    unsigned char unk_00[4];
-    float oscillationDirection;
-    float speed;
-    unsigned char unk_0C[0x54];
-} DirWindOscillationSpeed;
-
 static DirWind tiWindDirTable[DIR_WIND_MAX];
-extern DirWindOscillationSpeed tiWindDirOscillationSpeedTable[DIR_WIND_MAX];
 static PointWind tiWindPointTable[POINT_WIND_MAX];
 
-/* The range setter addresses the point table through its own symbol at 0x8E5C40 (0x30 into the PointWind table,
- * stride 0x40): the partial type names the speed range triple it stores. */
-typedef struct PointWindSpeedRange {
-    float speedRange[3];
-    unsigned char unk_0C[0x34];
-} PointWindSpeedRange;
-
-extern PointWindSpeedRange tiWindPointSpeedRangeTable[POINT_WIND_MAX];
-extern const char tiWindBaseSourceFile[];
-extern const char tiWindWindAssertText[];
 
 void x3_tiWindDirApply(DirWind *dirWind, TiHrcDynamics *dynamicsNode, TiSolverState *solverState);
 void x3_tiWindPointApply(PointWind *pointWind, TiHrcDynamics *dynamicsNode, TiSolverState *solverState);
 void x3_tiWindDirAdvance(DirWind *dirWind);
 void x3_tiWindPointAdvance(PointWind *pointWind);
-
-extern const char tiWindBaseSourceFile[24];
-extern const char tiWindWindAssertText[8];
 
 /* Clears every directional and point wind entry. */
 void x3_tiWindClearTables(void) {
@@ -151,12 +128,12 @@ void x3_tiWindDirSetPosition(u32 windIndex, const float *position) {
 
 /* Sets the speed of directional wind `index`; a changed speed resets the phase direction to +1. */
 void x3_tiWindDirSetSpeed(u32 windIndex, float speed) {
-    DirWindOscillationSpeed *dirSpeedEntry;
+    DirWind *dirSpeedEntry;
 
     if (windIndex >= DIR_WIND_MAX) {
         x3_assertFailed("num < DIR_WIND_MAX", "TiWindBase.euc.c", 74);
     }
-    dirSpeedEntry = &tiWindDirOscillationSpeedTable[windIndex];
+    dirSpeedEntry = &tiWindDirTable[windIndex];
     if (dirSpeedEntry->speed != speed) {
         dirSpeedEntry->speed = speed;
         dirSpeedEntry->oscillationDirection = 1.0f;
@@ -225,12 +202,12 @@ void x3_tiWindPointSetSpeed(u32 windIndex, float speed) {
 
 /* Sets the smaller and larger phase bounds (phaseMin, phaseMax) of point wind `index`. */
 void x3_tiWindPointSetRange(u32 windIndex, float phaseMin, float phaseMax) {
-    PointWindSpeedRange *pointRangeEntry;
+    PointWind *pointRangeEntry;
 
     if (windIndex >= POINT_WIND_MAX) {
         x3_assertFailed("num < POINT_WIND_MAX", "TiWindBase.euc.c", 153);
     }
-    pointRangeEntry = &tiWindPointSpeedRangeTable[windIndex];
+    pointRangeEntry = &tiWindPointTable[windIndex];
     pointRangeEntry->speedRange[1] = phaseMin;
     pointRangeEntry->speedRange[2] = phaseMax;
 }
