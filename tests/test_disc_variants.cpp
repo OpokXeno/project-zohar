@@ -9,10 +9,10 @@
 #include <string>
 #include <vector>
 
-extern "C" const ZGameConverter x1_game_converter, x2_game_converter;
+extern "C" const ZGameConverter x1_game_converter, x2_game_converter, x3_game_converter;
 
 int main(int argc, char **argv) {
-    const std::vector<const ZGameConverter *> games = {&x1_game_converter, &x2_game_converter};
+    const std::vector<const ZGameConverter *> games = {&x1_game_converter, &x2_game_converter, &x3_game_converter};
     std::vector<std::pair<std::string, std::string>> discs;
     for (int i = 2; i < argc; i++) {
         std::string arg = argv[i];

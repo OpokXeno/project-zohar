@@ -321,7 +321,7 @@ target_link_libraries(test_game_convert PRIVATE zohar_app_convert zohar_x1_conve
 set(ZOHAR_TEST_DISCS "" CACHE STRING "Discs the data test identifies, as VARIANT=PATH items")
 add_executable(test_disc_variants test_disc_variants.cpp)
 target_link_libraries(test_disc_variants PRIVATE zohar_base zohar_lang zohar_warnings zohar_app_convert zohar_x1_convert
-    zohar_x2_convert)
+    zohar_x2_convert zohar_x3_convert)
 target_include_directories(test_disc_variants PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 add_test(NAME test_disc_variants COMMAND test_disc_variants ${CMAKE_CURRENT_BINARY_DIR} ${ZOHAR_TEST_DISCS})
 set_tests_properties(test_disc_variants PROPERTIES SKIP_RETURN_CODE 77)
