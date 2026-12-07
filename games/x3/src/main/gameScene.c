@@ -70,6 +70,7 @@ void x3_gameClearRuntimeFlag(void);
  * pool, render frame). */
 void x3_gameResetRuntimeState(GameRoutineFrame *frame) {
     (void)frame;
+    x3_gMainMenuSaveChosen = 0;
     gGameLoopRuntime.loopFlags &= ~0x110;
     x3_sefResetWorldAndPackages();
     x3_slotReleaseFixedSlots();
@@ -834,10 +835,12 @@ void x3_gameMainPlayStep(GameRoutineFrame *frame) {
     x3_njPlaneSetHook(planeHookActive);
     x3_warningEffectUpdate();
     if (gGameLoopRuntime.loopFlags & LOOP_FLAG_ABORT) {
+        x3_gMainMenuSaveChosen = 0;
         x3_gameRoutineReplace(x3_gameAbortSceneShutdown, 0);
         return;
     }
     if (gGameLoopRuntime.loopFlags & 0x10000) {
+        x3_gMainMenuSaveChosen = 0;
         gGameLoopRuntime.loopFlags |= LOOP_FLAG_BUSY;
         x3_gameRoutineStackPush(x3_gameRequestScriptedBattle, 0);
         return;
@@ -845,7 +848,30 @@ void x3_gameMainPlayStep(GameRoutineFrame *frame) {
     /* PORT: the field gate of the debug overlay (x3_debug_actions.h): the debug option's pad chords and the tester's
      * requests. A request that changes the field's course (a travel, a battle, a screen) ends the step here. */
     if (x3_debug_gate && x3_debug_gate()) {
+        x3_gMainMenuSaveChosen = 0;
         return;
+    }
+    /* PORT: the main menu's Save row (saves.save_anywhere) opens the save screen once the menu's cross-fade back to
+     * the field has ended, so the save screen captures a clean field frame. */
+    if (x3_gMainMenuSaveChosen) {
+        if ((gGameLoopRuntime.loopFlags & (1 | 0x4800 | LOOP_FLAG_SCENE_RETURN)) || !actorSlot ||
+            !(actorSlot->modelFlags & 0x400000) || actorSlot->block.player.mode) {
+            x3_gMainMenuSaveChosen = 0;
+        } else if (x3_slotTransitionFramesLeft() == 0) {
+            x3_gMainMenuSaveChosen = 0;
+            x3_cameraCaptureOrRestoreSlots(1);
+            x3_soundDriverSetOutputMode(1);
+            x3_soundSlotSetLevelIfStill(1, 1);
+            x3_saveScreenRun(0);
+            x3_cameraCaptureOrRestoreSlots(0);
+            x3_soundDriverSetOutputMode(0);
+            x3_soundSlotSetLevelIfStill(1, 0);
+            gGameLoopRuntime.waitFrames = 5;
+            actorSlot->previousStateBits &= 0xfff2ffff;
+            return;
+        } else {
+            return;
+        }
     }
     if (gGameLoopRuntime.loopFlags & 1) {
         return;
@@ -865,6 +891,9 @@ void x3_gameMainPlayStep(GameRoutineFrame *frame) {
             x3_soundSlotSetLevelIfStill(1, 0);
             gGameLoopRuntime.waitFrames = 5;
             actorSlot->previousStateBits &= 0xfff2ffff;
+            if (x3_gMainMenuSaveChosen) {
+                return;
+            }
         }
         if (gGameLoopRuntime.waitFrames > 0) {
             gGameLoopRuntime.waitFrames--;

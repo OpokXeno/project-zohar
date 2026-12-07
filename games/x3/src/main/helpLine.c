@@ -109,7 +109,7 @@ void x3_helpLineDraw(s32 x, s32 y, const char *text, s32 reveal, s32 withBackgro
     glyph.width = 0xE0;
     glyph.height = 0xD0;
     x3_xglFontQueueGlyphRect(&glyph);
-    x3_fontQueueScissor(0, 0, reveal + 0x18, 0x1BF);
+    x3_fontQueueScissor(0, 0, reveal + 0x18 + (reveal * x3_frame_span_widening()) / 0x200, 0x1BF);
     x3_xglFontResetState();
     if (x3_gPendingGlyphRequest != 0) {
         x3_fontQueueColorState(((unsigned long long)x3_gPendingGlyphShade << 24) | 0x808080);
@@ -161,7 +161,7 @@ void x3_helpLineSetText(const char *newHelpText) {
         }
         gHelpLinePanOffset = 0;
         gHelpLinePanOffsetPrev = 0;
-        if (gHelpLineWidth >= 0x1E1) {
+        if (gHelpLineWidth >= 0x1E1 + x3_frame_span_widening()) {
             gHelpLineNeedsScroll = 1;
             return;
         }

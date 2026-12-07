@@ -38,6 +38,19 @@ void x3_autosave_entry_texts(unsigned char *label, unsigned char *empty, unsigne
 /* How long ago the autosave was written ("12 min ago"). */
 void x3_autosave_age_text(unsigned char *out, int size);
 
+/* Saving away from save terminals (the setting saves.save_anywhere, ZGameRunArgs.save_anywhere_on): 1 when the main
+ * menu adds its Save row. */
+int x3_save_anywhere_on(void);
+/* 1 when the field is in normal player control where the main menu may offer Save (not during a battle, loading,
+ * script or temporary scene with LOOP_FLAG_SCENE_RETURN). */
+int x3_save_anywhere_field_ready(void);
+/* The label and help line of the main menu's Save row, from the game's text table. */
+const char *x3_save_anywhere_label(void);
+const char *x3_save_anywhere_help(void);
+/* Set when the main menu leaves on its Save row (main/mainMenu.c) and cleared when the field opens the save screen
+ * (main/gameScene.c). */
+extern int x3_gMainMenuSaveChosen;
+
 #ifdef __cplusplus
 }
 #endif

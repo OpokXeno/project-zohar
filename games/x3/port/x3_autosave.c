@@ -137,6 +137,39 @@ int x3_autosave_entry_shown(void) {
     return session && session->autosave_on && session->autosave_on(session->service_user);
 }
 
+int x3_save_anywhere_on(void) {
+    const ZGameRunArgs *session = x3_session();
+
+    return session && session->save_anywhere_on && session->save_anywhere_on(session->service_user);
+}
+
+int x3_save_anywhere_field_ready(void) {
+    const unsigned int flags = (unsigned int)GAME_LOOP_BLOCK->loopFlags;
+    const RgDispModel *player;
+    GameRoutine routine;
+
+    if (!x3_boot_in_game() || !(flags & LOOP_FLAG_SCENE_ENABLED))
+        return 0;
+    if (flags & (CONTROL_LEAVING | CONTROL_BATTLE_REQUEST | CONTROL_LOADING | CONTROL_PARTY_SWITCH |
+                 LOOP_FLAG_SCENE_RETURN | CONTROL_NO_MENU))
+        return 0;
+    routine = x3_gameRoutineCurrent ? x3_gameRoutineCurrent() : x3_gameMainPlayStep;
+    if (routine != x3_gameMainPlayStep)
+        return 0;
+    player = x3_RgDispModelFindByKey(0);
+    if (player == 0 || !(player->modelFlags & MODEL_PLAYER_CONTROLLED) || player->block.player.mode != 0)
+        return 0;
+    return 1;
+}
+
+const char *x3_save_anywhere_label(void) {
+    return x3_text(X3_TEXT_MAIN_SAVE_ANYWHERE_MENU_LABEL);
+}
+
+const char *x3_save_anywhere_help(void) {
+    return x3_text(X3_TEXT_MAIN_SAVE_ANYWHERE_MENU_HELP);
+}
+
 int x3_autosave_read(void *image, unsigned size) {
     ZsvStore *store = x3_saves_store();
 

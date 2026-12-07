@@ -161,6 +161,8 @@ call x3_roboScriptEnqueueRequest:0 ident
 call x3_gameLoopOverlayIsCurrent:1 ident
 call x3_buttonHistoryMatches:0 ident
 where assign spawnRequest . effectName ident
+where assign twin . path ident
+where assign twin . window ident
 # A string builder's font directives and the build date of the development menu.
 content sprintf /\A(?:\$[a-z]+[-+0-9a-fx,]*;?)+\Z/ ident
 string src/main/xc_decode.c x3_xcFormatKeyLabel "Unknown" debug

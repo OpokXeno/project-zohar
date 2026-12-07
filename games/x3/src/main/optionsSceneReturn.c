@@ -10,6 +10,7 @@
 #include "main/xc_decode.h"
 #include "main/xgl_font.h"
 #include "main/screenMonitor.h"
+#include "main/vibration.h"
 #include "x3_options.h"
 
 /* Number of entries of gLanguageChoices (the language choices) that xglMcLanguageCycle cycles the language option
@@ -76,6 +77,9 @@ void x3_xglMcOptionsApply(void) {
     x3_gSaveImage.messageSkip = options.message_skip;
     x3_gSaveImage.screenOffsetX = options.screen_x;
     x3_gSaveImage.screenOffsetY = options.screen_y;
+    if (x3_gVibrationOff[0] != 0) {
+        x3_Vibration_Stop();
+    }
     x3_soundDriverSetStreamMode(x3_gSaveImage.soundMode);
     x3_monitorSetupRun(MONITOR_APPLY_SAVED);
 }

@@ -67,6 +67,12 @@ The in-game Save and Load screens (`games/x3/src/main/saveScreen.c`, modes 0 and
 
 On the Load screen (mode 1), the default cursor starts on row 0 when `x3_autosave_newer_than` reports the automatic save is newer than the newest numbered slot, and confirming copies `saveAutoImage` directly into `x3_gSaveImage` without an extra card read. On the Save screen (mode 0), the autosave row is load-only: selecting it opens the locked-slot notice sheet (`saveAutoLocked`) and returns to the file list.
 
+### Saving anywhere
+
+When `saves.save_anywhere` is turned on (`x3_save_anywhere_on` in `games/x3/port/x3_autosave.c`), the field main menu (`games/x3/src/main/mainMenu.c`) appends a `Save` entry (`save_anywhere_menu_label` and `save_anywhere_menu_help` in `games/x3/text/main.en.txt`) to its top-level list whenever the player has normal field control (`x3_save_anywhere_field_ready`), outside tutorials, forced Database or Segment File openings, and temporary scenes (`LOOP_FLAG_SCENE_RETURN`). The row uses `PAGED_TABLE_KEY_FIXED_FRAME` so L2 and R2 page switching skips it, and the top-right page counter excludes it. Returning to the main page from Options refreshes the row immediately if the player toggled the setting.
+
+Choosing `Save` sets `x3_gMainMenuSaveChosen` and closes the main menu cleanly. Once the menu's cross-fade back to the field finishes (`x3_slotTransitionFramesLeft() == 0`), `x3_gameMainPlayStep` in `games/x3/src/main/gameScene.c` opens `x3_saveScreenRun(0)` in the same camera and sound wrapper a save terminal uses (`terminalObject.c`), so `saveScreenBackdropFrame` renders a clean field frame for the thumbnail and `x3_xglMcImagePack` saves the player's current place and position.
+
 ## The card is a set of save stores
 
 The console's memory card library is replaced by `engine/zgs_card.h`, presenting one formatted card in port 0 and an empty port 1. Each kind of save folder is a family with a base name, a backing store, and optional side files. Calls complete at once and `zgs_card_sync` hands the result back when `x3_xglMcMain` polls.

@@ -52,6 +52,7 @@
 #include "ov02/exp_record.h"
 #include "x3_text.h"
 #include "x3_options_tabs.h"
+#include "x3_autosave.h"
 
 /* PagedTable.flags bit of the table that takes the pad. */
 #define SCENE_RECORD_ACTIVE 0x8
@@ -92,6 +93,28 @@ static MainMenu *gMainMenu;
 static void optionsPageKeyGuide(int moreHelp);
 /* The follow-up actions mainMenuRun runs once the menu closes. */
 s8 x3_gMainMenuExitActions = 0;
+/* PORT: nonzero when the player chose the Save row (saves.save_anywhere), read by gameScene.c. */
+int x3_gMainMenuSaveChosen = 0;
+static int mainMenuSaveAllowed = 0;
+static int mainMenuSaveShown = 0;
+
+/* PORT: adds or removes the Save row at the end of the main list so toggling saves.save_anywhere in Options takes
+ * effect as soon as the player returns to the main page. */
+static void mainMenuSyncSaveRow(void) {
+    PagedTable *pageTable = &gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table;
+    int want = mainMenuSaveAllowed && x3_save_anywhere_on();
+
+    if (want == mainMenuSaveShown) {
+        return;
+    }
+    if (want) {
+        x3_pagedTableAppend(pageTable, (void *)x3_save_anywhere_label(), PAGED_TABLE_KEY_FIXED_FRAME | 1);
+        mainMenuSaveShown = 1;
+    } else {
+        x3_pagedTableSetCount(pageTable, pageTable->filledEntryCount - 1);
+        mainMenuSaveShown = 0;
+    }
+}
 
 /* Set / clear keyBits in entry keyIndex's key of keyTable. Written out in place (or with a table pointer local) the
    address goes to another register; an s32 keyBits keeps 0x8000 in a register (or, not ori). */
@@ -482,6 +505,11 @@ void x3_mainMenuInit(s32 startOptions) {
     if (GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_SCENE_RETURN) {
         x3_pagedTableAppend(pageTable, (void *)9, 0x8005);
     }
+    mainMenuSaveShown = 0;
+    mainMenuSaveAllowed =
+        !(startOptions & (MAIN_MENU_START_AUTOPLAY | MAIN_MENU_START_SEGMENT_FILE | MAIN_MENU_START_DATABASE)) &&
+        !(GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_SCENE_RETURN) && x3_save_anywhere_field_ready();
+    mainMenuSyncSaveRow();
     x3_pagedTableSetTextBox(pageTable, 0, 0xAC, 0x19);
     pageTable->navOptions |= 0x100;
     x3_pagedTableSeek(pageTable, x3_gSaveGameHeader.menuCursors[0]);
@@ -572,6 +600,8 @@ void x3_mainMenuFree(void) {
     x3_shardFieldRelease(&gMainMenu->backgroundBlock);
     x3_memPoolFree(gMainMenu);
     gMainMenu = 0;
+    mainMenuSaveShown = 0;
+    mainMenuSaveAllowed = 0;
     x3_statusCardShownStatSet(0);
     x3_xglRenderClearColor(MAIN_MENU_CLEAR_COLOR);
 }
@@ -683,7 +713,7 @@ void x3_mainMenuDraw(void) {
 
     if (gMainMenu->openingTick > 0x14) {
         pageCount = gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table.filledEntryCount;
-        if (GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_SCENE_RETURN) {
+        if ((GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_SCENE_RETURN) || mainMenuSaveShown) {
             pageCount--;
         }
         if (gMainMenu->openingTick < 0x24) {
@@ -780,6 +810,7 @@ void x3_mainMenuSetPage(s32 page) {
     switch (page) {
     case MAIN_MENU_PAGE_MAIN:
     default:
+        mainMenuSyncSaveRow();
         x3_sceneCommitMode();
         if (gMainMenu->controlBits & MAIN_MENU_CONTROL_SYNOPSIS) {
             x3_sceneKeyGuideSetup(0x27, gMainMenu->requestedMode != 0 ? 0 : x3_messageTextGet(0x24));
@@ -987,7 +1018,9 @@ void x3_saveLoadMenuSwitchPage(s32 page) {
    the message window shown it only waits for it to be closed, with the prompt open for the answer. */
 void x3_mainPageUpdate(s32 status, s32 statusBits) {
     PagedTable *table = &gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table;
-    s32 entry = PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(table));
+    s32 isSaveEntry =
+        mainMenuSaveShown && (x3_pagedTableGetKeyAt(table, table->cursor) & PAGED_TABLE_KEY_KIND_MASK) == 1;
+    s32 entry = isSaveEntry ? -1 : PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(table));
 
     if (gMainMenu->messageDraw != 0) {
         x3_pagedTableAnimateSlots(table);
@@ -1011,12 +1044,17 @@ void x3_mainPageUpdate(s32 status, s32 statusBits) {
             }
         }
     } else {
-        x3_helpLineSetText(x3_messageTextGet(entry + 0xC8));
+        x3_helpLineSetText(isSaveEntry ? x3_save_anywhere_help() : x3_messageTextGet(entry + 0xC8));
         x3_pagedTableAnimateSlots(table);
         if (status != 0) {
             if (status > 0) {
                 gMainMenu->controlBits &= ~0x80;
-                x3_mainMenuSetPage(entry + 1);
+                if (isSaveEntry) {
+                    x3_gMainMenuSaveChosen = 1;
+                    gMainMenu->startPending = 1;
+                } else {
+                    x3_mainMenuSetPage(entry + 1);
+                }
             }
         } else if (x3_menuPadCancelPressed()) {
             x3_seVoiceStartDefault(7);
@@ -1052,7 +1090,14 @@ void x3_mainPageDraw(s32 rawAlpha) {
     x3_fontQueueColorState(0x80808080);
     x3_xglFontSetAlphaScale(fontAlpha);
     if (gMainMenu->openingTick >= 9) {
-        x3_pagedTableDrawPage(&gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table, 0x10, 0x2F,
+        s32 listY = 0x2F;
+
+        /* PORT: when Save adds a tenth row while a guest box sits at 0x120, lift the list so they do not touch. */
+        if (mainMenuSaveShown && gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table.filledEntryCount > 9 &&
+            (x3_gBattleRosterTable.firstGuestEntryId != 0 || x3_gBattleRosterTable.secondGuestEntryId != 0)) {
+            listY = 0x1F;
+        }
+        x3_pagedTableDrawPage(&gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table, 0x10, listY,
                               gMainMenu->openingTick - 8);
     }
     if (gMainMenu->openingTick < 0x15) {
@@ -4542,6 +4587,7 @@ s32 x3_mainMenuScreenOpen(s32 requested) {
     s32 isStarted;
 
     x3_gMainMenuExitActions = 0;
+    x3_gMainMenuSaveChosen = 0;
     startOptions = requested;
     if (startOptions & 0x10) {
         startOptions = startOptions | 1;
@@ -4574,6 +4620,7 @@ s32 x3_mainMenuLoop(s32 startOptions) {
         x3_mainMenuScreenUpdate();
         if (x3_menuPadSoftReset() != 0 || (GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_ABORT) != 0) {
             x3_gameAbortRequest();
+            x3_gMainMenuSaveChosen = 0;
             gMainMenu->startPending = 2;
         }
         if (gMainMenu->startPending != 0) {

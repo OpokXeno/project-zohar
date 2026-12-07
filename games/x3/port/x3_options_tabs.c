@@ -1,6 +1,7 @@
 /* The tabs of the game's options page (x3_options_tabs.h). */
 #include "x3_options_tabs.h"
 
+#include "x3_frame.h"
 #include "x3_module.h"
 #include "x3_text.h"
 #include "main/fontQueue.h"
@@ -22,6 +23,8 @@
 
 #define TAB_OPTIONS 64
 #define TAB_ROWS 10
+#define TAB_CHOICES 64
+#define TAB_CHOICE_ROWS 8
 #define TAB_TEXT 96
 #define TAB_HELP 1536
 #define TAB_HELP_LINES 3
@@ -41,8 +44,11 @@
 #define TAB_COLOR_FRAME 0x73312A29
 #define TAB_COLOR_LINE 0x73423732
 #define TAB_COLOR_ARROW 0x80562E2D
-/* The system sound of a cursor move. */
+/* The system sounds: cursor move, decide, buzzer/reject and cancel. */
 #define TAB_SOUND_MOVE 1
+#define TAB_SOUND_CONFIRM 2
+#define TAB_SOUND_BUZZER 3
+#define TAB_SOUND_CANCEL 8
 
 static int tab;
 static ZcfgOption *tab_options[TAB_OPTIONS];
@@ -50,6 +56,14 @@ static int tab_count;
 static int tab_cursor;
 static char tab_label[TAB_OPTIONS][TAB_TEXT];
 static char tab_value[TAB_OPTIONS][TAB_TEXT];
+/* The choice-picker popup for the option under the cursor. */
+static int choice_open;
+static ZcfgOption *choice_option;
+static int choice_values[TAB_CHOICES];
+static char choice_text[TAB_CHOICES][TAB_TEXT];
+static int choice_count;
+static int choice_cursor;
+static int choice_width;
 /* The help of the row under the cursor in lines, the page of it that the help line shows, and the two buffers the
  * shown page alternates between: the help line takes a new text only at a new address. */
 static char tab_help[TAB_HELP];
@@ -57,6 +71,7 @@ static char tab_help_shown[2][TAB_HELP];
 static int tab_help_buffer;
 static int tab_help_pages;
 static int tab_help_page;
+static int tab_help_widening;
 /* The host's key guide, which names the square button while the help has more than one page. */
 static X3OptionsTabsGuide tab_guide;
 static int tab_guide_more;
@@ -147,7 +162,8 @@ static void help_show(void) {
     for (; *p != 0 && line < first + TAB_HELP_LINES; p++) {
         if (*p == '\n') {
             line++;
-            if (line > first && line < first + TAB_HELP_LINES) {
+            if (line > first && line < first + TAB_HELP_LINES && n < TAB_HELP - 2) {
+                out[n++] = '\r';
                 out[n++] = '\n';
             }
             continue;
@@ -166,9 +182,10 @@ static void help_set(void) {
     int lines = 1;
 
     tab_help[0] = 0;
+    tab_help_widening = x3_frame_span_widening();
     if (tab_count > 0) {
         zsettings_page_help(tab_options[tab_cursor], tab_help, sizeof(tab_help) - 64);
-        help_wrap(tab_help, TAB_HELP_WIDTH);
+        help_wrap(tab_help, TAB_HELP_WIDTH + tab_help_widening);
     }
     for (p = tab_help; *p != 0; p++) {
         if (*p == '\n') {
@@ -230,11 +247,44 @@ static void rows_refresh(void) {
     }
 }
 
-/* Opens a tab. The game's options have a help of their own, which the host sets. */
+/* Opens the choice-picker popup for option at its current choice. */
+static void choice_open_at(ZcfgOption *option) {
+    int current = zsettings_page_current(option);
+    int max_width = TAB_LIST_WIDTH;
+    int i;
+
+    choice_option = option;
+    choice_count = zsettings_page_choices(option, choice_values, TAB_CHOICES);
+    choice_cursor = 0;
+    choice_width = TAB_LIST_WIDTH - TAB_NAME_WIDTH;
+    for (i = 0; i < choice_count; i++) {
+        int width;
+
+        zsettings_page_choice_text(option, choice_values[i], choice_text[i], TAB_TEXT - 4);
+        fit_text(choice_text[i], max_width - 0x22);
+        width = text_width(choice_text[i]) + 0x22;
+        if (width > choice_width) {
+            choice_width = width;
+        }
+        if (choice_values[i] == current) {
+            choice_cursor = i;
+        }
+    }
+    if (choice_width > max_width) {
+        choice_width = max_width;
+    }
+    choice_open = choice_count > 0;
+}
+
+/* Opens a tab. The game's options have a help of their own, which the host sets on the next frame; clearing the
+ * help line here avoids a one-frame flash of the previous program tab's help. */
 static void tab_open(int next) {
     tab = next;
     tab_cursor = 0;
+    choice_open = 0;
+    choice_option = 0;
     if (tab == 0) {
+        x3_helpLineSetText(0);
         if (tab_guide_more) {
             guide_set(0);
         }
@@ -254,7 +304,7 @@ static int cursor_move(int cursor, int count, int step) {
 
 /* One update of a program tab: 1 for the cancel button. The rows are read again each time, since a change waits for
  * the program's turn to be in the settings (zsettings_page_main_turn) and the program's own settings page changes
- * them as well. The help starts again only for another option. */
+ * them as well. The help starts again for another option or when the wide-frame span changes. */
 static int tab_step(void) {
     MenuPadStatus *pad = x3_menuPadStatusGet();
     ZcfgOption *at = tab_cursor < tab_count ? tab_options[tab_cursor] : 0;
@@ -262,8 +312,42 @@ static int tab_step(void) {
     int step = 0;
 
     rows_refresh();
-    if ((tab_cursor < tab_count ? tab_options[tab_cursor] : 0) != at) {
+    if ((tab_cursor < tab_count ? tab_options[tab_cursor] : 0) != at ||
+        tab_help_widening != x3_frame_span_widening()) {
         help_set();
+    }
+    if (choice_open && (tab_count <= 0 || tab_options[tab_cursor] != choice_option)) {
+        choice_open = 0;
+        choice_option = 0;
+    }
+    if (choice_open) {
+        if (x3_menuPadCancelPressed()) {
+            x3_seVoiceStartDefault(TAB_SOUND_CANCEL);
+            choice_open = 0;
+            choice_option = 0;
+            return 0;
+        }
+        if (x3_menuPadConfirmPressed()) {
+            if (choice_cursor < choice_count) {
+                zsettings_page_set(choice_option, choice_values[choice_cursor]);
+            }
+            x3_seVoiceStartDefault(TAB_SOUND_CONFIRM);
+            choice_open = 0;
+            choice_option = 0;
+            rows_refresh();
+            help_set();
+            return 0;
+        }
+        if (pad->repeated & PAD_UP) {
+            step = -1;
+        } else if (pad->repeated & PAD_DOWN) {
+            step = 1;
+        }
+        if (step != 0 && choice_count > 1) {
+            x3_seVoiceStartDefault(TAB_SOUND_MOVE);
+            choice_cursor = cursor_move(choice_cursor, choice_count, step);
+        }
+        return 0;
     }
     if (x3_menuPadCancelPressed()) {
         return 1;
@@ -290,14 +374,21 @@ static int tab_step(void) {
             x3_seVoiceStartDefault(TAB_SOUND_MOVE);
             rows_refresh();
             help_set();
+        } else {
+            x3_seVoiceStartDefault(TAB_SOUND_BUZZER);
         }
         return 0;
     }
     if (x3_menuPadConfirmPressed()) {
-        if (zsettings_page_step(option, 1)) {
-            x3_seVoiceStartDefault(TAB_SOUND_MOVE);
-            rows_refresh();
-            help_set();
+        if (zsettings_page_choices(option, 0, 0) > 0) {
+            choice_open_at(option);
+            x3_seVoiceStartDefault(TAB_SOUND_CONFIRM);
+        } else if (zcfg_type(option) == ZCFG_BOOL) {
+            if (zsettings_page_step(option, 1)) {
+                x3_seVoiceStartDefault(TAB_SOUND_MOVE);
+                rows_refresh();
+                help_set();
+            }
         }
         return 0;
     }
@@ -313,6 +404,11 @@ void x3_options_tabs_open(X3OptionsTabsGuide guide) {
     tab_guide = guide;
     tab = 0;
     tab_cursor = 0;
+    choice_open = 0;
+    choice_option = 0;
+    choice_count = 0;
+    choice_cursor = 0;
+    tab_help_widening = 0;
     guide_set(0);
 }
 
@@ -323,7 +419,7 @@ int x3_options_tabs_current(void) {
 int x3_options_tabs_update(void) {
     u32 pressed = x3_menuPadStatusGet()->pressed;
 
-    if (pressed & (PAD_L1 | PAD_R1)) {
+    if (!choice_open && (pressed & (PAD_L1 | PAD_R1))) {
         x3_seVoiceStartDefault(TAB_SOUND_MOVE);
         tab_open(cursor_move(tab, ZSETTINGS_PAGE_TAB_COUNT, (pressed & PAD_L1) != 0 ? -1 : 1));
         return X3_OPTIONS_TABS_CHANGED;
@@ -369,9 +465,34 @@ void x3_options_tabs_draw(int y) {
     }
 }
 
+/* Computes the geometry of the choice-picker popup overlaid on the value column. */
+static void choice_popup_layout(int y, int first, int *out_x, int *out_y, int *out_w, int *out_h, int *out_rows,
+                                int *out_pages) {
+    int box_rows = choice_count < TAB_CHOICE_ROWS ? choice_count : TAB_CHOICE_ROWS;
+    int choice_pages = (choice_count + TAB_CHOICE_ROWS - 1) / TAB_CHOICE_ROWS;
+    int popup_w = choice_width;
+    int popup_h = box_rows * TAB_ROW_HEIGHT + (choice_pages >= 2 ? 0x2B : 0x19);
+    int popup_x = TAB_LIST_X + TAB_LIST_WIDTH - popup_w;
+    int popup_y = y + (tab_cursor - first) * TAB_ROW_HEIGHT;
+    int max_bottom = y + TAB_ROWS * TAB_ROW_HEIGHT + 0x19;
+
+    if (popup_y + popup_h > max_bottom) {
+        popup_y = max_bottom - popup_h;
+    }
+    if (popup_y < y) {
+        popup_y = y;
+    }
+    *out_x = popup_x;
+    *out_y = popup_y;
+    *out_w = popup_w;
+    *out_h = popup_h;
+    *out_rows = box_rows;
+    *out_pages = choice_pages;
+}
+
 /* Drawn as the game draws its own options (optionListDraw): a name column and a value column, the row under the
- * cursor on a highlight bar with the arrows beside its value, and the number of the page under the list when the
- * tab has several. */
+ * cursor on a highlight bar with the arrows beside its value, the number of the page under the list when the
+ * tab has several, and the choice-picker popup overlaid on the value column when open. */
 void x3_options_tabs_list_draw(int y) {
     char page_text[16];
     FontRect rect;
@@ -380,11 +501,21 @@ void x3_options_tabs_list_draw(int y) {
     int first = tab_cursor / TAB_ROWS * TAB_ROWS;
     int pages = (tab_count + TAB_ROWS - 1) / TAB_ROWS;
     int count = tab_count - first;
+    int choice_showing = choice_open && choice_count > 0;
+    int popup_x = 0;
+    int popup_y = 0;
+    int popup_w = 0;
+    int popup_h = 0;
+    int popup_rows = 0;
+    int popup_pages = 0;
     int row_y;
     int i;
 
     if (count > TAB_ROWS) {
         count = TAB_ROWS;
+    }
+    if (choice_showing) {
+        choice_popup_layout(y, first, &popup_x, &popup_y, &popup_w, &popup_h, &popup_rows, &popup_pages);
     }
     rect.left = CELL_GS_X(x);
     rect.top = CELL_GS_Y(y);
@@ -417,7 +548,10 @@ void x3_options_tabs_list_draw(int y) {
     }
     for (i = 0; i < count; i++) {
         row_y = y + 0xF + i * TAB_ROW_HEIGHT;
-        if (first + i == tab_cursor) {
+        if (choice_showing && row_y + TAB_ROW_HEIGHT > popup_y && row_y < popup_y + popup_h) {
+            continue;
+        }
+        if (first + i == tab_cursor && !choice_showing) {
             x3_fontQueueColorState(TAB_COLOR_ARROW);
             arrow.x = CELL_GS_X(x + TAB_NAME_WIDTH - 3);
             arrow.y = CELL_GS_Y(row_y + 3);
@@ -430,10 +564,55 @@ void x3_options_tabs_list_draw(int y) {
         }
         x3_xglFontPrintIndexed(x + TAB_NAME_WIDTH + 0x11, row_y, tab_value[first + i]);
     }
-    if (pages >= 2) {
+    if (pages >= 2 && !(choice_showing && y + count * TAB_ROW_HEIGHT + 0x1C < popup_y + popup_h)) {
         snprintf(page_text, sizeof(page_text), "%d/%d", first / TAB_ROWS + 1, pages);
         text_grey();
         x3_xglFontPrintIndexed(x + TAB_LIST_WIDTH - 0x10 - text_width(page_text), y + count * TAB_ROW_HEIGHT + 0x1C,
                                page_text);
+    }
+    if (choice_showing) {
+        int choice_first = choice_cursor / TAB_CHOICE_ROWS * TAB_CHOICE_ROWS;
+        int choice_visible = choice_count - choice_first;
+        s32 saved_depth = x3_xglFontGetDepthIndex();
+
+        if (choice_visible > TAB_CHOICE_ROWS) {
+            choice_visible = TAB_CHOICE_ROWS;
+        }
+        x3_xglFontDepthIndexAdd(4);
+        rect.left = CELL_GS_X(popup_x);
+        rect.top = CELL_GS_Y(popup_y);
+        rect.right = CELL_GS_X(popup_x + popup_w);
+        rect.bottom = CELL_GS_Y(popup_y + popup_h);
+        x3_fontQueueColorState(TAB_COLOR_WINDOW);
+        x3_xglFontDrawBoxBlend(&rect, 2, TAB_COLOR_FRAME, 1);
+        rect.top = CELL_GS_Y(popup_y + 0xF);
+        x3_fontQueueColorState(TAB_COLOR_LINE);
+        for (i = 0; i < popup_rows + 1; i++) {
+            x3_fontQueueLine(CELL_GS_X(popup_x + 2), rect.top, CELL_GS_X(popup_x + popup_w - 2), rect.top);
+            rect.top += TAB_ROW_HEIGHT << 4;
+        }
+        x3_fontQueueColorState(TAB_COLOR_BAR);
+        x3_highlightBarDraw(CELL_GS_X(popup_x + 2),
+                            CELL_GS_Y(popup_y + 0xF + (choice_cursor - choice_first) * TAB_ROW_HEIGHT),
+                            (popup_w - 4) << 4, TAB_ROW_HEIGHT << 4);
+        x3_xglFontPrintTitle();
+        x3_xglFontPrintScaleEscape(0xF);
+        x3_xglFontPrintShadowEffect(0, 0, 0);
+        for (i = 0; i < choice_visible; i++) {
+            if (choice_first + i == choice_cursor) {
+                text_chosen();
+            } else {
+                text_grey();
+            }
+            x3_xglFontPrintIndexed(popup_x + 0x11, popup_y + 0xF + i * TAB_ROW_HEIGHT,
+                                   choice_text[choice_first + i]);
+        }
+        if (popup_pages >= 2) {
+            snprintf(page_text, sizeof(page_text), "%d/%d", choice_first / TAB_CHOICE_ROWS + 1, popup_pages);
+            text_grey();
+            x3_xglFontPrintIndexed(popup_x + popup_w - 0x10 - text_width(page_text),
+                                   popup_y + 0xF + popup_rows * TAB_ROW_HEIGHT + 2, page_text);
+        }
+        x3_xglFontSetDepthIndex(saved_depth);
     }
 }

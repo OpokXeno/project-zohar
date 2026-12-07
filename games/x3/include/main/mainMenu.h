@@ -162,6 +162,9 @@ typedef struct MainMenu {
 
 /* Bits 0x1 and 0x2 are read after the menu closed; mainMenuScreenOpen clears it. */
 extern s8 x3_gMainMenuExitActions;
+/* PORT: nonzero when the player chose the main menu's Save row (saves.save_anywhere) and the field should open the
+ * save screen once the menu cross-fade finishes. */
+extern int x3_gMainMenuSaveChosen;
 
 /* Swaps the target levels of the two stepped values when the swap state (shouldSwap > 0) changes. */
 /* 0x00225BD8 */ void x3_sceneSetSwapTargets(s32 shouldSwap);

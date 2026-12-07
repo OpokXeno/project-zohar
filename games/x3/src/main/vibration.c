@@ -69,8 +69,12 @@ void x3_Vibration_Set_Strong(u8 fadeStartValue, u8 fadeEndValue, s32 framesTotal
 }
 
 /* Advances the motors one frame: counts the small-motor hold down and steps the large-motor fade toward its end value.
- */
+ * PORT: if vibration has been switched off mid-rumble, stops both motors and clears the timers immediately. */
 void x3_VibrationEngine(void) {
+    if (x3_gVibrationOff[0] != 0) {
+        x3_Vibration_Stop();
+        return;
+    }
     if (gPadVibrationTimers.hold != 0) {
         x3_PadData[0].actuator[PAD_VIBRATION_SMALL_MOTOR] = 1;
         if ((s16)(gPadVibrationTimers.hold - 1) < 0) {
