@@ -13,6 +13,7 @@
 #include "x3_saves.h"
 #include "x3_text.h"
 #include "main/control_entry.h"
+#include "main/optionsSceneReturn.h"
 #include "main/xgl_thread.h"
 
 #include <stdio.h>
@@ -58,6 +59,10 @@ static void main_turn(void *user) {
     zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);
     /* The program's settings the player changed in that page. */
     zsettings_page_main_turn();
+    /* The options of the game's options page: what the game changed goes to the settings, and a setting the
+     * player changed in the program's page goes to the game. */
+    if (x3_system_options_main_turn())
+        x3_xglMcOptionsApply();
 }
 
 static void game_thread(void) {

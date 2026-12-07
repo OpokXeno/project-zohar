@@ -201,6 +201,8 @@ void x3_systemStateInit(void) {
     x3_sceneReset();
     x3_newGameStateReset();
     x3_xglMcOptionsReset();
+    /* PORT: the options are the program's settings. */
+    x3_xglMcOptionsApply();
 }
 
 /* The screen drawer slot: slot X3_RENDER_HOOK_GAME_LOOP of the final packet callbacks (the original named it

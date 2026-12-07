@@ -2046,6 +2046,8 @@ void x3_saveFileMenuUpdate(s32 setup) {
             break;
         }
     }
+    /* PORT: what the player changed here becomes the program's settings. */
+    x3_xglMcOptionsStore();
 }
 
 /* Draws the file table at 0x30, 0x78 with the low byte of alpha as the font alpha. */

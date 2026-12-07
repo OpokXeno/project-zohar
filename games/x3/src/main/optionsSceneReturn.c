@@ -9,6 +9,8 @@
 #include "main/rg_dispmodel.h"
 #include "main/xc_decode.h"
 #include "main/xgl_font.h"
+#include "main/screenMonitor.h"
+#include "x3_options.h"
 
 /* Number of entries of gLanguageChoices (the language choices) that xglMcLanguageCycle cycles the language option
    (option3E) through. */
@@ -58,6 +60,38 @@ void x3_xglMcOptionsReset(void) {
         *tableEntry = 0;
         tableEntry--;
     }
+}
+
+/* PORT: the options of the options page are settings of the program that hold for every save (x3_options.h).
+ * Writes them into the save image, in place of the values a save brought, and applies the sound mode and the
+ * display adjustment as a load does. */
+void x3_xglMcOptionsApply(void) {
+    X3SystemOptions options;
+
+    x3_system_options_get(&options);
+    x3_gSaveImage.soundMode = options.stereo;
+    x3_gSaveImage.subtitlesOn = options.subtitles;
+    x3_gSaveImage.vibrationOff = !options.vibration;
+    x3_gSaveImage.cursorMemoryOff = !options.cursor_memory;
+    x3_gSaveImage.messageSkip = options.message_skip;
+    x3_gSaveImage.screenOffsetX = options.screen_x;
+    x3_gSaveImage.screenOffsetY = options.screen_y;
+    x3_soundDriverSetStreamMode(x3_gSaveImage.soundMode);
+    x3_monitorSetupRun(MONITOR_APPLY_SAVED);
+}
+
+/* PORT: keeps the options of the save image as settings. The screens that let the player change one call it. */
+void x3_xglMcOptionsStore(void) {
+    X3SystemOptions options;
+
+    options.stereo = x3_gSaveImage.soundMode != 0;
+    options.subtitles = x3_gSaveImage.subtitlesOn != 0;
+    options.vibration = x3_gSaveImage.vibrationOff == 0;
+    options.cursor_memory = x3_gSaveImage.cursorMemoryOff == 0;
+    options.message_skip = x3_gSaveImage.messageSkip != 0;
+    options.screen_x = x3_gSaveImage.screenOffsetX;
+    options.screen_y = x3_gSaveImage.screenOffsetY;
+    x3_system_options_set(&options);
 }
 
 /* Steps the language option (gSaveImage.language) to the neighbouring gLanguageChoices value in direction (+1 or -1,

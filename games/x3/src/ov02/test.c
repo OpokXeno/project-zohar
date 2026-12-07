@@ -4,6 +4,7 @@
 #include "common.h"
 #include "ov02/robo_battle.h"
 #include "main/xgl_render.h"
+#include "main/optionsSceneReturn.h"
 #include "ov02/robo.h"
 #include "ov02/robo_battle_table.h"
 #include "ov02/battle_noop_callbacks.h"
@@ -641,6 +642,8 @@ void x3_battleBenchMainLoop(void) {
     studioLoop->stage[5] = enemyAddMenu->rows[enemyAddMenu->selectedRow].id;
     x3_gSaveImage.cursorMemoryOff = cursorMemoryMenu->rows[cursorMemoryMenu->selectedRow].id;
     x3_gSaveImage.subtitlesOn = subtitlesMenu->rows[subtitlesMenu->selectedRow].id;
+    /* PORT: the two options are settings of the program. */
+    x3_xglMcOptionsStore();
     x3_poolBlockWalkReport();
     x3_battleStartupRosterUpdate();
     x3_roboBattleStartup();

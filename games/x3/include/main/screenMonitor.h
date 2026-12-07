@@ -11,6 +11,10 @@ typedef struct MonitorMenuBuffer {
     unsigned char packetBase[0];
 } MonitorMenuBuffer;
 
+/* The two values of x3_monitorSetupRun's argument that are no buffer: apply the saved adjustment, and reset it. */
+#define MONITOR_APPLY_SAVED ((MonitorMenuBuffer *)0)
+#define MONITOR_RESET ((MonitorMenuBuffer *)1)
+
 void x3_monitorSetupRun(MonitorMenuBuffer *overview);
 /* The screen offset of the screen adjustment, in the original's steps (x: 5 units of the display, y: 1 line). The
  * original moved the picture on the television with them. */

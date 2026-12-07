@@ -1,5 +1,6 @@
 #include "common.h"
 #include "main/gameLoop.h"
+#include "main/optionsSceneReturn.h"
 #include "main/messageControl.h"
 #include "main/messageRuntime.h"
 #include "main/rg_dispmodel.h"
@@ -1414,6 +1415,8 @@ u8 x3_messageModeGet(void) {
 /* Sets the message mode byte. */
 void x3_messageModeSet(s32 newMode) {
     x3_gSaveImage.messageSkip = newMode;
+    /* PORT: the option is one of the program's settings. */
+    x3_xglMcOptionsStore();
 }
 
 /* One row of the face cache table (nine rows): the face key, the picture cell and a use count. The picture cell is the

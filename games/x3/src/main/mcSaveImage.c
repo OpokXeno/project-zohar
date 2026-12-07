@@ -1,5 +1,6 @@
 #include "common.h"
 #include "main/mcSaveImage.h"
+#include "main/optionsSceneReturn.h"
 #include "main/gameLoopRuntime.h"
 #include "main/sefEffectRuntime.h"
 
@@ -218,7 +219,9 @@ void x3_xglMcImageUnpack(void) {
                      sizeof(x3_gSaveImage.newGameClearedRegion146D));
     __builtin_memcpy(x3_gModelViewerSeenFlags, x3_gSaveImage.newGameClearedRegion147C,
                      sizeof(x3_gSaveImage.newGameClearedRegion147C));
-    x3_soundDriverSetStreamMode(x3_gSaveImage.soundMode);
+    /* PORT: the options are the program's settings, not the save's. The original set the sound mode of the save
+     * here, x3_xglMcOptionsApply sets that of the settings. */
+    x3_xglMcOptionsApply();
     if (x3_gEpisodeTwoBonusFlag == 0) {
         x3_gEpisodeTwoBonusFlag = x3_gSaveImage.episodeTwoBonusFlag;
     } else if (x3_gSaveImage.episodeTwoBonusFlag == 0) {

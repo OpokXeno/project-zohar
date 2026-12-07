@@ -86,8 +86,6 @@ static MainMenu *gMainMenu;
 /* The follow-up actions mainMenuRun runs once the menu closes. */
 s8 x3_gMainMenuExitActions = 0;
 
-#define MONITOR_RESET ((MonitorMenuBuffer *)1)
-
 /* Set / clear keyBits in entry keyIndex's key of keyTable. Written out in place (or with a table pointer local) the
    address goes to another register; an s32 keyBits keeps 0x8000 in a register (or, not ori). */
 static inline void pagedTableKeySet(PagedTable *keyTable, s32 keyIndex, u16 keyBits) {
@@ -248,6 +246,8 @@ void x3_sceneReset(void) {
     x3_systemMessageTableDisable();
     x3_menuBgClearSections();
     x3_xglMcOptionsReset();
+    /* PORT: the options are the program's settings. */
+    x3_xglMcOptionsApply();
 }
 
 /* Shows bodyText under titleText in the centred window; the callers pass messageTextGet results. */
@@ -4221,6 +4221,8 @@ void x3_optionsPageUpdate(s32 status, s32 statusBits) {
         x3_sceneSetActiveRecord(&page->lists[0].table);
         x3_seVoiceStartDefault(8);
     }
+    /* PORT: what the player changed here becomes the program's settings. */
+    x3_xglMcOptionsStore();
     x3_stepValueTowardTarget(&page->alpha);
 }
 

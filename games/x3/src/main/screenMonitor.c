@@ -3,6 +3,7 @@
 #include "gs.h"
 #include "main/xgl_pad.h"
 #include "main/screenMonitor.h"
+#include "x3_options.h"
 #include "main/mcSaveImage.h"
 #include "main/sound_driver.h"
 #include "main/xgl_render.h"
@@ -102,9 +103,7 @@ void x3_monitorBrightnessStore(s32 level) {
 #define MONITOR_LEVEL_MIN (-64)
 #define MONITOR_LEVEL_MAX 63
 
-/* Values of the menuBuffer argument of monitorSetupRun that are not a buffer for mnu\monitor.bin. */
-#define MONITOR_APPLY_SAVED 0
-#define MONITOR_RESET ((MonitorMenuBuffer *)1)
+_Static_assert(MONITOR_STEP_MAX == X3_SYSTEM_SCREEN_LIMIT, "the settings hold the display adjustment in its range");
 
 /* seVoiceStartDefault voices of the monitor menu. */
 #define MONITOR_SE_MOVE 1
