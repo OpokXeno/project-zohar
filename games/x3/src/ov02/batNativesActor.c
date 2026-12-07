@@ -4,6 +4,7 @@
  */
 #include "common.h"
 #include "main/sb_natives.h"
+#include "x3_original_defect.h"
 #include "shared.h"
 #include "ov02/unit_tbl.h"
 #include "ov02/kaogura.h"
@@ -16,9 +17,16 @@ struct BattleUnit;
  */
 int x3_batFaceSet(SbThread *call, int *status) {
     BattleUnit *battleUnit;
+    int selector;
 
     battleUnit = x3_unitTblEntryGet(x3_vmArgGet(call, 1));
-    x3_unitSetupPhaseActor(battleUnit, x3_vmArgGet(call, 2));
+    selector = x3_vmArgGet(call, 2);
+    if (battleUnit == 0 || battleUnit->motionActor == 0) {
+        /* B19: the original dereferenced the null unit or actor. */
+        X3_ORIGINAL_DEFECT(B19, "faceSet: the script names a unit slot that is empty");
+        return 1;
+    }
+    x3_unitSetupPhaseActor(battleUnit, selector);
     return 1;
 }
 
@@ -39,8 +47,13 @@ int x3_partsHide(SbThread *call, int *status) {
     const char *partName;
 
     battleUnit = x3_unitTblEntryGet(x3_vmArgGet(call, 1));
-    actor = battleUnit->motionActor;
     partName = x3_vmStringGet(call, x3_vmArgGet(call, 2));
+    if (battleUnit == 0) {
+        /* B19: the original read motionActor through the null unit. */
+        X3_ORIGINAL_DEFECT(B19, "partsHide: the script names a unit slot that is empty");
+        return 1;
+    }
+    actor = battleUnit->motionActor;
     x3_XenoActorHidePart(actor, partName);
     return 1;
 }
@@ -54,8 +67,13 @@ int x3_partsShow(SbThread *call, int *status) {
     const char *partName;
 
     battleUnit = x3_unitTblEntryGet(x3_vmArgGet(call, 1));
-    actor = battleUnit->motionActor;
     partName = x3_vmStringGet(call, x3_vmArgGet(call, 2));
+    if (battleUnit == 0) {
+        /* B19: the original read motionActor through the null unit. */
+        X3_ORIGINAL_DEFECT(B19, "partsShow: the script names a unit slot that is empty");
+        return 1;
+    }
+    actor = battleUnit->motionActor;
     x3_XenoActorShowPart(actor, partName);
     return 1;
 }
@@ -85,6 +103,11 @@ int x3_batMotSet(SbThread *call, int *status) {
     battleUnitIndex = x3_vmArgGet(call, 1);
     battleUnit = x3_unitTblEntryGet(battleUnitIndex);
     battleUnitMode = x3_vmArgGet(call, 2);
+    if (battleUnit == 0 || battleUnit->motionActor == 0) {
+        /* B19: the original dereferenced the null unit or actor. */
+        X3_ORIGINAL_DEFECT(B19, "motSet: the script names a unit slot that is empty");
+        return 1;
+    }
     x3_unitSetMotionPhase(battleUnit, battleUnitMode);
     return 1;
 }
@@ -95,6 +118,11 @@ int x3_batMotGet(SbThread *call, int *status) {
     BattleUnit *battleUnit;
     battleUnitIndex = x3_vmArgGet(call, 1);
     battleUnit = x3_unitTblEntryGet(battleUnitIndex);
+    if (battleUnit == 0 || battleUnit->motionActor == 0) {
+        /* B19: the original dereferenced the null unit or actor. */
+        X3_ORIGINAL_DEFECT(B19, "motGet: the script names a unit slot that is empty");
+        return 0;
+    }
     return x3_unitActorKeyNext(battleUnit);
 }
 

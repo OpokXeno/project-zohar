@@ -103,22 +103,6 @@ int x3_modelViewerHasFaceMotion(unsigned int id) {
 
 /* The list cursor of listCursor.c: a window of visible rows over a list, with the cursor row inside the window. */
 
-/* The menu pad snapshot of menuPad.c: the pad masks of the frame and the two sticks. */
-typedef struct ModelViewerPad {
-    u16 held;
-    u16 pressed;
-    u16 repeated;
-    u16 previousPressed;
-    u16 groupPressed;
-    u16 groupRepeated;
-    s8 rightStickX;
-    s8 rightStickY;
-    s8 leftStickX;
-    s8 leftStickY;
-} ModelViewerPad;
-
-ModelViewerPad *x3_menuPadGet(void);
-
 /* The window API of njString.c and the counter of lines of a text. */
 void x3_njStringResetWindow(NjString *string);
 void x3_njStringDrawWindow(NjString *string);
@@ -991,7 +975,7 @@ void x3_modelViewerCameraUpdate(void) {
     Vector4 rotatedTravel;
     Vector4 travel;
     Vector4 hitVector;
-    ModelViewerPad *padInput;
+    MenuPad *padInput;
     CameraTravel *view;
     float stepSize;
     float halfReach;
@@ -1005,7 +989,7 @@ void x3_modelViewerCameraUpdate(void) {
     originVector.w = 1.0f;
     savedHeight = gViewer.heightOffset;
     padInput = x3_menuPadGet();
-    if (padInput->pressed & 0x100) {
+    if (padInput->directionPressed & 0x100) {
         view->rotation.x = 0.0f;
         view->rotation.y = 0.0f;
         view->rotation.z = 0.0f;

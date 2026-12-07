@@ -1,5 +1,6 @@
 #include "common.h"
 #include "main/sb_natives.h"
+#include "x3_original_defect.h"
 #include "ov02/kaogura.h"
 #include "ov02/exp_record.h"
 #include "ov02/battleSoundNatives.h"
@@ -165,6 +166,11 @@ int x3_batScale(SbThread *call, int *status) {
 
     battleUnit = x3_unitTblEntryGet(x3_vmArgGet(call, 1));
     scale = x3_vmArgGet(call, 2) / 100.0f;
+    if (battleUnit == 0 || battleUnit->motionActor == 0) {
+        /* B19: the original wrote motionActor->scale through the null unit or actor. */
+        X3_ORIGINAL_DEFECT(B19, "scale: the script names a unit slot that is empty");
+        return 1;
+    }
     ((Vector4Elements *)&battleUnit->motionActor->scale)->component[0] = scale;
     ((Vector4Elements *)&battleUnit->motionActor->scale)->component[1] = scale;
     ((Vector4Elements *)&battleUnit->motionActor->scale)->component[2] = scale;

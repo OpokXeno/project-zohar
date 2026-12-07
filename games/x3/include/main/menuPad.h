@@ -19,6 +19,8 @@ typedef struct MenuPad {
 
 extern MenuPad x3_gMenuPad[];
 
+MenuPad *x3_menuPadGet(void);
+
 void x3_menuPadReset(void);
 
 s32 x3_menuPadPressedTest(s32 mask);

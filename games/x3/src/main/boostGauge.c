@@ -526,7 +526,7 @@ void x3_boostGaugeDraw(void) {
     x3_xglFontSetDepthIndex(savedColor);
 }
 
-s32 x3_slotPairActive();
+s32 x3_slotPairActive(void);
 
 /* Draws the wave plane while slotPairActive() is nonzero: placed at gWavePlaneOffset, mode 2, level 0x80 less twice
  * the sine wave value, glyph 0x15. Called by sceneDrawLayers (hudScene.c). */

@@ -410,7 +410,7 @@ void x3_dataVPadReset(void) {
 /* Lookup keys of the live units, 32 ints: keyBuffClear rebuilds them. */
 static int gBattleUnitLookupKeys[32];
 
-s32 x3_turnOrderApplyKeys(s32 *activeSlotLevels);
+void x3_turnOrderApplyKeys(s32 *activeSlotLevels);
 
 /* Rebuilds the key list: zeroes the buffer, copies the lookup key of every live unit into it in table order, then walks
  * it. */

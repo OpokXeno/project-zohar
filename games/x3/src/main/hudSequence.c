@@ -42,11 +42,11 @@ void x3_damageNumbersReset(void);
 void x3_damageMarkerAClear(void);
 void x3_actionBannerInit(void);
 void x3_unitMarkersClear(void);
-void x3_analysisPanelReset(void);
+int x3_analysisPanelReset(void);
 void x3_battleMessageReset(void);
 void x3_pointerRingInit(void);
 void x3_bannerStateClear(void);
-void x3_sceneSharedModeSet(int value);
+void x3_sceneSharedModeSet(signed char value);
 void x3_sineWavesReset(void);
 void x3_mainFrameUpdate(void);
 void x3_sceneDispatchFrame(XglPacket *packet);
@@ -111,7 +111,7 @@ void x3_mainCallbackHookClear(void) {
     gGameLoopCallback = 0;
 }
 
-int x3_effectPoolClearTails();
+void x3_effectPoolClearTails(void);
 
 /* Clears the effect pool tails through effectPoolClearTails. */
 void x3_effectPoolTailsClearAll(void) {
@@ -256,16 +256,16 @@ void x3_counterBoxFrameUpdate(void) {
 }
 
 extern f32 x3_gEsEnGaugePhase;
-int x3_slotPulseUpdate(int);
-int x3_commandListUpdateModes();
-int x3_sceneSlotPairUpdate(int);
-int x3_reticlesTick();
-int x3_damageMarkerATick();
+void x3_slotPulseUpdate(int drawMode);
+void x3_commandListUpdateModes(void);
+void x3_sceneSlotPairUpdate(signed char jumpToTail);
+void x3_reticlesTick(void);
+void x3_damageMarkerATick(void);
 void x3_actionBannerFadeUpdate(void);
-int x3_battleMessageStep();
-int x3_unitMarkersStep();
-int x3_analysisPanelStep();
-int x3_pointerRingStep();
+void x3_battleMessageStep(void);
+void x3_unitMarkersStep(void);
+void x3_analysisPanelStep(void);
+void x3_pointerRingStep(void);
 void x3_counterBoxFrameUpdate(void);
 
 /* Per-frame update: advances the plane ring sine phase (wraps to 0 past 2*PI, 6.2831855f), then steps the wave, cursor,
@@ -319,7 +319,7 @@ void x3_actionBannerDraw(void);
 void x3_hitReadoutDraw(void);
 void x3_battleMessageDraw(void);
 void x3_unitMarkersDraw(void);
-void x3_analysisPanelDraw(int value);
+void x3_analysisPanelDraw(signed char compact);
 void x3_pointerRingDraw(void);
 void x3_esEnGaugeDraw(void);
 void x3_layoutDrawCounterBox(void);
@@ -493,7 +493,7 @@ void x3_packSetModeAndArm(int packMode) {
     }
 }
 
-int x3_commandListArmModeA();
+void x3_commandListArmModeA(void);
 
 /* Resets the plane ring strings, then arms pack mode A. */
 void x3_mainActorPrepare(void) {
@@ -572,42 +572,42 @@ int x3_sceneSlotRecordApply(int packMode, SlotSetRecord *rec) {
     return 1;
 }
 
-int x3_targetPanelSetInfoLevel(signed char);
+void x3_targetPanelSetInfoLevel(int storedByte);
 
 /* Sets the target panel info level through targetPanelSetInfoLevel. */
 void x3_targetPanelInfoLevelSet(signed char infoLevel) {
     x3_targetPanelSetInfoLevel(infoLevel);
 }
 
-int x3_slotSetDisplayModeAll(signed char);
+void x3_slotSetDisplayModeAll(signed char displayMode);
 
 /* Sets the display mode of all party panels through slotSetDisplayModeAll. */
 void x3_partyPanelsSetDisplayMode(signed char displayMode) {
     x3_slotSetDisplayModeAll(displayMode);
 }
 
-int x3_commandListClearStates();
+void x3_commandListClearStates(void);
 
 /* Clears all pack states through commandListClearStates. */
 void x3_mainClearPackStates(void) {
     x3_commandListClearStates();
 }
 
-int x3_commandListClearStateA();
+void x3_commandListClearStateA(void);
 
 /* Clears pack state A through commandListClearStateA. */
 void x3_mainClearPackStateA(void) {
     x3_commandListClearStateA();
 }
 
-int x3_commandListClearStateB();
+void x3_commandListClearStateB(void);
 
 /* Clears pack state B through commandListClearStateB. */
 void x3_mainClearPackStateB(void) {
     x3_commandListClearStateB();
 }
 
-int x3_commandListTickStateA();
+void x3_commandListTickStateA(void);
 
 /* Ticks pack state A through commandListTickStateA. */
 void x3_mainTickSubsystemC(void) {

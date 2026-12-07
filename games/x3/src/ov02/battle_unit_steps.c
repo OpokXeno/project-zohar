@@ -105,7 +105,7 @@ s32 x3_unitActionInitFromTable(CommandQueue *queue, ActionStep *step) {
 
 extern s32 x3_gMenuUnitKeys[32];
 
-s32 x3_turnOrderApplyKeys(s32 *activeSlotLevels);
+void x3_turnOrderApplyKeys(s32 *activeSlotLevels);
 
 
 /* Copies the lookup key of every battle unit into gMenuUnitKeys and applies the panel slots. */

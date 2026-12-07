@@ -464,12 +464,13 @@ void x3_cflLightTestActorLoad(void) {
     x3_cflLightTestRequestWindowInit(x3_gCflLightTestHostPrefix);
     if (x3_cflLightTestFileRequest(x3_gCflLightTestFilePath) == 1) {
         if (strcmp(gCflLightTestRequestFileName, "")) {
-            char *scanStart = x3_gCflLightTestFilePath - 1;
+            size_t len;
             char *baseNameStart;
 
             sprintf(hostFilePath, "%s%s", x3_gCflLightTestHostPrefix, gCflLightTestRequestFileName);
             strcpy(x3_gCflLightTestFilePath, gCflLightTestRequestFileName);
-            baseNameStart = scanStart + strlen(x3_gCflLightTestFilePath);
+            len = strlen(x3_gCflLightTestFilePath);
+            baseNameStart = x3_gCflLightTestFilePath + (len > 0 ? len - 1 : 0);
             while (baseNameStart != x3_gCflLightTestFilePath) {
                 if (*baseNameStart == '/') {
                     baseNameStart++;

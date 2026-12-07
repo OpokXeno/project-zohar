@@ -1,12 +1,14 @@
 /* ---- head of former main/tu362.c ---- */
 #include "common.h"
+#include "x3_frame.h"
+#include "zohar/zr.h"
 
 typedef signed char s8;
 
 typedef int s32;
 
-s32 x3_bannerStart();
-s32 x3_bannerSetIcon(s8);
+void x3_bannerStart(void);
+void x3_bannerSetIcon(s8 sceneLinkSetting);
 
 /* ---- former main/tu362.c ---- */
 void x3_startBonusBannerShow(s8 sceneLinkFlag) {
@@ -14,7 +16,7 @@ void x3_startBonusBannerShow(s8 sceneLinkFlag) {
     x3_bannerStart();
 }
 
-s32 x3_bannerStop();
+void x3_bannerStop(void);
 
 /* Clears the start bonus banner counters (bannerStop). */
 void x3_flushPending(void) {
@@ -1873,7 +1875,7 @@ void x3_commandListStateAInit(void);
 void x3_njPlaneBlockInit(void);
 void x3_njPlaneNoopStep(void);
 /* merge: prototype of the definition below */
-s32 x3_hudTextLoad();
+void x3_hudTextLoad(void);
 
 /* ---- former main/tu364.c ---- */
 void x3_commandListSystemInit(void) {
@@ -2472,8 +2474,8 @@ void x3_commandListModeBFadeOut(void) {
     x3_xglFontSetAlphaScale(savedAlphaByte);
 }
 
-void x3_reservePanelReset();
-void x3_njStateNoOp();
+void x3_reservePanelReset(void);
+void x3_njStateNoOp(void);
 
 /* Initialises the njPlane block of mode B: the five slot planes (the last one tinted and levelled), 128 primary and
  * secondary strings, the entries and the registry fields. */
@@ -3264,11 +3266,19 @@ void x3_commandListModeBDraw(void) {
     s32 i;
     s32 waveValue;
     f32 lineY;
+    const int anchor = x3_frame_anchor();
 
     stateMask = x3_xglFontGetStateMask();
     colorIndex = x3_xglFontGetDepthIndex();
     if (x3_gNjPlaneRegistryStorage.modeState.modeB.enabled != 0) {
-        switch (x3_gNjPlaneRegistryStorage.modeState.modeB.layoutMode) {
+        const s8 layoutMode = x3_gNjPlaneRegistryStorage.modeState.modeB.layoutMode;
+
+        /* PORT: narrow left command lists stay at the left edge, wide centered sheets and choice panels stay centered. */
+        if (layoutMode == 1 || layoutMode == 8 || layoutMode == 9)
+            x3_frame_anchor_set(ZR_ANCHOR_LEFT);
+        else
+            x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
+        switch (layoutMode) {
         case 1:
         case 9:
             x3_njPlaneDrawBoxBlend(&x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane, 0x11, 0x73312A29, 1);
@@ -3510,6 +3520,7 @@ void x3_commandListModeBDraw(void) {
         default: break;
         }
     }
+    x3_frame_anchor_set(anchor);
     x3_fontQueueColorState(stateMask);
     x3_xglFontSetDepthIndex(colorIndex);
 }
@@ -4153,7 +4164,7 @@ void x3_sceneSlotGroupsReset(void) {
     x3_gTurnOrderLane.prevWindowCursor = 0;
 }
 
-void x3_axisStepToLimit(PlaneGroup *planeGroup);
+s32 x3_axisStepToLimit(PlaneGroup *planeGroup);
 
 /* Per frame: fades in the groups 4..15 that resetCounter selects, runs their stage, counts the owned groups, then sets
  * the alpha of groups 0..3 from their slot mode. */
@@ -4452,7 +4463,7 @@ void x3_sceneSlotStep(void) {
         x3_planeGroupSetAlpha(&x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4],
                               x3_gTurnOrderLane.levels[x3_gTurnOrderLane.activeSlot]);
         x3_planeGroupStageStep(&x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4]);
-        groupTwoFinished = ((s32 (*)(PlaneGroup *group))x3_axisStepToLimit)(&x3_gTurnOrderLane.groups[2]);
+        groupTwoFinished = x3_axisStepToLimit(&x3_gTurnOrderLane.groups[2]);
         x3_planeGroupSetAlpha(&x3_gTurnOrderLane.groups[2], 128);
         x3_planeGroupStageStep(&x3_gTurnOrderLane.groups[0]);
         x3_planeGroupStageStep(&x3_gTurnOrderLane.groups[1]);
@@ -4786,7 +4797,7 @@ extern const char x3_gSceneModeNameBoost[8];
 extern const char x3_gSceneDebugFormatMode[16];
 extern const char x3_gSceneDebugFormatCounters[40];
 extern const char x3_gSceneDebugFormatRow[24];
-void x3_xglFontDebugPrintf();
+void x3_xglFontDebugPrintf(s32 x, s32 y, const char *format, ...);
 
 /* Debug text overlay: prints the counterLimit mode name (PHASE, NORMAL or BOOST) with flagRequested, the four debug
    counters and the 12 debug rows (debugTable with each slot's debugRowValue). */

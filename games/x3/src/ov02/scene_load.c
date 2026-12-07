@@ -616,7 +616,7 @@ void x3_battleStepAwaitReadyThreshold(struct SaveStack *saveStack) {
     }
 }
 
-void x3_startBonusBannerShow(s32 value);
+void x3_startBonusBannerShow(s8 sceneLinkFlag);
 
 void x3_battleStepAwaitContextUpdate(struct SaveStack *saveStack);
 

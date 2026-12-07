@@ -190,12 +190,13 @@ void x3_motionViewerActorLoad(void) {
     x3_motionViewerRequestWindowInit(x3_gMotionViewerHostPrefix);
     if (x3_motionViewerFileRequest(x3_gMotionViewerFilePath) == 1) {
         if (strcmp(x3_gMotionViewerRequestFileName, x3_motionViewerEmptyName) != 0) {
-            char *scanStart = x3_gMotionViewerFilePath - 1;
+            size_t len;
             char *baseNameStart;
 
             sprintf(hostFilePath, "%s%s", x3_gMotionViewerHostPrefix, x3_gMotionViewerRequestFileName);
             strcpy(x3_gMotionViewerFilePath, x3_gMotionViewerRequestFileName);
-            baseNameStart = scanStart + strlen(x3_gMotionViewerFilePath);
+            len = strlen(x3_gMotionViewerFilePath);
+            baseNameStart = x3_gMotionViewerFilePath + (len > 0 ? len - 1 : 0);
             while (baseNameStart != x3_gMotionViewerFilePath) {
                 if (*baseNameStart == '/') {
                     baseNameStart++;

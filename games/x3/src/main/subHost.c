@@ -20,10 +20,10 @@ void x3_subHostSetText(SubHost *host, const char *text) {
 }
 
 /* Stores the text offset (pointX, pointY) in the sub-host record and moves its string to (stringX, stringY). */
-void x3_subHostSetTextOffset(SubHost *host, f32 stringX, f32 stringY, f32 pointX, f32 pointY) {
+void x3_subHostSetTextOffset(SubHost *host, f32 pointX, f32 pointY, s32 stringX, s32 stringY) {
     host->pointX = pointX;
     host->pointY = pointY;
-    x3_njStringSetPosition(&host->subString, stringX, stringY);
+    x3_njStringSetPosition(&host->subString, (f32)stringX, (f32)stringY);
 }
 
 /* Sets the color of the sub-host string. */

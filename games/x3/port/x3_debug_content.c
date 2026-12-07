@@ -20,6 +20,7 @@ void x3_debug_register(void) {
     x3_debug_panels_register();
     x3_script_debug_register();
     x3_detectors_register();
+    x3_detectors_set_game_view(x3_debug_detector_game_view());
     x3_debug_actions_register();
     x3_debug_tester_register();
     x3_debug_places_register();

@@ -36,6 +36,11 @@ int x3_batThinkG(SbThread *vm, int *status) {
 
     battleUnitIndex = x3_vmArgGet(vm, 1);
     battleUnit = x3_unitTblEntryGet(battleUnitIndex);
+    if (battleUnit == 0) {
+        /* B19: the original dereferenced the null unit. */
+        X3_ORIGINAL_DEFECT(B19, "thinkG: the script names a unit slot that is empty");
+        return 1;
+    }
     x3_unitThinkStart(battleUnit);
     return 1;
 }
@@ -48,6 +53,11 @@ int x3_batThinkDmgG(SbThread *vm, int *status) {
 
     battleUnitIndex = x3_vmArgGet(vm, 1);
     battleUnit = x3_unitTblEntryGet(battleUnitIndex);
+    if (battleUnit == 0) {
+        /* B19: the original dereferenced the null unit. */
+        X3_ORIGINAL_DEFECT(B19, "thinkDmgG: the script names a unit slot that is empty");
+        return 1;
+    }
     x3_unitThinkBoost(battleUnit);
     return 1;
 }
@@ -64,6 +74,11 @@ int x3_batThinkSet(SbThread *vm, int *status) {
     command.kind = x3_vmArgGet(vm, 2);
     command.argument = x3_vmArgGet(vm, 3);
     command.targetIndex = x3_vmArgGet(vm, 4);
+    if (battleUnit == 0) {
+        /* B19: the original dereferenced the null unit. */
+        X3_ORIGINAL_DEFECT(B19, "thinkSet: the script names a unit slot that is empty");
+        return 0;
+    }
     if (x3_calcStatGet(battleUnit, 0, 2) != 0) {
         x3_targetPickLinked(battleUnit, &command);
     } else {
@@ -86,6 +101,11 @@ int x3_batTgtGet(SbThread *vm, int *status) {
 
     unit = x3_unitTblEntryGet(x3_vmArgGet(vm, 1));
     pickKind = x3_vmArgGet(vm, 2);
+    if (unit == 0) {
+        /* B19: the original dereferenced the null unit. */
+        X3_ORIGINAL_DEFECT(B19, "tgtGet: the script names a unit slot that is empty");
+        return 0;
+    }
     switch (pickKind) {
     case TARGET_PICK_RANDOM: x3_battleTargetPickRandom(unit, &choice); return choice.targetIndex;
     case TARGET_PICK_HIGHEST_BREAK: x3_battleTargetPickHighestBreak(unit, &choice); return choice.targetIndex;
@@ -235,6 +255,11 @@ int x3_batThinkChk(SbThread *vm, int *status) {
     battleUnit = x3_unitTblEntryGet(battleUnitIndex);
     command.kind = x3_vmArgGet(vm, 2);
     command.argument = x3_vmArgGet(vm, 3);
+    if (battleUnit == 0) {
+        /* B19: the original dereferenced the null unit. */
+        X3_ORIGINAL_DEFECT(B19, "thinkChk: the script names a unit slot that is empty");
+        return 0;
+    }
     return x3_unitCommandUsable(battleUnit, &command);
 }
 
@@ -268,6 +293,11 @@ int x3_batStatSet(SbThread *vm, int *status) {
     battleUnit = x3_unitTblEntryGet(battleUnitIndex);
     statRow = x3_vmArgGet(vm, 2);
     statMask = x3_vmArgGet(vm, 3);
+    if (battleUnit == 0) {
+        /* B19: the original wrote the stat rows through the null unit. */
+        X3_ORIGINAL_DEFECT(B19, "statSet: the script names a unit slot that is empty");
+        return 1;
+    }
     x3_calcStatSet(battleUnit, statRow, statMask);
     return 1;
 }
@@ -284,6 +314,11 @@ int x3_batStatClr(SbThread *vm, int *status) {
     battleUnit = x3_unitTblEntryGet(battleUnitIndex);
     statRow = x3_vmArgGet(vm, 2);
     statMask = x3_vmArgGet(vm, 3);
+    if (battleUnit == 0) {
+        /* B19: the original wrote the stat rows through the null unit. */
+        X3_ORIGINAL_DEFECT(B19, "statClr: the script names a unit slot that is empty");
+        return 1;
+    }
     x3_calcStatReset(battleUnit, statRow, statMask);
     return 1;
 }
@@ -322,9 +357,16 @@ int x3_batBoostChk(SbThread *vm, int *status) {
 /* Script native boostAct: returns 1 when the unit of argument 1 has targetingFlags bit 0x800 set, otherwise 0. */
 int x3_batBoostAct(SbThread *vm, int *status) {
     s32 battleUnitIndex;
+    BattleUnit *battleUnit;
 
     battleUnitIndex = x3_vmArgGet(vm, 1);
-    if ((x3_unitTblEntryGet(battleUnitIndex)->targetingFlags & 0x800) != 0) {
+    battleUnit = x3_unitTblEntryGet(battleUnitIndex);
+    if (battleUnit == 0) {
+        /* B19: the original read targetingFlags through the null unit. */
+        X3_ORIGINAL_DEFECT(B19, "boostAct: the script names a unit slot that is empty");
+        return 0;
+    }
+    if ((battleUnit->targetingFlags & 0x800) != 0) {
         return 1;
     }
     return 0;
@@ -336,11 +378,18 @@ int x3_batStatBadProtect(SbThread *vm, int *status) {
     s32 battleUnitIndex;
     BattleUnit *battleUnit;
     s32 statBitMask;
+    s32 enable;
 
     battleUnitIndex = x3_vmArgGet(vm, 1);
     battleUnit = x3_unitTblEntryGet(battleUnitIndex);
     statBitMask = x3_vmArgGet(vm, 2);
-    if (x3_vmArgGet(vm, 3) == 0) {
+    enable = x3_vmArgGet(vm, 3);
+    if (battleUnit == 0 || battleUnit->stats == 0) {
+        /* B19: the original wrote stats->unk_24 through the null unit. */
+        X3_ORIGINAL_DEFECT(B19, "statBadProtect: the script names a unit slot that is empty");
+        return 1;
+    }
+    if (enable == 0) {
         battleUnit->stats->unk_24 &= ~statBitMask;
     } else {
         battleUnit->stats->unk_24 |= statBitMask;

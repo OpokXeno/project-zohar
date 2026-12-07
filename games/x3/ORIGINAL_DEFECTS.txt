@@ -223,14 +223,19 @@ B18 tecParaGet with a value that names no command record
     Observable: not known to happen with the disc's battle scripts.
     Port: such a value gives 0 and is reported.
 
-B19 statGet of an empty unit slot
+B19 Battle script natives called on an empty unit slot
     Reported: at run time
-    Site: src/ov02/batNativesUnit.c, x3_batStatGet.
-    Original: the native reads the stat rows of the unit in the slot the script names with no
-          test that the slot holds a unit, so an empty slot is read from address 0.
-    Observable: on the console the script gets a number made of low memory. It happens in the
+    Site: src/ov02/batNativesUnit.c (x3_batThinkG, x3_batThinkDmgG, x3_batThinkSet, x3_batTgtGet,
+          x3_batThinkChk, x3_batStatGet, x3_batStatSet, x3_batStatClr, x3_batBoostAct,
+          x3_batStatBadProtect), src/ov02/batNativesActor.c (x3_batFaceSet, x3_partsHide,
+          x3_partsShow, x3_batMotSet, x3_batMotGet) and src/ov02/battleSoundNatives.c (x3_batScale).
+    Original: these natives look up the unit in the slot the script names with unitTblEntryGet and
+          read or write its fields, stats or motion actor with no test that the slot holds a unit,
+          so an empty slot is accessed through address 0.
+    Observable: on the console the script reads or writes low memory. Seen in statGet during
           battles started in a place with the party of a new game.
-    Port: an empty slot gives 0 and is reported.
+    Port: an empty slot (or a missing actor or stats record) returns 0 for queries or does nothing
+          and returns 1 for setters, and is reported.
 
 B20 Message distances to an actor that does not exist
     Reported: at run time

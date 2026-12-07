@@ -73,10 +73,10 @@ void x3_damageMarkerAClear(void);
 void x3_damageMarkerBClear(void);
 void x3_damageNumbersReset(void);
 void x3_actionBannerInit(void);
-void x3_hitReadoutInit(s32 mode);
+void x3_hitReadoutInit(s8 layout);
 void x3_battleMessageReset(void);
 void x3_unitMarkersClear(void);
-void x3_analysisPanelReset(void);
+s32 x3_analysisPanelReset(void);
 void x3_pointerRingInit(void);
 void x3_bannerStateClear(void);
 void x3_bannerSetPhase(s8 sceneStage);
@@ -260,7 +260,7 @@ void x3_boostGaugeAnimate(void);
 void x3_boostGaugeBarsUpdate(void);
 void x3_sceneCellPlaneFollow(void);
 void x3_slotPulseUpdate(s32 mode);
-void x3_sceneSlotPairUpdate(s32 mode);
+void x3_sceneSlotPairUpdate(s8 jumpToTail);
 void x3_reticlesTick(void);
 void x3_damageMarkerATick(void);
 void x3_damageMarkerBTick(void);
@@ -335,7 +335,7 @@ void x3_damageNumbersDraw(void);
 void x3_damageMarkerBTexts(void);
 void x3_hitReadoutDraw(void);
 void x3_unitMarkersDraw(void);
-void x3_analysisPanelDraw(s32 mode);
+void x3_analysisPanelDraw(s8 compact);
 void x3_battleMessageDraw(void);
 void x3_pointerRingDraw(void);
 s32 x3_bannerDraw(void);
@@ -387,6 +387,7 @@ void x3_sceneDrawLayers(XglPacket *packet) {
         x3_reticlesClearActors();
     }
     if ((x3_sceneMaskBits[1] & 0x1) != 0 && x3_sceneMaskBits[0] != 0) {
+        x3_frame_anchor_set(ZR_ANCHOR_LEFT);
         x3_commandListTickModeBOff();
     }
     x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
@@ -707,7 +708,7 @@ void x3_sceneSlotParamApply(s32 slotIndex, SlotParam *params) {
     }
 }
 
-void x3_targetPanelSetInfoLevel(s8 value);
+void x3_targetPanelSetInfoLevel(s32 storedByte);
 
 /* Passes infoLevel to targetPanelSetInfoLevel. */
 void x3_sceneDataByteSet(s8 infoLevel) {
@@ -873,11 +874,11 @@ void x3_sceneFlagsClearSlots(void) {
     x3_sceneRecordFlagWordSet(1, 0);
 }
 
-void x3_turnLaneIsOpening(void);
+s32 x3_turnLaneIsOpening(void);
 
 /* Polls the status flag through turnLaneIsOpening. */
-void x3_scenePollStatus(void) {
-    x3_turnLaneIsOpening();
+s32 x3_scenePollStatus(void) {
+    return x3_turnLaneIsOpening();
 }
 
 /* Copies a SceneWordQuad from source into quadPair[0] (mode 0) or quadPair[1] (mode 1). */

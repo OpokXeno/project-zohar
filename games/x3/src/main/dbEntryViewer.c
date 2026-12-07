@@ -3,6 +3,7 @@
 #include "main/fontQueue.h"
 #include "main/keyGuide.h"
 #include "main/listFrame.h"
+#include "main/menuPad.h"
 #include "main/menuStatusWindows.h"
 #include "main/njPlane.h"
 #include "main/njString.h"
@@ -32,14 +33,6 @@ typedef struct PanelVec2 {
 } PanelVec2;
 
 /* The cursor of a scrolling list (listCursor.c). The record is the one listCursor.c defines. */
-
-/* The first words of the menu pad snapshot that menuPad.c keeps. */
-typedef struct PanelPad {
-    u16 held;
-    u16 pressed;
-    u16 repeated;
-} PanelPad;
-PanelPad *x3_menuPadGet(void);
 
 void x3_keyGuideClearEntries(void);
 void x3_njStringResetWindow(NjString *string);
@@ -315,7 +308,7 @@ void x3_dbEntryViewerUpdate(void) {
     s32 panelMode;
     s32 setupKind;
     s32 stateBits;
-    PanelPad *menuPad;
+    MenuPad *menuPad;
 
     entryNumber = gPanel.setup->cursors.currentBank;
     headSlotPlacement = gPanel.slots[0];
@@ -404,7 +397,7 @@ void x3_dbEntryViewerUpdate(void) {
     x3_panelSlotStringsRefresh(&gPanel.list);
     if (gPanel.collapsed == 0) {
         menuPad = x3_menuPadGet();
-        if (menuPad->pressed & 0x80) {
+        if (menuPad->directionPressed & 0x80) {
             static const s32 linkPage[6] = {0, 1, 3, 4, 5, 6};
 
             x3_seVoiceStartDefault(6);

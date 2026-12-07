@@ -90,11 +90,11 @@ void x3_turnOrderReset(void) {
     x3_sceneSlotGroupsReset();
 }
 
-s32 x3_sceneFlagRequestAcknowledge();
+void x3_sceneFlagRequestAcknowledge(void);
 
 /* Applies a list of 32 turn order keys to the lane: the leading run of non-zero keys is stored with kind 1
  * through sceneWordTableStore, and every entry from the first zero on is cleared. */
-s32 x3_turnOrderApplyKeys(s32 *activeSlotLevels) {
+void x3_turnOrderApplyKeys(s32 *activeSlotLevels) {
     s32 i;
     s32 prefixEnded;
 
@@ -114,7 +114,7 @@ s32 x3_turnOrderApplyKeys(s32 *activeSlotLevels) {
             x3_valueTableSet(i, 0);
         }
     }
-    return x3_sceneFlagRequestAcknowledge();
+    x3_sceneFlagRequestAcknowledge();
 }
 
 /* Sets the kind of one queued unit in the turn order lane through valueTableSet (the original passed its arguments straight
@@ -123,21 +123,21 @@ void x3_turnOrderSetKind(s32 entry, s32 kind) {
     x3_valueTableSet(entry, kind);
 }
 
-s32 x3_sceneSlotEnable();
-s32 x3_slotSetFlagPositive(s32, s32);
+s32 x3_sceneSlotEnable(s32 slotNumber, s32 enabled);
+void x3_slotSetFlagPositive(s32 slotNumber, s32 amount);
 
 /* Calls sceneSlotEnable, then sets the positive flag of battleSlot to active (the boost wait of the lane); returns the
  * sceneSlotEnable result. */
-s32 x3_turnOrderBoostWait(s32 battleSlot, s32 unused_arg1, s32 active) {
+s32 x3_turnOrderBoostWait(s32 battleSlot, s32 lookupKey, s32 active) {
     s32 enableResult;
 
-    enableResult = x3_sceneSlotEnable();
+    enableResult = x3_sceneSlotEnable(battleSlot, lookupKey);
     x3_slotSetFlagPositive(battleSlot, active);
     return enableResult;
 }
 
-s32 x3_slotActivityModeSet();
-s32 x3_sceneSlotQueuePop(s32);
+void x3_slotActivityModeSet(s32 slotNumber, s32 newActivityMode);
+void x3_sceneSlotQueuePop(s32 slotNumber);
 
 /* Clamps side (0 party, 1 enemy) to 0..1 (values of 2 and up become 1), sets activity mode 3 with it, then pops the
  * slot queue. */
@@ -169,7 +169,7 @@ void x3_turnOrderBoostDrop(s32 side) {
     x3_slotActivityModeSet(clamped, 4);
 }
 
-s32 x3_sceneSlotActivate();
+void x3_sceneSlotActivate(s32 slotNumber);
 
 /* Clamps side to 0..1 like turnOrderBoostEnter and activates the scene slot of that side. */
 void x3_turnOrderBoostCancel(s32 side) {

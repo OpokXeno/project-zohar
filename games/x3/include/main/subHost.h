@@ -19,7 +19,7 @@ _Static_assert(offsetof(SubHost, subString) == 0xD0, "the string lies at +0xD0")
 
 void x3_subHostInit(SubHost *host, s32 styleFlags);
 void x3_subHostSetText(SubHost *host, const char *text);
-void x3_subHostSetTextOffset(SubHost *host, f32 stringX, f32 stringY, f32 pointX, f32 pointY);
+void x3_subHostSetTextOffset(SubHost *host, f32 pointX, f32 pointY, s32 stringX, s32 stringY);
 void x3_subHostSetColor(SubHost *host, s32 red, s32 green, s32 blue);
 void x3_subHostSetTint(SubHost *host, u64 rgba);
 void x3_subHostSetAlpha(SubHost *host, s32 alpha);

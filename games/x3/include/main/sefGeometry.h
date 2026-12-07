@@ -142,10 +142,9 @@ extern Matrix4 x3_sefCameraMatrix[1];
 /* Shared by src/main/seft.c and src/main/sefGeometry.c (one object until the cut at 0x203B18, 2026-11-24). */
 
 /* The work area of the effect step (seft.c). The original kept it in the processor's scratchpad memory: the line step
- * copies the previous emission points of a line to its start, then stores the line there, and the point step keeps
- * its matrices, its work vectors and the switches of the line behind them. The offsets are the original's, the
- * pointers it holds (the line at +0x0, the drift at +0x26C) take eight bytes on a 64-bit host and nothing else lies
- * within them. SEF_SCRATCHPAD(type, offset) is one value of it. */
+ * copies the previous emission points of a line to its start, and the point step keeps its matrices, its work vectors
+ * and the switches of the line behind them at the original offsets. The pointers the original kept in the same area
+ * moved to x3_sefStepRefs below. SEF_SCRATCHPAD(type, offset) is one value of it. */
 typedef union SefScratchpad {
     unsigned char bytes[0x400];
     AlignedVector4 vectors[0x40];

@@ -69,6 +69,29 @@ bool x3_debug_in_battle(void) {
            routine == x3_gameActorSetupStep;
 }
 
+static int detector_game_time_runs(void) {
+    return x3_debug_in_game() && !x3_debug_in_battle() &&
+           !(GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_START_MENU_OPEN);
+}
+
+static int detector_script_holds_place(void) {
+    return x3_debug_in_game() && !x3_debug_in_battle() && x3_debug_gate_wait_reason() != 0;
+}
+
+static int detector_map_id(void) {
+    return x3_debug_in_game() ? (int)GAME_LOOP_BLOCK->placeNumber : -1;
+}
+
+static const X3DetectGameView kDetectorGameView = {
+    detector_game_time_runs,
+    detector_script_holds_place,
+    detector_map_id,
+};
+
+const X3DetectGameView *x3_debug_detector_game_view(void) {
+    return &kDetectorGameView;
+}
+
 void x3_debug_stats_text(char *buffer, int size) {
     const int in_game = x3_debug_in_game();
 
