@@ -3859,8 +3859,12 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     u.flags[0] = texture ? (params->texture_is_target ? 2 : 1) : 0;
     u.flags[1] = params->fog_enable;
     u.flags[2] = params->alpha_test_invert;
-    /* The premultiplication in bits 0 and 1, the integer arithmetic of the texture function in bit 2. */
-    u.flags[3] = params->premultiply | (params->integer_color ? 4u : 0u);
+    /* The premultiplication in bits 0 and 1, the integer arithmetic of the texture function in bit 2,
+     * and the RGB luminance weights in bits 8..31 (one byte each, 0 for none). */
+    u.flags[3] = params->premultiply | (params->integer_color ? 4u : 0u) |
+                 (static_cast<uint32_t>(params->luma_weights[0]) << 8) |
+                 (static_cast<uint32_t>(params->luma_weights[1]) << 16) |
+                 (static_cast<uint32_t>(params->luma_weights[2]) << 24);
     u.fog_color[3] = params->fix / 128.0f;
     if (texture && params->levels.mode == ZR_GPU_LEVELS_CARD) {
         /* The card's own level from the level where it starts (kCardLevelStart), with the bias of the

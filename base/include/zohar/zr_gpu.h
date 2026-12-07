@@ -261,6 +261,9 @@ typedef struct ZrGpuDrawParams {
     uint8_t premultiply; /* ZR_PREMULTIPLY_: scale the source color by alpha / 128 or FIX / 128 */
     /* 1: the texture function and the premultiplication in whole levels rounded down (ZrState.integer_color) */
     uint8_t integer_color;
+    /* When any weight is non-zero on a textured draw, sampled RGB becomes
+     * min((R * w0 + G * w1 + B * w2) / 128, 255) on all three channels before the texture function. */
+    uint8_t luma_weights[3];
     uint8_t scissor_enable;
     int scissor_x, scissor_y, scissor_w, scissor_h;
     /* The texture is a target, which stores alpha with 1.0 for the original's 128 (an image

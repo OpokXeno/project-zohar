@@ -533,6 +533,9 @@ void expand_state(const ZrState &s, int topology, std::vector<Variant> &out) {
     base.params.fix = s.fixed_alpha;
     base.params.premultiply = blend.premultiply;
     base.params.integer_color = s.integer_color;
+    base.params.luma_weights[0] = s.luma_weights[0];
+    base.params.luma_weights[1] = s.luma_weights[1];
+    base.params.luma_weights[2] = s.luma_weights[2];
     base.params.fog_enable = s.fog;
     base.params.fog_r = s.fog_color[0];
     base.params.fog_g = s.fog_color[1];
@@ -3521,7 +3524,9 @@ bool second_fits(const ZrState &first, const ZrState &second) {
     const bool same_scissor =
         second.scissor_enable == first.scissor_enable &&
         (!first.scissor_enable || std::memcmp(second.scissor, first.scissor, sizeof(first.scissor)) == 0);
-    return first_opaque && second_adds && same_mask && same_scissor && second.anchor == first.anchor;
+    const bool no_luma = (first.luma_weights[0] | first.luma_weights[1] | first.luma_weights[2] |
+                          second.luma_weights[0] | second.luma_weights[1] | second.luma_weights[2]) == 0;
+    return first_opaque && second_adds && same_mask && same_scissor && no_luma && second.anchor == first.anchor;
 }
 
 } // namespace
@@ -4125,7 +4130,8 @@ bool zr_fx_add_copies(ZrFrame *f, const ZrState *state, const Zr2dVertex corners
         state->texture_function != ZR_TFX_MODULATE || !state->filter_linear || !state->clamp_u || !state->clamp_v ||
         state->color_mask != ZR_WRITE_RGB || state->depth_test != ZR_DEPTH_ALWAYS || state->depth_write ||
         state->alpha_test != ZR_ATEST_ALWAYS || state->mask_test != ZR_MASKTEST_NONE ||
-        state->mask_write != ZR_MASK_KEEP || state->fog || state->scissor_enable)
+        state->mask_write != ZR_MASK_KEEP || state->fog || state->scissor_enable || state->luma_weights[0] ||
+        state->luma_weights[1] || state->luma_weights[2])
         return false;
     int tw, th, sw, sh;
     pass_sizes(f, &tw, &th, &sw, &sh);

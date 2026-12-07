@@ -5,7 +5,7 @@ struct Draw {
     target_size: vec4f,   // width, height, pixel centre offset, point sampling bias in texels
     fog_color: vec4f,     // rgb, and FIX / 128 in a
     modes: vec4u,         // texture function, texture alpha flag, alpha test, alpha reference
-    flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX; bit 4: whole levels rounded down)
+    flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX; bit 4: whole levels rounded down; bits 8..31: RGB luminance weights)
     space: vec4f,         // target pixels per unit of the drawing space in x and y (1 when they are the same), point sampling bias in texels in x and y for such a target
     light: vec4u,         // the draw's lighting record in x (lighting.wgsl), read only by the programs that light each pixel; the blend's part in y (blend_part); the second layer's lighting record + 1 in z (0 for none); the share of the surface's reflection strip in w (reflect_of)
     second_modes: vec4u,  // the second layer's texture function, texture alpha flag, alpha test and alpha reference
@@ -474,7 +474,15 @@ fn layered_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
     // A target stores the original's alpha 128 as 1.0, an image stores the byte itself.
     let at = select(texel.a * 255.0, texel.a * 128.0, draw.flags.x == 2u);
     let whole = (draw.flags.w & 4u) != 0u;
-    let layer = layer_color(cf, in.color.a * 255.0, texel.rgb * 255.0, at, draw.flags.x != 0u, draw.modes,
+    var ct = texel.rgb * 255.0;
+    let luma_packed = draw.flags.w >> 8u;
+    if (luma_packed != 0u && draw.flags.x != 0u) {
+        let w = vec3f(f32(luma_packed & 255u), f32((luma_packed >> 8u) & 255u), f32((luma_packed >> 16u) & 255u));
+        let src = select(ct, floor(ct + 0.5), whole);
+        let luma = min(dot(src, w) / 128.0, 255.0);
+        ct = vec3f(select(luma, floor(luma), whole));
+    }
+    let layer = layer_color(cf, in.color.a * 255.0, ct, at, draw.flags.x != 0u, draw.modes,
                             draw.flags.y != 0u, in.fog, draw.fog_color.rgb, whole);
     if (DISCARDS && layer.passes == (draw.flags.z != 0u)) {
         discard;

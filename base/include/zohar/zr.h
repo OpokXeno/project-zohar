@@ -117,6 +117,10 @@ typedef struct ZrState {
      * at its own scaled position, half a target pixel off the scaled area's middle, which such
      * chains add up. Without effect on the original picture. */
     uint8_t area_scaled;
+    /* When any weight is non-zero on a textured draw, the sampled RGB is replaced by
+     * min((R * w0 + G * w1 + B * w2) / 128, 255) on all three channels (rounded down under
+     * integer_color) before the texture function runs. Zero leaves the texel unchanged. */
+    uint8_t luma_weights[3];
     int16_t scissor[4]; /* x, y, width, height in pixels */
     ZrTextureRef texture;
 } ZrState;

@@ -3854,9 +3854,9 @@ struct InputWriter {
     }
     /* A state without the bytes between its fields. */
     void state(const ZrState &s) {
-        static_assert(offsetof(ZrState, area_scaled) + 1 <= offsetof(ZrState, scissor),
+        static_assert(offsetof(ZrState, luma_weights) + sizeof(s.luma_weights) <= offsetof(ZrState, scissor),
                       "the state's byte fields come first");
-        bytes(&s, offsetof(ZrState, area_scaled) + 1);
+        bytes(&s, offsetof(ZrState, luma_weights) + sizeof(s.luma_weights));
         bytes(s.scissor, sizeof(s.scissor));
         value(s.texture.kind);
         value(s.texture.slot);
@@ -3882,7 +3882,7 @@ struct InputMatch {
         bytes(&v, sizeof(T));
     }
     void state(const ZrState &s) {
-        bytes(&s, offsetof(ZrState, area_scaled) + 1);
+        bytes(&s, offsetof(ZrState, luma_weights) + sizeof(s.luma_weights));
         bytes(s.scissor, sizeof(s.scissor));
         value(s.texture.kind);
         value(s.texture.slot);
