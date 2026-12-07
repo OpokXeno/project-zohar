@@ -266,7 +266,7 @@ void rebuild_list(LauncherHome *h) {
         item->SetClass("disabled", !e.selectable);
         item->SetInnerRML("<div class=\"rim\"/><div class=\"plate\"/><span class=\"episode-title\">" +
                           Rml::StringUtilities::EncodeRml(e.title) + "</span><span class=\"episode-sub\">" +
-                          Rml::StringUtilities::EncodeRml(e.state) + "</span>");
+                          Rml::StringUtilities::EncodeRml(e.subtitle) + "</span>");
         list->AppendChild(std::move(item));
     }
 }
@@ -378,7 +378,7 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
 void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, const std::string &status) {
     bool layout = episodes.size() != h->episodes.size();
     for (size_t i = 0; !layout && i < episodes.size(); i++)
-        layout = episodes[i].title != h->episodes[i].title || episodes[i].state != h->episodes[i].state ||
+        layout = episodes[i].title != h->episodes[i].title || episodes[i].subtitle != h->episodes[i].subtitle ||
                  episodes[i].selectable != h->episodes[i].selectable || episodes[i].id != h->episodes[i].id;
     if (layout) {
         h->episodes = episodes;

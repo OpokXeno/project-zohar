@@ -1853,6 +1853,7 @@ void home_frame(Launcher *l) {
     read_data_state(l, false);
     const std::vector<const ZGameModule *> &games = app_games();
     std::vector<HomeEpisode> episodes;
+    std::vector<std::string> states;
     for (size_t i = 0; i < games.size(); i++) {
         const ZGameModule *game = games[i];
         const GameDataState &state = l->data[i];
@@ -1868,16 +1869,16 @@ void home_frame(Launcher *l) {
             key = "launcher.home.not_finished";
         else
             key = game->disc_count > 1 ? "launcher.home.not_converted_discs" : "launcher.home.not_converted";
-        /* The subtitle, from the language files: then the state after a dot, unless the game is ready. */
         const std::string subtitle_key = std::string("launcher.home.subtitle.") + game->id;
-        std::string line = zstr_known(subtitle_key.c_str()) ? ui_text(subtitle_key.c_str()) : "";
-        if (std::strcmp(key, "launcher.home.ready") != 0 || line.empty())
-            line += (line.empty() ? "" : " \xC2\xB7 ") + std::string(ui_text(key));
-        episodes.push_back({game->id, game->label, line, true});
+        const std::string subtitle = zstr_known(subtitle_key.c_str()) ? ui_text(subtitle_key.c_str()) : "";
+        episodes.push_back({game->id, game->label, subtitle, true});
+        states.push_back(ui_text(key));
     }
-    home_update(l->home, episodes, std::string());
-
+    /* The bar at the bottom shows the state of the selected episode. */
     const int selected = home_selected(l->home);
+    const bool listed = selected >= 0 && selected < static_cast<int>(states.size());
+    home_update(l->home, episodes, listed ? states[static_cast<size_t>(selected)] : std::string());
+
     switch (home_take_action(l->home)) {
     case HOME_PLAY: {
         if (selected < 0 || selected >= static_cast<int>(games.size()) || l->session || l->play_requested)

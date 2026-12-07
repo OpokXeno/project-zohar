@@ -62,6 +62,9 @@ body {
   display: block;
   padding: 0.6rem 4rem 0.6rem 2rem;
   margin-left: -2rem;
+  /* The demo's plate is 34.62rem long with its padding, set by a longer line than these subtitles:
+     there the state of the game follows the subtitle, here it is in the bar. */
+  min-width: 28.62rem;
   z-index: 0;
 }
 
@@ -222,8 +225,10 @@ body {
   color: #d8e2ff;
   font-effect: glow(0px var(--fx-0-6) 0px 0px #505fffcc);
 }
-/* Orbitron has no italic. The browser slanted it artificially; skewX does the same here. */
-.brand-name { transform: skewX(-10deg); }
+/* Orbitron has no italic. The browser slanted it artificially; skewX does the same here.
+   RmlUi sets Orbitron higher in its line than the browser: the offset puts the middle of the name
+   level with the logo and the version. */
+.brand-name { transform: skewX(-10deg); position: relative; top: 0.25rem; }
 .brand-version { font-family: Saira; font-weight: 600; font-size: 1.3rem; color: var(--mid); }
 
 /* ===== bottom bar: the help band with a faint square grid ===== */
