@@ -30,6 +30,8 @@ typedef struct ZgsSaveHome {
 extern const ZgsSaveHome zgs_save_home_x1;
 /* Episode II: SLUS-20892 (both discs), 100 save numbers. */
 extern const ZgsSaveHome zgs_save_home_x2;
+/* Episode III: SLUS-21389 (both discs), 100 save numbers. */
+extern const ZgsSaveHome zgs_save_home_x3;
 
 /* Writes the folder of the saves of program (null or "": the home's own program) into folder, the
  * user's data folder followed by the home's sub-folder. Z_OK, Z_ERROR_NOT_FOUND when the user's

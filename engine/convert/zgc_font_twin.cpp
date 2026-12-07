@@ -139,6 +139,15 @@ bool build_font_twin(const FontFileLayout &layout, const uint8_t *data, size_t s
     std::vector<uint8_t> sheets[kFontSheetCount];
     if (!decode_font_sheets(layout, data, size, sheets, error))
         return false;
+    uint8_t key[16];
+    content_key(data, size, key);
+    assemble_font_twin(layout, key, sheets, data + kFontWidthTableOffset, twin);
+    return true;
+}
+
+void assemble_font_twin(const FontFileLayout &layout, const uint8_t key[16],
+                        const std::vector<uint8_t> sheets[kFontSheetCount], const uint8_t *widths,
+                        std::vector<uint8_t> &twin) {
     size_t sheet_bytes = static_cast<size_t>(kFontSheetWidth) * kFontSheetHeight;
     size_t width_offset = kFontTwinHeaderSize;
     size_t sheet_offset = width_offset + layout.width_entries * 2;
@@ -146,7 +155,7 @@ bool build_font_twin(const FontFileLayout &layout, const uint8_t *data, size_t s
     uint8_t *h = twin.data();
     put_u32(h + 0, kFontTwinMagic);
     put_u32(h + 4, kFontTwinVersion);
-    content_key(data, size, h + 8);
+    std::memcpy(h + 8, key, 16);
     put_u32(h + 24, static_cast<uint32_t>(twin.size()));
     put_u16(h + 28, kFontSheetCount);
     put_u16(h + 30, kFontSheetWidth);
@@ -161,10 +170,9 @@ bool build_font_twin(const FontFileLayout &layout, const uint8_t *data, size_t s
     put_u32(h + 48, static_cast<uint32_t>(width_offset));
     put_u32(h + 52, layout.width_entries);
     put_u32(h + 56, static_cast<uint32_t>(sheet_offset));
-    std::memcpy(h + width_offset, data + kFontWidthTableOffset, layout.width_entries * 2);
+    std::memcpy(h + width_offset, widths, layout.width_entries * 2);
     for (uint32_t s = 0; s < kFontSheetCount; s++)
         std::memcpy(h + sheet_offset + sheet_bytes * s, sheets[s].data(), sheet_bytes);
-    return true;
 }
 
 bool parse_font_twin(const uint8_t *twin, size_t size, FontTwinView &view, std::string &error) {

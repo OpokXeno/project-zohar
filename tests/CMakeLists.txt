@@ -247,6 +247,8 @@ if(Python3_FOUND)
         ${PROJECT_SOURCE_DIR})
     add_test(NAME x2_check_defect_register
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check_defect_register.py ${PROJECT_SOURCE_DIR} x2)
+    add_test(NAME x3_check_defect_register
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check_defect_register.py ${PROJECT_SOURCE_DIR} x3)
     add_test(NAME legal_scan_source COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py source ${PROJECT_SOURCE_DIR})
     # The programs hold no name and no string of the game text tables.
     set(_zohar_programs $<TARGET_FILE:zconv> $<TARGET_FILE:zimgcmp>)
@@ -325,6 +327,12 @@ target_link_libraries(test_x2_texture_levels PRIVATE zohar_x2_convert zohar_xxha
 # The emboss vectors of Episode II's models, from a model's batch stream into the model twin.
 zohar_test(test_x2_emboss_vectors test_x2_emboss_vectors.cpp)
 target_link_libraries(test_x2_emboss_vectors PRIVATE zohar_x2_convert zohar_xxhash)
+# Episode III's Xc containers and font twins, on made data and on the converted packs in out/x3 when
+# they are there.
+zohar_test(test_x3_xc test_x3_xc.cpp)
+target_link_libraries(test_x3_xc PRIVATE zohar_x3_convert)
+target_compile_definitions(test_x3_xc PRIVATE ZOHAR_X3_DATA_DIR="${PROJECT_SOURCE_DIR}/out/x3")
+set_tests_properties(test_x3_xc PROPERTIES SKIP_RETURN_CODE 77)
 # The mods on the user's data of both games: every container split and joined back, and the twins
 # of a mod's texture set and model member built into the generated layer and found.
 zohar_test(test_mods_data test_mods_data.cpp)

@@ -60,9 +60,10 @@ DENY_NAMES = [unshift(w) for w in ("yfoptbhb", "obndp", "npopmjuitpgu", "npopmju
 DENY_SHORT_NAMES = [unshift(w) for w in ("qt3", "qtuxp")]
 DENY_LONG_MARKS = [unshift(w) for w in ("qmbztubujpo",)]
 # Prefixes and headers of the development kit, and the call prefixes of the sound and movie
-# middleware that Episode II was linked with (stored shifted by one).
+# middleware that Episodes II and III were linked with (stored shifted by one).
 SDK_CALL = re.compile(r"\b(" + "|".join(unshift(w) for w in (
     "tdf", "Tdf", "TDF`", "lpshFwbh", "BEYU`", "BEYG`", "BEYN`", "BEYC`", "nxQmz", "nxTge", "NXTGE",
+    "toeg", "TOEG`", "tpvoeJpq", "jogmbuf",
 )) + r")[A-Z_][A-Za-z0-9_]*")
 SDK_HEADERS = [unshift(w) for w in (
     "fflfsofm/i", "mjchsbqi/i", "mjcewq/i", "mjcqbe/i", "mjcdewe/i", "tjgsqd/i", "tjgefw/i", "mjcnd/i",

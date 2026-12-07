@@ -123,6 +123,13 @@ bool decode_font_sheets(const FontFileLayout &layout, const uint8_t *data, size_
 bool build_font_twin(const FontFileLayout &layout, const uint8_t *data, size_t size, std::vector<uint8_t> &twin,
                      std::string &error);
 
+/* Writes a twin from four decoded coverage sheets (kFontSheetWidth * kFontSheetHeight bytes each)
+ * and a width table of layout.width_entries pairs: for a game whose font file has another form
+ * than the one above (Episode III), and by build_font_twin. */
+void assemble_font_twin(const FontFileLayout &layout, const uint8_t content_key[16],
+                        const std::vector<uint8_t> sheets[kFontSheetCount], const uint8_t *widths,
+                        std::vector<uint8_t> &twin);
+
 /* Checks a twin and gives access to its parts. */
 bool parse_font_twin(const uint8_t *twin, size_t size, FontTwinView &view, std::string &error);
 

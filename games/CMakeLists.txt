@@ -15,6 +15,11 @@ add_library(zohar_x2_convert STATIC x2/convert/x2_convert.cpp x2/convert/x2_modd
 target_include_directories(zohar_x2_convert PUBLIC x2/convert)
 target_link_libraries(zohar_x2_convert PUBLIC zohar_base zohar_engine_convert PRIVATE zohar_warnings zohar_xxhash)
 
+# Episode III's converter. The texture sets have Episode II's form, read by its reader (x2_txy.h).
+add_library(zohar_x3_convert STATIC x3/convert/x3_convert.cpp x3/convert/x3_xc.cpp x3/convert/x3_font_twin.cpp)
+target_include_directories(zohar_x3_convert PUBLIC x3/convert)
+target_link_libraries(zohar_x3_convert PUBLIC zohar_base zohar_engine_convert PRIVATE zohar_x2_convert zohar_warnings zohar_xxhash)
+
 # The game's save store (x1/include/x1_saves.h) and its saves on the console's memory cards: import
 # into the save slots and export from them (x1/include/x1_save_card.h). New code, built with every
 # compiler, used by the program and by zconv.
