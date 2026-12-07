@@ -17,6 +17,8 @@ body {
   --hi: #ffffff;
   /* font effect sizes in whole pixels; the program replaces these on every resize */
   --fx-0-15: 2px; --fx-0-2: 3px; --fx-0-3: 4px; --fx-0-6: 8px; --fx-0-9: 12px; --fx-1-9: 24px;
+  /* letter spacing too: RmlUi cuts it to whole pixels, the program rounds it */
+  --ls-title: 3px; --ls-menu: 2px; --ls-brand: 4px;
 
   width: 100%;
   height: 100%;
@@ -100,7 +102,9 @@ body {
   font-weight: 900;
   font-size: 3rem;
   line-height: 1.1;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--ls-title);   /* 0.06em */
+  position: relative;
+  top: 0.35rem;   /* RmlUi sets Orbitron higher in its line than the browser */
   color: var(--dim);
   transition: color 0.22s cubic-out;
 }
@@ -138,7 +142,7 @@ body {
   display: block;
   box-sizing: border-box;
   min-width: 12.5rem;
-  padding: 1.1rem 2.4rem;
+  padding: 1.35rem 2.4rem 0.85rem;   /* the demo's 1.1rem, with the label 0.25rem lower: RmlUi sets Orbitron higher than the browser */
   border: 0.2rem var(--line);
   border-radius: 1rem;
   z-index: 0;   /* keeps the fill and shine inside the tab, above its background (the demo's isolation: isolate) */
@@ -147,7 +151,7 @@ body {
   font-family: Orbitron;
   font-weight: 900;
   font-size: 1.6rem;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--ls-menu);   /* 0.08em */
   text-align: center;
   color: var(--dim);
   font-effect: glow(0px var(--fx-0-6) 0px 0px #505fffcc);
@@ -208,6 +212,7 @@ body {
   gap: 1.4rem;
 }
 .brand-logo {
+  box-sizing: border-box;
   width: 3.4rem;
   height: 3.4rem;
   border: 1px var(--mid);   /* placeholder marker only (RmlUi has no dashed borders) */
@@ -220,7 +225,7 @@ body {
   font-family: Orbitron;
   font-weight: 700;
   font-size: 1.4rem;
-  letter-spacing: 0.2em;
+  letter-spacing: var(--ls-brand);   /* 0.2em */
   text-transform: uppercase;
   color: #d8e2ff;
   font-effect: glow(0px var(--fx-0-6) 0px 0px #505fffcc);
@@ -237,6 +242,7 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
+  box-sizing: border-box;
   height: 4rem;
   display: flex;
   align-items: center;
@@ -272,7 +278,7 @@ body {
   color: var(--hi);
   border: 0.15rem var(--mid);
   border-radius: 0.4rem;
-  padding: 0.1rem 0.5rem;
+  padding: 0.3rem 0.5rem 0;   /* the demo's 0.1rem, moved for how RmlUi sets Orbitron in its line */
   margin-right: 0.6rem;
 }
 

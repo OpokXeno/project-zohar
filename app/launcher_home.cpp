@@ -121,16 +121,18 @@ void set_text(Rml::ElementDocument *d, const char *id, const std::string &text) 
     }
 }
 
-/* 1rem is 1% of the width at 16:9, less when the window is taller. Font effects take whole pixels
- * only, so their sizes are worked out here as variables: --fx-0-6 is 0.6rem in pixels. */
+/* 1rem is 1% of the width at 16:9, less when the window is taller. Font effects and letter
+ * spacing take whole pixels only, so their sizes are worked out here as variables: --fx-0-6 is
+ * 0.6rem in pixels, and --ls-title the spacing of the episodes' titles. */
 void apply_scale(LauncherHome *h, int width, int height) {
     const float unit = std::min(static_cast<float>(width) / 100.0f, static_cast<float>(height) * 1.778f / 100.0f);
     h->document->SetProperty("font-size", Rml::CreateString("%.3fpx", static_cast<double>(unit)));
     const struct {
         const char *name;
         float rem;
-    } kEffects[] = {{"--fx-0-15", 0.15f}, {"--fx-0-2", 0.2f}, {"--fx-0-3", 0.3f},
-                    {"--fx-0-6", 0.6f},   {"--fx-0-9", 0.9f}, {"--fx-1-9", 1.9f}};
+    } kEffects[] = {{"--fx-0-15", 0.15f},  {"--fx-0-2", 0.2f},    {"--fx-0-3", 0.3f},
+                    {"--fx-0-6", 0.6f},    {"--fx-0-9", 0.9f},    {"--fx-1-9", 1.9f},
+                    {"--ls-title", 0.18f}, {"--ls-menu", 0.128f}, {"--ls-brand", 0.31f}};
     for (const auto &e : kEffects)
         h->document->SetProperty(e.name,
                                  Rml::CreateString("%dpx", std::max(1, static_cast<int>(std::lround(e.rem * unit)))));
