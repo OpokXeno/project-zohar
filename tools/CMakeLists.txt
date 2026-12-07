@@ -43,7 +43,8 @@ target_include_directories(zohar_zmod_tool PUBLIC zmod)
 target_link_libraries(zohar_zmod_tool PUBLIC zohar_base PRIVATE zohar_engine_convert zohar_xxhash zohar_warnings)
 add_library(zohar_zmod_games STATIC zmod/zmod_games.cpp)
 target_include_directories(zohar_zmod_games PUBLIC zmod)
-target_link_libraries(zohar_zmod_games PUBLIC zohar_base zohar_x1_convert zohar_x2_convert PRIVATE zohar_warnings)
+target_link_libraries(zohar_zmod_games PUBLIC zohar_base zohar_x1_convert zohar_x2_convert zohar_x3_convert PRIVATE
+    zohar_warnings)
 add_executable(zmod zmod/main.cpp)
 target_link_libraries(zmod PRIVATE zohar_zmod_tool zohar_zmod_games zohar_warnings)
 
