@@ -1,0 +1,8 @@
+#ifndef INCLUDE_MAIN_BATTLEACTORSLOTS_H
+#define INCLUDE_MAIN_BATTLEACTORSLOTS_H
+
+typedef int s32;
+
+s32 x3_actorSlotGetLevel(s32 actorSlotIndex);
+
+#endif /* INCLUDE_MAIN_BATTLEACTORSLOTS_H */

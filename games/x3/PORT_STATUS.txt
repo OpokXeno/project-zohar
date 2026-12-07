@@ -1,0 +1,7 @@
+# Files of the game code tree (paths under games/x3) that have been ported.
+# The repository rules bind a file from the moment it is listed here:
+# no development kit name, no include outside the allowed set.
+#
+# A listed file is compiled into the build. Being listed says that the file builds for the
+# host and has no trace of the console's hardware or kit. It does not say that the file's
+# behavior has been checked: that comes with the tests that exercise it.

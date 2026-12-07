@@ -185,3 +185,53 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         endif()
     endforeach()
 endif()
+
+# ---- Episode III game code -----------------------------------------------
+# The same set-up as the earlier games: a file joins the build when it is listed in
+# x3/PORT_STATUS.txt, and game code is compiled with Clang only.
+if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+    add_library(zohar_x3_flags INTERFACE)
+    target_compile_options(zohar_x3_flags INTERFACE
+        -std=gnu17 -fno-strict-aliasing -fwrapv -fsigned-char -ftrivial-auto-var-init=zero
+        -Wno-everything
+        -Werror=int-to-pointer-cast -Werror=pointer-to-int-cast -Werror=void-pointer-to-int-cast
+        -Werror=int-conversion -Werror=incompatible-pointer-types
+        -Werror=implicit-function-declaration -Werror=implicit-int -Werror=return-type
+        -Werror=excess-initializers -Werror=many-braces-around-scalar-init
+        # Older versions of Clang count a lost const among the incompatible pointer types.
+        -Wno-incompatible-pointer-types-discards-qualifiers)
+    target_compile_options(zohar_x3_flags INTERFACE "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/x3/include/x3_port.h\"")
+    target_include_directories(zohar_x3_flags INTERFACE x3/include)
+    target_link_libraries(zohar_x3_flags INTERFACE zohar_base zohar_engine_support zohar_fp_strict zohar_console_casts
+        zohar_float_trap)
+
+    file(STRINGS x3/PORT_STATUS.txt _x3_ported REGEX "^src/.*\\.c$")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS x3/PORT_STATUS.txt)
+
+    # One static library per unit of the original: the main program and the three overlays.
+    function(zohar_x3_unit unit overlay)
+        set(_sources)
+        foreach(_file IN LISTS _x3_ported)
+            if(_file MATCHES "^src/${unit}/")
+                list(APPEND _sources "x3/${_file}")
+            endif()
+        endforeach()
+        if(NOT _sources)
+            return()
+        endif()
+        add_library(zohar_x3_${unit} STATIC ${_sources})
+        target_link_libraries(zohar_x3_${unit} PRIVATE zohar_x3_flags)
+        target_include_directories(zohar_x3_${unit} PRIVATE x3/src/${unit} x3/src/main)
+        if(overlay)
+            # An overlay's writable data lives in its own sections so that a load can reset it.
+            target_compile_definitions(zohar_x3_${unit} PRIVATE X3_OVERLAY=${overlay})
+            target_compile_options(zohar_x3_${unit} PRIVATE
+                "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/x3/include/x3_overlay_sections.h\"")
+        endif()
+    endfunction()
+
+    zohar_x3_unit(main 0)
+    zohar_x3_unit(ov01 1)
+    zohar_x3_unit(ov02 2)
+    zohar_x3_unit(ov04 4)
+endif()

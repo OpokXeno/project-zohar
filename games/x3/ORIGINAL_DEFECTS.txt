@@ -1,0 +1,32 @@
+# Defects and limits of the original game that the port has met
+#
+# The rules: the default of every option is the original's behaviour, each optional fix is its
+# own option, and fixes of crashes and memory corruption are not options but always on and
+# listed here. Sites report themselves at run time with the entry's id: X3_ORIGINAL_DEFECT(B1, text)
+# for a defect, X3_ORIGINAL_LIMIT(D1, text) for a limit (include/x3_original_defect.h; counted in the
+# --report file, and each id is a problem of its own, original.B1 or limit.D1). The line "Reported:"
+# of each entry says whether the code has such a site ("at run time") or not ("no run-time site");
+# tools/ci/check_defect_register.py checks both directions.
+#
+# Classes:
+#   a  reproduced, no option: the port gives what the console gives (harmless, or not
+#      observable, or behaviour the game depends on)
+#   b  always fixed: on the host the original's access would crash or corrupt memory, and no
+#      observable behaviour depends on it (or what is observable is listed)
+#   c  reproduced by default, with an option game.x3.fix.* that fixes it
+#   d  an original limit, kept by default, with an option game.x3.limit.* that raises it
+#
+# Each entry: the site (file under games/x3 and the function that holds it), what the original
+# does, what a player can observe, what the port does.
+#
+# ==============================================================================================
+# Class b: always fixed
+# ==============================================================================================
+
+B1  Assertions of the original that fail
+    Reported: at run time
+    Site: include/debug_break.h, DEBUG_BREAK, used by the assertion macros of the game code.
+    Original: a failed assertion prints its text and runs a debugger trap. Without a debugger
+          the console's handler returns and the code goes on after the assertion.
+    Observable: nothing by itself. What follows depends on the site.
+    Port: the trap is reported and counted, and the code goes on as on the console.

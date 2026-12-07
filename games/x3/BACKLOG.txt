@@ -1,0 +1,856 @@
+Backlog of the Episode III game code, written by tools/port/backlog.py.
+Each file is compiled for the host with the compiler policy for game code.
+
+files: 424, without errors: 175
+  assembly                       525 errors in   58 files
+  pointer size                  2430 errors in  199 files
+  static after extern              0 errors in    0 files
+  missing header                   0 errors in    0 files
+  undeclared name                224 errors in   58 files
+  conflicting declaration        108 errors in   35 files
+  incompatible pointer           748 errors in   73 files
+  other                          113 errors in   31 files
+
+development kit names that errors mention: 2
+
+Per file (errors by class: assembly, pointer size, static after extern, missing header, undeclared name, conflicting declaration, incompatible pointer, other):
+  src/main/BlendTest.c                                     0     6     0     0     0     0     0     0
+  src/main/CFLLightTest.c                                  0     3     0     0     0     0     3     0
+  src/main/CullingTest.c                                   0     7     0     0     0     0     0     0
+  src/main/EventViewer.c                                   0     3     0     0     0     0     2     0
+  src/main/Gtest.c                                         1    28     0     0     1     0     2     0
+  src/main/MotionViewer.c                                  0     7     0     0     0     0     0     0
+  src/main/NarrEv.c                                        0    25     0     0     0     1    15     5
+  src/main/Packet.c                                        0     3     0     0     0     0     0     0
+  src/main/ScisTest.c                                      0     8     0     0     0     2     0     0
+  src/main/TiCameraSolver.c                                0     0     0     0     0     0     0     0
+  src/main/TiDrawCollision.c                               0     0     0     0     0     0     0     0
+  src/main/TiDrawJoint.c                                   0     0     0     0     0     0     0     0
+  src/main/TiDynamicsColl.c                                0     0     0     0     0     0     0     0
+  src/main/TiGlobalColl.c                                  0    11     0     0     0     0     0     0
+  src/main/TiMRPackage.c                                   0     0     0     0     0     0     0     0
+  src/main/TiMotionSolver.c                                0     2     0     0     0     0     0     0
+  src/main/TiMtnBlend.c                                    0     0     0     0     0     0     0     0
+  src/main/TiPartsAnim.c                                   0     2     0     0     0     0     0     0
+  src/main/TiVu0.c                                         0     0     0     0     0     0     0     0
+  src/main/TiWatSim.c                                      0     0     0     0     0     0     0     0
+  src/main/TiWater.c                                       0    11     0     0     0     0     0     0
+  src/main/TiWindAnim.c                                    0     0     0     0     0     0     0     0
+  src/main/TiWindBase.c                                    0     0     0     0     0     0     0     0
+  src/main/TiXacAnimCurve.c                                0     0     0     0     0     0     0     0
+  src/main/XenoActorEvent.c                                0    15     0     0     0     0     0     0
+  src/main/XenoActorEvent_Effect.c                         0     4     0     0     1     0     0     3
+  src/main/XenoActorEvent_ReadItem.c                       0    18     0     0     0     0     5     0
+  src/main/XstAnimTest.c                                   0     6     0     0     0     0     0     0
+  src/main/actorChild.c                                    5     0     0     0     0     0     0     0
+  src/main/actorGroundShadow.c                             1     0     0     0     0     0     0     0
+  src/main/actorMotionLength.c                             0     0     0     0     0     0     0     0
+  src/main/actorShadow.c                                   0     0     0     0     0     0     0     0
+  src/main/assert_fail.c                                   0     0     0     0     0     0     0     0
+  src/main/balloonCompositor.c                             0     2     0     0     0     0     5     0
+  src/main/balloonTail.c                                   0     1     0     0     0     0    17     0
+  src/main/battleActorSlots.c                              0     0     0     0     0     0     0     0
+  src/main/battleCamShot.c                                 0    12     0     0     1     3     7     4
+  src/main/battleCamShotLists.c                            0     0     0     0     0     0     0     0
+  src/main/battleCamShotState.c                            0     2     0     0     0     0     0     0
+  src/main/battleCameraFraming.c                           0     2     0     0     0     0     0     0
+  src/main/battleHudBench.c                                0   104     0     0     0     1     0     8
+  src/main/battleHudWidgets.c                              0     3     0     0     2     3    11     0
+  src/main/battleMarkerData.c                              0     0     0     0     0     0     0     0
+  src/main/battleMode.c                                    0     0     0     0     0     0     1     0
+  src/main/battleRequest.c                                 0     0     0     0     0     0     0     0
+  src/main/battleResultScreen.c                            0     0     0     0     0     0     0     3
+  src/main/battle_shared.c                                 0     0     0     0     0     0     0     0
+  src/main/bcam.c                                          0     1     0     0     0     0     1     0
+  src/main/boostGauge.c                                    0     0     0     0     0     0     0     0
+  src/main/breakablePart.c                                 2     1     0     0     0     0     0     0
+  src/main/buttonPicture.c                                 0     1     0     0     0     0     0     0
+  src/main/cameraActor.c                                   0     0     0     0     0     0     0     0
+  src/main/cameraBlend.c                                   0     0     0     0     0     0     2     0
+  src/main/cameraModule.c                                  0     2     0     0     0     0     0     0
+  src/main/cameraScript.c                                  0     0     0     0     0     0     0     0
+  src/main/cameraScriptNatives.c                           0     0     0     0     0     0     1     0
+  src/main/cameraTrack.c                                   0     4     0     0     0     0     0     2
+  src/main/cameraView.c                                    0     1     0     0     0     0     7     0
+  src/main/cameraViewFit.c                                 0     1     0     0     0     0     1     0
+  src/main/cameraWave.c                                    0     3     0     0     0     0     6     0
+  src/main/categoryList.c                                  0     8     0     0     0     0     3     0
+  src/main/channelTableDebug.c                             0     7     0     0     0     1     0     0
+  src/main/characterResourceTable.c                        0     0     0     0     0     0     0     0
+  src/main/control_entry.c                                 0     0     0     0     0     0     0     0
+  src/main/controllerScreen.c                              0     0     0     0     0     0     0     0
+  src/main/cur_matrix_asm.c                                2     0     0     0     2     0     0     0
+  src/main/cycleStep.c                                     0    22     0     0     0     0     0     0
+  src/main/cyclicValue.c                                   0     0     0     0     0     0     0     0
+  src/main/damageNumbers.c                                 0     8     0     0     0     0     0     0
+  src/main/dataMode.c                                      0    71     0     0     6     1    54     0
+  src/main/databaseData.c                                  0    30     0     0     0     0     0     0
+  src/main/databaseNatives.c                               0     0     0     0     0     0     0     0
+  src/main/databaseScreen.c                                0    31     0     0     0     2     0     4
+  src/main/dbEntryList.c                                   0     2     0     0     0     0     2     0
+  src/main/dbEntryViewer.c                                 0    30     0     0     6     8     4     0
+  src/main/debugDraw.c                                     0     2     0     0     0     0     0     0
+  src/main/debugMenus.c                                    0     0     0     0     0     0     0     0
+  src/main/debugMessagePrint.c                             0     0     0     0     0     0     0     0
+  src/main/debugPadMenu.c                                  0     0     0     0     0     0     0     0
+  src/main/debugTestMenu.c                                 0     0     0     0     0     0     0     0
+  src/main/digitReadout.c                                  0     0     0     0     0     0     0     0
+  src/main/doorSpawner.c                                   6     0     0     0     3     1     1     0
+  src/main/drawArea.c                                      0     0     0     0     0     0     0     0
+  src/main/draw_list.c                                     0     0     0     0     0     0     0     0
+  src/main/effectTestPages.c                               0   152     0     0     0     1     0    38
+  src/main/elevator.c                                      0     1     0     0     0     0     0     0
+  src/main/enepcNatives.c                                  1    23     0     0     2     0     5     0
+  src/main/equipSkill.c                                    0     1     0     0     0     0     0     0
+  src/main/esEnGauge.c                                     0     9     0     0     0     0     0     0
+  src/main/eventClusterRecords.c                           0     0     0     0     0     0     0     0
+  src/main/faceEntry.c                                     0     0     0     0     0     0     0     0
+  src/main/facePicture.c                                   0     0     0     0     0     0     0     0
+  src/main/face_point.c                                    0     0     0     0     0     0     1     0
+  src/main/fieldAiSlots.c                                  0    36     0     0     3     8     0     0
+  src/main/filter.c                                        0    68     0     0     0     2    50     5
+  src/main/find_native_method.c                            2     4     0     0     0     0     0     0
+  src/main/fontQueue.c                                     0    35     0     0     0     0     0     0
+  src/main/fontSprite.c                                    0    18     0     0     0     0     0     0
+  src/main/fontWidth.c                                     0     0     0     0     0     0     0     0
+  src/main/gameLoop.c                                      0     9     0     0     0     0     0     0
+  src/main/gameLoopRuntime.c                               0     8     0     0     0     0     0     0
+  src/main/gameRoutineStack.c                              0     1     0     0     0     0     0     0
+  src/main/gameScene.c                                     2     3     0     0     6     1     0     0
+  src/main/game_camera.c                                   0     1     0     0     0     0     0     0
+  src/main/game_movie.c                                    0    42     0     0     7     1     0     0
+  src/main/gifFade.c                                       0     0     0     0     0     0     0     0
+  src/main/gifState.c                                      0     0     0     0     0     0     0     0
+  src/main/gif_state_model.c                               0     0     0     0     0     0     0     0
+  src/main/glow.c                                          0     4     0     0     0     0     0     0
+  src/main/gs_packet_setup.c                               0     2     0     0     0     0     0     3
+  src/main/heap_test.c                                     0     2     0     0     1     0     0     0
+  src/main/helpLine.c                                      0     0     0     0     0     0     0     0
+  src/main/hudBanner.c                                     0     0     0     0     0     0     0     0
+  src/main/hudBarsAndBanner.c                              0     5     0     0     0     0     9     1
+  src/main/hudPanels.c                                     1    40     0     0     1     0    49     0
+  src/main/hudScene.c                                      0     2     0     0     0     0     0     0
+  src/main/hudSequence.c                                   0     2     0     0     0     0     0     0
+  src/main/idModule.c                                      0     0     0     0     0     0     0     0
+  src/main/interactTargets.c                               0     0     0     0     0     0     0     0
+  src/main/ioRpc.c                                         0     0     0     0     0     0     0     0
+  src/main/itemNameLookup.c                                0     0     0     0     0     0     0     0
+  src/main/jpegLoad.c                                      0     1     0     0     0     0     1     0
+  src/main/keyGuide.c                                      0     0     0     0     0     0     0     0
+  src/main/keywordLabel.c                                  0     4     0     0     0     0     3     0
+  src/main/listCursor.c                                    0     0     0     0     0     0     0     0
+  src/main/listFrame.c                                     0     0     0     0     0     0     0     0
+  src/main/locatorTrigger.c                                2     5     0     0     0     0     0     0
+  src/main/m_math.c                                       40     0     0     0     0     0     0     0
+  src/main/mainMenu.c                                      0    50     0     0     0     0     0     0
+  src/main/mapCollision.c                                  0     0     0     0     0     0     0     0
+  src/main/mapProbe.c                                      0     2     0     0     0     0     0     0
+  src/main/mapProbeCollision.c                             0     0     0     0     0     0     0     0
+  src/main/mapProbeTransform.c                             0     0     0     0     0     0     0     0
+  src/main/mapUnitHelpers.c                                2     0     0     0     0     0     0     0
+  src/main/mapUnitTables.c                                 0     0     0     0     0     5     0     0
+  src/main/mcSaveImage.c                                   0     0     0     0     0     0     0     0
+  src/main/memPool.c                                       0     6     0     0     0     0     0     0
+  src/main/menuBackground.c                                0     0     0     0     0     0     0     0
+  src/main/menuCursor.c                                    0     0     0     0     0     0     0     0
+  src/main/menuPad.c                                       0     0     0     0     0     0     0     0
+  src/main/menuStatusWindows.c                             0     4     0     0     0     0     0     0
+  src/main/messageControl.c                                0     5     0     0     0     0     0     1
+  src/main/messageRuntime.c                                0    28     0     0     3     3    24     1
+  src/main/mmathHermite.c                                  1     0     0     0     0     0     0     0
+  src/main/mmathMatrixBetweenVectors.c                     1     0     0     0     0     0     0     0
+  src/main/modelViewer.c                                   1   141     0     0     2    15    16     0
+  src/main/model_calc_clip.c                               5     0     0     0     0     0     0     0
+  src/main/motionViewerMenu.c                              0     2     0     0     0     0     0     0
+  src/main/movieList.c                                     0     2     0     0     1     0     0     0
+  src/main/moviePlayer.c                                   0     4     0     0     0     0     0     0
+  src/main/mrPackPlaneState.c                              0     0     0     0     0     0     0     0
+  src/main/mrPackWork.c                                    0     0     0     0     0     0     0     0
+  src/main/nameMap.c                                       0     0     0     0     0     0     0     0
+  src/main/njPlane.c                                       0    21     0     0     0     0     8     0
+  src/main/njPlaneStorage.c                                0     0     0     0     0     0     0     0
+  src/main/njPlaneTint.c                                   0     0     0     0     0     0     0     0
+  src/main/njString.c                                      0     9     0     0     2     2     0     0
+  src/main/nml_model_set.c                                 0    94     0     0     1     1     2     0
+  src/main/npcBalloon.c                                    0     2     0     0     0     0     3     0
+  src/main/npcBehaviourSetup.c                             0     0     0     0     0     0     0     0
+  src/main/optionsSceneReturn.c                            0     0     0     0     0     0     0     0
+  src/main/pad.c                                           0     0     0     0     0     0     0     0
+  src/main/padAnalog.c                                     0     0     0     0     0     0     0     0
+  src/main/padStatus.c                                     0     0     0     0     0     0     0     0
+  src/main/padTests.c                                      0     0     0     0     0     0     0     0
+  src/main/pagedTable.c                                    0     2     0     0     4     0     1     0
+  src/main/partyNatives.c                                  0     0     0     0     0     0     2     3
+  src/main/partyRoster.c                                   0     0     0     0     0     0     0     0
+  src/main/pathAgent.c                                     0    48     0     0     0     0     4     0
+  src/main/pickupCreate.c                                  1     1     0     0     0     0     0     1
+  src/main/pickupHandlers.c                                0     3     0     0     0     0     0     0
+  src/main/planeHost.c                                     0     0     0     0     0     0     0     0
+  src/main/playerController.c                              5     0     0     0     0     0     0     0
+  src/main/playerSpawner.c                                 4     4     0     0     0     0     2     0
+  src/main/poolBlock.c                                     0     0     0     0     0     0     0     0
+  src/main/portraitCell.c                                  0     2     0     0     0     0     0     0
+  src/main/progressCurve.c                                 0     0     0     0     0     0     0     0
+  src/main/pxyFrameFill.c                                  0    21     0     0     0     0     0     0
+  src/main/pxyProfile.c                                    0     0     0     0     0     0     0     0
+  src/main/pxy_packet_state.c                              0    38     0     0     1     1     0     0
+  src/main/quaternionAxis.c                                5     0     0     0     0     0     0     0
+  src/main/quaternionMatrix.c                             49     0     0     0     0     0     0     0
+  src/main/rgDispModelRecord.c                             1     1     0     0     0     0     0     0
+  src/main/rg_dispmodel.c                                  6     0     0     0     0     0     1     0
+  src/main/saveScreen.c                                    0    13     0     0     1     0    21     2
+  src/main/sbNativeOwners.c                                0     0     0     0     0     0     0     0
+  src/main/sbRuntimeNatives.c                              0    30     0     0     0     0     0     0
+  src/main/sbSoundNatives.c                                0     0     0     0     0     0     8     0
+  src/main/sb_natives.c                                    0    48     0     0     0     0     0     0
+  src/main/sb_vm.c                                         0     2     0     0     3     0    45     0
+  src/main/sc_get.c                                        2     9     0     0     0     0     0     0
+  src/main/sceneEntryLayout.c                              0     0     0     0     0     0     0     0
+  src/main/sceneList.c                                     0     7     0     0     1     0     0     0
+  src/main/sceneResourceList.c                             0     2     0     0     0     0     0     0
+  src/main/sceneStateBlock.c                               0     0     0     0     0     0     0     0
+  src/main/sceneStateLayout.c                              0     1     0     0     0     0     0     0
+  src/main/screenMonitor.c                                 0     0     0     0     0     0     0     0
+  src/main/scriptCommandNatives.c                          0     4     0     0     9     1     0     0
+  src/main/scriptStoredValue.c                             0     0     0     0     0     0     0     0
+  src/main/scriptedCamera.c                                0     0     0     0     0     0     0     0
+  src/main/sdv.c                                           6    21     0     0     0     0    36     1
+  src/main/sdvFlare.c                                      0     1     0     0     0     0     7     1
+  src/main/sdvFlareAccess.c                                0     0     0     0     0     0     0     0
+  src/main/sdvFlareTable.c                                 0     0     0     0     0     0     0     0
+  src/main/se_volume.c                                     0     0     0     0     0     0     0     0
+  src/main/sefEffectRuntime.c                              0     2     0     0     0     0     0     0
+  src/main/sefEffectTable.c                               12     4     0     0     0     0     8     0
+  src/main/sefGeometry.c                                  18    20     0     0     1     0    16     1
+  src/main/sefLinkedObject.c                               2     5     0     0     0     0     1     0
+  src/main/sefRibbon.c                                     6     3     0     0     0     0     3     0
+  src/main/sefSystemReset.c                                0     4     0     0     0     0     0     0
+  src/main/seft.c                                         25    97     0     0     2     0   112     5
+  src/main/segmentFile.c                                   0    43     0     0     3     0    33     0
+  src/main/segmentPick.c                                   4     0     0     0     0     0     0     0
+  src/main/segmentSpline.c                                 0    29     0     0     0     0     0     0
+  src/main/selectBox.c                                     0     2     0     0     0     0     1     0
+  src/main/selectPanel.c                                   0     5     0     0     0     0     0     0
+  src/main/shardField.c                                    0     4     0     0     0     0     0     0
+  src/main/sheetFrame.c                                    0     1     0     0     0     1     0     0
+  src/main/shopScreen.c                                    0    45     0     0     1     1     3     0
+  src/main/sineWaves.c                                     0     0     0     0     0     0     0     0
+  src/main/skillBoardBackground.c                          0     0     0     0     0     0     0     0
+  src/main/skillBoardDraw.c                                0    22     0     0     0     0     5     0
+  src/main/skillBoardFade.c                                0     0     0     0     0     0     0     0
+  src/main/slotBehaviours.c                                3    25     0     0     0     0     6     0
+  src/main/slotObjectNatives.c                             0     0     0     0     0     0     0     0
+  src/main/soundCommand.c                                  0     0     0     0     0     0     0     0
+  src/main/soundCue.c                                      1     1     0     0     0     0     0     0
+  src/main/sound_driver.c                                  1     1     0     0     1     0     0     2
+  src/main/spawnSlotSetters.c                              1     0     0     0     0     0     0     0
+  src/main/srs.c                                           0     4     0     0     0     0     0     0
+  src/main/stageState.c                                    0     4     0     0     0     0     3     0
+  src/main/stepMove.c                                      0     0     0     0     0     0     0     1
+  src/main/subHost.c                                       0     1     0     0     0     0     0     0
+  src/main/submitWrappers.c                                0     0     0     0     0     0     0     0
+  src/main/sv_get_image_item.c                            34    12     0     0     1     0    26     3
+  src/main/sv_scene_flags.c                                0     0     0     0     0     0     0     0
+  src/main/systemMessageTable.c                            0     0     0     0     0     0     0     0
+  src/main/talkPartner.c                                   0     0     0     0     0     0     0     0
+  src/main/terminalObject.c                                3     0     0     0     0     0     0     0
+  src/main/test.c                                          0     1     0     0     0     0     0     0
+  src/main/textPacketList.c                                0     1     0     0     0     0     0     0
+  src/main/textPacketWrite.c                               0    17     0     0     0     0     3     0
+  src/main/textStep.c                                      0     8     0     0     0     0     2     0
+  src/main/textStepMeasure.c                               0     0     0     0     0     0     0     0
+  src/main/textStepRows.c                                  0     2     0     0     0     0     0     0
+  src/main/textStepState.c                                 0     0     0     0     0     0     1     0
+  src/main/ti_dynamics_node.c                              0     0     0     0     5     0     0     0
+  src/main/ti_wat_sim_update.c                             0     0     0     0     0     0     0     0
+  src/main/traceLog.c                                      0     0     0     0     0     0     0     0
+  src/main/trap.c                                          2     0     0     0     0     0     0     0
+  src/main/treasureBoxHandlers.c                           2     0     0     0     0     0     0     0
+  src/main/treasureBoxSpawn.c                              2     3     0     0     0     0     0     0
+  src/main/turnOrderEntry.c                                0     0     0     0     0     0     0     0
+  src/main/undulate.c                                      1    43     0     0     0     0     0     0
+  src/main/undulateFlags.c                                 0     0     0     0     0     0     0     0
+  src/main/undulatePoints.c                                0     0     0     0     0     0     0     0
+  src/main/vec2.c                                          0     0     0     0     0     0     0     0
+  src/main/vibration.c                                     0     0     0     0     0     0     0     0
+  src/main/vu0Geometry.c                                   2     0     0     0     0     0     0     0
+  src/main/vu0Normalize.c                                 27     0     0     0     0     0     0     0
+  src/main/vu0Rotation.c                                   7     0     0     0     0     0     0     0
+  src/main/vu0_matrix.c                                    3     0     0     0     3     0     0     0
+  src/main/vu0_rotate.c                                    4     0     0     0     1     0     0     0
+  src/main/vu0_vector.c                                   51     0     0     0     0     0     0     0
+  src/main/walkMesh.c                                      0    15     0     0     0     0     0     0
+  src/main/waterPacketSend.c                               0     1     0     0     0     0     0     0
+  src/main/windowFrame.c                                   0     9     0     0     2     0     3     0
+  src/main/xac_eval.c                                      0     0     0     0     0     0     0     0
+  src/main/xc_decode.c                                     0     7     0     0     0     0     0     0
+  src/main/xenoActor.c                                     0     4     0     0    15     0     0     0
+  src/main/xenoActorAdxSound.c                             0     0     0     0     0     0     1     0
+  src/main/xenoActorLight.c                               44     0     0     0     0     0     0     0
+  src/main/xenoActorLight.c.varB.c                         0     0     0     0     0     0     0     0
+  src/main/xenoActorState.c                                0     0     0     0     0     0     0     0
+  src/main/xeno_actor_set.c                                0     0     0     0     0     0     0     0
+  src/main/xglCameraProjection.c                           0     0     0     0     0     0     0     0
+  src/main/xglCdReadQueue.c                                0     0     0     0     1     0     0     0
+  src/main/xglCdReadRing.c                                 0     0     0     0     0     0     0     0
+  src/main/xglDebugFile.c                                  0     0     0     0     0     0     0     0
+  src/main/xglDirectQueueRecords.c                         0    16     0     0     0     0     0     0
+  src/main/xglFontDraw.c                                   0    14     0     0     0     0     0     1
+  src/main/xglFontEscape.c                                 0     0     0     0     0     0     0     0
+  src/main/xglFontQueue.c                                  0     8     0     0     0     0     0     0
+  src/main/xglPointSegment.c                              12     0     0     0     0     0     0     0
+  src/main/xglStudioCamera.c                               0     0     0     0     0     0     0     0
+  src/main/xglVectorAngles.c                               4     0     0     0     0     0     0     0
+  src/main/xgl_1.c                                         0     8     0     0     0     0     0     0
+  src/main/xgl_2.c                                        15    21     0     0     5     0     0     0
+  src/main/xgl_camera.c                                    0     0     0     0     0     0     0     0
+  src/main/xgl_cd.c                                        0     8     0     0     6     0     1     0
+  src/main/xgl_cur_matrix.c                                0     0     0     0     3     0     0     0
+  src/main/xgl_dma.c                                       0     1     0     0     0     0     0     0
+  src/main/xgl_font.c                                      0    10     0     0     0     1     0     0
+  src/main/xgl_intc.c                                     34     0     0     0     0     0     0     0
+  src/main/xgl_jpeg.c                                      4     0     0     0     1     0     0     0
+  src/main/xgl_light.c                                     4     3     0     0     0     0     0     0
+  src/main/xgl_matrix_axes.c                               3     0     0     0     0     0     0     0
+  src/main/xgl_mc_request.c                                0    15     0     0     0     0     0     0
+  src/main/xgl_pad.c                                       0     0     0     0     0     0     0     0
+  src/main/xgl_render.c                                    0     4     0     0     7     0     0     0
+  src/main/xgl_studio.c                                    0     0     0     0     0     0     0     0
+  src/main/xgl_vu1_regs.c                                  6     0     0     0     0     0     0     0
+  src/main/xrgObjectParts.c                                0     0     0     0     0     0     0     0
+  src/main/xzSegmentBox.c                                 34     0     0     0     0     0     0     0
+  src/main/xzVector.c                                      0     0     0     0     0     0     0     0
+  src/ov01/boot_display.c                                  0     0     0     0     0     0     0     0
+  src/ov01/frame_end_hook.c                                0     0     0     0     0     0     0     0
+  src/ov01/logo.c                                          0     9     0     0     1     0     0     0
+  src/ov01/title.c                                         0    19     0     0     1     0     0     0
+  src/ov02/actionSession.c                                 0    13     0     0     0     0     9     0
+  src/ov02/batNativesActor.c                               0     0     0     0     0     0     0     0
+  src/ov02/batNativesMapLook.c                             0     0     0     0     0     0     0     0
+  src/ov02/batNativesMsgOpen.c                             0     1     0     0     0     0     0     0
+  src/ov02/batNativesMsgWindow.c                           0     0     0     0     0     0     0     0
+  src/ov02/batNativesRain.c                                0     0     0     0     0     0     0     0
+  src/ov02/batNativesUnit.c                                0     1     0     0     0     0     0     0
+  src/ov02/batNativesVPad.c                                0     0     0     0     0     0     0     0
+  src/ov02/battleFogLight.c                                0     0     0     0     0     0     0     0
+  src/ov02/battleMapRecord.c                               0     0     0     0     0     0     0     0
+  src/ov02/battleMapRecords.c                              0     0     0     0     0     0     0     0
+  src/ov02/battleSoundNatives.c                            0     0     0     0     0     0     0     0
+  src/ov02/battleStepStack.c                               0     0     0     0     0     0     0     0
+  src/ov02/battle_action_pick.c                            0     0     0     0     0     0     0     0
+  src/ov02/battle_action_state.c                           0     3     0     0     0     0     0     0
+  src/ov02/battle_actor_stats.c                            0     0     0     0     0     0     0     0
+  src/ov02/battle_advance.c                                0     6     0     0     0     0     0     0
+  src/ov02/battle_boost_roll.c                             0     0     0     0     0     0     0     0
+  src/ov02/battle_camera_shot.c                            0     0     0     0     0     0     0     0
+  src/ov02/battle_counters.c                               0     0     0     0     0     0     0     0
+  src/ov02/battle_counters_dump.c                          0     0     0     0     0     0     0     0
+  src/ov02/battle_data_records.c                           0     1     0     0     0     0     0     0
+  src/ov02/battle_drops.c                                  0     2     0     0     0     0     0     0
+  src/ov02/battle_inventory.c                              0     0     0     0     0     0     0     0
+  src/ov02/battle_menu.c                                   0     0     0     0     0     0     0     0
+  src/ov02/battle_model_load.c                             0     3     0     0     0     0     0     0
+  src/ov02/battle_noop_callbacks.c                         0     0     0     0     0     0     0     0
+  src/ov02/battle_roster.c                                 0     0     0     0     0     0     0     0
+  src/ov02/battle_scene.c                                  0     0     0     0     0     0     0     0
+  src/ov02/battle_sef.c                                    0     0     0     0     0     0     0     0
+  src/ov02/battle_slot.c                                   0     0     0     0     0     0     0     0
+  src/ov02/battle_slot_ready.c                             0     0     0     0     0     0     0     0
+  src/ov02/battle_sound_slots.c                            0     0     0     0     0     0     0     0
+  src/ov02/battle_special_action.c                         0     0     0     0     0     0     0     0
+  src/ov02/battle_stat_flags.c                             0     0     0     0     0     0     0     0
+  src/ov02/battle_state.c                                  0     0     0     0     0     0     0     0
+  src/ov02/battle_target.c                                 0     0     0     0     0     0     0     0
+  src/ov02/battle_target_pick.c                            0     0     0     0     0     0     0     0
+  src/ov02/battle_task.c                                   0     0     0     0     0     0     0     0
+  src/ov02/battle_text.c                                   0     0     0     0     0     0     0     0
+  src/ov02/battle_think.c                                  0     7     0     0     0     0     0     0
+  src/ov02/battle_turn_order.c                             0     0     0     0     0     0     0     0
+  src/ov02/battle_unit_equip.c                             0     0     0     0     0     0     0     0
+  src/ov02/battle_unit_panel.c                             0     2     0     0     0     0     0     0
+  src/ov02/battle_unit_slots.c                             0     1     0     0     0     0     0     0
+  src/ov02/battle_unit_steps.c                             0     1     0     0     0     0     0     0
+  src/ov02/boost_gauge.c                                   0     0     0     0     0     0     0     0
+  src/ov02/calc.c                                          0     0     0     0     1     1     0     0
+  src/ov02/calc_hit.c                                      0     2     0     0     0     0     0     0
+  src/ov02/combat_session_place.c                          0     0     0     0     0     0     0     0
+  src/ov02/command_queue.c                                 0     0     0     0     0     0     0     0
+  src/ov02/command_usable.c                                0     0     0     0     0     0     0     0
+  src/ov02/cursor_memory.c                                 0     0     0     0     0     0     0     0
+  src/ov02/data_vpad.c                                     0     1     0     0     0     0     0     1
+  src/ov02/debug_camera.c                                  0     1     0     0     0     0     0     0
+  src/ov02/exp_record.c                                    0     0     0     0     0     0     0     0
+  src/ov02/float_blend.c                                   0     0     0     0     0     0     0     0
+  src/ov02/formation_records.c                             0     0     0     0     0     0     0     0
+  src/ov02/item_pool_bonus.c                               0     0     0     0     0     0     0     0
+  src/ov02/kaogura.c                                       0    12     0     0     1     0     0     0
+  src/ov02/kmisc.c                                         0     0     0     0     0     0     0     0
+  src/ov02/ksprite.c                                       0     2     0     0     0     0     1     0
+  src/ov02/movescript.c                                    0     1     0     0     0     0     1     0
+  src/ov02/pool_thunks.c                                   0     0     0     0     0     0     0     0
+  src/ov02/robo.c                                          0    29     0     0     5     1     2     0
+  src/ov02/roboFacing.c                                    0     0     0     0     0     0     0     0
+  src/ov02/robo_attackseq.c                                0     1     0     0     0     0     0     0
+  src/ov02/robo_attackseq_state.c                          0     9     0     0    13     4     0     1
+  src/ov02/robo_battle.c                                   0     1     0     0    32     4     0     0
+  src/ov02/robo_cmd.c                                      0     9     0     0     5     2     0     0
+  src/ov02/robo_deadseq.c                                  0     0     0     0     2     0     1     0
+  src/ov02/robo_history.c                                  0     0     0     0     0     0     0     1
+  src/ov02/robo_kaogura.c                                  0     0     0     0     2     0     0     0
+  src/ov02/robo_map.c                                      0     1     0     0     0     0     0     0
+  src/ov02/robo_menu.c                                     0    19     0     0    12    23    15     1
+  src/ov02/robo_motion.c                                   0     0     0     0     0     0     0     0
+  src/ov02/robo_order.c                                    0     1     0     0     0     0     1     0
+  src/ov02/robo_param.c                                    0     0     0     0     0     0     0     0
+  src/ov02/robo_pos.c                                      0     0     0     0     0     0     0     0
+  src/ov02/robo_res.c                                      0     0     0     0     0     0     0     0
+  src/ov02/robo_script.c                                   0     3     0     0     6     1    17     0
+  src/ov02/robo_state.c                                    0     1     0     0     5     0     0     2
+  src/ov02/robo_think.c                                    0    36     0     0     2     0     3     6
+  src/ov02/robo_unit_natives.c                             0     0     0     0     0     0     0     0
+  src/ov02/scene_layout_text.c                             0     0     0     0     0     0     0     0
+  src/ov02/scene_load.c                                    0     1     0     0     0     0     1     0
+  src/ov02/sound_effect.c                                  0     0     0     0     0     0     0     0
+  src/ov02/target_queue.c                                  0     0     0     0     0     0     0     0
+  src/ov02/test.c                                          0     2     0     0     3     2     2     0
+  src/ov02/unit_cmd.c                                      0    10     0     0     5     1    19     0
+  src/ov02/unit_cmd_vanish.c                               0     0     0     0     0     0     0     0
+  src/ov02/unit_motion.c                                   0     0     0     0     0     0     0     0
+  src/ov02/unit_side_table.c                               0     0     0     0     0     0     0     0
+  src/ov02/unit_target_submit.c                            0     0     0     0     0     0     0     0
+  src/ov02/unit_tbl.c                                      0     0     0     0     0     0     0     0
+  src/ov04/actor.c                                         0     2     0     0     0     0     0     0
+  src/ov04/backgroundModel.c                               0     1     0     0     0     0     0     0
+  src/ov04/best_records.c                                  0     1     0     0     0     0     0     0
+  src/ov04/board_play.c                                    0     8     0     0     0     0     0     0
+  src/ov04/board_script.c                                  0     1     0     0     0     0     0     0
+  src/ov04/board_setup.c                                   0     1     0     0     0     0     0     0
+  src/ov04/cd_read.c                                       0     0     0     0     0     0     0     0
+  src/ov04/get.c                                           0     1     0     0     0     0     0     0
+  src/ov04/helpers.c                                       0     1     0     0     0     0     0     0
+  src/ov04/hud.c                                           0     9     0     0     0     2     0     0
+  src/ov04/lights.c                                        0     1     0     0     0     0     0     0
+  src/ov04/menus.c                                         0     3     0     0     0     0     0     2
+  src/ov04/minigame_main.c                                 0     1     0     0     0     0     0     0
+  src/ov04/options.c                                       0     1     0     0     0     0     0     0
+  src/ov04/password.c                                      0     1     0     0     0     0     0     0
+  src/ov04/screen_modes.c                                  0     1     0     0     0     0     0     0
+  src/ov04/text_util.c                                     0     1     0     0     0     0     0     0
+  src/ov04/transform_pool.c                                0     3     0     0     0     0     0     0
+  src/ov04/voice.c                                         0    13     0     0     0     0     0     0
+
+External data declared but defined in no source file: 414
+  D_004081F0_1F9998  (declared in src/main/sefRibbon.c)
+  D_004516B0_1F5CA8  (declared in src/main/sefEffectTable.c)
+  D_004516B0_1F6698  (declared in src/main/sefEffectTable.c)
+  D_004516B0_1F6DE0  (declared in src/main/sefEffectTable.c)
+  D_004516B0_1F6EE8  (declared in src/main/sefEffectTable.c)
+  D_004516B0_1F73C8  (declared in src/main/sefEffectTable.c)
+  D_004516B0_1F74A8  (declared in src/main/sefEffectTable.c)
+  D_004516B0_1F7588  (declared in src/main/sefEffectTable.c)
+  D_004516B0_1F7668  (declared in src/main/sefEffectTable.c)
+  D_004516B0_1F8E28  (declared in src/main/sefRibbon.c)
+  D_004749F0_2037F8  (declared in src/main/seft.c)
+  D_004749F0_203990  (declared in src/main/seft.c)
+  D_005510A4_1FC620  (declared in src/main/seft.c)
+  D_005510A4_1FE6F0  (declared in src/main/seft.c)
+  D_00551514_2022F0  (declared in src/main/seft.c)
+  D_1FC0  (declared in src/main/sefRibbon.c)
+  D_20  (declared in src/main/xgl_2.c)
+  D_2048  (declared in src/main/sefRibbon.c)
+  D_20B8  (declared in src/main/sefRibbon.c)
+  D_2BC0  (declared in src/main/pxy_packet_state.c)
+  D_2FC8  (declared in src/main/pxy_packet_state.c)
+  D_3008  (declared in src/main/pxy_packet_state.c)
+  D_31A8  (declared in src/main/pxy_packet_state.c)
+  D_31C8  (declared in src/main/pxy_packet_state.c)
+  D_40  (declared in src/main/filter.c)
+  D_4A8  (declared in src/main/xgl_2.c)
+  D_50  (declared in src/main/sv_get_image_item.c)
+  D_688  (declared in src/main/TiWater.c)
+  D_7F0  (declared in src/main/TiWater.c)
+  D_9F0  (declared in src/main/TiWater.c)
+  D_C90  (declared in src/main/pxy_packet_state.c)
+  D_CA8  (declared in src/main/pxy_packet_state.c)
+  D_CB8  (declared in src/main/pxy_packet_state.c)
+  D_CC0  (declared in src/main/pxy_packet_state.c)
+  D_CD0  (declared in src/main/pxy_packet_state.c)
+  D_CE8  (declared in src/main/pxy_packet_state.c)
+  D_E8  (declared in src/main/xgl_2.c)
+  D_EA8  (declared in src/main/pxy_packet_state.c)
+  D_ED0  (declared in src/main/pxy_packet_state.c)
+  DispEnv  (declared in src/main/xgl_render.c)
+  DrawEnv  (declared in src/main/xgl_render.c)
+  FlushEnv_2_002BCD80  (declared in src/main/game_movie.c)
+  TestEnv_0_002BCD00  (declared in src/main/game_movie.c)
+  TransEnv_1_002BCD60  (declared in src/main/game_movie.c)
+  VSyncCount  (declared in src/main/xgl_render.c)
+  _imageMapper  (declared in src/main/sv_get_image_item.c)
+  _sefBattleMode  (declared in src/main/sv_get_image_item.c)
+  battleCurSlot  (declared in src/ov02/scene_load.c)
+  battleCurUnit  (declared in src/ov02/scene_load.c)
+  battleEnemyIndex  (declared in src/ov02/scene_load.c)
+  battleEnemyList  (declared in src/ov02/scene_load.c)
+  battleLoadDone  (declared in src/ov02/scene_load.c)
+  battleLoadOwner  (declared in src/ov02/scene_load.c)
+  battlePartyIndex  (declared in src/ov02/scene_load.c)
+  battlePartyList  (declared in src/ov02/scene_load.c)
+  battleStreamBuffer  (declared in src/ov02/scene_load.c)
+  biliner_6  (declared in src/main/xgl_font.c)
+  bitstream  (declared in src/main/xgl_jpeg.c)
+  buffer  (declared in src/main/xgl_cd.c)
+  dispEnvCacheEnd  (declared in src/main/xgl_render.c)
+  dispEnvDispfb1  (declared in src/main/xgl_render.c)
+  dispEnvDispfb2  (declared in src/main/xgl_render.c)
+  dispEnvDisplay1  (declared in src/main/xgl_render.c)
+  dispEnvDisplay2  (declared in src/main/xgl_render.c)
+  dispEnvExtbuf  (declared in src/main/xgl_render.c)
+  dispEnvExtdata  (declared in src/main/xgl_render.c)
+  dispEnvExtwrite  (declared in src/main/xgl_render.c)
+  elvKeepOffFlags  (declared in src/main/undulate.c)
+  fontAsciiWidthTable  (declared in src/main/xgl_font.c)
+  fontPairGlyphCodes  (declared in src/main/xgl_font.c)
+  fontStateFromWindow  (declared in src/main/xgl_font.c)
+  gActorSlotActorView  (declared in src/main/battleActorSlots.c)
+  gActorSlotExtentView  (declared in src/main/battleActorSlots.c)
+  gActorSlotLevelView  (declared in src/main/battleActorSlots.c)
+  gActorSlotRadiusView  (declared in src/main/battleActorSlots.c)
+  gBalloonHeader  (declared in src/main/balloonCompositor.c)
+  gBattleBenchState  (declared in src/ov02/test.c)
+  gBattleCameraShotDebugRequest  (declared in src/ov02/battle_camera_shot.c)
+  gBattlePhase  (declared in src/main/battleMode.c)
+  gBattleSideSplit  (declared in src/main/battleCamShotState.c)
+  gBattleSyncMode  (declared in src/main/battleMode.c)
+  gBoostGaugePlanes  (declared in src/main/boostGauge.c)
+  gBoostPromptRowTable  (declared in src/main/boostGauge.c)
+  gCameraModeIndex  (declared in src/ov02/debug_camera.c)
+  gCameraPreviousIndex  (declared in src/main/cameraModule.c)
+  gCameraRollOffset  (declared in src/main/game_camera.c)
+  gCameraSelectFlags  (declared in src/main/sdv.c)
+  gCameraSourceDepthScale  (declared in src/main/cameraModule.c)
+  gCameraWaveSavedEdgeX  (declared in src/main/cameraWave.c)
+  gCameraWaveSavedEdgeY  (declared in src/main/cameraWave.c)
+  gCategoryListCursor  (declared in src/main/categoryList.c)
+  gCategoryListHasEntries  (declared in src/main/categoryList.c)
+  gCategoryListScratch  (declared in src/main/categoryList.c)
+  gCategoryRows  (declared in src/main/categoryList.c)
+  gCategoryTotalRow  (declared in src/main/categoryList.c)
+  gCdRecordBufferTail  (declared in src/main/stageState.c)
+  gCflLightTestRequestFileName  (declared in src/main/CFLLightTest.c)
+  gCflLightTestSlotEntries  (declared in src/main/CFLLightTest.c)
+  gCflLightTestSlotViews  (declared in src/main/CFLLightTest.c)
+  gCounterCells  (declared in src/main/hudPanels.c)
+  gCurrentSoundId  (declared in src/ov02/battle_sound_slots.c)
+  gDataModeKeyGuideDone  (declared in src/main/dataMode.c)
+  gDataModePendingStepCode  (declared in src/main/dataMode.c)
+  gDataModeSaveAnswer  (declared in src/main/dataMode.c)
+  gDataModeStepCallbackSlot  (declared in src/main/dataMode.c)
+  gDatabaseDrawCallback  (declared in src/main/databaseScreen.c)
+  gDatabaseL2Latch  (declared in src/main/databaseScreen.c)
+  gDatabaseR2Latch  (declared in src/main/databaseScreen.c)
+  gDbEntryListContext  (declared in src/main/dbEntryList.c)
+  gDoorFrames  (declared in src/main/segmentFile.c)
+  gEffectTable_1F6DE0  (declared in src/main/sefEffectTable.c)
+  gEffectTestBankFourSelector  (declared in src/main/effectTestPages.c)
+  gEffectTestBankOneSelector  (declared in src/main/effectTestPages.c)
+  gEffectTestBankTwoSelector  (declared in src/main/effectTestPages.c)
+  gEffectTestCharacterSelector  (declared in src/main/effectTestPages.c)
+  gEffectTestFloatBankASelector  (declared in src/main/effectTestPages.c)
+  gEffectTestFloatBankBSelector  (declared in src/main/effectTestPages.c)
+  gEffectTestMapSelector  (declared in src/main/effectTestPages.c)
+  gEffectTestMosaicMaskSelector  (declared in src/main/effectTestPages.c)
+  gEffectTestResetFlags  (declared in src/main/effectTestPages.c)
+  gEffectWordTable  (declared in src/main/stageState.c)
+  gFaceCachePictures  (declared in src/main/messageRuntime.c)
+  gFieldAiCurrentRecord  (declared in src/main/fieldAiSlots.c)
+  gFieldAiFlags  (declared in src/main/fieldAiSlots.c)
+  gFieldAiLastMover  (declared in src/main/fieldAiSlots.c)
+  gFieldAiPlayerActor  (declared in src/main/fieldAiSlots.c)
+  gFieldAiPlayerLookBlock  (declared in src/main/fieldAiSlots.c)
+  gFieldAiPlayerMotionTable  (declared in src/main/fieldAiSlots.c)
+  gFieldAiWorkBlock  (declared in src/main/fieldAiSlots.c)
+  gFilterHsvPacketData  (declared in src/main/filter.c)
+  gFilterHsvPacketQwc  (declared in src/main/filter.c)
+  gFilterVuMicrocodeStart  (declared in src/main/filter.c)
+  gFontClutBase  (declared in src/main/facePicture.c)
+  gFontStateModeByte  (declared in src/main/xgl_font.c)
+  gFontStateOverrideByte  (declared in src/main/xgl_font.c)
+  gFontStatePackedDoubleword  (declared in src/main/xgl_font.c)
+  gFontStateSelectByte  (declared in src/main/xgl_font.c)
+  gFontXxWord  (declared in src/main/xgl_font.c)
+  gFrameUpdateHooks  (declared in src/main/gs_packet_setup.c)
+  gGameLoopCallbacks  (declared in src/main/battleHudBench.c)
+  gGameLoopRuntimeFlag  (declared in src/main/databaseNatives.c)
+  gGameOverPictureLangPath  (declared in src/main/game_movie.c)
+  gGameStatePendingRecordLists  (declared in src/main/stageState.c)
+  gGameStatePendingValueWord  (declared in src/main/stageState.c)
+  gJumpPoints  (declared in src/main/stageState.c)
+  gListCursorPageJumpMasks  (declared in src/main/listCursor.c)
+  gMemoryCodeChapterRow  (declared in src/main/dataMode.c)
+  gMemoryCodeEventBlockHead  (declared in src/main/dataMode.c)
+  gMemoryCodeEventCursor  (declared in src/main/dataMode.c)
+  gMemoryCodeEventPlane  (declared in src/main/dataMode.c)
+  gMemoryCodePictureImageData  (declared in src/main/dataMode.c)
+  gMemoryCodeSceneCursor  (declared in src/main/dataMode.c)
+  gMemoryCodeScenePlane  (declared in src/main/dataMode.c)
+  gModelViewerFlagCStorage  (declared in src/main/modelViewer.c)
+  gModelViewerModelCursorStorage  (declared in src/main/modelViewer.c)
+  gModelViewerSidePlaneBlock  (declared in src/main/modelViewer.c)
+  gMotionViewerSlotFrameIndex  (declared in src/main/motionViewerMenu.c)
+  gMotionViewerSlotRecords  (declared in src/main/motionViewerMenu.c)
+  gMovieSuccessorTable  (declared in src/ov01/title.c)
+  gMrPackStateAIndex  (declared in src/main/hudPanels.c)
+  gNjPlaneCurrentStorage  (declared in src/main/hudPanels.c)
+  gNjPlanePendingStorage  (declared in src/main/hudPanels.c)
+  gPad0HeldButtons  (declared in src/main/cycleStep.c)
+  gPad0RepeatedButtons  (declared in src/main/CFLLightTest.c)
+  gPad0VerticalPressure  (declared in src/main/modelViewer.c)
+  gPadData0Actuators  (declared in src/main/vibration.c)
+  gPadDataPressed  (declared in src/main/doorSpawner.c)
+  gPadDirectionHeld  (declared in src/main/njPlaneStorage.c)
+  gPadDirectionPressed  (declared in src/main/hudPanels.c)
+  gPointerRingModeBlocks  (declared in src/main/battleHudWidgets.c)
+  gPointerRingPieces  (declared in src/main/battleHudWidgets.c)
+  gPublishMaskStorage  (declared in src/main/esEnGauge.c)
+  gPublishedCountStorage  (declared in src/main/esEnGauge.c)
+  gPxyBoundSphereBuffer  (declared in src/main/nml_model_set.c)
+  gPxyDrawEntryTable  (declared in src/main/nml_model_set.c)
+  gPxyFlushDoneFlag  (declared in src/main/nml_model_set.c)
+  gPxyFlushSubmitCount  (declared in src/main/nml_model_set.c)
+  gPxyOpaqueEntryUsagePercent  (declared in src/main/nml_model_set.c)
+  gPxyPacketBufferPercent  (declared in src/main/nml_model_set.c)
+  gPxyPacketFillPercent  (declared in src/main/nml_model_set.c)
+  gPxyTranslucentEntryUsagePercent  (declared in src/main/nml_model_set.c)
+  gPxyVu1MicrocodeModeFour  (declared in src/main/pxy_packet_state.c)
+  gPxyVu1MicrocodeModeFourQwords  (declared in src/main/pxy_packet_state.c)
+  gPxyVu1MicrocodeModeOne  (declared in src/main/pxy_packet_state.c)
+  gPxyVu1MicrocodeModeOneQwords  (declared in src/main/pxy_packet_state.c)
+  gPxyVu1MicrocodeModeThree  (declared in src/main/pxy_packet_state.c)
+  gPxyVu1MicrocodeModeThreeQwords  (declared in src/main/pxy_packet_state.c)
+  gPxyVu1MicrocodeModeTwo  (declared in src/main/pxy_packet_state.c)
+  gPxyVu1MicrocodeModeTwoQwords  (declared in src/main/pxy_packet_state.c)
+  gPxyVu1MicrocodeModeZero  (declared in src/main/pxy_packet_state.c)
+  gPxyVu1MicrocodeModeZeroQwords  (declared in src/main/pxy_packet_state.c)
+  gRecordSlotBitTable  (declared in src/main/equipSkill.c)
+  gRenderDepthBase  (declared in src/main/debugDraw.c)
+  gRenderDisplayBufferBase  (declared in src/main/TiDrawJoint.c)
+  gRenderFadeCallbacks  (declared in src/main/gifState.c)
+  gRenderGlobalFadeCallback  (declared in src/main/databaseNatives.c)
+  gRenderStateBlockTail  (declared in src/main/XenoActorEvent.c)
+  gRenderStateHookTable  (declared in src/main/gs_packet_setup.c)
+  gRenderVideoModeBytes  (declared in src/main/databaseNatives.c)
+  gRenderWorkBufferBase  (declared in src/main/balloonCompositor.c)
+  gReservePanelEpView  (declared in src/main/hudBarsAndBanner.c)
+  gRoboBattleStateBlock  (declared in src/ov02/robo_battle.c)
+  gRoboFlowPhase  (declared in src/ov02/robo_state.c)
+  gRoboModeCostTable  (declared in src/ov02/robo_param.c)
+  gRoboModeInitialTable  (declared in src/ov02/robo_param.c)
+  gRoboMoveStartVelocity  (declared in src/ov02/robo_battle.c)
+  gRoboSceneHookTable  (declared in src/main/gs_packet_setup.c)
+  gRoboStartupStage  (declared in src/ov02/robo_battle.c)
+  gSavedStoryProgress  (declared in src/main/mainMenu.c)
+  gSbNameTableSlotWords  (declared in src/main/sb_vm.c)
+  gSbStudioBlock_2018E8  (declared in src/main/seft.c)
+  gSceneFlagSlots  (declared in src/main/hudPanels.c)
+  gSceneLaneMode  (declared in src/main/hudPanels.c)
+  gScenePlanePassRecords  (declared in src/main/hudPanels.c)
+  gSceneQueueWords  (declared in src/main/hudPanels.c)
+  gSceneRecords  (declared in src/main/hudPanels.c)
+  gSceneScriptHandlerBlock  (declared in src/ov02/robo_battle.c)
+  gSceneSlotHomeTable  (declared in src/main/hudPanels.c)
+  gSceneSlots  (declared in src/main/hudPanels.c)
+  gSceneValueWords  (declared in src/main/hudPanels.c)
+  gSceneWordPairFirst  (declared in src/main/hudScene.c)
+  gSdvAlters_1F1220  (declared in src/main/sdv.c)
+  gSdvAlters_1F35E0  (declared in src/main/sdv.c)
+  gSdvAlters_sdvDrawAlters  (declared in src/main/sdv.c)
+  gSdvCameraHold  (declared in src/main/xgl_camera.c)
+  gSdvFrameDelta  (declared in src/main/sdv.c)
+  gSdvVu1FlushEntry  (declared in src/main/sdv.c)
+  gSdvVu1SegmentEntry  (declared in src/main/sdv.c)
+  gSefAngleTagGateWords  (declared in src/main/seft.c)
+  gSefCurveFlagWord  (declared in src/main/seft.c)
+  gSefDraw2DOverrides  (declared in src/main/sefEffectTable.c)
+  gSefDraw3DOverrides  (declared in src/main/sefEffectTable.c)
+  gSefEffectNodeTable  (declared in src/main/sefEffectTable.c)
+  gSefEffectPool  (declared in src/main/sefRibbon.c)
+  gSefKeyScale  (declared in src/main/seft.c)
+  gSefKeyUsed  (declared in src/main/sefEffectTable.c)
+  gSefModelTable  (declared in src/main/sefLinkedObject.c)
+  gSefRotationWeightPointers  (declared in src/main/seft.c)
+  gSefSecondaryMatrixSelect  (declared in src/main/sefGeometry.c)
+  gSegmentDoorDecoderFlags  (declared in src/main/segmentFile.c)
+  gSegmentDoorPrizeFlags  (declared in src/main/segmentFile.c)
+  gSegmentFilePhase  (declared in src/main/segmentFile.c)
+  gSegmentFileSlidePhase  (declared in src/main/segmentFile.c)
+  gSlotDelayEnabled  (declared in src/main/filter.c)
+  gSlotLabelPlane  (declared in src/main/boostGauge.c)
+  gSlotLabelRecords  (declared in src/main/hudPanels.c)
+  gSlotLoadTokens  (declared in src/main/stageState.c)
+  gSlotMenuLatePlanes  (declared in src/main/boostGauge.c)
+  gSlotMenuPlaneBytes  (declared in src/main/boostGauge.c)
+  gSlotPairCellsA  (declared in src/main/hudPanels.c)
+  gSlotPairCellsB  (declared in src/main/hudPanels.c)
+  gSlotPreviewPlaneBottom  (declared in src/main/boostGauge.c)
+  gSlotPreviewPlaneMiddle  (declared in src/main/boostGauge.c)
+  gSlotUsedFlags  (declared in src/main/hudPanels.c)
+  gSlotWordCellsA  (declared in src/main/hudPanels.c)
+  gSlotWordCellsB  (declared in src/main/hudPanels.c)
+  gSlotWordCellsC  (declared in src/main/hudPanels.c)
+  gSlotWordCellsD  (declared in src/main/hudPanels.c)
+  gSlotWordCellsE  (declared in src/main/hudPanels.c)
+  gSlotWordCellsF  (declared in src/main/hudPanels.c)
+  gSlotWordCellsG  (declared in src/main/hudPanels.c)
+  gSlotWordCellsH  (declared in src/main/hudPanels.c)
+  gSoundChannelPanBytes  (declared in src/main/sbSoundNatives.c)
+  gSoundDriverWorkPointer  (declared in src/main/sound_driver.c)
+  gSoundSlotDefaultLevel  (declared in src/main/sound_driver.c)
+  gSoundSubsystemResetWord  (declared in src/main/soundCue.c)
+  gSoundVoiceVolume  (declared in src/main/sound_driver.c)
+  gSoundVoices  (declared in src/ov02/kaogura.c)
+  gSoundVolumeCurve  (declared in src/main/sound_driver.c)
+  gSrsPackageUserCount  (declared in src/main/srs.c)
+  gStateFrameCallbacks  (declared in src/main/EventViewer.c)
+  gSvDrawModeProgramA  (declared in src/main/sv_get_image_item.c)
+  gSvDrawModeProgramB  (declared in src/main/sv_get_image_item.c)
+  gSvItemMatrixSingle  (declared in src/main/sv_get_image_item.c)
+  gSynopsisTextLangPath  (declared in src/main/game_movie.c)
+  gTiDrawJointGlobals  (declared in src/main/TiDrawJoint.c)
+  gTopChoiceCursor  (declared in src/main/categoryList.c)
+  gTopChoiceStrings  (declared in src/main/categoryList.c)
+  gVoiceChannels  (declared in src/ov04/voice.c)
+  gXcShardBlock  (declared in src/main/dataMode.c)
+  gXglCdArchiveSlotOne  (declared in src/main/xgl_cd.c)
+  gXglCdArchiveSlotThree  (declared in src/main/xgl_cd.c)
+  gXglMicroMatrixStackInverse  (declared in src/main/xgl_2.c)
+  gXglMicroMatrixStackMul  (declared in src/main/xgl_2.c)
+  gXglMicroMatrixStackMulVector  (declared in src/main/xgl_2.c)
+  gXglMicroMatrixStackPop  (declared in src/main/xgl_2.c)
+  gXglMicroMatrixStackPush  (declared in src/main/xgl_2.c)
+  gXglMicroMatrixStackPushUnit  (declared in src/main/xgl_2.c)
+  gXglMicroMatrixStackRTPS  (declared in src/main/xgl_2.c)
+  gXglMicroMatrixStackReverse  (declared in src/main/xgl_2.c)
+  gXglMicroMatrixStackRotV  (declared in src/main/xgl_2.c)
+  gXglMicroMatrixStackRotX  (declared in src/main/xgl_2.c)
+  gXglMicroMatrixStackRotY  (declared in src/main/xgl_2.c)
+  gXglMicroMatrixStackRotZ  (declared in src/main/xgl_2.c)
+  gXglMicroMatrixStackScale  (declared in src/main/xgl_2.c)
+  gXglMicroMatrixStackTrans  (declared in src/main/xgl_2.c)
+  gXglMicroMatrixStackUnit  (declared in src/main/xgl_2.c)
+  gXglPacketRefCount  (declared in src/main/waterPacketSend.c)
+  gXglPacketRefEntries  (declared in src/main/waterPacketSend.c)
+  gameWork  (declared in src/main/seft.c)
+  gifStateModeHook  (declared in src/main/TiWater.c)
+  jpegDecodeStatus  (declared in src/main/dataMode.c)
+  kanaFontCodeTable  (declared in src/main/xgl_font.c)
+  loadThreadStack  (declared in src/ov02/scene_load.c)
+  mainGpBase  (declared in src/ov02/scene_load.c)
+  mapCurrentBlock  (declared in src/main/undulate.c)
+  monsSlotHandle  (declared in src/ov02/scene_load.c)
+  movieCdReadBuffer  (declared in src/main/game_movie.c)
+  mrPackModeAActive  (declared in src/main/hudPanels.c)
+  mrPackStatusLatch  (declared in src/main/hudPanels.c)
+  nearest_5  (declared in src/main/xgl_font.c)
+  objSlotTable  (declared in src/ov02/unit_side_table.c)
+  pxyGlyphDigitTable  (declared in src/main/xgl_render.c)
+  pxyModelFlags  (declared in src/main/nml_model_set.c)
+  pxyModelHiddenFlag  (declared in src/main/nml_model_set.c)
+  pxyTickScaleDouble  (declared in src/main/xgl_render.c)
+  pxyTrackValueWindow  (declared in src/main/nml_model_set.c)
+  pxyVu1Mode3Label0CC0  (declared in src/main/pxy_packet_state.c)
+  pxyVu1Mode3Label0CE8  (declared in src/main/pxy_packet_state.c)
+  sRender  (declared in src/main/TiWater.c)
+  sRenderDispfbBase  (declared in src/main/xgl_render.c)
+  sRenderDisplayBase  (declared in src/main/xgl_render.c)
+  sRenderFlipBase  (declared in src/main/xgl_render.c)
+  sRenderPrevDispfbBase  (declared in src/main/xgl_render.c)
+  sRenderPsm  (declared in src/main/xgl_render.c)
+  savedMcRequest  (declared in src/main/xgl_mc_request.c)
+  sbThreadTable  (declared in src/main/sb_vm.c)
+  sefDefaultPoint_205638  (declared in src/main/sefGeometry.c)
+  sefDraw2DFlag  (declared in src/main/seft.c)
+  sefDraw3DFlag  (declared in src/main/seft.c)
+  sefDrawEnabledFlag  (declared in src/main/seft.c)
+  sefEffectRecords_2002C8  (declared in src/main/seft.c)
+  sefEffectTallies_201EA0  (declared in src/main/seft.c)
+  sefInitialized  (declared in src/main/seft.c)
+  sefOriginVector  (declared in src/main/sefGeometry.c)
+  sefReferenceCounts  (declared in src/main/sefEffectRuntime.c)
+  sefTrackFrameStep  (declared in src/main/seft.c)
+  soundCtrl  (declared in src/main/sound_driver.c)
+  svDrawListFlushCode  (declared in src/main/draw_list.c)
+  svPivot  (declared in src/main/sv_get_image_item.c)
+  svResourceTypeLists_1F6EE8  (declared in src/main/sefEffectTable.c)
+  svSortOffsetScale  (declared in src/main/sv_get_image_item.c)
+  svStaticRefQuadwordCount  (declared in src/main/sv_get_image_item.c)
+  svStaticRefQuadwords  (declared in src/main/sv_get_image_item.c)
+  svStencilTable  (declared in src/main/sv_get_image_item.c)
+  svViewSetupPacket  (declared in src/main/sv_get_image_item.c)
+  tiDrawCollisionScreenPoints  (declared in src/main/TiDrawCollision.c)
+  tiDrawCollisionTransformed  (declared in src/main/TiDrawCollision.c)
+  tiDynamicsCollPushPointDefaultLength  (declared in src/main/TiDynamicsColl.c)
+  tiMRPackageFloatConstantA  (declared in src/main/TiMRPackage.c)
+  tiMRPackageFloatConstantB  (declared in src/main/TiMRPackage.c)
+  tiMRPackageFloatConstantC  (declared in src/main/TiMRPackage.c)
+  tiMRPackageFloatConstantD  (declared in src/main/TiMRPackage.c)
+  tiMRPackageFloatConstantE  (declared in src/main/TiMRPackage.c)
+  tiWindAnimDefaultDirVector  (declared in src/main/TiWindAnim.c)
+  tiWindAnimHeaderAssertText  (declared in src/main/TiWindAnim.c)
+  tiWindAnimSourceFile  (declared in src/main/TiWindAnim.c)
+  tiWindBaseSourceFile  (declared in src/main/TiWindBase.c)
+  tiWindDirOscillationSpeedTable  (declared in src/main/TiWindBase.c)
+  tiWindPointSpeedRangeTable  (declared in src/main/TiWindBase.c)
+  tiWindWindAssertText  (declared in src/main/TiWindBase.c)
+  x3_battleHudBenchOpen  (declared in src/main/dataMode.c)
+  x3_cameraOrbitSet  (declared in src/main/battleCamShotState.c)
+  x3_cameraPositionSet  (declared in src/main/battleCamShotState.c)
+  x3_entryCompareKey  (declared in src/ov02/robo_menu.c)
+  x3_gameEnterPadRepeatState  (declared in src/main/gameLoop.c)
+  x3_npcReactionRuleUpdate  (declared in src/main/fieldAiSlots.c)
+  x3_npcScriptedMoveUpdate  (declared in src/main/fieldAiSlots.c)
+  x3_npcTalkUpdate  (declared in src/main/fieldAiSlots.c)
+  x3_npcTurnThreeTimesSpeed  (declared in src/main/slotBehaviours.c)
+  x3_npcTurnToFixedAngle  (declared in src/main/slotBehaviours.c)
+  x3_pickupArmBounce  (declared in src/main/pickupCreate.c)
+  x3_pickupArmFloat  (declared in src/main/pickupCreate.c)
+  x3_pickupArmWake  (declared in src/main/pickupCreate.c)
+  x3_pickupUpdateLying  (declared in src/main/pickupCreate.c)
+  x3_slotRecordClearVector  (declared in src/main/fieldAiSlots.c)
+  x3_xglFontDebugPrintf  (declared in src/main/CFLLightTest.c)
+  xacAssertFile  (declared in src/main/TiXacAnimCurve.c)
+  xacHermiteKeyAssertExpr  (declared in src/main/TiXacAnimCurve.c)
+  xacHermiteKeyAssertText  (declared in src/main/TiXacAnimCurve.c)
+  xacIllegalCurveTypeAssertExpr  (declared in src/main/TiXacAnimCurve.c)
+  xacIllegalCurveTypeAssertText  (declared in src/main/TiXacAnimCurve.c)
+  xenoActorAssertExpr  (declared in src/main/xenoActor.c)
+  xenosaga00FileName  (declared in src/main/xgl_cd.c)
+  xenosaga10FileName  (declared in src/main/xgl_cd.c)
+  xenosaga20FileName  (declared in src/main/xgl_cd.c)
+  xglCdHddPathHead  (declared in src/main/xgl_cd.c)
+  xglCdHostPathHead  (declared in src/main/xgl_cd.c)
+  xglCdReplacePathFormat  (declared in src/main/xgl_cd.c)
+  xglCdReplacedPathFormat  (declared in src/main/xgl_cd.c)
+  xglCdStreamsActive  (declared in src/main/xgl_cd.c)
+  xglFontPairTableSelect  (declared in src/main/xgl_font.c)
+  xglFontStateDebugMode  (declared in src/main/xgl_font.c)
+  xglFontStateFlags  (declared in src/main/xgl_font.c)
+  xglMcBasePathFourth  (declared in src/main/xgl_mc_request.c)
+  xglMcBasePathSecond  (declared in src/main/xgl_mc_request.c)
+  xglMcBasePathThird  (declared in src/main/xgl_mc_request.c)
+  xglMcBasePaths  (declared in src/main/xgl_mc_request.c)
+  xglMcCardState  (declared in src/main/xgl_mc_request.c)
+  xglMcCardStatusWord  (declared in src/main/xgl_mc_request.c)
+  xglMcIconSys  (declared in src/main/xgl_mc_request.c)
+  xglMcWildcardName  (declared in src/main/xgl_mc_request.c)
+  xglPacketRefCount  (declared in src/main/waterPacketSend.c)
+  xglPacketRefEntries  (declared in src/main/waterPacketSend.c)
+  xglRenderFadeGifWord  (declared in src/main/xgl_render.c)
+  xglRenderFrameCount  (declared in src/main/xgl_render.c)
+  xglRenderFrameDelta  (declared in src/main/xgl_render.c)
+  xglRenderGlobalFadeCallback  (declared in src/main/xgl_render.c)
+  xglRenderGlobalFadeColor  (declared in src/main/xgl_render.c)
+  xglRenderSkippedFrameCount  (declared in src/main/xgl_render.c)
+  xglRenderStatus  (declared in src/main/xgl_render.c)
+  xglRenderVSyncInterval  (declared in src/main/xgl_render.c)
+  xglRenderVSyncTickCount  (declared in src/main/xgl_render.c)
+  xglVu0ResidentMicroprogram  (declared in src/main/xgl_2.c)
