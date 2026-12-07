@@ -6,6 +6,7 @@
 #include "main/xglDebugFile.h"
 #include "main/xgl_font_codes.h"
 #include "x3_font.h"
+#include "x3_symbols.h"
 #include "x3_ui2d.h"
 #include "zohar/zlog.h"
 
@@ -489,10 +490,51 @@ struct FontNumericCommand {
  * FONT_OP_NUMBER or raw queue bytes; %$ and %% are literal. Other control codes copy their parameter bytes. The
  * arguments are arguments[0].text, the format, then one element per conversion.
  */
+/* PORT: the Xbox names of the buttons in the text just queued from start, which ends with its zero at the queue cursor
+ * (x3_symbols.h). Only the characters between the commands change (a line break is one of the characters, so that a
+ * name split over two lines is found), and the text never grows: the cursor moves back by what it lost. The text was
+ * measured before it was queued, so this changes the picture alone. */
+#define FONT_WORDS_BYTES 1024
+
+static void fontQueueButtonWords(unsigned char *start) {
+    unsigned char *read = start;
+    unsigned char *write = start;
+    unsigned char *end = xglFontState.queue_cursor - 1;
+
+    while (read < end) {
+        if (*read < 32 && *read != '\n') {
+            int size = x3_xglFontGetSPcodeSize(*read, read) + 1;
+
+            memmove(write, read, (size_t)size);
+            write += size;
+            read += size;
+        } else {
+            unsigned char *run = read;
+            char words[FONT_WORDS_BYTES];
+            size_t length;
+
+            while (read < end && (*read >= 32 || *read == '\n')) {
+                read++;
+            }
+            length = (size_t)(read - run);
+            if (length < sizeof(words)) {
+                length = x3_symbols_words((const char *)run, length, words, sizeof(words));
+                memcpy(write, words, length);
+            } else {
+                memmove(write, run, length);
+            }
+            write += length;
+        }
+    }
+    *write++ = 0;
+    xglFontState.queue_cursor = write;
+}
+
 void x3_xglFontPrintSub(const FontPrintArgument *arguments) {
     const FontPrintArgument *argumentWords = arguments;
     const char *text = argumentWords[0].text;
     unsigned char currentByte = *text;
+    unsigned char *queued = xglFontState.queue_cursor;
 
     argumentWords++;
     for (;;) {
@@ -614,10 +656,15 @@ void x3_xglFontPrintSub(const FontPrintArgument *arguments) {
         currentByte = *text;
     }
     *xglFontState.queue_cursor++ = 0;
+    if (x3_symbols_xbox()) {
+        fontQueueButtonWords(queued);
+    }
 }
 
 /* Queues a plain string, copying each control code with its parameter bytes; the queue ends with a 0 byte. */
 void x3_xglFontPrintDirectCore(const char *text) {
+    unsigned char *queued = xglFontState.queue_cursor;
+
     while (*text != 0) {
         unsigned char character = *text;
 
@@ -636,6 +683,9 @@ void x3_xglFontPrintDirectCore(const char *text) {
         *xglFontState.queue_cursor++ = *text++;
     }
     *xglFontState.queue_cursor++ = 0;
+    if (x3_symbols_xbox()) {
+        fontQueueButtonWords(queued);
+    }
 }
 
 /* Positions the text at (x, y) at the given depth (Z), then queues its printf-style arguments. */
@@ -1685,6 +1735,10 @@ static void fontCorner(X3DrawVertex *vertex, unsigned int x, unsigned int y, uns
     x3_ui2d_vertex(vertex, x + FONT_PIXEL_CENTER, y + FONT_PIXEL_CENTER, depth, u, v);
 }
 
+/* PORT: the button whose Xbox glyph the next glyph is drawn as, or -1 (x3_symbols.h). Set by x3_xglFontFlushCore
+ * around the draw of a symbol that names a button. */
+static int fontSymbolButton = -1;
+
 /* Draws one glyph at the draw cursor: uploads its image (index and CLUT from code) and sends a textured sprite
  * (a slanted strip with the horizontal shift) of size texels from (textureU, 0) to (textureU + size, height),
  * then the shadow, outline or bold copies of the cursor's effect. The cursor advances by the drawn width. */
@@ -1726,6 +1780,19 @@ void x3_xglFontFlushSub(int code, int textureU, int size, int height) {
         return;
     }
     x3_font_glyph_origin(code & FONT_GLYPH_INDEX_MASK, &glyphU, &glyphV);
+    if (fontSymbolButton >= 0) {
+        /* PORT: the glyph of the Xbox button in the place of the symbol that names it (x3_symbols.h). */
+        int symbolsWidth;
+        int symbolsHeight;
+        ZrImage *symbols = x3_symbols_font_sheet(&symbolsWidth, &symbolsHeight);
+
+        if (symbols != 0) {
+            sheet = symbols;
+            sheetWidth = symbolsWidth;
+            sheetHeight = symbolsHeight;
+            x3_symbols_font_origin(fontSymbolButton, &glyphU, &glyphV);
+        }
+    }
     glyphU = (glyphU << 4) + textureU;
     glyphV <<= 4;
     shiftedLeft = left + (xglFontState.horizontal_shift << 4);
@@ -1944,6 +2011,8 @@ struct FontExtCommand {
 unsigned char *x3_xglFontFlushCore(FontDrawCursor *cursor, unsigned char *text) {
     signed char real_digits[16];
     signed char integer_digits[32];
+    /* PORT: the character drawn before the current one, for the symbols that name a button (x3_symbols.h). */
+    unsigned char shownBefore = 0;
 
     while (*text != 0) {
         unsigned char opcode;
@@ -2304,6 +2373,7 @@ unsigned char *x3_xglFontFlushCore(FontDrawCursor *cursor, unsigned char *text) 
             unsigned char high = opcode;
             unsigned char low;
             unsigned int code;
+            int symbolButton = -1;
 
             if ((signed char)high >= 0) {
                 if (cursor->drawFlags & FONT_CURSOR_WIDE_ASCII) {
@@ -2322,6 +2392,9 @@ unsigned char *x3_xglFontFlushCore(FontDrawCursor *cursor, unsigned char *text) 
 
                 low = glyph[1];
                 if (x3_xglFontIsTextureGlyphCode(high, low)) {
+                    if (x3_symbols_xbox()) {
+                        symbolButton = x3_symbols_font_button(glyph, shownBefore);
+                    }
                     text = glyph + 2;
                     code = ((high << 8) + low) & 0xFFFF;
                 } else {
@@ -2353,11 +2426,16 @@ unsigned char *x3_xglFontFlushCore(FontDrawCursor *cursor, unsigned char *text) 
                     int left;
                     int width = x3_xglFontGetGlyphWidth(code, &left);
 
+                    fontSymbolButton = symbolButton;
                     x3_xglFontFlushSub(code + FONT_GLYPH_SPAN_BASE, left, width << 4, FONT_GLYPH_HEIGHT);
+                    fontSymbolButton = -1;
                 } else {
+                    fontSymbolButton = symbolButton;
                     x3_xglFontFlushSub(code, 0, FONT_GLYPH_FIXED_SPAN, FONT_GLYPH_HEIGHT);
+                    fontSymbolButton = -1;
                 }
             }
+            shownBefore = (signed char)opcode >= 0 ? opcode : 0;
             break;
         }
         }

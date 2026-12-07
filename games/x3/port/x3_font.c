@@ -208,10 +208,12 @@ static struct {
     int colors_set;
     unsigned char glyph_built[4];
     unsigned char mark_built;
-    char keys[5]; /* the owner keys of the images: one per palette sheet, then the marks */
+    char keys[5];            /* the owner keys of the images: one per palette sheet, then the marks */
+    unsigned int generation; /* counts the changes of the bytes and the colours */
 } built;
 
 void x3_font_bytes_set(const unsigned char *font_bytes) {
+    built.generation++;
     built.bytes = font_bytes;
     memset(built.glyph_built, 0, sizeof(built.glyph_built));
     built.mark_built = 0;
@@ -222,6 +224,7 @@ void x3_font_colors_set(const unsigned int colors[4]) {
         return;
     memcpy(built.colors, colors, sizeof(built.colors));
     built.colors_set = 1;
+    built.generation++;
     memset(built.glyph_built, 0, sizeof(built.glyph_built));
     built.mark_built = 0;
 }
@@ -232,6 +235,19 @@ static void colors_default(void) {
 
     if (!built.colors_set)
         x3_font_colors_set(initial);
+}
+
+const unsigned char *x3_font_bytes(void) {
+    return built.bytes;
+}
+
+const unsigned int *x3_font_colors(void) {
+    colors_default();
+    return built.colors;
+}
+
+unsigned int x3_font_generation(void) {
+    return built.generation;
 }
 
 static void put_color(unsigned char *out, unsigned int color) {

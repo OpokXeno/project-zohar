@@ -11,7 +11,7 @@
  * console's set nothing of this runs and the pictures are the original ones.
  *
  * The Xbox set is chosen by position: cross is A, circle B, square X, triangle Y, L1 LB, R1 RB,
- * L2 LT, R2 RT, L3 LS, R3 RS. See docs/x2/button-symbols.md. */
+ * L2 LT, R2 RT, L3 LS, R3 RS. See docs/x3/button-symbols.md. */
 #ifndef X3_SYMBOLS_H
 #define X3_SYMBOLS_H
 
@@ -39,19 +39,15 @@ ZrImage *x3_symbols_sprite_image(const ZrImage *image, int u0, int v0, int u1, i
  * replaced. */
 void x3_symbols_forget(void);
 
-/* The button whose symbol glyph of the font lies at the sheet and texel corner, or -1. The font
- * module asks it with the corner of each glyph it draws. */
-int x3_symbols_font_glyph(int sheet, int u, int v);
-/* The sheet of the current font with its four symbol glyphs painted as the Xbox buttons, or null. */
-ZrImage *x3_symbols_font_image(int sheet);
-/* The color of a symbol glyph of the Xbox set for the color the text gives it: the console's
- * colors of the cross and the triangle become the green of A and the yellow of Y. rgb holds the
- * three channels on the original scale and is changed in place. */
-void x3_symbols_font_color(int button, unsigned char rgb[3]);
-/* Whether a symbol glyph drawn in the color rgb names a button. The texts color the symbols that
- * name buttons. A symbol in the plain grey of the text is a mark, as the cross of a quantity
- * ("Stock x"), and stays as it is. */
-int x3_symbols_font_names_button(const unsigned char rgb[3]);
+/* The button that a symbol glyph of a text names, or -1: text points at the two bytes of a character and before is
+ * the character drawn before it, or 0. The texts write a button between angle brackets or before the word
+ * "button". A symbol that stands alone is a mark, as the circle and the triangle of the attribute tables, and stays
+ * as it is. */
+int x3_symbols_font_button(const unsigned char *text, unsigned char before);
+/* The picture that holds the four glyphs of the Xbox buttons in the current font and colors, and the texel corner of
+ * a button's glyph in it. The glyphs lie in their cells as the symbols they replace do in the font's. */
+ZrImage *x3_symbols_font_sheet(int *width, int *height);
+void x3_symbols_font_origin(int button, int *u, int *v);
 
 /* The text with the Xbox names of the buttons in place of the console's (see x3_symbols.c,
  * Words): text holds length bytes without control codes, out receives the result and a
@@ -59,8 +55,7 @@ int x3_symbols_font_names_button(const unsigned char rgb[3]);
 size_t x3_symbols_words(const char *text, size_t length, char *out, size_t size);
 /* The same for a text of which the first shown bytes are revealed: *out_shown receives how many
  * bytes of out show as much of it. */
-size_t x3_symbols_words_shown(const char *text, size_t length, size_t shown, char *out, size_t size,
-                              size_t *out_shown);
+size_t x3_symbols_words_shown(const char *text, size_t length, size_t shown, char *out, size_t size, size_t *out_shown);
 
 /* The buttons, in the order of the console's face buttons. */
 enum { X3_SYMBOL_CIRCLE, X3_SYMBOL_CROSS, X3_SYMBOL_SQUARE, X3_SYMBOL_TRIANGLE };
@@ -75,6 +70,9 @@ typedef unsigned char *(*X2SymbolsSource)(void *context, unsigned int palette_bl
 int x3_symbols_paint(const char *path, unsigned int base_block, unsigned int buffer_width, unsigned int pixel_format,
                      unsigned int palette_block, unsigned char *rgba, int width, int height,
                      X2SymbolsSource source_pixels, void *source_context);
+/* The levels (0 to 3) of the four glyphs of the Xbox buttons made from the font's bytes: a plane of four glyphs side
+ * by side, 4 * X3_FONT_GLYPH_WIDTH wide and X3_FONT_GLYPH_HEIGHT high. */
+void x3_symbols_font_plane(const unsigned char *font_bytes, unsigned char *plane);
 /* Paints the four symbol glyphs of a font sheet of coverage (one byte a pixel, width x height):
  * cells holds the texel corners of the circle, cross, square and triangle glyphs (x, y pairs) and
  * cell_width and cell_height their size. */

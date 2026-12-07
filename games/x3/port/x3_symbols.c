@@ -3,6 +3,7 @@
 
 #include "x3_font.h"
 #include "x3_frame.h"
+#include "x3_overlay.h"
 #include "x3_text.h"
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
@@ -12,8 +13,13 @@
 #include <string.h>
 #include "main/xgl_font.h"
 
+#define X3_SYMBOLS_PUZZLE_OVERLAY 4
+
 int x3_symbols_xbox(void) {
-    return zi_button_symbols() == ZI_SYMBOLS_XBOX;
+    /* The puzzle game (overlay 4) writes the four symbols on its blocks, which are textures of models that this
+     * module does not paint. It keeps the console's set in all it draws, so that its texts name the blocks as they
+     * look. */
+    return zi_button_symbols() == ZI_SYMBOLS_XBOX && x3_overlay_current() != X3_SYMBOLS_PUZZLE_OVERLAY;
 }
 
 /* ---- Letters ----
@@ -29,14 +35,22 @@ typedef struct Letter {
 } Letter;
 
 static const Letter letters[] = {
-    {'A', 2, {"....##....", "...####...", "..##..##..", "..##..##..", ".##....##.", ".##....##.", ".########.",
-              "##......##", "##......##", "##......##", "##......##"}},
-    {'B', 2, {"#######..", "########.", "##....##.", "##....##.", "#######..", "########.", "##.....##",
-              "##.....##", "##.....##", "#########", "########."}},
-    {'X', 2, {"##......##", "##......##", ".##....##.", "..##..##..", "...####...", "....##....", "...####...",
-              "..##..##..", ".##....##.", "##......##", "##......##"}},
-    {'Y', 2, {"##......##", "##......##", ".##....##.", "..##..##..", "...####...", "....##....", "....##....",
-              "....##....", "....##....", "....##....", "....##...."}},
+    {'A',
+     2,
+     {"....##....", "...####...", "..##..##..", "..##..##..", ".##....##.", ".##....##.", ".########.", "##......##",
+      "##......##", "##......##", "##......##"}},
+    {'B',
+     2,
+     {"#######..", "########.", "##....##.", "##....##.", "#######..", "########.", "##.....##", "##.....##",
+      "##.....##", "#########", "########."}},
+    {'X',
+     2,
+     {"##......##", "##......##", ".##....##.", "..##..##..", "...####...", "....##....", "...####...", "..##..##..",
+      ".##....##.", "##......##", "##......##"}},
+    {'Y',
+     2,
+     {"##......##", "##......##", ".##....##.", "..##..##..", "...####...", "....##....", "....##....", "....##....",
+      "....##....", "....##....", "....##...."}},
     {'A', 1, {"...#...", "..#.#..", "..#.#..", ".#...#.", ".#...#.", ".#####.", "#.....#", "#.....#", "#.....#"}},
     {'B', 1, {"#####.", "#....#", "#....#", "#....#", "#####.", "#....#", "#....#", "#....#", "#####."}},
     {'X', 1, {"#.....#", "#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#", "#.....#"}},
@@ -45,8 +59,22 @@ static const Letter letters[] = {
     {'B', 0, {"####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."}},
     {'X', 0, {"#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"}},
     {'Y', 0, {"#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."}},
+    /* The letters of the menu atlas's round buttons, whose symbols have strokes of two texels on a small face. */
+    {'A',
+     5,
+     {"...##...", "...##...", "..####..", "..#..#..", ".##..##.", ".######.", ".######.", "##....##", "##....##"}},
+    {'B', 5, {"######.", "##...##", "##...##", "##...##", "######.", "##...##", "##...##", "##...##", "######."}},
+    {'X',
+     5,
+     {"##....##", "##....##", ".##..##.", "..####..", "...##...", "..####..", ".##..##.", "##....##", "##....##"}},
+    {'Y',
+     5,
+     {"##....##", "##....##", ".##..##.", "..####..", "...##...", "...##...", "...##...", "...##...", "...##..."}},
     /* The second letters of the plates: LB, RB, LT, RT, LS, RS. */
     {'s', 2, {".#####.", "##...##", "##.....", "##.....", ".#####.", ".....##", ".....##", "##...##", ".#####."}},
+    /* The engraved letters of the menu atlas's plates, as tall as their L and R. */
+    {'b', 4, {"#####.", "##..##", "##..##", "#####.", "##..##", "##..##", "##..##", "#####."}},
+    {'t', 4, {"######", "######", "..##..", "..##..", "..##..", "..##..", "..##..", "..##.."}},
     /* The narrow letters of the controller screen's plates, as wide as their digits. */
     {'b', 3, {"#####.", "##..##", "##..##", "##..##", "#####.", "##..##", "##..##", "##..##", "#####."}},
     {'t', 3, {"######", "######", "..##..", "..##..", "..##..", "..##..", "..##..", "..##..", "..##.."}},
@@ -58,6 +86,10 @@ static const Letter *letter_find(char name, int weight) {
         if (letters[i].name == name && letters[i].weight == weight)
             return &letters[i];
     return 0;
+}
+
+static int letter_width_of(const Letter *letter) {
+    return (int)strlen(letter->rows[0]);
 }
 
 static int letter_height(const Letter *letter) {
@@ -89,6 +121,10 @@ enum {
     STYLE_CUT,
     /* The digit of a plate (L1, R3): each row has the color of the given column. */
     STYLE_PLATE,
+    /* The digit of a plate whose letters are engraved: dark, two texels wide, with a light edge on their right and
+     * under them. The plate shades from left to right, so the digit's place is filled from the columns on both
+     * sides of it. aux names a texel of the light beside a stem. */
+    STYLE_ENGRAVED,
 };
 
 /* Where the colors of a face letter come from: the console's symbol in the same place of the
@@ -121,7 +157,7 @@ typedef struct Cell {
  * as it was, or given the capital K the picture lacks. The words of the controller screen are
  * rewritten this way from the letters the picture has. */
 typedef struct Patch {
-    short x, y, w, h;   /* the rectangle written */
+    short x, y, w, h;     /* the rectangle written */
     short from_x, from_y; /* the place it is copied from, PATCH_CLEAR or PATCH_CAPITAL_K */
 } Patch;
 
@@ -148,99 +184,30 @@ typedef struct Sheet {
     int patch_count;
 } Sheet;
 
-/* The command icons of the battle (stat.xtx, palette 0x328): the colored row for the commands
- * that can be given, the grey row for the others. 18 x 18 tiles. */
-static const Family statFamilies[] = {
-    {{72, 84, SAME}, {108, 84, SAME}, {126, 84, SAME}},
-    {{72, 102, SAME}, {108, 102, SAME}, {126, 102, SAME}},
+/* The round buttons and the plates of the menu atlas (window0.xtx to window2.xtx, the three looks of the windows,
+ * palette 0x334): the key guide, the help line, the gauges, the controller screen and the talk windows draw them. A
+ * round button is 17 x 17 texels, a plate 22 x 17 with its letters engraved. */
+static const Family windowFamilies[] = {
+    {{1, 151, SAME}, {37, 151, SAME}, {19, 151, SAME}},
 };
-static const Cell statCells[] = {
-    {72, 84, 18, 18, STYLE_TILE, X3_SYMBOL_CIRCLE, 2, 0, 0, 0, 0x328},
-    {90, 84, 18, 18, STYLE_TILE, X3_SYMBOL_SQUARE, 2, 0, 0, 0, 0x328},
-    {108, 84, 18, 18, STYLE_TILE, X3_SYMBOL_TRIANGLE, 2, 0, 0, 0, 0x328},
-    {126, 84, 18, 18, STYLE_TILE, X3_SYMBOL_CROSS, 2, 0, 0, 0, 0x328},
-    {72, 102, 18, 18, STYLE_TILE, X3_SYMBOL_CIRCLE, 2, 1, 0, 0, 0x328},
-    {90, 102, 18, 18, STYLE_TILE, X3_SYMBOL_SQUARE, 2, 1, 0, 0, 0x328},
-    {108, 102, 18, 18, STYLE_TILE, X3_SYMBOL_TRIANGLE, 2, 1, 0, 0, 0x328},
-    {126, 102, 18, 18, STYLE_TILE, X3_SYMBOL_CROSS, 2, 1, 0, 0, 0x328},
-};
-
-/* The round buttons of the talk windows and the lists (botan.xtx), and the R3 plate. */
-static const Family botanFamilies[] = {
-    {{0, 0, SAME}, {0, 18, SAME}, {18, 18, SAME}},
-};
-static const Cell botanCells[] = {
-    {0, 0, 18, 18, STYLE_DISC, X3_SYMBOL_CIRCLE, 1, 0, 0, 0, SAME},
-    {18, 0, 18, 18, STYLE_DISC, X3_SYMBOL_SQUARE, 1, 0, 0, 0, SAME},
-    {0, 18, 18, 18, STYLE_DISC, X3_SYMBOL_TRIANGLE, 1, 0, 0, 0, SAME},
-    {18, 18, 18, 18, STYLE_DISC, X3_SYMBOL_CROSS, 1, 0, 0, 0, SAME},
-    {49, 3, 10, 12, STYLE_PLATE, 's', 2, OWN, 60, 0, SAME},
-};
-
-/* The round buttons of the menus (font.xtx), large and small, each drawn with the palette of
- * its color. */
-static const Family menuFamilies[] = {
-    {{112, 355, 0x344}, {76, 355, 0x340}, {58, 355, 0x348}},
-    {{162, 373, 0x344}, {162, 355, 0x340}, {146, 355, 0x348}},
-};
-static const Cell menuCells[] = {
-    {58, 355, 18, 21, STYLE_DISC, X3_SYMBOL_CROSS, 2, 0, 0, 0, 0x348},
-    {76, 355, 18, 21, STYLE_DISC, X3_SYMBOL_TRIANGLE, 2, 0, 0, 0, 0x340},
-    {94, 355, 18, 21, STYLE_DISC, X3_SYMBOL_SQUARE, 2, 0, 0, 0, 0x34C},
-    {112, 355, 18, 21, STYLE_DISC, X3_SYMBOL_CIRCLE, 2, 0, 0, 0, 0x344},
-    {146, 355, 16, 18, STYLE_DISC, X3_SYMBOL_CROSS, 1, 1, 0, 0, 0x348},
-    {162, 355, 16, 18, STYLE_DISC, X3_SYMBOL_TRIANGLE, 1, 1, 0, 0, 0x340},
-    {146, 373, 16, 18, STYLE_DISC, X3_SYMBOL_SQUARE, 1, 1, 0, 0, 0x34C},
-    {162, 373, 16, 18, STYLE_DISC, X3_SYMBOL_CIRCLE, 1, 1, 0, 0, 0x344},
-};
-
-/* The labels of the controller screen (ctrl01.xtx, the first of its two pictures of text):
- * "L2 / R2 button" becomes "LT / RT button" with the T of "SELECT", "L1 / R1 button" "LB / RB
- * button" with the B of "Back", "SELECT button" "BACK button", in capitals as SELECT is, with the A of "START", the C of "SELECT" and a K drawn in their style,, and the two analog sticks "Left
- * stick" and "Right stick", centered where the old words were. */
-static const Patch controlPatches[] = {
-    {49, 25, 6, 12, -1, -1},     {49, 25, 6, 12, 76, 159},    {75, 25, 6, 12, -1, -1},     {75, 25, 6, 12, 76, 159},
-    {50, 67, 3, 12, -1, -1},     {49, 67, 7, 12, 445, 412},   {76, 67, 3, 12, -1, -1},     {75, 67, 7, 12, 445, 412},
-    {39, 159, 83, 12, -1, -1},   {44, 159, 7, 12, 445, 412},  {52, 159, 8, 12, 232, 225},  {60, 159, 8, 12, 68, 159},
-    {68, 159, 8, 12, PATCH_CAPITAL_K, 0}, {81, 159, 35, 12, 87, 159}, {36, 205, 94, 13, -1, -1},
-    {55, 205, 22, 13, 36, 205},  {83, 205, 26, 13, 104, 205}, {375, 205, 101, 13, -1, -1}, {395, 205, 29, 13, 375, 205},
-    {430, 205, 26, 13, 450, 205},
-};
-
-/* The controller of the controller screen (ctrl_pic.xtx), whose face buttons are round buttons
- * with colored symbols. */
-static const Family padFamilies[] = {
-    {{333, 219, SAME}, {314, 199, SAME}, {314, 238, SAME}},
-};
-static const Cell padCells[] = {
-    {314, 199, 16, 20, STYLE_DISC, X3_SYMBOL_TRIANGLE, 1, 0, 0, 0, 0x28C},
-    {298, 219, 16, 19, STYLE_DISC, X3_SYMBOL_SQUARE, 1, 0, 0, 0, 0x28C},
-    {333, 219, 16, 19, STYLE_DISC, X3_SYMBOL_CIRCLE, 1, 0, 0, 0, 0x28C},
-    {314, 238, 17, 18, STYLE_DISC, X3_SYMBOL_CROSS, 1, 0, 0, 0, 0x28C},
-};
-
-/* The white buttons and plates of the controller screen (ctrl01.xtx): the symbols and digits are
- * cut out of them. */
-static const Cell controlCells[] = {
-    {190, 992, 20, 18, STYLE_CUT, X3_SYMBOL_TRIANGLE, 0, OWN, 0, 0, SAME},
-    {210, 992, 20, 18, STYLE_CUT, X3_SYMBOL_CIRCLE, 0, OWN, 0, 0, SAME},
-    {230, 992, 20, 18, STYLE_CUT, X3_SYMBOL_CROSS, 0, OWN, 0, 0, SAME},
-    {250, 992, 20, 18, STYLE_CUT, X3_SYMBOL_SQUARE, 0, OWN, 0, 0, SAME},
-    {19, 998, 8, 11, STYLE_PLATE, 'b', 3, OWN, 27, 0, SAME},
-    {56, 998, 10, 11, STYLE_PLATE, 't', 3, OWN, 66, 0, SAME},
-    {96, 998, 9, 11, STYLE_PLATE, 'b', 3, OWN, 105, 0, SAME},
-    {134, 998, 9, 11, STYLE_PLATE, 't', 3, OWN, 143, 0, SAME},
+static const Cell windowCells[] = {
+    {1, 151, 17, 17, STYLE_DISC, X3_SYMBOL_CIRCLE, 5, 0, 0, 0, 0x334},
+    {19, 151, 17, 17, STYLE_DISC, X3_SYMBOL_CROSS, 5, 0, 0, 0, 0x334},
+    {37, 151, 17, 17, STYLE_DISC, X3_SYMBOL_TRIANGLE, 5, 0, 0, 0, 0x334},
+    {55, 151, 17, 17, STYLE_DISC, X3_SYMBOL_SQUARE, 5, 0, 0, 0, 0x334},
+    /* L1, L2, R1, R2: the digit's place, and the light beside the stem of the plate's first letter. */
+    {84, 155, 8, 10, STYLE_ENGRAVED, 'b', 4, OWN, 78, 158, 0x334},
+    {108, 155, 8, 10, STYLE_ENGRAVED, 't', 4, OWN, 101, 158, 0x334},
+    {130, 155, 8, 10, STYLE_ENGRAVED, 'b', 4, OWN, 124, 158, 0x334},
+    {153, 155, 8, 10, STYLE_ENGRAVED, 't', 4, OWN, 147, 158, 0x334},
 };
 
 #define COUNT(table) ((int)(sizeof(table) / sizeof((table)[0])))
 
 static const Sheet sheets[] = {
-    {"yamamoto\\stat\\stat.xtx", 0x0, 16, 0x13, statCells, COUNT(statCells), statFamilies, 0, 0},
-    {"omiya\\botan.xtx", 0x0, 16, 0x13, botanCells, COUNT(botanCells), botanFamilies, 0, 0},
-    {"yosikawa\\font.xtx", 0x0, 8, 0x13, menuCells, COUNT(menuCells), menuFamilies, 0, 0},
-    {"yosikawa\\ctrl01.xtx", 0x0, 8, 0x14, controlCells, COUNT(controlCells), 0, controlPatches,
-     COUNT(controlPatches)},
-    {"yosikawa\\ctrl_pic.xtx", 0x0, 8, 0x13, padCells, COUNT(padCells), padFamilies, 0, 0},
+    {"mnu\\us\\window0.xtx", 0x0, 16, 0x13, windowCells, COUNT(windowCells), windowFamilies, 0, 0},
+    {"mnu\\us\\window1.xtx", 0x0, 16, 0x13, windowCells, COUNT(windowCells), windowFamilies, 0, 0},
+    {"mnu\\us\\window2.xtx", 0x0, 16, 0x13, windowCells, COUNT(windowCells), windowFamilies, 0, 0},
 };
 
 static const Sheet *sheet_find(const char *path, unsigned int base_block, unsigned int buffer_width,
@@ -675,12 +642,58 @@ static void ramp_yellow(const Ramp *red, const Ramp *green, int rows, Ramp *yell
     yellow->valid = red->valid && green->valid;
 }
 
+/* Paints the letter of an engraved plate over its digit: the place is filled from the columns on both sides of it,
+ * row by row, and the letter is drawn in the darkest color of the digit with the light of the plate's letters on
+ * its right and the light under the digit below it. */
+static int paint_engraved(Image *image, const Image *original, const Cell *cell, const Letter *letter) {
+    const int rows = letter_height(letter), width = letter_width_of(letter);
+    const int x0 = cell->x + 1, y0 = cell->y + 1;
+    Color core = pixel(original, cell->x, cell->y), under = core;
+    const Color side = pixel(original, cell->aux_x, cell->aux_y);
+    int row, column;
+
+    for (row = 0; row < cell->h; row++)
+        for (column = 0; column < cell->w; column++) {
+            const Color c = pixel(original, cell->x + column, cell->y + row);
+            if (luma(c) < luma(core))
+                core = c;
+            if (row == cell->h - 1 && luma(c) > luma(under))
+                under = c;
+        }
+    if (cell->h - 1 == 0)
+        return 0;
+    for (row = 0; row < cell->h; row++) {
+        const Color left = pixel(original, cell->x - 1, cell->y + row);
+        const Color right = pixel(original, cell->x + cell->w, cell->y + row);
+        for (column = 0; column < cell->w; column++) {
+            Color c;
+            c.r = left.r + (right.r - left.r) * (column + 1) / (cell->w + 1);
+            c.g = left.g + (right.g - left.g) * (column + 1) / (cell->w + 1);
+            c.b = left.b + (right.b - left.b) * (column + 1) / (cell->w + 1);
+            c.a = left.a;
+            put(image, cell->x + column, cell->y + row, c);
+        }
+    }
+#define ENGRAVED_AT(r, c) ((r) >= 0 && (r) < rows && (c) >= 0 && (c) < width && letter->rows[r][c] == '#')
+    for (row = 0; row <= rows; row++)
+        for (column = 0; column <= width; column++) {
+            if (ENGRAVED_AT(row, column))
+                put(image, x0 + column, y0 + row, core);
+            else if (ENGRAVED_AT(row - 1, column) || ENGRAVED_AT(row - 1, column - 1))
+                put(image, x0 + column, y0 + row, under);
+            else if (ENGRAVED_AT(row, column - 1))
+                put(image, x0 + column, y0 + row, side);
+        }
+#undef ENGRAVED_AT
+    return 1;
+}
+
 /* Paints one cell of image. The symbols and the colors are read from original, the picture as it
  * was before any cell was painted. */
 static int paint_cell(Image *image, const Image *original, const Sheet *sheet, const Cell *cell,
                       unsigned int palette_block, X2SymbolsSource source_pixels, void *source_context) {
     Found *found = malloc(sizeof(*found));
-    char name = cell->style == STYLE_PLATE ? cell->mark : face_letter(cell->mark);
+    char name = cell->style == STYLE_PLATE || cell->style == STYLE_ENGRAVED ? cell->mark : face_letter(cell->mark);
     const Letter *letter = letter_find(name, cell->weight);
     int rows, row, column, x0, y0;
     Ramp ramp;
@@ -688,6 +701,10 @@ static int paint_cell(Image *image, const Image *original, const Sheet *sheet, c
     if (!found || !letter) {
         free(found);
         return 0;
+    }
+    if (cell->style == STYLE_ENGRAVED) {
+        free(found);
+        return paint_engraved(image, original, cell, letter);
     }
     rows = letter_height(letter);
     find_symbol(original, cell, found);
@@ -784,8 +801,8 @@ int x3_symbols_paint(const char *path, unsigned int base_block, unsigned int buf
     memcpy(original.rgba, rgba, bytes);
     for (i = 0; i < sheet->count; i++)
         if (palette_block == SAME || cell_drawn_with(&sheet->cells[i], palette_block))
-            painted += paint_cell(&image, &original, sheet, &sheet->cells[i], palette_block, source_pixels,
-                                  source_context);
+            painted +=
+                paint_cell(&image, &original, sheet, &sheet->cells[i], palette_block, source_pixels, source_context);
     for (i = 0; i < sheet->patch_count; i++) {
         const Patch *patch = &sheet->patches[i];
         Color clear = {0, 0, 0, 0};
@@ -799,7 +816,8 @@ int x3_symbols_paint(const char *path, unsigned int base_block, unsigned int buf
                         put(&image, patch->x + column, patch->y + row, white);
                 } else {
                     put(&image, patch->x + column, patch->y + row,
-                        patch->from_x == PATCH_CLEAR ? clear : pixel(&original, patch->from_x + column, patch->from_y + row));
+                        patch->from_x == PATCH_CLEAR ? clear
+                                                     : pixel(&original, patch->from_x + column, patch->from_y + row));
                 }
         painted++;
     }
@@ -856,58 +874,32 @@ void x3_symbols_paint_font(unsigned char *coverage, int width, int height, const
     }
 }
 
-/* The glyph cells of the four symbols: the font module's layout puts glyph g of the font at
- * column g % 32 and row (g / 32) % 32 of sheet g / 1024, in cells of 20 x 24 texels. The glyphs
- * below 0x180 have a second copy 18 rows lower that the proportional text draws from. */
-#define FONT_CELL_WIDTH 20
-#define FONT_CELL_HEIGHT 24
-#define FONT_PROPORTIONAL_ROWS 18
+/* The EUC codes of the circle, the cross, the square and the triangle. */
+static const unsigned char symbolCodes[4][2] = {{0xA1, 0xFB}, {0xA1, 0xDF}, {0xA2, 0xA2}, {0xA2, 0xA4}};
 
+int x3_symbols_font_button(const unsigned char *text, unsigned char before) {
+    int button;
 
-static void font_cell(int button, int *sheet, int *x, int *y) {
-    /* The EUC codes of the circle, the cross, the square and the triangle. */
-    static const unsigned char codes[4][2] = {{0xA1, 0xFB}, {0xA1, 0xDF}, {0xA2, 0xA2}, {0xA2, 0xA4}};
-    int glyph = x3_xglFontGetGlyphIndex(codes[button][0], codes[button][1]);
-
-    *sheet = (glyph >> 10) & 1;
-    *x = (glyph & 31) * FONT_CELL_WIDTH;
-    *y = ((glyph >> 5) & 31) * FONT_CELL_HEIGHT;
+    for (button = 0; button < 4; button++)
+        if (text[0] == symbolCodes[button][0] && text[1] == symbolCodes[button][1])
+            break;
+    if (button == 4)
+        return -1;
+    if (before == '<' && text[2] == '>')
+        return button;
+    return strncmp((const char *)text + 2, " button", 7) == 0 ? button : -1;
 }
 
-int x3_symbols_font_glyph(int sheet, int u, int v) {
-    int button, column = u / FONT_CELL_WIDTH, row = v / FONT_CELL_HEIGHT;
-
-    if (row >= FONT_PROPORTIONAL_ROWS)
-        row -= FONT_PROPORTIONAL_ROWS;
-    for (button = 0; button < 4; button++) {
-        int s, x, y;
-        font_cell(button, &s, &x, &y);
-        if (s == sheet && x == column * FONT_CELL_WIDTH && y == row * FONT_CELL_HEIGHT)
-            return button;
-    }
-    return -1;
-}
-
-void x3_symbols_font_color(int button, unsigned char rgb[3]) {
-    /* The colors the texts give the symbols: the circle red, the cross blue, the triangle green. */
-    if (button == X3_SYMBOL_CROSS && rgb[0] == 0x20 && rgb[1] == 0x20 && rgb[2] == 0x80) {
-        rgb[1] = 0x80;
-        rgb[2] = 0x20;
-    } else if (button == X3_SYMBOL_TRIANGLE && rgb[0] == 0x20 && rgb[1] == 0x80 && rgb[2] == 0x20) {
-        rgb[0] = 0x80;
-    }
-}
-
-int x3_symbols_font_names_button(const unsigned char rgb[3]) {
-    return rgb[0] != rgb[1] || rgb[1] != rgb[2];
-}
-
-#define FONT_SHEETS 2
+/* The sheet of the four glyphs: a row of cells as the font module makes them, a glyph with a texel of edge on each
+ * side. */
+#define FONT_SHEET_WIDTH (4 * X3_FONT_CELL_WIDTH)
+#define FONT_SHEET_HEIGHT X3_FONT_CELL_HEIGHT
+#define FONT_PLANE_WIDTH (4 * X3_FONT_GLYPH_WIDTH)
 
 static struct {
-    const unsigned char *coverage[FONT_SHEETS]; /* the sheet the image was made from */
+    unsigned int generation; /* of the font's bytes and colors the image was made from */
     ZrContext *context;
-    ZrImage *image[FONT_SHEETS];
+    ZrImage *image;
 } fontCopy;
 
 static ZrContext *render_context(void) {
@@ -916,73 +908,117 @@ static ZrContext *render_context(void) {
 }
 
 static void font_forget(void) {
-    int i;
-    for (i = 0; i < FONT_SHEETS; i++) {
-        if (fontCopy.image[i] && fontCopy.context == render_context())
-            zr_image_destroy(fontCopy.image[i]);
-        fontCopy.image[i] = 0;
-        fontCopy.coverage[i] = 0;
-    }
+    if (fontCopy.image && fontCopy.context == render_context())
+        zr_image_destroy(fontCopy.image);
+    fontCopy.image = 0;
     fontCopy.context = 0;
 }
 
-ZrImage *x3_symbols_font_image(int sheet) {
-    ZrContext *context = render_context();
-    const unsigned char *coverage = x3_font_twin_coverage(sheet);
-    int width, height, cells[4][2], button;
-    unsigned char *copy, *rgba;
-    size_t count, i;
+/* The columns of a glyph of the plane that hold a texel. */
+static void plane_columns(const unsigned char *plane, int cell, int *left, int *right) {
+    int row, column;
 
-    if (!context || !coverage || sheet < 0 || sheet >= FONT_SHEETS)
+    *left = X3_FONT_GLYPH_WIDTH;
+    *right = -1;
+    for (row = 0; row < X3_FONT_GLYPH_HEIGHT; row++)
+        for (column = 0; column < X3_FONT_GLYPH_WIDTH; column++)
+            if (plane[row * FONT_PLANE_WIDTH + cell * X3_FONT_GLYPH_WIDTH + column]) {
+                *left = column < *left ? column : *left;
+                *right = column > *right ? column : *right;
+            }
+}
+
+void x3_symbols_font_plane(const unsigned char *font_bytes, unsigned char *plane) {
+    int cells[4][2], left[4], right[4], button, row, column;
+
+    /* The levels of the four glyphs, which lie in the first of the four planes of the font's texels. */
+    for (button = 0; button < 4; button++) {
+        const int glyph =
+            x3_xglFontGetGlyphIndex(symbolCodes[button][0], symbolCodes[button][1]) & (X3_FONT_GLYPH_COUNT - 1);
+        const unsigned char *texels = font_bytes + (size_t)glyph * X3_FONT_GLYPH_WIDTH * X3_FONT_GLYPH_HEIGHT;
+
+        for (row = 0; row < X3_FONT_GLYPH_HEIGHT; row++)
+            for (column = 0; column < X3_FONT_GLYPH_WIDTH; column++)
+                plane[row * FONT_PLANE_WIDTH + button * X3_FONT_GLYPH_WIDTH + column] =
+                    texels[row * X3_FONT_GLYPH_WIDTH + column] & 3;
+        cells[button][0] = button * X3_FONT_GLYPH_WIDTH;
+        cells[button][1] = 0;
+        plane_columns(plane, button, &left[button], &right[button]);
+    }
+    x3_symbols_paint_font(plane, FONT_PLANE_WIDTH, X3_FONT_GLYPH_HEIGHT, (const int (*)[2])cells, X3_FONT_GLYPH_WIDTH,
+                          X3_FONT_GLYPH_HEIGHT);
+    /* The ring stands where the circle does. A symbol that stands further left or right in its cell, as the
+     * triangle, has the ring moved under its own middle. */
+    for (button = 0; button < 4; button++) {
+        const int shift = right[button] < 0 ? 0 : (left[button] + right[button] - left[0] - right[0]) / 2;
+        unsigned char *cell = plane + button * X3_FONT_GLYPH_WIDTH;
+
+        for (row = 0; shift != 0 && row < X3_FONT_GLYPH_HEIGHT; row++) {
+            unsigned char line[X3_FONT_GLYPH_WIDTH];
+
+            memcpy(line, cell + row * FONT_PLANE_WIDTH, sizeof(line));
+            for (column = 0; column < X3_FONT_GLYPH_WIDTH; column++) {
+                const int from = column - shift;
+                cell[row * FONT_PLANE_WIDTH + column] = from >= 0 && from < X3_FONT_GLYPH_WIDTH ? line[from] : 0;
+            }
+        }
+    }
+    /* The letter was drawn at full coverage: the highest of the font's four levels. */
+    for (row = 0; row < FONT_PLANE_WIDTH * X3_FONT_GLYPH_HEIGHT; row++)
+        if (plane[row] > 3)
+            plane[row] = 3;
+}
+
+void x3_symbols_font_origin(int button, int *u, int *v) {
+    *u = button * X3_FONT_CELL_WIDTH + 1;
+    *v = 1;
+}
+
+ZrImage *x3_symbols_font_sheet(int *width, int *height) {
+    ZrContext *context = render_context();
+    const unsigned char *font_bytes = x3_font_bytes();
+    const unsigned int *colors = x3_font_colors();
+    unsigned char plane[FONT_PLANE_WIDTH * X3_FONT_GLYPH_HEIGHT];
+    unsigned char *rgba;
+    int x, y;
+
+    if (!context || !font_bytes)
         return 0;
+    *width = FONT_SHEET_WIDTH;
+    *height = FONT_SHEET_HEIGHT;
     if (fontCopy.context != context)
         font_forget();
-    if (fontCopy.image[sheet] && fontCopy.coverage[sheet] == coverage)
-        return fontCopy.image[sheet];
-    x3_font_twin_sheets(&width, &height);
-    count = (size_t)width * (size_t)height;
-    copy = malloc(count);
-    rgba = malloc(count * 4);
-    if (!copy || !rgba) {
-        free(copy);
-        free(rgba);
+    if (fontCopy.image && fontCopy.generation == x3_font_generation())
+        return fontCopy.image;
+    rgba = malloc((size_t)FONT_SHEET_WIDTH * FONT_SHEET_HEIGHT * 4);
+    if (!rgba)
         return 0;
+    x3_symbols_font_plane(font_bytes, plane);
+    for (y = 0; y < FONT_SHEET_HEIGHT; y++) {
+        const int source_y = y - 1 < 0 ? 0 : (y - 1 >= X3_FONT_GLYPH_HEIGHT ? X3_FONT_GLYPH_HEIGHT - 1 : y - 1);
+
+        for (x = 0; x < FONT_SHEET_WIDTH; x++) {
+            const int cell = x / X3_FONT_CELL_WIDTH, inside = x % X3_FONT_CELL_WIDTH;
+            const int source_x =
+                inside - 1 < 0 ? 0 : (inside - 1 >= X3_FONT_GLYPH_WIDTH ? X3_FONT_GLYPH_WIDTH - 1 : inside - 1);
+            const unsigned int color =
+                colors[plane[source_y * FONT_PLANE_WIDTH + cell * X3_FONT_GLYPH_WIDTH + source_x]];
+            unsigned char *out = rgba + ((size_t)y * FONT_SHEET_WIDTH + x) * 4;
+
+            out[0] = (unsigned char)color;
+            out[1] = (unsigned char)(color >> 8);
+            out[2] = (unsigned char)(color >> 16);
+            out[3] = (unsigned char)(color >> 24);
+        }
     }
-    memcpy(copy, coverage, count);
-    for (button = 0; button < 4; button++) {
-        int s;
-        font_cell(button, &s, &cells[button][0], &cells[button][1]);
-        if (s != sheet)
-            cells[button][0] = -1;
-    }
-    if (cells[0][0] >= 0 && cells[1][0] >= 0 && cells[2][0] >= 0 && cells[3][0] >= 0) {
-        x3_symbols_paint_font(copy, width, height, (const int(*)[2])cells, FONT_CELL_WIDTH - 1, FONT_CELL_HEIGHT);
-        for (button = 0; button < 4; button++)
-            cells[button][1] += FONT_PROPORTIONAL_ROWS * FONT_CELL_HEIGHT;
-        x3_symbols_paint_font(copy, width, height, (const int(*)[2])cells, FONT_CELL_WIDTH - 1, FONT_CELL_HEIGHT);
-    }
-    /* As the font module makes its sheets: grey of the level, opaque unless the level is 0. */
-    for (i = 0; i < count; i++) {
-        rgba[i * 4 + 0] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = copy[i];
-        rgba[i * 4 + 3] = copy[i] ? X3_FONT_OPAQUE_ALPHA : 0;
-    }
-    if (fontCopy.image[sheet] && fontCopy.context == context)
-        zr_image_destroy(fontCopy.image[sheet]);
-    fontCopy.image[sheet] = zr_image_create(context, width, height);
+    if (!fontCopy.image)
+        fontCopy.image = zr_image_create(context, FONT_SHEET_WIDTH, FONT_SHEET_HEIGHT);
     fontCopy.context = context;
-    fontCopy.coverage[sheet] = coverage;
-    if (fontCopy.image[sheet]) {
-        char path[96];
-        ZrTwinImage twin;
-        snprintf(path, sizeof(path), "%s#xbox", x3_font_twin_path() ? x3_font_twin_path() : "");
-        twin.path = path;
-        twin.index = sheet;
-        twin.window = "font sheet";
-        zr_image_update_twin(fontCopy.image[sheet], rgba, &twin);
-    }
-    free(copy);
+    fontCopy.generation = x3_font_generation();
+    if (fontCopy.image)
+        zr_image_update(fontCopy.image, rgba);
     free(rgba);
-    return fontCopy.image[sheet];
+    return fontCopy.image;
 }
 
 /* ---- The pictures of the texture sets ---- */
@@ -1169,8 +1205,11 @@ ZrImage *x3_symbols_sprite_image(const ZrImage *image, int u0, int v0, int u1, i
  * only, with the case as written, and "*" in a "from" stands for any characters up to the one
  * that follows it. A space of a "from" also matches the line break that a wrapped text put
  * between two of its words ("left analog" at the end of a line, "stick" at the start of the
- * next), and the "to" then keeps a line break in its place, so the text keeps its lines. A "to" is
- * never longer than its "from", so a text never grows. */
+ * next), as the character or as the escape of two characters that the talk texts write, and the
+ * "to" then keeps a line break of the same form in its place, so the text keeps its lines. A "to" is
+ * never longer than its "from", so a text never grows. A tag between angle brackets is kept as it
+ * is: the talk texts name the pictures of the buttons that way (<L1>), and the code that draws
+ * them reads the names. */
 
 #define WORD_PAIRS 32
 #define WORD_BYTES 512
@@ -1227,31 +1266,56 @@ static int word_character(unsigned char c) {
     return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 }
 
+/* The line break at text + at: 1 for the character, 2 for the escape of two characters that the talk texts write
+ * (a backslash and an n), 0 for none. */
+static int break_at(const unsigned char *text, size_t length, size_t at) {
+    if (at < length && text[at] == '\n')
+        return 1;
+    return at + 1 < length && text[at] == '\\' && text[at + 1] == 'n' ? 2 : 0;
+}
+
 /* Writes the to of a pair whose match of from crossed a line break at out + o and returns its
  * length: the break goes before as many of the last words of to as followed it in the text, or
  * before the whole of to when to has fewer words. Then the space before to, when there is one,
- * becomes the break, so that the line before does not end with a space. */
+ * becomes the break, so that the line before does not end with a space. The break is written as
+ * the text wrote it. */
 static size_t words_write_broken(const WordPair *pair, const unsigned char *match, size_t matched, unsigned char *out,
                                  size_t o) {
     size_t i, words_after = 1;
-    int seen = 0;
+    int form = 0;
 
     for (i = 0; i < matched; i++) {
-        if (match[i] == '\n')
-            seen = 1;
-        else if (seen && match[i] == ' ')
+        if (!form) {
+            form = break_at(match, matched, i);
+            i += form == 2 ? 1 : 0;
+        } else if (match[i] == ' ') {
             words_after++;
+        }
     }
-    memcpy(out + o, pair->to, (size_t)pair->to_length);
     /* The space of to that has words_after words after it. */
     for (i = (size_t)pair->to_length; i-- > 0;) {
         if (pair->to[i] == ' ' && --words_after == 0) {
-            out[o + i] = '\n';
-            return (size_t)pair->to_length;
+            memcpy(out + o, pair->to, i);
+            if (form == 2) {
+                out[o + i] = '\\';
+                out[o + i + 1] = 'n';
+            } else {
+                out[o + i] = '\n';
+            }
+            memcpy(out + o + i + (size_t)form, pair->to + i + 1, (size_t)pair->to_length - i - 1);
+            return (size_t)pair->to_length - 1 + (size_t)form;
         }
     }
-    if (o > 0 && out[o - 1] == ' ')
+    if (o > 0 && out[o - 1] == ' ') {
+        if (form == 2) {
+            out[o - 1] = '\\';
+            out[o] = 'n';
+            memcpy(out + o + 1, pair->to, (size_t)pair->to_length);
+            return (size_t)pair->to_length + 1;
+        }
         out[o - 1] = '\n';
+    }
+    memcpy(out + o, pair->to, (size_t)pair->to_length);
     return (size_t)pair->to_length;
 }
 
@@ -1260,7 +1324,9 @@ static size_t pair_match(const WordPair *pair, const unsigned char *text, size_t
     size_t i = at;
     int p;
 
-    if (at > 0 && word_character(pair->from[0]) && word_character(text[at - 1]))
+    /* The n of a line break written as an escape ends the line before, it is no letter of a word. */
+    if (at > 0 && word_character(pair->from[0]) && word_character(text[at - 1]) &&
+        !(at > 1 && break_at(text, length, at - 2) == 2))
         return 0;
     for (p = 0; p < pair->from_length; p++) {
         if (pair->from[p] == '*') {
@@ -1274,7 +1340,11 @@ static size_t pair_match(const WordPair *pair, const unsigned char *text, size_t
         }
         if (i >= length)
             return 0;
-        if (text[i] != (unsigned char)pair->from[p] && !(pair->from[p] == ' ' && text[i] == '\n'))
+        if (pair->from[p] == ' ' && break_at(text, length, i)) {
+            i += (size_t)break_at(text, length, i);
+            continue;
+        }
+        if (text[i] != (unsigned char)pair->from[p])
             return 0;
         i++;
     }
@@ -1318,6 +1388,18 @@ static size_t words_apply(const unsigned char *text, size_t length, size_t shown
             *out_shown = o;
             mapped = 1;
         }
+        if (text[i] == '<') {
+            /* A tag of the talk texts, which the code that draws them reads by its name (<L1> is a picture): kept
+             * as it is. A tag is short and has no space in it. */
+            size_t close = i + 1;
+            while (close < length && close - i <= 12 && text[close] != '>' && text[close] > ' ')
+                close++;
+            if (close < length && text[close] == '>') {
+                while (i <= close && o + 1 < size)
+                    out[o++] = text[i++];
+                continue;
+            }
+        }
         if (text[i] >= 0x80) {
             /* A character of two bytes. */
             out[o++] = text[i++];
@@ -1333,7 +1415,10 @@ static size_t words_apply(const unsigned char *text, size_t length, size_t shown
                     *out_shown = o + words_shown_part(text + i, matched, pair->to, (size_t)pair->to_length, shown - i);
                     mapped = 1;
                 }
-                if (memchr(text + i, '\n', matched)) {
+                size_t broken = 0, b;
+                for (b = 0; b < matched && !broken; b++)
+                    broken = (size_t)break_at(text + i, matched, b);
+                if (broken) {
                     o += words_write_broken(pair, text + i, matched, out, o);
                     i += matched;
                 } else {

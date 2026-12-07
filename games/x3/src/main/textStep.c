@@ -1,4 +1,5 @@
 #include "common.h"
+#include "x3_symbols.h"
 #include "main/messageControl.h"
 #include "main/gameLoop.h"
 #include "main/textStep.h"
@@ -641,13 +642,42 @@ void x3_keywordLabelsDraw(char *windowStart, char *cursor);
 void x3_balloonPrintText(const char *text, const char *highlight);
 void x3_textDrawBracketTag(char *packetOut, char *text);
 
+/* PORT: the window's text as it is drawn with the Xbox names of the buttons (x3_symbols.h): a copy with the words
+ * replaced, and the place in it that shows as much as the reveal has reached. The game measures, wraps and reveals
+ * the original text, so the lines, the pages and the timing stay those of the console's names. */
+#define STEP_SHOWN_BYTES 4096
+
+static char stepShownText[STEP_SHOWN_BYTES];
+
+static void stepShownRange(TextStep *textStep, char **start, char **end) {
+    size_t length;
+    size_t shown;
+
+    *start = textStep->windowStart;
+    *end = textStep->cursor;
+    if (!x3_symbols_xbox() || textStep->windowStart == 0 || textStep->cursor < textStep->windowStart) {
+        return;
+    }
+    length = strlen(textStep->windowStart);
+    if (length >= STEP_SHOWN_BYTES || (size_t)(textStep->cursor - textStep->windowStart) > length) {
+        return;
+    }
+    x3_symbols_words_shown(textStep->windowStart, length, (size_t)(textStep->cursor - textStep->windowStart),
+                           stepShownText, sizeof(stepShownText), &shown);
+    *start = stepShownText;
+    *end = stepShownText + shown;
+}
+
 /* Draws the text window through textDrawPacket, the name through textDrawBracketTag when the step has one, then the
  * header and the slot tags of the window. */
 void x3_stepStateLayoutText(TextStep *textStep) {
     char *labelOut;
+    char *shownStart;
+    char *shownEnd;
 
     labelOut = 0;
-    x3_textDrawPacket(x3_gTextScratch, textStep->windowStart, textStep->cursor, (char *)textStep->reveal.fade);
+    stepShownRange(textStep, &shownStart, &shownEnd);
+    x3_textDrawPacket(x3_gTextScratch, shownStart, shownEnd, (char *)textStep->reveal.fade);
     if (textStep->nameText != 0) {
         labelOut = strchr(x3_gTextScratch, 0) + 5;
         x3_textDrawBracketTag(labelOut, textStep->nameText);
@@ -660,6 +690,8 @@ void x3_stepStateLayoutText(TextStep *textStep) {
  * 0x800 switches the inactive-speaker grey tint on and off around both. */
 void x3_stepStateDrawText(TextStep *textStep) {
     char *nameText;
+    char *shownStart;
+    char *shownEnd;
     s32 textX;
     s32 textY;
 
@@ -680,7 +712,8 @@ void x3_stepStateDrawText(TextStep *textStep) {
         x3_xglFontPrint((s32)(x3_gWindowParams[0].originX + 25.0f), (s32)(x3_gWindowParams[0].originY + -16.0f),
                         0xFFFFFF, x3_gTextScratch);
     }
-    x3_textDrawPacket(x3_gTextScratch, textStep->windowStart, textStep->cursor, (char *)textStep->reveal.fade);
+    stepShownRange(textStep, &shownStart, &shownEnd);
+    x3_textDrawPacket(x3_gTextScratch, shownStart, shownEnd, (char *)textStep->reveal.fade);
     x3_xglFontPrint((s32)(textStep->printOffsetX + x3_gWindowParams[0].originX),
                     (s32)(textStep->printOffsetY + x3_gWindowParams[0].originY + 4.0f), 0xFFFFFF, x3_gTextScratch);
     if (textStep->textFlags & 0x800) {

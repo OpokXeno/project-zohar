@@ -1488,4 +1488,19 @@ if(TARGET zohar_x3_port)
     # The sound system of Episode III on a voice bank of the test, rendered offline.
     zohar_test(test_x3_sound test_x3_sound.c)
     target_link_libraries(test_x3_sound PRIVATE zohar_x3_port)
+
+    if(TARGET zohar_x3_main AND TARGET zohar_x3_ov01 AND TARGET zohar_x3_ov02 AND TARGET zohar_x3_ov04)
+        # The Xbox button symbols: the names of the buttons in the texts, the symbols of the font that name a button
+        # and the painted menu atlas, on the text table of the project pack.
+        add_executable(test_x3_symbols test_x3_symbols.c)
+        foreach(_unit port main ov01 ov02 ov04)
+            target_link_libraries(test_x3_symbols PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x3_${_unit}>")
+        endforeach()
+        target_link_libraries(test_x3_symbols PRIVATE zohar_x3_flags zohar_stb zohar_xxhash zohar_base zohar_lang
+                              zohar_warnings)
+        target_link_options(test_x3_symbols PRIVATE -Wl,--allow-multiple-definition)
+        add_dependencies(test_x3_symbols zohar_x3_project_pack)
+        get_target_property(_zohar_folder zohar BINARY_DIR)
+        add_test(NAME test_x3_symbols COMMAND test_x3_symbols ${_zohar_folder}/x3.project.zpk)
+    endif()
 endif()

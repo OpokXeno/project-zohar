@@ -64,6 +64,11 @@ const unsigned char *x3_font_twin_coverage(int sheet);
 void x3_font_bytes_set(const unsigned char *font_bytes);
 /* The four colours of the levels. */
 void x3_font_colors_set(const unsigned int colors[4]);
+/* The bytes and the four colours set, and a count that changes when either does: for the pictures made from them
+ * elsewhere (the Xbox symbols of x3_symbols.h). */
+const unsigned char *x3_font_bytes(void);
+const unsigned int *x3_font_colors(void);
+unsigned int x3_font_generation(void);
 /* The sheet of every glyph in one palette (0 to 3), its size through width and height. Null
  * without font bytes or a session. */
 ZrImage *x3_font_glyph_sheet(int palette, int *width, int *height);
