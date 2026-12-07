@@ -9,7 +9,17 @@
 #include "main/xgl_2.h"
 #include "main/nml_model_set.h"
 #include "main/TiMotionSolver.h"
+#include "main/xgl_thread.h"
+#include "engine/zgs_console_float.h"
+#include "x3_step_audit.h"
 #include "vu0_macro.h"
+
+#include <math.h>
+#include <string.h>
+
+extern Matrix4 x3_xglCurMatrix;
+/* PORT: see the poses of the pictures between two logic frames below. */
+static void xenoPoseForget(const XenoActor *actor);
 /* Row-major 4x4 float matrix. */
 struct TiDrawJointState;
 extern void tiDrawJointDrawLists(struct TiDrawJointState *state, float (*pGlobalMat)[4][4], float (*current)[4][4]);
@@ -312,6 +322,8 @@ int x3_XenoActorRebuildBuffers(XenoActor *actor) {
     void *faceTable;
     void *entryTableCRsrc;
 
+    /* PORT: the buffers of the pose kept for the pictures between two logic frames go. */
+    xenoPoseForget(actor);
     if (actor->pLocalMat != 0) {
         x3_RgHeapFree(actor->pLocalMat, x3_gXenoActorSourceFile, 214);
         actor->pLocalMat = 0;
@@ -964,6 +976,343 @@ void x3_XenoActorApplyClusterEntry(XenoActor *actor) {
 void x3_tiMRPackageAdvanceFrame(TiMRPackage *pMRPackage);
 void x3_xrgPartsAdvance(Matrix4 *matrices, TiMRPackage *pPack);
 
+/*
+ * PORT: the poses of the pictures between two logic frames. A frame shorter than a logic frame
+ * (zstep.h) shows each actor's pose at the part of the logic frame that its picture reaches
+ * (x3_StepShown). The motion clocks, the blends between motions and the hair and coats stay the
+ * logic's: the update of a logic frame keeps what it produced its pose from (xenoPoseKeep, before
+ * x3_tiMRPackageAdvanceFrame): the package with the clock positions it posed, its local and world
+ * matrices and the points of its dynamics as the update found them, and the state of the random
+ * generator that the wind reads. A picture at r below 1 mixes the joints the update found (the
+ * pose of the logic frame before) with the logic frame's own joints by r (xenoPoseMix): the original
+ * only showed the poses of its logic frames, and the update run again for a moment between two
+ * of them cannot follow them, since a blend between motions and the hair and coats advance by
+ * whole logic frames (each logic frame started fast and ended slow). At r 1 the update runs again
+ * on a copy (the step check of X3_STEP_POSE) and gives the logic frame's own pose. Nothing of the
+ * actor, of its buffers or of the random generator changes; the matrices produced are those that
+ * the picture draws.
+ *
+ * A clock goes on from the logic frame before when the same motion data plays and the position
+ * that the update posed is the one that the advance of the logic frame before left. A clock that
+ * started over at the end of its range shows its way on to the limit it passed. Any other
+ * position (a motion set again, a position that a script wrote) is a motion that begins: it
+ * shows the logic frame's position at every r, its blend from the pose before going on with the
+ * next logic frames.
+ */
+#define XENO_POSE_RECORDS 256
+#define XENO_POSE_ARENA (6 * 1024 * 1024)
+#define XENO_POSE_MATRICES_MAX 1024
+
+typedef struct XenoPoseClock {
+    const void *entry;                    /* the motion data that the state played */
+    float from;                           /* the position posed by the logic frame before */
+    float frame;                          /* the position posed by the logic frame */
+    float after;                          /* the position that the logic frame's advance left */
+    float advance;                        /* the advance of the logic frame: the speed times the global step */
+    float lower, upper;                   /* the range that the advance wraps at */
+    float wayAdvance, wayLower, wayUpper; /* the same of the logic frame before, for a way to a limit */
+    unsigned char way;     /* 0: no way (shown at the logic frame's position), 1: along, 2: on to a limit */
+    unsigned char wrapped; /* the logic frame's advance started the clock over */
+} XenoPoseClock;
+
+typedef struct XenoPoseRecord {
+    XenoActor *actor;
+    uint64_t logic; /* the logic frame of the pose kept, ~0 for none */
+    TiMRPackage pack;
+    int matrices, dynamics;
+    int place; /* the place matrix is kept */
+    size_t at; /* the kept local and world matrices, points of the dynamics and place matrix */
+    unsigned long long rand;
+    XenoPoseClock clock[2];
+} XenoPoseRecord;
+
+static XenoPoseRecord xenoPoseRecords[XENO_POSE_RECORDS];
+static int xenoPoseRecordCount;
+static _Alignas(16) unsigned char xenoPoseArena[XENO_POSE_ARENA];
+static size_t xenoPoseArenaUsed;
+static uint64_t xenoPoseArenaLogic = ~(uint64_t)0;
+static XenoMatrix xenoPoseLocal[XENO_POSE_MATRICES_MAX];
+static TiSolverState xenoPoseDynamics[XENO_POSE_MATRICES_MAX];
+
+static XenoPoseRecord *xenoPoseFind(const XenoActor *actor) {
+    int i;
+
+    for (i = 0; i < xenoPoseRecordCount; i++) {
+        if (xenoPoseRecords[i].actor == actor) {
+            return &xenoPoseRecords[i];
+        }
+    }
+    return 0;
+}
+
+/* An actor whose buffers are freed or made again forgets its pose. */
+static void xenoPoseForget(const XenoActor *actor) {
+    XenoPoseRecord *record = xenoPoseFind(actor);
+
+    if (record != 0) {
+        record->logic = ~(uint64_t)0;
+        memset(record->clock, 0, sizeof(record->clock));
+    }
+}
+
+static XenoPoseRecord *xenoPoseRecordFor(XenoActor *actor, uint64_t logic) {
+    XenoPoseRecord *record = xenoPoseFind(actor);
+    int i;
+
+    if (record != 0) {
+        return record;
+    }
+    /* A record that no logic frame of the last two kept takes the actor. */
+    for (i = 0; i < xenoPoseRecordCount; i++) {
+        if (xenoPoseRecords[i].logic == ~(uint64_t)0 || xenoPoseRecords[i].logic + 1 < logic) {
+            break;
+        }
+    }
+    if (i == xenoPoseRecordCount) {
+        if (xenoPoseRecordCount >= XENO_POSE_RECORDS) {
+            return 0;
+        }
+        xenoPoseRecordCount++;
+    }
+    record = &xenoPoseRecords[i];
+    memset(record, 0, sizeof(*record));
+    record->actor = actor;
+    record->logic = ~(uint64_t)0;
+    return record;
+}
+
+/* The clock of one state as the update poses it, against the same clock of the logic frame before. */
+static void xenoPoseClockKeep(XenoPoseClock *clock, const TiMRState *state, const void *entry, int continuing) {
+    const float frame = state->position;
+    unsigned char way = 0;
+
+    if (continuing && clock->entry == entry && frame == clock->after) {
+        way = clock->wrapped ? 2 : 1;
+    }
+    clock->wayAdvance = clock->advance;
+    clock->wayLower = clock->lower;
+    clock->wayUpper = clock->upper;
+    clock->from = clock->frame;
+    clock->frame = frame;
+    clock->entry = entry;
+    clock->way = way;
+    clock->after = frame;
+    clock->advance = 0.0f;
+    clock->wrapped = 0;
+}
+
+/* Keeps what the update of the logic frame produces the actor's pose from (see above). */
+static void xenoPoseKeep(XenoActor *actor) {
+    const uint64_t logic = x3_xglStepLogicFrame();
+    TiMRPackage *pack = XenoActorPackageB(actor);
+    XenoPoseRecord *record;
+    int matrices = 0, dynamics = 0, continuing;
+    size_t bytes;
+
+    if (!zstep_active() || x3_StepDrawRun) {
+        return;
+    }
+    if (xenoPoseArenaLogic != logic) {
+        xenoPoseArenaLogic = logic;
+        xenoPoseArenaUsed = 0;
+    }
+    record = xenoPoseRecordFor(actor, logic);
+    if (record == 0) {
+        return;
+    }
+    if (actor->pHrcData != 0 && pack->localMat != 0 && pack->globalMat != 0) {
+        matrices = (int)actor->pHrcData->numTransform;
+        dynamics = pack->dynMat != 0 ? (int)actor->pHrcData->jointRecordCount : 0;
+    }
+    continuing = record->logic != ~(uint64_t)0 && record->logic + 1 == logic;
+    xenoPoseClockKeep(&record->clock[0], &pack->bodyAnimBlend,
+                      pack->bodyAnimEntry != 0 ? (const void *)pack->bodyAnimEntry
+                                               : (pack->xstData != 0 ? pack->xstData : (const void *)pack->pamData),
+                      continuing);
+    xenoPoseClockKeep(&record->clock[1], &pack->faceAnimBlend, pack->faceAnimEntry, continuing);
+    record->logic = ~(uint64_t)0;
+    bytes = ((size_t)matrices * 2 + (pack->placeMat != 0 ? 1 : 0)) * sizeof(XenoMatrix) +
+            (size_t)dynamics * sizeof(TiSolverState);
+    if (matrices > XENO_POSE_MATRICES_MAX || dynamics > XENO_POSE_MATRICES_MAX ||
+        xenoPoseArenaUsed + bytes > XENO_POSE_ARENA) {
+        return;
+    }
+    record->pack = *pack;
+    record->matrices = matrices;
+    record->dynamics = dynamics;
+    record->at = xenoPoseArenaUsed;
+    if (matrices > 0) {
+        unsigned char *kept = xenoPoseArena + xenoPoseArenaUsed;
+
+        memcpy(kept, pack->localMat, (size_t)matrices * sizeof(XenoMatrix));
+        memcpy(kept + (size_t)matrices * sizeof(XenoMatrix), pack->globalMat, (size_t)matrices * sizeof(XenoMatrix));
+        if (dynamics > 0) {
+            memcpy(kept + (size_t)matrices * 2 * sizeof(XenoMatrix), pack->dynMat,
+                   (size_t)dynamics * sizeof(TiSolverState));
+        }
+    }
+    record->place = pack->placeMat != 0;
+    if (record->place) {
+        memcpy(xenoPoseArena + xenoPoseArenaUsed + bytes - sizeof(XenoMatrix), pack->placeMat, sizeof(XenoMatrix));
+    }
+    xenoPoseArenaUsed += bytes;
+    record->rand = x3_xglRandStateGet();
+    record->logic = logic;
+}
+
+/* What the advance of the logic frame did to one clock. */
+static void xenoPoseClockAdvanced(XenoPoseClock *clock, const TiMRState *state, float before, float lower,
+                                  float upper) {
+    clock->after = state->position;
+    clock->advance = state->speed * x3_xglStudioGetCamera2(0)->defaultScale;
+    clock->lower = lower;
+    clock->upper = upper;
+    clock->wrapped = (clock->advance >= 0.0f && state->position < before) ||
+                     (clock->advance < 0.0f && state->position > before);
+}
+
+/* After the update's advance of the clocks (x3_XenoActorUpdateTree). */
+static void xenoPoseAdvanced(XenoActor *actor, int advancedA, float beforeA, int advancedB, float beforeB) {
+    XenoPoseRecord *record;
+    TiMRPackage *pack = XenoActorPackageB(actor);
+
+    if (!zstep_active() || x3_StepDrawRun || (record = xenoPoseFind(actor)) == 0 ||
+        record->logic != x3_xglStepLogicFrame()) {
+        return;
+    }
+    if (advancedA) {
+        float lower = (float)pack->bodyAnimBlend.rangeMin, upper = (float)pack->bodyAnimBlend.rangeMax;
+
+        if (pack->bodyAnimEntry == 0 && pack->pamData != 0) {
+            lower = (float)pack->pamData->lowerLimit;
+            upper = (float)pack->pamData->upperLimit;
+        }
+        xenoPoseClockAdvanced(&record->clock[0], &pack->bodyAnimBlend, beforeA, lower, upper);
+    }
+    if (advancedB) {
+        xenoPoseClockAdvanced(&record->clock[1], &pack->faceAnimBlend, beforeB, (float)pack->faceAnimBlend.rangeMin,
+                              (float)pack->faceAnimBlend.rangeMax);
+    }
+}
+
+/* The position of a clock that a picture at r shows (see above). */
+float x3_XenoActorPoseMoment(int way, float from, float frame, float advance, float lower, float upper, float r) {
+    float moment;
+
+    if (r >= 1.0f || way == 0) {
+        return frame;
+    }
+    if (way == 1) {
+        return from + (frame - from) * r;
+    }
+    /* The clock started over: the way runs on to the limit it passed. */
+    moment = from + advance * r;
+    if (moment > upper) {
+        moment = upper;
+    }
+    if (moment < lower) {
+        moment = lower;
+    }
+    return moment;
+}
+
+static float xenoPoseMoment(const XenoPoseClock *clock, float r) {
+    return x3_XenoActorPoseMoment(clock->way, clock->from, clock->frame, clock->wayAdvance, clock->wayLower,
+                                  clock->wayUpper, r);
+}
+
+/* The pose kept for the logic frame logic, or none. */
+static XenoPoseRecord *xenoPoseKept(const XenoActor *actor, uint64_t logic) {
+    XenoPoseRecord *record = xenoPoseFind(actor);
+
+    if (record == 0 || record->logic != logic) {
+        return 0;
+    }
+    return record;
+}
+
+/* The length of a row of three. */
+static float xenoRowLength(const float *row) {
+    return zgs_console_sqrt(row[0] * row[0] + row[1] * row[1] + row[2] * row[2]);
+}
+
+/*
+ * The joints at r between the pose before (the joints the logic frame's update found) and the
+ * logic frame's pose: each axis of a joint's turn mixed and brought back to the length the two
+ * poses give it, its place mixed. Lane w keeps the logic frame's values. The joints are the
+ * model's own: the actor's place is mixed apart (xenoStepMatrixAt).
+ */
+static void xenoPoseMix(XenoMatrix *joints, const XenoMatrix *before, const XenoMatrix *logic, int count, float r) {
+    int j, row, column;
+
+    for (j = 0; j < count; j++) {
+        const float (*a)[4] = before[j].m;
+        const float (*b)[4] = logic[j].m;
+        float (*m)[4] = joints[j].m;
+
+        for (row = 0; row < 3; row++) {
+            const float lengthBefore = xenoRowLength(a[row]);
+            const float lengthLogic = xenoRowLength(b[row]);
+            const float length = lengthBefore + (lengthLogic - lengthBefore) * r;
+            float mixed;
+
+            for (column = 0; column < 3; column++) {
+                m[row][column] = a[row][column] + (b[row][column] - a[row][column]) * r;
+            }
+            mixed = xenoRowLength(m[row]);
+            if (mixed > 1.0e-6f) {
+                const float scale = zgs_console_div(length, mixed);
+
+                for (column = 0; column < 3; column++) {
+                    m[row][column] *= scale;
+                }
+            }
+            m[row][3] = b[row][3];
+        }
+        for (column = 0; column < 3; column++) {
+            m[3][column] = a[3][column] + (b[3][column] - a[3][column]) * r;
+        }
+        m[3][3] = b[3][3];
+    }
+}
+
+/* Produces the pose at r of a kept pose into joints (its count of matrices). Below r 1 the joints
+ * mix the pose before and the logic frame's pose (logicJoints, xenoPoseMix). At r 1 the update of
+ * the logic frame runs again on a copy (see above). */
+static void xenoPoseSolve(const XenoPoseRecord *record, float r, XenoMatrix *joints, const XenoMatrix *logicJoints) {
+    TiMRPackage pack = record->pack;
+    const unsigned char *kept = xenoPoseArena + record->at;
+    const size_t matrixBytes = (size_t)record->matrices * sizeof(XenoMatrix);
+    const unsigned long long rand = x3_xglRandStateGet();
+    XenoMatrix place;
+    Matrix4 current;
+
+    memcpy(current, x3_xglCurMatrix, sizeof(current));
+    pack.bodyAnimBlend.position = xenoPoseMoment(&record->clock[0], r);
+    pack.faceAnimBlend.position = xenoPoseMoment(&record->clock[1], r);
+    if (record->place) {
+        memcpy(&place, kept + matrixBytes * 2 + (size_t)record->dynamics * sizeof(TiSolverState), sizeof(place));
+        pack.placeMat = (Matrix4 *)&place;
+    }
+    x3_xglRandStateSet(record->rand);
+    if (record->matrices > 0 && joints != 0 && r < 1.0f && logicJoints != 0) {
+        xenoPoseMix(joints, (const XenoMatrix *)(kept + matrixBytes), logicJoints, record->matrices, r);
+        pack.globalMat = (Matrix4 *)joints;
+    } else if (record->matrices > 0 && joints != 0) {
+        memcpy(xenoPoseLocal, kept, matrixBytes);
+        memcpy(joints, kept + matrixBytes, matrixBytes);
+        if (record->dynamics > 0) {
+            memcpy(xenoPoseDynamics, kept + matrixBytes * 2, (size_t)record->dynamics * sizeof(TiSolverState));
+        }
+        pack.localMat = (Matrix4 *)xenoPoseLocal;
+        pack.globalMat = (Matrix4 *)joints;
+        pack.dynMat = record->dynamics > 0 ? xenoPoseDynamics : 0;
+        x3_tiMRPackageAdvanceFrame(&pack);
+    }
+    x3_xglRandStateSet(rand);
+    memcpy(x3_xglCurMatrix, current, sizeof(current));
+}
+
 /* Switches to the motion slot requested with XenoActorRequestMode once the current one is done, keeps state bit 0x400
  * in step with reset flag 0x4000 and advances the motion packages of an HRC actor. */
 void x3_XenoActorApplyRequestedMode(XenoActor *actor) {
@@ -987,6 +1336,10 @@ void x3_XenoActorApplyRequestedMode(XenoActor *actor) {
     if (actor->pHrcData != 0) {
         actor->resetFlags &= ~0x80;
         actor->currentMatrix = actor->localMatrix;
+    }
+    /* PORT: what the pictures between two logic frames produce the pose again from. */
+    xenoPoseKeep(actor);
+    if (actor->pHrcData != 0) {
         x3_tiMRPackageAdvanceFrame(XenoActorPackageB(actor));
         if ((XenoActorStateA(actor)->motionFlags & 0x20) || (XenoActorStateB(actor)->motionFlags & 0x20)) {
             actor->resetFlags |= 0x80;
@@ -1051,6 +1404,8 @@ void x3_XenoActorRelease(XenoActor *actor) {
     if (actor == 0) {
         x3_assertFailed(x3_gXenoActorExprPact, x3_gXenoActorSourceFile, 1016);
     }
+    /* PORT: the buffers of the pose kept for the pictures between two logic frames go. */
+    xenoPoseForget(actor);
     if (actor->pLocalMat != 0) {
         x3_RgHeapFree(actor->pLocalMat, x3_gXenoActorSourceFile, 1018);
         actor->pLocalMat = 0;
@@ -1613,6 +1968,9 @@ void x3_XenoActorUpdateTree(XenoActor *actor) {
     XenoActor *child;
     XenoActor **childSlot;
     int remaining;
+    /* PORT: the advance of the clocks, for the poses between two logic frames. */
+    int advancedA = 0, advancedB = 0;
+    float beforeA, beforeB;
 
     if (actor == 0) {
         x3_assertFailed(x3_gXenoActorExprPact, x3_gXenoActorSourceFile, 1684);
@@ -1736,6 +2094,8 @@ void x3_XenoActorUpdateTree(XenoActor *actor) {
     }
 
     actor->localPosition = actor->position;
+    beforeA = ((XenoMotionState *)XenoActorStateA(actor))->frame;
+    beforeB = ((XenoMotionState *)XenoActorStateB(actor))->frame;
     if ((((actor->pHrcData && (actor->motionKeys[0] || actor->motionKeys[1])) || hasSolver) ||
          (actor->motionXstData != 0)) &&
         !(actor->resetFlags & 0x2000)) {
@@ -1750,6 +2110,7 @@ void x3_XenoActorUpdateTree(XenoActor *actor) {
         ((DoublewordVector4 *)localPosition)->words[0] = ((DoublewordVector4 *)&angleDelta)->words[0];
         ((DoublewordVector4 *)&actor->localPosition)->words[1] = ((DoublewordVector4 *)&angleDelta)->words[1];
         if ((actor->resetFlags & 1) == 0) {
+            advancedA = 1;
             if (actor->resetFlags & 2) {
                 x3_tiMRPackageAdvanceAnimUnwrapped((TiMRPackage *)XenoActorPackageB(actor));
             } else {
@@ -1760,6 +2121,7 @@ void x3_XenoActorUpdateTree(XenoActor *actor) {
     }
     if (actor->pHrcData && ((actor->motionKeys[2] || actor->motionKeys[3])) && !(actor->resetFlags & 0x2000)) {
         if (!(actor->resetFlags & 4)) {
+            advancedB = 1;
             if (actor->resetFlags & 8) {
                 x3_tiMRPackageAdvanceFaceAnimUnwrapped((TiMRPackage *)XenoActorPackageB(actor));
             } else {
@@ -1768,6 +2130,7 @@ void x3_XenoActorUpdateTree(XenoActor *actor) {
             actor->selectorRangeMin = ((XenoMotionState *)XenoActorStateB(actor))->frame;
         }
     }
+    xenoPoseAdvanced(actor, advancedA, beforeA, advancedB, beforeB);
 
     x3_XenoActorUpdateClipSweep(actor);
     x3_XenoActorUpdateDistanceFade(actor);
@@ -1956,10 +2319,554 @@ void x3_pxySetStateFlag4(void);
 void x3_pxyRenderStatusSetBit10(void);
 void x3_tiMotionUpdateVisibility(TiMRPackage *pMRPack, unsigned char *pVisible);
 
+/*
+ * PORT: the actors as the draws of the last logic frame found them. A draw run between two logic
+ * frames (x3_StepDrawRun) draws each actor from the copy that the logic frame's draw of it kept,
+ * in the order of the logic frame's draws, and then gives the actor back what the logic frame
+ * left: what a draw takes once (a skip, a held focus, the stencil planes) is taken again, and what
+ * the logic frame changed after the draw does not show before the next one. The copies are kept
+ * while frames can be shorter than a logic frame, and emptied when the actors of the next logic
+ * frame are drawn (x3_XenoActorDisp).
+ *
+ * The form of an actor is shown at the part of the logic frame that the picture reaches
+ * (x3_StepShown). The logic frame's draw keeps the actor's matrix that it drew with and the place
+ * of its root. A picture at r below 1 shows the actor's matrix on its way from the one of the logic
+ * frame before to the logic frame's (the place and the size along a line, the turn along the
+ * shorter arc between the two turns), and the pose of its joints that the animation library
+ * produces again for r (xenoPoseSolve above): the matrices of that pose replace the logic frame's
+ * for the draw, and the root takes its place from them. At r 1 the form is the logic frame's own.
+ * An actor is shown at once in its new form when the logic frame before did not draw it with the
+ * same model and the same count of matrices, when the frames before were whole logic frames, or
+ * when its move is far larger than its move in the logic frame before (twice it and a small step
+ * more), as an actor that is set down elsewhere.
+ */
+#define XENO_TICK_DRAW_COPIES 256
+static XenoActor xenoTickDrawCopies[XENO_TICK_DRAW_COPIES];
+static XenoActor *xenoTickDrawActors[XENO_TICK_DRAW_COPIES];
+static int xenoTickDrawCount;
+static int xenoTickDrawCursor;
+static uint64_t xenoTickDrawLogic = ~(uint64_t)0;
+
+#define XENO_STEP_MATRICES 16384
+#define XENO_STEP_PLACE 8.0f
+
+typedef struct XenoStepForm {
+    const void *pack;
+    XenoMatrix local;
+    Vector4 root;
+    int joints;
+    /* The same actor's form in the logic frame before, or -1 when it is shown at once. */
+    int before;
+    float move;
+    /* What the actor held before its form at r was put in, given back after the draw. */
+    XenoMatrix *logicJoints;
+    float logicShadowHeight;
+    int shown;
+} XenoStepForm;
+
+/* Two banks: the forms of the logic frame and of the logic frame before. */
+static XenoStepForm xenoStepForms[2][XENO_TICK_DRAW_COPIES];
+static XenoActor *xenoStepActors[2][XENO_TICK_DRAW_COPIES];
+static unsigned char xenoStepPaired[XENO_TICK_DRAW_COPIES];
+static int xenoStepCount[2];
+static int xenoStepBank;
+static int xenoStepPrevCursor;
+/* The matrices of the forms shown by the draws of a frame, one pool per frame in turn so that
+ * the pool the frame before drew with is not written while that frame may still be read. */
+static XenoMatrix xenoStepShown[2][XENO_STEP_MATRICES];
+/* The poses that the pose check produces again. */
+static XenoMatrix xenoPoseAuditJoints[XENO_POSE_MATRICES_MAX];
+static int xenoStepShownCount;
+static int xenoStepShownPool;
+static unsigned int xenoStepChecks;
+
+/* A new logic frame draws its actors: the forms of the one before become the forms before. */
+static void xenoStepLogicBegin(uint64_t logic, uint64_t before) {
+    xenoStepBank ^= 1;
+    xenoStepCount[xenoStepBank] = 0;
+    xenoStepPrevCursor = 0;
+    memset(xenoStepPaired, 0, sizeof(xenoStepPaired));
+    /* Forms of a logic frame that is not the one just before pair with nothing. */
+    if (before == ~(uint64_t)0 || logic != before + 1) {
+        xenoStepCount[xenoStepBank ^ 1] = 0;
+    }
+}
+
+static float xenoStepDistance(const float a[4], const float b[4]) {
+    float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+
+    return zgs_console_sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+/* Keeps the form of an actor that the logic frame draws; the copy of the actor has index index. */
+static void xenoStepKeep(XenoActor *actor, int index) {
+    XenoStepForm *form = &xenoStepForms[xenoStepBank][index];
+    const int other = xenoStepBank ^ 1;
+    int i, j;
+
+    xenoStepActors[xenoStepBank][index] = actor;
+    xenoStepCount[xenoStepBank] = index + 1;
+    form->pack = XenoActorModelPack(actor);
+    memcpy(form->local.m, actor->localMatrix, sizeof(form->local.m));
+    form->root = actor->vector70;
+    form->joints = 0;
+    form->before = -1;
+    form->move = 0.0f;
+    if (actor->pHrcData != 0 && actor->jointMatrices != 0) {
+        form->joints = (int)actor->pHrcData->numTransform;
+    }
+    /* The same actor drawn by the logic frame before, in the order of the draws. */
+    for (i = 0; i < xenoStepCount[other]; i++) {
+        j = (xenoStepPrevCursor + i) % xenoStepCount[other];
+        if (xenoStepActors[other][j] == actor && !xenoStepPaired[j]) {
+            break;
+        }
+    }
+    if (i >= xenoStepCount[other]) {
+        return;
+    }
+    xenoStepPaired[j] = 1;
+    xenoStepPrevCursor = j + 1;
+    {
+        const XenoStepForm *old = &xenoStepForms[other][j];
+
+        if (old->pack == form->pack && old->joints == form->joints) {
+            /* Paired for now; the move decides once the draw has made the actor's matrix. */
+            form->before = j;
+        }
+    }
+}
+
+/* The form whose draw is under way, and whether the draw is the logic frame's. The draw makes the
+ * actor's matrix first (x3_XenoActorPushMatrix); xenoStepAfterPush then keeps it (the logic
+ * frame's draw) and puts the form at r in. */
+static XenoStepForm *xenoStepDrawing;
+static int xenoStepDrawingTick;
+static XenoActor *xenoStepShownActor;
+
+static void xenoStepShow(XenoActor *actor, XenoStepForm *form, float r);
+
+static void xenoStepAfterPush(XenoActor *actor) {
+    XenoStepForm *form = xenoStepDrawing;
+
+    if (form == 0) {
+        return;
+    }
+    xenoStepDrawing = 0;
+    if (xenoStepDrawingTick) {
+        memcpy(form->local.m, actor->localMatrix, sizeof(form->local.m));
+        if (form->before >= 0) {
+            const XenoStepForm *old = &xenoStepForms[xenoStepBank ^ 1][form->before];
+            const float last = old->before >= 0 ? old->move : 0.0f;
+
+            form->move = xenoStepDistance(form->local.m[3], old->local.m[3]);
+            if (!(form->move <= 2.0f * last + XENO_STEP_PLACE)) {
+                form->before = -1;
+            }
+        }
+    }
+    xenoStepShow(actor, form, x3_StepShown);
+}
+
+/* PORT: places and turns that the pictures show for actors that take their own step on the pieces
+ * (x3_XenoActorStepPlace), until the actors of the picture are drawn. */
+#define XENO_STEP_PLACES 4
+static XenoActor *xenoStepPlaceActors[XENO_STEP_PLACES];
+static Vector4 xenoStepPlacePositions[XENO_STEP_PLACES], xenoStepPlaceRotations[XENO_STEP_PLACES];
+static int xenoStepPlaceCount;
+
+void x3_XenoActorStepPlace(XenoActor *actor, const Vector4 *position, const Vector4 *rotation) {
+    if (actor == 0 || xenoStepPlaceCount >= XENO_STEP_PLACES) {
+        return;
+    }
+    xenoStepPlaceActors[xenoStepPlaceCount] = actor;
+    xenoStepPlacePositions[xenoStepPlaceCount] = *position;
+    xenoStepPlaceRotations[xenoStepPlaceCount] = *rotation;
+    xenoStepPlaceCount++;
+}
+
+/* The actor's matrix made by the draw from the place and turn that the picture shows for it, when
+ * it takes its own step. Returns 0 when it does not. */
+static int xenoStepPlaced(XenoActor *actor) {
+    int i;
+
+    for (i = 0; i < xenoStepPlaceCount; i++) {
+        if (xenoStepPlaceActors[i] == actor) {
+            const Vector4 position = actor->position, rotation = actor->rotation;
+
+            actor->position = xenoStepPlacePositions[i];
+            actor->rotation = xenoStepPlaceRotations[i];
+            x3_XenoActorPushMatrix(actor);
+            actor->position = position;
+            actor->rotation = rotation;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Gives the actor back what it held before its form at r was put in. */
+static void xenoStepPutBack(XenoActor *actor, XenoStepForm *form) {
+    if (form == 0 || !form->shown) {
+        return;
+    }
+    form->shown = 0;
+    memcpy(actor->localMatrix, form->local.m, sizeof(actor->localMatrix));
+    actor->vector70 = form->root;
+    actor->jointMatrices = form->logicJoints;
+    actor->unmodeled_124 = form->logicShadowHeight;
+    if (xenoStepShownActor == actor) {
+        xenoStepShownActor = 0;
+    }
+}
+
+/* A rotation and scale part of a matrix (its first three rows) as a unit quaternion and the
+ * lengths of the rows. Returns 0 for a row of no length or a mirrored matrix. */
+static int xenoStepSplit(const float m[4][4], float q[4], float scale[3]) {
+    float r[3][3];
+    float trace, s, det;
+    int i, j;
+
+    for (i = 0; i < 3; i++) {
+        scale[i] = zgs_console_sqrt(m[i][0] * m[i][0] + m[i][1] * m[i][1] + m[i][2] * m[i][2]);
+        if (!(scale[i] > 1.0e-6f)) {
+            return 0;
+        }
+        for (j = 0; j < 3; j++) {
+            r[i][j] = zgs_console_div(m[i][j], scale[i]);
+        }
+    }
+    det = r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0]) +
+          r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]);
+    if (!(det > 0.0f)) {
+        return 0;
+    }
+    trace = r[0][0] + r[1][1] + r[2][2];
+    if (trace > 0.0f) {
+        s = zgs_console_sqrt(trace + 1.0f) * 2.0f;
+        q[3] = 0.25f * s;
+        q[0] = zgs_console_div(r[1][2] - r[2][1], s);
+        q[1] = zgs_console_div(r[2][0] - r[0][2], s);
+        q[2] = zgs_console_div(r[0][1] - r[1][0], s);
+    } else if (r[0][0] > r[1][1] && r[0][0] > r[2][2]) {
+        s = zgs_console_sqrt(1.0f + r[0][0] - r[1][1] - r[2][2]) * 2.0f;
+        q[3] = zgs_console_div(r[1][2] - r[2][1], s);
+        q[0] = 0.25f * s;
+        q[1] = zgs_console_div(r[1][0] + r[0][1], s);
+        q[2] = zgs_console_div(r[2][0] + r[0][2], s);
+    } else if (r[1][1] > r[2][2]) {
+        s = zgs_console_sqrt(1.0f + r[1][1] - r[0][0] - r[2][2]) * 2.0f;
+        q[3] = zgs_console_div(r[2][0] - r[0][2], s);
+        q[0] = zgs_console_div(r[1][0] + r[0][1], s);
+        q[1] = 0.25f * s;
+        q[2] = zgs_console_div(r[2][1] + r[1][2], s);
+    } else {
+        s = zgs_console_sqrt(1.0f + r[2][2] - r[0][0] - r[1][1]) * 2.0f;
+        q[3] = zgs_console_div(r[0][1] - r[1][0], s);
+        q[0] = zgs_console_div(r[2][0] + r[0][2], s);
+        q[1] = zgs_console_div(r[2][1] + r[1][2], s);
+        q[2] = 0.25f * s;
+    }
+    return 1;
+}
+
+/* The matrix on its way from a to b at r: see the comment above. */
+#define XENO_STEP_TURN_AT_ONCE 0.70710678f
+static void xenoStepMatrixAt(float out[4][4], const float a[4][4], const float b[4][4], float r) {
+    float qa[4], qb[4], q[4], sa[3], sb[3];
+    float dot, len, wa, wb, theta, sinTheta;
+    float xx, yy, zz, xy, xz, yz, wx, wy, wz;
+    int i, j;
+
+    if (r >= 1.0f) {
+        memcpy(out, b, sizeof(float) * 16);
+        return;
+    }
+    for (i = 0; i < 4; i++) {
+        out[i][3] = a[i][3] + (b[i][3] - a[i][3]) * r;
+    }
+    for (j = 0; j < 3; j++) {
+        out[3][j] = a[3][j] + (b[3][j] - a[3][j]) * r;
+    }
+    if (!xenoStepSplit(a, qa, sa) || !xenoStepSplit(b, qb, sb)) {
+        for (i = 0; i < 3; i++) {
+            for (j = 0; j < 3; j++) {
+                out[i][j] = a[i][j] + (b[i][j] - a[i][j]) * r;
+            }
+        }
+        return;
+    }
+    dot = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3];
+    if (dot < 0.0f) {
+        dot = -dot;
+        for (i = 0; i < 4; i++) {
+            qb[i] = -qb[i];
+        }
+    }
+    /* A turn of more than a quarter in one logic frame is the actor facing another way at once (a
+     * character on foot that turns to the stick), not a turn: the pictures show the new facing, as
+     * the original did, instead of a spin through the faces between (the half of the angle is
+     * the quaternions' own: cos 45 degrees for a quarter turn). */
+    if (dot < XENO_STEP_TURN_AT_ONCE) {
+        for (i = 0; i < 3; i++) {
+            for (j = 0; j < 3; j++) {
+                out[i][j] = b[i][j];
+            }
+        }
+        return;
+    }
+    if (dot > 0.9995f) {
+        wa = 1.0f - r;
+        wb = r;
+    } else {
+        theta = zgs_console_acos(dot);
+        sinTheta = sinf(theta);
+        wa = zgs_console_div(sinf((1.0f - r) * theta), sinTheta);
+        wb = zgs_console_div(sinf(r * theta), sinTheta);
+    }
+    for (i = 0; i < 4; i++) {
+        q[i] = qa[i] * wa + qb[i] * wb;
+    }
+    len = zgs_console_sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    for (i = 0; i < 4; i++) {
+        q[i] = zgs_console_div(q[i], len);
+    }
+    xx = q[0] * q[0];
+    yy = q[1] * q[1];
+    zz = q[2] * q[2];
+    xy = q[0] * q[1];
+    xz = q[0] * q[2];
+    yz = q[1] * q[2];
+    wx = q[3] * q[0];
+    wy = q[3] * q[1];
+    wz = q[3] * q[2];
+    {
+        const float rows[3][3] = {{1.0f - 2.0f * (yy + zz), 2.0f * (xy + wz), 2.0f * (xz - wy)},
+                                  {2.0f * (xy - wz), 1.0f - 2.0f * (xx + zz), 2.0f * (yz + wx)},
+                                  {2.0f * (xz + wy), 2.0f * (yz - wx), 1.0f - 2.0f * (xx + yy)}};
+
+        for (i = 0; i < 3; i++) {
+            const float scale = sa[i] + (sb[i] - sa[i]) * r;
+
+            for (j = 0; j < 3; j++) {
+                out[i][j] = rows[i][j] * scale;
+            }
+        }
+    }
+}
+
+void x3_XenoActorStepMatrixAt(float out[4][4], const float from[4][4], const float to[4][4], float r) {
+    xenoStepMatrixAt(out, from, to, r);
+}
+
+/* Room for count matrices of a form that the draws of the frame show, or null. */
+static XenoMatrix *xenoStepShownMatrices(int count) {
+    XenoMatrix *shown;
+
+    if (count <= 0 || xenoStepShownCount + count > XENO_STEP_MATRICES) {
+        return 0;
+    }
+    shown = &xenoStepShown[xenoStepShownPool][xenoStepShownCount];
+    xenoStepShownCount += count;
+    return shown;
+}
+
+/* Puts in the actor's form at r (the actor holds the logic frame's form, whose matrix its draw has
+ * just made). */
+static void xenoStepShow(XenoActor *actor, XenoStepForm *form, float r) {
+    const XenoStepForm *old;
+    const int other = xenoStepBank ^ 1;
+    const XenoPoseRecord *record;
+
+    if (r >= 1.0f || form->before < 0 || form->before >= xenoStepCount[other]) {
+        return;
+    }
+    old = &xenoStepForms[other][form->before];
+    form->logicJoints = actor->jointMatrices;
+    form->logicShadowHeight = actor->unmodeled_124;
+    form->shown = 1;
+    xenoStepShownActor = actor;
+    record = xenoPoseKept(actor, xenoTickDrawLogic);
+    if (record != 0) {
+        XenoMatrix *joints = 0;
+
+        if (form->joints > 0 && record->matrices == form->joints) {
+            joints = xenoStepShownMatrices(form->joints);
+        }
+        xenoPoseSolve(record, r, joints, form->logicJoints);
+        if (joints != 0) {
+            actor->jointMatrices = joints;
+            if (form->joints > 1) {
+                actor->vector70.x = joints[1].m[3][0];
+                actor->vector70.y = joints[1].m[3][1];
+                actor->vector70.z = joints[1].m[3][2];
+            }
+        }
+    }
+    if (!xenoStepPlaced(actor)) {
+        xenoStepMatrixAt(actor->localMatrix, old->local.m, form->local.m, r);
+    }
+}
+
+void x3_XenoActorStepAudit(unsigned long long logic, float reached) {
+    const int other = xenoStepBank ^ 1;
+    int i;
+
+    if (logic != xenoTickDrawLogic + 1) {
+        return;
+    }
+    for (i = 0; i < xenoStepCount[xenoStepBank]; i++) {
+        const XenoStepForm *form = &xenoStepForms[xenoStepBank][i];
+        const XenoStepForm *old;
+        float shown[4][4];
+        float turn = 0.0f;
+        int row, column;
+
+        if (form->before < 0 || form->before >= xenoStepCount[other]) {
+            continue;
+        }
+        old = &xenoStepForms[other][form->before];
+        xenoStepMatrixAt(shown, old->local.m, form->local.m, reached >= 1.0f ? 1.0f : reached);
+        for (row = 0; row < 3; row++) {
+            for (column = 0; column < 3; column++) {
+                const float apart = fabsf(shown[row][column] - form->local.m[row][column]);
+
+                if (apart > turn) {
+                    turn = apart;
+                }
+            }
+        }
+        xenoStepChecks++;
+        x3_step_pose_count(X3_STEP_POSE_ACTOR, xenoStepChecks);
+        {
+            const float place = xenoStepDistance(shown[3], form->local.m[3]);
+
+            if (fabsf(reached - 1.0f) > 1.0e-4f || place > 1.0e-3f || turn > 1.0e-4f) {
+                x3_step_pose_mismatch(X3_STEP_POSE_ACTOR, i, xenoTickDrawLogic, reached, place, turn);
+            }
+        }
+    }
+    /* The pose that the animation library produces again at the part reached is the logic frame's
+     * pose, to the bit: the joints (with the hair and coats). */
+    for (i = 0; i < xenoPoseRecordCount; i++) {
+        const XenoPoseRecord *record = &xenoPoseRecords[i];
+        const XenoActor *actor = record->actor;
+        float place = 0.0f, turn = 0.0f;
+        int m, row, column;
+
+        if (record->logic != xenoTickDrawLogic) {
+            continue;
+        }
+        if (record->matrices > 0 && (actor->pHrcData == 0 || actor->jointMatrices == 0 ||
+                                     (int)actor->pHrcData->numTransform != record->matrices)) {
+            continue;
+        }
+        xenoPoseSolve(record, fabsf(reached - 1.0f) <= 1.0e-4f ? 1.0f : reached, xenoPoseAuditJoints,
+                      actor->jointMatrices);
+        for (m = 0; m < record->matrices; m++) {
+            const XenoMatrix *shown = &xenoPoseAuditJoints[m];
+            const XenoMatrix *logical = &actor->jointMatrices[m];
+
+            for (row = 0; row < 3; row++) {
+                for (column = 0; column < 3; column++) {
+                    const float apart = fabsf(shown->m[row][column] - logical->m[row][column]);
+
+                    if (apart > turn) {
+                        turn = apart;
+                    }
+                }
+            }
+            {
+                const float apart = xenoStepDistance(shown->m[3], logical->m[3]);
+
+                if (apart > place) {
+                    place = apart;
+                }
+            }
+        }
+        xenoStepChecks++;
+        x3_step_pose_count(X3_STEP_POSE_ACTOR, xenoStepChecks);
+        if (place != 0.0f || turn != 0.0f) {
+            x3_step_pose_mismatch(X3_STEP_POSE_ACTOR, i, xenoTickDrawLogic, reached, place, turn);
+        }
+    }
+}
+
+void x3_XenoActorDrawAgainBegin(void) {
+    xenoTickDrawCursor = 0;
+    xenoStepShownPool ^= 1;
+    xenoStepShownCount = 0;
+}
+
+void x3_XenoActorStepRestore(void) {
+    int index;
+
+    if (xenoStepShownActor != 0) {
+        for (index = 0; index < xenoStepCount[xenoStepBank]; index++) {
+            if (xenoStepForms[xenoStepBank][index].shown && xenoStepActors[xenoStepBank][index] != 0) {
+                xenoStepPutBack(xenoStepActors[xenoStepBank][index], &xenoStepForms[xenoStepBank][index]);
+            }
+        }
+    }
+    xenoStepDrawing = 0;
+    xenoStepDrawingTick = 0;
+    xenoStepShownActor = 0;
+    xenoStepPlaceCount = 0;
+}
+
+static void xenoActorDrawMotionBody(XenoActor *actor);
+
 /* Draws one actor: sets the alpha and distance fade of its parts and shadow, then the joint matrices, focus and clip
  * planes, submits its model pack and draws its children. Returns early when the alpha reaches zero or the record is not
  * a pxy model. */
 void x3_XenoActorDrawMotion(XenoActor *actor) {
+    XenoActor now;
+    int i;
+
+    if (!x3_StepDrawRun) {
+        XenoStepForm *form = 0;
+
+        if (zstep_active() && actor != 0 && xenoTickDrawCount < XENO_TICK_DRAW_COPIES) {
+            xenoTickDrawActors[xenoTickDrawCount] = actor;
+            xenoStepKeep(actor, xenoTickDrawCount);
+            form = &xenoStepForms[xenoStepBank][xenoTickDrawCount];
+            memcpy(form->local.m, actor->localMatrix, sizeof(form->local.m));
+            xenoTickDrawCopies[xenoTickDrawCount++] = *actor;
+        }
+        xenoStepDrawing = form;
+        xenoStepDrawingTick = 1;
+        xenoActorDrawMotionBody(actor);
+        xenoStepDrawing = 0;
+        xenoStepPutBack(actor, form);
+        return;
+    }
+    for (i = xenoTickDrawCursor; i < xenoTickDrawCount && xenoTickDrawActors[i] != actor; i++) {
+    }
+    if (i >= xenoTickDrawCount) {
+        /* The logic frame did not draw the actor, or kept no copy of it: it is drawn as it is. */
+        if (xenoTickDrawCount < XENO_TICK_DRAW_COPIES) {
+            return;
+        }
+        now = *actor;
+        xenoActorDrawMotionBody(actor);
+        *actor = now;
+        return;
+    }
+    xenoTickDrawCursor = i + 1;
+    now = *actor;
+    *actor = xenoTickDrawCopies[i];
+    xenoStepDrawing = i < xenoStepCount[xenoStepBank] ? &xenoStepForms[xenoStepBank][i] : 0;
+    xenoStepDrawingTick = 0;
+    xenoActorDrawMotionBody(actor);
+    xenoStepDrawing = 0;
+    if (i < xenoStepCount[xenoStepBank]) {
+        xenoStepForms[xenoStepBank][i].shown = 0;
+    }
+    xenoStepShownActor = 0;
+    *actor = now;
+}
+
+static void xenoActorDrawMotionBody(XenoActor *actor) {
     int keepDepthWrite;
     int renderLevel;
     float drawAlpha;
@@ -1992,6 +2899,7 @@ void x3_XenoActorDrawMotion(XenoActor *actor) {
         }
     }
     x3_XenoActorPushMatrix(actor);
+    xenoStepAfterPush(actor);
     if (actor->jointMatrices != 0 && (actor->attr & 0x2)) {
         if (actor->pHrcData == 0) {
             x3_assertFailed(x3_gXenoActorAssertHrcData, x3_gXenoActorSourceFile, 2079);
@@ -2300,6 +3208,18 @@ void x3_XenoActorDrawMotion(XenoActor *actor) {
             x3_pxySubmitModel((PxyModelHeader *)((unsigned char *)submitPack + submitPack->subPackOffset));
         }
     }
+    /* PORT: the children make their matrices from the joints of the logic frame and show their own
+     * form at r. */
+    if (xenoStepShownActor == actor) {
+        int index;
+
+        for (index = 0; index < xenoStepCount[xenoStepBank]; index++) {
+            if (xenoStepForms[xenoStepBank][index].shown && xenoStepActors[xenoStepBank][index] == actor) {
+                xenoStepPutBack(actor, &xenoStepForms[xenoStepBank][index]);
+                break;
+            }
+        }
+    }
     for (i = 0; i < 8; i++) {
         child = actor->children[i];
         if (child != 0) {
@@ -2383,6 +3303,11 @@ void x3_XenoActorDisp(void) {
 
     drawShadows = 0;
     x3_pxyAbortModel();
+    if (!x3_StepDrawRun && xenoTickDrawLogic != x3_xglStepLogicFrame()) {
+        xenoStepLogicBegin(x3_xglStepLogicFrame(), xenoTickDrawLogic);
+        xenoTickDrawLogic = x3_xglStepLogicFrame();
+        xenoTickDrawCount = 0;
+    }
     for (i = 0; i < x3_XenoActorPoolCount; i++) {
         actor = ((XenoActor **)x3_XenoActorActiveTable)[i];
         if (actor != 0 && !(actor->attr & 0x8) && actor->parent == 0) {
@@ -2405,6 +3330,8 @@ void x3_XenoActorDisp(void) {
         x3_ACT_DrawShadowEnd();
     }
     x3_gXenoActorSuppressFogFlag = 0;
+    /* PORT: the places of the picture are those of its draws only. */
+    xenoStepPlaceCount = 0;
 }
 
 /* Returns the index of the first geometry entry (112 bytes each, from the model pack's geometryOffset) whose name

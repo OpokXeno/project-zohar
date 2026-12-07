@@ -367,4 +367,27 @@ void x3_XenoActorDisp(void);
  * 0x400. */
 void x3_XenoActorDoit(void);
 
+/* PORT: begins the draws of a draw run between two logic frames (x3_StepDrawRun): the actors are
+ * drawn from the copies that the logic frame's draws kept, in their order, each in its form at the
+ * part of the logic frame reached (x3_StepReached). */
+void x3_XenoActorDrawAgainBegin(void);
+/* PORT: gives back any actor form shown for a picture and clears the per-picture actor places. */
+void x3_XenoActorStepRestore(void);
+/* PORT: the pose check of the actors (X3_STEP_POSE): at the start of logic frame logic, the form of
+ * each actor shown at the part reached must be the form the logic frame before drew, and the pose
+ * that the animation library produces again there must be the logic frame's pose to the bit. */
+void x3_XenoActorStepAudit(unsigned long long logic, float reached);
+/* PORT: the position of a motion clock that a picture at r (0 to 1) of a logic frame shows. way 0:
+ * the logic frame's position frame at every r (a motion that begins); 1: along the way from from,
+ * the position the logic frame before posed; 2: from from by advance times r, held at lower and
+ * upper (a clock that started over shows its way on to the limit it passed). At r 1 it is frame. */
+float x3_XenoActorPoseMoment(int way, float from, float frame, float advance, float lower, float upper, float r);
+/* PORT: the place and turn that the next draw of the actors shows for an actor that takes its own
+ * step on the pieces of a logic frame (the player): its matrix is made from them in place of the
+ * matrix along its logic step. */
+void x3_XenoActorStepPlace(struct XenoActor *actor, const Vector4 *position, const Vector4 *rotation);
+/* PORT: a matrix of an actor's form on its way from from to to at r (0 to 1): the place and the
+ * lengths of the rows along a line, the turn along the shorter arc. At r 1 it is to. */
+void x3_XenoActorStepMatrixAt(float out[4][4], const float from[4][4], const float to[4][4], float r);
+
 #endif

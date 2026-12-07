@@ -131,6 +131,10 @@ struct XglCamera *x3_xglStudioGetCamera2(int camera_index);
 
 /* Advances gXglRandomSeed one LCG step (64-bit arithmetic) and returns its bits 16..30 (15 bits). */
 unsigned short x3_xglSRand(void);
+/* PORT: reads and sets the state of the generator of x3_xglSRand, for a draw that runs again
+ * between two logic frames with the numbers that its logic frame took. */
+unsigned long long x3_xglRandStateGet(void);
+void x3_xglRandStateSet(unsigned long long state);
 
 /* scaledSum = vector * scale + addend, all four components. */
 void x3_xglVectorScaleAdd(Vector4 *scaledSum, const Vector4 *vector, const Vector4 *addend, float scale);

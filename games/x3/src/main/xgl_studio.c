@@ -1,6 +1,14 @@
 #include "common.h"
 #include "shared.h"
 #include "main/xgl_2.h"
+#include "main/xgl_studio.h"
+#include "main/sefGeometry.h"
+#include "engine/zgs_console_float.h"
+#include "x3_step_audit.h"
+
+#include <math.h>
+#include <stddef.h>
+#include <string.h>
 
 struct XglCamera;
 
@@ -245,6 +253,314 @@ s32 x3_gCullingMapNameTerminator = 0;
 StudioSlot x3_gStudioRecords[STUDIO_RECORD_COUNT];
 
 void x3_xglCameraPictureWidth(XglCamera *camera, int before, int now);
+void x3_sefGetCameraPos(Matrix4 *destMatrix);
+
+/*
+ * PORT: the active camera of each studio as the draws of the map objects saw it in the last logic
+ * frame. The field camera moves after those draws (x3_cameraUpdateFrame), so the logic frame tests
+ * the map objects against the view, and sorts and fades them by the camera's place, of the logic
+ * frame before. A draw run between two logic frames draws them again with the same cameras.
+ */
+static struct {
+    XglCamera *camera;
+    XglCamera kept;
+} studioDrawnCameras[STUDIO_RECORD_COUNT];
+
+void x3_xglStudioDrawnCamerasKeep(void) {
+    int studio_index;
+
+    for (studio_index = 0; studio_index < STUDIO_RECORD_COUNT; studio_index++) {
+        XglCamera *camera = x3_xglStudioSelectGetActiveCamera(studio_index);
+
+        studioDrawnCameras[studio_index].camera = camera;
+        if (camera != 0)
+            studioDrawnCameras[studio_index].kept = *camera;
+    }
+}
+
+void x3_xglStudioDrawnCamerasSwap(void) {
+    int studio_index;
+
+    for (studio_index = 0; studio_index < STUDIO_RECORD_COUNT; studio_index++) {
+        XglCamera *camera = studioDrawnCameras[studio_index].camera;
+        XglCamera now;
+
+        if (camera == 0 || x3_xglStudioSelectGetActiveCamera(studio_index) != camera)
+            continue;
+        now = *camera;
+        *camera = studioDrawnCameras[studio_index].kept;
+        studioDrawnCameras[studio_index].kept = now;
+    }
+}
+
+/*
+ * PORT: the cameras of the pictures between two logic frames, for a loop that advances by pieces
+ * (x3_xglSleepFrame). Every studio camera keeps the travel pose that its view was last made from
+ * (x3_xglCameraMove). At the end of a logic frame the pose of the active camera of each studio is
+ * kept with the one of the logic frame before. A picture that shows the part r of the logic frame
+ * shows the camera on its way from the pose before to the pose of the logic frame: the place, the
+ * turn (the shorter way round) and the field of view at r. The picture at the end of the logic
+ * frame (r 1) shows the logic frame's own camera, as the original does, and the game's code only
+ * ever sees the logic frame's cameras: the frame boundary gives them back after the picture.
+ *
+ * A camera that cuts is shown at once: another camera, the first logic frame after a loop of whole
+ * frames, or a move that is far larger than the camera's move in the logic frame before (twice it
+ * and a small step more), such as a camera that stood still and jumps.
+ */
+#define STUDIO_CAMERAS (STUDIO_RECORD_COUNT * 2)
+#define STUDIO_STEP_PLACE 4.0f
+#define STUDIO_STEP_TURN 0.05f
+#define STUDIO_STEP_FOV 0.02f
+#define STUDIO_PI 3.14159265f
+
+typedef struct StudioPose {
+    float position[3];
+    float rotation[3];
+    float fov;
+} StudioPose;
+
+typedef struct StudioMove {
+    float place;
+    float turn;
+    float fov;
+} StudioMove;
+
+static StudioPose studioMovedPose[STUDIO_CAMERAS];
+
+static struct {
+    XglCamera *camera;
+    StudioPose now;
+    StudioPose before;
+    StudioMove move;
+    int pair;
+    int shown;
+    StudioPose movedLogic;
+    XglCamera logic;
+} studioStep[STUDIO_RECORD_COUNT];
+static unsigned long long studioStepLogic = ~0ull;
+/* The effects' copy of the camera (x3_sefCameraMatrix) when a picture began to show other cameras. */
+static Matrix4 studioStepSefCamera;
+static int studioStepShowing;
+static unsigned int studioStepChecks;
+
+static int studioCameraIndex(const XglCamera *camera) {
+    const unsigned char *base = (const unsigned char *)x3_gStudioRecords;
+    const unsigned char *at = (const unsigned char *)camera;
+    size_t offset, inside;
+
+    if (at < base || at >= base + sizeof(x3_gStudioRecords))
+        return -1;
+    offset = (size_t)(at - base);
+    inside = offset % sizeof(StudioSlot);
+    if (inside < offsetof(Studio, cameras) || (inside - offsetof(Studio, cameras)) % sizeof(XglCamera) != 0)
+        return -1;
+    return (int)(offset / sizeof(StudioSlot)) * 2 + (int)((inside - offsetof(Studio, cameras)) / sizeof(XglCamera));
+}
+
+void x3_xglStudioCameraMoved(const XglCamera *camera) {
+    int index = studioCameraIndex(camera);
+    StudioPose *pose;
+
+    if (index < 0)
+        return;
+    pose = &studioMovedPose[index];
+    pose->position[0] = camera->travel.position.x;
+    pose->position[1] = camera->travel.position.y;
+    pose->position[2] = camera->travel.position.z;
+    pose->rotation[0] = camera->travel.rotation.x;
+    pose->rotation[1] = camera->travel.rotation.y;
+    pose->rotation[2] = camera->travel.rotation.z;
+    pose->fov = camera->travel.fov;
+}
+
+/* An angle's change along the shorter way round. */
+static float studioTurn(float from, float to) {
+    float turn = zgs_console_fmod(to - from, 2.0f * STUDIO_PI);
+
+    if (turn > STUDIO_PI)
+        turn -= 2.0f * STUDIO_PI;
+    else if (turn < -STUDIO_PI)
+        turn += 2.0f * STUDIO_PI;
+    return turn;
+}
+
+static StudioMove studioMoveBetween(const StudioPose *from, const StudioPose *to) {
+    StudioMove move;
+    float dx = to->position[0] - from->position[0];
+    float dy = to->position[1] - from->position[1];
+    float dz = to->position[2] - from->position[2];
+    int i;
+
+    move.place = zgs_console_sqrt(dx * dx + dy * dy + dz * dz);
+    move.turn = 0.0f;
+    for (i = 0; i < 3; i++) {
+        float turn = fabsf(studioTurn(from->rotation[i], to->rotation[i]));
+
+        if (turn > move.turn)
+            move.turn = turn;
+    }
+    move.fov = fabsf(to->fov - from->fov);
+    return move;
+}
+
+static StudioPose studioPoseAt(const StudioPose *from, const StudioPose *to, float r) {
+    StudioPose pose;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        pose.position[i] = from->position[i] * (1.0f - r) + to->position[i] * r;
+        pose.rotation[i] = from->rotation[i] + studioTurn(from->rotation[i], to->rotation[i]) * r;
+    }
+    pose.fov = from->fov * (1.0f - r) + to->fov * r;
+    return pose;
+}
+
+static StudioPose studioPoseFrom(const float values[7]) {
+    StudioPose pose;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        pose.position[i] = values[i];
+        pose.rotation[i] = values[3 + i];
+    }
+    pose.fov = values[6];
+    return pose;
+}
+
+/* A move of a camera from `from` to `to` (place, turn and field of view) is a cut after the move
+ * from `before` to `from` by the rule of x3_xglStudioStepKeep. */
+int x3_xglStudioStepCuts(const float before[7], const float from[7], const float to[7]) {
+    StudioPose a = studioPoseFrom(before);
+    StudioPose b = studioPoseFrom(from);
+    StudioPose c = studioPoseFrom(to);
+    StudioMove last = studioMoveBetween(&a, &b);
+    StudioMove move = studioMoveBetween(&b, &c);
+
+    return !(move.place <= 2.0f * last.place + STUDIO_STEP_PLACE && move.turn <= 2.0f * last.turn + STUDIO_STEP_TURN &&
+             move.fov <= 2.0f * last.fov + STUDIO_STEP_FOV);
+}
+
+void x3_xglStudioStepKeep(unsigned long long logic) {
+    int studio_index;
+
+    for (studio_index = 0; studio_index < STUDIO_RECORD_COUNT; studio_index++) {
+        XglCamera *camera = x3_xglStudioSelectGetActiveCamera(studio_index);
+        int index = camera != 0 ? studioCameraIndex(camera) : -1;
+        StudioMove move = {0.0f, 0.0f, 0.0f};
+        StudioPose pose;
+        int pair = 0;
+
+        if (index < 0) {
+            studioStep[studio_index].camera = 0;
+            studioStep[studio_index].pair = 0;
+            continue;
+        }
+        pose = studioMovedPose[index];
+        if (camera == studioStep[studio_index].camera && logic == studioStepLogic + 1) {
+            const StudioMove *last = &studioStep[studio_index].move;
+
+            move = studioMoveBetween(&studioStep[studio_index].now, &pose);
+            pair = move.place <= 2.0f * last->place + STUDIO_STEP_PLACE &&
+                   move.turn <= 2.0f * last->turn + STUDIO_STEP_TURN && move.fov <= 2.0f * last->fov + STUDIO_STEP_FOV;
+        }
+        studioStep[studio_index].camera = camera;
+        studioStep[studio_index].before = studioStep[studio_index].now;
+        studioStep[studio_index].now = pose;
+        studioStep[studio_index].move = move;
+        studioStep[studio_index].pair = pair;
+    }
+    studioStepLogic = logic;
+}
+
+void x3_xglStudioStepShow(float r) {
+    int studio_index;
+
+    if (r >= 1.0f)
+        return;
+    for (studio_index = 0; studio_index < STUDIO_RECORD_COUNT; studio_index++) {
+        XglCamera *camera = studioStep[studio_index].camera;
+        StudioPose pose;
+        int index;
+
+        if (studioStep[studio_index].shown || !studioStep[studio_index].pair || camera == 0 ||
+            x3_xglStudioSelectGetActiveCamera(studio_index) != camera)
+            continue;
+        index = studioCameraIndex(camera);
+        if (!studioStepShowing) {
+            studioStepShowing = 1;
+            memcpy(studioStepSefCamera, x3_sefCameraMatrix[0], sizeof(Matrix4));
+        }
+        studioStep[studio_index].logic = *camera;
+        studioStep[studio_index].movedLogic = studioMovedPose[index];
+        studioStep[studio_index].shown = 1;
+        pose = studioPoseAt(&studioStep[studio_index].before, &studioStep[studio_index].now, r);
+        camera->travel.position.x = pose.position[0];
+        camera->travel.position.y = pose.position[1];
+        camera->travel.position.z = pose.position[2];
+        camera->travel.rotation.x = pose.rotation[0];
+        camera->travel.rotation.y = pose.rotation[1];
+        camera->travel.rotation.z = pose.rotation[2];
+        camera->travel.fov = pose.fov;
+        x3_xglCameraMove(camera);
+    }
+}
+
+XglCamera *x3_xglStudioStepLogicCamera(XglCamera *camera) {
+    int studio_index;
+
+    for (studio_index = 0; studio_index < STUDIO_RECORD_COUNT; studio_index++) {
+        if (studioStep[studio_index].shown && studioStep[studio_index].camera == camera)
+            return &studioStep[studio_index].logic;
+    }
+    return camera;
+}
+
+void x3_xglStudioStepRestore(void) {
+    int studio_index;
+
+    for (studio_index = 0; studio_index < STUDIO_RECORD_COUNT; studio_index++) {
+        XglCamera *camera = studioStep[studio_index].camera;
+
+        if (!studioStep[studio_index].shown)
+            continue;
+        studioStep[studio_index].shown = 0;
+        *camera = studioStep[studio_index].logic;
+        studioMovedPose[studioCameraIndex(camera)] = studioStep[studio_index].movedLogic;
+    }
+    /* The render step's effect passes keep the camera they drew with, and the effects' code of the
+     * next logic frame reads it: it is made again from the logic frame's camera. */
+    if (studioStepShowing) {
+        studioStepShowing = 0;
+        if (memcmp(studioStepSefCamera, x3_sefCameraMatrix[0], sizeof(Matrix4)) != 0) {
+            if (x3_xglStudioGetActiveCamera() != 0)
+                x3_sefGetCameraPos(x3_sefCameraMatrix);
+            else
+                memcpy(x3_sefCameraMatrix[0], studioStepSefCamera, sizeof(Matrix4));
+        }
+    }
+}
+
+void x3_xglStudioStepAudit(unsigned long long logic, float reached) {
+    int studio_index;
+
+    if (logic != studioStepLogic + 1)
+        return;
+    for (studio_index = 0; studio_index < STUDIO_RECORD_COUNT; studio_index++) {
+        StudioPose shown;
+        StudioMove apart;
+
+        if (!studioStep[studio_index].pair)
+            continue;
+        shown = studioPoseAt(&studioStep[studio_index].before, &studioStep[studio_index].now,
+                             reached >= 1.0f ? 1.0f : reached);
+        apart = studioMoveBetween(&shown, &studioStep[studio_index].now);
+        studioStepChecks++;
+        if (fabsf(reached - 1.0f) > 1.0e-4f || apart.place > 1.0e-3f || apart.turn > 1.0e-5f || apart.fov > 1.0e-5f)
+            x3_step_pose_mismatch(X3_STEP_POSE_CAMERA, studio_index, studioStepLogic, reached, apart.place,
+                                  apart.turn);
+    }
+    x3_step_pose_count(X3_STEP_POSE_CAMERA, studioStepChecks);
+}
 
 /* The picture's width changed from before to now: both cameras of every studio record take it. */
 void x3_xglStudioPictureWidth(int before, int now) {

@@ -23,6 +23,8 @@
 #include "main/xgl_thread.h"
 #include "main/step_loop.h"
 #include "x3_frame.h"
+#include "x3_gs_page.h"
+#include "x3_page.h"
 #include "x3_step_audit.h"
 #include "x3_battle_pilot.h"
 #include "zohar/zr.h"
@@ -575,10 +577,16 @@ void x3_xglRenderInit(void) {
  */
 static XglRenderFadeCallback renderTickSlots[RENDER_FINAL_CALLBACK_COUNT];
 
-/* The slot that draws again in a draw run: the model library's entry group five. The frame copy of slot 14 belongs
- * to the logic frame. */
+/* The slots that draw again in a draw run: the effects' glow, 2D and 3D passes (slots 1, 4, 8 and 16, seft.c) and
+ * the model library's entry group five (slot 13). The frame copy of slot 14 belongs to the logic frame. */
+#define RENDER_CALLBACK_SEF_GLOW 1
+#define RENDER_CALLBACK_SEF_2D 4
+#define RENDER_CALLBACK_SEF_3D 8
+#define RENDER_CALLBACK_SEF_FLAGGED_3D 16
+
 static int renderHookDrawsAgain(int index) {
-    return index == RENDER_CALLBACK_PXY_ENTRY_GROUP;
+    return index == RENDER_CALLBACK_SEF_GLOW || index == RENDER_CALLBACK_SEF_2D || index == RENDER_CALLBACK_SEF_3D ||
+           index == RENDER_CALLBACK_SEF_FLAGGED_3D || index == RENDER_CALLBACK_PXY_ENTRY_GROUP;
 }
 
 static void xglRenderFinalPacketAgain(void) {
@@ -811,7 +819,11 @@ static void xglRenderMove(void) {
             x3_xglRenderMoveCount++;
             x3_LoopCount++;
         }
+        if (x3_xglRenderHeld == 0) {
+            x3_xglRenderSwapBase();
+        }
         xglRenderDispEnvMove();
+        xglRenderClearEnvMove();
         x3_frame_repeat();
         return;
     }
@@ -834,10 +846,14 @@ static void xglRenderMove(void) {
     /* In the scaled mode the brightness came with the stretch, after the picture was finished: the effects of the
      * next frame read the picture without it. In the page swap mode it was drawn into the picture. */
     if (x3_gRenderStateBlock.scaledDisplayMode != 0) {
+        x3_pageKeepLast();
+        x3_gsPageKeepLast();
         xglRenderCaptureShown();
         xglRenderBrightnessDraw();
     } else {
         xglRenderBrightnessDraw();
+        x3_pageKeepLast();
+        x3_gsPageKeepLast();
         xglRenderCaptureShown();
     }
     xglRenderSyncWait();

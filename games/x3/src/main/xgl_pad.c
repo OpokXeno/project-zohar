@@ -574,6 +574,20 @@ void x3_xglPadRead(void) {
     }
 }
 
+/* PORT: the pad of a port as it is now, for code that reads the pad on frames between two logic
+ * frames: the read of x3_xglPadRead into a copy, and the game's records stay as the logic frame's
+ * read left them. The presses and repeats of the copy are against the logic frame's read. */
+void x3_xglPadReadNow(int port, PadRecord *out) {
+    PadRecord kept[PAD_PORT_COUNT];
+
+    memcpy(kept, x3_PadData, sizeof(kept));
+    padReadingNow = 1;
+    x3_xglPadRead();
+    padReadingNow = 0;
+    *out = x3_PadData[port];
+    memcpy(x3_PadData, kept, sizeof(kept));
+}
+
 /* .data, autolit: the port probe command bytes read by xglPadRead (padSetActAlign). */
 unsigned char x3_gPadActAlign[16] = {
     0x00, 0x01, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,

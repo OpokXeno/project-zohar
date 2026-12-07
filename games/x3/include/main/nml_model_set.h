@@ -247,4 +247,9 @@ void x3_pxyEnableFlag8(void);
 
 void x3_pxyModelRenderStateLoadLight(const void *lightSet);
 
+/* PORT: keeps the frame's model settings at the end of a logic frame and restores them for each draw run
+ * between two logic frames. */
+void x3_pxyFrameSettingsKeep(void);
+void x3_pxyFrameSettingsAgain(void);
+
 #endif

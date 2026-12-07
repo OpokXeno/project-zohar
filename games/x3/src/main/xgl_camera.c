@@ -7,6 +7,7 @@
 #include "vu0_macro.h"
 #include "main/xgl_pad.h"
 #include "main/xgl_camera.h"
+#include "main/xgl_studio.h"
 #include "engine/zgs_console_float.h"
 #include "x3_frame.h"
 #include "zohar/zr_scene.h"
@@ -701,6 +702,8 @@ void x3_xglCameraMove(XglCamera *camera) {
     x3_xglCameraViewScreen(camera, &cameraShift);
     x3_xglCameraViewTravel(camera, &cameraShift);
     x3_xglCameraViewVolume(camera, &cameraShift);
+    /* PORT: the pose of the view, for the pictures between two logic frames. */
+    x3_xglStudioCameraMoved(camera);
 }
 
 /* Camera step with the shift vector: views the screen, the travel and the volume with it. */
@@ -708,6 +711,7 @@ void x3_xglCameraMoveOffset(XglCamera *camera, Vector4 *cameraShift) {
     x3_xglCameraViewScreen(camera, cameraShift);
     x3_xglCameraViewTravel(camera, cameraShift);
     x3_xglCameraViewVolume(camera, cameraShift);
+    x3_xglStudioCameraMoved(camera);
 }
 
 /* Sets the camera window to the rectangle (left, top) - (right, bottom): corners sorted, then clamped to the frame. */

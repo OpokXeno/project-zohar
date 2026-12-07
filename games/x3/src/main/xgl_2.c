@@ -1027,6 +1027,16 @@ void x3_xglQuaternionInterpolateLinear(Vector4 *destination, const Vector4 *left
 
 static unsigned long long gXglRandomSeed[2];
 
+/* PORT: the state of the generator, for a draw that runs again between two logic frames with the
+ * numbers that its logic frame took (x3_StepDrawRun). */
+unsigned long long x3_xglRandStateGet(void) {
+    return gXglRandomSeed[0];
+}
+
+void x3_xglRandStateSet(unsigned long long state) {
+    gXglRandomSeed[0] = state;
+}
+
 /* Seeds the random generator with 0x12345678. */
 void x3_xglSRandInit(void) {
     gXglRandomSeed[0] = 0x12345678;

@@ -25,4 +25,6 @@ void x3_sdvStoreValue(s32 storedValue);
 /* Sets the camera pad port; ports 2 and above fall back to port 1. */
 void x3_xglCameraSetPadPort(struct XglCamera *camera, s32 port);
 
+void x3_xglCameraMove(struct XglCamera *camera);
+
 #endif

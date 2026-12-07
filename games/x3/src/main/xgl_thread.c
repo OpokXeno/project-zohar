@@ -13,13 +13,14 @@
 #include "shared.h"
 #include "main/xgl_thread.h"
 #include "main/xgl_render.h"
+#include "main/xgl_studio.h"
+#include "main/xenoActor.h"
 #include "main/step_loop.h"
 #include "x3_step_audit.h"
 #include "zohar/zrt.h"
 
-/* The disc service and the cameras (xgl_cd.c, xgl_studio.c). */
+/* The disc service (xgl_cd.c). */
 void x3_xglCdControlThread(void);
-void x3_xglStudioUpdate(void);
 
 /* The display fields of a logic frame at the step service's logic rate (the module's
  * fields_per_frame). A loop whose frames last otherwise (the menus and the movies at one field, the
@@ -79,6 +80,10 @@ static void frameBoundary(void) {
      * (step_loop.c). */
     x3_StepShownTake();
     x3_StepShown = 1.0f;
+    /* The game's code sees the logic frame's cameras and actors again (x3_xglStudioStepShow,
+     * x3_XenoActorDrawMotion). */
+    x3_xglStudioStepRestore();
+    x3_XenoActorStepRestore();
     if (x3_xglStepRoundTick()) {
         x3_xglCdControlThread();
         x3_xglStudioUpdate();
