@@ -1036,7 +1036,10 @@ void test_pcm_streams() {
     ZTEST_CHECK_EQ(za_pcm_stream_write(b, 1, big.data(), 5000), 1000);
     za_pcm_stream_clear(b, 1);
     ZTEST_CHECK_EQ(za_pcm_stream_queued(b, 1), 0);
-    ZTEST_CHECK_EQ(za_pcm_stream_write(b, 2, big.data(), 10), 0);
+    /* A stream number past the last one takes nothing, and the last one takes data. */
+    ZTEST_CHECK_EQ(za_pcm_stream_write(b, ZA_PCM_STREAMS, big.data(), 10), 0);
+    ZTEST_CHECK_EQ(za_pcm_stream_write(b, ZA_PCM_STREAMS - 1, big.data(), 10), 10);
+    za_pcm_stream_clear(b, ZA_PCM_STREAMS - 1);
     za_bank_destroy(b);
 }
 

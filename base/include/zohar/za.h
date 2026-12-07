@@ -55,7 +55,7 @@ typedef struct ZaBank ZaBank;
 #define ZA_PITCH_MAX 0x3FFF
 #define ZA_ENVELOPE_MAX 0x7FFF
 #define ZA_ADDRESS_SLOTS 2
-#define ZA_PCM_STREAMS 2
+#define ZA_PCM_STREAMS 8
 #define ZA_PCM_STREAM_CAPACITY 32768 /* frames a stream's ring buffer holds */
 #define ZA_PCM_VOLUME_UNITY 0x8000
 

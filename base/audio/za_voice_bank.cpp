@@ -473,6 +473,9 @@ void load_level_goals(ZaBank *b) {
     b->levels_active = active;
 }
 
+/* The samples of one frame of every PCM stream input: a left and a right one for each. */
+constexpr int kStreamLanes = ZA_PCM_STREAMS * 2;
+
 /* Mixes one output frame. stream_in holds one stereo frame per stream. */
 void mix_frame(ZaBank *b, const int16_t *stream_in, int16_t *out) {
     if (b->levels_active)
@@ -565,9 +568,9 @@ void mix_frame(ZaBank *b, const int16_t *stream_in, int16_t *out) {
     }
 }
 
-/* Fills one stereo frame per stream for each of n frames: in[frame * 4 + stream * 2 + side]. */
+/* Fills one stereo frame per stream for each of n frames: in[frame * kStreamLanes + stream * 2 + side]. */
 void gather_streams(ZaBank *b, int16_t *in, int n) {
-    std::memset(in, 0, sizeof(int16_t) * 4 * static_cast<size_t>(n));
+    std::memset(in, 0, sizeof(int16_t) * kStreamLanes * static_cast<size_t>(n));
     int16_t pulled[kChunkFrames * 2];
     for (int s = 0; s < ZA_PCM_STREAMS; s++) {
         Stream &st = b->streams[s];
@@ -590,8 +593,8 @@ void gather_streams(ZaBank *b, int16_t *in, int n) {
             st.count -= static_cast<uint32_t>(got);
         }
         for (int i = 0; i < got; i++) {
-            in[i * 4 + s * 2] = pulled[i * 2];
-            in[i * 4 + s * 2 + 1] = pulled[i * 2 + 1];
+            in[i * kStreamLanes + s * 2] = pulled[i * 2];
+            in[i * kStreamLanes + s * 2 + 1] = pulled[i * 2 + 1];
         }
     }
 }
@@ -955,7 +958,7 @@ void za_bank_set_interpolation(ZaBank *b, int mode) {
 void za_bank_render(ZaBank *b, int16_t *stereo_out, int frames) {
     if (!b || !stereo_out)
         return;
-    int16_t stream_in[kChunkFrames * 4];
+    int16_t stream_in[kChunkFrames * kStreamLanes];
     while (frames > 0) {
         Guard guard(b->mutex);
         if (b->tick && b->tick_countdown <= 0) {
@@ -972,7 +975,7 @@ void za_bank_render(ZaBank *b, int16_t *stereo_out, int frames) {
         gather_streams(b, stream_in, n);
         load_level_goals(b);
         for (int i = 0; i < n; i++) {
-            mix_frame(b, stream_in + i * 4, stereo_out + i * 2);
+            mix_frame(b, stream_in + i * kStreamLanes, stereo_out + i * 2);
             for (int side = 0; side < 2; side++) {
                 int level = stereo_out[i * 2 + side];
                 level = level < 0 ? -level : level;
