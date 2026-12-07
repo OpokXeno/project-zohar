@@ -42,10 +42,10 @@ void x3_spriteRectDraw(const SpriteRectPrim *prim, Matrix4 matrix) {
     if (prim->image == 0 || frame == 0) {
         return;
     }
-    texLeft = (float)(prim->texOriginX + prim->offsetX) / (float)prim->texWidth;
-    texRight = (float)(prim->texOriginX + prim->offsetX + prim->extentX) / (float)prim->texWidth;
-    texTop = (float)(prim->texOriginY + prim->offsetY) / (float)prim->texHeight;
-    texBottom = (float)(prim->texOriginY + prim->offsetY + prim->extentY) / (float)prim->texHeight;
+    texLeft = zgs_console_div((float)(prim->texOriginX + prim->offsetX), (float)prim->texWidth);
+    texRight = zgs_console_div((float)(prim->texOriginX + prim->offsetX + prim->extentX), (float)prim->texWidth);
+    texTop = zgs_console_div((float)(prim->texOriginY + prim->offsetY), (float)prim->texHeight);
+    texBottom = zgs_console_div((float)(prim->texOriginY + prim->offsetY + prim->extentY), (float)prim->texHeight);
     texCoord[0][0] = texLeft;
     texCoord[0][1] = texTop;
     texCoord[1][0] = texRight;

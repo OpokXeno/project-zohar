@@ -14,18 +14,18 @@
 typedef struct ElevatorTable {
     u8 flagBytes[8]; /* +0x00: bit 0 active, 1 exit open, 2 moving, 3 box */
     u8 unmodeled_08[8];
-    float *outs[8];         /* +0x10: the translation row of the bound map part, which follows the model */
-    XenoActor *models[8];   /* +0x30: the actor of the bound map part */
-    s32 elevatorIds[8];     /* +0x50: -1 for none */
-    f32 targetX[8];         /* +0x70 */
-    f32 targetY[8];         /* +0x90 */
-    f32 targetZ[8];         /* +0xB0 */
-    f32 stepX[8];           /* +0xD0 */
-    f32 stepY[8];           /* +0xF0 */
-    f32 stepZ[8];           /* +0x110 */
-    u16 edgeMask[8];        /* +0x130: bits 0..3 the edges that push, the high nibble the edges after the move */
-    u16 frameCount[8];      /* +0x140 */
-    u16 frameCounter[8];    /* +0x150 */
+    float *outs[8];       /* +0x10: the translation row of the bound map part, which follows the model */
+    XenoActor *models[8]; /* +0x30: the actor of the bound map part */
+    s32 elevatorIds[8];   /* +0x50: -1 for none */
+    f32 targetX[8];       /* +0x70 */
+    f32 targetY[8];       /* +0x90 */
+    f32 targetZ[8];       /* +0xB0 */
+    f32 stepX[8];         /* +0xD0 */
+    f32 stepY[8];         /* +0xF0 */
+    f32 stepZ[8];         /* +0x110 */
+    u16 edgeMask[8];      /* +0x130: bits 0..3 the edges that push, the high nibble the edges after the move */
+    u16 frameCount[8];    /* +0x140 */
+    u16 frameCounter[8];  /* +0x150 */
 } ElevatorTable;
 
 static ElevatorTable gElevatorTable;
@@ -103,7 +103,7 @@ void x3_elevatorStartMove(s32 elevatorIndex, ElevatorMoveRequest *initEntry) {
         gElevatorRows.stepZ[elevatorIndex] = 0.0f;
         return;
     } else {
-        stepScale = 1.0f / (f32)gElevatorRows.frameCount[elevatorIndex];
+        stepScale = zgs_console_div(1.0f, (f32)gElevatorRows.frameCount[elevatorIndex]);
         gElevatorRows.stepX[elevatorIndex] =
             (gElevatorRows.targetX[elevatorIndex] - gElevatorRows.models[elevatorIndex]->position.x) * stepScale;
         gElevatorRows.stepY[elevatorIndex] =
@@ -259,7 +259,7 @@ s32 x3_elevatorFindById(s32 wantedValue) {
 /* Squared distance from point to the segment segmentStartPoint-segmentEndPoint on the x/z plane; the nearest point
  * goes to nearestPoint (w = 0 on the segment, 1 past segmentEndPoint, 2 past segmentStartPoint). */
 float x3_mapSegmentDistanceSq(Vector4 *segmentStartPoint, Vector4 *segmentEndPoint, Vector4 *point,
-                           Vector4 *nearestPoint) {
+                              Vector4 *nearestPoint) {
     float segmentZ = segmentEndPoint->z - segmentStartPoint->z;
     float segmentX = segmentEndPoint->x - segmentStartPoint->x;
     float negSegmentZ = -segmentZ;
@@ -267,7 +267,7 @@ float x3_mapSegmentDistanceSq(Vector4 *segmentStartPoint, Vector4 *segmentEndPoi
     float offsetX = (segmentStartPoint->x - point->x) - negSegmentZ;
     float denominator = segmentX * segmentX - segmentZ * negSegmentZ;
     float numerator = negSegmentZ * offsetZ - segmentX * offsetX;
-    float segmentT = numerator / denominator;
+    float segmentT = zgs_console_div(numerator, denominator);
     /* kept: one temporary per branch; a shared temporary changes the emitted order. */
     float onSegmentSq;
     float beyondEndSq;
@@ -301,8 +301,8 @@ void x3_mapPointStepOut(Vector4 *direction, Vector4 *position, f32 distanceSq, f
     float distance = distanceSq;
     float inverse;
 
-    distance = __builtin_sqrtf(distance);
-    inverse = 1.0f / distance;
+    distance = zgs_console_sqrt(distance);
+    inverse = zgs_console_div(1.0f, distance);
     direction->x = direction->x * inverse;
     direction->z = direction->z * inverse;
     distance = targetDistance - distance + 0.0001f;
@@ -405,4 +405,3 @@ void x3_elevatorBoxPush(s32 elevatorIndex, Vector4 *outVec, Vector4 *addend, Xen
     }
     AddToOut(outVec, &displacement, addend);
 }
-

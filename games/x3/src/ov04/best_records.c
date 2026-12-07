@@ -74,7 +74,7 @@ void x3_bestTimesFormat(s16 stage, char *text, s16 length) {
             s32 minutes = time / (FRAMES_PER_SECOND * SECONDS_PER_MINUTE);
 
             secondsAndHundredths[0] = time / FRAMES_PER_SECOND % SECONDS_PER_MINUTE;
-            secondsAndHundredths[1] = (f32)(time % FRAMES_PER_SECOND) / FRAMES_PER_SECOND * 100.0f;
+            secondsAndHundredths[1] = (int)((f32)(time % FRAMES_PER_SECOND) / FRAMES_PER_SECOND * 100.0f);
             text[x3_gBestTimesDigitOffsets[i][0]] = minutes / 10 + '0';
             text[x3_gBestTimesDigitOffsets[i][0] + 1] = minutes % 10 + '0';
             text[x3_gBestTimesDigitOffsets[i][1]] = secondsAndHundredths[0] / 10 + '0';

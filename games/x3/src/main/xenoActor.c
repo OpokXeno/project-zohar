@@ -128,8 +128,8 @@ typedef struct XenoRsrcHeader {
  * per record and a 4-byte word per table entry in one static block. The port sizes both by the record and the
  * pointer of the host, so the records hold real pointers. */
 #define XENO_ACTOR_DEFAULT_COUNT 128
-static _Alignas(16) unsigned char xenoActorPoolBuffer[XENO_ACTOR_DEFAULT_COUNT *
-                                                      (sizeof(XenoActor) + sizeof(XenoActor *))];
+static _Alignas(
+    16) unsigned char xenoActorPoolBuffer[XENO_ACTOR_DEFAULT_COUNT * (sizeof(XenoActor) + sizeof(XenoActor *))];
 /* The memory of the actor matrix heap (RG heap 5, XenoActorInitHeap): one block of the original's 0x40000 bytes. */
 static _Alignas(16) unsigned char xenoActorHeapBuffer[0x40000];
 void x3_tiGlobalCollClearCounters(void);
@@ -346,8 +346,8 @@ int x3_XenoActorRebuildBuffers(XenoActor *actor) {
         actor->pBlendMat = x3_RgHeapAllocById(5, hrc->numTransform * sizeof(Matrix4), x3_gXenoActorSourceFile, 237);
         if (hrc->jointRecordCount != 0) {
             /* One solver body per dynamics node (0x40 bytes on the console, the solver body of the host here). */
-            actor->pDynamics =
-                x3_RgHeapAllocById(5, hrc->jointRecordCount * sizeof(struct TiSolverState), x3_gXenoActorSourceFile, 241);
+            actor->pDynamics = x3_RgHeapAllocById(5, hrc->jointRecordCount * sizeof(struct TiSolverState),
+                                                  x3_gXenoActorSourceFile, 241);
             if (actor->pDynamics == 0) {
                 x3_assertFailed(x3_gXenoActorAssertDynamicsNotNil, x3_gXenoActorSourceFile, 242);
             }
@@ -482,8 +482,8 @@ int x3_XenoActorAttachChildToJoint(XenoActor *actor, XenoActor *child, int joint
         return 0;
     }
     return x3_XenoActorAppendChildOnJoint(actor, child,
-                                       actor->pHrcData->leadCountA + actor->pHrcData->leadCountB +
-                                           actor->pHrcData->focus + actor->pHrcData->jointRecordCount + found);
+                                          actor->pHrcData->leadCountA + actor->pHrcData->leadCountB +
+                                              actor->pHrcData->focus + actor->pHrcData->jointRecordCount + found);
 }
 
 /* Stores attachSlot in the child, attaches it to the parent and returns 1; 0 on bad arguments. */
@@ -889,7 +889,6 @@ typedef struct XenoPlacementTail {
     int dataOffsetB;
 } XenoPlacementTail;
 
-
 /* Applies the cluster of the actor's motion frame: finds the cluster entry whose frame range holds actor->frame, sets
  * the actor's position, rotation and scale from its placement record, stores the matrices and the two alpha/visibility
  * flags. */
@@ -1266,7 +1265,7 @@ void x3_XenoActorUpdateShadowFade(XenoActor *actor) {
     actorCenter.w = 1.0f;
     distance = x3_xglPointLength(&cameraPosition.vector, &actorCenter);
     if (radius < distance) {
-        alpha = 1.0f - (distance - radius) / radius;
+        alpha = 1.0f - zgs_console_div((distance - radius), radius);
         actor->unmodeled_13c = alpha;
         if (actor->unmodeled_13c < 0.0f) {
             actor->unmodeled_13c = 0.0f;
@@ -1316,7 +1315,7 @@ void x3_XenoActorUpdateDistanceFade(XenoActor *actor) {
             } else {
                 fadeEnd = radius * 1.6f;
                 if (distance < fadeEnd) {
-                    actor->alphaScale = 1.0f - (fadeEnd - distance) / (fadeEnd - radius);
+                    actor->alphaScale = 1.0f - zgs_console_div((fadeEnd - distance), (fadeEnd - radius));
                 }
             }
             if (actor->alphaScale < 0.0f) {
@@ -1339,7 +1338,7 @@ void x3_XenoActorUpdateDistanceFade(XenoActor *actor) {
         cameraPosition.vector.w = 1.0f;
         alphaDistance = x3_xglPointLength(&camera->travel.position, &cameraPosition.vector);
         if (radius < alphaDistance) {
-            alpha = 1.0f - (alphaDistance - radius) / radius;
+            alpha = 1.0f - zgs_console_div((alphaDistance - radius), radius);
             if (alpha < 0.0f) {
                 alpha = 0.0f;
             }
@@ -1419,14 +1418,14 @@ void x3_XenoActorUpdatePartDistanceFade(XenoActor *actor) {
             } else {
                 farDistance = weight * 1.5f * extent.vector.w;
                 if (distance < farDistance) {
-                    fade -= (farDistance - distance) / (farDistance - nearDistance);
+                    fade -= zgs_console_div((farDistance - distance), (farDistance - nearDistance));
                 }
             }
             if (fade < 0.0f) {
                 fade = 0.0f;
             }
             if (fade < fullFade) {
-                unsigned char partAlphaByte = (unsigned int)(fade * 255.0f);
+                unsigned char partAlphaByte = zgs_console_to_uint(fade * 255.0f);
 
                 if (partAlphaByte < actor->partAlpha[modelPart->matrixIndex]) {
                     actor->partAlpha[modelPart->matrixIndex] = partAlphaByte;
@@ -1679,7 +1678,7 @@ void x3_XenoActorUpdateTree(XenoActor *actor) {
                 x3_xglCurMulRotateX(angleDelta.x);
                 for (i = 0; i < actor->pHrcData->jointRecordCount; i++) {
                     x3_xglVectorAddXYZ((Vector4 *)actor->jointRecords[i].rest, (Vector4 *)actor->jointRecords[i].rest,
-                                    &posDelta);
+                                       &posDelta);
                     x3_xglCurApplyVector(&jointDelta, &actor->jointRecords[i].translation.vector);
                     jointDelta.x = (jointDelta.x - actor->jointRecords[i].translation.vector.x) * 0.3f;
                     jointDelta.y = (jointDelta.y - actor->jointRecords[i].translation.vector.y) * 0.3f;
@@ -1744,7 +1743,7 @@ void x3_XenoActorUpdateTree(XenoActor *actor) {
         ((DoublewordVector4 *)&actor->localPosition)->words[1] = ((DoublewordVector4 *)&actor->vector70)->words[1];
         actor->localPosition.y = 0.0f;
         localPosition = &actor->localPosition;
-        x3_xglVectorScaleXYZ(&angleDelta, localPosition, 1.0f / actor->scale.x);
+        x3_xglVectorScaleXYZ(&angleDelta, localPosition, zgs_console_div(1.0f, actor->scale.x));
         angleDelta.w = 1.0f;
         x3_xglVectorMulMat(localPosition, actor->localMatrix, &angleDelta);
         QuadwordCopy(&angleDelta, localPosition);
@@ -1810,8 +1809,8 @@ void x3_XenoActorDrawCollisionRings(XenoActor *actor) {
         hrcItem = (XenoHrcItem *)BYTE_OFFSET(hrcData, hrcData->dataOffset);
         if (hrcData->count != 0) {
             do {
-                /* The ring is drawn at the item's point (+0x20) in the colour of x3_xenoActorHrcItemLabel, at the item's
-                 * radius as its scale. */
+                /* The ring is drawn at the item's point (+0x20) in the colour of x3_xenoActorHrcItemLabel, at the
+                 * item's radius as its scale. */
                 x3_tiDrawCollisionDrawObjectRing((const Vector4 *)hrcItem->ring,
                                                  (const unsigned int *)x3_xenoActorHrcItemLabel, hrcItem->radius);
                 hrcItemIndex++;
@@ -2055,7 +2054,7 @@ void x3_XenoActorDrawMotion(XenoActor *actor) {
             if (x3_gXenoActorSuppressFogFlag == 0) {
                 x3_nmlModelSetFogCol(&actor->colorBlock);
                 x3_nmlModelSetFogDist(actor->fogDistances[0], actor->fogDistances[1], actor->fogDistances[2],
-                                   actor->fogDistances[3]);
+                                      actor->fogDistances[3]);
             }
         }
         if (actor->drawFlags & 0x30000) {
@@ -2115,7 +2114,7 @@ void x3_XenoActorDrawMotion(XenoActor *actor) {
             switch (actor->shadowKind) {
             case 1:
                 x3_pxySetShadowMode(1, actor->unmodeled_0a0 * actor->unmodeled_13c, actor->groundHeight,
-                                 actor->unmodeled_12c);
+                                    actor->unmodeled_12c);
                 if (actor->shadowPlaneA != 0.0f || actor->shadowPlaneB != 0.0f) {
                     x3_pxySetPlaneParams(actor->shadowPlaneA, actor->shadowPlaneB);
                 } else {
@@ -2130,20 +2129,20 @@ void x3_XenoActorDrawMotion(XenoActor *actor) {
                 break;
             case 9:
                 x3_pxySetShadowMode(5, actor->unmodeled_0a0 * actor->unmodeled_13c, actor->groundHeight,
-                                 actor->unmodeled_12c);
+                                    actor->unmodeled_12c);
                 break;
             case 8:
                 x3_pxySetShadowMode(4, actor->unmodeled_0a0 * actor->unmodeled_13c, actor->groundHeight,
-                                 actor->unmodeled_12c);
+                                    actor->unmodeled_12c);
                 x3_pxySetPlaneParams(actor->shadowPlaneA, actor->shadowPlaneB);
                 break;
             case 2:
                 x3_pxySetShadowMode(2, actor->unmodeled_0a0 * actor->unmodeled_13c, actor->groundHeight,
-                                 actor->unmodeled_12c);
+                                    actor->unmodeled_12c);
                 break;
             case 3:
                 x3_pxySetShadowMode(3, actor->unmodeled_0a0 * actor->unmodeled_13c, actor->groundHeight,
-                                 actor->unmodeled_12c);
+                                    actor->unmodeled_12c);
                 break;
             default: break;
             }
@@ -2179,9 +2178,9 @@ void x3_XenoActorDrawMotion(XenoActor *actor) {
                     actor->focusY = 0.0f;
                 } else {
                     if (actor->pHrcData->flags & 0x4) {
-                        focusMatrix = actor->focusMatrices + (actor->pHrcData->leadCountA +
-                                                              actor->pHrcData->leadCountB +
-                                                              actor->pHrcData->leadCountC);
+                        focusMatrix =
+                            actor->focusMatrices +
+                            (actor->pHrcData->leadCountA + actor->pHrcData->leadCountB + actor->pHrcData->leadCountC);
                         actor->drawFlags |= 0x40;
                         actor->focusX = focusMatrix->m[3][2];
                         actor->focusY = focusMatrix->m[3][1];
@@ -2233,7 +2232,7 @@ void x3_XenoActorDrawMotion(XenoActor *actor) {
                     }
                 }
                 x3_pxySetBreakup(&actor->clipPlaneA, &actor->clipPlaneB, actor->sweepActive, actor->clipValue,
-                              actor->clipPlaneScale, actor->clipValue3, actor->geometryMask);
+                                 actor->clipPlaneScale, actor->clipValue3, actor->geometryMask);
             }
             if (actor->drawFlags & (1u << 28)) {
                 x3_pxyRenderStatusSetBit10();
@@ -2274,7 +2273,7 @@ void x3_XenoActorDrawMotion(XenoActor *actor) {
                 if (x3_gXenoActorSuppressFogFlag == 0) {
                     x3_nmlModelSetFogCol(&actor->colorBlock);
                     x3_nmlModelSetFogDist(actor->fogDistances[0], actor->fogDistances[1], actor->fogDistances[2],
-                                       actor->fogDistances[3]);
+                                          actor->fogDistances[3]);
                 }
             }
             if (actor->drawFlags & 0x8) {
@@ -2666,7 +2665,7 @@ void x3_XenoActorSetAimTargetNode(XenoActor *actor, int value) {
 /* Reads the two bounds of entry idx of the slot's range table as ints; 0 when the table or entry is missing or the
  * bounds are inverted. */
 int x3_XenoActorGetSlotRange(XenoActor *actor, int motionSlot, unsigned int motionRangeIndex, int *motionRangeStart,
-                          int *motionRangeEnd) {
+                             int *motionRangeEnd) {
     OffsetTable *motionTable;
     TiOffsetEntry *motionRangeEntry;
 
@@ -2709,11 +2708,11 @@ int x3_xenoActorHrcItemLabel[] = {96, 170, 96, 255};
 
 XenoActor *x3_XenoActorPool = (XenoActor *)xenoActorPoolBuffer;
 
-XenoActor **x3_XenoActorActiveTable = (XenoActor **)(xenoActorPoolBuffer + XENO_ACTOR_DEFAULT_COUNT * sizeof(XenoActor));
+XenoActor **x3_XenoActorActiveTable =
+    (XenoActor **)(xenoActorPoolBuffer + XENO_ACTOR_DEFAULT_COUNT * sizeof(XenoActor));
 
 int x3_XenoActorHoldFlag = 0;
 
 int x3_gXenoActorSuppressFogFlag = 0;
 
 float x3_XenoActorFadeDistanceScale = 1.0f;
-

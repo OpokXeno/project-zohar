@@ -31,8 +31,8 @@ void x3_scratchWindowScreenToLocal(f32 *localPoint, const f32 *screenPoint);
 /* The values a balloon is drawn and pasted from, the original's header block of 0x50 bytes. The rects are in the
  * original's vertex units (sixteenths with the drawing origin added), the work rect is in work page units. */
 typedef struct BalloonHeader {
-    u8 hasTail;       /* +0x00 */
-    u8 pasteAlpha;    /* +0x01 */
+    u8 hasTail;    /* +0x00 */
+    u8 pasteAlpha; /* +0x01 */
     u8 unmodeled_02[0xE];
     f32 workRect[4];  /* +0x10: (0, 0, width, height) of the balloon in the work page, also the part that is pasted */
     f32 tailLocal[2]; /* +0x20: the tail's aim in the work page */
@@ -56,8 +56,9 @@ void x3_balloonBatchPendingClear(void) {
 void x3_balloonDrawToWorkPage(TextStep *step);
 void x3_balloonPaste(void);
 
-/* Starts the draw of a balloon: pastes the balloon that is pending, then opens the work page and draws the frame of this
- * balloon into it (balloonDrawToWorkPage). The batch is marked pending. This is the call that the text step queues. */
+/* Starts the draw of a balloon: pastes the balloon that is pending, then opens the work page and draws the frame of
+ * this balloon into it (balloonDrawToWorkPage). The batch is marked pending. This is the call that the text step
+ * queues. */
 void x3_balloonBatchAppendHeader(void *textStep) {
     if (sBalloonBatchPending) {
         x3_balloonPaste();
@@ -97,13 +98,13 @@ f32 x3_cameraCurveSmoothStep(s32 value);
 
 /* One fog channel: the byte already shifted left by 8, eased and mapped to 64..255. */
 static inline u32 balloonFogChannel(s32 channelShifted) {
-    return (u32)(x3_cameraCurveSmoothStep(channelShifted) * 192.0f) + 64;
+    return zgs_console_to_uint(x3_cameraCurveSmoothStep(channelShifted) * 192.0f) + 64;
 }
 
-/* Pastes the balloon of the header: closes the work page, draws the work page's part at rectOut with the paste alpha, then
- * the part of the tail that lies outside the balloon, and the flash when the step has status bit 0x200. The flash colour
- * is the three channels of the step's first colour word, its alpha and its growth come from the flash frames (1 -
- * frameCount / 12). */
+/* Pastes the balloon of the header: closes the work page, draws the work page's part at rectOut with the paste alpha,
+ * then the part of the tail that lies outside the balloon, and the flash when the step has status bit 0x200. The flash
+ * colour is the three channels of the step's first colour word, its alpha and its growth come from the flash frames (1
+ * - frameCount / 12). */
 void x3_balloonPaste(void) {
     f32 fade;
     u32 alpha;
@@ -119,7 +120,7 @@ void x3_balloonPaste(void) {
     step = sHeader.loadedFrom;
     if (step != 0 && (step->statusBits & 0x200)) {
         fade = 1.0f - step->frameCount / 12.0f;
-        alpha = (u32)(fade * 96.0f * step->visibility);
+        alpha = zgs_console_to_uint(fade * 96.0f * step->visibility);
         fade = 1.0f - fade * fade;
         fade = fade * 240.0f;
         colour = (u32)step->colourText;
@@ -165,9 +166,9 @@ static inline f32 phaseAmountOf(const TextStep *step) {
 }
 
 /* Fills the header from a balloon step: textFlags bit 0x20 sets hasTail and the tail point (projected from the step's
- * position, or from its position x and y through vertexUnit when textFlags bit 0x400 is set). Status bits 2 and 4 select
- * either the plain rect copy or the rect lerp about the centre by progress. The paste alpha is written in both cases,
- * then the step is loaded through balloonLoadRecord. */
+ * position, or from its position x and y through vertexUnit when textFlags bit 0x400 is set). Status bits 2 and 4
+ * select either the plain rect copy or the rect lerp about the centre by progress. The paste alpha is written in both
+ * cases, then the step is loaded through balloonLoadRecord. */
 void x3_balloonShapeGrow(TextStep *step, f32 progress) {
     f32 centre[2];
     f32 pasteScale;
@@ -191,7 +192,7 @@ void x3_balloonShapeGrow(TextStep *step, f32 progress) {
         sHeader.rectOut[2] = step->rectRight;
         sHeader.rectOut[3] = step->rectBottom;
         pasteScale = phaseAmountOf(step) * step->visibility;
-        sHeader.pasteAlpha = (u32)pasteScale;
+        sHeader.pasteAlpha = zgs_console_to_uint(pasteScale);
     } else {
         if (step->textFlags & 0x20) {
             centre[0] = sHeader.tailPoint[0];
@@ -205,13 +206,14 @@ void x3_balloonShapeGrow(TextStep *step, f32 progress) {
         sHeader.rectOut[2] = (step->rectRight - centre[0]) * step->openTimer + centre[0];
         sHeader.rectOut[3] = (step->rectBottom - centre[1]) * step->openTimer + centre[1];
         pasteScale = phaseAmountOf(step) * step->visibility * progress;
-        sHeader.pasteAlpha = (u32)pasteScale;
+        sHeader.pasteAlpha = zgs_console_to_uint(pasteScale);
     }
     x3_balloonLoadRecord(step);
 }
 
-/* Sets the paste rect from the step's rect around its centre: the vertical half span is trimmed by spanTrim and scaled by
- * sin(progress * 3.14 - 1.57). The paste alpha is written only once progress reaches 0.5. Then the step is loaded. */
+/* Sets the paste rect from the step's rect around its centre: the vertical half span is trimmed by spanTrim and scaled
+ * by sin(progress * 3.14 - 1.57). The paste alpha is written only once progress reaches 0.5. Then the step is loaded.
+ */
 void x3_balloonShapeFold(TextStep *step, s32 spanTrim, f32 progress) {
     f32 halfSpanWidth;
     f32 sine;
@@ -230,7 +232,7 @@ void x3_balloonShapeFold(TextStep *step, s32 spanTrim, f32 progress) {
     sHeader.rectOut[3] = center + sineOffset;
     if (progress >= 0.5f) {
         pasteAmount = phaseAmountOf(step) * step->visibility * sine;
-        sHeader.pasteAlpha = (u8)(u32)pasteAmount;
+        sHeader.pasteAlpha = (u8)zgs_console_to_uint(pasteAmount);
     } else {
         sHeader.pasteAlpha = 0;
     }
@@ -262,9 +264,9 @@ void x3_balloonLoadRecord(TextStep *step) {
 void x3_balloonShapeExpand(TextStep *step, f32 progress);
 void x3_balloonShapeFoldNoTrim(TextStep *step, f32 progress);
 
-/* Updates the header for the step's shape (fold while the page changes, expand, fold without trim or grow, by the status
- * bits and text flags), opens the work page, and draws the balloon's frame into it. The original also cleared the page
- * with a transparent sprite over it: the work page starts empty. */
+/* Updates the header for the step's shape (fold while the page changes, expand, fold without trim or grow, by the
+ * status bits and text flags), opens the work page, and draws the balloon's frame into it. The original also cleared
+ * the page with a transparent sprite over it: the work page starts empty. */
 void x3_balloonDrawToWorkPage(TextStep *step) {
     if (step->statusBits & 0x10) {
         if (step->changeProgress < 0.5f) {
@@ -287,15 +289,15 @@ void x3_balloonDrawToWorkPage(TextStep *step) {
     x3_balloonFrameDraw(sHeader.workRect, sHeader.hasTail ? sHeader.tailLocal : 0, (u32)step->colourText);
 }
 
-/* Expands the paste rect outwards by an offset that shrinks as progress grows ((1 - progress)^2 * 640), writes the paste
- * alpha from the phase amplitude, then loads the step. */
+/* Expands the paste rect outwards by an offset that shrinks as progress grows ((1 - progress)^2 * 640), writes the
+ * paste alpha from the phase amplitude, then loads the step. */
 void x3_balloonShapeExpand(TextStep *step, f32 progress) {
     f32 pasteAmount;
     f32 rectInflate;
 
     memset(&sHeader, 0, sizeof(sHeader));
     pasteAmount = phaseAmountOf(step) * step->openTimer * step->openTimer * step->visibility;
-    sHeader.pasteAlpha = (s8)(u32)pasteAmount;
+    sHeader.pasteAlpha = (s8)zgs_console_to_uint(pasteAmount);
     rectInflate = 1.0f - step->openTimer;
     rectInflate = rectInflate * rectInflate;
     rectInflate = rectInflate * 640.0f;

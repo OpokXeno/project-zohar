@@ -85,8 +85,8 @@ int x3_sbNativeSeFade(SbThread *vm, int *status) {
     return soundNumber;
 }
 
-/* Script native sePan: starts a pan fade record (kind 4) for sound arg 1: start value from the pan byte of the channel state,
- * end value arg 2, duration arg 3 + 1 ticks and delay arg 4 (stored negated). */
+/* Script native sePan: starts a pan fade record (kind 4) for sound arg 1: start value from the pan byte of the channel
+ * state, end value arg 2, duration arg 3 + 1 ticks and delay arg 4 (stored negated). */
 int x3_sbNativeSePan(SbThread *vm, int *status) {
     s32 soundNumber;
     s32 endVolume;
@@ -109,7 +109,6 @@ int x3_sbNativeSePan(SbThread *vm, int *status) {
     soundRecord->u.fade.startVolume = startVolume;
     return soundNumber;
 }
-
 
 /* Script native sePos: creates an origin record (kind 5) for sound arg 1 at the position of args 2..4, radius arg 5
  * with its 256 / radius scale. It starts a voice when arg 9 is set; returns that voice, else the stored id. */
@@ -136,7 +135,7 @@ int x3_soundPointSourceCreate(SbThread *vm, int *status) {
     originRecord->u.positional.volumeHigh = x3_vmArgGetOrDefault(vm, 7, 0);
     originRecord->u.positional.isMono = x3_vmArgGetOrDefault(vm, 8, 0);
     originRecord->u.positional.voicePreStarted = enabled;
-    originRecord->u.positional.dir.x = 256.0f / originRecord->u.positional.pos.w;
+    originRecord->u.positional.dir.x = zgs_console_div(256.0f, originRecord->u.positional.pos.w);
     if (resultId == 0) {
         resultId = originRecord->recordId;
     }
@@ -192,11 +191,11 @@ int x3_soundLineSourceCreate(SbThread *vm, int *status) {
     directionRecord->u.positional.pos.x = originX;
     directionRecord->u.positional.pos.y = originY;
     directionRecord->u.positional.pos.z = originZ;
-    normX = direction.x / length;
+    normX = zgs_console_div(direction.x, length);
     directionRecord->u.positional.dir.x = normX;
-    normY = direction.y / length;
+    normY = zgs_console_div(direction.y, length);
     directionRecord->u.positional.dir.y = normY;
-    normZ = direction.z / length;
+    normZ = zgs_console_div(direction.z, length);
     directionRecord->u.positional.dir.z = normZ;
     lengthStored = length;
     directionRecord->u.positional.dir.w = lengthStored;
@@ -247,7 +246,6 @@ int x3_soundAreaAmbientCreate(SbThread *vm, int *status) {
     return 0;
 }
 
-
 /* One 64-byte ADX track path (mev/NAME) of the sound slot table at gSoundSlotTrackPaths (one per slot index). */
 typedef struct SoundSlotPath {
     char path[0x40];
@@ -276,7 +274,6 @@ int x3_soundSlotLoadTrack(SbThread *vm, int *status) {
 }
 
 void x3_soundSlotClearLoopFlag(s32 soundSlotNumber);
-
 
 /* Script native adxPlay: unpauses sound slot arg 1; mode 2 also attaches the slot track path, modes 1 and 2 clear its
  * loop flag. */
@@ -311,7 +308,6 @@ int x3_sbNativeAdxFade(SbThread *vm, int *status) {
     x3_soundSlotSetVolume(soundSlot, volumeLevel, rampStep);
     return 0;
 }
-
 
 /* Script native panMode: sets the listener mode (arg 1: 0 follows the leader; soundCueCommand op 9). */
 int x3_soundListenerModeSet(SbThread *vm, int *status) {
@@ -359,7 +355,6 @@ int x3_soundReverbPresetSelect(SbThread *vm, int *status) {
 s32 x3_mapSoundAreaProbe(Vector4 *position, f32 *outDistance);
 
 void x3_scQueueDefaultRequest(void);
-
 
 /* Script native roboFoot: probes the map under the player slot and queues a request chosen by arg 1 (0 default, 1/2
  * with hit). */

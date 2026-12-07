@@ -163,7 +163,7 @@ void x3_assertFailed(const char *message, const char *file, int line);
 void x3_xglCurMatrixSet(Matrix4 matrix);
 void x3_xglCurMatrixMul(Matrix4 matrix);
 TiHrcDynamics *x3_tiDynamicsNodeSolveStep(Matrix4 *localMat, TiMRPackage *pMRPack, TiHrcDynamics *record,
-                                       TiSolverState *state);
+                                          TiSolverState *state);
 void x3_tiDynamicsSolveCellPairs(TiMRPackage *pMRPack);
 XacCurveKeyTable *x3_xacFindCurveKey(int *pFlag, XacCurveKeyTable *pTable, f32 curveParam);
 extern const char x3_gTiMotionSolverFileName[];
@@ -258,8 +258,8 @@ typedef struct TiMotionCurveBlock {
     f32 endTime;
 } TiMotionCurveBlock;
 
-/* The sampled result written by tiMotionSampleCurve: the value and the duration (end minus start). It is one of the copy
- * curves of the package. */
+/* The sampled result written by tiMotionSampleCurve: the value and the duration (end minus start). It is one of the
+ * copy curves of the package. */
 typedef TiPackageCurve TiMotionCurveDest;
 
 /* The start and value pair that xacReadJointValueAndStart fills. */
@@ -267,7 +267,6 @@ typedef struct TiMotionCurveSample {
     f32 sampledValue;
     f32 startTime;
 } TiMotionCurveSample;
-
 
 /* One static node of the hierarchy (0x40 bytes): its fixed transform. */
 typedef struct TiHrcStatic {
@@ -282,26 +281,26 @@ typedef struct TiHrcStatic {
 /* Translation animatedValues[0..2], applied when any is not zero. */
 #define TI_MUL_TRANSLATE(animatedValues)                                                                               \
     if ((animatedValues)[0] != 0.0f || (animatedValues)[1] != 0.0f || (animatedValues)[2] != 0.0f) {                   \
-        x3_xglCurMulTranslate(animatedValues);                                                                            \
+        x3_xglCurMulTranslate(animatedValues);                                                                         \
     }
 /* Undo the parent's scale when the node asks for it (flag 2). */
 #define TI_MUL_PARENT_INV_SCALE(pMRPack, node)                                                                         \
     if ((node)->flags & 2) {                                                                                           \
-        float *parentScale = x3_tiMotionFindParentScale(pMRPack, (node)->parent);                                         \
+        float *parentScale = x3_tiMotionFindParentScale(pMRPack, (node)->parent);                                      \
         if (parentScale != 0 && (parentScale[0] != 1.0f || parentScale[1] != 1.0f || parentScale[2] != 1.0f)) {        \
-            x3_xglCurMulInvScaleXYZ(parentScale);                                                                         \
+            x3_xglCurMulInvScaleXYZ(parentScale);                                                                      \
         }                                                                                                              \
     }
 /* Rotation Z, Y then X, each applied when it is not zero. */
 #define TI_MUL_ROTATE(rotation)                                                                                        \
     if ((rotation)[2] != 0.0f) {                                                                                       \
-        x3_xglCurMulRotateZ((rotation)[2]);                                                                               \
+        x3_xglCurMulRotateZ((rotation)[2]);                                                                            \
     }                                                                                                                  \
     if ((rotation)[1] != 0.0f) {                                                                                       \
-        x3_xglCurMulRotateY((rotation)[1]);                                                                               \
+        x3_xglCurMulRotateY((rotation)[1]);                                                                            \
     }                                                                                                                  \
     if ((rotation)[0] != 0.0f) {                                                                                       \
-        x3_xglCurMulRotateX((rotation)[0]);                                                                               \
+        x3_xglCurMulRotateX((rotation)[0]);                                                                            \
     }
 
 /* Evaluates the locator into `matrix`. */
@@ -615,7 +614,7 @@ void x3_tiMotionChainDynamics(TiMRPackage *pMRPack, TiHrcDynamics *dynamics) {
         do {
             parent = dynamics->parent;
             dynamics = x3_tiDynamicsNodeSolveStep(&pMRPack->localMat[hierarchyNodeIndex], pMRPack, dynamics,
-                                               &pMRPack->dynMat[dynamicsIndex]);
+                                                  &pMRPack->dynMat[dynamicsIndex]);
             if (parent >= 0) {
                 x3_xglCurMatrixSet(pMRPack->globalMat[parent]);
             } else {
@@ -651,7 +650,7 @@ void x3_tiMotionSolveDynamicsChain(TiMRPackage *pMRPack, TiHrcDynamics *firstDyn
         do {
             parent = dynamics->parent;
             dynamics = x3_tiDynamicsNodeSolveStep(&pMRPack->localMat[hierarchyNodeIndex], pMRPack, dynamics,
-                                               &pMRPack->dynMat[dynamicsIndex]);
+                                                  &pMRPack->dynMat[dynamicsIndex]);
             if (parent >= 0) {
                 x3_xglCurMatrixSet(pMRPack->globalMat[parent]);
             } else {
@@ -682,7 +681,7 @@ void x3_tiMotionSolveDynamicsChain(TiMRPackage *pMRPack, TiHrcDynamics *firstDyn
 }
 
 TiHrcDynamics *x3_tiDynamicsNodeSolveNoStep(Matrix4 *localMat, TiMRPackage *pMRPack, TiHrcDynamics *record,
-                                         TiSolverState *state);
+                                            TiSolverState *state);
 TiHrcDynamics *x3_tiDynamicsNodeSolveNext(TiMRPackage *object, TiHrcDynamics *solveNode, TiSolverState *state);
 
 /* Solves the dynamics chain twice: the node solver for every body, the cell pairs, then the chained world matrices
@@ -713,7 +712,7 @@ void x3_tiMotionSolveDynamicsWorld(TiMRPackage *pMRPack, TiHrcDynamics *firstDyn
         do {
             parent = dynamics->parent;
             dynamics = x3_tiDynamicsNodeSolveNoStep(&pMRPack->localMat[hierarchyNodeIndex], pMRPack, dynamics,
-                                                 &pMRPack->dynMat[dynamicsIndex]);
+                                                    &pMRPack->dynMat[dynamicsIndex]);
             if (parent >= 0) {
                 x3_xglCurMatrixSet(pMRPack->globalMat[parent]);
             } else {
@@ -747,7 +746,6 @@ void x3_tiMotionSolveDynamicNodes(TiMRPackage *pMRPack, TiHrcDynamics *firstDyna
     x3_tiDynamicsSolveCellPairs(pMRPack);
 }
 
-
 /* Lifts every global matrix's height by the difference of the two reference joints (globalMat 5 and 9) to their blended
  * copy heights; does nothing unless the body animation has its copy entries set. */
 void x3_tiMotionApplyCopyHeight(TiMRPackage *pMRPack) {
@@ -773,8 +771,8 @@ void x3_tiMotionApplyCopyHeight(TiMRPackage *pMRPack) {
         return;
     }
     if (pMRPack->bodyAnimBlend.motionFlags & 0x2) {
-        blendWeight = (pMRPack->bodyAnimBlend.position - (float)pMRPack->bodyAnimBlend.rangeMin) /
-                      pMRPack->bodyAnimBlend.channelValue;
+        blendWeight = zgs_console_div((pMRPack->bodyAnimBlend.position - (float)pMRPack->bodyAnimBlend.rangeMin),
+                                      pMRPack->bodyAnimBlend.channelValue);
         blendWeight = sinf(blendWeight * 3.1415927f * 0.5f);
         heightA = pMRPack->copyCurves[0].swappedValue * (1.0f - blendWeight) +
                   pMRPack->copyCurves[0].sampledValue * blendWeight;
@@ -891,8 +889,8 @@ void x3_tiMotionSolveGlobalMatrices(TiMRPackage *pMRPack) {
     for (i = 0; i < pMRPack->hrcData->jointCount - 1; i++, nodeIndex++) {
         tiMotionChainNode(pMRPack, joints[i].parent, nodeIndex);
         if (nodeIndex == pMRPack->targetNode) {
-            x3_tiMotionSolveAim(pMRPack->globalMat[nodeIndex], pMRPack->placeMat,
-                             &pMRPack->bodyAnimBlend, joints[i].translationDefault);
+            x3_tiMotionSolveAim(pMRPack->globalMat[nodeIndex], pMRPack->placeMat, &pMRPack->bodyAnimBlend,
+                                joints[i].translationDefault);
         }
     }
     nodeIndex = pMRPack->hrcData->jointCount;
@@ -985,7 +983,7 @@ void x3_tiMotionSampleJoint(float *jointValues, TiMotionOffsetBlock *jointBlock,
 /* Reads animatedValueCount animated values from the cursor: each word is a mode; mode 1 is one float that follows, mode
  * 0 writes -99999 (no value), and a mode of 2 or more reads the word at frameIndex in the table after the mode word. */
 void x3_tiMotionReadAnimatedValues(float *animatedValues, unsigned char **ppCursor, int frameIndex,
-                                int animatedValueCount) {
+                                   int animatedValueCount) {
     int i;
     int valueMode;
 
@@ -1008,7 +1006,7 @@ void x3_tiMotionReadAnimatedValues(float *animatedValues, unsigned char **ppCurs
 
 /* Evaluates one locator into `matrix`: its animatedValues, then translate, rotate Z/Y/X and scale. */
 void x3_tiMotionSolveLocatorOutOfLine(Matrix4 matrix, TiMRPackage *pMRPack, TiHrcLocator *locator,
-                                   unsigned char **ppCursor) {
+                                      unsigned char **ppCursor) {
     float locatorValues[9];
 
     x3_tiMotionReadAnimatedValues(locatorValues, ppCursor, pMRPack->xstFrameOffset, 9);
@@ -1324,7 +1322,8 @@ void x3_tiMotionSolvePoseRecord(TiMRPackage *pMRPack, TiXstElement *poseRecord) 
 
         if (poseRecord->joint2Count == pMRPack->hrcData->joint2Count) {
             for (i = 0; i < poseRecord->joint2Count; i++) {
-                x3_tiMotionSolveJointValues(pMRPack->localMat[nodeIndex], pMRPack, &secondJoints[i], &secondJointCursor);
+                x3_tiMotionSolveJointValues(pMRPack->localMat[nodeIndex], pMRPack, &secondJoints[i],
+                                            &secondJointCursor);
                 nodeIndex++;
             }
         } else {
@@ -1413,17 +1412,19 @@ void x3_tiMotionSolvePoseRecord(TiMRPackage *pMRPack, TiXstElement *poseRecord) 
 
 /* Thin wrapper: solves a locator from the cursor. */
 void x3_tiMotionSolveLocatorFromCursor(Matrix4 matrix, TiMRPackage *pMRPack, TiHrcLocator *locator,
-                                    unsigned char **ppCursor) {
+                                       unsigned char **ppCursor) {
     tiMotionSolveLocator(pMRPack, matrix, locator, ppCursor);
 }
 
 /* Thin wrapper: solves a joint from the cursor. */
-void x3_tiMotionSolveJointFromCursor(Matrix4 matrix, TiMRPackage *pMRPack, TiHrcJoint *joint, unsigned char **ppCursor) {
+void x3_tiMotionSolveJointFromCursor(Matrix4 matrix, TiMRPackage *pMRPack, TiHrcJoint *joint,
+                                     unsigned char **ppCursor) {
     tiMotionSolveJoint(pMRPack, matrix, joint, ppCursor);
 }
 
 /* Solves one face node from the face animation: translate, orient, rotation clamped to its limits, then the scale. */
-void x3_tiMotionSolveFaceFromAnimation(Matrix4 matrix, TiMRPackage *pMRPack, TiHrcSkip *skip, unsigned char **ppCursor) {
+void x3_tiMotionSolveFaceFromAnimation(Matrix4 matrix, TiMRPackage *pMRPack, TiHrcSkip *skip,
+                                       unsigned char **ppCursor) {
     float animatedValues[9];
 
     x3_xacEvalTransFace(animatedValues, skip, ppCursor, pMRPack->faceAnimBlend.position);
@@ -1488,7 +1489,7 @@ void x3_tiMotionTransformToMatrix(Matrix4 matrix, TiMotionTransform *transform) 
 
 /* Samples one curve block into sampledCurve, reading its values from the cursor (tiMotionSampleCurveAt). */
 void x3_tiMotionSampleCurve(TiMRPackage *pMRPack, TiMotionCurveBlock *curveBlock, unsigned char **ppCursor,
-                         TiMotionCurveDest *sampledCurve) {
+                            TiMotionCurveDest *sampledCurve) {
     tiMotionSampleCurveAt(pMRPack, curveBlock, ppCursor, sampledCurve);
 }
 
@@ -1553,7 +1554,7 @@ typedef union FlagWordView {
 /* Solves a dynamics node from the values read by tiMotionReadAnimatedValues: translate and rotate, unit scale, and the
  * weight (0 while flag 0x400 is set). */
 void x3_tiMotionSolveDynamicsValues(Matrix4 matrix, TiMRPackage *pMRPack, TiHrcDynamics *dynamics,
-                                 unsigned char **ppCursor) {
+                                    unsigned char **ppCursor) {
     float animatedValues[7];
 
     x3_tiMotionReadAnimatedValues(animatedValues, ppCursor, pMRPack->xstFrameOffset, 7);

@@ -28,7 +28,7 @@ typedef struct CameraObject {
     union {
         ObjectTransform transform;
         CameraSourceBlock source;
-    } motion;                         /* +0x10 */
+    } motion;                     /* +0x10 */
     CameraSource depthSources[2]; /* +0xB0 and +0xBC */
     u8 unmodeled_C8[8];
 } CameraObject;
@@ -41,8 +41,8 @@ _Static_assert(offsetof(CameraObject, motion.transform.trackPoint) == 0xA0, "the
  * saved, and the roll offset. The original kept the entries and the rest as two objects next to each other and
  * cleared both as one block. */
 typedef struct CameraBlock {
-    CameraObject cameraEntries[0x28]; /* +0x0000 */
-    CameraBlendPair initPair;         /* +0x2080: the blend of a cut, also the head of the pair table */
+    CameraObject cameraEntries[0x28];   /* +0x0000 */
+    CameraBlendPair initPair;           /* +0x2080: the blend of a cut, also the head of the pair table */
     CameraBlendPair pairs[0x28 * 0x28]; /* +0x2082: the pair records, indexed by 40 * lower + higher */
     u8 unmodeled_2D02[2];
     s32 savedFirst;  /* +0x2D04 */
@@ -285,8 +285,8 @@ void x3_cameraAnglesBetween(Vector4 *angles, const Vector4 *fromPos, const Vecto
     angles->y = x3_xglAtan2(dx, dz) + CAMERA_PI;
     dx = dx * dx;
     dz = dz * dz;
-    angles->x = x3_xglAtan2(dy, __builtin_sqrtf(dx + dz));
-    angles->w = __builtin_sqrtf(dx + dy * dy + dz);
+    angles->x = x3_xglAtan2(dy, zgs_console_sqrt(dx + dz));
+    angles->w = zgs_console_sqrt(dx + dy * dy + dz);
 }
 
 /* Returns the camera entry at cameraIndex (0..39) of the camera block, or 0 when the index is outside that range. */

@@ -59,21 +59,21 @@ typedef struct PxyDrawSlot {
 
 typedef struct PxyModelRenderState {
     XglLightSet light;
-    float lightSlotTable[24][4];  /* +0x180 (X2 pxyLightSlotTable) */
-    PxyPacket next; /* the next model: the setters fill it, pxySubmitModel copies it into the frame */
-    int overlayBatchCount;             /* +0x670: batches of pxyState.overlayBatches */
-    int shadowBatchCount;              /* +0x674 (X2 pxyShadowBatchCount) */
-    int separateBatchCount;            /* +0x678 (X2 pxySeparateBatchCount) */
-    int extraBatchCount;               /* +0x67c (X2 pxyExtraBatchCount) */
-    int slotWriteIndex;                /* +0x680: next slot of the ring */
-    PxyBatch *firstBatch;              /* +0x684: head of the sorted batch list, linked by nextBatch */
-    float sortOffset;                  /* +0x688: nmlModelSortOffset */
-    int batchedModelCount;             /* +0x68c */
+    float lightSlotTable[24][4]; /* +0x180 (X2 pxyLightSlotTable) */
+    PxyPacket next;              /* the next model: the setters fill it, pxySubmitModel copies it into the frame */
+    int overlayBatchCount;       /* +0x670: batches of pxyState.overlayBatches */
+    int shadowBatchCount;        /* +0x674 (X2 pxyShadowBatchCount) */
+    int separateBatchCount;      /* +0x678 (X2 pxySeparateBatchCount) */
+    int extraBatchCount;         /* +0x67c (X2 pxyExtraBatchCount) */
+    int slotWriteIndex;          /* +0x680: next slot of the ring */
+    PxyBatch *firstBatch;        /* +0x684: head of the sorted batch list, linked by nextBatch */
+    float sortOffset;            /* +0x688: nmlModelSortOffset */
+    int batchedModelCount;       /* +0x68c */
     int unk690;
     int paused; /* +0x694: pause flag of the animation clocks and the water update. Also stops the break-up rotation */
-    u32 drawFlags;           /* +0x698: the pxy flag word, bit 0x1000 is set by pxyForceCameraVisibleSet */
-    int drawCallbackCount;   /* +0x69c: counted up by pxyRegisterDrawCallback */
-    int alphaCorrectionFlag; /* +0x6a0: FBA_1 value of the parts without part flag 0x40 */
+    u32 drawFlags;             /* +0x698: the pxy flag word, bit 0x1000 is set by pxyForceCameraVisibleSet */
+    int drawCallbackCount;     /* +0x69c: counted up by pxyRegisterDrawCallback */
+    int alphaCorrectionFlag;   /* +0x6a0: FBA_1 value of the parts without part flag 0x40 */
     void (*drawCallback)(int); /* +0x6a4: called with the camera after the overlay pass */
     int hideRequested;    /* +0x6a8: set by pxyHideModel: the model is hidden (status 0x10) unless frameMask is set */
     int shadowCasterMode; /* +0x6ac: 1 draws the opaque pass only */
@@ -105,11 +105,11 @@ typedef struct PxyModelRenderState {
     u8 unk870[0x8F0 - 0x870];
     PxyBatch *separateBatches[32]; /* +0x8f0: batches drawn apart from the sorted list (batch flag 0x100000) */
     u8 unk970[0xA70 - 0x970];
-    PxyBatchTable batchTables[2];                      /* +0xa70: one per draw pass */
-    PxyDrawSlot slots[PXY_SLOT_COUNT];                 /* +0x4a90 */
-    PxyEntry entryQueue[PXY_ENTRY_QUEUE_LIMIT];       /* the draws queued under a key */
-    const PxyModelHeader *flagSearchHeaders[256]; /* +0x10880: headers of the flags-0x10 search, count at +0x5c0. Bound from the object
-                                   extent up to pxyDrawEntryTable at 0x97A980 */
+    PxyBatchTable batchTables[2];                 /* +0xa70: one per draw pass */
+    PxyDrawSlot slots[PXY_SLOT_COUNT];            /* +0x4a90 */
+    PxyEntry entryQueue[PXY_ENTRY_QUEUE_LIMIT];   /* the draws queued under a key */
+    const PxyModelHeader *flagSearchHeaders[256]; /* +0x10880: headers of the flags-0x10 search, count at +0x5c0. Bound
+                                   from the object extent up to pxyDrawEntryTable at 0x97A980 */
     u8 unk10C80[0x10D50 - 0x10C80];
     PxyDrawEntry drawEntryTable[6656]; /* +0x10d50: opaque entries below 4096, translucent from 4096 */
     u8 resetWork[0x30];                /* +0x1dd50 */
@@ -424,7 +424,7 @@ void x3_CONSTRUCT_CIRCLR_SHADOW(void) {
                 radius = (radius - 1.0f) / PXY_CIRCLE_SHADOW_FADE;
             }
             radius = (1.0f - radius) * maxLevel;
-            x3_pxyCircleShadowTexture.level[row][column] = (unsigned int)radius;
+            x3_pxyCircleShadowTexture.level[row][column] = zgs_console_to_uint(radius);
         }
     }
     packet = &x3_pxyCircleShadowClut;
@@ -526,7 +526,6 @@ void x3_cfeDirectionFromAngles(float *direction, const float *angles) {
     x3_xglVectorMulMat(&vector, matrix, &vector);
     QuadwordCopy(direction, &vector);
 }
-
 
 /* Index of the first geometry geometryEntry (112 bytes each) of a "pxy" pack whose name matches partName, -1 when none
  * does. */
@@ -820,8 +819,10 @@ void x3_nmlModelFogPara(Vector4 *fogOut, f32 fogNear, f32 fogFar, f32 fogMin, f3
     }
     fogOut->x = shadeMax;
     fogOut->y = shadeMin;
-    fogOut->z = (((shadeMax - shadeMin) * (fogFar + fogNear)) / (fogFar - fogNear) + (shadeMax + shadeMin)) * 0.5f;
-    fogOut->w = (fogFar * fogNear) * (shadeMin - shadeMax) / (fogFar - fogNear);
+    fogOut->z =
+        (zgs_console_div(((shadeMax - shadeMin) * (fogFar + fogNear)), (fogFar - fogNear)) + (shadeMax + shadeMin)) *
+        0.5f;
+    fogOut->w = zgs_console_div((fogFar * fogNear) * (shadeMin - shadeMax), (fogFar - fogNear));
 }
 
 /* Computes the fog parameters of the render state and sets render status bit 0x1. */
@@ -847,9 +848,9 @@ int x3_nmlModelGetFogParaStudio(const Vector4 *position, int studio) {
     if (camera != 0) {
         x3__CurMatrixSet(&camera->volume[0].viewMatrix);
         x3__CurRotTransPersFog(&projected, position, fogPara);
-        fogShade = (u32)projected.w;
+        fogShade = zgs_console_to_uint(projected.w);
         if (projected.z < 0.0f) {
-            fogShade = (u32)fogPara->y;
+            fogShade = zgs_console_to_uint(fogPara->y);
         }
     }
     return fogShade;
@@ -1158,7 +1159,7 @@ void x3_pxyAddClipPlanePair(PxyRowBits *plane, PxyRowBits *angle) {
  * (mode, progress, scale, push and the part mask), and sets render status 0x8000 and render level 0x8. Nothing is
  * stored unless a row is nonzero. */
 void x3_pxySetBreakup(PxyRowBits *plane, PxyRowBits *angle, int maskedPlaneCount, float x, float y, float z,
-                   u32 *planeMask) {
+                      u32 *planeMask) {
     if (plane->rowWords[0] != 0 || plane->rowWords[1] != 0 || plane->rowWords[2] != 0 || angle->rowWords[0] != 0 ||
         angle->rowWords[1] != 0 || angle->rowWords[2] != 0) {
         PxyModelRenderState *renderState = &x3_gPxyModelRenderStateStorage;
@@ -1496,10 +1497,10 @@ void x3_pxySetupShadowProjector(PxyModelHeader *modelHeader) {
             minV = shadow->repeatV ? shadow->height - 1 : shadow->y;
             maxV = shadow->repeatV ? shadow->y : shadow->y + shadow->height - 1;
             shadow->clamp = PXY_WRAP_VALUE(wrapU, wrapV, minU, maxU, minV, maxV);
-            shadow->uv.vector.y = (float)shadow->width / (float)texWidth;
-            shadow->uv.vector.x = (float)shadow->x / (float)texWidth + shadow->uv.vector.y * 0.5f;
-            shadow->uv.vector.w = -(float)shadow->height / (float)texHeight;
-            shadow->uv.vector.z = (float)shadow->y / (float)texHeight - shadow->uv.vector.w * 0.5f;
+            shadow->uv.vector.y = zgs_console_div((float)shadow->width, (float)texWidth);
+            shadow->uv.vector.x = zgs_console_div((float)shadow->x, (float)texWidth) + shadow->uv.vector.y * 0.5f;
+            shadow->uv.vector.w = zgs_console_div(-(float)shadow->height, (float)texHeight);
+            shadow->uv.vector.z = zgs_console_div((float)shadow->y, (float)texHeight) - shadow->uv.vector.w * 0.5f;
             x3_xglVectorScaleXYZ(&shadow->direction, &shadow->direction, -1.0f);
             shadow->lighting.direction.x = shadow->direction.x;
             shadow->lighting.direction.y = shadow->direction.y;
@@ -1633,9 +1634,11 @@ void x3_pxyUpdateHeaderTracks(PxyModelHeader *header) {
                 if ((x3_gPxyModelRenderStateStorage.next.renderStatus & PXY_STATUS_FLAG_100) == 0) {
                     /* The time is 24.8 fixed point. A picture at the part r of a logic frame shows the time r of the
                      * way from the logic frame before's (track_shown_back). */
-                    value = (float)(trackPart->time / 256) + (float)(trackPart->time % 256) / 256.0f - track_shown_back();
+                    value =
+                        (float)(trackPart->time / 256) + (float)(trackPart->time % 256) / 256.0f - track_shown_back();
                 }
-                value = zgs_console_fmod(value, (float)(trackPart->maxTime - trackPart->minTime)) + (float)trackPart->minTime;
+                value = zgs_console_fmod(value, (float)(trackPart->maxTime - trackPart->minTime)) +
+                        (float)trackPart->minTime;
                 result = x3_pxyInterpolateKeys(trackPart->keyCount, trackPart->keys, value, track->weight);
                 if (trackPart->trackValueKind == 2) {
                     float fraction;
@@ -1699,8 +1702,8 @@ void x3_pxyUpdateHeaderTracks(PxyModelHeader *header) {
                         value = branch->leafValue;
                     } else {
                         value = x3_pxyInterpolateKeys(branch->keyCount, branch->keys,
-                                                   track_shown_time(entry->time, entry->loopStart, entry->loopEnd),
-                                                   track->weight);
+                                                      track_shown_time(entry->time, entry->loopStart, entry->loopEnd),
+                                                      track->weight);
                     }
                     if (best < value) {
                         best = value;
@@ -1837,7 +1840,7 @@ float x3_pxyCalcFadeMetric(int cameraIndex, const Vector4 *point, float scale) {
     x3__CurMatrixSet(&camera->volume[0].viewMatrix);
     x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
     x3__CurRotTransPersClipScreen(&screen, point);
-    fadeMetric = (float)screen.z * scale / tanf(camera->travel.fov * 0.5f);
+    fadeMetric = zgs_console_div((float)screen.z * scale, tanf(camera->travel.fov * 0.5f));
     if (fadeMetric < 0.0f) {
         fadeMetric = 10000000.0f;
     }
@@ -1852,7 +1855,8 @@ void x3_pxyCalcModelBounds(PxyModelHeader *modelHeader) {
     DoublewordVector4 sphere;
     PxyModelHeader *subPack;
 
-    x3_xglVectorScaleXYZ(&sphere.vector, &pxyState.next.modelPosition, 1.0f / pxyState.next.modelScaleMax);
+    x3_xglVectorScaleXYZ(&sphere.vector, &pxyState.next.modelPosition,
+                         zgs_console_div(1.0f, pxyState.next.modelScaleMax));
     if (pxyState.next.jointMatrices == 0) {
         QuadwordCopy(&sphere, &modelHeader->sphere);
     }
@@ -1885,14 +1889,15 @@ void x3_pxyCalcCameraVisibility(void) {
 
     anyVisible = 0;
     modelHeader = x3_gPxyModelRenderStateStorage.next.modelHeader;
-    forceMask =
-        (x3_gPxyModelRenderStateStorage.next.renderStatus & 0x200000) | (x3_gPxyModelRenderStateStorage.drawFlags & 0x1000);
+    forceMask = (x3_gPxyModelRenderStateStorage.next.renderStatus & 0x200000) |
+                (x3_gPxyModelRenderStateStorage.drawFlags & 0x1000);
     x3_xglMatrixUnit(clipMatrix);
     for (i = 0; i < 4; i++) {
         camera = x3_xglStudioSelectGetActiveCamera(i);
         if (x3_pxyCameraEnabled[i] != 0 && camera != 0) {
-            if ((x3_gPxyModelRenderStateStorage.next.renderStatus & 0x800) || (x3_gPxyModelRenderStateStorage.next.renderLevel & 0x8) ||
-                (modelHeader->flags & 0x88) || forceMask != 0) {
+            if ((x3_gPxyModelRenderStateStorage.next.renderStatus & 0x800) ||
+                (x3_gPxyModelRenderStateStorage.next.renderLevel & 0x8) || (modelHeader->flags & 0x88) ||
+                forceMask != 0) {
                 x3_gPxyModelRenderStateStorage.next.cameraVisible[i] = 1;
             } else {
                 x3__ModelCalcClipInitMat1(camera->volume[0].planeSet[0], clipMatrix);
@@ -1923,8 +1928,9 @@ void x3_pxyCalcCameraVisibility(void) {
         }
     }
     if (anyVisible == 0) {
-        if (!(x3_gPxyModelRenderStateStorage.next.renderStatus & 0x800) && !(x3_gPxyModelRenderStateStorage.next.renderLevel & 0x8) &&
-            !(modelHeader->flags & 0x88) && forceMask == 0) {
+        if (!(x3_gPxyModelRenderStateStorage.next.renderStatus & 0x800) &&
+            !(x3_gPxyModelRenderStateStorage.next.renderLevel & 0x8) && !(modelHeader->flags & 0x88) &&
+            forceMask == 0) {
             x3_gPxyModelRenderStateStorage.next.renderStatus |= 0x10;
         }
     }
@@ -2022,7 +2028,7 @@ void x3_pxyCalcPartVisibility(PxyModelHeader *header) {
             for (k = 0; k < header->partCount; k++, part++) {
                 partBits = (part->flags & (PXY_PART_FLAG_20 | PXY_PART_FLAG_40)) ? bits : 0;
                 x3_xglMatrixMul(product, x3_gPxyModelRenderStateStorage.next.drawMatrix.rows,
-                             x3_gPxyModelRenderStateStorage.next.partMatrices[part->matrixIndex].rows);
+                                x3_gPxyModelRenderStateStorage.next.partMatrices[part->matrixIndex].rows);
                 visible = 1;
                 if (x3_xglCullingVolumeCount()) {
                     center = part->sphere;
@@ -2033,7 +2039,8 @@ void x3_pxyCalcPartVisibility(PxyModelHeader *header) {
                 }
                 x3__ModelCalcClipInitMat1(cam->volume[0].planeSet[0], product);
                 hit = x3__ModelCalcClipMat1(&part->sphere);
-                x3_gPxyModelRenderStateStorage.next.partVisibilityFlags[k] |= ((visible & hit) << camera) | mask64 | partBits;
+                x3_gPxyModelRenderStateStorage.next.partVisibilityFlags[k] |=
+                    ((visible & hit) << camera) | mask64 | partBits;
             }
         } else {
             int bits = (1 << camera) & 0xFF;
@@ -2053,7 +2060,8 @@ void x3_pxyCalcPartVisibility(PxyModelHeader *header) {
                         visible = x3_xglCullingPollCheck(cam, &sphere.vector) == 0;
                     }
                 }
-                x3__ModelCalcClipInitMat1(cam->volume[0].planeSet[0], x3_gPxyModelRenderStateStorage.next.drawMatrix.rows);
+                x3__ModelCalcClipInitMat1(cam->volume[0].planeSet[0],
+                                          x3_gPxyModelRenderStateStorage.next.drawMatrix.rows);
                 hit = x3__ModelCalcClipMat1(&sphere.vector);
                 *visBits++ |= ((visible & hit) << camera) | mask64 | partBits;
             }
@@ -2315,7 +2323,7 @@ int x3_pxySubmitModel(PxyModelHeader *modelHeader) {
             pxyState.next.clipPlanes->plane[i].row.component[3] = 1.0f;
             x3_xglMatrixStackLoad(pxyState.next.drawInverseMatrix.rows);
             x3_xglMatrixStackMulVector(&pxyState.next.clipPlanes->plane[i].row.vector,
-                                    &pxyState.next.clipPlanes->plane[i].row.vector);
+                                       &pxyState.next.clipPlanes->plane[i].row.vector);
             x3_xglMatrixStackRotY(pxyState.next.clipPlanes->angle[i].row.component[1]);
             x3_xglMatrixStackRotX(pxyState.next.clipPlanes->angle[i].row.component[0]);
             x3_xglMatrixStackMulVector(&vector.row.vector, &vector.row.vector);
@@ -2325,8 +2333,8 @@ int x3_pxySubmitModel(PxyModelHeader *modelHeader) {
             pxyState.next.clipPlanes->plane[i] = vector;
             pxyState.next.clipPlanes->angle[i].row.component[0] = pxyState.next.clipPlanes->angle[i].row.component[2];
             pxyState.next.clipPlanes->angle[i].row.component[1] = pxyState.next.clipPlanes->angle[i].row.component[3];
-            pxyState.next.clipPlanes->angle[i].row.component[2] =
-                pxyState.next.clipPlanes->angle[i].row.component[0] + pxyState.next.clipPlanes->angle[i].row.component[1];
+            pxyState.next.clipPlanes->angle[i].row.component[2] = pxyState.next.clipPlanes->angle[i].row.component[0] +
+                                                                  pxyState.next.clipPlanes->angle[i].row.component[1];
         }
     }
     if (pxyState.next.parentHeader != 0) {
@@ -2340,7 +2348,8 @@ int x3_pxySubmitModel(PxyModelHeader *modelHeader) {
                 index = PXY_SLOT_COUNT - 1;
             }
             remaining--;
-            if (pxyState.slots[index].packet != 0 && pxyState.slots[index].packet->modelHeader == pxyState.next.parentHeader) {
+            if (pxyState.slots[index].packet != 0 &&
+                pxyState.slots[index].packet->modelHeader == pxyState.next.parentHeader) {
                 slot = &pxyState.slots[index];
                 parentPacket = slot->packet;
                 pxyState.next.currentLight = parentPacket->currentLight;
@@ -2369,10 +2378,10 @@ int x3_pxySubmitModel(PxyModelHeader *modelHeader) {
             pxyState.next.reflTransparency = 0;
             pxyState.next.fadeAlpha = 0;
         } else if (pxyState.next.fadeMetric < fadeFullDistance) {
-            pxyState.next.reflTransparency *=
-                1.0f - (fadeFullDistance - pxyState.next.fadeMetric) / (fadeFullDistance - fadeZeroDistance);
-            pxyState.next.fadeAlpha *=
-                1.0f - (fadeFullDistance - pxyState.next.fadeMetric) / (fadeFullDistance - fadeZeroDistance);
+            pxyState.next.reflTransparency *= 1.0f - zgs_console_div((fadeFullDistance - pxyState.next.fadeMetric),
+                                                                     (fadeFullDistance - fadeZeroDistance));
+            pxyState.next.fadeAlpha *= 1.0f - zgs_console_div((fadeFullDistance - pxyState.next.fadeMetric),
+                                                              (fadeFullDistance - fadeZeroDistance));
         }
         if (pxyState.next.renderLevel & 0x800) {
             pxyState.next.reflTransparency = 0;
@@ -2391,7 +2400,8 @@ int x3_pxySubmitModel(PxyModelHeader *modelHeader) {
         if (pxyState.next.fadeMetric < hiddenDistance) {
             fadeFactor = 0;
         } else if (pxyState.next.fadeMetric < visibleDistance) {
-            fadeFactor *= 1.0f - (visibleDistance - pxyState.next.fadeMetric) / (visibleDistance - hiddenDistance);
+            fadeFactor *= 1.0f - zgs_console_div((visibleDistance - pxyState.next.fadeMetric),
+                                                 (visibleDistance - hiddenDistance));
         }
         if (fadeFactor <= 0.0f) {
             x3_pxyResetGlobals();
@@ -2413,7 +2423,8 @@ int x3_pxySubmitModel(PxyModelHeader *modelHeader) {
 
             part = pxyState.next.parts;
             for (index = 0; index < modelHeader->partCount; index++, part++) {
-                if (pxyState.next.hideMask->bits[(s16)(part->matrixIndex >> 5)] & (1 << (s16)(part->matrixIndex & 0x1F))) {
+                if (pxyState.next.hideMask->bits[(s16)(part->matrixIndex >> 5)] &
+                    (1 << (s16)(part->matrixIndex & 0x1F))) {
                     pxyState.next.partVisibilityFlags[index] &= ~PXY_PART_VISIBLE;
                 }
             }
@@ -2567,7 +2578,8 @@ int x3_pxySubmitModel(PxyModelHeader *modelHeader) {
                         if (!(packet->partVisibilityFlags[part->index] & PXY_PART_VISIBLE)) {
                             continue;
                         }
-                        if ((modelHeader->flags & 1) && !(packet->partVisibilityFlags[part->index] & PXY_PART_CAMERA_MASK)) {
+                        if ((modelHeader->flags & 1) &&
+                            !(packet->partVisibilityFlags[part->index] & PXY_PART_CAMERA_MASK)) {
                             continue;
                         }
                         if (batch->firstDrawEntry + batch->drawEntryCount >= PXY_OPAQUE_ENTRY_END) {
@@ -2599,7 +2611,8 @@ int x3_pxySubmitModel(PxyModelHeader *modelHeader) {
                         if (part->flags & 0x10) {
                             continue;
                         }
-                        if ((modelHeader->flags & 1) && !(packet->partVisibilityFlags[part->index] & PXY_PART_CAMERA_MASK)) {
+                        if ((modelHeader->flags & 1) &&
+                            !(packet->partVisibilityFlags[part->index] & PXY_PART_CAMERA_MASK)) {
                             continue;
                         }
                         if (translucentBatch->firstDrawEntry + translucentBatch->drawEntryCount >=
@@ -2795,10 +2808,12 @@ int x3_pxySubmitModel(PxyModelHeader *modelHeader) {
                             w->out = w->buffer;
                             w->cursor = w->group->sorted;
                             for (w->j = 0; w->j < w->group->count; w->j++, w->cursor++) {
-                                memcpy(w->out, PXY_ENTRY_AT(w->entries, (*w->cursor)->start), (*w->cursor)->count * sizeof(PxyDrawEntry));
+                                memcpy(w->out, PXY_ENTRY_AT(w->entries, (*w->cursor)->start),
+                                       (*w->cursor)->count * sizeof(PxyDrawEntry));
                                 w->out += (*w->cursor)->count;
                             }
-                            memcpy(PXY_ENTRY_AT(w->entries, w->group->start), w->buffer, w->group->entryCount * sizeof(PxyDrawEntry));
+                            memcpy(PXY_ENTRY_AT(w->entries, w->group->start), w->buffer,
+                                   w->group->entryCount * sizeof(PxyDrawEntry));
                         }
                     }
                 }
@@ -2887,7 +2902,8 @@ int x3_pxyModelEnqueue(PxyModelHeader *modelHeader) {
 
             part = pxyState.next.parts;
             for (index = 0; index < modelHeader->partCount; index++, part++) {
-                if (pxyState.next.hideMask->bits[(s16)(part->matrixIndex >> 5)] & (1 << (s16)(part->matrixIndex & 0x1F))) {
+                if (pxyState.next.hideMask->bits[(s16)(part->matrixIndex >> 5)] &
+                    (1 << (s16)(part->matrixIndex & 0x1F))) {
                     pxyState.next.partVisibilityFlags[index] &= ~PXY_PART_VISIBLE;
                 }
             }
@@ -3063,9 +3079,7 @@ void x3_pxyPlayEntryGroupFiltered(int group, int filter) {
  * -1 for another queue. */
 int x3_nmlModelQueueUsage(int queue, int *limit) {
     switch (queue) {
-    case 0:
-        *limit = (int)(sizeof(pxyState.entryQueue) / sizeof(pxyState.entryQueue[0]));
-        return pxyState.entryCount;
+    case 0: *limit = (int)(sizeof(pxyState.entryQueue) / sizeof(pxyState.entryQueue[0])); return pxyState.entryCount;
     case 1:
         *limit = (int)(sizeof(pxyState.drawEntryTable) / sizeof(pxyState.drawEntryTable[0]));
         return pxyState.opaqueEntryCursor + (pxyState.translucentEntryCursor - 0x1000);
@@ -3159,7 +3173,6 @@ int x3_pxyPacketExcludesPart(PxyPacket *packet, PxyDrawWork *work) {
     return 0;
 }
 
-
 int x3_pxyPacketExcludesPart(PxyPacket *packet, PxyDrawWork *work);
 
 /* A secondPartFlags byte of a part that has no second part. */
@@ -3173,7 +3186,8 @@ void x3_pxyFrameOpenDepthByAlphaMsb(u32 frameMask, u32 frameBase);
 
 /* A part whose matrix has a strength byte draws in the second-part pass (x3_pxyDrawBatchPass), not in the others. */
 static int second_part_drawn_apart(const PxyDrawWork *work) {
-    return work->packet->secondPartFlags != 0 && work->packet->secondPartFlags[work->part->index] != PXY_SECOND_PART_NONE;
+    return work->packet->secondPartFlags != 0 &&
+           work->packet->secondPartFlags[work->part->index] != PXY_SECOND_PART_NONE;
 }
 
 /* Whether the textures of a part are sent: not while the draw flag 0x40 or the packet's state flag 4 turns them off. */
@@ -3239,7 +3253,8 @@ void x3_pxyDrawShadowReceivers(int caster, u32 frameBase) {
         Matrix local;
 
         pxyDrawWork->batch = pxyState.overlayBatches[i];
-        if ((pxyState.drawFlags & 0x10) && !(pxyState.drawFlags & 0x40000) && (packet->shadowMode == 1 || packet->shadowMode == 4) &&
+        if ((pxyState.drawFlags & 0x10) && !(pxyState.drawFlags & 0x40000) &&
+            (packet->shadowMode == 1 || packet->shadowMode == 4) &&
             packet->shadowHeightLower < packet->shadowHeightUpper) {
             v = (AlignedVector4){0.0f, -1.0f, 0.0f, 0.0f};
             v.w = -(v.x * packet->modelPosition.x + v.y * packet->shadowHeightLower + v.z * packet->modelPosition.z);
@@ -3266,7 +3281,8 @@ void x3_pxyDrawShadowReceivers(int caster, u32 frameBase) {
             if (pass != 0) {
                 pxyDrawWork->batch = pxyDrawWork->batch->translucent;
             }
-            if (!((x3_pxyCameraEnabled[pxyState.camera] == 1 || pxyState.camera == pxyDrawWork->batch->packet->activeCameraIndex) &&
+            if (!((x3_pxyCameraEnabled[pxyState.camera] == 1 ||
+                   pxyState.camera == pxyDrawWork->batch->packet->activeCameraIndex) &&
                   pxyDrawWork->batch->packet->cameraVisible[pxyState.camera] != 0)) {
                 continue;
             }
@@ -3325,9 +3341,9 @@ void x3_pxyDrawShadowReceivers(int caster, u32 frameBase) {
                 }
                 if (pxyState.drawFlags & 0x10) {
                     Vu0AddVectorXYZ(&box[0], &pxyDrawWork->part->boundsMax,
-                                             pxyDrawWork->batch->packet->drawMatrix.rows[3]);
+                                    pxyDrawWork->batch->packet->drawMatrix.rows[3]);
                     Vu0AddVectorXYZ(&box[1], &pxyDrawWork->part->boundsMin,
-                                             pxyDrawWork->batch->packet->drawMatrix.rows[3]);
+                                    pxyDrawWork->batch->packet->drawMatrix.rows[3]);
                     if (shadow->min.x > box[0].x || shadow->min.y > box[0].y || shadow->min.z > box[0].z ||
                         shadow->max.x < box[1].x || shadow->max.y < box[1].y || shadow->max.z < box[1].z) {
                         continue;
@@ -3407,10 +3423,10 @@ void x3_pxyDrawShadowReceivers(int caster, u32 frameBase) {
                     }
                     x3_xglMatrixMul(local.rows, shadow->textureInverse.rows, pxyDrawWork->packet->drawMatrix.rows);
                     x3_xglMatrixMul(local.rows, local.rows,
-                                 pxyDrawWork->packet->partMatrices[pxyDrawWork->part->matrixIndex].rows);
+                                    pxyDrawWork->packet->partMatrices[pxyDrawWork->part->matrixIndex].rows);
                     x3_pxyEmitShadowProjection(&local, &shadow->uv.vector);
                     x3_xglMatrixMul(local.rows, pxyDrawWork->packet->drawMatrix.rows,
-                                 pxyDrawWork->packet->partMatrices[pxyDrawWork->part->matrixIndex].rows);
+                                    pxyDrawWork->packet->partMatrices[pxyDrawWork->part->matrixIndex].rows);
                     x3_xglMatrixInverse(local.rows, local.rows);
                     shadow->center.w = 1.0f;
                     x3_xglVectorMulMat(&sphere, local.rows, &shadow->center);
@@ -3432,7 +3448,8 @@ void x3_pxyDrawShadowReceivers(int caster, u32 frameBase) {
                     x3_pxyEmitShadowReceiver(&local);
                     pxyDrawWork->packet->renderStatus |= 0x20000000;
                     x3_pxyPacketUploadBoneMatrices();
-                    if ((pxyDrawWork->batch->batchFlags & 0x40000000) || pxyDrawWork->lastPacket != pxyDrawWork->packet) {
+                    if ((pxyDrawWork->batch->batchFlags & 0x40000000) ||
+                        pxyDrawWork->lastPacket != pxyDrawWork->packet) {
                         x3_pxyPacketUploadMatrices();
                     }
                     x3_pxyDrawPartData();
@@ -3506,7 +3523,8 @@ void x3_pxyDrawShadowPass(u32 frameBase) {
             translucent = 1;
             pxyDrawWork->batch = pxyDrawWork->batch->translucent;
         }
-        if (!((x3_pxyCameraEnabled[pxyState.camera] == 1 || pxyState.camera == pxyDrawWork->batch->packet->activeCameraIndex) &&
+        if (!((x3_pxyCameraEnabled[pxyState.camera] == 1 ||
+               pxyState.camera == pxyDrawWork->batch->packet->activeCameraIndex) &&
               (pxyDrawWork->batch->packet->renderStatus & 2) &&
               pxyDrawWork->batch->packet->cameraVisible[pxyState.camera] != 0 &&
               (pxyDrawWork->batch->packet->shadowMode == 1 || pxyDrawWork->batch->packet->shadowMode == 5 ||
@@ -3534,7 +3552,8 @@ void x3_pxyDrawShadowPass(u32 frameBase) {
         x3_pxyPacketUploadModelState(pxyDrawWork->batch->packet->renderStatus & 4, pxyDrawWork->batch->packet);
         x3_pxyPacketSelectMode(pxyDrawWork->batch->packet);
         pxyDrawWork->entry = &pxyState.drawEntryTable[pxyDrawWork->batch->firstDrawEntry];
-        for (pxyDrawWork->i = 0; pxyDrawWork->i < pxyDrawWork->batch->drawEntryCount; pxyDrawWork->i++, pxyDrawWork->entry++) {
+        for (pxyDrawWork->i = 0; pxyDrawWork->i < pxyDrawWork->batch->drawEntryCount;
+             pxyDrawWork->i++, pxyDrawWork->entry++) {
             pxyDrawWork->packet = pxyDrawWork->entry->packet;
             pxyDrawWork->part = pxyDrawWork->entry->part;
             pxyDrawWork->packet->renderStatus |= PXY_STATUS_SHADOW_CAMERA;
@@ -3584,7 +3603,8 @@ void x3_pxyDrawMode3Pass(u32 frameBase) {
             translucent = 1;
             pxyDrawWork->batch = pxyDrawWork->batch->translucent;
         }
-        if (!((x3_pxyCameraEnabled[pxyState.camera] == 1 || pxyState.camera == pxyDrawWork->batch->packet->activeCameraIndex) &&
+        if (!((x3_pxyCameraEnabled[pxyState.camera] == 1 ||
+               pxyState.camera == pxyDrawWork->batch->packet->activeCameraIndex) &&
               pxyDrawWork->batch->packet->cameraVisible[pxyState.camera] != 0 &&
               pxyDrawWork->batch->packet->shadowMode == 3 && pxyDrawWork->batch->packet->shadowMatrix != 0)) {
             continue;
@@ -3608,7 +3628,8 @@ void x3_pxyDrawMode3Pass(u32 frameBase) {
         pxyState.drawPass = translucent;
         x3_pxyPacketSetSecondPass(pxyState.drawPass);
         pxyDrawWork->entry = &pxyState.drawEntryTable[pxyDrawWork->batch->firstDrawEntry];
-        for (pxyDrawWork->i = 0; pxyDrawWork->i < pxyDrawWork->batch->drawEntryCount; pxyDrawWork->i++, pxyDrawWork->entry++) {
+        for (pxyDrawWork->i = 0; pxyDrawWork->i < pxyDrawWork->batch->drawEntryCount;
+             pxyDrawWork->i++, pxyDrawWork->entry++) {
             pxyDrawWork->packet = pxyDrawWork->entry->packet;
             pxyDrawWork->part = pxyDrawWork->entry->part;
             if (pxyDrawWork->packet->shadowMatrix == 0) {
@@ -3638,7 +3659,6 @@ void x3_pxyDrawMode3Pass(u32 frameBase) {
     x3_pxyPacketSetSecondPass(pxyState.drawPass);
 }
 
-
 /* Draws the screen-sampled parts of batch: a copy of the picture for them to read, then their entries. */
 void x3_pxyDrawScreenSampledParts(PxyBatch *batch, u32 frameBase) {
 
@@ -3651,7 +3671,7 @@ void x3_pxyDrawScreenSampledParts(PxyBatch *batch, u32 frameBase) {
         return;
     }
     x3_pxyEmitTarget(1, x3_gRenderStateBlock.texture_base, 0);
-    
+
     x3_pxyEmitDepthMask(1, 1);
     x3_pxyEmitTest(1, 0, 0, 0, 0, 0, 0, 1, 1);
     x3_pxyEmitPictureTexture(x3_gRenderStateBlock.display_buffer_base << 5, 1);
@@ -3676,7 +3696,8 @@ void x3_pxyDrawScreenSampledParts(PxyBatch *batch, u32 frameBase) {
     x3_pxyPacketSelectMode(pxyDrawWork->batch->packet);
     pxyDrawWork->entry = &pxyState.drawEntryTable[pxyDrawWork->batch->firstDrawEntry];
     x3_nmlPacketSendScreenSampleState();
-    for (pxyDrawWork->i = 0; pxyDrawWork->i < pxyDrawWork->batch->drawEntryCount; pxyDrawWork->i++, pxyDrawWork->entry++) {
+    for (pxyDrawWork->i = 0; pxyDrawWork->i < pxyDrawWork->batch->drawEntryCount;
+         pxyDrawWork->i++, pxyDrawWork->entry++) {
         u32 status;
 
         pxyDrawWork->packet = pxyDrawWork->entry->packet;
@@ -3776,7 +3797,8 @@ void x3_pxyDrawFrameMaskParts(PxyBatch *batch, u32 frameBase) {
     x3_pxyPacketUploadModelState(pxyDrawWork->batch->packet->renderStatus & 4, pxyDrawWork->batch->packet);
     x3_pxyPacketSelectMode(pxyDrawWork->batch->packet);
     pxyDrawWork->entry = &pxyState.drawEntryTable[pxyDrawWork->batch->firstDrawEntry];
-    for (pxyDrawWork->i = 0; pxyDrawWork->i < pxyDrawWork->batch->drawEntryCount; pxyDrawWork->i++, pxyDrawWork->entry++) {
+    for (pxyDrawWork->i = 0; pxyDrawWork->i < pxyDrawWork->batch->drawEntryCount;
+         pxyDrawWork->i++, pxyDrawWork->entry++) {
         pxyDrawWork->packet = pxyDrawWork->entry->packet;
         pxyDrawWork->part = pxyDrawWork->entry->part;
         if (!(pxyDrawWork->packet->partVisibilityFlags[pxyDrawWork->part->index] & pxyDrawWork->cameraBit)) {
@@ -3808,7 +3830,6 @@ void x3_pxyDrawFrameMaskParts(PxyBatch *batch, u32 frameBase) {
     x3_nmlPacketClrMatrixCache();
 }
 
-
 /* Draws the entries of `batch` in draw mode `mode` into the frame at frameBase. `frameMask` is or-ed into the
  * write mask of the batch. A part is drawn only in the modes its flags select: flag 4 parts in mode 1 and only there,
  * flag 0x2000 parts (or every part of a model with state flag 8) in mode 2, and parts that are hidden-capable (packet
@@ -3828,7 +3849,8 @@ void x3_pxyDrawBatch(int mode, PxyBatch *batch, u32 frameBase, int frameMask) {
     x3_nmlPacketClrModelCache();
     x3_nmlPacketClrMatrixCache();
     x3_pxyEmitTarget(1, pxyDrawWork->frameBase, pxyDrawWork->frameMask | pxyDrawWork->batch->packet->frameMask);
-    x3_pxyEmitTarget(2, pxyDrawWork->frameBase, pxyDrawWork->frameMask | pxyDrawWork->batch->packet->frameMask | 0xFF000000);
+    x3_pxyEmitTarget(2, pxyDrawWork->frameBase,
+                     pxyDrawWork->frameMask | pxyDrawWork->batch->packet->frameMask | 0xFF000000);
     x3_pxyPacketUploadModelState(pxyDrawWork->batch->packet->renderStatus & 4, pxyDrawWork->batch->packet);
     x3_pxyPacketSelectMode(pxyDrawWork->batch->packet);
     if ((pxyDrawWork->batch->batchFlags & 0x6920000) || (pxyDrawWork->batch->packet->stateFlags3E4 & 8)) {
@@ -3991,7 +4013,8 @@ void x3_pxyDrawBatchPass(int mode, PxyBatch *batch, u32 frameBase, int frameMask
     x3_nmlPacketClrModelCache();
     x3_nmlPacketClrMatrixCache();
     x3_pxyEmitTarget(1, pxyDrawWork->frameBase, pxyDrawWork->frameMask | pxyDrawWork->batch->packet->frameMask);
-    x3_pxyEmitTarget(2, pxyDrawWork->frameBase, pxyDrawWork->frameMask | pxyDrawWork->batch->packet->frameMask | 0xFF000000);
+    x3_pxyEmitTarget(2, pxyDrawWork->frameBase,
+                     pxyDrawWork->frameMask | pxyDrawWork->batch->packet->frameMask | 0xFF000000);
     x3_pxyPacketUploadModelState(pxyDrawWork->batch->packet->renderStatus & 4, pxyDrawWork->batch->packet);
     x3_pxyPacketSelectMode(pxyDrawWork->batch->packet);
     if (pxyDrawWork->batch->batchFlags & 0x6920000) {
@@ -4466,7 +4489,6 @@ void x3_pxyDrawSeparateBatches(int mode, u32 frameBase) {
     x3_pxyEmitTarget(2, frameBase, 0xFF000000);
 }
 
-
 /* Draws the queued model batches of the camera pxyState.camera: the passes the draw flags ask for, the draw callbacks
  * and the alpha pass. */
 void x3_pxyRenderModelBatches(void) {
@@ -4490,11 +4512,11 @@ void x3_pxyRenderModelBatches(void) {
     /* Episode III: draw flag 0x100 draws the separate batches alone, in place of every other pass. */
     if (!(pxyState.drawFlags & 0x100)) {
         /* The water's reflection picture: the parts of draw mode 1 into the work page. The original then copied the
-         * camera's window of the page at half its size into the corner of the display page and that corner back into the
-         * corner of the work page, where the water's second pass read it. The port keeps the picture at its full size in
-         * the work page and the water samples it there (tiWaterEmitStrip of xgl_packet_unpack.c), as the surface pass
-         * samples its copy of the picture at its full size: the rasteriser's clamp to the corner, which kept the bent
-         * look-ups inside the halved picture, is the clamp to the whole page here. */
+         * camera's window of the page at half its size into the corner of the display page and that corner back into
+         * the corner of the work page, where the water's second pass read it. The port keeps the picture at its full
+         * size in the work page and the water samples it there (tiWaterEmitStrip of xgl_packet_unpack.c), as the
+         * surface pass samples its copy of the picture at its full size: the rasteriser's clamp to the corner, which
+         * kept the bent look-ups inside the halved picture, is the clamp to the whole page here. */
         if (pxyState.drawFlags & 1) {
             x3_pxyPacketQueueCameraScissor();
             x3_xglPacketInitVuState();
@@ -4612,13 +4634,14 @@ static void pxy_draw_shadow_casters(void) {
     x3_pxyPacketSetSecondPass(pxyState.drawPass);
     for (i = 0; i < pxyState.overlayBatchCount; i++) {
         batch = pxyState.overlayBatches[i];
-        if ((x3_pxyCameraEnabled[0] == 1 || batch->packet->activeCameraIndex == 0) && batch->packet->cameraVisible[0] != 0)
+        if ((x3_pxyCameraEnabled[0] == 1 || batch->packet->activeCameraIndex == 0) &&
+            batch->packet->cameraVisible[0] != 0)
             x3_pxyDrawBatch(0, batch, x3_gRenderStateBlock.display_buffer_base, 0);
     }
     batch = pxyState.firstBatch;
     while (pxyState.firstBatch != 0) {
-        if ((x3_pxyCameraEnabled[0] == 1 || batch->packet->activeCameraIndex == 0) && batch->packet->cameraVisible[0] != 0 &&
-            !(batch->packet->renderStatus & 0x10))
+        if ((x3_pxyCameraEnabled[0] == 1 || batch->packet->activeCameraIndex == 0) &&
+            batch->packet->cameraVisible[0] != 0 && !(batch->packet->renderStatus & 0x10))
             x3_pxyDrawBatch(0, batch, x3_gRenderStateBlock.display_buffer_base, 0);
         if (batch->nextBatch < 0)
             break;
@@ -4733,11 +4756,9 @@ f32 x3_pxyStatTranslucentEntryUsagePercentGet(void) {
     return pxyState.translucentEntryUsagePercent;
 }
 
-
 void x3_pxyStatFrameCopyRequestSet(void) {
     pxyState.frameCopyRequest = 1;
 }
-
 
 /* The copy of the finished picture into the work buffer, when a caller asked for it this
  * frame: the render step calls it after the frame's draws. */
@@ -4770,7 +4791,7 @@ void x3_nmlModelConstruct(void) {
 
 /* ---- data of this TU (scaffold items recovered in C) ---- */
 int x3_gPxyFadeRampIndexTable[32] = {0, 1, 2,  3,  4,  5,  6,  7,  16, 17, 18, 19, 20, 21, 22, 23,
-                                  8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31};
+                                     8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31};
 
 int x3_pxyCameraEnabled[4] = {0};
 

@@ -670,7 +670,6 @@ void x3_drawEnvSetCameraScissor(void) {
     filterScissor[3] = (s32)camera->screen.window.component[3] - 1;
 }
 
-
 extern f32 x3_gXglPacketBudgetMargin;
 
 /* Stores the safety margin of the packet budget in gXglPacketBudgetMargin (checked by xglFilterPacketBudgetExceeded).
@@ -737,7 +736,7 @@ s32 x3_interpolateLinearFixed16(s32 mapInput, s32 mapMin, s32 mapMax, s32 scaled
     mapOffset = mapInput - mapMin;
     scaledSpan = scaledMax - scaledMin;
     mapSpan = mapMax - mapMin;
-    return ((mapOffset * (scaledSpan / mapSpan)) + scaledMin) * 16.0f;
+    return ((mapOffset * (zgs_console_div(scaledSpan, mapSpan))) + scaledMin) * 16.0f;
 }
 
 /* Maps mapInput from [mapMin, mapMax] linearly onto [scaledMin, scaledMax]. */
@@ -749,7 +748,7 @@ s32 x3_interpolateLinear(s32 mapInput, s32 mapMin, s32 mapMax, s32 scaledMin, s3
     mapOffset = mapInput - mapMin;
     scaledSpan = scaledMax - scaledMin;
     mapSpan = mapMax - mapMin;
-    return (mapOffset * (scaledSpan / mapSpan)) + scaledMin;
+    return (mapOffset * (zgs_console_div(scaledSpan, mapSpan))) + scaledMin;
 }
 
 /* One vertex of a list: x and y as the original's vertex words (the drawing origin added), u and v in sixteenths of a
@@ -762,7 +761,6 @@ static void filterVertex(X3DrawVertex *vertex, s32 xWord, s32 yWord, u32 z, u32 
     vertex->u = u;
     vertex->v = v;
 }
-
 
 typedef struct WindowCopy {
     s32 unmodeled_00;
@@ -828,22 +826,24 @@ void x3_filterBlurDraw(WindowCopy *copy) {
     }
     if (x3_xglRenderScaledModeIsOn()) {
         if (fromDisplay) {
-            textureLeft = (u32)camera->screen.window.vector.x * 1.25 * 16.0 + (insetLeft << 4);
-            textureRight = (u32)camera->screen.window.vector.z * 1.25 * 16.0 - (insetRight << 4);
+            textureLeft =
+                ZGS_DOUBLE(zgs_console_to_uint(camera->screen.window.vector.x) * 1.25 * 16.0 + (insetLeft << 4));
+            textureRight =
+                ZGS_DOUBLE(zgs_console_to_uint(camera->screen.window.vector.z) * 1.25 * 16.0 - (insetRight << 4));
         } else {
-            textureLeft = ((u32)camera->screen.window.vector.x + insetLeft) << 4;
-            textureRight = ((u32)camera->screen.window.vector.z - insetRight) << 4;
+            textureLeft = (zgs_console_to_uint(camera->screen.window.vector.x) + insetLeft) << 4;
+            textureRight = (zgs_console_to_uint(camera->screen.window.vector.z) - insetRight) << 4;
         }
     } else {
-        textureLeft = ((u32)camera->screen.window.vector.x + insetLeft) << 4;
-        textureRight = ((u32)camera->screen.window.vector.z - insetRight) << 4;
+        textureLeft = (zgs_console_to_uint(camera->screen.window.vector.x) + insetLeft) << 4;
+        textureRight = (zgs_console_to_uint(camera->screen.window.vector.z) - insetRight) << 4;
     }
-    textureTop = ((u32)camera->screen.window.vector.y + insetTop) << 4;
-    textureBottom = ((u32)camera->screen.window.vector.w - insetBottom) << 4;
-    left = ((u32)camera->screen.window.vector.x << 4) + (offsetX << 4) + DRAW_VERTEX_ORIGIN_X;
-    right = ((u32)camera->screen.window.vector.z << 4) + (offsetX << 4) + DRAW_VERTEX_ORIGIN_X;
-    top = ((u32)camera->screen.window.vector.y << 4) + (offsetY << 4) + DRAW_VERTEX_ORIGIN_Y;
-    bottom = ((u32)camera->screen.window.vector.w << 4) + (offsetY << 4) + DRAW_VERTEX_ORIGIN_Y;
+    textureTop = (zgs_console_to_uint(camera->screen.window.vector.y) + insetTop) << 4;
+    textureBottom = (zgs_console_to_uint(camera->screen.window.vector.w) - insetBottom) << 4;
+    left = (zgs_console_to_uint(camera->screen.window.vector.x) << 4) + (offsetX << 4) + DRAW_VERTEX_ORIGIN_X;
+    right = (zgs_console_to_uint(camera->screen.window.vector.z) << 4) + (offsetX << 4) + DRAW_VERTEX_ORIGIN_X;
+    top = (zgs_console_to_uint(camera->screen.window.vector.y) << 4) + (offsetY << 4) + DRAW_VERTEX_ORIGIN_Y;
+    bottom = (zgs_console_to_uint(camera->screen.window.vector.w) << 4) + (offsetY << 4) + DRAW_VERTEX_ORIGIN_Y;
     /* The source: the picture before (the scaled mode's display page, 640 wide) or the work page. */
     if (!fromDisplay) {
         textureBase = RENDER_PAGES.work_buffer_base;
@@ -870,7 +870,6 @@ void x3_filterBlurDraw(WindowCopy *copy) {
     }
     x3_pageDone();
 }
-
 
 typedef struct MosaicParams {
     u8 unmodeled_00[4];
@@ -958,13 +957,11 @@ void x3_filterMosaicDraw(MosaicParams *params, XglPacket *packet) {
             s32 v = ((y & mask) << 4) + 8;
 
             xEnd = mosaicRunEnd(x, x1, mask);
-            x3_pageDrawSprite(&draw, DRAW_X(x), DRAW_Y(y), DRAW_X(xEnd), DRAW_Y(yEnd), u, v, u, v,
-                              (u32)depth, rgba);
+            x3_pageDrawSprite(&draw, DRAW_X(x), DRAW_Y(y), DRAW_X(xEnd), DRAW_Y(yEnd), u, v, u, v, (u32)depth, rgba);
         }
     }
     x3_pageDone();
 }
-
 
 /* Screen quad of the filter passes: the rectangle and its colour, read from the caller's record. */
 typedef struct ScreenQuad {
@@ -1043,7 +1040,6 @@ void x3_filterMonotoneDraw(ScreenFilter *filter, XglPacket *vifPacket) {
                    "the MONOTONE filter needs a grey picture of a capture, which the render services lack");
     }
 }
-
 
 struct DrawEnvRecord *x3_drawEnvGetRecord(void);
 
@@ -1125,7 +1121,7 @@ again:
     elapsed = *elapsedPtr;
     duration = crossFade->duration;
     kind = crossFade->kind;
-    alpha = 128.0f - (f32)elapsed / (f32)duration * 128.0f;
+    alpha = 128.0f - zgs_console_div((f32)elapsed, (f32)duration) * 128.0f;
     done = elapsed == duration;
     paused = crossFade->paused;
     switch (crossFade->state) {
@@ -1136,15 +1132,15 @@ again:
         default: x3_drawEnvSetLarge(); break;
         case 1: x3_drawEnvSetHalfDraw(); break;
         case 2:
-            setWindowPages(x3_gRenderStateBlock.display_buffer_base, x3_gRenderStateBlock.aux_page, 8, 8, 0, 2, 128, 3, 0, 0, 0x200, 0x1C0,
-                           0, 0, 0x200, 0xE0);
+            setWindowPages(x3_gRenderStateBlock.display_buffer_base, x3_gRenderStateBlock.aux_page, 8, 8, 0, 2, 128, 3,
+                           0, 0, 0x200, 0x1C0, 0, 0, 0x200, 0xE0);
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 32;
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 33;
             x3_drawEnvSendRecordPacket();
             break;
         case 3:
-            setWindowPages(x3_gRenderStateBlock.display_buffer_base, x3_gRenderStateBlock.aux_page, 8, 4, 0, 2, 128, 3, 0, 0, 0x200, 0x1C0,
-                           0, 0, 0x100, 0x1C0);
+            setWindowPages(x3_gRenderStateBlock.display_buffer_base, x3_gRenderStateBlock.aux_page, 8, 4, 0, 2, 128, 3,
+                           0, 0, 0x200, 0x1C0, 0, 0, 0x100, 0x1C0);
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 34;
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 35;
             x3_drawEnvSendRecordPacket();
@@ -1175,15 +1171,15 @@ again:
             x3_drawEnvSendHalfDisplayArea();
             break;
         case 2:
-            setWindowPages(x3_gRenderStateBlock.aux_page, x3_gRenderStateBlock.display_buffer_base, 8, 8, 2, 0, alpha, 0, 0, 0, 0x200, 0xE0,
-                           0, 0, 0x200, 0x1C0);
+            setWindowPages(x3_gRenderStateBlock.aux_page, x3_gRenderStateBlock.display_buffer_base, 8, 8, 2, 0, alpha,
+                           0, 0, 0, 0x200, 0xE0, 0, 0, 0x200, 0x1C0);
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 40;
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 41;
             x3_drawEnvSendRecordPacket();
             break;
         case 3:
-            setWindowPages(x3_gRenderStateBlock.aux_page, x3_gRenderStateBlock.display_buffer_base, 4, 8, 2, 0, alpha, 0, 0, 0, 0x100,
-                           0x1C0, 0, 0, 0x200, 0x1C0);
+            setWindowPages(x3_gRenderStateBlock.aux_page, x3_gRenderStateBlock.display_buffer_base, 4, 8, 2, 0, alpha,
+                           0, 0, 0, 0x100, 0x1C0, 0, 0, 0x200, 0x1C0);
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 42;
             x3_drawEnvGetRecord()->flags.all |= (u64)1 << 43;
             x3_drawEnvSendRecordPacket();
@@ -1337,7 +1333,6 @@ void x3_filterSwell2Draw(WaveFilter *filter, XglPacket *packet) {
     x3_pageDone();
 }
 
-
 typedef struct WavyBlurParams {
     u8 unmodeled_00[4];
     s32 alpha;         /* +0x04: copied into every tile */
@@ -1364,7 +1359,7 @@ typedef struct WarpVertex {
 } WarpVertex;
 
 #define DRAW_ENV_SET_BLOCK(record, destX, destY, destW, destH, srcW, srcH)                                             \
-    (record) = x3_drawEnvGetRecord();                                                                                     \
+    (record) = x3_drawEnvGetRecord();                                                                                  \
     (record)->blendFix = 0x80;                                                                                         \
     (record)->blendMode = 3;                                                                                           \
     (record)->sourceRect[0] = 0;                                                                                       \
@@ -1436,7 +1431,9 @@ void x3_filterWavyBlurDraw(WavyBlurParams *params, XglPacket *packet) {
     randomRange = 11U;
     scaleCursor = gXglWarpRandomScales;
     for (scaleIndex = 511; scaleIndex >= 0; scaleIndex--) {
-        *scaleCursor = ((s32)(x3_xglSRand() % randomRange)) * 0.01f + 0.9;
+        f32 hundredths = ((s32)(x3_xglSRand() % randomRange)) * 0.01f;
+
+        *scaleCursor = ZGS_DOUBLE_TO_FLOAT(hundredths + 0.9);
         scaleCursor++;
     }
     scaleIndex = 0;
@@ -1525,9 +1522,11 @@ void x3_filterWavyBlurDraw(WavyBlurParams *params, XglPacket *packet) {
         u32 vertexV;
 
         scaleIndex++;
-        vertexU = (u32)(((f32)originX + (f32)(i - originX) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftX * 16));
+        vertexU =
+            zgs_console_to_uint(((f32)originX + (f32)(i - originX) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftX * 16));
         vertex->u = vertexU;
-        vertexV = (u32)(((f32)originY + (f32)(-originY) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftY * 16));
+        vertexV =
+            zgs_console_to_uint(((f32)originY + (f32)(-originY) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftY * 16));
         vertex->v = vertexV;
         vertex->x = X3_DRAW_X(i * 16 + 0x6FF8);
         vertex->y = X3_DRAW_Y(0x71F7);
@@ -1544,10 +1543,11 @@ void x3_filterWavyBlurDraw(WavyBlurParams *params, XglPacket *packet) {
         u32 vertexV;
 
         scaleIndex++;
-        vertexU = (u32)(((f32)originX + (f32)(WARP_SCREEN_WIDTH - originX) * scale) * 16.0f * 0.5f +
-                        (f32)(mirrorShiftX * 16));
+        vertexU = zgs_console_to_uint(((f32)originX + (f32)(WARP_SCREEN_WIDTH - originX) * scale) * 16.0f * 0.5f +
+                                      (f32)(mirrorShiftX * 16));
         vertex->u = vertexU;
-        vertexV = (u32)(((f32)originY + (f32)(j - originY) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftY * 16));
+        vertexV =
+            zgs_console_to_uint(((f32)originY + (f32)(j - originY) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftY * 16));
         vertex->v = vertexV;
         vertex->x = X3_DRAW_X(0x8FF8);
         vertex->y = X3_DRAW_Y(j * 16 + 0x71F7);
@@ -1564,10 +1564,11 @@ void x3_filterWavyBlurDraw(WavyBlurParams *params, XglPacket *packet) {
         u32 vertexV;
 
         scaleIndex++;
-        vertexU = (u32)(((f32)originX + (f32)(i - originX) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftX * 16));
+        vertexU =
+            zgs_console_to_uint(((f32)originX + (f32)(i - originX) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftX * 16));
         vertex->u = vertexU;
-        vertexV = (u32)(((f32)originY + (f32)(WARP_SCREEN_HEIGHT - originY) * scale) * 16.0f * 0.5f +
-                        (f32)(mirrorShiftY * 16));
+        vertexV = zgs_console_to_uint(((f32)originY + (f32)(WARP_SCREEN_HEIGHT - originY) * scale) * 16.0f * 0.5f +
+                                      (f32)(mirrorShiftY * 16));
         vertex->v = vertexV;
         vertex->x = X3_DRAW_X(i * 16 + 0x6FF8);
         vertex->y = X3_DRAW_Y(0x8DF7);
@@ -1584,9 +1585,11 @@ void x3_filterWavyBlurDraw(WavyBlurParams *params, XglPacket *packet) {
         u32 vertexV;
 
         scaleIndex++;
-        vertexU = (u32)(((f32)originX + (f32)(-originX) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftX * 16));
+        vertexU =
+            zgs_console_to_uint(((f32)originX + (f32)(-originX) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftX * 16));
         vertex->u = vertexU;
-        vertexV = (u32)(((f32)originY + (f32)(j - originY) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftY * 16));
+        vertexV =
+            zgs_console_to_uint(((f32)originY + (f32)(j - originY) * scale) * 16.0f * 0.5f + (f32)(mirrorShiftY * 16));
         vertex->v = vertexV;
         vertex->x = X3_DRAW_X(0x6FF8);
         vertex->y = X3_DRAW_Y(j * 16 + 0x71F7);
@@ -1611,8 +1614,6 @@ void x3_filterWavyBlurDraw(WavyBlurParams *params, XglPacket *packet) {
     x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_FAN, fan, vertexCount);
     x3_pageDone();
 }
-
-
 
 typedef struct RadialBlur {
     s32 unmodeled_00;
@@ -1654,7 +1655,8 @@ static inline void radialBlurCopySet(s32 blendFix, s32 blendMode, s32 left, s32 
 
 /* The texel place of the WAVY BLUR2 copy in the work page: u as given, v less 256 rows, each held by the region clamp
  * 0x101..0x1FF of the original (in sixteenths, from the middle of the edge texel). */
-#define WAVY_BLUR2_CLAMP(place) ((place) < 0x101 * 16 + 8 ? 0x101 * 16 + 8 : (place) > 0x1FF * 16 + 8 ? 0x1FF * 16 + 8 : (place))
+#define WAVY_BLUR2_CLAMP(place)                                                                                        \
+    ((place) < 0x101 * 16 + 8 ? 0x101 * 16 + 8 : (place) > 0x1FF * 16 + 8 ? 0x1FF * 16 + 8 : (place))
 #define WAVY_BLUR2_U(place) WAVY_BLUR2_CLAMP(place)
 #define WAVY_BLUR2_V(place) (WAVY_BLUR2_CLAMP(place) - 0x1000)
 
@@ -1782,7 +1784,7 @@ void x3_filterWavyBlur2Draw(RadialBlur *blur) {
         s32 rimV;
         s32 randomStretch;
 
-        angle = 6.283184f / (f32)clampedSectorCount * (f32)sectorIndex;
+        angle = zgs_console_div(6.283184f, (f32)clampedSectorCount) * (f32)sectorIndex;
         sine = x3_xglSin(angle);
         cosine = x3_xglCos(angle);
         randomStretch = (s32)x3_xglSRand() % (__builtin_abs(stretch) + 1);
@@ -1797,9 +1799,8 @@ void x3_filterWavyBlur2Draw(RadialBlur *blur) {
         rimU = x3_interpolateLinear(texelU + fixedCenterX, windowLeft, windowRight, 0, 0x1000);
         rimV = x3_interpolateLinear(texelV, windowTop, windowBottom, 0, 0x1000);
         /* The rim's colour is the centre's with alpha 0. */
-        filterVertex(entry, rimX + 0x6FF8, rimY + 0x71F7, (u32)depth,
-                     (u32)red | ((u32)green << 8) | ((u32)blue << 16), WAVY_BLUR2_U(rimU + 0x1000),
-                     WAVY_BLUR2_V(rimV + 0x1000));
+        filterVertex(entry, rimX + 0x6FF8, rimY + 0x71F7, (u32)depth, (u32)red | ((u32)green << 8) | ((u32)blue << 16),
+                     WAVY_BLUR2_U(rimU + 0x1000), WAVY_BLUR2_V(rimV + 0x1000));
         entry++;
     }
 
@@ -1809,8 +1810,6 @@ void x3_filterWavyBlur2Draw(RadialBlur *blur) {
     x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_FAN, fan, (s32)(entry - fan));
     x3_pageDone();
 }
-
-
 
 #define SLOT_SIZE 0x54
 
@@ -1916,7 +1915,6 @@ void x3_filterDirBlurDraw(ScreenQuadRecord *quad, XglPacket *packet) {
     x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, strip, 4);
     x3_pageDone();
 }
-
 
 typedef struct TwistRingFilter {
     s32 unk00;
@@ -2096,7 +2094,7 @@ void x3_filterTorusDraw(TwistRingFilter *filter, XglPacket *vifPacket) {
         default: x3_pageDrawBlend(&draw, 0, 1, 0, 1, 0); break;
         }
 
-        bandWidth = (f32)width / (f32)bandCount;
+        bandWidth = zgs_console_div((f32)width, (f32)bandCount);
         for (slice = 0; slice < TWIST_RING_SLICES; slice++) {
             if (noise != 0) {
                 radiusNoise[slice] = (s32)x3_xglSRand() % noise;
@@ -2119,14 +2117,15 @@ void x3_filterTorusDraw(TwistRingFilter *filter, XglPacket *vifPacket) {
                 s32 alpha = filterAlpha;
                 f32 bandRadiusX = (f32)(radiusX + width / 2) - (f32)(bandCount - band) * bandWidth;
                 f32 bandRadiusY = (f32)(radiusY + width / 2) - (f32)(bandCount - band) * bandWidth;
-                f32 phase = TWIST_RING_PI / (f32)bandCount * (f32)band;
+                f32 phase = zgs_console_div(TWIST_RING_PI, (f32)bandCount) * (f32)band;
                 s32 x = (s32)((bandRadiusX + (f32)radiusNoise[slice]) * cosine);
                 s32 y = (s32)((bandRadiusY + (f32)radiusNoise[slice]) * sine);
                 s32 nextX = (s32)((bandRadiusX + (f32)radiusNoise[slice + 1]) * nextCosine);
                 s32 nextY = (s32)((bandRadiusY + (f32)radiusNoise[slice + 1]) * nextSine);
                 f32 twistSine = x3_xglSin((f32)slice * TWIST_RING_SLICE_ANGLE + TWIST_RING_TWIST(phase, twist));
                 f32 twistCosine = x3_xglCos((f32)slice * TWIST_RING_SLICE_ANGLE + TWIST_RING_TWIST(phase, twist));
-                f32 nextTwistSine = x3_xglSin((f32)(slice + 1) * TWIST_RING_SLICE_ANGLE + TWIST_RING_TWIST(phase, twist));
+                f32 nextTwistSine =
+                    x3_xglSin((f32)(slice + 1) * TWIST_RING_SLICE_ANGLE + TWIST_RING_TWIST(phase, twist));
                 f32 nextTwistCosine =
                     x3_xglCos((f32)(slice + 1) * TWIST_RING_SLICE_ANGLE + TWIST_RING_TWIST(phase, twist));
                 s32 offsetX = (s32)(bandRadiusX * twistCosine) << 4;
@@ -2142,14 +2141,20 @@ void x3_filterTorusDraw(TwistRingFilter *filter, XglPacket *vifPacket) {
                     alpha = 0;
                 }
 
-                filterVertex(vertex, twistRingGsCoordinate(x, left, right, 0x6FF8), twistRingGsCoordinate(y, top, bottom, 0x71F7), (u32)depth,
-                             (u32)(red & 0xFF) | ((u32)(green & 0xFF) << 8) | ((u32)(blue & 0xFF) << 16) | ((u32)(alpha & 0xFF) << 24),
-                             twistRingTexel((centerX << 4) + offsetX, left, right), twistRingTexel((centerY << 4) + offsetY, top, bottom));
+                filterVertex(vertex, twistRingGsCoordinate(x, left, right, 0x6FF8),
+                             twistRingGsCoordinate(y, top, bottom, 0x71F7), (u32)depth,
+                             (u32)(red & 0xFF) | ((u32)(green & 0xFF) << 8) | ((u32)(blue & 0xFF) << 16) |
+                                 ((u32)(alpha & 0xFF) << 24),
+                             twistRingTexel((centerX << 4) + offsetX, left, right),
+                             twistRingTexel((centerY << 4) + offsetY, top, bottom));
                 vertex++;
                 vertexCount++;
-                filterVertex(vertex, twistRingGsCoordinate(nextX, left, right, 0x6FF8), twistRingGsCoordinate(nextY, top, bottom, 0x71F7), (u32)depth,
-                             (u32)(red & 0xFF) | ((u32)(green & 0xFF) << 8) | ((u32)(blue & 0xFF) << 16) | ((u32)(alpha & 0xFF) << 24),
-                             twistRingTexel((centerX << 4) + nextOffsetX, left, right), twistRingTexel((centerY << 4) + nextOffsetY, top, bottom));
+                filterVertex(vertex, twistRingGsCoordinate(nextX, left, right, 0x6FF8),
+                             twistRingGsCoordinate(nextY, top, bottom, 0x71F7), (u32)depth,
+                             (u32)(red & 0xFF) | ((u32)(green & 0xFF) << 8) | ((u32)(blue & 0xFF) << 16) |
+                                 ((u32)(alpha & 0xFF) << 24),
+                             twistRingTexel((centerX << 4) + nextOffsetX, left, right),
+                             twistRingTexel((centerY << 4) + nextOffsetY, top, bottom));
                 vertex++;
                 vertexCount++;
             }
@@ -2159,8 +2164,6 @@ void x3_filterTorusDraw(TwistRingFilter *filter, XglPacket *vifPacket) {
     }
     x3_pageDone();
 }
-
-
 
 void x3_xglObjectRippleDraw(XglObject *object, XglPacket *vifPacket);
 
@@ -2310,8 +2313,8 @@ void x3_xglObjectRippleDraw(XglObject *object, XglPacket *vifPacket) {
             right = (s32)camera->screen.window.vector.z;
             bottom = (s32)camera->screen.window.vector.w;
         }
-        scaleX = (extentX < extentY) ? (float)extentX / (float)extentY : 1.0f;
-        scaleY = (extentY < extentX) ? (float)extentY / (float)extentX : 1.0f;
+        scaleX = (extentX < extentY) ? zgs_console_div((float)extentX, (float)extentY) : 1.0f;
+        scaleY = (extentY < extentX) ? zgs_console_div((float)extentY, (float)extentX) : 1.0f;
         periodX = (s32)((float)wavelength * scaleX) << 5;
         periodY = (s32)((float)wavelength * scaleY) << 5;
         phaseStepX = (s32)((float)phaseStep * scaleX);
@@ -2415,10 +2418,12 @@ void x3_xglObjectRippleDraw(XglObject *object, XglPacket *vifPacket) {
                     continue;
                 }
 
-                sineX = x3_xglSin((RING_TWO_PI / (float)periodX) * ((float)(-*phaseX) + radiusX * 16.0f + (float)periodX));
-                damping = (RING_HALF_PI / (float)ringCount) * ringIndex;
+                sineX = x3_xglSin((zgs_console_div(RING_TWO_PI, (float)periodX)) *
+                                  ((float)(-*phaseX) + radiusX * 16.0f + (float)periodX));
+                damping = (zgs_console_div(RING_HALF_PI, (float)ringCount)) * ringIndex;
                 waveX = ((float)(amplitudeX << 4) * sineX) * x3_xglCos(damping);
-                sineY = x3_xglSin((RING_TWO_PI / (float)periodY) * ((float)(-*phaseY) + radiusY * 16.0f + (float)periodY));
+                sineY = x3_xglSin((zgs_console_div(RING_TWO_PI, (float)periodY)) *
+                                  ((float)(-*phaseY) + radiusY * 16.0f + (float)periodY));
                 waveY = ((float)(amplitudeY << 4) * sineY) * x3_xglCos(damping);
 
                 switch (modeId) {
@@ -2462,11 +2467,15 @@ void x3_xglObjectRippleDraw(XglObject *object, XglPacket *vifPacket) {
                     break;
                 }
 
-                filterVertex(cursor, ringGsCoordinate(ringX, left, right, 0x6FF8), ringGsCoordinate(ringY, top, bottom, 0x71F7), (u32)depth, DRAW_RGBA_NEUTRAL, ringClamp((ringX << 4) + offsetX, (left << 4) + 16, maxTexelX),
+                filterVertex(cursor, ringGsCoordinate(ringX, left, right, 0x6FF8),
+                             ringGsCoordinate(ringY, top, bottom, 0x71F7), (u32)depth, DRAW_RGBA_NEUTRAL,
+                             ringClamp((ringX << 4) + offsetX, (left << 4) + 16, maxTexelX),
                              ringClamp((ringY << 4) + offsetY, (top << 4) + 16, maxTexelY));
                 cursor++;
                 vertexCount++;
-                filterVertex(cursor, ringGsCoordinate(nextRingX, left, right, 0x6FF8), ringGsCoordinate(nextRingY, top, bottom, 0x71F7), (u32)depth, DRAW_RGBA_NEUTRAL, ringClamp((nextRingX << 4) + nextOffsetX, (left << 4) + 16, maxTexelX),
+                filterVertex(cursor, ringGsCoordinate(nextRingX, left, right, 0x6FF8),
+                             ringGsCoordinate(nextRingY, top, bottom, 0x71F7), (u32)depth, DRAW_RGBA_NEUTRAL,
+                             ringClamp((nextRingX << 4) + nextOffsetX, (left << 4) + 16, maxTexelX),
                              ringClamp((nextRingY << 4) + nextOffsetY, (top << 4) + 16, maxTexelY));
                 cursor++;
                 vertexCount++;
@@ -2479,8 +2488,6 @@ void x3_xglObjectRippleDraw(XglObject *object, XglPacket *vifPacket) {
         x3_pageDone();
     }
 }
-
-
 
 typedef struct ScrollWaveFilter {
     u8 unmodeled_00[4];
@@ -2614,20 +2621,24 @@ void x3_filterDistortDraw(ScrollWaveFilter *filter, XglPacket *packet) {
     default: x3_pageDrawBlendMode(&draw, 0, alpha); break;
     }
     for (x = 0; x < 513; x += 8) {
-        columnWave[x] = (s32)((f32)(waveSize / 2) * x3_xglSin((f32)(x + (*scrollX >> 5)) * 6.283184f / (f32)waveSize));
+        columnWave[x] = (s32)((f32)(waveSize / 2) *
+                              x3_xglSin(zgs_console_div((f32)(x + (*scrollX >> 5)) * 6.283184f, (f32)waveSize)));
     }
     for (y = 0; y < 449; y += 8) {
-        rowWave[y] = (s32)((f32)(waveSize / 2) * x3_xglSin((f32)(y + (*scrollY >> 5)) * 6.283184f / (f32)waveSize));
+        rowWave[y] = (s32)((f32)(waveSize / 2) *
+                           x3_xglSin(zgs_console_div((f32)(y + (*scrollY >> 5)) * 6.283184f, (f32)waveSize)));
     }
     for (y = 0; y < 448; y = nextY) {
         nextY = y + 8;
         vertex = strip;
         vertexCount = 0;
         for (x = 0; x < 513; x += 8) {
-            filterVertex(vertex, (x << 4) + 0x6FF8, y * 16 + 0x71F7, (u32)vertexZ, DRAW_RGBA_NEUTRAL, waveWrap(x + columnWave[x], left, right), waveWrap(y + rowWave[y], top, bottom));
+            filterVertex(vertex, (x << 4) + 0x6FF8, y * 16 + 0x71F7, (u32)vertexZ, DRAW_RGBA_NEUTRAL,
+                         waveWrap(x + columnWave[x], left, right), waveWrap(y + rowWave[y], top, bottom));
             vertex++;
             vertexCount++;
-            filterVertex(vertex, (x << 4) + 0x6FF8, nextY * 16 + 0x71F7, (u32)vertexZ, DRAW_RGBA_NEUTRAL, waveWrap(x + columnWave[x], left, right), waveWrapNext(y + rowWave[y + 8], top, bottom));
+            filterVertex(vertex, (x << 4) + 0x6FF8, nextY * 16 + 0x71F7, (u32)vertexZ, DRAW_RGBA_NEUTRAL,
+                         waveWrap(x + columnWave[x], left, right), waveWrapNext(y + rowWave[y + 8], top, bottom));
             vertex++;
             vertexCount++;
         }
@@ -2635,8 +2646,6 @@ void x3_filterDistortDraw(ScrollWaveFilter *filter, XglPacket *packet) {
     }
     x3_pageDone();
 }
-
-
 
 typedef struct GlobalScrollWaveFilter {
     u8 unmodeled_00[4];
@@ -2743,20 +2752,26 @@ void x3_filterSwellDraw(GlobalScrollWaveFilter *filter, XglPacket *packet) {
     }
 
     for (x = 0; x <= 512; x += 8) {
-        shiftByColumn[x] = (f32)amplitude * x3_xglSin((f32)(x + (x3_gXglWaveScrollX >> 5)) * 6.283184f / (f32)wavelength);
+        shiftByColumn[x] = (f32)amplitude * x3_xglSin(zgs_console_div((f32)(x + (x3_gXglWaveScrollX >> 5)) * 6.283184f,
+                                                                      (f32)wavelength));
     }
     for (y = 0; y <= 448; y += 8) {
-        shiftByRow[y] = (f32)amplitude * x3_xglSin((f32)(y + (x3_gXglWaveScrollY >> 5)) * 6.283184f / (f32)wavelength);
+        shiftByRow[y] = (f32)amplitude *
+                        x3_xglSin(zgs_console_div((f32)(y + (x3_gXglWaveScrollY >> 5)) * 6.283184f, (f32)wavelength));
     }
 
     for (y = 0; y < 448; y += 8) {
         entry = strip;
         vertexCount = 0;
         for (x = 0; x <= 512; x += 8) {
-            filterVertex(entry, (x << 4) + 0x6FF8, (y << 4) + 0x71F7, (u32)depth, DRAW_RGBA_NEUTRAL, WAVE_COORDINATE(x + shiftByRow[y], left, right), WAVE_COORDINATE(y + shiftByColumn[x], top, bottom));
+            filterVertex(entry, (x << 4) + 0x6FF8, (y << 4) + 0x71F7, (u32)depth, DRAW_RGBA_NEUTRAL,
+                         WAVE_COORDINATE(x + shiftByRow[y], left, right),
+                         WAVE_COORDINATE(y + shiftByColumn[x], top, bottom));
             entry++;
             vertexCount++;
-            filterVertex(entry, (x << 4) + 0x6FF8, ((y + 8) << 4) + 0x71F7, (u32)depth, DRAW_RGBA_NEUTRAL, WAVE_COORDINATE(x + shiftByRow[y + 8], left, right), WAVE_COORDINATE(y + shiftByColumn[x] + 8, top, bottom));
+            filterVertex(entry, (x << 4) + 0x6FF8, ((y + 8) << 4) + 0x71F7, (u32)depth, DRAW_RGBA_NEUTRAL,
+                         WAVE_COORDINATE(x + shiftByRow[y + 8], left, right),
+                         WAVE_COORDINATE(y + shiftByColumn[x] + 8, top, bottom));
             entry++;
             vertexCount++;
         }
@@ -2764,8 +2779,6 @@ void x3_filterSwellDraw(GlobalScrollWaveFilter *filter, XglPacket *packet) {
     }
     x3_pageDone();
 }
-
-
 
 typedef struct FrameDrawParams {
     u8 unk00[4];
@@ -3112,7 +3125,7 @@ typedef struct LineJitterFilter {
 #define LINE_JITTER_GS_X(x) (((x) << 4) + 0x6FF8)
 #define LINE_JITTER_GS_Y(y) (((y) << 4) + 0x71F7)
 #define LINE_JITTER_ADD_VERTEX(texX, texY, screenX, screenY)                                                           \
-    filterVertex(vertex, LINE_JITTER_GS_X(screenX), LINE_JITTER_GS_Y(screenY), (u32)depth, DRAW_RGBA_NEUTRAL,         \
+    filterVertex(vertex, LINE_JITTER_GS_X(screenX), LINE_JITTER_GS_Y(screenY), (u32)depth, DRAW_RGBA_NEUTRAL,          \
                  (texX) << 4, (texY) << 4);                                                                            \
     vertex++;                                                                                                          \
     vertexCount++
@@ -3739,8 +3752,8 @@ void x3_filterShimmerDraw(ParticleEmitter *emitter) {
             scale[1] = 0.0f;
             scale[2] = 0.0f;
             scale[3] = 1.0f;
-            scale[0] = (f32)((double)extentX * 0.01);
-            scale[1] = (f32)((double)extentY * 0.01);
+            scale[0] = ZGS_DOUBLE_TO_FLOAT((double)extentX * 0.01);
+            scale[1] = ZGS_DOUBLE_TO_FLOAT((double)extentY * 0.01);
             if (segments == 8) {
                 particle->y = particle->time >> 4;
                 {
@@ -3765,10 +3778,10 @@ void x3_filterShimmerDraw(ParticleEmitter *emitter) {
             deltaX = (s32)(scale[1] * cosAngle);
             deltaY = (s32)(scale[1] * x3_xglCos((f32)particle->angleY * EFFECT_DEGREE));
 
-            filterVertex(&fan[0], ClampGsCoord(x, clipLeft, clipRight, 0x6FF8), ClampGsCoord(y, clipTop, clipBottom, 0x71F7),
-                         (u32)origin[2],
+            filterVertex(&fan[0], ClampGsCoord(x, clipLeft, clipRight, 0x6FF8),
+                         ClampGsCoord(y, clipTop, clipBottom, 0x71F7), (u32)origin[2],
                          (u32)colourR | ((u32)colourG << 8) | ((u32)colourB << 16) |
-                             (((u32)((f32)colourA * spin) & 0xFF) << 24),
+                             ((zgs_console_to_uint((f32)colourA * spin) & 0xFF) << 24),
                          ClampInsetWindow((x << 4) + deltaX, clipLeft, clipRight),
                          ClampInsetWindow((y << 4) + deltaY, clipTop, clipBottom));
             for (spoke = 0; spoke < 9; spoke++) {
@@ -3837,22 +3850,22 @@ typedef struct MistEmitter {
     unsigned char unk00;
     unsigned char staggered; /* +0x01: nonzero = lives are not reseeded */
     unsigned char unk02[2];
-    s32 originX;           /* +0x04 */
-    s32 originY;           /* +0x08 */
-    s32 originZ;           /* +0x0C */
-    s32 velocityX;         /* +0x10 */
-    s32 velocityY;         /* +0x14 */
-    s32 velocityZ;         /* +0x18 */
-    u32 sizeBase;          /* +0x1C */
-    u32 sizeRange;         /* +0x20 */
-    u32 count;             /* +0x24 */
-    u32 amplitude;         /* +0x28: spread of the spawn points */
-    u32 extentY;           /* +0x2C */
-    u32 lives;             /* +0x30: low half total life, high half fade time */
-    u32 alpha;             /* +0x34 */
-    u32 pattern;           /* +0x38: low half shape, high half style */
-    s32 motionRecord;      /* +0x3C: setup word 14, the effect record whose actors move it, as its index + 1 */
-    s32 slot;              /* +0x40: 1..8 from xglEffectSlotAlloc */
+    s32 originX;      /* +0x04 */
+    s32 originY;      /* +0x08 */
+    s32 originZ;      /* +0x0C */
+    s32 velocityX;    /* +0x10 */
+    s32 velocityY;    /* +0x14 */
+    s32 velocityZ;    /* +0x18 */
+    u32 sizeBase;     /* +0x1C */
+    u32 sizeRange;    /* +0x20 */
+    u32 count;        /* +0x24 */
+    u32 amplitude;    /* +0x28: spread of the spawn points */
+    u32 extentY;      /* +0x2C */
+    u32 lives;        /* +0x30: low half total life, high half fade time */
+    u32 alpha;        /* +0x34 */
+    u32 pattern;      /* +0x38: low half shape, high half style */
+    s32 motionRecord; /* +0x3C: setup word 14, the effect record whose actors move it, as its index + 1 */
+    s32 slot;         /* +0x40: 1..8 from xglEffectSlotAlloc */
     unsigned char unk44[0x50 - 0x44];
     union {
         u32 word;
@@ -4076,7 +4089,7 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
                 if ((emitter->flags.word & MIST_FLAG_FROZEN) == 0) {
                     MistAddVector(&particle->position.vector, &particle->position.vector, &particle->velocity);
                 }
-                angle = MIST_PI / (f32)fadeTime * (f32)particle->life;
+                angle = zgs_console_div(MIST_PI, (f32)fadeTime) * (f32)particle->life;
                 fade = (x3_xglCos(angle) + 1.0f) * 0.5f;
                 break;
             }
@@ -4102,7 +4115,7 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
                 if ((emitter->flags.word & MIST_FLAG_FROZEN) == 0) {
                     MistAddVector(&particle->position.vector, &particle->position.vector, &particle->velocity);
                 }
-                angle = MIST_PI / (f32)fadeTime * (f32)(fadeTime - particle->life);
+                angle = zgs_console_div(MIST_PI, (f32)fadeTime) * (f32)(fadeTime - particle->life);
                 fade = (x3_xglCos(angle) + 1.0f) * 0.5f;
                 break;
             }
@@ -4128,8 +4141,8 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
             scale[1] = 0.0f;
             scale[2] = 0.0f;
             scale[3] = 1.0f;
-            scale[0] = (f32)((double)particle->size * 0.01);
-            scale[1] = (f32)((double)extentY * 0.01);
+            scale[0] = ZGS_DOUBLE_TO_FLOAT((double)particle->size * 0.01);
+            scale[1] = ZGS_DOUBLE_TO_FLOAT((double)extentY * 0.01);
             if (shape == 8) {
                 x3_sdvProjectEffectPoint(screen, position.words, 8, originZ, scale, style, 0);
                 scale[0] = (f32)particle->size;
@@ -4148,7 +4161,7 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
 
         filterVertex(&fan[0], MistClampGsCoord(x, clipLeft, clipRight, 0x6FF8),
                      MistClampGsCoord(y, clipTop, clipBottom, 0x71F7), (u32)screen[2],
-                     0x808080u | (((u32)((f32)alpha * fade) & 0xFF) << 24),
+                     0x808080u | ((zgs_console_to_uint((f32)alpha * fade) & 0xFF) << 24),
                      MistClampTexel((x << 4) + texelOffsetX, clipLeft, clipRight),
                      MistClampTexel((y << 4) + texelOffsetY, clipTop, clipBottom));
         for (sector = 0; sector < 9; sector++) {
@@ -4239,12 +4252,12 @@ void x3_filterRefractDraw(RefractParams *params, XglPacket *packet) {
     XglCamera *camera;
 
     if (ratioX < ratioY) {
-        scaleX = (f32)ratioX / (f32)ratioY;
+        scaleX = zgs_console_div((f32)ratioX, (f32)ratioY);
     } else {
         scaleX = 1.0f;
     }
     if (ratioY < ratioX) {
-        scaleY = (f32)ratioY / (f32)ratioX;
+        scaleY = zgs_console_div((f32)ratioY, (f32)ratioX);
     } else {
         scaleY = 1.0f;
     }
@@ -4313,8 +4326,8 @@ void x3_filterRefractDraw(RefractParams *params, XglPacket *packet) {
                     ringBY = (s32)((f32)(ringSteps - j) * stepY * sinB);
                     alpha = 0.0f;
                     if (alphaOn == 1) {
-                        alpha =
-                            x3_xglCos((f32)phase * 0.012319972f) * (1.0f - x3_xglCos((1.5707964f / (f32)ringSteps) * (f32)j));
+                        alpha = x3_xglCos((f32)phase * 0.012319972f) *
+                                (1.0f - x3_xglCos((zgs_console_div(1.5707964f, (f32)ringSteps)) * (f32)j));
                     }
                     fadedAX = (s32)((f32)(ringAX << 4) + (f32)(ratioX << 4) * cosA * alpha);
                     fadedAY = (s32)((f32)(ringAY << 4) + (f32)(ratioY << 4) * sinA * alpha);
@@ -4528,7 +4541,8 @@ static void correctThreshold(s32 page, s32 top, s32 bottom) {
 }
 
 /* Adds (contrast > 0) or subtracts the thresholded texture page, times the contrast, to the destination page. */
-static void correctAddScaled(s32 destinationPage, s32 texturePage, s32 contrast, s32 top, s32 textureBottom, s32 bottom) {
+static void correctAddScaled(s32 destinationPage, s32 texturePage, s32 contrast, s32 top, s32 textureBottom,
+                             s32 bottom) {
     X3PageDraw draw;
 
     filterDrawValues(&draw, destinationPage, texturePage, 1);
@@ -4697,7 +4711,8 @@ void x3_gifStateFlushAndCloseDirect(XglPacket *packet) {
 }
 
 /* One sprite of the pass: width x height texels of the spare page drawn 128 x 112 at (offsetX, offsetY). */
-void x3_blurQueueSprite(XglPacket *packet, unsigned int width, unsigned int height, int offsetX, int offsetY, int alpha) {
+void x3_blurQueueSprite(XglPacket *packet, unsigned int width, unsigned int height, int offsetX, int offsetY,
+                        int alpha) {
     (void)packet;
     (void)alpha;
     x3_pageDrawSprite(&blurDraw, BLUR_X(offsetX), BLUR_Y(offsetY), BLUR_X(offsetX + BLUR_SHRUNK_WIDTH),
@@ -5005,8 +5020,7 @@ void x3_filterColorDraw(ColorTintParams *tint, XglPacket *packet) {
     draw.colorMask = ZR_WRITE_RGB;
     x3_pageDrawScissor(&draw, left, right, top, bottom);
     x3_pageDrawSprite(&draw, BLUR_WINDOW_LEFT_X(camera), BLUR_WINDOW_TOP_Y(camera), BLUR_WINDOW_RIGHT_X(camera),
-                      BLUR_WINDOW_BOTTOM_Y(camera), left * 16, top * 16, right * 16, bottom * 16, 0,
-                      DRAW_RGBA_NEUTRAL);
+                      BLUR_WINDOW_BOTTOM_Y(camera), left * 16, top * 16, right * 16, bottom * 16, 0, DRAW_RGBA_NEUTRAL);
 
     /* Drawn back tinted. The original's test word here has the depth test off, which draws as "always". */
     filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 1);
@@ -5103,7 +5117,7 @@ void x3_filterWipeDraw(WipeParams *wipe, XglPacket *packet) {
     restartRequest = &wipe->restartRequested;
     drawMode = wipe->drawMode;
     wipeKind = wipe->wipeKind;
-    progress = (f32)*wipeStep / (f32)wipe->phaseLimit;
+    progress = zgs_console_div((f32)*wipeStep, (f32)wipe->phaseLimit);
     reachedEnd = *wipeStep == (s32)wipe->phaseLimit;
     x3_drawRectOnPageNoFba(DRAW_BUFFERS->display_buffer_base, 0, 0, 512, 448);
 
@@ -5114,8 +5128,8 @@ void x3_filterWipeDraw(WipeParams *wipe, XglPacket *packet) {
         default: x3_drawEnvSetLarge(); break;
         case 1: x3_drawEnvSetHalfDraw(); break;
         case 2:
-            drawAreaQueueFrame(DRAW_BUFFERS->display_buffer_base, DRAW_BUFFERS->aux_page, 8, 8, 0, drawMode, 128, 3, 0, 0, 512, 448,
-                               0, 0, 512, 224);
+            drawAreaQueueFrame(DRAW_BUFFERS->display_buffer_base, DRAW_BUFFERS->aux_page, 8, 8, 0, drawMode, 128, 3, 0,
+                               0, 512, 448, 0, 0, 512, 224);
             x3_drawEnvGetRecord()->flags.all |= 0x8000ULL << 17;
             x3_drawEnvGetRecord()->flags.all |= 0x8000ULL << 18;
             x3_drawEnvSendRecordPacket();
@@ -5136,35 +5150,41 @@ void x3_filterWipeDraw(WipeParams *wipe, XglPacket *packet) {
         }
         switch (wipeKind) {
         case 0: x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, 0, (s32)(progress * 512.0f), 448); break;
-        case 1: x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, (s32)((1.0f - progress) * 512.0f), 0, 512, 448); break;
+        case 1:
+            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, (s32)((1.0f - progress) * 512.0f), 0, 512, 448);
+            break;
         case 2: x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, 0, 512, (s32)(progress * 448.0f)); break;
-        case 3: x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, (s32)((1.0f - progress) * 448.0f), 512, 448); break;
+        case 3:
+            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, (s32)((1.0f - progress) * 448.0f), 512, 448);
+            break;
         case 4:
-            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, 0, (s32)(progress * 512.0f), (s32)(progress * 448.0f));
+            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, 0, (s32)(progress * 512.0f),
+                                 (s32)(progress * 448.0f));
             break;
         case 5:
             x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, (s32)((1.0f - progress) * 512.0f), 0, 512,
-                              (s32)(progress * 448.0f));
+                                 (s32)(progress * 448.0f));
             break;
         case 6:
-            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, (s32)((1.0f - progress) * 448.0f), (s32)(progress * 512.0f),
-                              448);
+            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, (s32)((1.0f - progress) * 448.0f),
+                                 (s32)(progress * 512.0f), 448);
             break;
         case 7:
             x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, (s32)((1.0f - progress) * 512.0f),
-                              (s32)((1.0f - progress) * 448.0f), 512, 448);
+                                 (s32)((1.0f - progress) * 448.0f), 512, 448);
             break;
         case 8:
-            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 256 - (s32)(progress * 256.0f), 224 - (s32)(progress * 224.0f),
-                              (s32)(progress * 256.0f) + 256, (s32)(progress * 224.0f) + 224);
+            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 256 - (s32)(progress * 256.0f),
+                                 224 - (s32)(progress * 224.0f), (s32)(progress * 256.0f) + 256,
+                                 (s32)(progress * 224.0f) + 224);
             break;
         case 9:
-            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 256 - (s32)(progress * 256.0f), 0, (s32)(progress * 256.0f) + 256,
-                              448);
+            x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 256 - (s32)(progress * 256.0f), 0,
+                                 (s32)(progress * 256.0f) + 256, 448);
             break;
         case 10:
             x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, 224 - (s32)(progress * 224.0f), 512,
-                              (s32)(progress * 224.0f) + 224);
+                                 (s32)(progress * 224.0f) + 224);
             break;
         default: wipe->flags |= 2; return;
         }
@@ -5181,8 +5201,8 @@ void x3_filterWipeDraw(WipeParams *wipe, XglPacket *packet) {
             x3_drawEnvSendHalfDisplayArea();
             break;
         case 2:
-            drawAreaQueueFrame(DRAW_BUFFERS->aux_page, DRAW_BUFFERS->display_buffer_base, 8, 8, drawMode, 0, 128, 3, 0, 0, 512, 224,
-                               0, 0, 512, 448);
+            drawAreaQueueFrame(DRAW_BUFFERS->aux_page, DRAW_BUFFERS->display_buffer_base, 8, 8, drawMode, 0, 128, 3, 0,
+                               0, 512, 224, 0, 0, 512, 448);
             x3_drawEnvGetRecord()->flags.all |= 0x8000ULL << 25;
             x3_drawEnvGetRecord()->flags.all |= 0x8000ULL << 26;
             x3_drawEnvSendRecordPacket();
@@ -5568,7 +5588,6 @@ typedef struct FadeRecord {
     FadeClock clock; /* +0x40 */
 } FadeRecord;
 
-
 /* Screen filter 35, GLOBAL FADE (also 39 PREV FADE and 40 POST FADE) in the game's filter name list.
  * Advances a fade: modes 0 and 1 set the global fade colour. Modes 2 to 5 draw a full-screen sprite. */
 void x3_filterFadeDraw(FadeRecord *fade, XglPacket *packet) {
@@ -5771,7 +5790,6 @@ typedef struct DissolveEffect {
 
 #define DISSOLVE_FLAG_FINISHED 2
 
-
 /* Sets the draw record for a page copy: work and frame pages with widths and formats, blend fields and rectangles. */
 static inline void drawEnvCopyPage(s32 workBase, s32 workWidth, s32 workFormat, s32 frameBase, s32 frameWidth,
                                    s32 frameFormat, s32 blendMode, s32 sourceLeft, s32 sourceTop, s32 sourceRight,
@@ -5895,8 +5913,8 @@ void x3_filterCutInDraw(DissolveEffect *effect) {
         *fadeFrames = DISSOLVE_FADE_FRAMES;
         *capturing = 1;
         effect->phase = DISSOLVE_CAPTURE;
-        drawEnvCopyPage(x3_gRenderStateBlock.display_buffer_base, 8, 0, x3_gRenderStateBlock.aux_page, 8, 2, 3, 0, 0, WAVE_CELL,
-                        SCREEN_HEIGHT, 0, 0, WAVE_CELL, HALF_HEIGHT, 0x80);
+        drawEnvCopyPage(x3_gRenderStateBlock.display_buffer_base, 8, 0, x3_gRenderStateBlock.aux_page, 8, 2, 3, 0, 0,
+                        WAVE_CELL, SCREEN_HEIGHT, 0, 0, WAVE_CELL, HALF_HEIGHT, 0x80);
         drawEnvSetFlag(32);
         drawEnvSetFlag(33);
         x3_drawEnvSendRecordPacket();
@@ -5953,8 +5971,8 @@ void x3_filterCutInDraw(DissolveEffect *effect) {
         }
     }
     shade = 128 - (DISSOLVE_FADE_FRAMES - *fadeFrames) * 10;
-    drawEnvCopyPageTinted(x3_gRenderStateBlock.aux_page, 8, 2, x3_gRenderStateBlock.display_buffer_base, 8, 0, 4, 0, 0, WAVE_CELL,
-                          HALF_HEIGHT, 0, 0, WAVE_CELL, SCREEN_HEIGHT, shade, shade, shade, 0);
+    drawEnvCopyPageTinted(x3_gRenderStateBlock.aux_page, 8, 2, x3_gRenderStateBlock.display_buffer_base, 8, 0, 4, 0, 0,
+                          WAVE_CELL, HALF_HEIGHT, 0, 0, WAVE_CELL, SCREEN_HEIGHT, shade, shade, shade, 0);
     drawEnvSetFlag(40);
     drawEnvSetFlag(41);
     x3_drawEnvSendRecordPacket();
@@ -5968,8 +5986,7 @@ void x3_filterCutInDraw(DissolveEffect *effect) {
             gXglDissolveCells[(s32)*rowPos * DISSOLVE_COLUMNS + j].speed = rand() % 56 + 32;
             for (step = 1; step < rowCount; step++) {
                 gXglDissolveCells[((s32)*previousRowPos + step) * DISSOLVE_COLUMNS + j].alpha = 95;
-                gXglDissolveCells[((s32)*previousRowPos + step) * DISSOLVE_COLUMNS + j].speed =
-                    rand() % 56 + 32;
+                gXglDissolveCells[((s32)*previousRowPos + step) * DISSOLVE_COLUMNS + j].speed = rand() % 56 + 32;
             }
         }
     }
@@ -6007,8 +6024,8 @@ void x3_filterCutInDraw(DissolveEffect *effect) {
                         pointX += cellX;
                         pointY += cellY;
                         DISSOLVE_MAP_POINT
-                        filterVertex(&fan[i + 1], vertexX + 0x6FF8, vertexY + 0x71F7, 0xFFFFFF, DRAW_RGBA_NEUTRAL,
-                                     texU, texV);
+                        filterVertex(&fan[i + 1], vertexX + 0x6FF8, vertexY + 0x71F7, 0xFFFFFF, DRAW_RGBA_NEUTRAL, texU,
+                                     texV);
                     }
                     x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_FAN, fan, DISSOLVE_CORNERS + 1);
 
@@ -6428,7 +6445,7 @@ SlotControlBlock *x3_slotFindById(s32 slotIndex, s32 entryCount, u8 *slotTable) 
 
 /* Claims a free block of blocks for kind, registers it in table, and returns it (0 when none is free). */
 SlotControlBlock *x3_slotClaimRecord(s32 slotKind, s32 blockCount, SlotControlBlock *blocks,
-                                  SlotControlBlock **slotTable) {
+                                     SlotControlBlock **slotTable) {
     s32 blockIndex;
     s32 tableIndex;
 
@@ -6975,7 +6992,6 @@ void x3_slotFixedRecordSetHead(const RecordWords5 *src) {
     gFixedRecord.block.head.words[2].word = (s32)(byte * 1.412f);
 }
 
-
 /* Second view of the fixed record, kept apart from FixedRecord: the field types decide the emitted order
    (six plain words here, a union of bytes and words in FixedRecord.block). */
 typedef struct FixedRecordPayload {
@@ -7077,15 +7093,17 @@ void x3_slotHookNoop(void) {}
 
 /* The handlers of the table take the slot record and the packet of the frame. Each filter reads the slot record as
  * its own parameter block, and some take no packet or nothing at all. */
-#define FILTER_HANDLER_PACKET(handler, filter, Params)                                                                \
-    static void handler(SlotControlBlock *slotControl, XglPacket *packet) { filter((Params *)slotControl, packet); }
-#define FILTER_HANDLER_RECORD(handler, filter, Params)                                                                \
-    static void handler(SlotControlBlock *slotControl, XglPacket *packet) {                                           \
+#define FILTER_HANDLER_PACKET(handler, filter, Params)                                                                 \
+    static void handler(SlotControlBlock *slotControl, XglPacket *packet) {                                            \
+        filter((Params *)slotControl, packet);                                                                         \
+    }
+#define FILTER_HANDLER_RECORD(handler, filter, Params)                                                                 \
+    static void handler(SlotControlBlock *slotControl, XglPacket *packet) {                                            \
         (void)packet;                                                                                                  \
         filter((Params *)slotControl);                                                                                 \
     }
-#define FILTER_HANDLER_PLAIN(handler, filter)                                                                         \
-    static void handler(SlotControlBlock *slotControl, XglPacket *packet) {                                           \
+#define FILTER_HANDLER_PLAIN(handler, filter)                                                                          \
+    static void handler(SlotControlBlock *slotControl, XglPacket *packet) {                                            \
         (void)slotControl;                                                                                             \
         (void)packet;                                                                                                  \
         filter();                                                                                                      \
@@ -7222,21 +7240,20 @@ s32 x3_gXglWaveScrollX = 0;
 s32 x3_gXglWaveScrollY = 0;
 
 const char x3_gDebugIndexedValueFormat[40] = "\x1b"
-                                          "[31m\x1b"
-                                          "[47m\x00"
-                                          "\x00"
-                                          "\x00"
-                                          "\x00"
-                                          "\x00"
-                                          "\x00"
-                                          "[%d]=%d \x00"
-                                          "\x00"
-                                          "\x00"
-                                          "\x00"
-                                          "\x00"
-                                          "\x00"
-                                          "\x00"
-                                          "\x00"
-                                          "\x1b"
-                                          "[0m\n";
-
+                                             "[31m\x1b"
+                                             "[47m\x00"
+                                             "\x00"
+                                             "\x00"
+                                             "\x00"
+                                             "\x00"
+                                             "\x00"
+                                             "[%d]=%d \x00"
+                                             "\x00"
+                                             "\x00"
+                                             "\x00"
+                                             "\x00"
+                                             "\x00"
+                                             "\x00"
+                                             "\x00"
+                                             "\x1b"
+                                             "[0m\n";

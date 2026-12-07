@@ -75,7 +75,6 @@ int x3_roboScriptNativeHideCursor(SbThread *thread, int *status) {
     return 0;
 }
 
-
 /* VM native mapRotXY: sets the rotation of the battle map from two arguments given in hundredths of a degree. */
 int x3_roboScriptNativeMapRotXY(SbThread *thread, int *status) {
     f32 yawArg;
@@ -87,10 +86,10 @@ int x3_roboScriptNativeMapRotXY(SbThread *thread, int *status) {
     pitchArg = x3_vmArgGet(thread, 2);
     unitsPerDegree = 100.0f;
     battleState = x3_roboBattleStateBlockGet();
-    x3_roboMapSetAngles(battleState, ((yawArg / unitsPerDegree) / 180.0f) * PI_F, ((pitchArg / 100.0f) / 180.0f) * PI_F);
+    x3_roboMapSetAngles(battleState, ((zgs_console_div(yawArg, unitsPerDegree)) / 180.0f) * PI_F,
+                        ((pitchArg / 100.0f) / 180.0f) * PI_F);
     return 0;
 }
-
 
 /* VM native specialFlag: writes the first argument into the special flag word of the battle (no unit is selected). */
 int x3_roboScriptNativeSpecialFlag(SbThread *thread, int *status) {
@@ -100,7 +99,6 @@ int x3_roboScriptNativeSpecialFlag(SbThread *thread, int *status) {
     x3_roboSpecialFlagsSet(specialFlags);
     return 0;
 }
-
 
 /* VM native isManual: 1 when the unit named by the first argument is under manual control (or the leader), else 0. */
 int x3_roboScriptNativeIsManual(SbThread *thread, int *status) {

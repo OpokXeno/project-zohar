@@ -85,7 +85,8 @@ void x3_cameraTracksUpdate(void) {
             x3_floatLerp(&orbitVector.w, x3_cameraTable.lerpStart.w, x3_cameraTable.lerpEnd.w, value);
             x3_cameraOrbitPosition(x3_gCameraSlotPointers.position, &x3_cameraTable.orbitPosition, &orbitVector);
         } else {
-            x3_vector3fLerp(x3_gCameraSlotPointers.position, &x3_cameraTable.orbitSource, &x3_cameraTable.orbitTarget, value);
+            x3_vector3fLerp(x3_gCameraSlotPointers.position, &x3_cameraTable.orbitSource, &x3_cameraTable.orbitTarget,
+                            value);
         }
         if (x3_cameraTable.limit3 <= x3_cameraTable.timer3) {
             x3_cameraTable.limit3 = 0.0f;
@@ -314,7 +315,6 @@ void x3_cameraSourcesCopyFromObject(const CameraSourceBlock *source) {
 /* The pivot (0, 0, 0, 1) of the orbit that builds the view direction. */
 static const Vector4 sCameraOrbitPivot = {0.0f, 0.0f, 0.0f, 1.0f};
 
-
 /* Places the two camera sources on screen when their offsets exceed 0.05 and records each in cameraSourceSlotsEmit. */
 void x3_cameraSourcesRecordDepth(Vector4 *origin, CameraSource *leftSource, CameraSource *rightSource) {
     Vector4 dir;
@@ -331,14 +331,16 @@ void x3_cameraSourcesRecordDepth(Vector4 *origin, CameraSource *leftSource, Came
     if (0.05f < __builtin_fabsf(leftSource->x)) {
         x3_xglVectorScaleAdd(&pointA, &orbit, origin, leftSource->x - leftSource->z);
         x3_xglVectorScaleAdd(&pointB, &orbit, origin, leftSource->x);
-        if (x3__CurRotTransPersClipScreen(&screenA, &pointA) == 0 && x3__CurRotTransPersClipScreen(&screenB, &pointB) == 0) {
+        if (x3__CurRotTransPersClipScreen(&screenA, &pointA) == 0 &&
+            x3__CurRotTransPersClipScreen(&screenB, &pointB) == 0) {
             x3_cameraSourceSlotsEmit(screenB.z, screenA.z, leftSource, 1);
         }
     }
     if (0.05f < __builtin_fabsf(rightSource->x)) {
         x3_xglVectorScaleAdd(&pointA, &orbit, origin, rightSource->x);
         x3_xglVectorScaleAdd(&pointB, &orbit, origin, rightSource->x + rightSource->z);
-        if (x3__CurRotTransPersClipScreen(&screenA, &pointA) == 0 && x3__CurRotTransPersClipScreen(&screenB, &pointB) == 0) {
+        if (x3__CurRotTransPersClipScreen(&screenA, &pointA) == 0 &&
+            x3__CurRotTransPersClipScreen(&screenB, &pointB) == 0) {
             x3_cameraSourceSlotsEmit(screenA.z, screenB.z, rightSource, 0);
         }
     }
@@ -376,7 +378,7 @@ void x3_cameraSourceSlotsEmit(s32 from, s32 to, CameraSource *source, s32 flag) 
             if (sourceRecord->count < 2) {
                 stepFraction = 1.0f;
             } else {
-                stepFraction = (f32)i / (f32)(stepCount - 1);
+                stepFraction = zgs_console_div((f32)i, (f32)(stepCount - 1));
             }
             setup.value = (s32)(depthDelta * stepFraction + depthTo);
             x3_slotSetupMode1(firstSetupIndex + i, 21, &setup);

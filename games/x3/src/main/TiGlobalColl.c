@@ -201,8 +201,9 @@ typedef struct TiGlobalCollState {
     TiGlobalCollSphere spheres[TI_GLOBAL_COLL_SPHERE_MAX];
     TiGlobalCollPlane planes[TI_GLOBAL_COLL_PLANE_MAX];
     union {
-        TiGlobalCollCylinder cylinders[TI_GLOBAL_COLL_CYLINDER_MAX]; /* collision cylinders (tiGlobalCollPushOutCylinders) */
-        TiTransformCell cells[TI_GLOBAL_COLL_CYLINDER_MAX];          /* transform cells (tiTransformCellBuild) */
+        TiGlobalCollCylinder
+            cylinders[TI_GLOBAL_COLL_CYLINDER_MAX];         /* collision cylinders (tiGlobalCollPushOutCylinders) */
+        TiTransformCell cells[TI_GLOBAL_COLL_CYLINDER_MAX]; /* transform cells (tiTransformCellBuild) */
     } records;
 } TiGlobalCollState;
 
@@ -224,10 +225,12 @@ void x3_tiGlobalCollClearCounters(void) {
 
 void x3_assertFailed(const char *message, const char *file, int line);
 TiGlobalCollSet *x3_tiGlobalCollGetHandle(void);
-void x3_tiGlobalCollPushOutSpheres(TiGlobalCollSet *collisionSet, TiHrcDynamics *dynamicsNode, TiSolverState *solverBody);
-void x3_tiGlobalCollPushOutPlanes(TiGlobalCollSet *collisionSet, TiHrcDynamics *dynamicsNode, TiSolverState *solverBody);
-void x3_tiGlobalCollPushOutCylinders(TiGlobalCollSet *collisionSet, TiHrcDynamics *dynamicsNode,
+void x3_tiGlobalCollPushOutSpheres(TiGlobalCollSet *collisionSet, TiHrcDynamics *dynamicsNode,
+                                   TiSolverState *solverBody);
+void x3_tiGlobalCollPushOutPlanes(TiGlobalCollSet *collisionSet, TiHrcDynamics *dynamicsNode,
                                   TiSolverState *solverBody);
+void x3_tiGlobalCollPushOutCylinders(TiGlobalCollSet *collisionSet, TiHrcDynamics *dynamicsNode,
+                                     TiSolverState *solverBody);
 
 /* Pushes the body out of one sphere: inside the sphere the body moves to its surface along the unit direction
  * from the centre, and its accumulator gains the push scaled by the penetration depth. */
@@ -245,7 +248,7 @@ void x3_tiGlobalCollPushOutSphere(TiGlobalCollSphere *sphere, void *unused1, TiS
             if (__builtin_fabsf(centreToBody.z) < sphere->radius) {
                 lengthSquared =
                     centreToBody.x * centreToBody.x + centreToBody.y * centreToBody.y + centreToBody.z * centreToBody.z;
-                distance = __builtin_sqrtf(lengthSquared);
+                distance = zgs_console_sqrt(lengthSquared);
                 if (distance == 0.0f) {
                     distance = 0.000001f;
                 }
@@ -272,7 +275,8 @@ void x3_tiGlobalCollPushOutSphere(TiGlobalCollSphere *sphere, void *unused1, TiS
 
 /* Pushes the body out of every sphere of the collision set (its own sphere entries), then of the global
  * spheres in gTiGlobalCollState: their count is word 0 and the entries start at word 4. */
-void x3_tiGlobalCollPushOutSpheres(TiGlobalCollSet *collisionSet, TiHrcDynamics *dynamicsNode, TiSolverState *solverBody) {
+void x3_tiGlobalCollPushOutSpheres(TiGlobalCollSet *collisionSet, TiHrcDynamics *dynamicsNode,
+                                   TiSolverState *solverBody) {
     TiGlobalCollSphere *sphere;
     TiGlobalCollSphere *globalSphereEntries;
     u32 sphereIndex;
@@ -324,7 +328,8 @@ void x3_tiGlobalCollPushOutPlane(TiGlobalCollPlane *plane, void *unused1, TiSolv
 
 /* Pushes the body out of every plane of the collision set (its own plane entries), then of the global planes:
  * their count is word 1 and the entries start at word 84. */
-void x3_tiGlobalCollPushOutPlanes(TiGlobalCollSet *collisionSet, TiHrcDynamics *dynamicsNode, TiSolverState *solverBody) {
+void x3_tiGlobalCollPushOutPlanes(TiGlobalCollSet *collisionSet, TiHrcDynamics *dynamicsNode,
+                                  TiSolverState *solverBody) {
     TiGlobalCollPlane *plane;
     u32 planeIndex;
 
@@ -364,7 +369,7 @@ void x3_tiGlobalCollPushOutCylinder(TiGlobalCollCylinder *cylinder, void *unused
         radialDistance = localPoint.x;
         radialDistance = radialDistance * localPoint.x;
         radialDistance = radialDistance + localPoint.z * localPoint.z;
-        radialDistance = __builtin_sqrtf(radialDistance);
+        radialDistance = zgs_console_sqrt(radialDistance);
         if (radialDistance < cylinder->radius) {
             if (radialDistance == 0.0f) {
                 radialDistance = 0.0000001f;
@@ -383,7 +388,7 @@ void x3_tiGlobalCollPushOutCylinder(TiGlobalCollCylinder *cylinder, void *unused
 /* Pushes the body out of every cylinder of the collision set (its own cylinder entries), then of the global
  * cylinders: their count is word 2 and the entries start at word 404. */
 void x3_tiGlobalCollPushOutCylinders(TiGlobalCollSet *collisionSet, TiHrcDynamics *dynamicsNode,
-                                  TiSolverState *solverBody) {
+                                     TiSolverState *solverBody) {
     TiGlobalCollCylinder *cylinder;
     u32 cylinderIndex;
 
@@ -402,7 +407,7 @@ void x3_tiGlobalCollPushOutCylinders(TiGlobalCollSet *collisionSet, TiHrcDynamic
     if (TI_GLOBAL_COLL_STATE->cylinderCount != 0) {
         do {
             x3_tiGlobalCollPushOutCylinder(TI_GLOBAL_COLL_STATE->records.cylinders + cylinderIndex, dynamicsNode,
-                                        solverBody);
+                                           solverBody);
             cylinderIndex++;
         } while (cylinderIndex < TI_GLOBAL_COLL_STATE->cylinderCount);
     }
@@ -475,9 +480,9 @@ static void tiTransformCellBuild(int sampleMode, unsigned char *sampleParam, TiT
  * file start. */
 typedef struct TiGlobalCollFileHead {
     unsigned char unmodeled_00[12];
-    int entryCount;         /* +0x0C */
-    int entryKinds[32];     /* +0x10 */
-    int entryOffsets[1];    /* +0x90 */
+    int entryCount;      /* +0x0C */
+    int entryKinds[32];  /* +0x10 */
+    int entryOffsets[1]; /* +0x90 */
 } TiGlobalCollFileHead;
 
 /* Fills the global tables from the entries of the collision set: the three counts are reset, then kind 54 appends a
@@ -511,7 +516,8 @@ void x3_tiGlobalCollBuildTables(unsigned char *collisionSet, int sampleMode) {
         case 55:
             /* The original wrote an eleventh plane into the cylinder table. */
             if (globalState->planeCount < TI_GLOBAL_COLL_PLANE_MAX) {
-                tiGlobalCollSamplePlane(sampleMode, entryData, (Matrix4 *)&globalState->planes[globalState->planeCount++]);
+                tiGlobalCollSamplePlane(sampleMode, entryData,
+                                        (Matrix4 *)&globalState->planes[globalState->planeCount++]);
             } else {
                 X3_ORIGINAL_DEFECT(B2, "global collision plane table full, entry left out");
             }

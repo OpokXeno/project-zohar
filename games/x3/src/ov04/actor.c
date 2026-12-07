@@ -87,9 +87,9 @@ void x3_actorTableReset(void) {
             actor->cursorB[arrayEntry] = -1;
             actor->countB[arrayEntry] = 0;
         }
-        /* A2: the original's loops ran four rounds over these arrays of three, so the fourth round of each store landed in
-         * the first entry of the array after it. This is what it left there (nothing reads these in this overlay). The
-         * vectors above got zero from it, which they hold already. */
+        /* A2: the original's loops ran four rounds over these arrays of three, so the fourth round of each store landed
+         * in the first entry of the array after it. This is what it left there (nothing reads these in this overlay).
+         * The vectors above got zero from it, which they hold already. */
         actor->countA[0] = -1;
         actor->cursorB[0] = 0;
         actor->countB[0] = -1;
@@ -257,9 +257,9 @@ void x3_actorTableRemoveEntry(s16 actorIndex) {
             f32 x = x3_Get_Rnd(-250, 250) / 1000.0f;
             f32 z = x3_Get_Rnd(-250, 250) / 1000.0f;
 
-            x3_transformParticleSpawn(actor->id + 39,
-                                   &x3_gTransformPool->slots[actorIndex + MOVING_ACTOR_TRANSFORM_FIRST].position.vector, x,
-                                   0.25f, z, 0.3f);
+            x3_transformParticleSpawn(
+                actor->id + 39, &x3_gTransformPool->slots[actorIndex + MOVING_ACTOR_TRANSFORM_FIRST].position.vector, x,
+                0.25f, z, 0.3f);
         }
     }
     x3_gTransformPool->slots[actorIndex + MOVING_ACTOR_TRANSFORM_FIRST].kind = -1;
@@ -313,7 +313,7 @@ static inline double actorDeltaMagnitude(f32 coordinate) {
     double doubleZero = 0.0;
 
     if (delta < doubleZero) {
-        delta = doubleZero - delta;
+        delta = ZGS_DOUBLE(doubleZero - delta);
     }
     return delta;
 }
@@ -349,7 +349,7 @@ void x3_boardCameraUpdate(void) {
             magnitude = 256.0f;
         }
         heading = x3_Get_Decimal_Surplus_for_Radius(
-            floorf((atan2f(padX, padY) + angleStep * 0.5f) / angleStep) * angleStep + baseHeading);
+            floorf(zgs_console_div((atan2f(padX, padY) + angleStep * 0.5f), angleStep)) * angleStep + baseHeading);
     }
     focusStep = magnitude * 0.001f;
     x3_gScreenModeControlStorage.cameraFocus.vector.x += x3_xglSin(heading) * focusStep;
@@ -409,8 +409,8 @@ void x3_boardCameraUpdate(void) {
             pitchStep = x3_I2F(firstAxis) * 0.0001f * (x3_gOptionWords.cameraSpeed + 1.0f);
             yawStep = x3_I2F(secondAxis) * 0.0001f * (x3_gOptionWords.cameraSpeed + 1.0f);
             x3_gScreenModeControlStorage.cameraPitch += pitchStep;
-            x3_gScreenModeControlStorage.cameraYaw =
-                x3_angleApproach(x3_gScreenModeControlStorage.cameraYaw, x3_gScreenModeControlStorage.cameraYaw + yawStep, 1.0f);
+            x3_gScreenModeControlStorage.cameraYaw = x3_angleApproach(
+                x3_gScreenModeControlStorage.cameraYaw, x3_gScreenModeControlStorage.cameraYaw + yawStep, 1.0f);
             if (x3_gScreenModeControlStorage.cameraPitch < -1.4137167f) {
                 x3_gScreenModeControlStorage.cameraPitch = -1.4137167f;
             }
@@ -497,50 +497,54 @@ void x3_boardCameraUpdate(void) {
     }
     if (x3_gScreenModeControlStorage.cameraDistanceHome >= 0.0f) {
         if (x3_gScreenModeControlStorage.modeBits & SCREEN_MODE_CAMERA_SNAPPING) {
-            x3_gScreenModeControlStorage.cameraDistance =
-                x3_floatApproach(x3_gScreenModeControlStorage.cameraDistance, x3_gScreenModeControlStorage.cameraDistanceHome,
-                              16.0f / (x3_gOptionWords.cameraSpeed + 1));
+            x3_gScreenModeControlStorage.cameraDistance = x3_floatApproach(
+                x3_gScreenModeControlStorage.cameraDistance, x3_gScreenModeControlStorage.cameraDistanceHome,
+                zgs_console_div(16.0f, (x3_gOptionWords.cameraSpeed + 1)));
             x3_gScreenModeControlStorage.cameraPitch =
                 x3_floatApproach(x3_gScreenModeControlStorage.cameraPitch, x3_gScreenModeControlStorage.cameraPitchHome,
-                              16.0f / (x3_gOptionWords.cameraSpeed + 1));
+                                 zgs_console_div(16.0f, (x3_gOptionWords.cameraSpeed + 1)));
             x3_gScreenModeControlStorage.cameraYaw =
                 x3_angleApproach(x3_gScreenModeControlStorage.cameraYaw, x3_gScreenModeControlStorage.cameraYawHome,
-                              16.0f / (x3_gOptionWords.cameraSpeed + 1));
+                                 zgs_console_div(16.0f, (x3_gOptionWords.cameraSpeed + 1)));
         } else {
             x3_gScreenModeControlStorage.cameraDistance = x3_floatApproach(
                 x3_gScreenModeControlStorage.cameraDistance, x3_gScreenModeControlStorage.cameraDistanceHome, 16.0f);
-            x3_gScreenModeControlStorage.cameraPitch =
-                x3_floatApproach(x3_gScreenModeControlStorage.cameraPitch, x3_gScreenModeControlStorage.cameraPitchHome, 16.0f);
-            x3_gScreenModeControlStorage.cameraYaw =
-                x3_angleApproach(x3_gScreenModeControlStorage.cameraYaw, x3_gScreenModeControlStorage.cameraYawHome, 16.0f);
+            x3_gScreenModeControlStorage.cameraPitch = x3_floatApproach(
+                x3_gScreenModeControlStorage.cameraPitch, x3_gScreenModeControlStorage.cameraPitchHome, 16.0f);
+            x3_gScreenModeControlStorage.cameraYaw = x3_angleApproach(
+                x3_gScreenModeControlStorage.cameraYaw, x3_gScreenModeControlStorage.cameraYawHome, 16.0f);
         }
         if (actorDeltaMagnitude(x3_gScreenModeControlStorage.cameraDistance -
                                 x3_gScreenModeControlStorage.cameraDistanceHome) < 0.15f &&
-            actorDeltaMagnitude(x3_gScreenModeControlStorage.cameraPitch - x3_gScreenModeControlStorage.cameraPitchHome) <
-                0.15f &&
+            actorDeltaMagnitude(x3_gScreenModeControlStorage.cameraPitch -
+                                x3_gScreenModeControlStorage.cameraPitchHome) < 0.15f &&
             actorDeltaMagnitude(x3_gScreenModeControlStorage.cameraYaw -
-                                x3_Get_Decimal_Surplus_for_Radius(x3_gScreenModeControlStorage.cameraYawHome)) < 0.15f) {
+                                x3_Get_Decimal_Surplus_for_Radius(x3_gScreenModeControlStorage.cameraYawHome)) <
+                0.15f) {
             x3_gScreenModeControlStorage.cameraDistanceHome = -1.0f;
         }
     }
     x3_Get_Point_By_Rotation(&x3_gScreenModeControlStorage.cameraSmoothedFocus.vector, &orbitPoint,
-                          x3_gScreenModeControlStorage.cameraPitch, x3_gScreenModeControlStorage.cameraYaw,
-                          x3_gScreenModeControlStorage.cameraDistance);
+                             x3_gScreenModeControlStorage.cameraPitch, x3_gScreenModeControlStorage.cameraYaw,
+                             x3_gScreenModeControlStorage.cameraDistance);
     x3_gScreenModeControlStorage.cameraPosition.x =
-        x3_floatApproach(x3_gScreenModeControlStorage.cameraPosition.x, orbitPoint.x, 11.5f / (x3_gOptionWords.cameraSpeed + 1));
+        x3_floatApproach(x3_gScreenModeControlStorage.cameraPosition.x, orbitPoint.x,
+                         zgs_console_div(11.5f, (x3_gOptionWords.cameraSpeed + 1)));
     x3_gScreenModeControlStorage.cameraPosition.y =
-        x3_floatApproach(x3_gScreenModeControlStorage.cameraPosition.y, orbitPoint.y, 11.5f / (x3_gOptionWords.cameraSpeed + 1));
+        x3_floatApproach(x3_gScreenModeControlStorage.cameraPosition.y, orbitPoint.y,
+                         zgs_console_div(11.5f, (x3_gOptionWords.cameraSpeed + 1)));
     x3_gScreenModeControlStorage.cameraPosition.z =
-        x3_floatApproach(x3_gScreenModeControlStorage.cameraPosition.z, orbitPoint.z, 11.5f / (x3_gOptionWords.cameraSpeed + 1));
-    x3_gScreenModeControlStorage.cameraSmoothedFocus.vector.x =
-        x3_floatApproach(x3_gScreenModeControlStorage.cameraSmoothedFocus.vector.x,
-                      x3_gScreenModeControlStorage.cameraFocus.vector.x, 11.5f / (x3_gOptionWords.cameraSpeed + 1));
-    x3_gScreenModeControlStorage.cameraSmoothedFocus.vector.y =
-        x3_floatApproach(x3_gScreenModeControlStorage.cameraSmoothedFocus.vector.y,
-                      x3_gScreenModeControlStorage.cameraFocus.vector.y, 11.5f / (x3_gOptionWords.cameraSpeed + 1));
-    x3_gScreenModeControlStorage.cameraSmoothedFocus.vector.z =
-        x3_floatApproach(x3_gScreenModeControlStorage.cameraSmoothedFocus.vector.z,
-                      x3_gScreenModeControlStorage.cameraFocus.vector.z, 11.5f / (x3_gOptionWords.cameraSpeed + 1));
+        x3_floatApproach(x3_gScreenModeControlStorage.cameraPosition.z, orbitPoint.z,
+                         zgs_console_div(11.5f, (x3_gOptionWords.cameraSpeed + 1)));
+    x3_gScreenModeControlStorage.cameraSmoothedFocus.vector.x = x3_floatApproach(
+        x3_gScreenModeControlStorage.cameraSmoothedFocus.vector.x, x3_gScreenModeControlStorage.cameraFocus.vector.x,
+        zgs_console_div(11.5f, (x3_gOptionWords.cameraSpeed + 1)));
+    x3_gScreenModeControlStorage.cameraSmoothedFocus.vector.y = x3_floatApproach(
+        x3_gScreenModeControlStorage.cameraSmoothedFocus.vector.y, x3_gScreenModeControlStorage.cameraFocus.vector.y,
+        zgs_console_div(11.5f, (x3_gOptionWords.cameraSpeed + 1)));
+    x3_gScreenModeControlStorage.cameraSmoothedFocus.vector.z = x3_floatApproach(
+        x3_gScreenModeControlStorage.cameraSmoothedFocus.vector.z, x3_gScreenModeControlStorage.cameraFocus.vector.z,
+        zgs_console_div(11.5f, (x3_gOptionWords.cameraSpeed + 1)));
     x3_cameraSetPosition(&x3_gScreenModeControlStorage.cameraPosition);
     x3_cameraComputeAngles(&x3_gScreenModeControlStorage.cameraSmoothedFocus.vector);
     x3_lightSetTargetDirection(
@@ -548,7 +552,8 @@ void x3_boardCameraUpdate(void) {
         x3_gScreenModeControlStorage.cameraPosition.y - x3_gScreenModeControlStorage.cameraSmoothedFocus.vector.y,
         -(x3_gScreenModeControlStorage.cameraPosition.z - x3_gScreenModeControlStorage.cameraSmoothedFocus.vector.z));
     x3_gScreenModeControlStorage.cameraMoveHeading =
-        x3_Get_Angle(&x3_gScreenModeControlStorage.cameraPosition, &x3_gScreenModeControlStorage.cameraSmoothedFocus.vector) -
+        x3_Get_Angle(&x3_gScreenModeControlStorage.cameraPosition,
+                     &x3_gScreenModeControlStorage.cameraSmoothedFocus.vector) -
         3.1415927f;
 }
 
@@ -588,7 +593,8 @@ s32 x3_actorTableStepSpawnHurried(s16 actorIndex) {
     actor = x3_gMovingActorSlots.slots + actorIndex;
     transform = x3_gTransformPool->slots + actorIndex + MOVING_ACTOR_TRANSFORM_FIRST;
     transform->position.vector.x = x3_floatApproach(transform->position.vector.x, actor->position.vector.x, 4.0f);
-    transform->position.vector.y = x3_floatApproach(transform->position.vector.y, actor->position.vector.y - 0.5f, 4.0f);
+    transform->position.vector.y =
+        x3_floatApproach(transform->position.vector.y, actor->position.vector.y - 0.5f, 4.0f);
     transform->position.vector.z = x3_floatApproach(transform->position.vector.z, actor->position.vector.z, 4.0f);
     if (actor->timer++ >= ACTOR_HURRY_APPEAR_FRAMES) {
         x3_actorTableStartAppear(actorIndex);
@@ -675,7 +681,8 @@ s32 x3_actorTableStepCharacterSwap(s16 actorIndex) {
     actor->fadeAlpha = 1.0f - actor->timer / 15.0f;
     actor->velocity.y += 0.05f;
     if (actor->timer++ >= ACTOR_FADE_FRAMES) {
-        if (x3_xglCdReadFileTable[0].state != CD_READ_STATE_DONE || x3_xglCdReadFileTable[1].state != CD_READ_STATE_DONE ||
+        if (x3_xglCdReadFileTable[0].state != CD_READ_STATE_DONE ||
+            x3_xglCdReadFileTable[1].state != CD_READ_STATE_DONE ||
             x3_xglCdReadFileTable[2].state != CD_READ_STATE_DONE) {
             actor->timer--;
             return 1;
@@ -739,15 +746,15 @@ void x3_actorTableStepSlope(s16 actorIndex) {
     previousHeight = actor->position.vector.y;
     heightDifference = previousHeight - floorHeight;
     if (heightDifference < 0.0) {
-        heightDifference = 0.0 - heightDifference;
+        heightDifference = ZGS_DOUBLE(0.0 - heightDifference);
     }
     if (heightDifference >= 0.5 || (floorCell.cellGroupIndex == -1 && floorCell.rowIndex == -1)) {
         actor->targetPitch = 0.0f;
         actor->motionState = ACTOR_STATE_WALKING;
         floorHeight = previousHeight;
     } else {
-        cellValue =
-            x3_gBoardTable->cells[BOARD_CELL_INDEX(floorCell.cellGroupIndex, floorCell.rowIndex, floorCell.columnIndex)];
+        cellValue = x3_gBoardTable
+                        ->cells[BOARD_CELL_INDEX(floorCell.cellGroupIndex, floorCell.rowIndex, floorCell.columnIndex)];
         if (cellValue >= CELL_KIND_SLOPE_DIRECTION_0 && cellValue <= CELL_KIND_SLOPE_DIRECTION_3) {
             actor->direction = cellValue - CELL_KIND_SLOPE_DIRECTION_0;
             actor->targetPitch = 0.47123894f;
@@ -770,15 +777,15 @@ void x3_actorTableStepSlope(s16 actorIndex) {
     angle = x3_Get_Angle(&actor->position.vector, &actor->walkTarget.vector);
     velocityX = sinf(angle) * x3_gWalkSpeedByLevel[x3_gScreenModeControlStorage.speedLevel];
     x3_actorTableMoveEntry(actorIndex, velocityX, 0.0f,
-                        cosf(angle) * x3_gWalkSpeedByLevel[x3_gScreenModeControlStorage.speedLevel]);
+                           cosf(angle) * x3_gWalkSpeedByLevel[x3_gScreenModeControlStorage.speedLevel]);
     actor->position.vector.y = floorHeight;
     /* kept: stored through the union view, which orders them against the other memory accesses. */
     ((TransformPosition *)&actor->velocity)->vector.z = 0.0f;
     ((TransformPosition *)&actor->velocity)->vector.y = 0.0f;
     ((TransformPosition *)&actor->velocity)->vector.x = 0.0f;
     actor->targetHeading = angle;
-    x3_actorTableStartBodyMotion(actorIndex, x3_gWalkChannelByLevel[x3_gScreenModeControlStorage.speedLevel],
-                              x3_gWalkChannelValueByLevel[x3_gScreenModeControlStorage.speedLevel]);
+    x3_actorTableStartBodyMotion(actorIndex, (int)(x3_gWalkChannelByLevel[x3_gScreenModeControlStorage.speedLevel]),
+                                 x3_gWalkChannelValueByLevel[x3_gScreenModeControlStorage.speedLevel]);
 }
 
 /* A spawned actor appearing: it grows from the ground while its marker spirals up and grows, over 30 frames. */
@@ -854,13 +861,13 @@ void x3_actorTableStepEnterGoal(s16 actorIndex) {
                 stageText[8] = '0' + (x3_gScreenModeControlStorage.stageNumber + 1) % 10;
                 worldText[6] = '0' + (x3_gScreenModeControlStorage.stageNumber + 1) / 10;
                 x3_recordTextShow(x3_gScreenModeControlStorage.stageNumber % 10 == STAGE_LAST_IN_GROUP ? worldText
-                                                                                                 : stageText,
-                               42, 31, 320, 30, 1.0f, 0, -1);
+                                                                                                       : stageText,
+                                  42, 31, 320, 30, 1.0f, 0, -1);
             } else {
                 editStageText[7] = '0' + (x3_gScreenModeControlStorage.stageNumber + 1) % 10;
                 x3_recordTextShow(x3_gScreenModeControlStorage.stageNumber % 10 == STAGE_LAST_IN_GROUP ? editWorldText
-                                                                                                 : editStageText,
-                               42, 31, 320, 30, 1.0f, 0, -1);
+                                                                                                       : editStageText,
+                                  42, 31, 320, 30, 1.0f, 0, -1);
             }
             x3_placedRecordFadeOutRange(74, 83);
             x3_recordTextShowEntry(905, 58, 408, 378, 16, 0.5f, 0, -1);
@@ -976,8 +983,8 @@ s32 x3_actorTableStepMotion(s16 actorIndex) {
             x3_soundPlay(-1, 0, 1);
             for (i = 0; i < ACTOR_LAND_PARTICLE_COUNT; i++) {
                 x3_transformParticleSpawn(actor->id + CHARACTER_PARTICLE_FIRST, &actor->position.vector,
-                                       x3_Get_Rnd(-ACTOR_PARTICLE_SPREAD, ACTOR_PARTICLE_SPREAD) / 1000.0f, 0.25f,
-                                       x3_Get_Rnd(-ACTOR_PARTICLE_SPREAD, ACTOR_PARTICLE_SPREAD) / 1000.0f, 0.3f);
+                                          x3_Get_Rnd(-ACTOR_PARTICLE_SPREAD, ACTOR_PARTICLE_SPREAD) / 1000.0f, 0.25f,
+                                          x3_Get_Rnd(-ACTOR_PARTICLE_SPREAD, ACTOR_PARTICLE_SPREAD) / 1000.0f, 0.3f);
             }
         }
         x3_actorTableStartFaceEntry(actorIndex, 0);
@@ -1036,10 +1043,11 @@ s32 x3_actorTableStepMotion(s16 actorIndex) {
     if (x3_gScreenModeControlStorage.modeBits & SCREEN_MODE_RECORDING) {
         x3_gScreenModeControlStorage.demoButtons = 0;
         if (actor->liftIndex != -1) {
-            cellValue = x3_gBoardTable->cells[BOARD_CELL_INDEX(x3_gBoardTable->liftCoords[actor->liftIndex].cellGroupIndex,
-                                                            x3_gBoardTable->liftCoords[actor->liftIndex].rowIndex,
-                                                            x3_gBoardTable->liftCoords[actor->liftIndex].columnIndex)] -
-                        CELL_KIND_GIMMICK_FIRST;
+            cellValue =
+                x3_gBoardTable->cells[BOARD_CELL_INDEX(x3_gBoardTable->liftCoords[actor->liftIndex].cellGroupIndex,
+                                                       x3_gBoardTable->liftCoords[actor->liftIndex].rowIndex,
+                                                       x3_gBoardTable->liftCoords[actor->liftIndex].columnIndex)] -
+                CELL_KIND_GIMMICK_FIRST;
             switch (cellValue) {
             case 0: x3_gScreenModeControlStorage.demoButtons = PAD_CIRCLE; break;
             case 1: x3_gScreenModeControlStorage.demoButtons = PAD_CROSS; break;
@@ -1104,8 +1112,9 @@ s32 x3_actorTableStepMotion(s16 actorIndex) {
                 actor->motionState = ACTOR_STATE_IDLE;
             }
             if (actor->motionState == ACTOR_STATE_WALKING) {
-                x3_actorTableMoveEntry(actorIndex, sinf(angle) * x3_gWalkSpeedByLevel[x3_gScreenModeControlStorage.speedLevel],
-                                    0.0f, cosf(angle) * x3_gWalkSpeedByLevel[x3_gScreenModeControlStorage.speedLevel]);
+                x3_actorTableMoveEntry(
+                    actorIndex, sinf(angle) * x3_gWalkSpeedByLevel[x3_gScreenModeControlStorage.speedLevel], 0.0f,
+                    cosf(angle) * x3_gWalkSpeedByLevel[x3_gScreenModeControlStorage.speedLevel]);
                 if (actor->direction != -1) {
                     actor->targetHeading = angle;
                 }
@@ -1154,8 +1163,8 @@ s32 x3_actorTableStepMotion(s16 actorIndex) {
         }
     }
     if (grounded == 1) {
-        x3_actorTableStartBodyMotion(actorIndex, x3_gWalkChannelByLevel[x3_gScreenModeControlStorage.speedLevel],
-                                  x3_gWalkChannelValueByLevel[x3_gScreenModeControlStorage.speedLevel]);
+        x3_actorTableStartBodyMotion(actorIndex, (int)(x3_gWalkChannelByLevel[x3_gScreenModeControlStorage.speedLevel]),
+                                     x3_gWalkChannelValueByLevel[x3_gScreenModeControlStorage.speedLevel]);
     }
     return 1;
 }
@@ -1222,7 +1231,7 @@ void x3_actorTableRemoveRange(s16 rangeFirstActor, s16 rangeLastActor) {
                     x = x3_Get_Rnd(-ACTOR_PARTICLE_SPREAD, ACTOR_PARTICLE_SPREAD) / 1000.0f;
                     z = x3_Get_Rnd(-ACTOR_PARTICLE_SPREAD, ACTOR_PARTICLE_SPREAD) / 1000.0f;
                     x3_transformParticleSpawn(x3_gMovingActorSlots.slots[i].id + CHARACTER_PARTICLE_FIRST,
-                                           &x3_gMovingActorSlots.slots[i].position.vector, x, 0.25f, z, 0.3f);
+                                              &x3_gMovingActorSlots.slots[i].position.vector, x, 0.25f, z, 0.3f);
                 }
             }
             x3_actorTableRemoveEntry(i);
@@ -1247,8 +1256,10 @@ int x3_actorTableSpawn(s16 character, signed char playSound) {
             continue;
         }
         for (;;) {
-            x3_gScreenModeControlStorage.spawnCursor = (x3_gScreenModeControlStorage.spawnCursor + 1) % SPAWN_POINT_COUNT;
-            if (x3_gScreenModeControlStorage.spawnPoints[x3_gScreenModeControlStorage.spawnCursor].cellGroupIndex == -1 ||
+            x3_gScreenModeControlStorage.spawnCursor =
+                (x3_gScreenModeControlStorage.spawnCursor + 1) % SPAWN_POINT_COUNT;
+            if (x3_gScreenModeControlStorage.spawnPoints[x3_gScreenModeControlStorage.spawnCursor].cellGroupIndex ==
+                    -1 ||
                 x3_gScreenModeControlStorage.spawnPoints[x3_gScreenModeControlStorage.spawnCursor].rowIndex == -1 ||
                 x3_gScreenModeControlStorage.spawnPoints[x3_gScreenModeControlStorage.spawnCursor].columnIndex == -1) {
                 continue;
@@ -1395,7 +1406,7 @@ void x3_actorTableEnterGoal(s16 actorIndex, EntryCoord *cell) {
         x3_messageLogAdd(text);
     }
     x3_hudShowComboCount(x3_gScreenModeControlStorage.comboCount, &actor->position.vector,
-                      x3_gScreenModeControlStorage.screenMode == SCREEN_PLAY);
+                         x3_gScreenModeControlStorage.screenMode == SCREEN_PLAY);
     if (x3_gScreenModeControlStorage.comboCount == 1) {
         x3_actorVoicePlay(actorIndex, 2);
         x3_soundPlay(actorIndex, 0, 7);
@@ -1829,9 +1840,9 @@ void x3_actorTableQueryPosition(s16 actorIndex, EntryCoord *cell, f32 deltaX, f3
 
 /* The cell of a world position: its offset from the board origin, truncated. */
 void x3_boardCellAtPosition(TransformPosition *position, EntryCoord *cell) {
-    cell->cellGroupIndex = position->vector.x - x3_gScreenModeControlStorage.boardOrigin.vector.x;
-    cell->rowIndex = position->vector.y - x3_gScreenModeControlStorage.boardOrigin.vector.y;
-    cell->columnIndex = position->vector.z - x3_gScreenModeControlStorage.boardOrigin.vector.z;
+    cell->cellGroupIndex = (int)(position->vector.x - x3_gScreenModeControlStorage.boardOrigin.vector.x);
+    cell->rowIndex = (int)(position->vector.y - x3_gScreenModeControlStorage.boardOrigin.vector.y);
+    cell->columnIndex = (int)(position->vector.z - x3_gScreenModeControlStorage.boardOrigin.vector.z);
 }
 
 /* 1 when the actor can walk to the next cell in direction: it has a floor and two free cells above it. */
@@ -1968,7 +1979,7 @@ s32 x3_actorTableCanWalk(s16 actorIndex, s16 direction) {
         if (x3_gBoardTable->liftTravel[i] != -1) {
             difference = x3_gMovingActorSlots.slots[actorIndex].position.vector.y - x3_liftTopAtPoint(&point.vector, i);
             if (difference < 0.0) {
-                difference = 0.0 - difference;
+                difference = ZGS_DOUBLE(0.0 - difference);
             }
             if (difference <= 0.1f) {
                 return 1;
@@ -2115,7 +2126,7 @@ f32 x3_gWalkChannelByLevel[6] = {1.0f, 1.0f, 2.0f, 2.0f, 2.0f, 0.0f};
 f32 x3_gWalkChannelValueByLevel[6] = {1.0f, 2.0f, 1.0f, 1.5f, 2.0f, 0.0f};
 /* Pairs of signed halfwords (column, row steps of the four directions, repeated); nothing reads the table. */
 u32 x3_gActorStepPairs[8] = {0x00010000, 0x00010001, 0xFFFF0000, 0xFFFFFFFF,
-                          0xFFFFFFFF, 0x00010000, 0x00010001, 0xFFFF0000};
+                             0xFFFFFFFF, 0x00010000, 0x00010001, 0xFFFF0000};
 int x3_gCharacterFiles[64] = {
     33554441, 268500993, 15, 33554458, 268500994, 4, 33554456, 268500995, 2, 33554468, 268500996, 2,
     33554462, 268500997, 3,  33554465, 268500998, 3, 33554450, 268500999, 8, 33554451, 268500999, 7,

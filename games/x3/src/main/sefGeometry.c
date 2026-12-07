@@ -51,7 +51,8 @@ s32 x3_sefGetBattlePoint(AlignedVector4 *dest, s32 index, s32 kind);
 int x3_sefCopyBattleObjectSlot(AlignedVector4 *outVector, int index, int kind);
 void x3_sefCopyKindTableMatrix(Matrix4 *dest, int matrixIndex, int kind);
 Matrix4 *x3_sefResolveKindPoint(Vector4 *dest, const Vector4 *sourcePoint, int kind);
-void x3_sefTransformPartPoint(SefPoint *placement, Vector4 *resultPoint, int transformMode, const Vector4 *offsetVector);
+void x3_sefTransformPartPoint(SefPoint *placement, Vector4 *resultPoint, int transformMode,
+                              const Vector4 *offsetVector);
 s32 x3_sefFindSearchKey(const SefSearchOwner *owner, s32 key);
 void x3_sefGetCubePosBtm(Vector4 *pos, const Vector4 *extent);
 void x3_sefGetCubePosTop(Vector4 *pos, const Vector4 *extent);
@@ -562,7 +563,7 @@ Matrix4 *x3_sefResolveKindPoint(Vector4 *dest, const Vector4 *sourcePoint, int k
             }
             length = x3_MMathCalcLength((const Vector4 *)(*entryBlock)[0]);
             *dest = zgs_vec_row(*entryBlock2, 3);
-            x3_MMathScaleMatrixRotS(&x3_sefScratchMatrix, entryBlock, 1.0f / length);
+            x3_MMathScaleMatrixRotS(&x3_sefScratchMatrix, entryBlock, zgs_console_div(1.0f, length));
             x3_sefMergeMatrixPos(&x3_sefScratchMatrix, &x3_sefScratchMatrix, dest);
             matrixBlock = &x3_sefScratchMatrix;
         } else if (vectorMode != 0) {
@@ -752,7 +753,8 @@ Matrix4 *x3_sefResolveKindPoint(Vector4 *dest, const Vector4 *sourcePoint, int k
     return matrixBlock;
 }
 
-/* Kinds 321 and 322 are passed on as kind 256, and a null source reads sefDefaultPoint. The w component is set to 1.0f. */
+/* Kinds 321 and 322 are passed on as kind 256, and a null source reads sefDefaultPoint. The w component is set to 1.0f.
+ */
 void x3_sefGetPosition(Vector4 *resultPoint, const Vector4 *sourcePoint, int pointKind) {
     if ((unsigned int)(pointKind - 321) < 2) {
         pointKind = 256;
@@ -870,7 +872,8 @@ void x3_sefGetPartKindPoint(Vector4 *dest, const SdvPartRef *partRef, int kind, 
         if (applyScale != 0 && scale != 1.0f) {
             Vu0SefScaleVectorXYZ(dest, dest, scale);
             dest->x = dest->x + allocator->position.x;
-            dest->y = dest->y + (allocator->parentPosition.y + (allocator->position.y - allocator->parentPosition.y) * scale);
+            dest->y =
+                dest->y + (allocator->parentPosition.y + (allocator->position.y - allocator->parentPosition.y) * scale);
             dest->z = dest->z + allocator->position.z;
         } else {
             if (((int)((x3_gSbStudioBlock[2] >> 2) & 3)) != 0) {
@@ -1444,8 +1447,7 @@ void x3_sefEvalLinePoint(AlignedVector4 *out, SefLineData *line, float time) {
 
 /* The point of the second shape: the second volume (+0x130) around the second emission point (+0x30). */
 void x3_sefEvalSecondLinePoint(AlignedVector4 *out, SefLineData *line, float time) {
-    sefEvalShapePoint(out, line, time, line->keys[2], line->keys[3], &line->secondVolume, 0x30,
-                      &line->secondEmitPoint);
+    sefEvalShapePoint(out, line, time, line->keys[2], line->keys[3], &line->secondVolume, 0x30, &line->secondEmitPoint);
 }
 
 /* Zeroes the origin, then clears the flags of every entry and the count of its light points. */
@@ -1584,7 +1586,7 @@ void x3_sefAddLightPointsNearPoint(AlignedVector4 *point, s32 *color, f32 rad) {
                     Vector4 *lightColor;
 
                     lights = sefActorLights(entry->owner);
-                    falloff = (radiusSquared - distanceSquared) / radiusSquared / 128.0f;
+                    falloff = zgs_console_div((radiusSquared - distanceSquared), radiusSquared) / 128.0f;
                     if (entry->lightPointCount == 0) {
                         for (j = 0; j < 3; j++) {
                             Vu0SetOrigin(lights->colors[j + 3]);

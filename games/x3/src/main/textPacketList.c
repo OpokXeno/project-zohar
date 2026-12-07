@@ -13,7 +13,8 @@ typedef struct {
 } Doubleword;
 
 s32 x3_textRectDivideBySize(f32 *position, char *windowStart, char *textPosition, TextStep *textStep);
-s32 x3_buttonPicturePositionGet(f32 *position, char *windowStart, char *textPosition, s8 buttonNumber, TextStep *textStep);
+s32 x3_buttonPicturePositionGet(f32 *position, char *windowStart, char *textPosition, s8 buttonNumber,
+                                TextStep *textStep);
 void x3_rectCentre(f32 *center, const f32 *rect);
 void x3_keywordLabelActivate(const char *key, Doubleword *anchorOffset, Doubleword *source);
 void x3_buttonPictureAdd(const char *textPosition, s32 buttonNumber, TextStep *key, const f32 *placementOffset);
@@ -49,17 +50,18 @@ s32 x3_textRectDivideBySize(f32 *position, char *windowStart, char *textPosition
     hasTextRect = x3_textStepMeasureRect(position, windowStart, textPosition, tagEnd, textStep);
     if (hasTextRect != 0) {
         hasTextRect = 1;
-        position[0] = position[0] / textStep->offsetX;
-        position[1] = position[1] / textStep->offsetY;
-        position[2] = position[2] / textStep->offsetX;
-        position[3] = position[3] / textStep->offsetY;
+        position[0] = zgs_console_div(position[0], textStep->offsetX);
+        position[1] = zgs_console_div(position[1], textStep->offsetY);
+        position[2] = zgs_console_div(position[2], textStep->offsetX);
+        position[3] = zgs_console_div(position[3], textStep->offsetY);
     }
     return hasTextRect;
 }
 
 /* Button picture position: the text rect found at the close angle, offset by (1, 5) on a balloon (textFlags bit 0) or
  * (0, 7) on a screen window, divided by the window size. Returns 1 when the rect was found. */
-s32 x3_buttonPicturePositionGet(f32 *position, char *windowStart, char *textPosition, s8 buttonNumber, TextStep *textStep) {
+s32 x3_buttonPicturePositionGet(f32 *position, char *windowStart, char *textPosition, s8 buttonNumber,
+                                TextStep *textStep) {
     f32 textRect[4];
     s32 hasTextRect;
     char *tagEnd;
@@ -75,8 +77,8 @@ s32 x3_buttonPicturePositionGet(f32 *position, char *windowStart, char *textPosi
             position[0] = textRect[0] + 0.0f;
             position[1] = textRect[1] + 7.0f;
         }
-        position[0] = position[0] / textStep->offsetX;
-        position[1] = position[1] / textStep->offsetY;
+        position[0] = zgs_console_div(position[0], textStep->offsetX);
+        position[1] = zgs_console_div(position[1], textStep->offsetY);
         hasTextRect = 1;
     }
     return hasTextRect;

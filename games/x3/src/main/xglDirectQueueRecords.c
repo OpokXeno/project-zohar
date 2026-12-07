@@ -21,8 +21,8 @@ s32 x3_xglFontScaleAlpha(s32 alpha);
 /* The depth of the screen lines: z 0xFFFF00, as near as the font's draws allow. */
 #define SCREEN_LINE_DEPTH 0xFFFF00u
 
-/* Sends the texture set textureSet and remembers it in xglLastTextureTransSet. The original added a texture flush, which
- * the port does not need. */
+/* Sends the texture set textureSet and remembers it in xglLastTextureTransSet. The original added a texture flush,
+ * which the port does not need. */
 void x3_xglDirectQueueAppendTextureTrans(void *textureSet) {
     x3_xglPacketTextureTrans(textureSet);
     x3_xglLastTextureTransSet = textureSet;
@@ -49,9 +49,9 @@ void x3_xglJpegLoadDecode(JpegDecodeRequest *jpegRequest) {
 }
 
 /* Shows a decoded picture of width x height 4-byte pixels at the top left of the screen. The original loaded it into
- * texture memory in two halves and drew each as a sprite of 24-bit texels (no alpha of the picture), with the depth test
- * GEQUAL at depth 1 and the normal blend of a constant alpha of 0x80, so it replaced what was there. The port loads it
- * whole and draws the same two halves. */
+ * texture memory in two halves and drew each as a sprite of 24-bit texels (no alpha of the picture), with the depth
+ * test GEQUAL at depth 1 and the normal blend of a constant alpha of 0x80, so it replaced what was there. The port
+ * loads it whole and draws the same two halves. */
 void x3_xglImageUploadHalves(ImageUploadRequest *imageRequest) {
     X3DrawVertex corners[2];
     ZrImage *image;
@@ -92,10 +92,10 @@ static void screenLine(const FloatPoint *startPoint, const FloatPoint *endPoint,
 
     x3_ui2d_blend(0, 1, 0, 1, 0x80);
     x3_ui2d_color(color);
-    x3_ui2d_vertex(&ends[0], (u32)(u64)((startPoint->x + 1792.0f) * 16.0f),
-                   (u32)(u64)((startPoint->y + 1824.0f) * 16.0f), SCREEN_LINE_DEPTH, 0, 0);
-    x3_ui2d_vertex(&ends[1], (u32)(u64)((endPoint->x + 1792.0f) * 16.0f), (u32)(u64)((endPoint->y + 1824.0f) * 16.0f),
-                   SCREEN_LINE_DEPTH, 0, 0);
+    x3_ui2d_vertex(&ends[0], (u32)zgs_console_to_ulong((startPoint->x + 1792.0f) * 16.0f),
+                   (u32)zgs_console_to_ulong((startPoint->y + 1824.0f) * 16.0f), SCREEN_LINE_DEPTH, 0, 0);
+    x3_ui2d_vertex(&ends[1], (u32)zgs_console_to_ulong((endPoint->x + 1792.0f) * 16.0f),
+                   (u32)zgs_console_to_ulong((endPoint->y + 1824.0f) * 16.0f), SCREEN_LINE_DEPTH, 0, 0);
     x3_ui2d_draw(X3_DRAW_LINES, X3_UI2D_BLEND, ends, 2);
 }
 
@@ -108,7 +108,7 @@ static u32 lineColor(s32 red, s32 green, s32 blue, s32 alpha) {
 void x3_xglDirectQueueLineScaled(FloatPoint startPoint, FloatPoint endPoint, FloatColor color) {
     s32 scaledAlpha;
 
-    scaledAlpha = x3_xglFontScaleAlpha((u32)color.alpha & 0xff);
+    scaledAlpha = x3_xglFontScaleAlpha(zgs_console_to_uint(color.alpha) & 0xff);
     screenLine(&startPoint, &endPoint, lineColor((s32)color.red, (s32)color.green, (s32)color.blue, scaledAlpha));
 }
 

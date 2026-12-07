@@ -32,15 +32,15 @@ void x3_scratchWindowMapSet(const Vector4 *viewportRect, const Vector2 *sourceEx
     float scaleY;
 
     /* The int subtraction, then the float conversion, is the order of the original. */
-    scaleX = sourceExtent->x / __builtin_fabsf((float)((int)viewportRect->z - (int)viewportRect->x));
-    scaleY = sourceExtent->y / __builtin_fabsf((float)((int)viewportRect->w - (int)viewportRect->y));
+    scaleX = zgs_console_div(sourceExtent->x, __builtin_fabsf((float)((int)viewportRect->z - (int)viewportRect->x)));
+    scaleY = zgs_console_div(sourceExtent->y, __builtin_fabsf((float)((int)viewportRect->w - (int)viewportRect->y)));
     sWaveOriginX = viewportRect->x;
     sWaveOriginY = viewportRect->y;
     sScratchWindowViewport = *viewportRect;
     sWaveScaleX = scaleX;
     sWaveScaleY = scaleY;
-    sWaveInvScaleX = 1.0f / scaleX;
-    sWaveInvScaleY = 1.0f / scaleY;
+    sWaveInvScaleX = zgs_console_div(1.0f, scaleX);
+    sWaveInvScaleY = zgs_console_div(1.0f, scaleY);
     sScratchWindowSourceSize = *sourceExtent;
 }
 
@@ -121,7 +121,7 @@ void x3_cameraWaveSlotsReset(void) {
    duration in frames, and a zeroed phase and elapsed time; ignored when the slot, the mode, the cycle or the
    duration is out of range. */
 void x3_cameraWaveSlotStart(s32 waveSlotIndex, s32 waveKind, Vector4 *waveStart, Vector4 *waveEnd, s32 cycle,
-                         s32 duration) {
+                            s32 duration) {
     if ((u32)waveSlotIndex >= 6) {
         return;
     }
@@ -154,7 +154,7 @@ f32 x3_floatWrapToPeriod(f32 value, f32 period);
    (wrapped into one cycle, or cleared), then stores the new mode, amplitudes, cycle and duration and restarts
    the elapsed time. */
 void x3_cameraWaveSlotUpdate(s32 waveSlotIndex, s32 waveKind, Vector4 *waveStart, Vector4 *waveEnd, s32 cycle,
-                          s32 duration) {
+                             s32 duration) {
     CameraWaveSlot *waveSlot;
     CameraWaveSlot *slotArray;
     CameraWaveSlot *waveSlotRef;
@@ -177,8 +177,8 @@ void x3_cameraWaveSlotUpdate(s32 waveSlotIndex, s32 waveKind, Vector4 *waveStart
     slotArray = x3_gCameraWaveSlotArray;
     waveSlot = slotArray + waveSlotIndex;
     if (waveSlot->cycleLength != 0.0f) {
-        waveSlot->phaseDelay = x3_floatWrapToPeriod(waveSlot->phaseDelay + x3_gCameraWaveSlotArray[waveSlotIndex].elapsed,
-                                                 waveSlot->cycleLength);
+        waveSlot->phaseDelay = x3_floatWrapToPeriod(
+            waveSlot->phaseDelay + x3_gCameraWaveSlotArray[waveSlotIndex].elapsed, waveSlot->cycleLength);
     } else {
         waveSlot->phaseDelay = 0.0f;
     }
@@ -225,10 +225,12 @@ s32 x3_cameraWaveSlotStep(CameraWaveSlot *waveSlot) {
 
     timeStep = x3_xglStudioGetCamera2(0)->defaultScale;
     waveSlot->elapsed += timeStep;
-    x3_vector3fLerp(&wavePosition, &waveSlot->startVector, &waveSlot->endVector, waveSlot->elapsed / waveSlot->duration);
+    x3_vector3fLerp(&wavePosition, &waveSlot->startVector, &waveSlot->endVector,
+                    zgs_console_div(waveSlot->elapsed, waveSlot->duration));
     if (waveSlot->waveMode < 4) {
         cyclePhase =
-            x3_floatWrapToPeriod(waveSlot->elapsed + waveSlot->phaseDelay, waveSlot->cycleLength) / waveSlot->cycleLength;
+            zgs_console_div(x3_floatWrapToPeriod(waveSlot->elapsed + waveSlot->phaseDelay, waveSlot->cycleLength),
+                            waveSlot->cycleLength);
         waveOffset.x = cyclePhase;
         waveSample = sinf(cyclePhase * 6.283184f);
         waveOffset.x = waveSample;
@@ -236,7 +238,8 @@ s32 x3_cameraWaveSlotStep(CameraWaveSlot *waveSlot) {
         waveOffset.y = waveSample;
     } else if (waveSlot->waveMode < 7) {
         cyclePhase =
-            x3_floatWrapToPeriod(waveSlot->elapsed + waveSlot->phaseDelay, waveSlot->cycleLength) / waveSlot->cycleLength;
+            zgs_console_div(x3_floatWrapToPeriod(waveSlot->elapsed + waveSlot->phaseDelay, waveSlot->cycleLength),
+                            waveSlot->cycleLength);
         waveOffset.x = cyclePhase;
         waveSample = sinf(cyclePhase * 3.141592f);
         waveOffset.x = waveSample;
@@ -247,8 +250,8 @@ s32 x3_cameraWaveSlotStep(CameraWaveSlot *waveSlot) {
         if (previousTime + waveSlot->phaseDelay == 0.0f) {
             memset(&waveSlot->blendCurrent, 0, 32);
         }
-        blendWeight =
-            x3_floatWrapToPeriod(previousTime + waveSlot->phaseDelay, waveSlot->cycleLength) / waveSlot->cycleLength;
+        blendWeight = zgs_console_div(x3_floatWrapToPeriod(previousTime + waveSlot->phaseDelay, waveSlot->cycleLength),
+                                      waveSlot->cycleLength);
         blendWeight = (1.0f - cosf(blendWeight * 3.14f)) * 0.5f;
         if (blendWeight <= waveSlot->blend) {
             waveSlot->blendCurrent = waveSlot->jitterOffset;

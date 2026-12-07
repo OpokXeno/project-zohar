@@ -340,7 +340,8 @@ void x3_boardPasswordDecode(unsigned char *packedData, s16 boardIndex) {
             break;
         case PASSWORD_CODE_EMPTY_RUN_LONG:
             cellCountHigh = x3_bitStreamRead(PASSWORD_BITS_CODE, packedData, &bitOffset);
-            cellCount = x3_bitStreamRead(PASSWORD_BITS_CODE, packedData, &bitOffset) + cellCountHigh * PASSWORD_RUN_NIBBLE;
+            cellCount =
+                x3_bitStreamRead(PASSWORD_BITS_CODE, packedData, &bitOffset) + cellCountHigh * PASSWORD_RUN_NIBBLE;
             if (x3_boardCoordAdvance(&cellGroup, &cellRow, &cellColumn, cellCount - 1) == 1) {
                 done = 1;
             }
@@ -501,7 +502,7 @@ s32 x3_boardPasswordFromText(unsigned char *text, unsigned char *packedBytes) {
         return -1;
     }
     x3_textCopyRange(checkText, textCopy, strlen(textCopy) - checkCharCount * PASSWORD_CHAR_BYTES - PASSWORD_CHAR_BYTES,
-                  strlen(textCopy) - 1);
+                     strlen(textCopy) - 1);
     textCopy[strlen(textCopy) - checkCharCount * PASSWORD_CHAR_BYTES - PASSWORD_CHAR_BYTES] = 0;
     lineCount = x3_textCountLineStartChars(checkText);
     for (i = 0; i < lineCount - 1; i++) {
@@ -552,9 +553,9 @@ void x3_bitStreamWrite(s32 bitField, s16 bitCount, unsigned char *streamBytes, s
         return;
     }
     for (i = 0; i < bitCount; i++) {
-        bitValue = (bitField / (s32)pow(2.0, i)) & 1;
+        bitValue = (bitField / (s32)ZGS_DOUBLE(pow(2.0, i))) & 1;
         streamBytes[bitPosition / PASSWORD_BITS_PER_BYTE] |=
-            bitValue * (s32)pow(2.0, bitPosition % PASSWORD_BITS_PER_BYTE);
+            bitValue * (s32)ZGS_DOUBLE(pow(2.0, bitPosition % PASSWORD_BITS_PER_BYTE));
         bitPosition++;
     }
     *bitOffset = bitPosition;
@@ -567,10 +568,10 @@ s32 x3_bitStreamRead(s16 bitCount, unsigned char *streamBytes, s16 *bitOffset) {
     s32 bitFieldValue = 0;
 
     for (i = 0; i < bitCount; i++) {
-        bitFieldValue |=
-            ((streamBytes[bitPosition / PASSWORD_BITS_PER_BYTE] / (s32)pow(2.0, bitPosition % PASSWORD_BITS_PER_BYTE)) &
-             1) *
-            (s32)pow(2.0, i);
+        bitFieldValue |= ((streamBytes[bitPosition / PASSWORD_BITS_PER_BYTE] /
+                           (s32)ZGS_DOUBLE(pow(2.0, bitPosition % PASSWORD_BITS_PER_BYTE))) &
+                          1) *
+                         (s32)ZGS_DOUBLE(pow(2.0, i));
         bitPosition++;
     }
     *bitOffset = bitPosition;

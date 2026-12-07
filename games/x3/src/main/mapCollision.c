@@ -7,7 +7,7 @@
 /* Intersects segment probeStart-probeEnd with segment edgeStart-edgeEnd in the XZ plane; writes the 3D hit (Y from
  * segment B) and returns 1 when both fractions lie in [0, 1]. */
 int x3_mapCollisionSegmentIntersectXZ(Vector4 *probeStart, Vector4 *probeEnd, Vector4 *edgeStart, Vector4 *edgeEnd,
-                                   Vector4 *hit) {
+                                      Vector4 *hit) {
     Vector4 dirA;
     Vector4 dirB;
     f32 denom;
@@ -24,18 +24,19 @@ int x3_mapCollisionSegmentIntersectXZ(Vector4 *probeStart, Vector4 *probeEnd, Ve
     if (denom == 0.0f) {
         return 0;
     }
-    fractionB = zgs_console_div(dirA.x * (edgeStart->z - probeStart->z) - dirA.z * (edgeStart->x - probeStart->x), denom);
+    fractionB =
+        zgs_console_div(dirA.x * (edgeStart->z - probeStart->z) - dirA.z * (edgeStart->x - probeStart->x), denom);
     if (!(0.0f <= fractionB) || !(fractionB <= 1.0f)) {
         return 0;
     }
 
     absX = dirA.x;
     if (absX < 0.0) {
-        absX = 0.0 - absX;
+        absX = ZGS_DOUBLE(0.0 - absX);
     }
     absZ = dirA.z;
     if (absZ < 0.0) {
-        absZ = 0.0 - absZ;
+        absZ = ZGS_DOUBLE(0.0 - absZ);
     }
     if (absX > absZ) {
         fractionA = zgs_console_div(edgeStart->x + dirB.x * fractionB - probeStart->x, dirA.x);
@@ -53,8 +54,8 @@ int x3_mapCollisionSegmentIntersectXZ(Vector4 *probeStart, Vector4 *probeEnd, Ve
 
 /* Walks the triangles of probe->block and tests every open edge (neighbour -1) against the probe segment
  * probeStart-probeEnd; writes up to maxHits hits to hitPoints and returns their count. */
-u32 x3_mapCollisionGroupOpenEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, MapCollisionObject *probe, Vector4 *hitPoints,
-                                  u32 maxHits) {
+u32 x3_mapCollisionGroupOpenEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, MapCollisionObject *probe,
+                                     Vector4 *hitPoints, u32 maxHits) {
     MapRecordGroup *collisionGroup = probe->block;
     MapRecord *triangles = collisionGroup->records;
     u16 triangleCount = collisionGroup->recordCount;
@@ -65,7 +66,7 @@ u32 x3_mapCollisionGroupOpenEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, Map
     for (k = 0; k < triangleCount; k++) {
         if (triangles[k].neighbour[0] == -1) {
             if (x3_mapCollisionSegmentIntersectXZ(probeStart, probeEnd, &vertices[triangles[k].vertexIndex[0]],
-                                               &vertices[triangles[k].vertexIndex[1]], &hitPoints[hits])) {
+                                                  &vertices[triangles[k].vertexIndex[1]], &hitPoints[hits])) {
                 hits++;
                 if (hits >= maxHits) {
                     return hits;
@@ -74,7 +75,7 @@ u32 x3_mapCollisionGroupOpenEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, Map
         }
         if (triangles[k].neighbour[1] == -1) {
             if (x3_mapCollisionSegmentIntersectXZ(probeStart, probeEnd, &vertices[triangles[k].vertexIndex[1]],
-                                               &vertices[triangles[k].vertexIndex[2]], &hitPoints[hits])) {
+                                                  &vertices[triangles[k].vertexIndex[2]], &hitPoints[hits])) {
                 hits++;
                 if (hits >= maxHits) {
                     return hits;
@@ -83,7 +84,7 @@ u32 x3_mapCollisionGroupOpenEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, Map
         }
         if (triangles[k].neighbour[2] == -1) {
             if (x3_mapCollisionSegmentIntersectXZ(probeStart, probeEnd, &vertices[triangles[k].vertexIndex[2]],
-                                               &vertices[triangles[k].vertexIndex[0]], &hitPoints[hits])) {
+                                                  &vertices[triangles[k].vertexIndex[0]], &hitPoints[hits])) {
                 hits++;
                 if (hits >= maxHits) {
                     return hits;
@@ -97,8 +98,8 @@ u32 x3_mapCollisionGroupOpenEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, Map
 /* Tests all three edges of every triangle of probe->block against the probe segment (not only the open edges,
  * unlike mapCollisionGroupOpenEdgeHits), as a pointer walk with a do-while; writes up to maxHits hits to hitPoints and
  * returns their count. mapProbeSegmentHits in mapProbe.c calls this one. */
-u32 x3_mapCollisionGroupAllEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, MapCollisionObject *probe, Vector4 *hitPoints,
-                                 u32 maxHits) {
+u32 x3_mapCollisionGroupAllEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, MapCollisionObject *probe,
+                                    Vector4 *hitPoints, u32 maxHits) {
     MapRecordGroup *collisionGroup;
     MapRecord *triangles;
     MapRecord *triangle;
@@ -118,21 +119,21 @@ u32 x3_mapCollisionGroupAllEdgeHits(Vector4 *probeStart, Vector4 *probeEnd, MapC
         triangle = triangles;
         do {
             if (x3_mapCollisionSegmentIntersectXZ(probeStart, probeEnd, &vertices[triangle->vertexIndex[0]],
-                                               &vertices[triangle->vertexIndex[1]], &hitPoints[hits])) {
+                                                  &vertices[triangle->vertexIndex[1]], &hitPoints[hits])) {
                 hits++;
                 if (hits >= maxHits) {
                     return hits;
                 }
             }
             if (x3_mapCollisionSegmentIntersectXZ(probeStart, probeEnd, &vertices[triangle->vertexIndex[1]],
-                                               &vertices[triangle->vertexIndex[2]], &hitPoints[hits])) {
+                                                  &vertices[triangle->vertexIndex[2]], &hitPoints[hits])) {
                 hits++;
                 if (hits >= maxHits) {
                     return hits;
                 }
             }
             if (x3_mapCollisionSegmentIntersectXZ(probeStart, probeEnd, &vertices[triangle->vertexIndex[2]],
-                                               &vertices[triangle->vertexIndex[0]], &hitPoints[hits])) {
+                                                  &vertices[triangle->vertexIndex[0]], &hitPoints[hits])) {
                 hits++;
                 if (hits >= maxHits) {
                     return hits;

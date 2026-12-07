@@ -69,7 +69,6 @@ typedef struct PointWind {
 static DirWind tiWindDirTable[DIR_WIND_MAX];
 static PointWind tiWindPointTable[POINT_WIND_MAX];
 
-
 void x3_tiWindDirApply(DirWind *dirWind, TiHrcDynamics *dynamicsNode, TiSolverState *solverState);
 void x3_tiWindPointApply(PointWind *pointWind, TiHrcDynamics *dynamicsNode, TiSolverState *solverState);
 void x3_tiWindDirAdvance(DirWind *dirWind);
@@ -256,7 +255,7 @@ void x3_tiWindDirApply(DirWind *dirWind, TiHrcDynamics *dynamicsNode, TiSolverSt
     if (dirWind->radius == 0.0f || !(dist <= dirWind->radius)) {
         return;
     }
-    falloff = dist / dirWind->radius;
+    falloff = zgs_console_div(dist, dirWind->radius);
     solverState->accumulator.vector.x += dirWind->velocity[0] * dynamicsNode->timeStep * falloff * solverState->gust;
     solverState->accumulator.vector.y += dirWind->velocity[1] * dynamicsNode->timeStep * falloff * solverState->gust;
     solverState->accumulator.vector.z += dirWind->velocity[2] * dynamicsNode->timeStep * falloff * solverState->gust;
@@ -301,7 +300,7 @@ void x3_tiWindPointApply(PointWind *pointWind, TiHrcDynamics *dynamicsNode, TiSo
     if (pointWind->radius == 0.0f || !(dist <= pointWind->radius)) {
         return;
     }
-    scale = dist / pointWind->radius;
+    scale = zgs_console_div(dist, pointWind->radius);
     solverState->accumulator.vector.x +=
         delta[0] * pointWind->wave * dynamicsNode->timeStep * scale * solverState->gust;
     solverState->accumulator.vector.z +=

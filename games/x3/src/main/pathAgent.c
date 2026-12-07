@@ -76,7 +76,6 @@ void x3_pointScratchSet(f32 x, f32 y) {
     gPointScratchY = y;
 }
 
-
 /*
  * Returns 1 when the probe segment (probeStart-probeEnd) crosses the edge
  * (edgeStart-edgeEnd) in the XZ plane, the edge crossing lies inside the
@@ -100,8 +99,8 @@ s32 x3_probeCrossesEdgeXZ(Vector4 *probeStart, Vector4 *probeEnd, Vector4 *edgeS
     if (denominator == 0.0f) {
         return 0;
     }
-    edgeFraction = zgs_console_div(probeDir.x * (edgeStart->z - probeStart->z) - probeDir.z * (edgeStart->x - probeStart->x),
-                                   denominator);
+    edgeFraction = zgs_console_div(
+        probeDir.x * (edgeStart->z - probeStart->z) - probeDir.z * (edgeStart->x - probeStart->x), denominator);
     if (!(gPointScratchX <= edgeFraction) || !(edgeFraction <= gPointScratchY)) {
         return 0;
     }
@@ -110,11 +109,11 @@ s32 x3_probeCrossesEdgeXZ(Vector4 *probeStart, Vector4 *probeEnd, Vector4 *edgeS
 
     absProbeX = probeDir.x;
     if (absProbeX < 0.0) {
-        absProbeX = 0.0 - absProbeX;
+        absProbeX = ZGS_DOUBLE(0.0 - absProbeX);
     }
     absProbeZ = probeDir.z;
     if (absProbeZ < 0.0) {
-        absProbeZ = 0.0 - absProbeZ;
+        absProbeZ = ZGS_DOUBLE(0.0 - absProbeZ);
     }
     if (absProbeX > absProbeZ) {
         probeFraction = zgs_console_div(crossing.x - probeStart->x, probeDir.x);
@@ -131,7 +130,8 @@ s32 x3_probeCrossesEdgeXZ(Vector4 *probeStart, Vector4 *probeEnd, Vector4 *edgeS
  * Squared XZ distance from point to the segment start-end. The closest point
  * offset (point minus closest point) is written to offset.
  */
-f32 x3_segmentPointDistanceSquaredXZ(Vector4 *segmentStart, Vector4 *segmentEnd, Vector4 *point, Vector4 *closestOffset) {
+f32 x3_segmentPointDistanceSquaredXZ(Vector4 *segmentStart, Vector4 *segmentEnd, Vector4 *point,
+                                     Vector4 *closestOffset) {
     Vector4 segment;
     Vector4 perpendicular;
     f32 segmentT;
@@ -352,8 +352,8 @@ s32 x3_probeSegmentBlocked(PathAgent *segmentDesc, u32 probeFlags) {
 }
 
 /*
- * Flood fill over the walk mesh, starting at the actor's triangle and looking for the goal triangle. Returns 1.0f when a
- * boundary edge lies within actor->rangeSquared of the probe (segmentPointDistanceSquaredXZ), 0.0f when the fill ends
+ * Flood fill over the walk mesh, starting at the actor's triangle and looking for the goal triangle. Returns 1.0f when
+ * a boundary edge lies within actor->rangeSquared of the probe (segmentPointDistanceSquaredXZ), 0.0f when the fill ends
  * first.
  */
 f32 x3_pathAgentDetourWallNear(PathAgent *actor) {
@@ -1121,9 +1121,9 @@ void x3_pathAgentDetourCheck(PathAgent *actor) {
 
 /*
  * One step of the sidestep search: moves the motion point (the avoidance block's normal) along the signed direction,
- * probes the ground under it with UnduCheck (groundY, -1000 when nothing is hit) and updates the key and the flags, then
- * flips the sign and advances the mode and step counter. The block's direction.w is the mode, offset.x and offset.z the
- * direction, offset.w the sign.
+ * probes the ground under it with UnduCheck (groundY, -1000 when nothing is hit) and updates the key and the flags,
+ * then flips the sign and advances the mode and step counter. The block's direction.w is the mode, offset.x and
+ * offset.z the direction, offset.w the sign.
  */
 void x3_pathAgentSidestepStep(PathAgent *actor) {
     DoublewordAlignedVector4 moveStep;
@@ -1251,9 +1251,9 @@ void x3_pathAgentAvoid(PathAgent *node) {
             deltaX = other->x - from->x;
             absYDelta = other->y - from->y;
             if (absYDelta < 0.0) {
-                absYDelta = 0.0 - absYDelta;
+                absYDelta = ZGS_DOUBLE(0.0 - absYDelta);
             }
-            heightDist = (f32)absYDelta;
+            heightDist = ZGS_DOUBLE_TO_FLOAT(absYDelta);
             deltaZ = other->z - from->z;
             planarDistSq = deltaX * deltaX + deltaZ * deltaZ;
             if (OWNER_HEIGHT(node->owner) + OWNER_HEIGHT(segment->owner) < heightDist) {
@@ -1583,7 +1583,8 @@ s32 x3_pathAgentAllocate(void *linkedSegment, s32 anchorIndex) {
                 segment->pathPoints = linkedSegment;
                 segment->avoidBlock = (PathContact *)((u8 *)linkedSegment + anchorIndex * 16 - 160);
                 segment->keyIndices = (unsigned short *)((u8 *)linkedSegment + anchorIndex * 16);
-                segment->detourTriangles = (short *)((u8 *)linkedSegment + (anchorIndex << 4) + (anchorIndex << 1) - 20);
+                segment->detourTriangles =
+                    (short *)((u8 *)linkedSegment + (anchorIndex << 4) + (anchorIndex << 1) - 20);
             }
             segment->pointCapacityLess20 = (unsigned int)anchorIndex - 20;
             segment->scale = 0.5f;
@@ -1806,14 +1807,18 @@ f32 x3_pathAgentRemainingLength(s32 pointSegmentIndex) {
             if (pointSegment->lastWaypoint >= pointSegment->nextWaypoint) {
                 ringCount = pointSegment->lastWaypoint - pointSegment->nextWaypoint + 1;
             } else {
-                ringCount = pointSegment->pointCapacityLess20 - pointSegment->nextWaypoint + pointSegment->lastWaypoint + 1;
+                ringCount =
+                    pointSegment->pointCapacityLess20 - pointSegment->nextWaypoint + pointSegment->lastWaypoint + 1;
             }
             pointIndex = pointSegment->nextWaypoint;
             for (k = 0; k < ringCount - 1; k++, pointIndex++) {
-                lengthSum += x3_xglPointLength(&pointSegment->pathPoints[pointIndex], &pointSegment->pathPoints[pointIndex + 1]);
+                lengthSum +=
+                    x3_xglPointLength(&pointSegment->pathPoints[pointIndex], &pointSegment->pathPoints[pointIndex + 1]);
             }
-            lengthSum += x3_xglPointLength(pointSegment->fromPoint, &pointSegment->pathPoints[pointSegment->nextWaypoint]);
-            lengthSum += x3_xglPointLength(pointSegment->toPoint, &pointSegment->pathPoints[pointSegment->lastWaypoint]);
+            lengthSum +=
+                x3_xglPointLength(pointSegment->fromPoint, &pointSegment->pathPoints[pointSegment->nextWaypoint]);
+            lengthSum +=
+                x3_xglPointLength(pointSegment->toPoint, &pointSegment->pathPoints[pointSegment->lastWaypoint]);
         } else {
             lengthSum = x3_xglPointLength(pointSegment->fromPoint, pointSegment->toPoint);
         }
@@ -1837,8 +1842,8 @@ f32 x3_pathAgentGoalDistance(s32 pointSegmentIndex) {
     return linkLength;
 }
 
-/* Claims the first free entry of the obstacle table (count sPathCollision.obstacleCount) for a source with flags kind 0x60
- * or 0x70 and fills it from the source. Returns the obstacle index, or -1 when every entry is in use. */
+/* Claims the first free entry of the obstacle table (count sPathCollision.obstacleCount) for a source with flags kind
+ * 0x60 or 0x70 and fills it from the source. Returns the obstacle index, or -1 when every entry is in use. */
 s32 x3_obstacleClaim(void *source, s32 flags) {
     unsigned int i;
     ObstacleEntry *entry;
@@ -1860,7 +1865,7 @@ s32 x3_obstacleClaim(void *source, s32 flags) {
                         entry->record = link->value;
                         squared = link->target->x * link->target->x + link->target->z * link->target->z;
                         entry->direction.w = squared;
-                        entry->position.w = __builtin_sqrtf(squared);
+                        entry->position.w = zgs_console_sqrt(squared);
                     } else {
                         PathObstacleVectors *vectors = source;
 
@@ -1868,9 +1873,10 @@ s32 x3_obstacleClaim(void *source, s32 flags) {
                         x3_UnduCheck(&vectors->position, 0, &sPathCollision.object);
                         entry->position = vectors->position;
                         entry->direction = vectors->direction;
-                        squared = vectors->direction.x * vectors->direction.x + vectors->direction.z * vectors->direction.z;
+                        squared =
+                            vectors->direction.x * vectors->direction.x + vectors->direction.z * vectors->direction.z;
                         entry->direction.w = squared;
-                        entry->position.w = __builtin_sqrtf(squared);
+                        entry->position.w = zgs_console_sqrt(squared);
                         entry->record = sPathCollision.object.record;
                         entry->directionRef = &entry->direction;
                         entry->positionRef = &entry->position;

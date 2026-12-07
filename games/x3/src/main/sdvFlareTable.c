@@ -46,8 +46,7 @@ extern Matrix4 x3_MMathUnitMatrix;
 
 /* The original appended the VIF code FLUSH to the frame packet here, after resetting the packet's count: the next
  * state waited for the particle program. The effects are drawn in order as they are sent, so nothing is needed. */
-void x3_sefPacketFlush(void) {
-}
+void x3_sefPacketFlush(void) {}
 
 /* Claims the next free flare head of the 16-entry head table; returns its index, or -1 when all are claimed. */
 int x3_sdvFlareAllocHead(void) {
@@ -155,9 +154,9 @@ void x3_sdvFlareEncodeImagePair(u64 *tex0Out, unsigned char *outWidth, unsigned 
     }
     /* 19 and 20 are the 8-bit and 4-bit indexed formats. */
     pixelFormat = image->bitsPerPixel == 8 ? 19 : 20;
-    *tex0Out = svTextureWord(image->basePointer, image->bufferWidthPixels >> 6, pixelFormat,
-                             image->textureWidthExponent, image->textureHeightExponent, 1, 0, palette->basePointer, 0,
-                             0, 0, 1);
+    *tex0Out =
+        svTextureWord(image->basePointer, image->bufferWidthPixels >> 6, pixelFormat, image->textureWidthExponent,
+                      image->textureHeightExponent, 1, 0, palette->basePointer, 0, 0, 0, 1);
     if (outWidth != 0) {
         *outWidth = image->width;
     }
@@ -304,7 +303,8 @@ void x3_sdvFlareUpdateOwner(SdvFlareOwner *owner, const void *scriptBase, int el
                         key++;
                     }
                 }
-                progress = (float)((short)ownedHead->time - key->time) / (float)(key[1].time - key->time);
+                progress =
+                    zgs_console_div((float)((short)ownedHead->time - key->time), (float)(key[1].time - key->time));
                 x3_MMathLerpKeyPoint(&ownedHead->position, &key->start, &key[1].start, progress);
                 x3_MMathLerpKeyPoint(&ownedHead->heading, &key->end, &key[1].end, progress);
                 ownedHead->heading.w = ((key[1].end.w - key->end.w) * progress) + key->end.w;

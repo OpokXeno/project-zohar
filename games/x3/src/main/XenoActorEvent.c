@@ -201,7 +201,7 @@ void x3_xenoActorSubPackApplyPlacements(XenoActor *actor, const XevSetRecord *pl
                 x3_xglCurMulRotateX(record.rotate[0]);
             }
             x3_xglCurMulScaleXYZ(record.scale);
-            x3_xglCurMatrixGet((float (*)[4])&matrices[i]);
+            x3_xglCurMatrixGet((float (*)[4]) & matrices[i]);
             matrices[i].flags |= 1;
         }
     }
@@ -236,7 +236,8 @@ s32 x3_xenoActorEventDepthOfPoint(const float worldPoint[4]) {
     if (vector[2] < 0.0f) {
         depth = 0;
     } else {
-        depth = (s32)(u32)(vector[2] / vector[3] * camera->screen.screenScale.z + camera->screen.screenOffset.z);
+        depth = (s32)zgs_console_to_uint(zgs_console_div(vector[2], vector[3]) * camera->screen.screenScale.z +
+                                         camera->screen.screenOffset.z);
     }
     return depth;
 }
@@ -294,13 +295,13 @@ static s32 sSlotCommandWords[2];
 /* The fixed part of a screen-filter record (EPEF, 0xD4 bytes): its entries, their kinds and the offsets of their
  * values from the start of the record. */
 typedef struct XevFilterRecord {
-    char tag[4];          /* +0x00 */
-    u8 unk_04[8];         /* +0x04 */
-    u32 entryCount;       /* +0x0C */
-    s32 entryKind[16];    /* +0x10 */
-    s32 entryOffset[16];  /* +0x50 */
-    s32 variableSize;     /* +0x90 */
-    u8 unk_94[0x40];      /* +0x94 */
+    char tag[4];         /* +0x00 */
+    u8 unk_04[8];        /* +0x04 */
+    u32 entryCount;      /* +0x0C */
+    s32 entryKind[16];   /* +0x10 */
+    s32 entryOffset[16]; /* +0x50 */
+    s32 variableSize;    /* +0x90 */
+    u8 unk_94[0x40];     /* +0x94 */
 } XevFilterRecord;
 
 _Static_assert(sizeof(XevFilterRecord) == 0xD4, "the screen-filter record keeps its file size");
@@ -496,20 +497,20 @@ void x3_xevApplyScreenFilters(s32 enableSlots) {
                 x3_tiMotionReadAnimatedValues(&kind6Record.field0, &kind6Cursor, x3_gXevDesc.clusterFrame, 5);
                 kind6Point[2] = -kind6Record.fieldC;
                 kind6Payload.field0 = x3_xenoActorEventDepthOfPoint(kind6Point);
-                kind6Payload.field4 = (u32)kind6Record.field0;
-                kind6Payload.field8 = (u32)(kind6Record.field8 * 128.0f);
-                kind6Payload.fieldC = (u32)kind6Record.field10;
-                kind6Payload.field10 = (u32)kind6Record.field4;
+                kind6Payload.field4 = zgs_console_to_uint(kind6Record.field0);
+                kind6Payload.field8 = zgs_console_to_uint(kind6Record.field8 * 128.0f);
+                kind6Payload.fieldC = zgs_console_to_uint(kind6Record.field10);
+                kind6Payload.field10 = zgs_console_to_uint(kind6Record.field4);
                 xevFilterSend(entryIndex + 0xA0, 0x21, &kind6Payload, sizeof(kind6Payload));
                 break;
             case 7:
                 kind7Cursor = x3_xenoActorEventAddOffset(actorBlock, actorBlock->entryOffset[entryIndex]);
                 x3_tiMotionReadAnimatedValues(&kind7Record.field0, &kind7Cursor, x3_gXevDesc.clusterFrame, 3);
                 kind7Payload.field0 = 0xFFFFFF;
-                kind7Payload.field4 = (u32)kind7Record.field0;
-                kind7Payload.field8 = (u32)(kind7Record.field8 * 128.0f);
+                kind7Payload.field4 = zgs_console_to_uint(kind7Record.field0);
+                kind7Payload.field8 = zgs_console_to_uint(kind7Record.field8 * 128.0f);
                 kind7Payload.fieldC = 0;
-                floatBits.s = (u32)kind7Record.field4;
+                floatBits.s = zgs_console_to_uint(kind7Record.field4);
                 kind5Pair.field0 = floatBits.f;
                 xevFilterSend(entryIndex + 0xA0, 0x21, &kind7Payload, sizeof(kind7Payload));
                 break;
@@ -705,7 +706,6 @@ void x3_xenoActorEventApplyCamera(XglCamera *camera) {
         camera->travel.fov = values[0];
     }
 }
-
 
 const char x3_gAssertPRgName[8] = "pRg";
 

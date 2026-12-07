@@ -525,8 +525,8 @@ void x3_sefRectEffectRelease(s32 errorCode) {
 #define SHATTER_GLOW_SOURCE_PAGE (x3_gRenderStateBlock.texture_base)
 #define SHATTER_GLOW_PAGE (x3_gRenderStateBlock.aux_page2)
 
-/* A vector of the effect. The projected corners are read back through words: MMathRotTransPers leaves the fixed-point x,
- * y and z of the projection in them. */
+/* A vector of the effect. The projected corners are read back through words: MMathRotTransPers leaves the fixed-point
+ * x, y and z of the projection in them. */
 typedef union ShatterVector {
     Vector4 vector;
     float floatLanes[4];
@@ -579,13 +579,13 @@ static void shatterDrawValues(X3PageDraw *draw, s32 targetBase, s32 textureBase)
  * texels of the picture, offset by one picture size so that it stays positive. The original let the texture repeat at
  * its edges, here a place outside the copy takes the edge texel. */
 static s32 shatterTextureU(s32 textureX) {
-    s32 place = (s32)(u64)((f32)(textureX << 4) * 0.5f + 4.0f) - SHATTER_COPY_UNITS;
+    s32 place = (s32)zgs_console_to_ulong((f32)(textureX << 4) * 0.5f + 4.0f) - SHATTER_COPY_UNITS;
 
     return place < 0 ? 0 : (place > SHATTER_COPY_UNITS - 1 ? SHATTER_COPY_UNITS - 1 : place);
 }
 
 static s32 shatterTextureV(s32 textureY) {
-    s32 place = (s32)(u64)((f32)(textureY << 4) * (256.0f / 448.0f) + 4.0f) - SHATTER_COPY_UNITS;
+    s32 place = (s32)zgs_console_to_ulong((f32)(textureY << 4) * (256.0f / 448.0f) + 4.0f) - SHATTER_COPY_UNITS;
 
     return place < 0 ? 0 : (place > SHATTER_COPY_UNITS - 1 ? SHATTER_COPY_UNITS - 1 : place);
 }
@@ -703,27 +703,27 @@ static void shatterDrawGlow(void) {
     f32 glowStep;
 
     x3_drawRectOnPageColour(SHATTER_GLOW_SOURCE_PAGE, 0, 0, 0, 0x100, 0xE0);
-    x3_drawAreaSetExtended(SHATTER_OUTLINE_PAGE, 8, 0, SHATTER_GLOW_PAGE, 4, 0, 0x80, 3, 0, 0, 0x200, 0x1C0, 0, 0, 0x100,
-                           0xE0);
+    x3_drawAreaSetExtended(SHATTER_OUTLINE_PAGE, 8, 0, SHATTER_GLOW_PAGE, 4, 0, 0x80, 3, 0, 0, 0x200, 0x1C0, 0, 0,
+                           0x100, 0xE0);
     x3_drawEnvSendRecordPacket();
     glowStep = 4.0f;
     for (row = 0; row < 5; row++) {
         int alpha = glowStep * (5 - row);
-        x3_drawAreaSetExtended(SHATTER_GLOW_PAGE, 4, 0, SHATTER_GLOW_SOURCE_PAGE, 4, 0, alpha, 1, 1, 1, 0x100, 0xE0, row + 1,
-                               row + 1, row + 0x100, row + 0xE0);
+        x3_drawAreaSetExtended(SHATTER_GLOW_PAGE, 4, 0, SHATTER_GLOW_SOURCE_PAGE, 4, 0, alpha, 1, 1, 1, 0x100, 0xE0,
+                               row + 1, row + 1, row + 0x100, row + 0xE0);
         x3_drawEnvSendRecordPacket();
-        x3_drawAreaSetExtended(SHATTER_GLOW_PAGE, 4, 0, SHATTER_GLOW_SOURCE_PAGE, 4, 0, alpha, 1, 0, 1, 0xFF, 0xE0, -row,
-                               row + 1, 0xFF - row, row + 0xE0);
+        x3_drawAreaSetExtended(SHATTER_GLOW_PAGE, 4, 0, SHATTER_GLOW_SOURCE_PAGE, 4, 0, alpha, 1, 0, 1, 0xFF, 0xE0,
+                               -row, row + 1, 0xFF - row, row + 0xE0);
         x3_drawEnvSendRecordPacket();
-        x3_drawAreaSetExtended(SHATTER_GLOW_PAGE, 4, 0, SHATTER_GLOW_SOURCE_PAGE, 4, 0, alpha, 1, 1, 0, 0x100, 0xDF, row + 1,
-                               -row, row + 0x100, 0xDF - row);
+        x3_drawAreaSetExtended(SHATTER_GLOW_PAGE, 4, 0, SHATTER_GLOW_SOURCE_PAGE, 4, 0, alpha, 1, 1, 0, 0x100, 0xDF,
+                               row + 1, -row, row + 0x100, 0xDF - row);
         x3_drawEnvSendRecordPacket();
-        x3_drawAreaSetExtended(SHATTER_GLOW_PAGE, 4, 0, SHATTER_GLOW_SOURCE_PAGE, 4, 0, alpha, 1, 0, 0, 0xFF, 0xDF, -row,
-                               -row, 0xFF - row, 0xDF - row);
+        x3_drawAreaSetExtended(SHATTER_GLOW_PAGE, 4, 0, SHATTER_GLOW_SOURCE_PAGE, 4, 0, alpha, 1, 0, 0, 0xFF, 0xDF,
+                               -row, -row, 0xFF - row, 0xDF - row);
         x3_drawEnvSendRecordPacket();
     }
-    x3_drawAreaSetExtended(SHATTER_GLOW_SOURCE_PAGE, 4, 0, SHATTER_SCREEN_PAGE, 8, 0, 0x80, 1, 1, 1, 0xFF, 0xDF, 1, 1, 0x1FF,
-                           0x1BF);
+    x3_drawAreaSetExtended(SHATTER_GLOW_SOURCE_PAGE, 4, 0, SHATTER_SCREEN_PAGE, 8, 0, 0x80, 1, 1, 1, 0xFF, 0xDF, 1, 1,
+                           0x1FF, 0x1BF);
     x3_drawEnvSendRecordPacket();
     x3_drawAreaSetExtended(SHATTER_GLOW_SOURCE_PAGE, 4, 0, SHATTER_SCREEN_PAGE, 8, 0, 0x80, 1, 0, 0, 0xFF, 0xDF, -1, -1,
                            0x1FF, 0x1BF);

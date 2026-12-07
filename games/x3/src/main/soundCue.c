@@ -62,10 +62,10 @@ typedef struct SoundCueList {
     u8 ambientFlags;               /* +0xC2C */
     u8 ambientSoundNumber;         /* +0xC2D */
     u8 unk_C2E[2];
-    SavedVoiceTable savedVoices; /* +0xC30 */
+    SavedVoiceTable savedVoices;       /* +0xC30 */
     const char *savedSlotStartArgs[4]; /* +0xCB0: the track path of each sound slot */
-    u8 voiceGroupTags[6];        /* +0xCC0 */
-    u8 selectedPreset;           /* +0xCC6 */
+    u8 voiceGroupTags[6];              /* +0xCC0 */
+    u8 selectedPreset;                 /* +0xCC6 */
     u8 unk_CC7;
     u8 slotGroupTags[4]; /* +0xCC8 */
     u8 unk_CCC[4];
@@ -133,7 +133,6 @@ void x3_soundCueListenerUpdate() {
     }
     gSoundCue.listenerPos.w = gSoundCue.panReferencePos.w = 1.0f;
 }
-
 
 /* Cue list entry point: pushes a record of the given kind, or runs one of the SOUND_CUE_OP_*
  * operations. Returns the record (0 for the operations that return none). */
@@ -306,8 +305,7 @@ void x3_soundCueUpdate() {
         cueKind = cueRecord->kind;
         switch (cueKind) {
         case SOUND_CUE_TRACK: {
-            if (cueRecord->voiceHandle == 0 ||
-                x3_soundHandleChannelState(cueRecord->voiceHandle).bytes.counter == 0) {
+            if (cueRecord->voiceHandle == 0 || x3_soundHandleChannelState(cueRecord->voiceHandle).bytes.counter == 0) {
                 cueRecord->kind = SOUND_CUE_FREE;
                 gSoundCue.cues.ambientHandle = 0;
                 gSoundCue.cues.ambientSoundNumber = 0;
@@ -376,7 +374,7 @@ void x3_soundCueUpdate() {
                           8);
                 if (cueRecord->u.positional.isMono == 0) {
                     pan = x3_soundPanAngleFromOffset(-(cueRecord->u.positional.pos.x - gSoundCue.panReferencePos.x),
-                                                  cueRecord->u.positional.pos.z - gSoundCue.panReferencePos.z);
+                                                     cueRecord->u.positional.pos.z - gSoundCue.panReferencePos.z);
                 }
             }
             x3_soundCueVoiceSync(cueRecord, cueRecord->u.positional.voicePreStarted, volume, pan);
@@ -451,19 +449,19 @@ void x3_soundCueUpdate() {
                 nearestDistance = segmentProbe[0].z;
                 if (cueRecord->u.positional.isMono == 0) {
                     pan = x3_soundPanAngleFromOffset(-(cueRecord->u.positional.pos.x - gSoundCue.listenerPos.x),
-                                                  cueRecord->u.positional.pos.z - gSoundCue.listenerPos.z);
+                                                     cueRecord->u.positional.pos.z - gSoundCue.listenerPos.z);
                 }
             } else if (segmentProbe[0].w < cueRecord->u.positional.pos.w) {
                 nearestDistance = segmentProbe[0].w;
                 if (cueRecord->u.positional.isMono == 0) {
                     pan = x3_soundPanAngleFromOffset(-(segmentProbe[1].x - gSoundCue.listenerPos.x),
-                                                  segmentProbe[1].z - gSoundCue.listenerPos.z);
+                                                     segmentProbe[1].z - gSoundCue.listenerPos.z);
                 }
             }
             if (nearestDistance > 0.0f) {
                 volume = cueRecord->u.positional.volumeLow +
                          (((cueRecord->u.positional.volumeHigh - cueRecord->u.positional.volumeLow) *
-                           (int)(nearestDistance * 256.0f / cueRecord->u.positional.pos.w)) >>
+                           (int)(zgs_console_div(nearestDistance * 256.0f, cueRecord->u.positional.pos.w))) >>
                           8);
             }
             x3_soundCueVoiceSync(cueRecord, cueRecord->u.positional.voicePreStarted, volume, pan);
@@ -497,8 +495,7 @@ void x3_soundCueUpdate() {
                 gSoundCue.cues.ambientSoundNumber = cueRecord->u.zone.soundNumber;
                 if (cueRecord->u.zone.zoneFlags & 1) {
                     fadeRecord = x3_soundCueCommand(SOUND_CUE_VOLUME_FADE, ambientVoiceHandle);
-                    fadeRecord->u.fade.startVolume =
-                        x3_soundHandleChannelState(ambientVoiceHandle).bytes.volume;
+                    fadeRecord->u.fade.startVolume = x3_soundHandleChannelState(ambientVoiceHandle).bytes.volume;
                     fadeRecord->u.fade.endVolume = cueRecord->u.zone.voiceLevel;
                     fadeRecord->u.fade.fadeTick = 0;
                     fadeRecord->u.fade.durationTicks = 10;
@@ -580,8 +577,8 @@ void x3_soundCueSnapshotRestore(void) {
                 x3_soundSlotClearLoopFlag(restoredSlot);
             } else {
                 x3_soundCueStart((((int)gSoundCue.cues.savedVoices.voices[i].voiceHandleByte + 256) << 16) +
-                                  gSoundCue.cues.savedVoices.voices[i].soundNumber,
-                              gSoundCue.cues.savedVoices.voices[i].volume, gSoundCue.cues.savedVoices.voices[i].pan);
+                                     gSoundCue.cues.savedVoices.voices[i].soundNumber,
+                                 gSoundCue.cues.savedVoices.voices[i].volume, gSoundCue.cues.savedVoices.voices[i].pan);
             }
         }
     }
@@ -668,11 +665,12 @@ void x3_footstepCommand(s32 walkerGroup, s32 stepMode, s32 areaId, Vector4 *pos)
         if (0.0f > radius || distance < radius) {
             volume = 127;
             if (radius >= 0.0f) {
-                volume = 127 - (((s32)(distance * 256.0f / radius) * 127) >> 8);
+                volume = 127 - (((s32)(zgs_console_div(distance * 256.0f, radius)) * 127) >> 8);
             }
             if (-2 != gSoundCue.cues.listenerTargetId) {
                 /* kept: the original computes the pan angle and then plays with a fixed pan of 64 */
-                x3_soundPanAngleFromOffset(-(pos->x - gSoundCue.panReferencePos.x), pos->z - gSoundCue.panReferencePos.z);
+                x3_soundPanAngleFromOffset(-(pos->x - gSoundCue.panReferencePos.x),
+                                           pos->z - gSoundCue.panReferencePos.z);
             }
             if (volume >= 1) {
                 groupTag = x3_gSoundBankTagTable[(u8)(areaId - 1)];
@@ -720,7 +718,8 @@ void x3_soundBankTagsSet(void *driverParamFirst, void *driverParamSecond, signed
     }
 again: /* kept: a plain for loop gives different code */
     do {
-        if (x3_gSoundBankNameTable[i].bankName[0] == bankName[0] && x3_gSoundBankNameTable[i].bankName[1] == bankName[1] &&
+        if (x3_gSoundBankNameTable[i].bankName[0] == bankName[0] &&
+            x3_gSoundBankNameTable[i].bankName[1] == bankName[1] &&
             x3_gSoundBankNameTable[i].bankName[2] == bankName[2]) {
             for (j = 0; j < 6; j++) {
                 gSoundCue.cues.voiceGroupTags[j] = x3_gSoundBankNameTable[i].groupTags[j];
@@ -735,7 +734,6 @@ again: /* kept: a plain for loop gives different code */
 }
 
 typedef unsigned int u32;
-
 
 /* Resets the cue list: stops the positional voices, keeps the ambient voice when an ambient
  * record existed, clears the state and fills slotGroupTags with the sorted distinct group tags
@@ -832,8 +830,8 @@ void x3_soundCueReset(void) {
     }
 }
 
-/* Resets the sound cue state (soundCueReset) and clears the ambient voice handle (the 16-bit word the original named gSoundSubsystemResetWord) at
- * system reset. */
+/* Resets the sound cue state (soundCueReset) and clears the ambient voice handle (the 16-bit word the original named
+ * gSoundSubsystemResetWord) at system reset. */
 void x3_soundCueResetAtSystemReset(void) {
     x3_soundCueReset();
     gSoundCue.cues.ambientHandle = 0;

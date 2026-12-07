@@ -15,7 +15,8 @@
 #include "main/xgl_matrix_stack.h"
 #include "main/xzSegmentBox.h"
 
-/* The part of the buffer that the path agent tables took on the console, which x3_pathAgentSystemInitBuffer is given. */
+/* The part of the buffer that the path agent tables took on the console, which x3_pathAgentSystemInitBuffer is given.
+ */
 #define PATH_TABLES_RESERVE_BYTES 0x3600
 /* The path buffer of a slot (the way points of its path agent) and the slot buffer with its ten section records. */
 #define SLOT_PATH_BUFFER_BYTES 0x900
@@ -175,8 +176,8 @@ s32 x3_fieldAiFrameUpdate(void) {
     return 1;
 }
 
-/* Binds the field AI block to the work block: sets the mesh of the path agents from the player's actor, then records the
- * actor and the 2051 collision bits. */
+/* Binds the field AI block to the work block: sets the mesh of the path agents from the player's actor, then records
+ * the actor and the 2051 collision bits. */
 void x3_fieldAiBindWorkBlock(void) {
     FieldAiWorkBlock *runtime;
     XenoActor *playerActor;
@@ -283,8 +284,8 @@ void x3_slotMemoryLayoutInit(s32 layoutSlotCount) {
 
 void x3_pathAgentReset(s32 pointSegmentIndex);
 
-/* Claims the first free slot binding below the slot count of the field AI, marks it with SLOT_BIND_BEHAVIOUR and returns its
- * index, or -1. The binding keeps a reference number of object. */
+/* Claims the first free slot binding below the slot count of the field AI, marks it with SLOT_BIND_BEHAVIOUR and
+ * returns its index, or -1. The binding keeps a reference number of object. */
 s32 x3_slotBindingClaimFirst(void *object) {
     s32 i;
     SlotBinding *slotBinding;
@@ -330,8 +331,9 @@ s32 x3_slotBindingClaim(s32 objectRef) {
     return -1;
 }
 
-/* Per-frame slot callback pass: for each active slot (bindingBits SLOT_BIND_BEHAVIOUR set, 0x20000000 clear, state 1) it runs the
- * slot callback, or else the stored primary and saved handlers; then slotEndSelectorUpdate for slots still bound. */
+/* Per-frame slot callback pass: for each active slot (bindingBits SLOT_BIND_BEHAVIOUR set, 0x20000000 clear, state 1)
+ * it runs the slot callback, or else the stored primary and saved handlers; then slotEndSelectorUpdate for slots still
+ * bound. */
 void x3_slotRunCallbacks(void) {
     SlotBinding *slotBinding;
     s32 slotIndex;
@@ -383,8 +385,8 @@ void x3_slotRunCallbacks(void) {
     x3_fieldAiPlayerScriptedMove();
 }
 
-/* When bindingBits bit SLOT_BIND_BEHAVIOUR is set, resets the channel, the slot state and its section records (the runtime must
- * exist). */
+/* When bindingBits bit SLOT_BIND_BEHAVIOUR is set, resets the channel, the slot state and its section records (the
+ * runtime must exist). */
 void x3_slotFlagsNotify(s32 slotNumber) {
     s32 flag_bit;
     SlotBinding *slotBinding;
@@ -482,8 +484,8 @@ void x3_slotSetScale(s32 slotNumber, f32 scale) {
 void x3_slotSelectMovementRequest(SlotBinding *slotBinding);
 void x3_slotBuildSectionHandlers(SlotBinding *binding);
 
-/* Sets the valueSelector of a slot: clears its saved handlers, stores the selector, selects the movement request handler
- * and rebuilds the section handlers. */
+/* Sets the valueSelector of a slot: clears its saved handlers, stores the selector, selects the movement request
+ * handler and rebuilds the section handlers. */
 void x3_slotSetValueSelector(s32 slotNumber, s32 valueSelector) {
     SlotBinding *slotBinding;
     SlotBinding *refreshedBinding;
@@ -726,7 +728,8 @@ s32 x3_accumulateTableBytes(s32 summedLength) {
     return runningSum;
 }
 
-/* Opens a record section of a slot: the buffer is the section base plus accumulateTableBytes(summedLength), cursor 0. */
+/* Opens a record section of a slot: the buffer is the section base plus accumulateTableBytes(summedLength), cursor 0.
+ */
 void x3_slotRecordOpenSection(SlotBinding *slotBinding, s32 valueSelector, s32 summedLength) {
     x3_gFieldAiWork[0].sectionBuffer = slotBinding->runtime->sectionBase + x3_accumulateTableBytes(summedLength);
     x3_gFieldAiWork[0].cursor = 0;
@@ -823,10 +826,11 @@ void x3_slotRecordAppendSubBlock(void *subBlockData) {
 /* Empty hook that the slot record writers call after a record (does nothing). */
 void x3_slotRecordFlushNoop(void) {}
 
-/* Returns the slot instance: the section base of the slot plus accumulateTableBytes(summedLength). The value selector is
- * always 0, there is one set of sections. */
+/* Returns the slot instance: the section base of the slot plus accumulateTableBytes(summedLength). The value selector
+ * is always 0, there is one set of sections. */
 SlotInstance *x3_slotSectionGet(s32 slotNumber, s32 valueSelector, s32 summedLength) {
-    return (SlotInstance *)(gSlotBindingTable[slotNumber]->runtime->sectionBase + x3_accumulateTableBytes(summedLength));
+    return (SlotInstance *)(gSlotBindingTable[slotNumber]->runtime->sectionBase +
+                            x3_accumulateTableBytes(summedLength));
 }
 
 /* Returns the index of the first of the 128 slot bindings in use whose actor is the given one, or -1. */
@@ -931,9 +935,10 @@ struct RgDispModel *x3_RgDispModelFindByKey(s32 key);
 /* The check of the work block views: the pointer part is the same for every handler. */
 FIELDAI_WORK_VIEW_CHECK(FieldAiWorkBlock);
 
-/* The vector unit sequence that the steering handlers share. It subtracts the second vector from the first and scales all
- * four lanes by the reciprocal square root of x*x + z*z, then replaces w with x*x + z*z added to the register vf14.w that
- * the sequence leaves from an earlier use. That register is taken as 0.0 here, no earlier code of the field AI sets it. */
+/* The vector unit sequence that the steering handlers share. It subtracts the second vector from the first and scales
+ * all four lanes by the reciprocal square root of x*x + z*z, then replaces w with x*x + z*z added to the register
+ * vf14.w that the sequence leaves from an earlier use. That register is taken as 0.0 here, no earlier code of the field
+ * AI sets it. */
 static void steerNormaliseXZ(Vector4 *destination, const Vector4 *minuend, const Vector4 *subtrahend) {
     Vector4 difference = zgs_vec_sub(zgs_vec_load(minuend), zgs_vec_load(subtrahend));
     float lengthSquared = difference.x * difference.x + difference.z * difference.z;
@@ -1381,7 +1386,8 @@ void x3_npcSteerAlongPathSlowing(void) {
         x3_slideSweepSlotPush(&probeState->vec30.vector, probeState, &probeState->vec30.vector);
         x3_behaviourClampToArea(probeState);
         probeState->unk_10 = probeState->actorSlot->position;
-        probeScale = x3_UnduCheck(&probeState->actorSlot->position, &probeState->offset, probeState->actorSlot->collision);
+        probeScale =
+            x3_UnduCheck(&probeState->actorSlot->position, &probeState->offset, probeState->actorSlot->collision);
         Vu0SubVectorXYZ(&probeState->offset, &probeState->unk_10, &probeState->actorSlot->position);
         if (probeScale != -1000.0f) {
             probeState->requestRecord->unk_30 = probeScale;
@@ -1400,7 +1406,7 @@ void x3_npcSteerAlongPathSlowing(void) {
                 if (span == 0.0f) {
                     scale = 0.0f;
                 } else {
-                    scale = probeState->activeMotionLink->unk_30 * ((scale - gain) / span);
+                    scale = probeState->activeMotionLink->unk_30 * (zgs_console_div((scale - gain), span));
                 }
             } else {
                 scale = probeState->activeMotionLink->unk_30;
@@ -1420,7 +1426,8 @@ void x3_npcSteerAlongPathSlowing(void) {
         x3_slideSweepSlotPush(&probeState->vec30.vector, probeState, &probeState->vec30.vector);
         x3_behaviourClampToArea(probeState);
         probeState->unk_10 = probeState->actorSlot->position;
-        probeScale = x3_UnduCheck(&probeState->actorSlot->position, &probeState->offset, probeState->actorSlot->collision);
+        probeScale =
+            x3_UnduCheck(&probeState->actorSlot->position, &probeState->offset, probeState->actorSlot->collision);
         Vu0SubVectorXYZ(&probeState->offset, &probeState->unk_10, &probeState->actorSlot->position);
         if (probeScale != -1000.0f) {
             probeState->requestRecord->unk_30 = probeScale;
@@ -1473,7 +1480,8 @@ void x3_npcSteerStraightToPoint(void) {
         probeSlot->collision[0].hitEdge != 0) {
         probeMotion->activeMotionLink->issuedBits = 1;
     } else if (probeMotion->binding_AC->followFlag == 1000) {
-        if (!x3_isOutsideRadiusXZ(&probeMotion->targetActor->position, (const Vector4 *)&probeMotion->activeMotionLink->unk_20,
+        if (!x3_isOutsideRadiusXZ(&probeMotion->targetActor->position,
+                                  (const Vector4 *)&probeMotion->activeMotionLink->unk_20,
                                   probeMotion->targetActor->radius)) {
             probeMotion->activeMotionLink->issuedBits = 1;
         }
@@ -1643,13 +1651,14 @@ void x3_npcSenseCheck(void) {
     work->deltaZ = work->targetActor->position.z - work->actorSlot->position.z;
     work->distance = work->deltaX * work->deltaX + work->deltaZ * work->deltaZ;
     if (work->distance <= sense->radius * sense->radius) {
-        distance = __builtin_sqrtf(work->distance);
-        work->distance = 1.0f / distance;
+        distance = zgs_console_sqrt(work->distance);
+        work->distance = zgs_console_div(1.0f, distance);
         work->offset.x = work->deltaX * work->distance;
         work->offset.z = work->deltaZ * work->distance;
         work->unk_10.x = x3_xglSin(work->actorSlot->rotation.y);
         work->unk_10.z = x3_xglCos(work->actorSlot->rotation.y);
-        if (x3_xzDotWithinLimit((XzPoint *)&work->unk_10, (XzPoint *)&work->offset, x3_xglCos(sense->facingAngle) + 1.0f)) {
+        if (x3_xzDotWithinLimit((XzPoint *)&work->unk_10, (XzPoint *)&work->offset,
+                                x3_xglCos(sense->facingAngle) + 1.0f)) {
             if (x3_walkMeshSegmentClear(&work->targetActor->position, &work->actorSlot->position,
                                         work->targetActor->collision, &work->actorSlot->collision[0].record)) {
                 sense->issuedBits = 1;
@@ -1739,9 +1748,9 @@ void x3_npcTurnWithSpeed(void) {
     runtime->request = command;
     requestValue = (double)command->vec10.vector.x;
     if (requestValue < 0.0) {
-        requestValue = 0.0 - requestValue;
+        requestValue = ZGS_DOUBLE(0.0 - requestValue);
     }
-    runtime->stepRate = (f32)requestValue;
+    runtime->stepRate = ZGS_DOUBLE_TO_FLOAT(requestValue);
     smoothedValue = x3_angleTurnTowardHeading(runtime->vec30.vector.x, runtime->vec30.vector.z,
                                               runtime->actorSlot->rotation.y, runtime->stepRate);
     runtime->actorSlot->rotation.y = smoothedValue;
@@ -1832,8 +1841,8 @@ void x3_npcTurnTowardTarget(void) {
         x3_npcTurnTowardSlot();
     }
     work->stepRate = work->stepRate * 3.0f;
-    work->actorSlot->rotation.y =
-        x3_angleTurnTowardHeading(work->vec30.vector.x, work->vec30.vector.z, work->actorSlot->rotation.y, work->stepRate);
+    work->actorSlot->rotation.y = x3_angleTurnTowardHeading(work->vec30.vector.x, work->vec30.vector.z,
+                                                            work->actorSlot->rotation.y, work->stepRate);
 }
 
 /* The record of turning record 17: the angle to reach and the step. */
@@ -1855,7 +1864,8 @@ void x3_npcTurnToFixedAngle(void) {
     actorParams = (ActorParams *)work->binding_AC->savedValues[2].record;
     work->request = actorParams;
     /* The call of the console had the actor as a first argument that the function does not read. */
-    work->actorSlot->rotation.y = x3_angleStepTowardTarget(actorParams->unk_10, actorSlot->rotation.y, actorParams->unk_14);
+    work->actorSlot->rotation.y =
+        x3_angleStepTowardTarget(actorParams->unk_10, actorSlot->rotation.y, actorParams->unk_14);
 }
 
 /* The record of a slot section with its counters. */

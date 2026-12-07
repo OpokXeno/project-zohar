@@ -34,7 +34,7 @@ void x3_vec2Normalize(Vector4 *outVec, Vector4 *inVec) {
     f32 length;
 
     x3_vec2Length(&length, inVec);
-    x3_vec2Scale(outVec, inVec, 1.0f / length);
+    x3_vec2Scale(outVec, inVec, zgs_console_div(1.0f, length));
 }
 
 /* Length of the XY part of inVec, written through outLength (used to normalize in vec2Normalize). */

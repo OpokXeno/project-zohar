@@ -55,11 +55,12 @@ void x3_facePictureQuadDraw(void *textureSet, s32 originX, s32 originY, f32 inte
     x3_ui2d_test(0, 0, 0, 0, 0, 0, 1, 1);
     x3_ui2d_blend(0, 1, 0, 1, 0);
     x3_ui2d_depth_write(0);
-    x3_ui2d_texture((unsigned int)x3_gRenderStateBlock.texture_base << 5, FACE_BUFFER_WIDTH, FACE_PIXEL_FORMAT, 0, 1, 0);
+    x3_ui2d_texture((unsigned int)x3_gRenderStateBlock.texture_base << 5, FACE_BUFFER_WIDTH, FACE_PIXEL_FORMAT, 0, 1,
+                    0);
     x3_ui2d_filter(0);
 
     tint = (colorMode == 0) ? 0x808080U : 0x404040U;
-    faceColor = tint | ((u32)(intensity * FACE_ALPHA_SCALE) << 24);
+    faceColor = tint | (zgs_console_to_uint(intensity * FACE_ALPHA_SCALE) << 24);
 
     /* A mirrored face runs the texels from 159 down to 0 across the strip. */
     if (sideParity == 0) {

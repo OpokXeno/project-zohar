@@ -42,16 +42,16 @@ void x3_xglMatrixFromAxes(Matrix4 matrix, const Vector4 *axis0, const Vector4 *a
 
 /* What the surface's program got for a draw. The addresses are those of the program's memory. */
 typedef struct TiWaterDraw {
-    Matrix4 viewObject;   /* 0x3C2: the camera's view matrix times the surface's matrix */
-    Matrix4 object;       /* 0x3C6: the surface's matrix */
-    Matrix4 oriented;     /* 0x3CA: the matrix of the three axes times the surface's matrix without its place */
-    Matrix4 fixed;        /* 0x3CE: tiWaterFixedMatrix */
-    Vector4 screenScale;  /* 0x3C0: the camera's screen scale, w 1/512 */
-    Vector4 screenOffset; /* 0x3C1: the camera's screen offset, w 7/16 */
-    Vector4 cameraPlace;  /* 0x3D2: the camera's position */
-    Vector4 direction;    /* 0x3D6: the unit vector from the camera to the surface's place */
-    float brightness[2];  /* 0x3DA: the reflection's brightness pair of the item */
-    float bend[2];        /* 0x3DE: the bend pair, (0.7, 0.05) */
+    Matrix4 viewObject;    /* 0x3C2: the camera's view matrix times the surface's matrix */
+    Matrix4 object;        /* 0x3C6: the surface's matrix */
+    Matrix4 oriented;      /* 0x3CA: the matrix of the three axes times the surface's matrix without its place */
+    Matrix4 fixed;         /* 0x3CE: tiWaterFixedMatrix */
+    Vector4 screenScale;   /* 0x3C0: the camera's screen scale, w 1/512 */
+    Vector4 screenOffset;  /* 0x3C1: the camera's screen offset, w 7/16 */
+    Vector4 cameraPlace;   /* 0x3D2: the camera's position */
+    Vector4 direction;     /* 0x3D6: the unit vector from the camera to the surface's place */
+    float brightness[2];   /* 0x3DA: the reflection's brightness pair of the item */
+    float bend[2];         /* 0x3DE: the bend pair, (0.7, 0.05) */
     int perPointDirection; /* the program of the second pass takes the direction to each point */
 } TiWaterDraw;
 
@@ -196,7 +196,8 @@ static void tiWaterEmitStrip(const TiWaterDraw *draw, const void *header, const 
     int used = 0;
     int i;
 
-    if (frame == 0 || (!surface && header != (const void *)x3_tiWaterDepthGridHeader) || count > TIWATER_STRIP_POINTS_MAX) {
+    if (frame == 0 || (!surface && header != (const void *)x3_tiWaterDepthGridHeader) ||
+        count > TIWATER_STRIP_POINTS_MAX) {
         return;
     }
     zr_state_default(&state);
@@ -238,7 +239,7 @@ static void tiWaterEmitStrip(const TiWaterDraw *draw, const void *header, const 
         z = screen[2] + draw->screenOffset.z;
         vertices[i].x = zgs_console_to_int(x);
         vertices[i].y = zgs_console_to_int(y);
-        vertices[i].z = z <= 0.0f ? 0u : z >= 16777215.0f ? 0xFFFFFFu : (uint32_t)zgs_console_to_uint(z);
+        vertices[i].z = z <= 0.0f ? 0u : z >= 16777215.0f ? 0xFFFFFFu : zgs_console_to_uint(z);
         vertices[i].rgba = surface ? 0x01808080u : tiWaterReflectionColour(draw, positions[i], gradients[i]);
         /* The point's place in the picture, moved by the gradient. */
         vertices[i].s = zgs_console_div(screen[0] + draw->screenOffset.x - originX + bend * gradients[i][0], width);

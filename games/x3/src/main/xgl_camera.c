@@ -199,12 +199,12 @@ void x3_xglCameraTravelScale(XglCamera *camera) {
     travel->scale = travel->scale * ((travel->focus - 5.0f) * 0.08f + 1.0f);
     if (travel->focus >= 10.0f) {
         x3_xglVectorScaleXYZ(&travel->angle_delta, &travel->angle_delta,
-                          (CAMERA_TRAVEL_ANGLE_FOCUS_MAX - 5.0f) * 0.08f + 1.0f);
+                             (CAMERA_TRAVEL_ANGLE_FOCUS_MAX - 5.0f) * 0.08f + 1.0f);
         x3_xglVectorScaleXYZ(&travel->place_delta, &travel->place_delta,
-                          (travel->focus * 10.0f - 5.0f) * 0.24f + 1.0f + travel->fast_travel_frames * 0.01f);
+                             (travel->focus * 10.0f - 5.0f) * 0.24f + 1.0f + travel->fast_travel_frames * 0.01f);
     } else {
         x3_xglVectorScaleXYZ(&travel->place_delta, &travel->place_delta,
-                          (travel->focus - 5.0f) * 0.24f + 1.0f + travel->fast_travel_frames * 0.01f);
+                             (travel->focus - 5.0f) * 0.24f + 1.0f + travel->fast_travel_frames * 0.01f);
         x3_xglVectorScaleXYZ(&travel->angle_delta, &travel->angle_delta, (travel->focus - 5.0f) * 0.08f + 1.0f);
     }
 }
@@ -549,14 +549,16 @@ void x3_xglCameraViewScreen(XglCamera *camera, const Vector4 *cameraShift) {
     depth.minimum = (float)screen->depthMin;
     depth.extent = (float)(screen->depthMax - screen->depthMin);
     if (screen->resolution.vector.z > screen->resolution.vector.w) {
-        x3_xglVectorScale(&scaled, &screen->resolution.vector,
-                       (CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * offsetX)) / screen->resolution.vector.z);
+        x3_xglVectorScale(
+            &scaled, &screen->resolution.vector,
+            zgs_console_div((CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * offsetX)), screen->resolution.vector.z));
     } else {
-        x3_xglVectorScale(&scaled, &screen->resolution.vector,
-                       (CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * offsetY)) / screen->resolution.vector.w);
+        x3_xglVectorScale(
+            &scaled, &screen->resolution.vector,
+            zgs_console_div((CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * offsetY)), screen->resolution.vector.w));
     }
-    screen->clipRange.vector.z = screen->projection.x * (scaled.z / screen->resolution.vector.z);
-    screen->clipRange.vector.w = screen->projection.y * (scaled.w / screen->resolution.vector.w);
+    screen->clipRange.vector.z = screen->projection.x * (zgs_console_div(scaled.z, screen->resolution.vector.z));
+    screen->clipRange.vector.w = screen->projection.y * (zgs_console_div(scaled.w, screen->resolution.vector.w));
     QuadwordCopy(&screen->projection, &screen->resolution);
     screen->projection.x = screen->projection.x * scale;
     screen->projection.z = screen->projection.z * scale;
@@ -591,11 +593,11 @@ void x3_xglCameraViewTravel(XglCamera *camera, Vector4 *cameraShift) {
 
     scale.x = tanf(travel->fov * 0.5f);
     scale.y = scale.x;
-    scale.z = scale.x * (screen->clipRange.vector.w / screen->projection.y);
+    scale.z = scale.x * (zgs_console_div(screen->clipRange.vector.w, screen->projection.y));
     scale.w = scale.z;
-    aspect.x = screen->projection.x / screen->projection.y;
+    aspect.x = zgs_console_div(screen->projection.x, screen->projection.y);
     aspect.y = aspect.x;
-    aspect.z = screen->clipRange.vector.z / screen->clipRange.vector.w;
+    aspect.z = zgs_console_div(screen->clipRange.vector.z, screen->clipRange.vector.w);
     aspect.w = aspect.z;
     travel->frustum.corner[3].x = screen->clipRange.vector.x;
     travel->frustum.corner[3].y = screen->clipRange.vector.y;
@@ -637,7 +639,7 @@ void x3_xglCameraViewVolume(XglCamera *camera, Vector4 *cameraShift) {
         QuadwordCopyMatrix(volume->frustum, travel->frustum.matrix);
         x3_xglMatrixStackUnit();
         x3_xglMatrixStackFrustum(volume->frustum[0][2], volume->frustum[1][2], volume->frustum[2][2],
-                              volume->frustum[3][2], screen->clipRange.vector.x, screen->clipRange.vector.y);
+                                 volume->frustum[3][2], screen->clipRange.vector.x, screen->clipRange.vector.y);
         x3_xglMatrixStackMul(travel->inverseTransform);
         x3_xglMatrixStackSave(volume->viewMatrix);
         for (j = 0; j < 2; j++) {
@@ -653,9 +655,9 @@ void x3_xglCameraViewVolume(XglCamera *camera, Vector4 *cameraShift) {
             }
             for (k = 0; k < 6; k++) {
                 x3_xglPlaneParameter(&(volume->plane + j * 6)[k].vector,
-                                  &(volume->vertex + j * 8)[x3_aaiVertexIndex[k][0]].vector,
-                                  &(volume->vertex + j * 8)[x3_aaiVertexIndex[k][1]].vector,
-                                  &(volume->vertex + j * 8)[x3_aaiVertexIndex[k][2]].vector);
+                                     &(volume->vertex + j * 8)[x3_aaiVertexIndex[k][0]].vector,
+                                     &(volume->vertex + j * 8)[x3_aaiVertexIndex[k][1]].vector,
+                                     &(volume->vertex + j * 8)[x3_aaiVertexIndex[k][2]].vector);
             }
         }
         for (j = 0; j < 4; j++) {

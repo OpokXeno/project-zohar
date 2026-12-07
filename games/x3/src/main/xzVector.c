@@ -22,7 +22,7 @@ void x3_xzClampVectorLength(XzPoint *point, f32 maxLength) {
     f32 lengthSquared = point->x * point->x + point->z * point->z;
 
     if (maxLength * maxLength < lengthSquared) {
-        lengthSquared = 1.0f / __builtin_sqrtf(lengthSquared);
+        lengthSquared = zgs_console_div(1.0f, zgs_console_sqrt(lengthSquared));
 
         point->x = point->x * lengthSquared * maxLength;
         point->z = point->z * lengthSquared * maxLength;

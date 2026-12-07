@@ -38,7 +38,7 @@ f32 x3_clampedRamp(f32 position, f32 startPosition, f32 travel) {
     ratio = 0.0f;
     if (!(difference < 0.0f)) {
         ratio = 1.0f;
-        quotient = difference / travel;
+        quotient = zgs_console_div(difference, travel);
         if (quotient > ratio) {
             quotient = ratio;
         }
@@ -79,8 +79,7 @@ typedef struct ScreenOffset {
 } ScreenOffset;
 
 void x3_facePictureSlideOffset(ScreenOffset *screenOffset, s32 side, f32 progress);
-void x3_facePictureBatchEmit(void **textureRef, ScreenOffset *quadOrigin, f32 intensity, s32 sideParity,
-                          s32 colorMode);
+void x3_facePictureBatchEmit(void **textureRef, ScreenOffset *quadOrigin, f32 intensity, s32 sideParity, s32 colorMode);
 
 /* Draws the face picture: computes the two side weights from the fade and tail
    levels, then emits one or two texture batchQuads through facePictureBatchEmit. */
@@ -101,7 +100,7 @@ void x3_facePictureDraw(EventFace *facePicture) {
     if (facePicture->textureRefA != 0 && facePicture->tailLevel == 0.0f) {
         x3_facePictureSlideOffset(&sideOffsetA, facePicture->sideA, fadeRatio);
         x3_facePictureBatchEmit(facePicture->textureRefA, &sideOffsetA, fadeRatio, facePicture->sideA & 1,
-                             facePicture->colorMode);
+                                facePicture->colorMode);
         return;
     }
     if (facePicture->textureRefA == 0 && facePicture->textureRefB == 0) {
@@ -122,9 +121,9 @@ void x3_facePictureDraw(EventFace *facePicture) {
         x3_facePictureSlideOffset(&sideOffsetB, facePicture->sideB, sideWeight[1]);
     }
     x3_facePictureBatchEmit(facePicture->textureRefA, &sideOffsetA, sideWeight[0], facePicture->sideA & 1,
-                         facePicture->colorMode);
+                            facePicture->colorMode);
     x3_facePictureBatchEmit(facePicture->textureRefB, &sideOffsetB, sideWeight[1], facePicture->sideB & 1,
-                         facePicture->colorMode);
+                            facePicture->colorMode);
 }
 
 extern unsigned char x3_gFaceCornerTable[64];
@@ -157,5 +156,5 @@ void x3_facePictureBatchEmit(void **textureRef, ScreenOffset *quadOrigin, f32 in
 }
 
 unsigned char x3_gFaceCornerTable[64] = {20, 0, 0, 0, 10, 0, 0, 0, 0,  0, 0,  0, 0, 0, 0,  0, 76, 1, 0, 0, 10, 0,
-                                      0,  0, 0, 0, 0,  0, 0, 0, 0,  0, 20, 0, 0, 0, 22, 1, 0,  0, 0, 0, 0,  0,
-                                      0,  0, 0, 0, 76, 1, 0, 0, 22, 1, 0,  0, 0, 0, 0,  0, 0,  0, 0, 0};
+                                         0,  0, 0, 0, 0,  0, 0, 0, 0,  0, 20, 0, 0, 0, 22, 1, 0,  0, 0, 0, 0,  0,
+                                         0,  0, 0, 0, 76, 1, 0, 0, 22, 1, 0,  0, 0, 0, 0,  0, 0,  0, 0, 0};

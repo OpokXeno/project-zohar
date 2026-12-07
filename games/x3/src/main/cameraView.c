@@ -19,8 +19,8 @@ float x3_xglPointLength(Vector4 *from, Vector4 *to);
 void x3_cameraViewportDirection(Vector4 *viewDir, f32 scale);
 f32 x3_cameraDistanceSmooth(f32 distance);
 
-/* Effect camera native "Look": three values scaled by 0.01 form the look-at point, then cameraLookAtSet gets it with the
- * length in frames and the curve kind. */
+/* Effect camera native "Look": three values scaled by 0.01 form the look-at point, then cameraLookAtSet gets it with
+ * the length in frames and the curve kind. */
 s32 x3_effcamNativeLook(SbThread *vm, int *status) {
     Vector4 angles;
     s32 frames;
@@ -205,10 +205,10 @@ f32 x3_cameraDistanceSmooth(f32 distance) {
         return zeroDistance;
     }
     x3_cameraViewportDirection(&viewDir, sCameraRefScale);
-    smoothed =
-        (((__builtin_fabsf(distance) * viewDir.x * (sCameraRefDistance / -viewDir.z)) - sCameraSmoothedDistance) *
-         0.5f) +
-        sCameraSmoothedDistance;
+    smoothed = (((__builtin_fabsf(distance) * viewDir.x * (zgs_console_div(sCameraRefDistance, -viewDir.z))) -
+                 sCameraSmoothedDistance) *
+                0.5f) +
+               sCameraSmoothedDistance;
     sCameraSmoothedDistance = smoothed;
     return smoothed;
 }
@@ -263,6 +263,6 @@ void x3_cameraViewportCornerTablesBuild(Vector4 **cornerRowsOut, s32 *cornerCoun
 void x3_cameraViewportDirection(Vector4 *viewDir, f32 scale) {
     viewDir->x = 1.33333333f;
     viewDir->y = 1.0f;
-    viewDir->z = -1.0f / tanf(dptofp(dpmul(scale, 0.5)));
+    viewDir->z = zgs_console_div(-1.0f, tanf(dptofp(dpmul(scale, 0.5))));
     x3_xglVectorNormal(viewDir, viewDir);
 }

@@ -125,7 +125,7 @@ void x3_placedRecordSetup(s16 recordNumber, s16 spriteKind, s16 x, s16 y, f32 sc
     placedRecord->currentY = y;
     placedRecord->speedX = 2.0f;
     placedRecord->speedY = 2.0f;
-    placedRecord->alpha = placedRecord->targetAlpha = alpha;
+    placedRecord->alpha = (int)(placedRecord->targetAlpha = alpha);
     placedRecord->alphaSpeed = 2.0f;
     placedRecord->targetPulseScale = scale;
     placedRecord->pulseScale = scale;
@@ -219,7 +219,7 @@ void x3_placedRecordFadeOutRange(s16 firstSprite, s16 lastSprite) {
 /* Shows text as one record per glyph (A-Z, digits and a few signs; a space only advances x), each flying in from a
    random position. glyphSet 0 and any other value pick the two digit and colon glyph sets. */
 void x3_recordTextShow(char *text, s16 glyphRecord, s16 x, s16 y, s16 glyphWidth, f32 glyphScale, signed char glyphSet,
-                    s16 lifetimeFrames) {
+                       s16 lifetimeFrames) {
     s16 digitBase;
     s32 colonKind;
     s32 i;
@@ -310,7 +310,7 @@ void x3_recordTextShow(char *text, s16 glyphRecord, s16 x, s16 y, s16 glyphWidth
 /* recordTextShow for entry `entryId` of the text table, at the table's own position when it has one (-2048: centred).
  */
 void x3_recordTextShowEntry(s16 entryId, s16 glyphRecord, s16 x, s16 y, s16 glyphWidth, f32 glyphScale,
-                         signed char glyphSet, s16 lifetimeFrames) {
+                            signed char glyphSet, s16 lifetimeFrames) {
     s16 defaultX = x3_gTextDefaultX[entryId];
     s16 defaultY = x3_gTextDefaultY[entryId];
     char *entryText = TEXT_ENTRY(entryId);
@@ -348,7 +348,7 @@ void x3_hudShowComboCount(s16 comboCount, Vector4 *position, signed char showSco
     x3_boardProjectToScreen(position, &screen);
     comboRecord = comboSlot + RECORD_COMBO_COUNT_BASE;
     x3_placedRecordSetup(comboRecord, comboSlot + GLYPH_KIND_DIGIT_ZERO_SET0, screen.x, screen.y, 4.0f, 0,
-                      comboSlot * 15 + 60);
+                         comboSlot * 15 + 60);
     x3_placedRecordSetTarget(comboRecord, 480, comboSlot * COMBO_LINE_SPACING, 8.0f, 8.0f);
     x3_placedRecordSetAlpha(comboRecord, 128.0f, 8.0f);
     x3_placedRecordSetScale(comboRecord, 1.0f, 8.0f);
@@ -501,7 +501,7 @@ void x3_hudUpdateTimer(void) {
         x3_intMaxCapped(x3_gScreenModeControlStorage.elapsedFrames, 0, TIMER_FRAMES_MAX);
     minutes = x3_gScreenModeControlStorage.elapsedFrames / TIMER_FRAMES_PER_MINUTE;
     remainder[0] = (x3_gScreenModeControlStorage.elapsedFrames / TIMER_FRAMES_PER_SECOND) % SECONDS_PER_MINUTE;
-    remainder[1] = (x3_gScreenModeControlStorage.elapsedFrames % TIMER_FRAMES_PER_SECOND) / 30.0f * 100.0f;
+    remainder[1] = (int)((x3_gScreenModeControlStorage.elapsedFrames % TIMER_FRAMES_PER_SECOND) / 30.0f * 100.0f);
     x3_gPlacedRecordTable[RECORD_TIMER_MINUTES_TENS].kind = minutes / 10 + GLYPH_KIND_DIGIT_ZERO_SET1;
     x3_gPlacedRecordTable[RECORD_TIMER_MINUTES_ONES].kind = minutes % 10 + GLYPH_KIND_DIGIT_ZERO_SET1;
     x3_gPlacedRecordTable[RECORD_TIMER_SECONDS_TENS].kind = remainder[0] / 10 + GLYPH_KIND_DIGIT_ZERO_SET1;
@@ -570,16 +570,16 @@ void x3_backgroundNetUpdate(void) {
             diagonalPull += x3_gBackgroundNetHeights[currentPlane][row - 1][column - 1] -
                             x3_gBackgroundNetHeights[currentPlane][row][column];
             neighbourPull += diagonalPull * 0.70710677f;
-            neighbourPull +=
-                x3_gBackgroundNetHeights[currentPlane][row + 1][column] - x3_gBackgroundNetHeights[currentPlane][row][column];
-            neighbourPull +=
-                x3_gBackgroundNetHeights[currentPlane][row - 1][column] - x3_gBackgroundNetHeights[currentPlane][row][column];
-            neighbourPull +=
-                x3_gBackgroundNetHeights[currentPlane][row][column + 1] - x3_gBackgroundNetHeights[currentPlane][row][column];
-            neighbourPull +=
-                x3_gBackgroundNetHeights[currentPlane][row][column - 1] - x3_gBackgroundNetHeights[currentPlane][row][column];
+            neighbourPull += x3_gBackgroundNetHeights[currentPlane][row + 1][column] -
+                             x3_gBackgroundNetHeights[currentPlane][row][column];
+            neighbourPull += x3_gBackgroundNetHeights[currentPlane][row - 1][column] -
+                             x3_gBackgroundNetHeights[currentPlane][row][column];
+            neighbourPull += x3_gBackgroundNetHeights[currentPlane][row][column + 1] -
+                             x3_gBackgroundNetHeights[currentPlane][row][column];
+            neighbourPull += x3_gBackgroundNetHeights[currentPlane][row][column - 1] -
+                             x3_gBackgroundNetHeights[currentPlane][row][column];
             neighbourWeight *= x3_gBackgroundWaveInertia;
-            x3_gBackgroundNetVelocities[row][column] += neighbourPull / neighbourWeight;
+            x3_gBackgroundNetVelocities[row][column] += zgs_console_div(neighbourPull, neighbourWeight);
             x3_gBackgroundNetVelocities[row][column] *= x3_gBackgroundWaveDamping;
             x3_gBackgroundNetHeights[nextPlane][row][column] =
                 x3_gBackgroundNetHeights[currentPlane][row][column] + x3_gBackgroundNetVelocities[row][column];
@@ -599,9 +599,9 @@ void x3_backgroundNetImpulse(s16 row, s16 column, f32 strength) {
     for (i = row - BACKGROUND_IMPULSE_RADIUS; i <= row + BACKGROUND_IMPULSE_RADIUS; i++) {
         for (j = column - BACKGROUND_IMPULSE_RADIUS; j <= column + BACKGROUND_IMPULSE_RADIUS; j++) {
             if (i >= 0 && i < BACKGROUND_GRID_SIZE && j >= 0 && j < BACKGROUND_GRID_SIZE) {
-                x3_gBackgroundNetVelocities[i][j] += strength *
-                                                  x3_gBackgroundNetImpulseKernel[i - row + BACKGROUND_IMPULSE_RADIUS]
-                                                                             [j - column + BACKGROUND_IMPULSE_RADIUS];
+                x3_gBackgroundNetVelocities[i][j] +=
+                    strength * x3_gBackgroundNetImpulseKernel[i - row + BACKGROUND_IMPULSE_RADIUS]
+                                                             [j - column + BACKGROUND_IMPULSE_RADIUS];
             }
         }
     }
@@ -648,15 +648,15 @@ void x3_backgroundNetDraw(void) {
 
 /* The colour of a line end as a vertex colour (red in the low byte), as the RGBAQ word of the original held it. */
 static u32 worldLineColor(const LineColor *lineColor) {
-    return ((u32)lineColor->red & 0xFF) | (((u32)lineColor->green & 0xFF) << 8) | (((u32)lineColor->blue & 0xFF) << 16) |
-           (((u32)lineColor->alpha & 0xFF) << 24);
+    return ((u32)lineColor->red & 0xFF) | (((u32)lineColor->green & 0xFF) << 8) |
+           (((u32)lineColor->blue & 0xFF) << 16) | (((u32)lineColor->alpha & 0xFF) << 24);
 }
 
 /* Projects both ends with the camera of studio 0 and queues the line for the direct queue group 4, played at the end
    of the frame. Returns without drawing when an end is clipped. The test is depth GEQUAL, depth is written and there is
    no blending (the alpha of the colour is not used). The original refused ends that were not 16-byte aligned and a
-   start outside main memory (0x100000 to 0x1FB0000), a check that the vectors lie in the console's memory. Vectors on the
-   host always do, so the check is gone. */
+   start outside main memory (0x100000 to 0x1FB0000), a check that the vectors lie in the console's memory. Vectors on
+   the host always do, so the check is gone. */
 static void worldLineQueue(const Vector4 *lineStart, const Vector4 *lineEnd, u32 startColor, u32 endColor) {
     ScreenVector4 startScreen;
     ScreenVector4 endScreen;

@@ -34,13 +34,13 @@ typedef struct BattleMessage {
     f32 x; /* +0x00: -1.0f until set */
     f32 y; /* +0x04: -1.0f until set */
     u8 unk_08[0x10 - 0x08];
-    LinedPanel frame;   /* the framed box, passed to the lined panel setters */
-    NjString textString; /* the page text, drawn with njStringSetLineText and njStringDraw */
+    LinedPanel frame;        /* the framed box, passed to the lined panel setters */
+    NjString textString;     /* the page text, drawn with njStringSetLineText and njStringDraw */
     const u8 *requestedText; /* the text given to battleMessageStart */
-    const u8 *textSource; /* the current page, laid out by battleMessageLayoutPage */
-    const u8 *textNext;   /* the text after the last page mark */
-    const u8 *shownText;  /* the page the last step laid out */
-    s32 requestedX; /* -1 after init */
+    const u8 *textSource;    /* the current page, laid out by battleMessageLayoutPage */
+    const u8 *textNext;      /* the text after the last page mark */
+    const u8 *shownText;     /* the page the last step laid out */
+    s32 requestedX;          /* -1 after init */
     s32 markLineWidth;
     s32 boxWidth;
     s32 lineCount;
@@ -48,7 +48,7 @@ typedef struct BattleMessage {
                      kind of the page mark that ended the page */
     u8 stringBuffer[0x800];
     s8 cursorFrame;
-    } BattleMessage;
+} BattleMessage;
 
 extern BattleMessage x3_gBattleMessageBytes[];
 
@@ -58,7 +58,6 @@ extern BattleMessage x3_gBattleMessageBytes[];
 s32 x3_battleMessageIsOpen(void) {
     return gBattleMessage.flags[0];
 }
-
 
 /* Resets the message window state: text positions to -1, text pointers, flags and the page buffer to zero, then
  * initialises the frame (plane host) with the 0x18 and 2 words. */
@@ -142,7 +141,8 @@ s32 x3_battleMessageLayoutPage(const u8 *textStart) {
             if (unitLength == 2) {
                 if (cursor[0] == 0xA1 && cursor[1] == 0xFC) {
                     layoutLine[layoutLength] = 0;
-                    lineWidth = x3_njStringLayoutCount(layoutLine, (s32)(gBattleMessage.x + 15.0f), (s32)gBattleMessage.y);
+                    lineWidth =
+                        x3_njStringLayoutCount(layoutLine, (s32)(gBattleMessage.x + 15.0f), (s32)gBattleMessage.y);
                     gBattleMessage.markLineWidth = lineWidth;
                     MESSAGE_MARK_BYTE(0, 0x15);
                     MESSAGE_MARK_BYTE(1, 2);
@@ -165,7 +165,8 @@ s32 x3_battleMessageLayoutPage(const u8 *textStart) {
                     goto finish;
                 } else if (cursor[0] == 0xA2 && cursor[1] == 0xA5) {
                     layoutLine[layoutLength] = 0;
-                    lineWidth = x3_njStringLayoutCount(layoutLine, (s32)(gBattleMessage.x + 15.0f), (s32)gBattleMessage.y);
+                    lineWidth =
+                        x3_njStringLayoutCount(layoutLine, (s32)(gBattleMessage.x + 15.0f), (s32)gBattleMessage.y);
                     gBattleMessage.markLineWidth = lineWidth;
                     MESSAGE_MARK_BYTE(0, 0x15);
                     MESSAGE_MARK_BYTE(1, 2);
@@ -188,7 +189,8 @@ s32 x3_battleMessageLayoutPage(const u8 *textStart) {
                     goto finish;
                 } else if (cursor[0] == 0xA2 && cursor[1] == 0xA3) {
                     layoutLine[layoutLength] = 0;
-                    lineWidth = x3_njStringLayoutCount(layoutLine, (s32)(gBattleMessage.x + 15.0f), (s32)gBattleMessage.y);
+                    lineWidth =
+                        x3_njStringLayoutCount(layoutLine, (s32)(gBattleMessage.x + 15.0f), (s32)gBattleMessage.y);
                     gBattleMessage.markLineWidth = lineWidth;
                     MESSAGE_MARK_BYTE(0, 0x15);
                     MESSAGE_MARK_BYTE(1, 2);
@@ -221,7 +223,8 @@ s32 x3_battleMessageLayoutPage(const u8 *textStart) {
             } else {
                 if (cursor[0] == 0x5C && cursor[1] == 0x6E) {
                     layoutLine[layoutLength] = 0;
-                    lineWidth = x3_njStringLayoutCount(layoutLine, (s32)(gBattleMessage.x + 15.0f), (s32)gBattleMessage.y);
+                    lineWidth =
+                        x3_njStringLayoutCount(layoutLine, (s32)(gBattleMessage.x + 15.0f), (s32)gBattleMessage.y);
                     gBattleMessage.stringBuffer[outLength] = 0x5C;
                     gBattleMessage.stringBuffer[outLength + 1] = 0x6E;
                     outLength += 2;
@@ -527,7 +530,7 @@ void x3_hudLabelDraw(const HudLabel *source) {
     case 12:
         x3_njStringReset(&labelText[0]);
         x3_njStringSetPosition(&labelText[0], (f32)label.draw.x, (f32)label.draw.y);
-        x3_njStringSetTint(&labelText[0], ((unsigned long long)label.draw.level << 24) | 0x808080);
+        x3_njStringSetTint(&labelText[0], (zgs_console_to_ulong(label.draw.level) << 24) | 0x808080);
         x3_njStringSetFlags(&labelText[0], 0x88C);
         x3_njStringSetLineText(&labelText[0], x3_hudTextLookup(0x1c));
         x3_njStringDraw(&labelText[0]);
@@ -535,7 +538,7 @@ void x3_hudLabelDraw(const HudLabel *source) {
     case 13:
         x3_njStringReset(&labelText[1]);
         x3_njStringSetPosition(&labelText[1], (f32)label.draw.x, (f32)label.draw.y);
-        x3_njStringSetTint(&labelText[1], ((unsigned long long)label.draw.level << 24) | 0x808080);
+        x3_njStringSetTint(&labelText[1], (zgs_console_to_ulong(label.draw.level) << 24) | 0x808080);
         x3_njStringSetFlags(&labelText[1], 0x88C);
         x3_njStringSetLineText(&labelText[1], x3_hudTextLookup(0x1d));
         x3_njStringDraw(&labelText[1]);
@@ -543,7 +546,7 @@ void x3_hudLabelDraw(const HudLabel *source) {
     case 14:
         x3_njStringReset(&labelText[2]);
         x3_njStringSetPosition(&labelText[2], (f32)label.draw.x, (f32)label.draw.y);
-        x3_njStringSetTint(&labelText[2], ((unsigned long long)label.draw.level << 24) | 0x808080);
+        x3_njStringSetTint(&labelText[2], (zgs_console_to_ulong(label.draw.level) << 24) | 0x808080);
         x3_njStringSetFlags(&labelText[2], 0x88C);
         x3_njStringSetLineText(&labelText[2], x3_hudTextLookup(0x1e));
         x3_njStringDraw(&labelText[2]);
@@ -551,7 +554,7 @@ void x3_hudLabelDraw(const HudLabel *source) {
     case 15:
         x3_njStringReset(&labelText[3]);
         x3_njStringSetPosition(&labelText[3], (f32)label.draw.x, (f32)label.draw.y);
-        x3_njStringSetTint(&labelText[3], ((unsigned long long)label.draw.level << 24) | 0x808080);
+        x3_njStringSetTint(&labelText[3], (zgs_console_to_ulong(label.draw.level) << 24) | 0x808080);
         x3_njStringSetFlags(&labelText[3], 0x88C);
         x3_njStringSetLineText(&labelText[3], x3_hudTextLookup(0x1f));
         x3_njStringDraw(&labelText[3]);
@@ -900,7 +903,6 @@ void x3_analysisPanelStep(void) {
 s32 x3_xglFontGetDepthIndex(void);
 void x3_xglFontSetDepthIndex(s32 colorIndex);
 
-
 /* Layout point n of gAnalysisPanelLayout, relative to the corner of the target panel. */
 #define PANEL_LAYOUT_X(point) (x3_gAnalysisPanelBlock->x + x3_gAnalysisPanelLayout[(point) * 2])
 #define PANEL_LAYOUT_Y(point) (x3_gAnalysisPanelBlock->y + x3_gAnalysisPanelLayout[(point) * 2 + 1])
@@ -1153,20 +1155,21 @@ void x3_analysisPanelDraw(s8 compact) {
         x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(4, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y(4), ":", 13);
         x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(5, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y(5), ":", 13);
     }
-    x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(6, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y_BELOW(6, lineOffset), ":",
-                            13);
-    x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(7, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y_BELOW(7, lineOffset), ":",
-                            13);
-    x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(8, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y_BELOW(8, lineOffset), ":",
-                            13);
-    x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(9, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y_BELOW(9, lineOffset), ":",
-                            13);
-    x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(10, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y_BELOW(10, lineOffset), ":",
-                            13);
+    x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(6, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y_BELOW(6, lineOffset),
+                               ":", 13);
+    x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(7, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y_BELOW(7, lineOffset),
+                               ":", 13);
+    x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(8, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y_BELOW(8, lineOffset),
+                               ":", 13);
+    x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(9, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y_BELOW(9, lineOffset),
+                               ":", 13);
+    x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(10, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y_BELOW(10, lineOffset),
+                               ":", 13);
     x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(25, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y(25), ":", 13);
     x3_xglFontDrawStringScaled(CELL_GS_X_SNAPPED((s32)(PANEL_LAYOUT_X(29) + x3_njStringLayoutAll(&labelText) + 4.0f)),
-                            PANEL_TEXT_Y_BELOW(29, 6), ":", 13);
-    x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(31, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y_BELOW(31, 6), ":", 13);
+                               PANEL_TEXT_Y_BELOW(29, 6), ":", 13);
+    x3_xglFontDrawStringScaled(PANEL_TEXT_X_SHIFTED(31, x3_gAnalysisPanelLayout[4]), PANEL_TEXT_Y_BELOW(31, 6), ":",
+                               13);
 
     x3_fontQueueColorState(PANEL_COLOR(0x808080));
     x3_xglFontSetDigitStep(10);
@@ -1219,8 +1222,8 @@ typedef struct PointerRing {
     u8 unk_008[0x10 - 0x08];
     HudPlane planeRecords[12]; /* +0x10: twelve sub-blocks, 0xC0 apart */
     Matrix matrix[2];          /* rotation matrices, rotated by the angle and by the angle plus a quarter turn */
-    f32 angle;         /* wrapped at a full turn */
-    s32 active;        /* set by pointerRingSetActive */
+    f32 angle;                 /* wrapped at a full turn */
+    s32 active;                /* set by pointerRingSetActive */
 } PointerRing;
 
 extern PointerRing x3_gPointerRingBlock[];
@@ -1337,10 +1340,14 @@ void x3_pointerRingStep(void) {
     x3_xglMatrixRotZ(gPointerRing.matrix[1].rows, gPointerRing.matrix[1].rows, gPointerRing.angle + 1.5707964f);
 
     for (i = 0; i < 4; i++) {
-        x3_xglVectorMulMat(&cornerQuads[4 + i].corner[0].vector, gPointerRing.matrix[0].rows, &cornerQuads[4 + i].corner[0].vector);
-        x3_xglVectorMulMat(&cornerQuads[4 + i].corner[1].vector, gPointerRing.matrix[0].rows, &cornerQuads[4 + i].corner[1].vector);
-        x3_xglVectorMulMat(&cornerQuads[4 + i].corner[2].vector, gPointerRing.matrix[0].rows, &cornerQuads[4 + i].corner[2].vector);
-        x3_xglVectorMulMat(&cornerQuads[4 + i].corner[3].vector, gPointerRing.matrix[0].rows, &cornerQuads[4 + i].corner[3].vector);
+        x3_xglVectorMulMat(&cornerQuads[4 + i].corner[0].vector, gPointerRing.matrix[0].rows,
+                           &cornerQuads[4 + i].corner[0].vector);
+        x3_xglVectorMulMat(&cornerQuads[4 + i].corner[1].vector, gPointerRing.matrix[0].rows,
+                           &cornerQuads[4 + i].corner[1].vector);
+        x3_xglVectorMulMat(&cornerQuads[4 + i].corner[2].vector, gPointerRing.matrix[0].rows,
+                           &cornerQuads[4 + i].corner[2].vector);
+        x3_xglVectorMulMat(&cornerQuads[4 + i].corner[3].vector, gPointerRing.matrix[0].rows,
+                           &cornerQuads[4 + i].corner[3].vector);
         cornerQuads[4 + i].corner[0].xy[0] += gPointerRing.origin.x;
         cornerQuads[4 + i].corner[0].xy[1] += gPointerRing.origin.y;
         cornerQuads[4 + i].corner[1].xy[0] += gPointerRing.origin.x;
@@ -1349,10 +1356,14 @@ void x3_pointerRingStep(void) {
         cornerQuads[4 + i].corner[2].xy[1] += gPointerRing.origin.y;
         cornerQuads[4 + i].corner[3].xy[0] += gPointerRing.origin.x;
         cornerQuads[4 + i].corner[3].xy[1] += gPointerRing.origin.y;
-        x3_xglVectorMulMat(&cornerQuads[8 + i].corner[0].vector, gPointerRing.matrix[1].rows, &cornerQuads[8 + i].corner[0].vector);
-        x3_xglVectorMulMat(&cornerQuads[8 + i].corner[1].vector, gPointerRing.matrix[1].rows, &cornerQuads[8 + i].corner[1].vector);
-        x3_xglVectorMulMat(&cornerQuads[8 + i].corner[2].vector, gPointerRing.matrix[1].rows, &cornerQuads[8 + i].corner[2].vector);
-        x3_xglVectorMulMat(&cornerQuads[8 + i].corner[3].vector, gPointerRing.matrix[1].rows, &cornerQuads[8 + i].corner[3].vector);
+        x3_xglVectorMulMat(&cornerQuads[8 + i].corner[0].vector, gPointerRing.matrix[1].rows,
+                           &cornerQuads[8 + i].corner[0].vector);
+        x3_xglVectorMulMat(&cornerQuads[8 + i].corner[1].vector, gPointerRing.matrix[1].rows,
+                           &cornerQuads[8 + i].corner[1].vector);
+        x3_xglVectorMulMat(&cornerQuads[8 + i].corner[2].vector, gPointerRing.matrix[1].rows,
+                           &cornerQuads[8 + i].corner[2].vector);
+        x3_xglVectorMulMat(&cornerQuads[8 + i].corner[3].vector, gPointerRing.matrix[1].rows,
+                           &cornerQuads[8 + i].corner[3].vector);
         cornerQuads[8 + i].corner[0].xy[0] += gPointerRing.origin.x;
         cornerQuads[8 + i].corner[0].xy[1] += gPointerRing.origin.y;
         cornerQuads[8 + i].corner[1].xy[0] += gPointerRing.origin.x;
@@ -1366,8 +1377,8 @@ void x3_pointerRingStep(void) {
     for (i = 0; i < 12; i++) {
         if (i < 4) {
             x3_njPlaneSetOffset(&gPointerRing.planeRecords[i].plane,
-                             gPointerRing.origin.x + cornerQuads[i].corner[0].xy[0],
-                             gPointerRing.origin.y + cornerQuads[i].corner[0].xy[1]);
+                                gPointerRing.origin.x + cornerQuads[i].corner[0].xy[0],
+                                gPointerRing.origin.y + cornerQuads[i].corner[0].xy[1]);
         } else {
             x3_njPlaneSetMatrix(&gPointerRing.planeRecords[i].plane, &cornerQuads[i].matrix);
         }
@@ -1510,15 +1521,15 @@ void x3_targetIconRowDraw(TargetIconRow *entry) {
     }
     x3_fontQueueColorState(PANEL_COLOR(0x808080));
     x3_fontDrawAtlasCell((((s32)entry->planes[0].plane.offset_x << 4) + 0x70B8) & 0xFFF8,
-                      (((s32)entry->planes[0].plane.offset_y << 4) + 0x7248) & 0xFFF8, 0);
+                         (((s32)entry->planes[0].plane.offset_y << 4) + 0x7248) & 0xFFF8, 0);
     x3_fontDrawAtlasCell((((s32)entry->planes[1].plane.offset_x << 4) + 0x7098) & 0xFFF8,
-                      (((s32)entry->planes[1].plane.offset_y << 4) + 0x7248) & 0xFFF8, 1);
+                         (((s32)entry->planes[1].plane.offset_y << 4) + 0x7248) & 0xFFF8, 1);
     x3_fontDrawAtlasCell((((s32)entry->planes[2].plane.offset_x << 4) + 0x70A8) & 0xFFF8,
-                      (((s32)entry->planes[2].plane.offset_y << 4) + 0x7248) & 0xFFF8, 2);
+                         (((s32)entry->planes[2].plane.offset_y << 4) + 0x7248) & 0xFFF8, 2);
     x3_fontDrawAtlasCell((((s32)entry->planes[3].plane.offset_x << 4) + 0x70A8) & 0xFFF8,
-                      (((s32)entry->planes[3].plane.offset_y << 4) + 0x7248) & 0xFFF8, 3);
+                         (((s32)entry->planes[3].plane.offset_y << 4) + 0x7248) & 0xFFF8, 3);
     x3_fontDrawAtlasCell((((s32)entry->planes[4].plane.offset_x << 4) + 0x70A8) & 0xFFF8,
-                      (((s32)entry->planes[4].plane.offset_y << 4) + 0x7248) & 0xFFF8, 4);
+                         (((s32)entry->planes[4].plane.offset_y << 4) + 0x7248) & 0xFFF8, 4);
 }
 
 PointerRing x3_gPointerRingBlock[1];
@@ -1529,13 +1540,13 @@ s32 x3_gBattleMessageHeaderBytes[1] = {0x000F0F12};
 
 s32 x3_gBattleMessagePrefixBytes[1] = {0x00000319};
 
-f32 x3_gAnalysisPanelLayout[72] = {0.0f,   101.0f, 12.0f,  7.0f,   44.0f,  0.0f,   12.0f,  36.0f,  12.0f,  53.0f,  12.0f,
-                                70.0f,  12.0f,  77.0f,  12.0f,  98.0f,  12.0f,  119.0f, 12.0f,  136.0f, 12.0f,  153.0f,
-                                67.0f,  92.0f,  131.0f, 33.0f,  131.0f, 33.0f,  142.0f, 33.0f,  131.0f, 50.0f,  131.0f,
-                                50.0f,  142.0f, 50.0f,  131.0f, 67.0f,  131.0f, 67.0f,  142.0f, 67.0f,  67.0f,  77.0f,
-                                67.0f,  116.0f, 67.0f,  133.0f, 67.0f,  150.0f, 319.0f, 16.0f,  335.0f, 36.0f,  335.0f,
-                                56.0f,  335.0f, 76.0f,  320.0f, 109.0f, 335.0f, 133.0f, 320.0f, 215.0f, 355.0f, 176.0f,
-                                431.0f, 195.0f, 370.0f, 215.0f, 0.0f,   0.0f};
+f32 x3_gAnalysisPanelLayout[72] = {
+    0.0f,   101.0f, 12.0f,  7.0f,   44.0f,  0.0f,   12.0f,  36.0f,  12.0f,  53.0f,  12.0f,  70.0f,
+    12.0f,  77.0f,  12.0f,  98.0f,  12.0f,  119.0f, 12.0f,  136.0f, 12.0f,  153.0f, 67.0f,  92.0f,
+    131.0f, 33.0f,  131.0f, 33.0f,  142.0f, 33.0f,  131.0f, 50.0f,  131.0f, 50.0f,  142.0f, 50.0f,
+    131.0f, 67.0f,  131.0f, 67.0f,  142.0f, 67.0f,  67.0f,  77.0f,  67.0f,  116.0f, 67.0f,  133.0f,
+    67.0f,  150.0f, 319.0f, 16.0f,  335.0f, 36.0f,  335.0f, 56.0f,  335.0f, 76.0f,  320.0f, 109.0f,
+    335.0f, 133.0f, 320.0f, 215.0f, 355.0f, 176.0f, 431.0f, 195.0f, 370.0f, 215.0f, 0.0f,   0.0f};
 
 TargetPanel x3_gAnalysisPanelBlock[1];
 

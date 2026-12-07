@@ -74,12 +74,12 @@ void x3_textStepUpdateActiveRow(TextStep *textStep) {
     if (textStep->textFlags & 1) {
         if (textStep->nameText != 0) {
             stepRow = ((textStep->offsetY - (textStep->printOffsetY * 2)) - 25.0f + 0.1f) * x3_gTextRowScale;
-            textStep->rowsPerPage = stepRow;
+            textStep->rowsPerPage = zgs_console_to_uint(stepRow);
             return;
         }
     }
     stepRow = ((textStep->offsetY - (textStep->printOffsetY * 2)) + 0.1f) * x3_gTextRowScale;
-    textStep->rowsPerPage = stepRow;
+    textStep->rowsPerPage = zgs_console_to_uint(stepRow);
 }
 
 /* Releases the owner, clears the draw kind and marks the step text pending (status bit 0x800, bit 0x1 cleared). */
@@ -441,7 +441,6 @@ void x3_textStepBindTags(TextStep *textStep, char *text) {
     }
 }
 
-
 /* Lays out one text step: its print offsets, the name width when the step has a name, and the rectangle.
  * explicitRow 0 keeps the row from the text flags, any other value is the row itself. */
 void x3_textStepLayout(TextStep *textStep, s32 explicitRow) {
@@ -612,8 +611,7 @@ s32 x3_textFindLineBreak(TextStep *textStep) {
                     candidate = cursor - 2;
                     /* B11: a text made only of \n escapes read before its start here */
                     if (candidate < textStart) {
-                        X3_ORIGINAL_DEFECT(B11,
-                                           "textFindLineBreak backed over the start of the text");
+                        X3_ORIGINAL_DEFECT(B11, "textFindLineBreak backed over the start of the text");
                         break;
                     }
                     if (candidate[0] == '\\') {

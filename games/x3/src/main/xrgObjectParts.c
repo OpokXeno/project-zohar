@@ -70,9 +70,7 @@ typedef struct XrgPartsModel {
     s32 partsEnabled;    /* +0x28: nothing is evaluated while 0 */
     unsigned char unmodeled_2c[0x34 - 0x2C];
     s32 partsSelector; /* +0x34: nonzero selects the 15-entry block */
-} XrgPartsModel; /* file data of the xst entry, no pointers */
-
-
+} XrgPartsModel;       /* file data of the xst entry, no pointers */
 
 /* Applies the visual curves of the object animation record to the actor: a 6-value block when partsSelector is 0, else
    a 15-value block, read through tiMotionReadAnimatedValues at the actor's xst entry index. They set drawFlags, alpha,
@@ -106,7 +104,7 @@ void x3_xenoActorApplyXstVisuals(XenoActor *self) {
             self->drawFlags &= ~0x1000;
         }
         self->unmodeled_0fc = 0.0f;
-        self->shadowKind = (s16)sixEntryBlock[3];
+        self->shadowKind = (s16)(int)(sixEntryBlock[3]);
         if (self->shadowKind < 0) {
             self->shadowKind = 1;
         }
@@ -132,7 +130,7 @@ void x3_xenoActorApplyXstVisuals(XenoActor *self) {
         self->drawFlags &= ~0x2000;
     }
     self->unmodeled_0fc = fifteenEntryBlock[7];
-    self->shadowKind = (s16)fifteenEntryBlock[3];
+    self->shadowKind = (s16)(int)(fifteenEntryBlock[3]);
     if (self->shadowKind < 0) {
         self->shadowKind = 1;
     }

@@ -74,8 +74,9 @@ f32 x3_dialogueBandRectWrite(FontRect *rectOut, const f32 *coords, f32 yOffset) 
 /* Writes the rect of a dialogue band that collapses toward its middle:
  * the offset is half the box height times (1 - animationProgress). */
 f32 x3_dialogueBandRectCollapse(FontRect *rectOut, const WindowBoxView *sprite) {
-    double halfHeight = (double)(sprite->coords[3] - sprite->coords[1]) * 0.5;
-    f32 collapseOffset = (f32)(halfHeight * (1.0f - sprite->progress));
+    f32 height = sprite->coords[3] - sprite->coords[1];
+    f32 remaining = 1.0f - sprite->progress;
+    f32 collapseOffset = ZGS_DOUBLE_TO_FLOAT(height * 0.5 * remaining);
     return x3_dialogueBandRectWrite(rectOut, sprite->coords, collapseOffset);
 }
 
@@ -119,8 +120,8 @@ void x3_dialogueBandDraw(const WindowBoxView *sprite) {
         x3_dialogueBandRectWrite(&rect, sprite->coords, 0.0f);
         alphaScale = sprite->scale;
     }
-    channelAlphas[0] = (u32)((sprite->fontMask >> 24) * alphaScale);
-    channelAlphas[1] = (u32)((sprite->boxColour >> 24) * alphaScale);
+    channelAlphas[0] = zgs_console_to_uint((sprite->fontMask >> 24) * alphaScale);
+    channelAlphas[1] = zgs_console_to_uint((sprite->boxColour >> 24) * alphaScale);
     windowBoxQueueState((sprite->fontMask & 0x00FFFFFF) | (channelAlphas[0] << 24));
     x3_xglFontDrawBoxBlend(&rect, 4, (sprite->boxColour & 0x00FFFFFF) | (channelAlphas[1] << 24), 1);
 }
@@ -457,7 +458,8 @@ void x3_balloonTailPasteDraw(void) {
         x3_njb_uv(&builder, wedgeU(sTailState.secondaryResult), 0x790);
         x3_njb_vertex_held(&builder, (u32)x3_njb_fixed(bottomRight[0]) & 0xFFFF,
                            (u32)x3_njb_fixed(bottomRight[1]) & 0xFFFF, 0);
-        x3_njb_vertex(&builder, (u32)x3_njb_fixed(bottomLeft[0]) & 0xFFFF, (u32)x3_njb_fixed(bottomLeft[1]) & 0xFFFF, 0);
+        x3_njb_vertex(&builder, (u32)x3_njb_fixed(bottomLeft[0]) & 0xFFFF, (u32)x3_njb_fixed(bottomLeft[1]) & 0xFFFF,
+                      0);
         x3_njb_end(&builder);
     }
 }

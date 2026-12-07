@@ -106,7 +106,8 @@ s32 x3_mapSoundAreaHitKind(void) {
  * 32 flags gives 0. */
 u8 x3_undulateFlagQuery(s32 flagNumber) {
     if (flagNumber < 0 || flagNumber >= MAP_KEEP_OFF_COUNT) {
-        /* B6: a keep-off flag number outside 0..31 (a block keep id of 0 or above 32) read memory beside the flag bytes */
+        /* B6: a keep-off flag number outside 0..31 (a block keep id of 0 or above 32) read memory beside the flag bytes
+         */
         X3_ORIGINAL_DEFECT(B6, "keep-off flag number out of range");
         return 0;
     }
@@ -212,10 +213,10 @@ typedef struct MapGridRecord {
     float minX;                 /* +0x08 */
     float minZ;                 /* +0x0C */
     unsigned char unmodeled_10[8];
-    float scaleX;               /* +0x18: the inverse of the cell size after the relocation */
-    float scaleZ;               /* +0x1C */
-    unsigned short width;       /* +0x20 */
-    unsigned short depth;       /* +0x22 */
+    float scaleX;         /* +0x18: the inverse of the cell size after the relocation */
+    float scaleZ;         /* +0x1C */
+    unsigned short width; /* +0x20 */
+    unsigned short depth; /* +0x22 */
     unsigned char unmodeled_24[0x0C];
 } MapGridRecord;
 
@@ -458,8 +459,8 @@ static void mapBlockTablesClear(void) {
 
 /*
  * Fixes up a map block once: builds the host objects of its entries (the file keeps its offsets) and records the first
- * group of each kind. The two cell sizes of every grid record in the file are replaced by their inverse, as the original
- * did. Sets MAP_BLOCK_FIXED_UP when done.
+ * group of each kind. The two cell sizes of every grid record in the file are replaced by their inverse, as the
+ * original did. Sets MAP_BLOCK_FIXED_UP when done.
  */
 void x3_mapFixupBlockRelocate(MapFixupBlock *block) {
     MapBlockIndex *index;
@@ -495,10 +496,10 @@ void x3_mapFixupBlockRelocate(MapFixupBlock *block) {
 
                 for (recordIndex = 0; recordIndex < recordCount; recordIndex++) {
                     if (records[recordIndex].scaleX != 0.0f) {
-                        records[recordIndex].scaleX = 1.0f / records[recordIndex].scaleX;
+                        records[recordIndex].scaleX = zgs_console_div(1.0f, records[recordIndex].scaleX);
                     }
                     if (records[recordIndex].scaleZ != 0.0f) {
-                        records[recordIndex].scaleZ = 1.0f / records[recordIndex].scaleZ;
+                        records[recordIndex].scaleZ = zgs_console_div(1.0f, records[recordIndex].scaleZ);
                     }
                 }
                 mapGridIndex = grid;
@@ -541,10 +542,10 @@ void x3_mapCollisionInit(MapFixupBlock *block) {
 
 /*
  * Finds an entry of the current block with the given group type and keep id. keepId -1 takes the first entry. For a
- * group that holds only offsets (relocation byte 3, the camera path table) it returns the address that the word at +0x04
- * of the first entry names, for a keep id of -1, and the entry itself otherwise. An entry of a group with relocation
- * byte 1 (the marker table) is its address in the file. The original read the first entry of a group that had none, such
- * a group gives 0 here.
+ * group that holds only offsets (relocation byte 3, the camera path table) it returns the address that the word at
+ * +0x04 of the first entry names, for a keep id of -1, and the entry itself otherwise. An entry of a group with
+ * relocation byte 1 (the marker table) is its address in the file. The original read the first entry of a group that
+ * had none, such a group gives 0 here.
  */
 MapRecordGroup *x3_mapRecordGroupFind(int groupType, int keepId) {
     MapFixupBlock *block = mapCurrentBlock;
@@ -700,11 +701,11 @@ int x3_mapRaySegmentXZ(Vector4 *segStart, Vector4 *segEnd, Vector4 *rayStart, Ve
     }
     absDeltaX = segDelta.x;
     if (absDeltaX < 0.0) {
-        absDeltaX = 0.0 - absDeltaX;
+        absDeltaX = ZGS_DOUBLE(0.0 - absDeltaX);
     }
     absDeltaZ = segDelta.z;
     if (absDeltaZ < 0.0) {
-        absDeltaZ = 0.0 - absDeltaZ;
+        absDeltaZ = ZGS_DOUBLE(0.0 - absDeltaZ);
     }
     if (absDeltaX > absDeltaZ) {
         hit->y = zgs_console_div((rayStart->x + rayDelta.x * rayT) - segStart->x, segDelta.x);
@@ -765,7 +766,7 @@ void x3_mapPushOriginOutOfOpenEdges(MapRecordSet *set, MapSweepBlock *block, Map
                 if (!(distance <= radiusSq)) {
                     continue;
                 }
-                distance = __builtin_sqrtf(distance);
+                distance = zgs_console_sqrt(distance);
                 if (distance != zeroValue) {
                     set->hit.x = set->hit.x * zgs_console_div(1.0f, distance);
                     set->hit.z = set->hit.z * zgs_console_div(1.0f, distance);
@@ -859,7 +860,7 @@ void x3_mapSweepBlockList(MapRecordSet *set, MapRecord *result) {
             if (origin->y < block->yMin - 0.01f || block->yMax + 0.01f < origin->y ||
                 set->passZ < block->zMin - set->radius || block->zMax + set->radius < set->passZ ||
                 set->passX < block->xMin - set->radius || block->xMax + set->radius < set->passX) {
-                sampleFraction = (float)((double)sampleFraction + 0.35);
+                sampleFraction = ZGS_DOUBLE_TO_FLOAT((double)sampleFraction + 0.35);
                 continue;
             }
             if (!x3_undulateFlagActive(blockIndex)) {
@@ -895,8 +896,8 @@ const char x3_gNameElvNoOutText[16] = "elvNoOut";
 const char x3_gNameElvActiveText[16] = "elvActive";
 
 /* Camera areas (group 0x04xx): sets the object kind (the camera code) from the kind table of the first triangle, in a
- * camera area mesh whose bit is switched on, that contains the probe origin. The planes pointer of such a mesh holds the
- * upper and the lower corner of the area. */
+ * camera area mesh whose bit is switched on, that contains the probe origin. The planes pointer of such a mesh holds
+ * the upper and the lower corner of the area. */
 void x3_mapSetKindFromCameraAreas(MapRecordSet *set) {
     unsigned int groupCount = mapCameraAreaCount;
     MapFixupEntry **groupTable = mapCameraAreas;
@@ -958,7 +959,8 @@ f32 x3_mapSegmentDistanceXZ(const Vector4 *start, const Vector4 *end, const Vect
     f32 segmentZ = end->z - start->z;
     f32 offsetX = point->x - start->x;
     f32 offsetZ = point->z - start->z;
-    f32 projection = zgs_console_div(segmentX * offsetX + segmentZ * offsetZ, segmentX * segmentX + segmentZ * segmentZ);
+    f32 projection =
+        zgs_console_div(segmentX * offsetX + segmentZ * offsetZ, segmentX * segmentX + segmentZ * segmentZ);
 
     if (projection < 0.0f) {
         projection = 0.0f;
@@ -1114,7 +1116,7 @@ int x3_mapRecordBlocksProbe(MapRecordSet *set, MapRecord *record) {
             }
             offset = (set->edgeStart->y + set->edgeEnd->y) * 0.5f - set->origin->y;
             if (offset < 0.0) {
-                offset = 0.0 - offset;
+                offset = ZGS_DOUBLE(0.0 - offset);
             }
             if (offset >= 0.5) {
                 return 1;
@@ -1129,7 +1131,7 @@ int x3_mapRecordBlocksProbe(MapRecordSet *set, MapRecord *record) {
         x3_elevatorModelPositionWords(elevatorIndex, &set->elevatorPosition);
         offset = set->elevatorPosition.y - set->origin->y;
         if (offset < 0.0) {
-            offset = 0.0 - offset;
+            offset = ZGS_DOUBLE(0.0 - offset);
         }
         if (offset >= 0.5) {
             return 1;
@@ -1176,8 +1178,8 @@ int x3_mapRecordEdgeMissesSegment(MapRecordSet *set, MapRecord *record) {
                 return 1;
             }
             probe = set->probeStart;
-            edgeParam = zgs_console_div(recordEdge.x * (probe->z - set->edgeEnd->z) - recordEdge.z * (probe->x - set->edgeEnd->x),
-                                        cross);
+            edgeParam = zgs_console_div(
+                recordEdge.x * (probe->z - set->edgeEnd->z) - recordEdge.z * (probe->x - set->edgeEnd->x), cross);
             if (0.0f <= edgeParam && edgeParam <= 1.0f) {
                 return 0;
             }
@@ -1402,8 +1404,8 @@ void x3_UnduCheckSubCrossCheck(MapRecordSet *set, MapCollisionObject *object, Ma
                     }
                     if (set->blockCount == 1) {
                         exitCode = 4;
-                        planeDistance = x3_mapPlaneDistance(set->origin, set->triangleVertex[0],
-                                                            set->planes + record->planeIndex);
+                        planeDistance =
+                            x3_mapPlaneDistance(set->origin, set->triangleVertex[0], set->planes + record->planeIndex);
                         set->collisionRecord = record;
                         goto storeHeight;
                     } else {
@@ -1425,8 +1427,8 @@ void x3_UnduCheckSubCrossCheck(MapRecordSet *set, MapCollisionObject *object, Ma
                 origin->x = (probeStart->x + pathX * wallT) - pathX * pathInverse * 0.01f;
                 origin->z = (probeStart->z + pathZ * wallT) - pathZ * pathInverse * 0.01f;
                 exitCode = 4;
-                planeDistance = x3_mapPlaneDistance(set->origin, set->triangleVertex[0],
-                                                    set->planes + currentRecord->planeIndex);
+                planeDistance =
+                    x3_mapPlaneDistance(set->origin, set->triangleVertex[0], set->planes + currentRecord->planeIndex);
                 set->collisionRecord = currentRecord;
             storeHeight:
                 set->collisionHeight = planeDistance;
@@ -1602,14 +1604,14 @@ void x3_mapPushOriginOutOfRecordEdges(MapRecordSet *set, MapCollisionObject *obj
             pushX = 0.0f;
             pushZ = 0.0f;
             for (edgeSlot = 0; edgeSlot < contactVertexCount; edgeSlot += 2) {
-                distance = x3_mapEdgeClosestPoint(&set->vertices[contactVertices[edgeSlot]],
-                                                  &set->vertices[contactVertices[edgeSlot + 1]], set->origin,
-                                                  &closestOffset);
+                distance =
+                    x3_mapEdgeClosestPoint(&set->vertices[contactVertices[edgeSlot]],
+                                           &set->vertices[contactVertices[edgeSlot + 1]], set->origin, &closestOffset);
                 if (distance <= radiusSquared) {
                     edge++;
                     set->hitEdge = contactVertices[edgeSlot] | (contactVertices[edgeSlot + 1] << 16);
                     if (closestOffset.w == 0.0f) {
-                        distance = __builtin_sqrtf(distance);
+                        distance = zgs_console_sqrt(distance);
                         if (distance != 0.0f) {
                             closestOffset.x *= zgs_console_div(1.0f, distance);
                             closestOffset.z *= zgs_console_div(1.0f, distance);
@@ -1640,7 +1642,7 @@ void x3_mapPushOriginOutOfRecordEdges(MapRecordSet *set, MapCollisionObject *obj
                 pushZ = set->origin->z - set->vertices[vertex].z;
                 distance = pushX * pushX + pushZ * pushZ;
                 if (distance <= radiusSquared) {
-                    distance = __builtin_sqrtf(distance);
+                    distance = zgs_console_sqrt(distance);
                     if (distance != 0.0f) {
                         stepScale = zgs_console_div(oneValue, distance);
                         pushX *= stepScale;
@@ -1719,9 +1721,9 @@ f32 x3_UnduCheckResultCheck(MapRecordSet *set, MapCollisionObject *object, Vecto
                     } else {
                         heightOffset = (double)(set->heightBase - set->collisionHeight);
                         if (heightOffset < 0.0) {
-                            heightOffset = 0.0 - heightOffset;
+                            heightOffset = ZGS_DOUBLE(0.0 - heightOffset);
                         }
-                        scale = (float)(heightOffset / (double)product);
+                        scale = ZGS_DOUBLE_TO_FLOAT(heightOffset / (double)product);
                         object->unitWeight = scale;
                         if (1.0f < scale) {
                             object->unitWeight = 1.0f;
@@ -1767,9 +1769,9 @@ f32 x3_UnduCheckResultCheck(MapRecordSet *set, MapCollisionObject *object, Vecto
 
 /*
  * Binds the record set of a collision object to its block group for a probe (the default set when it names none).
- * Returns 0 when there is no block to probe. A delta with a lane whose bits are 0x7FFFFFFF means no motion. The original
- * read the flags of the current block before testing it for 0 (mapBindAndSnapObject can call this without a block),
- * that read can only lead to a relocation of block 0, which changes nothing, so it is skipped.
+ * Returns 0 when there is no block to probe. A delta with a lane whose bits are 0x7FFFFFFF means no motion. The
+ * original read the flags of the current block before testing it for 0 (mapBindAndSnapObject can call this without a
+ * block), that read can only lead to a relocation of block 0, which changes nothing, so it is skipped.
  */
 MapRecordSet *x3_mapSetupCollisionObject(Vector4 *position, const Vector4 *delta, MapCollisionObject *collisionObject) {
     MapRecordSet *setup;
@@ -1823,9 +1825,8 @@ MapRecordSet *x3_mapSetupCollisionObject(Vector4 *position, const Vector4 *delta
     setup->activeKeepId = collisionObject->movingFloorKeepId;
     setup->probeStart = &setup->start;
     setup->origin = &setup->end;
-    if (delta != 0 &&
-        (zgs_vec_float_bits(delta->x) == 0x7FFFFFFF || zgs_vec_float_bits(delta->y) == 0x7FFFFFFF ||
-         zgs_vec_float_bits(delta->z) == 0x7FFFFFFF)) {
+    if (delta != 0 && (zgs_vec_float_bits(delta->x) == 0x7FFFFFFF || zgs_vec_float_bits(delta->y) == 0x7FFFFFFF ||
+                       zgs_vec_float_bits(delta->z) == 0x7FFFFFFF)) {
         setup->motion = 0;
     }
     return setup;

@@ -45,7 +45,8 @@ const char x3_enepcModuleName[16] = "enepc";
 /* Bits of the state bits of a model: the unit takes part in the behaviour. Bits of the model flags: script control. */
 #define MODEL_STATE_BEHAVIOUR_OFF 0x10000
 #define MODEL_FLAG_SCRIPT_CONTROL 0x80000
-/* Entries of the motion table of a slot (section 2, from +0x18 on the entries of the table): standing, walking, running. */
+/* Entries of the motion table of a slot (section 2, from +0x18 on the entries of the table): standing, walking,
+ * running. */
 #define MOTION_TABLE_STAND 24
 #define MOTION_TABLE_WALK 25
 #define MOTION_TABLE_RUN 26
@@ -89,8 +90,8 @@ typedef struct EnepcWork {
     f32 lengthScale; /* +0x40 */
     f32 deltaX;      /* +0x44 */
     u8 pad_48[4];
-    f32 deltaZ;      /* +0x4C */
-    f32 walkLimit;   /* +0x50 */
+    f32 deltaZ;    /* +0x4C */
+    f32 walkLimit; /* +0x50 */
     u8 pad_54[0x4];
     f32 blendValue; /* +0x58 */
     f32 stepLength; /* +0x5C */
@@ -160,7 +161,7 @@ void x3_npcScriptedMoveUpdate(void) {
                 actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 arrived = 1;
             } else {
-                pathValue = 1.0f / (f32)(moveRecord->frameCount - moveRecord->framesDone);
+                pathValue = zgs_console_div(1.0f, (f32)(moveRecord->frameCount - moveRecord->framesDone));
                 actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 actorScaleXYZ(&work->offset, &work->offset, pathValue);
                 work->stepLength = x3_MMathCalcLength(&work->offset);
@@ -183,7 +184,7 @@ void x3_npcScriptedMoveUpdate(void) {
             moveRecord->framesDone++;
         } else if (moveRecord->framesDone <= moveRecord->frameCount) {
             slotProgress = x3_pathAgentRemainingLength(work->bindingFlags->channelHandle);
-            pathValue = 1.0f / (f32)(moveRecord->frameCount - moveRecord->framesDone + 1);
+            pathValue = zgs_console_div(1.0f, (f32)(moveRecord->frameCount - moveRecord->framesDone + 1));
             if (moveRecord->framesDone == moveRecord->frameCount) {
                 actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
             } else {
@@ -210,7 +211,7 @@ void x3_npcScriptedMoveUpdate(void) {
                 actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 arrived = 1;
             } else {
-                f32 stepScale = 1.0f / (f32)(moveRecord->frameCount - moveRecord->framesDone);
+                f32 stepScale = zgs_console_div(1.0f, (f32)(moveRecord->frameCount - moveRecord->framesDone));
                 actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 actorScaleXYZ(&work->offset, &work->offset, stepScale);
                 work->stepLength = x3_MMathCalcLength(&work->offset);
@@ -321,7 +322,7 @@ void x3_playerScriptedMoveUpdate(void) {
                 actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 arrived = 1;
             } else {
-                pathValue = 1.0f / (f32)(moveRecord->frameCount - moveRecord->framesDone);
+                pathValue = zgs_console_div(1.0f, (f32)(moveRecord->frameCount - moveRecord->framesDone));
                 actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 actorScaleXYZ(&work->offset, &work->offset, pathValue);
                 work->stepLength = x3_MMathCalcLength(&work->offset);
@@ -342,7 +343,7 @@ void x3_playerScriptedMoveUpdate(void) {
             moveRecord->framesDone++;
         } else if (moveRecord->framesDone <= moveRecord->frameCount) {
             slotProgress = x3_pathAgentRemainingLength(work->subRecordIndex);
-            ratio = 1.0f / (f32)(moveRecord->frameCount - moveRecord->framesDone + 1);
+            ratio = zgs_console_div(1.0f, (f32)(moveRecord->frameCount - moveRecord->framesDone + 1));
             if (moveRecord->framesDone == moveRecord->frameCount) {
                 actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
             } else {
@@ -366,7 +367,7 @@ void x3_playerScriptedMoveUpdate(void) {
                 actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 arrived = 1;
             } else {
-                f32 stepScale = 1.0f / (f32)(moveRecord->frameCount - moveRecord->framesDone);
+                f32 stepScale = zgs_console_div(1.0f, (f32)(moveRecord->frameCount - moveRecord->framesDone));
                 actorSubXYZ(&work->offset, moveTarget, &work->actorSlot->position);
                 actorScaleXYZ(&work->offset, &work->offset, stepScale);
                 work->stepLength = x3_MMathCalcLength(&work->offset);
@@ -474,8 +475,8 @@ void x3_npcTalkUpdate(void) {
     if ((talkBlock->talkFlags & 2) != 0) {
         work->blendValue = 0.1f;
         Vu0SubVectorXYZ12((Vector4 *)&work->position, &partner->position, &actor->position);
-        actor->rotation.y = x3_angleTurnTowardHeading(work->position.x, work->position.z, actor->rotation.y,
-                                                      work->blendValue);
+        actor->rotation.y =
+            x3_angleTurnTowardHeading(work->position.x, work->position.z, actor->rotation.y, work->blendValue);
     }
     if ((talkBlock->talkFlags & 8) != 0) {
         work->position = partner->position;
@@ -534,16 +535,15 @@ void x3_npcReactionRuleUpdate(void) {
             work->deltaX = pose->position.x - work->actorSlot->position.x;
             work->deltaZ = pose->position.z - work->actorSlot->position.z;
             work->lengthScale = work->deltaX * work->deltaX + work->deltaZ * work->deltaZ;
-            work->lengthScale = 1.0f / __builtin_sqrtf(work->lengthScale);
+            work->lengthScale = zgs_console_div(1.0f, zgs_console_sqrt(work->lengthScale));
             work->position.x = work->deltaX * work->lengthScale;
             work->position.z = work->deltaZ * work->lengthScale;
             work->offset.x = x3_xglSin(work->actorSlot->rotation.y);
             work->offset.z = x3_xglCos(work->actorSlot->rotation.y);
-            if (!x3_xzDotWithinLimit(&work->offset, &work->position,
-                                     x3_xglCos(1.0471976f) + 1.0f)) {
+            if (!x3_xzDotWithinLimit(&work->offset, &work->position, x3_xglCos(1.0471976f) + 1.0f)) {
                 actorSubXYZ(&work->position, &pose->position, &work->actorSlot->position);
-                work->actorSlot->rotation.y = x3_angleTurnTowardHeading(work->position.x, work->position.z,
-                                                                        work->actorSlot->rotation.y, 0.1f);
+                work->actorSlot->rotation.y =
+                    x3_angleTurnTowardHeading(work->position.x, work->position.z, work->actorSlot->rotation.y, 0.1f);
             }
             return;
         }

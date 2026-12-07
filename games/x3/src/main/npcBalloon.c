@@ -6,7 +6,8 @@
 #include "main/xenoActor.h"
 #include "vu0_macro.h"
 
-/* The balloon slot is the TalkBalloon of the message block (main/messageRuntime.h). The speaker is the model key that rgDispModelGetActorId turns into the actor each frame. */
+/* The balloon slot is the TalkBalloon of the message block (main/messageRuntime.h). The speaker is the model key that
+ * rgDispModelGetActorId turns into the actor each frame. */
 typedef TalkBalloon NpcBalloon;
 
 XenoActor *x3_rgDispModelGetActorId(s32 key);
@@ -75,18 +76,18 @@ void x3_npcBalloonUpdate(NpcBalloon *balloon) {
     x3_vec2Scale(scaledOffset, &balloon->step.offsetX, balloon->scale * 0.016666668f);
     x3_vec2Scale(halfScaledOffset, scaledOffset, 0.5f);
     x3_xglStudioCameraPlaneOffset(&offsetVector, (halfScaledOffset[0] * cosAngle) - halfScaledOffset[0],
-                               scaledOffset[1] + 0.25f);
+                                  scaledOffset[1] + 0.25f);
     VuAddVector4(&offsetVector, &anchoredPos, &offsetVector);
     x3_balloonSetRectFromPoint(effectStepBlock, &offsetVector, scaledOffset);
     x3_stepStateFetchOffset(&stepRatio, &stepSpeed, effectStepBlock);
     stepSpeed = stepSpeed * (balloon->scale * 1.25f);
-    stepRatio = (effectStepBlock->rectBottom - effectStepBlock->rectTop) / (stepSpeed * 16.0f);
+    stepRatio = zgs_console_div((effectStepBlock->rectBottom - effectStepBlock->rectTop), (stepSpeed * 16.0f));
     if (stepRatio > 1.0f) {
-        stepRatio = 1.0f / stepRatio;
+        stepRatio = zgs_console_div(1.0f, stepRatio);
         x3_vec2Scale(scaledOffset, scaledOffset, stepRatio);
         x3_vec2Scale(halfScaledOffset, scaledOffset, 0.5f);
         x3_xglStudioCameraPlaneOffset(&offsetVector, (halfScaledOffset[0] * cosAngle) - halfScaledOffset[0],
-                                   scaledOffset[1] + (stepRatio * 0.25f));
+                                      scaledOffset[1] + (stepRatio * 0.25f));
         VuAddVector4(&offsetVector, &anchoredPos, &offsetVector);
         x3_balloonSetRectFromPoint(effectStepBlock, &offsetVector, scaledOffset);
     }
@@ -96,7 +97,6 @@ void x3_npcBalloonUpdate(NpcBalloon *balloon) {
     x3_textStepSetSortKey(effectStepBlock, cameraDistance);
     x3_textStepUpdateFrame(effectStepBlock);
 }
-
 
 /* Releases a balloon slot: resets its step block (stepStateResetToPending) and clears the whole slot. */
 void x3_npcBalloonRelease(NpcBalloon *balloon) {

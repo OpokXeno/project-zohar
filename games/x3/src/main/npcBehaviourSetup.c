@@ -24,7 +24,6 @@ typedef struct BehaviourDefaults {
     s16 secondPause;
 } BehaviourDefaults;
 
-
 /* Writes the default behaviour parameters (an unused value, give-up distance, walk and run speed, sight half-angle and
    distance, hearing value, first pause, legs per pause, second pause) into section 7 of the slot. */
 void x3_slotBehaviourParamsReset(s32 slotNumber) {
@@ -244,7 +243,7 @@ s32 x3_slotFindActorBinding(const XenoActor *actor);
 /* enepc.setParams: stores one group of behaviour parameters (kind 1 to 12) in the slot. givenParams says which values
    were given; kind 1 does nothing. */
 s32 x3_slotSetBehaviourParams(s32 slotNumber, s32 setupKind, BehaviourParamValues *setupParams,
-                           BehaviourParamValues *givenParams) {
+                              BehaviourParamValues *givenParams) {
     switch (setupKind) {
     case 1: break;
     case 2: {
@@ -362,10 +361,10 @@ s32 x3_slotSetBehaviourParams(s32 slotNumber, s32 setupKind, BehaviourParamValue
             params->kindData.f[3] = 1.0f;
         } else if (inner <= outer) {
             params->kindData.f[2] = outer;
-            params->kindData.f[3] = inner / outer;
+            params->kindData.f[3] = zgs_console_div(inner, outer);
         } else {
             params->kindData.f[2] = outer;
-            params->kindData.f[3] = (inner - outer + outer) / outer;
+            params->kindData.f[3] = zgs_console_div((inner - outer + outer), outer);
         }
         params->kindData.f[4] = setupParams->unk_10 * 0.01f * PI / 180.0f;
         params->kindData.w[5] = setupParams->unk_14;
@@ -374,8 +373,8 @@ s32 x3_slotSetBehaviourParams(s32 slotNumber, s32 setupKind, BehaviourParamValue
     case 10: {
         BehaviourParams *params = (void *)x3_slotSectionGet(slotNumber, 0, 7);
 
-        params->kindData.h[6] = setupParams->unk_00 * 0.1f;
-        params->kindData.h[7] = setupParams->unk_04 * 0.1f;
+        params->kindData.h[6] = (int)(setupParams->unk_00 * 0.1f);
+        params->kindData.h[7] = (int)(setupParams->unk_04 * 0.1f);
         params->kindData.h[8] = setupParams->unk_08;
         params->kindData.f[5] = setupParams->unk_0C * 0.01f;
         break;

@@ -88,10 +88,11 @@ void x3_textStepSetRows(TextStep *textStep, s32 newRows) {
         }
         previousPosition = textStep->offsetY;
         rectBottom = textStep->rectBottom;
-        textStep->heightDelta = stepPosition - previousPosition;
-        x3_stepStateSetRectFixed(textStep, textStep->rectLeft,
-                                 rectBottom - ((rectBottom - textStep->rectTop) * (stepPosition / previousPosition)),
-                                 textStep->rectRight, rectBottom);
+        textStep->heightDelta = (int)(stepPosition - previousPosition);
+        x3_stepStateSetRectFixed(
+            textStep, textStep->rectLeft,
+            rectBottom - ((rectBottom - textStep->rectTop) * (zgs_console_div(stepPosition, previousPosition))),
+            textStep->rectRight, rectBottom);
     } else {
         x3_stepStateSetOrigin(textStep, textStep->rectLeft, textStep->rectTop);
     }

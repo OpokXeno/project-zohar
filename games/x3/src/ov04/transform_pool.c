@@ -97,11 +97,14 @@ void x3_stageTextTemplatesInit(void) {
     }
     x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[0]] = x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[0] + 1] =
         x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[1]] = x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[1] + 1] =
-            x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[2]] = x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[2] + 1] =
-                x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[2] + 2] = x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[3]] =
-                    x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[3] + 1] = x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[4]] =
-                        x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[5]] =
-                            x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[5] + 1] = '0';
+            x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[2]] =
+                x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[2] + 1] =
+                    x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[2] + 2] =
+                        x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[3]] =
+                            x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[3] + 1] =
+                                x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[4]] =
+                                    x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[5]] =
+                                        x3_gBoardStatusText[x3_gBoardStatusDigitOffsets[5] + 1] = '0';
     x3_gBoardCursorDigitOffsets[0] = x3_textFindString(cursorText, "xx");
     x3_gBoardCursorDigitOffsets[1] = x3_textFindString(cursorText, "yy");
     x3_gBoardCursorDigitOffsets[2] = x3_textFindString(cursorText, "zz");
@@ -110,9 +113,9 @@ void x3_stageTextTemplatesInit(void) {
     }
     x3_gBoardCursorText[x3_gBoardCursorDigitOffsets[0]] = x3_gBoardCursorText[x3_gBoardCursorDigitOffsets[0] + 1] =
         x3_gBoardCursorText[x3_gBoardCursorDigitOffsets[1]] = x3_gBoardCursorText[x3_gBoardCursorDigitOffsets[1] + 1] =
-            x3_gBoardCursorText[x3_gBoardCursorDigitOffsets[2]] = x3_gBoardCursorText[x3_gBoardCursorDigitOffsets[2] + 1] = '0';
+            x3_gBoardCursorText[x3_gBoardCursorDigitOffsets[2]] =
+                x3_gBoardCursorText[x3_gBoardCursorDigitOffsets[2] + 1] = '0';
 }
-
 
 /* Starts body motion motionIndex on the actor in slot actorIndex: blend length 5, a local blend requested, the motion
  * set only when it differs from the running one, and the body play speed set to playSpeed. */
@@ -253,7 +256,8 @@ typedef struct RecordSprite {
 } RecordSprite;
 
 /* The font atlas of the font queue: a sheet of 8-bit pixels, 16 buffer widths of 64 pixels wide, at the font base
-   block (x3_gRenderStateBlock.texture_base << 5). A record's clut is the offset of its palette from the texture base. */
+   block (x3_gRenderStateBlock.texture_base << 5). A record's clut is the offset of its palette from the texture base.
+ */
 #define FONT_ATLAS_BUFFER_WIDTH 16
 #define FONT_ATLAS_PIXEL_FORMAT 0x13
 
@@ -309,14 +313,14 @@ void x3_placedRecordsDraw(void) {
         placedRecord->currentY = x3_floatApproach(placedRecord->currentY, placedRecord->targetY, placedRecord->speedY);
         placedRecord->pulseScale =
             x3_floatApproach(placedRecord->pulseScale, placedRecord->targetPulseScale, placedRecord->pulseScaleSpeed);
-        placedRecord->color.vector.x = x3_floatApproach(placedRecord->color.vector.x, placedRecord->targetColor.vector.x,
-                                                     placedRecord->colorSpeed.vector.x);
-        placedRecord->color.vector.y = x3_floatApproach(placedRecord->color.vector.y, placedRecord->targetColor.vector.y,
-                                                     placedRecord->colorSpeed.vector.y);
-        placedRecord->color.vector.z = x3_floatApproach(placedRecord->color.vector.z, placedRecord->targetColor.vector.z,
-                                                     placedRecord->colorSpeed.vector.z);
-        placedRecord->color.vector.w = x3_floatApproach(placedRecord->color.vector.w, placedRecord->targetColor.vector.w,
-                                                     placedRecord->colorSpeed.vector.w);
+        placedRecord->color.vector.x = x3_floatApproach(
+            placedRecord->color.vector.x, placedRecord->targetColor.vector.x, placedRecord->colorSpeed.vector.x);
+        placedRecord->color.vector.y = x3_floatApproach(
+            placedRecord->color.vector.y, placedRecord->targetColor.vector.y, placedRecord->colorSpeed.vector.y);
+        placedRecord->color.vector.z = x3_floatApproach(
+            placedRecord->color.vector.z, placedRecord->targetColor.vector.z, placedRecord->colorSpeed.vector.z);
+        placedRecord->color.vector.w = x3_floatApproach(
+            placedRecord->color.vector.w, placedRecord->targetColor.vector.w, placedRecord->colorSpeed.vector.w);
         if (placedRecord->lifetime >= 0) {
             if (placedRecord->lifetime-- <= 0) {
                 placedRecord->fadeFrames = PLACED_RECORD_FADE_FRAMES;
@@ -324,9 +328,9 @@ void x3_placedRecordsDraw(void) {
         }
         if (placedRecord->fadeFrames == -1) {
             placedRecord->alpha =
-                x3_floatApproach(placedRecord->alpha, placedRecord->targetAlpha, placedRecord->alphaSpeed);
+                (int)(x3_floatApproach(placedRecord->alpha, placedRecord->targetAlpha, placedRecord->alphaSpeed));
         } else {
-            placedRecord->alpha = x3_floatApproach(placedRecord->alpha, 0.0f, 4.0f);
+            placedRecord->alpha = (int)(x3_floatApproach(placedRecord->alpha, 0.0f, 4.0f));
         }
         /* kept: (gRecordImages + kind), not gRecordImages[kind], decides the address computation. */
         sprite.x = gsPrimitiveX(placedRecord->currentX -
@@ -343,10 +347,11 @@ void x3_placedRecordsDraw(void) {
         sprite.z = placedRecord->depth;
         spriteColor = (s32)placedRecord->color.vector.x + ((s32)placedRecord->color.vector.y << 8) +
                       ((s32)placedRecord->color.vector.z << 16) + ((s32)placedRecord->color.vector.w << 24);
-        /* The sprite is drawn through the 2D interface instead of a packet of the direct queue. It samples the font atlas
-           bound by the font queue (the 1024 wide 8-bit sheet at the font base block, 16 buffer widths of 64 pixels) with
-           the palette that the record's clut selects, linear filtering, edge clamping, alpha blending (source alpha) and
-           a depth test that always passes without a depth write, as the queue's depth test and colour state set it. */
+        /* The sprite is drawn through the 2D interface instead of a packet of the direct queue. It samples the font
+           atlas bound by the font queue (the 1024 wide 8-bit sheet at the font base block, 16 buffer widths of 64
+           pixels) with the palette that the record's clut selects, linear filtering, edge clamping, alpha blending
+           (source alpha) and a depth test that always passes without a depth write, as the queue's depth test and
+           colour state set it. */
         x3_xglFontSetAlphaScale((u8)placedRecord->alpha);
         x3_gFontStateMask = spriteColor;
         spriteRgba = (u32)x3_fontColorModulateRgba(spriteColor);

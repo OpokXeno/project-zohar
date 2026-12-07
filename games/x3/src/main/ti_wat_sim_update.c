@@ -65,7 +65,7 @@ void x3_tiWatSimAdvance(float timeStep, TiWatSimItem *waterSimItem) {
             normals[row + x].z = nz;
             dy = waterSimItem->cell_spacing * 2.25f;
             length_squared = nx * nx + dy * dy + nz * nz;
-            inverse = 1.0f / length_squared;
+            inverse = zgs_console_div(1.0f, length_squared);
             normals[row + x].z = nz * inverse;
             normals[row + x].x = nx * inverse;
             dy = dy * inverse;

@@ -59,7 +59,7 @@ int x3_xglSegmentSphereHit(Vector4 *pickedPoint, Vector4 *points, int pointCount
         /* First the distance from origin to the foot, then the offset of the hits from the foot. */
         hitOffset = x3_xglPointLength(&footPoint.vector, origin);
         if (hitOffset < radius) {
-            hitOffset = __builtin_sqrtf(radius * radius - hitOffset * hitOffset);
+            hitOffset = zgs_console_sqrt(radius * radius - hitOffset * hitOffset);
         } else {
             hitOffset = 1.0e-4f;
         }
@@ -100,7 +100,7 @@ int x3_xglSegmentSphereHit(Vector4 *pickedPoint, Vector4 *points, int pointCount
 /* Returns the point whose distance to origin is closest to targetDistance among the points on the axis side of origin
    (on a tie the later point wins); pickedPoint gets it and the result is 1, or 0 when no point qualifies. */
 int x3_xglPointListFindDistance(Vector4 *pickedPoint, Vector4 *points, int pointCount, Vector4 *origin,
-                             float targetDistance) {
+                                float targetDistance) {
     int bestIndex = -1;
     float bestError = 99999.0f;
     float *originFloats = &origin->x;

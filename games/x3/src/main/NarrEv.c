@@ -56,10 +56,10 @@ typedef struct NarrEvPicture {
     f32 y0;
     f32 x1;
     f32 y1;
-    s32 startTime; /* +0x40: the cut time the fade starts at */
-    f32 rate;      /* +0x44: alpha added per frame */
-    f32 level;     /* +0x48: the alpha, up to 128 */
-    char fileName[0x44];   /* +0x4C */
+    s32 startTime;          /* +0x40: the cut time the fade starts at */
+    f32 rate;               /* +0x44: alpha added per frame */
+    f32 level;              /* +0x48: the alpha, up to 128 */
+    char fileName[0x44];    /* +0x4C */
     unsigned char uploaded; /* port: the image holds the decoded pixels */
 } NarrEvPicture;
 
@@ -73,17 +73,17 @@ typedef struct NarrEvCut {
 
 /* The episode state (g_sEpisode): the table and the six words that follow it in the original. */
 typedef struct NarrEvEpisode {
-    s32 elapsedTicks;  /* +0x00: the cut timer, advanced by narrEvIncrementCounter */
-    u32 cutCount;      /* +0x04: #MAXCUT */
-    u32 cutIndex;      /* +0x08: the current cut */
-    NarrEvCut *cuts;   /* +0x0C */
-    char *scriptBuffer; /* +0x10 */
-    char mesFile[0x40]; /* +0x14: #MESFILE */
-    s32 messageCount;   /* +0x54 */
-    char *messages;     /* +0x58: one text block of NARR_EV_TEXT_STRIDE bytes per cut */
-    char *textWork;     /* +0x5C: the 0x1000-byte text of the lines shown */
-    s32 timer;          /* +0x60: frames of the newest line */
-    u8 *soundBuffer;    /* +0x64 */
+    s32 elapsedTicks;       /* +0x00: the cut timer, advanced by narrEvIncrementCounter */
+    u32 cutCount;           /* +0x04: #MAXCUT */
+    u32 cutIndex;           /* +0x08: the current cut */
+    NarrEvCut *cuts;        /* +0x0C */
+    char *scriptBuffer;     /* +0x10 */
+    char mesFile[0x40];     /* +0x14: #MESFILE */
+    s32 messageCount;       /* +0x54 */
+    char *messages;         /* +0x58: one text block of NARR_EV_TEXT_STRIDE bytes per cut */
+    char *textWork;         /* +0x5C: the 0x1000-byte text of the lines shown */
+    s32 timer;              /* +0x60: frames of the newest line */
+    u8 *soundBuffer;        /* +0x64 */
     s32 waitAfterNarration; /* +0x68 */
     s32 paused;             /* +0x6C */
     u8 *logo;               /* +0x70: the logo file (TIM2) */
@@ -164,8 +164,8 @@ typedef struct NarrEvReadJob {
     u8 *pageBufferAddress[2];  /* +0x20 */
     u8 *loadTarget;            /* +0x28 */
     u8 unk_2C[4];
-    s32 pageBufferIndex; /* +0x30: toggled after every decode */
-    s32 completionFlags; /* +0x34 */
+    s32 pageBufferIndex;    /* +0x30: toggled after every decode */
+    s32 completionFlags;    /* +0x34 */
     unsigned char uploaded; /* port: the image holds the decoded pixels */
 } NarrEvReadJob;
 
@@ -339,13 +339,13 @@ void x3_narrEvCatPictureTest(void) {
 }
 
 const char x3_gNarrEvTestTextDefault[40] = {186, 199, 182, 175, 164, 206, 192, 239, 187, 206, 164, 203, 161, 162,
-                                         10,  186, 199, 182, 175, 164, 206, 165, 181, 165, 208, 165, 164, 165,
-                                         208, 165, 235, 165, 213, 161, 188, 165, 201, 161, 163, 0};
+                                            10,  186, 199, 182, 175, 164, 206, 165, 181, 165, 208, 165, 164, 165,
+                                            208, 165, 235, 165, 213, 161, 188, 165, 201, 161, 163, 0};
 const char x3_gNarrEvTestTextAlternate[72] = {165, 171, 165, 237, 165, 234, 161, 188, 165, 225, 165, 164, 165, 200, 10,
-                                           192, 184, 164, 173, 200, 180, 164, 173, 164, 191, 164, 164, 164, 202, 164,
-                                           233, 161, 162, 191, 169, 164, 217, 164, 235, 164, 179, 164, 200, 164, 192,
-                                           161, 163, 10,  10,  165, 202, 165, 236, 164, 206, 165, 198, 165, 185, 165,
-                                           200, 164, 199, 164, 185, 161, 163, 0,   0,   0,   0,   0};
+                                              192, 184, 164, 173, 200, 180, 164, 173, 164, 191, 164, 164, 164, 202, 164,
+                                              233, 161, 162, 191, 169, 164, 217, 164, 235, 164, 179, 164, 200, 164, 192,
+                                              161, 163, 10,  10,  165, 202, 165, 236, 164, 206, 165, 198, 165, 185, 165,
+                                              200, 164, 199, 164, 185, 161, 163, 0,   0,   0,   0,   0};
 const char x3_gNarrEvTextStyle[48] = "$bg3;$prop1;$han1;$xx0,36;$xx1,8;$xx2,0;";
 
 /* Returns the number of CR LF line ends in the zero-terminated script text. */
@@ -452,7 +452,7 @@ void x3_narrEvUploadPicture(u8 *pictureHeader) {
 /* The sixteenths of a corner as the original computed them: (origin + offset) * 16 + bias in floats, converted
  * to an unsigned 64-bit value. */
 static s32 narrEvCorner(s32 origin, f32 offset, f32 bias) {
-    return (s32)(u64)(((f32)origin + offset) * 16.0f + bias);
+    return (s32)zgs_console_to_ulong(((f32)origin + offset) * 16.0f + bias);
 }
 
 /* Draws one picture of a cut: its decoded pixels as a sprite over its rectangle with the alpha of its fade. */
@@ -462,11 +462,10 @@ void x3_narrEvDrawEnvelopeSprite(NarrEvPicture *picture) {
     if (picture->decoded == 0) {
         return;
     }
-    narrEvDrawPicture(picture->decoded, picture->decoded, &picture->uploaded,
-                      narrEvCorner(x3_gNarrEvOriginX, picture->x0, -8.0f),
-                      narrEvCorner(x3_gNarrEvOriginY, picture->y0, -9.0f),
-                      narrEvCorner(x3_gNarrEvOriginX, picture->x1, -8.0f),
-                      narrEvCorner(x3_gNarrEvOriginY, picture->y1, -9.0f), (s32)picture->level);
+    narrEvDrawPicture(
+        picture->decoded, picture->decoded, &picture->uploaded, narrEvCorner(x3_gNarrEvOriginX, picture->x0, -8.0f),
+        narrEvCorner(x3_gNarrEvOriginY, picture->y0, -9.0f), narrEvCorner(x3_gNarrEvOriginX, picture->x1, -8.0f),
+        narrEvCorner(x3_gNarrEvOriginY, picture->y1, -9.0f), (s32)picture->level);
 }
 
 /* Steps the pictures of a cut at time: each picture whose start time has been reached is drawn and its alpha rises by
@@ -700,7 +699,8 @@ void x3_narrEvCopyEntryText(char *entryText, const char *text) {
     char currentChar;
     char nextChar;
 
-    x3_xglFontGetStringWidth("$bg0;$prop1;$han1;$xx0,24;$xx1,8;$xx2,0;$xx6,1;$alpha0,2,0,2,0,0x80;$shadow+1,+1,01000000;");
+    x3_xglFontGetStringWidth(
+        "$bg0;$prop1;$han1;$xx0,24;$xx1,8;$xx2,0;$xx6,1;$alpha0,2,0,2,0,0x80;$shadow+1,+1,01000000;");
     *entryText = x3_gNarrEvEmptyString[0];
     lineStart = x3_memScratchpadAt(0);
     lineBuffer = lineStart;
@@ -886,15 +886,15 @@ s32 x3_narrEvParseScript(const char *name, char *fileBuffer) {
                     picture->startTime = positionUnk;
                     picture->x0 = (float)originX;
                     picture->y0 = (float)originY;
-                    picture->x1 = ((float)scaleSource / fractionDivisor) * 512.0f + (float)originX;
-                    picture->y1 = ((float)scaleSource / fractionDivisor) * 448.0f + (float)originY;
+                    picture->x1 = (zgs_console_div((float)scaleSource, fractionDivisor)) * 512.0f + (float)originX;
+                    picture->y1 = (zgs_console_div((float)scaleSource, fractionDivisor)) * 448.0f + (float)originY;
                     cursor = x3_narrEvSkipLine(cursor);
                 } else if (x3_narrEvTextStartsWith(cursor, x3_gNarrEvImgAnimFormat) == 0) {
                     sscanf(cursor, x3_gNarrEvImgAnimFormat, &scaleSlot, &scaleValue);
                     if (!(scaleSlot < NARR_EV_PICTURES)) {
                         return 0;
                     }
-                    cut->pictures[scaleSlot].rate = 128.0f / (float)scaleValue;
+                    cut->pictures[scaleSlot].rate = zgs_console_div(128.0f, (float)scaleValue);
                     cursor = x3_narrEvSkipLine(cursor);
                 } else {
                     if (x3_narrEvTextStartsWith(cursor, x3_gNarrEvCutFormat) == 0) {
@@ -957,9 +957,9 @@ void x3_narrEvDrawHud(XglPacket *packet) {
     } else if (x3_gNarrEvVisibleLines >= 2) {
         textOut -= 2;
         lineY = (s32)((f32)episode->timer * 2.1333334f);
-        lineX = (s32)(224.0f -
-                      ((f32)x3_narrEvCountLineEnds(episode->messages + episode->cutIndex * NARR_EV_TEXT_STRIDE) *
-                       36.0f * 0.5f));
+        lineX =
+            (s32)(224.0f - ((f32)x3_narrEvCountLineEnds(episode->messages + episode->cutIndex * NARR_EV_TEXT_STRIDE) *
+                            36.0f * 0.5f));
         for (;;) {
             textOut--;
             if (textOut[0] != 0xD) {

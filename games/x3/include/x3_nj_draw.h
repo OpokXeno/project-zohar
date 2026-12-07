@@ -31,14 +31,14 @@ enum {
 };
 
 typedef struct X3NjBuilder {
-    ZrState state;      /* the state the draws are made with: set it before the first vertex */
-    int texture_width;  /* the size of the texture of the state, 0 without one */
+    ZrState state;     /* the state the draws are made with: set it before the first vertex */
+    int texture_width; /* the size of the texture of the state, 0 without one */
     int texture_height;
-    int kind;           /* X3_NJB_ of the primitive being built */
-    int smooth;         /* 1: every vertex has its own colour, 0: the kicking vertex's colour is the primitive's */
-    uint32_t rgba;      /* the colour the next vertex takes */
-    int32_t u, v;       /* the texture coordinates the next vertex takes, in sixteenths of a texel */
-    int held;           /* vertices of the primitive so far */
+    int kind;               /* X3_NJB_ of the primitive being built */
+    int smooth;             /* 1: every vertex has its own colour, 0: the kicking vertex's colour is the primitive's */
+    uint32_t rgba;          /* the colour the next vertex takes */
+    int32_t u, v;           /* the texture coordinates the next vertex takes, in sixteenths of a texel */
+    int held;               /* vertices of the primitive so far */
     X2DrawVertex recent[3]; /* the last vertices of the primitive, oldest first */
     X2DrawVertex first;     /* the first vertex of a fan */
     int out_kind;           /* what out holds: X3_DRAW_TRIANGLES, X3_DRAW_LINES or X3_DRAW_SPRITES */
@@ -78,7 +78,7 @@ void x3_njb_end(X3NjBuilder *builder);
 /* The original's conversion of a pixel position to a vertex register value: (value + origin) * 16, as an
  * unsigned integer. A negative value gives 0. */
 static inline uint64_t x3_njb_fixed(float value) {
-    return value < 0.0f ? 0 : (uint64_t)value;
+    return zgs_console_to_ulong(value);
 }
 
 #endif

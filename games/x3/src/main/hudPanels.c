@@ -464,7 +464,6 @@ void x3_slotDrawPlanes(SlotRecord *anchoredSlot) {
 
 #include "main/selectPanel.h"
 
-
 typedef struct NjPlaneBuffer {
     NjPlane plane;
     u8 planeMatrix[0x40];
@@ -503,9 +502,9 @@ void x3_hudSlotPanelsDraw(s32 mode) {
             }
             x3_njPlaneInit(&planeBuffers[visibleSlotIndex].plane);
             x3_njPlaneSetSize(&planeBuffers[visibleSlotIndex].plane,
-                           (f32)(0x200 - x3_gSlotLayoutTableA[visibleSlotIndex * 2]), 21.0f);
+                              (f32)(0x200 - x3_gSlotLayoutTableA[visibleSlotIndex * 2]), 21.0f);
             x3_njPlaneSetOffset(&planeBuffers[visibleSlotIndex].plane, x3_gLayoutSlotRecords[visibleSlotIndex].home_x,
-                             x3_gLayoutSlotRecords[visibleSlotIndex].home_y);
+                                x3_gLayoutSlotRecords[visibleSlotIndex].home_y);
             x3_njPlaneSetLevel(&planeBuffers[visibleSlotIndex].plane, (f32)level);
             x3_fontQueueColorState((s32)((long long)x3_gLayoutSlotRecords[visibleSlotIndex].level << 24 | 0x808080));
             if (x3_gLayoutSlotRecords[visibleSlotIndex].gaugesShown != 0) {
@@ -546,12 +545,12 @@ void x3_hudSlotPanelsDraw(s32 mode) {
                 x3_xglFontBindAtlas();
                 x3_fontQueueColorState((s32)((long long)textAlpha << 24 | 0x545934));
                 x3_xglFontDrawStringScaled(FONT_SCREEN_X(x3_gLayoutSlotRecords[visibleSlotIndex].label_x),
-                                        FONT_SCREEN_Y(x3_gLayoutSlotRecords[visibleSlotIndex].label_y),
-                                        x3_hudTextLookup(0), 13);
+                                           FONT_SCREEN_Y(x3_gLayoutSlotRecords[visibleSlotIndex].label_y),
+                                           x3_hudTextLookup(0), 13);
                 x3_fontQueueColorState((s32)((long long)textAlpha << 24 | 0x562E2D));
                 x3_xglFontDrawStringScaled(FONT_SCREEN_X(x3_gLayoutSlotRecords[visibleSlotIndex].anchor_x),
-                                        FONT_SCREEN_Y(x3_gLayoutSlotRecords[visibleSlotIndex].anchor_y),
-                                        x3_hudTextLookup(1), 13);
+                                           FONT_SCREEN_Y(x3_gLayoutSlotRecords[visibleSlotIndex].anchor_y),
+                                           x3_hudTextLookup(1), 13);
                 if (x3_gLayoutSlotRecords[visibleSlotIndex].pairAFirst == 0) {
                     x3_fontQueueColorState((s32)((long long)textAlpha << 24 | 0x80));
                 } else if (x3_gLayoutSlotRecords[visibleSlotIndex].pairAFirst * 4 <=
@@ -561,14 +560,14 @@ void x3_hudSlotPanelsDraw(s32 mode) {
                     x3_fontQueueColorState((s32)((long long)textAlpha << 24 | 0x808080));
                 }
                 x3_xglFontDrawDigits(FONT_SCREEN_X(x3_gLayoutSlotRecords[visibleSlotIndex].counter_x),
-                                  FONT_SCREEN_Y(x3_gLayoutSlotRecords[visibleSlotIndex].counter_y),
-                                  x3_gLayoutSlotRecords[visibleSlotIndex].pairAFirst, 15);
+                                     FONT_SCREEN_Y(x3_gLayoutSlotRecords[visibleSlotIndex].counter_y),
+                                     x3_gLayoutSlotRecords[visibleSlotIndex].pairAFirst, 15);
                 x3_fontQueueColorState((s32)((long long)textAlpha << 24 | 0x808080));
                 x3_xglFontDrawDigits(FONT_SCREEN_X(x3_gLayoutSlotRecords[visibleSlotIndex].number_x),
-                                  FONT_SCREEN_Y(x3_gLayoutSlotRecords[visibleSlotIndex].number_y),
-                                  x3_gLayoutSlotRecords[visibleSlotIndex].pairCFirst, 15);
+                                     FONT_SCREEN_Y(x3_gLayoutSlotRecords[visibleSlotIndex].number_y),
+                                     x3_gLayoutSlotRecords[visibleSlotIndex].pairCFirst, 15);
                 x3_njStringSetLineText(&x3_gLayoutSlotRecords[visibleSlotIndex].text,
-                                    x3_gLayoutSlotRecords[visibleSlotIndex].textRef);
+                                       x3_gLayoutSlotRecords[visibleSlotIndex].textRef);
                 x3_njStringDraw(&x3_gLayoutSlotRecords[visibleSlotIndex].text);
                 x3_njStringDraw(&x3_gLayoutSlotRecords[visibleSlotIndex].labelString);
                 x3_fontQueueColorState(0x808080);
@@ -589,9 +588,9 @@ void x3_hudSlotPanelsDraw(s32 mode) {
             }
             x3_njPlaneInit(&planeBuffers[visibleSlotIndex].plane);
             x3_njPlaneSetSize(&planeBuffers[visibleSlotIndex].plane,
-                           (f32)(0x200 - x3_gSlotLayoutTableB[visibleSlotIndex * 2]), 21.0f);
+                              (f32)(0x200 - x3_gSlotLayoutTableB[visibleSlotIndex * 2]), 21.0f);
             x3_njPlaneSetOffset(&planeBuffers[visibleSlotIndex].plane, x3_gLayoutSlotRecords[visibleSlotIndex].home_x,
-                             x3_gLayoutSlotRecords[visibleSlotIndex].home_y);
+                                x3_gLayoutSlotRecords[visibleSlotIndex].home_y);
             x3_njPlaneSetLevel(&planeBuffers[visibleSlotIndex].plane, (f32)level);
             x3_fontQueueColorState((s32)((long long)x3_gLayoutSlotRecords[visibleSlotIndex].level << 24 | 0x808080));
             if (x3_gLayoutSlotRecords[visibleSlotIndex].gaugesShown != 0) {
@@ -629,8 +628,8 @@ void x3_hudSlotPanelsDraw(s32 mode) {
                 x3_xglFontBindAtlas();
                 x3_fontQueueColorState((s32)((long long)labelAlpha << 24 | 0x545934));
                 x3_xglFontDrawStringScaled(FONT_SCREEN_X(x3_gLayoutSlotRecords[visibleSlotIndex].label_x),
-                                        FONT_SCREEN_Y(x3_gLayoutSlotRecords[visibleSlotIndex].label_y),
-                                        x3_hudTextLookup(0), 13);
+                                           FONT_SCREEN_Y(x3_gLayoutSlotRecords[visibleSlotIndex].label_y),
+                                           x3_hudTextLookup(0), 13);
                 if (x3_gLayoutSlotRecords[visibleSlotIndex].pairAFirst == 0) {
                     x3_fontQueueColorState((s32)((long long)labelAlpha << 24 | 0x80));
                 } else if (x3_gLayoutSlotRecords[visibleSlotIndex].pairAFirst * 4 <=
@@ -640,8 +639,8 @@ void x3_hudSlotPanelsDraw(s32 mode) {
                     x3_fontQueueColorState((s32)((long long)labelAlpha << 24 | 0x808080));
                 }
                 x3_xglFontDrawDigits(FONT_SCREEN_X(x3_gLayoutSlotRecords[visibleSlotIndex].counter_x),
-                                  FONT_SCREEN_Y(x3_gLayoutSlotRecords[visibleSlotIndex].counter_y),
-                                  x3_gLayoutSlotRecords[visibleSlotIndex].pairAFirst, 15);
+                                     FONT_SCREEN_Y(x3_gLayoutSlotRecords[visibleSlotIndex].counter_y),
+                                     x3_gLayoutSlotRecords[visibleSlotIndex].pairAFirst, 15);
                 x3_fontQueueColorState((s32)((long long)labelAlpha << 24 | 0x808080));
                 if (x3_gLayoutSlotRecords[visibleSlotIndex].stepStart != 0 &&
                     x3_gLayoutSlotRecords[visibleSlotIndex].pairAFirst > 0) {
@@ -681,10 +680,10 @@ void x3_hudSlotPanelsDraw(s32 mode) {
                 }
                 x3_fontQueueColorState((s32)((long long)labelAlpha << 24 | 0xCC728E));
                 x3_xglFontDrawUnsignedNumber(FONT_SCREEN_X(x3_gLayoutSlotRecords[visibleSlotIndex].number_x),
-                                          FONT_SCREEN_Y(x3_gLayoutSlotRecords[visibleSlotIndex].number_y),
-                                          x3_gLayoutSlotRecords[visibleSlotIndex].stage, 15);
+                                             FONT_SCREEN_Y(x3_gLayoutSlotRecords[visibleSlotIndex].number_y),
+                                             x3_gLayoutSlotRecords[visibleSlotIndex].stage, 15);
                 x3_njStringSetLineText(&x3_gLayoutSlotRecords[visibleSlotIndex].text,
-                                    x3_gLayoutSlotRecords[visibleSlotIndex].textRef);
+                                       x3_gLayoutSlotRecords[visibleSlotIndex].textRef);
                 x3_njStringDraw(&x3_gLayoutSlotRecords[visibleSlotIndex].text);
                 x3_njStringDraw(&x3_gLayoutSlotRecords[visibleSlotIndex].labelString);
                 x3_fontQueueColorState(0x808080);
@@ -698,7 +697,6 @@ void x3_hudSlotPanelsDraw(s32 mode) {
     x3_fontQueueColorState(savedMask);
     x3_xglFontSetDepthIndex(savedColor);
 }
-
 
 /* Converts a pixel x to the GS 12.4 coordinate used by the font queue rects (x * 16 plus the window offset). */
 static __inline__ s32 gsCoordX(s32 x) {
@@ -760,9 +758,11 @@ void x3_targetPanelDraw(s32 drawMode) {
                 colour = (s32)(((long long)x3_gTargetPanel[0].levels[barIndex] << 24) | 0x808080);
                 x3_fontQueueColorState(colour);
                 if ((unsigned int)(barIndex - 1) < 2U) {
-                    x3_fontDrawAtlasCell(((barX * 16) + 0x70A8) & 0xFFF8, (unsigned short)gsCoordY(barRowY + 2), barIndex);
+                    x3_fontDrawAtlasCell(((barX * 16) + 0x70A8) & 0xFFF8, (unsigned short)gsCoordY(barRowY + 2),
+                                         barIndex);
                 } else {
-                    x3_fontDrawAtlasCell(((barX * 16) + 0x70C8) & 0xFFF8, (unsigned short)gsCoordY(barRowY + 2), barIndex);
+                    x3_fontDrawAtlasCell(((barX * 16) + 0x70C8) & 0xFFF8, (unsigned short)gsCoordY(barRowY + 2),
+                                         barIndex);
                 }
                 x3_njPlaneSetOffset(&planeBuffer.plane, (f32)(barX + 2), (f32)(barRowY + 18));
                 x3_njPlaneSetLevel(&planeBuffer.plane, (f32)x3_gTargetPanel[0].levels[barIndex]);
@@ -814,12 +814,15 @@ void x3_targetPanelDraw(s32 drawMode) {
                 barRect.right = gsCoordX((((s32)x3_gTargetPanel[0].bubbleLeft) + x3_gTargetPanel[0].bubbleWidth / 2));
                 barRect.bottom = gsCoordY((s32)x3_gTargetPanel[0].bubbleTop + 22);
                 x3_fontQueueRectTwoColors(&barRect, 0x40000000, 0x40000000, 0x101);
-                markerRect.left = gsCoordX((((s32)x3_gTargetPanel[0].bubbleRight) - x3_gTargetPanel[0].bubbleWidth / 2));
+                markerRect.left =
+                    gsCoordX((((s32)x3_gTargetPanel[0].bubbleRight) - x3_gTargetPanel[0].bubbleWidth / 2));
                 markerRect.top = gsCoordY((s32)x3_gTargetPanel[0].bubbleBottom);
-                markerRect.right = gsCoordX((((s32)x3_gTargetPanel[0].bubbleRight) - x3_gTargetPanel[0].bubbleWidth / 4));
+                markerRect.right =
+                    gsCoordX((((s32)x3_gTargetPanel[0].bubbleRight) - x3_gTargetPanel[0].bubbleWidth / 4));
                 markerRect.bottom = gsCoordY((s32)x3_gTargetPanel[0].bubbleBottom + 22);
                 x3_fontQueueRectTwoColors(&markerRect, 0x40000000, 0x40000000, 0x101);
-                markerRect.left = gsCoordX((((s32)x3_gTargetPanel[0].bubbleRight) - x3_gTargetPanel[0].bubbleWidth / 4));
+                markerRect.left =
+                    gsCoordX((((s32)x3_gTargetPanel[0].bubbleRight) - x3_gTargetPanel[0].bubbleWidth / 4));
                 markerRect.top = gsCoordY((s32)x3_gTargetPanel[0].bubbleBottom);
                 markerRect.right = gsCoordX(((s32)x3_gTargetPanel[0].bubbleRight));
                 markerRect.bottom = gsCoordY((s32)x3_gTargetPanel[0].bubbleBottom + 22);
@@ -860,9 +863,11 @@ void x3_targetPanelDraw(s32 drawMode) {
                 colour = (s32)(((long long)x3_gTargetPanel[0].levels[barIndex] << 24) | 0x808080);
                 x3_fontQueueColorState(colour);
                 if ((unsigned int)(barIndex - 1) < 2U) {
-                    x3_fontDrawAtlasCell(((barX * 16) + 0x70A8) & 0xFFF8, (unsigned short)gsCoordY(barRowY + 2), barIndex);
+                    x3_fontDrawAtlasCell(((barX * 16) + 0x70A8) & 0xFFF8, (unsigned short)gsCoordY(barRowY + 2),
+                                         barIndex);
                 } else {
-                    x3_fontDrawAtlasCell(((barX * 16) + 0x70C8) & 0xFFF8, (unsigned short)gsCoordY(barRowY + 2), barIndex);
+                    x3_fontDrawAtlasCell(((barX * 16) + 0x70C8) & 0xFFF8, (unsigned short)gsCoordY(barRowY + 2),
+                                         barIndex);
                 }
                 x3_njPlaneSetOffset(&planeBuffer.plane, (f32)(barX + 2), (f32)(barRowY + 18));
                 x3_njPlaneSetLevel(&planeBuffer.plane, (f32)x3_gTargetPanel[0].levels[barIndex]);
@@ -914,12 +919,15 @@ void x3_targetPanelDraw(s32 drawMode) {
                 barRect.right = gsCoordX((((s32)x3_gTargetPanel[0].bubbleLeft) + x3_gTargetPanel[0].bubbleWidth / 2));
                 barRect.bottom = gsCoordY((s32)x3_gTargetPanel[0].bubbleTop + 22);
                 x3_fontQueueRectTwoColors(&barRect, 0x40000000, 0x40000000, 0x101);
-                markerRect.left = gsCoordX((((s32)x3_gTargetPanel[0].bubbleRight) - x3_gTargetPanel[0].bubbleWidth / 2));
+                markerRect.left =
+                    gsCoordX((((s32)x3_gTargetPanel[0].bubbleRight) - x3_gTargetPanel[0].bubbleWidth / 2));
                 markerRect.top = gsCoordY((s32)x3_gTargetPanel[0].bubbleBottom);
-                markerRect.right = gsCoordX((((s32)x3_gTargetPanel[0].bubbleRight) - x3_gTargetPanel[0].bubbleWidth / 4));
+                markerRect.right =
+                    gsCoordX((((s32)x3_gTargetPanel[0].bubbleRight) - x3_gTargetPanel[0].bubbleWidth / 4));
                 markerRect.bottom = gsCoordY((s32)x3_gTargetPanel[0].bubbleBottom + 22);
                 x3_fontQueueRectTwoColors(&markerRect, 0x40000000, 0x40000000, 0x101);
-                markerRect.left = gsCoordX((((s32)x3_gTargetPanel[0].bubbleRight) - x3_gTargetPanel[0].bubbleWidth / 4));
+                markerRect.left =
+                    gsCoordX((((s32)x3_gTargetPanel[0].bubbleRight) - x3_gTargetPanel[0].bubbleWidth / 4));
                 markerRect.top = gsCoordY((s32)x3_gTargetPanel[0].bubbleBottom);
                 markerRect.right = gsCoordX(((s32)x3_gTargetPanel[0].bubbleRight));
                 markerRect.bottom = gsCoordY((s32)x3_gTargetPanel[0].bubbleBottom + 22);
@@ -936,7 +944,6 @@ void x3_targetPanelDraw(s32 drawMode) {
     x3_fontQueueColorState(savedStateMask);
     x3_xglFontSetDepthIndex(savedColourIndex);
 }
-
 
 /* Resets one SlotRecord: clears it, initialises its planes, draw entries and label string, and zeroes the
    words the other slot functions read. */
@@ -1008,7 +1015,7 @@ void x3_slotSetLevel(SlotRecord *levelSlot, f32 level) {
     if (clampedLevel < 0.0f) {
         clampedLevel = 0.0f;
     }
-    levelSlot->level = (s16)clampedLevel;
+    levelSlot->level = (s16)(int)(clampedLevel);
 }
 
 /* Sets displayMode on the three slots at gLayoutSlotRecords. */
@@ -1019,7 +1026,6 @@ void x3_slotSetDisplayModeAll(s8 displayMode) {
     visibleSlots[1].displayMode = displayMode;
     visibleSlots[2].displayMode = displayMode;
 }
-
 
 /* Resets the label record, the target panel record (its planes, draw entries and label string). */
 void x3_labelRecordReset(void) {
@@ -1101,7 +1107,6 @@ void x3_targetPanelSetInfoLevel(s32 storedByte) {
     x3_gTargetPanel->displayMode = storedByte;
 }
 
-
 /* Places one visible slot at (x, y): sets its home and position, the label, the text and the two planes. */
 void x3_slotSetHomePosition(SlotRecord *slot, f32 x, f32 y) {
     slot->x = x;
@@ -1110,7 +1115,7 @@ void x3_slotSetHomePosition(SlotRecord *slot, f32 x, f32 y) {
     slot->home_y = y;
     x3_drawEntrySetLength(&slot->label, 65);
     x3_drawEntrySetPosition(&slot->labelEntryC, (s32)(slot->x + (f32)x3_gSlotLayoutTableA[14]),
-                         (s32)(slot->y + (f32)x3_gSlotLayoutTableA[15]));
+                            (s32)(slot->y + (f32)x3_gSlotLayoutTableA[15]));
     x3_njStringSetPosition(&slot->text, slot->x + (f32)x3_gSlotLayoutTableA[16], slot->y - 1.0f);
     x3_njStringSetZoom(&slot->text, 14, 14);
     x3_njStringSetColor(&slot->text, 196, 196, 196);
@@ -1135,7 +1140,7 @@ void x3_slotSetPosition(SlotRecord *positionedSlot, f32 x, f32 y) {
     positionedSlot->label_y = labelY;
     x3_drawEntrySetLength(&positionedSlot->label, 0x4E);
     x3_drawEntrySetPosition(&positionedSlot->label, (s32)(positionedSlot->x + (f32)x3_gSlotLayoutTableB[8]),
-                         (s32)(positionedSlot->y + (f32)x3_gSlotLayoutTableB[9]));
+                            (s32)(positionedSlot->y + (f32)x3_gSlotLayoutTableB[9]));
     x3_njStringSetPosition(&positionedSlot->text, positionedSlot->x + (f32)x3_gSlotLayoutTableB[12], positionedSlot->y);
     x3_njStringSetZoom(&positionedSlot->text, 0xE, 0xE);
     x3_njStringSetColor(&positionedSlot->text, 0xC4, 0xC4, 0xC4);
@@ -1181,33 +1186,32 @@ void x3_targetPanelLayout(f32 x, f32 y) {
         x3_gTargetPanel->bubbleRight =
             x3_gTargetPanel->bubbleLeft + (f32)x3_njStringLayoutAll(&x3_gTargetPanel->text) + 20.0f;
         x3_njStringSetPosition(&x3_gTargetPanel->text, x3_gTargetPanel->bubbleLeft + 10.0f,
-                            x3_gTargetPanel->y + x3_gFallbackBubbleOffsets[1]);
+                               x3_gTargetPanel->y + x3_gFallbackBubbleOffsets[1]);
         x3_njStringSetFlags(&x3_gTargetPanel->text, 0x80C);
     } else if (x3_gTargetPanel->x + (f32)(x3_njStringLayoutAll(&x3_gTargetPanel->text) / 2 + 20) > 512.0f) {
         x3_gTargetPanel->bubbleLeft = (f32)(472 - x3_njStringLayoutAll(&x3_gTargetPanel->text));
         x3_gTargetPanel->bubbleRight =
             x3_gTargetPanel->bubbleLeft + (f32)x3_njStringLayoutAll(&x3_gTargetPanel->text) + 20.0f;
         x3_njStringSetPosition(&x3_gTargetPanel->text, x3_gTargetPanel->bubbleLeft + 10.0f,
-                            x3_gTargetPanel->y + x3_gFallbackBubbleOffsets[1]);
+                               x3_gTargetPanel->y + x3_gFallbackBubbleOffsets[1]);
         x3_njStringSetFlags(&x3_gTargetPanel->text, 0x80C);
     } else {
         x3_gTargetPanel->bubbleLeft =
             x3_gTargetPanel->x - (f32)(x3_njStringLayoutAll(&x3_gTargetPanel->text) / 2) - 10.0f;
         x3_gTargetPanel->bubbleRight =
             x3_gTargetPanel->x + (f32)(x3_njStringLayoutAll(&x3_gTargetPanel->text) / 2) + 10.0f;
-        x3_njStringSetPosition(&x3_gTargetPanel->text, x3_gTargetPanel->x, x3_gTargetPanel->y + x3_gFallbackBubbleOffsets[1]);
+        x3_njStringSetPosition(&x3_gTargetPanel->text, x3_gTargetPanel->x,
+                               x3_gTargetPanel->y + x3_gFallbackBubbleOffsets[1]);
         x3_njStringSetFlags(&x3_gTargetPanel->text, 0x88C);
     }
     x3_gTargetPanel->bubbleBottom = x3_gTargetPanel->y + x3_gFallbackBubbleOffsets[1];
     x3_gTargetPanel->bubbleTop = x3_gTargetPanel->y + x3_gFallbackBubbleOffsets[1];
-    x3_gTargetPanel->bubbleWidth =
-        (s32)(x3_gTargetPanel->bubbleRight - x3_gTargetPanel->bubbleLeft);
+    x3_gTargetPanel->bubbleWidth = (s32)(x3_gTargetPanel->bubbleRight - x3_gTargetPanel->bubbleLeft);
     for (planeIndex = 0; planeIndex < 5; planeIndex++) {
         x3_njPlaneSetOffset(&x3_gTargetPanel->planes[5 + planeIndex].plane,
-                         x3_gTargetPanel->home_x - 62.0f + (f32)(planeIndex * 24), x3_gTargetPanel->home_y);
+                            x3_gTargetPanel->home_x - 62.0f + (f32)(planeIndex * 24), x3_gTargetPanel->home_y);
     }
 }
-
 
 /* Gauge length of value out of limit, scaled by scale: 0 when limit is 0, otherwise raised to at least 1 and
  * floored to 0 at or below zero. */
@@ -1218,7 +1222,7 @@ static inline s32 gaugeScale(f32 value, f32 limit, f32 scale) {
     if (ratio == 0.0f) {
         ratio = 0.0f;
     } else {
-        ratio = value / ratio * scale;
+        ratio = zgs_console_div(value, ratio) * scale;
         if (ratio < 1.0f) {
             ratio = 1.0f;
         }
@@ -1305,7 +1309,7 @@ void x3_hudSlotSecondUpdate(SlotRecord *slot) {
     slot->number_y = slot->y;
     x3_njPlaneSetOffset(&slot->planes[10].plane, slot->x + x3_gSlotLayoutTableA[18] + (slot->slideStep * 6), slot->y);
     x3_njPlaneSetOffset(&slot->planes[11].plane, slot->x + x3_gSlotLayoutTableA[18] + (slot->slideStep * 6),
-                     slot->y + x3_gSlotLayoutTableA[19]);
+                        slot->y + x3_gSlotLayoutTableA[19]);
     effectCount = 0;
     for (i = 0; i < 24; i++) {
         if ((slot->maskA >> i) & 1) {
@@ -1377,7 +1381,6 @@ void x3_hudSlotSecondUpdate(SlotRecord *slot) {
     slot->prevMaskB = slot->maskB;
 }
 
-
 /* Draws the eight-plane ring around a HUD slot at its anchor, only when the slot is the last one of the plane
  * index and its draw count is positive. Each plane is placed from the offset pairs in gHudRingOffsets and drawn at
  * frame + 33. */
@@ -1401,7 +1404,7 @@ void x3_hudSlotThirdDrawRing(SlotRecord *slot) {
             x3_njPlaneSetLevel(&ringPlane.plane, (f32)((x3_sineWaveMidGet() >> 1) & 0xff));
             x3_njPlaneSetMode(&ringPlane.plane, 0x22);
             x3_njPlaneSetOffset(&ringPlane.plane, (f32)(anchorX + x3_gHudRingOffsets[ringIndex * 2]),
-                             (f32)(anchorY + x3_gHudRingOffsets[ringIndex * 2 + 1]));
+                                (f32)(anchorY + x3_gHudRingOffsets[ringIndex * 2 + 1]));
             x3_njPlaneDrawGlyph(&ringPlane.plane, frameIndex + 33, 0);
         }
     }
@@ -1526,14 +1529,14 @@ void x3_hudSlotFourthUpdate(SlotRecord *slot) {
     }
     x3_njPlaneSetOffset(&slot->planes[10].plane, slot->x + x3_gSlotLayoutTableB[14] + (slot->slideStep * 6), slot->y);
     x3_njPlaneSetOffset(&slot->planes[11].plane, slot->x + x3_gSlotLayoutTableB[14] + (slot->slideStep * 6),
-                     slot->y + x3_gSlotLayoutTableB[15]);
+                        slot->y + x3_gSlotLayoutTableB[15]);
     if (slot->gaugesShown != 0) {
         gaugeValue = (f32)slot->pairAFirst;
         gaugeLimit = (f32)slot->pairASecond;
         if (gaugeLimit == 0.0f) {
             gaugeRatio = 0.0f;
         } else {
-            gaugeRatio = gaugeValue / gaugeLimit * 78.0f;
+            gaugeRatio = zgs_console_div(gaugeValue, gaugeLimit) * 78.0f;
             if (gaugeRatio < 1.0f) {
                 gaugeRatio = 1.0f;
             }
@@ -1547,7 +1550,7 @@ void x3_hudSlotFourthUpdate(SlotRecord *slot) {
         if (gaugeLimit == 0.0f) {
             gaugeRatio = 0.0f;
         } else {
-            gaugeRatio = gaugeValue / gaugeLimit * 54.0f;
+            gaugeRatio = zgs_console_div(gaugeValue, gaugeLimit) * 54.0f;
             if (gaugeRatio < 1.0f) {
                 gaugeRatio = 1.0f;
             }
@@ -1564,7 +1567,7 @@ void x3_hudSlotFourthUpdate(SlotRecord *slot) {
         if (gaugeFull == 0.0f) {
             gaugeRatio = 0.0f;
         } else {
-            gaugeRatio = gaugeValue / gaugeFull * 47.0f;
+            gaugeRatio = zgs_console_div(gaugeValue, gaugeFull) * 47.0f;
             if (gaugeRatio < 1.0f) {
                 gaugeRatio = 1.0f;
             }
@@ -1616,7 +1619,7 @@ void x3_hudSlotFourthUpdate(SlotRecord *slot) {
             slot->stage = 0;
         }
         x3_njPlaneSetOffset(&slot->planes[2].plane, slot->x + x3_gSlotLayoutTableB[22] + (slot->slideStep * 6),
-                         slot->y + x3_gSlotLayoutTableB[23]);
+                            slot->y + x3_gSlotLayoutTableB[23]);
         x3_njPlaneSetMode(&slot->planes[2].plane, 2);
         x3_njPlaneSetTint(&slot->planes[2].plane, 128.0f, 128.0f, 128.0f);
         x3_njPlaneSetLevel(&slot->planes[2].plane, (f32)alpha);
@@ -1624,8 +1627,8 @@ void x3_hudSlotFourthUpdate(SlotRecord *slot) {
         x3_njPlaneSetMode(&slot->planes[0].plane, 2);
         x3_njPlaneSetLevel(&slot->planes[0].plane, (f32)alpha);
         x3_njPlaneSetOffset(&slot->planes[1].plane,
-                         slot->x + x3_gSlotLayoutTableB[20] + (4.0f - gPulseScale * 2.0f) + (slot->slideStep * 6),
-                         slot->y - x3_gSlotLayoutTableB[21] + (4.0f - gPulseScale * 2.0f));
+                            slot->x + x3_gSlotLayoutTableB[20] + (4.0f - gPulseScale * 2.0f) + (slot->slideStep * 6),
+                            slot->y - x3_gSlotLayoutTableB[21] + (4.0f - gPulseScale * 2.0f));
         x3_njPlaneSetMode(&slot->planes[1].plane, 32);
         x3_njPlaneSetSize(&slot->planes[1].plane, gPulseScale * 4.0f + 24.0f, gPulseScale * 4.0f + 24.0f);
         x3_njPlaneSetTint(&slot->planes[1].plane, 95.0f, 255.0f, 227.0f);
@@ -1731,24 +1734,27 @@ void x3_targetPanelUpdate(s8 compactLayout) {
     if (compactLayout != 0) {
         x3_drawEntrySetLength(&x3_gTargetPanel[0].label, 60);
         x3_drawEntrySetPosition(&x3_gTargetPanel[0].label, (s32)(x3_gTargetPanel[0].x - 30.0f),
-                             (s32)(x3_gTargetPanel[0].y - 45.0f));
+                                (s32)(x3_gTargetPanel[0].y - 45.0f));
         gaugeValue = (f32)x3_gTargetPanel[0].pairAFirst;
         x3_drawEntrySetScale(&x3_gTargetPanel[0].label, gaugeScaleView(gaugeValue, x3_gTargetPanel[0].pairASecond));
         gaugeValue = (f32)x3_gTargetPanel[0].pairCFirst;
-        x3_drawEntrySetScale(&x3_gTargetPanel[0].labelEntryB, gaugeScaleView(gaugeValue, x3_gTargetPanel[0].pairCSecond));
+        x3_drawEntrySetScale(&x3_gTargetPanel[0].labelEntryB,
+                             gaugeScaleView(gaugeValue, x3_gTargetPanel[0].pairCSecond));
     } else {
         x3_drawEntrySetLength(&x3_gTargetPanel[0].label, 60);
         x3_drawEntrySetPosition(&x3_gTargetPanel[0].label, (s32)(x3_gTargetPanel[0].x - 30.0f),
-                             (s32)(x3_gTargetPanel[0].y - 50.0f));
+                                (s32)(x3_gTargetPanel[0].y - 50.0f));
         gaugeValue = (f32)x3_gTargetPanel[0].pairAFirst;
         x3_drawEntrySetScale(&x3_gTargetPanel[0].label, gaugeScaleView(gaugeValue, x3_gTargetPanel[0].pairASecond));
         gaugeValue = (f32)x3_gTargetPanel[0].pairCFirst;
-        x3_drawEntrySetScale(&x3_gTargetPanel[0].labelEntryB, gaugeScaleView(gaugeValue, x3_gTargetPanel[0].pairCSecond));
+        x3_drawEntrySetScale(&x3_gTargetPanel[0].labelEntryB,
+                             gaugeScaleView(gaugeValue, x3_gTargetPanel[0].pairCSecond));
         x3_drawEntrySetLength(&x3_gTargetPanel[0].labelEntryC, 60);
         x3_drawEntrySetPosition(&x3_gTargetPanel[0].labelEntryC, (s32)(x3_gTargetPanel[0].x - 30.0f),
-                             (s32)(x3_gTargetPanel[0].y - 40.0f));
+                                (s32)(x3_gTargetPanel[0].y - 40.0f));
         gaugeValue = (f32)x3_gTargetPanel[0].pairBFirst;
-        x3_drawEntrySetScale(&x3_gTargetPanel[0].labelEntryC, gaugeScaleView(gaugeValue, x3_gTargetPanel[0].pairBSecond));
+        x3_drawEntrySetScale(&x3_gTargetPanel[0].labelEntryC,
+                             gaugeScaleView(gaugeValue, x3_gTargetPanel[0].pairBSecond));
     }
     x3_gTargetPanel[0].alphaCount = x3_gTargetPanel[0].slideTimer * 42;
     if (x3_gTargetPanel[0].alphaCount >= 128) {
@@ -1774,11 +1780,12 @@ void x3_targetPanelUpdate(s8 compactLayout) {
         x3_gTargetPanel[0].effects[0] = x3_stringTableGet(65);
         x3_gTargetPanel[0].resetByteB = 0;
     }
-    x3_njStringSetPosition(
-        &x3_gTargetPanel[0].labelString, x3_gTargetPanel[0].home_x + (f32)((3 - x3_gTargetPanel[0].slideStep) * 6),
-        x3_gTargetPanel[0].home_y + 80.0f - 34.0f);
+    x3_njStringSetPosition(&x3_gTargetPanel[0].labelString,
+                           x3_gTargetPanel[0].home_x + (f32)((3 - x3_gTargetPanel[0].slideStep) * 6),
+                           x3_gTargetPanel[0].home_y + 80.0f - 34.0f);
     if (x3_gTargetPanel[0].resetByteB >= 0) {
-        x3_njStringSetLineText(&x3_gTargetPanel[0].labelString, x3_gTargetPanel[0].effects[x3_gTargetPanel[0].resetByteA]);
+        x3_njStringSetLineText(&x3_gTargetPanel[0].labelString,
+                               x3_gTargetPanel[0].effects[x3_gTargetPanel[0].resetByteA]);
     } else {
         x3_njStringSetLineText(&x3_gTargetPanel[0].labelString, 0);
     }
@@ -1816,13 +1823,13 @@ void x3_targetPanelUpdate(s8 compactLayout) {
         x3_njPlaneSetLevel(&x3_gTargetPanel[0].planes[5 + i].plane, (f32)fadeLevel);
     }
     x3_njPlaneSetOffset(&x3_gTargetPanel[0].planes[4].plane,
-                     x3_gTargetPanel[0].bubbleLeft - 8.0f - (f32)(6 - bubbleSteps),
-                     x3_gTargetPanel[0].bubbleTop - 1.0f);
+                        x3_gTargetPanel[0].bubbleLeft - 8.0f - (f32)(6 - bubbleSteps),
+                        x3_gTargetPanel[0].bubbleTop - 1.0f);
     x3_njPlaneSetTint(&x3_gTargetPanel[0].planes[4].plane, 128.0f, 128.0f, 128.0f);
     x3_njPlaneSetLevel(&x3_gTargetPanel[0].planes[4].plane, (f32)bubbleAlpha);
     x3_njPlaneSetOffset(&x3_gTargetPanel[0].planes[3].plane,
-                     x3_gTargetPanel[0].bubbleRight - 8.0f + (f32)(6 - bubbleSteps),
-                     x3_gTargetPanel[0].bubbleBottom - 1.0f);
+                        x3_gTargetPanel[0].bubbleRight - 8.0f + (f32)(6 - bubbleSteps),
+                        x3_gTargetPanel[0].bubbleBottom - 1.0f);
     x3_njPlaneSetTint(&x3_gTargetPanel[0].planes[3].plane, 128.0f, 128.0f, 128.0f);
     x3_njPlaneSetLevel(&x3_gTargetPanel[0].planes[3].plane, (f32)bubbleAlpha);
     x3_gTargetPanel[0].resetHalf += 1;
@@ -1853,10 +1860,10 @@ void x3_targetPanelReset(void) {
 }
 
 s32 x3_gSlotLayoutTableA[24] = {248, 341, 248, 366, 248, 391, 109, 3,  108, 13, 180, 3,
-                             179, 13,  48,  13,  100, 0,   240, 11, 172, 0,  232, 0};
+                                179, 13,  48,  13,  100, 0,   240, 11, 172, 0,  232, 0};
 
 s32 x3_gSlotLayoutTableB[24] = {220, 341, 220, 366, 220, 391, 121, 3, 120, 13, 201, 4,
-                             112, 0,   272, 11,  193, 0,   252, 3, 225, 5,  208, 2};
+                                112, 0,   272, 11,  193, 0,   252, 3, 225, 5,  208, 2};
 
 /* ---- head of former main/tu364.c ---- */
 typedef unsigned short u16;
@@ -1913,8 +1920,8 @@ void x3_commandListClearPendingFlag(void) {
     x3_gCommandListA.pendingValue = 0;
 }
 
-/* Appends one entry to the mode A list (x3_gCommandListA.entries) while fewer than 10 are pending. The value words of the
- * entry are written as 0 and the entry count grows by one. */
+/* Appends one entry to the mode A list (x3_gCommandListA.entries) while fewer than 10 are pending. The value words of
+ * the entry are written as 0 and the entry count grows by one. */
 void x3_commandListModeAAppendEntry(PackCall *call) {
     s32 entryIndex = x3_gCommandListA.pendingValue;
 
@@ -1934,7 +1941,8 @@ void x3_commandListClearStatusLatch(void) {
     x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount = 0;
 }
 
-/* Appends one entry of the package source to the mode B list (the registry entries) while fewer than 128 are pending. */
+/* Appends one entry of the package source to the mode B list (the registry entries) while fewer than 128 are pending.
+ */
 void x3_commandListModeBAppendEntry(PackCall *call) {
     s32 entryIndex = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount;
 
@@ -2276,8 +2284,7 @@ void x3_commandListStateASeek(s32 requestedValue) {
         x3_gCommandListA.stageCounter = x3_gCommandListA.pendingValue - 3;
         x3_gCommandListA.frameCounter = requestedValue - (x3_gCommandListA.pendingValue - 3);
     }
-    x3_gCommandListA.currentEntryNumber =
-        x3_gCommandListA.stageCounter + x3_gCommandListA.frameCounter;
+    x3_gCommandListA.currentEntryNumber = x3_gCommandListA.stageCounter + x3_gCommandListA.frameCounter;
 }
 
 /* Returns the index of the current entry of the mode A list. */
@@ -2309,8 +2316,7 @@ void x3_commandListStateAStepStage(void) {
             }
         }
     }
-    x3_gCommandListA.currentEntryNumber =
-        x3_gCommandListA.stageCounter + x3_gCommandListA.frameCounter;
+    x3_gCommandListA.currentEntryNumber = x3_gCommandListA.stageCounter + x3_gCommandListA.frameCounter;
 }
 
 /* Steps the state A stage counter back by three (to zero at the start), recomputes the current entry
@@ -2328,8 +2334,7 @@ s32 x3_commandListStateAStepBack(void) {
             }
         }
     }
-    x3_gCommandListA.currentEntryNumber =
-        x3_gCommandListA.stageCounter + x3_gCommandListA.frameCounter;
+    x3_gCommandListA.currentEntryNumber = x3_gCommandListA.stageCounter + x3_gCommandListA.frameCounter;
     return x3_gCommandListA.currentEntryNumber;
 }
 
@@ -2372,8 +2377,7 @@ void x3_commandListModeAAdvance(void) {
             }
         }
     }
-    x3_gCommandListA.currentEntryNumber =
-        x3_gCommandListA.stageCounter + x3_gCommandListA.frameCounter;
+    x3_gCommandListA.currentEntryNumber = x3_gCommandListA.stageCounter + x3_gCommandListA.frameCounter;
 }
 
 void x3_hudShadowRuleDraw(s32 x, s32 y, s32 a, s32 b);
@@ -2385,7 +2389,7 @@ void x3_commandListModeALayout(void) {
     SubHost *entryPlane;
 
     x3_njPlaneSetOffset(&x3_gCommandListA.offsetPlane.plane, x3_gCommandListA.slotPosition[0][0],
-                     x3_gCommandListA.slotPosition[0][1]);
+                        x3_gCommandListA.slotPosition[0][1]);
     for (packEntryIndex = 0; packEntryIndex < 3; packEntryIndex++) {
         x3_njPlaneSetPlacement(&x3_gCommandListA.entryPlanes[packEntryIndex].plane, 144, 25,
                                x3_gCommandListA.slotPosition[packEntryIndex + 1][0],
@@ -2523,8 +2527,10 @@ void x3_commandListModeBSplitWindow(s32 rowLimit) {
     case 9:
         if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount >= 4) {
             if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 3 < rowLimit) {
-                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 3;
-                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = rowLimit - x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount + 3;
+                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase =
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 3;
+                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+                    rowLimit - x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount + 3;
             } else {
                 x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = rowLimit;
                 x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = 0;
@@ -2542,8 +2548,10 @@ void x3_commandListModeBSplitWindow(s32 rowLimit) {
             x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = rowLimit;
             x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = 0;
         } else {
-            x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 7;
-            x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = rowLimit - x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount + 7;
+            x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase =
+                x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 7;
+            x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+                rowLimit - x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount + 7;
         }
         break;
     case 2:
@@ -2557,22 +2565,30 @@ void x3_commandListModeBSplitWindow(s32 rowLimit) {
                 x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = rowLimit - 1;
                 x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = 1;
             } else if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount & 1) {
-                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 13;
-                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = rowLimit - x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount + 13;
+                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase =
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 13;
+                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+                    rowLimit - x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount + 13;
             } else {
-                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14;
-                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = rowLimit - x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount + 14;
+                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase =
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14;
+                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+                    rowLimit - x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount + 14;
             }
         } else {
             if (rowLimit <= x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14) {
                 x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = rowLimit;
                 x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = 0;
             } else if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount & 1) {
-                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 13;
-                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = rowLimit - x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount + 13;
+                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase =
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 13;
+                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+                    rowLimit - x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount + 13;
             } else {
-                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14;
-                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = rowLimit - x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount + 14;
+                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase =
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14;
+                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+                    rowLimit - x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount + 14;
             }
         }
         break;
@@ -2585,10 +2601,9 @@ void x3_commandListModeBSplitWindow(s32 rowLimit) {
     case 7:
     default: break;
     }
-    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow =
-        x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry;
+    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow = x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase +
+                                                             x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry;
 }
-
 
 /* Returns the selected row of the mode B list. */
 s32 x3_njPlaneCurrentGet(void) {
@@ -2612,9 +2627,11 @@ void x3_commandListModeBResetWindow(void) {
     case 9:
         x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = 6;
         if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount < 7) {
-            x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1;
+            x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+                x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1;
         }
-        x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 7;
+        x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase =
+            x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 7;
         if (x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase < 0) {
             x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = 0;
         }
@@ -2623,18 +2640,22 @@ void x3_commandListModeBResetWindow(void) {
     case 3:
     case 4:
         if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount & 1) {
-            x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 13;
+            x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase =
+                x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 13;
             if (x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase < 0) {
                 x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = 0;
             }
             x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
-                x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase - 1;
+                x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount -
+                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase - 1;
         } else {
             x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = 13;
             if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount < 14) {
-                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1;
+                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1;
             }
-            x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14;
+            x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase =
+                x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14;
             if (x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase < 0) {
                 x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = 0;
             }
@@ -2643,11 +2664,12 @@ void x3_commandListModeBResetWindow(void) {
     case 5:
     case 10:
         x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = 0;
-        x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1;
+        x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+            x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1;
         break;
     }
-    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow =
-        x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry;
+    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow = x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase +
+                                                             x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry;
 }
 
 /* Mode B window clamp (commandListFinishCurrent): keeps the selected entry and scroll base inside the
@@ -2659,24 +2681,31 @@ void x3_commandListModeBClampWindow(void) {
     case 2:
     case 3:
     case 4:
-        if (x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase >= x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14) {
+        if (x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase >=
+            x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14) {
             x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
-                x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase - 1;
+                x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount -
+                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase - 1;
         } else {
             x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase += 14;
             if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount < 14) {
                 x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = 0;
-            } else if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14 < x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase) {
+            } else if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14 <
+                       x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase) {
                 if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount & 1) {
-                    x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 13;
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase =
+                        x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 13;
                 } else {
-                    x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14;
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase =
+                        x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14;
                 }
             }
             if (!(x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry <
-                  x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase)) {
+                  x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount -
+                      x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase)) {
                 x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
-                    x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase - 1;
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount -
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase - 1;
             }
         }
         break;
@@ -2687,8 +2716,8 @@ void x3_commandListModeBClampWindow(void) {
     case 9:
     case 10: break;
     }
-    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow =
-        x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry;
+    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow = x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase +
+                                                             x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry;
 }
 
 /* Mode B window shrink (commandListFlushCurrent): for modes 2-4 moves the scroll base back by one step and
@@ -2701,7 +2730,8 @@ void x3_commandListModeBShrinkWindow(void) {
     case 3:
     case 4:
         x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase -= 14;
-        if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount < 14 || x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase < 0) {
+        if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount < 14 ||
+            x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase < 0) {
             x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = 0;
         }
         x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = 0;
@@ -2713,8 +2743,8 @@ void x3_commandListModeBShrinkWindow(void) {
     case 9:
     case 10: break;
     }
-    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow =
-        x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry;
+    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow = x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase +
+                                                             x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry;
 }
 
 /* Mode B step (commandListUpdateByState while mode B is active): per mode, moves the selected entry and
@@ -2784,8 +2814,8 @@ void x3_commandListModeBStep(void) {
             break;
         }
     }
-    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow =
-        x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry + x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase;
+    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow = x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry +
+                                                             x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase;
 }
 
 /* Mode B step (commandListCheckCurrentEntry) while the current entry is not the last one: moves the selected entry and
@@ -2805,15 +2835,20 @@ void x3_commandListModeBAdvance(void) {
         case 8:
         case 9:
             x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry += 1;
-            if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount >= 8 && x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry >= 7) {
+            if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount >= 8 &&
+                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry >= 7) {
                 x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = 6;
                 x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase += 1;
-                if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 7 < x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase) {
-                    x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 7;
+                if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 7 <
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase) {
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase =
+                        x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 7;
                 }
             } else if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount < 8) {
-                if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1 < x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry) {
-                    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1;
+                if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1 <
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry) {
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+                        x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1;
                 }
                 x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = 0;
             }
@@ -2824,8 +2859,10 @@ void x3_commandListModeBAdvance(void) {
             if (isIdle && x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry == 1) {
                 x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = 0;
             }
-            if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1 < x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry) {
-                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1;
+            if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1 <
+                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry) {
+                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+                    x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1;
             }
             x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = 0;
             break;
@@ -2844,15 +2881,18 @@ void x3_commandListModeBAdvance(void) {
                             x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = scrollLimit;
                         }
                     }
-                    if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase - 1 <
+                    if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount -
+                            x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase - 1 <
                         x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry) {
                         x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
-                            x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase - 1;
+                            x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount -
+                            x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase - 1;
                     }
                 } else {
                     if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount < 15) {
                         if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1 < selectedNext) {
-                            x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1;
+                            x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+                                x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1;
                         }
                     } else if (selectedNext >= 13) {
                         x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase += 2;
@@ -2871,12 +2911,14 @@ void x3_commandListModeBAdvance(void) {
                             x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = 13;
                             if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14 <
                                 x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase) {
-                                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14;
+                                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase =
+                                    x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14;
                             }
                         }
                     } else {
                         if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1 < selectedNext) {
-                            x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1;
+                            x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+                                x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1;
                         }
                     }
                 } else {
@@ -2886,12 +2928,14 @@ void x3_commandListModeBAdvance(void) {
                             x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = 12;
                             if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14 <
                                 x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase) {
-                                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14;
+                                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase =
+                                    x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 14;
                             }
                         }
                     } else {
                         if (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 1 < selectedNext) {
-                            x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 2;
+                            x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+                                x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount - 2;
                         }
                     }
                 }
@@ -2899,8 +2943,8 @@ void x3_commandListModeBAdvance(void) {
             break;
         }
     }
-    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow =
-        x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry + x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase;
+    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow = x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry +
+                                                             x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase;
 }
 
 /* Mode B step counters (commandListUpdateModeB): counts the selected entry in its step table and sets the
@@ -2918,14 +2962,21 @@ void x3_commandListModeBUpdateSteps(void) {
     case 9:
     default: break;
     case 10:
-        x3_gNjPlaneRegistryStorage.modeState.modeB.stepCounts[x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry] += 1;
-        if (x3_gNjPlaneRegistryStorage.modeState.modeB.stepCounts[x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry] >= 4) {
-            x3_gNjPlaneRegistryStorage.modeState.modeB.stepCounts[x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry] = 3;
+        x3_gNjPlaneRegistryStorage.modeState.modeB
+            .stepCounts[x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry] += 1;
+        if (x3_gNjPlaneRegistryStorage.modeState.modeB
+                .stepCounts[x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry] >= 4) {
+            x3_gNjPlaneRegistryStorage.modeState.modeB
+                .stepCounts[x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry] = 3;
         }
         if (x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry == 0) {
-            x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable->firstSelectedValue = x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable->candidateValues[x3_gNjPlaneRegistryStorage.modeState.modeB.stepCounts[0]];
+            x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable->firstSelectedValue =
+                x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable
+                    ->candidateValues[x3_gNjPlaneRegistryStorage.modeState.modeB.stepCounts[0]];
         } else if (x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry == 1) {
-            x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable->secondSelectedValue = x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable->candidateValues[x3_gNjPlaneRegistryStorage.modeState.modeB.stepCounts[1]];
+            x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable->secondSelectedValue =
+                x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable
+                    ->candidateValues[x3_gNjPlaneRegistryStorage.modeState.modeB.stepCounts[1]];
         }
         break;
     case 2:
@@ -2934,8 +2985,10 @@ void x3_commandListModeBUpdateSteps(void) {
         packEntryCount = x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount;
         if (packEntryCount > 0) {
             x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry += 1;
-            if (packEntryCount - 1 < x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry + x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase) {
-                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = packEntryCount - x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase - 1;
+            if (packEntryCount - 1 < x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry +
+                                         x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase) {
+                x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry =
+                    packEntryCount - x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase - 1;
             } else if (x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry >= 14) {
                 x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry = 12;
                 x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase += 2;
@@ -2943,7 +2996,8 @@ void x3_commandListModeBUpdateSteps(void) {
         }
         break;
     }
-    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow = x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry + x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase;
+    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow = x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry +
+                                                             x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase;
 }
 
 /* Mode B refresh (commandListRefreshModeB): steps the selected entry down and keeps the scroll base inside the
@@ -2962,14 +3016,21 @@ void x3_commandListModeBRefreshSteps(void) {
     case 9:
     default: break;
     case 10:
-        x3_gNjPlaneRegistryStorage.modeState.modeB.stepCounts[x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry] -= 1;
-        if (x3_gNjPlaneRegistryStorage.modeState.modeB.stepCounts[x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry] < 0) {
-            x3_gNjPlaneRegistryStorage.modeState.modeB.stepCounts[x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry] = 0;
+        x3_gNjPlaneRegistryStorage.modeState.modeB
+            .stepCounts[x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry] -= 1;
+        if (x3_gNjPlaneRegistryStorage.modeState.modeB
+                .stepCounts[x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry] < 0) {
+            x3_gNjPlaneRegistryStorage.modeState.modeB
+                .stepCounts[x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry] = 0;
         }
         if (x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry == 0) {
-            x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable->firstSelectedValue = x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable->candidateValues[x3_gNjPlaneRegistryStorage.modeState.modeB.stepCounts[0]];
+            x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable->firstSelectedValue =
+                x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable
+                    ->candidateValues[x3_gNjPlaneRegistryStorage.modeState.modeB.stepCounts[0]];
         } else if (x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry == 1) {
-            x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable->secondSelectedValue = x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable->candidateValues[x3_gNjPlaneRegistryStorage.modeState.modeB.stepCounts[1]];
+            x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable->secondSelectedValue =
+                x3_gNjPlaneRegistryStorage.modeState.modeB.valueTable
+                    ->candidateValues[x3_gNjPlaneRegistryStorage.modeState.modeB.stepCounts[1]];
         }
         break;
     case 2:
@@ -2993,7 +3054,8 @@ void x3_commandListModeBRefreshSteps(void) {
         }
         break;
     }
-    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow = x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry + x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase;
+    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow = x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry +
+                                                             x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase;
 }
 
 void x3_njPlaneSetMatrix(NjPlane *plane, const NjMatrix *matrix);
@@ -3019,28 +3081,33 @@ void x3_commandListModeBLayout(void) {
         x3_gNjPlaneRegistryStorage.head.originY = 90.0f;
         x3_njPlaneSetTint(&x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane, 29.0f, 30.0f, 34.0f);
         x3_njPlaneSetLevel(&x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane, 115.0f);
-        x3_njPlaneSetOffset(&x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane, x3_gNjPlaneRegistryStorage.head.headerX,
-                         x3_gNjPlaneRegistryStorage.head.headerY);
-        x3_njPlaneSetSize(&x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane, 163.0f, x3_gNjPlaneRegistryStorage.head.originY);
+        x3_njPlaneSetOffset(&x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane,
+                            x3_gNjPlaneRegistryStorage.head.headerX, x3_gNjPlaneRegistryStorage.head.headerY);
+        x3_njPlaneSetSize(&x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane, 163.0f,
+                          x3_gNjPlaneRegistryStorage.head.originY);
         x3_njPlaneSetTint(&x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane, 29.0f, 30.0f, 34.0f);
         x3_njPlaneSetLevel(&x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane, 115.0f);
-        x3_njPlaneSetOffset(&x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane, x3_gNjPlaneRegistryStorage.head.headerX + 163.0f,
-                         x3_gNjPlaneRegistryStorage.head.headerY);
-        x3_njPlaneSetSize(&x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane, 35.0f, x3_gNjPlaneRegistryStorage.head.originY);
+        x3_njPlaneSetOffset(&x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane,
+                            x3_gNjPlaneRegistryStorage.head.headerX + 163.0f, x3_gNjPlaneRegistryStorage.head.headerY);
+        x3_njPlaneSetSize(&x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane, 35.0f,
+                          x3_gNjPlaneRegistryStorage.head.originY);
         cursorX = x3_gNjPlaneRegistryStorage.head.headerX + 3.0f;
-        cursorY = x3_gNjPlaneRegistryStorage.head.headerY + 14.0f + x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry * 25.0f;
-        x3_njPlaneSetSize(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane, x3_gNjPlaneRegistryStorage.head.originX - 8.0f, 24.0f);
+        cursorY = x3_gNjPlaneRegistryStorage.head.headerY + 14.0f +
+                  x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry * 25.0f;
+        x3_njPlaneSetSize(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane,
+                          x3_gNjPlaneRegistryStorage.head.originX - 8.0f, 24.0f);
         x3_njPlaneSetOffset(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane, cursorX, cursorY);
-        for (packEntryIndex = 0; packEntryIndex < x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount; packEntryIndex++) {
+        for (packEntryIndex = 0; packEntryIndex < x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount;
+             packEntryIndex++) {
             x3_njStringSetPosition(&x3_gNjPlaneRegistryStorage.head.text[0][packEntryIndex],
-                                x3_gNjPlaneRegistryStorage.head.headerX + 8.0f,
-                                x3_gNjPlaneRegistryStorage.head.headerY + 14.0f + packEntryIndex * 25.0f);
+                                   x3_gNjPlaneRegistryStorage.head.headerX + 8.0f,
+                                   x3_gNjPlaneRegistryStorage.head.headerY + 14.0f + packEntryIndex * 25.0f);
             x3_njStringSetFlags(&x3_gNjPlaneRegistryStorage.head.text[0][packEntryIndex], 0x80C);
             x3_njStringSetLineText(&x3_gNjPlaneRegistryStorage.head.text[0][packEntryIndex],
-                                x3_gNjPlaneRegistryStorage.head.entries[packEntryIndex].text);
+                                   x3_gNjPlaneRegistryStorage.head.entries[packEntryIndex].text);
             x3_njStringSetPosition(&x3_gNjPlaneRegistryStorage.head.text[1][packEntryIndex],
-                                x3_gNjPlaneRegistryStorage.head.headerX + 194.0f,
-                                x3_gNjPlaneRegistryStorage.head.headerY + 18.0f + packEntryIndex * 25.0f);
+                                   x3_gNjPlaneRegistryStorage.head.headerX + 194.0f,
+                                   x3_gNjPlaneRegistryStorage.head.headerY + 18.0f + packEntryIndex * 25.0f);
             x3_njStringSetZoom(&x3_gNjPlaneRegistryStorage.head.text[1][packEntryIndex], 13, 16);
         }
         break;
@@ -3051,21 +3118,24 @@ void x3_commandListModeBLayout(void) {
         x3_gNjPlaneRegistryStorage.head.originY = 90.0f;
         x3_njPlaneSetTint(&x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane, 29.0f, 30.0f, 34.0f);
         x3_njPlaneSetLevel(&x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane, 115.0f);
-        x3_njPlaneSetOffset(&x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane, x3_gNjPlaneRegistryStorage.head.headerX,
-                         x3_gNjPlaneRegistryStorage.head.headerY);
+        x3_njPlaneSetOffset(&x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane,
+                            x3_gNjPlaneRegistryStorage.head.headerX, x3_gNjPlaneRegistryStorage.head.headerY);
         x3_njPlaneSetSize(&x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane, x3_gNjPlaneRegistryStorage.head.originX,
-                       x3_gNjPlaneRegistryStorage.head.originY);
+                          x3_gNjPlaneRegistryStorage.head.originY);
         cursorX = x3_gNjPlaneRegistryStorage.head.headerX + 3.0f;
-        cursorY = x3_gNjPlaneRegistryStorage.head.headerY + 14.0f + x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry * 25.0f;
-        x3_njPlaneSetSize(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane, x3_gNjPlaneRegistryStorage.head.originX - 8.0f, 24.0f);
+        cursorY = x3_gNjPlaneRegistryStorage.head.headerY + 14.0f +
+                  x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry * 25.0f;
+        x3_njPlaneSetSize(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane,
+                          x3_gNjPlaneRegistryStorage.head.originX - 8.0f, 24.0f);
         x3_njPlaneSetOffset(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane, cursorX, cursorY);
-        for (packEntryIndex = 0; packEntryIndex < x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount; packEntryIndex++) {
+        for (packEntryIndex = 0; packEntryIndex < x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount;
+             packEntryIndex++) {
             x3_njStringSetPosition(&x3_gNjPlaneRegistryStorage.head.text[0][packEntryIndex],
-                                x3_gNjPlaneRegistryStorage.head.headerX + 8.0f,
-                                x3_gNjPlaneRegistryStorage.head.headerY + 14.0f + packEntryIndex * 25.0f);
+                                   x3_gNjPlaneRegistryStorage.head.headerX + 8.0f,
+                                   x3_gNjPlaneRegistryStorage.head.headerY + 14.0f + packEntryIndex * 25.0f);
             x3_njStringSetFlags(&x3_gNjPlaneRegistryStorage.head.text[0][packEntryIndex], 0x80C);
             x3_njStringSetLineText(&x3_gNjPlaneRegistryStorage.head.text[0][packEntryIndex],
-                                x3_gNjPlaneRegistryStorage.head.entries[packEntryIndex].text);
+                                   x3_gNjPlaneRegistryStorage.head.entries[packEntryIndex].text);
         }
         break;
     case 2:
@@ -3092,7 +3162,8 @@ void x3_commandListModeBLayout(void) {
         x3_drawObjectSetPosition(&x3_gNjPlaneRegistryStorage.drawObjects[3], 85.0f, 238.0f);
         x3_reservePanelUpdate();
         cursorX = x3_gNjPlaneRegistryStorage.head.headerX + 3.0f;
-        cursorY = x3_gNjPlaneRegistryStorage.head.headerY + 15.0f + x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry * 22.0f;
+        cursorY = x3_gNjPlaneRegistryStorage.head.headerY + 15.0f +
+                  x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry * 22.0f;
         x3_njPlaneSetSize(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane, 325.0f, 22.0f);
         x3_njPlaneSetOffset(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane, cursorX, cursorY);
         break;
@@ -3104,11 +3175,12 @@ void x3_commandListModeBLayout(void) {
         x3_njPlaneSetOffset(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane, 51.0f, cursorY);
         for (packEntryIndex = 0; packEntryIndex < 7; packEntryIndex++) {
             x3_njStringSetPosition(&x3_gNjPlaneRegistryStorage.head.text[0][packEntryIndex],
-                                x3_gNjPlaneRegistryStorage.head.headerX + 16.0f,
-                                x3_gNjPlaneRegistryStorage.head.headerY + 15.0f + packEntryIndex * 22.0f);
-            x3_njStringSetLineText(
-                &x3_gNjPlaneRegistryStorage.head.text[0][packEntryIndex],
-                x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + packEntryIndex].text);
+                                   x3_gNjPlaneRegistryStorage.head.headerX + 16.0f,
+                                   x3_gNjPlaneRegistryStorage.head.headerY + 15.0f + packEntryIndex * 22.0f);
+            x3_njStringSetLineText(&x3_gNjPlaneRegistryStorage.head.text[0][packEntryIndex],
+                                   x3_gNjPlaneRegistryStorage.head
+                                       .entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + packEntryIndex]
+                                       .text);
         }
         break;
     case 10:
@@ -3153,7 +3225,8 @@ void x3_commandListModeBLayout(void) {
         break;
     }
     if (x3_gNjPlaneRegistryStorage.modeState.modeB.layoutMode != 10) {
-        for (packEntryIndex = 0; packEntryIndex < x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount; packEntryIndex++) {
+        for (packEntryIndex = 0; packEntryIndex < x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount;
+             packEntryIndex++) {
             if (x3_gNjPlaneRegistryStorage.head.entries[packEntryIndex].flag != 0) {
                 if (packEntryIndex == x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry) {
                     x3_njStringSetTint(&x3_gNjPlaneRegistryStorage.head.text[0][packEntryIndex], 0x80767B5D);
@@ -3168,7 +3241,8 @@ void x3_commandListModeBLayout(void) {
             }
         }
     }
-    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow = x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry + x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase;
+    x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow = x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry +
+                                                             x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase;
 }
 
 void x3_reservePanelFrameDraw(s32 a, s32 b);
@@ -3202,17 +3276,23 @@ void x3_commandListModeBDraw(void) {
             x3_njLineColourSet(&lineColour, 50, 55, 66, 128);
             for (i = 0; i < x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount; i++) {
                 lineY = x3_gNjPlaneRegistryStorage.head.headerY + 14.0f + i * 25.0f;
-                x3_njLineDraw(x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane.offset_x + 3.0f, lineY, x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane.offset_x + x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane.width - 3.0f, lineY, lineColour);
+                x3_njLineDraw(x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane.offset_x + 3.0f, lineY,
+                              x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane.offset_x +
+                                  x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane.width - 3.0f,
+                              lineY, lineColour);
                 lineY = x3_gNjPlaneRegistryStorage.head.headerY + 14.0f + i * 25.0f;
-                x3_njLineDraw(x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane.offset_x + 3.0f, lineY, x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane.offset_x + x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane.width - 3.0f, lineY, lineColour);
+                x3_njLineDraw(x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane.offset_x + 3.0f, lineY,
+                              x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane.offset_x +
+                                  x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane.width - 3.0f,
+                              lineY, lineColour);
             }
             x3_fontQueueColorState(0x80562E2D);
             x3_xglFontDrawStringScaled(((s32)x3_gNjPlaneRegistryStorage.head.headerX * 16 + 0x70E8) & 0xFFF8,
-                                    ((s32)x3_gNjPlaneRegistryStorage.head.headerY * 16 + 0x7218) & 0xFFF8,
-                                    x3_gNjPlaneRegistryStorage.head.headerText[0], 13);
+                                       ((s32)x3_gNjPlaneRegistryStorage.head.headerY * 16 + 0x7218) & 0xFFF8,
+                                       x3_gNjPlaneRegistryStorage.head.headerText[0], 13);
             x3_xglFontDrawStringScaled(((s32)x3_gNjPlaneRegistryStorage.head.headerX * 16 + 0x7AB8) & 0xFFF8,
-                                    ((s32)x3_gNjPlaneRegistryStorage.head.headerY * 16 + 0x7218) & 0xFFF8,
-                                    x3_gNjPlaneRegistryStorage.head.headerText[1], 13);
+                                       ((s32)x3_gNjPlaneRegistryStorage.head.headerY * 16 + 0x7218) & 0xFFF8,
+                                       x3_gNjPlaneRegistryStorage.head.headerText[1], 13);
             waveValue = x3_sineWaveFastGet();
             x3_njPlaneSetLevel(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane, (waveValue + 42));
             x3_njPlaneDrawRectTwoColors(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane);
@@ -3241,7 +3321,8 @@ void x3_commandListModeBDraw(void) {
                 }
                 rect.left = (s16)((s32)x3_gNjPlaneRegistryStorage.head.text[1][i].x * 16 + 0x6FF8);
                 rect.top = (s16)((s32)x3_gNjPlaneRegistryStorage.head.text[1][i].y * 16 + 0x71F8);
-                                x3_xglFontDrawDigitsLower((u16)rect.left, (u16)rect.top, x3_gNjPlaneRegistryStorage.head.entries[i].value, 16);
+                x3_xglFontDrawDigitsLower((u16)rect.left, (u16)rect.top,
+                                          x3_gNjPlaneRegistryStorage.head.entries[i].value, 16);
             }
             break;
         case 8:
@@ -3249,14 +3330,20 @@ void x3_commandListModeBDraw(void) {
             x3_njLineColourSet(&lineColour, 50, 55, 66, 128);
             for (i = 0; i < x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount; i++) {
                 lineY = x3_gNjPlaneRegistryStorage.head.headerY + 14.0f + i * 25.0f;
-                x3_njLineDraw(x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane.offset_x + 3.0f, lineY, x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane.offset_x + x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane.width - 3.0f, lineY, lineColour);
+                x3_njLineDraw(x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane.offset_x + 3.0f, lineY,
+                              x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane.offset_x +
+                                  x3_gNjPlaneRegistryStorage.head.planeSlots[0].plane.width - 3.0f,
+                              lineY, lineColour);
                 lineY = x3_gNjPlaneRegistryStorage.head.headerY + 14.0f + i * 25.0f;
-                x3_njLineDraw(x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane.offset_x + 3.0f, lineY, x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane.offset_x + x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane.width - 3.0f, lineY, lineColour);
+                x3_njLineDraw(x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane.offset_x + 3.0f, lineY,
+                              x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane.offset_x +
+                                  x3_gNjPlaneRegistryStorage.head.planeSlots[1].plane.width - 3.0f,
+                              lineY, lineColour);
             }
             x3_fontQueueColorState(0x80562E2D);
             x3_xglFontDrawStringScaled(((s32)x3_gNjPlaneRegistryStorage.head.headerX * 16 + 0x70E8) & 0xFFF8,
-                                    ((s32)x3_gNjPlaneRegistryStorage.head.headerY * 16 + 0x7218) & 0xFFF8,
-                                    x3_gNjPlaneRegistryStorage.head.headerText[0], 13);
+                                       ((s32)x3_gNjPlaneRegistryStorage.head.headerY * 16 + 0x7218) & 0xFFF8,
+                                       x3_gNjPlaneRegistryStorage.head.headerText[0], 13);
             waveValue = x3_sineWaveFastGet();
             x3_njPlaneSetLevel(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane, (waveValue + 42));
             x3_njPlaneDrawRectTwoColors(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane);
@@ -3291,34 +3378,58 @@ void x3_commandListModeBDraw(void) {
             x3_xglFontSetDepthIndex(0xFFFFF1);
             x3_sheetFrameDrawGrid(&x3_gNjPlaneRegistryStorage.sheetBox);
             waveValue = x3_sineWaveFastGet();
-            x3_sheetFrameSetCellAlpha(&x3_gNjPlaneRegistryStorage.sheetBox, x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow, (waveValue + 42) & 0xFF);
+            x3_sheetFrameSetCellAlpha(&x3_gNjPlaneRegistryStorage.sheetBox,
+                                      x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow, (waveValue + 42) & 0xFF);
             for (i = 0; i < 14; i++) {
-                if (x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i].text != 0) {
-                    if (x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i].flag != 0) {
-                        if (x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow == x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i) {
+                if (x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i]
+                        .text != 0) {
+                    if (x3_gNjPlaneRegistryStorage.head
+                            .entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i]
+                            .flag != 0) {
+                        if (x3_gNjPlaneRegistryStorage.modeState.modeB.selectedRow ==
+                            x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i) {
                             x3_sheetFrameDrawText(
-                                &x3_gNjPlaneRegistryStorage.sheetBox, x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i, 0x80767B5D,
-                                x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i].text);
+                                &x3_gNjPlaneRegistryStorage.sheetBox,
+                                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i, 0x80767B5D,
+                                x3_gNjPlaneRegistryStorage.head
+                                    .entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i]
+                                    .text);
                             x3_sheetFrameDrawValue(
-                                &x3_gNjPlaneRegistryStorage.sheetBox, x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i, 0x80767B5D,
-                                x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i].value);
+                                &x3_gNjPlaneRegistryStorage.sheetBox,
+                                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i, 0x80767B5D,
+                                x3_gNjPlaneRegistryStorage.head
+                                    .entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i]
+                                    .value);
                         } else {
                             x3_sheetFrameDrawText(
-                                &x3_gNjPlaneRegistryStorage.sheetBox, x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i, 0x80656565,
-                                x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i].text);
+                                &x3_gNjPlaneRegistryStorage.sheetBox,
+                                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i, 0x80656565,
+                                x3_gNjPlaneRegistryStorage.head
+                                    .entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i]
+                                    .text);
                             x3_sheetFrameDrawValue(
-                                &x3_gNjPlaneRegistryStorage.sheetBox, x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i, 0x80656565,
-                                x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i].value);
+                                &x3_gNjPlaneRegistryStorage.sheetBox,
+                                x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i, 0x80656565,
+                                x3_gNjPlaneRegistryStorage.head
+                                    .entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i]
+                                    .value);
                         }
                     } else {
-                        x3_sheetFrameDrawText(&x3_gNjPlaneRegistryStorage.sheetBox, x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i, 0x80323232,
-                                           x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i].text);
-                        x3_sheetFrameDrawValue(&x3_gNjPlaneRegistryStorage.sheetBox, x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i, 0x80323232,
-                                            x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i].value);
+                        x3_sheetFrameDrawText(&x3_gNjPlaneRegistryStorage.sheetBox,
+                                              x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i, 0x80323232,
+                                              x3_gNjPlaneRegistryStorage.head
+                                                  .entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i]
+                                                  .text);
+                        x3_sheetFrameDrawValue(&x3_gNjPlaneRegistryStorage.sheetBox,
+                                               x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i, 0x80323232,
+                                               x3_gNjPlaneRegistryStorage.head
+                                                   .entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i]
+                                                   .value);
                     }
                 }
             }
-            x3_gNjPlaneRegistryStorage.sheetBox.entryCount = (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount + 1) / 2;
+            x3_gNjPlaneRegistryStorage.sheetBox.entryCount =
+                (x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount + 1) / 2;
             x3_gNjPlaneRegistryStorage.sheetBox.scrollEntry = x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase / 2;
             x3_sheetFrameDrawBox(&x3_gNjPlaneRegistryStorage.sheetBox);
             break;
@@ -3354,12 +3465,14 @@ void x3_commandListModeBDraw(void) {
             rect.top = 30792;
             rect.right = -29448;
             rect.bottom = -31800;
-            x3_scrollBarDraw(&rect, x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount, 7, x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase);
+            x3_scrollBarDraw(&rect, x3_gNjPlaneRegistryStorage.modeState.modeB.packEntryCount, 7,
+                             x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase);
             waveValue = x3_sineWaveFastGet();
             x3_njPlaneSetLevel(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane, (waveValue + 42));
             x3_njPlaneDrawRectTwoColors(&x3_gNjPlaneRegistryStorage.head.planeSlots[4].plane);
             for (i = 0; i < 7; i++) {
-                if (x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i].flag != 0) {
+                if (x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i]
+                        .flag != 0) {
                     if (i == x3_gNjPlaneRegistryStorage.modeState.modeB.selectedEntry) {
                         x3_njStringSetTint(&x3_gNjPlaneRegistryStorage.head.text[0][i], 0x80767B5DULL);
                         x3_fontQueueColorState(0x80767B5D);
@@ -3371,17 +3484,22 @@ void x3_commandListModeBDraw(void) {
                     x3_njStringSetTint(&x3_gNjPlaneRegistryStorage.head.text[0][i], 0x80323232ULL);
                     x3_fontQueueColorState(0x80323232);
                 }
-                if (x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i].text != 0) {
+                if (x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i]
+                        .text != 0) {
                     rect.left = (s16)((s32)(x3_gNjPlaneRegistryStorage.head.headerX + 314.0f) * 16 + 0x6FF8);
                     rect.top = (s16)((s32)(x3_gNjPlaneRegistryStorage.head.headerY + 18.0f + i * 22.0f) * 16 + 0x71F8);
                     x3_xglFontDrawDigitsLower((u16)rect.left, (u16)rect.top,
-                                           x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i].value2,
-                                           16);
+                                              x3_gNjPlaneRegistryStorage.head
+                                                  .entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i]
+                                                  .value2,
+                                              16);
                     rect.left = (s16)((s32)(x3_gNjPlaneRegistryStorage.head.headerX + 376.0f) * 16 + 0x6FF8);
                     rect.top = (s16)((s32)(x3_gNjPlaneRegistryStorage.head.headerY + 18.0f + i * 22.0f) * 16 + 0x71F8);
                     x3_xglFontDrawDigitsLower((u16)rect.left, (u16)rect.top,
-                                           x3_gNjPlaneRegistryStorage.head.entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i].value,
-                                           16);
+                                              x3_gNjPlaneRegistryStorage.head
+                                                  .entries[x3_gNjPlaneRegistryStorage.modeState.modeB.scrollBase + i]
+                                                  .value,
+                                              16);
                 }
                 x3_njStringDraw(&x3_gNjPlaneRegistryStorage.head.text[0][i]);
             }
@@ -3689,9 +3807,8 @@ void x3_planeGroupStageStep(PlaneGroup *planeGroup) {
     default: activePlane = &planeGroup->plane_30; break;
     }
     x3_njPlaneSetOffset(activePlane, (planeGroup->x + 2.0f) + planeGroup->planeOffsetX,
-                     (planeGroup->y + 6.0f) + planeGroup->planeOffsetY);
-    x3_planeGroupSetOffset(planeGroup, planeGroup->x + planeGroup->planeTintX,
-                        planeGroup->y + planeGroup->planeTintY);
+                        (planeGroup->y + 6.0f) + planeGroup->planeOffsetY);
+    x3_planeGroupSetOffset(planeGroup, planeGroup->x + planeGroup->planeTintX, planeGroup->y + planeGroup->planeTintY);
 }
 
 s32 x3_unitPortraitGlyph(s32 arg0);
@@ -3715,8 +3832,8 @@ void x3_planeGroupSecondUpdate(PlaneGroup *planeGroup) {
 }
 
 /* The vertex register value of a position in pixels: (value + the drawing origin) * 16. */
-#define PLANE_GS_X(x) ((u32)(((x) + 1792.0f) * 16.0f))
-#define PLANE_GS_Y(y) ((u32)(((y) + 1824.0f) * 16.0f))
+#define PLANE_GS_X(x) ((u32)zgs_console_to_ulong(((x) + 1792.0f) * 16.0f))
+#define PLANE_GS_Y(y) ((u32)zgs_console_to_ulong(((y) + 1824.0f) * 16.0f))
 
 /* Adds the four vertices of a quad to a triangle strip: the first two without a kick, the others completing its two
  * triangles. The corners are the offsets (left, top) and (right, bottom) from the position. */
@@ -3735,7 +3852,7 @@ void x3_planeGroupFrameIndicatorDraw(PlaneGroup *planeGroup) {
     X3NjBuilder builder;
     f32 baseX = planeGroup->plane_30.offset_x;
     f32 baseY = planeGroup->plane_30.offset_y;
-    u32 levelAlpha = (u32)planeGroup->plane_30.level << 24;
+    u32 levelAlpha = zgs_console_to_uint(planeGroup->plane_30.level) << 24;
 
     x3_njb_init(&builder);
     x3_njb_blend_word(&builder, 0x8000000044ULL);
@@ -3753,18 +3870,18 @@ void x3_planeGroupFrameIndicatorDraw(PlaneGroup *planeGroup) {
     x3_njb_end(&builder);
 }
 
-/* Adds one quad of the level indicator to its strip: the corners are the vertex values of the original, in sixteenths of a
- * pixel from the origin. */
-static void x3_levelIndicatorQuad(X3NjBuilder *builder, s32 baseX16, s32 baseY16, s32 left, s32 top, s32 right, s32 bottom,
-                                  u32 depth) {
+/* Adds one quad of the level indicator to its strip: the corners are the vertex values of the original, in sixteenths
+ * of a pixel from the origin. */
+static void x3_levelIndicatorQuad(X3NjBuilder *builder, s32 baseX16, s32 baseY16, s32 left, s32 top, s32 right,
+                                  s32 bottom, u32 depth) {
     x3_njb_vertex_held(builder, baseX16 + (left << 4), baseY16 + (top << 4), depth);
     x3_njb_vertex_held(builder, baseX16 + (left << 4), baseY16 + (bottom << 4), depth);
     x3_njb_vertex(builder, baseX16 + (right << 4), baseY16 + (top << 4), depth);
     x3_njb_vertex(builder, baseX16 + (right << 4), baseY16 + (bottom << 4), depth);
 }
 
-/* Draws the level indicator: one tinted plane with the glyph, then four quads of a triangle strip at the gSceneOriginTable
- * origin in black and white at the level. */
+/* Draws the level indicator: one tinted plane with the glyph, then four quads of a triangle strip at the
+ * gSceneOriginTable origin in black and white at the level. */
 void x3_levelIndicatorDraw(s32 level) {
     NjPlaneWithTail levelPlane;
     X3NjBuilder builder;
@@ -3850,7 +3967,6 @@ typedef enum SceneActivityMode {
     SCENE_ACTIVITY_6
 } SceneActivityMode;
 
-
 /* Synchronizes window plane groups 4..15 from the queue tables (or shifts by queueTail when useQueueTables is zero). */
 void x3_sceneWindowSlotsSync(s8 useQueueTables) {
     s32 i;
@@ -3927,7 +4043,6 @@ typedef enum SlotModeView {
     SLOT_MODE_5View,
     SLOT_MODE_6
 } SlotModeView;
-
 
 /* Keeps slot slotNumber clear of the earlier slots down to windowCursor: a slot in mode 1 pushes anchorX to 28 past its
  * anchor, otherwise the depth is set (-17.5 or -3.5). */
@@ -4009,16 +4124,11 @@ void x3_sceneSlotGroupsReset(void) {
             s32 activityMode;
 
             x3_gTurnOrderLane.groups[slotIndex + 4].enabled = x3_gTurnOrderLane.queue[slotIndex];
-            x3_gTurnOrderLane.groups[slotIndex + 4].x =
-                anchorX + 38.0f;
-            x3_gTurnOrderLane.groups[slotIndex + 4].y =
-                anchorY;
-            x3_gTurnOrderLane.groups[slotIndex + 4].labelX =
-                anchorX;
-            x3_gTurnOrderLane.groups[slotIndex + 4].labelY =
-                anchorY;
-            x3_gTurnOrderLane.groups[slotIndex + 4].depth =
-                -19.0f / 3.0f;
+            x3_gTurnOrderLane.groups[slotIndex + 4].x = anchorX + 38.0f;
+            x3_gTurnOrderLane.groups[slotIndex + 4].y = anchorY;
+            x3_gTurnOrderLane.groups[slotIndex + 4].labelX = anchorX;
+            x3_gTurnOrderLane.groups[slotIndex + 4].labelY = anchorY;
+            x3_gTurnOrderLane.groups[slotIndex + 4].depth = -19.0f / 3.0f;
             activityMode = x3_gTurnOrderLane.kinds[slotIndex];
             x3_gTurnOrderLane.levels[slotIndex] = 0;
             x3_gTurnOrderLane.groups[slotIndex + 4].pendingMode = activityMode;
@@ -4156,7 +4266,6 @@ typedef enum SceneMode {
     SCENE_MODE_6
 } SceneMode;
 
-
 /* Pops the slot queue: shifts the 0x3740 queue, moves a slot that has an owner into group 3, then sets up the active
  * group (word_38C8 + 4) and the tail group from the queue. */
 void x3_sceneSlotQueuePop(s32 slotNumber) {
@@ -4202,24 +4311,23 @@ void x3_sceneSlotQueuePop(s32 slotNumber) {
         s32 queuedMode = x3_gTurnOrderLane.kinds[x3_gTurnOrderLane.currentIndex];
 
         x3_gTurnOrderLane.levels[x3_gTurnOrderLane.activeSlot] = 128;
-        x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4].activityMode =
-            (SceneMode)queuedMode;
-        x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4].x =
-            newGroupX;
-        x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4].y =
-            x3_gSceneOriginTable[1];
+        x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4].activityMode = (SceneMode)queuedMode;
+        x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4].x = newGroupX;
+        x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4].y = x3_gSceneOriginTable[1];
     }
     x3_planeGroupSetAlpha(&x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4],
-                       x3_gTurnOrderLane.levels[x3_gTurnOrderLane.activeSlot]);
+                          x3_gTurnOrderLane.levels[x3_gTurnOrderLane.activeSlot]);
     for (shiftIndex = 0; shiftIndex < 12; shiftIndex++) {
         x3_planeGroupStageStep(&x3_gTurnOrderLane.groups[shiftIndex + 4]);
     }
     homeX = x3_gSceneOriginTable[0];
     homeY = x3_gSceneOriginTable[1];
-    x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4].activityMode = x3_gTurnOrderLane.kinds[x3_gTurnOrderLane.cursor];
+    x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4].activityMode =
+        x3_gTurnOrderLane.kinds[x3_gTurnOrderLane.cursor];
     x3_gTurnOrderLane.laneMode = 2;
     x3_gTurnOrderLane.groups[x3_gTurnOrderLane.word_38C4 - 1].enabled = 0;
-    x3_gTurnOrderLane.groups[x3_gTurnOrderLane.windowCursor + 4].enabled = x3_gTurnOrderLane.queue[x3_gTurnOrderLane.cursor];
+    x3_gTurnOrderLane.groups[x3_gTurnOrderLane.windowCursor + 4].enabled =
+        x3_gTurnOrderLane.queue[x3_gTurnOrderLane.cursor];
     x3_gTurnOrderLane.groups[x3_gTurnOrderLane.windowCursor + 4].x = homeX;
     x3_gTurnOrderLane.groups[x3_gTurnOrderLane.windowCursor + 4].y = homeY;
     x3_gTurnOrderLane.groups[x3_gTurnOrderLane.windowCursor + 4].labelX = homeX;
@@ -4301,7 +4409,8 @@ void x3_sceneSlotActivate(s32 slotNumber) {
             }
         }
     }
-    x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4].enabled = x3_gTurnOrderLane.queue[x3_gTurnOrderLane.currentIndex];
+    x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4].enabled =
+        x3_gTurnOrderLane.queue[x3_gTurnOrderLane.currentIndex];
     queuedMode = x3_gTurnOrderLane.kinds[x3_gTurnOrderLane.currentIndex];
     if (queuedMode == 1) {
         x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4].activityMode = queuedMode;
@@ -4312,7 +4421,7 @@ void x3_sceneSlotActivate(s32 slotNumber) {
     x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4].y = x3_gSceneOriginTable[1];
     x3_gTurnOrderLane.levels[x3_gTurnOrderLane.activeSlot] = 128;
     x3_planeGroupSetAlpha(&x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4],
-                       x3_gTurnOrderLane.levels[x3_gTurnOrderLane.activeSlot]);
+                          x3_gTurnOrderLane.levels[x3_gTurnOrderLane.activeSlot]);
     for (loopIndex = 0; loopIndex < 12; loopIndex++) {
         x3_planeGroupStageStep(&x3_gTurnOrderLane.groups[loopIndex + 4]);
     }
@@ -4341,7 +4450,7 @@ void x3_sceneSlotStep(void) {
             x3_gTurnOrderLane.levels[x3_gTurnOrderLane.activeSlot] = 0;
         }
         x3_planeGroupSetAlpha(&x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4],
-                           x3_gTurnOrderLane.levels[x3_gTurnOrderLane.activeSlot]);
+                              x3_gTurnOrderLane.levels[x3_gTurnOrderLane.activeSlot]);
         x3_planeGroupStageStep(&x3_gTurnOrderLane.groups[x3_gTurnOrderLane.activeSlot + 4]);
         groupTwoFinished = ((s32 (*)(PlaneGroup *group))x3_axisStepToLimit)(&x3_gTurnOrderLane.groups[2]);
         x3_planeGroupSetAlpha(&x3_gTurnOrderLane.groups[2], 128);
@@ -4380,8 +4489,7 @@ void x3_sceneWindowAdvance(void) {
         x3_gTurnOrderLane.groups[x3_gTurnOrderLane.windowCursor + 4].labelX = homeX;
         x3_gTurnOrderLane.groups[x3_gTurnOrderLane.windowCursor + 4].labelY = homeY;
         x3_gTurnOrderLane.groups[x3_gTurnOrderLane.windowCursor + 4].depth = 0.0f;
-        highlightDst =
-            &x3_gTurnOrderLane.groups[x3_gTurnOrderLane.windowCursor + 4].highlightFlag;
+        highlightDst = &x3_gTurnOrderLane.groups[x3_gTurnOrderLane.windowCursor + 4].highlightFlag;
         x3_gTurnOrderLane.groups[x3_gTurnOrderLane.windowCursor + 4].enabled =
             x3_gTurnOrderLane.queue[x3_gTurnOrderLane.currentIndex];
         tailSlot = x3_gTurnOrderLane.currentIndex;
@@ -4703,11 +4811,11 @@ void x3_sceneDebugTextOverlay(void) {
         break;
     }
     x3_xglFontDebugPrintf(0, 0, x3_gSceneDebugFormatMode, modeName, x3_gTurnOrderLane.flagRequested);
-    x3_xglFontDebugPrintf(0, 10, x3_gSceneDebugFormatCounters, x3_gTurnOrderLane.currentIndex, x3_gTurnOrderLane.windowCursor,
-                       x3_gTurnOrderLane.queueHead, x3_gTurnOrderLane.headMark);
+    x3_xglFontDebugPrintf(0, 10, x3_gSceneDebugFormatCounters, x3_gTurnOrderLane.currentIndex,
+                          x3_gTurnOrderLane.windowCursor, x3_gTurnOrderLane.queueHead, x3_gTurnOrderLane.headMark);
     for (rowIndex = 0; rowIndex < 12; rowIndex++) {
-        x3_xglFontDebugPrintf(0, 0x28 + rowIndex * 10, x3_gSceneDebugFormatRow, rowIndex, x3_gTurnOrderLane.table_3840[rowIndex],
-                           x3_gTurnOrderLane.groups[4 + rowIndex].queued);
+        x3_xglFontDebugPrintf(0, 0x28 + rowIndex * 10, x3_gSceneDebugFormatRow, rowIndex,
+                              x3_gTurnOrderLane.table_3840[rowIndex], x3_gTurnOrderLane.groups[4 + rowIndex].queued);
     }
 }
 
@@ -4726,9 +4834,9 @@ void x3_scenePlanePassSubmit(void) {
     for (rowIndex = 0; rowIndex < 12; rowIndex++) {
         x3_njPlaneInit(&planes[rowIndex].plane);
         x3_njPlaneSetOffset(&planes[rowIndex].plane, x3_gTurnOrderLane.groups[4 + rowIndex].x,
-                         x3_gTurnOrderLane.groups[4 + rowIndex].y);
+                            x3_gTurnOrderLane.groups[4 + rowIndex].y);
         x3_njPlaneSetSize(&planes[rowIndex].plane, x3_gTurnOrderLane.groups[4 + rowIndex].originX,
-                       x3_gTurnOrderLane.groups[4 + rowIndex].originY);
+                          x3_gTurnOrderLane.groups[4 + rowIndex].originY);
         x3_njPlaneSetTint(&planes[rowIndex].plane, 64.0f, 128.0f, 128.0f);
         x3_njPlaneSetMode(&planes[rowIndex].plane, 32);
         if (x3_gTurnOrderLane.groups[4 + rowIndex].enabled != 0) {
@@ -4736,7 +4844,7 @@ void x3_scenePlanePassSubmit(void) {
                 x3_gTurnOrderLane.groups[4 + rowIndex].activityMode == 3) {
                 if ((unsigned)(x3_gTurnOrderLane.groups[4 + rowIndex].rowValue - 7) < 6) {
                     x3_njPlaneSetLevel(&planes[rowIndex].plane,
-                                    (12 - x3_gTurnOrderLane.groups[4 + rowIndex].rowValue) * 25.6f);
+                                       (12 - x3_gTurnOrderLane.groups[4 + rowIndex].rowValue) * 25.6f);
                     x3_njPlaneSubmitGsRecords(&planes[rowIndex].plane);
                 }
             }
@@ -4843,7 +4951,8 @@ void x3_sceneFadePass(void) {
 }
 
 /* Advances the active window slot when group 2 is enabled: copies origin/highlight/mode into the tail group, resets
- * modeChangePending and updates windowCursor, headMark, queueHead and groups 2/3. */ void x3_sceneWindowAdvance(void);
+ * modeChangePending and updates windowCursor, headMark, queueHead and groups 2/3. */
+void x3_sceneWindowAdvance(void);
 
 /* Dispatches the group update of the current counterLimit: 1 runs scenePlanePassSubmit (modeChangePending moves it to
    2), 2 runs sceneMarkerPass, 4 runs scenePlanePassRecords (and sceneWindowAdvance when modeChangePending), 8 runs
@@ -5017,9 +5126,9 @@ void x3_reticleSetColourSet(s32 colourSet) {
 
 /* The corner offsets of a reticle, as an x and a y for each of the 16 corners. */
 static const f32 sReticleCorners[16][2] = {
-    {-39.5f, -39.5f}, {-39.5f, 0.5f},  {0.5f, -39.5f},  {0.5f, 0.5f},   {-0.5f, -39.5f}, {-0.5f, 0.5f},
-    {39.5f, -39.5f},  {39.5f, 0.5f},   {-39.5f, -0.5f}, {-39.5f, 39.5f}, {0.5f, -0.5f},   {0.5f, 39.5f},
-    {-0.5f, -0.5f},   {-0.5f, 39.5f},  {39.5f, -0.5f},  {39.5f, 39.5f},
+    {-39.5f, -39.5f}, {-39.5f, 0.5f}, {0.5f, -39.5f},  {0.5f, 0.5f},    {-0.5f, -39.5f}, {-0.5f, 0.5f},
+    {39.5f, -39.5f},  {39.5f, 0.5f},  {-39.5f, -0.5f}, {-39.5f, 39.5f}, {0.5f, -0.5f},   {0.5f, 39.5f},
+    {-0.5f, -0.5f},   {-0.5f, 39.5f}, {39.5f, -0.5f},  {39.5f, 39.5f},
 };
 
 /* Initialises one reticle: init, size and mode of the ten plane cells (four corner glyphs, six scaled glyphs) and of
@@ -5097,8 +5206,8 @@ void x3_targetPanelReset(void);
 
 /* Sets the tints of the cells of a reticle for a colour set: the eight corner glyphs, the two scaled glyphs that fade
    in with fadeLevel, and the two pairs of lines. */
-static void x3_reticleSetTints(ReticleRecord *reticle, u32 glyphTint, u32 fadeColour, u32 outerLineTint, u32 innerLineTint,
-                               s32 fadeLevel) {
+static void x3_reticleSetTints(ReticleRecord *reticle, u32 glyphTint, u32 fadeColour, u32 outerLineTint,
+                               u32 innerLineTint, s32 fadeLevel) {
     s32 cellIndex;
 
     for (cellIndex = 0; cellIndex < 8; cellIndex++) {
@@ -5608,16 +5717,16 @@ const char x3_gSceneModeNameNormal[8] = "NORMAL";
 const char x3_gSceneModeNameBoost[8] = "BOOST";
 
 const char x3_gSceneDebugFormatMode[16] = "\x0d"
-                                       "\x00"
-                                       "%s,%02d";
+                                          "\x00"
+                                          "%s,%02d";
 
 const char x3_gSceneDebugFormatCounters[40] = "\x0d"
-                                           "\x00"
-                                           "c:%02d,v:%02d, o:%02d, o2:%02d";
+                                              "\x00"
+                                              "c:%02d,v:%02d, o:%02d, o2:%02d";
 
 const char x3_gSceneDebugFormatRow[24] = "\x0d"
-                                      "\x00"
-                                      "X:[%02d]:%d,%d";
+                                         "\x00"
+                                         "X:[%02d]:%d,%d";
 
 CommandListAState x3_gCommandListA;
 

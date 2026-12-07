@@ -82,8 +82,9 @@ s32 x3_isPointNearMirroredSegment(Vector4 *origin, Vector4 *target, Vector4 *poi
     segX = target->x - mirrorTarget.x;
     segZ = target->z - mirrorTarget.z;
     negSegZ = -segZ;
-    segmentT = (negSegZ * ((mirrorTarget.z - point->z) - segX) - segX * ((mirrorTarget.x - point->x) - negSegZ)) /
-               (segX * segX - segZ * negSegZ);
+    segmentT = zgs_console_div(
+        (negSegZ * ((mirrorTarget.z - point->z) - segX) - segX * ((mirrorTarget.x - point->x) - negSegZ)),
+        (segX * segX - segZ * negSegZ));
     if (0.0f <= segmentT) {
         if (segmentT <= 1.0f) {
             segX = point->x - (mirrorTarget.x + segX * segmentT);
@@ -121,7 +122,7 @@ s32 x3_isPointNearMirroredSegmentOnly(Vector4 *origin, Vector4 *target, Vector4 
     segX = target->x - mirrorTarget.x;
     segZ = target->z - mirrorTarget.z;
     negSegZ = -segZ;
-    invDenom = 1.0f / (segX * segX - segZ * negSegZ);
+    invDenom = zgs_console_div(1.0f, (segX * segX - segZ * negSegZ));
     segmentT =
         (negSegZ * ((mirrorTarget.z - point->z) - segX) - segX * ((mirrorTarget.x - point->x) - negSegZ)) * invDenom;
     if (0.0f <= segmentT) {
@@ -200,8 +201,8 @@ void x3_locatorRecordSetFanAngle(LocatorRecord *locator, f32 angle) {
     locator->halfAngleWeight = x3_xglCos(angle * 0.5f) + 1.0f;
 }
 
-/* Stores the sine and cosine of the facing angle. The original called xglSin without its argument and so stored the sine
- * of whatever the caller's register held, the angle is passed here. */
+/* Stores the sine and cosine of the facing angle. The original called xglSin without its argument and so stored the
+ * sine of whatever the caller's register held, the angle is passed here. */
 void x3_locatorRecordSetFacing(LocatorRecord *locator, f32 angle) {
     locator->sinValue = x3_xglSin(angle);
     locator->cosValue = x3_xglCos(angle);
@@ -261,8 +262,7 @@ s32 x3_locatorTriggerTest(XenoActor *model, Vector4 *previousPosition, f32 scale
         if (!x3_locatorHeightInRange(locator, (Vector4 *)&model->position)) {
             break;
         }
-        if (!x3_locatorLineCrossed(&locator->pointA, &locator->pointB, (Vector4 *)&model->position,
-                                   previousPosition)) {
+        if (!x3_locatorLineCrossed(&locator->pointA, &locator->pointB, (Vector4 *)&model->position, previousPosition)) {
             break;
         }
         probe.x = locator->sinValue;
@@ -437,7 +437,7 @@ s32 x3_locatorTriggerTest(XenoActor *model, Vector4 *previousPosition, f32 scale
 
 /* Returns 1 when the XZ segments start..end and otherStart..otherEnd cross (both parameters in [0, 1]). */
 s32 x3_segmentsCrossXZ(Vector4 *crossSegStart, Vector4 *crossSegEnd, Vector4 *crossOtherSegStart,
-                    Vector4 *crossOtherSegEnd) {
+                       Vector4 *crossOtherSegEnd) {
     Vector4 dir1;
     Vector4 dir2;
     f32 denominator;
@@ -464,16 +464,16 @@ s32 x3_segmentsCrossXZ(Vector4 *crossSegStart, Vector4 *crossSegEnd, Vector4 *cr
     }
     absX = dir1.x;
     if (absX < 0.0) {
-        absX = 0.0 - absX;
+        absX = ZGS_DOUBLE(0.0 - absX);
     }
     absZ = dir1.z;
     if (absZ < 0.0) {
-        absZ = 0.0 - absZ;
+        absZ = ZGS_DOUBLE(0.0 - absZ);
     }
     if (absX > absZ) {
-        t = ((crossOtherSegStart->x + (dir2.x * t)) - crossSegStart->x) / dir1.x;
+        t = zgs_console_div(((crossOtherSegStart->x + (dir2.x * t)) - crossSegStart->x), dir1.x);
     } else {
-        t = ((crossOtherSegStart->z + (dir2.z * t)) - crossSegStart->z) / dir1.z;
+        t = zgs_console_div(((crossOtherSegStart->z + (dir2.z * t)) - crossSegStart->z), dir1.z);
     }
     if (!(0.0f <= t)) {
         return 0;
@@ -501,8 +501,8 @@ s32 x3_isPointNearSegmentXZ(Vector4 *segmentStart, Vector4 *segmentEnd, Vector4 
     segmentDz = segmentEnd->z - startZ;
     offsetX = point->x - startX;
     offsetZ = point->z - startZ;
-    segmentRatio =
-        ((segmentDx * offsetX) + (segmentDz * offsetZ)) / ((segmentDx * segmentDx) + (segmentDz * segmentDz));
+    segmentRatio = zgs_console_div(((segmentDx * offsetX) + (segmentDz * offsetZ)),
+                                   ((segmentDx * segmentDx) + (segmentDz * segmentDz)));
     if (segmentRatio < 0.0f) {
         segmentRatio = 0.0f;
     }
@@ -518,7 +518,8 @@ s32 x3_isPointNearSegmentXZ(Vector4 *segmentStart, Vector4 *segmentEnd, Vector4 
 }
 
 /* Writes into projected the point of the XZ segment endpointA..endpointB nearest to point (y is point's y, w is 1). */
-void x3_projectPointOntoSegment(Vector4 *projected, Vector4 *segmentEndpointA, Vector4 *segmentEndpointB, Vector4 *point) {
+void x3_projectPointOntoSegment(Vector4 *projected, Vector4 *segmentEndpointA, Vector4 *segmentEndpointB,
+                                Vector4 *point) {
     f32 t;
     f32 projectPointY;
     f32 projectSegmentDx;
@@ -531,8 +532,9 @@ void x3_projectPointOntoSegment(Vector4 *projected, Vector4 *segmentEndpointA, V
     projectSegmentDx = segmentEndpointB->x - projectStartX;
     projectStartZ = segmentEndpointA->z;
     projectSegmentDz = segmentEndpointB->z - projectStartZ;
-    t = ((projectSegmentDx * (point->x - projectStartX)) + (projectSegmentDz * (point->z - projectStartZ))) /
-        ((projectSegmentDx * projectSegmentDx) + (projectSegmentDz * projectSegmentDz));
+    t = zgs_console_div(
+        ((projectSegmentDx * (point->x - projectStartX)) + (projectSegmentDz * (point->z - projectStartZ))),
+        ((projectSegmentDx * projectSegmentDx) + (projectSegmentDz * projectSegmentDz)));
     projectPointX = (projectSegmentDx * t) + projectStartX;
     projected->x = projectPointX;
     projectPointZ = (projectSegmentDz * t) + segmentEndpointA->z;
@@ -541,7 +543,6 @@ void x3_projectPointOntoSegment(Vector4 *projected, Vector4 *segmentEndpointA, V
     projected->w = 1.0f;
     projected->y = projectPointY;
 }
-
 
 /* Writes the centroid of a random triangle of the mesh to destination (the sum of its three vertices scaled by 1/3). */
 void x3_walkMeshRandomTriangleCentroid(Vector4 *destination, MapRecordGroup *mesh) {

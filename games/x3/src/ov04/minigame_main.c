@@ -58,125 +58,125 @@ s8 x3_gMasterCodeActive = 0;
 static char sMessagePath[] = "mg1\\xx\\Message.Dat";
 static char sPicturePath[] = "mg1\\xx\\Picture.xtx";
 const char *x3_gResourcePaths[RESOURCE_COUNT] = {sMessagePath,
-                                              sPicturePath,
-                                              "mg1\\com\\Stage\\World.Dat",
-                                              "mg1\\com\\ModelExt\\nulblock.pxy",
-                                              "mg1\\com\\ModelExt\\nulblock.txy",
-                                              "mg1\\com\\ModelExt\\brok_Ts01.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Ts01.txy",
-                                              "mg1\\com\\ModelExt\\brok_As01.pxy",
-                                              "mg1\\com\\ModelExt\\brok_As01.txy",
-                                              "mg1\\com\\ModelExt\\brok_Bs01.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Bs01.txy",
-                                              "mg1\\com\\ModelExt\\brok_Cs01.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Cs01.txy",
-                                              "mg1\\com\\ModelExt\\brok_Ds01.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Ds01.txy",
-                                              "mg1\\com\\ModelExt\\brok_Es01.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Es01.txy",
-                                              "mg1\\com\\ModelExt\\brok_Fs01.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Fs01.txy",
-                                              "mg1\\com\\ModelExt\\brok_Ts02.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Ts02.txy",
-                                              "mg1\\com\\ModelExt\\brok_As02.pxy",
-                                              "mg1\\com\\ModelExt\\brok_As02.txy",
-                                              "mg1\\com\\ModelExt\\brok_Bs02.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Bs02.txy",
-                                              "mg1\\com\\ModelExt\\brok_Cs02.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Cs02.txy",
-                                              "mg1\\com\\ModelExt\\brok_Ds02.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Ds02.txy",
-                                              "mg1\\com\\ModelExt\\brok_Es02.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Es02.txy",
-                                              "mg1\\com\\ModelExt\\brok_Fs02.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Fs02.txy",
-                                              "mg1\\com\\ModelExt\\brok_Tt01.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Tt01.txy",
-                                              "mg1\\com\\ModelExt\\brok_At01.pxy",
-                                              "mg1\\com\\ModelExt\\brok_At01.txy",
-                                              "mg1\\com\\ModelExt\\brok_Bt01.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Bt01.txy",
-                                              "mg1\\com\\ModelExt\\brok_Ct01.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Ct01.txy",
-                                              "mg1\\com\\ModelExt\\brok_Dt01.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Dt01.txy",
-                                              "mg1\\com\\ModelExt\\brok_Et01.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Et01.txy",
-                                              "mg1\\com\\ModelExt\\brok_Ft01.pxy",
-                                              "mg1\\com\\ModelExt\\brok_Ft01.txy",
-                                              "mg1\\com\\ModelExt\\gimic02.pxy",
-                                              "mg1\\com\\ModelExt\\gimic02.txy",
-                                              "mg1\\com\\ModelExt\\gimic03.pxy",
-                                              "mg1\\com\\ModelExt\\gimic03.txy",
-                                              "mg1\\com\\ModelExt\\gimic01.pxy",
-                                              "mg1\\com\\ModelExt\\gimic01.txy",
-                                              "mg1\\com\\ModelExt\\gimic04.pxy",
-                                              "mg1\\com\\ModelExt\\gimic04.txy",
-                                              "mg1\\com\\ModelExt\\start01.pxy",
-                                              "mg1\\com\\ModelExt\\start01.txy",
-                                              "mg1\\com\\ModelExt\\start02.pxy",
-                                              "mg1\\com\\ModelExt\\start02.txy",
-                                              "mg1\\com\\ModelExt\\start03.pxy",
-                                              "mg1\\com\\ModelExt\\start03.txy",
-                                              "mg1\\com\\ModelExt\\start04.pxy",
-                                              "mg1\\com\\ModelExt\\start04.txy",
-                                              "mg1\\com\\ModelExt\\start05.pxy",
-                                              "mg1\\com\\ModelExt\\start05.txy",
-                                              "mg1\\com\\ModelExt\\goal01.pxy",
-                                              "mg1\\com\\ModelExt\\goal01.txy",
-                                              "mg1\\com\\ModelExt\\goal02.pxy",
-                                              "mg1\\com\\ModelExt\\goal02.txy",
-                                              "mg1\\com\\ModelExt\\goal03.pxy",
-                                              "mg1\\com\\ModelExt\\goal03.txy",
-                                              "mg1\\com\\ModelExt\\goal04.pxy",
-                                              "mg1\\com\\ModelExt\\goal04.txy",
-                                              "mg1\\com\\ModelExt\\goal05.pxy",
-                                              "mg1\\com\\ModelExt\\goal05.txy",
-                                              "mg1\\com\\ModelExt\\cursor.pxy",
-                                              "mg1\\com\\ModelExt\\cursor.txy",
-                                              "mg1\\com\\ModelExt\\cursor01.pxy",
-                                              "mg1\\com\\ModelExt\\cursor01.txy",
-                                              "mg1\\com\\ModelExt\\cursor02.pxy",
-                                              "mg1\\com\\ModelExt\\cursor02.txy",
-                                              "mg1\\com\\ModelExt\\sym01.pxy",
-                                              "mg1\\com\\ModelExt\\sym01.txy",
-                                              "mg1\\com\\ModelExt\\sym02.pxy",
-                                              "mg1\\com\\ModelExt\\sym02.txy",
-                                              "mg1\\com\\ModelExt\\sym03.pxy",
-                                              "mg1\\com\\ModelExt\\sym03.txy",
-                                              "mg1\\com\\ModelExt\\sym04.pxy",
-                                              "mg1\\com\\ModelExt\\sym04.txy",
-                                              "mg1\\com\\ModelExt\\sym05.pxy",
-                                              "mg1\\com\\ModelExt\\sym05.txy",
-                                              "mg1\\com\\ModelExt\\yajirusi.pxy",
-                                              "mg1\\com\\ModelExt\\yajirusi.txy",
-                                              "mg1\\com\\ModelExt\\bgTt.pxy",
-                                              "mg1\\com\\ModelExt\\bgTt.txy",
-                                              "mg1\\com\\ModelExt\\bg01.pxy",
-                                              "mg1\\com\\ModelExt\\bg01.txy",
-                                              "mg1\\com\\ModelExt\\bg02.pxy",
-                                              "mg1\\com\\ModelExt\\bg02.txy",
-                                              "mg1\\com\\ModelExt\\bg03.pxy",
-                                              "mg1\\com\\ModelExt\\bg03.txy",
-                                              "mg1\\com\\ModelExt\\bg04.pxy",
-                                              "mg1\\com\\ModelExt\\bg04.txy",
-                                              "mg1\\com\\ModelExt\\bg05.pxy",
-                                              "mg1\\com\\ModelExt\\bg05.txy",
-                                              "mg1\\com\\ModelExt\\bg06.pxy",
-                                              "mg1\\com\\ModelExt\\bg06.txy"};
+                                                 sPicturePath,
+                                                 "mg1\\com\\Stage\\World.Dat",
+                                                 "mg1\\com\\ModelExt\\nulblock.pxy",
+                                                 "mg1\\com\\ModelExt\\nulblock.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Ts01.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Ts01.txy",
+                                                 "mg1\\com\\ModelExt\\brok_As01.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_As01.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Bs01.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Bs01.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Cs01.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Cs01.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Ds01.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Ds01.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Es01.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Es01.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Fs01.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Fs01.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Ts02.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Ts02.txy",
+                                                 "mg1\\com\\ModelExt\\brok_As02.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_As02.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Bs02.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Bs02.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Cs02.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Cs02.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Ds02.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Ds02.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Es02.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Es02.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Fs02.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Fs02.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Tt01.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Tt01.txy",
+                                                 "mg1\\com\\ModelExt\\brok_At01.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_At01.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Bt01.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Bt01.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Ct01.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Ct01.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Dt01.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Dt01.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Et01.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Et01.txy",
+                                                 "mg1\\com\\ModelExt\\brok_Ft01.pxy",
+                                                 "mg1\\com\\ModelExt\\brok_Ft01.txy",
+                                                 "mg1\\com\\ModelExt\\gimic02.pxy",
+                                                 "mg1\\com\\ModelExt\\gimic02.txy",
+                                                 "mg1\\com\\ModelExt\\gimic03.pxy",
+                                                 "mg1\\com\\ModelExt\\gimic03.txy",
+                                                 "mg1\\com\\ModelExt\\gimic01.pxy",
+                                                 "mg1\\com\\ModelExt\\gimic01.txy",
+                                                 "mg1\\com\\ModelExt\\gimic04.pxy",
+                                                 "mg1\\com\\ModelExt\\gimic04.txy",
+                                                 "mg1\\com\\ModelExt\\start01.pxy",
+                                                 "mg1\\com\\ModelExt\\start01.txy",
+                                                 "mg1\\com\\ModelExt\\start02.pxy",
+                                                 "mg1\\com\\ModelExt\\start02.txy",
+                                                 "mg1\\com\\ModelExt\\start03.pxy",
+                                                 "mg1\\com\\ModelExt\\start03.txy",
+                                                 "mg1\\com\\ModelExt\\start04.pxy",
+                                                 "mg1\\com\\ModelExt\\start04.txy",
+                                                 "mg1\\com\\ModelExt\\start05.pxy",
+                                                 "mg1\\com\\ModelExt\\start05.txy",
+                                                 "mg1\\com\\ModelExt\\goal01.pxy",
+                                                 "mg1\\com\\ModelExt\\goal01.txy",
+                                                 "mg1\\com\\ModelExt\\goal02.pxy",
+                                                 "mg1\\com\\ModelExt\\goal02.txy",
+                                                 "mg1\\com\\ModelExt\\goal03.pxy",
+                                                 "mg1\\com\\ModelExt\\goal03.txy",
+                                                 "mg1\\com\\ModelExt\\goal04.pxy",
+                                                 "mg1\\com\\ModelExt\\goal04.txy",
+                                                 "mg1\\com\\ModelExt\\goal05.pxy",
+                                                 "mg1\\com\\ModelExt\\goal05.txy",
+                                                 "mg1\\com\\ModelExt\\cursor.pxy",
+                                                 "mg1\\com\\ModelExt\\cursor.txy",
+                                                 "mg1\\com\\ModelExt\\cursor01.pxy",
+                                                 "mg1\\com\\ModelExt\\cursor01.txy",
+                                                 "mg1\\com\\ModelExt\\cursor02.pxy",
+                                                 "mg1\\com\\ModelExt\\cursor02.txy",
+                                                 "mg1\\com\\ModelExt\\sym01.pxy",
+                                                 "mg1\\com\\ModelExt\\sym01.txy",
+                                                 "mg1\\com\\ModelExt\\sym02.pxy",
+                                                 "mg1\\com\\ModelExt\\sym02.txy",
+                                                 "mg1\\com\\ModelExt\\sym03.pxy",
+                                                 "mg1\\com\\ModelExt\\sym03.txy",
+                                                 "mg1\\com\\ModelExt\\sym04.pxy",
+                                                 "mg1\\com\\ModelExt\\sym04.txy",
+                                                 "mg1\\com\\ModelExt\\sym05.pxy",
+                                                 "mg1\\com\\ModelExt\\sym05.txy",
+                                                 "mg1\\com\\ModelExt\\yajirusi.pxy",
+                                                 "mg1\\com\\ModelExt\\yajirusi.txy",
+                                                 "mg1\\com\\ModelExt\\bgTt.pxy",
+                                                 "mg1\\com\\ModelExt\\bgTt.txy",
+                                                 "mg1\\com\\ModelExt\\bg01.pxy",
+                                                 "mg1\\com\\ModelExt\\bg01.txy",
+                                                 "mg1\\com\\ModelExt\\bg02.pxy",
+                                                 "mg1\\com\\ModelExt\\bg02.txy",
+                                                 "mg1\\com\\ModelExt\\bg03.pxy",
+                                                 "mg1\\com\\ModelExt\\bg03.txy",
+                                                 "mg1\\com\\ModelExt\\bg04.pxy",
+                                                 "mg1\\com\\ModelExt\\bg04.txy",
+                                                 "mg1\\com\\ModelExt\\bg05.pxy",
+                                                 "mg1\\com\\ModelExt\\bg05.txy",
+                                                 "mg1\\com\\ModelExt\\bg06.pxy",
+                                                 "mg1\\com\\ModelExt\\bg06.txy"};
 const char *x3_gSoundFilePaths[] = {"mg1\\com\\Sound\\system\\MINI_SYS.dap", "mg1\\com\\Sound\\voice\\MINI_shi.dat",
-                                 "mg1\\com\\Sound\\voice\\MINI_jr.dat",   "mg1\\com\\Sound\\voice\\MINI_mom.dat",
-                                 "mg1\\com\\Sound\\voice\\MINI_zig.dat",  "mg1\\com\\Sound\\voice\\MINI_jin.dat",
-                                 "mg1\\com\\Sound\\voice\\MINI_cha.dat",  "mg1\\com\\Sound\\voice\\MINI_kos.dat",
-                                 "mg1\\com\\Sound\\voice\\MINI_kos.dat",  "mg1\\com\\Sound\\voice\\MINI_all.dat",
-                                 "mg1\\com\\Sound\\voice\\MINI_mat.dat",  "mg1\\com\\Sound\\voice\\MINI_ton.dat",
-                                 "mg1\\com\\Sound\\voice\\MINI_ham.dat",  "mg1\\com\\Sound\\voice\\MINI_hak.dat",
-                                 "mg1\\com\\Sound\\voice\\MINI_sco.dat",  "mg1\\com\\Sound\\voice\\MINI_miy.dat",
-                                 "mg1\\com\\Sound\\voice\\MINI_alb.dat",  "mg1\\com\\Sound\\voice\\MINI_hya.dat",
-                                 "mg1\\com\\Sound\\voice\\MINI_gai.dat",  "mg1\\com\\Sound\\voice\\MINI_can.dat",
-                                 "mg1\\com\\Sound\\voice\\MINI_mar.dat",  "mg1\\com\\Sound\\voice\\MINI_she.dat"};
+                                    "mg1\\com\\Sound\\voice\\MINI_jr.dat",   "mg1\\com\\Sound\\voice\\MINI_mom.dat",
+                                    "mg1\\com\\Sound\\voice\\MINI_zig.dat",  "mg1\\com\\Sound\\voice\\MINI_jin.dat",
+                                    "mg1\\com\\Sound\\voice\\MINI_cha.dat",  "mg1\\com\\Sound\\voice\\MINI_kos.dat",
+                                    "mg1\\com\\Sound\\voice\\MINI_kos.dat",  "mg1\\com\\Sound\\voice\\MINI_all.dat",
+                                    "mg1\\com\\Sound\\voice\\MINI_mat.dat",  "mg1\\com\\Sound\\voice\\MINI_ton.dat",
+                                    "mg1\\com\\Sound\\voice\\MINI_ham.dat",  "mg1\\com\\Sound\\voice\\MINI_hak.dat",
+                                    "mg1\\com\\Sound\\voice\\MINI_sco.dat",  "mg1\\com\\Sound\\voice\\MINI_miy.dat",
+                                    "mg1\\com\\Sound\\voice\\MINI_alb.dat",  "mg1\\com\\Sound\\voice\\MINI_hya.dat",
+                                    "mg1\\com\\Sound\\voice\\MINI_gai.dat",  "mg1\\com\\Sound\\voice\\MINI_can.dat",
+                                    "mg1\\com\\Sound\\voice\\MINI_mar.dat",  "mg1\\com\\Sound\\voice\\MINI_she.dat"};
 s16 x3_gSpawnRateLevels[SPAWN_RATE_LEVEL_COUNT] = {0, 1, 2, 3, 5, 6, 7, 9, 2, 3, 4, 5, 6, 7, 8, 9,
-                                                5, 5, 6, 6, 7, 7, 8, 9, 0, 1, 2, 4, 6, 7, 8, 9};
+                                                   5, 5, 6, 6, 7, 7, 8, 9, 0, 1, 2, 4, 6, 7, 8, 9};
 s16 x3_gSpawnDelayMinimums[SPAWN_DELAY_TABLE_COUNT] = {250, 230, 215, 200, 190, 150, 100, 75, 50, 25, 0, 0};
 s16 x3_gSpawnDelayMaximums[SPAWN_DELAY_TABLE_COUNT] = {300, 290, 280, 250, 200, 200, 120, 100, 60, 30, 0, 0};
 
@@ -288,8 +288,8 @@ void x3_minigameMainLoop(void) {
         x3_gScreenModeControlStorage.cachedCellEntry = 0;
         x3_gScreenModeControlStorage.boardLoadState = 0;
         x3_gScreenModeControlStorage.boardLoadTimer = 0;
-        x3_gScreenModeControlStorage.music = x3_gScreenModeControlStorage.soundHandle = x3_gScreenModeControlStorage.nextKind =
-            x3_gScreenModeControlStorage.fadeFrame = -1;
+        x3_gScreenModeControlStorage.music = x3_gScreenModeControlStorage.soundHandle =
+            x3_gScreenModeControlStorage.nextKind = x3_gScreenModeControlStorage.fadeFrame = -1;
         x3_gScreenModeControlStorage.unk_0128 = 0;
         x3_gScreenModeControlStorage.speedLevel = 0;
         x3_gScreenModeControlStorage.spawnDelayTicks = 0;
@@ -409,11 +409,13 @@ void x3_minigameMainLoop(void) {
             case SCREEN_HELP_PAGES: x3_helpPagesUpdate(); break;
             case SCREEN_MILESTONE: x3_screenContinueOnButton(); break;
             }
-            if ((x3_gScreenModeControlStorage.modeBits & 0x20) && !(x3_gScreenModeControlStorage.previousModeBits & 0x20)) {
+            if ((x3_gScreenModeControlStorage.modeBits & 0x20) &&
+                !(x3_gScreenModeControlStorage.previousModeBits & 0x20)) {
                 x3_placedRecordSetup(106, 77, 470, 32, 1.0f, 0, -1);
                 x3_placedRecordSetAlpha(106, 127.0f, 8.0f);
             }
-            if (!(x3_gScreenModeControlStorage.modeBits & 0x20) && (x3_gScreenModeControlStorage.previousModeBits & 0x20)) {
+            if (!(x3_gScreenModeControlStorage.modeBits & 0x20) &&
+                (x3_gScreenModeControlStorage.previousModeBits & 0x20)) {
                 x3_placedRecordFadeOutRange(106, 106);
             }
             if (x3_gScreenModeControlStorage.elapsedFrames == 60) {
@@ -431,9 +433,12 @@ void x3_minigameMainLoop(void) {
                 }
                 break;
             }
-            x3_gBackgroundNetColor[0] = x3_floatApproach(x3_gBackgroundNetColor[0], x3_gBackgroundNetColorTarget[0], 12.0f);
-            x3_gBackgroundNetColor[1] = x3_floatApproach(x3_gBackgroundNetColor[1], x3_gBackgroundNetColorTarget[1], 12.0f);
-            x3_gBackgroundNetColor[2] = x3_floatApproach(x3_gBackgroundNetColor[2], x3_gBackgroundNetColorTarget[2], 12.0f);
+            x3_gBackgroundNetColor[0] =
+                x3_floatApproach(x3_gBackgroundNetColor[0], x3_gBackgroundNetColorTarget[0], 12.0f);
+            x3_gBackgroundNetColor[1] =
+                x3_floatApproach(x3_gBackgroundNetColor[1], x3_gBackgroundNetColorTarget[1], 12.0f);
+            x3_gBackgroundNetColor[2] =
+                x3_floatApproach(x3_gBackgroundNetColor[2], x3_gBackgroundNetColorTarget[2], 12.0f);
             x3_boardLoadUpdate();
             x3_lightSetApproachTarget();
             x3_backgroundFadeUpdate();
@@ -447,8 +452,7 @@ void x3_minigameMainLoop(void) {
             x3_XenoActorDoit();
             x3_XenoActorDisp();
             x3_messageSystemStep();
-            x3_gRenderStateBlock.finalPacketCallbacks[FINAL_PACKET_CALLBACK_PLACED_RECORDS] =
-                placedRecordsDrawCallback;
+            x3_gRenderStateBlock.finalPacketCallbacks[FINAL_PACKET_CALLBACK_PLACED_RECORDS] = placedRecordsDrawCallback;
             x3_cdReadSlotsUpdate();
             x3_messageLogUpdate();
             x3_messageTableUpdate();
@@ -565,9 +569,9 @@ void x3_loadingScreenRun(void) {
             case LOAD_SECTION_CHARACTERS:
                 readWait = 1;
                 x3_cdReadSlotStart(0, CHARACTER_FILES(x3_gOptionWords.characterIndex[fileIndex]).modelFile,
-                                x3_gScreenModeControlStorage.modelBuffers[fileIndex]);
+                                   x3_gScreenModeControlStorage.modelBuffers[fileIndex]);
                 x3_cdReadSlotStart(1, CHARACTER_FILES(x3_gOptionWords.characterIndex[fileIndex]).motionFile,
-                                x3_gScreenModeControlStorage.motionBuffers[fileIndex]);
+                                   x3_gScreenModeControlStorage.motionBuffers[fileIndex]);
                 x3_cdReadSlotStart(2, x3_gOptionWords.characterIndex[fileIndex] + 1, 0);
                 break;
             case LOAD_SECTION_STAGES:
@@ -742,7 +746,9 @@ void x3_loadingScreenRun(void) {
                         x3_messageLogAddEntry(0x1BF + x3_gScreenModeControlStorage.unlockStep++);
                         x3_voicePlay(
                             -1, 1,
-                            x3_intMaxCapped(20.0 - __builtin_fabs(20 - x3_gScreenModeControlStorage.unlockStep), 0, 20));
+                            x3_intMaxCapped(
+                                ZGS_DOUBLE(20.0 - __builtin_fabs(20 - x3_gScreenModeControlStorage.unlockStep)), 0,
+                                20));
                         break;
                     }
                 }
@@ -793,7 +799,8 @@ void x3_boardPlayUpdate(void) {
     if (x3_gScreenModeControlStorage.inputDelayTicks > 0) {
         x3_gScreenModeControlStorage.inputDelayTicks--;
     }
-    if ((x3_gScreenModeControlStorage.modeBits & SCREEN_MODE_PAUSED) || x3_gScreenModeControlStorage.inputDelayTicks > 0) {
+    if ((x3_gScreenModeControlStorage.modeBits & SCREEN_MODE_PAUSED) ||
+        x3_gScreenModeControlStorage.inputDelayTicks > 0) {
         return;
     }
     if (x3_gMasterCodeActive == MASTER_CODE_DEBUG && (x3_PadData[1].pressed & PAD_UP)) {
@@ -809,7 +816,7 @@ void x3_boardPlayUpdate(void) {
             }
             x3_gScreenModeControlStorage.spawnDelayTicks =
                 x3_Get_Rnd(x3_gSpawnDelayMinimums[x3_gSpawnRateLevels[x3_gScreenModeControlStorage.spawnRateIndex]],
-                        x3_gSpawnDelayMaximums[x3_gSpawnRateLevels[x3_gScreenModeControlStorage.spawnRateIndex]]);
+                           x3_gSpawnDelayMaximums[x3_gSpawnRateLevels[x3_gScreenModeControlStorage.spawnRateIndex]]);
         }
     }
     if (x3_gScreenModeControlStorage.screenMode != SCREEN_STAGE_CLEAR) {
@@ -910,9 +917,9 @@ void x3_boardPlayUpdate(void) {
             }
             x3_gScreenModeControlStorage.resultRows[0] =
                 x3_bestTimeInsert(x3_gScreenModeControlStorage.stageNumber, x3_gScreenModeControlStorage.elapsedFrames);
-            x3_gScreenModeControlStorage.resultRows[1] =
-                x3_bestScoreInsert(x3_gScreenModeControlStorage.stageNumber,
-                                x3_gScreenModeControlStorage.characterStock + x3_gScreenModeControlStorage.progressCount);
+            x3_gScreenModeControlStorage.resultRows[1] = x3_bestScoreInsert(
+                x3_gScreenModeControlStorage.stageNumber,
+                x3_gScreenModeControlStorage.characterStock + x3_gScreenModeControlStorage.progressCount);
             x3_messageCloseKind(0x1D);
             x3_resultMenuOpen();
             x3_menuCursorInit(0);
@@ -938,21 +945,23 @@ void x3_messageTableUpdate(void) {
                 position = x3_gMovingActorSlots.slots[actor].position;
                 position.vector.y += x3_gMovingActorSlots.slots[actor].extent.vector.y;
                 x3_textStepSetPosition(&x3_gScreenModeControlStorage.messageTable.messages[messageSlot].step,
-                                    &position.vector);
+                                       &position.vector);
             } else {
                 s16 transform = x3_gScreenModeControlStorage.messageTable.messageTransform[messageSlot];
 
                 if (transform != -1) {
                     x3_textStepSetPosition(&x3_gScreenModeControlStorage.messageTable.messages[messageSlot].step,
-                                        &x3_gTransformPool->slots[transform].position.vector);
+                                           &x3_gTransformPool->slots[transform].position.vector);
                 } else if (x3_gScreenModeControlStorage.messageTable.messagePosition[messageSlot].vector.w ==
                            MESSAGE_POSITION_WORLD) {
-                    x3_textStepSetPosition(&x3_gScreenModeControlStorage.messageTable.messages[messageSlot].step,
-                                        &x3_gScreenModeControlStorage.messageTable.messagePosition[messageSlot].vector);
+                    x3_textStepSetPosition(
+                        &x3_gScreenModeControlStorage.messageTable.messages[messageSlot].step,
+                        &x3_gScreenModeControlStorage.messageTable.messagePosition[messageSlot].vector);
                 } else if (x3_gScreenModeControlStorage.messageTable.messagePosition[messageSlot].vector.w ==
                            MESSAGE_POSITION_SCREEN) {
-                    x3_textStepSetPosition(&x3_gScreenModeControlStorage.messageTable.messages[messageSlot].step,
-                                        &x3_gScreenModeControlStorage.messageTable.messagePosition[messageSlot].vector);
+                    x3_textStepSetPosition(
+                        &x3_gScreenModeControlStorage.messageTable.messages[messageSlot].step,
+                        &x3_gScreenModeControlStorage.messageTable.messagePosition[messageSlot].vector);
                 }
             }
             x3_stepStateSetRectFixed(
@@ -968,7 +977,7 @@ void x3_messageTableUpdate(void) {
 /* Opens a message in a free slot and returns the slot, -1 when there is none. With an actor, a transform, a world or a
    screen position the message follows it. messageFlags: 1 and 2 not sure, 4 centred. */
 int x3_messageShow(char *text, s16 messageKind, s16 x, s16 y, s16 actor, s16 transform, Vector4 *world, Vector4 *screen,
-                f32 scale, signed char messageFlags, int color) {
+                   f32 scale, signed char messageFlags, int color) {
     s16 messageSlot;
 
     for (messageSlot = 0; messageSlot < MESSAGE_COUNT; messageSlot++) {
@@ -1032,8 +1041,8 @@ int x3_messageShow(char *text, s16 messageKind, s16 x, s16 y, s16 actor, s16 tra
     x3_gScreenModeControlStorage.textX[messageSlot] = x;
     x3_gScreenModeControlStorage.textY[messageSlot] = y;
     x3_textStepGetScaledOffset(&x3_gScreenModeControlStorage.textWidth[messageSlot],
-                            &x3_gScreenModeControlStorage.textHeight[messageSlot],
-                            &x3_gScreenModeControlStorage.messageTable.messages[messageSlot].step);
+                               &x3_gScreenModeControlStorage.textHeight[messageSlot],
+                               &x3_gScreenModeControlStorage.messageTable.messages[messageSlot].step);
     if (messageFlags & MESSAGE_FLAG_CENTRED) {
         x3_gScreenModeControlStorage.textX[messageSlot] =
             (512.0f - x3_gScreenModeControlStorage.textWidth[messageSlot]) * 0.5f;
@@ -1044,7 +1053,7 @@ int x3_messageShow(char *text, s16 messageKind, s16 x, s16 y, s16 actor, s16 tra
 /* Shows the OV04 text entry (TEXT_ENTRY). A default position of the entry replaces x and y, and its alignment moves
    the message left, up or both by its size. */
 int x3_messageShowEntry(s16 entryId, s16 messageKind, s16 x, s16 y, s16 actor, s16 transform, Vector4 *world,
-                     Vector4 *screen, f32 scale, signed char messageFlags, int color) {
+                        Vector4 *screen, f32 scale, signed char messageFlags, int color) {
     s32 textOffset = x3_gTextOffsets[entryId];
     s32 messageSlot;
 
@@ -1055,7 +1064,7 @@ int x3_messageShowEntry(s16 entryId, s16 messageKind, s16 x, s16 y, s16 actor, s
         y = x3_gTextDefaultY[entryId];
     }
     messageSlot = x3_messageShow(x3_gTextData + textOffset, messageKind, x, y, actor, transform, world, screen, scale,
-                              messageFlags, color);
+                                 messageFlags, color);
     if (x3_gTextDefaultX[entryId] == TEXT_DEFAULT_CENTRED) {
         x3_gScreenModeControlStorage.textX[messageSlot] =
             (512.0f - x3_gScreenModeControlStorage.textWidth[messageSlot]) * 0.5f;
@@ -1155,12 +1164,12 @@ void x3_messageLogUpdate(void) {
     if (x3_gOptionWords.flags & OPTION_PHOTO_MODE) {
         return;
     }
-    x3_gScreenModeControlStorage.messageLogX =
-        x3_floatApproach(x3_gScreenModeControlStorage.messageLogX, x3_gScreenModeControlStorage.messageLogTargetX, 8.0f);
-    x3_gScreenModeControlStorage.messageLogY =
-        x3_floatApproach(x3_gScreenModeControlStorage.messageLogY, x3_gScreenModeControlStorage.messageLogTargetY, 8.0f);
-    x3_gScreenModeControlStorage.messageLogScale =
-        x3_floatApproach(x3_gScreenModeControlStorage.messageLogScale, x3_gScreenModeControlStorage.messageLogTargetScale, 4.0f);
+    x3_gScreenModeControlStorage.messageLogX = x3_floatApproach(x3_gScreenModeControlStorage.messageLogX,
+                                                                x3_gScreenModeControlStorage.messageLogTargetX, 8.0f);
+    x3_gScreenModeControlStorage.messageLogY = x3_floatApproach(x3_gScreenModeControlStorage.messageLogY,
+                                                                x3_gScreenModeControlStorage.messageLogTargetY, 8.0f);
+    x3_gScreenModeControlStorage.messageLogScale = x3_floatApproach(
+        x3_gScreenModeControlStorage.messageLogScale, x3_gScreenModeControlStorage.messageLogTargetScale, 4.0f);
     x3_gScreenModeControlStorage.unk_170 =
         x3_floatApproach(x3_gScreenModeControlStorage.unk_170, x3_gScreenModeControlStorage.unk_174, 4.0f);
     if (x3_gScreenModeControlStorage.messageLogTimer-- <= 1) {
@@ -1175,7 +1184,8 @@ void x3_messageLogUpdate(void) {
         if (line->rowStep != -1) {
             rowFrame = line->rowStep;
             line->rowStep++;
-            line->extent.z = line->extent.w + (line->rowTo - line->extent.w) * rowFrame / line->rowDuration;
+            line->extent.z =
+                line->extent.w + zgs_console_div((line->rowTo - line->extent.w) * rowFrame, line->rowDuration);
             if (rowFrame >= line->rowDuration) {
                 line->rowStep = line->rowDuration = -1;
             }
@@ -1192,8 +1202,9 @@ void x3_messageLogUpdate(void) {
         }
     }
     newestLine = (x3_gScreenModeControlStorage.messageLogNext + MESSAGE_LOG_LINES - 1) % MESSAGE_LOG_LINES;
-    x3_gScreenModeControlStorage.messageLog[newestLine].top = x3_gScreenModeControlStorage.messageLog[newestLine].extent.z -
-                                                           x3_gScreenModeControlStorage.messageLog[newestLine].scaleY;
+    x3_gScreenModeControlStorage.messageLog[newestLine].top =
+        x3_gScreenModeControlStorage.messageLog[newestLine].extent.z -
+        x3_gScreenModeControlStorage.messageLog[newestLine].scaleY;
     for (rank = 1; rank < MESSAGE_LOG_LINES; rank++) {
         i = (x3_gScreenModeControlStorage.messageLogNext - rank + MESSAGE_LOG_LINES - 1) % MESSAGE_LOG_LINES;
         lowerLine = (x3_gScreenModeControlStorage.messageLogNext - rank + MESSAGE_LOG_LINES) % MESSAGE_LOG_LINES;
@@ -1216,7 +1227,8 @@ void x3_messageLogUpdate(void) {
         position[1] =
             x3_gScreenModeControlStorage.messageLogY -
             x3_gScreenModeControlStorage.messageLogRows * x3_gScreenModeControlStorage.messageLogScale * 30.0f * 0.5f +
-            line->top * 30.0f * x3_gScreenModeControlStorage.messageLogScale - x3_gScreenModeControlStorage.messageLogScroll;
+            line->top * 30.0f * x3_gScreenModeControlStorage.messageLogScale -
+            x3_gScreenModeControlStorage.messageLogScroll;
         width = line->extent.x * line->scaleX * x3_gScreenModeControlStorage.messageLogScale * 0.75f;
         height = line->extent.y * line->scaleY * x3_gScreenModeControlStorage.messageLogScale - 8.0f;
         fade = 1.0f;

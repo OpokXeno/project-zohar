@@ -112,7 +112,6 @@ static int x3_pxyTextureChannelCache = -1;
 
 PxyDrawWork x3_pxyDrawWork;
 
-
 /* The original's names for the packet and the part being drawn. */
 #define CURRENT_PXY (x3_pxyDrawWork.packet)
 #define CURRENT_PART (x3_pxyDrawWork.part)
@@ -133,9 +132,9 @@ static struct {
     PxyPassValues pass[3]; /* by context, 1 and 2 */
     int view_open;         /* a scene view is open for view_camera */
     int view_camera;
-    Matrix4 part_matrix;   /* the part's space to the world */
-    ZrLightParams lights;  /* the lights of the vertex program, in the space it took them in */
-    const float *bones;    /* entry 0 the part's own, then the joint matrices sent for the part */
+    Matrix4 part_matrix;  /* the part's space to the world */
+    ZrLightParams lights; /* the lights of the vertex program, in the space it took them in */
+    const float *bones;   /* entry 0 the part's own, then the joint matrices sent for the part */
     int bone_count;
     /* The six test words and the depth write masks of the model (pxyPacketUploadModelState): the
      * vertex program chose one test word and one mask for each material. */
@@ -472,7 +471,6 @@ void x3_pxyEmitShadowReceiver(const Matrix *matrix) {
 
 /* ---- The values of a model and of a part ---- */
 
-
 /* A test word with the depth test alone, and one that also tests the top alpha bit of the
  * destination. */
 #define TEST_ZONLY(ztst) test_word(0, 0, 0, 0, 0, 0, 1, ztst)
@@ -606,10 +604,8 @@ static void light_point(float out[4], const Matrix *matrix, const float point[4]
  */
 static int light_program(int mode) {
     switch (mode) {
-    case 3:
-        return ZR_LIGHT_PROGRAM_FIELD;
-    default:
-        return ZR_LIGHT_PROGRAM_SIX_SPLIT;
+    case 3: return ZR_LIGHT_PROGRAM_FIELD;
+    default: return ZR_LIGHT_PROGRAM_SIX_SPLIT;
     }
 }
 
@@ -873,8 +869,7 @@ void x3_pxyPacketUploadTextureFog(void) {
     }
 }
 
-void x3_nmlPacketAddGsFlush(void) {
-}
+void x3_nmlPacketAddGsFlush(void) {}
 
 void x3_nmlPacketAddGsFlushWide(void) {
     x3_nmlPacketClrMatrixCache();
@@ -898,8 +893,7 @@ void x3_pxyPacketQueueDefaultDrawState(void) {
 static int work_pass;
 
 /* The scissor of the selected camera's window: the scene view carries it. */
-void x3_pxyPacketQueueCameraScissor(void) {
-}
+void x3_pxyPacketQueueCameraScissor(void) {}
 
 /* Back to the whole picture: the passes of the camera's window are over. */
 void x3_pxyPacketQueueFullScissor(void) {
@@ -1029,8 +1023,8 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
     if (draw.flag_bits & 0x10) {
         u32 blend = stencil_blend(info->blend);
 
-        x3_draw_blend(state, (int)(blend & 3), (int)((blend >> 2) & 3), (int)((blend >> 4) & 3), (int)((blend >> 6) & 3),
-                      0);
+        x3_draw_blend(state, (int)(blend & 3), (int)((blend >> 2) & 3), (int)((blend >> 4) & 3),
+                      (int)((blend >> 6) & 3), 0);
     } else {
         state->blend = ZR_BLEND_NONE;
     }
@@ -1100,8 +1094,7 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
  * material colour's alpha, the scale of the window row's first two values, and the two strips of the
  * second register set, one taking the second texture from the picture and one adding it, each with
  * the fixed value 128, the test and the write mask of that set, no fog and no depth write. */
-static void emboss_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *info, const ZrState *base,
-                           int specular) {
+static void emboss_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *info, const ZrState *base, int specular) {
     const PxyPassValues *second = &draw.pass[2];
     int k;
 
@@ -1113,9 +1106,8 @@ static void emboss_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *in
     out->second_scale[1] = info->window[1];
     out->second_textured = (info->flags & 8) != 0 && info->second_textured;
     out->second_state = *base;
-    out->second_state.color_mask =
-        (uint8_t)(((second->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
-                  ((second->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
+    out->second_state.color_mask = (uint8_t)(((second->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
+                                             ((second->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
     x3_draw_test(&out->second_state, second->alpha_test, second->alpha_method, second->alpha_reference,
                  second->alpha_fail, second->dest_test, second->dest_mode, second->depth_test, second->depth_method);
     x3_draw_depth_write(&out->second_state, 0);
@@ -1185,9 +1177,7 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
     if (x3_xglPacketMode != 2 && (kind == 6 || kind == 8) && (flags & 0xA) == 0xA && !(draw.flag_bits & 0x10))
         kind = 10;
     switch (kind) {
-    case 7:
-        out->program = ZR_MATERIAL_PROGRAM_HIGHLIGHT;
-        break;
+    case 7: out->program = ZR_MATERIAL_PROGRAM_HIGHLIGHT; break;
     case 5:
     case 6:
         out->program = ZR_MATERIAL_PROGRAM_HIGHLIGHT_STRIP;
@@ -1202,14 +1192,9 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
         out->second_scale[1] = info->window[3];
         break;
     case 9:
-    case 12:
-        emboss_program(out, info, base, kind == 9);
-        return;
-    case 10:
-        return;
-    default:
-        out->program = ZR_MATERIAL_PROGRAM_NONE;
-        return;
+    case 12: emboss_program(out, info, base, kind == 9); return;
+    case 10: return;
+    default: out->program = ZR_MATERIAL_PROGRAM_NONE; return;
     }
     for (k = 0; k < 3; k++) {
         out->specular[k] = info->specular[k] * draw.fade;
@@ -1220,9 +1205,8 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
         return;
     out->second_textured = (flags & 8) != 0 && info->second_textured;
     out->second_state = *base;
-    out->second_state.color_mask =
-        (uint8_t)(((second->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
-                  ((second->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
+    out->second_state.color_mask = (uint8_t)(((second->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
+                                             ((second->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
     x3_draw_test(&out->second_state, second->alpha_test, second->alpha_method, second->alpha_reference,
                  second->alpha_fail, second->dest_test, second->dest_mode, second->depth_test, second->depth_method);
     x3_draw_depth_write(&out->second_state, 0);
@@ -1486,9 +1470,9 @@ static void shadow_page_sprite(ZrFrame *frame, int slot, int aux, int x0, int y0
     } else if (slot >= 0) {
         const float width = (float)zr_frame_picture_width(frame);
 
-        corners[0].s = (u0 - 0.5f) / width;
+        corners[0].s = zgs_console_div((u0 - 0.5f), width);
         corners[0].t = (v0 - 0.5f) / 448.0f;
-        corners[1].s = (u1 - 0.5f) / width;
+        corners[1].s = zgs_console_div((u1 - 0.5f), width);
         corners[1].t = (v1 - 0.5f) / 448.0f;
     }
     zr_2d_set_state(frame, &state);
@@ -1515,9 +1499,9 @@ void x3_pxyPacketQueueAlphaMsbSprite(void) {
 /*
  * Step 2, a part of a caster in part style 3. The projector gives the page's drawing coordinates
  * with w 1. The view takes them back to a clip space over the region (its centre at 1856, 1856, 64
- * pixels to each side across and 32 down and up) and its screen scale brings them out again. The part is drawn as one flat
- * colour, the level of the soft sprite of step 3: the alpha 0x80 - L (draw modes 1 and 5) or the
- * colour L (draw mode 4), with the depth test always passing and no depth written.
+ * pixels to each side across and 32 down and up) and its screen scale brings them out again. The part is drawn as one
+ * flat colour, the level of the soft sprite of step 3: the alpha 0x80 - L (draw modes 1 and 5) or the colour L (draw
+ * mode 4), with the depth test always passing and no depth written.
  */
 static void shadow_caster_part(ZrFrame *frame, PxyPacket *packet, PxyPart *part, ZrModel *model,
                                ZrTextureSet *textures) {
@@ -1565,7 +1549,8 @@ static void shadow_caster_part(ZrFrame *frame, PxyPacket *packet, PxyPart *part,
     memset(&lights, 0, sizeof(lights));
     lights.ambient[3] = (float)lane;
     zr_draw_item_default(&item, model, textures, (u32)part->entryIndex);
-    item.key = ((uint64_t)(uintptr_t)packet->modelHeader << 16) ^ (uint64_t)(part - packet->parts) ^ 0x5000000000000000ull;
+    item.key =
+        ((uint64_t)(uintptr_t)packet->modelHeader << 16) ^ (uint64_t)(part - packet->parts) ^ 0x5000000000000000ull;
     item.family = ZR_FAMILY_DROP;
     item.role = ZR_ROLE_AUX;
     item.pass = (uint16_t)x3_pxySecondPass;
@@ -1652,12 +1637,13 @@ static void shadow_receiver_part(ZrFrame *frame, PxyPacket *packet, PxyPart *par
     projection.kind = ZR_PROJECTION_SHADE;
     memcpy(projection.matrix, shadow->textureInverse.rows, sizeof(projection.matrix));
     /* The window over the page, whose 448 lines and the picture's width the capture holds. */
-    projection.uv_window[0] = shadow->uv.vector.x * (512.0f / (float)zr_frame_picture_width(frame));
-    projection.uv_window[1] = shadow->uv.vector.y * (512.0f / (float)zr_frame_picture_width(frame));
+    projection.uv_window[0] = shadow->uv.vector.x * (zgs_console_div(512.0f, (float)zr_frame_picture_width(frame)));
+    projection.uv_window[1] = shadow->uv.vector.y * (zgs_console_div(512.0f, (float)zr_frame_picture_width(frame)));
     projection.uv_window[2] = shadow->uv.vector.z * (512.0f / 448.0f);
     projection.uv_window[3] = shadow->uv.vector.w * (512.0f / 448.0f);
     zr_draw_item_default(&item, model, textures, (u32)part->entryIndex);
-    item.key = ((uint64_t)(uintptr_t)packet->modelHeader << 16) ^ (uint64_t)(part - packet->parts) ^ 0x4000000000000000ull;
+    item.key =
+        ((uint64_t)(uintptr_t)packet->modelHeader << 16) ^ (uint64_t)(part - packet->parts) ^ 0x4000000000000000ull;
     item.family = ZR_FAMILY_PROREAL;
     item.variant = (packet->modelHeader->flags & 1) ? ZR_VARIANT_VERTEX_COLOR : ZR_VARIANT_LIGHT;
     item.role = ZR_ROLE_REDRAW;
@@ -1915,14 +1901,14 @@ static const int32_t *break_up_counts(const PxyPacket *packet, const PxyPart *pa
                 break;
             for (r = 0; r < rows; r++) {
                 const u8 *row = at + (size_t)r * lanes * lane_bytes;
-                u32 first = lane_bytes == 4 ? (u32)row[0] | (u32)row[1] << 8 | (u32)row[2] << 16 | (u32)row[3] << 24
+                u32 first = lane_bytes == 4   ? (u32)row[0] | (u32)row[1] << 8 | (u32)row[2] << 16 | (u32)row[3] << 24
                             : lane_bytes == 2 ? (u32)row[0] | (u32)row[1] << 8
                                               : row[0];
                 const u8 *fourth = row + 3 * lane_bytes;
 
                 if (address + r == 0)
                     head = first;
-                last_lane[address + r] = lanes < 4                ? 0u
+                last_lane[address + r] = lanes < 4         ? 0u
                                          : lane_bytes == 4 ? (u32)fourth[0] | (u32)fourth[1] << 8 |
                                                                  (u32)fourth[2] << 16 | (u32)fourth[3] << 24
                                          : lane_bytes == 2 ? (u32)fourth[0] | (u32)fourth[1] << 8
@@ -2143,7 +2129,7 @@ static void flat_shadow_part(PxyPacket *packet, PxyPart *part, const PxyPassValu
     float *matrix;
     float *world;
     float level = 128.0f * draw.scale;
-    uint32_t alpha = level >= 255.0f ? 255u : level > 0.0f ? (uint32_t)zgs_console_to_uint(level) : 0u;
+    uint32_t alpha = level >= 255.0f ? 255u : level > 0.0f ? zgs_console_to_uint(level) : 0u;
 
     model = model_twin(packet->modelHeader);
     if (model == 0)
@@ -2160,7 +2146,8 @@ static void flat_shadow_part(PxyPacket *packet, PxyPart *part, const PxyPassValu
         return;
     x3_xglMatrixMul((float (*)[4])matrix, packet->shadowMatrix, (float (*)[4])world);
     zr_draw_item_default(&item, model, 0, (u32)part->entryIndex);
-    item.key = ((uint64_t)(uintptr_t)packet->modelHeader << 16) ^ (uint64_t)(part - packet->parts) ^ 0x3000000000000000ull;
+    item.key =
+        ((uint64_t)(uintptr_t)packet->modelHeader << 16) ^ (uint64_t)(part - packet->parts) ^ 0x3000000000000000ull;
     item.variant = ZR_VARIANT_LIGHT;
     item.role = ZR_ROLE_FAKE_SHADOW;
     item.pass = (uint16_t)x3_pxySecondPass;
@@ -2275,7 +2262,8 @@ void x3_pxyDrawPartData(void) {
         return;
     /* The break-up program drew nothing for the styles 2 to 4 (the depth of an alpha group and the
      * projected shadows), and its pieces cast none of the render services' own shadows. */
-    if (x3_xglPacketMode == 2 && (x3_gPxySelectedPartStyle == 2 || x3_gPxySelectedPartStyle == 3 || x3_gPxySelectedPartStyle == 4 || casters_on))
+    if (x3_xglPacketMode == 2 &&
+        (x3_gPxySelectedPartStyle == 2 || x3_gPxySelectedPartStyle == 3 || x3_gPxySelectedPartStyle == 4 || casters_on))
         return;
     /* The projected shadows: the casters (style 3) and the receivers (style 4). */
     if (x3_gPxySelectedPartStyle == 3 || x3_gPxySelectedPartStyle == 4) {
@@ -2307,8 +2295,8 @@ void x3_pxyDrawPartData(void) {
     if (x3_gPxySelectedPartStyle != 0 && x3_gPxySelectedPartStyle != 2 && x3_gPxySelectedPartStyle != 6)
         return;
     /* Style 6 samples the picture, in the map program too (unlike Episode II's, which had no such routine). */
-    if (x3_gPxySelectedPartStyle == 6 && (casters_on || draw.screen_slot < 0 ||
-                                 draw.screen_serial != x3_nml_frame_serial() + 1u))
+    if (x3_gPxySelectedPartStyle == 6 &&
+        (casters_on || draw.screen_slot < 0 || draw.screen_serial != x3_nml_frame_serial() + 1u))
         return;
     if (pass->target != x3_gRenderStateBlock.display_buffer_base &&
         !(work_pass && pass->target == x3_gRenderStateBlock.work_buffer_base))
@@ -2463,7 +2451,7 @@ void x3_pxyDrawPartData(void) {
          * alpha for every vertex: the texel's alpha times the scale meets the alpha test of the
          * materials with flag 2, and only the depth is written (the pass masks every colour bit). */
         float level = 128.0f * draw.scale;
-        uint32_t alpha = level >= 255.0f ? 255u : level > 0.0f ? (uint32_t)zgs_console_to_uint(level) : 0u;
+        uint32_t alpha = level >= 255.0f ? 255u : level > 0.0f ? zgs_console_to_uint(level) : 0u;
 
         item.flags |= ZR_ITEM_FLAT_COLOR;
         item.flat_color = 0x808080u | alpha << 24;
@@ -2488,14 +2476,13 @@ void x3_pxyDrawPartData(void) {
         cull.caller = 0;
         if (zr_scene_shadow_cull(frame, &cull))
             zr_scene_shadow_draw(frame, &item, cull.sphere);
-            return;
+        return;
     }
     zr_scene_draw(frame, &item, 1);
 }
 
 /* Waited for the vertex program before the next data. */
-void x3_xglPacketAddVifFlushIrq(void) {
-}
+void x3_xglPacketAddVifFlushIrq(void) {}
 
 /*
  * The passes into the work page. The original cleared the work page and drew parts of the
@@ -2535,7 +2522,8 @@ void x3_pxyPacketQueueFrameClear(u32 frameBase, u32 flags) {
 
     if (x3_frame_session() == 0 || x3_frame_current() == 0)
         return;
-    if (frameBase != x3_gRenderStateBlock.display_buffer_base && !(work_pass && frameBase == x3_gRenderStateBlock.work_buffer_base))
+    if (frameBase != x3_gRenderStateBlock.display_buffer_base &&
+        !(work_pass && frameBase == x3_gRenderStateBlock.work_buffer_base))
         return;
     if (flags & 2)
         mask |= ZR_WRITE_RGB;
@@ -2575,7 +2563,6 @@ void x3_pxyPacketQueueFrameClear(u32 frameBase, u32 flags) {
     }
     x3_draw_fill(&state, 0, 0, x3_gRenderStateBlock.frame_width, x3_gRenderStateBlock.frame_height, 1, rgba);
 }
-
 
 /*
  * The circle shadow of a model (draw mode 2): a 64 x 64 texture of 8-bit indices and its palette.
@@ -2700,7 +2687,8 @@ void x3_pxyDrawCircleShadowQuad(PxyPacket *model) {
 
     if (frame == 0 || camera == 0 || circle_image == 0)
         return;
-    extent = (model->modelHeader->maxX - model->modelHeader->minX) + (model->modelHeader->maxZ - model->modelHeader->minZ);
+    extent =
+        (model->modelHeader->maxX - model->modelHeader->minX) + (model->modelHeader->maxZ - model->modelHeader->minZ);
     x3__CurMatrixSet(&camera->volume[0].viewMatrix);
     x3__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
     for (i = 0; i < 4; i++) {
@@ -2811,8 +2799,7 @@ void *x3_xglPacketReserve(int count) {
     return x3_nml_frame_alloc((size_t)count * 16 + 16);
 }
 
-void x3_nmlPacketGsInit(void) {
-}
+void x3_nmlPacketGsInit(void) {}
 
 void x3_xglDirectQueueAddRegister(u64 address, u64 data) {
     (void)address;

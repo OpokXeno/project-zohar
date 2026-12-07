@@ -120,7 +120,7 @@ f32 x3_cameraActorFalloff(Vector4 *actorPos, Vector4 *refPos) {
     if (farDistance <= distance) {
         return 1.0f;
     }
-    return (distance - nearDistance) / (farDistance - nearDistance);
+    return zgs_console_div((distance - nearDistance), (farDistance - nearDistance));
 }
 
 s32 x3_cameraPendingFlag = 0;
@@ -131,8 +131,8 @@ void x3_cameraPendingClear(void) {
 }
 
 static f32 sCameraPendingFloat;
-/* The three camera slots: the camera position, the angles and the field of view. game_camera.c points them at the studio
- * camera. */
+/* The three camera slots: the camera position, the angles and the field of view. game_camera.c points them at the
+ * studio camera. */
 CameraSlotPointers x3_gCameraSlotPointers;
 Vector4 x3_gCameraPendingPosition;
 Vector4 x3_gCameraPendingAngles;

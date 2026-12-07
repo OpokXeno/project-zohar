@@ -256,10 +256,10 @@ f32 x3_xglLightPackSampleCurve(XglLightStreamWord **cursor, f32 time) {
         curve->sampleTime = curve->minimum << 8;
     }
     keys = curve->keys;
-    sampledValue =
-        x3_pxyInterpolateKeys(curve->keyCount, keys,
-                           (float)(curve->sampleTime / 256) + (float)(curve->sampleTime % 256) / LIGHT_CURVE_FIXED_ONE,
-                           LIGHT_CURVE_KEY_WEIGHT);
+    sampledValue = x3_pxyInterpolateKeys(curve->keyCount, keys,
+                                         (float)(curve->sampleTime / 256) +
+                                             (float)(curve->sampleTime % 256) / LIGHT_CURVE_FIXED_ONE,
+                                         LIGHT_CURVE_KEY_WEIGHT);
     *cursor = (XglLightStreamWord *)&keys[curve->keyCount];
     return sampledValue;
 }
@@ -384,10 +384,10 @@ int x3_xglLightPointColor(Vector4 *color, XglLightKey *key, Vector4 *receiver) {
     if (key->extent.y * key->extent.y <= distance) {
         return 0;
     }
-    distance = __builtin_sqrtf(distance);
+    distance = zgs_console_sqrt(distance);
     QuadwordCopy(color, &key->color);
     if (distance > key->extent.x) {
-        distance = (key->extent.y - distance) / (key->extent.y - key->extent.x);
+        distance = zgs_console_div((key->extent.y - distance), (key->extent.y - key->extent.x));
         x3_xglVectorScale(color, color, distance);
     }
     return 1;
@@ -410,13 +410,13 @@ int x3_xglLightSpotColor(Vector4 *color, Vector4 *lightDirection, XglLightKey *k
     x3_xglMatrixStackRotX(key->rotation.x);
     x3_xglMatrixStackMulVector(&coneAxis, &coneAxis);
     x3_xglVectorInner(&angle, &coneAxis, lightDirection);
-    angle = acosf(angle);
+    angle = zgs_console_acos(angle);
     if (angle > halfCone) {
         return 0;
     }
     QuadwordCopy(color, &key->color);
     if (halfCone - __builtin_fabsf(key->penumbra) < angle) {
-        halfCone = (halfCone - angle) / __builtin_fabsf(key->penumbra);
+        halfCone = zgs_console_div((halfCone - angle), __builtin_fabsf(key->penumbra));
         x3_xglVectorScale(color, color, halfCone);
     }
     x3_xglVectorScale(lightDirection, lightDirection, -1.0f);
@@ -502,8 +502,8 @@ int x3_xglLightConeColor(Vector4 *color, Vector4 *lightDirection, XglLightKey *k
     float coneRatio;
     DoublewordAlignedVector4 edgePoint;
 
-    innerSlope = key->extent.x / key->extent.z;
-    outerSlope = key->extent.y / key->extent.z;
+    innerSlope = zgs_console_div(key->extent.x, key->extent.z);
+    outerSlope = zgs_console_div(key->extent.y, key->extent.z);
     fade = 1.0f;
     coneRatio = 1.0f;
     coneScale.x = key->extent.y;
@@ -539,7 +539,7 @@ int x3_xglLightConeColor(Vector4 *color, Vector4 *lightDirection, XglLightKey *k
             return 0;
         }
         if (coneRatio > innerSlope) {
-            fade = 1.0f - (coneRatio - innerSlope) / (outerSlope - innerSlope);
+            fade = 1.0f - zgs_console_div((coneRatio - innerSlope), (outerSlope - innerSlope));
         }
         Vu0SubVectorXYZ(lightDirection, lightDirection, &edgePoint);
         xglLightConeFinish(color, lightDirection, key, keyMatrix, fade);
@@ -553,7 +553,7 @@ int x3_xglLightConeColor(Vector4 *color, Vector4 *lightDirection, XglLightKey *k
                 return 0;
             }
             if (coneRatio > innerSlope) {
-                fade = 1.0f - (coneRatio - innerSlope) / (outerSlope - innerSlope);
+                fade = 1.0f - zgs_console_div((coneRatio - innerSlope), (outerSlope - innerSlope));
             }
             lightDirection->y = 0.0f;
             xglLightConeFinish(color, lightDirection, key, keyMatrix, fade);
@@ -607,15 +607,15 @@ void x3_xglLightColorScaleInvalidate(void) {
 /* The key's rotation (Z, Y, X; zero angles skipped) on a fresh matrix stack. */
 #define XGL_LIGHT_KEY_ROTATION(key)                                                                                    \
     {                                                                                                                  \
-        x3_xglMatrixStackUnit();                                                                                          \
+        x3_xglMatrixStackUnit();                                                                                       \
         if ((key)->rotation.z != 0.0f) {                                                                               \
-            x3_xglMatrixStackRotZ((key)->rotation.z);                                                                     \
+            x3_xglMatrixStackRotZ((key)->rotation.z);                                                                  \
         }                                                                                                              \
         if ((key)->rotation.y != 0.0f) {                                                                               \
-            x3_xglMatrixStackRotY((key)->rotation.y);                                                                     \
+            x3_xglMatrixStackRotY((key)->rotation.y);                                                                  \
         }                                                                                                              \
         if ((key)->rotation.x != 0.0f) {                                                                               \
-            x3_xglMatrixStackRotX((key)->rotation.x);                                                                     \
+            x3_xglMatrixStackRotX((key)->rotation.x);                                                                  \
         }                                                                                                              \
     }
 
@@ -749,7 +749,7 @@ void x3_xglLightPackBuildLightSet(XglLightPack *pack, XglLightSet *lightSet, Vec
                     if (pointCount < XGL_LIGHT_POINTS) {
                         lightVectorCopy(lightSet->pointPositions[pointCount], &key->position);
                         x3_xglVectorScale((Vector4 *)lightSet->pointColors[pointCount], &key->color,
-                                       key->intensity * XGL_LIGHT_POINT_COLOR_SCALE);
+                                          key->intensity * XGL_LIGHT_POINT_COLOR_SCALE);
                         lightSet->pointPositions[pointCount][3] = 1.0f;
                         pointCount++;
                     }
@@ -912,7 +912,6 @@ void x3_xglLightPackDebugBox(XglLightKey *key) {
 /* Debug draw of an entry type that has no shape: nothing is drawn. */
 void x3_xglLightPackDebugEmpty(XglLightKey *key) {}
 
-
 /* Debug draw of a spot cone: an apex at the light position and an eight-point rim of radius
  * tan(coneAngle / 2) * height, transformed by the light rotation. kept: scaledColor is never read, but its stores
  * change the emitted code. */
@@ -1031,8 +1030,8 @@ void x3_xglLightPackDebugCone(XglLightKey *key) {
     axisTopPoint = x3_gLightDebugAxisUpPoint;
     axisBottomPoint = x3_gLightDebugAxisDownPoint;
     radius = 1.0f;
-    axisTopPoint.vector.y = (1.0f / key->extent.z) * key->extent.y + 1.0f;
-    axisBottomPoint.vector.y = -1.0f - (1.0f / key->extent.z) * key->extent.y;
+    axisTopPoint.vector.y = (zgs_console_div(1.0f, key->extent.z)) * key->extent.y + 1.0f;
+    axisBottomPoint.vector.y = -1.0f - (zgs_console_div(1.0f, key->extent.z)) * key->extent.y;
     scaledColor[0] = key->color.x * 128.0f * key->intensity;
     scaledColor[1] = key->color.y * 128.0f * key->intensity;
     scaledColor[2] = key->color.z * 128.0f * key->intensity;
@@ -1083,8 +1082,8 @@ void x3_xglLightPackDebugCone(XglLightKey *key) {
         x3_xglMatrixStackMulVector(&ringB[i], baseRingEntry);
         baseRingEntry++;
         ringDOut->x = ringCOut->x = cosf(2.0f * ((float)i / 8.0f * 3.141592f)) * 0.707f;
-        ringCOut->y = (0.707f / key->extent.z) * key->extent.y + 1.0f;
-        ringDOut->y = -1.0f - (0.707f / key->extent.z) * key->extent.y;
+        ringCOut->y = (zgs_console_div(0.707f, key->extent.z)) * key->extent.y + 1.0f;
+        ringDOut->y = -1.0f - (zgs_console_div(0.707f, key->extent.z)) * key->extent.y;
         ringDOut->z = ringCOut->z = sinf(2.0f * ((float)i / 8.0f * 3.141592f)) * 0.707f;
         ringDOut->w = ringCOut->w = 1.0f;
         x3_xglMatrixStackMulVector(ringCOut, ringCOut);

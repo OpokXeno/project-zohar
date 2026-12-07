@@ -152,7 +152,7 @@ void x3_choicePromptDraw(ChoicePrompt *gauge, s32 visible, s32 y) {
     if (gauge->text) {
         x3_xglFontSetColor(0x2D, 0x2D, 0x56);
         x3_xglFontPrintIndexed(0x100 - (x3_xglFontGetFormattedWidth(gauge->text) >> 1), ((rect.top - 0x71F8) >> 4) + 4,
-                            gauge->text);
+                               gauge->text);
     }
     if (visible) {
         x3_fontQueueColorState(((u64)(u8)x3_colorModulateByte(0x73, alpha) << 24) | 0xF98980);
@@ -164,11 +164,12 @@ void x3_choicePromptDraw(ChoicePrompt *gauge, s32 visible, s32 y) {
              << 24) |
             0xE3FF5F);
         x3_highlightBarDraw(rect.left, rect.top + 0x1E0, gauge->width << 4, 0x160);
-        x3_fontQueueColorState(((u64)(u8)x3_colorModulateByte(x3_colorModulateByte((u8)((x3_menuPulseFastGet() >> 2) + 0x20),
-                                                                          (u8)(0x80 - gauge->firstAnswerWeight)),
-                                                        alpha)
-                             << 24) |
-                            0xE3FF5F);
+        x3_fontQueueColorState(
+            ((u64)(u8)x3_colorModulateByte(
+                 x3_colorModulateByte((u8)((x3_menuPulseFastGet() >> 2) + 0x20), (u8)(0x80 - gauge->firstAnswerWeight)),
+                 alpha)
+             << 24) |
+            0xE3FF5F);
         x3_highlightBarDraw(rect.left, rect.top + 0x340, gauge->width << 4, 0x160);
     }
     if (gauge->state == 0) {
@@ -180,8 +181,9 @@ void x3_choicePromptDraw(ChoicePrompt *gauge, s32 visible, s32 y) {
     } else {
         x3_xglFontSetColor(0x62, 0x62, 0x62);
     }
-    x3_xglFontPrintIndexed(0x100 - (x3_xglFontGetFormattedWidth(x3_messageTextGet(CHOICE_PROMPT_FIRST_ANSWER_TEXT)) >> 1),
-                        ((rect.top - 0x71F8) >> 4) + 0x1E, x3_messageTextGet(CHOICE_PROMPT_FIRST_ANSWER_TEXT));
+    x3_xglFontPrintIndexed(0x100 -
+                               (x3_xglFontGetFormattedWidth(x3_messageTextGet(CHOICE_PROMPT_FIRST_ANSWER_TEXT)) >> 1),
+                           ((rect.top - 0x71F8) >> 4) + 0x1E, x3_messageTextGet(CHOICE_PROMPT_FIRST_ANSWER_TEXT));
     if (gauge->state == 1) {
         if (visible) {
             x3_xglFontSetColor(0x40, 0x44, 0x7C);
@@ -191,8 +193,9 @@ void x3_choicePromptDraw(ChoicePrompt *gauge, s32 visible, s32 y) {
     } else {
         x3_xglFontSetColor(0x62, 0x62, 0x62);
     }
-    x3_xglFontPrintIndexed(0x100 - (x3_xglFontGetFormattedWidth(x3_messageTextGet(CHOICE_PROMPT_SECOND_ANSWER_TEXT)) >> 1),
-                        ((rect.top - 0x71F8) >> 4) + 0x34, x3_messageTextGet(CHOICE_PROMPT_SECOND_ANSWER_TEXT));
+    x3_xglFontPrintIndexed(0x100 -
+                               (x3_xglFontGetFormattedWidth(x3_messageTextGet(CHOICE_PROMPT_SECOND_ANSWER_TEXT)) >> 1),
+                           ((rect.top - 0x71F8) >> 4) + 0x34, x3_messageTextGet(CHOICE_PROMPT_SECOND_ANSWER_TEXT));
 }
 
 void x3_drawEntryReset(void *drawEntry);
@@ -244,7 +247,8 @@ void x3_mcFileListScrollStep(McFileList *fileList, u16 step) {
     } else {
         fileList->shownPosition -= step;
     }
-    x3_drawEntrySetScale(fileList, (f32)fileList->shownPosition * fileList->spriteOffset / (f32)fileList->scrollLimit);
+    x3_drawEntrySetScale(
+        fileList, zgs_console_div((f32)fileList->shownPosition * fileList->spriteOffset, (f32)fileList->scrollLimit));
 }
 
 void x3_drawEntrySetPosition(void *drawEntry, s32 x, s32 y);
@@ -326,7 +330,8 @@ s32 x3_battleRosterEntryIdGet(s32 entryIdIndex, s32 rosterIndex) {
         return 0;
     }
     if (entryIdIndex < 0) {
-        /* B38: a roster entry id read at a negative index (ptSetLeader with an id the roster lacks) read the byte before the list */
+        /* B38: a roster entry id read at a negative index (ptSetLeader with an id the roster lacks) read the byte
+         * before the list */
         return 0;
     }
     return x3_gBattleRosterTable.rosterPair.rosters[rosterIndex].entryIds[entryIdIndex];
@@ -353,8 +358,9 @@ s32 x3_battleCurrentRosterEntryIdGet(s32 entryIdIndex) {
 
 /* Entry id under the cursor of the current roster. */
 s32 x3_battleCurrentRosterCursorEntryIdGet(void) {
-    return x3_battleRosterEntryIdGet(x3_gBattleRosterTable.rosterPair.rosters[x3_gBattleRosterTable.currentRosterIndex].cursor,
-                                  x3_gBattleRosterTable.currentRosterIndex);
+    return x3_battleRosterEntryIdGet(
+        x3_gBattleRosterTable.rosterPair.rosters[x3_gBattleRosterTable.currentRosterIndex].cursor,
+        x3_gBattleRosterTable.currentRosterIndex);
 }
 
 /* Returns 1 when entryId is in its roster (roster 0 below BATTLE_ROSTER1_FIRST_ENTRY_ID, else roster 1), else 0. */
@@ -567,7 +573,7 @@ void x3_battleUpdateEntryKinds(s32 firstEntryId, s32 secondEntryId, s32 thirdEnt
                 resolvedEntryIndex = retriedEntryIndex;
             }
             x3_battleRosterEntrySwap(handleOrdinal, resolvedEntryIndex,
-                                  entryIds[handleOrdinal] >= BATTLE_ROSTER1_FIRST_ENTRY_ID);
+                                     entryIds[handleOrdinal] >= BATTLE_ROSTER1_FIRST_ENTRY_ID);
         }
     }
 }

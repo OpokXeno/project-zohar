@@ -112,7 +112,7 @@ void x3_moveScriptPlayerReset(MoveScriptPlayer *pPl) {
 }
 
 void x3_moveScriptParamInit(MoveScriptParam *pParam, s32 category, s32 selectFlags, const Vector4 *pPos,
-                         const Vector4 *pTargetPos, f32 distance) {
+                            const Vector4 *pTargetPos, f32 distance) {
     void *baseBlockId;
 
     memset(pParam, 0, sizeof(MoveScriptParam));
@@ -124,7 +124,6 @@ void x3_moveScriptParamInit(MoveScriptParam *pParam, s32 category, s32 selectFla
     pParam->pTargetPos = pTargetPos;
     pParam->baseBlockId = baseBlockId;
 }
-
 
 typedef struct MoveScriptCategory {
     s16 scriptIndex;
@@ -168,12 +167,12 @@ extern const char *x3_gMoveScriptCateNames[12];
 extern const char *x3_gMoveScriptPosDirNames[5];
 extern const char *x3_gMoveScriptDirUpNamePtr;
 s32 x3_moveScriptChooseScript(const MoveScriptHeader *pHeader, MoveScript *pScripts, s8 *positionKeys,
-                           const MoveScriptSelect *pSelect, MoveScriptChoice *pChoice);
+                              const MoveScriptSelect *pSelect, MoveScriptChoice *pChoice);
 void x3_xglMatrixStackInverse(void);
 void x3_blockResolveFourOffsets(MoveScriptHeader *pHeader, MoveScript **ppScripts, s8 **ppPositionKeys,
-                             s8 **ppDirectionKeys, const u8 **ppMotionKeys);
+                                s8 **ppDirectionKeys, const u8 **ppMotionKeys);
 void x3_moveScriptSetRange(const MoveScript *pMVS, s8 *positionKeys, s32 category, const Vector4 *pPos,
-                        const Vector4 *pTargetPos, Vector4 *pRange, f32 *pRatio, f32 distance);
+                           const Vector4 *pTargetPos, Vector4 *pRange, f32 *pRatio, f32 distance);
 
 /* Starts a move script on the player: checks the parameter block, copies the positions, chooses the script and fills
  * the player. */
@@ -213,21 +212,21 @@ int x3_moveScriptStart(MoveScriptPlayer *pPl, const MoveScriptParam *pParam) {
     if (!x3_moveScriptChooseScript(pHeader, pPl->pScripts, pPl->positionKeys, &select, &choice)) {
         x3_debugLogSourcePosition(x3_gMoveScriptSourceFile, 0xCB, x3_gMoveScriptNotFoundMessage, select.category);
         x3_debugLogSourcePosition(x3_gMoveScriptSourceFile, 0xCC, x3_gMoveScriptDumpPosDirFormat,
-                               x3_gMoveScriptCateNames[select.category], x3_gMoveScriptPosDirNames[choice.posMode],
-                               (&x3_gMoveScriptDirUpNamePtr)[choice.dirMode]);
+                                  x3_gMoveScriptCateNames[select.category], x3_gMoveScriptPosDirNames[choice.posMode],
+                                  (&x3_gMoveScriptDirUpNamePtr)[choice.dirMode]);
         for (i = 0; i < MVS_CATEGORY_COUNT; i++) {
             x3_debugLogSourcePosition(x3_gMoveScriptSourceFile, 0xCE, x3_gMoveScriptDumpIndexFormat, i,
-                                   pHeader->categories[i].scriptIndex, pHeader->categories[i].scriptCount);
+                                      pHeader->categories[i].scriptIndex, pHeader->categories[i].scriptCount);
         }
         x3_debugLogSourcePosition(x3_gMoveScriptSourceFile, 0xD0, x3_gMoveScriptDumpAtkFormat, select.position.x,
-                               select.position.y, select.position.z, select.position.w);
+                                  select.position.y, select.position.z, select.position.w);
         x3_debugLogSourcePosition(x3_gMoveScriptSourceFile, 0xD1, x3_gMoveScriptDumpDefFormat, select.targetPosition.x,
-                               select.targetPosition.y, select.targetPosition.z, select.targetPosition.w);
+                                  select.targetPosition.y, select.targetPosition.z, select.targetPosition.w);
         return 0;
     }
     pPl->pMVS = pPl->pScripts + pHeader->categories[select.category].scriptIndex + choice.index;
     x3_moveScriptSetRange(pPl->pMVS, pPl->positionKeys, select.category, &select.position, &select.targetPosition,
-                       &pPl->mirrorSign, &pPl->scriptWeight, pParam->distance);
+                          &pPl->mirrorSign, &pPl->scriptWeight, pParam->distance);
     pPl->currentFrame = 0;
     pPl->category = select.category;
     pPl->scriptIndex = choice.index;
@@ -263,7 +262,7 @@ void x3_moveScriptEndAttack(MoveScriptPlayer *pPl) {
 }
 
 void x3_moveScriptUpdateVectors(MoveScriptPlayer *pPl, const Vector4 *position, const Vector4 *rotation,
-                             const Vector4 *targetPosition) {
+                                const Vector4 *targetPosition) {
     QuadwordCopy(&pPl->vectors[3], &pPl->vectors[0]);
     x3_xglVectorMulMat(&pPl->vectors[0], pPl->inverseMatrix, position);
     x3_xglVectorMulMat(&pPl->vectors[1], pPl->inverseMatrix, targetPosition);
@@ -660,7 +659,7 @@ const char x3_gMoveScriptRandomSelectFormat[40] = "[MVS] random cate:%d %d/%d";
 /* Picks the script of the category that fits the start and target heights and stores its index in pChoice->index (-1
  * when none fits). Returns 1 when one was found. */
 s32 x3_moveScriptChooseScript(const MoveScriptHeader *pHeader, MoveScript *pScripts, s8 *positionKeys,
-                           const MoveScriptSelect *pSelect, MoveScriptChoice *pChoice) {
+                              const MoveScriptSelect *pSelect, MoveScriptChoice *pChoice) {
     s32 posMode = MVS_POS_GROUND;
     s32 dirMode;
     s32 scriptCount;
@@ -689,28 +688,28 @@ s32 x3_moveScriptChooseScript(const MoveScriptHeader *pHeader, MoveScript *pScri
     pChoice->posMode = posMode;
     pChoice->dirMode = dirMode;
     if (scriptCount <= 0) {
-        x3_assertFailedWithFormat(x3_gMoveScriptMVSNumAssert, x3_gMoveScriptSourceFile, 0x27E, x3_gMoveScriptNoScriptFormat,
-                               pSelect->category);
+        x3_assertFailedWithFormat(x3_gMoveScriptMVSNumAssert, x3_gMoveScriptSourceFile, 0x27E,
+                                  x3_gMoveScriptNoScriptFormat, pSelect->category);
     }
     if (pSelect->selectFlags & MVS_SELECT_BIT_1) {
         choiceIndex = 0;
         x3_debugLogSourcePosition(x3_gMoveScriptSourceFile, 0x282, x3_gMoveScriptFirstSelectFormat, pSelect->category,
-                               choiceIndex, scriptCount);
+                                  choiceIndex, scriptCount);
     } else if (pSelect->selectFlags & MVS_SELECT_BIT_2) {
         choiceIndex = scriptCount - 1;
         x3_debugLogSourcePosition(x3_gMoveScriptSourceFile, 0x285, x3_gMoveScriptLastSelectFormat, pSelect->category,
-                               choiceIndex, scriptCount);
+                                  choiceIndex, scriptCount);
     } else if (pSelect->selectFlags & MVS_SELECT_BIT_3) {
         choiceIndex = x3_xglSRand() % (scriptCount - 1) + 1;
         if (choiceIndex >= scriptCount) {
             choiceIndex = scriptCount - 1;
         }
         x3_debugLogSourcePosition(x3_gMoveScriptSourceFile, 0x289, x3_gMoveScriptSecondOverFormat, pSelect->category,
-                               choiceIndex, scriptCount);
+                                  choiceIndex, scriptCount);
     } else {
         choiceIndex = x3_xglSRand() % scriptCount;
         x3_debugLogSourcePosition(x3_gMoveScriptSourceFile, 0x28D, x3_gMoveScriptRandomSelectFormat, pSelect->category,
-                               choiceIndex, scriptCount);
+                                  choiceIndex, scriptCount);
     }
     for (i = 0; i < scriptCount; i++) {
         isRejected = 0;
@@ -767,7 +766,7 @@ s32 x3_moveScriptChooseScript(const MoveScriptHeader *pHeader, MoveScript *pScri
 /* Fills the range pRange (reset to 1, with a random sign on x) and the height ratio *pRatio of the chosen script, by
  * category. */
 void x3_moveScriptSetRange(const MoveScript *pMVS, s8 *positionKeys, s32 category, const Vector4 *pPos,
-                        const Vector4 *pTargetPos, Vector4 *pRange, f32 *pRatio, f32 distance) {
+                           const Vector4 *pTargetPos, Vector4 *pRange, f32 *pRatio, f32 distance) {
     f32 lastHeight;
     f32 posY;
     f32 targetY;
@@ -794,9 +793,9 @@ void x3_moveScriptSetRange(const MoveScript *pMVS, s8 *positionKeys, s32 categor
     case 1:
     case 2:
         keyHeight = x3_moveScriptLastKeyHeight(positionKeys, pMVS);
-        *pRatio = (pTargetPos->y - (pPos->y + keyHeight)) / (f32)pMVS->nTotalFrame;
+        *pRatio = zgs_console_div((pTargetPos->y - (pPos->y + keyHeight)), (f32)pMVS->nTotalFrame);
         if (pMVS->baseDistance != 0) {
-            pRange->z = distance / (f32)pMVS->baseDistance;
+            pRange->z = zgs_console_div(distance, (f32)pMVS->baseDistance);
         }
         break;
     case 4:
@@ -840,7 +839,7 @@ s32 x3_moveScriptDiffHeightGet(f32 difference) {
 #define MVS_CATEGORY_BIT_COUNT 0x20
 
 const s32 x3_gMoveScriptCategoryList[32] = {0, 3, 7, 8, 0, 6, 7, 8, 1,  4,  7,  8,  1,  6,  7,  8,
-                                         2, 5, 7, 8, 2, 6, 7, 8, -1, -1, -1, -1, -1, -1, -1, -1};
+                                            2, 5, 7, 8, 2, 6, 7, 8, -1, -1, -1, -1, -1, -1, -1, -1};
 
 s32 x3_moveScriptCategoryGet(unsigned int bit) {
     if (bit >= MVS_CATEGORY_BIT_COUNT) {
@@ -849,8 +848,8 @@ s32 x3_moveScriptCategoryGet(unsigned int bit) {
     return x3_gMoveScriptCategoryList[bit];
 }
 
-const char *x3_gMoveScriptPosDirNames[5] = {gMoveScriptPosNameGround, gMoveScriptPosNameAir, gMoveScriptPosNameHighest, 0,
-                                         gMoveScriptDirNameDownParallel};
+const char *x3_gMoveScriptPosDirNames[5] = {gMoveScriptPosNameGround, gMoveScriptPosNameAir, gMoveScriptPosNameHighest,
+                                            0, gMoveScriptDirNameDownParallel};
 
 const char *x3_gMoveScriptDirUpNamePtr = gMoveScriptDirNameUp;
 

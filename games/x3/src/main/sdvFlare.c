@@ -119,8 +119,8 @@ static int flarePassState(ZrState *state, u64 tex0, u64 alpha, int colorMask, in
     *height = 0;
     if (tex0 != 0) {
         /* The picture's own size: UV coordinates are texels of it. */
-        *width = (int)((float)(1 << ((tex0 >> 26) & 0xF)) / stScale[0] + 0.5f);
-        *height = (int)((float)(1 << ((tex0 >> 30) & 0xF)) / stScale[1] + 0.5f);
+        *width = (int)(zgs_console_div((float)(1 << ((tex0 >> 26) & 0xF)), stScale[0]) + 0.5f);
+        *height = (int)(zgs_console_div((float)(1 << ((tex0 >> 30) & 0xF)), stScale[1]) + 0.5f);
     }
     return 1;
 }
@@ -143,8 +143,8 @@ static void flareDrawPass(const ZrState *state, int width, int height, const Fla
         vertices[i].u = uSet[corner] ? (int32_t)flare->uvU << 4 : 0;
         vertices[i].v = vSet[corner] ? (int32_t)flare->uvV << 4 : 0;
     }
-    x3_draw_primitives(state, cornerCount == 2 ? X3_DRAW_SPRITES : X3_DRAW_TRIANGLE_STRIP, vertices, cornerCount,
-                       width, height);
+    x3_draw_primitives(state, cornerCount == 2 ? X3_DRAW_SPRITES : X3_DRAW_TRIANGLE_STRIP, vertices, cornerCount, width,
+                       height);
 }
 
 /* The ALPHA_1 words of the main pass by blend mode, textured mask or not: additive Cs * Ad + Cd (Cs * As + Cd),
@@ -238,10 +238,10 @@ void x3_sdvFlareQueueDraw(FlareSpriteDraw *flare) {
     }
     /* RGBAQ: the sprite's colour, the head's alpha in the alpha byte, Q 1.0. */
     rgba = (uint32_t)flare->colourR | ((uint32_t)flare->colourG << 8) | ((uint32_t)flare->colourB << 16) |
-           ((uint32_t)((u64)flare->fade & 0xFF) << 24);
+           ((uint32_t)(zgs_console_to_ulong(flare->fade) & 0xFF) << 24);
     /* FRAME_1 mask 0xFF000000: red, green and blue. */
-    if (flarePassState(&state, flare->pictureTex0, flareBlendWord(flare->blendMode, flare->maskTex0 != 0),
-                       ZR_WRITE_RGB, &width, &height)) {
+    if (flarePassState(&state, flare->pictureTex0, flareBlendWord(flare->blendMode, flare->maskTex0 != 0), ZR_WRITE_RGB,
+                       &width, &height)) {
         flareDrawPass(&state, width, height, flare, xy, cornerCount, (uint32_t)depth, rgba);
     }
     x3_frame_layer_end();
@@ -454,8 +454,8 @@ void x3_sdvFlareBlockDraw(SdvFlareOwner *block, int resourceType) {
         flareDraw.centre[1] = (float)cellY;
         flareDraw.centre[2] = (float)screen.z;
 
-        if (flareDraw.centre[0] < viewRect->x || viewRect->z < flareDraw.centre[0] || flareDraw.centre[1] < viewRect->y ||
-            viewRect->w < flareDraw.centre[1]) {
+        if (flareDraw.centre[0] < viewRect->x || viewRect->z < flareDraw.centre[0] ||
+            flareDraw.centre[1] < viewRect->y || viewRect->w < flareDraw.centre[1]) {
             continue;
         }
         dx = (viewRect->z - viewRect->x) * 0.5f - flareDraw.centre[0];

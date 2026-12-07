@@ -43,12 +43,8 @@ int x3_MMathMatrixBetweenVectors(Matrix4 *destination, const Vector4 *from, cons
 /* One 8-byte key of a keyframe track: frame and next are the key index
  * the cursor steps to; value is the sample the cursor takes from it. */
 
-
-
-
 extern int x3_sefPtAllocCount;
 extern short x3_sefPtFreeSlots[1104];
-
 
 SefTrackKey *x3_sefAdvanceTrackCursor(SefTrackKey *keys, SefTrackCursor *cursor);
 extern s16 sefInitialized;
@@ -80,13 +76,6 @@ int x3_sefGetDraw2DFlag(void) {
 int x3_sefGetDraw3DFlag(void) {
     return (int)x3_sefEffectTallies[44].laneCounts[2];
 }
-
-
-
-
-
-
-
 
 /* Returns the draw enabled flag: the second lane of the last tally. */
 s32 x3_sefGetDrawEnabledFlag(void) {
@@ -157,7 +146,7 @@ float x3_srsAtan2(float x, float y) {
         }
 
         if (x <= y) {
-            angle = x3_srsAtanTable[(int)(x * 1024.0f / y)];
+            angle = x3_srsAtanTable[(int)(zgs_console_div(x * 1024.0f, y))];
             if (y_is_positive) {
                 if (!x_is_positive) {
                     angle = -angle;
@@ -168,7 +157,7 @@ float x3_srsAtan2(float x, float y) {
                 angle += -3.1415927f;
             }
         } else {
-            angle = x3_srsAtanTable[(int)(y * 1024.0f / x)];
+            angle = x3_srsAtanTable[(int)(zgs_console_div(y * 1024.0f, x))];
             if (y_is_positive) {
                 if (x_is_positive) {
                     angle = 1.5707964f - angle;
@@ -263,7 +252,6 @@ void x3_sevFreePtAllocator(int freedSlot) {
         ring->freeTail = 0;
     }
 }
-
 
 /* One 8-byte key of a keyframe table: the time is read unsigned, link is the signed index of the next key (-1 ends
  * the track) and value is the sample the key holds. */
@@ -370,14 +358,13 @@ SefTrackKey16 *x3_sefAdvanceVectorTrackCursor(SefTrackKey16 *keys, SefTrackCurso
     return currentKey;
 }
 
-
 void x3_sefFreeEffectData(SefEffectSlot *slot, unsigned int index);
 
 /* Picks the four keys around keys[0] for a Hermite segment: the previous key (keys[0] itself at the first key),
  * the next key and the key after it, which follows the link of keys[1] when it has one. A key whose time is 4096
  * is the end of the track, so the next key then stays keys[0]. */
 void x3_MMathHermiteKeyNeighbors(SefHermiteKey *keys, SefHermiteKey **outPreviousKey, SefHermiteKey **outCurrentKey,
-                              SefHermiteKey **outNextKey, SefHermiteKey **outAfterNextKey) {
+                                 SefHermiteKey **outNextKey, SefHermiteKey **outAfterNextKey) {
     SefHermiteKey *previousKey;
     SefHermiteKey *nextKey;
     SefHermiteKey *afterNextKey;
@@ -411,7 +398,7 @@ float x3_sefEaseCurve(int easeMode, float time, float duration) {
     float doubled;
     float rate;
 
-    scale = 1.0f / duration;
+    scale = zgs_console_div(1.0f, duration);
     switch (easeMode) {
     case 1:
         doubled = scale + scale;
@@ -449,10 +436,10 @@ float x3_sefEaseCurve(int easeMode, float time, float duration) {
 #define SEF_CURVE_KIND_MASK 0xF
 #define SEF_CURVE_EASE_SHIFT 4
 
-
 struct MMathHermiteKey;
 void x3_MMathEvalHermiteKeys(Vector4 *outPoint, struct MMathHermiteKey *keys, float time);
-float x3_vu0CopyMatrixWithTranslation(Vector4 *dstMatrix, Matrix4 srcMatrix, Vector4 *translationRow, Vector4 *direction);
+float x3_vu0CopyMatrixWithTranslation(Vector4 *dstMatrix, Matrix4 srcMatrix, Vector4 *translationRow,
+                                      Vector4 *direction);
 
 /* Samples the vector track of cursor into cursor->value: advances the track, then eases the segment that starts at
  * the current key (a plain segment, or a Hermite one when its curve kind is SEF_CURVE_KIND_HERMITE). Returns 0
@@ -479,7 +466,7 @@ int x3_sefSampleVectorCurveTrack(SefHermiteKey *keys, SefVectorTrackCursor *curs
     keySpan = (float)((curveKey + 1)->key - keyStartTime);
     if (keySpan != 0.0f) {
         easedFraction = x3_sefEaseCurve(curveKey->curveFlags >> SEF_CURVE_EASE_SHIFT,
-                                     cursor->track.time - (float)keyStartTime, keySpan);
+                                        cursor->track.time - (float)keyStartTime, keySpan);
         switch (curveKey->curveFlags & SEF_CURVE_KIND_MASK) {
         case 0:
         default: x3_MMathLerpKeyPoint(trackValue, (Vector4 *)curveKey, (Vector4 *)(curveKey + 1), easedFraction); break;
@@ -487,7 +474,8 @@ int x3_sefSampleVectorCurveTrack(SefHermiteKey *keys, SefVectorTrackCursor *curs
             x3_MMathHermiteKeyNeighbors(curveKey, &previousKey, &currentKey, &nextKey, &afterNextKey);
             x3_MMathCalcHermitePrm(&prm, &tangent, (Vector4 *)previousKey, (Vector4 *)currentKey, (Vector4 *)nextKey,
                                    (Vector4 *)afterNextKey);
-            x3_MMathCalcHermite((float *)trackValue, &prm, &tangent, (Vector4 *)currentKey, (Vector4 *)nextKey, easedFraction);
+            x3_MMathCalcHermite((float *)trackValue, &prm, &tangent, (Vector4 *)currentKey, (Vector4 *)nextKey,
+                                easedFraction);
             break;
         }
     }
@@ -543,9 +531,9 @@ void x3_sefSampleTrack(SefTrackKey *keys, SefTrackCursor *cursor) {
         if (key->key == (key + 1)->key) {
             return;
         }
-        sample =
-            ((key + 1)->sampleValue - key->sampleValue) * ((cursor->time - key->key) / ((key + 1)->key - key->key)) +
-            key->sampleValue;
+        sample = ((key + 1)->sampleValue - key->sampleValue) *
+                     (zgs_console_div((cursor->time - key->key), ((key + 1)->key - key->key))) +
+                 key->sampleValue;
     }
     cursor->sampled = sample;
 }
@@ -563,9 +551,10 @@ void x3_sefSampleTrackTruncated(SefTrackKey *keys, SefTrackCursor *cursor) {
     if (key->key == (key + 1)->key) {
         return;
     }
-    sample = ((key + 1)->sampleValue - key->sampleValue) * ((cursor->time - key->key) / ((key + 1)->key - key->key)) +
+    sample = ((key + 1)->sampleValue - key->sampleValue) *
+                 (zgs_console_div((cursor->time - key->key), ((key + 1)->key - key->key))) +
              key->sampleValue;
-    cursor->sampled_s16 = sample;
+    cursor->sampled_s16 = (int)(sample);
 }
 
 /* Advances the keyframe cursor on keyTable and stores its sample value in cursor->sampled. */
@@ -623,8 +612,6 @@ void x3_sefNormalizeDifference(Vector4 *result, const Vector4 *first, const Vect
 typedef struct SefAlignedMatrix4 {
     AlignedVector4 r[4];
 } SefAlignedMatrix4;
-
-
 
 /* The motion parameters of the points of the line being stepped (sefMotionFloorCurve, 0x20 bytes), filled by
  * sefUpdateLineRecord and read by the point step. The record step writes the floor base from the actor of a record. */
@@ -746,7 +733,6 @@ void x3_sefEvaluateKeyTrackPoint(SefPoint *keyObject, Matrix4 transform) {
     *workPoint = sefCurvePointThroughMatrix(keyObject, matrixLength, *workPoint);
     SefClampPointToFloor(workPoint);
 }
-
 
 void x3_xglMatrix2Quaternion(Vector4 *quaternion, Matrix4 matrix);
 void *x3_vu0NormalizeXyzwTo(void *normalizedVector, void *inputVector);
@@ -1203,7 +1189,8 @@ void x3_sefUpdateDirectionState(SefPoint *state, int selector, int kind, int fla
                 x3_sefDirectionToAngles((Vector4 *)&direction, (const Vector4 *)&state->target,
                                         (const Vector4 *)anchor);
             } else {
-                x3_sefDirectionToAngles((Vector4 *)&direction, &SEF_SCRATCHPAD(Vector4, 0x240), (const Vector4 *)anchor);
+                x3_sefDirectionToAngles((Vector4 *)&direction, &SEF_SCRATCHPAD(Vector4, 0x240),
+                                        (const Vector4 *)anchor);
             }
         } else {
             x3_vu0QuatToMatrix(&state->matrix, &quaternion);
@@ -1246,14 +1233,16 @@ void x3_sefRotateBlockUpdate(SefPoint *rotateBlock, int computeNormalized) {
         if ((rotateBlock->flags & 0x8) != 0) {
             QuadwordCopyT0(&rotated, &rotateBlock->startRotation);
             if (x3_sefRequestKeyBlock.activeLine != 0) {
-                x3_vu0QuaternionMultiply(&rotated, &rotated, (Vector4 *)&x3_sefRequestKeyBlock.activeLine->baseRotation);
+                x3_vu0QuaternionMultiply(&rotated, &rotated,
+                                         (Vector4 *)&x3_sefRequestKeyBlock.activeLine->baseRotation);
             }
             x3_vu0QuaternionRotateAboutY(&rotated, &rotated, angles->y);
             x3_vu0QuaternionRotateAboutX(&rotated, &rotated, angles->x);
             x3_vu0QuaternionRotateAboutZ(&rotated, &rotated, angles->z);
         } else {
             if (x3_sefRequestKeyBlock.activeLine != 0) {
-                x3_vu0QuaternionRotateAboutY(&rotated, (Vector4 *)&x3_sefRequestKeyBlock.activeLine->baseRotation, angles->y);
+                x3_vu0QuaternionRotateAboutY(&rotated, (Vector4 *)&x3_sefRequestKeyBlock.activeLine->baseRotation,
+                                             angles->y);
                 x3_vu0QuaternionRotateAboutX(&rotated, &rotated, angles->x);
                 x3_vu0QuaternionRotateAboutZ(&rotated, &rotated, angles->z);
             } else {
@@ -1583,7 +1572,8 @@ s32 x3_sefAdvanceParticle(SefLineData *swLoad, s32 index, s32 frame) {
                 *partStart = part->position;
             }
             if (!SefCpuBlockInt(0x2C4)) {
-                x3_sefSampleColorTrack(x3_sefStepRefs.colorKeys, &part->colorCursor, (const Vector4 *)&part->colorScale);
+                x3_sefSampleColorTrack(x3_sefStepRefs.colorKeys, &part->colorCursor,
+                                       (const Vector4 *)&part->colorScale);
             }
             if (x3_sefStepRefs.alphaKeys) {
                 /* The alpha cursor is the short form of a track cursor: the truncated sample reads and writes only
@@ -1622,7 +1612,8 @@ s32 x3_sefAdvanceParticle(SefLineData *swLoad, s32 index, s32 frame) {
             }
             if (SefCpuBlockInt(0x2CC)) {
                 x3_sefAddLightPointsNearPoint((AlignedVector4 *)lightPoint, part->color,
-                                              part->scaleValue.x * x3_sefPlacePart(part, lightPoint, SefCpuBlockInt(0x2D0)));
+                                              part->scaleValue.x *
+                                                  x3_sefPlacePart(part, lightPoint, SefCpuBlockInt(0x2D0)));
             }
             if (SefCpuBlockInt(0x2D8)) {
                 x3_sefAdvanceImageAnimation(swLoad, part, 0, x3_sefKeyframeStepBlock.trackStep);
@@ -1664,8 +1655,8 @@ s32 x3_sefAdvanceParticle(SefLineData *swLoad, s32 index, s32 frame) {
                 part->offset = zgs_vec_sub_xyz(part->position, *partStart);
             }
             if (swLoad->events != 0 && part->packets.packet->resourceKind == 6) {
-                x3_sefQueueEffectEvents((s16)((f32)swLoad->frame / 1000.0f - (f32)part->birthFrame), part->eventCursor,
-                                        swLoad->events, part->packets.packet->image,
+                x3_sefQueueEffectEvents((s16)(int)((f32)swLoad->frame / 1000.0f - (f32)part->birthFrame),
+                                        part->eventCursor, swLoad->events, part->packets.packet->image,
                                         x3_sefCurrentEffectRecord->recordIndex, handle);
             }
             if (x3_sefCurrentEffectRecord->effectKey == 0x1006402A) {
@@ -1803,7 +1794,6 @@ typedef struct SefLineScript {
     short dropFlag;           /* +0x0E: nonzero drops the line (it is not attached) */
 } SefLineScript;
 
-
 static const unsigned char *sLineScriptBase;
 extern s32 x3_gSefFieldTypeFlags[];
 
@@ -1854,7 +1844,7 @@ static inline int sefIsVectorNonZero(DoublewordVector4 *vector) {
 /* Initializes one effect line: clears its state, takes the key and line table pointers from the script and
    derives its start frame, gravity, collision, rotation, scale and direction from the first key of each track. */
 void x3_sefInitLine(SefLineData *line, s32 startTime, s32 startFrame, SefLineScript *lineScript, s32 lineLink,
-                 s32 requestCount, s32 inUseFlags, s32 lineKind) {
+                    s32 requestCount, s32 inUseFlags, s32 lineKind) {
     unsigned short *keyTable;
     unsigned short *lineTable;
     s32 countIsZero;
@@ -2111,7 +2101,8 @@ void x3_sefFreeLineData(int lineIndex) {
  * returns how many it made. */
 /* The texture word of an image packet: the image by its base block and its palette by its block, the buffer width in
  * units of 64 pixels, the pixel format, the width and height exponents, the texture's alpha used, modulated by the
- * colour, and a palette of 32-bit colours loaded with the draw. x3_effect_texture finds the picture by the two blocks. */
+ * colour, and a palette of 32-bit colours loaded with the draw. x3_effect_texture finds the picture by the two blocks.
+ */
 static unsigned long long sefImageTexWord(const SvTypeListEntry *image, const SvTypeListEntry *palette, int format) {
     return ((unsigned long long)image->basePointer & 0x3FFF) |
            ((unsigned long long)((image->bufferWidthPixels >> 6) & 0x3F) << 14) |
@@ -2169,8 +2160,7 @@ int x3_sefAnalyzeAnim(SefLineData *animObject) {
                     psm = image->bitsPerPixel == 8 ? SEF_GS_PSMT8 : SEF_GS_PSMT4;
                     imagePacket->image = image->data;
                     imagePacket->palette = palette->data;
-                    imagePacket->tex0 =
-                        sefImageTexWord(image, palette, psm);
+                    imagePacket->tex0 = sefImageTexWord(image, palette, psm);
                     if (animRecords[packetCount].secondaryImageId != 0 &&
                         *(altPaletteId = &animRecords[packetCount].secondaryPaletteId) != 0) {
                         image = x3_svGetImageListItem(mapperIndex, animRecords[packetCount].secondaryImageId);
@@ -2238,7 +2228,6 @@ typedef struct SefEffectRequest {
     s16 unk_64;
     s16 unk_66;
 } SefEffectRequest;
-
 
 s32 x3_sefFindSearchKey(const SefSearchOwner *owner, s32 key);
 int x3_sdvAllocAlter(SefEffectRequest *request, const void *specialTag, int partArg);
@@ -2636,7 +2625,8 @@ int x3_sefEmitLocalEffectSteps(SefLineData *localData, int slotIndex) {
             activeCount--;
             x3_gSefActiveLinkIndex = partKind;
             timeLeft = localData->lifeLeft;
-            x3_gSefLinkedMotionObject = part = x3_sefActiveLineIndex >= 0 ? &x3_sefPtAllocatorState->points[partKind] : 0;
+            x3_gSefLinkedMotionObject = part =
+                x3_sefActiveLineIndex >= 0 ? &x3_sefPtAllocatorState->points[partKind] : 0;
 
             ageDiff = lineFrames - (float)part->birthFrame;
             if (localData->kind == 12) {
@@ -2672,7 +2662,8 @@ int x3_sefEmitLocalEffectSteps(SefLineData *localData, int slotIndex) {
                     if (x3_gSefLinkedMotionObject != 0) {
                         if (blendOffset && triangle != 0.0f) {
                             blendVec = zgs_vec_scale_xyz(x3_gSefLinkedMotionObject->offset, frac);
-                            x3_gSefCurrentPartPosition = zgs_vec_sub_xyz(x3_gSefLinkedMotionObject->parentPosition, blendVec);
+                            x3_gSefCurrentPartPosition =
+                                zgs_vec_sub_xyz(x3_gSefLinkedMotionObject->parentPosition, blendVec);
                         } else {
                             x3_gSefCurrentPartPosition = x3_gSefLinkedMotionObject->parentPosition;
                         }
@@ -2729,10 +2720,11 @@ int x3_sefEmitLocalEffectSteps(SefLineData *localData, int slotIndex) {
                 if (0.0f < frac && frac < 1.0f) {
                     if (saved0Set) {
                         x3_sefGetPosition(&localData->emitPoint, &localData->positionValue, key0Value);
-                        x3_MMathLerpKeyPoint(&localData->emitPoint, &SEF_SCRATCHPAD(AlignedVector4, 0x40), &localData->emitPoint,
-                                          frac);
+                        x3_MMathLerpKeyPoint(&localData->emitPoint, &SEF_SCRATCHPAD(AlignedVector4, 0x40),
+                                             &localData->emitPoint, frac);
                     } else {
-                        x3_MMathLerpKeyPoint(&blendVec, &SEF_SCRATCHPAD(AlignedVector4, 0x0), &localData->positionValue, frac);
+                        x3_MMathLerpKeyPoint(&blendVec, &SEF_SCRATCHPAD(AlignedVector4, 0x0), &localData->positionValue,
+                                             frac);
                         x3_sefGetPosition(&localData->emitPoint, &blendVec, key0Value);
                     }
                 } else {
@@ -2747,10 +2739,11 @@ int x3_sefEmitLocalEffectSteps(SefLineData *localData, int slotIndex) {
                 if (0.0f < frac && frac < 1.0f) {
                     if (saved1Set) {
                         x3_sefGetPosition(&localData->secondEmitPoint, &localData->secondPosition, key1Value);
-                        x3_MMathLerpKeyPoint(&localData->secondEmitPoint, &SEF_SCRATCHPAD(AlignedVector4, 0x50), &localData->secondEmitPoint,
-                                          frac);
+                        x3_MMathLerpKeyPoint(&localData->secondEmitPoint, &SEF_SCRATCHPAD(AlignedVector4, 0x50),
+                                             &localData->secondEmitPoint, frac);
                     } else {
-                        x3_MMathLerpKeyPoint(&blendVec, &SEF_SCRATCHPAD(AlignedVector4, 0x10), &localData->secondPosition, frac);
+                        x3_MMathLerpKeyPoint(&blendVec, &SEF_SCRATCHPAD(AlignedVector4, 0x10),
+                                             &localData->secondPosition, frac);
                         x3_sefGetPosition(&localData->secondEmitPoint, &blendVec, key1Value);
                     }
                 } else {
@@ -2803,8 +2796,8 @@ int x3_svInitItemDrawKind(SefPartTransform *partTransform, SefLineData *drawItem
                           struct XenoActor *scaleKey200);
 
 /* Advances one line of an effect slot (lineSlot is its place in the slot): ages its life and frees it, with the lines
- * linked to it, when the life runs out (returns 0). Otherwise it refreshes the motion values, samples the line's tracks,
- * emits its points and steps them, and returns 1. */
+ * linked to it, when the life runs out (returns 0). Otherwise it refreshes the motion values, samples the line's
+ * tracks, emits its points and steps them, and returns 1. */
 int x3_sefUpdateLineRecord(SefEffectSlot *slot, SefLineData *line, int unusedArg, int lineSlot, int mode) {
     AlignedVector4 basePoint;
     int done = 0, i, j, pointKind;
@@ -2902,9 +2895,10 @@ int x3_sefUpdateLineRecord(SefEffectSlot *slot, SefLineData *line, int unusedArg
     itemDraw = &x3_gSdvCameraPartTransform;
     itemDraw->scaled = 0;
     if (line->inUse & 0x2000) {
-        x3_svInitItemDrawKind(itemDraw, line, x3_sefCurrentEffectRecord->actors[0], x3_sefCurrentEffectRecord->actors[1]);
+        x3_svInitItemDrawKind(itemDraw, line, x3_sefCurrentEffectRecord->actors[0],
+                              x3_sefCurrentEffectRecord->actors[1]);
         if (itemDraw->scaled != 0) {
-            drawState->floorY += itemDraw->position.y - itemDraw->position.y / itemDraw->scale;
+            drawState->floorY += itemDraw->position.y - zgs_console_div(itemDraw->position.y, itemDraw->scale);
         }
     }
     x3_sefStepRefs.line = line;
@@ -2962,7 +2956,6 @@ s32 x3_sefFindFreeEffectSlot(void) {
     }
     return -1;
 }
-
 
 /* Releases an effect slot: frees its 32 line records, clears its header and moves the free-slot cursor here. */
 void x3_sefReleaseEffectSlot(s32 effectIndex) {
@@ -3044,17 +3037,10 @@ void x3_sefApplyRequestKeyBits(int wordMask, int flagBits, int setBits) {
     }
 }
 
-
 void x3_sefSetEntryFlagsByKey(const struct XenoActor *key, int flagBits);
-
-
-
-
-
 
 extern void x3_svSceneFlagsClear(int);
 extern void x3_sbStudioCameraResetIfFlagged(void);
-
 
 /* Returns the effect slot at handle when 0 <= handle < sefEffectSlotCount, else 0. */
 static inline SefEffectSlot *SefLineSlotAt(int handle) {
@@ -3112,7 +3098,8 @@ int x3_sefRunEffectSlotScript(short *slotHandle, int now, int unusedArg, int mod
     if (slot->events == 0) {
         return 0;
     }
-    if ((int)((x3_gSbStudioBlock[2] >> 2) & 3) == 0 && x3_sefRequestKeyBlock.waitHit == 0 && !(slot->flags & 0x40000000) &&
+    if ((int)((x3_gSbStudioBlock[2] >> 2) & 3) == 0 && x3_sefRequestKeyBlock.waitHit == 0 &&
+        !(slot->flags & 0x40000000) &&
         (float)slot->effectKind + x3_sefKeyframeStepBlock.recordStep * -5.0f <= (float)now && (slot->flags & 1)) {
         x3_sefSetEntryFlagsByKey(x3_sefRequestKeyBlock.target, 0x40000000);
         slot->flags |= 0x40000000;
@@ -3202,7 +3189,8 @@ int x3_sefRunEffectSlotScript(short *slotHandle, int now, int unusedArg, int mod
                     if (slot->lineCount >= 32) {
                         break;
                     }
-                    script = x3_scGetImmAdrImmIdx2(sLineScriptBase, (unsigned short *)slot->events, slot->lineCount * 7);
+                    script =
+                        x3_scGetImmAdrImmIdx2(sLineScriptBase, (unsigned short *)slot->events, slot->lineCount * 7);
                     if (script == 0) {
                         break;
                     }
@@ -3249,7 +3237,8 @@ int x3_sefRunEffectSlotScript(short *slotHandle, int now, int unusedArg, int mod
                     if (link >= 0) {
                         link = slot->lineHandles[link];
                     }
-                    /* The original stores a word here, its high half lands on gSefNoHandleSentinel, which nothing reads. */
+                    /* The original stores a word here, its high half lands on gSefNoHandleSentinel, which nothing
+                     * reads. */
                     x3_gSefPendingLineHandle = lineHandle;
                     x3_sefActiveLineIndex = link;
                     if (x3_sefUpdateLineRecord(slot, line, elapsed, i, mode)) {
@@ -3298,11 +3287,10 @@ void x3_sefClearEffectRecordTails(void) {
     }
 }
 
-
 extern s32 x3_gSefAllocRecordCursor;
 
-/* Claims the next free record (no slot list) for the slot list ownerId, scanning circularly from gSefAllocRecordCursor; returns
- * its index or -1. */
+/* Claims the next free record (no slot list) for the slot list ownerId, scanning circularly from gSefAllocRecordCursor;
+ * returns its index or -1. */
 s32 x3_sefClaimAllocRecord(const unsigned short *ownerId) {
 
     s32 end = (x3_gSefAllocRecordCursor + x3_sefEffectRecordCount - 1) % x3_sefEffectRecordCount;
@@ -3380,8 +3368,6 @@ void x3_sefReleaseEffectRecord(s32 recordIndex) {
     }
 }
 
-
-
 /* Sets the hit flag 0x4000000 on record when the key list is a hit: a key of kind 0, or a key whose table entry
  * holds 0x2000 at immediate 1. The scan ends at the end key (time 0x1000). */
 void x3_sefScanRecordKeysHit(SefEffectRecord *record, const SefScriptEvent *keys) {
@@ -3410,7 +3396,6 @@ void x3_sefScanRecordKeysHit(SefEffectRecord *record, const SefScriptEvent *keys
     }
 }
 
-
 typedef struct SefSpawnItem {
     s16 id;
     s16 p2;
@@ -3420,7 +3405,6 @@ typedef struct SefSpawnItem {
     u8 ka;
     u8 kb;
 } SefSpawnItem;
-
 
 /* Returns effect slot i when 0 <= i < sefEffectSlotCount, else 0. */
 static inline SefEffectSlot *SefSpawnSlotAt(s32 i) {
@@ -3496,18 +3480,10 @@ s32 x3_sefSpawnRecordItems(const SefSpawnItem *item, s32 recordIndex, s32 flag) 
     return spawned;
 }
 
-
-
-
-
-
 s8 x3_sefClaimTableSlot(void);
 s32 x3_sefGetBattlePoint(AlignedVector4 *o, s32 i, s32 t);
 
-
-
 int x3_sefReadProbePoint(XenoActor *source, int pointIndex, Vector4 *out, int useCameraView);
-
 
 void x3_sefSetMatrixOrUnit(Matrix4 *destinationMatrix, const XenoActor *sourceMatrix);
 int x3_sefActorMulLocalMatrix(XenoActor *actor, int nodeKey, Matrix4 *combinedMatrix, int multiplyLocal);
@@ -3555,7 +3531,8 @@ void x3_sefClaimDirectionSlots(int recordIndex) {
         slotItems = SefLineSlotAt(record->slotIds[slotIndex]);
         if (slotItems != 0 && SefSlotHasScript(slotItems->events)) {
             for (keyIndex = 0; slotItems != 0 && slotItems->events[keyIndex].startTime < 0x1000; keyIndex++) {
-                const short *keyEntry1 = x3_scGetImmAdrImmIdx2(record->scriptBase, (unsigned short *)slotItems->events, keyIndex * 7);
+                const short *keyEntry1 =
+                    x3_scGetImmAdrImmIdx2(record->scriptBase, (unsigned short *)slotItems->events, keyIndex * 7);
                 if (keyEntry1 != 0) {
                     const short *keyEntry2 = x3_scGetImmAdrImmIdx2(record->scriptBase, (unsigned short *)keyEntry1, 0);
                     const short *keyEntry3 = x3_scGetImmAdrImmIdx2(record->scriptBase, (unsigned short *)keyEntry1, 1);
@@ -3608,8 +3585,7 @@ void x3_sefClaimDirectionSlots(int recordIndex) {
         record->bytes144[1] = -1;
         record->bytes144[4] = -1;
     }
-    if (record->actors[0] != 0 &&
-        record->actors[1] != 0 && (directionBits & 0xC)) {
+    if (record->actors[0] != 0 && record->actors[1] != 0 && (directionBits & 0xC)) {
         Matrix4 *m;
         record->bytes144[2] = x3_sefClaimTableSlot();
         m = x3_sefGetActiveTableSlot(record->bytes144[2]);
@@ -3631,8 +3607,7 @@ void x3_sefClaimDirectionSlots(int recordIndex) {
             record->bytes144[2] = -1;
         }
     } else if (record->actors[1] != 0 && (directionBits & 0xC)) {
-        record->bytes144[2] =
-            record->bytes144[1];
+        record->bytes144[2] = record->bytes144[1];
     } else {
         record->bytes144[2] = -1;
     }
@@ -3661,8 +3636,6 @@ void x3_sefClaimDirectionSlots(int recordIndex) {
     }
     record->flags |= 0x1000;
 }
-
-
 
 /* Returns the effect slot at index (0x6C bytes each) when in range, else 0. */
 static inline SefEffectSlot *sefEffectSlotFor(int index) {
@@ -3697,9 +3670,6 @@ int x3_sefCountAndMarkActiveSlots(SefEffectRecord *schedule) {
     }
     return count;
 }
-
-
-
 
 int x3_svFindEffectMapperIndex(int kind);
 
@@ -3804,16 +3774,14 @@ int x3_sefScheduleEffectRecord(unsigned short *table, const SefLinkedContext *re
 }
 
 /* Schedules an effect record for tableId at the given request and offset, with the fixed 0 and 1 arguments. */
-int x3_sefCreateScheduler(unsigned short *tableId, const SefLinkedContext *scheduleRequest, const Vector4 *scheduleOffset,
-                          const void *loadTag, int reuseIndex) {
+int x3_sefCreateScheduler(unsigned short *tableId, const SefLinkedContext *scheduleRequest,
+                          const Vector4 *scheduleOffset, const void *loadTag, int reuseIndex) {
     return x3_sefScheduleEffectRecord(tableId, scheduleRequest, scheduleOffset, loadTag, 0, reuseIndex, 1, 0);
 }
-
 
 extern f32 x3_MMathMakeRandomSigned(void);
 
 void x3_sefApplyMatrixVector(Vector4 *transformedVector, Matrix4 *matrix, Vector4 *vector);
-
 
 /* Jitters the position of target from the noise of two probe points of the actor pathId, and sets the scale of
  * target for kind 2. */
@@ -3835,11 +3803,10 @@ void x3_sefApplyRequestJitter(const SefEffectRecord *source, SefEffectRecord *ta
         if (((unsigned short)source->word78 >> 8) == 2) {
 
             target->position.z = 0.0f;
-            target->scalePercent = (u16)((x3_sefRandf() * 0.1f + 0.9f) * source->scalePercent);
+            target->scalePercent = (u16)zgs_console_to_uint((x3_sefRandf() * 0.1f + 0.9f) * source->scalePercent);
         }
     }
 }
-
 
 /* Runs the effect callbacks of one request state. Kind 2 states (high byte of the
  * kind word is 2) use one fixed key: 0x136006 for kind 1, 0x136007 for kind 3.
@@ -3928,7 +3895,6 @@ int x3_sefCameraSelectIsLinked(void) {
     return cameraSelect == 2;
 }
 
-
 int x3_sefCopyProbeView(Matrix4 *destination, const XenoActor *source);
 
 /* Copies the probe view of an actor into destination: its second joint matrix when the camera select is 2 and the
@@ -3963,7 +3929,6 @@ void x3_sefSetMatrixOrUnit(Matrix4 *destinationMatrix, const XenoActor *sourceMa
     zgs_vec_store((*destinationMatrix)[3], zgs_vec_origin());
 }
 
-
 #define SEF_KEY_VIEW (&x3_sefRequestKeyBlock)
 
 extern Vector4 x3_gSefDepthOffsetVector;
@@ -3974,7 +3939,7 @@ SefEntry *x3_sefFindEntryById(const struct XenoActor *key);
  * mode (bits 2-3 of x3_gSbStudioBlock[2]) decides whether actors 2 and 3 count.
  * Sets the scale, which the original kept in the z of the depth offset vector. */
 void x3_sefFillRequestKeyBlock(struct XenoActor *source, struct XenoActor *target, struct XenoActor *actor0,
-                            struct XenoActor *actor1, struct XenoActor *actor2, struct XenoActor *actor3) {
+                               struct XenoActor *actor1, struct XenoActor *actor2, struct XenoActor *actor3) {
     Vector4 subtrahend;
     Vector4 minuend;
 
@@ -4022,7 +3987,8 @@ void x3_sefFillRequestKeyBlock(struct XenoActor *source, struct XenoActor *targe
         minuend.y = 0;
         x3_sefSetSlotDirectionBetween(SEF_KEY_VIEW->directionMatrix, &minuend, &subtrahend, &x3_sefDefaultAxis[0]);
         {
-            memcpy(SEF_KEY_VIEW->directionMatrix[3], SEF_KEY_VIEW->kind512Matrix[3], sizeof(SEF_KEY_VIEW->directionMatrix[3]));
+            memcpy(SEF_KEY_VIEW->directionMatrix[3], SEF_KEY_VIEW->kind512Matrix[3],
+                   sizeof(SEF_KEY_VIEW->directionMatrix[3]));
         }
     } else {
         QuadwordCopyMatrixT0(SEF_KEY_VIEW->directionMatrix, SEF_KEY_VIEW->kind512Matrix);
@@ -4033,7 +3999,6 @@ void x3_sefFillRequestKeyBlock(struct XenoActor *source, struct XenoActor *targe
         x3_gSefDepthOffsetVector.z = x3_sefGetEntryScale(target) * 0.1f;
     }
 }
-
 
 struct XglCamera;
 
@@ -4091,8 +4056,7 @@ void x3_sefApplySlotTimeScale(SefEffectRecord *records) {
                     camera = x3_xglStudioGetCamera2(0);
                     x3_sefKeyframeStepBlock.frameStep =
                         (float)(int)(((camera->defaultScale *
-                                       ((float)x3_sefKeyframeStepBlock.stepThousandths /
-                                        thousandthsPerFrame)) +
+                                       ((float)x3_sefKeyframeStepBlock.stepThousandths / thousandthsPerFrame)) +
                                       0.0001f) *
                                      thousandthsPerFrame) /
                         thousandthsPerFrame;
@@ -4106,9 +4070,8 @@ void x3_sefApplySlotTimeScale(SefEffectRecord *records) {
     }
 }
 
-
 int x3_sefBuildEffectMatrix(const Vector4 *rotation, const Vector4 *translation, const Vector4 *scale,
-                         Matrix4 *effectMatrix);
+                            Matrix4 *effectMatrix);
 
 /* Adds the lane tallies of every line of the record's slots to the tally of its model:
  * one term per line, sized by its header and tail words and entry count. */
@@ -4273,10 +4236,9 @@ int x3_sefRunEffectRecords(SefEffectRecord *only) {
     x3_sefCameraMatrixBlock.p90 = &activeCamera->travel.inverseTransform;
     x3_sefCameraMatrixBlock.m40.r[3].y = 0.0f;
     /* The camera motion of this frame: xyz of the difference, w of the current row. */
-    x3_sefCameraMatrixBlock.v80 =
-        zgs_vec_sub_xyz(x3_sefCameraMatrixBlock.m0.r[3], x3_sefCameraMatrixBlock.m40.r[3]);
-    x3_sefKeyframeStepBlock.frameStep = sefRoundFrames(
-        x3_xglStudioGetCamera2(0)->defaultScale * ((float)x3_sefKeyframeStepBlock.stepThousandths / 1000.0f));
+    x3_sefCameraMatrixBlock.v80 = zgs_vec_sub_xyz(x3_sefCameraMatrixBlock.m0.r[3], x3_sefCameraMatrixBlock.m40.r[3]);
+    x3_sefKeyframeStepBlock.frameStep = sefRoundFrames(x3_xglStudioGetCamera2(0)->defaultScale *
+                                                       ((float)x3_sefKeyframeStepBlock.stepThousandths / 1000.0f));
     if (only == 0) {
         x3_sefApplySlotTimeScale(x3_sefEffectRecords);
     }
@@ -4321,7 +4283,8 @@ int x3_sefRunEffectRecords(SefEffectRecord *only) {
                 if (((x3_gSefRecordKeyLatch >> 28) & 3) == 1 && record->actors[0] != 0) {
                     x3_sefMotionFloorCurve.floorBase = record->actors[0]->position.y;
                 }
-                x3_sefGetGroupCenter(&x3_sefEffectEntryTable.originVector.x, x3_gSefRecordKeyLatch, record->createdStep);
+                x3_sefGetGroupCenter(&x3_sefEffectEntryTable.originVector.x, x3_gSefRecordKeyLatch,
+                                     record->createdStep);
                 record->position.w = 1.0f;
                 if (x3_sefBuildEffectMatrix((const Vector4 *)&record->rotation, (const Vector4 *)&record->position,
                                             (const Vector4 *)&record->scale, 0)) {
@@ -4412,7 +4375,8 @@ void x3_sefUpdateEntryLights(void) {
 }
 
 /* Adds or updates the entry of object: a new entry takes mode value and a half height from sefReadProbePoint and its
- * camera scale (the y scale of the actor when cameraSelect is 0), clamped to [0.25, 4]. Does nothing past 24 entries. */
+ * camera scale (the y scale of the actor when cameraSelect is 0), clamped to [0.25, 4]. Does nothing past 24 entries.
+ */
 void x3_sefRegisterEntry(XenoActor *object, int value) {
     int index;
     Vector4 scratch;
@@ -4603,37 +4567,37 @@ int x3_sefReadProbePoint(XenoActor *source, int pointIndex, Vector4 *out, int us
 }
 
 const Vector4 x3_sefStudioPatternEven[16] = {{0.0f, 2.0f, 2.0f, 1.0f},
-                                           {0.400000006f, 0.800000012f, 2.0f, 1.0f},
-                                           {-0.200000003f, 1.10000002f, 2.0f, 1.0f},
-                                           {0.400000006f, 0.800000012f, 2.0f, 1.0f},
-                                           {0.200000003f, 1.10000002f, 2.0f, 1.0f},
-                                           {-0.100000001f, 0.0f, 2.0f, 1.0f},
-                                           {-0.100000001f, 0.600000024f, 2.0f, 1.0f},
-                                           {0.100000001f, 0.0f, 2.0f, 1.0f},
-                                           {0.100000001f, 0.600000024f, 2.0f, 1.0f},
-                                           {0.0f, 0.0f, 2.0f, 1.0f},
-                                           {0.0f, 0.0f, 2.0f, 1.0f},
-                                           {0.0f, 0.0f, 2.0f, 1.0f},
-                                           {0.0f, 0.0f, 2.0f, 1.0f},
-                                           {0.0f, 1.70000005f, 2.0f, 1.0f},
-                                           {0.0f, 1.54999995f, 2.1500001f, 1.0f},
-                                           {0.0f, 1.29999995f, 2.1500001f, 1.0f}};
+                                             {0.400000006f, 0.800000012f, 2.0f, 1.0f},
+                                             {-0.200000003f, 1.10000002f, 2.0f, 1.0f},
+                                             {0.400000006f, 0.800000012f, 2.0f, 1.0f},
+                                             {0.200000003f, 1.10000002f, 2.0f, 1.0f},
+                                             {-0.100000001f, 0.0f, 2.0f, 1.0f},
+                                             {-0.100000001f, 0.600000024f, 2.0f, 1.0f},
+                                             {0.100000001f, 0.0f, 2.0f, 1.0f},
+                                             {0.100000001f, 0.600000024f, 2.0f, 1.0f},
+                                             {0.0f, 0.0f, 2.0f, 1.0f},
+                                             {0.0f, 0.0f, 2.0f, 1.0f},
+                                             {0.0f, 0.0f, 2.0f, 1.0f},
+                                             {0.0f, 0.0f, 2.0f, 1.0f},
+                                             {0.0f, 1.70000005f, 2.0f, 1.0f},
+                                             {0.0f, 1.54999995f, 2.1500001f, 1.0f},
+                                             {0.0f, 1.29999995f, 2.1500001f, 1.0f}};
 const Vector4 x3_sefStudioPatternOdd[16] = {{0.0f, 2.0f, -2.0f, 1.0f},
-                                          {0.400000006f, 0.800000012f, -2.0f, 1.0f},
-                                          {-0.200000003f, 1.10000002f, -2.0f, 1.0f},
-                                          {0.400000006f, 0.800000012f, -2.0f, 1.0f},
-                                          {0.200000003f, 1.10000002f, -2.0f, 1.0f},
-                                          {-0.100000001f, 0.0f, -2.0f, 1.0f},
-                                          {-0.100000001f, 0.600000024f, -2.0f, 1.0f},
-                                          {0.100000001f, 0.0f, -2.0f, 1.0f},
-                                          {0.100000001f, 0.600000024f, -2.0f, 1.0f},
-                                          {0.0f, 0.0f, -2.0f, 1.0f},
-                                          {0.0f, 0.0f, -2.0f, 1.0f},
-                                          {0.0f, 0.0f, -2.0f, 1.0f},
-                                          {0.0f, 0.0f, -2.0f, 1.0f},
-                                          {0.0f, 1.70000005f, -2.0f, 1.0f},
-                                          {0.0f, 1.54999995f, -1.85000002f, 1.0f},
-                                          {0.0f, 1.29999995f, -1.85000002f, 1.0f}};
+                                            {0.400000006f, 0.800000012f, -2.0f, 1.0f},
+                                            {-0.200000003f, 1.10000002f, -2.0f, 1.0f},
+                                            {0.400000006f, 0.800000012f, -2.0f, 1.0f},
+                                            {0.200000003f, 1.10000002f, -2.0f, 1.0f},
+                                            {-0.100000001f, 0.0f, -2.0f, 1.0f},
+                                            {-0.100000001f, 0.600000024f, -2.0f, 1.0f},
+                                            {0.100000001f, 0.0f, -2.0f, 1.0f},
+                                            {0.100000001f, 0.600000024f, -2.0f, 1.0f},
+                                            {0.0f, 0.0f, -2.0f, 1.0f},
+                                            {0.0f, 0.0f, -2.0f, 1.0f},
+                                            {0.0f, 0.0f, -2.0f, 1.0f},
+                                            {0.0f, 0.0f, -2.0f, 1.0f},
+                                            {0.0f, 1.70000005f, -2.0f, 1.0f},
+                                            {0.0f, 1.54999995f, -1.85000002f, 1.0f},
+                                            {0.0f, 1.29999995f, -1.85000002f, 1.0f}};
 /* Refreshes the probe points of every effect entry with an object: the local matrices and the local and camera points
  * of each of its 51 indices. An entry whose model has no key takes the studio pattern (sefStudioPatternOdd for odd
  * entries, sefStudioPatternEven otherwise) instead, when the studio flag is on. */
@@ -4650,8 +4614,8 @@ void x3_sefRefreshProbePoints(void) {
             memset(entry->pointFlags, 0, sizeof(entry->pointFlags));
             if (nodeTable != 0 && nodeTable->count != 0) {
                 for (pointIndex = 0; pointIndex < 0x33; pointIndex++) {
-                    if (x3_sefActorMulLocalMatrix(entry->owner, pointIndex, (Matrix4 *)entry->matrices[pointIndex], 1) !=
-                            0 &&
+                    if (x3_sefActorMulLocalMatrix(entry->owner, pointIndex, (Matrix4 *)entry->matrices[pointIndex],
+                                                  1) != 0 &&
                         x3_sefReadProbePoint(entry->owner, pointIndex, &entry->localPoints[pointIndex], 0) != 0 &&
                         x3_sefReadProbePoint(entry->owner, pointIndex, &entry->cameraPoints[pointIndex], 1) != 0) {
                         entry->pointFlags[pointIndex] = 1;
@@ -4714,8 +4678,8 @@ void x3_sefFlushPendingEffectSetup(void) {
         /* JP: sefInitEffectCf(void)をymInitTypeEffect(YMINIT_CF_TYPE)に変えてください
          * EN: Change sefInitEffectCf(void) to ymInitTypeEffect(YMINIT_CF_TYPE). */
         x3_debugLogSourcePosition("seft.euc.c", 0x1709,
-                               "sefInitEffectCf(void)\244\362ymInitTypeEffect(YMINIT_CF_TYPE)"
-                               "\244\313\312\321\244\250\244\306\244\257\244\300\244\265\244\244");
+                                  "sefInitEffectCf(void)\244\362ymInitTypeEffect(YMINIT_CF_TYPE)"
+                                  "\244\313\312\321\244\250\244\306\244\257\244\300\244\265\244\244");
     }
     x3_sefSetSceneMode(1);
 }
@@ -4729,8 +4693,8 @@ void x3_sefFlushPendingEffectTeardown(void) {
         /* JP: sefDestroyEffectCf(void)をymDestroyEffect(void)に変えてください
          * EN: Change sefDestroyEffectCf(void) to ymDestroyEffect(void). */
         x3_debugLogSourcePosition("seft.euc.c", 0x1719,
-                               "sefDestroyEffectCf(void)\244\362ymDestroyEffect(void)"
-                               "\244\313\312\321\244\250\244\306\244\257\244\300\244\265\244\244");
+                                  "sefDestroyEffectCf(void)\244\362ymDestroyEffect(void)"
+                                  "\244\313\312\321\244\250\244\306\244\257\244\300\244\265\244\244");
         x3_sefTeardownPending = 0;
     }
     x3_sefResetEffectWorld();
@@ -4880,10 +4844,9 @@ void x3_sefDrawEffect3DFlagged(void) {
     x3_sefDraw3DForced = 0;
 }
 
-
 /* Creates a scheduler record for a positive request key: the key is copied into the request block, scScriptLookup gives
- * the slot range it needs, and the new record gets flags 0x140, loses SEF_NEW_RECORD_FLAG and gains 0x800000 when sefScriptKind
- * is 0x3D. Returns the record, or null when nothing was created. */
+ * the slot range it needs, and the new record gets flags 0x140, loses SEF_NEW_RECORD_FLAG and gains 0x800000 when
+ * sefScriptKind is 0x3D. Returns the record, or null when nothing was created. */
 SefEffectRecord *x3_sefCreateScheduledRequest(const SefLinkedContext *requestKey) {
     s32 count;
     ScScript *script;
@@ -5056,7 +5019,8 @@ int x3_sefSetSlotDirectionFromVector(Matrix4 *directionMatrix, const Vector4 *di
     int isZeroDirection;
 
     /* The x, y and z words are tested as bits, so a negative zero counts as not zero. */
-    isZeroDirection = (zgs_vec_float_bits(direction->x) | zgs_vec_float_bits(direction->y) | zgs_vec_float_bits(direction->z)) == 0;
+    isZeroDirection =
+        (zgs_vec_float_bits(direction->x) | zgs_vec_float_bits(direction->y) | zgs_vec_float_bits(direction->z)) == 0;
     if (isZeroDirection == 0) {
         AlignedVector4 axis = x3_sefDefaultAxis[0];
         AlignedVector4 to;
@@ -5201,10 +5165,10 @@ float x3_gSrsAtanTable[1025] = {
     0.783441f, 0.783931f, 0.784421f, 0.78491f,  0.785398f,
 };
 unsigned short x3_gSefPartIdsKey141[32] = {0x104, 0x105, 0x106, 0x107, 0x108, 0x109, 0x10A, 0x10B, 0x10C, 0x10D, 0x10E,
-                                        0x10F, 0x110, 0x111, 0x112, 0x113, 0x114, 0x115, 0x116, 0x117, 0x118, 0x119,
-                                        0x11A, 0x11B, 0x11C, 0x11D, 0x11E, 0x11F, 0x0,   0x0,   0x0,   0x0};
+                                           0x10F, 0x110, 0x111, 0x112, 0x113, 0x114, 0x115, 0x116, 0x117, 0x118, 0x119,
+                                           0x11A, 0x11B, 0x11C, 0x11D, 0x11E, 0x11F, 0x0,   0x0,   0x0,   0x0};
 unsigned short x3_gSefPartIdsKey142[20] = {0x106, 0x108, 0x109, 0x10A, 0x10B, 0x10C, 0x10D, 0x10E, 0x10F, 0x110,
-                                        0x111, 0x112, 0x113, 0x114, 0x115, 0x116, 0x0,   0x0,   0x0,   0x0};
+                                           0x111, 0x112, 0x113, 0x114, 0x115, 0x116, 0x0,   0x0,   0x0,   0x0};
 unsigned int x3_gSefRequestKeys[5] = {0x136004, 0x136001, 0x136003, 0x136002, 0x136005};
 SefCameraMatrixBlock x3_sefCameraMatrixBlock = {0};
 /* The frame step in thousandths of a frame, in frames, scaled and for the tracks (gSdvFrameDelta and sefTrackFrameStep

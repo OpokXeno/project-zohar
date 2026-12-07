@@ -61,7 +61,7 @@ typedef struct BehaviourRecord {
     s16 stepCount; /* +0x4C */
     unsigned char unk_4E[0x2];
     union {
-        KindDataHead subBlock;        /* +0x50 */
+        KindDataHead subBlock;             /* +0x50 */
         unsigned char subBlockBytes[0x10]; /* +0x50: its address goes to slotRecordAppendSubBlock */
         struct {
             f32 value50; /* +0x50 */
@@ -127,8 +127,9 @@ static inline void setSlotHandler(SlotRuntime *runtime, s32 handlerIndex, SlotHa
     runtime->savedValues[handlerIndex].handler = handler;
 }
 
-/* Fills the handler table of a slot (its runtime): nine slots, each set from the record kind (11..29) of its entry. Slot
- * 6 calls slotInstallBehaviour instead. The handlers are function pointers here, the console stored their addresses. */
+/* Fills the handler table of a slot (its runtime): nine slots, each set from the record kind (11..29) of its entry.
+ * Slot 6 calls slotInstallBehaviour instead. The handlers are function pointers here, the console stored their
+ * addresses. */
 void x3_slotBuildSectionHandlers(SlotBinding *binding) {
     SlotRuntime *runtime = binding->runtime;
     u32 handlerIndex;
@@ -164,8 +165,8 @@ void x3_slotBuildSectionHandlers(SlotBinding *binding) {
     }
 }
 
-/* Finds the next active binding of kind 1 from *slotCursor (not flagged 0x10000): writes its kind to *bindingKind, moves
- * the cursor past it and returns its actor, 0 when no binding is left. */
+/* Finds the next active binding of kind 1 from *slotCursor (not flagged 0x10000): writes its kind to *bindingKind,
+ * moves the cursor past it and returns its actor, 0 when no binding is left. */
 XenoActor *x3_slotBodyScanNext(s32 *slotCursor, s32 *bindingKind) {
     SlotBinding *binding;
     unsigned int slotIndex;
@@ -248,8 +249,8 @@ float x3_standingHeightGet(XenoActor *probe) {
             continue;
         }
         if (candidate->shape == 0) {
-            if (x3_isOutsideRadiusXZ(&probe->position, &candidate->position, candidate->radius * radiusFactor + probeMargin) !=
-                0) {
+            if (x3_isOutsideRadiusXZ(&probe->position, &candidate->position,
+                                     candidate->radius * radiusFactor + probeMargin) != 0) {
                 continue;
             }
             if (candidate->radius == 0.0f) {
@@ -411,8 +412,8 @@ void x3_slideSweepSlotPush(Vector4 *out, FieldAiWorkBlock *workBlock, Vector4 *d
             boxParams.y = shape->rotation.y;
             boxParams.z = shape->extents.z;
             boxParams.w = radius + shape->extents.w;
-            if (x3_xzBoxSegmentPush(&segmentView.vector, &hitPoint, &boxParams, &slidePosition, &shape->position, radius) ==
-                0) {
+            if (x3_xzBoxSegmentPush(&segmentView.vector, &hitPoint, &boxParams, &slidePosition, &shape->position,
+                                    radius) == 0) {
                 continue;
             }
         } else {
@@ -434,7 +435,8 @@ void x3_slideSweepSlotPush(Vector4 *out, FieldAiWorkBlock *workBlock, Vector4 *d
                 sefAccumulateVector(&slidePosition, scaledPtr);
                 hitCount++;
             } else {
-                if ((slot->bindingBits & 0x80000000) != 0 && ((slot->bindingBits & 0xFF00) >> 8) - 1 == work->packetHandle) {
+                if ((slot->bindingBits & 0x80000000) != 0 &&
+                    ((slot->bindingBits & 0xFF00) >> 8) - 1 == work->packetHandle) {
                     sefScaleVector(scaledPtr, &segmentView.vector, hitScale);
                 } else {
                     targetOwner->followFlag = work->packetHandle;
@@ -453,8 +455,8 @@ void x3_slideSweepSlotPush(Vector4 *out, FieldAiWorkBlock *workBlock, Vector4 *d
     x3_lastMoverSet(work->packetHandle);
 }
 
-/* Returns 0 when position lies inside the first radius of the work or inside the radius of an active slot binding (kind 0:
- * radius, kind 1: the radius at +0x1C), 1 when no such overlap exists. */
+/* Returns 0 when position lies inside the first radius of the work or inside the radius of an active slot binding (kind
+ * 0: radius, kind 1: the radius at +0x1C), 1 when no such overlap exists. */
 s32 x3_bodyPositionClear(Vector4 *position, BehaviourWork *radiusPair) {
     SlotBinding *slotBinding;
     XenoActor *runtimeEntry;
@@ -520,8 +522,8 @@ void x3_behaviourClampToArea(FieldAiWorkBlock *workBlock) {
     distanceSquared = distance * distance;
     lengthSquared = toHome.x * toHome.x + toHome.z * toHome.z;
     if (distanceSquared < lengthSquared) {
-        length = __builtin_sqrtf(lengthSquared);
-        reciprocal = 1.0f / length;
+        length = zgs_console_sqrt(lengthSquared);
+        reciprocal = zgs_console_div(1.0f, length);
         result = zgs_vec_make(toHome.x * reciprocal, toHome.y * reciprocal, toHome.z * reciprocal, 0.0f);
         result.x = result.x * (distance - length);
         result.y = result.y * (distance - length);
@@ -560,9 +562,9 @@ void x3_slideDisplacementGet(Vector4 *slideDisplacement, const Vector4 *directio
     if (dot < 0.0f) {
         dotMagnitude = dot;
         if (dotMagnitude < 0.0) {
-            dotMagnitude = 0.0 - dotMagnitude;
+            dotMagnitude = ZGS_DOUBLE(0.0 - dotMagnitude);
         }
-        dot = (f32)(dotMagnitude - 0.2f);
+        dot = ZGS_DOUBLE_TO_FLOAT(dotMagnitude - 0.2f);
         if (0.8f < dot) {
             dot = 0.8f;
         }
@@ -576,7 +578,8 @@ void x3_slideDisplacementGet(Vector4 *slideDisplacement, const Vector4 *directio
     }
 }
 
-void x3_projectPointOntoSegment(Vector4 *projected, Vector4 *segmentEndpointA, Vector4 *segmentEndpointB, Vector4 *point);
+void x3_projectPointOntoSegment(Vector4 *projected, Vector4 *segmentEndpointA, Vector4 *segmentEndpointB,
+                                Vector4 *point);
 s32 x3_elevatorTestBox(s32 elevatorIndex);
 void x3_elevatorBoxPush(s32 elevatorIndex, Vector4 *outVec, Vector4 *addend, XenoActor *pose);
 float x3_xglSin(float angle);
@@ -667,8 +670,8 @@ s32 x3_actorSlideMove(Vector4 *out, XenoActor *actor, Vector4 *dir, SlideProbeHi
             boxParams.y = hitEntry->rotation.y;
             boxParams.z = hitEntry->extents.z;
             boxParams.w = radius + hitEntry->extents.w;
-            if (x3_xzBoxSegmentPush(&segment.vector, &hitPoint, &boxParams, &slidePosition, &hitEntry->position, radius) ==
-                0) {
+            if (x3_xzBoxSegmentPush(&segment.vector, &hitPoint, &boxParams, &slidePosition, &hitEntry->position,
+                                    radius) == 0) {
                 continue;
             }
         } else {
@@ -719,7 +722,8 @@ s32 x3_actorSlideMove(Vector4 *out, XenoActor *actor, Vector4 *dir, SlideProbeHi
             if (scanKind != 0) {
                 hit->entry = hitEntry;
                 hit->localX = -hitPoint.x * x3_xglSin(actor->rotation.y) + -hitPoint.z * x3_xglCos(actor->rotation.y);
-                hit->localZ = hitPoint.x * x3_xglSin(hitEntry->rotation.y) + hitPoint.z * x3_xglCos(hitEntry->rotation.y);
+                hit->localZ =
+                    hitPoint.x * x3_xglSin(hitEntry->rotation.y) + hitPoint.z * x3_xglCos(hitEntry->rotation.y);
             }
         }
     }
@@ -782,8 +786,8 @@ s32 x3_npcNoticeState(BehaviourWork *work) {
     return 3;
 }
 
-/* Stores (SectionRecordHead *)runtime->savedValues[1].record in work->cachedMotionRecord; returns 1 when that motion record's doneFlag is 1 (the
- * motion finished). */
+/* Stores (SectionRecordHead *)runtime->savedValues[1].record in work->cachedMotionRecord; returns 1 when that motion
+ * record's doneFlag is 1 (the motion finished). */
 s32 x3_npcMotionDone(BehaviourWork *work) {
     SectionRecordHead *motionRecord;
 
@@ -791,7 +795,6 @@ s32 x3_npcMotionDone(BehaviourWork *work) {
     work->cachedMotionRecord = motionRecord;
     return motionRecord->doneFlag == 1;
 }
-
 
 /* Sets the range of work: with flag 0x02000000 a random pick (start 4 with end behaviour->secondPause, or
  * start 0 with end behaviour->firstPause); otherwise start 0 with end behaviour->secondPause. An end of -1 is resolved
@@ -822,7 +825,7 @@ s32 x3_npcChaseShouldEnd(BehaviourWork *work) {
     s32 needsUpdate;
 
     if ((x3_isOutsideRadius3D(&work->targetActor->position, &work->actorState->position,
-                           work->behaviour->giveUpDistance) != 0) ||
+                              work->behaviour->giveUpDistance) != 0) ||
         (needsUpdate = x3_warningOffFramesGet(), (needsUpdate != 0))) {
         needsUpdate = 1;
     }
@@ -901,7 +904,6 @@ void x3_behaviourWriteRandomPointStep(BehaviourWork *work) {
     x3_slotRecordFlushNoop();
 }
 
-
 /* Writes a block record (type 2): the sub-block pair, value5C, behaviour value60 and value64, then the position when
  * flag 0x02000000 is set. Sets flag bit 30 and clears bit 31. */
 void x3_behaviourWriteArcStep(BehaviourWork *work) {
@@ -939,7 +941,6 @@ void x3_behaviourWriteArcStep(BehaviourWork *work) {
     x3_slotRecordOpenAt(work->packetHandle, 0, 6, 0x1D);
     x3_slotRecordFlushNoop();
 }
-
 
 /* Writes a state record: type 6 when recordFormat is 1000, otherwise type 5 with recordFormat as a halfword. Then sets
  * flag bit 30 and clears bit 31. */
@@ -1289,8 +1290,8 @@ void x3_behaviourWriteOrbitStep(BehaviourWork *work) {
 void x3_walkMeshRandomTriangleCentroid(Vector4 *destination, MapRecordGroup *mesh);
 
 /* Request handler: a four-state machine on request->state: 0 writes the first record and moves to 1; 1 waits
- * for (SectionRecordHead *)runtime->savedValues[0].record to be ready, then moves to 2; 2 writes the second record and moves to 3; 3 waits for
- * the load again and returns to 0. */
+ * for (SectionRecordHead *)runtime->savedValues[0].record to be ready, then moves to 2; 2 writes the second record and
+ * moves to 3; 3 waits for the load again and returns to 0. */
 void x3_npcBehaviourRoundTrip(void) {
     BehaviourWork *work;
     RecordDoneView *request;
@@ -1367,7 +1368,6 @@ void x3_npcBehaviourRoundTrip(void) {
         return;
     }
 }
-
 
 /* Behaviour program: a state machine on work->behaviour->state (0..4) that writes the record routePoints and
  * sets the doneFlag bit of the flag word; state 4 waits for the cached load and returns to 0. */
@@ -1501,7 +1501,7 @@ void x3_npcBehaviourEllipse(void) {
             return;
         }
         x3_positionOnRotatedEllipse((Vector4 *)work, &work->actorState->position, (Vector4 *)&work->behaviour->value50,
-                                 work->behaviour->value60);
+                                    work->behaviour->value60);
         work->value5C = work->behaviour->walkSpeed;
         x3_behaviourWriteFollowAgentStep(work);
         (work->bindingFlags)->stateFlags |= 1;
@@ -1516,8 +1516,9 @@ void x3_npcBehaviourEllipse(void) {
             work->behaviour->state = 3;
         } else {
             if (x3_isPointInsideRotatedEllipse(&work->actorState->position, &work->behaviour->value50,
-                                            work->behaviour->value60) != 0 ||
-                (work->cachedMotionRecord = (SectionRecordHead *)work->runtime->savedValues[0].record, work->cachedMotionRecord->doneFlag == 1)) {
+                                               work->behaviour->value60) != 0 ||
+                (work->cachedMotionRecord = (SectionRecordHead *)work->runtime->savedValues[0].record,
+                 work->cachedMotionRecord->doneFlag == 1)) {
                 work->behaviour->state = 0;
             }
         }
@@ -1608,7 +1609,7 @@ void x3_npcBehaviourStand(void) {
             work->bindingFlags->stateFlags |= 1;
             work->behaviour->state = 12;
         } else if (x3_isOutsideRadiusXZ(&work->behaviour->vector10, &work->actorState->position,
-                                     work->actorState->radius) == 0) {
+                                        work->actorState->radius) == 0) {
             work->rangeStart = 0;
             work->rangeEnd = work->behaviour->firstPause;
             work->value50 = work->behaviour->homeFacing;
@@ -1692,7 +1693,6 @@ FIELDAI_WORK_VIEW_CHECK(RouteWalkWork);
 static inline void routeSubXYZ(RouteWalkWork *walkSubject, XenoActor *right) {
     Vu0SubVectorXYZ((Vector4 *)walkSubject, (Vector4 *)walkSubject, &right->position);
 }
-
 
 /* Behaviour program (route walk, types 4 and 5): steps subBlock->index through the record table (limit 2 or more) on
  * the state machine behaviour->state (0..6, 13) and writes the mode, minimal and range routePoints of each step. */
@@ -2022,10 +2022,10 @@ typedef struct FollowBehaviourRecord {
     unsigned char unk_00[0x4];
     s32 variant; /* +0x04 */
     unsigned char unk_08[0x6];
-    u16 state;                          /* +0x0E: state of the record machine, 15 cases */
-    DoublewordAlignedVector4 vector10;  /* +0x10: record head copied into the work */
-    f32 homeFacing;                     /* +0x20 */
-    f32 territoryRadius;                /* +0x24 */
+    u16 state;                         /* +0x0E: state of the record machine, 15 cases */
+    DoublewordAlignedVector4 vector10; /* +0x10: record head copied into the work */
+    f32 homeFacing;                    /* +0x20 */
+    f32 territoryRadius;               /* +0x24 */
     unsigned char unk_28[0x4];
     f32 giveUpDistance; /* +0x2C */
     f32 walkSpeed;      /* +0x30 */
@@ -2090,7 +2090,7 @@ void x3_npcBehaviourFollowLeader(void) {
             view->bindingFlags->stateFlags |= 1;
             view->behaviour->state = 14;
         } else if (x3_isOutsideRadiusXZ(&view->behaviour->vector10, position,
-                                     view->behaviour->territoryRadius - view->targetActor->radius) == 0) {
+                                        view->behaviour->territoryRadius - view->targetActor->radius) == 0) {
             view->value5C = view->behaviour->runSpeed;
             if (view->behaviour->variant != 0) {
                 x3_behaviourWriteOrbitStep(work);
@@ -2128,7 +2128,7 @@ void x3_npcBehaviourFollowLeader(void) {
             view->bindingFlags->stateFlags |= 1;
             view->behaviour->state = 14;
         } else if (x3_isOutsideRadiusXZ(&view->behaviour->vector10, position,
-                                     view->behaviour->territoryRadius - view->targetActor->radius) == 0) {
+                                        view->behaviour->territoryRadius - view->targetActor->radius) == 0) {
             view->value5C = view->behaviour->runSpeed;
             if (view->behaviour->variant != 0) {
                 x3_behaviourWriteOrbitStep(work);
@@ -2166,7 +2166,7 @@ void x3_npcBehaviourFollowLeader(void) {
             view->bindingFlags->stateFlags |= 1;
             view->behaviour->state = 14;
         } else if (x3_isOutsideRadiusXZ(&view->behaviour->vector10, position,
-                                     view->behaviour->territoryRadius - view->targetActor->radius) != 0) {
+                                        view->behaviour->territoryRadius - view->targetActor->radius) != 0) {
             view->behaviour->state = 0;
             view->behaviour->stepCount = 0;
         }
@@ -2258,7 +2258,7 @@ void x3_npcBehaviourHide(void) {
     case 1: {
         FlagRecordHead *flags;
         if (x3_walkMeshSegmentClear(&work->targetActor->position, &work->actorState->position,
-                                 work->targetActor->collision, work->actorState->collision) != 0) {
+                                    work->targetActor->collision, work->actorState->collision) != 0) {
             work->behaviour->state = 2;
         }
         break;
@@ -2267,8 +2267,8 @@ void x3_npcBehaviourHide(void) {
         FlagRecordHead *flags;
         XenoActor *targetState = work->targetActor;
         XenoActor *actorState = work->actorState;
-        if (x3_walkMeshFindHidingCentroid(work, &targetState->position, &actorState->position,
-                                       actorState->collision, 2.0f) != 0) {
+        if (x3_walkMeshFindHidingCentroid(work, &targetState->position, &actorState->position, actorState->collision,
+                                          2.0f) != 0) {
             RecordHeadBytes *record;
 
             work->value5C = work->behaviour->runSpeed;
@@ -2283,8 +2283,8 @@ void x3_npcBehaviourHide(void) {
     }
     case 3: {
         FlagRecordHead *flags;
-        if (x3_isOutsideRadiusXZ((Vector4 *)work->routePoints, &work->actorState->position, work->actorState->radius * 1.4f) ==
-            0) {
+        if (x3_isOutsideRadiusXZ((Vector4 *)work->routePoints, &work->actorState->position,
+                                 work->actorState->radius * 1.4f) == 0) {
             work->rangeStart = 0;
             work->recordFormat = 1;
             work->rangeEnd = work->behaviour->firstPause;
@@ -2363,7 +2363,7 @@ void x3_npcBehaviourVisitOthers(void) {
                 break;
             }
             if (x3_isOutsideRadiusXZ(&scanTarget->position, &view->actorState->position,
-                                  view->behaviour->territoryRadius) != 0) {
+                                     view->behaviour->territoryRadius) != 0) {
                 break;
             }
             view->value5C = view->behaviour->runSpeed;
@@ -2380,7 +2380,7 @@ void x3_npcBehaviourVisitOthers(void) {
         binding = x3_slotBindingFetch(cursor->slot);
         boundTarget = x3_slotBindingActor(binding);
         if (x3_isOutsideRadiusXZ(&boundTarget->position, &view->actorState->position,
-                              (view->actorState->radius + boundTarget->radius) * 1.1f) == 0) {
+                                 (view->actorState->radius + boundTarget->radius) * 1.1f) == 0) {
             Vu0SubVectorXYZ((Vector4 *)work, &boundTarget->position, &view->actorState->position);
             view->rangeEnd = view->behaviour->firstPause;
             view->rangeStart = 0;
@@ -2391,7 +2391,7 @@ void x3_npcBehaviourVisitOthers(void) {
             view->behaviour->state = 3;
             x3_slotInstanceInit(cursor->slot, view->packetHandle);
         } else if (x3_isOutsideRadiusXZ(&boundTarget->position, &view->behaviour->vector10,
-                                     view->behaviour->territoryRadius) != 0) {
+                                        view->behaviour->territoryRadius) != 0) {
             view->rangeStart = 0;
             view->rangeEnd = view->behaviour->firstPause;
             x3_behaviourWriteStandRangeStep(work);

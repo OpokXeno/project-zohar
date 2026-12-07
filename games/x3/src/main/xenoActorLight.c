@@ -376,66 +376,66 @@ const char x3_xenoActorLightAssertActor[8] = "pAct";
 /* JP: CFライトのIDで%d番が指定されました\n
  * EN: CF light with ID %d was specified\n */
 const char x3_xenoActorLightMsgBadIndex[40] = "CF\xa5"
-                                           "\xe9"
-                                           "\xa5"
-                                           "\xa4"
-                                           "\xa5"
-                                           "\xc8"
-                                           "\xa4"
-                                           "\xce"
-                                           "ID\xa4"
-                                           "\xc7"
-                                           "%d\xc8"
-                                           "\xd6"
-                                           "\xa4"
-                                           "\xac"
-                                           "\xbb"
-                                           "\xd8"
-                                           "\xc4"
-                                           "\xea"
-                                           "\xa4"
-                                           "\xb5"
-                                           "\xa4"
-                                           "\xec"
-                                           "\xa4"
-                                           "\xde"
-                                           "\xa4"
-                                           "\xb7"
-                                           "\xa4"
-                                           "\xbf"
-                                           "\n";
+                                              "\xe9"
+                                              "\xa5"
+                                              "\xa4"
+                                              "\xa5"
+                                              "\xc8"
+                                              "\xa4"
+                                              "\xce"
+                                              "ID\xa4"
+                                              "\xc7"
+                                              "%d\xc8"
+                                              "\xd6"
+                                              "\xa4"
+                                              "\xac"
+                                              "\xbb"
+                                              "\xd8"
+                                              "\xc4"
+                                              "\xea"
+                                              "\xa4"
+                                              "\xb5"
+                                              "\xa4"
+                                              "\xec"
+                                              "\xa4"
+                                              "\xde"
+                                              "\xa4"
+                                              "\xb7"
+                                              "\xa4"
+                                              "\xbf"
+                                              "\n";
 
 /* JP: CFライトは%d番までしかありません\n
  * EN: CF light only goes up to %d\n */
 const char x3_xenoActorLightMsgMaxIndex[40] = "CF\xa5"
-                                           "\xe9"
-                                           "\xa5"
-                                           "\xa4"
-                                           "\xa5"
-                                           "\xc8"
-                                           "\xa4"
-                                           "\xcf"
-                                           "%d\xc8"
-                                           "\xd6"
-                                           "\xa4"
-                                           "\xde"
-                                           "\xa4"
-                                           "\xc7"
-                                           "\xa4"
-                                           "\xb7"
-                                           "\xa4"
-                                           "\xab"
-                                           "\xa4"
-                                           "\xa2"
-                                           "\xa4"
-                                           "\xea"
-                                           "\xa4"
-                                           "\xde"
-                                           "\xa4"
-                                           "\xbb"
-                                           "\xa4"
-                                           "\xf3"
-                                           "\n";
+                                              "\xe9"
+                                              "\xa5"
+                                              "\xa4"
+                                              "\xa5"
+                                              "\xc8"
+                                              "\xa4"
+                                              "\xcf"
+                                              "%d\xc8"
+                                              "\xd6"
+                                              "\xa4"
+                                              "\xde"
+                                              "\xa4"
+                                              "\xc7"
+                                              "\xa4"
+                                              "\xb7"
+                                              "\xa4"
+                                              "\xab"
+                                              "\xa4"
+                                              "\xa2"
+                                              "\xa4"
+                                              "\xea"
+                                              "\xa4"
+                                              "\xde"
+                                              "\xa4"
+                                              "\xbb"
+                                              "\xa4"
+                                              "\xf3"
+                                              "\n";
 
 const u8 x3_gDropShadowSubQuadIndices[14][4] = {
     {4, 0, 1, 6},  {1, 6, 7, 2},  {7, 2, 3, 5},   {12, 9, 8, 15}, {8, 15, 14, 11}, {14, 11, 10, 13}, {0, 4, 8, 12},
@@ -454,8 +454,8 @@ typedef struct XenoActorLightFile {
     s32 elementOffsets[33];
 } XenoActorLightFile;
 
-/* Same reader as xenoActorLightLoadElement, for the primary XST file in place: writes the global light, the default record and the default fog of the bank at
- * frame. */
+/* Same reader as xenoActorLightLoadElement, for the primary XST file in place: writes the global light, the default
+ * record and the default fog of the bank at frame. */
 void x3_xenoActorLightLoadPrimaryFrame(XenoActorLightFile *file, s32 frame) {
     const XenoActorLightElement *elementRecord;
     float rotation[9];
@@ -748,8 +748,8 @@ void x3_xenoActorLightLoadFrame(void) {
             relative = requested - (u32)clusterEntry->startFrame;
             file = (XenoActorLightFile *)((u8 *)x3_xenoActorLightBank.state.xstHeader + clusterEntry->dataOffset);
             if (file->tag.tag != XAL_TAG_ELGT) {
-                printf(x3_xenoActorLightMsgElementTag, file->tag.tagBytes[0], file->tag.tagBytes[1], file->tag.tagBytes[2],
-                       file->tag.tagBytes[3]);
+                printf(x3_xenoActorLightMsgElementTag, file->tag.tagBytes[0], file->tag.tagBytes[1],
+                       file->tag.tagBytes[2], file->tag.tagBytes[3]);
                 return;
             }
             x3_xenoActorLightLoadPrimaryFrame(file, (s32)relative);
@@ -769,10 +769,10 @@ void x3_xenoActorLightLoadFrame(void) {
     } while (catalogIndex < (u32)((XenoActorLightCatalog *)x3_xenoActorLightBank.state.xstHeader)->clusterCount);
 }
 
-
 /* shadows[0] of the light = (lightPosition - position) on xyz, normalized, w = 1: the direction of the shadow from the
  * point light toward the actor. */
-static void xenoActorLightShadowFrom(XglLightSet *light, const Vector4 *position, const DoublewordAlignedVector4 *lightPosition) {
+static void xenoActorLightShadowFrom(XglLightSet *light, const Vector4 *position,
+                                     const DoublewordAlignedVector4 *lightPosition) {
     light->shadows[0].x = lightPosition->x - position->x;
     light->shadows[0].y = lightPosition->y - position->y;
     light->shadows[0].z = lightPosition->z - position->z;
@@ -1003,7 +1003,8 @@ float x3_slotLightDistance(const XenoActor *owner, const XenoActorLightRecord *r
 static XglLightSet sSlotLightOutput;
 
 /* Writes the light output for one slot: a direction from the owner toward the record, and the colour of the slot scaled
- * by a linear falloff over the record radius (the w of its position). The output block is the fixed sSlotLightOutput. */
+ * by a linear falloff over the record radius (the w of its position). The output block is the fixed sSlotLightOutput.
+ */
 XglLightSet *x3_slotLightOutputCompute(const XenoActor *owner, const XglLightSet *slot,
                                        const XenoActorLightRecord *record) {
     DoublewordAlignedVector4 delta;
@@ -1024,7 +1025,7 @@ XglLightSet *x3_slotLightOutputCompute(const XenoActor *owner, const XglLightSet
     displacement.w = 1.0f;
     delta = displacement;
     length = __builtin_sqrtf(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
-    weight = 1.0f - length / record->position.w;
+    weight = 1.0f - zgs_console_div(length, record->position.w);
     output = &sSlotLightOutput;
     /* The first 0x120 bytes (18 quadwords) of the output are zeroed. */
     memset(output, 0, 0x120);

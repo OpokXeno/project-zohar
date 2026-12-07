@@ -483,11 +483,12 @@ class Scan:
         edits = None
         if not s[3] and s[0] == whole[0]:
             width = s[2] - s[1]
-            opening = "zgs_console_to_uint(" if unsigned else "(int)("
-            if desugared(source) == "float" and target not in ("unsigned long", "unsigned long long", "bool", "_Bool"):
+            helper = "zgs_console_to_ulong" if target in ("unsigned long", "unsigned long long") else "zgs_console_to_uint"
+            opening = helper + "(" if unsigned else "(int)("
+            if desugared(source) == "float" and target not in ("bool", "_Bool"):
                 edits = [(s[1], s[1], opening, -width), (s[2], s[2], ")", width)]
                 if strip_paren(source) and unsigned:
-                    edits = [(s[1], s[1], "zgs_console_to_uint", -width)]
+                    edits = [(s[1], s[1], helper, -width)]
                 elif strip_paren(source):
                     edits = [(s[1], s[1], "(int)", -width)]
             elif desugared(source) == "double" and target in ("char", "signed char", "unsigned char", "short", "unsigned short"):

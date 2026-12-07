@@ -105,7 +105,7 @@ void x3_tiWatSimComputeNormals(TiWatSimItem *waterGrid) {
             normals[cellIndex].z = dz;
             dy = waterGrid->cell_spacing + waterGrid->cell_spacing;
             length_squared = dx * dx + dy * dy + dz * dz;
-            inverse = 1.0f / length_squared;
+            inverse = zgs_console_div(1.0f, length_squared);
             normals[cellIndex].x = dx * inverse;
             normals[cellIndex].y = dy * inverse;
             normals[cellIndex].z = dz * inverse;
@@ -151,8 +151,8 @@ void x3_tiWatSimDisturbAt(TiWatSimItem *waterGrid, Vector4 *pPos) {
     x3_xglVectorMulMat(&pos, waterGrid->matrix.rows, pPos);
     pos.x = pos.x - waterGrid->grid_origin_x;
     pos.z = pos.z - waterGrid->grid_origin_z;
-    col = (int)(pos.x / waterGrid->cell_spacing);
-    row = (int)(pos.z / -waterGrid->cell_spacing);
+    col = (int)(zgs_console_div(pos.x, waterGrid->cell_spacing));
+    row = (int)(zgs_console_div(pos.z, -waterGrid->cell_spacing));
     if (col > 0 && col < waterGrid->cols - 1 && row > 0 && row < waterGrid->rows - 1) {
         cellIndex = row * waterGrid->cols + col;
         if (mask[cellIndex] != 0.0f) {
@@ -161,14 +161,16 @@ void x3_tiWatSimDisturbAt(TiWatSimItem *waterGrid, Vector4 *pPos) {
                 TI_WAT_HEIGHT_A(waterGrid)[cellIndex - 1] = TI_WAT_HEIGHT_A(waterGrid)[cellIndex - 1] - neighbourDrop;
             }
             if (row - 1 >= 0) {
-                TI_WAT_HEIGHT_A(waterGrid)[(row - 1) * waterGrid->cols + col] =
+                TI_WAT_HEIGHT_A(waterGrid)
+                [(row - 1) * waterGrid->cols + col] =
                     TI_WAT_HEIGHT_A(waterGrid)[(row - 1) * waterGrid->cols + col] - neighbourDrop;
             }
             if (col + 1 < waterGrid->cols) {
                 TI_WAT_HEIGHT_A(waterGrid)[cellIndex + 1] = TI_WAT_HEIGHT_A(waterGrid)[cellIndex + 1] - neighbourDrop;
             }
             if (row + 1 < waterGrid->rows) {
-                TI_WAT_HEIGHT_A(waterGrid)[(row + 1) * waterGrid->cols + col] =
+                TI_WAT_HEIGHT_A(waterGrid)
+                [(row + 1) * waterGrid->cols + col] =
                     TI_WAT_HEIGHT_A(waterGrid)[(row + 1) * waterGrid->cols + col] - neighbourDrop;
             }
         }

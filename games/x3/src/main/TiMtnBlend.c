@@ -17,8 +17,8 @@ void x3_XrgMatrixToQuaternion(float quat[4], Matrix4 matrix);
 void x3_XrgQuaternionToMatrix(Matrix4 matrix, const Vector4 *quaternion);
 void x3_XrgQuaternionSlerp(Vector4 *result, Vector4 *from, Vector4 *to, float t);
 
-/* Swaps the global and blend matrix arrays when flag 0x4 is clear, then copies the sampled values of the copy curves into
- * their swapped values. */
+/* Swaps the global and blend matrix arrays when flag 0x4 is clear, then copies the sampled values of the copy curves
+ * into their swapped values. */
 void x3_tiMtnBlendSwapGlobal(TiMRPackage *package, int *blendStateFlags) {
     Matrix4 *oldGlobalMat;
 
@@ -173,7 +173,7 @@ void x3_tiMtnBlendUpdateGlobal(TiMRPackage *package) {
             if (package->globalMat == 0) {
                 x3_assertFailed("pPack->pGlobalMat", "TiMtnBlend.euc.c", 180);
             }
-            progress = remaining / package->bodyAnimBlend.channelValue;
+            progress = zgs_console_div(remaining, package->bodyAnimBlend.channelValue);
             matrixIndex = 0;
             if (progress < 0.0f) {
                 progress = 0.0f;
@@ -183,23 +183,23 @@ void x3_tiMtnBlendUpdateGlobal(TiMRPackage *package) {
             for (hrcEntryIndex = 0; hrcEntryIndex < package->hrcData->jointCount; hrcEntryIndex++) {
                 if (!((package->bodyAnimBlend.motionFlags & TI_MTN_BLEND_SKIP_MATRIX1) && matrixIndex == 1)) {
                     x3_tiMtnBlendMatrix(package->globalMat + matrixIndex, package->blendMat + matrixIndex,
-                                     package->globalMat + matrixIndex, progress);
+                                        package->globalMat + matrixIndex, progress);
                 }
                 matrixIndex++;
             }
             for (hrcEntryIndex = 0; hrcEntryIndex < package->hrcData->joint2Count; hrcEntryIndex++) {
                 x3_tiMtnBlendMatrix(package->globalMat + matrixIndex, package->blendMat + matrixIndex,
-                                 package->globalMat + matrixIndex, progress);
+                                    package->globalMat + matrixIndex, progress);
                 matrixIndex++;
             }
             for (hrcEntryIndex = 0; hrcEntryIndex < package->hrcData->joint3Count; hrcEntryIndex++) {
                 x3_tiMtnBlendMatrix(package->globalMat + matrixIndex, package->blendMat + matrixIndex,
-                                 package->globalMat + matrixIndex, progress);
+                                    package->globalMat + matrixIndex, progress);
                 matrixIndex++;
             }
             for (hrcEntryIndex = 0; hrcEntryIndex < package->hrcData->dynamicsCount; hrcEntryIndex++) {
                 x3_tiMtnBlendMatrix(package->globalMat + matrixIndex, package->blendMat + matrixIndex,
-                                 package->globalMat + matrixIndex, progress);
+                                    package->globalMat + matrixIndex, progress);
                 matrixIndex++;
             }
         }
@@ -225,7 +225,7 @@ void x3_tiMtnBlendUpdateGlobal(TiMRPackage *package) {
             if (package->globalMat == 0) {
                 x3_assertFailed("pPack->pGlobalMat", "TiMtnBlend.euc.c", 236);
             }
-            progress = remaining / package->faceAnimBlend.channelValue;
+            progress = zgs_console_div(remaining, package->faceAnimBlend.channelValue);
             matrixIndex = package->hrcData->jointCount + package->hrcData->joint2Count + package->hrcData->joint3Count;
             if (progress < 0.0f) {
                 progress = 0.0f;
@@ -234,13 +234,12 @@ void x3_tiMtnBlendUpdateGlobal(TiMRPackage *package) {
             }
             for (hrcEntryIndex = 0; hrcEntryIndex < package->hrcData->skipCount; hrcEntryIndex++) {
                 x3_tiMtnBlendMatrix(package->globalMat + matrixIndex, package->blendMat + matrixIndex,
-                                 package->globalMat + matrixIndex, progress);
+                                    package->globalMat + matrixIndex, progress);
                 matrixIndex++;
             }
         }
     }
 }
-
 
 /* Advances the local blend window of each state block (body, then face). The body eases its progress through sinf and
  * normalises the rows of matrix indexes 3, 7, 16 and 23 after the plain lerp. */
@@ -272,7 +271,7 @@ void x3_tiMtnBlendUpdateLocal(TiMRPackage *package) {
             if (package->localMat == 0) {
                 x3_assertFailed("pPack->pLocalMat", "TiMtnBlend.euc.c", 286);
             }
-            progress = remaining / package->bodyAnimBlend.channelValue;
+            progress = zgs_console_div(remaining, package->bodyAnimBlend.channelValue);
             matrixIndex = 0;
             if (progress < 0.0f) {
                 progress = 0.0f;
@@ -284,28 +283,28 @@ void x3_tiMtnBlendUpdateLocal(TiMRPackage *package) {
                 if (!((package->bodyAnimBlend.motionFlags & TI_MTN_BLEND_SKIP_MATRIX1) && matrixIndex == 1)) {
                     if (matrixIndex == 16 || matrixIndex == 23 || matrixIndex == 3 || matrixIndex == 7) {
                         x3_tiMtnBlendLerpMatrix(*(package->localMat + matrixIndex), *(package->blendMat + matrixIndex),
-                                             *(package->localMat + matrixIndex), progress);
+                                                *(package->localMat + matrixIndex), progress);
                         x3_tiMtnBlendNormalizeRows(package->localMat + matrixIndex, package->localMat + matrixIndex);
                     } else {
                         x3_tiMtnBlendMatrix(package->localMat + matrixIndex, package->blendMat + matrixIndex,
-                                         package->localMat + matrixIndex, progress);
+                                            package->localMat + matrixIndex, progress);
                     }
                 }
                 matrixIndex++;
             }
             for (hrcEntryIndex = 0; hrcEntryIndex < package->hrcData->joint2Count; hrcEntryIndex++) {
                 x3_tiMtnBlendMatrix(package->localMat + matrixIndex, package->blendMat + matrixIndex,
-                                 package->localMat + matrixIndex, progress);
+                                    package->localMat + matrixIndex, progress);
                 matrixIndex++;
             }
             for (hrcEntryIndex = 0; hrcEntryIndex < package->hrcData->joint3Count; hrcEntryIndex++) {
                 x3_tiMtnBlendMatrix(package->localMat + matrixIndex, package->blendMat + matrixIndex,
-                                 package->localMat + matrixIndex, progress);
+                                    package->localMat + matrixIndex, progress);
                 matrixIndex++;
             }
             for (hrcEntryIndex = 0; hrcEntryIndex < package->hrcData->dynamicsCount; hrcEntryIndex++) {
                 x3_tiMtnBlendMatrix(package->localMat + matrixIndex, package->blendMat + matrixIndex,
-                                 package->localMat + matrixIndex, progress);
+                                    package->localMat + matrixIndex, progress);
                 matrixIndex++;
             }
         }
@@ -331,7 +330,7 @@ void x3_tiMtnBlendUpdateLocal(TiMRPackage *package) {
             if (package->localMat == 0) {
                 x3_assertFailed("pPack->pLocalMat", "TiMtnBlend.euc.c", 381);
             }
-            progress = remaining / package->faceAnimBlend.channelValue;
+            progress = zgs_console_div(remaining, package->faceAnimBlend.channelValue);
             matrixIndex = package->hrcData->jointCount + package->hrcData->joint2Count + package->hrcData->joint3Count;
             if (progress < 0.0f) {
                 progress = 0.0f;
@@ -340,7 +339,7 @@ void x3_tiMtnBlendUpdateLocal(TiMRPackage *package) {
             }
             for (hrcEntryIndex = 0; hrcEntryIndex < package->hrcData->skipCount; hrcEntryIndex++) {
                 x3_tiMtnBlendMatrix(package->localMat + matrixIndex, package->blendMat + matrixIndex,
-                                 package->localMat + matrixIndex, progress);
+                                    package->localMat + matrixIndex, progress);
                 matrixIndex++;
             }
         }

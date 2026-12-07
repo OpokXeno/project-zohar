@@ -58,10 +58,10 @@ void x3_xacBuildCubicSegment(f32 *outCoeffs, f32 *keyTimes, f32 *keyValues) {
     do {
     } while (0);
     startTangentSpan = timeSpan * startSlope;
-    invSpanSquared = 1.0f / spanSquared;
+    invSpanSquared = zgs_console_div(1.0f, spanSquared);
     endTangentSpan = timeSpan * endSlope;
     outCoeffs[2] = startSlope;
-    outCoeffs[0] = (((startTangentSpan + endTangentSpan) - twoValueDelta) * invSpanSquared) / timeSpan;
+    outCoeffs[0] = zgs_console_div((((startTangentSpan + endTangentSpan) - twoValueDelta) * invSpanSquared), timeSpan);
     outCoeffs[1] = (((3.0f * valueDelta) - startTangentSpan - startTangentSpan - endTangentSpan)) * invSpanSquared;
     outCoeffs[3] = keyValues[0];
 }
@@ -79,7 +79,6 @@ void x3_xacGetEndKeyValueAngle(TiXacKey *keyHeader, f32 *keyValue, f32 *inTangen
     *keyValue = x3_xacGetKeyValue(keyHeader);
     *inTangentAngle = x3_xacGetKeyInTangentAngle(keyHeader);
 }
-
 
 /* Evaluates the curve of one key pair at time: the two key segments (position and tangent) are built from the key
  * values and the trig of each second value, then the cubic is evaluated. */
@@ -132,7 +131,7 @@ f32 x3_xacEvalLinearKeys(f32 animTime, TiXacKey *key, TiXacKey *nextKey) {
     segmentSeconds = segmentSeconds / 30.0f;
     startKeyValue = x3_xacGetKeyValue(key);
     endKeyValue = x3_xacGetKeyValue(nextKey);
-    fraction = elapsedSeconds / segmentSeconds;
+    fraction = zgs_console_div(elapsedSeconds, segmentSeconds);
     return startKeyValue + (endKeyValue - startKeyValue) * fraction;
 }
 

@@ -64,8 +64,8 @@ void x3_stageGroupMenuOpen(s16 screenMode) {
     }
     x3_messageShowEntry(0x26E, 8, 96, 32, -1, -1, 0, 0, 2.0f, 4, 0x80005F2F);
     for (groupRow = 0; groupRow < groupMenuSize && x3_gWorldTable->groupTexts[groupRow][0] != 0; groupRow++) {
-        messageId = x3_messageShow(x3_gWorldTable->groupTexts[groupRow], 8, groupRow * 8 + 32, groupRow * rowSpacing + 100,
-                                -1, -1, 0, 0, 2.0f, 0, 0x80272F5F);
+        messageId = x3_messageShow(x3_gWorldTable->groupTexts[groupRow], 8, groupRow * 8 + 32,
+                                   groupRow * rowSpacing + 100, -1, -1, 0, 0, 2.0f, 0, 0x80272F5F);
         x3_gScreenModeControlStorage.menuTexts[groupRow] = messageId;
         x3_gScreenModeControlStorage.menuTextColors[groupRow] = 0x80272F5F;
         if (groupRow >= x3_gScreenModeControlStorage.unlockedStages) {
@@ -80,15 +80,17 @@ void x3_stageGroupMenuOpen(s16 screenMode) {
             x3_placedRecordSetScale(groupRow + PLACED_RECORD_GROUP_MARKER_FIRST, 1.0f, 8.0f);
             x3_placedRecordSetAlpha(groupRow + PLACED_RECORD_GROUP_MARKER_FIRST, 255.0f, x3_Get_Rnd(4, 32));
             x3_placedRecordSetTarget(groupRow + PLACED_RECORD_GROUP_MARKER_FIRST, groupRow * 8 + 20,
-                                  groupRow * rowSpacing + 116, 4.0f, 4.0f);
+                                     groupRow * rowSpacing + 116, 4.0f, 4.0f);
             x3_gScreenModeControlStorage.menuTextColors[groupRow] = 0x60272F5F;
         }
         if (x3_optionStageBitRangeAllSet(groupRow * STAGES_PER_GROUP, groupRow * STAGES_PER_GROUP + 9) == 1) {
             x3_textStepSetColourText(
-                &x3_gScreenModeControlStorage.messageTable.messages[x3_gScreenModeControlStorage.menuTexts[groupRow]].step,
+                &x3_gScreenModeControlStorage.messageTable.messages[x3_gScreenModeControlStorage.menuTexts[groupRow]]
+                     .step,
                 0x70275F5F);
             x3_textStepSetVisibility(
-                &x3_gScreenModeControlStorage.messageTable.messages[x3_gScreenModeControlStorage.menuTexts[groupRow]].step,
+                &x3_gScreenModeControlStorage.messageTable.messages[x3_gScreenModeControlStorage.menuTexts[groupRow]]
+                     .step,
                 0.875f);
             {
                 s16 randomX = x3_Get_Rnd(0, 512);
@@ -99,7 +101,7 @@ void x3_stageGroupMenuOpen(s16 screenMode) {
             x3_placedRecordSetScale(groupRow + PLACED_RECORD_GROUP_MARKER_FIRST, 1.0f, 8.0f);
             x3_placedRecordSetAlpha(groupRow + PLACED_RECORD_GROUP_MARKER_FIRST, 255.0f, x3_Get_Rnd(4, 32));
             x3_placedRecordSetTarget(groupRow + PLACED_RECORD_GROUP_MARKER_FIRST, groupRow * 8 + 20,
-                                  groupRow * rowSpacing + 116, 4.0f, 4.0f);
+                                     groupRow * rowSpacing + 116, 4.0f, 4.0f);
             x3_gScreenModeControlStorage.menuTextColors[groupRow] = 0x70275F5F;
         }
     }
@@ -107,8 +109,8 @@ void x3_stageGroupMenuOpen(s16 screenMode) {
     if (!x3_gMasterCodeActive) {
         /* kept: the operand order of rowSpacing * groupRow decides the emitted code. */
         x3_gScreenModeControlStorage.menuTexts[groupRow] =
-            x3_messageShow(x3_gWorldTable->groupTexts[8], 8, groupRow * 8 + 32, rowSpacing * groupRow + 100, -1, -1, 0, 0,
-                        2.0f, 0, 0x80272F5F);
+            x3_messageShow(x3_gWorldTable->groupTexts[8], 8, groupRow * 8 + 32, rowSpacing * groupRow + 100, -1, -1, 0,
+                           0, 2.0f, 0, 0x80272F5F);
         x3_gScreenModeControlStorage.menuTextColors[groupRow] = 0x80272F5F;
         x3_gScreenModeControlStorage.menuTexts[groupRow + 1] = -1;
     }
@@ -176,22 +178,22 @@ void x3_stageGroupMenuUpdate(void) {
         position.z = 0.0f;
         position.w = 1.0f;
         if (!x3_gMasterCodeActive && ((groupMenuSize == 7 && x3_gScreenModeControlStorage.menuCursor == 6) ||
-                                   (groupMenuSize == 9 && x3_gScreenModeControlStorage.menuCursor == 8))) {
+                                      (groupMenuSize == 9 && x3_gScreenModeControlStorage.menuCursor == 8))) {
             x3_messageShowEntry(0x197, 0xC, 0x120, 0x60, -1, -1, 0, &position, 1.0f, 0, -1);
         } else {
             if (x3_gScreenModeControlStorage.unlockedStages <= x3_gScreenModeControlStorage.menuCursor) {
-                x3_messageShowEntry(0x199 + x3_gScreenModeControlStorage.menuCursor, 0xC, 0x120, 0x60, -1, -1, 0, &position,
-                                 1.0f, 0, -1);
+                x3_messageShowEntry(0x199 + x3_gScreenModeControlStorage.menuCursor, 0xC, 0x120, 0x60, -1, -1, 0,
+                                    &position, 1.0f, 0, -1);
             } else {
-                x3_messageShowEntry(0x18F + x3_gScreenModeControlStorage.menuCursor, 0xC, 0x120, 0x60, -1, -1, 0, &position,
-                                 1.0f, 0, -1);
+                x3_messageShowEntry(0x18F + x3_gScreenModeControlStorage.menuCursor, 0xC, 0x120, 0x60, -1, -1, 0,
+                                    &position, 1.0f, 0, -1);
             }
         }
         break;
     default:
         x3_gScreenModeControlStorage.selectedStageGroup = menuChoice;
         if (!x3_gMasterCodeActive && ((groupMenuSize == 7 && x3_gScreenModeControlStorage.menuCursor == 6) ||
-                                   (groupMenuSize == 9 && x3_gScreenModeControlStorage.menuCursor == 8))) {
+                                      (groupMenuSize == 9 && x3_gScreenModeControlStorage.menuCursor == 8))) {
             x3_gScreenModeControlStorage.selectedStageGroup = STAGE_GROUP_SAVED;
         } else if (x3_gScreenModeControlStorage.unlockedStages <= x3_gScreenModeControlStorage.menuCursor) {
             x3_soundPlay(-1, 5, 3);
@@ -218,7 +220,8 @@ void x3_stageGroupMenuUpdate(void) {
             break;
         }
         x3_menuCursorInit(0);
-        if (x3_gScreenModeControlStorage.selectedStageGroup == x3_gScreenModeControlStorage.stageNumber / STAGES_PER_GROUP) {
+        if (x3_gScreenModeControlStorage.selectedStageGroup ==
+            x3_gScreenModeControlStorage.stageNumber / STAGES_PER_GROUP) {
             x3_gScreenModeControlStorage.menuCursor = x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP;
         } else {
             x3_gScreenModeControlStorage.menuCursor = 0;
@@ -237,8 +240,8 @@ const char x3_gStageMenuRowPrefix[8] = " 0.";
 /* JP: ×
  * EN: × (an empty stage row) */
 const char x3_gStageEmptyText[8] = "\xa1"
-                                "\xdf"
-                                "";
+                                   "\xdf"
+                                   "";
 
 /* Opens the stage menu of a group (ten rows): each row shows its stage name, or the locked text. Group 8 rows
    show the titles of the saved boards 82..91. */
@@ -282,22 +285,23 @@ void x3_stageMenuOpen(s16 screenMode, s16 stageGroup) {
             strcat(x3_gStageMenuTexts[rowIndex], ((BoardImage *)((u8 *)x3_gBoardTable + boardImageOffset))[2].title);
         }
     }
-    x3_messageShow(x3_gWorldTable->groupTexts[x3_gScreenModeControlStorage.selectedStageGroup], 9, 28, 52, -1, -1, 0, 0, 2.0f, 0,
-                0x80005F2F);
+    x3_messageShow(x3_gWorldTable->groupTexts[x3_gScreenModeControlStorage.selectedStageGroup], 9, 28, 52, -1, -1, 0, 0,
+                   2.0f, 0, 0x80005F2F);
     for (rowIndex = 0; rowIndex < STAGES_PER_GROUP; rowIndex++) {
         rowTemplate[6] = rowIndex + '1';
         stageNumber = x3_gScreenModeControlStorage.selectedStageGroup * STAGES_PER_GROUP + rowIndex;
         if ((unsigned short)stageNumber < 5 || stageNumber == 10 || stageNumber == 11 || stageNumber == 12 ||
             stageNumber == 14 || stageNumber == 13) {
             x3_gScreenModeControlStorage.menuTexts[rowIndex] =
-                x3_messageShow(x3_gStageMenuTexts[rowIndex], 9, rowIndex * 8 + 40, rowIndex * 32 + 100, -1, -1, 0, 0, 2.0f, 0,
-                            0x80273F5F);
+                x3_messageShow(x3_gStageMenuTexts[rowIndex], 9, rowIndex * 8 + 40, rowIndex * 32 + 100, -1, -1, 0, 0,
+                               2.0f, 0, 0x80273F5F);
             x3_gScreenModeControlStorage.menuTextColors[rowIndex] = 0x80273F5F;
-            if (x3_optionStageBitTest(x3_gScreenModeControlStorage.selectedStageGroup * STAGES_PER_GROUP + rowIndex) == 1) {
-                x3_textStepSetVisibility(
-                    &x3_gScreenModeControlStorage.messageTable.messages[x3_gScreenModeControlStorage.menuTexts[rowIndex]]
-                         .step,
-                    0.75f);
+            if (x3_optionStageBitTest(x3_gScreenModeControlStorage.selectedStageGroup * STAGES_PER_GROUP + rowIndex) ==
+                1) {
+                x3_textStepSetVisibility(&x3_gScreenModeControlStorage.messageTable
+                                              .messages[x3_gScreenModeControlStorage.menuTexts[rowIndex]]
+                                              .step,
+                                         0.75f);
                 {
                     s16 randomX = x3_Get_Rnd(0, 512);
                     s16 randomY = x3_Get_Rnd(0, 448);
@@ -311,14 +315,15 @@ void x3_stageMenuOpen(s16 screenMode, s16 stageGroup) {
             }
         } else {
             x3_gScreenModeControlStorage.menuTexts[rowIndex] =
-                x3_messageShow(x3_gStageMenuTexts[rowIndex], 9, rowIndex * 8 + 40, rowIndex * 32 + 100, -1, -1, 0, 0, 2.0f, 0,
-                            0x80272F5F);
+                x3_messageShow(x3_gStageMenuTexts[rowIndex], 9, rowIndex * 8 + 40, rowIndex * 32 + 100, -1, -1, 0, 0,
+                               2.0f, 0, 0x80272F5F);
             x3_gScreenModeControlStorage.menuTextColors[rowIndex] = 0x80272F5F;
-            if (x3_optionStageBitTest(x3_gScreenModeControlStorage.selectedStageGroup * STAGES_PER_GROUP + rowIndex) == 1) {
-                x3_textStepSetVisibility(
-                    &x3_gScreenModeControlStorage.messageTable.messages[x3_gScreenModeControlStorage.menuTexts[rowIndex]]
-                         .step,
-                    0.75f);
+            if (x3_optionStageBitTest(x3_gScreenModeControlStorage.selectedStageGroup * STAGES_PER_GROUP + rowIndex) ==
+                1) {
+                x3_textStepSetVisibility(&x3_gScreenModeControlStorage.messageTable
+                                              .messages[x3_gScreenModeControlStorage.menuTexts[rowIndex]]
+                                              .step,
+                                         0.75f);
                 {
                     s16 randomX = x3_Get_Rnd(0, 512);
                     s16 randomY = x3_Get_Rnd(0, 448);
@@ -339,7 +344,8 @@ void x3_stageMenuOpen(s16 screenMode, s16 stageGroup) {
     if (x3_gScreenModeControlStorage.selectedStageGroup >= STAGE_GROUP_COUNT) {
         x3_gScreenModeControlStorage.selectedStageGroup = 0;
     }
-    x3_gScreenModeControlStorage.stageMenuCount = x3_gWorldTable->groupCounts[x3_gScreenModeControlStorage.selectedStageGroup];
+    x3_gScreenModeControlStorage.stageMenuCount =
+        x3_gWorldTable->groupCounts[x3_gScreenModeControlStorage.selectedStageGroup];
     x3_gsMenuDimFadeSet(1);
 }
 
@@ -399,19 +405,19 @@ void x3_stageMenuUpdate(void) {
         switch (x3_gScreenModeControlStorage.menuColumn) {
         case 0:
             x3_messageShowEntry(0xC7 + x3_gScreenModeControlStorage.selectedStageGroup * STAGES_PER_GROUP +
-                                 x3_gScreenModeControlStorage.menuCursor,
-                             0xC, 0x120, 0x60, -1, -1, 0, &position.vector, 1.0f, 0, -1);
+                                    x3_gScreenModeControlStorage.menuCursor,
+                                0xC, 0x120, 0x60, -1, -1, 0, &position.vector, 1.0f, 0, -1);
             break;
         case 1:
             x3_bestTimesFormat(x3_gScreenModeControlStorage.selectedStageGroup * STAGES_PER_GROUP +
-                                x3_gScreenModeControlStorage.menuCursor,
-                            x3_gBestTimesText, 0x3D);
+                                   x3_gScreenModeControlStorage.menuCursor,
+                               x3_gBestTimesText, 0x3D);
             x3_messageShow(x3_gBestTimesText, 0xC, 0x130, 0x60, -1, -1, 0, &position.vector, 1.0f, 0, -1);
             break;
         case 2:
             x3_bestScoresFormat(x3_gScreenModeControlStorage.selectedStageGroup * STAGES_PER_GROUP +
-                                 x3_gScreenModeControlStorage.menuCursor,
-                             x3_gBestScoresText, 0x3D);
+                                    x3_gScreenModeControlStorage.menuCursor,
+                                x3_gBestScoresText, 0x3D);
             x3_messageShow(x3_gBestScoresText, 0xC, 0x130, 0x60, -1, -1, 0, &position.vector, 1.0f, 0, -1);
             break;
         }
@@ -540,19 +546,26 @@ void x3_resultMenuUpdate(void) {
     red = colorBytes[0];
     green = colorBytes[1];
     blue = colorBytes[2];
-    red = red + (191 - red) * __builtin_fabs((127 - x3_gScreenModeControlStorage.colorPulseFrame)) * 0.0078125;
-    green = green + (191 - green) * __builtin_fabs((127 - x3_gScreenModeControlStorage.colorPulseFrame)) * 0.0078125;
-    blue = blue + (191 - blue) * __builtin_fabs((127 - x3_gScreenModeControlStorage.colorPulseFrame)) * 0.0078125;
+    red = (int)(ZGS_DOUBLE(red + (191 - red) * __builtin_fabs((127 - x3_gScreenModeControlStorage.colorPulseFrame)) *
+                                     0.0078125));
+    green = (int)(ZGS_DOUBLE(
+        green + (191 - green) * __builtin_fabs((127 - x3_gScreenModeControlStorage.colorPulseFrame)) * 0.0078125));
+    blue = (int)(ZGS_DOUBLE(blue + (191 - blue) * __builtin_fabs((127 - x3_gScreenModeControlStorage.colorPulseFrame)) *
+                                       0.0078125));
     if (x3_gScreenModeControlStorage.menuTexts[resultTextCount] != -1) {
         x3_textStepSetColourText(
-            &x3_gScreenModeControlStorage.messageTable.messages[x3_gScreenModeControlStorage.menuTexts[resultTextCount]].step,
-            ((blue << 16) + (green << 8) + red) | (x3_gScreenModeControlStorage.menuTextColors[x3_gScreenModeControlStorage.menuCursor] & 0xFF000000));
+            &x3_gScreenModeControlStorage.messageTable.messages[x3_gScreenModeControlStorage.menuTexts[resultTextCount]]
+                 .step,
+            ((blue << 16) + (green << 8) + red) |
+                (x3_gScreenModeControlStorage.menuTextColors[x3_gScreenModeControlStorage.menuCursor] & 0xFF000000));
     }
     if (x3_gScreenModeControlStorage.menuTexts[resultTextCount + 1] != -1) {
         x3_textStepSetColourText(
-            &x3_gScreenModeControlStorage.messageTable.messages[x3_gScreenModeControlStorage.menuTexts[resultTextCount + 1]]
+            &x3_gScreenModeControlStorage.messageTable
+                 .messages[x3_gScreenModeControlStorage.menuTexts[resultTextCount + 1]]
                  .step,
-            ((blue << 16) + (green << 8) + red) | (x3_gScreenModeControlStorage.menuTextColors[x3_gScreenModeControlStorage.menuCursor] & 0xFF000000));
+            ((blue << 16) + (green << 8) + red) |
+                (x3_gScreenModeControlStorage.menuTextColors[x3_gScreenModeControlStorage.menuCursor] & 0xFF000000));
     }
     menuChoice = x3_menuCursorUpdate(-0x10, 0x38, 1, resultTextCount, 0);
     switch (menuChoice) {
@@ -566,7 +579,7 @@ void x3_resultMenuUpdate(void) {
         position.vector.w = 1.0f;
         if (resultTextCount == 3) {
             x3_messageShowEntry(0x287 + x3_gScreenModeControlStorage.menuCursor, 0xC, 0x110, 0x130, -1, -1, 0,
-                             &position.vector, 1.0f, 0, -1);
+                                &position.vector, 1.0f, 0, -1);
         } else {
             x3_messageShowEntry(0x28B, 0xC, 0x110, 0x130, -1, -1, 0, &position.vector, 1.0f, 0, -1);
         }
@@ -629,7 +642,8 @@ void x3_stageStartMenuUpdate(void) {
 
     menuChoice = x3_menuCursorUpdate(
         -0x10, 0x38, 1,
-        x3_gTextData[x3_gTextOffsets[STAGE_HINT_TEXT_FIRST + x3_gScreenModeControlStorage.stageNumber]] == 'N' ? 3 : 4, 0);
+        x3_gTextData[x3_gTextOffsets[STAGE_HINT_TEXT_FIRST + x3_gScreenModeControlStorage.stageNumber]] == 'N' ? 3 : 4,
+        0);
     switch (menuChoice) {
     case -3:
         x3_messageCloseKind(0xC);
@@ -640,11 +654,11 @@ void x3_stageStartMenuUpdate(void) {
         position.z = 0.0f;
         position.w = 1.0f;
         if (x3_gScreenModeControlStorage.menuCursor != 3) {
-            x3_messageShowEntry(0x292 + x3_gScreenModeControlStorage.menuCursor, 0xC, 0x100, 0xE0, -1, -1, 0, &position, 1.0f,
-                             0, -1);
+            x3_messageShowEntry(0x292 + x3_gScreenModeControlStorage.menuCursor, 0xC, 0x100, 0xE0, -1, -1, 0, &position,
+                                1.0f, 0, -1);
         } else {
-            x3_messageShowEntry(STAGE_HINT_TEXT_FIRST + x3_gScreenModeControlStorage.stageNumber, 0xC, 0xE8, 0xE0, -1, -1, 0,
-                             &position, 1.0f, 0, -1);
+            x3_messageShowEntry(STAGE_HINT_TEXT_FIRST + x3_gScreenModeControlStorage.stageNumber, 0xC, 0xE8, 0xE0, -1,
+                                -1, 0, &position, 1.0f, 0, -1);
         }
         break;
     case 0:
@@ -707,10 +721,10 @@ s32 x3_stageMilestoneCheck(signed char queryOnly) {
                 }
                 isMilestone = 1;
             } else if (x3_optionStageBitRangeAllSet(x3_gScreenModeControlStorage.stageNumber -
-                                                     x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP,
-                                                 x3_gScreenModeControlStorage.stageNumber -
-                                                     x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP + 9) ==
-                       0) {
+                                                        x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP,
+                                                    x3_gScreenModeControlStorage.stageNumber -
+                                                        x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP +
+                                                        9) == 0) {
                 if (x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP == 9) {
                     if (!queryOnly) {
                         x3_recordTextShowEntry(0x395, 0x1A, 0x6A, 0xC0, 0x1E, 1.0f, 0, -1);
@@ -719,8 +733,8 @@ s32 x3_stageMilestoneCheck(signed char queryOnly) {
                     }
                     isMilestone = 1;
                 }
-            } else if (x3_optionStageBitRangeAllSet(0, x3_gScreenModeControlStorage.unlockedStages * STAGES_PER_GROUP - 1) ==
-                       0) {
+            } else if (x3_optionStageBitRangeAllSet(0, x3_gScreenModeControlStorage.unlockedStages * STAGES_PER_GROUP -
+                                                           1) == 0) {
                 if (!queryOnly) {
                     x3_recordTextShowEntry(0x397, 0x1A, 0x1F, 0xC0, 0x1E, 1.0f, 0, -1);
                     x3_recordTextShowEntry(0x398, 0x2A, 0x5E, 0xE0, 0x14, 0.6f, 0, -1);
@@ -736,10 +750,10 @@ s32 x3_stageMilestoneCheck(signed char queryOnly) {
                 }
                 isMilestone = 1;
             } else if (x3_optionStageBitRangeAllSet(x3_gScreenModeControlStorage.stageNumber -
-                                                     x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP,
-                                                 x3_gScreenModeControlStorage.stageNumber -
-                                                     x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP + 9) ==
-                       1) {
+                                                        x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP,
+                                                    x3_gScreenModeControlStorage.stageNumber -
+                                                        x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP +
+                                                        9) == 1) {
                 if (!queryOnly) {
                     x3_recordTextShowEntry(0x39B, 0x1A, 0x1F, 0xC0, 0x1E, 1.0f, 0, -1);
                     x3_recordTextShowEntry(0x39C, 0x2A, 0x5E, 0xE0, 0x14, 0.6f, 0, -1);
@@ -749,17 +763,18 @@ s32 x3_stageMilestoneCheck(signed char queryOnly) {
             }
         } else if (x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP == 9) {
             if (x3_optionStageBitRangeAllSet(x3_gScreenModeControlStorage.stageNumber -
-                                              x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP,
-                                          x3_gScreenModeControlStorage.stageNumber -
-                                              x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP + 9) == 0) {
+                                                 x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP,
+                                             x3_gScreenModeControlStorage.stageNumber -
+                                                 x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP + 9) ==
+                0) {
                 if (!queryOnly) {
                     x3_recordTextShowEntry(0x39D, 0x1A, 0x4C, 0xC0, 0x1E, 1.0f, 0, -1);
                     x3_recordTextShowEntry(0x39E, 0x2A, 0x5E, 0xE0, 0x14, 0.6f, 0, -1);
                     x3_messageShowEntry(0x307, 0x21, 0x28, 0x118, -1, -1, 0, 0, 2.0f, 5, 0x741F343F);
                 }
                 isMilestone = 1;
-            } else if (x3_optionStageBitRangeAllSet(0, x3_gScreenModeControlStorage.unlockedStages * STAGES_PER_GROUP - 1) ==
-                       0) {
+            } else if (x3_optionStageBitRangeAllSet(0, x3_gScreenModeControlStorage.unlockedStages * STAGES_PER_GROUP -
+                                                           1) == 0) {
                 if (!queryOnly) {
                     x3_recordTextShowEntry(0x39F, 0x1A, 0x4C, 0xC0, 0x1E, 1.0f, 0, -1);
                     x3_recordTextShowEntry(0x3A0, 0x2A, 0x5E, 0xE0, 0x14, 0.6f, 0, -1);
@@ -863,8 +878,8 @@ void x3_pauseMenuUpdate(void) {
         position.y = x3_gScreenModeControlStorage.menuCursor * 40.0f + 20.0f + 100.0f;
         position.z = 0.0f;
         position.w = 1.0f;
-        x3_messageShowEntry(0x29D + x3_gScreenModeControlStorage.menuCursor, 0xC, 0xE0, 0xC0, -1, -1, 0, &position, 1.0f, 0,
-                         -1);
+        x3_messageShowEntry(0x29D + x3_gScreenModeControlStorage.menuCursor, 0xC, 0xE0, 0xC0, -1, -1, 0, &position,
+                            1.0f, 0, -1);
         break;
     case 0:
         x3_gScreenModeControlStorage.screenMode = SCREEN_PLAY;
@@ -936,8 +951,8 @@ void x3_testPlayPauseMenuUpdate(void) {
         position.y = x3_gScreenModeControlStorage.menuCursor * 40.0f + 20.0f + 100.0f;
         position.z = 0.0f;
         position.w = 1.0f;
-        x3_messageShowEntry(0x2AA + x3_gScreenModeControlStorage.menuCursor, 0xC, 0xF0, 0xC0, -1, -1, 0, &position, 1.0f, 0,
-                         -1);
+        x3_messageShowEntry(0x2AA + x3_gScreenModeControlStorage.menuCursor, 0xC, 0xF0, 0xC0, -1, -1, 0, &position,
+                            1.0f, 0, -1);
         break;
     case -1:
     case 0:
@@ -998,9 +1013,9 @@ void x3_stageReadyUpdate(void) {
     f32 scaleDivisor = 100.0f;
 
     placedRecordIndex = x3_Get_Rnd(0, 16) + 42;
-    x3_placedRecordSetScale(placedRecordIndex, x3_Get_Rnd(50, 150) / scaleDivisor, 4.0f);
+    x3_placedRecordSetScale(placedRecordIndex, zgs_console_div(x3_Get_Rnd(50, 150), scaleDivisor), 4.0f);
     placedRecordIndex = x3_Get_Rnd(0, 16) + 42;
-    x3_placedRecordSetScale(placedRecordIndex, x3_Get_Rnd(50, 150) / scaleDivisor, 4.0f);
+    x3_placedRecordSetScale(placedRecordIndex, zgs_console_div(x3_Get_Rnd(50, 150), scaleDivisor), 4.0f);
     placedRecordIndex = x3_Get_Rnd(0, 8) + 74;
     x3_placedRecordSetScale(placedRecordIndex, x3_Get_Rnd(50, 150) / 200.0f, 4.0f);
     if (x3_PadData[0].rightY > 0 || x3_PadData[0].rightX != 0 || x3_PadData[0].leftY > 0 || x3_PadData[0].leftX != 0) {
@@ -1181,9 +1196,11 @@ void x3_optionMenuUpdate(void) {
         case 8:
         case 9:
             x3_gOptionWords.liftPad[x3_gScreenModeControlStorage.menuCursor - 6] = 0;
-            x3_messageSlotsReset(x3_gScreenModeControlStorage.optionValueTexts[x3_gScreenModeControlStorage.menuCursor]);
-            x3_gScreenModeControlStorage.optionValueTexts[x3_gScreenModeControlStorage.menuCursor] = x3_messageShowEntry(
-                0x2D1, 3, 224, x3_gScreenModeControlStorage.menuCursor * 32 + 48, -1, -1, 0, 0, 2.0f, 0, -1);
+            x3_messageSlotsReset(
+                x3_gScreenModeControlStorage.optionValueTexts[x3_gScreenModeControlStorage.menuCursor]);
+            x3_gScreenModeControlStorage.optionValueTexts[x3_gScreenModeControlStorage.menuCursor] =
+                x3_messageShowEntry(0x2D1, 3, 224, x3_gScreenModeControlStorage.menuCursor * 32 + 48, -1, -1, 0, 0,
+                                    2.0f, 0, -1);
             x3_soundPlay(-1, 5, 2);
             break;
         }
@@ -1212,7 +1229,8 @@ void x3_optionMenuUpdate(void) {
         position.y = x3_gScreenModeControlStorage.menuCursor * 32.0f + 20.0f + 48.0f;
         position.z = 0.0f;
         position.w = 1.0f;
-        x3_messageShowEntry(x3_gScreenModeControlStorage.menuCursor + 0x2BB, 12, 144, 376, -1, -1, 0, &position, 1.0f, 0, -1);
+        x3_messageShowEntry(x3_gScreenModeControlStorage.menuCursor + 0x2BB, 12, 144, 376, -1, -1, 0, &position, 1.0f,
+                            0, -1);
         break;
     case 0:
         x3_gOptionWords.reverseCameraX = x3_gOptionWords.reverseCameraX != 1;
@@ -1233,7 +1251,8 @@ void x3_optionMenuUpdate(void) {
             x3_messageShowEntry(x3_gOptionWords.cameraSpeed + 0x2C7, 3, 224, 112, -1, -1, 0, 0, 2.0f, 0, -1);
         break;
     case 3:
-        x3_gScreenModeControlStorage.cancelButtons = x3_gOptionWords.confirmButton == PAD_CIRCLE ? PAD_CIRCLE : PAD_CROSS;
+        x3_gScreenModeControlStorage.cancelButtons =
+            x3_gOptionWords.confirmButton == PAD_CIRCLE ? PAD_CIRCLE : PAD_CROSS;
         x3_gOptionWords.confirmButton = x3_gOptionWords.confirmButton == PAD_CIRCLE ? PAD_CROSS : PAD_CIRCLE;
         x3_messageSlotsReset(x3_gScreenModeControlStorage.optionValueTexts[3]);
         x3_gScreenModeControlStorage.optionValueTexts[3] = x3_messageShowEntry(
@@ -1246,8 +1265,8 @@ void x3_optionMenuUpdate(void) {
             x3_gOptionWords.flags |= 0x1000;
         }
         x3_messageSlotsReset(x3_gScreenModeControlStorage.optionValueTexts[4]);
-        x3_gScreenModeControlStorage.optionValueTexts[4] =
-            x3_messageShowEntry((x3_gOptionWords.flags & 0x1000) ? 0x2CD : 0x2CC, 3, 224, 176, -1, -1, 0, 0, 2.0f, 0, -1);
+        x3_gScreenModeControlStorage.optionValueTexts[4] = x3_messageShowEntry(
+            (x3_gOptionWords.flags & 0x1000) ? 0x2CD : 0x2CC, 3, 224, 176, -1, -1, 0, 0, 2.0f, 0, -1);
         break;
     case 5:
         if (x3_gOptionWords.flags & OPTION_FLAG_SETTING_SET) {
@@ -1320,8 +1339,8 @@ void x3_editorMenuUpdate(void) {
         position.y = x3_gScreenModeControlStorage.menuCursor * 36.0f + 20.0f + 80.0f;
         position.z = 0.0f;
         position.w = 1.0f;
-        x3_messageShowEntry(0x2DD + x3_gScreenModeControlStorage.menuCursor, 0xC, 0x100, 0xC0, -1, -1, 0, &position, 1.0f, 0,
-                         -1);
+        x3_messageShowEntry(0x2DD + x3_gScreenModeControlStorage.menuCursor, 0xC, 0x100, 0xC0, -1, -1, 0, &position,
+                            1.0f, 0, -1);
         break;
     case -1:
         x3_gScreenModeControlStorage.screenMode = SCREEN_EDITOR;
@@ -1432,8 +1451,8 @@ void x3_editorToolsMenuUpdate(void) {
         position.y = x3_gScreenModeControlStorage.menuCursor * 36.0f + 20.0f + 80.0f;
         position.z = 0.0f;
         position.w = 1.0f;
-        x3_messageShowEntry(0x2EF + x3_gScreenModeControlStorage.menuCursor, 0xC, 0x100, 0xC0, -1, -1, 0, &position, 1.0f, 0,
-                         -1);
+        x3_messageShowEntry(0x2EF + x3_gScreenModeControlStorage.menuCursor, 0xC, 0x100, 0xC0, -1, -1, 0, &position,
+                            1.0f, 0, -1);
         x3_gsMenuDimFadeSet(0);
         break;
     case 0: x3_boardTitleInputOpen(); break;
@@ -1524,7 +1543,7 @@ void x3_boardTitleInputUpdate(void) {
             x3_gScreenModeControlStorage.menuCursor = 0;
         }
         x3_placedRecordSetTarget(0, x3_gScreenModeControlStorage.menuColumn * 28 + 60,
-                              x3_gScreenModeControlStorage.menuCursor * 36 + 128, 4.0f, 4.0f);
+                                 x3_gScreenModeControlStorage.menuCursor * 36 + 128, 4.0f, 4.0f);
         x3_soundPlay(-1, 3, 1);
     }
     if (x3_Get_Rnd(0, 3) == 0) {
@@ -1541,9 +1560,11 @@ void x3_boardTitleInputUpdate(void) {
         titleRecord = x3_gScreenModeControlStorage.queuedRecordCount + 1;
         x3_gPlacedRecordTable[glyphRecord].pulseScale = 2.0f;
         x3_placedRecordSetScale(glyphRecord, 0.75f, 4.0f);
-        x3_placedRecordSetup(titleRecord, x3_gPlacedRecordTable[glyphRecord].kind, x3_gPlacedRecordTable[glyphRecord].currentX,
-                          x3_gPlacedRecordTable[glyphRecord].currentY, 1.0f, 0x80, -1);
-        x3_placedRecordSetTarget(titleRecord, x3_gScreenModeControlStorage.queuedRecordCount * 32 + 128, 256, 4.0f, 4.0f);
+        x3_placedRecordSetup(titleRecord, x3_gPlacedRecordTable[glyphRecord].kind,
+                             (int)(x3_gPlacedRecordTable[glyphRecord].currentX),
+                             (int)(x3_gPlacedRecordTable[glyphRecord].currentY), 1.0f, 0x80, -1);
+        x3_placedRecordSetTarget(titleRecord, x3_gScreenModeControlStorage.queuedRecordCount * 32 + 128, 256, 4.0f,
+                                 4.0f);
         x3_gScreenModeControlStorage.queuedRecordCount++;
         x3_soundPlay(-1, 3, 2);
         return;
@@ -1555,7 +1576,7 @@ void x3_boardTitleInputUpdate(void) {
         }
         x3_gTitleInputCharacters[--x3_gScreenModeControlStorage.queuedRecordCount] = -1;
         x3_placedRecordFadeOutRange(x3_gScreenModeControlStorage.queuedRecordCount + 1,
-                                 x3_gScreenModeControlStorage.queuedRecordCount + 1);
+                                    x3_gScreenModeControlStorage.queuedRecordCount + 1);
         x3_soundPlay(-1, 3, 3);
         return;
     }
@@ -1913,17 +1934,23 @@ s16 x3_menuCursorUpdate(s16 x, s16 y, s16 columnCount, s16 menuRowCount, signed 
         }
     }
     switch (x3_gScreenModeControlStorage.screenMode) {
-    case SCREEN_MAIN_MENU: x3_gScreenModeControlStorage.savedMenuCursors[0] = x3_gScreenModeControlStorage.menuCursor; break;
+    case SCREEN_MAIN_MENU:
+        x3_gScreenModeControlStorage.savedMenuCursors[0] = x3_gScreenModeControlStorage.menuCursor;
+        break;
     case 5: x3_gScreenModeControlStorage.savedMenuCursors[1] = x3_gScreenModeControlStorage.menuCursor; break;
     case 22: x3_gScreenModeControlStorage.savedMenuCursors[2] = x3_gScreenModeControlStorage.menuCursor; break;
-    case SCREEN_PAUSE_MENU: x3_gScreenModeControlStorage.savedMenuCursors[7] = x3_gScreenModeControlStorage.menuCursor; break;
+    case SCREEN_PAUSE_MENU:
+        x3_gScreenModeControlStorage.savedMenuCursors[7] = x3_gScreenModeControlStorage.menuCursor;
+        break;
     case SCREEN_STAGE_START_MENU:
         x3_gScreenModeControlStorage.savedMenuCursors[6] = x3_gScreenModeControlStorage.menuCursor;
         break;
     case SCREEN_RESULT_MENU:
         x3_gScreenModeControlStorage.savedMenuCursors[5] = x3_gScreenModeControlStorage.menuCursor;
         break;
-    case SCREEN_OPTIONS: x3_gScreenModeControlStorage.savedMenuCursors[8] = x3_gScreenModeControlStorage.menuCursor; break;
+    case SCREEN_OPTIONS:
+        x3_gScreenModeControlStorage.savedMenuCursors[8] = x3_gScreenModeControlStorage.menuCursor;
+        break;
     case SCREEN_EDITOR_MENU:
         x3_gScreenModeControlStorage.savedMenuCursors[9] = x3_gScreenModeControlStorage.menuCursor;
         break;
@@ -1964,14 +1991,15 @@ s16 x3_menuCursorUpdate(s16 x, s16 y, s16 columnCount, s16 menuRowCount, signed 
     originalColor = *colorWord;
     red = colorBytes[0];
     x3_gScreenModeControlStorage.colorPulseFrame = pulseFrame;
-    red = red + (191 - red) * __builtin_fabs((127 - pulseFrame)) * 0.0078125;
-    green = green + (191 - green) * __builtin_fabs((127 - pulseFrame)) * 0.0078125;
-    blue = blue + (191 - blue) * __builtin_fabs((127 - pulseFrame)) * 0.0078125;
+    red = (int)(ZGS_DOUBLE(red + (191 - red) * __builtin_fabs((127 - pulseFrame)) * 0.0078125));
+    green = (int)(ZGS_DOUBLE(green + (191 - green) * __builtin_fabs((127 - pulseFrame)) * 0.0078125));
+    blue = (int)(ZGS_DOUBLE(blue + (191 - blue) * __builtin_fabs((127 - pulseFrame)) * 0.0078125));
     x3_textStepSetColourText(
         &x3_gScreenModeControlStorage.messageTable.messages[x3_gScreenModeControlStorage.menuTexts[selectedRow]].step,
         ((blue << 16) + (green << 8) + red) | (originalColor & 0xFF000000));
-    return oldColumn != x3_gScreenModeControlStorage.menuColumn || oldRow != x3_gScreenModeControlStorage.menuCursor ? -3
-                                                                                                               : -2;
+    return oldColumn != x3_gScreenModeControlStorage.menuColumn || oldRow != x3_gScreenModeControlStorage.menuCursor
+               ? -3
+               : -2;
 }
 
 /* Sets the cursor of the current screen's menu: restoreSaved 1 restores the saved cursor, otherwise it starts at the
@@ -1987,31 +2015,40 @@ void x3_menuCursorInit(s16 restoreSaved) {
     x3_soundPlay(-1, 5, 4);
     switch (x3_gScreenModeControlStorage.screenMode) {
     case SCREEN_MAIN_MENU:
-        x3_gScreenModeControlStorage.menuCursor = restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[0] : 0;
+        x3_gScreenModeControlStorage.menuCursor =
+            restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[0] : 0;
         break;
     case 5:
-        x3_gScreenModeControlStorage.menuCursor = restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[1] : 0;
+        x3_gScreenModeControlStorage.menuCursor =
+            restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[1] : 0;
         break;
     case 22:
-        x3_gScreenModeControlStorage.menuCursor = restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[2] : 0;
+        x3_gScreenModeControlStorage.menuCursor =
+            restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[2] : 0;
         break;
     case SCREEN_PAUSE_MENU:
-        x3_gScreenModeControlStorage.menuCursor = restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[7] : 0;
+        x3_gScreenModeControlStorage.menuCursor =
+            restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[7] : 0;
         break;
     case SCREEN_STAGE_START_MENU:
-        x3_gScreenModeControlStorage.menuCursor = restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[6] : 0;
+        x3_gScreenModeControlStorage.menuCursor =
+            restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[6] : 0;
         break;
     case SCREEN_RESULT_MENU:
-        x3_gScreenModeControlStorage.menuCursor = restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[5] : 0;
+        x3_gScreenModeControlStorage.menuCursor =
+            restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[5] : 0;
         break;
     case SCREEN_OPTIONS:
-        x3_gScreenModeControlStorage.menuCursor = restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[8] : 0;
+        x3_gScreenModeControlStorage.menuCursor =
+            restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[8] : 0;
         break;
     case SCREEN_EDITOR_MENU:
-        x3_gScreenModeControlStorage.menuCursor = restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[9] : 0;
+        x3_gScreenModeControlStorage.menuCursor =
+            restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[9] : 0;
         break;
     case SCREEN_EDITOR_TOOLS_MENU:
-        x3_gScreenModeControlStorage.menuCursor = restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[10] : 0;
+        x3_gScreenModeControlStorage.menuCursor =
+            restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[10] : 0;
         break;
     case SCREEN_GROUP_MENU_FROM_MAIN:
     case SCREEN_GROUP_MENU_FROM_PAUSE:
@@ -2019,8 +2056,8 @@ void x3_menuCursorInit(s16 restoreSaved) {
     case SCREEN_GROUP_MENU_FROM_RESULT:
     case SCREEN_GROUP_MENU_EDITOR_LOAD:
     case SCREEN_GROUP_MENU_EDITOR_SAVE:
-        x3_gScreenModeControlStorage.menuCursor =
-            restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[3] : x3_gScreenModeControlStorage.stageGroup;
+        x3_gScreenModeControlStorage.menuCursor = restoreSaved == 1 ? x3_gScreenModeControlStorage.savedMenuCursors[3]
+                                                                    : x3_gScreenModeControlStorage.stageGroup;
         break;
     case SCREEN_STAGE_MENU_FROM_MAIN:
     case SCREEN_STAGE_MENU_FROM_PAUSE:
@@ -2029,8 +2066,8 @@ void x3_menuCursorInit(s16 restoreSaved) {
     case SCREEN_STAGE_MENU_EDITOR_LOAD:
     case SCREEN_STAGE_MENU_EDITOR_SAVE:
         x3_gScreenModeControlStorage.menuCursor = restoreSaved == 1
-                                                   ? x3_gScreenModeControlStorage.savedMenuCursors[4]
-                                                   : x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP;
+                                                      ? x3_gScreenModeControlStorage.savedMenuCursors[4]
+                                                      : x3_gScreenModeControlStorage.stageNumber % STAGES_PER_GROUP;
         break;
     }
     for (i = 0; i < 12 && x3_gScreenModeControlStorage.menuTexts[i] != -1; i++) {
@@ -2050,8 +2087,9 @@ void x3_menuCursorInit(s16 restoreSaved) {
         }
     }
     for (i = 0; i < menuRowCount; i++) {
-        x3_gScreenModeControlStorage.menuTextColors[i] = x3_colorScaleChannels(
-            x3_gScreenModeControlStorage.menuTextColors[i], (menuRowCount * 1.5f - i) / (menuRowCount * 1.5f));
+        x3_gScreenModeControlStorage.menuTextColors[i] =
+            x3_colorScaleChannels(x3_gScreenModeControlStorage.menuTextColors[i],
+                                  zgs_console_div((menuRowCount * 1.5f - i), (menuRowCount * 1.5f)));
         x3_textStepSetColourText(
             &x3_gScreenModeControlStorage.messageTable.messages[x3_gScreenModeControlStorage.menuTexts[i]].step,
             x3_gScreenModeControlStorage.menuTextColors[i]);
@@ -2065,14 +2103,14 @@ char x3_gResultScoresText[168] = X3_TEXT_ARRAY(X3_TEXT_OV04_G_RESULT_SCORES_TEXT
  * EN: <○> 1P <×> 1P <△> 1P <□> 1P (lift pad legend: circle, cross, triangle and square buttons, each with its player 1P
  * number) */
 char x3_gLiftPadText[56] = "<s0>$xx3,1;<\xa1"
-                        "\xfb"
-                        "> 1P <\xa1"
-                        "\xdf"
-                        "> 1P <\xa2"
-                        "\xa4"
-                        "> 1P <\xa2"
-                        "\xa2"
-                        "> 1P$xx3,0;";
+                           "\xfb"
+                           "> 1P <\xa1"
+                           "\xdf"
+                           "> 1P <\xa2"
+                           "\xa4"
+                           "> 1P <\xa2"
+                           "\xa2"
+                           "> 1P$xx3,0;";
 char x3_gBoardStatusText[256] = {0};
 char x3_gBoardCursorText[256] = {0};
 char x3_gBestTimesText[256] = {0};

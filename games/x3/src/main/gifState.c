@@ -25,7 +25,7 @@
 #define GS_FRAME_1 0x4C
 #define GS_ZBUF_1 0x4E
 #define REG_SET_SCISSOR(x0, x1, y0, y1) ((u64)(x0) | ((u64)(x1) << 16) | ((u64)(y0) << 32) | ((u64)(y1) << 48))
-#define REG_SET_ALPHA(a, b, c, d, fix)                                                                                  \
+#define REG_SET_ALPHA(a, b, c, d, fix)                                                                                 \
     ((u64)(a) | ((u64)(b) << 2) | ((u64)(c) << 4) | ((u64)(d) << 6) | ((u64)(fix) << 32))
 #define REG_SET_ZBUF(zbp, psm, zmsk) ((u64)(zbp) | ((u64)(psm) << 24) | ((u64)(zmsk) << 32))
 
@@ -399,8 +399,8 @@ void x3_gifStateDrawRadialBlur(XglPacket *packet) {
     } while (pos < FX_STATE_WIDTH);
     for (pos = 0; pos < FX_STATE_HEIGHT; pos += step) {
         scale = gifBlurScales[k++];
-        cursor[0] = zgs_console_to_uint(
-            (x3_gifStatus.centerX + ((FX_STATE_WIDTH - 1) - x3_gifStatus.centerX) * scale) * 16.0f);
+        cursor[0] =
+            zgs_console_to_uint((x3_gifStatus.centerX + ((FX_STATE_WIDTH - 1) - x3_gifStatus.centerX) * scale) * 16.0f);
         cursor[1] = zgs_console_to_uint((x3_gifStatus.centerY + (pos - x3_gifStatus.centerY) * scale) * 16.0f);
         cursor[2] = 0;
         cursor[3] = 0;
@@ -703,7 +703,6 @@ void x3_gifStateDrawFadeQuad(XglPacket *packet) {
     x3_gifStatus.ratio -= x3_gifStatus.ratioStep;
 }
 
-
 void x3_gifStateDrawNone(XglPacket *packet) {}
 
 /* Three small-data words the timing setters below write: the echo pattern (switch of gifStateDrawEchoBlur), the
@@ -741,13 +740,14 @@ static void gif_echo_values(int target, int texture) {
 /* The shown page as one quad: the width x height window at (100, 100) of the work page, moved by the offset, reduced
  * into the 128 x 112 corner of the glow's source page and added there, Cs * alpha + Cd, the window's texels held by
  * the region clamp. */
-void x3_gifStateDrawQuad(XglPacket *packet, unsigned int width, unsigned int height, int offsetX, int offsetY, int alpha) {
+void x3_gifStateDrawQuad(XglPacket *packet, unsigned int width, unsigned int height, int offsetX, int offsetY,
+                         int alpha) {
     (void)packet;
     gif_echo_values(X3_PAGE_TEXTURE, X3_PAGE_WORK);
     x3_pageDrawClamp(&gifDraw, 100, width + 99, 100, height + 99);
     x3_pageDrawBlend(&gifDraw, 0, 2, 2, 1, alpha);
     x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(128), FX_Y(112), offsetX * 16 + 1600, offsetY * 16 + 1600,
-                    (width + offsetX) * 16 + 1600, (height + offsetY) * 16 + 1600, 0, FX_RGBA_NEUTRAL);
+                      (width + offsetX) * 16 + 1600, (height + offsetY) * 16 + 1600, 0, FX_RGBA_NEUTRAL);
 }
 
 /* The shown page as one quad like gifStateDrawQuad, its texture window one texel wider and the far texel corner moved
@@ -759,8 +759,8 @@ void x3_gifStateDrawPageQuadInset(XglPacket *packet, unsigned int width, unsigne
     x3_pageDrawClamp(&gifDraw, 100, width + 100, 100, height + 100);
     x3_pageDrawBlend(&gifDraw, 0, 2, 2, 1, alpha);
     x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(FX_QUARTER_WIDTH), FX_Y(FX_QUARTER_HEIGHT), offsetX * 16 + 1600,
-                    offsetY * 16 + 1600, (width - offsetX) * 16 + 1600, (height - offsetY) * 16 + 1600, 0,
-                    FX_RGBA_NEUTRAL);
+                      offsetY * 16 + 1600, (width - offsetX) * 16 + 1600, (height - offsetY) * 16 + 1600, 0,
+                      FX_RGBA_NEUTRAL);
 }
 
 /* Copies the other page back at full size: black border strips below and right of the width x height area, then the
@@ -772,8 +772,8 @@ void x3_gifStateRestorePageBorder(XglPacket *packet, int width, int height) {
     x3_pageDrawClamp(&gifDraw, 0, FX_QUARTER_WIDTH, 0, FX_QUARTER_HEIGHT);
     x3_pageDrawFill(&gifDraw, FX_X(100), FX_Y(height + 95), FX_X(width + 105), FX_Y(height + 105), 0, FX_RGBA_BLACK);
     x3_pageDrawFill(&gifDraw, FX_X(width + 105), FX_Y(100), FX_X(width + 105), FX_Y(height + 105), 0, FX_RGBA_BLACK);
-    x3_pageDrawSprite(&gifDraw, FX_X(100), FX_Y(100), FX_X(width + 100), FX_Y(height + 100), 0, 0, FX_QUARTER_WIDTH * 16,
-                    FX_QUARTER_HEIGHT * 16, 0, FX_RGBA_NEUTRAL);
+    x3_pageDrawSprite(&gifDraw, FX_X(100), FX_Y(100), FX_X(width + 100), FX_Y(height + 100), 0, 0,
+                      FX_QUARTER_WIDTH * 16, FX_QUARTER_HEIGHT * 16, 0, FX_RGBA_NEUTRAL);
 }
 
 /* Two more small-data words of the echo blur: the offset step of one echo pass and the divisor of the darkening alpha
@@ -789,15 +789,17 @@ static void gif_echo_shrink_window(const XglCamera *camera, int fullWidth, int f
                                    int darkH) {
     gif_echo_values(X3_PAGE_TEXTURE, X3_PAGE_WORK);
     x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(fullWidth), FX_Y(fullHeight),
-                    (int)(camera->screen.window.vector.x * 16.0f), (int)(camera->screen.window.vector.y * 16.0f),
-                    (int)(camera->screen.window.vector.z * 16.0f), (int)(camera->screen.window.vector.w * 16.0f), 0,
-                    FX_RGBA_NEUTRAL);
+                      (int)(camera->screen.window.vector.x * 16.0f), (int)(camera->screen.window.vector.y * 16.0f),
+                      (int)(camera->screen.window.vector.z * 16.0f), (int)(camera->screen.window.vector.w * 16.0f), 0,
+                      FX_RGBA_NEUTRAL);
     gif_echo_values(X3_PAGE_WORK, X3_PAGE_TEXTURE);
     /* The original takes the echoWidth for both coordinates of these border strips. */
-    x3_pageDrawFill(&gifDraw, FX_X(100), FX_Y(fullWidth + 99), FX_X(fullWidth + 101), FX_Y(fullWidth + 101), 0, FX_RGBA_BLACK);
-    x3_pageDrawFill(&gifDraw, FX_X(fullWidth + 99), FX_Y(100), FX_X(fullWidth + 101), FX_Y(fullWidth + 101), 0, FX_RGBA_BLACK);
-    x3_pageDrawSprite(&gifDraw, FX_X(100), FX_Y(100), FX_X(fullWidth + 100), FX_Y(fullHeight + 100), 0, 0, fullWidth * 16,
-                    fullHeight * 16, 0, FX_RGBA_NEUTRAL);
+    x3_pageDrawFill(&gifDraw, FX_X(100), FX_Y(fullWidth + 99), FX_X(fullWidth + 101), FX_Y(fullWidth + 101), 0,
+                    FX_RGBA_BLACK);
+    x3_pageDrawFill(&gifDraw, FX_X(fullWidth + 99), FX_Y(100), FX_X(fullWidth + 101), FX_Y(fullWidth + 101), 0,
+                    FX_RGBA_BLACK);
+    x3_pageDrawSprite(&gifDraw, FX_X(100), FX_Y(100), FX_X(fullWidth + 100), FX_Y(fullHeight + 100), 0, 0,
+                      fullWidth * 16, fullHeight * 16, 0, FX_RGBA_NEUTRAL);
     gif_echo_values(darkPage, -1);
     x3_pageDrawFill(&gifDraw, FX_X(0), FX_Y(0), FX_X(darkW), FX_Y(darkH), 0, FX_RGBA_BLACK);
 }
@@ -807,12 +809,12 @@ static void gif_echo_shrink_window(const XglCamera *camera, int fullWidth, int f
 static void gif_echo_add_back(const XglCamera *camera, int texturePage) {
     gif_echo_values(X3_PAGE_FRAME, texturePage);
     x3_pageDrawScissor(&gifDraw, (int)camera->screen.window.vector.x, (int)camera->screen.window.vector.z,
-                     (int)camera->screen.window.vector.y, (int)camera->screen.window.vector.w);
+                       (int)camera->screen.window.vector.y, (int)camera->screen.window.vector.w);
     x3_pageDrawClamp(&gifDraw, 0, FX_QUARTER_WIDTH, 0, FX_QUARTER_HEIGHT);
     x3_pageDrawBlend(&gifDraw, 0, 2, 2, 1, 0x80);
     x3_pageDrawSprite(&gifDraw, FX_X(camera->screen.window.vector.x), FX_Y(camera->screen.window.vector.y),
-                    FX_X(camera->screen.window.vector.z), FX_Y(camera->screen.window.vector.w), 0, 0,
-                    FX_QUARTER_WIDTH * 16, FX_QUARTER_HEIGHT * 16, 0, FX_RGBA_NEUTRAL);
+                      FX_X(camera->screen.window.vector.z), FX_Y(camera->screen.window.vector.w), 0, 0,
+                      FX_QUARTER_WIDTH * 16, FX_QUARTER_HEIGHT * 16, 0, FX_RGBA_NEUTRAL);
     x3_pageDone();
 }
 
@@ -838,13 +840,13 @@ void x3_gifStateDrawEchoBlur(XglPacket *packet) {
     gif_echo_values(X3_PAGE_FRAME, X3_PAGE_WORK);
     gifDraw.linear = 0;
     x3_pageDrawScissor(&gifDraw, (int)camera->screen.window.vector.x, (int)camera->screen.window.vector.z,
-                     (int)camera->screen.window.vector.y, (int)camera->screen.window.vector.w);
+                       (int)camera->screen.window.vector.y, (int)camera->screen.window.vector.w);
     x3_pageDrawBlend(&gifDraw, 0, 2, 2, 1, 0x80);
     for (stripOrPass = 0; stripOrPass < FX_STATE_WIDTH; stripOrPass += 64) {
-        x3_pageDrawSprite(&gifDraw, FX_X(stripOrPass), (int)FX_Y(camera->screen.window.vector.y), FX_X(stripOrPass + 64),
-                        (int)FX_Y(camera->screen.window.vector.w), stripOrPass * 16,
-                        (int)(camera->screen.window.vector.y * 16.0f), (stripOrPass + 64) * 16,
-                        (int)(camera->screen.window.vector.w * 16.0f), 0, FX_RGBA_NEUTRAL);
+        x3_pageDrawSprite(&gifDraw, FX_X(stripOrPass), (int)FX_Y(camera->screen.window.vector.y),
+                          FX_X(stripOrPass + 64), (int)FX_Y(camera->screen.window.vector.w), stripOrPass * 16,
+                          (int)(camera->screen.window.vector.y * 16.0f), (stripOrPass + 64) * 16,
+                          (int)(camera->screen.window.vector.w * 16.0f), 0, FX_RGBA_NEUTRAL);
     }
 
     fullWidth = (camera->screen.window.vector.z - camera->screen.window.vector.x) / FX_STATE_WIDTH * 256.0f;
@@ -863,9 +865,11 @@ void x3_gifStateDrawEchoBlur(XglPacket *packet) {
             }
             if (stripOrPass >= 3) {
                 x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoOffsetStep * passScale, 0, echoAlpha);
-                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoOffsetStep * passScale, 0, echoAlpha);
+                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoOffsetStep * passScale, 0,
+                                    echoAlpha);
                 x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, x3_gifStateEchoOffsetStep * passScale, echoAlpha);
-                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, -x3_gifStateEchoOffsetStep * passScale, echoAlpha);
+                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, -x3_gifStateEchoOffsetStep * passScale,
+                                    echoAlpha);
             }
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoOffsetStep * passScale,
                                 x3_gifStateEchoOffsetStep * passScale, echoAlpha);
@@ -897,18 +901,20 @@ void x3_gifStateDrawEchoBlur(XglPacket *packet) {
             }
             if (stripOrPass >= 3) {
                 x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoOffsetStep * passScale, 0, echoAlpha);
-                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoOffsetStep * passScale, 0, echoAlpha);
+                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoOffsetStep * passScale, 0,
+                                    echoAlpha);
                 x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, x3_gifStateEchoOffsetStep * passScale, echoAlpha);
-                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, -x3_gifStateEchoOffsetStep * passScale, echoAlpha);
+                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, -x3_gifStateEchoOffsetStep * passScale,
+                                    echoAlpha);
             }
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoOffsetStep * passScale,
-                             x3_gifStateEchoOffsetStep * passScale, echoAlpha);
+                                x3_gifStateEchoOffsetStep * passScale, echoAlpha);
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoOffsetStep * passScale,
-                             x3_gifStateEchoOffsetStep * passScale, echoAlpha);
+                                x3_gifStateEchoOffsetStep * passScale, echoAlpha);
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoOffsetStep * passScale,
-                             -x3_gifStateEchoOffsetStep * passScale, echoAlpha);
+                                -x3_gifStateEchoOffsetStep * passScale, echoAlpha);
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoOffsetStep * passScale,
-                             -x3_gifStateEchoOffsetStep * passScale, echoAlpha);
+                                -x3_gifStateEchoOffsetStep * passScale, echoAlpha);
             echoWidth = fullWidth / stripOrPass;
             if (echoWidth < 64) {
                 echoWidth = 64;
@@ -930,13 +936,13 @@ void x3_gifStateDrawEchoBlur(XglPacket *packet) {
                 passScale = 1;
             }
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoOffsetStep * passScale,
-                             x3_gifStateEchoOffsetStep * passScale, echoAlpha);
+                                x3_gifStateEchoOffsetStep * passScale, echoAlpha);
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoOffsetStep * passScale,
-                             x3_gifStateEchoOffsetStep * passScale, echoAlpha);
+                                x3_gifStateEchoOffsetStep * passScale, echoAlpha);
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoOffsetStep * passScale,
-                             -x3_gifStateEchoOffsetStep * passScale, echoAlpha);
+                                -x3_gifStateEchoOffsetStep * passScale, echoAlpha);
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoOffsetStep * passScale,
-                             -x3_gifStateEchoOffsetStep * passScale, echoAlpha);
+                                -x3_gifStateEchoOffsetStep * passScale, echoAlpha);
             echoWidth = fullWidth / stripOrPass;
             if (echoWidth < 64) {
                 echoWidth = 64;
@@ -1006,9 +1012,9 @@ void x3_gifStateDrawEchoBlur(XglPacket *packet) {
                 passScale = 1;
             }
             x3_gifStateDrawPageQuadInset(packet, echoWidth, echoHeight, x3_gifStateEchoOffsetStep * passScale,
-                                      x3_gifStateEchoOffsetStep * passScale, 2.0f * echoAlpha);
+                                         x3_gifStateEchoOffsetStep * passScale, 2.0f * echoAlpha);
             x3_gifStateDrawPageQuadInset(packet, echoWidth, echoHeight, x3_gifStateEchoOffsetStep * passScale,
-                                      x3_gifStateEchoOffsetStep * passScale, 2.0f * echoAlpha);
+                                         x3_gifStateEchoOffsetStep * passScale, 2.0f * echoAlpha);
             echoWidth = fullWidth / stripOrPass;
             if (echoWidth < 128) {
                 echoWidth = 128;
@@ -1029,19 +1035,19 @@ void x3_gifStateDrawEchoBlur(XglPacket *packet) {
 
 /*
  * A depth of field (not a fade), in five steps: the screen is copied into the work page at half size, the alpha of the
- * screen is cleared at the far depth and set where the scene lies in front of depth = ratio * 0xFFFFFF, the work page is
- * blended back onto the screen where the alpha's top bit is still 0. No caller in this build.
- * PORT: the alpha written and its top bit tested are the mask of the render services: cleared with the alpha, set
- * with the forced top bit, tested by the blend back.
+ * screen is cleared at the far depth and set where the scene lies in front of depth = ratio * 0xFFFFFF, the work page
+ * is blended back onto the screen where the alpha's top bit is still 0. No caller in this build. PORT: the alpha
+ * written and its top bit tested are the mask of the render services: cleared with the alpha, set with the forced top
+ * bit, tested by the blend back.
  */
 void x3_gifStateDrawDepthFade(XglPacket *packet, float ratio) {
-    u32 depth = ratio * 16777215.0f;
+    u32 depth = zgs_console_to_uint(ratio * 16777215.0f);
 
     (void)packet;
     x3_pageDrawValues(&gifDraw, X3_PAGE_WORK, X3_PAGE_FRAME, 1, 1);
     gifDraw.test = FX_TEST_DEPTH_ALWAYS;
-    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(256), FX_Y(224), 0, 0, FX_STATE_WIDTH << 4, FX_STATE_HEIGHT << 4, 0,
-                    FX_RGBA_NEUTRAL);
+    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(256), FX_Y(224), 0, 0, FX_STATE_WIDTH << 4, FX_STATE_HEIGHT << 4,
+                      0, FX_RGBA_NEUTRAL);
 
     /* Alpha 0 written over the screen (colour masked), the farthest depth, depth tested "always". */
     x3_pageDrawValues(&gifDraw, X3_PAGE_FRAME, -1, 0, 0);
@@ -1062,8 +1068,8 @@ void x3_gifStateDrawDepthFade(XglPacket *packet, float ratio) {
     gifDraw.test = FX_TEST_DEPTH_ALWAYS | 0x4000u;
     gifDraw.fba = 1;
     x3_pageDrawBlend(&gifDraw, 0, 1, 2, 1, 0x80);
-    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(FX_STATE_WIDTH), FX_Y(FX_STATE_HEIGHT), 0, 0, 256 << 4, 224 << 4, 0,
-                    FX_RGBA_NEUTRAL);
+    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(FX_STATE_WIDTH), FX_Y(FX_STATE_HEIGHT), 0, 0, 256 << 4, 224 << 4,
+                      0, FX_RGBA_NEUTRAL);
     x3_pageDone();
 }
 
@@ -1072,15 +1078,15 @@ void x3_gifStateDrawDepthFade(XglPacket *packet, float ratio) {
  * copies it back, then one blended copy at depth = ratio * 0xFFFFFF closes the sequence. No caller in this build.
  */
 void x3_gifStateDrawGlowPasses(XglPacket *packet, int passCount, float ratio) {
-    u32 depth = ratio * 16777215.0f;
+    u32 depth = zgs_console_to_uint(ratio * 16777215.0f);
     int pass;
 
     (void)packet;
     /* The original left the texture filter as the last draw set it: linear, as the screen modes set it. */
     x3_pageDrawValues(&gifDraw, X3_PAGE_TEXTURE, X3_PAGE_FRAME, 1, 1);
     gifDraw.test = FX_TEST_DEPTH_ALWAYS;
-    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(256), FX_Y(224), 0, 0, FX_STATE_WIDTH << 4, FX_STATE_HEIGHT << 4, 0,
-                    FX_RGBA_NEUTRAL);
+    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(256), FX_Y(224), 0, 0, FX_STATE_WIDTH << 4, FX_STATE_HEIGHT << 4,
+                      0, FX_RGBA_NEUTRAL);
 
     for (pass = 1; pass <= passCount; pass++) {
         int divisor = pass + 2;
@@ -1090,19 +1096,19 @@ void x3_gifStateDrawGlowPasses(XglPacket *packet, int passCount, float ratio) {
         x3_pageDrawValues(&gifDraw, X3_PAGE_WORK, X3_PAGE_TEXTURE, 1, 1);
         gifDraw.test = FX_TEST_DEPTH_ALWAYS;
         x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(width), FX_Y(height), 0, 0, 256 << 4, 224 << 4, 0,
-                        FX_RGBA_NEUTRAL);
+                          FX_RGBA_NEUTRAL);
 
         x3_pageDrawValues(&gifDraw, X3_PAGE_TEXTURE, X3_PAGE_WORK, 1, 1);
         gifDraw.test = FX_TEST_DEPTH_ALWAYS;
         x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(256), FX_Y(224), 0, 0, width << 4, height << 4, 0,
-                        FX_RGBA_NEUTRAL);
+                          FX_RGBA_NEUTRAL);
     }
 
     x3_pageDrawValues(&gifDraw, X3_PAGE_FRAME, X3_PAGE_TEXTURE, 1, 1);
     gifDraw.test = FX_TEST_DEPTH_GEQUAL;
     x3_pageDrawBlend(&gifDraw, 0, 1, 2, 1, 0x40);
     x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(FX_STATE_WIDTH), FX_Y(FX_STATE_HEIGHT), 0, 0, 256 << 4, 224 << 4,
-                    depth, FX_RGBA_NEUTRAL);
+                      depth, FX_RGBA_NEUTRAL);
     x3_pageDone();
 }
 
@@ -1114,7 +1120,7 @@ extern int x3_gifStateEchoPassOffsetStep;
 static void gif_custom_echo_restore(int width, int height) {
     gif_echo_values(X3_PAGE_TEXTURE, X3_PAGE_WORK);
     x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(width), FX_Y(height), 0, 0, FX_QUARTER_WIDTH * 16,
-                    FX_QUARTER_HEIGHT * 16, 0, FX_RGBA_NEUTRAL);
+                      FX_QUARTER_HEIGHT * 16, 0, FX_RGBA_NEUTRAL);
 }
 
 /* Echo blur of the camera window with explicit parameters (the counterpart of gifStateDrawEchoBlur): shrinks the window
@@ -1134,9 +1140,9 @@ void x3_gifStateDrawCustomEchoBlur(XglPacket *packet, int echoPattern, int echoA
 
     gif_echo_values(X3_PAGE_TEXTURE, X3_PAGE_FRAME);
     x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(fullWidth), FX_Y(fullHeight),
-                    (int)(camera->screen.window.vector.x * 16.0f), (int)(camera->screen.window.vector.y * 16.0f),
-                    (int)(camera->screen.window.vector.z * 16.0f), (int)(camera->screen.window.vector.w * 16.0f), 0,
-                    FX_RGBA_NEUTRAL);
+                      (int)(camera->screen.window.vector.x * 16.0f), (int)(camera->screen.window.vector.y * 16.0f),
+                      (int)(camera->screen.window.vector.z * 16.0f), (int)(camera->screen.window.vector.w * 16.0f), 0,
+                      FX_RGBA_NEUTRAL);
     /* The original set the blend of its darkening and drew it without blending: a black fill. */
     gif_echo_values(X3_PAGE_WORK, -1);
     x3_pageDrawFill(&gifDraw, FX_X(0), FX_Y(0), FX_X(148), FX_Y(132), 0, FX_RGBA_BLACK);
@@ -1147,19 +1153,23 @@ void x3_gifStateDrawCustomEchoBlur(XglPacket *packet, int echoPattern, int echoA
     case 0:
         for (passIndex = 1; passIndex < echoPassCount; passIndex++) {
             if (passIndex >= 3) {
-                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoPassOffsetStep * passIndex, 0, echoAlpha);
-                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoPassOffsetStep * passIndex, 0, echoAlpha);
-                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
-                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, -x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
+                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoPassOffsetStep * passIndex, 0,
+                                    echoAlpha);
+                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoPassOffsetStep * passIndex, 0,
+                                    echoAlpha);
+                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, x3_gifStateEchoPassOffsetStep * passIndex,
+                                    echoAlpha);
+                x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, -x3_gifStateEchoPassOffsetStep * passIndex,
+                                    echoAlpha);
             }
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoPassOffsetStep * passIndex,
-                             x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
+                                x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoPassOffsetStep * passIndex,
-                             x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
+                                x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoPassOffsetStep * passIndex,
-                             -x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
+                                -x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoPassOffsetStep * passIndex,
-                             -x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
+                                -x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
             echoWidth = fullWidth / passIndex;
             if (echoWidth < 64) {
                 echoWidth = 64;
@@ -1174,13 +1184,13 @@ void x3_gifStateDrawCustomEchoBlur(XglPacket *packet, int echoPattern, int echoA
     case 1:
         for (passIndex = 1; passIndex < echoPassCount; passIndex++) {
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoPassOffsetStep * passIndex,
-                             x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
+                                x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoPassOffsetStep * passIndex,
-                             x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
+                                x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoPassOffsetStep * passIndex,
-                             -x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
+                                -x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoPassOffsetStep * passIndex,
-                             -x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
+                                -x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
             echoWidth = fullWidth / passIndex;
             if (echoWidth < 64) {
                 echoWidth = 64;
@@ -1195,9 +1205,11 @@ void x3_gifStateDrawCustomEchoBlur(XglPacket *packet, int echoPattern, int echoA
     case 2:
         for (passIndex = 1; passIndex < echoPassCount; passIndex++) {
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoPassOffsetStep * passIndex, 0, echoAlpha);
-            x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoPassOffsetStep * passIndex, 0, echoAlpha);
+            x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoPassOffsetStep * passIndex, 0,
+                                echoAlpha);
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, x3_gifStateEchoPassOffsetStep * passIndex, 0, echoAlpha);
-            x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoPassOffsetStep * passIndex, 0, echoAlpha);
+            x3_gifStateDrawQuad(packet, echoWidth, echoHeight, -x3_gifStateEchoPassOffsetStep * passIndex, 0,
+                                echoAlpha);
             echoWidth = fullWidth / passIndex;
             if (echoWidth < 64) {
                 echoWidth = 64;
@@ -1212,9 +1224,11 @@ void x3_gifStateDrawCustomEchoBlur(XglPacket *packet, int echoPattern, int echoA
     case 3:
         for (passIndex = 1; passIndex < echoPassCount; passIndex++) {
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
-            x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, -x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
+            x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, -x3_gifStateEchoPassOffsetStep * passIndex,
+                                echoAlpha);
             x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
-            x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, -x3_gifStateEchoPassOffsetStep * passIndex, echoAlpha);
+            x3_gifStateDrawQuad(packet, echoWidth, echoHeight, 0, -x3_gifStateEchoPassOffsetStep * passIndex,
+                                echoAlpha);
             echoWidth = fullWidth / passIndex;
             if (echoWidth < 64) {
                 echoWidth = 64;
@@ -1248,8 +1262,8 @@ void x3_gifStateDrawOffsetCopies(XglPacket *packet, f32 *offsetPerCopy, int maxC
     (void)packet;
     x3_pageDrawValues(&gifDraw, X3_PAGE_WORK, X3_PAGE_LAST, 1, 1);
     gifDraw.test = FX_TEST_DEPTH_ALWAYS;
-    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(FX_STATE_WIDTH), FX_Y(FX_STATE_HEIGHT), 0, 0, FX_STATE_WIDTH << 4,
-                    FX_STATE_HEIGHT << 4, 0, FX_RGBA_NEUTRAL);
+    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(FX_STATE_WIDTH), FX_Y(FX_STATE_HEIGHT), 0, 0,
+                      FX_STATE_WIDTH << 4, FX_STATE_HEIGHT << 4, 0, FX_RGBA_NEUTRAL);
 
     for (i = maxCopyIndex; i >= 0; i--) {
         scale = i;
@@ -1260,8 +1274,8 @@ void x3_gifStateDrawOffsetCopies(XglPacket *packet, f32 *offsetPerCopy, int maxC
         x3_pageDrawValues(&gifDraw, X3_PAGE_FRAME, X3_PAGE_WORK, 1, 1);
         gifDraw.test = FX_TEST_DEPTH_ALWAYS;
         x3_pageDrawBlend(&gifDraw, 0, 1, 2, 1, alphaFix);
-        x3_pageDrawSprite(&gifDraw, cornerX0, cornerY0, cornerX1, cornerY1, 0, 0, FX_STATE_WIDTH << 4, FX_STATE_HEIGHT << 4, 0,
-                        FX_RGBA_NEUTRAL);
+        x3_pageDrawSprite(&gifDraw, cornerX0, cornerY0, cornerX1, cornerY1, 0, 0, FX_STATE_WIDTH << 4,
+                          FX_STATE_HEIGHT << 4, 0, FX_RGBA_NEUTRAL);
     }
     x3_pageDone();
 }
@@ -1304,15 +1318,15 @@ void x3_gifStateDrawCameraTravelBlur(XglPacket *packet) {
     x3_pageDrawValues(&gifDraw, X3_PAGE_WORK, X3_PAGE_LAST, 1, 1);
     gifDraw.test = FX_TEST_DEPTH_ALWAYS;
     gifDraw.fba = 1;
-    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(FX_STATE_WIDTH), FX_Y(FX_STATE_HEIGHT), 0, 0, FX_STATE_WIDTH << 4,
-                    FX_STATE_HEIGHT << 4, 0, FX_RGBA_NEUTRAL);
+    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(FX_STATE_WIDTH), FX_Y(FX_STATE_HEIGHT), 0, 0,
+                      FX_STATE_WIDTH << 4, FX_STATE_HEIGHT << 4, 0, FX_RGBA_NEUTRAL);
 
     x3_pageDrawValues(&gifDraw, X3_PAGE_FRAME, X3_PAGE_WORK, 1, 1);
     gifDraw.test = FX_TEST_DEPTH_ALWAYS;
     gifDraw.fba = 1;
     x3_pageDrawBlend(&gifDraw, 0, 1, 2, 1, x3_gifStateTravelAlpha);
-    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(FX_STATE_WIDTH), FX_Y(FX_STATE_HEIGHT), 0, 0, FX_STATE_WIDTH << 4,
-                    FX_STATE_HEIGHT << 4, 0, FX_RGBA_NEUTRAL);
+    x3_pageDrawSprite(&gifDraw, FX_X(0), FX_Y(0), FX_X(FX_STATE_WIDTH), FX_Y(FX_STATE_HEIGHT), 0, 0,
+                      FX_STATE_WIDTH << 4, FX_STATE_HEIGHT << 4, 0, FX_RGBA_NEUTRAL);
     x3_pageDone();
 }
 

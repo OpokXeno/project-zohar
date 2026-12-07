@@ -92,7 +92,7 @@ void x3_xglMatrixStackMulVector(Vector4 *destination, const Vector4 *source);
    a rejected box returns 0. pushOut->x holds the squared xz length of the delta and pushOut->w
    holds box->w squared, which the early reject compares. */
 int x3_xzBoxSegmentPush(Vector4 *pushOut, Vector4 *unitDirection, const Vector4 *box, const Vector4 *lineFrom,
-                     const Vector4 *lineTo, float radius) {
+                        const Vector4 *lineTo, float radius) {
     AlignedVector4 localDelta;
     AlignedVector4 clampedDelta;
     AlignedVector4 pushVector;
@@ -161,16 +161,16 @@ int x3_xzBoxSegmentPush(Vector4 *pushOut, Vector4 *unitDirection, const Vector4 
         deltaX = localDelta.x;
         absDeltaX = deltaX;
         if (deltaX < 0.0) {
-            absDeltaX = 0.0 - deltaX;
+            absDeltaX = ZGS_DOUBLE(0.0 - deltaX);
         }
-        penetrationX = boxWidth - absDeltaX;
+        penetrationX = ZGS_DOUBLE(boxWidth - absDeltaX);
         boxDepth = box->z;
         deltaZ = localDelta.z;
         absDeltaZ = deltaZ;
         if (deltaZ < 0.0) {
-            absDeltaZ = 0.0 - deltaZ;
+            absDeltaZ = ZGS_DOUBLE(0.0 - deltaZ);
         }
-        penetrationZ = boxDepth - absDeltaZ;
+        penetrationZ = ZGS_DOUBLE(boxDepth - absDeltaZ);
         if (penetrationX < penetrationZ) {
             if (0.0f < localDelta.x) {
                 pushVector.x = (pushVector.x - localDelta.x) + radius;

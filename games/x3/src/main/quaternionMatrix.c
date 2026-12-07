@@ -19,7 +19,7 @@ Matrix *x3_vu0QuatToMatrix(Matrix *matrix, AlignedVector4 *quaternion) {
     Vector4 byZ = zgs_vec_scale(twice, q.z);
     Vector4 byY = zgs_vec_scale(twice, q.y);
     Vector4 byX = zgs_vec_scale(twice, q.x);
-    float(*rows)[4] = matrix->rows;
+    float (*rows)[4] = matrix->rows;
 
     rows[3][0] = 0.0f;
     rows[3][1] = 0.0f;
@@ -49,9 +49,9 @@ QuaternionView *x3_rotationMatrixToQuaternion(QuaternionView *quaternion, Matrix
 
     trace = m[0][0] + m[1][1] + m[2][2];
     if (trace > 0.0f) {
-        w = __builtin_sqrtf(trace + 1.0f) * 0.5f;
+        w = zgs_console_sqrt(trace + 1.0f) * 0.5f;
         quaternion->components[3] = w;
-        trace = 0.5f / (w + w);
+        trace = zgs_console_div(0.5f, (w + w));
         quaternion->components[0] = (m[1][2] - m[2][1]) * trace;
         quaternion->components[1] = (m[2][0] - m[0][2]) * trace;
         quaternion->components[2] = (m[0][1] - m[1][0]) * trace;
@@ -71,20 +71,13 @@ QuaternionView *x3_rotationMatrixToQuaternion(QuaternionView *quaternion, Matrix
         nextAxis = nextAxisTable[largestAxis];
         lastAxis = nextAxisTable[nextAxis];
         largestComponent = quaternion->components + largestAxis;
-        w = __builtin_sqrtf(m[largestAxis][largestAxis] -
-                            (m[nextAxis][nextAxis] + m[lastAxis][lastAxis]) + 1.0f) *
+        w = zgs_console_sqrt(m[largestAxis][largestAxis] - (m[nextAxis][nextAxis] + m[lastAxis][lastAxis]) + 1.0f) *
             0.5f;
         *largestComponent = w;
-        trace = 0.5f / (w + w);
-        quaternion->components[3] =
-            (m[nextAxis][lastAxis] - m[lastAxis][nextAxis]) *
-            trace;
-        quaternion->components[nextAxis] = (m[largestAxis][nextAxis] +
-                                            m[nextAxis][largestAxis]) *
-                                           trace;
-        quaternion->components[lastAxis] = (m[largestAxis][lastAxis] +
-                                            m[lastAxis][largestAxis]) *
-                                           trace;
+        trace = zgs_console_div(0.5f, (w + w));
+        quaternion->components[3] = (m[nextAxis][lastAxis] - m[lastAxis][nextAxis]) * trace;
+        quaternion->components[nextAxis] = (m[largestAxis][nextAxis] + m[nextAxis][largestAxis]) * trace;
+        quaternion->components[lastAxis] = (m[largestAxis][lastAxis] + m[lastAxis][largestAxis]) * trace;
     }
     return quaternion;
 }

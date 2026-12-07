@@ -33,7 +33,8 @@ void x3_xglCurMatrixGet(Matrix4 matrix);
 void x3_XrgQuaternionToMatrix(Matrix4 matrix, const Vector4 *quaternion);
 void x3_tiDynamicsCollPushOutSphereList(TiMRPackage *mrPackage, TiHrcDynamics *dynamicsNode, TiSolverState *solverBody);
 void x3_tiDynamicsCollPushOutMatrixList(TiMRPackage *mrPackage, TiHrcDynamics *dynamicsNode, TiSolverState *solverBody);
-void x3_tiDynamicsCollPushOutCapsuleList(TiMRPackage *mrPackage, TiHrcDynamics *dynamicsNode, TiSolverState *solverBody);
+void x3_tiDynamicsCollPushOutCapsuleList(TiMRPackage *mrPackage, TiHrcDynamics *dynamicsNode,
+                                         TiSolverState *solverBody);
 void x3_tiGlobalCollSolveBody(TiHrcDynamics *pNode, TiSolverState *context);
 void x3_tiDynamicsCollClampHeightFloor(TiSolverState *solverBody);
 void x3_tiDynamicsCollSolveSpherePair(TiSolverState *first, TiSolverState *second, TiMRPackage *world);
@@ -86,8 +87,8 @@ void x3_tiDynamicsNodeIntegrate(TiHrcDynamics *dynamicsNode, TiSolverState *solv
     /* kept: the same float holds the squared length, then 1/length (the reuse decides the emitted order). */
     lengthSquared = velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z;
     if (0.36f <= lengthSquared) {
-        velocityLength = __builtin_sqrtf(lengthSquared);
-        lengthSquared = 1.0f / velocityLength;
+        velocityLength = zgs_console_sqrt(lengthSquared);
+        lengthSquared = zgs_console_div(1.0f, velocityLength);
         velocity.x = velocity.x * lengthSquared;
         velocity.y = velocity.y * lengthSquared;
         velocity.z = velocity.z * lengthSquared;
@@ -133,7 +134,7 @@ void x3_tiDynamicsNodePullToTarget(float (*matrix)[4], TiHrcDynamics *dynamicsNo
 
 /* Moves the node point onto the matrix origin plus normalScale times the unit direction from the origin. */
 void x3_tiDynamicsNodeConstrainNormal(Matrix4 matrix, TiHrcDynamics *dynamicsNode, TiSolverState *solverBody,
-                                   TiSolverState *unusedBody) {
+                                      TiSolverState *unusedBody) {
     Vector4 delta;
     Vector4 normalDirection;
     float positionX;
@@ -349,7 +350,7 @@ extern int x3_tiDynamicsNodeLimitFlagMask;
  * angles are clamped to the limits enabled in solverFlags, and the solved position is written back. Runs only
  * when a flag of tiDynamicsNodeLimitFlagMask (1008, 0x3F0) is set in solverFlags. */
 void x3_tiDynamicsNodeApplyLimits(Matrix4 curMatrix, TiMRPackage *mrPackage, Matrix4 sourceMatrix,
-                               TiHrcDynamics *dynamicsNode, TiSolverState *solverBody) {
+                                  TiHrcDynamics *dynamicsNode, TiSolverState *solverBody) {
     Vector4 quaternion;
     Vector4 localPosition;
     Vector4 localDirection;
@@ -446,7 +447,7 @@ void x3_tiDynamicsNodeApplyLimits(Matrix4 curMatrix, TiMRPackage *mrPackage, Mat
 /* Solves one node's palette matrix: the node point in palette space, the rotation that aligns the node's rest
  * direction with it, and the palette multiplied by that rotation, blended by node->weight below 1. */
 void x3_tiDynamicsNodeSolvePalette(TiMRPackage *unused_object, Matrix4 matrix, TiHrcDynamics *dynamicsNode,
-                                TiSolverState *solverBody) {
+                                   TiSolverState *solverBody) {
     Matrix4 blended;
     Matrix4 rotation;
     Vector4 local_position;
@@ -486,7 +487,7 @@ void x3_tiDynamicsNodeStep(TiMRPackage *mrPackage, TiHrcDynamics *dynamicsNode, 
 /* Solves one dynamics node for a step: pull to target, integration, collision, rotation limits, normal constraint
  * and palette matrix. Returns the record that follows the node. */
 TiHrcDynamics *x3_tiDynamicsNodeSolveStep(Matrix4 *localMat, TiMRPackage *mrPackage, TiHrcDynamics *dynamicsNode,
-                                       TiSolverState *solverBody) {
+                                          TiSolverState *solverBody) {
     TiHrcData *hrcData;
     int firstDynamicsIndex;
     unsigned int passCount;
@@ -505,10 +506,10 @@ TiHrcDynamics *x3_tiDynamicsNodeSolveStep(Matrix4 *localMat, TiMRPackage *mrPack
         x3_tiDynamicsNodePullToTarget(mrPackage->globalMat[dynamicsNode->parent], dynamicsNode, solverBody);
         x3_tiDynamicsNodeStep(mrPackage, dynamicsNode, solverBody);
         x3_tiDynamicsNodeApplyLimits(*localMat, mrPackage, mrPackage->globalMat[dynamicsNode->parent], dynamicsNode,
-                                  solverBody);
+                                     solverBody);
         x3_tiDynamicsCollSolveNode(mrPackage, dynamicsNode, solverBody);
         x3_tiDynamicsNodeConstrainNormal(mrPackage->globalMat[dynamicsNode->parent], dynamicsNode, solverBody,
-                                      &mrPackage->dynMat[dynamicsNode->parent - firstDynamicsIndex]);
+                                         &mrPackage->dynMat[dynamicsNode->parent - firstDynamicsIndex]);
     } while (passCount == 0);
     x3_tiDynamicsNodeSolvePalette(mrPackage, mrPackage->globalMat[dynamicsNode->parent], dynamicsNode, solverBody);
     sphereCount = dynamicsNode->sphereCount;
@@ -520,7 +521,8 @@ TiHrcDynamics *x3_tiDynamicsNodeSolveStep(Matrix4 *localMat, TiMRPackage *mrPack
 
 /* Runs one dynamics step on the node (the do-while runs it once) and returns the record that follows its collision
  * entries. */
-TiHrcDynamics *x3_tiDynamicsNodeSolveNext(TiMRPackage *mrPackage, TiHrcDynamics *dynamicsNode, TiSolverState *solverBody) {
+TiHrcDynamics *x3_tiDynamicsNodeSolveNext(TiMRPackage *mrPackage, TiHrcDynamics *dynamicsNode,
+                                          TiSolverState *solverBody) {
     unsigned int stepsRun;
     TiCollEntry *collisionEntries;
 
@@ -536,8 +538,8 @@ TiHrcDynamics *x3_tiDynamicsNodeSolveNext(TiMRPackage *mrPackage, TiHrcDynamics 
 
 /* Solves one dynamics node without the integration step: pull to target, normal constraint and palette matrix.
  * Returns the record that follows the node. */
-TiCollEntry *x3_tiDynamicsNodeSolveNoStep(TiMRPackage *unused_object, TiMRPackage *mrPackage, TiHrcDynamics *dynamicsNode,
-                                       TiSolverState *solverBody) {
+TiCollEntry *x3_tiDynamicsNodeSolveNoStep(TiMRPackage *unused_object, TiMRPackage *mrPackage,
+                                          TiHrcDynamics *dynamicsNode, TiSolverState *solverBody) {
     TiHrcData *hrcData;
     TiCollEntry *recordEntries;
     int firstDynamicsIndex;
@@ -547,7 +549,7 @@ TiCollEntry *x3_tiDynamicsNodeSolveNoStep(TiMRPackage *unused_object, TiMRPackag
     hrcData = mrPackage->hrcData;
     firstDynamicsIndex = hrcData->jointCount + hrcData->joint2Count + hrcData->joint3Count + hrcData->skipCount;
     x3_tiDynamicsNodeConstrainNormal(mrPackage->globalMat[dynamicsNode->parent], dynamicsNode, solverBody,
-                                  &mrPackage->dynMat[dynamicsNode->parent - firstDynamicsIndex]);
+                                     &mrPackage->dynMat[dynamicsNode->parent - firstDynamicsIndex]);
     x3_tiDynamicsNodeSolvePalette(mrPackage, mrPackage->globalMat[dynamicsNode->parent], dynamicsNode, solverBody);
     entryCount = dynamicsNode->sphereCount + dynamicsNode->matrixCount + dynamicsNode->capsuleCount;
     recordEntries = dynamicsNode->entries;
@@ -601,13 +603,13 @@ void x3_tiDynamicsSolveCellPairs(TiMRPackage *world) {
                 do {
                     linksDone++;
                     x3_tiDynamicsSolveLink(&solverBodies[cell->firstNodeId - dynamicsNodeBase],
-                                        world->globalMat[restLink->otherNodeId], &restLink->restLength);
+                                           world->globalMat[restLink->otherNodeId], &restLink->restLength);
                     x3_tiDynamicsCollSolveSpherePair(&solverBodies[cell->firstNodeId - dynamicsNodeBase],
-                                                  &solverBodies[restLink->otherNodeId - dynamicsNodeBase], world);
+                                                     &solverBodies[restLink->otherNodeId - dynamicsNodeBase], world);
                     x3_tiDynamicsCollSolveMatrixPair(&solverBodies[cell->firstNodeId - dynamicsNodeBase],
-                                                  &solverBodies[restLink->otherNodeId - dynamicsNodeBase], world);
+                                                     &solverBodies[restLink->otherNodeId - dynamicsNodeBase], world);
                     x3_tiDynamicsCollSolveCapsulePair(&solverBodies[cell->firstNodeId - dynamicsNodeBase],
-                                                   &solverBodies[restLink->otherNodeId - dynamicsNodeBase], world);
+                                                      &solverBodies[restLink->otherNodeId - dynamicsNodeBase], world);
                     restLink++;
                 } while (linksDone < cell->linkedNodeCount);
             }

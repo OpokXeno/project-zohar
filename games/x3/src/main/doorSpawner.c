@@ -329,7 +329,7 @@ s32 x3_doorMotionStart(RgDispModel *slot, unsigned int mode, s32 startVoice) {
                 rate = entry->rate;
                 entry->flags = flags | (ENTRY_FLAG_OPEN | ENTRY_FLAG_MOVING);
                 entry->rateCopy = rate;
-                ratio = entry->angle / (f32)rate;
+                ratio = zgs_console_div(entry->angle, (f32)rate);
                 entry->ratio = ratio;
                 if (startVoice != 0) {
                     x3_seVoiceStartDefault(entry->voiceA);
@@ -347,7 +347,7 @@ s32 x3_doorMotionStart(RgDispModel *slot, unsigned int mode, s32 startVoice) {
         if ((flags & ENTRY_FLAG_MOVING) == 0) {
             if ((flags & ENTRY_FLAG_OPEN) != 0) {
                 rate = entry->rate;
-                ratio = -entry->angle / (f32)rate;
+                ratio = zgs_console_div(-entry->angle, (f32)rate);
                 entry->flags = (flags & ~ENTRY_FLAG_OPEN) | ENTRY_FLAG_MOVING;
                 entry->rateCopy = rate;
                 entry->ratio = ratio;

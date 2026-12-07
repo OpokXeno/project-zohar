@@ -10,8 +10,8 @@
 /* The ring vertices of the battle camera: a list at the start of the scratchpad, as in the original. */
 #define BATTLE_CAMERA_RING ((Vector4 *)x3_memScratchpadAt(0))
 
-/* The battle side split (0x557974 of the original, not part of the battle mode block): its value is the first slot of the
- * second side, below 3 means the first side holds slots 0 to 2. The battle code writes it. */
+/* The battle side split (0x557974 of the original, not part of the battle mode block): its value is the first slot of
+ * the second side, below 3 means the first side holds slots 0 to 2. The battle code writes it. */
 unsigned char x3_gBattleSideSplit;
 
 void x3_camShotUpdateEndpoints(void);
@@ -141,7 +141,8 @@ void x3_battleSlotRadiusPoint(Vector4 *outPoint, s32 pointIndex) {
 void x3_battleSlotBlendPoint(Vector4 *outPoint, s32 pointIndex) {
     Vector4 transformedVector;
 
-    x3_vector3fLerp(outPoint, &gCamShotState.startPoint, &gCamShotState.endPoint, gCamShotState.blendFactor[pointIndex]);
+    x3_vector3fLerp(outPoint, &gCamShotState.startPoint, &gCamShotState.endPoint,
+                    gCamShotState.blendFactor[pointIndex]);
     if (gCamShotState.useMatrixFlag != 0) {
         x3_xglVectorMulMat(&transformedVector, gCamShotState.matrix, &gCamShotState.vectors[pointIndex]);
         Vu0AddVector(outPoint, outPoint, &transformedVector);
@@ -248,7 +249,7 @@ void x3_battleSegmentHeightPoint(Vector4 *outPoint, Vector4 *sourcePoint, Vector
     movedSource = *sourcePoint;
     x3_battleCameraAnglesEmit(&movedSource, point, 4, blendFactor);
     pointDistance = x3_xglPointLength(point, &movedSource);
-    heightOffset = __builtin_sqrtf(pointDistance * pointDistance - planarDistance * planarDistance);
+    heightOffset = zgs_console_sqrt(pointDistance * pointDistance - planarDistance * planarDistance);
     *outPoint = *sourcePoint;
     outPoint->y = point->y + heightOffset;
 }

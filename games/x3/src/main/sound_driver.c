@@ -55,7 +55,6 @@ SoundSlot *x3_soundSlotGet(int soundSlotNumber) {
     return soundSlot;
 }
 
-
 #define SOUND_PATH_SEPARATOR 0x5C /* backslash */
 
 /* Builds "snd\dir\file.ext" (slashes in fileName become backslashes) into path. The original then looked the
@@ -148,7 +147,6 @@ int x3_soundBankSlotRelease(int channel);
 void x3_soundFileKeyBuild(char *path, const char *dirName, const char *fileName, const char *ext);
 int x3_sndfDriverReset(void);
 
-
 typedef signed char s8;
 
 /* Ids below SOUND_RANGE_IDS take their channel range from the bank slot boundary row of the current layout mode. */
@@ -214,7 +212,6 @@ typedef struct SeBankHeader {
 
 #define SE_BANK_KIND_MASK 0xF
 
-
 /* Registers a sound bank with the driver and assigns the channel ranges of its entries. */
 void x3_seBankRegister(int bankSlot, void *bank, int numbered) {
     SeBankHeader *bankHeader;
@@ -233,8 +230,8 @@ void x3_seBankRegister(int bankSlot, void *bank, int numbered) {
         channelOffset = 0;
         for (entryIndex = entryTable->lastIndex + 1; entryIndex > 0; entryIndex--) {
             length = ((unsigned char *)entryTable)[entryTable[entryIndex].lengthOffset] + 1;
-            x3_soundChannelAssign(bankSlot, entryTable[entryIndex].flags & SE_BANK_KIND_MASK, entryTable[entryIndex].group,
-                               (channelOffset << 16) + length);
+            x3_soundChannelAssign(bankSlot, entryTable[entryIndex].flags & SE_BANK_KIND_MASK,
+                                  entryTable[entryIndex].group, (channelOffset << 16) + length);
             channelOffset += length;
         }
     }
@@ -437,7 +434,6 @@ extern unsigned char x3_soundCueGroupTable[];
 #define SOUND_CUE_HINT_INVALID 0xF000
 /* A pan of 0xFF centres the channel. */
 #define SOUND_PAN_CENTRE 0xFF
-
 
 /* Starts the cue `id` (slot id & 0xFF) at `volume` and `pan` on a free channel (or the one named in id >> 16) and
  * returns its channel handle, or 0 when the slot is unassigned or the named channel is busy. Starting a cue first stops
@@ -714,7 +710,6 @@ void x3_soundSlotSetLevelIfStill(s32 soundSlotNumber, s32 level) {
     }
 }
 
-
 /* Stops a sound slot: the driver stop call, then the voice is set to 0. */
 void x3_soundSlotStop(int soundSlotNumber) {
     SoundSlot *soundSlot;
@@ -759,7 +754,6 @@ int x3_seVolumeRampSet(VolumeRamp *ramp, int level, int step);
 /* The top of the sound level scale; it is also the divisor of the music scale (master_volume). */
 #define SOUND_LEVEL_MAX 127
 
-
 /* Sets slot index's level and ramp step; a negative extra only reports whether the ramp is moving. */
 int x3_soundSlotSetVolume(int soundSlotNumber, int level, int rampStep) {
     SoundSlot *soundSlot;
@@ -795,7 +789,6 @@ int x3_soundSlotStatus(int soundSlotNumber) {
     return x3_snd_stream_status(soundSlot->stream);
 }
 
-
 #define SOUND_FRAMES_PER_SECOND 30.0f
 
 /* The play position of slot soundSlotNumber's voice in frames, or -1 when the slot is not open. */
@@ -809,7 +802,7 @@ int x3_soundSlotPositionFrames(int soundSlotNumber) {
         return -1;
     }
     x3_snd_stream_time(soundSlot->stream, &sampleCount, &sampleRate);
-    return (float)sampleCount / (float)sampleRate * SOUND_FRAMES_PER_SECOND;
+    return zgs_console_div((float)sampleCount, (float)sampleRate) * SOUND_FRAMES_PER_SECOND;
 }
 
 /* Clears the loop flag of the driver voice of the sound slot index (the reset half of soundSlotStartFile). */
@@ -1129,33 +1122,32 @@ unsigned char x3_soundBankGroups[16] = {7, 13, 14, 15, 16, 17, 18, 21, 0, 0, 0, 
  * original, little endian. Those eight bytes are the last entries here, so the numbers keep the groups they had
  * (59 and 63 stop every other cue, as group 0 does). */
 unsigned char x3_soundCueGroupTable[SOUND_CUE_GROUP_SLOTS] = {
-    0, 1, 5, 1, 2, 2,  1,  1,  1,  2,  1, 0,  2,  2, 1, 2, 2, 2, 2,    4,    0,    0,    5,    3,    3,    3,    0,  3,
-    3, 3, 3, 0, 6, 6,  7,  7,  7,  7,  6, 7,  8,  9, 7, 10, 11, 11, 11, 11, 0, 12, 13, 0, 0, 0, 0, 0,
-    0x20, 0x6D, 0x4C, 0x00, 0xD8, 0x6D, 0x4C, 0x00};
+    0,  1,  5,  1,  2, 2,  1,  1, 1, 2, 1, 0, 2,    2,    1,    2,    2,    2,    2,    4,   0, 0,
+    5,  3,  3,  3,  0, 3,  3,  3, 3, 0, 6, 6, 7,    7,    7,    7,    6,    7,    8,    9,   7, 10,
+    11, 11, 11, 11, 0, 12, 13, 0, 0, 0, 0, 0, 0x20, 0x6D, 0x4C, 0x00, 0xD8, 0x6D, 0x4C, 0x00};
 
 /* The key and value pairs of the layout modes: the table bytes and the sample bytes of each bank slot, from slot 0
  * on, ended by a key of -1. The original kept them in the data of xgl_jpeg.c (rows of imm1_4 from word 24 on). */
 static SoundLayoutPair sSoundPairsMode0[] = {
-    {18432, 0x60000}, {14336, 0},      {15360, 0},      {8128, 0},       {24576, 0x3A000}, {24576, 0x3A000},
-    {24576, 0x3A000}, {1024, 12288},   {1152, 18432},   {1152, 18432},   {1152, 18432},    {1152, 18432},
-    {1152, 18432},    {1152, 18432},   {4096, 45056},   {8192, 0},       {8192, 0},        {20480, 0x40000},
-    {64, 0},          {64, 0},         {36224, 0x62000}, {2048, 0},      {SOUND_PAIR_END, 0}};
-static SoundLayoutPair sSoundPairsMode1[] = {
-    {18432, 0x60000}, {14336, 0},      {15360, 0},      {8128, 0},       {24576, 0x3A000}, {24576, 0x3A000},
-    {24576, 0x3A000}, {4096, 0x20000}, {16384, 0x20000}, {16384, 0x20000}, {16384, 0x20000}, {32768, 0x4B000},
-    {SOUND_PAIR_END, 0}};
-static SoundLayoutPair sSoundPairsMode2[] = {
-    {18432, 0x60000}, {14336, 0},      {15360, 0},      {8128, 0},       {24576, 0x3A000}, {24576, 0x3A000},
-    {24576, 0x3A000}, {4096, 0x20000}, {24576, 0x30000}, {24576, 0x30000}, {0, 0},         {32768, 0x4B000},
-    {SOUND_PAIR_END, 0}};
+    {18432, 0x60000}, {14336, 0},    {15360, 0},       {8128, 0},     {24576, 0x3A000},   {24576, 0x3A000},
+    {24576, 0x3A000}, {1024, 12288}, {1152, 18432},    {1152, 18432}, {1152, 18432},      {1152, 18432},
+    {1152, 18432},    {1152, 18432}, {4096, 45056},    {8192, 0},     {8192, 0},          {20480, 0x40000},
+    {64, 0},          {64, 0},       {36224, 0x62000}, {2048, 0},     {SOUND_PAIR_END, 0}};
+static SoundLayoutPair sSoundPairsMode1[] = {{18432, 0x60000},   {14336, 0},       {15360, 0},       {8128, 0},
+                                             {24576, 0x3A000},   {24576, 0x3A000}, {24576, 0x3A000}, {4096, 0x20000},
+                                             {16384, 0x20000},   {16384, 0x20000}, {16384, 0x20000}, {32768, 0x4B000},
+                                             {SOUND_PAIR_END, 0}};
+static SoundLayoutPair sSoundPairsMode2[] = {{18432, 0x60000},   {14336, 0},       {15360, 0},       {8128, 0},
+                                             {24576, 0x3A000},   {24576, 0x3A000}, {24576, 0x3A000}, {4096, 0x20000},
+                                             {24576, 0x30000},   {24576, 0x30000}, {0, 0},           {32768, 0x4B000},
+                                             {SOUND_PAIR_END, 0}};
 static SoundLayoutPair sSoundPairsMode4[] = {
-    {18432, 0x60000}, {14336, 0},      {15360, 0},      {8128, 0},       {24576, 0x3A000}, {24576, 0x3A000},
-    {24576, 0x3A000}, {4096, 0x20000}, {49152, 0x60000}, {0, 0},         {0, 0},           {32768, 0x4B000},
-    {SOUND_PAIR_END, 0}};
-static SoundLayoutPair sSoundPairsMode3[] = {
-    {18432, 0x60000}, {14336, 0},      {15360, 0},      {8128, 0},       {11264, 0x79000}, {6144, 0},
-    {12288, 0},       {2048, 0},       {4096, 0},       {0, 0},          {8192, 0x30000},  {8192, 0x30000},
-    {8192, 0x30000},  {8192, 0x30000}, {SOUND_PAIR_END, 0}};
+    {18432, 0x60000}, {14336, 0},       {15360, 0}, {8128, 0}, {24576, 0x3A000}, {24576, 0x3A000},   {24576, 0x3A000},
+    {4096, 0x20000},  {49152, 0x60000}, {0, 0},     {0, 0},    {32768, 0x4B000}, {SOUND_PAIR_END, 0}};
+static SoundLayoutPair sSoundPairsMode3[] = {{18432, 0x60000}, {14336, 0},      {15360, 0},         {8128, 0},
+                                             {11264, 0x79000}, {6144, 0},       {12288, 0},         {2048, 0},
+                                             {4096, 0},        {0, 0},          {8192, 0x30000},    {8192, 0x30000},
+                                             {8192, 0x30000},  {8192, 0x30000}, {SOUND_PAIR_END, 0}};
 
 SoundLayoutPair *x3_soundLayoutMemoryPairs[] = {
     sSoundPairsMode0, sSoundPairsMode1, sSoundPairsMode2, sSoundPairsMode3, sSoundPairsMode4, 0,

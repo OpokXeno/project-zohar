@@ -384,7 +384,6 @@ void x3_XrgEulerToQuaternion(Vector4 *quaternion, Vector4 *euler) {
     x3_XrgQuaternionNormalize(quaternion, quaternion);
 }
 
-
 /* Euler angles (radians) of a quaternion, through its rotation matrix; X2 homolog XrgQuaternionToEuler (xrg_rand_int.c)
  * with the 1/cosine division and the zero guard. */
 void x3_XrgQuaternionToEuler(Vector4 *euler, Vector4 *quaternion) {
@@ -399,10 +398,10 @@ void x3_XrgQuaternionToEuler(Vector4 *euler, Vector4 *quaternion) {
     sine.y = -matrix[2][0];
     matrix[2][1] = 2.0f * quaternion->y * quaternion->z + 2.0f * quaternion->w * quaternion->x;
     matrix[2][2] = 1.0f - 2.0f * quaternion->x * quaternion->x + 2.0f * quaternion->y * quaternion->y;
-    cosine.y = __builtin_sqrtf(1.0f - sine.y * sine.y);
+    cosine.y = zgs_console_sqrt(1.0f - sine.y * sine.y);
     euler->y = atan2f(sine.y, cosine.y);
     if (__builtin_fabsf(cosine.y) > 0.0f) {
-        inverseCosine = 1.0f / cosine.y;
+        inverseCosine = zgs_console_div(1.0f, cosine.y);
         if (inverseCosine == 0.0f) {
             inverseCosine = 0.00001f;
         }
@@ -426,7 +425,7 @@ void x3_XrgQuaternionToAxisAngle(Vector4 *axis_angle, Vector4 *quaternion) {
     f32 angle;
     f32 divisor;
 
-    angle = 2.0f * acosf(quaternion->w);
+    angle = 2.0f * zgs_console_acos(quaternion->w);
     divisor = sinf(angle * 0.5f);
     if (divisor == 0.0f) {
         divisor = 0.000001f;
@@ -533,11 +532,11 @@ void x3_XrgQuaternionSlerp(Vector4 *slerpedQuat, Vector4 *startQuat, Vector4 *en
         startQuat->z = -startQuat->z;
         startQuat->w = -startQuat->w;
     }
-    theta = acosf(dot);
+    theta = zgs_console_acos(dot);
     inv_sin = sinf(theta);
     endWeight = sinf(theta * blend);
     startWeight = sinf(theta * (1.0f - blend));
-    inv_sin = 1.0f / inv_sin;
+    inv_sin = zgs_console_div(1.0f, inv_sin);
     slerpedQuat->x = (startQuat->x * startWeight + endQuat->x * endWeight) * inv_sin;
     slerpedQuat->y = (startQuat->y * startWeight + endQuat->y * endWeight) * inv_sin;
     slerpedQuat->z = (startQuat->z * startWeight + endQuat->z * endWeight) * inv_sin;

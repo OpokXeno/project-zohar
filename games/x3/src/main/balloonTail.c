@@ -120,7 +120,7 @@ s32 x3_balloonBoxEdgeHit(Corner *edgePoint, s32 *edgeIndex, const Corner *startP
     }
     lineOffset = startPoint->y - slope * startPoint->x;
 
-    edgeHit.x = (x3_gBalloonBoxCorners[0].y - lineOffset) / slope;
+    edgeHit.x = zgs_console_div((x3_gBalloonBoxCorners[0].y - lineOffset), slope);
     edgeHit.y = x3_gBalloonBoxCorners[0].y;
     hitVector.x = edgeHit.x;
     hitVector.y = edgeHit.y;
@@ -150,7 +150,7 @@ s32 x3_balloonBoxEdgeHit(Corner *edgePoint, s32 *edgeIndex, const Corner *startP
         }
     }
 
-    edgeHit.x = (x3_gBalloonBoxCorners[2].y - lineOffset) / slope;
+    edgeHit.x = zgs_console_div((x3_gBalloonBoxCorners[2].y - lineOffset), slope);
     edgeHit.y = x3_gBalloonBoxCorners[2].y;
     hitVector.x = edgeHit.x;
     hitVector.y = edgeHit.y;

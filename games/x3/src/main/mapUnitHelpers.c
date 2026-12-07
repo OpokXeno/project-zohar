@@ -70,7 +70,6 @@ void x3_breakableCountdownStart(RgDispModel *slot, s32 value) {
     }
 }
 
-
 /* Keeps the unit on the ground (map-units.md Following the ground): stores the ground height and, with flag 0x10000,
  * snaps (0x20000), falls and bounces (0x1000) or lets characters step down; returns 1 while it is still moving. */
 s32 x3_mapUnitFollowGround(RgDispModel *slot, f32 targetY) {
@@ -355,7 +354,7 @@ s32 x3_breakableDebrisCount(AlignedVector4 *out, RgDispModel *slot) {
     out->x = out->x * scale;
     out->y = out->y * scale;
     out->z = out->z * scale;
-    count = (s32)(volume / divisor) + 3;
+    count = (s32)(zgs_console_div(volume, divisor)) + 3;
     count = (count < 4) ? 4 : count;
     return (count < 13) ? count : 12;
 }

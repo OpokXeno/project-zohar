@@ -148,7 +148,6 @@ void x3_roboAttackSeqEnd(void) {
     x3_battleRecordBlockClear();
 }
 
-
 /* Sets the phase after a queued command of the lead attacker: 3 when the queue is exhausted or flag is set, else 2. */
 void x3_roboAttackSeqSetState(BattleActor *leadAttacker, s32 flag) {
     RoboAttackSeq *attackSeq;
@@ -165,7 +164,7 @@ void x3_roboAttackSeqSetState(BattleActor *leadAttacker, s32 flag) {
 const int x3_gRoboAttackSeqFullWeights[4] = {128, 128, 128, 128};
 
 const int x3_gRoboAttackSeqMaskTable[20] = {128, 0,   0,   128, 0, 128, 0,   128, 0,   0,
-                                         128, 128, 128, 128, 0, 128, 128, 0,   128, 128};
+                                            128, 128, 128, 128, 0, 128, 128, 0,   128, 128};
 
 float x3_xglPointLengthXZ(Vector4 *startPoint, Vector4 *endPoint);
 
@@ -223,16 +222,15 @@ void x3_roboAttackSeqUpdateMoveVectors(void) {
             }
             stepScratch.fullWeights = *(const RoboAttackWeightsBlock *)x3_gRoboAttackSeqFullWeights;
             stepScratch.maskTable = *(const RoboAttackMaskBlock *)x3_gRoboAttackSeqMaskTable;
-            zgs_vec_store(&stepScratch.offsetVector,
-                          zgs_vec_sub_xyz(zgs_vec_load(&stepScratch.endpoints.start),
-                                          zgs_vec_load(&stepScratch.endpoints.end)));
-            x3_xglVectorScaleXYZ(&stepScratch.offsetVector, &stepScratch.offsetVector, 30.0f / endpointDistance);
+            zgs_vec_store(&stepScratch.offsetVector, zgs_vec_sub_xyz(zgs_vec_load(&stepScratch.endpoints.start),
+                                                                     zgs_vec_load(&stepScratch.endpoints.end)));
+            x3_xglVectorScaleXYZ(&stepScratch.offsetVector, &stepScratch.offsetVector,
+                                 zgs_console_div(30.0f, endpointDistance));
             stepScratch.offsetVector.y = 0.0f;
             stepScratch.baseVector = stepScratch.endpoints.end;
             stepScratch.baseVector.y = 0.1f;
-            zgs_vec_store(&stepScratch.sumVector,
-                          zgs_vec_add_xyz(zgs_vec_load(&stepScratch.baseVector),
-                                          zgs_vec_load(&stepScratch.offsetVector)));
+            zgs_vec_store(&stepScratch.sumVector, zgs_vec_add_xyz(zgs_vec_load(&stepScratch.baseVector),
+                                                                  zgs_vec_load(&stepScratch.offsetVector)));
             for (i = 0; i < 6; i++) {
                 stepScratch.baseVector.y += 10.0f;
                 stepScratch.sumVector.y += 10.0f;

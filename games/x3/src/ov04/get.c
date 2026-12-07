@@ -79,7 +79,7 @@ float x3_Get_Decimal_Surplus_for_Radius(float angle) {
 
 /* Writes basePosition plus offsetZ along Z, rotated by rotationX then rotationY, to rotatedPoint (GS matrix stack). */
 void x3_Get_Point_By_Rotation(const Vector4 *basePosition, Vector4 *rotatedPoint, f32 rotationX, f32 rotationY,
-                           f32 offsetZ) {
+                              f32 offsetZ) {
     Matrix4 matrix;
     Vector4 zOffsetVector;
     /* kept: the x, y, z temporaries decide the order of the matrix loads and stores. */
@@ -122,7 +122,7 @@ void x3_Get_Point_On_Orbit(Vector4 *orbitCenter, Vector4 *orbitPoint, Vector4 *p
 
     radius = x3_Get_Distance(orbitCenter, orbitPoint);
     circumference = 2.0f * radius * GET_PI;
-    angle = x3_Get_Angle(orbitCenter, orbitPoint) + ((arcLength * GET_TWO_PI) / circumference);
+    angle = x3_Get_Angle(orbitCenter, orbitPoint) + (zgs_console_div((arcLength * GET_TWO_PI), circumference));
     pointOnOrbit->x = orbitCenter->x + (sinf(angle) * radius);
     pointOnOrbit->y = orbitPoint->y;
     pointOnOrbit->z = orbitCenter->z + (cosf(angle) * radius);
@@ -135,7 +135,7 @@ f32 x3_floatApproach(f32 approachFrom, f32 approachTo, f32 stepDivisor) {
     if (approachFrom == approachTo) {
         return approachFrom;
     }
-    return approachFrom + ((approachTo - approachFrom) / stepDivisor);
+    return approachFrom + (zgs_console_div((approachTo - approachFrom), stepDivisor));
 }
 
 /* Moves the angle currentAngle toward targetAngle by one divisor-th of the shorter turn, wrapping the new angle into
@@ -146,11 +146,11 @@ f32 x3_angleApproach(f32 currentAngle, f32 targetAngle, f32 divisor) {
     }
     targetAngle -= currentAngle;
     if (__builtin_fabsf(targetAngle) < GET_PI) {
-        currentAngle += targetAngle / divisor;
+        currentAngle += zgs_console_div(targetAngle, divisor);
     } else if (targetAngle < -GET_PI) {
-        currentAngle += (targetAngle + GET_TWO_PI) / divisor;
+        currentAngle += zgs_console_div((targetAngle + GET_TWO_PI), divisor);
     } else {
-        currentAngle -= (GET_TWO_PI - targetAngle) / divisor;
+        currentAngle -= zgs_console_div((GET_TWO_PI - targetAngle), divisor);
     }
     if (currentAngle <= -GET_PI) {
         currentAngle += GET_TWO_PI;
@@ -173,17 +173,17 @@ f32 x3_angleApproachTurn(s16 *direction, f32 currentAngle, f32 targetAngle, f32 
     }
     difference = targetAngle - currentAngle;
     if (__builtin_fabsf(difference) < GET_PI) {
-        approachedAngle = currentAngle + difference / divisor;
+        approachedAngle = currentAngle + zgs_console_div(difference, divisor);
         turnSign = -1;
         if (currentAngle < targetAngle) {
             turnSign = 1;
         }
     } else if (difference < -GET_PI) {
         turnSign = -1;
-        approachedAngle = currentAngle + (difference + GET_TWO_PI) / divisor;
+        approachedAngle = currentAngle + zgs_console_div((difference + GET_TWO_PI), divisor);
     } else {
         turnSign = 1;
-        approachedAngle = currentAngle - (GET_TWO_PI - difference) / divisor;
+        approachedAngle = currentAngle - zgs_console_div((GET_TWO_PI - difference), divisor);
     }
     if (approachedAngle <= -GET_PI) {
         approachedAngle += GET_TWO_PI;
@@ -237,16 +237,16 @@ s32 x3_actorPositionSeededRange(f32 lowBound, f32 highBound) {
 
 /* Point pointIndex steps of pointCount from fromPoint toward toPoint; the last step is toPoint itself. w is 1. */
 void x3_Get_MiddlePoint(const Vector4 *fromPoint, const Vector4 *toPoint, short pointIndex, short pointCount,
-                     Vector4 *interpolated) {
+                        Vector4 *interpolated) {
     if (pointIndex == pointCount) {
         interpolated->x = toPoint->x;
         interpolated->y = toPoint->y;
         interpolated->z = toPoint->z;
         interpolated->w = 1.0f;
     } else {
-        interpolated->x = fromPoint->x + (toPoint->x - fromPoint->x) * pointIndex / pointCount;
-        interpolated->y = fromPoint->y + (toPoint->y - fromPoint->y) * pointIndex / pointCount;
-        interpolated->z = fromPoint->z + (toPoint->z - fromPoint->z) * pointIndex / pointCount;
+        interpolated->x = fromPoint->x + zgs_console_div((toPoint->x - fromPoint->x) * pointIndex, pointCount);
+        interpolated->y = fromPoint->y + zgs_console_div((toPoint->y - fromPoint->y) * pointIndex, pointCount);
+        interpolated->z = fromPoint->z + zgs_console_div((toPoint->z - fromPoint->z) * pointIndex, pointCount);
         interpolated->w = 1.0f;
     }
 }
@@ -254,10 +254,10 @@ void x3_Get_MiddlePoint(const Vector4 *fromPoint, const Vector4 *toPoint, short 
 /* Get_MiddlePoint with an arc: only y gets height * (1 - ((midpoint - index) / midpoint)^2) added (midpoint = count /
  * 2). */
 void x3_Get_MiddlePoint_Parabora(const Vector4 *startPoint, const Vector4 *endPoint, short arcStepIndex,
-                              short arcStepCount, float height, Vector4 *arcPoint) {
+                                 short arcStepCount, float height, Vector4 *arcPoint) {
     int midpoint = arcStepCount / 2;
     int delta = midpoint - arcStepIndex;
-    float heightReduction = height * (delta * delta) / (midpoint * midpoint);
+    float heightReduction = zgs_console_div(height * (delta * delta), (midpoint * midpoint));
     height -= heightReduction;
 
     if (arcStepIndex == arcStepCount) {
@@ -266,32 +266,34 @@ void x3_Get_MiddlePoint_Parabora(const Vector4 *startPoint, const Vector4 *endPo
         arcPoint->z = endPoint->z;
         arcPoint->w = endPoint->w;
     } else {
-        arcPoint->x = startPoint->x + (endPoint->x - startPoint->x) * arcStepIndex / arcStepCount;
-        arcPoint->y = startPoint->y + (endPoint->y - startPoint->y) * arcStepIndex / arcStepCount + height;
-        arcPoint->z = startPoint->z + (endPoint->z - startPoint->z) * arcStepIndex / arcStepCount;
-        arcPoint->w = startPoint->w + (endPoint->w - startPoint->w) * arcStepIndex / arcStepCount;
+        arcPoint->x = startPoint->x + zgs_console_div((endPoint->x - startPoint->x) * arcStepIndex, arcStepCount);
+        arcPoint->y =
+            startPoint->y + zgs_console_div((endPoint->y - startPoint->y) * arcStepIndex, arcStepCount) + height;
+        arcPoint->z = startPoint->z + zgs_console_div((endPoint->z - startPoint->z) * arcStepIndex, arcStepCount);
+        arcPoint->w = startPoint->w + zgs_console_div((endPoint->w - startPoint->w) * arcStepIndex, arcStepCount);
     }
 }
 
 /* Value from arcStartValue toward arcEndValue over arcStepCount steps, plus the parabolic lift at arcStepIndex; the
  * last step gives arcEndValue. */
-float x3_Get_ParaboraValue(float arcStartValue, float arcEndValue, short arcStepIndex, short arcStepCount, float height) {
+float x3_Get_ParaboraValue(float arcStartValue, float arcEndValue, short arcStepIndex, short arcStepCount,
+                           float height) {
     int midpoint = arcStepCount / 2;
     int delta = midpoint - arcStepIndex;
-    float heightReduction = height * (delta * delta) / (midpoint * midpoint);
+    float heightReduction = zgs_console_div(height * (delta * delta), (midpoint * midpoint));
     height -= heightReduction;
 
     if (arcStepIndex == arcStepCount) {
         return arcEndValue;
     }
-    return arcStartValue + (arcEndValue - arcStartValue) * arcStepIndex / arcStepCount + height;
+    return arcStartValue + zgs_console_div((arcEndValue - arcStartValue) * arcStepIndex, arcStepCount) + height;
 }
 
 /* Sets stepVector to length units along the XZ direction from fromPoint to toPoint (y is 0, w is 1). */
 void x3_Get_One_Step(float length, const Vector4 *fromPoint, const Vector4 *toPoint, Vector4 *stepVector) {
     float stepX = toPoint->x - fromPoint->x;
     float stepZ = toPoint->z - fromPoint->z;
-    float inverseDistance = 1.0f / x3_Get_Distance(fromPoint, toPoint);
+    float inverseDistance = zgs_console_div(1.0f, x3_Get_Distance(fromPoint, toPoint));
 
     stepVector->x = stepX * inverseDistance * length;
     stepVector->y = 0.0f;
@@ -352,21 +354,21 @@ typedef struct PoseMatrix {
     float matrix[4][4];
 } PoseMatrix;
 
-
 /* Euler angles of a 4x4 pose matrix: x = asin(m[2][1]), y = atan2(m[2][0], m[2][2]), z = roll; w is 1. */
 void x3_poseMatrixEulerAngles(const PoseMatrix *pose, Vector4 *angles) {
     float roll;
+    float cosineSquared = 1.0f - pose->matrix[2][1] * pose->matrix[2][1];
 
     if (pose->matrix[1][1] >= 0.0f) {
         double sine = pose->matrix[0][1];
 
-        roll = asinf(sine / sqrt(1.0f - pose->matrix[2][1] * pose->matrix[2][1]));
+        roll = zgs_console_asin(ZGS_DOUBLE_TO_FLOAT(sine / sqrt(cosineSquared)));
     } else {
         double sine = pose->matrix[0][1];
 
-        roll = GET_PI - asinf(sine / sqrt(1.0f - pose->matrix[2][1] * pose->matrix[2][1]));
+        roll = GET_PI - zgs_console_asin(ZGS_DOUBLE_TO_FLOAT(sine / sqrt(cosineSquared)));
     }
-    angles->x = asinf(pose->matrix[2][1]);
+    angles->x = zgs_console_asin(pose->matrix[2][1]);
     angles->y = atan2f(pose->matrix[2][0], pose->matrix[2][2]);
     angles->w = 1.0f;
     angles->z = roll;
@@ -409,7 +411,7 @@ s32 x3_Check_RangeOverlap(f32 leftMin, f32 leftMax, f32 rightMin, f32 rightMax) 
 /* True when the origin sees the midpoint of each edge of the quad (cornerA..cornerD) without that
    ray crossing another edge: the four midpoints are tested against the three other edges. */
 int x3_quadEdgesVisible(const Vector4 *origin, const Vector4 *cornerA, const Vector4 *cornerB, const Vector4 *cornerC,
-                     const Vector4 *cornerD) {
+                        const Vector4 *cornerD) {
     Vector4 edgeMidpoints[QUAD_EDGE_COUNT];
 
     x3_Get_MiddlePoint(cornerA, cornerB, QUAD_EDGE_MIDPOINT_STEP, QUAD_EDGE_STEP_COUNT, &edgeMidpoints[0]);
@@ -510,7 +512,7 @@ int x3_CheckPointLine(const Vector4 *lineStart, const Vector4 *lineEnd, const Ve
 
 /* 1 when segment firstLineStart-firstLineEnd and segment secondLineStart-secondLineEnd cross, else 0. */
 int x3_Check_CrossingOver(const Vector4 *firstLineStart, const Vector4 *firstLineEnd, const Vector4 *secondLineStart,
-                       const Vector4 *secondLineEnd) {
+                          const Vector4 *secondLineEnd) {
     int firstStartSide = x3_CheckPointLine(firstLineStart, firstLineEnd, secondLineStart);
     int firstEndSide = x3_CheckPointLine(firstLineStart, firstLineEnd, secondLineEnd);
 
@@ -528,7 +530,7 @@ int x3_Check_CrossingOver(const Vector4 *firstLineStart, const Vector4 *firstLin
 /* Moves from vertexC along the direction to lineEnd, scaled by CalcLength(A, B, C) over the projection of that
    direction on the triangle normal, and writes the result to crossPoint. */
 void x3_CalcCrossPoint(const Vector4 *vertexA, const Vector4 *vertexB, const Vector4 *vertexC, const Vector4 *lineEnd,
-                    Vector4 *crossPoint) {
+                       Vector4 *crossPoint) {
     Vector4 normal;
     /* kept: one reused pair, [1] = plane length, then the length of crossPoint; [0] = dot product, then the scale
      * ratio. */
@@ -539,7 +541,7 @@ void x3_CalcCrossPoint(const Vector4 *vertexA, const Vector4 *vertexB, const Vec
     x3_xglVectorNormal(&normal, &normal);
     Vu0SubVectorXYZ(crossPoint, lineEnd, vertexC);
     x3_xglVectorInner(&intersectionScale[0], crossPoint, &normal);
-    intersectionScale[0] = intersectionScale[1] / intersectionScale[0];
+    intersectionScale[0] = zgs_console_div(intersectionScale[1], intersectionScale[0]);
     x3_xglVectorLength(&intersectionScale[1], crossPoint);
     x3_xglVectorNormal(crossPoint, crossPoint);
     crossPoint->x *= intersectionScale[0] * intersectionScale[1];

@@ -508,7 +508,6 @@ typedef struct SdvCameraPoint {
     Vector4 placementVector; /* +0x10: placement x, y, z and w = 1 */
 } SdvCameraPoint;
 
-
 /* Builds one camera point from the three placement values, scaled by 10 when flags bit 1 is set and by 0.01; flags
  * bit 0 first initializes the part transform gSdvCameraPartTransform from the battle request, which also gives the
  * scale. The point is then converted by sefGetPosition for kind. */
@@ -874,8 +873,7 @@ int x3_sdvProjectEffectPoint(int screen[4], const int point[4], int positionKind
 
             x3_sefInitPartTransform(partTransform, positionKind, scaleKeys->source, scaleKeys->target);
             if (schedulerEffectFlag) {
-                x3_sefBuildEffectMatrix(&scheduler->rotation, &scheduler->position, &scheduler->scale,
-                                        &effectMatrix.m);
+                x3_sefBuildEffectMatrix(&scheduler->rotation, &scheduler->position, &scheduler->scale, &effectMatrix.m);
             }
             if (useLocalMatrix) {
                 /* the translation row of localMatrix with w 1 becomes the part's position and matrix row */
@@ -1055,9 +1053,9 @@ int x3_sdvStepSpecialTrack(signed char id, signed char slot) {
             track->key = *key;
             track->key.frame = 0;
         } else if (key->frame != nextKey->frame) {
-            fraction = (track->time - (float)key->frame) / (float)(nextKey->frame - key->frame);
+            fraction = zgs_console_div((track->time - (float)key->frame), (float)(nextKey->frame - key->frame));
             for (i = 0; i < 15; i++) {
-                track->key.components[i] = (short)SDV_LERP(key->components[i], nextKey->components[i], fraction);
+                track->key.components[i] = (short)(int)SDV_LERP(key->components[i], nextKey->components[i], fraction);
             }
         }
     }
@@ -1297,7 +1295,7 @@ void x3_sdvApplySlotEvent(signed char *slot, SdvSpecialRecord *event, int update
         scale[0] = 5.12f;
         scale[1] = 4.48f;
         if (x3_sdvProjectEffectPoint(located, position, argumentMode, (unsigned short)eventArgs[1], scale, targetId,
-                                  window) != 0) {
+                                     window) != 0) {
             setup[0] = located[2];
             setup[1] = located[0];
             setup[2] = located[1];
@@ -1315,7 +1313,7 @@ void x3_sdvApplySlotEvent(signed char *slot, SdvSpecialRecord *event, int update
         scale[0] = 100.0f;
         scale[1] = 100.0f;
         if (x3_sdvProjectEffectPoint(located, position, argumentMode, (unsigned short)eventArgs[1], scale, targetId,
-                                  window) != 0) {
+                                     window) != 0) {
             float factor = scale[0] * 0.0001f;
 
             setup[0] = located[2];
@@ -1369,7 +1367,7 @@ void x3_sdvApplySlotEvent(signed char *slot, SdvSpecialRecord *event, int update
         scale[0] = 100.0f;
         scale[1] = 100.0f;
         if (x3_sdvProjectEffectPoint(located, position, argumentMode, (unsigned short)eventArgs[1], scale, targetId,
-                                  window) != 0) {
+                                     window) != 0) {
             float factor = scale[0] * 0.0001f;
 
             setup[0] = located[2];
@@ -1404,7 +1402,7 @@ void x3_sdvApplySlotEvent(signed char *slot, SdvSpecialRecord *event, int update
         scale[0] = 100.0f;
         scale[1] = 100.0f;
         if (x3_sdvProjectEffectPoint(located, position, argumentMode, (unsigned short)eventArgs[1], scale, targetId,
-                                  window) != 0) {
+                                     window) != 0) {
             float factor = scale[0] * 0.0001f;
 
             setup[0] = located[2];
@@ -1498,10 +1496,10 @@ void x3_sdvApplySlotEvent(signed char *slot, SdvSpecialRecord *event, int update
         position[2] = eventArgs[4] + event->offset[2];
         Vu0SetOrigin(scale);
         percentScale = 0.01;
-        scale[0] = eventArgs[6] * percentScale;
-        scale[1] = eventArgs[7] * percentScale;
+        scale[0] = ZGS_DOUBLE_TO_FLOAT(eventArgs[6] * percentScale);
+        scale[1] = ZGS_DOUBLE_TO_FLOAT(eventArgs[7] * percentScale);
         if (x3_sdvProjectEffectPoint(located, position, argumentMode, (unsigned short)eventArgs[1], scale, targetId,
-                                  window) != 0) {
+                                     window) != 0) {
             setup[0] = located[2];
             setup[1] = eventArgs[8];
             setup[2] = eventArgs[9];
@@ -1549,10 +1547,10 @@ void x3_sdvApplySlotEvent(signed char *slot, SdvSpecialRecord *event, int update
         position[2] = eventArgs[4] + event->offset[2];
         Vu0SetOrigin(scale);
         percentScale = 0.01;
-        scale[0] = eventArgs[5] * percentScale;
-        scale[1] = eventArgs[6] * percentScale;
+        scale[0] = ZGS_DOUBLE_TO_FLOAT(eventArgs[5] * percentScale);
+        scale[1] = ZGS_DOUBLE_TO_FLOAT(eventArgs[6] * percentScale);
         if (x3_sdvProjectEffectPoint(located, position, argumentMode, (unsigned short)eventArgs[1], scale, targetId,
-                                  window) != 0) {
+                                     window) != 0) {
             setup[0] = located[2];
             setup[1] = located[0];
             setup[2] = located[1];
@@ -1597,30 +1595,29 @@ void x3_sdvStartSlotEvents(SdvSlotOwner *list) {
     }
 }
 
-
 /* One key row of an alter sequence (in the loaded effect file). */
 typedef struct SdvAlterEvent {
     unsigned char unmodeled_00[2];
-    short life;                  /* +0x02 */
-    unsigned short mode;         /* +0x04 low nibble the mode, high 12 bits the follow flag */
-    unsigned short blend;        /* +0x06 */
-    unsigned short rgba[4];      /* +0x08 */
-    unsigned short parts[2];     /* +0x10 */
-    short maxSamples;            /* +0x14 */
-    unsigned short shrink;       /* +0x16 */
-    short imageFrames;           /* +0x18 */
-    short length;                /* +0x1A */
-    short images[2][2];          /* +0x1C */
-    float ringSpacing;           /* +0x24 */
-    float height;                /* +0x28 */
-    unsigned short spread;       /* +0x2C */
-    unsigned short spin;         /* +0x2E */
-    unsigned short timeBase;     /* +0x30 */
-    unsigned short timeStep;     /* +0x32 */
-    short minDelta;              /* +0x34 in 1/1000 */
-    unsigned short driftMode;    /* +0x36 */
-    float drift;                 /* +0x38 downward drift per step (times 0.01 in the request) */
-    short scriptEntry;           /* +0x3C */
+    short life;               /* +0x02 */
+    unsigned short mode;      /* +0x04 low nibble the mode, high 12 bits the follow flag */
+    unsigned short blend;     /* +0x06 */
+    unsigned short rgba[4];   /* +0x08 */
+    unsigned short parts[2];  /* +0x10 */
+    short maxSamples;         /* +0x14 */
+    unsigned short shrink;    /* +0x16 */
+    short imageFrames;        /* +0x18 */
+    short length;             /* +0x1A */
+    short images[2][2];       /* +0x1C */
+    float ringSpacing;        /* +0x24 */
+    float height;             /* +0x28 */
+    unsigned short spread;    /* +0x2C */
+    unsigned short spin;      /* +0x2E */
+    unsigned short timeBase;  /* +0x30 */
+    unsigned short timeStep;  /* +0x32 */
+    short minDelta;           /* +0x34 in 1/1000 */
+    unsigned short driftMode; /* +0x36 */
+    float drift;              /* +0x38 downward drift per step (times 0.01 in the request) */
+    short scriptEntry;        /* +0x3C */
 } SdvAlterEvent;
 
 /* One point of an alter ring. */
@@ -2024,8 +2021,8 @@ void x3_sdvStepAlter(SdvAlter *alter) {
             sefBuffer = x3_sefGetRequestKeys();
             sefBuffer->source = requestActors[0];
             sefBuffer->target = requestActors[1];
-            x3_sefFillRequestKeyBlock(requestActors[0], requestActors[1], requestActors[2],
-                                      requestActors[3], requestActors[4], requestActors[5]);
+            x3_sefFillRequestKeyBlock(requestActors[0], requestActors[1], requestActors[2], requestActors[3],
+                                      requestActors[4], requestActors[5]);
             if (follow) {
                 position = &alter->position;
                 previousPosition = &alter->previousPosition;
@@ -2137,7 +2134,7 @@ void x3_sdvStepAlter(SdvAlter *alter) {
             if (alterRequest->mode >= 3 && alterRequest->mode <= 7) {
                 float progress = alter->progress;
 
-                alter->progress = progress + alter->request.length / (float)alter->request.maxSamples;
+                alter->progress = progress + zgs_console_div(alter->request.length, (float)alter->request.maxSamples);
                 if (alterRequest->mode == 3) {
                     if (alter->wrapped == 0) {
                         alter->texturePhases[alter->index] = progress;
@@ -2157,7 +2154,7 @@ void x3_sdvStepAlter(SdvAlter *alter) {
                 }
             }
             if (alterRequest->mode == 2) {
-                alter->progress -= alter->request.length / (2.0f * (float)alter->request.maxSamples);
+                alter->progress -= zgs_console_div(alter->request.length, (2.0f * (float)alter->request.maxSamples));
                 if (alter->progress < -1.0f) {
                     alter->progress += 1.0f;
                     for (i = 0; i < alter->frame; i++) {
@@ -2197,7 +2194,7 @@ void x3_sdvStepAlter(SdvAlter *alter) {
                     if (dot < 0) {
                         dot = -dot;
                     }
-                    alignment = dot;
+                    alignment = ZGS_DOUBLE_TO_FLOAT(dot);
                 }
                 if (alignment >= 1.0f) {
                     alter->segmentSubdivisions[prevPrevIndex] = alter->segmentSubdivisions[prevIndex] = 1;
@@ -2225,7 +2222,6 @@ void x3_sdvStepAlter(SdvAlter *alter) {
         }
     }
 }
-
 
 /* The draw state the alters were drawn with, as the original sent it to the alter program before the strips: TEST_1
  * 0x5000D (alpha test greater than 0, depth test greater or equal), TEX1_1 0x60 (bilinear), ZBUF_1 with depth writes
@@ -2461,15 +2457,15 @@ void x3_sdvAlterDraw(SdvAlter *alter) {
     color.rgba[1] = alter->request.rgba[1];
     color.rgba[2] = alter->request.rgba[2];
     color.rgba[3] = 0;
-    color.rgba[0] = (unsigned int)((float)color.rgba[0] * record->color.x);
-    color.rgba[1] = (unsigned int)((float)color.rgba[1] * record->color.y);
-    color.rgba[2] = (unsigned int)((float)color.rgba[2] * record->color.z);
+    color.rgba[0] = zgs_console_to_uint((float)color.rgba[0] * record->color.x);
+    color.rgba[1] = zgs_console_to_uint((float)color.rgba[1] * record->color.y);
+    color.rgba[2] = zgs_console_to_uint((float)color.rgba[2] * record->color.z);
     x3_MMathClampVectorXYZ(&color.vector, &color.vector, 0.0f, 255.0f);
     if (alterRequest->drift != 0.0f && alterRequest->life < 0.0f) {
         return;
     }
     alpha = 0.0f;
-    lengthStep = alter->request.length / (float)alter->request.maxSamples;
+    lengthStep = zgs_console_div(alter->request.length, (float)alter->request.maxSamples);
     progress += lengthStep * (float)(segmentCount - 1);
     if (alterRequest->imageCount != 0) {
         alterRequest->imageTime += 1.0f;
@@ -2504,17 +2500,17 @@ void x3_sdvAlterDraw(SdvAlter *alter) {
         if (packets > SDV_ALTER_MAX_STEPS) {
             packets = SDV_ALTER_MAX_STEPS;
         }
-        parameterStep = 1.0f / (float)packets;
+        parameterStep = zgs_console_div(1.0f, (float)packets);
         alphaValue = (float)alter->request.rgba[3] * record->color.w;
         if (alterRequest->drift != 0.0f) {
             int halfSamples = alterRequest->maxSamples / 2;
             if (alterRequest->life < (float)halfSamples) {
-                alphaValue = alphaValue * alterRequest->life / (float)halfSamples;
+                alphaValue = zgs_console_div(alphaValue * alterRequest->life, (float)halfSamples);
             }
         }
-        alphaStep = alphaValue / (float)(segmentCount - 1) / (float)packets;
-        lengthStep = alter->request.length / (float)alter->request.maxSamples;
-        lengthStep /= (float)packets;
+        alphaStep = zgs_console_div(zgs_console_div(alphaValue, (float)(segmentCount - 1)), (float)packets);
+        lengthStep = zgs_console_div(alter->request.length, (float)alter->request.maxSamples);
+        lengthStep = zgs_console_div(lengthStep, (float)packets);
         if (follow != 0) {
             if (i == 0) {
                 previousPoint = 0;
@@ -2580,10 +2576,10 @@ void x3_sdvAlterDraw(SdvAlter *alter) {
         }
         if (alterRequest->mode >= 3 && alterRequest->mode <= 7) {
             progress = alter->texturePhases[currentPoint];
-            lengthStep = (alter->texturePhases[nextPoint] - progress) / (float)packets;
+            lengthStep = zgs_console_div((alter->texturePhases[nextPoint] - progress), (float)packets);
         }
         for (step = packets; step >= 0; step--) {
-            color.rgba[3] = (unsigned int)alpha;
+            color.rgba[3] = zgs_console_to_uint(alpha);
             if (drawAsLines) {
                 SdvAlterVertex *vertex = &strip[vertexCount++];
 
@@ -2722,8 +2718,9 @@ void x3_sdvAlterDrawOwned(s32 owner) {
 short x3_gSdvSizeThresholds[] = {1, 3, 7, 15, 31, 63, 127, 255, 511, 0, 0, 0};
 
 /* Linked part ids (260..287, then zeros) used by the sequence alters of first part 321. */
-unsigned short x3_gSdvLinkedPartsFirst[] = {260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275,
-                                            276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 0,   0,   0,   0};
+unsigned short x3_gSdvLinkedPartsFirst[] = {260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270,
+                                            271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281,
+                                            282, 283, 284, 285, 286, 287, 0,   0,   0,   0};
 
 /* Linked part ids (262..278, then zeros) used by the sequence alters of first part 322. */
 unsigned short x3_gSdvLinkedPartsSecond[] = {262, 264, 265, 266, 267, 268, 269, 270, 271, 272,
@@ -2734,4 +2731,3 @@ int x3_sdvAlterSerial = 0;
 TiWindSlot x3_gSdvWindSlotArray[4];
 
 SdvSpecialRecord x3_gSdvSpecialRecords[32];
-

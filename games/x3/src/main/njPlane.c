@@ -44,8 +44,8 @@ const char x3_gNjPlaneSourceFileName[16] = "njPlane.euc.c";
 
 void x3_njPlaneSetMode(NjPlane *plane, s32 mode);
 
-/* Initialises a plane: offset (0, 0), depth 0xFFFF00, size (0, 0), tint 128, level 128, mode 0, then a unit matrix in the
- * tail that follows the record. */
+/* Initialises a plane: offset (0, 0), depth 0xFFFF00, size (0, 0), tint 128, level 128, mode 0, then a unit matrix in
+ * the tail that follows the record. */
 void x3_njPlaneInit(NjPlane *plane) {
     if (plane == 0) {
         /* JP: >> Init 板ポリデータがありません
@@ -112,63 +112,64 @@ extern const char x3_gNjPlaneSetVecAssertMessage[40];
 /* JP: >> SetVec 板ポリデータがありません
  * EN: >> SetVec: no plate polygon data. */
 const char x3_gNjPlaneSetVecAssertMessage[40] = ">> SetVec \xc8"
-                                             "\xc4"
-                                             "\xa5"
-                                             "\xdd"
-                                             "\xa5"
-                                             "\xea"
-                                             "\xa5"
-                                             "\xc7"
-                                             "\xa1"
-                                             "\xbc"
-                                             "\xa5"
-                                             "\xbf"
-                                             "\xa4"
-                                             "\xac"
-                                             "\xa4"
-                                             "\xa2"
-                                             "\xa4"
-                                             "\xea"
-                                             "\xa4"
-                                             "\xde"
-                                             "\xa4"
-                                             "\xbb"
-                                             "\xa4"
-                                             "\xf3"
-                                             "";
+                                                "\xc4"
+                                                "\xa5"
+                                                "\xdd"
+                                                "\xa5"
+                                                "\xea"
+                                                "\xa5"
+                                                "\xc7"
+                                                "\xa1"
+                                                "\xbc"
+                                                "\xa5"
+                                                "\xbf"
+                                                "\xa4"
+                                                "\xac"
+                                                "\xa4"
+                                                "\xa2"
+                                                "\xa4"
+                                                "\xea"
+                                                "\xa4"
+                                                "\xde"
+                                                "\xa4"
+                                                "\xbb"
+                                                "\xa4"
+                                                "\xf3"
+                                                "";
 
 /* JP: >> SetColor 板ポリデータがありません
  * EN: >> SetColor: no plate polygon data. */
 const char x3_gNjPlaneSetTintAssertMessage[40] = ">> SetColor \xc8"
-                                              "\xc4"
-                                              "\xa5"
-                                              "\xdd"
-                                              "\xa5"
-                                              "\xea"
-                                              "\xa5"
-                                              "\xc7"
-                                              "\xa1"
-                                              "\xbc"
-                                              "\xa5"
-                                              "\xbf"
-                                              "\xa4"
-                                              "\xac"
-                                              "\xa4"
-                                              "\xa2"
-                                              "\xa4"
-                                              "\xea"
-                                              "\xa4"
-                                              "\xde"
-                                              "\xa4"
-                                              "\xbb"
-                                              "\xa4"
-                                              "\xf3"
-                                              "";
+                                                 "\xc4"
+                                                 "\xa5"
+                                                 "\xdd"
+                                                 "\xa5"
+                                                 "\xea"
+                                                 "\xa5"
+                                                 "\xc7"
+                                                 "\xa1"
+                                                 "\xbc"
+                                                 "\xa5"
+                                                 "\xbf"
+                                                 "\xa4"
+                                                 "\xac"
+                                                 "\xa4"
+                                                 "\xa2"
+                                                 "\xa4"
+                                                 "\xea"
+                                                 "\xa4"
+                                                 "\xde"
+                                                 "\xa4"
+                                                 "\xbb"
+                                                 "\xa4"
+                                                 "\xf3"
+                                                 "";
 
 /* Copies the 4x4 matrix (16 floats) into the plane matrix block at offset 0x40; asserts the plane (message SetVec). */
 void x3_njPlaneSetMatrix(NjPlane *plane, const NjMatrix *matrix) {
     if (plane == 0) {
-        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 625, x3_gNjPlaneSetVecAssertMessage);
+        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 625,
+                                  x3_gNjPlaneSetVecAssertMessage);
     }
     plane->matrix.rows[0] = matrix->rows[0];
     plane->matrix.rows[1] = matrix->rows[1];
@@ -176,11 +177,11 @@ void x3_njPlaneSetMatrix(NjPlane *plane, const NjMatrix *matrix) {
     plane->matrix.rows[3] = matrix->rows[3];
 }
 
-
 /* Sets the plane tint (r, g, b) through njPlaneTintVectorSet; asserts the plane (message SetColor). */
 void x3_njPlaneSetTint(NjPlane *plane, f32 r, f32 g, f32 b) {
     if (plane == 0) {
-        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 0x282, x3_gNjPlaneSetTintAssertMessage);
+        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 0x282,
+                                  x3_gNjPlaneSetTintAssertMessage);
     }
     x3_njPlaneTintVectorSet(plane->tint, r, g, b);
 }
@@ -196,7 +197,8 @@ void x3_njPlaneSetTintWord(NjPlane *plane, unsigned long long color) {
     unsigned long long blue;
 
     if (plane == 0) {
-        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 656, x3_gNjPlaneSetTintAssertMessage);
+        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 656,
+                                  x3_gNjPlaneSetTintAssertMessage);
     }
     red = color & 0xFF;
     green = (color >> 8) & 0xFF;
@@ -262,62 +264,34 @@ extern const char x3_gNjPlaneDisp2DTexAssertMessage[40];
 /* JP: >> Disp_2D_Tex 板ポリデータがありません
  * EN: >> Disp_2D_Tex: no plate polygon data. */
 const char x3_gNjPlaneDisp2DTexAssertMessage[40] = ">> Disp_2D_Tex \xc8"
-                                                "\xc4"
-                                                "\xa5"
-                                                "\xdd"
-                                                "\xa5"
-                                                "\xea"
-                                                "\xa5"
-                                                "\xc7"
-                                                "\xa1"
-                                                "\xbc"
-                                                "\xa5"
-                                                "\xbf"
-                                                "\xa4"
-                                                "\xac"
-                                                "\xa4"
-                                                "\xa2"
-                                                "\xa4"
-                                                "\xea"
-                                                "\xa4"
-                                                "\xde"
-                                                "\xa4"
-                                                "\xbb"
-                                                "\xa4"
-                                                "\xf3"
-                                                "";
+                                                   "\xc4"
+                                                   "\xa5"
+                                                   "\xdd"
+                                                   "\xa5"
+                                                   "\xea"
+                                                   "\xa5"
+                                                   "\xc7"
+                                                   "\xa1"
+                                                   "\xbc"
+                                                   "\xa5"
+                                                   "\xbf"
+                                                   "\xa4"
+                                                   "\xac"
+                                                   "\xa4"
+                                                   "\xa2"
+                                                   "\xa4"
+                                                   "\xea"
+                                                   "\xa4"
+                                                   "\xde"
+                                                   "\xa4"
+                                                   "\xbb"
+                                                   "\xa4"
+                                                   "\xf3"
+                                                   "";
 
 /* JP: >> Disp_3D 板ポリデータがありません
  * EN: >> Disp_3D: no plate polygon data. */
 const char x3_gNjPlaneDisp3DAssertMessage[40] = ">> Disp_3D \xc8"
-                                             "\xc4"
-                                             "\xa5"
-                                             "\xdd"
-                                             "\xa5"
-                                             "\xea"
-                                             "\xa5"
-                                             "\xc7"
-                                             "\xa1"
-                                             "\xbc"
-                                             "\xa5"
-                                             "\xbf"
-                                             "\xa4"
-                                             "\xac"
-                                             "\xa4"
-                                             "\xa2"
-                                             "\xa4"
-                                             "\xea"
-                                             "\xa4"
-                                             "\xde"
-                                             "\xa4"
-                                             "\xbb"
-                                             "\xa4"
-                                             "\xf3"
-                                             "";
-
-/* JP: >> Disp_Frame 板ポリデータがありません
- * EN: >> Disp_Frame: no plate polygon data. */
-const char x3_gNjPlaneDispFrameAssertMessage[40] = ">> Disp_Frame \xc8"
                                                 "\xc4"
                                                 "\xa5"
                                                 "\xdd"
@@ -343,219 +317,116 @@ const char x3_gNjPlaneDispFrameAssertMessage[40] = ">> Disp_Frame \xc8"
                                                 "\xf3"
                                                 "";
 
+/* JP: >> Disp_Frame 板ポリデータがありません
+ * EN: >> Disp_Frame: no plate polygon data. */
+const char x3_gNjPlaneDispFrameAssertMessage[40] = ">> Disp_Frame \xc8"
+                                                   "\xc4"
+                                                   "\xa5"
+                                                   "\xdd"
+                                                   "\xa5"
+                                                   "\xea"
+                                                   "\xa5"
+                                                   "\xc7"
+                                                   "\xa1"
+                                                   "\xbc"
+                                                   "\xa5"
+                                                   "\xbf"
+                                                   "\xa4"
+                                                   "\xac"
+                                                   "\xa4"
+                                                   "\xa2"
+                                                   "\xa4"
+                                                   "\xea"
+                                                   "\xa4"
+                                                   "\xde"
+                                                   "\xa4"
+                                                   "\xbb"
+                                                   "\xa4"
+                                                   "\xf3"
+                                                   "";
+
 /* JP: >> Disp_JPG 板ポリデータがありません
  * EN: >> Disp_JPG: no plate polygon data. */
 const char x3_gNjPlaneDispJpgAssertMessage[48] = ">> Disp_JPG \xc8"
-                                              "\xc4"
-                                              "\xa5"
-                                              "\xdd"
-                                              "\xa5"
-                                              "\xea"
-                                              "\xa5"
-                                              "\xc7"
-                                              "\xa1"
-                                              "\xbc"
-                                              "\xa5"
-                                              "\xbf"
-                                              "\xa4"
-                                              "\xac"
-                                              "\xa4"
-                                              "\xa2"
-                                              "\xa4"
-                                              "\xea"
-                                              "\xa4"
-                                              "\xde"
-                                              "\xa4"
-                                              "\xbb"
-                                              "\xa4"
-                                              "\xf3"
-                                              "";
+                                                 "\xc4"
+                                                 "\xa5"
+                                                 "\xdd"
+                                                 "\xa5"
+                                                 "\xea"
+                                                 "\xa5"
+                                                 "\xc7"
+                                                 "\xa1"
+                                                 "\xbc"
+                                                 "\xa5"
+                                                 "\xbf"
+                                                 "\xa4"
+                                                 "\xac"
+                                                 "\xa4"
+                                                 "\xa2"
+                                                 "\xa4"
+                                                 "\xea"
+                                                 "\xa4"
+                                                 "\xde"
+                                                 "\xa4"
+                                                 "\xbb"
+                                                 "\xa4"
+                                                 "\xf3"
+                                                 "";
 
 /* The glyph cell tables of the menu atlas. Group 0 holds 140 cells of all sizes (digits, letters, frames, brackets,
  * markers), group 1 eighteen cells of 124 by 140 and group 2 eighteen cells of 75 by 65. */
 const NjFontCell x3_gNjPlaneSpriteRecordTable[140] = {
-    {0, 9, 0, 0, 0},
-    {259, 9, 26, 45, 840},
-    {291, 9, 26, 45, 840},
-    {323, 9, 26, 45, 844},
-    {355, 9, 26, 45, 844},
-    {387, 9, 26, 45, 856},
-    {419, 9, 26, 45, 856},
-    {451, 9, 26, 45, 860},
-    {483, 9, 26, 45, 860},
-    {259, 73, 26, 45, 872},
-    {291, 73, 26, 45, 872},
-    {323, 73, 26, 45, 876},
-    {355, 73, 26, 45, 876},
-    {387, 73, 26, 45, 888},
-    {419, 73, 26, 45, 888},
-    {321, 129, 25, 44, 880},
-    {347, 129, 25, 44, 880},
-    {373, 129, 25, 44, 880},
-    {513, 54, 87, 17, 952},
-    {600, 54, 67, 17, 952},
-    {667, 54, 101, 17, 952},
-    {513, 71, 61, 17, 952},
-    {574, 71, 67, 17, 952},
-    {581, 162, 63, 10, 920},
-    {581, 173, 63, 10, 920},
-    {581, 184, 63, 10, 920},
-    {644, 154, 34, 22, 908},
-    {398, 128, 92, 10, 868},
-    {398, 138, 92, 10, 868},
-    {204, 119, 19, 6, 816},
-    {204, 125, 19, 6, 816},
-    {227, 54, 29, 32, 812},
-    {513, 114, 67, 15, 924},
-    {513, 130, 67, 15, 924},
-    {513, 146, 67, 15, 924},
-    {513, 162, 67, 15, 924},
-    {513, 178, 67, 15, 924},
-    {645, 114, 39, 39, 904},
-    {724, 114, 40, 39, 904},
-    {685, 114, 39, 39, 904},
-    {223, 119, 9, 8, 816},
-    {223, 127, 9, 8, 816},
-    {322, 175, 59, 15, 880},
-    {728, 89, 24, 24, 940},
-    {513, 89, 23, 24, 940},
-    {536, 89, 24, 24, 940},
-    {560, 89, 24, 24, 940},
-    {584, 89, 24, 24, 940},
-    {608, 89, 24, 24, 940},
-    {632, 89, 24, 24, 940},
-    {656, 89, 24, 24, 940},
-    {680, 89, 24, 24, 940},
-    {704, 89, 24, 24, 940},
-    {674, 0, 18, 18, 956},
-    {513, 0, 17, 18, 956},
-    {530, 0, 18, 18, 956},
-    {548, 0, 18, 18, 956},
-    {566, 0, 18, 18, 956},
-    {584, 0, 18, 18, 956},
-    {602, 0, 18, 18, 956},
-    {620, 0, 18, 18, 956},
-    {638, 0, 18, 18, 956},
-    {656, 0, 18, 18, 956},
-    {513, 18, 17, 18, 956},
-    {530, 18, 18, 18, 956},
-    {548, 18, 18, 18, 956},
-    {566, 18, 18, 18, 956},
-    {584, 18, 18, 18, 956},
-    {602, 18, 18, 18, 956},
-    {620, 18, 18, 18, 956},
-    {638, 18, 18, 18, 956},
-    {656, 18, 18, 18, 956},
-    {674, 18, 18, 18, 956},
-    {692, 18, 18, 18, 956},
-    {710, 18, 18, 18, 956},
-    {728, 19, 18, 17, 956},
-    {746, 18, 18, 18, 956},
-    {513, 36, 17, 18, 956},
-    {530, 36, 18, 18, 956},
-    {548, 36, 18, 18, 956},
-    {567, 36, 17, 18, 956},
-    {584, 36, 18, 18, 956},
-    {602, 36, 18, 18, 956},
-    {620, 36, 18, 18, 956},
-    {638, 36, 18, 18, 956},
-    {656, 36, 18, 18, 956},
-    {674, 36, 18, 18, 956},
-    {692, 36, 18, 18, 956},
-    {710, 36, 18, 18, 956},
-    {768, 33, 18, 17, 972},
-    {786, 32, 18, 18, 972},
-    {804, 32, 18, 18, 972},
-    {822, 32, 18, 18, 972},
-    {840, 32, 18, 18, 972},
-    {858, 32, 18, 18, 972},
-    {876, 32, 18, 18, 972},
-    {894, 32, 18, 18, 972},
-    {912, 32, 18, 18, 972},
-    {930, 32, 18, 18, 972},
-    {948, 32, 18, 18, 972},
-    {966, 32, 18, 18, 972},
-    {984, 32, 18, 17, 972},
-    {1002, 32, 18, 18, 972},
-    {769, 50, 17, 18, 972},
-    {786, 50, 18, 18, 972},
-    {804, 50, 18, 18, 972},
-    {822, 50, 17, 18, 972},
-    {840, 50, 18, 18, 972},
-    {858, 50, 18, 18, 972},
-    {876, 50, 18, 18, 972},
-    {894, 50, 18, 18, 972},
-    {912, 50, 18, 18, 972},
-    {930, 50, 18, 18, 972},
-    {948, 50, 18, 18, 972},
-    {966, 50, 18, 18, 972},
-    {692, 0, 18, 18, 956},
-    {710, 0, 18, 18, 956},
-    {728, 0, 18, 18, 956},
-    {136, 135, 16, 15, 796},
-    {152, 119, 16, 15, 796},
-    {152, 135, 16, 15, 796},
-    {136, 119, 16, 15, 796},
-    {399, 148, 30, 41, 864},
-    {678, 154, 17, 22, 908},
-    {696, 154, 12, 11, 908},
-    {696, 165, 12, 11, 908},
-    {709, 154, 17, 22, 908},
-    {644, 176, 44, 15, 908},
-    {430, 149, 20, 17, 864},
-    {449, 149, 20, 17, 864},
-    {430, 168, 20, 17, 864},
-    {451, 169, 18, 17, 864},
-    {483, 149, 1, 24, 864},
-    {472, 149, 13, 24, 864},
-    {487, 149, 16, 24, 864},
-    {181, 135, 15, 16, 816},
-    {197, 135, 15, 16, 816},
-    {237, 146, 18, 4, 816},
-    {165, 151, 24, 25, 800},
-    {189, 151, 22, 22, 800},
+    {0, 9, 0, 0, 0},         {259, 9, 26, 45, 840},   {291, 9, 26, 45, 840},   {323, 9, 26, 45, 844},
+    {355, 9, 26, 45, 844},   {387, 9, 26, 45, 856},   {419, 9, 26, 45, 856},   {451, 9, 26, 45, 860},
+    {483, 9, 26, 45, 860},   {259, 73, 26, 45, 872},  {291, 73, 26, 45, 872},  {323, 73, 26, 45, 876},
+    {355, 73, 26, 45, 876},  {387, 73, 26, 45, 888},  {419, 73, 26, 45, 888},  {321, 129, 25, 44, 880},
+    {347, 129, 25, 44, 880}, {373, 129, 25, 44, 880}, {513, 54, 87, 17, 952},  {600, 54, 67, 17, 952},
+    {667, 54, 101, 17, 952}, {513, 71, 61, 17, 952},  {574, 71, 67, 17, 952},  {581, 162, 63, 10, 920},
+    {581, 173, 63, 10, 920}, {581, 184, 63, 10, 920}, {644, 154, 34, 22, 908}, {398, 128, 92, 10, 868},
+    {398, 138, 92, 10, 868}, {204, 119, 19, 6, 816},  {204, 125, 19, 6, 816},  {227, 54, 29, 32, 812},
+    {513, 114, 67, 15, 924}, {513, 130, 67, 15, 924}, {513, 146, 67, 15, 924}, {513, 162, 67, 15, 924},
+    {513, 178, 67, 15, 924}, {645, 114, 39, 39, 904}, {724, 114, 40, 39, 904}, {685, 114, 39, 39, 904},
+    {223, 119, 9, 8, 816},   {223, 127, 9, 8, 816},   {322, 175, 59, 15, 880}, {728, 89, 24, 24, 940},
+    {513, 89, 23, 24, 940},  {536, 89, 24, 24, 940},  {560, 89, 24, 24, 940},  {584, 89, 24, 24, 940},
+    {608, 89, 24, 24, 940},  {632, 89, 24, 24, 940},  {656, 89, 24, 24, 940},  {680, 89, 24, 24, 940},
+    {704, 89, 24, 24, 940},  {674, 0, 18, 18, 956},   {513, 0, 17, 18, 956},   {530, 0, 18, 18, 956},
+    {548, 0, 18, 18, 956},   {566, 0, 18, 18, 956},   {584, 0, 18, 18, 956},   {602, 0, 18, 18, 956},
+    {620, 0, 18, 18, 956},   {638, 0, 18, 18, 956},   {656, 0, 18, 18, 956},   {513, 18, 17, 18, 956},
+    {530, 18, 18, 18, 956},  {548, 18, 18, 18, 956},  {566, 18, 18, 18, 956},  {584, 18, 18, 18, 956},
+    {602, 18, 18, 18, 956},  {620, 18, 18, 18, 956},  {638, 18, 18, 18, 956},  {656, 18, 18, 18, 956},
+    {674, 18, 18, 18, 956},  {692, 18, 18, 18, 956},  {710, 18, 18, 18, 956},  {728, 19, 18, 17, 956},
+    {746, 18, 18, 18, 956},  {513, 36, 17, 18, 956},  {530, 36, 18, 18, 956},  {548, 36, 18, 18, 956},
+    {567, 36, 17, 18, 956},  {584, 36, 18, 18, 956},  {602, 36, 18, 18, 956},  {620, 36, 18, 18, 956},
+    {638, 36, 18, 18, 956},  {656, 36, 18, 18, 956},  {674, 36, 18, 18, 956},  {692, 36, 18, 18, 956},
+    {710, 36, 18, 18, 956},  {768, 33, 18, 17, 972},  {786, 32, 18, 18, 972},  {804, 32, 18, 18, 972},
+    {822, 32, 18, 18, 972},  {840, 32, 18, 18, 972},  {858, 32, 18, 18, 972},  {876, 32, 18, 18, 972},
+    {894, 32, 18, 18, 972},  {912, 32, 18, 18, 972},  {930, 32, 18, 18, 972},  {948, 32, 18, 18, 972},
+    {966, 32, 18, 18, 972},  {984, 32, 18, 17, 972},  {1002, 32, 18, 18, 972}, {769, 50, 17, 18, 972},
+    {786, 50, 18, 18, 972},  {804, 50, 18, 18, 972},  {822, 50, 17, 18, 972},  {840, 50, 18, 18, 972},
+    {858, 50, 18, 18, 972},  {876, 50, 18, 18, 972},  {894, 50, 18, 18, 972},  {912, 50, 18, 18, 972},
+    {930, 50, 18, 18, 972},  {948, 50, 18, 18, 972},  {966, 50, 18, 18, 972},  {692, 0, 18, 18, 956},
+    {710, 0, 18, 18, 956},   {728, 0, 18, 18, 956},   {136, 135, 16, 15, 796}, {152, 119, 16, 15, 796},
+    {152, 135, 16, 15, 796}, {136, 119, 16, 15, 796}, {399, 148, 30, 41, 864}, {678, 154, 17, 22, 908},
+    {696, 154, 12, 11, 908}, {696, 165, 12, 11, 908}, {709, 154, 17, 22, 908}, {644, 176, 44, 15, 908},
+    {430, 149, 20, 17, 864}, {449, 149, 20, 17, 864}, {430, 168, 20, 17, 864}, {451, 169, 18, 17, 864},
+    {483, 149, 1, 24, 864},  {472, 149, 13, 24, 864}, {487, 149, 16, 24, 864}, {181, 135, 15, 16, 816},
+    {197, 135, 15, 16, 816}, {237, 146, 18, 4, 816},  {165, 151, 24, 25, 800}, {189, 151, 22, 22, 800},
 };
 
 const NjFontCell x3_gNjPlaneLargeRectTable[18] = {
-    {0, 0, 124, 140, 1800},
-    {0, 140, 124, 140, 1804},
-    {0, 280, 124, 140, 1816},
-    {124, 0, 124, 140, 1820},
-    {124, 140, 124, 140, 1832},
-    {124, 280, 124, 140, 1836},
-    {256, 0, 124, 140, 1864},
-    {256, 140, 124, 140, 1868},
-    {256, 280, 124, 140, 1880},
-    {380, 0, 124, 140, 1884},
-    {380, 140, 124, 140, 1896},
-    {380, 280, 124, 140, 1900},
-    {512, 0, 124, 140, 1928},
-    {512, 140, 124, 140, 1932},
-    {512, 280, 124, 140, 1944},
-    {512, 280, 124, 140, 1944},
-    {512, 280, 124, 140, 1944},
-    {512, 280, 124, 140, 1944},
+    {0, 0, 124, 140, 1800},     {0, 140, 124, 140, 1804},   {0, 280, 124, 140, 1816},   {124, 0, 124, 140, 1820},
+    {124, 140, 124, 140, 1832}, {124, 280, 124, 140, 1836}, {256, 0, 124, 140, 1864},   {256, 140, 124, 140, 1868},
+    {256, 280, 124, 140, 1880}, {380, 0, 124, 140, 1884},   {380, 140, 124, 140, 1896}, {380, 280, 124, 140, 1900},
+    {512, 0, 124, 140, 1928},   {512, 140, 124, 140, 1932}, {512, 280, 124, 140, 1944}, {512, 280, 124, 140, 1944},
+    {512, 280, 124, 140, 1944}, {512, 280, 124, 140, 1944},
 };
 
 const NjFontCell x3_gNjPlaneSmallRectTable[18] = {
-    {0, 0, 75, 65, 776},
-    {75, 0, 75, 65, 780},
-    {150, 0, 75, 65, 792},
-    {0, 65, 75, 65, 796},
-    {75, 65, 75, 65, 808},
-    {150, 65, 75, 65, 812},
-    {0, 130, 75, 65, 824},
-    {75, 130, 75, 65, 828},
-    {256, 0, 75, 65, 840},
-    {331, 0, 75, 65, 844},
-    {406, 0, 75, 65, 856},
-    {256, 65, 75, 65, 860},
-    {331, 65, 75, 65, 872},
-    {406, 65, 75, 65, 876},
-    {256, 130, 75, 65, 888},
-    {256, 130, 75, 65, 888},
-    {256, 130, 75, 65, 888},
-    {256, 130, 75, 65, 888},
+    {0, 0, 75, 65, 776},     {75, 0, 75, 65, 780},    {150, 0, 75, 65, 792},   {0, 65, 75, 65, 796},
+    {75, 65, 75, 65, 808},   {150, 65, 75, 65, 812},  {0, 130, 75, 65, 824},   {75, 130, 75, 65, 828},
+    {256, 0, 75, 65, 840},   {331, 0, 75, 65, 844},   {406, 0, 75, 65, 856},   {256, 65, 75, 65, 860},
+    {331, 65, 75, 65, 872},  {406, 65, 75, 65, 876},  {256, 130, 75, 65, 888}, {256, 130, 75, 65, 888},
+    {256, 130, 75, 65, 888}, {256, 130, 75, 65, 888},
 };
 
 /* The tables by group number, which the third argument of njPlaneDrawGlyph selects. */
@@ -573,11 +444,10 @@ static const NjFontCell *njFontCellGet(s32 glyph, s32 cellGroup) {
     return &njFontCellGroups[cellGroup][glyph];
 }
 
-
 /* The colour a plane draws with: its tint cut to whole numbers (red in the low byte) and its level through the font's
  * alpha scale. */
 static u32 njPlaneColour(const NjPlane *plane) {
-    s32 alpha = x3_xglFontScaleAlpha((u32)plane->level & 0xff) & 0xff;
+    s32 alpha = x3_xglFontScaleAlpha(zgs_console_to_uint(plane->level) & 0xff) & 0xff;
 
     return (u32)(s32)plane->tint[0] | ((u32)(s32)plane->tint[1] << 8) | ((u32)(s32)plane->tint[2] << 16) |
            ((u32)alpha << 24);
@@ -619,7 +489,8 @@ void x3_njPlaneDrawGlyph(NjPlane *plane, s32 glyph, s32 cellGroup) {
     u32 depth;
 
     if (plane == 0) {
-        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 735, x3_gNjPlaneDisp2DTexAssertMessage);
+        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 735,
+                                  x3_gNjPlaneDisp2DTexAssertMessage);
     }
     cell = njFontCellGet(glyph, cellGroup);
     if (cell == 0) {
@@ -674,7 +545,8 @@ void x3_njPlaneQueueMatrixRows(NjPlane *plane) {
     s32 corner;
 
     if (plane == 0) {
-        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 826, x3_gNjPlaneDisp3DAssertMessage);
+        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 826,
+                                  x3_gNjPlaneDisp3DAssertMessage);
     }
     njPlaneBegin(&builder, plane);
     depth = (u32)plane->depth;
@@ -712,7 +584,8 @@ void x3_njPlaneDrawFontCellQuad(NjPlane *plane, s32 rowIndex, s32 cellGroupIndex
     int textured;
 
     if (plane == 0) {
-        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 867, x3_gNjPlaneDisp3DAssertMessage);
+        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 867,
+                                  x3_gNjPlaneDisp3DAssertMessage);
     }
     cell = njFontCellGet(rowIndex, cellGroupIndex);
     if (cell == 0) {
@@ -770,9 +643,6 @@ void x3_njPlaneDrawFontCellQuad(NjPlane *plane, s32 rowIndex, s32 cellGroupIndex
     x3_njb_end(&builder);
 }
 
-
-
-
 void x3_fontQueueAlphaBlend(s32 alphaBlendMode);
 
 /* Draws the plane rectangle as a blended box with xglFontDrawBoxBlend in the tint colour (assert Disp_Frame);
@@ -788,7 +658,8 @@ void x3_njPlaneDrawBoxBlend(NjPlane *plane, s32 inset, u32 colour, u32 blendMode
 
     stateMask = x3_xglFontGetStateMask();
     if (plane == 0) {
-        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 964, x3_gNjPlaneDispFrameAssertMessage);
+        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 964,
+                                  x3_gNjPlaneDispFrameAssertMessage);
     }
     rect.left = (s32)plane->offset_x * 16 + NJ_FONT_RECT_ORIGIN_X;
     rect.top = (s32)plane->offset_y * 16 + NJ_FONT_RECT_ORIGIN_Y;
@@ -802,7 +673,7 @@ void x3_njPlaneDrawBoxBlend(NjPlane *plane, s32 inset, u32 colour, u32 blendMode
         x3_fontQueueAlphaBlend(0);
     }
     x3_fontQueueDepthTest(0);
-    alpha = x3_xglFontScaleAlpha((u32)plane->level & 0xFF);
+    alpha = x3_xglFontScaleAlpha(zgs_console_to_uint(plane->level) & 0xFF);
     colourWord = x3_njb_fixed(plane->tint[0]) | ((u64)(alpha & 0xFF) << 24);
     packed = x3_njb_fixed(plane->tint[2]) << 16;
     packed |= x3_njb_fixed(plane->tint[1]) << 8;
@@ -830,7 +701,7 @@ void x3_njPlaneDrawDefault(NjPlane *plane, s32 level) {
     savedColorIndex = x3_xglFontGetDepthIndex();
     savedAlphaScale = x3_xglFontGetAlphaScale();
     x3_xglFontSetDepthIndex(plane->depth);
-    alpha = x3_xglFontScaleAlpha((u32)plane->level & 0xFF);
+    alpha = x3_xglFontScaleAlpha(zgs_console_to_uint(plane->level) & 0xFF);
     colour = x3_njb_fixed(plane->tint[0]) | ((u64)(alpha & 0xFF) << 24);
     packed = x3_njb_fixed(plane->tint[2]) << 16;
     packed |= x3_njb_fixed(plane->tint[1]) << 8;
@@ -889,7 +760,8 @@ void x3_njPlaneDrawRectTwoColors(NjPlane *plane) {
 
     stateMask = x3_xglFontGetStateMask();
     if (plane == 0) {
-        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 1045, x3_gNjPlaneDispFrameAssertMessage);
+        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 1045,
+                                  x3_gNjPlaneDispFrameAssertMessage);
     }
     if (plane->mode & NJ_PLANE_MODE_ALT_BLEND) {
         x3_fontQueueAlphaBlend(1);
@@ -900,7 +772,7 @@ void x3_njPlaneDrawRectTwoColors(NjPlane *plane) {
     rect.top = (s32)plane->offset_y * 16 + NJ_FONT_RECT_ORIGIN_Y;
     rect.bottom = (s32)(plane->offset_y + plane->height) * 16 + NJ_FONT_RECT_ORIGIN_Y;
     rect.right = (s32)(plane->offset_x + plane->width * 0.5f) * 16 + NJ_FONT_RECT_ORIGIN_X;
-    alphaScaleFirst = x3_xglFontScaleAlpha((u32)plane->level & 0xFF);
+    alphaScaleFirst = x3_xglFontScaleAlpha(zgs_console_to_uint(plane->level) & 0xFF);
     redWord = x3_njb_fixed(plane->tint[0]);
     alphaScaleFirst &= 0xFF;
     blueWord = x3_njb_fixed(plane->tint[2]) << 16;
@@ -913,7 +785,7 @@ void x3_njPlaneDrawRectTwoColors(NjPlane *plane) {
     x3_fontQueueRectTwoColors(&rect, colourPlainFirst, colourAlphaFirst, 0x101);
     rect.left = (s32)(plane->offset_x + plane->width * 0.5f) * 16 + NJ_FONT_RECT_ORIGIN_X;
     rect.right = (s32)(plane->offset_x + plane->width) * 16 + NJ_FONT_RECT_ORIGIN_X;
-    alphaScaleSecond = x3_xglFontScaleAlpha((u32)plane->level & 0xFF);
+    alphaScaleSecond = x3_xglFontScaleAlpha(zgs_console_to_uint(plane->level) & 0xFF);
     redSecond = x3_njb_fixed(plane->tint[0]);
     alphaScaleSecond &= 0xFF;
     blueWordSecond = x3_njb_fixed(plane->tint[2]) << 16;
@@ -946,7 +818,7 @@ void x3_njPlaneDrawDigitsReversed(NjPlane *plane, s32 number, s32 digitCount, s3
         x3_njPlaneInit(&digitBuffer.plane);
         x3_njPlaneSetMode(&digitBuffer.plane, 2);
         x3_njPlaneSetTint(&digitBuffer.plane, plane->tint[0], plane->tint[1], plane->tint[2]);
-        x3_njPlaneSetLevel(&digitBuffer.plane, x3_xglFontScaleAlpha((u8)(u32)plane->level));
+        x3_njPlaneSetLevel(&digitBuffer.plane, x3_xglFontScaleAlpha((u8)zgs_console_to_uint(plane->level)));
         switch (spacingMode) {
         case 0:
             x3_njPlaneSetOffset(&digitBuffer.plane, plane->offset_x + (digitIndex << 4), plane->offset_y);
@@ -975,7 +847,7 @@ void x3_njPlaneDrawDigitsLeft(NjPlane *plane, s32 number, s32 digitCount, s32 sp
         x3_njPlaneInit(&digitBuffer.plane);
         x3_njPlaneSetMode(&digitBuffer.plane, 2);
         x3_njPlaneSetTint(&digitBuffer.plane, plane->tint[0], plane->tint[1], plane->tint[2]);
-        x3_njPlaneSetLevel(&digitBuffer.plane, x3_xglFontScaleAlpha((u8)(u32)plane->level));
+        x3_njPlaneSetLevel(&digitBuffer.plane, x3_xglFontScaleAlpha((u8)zgs_console_to_uint(plane->level)));
         switch (spacingMode) {
         case 0:
             x3_njPlaneSetOffset(&digitBuffer.plane, plane->offset_x - (digitIndex << 4) - 24.0f, plane->offset_y);
@@ -989,7 +861,6 @@ void x3_njPlaneDrawDigitsLeft(NjPlane *plane, s32 number, s32 digitCount, s32 sp
     }
 }
 
-
 /* Draws the plane as one sprite with a picture of the picture sheet at block 0x3800 (assert Disp_JPG): its 24 bit
  * texels from (0, 0) to (width, height), over the plane's rectangle. */
 void x3_njPlaneDrawJpgQuad(NjPlane *plane, s32 width, s32 height) {
@@ -999,7 +870,8 @@ void x3_njPlaneDrawJpgQuad(NjPlane *plane, s32 width, s32 height) {
     u32 depth;
 
     if (plane == 0) {
-        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 0x485, x3_gNjPlaneDispJpgAssertMessage);
+        x3_assertFailedWithFormat(x3_gNjPlaneAssertCondition, x3_gNjPlaneSourceFileName, 0x485,
+                                  x3_gNjPlaneDispJpgAssertMessage);
     }
     x3_njb_init(&builder);
     builder.state.clamp_u = 1;
@@ -1046,8 +918,6 @@ void x3_njPlaneQueueTexturedRect(NjPlane *plane) {
     x3_njb_end(&builder);
 }
 
-
-
 /* Draws the decimal digits of number centred on the source offset, spaced by scale*2/3; zero draws one glyph 43. */
 void x3_njPlaneDrawNumberCentred(NjPlane *plane, s32 number, s32 scale) {
     NjPlaneBuffer digitBuffer;
@@ -1075,7 +945,7 @@ void x3_njPlaneDrawNumberCentred(NjPlane *plane, s32 number, s32 scale) {
         x3_njPlaneInit(&digitBuffer.plane);
         x3_njPlaneSetSize(&digitBuffer.plane, scale, scale);
         x3_njPlaneSetTint(&digitBuffer.plane, plane->tint[0], plane->tint[1], plane->tint[2]);
-        alpha = x3_xglFontScaleAlpha((u8)(u32)plane->level);
+        alpha = x3_xglFontScaleAlpha((u8)zgs_console_to_uint(plane->level));
         x3_njPlaneSetLevel(&digitBuffer.plane, alpha);
         x3_njPlaneSetOffset(&digitBuffer.plane, firstX, plane->offset_y);
         x3_njPlaneDrawGlyph(&digitBuffer.plane, 43, 0);
@@ -1087,7 +957,7 @@ void x3_njPlaneDrawNumberCentred(NjPlane *plane, s32 number, s32 scale) {
             x3_njPlaneInit(&digitBuffer.plane);
             x3_njPlaneSetSize(&digitBuffer.plane, scale, scale);
             x3_njPlaneSetTint(&digitBuffer.plane, plane->tint[0], plane->tint[1], plane->tint[2]);
-            alpha = x3_xglFontScaleAlpha((u8)(u32)plane->level);
+            alpha = x3_xglFontScaleAlpha((u8)zgs_console_to_uint(plane->level));
             x3_njPlaneSetLevel(&digitBuffer.plane, alpha);
             x3_njPlaneSetOffset(&digitBuffer.plane, (firstX - i * spacing), plane->offset_y);
             x3_njPlaneDrawGlyph(&digitBuffer.plane, digit + 43, 0);
@@ -1123,7 +993,7 @@ void x3_njPlaneDrawNumberFrom(NjPlane *plane, s32 number, s32 scale) {
         x3_njPlaneInit(&digitBuffer.plane);
         x3_njPlaneSetSize(&digitBuffer.plane, scale, scale);
         x3_njPlaneSetTint(&digitBuffer.plane, plane->tint[0], plane->tint[1], plane->tint[2]);
-        x3_njPlaneSetLevel(&digitBuffer.plane, x3_xglFontScaleAlpha((u8)(u32)plane->level));
+        x3_njPlaneSetLevel(&digitBuffer.plane, x3_xglFontScaleAlpha((u8)zgs_console_to_uint(plane->level)));
         x3_njPlaneSetOffset(&digitBuffer.plane, (firstX - i * spacing), plane->offset_y);
         x3_njPlaneDrawGlyph(&digitBuffer.plane, digit + 43, 0);
     }
@@ -1456,12 +1326,14 @@ void x3_njPlaneDrawRangeIndicator(XglPacket *packet) {
     x3_njPlaneDrawTextRecordRight(&label);
     do {
         x3_njPlaneInit(&markerLight.plane);
-        x3_njPlaneSetOffset(&markerLight.plane, x3_njRangeIndicatorLayout[0] + x3_njRangeIndicatorLayout[10] - markerShift,
-                         x3_njRangeIndicatorLayout[1] + x3_njRangeIndicatorLayout[11]);
+        x3_njPlaneSetOffset(&markerLight.plane,
+                            x3_njRangeIndicatorLayout[0] + x3_njRangeIndicatorLayout[10] - markerShift,
+                            x3_njRangeIndicatorLayout[1] + x3_njRangeIndicatorLayout[11]);
         x3_njPlaneSetMode(&markerLight.plane, 2);
         x3_njPlaneInit(&markerDark.plane);
-        x3_njPlaneSetOffset(&markerDark.plane, x3_njRangeIndicatorLayout[0] + x3_njRangeIndicatorLayout[10] - markerShift + 2,
-                         x3_njRangeIndicatorLayout[1] + x3_njRangeIndicatorLayout[11] - 1);
+        x3_njPlaneSetOffset(&markerDark.plane,
+                            x3_njRangeIndicatorLayout[0] + x3_njRangeIndicatorLayout[10] - markerShift + 2,
+                            x3_njRangeIndicatorLayout[1] + x3_njRangeIndicatorLayout[11] - 1);
         markerShift += 20;
         x3_njPlaneSetMode(&markerDark.plane, 2);
         x3_njPlaneSetTint(&markerDark.plane, 128.0f, 0.0f, 0.0f);
@@ -1518,7 +1390,6 @@ void x3_njPlaneSpawnPair(s32 baseX, s32 baseY, s32 layer) {
     x3_njPlaneDrawGlyph(&secondPlane.plane, 0x88, 0);
 }
 
-
 /* The message drawn over a darkened picture: the whole picture is darkened by the fixed amount 0x40 with a sprite, then
  * the message text of message id is drawn centred at (256, 224). testWord is the test the sprite is drawn with. */
 static void njPlaneDrawDarkenedMessage(s32 messageId, uint32_t testWord) {
@@ -1559,7 +1430,5 @@ void x3_njPlaneDrawMessageZTest(struct XglPacket *packet) {
     (void)packet;
     njPlaneDrawDarkenedMessage(344, 0x30003);
 }
-
-
 
 int x3_njRangeIndicatorLayout[12] = {399, 397, 32, 1, 2, 17, 0, 17, 80, 20, 81, 21};

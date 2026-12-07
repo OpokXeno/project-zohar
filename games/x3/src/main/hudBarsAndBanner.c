@@ -111,7 +111,7 @@ void x3_hudGaugeBarDraw(DrawEntry *drawEntry) {
     x3_njb_depth_write(&builder, 1);
     x3_njb_blend_word(&builder, 0x8000000044ULL); /* GS_SET_ALPHA(0, 1, 0, 1, 0x80) */
     x3_njb_begin(&builder, X3_NJB_SPRITES, 0);
-    x3_njb_color(&builder, (u32)drawEntry->alpha << 24);
+    x3_njb_color(&builder, zgs_console_to_uint(drawEntry->alpha) << 24);
     x = drawEntry->x;
     y = drawEntry->y << 4;
     right = x + drawEntry->length;
@@ -120,19 +120,22 @@ void x3_hudGaugeBarDraw(DrawEntry *drawEntry) {
     left = (x << 4) + 0x7010;
     x3_njb_end(&builder);
     x3_njb_begin(&builder, X3_NJB_SPRITES, 0);
-    fillRgb = (u32)fillColor[0] | ((u32)fillColor[2] << 16) | ((u32)fillColor[1] << 8);
+    fillRgb = zgs_console_to_uint(fillColor[0]) | (zgs_console_to_uint(fillColor[2]) << 16) |
+              (zgs_console_to_uint(fillColor[1]) << 8);
     x3_njb_color(&builder, fillRgb | ((u32)frameAlpha << 24));
     x3_njb_vertex_held(&builder, left, y + 0x7210, 0xFFFF00);
     x3_njb_vertex(&builder, (right << 4) + 0x6FF0, y + 0x7270, 0xFFFF00);
     x3_njb_end(&builder);
     x3_njb_begin(&builder, X3_NJB_LINES, 0);
-    topRgb = (u32)topColor[0] | ((u32)topColor[2] << 16) | ((u32)topColor[1] << 8);
+    topRgb = zgs_console_to_uint(topColor[0]) | (zgs_console_to_uint(topColor[2]) << 16) |
+             (zgs_console_to_uint(topColor[1]) << 8);
     x3_njb_color(&builder, topRgb | ((u32)frameAlpha << 24));
     x3_njb_vertex_held(&builder, left, y + 0x7210, 0xFFFF00);
     x3_njb_vertex(&builder, (right << 4) + 0x6FF0, y + 0x7210, 0xFFFF00);
     x3_njb_end(&builder);
     x3_njb_begin(&builder, X3_NJB_LINES, 0);
-    bottomRgb = (u32)bottomColor[0] | ((u32)bottomColor[2] << 16) | ((u32)bottomColor[1] << 8);
+    bottomRgb = zgs_console_to_uint(bottomColor[0]) | (zgs_console_to_uint(bottomColor[2]) << 16) |
+                (zgs_console_to_uint(bottomColor[1]) << 8);
     x3_njb_color(&builder, bottomRgb | ((u32)frameAlpha << 24));
     x3_njb_vertex_held(&builder, left, y + 0x7270, 0xFFFF00);
     x3_njb_vertex(&builder, (right << 4) + 0x6FF0, y + 0x7270, 0xFFFF00);
@@ -142,23 +145,22 @@ void x3_hudGaugeBarDraw(DrawEntry *drawEntry) {
 
         x3_njb_end(&builder);
         x3_njb_begin(&builder, X3_NJB_SPRITES, 0);
-        x3_njb_color(&builder, fillRgb | ((u32)fillColor[3] << 24));
+        x3_njb_color(&builder, fillRgb | (zgs_console_to_uint(fillColor[3]) << 24));
         x3_njb_vertex_held(&builder, left, y + 0x7210, 0xFFFF00);
         x3_njb_vertex(&builder, edgeX, y + 0x7270, 0xFFFF00);
         x3_njb_end(&builder);
         x3_njb_begin(&builder, X3_NJB_LINES, 0);
-        x3_njb_color(&builder, topRgb | ((u32)topColor[3] << 24));
+        x3_njb_color(&builder, topRgb | (zgs_console_to_uint(topColor[3]) << 24));
         x3_njb_vertex_held(&builder, left, y + 0x7220, 0xFFFF00);
         x3_njb_vertex(&builder, edgeX, y + 0x7220, 0xFFFF00);
         x3_njb_end(&builder);
         x3_njb_begin(&builder, X3_NJB_LINES, 0);
-        x3_njb_color(&builder, bottomRgb | ((u32)bottomColor[3] << 24));
+        x3_njb_color(&builder, bottomRgb | (zgs_console_to_uint(bottomColor[3]) << 24));
         x3_njb_vertex_held(&builder, left, y + 0x7260, 0xFFFF00);
         x3_njb_vertex(&builder, edgeX, y + 0x7260, 0xFFFF00);
     }
     x3_njb_end(&builder);
 }
-
 
 /* Initialises the action banner block gActionBannerPlanes: frame pieces 0-8 (tint 0x80808080, slots 5-8 in mode 4), the
  * tinted glow pieces 9-17 and the text string slot 18, then clears the clear vector and sets the 256x112 extent. */
@@ -244,93 +246,109 @@ void x3_actionBannerSetText(const char *text) {
         x3_gActionBannerPlanes.frameWidth += 0x40;
         x3_gActionBannerPlanes.pieceHeight = x3_gActionBannerPlanes.text.lineCount * 0x18;
         x3_njStringSetPosition((&x3_gActionBannerPlanes.text), x3_gActionBannerPlanes.posX,
-                            x3_gActionBannerPlanes.posY - 12.0f);
-        x3_njPlaneSetOffset((&x3_gActionBannerPlanes.framePieces[0].plane),
-                         (((x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f) - 18.0f) +
-                             1.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
-        x3_njPlaneSetOffset((&x3_gActionBannerPlanes.framePieces[1].plane),
-                         (((x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f) - 12.0f) +
-                             1.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
-        x3_njPlaneSetOffset((&x3_gActionBannerPlanes.framePieces[2].plane),
-                         (((x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f) - 6.0f) +
-                             1.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
+                               x3_gActionBannerPlanes.posY - 12.0f);
+        x3_njPlaneSetOffset(
+            (&x3_gActionBannerPlanes.framePieces[0].plane),
+            (((x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f) - 18.0f) + 1.0f,
+            x3_gActionBannerPlanes.posY - 12.0f);
+        x3_njPlaneSetOffset(
+            (&x3_gActionBannerPlanes.framePieces[1].plane),
+            (((x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f) - 12.0f) + 1.0f,
+            x3_gActionBannerPlanes.posY - 12.0f);
+        x3_njPlaneSetOffset(
+            (&x3_gActionBannerPlanes.framePieces[2].plane),
+            (((x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f) - 6.0f) + 1.0f,
+            x3_gActionBannerPlanes.posY - 12.0f);
         x3_njPlaneSetOffset((&x3_gActionBannerPlanes.framePieces[3].plane),
-                         (x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
+                            (x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f,
+                            x3_gActionBannerPlanes.posY - 12.0f);
         x3_njPlaneSetOffset((&x3_gActionBannerPlanes.framePieces[5].plane),
-                         (x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
-        x3_njPlaneSetOffset((&x3_gActionBannerPlanes.framePieces[6].plane),
-                         (((x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f) + 6.0f) -
-                             4.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
-        x3_njPlaneSetOffset((&x3_gActionBannerPlanes.framePieces[7].plane),
-                         (((x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f) + 12.0f) -
-                             4.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
-        x3_njPlaneSetOffset((&x3_gActionBannerPlanes.framePieces[8].plane),
-                         (((x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f) + 18.0f) -
-                             4.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
+                            (x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f,
+                            x3_gActionBannerPlanes.posY - 12.0f);
+        x3_njPlaneSetOffset(
+            (&x3_gActionBannerPlanes.framePieces[6].plane),
+            (((x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f) + 6.0f) - 4.0f,
+            x3_gActionBannerPlanes.posY - 12.0f);
+        x3_njPlaneSetOffset(
+            (&x3_gActionBannerPlanes.framePieces[7].plane),
+            (((x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f) + 12.0f) - 4.0f,
+            x3_gActionBannerPlanes.posY - 12.0f);
+        x3_njPlaneSetOffset(
+            (&x3_gActionBannerPlanes.framePieces[8].plane),
+            (((x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f) + 18.0f) - 4.0f,
+            x3_gActionBannerPlanes.posY - 12.0f);
         x3_njPlaneSetOffset((&x3_gActionBannerPlanes.framePieces[4].plane),
-                         (x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) + 3.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[0].plane), 16.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[1].plane), 16.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[2].plane), 16.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[3].plane), 13.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[5].plane), 13.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[6].plane), 16.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[7].plane), 16.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[8].plane), 16.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
+                            (x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) + 3.0f,
+                            x3_gActionBannerPlanes.posY - 12.0f);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[0].plane), 16.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[1].plane), 16.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[2].plane), 16.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[3].plane), 13.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[5].plane), 13.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[6].plane), 16.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[7].plane), 16.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[8].plane), 16.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
         x3_njPlaneSetSize((&x3_gActionBannerPlanes.framePieces[4].plane), (f32)(x3_gActionBannerPlanes.frameWidth - 7),
-                       (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetOffset((&x3_gActionBannerPlanes.glowPieces[0].plane),
-                         (((x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f) - 18.0f) +
-                             1.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
-        x3_njPlaneSetOffset((&x3_gActionBannerPlanes.glowPieces[1].plane),
-                         (((x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f) - 12.0f) +
-                             1.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
-        x3_njPlaneSetOffset((&x3_gActionBannerPlanes.glowPieces[2].plane),
-                         (((x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f) - 6.0f) +
-                             1.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetOffset(
+            (&x3_gActionBannerPlanes.glowPieces[0].plane),
+            (((x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f) - 18.0f) + 1.0f,
+            x3_gActionBannerPlanes.posY - 12.0f);
+        x3_njPlaneSetOffset(
+            (&x3_gActionBannerPlanes.glowPieces[1].plane),
+            (((x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f) - 12.0f) + 1.0f,
+            x3_gActionBannerPlanes.posY - 12.0f);
+        x3_njPlaneSetOffset(
+            (&x3_gActionBannerPlanes.glowPieces[2].plane),
+            (((x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f) - 6.0f) + 1.0f,
+            x3_gActionBannerPlanes.posY - 12.0f);
         x3_njPlaneSetOffset((&x3_gActionBannerPlanes.glowPieces[3].plane),
-                         (x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
+                            (x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 10.0f,
+                            x3_gActionBannerPlanes.posY - 12.0f);
         x3_njPlaneSetOffset((&x3_gActionBannerPlanes.glowPieces[5].plane),
-                         (x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
-        x3_njPlaneSetOffset((&x3_gActionBannerPlanes.glowPieces[6].plane),
-                         (((x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f) + 6.0f) -
-                             4.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
-        x3_njPlaneSetOffset((&x3_gActionBannerPlanes.glowPieces[7].plane),
-                         (((x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f) + 12.0f) -
-                             4.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
-        x3_njPlaneSetOffset((&x3_gActionBannerPlanes.glowPieces[8].plane),
-                         (((x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f) + 18.0f) -
-                             4.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
+                            (x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f,
+                            x3_gActionBannerPlanes.posY - 12.0f);
+        x3_njPlaneSetOffset(
+            (&x3_gActionBannerPlanes.glowPieces[6].plane),
+            (((x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f) + 6.0f) - 4.0f,
+            x3_gActionBannerPlanes.posY - 12.0f);
+        x3_njPlaneSetOffset(
+            (&x3_gActionBannerPlanes.glowPieces[7].plane),
+            (((x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f) + 12.0f) - 4.0f,
+            x3_gActionBannerPlanes.posY - 12.0f);
+        x3_njPlaneSetOffset(
+            (&x3_gActionBannerPlanes.glowPieces[8].plane),
+            (((x3_gActionBannerPlanes.posX + (f32)(x3_gActionBannerPlanes.frameWidth / 2)) - 4.0f) + 18.0f) - 4.0f,
+            x3_gActionBannerPlanes.posY - 12.0f);
         x3_njPlaneSetOffset((&x3_gActionBannerPlanes.glowPieces[4].plane),
-                         (x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) + 3.0f,
-                         x3_gActionBannerPlanes.posY - 12.0f);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[0].plane), 16.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[1].plane), 16.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[2].plane), 16.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[3].plane), 13.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[5].plane), 13.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[6].plane), 16.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[7].plane), 16.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
-        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[8].plane), 16.0f, (f32)x3_gActionBannerPlanes.pieceHeight);
+                            (x3_gActionBannerPlanes.posX - (f32)(x3_gActionBannerPlanes.frameWidth / 2)) + 3.0f,
+                            x3_gActionBannerPlanes.posY - 12.0f);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[0].plane), 16.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[1].plane), 16.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[2].plane), 16.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[3].plane), 13.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[5].plane), 13.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[6].plane), 16.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[7].plane), 16.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
+        x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[8].plane), 16.0f,
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
         x3_njPlaneSetSize((&x3_gActionBannerPlanes.glowPieces[4].plane), (f32)(x3_gActionBannerPlanes.frameWidth - 7),
-                       (f32)x3_gActionBannerPlanes.pieceHeight);
+                          (f32)x3_gActionBannerPlanes.pieceHeight);
         x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[0].plane), 0x80808080);
         x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[1].plane), 0x80808080);
         x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[2].plane), 0x80808080);
@@ -412,9 +430,10 @@ void x3_actionBannerFadeUpdate(void) {
 void x3_fontQueueColorState(s32 value);
 float x3_xglSin(float angle);
 
-/* Action banner glow: while (&x3_gActionBannerPlanes.text) is set, four passes compute sin(step * pi/6) (step = stage minus 9, 7,
- * 5 or 3, clamped to 0..6) scaled to an alpha byte and write the banner colours of kind 1, 2 or 0/other onto the glow
- * piece pairs 0/8, 1/7, 2/6 and 3/4/5, then njPlaneDrawGlyph runs on glowPieces 0-8 with arguments 0x84-0x86. */
+/* Action banner glow: while (&x3_gActionBannerPlanes.text) is set, four passes compute sin(step * pi/6) (step = stage
+ * minus 9, 7, 5 or 3, clamped to 0..6) scaled to an alpha byte and write the banner colours of kind 1, 2 or 0/other
+ * onto the glow piece pairs 0/8, 1/7, 2/6 and 3/4/5, then njPlaneDrawGlyph runs on glowPieces 0-8 with arguments
+ * 0x84-0x86. */
 void x3_actionBannerDrawGlow(void) {
     s32 sinStep;
     s32 alpha;
@@ -432,17 +451,23 @@ void x3_actionBannerDrawGlow(void) {
         alpha = (s32)(x3_xglSin((f32)sinStep * 0.5235987902f) * 128.0f * 0.6f);
         switch (x3_gActionBannerPlanes.kind) {
         case 1:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[0].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[8].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[0].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[8].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
             break;
         case 2:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[0].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[8].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[0].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[8].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
             break;
         case 0:
         default:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[0].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[8].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[0].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[8].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
             break;
         }
 
@@ -456,17 +481,23 @@ void x3_actionBannerDrawGlow(void) {
         alpha = (s32)(x3_xglSin((f32)sinStep * 0.5235987902f) * 128.0f * 0.8f);
         switch (x3_gActionBannerPlanes.kind) {
         case 1:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[1].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[7].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[1].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[7].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
             break;
         case 2:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[1].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[7].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[1].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[7].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
             break;
         case 0:
         default:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[1].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[7].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[1].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[7].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
             break;
         }
 
@@ -480,17 +511,23 @@ void x3_actionBannerDrawGlow(void) {
         alpha = (s32)(x3_xglSin((f32)sinStep * 0.5235987902f) * 128.0f);
         switch (x3_gActionBannerPlanes.kind) {
         case 1:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[2].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[6].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[2].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[6].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
             break;
         case 2:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[2].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[6].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[2].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[6].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
             break;
         case 0:
         default:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[2].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[6].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[2].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[6].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
             break;
         }
 
@@ -504,20 +541,29 @@ void x3_actionBannerDrawGlow(void) {
         alpha = (s32)(x3_xglSin((f32)sinStep * 0.5235987902f) * 128.0f);
         switch (x3_gActionBannerPlanes.kind) {
         case 1:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[3].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[4].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[5].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[3].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[4].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[5].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
             break;
         case 2:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[3].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[5].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[4].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[3].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[5].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[4].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
             break;
         case 0:
         default:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[3].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[5].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[4].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[3].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[5].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.glowPieces[4].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
             break;
         }
 
@@ -533,10 +579,9 @@ void x3_actionBannerDrawGlow(void) {
     }
 }
 
-
-/* Draws the action banner: while (&x3_gActionBannerPlanes.text) is set, colours the frame pieces 0-8 (alpha from fade[3..0],
- * banner colour from kind), sets the header alpha, runs actionBannerDrawGlow and draws the mode icon (mode 1, 2 or 3 =
- * icon 7, 8 or 9) at x = min(posX, posX - (5 - stage) * 30), y = posY - 24. */
+/* Draws the action banner: while (&x3_gActionBannerPlanes.text) is set, colours the frame pieces 0-8 (alpha from
+ * fade[3..0], banner colour from kind), sets the header alpha, runs actionBannerDrawGlow and draws the mode icon (mode
+ * 1, 2 or 3 = icon 7, 8 or 9) at x = min(posX, posX - (5 - stage) * 30), y = posY - 24. */
 void x3_actionBannerDraw(void) {
     s32 alpha;
     HudLabel iconParams;
@@ -550,17 +595,23 @@ void x3_actionBannerDraw(void) {
         }
         switch (x3_gActionBannerPlanes.kind) {
         case 1:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[0].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[8].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[0].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[8].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
             break;
         case 2:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[0].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[8].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[0].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[8].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
             break;
         case 0:
         default:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[0].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[8].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[0].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[8].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
             break;
         }
 
@@ -570,17 +621,23 @@ void x3_actionBannerDraw(void) {
         }
         switch (x3_gActionBannerPlanes.kind) {
         case 1:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[1].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[7].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[1].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[7].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
             break;
         case 2:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[1].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[7].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[1].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[7].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
             break;
         case 0:
         default:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[1].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[7].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[1].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[7].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
             break;
         }
 
@@ -590,17 +647,23 @@ void x3_actionBannerDraw(void) {
         }
         switch (x3_gActionBannerPlanes.kind) {
         case 1:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[2].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[6].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[2].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[6].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
             break;
         case 2:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[2].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[6].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[2].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[6].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
             break;
         case 0:
         default:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[2].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[6].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[2].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[6].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
             break;
         }
 
@@ -610,20 +673,29 @@ void x3_actionBannerDraw(void) {
         }
         switch (x3_gActionBannerPlanes.kind) {
         case 1:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[3].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[5].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[4].plane), ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[3].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[5].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[4].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x453050);
             break;
         case 2:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[3].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[5].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[4].plane), ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[3].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[5].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[4].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x544C2C);
             break;
         case 0:
         default:
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[3].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[5].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
-            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[4].plane), ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[3].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[5].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
+            x3_njPlaneSetTintWord((&x3_gActionBannerPlanes.framePieces[4].plane),
+                                  ((unsigned long long)alpha << 0x18) | 0x2B3A54);
             break;
         }
 
@@ -673,7 +745,6 @@ void x3_actionBannerDraw(void) {
         }
     }
 }
-
 
 /* Resets a reserve panel line to zero: position and values, the header string (flags 2060, zoom 14x14) and the
  * three bars. */
@@ -726,7 +797,7 @@ void x3_drawObjectUpdateScales(DrawObject *drawObject) {
     if (drawObject->maxBreak > 0) {
         barValue = (f32)drawObject->breakValue;
         barMax = (f32)drawObject->maxBreak;
-        fill = barValue / barMax * 54.0f;
+        fill = zgs_console_div(barValue, barMax) * 54.0f;
         if (fill < 1.0f) {
             fill = 1.0f;
         }
@@ -738,7 +809,7 @@ void x3_drawObjectUpdateScales(DrawObject *drawObject) {
     if (drawObject->maxHp > 0) {
         barValue = (f32)drawObject->hp;
         barMax = (f32)drawObject->maxHp;
-        fill = barValue / barMax * 65.0f;
+        fill = zgs_console_div(barValue, barMax) * 65.0f;
         if (fill < 1.0f) {
             fill = 1.0f;
         }
@@ -750,7 +821,7 @@ void x3_drawObjectUpdateScales(DrawObject *drawObject) {
     if (drawObject->maxEp > 0) {
         barValue = (f32)drawObject->ep;
         barMax = (f32)drawObject->maxEp;
-        fill = barValue / barMax * 54.0f;
+        fill = zgs_console_div(barValue, barMax) * 54.0f;
         if (fill < 1.0f) {
             fill = 1.0f;
         }
@@ -789,20 +860,20 @@ void x3_drawObjectRefresh(DrawObject *drawObject) {
     x3_fontQueueColorState(0x80322955);
     leftText = x3_hudTextLookup(2);
     x3_xglFontDrawStringScaled((((s32)drawObject->posX * 0x10) + 0x78A8) & 0xFFF8,
-                            (((s32)drawObject->posY * 0x10) + 0x7228) & 0xFFF8, (const s8 *)leftText, 0xD);
+                               (((s32)drawObject->posY * 0x10) + 0x7228) & 0xFFF8, (const s8 *)leftText, 0xD);
     x3_fontQueueColorState(0x80545934);
     middleText = x3_hudTextLookup(0);
     x3_xglFontDrawStringScaled((((s32)drawObject->posX * 0x10) + 0x7C68) & 0xFFF8,
-                            (((s32)drawObject->posY * 0x10) + 0x7228) & 0xFFF8, (const s8 *)middleText, 0xD);
+                               (((s32)drawObject->posY * 0x10) + 0x7228) & 0xFFF8, (const s8 *)middleText, 0xD);
     x3_fontQueueColorState(0x80562E2D);
     rightText = x3_hudTextLookup(1);
     x3_xglFontDrawStringScaled((((s32)drawObject->posX * 0x10) + 0x80D8) & 0xFFF8,
-                            (((s32)drawObject->posY * 0x10) + 0x7228) & 0xFFF8, (const s8 *)rightText, 0xD);
+                               (((s32)drawObject->posY * 0x10) + 0x7228) & 0xFFF8, (const s8 *)rightText, 0xD);
     x3_fontQueueColorState(0x80808080);
     x3_xglFontDrawDigits((((s32)drawObject->posX * 0x10) + 0x8058) & 0xFFF8,
-                      (((s32)drawObject->posY * 0x10) + 0x7208) & 0xFFF8, drawObject->hp, 0xF);
+                         (((s32)drawObject->posY * 0x10) + 0x7208) & 0xFFF8, drawObject->hp, 0xF);
     x3_xglFontDrawDigits((((s32)drawObject->posX * 0x10) + 0x8418) & 0xFFF8,
-                      (((s32)drawObject->posY * 0x10) + 0x7208) & 0xFFF8, drawObject->ep, 0xF);
+                         (((s32)drawObject->posY * 0x10) + 0x7208) & 0xFFF8, drawObject->ep, 0xF);
     x3_njStringSetLineText(stringHeader, drawObject->nameText);
     x3_njStringDraw(stringHeader);
 }
@@ -877,4 +948,3 @@ void x3_reservePanelUpdate(void) {
         }
     }
 }
-

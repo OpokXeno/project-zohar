@@ -19,14 +19,13 @@ typedef struct TiCameraRecord {
 void x3_tiCameraReadRecord(XglCamera *camera, TiCameraRecord *cameraRecord, f32 curveParam);
 void x3_xglEulerFromRotation(Vector4 *euler, Vector4 *rotation);
 
-
 /* Field of view in degrees from a focal length in millimetres and a frame size in inches (0.03937 converts mm to inch).
  */
 f32 x3_tiCameraFovDegrees(f32 focalLengthMm, f32 frameSize) {
     f32 halfFrame;
 
     halfFrame = frameSize * 0.5f;
-    return 2.0f * atanf(halfFrame / (focalLengthMm * 0.03937f)) * 57.29578f;
+    return 2.0f * atanf(zgs_console_div(halfFrame, (focalLengthMm * 0.03937f))) * 57.29578f;
 }
 
 /* Reads a joint pose (three positions, then three rotation angles) into the camera's travel block. */

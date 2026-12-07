@@ -33,7 +33,6 @@ typedef struct PanelVec2 {
 
 /* The cursor of a scrolling list (listCursor.c). The record is the one listCursor.c defines. */
 
-
 /* The first words of the menu pad snapshot that menuPad.c keeps. */
 typedef struct PanelPad {
     u16 held;
@@ -55,16 +54,16 @@ void x3_jpegDrawDecoded(void);
 /* The slot of the entry page: its position, the title bar plane with its name text, the number plane with its text
  * and the body plane with the text window. */
 typedef struct PanelHead {
-    f32 x;                         /* the position of the page */
+    f32 x; /* the position of the page */
     f32 y;
-    NjPlaneWithTail framePlane;    /* the title bar */
-    NjString titleString;          /* the entry name, or the built label of a type 9 entry */
+    NjPlaneWithTail framePlane; /* the title bar */
+    NjString titleString;       /* the entry name, or the built label of a type 9 entry */
     NjPlaneWithTail numberPlane;
-    NjString numberString;         /* "No." and the entry number */
+    NjString numberString; /* "No." and the entry number */
     NjPlaneWithTail bodyPlane;
-    NjString bodyString;           /* the long text of the tier, a text window */
-    s32 textFocus;                 /* 1 while the text has the focus (scrolls), 0 while the link list has it */
-    char labelBuffer[0x80];        /* the built label of a type 9 entry */
+    NjString bodyString;    /* the long text of the tier, a text window */
+    s32 textFocus;          /* 1 while the text has the focus (scrolls), 0 while the link list has it */
+    char labelBuffer[0x80]; /* the built label of a type 9 entry */
 } PanelHead;
 
 /* The link list: its position, the number of filled links, the list frame, the five link texts and the focus flag. */
@@ -91,18 +90,18 @@ typedef enum { PANEL_ARRIVED_DIRECT = 0, PANEL_ARRIVED_BY_LINK = 1 } PanelArriva
 /* The entry viewer block. */
 typedef struct PanelViewer {
     DatabaseContext *setup;
-    DatabaseRecord record;  /* the record of the shown entry (x3_databaseRecordLoad) */
+    DatabaseRecord record; /* the record of the shown entry (x3_databaseRecordLoad) */
     PanelHead head;
     PanelList list;
     PanelCellLabel cell;
-    s32 tier;               /* 0 to 2, from the flags of the entry */
+    s32 tier;                    /* 0 to 2, from the flags of the entry */
     s32 slots[PANEL_LINK_COUNT]; /* the entry numbers of the links, -1 for none */
-    ListCursor counters[2]; /* [0] the link list, [1] the entry list of the bank */
+    ListCursor counters[2];      /* [0] the link list, [1] the entry list of the bank */
     s32 lastEntry;
     PanelArrival arrivedByLink;
-    s32 picturePending;     /* a picture was asked for */
-    s8 focus;               /* 0 text, 1 link list, 2 and 3 as the original's states */
-    s8 collapsed;           /* the entry has no picture box and a taller text */
+    s32 picturePending; /* a picture was asked for */
+    s8 focus;           /* 0 text, 1 link list, 2 and 3 as the original's states */
+    s8 collapsed;       /* the entry has no picture box and a taller text */
 } PanelViewer;
 
 static PanelViewer gPanel;
@@ -186,9 +185,9 @@ static void panelEntryRecordLoad(DatabaseContext *context) {
     s32 bank = context->cursors.currentBank;
     s32 tableBase = context->cursors.tableIndex;
 
-    x3_databaseRecordLoad(&gPanel.record, bank,
-                          context->recordPlacements[context->placedRecords[context->bankSlots[bank].placedBefore +
-                                                                          tableBase]].index);
+    x3_databaseRecordLoad(
+        &gPanel.record, bank,
+        context->recordPlacements[context->placedRecords[context->bankSlots[bank].placedBefore + tableBase]].index);
 }
 
 /* Loads link i of the link list: link 0 comes from the history of the context when it is not empty, the others from the
@@ -202,7 +201,8 @@ static void panelLoadSlot(s32 i) {
 }
 
 /* Refreshes the entry viewer block for the current entry: loads the thresholds and tier, rebuilds the link list (from
- * the link history when historyDepth > 0, else from the record), sets the two list cursors and formats the number text. */
+ * the link history when historyDepth > 0, else from the record), sets the two list cursors and formats the number text.
+ */
 void x3_dbEntryViewerRefresh(void) {
     DatabaseRecord slotRecords[5];
     char numberText[16];
@@ -302,8 +302,8 @@ static void panelKeyGuideText(void) {
 }
 
 /* Per-frame update of the entry viewer: refreshes the counters and the entry of the context, rebuilds the link list and
- * the picture path when the entry changed, scrolls the text, and on SQUARE (bit 0x80 of the pad word) plays system sound
- * 6 and toggles the focus between the text and the links. */
+ * the picture path when the entry changed, scrolls the text, and on SQUARE (bit 0x80 of the pad word) plays system
+ * sound 6 and toggles the focus between the text and the links. */
 void x3_dbEntryViewerUpdate(void) {
     DatabaseContext *setup;
     char jpegPath[256];
@@ -416,12 +416,8 @@ void x3_dbEntryViewerUpdate(void) {
             switch (gPanel.focus) {
             case 0:
             case 2:
-            case 3:
-                panelKeyGuideText();
-                break;
-            case 1:
-                panelKeyGuideSet(linkPage, 6);
-                break;
+            case 3: panelKeyGuideText(); break;
+            case 1: panelKeyGuideSet(linkPage, 6); break;
             }
         }
     }
@@ -584,8 +580,8 @@ void x3_vec2SetPosition(PanelVec2 *vec, f32 x, f32 y) {
 
 /* Scrolls the long text of the entry (firstVisibleLine is the first shown line) from the pad bits (0x1000 and 0x8000
  * step it up, 0x4000 and 0x2000 step it down) and clamps it to the text length. The page is 11 lines for a type 8
- * entry, else 7. The window string keeps the lines shown in visibleLineSpan, its line count in currentLine and the first
- * shown line in firstVisibleLine. */
+ * entry, else 7. The window string keeps the lines shown in visibleLineSpan, its line count in currentLine and the
+ * first shown line in firstVisibleLine. */
 void x3_dbEntryViewerScrollText(PanelHead *head) {
     NjString *loop = &head->bodyString;
     s32 loopStep;
@@ -665,7 +661,8 @@ void x3_panelRecordTextSet(PanelHead *head, s32 stateIndex) {
     x3_njStringSetLineText(&head->numberString, gPanelNumberText);
 }
 
-/* Draws the entry page at its position: the entry label, the highlight box of the text, the scroll bar and the planes. */
+/* Draws the entry page at its position: the entry label, the highlight box of the text, the scroll bar and the planes.
+ */
 void x3_panelSlotDraw(PanelHead *slot) {
     FontRect rect;
     NjPlaneWithTail slotPlane;
@@ -878,7 +875,8 @@ void x3_panelBlockDraw(PanelList *list) {
     }
 }
 
-/* Stores (x, y) into vec. Same body as vec2SetPosition and vec2SetSize. dbEntryViewerLayoutInit calls the three names. */
+/* Stores (x, y) into vec. Same body as vec2SetPosition and vec2SetSize. dbEntryViewerLayoutInit calls the three names.
+ */
 void x3_vec2SetOffset(PanelVec2 *vec, f32 x, f32 y) {
     vec->x = x;
     vec->y = y;
@@ -890,14 +888,14 @@ void x3_vec2SetOffset(PanelVec2 *vec, f32 x, f32 y) {
 /* One vertex of the picture box: a point of the box (x, y in pixels), its texel (u, v in pixels) and its colour. */
 static void panelBoxVertex(X3DrawVertex *vertex, f32 pointX, f32 pointY, s32 texelX, s32 texelY, u32 colour) {
     x3_ui2d_color(colour);
-    x3_ui2d_vertex(vertex, (u32)((pointX + 1792.0f) * 16.0f), (u32)((pointY + 1824.0f) * 16.0f), PANEL_BOX_DEPTH,
-                   texelX * 16, texelY * 16);
+    x3_ui2d_vertex(vertex, zgs_console_to_uint((pointX + 1792.0f) * 16.0f),
+                   zgs_console_to_uint((pointY + 1824.0f) * 16.0f), PANEL_BOX_DEPTH, texelX * 16, texelY * 16);
 }
 
 /* Draws the box of the entry picture at the point: 211 x 134 pixels in three bands, the first fading in over 20 rows
- * and the last fading out over the final 20, with the decoded picture as the texture (picture memory block 0x3800, 24-bit
- * texels, the picture's own alpha does not take part) once it is decoded, else a dark box. The original wrote the
- * registers of this draw into the direct queue. */
+ * and the last fading out over the final 20, with the decoded picture as the texture (picture memory block 0x3800,
+ * 24-bit texels, the picture's own alpha does not take part) once it is decoded, else a dark box. The original wrote
+ * the registers of this draw into the direct queue. */
 static void panelBoxDraw(const PanelCellLabel *point) {
     X3DrawVertex bands[3][4];
     u32 solid;

@@ -42,7 +42,7 @@ AlignedVector4 *x3_vu0AxisAngleToQuaternion(AlignedVector4 *quaternion, AlignedV
 /* Axis and angle of a unit quaternion: angle = 2 * acos(w); the axis is xyz divided by its length. A zero
  * length gives the axis (0, 1, 0) and angle 0. */
 void x3_quaternionToAxisAngle(AlignedVector4 *axis, f32 *angle, AlignedVector4 *quaternion) {
-    f32 twiceAcosW = acosf(quaternion->w) * 2.0f;
+    f32 twiceAcosW = zgs_console_acos(quaternion->w) * 2.0f;
     f32 xyzLength =
         __builtin_sqrtf(quaternion->x * quaternion->x + quaternion->y * quaternion->y + quaternion->z * quaternion->z);
 

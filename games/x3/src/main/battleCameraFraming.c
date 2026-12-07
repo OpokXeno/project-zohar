@@ -74,7 +74,8 @@ void x3_battleCameraFramingUpdate(TiRingSource *ringSource) {
     if (ringSource->ringSlotIndex < ringSource->ringSlotCount) {
         ringSource->ringSlotIndex = ringSource->ringSlotIndex + 1;
     }
-    weight = x3_progressCurveQ15A((s32)((f32)ringSource->ringSlotIndex / (f32)ringSource->ringSlotCount * 32768.0f));
+    weight = x3_progressCurveQ15A(
+        (s32)(zgs_console_div((f32)ringSource->ringSlotIndex, (f32)ringSource->ringSlotCount) * 32768.0f));
     savedFirstQuad = ringSource->position;
     x3_vector3fLerp(&ringSource->position, &ringSource->vec30, &ringSource->position, weight);
     if (ringSource->ringStage == 0) {
@@ -98,8 +99,8 @@ void x3_battleCameraFramingDraw(TiRingSource *ringSource, s32 drawMode) {
         x3_battleCameraRingEmitOffsetA(BATTLE_CAMERA_RING, &emittedVertexCount, ringSlot);
     }
     x3_cameraViewFitSetMargins(0.85f, 0.625f);
-    x3_cameraViewFitMoveBack(&ringSource->position, &ringSource->ringCentre, BATTLE_CAMERA_RING,
-                             emittedVertexCount, drawMode, ringSource->radius);
+    x3_cameraViewFitMoveBack(&ringSource->position, &ringSource->ringCentre, BATTLE_CAMERA_RING, emittedVertexCount,
+                             drawMode, ringSource->radius);
     if (ringSource->position.y < 0.4f) {
         ringSource->position.y = 0.4f;
     }
@@ -150,7 +151,8 @@ void x3_battleCameraRingEmitOffsetB(Vector4 *vertices, s32 *emittedVertexCount, 
 
 /* Emits eight vertices on a circle of the given radius, each rotated 45 degrees further, and adds offsetVector to every
  * one. */
-void x3_battleCameraRingEmitCircle(Vector4 *vertices, s32 *emittedVertexCount, const Vector4 *offsetVector, f32 radius) {
+void x3_battleCameraRingEmitCircle(Vector4 *vertices, s32 *emittedVertexCount, const Vector4 *offsetVector,
+                                   f32 radius) {
     Vector4 ringPoint;
     s32 angleStep;
     Vector4 *emittedVertex;

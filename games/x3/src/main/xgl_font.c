@@ -367,10 +367,9 @@ void x3_xglFontQueueEffectTest(FontDrawCursor *cursor) {
     }
 }
 
-
 /*
- * Sets the 1:1 (nearest) or the scaled (linear) texture filter. The scale is the default scale when useCursorScale is 0,
- * else the cursor scale; with the filter bit 0x10 of fontFlags clear the 1:1 packet is always used.
+ * Sets the 1:1 (nearest) or the scaled (linear) texture filter. The scale is the default scale when useCursorScale is
+ * 0, else the cursor scale; with the filter bit 0x10 of fontFlags clear the 1:1 packet is always used.
  */
 void x3_xglFontSetTextureFilter(FontDrawCursor *cursor, int useCursorScale) {
     int scaled;
@@ -485,7 +484,6 @@ struct FontNumericCommand {
     unsigned char numberLowByte;
 };
 
-
 /*
  * Expands the printf-style queue record: %b/%d/%x numbers, %f floats, %s strings and %c characters become
  * FONT_OP_NUMBER or raw queue bytes; %$ and %% are literal. Other control codes copy their parameter bytes. The
@@ -558,7 +556,7 @@ void x3_xglFontPrintSub(const FontPrintArgument *arguments) {
                     xglFontState.queue_cursor += sizeof(*command);
                 } break;
                 case 'f': {
-                    float realValue = (float)argumentWords[0].real;
+                    float realValue = ZGS_DOUBLE_TO_FLOAT(argumentWords[0].real);
                     unsigned int bits;
                     struct FontNumericCommand *command = (struct FontNumericCommand *)xglFontState.queue_cursor;
 
@@ -1329,9 +1327,8 @@ int x3_xglFontCmdZoom(FontDrawCursor *cursor, const char **text) {
     return 1;
 }
 
-
-/* The region repeat of the texture clamp (code 19 and "$xx5"): the masks and the random offset the original wrote, which
- * the port's draws do not take (a glyph is drawn whole). Reported once. */
+/* The region repeat of the texture clamp (code 19 and "$xx5"): the masks and the random offset the original wrote,
+ * which the port's draws do not take (a glyph is drawn whole). Reported once. */
 static void fontRegionRepeat(int horizontal, int vertical) {
     static int reported;
 
@@ -2182,8 +2179,8 @@ unsigned char *x3_xglFontFlushCore(FontDrawCursor *cursor, unsigned char *text) 
             x3_xglFontSetTextureFilter(cursor, 1);
             text += 3;
             break;
-        /* Code 19: the region repeat of the texture clamp, horizontal and vertical masks from text[1] and text[2]. As in
-         * the original, the random offsets take their numbers (the vertical one is tested on text[2]). */
+        /* Code 19: the region repeat of the texture clamp, horizontal and vertical masks from text[1] and text[2]. As
+         * in the original, the random offsets take their numbers (the vertical one is tested on text[2]). */
         case FONT_OP_EFFECT_PACKET:
             if (text[1] & 0x80) {
                 x3_xglSRand();
@@ -2625,4 +2622,3 @@ struct FontInlineCommand x3_fontInlineCommands[20] = {
     {0, 0},
     {0, 0},
 };
-

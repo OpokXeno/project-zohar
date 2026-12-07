@@ -39,8 +39,6 @@ extern s32 x3_gSaveBitmapB[];
 
 extern s32 x3_gStoryProgress;
 
-
-
 /* The footstep bank name format (the name does not concern MPEG). */
 const char x3_gFootstepNameFormatTable[] = "fs_%s_%s";
 
@@ -478,8 +476,8 @@ void x3_partyResourcesUpdate(void) {
             oldRatio = (oldFlags & SCALE_OBJECT_FLAG_ENLARGED) ? SCALE_RATIO_ENLARGED : SCALE_RATIO_NORMAL;
             newRatio = (newFlags & SCALE_OBJECT_FLAG_ENLARGED) ? SCALE_RATIO_ENLARGED : SCALE_RATIO_NORMAL;
             while ((block = x3_RgDispModelNextByKind(SCALED_MODEL_KIND, block)) != 0) {
-                block->halfScale0 = block->halfScale0 * (newRatio / oldRatio);
-                block->halfScale1 = block->halfScale1 * (newRatio / oldRatio);
+                block->halfScale0 = block->halfScale0 * (zgs_console_div(newRatio, oldRatio));
+                block->halfScale1 = block->halfScale1 * (zgs_console_div(newRatio, oldRatio));
             }
         }
     }
@@ -596,10 +594,9 @@ s32 x3_resourceKeyReplace(s32 key) {
     return key;
 }
 
-
 /* Fills saveImage from the current save state: the position of the player unit RgDispModelFindByKey(0) returns and the
- * yaw of its actor (when there is one), the story progress, the bitmaps, flag bytes, word table, inventory table, money and the gPartyCostumes
- * block. Returns 1. */
+ * yaw of its actor (when there is one), the story progress, the bitmaps, flag bytes, word table, inventory table, money
+ * and the gPartyCostumes block. Returns 1. */
 s32 x3_stateSave(StateSaveImage *saveImage) {
     RgDispModel *positionObject;
     s32 storyProgress;
@@ -773,7 +770,7 @@ s32 x3_streamInstallPoll(s32 resetRequested) {
         if (((x3_xcLocatePayload(&fetchedPayload, cursorPayload) != 0) && (fetchedPayload->thirdPresent != 0)) &&
             (ready != 0)) {
             x3_soundBankTagsSet(NULL, (u8 *)fetchedPayload + fetchedPayload->thirdOffset,
-                             (signed char *)GAME_LOOP_BLOCK->firstStreamName);
+                                (signed char *)GAME_LOOP_BLOCK->firstStreamName);
             while (x3_seBankBusy(0xE) > 0) {
                 x3_xglSleep();
             }

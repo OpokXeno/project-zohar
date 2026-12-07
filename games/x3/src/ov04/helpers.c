@@ -18,7 +18,6 @@ void x3_screenFadeFromBlack(s16 scratchpadValue) {
     x3_filterGlobalFadeAwayStart(x3_gScratchpadSendValue);
 }
 
-
 /* Screen fade to black: stores the 16-bit value (the fade length in frames) in gScratchpadSendValue and sends it with
    scratchpad command 23, mode 1. Caller: screenExitUpdate (value 22). */
 void x3_screenFadeToBlack(s16 scratchpadValue) {
@@ -32,9 +31,9 @@ unsigned int x3_colorScaleChannels(unsigned int color, float scale) {
     s16 green;
     s16 blue;
 
-    green = (s32)((color & 0xFF00) >> 8) * scale;
-    red = (s32)(color & 0xFF) * scale;
-    blue = (s32)((color >> 16) & 0xFF) * scale;
+    green = (int)((s32)((color & 0xFF00) >> 8) * scale);
+    red = (int)((s32)(color & 0xFF) * scale);
+    blue = (int)((s32)((color >> 16) & 0xFF) * scale);
     return ((blue << 16) + (green << 8) + red) | (color & 0xFF000000);
 }
 

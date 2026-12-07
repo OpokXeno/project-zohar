@@ -28,7 +28,6 @@ typedef enum SegmentState { SEGMENT_STATE_BUILD = 2, SEGMENT_STATE_PRINT = 131 }
 static SegmentTable *gSegmentTable;
 #define SEGMENT_ROW(i) (((Vector4 *)gSegmentTable)[i])
 
-
 /* Makes table the current path table. A table in state 2 is compacted in place (state becomes 131), a table in state
  * 131 prints the "Dmy3" debug tag. A table of kind 0 becomes closed (2) when its first and last points are equal, open
  * (1) otherwise. */
@@ -122,7 +121,7 @@ s32 x3_segmentSplineSample(Vector4 *outPoint, f32 key) {
             *outPoint = *bounds[1];
             return 1;
         }
-        fraction = (key - bounds[0]->w) / (bounds[1]->w - bounds[0]->w);
+        fraction = zgs_console_div((key - bounds[0]->w), (bounds[1]->w - bounds[0]->w));
         segmentVectorSub(&currentDelta, bounds[1], bounds[0]);
         if (i >= 2) {
             segmentVectorSub(&previousDelta, bounds[0], bounds[0] - 1);
@@ -242,23 +241,23 @@ typedef struct SegmentRecord {
     Vector4 point;       /* 0x00 */
     PlanarNormal normal; /* 0x10 */
     u8 unmodeled_20[4];
-    s16 nearestRow0;      /* 0x24 */
-    s16 nearestRow1;      /* 0x26 */
-    f32 nearestDistance0; /* 0x28 */
-    f32 nearestDistance1; /* 0x2C */
-    Vector4 slot[2];      /* 0x30 */
-    Vector4 edgeStart;    /* 0x50 */
-    Vector4 edgeEnd;      /* 0x60 */
-    Vector4 startNormal;  /* 0x70 */
-    Vector4 endNormal;    /* 0x80 */
-    Vector4 hitPoint;     /* 0x90 */
-    Vector4 probePoint;   /* 0xA0 */
-    Vector4 bandLow;      /* 0xB0: the start of the edge for the band test */
-    Vector4 bandEnd;      /* 0xC0: the end of the edge */
+    s16 nearestRow0;       /* 0x24 */
+    s16 nearestRow1;       /* 0x26 */
+    f32 nearestDistance0;  /* 0x28 */
+    f32 nearestDistance1;  /* 0x2C */
+    Vector4 slot[2];       /* 0x30 */
+    Vector4 edgeStart;     /* 0x50 */
+    Vector4 edgeEnd;       /* 0x60 */
+    Vector4 startNormal;   /* 0x70 */
+    Vector4 endNormal;     /* 0x80 */
+    Vector4 hitPoint;      /* 0x90 */
+    Vector4 probePoint;    /* 0xA0 */
+    Vector4 bandLow;       /* 0xB0: the start of the edge for the band test */
+    Vector4 bandEnd;       /* 0xC0: the end of the edge */
     Vector4 bandDirection; /* 0xD0 */
-    Vector4 bandOffset;   /* 0xE0 */
-    Vector4 hitScratch;   /* 0xF0 */
-    Vector4 bandKey;      /* 0x100 */
+    Vector4 bandOffset;    /* 0xE0 */
+    Vector4 hitScratch;    /* 0xF0 */
+    Vector4 bandKey;       /* 0x100 */
 } SegmentRecord;
 
 static SegmentRecord gSegmentRecord;
@@ -377,8 +376,8 @@ s32 x3_segmentEndpointKey(f32 *result, s32 endpointIndex, s32 allowEnd) {
         x3_xglVectorNormal(&hitDirection, &hitDirection);
         segmentVectorSub(&edgeDirection, rowEnd, rowStart);
         x3_xglVectorNormal(&edgeDirection, &edgeDirection);
-        found = x3_segmentSolveOffsetPoint(&record->bandKey, &record->hitScratch, &hitDirection, rowStart,
-                                           &edgeDirection);
+        found =
+            x3_segmentSolveOffsetPoint(&record->bandKey, &record->hitScratch, &hitDirection, rowStart, &edgeDirection);
         inside = 0;
         if (found != 0) {
             delta[0] = __builtin_fabsf(rowStart->x - rowEnd->x);

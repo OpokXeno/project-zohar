@@ -316,7 +316,7 @@ extern NjStringScaleCode x3_gNjStringDefaultScale[];
     {                                                                                                                  \
         if (string->iconCount < NJ_STRING_MAX_ICONS) {                                                                 \
             lineText[lineLength] = '\0';                                                                               \
-            iconX = x3_xglFontGetStringWidth(lineText) + penOffsetX;                                                      \
+            iconX = x3_xglFontGetStringWidth(lineText) + penOffsetX;                                                   \
             string->icons[string->iconCount].line = lineIndex;                                                         \
             string->icons[string->iconCount].button = (icon);                                                          \
             string->icons[string->iconCount].x = iconX;                                                                \
@@ -338,7 +338,7 @@ extern NjStringScaleCode x3_gNjStringDefaultScale[];
 #define NJ_STRING_MEASURE_ICON_RECORD(icon)                                                                            \
     if (string->iconCount < NJ_STRING_MAX_ICONS) {                                                                     \
         lineText[lineLength] = '\0';                                                                                   \
-        iconX = x3_xglFontGetStringWidth(lineText) + penOffsetX;                                                          \
+        iconX = x3_xglFontGetStringWidth(lineText) + penOffsetX;                                                       \
         string->icons[string->iconCount].line = 0;                                                                     \
         string->icons[string->iconCount].button = (icon);                                                              \
         string->icons[string->iconCount].x = iconX;                                                                    \
@@ -644,13 +644,13 @@ s32 x3_njStringLayoutLine(NjString *string, char *markupLine, char *display) {
                     } else {
                         /* Any other '<' opens a highlighted span, closed by '>'. */
                         NJ_COLOR_COMMAND(DISPLAY_PUT, x3_gNjStringHighlightRgb[4], x3_gNjStringHighlightRgb[5],
-                                         x3_gNjStringHighlightRgb[2], x3_gNjStringHighlightRgb[3], x3_gNjStringHighlightRgb[0],
-                                         x3_gNjStringHighlightRgb[1]);
+                                         x3_gNjStringHighlightRgb[2], x3_gNjStringHighlightRgb[3],
+                                         x3_gNjStringHighlightRgb[0], x3_gNjStringHighlightRgb[1]);
                         displayLength += NJ_ZOOM_COMMAND_LENGTH;
                         text++;
                         NJ_COLOR_COMMAND(PUT_COLOR_SPAN, x3_gNjStringHighlightRgb[4], x3_gNjStringHighlightRgb[5],
-                                         x3_gNjStringHighlightRgb[2], x3_gNjStringHighlightRgb[3], x3_gNjStringHighlightRgb[0],
-                                         x3_gNjStringHighlightRgb[1]);
+                                         x3_gNjStringHighlightRgb[2], x3_gNjStringHighlightRgb[3],
+                                         x3_gNjStringHighlightRgb[0], x3_gNjStringHighlightRgb[1]);
                     }
                 } else if (text[0] == '>') {
                     /* End of a highlighted span: back to the text color. */
@@ -786,7 +786,7 @@ void x3_njStringDrawStyle(NjString *string) {
         x3_xglFontPrintDirect(x3_gNjStringBlendCodeB);
     } else {
         alphaCode = *(NjStringFontCode *)x3_gNjStringAlphaBlendCode;
-        alphaValue = (u32)string->alpha;
+        alphaValue = zgs_console_to_uint(string->alpha);
         scaledAlpha = x3_xglFontScaleAlpha((s32)(alphaValue & 0xFF));
         alphaCode.bytes[3] = (u8)scaledAlpha;
         x3_xglFontPrintDirect(&alphaCode);
@@ -1457,13 +1457,13 @@ void x3_njStringLayoutText(NjString *string, char *display) {
                         displayLength += NJ_ZOOM_COMMAND_LENGTH;
                         text++;
                         NJ_COLOR_COMMAND(PUT_DISPLAY, x3_gNjStringHighlightRgb[4], x3_gNjStringHighlightRgb[5],
-                                         x3_gNjStringHighlightRgb[2], x3_gNjStringHighlightRgb[3], x3_gNjStringHighlightRgb[0],
-                                         x3_gNjStringHighlightRgb[1]);
+                                         x3_gNjStringHighlightRgb[2], x3_gNjStringHighlightRgb[3],
+                                         x3_gNjStringHighlightRgb[0], x3_gNjStringHighlightRgb[1]);
                         displayOut += NJ_ZOOM_COMMAND_LENGTH;
                         colorSpanOpen = 1;
                         NJ_COLOR_COMMAND(PUT_COLOR_SPAN, x3_gNjStringHighlightRgb[4], x3_gNjStringHighlightRgb[5],
-                                         x3_gNjStringHighlightRgb[2], x3_gNjStringHighlightRgb[3], x3_gNjStringHighlightRgb[0],
-                                         x3_gNjStringHighlightRgb[1]);
+                                         x3_gNjStringHighlightRgb[2], x3_gNjStringHighlightRgb[3],
+                                         x3_gNjStringHighlightRgb[0], x3_gNjStringHighlightRgb[1]);
                     }
                 } else if (text[0] == '>') {
                     /* End of a highlighted span: back to the text color. */
@@ -1592,7 +1592,7 @@ void x3_njStringDrawWindow(NjString *string) {
         x3_xglFontPrintDirect(x3_gNjStringBlendCodeB);
     } else {
         NjStringFontCode alphaCode = *(NjStringFontCode *)x3_gNjStringAlphaBlendCode;
-        alphaCode.bytes[3] = x3_xglFontScaleAlpha((u32)string->alpha & 0xFF);
+        alphaCode.bytes[3] = x3_xglFontScaleAlpha(zgs_console_to_uint(string->alpha) & 0xFF);
         x3_xglFontPrintDirect(alphaCode.bytes);
     }
     if (string->styleFlags & NJ_STRING_STYLE_COMPACT_LINES) {
@@ -1622,7 +1622,6 @@ void x3_njStringDrawWindow(NjString *string) {
     }
     string->layoutFirstVisibleLine = string->firstVisibleLine;
 }
-
 
 /* Draws the icons that fall in the visible window of lines; icons outside it are skipped. Lines are 27 units apart. */
 void x3_njStringDrawWindowIcons(NjString *string) {
@@ -1695,32 +1694,6 @@ const char x3_gNjStringAssertFile[16] = "njString.euc.c";
 /* JP: >> StrPrint 文字データがありません
  * EN: >> StrPrint: no character data */
 const char x3_gNjStringAssertMsgDraw[40] = ">> StrPrint \xca"
-                                        "\xb8"
-                                        "\xbb"
-                                        "\xfa"
-                                        "\xa5"
-                                        "\xc7"
-                                        "\xa1"
-                                        "\xbc"
-                                        "\xa5"
-                                        "\xbf"
-                                        "\xa4"
-                                        "\xac"
-                                        "\xa4"
-                                        "\xa2"
-                                        "\xa4"
-                                        "\xea"
-                                        "\xa4"
-                                        "\xde"
-                                        "\xa4"
-                                        "\xbb"
-                                        "\xa4"
-                                        "\xf3"
-                                        "";
-
-/* JP: >> StrPrintNum 文字データがありません
- * EN: >> StrPrintNum: no character data */
-const char x3_gNjStringAssertMsgDrawNum[40] = ">> StrPrintNum \xca"
                                            "\xb8"
                                            "\xbb"
                                            "\xfa"
@@ -1743,6 +1716,32 @@ const char x3_gNjStringAssertMsgDrawNum[40] = ">> StrPrintNum \xca"
                                            "\xa4"
                                            "\xf3"
                                            "";
+
+/* JP: >> StrPrintNum 文字データがありません
+ * EN: >> StrPrintNum: no character data */
+const char x3_gNjStringAssertMsgDrawNum[40] = ">> StrPrintNum \xca"
+                                              "\xb8"
+                                              "\xbb"
+                                              "\xfa"
+                                              "\xa5"
+                                              "\xc7"
+                                              "\xa1"
+                                              "\xbc"
+                                              "\xa5"
+                                              "\xbf"
+                                              "\xa4"
+                                              "\xac"
+                                              "\xa4"
+                                              "\xa2"
+                                              "\xa4"
+                                              "\xea"
+                                              "\xa4"
+                                              "\xde"
+                                              "\xa4"
+                                              "\xbb"
+                                              "\xa4"
+                                              "\xf3"
+                                              "";
 
 const NjStringWidthCode x3_gNjStringWidthCode = {{0x15, 0x02, 0x02, 0x04, 0x00}};
 

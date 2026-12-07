@@ -209,16 +209,16 @@ void x3_sefUpdateCurveObject(SefEmission *emission) {
     if (entry != 0) {
         span = (float)(entry[1].key - entry->key);
         if (span != 0.0f) {
-            eased = x3_sefEaseCurve(entry->curveFlags >> 4, SEF_TRACK_TIME(emission, SEF_TRACK_CURVE) - entry->key,
-                                    span);
+            eased =
+                x3_sefEaseCurve(entry->curveFlags >> 4, SEF_TRACK_TIME(emission, SEF_TRACK_CURVE) - entry->key, span);
             switch (entry->curveFlags & 15) {
             case 0:
             default: x3_MMathLerpKeyPoint(&value, sefKeyVector(entry), sefKeyVector(entry + 1), eased); break;
             case 1:
                 x3_MMathHermiteKeyNeighbors(entry, &hermitePoints[0], &hermitePoints[1], &hermitePoints[2],
                                             &hermitePoints[3]);
-                x3_MMathCalcHermitePrm(&tangents[0], &tangents[1], hermitePoints[0], hermitePoints[1],
-                                       hermitePoints[2], hermitePoints[3]);
+                x3_MMathCalcHermitePrm(&tangents[0], &tangents[1], hermitePoints[0], hermitePoints[1], hermitePoints[2],
+                                       hermitePoints[3]);
                 x3_MMathCalcHermite(&value.x, &tangents[0], &tangents[1], hermitePoints[1], hermitePoints[2], eased);
                 break;
             }
@@ -255,7 +255,7 @@ static void sefEvalFloatTrack(float *result, const SefRibbonKey *keys, const Sef
     currentKey = &keys[emission->cursors[track]];
     weight = currentKey[1].time - currentKey[0].time;
     if (weight != 0.0f) {
-        weight = (SEF_TRACK_TIME(emission, track) - currentKey[0].time) / weight;
+        weight = zgs_console_div((SEF_TRACK_TIME(emission, track) - currentKey[0].time), weight);
         *result = currentKey[1].value * weight + currentKey[0].value * (1.0f - weight);
     } else {
         *result = currentKey[1].value;
@@ -376,12 +376,11 @@ void x3_sefEffectGroupStep(SefEffectGroup *group) {
     }
     activeLeft = group->liveEmitters;
     timeSeconds = (float)group->time / 1000.0f;
-    x3_sefKeyframeStepBlock.frameStep =
-        (float)(int)((x3_xglStudioGetCamera2(0)->defaultScale *
-                          ((float)x3_sefKeyframeStepBlock.stepThousandths / 1000.0f) +
-                      0.0001f) *
-                     1000.0f) /
-        1000.0f;
+    x3_sefKeyframeStepBlock.frameStep = (float)(int)((x3_xglStudioGetCamera2(0)->defaultScale *
+                                                          ((float)x3_sefKeyframeStepBlock.stepThousandths / 1000.0f) +
+                                                      0.0001f) *
+                                                     1000.0f) /
+                                        1000.0f;
     x3_sefKeyframeStepBlock.recordStep = x3_sefKeyframeStepBlock.frameStep * group->speed;
     x3_sefFillRequestKeyBlock(group->sourceActor, group->targetActor, 0, 0, 0, 0);
     for (i = 0; i < SEF_GROUP_EMITTER_COUNT && activeLeft > 0; i++) {
@@ -634,17 +633,17 @@ SefEffectGroup *x3_sefGetActorSlot(int index) {
 typedef struct SefRibbonDraw {
     ZrState state;
     float stScale[2];
-    int perKeyMatrix;           /* VU1 0x006 x: every key carries its matrix */
-    float half[2];              /* 0x007: half width and half height */
-    const float (*clip)[4];     /* 0x008: the camera's world to clip matrix */
-    AlignedVector4 offset;      /* 0x00E: added to every centre, zero without a transform */
-    AlignedVector4 scale;       /* 0x00F: x, y, z scale the position, w the quad size, ones without a transform */
-    float sizeFactor;           /* 0x011 x */
-    float texU;                 /* 0x011 y */
-    float texV;                 /* 0x011 z */
-    AlignedVector4 node;        /* 0x012: the emission's position */
-    int rgba[4];                /* 0x013: the colour of every quad */
-    Matrix4 roll;               /* 0x014: orientation of the quads when the keys carry none */
+    int perKeyMatrix;       /* VU1 0x006 x: every key carries its matrix */
+    float half[2];          /* 0x007: half width and half height */
+    const float (*clip)[4]; /* 0x008: the camera's world to clip matrix */
+    AlignedVector4 offset;  /* 0x00E: added to every centre, zero without a transform */
+    AlignedVector4 scale;   /* 0x00F: x, y, z scale the position, w the quad size, ones without a transform */
+    float sizeFactor;       /* 0x011 x */
+    float texU;             /* 0x011 y */
+    float texV;             /* 0x011 z */
+    AlignedVector4 node;    /* 0x012: the emission's position */
+    int rgba[4];            /* 0x013: the colour of every quad */
+    Matrix4 roll;           /* 0x014: orientation of the quads when the keys carry none */
 } SefRibbonDraw;
 
 /* The draw block of an emitter (sefBuildDrawPacket): the state words (the emitter's texture word, the clamp of its
@@ -868,7 +867,7 @@ void x3_sefRibbonDraw(unsigned int emitterIndex, int *lastResourceType) {
             continue;
         }
         age = emitter->keyScale - node->scale;
-        lifeFraction = age / emitter->keyScale;
+        lifeFraction = zgs_console_div(age, emitter->keyScale);
         /* The fade of the position curve (the float in front of its kind) drops the points with age. */
         dropOffset = age * ((age - 1.0f) * ((const float *)(const void *)emitter->keys)[-2]) * 0.5f;
         if (lifeFraction < 0.0f) {
