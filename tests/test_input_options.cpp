@@ -291,16 +291,16 @@ int main(int argc, char **argv) {
 
     /* ---- The button symbols: auto by default, forced from the command line and the screen at once ---- */
     ZTEST_CHECK_EQ(input_button_symbols(rt), INPUT_SYMBOLS_AUTO);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL);
     ZTEST_CHECK_EQ(display_apply_overrides(r, {"input.button_symbols=xbox"}, &overridden, log), 0);
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
     display_restore_overrides(&overridden);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL);
     ZTEST_CHECK_EQ(input_set_button_symbols(rt, INPUT_SYMBOLS_XBOX), Z_OK);
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
     ZTEST_CHECK_EQ(input_set_button_symbols(rt, INPUT_SYMBOLS_COUNT), Z_ERROR_INVALID_ARGUMENT);
     ZTEST_CHECK_EQ(input_set_button_symbols(rt, INPUT_SYMBOLS_AUTO), Z_OK);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL);
     ZTEST_CHECK(contains(zcfg_get_string(o2.schemes[0]->profiles[0]->bindings), "circle=key:Q"));
 
     /* ---- Reset: the built-in profiles, a model back to the gamepad profile ---- */

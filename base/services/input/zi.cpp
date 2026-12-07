@@ -210,7 +210,7 @@ struct State {
 State g;
 /* The answer of zi_button_symbols, worked out under the mutex whenever something it depends on
  * changes, so that reading it takes no lock. */
-std::atomic<int> g_symbols{ZI_SYMBOLS_PLAYSTATION};
+std::atomic<int> g_symbols{ZI_SYMBOLS_ORIGINAL};
 
 ZiPadState rest_state(bool connected) {
     ZiPadState s = {};
@@ -805,13 +805,13 @@ bool binding_valid(const ZiBinding &b, bool keyboard) {
 /* ---- Button symbols ---- */
 
 int symbols_of_family(int family) {
-    return family == ZI_FAMILY_XBOX || family == ZI_FAMILY_GENERIC ? ZI_SYMBOLS_XBOX : ZI_SYMBOLS_PLAYSTATION;
+    return family == ZI_FAMILY_XBOX || family == ZI_FAMILY_GENERIC ? ZI_SYMBOLS_XBOX : ZI_SYMBOLS_ORIGINAL;
 }
 
 /* Works out the answer of zi_button_symbols again. Called with the mutex held after every change
  * that it depends on. */
 void symbols_update() {
-    int symbols = ZI_SYMBOLS_PLAYSTATION;
+    int symbols = ZI_SYMBOLS_ORIGINAL;
     if (g.symbols_choice != ZI_SYMBOLS_AUTO) {
         symbols = g.symbols_choice;
     } else if (!g.replaying && g.symbols_follow) {
@@ -1270,7 +1270,7 @@ int zi_button_symbols(void) {
 
 void zi_set_button_symbols(int choice) {
     std::lock_guard<std::mutex> lock(g.mutex);
-    g.symbols_choice = choice == ZI_SYMBOLS_PLAYSTATION || choice == ZI_SYMBOLS_XBOX ? choice : ZI_SYMBOLS_AUTO;
+    g.symbols_choice = choice == ZI_SYMBOLS_ORIGINAL || choice == ZI_SYMBOLS_XBOX ? choice : ZI_SYMBOLS_AUTO;
     symbols_update();
 }
 

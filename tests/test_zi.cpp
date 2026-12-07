@@ -32,10 +32,10 @@ static void check_button_symbols(const std::string &path) {
 
     /* Without a gamepad: the console's set, whatever the keyboard does. */
     zi_init();
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL);
     event(ZP_EVENT_KEY_DOWN, KEY_Z);
     event(ZP_EVENT_KEY_UP, KEY_Z);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL);
 
     /* An Xbox gamepad that takes pad 1 shows its set at once, also after the keyboard was used, and
      * the keyboard used beside it does not take the set back. */
@@ -53,9 +53,9 @@ static void check_button_symbols(const std::string &path) {
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
     /* The gamepad leaves: the shapes gamepad takes pad 1 and decides. */
     event(ZP_EVENT_GAMEPAD_REMOVED, 10);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL);
     event(ZP_EVENT_GAMEPAD_REMOVED, 11);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL);
 
     /* Each family. */
     const struct {
@@ -63,14 +63,14 @@ static void check_button_symbols(const std::string &path) {
         int symbols;
     } kFamilies[] = {{kXbox, ZI_SYMBOLS_XBOX},
                      {kGeneric, ZI_SYMBOLS_XBOX},
-                     {kShapes, ZI_SYMBOLS_PLAYSTATION},
-                     {kNintendo, ZI_SYMBOLS_PLAYSTATION}};
+                     {kShapes, ZI_SYMBOLS_ORIGINAL},
+                     {kNintendo, ZI_SYMBOLS_ORIGINAL}};
     for (const auto &f : kFamilies) {
         zi_init();
         pad_added(20, f.model);
         ZTEST_CHECK_EQ(zi_button_symbols(), f.symbols);
         event(ZP_EVENT_GAMEPAD_REMOVED, 20);
-        ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+        ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL);
     }
 
     /* A gamepad that drives no pad, or pad 2, does not count. */
@@ -78,11 +78,11 @@ static void check_button_symbols(const std::string &path) {
     zi_port_set_gamepad(1, "none");
     pad_added(30, kShapes);
     pad_added(31, kXbox);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION); /* the first one placed */
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL); /* the first one placed */
     event(ZP_EVENT_GAMEPAD_BUTTON, 31, PAD_SOUTH, 1);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION); /* 31 has no pad: pad 2 takes none */
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL); /* 31 has no pad: pad 2 takes none */
     zi_port_set_gamepad(1, "auto");
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION); /* now on pad 2 */
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL); /* now on pad 2 */
     /* The rule of pad 1 changes which gamepad drives it. */
     zi_port_set_gamepad(0, kXbox);
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
@@ -93,14 +93,14 @@ static void check_button_symbols(const std::string &path) {
     /* A forced set wins over every device, and auto follows them again. */
     zi_set_button_symbols(ZI_SYMBOLS_XBOX);
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
-    zi_set_button_symbols(ZI_SYMBOLS_PLAYSTATION);
+    zi_set_button_symbols(ZI_SYMBOLS_ORIGINAL);
     event(ZP_EVENT_GAMEPAD_BUTTON, 40, PAD_SOUTH, 1);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL);
     zi_set_button_symbols(ZI_SYMBOLS_AUTO);
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
     /* A run whose pads stay at rest does not follow the devices, unless a set is forced. */
     zi_set_symbols_follow_devices(false);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL);
     zi_set_button_symbols(ZI_SYMBOLS_XBOX);
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
     zi_set_button_symbols(ZI_SYMBOLS_AUTO);
@@ -113,7 +113,7 @@ static void check_button_symbols(const std::string &path) {
     ZiPadState s;
     std::vector<ZiPadState> recorded;
     for (int frame = 0; frame < 4; frame++) {
-        zi_set_button_symbols(frame % 2 ? ZI_SYMBOLS_XBOX : ZI_SYMBOLS_PLAYSTATION);
+        zi_set_button_symbols(frame % 2 ? ZI_SYMBOLS_XBOX : ZI_SYMBOLS_ORIGINAL);
         zi_frame_advance();
         zi_pad_poll(0, &s);
         recorded.push_back(s);
@@ -122,9 +122,9 @@ static void check_button_symbols(const std::string &path) {
     ZTEST_CHECK_EQ(zi_record_stop(), Z_OK);
     ZTEST_CHECK(std::memcmp(&recorded[0], &recorded[1], sizeof(ZiPadState)) == 0);
     ZTEST_CHECK_EQ(zi_replay_start(path.c_str()), Z_OK);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL);
     event(ZP_EVENT_GAMEPAD_BUTTON, 40, PAD_SOUTH, 1);
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL);
     zi_set_button_symbols(ZI_SYMBOLS_XBOX);
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX);
     zi_set_button_symbols(ZI_SYMBOLS_AUTO);
@@ -134,7 +134,7 @@ static void check_button_symbols(const std::string &path) {
     ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_XBOX); /* live again */
     std::remove(path.c_str());
     zi_shutdown();
-    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_PLAYSTATION);
+    ZTEST_CHECK_EQ(zi_button_symbols(), ZI_SYMBOLS_ORIGINAL);
 }
 
 int main(int argc, char **argv) {

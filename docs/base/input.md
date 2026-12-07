@@ -106,7 +106,7 @@ A pad is connected when the keyboard or at least one gamepad drives it. With the
 
 ## Button symbols
 
-The games name and draw the console controller's buttons. `zi_button_symbols` tells a game which set to show at this moment: `ZI_SYMBOLS_PLAYSTATION`, the console's own, or `ZI_SYMBOLS_XBOX`, the Xbox buttons in the same places by position, as the default gamepad bindings put them. It is one atomic read, so a game may call it from any thread and for every symbol it draws, and it must call it each time it draws, since the answer changes when a gamepad takes or leaves pad 0. It is a display matter only. The answer is not part of the pad state and not part of a recording, and game logic must not depend on it.
+The games name and draw the console controller's buttons. `zi_button_symbols` tells a game which set to show at this moment: `ZI_SYMBOLS_ORIGINAL`, the console's own, or `ZI_SYMBOLS_XBOX`, the Xbox buttons in the same places by position, as the default gamepad bindings put them. It is one atomic read, so a game may call it from any thread and for every symbol it draws, and it must call it each time it draws, since the answer changes when a gamepad takes or leaves pad 0. It is a display matter only. The answer is not part of the pad state and not part of a recording, and game logic must not depend on it.
 
 `zi_set_button_symbols` takes the setting `input.button_symbols`: `ZI_SYMBOLS_AUTO`, or one of the two sets to show always. With auto, the gamepad that drives pad 0 decides:
 

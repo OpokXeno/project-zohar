@@ -500,7 +500,7 @@ void symbols_changed(void *user) {
     InputRuntime *rt = static_cast<InputRuntime *>(user);
     if (rt->stopped)
         return;
-    static const int kSets[INPUT_SYMBOLS_COUNT] = {ZI_SYMBOLS_AUTO, ZI_SYMBOLS_PLAYSTATION, ZI_SYMBOLS_XBOX};
+    static const int kSets[INPUT_SYMBOLS_COUNT] = {ZI_SYMBOLS_AUTO, ZI_SYMBOLS_ORIGINAL, ZI_SYMBOLS_XBOX};
     int choice = zcfg_get_int(rt->options->button_symbols);
     zi_set_button_symbols(kSets[choice >= 0 && choice < INPUT_SYMBOLS_COUNT ? choice : INPUT_SYMBOLS_AUTO]);
 }

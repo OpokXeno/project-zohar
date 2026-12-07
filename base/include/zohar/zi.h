@@ -149,8 +149,8 @@ int zi_model_family(const char *model);
  * start) in the same places by position, as the default gamepad bindings put them. It is a display
  * matter only: the answer never reaches the pad states or a recording, and game logic must not read
  * it. The answer can change from one call to the next, so a game asks each time it draws. */
-enum { ZI_SYMBOLS_PLAYSTATION = 0, ZI_SYMBOLS_XBOX = 1 };
-/* The set to show now: ZI_SYMBOLS_PLAYSTATION or ZI_SYMBOLS_XBOX. One atomic read, safe from any
+enum { ZI_SYMBOLS_ORIGINAL = 0, ZI_SYMBOLS_XBOX = 1 };
+/* The set to show now: ZI_SYMBOLS_ORIGINAL or ZI_SYMBOLS_XBOX. One atomic read, safe from any
  * thread and cheap enough for every symbol of every frame.
  *
  * With the choice ZI_SYMBOLS_AUTO the gamepad that drives pad 1 (port 0) decides: one of family XBOX or
