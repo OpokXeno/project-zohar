@@ -1312,6 +1312,7 @@ static size_t words_apply(const unsigned char *text, size_t length, size_t shown
     words_read();
     while (i < length && o + 1 < size) {
         size_t matched = 0;
+        int full = 0;
         int k;
 
         if (!mapped && shown <= i) {
@@ -1329,20 +1330,28 @@ static size_t words_apply(const unsigned char *text, size_t length, size_t shown
             matched = pair_match(&words.pairs[k], text, length, i);
             if (matched) {
                 const WordPair *pair = &words.pairs[k];
+                size_t needed = (size_t)pair->to_length;
+
+                if (needed >= size - o) {
+                    full = 1;
+                    break;
+                }
                 if (!mapped && shown < i + matched) {
-                    *out_shown = o + words_shown_part(text + i, matched, pair->to, (size_t)pair->to_length, shown - i);
+                    *out_shown = o + words_shown_part(text + i, matched, pair->to, needed, shown - i);
                     mapped = 1;
                 }
                 if (memchr(text + i, '\n', matched)) {
                     o += words_write_broken(pair, text + i, matched, out, o);
                     i += matched;
                 } else {
-                    memcpy(out + o, pair->to, (size_t)pair->to_length);
-                    o += (size_t)pair->to_length;
+                    memcpy(out + o, pair->to, needed);
+                    o += needed;
                     i += matched;
                 }
             }
         }
+        if (full)
+            break;
         if (!matched)
             out[o++] = text[i++];
     }

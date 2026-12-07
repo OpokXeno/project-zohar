@@ -2340,9 +2340,10 @@ void x2_uwamonoPlayerStepShow(float r) {
     rotation = uwamonoStep.shown.rotation;
     turn = uwamonoStep.shown.rotation.y - uwamonoStep.start.rotation.y;
     /* The turn goes the shorter way round. */
-    if (turn > 3.1415927f) {
+    while (turn > 3.1415927f) {
         turn -= 6.2831855f;
-    } else if (turn < -3.1415927f) {
+    }
+    while (turn < -3.1415927f) {
         turn += 6.2831855f;
     }
     /* More than a quarter turn in one logic frame (a character on foot that faces the stick at

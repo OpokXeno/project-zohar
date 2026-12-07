@@ -272,22 +272,50 @@ ZrImage *x2_picture_set_image(const void *buffer, unsigned int base_block, unsig
                                  ZGS_TEXTURE_FORMAT_32, 0, 0, width, height);
 }
 
-void x2_picture_set_release(const void *buffer) {
-    x2_symbols_forget();
-    zgs_texture_buffer_release(render_context(), buffer);
-}
-
-void x2_picture_set_release_range(const void *start, size_t size) {
-    x2_symbols_forget();
-    zgs_texture_buffer_release_range(render_context(), start, size);
-}
-
 /* ---- The texture sets uploaded ---- */
 
 #define UPLOAD_SLOTS 16
 
 /* The buffers of the sets uploaded, the last one first. */
 static const void *uploads[UPLOAD_SLOTS];
+
+static void uploads_remove(const void *buffer) {
+    int i, out = 0;
+
+    for (i = 0; i < UPLOAD_SLOTS && uploads[i]; i++) {
+        if (uploads[i] != buffer)
+            uploads[out++] = uploads[i];
+    }
+    while (out < UPLOAD_SLOTS)
+        uploads[out++] = 0;
+}
+
+static void uploads_remove_range(const void *start, size_t size) {
+    const unsigned char *low = start;
+    int i, out = 0;
+
+    if (!start || size == 0)
+        return;
+    for (i = 0; i < UPLOAD_SLOTS && uploads[i]; i++) {
+        const unsigned char *address = uploads[i];
+        if (!(address >= low && (size_t)(address - low) < size))
+            uploads[out++] = uploads[i];
+    }
+    while (out < UPLOAD_SLOTS)
+        uploads[out++] = 0;
+}
+
+void x2_picture_set_release(const void *buffer) {
+    uploads_remove(buffer);
+    x2_symbols_forget();
+    zgs_texture_buffer_release(render_context(), buffer);
+}
+
+void x2_picture_set_release_range(const void *start, size_t size) {
+    uploads_remove_range(start, size);
+    x2_symbols_forget();
+    zgs_texture_buffer_release_range(render_context(), start, size);
+}
 
 void x2_picture_set_uploaded(const void *buffer) {
     int i, at = UPLOAD_SLOTS - 1;

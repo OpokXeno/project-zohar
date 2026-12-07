@@ -136,12 +136,14 @@ void x2_saveProgressDraw(void) {
         save_progress_emit_bar(barValue);
         x2_xglFontPrint(0, 0, 0xfffff0, x2_saveProgressStyleText);
         x2_xglFontPrint(234, 278, 0xfffff0, x2_text(X2_TEXT_MAIN_SAVE_PROGRESS_SAVING_TEXT));
-        progressLimit = x2_saveProgressTotal - 64;
-        if (x2_saveProgressFrame < x2_saveProgressTotal) {
-            x2_saveProgressFrame++;
-        }
-        if (x2_saveProgressFrame < progressLimit) {
-            x2_saveProgressFrame++;
+        if (!x2_StepDrawRun) {
+            progressLimit = x2_saveProgressTotal - 64;
+            if (x2_saveProgressFrame < x2_saveProgressTotal) {
+                x2_saveProgressFrame++;
+            }
+            if (x2_saveProgressFrame < progressLimit) {
+                x2_saveProgressFrame++;
+            }
         }
     }
 }
@@ -520,9 +522,11 @@ void x2_saveOptionItemDraw(SaveItem *item, int origin_x, int origin_y) {
         second_image = x2_menuMainTxdEntry(0x209);
         x2_textDrawSegment(value_x, origin_y + 0x48, second_image, item->sub.cursor | 4);
         x2_fontObjResetOpacity();
-        step = item->flag;
-        if (step & 7) {
-            item->flag = (signed char)(step + 1);
+        if (!x2_StepDrawRun) {
+            step = item->flag;
+            if (step & 7) {
+                item->flag = (signed char)(step + 1);
+            }
         }
     }
 }
@@ -2038,8 +2042,15 @@ int x2_MenuFileMain(int entryMode) {
         x2_StepLoopFrameEnd();
     }
     x2_StepLoopLeave();
-    /* PORT: the sharper pictures of the slots and the one taken for this screen's save. */
+    /* PORT: the sharper pictures of the slots and the one taken for this screen's save,
+     * and the decoded thumbnail images in x2_picture_image. */
     zgs_save_picture_release(x2_save_picture_game());
+    if (saveSlotTable != 0) {
+        for (i = 0; i < SAVE_SLOT_COUNT; i++) {
+            x2_picture_release(saveSlotTable[i].thumbnail);
+        }
+    }
+    x2_picture_release(saveAutoRecord.thumbnail);
 
     x2_bgLayerResetState();
     x2_bgLayerRelease();

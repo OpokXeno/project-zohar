@@ -75,9 +75,14 @@ void x2_draw_depth_write(ZrState *state, int on) {
 }
 
 void x2_draw_scissor(ZrState *state, int x0, int x1, int y0, int y1) {
-    if (x1 < x0 || y1 < y0)
-        return;
     state->scissor_enable = 1;
+    if (x1 < x0 || y1 < y0) {
+        state->scissor[0] = 0;
+        state->scissor[1] = 0;
+        state->scissor[2] = 0;
+        state->scissor[3] = 0;
+        return;
+    }
     state->scissor[0] = (int16_t)x0;
     state->scissor[1] = (int16_t)y0;
     state->scissor[2] = (int16_t)(x1 - x0 + 1);

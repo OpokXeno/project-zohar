@@ -385,11 +385,12 @@ int x2_GameStepFrameBegin(void) {
 
     if (!pieces[count - 1].tick) {
         x2_Step = pieces[count - 1];
-        x2_StepPhase += pieces[0].dt;
         /* The developer's check X2_STEP_FREEZE: no time goes by on a frame without a logic frame. */
         if (x2_step_freeze()) {
             x2_Step.dt = 0.0f;
             x2_StepFrameDt = 0.0f;
+        } else {
+            x2_StepPhase += pieces[0].dt;
         }
         x2_StepReached += x2_Step.dt;
         return 0;
@@ -472,7 +473,9 @@ static void GameFieldDrawRun(void) {
     }
     if (!(x2_gameWork.control & 0x200) && x2_gameWork.encounterReaction == -1) {
         /* The player's own step for the part of the logic frame that this picture shows. */
-        x2_uwamonoPlayerStepShow(x2_StepShown);
+        if (!(x2_gameWork.control & 1)) {
+            x2_uwamonoPlayerStepShow(x2_StepShown);
+        }
         x2_XenoActorDisp();
     }
     x2_xglSleepFrame();

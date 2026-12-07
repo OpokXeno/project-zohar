@@ -13,6 +13,7 @@
 #include "main/xgl_camera.h"
 #include "main/xgl_packet.h"
 #include "main/xgl_render.h"
+#include "main/xgl_thread.h"
 
 #define FONT_STATE_FLAGS (fontStateFromWindow.flags)
 
@@ -1530,10 +1531,12 @@ int x2_xglFontCmdXx(FontDrawCursor *cursor, const char **text) {
          * the glyphs are drawn as they are. The random numbers are still taken, in the same
          * order, to keep the sequence that other code draws from.
          */
-        if (horizontal_repeat != 0 && (horizontal_repeat & 0x80))
-            x2_xglSRand();
-        if (vertical_repeat != 0 && (vertical_repeat & 0x80))
-            x2_xglSRand();
+        if (!x2_StepDrawRun) {
+            if (horizontal_repeat != 0 && (horizontal_repeat & 0x80))
+                x2_xglSRand();
+            if (vertical_repeat != 0 && (vertical_repeat & 0x80))
+                x2_xglSRand();
+        }
         break;
     }
     default: return 0;
@@ -2321,10 +2324,12 @@ void x2_xglFontFlushCore(FontDrawCursor *cursor, unsigned char *text) {
             /* The repeating texture region, see the inline command: not drawn, and the random
              * numbers are taken as the original took them. It tested the second operand and
              * then used the first one for the vertical direction as well. */
-            if (text[1] && (text[1] & 0x80))
-                x2_xglSRand();
-            if (text[2] && (text[2] & 0x80))
-                x2_xglSRand();
+            if (!x2_StepDrawRun) {
+                if (text[1] && (text[1] & 0x80))
+                    x2_xglSRand();
+                if (text[2] && (text[2] & 0x80))
+                    x2_xglSRand();
+            }
             text += 3;
             break;
         case FONT_OP_CONFIG: {
@@ -2656,24 +2661,33 @@ void x2_xglFontFlush(void) {
     cursor->frame = x2_frame_session() != 0 ? x2_frame_current() : 0;
     x2_xglFontReloadTexture(cursor, 0x80000001);
 
-    slot = fontPrintQueueBuffer.slots;
-    do {
-        unsigned short offset = slot->link;
-        if (offset) {
-            do {
-                struct FontQueueRecord *record = (struct FontQueueRecord *)&fontPrintQueueBuffer.bytes[offset];
-                unsigned char *text = (unsigned char *)(record + 1);
-                const unsigned short own = offset;
+    {
+        int active_anchor = -1;
 
-                offset = record->next_low + (record->next_high << 8);
-                x2_frame_anchor_apply(fontRecordAnchor[own]);
-                x2_xglFontFlushCore(cursor, text);
-            } while (offset);
-        }
-        remaining--;
-        slot++;
-    } while (remaining >= 0);
+        slot = fontPrintQueueBuffer.slots;
+        do {
+            unsigned short offset = slot->link;
+            if (offset) {
+                do {
+                    struct FontQueueRecord *record = (struct FontQueueRecord *)&fontPrintQueueBuffer.bytes[offset];
+                    unsigned char *text = (unsigned char *)(record + 1);
+                    const unsigned short own = offset;
+
+                    offset = record->next_low + (record->next_high << 8);
+                    if (fontRecordAnchor[own] != active_anchor) {
+                        active_anchor = fontRecordAnchor[own];
+                        x2_frame_anchor_apply(active_anchor);
+                        fontDraw.changed = 1;
+                    }
+                    x2_xglFontFlushCore(cursor, text);
+                } while (offset);
+            }
+            remaining--;
+            slot++;
+        } while (remaining >= 0);
+    }
     x2_frame_anchor_apply(x2_frame_anchor());
+    fontDraw.changed = 1;
     x2_frame_layer_end();
     x2_buffer_reset();
 }

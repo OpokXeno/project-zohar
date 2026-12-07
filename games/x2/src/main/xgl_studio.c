@@ -392,6 +392,7 @@ void x2_xglStudioStepKeep(unsigned long long logic) {
 
         if (index < 0) {
             studioStep[studio_index].camera = 0;
+            studioStep[studio_index].move = move;
             studioStep[studio_index].pair = 0;
             continue;
         }
@@ -402,6 +403,14 @@ void x2_xglStudioStepKeep(unsigned long long logic) {
             move = studioMoveBetween(&studioStep[studio_index].now, &pose);
             pair = move.place <= 2.0f * last->place + STUDIO_STEP_PLACE &&
                    move.turn <= 2.0f * last->turn + STUDIO_STEP_TURN && move.fov <= 2.0f * last->fov + STUDIO_STEP_FOV;
+        }
+        if (!pair) {
+            if (move.place > STUDIO_STEP_PLACE)
+                move.place = STUDIO_STEP_PLACE;
+            if (move.turn > STUDIO_STEP_TURN * 4.0f)
+                move.turn = STUDIO_STEP_TURN * 4.0f;
+            if (move.fov > STUDIO_STEP_FOV)
+                move.fov = STUDIO_STEP_FOV;
         }
         studioStep[studio_index].camera = camera;
         studioStep[studio_index].before = studioStep[studio_index].now;

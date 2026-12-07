@@ -5,6 +5,7 @@
 #include "main/m_math.h"
 #include "vu0_macro.h"
 #include "main/m_se_obj.h"
+#include "main/xgl_thread.h"
 #include "quadword.h"
 #include "ov01/m_gs.h"
 #include "ov01/m_ef.h"
@@ -160,6 +161,19 @@ static void SprayEmitStreak(const MEfGsColor colours[MEF_SPRAY_STRIP_POINTS],
     mefDrawClose(&mefSprayDraw);
 }
 
+/* PORT: per-logic-frame tint cache for draw runs so intermediate high-FPS frames do not
+ * advance the global MT19937 RNG or flicker spray streak colours. */
+#define MEF_SPRAY_CACHE_MAX 128
+
+typedef struct MEfSprayTintCache {
+    const SprayHost *host;
+    u32 tintMask;
+} MEfSprayTintCache;
+
+static MEfSprayTintCache mefSprayTintCache[MEF_SPRAY_CACHE_MAX];
+static uint64_t mefSprayTintLogic = ~(uint64_t)0;
+static int mefSprayTintCount;
+
 /*
  * Draw callback of the spray: after the drawing state, each of the twenty streaks
  * is projected at four points between its origin and its anchor and drawn
@@ -172,6 +186,8 @@ void x2_MEfDrawSpray(SprayHost *host) {
     MEfGsColor colour[MEF_SPRAY_STRIP_POINTS];
     SprayBlock *block;
     MGsPacket *packet;
+    MEfSprayTintCache *cache = 0;
+    const uint64_t logic = x2_xglStepPictureLogicFrame();
     int tint; /* which of the two colours */
     struct XglCamera *camera;
     Matrix4 *view;
@@ -183,6 +199,24 @@ void x2_MEfDrawSpray(SprayHost *host) {
     packet = &host->block.gs;
     camera = x2_MEfCamParams.camera;
     view = &x2_MEfCamParams.viewMatrix;
+    if (!x2_StepDrawRun) {
+        if (mefSprayTintLogic != logic) {
+            mefSprayTintLogic = logic;
+            mefSprayTintCount = 0;
+        }
+        if (mefSprayTintCount < MEF_SPRAY_CACHE_MAX) {
+            cache = &mefSprayTintCache[mefSprayTintCount++];
+            cache->host = host;
+            cache->tintMask = 0;
+        }
+    } else if (mefSprayTintLogic == logic) {
+        for (streak = 0; streak < mefSprayTintCount; streak++) {
+            if (mefSprayTintCache[streak].host == host) {
+                cache = &mefSprayTintCache[streak];
+                break;
+            }
+        }
+    }
     x2_MGsGPInit(packet, 0, 0);
     SprayEmitSetup();
 
@@ -198,7 +232,14 @@ void x2_MEfDrawSpray(SprayHost *host) {
                 vertex[pointIndex].words[3] = MEF_GS_XYZ_ADC;
             }
         }
-        tint = x2_MMathRandomNext() & 1;
+        if (!x2_StepDrawRun) {
+            tint = x2_MMathRandomNext() & 1;
+            if (cache != 0 && tint != 0) {
+                cache->tintMask |= 1u << streak;
+            }
+        } else {
+            tint = cache != 0 ? (int)((cache->tintMask >> streak) & 1u) : 0;
+        }
         for (pointIndex = 0; pointIndex < MEF_SPRAY_STRIP_POINTS; pointIndex++) {
             colour[pointIndex].whole = x2_mefSprayColors[tint].whole;
             colour[pointIndex].rgba[3] = x2_mefSprayAlphas[0][pointIndex];

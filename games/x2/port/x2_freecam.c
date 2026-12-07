@@ -90,6 +90,7 @@ void x2_freecam_restore(void) {
     travel->rotation.y = sGame.rotation[1];
     travel->rotation.z = sGame.rotation[2];
     travel->fov = sGame.fov;
+    move_camera(sCamera);
     sReplaced = 0;
     if (!zdbg_freecam_active() && sWasReplacing) {
         x2_frame_camera_cut();

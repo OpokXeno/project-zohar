@@ -76,8 +76,10 @@ void x2_grScissorApply(ZrState *state) {
         return;
     }
     if (grScissor.rows_only) {
-        /* Columns over the whole frame reach the sides of a wider picture too. */
-        extend = grAuxOpen() ? 0 : x2_frame_picture_extend();
+        /* Columns over the whole frame reach both sides of a wider picture under any anchor. */
+        extend = grAuxOpen() ? 0 : x2_frame_picture_width() - GR_FRAME_WIDTH;
+        if (extend < 0)
+            extend = 0;
         x2_draw_scissor(state, -extend, GR_FRAME_WIDTH - 1 + extend, grScissor.y0, grScissor.y1);
     } else {
         x2_draw_scissor(state, grScissor.x0, grScissor.x1, grScissor.y0, grScissor.y1);

@@ -2,6 +2,7 @@
 #include "shared.h"
 #include "main/sound_driver.h"
 #include "main/control_entry.h"
+#include "main/xgl_thread.h"
 #include "x2_sound.h"
 
 /* Sound driver layer of main/sound_driver.c: the sound driver and the stream player of the port
@@ -200,25 +201,27 @@ void x2_soundInitIfNeeded(void) {
     }
 }
 
-/* Steps the master volume ramp (unit 0) and the ramps of both slots, applying the levels that
- * changed, then services the stream players' reads. */
+/* Steps the master volume ramp (unit 0) and the ramps of both slots once per logic frame,
+ * applying the levels that changed, then flushes MIDI and services the stream players' reads. */
 void x2_soundApplySettings(void) {
     SoundSlot *slot;
     int status;
     int index;
 
-    status = x2_seVolumeRampStep(&x2_soundCtrl.master_ramp);
-    if (status >= 0) {
-        x2_snd_set_unit_volume(0, status);
+    if (x2_xglStepRoundTick()) {
+        status = x2_seVolumeRampStep(&x2_soundCtrl.master_ramp);
+        if (status >= 0) {
+            x2_snd_set_unit_volume(0, status);
+        }
+        slot = x2_soundCtrl.slots;
+        for (index = 1; index >= 0; index--) {
+            if (x2_seVolumeRampStep(&slot->ramp) >= 0) {
+                x2_soundSlotApply(slot);
+            }
+            slot++;
+        }
     }
     x2_soundInitIfNeeded();
-    slot = x2_soundCtrl.slots;
-    for (index = 1; index >= 0; index--) {
-        if (x2_seVolumeRampStep(&slot->ramp) >= 0) {
-            x2_soundSlotApply(slot);
-        }
-        slot++;
-    }
     x2_snd_update();
 }
 

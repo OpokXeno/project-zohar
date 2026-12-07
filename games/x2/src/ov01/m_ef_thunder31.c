@@ -16,6 +16,7 @@
 
 #include "main/m_se_obj.h"
 #include "main/sm_initilize.h"
+#include "main/xgl_thread.h"
 #include "ov01/m_ef_draw.h"
 
 /* Samples of the 31-sample path; the tick count at which its effect ends. */
@@ -218,21 +219,50 @@ static void MEfThunder31EmitQuad(u64 tex0, const Vector4 verts[4]) {
     mefDrawTexturedSquare(&mefThunder31Draw, tex0, verts, mefThunder31Corners, mefThunder31Colour);
 }
 
-/*
- * Adds one textured quad around a point to the packet: a randomly turned square of the given size, drawn with the
- * texture and a fixed half-alpha grey. Returns 0 when the quad is culled.
- */
-int x2_MEfAppendThunderQuad31(MGsPacket *packet, u64 *texture, Vector4 *point, float size) {
+/* PORT: per-logic-frame random cache for draw runs so intermediate high-FPS frames do not
+ * advance the global MT19937 RNG or flicker sparks/quads. */
+#define MEF_THUNDER31_CACHE_MAX 128
+
+typedef struct MEfThunder31SparkCache {
+    const MEfThunder31Effect *object;
+    Vector4 angles[6];
+    float scale[6];
+} MEfThunder31SparkCache;
+
+typedef struct MEfThunder31QuadCache {
+    const MEfThunder31Effect *object;
+    float jitter[8][3];
+    float angle[8];
+    unsigned char valid[8];
+} MEfThunder31QuadCache;
+
+static MEfThunder31SparkCache mefThunder31SparkCache[MEF_THUNDER31_CACHE_MAX];
+static uint64_t mefThunder31SparkLogic = ~(uint64_t)0;
+static int mefThunder31SparkCount;
+
+static MEfThunder31QuadCache mefThunder31QuadCache[MEF_THUNDER31_CACHE_MAX];
+static uint64_t mefThunder31QuadLogic = ~(uint64_t)0;
+static int mefThunder31QuadCount;
+
+static int mefAppendThunderQuad31WithAngle(MGsPacket *packet, u64 *texture, Vector4 *point, float size, float angle) {
     Vector4 verts[4];
     int culled;
 
     (void)packet;
-    culled = x2_MEfMake4Vertex2(verts, point, size, x2_MMathMakeRandom2PI());
+    culled = x2_MEfMake4Vertex2(verts, point, size, angle);
     if (culled != 0) {
         return 0;
     }
     MEfThunder31EmitQuad(*texture, verts);
     return 1;
+}
+
+/*
+ * Adds one textured quad around a point to the packet: a randomly turned square of the given size, drawn with the
+ * texture and a fixed half-alpha grey. Returns 0 when the quad is culled.
+ */
+int x2_MEfAppendThunderQuad31(MGsPacket *packet, u64 *texture, Vector4 *point, float size) {
+    return mefAppendThunderQuad31WithAngle(packet, texture, point, size, x2_MMathMakeRandom2PI());
 }
 
 extern long long x2_mefSparkStencilAlpha31;
@@ -248,15 +278,49 @@ void x2_MEfDrawThunderSparks31(MEfThunder31Effect *object) {
     Vector4 angles;
     Matrix4 rotation;
     SvTexParam param;
+    MEfThunder31SparkCache *cache = 0;
+    const uint64_t logic = x2_xglStepPictureLogicFrame();
     int i;
 
     block = &object->block;
     if ((short)block->ticks < MEF_PATH_SAMPLES) {
+        if (!x2_StepDrawRun) {
+            if (mefThunder31SparkLogic != logic) {
+                mefThunder31SparkLogic = logic;
+                mefThunder31SparkCount = 0;
+            }
+            if (mefThunder31SparkCount < MEF_THUNDER31_CACHE_MAX) {
+                cache = &mefThunder31SparkCache[mefThunder31SparkCount++];
+                cache->object = object;
+            }
+        } else if (mefThunder31SparkLogic == logic) {
+            for (i = 0; i < mefThunder31SparkCount; i++) {
+                if (mefThunder31SparkCache[i].object == object) {
+                    cache = &mefThunder31SparkCache[i];
+                    break;
+                }
+            }
+        }
         x2_svGetPrmFromName("tex_thun01.pxy", object->paramName, &param);
         for (i = 0; i < 6; i++) {
-            x2_MEfMakeRandomVector(&angles);
+            float scale;
+
+            if (!x2_StepDrawRun) {
+                x2_MEfMakeRandomVector(&angles);
+                scale = x2_MMathMakeRandom() * 0.4f + 0.4f;
+                if (cache != 0) {
+                    cache->angles[i] = angles;
+                    cache->scale[i] = scale;
+                }
+            } else if (cache != 0) {
+                angles = cache->angles[i];
+                scale = cache->scale[i];
+            } else {
+                memset(&angles, 0, sizeof(angles));
+                scale = 0.4f;
+            }
             x2_MMathRotateMatrixXYZ(&rotation, 0, &angles);
-            x2_MMathScaleMatrixRotS(&rotation, &rotation, x2_MMathMakeRandom() * 0.4f + 0.4f);
+            x2_MMathScaleMatrixRotS(&rotation, &rotation, scale);
             Vu0MMathSetTranslation(rotation, &block->samples[(short)block->ticks]);
             x2_nmlModelSetTexture(param.companionData);
             x2_nmlModelSetDrawMatrix(rotation);
@@ -279,6 +343,8 @@ void x2_MEfDrawThunderQuads31(MEfThunder31Effect *object) {
     SvTexParam param;
     MEfThunder31Block *block;
     MGsPacket *packet;
+    MEfThunder31QuadCache *cache = 0;
+    const uint64_t logic = x2_xglStepPictureLogicFrame();
     int segment;
     int sample;
     int quad;
@@ -286,6 +352,24 @@ void x2_MEfDrawThunderQuads31(MEfThunder31Effect *object) {
 
     block = &object->block;
     packet = &block->gsPacket;
+    if (!x2_StepDrawRun) {
+        if (mefThunder31QuadLogic != logic) {
+            mefThunder31QuadLogic = logic;
+            mefThunder31QuadCount = 0;
+        }
+        if (mefThunder31QuadCount < MEF_THUNDER31_CACHE_MAX) {
+            cache = &mefThunder31QuadCache[mefThunder31QuadCount++];
+            cache->object = object;
+            memset(cache->valid, 0, sizeof(cache->valid));
+        }
+    } else if (mefThunder31QuadLogic == logic) {
+        for (segment = 0; segment < mefThunder31QuadCount; segment++) {
+            if (mefThunder31QuadCache[segment].object == object) {
+                cache = &mefThunder31QuadCache[segment];
+                break;
+            }
+        }
+    }
     x2_MGsGPInit(packet, 0, 0);
     MEfThunder31EmitSetup();
     x2_svGetPrmFromName("sh_hikari.bmp", object->paramName, &param);
@@ -294,11 +378,35 @@ void x2_MEfDrawThunderQuads31(MEfThunder31Effect *object) {
         if ((unsigned int)sample < MEF_PATH_SAMPLES) {
             source = &block->samples[sample];
             for (quad = 0; quad < 2; quad++) {
+                const int slot = segment * 2 + quad;
+                float jx, jy, jz, angle;
+
                 QuadwordCopy(&point, source);
-                point.x += x2_MMathMakeRandomSigned() * x2_mefSampleJitter31[segment];
-                point.y += x2_MMathMakeRandomSigned() * x2_mefSampleJitter31[segment];
-                point.z += x2_MMathMakeRandomSigned() * x2_mefSampleJitter31[segment];
-                x2_MEfAppendThunderQuad31(&block->gsPacket, &param.tex0, &point, x2_mefQuadSize31[segment]);
+                if (!x2_StepDrawRun) {
+                    jx = x2_MMathMakeRandomSigned();
+                    jy = x2_MMathMakeRandomSigned();
+                    jz = x2_MMathMakeRandomSigned();
+                    angle = x2_MMathMakeRandom2PI();
+                    if (cache != 0) {
+                        cache->jitter[slot][0] = jx;
+                        cache->jitter[slot][1] = jy;
+                        cache->jitter[slot][2] = jz;
+                        cache->angle[slot] = angle;
+                        cache->valid[slot] = 1;
+                    }
+                } else if (cache != 0 && cache->valid[slot]) {
+                    jx = cache->jitter[slot][0];
+                    jy = cache->jitter[slot][1];
+                    jz = cache->jitter[slot][2];
+                    angle = cache->angle[slot];
+                } else {
+                    jx = jy = jz = angle = 0.0f;
+                }
+                point.x += jx * x2_mefSampleJitter31[segment];
+                point.y += jy * x2_mefSampleJitter31[segment];
+                point.z += jz * x2_mefSampleJitter31[segment];
+                mefAppendThunderQuad31WithAngle(&block->gsPacket, &param.tex0, &point, x2_mefQuadSize31[segment],
+                                                angle);
             }
         }
     }

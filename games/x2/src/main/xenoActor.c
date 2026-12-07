@@ -1641,6 +1641,8 @@ typedef struct XenoStepForm {
     const void *pack;
     XenoMatrix local;
     Vector4 root;
+    Vector4 position;
+    float rotationY;
     int joints, parts;
     /* The same actor's form in the logic frame before, or -1 when it is shown at once. */
     int before;
@@ -1649,6 +1651,13 @@ typedef struct XenoStepForm {
     XenoMatrix *logicJoints;
     void *logicParts;
     int shown;
+    /* Interpolated pose kept from xenoStepShow for the shadow pass (x2_ACT_DrawShadow). */
+    XenoMatrix shownLocal;
+    Vector4 shownRoot;
+    Vector4 shownPosition;
+    float shownRotationY;
+    XenoMatrix *shownJoints;
+    int shadowValid;
 } XenoStepForm;
 
 /* Two banks: the forms of the logic frame and of the logic frame before. */
@@ -1697,10 +1706,14 @@ static void xenoStepKeep(XenoActor *actor, int index) {
     form->pack = XenoActorPack(actor);
     form->local = actor->localMatrix;
     form->root = actor->vector80;
+    form->position = actor->position;
+    form->rotationY = actor->rotation.y;
     form->joints = 0;
     form->parts = 0;
     form->before = -1;
     form->move = 0.0f;
+    form->shownJoints = 0;
+    form->shadowValid = 0;
     if (actor->pHrcData != 0 && actor->pMotionGlobalMat != 0) {
         form->joints = (int)actor->pHrcData->numTransform;
     }
@@ -1779,7 +1792,7 @@ void x2_XenoActorStepPlace(XenoActor *actor, const Vector4 *position, const Vect
 
 /* The actor's matrix made by the draw from the place and turn that the picture shows for it, when
  * it takes its own step. Returns 0 when it does not. */
-static int xenoStepPlaced(XenoActor *actor) {
+static int xenoStepPlaced(XenoActor *actor, Vector4 *outPosition, Vector4 *outRotation) {
     int i;
 
     for (i = 0; i < xenoStepPlaceCount; i++) {
@@ -1791,6 +1804,12 @@ static int xenoStepPlaced(XenoActor *actor) {
             x2_XenoActorPushMatrix(actor);
             actor->position = position;
             actor->rotation = rotation;
+            if (outPosition != 0) {
+                *outPosition = xenoStepPlacePositions[i];
+            }
+            if (outRotation != 0) {
+                *outRotation = xenoStepPlaceRotations[i];
+            }
             return 1;
         }
     }
@@ -1969,6 +1988,7 @@ static void xenoStepShow(XenoActor *actor, XenoStepForm *form, float r) {
     const XenoStepForm *old;
     const int other = xenoStepBank ^ 1;
     const XenoPoseRecord *record;
+    XenoMatrix *shownJoints = 0;
 
     if (r >= 1.0f || form->before < 0 || form->before >= xenoStepCount[other]) {
         return;
@@ -1990,18 +2010,45 @@ static void xenoStepShow(XenoActor *actor, XenoStepForm *form, float r) {
         }
         xenoPoseSolve(record, r, joints, parts, form->logicJoints);
         if (joints != 0) {
+            shownJoints = joints;
             actor->pMotionGlobalMat = joints;
-            actor->vector80.x = joints[1].m[3][0];
-            actor->vector80.y = joints[1].m[3][1];
-            actor->vector80.z = joints[1].m[3][2];
+            if (form->joints > 1) {
+                actor->vector80.x = joints[1].m[3][0];
+                actor->vector80.y = joints[1].m[3][1];
+                actor->vector80.z = joints[1].m[3][2];
+            }
         }
         if (parts != 0) {
             actor->pPartsMat = parts;
         }
     }
-    if (!xenoStepPlaced(actor)) {
-        xenoStepMatrixAt(actor->localMatrix.m, old->local.m, form->local.m, r);
+    {
+        Vector4 placedPos, placedRot;
+
+        if (xenoStepPlaced(actor, &placedPos, &placedRot)) {
+            form->shownPosition = placedPos;
+            form->shownRotationY = placedRot.y;
+        } else {
+            float turn = form->rotationY - old->rotationY;
+
+            xenoStepMatrixAt(actor->localMatrix.m, old->local.m, form->local.m, r);
+            form->shownPosition.x = old->position.x + (form->position.x - old->position.x) * r;
+            form->shownPosition.y = old->position.y + (form->position.y - old->position.y) * r;
+            form->shownPosition.z = old->position.z + (form->position.z - old->position.z) * r;
+            form->shownPosition.w = form->position.w;
+            while (turn > 3.1415927f) {
+                turn -= 6.2831855f;
+            }
+            while (turn < -3.1415927f) {
+                turn += 6.2831855f;
+            }
+            form->shownRotationY = fabsf(turn) <= 1.5707964f ? old->rotationY + turn * r : form->rotationY;
+        }
     }
+    form->shownLocal = actor->localMatrix;
+    form->shownRoot = actor->vector80;
+    form->shownJoints = shownJoints;
+    form->shadowValid = 1;
 }
 
 void x2_XenoActorStepAudit(unsigned long long logic, float reached) {
@@ -2470,6 +2517,41 @@ void x2_XenoActorDoit(void) {
  * local. */
 void x2_ACT_DrawShadow(XenoActor *actor);
 
+/* PORT: applies the actor's interpolated pose from xenoStepShow for classic shadow drawing
+ * (x2_ACT_DrawShadow) and restores the logic pose immediately after. */
+static void xenoStepDrawShadow(XenoActor *actor) {
+    if (x2_StepShown < 1.0f) {
+        int j;
+
+        for (j = 0; j < xenoStepCount[xenoStepBank]; j++) {
+            if (xenoStepActors[xenoStepBank][j] == actor && xenoStepForms[xenoStepBank][j].shadowValid) {
+                const XenoStepForm *form = &xenoStepForms[xenoStepBank][j];
+                const Vector4 savedPos = actor->position;
+                const float savedRotY = actor->rotation.y;
+                const XenoMatrix savedLocal = actor->localMatrix;
+                const Vector4 savedRoot = actor->vector80;
+                XenoMatrix *const savedJoints = actor->pMotionGlobalMat;
+
+                actor->position = form->shownPosition;
+                actor->rotation.y = form->shownRotationY;
+                actor->localMatrix = form->shownLocal;
+                actor->vector80 = form->shownRoot;
+                if (form->shownJoints != 0) {
+                    actor->pMotionGlobalMat = form->shownJoints;
+                }
+                x2_ACT_DrawShadow(actor);
+                actor->position = savedPos;
+                actor->rotation.y = savedRotY;
+                actor->localMatrix = savedLocal;
+                actor->vector80 = savedRoot;
+                actor->pMotionGlobalMat = savedJoints;
+                return;
+            }
+        }
+    }
+    x2_ACT_DrawShadow(actor);
+}
+
 /* XenoActorDisp: draws every root actor of the active table, then the shadows when one of them uses draw mode 6 or 7.
  */
 void x2_XenoActorDisp(void) {
@@ -2481,6 +2563,11 @@ void x2_XenoActorDisp(void) {
         xenoStepLogicBegin(x2_xglStepLogicFrame(), xenoTickDrawLogic);
         xenoTickDrawLogic = x2_xglStepLogicFrame();
         xenoTickDrawCount = 0;
+        xenoStepShownPool ^= 1;
+        xenoStepShownCount = 0;
+    }
+    for (i = 0; i < xenoStepCount[xenoStepBank]; i++) {
+        xenoStepForms[xenoStepBank][i].shadowValid = 0;
     }
     for (i = 0; i < x2_XenoActorPoolCount; i++) {
         actor = x2_XenoActorActiveTable[i];
@@ -2497,7 +2584,7 @@ void x2_XenoActorDisp(void) {
         for (i = 0; i < x2_XenoActorPoolCount; i++) {
             actor = x2_XenoActorActiveTable[i];
             if (actor != 0) {
-                x2_ACT_DrawShadow(actor);
+                xenoStepDrawShadow(actor);
             }
         }
         x2_ACT_DrawShadowEnd();

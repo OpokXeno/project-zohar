@@ -1453,6 +1453,19 @@ void x2_cfeStepShowSlots(void) {
     }
 }
 
+static float cfeWrapAngle(float angle) {
+    const float pi = 3.14159265f;
+    const float twoPi = 6.28318531f;
+
+    while (angle > pi) {
+        angle -= twoPi;
+    }
+    while (angle < -pi) {
+        angle += twoPi;
+    }
+    return angle;
+}
+
 void x2_cfeStepCameraCurve(const XglCamera *camera, float r, float position[3], float rotation[3], float *fov) {
     float time;
     int k;
@@ -1472,12 +1485,18 @@ void x2_cfeStepCameraCurve(const XglCamera *camera, float r, float position[3], 
         }
         before = x2_cfeTrackSampleAt(track, (float)(cfeStepTime - 1));
         now = x2_cfeTrackSampleAt(track, (float)cfeStepTime);
-        bend = x2_cfeTrackSampleAt(track, time) - (before * (1.0f - r) + now * r);
         if (k < 3) {
+            bend = x2_cfeTrackSampleAt(track, time) - (before * (1.0f - r) + now * r);
             position[k] += bend;
         } else if (k < 6) {
+            const float sample = x2_cfeTrackSampleAt(track, time);
+            const float step = cfeWrapAngle(now - before);
+            const float delta = cfeWrapAngle(sample - before);
+
+            bend = cfeWrapAngle(delta - step * r);
             rotation[k - 3] += bend;
         } else {
+            bend = x2_cfeTrackSampleAt(track, time) - (before * (1.0f - r) + now * r);
             *fov += bend;
         }
     }

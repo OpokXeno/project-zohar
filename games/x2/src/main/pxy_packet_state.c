@@ -1943,8 +1943,10 @@ void x2_pxyDrawSoftOutline(void) {
     /* The picture in the texture page, whose draws share the picture's mask, with its alpha made
      * from the mask: 0x80 on the batch's pixels, 0 elsewhere. */
     x2_gsPageCopy(X2_GS_PAGE_FRAME, X2_GS_PAGE_TEXTURE);
-    if (!x2_gsPageTarget(X2_GS_PAGE_TEXTURE))
+    if (!x2_gsPageTarget(X2_GS_PAGE_TEXTURE)) {
+        x2_gsPageDone();
         return;
+    }
     x2_gsPageState(&state, -1, 1, 0);
     state.color_mask = ZR_WRITE_A;
     state.mask_test = ZR_MASKTEST_WHERE_SET;
@@ -1953,8 +1955,10 @@ void x2_pxyDrawSoftOutline(void) {
     soft_outline_sprite(frame, &state, 0, 0, w16, h16, 0, 0, 0, 0, 0);
     /* What the steps read: a copy of that page. */
     slot = x2_gsPageTexture(X2_GS_PAGE_TEXTURE);
-    if (slot < 0)
+    if (slot < 0) {
+        x2_gsPageDone();
         return;
+    }
     /* The picture with its alpha cleared. */
     x2_gsPageState(&state, slot, 1, 0);
     soft_outline_sprite(frame, &state, 0, 0, w16, h16, 0, 0, w16, h16, 0x00808080u);
@@ -1979,8 +1983,10 @@ void x2_pxyDrawSoftOutline(void) {
     soft_outline_sprite(frame, &state, 0, 0, w16, h16, 0, 0, w16, h16, 0x80808080u);
     /* The page back over the picture where it is marked and the picture's mask is clear, which
      * sets it. */
-    if (!x2_gsPageTarget(X2_GS_PAGE_FRAME) || (slot = x2_gsPageTexture(X2_GS_PAGE_TEXTURE)) < 0)
+    if (!x2_gsPageTarget(X2_GS_PAGE_FRAME) || (slot = x2_gsPageTexture(X2_GS_PAGE_TEXTURE)) < 0) {
+        x2_gsPageDone();
         return;
+    }
     x2_gsPageState(&state, slot, 1, 1);
     x2_draw_test(&state, 1, 5, 0x80, 0, 1, 0, 1, 1);
     state.mask_write = ZR_MASK_SET;

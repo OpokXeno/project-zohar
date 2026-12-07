@@ -40,6 +40,7 @@ typedef struct Images {
 typedef struct Mapper {
     const void *file;
     unsigned int area_block;
+    uint64_t file_key;
     Images *images;
     int tried;
 } Mapper;
@@ -186,7 +187,7 @@ uint64_t x2_effect_file_key(const void *file) {
     return fnv_add(hash, bytes + at, bytes + at + CHUNK_HEADER_BYTES);
 }
 
-static Images *images_open(const void *file) {
+static Images *images_open(const void *file, uint64_t file_key) {
     const ZGameRunArgs *session = x2_frame_session();
     Images *images = 0;
     char name[48];
@@ -197,7 +198,8 @@ static Images *images_open(const void *file) {
     int ok;
 
     if (!file || !session || !session->render || !session->files)
-        return 0;    snprintf(name, sizeof(name), "twin:effect:%016llx", (unsigned long long)x2_effect_file_key(file));
+        return 0;
+    snprintf(name, sizeof(name), "twin:effect:%016llx", (unsigned long long)file_key);
     entry = zfs_open(session->files, name);
     if (!entry) {
         zlog_write(effect_log(), ZLOG_INFO, "no pictures for the effect file %s", name);
@@ -266,17 +268,20 @@ static void images_close(Images *images) {
 
 void x2_effect_mapper_set(int mapper, const void *file, unsigned int area_block) {
     Mapper *m;
+    uint64_t file_key;
 
     if (mapper < 0 || mapper >= EFFECT_MAPPERS)
         return;
     m = &effect.mappers[mapper];
-    if (m->file == file && m->area_block == area_block)
+    file_key = file ? x2_effect_file_key(file) : 0;
+    if (m->file == file && m->area_block == area_block && m->file_key == file_key)
         return;
     images_close(m->images);
     m->images = 0;
     m->tried = 0;
     m->file = file;
     m->area_block = area_block;
+    m->file_key = file_key;
 }
 
 void x2_effect_mapper_uploaded(int mapper) {
@@ -286,15 +291,22 @@ void x2_effect_mapper_uploaded(int mapper) {
 
 static ZrImage *mapper_find(Mapper *m, unsigned int base_block, unsigned int palette_block, int *width,
                             int *height) {
+    const ZGameRunArgs *session = x2_frame_session();
+    ZrContext *context = session ? session->render : 0;
     unsigned int image_block = base_block - m->area_block;
     unsigned int clut_block = palette_block - m->area_block;
     int i;
 
-    if (!m->file)
+    if (!m->file || !context)
         return 0;
+    if (m->images && m->images->context != context) {
+        images_close(m->images);
+        m->images = 0;
+        m->tried = 0;
+    }
     if (!m->tried) {
         m->tried = 1;
-        m->images = images_open(m->file);
+        m->images = images_open(m->file, m->file_key);
     }
     if (!m->images)
         return 0;

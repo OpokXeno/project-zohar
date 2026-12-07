@@ -166,6 +166,7 @@ void x2_ov01SceneLoop(void) {
         x2_xglStudioStepShow(x2_StepReached);
         x2_xglSleepFrame();
     }
+    x2_StepShown = 1.0f;
     x2_xglRenderClearSkipOff();
 }
 

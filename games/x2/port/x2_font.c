@@ -47,9 +47,14 @@ static unsigned int get_u32(const unsigned char *p) {
 }
 
 static void destroy_images(void) {
+    const ZGameRunArgs *session = x2_frame_session();
+    ZrContext *current = session ? session->render : 0;
     int i;
+
     for (i = 0; i < TWIN_MAX_SHEETS; i++) {
-        zr_image_destroy(twin.images[i]);
+        /* An image of a context that was destroyed went with it. */
+        if (twin.images[i] && twin.context == current)
+            zr_image_destroy(twin.images[i]);
         twin.images[i] = 0;
     }
     twin.context = 0;
