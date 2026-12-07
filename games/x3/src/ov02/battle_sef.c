@@ -8,6 +8,7 @@
 #include "ov02/robo.h"
 #include "ov02/item_pool_bonus.h"
 #include "ov02/battle_sef.h"
+#include "x3_battle_tools.h"
 #include "ov02/calc_hit.h"
 #include "shared.h"
 
@@ -123,6 +124,8 @@ void x3_unitSpawnSef(BattleUnit *battleUnit, s32 category, s32 event) {
 
     x3_sefRequestInitAttached(&sefRequest);
     sefRequest.effectKey = (category << SEF_GROUP_SHIFT) | event;
+    /* PORT: the battle report counts the effect. */
+    x3_battle_tools_effect(sefRequest.effectKey);
     REQUEST_ACTOR(sourceActor) = battleUnit->motionActor;
     REQUEST_ACTOR(target) = battleUnit->motionActor;
     REQUEST_ACTOR(children[0]) = battleUnit->children[0];

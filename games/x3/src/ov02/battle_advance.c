@@ -23,6 +23,7 @@
 #include "ov02/combat_session_place.h"
 #include "ov02/calc_hit.h"
 #include "ov02/battle_advance.h"
+#include "x3_battle_tools.h"
 #include "ov02/robo.h"
 #include "main/battle_shared.h"
 #include "ov02/battle_stat_flags.h"
@@ -104,6 +105,8 @@ void x3_advanceNextUnit(void) {
     battleUnit = x3_battleTurnOrderNext(&turnOrderCount);
     gAdvanceBlock.pending = 2;
     gAdvanceBlock.target = battleUnit;
+    /* PORT: the battle report counts the turn. */
+    x3_battle_tools_turn(battleUnit, gAdvanceBlock.roundCount);
     if (turnOrderCount > 0) {
         x3_vpadApplyCountLimit(battleUnit, turnOrderCount);
     }

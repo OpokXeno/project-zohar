@@ -15,6 +15,9 @@
  * part of the game (the tests) does not pull them in. */
 __attribute__((weak)) int x3_sound_probe_read(const char *spec);
 __attribute__((weak)) void x3_debug_tools_set_enabled(int enabled);
+__attribute__((weak)) int x3_battle_tools_read_battle(const char *text);
+__attribute__((weak)) int x3_battle_tools_read_argument(const char *argument);
+__attribute__((weak)) int x3_effect_probe_read(const char *spec);
 /* The request of the files that stay in memory, which the logos make (ov01/logo.c). */
 __attribute__((weak)) void x3_logoRequestResidentFiles(void);
 
@@ -287,6 +290,16 @@ void x3_boot_read_arguments(int argc, const char *const *argv) {
                 zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not end=1[,stall=N,settle=N], ignored",
                            arg);
             }
+        } else if (strncmp(arg, "battle=", 7) == 0) {
+            if (!x3_battle_tools_read_battle || !x3_battle_tools_read_battle(arg + 7))
+                zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not battle=N[,KEY=VALUE...], ignored",
+                           arg);
+        } else if (strncmp(arg, "effect=", 7) == 0) {
+            if (!x3_effect_probe_read || !x3_effect_probe_read(arg + 7))
+                zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not effect=LIST[,KEY=VALUE...], ignored",
+                           arg);
+        } else if (x3_battle_tools_read_argument && x3_battle_tools_read_argument(arg)) {
+            /* pilot=, turns=, invincible=, ichigeki=, defeat=, stock=, quit= (x3_battle_tools.h) */
         } else {
             zlog_write(log_channel(), ZLOG_WARN, "unknown game argument '%s' is ignored", arg);
         }

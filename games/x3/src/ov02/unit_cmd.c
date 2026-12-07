@@ -1,4 +1,5 @@
 #include "common.h"
+#include "x3_battle_tools.h"
 #include "ov02/robo.h"
 #include "ov02/command_queue.h"
 #include "shared.h"
@@ -45,6 +46,8 @@ BattleUnit *x3_unitPlayerCreate(int id) {
     playerUnit = x3_unitCreate(id, 0);
     if (playerUnit != 0) {
         playerUnit->stats->tblSlot = x3_unitTblSet(0, playerUnit);
+        /* PORT: the battle report notes the unit. */
+        x3_battle_tools_unit(playerUnit, 0);
     }
     return playerUnit;
 }
@@ -58,6 +61,8 @@ BattleUnit *x3_unitEnemyCreate(int id) {
     enemyUnit->targetingFlags |= 0xC;
     if (enemyUnit != 0) {
         enemyUnit->stats->tblSlot = x3_unitTblSet(1, enemyUnit);
+        /* PORT: the battle report notes the unit. */
+        x3_battle_tools_unit(enemyUnit, 1);
     }
     return enemyUnit;
 }

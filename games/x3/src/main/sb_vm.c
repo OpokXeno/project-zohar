@@ -7,6 +7,7 @@
 #include "main/sb_natives.h"
 #include "x3_sb_ref.h"
 #include "x3_script_hooks.h"
+#include "x3_battle_tools.h"
 
 /* One entry of an image's name table: the name (offset from the header) and its value. */
 typedef struct SbNameEntry {
@@ -131,7 +132,11 @@ void x3_battleRequestRun(void) {
     } else {
         x3_battleSceneInit();
         x3_formationPickEntry();
+        /* PORT: the battle tools and the run report learn that a battle begins (its formation is picked). */
+        x3_battle_tools_begin();
         x3_sceneStartSubsystem();
+        /* PORT: the battle's scene loop is over, its advance status is final. */
+        x3_battle_tools_end();
         x3_battleSceneTeardown();
         battleKind = 0;
     }

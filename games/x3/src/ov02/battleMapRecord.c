@@ -5,6 +5,7 @@
 #include "ov02/batNativesMapLook.h"
 #include "ov02/scene_load.h"
 #include "ov02/battleMapRecord.h"
+#include "x3_battle_tools.h"
 #include "shared.h"
 #include "main/gameLoop.h"
 #include "main/control_entry.h"
@@ -64,6 +65,8 @@ void x3_battleSceneLoop(void) {
             x3_battleCameraUpdate();
             x3_XenoActorDisp();
             x3_sceneFrameUpdate();
+            /* PORT: the battle tools' frame (Boost stock switch, effect probe). */
+            x3_battle_tools_frame();
             if (x3_battleSceneIsDone() != 0) {
                 break;
             }

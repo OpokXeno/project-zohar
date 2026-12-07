@@ -3,6 +3,7 @@
 #include "zohar/zrt.h"
 
 #include "x3_autosave.h"
+#include "x3_battle_report.h"
 #include "x3_boot.h"
 #include "x3_frame.h"
 #include "main/gameLoop.h"
@@ -246,6 +247,7 @@ static void write_section(ZreportWriter *w, void *user) {
         zreport_end_object(w);
     }
     zreport_end_object(w);
+    x3_battle_report_write(w);
     x3_scene_report_write_end(w, frames);
 }
 

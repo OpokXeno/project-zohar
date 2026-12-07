@@ -24,6 +24,7 @@
 #include "main/step_loop.h"
 #include "x3_frame.h"
 #include "x3_step_audit.h"
+#include "x3_battle_pilot.h"
 #include "zohar/zr.h"
 #include "zohar/zrt.h"
 #include "zohar/zstep.h"
@@ -874,8 +875,11 @@ void x3_xglRenderScaledBegin(void) {
 void x3_xglRenderFrame(void) {
     xglRenderMove();
     x3_soundApplySettings();
-    if (x3_xglStepRoundTick())
+    if (x3_xglStepRoundTick()) {
         x3_xglPadRead();
+        /* PORT: the battle pilot of unattended runs (pilot=1) writes its buttons over the pads just read. */
+        x3_battle_pilot_pad();
+    }
 }
 
 /* Marks an I/O transfer as started (xglRenderIoActive set). */

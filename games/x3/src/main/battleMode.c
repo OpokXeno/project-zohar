@@ -9,6 +9,7 @@
 #include "main/cameraModule.h"
 #include "main/game_camera.h"
 #include "main/cameraTrack.h"
+#include "x3_freecam.h"
 void x3_battleRecordReset(void);
 void x3_camShotStateReset(void);
 void x3_camShotUpdate(void);
@@ -170,6 +171,8 @@ void x3_cameraWaveSlotsUpdate(void);
  * slots, restores the pending values, loads the actor slots, runs the shot commands and their points, dispatches the
  * camera phase, updates the camera slots and copies nextSyncMode to syncMode before cameraSyncMove. */
 void x3_battleCameraUpdate(void) {
+    /* PORT: the game's camera code reads its own pose, not the free camera's. */
+    x3_freecam_restore();
     if (x3_gBattleModeActors.suspended != 0) {
         return;
     }

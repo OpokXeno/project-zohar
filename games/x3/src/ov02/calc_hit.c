@@ -13,6 +13,7 @@
 #include "ov02/battleMapRecord.h"
 #include "ov02/boost_gauge.h"
 #include "ov02/calc_hit.h"
+#include "x3_battle_tools.h"
 #include "shared.h"
 #include "ov02/robo.h"
 #include "ov02/battle_unit_slots.h"
@@ -523,7 +524,10 @@ void x3_calcHitDmg(BattleCombatant *attacker, CombatTarget *target) {
         x3_calcBreak(target->unit, breakDelta);
     }
     target->flags = (target->flags & 0xFF00) | ((target->kindWord >> 8) & 1);
+    /* PORT: the battle report gives the hit points that change in calcHpDmg to the attacker. */
+    x3_battle_tools_hit_begin(attacker->unit, target->unit, target->kindWord & 0xFF, damage);
     x3_calcHpDmg(attacker, target);
+    x3_battle_tools_hit_end();
     target->unit->stats->mainEntryUnit = attacker->unit;
     target->unit->stats->mainEntryLink = attacker->command;
     if (target->unit->stats->hp == 0 && !(target->unit->targetingFlags & 0x40)) {

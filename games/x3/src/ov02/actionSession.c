@@ -28,6 +28,7 @@
 #include "ov02/unit_target_submit.h"
 #include "ov02/battleMapRecord.h"
 #include "ov02/scene_layout_text.h"
+#include "x3_battle_tools.h"
 #include "ov02/battle_text.h"
 #include "ov02/command_usable.h"
 #include "ov02/battle_action_state.h"
@@ -120,6 +121,8 @@ void x3_actionCommandQueueAdd(BattleUnit *battleUnit, BattleCommand *command) {
 
     queued.unit = battleUnit;
     queued.command = *command;
+    /* PORT: the battle report counts the command. */
+    x3_battle_tools_command(battleUnit, command->kind, command->argument);
     x3_actionCommandPush(&actionCommandQueueCursor, &queued);
 }
 

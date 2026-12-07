@@ -8,6 +8,7 @@
 #include "ov02/calc_hit.h"
 #include "ov02/boost_gauge.h"
 #include "ov02/robo.h"
+#include "x3_battle_tools.h"
 
 /* Boost gauge limits: the stock a gauge starts with, the stock count at which it is clamped, and the progress per
  * stock. */
@@ -149,6 +150,8 @@ s32 x3_calcHp(BattleUnit *battleUnit, s32 amount) {
     } else if (battleUnit->stats->maxHp < newHp) {
         newHp = battleUnit->stats->maxHp;
     }
+    /* PORT: the battle report counts the change and the tester's switches may hold it or take every point. */
+    newHp = x3_battle_tools_hp(battleUnit, battleUnit->stats->hp, newHp);
     battleUnit->stats->hp = newHp;
     return newHp != 0;
 }

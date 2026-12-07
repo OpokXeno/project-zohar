@@ -35,6 +35,8 @@ __attribute__((weak)) void x3_script_debug_reset(void);
 __attribute__((weak)) int x3_script_debug_set_break(const char *text);
 __attribute__((weak)) void x3_run_report_start(const char *path);
 __attribute__((weak)) void x3_run_report_frame(void);
+__attribute__((weak)) void x3_battle_report_frame(void);
+__attribute__((weak)) void x3_battle_tools_main_turn(void);
 __attribute__((weak)) const char *x3_autosave_wait_reason(void);
 __attribute__((weak)) int x3_autosave_write(void);
 extern const ZGameModding x3_game_modding;
@@ -57,6 +59,11 @@ static void main_turn(void *user) {
     if (x3_xglStepHandedSpan().ticks) {
         if (x3_run_report_frame)
             x3_run_report_frame();
+        if (x3_battle_report_frame)
+            x3_battle_report_frame();
+        /* The battle of battle= is asked for here, when the field gives the player control. */
+        if (x3_battle_tools_main_turn)
+            x3_battle_tools_main_turn();
     }
     if (session && session->service && !session->service(session->service_user))
         zrt_coop_request_exit(Z_EXIT_QUIT);
