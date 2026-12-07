@@ -5,6 +5,7 @@
 #include "main/TiMRPackage.h"
 #include "main/TiXacAnimCurve.h"
 #include "main/TiMotionSolver.h"
+#include "engine/zgs_vec.h"
 
 /* A byte offset read from a header (data-driven, not a field): the record starts at base + off bytes. */
 #define BYTE_OFFSET(base, off) ((unsigned char *)(base) + (off))
@@ -41,7 +42,15 @@ void x3_tiMotionSolveAim(Matrix4 nodeMatrix, Matrix4 *placeMat, TiMRState *aimSt
         if ((aimState->motionFlags & 0x10) != 0) {
             x3_xglMatrixMul(placeMatrix, *placeMat, nodeMatrix);
             x3_xglMatrixInverse(&placeInverse, &placeMatrix);
-            x3_xglVectorMulMat(&aimLocal, placeInverse, &aimState->aimVector);
+            /* PORT: a head target of a place's data can carry a fourth word that is no float (0xFFFFFFFF in place
+             * 8450). The console read it as a number beyond the host's range and aimed with the result, which the
+             * limits below hold. The host would make a not-a-number of it, so the product takes the console's numbers
+             * there. */
+            if (zgs_console_is_wide(aimState->aimVector.w)) {
+                aimLocal = zgs_vec_apply_console(placeInverse, aimState->aimVector);
+            } else {
+                x3_xglVectorMulMat(&aimLocal, placeInverse, &aimState->aimVector);
+            }
             if (aimRange[1] > aimRange[0]) {
                 aimState->aimAngle = 1.5707964f - x3_xglAtan2Angle(aimLocal.x, aimLocal.z) + 6.2831855f;
                 aimState->aimRotateX = 6.2831855f - x3_xglAtan2Angle(aimLocal.z, aimLocal.y);
