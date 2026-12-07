@@ -13,6 +13,7 @@
 #include "x3_draw.h"
 #include "x3_frame.h"
 #include "x3_freecam.h"
+#include "x3_gs_page.h"
 #include "x3_page.h"
 #include "zohar/zdbg_freecam.h"
 #include "zohar/zr.h"
@@ -866,6 +867,10 @@ void x3_gifStateDrawEchoBlur(XglPacket *packet) {
 
     /* PORT: the free camera's switch "no filters" leaves the glow out (x3_freecam.h). */
     if (x3_freecam_draw_switches() & ZDBG_FREECAM_NO_FILTERS) {
+        return;
+    }
+    /* PORT: a work page that nothing drew into in this frame holds an older picture, and the glow draws nothing. */
+    if (!x3_gsPageDrawnThisFrame(X3_GS_PAGE_WORK) || x3_frame_current() == 0) {
         return;
     }
     cameraPageWindow(camera, win);

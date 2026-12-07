@@ -21,6 +21,7 @@
 extern "C" {
 #endif
 
+struct CameraTravel;
 struct XglCamera;
 
 /* Registers the game with the controller. */
@@ -32,6 +33,9 @@ void x3_freecam_apply(struct XglCamera *camera);
 void x3_freecam_restore(void);
 /* True while the drawing of studio camera 0 runs with the free camera's pose. */
 int x3_freecam_replacing(void);
+/* While the free camera replaces studio camera 0, copies the game camera's saved position, rotation and field of view
+ * into out and returns 1; returns 0 otherwise. */
+int x3_freecam_game_camera(struct CameraTravel *out);
 /* The controller's drawing switches while the drawing runs with the free camera's pose, 0 otherwise. */
 unsigned x3_freecam_draw_switches(void);
 /* True when the view rule keeps every model and part for camera: the free camera replaces it and its switch

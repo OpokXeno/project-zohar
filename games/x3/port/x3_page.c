@@ -55,6 +55,7 @@ static uint32_t pageLastWanted = 0xFFFFFFFEu;
 #define PAGE_LAST_NONE 0xFFFFFFFFu
 static int pageLastNextSlot = X3_FRAME_CAPTURE_LAST_NEXT;
 static uint32_t pageLastNextFlips = PAGE_LAST_NONE;
+static uint32_t pageLastNextDrawn = PAGE_LAST_NONE;
 /*
  * PORT: the logic frame whose page 1 is a stand-in (the frame as it was when an effect first read
  * it, with no picture of the logic frame before kept), and the frame drawn that took it.
@@ -281,19 +282,25 @@ void x3_pageDone(void) {
 void x3_pageKeepLast(void) {
     ZrFrame *frame = x3_frame_current();
     uint32_t flips = x3_frame_drawn_logic();
+    uint32_t drawn = x3_frame_drawn();
 
     if (frame == 0) {
         return;
     }
     x3_pageDone();
+    if (pageLastNextDrawn == drawn) {
+        return;
+    }
     /* Kept while an effect reads it: in this logic frame or the one before. A draw run keeps its
      * picture in place of the one before it in the same logic frame. */
     if (!x3_StepDrawRun && (pageLastWanted == flips || pageLastWanted + 1 == flips)) {
         page_last_take(flips);
         zr_target_capture(frame, pageLastNextSlot);
         pageLastNextFlips = flips;
+        pageLastNextDrawn = drawn;
     } else if (x3_StepDrawRun && pageLastNextFlips == flips) {
         zr_target_capture(frame, pageLastNextSlot);
+        pageLastNextDrawn = drawn;
     }
 }
 
@@ -315,6 +322,9 @@ void x3_pageVertex(Zr2dVertex *vertex, int x, int y, uint32_t z, uint32_t rgba, 
     vertex->q = 1.0f;
     vertex->fog = 255;
     if (pageRound) {
+        page_sync();
+    }
+    if (pageRound && pageOpen == X3_PAGE_FRAME) {
         /* PORT: the draws spread over a wider picture's width (ZR_ANCHOR_FILL) are enlarged as much
          * downwards and upwards about the middle of the picture, and the page is read at the same
          * place, so that their circles stay round. What goes beyond the top and the bottom is not seen. */
@@ -583,12 +593,16 @@ void x3_pageDrawFill(const X3PageDraw *draw, int x0, int y0, int x1, int y1, uin
 }
 
 void x3_pageDrawPrimitives(const X3PageDraw *draw, int kind, const X3DrawVertex *vertices, int count) {
-    /* A batch of scaled vertices: whole sprites, lines and triangles (a multiple of 2 and 3). */
-    enum { SCALED_BATCH = 252 };
+    /* A batch of scaled/rounded vertices: whole sprites, lines and triangles (a multiple of 2 and 3,
+     * large enough for the 510-vertex ripple strips and 502-vertex radial blur fans). */
+    enum { SCALED_BATCH = 516 };
     X3DrawVertex scaled[SCALED_BATCH];
     ZrState state;
     int width = draw->texture >= 0 ? draw->texelWidth : 0;
     int height = draw->texture >= 0 ? PAGE_HEIGHT : 0;
+    int pictureWidth;
+    int round;
+    double roundScale = 1.0;
     int start;
     int part;
     int i;
@@ -596,9 +610,14 @@ void x3_pageDrawPrimitives(const X3PageDraw *draw, int kind, const X3DrawVertex 
     if (count <= 0 || !x3_pageDrawBegin(draw, &state)) {
         return;
     }
-    if (draw->colorScale == 0x80) {
+    pictureWidth = x3_frame_picture_width();
+    round = pageRound && draw->target == X3_PAGE_FRAME && pictureWidth > PAGE_WIDTH;
+    if (draw->colorScale == 0x80 && !round) {
         x3_draw_primitives(&state, kind, vertices, count, width, height);
         return;
+    }
+    if (round) {
+        roundScale = (double)pictureWidth / PAGE_WIDTH;
     }
     if ((kind == X3_DRAW_TRIANGLE_STRIP || kind == X3_DRAW_TRIANGLE_FAN || kind == X3_DRAW_LINE_STRIP) &&
         count > SCALED_BATCH) {
@@ -614,7 +633,17 @@ void x3_pageDrawPrimitives(const X3PageDraw *draw, int kind, const X3DrawVertex 
         part = count - start < SCALED_BATCH ? count - start : SCALED_BATCH;
         for (i = 0; i < part; i++) {
             scaled[i] = vertices[start + i];
-            scaled[i].rgba = page_draw_rgba(draw, scaled[i].rgba);
+            if (draw->colorScale != 0x80) {
+                scaled[i].rgba = page_draw_rgba(draw, scaled[i].rgba);
+            }
+            if (round) {
+                const int64_t middle = (PAGE_HEIGHT / 2) * 16;
+
+                scaled[i].y = (int32_t)(middle + (int64_t)((double)(scaled[i].y - middle) * roundScale));
+                if (draw->texture >= 0) {
+                    scaled[i].v = (int32_t)(middle + (int64_t)((double)(scaled[i].v - middle) * roundScale));
+                }
+            }
         }
         x3_draw_primitives(&state, kind, scaled, part, width, height);
     }

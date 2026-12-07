@@ -420,6 +420,7 @@ void x3_skillBoardGridDraw(CameraActor *record, int pass) {
             }
         }
     }
+    x3_ui2d_blend(0, 1, 0, 1, 0);
 }
 
 void x3_xglVectorLength(float *destination, const Vector4 *vector);

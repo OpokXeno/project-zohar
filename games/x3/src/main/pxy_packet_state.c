@@ -30,9 +30,9 @@
  * The parts of style 6 (a model with header flag 0x400, or drawn with mode bit 2 in Episode III) read a capture of
  * the picture at the place of a point near each vertex (screen_sampled_part).
  *
- * The embossed routines of the lit programs' kinds 9 and 12 and of the vertex colour program's kind 4
- * (ZR_MATERIAL_PROGRAM_EMBOSS) draw from the three vectors per vertex that the converter keeps in the
- * model twin. No model file of Episode III has a material of these kinds.
+ * The embossed routines of the lit programs' kinds 9 and 12 (ZR_MATERIAL_PROGRAM_EMBOSS) draw from
+ * the three vectors per vertex that the converter keeps in the model twin. No model file of
+ * Episode III has a material of these kinds.
  *
  * A model drawn with the untextured strip templates (x3_pxyPacketUploadGifTemplates) draws its parts without
  * textures.
@@ -160,6 +160,9 @@ static struct {
      * has flag 4 and kept for the models after it until the next such model (pxyPacketUploadModelState):
      * the parts of a model drawn in its parent's batch read the parent's. Null before the first. */
     const float *tracks;
+    /* The clip planes uploaded with the batch's model state (pxyPacketUploadModelState): read by
+     * shadow receivers in map mode (plane_drop), including child packets of the batch. */
+    const PxyPlaneTable *clip_planes;
     /* The copy of the picture the screen-sampled parts (part style 6) read, taken before the parts
      * of their batch (x3_nmlPacketSendScreenSampleState), or -1, and the frame it was taken in. */
     int screen_slot;
@@ -275,8 +278,9 @@ void x3_nmlPacketClrMatrixCache(void) {
 
 void x3_xglPacketModeReset(void) {
     x3_xglPacketMode = -1;
-    /* The track table is read from the packets of this flush only. */
+    /* The track table and clip planes are read from the packets of this flush only. */
     draw.tracks = 0;
+    draw.clip_planes = 0;
 }
 
 void x3_nmlPacketClrModelCache(void) {
@@ -522,6 +526,7 @@ void x3_pxyPacketUploadModelState(int mode, PxyPacket *model) {
             memcpy(draw.fog_params, &model->fogParams, sizeof(draw.fog_params));
         if (model->modelHeader->flags & 4)
             draw.tracks = &model->trackValues[0][0];
+        draw.clip_planes = model->clipPlanes;
         x3_pxyPacketUploadMatrices();
         x3_pxyPacketUploadFlagsAndFade(mode);
         x3_pxyUploadPartStateDefault();
@@ -969,7 +974,7 @@ static void material_key(u32 key[24], const PxyPassValues *pass) {
 
     memset(key, 0, 24 * sizeof(u32));
     memcpy(key, draw.test, sizeof(draw.test));
-    key[6] = (u32)draw.depth_mask[4] | (u32)draw.depth_mask[5] << 1 | (u32)pass->depth_masked << 2 |
+    key[6] = (u32)draw.depth_mask[4] | (u32)draw.depth_mask[5] << 1 | (u32)(x3_pxyDrawWork.unk28 & 1) << 2 |
              (u32)pass->alpha_correction << 3 | (u32)x3_pxySecondPass << 4 | (u32)work_pass << 6 |
              (u32)draw.lit_only << 7 | (u32)second->alpha_test << 8 | (u32)second->alpha_method << 9 |
              (u32)second->dest_test << 12 | (u32)second->dest_mode << 13 | (u32)second->depth_test << 14 |
@@ -1000,12 +1005,11 @@ static int draw_fog(void) {
 /*
  * The state of the runs of one material, as the vertex program chose it from the material's flags
  * and the values of the model: the test word and the depth write mask (see pxyPacketUploadModelState.
- * flag 0x200 masked the depth write of a material without flag 2), blending in the translucent pass
- * only, with the material's own blend register, and fog when the model has fog and the material
- * has no flag 0x400.
+ * flag 0x200 masked the depth write of a material without flag 2, and x3_pxyDrawWork.unk28 & 1
+ * cleared the mask), blending in the translucent pass only, with the material's own blend register,
+ * and fog when the model has fog and the material has no flag 0x400.
  */
-static void material_state(ZrState *state, const ZrModelMaterialInfo *info, const PxyPassValues *pass,
-                           const ZrState *base) {
+static void material_state(ZrState *state, const ZrModelMaterialInfo *info, const ZrState *base) {
     u32 flags = info->flags;
     int pick = (flags & 0x1000) ? 2 : 0;
     u32 test;
@@ -1020,9 +1024,11 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
         mask = draw.depth_mask[4];
         if (flags & 0x200)
             mask = 1;
+        if (x3_pxyDrawWork.unk28 & 1)
+            mask = 0;
     }
     x3_draw_test_word(state, test);
-    x3_draw_depth_write(state, !mask && !pass->depth_masked);
+    x3_draw_depth_write(state, !mask);
     if (draw.flag_bits & 0x10) {
         u32 blend = stencil_blend(info->blend);
 
@@ -1078,12 +1084,9 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
  * (c S) q, without the global colour and the point lights: S the specular color times the fade, and
  * q = max(0, m . l) squared k + 1 times, m the mirrored camera direction and l the direction from
  * the vertex to the point that the first three values of the material's window row give. The alpha
- * is that of the plain routine. A block without normals takes the plain routine for it. Its embossed
- * kind 4 drew the three strips of the lit kind 9 with the colour c + P held to 255, without the
- * global colour, the alpha c times the global alpha, and no distance fade. The program wrote no fog
- * value for its vertices, which leaves the fog of its first strip unknown: the port keeps the
- * material state's. Neither kind 13 nor kind 4 has a material in the game's models. A part of
- * style word 1 drew nothing. Every routine
+ * is that of the plain routine. A block without normals takes the plain routine for it. Episode III
+ * removed kind 4 in the vertex colour program (it skips drawing). Neither kind 13 nor kind 4 has a
+ * material in the game's models. A part of style word 1 drew nothing. Every routine
  * of the vertex colour program faded the vertex alpha of a material with flag 0x4000 by the
  * distance from the camera, past the start and over the range of the material batch.
  *
@@ -1111,6 +1114,7 @@ static void emboss_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *in
     out->second_state = *base;
     out->second_state.color_mask = (uint8_t)(((second->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
                                              ((second->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
+    out->second_state.mask_write = ZR_MASK_KEEP;
     x3_draw_test(&out->second_state, second->alpha_test, second->alpha_method, second->alpha_reference,
                  second->alpha_fail, second->dest_test, second->dest_mode, second->depth_test, second->depth_method);
     x3_draw_depth_write(&out->second_state, 0);
@@ -1164,10 +1168,8 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
             return;
         }
         if (kind == 4) {
-            /* Kind 4: the embossed routine with the colour of the vertex colour program, without the
-             * distance fade. */
-            out->distance_fade[0] = out->distance_fade[1] = 0.0f;
-            emboss_program(out, info, base, 0);
+            /* Episode III removed kind 4 in the map program: its dispatch skips drawing. */
+            out->program = ZR_MATERIAL_PROGRAM_NONE;
             return;
         }
         if (kind != 3 && kind != 8)
@@ -1210,6 +1212,7 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
     out->second_state = *base;
     out->second_state.color_mask = (uint8_t)(((second->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
                                              ((second->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
+    out->second_state.mask_write = ZR_MASK_KEEP;
     x3_draw_test(&out->second_state, second->alpha_test, second->alpha_method, second->alpha_reference,
                  second->alpha_fail, second->dest_test, second->dest_mode, second->depth_test, second->depth_method);
     x3_draw_depth_write(&out->second_state, 0);
@@ -1262,11 +1265,11 @@ static int material_tables(ZrModel *model, const ZrModelInfo *info, const PxyPas
             material.alpha_scale = keep;
             material.value1 *= keep;
         }
-        material_state(&materials.states[i], &material, pass, base);
+        material_state(&materials.states[i], &material, base);
         material_program(&materials.programs[i], &material, base, vertex_color);
         materials.flags[i] = material.flags;
         materials.opacity[i] = material.alpha_scale;
-        if (material.alpha_scale != 1.0f)
+        if (material.alpha_scale != 1.0f || material.alpha_scale != materials.file_opacity[i])
             materials.translucent = 1;
         for (k = 0; k < 4; k++) {
             materials.scroll_slot[i][k] = (u8)(material.scroll_slot[k] < 32 ? material.scroll_slot[k] : 0);
@@ -1304,7 +1307,7 @@ static const ZrLightParams **material_lights(int black) {
     for (i = 0; i < materials.count; i++) {
         u32 flags = materials.flags[i];
         int cleared = black && !(flags & 0x400);
-        int unlit_kind = (flags & 1) && x3_xglPacketMode != 2;
+        int unlit_kind = (flags & 1) && x3_xglPacketMode != 1 && x3_xglPacketMode != 2;
         int field = x3_xglPacketMode == 4 && materials.programs[i].program == ZR_MATERIAL_PROGRAM_ENVIRONMENT;
         ZrLightParams **slot = &made_lights[field][unlit_kind][cleared];
 
@@ -1657,7 +1660,8 @@ static void shadow_receiver_part(ZrFrame *frame, PxyPacket *packet, PxyPart *par
     item.state.anchor = ZR_ANCHOR_PICTURE;
     item.state.color_mask = (uint8_t)(((pass->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
                                       ((pass->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
-    item.state.mask_write = pass->alpha_correction ? ZR_MASK_SET : ZR_MASK_KEEP;
+    item.state.mask_write =
+        pass->alpha_correction && (pass->write_mask & 0x80000000u) == 0 ? ZR_MASK_SET : ZR_MASK_KEEP;
     x3_draw_test(&item.state, pass->alpha_test, pass->alpha_method, pass->alpha_reference, pass->alpha_fail,
                  pass->dest_test, pass->dest_mode, pass->depth_test, pass->depth_method);
     x3_draw_depth_write(&item.state, !pass->depth_masked);
@@ -1694,6 +1698,19 @@ static void shadow_receiver_part(ZrFrame *frame, PxyPacket *packet, PxyPart *par
      * shadow's centre, except in the vertex colour program with pxyFlags 0x20000. */
     if (!(draw.receiver_all && (packet->modelHeader->flags & 1)))
         item.facing_drop = x3_nml_frame_copy(draw.receiver_drop, sizeof(draw.receiver_drop));
+    /* In map mode, clip planes (draw.flag_bits & 0x200 / renderStatus & 0x4000) drop shadow
+     * receiver vertices outside the caster's height bounds. */
+    if (x3_xglPacketMode == 1 && (draw.flag_bits & 0x200)) {
+        const PxyPlaneTable *planes = packet->clipPlanes != 0 ? packet->clipPlanes : draw.clip_planes;
+
+        if (planes != 0) {
+            float drop[8];
+
+            memcpy(&drop[0], planes->plane[0].row.component, 4 * sizeof(float));
+            memcpy(&drop[4], planes->plane[1].row.component, 4 * sizeof(float));
+            item.plane_drop = x3_nml_frame_copy(drop, sizeof(drop));
+        }
+    }
     zr_scene_draw(frame, &item, 1);
 }
 
@@ -2126,6 +2143,7 @@ void x3_pxyDrawSoftOutline(void) {
  */
 static void flat_shadow_part(PxyPacket *packet, PxyPart *part, const PxyPassValues *pass) {
     ZrDrawItem item;
+    ZrLightParams lights;
     ZrModelInfo info;
     ZrModel *model;
     ZrFrame *frame;
@@ -2160,10 +2178,13 @@ static void flat_shadow_part(PxyPacket *packet, PxyPart *part, const PxyPassValu
                                       ((pass->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
     item.state.anchor = ZR_ANCHOR_PICTURE;
     x3_draw_test_word(&item.state, draw.test[0]);
-    x3_draw_depth_write(&item.state, !draw.depth_mask[4] && !pass->depth_masked);
+    x3_draw_depth_write(&item.state, !draw.depth_mask[4]);
     item.state.blend = ZR_BLEND_NONE;
     item.flags |= ZR_ITEM_FLAT_COLOR | ZR_ITEM_NO_CONTACT_CAST;
     item.flat_color = 0x808080u | alpha << 24;
+    memset(&lights, 0, sizeof(lights));
+    memcpy(lights.camera, draw.lights.camera, sizeof(lights.camera));
+    item.lights = x3_nml_frame_copy(&lights, sizeof(lights));
     item.part_matrix = matrix;
     item.world_matrix = world;
     item.bone_matrices = draw.bones;
@@ -2304,9 +2325,10 @@ void x3_pxyDrawPartData(void) {
     if (pass->target != x3_gRenderStateBlock.display_buffer_base &&
         !(work_pass && pass->target == x3_gRenderStateBlock.work_buffer_base))
         return;
-    /* A pass that writes no colour at all draws nothing the picture shows, except the depth of
-     * style 2. */
-    if (pass->write_mask == 0xFFFFFFFFu && x3_gPxySelectedPartStyle != 2)
+    /* A pass that writes neither colour nor depth draws nothing. */
+    if (pass->write_mask == 0xFFFFFFFFu &&
+        (casters_on || x3_gPxySelectedPartStyle == 6 ||
+         (draw.depth_mask[4] && draw.depth_mask[5] && !(x3_pxyDrawWork.unk28 & 1))))
         return;
     model = model_twin(packet->modelHeader);
     if (model == 0)
@@ -2338,6 +2360,10 @@ void x3_pxyDrawPartData(void) {
     zr_draw_item_default(&item, model, textures, (u32)part->entryIndex);
     item.key = ((uint64_t)(uintptr_t)packet->modelHeader << 16) ^ (uint64_t)(part - packet->parts);
     item.variant = vertex_color ? ZR_VARIANT_VERTEX_COLOR : ZR_VARIANT_LIGHT;
+    if (draw.flag_bits & 0x400)
+        item.flags |= ZR_ITEM_NORMALIZE;
+    if (pass->write_mask == 0xFFFFFFFFu)
+        item.role = ZR_ROLE_DEPTH_PREPASS;
     item.pass = (uint16_t)x3_pxySecondPass;
     item.sides = draw.style_level == 0 ? ZR_SIDES_BOTH : draw.style_level == 1 ? ZR_SIDES_FRONT : ZR_SIDES_BACK;
 
@@ -2346,7 +2372,7 @@ void x3_pxyDrawPartData(void) {
     x3_draw_state(&base);
     base.color_mask = (uint8_t)(((pass->write_mask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
                                 ((pass->write_mask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
-    base.mask_write = pass->alpha_correction ? ZR_MASK_SET : ZR_MASK_KEEP;
+    base.mask_write = pass->alpha_correction && (pass->write_mask & 0x80000000u) == 0 ? ZR_MASK_SET : ZR_MASK_KEEP;
     base.anchor = ZR_ANCHOR_PICTURE;
     if (x3_pxyCachedCamera != 0) {
         const Vector4 *window = &x3_pxyCachedCamera->screen.window.vector;
@@ -2361,14 +2387,14 @@ void x3_pxyDrawPartData(void) {
     }
     item.state = base;
     x3_draw_test_word(&item.state, draw.test[0]);
-    x3_draw_depth_write(&item.state, !draw.depth_mask[4] && !pass->depth_masked);
+    x3_draw_depth_write(&item.state, !draw.depth_mask[4] || (x3_pxyDrawWork.unk28 & 1));
     item.state.blend = ZR_BLEND_NONE;
     item.state.fog = draw_fog();
     if (material_tables(model, &info, pass, &base, vertex_color)) {
         item.material_states = materials.states;
         item.material_count = materials.count;
         item.material_programs = materials.programs;
-        if (!vertex_color)
+        if (!vertex_color || (black && draw.lights.point_count > 0))
             item.material_lights = material_lights(black);
         item.material_scroll = material_scroll();
     }
@@ -2408,14 +2434,21 @@ void x3_pxyDrawPartData(void) {
             if (item.material_multiply == 0 && black)
                 item.multiply_color[0] = item.multiply_color[1] = item.multiply_color[2] = 0.0f;
         }
-        /* The program takes no light: the camera alone, for the face test. */
+        /* The map program takes the camera (for the face test and environment/point-highlight
+         * routines) and the point lights weighted by distance alone, without directional or ambient
+         * lights. */
         {
             ZrLightParams lights;
 
             memset(&lights, 0, sizeof(lights));
+            lights.program = draw.lights.program;
+            lights.flags = draw.lights.flags;
+            if (!(black && item.material_lights == 0)) {
+                lights.point_count = draw.lights.point_count;
+                memcpy(lights.point_position, draw.lights.point_position, sizeof(lights.point_position));
+                memcpy(lights.point_color, draw.lights.point_color, sizeof(lights.point_color));
+            }
             memcpy(lights.camera, draw.lights.camera, sizeof(lights.camera));
-            /* The embossed routine of kind 4 moves its coordinates along light 0. */
-            memcpy(lights.direction[0], draw.lights.direction[0], sizeof(lights.direction[0]));
             item.lights = x3_nml_frame_copy(&lights, sizeof(lights));
         }
     } else {

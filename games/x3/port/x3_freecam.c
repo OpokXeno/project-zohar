@@ -4,6 +4,7 @@
 
 #include "x3_battle_tools.h"
 #include "x3_boot.h"
+#include "x3_frame.h"
 #include "main/rg_dispmodel.h"
 #include "main/xenoActor.h"
 #include "main/xgl_2.h"
@@ -26,6 +27,7 @@ static struct {
 } sGame;
 static int sGameValid;
 static int sReplaced;
+static int sWasReplaced;
 
 /* The game's camera move on the camera. It works on the game's matrix stack, which is put back as it was, so that the
  * drawing code that follows finds the stack as it left it. */
@@ -70,8 +72,15 @@ void x3_freecam_apply(XglCamera *camera) {
     sGame.rotation[2] = travel->rotation.z;
     sGame.fov = travel->fov;
     sGameValid = 1;
-    if (!zdbg_freecam_active() || !zdbg_freecam_view(&view) || view.attached)
+    if (!zdbg_freecam_active() || !zdbg_freecam_view(&view) || view.attached) {
+        if (sWasReplaced) {
+            x3_frame_camera_cut();
+            sWasReplaced = 0;
+        }
         return;
+    }
+    if (!sWasReplaced)
+        x3_frame_camera_cut();
     travel->position.x = view.pose.position[0];
     travel->position.y = view.pose.position[1];
     travel->position.z = view.pose.position[2];
@@ -81,10 +90,25 @@ void x3_freecam_apply(XglCamera *camera) {
     travel->fov = view.pose.fov;
     move_camera(camera);
     sReplaced = 1;
+    sWasReplaced = 1;
 }
 
 int x3_freecam_replacing(void) {
     return sReplaced;
+}
+
+int x3_freecam_game_camera(CameraTravel *out) {
+    if (!sReplaced || !sGameValid || out == 0)
+        return 0;
+    memset(out, 0, sizeof(*out));
+    out->position.x = sGame.position[0];
+    out->position.y = sGame.position[1];
+    out->position.z = sGame.position[2];
+    out->rotation.x = sGame.rotation[0];
+    out->rotation.y = sGame.rotation[1];
+    out->rotation.z = sGame.rotation[2];
+    out->fov = sGame.fov;
+    return 1;
 }
 
 unsigned x3_freecam_draw_switches(void) {

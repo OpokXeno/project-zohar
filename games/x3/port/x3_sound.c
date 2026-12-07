@@ -213,7 +213,8 @@ static int voice_allocate(int priority) {
     return best;
 }
 
-void x3_snd_voice_start(int channel, int midi, int note, int level, int slot, const X3SndTone *tone, bool sequence) {
+void x3_snd_voice_start(int channel, int midi, int note, int level, int slot, int sample_slot, const X3SndTone *tone,
+                        bool sequence) {
     const X3SndChannel *ch = &x3_snd.channels[channel];
     int owner = -1;
     const X3SndBankSlot *bank;
@@ -224,7 +225,7 @@ void x3_snd_voice_start(int channel, int midi, int note, int level, int slot, co
 
     if (tone == NULL || !tone->used)
         return;
-    owner = x3_snd_bank_sample_owner(slot);
+    owner = x3_snd_bank_sample_owner(sample_slot);
     if (owner < 0)
         return;
     bank = &x3_snd.slots[owner];

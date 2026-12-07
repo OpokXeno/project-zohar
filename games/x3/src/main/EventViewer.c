@@ -945,6 +945,9 @@ static void eventViewerDrawRun(void) {
     x3_pxyFrameSettingsAgain();
     x3_XenoActorDrawAgainBegin();
     x3_XenoActorDisp();
+    if (x3_gEventViewerHoldFlag != 1) {
+        x3_sefFrameUpdate();
+    }
     x3_xglSleepFrame();
     x3_StepDrawRun = 0;
 }
@@ -1003,13 +1006,17 @@ void x3_eventViewerRunEvent(const char *eventName) {
                 prevCut = cut;
                 x3_StepShown = eventViewerCutFrame ? 1.0f : x3_StepReached;
                 x3_XenoActorDoit();
+                /* PORT: keep the model library's pre-draw frame settings before XenoActorDisp so drawFlags
+                 * bits set during model submission are not leaked into the start of draw runs. */
+                if (zstep_active()) {
+                    x3_pxyFrameSettingsKeep();
+                }
                 x3_XenoActorDisp();
                 if (x3_gEventViewerHoldFlag != syncFlag) {
                     x3_sefFrameUpdate();
                 }
-                /* PORT: what the logic frame set in the model library and the cameras it left, for the
-                 * pictures of the rest of the logic frame, and the cameras of this picture. */
-                x3_pxyFrameSettingsKeep();
+                /* PORT: the cameras the logic frame left, for the pictures of the rest of the logic
+                 * frame, and the cameras of this picture. */
                 x3_xglStudioStepKeep(x3_xglStepLogicFrame());
                 x3_xglStudioStepShow(eventViewerCutFrame ? 1.0f : x3_StepReached);
                 ranFrame = 1;

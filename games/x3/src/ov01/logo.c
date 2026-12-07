@@ -37,6 +37,7 @@
 #include "x3_frame.h"
 #include "x3_memory.h"
 #include "x3_picture.h"
+#include "x3_step_audit.h"
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 
@@ -743,7 +744,21 @@ void x3_logoShowSlides(void) {
             i++;
         } while (i < bandCount);
     }
-    x3_StepLoopFinish(logoDrawShown);
+    if (zstep_active() && x3_step_freeze()) {
+        /* PORT: under X3_STEP_FREEZE=1, x3_StepReached is already 1.0f so x3_StepLoopFinish returns
+         * immediately without draining the remaining display frames of the last fade-out logic frame. */
+        while (!x3_xglStepRoundTick()) {
+            if (x3_StepLoopFrameBegin()) {
+                break;
+            }
+            x3_StepLoopDrawRunBegin();
+            logoDrawShown();
+            x3_StepLoopDrawRunEnd();
+        }
+        x3_StepLoopLeave();
+    } else {
+        x3_StepLoopFinish(logoDrawShown);
+    }
     logoShownPicture = 0;
     x3_gCreditFadeColor = CREDIT_FADE_BLACK;
     x3_logoDrawCreditBand(0, 0);

@@ -2504,17 +2504,18 @@ int x3_xglFontGetGlyphWidth(int glyph, int *leftBound) {
 
 void x3_xglFontSetColorPatterns(const unsigned int *colors);
 
-/* Starts the font's drawing: the four palettes (the colour patterns sent before every flush), no blending, nearest
- * sampling, both texture axes clamped, then the depth state. The original also sent the glyph span table and, with the
- * debug print on, the mark plane again: the port reads both from the font's bytes. reloadMode: the flush passes 0; this
- * build does not read it. */
+/* Starts the font's drawing: the four palettes (the colour patterns sent before every flush), the cursor's blend
+ * (FONT_ALPHA_SOURCE_BLEND by default), nearest sampling, both texture axes clamped, then the depth state. The original
+ * also sent the glyph span table and, with the debug print on, the mark plane again: the port reads both from the font's
+ * bytes. reloadMode: the flush passes 0; this build does not read it. */
 void x3_xglFontBuildPacket(FontDrawCursor *cursor, int reloadMode) {
     (void)reloadMode;
     if (xglFontState.fontFlags & 0x80) {
         x3_xglFontUploadPlane();
     }
-    fontGsBlend(0, 0);
+    fontGsBlend(cursor->alpha_abcd, cursor->alpha_fix);
     fontGsFilter(0);
+    x3_ui2d_clamp(1, 1, 0, 0, 0, 0);
     x3_xglFontQueueEffectTest(cursor);
 }
 
@@ -2558,6 +2559,7 @@ void x3_xglFontFlush(void) {
         text = x3_xglFontFlushCore(cursor, text) + 1;
     }
     x3_frame_anchor_apply(x3_frame_anchor());
+    x3_ui2d_blend(0, 1, 0, 1, 0);
     x3_xglFontBufferReset();
 }
 

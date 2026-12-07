@@ -46,6 +46,7 @@
 #include "x3_picture.h"
 #include "x3_png.h"
 #include "x3_saves.h"
+#include "x3_step_audit.h"
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "zohar/zsv.h"
@@ -169,10 +170,18 @@ int x3_titleZeroResult(void) {
     return 0;
 }
 
-/* Kept the picture on show: the original copied the page on show into the work page, and at half size into the
- * page the fade-in reads. Both are the capture slot of the work page in the port. */
+/* Kept the picture on show: the original copied the page on show into the work page (used by
+ * titleFadeTransition), and at half size into aux_page (read by the title menu's fade-in). Keep a
+ * separate copy in X3_FRAME_CAPTURE_AUX so the title model's glow pass drawing into X3_PAGE_WORK
+ * (X3_FRAME_CAPTURE_FLIP) does not overwrite the fade-in picture on frame 0. */
 void x3_titleSendFrameTags(void) {
+    ZrFrame *frame;
+
     x3_xglRenderCopyDisplayToWork();
+    frame = x3_frame_current();
+    if (frame != 0) {
+        zr_target_capture(frame, X3_FRAME_CAPTURE_AUX);
+    }
 }
 
 /* Per-frame hook of the title loop; empty in this build. */
@@ -508,7 +517,7 @@ void x3_titleDrawMenu(void) {
                 state.clamp_u = 1;
                 state.clamp_v = 1;
                 x3_draw_filter(&state, 1);
-                zr_fx_draw_capture(frame, X3_FRAME_CAPTURE_FLIP, &state, 0, TITLE_COLOR_NEUTRAL | 0x80000000u);
+                zr_fx_draw_capture(frame, X3_FRAME_CAPTURE_AUX, &state, 0, TITLE_COLOR_NEUTRAL | 0x80000000u);
                 x3_frame_layer_end();
             }
         }
@@ -621,7 +630,21 @@ void x3_titleFadeTransition(int fadeMode) {
             }
         } while (gTitleState.fade_level > 0);
     }
-    x3_StepLoopFinish(titleDrawFadeShown);
+    if (zstep_active() && x3_step_freeze()) {
+        /* PORT: under X3_STEP_FREEZE=1, x3_StepReached is already 1.0f so x3_StepLoopFinish returns
+         * immediately without draining the remaining display frames of the last fade logic frame. */
+        while (!x3_xglStepRoundTick()) {
+            if (x3_StepLoopFrameBegin()) {
+                break;
+            }
+            x3_StepLoopDrawRunBegin();
+            titleDrawFadeShown();
+            x3_StepLoopDrawRunEnd();
+        }
+        x3_StepLoopLeave();
+    } else {
+        x3_StepLoopFinish(titleDrawFadeShown);
+    }
     x3_titleSendFrameTags();
     x3_xglSleep();
 }

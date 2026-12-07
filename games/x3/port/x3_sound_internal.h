@@ -165,8 +165,10 @@ int x3_snd_log_channel(void);
 /* Applies every queued channel call: before a bank operation. The caller holds the lock. */
 void x3_snd_queue_flush(void);
 
-/* Starts a voice for a tone or key record of a bank. The caller holds the lock. */
-void x3_snd_voice_start(int channel, int midi, int note, int level, int slot, const X3SndTone *tone, bool sequence);
+/* Starts a voice for a tone or key record of a bank: slot is the cue's bank slot and sample_slot
+ * is the slot whose samples (or linked bank's samples) the tone names. The caller holds the lock. */
+void x3_snd_voice_start(int channel, int midi, int note, int level, int slot, int sample_slot, const X3SndTone *tone,
+                        bool sequence);
 /* Releases the held voices of a channel's stream channel that play note. */
 void x3_snd_voice_note_off(int channel, int midi, int note);
 /* Applies a channel's volume and pan (midi -1: every stream channel) or pitch to its voices. */

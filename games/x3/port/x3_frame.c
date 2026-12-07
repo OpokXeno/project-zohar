@@ -31,7 +31,10 @@ void x3_frame_session_set(const ZGameRunArgs *args) {
     session_override = args;
     current = 0;
     flips = 0;
+    drawn = 0;
+    drawn_logic = 0;
     logic_flips = 0;
+    camera_cuts = 0;
 }
 
 
@@ -89,7 +92,7 @@ void x3_frame_flip(void) {
     if (x3_StepDrawTick)
         logic_flips++;
     begin();
-    if (session->frame_limit > 0 && logic_flips >= (uint32_t)session->frame_limit)
+    if (session != 0 && session->frame_limit > 0 && logic_flips >= (uint32_t)session->frame_limit)
         zrt_coop_request_exit(Z_EXIT_QUIT);
 }
 

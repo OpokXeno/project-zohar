@@ -130,7 +130,8 @@ static void tone_cue_start(int channel) {
             int key = b[at + 1];
 
             if (key < s->key_count)
-                x3_snd_voice_start(channel, 0, X3_SND_REFERENCE_NOTE, b[at + 2] & 0x7F, ch->slot, &s->keys[key], false);
+                x3_snd_voice_start(channel, 0, X3_SND_REFERENCE_NOTE, b[at + 2] & 0x7F, ch->slot, ch->slot,
+                                   &s->keys[key], false);
             at += 4;
         } else if (b[at] == ITEM_TONE_SILENT) {
             break;
@@ -229,7 +230,7 @@ static void note_on(int channel, int midi, int note, int velocity) {
         return;
     tone = x3_snd_bank_program(ch->slot, ch->midi[midi].program, &sample_slot);
     if (tone != NULL)
-        x3_snd_voice_start(channel, midi, note, velocity, sample_slot, tone, true);
+        x3_snd_voice_start(channel, midi, note, velocity, ch->slot, sample_slot, tone, true);
 }
 
 /* Plays one event. Returns false at the end of the stream. */
@@ -374,7 +375,9 @@ void x3_snd_sequences_tick(void) {
         if (!ch->running || ch->paused)
             continue;
         if (!x3_snd.slots[ch->slot].loaded || x3_snd.slots[ch->slot].generation != ch->generation) {
+            x3_snd_channel_release(channel);
             ch->running = false;
+            ch->stream_active = false;
             continue;
         }
         if (ch->stream_active)

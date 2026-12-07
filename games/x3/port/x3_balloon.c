@@ -13,10 +13,19 @@
 
 static int sWorkOpen;
 static int sWorkAnchor;
+static uint32_t sWorkDrawn;
+
+/* A new frame starts with the game target, not the auxiliary target. */
+static void balloonWorkSync(void) {
+    if (sWorkOpen && sWorkDrawn != x3_frame_drawn()) {
+        sWorkOpen = 0;
+    }
+}
 
 void x3_balloonWorkBegin(void) {
     ZrFrame *frame;
 
+    balloonWorkSync();
     if (sWorkOpen) {
         return;
     }
@@ -28,11 +37,13 @@ void x3_balloonWorkBegin(void) {
     x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
     zr_target_aux_begin(frame, WORK_WIDTH, WORK_HEIGHT);
     sWorkOpen = 1;
+    sWorkDrawn = x3_frame_drawn();
 }
 
 void x3_balloonWorkEnd(void) {
     ZrFrame *frame;
 
+    balloonWorkSync();
     if (!sWorkOpen) {
         return;
     }
@@ -45,6 +56,7 @@ void x3_balloonWorkEnd(void) {
 }
 
 int x3_balloonWorkIsOpen(void) {
+    balloonWorkSync();
     return sWorkOpen;
 }
 

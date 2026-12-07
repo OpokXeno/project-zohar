@@ -3,6 +3,7 @@
 
 #include "x3_battle_tools.h"
 #include "x3_boot.h"
+#include "x3_freecam.h"
 #include "main/battle_shared.h"
 #include "main/battle_stats.h"
 #include "main/fieldAiSlots.h"
@@ -328,6 +329,7 @@ static void describe_unit(void *user, uint64_t tag, char *out, size_t size) {
 /* Studio camera 0's position and the direction it looks in, for the free camera. */
 static void emit_camera(void *user) {
     const XglCamera *camera = x3_xglStudioGetCamera2(0);
+    CameraTravel saved;
     const CameraTravel *travel;
     float at[3], ahead[3];
     const uint32_t colour = RGBA(255, 255, 255, 255);
@@ -335,7 +337,7 @@ static void emit_camera(void *user) {
     (void)user;
     if (!camera)
         return;
-    travel = &camera->travel;
+    travel = x3_freecam_game_camera(&saved) ? &saved : &camera->travel;
     set3(at, travel->position.x, travel->position.y, travel->position.z);
     /* The rotation is about x and y in radians; the camera looks down local -Z (-row 2 of travel->transform). */
     set3(ahead, at[0] - sinf(travel->rotation.y) * cosf(travel->rotation.x) * 2.0f,

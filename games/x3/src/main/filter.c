@@ -9,7 +9,9 @@
 #include "main/step_loop.h"
 #include "main/filter.h"
 #include "x3_draw.h"
+#include "x3_freecam.h"
 #include "x3_page.h"
+#include "zohar/zdbg_freecam.h"
 #include "zohar/zlog.h"
 #include "main/sefGeometry.h"
 #include "vu0_macro.h"
@@ -750,11 +752,15 @@ typedef struct StudioBlockHead {
 extern s64 x3_gSbStudioBlock[];
 #define STUDIO_BLOCK_HEAD (*(StudioBlockHead *)x3_gSbStudioBlock)
 
-/* True when the filter passes must be skipped: the studio block has flag 1 set with its word at +0x18 clear, or the
- * packet buffer is nearly full (xglFilterPacketBudgetExceeded). */
+/* True when the filter passes must be skipped: the studio block has flag 1 set with its word at +0x18 clear, the
+ * packet buffer is nearly full (xglFilterPacketBudgetExceeded), or the free camera's "no filters" switch is on. */
 s32 x3_xglFilterShouldSkip(void) {
     s32 skipFilter;
 
+    /* PORT: the free camera's switch "no filters" leaves the screen filters out (x3_freecam.h). */
+    if ((x3_freecam_draw_switches() & ZDBG_FREECAM_NO_FILTERS) != 0) {
+        return 1;
+    }
     skipFilter = 0;
     if (((s32)(STUDIO_BLOCK_HEAD.studioFlags & 1) && STUDIO_BLOCK_HEAD.unmodeled_18 == 0) ||
         x3_xglFilterPacketBudgetExceeded()) {

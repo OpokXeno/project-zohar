@@ -61,12 +61,15 @@ void x3_ui2d_depth_write(int on) {
 void x3_ui2d_scissor(int x0, int y0, int x1, int y1) {
     ui_init();
     ui.state.scissor_enable = 0;
+    if (x0 <= 0 && y0 <= 0 && x1 >= ZR_GAME_WIDTH - 1 && y1 >= ZR_GAME_HEIGHT - 1) {
+        return;
+    }
     x3_draw_scissor(&ui.state, x0, x1, y0, y1);
     if (!ui.state.scissor_enable) {
         /* An empty rectangle: nothing is drawn until the next scissor. */
         ui.state.scissor_enable = 1;
-        ui.state.scissor[0] = (int16_t)x0;
-        ui.state.scissor[1] = (int16_t)y0;
+        ui.state.scissor[0] = 0;
+        ui.state.scissor[1] = 0;
         ui.state.scissor[2] = 0;
         ui.state.scissor[3] = 0;
     }

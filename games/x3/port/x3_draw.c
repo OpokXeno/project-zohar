@@ -44,6 +44,12 @@ void x3_draw_blend(ZrState *state, int a, int b, int c, int d, int fix) {
         state->blend = ZR_BLEND_DEST_ALPHA;
     } else if (a == 0 && b == 2 && c == 0 && d == 2) {
         state->blend = ZR_BLEND_SOURCE_BY_ALPHA;
+    } else if (a == 0 && b == 2 && c == 2 && d == 2) {
+        /* Cs * FIX / 128: exact for FIX 0 and 0x80 (sdvFlare.c passes FIX 0x80; x3_pageDrawBlend scales vertex colour). */
+        state->blend = fix == 0 ? ZR_BLEND_ZERO : ZR_BLEND_NONE;
+    } else if (a == 0 && b == 2 && c == 1 && d == 2) {
+        /* Cs * Ad (x3_pageDrawBlendMode mode 7): exact when Ad is 1 or destination is black. */
+        state->blend = ZR_BLEND_BY_DEST_ALPHA;
     } else {
         if (!reported) {
             reported = 1;

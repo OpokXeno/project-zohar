@@ -150,14 +150,12 @@ void x3_fontQueueDisplayFrameBuffer(void) {
 #define SCISSOR_MAX(a, b) ((a) > (b) ? (a) : (b))
 #define SCISSOR_MIN(a, b) ((a) < (b) ? (a) : (b))
 
-/* The scissor for the rectangle (left, top) to (right, bottom): an empty or inverted rectangle becomes 0,0,0,0 and the
- * corners clamp to the frame (right at most 511, bottom at most 447). */
+/* The scissor for the rectangle (left, top) to (right, bottom): an empty or inverted rectangle becomes an empty
+ * scissor (nothing drawn) and the corners clamp to the frame (right at most 511, bottom at most 447). */
 void x3_fontQueueScissor(int scissorLeft, int scissorTop, int scissorRight, int scissorBottom) {
     if (scissorLeft >= scissorRight || scissorTop >= scissorBottom) {
-        scissorLeft = 0;
-        scissorTop = 0;
-        scissorRight = 0;
-        scissorBottom = 0;
+        x3_ui2d_scissor(0, 0, -1, -1);
+        return;
     }
     scissorLeft = SCISSOR_MAX(scissorLeft, 0);
     scissorTop = SCISSOR_MAX(scissorTop, 0);
