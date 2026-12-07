@@ -1861,6 +1861,7 @@ int text_import(ZfsSystem *files, const ZGameTextRow *rows, int count,
         /* The puzzle game's messages: written again whole, the positions of the messages as they are. */
         if (name == "puzzle/Message.csv") {
             const std::string path = language_path("mg1", "Message.Dat");
+            const std::string stem = name.substr(7, name.size() - 11);
             std::vector<uint8_t> data;
             std::vector<std::string> texts;
             if (!read_file(files, path, data) || !read_puzzle(data, texts)) {
@@ -1869,7 +1870,7 @@ int text_import(ZfsSystem *files, const ZGameTextRow *rows, int count,
             }
             std::vector<std::string> edited = texts;
             for (int i : list) {
-                const long n = id_number(rows[i].id, "Message");
+                const long n = id_number(rows[i].id, stem);
                 std::string bytes, why;
                 if (n < 0 || !puzzle_row(texts, static_cast<size_t>(n)))
                     refuse(i, "the puzzle messages " + path + " have no text " + rows[i].id);
