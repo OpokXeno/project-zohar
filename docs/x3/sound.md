@@ -59,7 +59,7 @@ Starting a cue on a game channel (`x3_soundCueStart` -> `x3_sndf_channel_start` 
 
 **Levels, pan, pitch and voices.** The driver's synthesis laws sit in single named functions and constants in `port/x3_sound.c`:
 
-- **Levels.** Voice volume scales `0x3FFF` by the squared curve `(level / 127)^2` for game channel volume, velocity (or tone-cue layer level) and tone volume, plus stream-channel volume and expression for sequence cues.
+- **Levels.** Voice volume scales `0x3FFF` linearly by `level / 127` for game channel volume, velocity (or tone-cue layer level) and tone volume, plus stream-channel volume and expression for sequence cues (verified against console recordings of `Master.dap` menu cues, field `1010` ambient loops and opening `7000`).
 - **Pan.** Game channel pan (or 64 when centred), stream-channel pan offset and tone pan offset sum into `0..127` and split stereo output on a quarter-circle sine/cosine curve (centred in mono).
 - **Pitch.** Pitch is `0x1000 * 2^(cents / 1200)`, combining the tone's tune in cents, `(note - 60) * 100` for sequence notes, and 1-byte pitch bend around 64 over the bend range (default 2 semitones).
 - **Voices.** All 48 bank voices are shared. When all 48 are active, a new note steals an idle voice first, then prefers released voices over held ones, lowest priority not above the incoming note, and oldest among ties.
@@ -110,10 +110,11 @@ For DTPK banks, `index.txt` records each sample's file name, rate, loop range, a
 
 `port/x3_sound_probe.c` provides a command-line probe that runs in place of the title screen when passed a `sound=` game argument:
 
-- `sound=number,N[,MODE]` selects an optional layout mode (`0..4`) and plays sound number `N`.
+- `sound=number,N[,MODE[,REPEAT]][,repeat=N][,reverb=N]` selects an optional layout mode (`0..4`), optional reverb return (`reverb=N`), and optional periodic re-trigger (`repeat=N` frames) to play sound number `N`.
 - `sound=bank,PATH[,SLOT[,FRAMES]]` installs a DTPK bank or bank list into `SLOT` (default 16) and steps through every assigned sound number belonging to the loaded slots, logging active voice count and peak output amplitude.
 - `sound=music,NAME` plays `snd\adx\<NAME>.adx` on slot 0.
 - `sound=stream,PATH` plays `PATH` on slot 1.
+- `sound=movie,NAME` plays `mov\<NAME>` through the movie player and its audio stream.
 
 ## Where the code is
 

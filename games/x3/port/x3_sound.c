@@ -81,12 +81,10 @@ static bool voice_active(int voice) {
 
 /* ---- The laws ---- */
 
-/* A level of 0 to 127 as a factor of the voice volume: its square, the curve of MIDI volume and
- * expression. Assumption until compared with the original's sound. */
+/* A level of 0 to 127 as a factor of the voice volume: linear (0..127), verified against
+ * PCSX2 recordings of Master.dap menu cues, field 1010 ambient loops and opening 7000. */
 static double level_curve(int level) {
-    double x = (double)level / LEVEL_MAX;
-
-    return x * x;
+    return (double)level / LEVEL_MAX;
 }
 
 /* The volume of a voice: the game's channel volume, and for a note of an event stream its channel
