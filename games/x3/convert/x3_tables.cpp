@@ -70,9 +70,22 @@ const zgc::GameTextFont &text_font() {
  * the start of the section, and the texts follow the records in the order the records name them, each
  * ended by a zero byte, the section padded to four bytes. */
 
-const char kBatDatPath[] = "bat\\us\\batdat.bin";
+const char *const kLanguages[] = {"us", "jp", "en", "de", "fr", "it", "es", "zh", "ko"};
 const size_t kBatDatRoom = 0x20000; /* BATTLE_DATA_BYTES */
 const int kSections = 28;
+
+std::string detect_batdat_path(ZfsSystem *files) {
+    if (files) {
+        for (const char *code : kLanguages) {
+            const std::string path = std::string("bat\\") + code + "\\batdat.bin";
+            if (ZfsFile *f = zfs_open(files, path.c_str())) {
+                zfs_close(f);
+                return path;
+            }
+        }
+    }
+    return "bat\\us\\batdat.bin";
+}
 
 enum Section {
     S_PARTY = 0,     /* 0x08: units 1 to 17 */
@@ -164,14 +177,14 @@ int16_t s16(const uint8_t *p) {
     return static_cast<int16_t>(zgc::read_le(p, 2));
 }
 
-std::string bat_error(const std::string &text) {
-    return std::string(kBatDatPath) + ": " + text;
+std::string bat_error(const std::string &path, const std::string &text) {
+    return path + ": " + text;
 }
 
-bool parse_batdat(const std::vector<uint8_t> &d, BatDat &bat, std::string &error) {
+bool parse_batdat(const std::string &path, const std::vector<uint8_t> &d, BatDat &bat, std::string &error) {
     const size_t header = sizeof(bat.header);
     if (d.size() < header || zgc::read_le(d.data(), 4) != kSections) {
-        error = bat_error("not the battle data file: it does not start with 28 sections");
+        error = bat_error(path, "not the battle data file: it does not start with 28 sections");
         return false;
     }
     std::memcpy(bat.header, d.data(), header);
@@ -181,7 +194,7 @@ bool parse_batdat(const std::vector<uint8_t> &d, BatDat &bat, std::string &error
     offsets[kSections] = static_cast<uint32_t>(d.size());
     for (int t = 0; t < kSections; t++) {
         if (offsets[t] < header || offsets[t] > offsets[t + 1] || offsets[t + 1] > d.size()) {
-            error = bat_error("section " + std::to_string(t) + " lies outside the file");
+            error = bat_error(path, "section " + std::to_string(t) + " lies outside the file");
             return false;
         }
         BatSection &s = bat.sections[t];
@@ -195,7 +208,7 @@ bool parse_batdat(const std::vector<uint8_t> &d, BatDat &bat, std::string &error
             continue;
         }
         if (size < rs) {
-            error = bat_error("section " + std::to_string(t) + " has no records");
+            error = bat_error(path, "section " + std::to_string(t) + " has no records");
             return false;
         }
         /* The first text follows the last record. */
@@ -203,7 +216,7 @@ bool parse_batdat(const std::vector<uint8_t> &d, BatDat &bat, std::string &error
         s.count =
             first > 0 && static_cast<size_t>(first) % rs == 0 ? static_cast<int>(static_cast<size_t>(first) / rs) : 0;
         if (s.count <= 0 || s.count * rs > size) {
-            error = bat_error("section " + std::to_string(t) + " does not start with its records");
+            error = bat_error(path, "section " + std::to_string(t) + " does not start with its records");
             return false;
         }
         s.records.assign(d.begin() + static_cast<long>(start), d.begin() + static_cast<long>(start + s.count * rs));
@@ -220,7 +233,7 @@ bool parse_batdat(const std::vector<uint8_t> &d, BatDat &bat, std::string &error
                 const uint8_t *p = d.data() + start + static_cast<size_t>(at);
                 const void *zero = at < 0 ? nullptr : std::memchr(p, 0, size - static_cast<size_t>(at));
                 if (!zero) {
-                    error = bat_error("a text of section " + std::to_string(t) + " lies outside it");
+                    error = bat_error(path, "a text of section " + std::to_string(t) + " lies outside it");
                     return false;
                 }
                 text.bytes.assign(reinterpret_cast<const char *>(p), static_cast<const uint8_t *>(zero) - p);
@@ -231,7 +244,7 @@ bool parse_batdat(const std::vector<uint8_t> &d, BatDat &bat, std::string &error
 
 /* The file again: the header, then each section, its texts after its records in the order of the
  * records. The game's file comes back byte for byte when nothing changed. */
-bool build_batdat(const BatDat &bat, std::vector<uint8_t> &out, std::string &error) {
+bool build_batdat(const std::string &path, const BatDat &bat, std::vector<uint8_t> &out, std::string &error) {
     out.assign(bat.header, bat.header + sizeof(bat.header));
     for (int t = 0; t < kSections; t++) {
         const BatSection &s = bat.sections[t];
@@ -251,8 +264,8 @@ bool build_batdat(const BatDat &bat, std::vector<uint8_t> &out, std::string &err
                     continue;
                 const size_t at = records.size() + texts.size();
                 if (at > 0x7FFF) {
-                    error = bat_error("the texts of section " + std::to_string(t) +
-                                      " outgrow the 32,767 bytes their offsets reach");
+                    error = bat_error(path, "the texts of section " + std::to_string(t) +
+                                                " outgrow the 32,767 bytes their offsets reach");
                     return false;
                 }
                 zgc::write_le(records.data() + r * rs + slots[k], 2, static_cast<uint32_t>(at));
@@ -266,8 +279,9 @@ bool build_batdat(const BatDat &bat, std::vector<uint8_t> &out, std::string &err
     }
     zgc::write_le(out.data() + 4, 4, static_cast<uint32_t>(out.size()));
     if (out.size() > kBatDatRoom) {
-        error = bat_error("the file would be " + std::to_string(out.size()) +
-                          " bytes, more than the game's buffer of " + std::to_string(kBatDatRoom) + " bytes for it");
+        error = bat_error(path, "the file would be " + std::to_string(out.size()) +
+                                    " bytes, more than the game's buffer of " + std::to_string(kBatDatRoom) +
+                                    " bytes for it");
         return false;
     }
     return true;
@@ -1013,12 +1027,12 @@ void copy_error(char *error, size_t size, const std::string &text) {
         std::snprintf(error, size, "%s", text.c_str());
 }
 
-void export_bat(const BatDat &bat, const Names &names, const BatTableSpec &spec,
+void export_bat(const std::string &bat_path, const BatDat &bat, const Names &names, const BatTableSpec &spec,
                 void (*table)(void *user, const ZGameTable *table), void *user) {
     const zgc::GameTextFont &font = text_font();
     zgc::DataTable out;
     out.name = spec.file;
-    out.source = kBatDatPath;
+    out.source = bat_path;
     out.columns = {"id"};
     if (spec.row_name != NAME_NONE)
         out.columns.push_back(kInfoNameColumn);
@@ -1343,18 +1357,19 @@ int table_export(ZfsSystem *files, void (*table)(void *user, const ZGameTable *t
     if (!files || !table)
         return Z_ERROR_INVALID_ARGUMENT;
     int tables = 0;
+    const std::string bat_path = detect_batdat_path(files);
     std::vector<uint8_t> data;
-    if (read_file(files, kBatDatPath, data)) {
+    if (read_file(files, bat_path, data)) {
         BatDat bat;
         std::string why;
-        if (!parse_batdat(data, bat, why)) {
+        if (!parse_batdat(bat_path, data, bat, why)) {
             copy_error(error, error_size, why);
             return Z_ERROR_FORMAT;
         }
         Names names;
         fill_names(bat, names);
         for (const BatTableSpec &spec : bat_specs()) {
-            export_bat(bat, names, spec, table, user);
+            export_bat(bat_path, bat, names, spec, table, user);
             tables++;
         }
     }
@@ -1401,6 +1416,7 @@ int table_import(ZfsSystem *files, const ZGameTableCell *cells, int count,
                 for (const zgc::CellEdit &e : t.second)
                     report(e.index, "the game has no table " + t.first);
     }
+    const std::string bat_path = detect_batdat_path(files);
     const zgc::GameTextFont &font = text_font();
     BatDat bat;
     bool bat_read = false, bat_changed = false;
@@ -1409,11 +1425,11 @@ int table_import(ZfsSystem *files, const ZGameTableCell *cells, int count,
         if (bat_read)
             return Z_OK;
         std::string why;
-        if (!read_file(files, kBatDatPath, bat_bytes)) {
-            copy_error(error, error_size, std::string("cannot read ") + kBatDatPath);
+        if (!read_file(files, bat_path, bat_bytes)) {
+            copy_error(error, error_size, "cannot read " + bat_path);
             return Z_ERROR_IO;
         }
-        if (!parse_batdat(bat_bytes, bat, why)) {
+        if (!parse_batdat(bat_path, bat_bytes, bat, why)) {
             copy_error(error, error_size, why);
             return Z_ERROR_FORMAT;
         }
@@ -1522,7 +1538,7 @@ int table_import(ZfsSystem *files, const ZGameTableCell *cells, int count,
     if (bat_changed) {
         std::vector<uint8_t> out;
         std::string why;
-        if (!build_batdat(bat, out, why)) {
+        if (!build_batdat(bat_path, bat, out, why)) {
             /* Too large: every cell of the file is refused. */
             for (const BatTableSpec &spec : bat_specs()) {
                 auto found = by_table.find(spec.file);
@@ -1531,14 +1547,14 @@ int table_import(ZfsSystem *files, const ZGameTableCell *cells, int count,
                         report(e.index, why);
             }
         } else if (file && out != bat_bytes) {
-            file(user, kBatDatPath, out.data(), out.size());
+            file(user, bat_path.c_str(), out.data(), out.size());
         }
     }
     auto shops = by_table.find(kShopTable);
     if (shops != by_table.end() && !shops->second.empty()) {
         /* The item tables the lists are checked against, when the game has the battle data file. */
         std::string why;
-        if (!bat_read && read_file(files, kBatDatPath, bat_bytes) && parse_batdat(bat_bytes, bat, why))
+        if (!bat_read && read_file(files, bat_path, bat_bytes) && parse_batdat(bat_path, bat_bytes, bat, why))
             bat_read = true;
         import_shops(files, shops->second, bat_read ? &bat : nullptr, file, user, report);
     }

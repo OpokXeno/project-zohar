@@ -290,7 +290,7 @@ if(Python3_FOUND)
     # Every float operation of the game code whose result can differ from the console's follows the
     # console's rules. Reads the syntax trees of the compiler that builds the game code.
     if(TARGET zohar_x1_main AND CMAKE_GENERATOR MATCHES "Ninja|Makefiles")
-        foreach(_game x1 x2)
+        foreach(_game x1 x2 x3)
             add_test(NAME ${_game}_float_pass_report COMMAND ${Python3_EXECUTABLE}
                      ${PROJECT_SOURCE_DIR}/tools/port/float_pass.py --game ${_game} --build ${CMAKE_BINARY_DIR} report)
         endforeach()
@@ -373,7 +373,7 @@ set_tests_properties(test_sound_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900
 
 # The sizes of the text cells that the text hooks of mods check are those of the game sources.
 if(Python3_FOUND)
-    foreach(_game x1 x2)
+    foreach(_game x1 x2 x3)
         add_test(NAME ${_game}_text_cells_check
             COMMAND ${Python3_EXECUTABLE} tools/translation/text_cells.py --game ${_game} inc --check
             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})

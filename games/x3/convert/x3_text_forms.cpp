@@ -289,10 +289,24 @@ void emit(void (*row)(void *, const ZGameTextRow *), void *user, const std::stri
 }
 
 /* The language folder of the release's files (mnu\xx\..., the code that xglGetLanguageCode gives). */
-const char kLanguage[] = "us";
+const char *const kLanguages[] = {"us", "jp", "en", "de", "fr", "it", "es", "zh", "ko"};
+thread_local std::string current_language = "us";
+
+std::string detect_language(ZfsSystem *files) {
+    if (files) {
+        for (const char *code : kLanguages) {
+            const std::string probe = std::string("mnu\\") + code + "\\menutext.txd";
+            if (ZfsFile *f = zfs_open(files, probe.c_str())) {
+                zfs_close(f);
+                return code;
+            }
+        }
+    }
+    return "us";
+}
 
 std::string language_path(const char *folder, const std::string &name) {
-    return std::string(folder) + "\\" + kLanguage + "\\" + name;
+    return std::string(folder) + "\\" + (current_language.empty() ? std::string("us") : current_language) + "\\" + name;
 }
 
 /* ---- Scripts ----
@@ -683,8 +697,11 @@ const TxdFile kTxdFiles[] = {
 
 /* The system messages the program shows its own text for (systemMessageTable.c, sComputerMessages):
  * the messages about the memory card, which the table of the program holds as entries of menus.csv. */
-const int kReplacedMessages[] = {422, 602, 603, 605, 606, 608, 650, 651, 652, 653, 654,
-                                 655, 656, 657, 660, 662, 663, 664, 665, 666, 826};
+const int kReplacedMessages[] = {
+#define X3_COMPUTER_MESSAGE(index, text_id) index,
+#include "../include/x3_computer_messages.inc"
+#undef X3_COMPUTER_MESSAGE
+};
 
 bool replaced_message(size_t n) {
     for (int k : kReplacedMessages)
@@ -1141,8 +1158,7 @@ struct Cell {
 };
 
 const Cell kCells[] = {
-    {"main", "movie_dolby_on_text", 3},   {"main", "movie_dolby_off_text", 4},   {"main", "g_panel_no_label", 4},
-    {"ov04", "g_result_times_text", 168}, {"ov04", "g_result_scores_text", 168},
+#include "x3_text_cells.inc"
 };
 
 int cell_size(const std::string &unit, const std::string &key) {
@@ -1400,7 +1416,7 @@ int export_container(ZfsSystem *files, const ContainerFile &c, RowFn row, void *
 }
 
 int export_narration(ZfsSystem *files, const char *file_name, RowFn row, void *user) {
-    const std::string path = "mnu\\pse\\" + std::string(kLanguage) + "\\" + file_name;
+    const std::string path = language_path("mnu\\pse", file_name);
     std::vector<uint8_t> data;
     if (!read_file(files, path, data))
         return 0;
@@ -1509,6 +1525,7 @@ int text_export(ZfsSystem *files, const char *const *paths, int path_count,
     (void)error_size;
     if (!files || !row || (path_count > 0 && !paths))
         return Z_ERROR_INVALID_ARGUMENT;
+    current_language = detect_language(files);
     std::vector<std::string> sorted;
     std::set<std::string> chosen;
     for (int i = 0; i < path_count; i++)
@@ -1534,7 +1551,7 @@ int text_export(ZfsSystem *files, const char *const *paths, int path_count,
         if (has(language_path("mnu", kTxdFiles[k].name)))
             count += export_txd(files, kTxdFiles[k], row, user);
     for (const char *narration : kNarrations)
-        if (has("mnu\\pse\\" + std::string(kLanguage) + "\\" + narration))
+        if (has(language_path("mnu\\pse", narration)))
             count += export_narration(files, narration, row, user);
     for (const CaptionFolder &folder : kCaptionFolders)
         for (const std::string &path : sorted) {
@@ -1564,6 +1581,7 @@ int text_import(ZfsSystem *files, const ZGameTextRow *rows, int count,
     (void)error_size;
     if (!files || !file || count < 0 || (count > 0 && !rows))
         return Z_ERROR_INVALID_ARGUMENT;
+    current_language = detect_language(files);
     auto refuse = [&](int index, const std::string &why) {
         if (problem)
             problem(user, index, why.c_str());
@@ -1768,7 +1786,7 @@ int text_import(ZfsSystem *files, const ZGameTextRow *rows, int count,
             for (const char *n : kNarrations)
                 if (file_stem(n) == stem)
                     narration = n;
-            const std::string path = narration ? "mnu\\pse\\" + std::string(kLanguage) + "\\" + narration : "";
+            const std::string path = narration ? language_path("mnu\\pse", narration) : "";
             std::vector<uint8_t> data;
             if (!narration || !read_file(files, path, data)) {
                 refuse_all(list, "the game has no narration " + stem);

@@ -11,7 +11,8 @@
  *   glyphs  the glyphs a text mod adds to the font (x3_glyph_patch.h)
  *
  * The pictures of a twin (<path>.edit/NN.png) are read by the renderer itself and are no form here.
- * No container is split into members yet: the Xc containers are packed, and a mod replaces one whole. */
+ * Effect files (*.esd, *.esp) are split as chunk lists (engine/zgc_container.h). The Xc containers
+ * are packed, and a mod replaces one whole. */
 #include "x3_convert.h"
 #include "x3_glyph_patch.h"
 #include "x3_model_forms.h"
@@ -20,9 +21,11 @@
 #include "x3_tables.h"
 #include "x3_text_forms.h"
 
+#include "engine/zgc_container.h"
 #include "zohar/zgame.h"
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -30,29 +33,70 @@ namespace x3 {
 
 namespace {
 
+std::string lower_text(const std::string &text) {
+    std::string lower = text;
+    for (char &c : lower)
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c - 'A' + 'a');
+    return lower;
+}
+
+bool ends_with(const std::string &text, const char *suffix) {
+    const size_t n = std::strlen(suffix);
+    return text.size() >= n && text.compare(text.size() - n, n, suffix) == 0;
+}
+
+bool is_effect_path(const std::string &path) {
+    const std::string lower = lower_text(path);
+    return ends_with(lower, ".esd") || ends_with(lower, ".esp");
+}
+
 void copy_error(char *out, size_t size, const std::string &text) {
     if (out && size)
         std::snprintf(out, size, "%s", text.c_str());
 }
 
 bool hook_is_container(const char *path) {
-    (void)path;
-    return false;
+    return path && is_effect_path(path);
 }
 
 int hook_split(const char *path, const void *data, size_t size,
                void (*member)(void *user, int index, const void *data, size_t size), void *user, char *error,
                size_t error_size) {
-    (void)path, (void)data, (void)size, (void)member, (void)user;
-    copy_error(error, error_size, "not a container");
-    return Z_ERROR_INVALID_ARGUMENT;
+    if (!hook_is_container(path) || !data) {
+        copy_error(error, error_size, "not a container");
+        return Z_ERROR_INVALID_ARGUMENT;
+    }
+    std::vector<std::vector<uint8_t>> members;
+    std::string why;
+    const uint8_t *bytes = static_cast<const uint8_t *>(data);
+    if (!zgc::chunk_list_split(bytes, size, members, why)) {
+        copy_error(error, error_size, why);
+        return Z_ERROR_FORMAT;
+    }
+    for (size_t k = 0; k < members.size(); k++)
+        member(user, static_cast<int>(k), members[k].data(), members[k].size());
+    return static_cast<int>(members.size());
 }
 
 int hook_join(const char *path, const void *original, size_t size, const ZGameBytes *members, int count,
               void (*out)(void *user, const void *data, size_t size), void *user, char *error, size_t error_size) {
-    (void)path, (void)original, (void)size, (void)members, (void)count, (void)out, (void)user;
-    copy_error(error, error_size, "not a container");
-    return Z_ERROR_INVALID_ARGUMENT;
+    if (!hook_is_container(path) || !original || count < 0 || (count > 0 && !members)) {
+        copy_error(error, error_size, "not a container");
+        return Z_ERROR_INVALID_ARGUMENT;
+    }
+    std::vector<zgc::MemberBytes> list;
+    for (int k = 0; k < count; k++)
+        list.push_back({static_cast<const uint8_t *>(members[k].data), members[k].size});
+    std::vector<uint8_t> bytes;
+    std::string why;
+    const uint8_t *from = static_cast<const uint8_t *>(original);
+    if (!zgc::chunk_list_join(from, size, list, bytes, why)) {
+        copy_error(error, error_size, why);
+        return Z_ERROR_FORMAT;
+    }
+    out(user, bytes.data(), bytes.size());
+    return Z_OK;
 }
 
 bool hook_feeds_twins(const char *path) {
@@ -108,6 +152,8 @@ int hook_export_forms(ZfsSystem *files, const char *path, const void *data, size
         copy_error(error, error_size, why);
         return count;
     }
+    if (hook_is_container(path))
+        return count;
     std::vector<zgc::FormFile> models;
     const int result = export_model_forms(files, path, bytes, size, models, why);
     if (result < 0) {
@@ -171,7 +217,7 @@ int hook_import_forms(ZfsSystem *files, const char *path, const void *data, size
 } // namespace x3
 
 extern "C" const ZGameModding x3_game_modding = {
-    2,
+    3,
     x3::hook_is_container,
     x3::hook_split,
     x3::hook_join,

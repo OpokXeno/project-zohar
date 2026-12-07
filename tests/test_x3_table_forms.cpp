@@ -21,6 +21,7 @@
 #include "zohar/zgame.h"
 #include "zohar/zmod.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -216,6 +217,215 @@ void test_glyph_patch(const std::string &work) {
     ZTEST_CHECK(!x3::apply_glyph_patch(path, font, name, out, lines, why));
 }
 
+/* Real-font glyph patch check on mnu\us\font1.bin: verifies that the original font's width table
+ * stores exact first and last inked columns (and 0, 19 for blank glyphs), and that x3::glyph_patch
+ * patches the real font cleanly while preserving other planes and producing a valid font twin. */
+void test_real_font_glyph_patch(ZfsSystem *files, const std::string &work) {
+    const std::string original = read_entry(files, "mnu\\us\\font1.bin");
+    ZTEST_CHECK_EQ(original.size(), x3::kFontFileSize);
+    if (original.size() != x3::kFontFileSize)
+        return;
+    const auto *orig = reinterpret_cast<const uint8_t *>(original.data());
+    int span_mismatches = 0, inked_glyphs = 0, blank_glyphs = 0;
+    for (uint32_t g = 0; g < 0x180; g++) {
+        const uint32_t img = 0x240u + g;
+        const uint32_t plane = img >> 10;
+        const size_t off = static_cast<size_t>(img & (x3::kFontImages - 1)) * x3::kFontImageSize;
+        int first = -1, last = -1;
+        for (int y = 0; y < 24; y++)
+            for (int x = 0; x < 20; x++)
+                if (((orig[off + static_cast<size_t>(y * 20 + x)] >> (plane * 2)) & 3u) != 0) {
+                    first = first < 0 || x < first ? x : first;
+                    last = x > last ? x : last;
+                }
+        const uint8_t e0 = orig[x3::kFontSpanTableOffset + static_cast<size_t>(g) * 2];
+        const uint8_t e1 = orig[x3::kFontSpanTableOffset + static_cast<size_t>(g) * 2 + 1];
+        if (first < 0) {
+            blank_glyphs++;
+            if (e0 != 0 || e1 != 19)
+                span_mismatches++;
+        } else {
+            inked_glyphs++;
+            if (e0 != first || e1 != last)
+                span_mismatches++;
+        }
+    }
+    ZTEST_CHECK(inked_glyphs > 0);
+    ZTEST_CHECK_EQ(span_mismatches, 0);
+
+    std::string rows;
+    for (int y = 0; y < 24; y++)
+        rows += y == 3 ? "|   #+.              |\n" : "|                    |\n";
+    const std::string path = work + "/x3_real_patch.txt";
+    std::ofstream(path, std::ios::binary)
+        << "font mnu\\us\\font1.bin\nglyph byte e9\nwidth auto\n" << rows << "glyph proportional 41\nwidth 2 14\n"
+        << rows;
+    struct Patched {
+        std::map<std::string, std::vector<uint8_t>> files;
+        std::vector<std::string> notes;
+    } patched;
+    char error[512] = "";
+    const int r = x3::glyph_patch(
+        files, path.c_str(),
+        [](void *user, const char *key, const void *data, size_t size) {
+            const auto *p = static_cast<const uint8_t *>(data);
+            static_cast<Patched *>(user)->files[key].assign(p, p + size);
+        },
+        [](void *user, const char *text) { static_cast<Patched *>(user)->notes.push_back(text); }, &patched, error,
+        sizeof(error));
+    ZTEST_CHECK_EQ(r, Z_OK);
+    ZTEST_CHECK_EQ(patched.files.size(), 1u);
+    ZTEST_CHECK_EQ(patched.notes.size(), 2u);
+    auto it = patched.files.find("mnu\\us\\font1.bin");
+    ZTEST_CHECK(it != patched.files.end() && it->second.size() == x3::kFontFileSize);
+    if (it != patched.files.end() && it->second.size() == x3::kFontFileSize) {
+        const std::vector<uint8_t> &out = it->second;
+        const size_t fixed = x3::kFontImageSize * 361 + 3 * 20;
+        const size_t proportional = x3::kFontImageSize * 937 + 3 * 20;
+        const size_t prop_41 = x3::kFontImageSize * (0x41 + 0x240) + 3 * 20;
+        ZTEST_CHECK_EQ(out[fixed + 3] & 3u, 3u);
+        ZTEST_CHECK_EQ(out[fixed + 4] & 3u, 2u);
+        ZTEST_CHECK_EQ(out[fixed + 5] & 3u, 1u);
+        ZTEST_CHECK_EQ(out[fixed + 3] & 0xFCu, orig[fixed + 3] & 0xFCu);
+        ZTEST_CHECK_EQ(out[proportional + 3] & 3u, 3u);
+        ZTEST_CHECK_EQ(out[proportional + 4] & 3u, 2u);
+        ZTEST_CHECK_EQ(out[proportional + 5] & 3u, 1u);
+        ZTEST_CHECK_EQ(out[proportional + 3] & 0xFCu, orig[proportional + 3] & 0xFCu);
+        ZTEST_CHECK_EQ(out[prop_41 + 3] & 3u, 3u);
+        ZTEST_CHECK_EQ(out[x3::kFontSpanTableOffset + 361 * 2], 3u);
+        ZTEST_CHECK_EQ(out[x3::kFontSpanTableOffset + 361 * 2 + 1], 5u);
+        ZTEST_CHECK_EQ(out[x3::kFontSpanTableOffset + 0x41 * 2], 2u);
+        ZTEST_CHECK_EQ(out[x3::kFontSpanTableOffset + 0x41 * 2 + 1], 14u);
+        ZTEST_CHECK(std::equal(out.begin() + static_cast<long>(x3::kFontMarkSheetOffset), out.end(),
+                               orig + x3::kFontMarkSheetOffset));
+        std::vector<uint8_t> twin;
+        std::string why;
+        ZTEST_CHECK(x3::build_font_twin(out.data(), out.size(), twin, why));
+        ZTEST_CHECK(!twin.empty());
+    }
+    std::printf("x3: real font1.bin checked (%d inked, %d blank proportional glyphs) and patched\n", inked_glyphs,
+                blank_glyphs);
+}
+
+/* Effect chunk-list containers (.esd and .esp) in main.zpk: every non-empty container splits and
+ * joins back byte for byte, and a replaced member round-trips with the other members intact. */
+void test_effect_containers(const Game &g, ZfsSystem *files) {
+    ZTEST_CHECK_EQ(g.modding->version, 3u);
+    ZTEST_CHECK(g.modding->is_container("ef\\esd\\pe700\\pe715_001.esd"));
+    ZTEST_CHECK(g.modding->is_container("ef\\esp\\pe511.ESP"));
+    ZTEST_CHECK(!g.modding->is_container("mnu\\us\\font1.bin"));
+    ZTEST_CHECK(!g.modding->is_container(nullptr));
+
+    const std::string main_pack = std::string(g.folder) + "/" + g.packs[0];
+    int error_code = 0;
+    ZpkPack *pack = zpk_open(main_pack.c_str(), &error_code);
+    ZTEST_CHECK(pack != nullptr);
+    if (!pack)
+        return;
+
+    struct Members {
+        std::vector<std::vector<uint8_t>> list;
+    };
+    auto take = [](void *user, int index, const void *data, size_t size) {
+        auto &m = *static_cast<Members *>(user);
+        if (static_cast<size_t>(index) >= m.list.size())
+            m.list.resize(static_cast<size_t>(index) + 1);
+        const auto *p = static_cast<const uint8_t *>(data);
+        m.list[static_cast<size_t>(index)].assign(p, p + size);
+    };
+    auto append = [](void *user, const void *data, size_t size) {
+        auto &out = *static_cast<std::vector<uint8_t> *>(user);
+        const auto *p = static_cast<const uint8_t *>(data);
+        out.insert(out.end(), p, p + size);
+    };
+    auto do_split = [&](const std::string &path, const std::vector<uint8_t> &data, Members &out) {
+        char err[256] = "";
+        out.list.clear();
+        return g.modding->split(path.c_str(), data.data(), data.size(), take, &out, err, sizeof(err)) >= 0;
+    };
+    auto do_join = [&](const std::string &path, const std::vector<uint8_t> &original,
+                       const std::vector<std::vector<uint8_t>> &members, std::vector<uint8_t> &out) {
+        std::vector<ZGameBytes> list;
+        for (const std::vector<uint8_t> &b : members)
+            list.push_back({b.data(), b.size()});
+        char err[256] = "";
+        out.clear();
+        return g.modding->join(path.c_str(), original.data(), original.size(), list.data(),
+                               static_cast<int>(list.size()), append, &out, err, sizeof(err)) == Z_OK;
+    };
+
+    uint64_t containers = 0, exact = 0, replaced = 0, total_members = 0, empty_skipped = 0;
+    bool checked_export_forms = false;
+    std::vector<std::string> failed;
+    for (uint64_t i = 0, n = zpk_entry_count(pack); i < n; i++) {
+        ZpkEntryInfo info;
+        if (zpk_entry_info(pack, i, &info) != Z_OK || !g.modding->is_container(info.key))
+            continue;
+        const std::string path = info.key;
+        std::vector<uint8_t> data(static_cast<size_t>(info.size)), back;
+        if (!data.empty())
+            zpk_read(pack, i, 0, data.data(), data.size());
+        containers++;
+        Members m;
+        if (data.empty()) {
+            ZTEST_CHECK(!do_split(path, data, m));
+            empty_skipped++;
+            continue;
+        }
+        if (!do_split(path, data, m)) {
+            failed.push_back(path + " (split)");
+            continue;
+        }
+        total_members += m.list.size();
+        if (do_join(path, data, m.list, back) && back == data)
+            exact++;
+        else
+            failed.push_back(path + " (join)");
+        if (!checked_export_forms && !m.list.empty() && g.modding->export_forms) {
+            checked_export_forms = true;
+            char err[256] = "";
+            int forms = 0;
+            const int exported = g.modding->export_forms(
+                files, path.c_str(), data.data(), data.size(),
+                [](void *user, const char *, const void *, size_t) { (*static_cast<int *>(user))++; }, &forms, err,
+                sizeof(err));
+            ZTEST_CHECK_EQ(exported, 0);
+            ZTEST_CHECK_EQ(forms, 0);
+        }
+        if (m.list.empty())
+            continue;
+        std::vector<std::vector<uint8_t>> changed = m.list;
+        std::vector<uint8_t> &last = changed.back();
+        last.resize(last.size() + 100, 0);
+        Members again;
+        if (do_join(path, data, changed, back) && do_split(path, back, again) && again.list.size() == m.list.size()) {
+            bool same = true;
+            for (size_t k = 0; k + 1 < m.list.size(); k++)
+                same = same && again.list[k] == m.list[k];
+            const std::vector<uint8_t> &got = again.list.back();
+            same = same && got.size() >= last.size() && last.size() >= 8 &&
+                   std::equal(last.begin() + 8, last.end(), got.begin() + 8);
+            replaced += same ? 1 : 0;
+            if (!same)
+                failed.push_back(path + " (member)");
+        } else {
+            failed.push_back(path + " (replaced member)");
+        }
+    }
+    zpk_close(pack);
+    std::printf("%s: %llu effect containers (%llu empty skipped), %llu members, %llu joined back byte for byte, "
+                "%llu with a replaced member\n",
+                g.id, static_cast<unsigned long long>(containers), static_cast<unsigned long long>(empty_skipped),
+                static_cast<unsigned long long>(total_members), static_cast<unsigned long long>(exact),
+                static_cast<unsigned long long>(replaced));
+    for (size_t k = 0; k < failed.size() && k < 20; k++)
+        std::printf("  failed: %s\n", failed[k].c_str());
+    ZTEST_CHECK(containers > 0);
+    ZTEST_CHECK(exact > 0);
+    ZTEST_CHECK(replaced > 0);
+    ZTEST_CHECK_EQ(failed.size(), 0u);
+}
+
 /* The changes a game's data must show: per game, edits and the cells they give, and edits refused. */
 struct Case {
     Edit edit;
@@ -363,6 +573,8 @@ void test_game(const Game &g, const std::string &work, bool &ran) {
     ZTEST_CHECK_EQ(cells_changed(tables, edited), expected_changes);
     std::printf("%s: %zu edits, %d cells changed as asked, %zu refused, %zu files written\n", g.id, cases.size(),
                 expected_changes, refused.size(), result.files.size());
+    test_real_font_glyph_patch(files, work);
+    test_effect_containers(g, files);
     zfs_destroy(view);
     zfs_destroy(files);
 }
