@@ -36,10 +36,18 @@ enum {
 #define GR_DARKEN_FIX 17
 
 static struct {
-    int source;   /* GR_WORK_ */
-    int darken;   /* grFillFrame steps over the capture */
-    int aux_open; /* the draws go to the work page */
+    int source;         /* GR_WORK_ */
+    int darken;         /* grFillFrame steps over the capture */
+    int aux_open;       /* the draws go to the work page */
+    uint32_t aux_frame; /* x2_frame_drawn() when aux_open was set */
 } grWork;
+
+static int grAuxOpen(void) {
+    if (grWork.aux_open && grWork.aux_frame != x2_frame_drawn()) {
+        grWork.aux_open = 0;
+    }
+    return grWork.aux_open;
+}
 
 /* The scissor register of the original, for the 2D draws that apply it (x2_grScissorApply). */
 static struct {
@@ -69,7 +77,7 @@ void x2_grScissorApply(ZrState *state) {
     }
     if (grScissor.rows_only) {
         /* Columns over the whole frame reach the sides of a wider picture too. */
-        extend = grWork.aux_open ? 0 : x2_frame_picture_extend();
+        extend = grAuxOpen() ? 0 : x2_frame_picture_extend();
         x2_draw_scissor(state, -extend, GR_FRAME_WIDTH - 1 + extend, grScissor.y0, grScissor.y1);
     } else {
         x2_draw_scissor(state, grScissor.x0, grScissor.x1, grScissor.y0, grScissor.y1);
@@ -90,12 +98,13 @@ static void grEmitFrame(int frameBase, int width_pages, int psm) {
         return;
     }
     if (frameBase == x2_sRender.vram.work_buffer_base) {
-        if (!grWork.aux_open) {
+        if (!grAuxOpen()) {
             zr_target_aux_begin(frame, GR_FRAME_WIDTH, GR_FRAME_HEIGHT);
             grWork.aux_open = 1;
+            grWork.aux_frame = x2_frame_drawn();
         }
         grWork.source = GR_WORK_AUX;
-    } else if (grWork.aux_open) {
+    } else if (grAuxOpen()) {
         zr_target_aux_end(frame);
         grWork.aux_open = 0;
     }
@@ -264,7 +273,7 @@ static void grEmitCopyFrame(int dstBase, int srcBase, int psm) {
         return;
     }
     if (dstBase == work) {
-        if (grWork.aux_open) {
+        if (grAuxOpen()) {
             zr_target_aux_end(frame);
             grWork.aux_open = 0;
         }
@@ -310,7 +319,7 @@ void x2_grCopyFrame(u16 dstBase, u16 srcBase) {
 static void grEmitFillFrame(void) {
     ZrFrame *frame = x2_frame_current();
 
-    if (frame != 0 && grWork.aux_open) {
+    if (frame != 0 && grAuxOpen()) {
         zr_target_aux_end(frame);
         grWork.aux_open = 0;
     }

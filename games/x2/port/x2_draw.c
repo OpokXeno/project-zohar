@@ -42,6 +42,8 @@ void x2_draw_blend(ZrState *state, int a, int b, int c, int d, int fix) {
         state->blend = ZR_BLEND_DIFFERENCE;
     } else if (a == 1 && b == 0 && c == 1 && d == 0) {
         state->blend = ZR_BLEND_DEST_ALPHA;
+    } else if (a == 0 && b == 2 && c == 0 && d == 2) {
+        state->blend = ZR_BLEND_SOURCE_BY_ALPHA;
     } else {
         if (!reported) {
             reported = 1;

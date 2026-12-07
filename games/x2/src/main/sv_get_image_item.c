@@ -736,6 +736,31 @@ void x2_svDrawSendViewSetup(void) {
     XglCamera *camera;
 
     camera = x2_xglStudioGetActiveCamera();
+    /* PORT: match the original's SCISSOR_1 from the camera's window so event letterbox bands
+     * clip smoke, rain, sky and fire effects. Full-frame windows leave scissor off so wide-picture
+     * effect_cover draws span the sides; vertical-only letterbox windows in 2D sprite mode span
+     * horizontally after anchor placement while still clipping top and bottom bands. */
+    if (camera != 0) {
+        const Vector4 *window = &camera->screen.window;
+        int sx0 = (int)window->x;
+        int sy0 = (int)window->y;
+        int sx1 = (int)window->z;
+        int sy1 = (int)window->w;
+        int fullWidth = sx0 <= 0 && sx1 >= x2_sRender.reso.frame_width;
+        int fullHeight = sy0 <= 0 && sy1 >= x2_sRender.reso.frame_height;
+
+        if (sx1 > sx0 && sy1 > sy0 && !(fullWidth && fullHeight)) {
+            if (x2__draw3D == 1 && fullWidth) {
+                sx0 = -1024;
+                sx1 = 1536;
+            }
+            x2_effect_view_set_scissor(1, sx0, sy0, sx1 - sx0, sy1 - sy0);
+        } else {
+            x2_effect_view_set_scissor(0, 0, 0, 0, 0);
+        }
+    } else {
+        x2_effect_view_set_scissor(0, 0, 0, 0, 0);
+    }
     Vu0CopyUnitMatrix(svViewUpload.unit, x2_MMathUnitMatrix);
     QuadwordCopyMatrix(svViewUpload.view, x2_svUnitQuadCornerMatrix);
     if (x2__draw3D == 1) {
