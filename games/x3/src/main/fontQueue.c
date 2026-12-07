@@ -213,11 +213,21 @@ void x3_fontQueueColoredPoints(ScreenPoint *points, u32 *colourTable, u32 nibble
 /* One blended sprite from (startX, startY) to (endX, endY) at the font depth, in the current colour. */
 void x3_fontQueueSprite(u16 startX, u16 startY, u16 endX, u16 endY) {
     FontPrim prim;
+    const int anchor = x3_frame_anchor();
+    /* PORT: a sprite that runs across the whole original picture (a dim over the screen, a bar) runs across a wider
+     * one, unless the element that draws it has an anchor of its own. */
+    const int across = anchor == ZR_ANCHOR_CENTRE && startX <= CELL_GS_X(0) && endX >= CELL_GS_X(0x200);
 
     prim.count = 0;
     primVertex(&prim, startX, startY, x3_gFontDepthIndex);
     primVertex(&prim, endX, endY, x3_gFontDepthIndex);
+    if (across) {
+        x3_frame_anchor_set(ZR_ANCHOR_SPAN);
+    }
     x3_ui2d_draw(X3_DRAW_SPRITES, X3_UI2D_BLEND, prim.vertices, prim.count);
+    if (across) {
+        x3_frame_anchor_set(anchor);
+    }
 }
 
 /* A filled rect with four colours: colours[] indexed by the nibbles of colourNibbles (top-left corner from the highest

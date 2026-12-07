@@ -1,4 +1,5 @@
 #include "common.h"
+#include "x3_frame.h"
 #include "main/menuStatusWindows.h"
 #include "main/partyRoster.h"
 #include "main/pagedTable.h"
@@ -681,6 +682,8 @@ void x3_mainMenuDraw(void) {
         x3_xglFontSetAlphaScale(fadeAlpha);
         position.x = CELL_GS_X(0x1DB);
         position.y = CELL_GS_Y(0xB);
+        /* PORT: the page counter keeps to the right edge of a wider picture. */
+        x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
         if (gMainMenu->currentPage != MAIN_MENU_PAGE_MAIN) {
             x3_pageTabsDraw(&position, gMainMenu->pages[MAIN_MENU_PAGE_MAIN].lists[0].table.cursor, pageCount,
                             x3_messageTextGet(PAGED_TABLE_INT(x3_pagedTableGetCurrentEntry(
@@ -689,6 +692,7 @@ void x3_mainMenuDraw(void) {
         } else {
             x3_pageTabsDraw(&position, 0, pageCount, 0);
         }
+        x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
         x3_xglFontSetAlphaScale(0x80);
     }
     if (gMainMenu->openingTick > 0x30) {
