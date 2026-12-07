@@ -293,6 +293,10 @@ int main(int argc, char **argv) {
         return 77;
     }
     check_arguments();
+    if (failures) {
+        printf("%d failures\n", failures);
+        return 1;
+    }
 
     memset(&desc, 0, sizeof(desc));
     context = zr_context_create(&desc);

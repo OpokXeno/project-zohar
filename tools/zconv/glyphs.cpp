@@ -13,6 +13,8 @@
 #include "x1_font_twin.h"
 #include "zohar/zfs.h"
 
+#include <cerrno>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -63,6 +65,18 @@ bool read_entry(const char *pack_path, const std::string &key, std::vector<uint8
     return ok;
 }
 
+bool parse_uint(const char *arg, int base, uint64_t &out) {
+    if (!arg || !*arg || *arg == '-' || *arg == '+')
+        return false;
+    errno = 0;
+    char *end = nullptr;
+    unsigned long long value = std::strtoull(arg, &end, base);
+    if (errno == ERANGE || !end || end == arg || *end != '\0')
+        return false;
+    out = static_cast<uint64_t>(value);
+    return true;
+}
+
 int run_glyphcells(int argc, char **argv) {
     std::vector<uint8_t> file;
     if (!read_entry(argv[2], argv[3], file))
@@ -74,19 +88,26 @@ int run_glyphcells(int argc, char **argv) {
         return 1;
     }
     bool escape = !std::strcmp(argv[4], "escape");
-    unsigned long first = std::strtoul(argv[5], nullptr, escape ? 16 : 10);
-    unsigned long count = argc > 6 ? std::strtoul(argv[6], nullptr, 10) : 1;
+    uint64_t first = 0, count = 1;
+    if (!parse_uint(argv[5], escape ? 16 : 10, first) || (argc > 6 && !parse_uint(argv[6], 10, count))) {
+        std::fprintf(stderr, "zconv: bad glyph number or count\n");
+        return 2;
+    }
+    const uint64_t max_cells = static_cast<uint64_t>(x1::kFontSheetCount) * kCellsPerSheet;
     std::printf("font %s\n", argv[3]);
-    for (unsigned long n = 0; n < count; n++) {
-        uint32_t cell = static_cast<uint32_t>(escape ? x1::kFontFirstProportionalCell + first + n : first + n);
-        if ((escape && first + n > 0xFF) || cell >= x1::kFontSheetCount * kCellsPerSheet)
+    for (uint64_t n = 0; n < count; n++) {
+        if (escape && (first > 0xFF || n > 0xFF - first))
             break;
+        const uint64_t base_cell = escape ? x1::kFontFirstProportionalCell : 0;
+        if (first >= max_cells - base_cell || n >= max_cells - base_cell - first)
+            break;
+        uint32_t cell = static_cast<uint32_t>(base_cell + first + n);
         uint32_t sheet = 0, x0 = 0, y0 = 0;
         cell_origin(cell, sheet, x0, y0);
         if (escape) {
             const uint8_t *entry =
                 file.data() + x1::kFontWidthTableOffset + escape_slot(static_cast<unsigned>(first + n)) * 2;
-            std::printf("glyph escape %02lx\n", first + n);
+            std::printf("glyph escape %02llx\n", static_cast<unsigned long long>(first + n));
             if (entry[0])
                 std::printf("width %u %u\n", entry[0], entry[1]);
             else

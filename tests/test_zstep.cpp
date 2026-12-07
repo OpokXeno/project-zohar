@@ -101,6 +101,41 @@ int main() {
     ZTEST_CHECK_EQ(zstep_frame_begin_measured(5000000, pieces), 2); /* taken as one logic frame */
     zstep_set_measured(0);
 
+    /* Switching from a non-zero measured phase to fixed-rate stepping never collapses the phase
+     * back to zero and never emits a spurious double tick, even for small denominators. */
+    const uint32_t dens[] = {2u, 4u, 8u};
+    for (uint32_t den : dens) {
+        zstep_set_rates(1, den);
+        ZTEST_CHECK_EQ(zstep_frame_begin_measured(1000, pieces), 1);
+        ZTEST_CHECK_EQ(pieces[0].tick, 1);
+        ZTEST_CHECK_EQ(zstep_frame_begin(pieces), 1);
+        ZTEST_CHECK_EQ(pieces[0].tick, 0);
+
+        zstep_set_rates(1, den);
+        ZTEST_CHECK_EQ(zstep_frame_begin_measured(999000, pieces), 1);
+        ZTEST_CHECK_EQ(pieces[0].tick, 1);
+        ZTEST_CHECK_EQ(zstep_frame_begin(pieces), 1);
+        ZTEST_CHECK_EQ(pieces[0].tick, 0);
+        ZTEST_CHECK_EQ(zstep_frame_begin(pieces), 1);
+        ZTEST_CHECK_EQ(pieces[0].tick, 1);
+    }
+
+    /* Live logic-length changes preserve monotonic frames and ticks, and large denominators reduce. */
+    zstep_set_rates(30000, 120000);
+    zstep_frame_begin(pieces);
+    const uint64_t live_frames = zstep_frames();
+    const uint64_t live_ticks = zstep_ticks();
+    zstep_set_logic_length(60000, 1);
+    ZTEST_CHECK(zstep_active());
+    ZTEST_CHECK_EQ(zstep_frames(), live_frames);
+    ZTEST_CHECK_EQ(zstep_ticks(), live_ticks);
+    zstep_frame_begin(pieces);
+    ZTEST_CHECK_EQ(zstep_frames(), live_frames + 1);
+    ZTEST_CHECK_EQ(zstep_ticks(), live_ticks + 1);
+    zstep_set_logic_length(1, 1);
+    ZTEST_CHECK_EQ(zstep_frames(), live_frames + 1);
+    ZTEST_CHECK_EQ(zstep_ticks(), live_ticks + 1);
+
     /* The helpers return the original constants at dt 1 and compose over parts. */
     ZTEST_CHECK(zstep_blend(0.25f, 1.0f) == 0.25f);
     ZTEST_CHECK(zstep_decay(0.9f, 1.0f) == 0.9f);

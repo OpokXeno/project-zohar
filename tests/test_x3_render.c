@@ -141,6 +141,8 @@ int main(void) {
         CHECK(lines == 0);
     }
 
+    x3_frame_session_set(NULL);
+    zr_context_destroy(context);
     printf("%d failures\n", failures);
     return failures ? 1 : 0;
 }

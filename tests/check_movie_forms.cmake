@@ -4,10 +4,20 @@
 # game (sound=movie,NAME). The export gives the picture of the game's movie at the same frame, a
 # sound that zaudcmp passes against the game's, and the same end; the movie at 60 a second ends
 # after its 3 seconds. Needs -DPROGRAM=<zohar> -DAUDCMP=<zaudcmp> -DX1=<folder> -DX2=<folder>
-# -DOUT=<folder>. Prints "skipped" and stops without the packs or the mods.
+# [-DX3=<folder>] -DOUT=<folder>. Prints "skipped" and stops without the packs or the mods.
 set(_mods "${OUT}/movie_forms")
-if(NOT EXISTS "${X1}/main.zpk" OR NOT EXISTS "${X2}/main.zpk" OR NOT EXISTS "${_mods}/x1_mod/mod.toml")
-    message("skipped: the packs of both games and the mods of test_movie_forms are needed")
+set(_cases "")
+if(DEFINED X1 AND EXISTS "${X1}/main.zpk" AND EXISTS "${_mods}/x1_mod/mod.toml")
+    list(APPEND _cases "x1|data/movie/mpeg2/1004_1.pss|movie,1004_1|300|100|140|91")
+endif()
+if(DEFINED X2 AND EXISTS "${X2}/main.zpk" AND EXISTS "${_mods}/x2_mod/mod.toml")
+    list(APPEND _cases "x2|movie/s020100.sfd|movie,s020100|600|200|362|182")
+endif()
+if(DEFINED X3 AND EXISTS "${X3}/main.zpk" AND EXISTS "${_mods}/x3_mod/mod.toml")
+    list(APPEND _cases "x3|mov/titlebg1.sfd|movie,titlebg1|2600|200|0|0")
+endif()
+if(NOT _cases)
+    message("skipped: the packs and the mods of test_movie_forms are needed")
     return()
 endif()
 set(ENV{SDL_AUDIODRIVER} dummy)
@@ -19,8 +29,10 @@ function(run name game frames)
     file(MAKE_DIRECTORY "${_data}")
     if(game STREQUAL "x1")
         set(_pack "${X1}/main.zpk")
-    else()
+    elseif(game STREQUAL "x2")
         set(_pack "${X2}/main.zpk")
+    else()
+        set(_pack "${X3}/main.zpk")
     endif()
     execute_process(COMMAND "${PROGRAM}" --game ${game} --pack "${_pack}" --data-dir "${_data}" --hidden --step
                             --no-input --frames ${frames} --state-hash --audio-out "${_data}/audio.wav" ${ARGN}
@@ -34,12 +46,18 @@ function(run name game frames)
     set(_hash "${_line}" PARENT_SCOPE)
 endfunction()
 
-# ended(FRAMES WHAT): the probe's movie ended after FRAMES frames.
+# ended(FRAMES WHAT): the probe's movie ended after FRAMES frames (when FRAMES > 0), or extracts
+# the actual frame count into _ended_frames when FRAMES == 0.
 function(ended frames what)
-    if(NOT _log MATCHES "ended after ${frames} frames")
-        string(REGEX MATCH "ended after [0-9]+ frames" _got "${_log}")
+    string(REGEX MATCH "ended after ([0-9]+) frames" _got "${_log}")
+    if(NOT _got)
+        message(FATAL_ERROR "${what}: expected the movie to end, got no end line")
+    endif()
+    set(_actual "${CMAKE_MATCH_1}")
+    if(frames GREATER 0 AND NOT _actual EQUAL frames)
         message(FATAL_ERROR "${what}: expected the movie to end after ${frames} frames, got '${_got}'")
     endif()
+    set(_ended_frames "${_actual}" PARENT_SCOPE)
 endfunction()
 
 function(same_sound name reference port)
@@ -51,8 +69,8 @@ function(same_sound name reference port)
     endif()
 endfunction()
 
-foreach(_case "x1;data/movie/mpeg2/1004_1.pss;movie,1004_1;300;100;140;91"
-              "x2;movie/s020100.sfd;movie,s020100;600;200;362;182")
+foreach(_spec IN LISTS _cases)
+    string(REPLACE "|" ";" _case "${_spec}")
     list(GET _case 0 _game)
     list(GET _case 2 _probe)
     list(GET _case 3 _frames)
@@ -72,11 +90,15 @@ foreach(_case "x1;data/movie/mpeg2/1004_1.pss;movie,1004_1;300;100;140;91"
     # The whole movie: the same end and the same sound.
     run(${_game}_whole ${_game} ${_frames} --game-arg sound=${_probe})
     ended(${_end} "${_game}, the game's movie")
+    set(_expected_end "${_ended_frames}")
     run(${_game}_whole_form ${_game} ${_frames} --game-arg sound=${_probe} --mod "${_mods}/${_game}_mod")
-    ended(${_end} "${_game}, the form")
+    ended(${_expected_end} "${_game}, the form")
     same_sound(${_game}_movie_form ${_game}_whole ${_game}_whole_form)
     # 1920 x 1080 at 60 pictures a second for 3 seconds: it ends with its last picture's time.
     run(${_game}_60 ${_game} ${_frames} --game-arg sound=${_probe} --mod "${_mods}/${_game}_mod60")
     ended(${_end60} "${_game}, the movie at 60 pictures a second")
+    if(_end60 EQUAL 0 AND (_ended_frames LESS 178 OR _ended_frames GREATER 185))
+        message(FATAL_ERROR "${_game}, the movie at 60 pictures a second: expected about 180 frames, got ${_ended_frames}")
+    endif()
 endforeach()
-message("the forms of both games play as their movies")
+message("the forms of the games play as their movies")

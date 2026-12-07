@@ -63,36 +63,40 @@ int main(int argc, char **argv) {
         else
             return usage();
     }
+    struct StbiImage {
+        stbi_uc *data = nullptr;
+        ~StbiImage() { stbi_image_free(data); }
+    };
     int aw, ah, bw, bh, n;
-    stbi_uc *a = stbi_load(argv[1], &aw, &ah, &n, 3);
-    stbi_uc *b = stbi_load(argv[2], &bw, &bh, &n, 3);
-    if (!a || !b) {
-        std::fprintf(stderr, "zimgcmp: cannot read '%s'\n", !a ? argv[1] : argv[2]);
+    StbiImage a{stbi_load(argv[1], &aw, &ah, &n, 3)};
+    StbiImage b{stbi_load(argv[2], &bw, &bh, &n, 3)};
+    if (!a.data || !b.data) {
+        std::fprintf(stderr, "zimgcmp: cannot read '%s'\n", !a.data ? argv[1] : argv[2]);
         return 2;
     }
     if (aw != bw || ah != bh) {
         std::fprintf(stderr, "zimgcmp: sizes differ: %dx%d and %dx%d\n", aw, ah, bw, bh);
         return 2;
     }
-    stbi_uc *mask = nullptr;
+    StbiImage mask;
     if (mask_path) {
         int mw, mh;
-        mask = stbi_load(mask_path, &mw, &mh, &n, 1);
-        if (!mask || mw != aw || mh != ah) {
+        mask.data = stbi_load(mask_path, &mw, &mh, &n, 1);
+        if (!mask.data || mw != aw || mh != ah) {
             std::fprintf(stderr, "zimgcmp: the mask cannot be read or has another size\n");
             return 2;
         }
     }
     /* The picture moved onto the reference, and the pixels it cannot cover left out. */
     std::vector<uint8_t> moved, valid;
-    imgcmp::align(a, aw, ah, 3, dx, dy, moved, valid);
-    if (mask)
+    imgcmp::align(a.data, aw, ah, 3, dx, dy, moved, valid);
+    if (mask.data)
         for (size_t i = 0; i < valid.size(); i++)
-            valid[i] = mask[i] ? valid[i] : 0;
+            valid[i] = mask.data[i] ? valid[i] : 0;
     std::vector<uint8_t> diff;
     const bool want_diff = diff_path || side_path;
     imgcmp::Result r =
-        imgcmp::compare(moved.data(), b, aw, ah, 3, valid.data(), thresholds, want_diff ? &diff : nullptr);
+        imgcmp::compare(moved.data(), b.data, aw, ah, 3, valid.data(), thresholds, want_diff ? &diff : nullptr);
     if (json) {
         std::printf("{\"compared_pixels\": %llu, \"differing_pixels\": %llu, \"differing_share\": %.6f, "
                     "\"largest_cluster\": %d, \"mean_error\": %.4f, \"pass\": %s, \"offset\": [%d, %d], "
@@ -120,7 +124,7 @@ int main(int argc, char **argv) {
         std::vector<uint8_t> side(row * 3 * static_cast<size_t>(ah));
         for (int y = 0; y < ah; y++) {
             uint8_t *out = &side[static_cast<size_t>(y) * row * 3];
-            std::memcpy(out, b + static_cast<size_t>(y) * row, row);
+            std::memcpy(out, b.data + static_cast<size_t>(y) * row, row);
             std::memcpy(out + row, &moved[static_cast<size_t>(y) * row], row);
             std::memcpy(out + row * 2, &diff[static_cast<size_t>(y) * row], row);
         }

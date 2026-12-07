@@ -238,6 +238,8 @@ void check_codec() {
 
 int main() {
     check_codec();
+    if (ztest_failures)
+        ZTEST_END();
     if (!exists(X1_PROJECT_PACK) || !exists(ZOHAR_X1_DATA_DIR "/main.zpk") || !exists(ZOHAR_X2_DATA_DIR "/main.zpk")) {
         std::printf("skipped: the user's data is not there\n");
         return 77;

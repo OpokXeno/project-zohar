@@ -124,10 +124,11 @@ set_tests_properties(test_movie_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600
 # The forms played in the movies' place, in step runs of the program with the sound written out.
 if(TARGET zohar AND TARGET zaudcmp)
     add_test(NAME movie_forms_play COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:zohar> -DAUDCMP=$<TARGET_FILE:zaudcmp>
-             -DX1=${ZOHAR_X1_DATA_DIR} -DX2=${ZOHAR_X2_DATA_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}
+             -DX1=${ZOHAR_X1_DATA_DIR} -DX2=${ZOHAR_X2_DATA_DIR} -DX3=${ZOHAR_X3_DATA_DIR}
+             -DOUT=${CMAKE_CURRENT_BINARY_DIR}
              -P ${CMAKE_CURRENT_SOURCE_DIR}/check_movie_forms.cmake)
     set_tests_properties(movie_forms_play PROPERTIES SKIP_REGULAR_EXPRESSION "skipped: " FIXTURES_REQUIRED movie_forms
-                         RUN_SERIAL TRUE TIMEOUT 1200)
+                         RUN_SERIAL TRUE TIMEOUT 1200 LABELS gpu)
 endif()
 zohar_test(test_za test_za.cpp)
 zohar_test(test_za_groups test_za_groups.cpp)
@@ -254,6 +255,9 @@ if(Python3_FOUND)
     add_test(NAME legal_scan_source COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py source ${PROJECT_SOURCE_DIR})
     # The programs hold no name and no string of the game text tables.
     set(_zohar_programs $<TARGET_FILE:zconv> $<TARGET_FILE:zimgcmp>)
+    if(TARGET zmod)
+        list(APPEND _zohar_programs $<TARGET_FILE:zmod>)
+    endif()
     if(TARGET zohar)
         list(PREPEND _zohar_programs $<TARGET_FILE:zohar>)
     endif()
@@ -340,11 +344,13 @@ target_link_libraries(test_x3_xc PRIVATE zohar_x3_convert)
 set_tests_properties(test_x3_xc PROPERTIES SKIP_RETURN_CODE 77)
 # Episode III's text as text tables: the readable form without data, and on the user's packs every
 # row imported back unedited without a change, edited rows read back, refused rows.
-zohar_test(test_x3_text_forms test_x3_text_forms.cpp)
-target_link_libraries(test_x3_text_forms PRIVATE zohar_x3_convert)
-add_dependencies(test_x3_text_forms zohar_x3_project_pack)
-target_compile_definitions(test_x3_text_forms PRIVATE X3_PROJECT_PACK="$<TARGET_FILE_DIR:zohar>/x3.project.zpk")
-set_tests_properties(test_x3_text_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+if(TARGET zohar)
+    zohar_test(test_x3_text_forms test_x3_text_forms.cpp)
+    target_link_libraries(test_x3_text_forms PRIVATE zohar_x3_convert)
+    add_dependencies(test_x3_text_forms zohar_x3_project_pack)
+    target_compile_definitions(test_x3_text_forms PRIVATE X3_PROJECT_PACK="$<TARGET_FILE_DIR:zohar>/x3.project.zpk")
+    set_tests_properties(test_x3_text_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endif()
 # Episode III's data tables on the user's packs: every cell imported back unedited without a change,
 # edited cells read back, refused cells, and a glyph patch on a made font.
 zohar_test(test_x3_table_forms test_x3_table_forms.cpp)
@@ -382,12 +388,14 @@ if(Python3_FOUND)
 endif()
 # The text of both games as text tables: the readable form without data, and on the user's data
 # every row imported back unedited without a change, edited rows read back, refused rows.
-zohar_test(test_text_forms test_text_forms.cpp)
-target_link_libraries(test_text_forms PRIVATE zohar_x1_convert zohar_x2_convert)
-add_dependencies(test_text_forms zohar_x1_project_pack zohar_x2_project_pack)
-target_compile_definitions(test_text_forms PRIVATE X1_PROJECT_PACK="$<TARGET_FILE_DIR:zohar>/x1.project.zpk"
-    X2_PROJECT_PACK="$<TARGET_FILE_DIR:zohar>/x2.project.zpk")
-set_tests_properties(test_text_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+if(TARGET zohar)
+    zohar_test(test_text_forms test_text_forms.cpp)
+    target_link_libraries(test_text_forms PRIVATE zohar_x1_convert zohar_x2_convert)
+    add_dependencies(test_text_forms zohar_x1_project_pack zohar_x2_project_pack)
+    target_compile_definitions(test_text_forms PRIVATE X1_PROJECT_PACK="$<TARGET_FILE_DIR:zohar>/x1.project.zpk"
+        X2_PROJECT_PACK="$<TARGET_FILE_DIR:zohar>/x2.project.zpk")
+    set_tests_properties(test_text_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+endif()
 
 # Episode I's data tables on the user's main pack: every table exported and imported back unedited,
 # each record file built again from zeros, edited cells read back and wrong cells refused.
@@ -730,7 +738,7 @@ if(TARGET zohar_x1_main AND ZOHAR_GAME_LINK_TESTS)
         target_include_directories(test_x1_scene_resources PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
         target_link_options(test_x1_scene_resources PRIVATE -Wl,--allow-multiple-definition)
         add_test(NAME test_x1_scene_resources COMMAND test_x1_scene_resources)
-        set_tests_properties(test_x1_scene_resources PROPERTIES SKIP_RETURN_CODE 77)
+        set_tests_properties(test_x1_scene_resources PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
     endif()
 
     # The screens of the field loop: pause, defocus, backgrounds, snapshot, radar, game over.
@@ -1211,7 +1219,7 @@ if(TARGET zohar_x1_main AND ZOHAR_GAME_LINK_TESTS)
             endif()
         endforeach()
         target_link_libraries(test_x1_optional_fixes PRIVATE zohar_x1_flags zohar_lang zohar_base zohar_stb)
-        add_test(NAME test_x1_optional_fixes COMMAND test_x1_optional_fixes ${PROJECT_SOURCE_DIR}/out/x1/main.zpk)
+        add_test(NAME test_x1_optional_fixes COMMAND test_x1_optional_fixes ${ZOHAR_X1_DATA_DIR}/main.zpk)
         set_tests_properties(test_x1_optional_fixes PROPERTIES SKIP_RETURN_CODE 77)
     endif()
 
@@ -1312,7 +1320,7 @@ if(TARGET zohar_x1_main AND ZOHAR_GAME_LINK_TESTS)
         add_test(NAME x1_world_battle_layers COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:zohar>
                  -DPACK=${ZOHAR_X1_DATA_DIR}/main.zpk -DOUT=${CMAKE_CURRENT_BINARY_DIR}
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/check_x1_world_battle.cmake)
-        set_tests_properties(x1_world_battle_layers PROPERTIES SKIP_REGULAR_EXPRESSION "skipped: ")
+        set_tests_properties(x1_world_battle_layers PROPERTIES SKIP_REGULAR_EXPRESSION "skipped: " LABELS gpu)
     endif()
 
     # The pick tool in the program: a field place and a battle, characters, floor and 2D picked at
@@ -1446,7 +1454,7 @@ zohar_test(test_zscript_inspect test_zscript_inspect.cpp)
 target_include_directories(test_zscript_inspect PRIVATE ${PROJECT_SOURCE_DIR}/base/infra/dbg)
 target_link_libraries(test_zscript_inspect PRIVATE zohar_imgui)
 add_test(NAME test_zscript_disasm
-    COMMAND ${CMAKE_COMMAND} -DZSCRIPT=$<TARGET_FILE:zscript> -DPACK=${PROJECT_SOURCE_DIR}/out/x1/main.zpk
+    COMMAND ${CMAKE_COMMAND} -DZSCRIPT=$<TARGET_FILE:zscript> -DPACK=${ZOHAR_X1_DATA_DIR}/main.zpk
             -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_zscript_disasm.cmake)
 set_tests_properties(test_zscript_disasm PROPERTIES SKIP_REGULAR_EXPRESSION "skipped")
 
@@ -1454,10 +1462,11 @@ set_tests_properties(test_zscript_disasm PROPERTIES SKIP_REGULAR_EXPRESSION "ski
 zohar_test(test_x1_save_card test_x1_save_card.c)
 target_link_libraries(test_x1_save_card PRIVATE zohar_x1_saves)
 
+# Episode II's saves on the console's memory cards, on a synthetic image and card data.
+zohar_test(test_x2_save_card test_x2_save_card.c)
+target_link_libraries(test_x2_save_card PRIVATE zohar_x2_saves)
+
 if(TARGET zohar_x2_port)
-    # Episode II's saves on the console's memory cards, on a synthetic image and card data.
-    zohar_test(test_x2_save_card test_x2_save_card.c)
-    target_link_libraries(test_x2_save_card PRIVATE zohar_x2_port)
     # The sound system of Episode II on a voice bank of the test, rendered offline.
     zohar_test(test_x2_sound test_x2_sound.c)
     target_link_libraries(test_x2_sound PRIVATE zohar_x2_port)
@@ -1496,10 +1505,11 @@ if(TARGET zohar_x2_port)
 endif()
 
 # ---- Episode III --------------------------------------------------------------------------------
+# Episode III's saves on the console's memory cards, on synthetic data and on out/x3/main.zpk when present.
+zohar_test(test_x3_save_card test_x3_save_card.c)
+target_link_libraries(test_x3_save_card PRIVATE zohar_x3_saves)
+
 if(TARGET zohar_x3_port)
-    # Episode III's saves on the console's memory cards, on synthetic data and on out/x3/main.zpk when present.
-    zohar_test(test_x3_save_card test_x3_save_card.c)
-    target_link_libraries(test_x3_save_card PRIVATE zohar_x3_port)
     # The sound system of Episode III on a voice bank of the test, rendered offline.
     zohar_test(test_x3_sound test_x3_sound.c)
     target_link_libraries(test_x3_sound PRIVATE zohar_x3_port)

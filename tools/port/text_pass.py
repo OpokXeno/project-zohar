@@ -1831,7 +1831,8 @@ class Planner:
                     end += 1
                 self.edits[rel].add(t.start, end, "")
             if not stars and drop:
-                name = next(t.text for t in reversed(head) if t.kind == "ident")
+                bracket = next((k for k, t in enumerate(head) if t.text == "["), len(head))
+                name = next(t.text for t in reversed(head[:bracket]) if t.kind == "ident")
                 self.unconst_declarations(name, rel)
 
     def finish_file(self, rel):

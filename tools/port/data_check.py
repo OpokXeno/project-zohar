@@ -273,7 +273,7 @@ def main():
     for rel, error in sorted(failed):
         print(f"not read (it does not compile): {rel}: {' '.join(error)}")
     print(f"{len(entries)} files, {len(definitions)} objects defined, {findings} findings, {len(failed)} files not read")
-    return 1 if findings else 0
+    return 1 if findings or failed else 0
 
 
 if __name__ == "__main__":

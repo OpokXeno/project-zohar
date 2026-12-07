@@ -307,6 +307,7 @@ def stop_load(load):
         process.wait(timeout=30)
     except subprocess.TimeoutExpired:
         process.kill()
+        process.wait()
     log.close()
     shutil.rmtree(data_dir, ignore_errors=True)
 
@@ -348,6 +349,7 @@ def run_copies(args, name, round_index, work, copies, rate_override=None, extra_
             status = process.wait(timeout=args.timeout)
         except subprocess.TimeoutExpired:
             process.kill()
+            process.wait()
             status = "timeout"
         log.close()
         shutil.rmtree(data_dir, ignore_errors=True)
@@ -481,10 +483,12 @@ def main():
                         print("  step pose: %s" % mismatch)
                     if len(mismatches) > 10:
                         print("  ... and %d more (see %s)" % (len(mismatches) - 10, ref_log))
+                elif not pose_checks:
+                    all_same = False
+                    print("%s: pose check printed no check counts in %s" % (name, os.path.basename(ref_log)))
                 else:
                     summary = ", ".join("%s>=%d" % (sys_name, count) for sys_name, count in sorted(pose_checks.items()))
-                    extra = ("; %s" % summary) if summary else ""
-                    print("%s: pose check OK (0 mismatches%s)" % (name, extra))
+                    print("%s: pose check OK (0 mismatches, %s)" % (name, summary))
 
         copy_env = {}
         if step_scan_level > 0:
@@ -508,7 +512,7 @@ def main():
                 hashes = load_hashes(path)
                 compared += 1
                 differing = sorted(k for k in reference[1] if k in hashes and hashes[k] != reference[1][k])
-                if len(hashes) != len(reference[1]) or differing:
+                if hashes.keys() != reference[1].keys() or differing:
                     all_same = False
                     print("%s: %s differs from %s: %d and %d pictures, %d differ, the first %s" %
                           (name, os.path.basename(path), os.path.basename(reference[0]), len(hashes),
@@ -545,19 +549,32 @@ def main():
                 default_env[POSE_ENV[game]] = None
             if game in FREEZE_ENV:
                 default_env[FREEZE_ENV[game]] = None
+            compare_fields = reference_fields
+            if game == "x1":
+                default_env["X1_STEP_PLAYER_WHOLE"] = "1"
+                hfr_hashes, hfr_failures = run_copies(args, name, 0, work, 1, extra_env=default_env, tag="hfr-whole")
+                for failure in hfr_failures:
+                    print("%s: high-frame-rate whole-player run failed: %s" % (name, failure))
+                    all_same = False
+                compare_fields = None
+                if hfr_hashes:
+                    compare_fields = load_state_fields(hfr_hashes[0][:-len(".hashes")] + ".log")
+                    if not compare_fields:
+                        all_same = False
+                        print("%s: high-frame-rate whole-player run printed no state at its end" % name)
             default_hashes, default_failures = run_copies(args, name, 0, work, 1, rate_override="default",
                                                           extra_env=default_env, tag="default")
             for failure in default_failures:
                 print("%s: default-rate comparison run failed: %s" % (name, failure))
                 all_same = False
-            if default_hashes:
+            if default_hashes and compare_fields:
                 default_log = default_hashes[0][:-len(".hashes")] + ".log"
                 default_fields = load_state_fields(default_log)
                 if not default_fields:
                     all_same = False
                     print("%s: default-rate run printed no state at its end" % name)
                 else:
-                    hfr_logic = (reference_fields.get("logic-frames"), reference_fields.get("memory"))
+                    hfr_logic = (compare_fields.get("logic-frames"), compare_fields.get("memory"))
                     def_logic = (default_fields.get("logic-frames"), default_fields.get("memory"))
                     if hfr_logic != def_logic:
                         all_same = False

@@ -129,7 +129,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     # The battle overlay is reached from the field (battleProc), the card game and the shooting
     # game from the minigame call and the menu. Each of these libraries is linked whole into the program so that no weak
     # stand-in of the port can take the place of one of its functions.
-    foreach(_overlay ov01 ov10 ov12)
+    foreach(_overlay ov01 ov10 ov11 ov12)
         if(TARGET zohar_x1_${_overlay})
             target_link_libraries(zohar_x1_${_overlay} PUBLIC zohar_x1_main zohar_x1_port)
             target_link_libraries(zohar_x1_main PUBLIC zohar_x1_${_overlay})

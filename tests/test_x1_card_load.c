@@ -267,6 +267,12 @@ int main(void) {
     printf("%d save(s) imported, %d folder(s) of other games, %u page(s) repaired\n", report.imported,
            report.folders_other, report.pages_corrected);
     CHECK(report.imported > 0);
+    if (failures) {
+        printf("%d checks, %d failures\n", checks, failures);
+        zsv_store_close(store);
+        remove_store();
+        return 1;
+    }
 
     memset(&desc, 0, sizeof(desc));
     context = zr_context_create(&desc);

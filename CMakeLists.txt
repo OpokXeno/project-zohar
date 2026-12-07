@@ -26,7 +26,9 @@ endif()
 
 # Warnings for new code. Ported game code sets its own relaxed set.
 add_library(zohar_warnings INTERFACE)
-target_compile_options(zohar_warnings INTERFACE -Wall -Wextra -Werror -Wno-unused-parameter)
+if(NOT MSVC)
+    target_compile_options(zohar_warnings INTERFACE -Wall -Wextra -Werror -Wno-unused-parameter)
+endif()
 
 # Code whose results the game state depends on rounds every multiply and every add on its own,
 # as the original's float unit did: no fused multiply-add. Compilers fuse by default on ARM64
@@ -72,7 +74,9 @@ endif()
 # library carries network functions that nothing calls). On Windows the linker drops
 # unreferenced sections with /OPT:REF and leaves identical functions apart (/OPT:NOICF),
 # as the other systems do, so that two functions never share one address.
-add_compile_options(-ffunction-sections -fdata-sections)
+if(NOT MSVC)
+    add_compile_options(-ffunction-sections -fdata-sections)
+endif()
 if(APPLE)
     add_link_options(-Wl,-dead_strip)
 elseif(WIN32)

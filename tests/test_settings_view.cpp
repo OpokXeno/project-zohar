@@ -253,7 +253,10 @@ int main(int argc, char **argv) {
     char config[1024];
     ZTEST_CHECK_EQ(zp_path(ZP_PATH_CONFIG, config, sizeof(config)), Z_OK);
     std::string settings_path = std::string(config) + "settings.toml";
-    SettingsAutosave *autosave = settings_autosave_start(r, settings_path);
+    /* SettingsAutosave and UiRuntime have no stop API (process-lifetime callbacks); keep pointers
+     * reachable for LeakSanitizer while destroying the registry itself. */
+    static SettingsAutosave *autosave = nullptr;
+    autosave = settings_autosave_start(r, settings_path);
     ZTEST_CHECK(!settings_autosave_flush(autosave)); /* nothing changed */
     ZTEST_CHECK_EQ(settings_autosave_result(autosave), Z_ERROR_NOT_FOUND);
     zcfg_set_int(display.vsync, ZR_VSYNC_OFF);
@@ -328,8 +331,9 @@ int main(int argc, char **argv) {
 
     /* ---- Switching the language changes the strings, a missing key stays English ---- */
     ZcfgOption *language = ui.language;
-    UiRuntime *ui_runtime = ui_start(ui, nullptr, log);
-    (void)ui_runtime;
+    static UiRuntime *ui_runtime = nullptr;
+    ui_runtime = ui_start(ui, nullptr, log);
+    ZTEST_CHECK(ui_runtime != nullptr);
     zcfg_set_string(language, "es");
     ZTEST_CHECK_STR(zstr_language(), "es");
     ZTEST_CHECK_STR(ui_text("launcher.play"), "Jugar");
@@ -356,7 +360,7 @@ int main(int argc, char **argv) {
 
     /* ---- Every key the program's sources look up has an English text ---- */
     const char *const sources[] = {"launcher.cpp", "session.cpp", "settings_view.cpp", "input_screen.cpp",
-                                   "input_options.cpp"};
+                                   "input_options.cpp", "autosave.cpp", "debug_wiring.cpp", "perf_stats.cpp"};
     std::regex lookup(R"re((?:ui_text|ui_format|ui_label|zstr_get|text)\(\s*"([a-z0-9_.]+)")re");
     std::regex choice(R"re(\?\s*"((?:launcher|settings|input)\.[a-z0-9_.]+)"\s*:)re");
     int looked_up = 0;
@@ -375,5 +379,6 @@ int main(int argc, char **argv) {
         }
     }
     ZTEST_CHECK(looked_up > 100);
+    zcfg_registry_destroy(r);
     ZTEST_END();
 }

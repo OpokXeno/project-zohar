@@ -149,6 +149,32 @@ int main() {
     zrt_clock_wait_frame(2, &late);
     ZTEST_CHECK_EQ(zrt_clock_frame_count(), frames_before + 1);
 
+    /* zrt_clock_mark_span in audio mode stays in the audio time base so wait_frame does not hang. */
+    {
+        struct FakeAudio {
+            uint64_t origin_wall_ns;
+        } fake_audio = {zp_time_ns()};
+        auto audio_played = [](void *user) -> uint64_t {
+            const uint64_t now = zp_time_ns();
+            const uint64_t origin = static_cast<FakeAudio *>(user)->origin_wall_ns;
+            return now > origin ? now - origin : 0;
+        };
+        zrt_clock_set_audio_source(audio_played, &fake_audio);
+        zrt_clock_set_mode(ZRT_CLOCK_AUDIO);
+        const uint32_t first_span = zrt_clock_mark_span(2, true);
+        ZTEST_CHECK(first_span >= 1 && first_span <= 1000000);
+        const uint64_t wait_start = zp_time_ns();
+        zrt_clock_wait_frame(2, &late);
+        const double wait_ms = static_cast<double>(zp_time_ns() - wait_start) / 1e6;
+        ZTEST_CHECK(wait_ms < 500.0);
+        ZTEST_CHECK_EQ(late, 0);
+        zp_sleep_until_ns(zp_time_ns() + 16683333ull);
+        const uint32_t second_span = zrt_clock_mark_span(2, true);
+        ZTEST_CHECK(second_span > 200000 && second_span <= 1000000);
+        zrt_clock_set_mode(ZRT_CLOCK_TIMER);
+        zrt_clock_set_audio_source(nullptr, nullptr);
+    }
+
     /* The period is a setting (50 fields per second data would use 20 ms). */
     zrt_clock_set_field_period_ns(20000000);
     ZTEST_CHECK_EQ(zrt_clock_field_period_ns(), 20000000);

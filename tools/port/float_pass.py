@@ -126,7 +126,7 @@ class Tree:
             except ValueError:
                 return None
         if kind == "UnaryExprOrTypeTraitExpr":
-            return 1.0
+            return None
         if kind in ("ParenExpr", "ImplicitCastExpr", "CStyleCastExpr", "ConstantExpr") and inner:
             return self.value(inner[-1], depth + 1)
         if kind == "UnaryOperator" and node.get("opcode") in ("-", "+") and inner:
@@ -275,11 +275,19 @@ class Scan:
                     inner = children(statement)
                     if statement.get("kind") == "IfStmt" and len(inner) >= 2:
                         if any(self.says(t, d, False) for t in normal(self.source(inner[0])).split("||")):
-                            branch = normal(self.source(inner[1])).rstrip("}").rstrip(";")
-                            last = re.split(r"[;{}]", branch)[-1]
-                            value = re.fullmatch(re.escape(d) + r"=(-?[\d.]+(?:e-?\d+)?)f?", last, re.I)
-                            if re.match(r"(return|continue|break|goto)", last) or value and float(value.group(1)) != 0:
-                                return True
+                            last_node = inner[1]
+                            while last_node and last_node.get("kind") == "CompoundStmt":
+                                stmts = children(last_node)
+                                last_node = stmts[-1] if stmts else None
+                            if last_node:
+                                last_kind = last_node.get("kind")
+                                raw_last = self.source(last_node).strip().rstrip(";").strip()
+                                last = normal(raw_last)
+                                value = re.fullmatch(re.escape(d) + r"=(-?[\d.]+(?:e-?\d+)?)f?", last, re.I)
+                                if (last_kind in ("ReturnStmt", "ContinueStmt", "BreakStmt", "GotoStmt")
+                                        or re.match(r"(return|continue|break|goto)\b", raw_last)
+                                        or (value and float(value.group(1)) != 0)):
+                                    return True
                     if written.search(text):
                         return False
                 if written.search(normal(self.source(child))) and child.get("kind") != "CompoundStmt":
@@ -534,9 +542,18 @@ def split_command(text):
 def scan(job):
     entry, root, rules = job
     command = entry.get("arguments") or split_command(entry["command"])
-    out = command.index("-o")
-    command = command[:out] + command[out + 2:]
-    command = [c for c in command if c != "-c" and not c.startswith("-M")]
+    cleaned, skip = [], 0
+    for word in command:
+        if skip:
+            skip -= 1
+            continue
+        if word in ("-o", "-MF", "-MT", "-MQ"):
+            skip = 1
+            continue
+        if word == "-c" or word.startswith("-M"):
+            continue
+        cleaned.append(word)
+    command = cleaned
     run = subprocess.run(command + ["-fsyntax-only", "-Xclang", "-ast-dump=json"], cwd=entry["directory"], capture_output=True)
     if run.returncode:
         return entry["file"], None, run.stderr.decode("utf-8", "replace")[-2000:]

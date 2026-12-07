@@ -173,8 +173,11 @@ int check_max(const char *path) {
     ZsvCardReadInfo info;
     int error = 0;
     ZsvCard *card = zsv_card_read(path, &info, &error);
-    if (info.format != ZSV_CARD_MAX)
+    if (info.format != ZSV_CARD_MAX) {
+        if (card)
+            zsv_card_free(card);
         return -1;
+    }
     if (!card) {
         std::printf("problem: %s\n", info.message);
         return 1;
@@ -254,7 +257,9 @@ int cmd_slots(const Options &o) {
     ZsvSlotInfo autosave;
     if (zsv_slot_info(store, ZSV_SLOT_AUTOSAVE, &autosave) == Z_OK && autosave.state != ZSV_SLOT_ABSENT) {
         shown++;
-        if (autosave.state != ZSV_SLOT_VALID) {
+        if (autosave.state == ZSV_SLOT_OTHER_DATA_SET) {
+            std::printf("  autosave a save of another data set, not read\n");
+        } else if (autosave.state != ZSV_SLOT_VALID) {
             std::printf("  autosave damaged\n");
         } else {
             std::time_t t_write = static_cast<std::time_t>(autosave.write_time);
@@ -328,9 +333,15 @@ int cmd_export(const Options &o) {
     const int last_slot = t->slot_first + t->slot_count - 1;
     char *end = nullptr;
     long slot = std::strtol(o.positional[0], &end, 10);
-    if (!end || *end || slot < t->slot_first || slot > last_slot) {
+    if (!end || end == o.positional[0] || *end || slot < t->slot_first || slot > last_slot) {
         std::fprintf(stderr, "zconv: '%s' is not a slot number for %s (%d to %d)\n", o.positional[0], g->id,
                      t->slot_first, last_slot);
+        return 2;
+    }
+    std::string target = o.positional[1];
+    if (ends_with(target, ".max")) {
+        std::fprintf(stderr, "zconv: cannot export to '%s' (.max files are read only, use .psu or a card image)\n",
+                     target.c_str());
         return 2;
     }
     ZsvStore *store = open_store(o, g);
@@ -348,7 +359,6 @@ int cmd_export(const Options &o) {
         if (zp_path(ZP_PATH_USER_DATA, folder, sizeof(folder)) == Z_OK)
             pack = std::string(folder) + g->id + "/main.zpk";
     }
-    std::string target = o.positional[1];
     int format = ends_with(target, ".psu") ? ZSV_TRANSFER_PSU : ZSV_TRANSFER_IMAGE;
     int result = zsv_transfer_export(t, store, static_cast<int>(slot), target.c_str(), format, pack.c_str());
     zsv_store_close(store);

@@ -6,6 +6,7 @@
 #include "x3_battle_tools.h"
 #include "x3_effect_probe.h"
 #include "x3_pick.h"
+#include "x3_sound_probe.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -183,11 +184,34 @@ static void test_pick_key(void) {
     check(!x3_pick_key_matches(plain, 0), "no model");
 }
 
+static void test_sound_probe(void) {
+    check(x3_sound_probe_read("number,12") == 1 && x3_sound_probe_asked(), "a sound number");
+    check(x3_sound_probe_read("number,12,2,60,reverb=100") == 1, "a sound number with mode, repeat and reverb");
+    check(x3_sound_probe_read("number,12,repeat=30,reverb=0x400") == 1, "a sound number with named options");
+    check(x3_sound_probe_read("number,0") == 0 && !x3_sound_probe_asked(), "sound number 0 does not exist");
+    check(x3_sound_probe_read("number,280") == 0, "a sound number past the assign table");
+    check(x3_sound_probe_read("number,12,5") == 0, "a layout mode past 4");
+    check(x3_sound_probe_read("number,12,repeat=abc") == 0, "a repeat that is not a number");
+    check(x3_sound_probe_read("number,12,bogus=1") == 0, "an unknown option on number");
+    check(x3_sound_probe_read("bank,snd/dat/Master.dap") == 1 && x3_sound_probe_asked(), "a bank");
+    check(x3_sound_probe_read("bank,snd/dat/Master.dap,16,30") == 1, "a bank with slot and frames");
+    check(x3_sound_probe_read("bank,snd/dat/Master.dap,48") == 0 && !x3_sound_probe_asked(), "a slot past 47");
+    check(x3_sound_probe_read("bank,snd/dat/Master.dap,16,0") == 0, "a bank sweep of no frames");
+    check(x3_sound_probe_read("bank,") == 0, "a bank without a path");
+    check(x3_sound_probe_read("music,bgm01") == 1, "a song");
+    check(x3_sound_probe_read("music,bgm01,extra") == 0, "extra fields on music");
+    check(x3_sound_probe_read("stream,snd/adx/bgm01.adx") == 1, "a stream");
+    check(x3_sound_probe_read("movie,titlebg1") == 1, "a movie");
+    check(x3_sound_probe_read("movie,") == 0, "a movie without a name");
+    check(x3_sound_probe_read("bogus,1") == 0 && !x3_sound_probe_asked(), "a kind that is not one");
+}
+
 int main(void) {
     test_report();
     test_tools();
     test_effect_probe();
     test_pick_key();
+    test_sound_probe();
     if (failures)
         printf("%d checks failed\n", failures);
     return failures ? 1 : 0;
