@@ -112,7 +112,7 @@ A game module keeps a register of the defects and limits of the original game th
 
 ## The text pass report
 
-The visible text of the game code lives in text tables, not in the code (see [Text](../x1/text.md)). `tools/port/text_pass.py report`, registered as `text_pass_report` for Episode I and, with `--game x2`, as `x2_text_pass_report`, puts every string literal of the game code files of the build list into one of three classes (`text`, `debug`, `ident`) with the rules of `tools/port/x1_text_rules.txt` or `x2_text_rules.txt`, and prints the counts. It passes when no literal is undecided, when no literal that stays in the code carries a name the legal scan denies, and when no text of the tables ends inside a font control code, because the font would then read the next text as the code's operands. The pass's other commands rewrite the code and are run by hand.
+The visible text of the game code lives in text tables, not in the code (see [Text](../x1/text.md)). `tools/port/text_pass.py report`, registered as `text_pass_report` for Episode I and, with `--game x2` and `--game x3`, as `x2_text_pass_report` and `x3_text_pass_report`, puts every string literal of the game code files of the build list into one of three classes (`text`, `debug`, `ident`) with the rules of the game's file (`tools/port/x1_text_rules.txt`, `x2_text_rules.txt`, `x3_text_rules.txt`), and prints the counts. It passes when no literal is undecided, when no literal that stays in the code carries a name the legal scan denies, and when no text of the tables ends inside a font control code, because the font would then read the next text as the code's operands. The pass's other commands rewrite the code and are run by hand.
 
 ## The float checks
 

@@ -225,12 +225,12 @@ What each run of a sweep looks like and how its outcome is decided is described 
 
 ### Game code scripts
 
-`tools/port/` holds Python scripts that work over the game code of Episode I as a whole.
+`tools/port/` holds Python scripts that work over the game code of one game as a whole. Those that take `--game` work on Episode I, II or III.
 
 | Script | What it does |
 | --- | --- |
 | `text_pass.py` | Moves the visible text of the game code into the text tables (`apply`), lists every string literal with its class (`list`), and reports whether every literal is decided (`report`, run by ctest) |
-| `x1_text_rules.txt` | The rules and per-string decisions of the text pass |
+| `x1_text_rules.txt`, `x2_text_rules.txt`, `x3_text_rules.txt` | The rules and per-string decisions of the text pass, one file per game |
 | `x1_debug_text_gen.py` | Writes, checks or reports the table of English labels of the original's developer tools (`write`, `check`, `report`), used by the setting `game.x1.debug.english` |
 | `x1_debug_text_overrides.txt` | English labels that the generator cannot take from the source comments |
 | `backlog.py` | Compiles every game code file of the game given with `--game` with the game code's compiler flags and writes what fails, per file and by kind, to `BACKLOG.txt` in the game's folder |
@@ -238,6 +238,8 @@ What each run of a sweep looks like and how its outcome is decided is described 
 | `float_pass.py` | Finds the float operations of a game's code whose result can differ from the console's (`report`, run by ctest) and rewrites them (`rewrite`) |
 | `x1_float_rules.txt`, `x2_float_rules.txt` | The operations that cannot meet those cases, each with its reason |
 | `libc_pass.py`, `pointer_pass.py`, `static_pass.py` | Mechanical rewrites of the game code for a 64-bit host: C library declarations, address arithmetic in 32-bit integers, conflicting static declarations |
+| `proto_check.py`, `data_check.py` | Read the text of a game's code and list the functions that two files declare with different parameters and the globals that two files see with different layouts. Both differences compile and link, and break at run time |
+| `call_check.py` | Compares every function of a game with the same function in the folder its files were copied from, and lists the calls the function no longer makes although their target still exists. A call lost when a file was rewritten shows up here |
 
 The text pass is described in [Text](../x1/text.md) and its report in [Automated checks](checks.md#the-text-pass-report). The float pass is described in [Automated checks](checks.md#the-float-checks).
 

@@ -1,0 +1,207 @@
+# Classification of the string literals of the ported game files, read by text_pass.py.
+#
+# Classes: text (visible text of the game, moves to the text tables), debug (diagnostics that go
+# to the log, stay in the code), ident (paths, resource, class and method names, format
+# directives, strings that the code compares or looks up, stay in the code).
+#
+# Rules, first match wins within a kind:
+#   call <function>[:<argument index>] <class>     a literal passed to the function
+#   content <function> /<regex>/ <class>         a literal passed to the function whose bytes match
+#   decl [<file glob>:]<name glob> <class>         a literal or a named string object in the
+#                                                  initializer of that object or table
+#   object [<file glob>:]<name glob> <class>       a named string object itself
+#   unused [<file glob>:]<name glob> <class>       a named string object that no code uses
+#   macro [<file glob>:]<name glob> <class>        a literal in the body of the macro
+#   where <place glob> <class>                     other places: sizeof, _Static_assert,
+#                                                  __attribute__, return, case, paren,
+#                                                  "assign <left side>", "expr <statement>"
+#   file <file glob> <class>                     any literal of the file that no other rule
+#                                                  decides: for a file that is one kind of thing,
+#                                                  such as a development test screen
+#   string <file> <function|object|macro|*> "<literal>" <class>
+#                                                  one literal, by its file, scope and bytes
+#
+# A file scope object that holds one string (const char name[] = "...") takes the class of
+# an object rule, or else the class of its uses: text when one use is text.
+
+# ---- Calls whose strings are drawn on the screen: text
+content x3_xglFontPrint|x3_xglFontPrintDirectOT|x3_xglFontGetStringWidth /\A[\x00-\x1f]*\Z/ ident
+
+# ---- Diagnostics of the original and of the port: debug
+call printf debug
+call zlog_write debug
+call x3_xglFontDebugPrintf debug
+call zmem_scope_open:1 debug
+call zmem_alloc:3 debug
+
+# ---- Names that the code compares, looks up or opens: ident
+call strcmp ident
+call strncmp ident
+call zlog_channel ident
+call x3_xglCdReadFile ident
+# ---- String builders take any kind of string. Paths, extensions and bare formats are names.
+content sprintf|snprintf|strcpy|strcat|strncpy|__builtin_strcpy /\A(?:[%s.]*|[^ ]*[\\\/][^ ]*|\.[A-Za-z0-9]+|[A-Za-z0-9_]*\.[a-z]{2,4}|Java_|\?|\(\)|x1-snap-)\Z/ ident
+
+# ---- Assertions of the original
+call x3_assertFailed debug
+
+# ---- Names the scripts look up, paths and formats
+call x3_sbNativeOwnerAdd:0 ident
+decl x3_*Native* ident
+call sprintf:1 ident
+call snprintf:2 ident
+macro DEBUG_BREAK debug
+
+# ---- Named string objects
+object x3_xac*AssertText debug
+object x3_*Path ident
+call x3_pxyProfileBegin debug
+call x3_pxyProfileEnd debug
+object x3_*Assert* debug
+call x3__Error debug
+where _Static_assert debug
+call zdbg_report_save_failed debug
+
+# ---- The field, the events, the battle and the menus
+# Tables of file names and the pieces file names are built from.
+object x3_*Name ident
+object x3_*Names ident
+decl x3_*Names* ident
+object x3_*Extension* ident
+object x3_*Path* ident
+object x3_*Suffix* ident
+object x3_*Prefix* ident
+# Names of the methods that scripts call, and the names their tables are registered under.
+object x3_*MethodName* ident
+object x3_*OwnerName* ident
+# Keys of the data text files and the font's own directives.
+object x3_*TagFormat ident
+object x3_*Format ident
+# A string made only of font directives.
+content strcat|strcpy|x3_xglFontPrint /\A(?:\$[a-z]+[-+0-9a-f,]*;)*\Z/ ident
+# Strings the code searches for, and strings that stand alone as a statement.
+call strstr ident
+where expr* ident
+# Logs of the original and of the port: debug
+object *SourceFile debug
+where return debug
+call zdbg_assert_fail debug
+call X3_ORIGINAL_DEFECT debug
+
+# =====================================================================================
+# Episode III's own rules
+# =====================================================================================
+
+# ---- The development test screens and tools of the original: debug
+file src/main/effectTestPages.c|src/main/battleHudBench.c|src/main/debugTestMenu.c|src/main/heap_test.c debug
+file src/main/CFLLightTest.c|src/main/MotionViewer.c|src/main/BlendTest.c|src/main/CullingTest.c debug
+file src/main/XstAnimTest.c|src/main/ScisTest.c|src/main/EventViewer.c|src/main/channelTableDebug.c debug
+file src/main/debugPadMenu.c|src/main/debugMenus.c|src/main/Gtest.c|src/main/test.c|src/ov02/test.c debug
+file src/ov02/battle_counters_dump.c debug
+
+# ---- Assertions and logs of the original: debug
+call x3_assertFailedWithFormat debug
+call x3_assertWarnFormatted debug
+call x3_debugLogSourcePosition debug
+call ASSERT debug
+call ASSERT_TEXT debug
+call x3_LOG debug
+call x3_roboDebugLog debug
+call x3_RgHeapDump_sub debug
+call x3_RgHeapFree:1 debug
+call x3_RgHeapAllocById:2 debug
+call x3_roboBattleUnitGet:1 debug
+call x3_roboBattleFlowSetState:1 debug
+call x3_battleActorStartMotionLoop:3 debug
+call debugWindowPrintf debug
+call x3_xglFontDebugPrintAt debug
+call x3_pxyProfileGetMsUnchecked debug
+macro FIELDAI_WORK_VIEW_CHECK debug
+object x3_gRobo*Text|x3_gRobo*Message|x3_gRoboDebug*|x3_gRoboMsg*|x3_gRoboTargetLabel*|x3_gRoboOrderCallerFile debug
+object x3_gQueueTargetSetMessage|x3_gMoveScript*Message|x3_gScriptCamNameText|x3_gSegmentDebugTag debug
+object x3_gSceneModeName*|x3_gProfile*|x3_gDoor*Text debug
+object sDebug* debug
+
+# ---- Names of resources, files, script methods and sounds: ident
+decl x3_gNameMapTable ident
+decl x3_gShapeNameRecordTable ident
+decl x3_gResourcePaths|x3_gSoundFilePaths ident
+decl x3_fontInlineCommands ident
+decl x3_gSceneCommandTable ident
+decl x3_srsEffectKindPrefix ident
+decl sTalkNativeTable|sExtalkNativeTable|sEffcamNativeTable ident
+decl x3_gCamShotEntry* ident
+decl x3_gDebugMenuEntries debug
+object x3_gCamShotName*|x3_gBattleCamShotName*|x3_gBattleCamShotTag* ident
+object x3_gKaoguraName* ident
+object x3_gSoundName*|x3_gSoundBankName*|x3_gStreamName* ident
+object x3_gXcName* ident
+object x3_gRoboStateName*|x3_gRoboBattleAdrTag|x3_gQueueUnknownNameText ident
+object x3_gEffectCommandName* ident
+object x3_gNarrEvLogo*File|x3_gPanelJpegDir|x3_gInvNativeOwnerText ident
+object gMoveScriptDirName* ident
+object xglMc* ident
+decl hostPath|pathFormat|stagePath|sMessagePath|sPicturePath ident
+decl src/ov04/board_play.c:path ident
+call x3_textFindString:1 ident
+call sscanf ident
+call strcasecmp ident
+call fopen ident
+call x3_soundFileKeyBuild ident
+call x3_soundSlotStartNumbered:1 ident
+call x3_xglCdCheckFile ident
+call x3_xglCdGetFileSize ident
+call x3_captionLoadFile:1 ident
+call x3_movieListLoadLines:1 ident
+call x3_narrEvReadFileBlocking:0 ident
+call x3_testLoadFile ident
+call x3_xglDebFileNameSet ident
+call x3_sbThreadEnqueueByName:1 ident
+call x3_roboScriptEnqueueRequest:0 ident
+call x3_gameLoopOverlayIsCurrent:1 ident
+call x3_buttonHistoryMatches:0 ident
+where assign spawnRequest . effectName ident
+# A string builder's font directives and the build date of the development menu.
+content sprintf /\A(?:\$[a-z]+[-+0-9a-fx,]*;?)+\Z/ ident
+string src/main/xc_decode.c x3_xcFormatKeyLabel "Unknown" debug
+content sprintf /\A(?:[A-Z][a-z]{2} [ 0-9]{2} [0-9]{4}|[0-9]{2}:[0-9]{2}:[0-9]{2})\Z/ debug
+where assign gBattleCamShotControl . shotName debug
+
+# ---- Font directives, control packets, separators and templates the code fills in: ident
+call TAG_LENGTH ident
+call x3_xglFontDebugPrefixSet ident
+call x3_fontPrintOptionalTriple ident
+call x3_fontPrintLabelValue:0 ident
+call x3_textInsert:1 ident
+call memcpy:1 ident
+call __builtin_memcpy:1 ident
+macro NJ_STRING_MEASURE_ICON|NJ_STRING_PUT_ICON ident
+content x3_xglFontPrint|x3_xglFontGetStringWidth|x3_xglFontPrintDirect /\A(?:[\x00-\x1f]|\$[a-z]+[-+0-9a-fx,]*;)*\Z/ ident
+content x3_xglFontDrawStringScaled|x3_xglFontPrintIndexed|x3_njStringSetLineText|strcat /\A[-+:%\/ ]\Z/ ident
+object x3_gNjString* ident
+object x3_gCaption* ident
+object x3_gHexDigitChars|x3_gSceneModeChars|x3_gTitleMovieSuccessors ident
+object x3_gTitleFontModeText|x3_gLogoFontModeText|x3_gDeviceCheckText|x3_gEventViewerInitText ident
+object x3_gNoCostText|x3_gStatColonText|x3_gComboBonusTemplate|x3_gStageEmptyText ident
+# The pad symbols of the minigame's lift help, whose port digits the code writes by position.
+object x3_gLiftPadText ident
+object x3_gFootstepNameFormatTable ident
+decl text*Packet*|textWindowTagStr*|textDebugIdTemplate ident
+object sMessageModeLabel|sNoticeColor*|textDebugIdTemplate|textInactiveTintPacket|sMessagePath|sPicturePath ident
+decl src/main/battleHudWidgets.c:missingName ident
+decl src/ov04/text_util.c:space ident
+decl src/ov04/actor.c:digit|text ident
+decl counterText|timerText ident
+
+# ---- Visible text: the minigame's messages, the labels the program holds itself
+call x3_recordTextShow:0 text
+call x3_messageLogAdd:0 text
+decl stageText|editStageText|editWorldText|worldText|customText text
+object x3_gStageFileErrorText|x3_gResultScoresText|x3_gResultTimesText text
+object x3_gPanelNoLabel|x3_gPanelUnknownLabel text
+# A character's name on a development screen: out of the program with the game's text.
+object x3_gEffectTestCastNameKosmos text
+object x3_movieDolbyOnText|x3_movieDolbyOffText text
+string src/ov04/options.c * "EMPTY!" text
+string src/ov04/options.c * "NoHint!" text
+string src/main/pickupCreate.c * "GOLD" text

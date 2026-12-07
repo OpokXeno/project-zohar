@@ -24,7 +24,7 @@ FLAGS = [
     "-Werror=int-to-pointer-cast", "-Werror=pointer-to-int-cast", "-Werror=void-pointer-to-int-cast",
     "-Werror=int-conversion",
     "-Werror=incompatible-pointer-types", "-Werror=implicit-function-declaration", "-Werror=implicit-int",
-    "-Werror=return-type",
+    "-Werror=return-type", "-Werror=excess-initializers", "-Werror=many-braces-around-scalar-init",
     "-I", os.path.join(ROOT, "include"), "-I", os.path.join(REPO, "base", "include"),
     "-I", os.path.join(REPO, "engine", "include"),
     "-include", os.path.join(ROOT, "include", f"{GAME}_port.h"),

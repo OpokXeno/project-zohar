@@ -15,6 +15,9 @@
 #   where <place glob> <class>                     other places: sizeof, _Static_assert,
 #                                                  __attribute__, return, case, paren,
 #                                                  "assign <left side>", "expr <statement>"
+#   file <file glob> <class>                     any literal of the file that no other rule
+#                                                  decides: for a file that is one kind of thing,
+#                                                  such as a development test screen
 #   string <file> <function|object|macro|*> "<literal>" <class>
 #                                                  one literal, by its file, scope and bytes
 #
