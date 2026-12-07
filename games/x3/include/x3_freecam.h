@@ -10,8 +10,10 @@
  *
  * A cut scene whose camera another path moves (the event camera's own xglCameraMove) is not replaced.
  *
- * The controller's drawing switches (no culling, no filters, no fog) are not wired into Episode III's drawing yet:
- * x3_freecam_draw_switches gives them while the pose is replaced, for the drawing code to read. */
+ * The model library enters its models for the camera it draws with, so its view rule (the clip test of each model and
+ * part, the culling volumes of a map) runs for the free pose. The drawing switches of the controller apply while the
+ * pose is replaced: "no culling" makes that rule keep every model and part of the replaced camera, "no filters" leaves
+ * out the glow of the frame, and "no fog" draws the models without fog. */
 #ifndef X3_FREECAM_H
 #define X3_FREECAM_H
 
@@ -32,6 +34,9 @@ void x3_freecam_restore(void);
 int x3_freecam_replacing(void);
 /* The controller's drawing switches while the drawing runs with the free camera's pose, 0 otherwise. */
 unsigned x3_freecam_draw_switches(void);
+/* True when the view rule keeps every model and part for camera: the free camera replaces it and its switch
+ * "no culling" is on. */
+int x3_freecam_draws_all(const struct XglCamera *camera);
 
 #ifdef __cplusplus
 }

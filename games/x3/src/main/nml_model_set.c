@@ -9,6 +9,7 @@
 #include "main/xgl_camera.h"
 #include "x3_draw.h"
 #include "x3_frame.h"
+#include "x3_freecam.h"
 #include "x3_nml.h"
 #include "zohar/zr.h"
 #include "main/sv_get_image_item.h"
@@ -1905,6 +1906,10 @@ void x3_pxyCalcCameraVisibility(void) {
                 if (visible && (modelHeader->flags & 2)) {
                     visible = x3_xglCullingPollCheck(camera, &x3_gPxyModelRenderStateStorage.boundSphere.vector) == 0;
                 }
+                /* PORT: the free camera's switch "no culling" keeps every model (x3_freecam.h). */
+                if (x3_freecam_draws_all(camera)) {
+                    visible = 1;
+                }
                 if ((x3_gPxyModelRenderStateStorage.next.cameraVisible[i] = visible)) {
                     anyVisible = 1;
                 } else if ((x3_gPxyModelRenderStateStorage.next.renderLevel & 0x80) &&
@@ -1996,6 +2001,7 @@ void x3_pxyCalcPartVisibility(PxyModelHeader *header) {
     XglCamera *cam;
     int k;
     int mask64;
+    int all;
     PxyPart *part;
     Matrix4 product;
     Vector4 center;
@@ -2018,6 +2024,8 @@ void x3_pxyCalcPartVisibility(PxyModelHeader *header) {
             (x3_gPxyModelRenderStateStorage.next.renderLevel & PXY_LEVEL_FLAG_8)) {
             mask64 = 0xF;
         }
+        /* PORT: the free camera's switch "no culling" keeps every part (x3_freecam.h). */
+        all = x3_freecam_draws_all(cam) ? 1 : 0;
         x3__ModelCalcClipInitMat1(cam->volume[0].planeSet[0], x3_gPxyModelRenderStateStorage.next.drawMatrix.rows);
         if ((x3_gPxyModelRenderStateStorage.next.renderStatus & PXY_STATUS_FLAG_800) ||
             (header->flags & (PXY_HEADER_FLAG_8 | PXY_HEADER_FLAG_80))) {
@@ -2040,7 +2048,7 @@ void x3_pxyCalcPartVisibility(PxyModelHeader *header) {
                 x3__ModelCalcClipInitMat1(cam->volume[0].planeSet[0], product);
                 hit = x3__ModelCalcClipMat1(&part->sphere);
                 x3_gPxyModelRenderStateStorage.next.partVisibilityFlags[k] |=
-                    ((visible & hit) << camera) | mask64 | partBits;
+                    (((visible & hit) | all) << camera) | mask64 | partBits;
             }
         } else {
             int bits = (1 << camera) & 0xFF;
@@ -2063,7 +2071,7 @@ void x3_pxyCalcPartVisibility(PxyModelHeader *header) {
                 x3__ModelCalcClipInitMat1(cam->volume[0].planeSet[0],
                                           x3_gPxyModelRenderStateStorage.next.drawMatrix.rows);
                 hit = x3__ModelCalcClipMat1(&sphere.vector);
-                *visBits++ |= ((visible & hit) << camera) | mask64 | partBits;
+                *visBits++ |= (((visible & hit) | all) << camera) | mask64 | partBits;
             }
         }
     }

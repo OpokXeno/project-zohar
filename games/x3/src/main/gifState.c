@@ -10,7 +10,9 @@
 #include "engine/zgs_console_float.h"
 #include "x3_draw.h"
 #include "x3_frame.h"
+#include "x3_freecam.h"
 #include "x3_page.h"
+#include "zohar/zdbg_freecam.h"
 #include "zohar/zr.h"
 
 /* GS register numbers of the queue of drawing registers (x3_gifStateAddReg), which other files still fill. */
@@ -860,6 +862,10 @@ void x3_gifStateDrawEchoBlur(XglPacket *packet) {
     int echoHeight;
     float win[4];
 
+    /* PORT: the free camera's switch "no filters" leaves the glow out (x3_freecam.h). */
+    if (x3_freecam_draw_switches() & ZDBG_FREECAM_NO_FILTERS) {
+        return;
+    }
     cameraPageWindow(camera, win);
     if (x3_gifStateEchoPattern != 0) {
         echoAlpha = x3_gifStateEchoAlphaBase / x3_gifStateEchoPassCount;
@@ -873,6 +879,17 @@ void x3_gifStateDrawEchoBlur(XglPacket *packet) {
         x3_pageDrawSprite(&gifDraw, FX_X(stripOrPass), (int)FX_Y(win[1]), FX_X(stripOrPass + 64), (int)FX_Y(win[3]),
                           stripOrPass * 16, (int)(win[1] * 16.0f), (stripOrPass + 64) * 16, (int)(win[3] * 16.0f), 0,
                           FX_RGBA_NEUTRAL);
+    }
+    /* PORT: with video.glow on, the render services spread the work page themselves (zr_frame_glow):
+     * a bloom of the same mean as the blurs below, and the light of the glowing parts on the
+     * surfaces around them, in place of the blurs. */
+    if (x3_frame_current() != 0) {
+        int slot = x3_pageTexture(X3_PAGE_WORK);
+
+        if (slot >= 0 && zr_frame_glow(x3_frame_current(), slot)) {
+            x3_pageDone();
+            return;
+        }
     }
 
     fullWidth = (win[2] - win[0]) / FX_STATE_WIDTH * 256.0f;

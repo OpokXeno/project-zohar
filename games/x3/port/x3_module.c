@@ -227,5 +227,5 @@ const ZGameModule x3_game_module = {
     x3_autosave_write,
     &x3_game_modding,
     &x3_save_transfer,
-    ZGAME_PICTURE_REFLECTIONS,
+    ZGAME_PICTURE_REFLECTIONS | ZGAME_PICTURE_GLOW,
 };

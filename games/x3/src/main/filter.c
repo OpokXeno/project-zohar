@@ -1047,27 +1047,58 @@ typedef struct ScreenFilter {
 } ScreenFilter;
 
 /* Screen filter 9, MONOTONE in the game's filter name list.
- * The original turned the picture grey and tinted it: it read each colour byte of the picture as the index of a grey
- * ramp, added the three with the weights 0x26, 0x4B and 0x0F of 128 (red, green, blue), multiplied the grey by the
- * colour of hue, saturation and value (colorHsvToRgb), and drew it back over the display at blendFix with the blend
- * mode, or added it with additiveBlend. PORT: the render services have no draw that mixes the channels of a picture
- * (the grey of a capture), so the filter draws nothing until they have one. */
+ * Converts the display to luminance with the original's weights (0x26, 0x4B, 0x0F of 128) and tints it by the HSV
+ * colour into the spare texture page, blends the original display over it with blendMode and blendFix, then draws
+ * the result back onto the display within the active camera window (through the destination alpha when
+ * additiveBlend is set, else opaque). */
 void x3_filterMonotoneDraw(ScreenFilter *filter, XglPacket *vifPacket) {
-    static int reported;
     s32 red;
     s32 green;
     s32 blue;
+    u32 rgba;
+    X3PageDraw draw;
 
     (void)vifPacket;
     if (x3_xglFilterShouldSkip()) {
         return;
     }
     x3_colorHsvToRgb(filter->hue % 360, (u8)filter->saturation, (u8)filter->value, &red, &green, &blue);
-    if (!reported) {
-        reported = 1;
-        zlog_write(zlog_channel("x3.draw"), ZLOG_WARN,
-                   "the MONOTONE filter needs a grey picture of a capture, which the render services lack");
+    rgba = (u32)(red & 0xFF) | ((u32)(green & 0xFF) << 8) | ((u32)(blue & 0xFF) << 16) | 0x80000000u;
+
+    /* Pass 1: luminance and HSV tint of the display into the texture page. */
+    x3_xglPacketSendFixedHeader();
+    filterDrawValues(&draw, RENDER_PAGES.texture_base, RENDER_PAGES.display_buffer_base, 1);
+    draw.linear = 0;
+    draw.test = DRAW_TEST_ALWAYS;
+    draw.colorMask = ZR_WRITE_ALL;
+    draw.lumaWeights[0] = 0x26;
+    draw.lumaWeights[1] = 0x4B;
+    draw.lumaWeights[2] = 0x0F;
+    x3_pageDrawSprite(&draw, DRAW_X(0), DRAW_Y(0), DRAW_X(512), DRAW_Y(448), 0, 0, 512 << 4, 448 << 4, 0, rgba);
+
+    /* Pass 2: original display blended over the tinted luminance page. */
+    filterDrawValues(&draw, RENDER_PAGES.texture_base, RENDER_PAGES.display_buffer_base, 1);
+    draw.linear = 0;
+    draw.test = DRAW_TEST_ALWAYS;
+    draw.colorMask = ZR_WRITE_RGB;
+    x3_pageDrawBlendMode(&draw, filter->blendMode, filter->blendFix & 0xFF);
+    x3_pageDrawSprite(&draw, DRAW_X(0), DRAW_Y(0), DRAW_X(512), DRAW_Y(448), 0, 0, 512 << 4, 448 << 4, 0,
+                      DRAW_RGBA_NEUTRAL);
+
+    /* Pass 3: composite the result back onto the display within the camera scissor. */
+    x3_drawEnvSetCameraScissor();
+    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.texture_base, 1);
+    draw.linear = 0;
+    draw.test = DRAW_TEST_ALWAYS;
+    draw.colorMask = ZR_WRITE_RGB;
+    if (filter->additiveBlend) {
+        x3_pageDrawBlendMode(&draw, 4, 0);
+    } else {
+        x3_pageDrawBlend(&draw, 0, 2, 2, 2, 0x80);
     }
+    x3_pageDrawSprite(&draw, DRAW_X(0), DRAW_Y(0), DRAW_X(512), DRAW_Y(448), 0, 0, 512 << 4, 448 << 4, 0,
+                      DRAW_RGBA_NEUTRAL);
+    x3_pageDone();
 }
 
 struct DrawEnvRecord *x3_drawEnvGetRecord(void);

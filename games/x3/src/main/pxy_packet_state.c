@@ -65,6 +65,8 @@ void x3_xglMatrixInverse(Matrix4 destination, Matrix4 source);
 #include "x3_frame.h"
 #include "x3_models.h"
 #include "x3_nml.h"
+#include "x3_freecam.h"
+#include "zohar/zdbg_freecam.h"
 #include "zohar/zlog.h"
 #include "zohar/zr_scene.h"
 #include "x3_options.h"
@@ -989,9 +991,10 @@ static void material_key(u32 key[24], const PxyPassValues *pass) {
     key[20] = (u32)x3_xglPacketMode;
 }
 
-/* Whether the model's draws take fog: the model's fog switch. */
+/* Whether the model's draws take fog: the model's fog switch, unless the free camera's switch "no
+ * fog" is on (x3_freecam.h). */
 static int draw_fog(void) {
-    return (draw.flag_bits & 2) != 0;
+    return (draw.flag_bits & 2) != 0 && !(x3_freecam_draw_switches() & ZDBG_FREECAM_NO_FOG);
 }
 
 /*
@@ -2494,6 +2497,9 @@ void x3_xglPacketAddVifFlushIrq(void) {}
  */
 void x3_pxyWorkPassOpen(int glow) {
     if (x3_frame_session() == 0 || x3_frame_current() == 0)
+        return;
+    /* PORT: the free camera's switch "no filters" leaves the glow out (x3_freecam.h). */
+    if (glow && (x3_freecam_draw_switches() & ZDBG_FREECAM_NO_FILTERS))
         return;
     view_close();
     if (x3_gsPageTarget(X3_GS_PAGE_WORK))

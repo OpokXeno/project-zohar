@@ -462,6 +462,9 @@ int x3_pageDrawBegin(const X3PageDraw *draw, ZrState *state) {
     state->depth_write = 0;
     state->color_mask = (uint8_t)draw->colorMask;
     state->mask_write = (uint8_t)(draw->fba ? ZR_MASK_SET : draw->maskWrite);
+    state->luma_weights[0] = draw->lumaWeights[0];
+    state->luma_weights[1] = draw->lumaWeights[1];
+    state->luma_weights[2] = draw->lumaWeights[2];
     if (draw->scissorOn) {
         x3_draw_scissor(state, draw->scissor[0], draw->scissor[1], draw->scissor[2], draw->scissor[3]);
     }

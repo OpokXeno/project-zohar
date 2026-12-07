@@ -96,7 +96,8 @@ typedef struct X3PageDraw {
     int scissorOn;
     int scissor[4];      /* x0, x1, y0, y1 inclusive, in pixels */
     int clampOn;
-    int clamp[4];        /* the texels the region clamp keeps: u min, u max, v min, v max */
+    int clamp[4];           /* the texels the region clamp keeps: u min, u max, v min, v max */
+    uint8_t lumaWeights[3]; /* when non-zero, sampled RGB becomes (R * w0 + G * w1 + B * w2) / 128 on all three channels */
 } X3PageDraw;
 
 /* A draw from texture (-1 for none) into target with no blend, no tests, everything written. */
