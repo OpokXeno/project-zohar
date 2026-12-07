@@ -1,5 +1,6 @@
 #include "launcher_home.h"
 
+#include "ui_plate.h"
 #include "ui_strings.h"
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
@@ -280,6 +281,7 @@ LauncherHome *home_create(ZrGpuDevice *gpu, int width, int height, int log) {
     Zui *ui = zui_create(gpu, width, height);
     if (!ui)
         return nullptr;
+    ui_plate_register();
     for (const FontFile &f : kFonts) {
         const std::string path = base + "ui/fonts/" + f.file;
         if (zui_load_font(path.c_str(), f.family, f.weight, f.fallback) != Z_OK)

@@ -65,30 +65,28 @@ body {
   z-index: 0;
 }
 
-/* The demo drew the violet plate and its rim with ::before and ::after, cut to a slant
-   with clip-path. RmlUi has neither, so they are two real elements (.rim, .plate),
-   slanted with transform: skewX. Their right ends fade out, so the slant there never shows. */
+/* The violet name plate and its brighter rim, the demo's two clip-path shapes. RmlUi has no
+   clip-path, so the program draws the shapes (app/ui_plate.cpp): the plate's top slopes up to the
+   right, and the rim runs along the slant and the top, thinning out to nothing at the right. The
+   boxes are the demo's: the plate covers the item and 0.25rem above it, the rim is 0.45rem wider
+   on the left. */
 .plate, .rim {
   position: absolute;
   top: -0.25rem;
   bottom: 0;
-  left: 0.7rem;    /* the slant leans the top 1.4rem to the right; this keeps the bottom where the demo has it */
+  left: 0;
   right: 0;
-  transform: skewX(-12deg);
-  transform-origin: 0 100%;
   opacity: 0;
   transition: opacity 0.22s cubic-out;
 }
 .plate {
   z-index: -1;
-  decorator: linear-gradient(90deg, #4a1cb0 0%, #3c0b8e 18%, #36107a 55%, #2a1868 80%, #241d6800 100%);
+  decorator: zohar-plate();
 }
-/* the rim: the same shape, a little bigger on the left and top, in brighter purple */
 .rim {
   z-index: -2;
-  top: -0.5rem;
-  left: 0.25rem;
-  decorator: linear-gradient(90deg, #6a22e0 0%, #5a14c9 50%, #5a14c9b3 70%, #5a14c900 92%);   /* fades out before the right end, so its slant never shows there */
+  left: -0.45rem;
+  decorator: zohar-plate-rim();
 }
 .episode.is-selected .plate,
 .episode.is-selected .rim { opacity: 1; }

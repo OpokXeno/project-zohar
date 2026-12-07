@@ -148,6 +148,8 @@
 "launcher.home.not_converted_discs" = "Discos sin convertir"
 "launcher.home.not_finished" = "Conversión sin terminar"
 "launcher.home.unsupported" = "Esta versión no es compatible"
+"launcher.home.subtitle.x1" = "Der Wille zur Macht"
+"launcher.home.subtitle.x2" = "Jenseits von Gut und Böse"
 
 "launcher.saves" = "Partidas guardadas"
 "launcher.saves.no_folder" = "No se puede abrir la carpeta de partidas."

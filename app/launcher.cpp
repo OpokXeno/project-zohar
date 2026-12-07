@@ -1868,7 +1868,12 @@ void home_frame(Launcher *l) {
             key = "launcher.home.not_finished";
         else
             key = game->disc_count > 1 ? "launcher.home.not_converted_discs" : "launcher.home.not_converted";
-        episodes.push_back({game->id, game->label, ui_text(key), true});
+        /* The subtitle, from the language files: then the state after a dot, unless the game is ready. */
+        const std::string subtitle_key = std::string("launcher.home.subtitle.") + game->id;
+        std::string line = zstr_known(subtitle_key.c_str()) ? ui_text(subtitle_key.c_str()) : "";
+        if (std::strcmp(key, "launcher.home.ready") != 0 || line.empty())
+            line += (line.empty() ? "" : " \xC2\xB7 ") + std::string(ui_text(key));
+        episodes.push_back({game->id, game->label, line, true});
     }
     home_update(l->home, episodes, std::string());
 

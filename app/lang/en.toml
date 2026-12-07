@@ -149,6 +149,8 @@
 "launcher.home.not_converted_discs" = "Discs not converted"
 "launcher.home.not_finished" = "Conversion not finished"
 "launcher.home.unsupported" = "This version is not supported"
+"launcher.home.subtitle.x1" = "Der Wille zur Macht"
+"launcher.home.subtitle.x2" = "Jenseits von Gut und Böse"
 
 "launcher.saves" = "Saves"
 "launcher.saves.no_folder" = "The saves folder cannot be opened."
