@@ -20,6 +20,12 @@
 # does, what a player can observe, what the port does.
 #
 # ==============================================================================================
+# Options
+# ==============================================================================================
+#
+# game.x2.fix.field_fade_plane             class c     default false     next scene
+#
+# ==============================================================================================
 # Class a: reproduced
 # ==============================================================================================
 
@@ -62,3 +68,19 @@ B2  Script images that the script machine stops on for good
     Observable: the game stops there, as on the console.
     Port: the game does not go on either, but the thread yields every round, so that the window
           stays alive and the stop is reported.
+
+# ==============================================================================================
+# Class c: reproduced by default, fixed by an option
+# ==============================================================================================
+
+C1  The plane fade of the field models takes the fade length for the plane's z factor
+    Reported: no run-time site
+    Site: src/main/pxy_packet_state.c, x2_pxyUploadViewMatrices (the flags of the lights), and the field light
+          program of the scene renderer (base/render/services/zr_scene.cpp, ZR_LIGHT_FIX_FADE_PLANE).
+    Original: the vertex program of the field models (draw mode 3), in the loop of its lit routine (material
+          kind 10) with the fade of flag 0x200, computes the distance from the clip plane as
+          a x + b y + l z + d - s, with the fade length l where the plane's c belongs. The loop of
+          the highlight routine uses c.
+    Observable: field models that fade in by a plane fade by a plane tilted toward z wherever
+          the length differs from the plane's z factor.
+    Port: reproduced by default. Option game.x2.fix.field_fade_plane computes the plane as meant.

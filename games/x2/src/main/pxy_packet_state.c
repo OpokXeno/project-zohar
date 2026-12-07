@@ -65,6 +65,7 @@
 #include "zohar/zdbg_freecam.h"
 #include "zohar/zlog.h"
 #include "zohar/zr_scene.h"
+#include "x2_options.h"
 
 /* The reflection matrix and the words packed into its last column and row. */
 typedef union PxyBreakMatrix {
@@ -553,7 +554,13 @@ void x2_pxyUploadViewMatrices(void) {
         x2_xglMatrixMul(world.rows, packet->worldMatrix.rows, world.rows);
     }
     memset(&draw.lights, 0, sizeof(draw.lights));
-    draw.lights.program = ZR_LIGHT_PROGRAM_SIX_SPLIT;
+    /* The field models (mode 3) had the field program: the lights 0 to 2 and the ambient, without
+     * point lights. Its LIGHT routine fades the alpha by the plane with the length in place of the
+     * plane's z factor, which is kept (ZR_LIGHT_FIX_FADE_PLANE corrects it). The battle (mode 4)
+     * had the program of six lights without the point lights, the fade by the plane and the fade
+     * factor of the highlight strip. */
+    draw.lights.program = x2_xglPacketMode == 3 ? ZR_LIGHT_PROGRAM_FIELD : ZR_LIGHT_PROGRAM_SIX_SPLIT;
+    draw.lights.flags = x2_option(X2_OPTION_FIX_FIELD_FADE_PLANE) ? ZR_LIGHT_FIX_FADE_PLANE : 0u;
     light = packet->light;
     if (light != 0) {
         for (i = 0; i < 3; i++) {
@@ -569,7 +576,7 @@ void x2_pxyUploadViewMatrices(void) {
         draw.lights.ambient_lower[0] = light->ambientColorLower.x;
         draw.lights.ambient_lower[1] = light->ambientColorLower.y;
         draw.lights.ambient_lower[2] = light->ambientColorLower.z;
-        if (packet->renderStatus & 0x40) {
+        if ((packet->renderStatus & 0x40) && x2_xglPacketMode != 3 && x2_xglPacketMode != 4) {
             draw.lights.point_count = 3;
             for (i = 0; i < 3; i++) {
                 light_point(draw.lights.point_position[i], &world, light->pointPositions[i]);
@@ -1044,7 +1051,7 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
     case 5:
     case 6:
         out->program = ZR_MATERIAL_PROGRAM_HIGHLIGHT_STRIP;
-        out->fade_specular = 1;
+        out->fade_specular = x2_xglPacketMode != 4;
         out->second_scale[0] = info->window[0];
         out->second_scale[1] = info->window[1];
         break;
@@ -1284,7 +1291,7 @@ static struct {
     int view;  /* the casters' view is open */
     int ready; /* the texture page holds the shadow of this pass */
     const PxyShadow *shadow;
-    u32 blend; /* the receivers' blend register */
+    u64 blend; /* the receivers' blend register */
 } shadow_pass;
 
 /* The shadow level of a model: 128 times the strength, the scale and the camera's fog value. */
@@ -1446,7 +1453,7 @@ void x2_pxySoftenShadow(u32 frameBase, PxyPacket *packet) {
     shadow_page_sprite(frame, -1, 0, 255, 0, 256, 256, 0, 0, 0, 0, 0x80000000u);
     x2_gsPageDone();
     shadow_pass.shadow = packet->shadow;
-    shadow_pass.blend = (u32)packet->shadow->alphaData;
+    shadow_pass.blend = packet->shadow->alphaData;
     shadow_pass.ready = 1;
 }
 
@@ -1468,7 +1475,7 @@ static void shadow_receiver_part(ZrFrame *frame, PxyPacket *packet, PxyPart *par
     ZrProjectionParams projection;
     ZrDrawItem item;
     float *matrix;
-    u32 blend = shadow_pass.blend;
+    u64 blend = shadow_pass.blend;
     int slot;
 
     if (!shadow_pass.ready || shadow == 0)
@@ -2265,7 +2272,7 @@ void x2_pxyDrawPartData(void) {
         /* Flag 0x200 of the lit programs: the vertex alpha faded in by the distance from the model's
          * first clip plane, over the depth and range of its first angle row (pxyUploadPacketState sent
          * the plane, the start, the length and its reciprocal). */
-        if ((draw.flag_bits & 0x200) && packet->planes != 0 && x2_xglPacketMode != 2) {
+        if ((draw.flag_bits & 0x200) && packet->planes != 0 && x2_xglPacketMode != 2 && x2_xglPacketMode != 4) {
             const PxyClipPlanes *planes = packet->planes;
             float fade[7];
 
