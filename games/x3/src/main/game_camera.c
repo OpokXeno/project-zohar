@@ -4,6 +4,7 @@
 #include "main/cameraShared.h"
 #include "main/xgl_2.h"
 #include "main/xenoActor.h"
+#include "x3_freecam.h"
 
 #include <stddef.h>
 
@@ -91,6 +92,8 @@ void x3_cameraSyncMove(void) {
     XglCamera *camera;
     camera = x3_xglStudioGetCamera2(0);
     x3_xglCameraMove(camera);
+    /* PORT: the free camera of the debug overlay draws with its own pose. */
+    x3_freecam_apply(camera);
 }
 
 /* The camera mode block: the mode, the current camera index and the previous camera index (-1 after a cut). */
@@ -156,6 +159,8 @@ void x3_cameraUpdateMode(void);
 /* Per-frame camera update: refreshes the slots, runs cameraUpdateAll (mode -1) or cameraUpdateMode,
  * then cameraSyncMove, only while a mode and a current slot are set. */
 void x3_cameraUpdateFrame(void) {
+    /* PORT: the game's camera code reads its own pose, not the free camera's. */
+    x3_freecam_restore();
     x3_cameraSlotsSelect();
     if (cameraModeState.modeId != 0 && gCurrentCameraSlot != 0) {
         if (cameraModeState.modeId == -1) {

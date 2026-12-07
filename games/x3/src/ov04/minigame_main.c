@@ -35,6 +35,7 @@
 #include "ov04/backgroundModel.h"
 #include "ov04/board_script.h"
 #include "x3_text.h"
+#include "x3_freecam.h"
 
 /* The values the messages show: "PHOTO MODE!" sets the photo bit of the options, "DEBUG MODE!" is master code 1. */
 #define OPTION_PHOTO_MODE 0x100
@@ -442,6 +443,8 @@ void x3_minigameMainLoop(void) {
             x3_boardLoadUpdate();
             x3_lightSetApproachTarget();
             x3_backgroundFadeUpdate();
+            /* PORT: the game's camera code reads its own pose, not the free camera's. */
+            x3_freecam_restore();
             x3_boardCameraUpdate();
             if (x3_gMasterCodeActive == MASTER_CODE_DEBUG) {
                 x3_debugDrawReset();

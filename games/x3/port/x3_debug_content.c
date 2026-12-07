@@ -8,7 +8,10 @@
 #include "x3_debug_panels.h"
 #include "x3_debug_places.h"
 #include "x3_debug_tester.h"
+#include "x3_debug_world.h"
 #include "x3_detectors.h"
+#include "x3_freecam.h"
+#include "x3_pick.h"
 #include "x3_script_debug.h"
 
 #include "zohar/zdbg_content.h"
@@ -21,6 +24,9 @@ void x3_debug_register(void) {
     x3_debug_tester_register();
     x3_debug_places_register();
     x3_battle_tools_register();
+    x3_debug_world_register();
+    x3_freecam_register();
+    x3_pick_register();
     zdbg_add_layout("tester", 0,
                     "x3.where,x3.travel,x3.tester,x3.party,x3.battle_start,x3.battle_units,x3.members,x3.items,"
                     "x3.time_save");

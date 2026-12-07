@@ -1518,7 +1518,7 @@ if(TARGET zohar_x3_port)
         add_test(NAME test_x3_symbols COMMAND test_x3_symbols ${_zohar_folder}/x3.project.zpk)
         # The debug actions' declarations and parameters with their language keys, and the battle report, the
         # readers of the battle and effect arguments and the pick key.
-        foreach(_test test_x3_debug_actions)
+        foreach(_test test_x3_debug_actions test_x3_probes)
             zohar_test(${_test} ${_test}.c)
             foreach(_unit port main ov01 ov02 ov04)
                 target_link_libraries(${_test} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x3_${_unit}>")

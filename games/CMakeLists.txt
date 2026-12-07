@@ -251,7 +251,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         x3/port/x3_sound_seq.c x3/port/x3_step_audit.c x3/port/x3_symbols.c x3/port/x3_text.c x3/port/x3_ui2d.c
         x3/port/x3_pending.c
         x3/port/x3_debug_tools.c x3/port/x3_debug_data.c x3/port/x3_debug_places.c x3/port/x3_debug_actions.c
-        x3/port/x3_debug_panels.c x3/port/x3_debug_tester.c
+        x3/port/x3_debug_panels.c x3/port/x3_debug_tester.c x3/port/x3_debug_world.c x3/port/x3_freecam.c x3/port/x3_pick.c
         x3/port/x3_battle_report.c x3/port/x3_battle_pilot.c x3/port/x3_battle_tools.c x3/port/x3_effect_probe.c)
     target_include_directories(zohar_x3_port PUBLIC x3/include)
     target_link_libraries(zohar_x3_port PRIVATE zohar_x3_flags)
