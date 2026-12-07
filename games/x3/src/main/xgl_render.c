@@ -19,6 +19,7 @@
 #include "common.h"
 #include "shared.h"
 #include "main/xgl_render.h"
+#include "main/gs_packet_setup.h"
 #include "main/nml_model_set.h"
 #include "main/xgl_thread.h"
 #include "main/step_loop.h"
@@ -577,26 +578,46 @@ void x3_xglRenderInit(void) {
  */
 static XglRenderFadeCallback renderTickSlots[RENDER_FINAL_CALLBACK_COUNT];
 
-/* The slots that draw again in a draw run: the effects' glow, 2D and 3D passes (slots 1, 4, 8 and 16, seft.c) and
- * the model library's entry group five (slot 13). The frame copy of slot 14 belongs to the logic frame. */
+/* Menu and battle HUD hooks that run again on between-frame draw runs (padStatus.c, dataMode.c, NarrEv.c,
+ * hudScene.c, hudSequence.c). */
+void x3_menuDrawListRun(XglPacket *packet);
+int x3_menuDrawListPending(void);
+void x3_dataModeDrawHook(XglPacket *packet);
+void x3_narrEvDrawHud(XglPacket *packet);
+void x3_sceneDrawLayers(XglPacket *packet);
+void x3_sceneDispatchFrame(XglPacket *packet);
+void x3_sceneShatterTransitionUpdate(XglPacket *packet);
+
+/* The slots that draw again in a draw run: the effects' glow, 2D and 3D passes (slots 1, 4, 8 and 16, seft.c),
+ * the model library's entry group five (slot 13), the screen effects and filters (gifState, filter, shatter,
+ * gifFade), and the battle HUD hooks (which manage their own kept draws).
+ * The frame copy of slot 14 belongs to the logic frame. */
 #define RENDER_CALLBACK_SEF_GLOW 1
 #define RENDER_CALLBACK_SEF_2D 4
 #define RENDER_CALLBACK_SEF_3D 8
 #define RENDER_CALLBACK_SEF_FLAGGED_3D 16
 
-static int renderHookDrawsAgain(int index) {
+static int renderHookDrawsAgain(int index, XglRenderFadeCallback function) {
     return index == RENDER_CALLBACK_SEF_GLOW || index == RENDER_CALLBACK_SEF_2D || index == RENDER_CALLBACK_SEF_3D ||
-           index == RENDER_CALLBACK_SEF_FLAGGED_3D || index == RENDER_CALLBACK_PXY_ENTRY_GROUP;
+           index == RENDER_CALLBACK_SEF_FLAGGED_3D || index == RENDER_CALLBACK_PXY_ENTRY_GROUP ||
+           function == x3_gifStateDrawEchoBlur || function == x3_gifStateModeDraw || function == x3_slotSendFrame ||
+           function == x3_slotSetFixedValue || function == x3_sceneShatterTransitionUpdate ||
+           function == x3_gifFadeFrameCallback || function == x3_sceneDrawLayers ||
+           function == x3_sceneDispatchFrame;
 }
 
 static void xglRenderFinalPacketAgain(void) {
     int i;
 
     for (i = 0; i < RENDER_FINAL_CALLBACK_COUNT; i++) {
-        if (renderTickSlots[i] == 0 || i == RENDER_CALLBACK_PXY_FRAME_COPY)
+        XglRenderFadeCallback function = renderTickSlots[i];
+        if (function == 0 || i == RENDER_CALLBACK_PXY_FRAME_COPY)
             continue;
-        if (renderHookDrawsAgain(i))
-            renderTickSlots[i](0);
+        if (renderHookDrawsAgain(i, function) ||
+            (i == X3_RENDER_HOOK_GAME_LOOP &&
+             ((function == x3_menuDrawListRun && x3_menuDrawListPending()) || function == x3_dataModeDrawHook ||
+              function == x3_narrEvDrawHud)))
+            function(0);
         else
             x3_frame_keep_replay(X3_KEEP_RENDER_HOOKS + i);
     }
@@ -612,10 +633,12 @@ static void xglRenderFinalPacket(void) {
     }
     for (i = 0; i < RENDER_FINAL_CALLBACK_COUNT; i++) {
         function = x3_gRenderStateBlock.finalPacketCallbacks[i];
+        if (i == X3_RENDER_HOOK_GIF_STATE && function != 0)
+            function = x3_gifStateModeDraw;
         renderTickSlots[i] = function;
         if (function == 0)
             continue;
-        if (renderHookDrawsAgain(i)) {
+        if (renderHookDrawsAgain(i, function)) {
             function(0);
         } else {
             x3_frame_keep_begin();
@@ -629,6 +652,7 @@ static void xglRenderFinalPacket(void) {
 void x3_xglRenderGlobalFadeReset(void) {
     x3_xglRenderGlobalFadeValue = 0;
     x3_gRenderStateBlock.globalFadeCallback = 0;
+    x3_xglRenderGlobalFadeCut();
 }
 
 /* Returns the packed global fade colour (0xAABBGGRR). */
@@ -696,6 +720,13 @@ typedef struct RenderFadeKept {
 
 static RenderFadeKept renderFadeKept[2] = {{~(uint64_t)0, 0}, {~(uint64_t)0, 0}};
 
+/* Marks the next global fade value as a cut so a fresh fade snaps cleanly on frame 0 instead of interpolating from an
+ * unrelated previous fade value. */
+void x3_xglRenderGlobalFadeCut(void) {
+    renderFadeKept[0].logic = ~(uint64_t)0;
+    renderFadeKept[1].logic = ~(uint64_t)0;
+}
+
 static int xglRenderGlobalFadeShown(void) {
     const uint64_t logic = x3_xglStepPictureLogicFrame();
     int shown = 0;
@@ -708,7 +739,7 @@ static int xglRenderGlobalFadeShown(void) {
         }
         renderFadeKept[1].color = x3_xglRenderGlobalFadeValue;
     }
-    if (!x3_StepShownNoting() || x3_StepShown >= 1.0f || renderFadeKept[1].logic != logic ||
+    if (!zstep_active() || x3_StepShown >= 1.0f || renderFadeKept[1].logic != logic ||
         renderFadeKept[0].logic == ~(uint64_t)0 || renderFadeKept[0].logic + 1 != logic) {
         return x3_xglRenderGlobalFadeValue;
     }
@@ -829,7 +860,9 @@ static void xglRenderMove(void) {
     }
     x3_sefDrawEffectRecords3D();
     x3_pxyFlush();
-    x3_gifStateUpdateGlowCallback();
+    if (!x3_StepDrawRun) {
+        x3_gifStateUpdateGlowCallback();
+    }
     xglRenderFinalPacket();
     x3_pxyStateConsumeDirty();
     /* PORT: the text of a logic frame is kept and drawn again in the draw runs after it. */

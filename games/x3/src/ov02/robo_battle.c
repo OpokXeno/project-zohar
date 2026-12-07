@@ -28,6 +28,8 @@
 #include "ov02/robo_battle_table.h"
 #include "ov02/robo_battle.h"
 #include "main/xgl_render.h"
+#include "main/xgl_studio.h"
+#include "main/xgl_thread.h"
 #include "ov02/sound_effect.h"
 #include "ov02/unit_tbl.h"
 #include "main/assert_fail.h"
@@ -329,15 +331,58 @@ void x3_roboBattleStart(void) {
 }
 
 
+/*
+ * PORT: a frame that holds no start of a logic frame draws the E.S. battle again as the logic
+ * frame before it left it, with no time gone by (x3_StepDrawRun): the cameras and the actors at
+ * the part of the logic frame that the picture shows, the settings of the model library's frame
+ * and the light that the logic frame gave, and in the render step what the logic frame's hooks
+ * and text drew.
+ */
+static void roboBattleDrawRun(void) {
+    x3_StepDrawRun = 1;
+    x3_StepShown = x3_StepReached;
+    x3_xglStudioStepShow(x3_StepReached);
+    x3_pxyFrameSettingsAgain();
+    x3_pxyLoadCurrentLight();
+    x3_XenoActorDrawAgainBegin();
+    x3_XenoActorDisp();
+    x3_xglSleepFrame();
+    x3_StepDrawRun = 0;
+}
+
 /* Battle main loop thread: starts the round, then updates every unit each frame until a resume is requested. Once the
- * battle has ended, the pad buttons 0x4, 0x8 and 0x100 held with 0x800 pressed request the exit. */
+ * battle has ended, the pad buttons 0x4, 0x8 and 0x100 held with 0x800 pressed request the exit.
+ *
+ * PORT: a frame shorter than a logic frame advances in pieces (zstep.h). The E.S. battle runs its logic frame on the
+ * piece that starts one, and a frame that holds no start of a logic frame runs the draw code again
+ * (roboBattleDrawRun). */
 void x3_roboBattleMainLoop(void) {
     PadRecord *pad;
     s32 i;
+    s32 ranFrame;
 
     pad = x3_padGetPortData(0);
     x3_roboBattleStart();
+    ranFrame = 0;
     for (;;) {
+        if (!x3_xglStepFrameBegin()) {
+            roboBattleDrawRun();
+            continue;
+        }
+        if (ranFrame != 0) {
+            if (x3_gRoboBattleTable.softResetAllowed != 0 && x3_padHeldAll(pad, 4) != 0 && x3_padHeldAll(pad, 8) != 0 &&
+                x3_padHeldAll(pad, 0x100) != 0 && x3_padPressedAll(pad, 0x800) != 0) {
+                x3_gRoboBattleTable.exitRequested = 1;
+            }
+            if (x3_gRoboBattleTable.softResetAllowed != 0 && x3_gRoboBattleTable.exitRequested != 0) {
+                x3_gameAbortRequest();
+                x3_gSoftResetPressed = 1;
+                gRoboStartupStage = 0;
+                x3_roboResumeRequest(3);
+                x3_roboBattleFlowSetState(4, x3_gRoboBattleSourceFile, 0x252);
+            }
+        }
+        x3_StepShown = x3_StepReached;
         if (x3_gRoboBattleTable.resumeRequested != 0) {
             break;
         }
@@ -378,19 +423,15 @@ void x3_roboBattleMainLoop(void) {
         x3_pxyEnableFlag80000();
         x3_pxyLoadCurrentLight();
         x3_XenoActorDisp();
-        x3_xglSleep();
-        if (x3_gRoboBattleTable.softResetAllowed != 0 && x3_padHeldAll(pad, 4) != 0 && x3_padHeldAll(pad, 8) != 0 &&
-            x3_padHeldAll(pad, 0x100) != 0 && x3_padPressedAll(pad, 0x800) != 0) {
-            x3_gRoboBattleTable.exitRequested = 1;
-        }
-        if (x3_gRoboBattleTable.softResetAllowed != 0 && x3_gRoboBattleTable.exitRequested != 0) {
-            x3_gameAbortRequest();
-            x3_gSoftResetPressed = 1;
-            gRoboStartupStage = 0;
-            x3_roboResumeRequest(3);
-            x3_roboBattleFlowSetState(4, x3_gRoboBattleSourceFile, 0x252);
-        }
+        /* PORT: what the logic frame set in the model library and the cameras it left, for the
+         * pictures of the rest of the logic frame, and the cameras of this picture. */
+        x3_pxyFrameSettingsKeep();
+        x3_xglStudioStepKeep(x3_xglStepLogicFrame());
+        x3_xglStudioStepShow(x3_StepReached);
+        ranFrame = 1;
+        x3_xglSleepFrame();
     }
+    x3_StepShown = 1.0f;
 }
 
 /* Calls the scene hook faceCutInsDraw. */

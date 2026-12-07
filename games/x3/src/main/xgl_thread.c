@@ -15,6 +15,8 @@
 #include "main/xgl_render.h"
 #include "main/xgl_studio.h"
 #include "main/xenoActor.h"
+#include "main/elevator.h"
+#include "main/rg_dispmodel.h"
 #include "main/step_loop.h"
 #include "x3_step_audit.h"
 #include "zohar/zrt.h"
@@ -84,6 +86,8 @@ static void frameBoundary(void) {
      * x3_XenoActorDrawMotion). */
     x3_xglStudioStepRestore();
     x3_XenoActorStepRestore();
+    x3_elevatorStepRestore();
+    x3_mapUnitPartsStepRestore();
     if (x3_xglStepRoundTick()) {
         x3_xglCdControlThread();
         x3_xglStudioUpdate();

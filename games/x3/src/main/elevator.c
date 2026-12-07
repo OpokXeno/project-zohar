@@ -1,10 +1,14 @@
 #include "common.h"
+#include <math.h>
+#include <string.h>
 #include "shared.h"
 #include "vu0_macro.h"
 #include "main/rg_dispmodel.h"
 #include "main/xenoActor.h"
 #include "main/undulate.h"
 #include "main/elevator.h"
+#include "main/xgl_thread.h"
+#include "x3_step_audit.h"
 
 /*
  * The eight elevator records ("map flags"). The original kept them as one block of parallel arrays with three labels
@@ -31,9 +35,135 @@ typedef struct ElevatorTable {
 static ElevatorTable gElevatorTable;
 #define gElevatorRows gElevatorTable
 
+/*
+ * PORT: the elevators' positions between two logic frames. Each logic frame's x3_elevatorStepAll
+ * records each bound elevator's position before and after its step (marking zero-frame snaps as
+ * cuts). For a picture at r < 1, x3_elevatorStepShow places the interpolated position into both
+ * the elevator actor and its stage part output row (and holds snapped elevators at their target);
+ * x3_elevatorStepRestore puts the logic frame's position back after the render step (xgl_thread.c).
+ */
+typedef struct ElevatorStepRecord {
+    unsigned long long logic;
+    Vector4 before;
+    Vector4 now;
+    unsigned char paired;
+    unsigned char snapped;
+    unsigned char shown;
+} ElevatorStepRecord;
+
+static ElevatorStepRecord elevatorStep[8];
+static unsigned char elevatorStepSnapped[8];
+static int elevatorStepShowing;
+static unsigned int elevatorStepChecks;
+
+void x3_elevatorStepRestore(void) {
+    int i;
+
+    if (!elevatorStepShowing) {
+        return;
+    }
+    elevatorStepShowing = 0;
+    for (i = 0; i < 8; i++) {
+        if (!elevatorStep[i].shown) {
+            continue;
+        }
+        elevatorStep[i].shown = 0;
+        if (gElevatorRows.models[i] != 0) {
+            gElevatorRows.models[i]->position.x = elevatorStep[i].now.x;
+            gElevatorRows.models[i]->position.y = elevatorStep[i].now.y;
+            gElevatorRows.models[i]->position.z = elevatorStep[i].now.z;
+        }
+        if (gElevatorRows.outs[i] != 0) {
+            gElevatorRows.outs[i][0] = elevatorStep[i].now.x;
+            gElevatorRows.outs[i][1] = elevatorStep[i].now.y;
+            gElevatorRows.outs[i][2] = elevatorStep[i].now.z;
+        }
+    }
+}
+
+void x3_elevatorStepShow(float r) {
+    unsigned long long logic;
+    int i;
+
+    if (!zstep_active() || !(r < 1.0f)) {
+        return;
+    }
+    logic = x3_xglStepLogicFrame();
+    for (i = 0; i < 8; i++) {
+        ElevatorStepRecord *step = &elevatorStep[i];
+        XenoActor *model = gElevatorRows.models[i];
+
+        if (step->logic != logic || model == 0) {
+            continue;
+        }
+        if (step->snapped) {
+            if (gElevatorRows.outs[i] != 0) {
+                gElevatorRows.outs[i][0] = step->now.x;
+                gElevatorRows.outs[i][1] = step->now.y;
+                gElevatorRows.outs[i][2] = step->now.z;
+            }
+            continue;
+        }
+        if (!step->paired) {
+            continue;
+        }
+        {
+            const float px = step->before.x + (step->now.x - step->before.x) * r;
+            const float py = step->before.y + (step->now.y - step->before.y) * r;
+            const float pz = step->before.z + (step->now.z - step->before.z) * r;
+
+            model->position.x = px;
+            model->position.y = py;
+            model->position.z = pz;
+            if (gElevatorRows.outs[i] != 0) {
+                gElevatorRows.outs[i][0] = px;
+                gElevatorRows.outs[i][1] = py;
+                gElevatorRows.outs[i][2] = pz;
+            }
+            step->shown = 1;
+            elevatorStepShowing = 1;
+        }
+    }
+}
+
+void x3_elevatorStepAudit(unsigned long long logic, float reached) {
+    int i;
+
+    for (i = 0; i < 8; i++) {
+        const ElevatorStepRecord *step = &elevatorStep[i];
+        float at, sx, sy, sz, dx, dy, dz, place;
+
+        if (!step->paired || step->logic + 1 != logic) {
+            continue;
+        }
+        at = reached >= 1.0f ? 1.0f : reached;
+        if (at >= 1.0f) {
+            sx = step->now.x;
+            sy = step->now.y;
+            sz = step->now.z;
+        } else {
+            sx = step->before.x + (step->now.x - step->before.x) * at;
+            sy = step->before.y + (step->now.y - step->before.y) * at;
+            sz = step->before.z + (step->now.z - step->before.z) * at;
+        }
+        dx = sx - step->now.x;
+        dy = sy - step->now.y;
+        dz = sz - step->now.z;
+        place = zgs_console_sqrt(dx * dx + dy * dy + dz * dz);
+        x3_step_pose_count(X3_STEP_POSE_MAP_OBJECT, ++elevatorStepChecks);
+        if (fabsf(reached - 1.0f) > 1.0e-4f || place > 1.0e-3f) {
+            x3_step_pose_mismatch(X3_STEP_POSE_MAP_OBJECT, 0x1000 + i, step->logic, reached, place, 0.0f);
+        }
+    }
+}
+
 /* Clears the eight elevator records: flag bytes to 0, model pointers to 0 and elevator ids to -1. */
 void x3_elevatorTableReset(void) {
     s32 elevatorIndex;
+
+    x3_elevatorStepRestore();
+    memset(elevatorStep, 0, sizeof(elevatorStep));
+    memset(elevatorStepSnapped, 0, sizeof(elevatorStepSnapped));
     elevatorIndex = 0;
     do {
         gElevatorTable.flagBytes[elevatorIndex] = 0;
@@ -101,6 +231,7 @@ void x3_elevatorStartMove(s32 elevatorIndex, ElevatorMoveRequest *initEntry) {
         gElevatorRows.stepX[elevatorIndex] = 0.0f;
         gElevatorRows.stepY[elevatorIndex] = 0.0f;
         gElevatorRows.stepZ[elevatorIndex] = 0.0f;
+        elevatorStepSnapped[elevatorIndex] = 1;
         return;
     } else {
         stepScale = zgs_console_div(1.0f, (f32)gElevatorRows.frameCount[elevatorIndex]);
@@ -111,6 +242,7 @@ void x3_elevatorStartMove(s32 elevatorIndex, ElevatorMoveRequest *initEntry) {
         gElevatorRows.stepZ[elevatorIndex] =
             (gElevatorRows.targetZ[elevatorIndex] - gElevatorRows.models[elevatorIndex]->position.z) * stepScale;
         gElevatorRows.flagBytes[elevatorIndex] |= 4;
+        elevatorStepSnapped[elevatorIndex] = 0;
     }
 }
 
@@ -214,8 +346,44 @@ void x3_elevatorStep(s32 elevatorIndex) {
 void x3_elevatorStepAll(void) {
     s32 elevatorIndex;
 
-    for (elevatorIndex = 0; elevatorIndex < 8; elevatorIndex += 1) {
-        x3_elevatorStep(elevatorIndex);
+    if (elevatorStepShowing) {
+        x3_elevatorStepRestore();
+    }
+    if (!zstep_active()) {
+        for (elevatorIndex = 0; elevatorIndex < 8; elevatorIndex += 1) {
+            x3_elevatorStep(elevatorIndex);
+        }
+        return;
+    }
+    {
+        const unsigned long long logic = x3_xglStepLogicFrame();
+
+        for (elevatorIndex = 0; elevatorIndex < 8; elevatorIndex += 1) {
+            XenoActor *model = gElevatorRows.models[elevatorIndex];
+            ElevatorStepRecord *step = &elevatorStep[elevatorIndex];
+            Vector4 beforePos;
+
+            if (model != 0) {
+                beforePos = model->position;
+            }
+            x3_elevatorStep(elevatorIndex);
+            if (model != 0) {
+                const int moved = beforePos.x != model->position.x || beforePos.y != model->position.y ||
+                                  beforePos.z != model->position.z;
+
+                step->logic = logic;
+                step->before = beforePos;
+                step->now = model->position;
+                step->snapped = elevatorStepSnapped[elevatorIndex];
+                step->paired = (unsigned char)(moved && !step->snapped);
+                step->shown = 0;
+            } else {
+                step->paired = 0;
+                step->snapped = 0;
+                step->shown = 0;
+            }
+            elevatorStepSnapped[elevatorIndex] = 0;
+        }
     }
 }
 
@@ -227,6 +395,9 @@ void x3_elevatorBind(s32 slotValue, s32 elevatorIndex, RgDispModel *owner) {
     float *translation = (*owner->block.mapPart.matrix)[3];
     XenoActor *slotEntry;
     s32 slotIndex = elevatorIndex - 1;
+
+    memset(&elevatorStep[slotIndex], 0, sizeof(elevatorStep[slotIndex]));
+    elevatorStepSnapped[slotIndex] = 0;
 
     owner->actor->position.x = translation[0];
     owner->actor->position.y = translation[1];

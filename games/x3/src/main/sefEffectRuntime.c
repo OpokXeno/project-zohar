@@ -5,6 +5,7 @@
 #include "main/sefGeometry.h"
 #include "main/sv_get_image_item.h"
 #include "main/xenoActor.h"
+#include "main/xgl_thread.h"
 #include "quadword.h"
 #include "vu0_macro.h"
 
@@ -155,7 +156,7 @@ void x3_sefFrameUpdate(void) {
         x3_sefResetDrawState();
         return;
     }
-    if (x3_sefEffectFlagTest(1) == 0) {
+    if (x3_sefEffectFlagTest(1) == 0 && !x3_StepDrawRun) {
         x3_sefRunEffectStep();
     }
     x3_sefInstallDrawCallbacks();

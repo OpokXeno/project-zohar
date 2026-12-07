@@ -396,4 +396,48 @@ SefPoint *x3_sevGetPtAllocator2(int allocatorIndex);
 SefLineData *x3_sefGetLineAdr(int lineIndex);
 SefEffectSlot *x3_sefGetEffectSlot(int effectIndex);
 
+/*
+ * PORT: values of the effects that a picture between two logic frames shows on their way (seft.c). A record keeps,
+ * once per logic frame, the values as the logic frame left them, and the values of the logic frame before as its
+ * start when it kept them then too. A picture at the part r below 1 puts in the value at r of the way from the
+ * start to the logic frame's value and gives the logic frame's value back after its draw.
+ */
+#define SEF_SHOW_VALUES_MAX 12
+#define SEF_SHOW_NONE (~0ull)
+typedef struct SefShowKept {
+    unsigned long long logic; /* the logic frame whose values end holds, SEF_SHOW_NONE for none */
+    unsigned char paired;     /* start holds the values of the logic frame before */
+    unsigned short put;       /* one bit per value that holds the picture's value now */
+    float start[SEF_SHOW_VALUES_MAX];
+    float end[SEF_SHOW_VALUES_MAX];
+    float shown[SEF_SHOW_VALUES_MAX];
+} SefShowKept;
+/* Keeps the values as logic frame logic left them. */
+void x3_sefShowKeep(SefShowKept *kept, float *const *values, int count, unsigned long long logic);
+/* Puts in the values at r of their way; a value that something wrote after the keep is left as it is. */
+void x3_sefShowPut(SefShowKept *kept, float *const *values, int count, float r);
+/* Gives back the logic frame's values that the put changed and nothing wrote since. */
+void x3_sefShowTake(SefShowKept *kept, float *const *values, int count);
+/* A record that is taken anew: it has no values of the logic frame before. */
+void x3_sefShowForget(SefShowKept *kept);
+/* 1 when the values shown at r are not the logic frame's own; place is how far apart the places (values 0 to 2)
+ * are. For the pose check. */
+int x3_sefShowDiffers(const SefShowKept *kept, int count, float r, float *place);
+/* The pose check of the effects (X3_STEP_POSE): at the start of logic frame logic, the values shown at the part
+ * reached of the logic frame before must be that logic frame's. */
+void x3_sefStepAudit(unsigned long long logic, float reached);
+/* The parts of sefEffectTable.c: the emissions and the transform records of effect groups. */
+void x3_sefGroupShowKeep(unsigned long long logic);
+void x3_sefGroupShowPut(float r);
+void x3_sefGroupShowTake(void);
+void x3_sefGroupShowAudit(unsigned long long logic, float reached);
+/* The parts of sdv.c: the alter trails. */
+void x3_sdvShowKeep(unsigned long long logic);
+void x3_sdvShowPut(float r);
+void x3_sdvShowTake(void);
+void x3_sdvShowAudit(unsigned long long logic, float reached);
+
+typedef struct XglPacket XglPacket;
+void x3_sceneShatterTransitionUpdate(XglPacket *packet);
+
 #endif /* INCLUDE_MAIN_SEFT_H */

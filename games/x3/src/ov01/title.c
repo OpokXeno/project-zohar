@@ -36,6 +36,9 @@
 #include "main/xgl_mc_request.h"
 #include "main/xgl_pad.h"
 #include "main/xgl_render.h"
+#include "main/step_loop.h"
+#include "main/xgl_studio.h"
+#include "main/xgl_thread.h"
 #include "x3_draw.h"
 #include "x3_frame.h"
 #include "x3_last_save.h"
@@ -175,6 +178,27 @@ void x3_titleSendFrameTags(void) {
 /* Per-frame hook of the title loop; empty in this build. */
 void x3_titleFrameHookNoOp(void) {}
 
+/*
+ * PORT: the pictures between two logic frames. The fade of the kept picture and the alpha of the
+ * title and its entries move by a small step once per logic frame; a picture at the part r of a
+ * logic frame shows each on its way from the value that the logic frame before drew. A value that
+ * jumps shows the logic frame's value.
+ */
+static s16 titleDrawnFade;
+static s16 titleDrawnMenuAlpha;
+
+static int titleShown(int before, int now, int step) {
+    if (now - before > step || before - now > step) {
+        return now;
+    }
+    return x3_StepShownBetween(before, now, x3_StepShown);
+}
+
+static void titleKeepDrawn(void) {
+    titleDrawnFade = gTitleState.fade_level;
+    titleDrawnMenuAlpha = gTitleState.menuAlpha;
+}
+
 /* Draws a title picture as the original drew it: four strips of 112 rows over the whole 512 by 448 picture, at the
  * given depth, the texels with their own alpha multiplied by the menu's alpha (the last strip at full alpha), only
  * texels with an alpha above 0, mixed as (Cs - Cd) * As + Cd. Each texel lies on one pixel. */
@@ -199,7 +223,7 @@ void x3_titleSendBackground(const TitlePicture *picture, u32 depth) {
     state.clamp_u = 1;
     state.clamp_v = 1;
     x3_draw_filter(&state, 1);
-    alpha = gTitleState.menuAlpha;
+    alpha = titleShown(titleDrawnMenuAlpha, gTitleState.menuAlpha, 16);
     for (stripRow = -0xE0; stripRow < 0xE0; stripRow += TITLE_STRIP_ROWS) {
         if (stripRow == TITLE_STRIP_ROWS) {
             alpha = TITLE_ALPHA_MAX;
@@ -320,7 +344,7 @@ static void titleSpriteDraw(ZrState *state, int x0, int y0, int x1, int y1, int 
     corners[0].v = v0;
     corners[1].x = X3_DRAW_X(x1);
     corners[1].y = X3_DRAW_Y(y1);
-    corners[1].rgba = TITLE_COLOR_NEUTRAL | ((u32)gTitleState.menuAlpha << 24);
+    corners[1].rgba = TITLE_COLOR_NEUTRAL | ((u32)titleShown(titleDrawnMenuAlpha, gTitleState.menuAlpha, 16) << 24);
     corners[1].u = u1;
     corners[1].v = v1;
     x3_draw_primitives(state, X3_DRAW_SPRITES, corners, 2, width, height);
@@ -453,34 +477,40 @@ void x3_titleDrawMenu(void) {
     x3_titleSendBackground(&gTitleState.backgroundPicture, 0);
     x3_frame_layer_end();
     x3_xglFontPrintExtFunc(0, x3_titleVifPacketReopen, 0);
-    if (gTitleState.menuAlpha < TITLE_ALPHA_MAX) {
-        gTitleState.actor->drawFlags |= ACTOR_STATE_FADING;
-        gTitleState.actor->alpha = gTitleState.menuAlpha * 0.0078125f;
-    } else {
-        gTitleState.actor->drawFlags &= ~ACTOR_STATE_FADING;
-        gTitleState.actor->alpha = 1.0f;
+    if (!x3_StepDrawRun) {
+        if (gTitleState.menuAlpha < TITLE_ALPHA_MAX) {
+            gTitleState.actor->drawFlags |= ACTOR_STATE_FADING;
+            gTitleState.actor->alpha = gTitleState.menuAlpha * 0.0078125f;
+        } else {
+            gTitleState.actor->drawFlags &= ~ACTOR_STATE_FADING;
+            gTitleState.actor->alpha = 1.0f;
+        }
     }
-    if (gTitleState.fade_level > 0) {
-        /*
-         * The fade-in: the kept picture over the whole frame, its texels as they are, mixed as (Cs - Cd) * FIX + Cd
-         * with FIX the fade level, colour written alone. The original sampled its copy at half size, linearly. It
-         * lies before the models and the title picture, which the text pass draws after it.
-         */
-        ZrFrame *frame = x3_frame_current();
-        ZrState state;
+    {
+        const int fade = titleShown(titleDrawnFade, gTitleState.fade_level, 4);
 
-        if (frame != 0) {
-            x3_frame_layer_begin(ZR_LAYER_POST);
-            x3_draw_state(&state);
-            x3_draw_test_word(&state, TITLE_TEST_COLOR_ONLY);
-            x3_draw_blend(&state, 0, 1, 2, 1, gTitleState.fade_level);
-            state.texture_function = ZR_TFX_DECAL;
-            state.texture_alpha = 1;
-            state.clamp_u = 1;
-            state.clamp_v = 1;
-            x3_draw_filter(&state, 1);
-            zr_fx_draw_capture(frame, X3_FRAME_CAPTURE_FLIP, &state, 0, TITLE_COLOR_NEUTRAL | 0x80000000u);
-            x3_frame_layer_end();
+        if (fade > 0) {
+            /*
+             * The fade-in: the kept picture over the whole frame, its texels as they are, mixed as (Cs - Cd) * FIX + Cd
+             * with FIX the fade level, colour written alone. The original sampled its copy at half size, linearly. It
+             * lies before the models and the title picture, which the text pass draws after it.
+             */
+            ZrFrame *frame = x3_frame_current();
+            ZrState state;
+
+            if (frame != 0) {
+                x3_frame_layer_begin(ZR_LAYER_POST);
+                x3_draw_state(&state);
+                x3_draw_test_word(&state, TITLE_TEST_COLOR_ONLY);
+                x3_draw_blend(&state, 0, 1, 2, 1, fade);
+                state.texture_function = ZR_TFX_DECAL;
+                state.texture_alpha = 1;
+                state.clamp_u = 1;
+                state.clamp_v = 1;
+                x3_draw_filter(&state, 1);
+                zr_fx_draw_capture(frame, X3_FRAME_CAPTURE_FLIP, &state, 0, TITLE_COLOR_NEUTRAL | 0x80000000u);
+                x3_frame_layer_end();
+            }
         }
     }
 }
@@ -506,11 +536,44 @@ static void titleDrawFadeBuffer(int red, int green, int blue) {
     x3_frame_layer_end();
 }
 
+/*
+ * PORT: the fade when the title is left runs as a loop of pieces: each picture shows the levels of the kept picture on
+ * their way from the logic frame before's to the logic frame's (the first logic frame shows its own levels).
+ */
+static int titleFadeFrom[3];
+static int titleFadeTo[3];
+
+static void titleDrawFadeShown(void) {
+    titleDrawFadeBuffer(x3_StepShownBetween(titleFadeFrom[0], titleFadeTo[0], x3_StepShown),
+                        x3_StepShownBetween(titleFadeFrom[1], titleFadeTo[1], x3_StepShown),
+                        x3_StepShownBetween(titleFadeFrom[2], titleFadeTo[2], x3_StepShown));
+}
+
+/* The pictures before the next logic frame's start, then the frame that holds it. */
+static void titleFadeFrameBegin(void) {
+    while (!x3_StepLoopFrameBegin()) {
+        x3_StepLoopDrawRunBegin();
+        titleDrawFadeShown();
+        x3_StepLoopDrawRunEnd();
+    }
+}
+
+/* The levels of the logic frame: the levels before are those of the logic frame before, or these for the first. */
+static void titleFadeLevels(int red, int green, int blue, int first) {
+    titleFadeFrom[0] = first ? red : titleFadeTo[0];
+    titleFadeFrom[1] = first ? green : titleFadeTo[1];
+    titleFadeFrom[2] = first ? blue : titleFadeTo[2];
+    titleFadeTo[0] = red;
+    titleFadeTo[1] = green;
+    titleFadeTo[2] = blue;
+}
+
 /* Title fade: steps the fade level down to zero and draws the kept picture darkened by it each frame (mode 0 grey,
  * mode 1 toward blue, mode -1 one step), then keeps the last picture. */
 void x3_titleFadeTransition(int fadeMode) {
     int fullLevel;
     int levels[3];
+    int first = 1;
 
     gTitleState.fade_level = TITLE_FADE_MAX;
     if (fadeMode < 0) {
@@ -518,6 +581,7 @@ void x3_titleFadeTransition(int fadeMode) {
     }
     if (gTitleState.fade_level > 0) {
         do {
+            titleFadeFrameBegin();
             fullLevel = TITLE_FADE_MAX;
             if (fadeMode == 0) {
                 gTitleState.fade_level -= 16;
@@ -545,14 +609,19 @@ void x3_titleFadeTransition(int fadeMode) {
                     levels[1] = 0;
                 }
             }
-            titleDrawFadeBuffer(levels[0], levels[1], levels[2]);
-            x3_xglSleep();
+            titleFadeLevels(levels[0], levels[1], levels[2], first);
+            first = 0;
+            titleDrawFadeShown();
+            x3_StepLoopFrameEnd();
             if (gTitleState.fade_level == 0) {
-                titleDrawFadeBuffer(levels[0], levels[1], levels[2]);
-                x3_xglSleep();
+                titleFadeFrameBegin();
+                titleFadeLevels(levels[0], levels[1], levels[2], 0);
+                titleDrawFadeShown();
+                x3_StepLoopFrameEnd();
             }
         } while (gTitleState.fade_level > 0);
     }
+    x3_StepLoopFinish(titleDrawFadeShown);
     x3_titleSendFrameTags();
     x3_xglSleep();
 }
@@ -627,6 +696,31 @@ static int titleAutosaveFound(void) {
     ZsvSlotInfo info;
 
     return store != 0 && zsv_slot_info(store, ZSV_SLOT_AUTOSAVE, &info) == Z_OK && info.state == ZSV_SLOT_VALID;
+}
+
+/*
+ * PORT: a frame that holds no start of a logic frame draws the title scene again as the logic frame
+ * before it left it, with no time gone by (x3_StepDrawRun): the background movie's current frame,
+ * the cameras and the actors at the part of the logic frame that the picture shows, the settings of
+ * the model library's frame and light that the logic frame gave, and the title menu and its text
+ * callback at the interpolated fade and alpha.
+ */
+static void titleDrawRun(MoviePlayerRecord *movie) {
+    x3_StepDrawRun = 1;
+    x3_StepShown = x3_StepReached;
+    x3_xglStudioStepShow(x3_StepReached);
+    x3_pxyFrameSettingsAgain();
+    x3_moviePlayerPause(movie, 1);
+    x3_moviePlayerUpdate(movie);
+    x3_moviePlayerPause(movie, 0);
+    x3_pxyModelRenderStateLoadLight(gTitleState.lights);
+    x3_XenoActorDrawAgainBegin();
+    x3_XenoActorDisp();
+    x3_titleDrawMenu();
+    x3_xglRenderFontAgain = 1;
+    x3_xglSleepFrame();
+    x3_xglRenderFontAgain = 0;
+    x3_StepDrawRun = 0;
 }
 
 /* The title screen: loads the title data, runs the menu loop until an entry is accepted, then returns the screen to run
@@ -785,7 +879,16 @@ int x3_Title(void) {
     movie.origin_y = TITLE_MOVIE_ORIGIN_Y;
     movie.volume = 0;
     x3_titleAdvanceMovie(&movie, 1);
+    titleKeepDrawn();
     for (;;) {
+        /* PORT: a frame that holds no start of a logic frame draws the title scene again at the part of
+         * the logic frame it shows (titleDrawRun). */
+        if (!x3_xglStepFrameBegin()) {
+            titleDrawRun(&movie);
+            continue;
+        }
+        x3_StepShown = x3_StepReached;
+        titleKeepDrawn();
         if (x3_PadData[0].held & PAD_SQUARE) {
             gTitleState.menuAlpha -= 16;
             if (gTitleState.menuAlpha < 0) {
@@ -865,9 +968,15 @@ int x3_Title(void) {
         x3_XenoActorDisp();
         x3_titleDrawMenu();
         x3_frameEndHook();
-        x3_xglSleep();
+        /* PORT: what the logic frame set in the model library and the cameras it left, for the
+         * pictures of the rest of the logic frame, and the cameras of this picture. */
+        x3_pxyFrameSettingsKeep();
+        x3_xglStudioStepKeep(x3_xglStepLogicFrame());
+        x3_xglStudioStepShow(x3_StepReached);
+        x3_xglSleepFrame();
     }
 accepted:
+    x3_StepShown = 1.0f;
     x3_seVoiceStartDefault(TITLE_SOUND_ACCEPT);
     x3_moviePlayerReleaseHandle(&movie);
     x3_soundWorkSource(0, 0, 0);

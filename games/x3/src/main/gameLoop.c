@@ -21,6 +21,7 @@
 #include "main/gameScene.h"
 #include "main/rg_dispmodel.h"
 #include "main/sefEffectRuntime.h"
+#include "main/seft.h"
 #include "x3_overlay.h"
 #include "x3_memory.h"
 #include "main/poolBlock.h"
@@ -29,6 +30,13 @@
 
 #include "main/gameLoopRuntime.h"
 #include "main/filter.h"
+#include "main/xgl_thread.h"
+#include "main/xgl_studio.h"
+#include "main/xenoActor.h"
+#include "main/nml_model_set.h"
+#include "main/elevator.h"
+#include "main/playerController.h"
+#include "x3_step_audit.h"
 /* slotSetupMode0 arguments used under LOOP_FLAG_SLOT_SETUP. */
 #define GAME_LOOP_SLOT_INDEX 0xA0
 #define GAME_LOOP_SLOT_SETUP_VALUE 0x22
@@ -76,12 +84,85 @@ void x3_mapUnitEffectsPass(void);
 void x3_sefFrameUpdate(void);
 float x3_pxyProfileGetMsUnchecked(const char *name);
 
+/* PORT: the part at which the draws of the frame show what moves between two logic frames. While a
+ * battle encounter or place change runs (LOOP_FLAG_BUSY), the field ends its frame as a whole logic
+ * frame so the transition captures the logic frame's state. */
+static void gameFieldStepShown(void) {
+    x3_StepShown = (GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_BUSY) ? 1.0f : x3_StepReached;
+}
+
+/* PORT: begins a frame of a loop that advances by pieces (main/xgl_thread.h), with the field's pose
+ * checks at each logic frame boundary. */
+int x3_GameStepFrameBegin(void) {
+    ZstepPiece pieces[2];
+    int count;
+    float reached;
+    int tick;
+
+    if (!zstep_active()) {
+        x3_StepReached = 1.0f;
+        x3_StepShown = 1.0f;
+        return 1;
+    }
+    count = x3_xglStepPieces(pieces);
+    reached = x3_StepReached + (count == 2 ? pieces[0].dt : 0.0f);
+    tick = x3_xglStepFrameBegin();
+    if (tick && !x3_step_freeze() && x3_step_pose()) {
+        const unsigned long long logic = x3_xglStepLogicFrame();
+
+        x3_xglStudioStepAudit(logic, reached);
+        x3_XenoActorStepAudit(logic, reached);
+        x3_playerStepAudit(logic, reached);
+        x3_mapUnitPartsStepAudit(logic, reached);
+        x3_elevatorStepAudit(logic, reached);
+        x3_sefStepAudit(logic, reached);
+    }
+    return tick;
+}
+
+static int gameFieldFrameBegin(void) {
+    const int tick = x3_GameStepFrameBegin();
+
+    gameFieldStepShown();
+    return tick;
+}
+
+/* PORT: draws the field's logic frame again for the remaining pieces of a logic frame when a loop of
+ * whole frames takes over in the middle of it (x3_xglSleepFinish). */
+void x3_GameFieldDrawAgain(void) {
+    x3_pxyFrameSettingsAgain();
+    x3_XenoActorDrawAgainBegin();
+    x3_mapUnitPartsStepShow(x3_StepShown);
+    x3_elevatorStepShow(x3_StepShown);
+    x3_XenoActorDisp();
+}
+
+/* PORT: a frame that holds no start of a logic frame draws the field again as the logic frame before
+ * it left it, at x3_StepShown / x3_StepReached, without advancing any game state. */
+static void gameFieldDrawRun(void) {
+    GameLoopBlock *loopBlock = GAME_LOOP_BLOCK;
+
+    x3_StepDrawRun = 1;
+    x3_xglStudioStepShow(x3_StepReached);
+    x3_pxyFrameSettingsAgain();
+    x3_XenoActorDrawAgainBegin();
+    if (!(loopBlock->loopFlags & LOOP_FLAG_START_MENU_OPEN)) {
+        x3_playerStepShow(x3_StepShown);
+    }
+    x3_mapUnitPartsStepShow(x3_StepShown);
+    x3_elevatorStepShow(x3_StepShown);
+    x3_XenoActorDisp();
+    x3_xglSleepFrame();
+    x3_StepDrawRun = 0;
+}
+
 /* Game loop: clears the loop flags and shows the synopsis, returning at once when LOOP_FLAG_ABORT is set. Otherwise
  * it resets the scheduler and runs gameRoutineStackRun once per frame: with LOOP_FLAG_FRAME_ENABLED the sound and
  * cue updates, and with LOOP_FLAG_SCENE_ENABLED the profile reset, the start menu, the scene update and the scene
  * display. After the loop it waits for the sound and initialises the slots. */
 void x3_Game(void) {
     GameLoopBlock *loopBlock;
+    int fieldPieces = 0;
 
     x3_xglSleep();
     loopBlock = GAME_LOOP_BLOCK;
@@ -93,19 +174,60 @@ void x3_Game(void) {
     }
     x3_gameRoutineStackReset();
     x3_gameRoutineReplace(x3_gameRuntimeFullReset, 0);
-    while (x3_xglSleep(), x3_gameRoutineStackRun()) {
+    x3_xglSleep();
+    for (;;) {
+        unsigned long long fieldBeginLogic;
+
+        /* PORT: a frame shorter than a logic frame advances in pieces (zstep.h). The field runs its
+         * logic frame on the piece that starts one; a frame that holds no start of a logic frame runs
+         * the field's draw code again (gameFieldDrawRun). */
+        if (fieldPieces) {
+            if (!gameFieldFrameBegin()) {
+                gameFieldDrawRun();
+                continue;
+            }
+        } else if (zstep_active()) {
+            x3_xglStepFrameBegin();
+            gameFieldStepShown();
+        }
+        fieldBeginLogic = x3_xglStepLogicFrame();
+        if (!x3_gameRoutineStackRun()) {
+            break;
+        }
         /* Reassigned each frame; the second set also keeps the pointer's base unknown to the scheduler. */
         loopBlock = GAME_LOOP_BLOCK;
+        fieldPieces = 0;
         if (loopBlock->loopFlags & LOOP_FLAG_FRAME_ENABLED) {
             x3_musicQueueUpdate();
             x3_soundCueUpdate();
             if (loopBlock->loopFlags & LOOP_FLAG_SCENE_ENABLED) {
+                if (zstep_active()) {
+                    if (x3_xglStepLogicFrame() == fieldBeginLogic) {
+                        gameFieldStepShown();
+                    } else {
+                        x3_StepShown = 1.0f;
+                    }
+                }
                 x3_pxyProfileClearEntries();
                 x3_gameLoopStartMenuUpdate();
                 x3_gameLoopSceneUpdate();
+                if (zstep_active() && x3_xglStepLogicFrame() != fieldBeginLogic) {
+                    x3_StepShown = 1.0f;
+                }
                 x3_gameLoopSceneDisplay();
+                if (!(loopBlock->loopFlags & LOOP_FLAG_BUSY) && x3_xglStepLogicFrame() == fieldBeginLogic) {
+                    if (zstep_active()) {
+                        x3_pxyFrameSettingsKeep();
+                        x3_xglStudioStepKeep(fieldBeginLogic);
+                        x3_xglStudioStepShow(x3_StepReached);
+                    }
+                    fieldPieces = 1;
+                    x3_xglSleepFrame();
+                    continue;
+                }
             }
         }
+        x3_xglSleep();
     }
     x3_soundWaitAndInitSlots();
 }
@@ -212,6 +334,14 @@ void x3_gameLoopSceneDisplay(void) {
     x3_messageSystemStep();
     x3_cameraActorFalloffUpdate();
     loopBlock->talkMs = x3_pxyProfileEndMs(x3_gProfileTalkLabel);
+    if (zstep_active()) {
+        if (!(loopBlock->loopFlags & LOOP_FLAG_START_MENU_OPEN)) {
+            x3_playerStepShow(x3_StepShown);
+        }
+        x3_mapUnitPartsStepKeep(x3_xglStepLogicFrame());
+        x3_mapUnitPartsStepShow(x3_StepShown);
+        x3_elevatorStepShow(x3_StepShown);
+    }
     x3_pxyProfileBegin(x3_gProfileActorDispLabel);
     x3_XenoActorDisp();
     loopBlock->actorDispMs = x3_pxyProfileEndMs(x3_gProfileActorDispLabel);

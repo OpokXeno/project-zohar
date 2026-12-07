@@ -14,6 +14,7 @@
 #include "main/xgl_2.h"
 #include "main/xgl_render.h"
 #include "main/xgl_studio.h"
+#include "main/xgl_thread.h"
 #include "quadword.h"
 #include "vu0_macro.h"
 #include "x3_draw.h"
@@ -545,6 +546,14 @@ unsigned int x3_gShatterState = 3;
 /* The shards still visible in the last frame of state 2. */
 static int gShatterActiveShardCount = 0;
 static ShatterShard gShatterShards[SHATTER_ROWS][SHATTER_COLUMNS];
+/* PORT: between-frame snapshot of the shatter transition shards so draw runs and sub-step pictures interpolate
+ * without mutating gShatterShards. */
+static ShatterShard shatterBefore[SHATTER_ROWS][SHATTER_COLUMNS];
+static ShatterShard shatterAfter[SHATTER_ROWS][SHATTER_COLUMNS];
+static unsigned char shatterDrawn[SHATTER_ROWS][SHATTER_COLUMNS];
+static unsigned int shatterKeptState = 3;
+static int shatterKeptValid = 0;
+static unsigned long long shatterKeptLogic = ~0ull;
 
 float x3_xglSin(float angle);
 void x3_sceneShatterTransitionUpdate(XglPacket *packet);
@@ -558,6 +567,8 @@ s32 x3_shatterTransitionDone(void) {
  * sceneShatterTransitionUpdate as the state frame callback. */
 void x3_shatterTransitionStart(void) {
     x3_gShatterState = 0;
+    shatterKeptValid = 0;
+    shatterKeptLogic = ~0ull;
     x3_slotReleaseFixedSlots();
     x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_STATE_FRAME] = x3_sceneShatterTransitionUpdate;
 }
@@ -732,10 +743,10 @@ static void shatterDrawGlow(void) {
     x3_drawEnvSendWorkDisplayArea();
 }
 
-/* Screen shatter transition: state 0 seeds a random velocity and spin per hexagonal shard (SHATTER_ROWS x
- * SHATTER_COLUMNS grid) and copies the screen, states 1 and 2 draw the copy as shards (1: still, 2: flying and fading)
- * and draw the blur glow, state 3 clears the callback. */
-void x3_sceneShatterTransitionUpdate(XglPacket *packet) {
+/* Draws the shatter shards for state 2 (or a fading 2 -> 3 frame) without mutating gShatterShards. When interpolate
+ * is nonzero, each drawn shard lerps position[0..2], angle[0..2] and alpha (>= 0) from shatterBefore to shatterAfter
+ * at r; otherwise it draws the exact end-of-step shards directly. */
+static void shatterDrawShards(ShatterShard (*shards)[SHATTER_COLUMNS], int interpolate, float r) {
     Vector4 nearOrigin;
     Vector4 nearRight;
     Vector4 nearTop;
@@ -747,6 +758,8 @@ void x3_sceneShatterTransitionUpdate(XglPacket *packet) {
     Vector4 scaled;
     ShatterVector screen[SHATTER_COLUMNS][7];
     s32 shown[SHATTER_COLUMNS];
+    int drawnAlpha[SHATTER_COLUMNS];
+    int drawnDelay[SHATTER_COLUMNS];
     s32 row;
     s32 column;
     Matrix4 *cameraView;
@@ -757,28 +770,6 @@ void x3_sceneShatterTransitionUpdate(XglPacket *packet) {
     f32 gridY;
     X3PageDraw fanDraw;
     X3PageDraw outlineDraw;
-
-    (void)packet;
-    switch (x3_gShatterState) {
-    case 0:
-        gShatterActiveShardCount = 0;
-        shatterCopyScreen();
-        shatterSeedShards();
-        x3_gShatterState = 1;
-    case 1:
-        if (++gShatterActiveShardCount < 2) {
-            break;
-        }
-        x3_gShatterState = 2;
-        gShatterActiveShardCount = -1;
-    case 2:
-        if (gShatterActiveShardCount != 0) {
-            gShatterActiveShardCount = 0;
-            break;
-        }
-        x3_gShatterState = 3;
-    case 3: x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_STATE_FRAME] = 0; return;
-    }
 
     viewMatrix = x3_xglStudioGetActiveCamera()->travel.transform;
     viewMatrix.rows[3][0] = viewMatrix.rows[3][1] = viewMatrix.rows[3][2] = 0.0f;
@@ -806,10 +797,6 @@ void x3_sceneShatterTransitionUpdate(XglPacket *packet) {
     }
 
     shatterClearOutlinePage();
-    if (x3_gShatterState == 1) {
-        shatterDrawStillScreen();
-        return;
-    }
 
     /* The shards of state 2: the fans are drawn into the shown screen from the copy with the alpha of the shard, the
      * outlines of the flying ones into the outline page. */
@@ -820,7 +807,7 @@ void x3_sceneShatterTransitionUpdate(XglPacket *packet) {
 
     for (row = 0; row < SHATTER_ROWS; row++) {
         for (column = 0; column < SHATTER_COLUMNS; column++) {
-            ShatterShard *shard = &gShatterShards[row][column];
+            const ShatterShard *shard = &shards[row][column];
             f32 halfWidth = gridScaleX * 18.0f * 0.5f;
             f32 halfHeight = gridScaleY * 48.0f * 0.5f;
             f32 quarterHeight = gridScaleY * 24.0f * 0.5f;
@@ -835,39 +822,58 @@ void x3_sceneShatterTransitionUpdate(XglPacket *packet) {
             };
             Matrix4 worldMatrix;
             Vector4 driftOffset;
+            ShatterVector shardPosition;
+            f32 shardAngle[3];
+            f32 shardAlpha;
+            f32 shardDelay;
             s32 corner;
 
             shown[column] = 0;
-            cameraView = &x3_xglStudioGetActiveCamera()->volume[0].viewMatrix;
-            if (shard->velocity.floatLanes[3] > 0.0f) {
-                shard->velocity.floatLanes[3] -= 1.0f;
-                if (shard->velocity.floatLanes[3] <= 0.0f) {
-                    shard->velocity.floatLanes[3] = 0.0f;
-                }
-                gShatterActiveShardCount++;
-            } else if (shard->velocity.floatLanes[3] <= 0.0f && shard->velocity.floatLanes[3] >= -2.0f) {
-                shard->velocity.floatLanes[3] -= 1.0f;
-            } else if (shard->position.floatLanes[3] > 0.0f) {
-                shard->position.floatLanes[3] -= 10.0f;
-                gShatterActiveShardCount++;
-            } else {
-                shard->position.floatLanes[3] = 0.0f;
+            if (!shatterDrawn[row][column]) {
                 continue;
             }
+            cameraView = &x3_xglStudioGetActiveCamera()->volume[0].viewMatrix;
+            shardDelay = shard->velocity.floatLanes[3];
+            if (interpolate) {
+                const ShatterShard *before = &shatterBefore[row][column];
+
+                shardPosition.floatLanes[0] =
+                    before->position.floatLanes[0] + (shard->position.floatLanes[0] - before->position.floatLanes[0]) * r;
+                shardPosition.floatLanes[1] =
+                    before->position.floatLanes[1] + (shard->position.floatLanes[1] - before->position.floatLanes[1]) * r;
+                shardPosition.floatLanes[2] =
+                    before->position.floatLanes[2] + (shard->position.floatLanes[2] - before->position.floatLanes[2]) * r;
+                shardAlpha =
+                    before->position.floatLanes[3] + (shard->position.floatLanes[3] - before->position.floatLanes[3]) * r;
+                if (shardAlpha < 0.0f) {
+                    shardAlpha = 0.0f;
+                }
+                shardPosition.floatLanes[3] = shardAlpha;
+                shardAngle[0] =
+                    before->angle.floatLanes[0] + (shard->angle.floatLanes[0] - before->angle.floatLanes[0]) * r;
+                shardAngle[1] =
+                    before->angle.floatLanes[1] + (shard->angle.floatLanes[1] - before->angle.floatLanes[1]) * r;
+                shardAngle[2] =
+                    before->angle.floatLanes[2] + (shard->angle.floatLanes[2] - before->angle.floatLanes[2]) * r;
+            } else {
+                shardPosition = shard->position;
+                shardAlpha = shard->position.floatLanes[3];
+                shardAngle[0] = shard->angle.floatLanes[0];
+                shardAngle[1] = shard->angle.floatLanes[1];
+                shardAngle[2] = shard->angle.floatLanes[2];
+            }
             Vu0CopyUnitMatrix(&rotation, &x3_MMathUnitMatrix);
-            if (shard->velocity.floatLanes[3] <= -2.0f) {
-                Vu0AddVectorXYZ(&shard->angle.vector, &shard->angle.vector, &shard->spin.vector);
-                x3_MMathRotateMatrixZ(&rotation, &rotation, shard->angle.floatLanes[2]);
-                x3_MMathRotateMatrixX(&rotation, &rotation, shard->angle.floatLanes[0]);
-                x3_MMathRotateMatrixY(&rotation, &rotation, shard->angle.floatLanes[1]);
+            if (shardDelay <= -2.0f) {
+                x3_MMathRotateMatrixZ(&rotation, &rotation, shardAngle[2]);
+                x3_MMathRotateMatrixX(&rotation, &rotation, shardAngle[0]);
+                x3_MMathRotateMatrixY(&rotation, &rotation, shardAngle[1]);
             }
             x3_MMathMulMatrix(&worldMatrix, &viewMatrix.rows, &rotation);
             for (corner = 0; corner < 7; corner++) {
                 x3_MMathApplyMatrix(&hexagon[corner].vector, &worldMatrix, &hexagon[corner].vector);
             }
-            if (shard->velocity.floatLanes[3] <= -2.0f) {
-                Vu0AddVectorXYZ(&shard->position.vector, &shard->position.vector, &shard->velocity.vector);
-                Vu0SefScaleVectorXYZ(&driftOffset, &shard->position.vector, gridScaleX);
+            if (shardDelay <= -2.0f) {
+                Vu0SefScaleVectorXYZ(&driftOffset, &shardPosition.vector, gridScaleX);
                 x3_MMathApplyMatrix(&driftOffset, &viewMatrix.rows, &driftOffset);
                 for (corner = 0; corner < 7; corner++) {
                     Vu0AddVectorXYZ(&hexagon[corner].vector, &hexagon[corner].vector, &driftOffset);
@@ -881,6 +887,8 @@ void x3_sceneShatterTransitionUpdate(XglPacket *packet) {
                 x3_MMathRotTransPers(&screen[column][corner].vector, camera, cameraView, &hexagon[corner].vector);
             }
             shown[column] = 1;
+            drawnAlpha[column] = (int)shardAlpha;
+            drawnDelay[column] = (int)shardDelay;
             {
                 X3DrawVertex fan[8];
                 s32 textureX;
@@ -900,10 +908,9 @@ void x3_sceneShatterTransitionUpdate(XglPacket *packet) {
                 textureX += 512;
                 textureY = column * 36 + 448;
                 rgba = 0x80808080u & 0x00FFFFFFu;
-                rgba |= (u32)(int)((1.0f - x3_xglSin((shard->position.floatLanes[3] / 128.0f * 90.0f + 90.0f) / 180.0f *
-                                                     SHATTER_PI)) *
-                                   128.0f)
-                        << 24;
+                rgba |=
+                    (u32)(int)((1.0f - x3_xglSin((shardAlpha / 128.0f * 90.0f + 90.0f) / 180.0f * SHATTER_PI)) * 128.0f)
+                    << 24;
                 centerU = shatterTextureU(textureX);
                 centerV = shatterTextureV(textureY);
                 firstV = shatterTextureV(textureY - 24);
@@ -924,10 +931,8 @@ void x3_sceneShatterTransitionUpdate(XglPacket *packet) {
             }
         }
         for (column = 0; column < SHATTER_COLUMNS; column++) {
-            int alpha = (int)gShatterShards[row][column].position.floatLanes[3];
-            int delay = (int)gShatterShards[row][column].velocity.floatLanes[3];
-
-            if (shown[column] && delay <= 0 && alpha > 0) {
+            if (shown[column] && drawnDelay[column] <= 0 && drawnAlpha[column] > 0) {
+                int alpha = drawnAlpha[column];
                 X3DrawVertex outline[7];
                 f32 brightness = alpha / 128.0f;
                 int red = (int)(brightness * 32.0f);
@@ -947,4 +952,132 @@ void x3_sceneShatterTransitionUpdate(XglPacket *packet) {
     }
     x3_pageDone();
     shatterDrawGlow();
+}
+
+/* Screen shatter transition: state 0 seeds a random velocity and spin per hexagonal shard (SHATTER_ROWS x
+ * SHATTER_COLUMNS grid) and copies the screen, states 1 and 2 draw the copy as shards (1: still, 2: flying and fading)
+ * and draw the blur glow, state 3 clears the callback. */
+void x3_sceneShatterTransitionUpdate(XglPacket *packet) {
+    unsigned int prevState;
+    s32 row;
+    s32 column;
+
+    (void)packet;
+    if (x3_StepDrawRun) {
+        if (!shatterKeptValid || shatterKeptLogic != x3_xglStepPictureLogicFrame()) {
+            return;
+        }
+        if (shatterKeptState == 1) {
+            shatterClearOutlinePage();
+            shatterDrawStillScreen();
+            return;
+        }
+        if (shatterKeptState == 2) {
+            shatterDrawShards(shatterAfter, x3_StepShown < 1.0f, x3_StepShown);
+        } else if (shatterKeptState == 3 && x3_StepShown < 1.0f) {
+            shatterDrawShards(shatterAfter, 1, x3_StepShown);
+        }
+        return;
+    }
+
+    prevState = x3_gShatterState;
+    switch (x3_gShatterState) {
+    case 0:
+        gShatterActiveShardCount = 0;
+        shatterCopyScreen();
+        shatterSeedShards();
+        x3_gShatterState = 1;
+    case 1:
+        if (++gShatterActiveShardCount < 2) {
+            break;
+        }
+        x3_gShatterState = 2;
+        gShatterActiveShardCount = -1;
+    case 2:
+        if (gShatterActiveShardCount != 0) {
+            gShatterActiveShardCount = 0;
+            break;
+        }
+        x3_gShatterState = 3;
+    case 3:
+        x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_STATE_FRAME] = 0;
+        if (zstep_active() && prevState == 2 && shatterKeptValid) {
+            int anyVisible = 0;
+
+            for (row = 0; row < SHATTER_ROWS; row++) {
+                for (column = 0; column < SHATTER_COLUMNS; column++) {
+                    shatterBefore[row][column] = gShatterShards[row][column];
+                    shatterAfter[row][column] = gShatterShards[row][column];
+                    shatterAfter[row][column].position.floatLanes[3] = 0.0f;
+                    shatterDrawn[row][column] = (unsigned char)(shatterBefore[row][column].position.floatLanes[3] > 0.0f);
+                    if (shatterDrawn[row][column]) {
+                        anyVisible = 1;
+                    }
+                }
+            }
+            shatterKeptState = 3;
+            shatterKeptValid = anyVisible;
+            shatterKeptLogic = x3_xglStepPictureLogicFrame();
+            if (anyVisible && x3_StepShown < 1.0f) {
+                shatterDrawShards(shatterAfter, 1, x3_StepShown);
+            }
+        } else {
+            shatterKeptState = 3;
+            shatterKeptValid = 0;
+        }
+        return;
+    }
+
+    if (x3_gShatterState == 1) {
+        if (zstep_active()) {
+            shatterKeptState = 1;
+            shatterKeptValid = 1;
+            shatterKeptLogic = x3_xglStepPictureLogicFrame();
+        }
+        shatterClearOutlinePage();
+        shatterDrawStillScreen();
+        return;
+    }
+
+    if (zstep_active()) {
+        memcpy(shatterBefore, gShatterShards, sizeof(gShatterShards));
+    }
+    for (row = 0; row < SHATTER_ROWS; row++) {
+        for (column = 0; column < SHATTER_COLUMNS; column++) {
+            ShatterShard *shard = &gShatterShards[row][column];
+
+            shatterDrawn[row][column] = 0;
+            if (shard->velocity.floatLanes[3] > 0.0f) {
+                shard->velocity.floatLanes[3] -= 1.0f;
+                if (shard->velocity.floatLanes[3] <= 0.0f) {
+                    shard->velocity.floatLanes[3] = 0.0f;
+                }
+                gShatterActiveShardCount++;
+            } else if (shard->velocity.floatLanes[3] <= 0.0f && shard->velocity.floatLanes[3] >= -2.0f) {
+                shard->velocity.floatLanes[3] -= 1.0f;
+            } else if (shard->position.floatLanes[3] > 0.0f) {
+                shard->position.floatLanes[3] -= 10.0f;
+                gShatterActiveShardCount++;
+            } else {
+                shard->position.floatLanes[3] = 0.0f;
+                continue;
+            }
+            if (shard->velocity.floatLanes[3] <= -2.0f) {
+                Vu0AddVectorXYZ(&shard->angle.vector, &shard->angle.vector, &shard->spin.vector);
+                Vu0AddVectorXYZ(&shard->position.vector, &shard->position.vector, &shard->velocity.vector);
+            }
+            shatterDrawn[row][column] = 1;
+        }
+    }
+    if (zstep_active()) {
+        memcpy(shatterAfter, gShatterShards, sizeof(gShatterShards));
+        shatterKeptState = 2;
+        shatterKeptValid = 1;
+        shatterKeptLogic = x3_xglStepPictureLogicFrame();
+        if (x3_StepShown < 1.0f) {
+            shatterDrawShards(shatterAfter, 1, x3_StepShown);
+            return;
+        }
+    }
+    shatterDrawShards(gShatterShards, 0, 1.0f);
 }

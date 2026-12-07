@@ -5,6 +5,8 @@
 #include "main/xgl_pad.h"
 #include "main/xgl_2.h"
 #include "main/xgl_render.h"
+#include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "main/filter.h"
 #include "x3_draw.h"
 #include "x3_page.h"
@@ -60,6 +62,14 @@ typedef struct DrawEnvRecord {
 
 /* The single draw environment record every filter and area sender fills before sending it. */
 static struct DrawEnvRecord gDrawArea;
+
+/* PORT: standard-C floor division by 32 for continuous wave scroll deltas across wraparound, and
+ * per-slot fade staying state for modes 3/5 (PREV/POST FADE) after reaching length. */
+static s32 filterFloorDiv32(s32 value) {
+    return value >= 0 ? (value >> 5) : -(((-value) + 31) >> 5);
+}
+
+static int gFilterFadeStaying;
 
 /* Returns the draw environment record gDrawArea. */
 struct DrawEnvRecord *x3_drawEnvGetRecord(void) {
@@ -1181,40 +1191,49 @@ again:
     elapsed = *elapsedPtr;
     duration = crossFade->duration;
     kind = crossFade->kind;
-    alpha = 128.0f - zgs_console_div((f32)elapsed, (f32)duration) * 128.0f;
     done = elapsed == duration;
     paused = crossFade->paused;
+    if (zstep_active() && x3_StepShown < 1.0f && !paused && elapsed > 0 && duration > 0 && (!done || *nextPtr == 0)) {
+        f32 shownElapsed = (f32)elapsed - (1.0f - x3_StepShown);
+
+        alpha = (s32)(128.0f - zgs_console_div(shownElapsed, (f32)duration) * 128.0f);
+    } else {
+        alpha = 128.0f - zgs_console_div((f32)elapsed, (f32)duration) * 128.0f;
+    }
     switch (crossFade->state) {
     case 0:
-        x3_xglPacketSendFixedHeader();
-        switch (kind) {
-        case 0:
-        default: x3_drawEnvSetLarge(); break;
-        case 1: x3_drawEnvSetHalfDraw(); break;
-        case 2:
-            setWindowPages(x3_gRenderStateBlock.display_buffer_base, x3_gRenderStateBlock.aux_page, 8, 8, 0, 2, 128, 3,
-                           0, 0, 0x200, 0x1C0, 0, 0, 0x200, 0xE0);
-            x3_drawEnvGetRecord()->flags.all |= (u64)1 << 32;
-            x3_drawEnvGetRecord()->flags.all |= (u64)1 << 33;
-            x3_drawEnvSendRecordPacket();
-            break;
-        case 3:
-            setWindowPages(x3_gRenderStateBlock.display_buffer_base, x3_gRenderStateBlock.aux_page, 8, 4, 0, 2, 128, 3,
-                           0, 0, 0x200, 0x1C0, 0, 0, 0x100, 0x1C0);
-            x3_drawEnvGetRecord()->flags.all |= (u64)1 << 34;
-            x3_drawEnvGetRecord()->flags.all |= (u64)1 << 35;
-            x3_drawEnvSendRecordPacket();
-            break;
+        if (!x3_StepDrawRun) {
+            x3_xglPacketSendFixedHeader();
+            switch (kind) {
+            case 0:
+            default: x3_drawEnvSetLarge(); break;
+            case 1: x3_drawEnvSetHalfDraw(); break;
+            case 2:
+                setWindowPages(x3_gRenderStateBlock.display_buffer_base, x3_gRenderStateBlock.aux_page, 8, 8, 0, 2, 128,
+                               3, 0, 0, 0x200, 0x1C0, 0, 0, 0x200, 0xE0);
+                x3_drawEnvGetRecord()->flags.all |= (u64)1 << 32;
+                x3_drawEnvGetRecord()->flags.all |= (u64)1 << 33;
+                x3_drawEnvSendRecordPacket();
+                break;
+            case 3:
+                setWindowPages(x3_gRenderStateBlock.display_buffer_base, x3_gRenderStateBlock.aux_page, 8, 4, 0, 2, 128,
+                               3, 0, 0, 0x200, 0x1C0, 0, 0, 0x100, 0x1C0);
+                x3_drawEnvGetRecord()->flags.all |= (u64)1 << 34;
+                x3_drawEnvGetRecord()->flags.all |= (u64)1 << 35;
+                x3_drawEnvSendRecordPacket();
+                break;
+            }
+            x3_drawEnvSetCameraScissor();
         }
-        x3_drawEnvSetCameraScissor();
     case 1:
         if (done) {
-            if (*nextPtr == 0) {
+            if (!x3_StepDrawRun && *nextPtr == 0) {
                 crossFade->done = 1;
             }
-            break;
-        }
-        if (!paused) {
+            if (!(!paused && *nextPtr == 0 && duration > 0 && zstep_active() && x3_StepShown < 1.0f)) {
+                break;
+            }
+        } else if (!paused && !x3_StepDrawRun) {
             (*elapsedPtr)++;
         }
         if (x3_xglFilterShouldSkip()) {
@@ -1247,7 +1266,7 @@ again:
         }
         break;
     }
-    if (*nextPtr != 0) {
+    if (!x3_StepDrawRun && *nextPtr != 0) {
         crossFade->state = 0;
         *elapsedPtr = 0;
         *nextPtr = 0;
@@ -1344,25 +1363,41 @@ void x3_filterSwell2Draw(WaveFilter *filter, XglPacket *packet) {
         windowRight = win[2];
         windowBottom = win[3];
     }
-    if (!(filter->frozen || filter->stopped)) {
-        *offsetX = (*offsetX + offsetStepX) & 0xFFF;
-        *offsetY = (*offsetY + offsetStepY) & 0xFFF;
-    }
-    if (x3_xglFilterShouldSkip()) {
-        return;
-    }
-    x3_drawEnvSetLarge();
-    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 1);
-    draw.test = DRAW_TEST_GREATER;
-    draw.colorMask = ZR_WRITE_RGB;
-    switch (mode) {
-    case 1: x3_pageDrawBlendMode(&draw, 1, blendAmount); break;
-    case 2: x3_pageDrawBlendMode(&draw, 2, blendAmount); break;
-    default: x3_pageDrawBlendMode(&draw, 0, blendAmount); break;
-    }
+    {
+        s32 curOffsetX = *offsetX;
+        s32 curOffsetY = *offsetY;
 
-    phaseX = (f32)*offsetX * 0.0015343555f;
-    phaseY = (f32)*offsetY * 0.0015343555f;
+        if (!(filter->frozen || filter->stopped)) {
+            curOffsetX = (curOffsetX + offsetStepX) & 0xFFF;
+            curOffsetY = (curOffsetY + offsetStepY) & 0xFFF;
+            if (!x3_StepDrawRun) {
+                *offsetX = curOffsetX;
+                *offsetY = curOffsetY;
+            }
+        }
+        if (x3_xglFilterShouldSkip()) {
+            return;
+        }
+        x3_drawEnvSetLarge();
+        filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 1);
+        draw.test = DRAW_TEST_GREATER;
+        draw.colorMask = ZR_WRITE_RGB;
+        switch (mode) {
+        case 1: x3_pageDrawBlendMode(&draw, 1, blendAmount); break;
+        case 2: x3_pageDrawBlendMode(&draw, 2, blendAmount); break;
+        default: x3_pageDrawBlendMode(&draw, 0, blendAmount); break;
+        }
+
+        if (zstep_active() && x3_StepShown < 1.0f && !(filter->frozen || filter->stopped)) {
+            const f32 earlier = 1.0f - x3_StepShown;
+
+            phaseX = ((f32)curOffsetX - (f32)offsetStepX * earlier) * 0.0015343555f;
+            phaseY = ((f32)curOffsetY - (f32)offsetStepY * earlier) * 0.0015343555f;
+        } else {
+            phaseX = (f32)curOffsetX * 0.0015343555f;
+            phaseY = (f32)curOffsetY * 0.0015343555f;
+        }
+    }
     for (i = 0; i < 17; i++) {
         /* A negative offset wraps, as the console's conversion gave it. */
         columnOffsets[i] = (u32)(s32)((f32)amplitudeX * x3_xglSin(phaseX));
@@ -2371,6 +2406,10 @@ void x3_xglObjectRippleDraw(XglObject *object, XglPacket *vifPacket) {
         s32 phaseStepY;
         s32 *phaseX;
         s32 *phaseY;
+        s32 curPhaseX;
+        s32 curPhaseY;
+        float drawPhaseX;
+        float drawPhaseY;
         s32 ring;
         float ringStepX;
         float ringStepY;
@@ -2408,21 +2447,36 @@ void x3_xglObjectRippleDraw(XglObject *object, XglPacket *vifPacket) {
 
         phaseX = &object->phaseX;
         phaseY = &object->phaseY;
+        curPhaseX = *phaseX;
+        curPhaseY = *phaseY;
         if ((object->flags & 0x18) == 0) {
-            *phaseX += phaseStepX;
-            *phaseY += phaseStepY;
-            if (*phaseX >= periodX) {
-                *phaseX -= periodX;
+            curPhaseX += phaseStepX;
+            curPhaseY += phaseStepY;
+            if (curPhaseX >= periodX) {
+                curPhaseX -= periodX;
             }
-            if (*phaseX <= -periodX) {
-                *phaseX += periodX;
+            if (curPhaseX <= -periodX) {
+                curPhaseX += periodX;
             }
-            if (*phaseY >= periodY) {
-                *phaseY -= periodY;
+            if (curPhaseY >= periodY) {
+                curPhaseY -= periodY;
             }
-            if (*phaseY <= -periodY) {
-                *phaseY += periodY;
+            if (curPhaseY <= -periodY) {
+                curPhaseY += periodY;
             }
+            if (!x3_StepDrawRun) {
+                *phaseX = curPhaseX;
+                *phaseY = curPhaseY;
+            }
+        }
+        if (zstep_active() && x3_StepShown < 1.0f && (object->flags & 0x18) == 0) {
+            const float earlier = 1.0f - x3_StepShown;
+
+            drawPhaseX = (float)curPhaseX - (float)phaseStepX * earlier;
+            drawPhaseY = (float)curPhaseY - (float)phaseStepY * earlier;
+        } else {
+            drawPhaseX = (float)curPhaseX;
+            drawPhaseY = (float)curPhaseY;
         }
 
         if (x3_xglFilterShouldSkip()) {
@@ -2503,11 +2557,11 @@ void x3_xglObjectRippleDraw(XglObject *object, XglPacket *vifPacket) {
                 }
 
                 sineX = x3_xglSin((zgs_console_div(RING_TWO_PI, (float)periodX)) *
-                                  ((float)(-*phaseX) + radiusX * 16.0f + (float)periodX));
+                                  (-drawPhaseX + radiusX * 16.0f + (float)periodX));
                 damping = (zgs_console_div(RING_HALF_PI, (float)ringCount)) * ringIndex;
                 waveX = ((float)(amplitudeX << 4) * sineX) * x3_xglCos(damping);
                 sineY = x3_xglSin((zgs_console_div(RING_TWO_PI, (float)periodY)) *
-                                  ((float)(-*phaseY) + radiusY * 16.0f + (float)periodY));
+                                  (-drawPhaseY + radiusY * 16.0f + (float)periodY));
                 waveY = ((float)(amplitudeY << 4) * sineY) * x3_xglCos(damping);
 
                 switch (modeId) {
@@ -2675,47 +2729,76 @@ void x3_filterDistortDraw(ScrollWaveFilter *filter, XglPacket *packet) {
         right = win[2];
         bottom = win[3];
     }
-    if ((filter->flags & 0x18) == 0) { /* bits 3 and 4: frozen */
-        *scrollX += speedX;
-        *scrollY += speedY;
-        if (*scrollX >= period) {
-            *scrollX -= period;
+    {
+        s32 curScrollX = *scrollX;
+        s32 curScrollY = *scrollY;
+
+        if ((filter->flags & 0x18) == 0) { /* bits 3 and 4: frozen */
+            curScrollX += speedX;
+            curScrollY += speedY;
+            if (curScrollX >= period) {
+                curScrollX -= period;
+            }
+            if (curScrollY >= period) {
+                curScrollY -= period;
+            }
+            if (!x3_StepDrawRun) {
+                *scrollX = curScrollX;
+                *scrollY = curScrollY;
+            }
         }
-        if (*scrollY >= period) {
-            *scrollY -= period;
+        if (x3_xglFilterShouldSkip()) {
+            return;
         }
-    }
-    if (x3_xglFilterShouldSkip()) {
-        return;
-    }
-    if (x3_xglRenderScaledModeIsOn()) {
-        if (field) {
-            x3_drawEnvSetHalfDisplayNext();
+        if (x3_xglRenderScaledModeIsOn()) {
+            if (field) {
+                x3_drawEnvSetHalfDisplayNext();
+            } else {
+                x3_drawEnvSetLarge();
+            }
         } else {
-            x3_drawEnvSetLarge();
+            if (field) {
+                x3_drawEnvSetField();
+            } else {
+                x3_drawEnvSetLarge();
+            }
         }
-    } else {
-        if (field) {
-            x3_drawEnvSetField();
+        filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 0);
+        draw.test = DRAW_TEST_GEQUAL;
+        draw.colorMask = ZR_WRITE_RGB;
+        switch (blendMode) {
+        case 1: x3_pageDrawBlendMode(&draw, 1, alpha); break;
+        case 2: x3_pageDrawBlendMode(&draw, 2, alpha); break;
+        default: x3_pageDrawBlendMode(&draw, 0, alpha); break;
+        }
+        if (zstep_active() && x3_StepShown < 1.0f && (filter->flags & 0x18) == 0) {
+            const f32 earlier = 1.0f - x3_StepShown;
+            const s32 nowPxX = filterFloorDiv32(curScrollX);
+            const s32 nowPxY = filterFloorDiv32(curScrollY);
+            const s32 deltaPxX = nowPxX - filterFloorDiv32(curScrollX - speedX);
+            const s32 deltaPxY = nowPxY - filterFloorDiv32(curScrollY - speedY);
+            const f32 scrollPxX = (f32)nowPxX - (f32)deltaPxX * earlier;
+            const f32 scrollPxY = (f32)nowPxY - (f32)deltaPxY * earlier;
+
+            for (x = 0; x < 513; x += 8) {
+                columnWave[x] = (s32)((f32)(waveSize / 2) *
+                                      x3_xglSin(zgs_console_div(((f32)x + scrollPxX) * 6.283184f, (f32)waveSize)));
+            }
+            for (y = 0; y < 449; y += 8) {
+                rowWave[y] = (s32)((f32)(waveSize / 2) *
+                                   x3_xglSin(zgs_console_div(((f32)y + scrollPxY) * 6.283184f, (f32)waveSize)));
+            }
         } else {
-            x3_drawEnvSetLarge();
+            for (x = 0; x < 513; x += 8) {
+                columnWave[x] = (s32)((f32)(waveSize / 2) *
+                                      x3_xglSin(zgs_console_div((f32)(x + (curScrollX >> 5)) * 6.283184f,
+                                                                (f32)waveSize)));
+            }
+            for (y = 0; y < 449; y += 8) {
+                rowWave[y] = (s32)((f32)(waveSize / 2) *
+                                   x3_xglSin(zgs_console_div((f32)(y + (curScrollY >> 5)) * 6.283184f, (f32)waveSize)));
+            }
         }
-    }
-    filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.work_buffer_base, 0);
-    draw.test = DRAW_TEST_GEQUAL;
-    draw.colorMask = ZR_WRITE_RGB;
-    switch (blendMode) {
-    case 1: x3_pageDrawBlendMode(&draw, 1, alpha); break;
-    case 2: x3_pageDrawBlendMode(&draw, 2, alpha); break;
-    default: x3_pageDrawBlendMode(&draw, 0, alpha); break;
-    }
-    for (x = 0; x < 513; x += 8) {
-        columnWave[x] = (s32)((f32)(waveSize / 2) *
-                              x3_xglSin(zgs_console_div((f32)(x + (*scrollX >> 5)) * 6.283184f, (f32)waveSize)));
-    }
-    for (y = 0; y < 449; y += 8) {
-        rowWave[y] = (s32)((f32)(waveSize / 2) *
-                           x3_xglSin(zgs_console_div((f32)(y + (*scrollY >> 5)) * 6.283184f, (f32)waveSize)));
     }
     for (y = 0; y < 448; y = nextY) {
         nextY = y + 8;
@@ -2809,7 +2892,7 @@ void x3_filterSwellDraw(GlobalScrollWaveFilter *filter, XglPacket *packet) {
         bottom = win[3];
     }
 
-    if (!(filter->stopped || filter->paused)) {
+    if (!x3_StepDrawRun && !(filter->stopped || filter->paused)) {
         x3_gXglWaveScrollX += speedX;
         x3_gXglWaveScrollY += speedY;
         if (x3_gXglWaveScrollX >= scrollLimit) {
@@ -2845,13 +2928,34 @@ void x3_filterSwellDraw(GlobalScrollWaveFilter *filter, XglPacket *packet) {
     default: x3_pageDrawBlendMode(&draw, 0, alpha); break;
     }
 
-    for (x = 0; x <= 512; x += 8) {
-        shiftByColumn[x] = (f32)amplitude * x3_xglSin(zgs_console_div((f32)(x + (x3_gXglWaveScrollX >> 5)) * 6.283184f,
-                                                                      (f32)wavelength));
-    }
-    for (y = 0; y <= 448; y += 8) {
-        shiftByRow[y] = (f32)amplitude *
-                        x3_xglSin(zgs_console_div((f32)(y + (x3_gXglWaveScrollY >> 5)) * 6.283184f, (f32)wavelength));
+    if (zstep_active() && x3_StepShown < 1.0f && !(filter->stopped || filter->paused)) {
+        const f32 earlier = 1.0f - x3_StepShown;
+        const s32 nowPxX = filterFloorDiv32(x3_gXglWaveScrollX);
+        const s32 nowPxY = filterFloorDiv32(x3_gXglWaveScrollY);
+        const s32 deltaPxX = nowPxX - filterFloorDiv32(x3_gXglWaveScrollX - speedX);
+        const s32 deltaPxY = nowPxY - filterFloorDiv32(x3_gXglWaveScrollY - speedY);
+        const f32 scrollPxX = (f32)nowPxX - (f32)deltaPxX * earlier;
+        const f32 scrollPxY = (f32)nowPxY - (f32)deltaPxY * earlier;
+
+        for (x = 0; x <= 512; x += 8) {
+            shiftByColumn[x] = (f32)amplitude *
+                               x3_xglSin(zgs_console_div(((f32)x + scrollPxX) * 6.283184f, (f32)wavelength));
+        }
+        for (y = 0; y <= 448; y += 8) {
+            shiftByRow[y] = (f32)amplitude *
+                            x3_xglSin(zgs_console_div(((f32)y + scrollPxY) * 6.283184f, (f32)wavelength));
+        }
+    } else {
+        for (x = 0; x <= 512; x += 8) {
+            shiftByColumn[x] = (f32)amplitude *
+                               x3_xglSin(zgs_console_div((f32)(x + (x3_gXglWaveScrollX >> 5)) * 6.283184f,
+                                                         (f32)wavelength));
+        }
+        for (y = 0; y <= 448; y += 8) {
+            shiftByRow[y] = (f32)amplitude *
+                            x3_xglSin(zgs_console_div((f32)(y + (x3_gXglWaveScrollY >> 5)) * 6.283184f,
+                                                      (f32)wavelength));
+        }
     }
 
     for (y = 0; y < 448; y += 8) {
@@ -3729,6 +3833,9 @@ void x3_filterShimmerDraw(ParticleEmitter *emitter) {
         clipBottom = (s32)win[3];
     }
     if ((*slotIdPtr) <= 0) {
+        if (x3_StepDrawRun) {
+            return;
+        }
         (*slotIdPtr) = x3_xglEffectSlotAlloc();
         if ((*slotIdPtr) <= 0) {
             return;
@@ -3761,6 +3868,7 @@ void x3_filterShimmerDraw(ParticleEmitter *emitter) {
         origin[3] = 0;
 
         for (particleIndex = 0; particleIndex < count; particleIndex++) {
+            const int frozen = x3_StepDrawRun || (emitter->flags & EFFECT_EMITTER_STATE_MASK) != 0;
             s32 deltaX;
             s32 deltaY;
             s32 x;
@@ -3769,7 +3877,7 @@ void x3_filterShimmerDraw(ParticleEmitter *emitter) {
 
             particle = &((EffectSlot *)&gXglEffectSlots)[(*slotIdPtr) - 1].particles[particleIndex];
             spin = 0.0f;
-            if ((emitter->flags & EFFECT_EMITTER_STATE_MASK) == 0) {
+            if (!frozen) {
                 if (emitter->staggered == 0) {
                     particle->life = x3_xglSRand() % lifeMax;
                     particle->mode = PARTICLE_MODE_SPAWN;
@@ -3781,7 +3889,7 @@ void x3_filterShimmerDraw(ParticleEmitter *emitter) {
                 if (particle->life > 0) {
                     continue;
                 }
-                if ((emitter->flags & EFFECT_EMITTER_STATE_MASK) == 0) {
+                if (!frozen) {
                     noise = x3_sefNoiseNext();
                     particle->x = (s32)((f32)originX + (noise + noise) * (f32)amplitude);
                     noise = x3_sefNoiseNext();
@@ -3807,40 +3915,40 @@ void x3_filterShimmerDraw(ParticleEmitter *emitter) {
                 /* fall through */
             case PARTICLE_MODE_FALL:
                 if (particle->life > 0) {
-                    if ((emitter->flags & EFFECT_EMITTER_STATE_MASK) == 0) {
+                    if (!frozen) {
                         particle->time += particle->step;
                     }
                     angle = (f32)(20 * particle->life) * EFFECT_DEGREE;
                     spin = (x3_xglCos(angle) + 1.0f) * 0.5f;
                     break;
                 }
-                if ((emitter->flags & EFFECT_EMITTER_STATE_MASK) == 0) {
+                if (!frozen) {
                     particle->mode = PARTICLE_MODE_HOLD;
                     particle->life = lifeMax;
                 }
                 /* fall through */
             case PARTICLE_MODE_HOLD:
                 if (particle->life >= 9) {
-                    if ((emitter->flags & EFFECT_EMITTER_STATE_MASK) == 0) {
+                    if (!frozen) {
                         particle->time += particle->step;
                     }
                     spin = 1.0f;
                     break;
                 }
-                if ((emitter->flags & EFFECT_EMITTER_STATE_MASK) == 0) {
+                if (!frozen) {
                     particle->mode = PARTICLE_MODE_TURN;
                 }
                 /* fall through */
             case PARTICLE_MODE_TURN:
                 if (particle->life > 0) {
-                    if ((emitter->flags & EFFECT_EMITTER_STATE_MASK) == 0) {
+                    if (!frozen) {
                         particle->time += particle->step;
                     }
                     angle = (f32)(9 - particle->life) * EFFECT_DEGREE * 20.0f;
                     spin = (x3_xglCos(angle) + 1.0f) * 0.5f;
                     break;
                 }
-                if ((emitter->flags & EFFECT_EMITTER_STATE_MASK) != 0) {
+                if (frozen) {
                     continue;
                 }
                 particle->mode = PARTICLE_MODE_SPAWN;
@@ -3858,22 +3966,37 @@ void x3_filterShimmerDraw(ParticleEmitter *emitter) {
             scale[3] = 1.0f;
             scale[0] = ZGS_DOUBLE_TO_FLOAT((double)extentX * 0.01);
             scale[1] = ZGS_DOUBLE_TO_FLOAT((double)extentY * 0.01);
-            if (segments == 8) {
-                particle->y = particle->time >> 4;
-                {
-                    const int point[4] = {particle->x, particle->y, particle->z, particle->time};
+            {
+                s32 drawTime = particle->time;
+                s32 drawY;
 
-                    x3_sdvProjectEffectPoint(origin, point, 8, originZ, scale, style, 0);
+                if (zstep_active() && x3_StepShown < 1.0f && (emitter->flags & EFFECT_EMITTER_STATE_MASK) == 0) {
+                    drawTime = particle->time - (s32)((f32)particle->step * (1.0f - x3_StepShown));
                 }
-                particle->z = originZ;
-                scale[0] = (f32)extentX;
-                scale[1] = (f32)extentY;
-            } else {
-                particle->y = particle->time >> 4;
-                {
-                    const int point[4] = {particle->x, particle->y, particle->z, particle->time};
+                drawY = drawTime >> 4;
+                if (segments == 8) {
+                    if (!x3_StepDrawRun) {
+                        particle->y = particle->time >> 4;
+                    }
+                    {
+                        const int point[4] = {particle->x, drawY, particle->z, drawTime};
 
-                    x3_sdvProjectEffectPoint(origin, point, segments, 0, scale, style, 0);
+                        x3_sdvProjectEffectPoint(origin, point, 8, originZ, scale, style, 0);
+                    }
+                    if (!x3_StepDrawRun) {
+                        particle->z = originZ;
+                    }
+                    scale[0] = (f32)extentX;
+                    scale[1] = (f32)extentY;
+                } else {
+                    if (!x3_StepDrawRun) {
+                        particle->y = particle->time >> 4;
+                    }
+                    {
+                        const int point[4] = {particle->x, drawY, particle->z, drawTime};
+
+                        x3_sdvProjectEffectPoint(origin, point, segments, 0, scale, style, 0);
+                    }
                 }
             }
             x = origin[0];
@@ -4104,8 +4227,13 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
         clipRight = (s32)win[2];
         clipBottom = (s32)win[3];
     }
-    emitter->flags.word |= MIST_FLAG_DRAWN;
+    if (!x3_StepDrawRun) {
+        emitter->flags.word |= MIST_FLAG_DRAWN;
+    }
     if (*slotIdPtr <= 0) {
+        if (x3_StepDrawRun) {
+            return;
+        }
         *slotIdPtr = x3_xglEffectSlotAlloc();
         if (*slotIdPtr <= 0) {
             return;
@@ -4154,6 +4282,7 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
     x3_MMathApplyMatrix(&center, &matrix, &center);
 
     for (particleIndex = 0; particleIndex < count; particleIndex++) {
+        const int frozen = x3_StepDrawRun || (emitter->flags.word & MIST_FLAG_FROZEN) != 0;
         s32 texelOffsetX;
         s32 texelOffsetY;
         s32 x;
@@ -4161,7 +4290,7 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
 
         particle = &((MistSlot *)&gXglEffectSlots)[(*slotIdPtr) - 1].particles[particleIndex];
         fade = 0.0f;
-        if ((emitter->flags.word & MIST_FLAG_FROZEN) == 0) {
+        if (!frozen) {
             if (emitter->staggered == 0) {
                 particle->life = x3_xglSRand() % (totalLife + fadeTime);
                 particle->mode = MIST_MODE_SPAWN;
@@ -4173,7 +4302,7 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
             if (particle->life > 0 || stopped) {
                 continue;
             }
-            if ((emitter->flags.word & MIST_FLAG_FROZEN) == 0) {
+            if (!frozen) {
                 noise = x3_sefNoiseNext();
                 particle->position.component[0] = center.x + (noise + noise) * (f32)amplitude;
                 noise = x3_sefNoiseNext();
@@ -4195,40 +4324,40 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
             /* fall through */
         case MIST_MODE_APPEAR:
             if (particle->life > 0) {
-                if ((emitter->flags.word & MIST_FLAG_FROZEN) == 0) {
+                if (!frozen) {
                     MistAddVector(&particle->position.vector, &particle->position.vector, &particle->velocity);
                 }
                 angle = zgs_console_div(MIST_PI, (f32)fadeTime) * (f32)particle->life;
                 fade = (x3_xglCos(angle) + 1.0f) * 0.5f;
                 break;
             }
-            if ((emitter->flags.word & MIST_FLAG_FROZEN) == 0) {
+            if (!frozen) {
                 particle->mode = MIST_MODE_HOLD;
                 particle->life = totalLife;
             }
             /* fall through */
         case MIST_MODE_HOLD:
             if (particle->life >= fadeTime) {
-                if ((emitter->flags.word & MIST_FLAG_FROZEN) == 0) {
+                if (!frozen) {
                     MistAddVector(&particle->position.vector, &particle->position.vector, &particle->velocity);
                 }
                 fade = 1.0f;
                 break;
             }
-            if ((emitter->flags.word & MIST_FLAG_FROZEN) == 0) {
+            if (!frozen) {
                 particle->mode = MIST_MODE_VANISH;
             }
             /* fall through */
         case MIST_MODE_VANISH:
             if (particle->life > 0) {
-                if ((emitter->flags.word & MIST_FLAG_FROZEN) == 0) {
+                if (!frozen) {
                     MistAddVector(&particle->position.vector, &particle->position.vector, &particle->velocity);
                 }
                 angle = zgs_console_div(MIST_PI, (f32)fadeTime) * (f32)(fadeTime - particle->life);
                 fade = (x3_xglCos(angle) + 1.0f) * 0.5f;
                 break;
             }
-            if ((emitter->flags.word & MIST_FLAG_FROZEN) != 0) {
+            if (frozen) {
                 continue;
             }
             particle->mode = MIST_MODE_SPAWN;
@@ -4242,23 +4371,37 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
         }
         memset(screen, 0, 16);
         {
-            EffectScreenVector position = {{(s32)particle->position.component[0], (s32)particle->position.component[1],
-                                            (s32)particle->position.component[2], 0}};
+            f32 posX = particle->position.component[0];
+            f32 posY = particle->position.component[1];
+            f32 posZ = particle->position.component[2];
 
-            /* The vector (0, 0, 0, 1). */
-            scale[0] = 0.0f;
-            scale[1] = 0.0f;
-            scale[2] = 0.0f;
-            scale[3] = 1.0f;
-            scale[0] = ZGS_DOUBLE_TO_FLOAT((double)particle->size * 0.01);
-            scale[1] = ZGS_DOUBLE_TO_FLOAT((double)extentY * 0.01);
-            if (shape == 8) {
-                x3_sdvProjectEffectPoint(screen, position.words, 8, originZ, scale, style, 0);
-                scale[0] = (f32)particle->size;
-                particle->position.words[2] = originZ;
-                scale[1] = (f32)extentY;
-            } else {
-                x3_sdvProjectEffectPoint(screen, position.words, 0, 0, scale, style, 0);
+            if (zstep_active() && x3_StepShown < 1.0f && (emitter->flags.word & MIST_FLAG_FROZEN) == 0) {
+                const f32 earlier = 1.0f - x3_StepShown;
+
+                posX -= particle->velocity.x * earlier;
+                posY -= particle->velocity.y * earlier;
+                posZ -= particle->velocity.z * earlier;
+            }
+            {
+                EffectScreenVector position = {{(s32)posX, (s32)posY, (s32)posZ, 0}};
+
+                /* The vector (0, 0, 0, 1). */
+                scale[0] = 0.0f;
+                scale[1] = 0.0f;
+                scale[2] = 0.0f;
+                scale[3] = 1.0f;
+                scale[0] = ZGS_DOUBLE_TO_FLOAT((double)particle->size * 0.01);
+                scale[1] = ZGS_DOUBLE_TO_FLOAT((double)extentY * 0.01);
+                if (shape == 8) {
+                    x3_sdvProjectEffectPoint(screen, position.words, 8, originZ, scale, style, 0);
+                    scale[0] = (f32)particle->size;
+                    if (!x3_StepDrawRun) {
+                        particle->position.words[2] = originZ;
+                    }
+                    scale[1] = (f32)extentY;
+                } else {
+                    x3_sdvProjectEffectPoint(screen, position.words, 0, 0, scale, style, 0);
+                }
             }
         }
 
@@ -4289,7 +4432,7 @@ void x3_xglMistEmitterDraw(MistEmitter *emitter) {
         x3_pageDrawPrimitives(&backDraw, X3_DRAW_TRIANGLE_FAN, fan, 10);
     }
     x3_pageDone();
-    if (stopped && drawCount == 0) {
+    if (!x3_StepDrawRun && stopped && drawCount == 0) {
         emitter->flags.word |= MIST_FLAG_FINISHED;
     }
 }
@@ -5232,34 +5375,44 @@ void x3_filterWipeDraw(WipeParams *wipe, XglPacket *packet) {
     restartRequest = &wipe->restartRequested;
     drawMode = wipe->drawMode;
     wipeKind = wipe->wipeKind;
-    progress = zgs_console_div((f32)*wipeStep, (f32)wipe->phaseLimit);
     reachedEnd = *wipeStep == (s32)wipe->phaseLimit;
+    if (zstep_active() && x3_StepShown < 1.0f && *wipeStep > 0 && wipe->phaseLimit > 0 &&
+        (!reachedEnd || *restartRequest == 0)) {
+        progress = zgs_console_div((f32)*wipeStep - (1.0f - x3_StepShown), (f32)wipe->phaseLimit);
+    } else {
+        progress = zgs_console_div((f32)*wipeStep, (f32)wipe->phaseLimit);
+    }
     x3_drawRectOnPageNoFba(DRAW_BUFFERS->display_buffer_base, 0, 0, 512, 448);
 
     switch (wipe->state) {
     case 0:
-        switch (drawMode) {
-        case 0:
-        default: x3_drawEnvSetLarge(); break;
-        case 1: x3_drawEnvSetHalfDraw(); break;
-        case 2:
-            drawAreaQueueFrame(DRAW_BUFFERS->display_buffer_base, DRAW_BUFFERS->aux_page, 8, 8, 0, drawMode, 128, 3, 0,
-                               0, 512, 448, 0, 0, 512, 224);
-            x3_drawEnvGetRecord()->flags.all |= 0x8000ULL << 17;
-            x3_drawEnvGetRecord()->flags.all |= 0x8000ULL << 18;
-            x3_drawEnvSendRecordPacket();
-            break;
+        if (!x3_StepDrawRun) {
+            switch (drawMode) {
+            case 0:
+            default: x3_drawEnvSetLarge(); break;
+            case 1: x3_drawEnvSetHalfDraw(); break;
+            case 2:
+                drawAreaQueueFrame(DRAW_BUFFERS->display_buffer_base, DRAW_BUFFERS->aux_page, 8, 8, 0, drawMode, 128, 3,
+                                   0, 0, 512, 448, 0, 0, 512, 224);
+                x3_drawEnvGetRecord()->flags.all |= 0x8000ULL << 17;
+                x3_drawEnvGetRecord()->flags.all |= 0x8000ULL << 18;
+                x3_drawEnvSendRecordPacket();
+                break;
+            }
+            wipe->state = 1;
         }
-        wipe->state = 1;
         /* fall through */
     case 1:
         if (reachedEnd) {
-            if (*restartRequest == 0) {
+            if (!x3_StepDrawRun && *restartRequest == 0) {
                 wipe->flags |= 2;
             }
-            break;
+            if (!(*restartRequest == 0 && wipe->phaseLimit > 0 && zstep_active() && x3_StepShown < 1.0f)) {
+                break;
+            }
+        } else if (!x3_StepDrawRun) {
+            (*wipeStep)++;
         }
-        (*wipeStep)++;
         if (x3_xglFilterShouldSkip()) {
             break;
         }
@@ -5301,7 +5454,11 @@ void x3_filterWipeDraw(WipeParams *wipe, XglPacket *packet) {
             x3_drawRectOnPageFba(DRAW_BUFFERS->display_buffer_base, 0, 224 - (s32)(progress * 224.0f), 512,
                                  (s32)(progress * 224.0f) + 224);
             break;
-        default: wipe->flags |= 2; return;
+        default:
+            if (!x3_StepDrawRun) {
+                wipe->flags |= 2;
+            }
+            return;
         }
 
         gDrawArea.test = 0x34000ULL;
@@ -5327,7 +5484,7 @@ void x3_filterWipeDraw(WipeParams *wipe, XglPacket *packet) {
         break;
     }
 
-    if (*restartRequest != 0) {
+    if (!x3_StepDrawRun && *restartRequest != 0) {
         wipe->state = 0;
         *wipeStep = 0;
         *restartRequest = 0;
@@ -5733,6 +5890,9 @@ void x3_filterFadeDraw(FadeRecord *fade, XglPacket *packet) {
         unsigned int alphaRed;
         unsigned int greenBlue;
 
+        if (x3_StepDrawRun) {
+            break;
+        }
         if (mode == 1) {
             alpha = zgs_console_to_int(alpha * fraction);
         } else {
@@ -5741,6 +5901,9 @@ void x3_filterFadeDraw(FadeRecord *fade, XglPacket *packet) {
         alphaRed = ((unsigned int)alpha << 24) | red;
         greenBlue = (green << 8) | (blue << 16);
         color = alphaRed | greenBlue;
+        if (frame == 0) {
+            x3_xglRenderGlobalFadeCut();
+        }
         if (finished) {
             x3_xglRenderGlobalFadeValueSet(color);
             fade->clock.flags.word |= 2;
@@ -5755,27 +5918,36 @@ void x3_filterFadeDraw(FadeRecord *fade, XglPacket *packet) {
     case 2:
     case 3:
     case 4:
-    case 5:
+    case 5: {
+        float drawFraction = fraction;
+
+        if (zstep_active() && x3_StepShown < 1.0f && !paused && frame > 0 && length > 0 &&
+            (!finished || mode == 2 || mode == 4 || !gFilterFadeStaying)) {
+            drawFraction = zgs_console_div((float)frame - (1.0f - x3_StepShown), (float)length);
+        }
         if (mode == 3 || mode == 5) {
-            alpha = zgs_console_to_int(alpha * fraction);
+            alpha = zgs_console_to_int(alpha * drawFraction);
         } else {
-            alpha = zgs_console_to_int(alpha * (1.0f - fraction));
+            alpha = zgs_console_to_int(alpha * (1.0f - drawFraction));
         }
         sprite.red = red;
         sprite.green = green;
         sprite.blue = blue;
         sprite.alpha = alpha;
         x3_filterPlaneDraw(&sprite, packet);
-        if (finished) {
-            if (mode == 2 || mode == 4) {
-                fade->clock.flags.word |= 2;
-            }
-        } else {
-            if (!paused) {
-                clock->frame++;
+        if (!x3_StepDrawRun) {
+            if (finished) {
+                if (mode == 2 || mode == 4) {
+                    fade->clock.flags.word |= 2;
+                }
+            } else {
+                if (!paused) {
+                    clock->frame++;
+                }
             }
         }
         break;
+    }
     }
 }
 
@@ -5887,6 +6059,52 @@ typedef struct DissolveCell {
 
 static DissolveCell gXglDissolveCells[DISSOLVE_ROWS * DISSOLVE_COLUMNS];
 
+/* PORT: per-logic-frame snapshot of the filter slots, RNG state, global wave scroll, and CutIn dissolve state so
+ * between-frame draw runs (x3_StepDrawRun) replay every active filter deterministically without mutating live slots,
+ * releasing one-shot records, or re-running state-0 page captures. */
+typedef struct FilterFrameSnapshot {
+    int valid;
+    uint64_t logic;
+    SlotControlBlock directory[32];
+    s32 activeIndices[32];
+    s32 activeCount;
+    u32 activeRanMask;
+    unsigned long long activeRand[32];
+    SlotControlBlock poolDir[8];
+    s32 poolActiveIndices[8];
+    s32 poolActiveCount;
+    unsigned long long poolRand[8];
+    SlotControlBlock fixedSlots[5];
+    u8 fixedFadeStaying[5];
+    unsigned long long fixedRand[5];
+    SlotControlBlock fixedRecord;
+    unsigned long long fixedRecordRand;
+    unsigned long long randState;
+    s32 waveScrollBeforeX;
+    s32 waveScrollBeforeY;
+    s32 waveScrollAfterX;
+    s32 waveScrollAfterY;
+    int cutInActive;
+    int cutInPrevValid;
+    s32 cutInEdgeBefore;
+    s32 cutInEdgeAfter;
+    s32 cutInShadeBefore;
+    s32 cutInShadeAfter;
+    DissolveCell dissolveBefore[DISSOLVE_ROWS * DISSOLVE_COLUMNS];
+    DissolveCell dissolveAfter[DISSOLVE_ROWS * DISSOLVE_COLUMNS];
+} FilterFrameSnapshot;
+
+typedef struct FilterFixed4Snap {
+    int valid;
+    uint64_t logic;
+    SlotControlBlock slot;
+    unsigned long long randState;
+    int fadeStaying;
+} FilterFixed4Snap;
+
+static FilterFrameSnapshot filterSnap;
+static FilterFixed4Snap filterFixed4Snap;
+
 typedef enum DissolvePhase { DISSOLVE_START = 1, DISSOLVE_CAPTURE, DISSOLVE_RUN, DISSOLVE_DONE } DissolvePhase;
 
 typedef struct DissolveEffect {
@@ -5990,6 +6208,137 @@ static inline void drawEnvSetFlag(s32 bit) {
         texV = (s32)((f32)vertexY * 0.5f);                                                                             \
     }
 
+/* PORT: draws CUT IN from the logic frame's snapshotted edge, shade and dissolve cells at the part `shown` of the
+ * logic frame (used on both the logic frame and between-frame draw runs when zstep_active()). */
+static void filterCutInEmitDraw(f32 shown) {
+    s32 tintRed = 0x80;
+    s32 tintGreen = 0xC8;
+    s32 tintBlue = 0xC2;
+    s32 edge;
+    s32 shade;
+    s32 cellX;
+    s32 cellY;
+    s32 cellAlpha;
+    s32 j;
+    s32 k;
+    s32 i;
+    s32 texU;
+    s32 texV;
+    s32 vertexX;
+    s32 vertexY;
+    s32 pointX;
+    s32 pointY;
+    f32 angle;
+    X3PageDraw draw;
+    X3DrawVertex fan[DISSOLVE_CORNERS + 1];
+
+    x3_drawRectOnPageFba(x3_gRenderStateBlock.display_buffer_base, 0, 0, WAVE_CELL, SCREEN_HEIGHT);
+    edge = shown < 1.0f ? x3_StepShownBetween(filterSnap.cutInEdgeBefore, filterSnap.cutInEdgeAfter, shown)
+                        : filterSnap.cutInEdgeAfter;
+    {
+        s32 upperLeft = edge - 397;
+        s32 upperRight = edge - 304;
+        s32 lowerLeft = edge - 93;
+        X3DrawVertex edgeStrip[4];
+
+        filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, -1, 0);
+        draw.test = DRAW_TEST_ALWAYS;
+        draw.colorMask = ZR_WRITE_A;
+        draw.maskWrite = ZR_MASK_FROM_ALPHA;
+        filterVertex(&edgeStrip[0], DISSOLVE_X(upperLeft), DISSOLVE_Y(0), 0, 0, 0, 0);
+        filterVertex(&edgeStrip[1], DISSOLVE_X(upperRight), DISSOLVE_Y(0), 0, 0x80808080u, 0, 0);
+        filterVertex(&edgeStrip[2], DISSOLVE_X(lowerLeft), DISSOLVE_Y(513), 0, 0, 0, 0);
+        filterVertex(&edgeStrip[3], DISSOLVE_X(edge), DISSOLVE_Y(513), 0, 0x80808080u, 0, 0);
+        x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, edgeStrip, 4);
+        if (lowerLeft > 0) {
+            filterVertex(&edgeStrip[0], DISSOLVE_X(upperLeft), DISSOLVE_Y(0), 0, 0, 0, 0);
+            filterVertex(&edgeStrip[1], DISSOLVE_X(0), DISSOLVE_Y(SCREEN_HEIGHT), 0, 0, 0, 0);
+            filterVertex(&edgeStrip[2], DISSOLVE_X(lowerLeft), DISSOLVE_Y(513), 0, 0, 0, 0);
+            x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, edgeStrip, 3);
+        }
+        if (upperLeft > 0) {
+            filterVertex(&edgeStrip[0], DISSOLVE_X(0), DISSOLVE_Y(0), 0, 0, 0, 0);
+            filterVertex(&edgeStrip[1], DISSOLVE_X(upperLeft), DISSOLVE_Y(0), 0, 0, 0, 0);
+            filterVertex(&edgeStrip[2], DISSOLVE_X(0), DISSOLVE_Y(513), 0, 0, 0, 0);
+            x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_STRIP, edgeStrip, 3);
+        }
+    }
+    shade = shown < 1.0f ? x3_StepShownBetween(filterSnap.cutInShadeBefore, filterSnap.cutInShadeAfter, shown)
+                         : filterSnap.cutInShadeAfter;
+    drawEnvCopyPageTinted(x3_gRenderStateBlock.aux_page, 8, 2, x3_gRenderStateBlock.display_buffer_base, 8, 0, 4, 0, 0,
+                          WAVE_CELL, HALF_HEIGHT, 0, 0, WAVE_CELL, SCREEN_HEIGHT, shade, shade, shade, 0);
+    drawEnvSetFlag(40);
+    drawEnvSetFlag(41);
+    x3_drawEnvSendRecordPacket();
+
+    for (j = 0; j < DISSOLVE_ROWS; j++) {
+        cellX = j * DISSOLVE_ROW_STEP + DISSOLVE_TOP;
+        for (k = 0; k < DISSOLVE_COLUMNS; k++) {
+            const s32 idx = j * DISSOLVE_COLUMNS + k;
+            const DissolveCell before = filterSnap.dissolveBefore[idx];
+            const DissolveCell after = filterSnap.dissolveAfter[idx];
+
+            cellX += WAVE_COLUMNS;
+            cellY = k * DISSOLVE_COLUMN_STEP;
+            if (shown >= 1.0f) {
+                cellAlpha = after.speed != 0 ? (s32)after.alpha : 0;
+            } else if (after.speed != 0 && before.speed != 0) {
+                cellAlpha = x3_StepShownBetween((int)before.alpha, (int)after.alpha, shown);
+            } else if (after.speed != 0) {
+                cellAlpha = (s32)after.alpha;
+            } else if (before.speed != 0 && before.alpha > 0) {
+                cellAlpha = x3_StepShownBetween((int)before.alpha, 0, shown);
+            } else {
+                cellAlpha = 0;
+            }
+            if (cellAlpha <= 0) {
+                continue;
+            }
+            filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, RENDER_PAGES.aux_page, 0);
+            draw.linear = 1;
+            draw.test = DRAW_TEST_ALWAYS;
+            draw.colorMask = ZR_WRITE_RGB;
+            x3_pageDrawBlend(&draw, 0, 1, 2, 1, cellAlpha);
+            pointX = cellX;
+            pointY = cellY;
+            DISSOLVE_MAP_POINT
+            filterVertex(&fan[0], vertexX + 0x6FF8, vertexY + 0x71F7, 0xFFFFFF, DRAW_RGBA_NEUTRAL, texU, texV);
+            for (i = 0; i < DISSOLVE_CORNERS; i++) {
+                angle = (f32)i;
+                angle *= DISSOLVE_CORNER_ANGLE;
+                pointX = (s32)(x3_xglSin(angle) * DISSOLVE_RADIUS);
+                pointY = (s32)(x3_xglCos(angle) * DISSOLVE_RADIUS);
+                pointX += cellX;
+                pointY += cellY;
+                DISSOLVE_MAP_POINT
+                filterVertex(&fan[i + 1], vertexX + 0x6FF8, vertexY + 0x71F7, 0xFFFFFF, DRAW_RGBA_NEUTRAL, texU, texV);
+            }
+            x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_FAN, fan, DISSOLVE_CORNERS + 1);
+
+            filterDrawValues(&draw, RENDER_PAGES.display_buffer_base, -1, 0);
+            draw.test = DRAW_TEST_ALWAYS;
+            draw.colorMask = ZR_WRITE_RGB;
+            x3_pageDrawBlend(&draw, 0, 1, 2, 1, cellAlpha / 2);
+            pointX = cellX;
+            pointY = cellY;
+            filterVertex(&fan[0], DISSOLVE_X(pointX), DISSOLVE_Y(pointY), 0xFFFFFF,
+                         (u32)tintRed | ((u32)tintGreen << 8) | ((u32)tintBlue << 16) | 0x80000000u, 0, 0);
+            for (i = 0; i < DISSOLVE_CORNERS; i++) {
+                angle = (f32)i;
+                angle *= DISSOLVE_CORNER_ANGLE;
+                pointX = (s32)(x3_xglSin(angle) * DISSOLVE_RADIUS);
+                pointY = (s32)(x3_xglCos(angle) * DISSOLVE_RADIUS);
+                pointX += cellX;
+                pointY += cellY;
+                filterVertex(&fan[i + 1], DISSOLVE_X(pointX), DISSOLVE_Y(pointY), 0xFFFFFF,
+                             (u32)tintRed | ((u32)tintGreen << 8) | ((u32)tintBlue << 16) | 0x80000000u, 0, 0);
+            }
+            x3_pageDrawPrimitives(&draw, X3_DRAW_TRIANGLE_FAN, fan, DISSOLVE_CORNERS + 1);
+        }
+    }
+    x3_pageDone();
+}
+
 /* Screen filter 41, CUT IN in the game's filter name list.
  * Advances the dissolve: captures the frame, sweeps the edge row down and draws the bubble cells. */
 void x3_filterCutInDraw(DissolveEffect *effect) {
@@ -6020,11 +6369,123 @@ void x3_filterCutInDraw(DissolveEffect *effect) {
     X3PageDraw draw;
     X3DrawVertex fan[DISSOLVE_CORNERS + 1];
 
+    if (x3_StepDrawRun) {
+        if (filterSnap.cutInActive) {
+            filterCutInEmitDraw(x3_StepShown);
+        }
+        return;
+    }
+
     rowPos = &effect->row;
     isPaused = effect->flags.bits.isPaused;
     previousRowPos = &effect->previousRow;
     fadeFrames = &effect->fadeCounter;
     capturing = &effect->isCapturing;
+
+    if (zstep_active()) {
+        const u8 prevPhase = effect->phase;
+        s32 edgeTo;
+        s32 shadeTo;
+
+        switch (effect->phase) {
+        case DISSOLVE_START:
+            *rowPos = 0.0f;
+            memset(gXglDissolveCells, 0, sizeof(gXglDissolveCells));
+            *fadeFrames = DISSOLVE_FADE_FRAMES;
+            *capturing = 1;
+            effect->phase = DISSOLVE_CAPTURE;
+            drawEnvCopyPage(x3_gRenderStateBlock.display_buffer_base, 8, 0, x3_gRenderStateBlock.aux_page, 8, 2, 3, 0,
+                            0, WAVE_CELL, SCREEN_HEIGHT, 0, 0, WAVE_CELL, HALF_HEIGHT, 0x80);
+            drawEnvSetFlag(32);
+            drawEnvSetFlag(33);
+            x3_drawEnvSendRecordPacket();
+            filterSnap.cutInPrevValid = 0;
+            break;
+        case DISSOLVE_CAPTURE:
+            if (!isPaused) {
+                if (--*fadeFrames == 0) {
+                    *capturing = 0;
+                    effect->phase = DISSOLVE_RUN;
+                }
+            }
+            break;
+        case DISSOLVE_RUN: break;
+        case DISSOLVE_DONE:
+            effect->flags.word |= DISSOLVE_FLAG_FINISHED;
+            filterSnap.cutInActive = 0;
+            filterSnap.cutInPrevValid = 0;
+            return;
+        }
+        if (x3_xglFilterShouldSkip()) {
+            filterSnap.cutInActive = 0;
+            return;
+        }
+        edgeTo = (*capturing ? (s32)*previousRowPos : (s32)*rowPos) * DISSOLVE_ROW_STEP + 16;
+        shadeTo = 128 - (DISSOLVE_FADE_FRAMES - *fadeFrames) * 10;
+        if (filterSnap.cutInPrevValid && prevPhase != DISSOLVE_START) {
+            filterSnap.cutInEdgeBefore = filterSnap.cutInEdgeAfter;
+            filterSnap.cutInShadeBefore = filterSnap.cutInShadeAfter;
+            memcpy(filterSnap.dissolveBefore, filterSnap.dissolveAfter, sizeof(filterSnap.dissolveBefore));
+        } else {
+            filterSnap.cutInEdgeBefore = edgeTo;
+            filterSnap.cutInShadeBefore = shadeTo;
+            memset(filterSnap.dissolveBefore, 0, sizeof(filterSnap.dissolveBefore));
+        }
+        filterSnap.cutInEdgeAfter = edgeTo;
+        filterSnap.cutInShadeAfter = shadeTo;
+        filterSnap.cutInActive = 1;
+        filterSnap.cutInPrevValid = 1;
+
+        if (*capturing == 0 && !isPaused) {
+            rowCount = (s32)*rowPos - (s32)*previousRowPos;
+            for (j = 0; j < DISSOLVE_COLUMNS; j++) {
+                s32 step;
+
+                gXglDissolveCells[(s32)*rowPos * DISSOLVE_COLUMNS + j].alpha = 127;
+                gXglDissolveCells[(s32)*rowPos * DISSOLVE_COLUMNS + j].speed = rand() % 56 + 32;
+                for (step = 1; step < rowCount; step++) {
+                    gXglDissolveCells[((s32)*previousRowPos + step) * DISSOLVE_COLUMNS + j].alpha = 95;
+                    gXglDissolveCells[((s32)*previousRowPos + step) * DISSOLVE_COLUMNS + j].speed = rand() % 56 + 32;
+                }
+            }
+        }
+        for (j = 0; j < DISSOLVE_ROWS; j++) {
+            for (k = 0; k < DISSOLVE_COLUMNS; k++) {
+                const s32 idx = j * DISSOLVE_COLUMNS + k;
+
+                cellAlpha = gXglDissolveCells[idx].alpha;
+                if (gXglDissolveCells[idx].speed != 0) {
+                    if (*capturing != 0 || isPaused) {
+                        cellAlpha += gXglDissolveCells[idx].speed;
+                    }
+                    if (cellAlpha <= 0) {
+                        gXglDissolveCells[idx].alpha -= gXglDissolveCells[idx].speed;
+                        gXglDissolveCells[idx].speed = 0;
+                        filterSnap.dissolveAfter[idx].speed = 0;
+                        filterSnap.dissolveAfter[idx].alpha = 0;
+                    } else {
+                        filterSnap.dissolveAfter[idx].speed = gXglDissolveCells[idx].speed;
+                        filterSnap.dissolveAfter[idx].alpha = (s8)(cellAlpha > 127 ? 127 : cellAlpha);
+                        if (*capturing == 0 && !isPaused) {
+                            gXglDissolveCells[idx].alpha -= gXglDissolveCells[idx].speed;
+                        }
+                    }
+                } else {
+                    filterSnap.dissolveAfter[idx].speed = 0;
+                    filterSnap.dissolveAfter[idx].alpha = 0;
+                }
+            }
+        }
+        filterCutInEmitDraw(x3_StepShown);
+        if (*capturing == 0 && !isPaused) {
+            *previousRowPos = *rowPos;
+            *rowPos += 4.0f;
+        }
+        if (*rowPos >= 36.0f) {
+            effect->phase = DISSOLVE_DONE;
+        }
+        return;
+    }
 
     switch (effect->phase) {
     case DISSOLVE_START:
@@ -6369,6 +6830,167 @@ static SlotControlBlock *gSlotActiveList[32];
 static SlotControlBlock *gSlotPoolActiveList[8];
 static SlotControlBlock gSlotPoolDirectory[8];
 
+typedef struct SlotSendBlock {
+    s32 words[15];
+} SlotSendBlock;
+
+/* The 0x54-byte slot block viewed as a send record: sendBlock at +0x04 is kept apart from SlotControlBlock.issuedCount
+   because the field types decide the emitted order. */
+typedef struct SlotSendRecord {
+    u8 filterNumber; /* +0x00: filter number, the index into gSlotHandlers and gSlotReleaseHooks */
+    u8 unk01;
+    u8 allocIndex;           /* +0x02 */
+    u8 slotId;               /* +0x03: 0 when the record is free */
+    SlotSendBlock sendBlock; /* +0x04: 60-byte send block */
+    s32 doneCount;
+    u8 unmodeled_44[0x50 - 0x44];
+    u32 controlFlags; /* +0x50 */
+} SlotSendRecord;
+
+#define FILTER_SHOW_SLOTS (32 + 8 + 1)
+#define FILTER_SHOW_POOL_BASE 32
+#define FILTER_SHOW_FIXED_RECORD 40
+
+typedef struct FilterShowEntry {
+    u8 filterNumber;
+    u8 paired;
+    u8 active;
+    u8 compositeBit;
+    s32 start[15];
+    s32 end[15];
+} FilterShowEntry;
+
+static FilterShowEntry filterShow[FILTER_SHOW_SLOTS];
+static uint64_t filterShowLogic = ~(uint64_t)0;
+
+/* Continuous integer parameter words in sendBlock.words[0..14] for stateless filters (excluding discrete enums/modes).
+ */
+static u32 filterShowMask(u8 filterNumber) {
+    switch (filterNumber) {
+    case 4: return 0x00FDu;  /* BLUR: alpha, insetL/R/T/B, offsetX/Y */
+    case 5: return 0x03DFu;  /* MOSAIC: depth, centerX/Y, width, height, r/g/b/a */
+    case 6: return 0x00FFu;  /* NEGAPOSI: depth, centerX/Y, width, height, r/g/b */
+    case 9: return 0x000Fu;  /* MONOTONE: hue, saturation, value, blendFix */
+    case 14: return 0x0027u; /* DIR BLUR: depth, offsetX/Y, alpha */
+    case 21: return 0x0005u; /* DOF: focusDepth, alpha */
+    case 24: return 0x0079u; /* SPECULER: pageRow, r/g/b, argA */
+    case 26: return 0x007Fu; /* REFRACT: depth, offsetX/Y, ratioX/Y, phase, alphaFix */
+    case 29: return 0x003Fu; /* CORRECT: brightness, contrast, r/g/b/a */
+    case 30: return 0x0001u; /* SOFTFOCUS: alpha */
+    case 32: return 0x01EFu; /* GRADATION: r/g/b/a, position, centerY, width, height */
+    case 33: return 0x0005u; /* SCR BLUR: depth, alpha */
+    case 34: return 0x000Fu; /* COLOR: r/g/b, fix */
+    case 36: return 0x000Fu; /* PLANE: r/g/b/a */
+    case 37: return 0x0003u; /* DOF2: pageOffset, blendSource */
+    default: return 0u;
+    }
+}
+
+static void filterShowUpdateSlot(s32 showIndex, const SlotControlBlock *slot, int running, int consecutive) {
+    FilterShowEntry *entry = &filterShow[showIndex];
+    const u32 mask = running ? filterShowMask(slot->filterNumber) : 0u;
+
+    if (!running || mask == 0u) {
+        entry->active = 0;
+        entry->paired = 0;
+        entry->filterNumber = 0;
+        return;
+    }
+    {
+        const SlotSendRecord *rec = (const SlotSendRecord *)slot;
+        const u8 compositeBit = (u8)((slot->controlFlags >> 2) & 1u);
+        int sameMode = 1;
+        s32 w;
+
+        if (consecutive && entry->active && entry->filterNumber == slot->filterNumber &&
+            entry->compositeBit == compositeBit) {
+            for (w = 0; w < 15; w++) {
+                if (!(mask & (1u << w)) && entry->end[w] != rec->sendBlock.words[w]) {
+                    sameMode = 0;
+                    break;
+                }
+            }
+            if (sameMode && slot->filterNumber == 29 &&
+                (entry->end[5] == 0) != (rec->sendBlock.words[5] == 0)) {
+                sameMode = 0;
+            }
+        } else {
+            sameMode = 0;
+        }
+        entry->paired = (u8)sameMode;
+        memcpy(entry->start, entry->end, sizeof(entry->start));
+        memcpy(entry->end, rec->sendBlock.words, sizeof(entry->end));
+        entry->filterNumber = slot->filterNumber;
+        entry->compositeBit = compositeBit;
+        entry->active = 1;
+    }
+}
+
+static void filterShowKeep(uint64_t logic, u32 dirRunningMask, u32 poolRunningMask) {
+    const int consecutive = filterShowLogic != ~(uint64_t)0 && filterShowLogic + 1 == logic;
+    s32 i;
+
+    for (i = 0; i < 32; i++) {
+        filterShowUpdateSlot(i, &gSlotDirectory[i], (dirRunningMask & (1u << i)) != 0, consecutive);
+    }
+    for (i = 0; i < 8; i++) {
+        filterShowUpdateSlot(FILTER_SHOW_POOL_BASE + i, &gSlotPoolDirectory[i], (poolRunningMask & (1u << i)) != 0,
+                             consecutive);
+    }
+    filterShowUpdateSlot(FILTER_SHOW_FIXED_RECORD, &gFixedRecordSlot[0], gFixedRecordSlot[0].filterNumber != 0,
+                         consecutive);
+    filterShowLogic = logic;
+}
+
+/* Post-step snapshot fixup so draw runs never re-run state-0 captures (CrossFade/Wipe/CutIn) and see newly allocated
+ * effect slot ids (Shimmer/MistEmitter). */
+static void filterSnapFixupSlot(SlotControlBlock *snap, const SlotControlBlock *live) {
+    switch (snap->filterNumber) {
+    case 10: {
+        CrossFadeParams *cf = (CrossFadeParams *)snap;
+
+        if (cf->nextPass != 0) {
+            cf->state = 1;
+            cf->elapsed = 0;
+            cf->nextPass = 0;
+        } else if (cf->state == 0) {
+            cf->state = 1;
+        }
+        break;
+    }
+    case 31: {
+        WipeParams *wp = (WipeParams *)snap;
+
+        if (wp->restartRequested != 0) {
+            wp->state = 1;
+            wp->step = 0;
+            wp->restartRequested = 0;
+        } else if (wp->state == 0) {
+            wp->state = 1;
+        }
+        break;
+    }
+    case 41: {
+        DissolveEffect *de = (DissolveEffect *)snap;
+
+        if (de->phase == DISSOLVE_START) {
+            de->phase = DISSOLVE_CAPTURE;
+            de->row = 0.0f;
+            de->previousRow = 0.0f;
+            de->fadeCounter = DISSOLVE_FADE_FRAMES;
+            de->isCapturing = 1;
+        }
+        break;
+    }
+    case 25:
+    case 27:
+        snap->doneCount = live->doneCount;
+        snap->unk01 = live->unk01;
+        break;
+    default: break;
+    }
+}
+
 /* Clears the slot tables and the draw-area record, then installs the two callbacks of gRenderStateBlock. */
 void x3_slotSystemInit(void) {
     x3_gXglPacketBudgetMargin = 0;
@@ -6378,6 +7000,10 @@ void x3_slotSystemInit(void) {
     memset(gSlotPoolActiveList, 0, sizeof(SlotControlBlock *) * 8);
     memset(gFixedSlots, 0, SLOT_SIZE * 5);
     memset(gFixedRecordSlot, 0, SLOT_SIZE);
+    memset(&filterSnap, 0, sizeof(filterSnap));
+    memset(&filterFixed4Snap, 0, sizeof(filterFixed4Snap));
+    memset(filterShow, 0, sizeof(filterShow));
+    filterShowLogic = ~(uint64_t)0;
     memset(&gDrawArea, 0, sizeof(gDrawArea));
     gDrawArea.test = 0x30000;
     gDrawArea.clamp = 0;
@@ -6468,11 +7094,85 @@ void x3_slotCallReleaseHookAndClear(SlotControlBlock *slotControl) {
     }
 }
 
+static void filterInvokeShown(SlotControlBlock *slot, s32 showIndex, XglPacket *packet) {
+    if (showIndex >= 0 && zstep_active() && x3_StepShown < 1.0f && filterShow[showIndex].paired) {
+        const u32 mask = filterShowMask(slot->filterNumber);
+
+        if (mask != 0u) {
+            SlotControlBlock temp = *slot;
+            SlotSendRecord *rec = (SlotSendRecord *)&temp;
+            s32 w;
+
+            for (w = 0; w < 15; w++) {
+                if (mask & (1u << w)) {
+                    rec->sendBlock.words[w] =
+                        x3_StepShownBetween(filterShow[showIndex].start[w], filterShow[showIndex].end[w], x3_StepShown);
+                }
+            }
+            x3_slotInvokeHandler(&temp, packet);
+            if (!x3_StepDrawRun) {
+                slot->unk01 = temp.unk01;
+                slot->controlFlags = temp.controlFlags;
+            }
+            return;
+        }
+    }
+    x3_slotInvokeHandler(slot, packet);
+}
+
 /* Runs fixed slot 4 with the frame packet (slotInvokeHandler) and releases that slot when its flag bit 1 is set. */
 void x3_slotSetFixedValue(XglPacket *packet) {
     u32 controlFlags;
 
-    x3_slotInvokeHandler(&gFixedSlots[4], packet);
+    if (!zstep_active()) {
+        x3_slotInvokeHandler(&gFixedSlots[4], packet);
+        controlFlags = gFixedSlots[4].controlFlags;
+        if ((controlFlags >> 1) & 1) {
+            x3_slotRelease(4);
+        }
+        return;
+    }
+    if (x3_StepDrawRun) {
+        if (!filterFixed4Snap.valid || filterFixed4Snap.logic != x3_xglStepPictureLogicFrame()) {
+            return;
+        }
+        {
+            SlotControlBlock copy = filterFixed4Snap.slot;
+            const unsigned long long savedRand = x3_xglRandStateGet();
+
+            if (copy.filterNumber >= 42 && copy.filterNumber <= 48) {
+                return;
+            }
+            x3_xglRandStateSet(filterFixed4Snap.randState);
+            gFilterFadeStaying = filterFixed4Snap.fadeStaying;
+            x3_slotInvokeHandler(&copy, packet);
+            gFilterFadeStaying = 0;
+            x3_xglRandStateSet(savedRand);
+        }
+        return;
+    }
+    {
+        const uint64_t logic = x3_xglStepPictureLogicFrame();
+        const int prevConsecutive = filterFixed4Snap.valid && filterFixed4Snap.logic + 1 == logic;
+        int staying = 0;
+
+        if (prevConsecutive && (filterFixed4Snap.slot.filterNumber == 39 || filterFixed4Snap.slot.filterNumber == 40) &&
+            gFixedSlots[4].filterNumber == filterFixed4Snap.slot.filterNumber &&
+            filterFixed4Snap.slot.doneCount == filterFixed4Snap.slot.issuedCount &&
+            gFixedSlots[4].doneCount == gFixedSlots[4].issuedCount) {
+            staying = 1;
+        }
+        filterFixed4Snap.valid = 1;
+        filterFixed4Snap.logic = logic;
+        filterFixed4Snap.slot = gFixedSlots[4];
+        filterFixed4Snap.randState = x3_xglRandStateGet();
+        filterFixed4Snap.fadeStaying = staying;
+
+        gFilterFadeStaying = staying;
+        x3_slotInvokeHandler(&gFixedSlots[4], packet);
+        gFilterFadeStaying = 0;
+        filterSnapFixupSlot(&filterFixed4Snap.slot, &gFixedSlots[4]);
+    }
     controlFlags = gFixedSlots[4].controlFlags;
     if ((controlFlags >> 1) & 1) {
         x3_slotRelease(4);
@@ -6493,6 +7193,203 @@ void x3_slotSendFrame(XglPacket *packet) {
     s32 notReady;
     SlotControlBlock *slotRecord;
 
+    if (!zstep_active()) {
+        x3_drawEnvSetCameraScissor();
+
+        for (i = 0; i < 32; i++) {
+            if (gSlotActiveList[i] == 0) {
+                break;
+            }
+            if (gSlotActiveList[i]->filterNumber == 27 || (gSlotActiveList[i]->controlFlags & 1)) {
+                x3_slotInvokeHandler(gSlotActiveList[i], packet);
+            }
+        }
+        for (i = 0; i < 8; i++) {
+            if (gSlotPoolActiveList[i] == 0) {
+                break;
+            }
+            x3_slotInvokeHandler(gSlotPoolActiveList[i], packet);
+        }
+        for (i = 0; i < 5; i++) {
+            if (i != 4) {
+                x3_slotInvokeHandler(&gFixedSlots[i], packet);
+            }
+        }
+        x3_slotInvokeHandler(&gFixedRecordSlot[0], packet);
+
+        for (i = 0; i < 32; i++) {
+            if ((gSlotDirectory[i].controlFlags >> 1) & 1) {
+                x3_slotReleaseChecked(gSlotDirectory[i].slotId, 0);
+            }
+        }
+        for (i = 0; i < 8; i++) {
+            if ((gSlotPoolDirectory[i].controlFlags >> 1) & 1) {
+                x3_slotReleaseKind8Checked(gSlotPoolDirectory[i].slotId);
+            }
+        }
+        for (i = 0; i < 5; i++) {
+            if (((gFixedSlots[i].controlFlags >> 1) & 1) && i != 4) {
+                x3_slotRelease(i);
+            }
+        }
+        if ((gFixedRecordSlot[0].controlFlags >> 1) & 1) {
+            x3_slotReleaseChecked(gFixedRecordSlot[0].slotId, 0);
+        }
+
+        if (x3_xglRenderScaledModeIsOn() != 0) {
+            busy = 0;
+            for (j = 0; j < 5; j++) {
+                if (gFixedSlots[j].filterNumber != 0) {
+                    busy = 1;
+                    break;
+                }
+            }
+            busy |= x3_shatterTransitionDone() == 0;
+            if (!busy) {
+                x3_xglPacketSendFixedHeader();
+                x3_drawEnvSetHalfDraw();
+                x3_drawEnvSetCameraScissor();
+            }
+        }
+
+        x3_xglPacketSendFixedHeader();
+        return;
+    }
+
+    if (x3_StepDrawRun) {
+        if (!filterSnap.valid || filterSnap.logic != x3_xglStepPictureLogicFrame()) {
+            x3_xglPacketSendFixedHeader();
+            return;
+        }
+        {
+            const unsigned long long savedRand = x3_xglRandStateGet();
+            const s32 savedWaveX = x3_gXglWaveScrollX;
+            const s32 savedWaveY = x3_gXglWaveScrollY;
+
+            x3_xglRandStateSet(filterSnap.randState);
+            x3_gXglWaveScrollX = filterSnap.waveScrollAfterX;
+            x3_gXglWaveScrollY = filterSnap.waveScrollAfterY;
+            x3_drawEnvSetCameraScissor();
+
+            for (i = 0; i < filterSnap.activeCount; i++) {
+                if (filterSnap.activeRanMask & (1u << i)) {
+                    const s32 idx = filterSnap.activeIndices[i];
+                    SlotControlBlock copy = filterSnap.directory[idx];
+
+                    if (copy.filterNumber >= 42 && copy.filterNumber <= 48) {
+                        continue;
+                    }
+                    x3_xglRandStateSet(filterSnap.activeRand[i]);
+                    filterInvokeShown(&copy, idx, packet);
+                }
+            }
+            for (i = 0; i < filterSnap.poolActiveCount; i++) {
+                const s32 idx = filterSnap.poolActiveIndices[i];
+                SlotControlBlock copy = filterSnap.poolDir[idx];
+
+                if (copy.filterNumber >= 42 && copy.filterNumber <= 48) {
+                    continue;
+                }
+                x3_xglRandStateSet(filterSnap.poolRand[i]);
+                filterInvokeShown(&copy, FILTER_SHOW_POOL_BASE + idx, packet);
+            }
+            for (i = 0; i < 5; i++) {
+                if (i != 4) {
+                    SlotControlBlock copy = filterSnap.fixedSlots[i];
+
+                    if (copy.filterNumber >= 42 && copy.filterNumber <= 48) {
+                        continue;
+                    }
+                    x3_xglRandStateSet(filterSnap.fixedRand[i]);
+                    gFilterFadeStaying = filterSnap.fixedFadeStaying[i];
+                    x3_slotInvokeHandler(&copy, packet);
+                    gFilterFadeStaying = 0;
+                }
+            }
+            {
+                SlotControlBlock copy = filterSnap.fixedRecord;
+
+                if (!(copy.filterNumber >= 42 && copy.filterNumber <= 48)) {
+                    x3_xglRandStateSet(filterSnap.fixedRecordRand);
+                    filterInvokeShown(&copy, FILTER_SHOW_FIXED_RECORD, packet);
+                }
+            }
+
+            x3_xglRandStateSet(savedRand);
+            x3_gXglWaveScrollX = savedWaveX;
+            x3_gXglWaveScrollY = savedWaveY;
+            x3_xglPacketSendFixedHeader();
+        }
+        return;
+    }
+
+    {
+        const uint64_t logic = x3_xglStepPictureLogicFrame();
+        const int prevConsecutive = filterSnap.valid && filterSnap.logic + 1 == logic;
+        u8 prevStaying[5] = {0, 0, 0, 0, 0};
+        u32 dirRunningMask = 0;
+        u32 poolRunningMask = 0;
+
+        for (i = 0; i < 5; i++) {
+            if (prevConsecutive && (filterSnap.fixedSlots[i].filterNumber == 39 || filterSnap.fixedSlots[i].filterNumber == 40) &&
+                gFixedSlots[i].filterNumber == filterSnap.fixedSlots[i].filterNumber &&
+                filterSnap.fixedSlots[i].doneCount == filterSnap.fixedSlots[i].issuedCount &&
+                gFixedSlots[i].doneCount == gFixedSlots[i].issuedCount) {
+                prevStaying[i] = 1;
+            }
+        }
+
+        filterSnap.valid = 1;
+        filterSnap.logic = logic;
+        filterSnap.randState = x3_xglRandStateGet();
+        filterSnap.waveScrollBeforeX = x3_gXglWaveScrollX;
+        filterSnap.waveScrollBeforeY = x3_gXglWaveScrollY;
+        memcpy(filterSnap.directory, gSlotDirectory, sizeof(gSlotDirectory));
+        filterSnap.activeCount = 0;
+        filterSnap.activeRanMask = 0;
+        for (i = 0; i < 32; i++) {
+            if (gSlotActiveList[i] == 0) {
+                break;
+            }
+            {
+                const s32 idx = (s32)(gSlotActiveList[i] - gSlotDirectory);
+
+                filterSnap.activeIndices[filterSnap.activeCount] = idx;
+                if (gSlotActiveList[i]->filterNumber == 27 || (gSlotActiveList[i]->controlFlags & 1)) {
+                    filterSnap.activeRanMask |= (1u << filterSnap.activeCount);
+                    if (idx >= 0 && idx < 32) {
+                        dirRunningMask |= (1u << idx);
+                    }
+                }
+                filterSnap.activeCount++;
+            }
+        }
+        memcpy(filterSnap.poolDir, gSlotPoolDirectory, sizeof(gSlotPoolDirectory));
+        filterSnap.poolActiveCount = 0;
+        for (i = 0; i < 8; i++) {
+            if (gSlotPoolActiveList[i] == 0) {
+                break;
+            }
+            {
+                const s32 idx = (s32)(gSlotPoolActiveList[i] - gSlotPoolDirectory);
+
+                filterSnap.poolActiveIndices[filterSnap.poolActiveCount++] = idx;
+                if (idx >= 0 && idx < 8) {
+                    poolRunningMask |= (1u << idx);
+                }
+            }
+        }
+        memcpy(filterSnap.fixedSlots, gFixedSlots, sizeof(gFixedSlots));
+        memcpy(filterSnap.fixedFadeStaying, prevStaying, sizeof(prevStaying));
+        filterSnap.fixedRecord = gFixedRecordSlot[0];
+        if (gFixedSlots[3].filterNumber != 41) {
+            filterSnap.cutInActive = 0;
+            filterSnap.cutInPrevValid = 0;
+        }
+
+        filterShowKeep(logic, dirRunningMask, poolRunningMask);
+    }
+
     x3_drawEnvSetCameraScissor();
 
     for (i = 0; i < 32; i++) {
@@ -6500,21 +7397,47 @@ void x3_slotSendFrame(XglPacket *packet) {
             break;
         }
         if (gSlotActiveList[i]->filterNumber == 27 || (gSlotActiveList[i]->controlFlags & 1)) {
-            x3_slotInvokeHandler(gSlotActiveList[i], packet);
+            const s32 dirIdx = (s32)(gSlotActiveList[i] - gSlotDirectory);
+
+            if (i < filterSnap.activeCount) {
+                filterSnap.activeRand[i] = x3_xglRandStateGet();
+            }
+            filterInvokeShown(gSlotActiveList[i], dirIdx, packet);
+            if (dirIdx >= 0 && dirIdx < 32) {
+                filterSnapFixupSlot(&filterSnap.directory[dirIdx], gSlotActiveList[i]);
+            }
         }
     }
     for (i = 0; i < 8; i++) {
         if (gSlotPoolActiveList[i] == 0) {
             break;
         }
-        x3_slotInvokeHandler(gSlotPoolActiveList[i], packet);
+        {
+            const s32 poolIdx = (s32)(gSlotPoolActiveList[i] - gSlotPoolDirectory);
+
+            if (i < filterSnap.poolActiveCount) {
+                filterSnap.poolRand[i] = x3_xglRandStateGet();
+            }
+            filterInvokeShown(gSlotPoolActiveList[i], FILTER_SHOW_POOL_BASE + poolIdx, packet);
+            if (poolIdx >= 0 && poolIdx < 8) {
+                filterSnapFixupSlot(&filterSnap.poolDir[poolIdx], gSlotPoolActiveList[i]);
+            }
+        }
     }
     for (i = 0; i < 5; i++) {
         if (i != 4) {
+            filterSnap.fixedRand[i] = x3_xglRandStateGet();
+            gFilterFadeStaying = filterSnap.fixedFadeStaying[i];
             x3_slotInvokeHandler(&gFixedSlots[i], packet);
+            gFilterFadeStaying = 0;
+            filterSnapFixupSlot(&filterSnap.fixedSlots[i], &gFixedSlots[i]);
         }
     }
-    x3_slotInvokeHandler(&gFixedRecordSlot[0], packet);
+    filterSnap.fixedRecordRand = x3_xglRandStateGet();
+    filterInvokeShown(&gFixedRecordSlot[0], FILTER_SHOW_FIXED_RECORD, packet);
+
+    filterSnap.waveScrollAfterX = x3_gXglWaveScrollX;
+    filterSnap.waveScrollAfterY = x3_gXglWaveScrollY;
 
     for (i = 0; i < 32; i++) {
         if ((gSlotDirectory[i].controlFlags >> 1) & 1) {
@@ -6661,23 +7584,6 @@ s32 x3_slotFindFreeId(void) {
     }
     return 0;
 }
-
-typedef struct SlotSendBlock {
-    s32 words[15];
-} SlotSendBlock;
-
-/* The 0x54-byte slot block viewed as a send record: sendBlock at +0x04 is kept apart from SlotControlBlock.issuedCount
-   because the field types decide the emitted order. */
-typedef struct SlotSendRecord {
-    u8 filterNumber; /* +0x00: filter number, the index into gSlotHandlers and gSlotReleaseHooks */
-    u8 unk01;
-    u8 allocIndex;           /* +0x02 */
-    u8 slotId;               /* +0x03: 0 when the record is free */
-    SlotSendBlock sendBlock; /* +0x04: 60-byte send block */
-    s32 doneCount;
-    u8 unmodeled_44[0x50 - 0x44];
-    u32 controlFlags; /* +0x50 */
-} SlotSendRecord;
 
 /* The slot delay flag (the original named it gSlotDelayEnabled, 0x00452D6C): bit 32 of word 5 of the studio block
  * (x3_gSbStudioBlock, 0x00452D40). The sdv scheduler step copies bit 22 of its flags into it (sdv.c). */

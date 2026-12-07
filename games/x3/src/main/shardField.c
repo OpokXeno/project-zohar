@@ -5,11 +5,28 @@
 #include "main/xgl_render.h"
 #include "main/nml_model_set.h"
 #include "main/shardField.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
+#include "zohar/zstep.h"
 
 #include "main/padStatus.h"
 f32 x3_xglFRand(void);
 s32 x3_menuBgLoadSections(void);
 void x3_xglCameraSetWindow(XglCamera *camera, s32 x, s32 y, s32 width, s32 height);
+
+/* PORT: shard draw state kept by the logic frame of x3_shardFieldUpdate so draw runs between two
+ * logic frames (x3_StepDrawRun) draw the same shards with interpolated alpha without stepping timers
+ * or touching the RNG. */
+typedef struct ShardDrawKept {
+    const ShardField *owner;
+    uint64_t logic;
+    unsigned char drawn[4];
+    unsigned char prevDrawn[4];
+    unsigned char alpha[4];
+    unsigned char prevAlpha[4];
+} ShardDrawKept;
+
+static ShardDrawKept sShardDrawKept = {0, ~(uint64_t)0, {0}, {0}, {0}, {0}};
 
 /* Resets a shard field block: the camera window, random NUL-terminated text (letters, spaces and up to 16 newlines),
    four slot starts with cleared flags, and the lane seeds copied down to lanes 1 and 0. */
@@ -91,6 +108,8 @@ void x3_shardFieldInit(ShardFieldBlock *block) {
     block->lanes[2].targetAngle = (signedRandom * 3.14159265f * 0.7f) - 1.0995574f;
     block->lanes[1] = block->lanes[2];
     block->lanes[0] = block->lanes[1];
+    sShardDrawKept.owner = 0;
+    sShardDrawKept.logic = ~(uint64_t)0;
 }
 
 void x3_menuBgClearSections(void);
@@ -132,6 +151,9 @@ void x3_xglDirectQueueAppendTexQuad(Vector4 *corners, u32 colorA, u32 colorB, f3
 
     remainingBits = 512 - (x3_menuPulseCounterGet() & 0x1ff);
     remainingFloat = remainingBits;
+    if (x3_StepShownNoting() && x3_StepShown < 1.0f && (x3_menuPulseCounterGet() & 0x1ff) != 0) {
+        remainingFloat += 1.0f - x3_StepShown;
+    }
     texT = remainingFloat * 0.00048828125f + x3_gQuadTexOffsetT;
     x3_gQuadTexOffsetT += scale;
     for (i = 0; i < 4; i++) {
@@ -336,32 +358,84 @@ void x3_shardFieldUpdate(ShardField *shardField) {
     *(Vector4 *)shardSeedX = x3_gShardSeedX;
     *(Vector4 *)shardSeedY = x3_gShardSeedY;
 
-    if (!(x3_xglSRand() & 0xFF)) {
-        shardField->springTarget[0] = ((x3_xglFRand() - 1.0f) * 3.14159265f * 0.5f) - 0.7853982f;
-    }
-    if (!(x3_xglSRand() & 0x1FF)) {
-        shardField->springTarget[1] = ((x3_xglFRand() - 1.0f) * 3.14159265f * 0.7f) - 1.0995574f;
-    }
-    springRoll3 = x3_xglSRand();
-    if (!(springRoll3 & 0x7F)) {
-        shardField->springTarget[3] = ((x3_xglFRand() - 1.0f) * 8.0f) - 4.0f;
-    }
-    springRoll4 = x3_xglSRand();
-    /* kept: the empty then-branch decides the emitted branch sense. */
-    if (springRoll4 & 0x7F) {
+    if (!x3_StepShownNoting()) {
+        if (!(x3_xglSRand() & 0xFF)) {
+            shardField->springTarget[0] = ((x3_xglFRand() - 1.0f) * 3.14159265f * 0.5f) - 0.7853982f;
+        }
+        if (!(x3_xglSRand() & 0x1FF)) {
+            shardField->springTarget[1] = ((x3_xglFRand() - 1.0f) * 3.14159265f * 0.7f) - 1.0995574f;
+        }
+        springRoll3 = x3_xglSRand();
+        if (!(springRoll3 & 0x7F)) {
+            shardField->springTarget[3] = ((x3_xglFRand() - 1.0f) * 8.0f) - 4.0f;
+        }
+        springRoll4 = x3_xglSRand();
+        /* kept: the empty then-branch decides the emitted branch sense. */
+        if (springRoll4 & 0x7F) {
+        } else {
+            shardField->springTarget[4] = 30.0f + ((x3_xglFRand() - 1.0f) * 15.0f);
+        }
+
+        x3_springFloatStep(&shardField->springPos[2], &shardField->springPrev[2], &shardField->springTarget[2], 0.01f);
+        x3_springFloatStep(&shardField->springPos[0], &shardField->springPrev[0], &shardField->springTarget[0], 0.0002f);
+        x3_springFloatStep(&shardField->springPos[1], &shardField->springPrev[1], &shardField->springTarget[1], 0.0001f);
+        x3_springFloatStep(&shardField->springPos[3], &shardField->springPrev[3], &shardField->springTarget[3], 0.001f);
+        x3_springFloatStep(&shardField->springPos[4], &shardField->springPrev[4], &shardField->springTarget[4], 0.0005f);
+
+        shardField->scroll -= 0.004f;
+        while (shardField->scroll < -16.0f) {
+            shardField->scroll += 16.0f;
+        }
+    } else if (!x3_StepDrawRun) {
+        f32 beforeSpring[5];
+        f32 scrollBefore;
+        s32 i;
+
+        for (i = 0; i < 5; i++) {
+            x3_StepShownLogical(&shardField->springPos[i]);
+            beforeSpring[i] = shardField->springPos[i];
+        }
+        x3_StepShownLogical(&shardField->scroll);
+        scrollBefore = shardField->scroll;
+
+        if (!(x3_xglSRand() & 0xFF)) {
+            shardField->springTarget[0] = ((x3_xglFRand() - 1.0f) * 3.14159265f * 0.5f) - 0.7853982f;
+        }
+        if (!(x3_xglSRand() & 0x1FF)) {
+            shardField->springTarget[1] = ((x3_xglFRand() - 1.0f) * 3.14159265f * 0.7f) - 1.0995574f;
+        }
+        springRoll3 = x3_xglSRand();
+        if (!(springRoll3 & 0x7F)) {
+            shardField->springTarget[3] = ((x3_xglFRand() - 1.0f) * 8.0f) - 4.0f;
+        }
+        springRoll4 = x3_xglSRand();
+        if (!(springRoll4 & 0x7F)) {
+            shardField->springTarget[4] = 30.0f + ((x3_xglFRand() - 1.0f) * 15.0f);
+        }
+
+        x3_springFloatStep(&shardField->springPos[2], &shardField->springPrev[2], &shardField->springTarget[2], 0.01f);
+        x3_springFloatStep(&shardField->springPos[0], &shardField->springPrev[0], &shardField->springTarget[0], 0.0002f);
+        x3_springFloatStep(&shardField->springPos[1], &shardField->springPrev[1], &shardField->springTarget[1], 0.0001f);
+        x3_springFloatStep(&shardField->springPos[3], &shardField->springPrev[3], &shardField->springTarget[3], 0.001f);
+        x3_springFloatStep(&shardField->springPos[4], &shardField->springPrev[4], &shardField->springTarget[4], 0.0005f);
+
+        shardField->scroll -= 0.004f;
+        while (shardField->scroll < -16.0f) {
+            shardField->scroll += 16.0f;
+            scrollBefore += 16.0f;
+        }
+
+        for (i = 0; i < 5; i++) {
+            x3_StepShownMoved(&shardField->springPos[i], X3_STEP_SHOWN_FLOAT, &beforeSpring[i]);
+        }
+        x3_StepShownMoved(&shardField->scroll, X3_STEP_SHOWN_FLOAT, &scrollBefore);
     } else {
-        shardField->springTarget[4] = 30.0f + ((x3_xglFRand() - 1.0f) * 15.0f);
-    }
+        s32 i;
 
-    x3_springFloatStep(&shardField->springPos[2], &shardField->springPrev[2], &shardField->springTarget[2], 0.01f);
-    x3_springFloatStep(&shardField->springPos[0], &shardField->springPrev[0], &shardField->springTarget[0], 0.0002f);
-    x3_springFloatStep(&shardField->springPos[1], &shardField->springPrev[1], &shardField->springTarget[1], 0.0001f);
-    x3_springFloatStep(&shardField->springPos[3], &shardField->springPrev[3], &shardField->springTarget[3], 0.001f);
-    x3_springFloatStep(&shardField->springPos[4], &shardField->springPrev[4], &shardField->springTarget[4], 0.0005f);
-
-    shardField->scroll -= 0.004f;
-    while (shardField->scroll < -16.0f) {
-        shardField->scroll += 16.0f;
+        for (i = 0; i < 5; i++) {
+            x3_StepShownAgain(&shardField->springPos[i]);
+        }
+        x3_StepShownAgain(&shardField->scroll);
     }
     drawOffset.x = shardField->springPos[3];
     drawOffset.y = shardField->springPos[2] + shardField->scroll;
@@ -431,69 +505,147 @@ void x3_shardFieldUpdate(ShardField *shardField) {
     x3_fontQueueDisplayFrameBuffer();
     x3_xglFontSetAlphaScale(fontAlphaScale);
 
-    shardIndex = 0;
-    do {
-        shard = shardField->shards + shardIndex;
-        if (shard->timer > 0) {
-            shard->timer -= 1;
-        }
-        switch (shard->state) {
-        case 0:
-            if (shard->timer == 0) {
-                shard->state = 1;
-                shard->timer = 31;
-                shard->position.x = ((x3_xglFRand() - 1.0f) * 8.0f - 4.0f) + shardSeedX[shardIndex] * 14.0f;
-                shard->position.y = ((x3_xglFRand() - 1.0f) * 5.0f + 2.0f) + shardSeedY[shardIndex] * 8.0f;
-                shard->position.z = (x3_xglFRand() - 1.0f) * 16.0f - 14.0f;
-                shard->position.w = 1.0f;
-                shard->offset.x = 5.0f;
-                shard->offset.y = (x3_xglFRand() - 1.0f) * 20.0f - 18.0f;
-                shard->offset.z = 0.0f;
-                shard->offset.w = 1.0f;
-                shard->rotation.x = 0.0f;
-                shard->rotation.y = -shard->position.x / 12.0f;
-                shard->rotation.z = 0.0f;
-                shard->rotation.w = 1.0f;
-                if (shard->position.x < 0.0f) {
-                    shard->rotation.y = shard->rotation.y + 3.14159265f;
+    if (x3_StepDrawRun && x3_StepShownNoting()) {
+        if (sShardDrawKept.owner == shardField) {
+            for (shardIndex = 0; shardIndex < 4; shardIndex++) {
+                if (sShardDrawKept.drawn[shardIndex]) {
+                    u8 curAlpha = sShardDrawKept.alpha[shardIndex];
+                    u8 shownAlpha = (sShardDrawKept.prevDrawn[shardIndex] && x3_StepShown < 1.0f)
+                                        ? (u8)x3_StepShownBetween(sShardDrawKept.prevAlpha[shardIndex], curAlpha,
+                                                                  x3_StepShown)
+                                        : curAlpha;
+
+                    shard = shardField->shards + shardIndex;
+                    x3_shardFieldDrawShard(&shard->position, &shard->rotation, &shard->offset, shownAlpha,
+                                           (ShardFieldTilt *)shardField);
                 }
             }
-            break;
-        case 1:
-            x3_shardFieldDrawShard(&shard->position, &shard->rotation, &shard->offset, (0x80 - (u8)shard->timer * 4),
-                                (ShardFieldTilt *)shardField);
-            if (shard->timer == 0) {
-                shard->state = 2;
-                shard->timer = (x3_xglSRand() & 0x1FF) + 64;
+        }
+    } else {
+        const int noting = x3_StepShownNoting();
+        const uint64_t logic = noting ? x3_xglStepPictureLogicFrame() : 0;
+
+        if (noting) {
+            if (sShardDrawKept.owner == shardField && sShardDrawKept.logic + 1 == logic) {
+                for (shardIndex = 0; shardIndex < 4; shardIndex++) {
+                    sShardDrawKept.prevDrawn[shardIndex] = sShardDrawKept.drawn[shardIndex];
+                    sShardDrawKept.prevAlpha[shardIndex] = sShardDrawKept.alpha[shardIndex];
+                }
+            } else {
+                for (shardIndex = 0; shardIndex < 4; shardIndex++) {
+                    sShardDrawKept.prevDrawn[shardIndex] = 0;
+                    sShardDrawKept.prevAlpha[shardIndex] = 0;
+                }
             }
-            break;
-        case 2:
-            x3_shardFieldDrawShard(&shardField->shards[shardIndex].position, &shardField->shards[shardIndex].rotation,
-                                &shardField->shards[shardIndex].offset, 0x80U, (ShardFieldTilt *)shardField);
-            if (shard->timer == 0) {
-                heldShardCount = 0;
-                for (scanIndex = 0; scanIndex < 4; scanIndex++) {
-                    if (shardField->shards[scanIndex].state == 2) {
-                        heldShardCount++;
+            sShardDrawKept.owner = shardField;
+            sShardDrawKept.logic = logic;
+            for (shardIndex = 0; shardIndex < 4; shardIndex++) {
+                sShardDrawKept.drawn[shardIndex] = 0;
+                sShardDrawKept.alpha[shardIndex] = 0;
+            }
+        }
+
+        shardIndex = 0;
+        do {
+            shard = shardField->shards + shardIndex;
+            if (shard->timer > 0) {
+                shard->timer -= 1;
+            }
+            switch (shard->state) {
+            case 0:
+                if (shard->timer == 0) {
+                    shard->state = 1;
+                    shard->timer = 31;
+                    shard->position.x = ((x3_xglFRand() - 1.0f) * 8.0f - 4.0f) + shardSeedX[shardIndex] * 14.0f;
+                    shard->position.y = ((x3_xglFRand() - 1.0f) * 5.0f + 2.0f) + shardSeedY[shardIndex] * 8.0f;
+                    shard->position.z = (x3_xglFRand() - 1.0f) * 16.0f - 14.0f;
+                    shard->position.w = 1.0f;
+                    shard->offset.x = 5.0f;
+                    shard->offset.y = (x3_xglFRand() - 1.0f) * 20.0f - 18.0f;
+                    shard->offset.z = 0.0f;
+                    shard->offset.w = 1.0f;
+                    shard->rotation.x = 0.0f;
+                    shard->rotation.y = -shard->position.x / 12.0f;
+                    shard->rotation.z = 0.0f;
+                    shard->rotation.w = 1.0f;
+                    if (shard->position.x < 0.0f) {
+                        shard->rotation.y = shard->rotation.y + 3.14159265f;
                     }
                 }
-                if (heldShardCount >= 2) {
-                    shard->state = 3;
-                    shard->timer = 31;
+                break;
+            case 1: {
+                u8 curAlpha = (u8)(0x80 - (u8)shard->timer * 4);
+                u8 shownAlpha = curAlpha;
+
+                if (noting) {
+                    sShardDrawKept.drawn[shardIndex] = 1;
+                    sShardDrawKept.alpha[shardIndex] = curAlpha;
+                    if (sShardDrawKept.prevDrawn[shardIndex] && x3_StepShown < 1.0f) {
+                        shownAlpha = (u8)x3_StepShownBetween(sShardDrawKept.prevAlpha[shardIndex], curAlpha,
+                                                             x3_StepShown);
+                    }
                 }
+                x3_shardFieldDrawShard(&shard->position, &shard->rotation, &shard->offset, shownAlpha,
+                                       (ShardFieldTilt *)shardField);
+                if (shard->timer == 0) {
+                    shard->state = 2;
+                    shard->timer = (x3_xglSRand() & 0x1FF) + 64;
+                }
+                break;
             }
-            break;
-        case 3:
-            x3_shardFieldDrawShard(&shard->position, &shard->rotation, &shard->offset, ((u8)shard->timer * 4) & 0xFC,
-                                (ShardFieldTilt *)shardField);
-            if (shard->timer == 0) {
-                shard->state = 0;
-                shard->timer = (x3_xglSRand() & 0x7F) + 128;
+            case 2: {
+                u8 shownAlpha = 0x80U;
+
+                if (noting) {
+                    sShardDrawKept.drawn[shardIndex] = 1;
+                    sShardDrawKept.alpha[shardIndex] = 0x80U;
+                    if (sShardDrawKept.prevDrawn[shardIndex] && x3_StepShown < 1.0f) {
+                        shownAlpha =
+                            (u8)x3_StepShownBetween(sShardDrawKept.prevAlpha[shardIndex], 0x80, x3_StepShown);
+                    }
+                }
+                x3_shardFieldDrawShard(&shardField->shards[shardIndex].position,
+                                       &shardField->shards[shardIndex].rotation,
+                                       &shardField->shards[shardIndex].offset, shownAlpha,
+                                       (ShardFieldTilt *)shardField);
+                if (shard->timer == 0) {
+                    heldShardCount = 0;
+                    for (scanIndex = 0; scanIndex < 4; scanIndex++) {
+                        if (shardField->shards[scanIndex].state == 2) {
+                            heldShardCount++;
+                        }
+                    }
+                    if (heldShardCount >= 2) {
+                        shard->state = 3;
+                        shard->timer = 31;
+                    }
+                }
+                break;
             }
-            break;
-        }
-        shardIndex += 1;
-    } while (shardIndex < 4);
+            case 3: {
+                u8 curAlpha = (u8)(((u8)shard->timer * 4) & 0xFC);
+                u8 shownAlpha = curAlpha;
+
+                if (noting) {
+                    sShardDrawKept.drawn[shardIndex] = 1;
+                    sShardDrawKept.alpha[shardIndex] = curAlpha;
+                    if (sShardDrawKept.prevDrawn[shardIndex] && x3_StepShown < 1.0f) {
+                        shownAlpha = (u8)x3_StepShownBetween(sShardDrawKept.prevAlpha[shardIndex], curAlpha,
+                                                             x3_StepShown);
+                    }
+                }
+                x3_shardFieldDrawShard(&shard->position, &shard->rotation, &shard->offset, shownAlpha,
+                                       (ShardFieldTilt *)shardField);
+                if (shard->timer == 0) {
+                    shard->state = 0;
+                    shard->timer = (x3_xglSRand() & 0x7F) + 128;
+                }
+                break;
+            }
+            }
+            shardIndex += 1;
+        } while (shardIndex < 4);
+    }
 
     x3_fontQueueSpriteBlack();
 }

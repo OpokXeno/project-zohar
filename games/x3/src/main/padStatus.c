@@ -12,6 +12,9 @@
 #include "main/cameraShared.h"
 #include "main/xgl_render.h"
 #include "main/gs_packet_setup.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
+#include "zohar/zstep.h"
 static u16 gStatusBitsLow;
 static u16 gStatusBitsHigh;
 static unsigned char gPadStatusMasks[16];
@@ -113,7 +116,7 @@ void x3_setSteppedTarget(SteppedValue *stepped, s16 targetLevel) {
 
 /* Moves the level one step toward targetLevel per frame; the step is gVsyncsPerFrame in 1/16 units and the level
  * stops on the target. */
-void x3_stepValueTowardTarget(SteppedValue *stepped) {
+static void stepValueTowardTargetOnce(SteppedValue *stepped) {
     s32 currentLevel;
     s32 targetLevel;
     s32 stepAmount;
@@ -138,6 +141,27 @@ void x3_stepValueTowardTarget(SteppedValue *stepped) {
         }
         stepped->level = unsignedLevel - stepAmount;
     }
+}
+
+/* PORT: in a screen that advances by the pieces of a frame (main/step_loop.h), the level's move of
+ * the logic frame is noted and shown on its way between two logic frames: a draw run moves nothing
+ * and writes the shown value again, and a draw callback that steps a value starts from its logic
+ * frame's value. At 30/60 fps where noting is inactive, this runs stepValueTowardTargetOnce directly. */
+void x3_stepValueTowardTarget(SteppedValue *stepped) {
+    s16 before;
+
+    if (!x3_StepShownNoting()) {
+        stepValueTowardTargetOnce(stepped);
+        return;
+    }
+    if (x3_StepDrawRun) {
+        x3_StepShownAgain(&stepped->level);
+        return;
+    }
+    x3_StepShownLogical(&stepped->level);
+    before = stepped->level;
+    stepValueTowardTargetOnce(stepped);
+    x3_StepShownMoved(&stepped->level, X3_STEP_SHOWN_SHORT, &before);
 }
 
 /* gMenuTransitionFlag is the flag that says the final packet callback slots 7 and 10 of gRenderStateBlock are
@@ -227,7 +251,6 @@ extern u8 x3_gMenuPulseFast;
 extern u8 x3_gMenuPulseMid;
 extern u8 x3_gMenuPulseSlow;
 void x3_pxySetFieldMode(s32 enabled);
-void x3_xglSleep(void);
 void x3_VibrationEngine(void);
 
 /* One menu pulse step: the 16-bit counter moves on, and the three pulse bytes follow sine waves of 64, 128 and
@@ -240,14 +263,85 @@ void x3_VibrationEngine(void);
     x3_gMenuPulseMid = MENU_PULSE_WAVE(0x7F, 0.015625f);                                                                  \
     x3_gMenuPulseSlow = MENU_PULSE_WAVE(0xFF, 0.0078125f)
 
+/* PORT: deferred post-sleep menu step (vibration, pad group sample, pulse advance) when a 60 Hz menu
+ * loop advances by pieces (zstep_active). It runs at the start of the next logic frame, once the last
+ * draw run's frame boundary has run x3_xglPadRead for that logic frame. */
+static int sMenuPostStepPending = 0;
+
+/* PORT: one menu pulse step with shown-value tracking while a step loop is active. */
+static void menuPulseAdvanceStep(void) {
+    if (!x3_StepShownNoting()) {
+        MENU_PULSE_ADVANCE();
+        return;
+    }
+    if (x3_StepDrawRun) {
+        return;
+    }
+    {
+        u8 fastBefore = x3_gMenuPulseFast;
+        u8 midBefore = x3_gMenuPulseMid;
+        u8 slowBefore = x3_gMenuPulseSlow;
+
+        MENU_PULSE_ADVANCE();
+        x3_StepShownMoved(&x3_gMenuPulseFast, X3_STEP_SHOWN_BYTE, &fastBefore);
+        x3_StepShownMoved(&x3_gMenuPulseMid, X3_STEP_SHOWN_BYTE, &midBefore);
+        x3_StepShownMoved(&x3_gMenuPulseSlow, X3_STEP_SHOWN_BYTE, &slowBefore);
+    }
+}
+
 /* Menu frame step: starts the header scan, sleeps, runs the vibration engine, updates the menu pad, then one pulse
  * step. */
 void x3_menuFrameStep(void) {
+    sMenuPostStepPending = 0;
     x3_pxySetFieldMode(1);
     x3_xglSleep();
     x3_VibrationEngine();
     x3_padStatusSampleGroups();
     MENU_PULSE_ADVANCE();
+}
+
+/* PORT: begins a frame of a 60 Hz menu loop that advances by pieces (main/step_loop.h). */
+int x3_menuStepLoopFrameBegin(void) {
+    if (!x3_StepLoopFrameBegin()) {
+        return 0;
+    }
+    if (sMenuPostStepPending) {
+        sMenuPostStepPending = 0;
+        x3_VibrationEngine();
+        x3_padStatusSampleGroups();
+        menuPulseAdvanceStep();
+    }
+    return 1;
+}
+
+/* PORT: a draw run of a 60 Hz menu loop whose picture is its queued menu draw callback. */
+void x3_menuStepLoopDrawRun(CompletionCallback draw) {
+    x3_StepLoopDrawRunBegin();
+    if (draw != 0) {
+        x3_menuDrawListAdd(draw);
+    }
+    x3_StepLoopDrawRunEnd();
+}
+
+/* PORT: ends a logic frame of a 60 Hz menu loop (replaces x3_menuFrameStep on non-exit frames). */
+void x3_menuStepLoopFrameEnd(void) {
+    x3_pxySetFieldMode(1);
+    x3_StepLoopShownForPicture();
+    x3_StepLoopFrameEnd();
+    if (!zstep_active()) {
+        sMenuPostStepPending = 0;
+        x3_VibrationEngine();
+        x3_padStatusSampleGroups();
+        MENU_PULSE_ADVANCE();
+    } else {
+        sMenuPostStepPending = 1;
+    }
+}
+
+/* PORT: leaves a 60 Hz menu step loop, clearing any deferred post-step and restoring shown values. */
+void x3_menuStepLoopLeave(void) {
+    sMenuPostStepPending = 0;
+    x3_StepLoopLeave();
 }
 
 /* Returns the menu pad status record gPadStatus (see include/main/padStatus.h). */
@@ -262,7 +356,7 @@ void x3_menuPulseCounterSet(s32 newStatusBits) {
 
 /* One menu pulse step without the pad update (same statements as menuFrameStep after padStatusSampleGroups). */
 void x3_menuPulseAdvance(void) {
-    MENU_PULSE_ADVANCE();
+    menuPulseAdvanceStep();
 }
 
 /* Returns the menu pulse counter gMenuPulseCounter. */
@@ -307,6 +401,11 @@ void x3_menuDrawListAdd(CompletionCallback completionCallback) {
         x3_gMenuDrawListCount = 0;
         x3_gMenuDrawList[0] = 0;
     }
+}
+
+/* PORT: 1 while the menu draw list has callbacks queued for the render step (used by xgl_render.c in draw runs). */
+int x3_menuDrawListPending(void) {
+    return x3_gMenuDrawList[0] != 0;
 }
 
 

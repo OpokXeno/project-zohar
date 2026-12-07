@@ -3,6 +3,8 @@
 #include "shared.h"
 #include "main/Packet.h"
 #include "main/xgl_render.h"
+#include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "main/xgl_pad.h"
 #include "main/filter.h"
 #include "x3_draw.h"
@@ -19,23 +21,68 @@ extern int x3_gGtestEffectFrames;
  * and stretched over the whole frame, (Cs - Cd) * FIX + Cd with FIX the frame count, the vertex colour grey at the
  * frame count in every channel, depth tested "always" and not written, the mask set on the drawn pixels (the
  * original's forced top alpha bit). */
+static int gifFadeKeptBefore;
+static int gifFadeKeptAfter;
+static uint64_t gifFadeKeptLogic = ~(uint64_t)0;
+
 void x3_gifFadeFrameCallback(XglPacket *packet) {
     ZrState state;
     u32 grey;
+    int shownFrames;
 
     (void)packet;
-    if (x3_gGtestEffectFrames > 0) {
+    if (!zstep_active()) {
+        if (x3_gGtestEffectFrames > 0) {
+            if (x3_pageDrawState(&state, X3_PAGE_FRAME, X3_PAGE_LAST, 1, 1)) {
+                state.anchor = ZR_ANCHOR_COVER;
+                x3_draw_blend(&state, 0, 1, 2, 1, x3_gGtestEffectFrames & 0xFF);
+                x3_draw_test_word(&state, 0x30000);
+                state.mask_write = ZR_MASK_SET;
+                grey = (u32)x3_gGtestEffectFrames & 0xFF;
+                grey = grey | (grey << 8) | (grey << 16) | (grey << 24);
+                x3_pageSprite(&state, -8, -9, (512 << 4) - 8, (448 << 4) - 9, 0x70, 0x70, 0x1F90, 0x1B90, 0, grey, 512);
+                x3_pageDone();
+            }
+            x3_gGtestEffectFrames -= 3;
+        }
+        return;
+    }
+    {
+        const uint64_t logic = x3_xglStepPictureLogicFrame();
+
+        if (!x3_StepDrawRun) {
+            const int after = x3_gGtestEffectFrames > 0 ? x3_gGtestEffectFrames : 0;
+            int before = after;
+
+            if (gifFadeKeptLogic != ~(uint64_t)0 && gifFadeKeptLogic + 1 == logic && after <= gifFadeKeptAfter) {
+                before = gifFadeKeptAfter;
+            }
+            gifFadeKeptBefore = before;
+            gifFadeKeptAfter = after;
+            gifFadeKeptLogic = logic;
+            shownFrames = x3_StepShown < 1.0f ? x3_StepShownBetween(before, after, x3_StepShown) : after;
+            if (x3_gGtestEffectFrames > 0) {
+                x3_gGtestEffectFrames -= 3;
+            }
+        } else {
+            if (gifFadeKeptLogic != logic) {
+                return;
+            }
+            shownFrames = x3_StepShown < 1.0f ? x3_StepShownBetween(gifFadeKeptBefore, gifFadeKeptAfter, x3_StepShown)
+                                              : gifFadeKeptAfter;
+        }
+    }
+    if (shownFrames > 0) {
         if (x3_pageDrawState(&state, X3_PAGE_FRAME, X3_PAGE_LAST, 1, 1)) {
             state.anchor = ZR_ANCHOR_COVER;
-            x3_draw_blend(&state, 0, 1, 2, 1, x3_gGtestEffectFrames & 0xFF);
+            x3_draw_blend(&state, 0, 1, 2, 1, shownFrames & 0xFF);
             x3_draw_test_word(&state, 0x30000);
             state.mask_write = ZR_MASK_SET;
-            grey = (u32)x3_gGtestEffectFrames & 0xFF;
+            grey = (u32)shownFrames & 0xFF;
             grey = grey | (grey << 8) | (grey << 16) | (grey << 24);
             x3_pageSprite(&state, -8, -9, (512 << 4) - 8, (448 << 4) - 9, 0x70, 0x70, 0x1F90, 0x1B90, 0, grey, 512);
             x3_pageDone();
         }
-        x3_gGtestEffectFrames -= 3;
     }
 }
 

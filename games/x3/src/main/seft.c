@@ -25,6 +25,8 @@
 #include "main/gameLoop.h"
 #include "main/sefEffectTable.h"
 #include "main/assert_fail.h"
+#include "main/xgl_thread.h"
+#include "x3_step_audit.h"
 
 void *x3_rotationMatrixToQuaternion(AlignedVector4 *quaternion, Matrix4 *matrix);
 
@@ -199,6 +201,10 @@ void x3_sefMemZero(void *dest, int size);
 /* The request key block (sefGetRequestKeys), its first 0x2E0 bytes zeroed by sevInitPtAllocator. */
 extern SefLinkedContext x3_sefRequestKeyBlock;
 
+/* PORT: the records of what the pictures between two logic frames show (see sefShowBegin). */
+static void sefShowForgetPoint(int handle);
+static void sefShowForgetRecord(int index);
+
 /* Clears the particle allocator state and the request key block, then fills the free-slot ring with 0..passCount-1. */
 void x3_sevInitPtAllocator(void) {
     int i;
@@ -209,6 +215,7 @@ void x3_sevInitPtAllocator(void) {
     allocatorCount = x3_sefPtAllocCount;
     for (i = 0; i < allocatorCount; i++) {
         x3_sefPtFreeSlots[i] = i;
+        sefShowForgetPoint(i);
     }
 }
 
@@ -227,6 +234,7 @@ int x3_sevAllocPtAllocator(void) {
     }
     allocatedSlot = x3_sefPtFreeSlots[head];
     ring->freeHead = nextHead;
+    sefShowForgetPoint(allocatedSlot);
     return allocatedSlot;
 }
 
@@ -3303,6 +3311,7 @@ s32 x3_sefClaimAllocRecord(const unsigned short *ownerId) {
             x3_sefEffectRecords[i].time = 0;
             x3_sefEffectRecords[i].linkValue = -1;
             x3_gSefAllocRecordCursor = (i + 1) % x3_sefEffectRecordCount;
+            sefShowForgetRecord(i);
             return i;
         }
         i++;
@@ -3342,6 +3351,7 @@ void x3_sefReleaseEffectRecord(s32 recordIndex) {
     record->time = 0;
     record->flags = 0;
     record->effectKey = 0;
+    sefShowForgetRecord(recordIndex);
     if (SEF_STUDIO_MODE() == 0) {
         x3_sefClearEntryTableSlot(record->bytes144[0]);
         x3_sefClearEntryTableSlot(record->bytes144[3]);
@@ -3712,6 +3722,7 @@ int x3_sefScheduleEffectRecord(unsigned short *table, const SefLinkedContext *re
         reused->linkValue = -1;
         reused->slotList = table;
         reused->time = 0;
+        sefShowForgetRecord(recordIndex);
     } else {
         recordIndex = x3_sefClaimAllocRecord(table);
     }
@@ -4782,12 +4793,276 @@ s16 x3_sefGetDraw2DOverride(void);
 void x3_sefGetCameraPos(Matrix4 *dest);
 void x3_svDrawScene2D(void);
 
+/*
+ * PORT: values of the effects that a picture between two logic frames shows on their way (sefShowBegin).
+ *
+ * The first draw pass of each logic frame keeps the values as the logic frame left them, and the values that the
+ * same record kept in the logic frame before become its start (x3_sefShowKeep). A picture puts the shown values in
+ * before its draw passes and gives the logic frame's back after them, so the game's code only ever sees the logic
+ * frame's values, and the picture at 1 is the original's. A record that a logic frame takes anew (a point, an effect
+ * record, an emission, a transform, a trail) has no start and shows its place at once, and so does a value that
+ * something wrote after the keep.
+ */
+static SefShowKept sefShowPoints[SEF_PT_POOL_COUNT];
+static SefShowKept sefShowRecords[SEF_EFFECT_RECORD_POOL_COUNT];
+/* The table the records were kept from: records moved to another block are other records. */
+static SefEffectRecord *sefShowRecordTable;
+static unsigned long long sefShowLogic = SEF_SHOW_NONE;
+static int sefShowDepth;
+static int sefShowPutDone;
+
+/* Bitwise equality: a value counts as untouched only when it holds the very value written. */
+static int sefShowSame(float a, float b) {
+    u32 bitsA;
+    u32 bitsB;
+
+    memcpy(&bitsA, &a, sizeof(bitsA));
+    memcpy(&bitsB, &b, sizeof(bitsB));
+    return bitsA == bitsB;
+}
+
+void x3_sefShowKeep(SefShowKept *kept, float *const *values, int count, unsigned long long logic) {
+    int i;
+
+    kept->paired = kept->logic != SEF_SHOW_NONE && kept->logic + 1 == logic;
+    for (i = 0; i < count; i++) {
+        kept->start[i] = kept->end[i];
+        kept->end[i] = *values[i];
+    }
+    kept->logic = logic;
+    kept->put = 0;
+}
+
+void x3_sefShowPut(SefShowKept *kept, float *const *values, int count, float r) {
+    int i;
+
+    kept->put = 0;
+    if (!kept->paired || !(r < 1.0f)) {
+        return;
+    }
+    for (i = 0; i < count; i++) {
+        if (!sefShowSame(*values[i], kept->end[i]) || sefShowSame(kept->start[i], kept->end[i])) {
+            continue;
+        }
+        kept->shown[i] = kept->start[i] + (kept->end[i] - kept->start[i]) * r;
+        *values[i] = kept->shown[i];
+        kept->put |= (unsigned short)(1u << i);
+    }
+}
+
+void x3_sefShowTake(SefShowKept *kept, float *const *values, int count) {
+    int i;
+
+    for (i = 0; i < count && kept->put != 0; i++) {
+        if ((kept->put & (1u << i)) && sefShowSame(*values[i], kept->shown[i])) {
+            *values[i] = kept->end[i];
+        }
+    }
+    kept->put = 0;
+}
+
+void x3_sefShowForget(SefShowKept *kept) {
+    kept->logic = SEF_SHOW_NONE;
+    kept->paired = 0;
+    kept->put = 0;
+}
+
+int x3_sefShowDiffers(const SefShowKept *kept, int count, float r, float *place) {
+    float distance = 0.0f;
+    int differs = 0;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        float value = kept->end[i];
+
+        if (kept->paired && r < 1.0f && !sefShowSame(kept->start[i], kept->end[i])) {
+            value = kept->start[i] + (kept->end[i] - kept->start[i]) * r;
+        }
+        if (!sefShowSame(value, kept->end[i])) {
+            differs = 1;
+            if (i < 3) {
+                distance += (value - kept->end[i]) * (value - kept->end[i]);
+            }
+        }
+    }
+    *place = zgs_console_sqrt(distance);
+    return differs;
+}
+
+/* The values of a point that move: its place, its scale, the sampled value of its part and the place of its matrix. */
+static void sefShowPointValues(SefPoint *point, float *values[SEF_SHOW_VALUES_MAX]) {
+    int component;
+
+    for (component = 0; component < 3; component++) {
+        values[component] = &(&point->position.x)[component];
+        values[3 + component] = &(&point->scale.x)[component];
+        values[6 + component] = &(&point->partValue.x)[component];
+        values[9 + component] = &point->matrix[3][component];
+    }
+}
+
+#define SEF_SHOW_POINT_VALUES 12
+
+/* The values of an effect record that move: its place and its scale. */
+static void sefShowRecordValues(SefEffectRecord *record, float *values[SEF_SHOW_VALUES_MAX]) {
+    int component;
+
+    for (component = 0; component < 3; component++) {
+        values[component] = &(&record->position.x)[component];
+        values[3 + component] = &(&record->scale.x)[component];
+    }
+}
+
+#define SEF_SHOW_RECORD_VALUES 6
+
+static int sefShowRecordCount(void) {
+    return x3_sefEffectRecordCount < SEF_EFFECT_RECORD_POOL_COUNT ? x3_sefEffectRecordCount
+                                                                  : SEF_EFFECT_RECORD_POOL_COUNT;
+}
+
+/* A point that the allocator hands out anew. */
+static void sefShowForgetPoint(int handle) {
+    if (handle >= 0 && handle < SEF_PT_POOL_COUNT) {
+        x3_sefShowForget(&sefShowPoints[handle]);
+    }
+}
+
+/* An effect record that is taken anew or released. */
+static void sefShowForgetRecord(int index) {
+    if (index >= 0 && index < SEF_EFFECT_RECORD_POOL_COUNT) {
+        x3_sefShowForget(&sefShowRecords[index]);
+    }
+}
+
+/* Keeps the values of the logic frame that the picture belongs to, once per logic frame. */
+static void sefShowKeepAll(unsigned long long logic) {
+    float *values[SEF_SHOW_VALUES_MAX];
+    int count = sefShowRecordCount();
+    int i;
+
+    if (sefShowRecordTable != x3_sefEffectRecords) {
+        sefShowRecordTable = x3_sefEffectRecords;
+        for (i = 0; i < SEF_EFFECT_RECORD_POOL_COUNT; i++) {
+            x3_sefShowForget(&sefShowRecords[i]);
+        }
+    }
+    for (i = 0; i < SEF_PT_POOL_COUNT; i++) {
+        sefShowPointValues(&x3_sefPtAllocatorState->points[i], values);
+        x3_sefShowKeep(&sefShowPoints[i], values, SEF_SHOW_POINT_VALUES, logic);
+    }
+    for (i = 0; i < count; i++) {
+        if (x3_sefEffectRecords[i].inUse == 0) {
+            x3_sefShowForget(&sefShowRecords[i]);
+            continue;
+        }
+        sefShowRecordValues(&x3_sefEffectRecords[i], values);
+        x3_sefShowKeep(&sefShowRecords[i], values, SEF_SHOW_RECORD_VALUES, logic);
+    }
+    x3_sefGroupShowKeep(logic);
+    x3_sdvShowKeep(logic);
+}
+
+/* Before a draw pass of the effects: the values of the picture. Draw passes may nest; the outer one does it. */
+static void sefShowBegin(void) {
+    float *values[SEF_SHOW_VALUES_MAX];
+    unsigned long long logic;
+    int count;
+    float r;
+    int i;
+
+    if (sefShowDepth++ != 0 || !zstep_active()) {
+        return;
+    }
+    logic = x3_xglStepPictureLogicFrame();
+    if (logic != sefShowLogic) {
+        sefShowLogic = logic;
+        sefShowKeepAll(logic);
+    }
+    r = x3_StepShown;
+    if (!(r < 1.0f)) {
+        return;
+    }
+    sefShowPutDone = 1;
+    count = sefShowRecordCount();
+    for (i = 0; i < SEF_PT_POOL_COUNT; i++) {
+        if (sefShowPoints[i].paired && sefShowPoints[i].logic == logic) {
+            sefShowPointValues(&x3_sefPtAllocatorState->points[i], values);
+            x3_sefShowPut(&sefShowPoints[i], values, SEF_SHOW_POINT_VALUES, r);
+        }
+    }
+    for (i = 0; i < count; i++) {
+        if (sefShowRecords[i].paired && sefShowRecords[i].logic == logic) {
+            sefShowRecordValues(&x3_sefEffectRecords[i], values);
+            x3_sefShowPut(&sefShowRecords[i], values, SEF_SHOW_RECORD_VALUES, r);
+        }
+    }
+    x3_sefGroupShowPut(r);
+    x3_sdvShowPut(r);
+}
+
+/* After a draw pass of the effects: the logic frame's values back. */
+static void sefShowEnd(void) {
+    float *values[SEF_SHOW_VALUES_MAX];
+    int count;
+    int i;
+
+    if (--sefShowDepth != 0 || !sefShowPutDone) {
+        return;
+    }
+    sefShowPutDone = 0;
+    count = sefShowRecordCount();
+    for (i = 0; i < SEF_PT_POOL_COUNT; i++) {
+        if (sefShowPoints[i].put != 0) {
+            sefShowPointValues(&x3_sefPtAllocatorState->points[i], values);
+            x3_sefShowTake(&sefShowPoints[i], values, SEF_SHOW_POINT_VALUES);
+        }
+    }
+    for (i = 0; i < count; i++) {
+        if (sefShowRecords[i].put != 0) {
+            sefShowRecordValues(&x3_sefEffectRecords[i], values);
+            x3_sefShowTake(&sefShowRecords[i], values, SEF_SHOW_RECORD_VALUES);
+        }
+    }
+    x3_sefGroupShowTake();
+    x3_sdvShowTake();
+}
+
+static unsigned int sefStepChecks;
+
+void x3_sefStepAudit(unsigned long long logic, float reached) {
+    int count = sefShowRecordCount();
+    float place;
+    int i;
+
+    for (i = 0; i < SEF_PT_POOL_COUNT; i++) {
+        if (sefShowPoints[i].paired && sefShowPoints[i].logic + 1 == logic) {
+            if (x3_sefShowDiffers(&sefShowPoints[i], SEF_SHOW_POINT_VALUES, reached, &place)) {
+                x3_step_pose_mismatch(X3_STEP_POSE_EFFECT, i, logic, reached, place, 0.0f);
+            }
+            x3_step_pose_count(X3_STEP_POSE_EFFECT, ++sefStepChecks);
+        }
+    }
+    for (i = 0; i < count; i++) {
+        if (sefShowRecords[i].paired && sefShowRecords[i].logic + 1 == logic) {
+            if (x3_sefShowDiffers(&sefShowRecords[i], SEF_SHOW_RECORD_VALUES, reached, &place)) {
+                x3_step_pose_mismatch(X3_STEP_POSE_EFFECT, SEF_PT_POOL_COUNT + i, logic, reached, place, 0.0f);
+            }
+            x3_step_pose_count(X3_STEP_POSE_EFFECT, ++sefStepChecks);
+        }
+    }
+    x3_sefGroupShowAudit(logic, reached);
+    x3_sdvShowAudit(logic, reached);
+}
+
 /* Draws the 2D effect scene when drawing is enabled and a 2D draw is requested. */
 void x3_sefDrawEffect2D(void) {
     if (x3_sefDrawEnabled != 0) {
         if (x3_sefGetDraw2DFlag() != 0 || x3_sefGetDraw2DOverride() != 0) {
+            /* PORT: the values of the picture for the draw (sefShowBegin). */
+            sefShowBegin();
             x3_sefGetCameraPos(x3_sefCameraMatrix);
             x3_svDrawScene2D();
+            sefShowEnd();
         }
     }
 }
@@ -4799,8 +5074,11 @@ void x3_svDrawSceneEffects(void);
 void x3_sefDrawGlowPageSprites(void) {
     if (x3_sefDrawEnabled != 0) {
         if (x3_sefGetDraw3DFlag() != 0 || x3_sefGetDraw3DOverride() != 0) {
+            /* PORT: the values of the picture for the draw (sefShowBegin). */
+            sefShowBegin();
             x3_sefGetCameraPos(x3_sefCameraMatrix);
             x3_svDrawSceneEffects();
+            sefShowEnd();
         }
     }
 }
@@ -4814,8 +5092,11 @@ void x3_sefDrawEffectRecords3D(void) {
         return;
     }
     if (x3_sefDrawEnabled != 0) {
+        /* PORT: the values of the picture for the draw (sefShowBegin). */
+        sefShowBegin();
         x3_sefGetCameraPos(x3_sefCameraMatrix);
         x3_svDrawEffectRecords3D();
+        sefShowEnd();
     }
 }
 
@@ -4826,7 +5107,10 @@ s32 x3_sefGetDrawEnabledFlag(void);
 void x3_sefDrawEffect3D(void) {
     extern s32 x3_sefGetDrawEnabledFlag();
     if ((x3_sefDrawEnabled != 0) && (x3_sefGetDrawEnabledFlag() != 0)) {
+        /* PORT: the values of the picture for the draw (sefShowBegin). */
+        sefShowBegin();
         x3_svDrawSceneSprites();
+        sefShowEnd();
     }
 }
 

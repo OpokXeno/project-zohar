@@ -33,6 +33,8 @@ void x3_xglMatrix2Quaternion(Matrix *quaternionOut, Matrix *rotationMatrix);
 #include "gs.h"
 #include "main/filter.h"
 #include "main/sefEffectTable.h"
+#include "main/xgl_thread.h"
+#include "x3_step_audit.h"
 #define SDV_KEY_END 0x1000        /* the sequence has ended */
 #define SDV_KEY_WAIT_HIT 0x4000   /* the row waits for the hit signal */
 #define SDV_KEY_FRAME_MASK 0x3FFF /* frame of a hit-wait row */
@@ -1660,6 +1662,196 @@ typedef struct SdvAlter {
 
 SdvAlter x3_gSdvAlters[SDV_ALTER_COUNT];
 
+/*
+ * PORT: the trails between two logic frames (see sefShowBegin in seft.c). A trail takes a sample per logic frame. A
+ * picture at the part r below 1 draws the newest sample r of the way from the sample before it, and, when the step
+ * kept the count of samples, the oldest drawn one r of the way from the sample that the step dropped, which stays
+ * in the ring behind it. A trail that follows a part moves with the place of its matrix. The samples are given back
+ * after the draw.
+ */
+#define SDV_ALTER_POINT_COUNT 64
+
+typedef struct SdvAlterShow {
+    unsigned long long logic; /* the logic frame kept last, SEF_SHOW_NONE for none */
+    unsigned short index;     /* the alter's index and sample count as kept */
+    short frame;
+    unsigned char head; /* the picture may move the newest sample */
+    unsigned char tail; /* and the oldest drawn one */
+    unsigned char put;  /* 1: the head is the picture's now, 2: the tail */
+    SefShowKept place;  /* a trail that follows a part: the place of its matrix */
+    Vector4 headSaved[2];
+    Vector4 headShown[2];
+    Vector4 tailSaved[2];
+    Vector4 tailShown[2];
+} SdvAlterShow;
+
+static SdvAlterShow sdvAlterShow[SDV_ALTER_COUNT];
+
+static void sdvAlterShowPlaceValues(SdvAlter *alter, float *values[SEF_SHOW_VALUES_MAX]) {
+    int component;
+
+    for (component = 0; component < 3; component++) {
+        values[component] = &alter->matrix[3][component];
+    }
+}
+
+static void sdvAlterShowKeep(int i, unsigned long long logic) {
+    SdvAlter *alter = &x3_gSdvAlters[i];
+    SdvAlterShow *show = &sdvAlterShow[i];
+    float *values[SEF_SHOW_VALUES_MAX];
+    int paired;
+
+    if (alter->active == 0) {
+        show->logic = SEF_SHOW_NONE;
+        x3_sefShowForget(&show->place);
+        return;
+    }
+    paired = show->logic != SEF_SHOW_NONE && show->logic + 1 == logic;
+    show->head = 0;
+    show->tail = 0;
+    if (alter->request.follow != 0) {
+        sdvAlterShowPlaceValues(alter, values);
+        x3_sefShowKeep(&show->place, values, 3, logic);
+    } else if (paired && alter->index == ((show->index + 1) & (SDV_ALTER_POINT_COUNT - 1)) && alter->frame >= 2) {
+        show->head = 1;
+        show->tail = alter->frame == show->frame && alter->frame < SDV_ALTER_POINT_COUNT &&
+                     (alter->wrapped != 0 || alter->index > alter->frame);
+    }
+    show->logic = logic;
+    show->index = alter->index;
+    show->frame = alter->frame;
+}
+
+static void sdvAlterShowSample(Vector4 *sample, const Vector4 *from, float r) {
+    sample->x = from->x + (sample->x - from->x) * r;
+    sample->y = from->y + (sample->y - from->y) * r;
+    sample->z = from->z + (sample->z - from->z) * r;
+}
+
+static int sdvAlterShowSame(const Vector4 *a, const Vector4 *b) {
+    return memcmp(a, b, sizeof(float) * 3) == 0;
+}
+
+static void sdvAlterShowPut(int i, unsigned long long logic, float r) {
+    SdvAlter *alter = &x3_gSdvAlters[i];
+    SdvAlterShow *show = &sdvAlterShow[i];
+    float *values[SEF_SHOW_VALUES_MAX];
+    int newest = (alter->index - 1) & (SDV_ALTER_POINT_COUNT - 1);
+    int j;
+
+    show->put = 0;
+    if (alter->active == 0 || show->logic != logic) {
+        return;
+    }
+    if (alter->request.follow != 0) {
+        sdvAlterShowPlaceValues(alter, values);
+        x3_sefShowPut(&show->place, values, 3, r);
+        return;
+    }
+    if (show->head && alter->index == show->index && alter->frame == show->frame) {
+        for (j = 0; j < 2; j++) {
+            Vector4 *sample = &alter->points[j][newest].vector;
+
+            show->headSaved[j] = *sample;
+            sdvAlterShowSample(sample, &alter->points[j][(newest - 1) & (SDV_ALTER_POINT_COUNT - 1)].vector, r);
+            show->headShown[j] = *sample;
+        }
+        show->put |= 1;
+    }
+    if (show->tail && alter->index == show->index && alter->frame == show->frame) {
+        const int oldest = (newest - alter->frame + 1) & (SDV_ALTER_POINT_COUNT - 1);
+        const int dropped = (newest - alter->frame) & (SDV_ALTER_POINT_COUNT - 1);
+
+        for (j = 0; j < 2; j++) {
+            Vector4 *sample = &alter->points[j][oldest].vector;
+
+            show->tailSaved[j] = *sample;
+            sdvAlterShowSample(sample, &alter->points[j][dropped].vector, r);
+            show->tailShown[j] = *sample;
+        }
+        show->put |= 2;
+    }
+}
+
+static void sdvAlterShowTake(int i) {
+    SdvAlter *alter = &x3_gSdvAlters[i];
+    SdvAlterShow *show = &sdvAlterShow[i];
+    float *values[SEF_SHOW_VALUES_MAX];
+    int newest = (alter->index - 1) & (SDV_ALTER_POINT_COUNT - 1);
+    int j;
+
+    if (show->place.put != 0) {
+        sdvAlterShowPlaceValues(alter, values);
+        x3_sefShowTake(&show->place, values, 3);
+    }
+    /* The tail first: with two samples drawn the oldest one is the sample before the newest. */
+    if (show->put & 2) {
+        const int oldest = (newest - alter->frame + 1) & (SDV_ALTER_POINT_COUNT - 1);
+
+        for (j = 0; j < 2; j++) {
+            if (sdvAlterShowSame(&alter->points[j][oldest].vector, &show->tailShown[j])) {
+                alter->points[j][oldest].vector = show->tailSaved[j];
+            }
+        }
+    }
+    if (show->put & 1) {
+        for (j = 0; j < 2; j++) {
+            if (sdvAlterShowSame(&alter->points[j][newest].vector, &show->headShown[j])) {
+                alter->points[j][newest].vector = show->headSaved[j];
+            }
+        }
+    }
+    show->put = 0;
+}
+
+static void sdvAlterShowForget(int i) {
+    sdvAlterShow[i].logic = SEF_SHOW_NONE;
+    sdvAlterShow[i].put = 0;
+    x3_sefShowForget(&sdvAlterShow[i].place);
+}
+
+void x3_sdvShowKeep(unsigned long long logic) {
+    int i;
+
+    for (i = 0; i < SDV_ALTER_COUNT; i++) {
+        sdvAlterShowKeep(i, logic);
+    }
+}
+
+void x3_sdvShowPut(float r) {
+    int i;
+
+    for (i = 0; i < SDV_ALTER_COUNT; i++) {
+        if (sdvAlterShow[i].logic != SEF_SHOW_NONE) {
+            sdvAlterShowPut(i, sdvAlterShow[i].logic, r);
+        }
+    }
+}
+
+void x3_sdvShowTake(void) {
+    int i;
+
+    for (i = 0; i < SDV_ALTER_COUNT; i++) {
+        sdvAlterShowTake(i);
+    }
+}
+
+static unsigned int sdvShowChecks;
+
+void x3_sdvShowAudit(unsigned long long logic, float reached) {
+    float place;
+    int i;
+
+    for (i = 0; i < SDV_ALTER_COUNT; i++) {
+        if (sdvAlterShow[i].place.paired && sdvAlterShow[i].place.logic + 1 == logic) {
+            if (x3_sefShowDiffers(&sdvAlterShow[i].place, 3, reached, &place)) {
+                x3_step_pose_mismatch(X3_STEP_POSE_EFFECT, 0x30000 + i, logic, reached, place, 0.0f);
+            }
+            x3_step_pose_count(X3_STEP_POSE_EFFECT, ++sdvShowChecks);
+        }
+    }
+}
+
 int x3_sdvAllocAlter(const SdvAlterRequest *alterRequest, const void *specialTag, int partArg);
 int x3_sefGetLinkedFlag(int linkedPart);
 extern unsigned short x3_gSdvLinkedPartsFirst[];
@@ -1762,6 +1954,9 @@ void x3_sdvStartSequenceAlters(SdvSequence *sequence, SdvSefRequest *sefRequest,
 /* Zeroes one alter record. */
 void x3_sdvInitAlter(SdvAlter *alter) {
     x3_sefMemZero(alter, sizeof(*alter));
+    if (alter >= x3_gSdvAlters && alter < x3_gSdvAlters + SDV_ALTER_COUNT) {
+        sdvAlterShowForget((int)(alter - x3_gSdvAlters));
+    }
 }
 
 extern int x3_sdvAlterSerial;
@@ -1810,6 +2005,7 @@ int x3_sdvAllocAlter(const SdvAlterRequest *alterRequest, const void *specialTag
     for (i = 0; i < SDV_ALTER_COUNT; i++) {
         if (x3_gSdvAlters[i].active == 0) {
             alter = &x3_gSdvAlters[i];
+            sdvAlterShowForget(i);
             x3_sdvAlterSerial++;
             x3_sdvAlterSerial &= 0xFF;
             alter->request = *alterRequest;
@@ -1893,6 +2089,9 @@ void x3_sdvDestroyAlter(SdvAlter *alter) {
     x3_slotReleaseChecked(alter->ownedSlot, 0);
     x3_sdvClearSpecialRecord(alter->specialSlot);
     x3_sefMemZero(alter, sizeof(*alter));
+    if (alter >= x3_gSdvAlters && alter < x3_gSdvAlters + SDV_ALTER_COUNT) {
+        sdvAlterShowForget((int)(alter - x3_gSdvAlters));
+    }
 }
 
 /* Destroys the alters of one owner, in record order. */
@@ -2467,7 +2666,7 @@ void x3_sdvAlterDraw(SdvAlter *alter) {
     alpha = 0.0f;
     lengthStep = zgs_console_div(alter->request.length, (float)alter->request.maxSamples);
     progress += lengthStep * (float)(segmentCount - 1);
-    if (alterRequest->imageCount != 0) {
+    if (alterRequest->imageCount != 0 && !x3_StepDrawRun) {
         alterRequest->imageTime += 1.0f;
         if (alterRequest->imageTime >= alterRequest->imageFrames) {
             alterRequest->imageTime = 0.0f;

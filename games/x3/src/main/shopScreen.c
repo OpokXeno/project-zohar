@@ -35,6 +35,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "main/filter.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
 
 /* Menu functions this screen calls with records of its own view of their arguments. */
 
@@ -1012,9 +1014,19 @@ void x3_shopScreenDraw(void) {
     if (gShopState->scene == 7) {
         MainMenuPage *page = &gShopState->equipPage;
 
-        page->drawAlpha += (s8)x3_gVsyncsPerFrame << 4;
-        if (page->drawAlpha >= 128) {
-            page->drawAlpha = 128;
+        /* PORT: a draw run between two logic frames (x3_StepDrawRun) keeps drawAlpha at its shown value. */
+        if (!x3_StepDrawRun) {
+            s16 alphaBefore;
+
+            x3_StepShownLogical(&page->drawAlpha);
+            alphaBefore = page->drawAlpha;
+            page->drawAlpha += (s8)x3_gVsyncsPerFrame << 4;
+            if (page->drawAlpha >= 128) {
+                page->drawAlpha = 128;
+            }
+            x3_StepShownMoved(&page->drawAlpha, X3_STEP_SHOWN_SHORT, &alphaBefore);
+        } else {
+            x3_StepShownAgain(&page->drawAlpha);
         }
         x3_shopPartyPanelDraw((u8)page->drawAlpha);
     }
@@ -1849,7 +1861,10 @@ void x3_shopScreenUpdate(void) {
     x3_stepValueTowardTarget(&gShopState->itemFrame.fadeCards);
     x3_keyGuideUpdate();
     if (gShopState->screenFade < 255) {
+        u16 fadeBefore = gShopState->screenFade;
+
         gShopState->screenFade += x3_gVsyncsPerFrame << 1;
+        x3_StepShownMoved(&gShopState->screenFade, X3_STEP_SHOWN_USHORT, &fadeBefore);
         if (gShopState->screenFade == 80) {
             x3_xglPadSetRepeat(0, 0xf000, 10, 3);
         }
@@ -1878,7 +1893,12 @@ void x3_menuTransitionEnd();
 s32 x3_shopScreenRun(void) {
     s32 commandWords[5];
 
-    do {
+    for (;;) {
+        /* PORT: a frame without the start of a logic frame draws the shop again (main/step_loop.h). */
+        if (!x3_menuStepLoopFrameBegin()) {
+            x3_menuStepLoopDrawRun(x3_shopScreenDraw);
+            continue;
+        }
         x3_shopScreenUpdate();
         if (x3_menuPadSoftReset() != 0) {
             x3_gameAbortRequest();
@@ -1888,8 +1908,13 @@ s32 x3_shopScreenRun(void) {
             x3_menuTransitionBegin(gShopState->endFlag == 2 ? 30 : 5);
         }
         x3_menuDrawListAdd(x3_shopScreenDraw);
-        x3_menuFrameStep();
-    } while (gShopState->endFlag == 0);
+        if (gShopState->endFlag != 0) {
+            x3_menuStepLoopLeave();
+            x3_menuFrameStep();
+            break;
+        }
+        x3_menuStepLoopFrameEnd();
+    }
     x3_menuTransitionEnd();
     if (gShopState->endFlag == 2) {
         memset(commandWords, 0, sizeof(commandWords));

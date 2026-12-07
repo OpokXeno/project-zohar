@@ -4,7 +4,10 @@
 #include "main/fontQueue.h"
 #include "main/helpLine.h"
 #include "main/xglFontDraw.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
 #include "x3_frame.h"
+#include "zohar/zstep.h"
 
 #include "zohar/zr.h"
 
@@ -22,6 +25,11 @@ static s8 gHelpLineTargetOffset;
 static s32 gHelpLinePanOffset;
 static s32 gHelpLineWidth;
 static s32 gHelpLineNeedsScroll;
+/* PORT: previous logic frame's animated help-line values for smooth interpolation at high frame rates. */
+static s16 gHelpLineDrawLimitPrev;
+static s8 gHelpLineOffsetPrev;
+static s32 gHelpLinePanOffsetPrev;
+static uint64_t gHelpLineLogic = ~(uint64_t)0;
 extern s8 x3_gVsyncsPerFrame;
 /* The font escape printed at the origin before the help text. */
 const char x3_gHelpLineTextPrefix[] = "\x15\x02\x01\x14";
@@ -127,6 +135,10 @@ void x3_helpLineReset(void) {
     x3_gPendingGlyphButton = 0;
     x3_gPendingGlyphShade = 0;
     x3_gPendingGlyphRequest = 0;
+    gHelpLineDrawLimitPrev = 0;
+    gHelpLineOffsetPrev = 0;
+    gHelpLinePanOffsetPrev = 0;
+    gHelpLineLogic = ~(uint64_t)0;
 }
 
 /* Sets the help text (0 = none): expands its button escapes in place and measures its lines
@@ -148,6 +160,7 @@ void x3_helpLineSetText(const char *newHelpText) {
             gHelpLineTargetOffset = -0x18;
         }
         gHelpLinePanOffset = 0;
+        gHelpLinePanOffsetPrev = 0;
         if (gHelpLineWidth >= 0x1E1) {
             gHelpLineNeedsScroll = 1;
             return;
@@ -160,6 +173,13 @@ void x3_helpLineSetText(const char *newHelpText) {
    a help line is set), pans a scrolling help line and wraps it at gHelpLineWidth + 0x20, and eases gHelpLineOffset
    toward gHelpLineTargetOffset by 4. */
 void x3_helpLineUpdate(void) {
+    const int stepping = zstep_active();
+
+    if (stepping) {
+        gHelpLineDrawLimitPrev = gHelpLineDrawLimit;
+        gHelpLineOffsetPrev = gHelpLineOffset;
+        gHelpLinePanOffsetPrev = gHelpLinePanOffset;
+    }
     if (gHelpLineText != 0 && gHelpLineDrawLimit < 0x320) {
         gHelpLineDrawLimit += x3_gVsyncsPerFrame << 4;
     } else if (gHelpLineDrawLimit < 0x100) {
@@ -172,6 +192,9 @@ void x3_helpLineUpdate(void) {
             gHelpLinePanOffset += x3_gVsyncsPerFrame;
             if (gHelpLineWidth + 0x20 < gHelpLinePanOffset) {
                 gHelpLinePanOffset = gHelpLinePanOffset - gHelpLineWidth - 0x20;
+                if (stepping) {
+                    gHelpLinePanOffsetPrev = gHelpLinePanOffset;
+                }
             }
         } else {
             gHelpLineDrawLimit += x3_gVsyncsPerFrame;
@@ -183,17 +206,28 @@ void x3_helpLineUpdate(void) {
     if (gHelpLineTargetOffset < gHelpLineOffset) {
         gHelpLineOffset -= 4;
     }
+    if (stepping) {
+        gHelpLineLogic = x3_xglStepLogicFrame();
+    }
 }
 
 /* Draws the help line at screen row position: once, or twice side by side while it scrolls. */
 void x3_helpLineDrawRow(s32 position) {
+    s32 offset = gHelpLineOffset;
+    s32 panOffset = gHelpLinePanOffset;
+    s32 drawLimit = gHelpLineDrawLimit;
+
+    if (zstep_active() && x3_StepShown < 1.0f && gHelpLineLogic == x3_xglStepPictureLogicFrame()) {
+        offset = x3_StepShownBetween(gHelpLineOffsetPrev, gHelpLineOffset, x3_StepShown);
+        panOffset = x3_StepShownBetween(gHelpLinePanOffsetPrev, gHelpLinePanOffset, x3_StepShown);
+        drawLimit = x3_StepShownBetween(gHelpLineDrawLimitPrev, gHelpLineDrawLimit, x3_StepShown);
+    }
     if (gHelpLineNeedsScroll != 0) {
-        x3_helpLineDraw(0x18 - gHelpLinePanOffset, position - gHelpLineOffset, gHelpLineText, gHelpLineDrawLimit, 1);
-        x3_helpLineDraw((gHelpLineWidth - gHelpLinePanOffset) + 0x38, position - gHelpLineOffset, gHelpLineText,
-                     gHelpLineDrawLimit, 0);
+        x3_helpLineDraw(0x18 - panOffset, position - offset, gHelpLineText, drawLimit, 1);
+        x3_helpLineDraw((gHelpLineWidth - panOffset) + 0x38, position - offset, gHelpLineText, drawLimit, 0);
         return;
     }
-    x3_helpLineDraw(0x18, position - gHelpLineOffset, gHelpLineText, gHelpLineDrawLimit, 1);
+    x3_helpLineDraw(0x18, position - offset, gHelpLineText, drawLimit, 1);
 }
 
 /* Returns the help text set by helpLineSetText. */
@@ -203,10 +237,14 @@ const char *x3_helpLineGetText(void) {
 
 /* Returns the help line offset. */
 s32 x3_helpLineGetOffset(void) {
+    if (zstep_active() && x3_StepShown < 1.0f && gHelpLineLogic == x3_xglStepPictureLogicFrame()) {
+        return x3_StepShownBetween(gHelpLineOffsetPrev, gHelpLineOffset, x3_StepShown);
+    }
     return gHelpLineOffset;
 }
 
 /* Snaps gHelpLineOffset to gHelpLineTargetOffset at once. */
 void x3_helpLineSnapOffset(void) {
     gHelpLineOffset = gHelpLineTargetOffset;
+    gHelpLineOffsetPrev = gHelpLineTargetOffset;
 }

@@ -9,8 +9,11 @@
 #include "main/sineWaves.h"
 #include "main/xgl_font.h"
 #include "main/xgl_render.h"
+#include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "main/gs_packet_setup.h"
 #include "x3_frame.h"
+#include "zohar/zstep.h"
 int x3_bannerDraw(void);
 void x3_bannerSetPhase(signed char sceneStage);
 void x3_bannerSlideUpdate(void);
@@ -29,6 +32,18 @@ typedef struct SceneLinkCache {
 SceneLinkCache x3_gSceneLinkCache;
 extern int x3_gLayoutPointTable[32];
 extern float x3_gEsEnGaugePhase;
+
+/* PORT: previous and current logic-frame E.S. HUD values for smooth interpolation in 60/120+ fps battle draws. */
+typedef struct HudSequenceStepKept {
+    uint64_t logic;
+    float gaugePhasePrev, gaugePhaseCur;
+    float counterBoxXPrev, counterBoxXCur;
+    int counterBoxFadePrev, counterBoxFadeCur;
+    int textAlphaPrev, textAlphaCur;
+    int reticleRefresh[8];
+} HudSequenceStepKept;
+
+static HudSequenceStepKept sHudSeqStep = {~(uint64_t)0, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, {0}};
 void x3_commandListSystemInit(void);
 const char *x3_hudTextLookup(int id);
 void x3_slotSystemReset(void);
@@ -91,6 +106,7 @@ void x3_sceneEnter(void) {
     mainGlobals->sequenceFlags = 0;
     x3_sceneSharedModeSet(1);
     x3_gEsEnGaugePhase = 0.0f;
+    sHudSeqStep.logic = ~(uint64_t)0;
     x3_sineWavesReset();
     mainGlobals->slideInFrames = 0;
     mainGlobals->listSlideFrames = 0;
@@ -271,11 +287,21 @@ void x3_counterBoxFrameUpdate(void);
 /* Per-frame update: advances the plane ring sine phase (wraps to 0 past 2*PI, 6.2831855f), then steps the wave, cursor,
  * pack, effect, plane, sheet and sound subsystems. */
 void x3_mainFrameUpdate(void) {
+    const int stepping = zstep_active();
     f32 advancedSinePhase;
 
+    if (stepping) {
+        sHudSeqStep.gaugePhasePrev = x3_gEsEnGaugePhase;
+        sHudSeqStep.counterBoxXPrev = x3_gMainGlobals->counterBoxX;
+        sHudSeqStep.counterBoxFadePrev = x3_gMainGlobals->counterBoxFade;
+        sHudSeqStep.textAlphaPrev = x3_gMainGlobals->textAlpha;
+    }
     advancedSinePhase = x3_gEsEnGaugePhase + 0.2f;
     if (6.2831855f < advancedSinePhase) {
         x3_gEsEnGaugePhase = 0.0f;
+        if (stepping) {
+            sHudSeqStep.gaugePhasePrev = 0.0f;
+        }
     } else {
         x3_gEsEnGaugePhase = advancedSinePhase;
     }
@@ -298,6 +324,13 @@ void x3_mainFrameUpdate(void) {
     x3_keyGuideUpdate();
     x3_bannerSlideUpdate();
     x3_pointerRingStep();
+    if (stepping) {
+        sHudSeqStep.gaugePhaseCur = x3_gEsEnGaugePhase;
+        sHudSeqStep.counterBoxXCur = x3_gMainGlobals->counterBoxX;
+        sHudSeqStep.counterBoxFadeCur = x3_gMainGlobals->counterBoxFade;
+        sHudSeqStep.textAlphaCur = x3_gMainGlobals->textAlpha;
+        sHudSeqStep.logic = x3_xglStepLogicFrame();
+    }
 }
 
 void x3_xglFontSetAlphaScale(s32 alphaScale);
@@ -332,7 +365,41 @@ void x3_layoutDrawCaptionBox(void);
  * the energy gauge, the command list, the hit readout and the caption box keep to the left edge, the counter box and
  * the party panels to the right edge. */
 void x3_sceneDispatchFrame(XglPacket *packet) {
+    const int interp =
+        zstep_active() && x3_StepShown < 1.0f && sHudSeqStep.logic == x3_xglStepPictureLogicFrame();
+    f32 savedGaugePhase = 0.0f;
+    f32 savedCounterBoxX = 0.0f;
+    int savedCounterBoxFade = 0;
+    int savedTextAlpha = 0;
+    int reticleIndex;
     int savedAlphaScale;
+
+    (void)packet;
+    if (interp) {
+        const f32 r = x3_StepShown;
+
+        savedGaugePhase = x3_gEsEnGaugePhase;
+        savedCounterBoxX = x3_gMainGlobals->counterBoxX;
+        savedCounterBoxFade = x3_gMainGlobals->counterBoxFade;
+        savedTextAlpha = x3_gMainGlobals->textAlpha;
+        x3_gEsEnGaugePhase =
+            sHudSeqStep.gaugePhasePrev + (sHudSeqStep.gaugePhaseCur - sHudSeqStep.gaugePhasePrev) * r;
+        x3_gMainGlobals->counterBoxX =
+            sHudSeqStep.counterBoxXPrev + (sHudSeqStep.counterBoxXCur - sHudSeqStep.counterBoxXPrev) * r;
+        x3_gMainGlobals->counterBoxFade =
+            x3_StepShownBetween(sHudSeqStep.counterBoxFadePrev, sHudSeqStep.counterBoxFadeCur, r);
+        x3_gMainGlobals->textAlpha =
+            x3_StepShownBetween(sHudSeqStep.textAlphaPrev, sHudSeqStep.textAlphaCur, r);
+    }
+    if (x3_StepDrawRun) {
+        for (reticleIndex = 0; reticleIndex < 8; reticleIndex++) {
+            x3_gEffectPool[reticleIndex].refreshFlag = sHudSeqStep.reticleRefresh[reticleIndex];
+        }
+    } else if (zstep_active()) {
+        for (reticleIndex = 0; reticleIndex < 8; reticleIndex++) {
+            sHudSeqStep.reticleRefresh[reticleIndex] = x3_gEffectPool[reticleIndex].refreshFlag;
+        }
+    }
 
     if ((x3_gMainGlobals->sequenceFlags & 0x200) != 0 && x3_gMainGlobals->sequenceEnable != 0) {
         x3_slotSetWordA(0, 1);
@@ -357,7 +424,17 @@ void x3_sceneDispatchFrame(XglPacket *packet) {
     x3_xglFontBindAtlas();
     x3_frame_anchor_set(ZR_ANCHOR_LEFT);
     if ((x3_gMainGlobals->sequenceFlags & 0x20) != 0 && x3_gMainGlobals->sequenceEnable != 0) {
-        x3_sceneDispatchGroupUpdate();
+        if (x3_StepDrawRun) {
+            x3_frame_keep_replay(X3_KEEP_BATTLE_TABLES);
+        } else if (zstep_active()) {
+            x3_xglFontFlush();
+            x3_frame_keep_begin();
+            x3_sceneDispatchGroupUpdate();
+            x3_xglFontFlush();
+            x3_frame_keep_end(X3_KEEP_BATTLE_TABLES);
+        } else {
+            x3_sceneDispatchGroupUpdate();
+        }
     }
     x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
     if ((x3_gMainGlobals->sequenceFlags & 8) != 0 && x3_gMainGlobals->sequenceEnable != 0) {
@@ -366,7 +443,7 @@ void x3_sceneDispatchFrame(XglPacket *packet) {
     x3_frame_anchor_set(ZR_ANCHOR_CENTRE);
     if ((x3_gMainGlobals->sequenceFlags & 0x10) != 0 && x3_gMainGlobals->sequenceEnable != 0) {
         x3_effectPoolPlanePass();
-    } else {
+    } else if (!x3_StepDrawRun) {
         x3_reticlesClearActors();
     }
     x3_frame_anchor_set(ZR_ANCHOR_LEFT);
@@ -411,6 +488,12 @@ void x3_sceneDispatchFrame(XglPacket *packet) {
     x3_bannerDraw();
     x3_effectPoolTailsClearAll();
     x3_xglFontFlush();
+    if (interp) {
+        x3_gEsEnGaugePhase = savedGaugePhase;
+        x3_gMainGlobals->counterBoxX = savedCounterBoxX;
+        x3_gMainGlobals->counterBoxFade = savedCounterBoxFade;
+        x3_gMainGlobals->textAlpha = savedTextAlpha;
+    }
 }
 
 s32 x3_commandListGetCurrentField(void);

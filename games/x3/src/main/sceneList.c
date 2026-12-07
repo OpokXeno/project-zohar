@@ -20,6 +20,8 @@
 #include "main/xglFontEscape.h"
 #include "main/xgl_font.h"
 #include "main/xgl_pad.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
 
 extern char *x3_gFontEscapeBuffer;
 
@@ -407,11 +409,21 @@ void x3_sceneListDraw(void) {
     x3_xglFontSetAlphaScale((0x80 - x3_colorModulateByte((u8)sceneList()->prompt.fadeIn, sceneList()->prompt.fadeOut)) &
                          0xFF);
 
-    smoothed = sceneList()->scrollPosition +
-               ((sceneList()->scrollPosition - sceneList()->scrollPrevious) +
-                ((sceneList()->scrollTarget - sceneList()->scrollPosition) >> 3));
-    sceneList()->scrollPosition = smoothed;
-    sceneList()->scrollPrevious = smoothed;
+    /* PORT: a draw run between two logic frames (x3_StepDrawRun) keeps scrollPosition at its shown value. */
+    if (!x3_StepDrawRun) {
+        s32 scrollBefore;
+
+        x3_StepShownLogical(&sceneList()->scrollPosition);
+        scrollBefore = sceneList()->scrollPosition;
+        smoothed = scrollBefore +
+                   ((scrollBefore - sceneList()->scrollPrevious) +
+                    ((sceneList()->scrollTarget - scrollBefore) >> 3));
+        sceneList()->scrollPosition = smoothed;
+        sceneList()->scrollPrevious = smoothed;
+        x3_StepShownMoved(&sceneList()->scrollPosition, X3_STEP_SHOWN_INT, &scrollBefore);
+    } else {
+        x3_StepShownAgain(&sceneList()->scrollPosition);
+    }
 
     if ((u32)sceneList()->entryCount < 3) {
         pos = 0x3F0;
@@ -530,7 +542,10 @@ void x3_sceneListUpdate(void) {
     s32 i;
 
     if (sceneList()->fadeInTimer < 255) {
+        s16 fadeBefore = sceneList()->fadeInTimer;
+
         sceneList()->fadeInTimer += x3_gVsyncsPerFrame << 1;
+        x3_StepShownMoved(&sceneList()->fadeInTimer, X3_STEP_SHOWN_SHORT, &fadeBefore);
     }
     cursor = &sceneList()->pagedTable;
     x3_pagedTableAnimateSlots(cursor);
@@ -581,6 +596,8 @@ void x3_sceneListUpdate(void) {
         }
     }
     for (i = 0; i < 3; i++) {
+        u8 fadeBefore = sceneList()->frameFade[i];
+
         if (sceneList()->cursorFrame == i) {
             if ((s8)sceneList()->frameFade[i] >= 0) {
                 sceneList()->frameFade[i] = (u8)(sceneList()->frameFade[i] + (u8)x3_gVsyncsPerFrame * 0x10);
@@ -588,6 +605,7 @@ void x3_sceneListUpdate(void) {
         } else if ((u8)sceneList()->frameFade[i] != 0) {
             sceneList()->frameFade[i] = (u8)(sceneList()->frameFade[i] - (u8)x3_gVsyncsPerFrame * 0x10);
         }
+        x3_StepShownMoved(&sceneList()->frameFade[i], X3_STEP_SHOWN_BYTE, &fadeBefore);
     }
     if (sceneList()->lockedWindowOpen != 0) {
         if (x3_menuPadConfirmPressed() != 0 || x3_menuPadCancelPressed() != 0) {
@@ -627,12 +645,21 @@ void x3_sceneListUpdate(void) {
         }
     }
     if (sceneList()->slideState == 1 && (u8)sceneList()->slideProgress != 0) {
+        u8 slideBefore = (u8)sceneList()->slideProgress;
+
         sceneList()->slideProgress = (s8)((u8)sceneList()->slideProgress - (u8)x3_gVsyncsPerFrame * 0x10);
+        x3_StepShownMoved(&sceneList()->slideProgress, X3_STEP_SHOWN_BYTE, &slideBefore);
     } else if (sceneList()->slideState == 2) {
         if (sceneList()->slideProgress >= 0) {
+            u8 slideBefore = (u8)sceneList()->slideProgress;
+
             sceneList()->slideProgress = (s8)((u8)sceneList()->slideProgress + (u8)x3_gVsyncsPerFrame * 0x10);
+            x3_StepShownMoved(&sceneList()->slideProgress, X3_STEP_SHOWN_BYTE, &slideBefore);
         } else {
+            u8 stateBefore = (u8)sceneList()->slideState;
+
             sceneList()->slideState = 0;
+            x3_StepShownMoved(&sceneList()->slideState, X3_STEP_SHOWN_BYTE_HELD, &stateBefore);
         }
     }
     x3_keyGuideUpdate();
@@ -648,7 +675,12 @@ s32 x3_sceneListRunLoop();
 
 /* Scene list main loop: runs sceneListUpdate until the exit phase is set, sending the swap-word commands; returns 0. */
 s32 x3_sceneListRunLoop(void) {
-    do {
+    for (;;) {
+        /* PORT: a frame without the start of a logic frame draws the scene list again (main/step_loop.h). */
+        if (!x3_menuStepLoopFrameBegin()) {
+            x3_menuStepLoopDrawRun(x3_sceneListDraw);
+            continue;
+        }
         x3_sceneListUpdate();
         if (x3_menuPadSoftReset()) {
             x3_gameAbortRequest();
@@ -659,8 +691,13 @@ s32 x3_sceneListRunLoop(void) {
         }
         x3_pxyEnableFlag8();
         x3_menuDrawListAdd(x3_sceneListDraw);
-        x3_menuFrameStep();
-    } while (gSceneList.exitPhase == 0);
+        if (gSceneList.exitPhase != 0) {
+            x3_menuStepLoopLeave();
+            x3_menuFrameStep();
+            break;
+        }
+        x3_menuStepLoopFrameEnd();
+    }
     x3_menuTransitionEnd();
     return 0;
 }

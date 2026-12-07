@@ -1,6 +1,8 @@
 #include "common.h"
 #include "main/sound_driver.h"
 #include "main/xgl_render.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
 #include "main/xgl_pad.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_font.h"
@@ -480,11 +482,29 @@ void x3_narrEvEnvelopeTableUpdate(NarrEvCut *cut, s32 time) {
     for (pictureIndex = 0; pictureIndex < cut->pictureCount && pictureIndex < NARR_EV_PICTURES; pictureIndex++) {
         picture = &cut->pictures[pictureIndex];
         if (time >= picture->startTime) {
-            x3_narrEvDrawEnvelopeSprite(picture);
-            level = picture->level + picture->rate;
-            picture->level = level;
-            if (level > 128.0f) {
-                picture->level = 128.0f;
+            if (!x3_StepShownNoting()) {
+                x3_narrEvDrawEnvelopeSprite(picture);
+                level = picture->level + picture->rate;
+                picture->level = level;
+                if (level > 128.0f) {
+                    picture->level = 128.0f;
+                }
+            } else {
+                if (!x3_StepDrawRun) {
+                    f32 levelBefore;
+
+                    x3_StepShownLogical(&picture->level);
+                    levelBefore = picture->level;
+                    level = levelBefore + picture->rate;
+                    picture->level = level;
+                    if (level > 128.0f) {
+                        picture->level = 128.0f;
+                    }
+                    x3_StepShownMoved(&picture->level, X3_STEP_SHOWN_FLOAT, &levelBefore);
+                } else {
+                    x3_StepShownAgain(&picture->level);
+                }
+                x3_narrEvDrawEnvelopeSprite(picture);
             }
         }
     }
@@ -931,6 +951,28 @@ void x3_narrEvDrawHud(XglPacket *packet) {
 
     (void)packet;
     x3_narrEvEnvelopeTableUpdate(&episode->cuts[episode->cutIndex], episode->elapsedTicks);
+    /* PORT: in a step loop, advance the line fade timer once per logic frame before drawing so draw runs
+     * interpolate smoothly and never double-step. At 30/60 fps the original post-draw order runs unchanged. */
+    if (x3_StepShownNoting()) {
+        if (!x3_StepDrawRun) {
+            if (episode->paused == 0) {
+                s32 timerBefore;
+
+                x3_StepShownLogical(&episode->timer);
+                timerBefore = episode->timer;
+                if (episode->timer < 0x3C) {
+                    episode->timer = episode->timer + 1;
+                    x3_StepShownMoved(&episode->timer, X3_STEP_SHOWN_INT, &timerBefore);
+                } else if (x3_gNarrEvVisibleLines <
+                           x3_narrEvCountLineEnds(episode->messages + episode->cutIndex * NARR_EV_TEXT_STRIDE)) {
+                    episode->timer = 0;
+                    x3_gNarrEvVisibleLines = x3_gNarrEvVisibleLines + 1;
+                }
+            }
+        } else {
+            x3_StepShownAgain(&episode->timer);
+        }
+    }
     x3_picture_black_sides();
     textSrc = episode->messages + episode->cutIndex * NARR_EV_TEXT_STRIDE;
     memset(episode->textWork, 0, 0x1000);
@@ -988,7 +1030,7 @@ void x3_narrEvDrawHud(XglPacket *packet) {
         x3_xglFontPrint(0x14, lineX, 0xFFFFF0, hudText);
         x3_xglFontPrintDirect(episode->textWork);
     }
-    if (episode->paused == 0) {
+    if (!x3_StepShownNoting() && episode->paused == 0) {
         if (episode->timer < 0x3C) {
             episode->timer = episode->timer + 1;
         } else if (x3_gNarrEvVisibleLines <
@@ -1079,7 +1121,16 @@ void x3_narrEvPlayEpisode(s32 episodeNumber) {
     x3_narrEvAdvanceEntry(episode);
     x3_gRenderStateBlock.finalPacketCallbacks[NARR_EV_FRAME_CALLBACK_SLOT] = x3_narrEvDrawHud;
     if ((x3_PadData[0].pressed & 0x40) == 0) {
-        do {
+        for (;;) {
+            /* PORT: a frame without the start of a logic frame draws the narration cut again (main/step_loop.h). */
+            if (!x3_StepLoopFrameBegin()) {
+                x3_StepLoopDrawRunBegin();
+                x3_StepLoopDrawRunEnd();
+                continue;
+            }
+            if ((x3_PadData[0].pressed & 0x40) != 0) {
+                break;
+            }
             x3_narrEvIncrementCounter(episode);
             if (x3_soundSlotStatus(0) == 5) {
                 episode->waitAfterNarration += 1;
@@ -1102,8 +1153,10 @@ void x3_narrEvPlayEpisode(s32 episodeNumber) {
             if (scriptDone != 0) {
                 break;
             }
-            x3_xglSleep();
-        } while ((x3_PadData[0].pressed & 0x40) == 0);
+            x3_StepLoopShownForPicture();
+            x3_StepLoopFrameEnd();
+        }
+        x3_StepLoopLeave();
     }
     x3_gRenderStateBlock.finalPacketCallbacks[NARR_EV_FRAME_CALLBACK_SLOT] = 0;
     x3_soundSlotStop(0);

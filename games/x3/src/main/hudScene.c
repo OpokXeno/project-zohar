@@ -11,13 +11,16 @@ typedef int s32;
 s32 x3_battleHudBenchOpen(void);
 #include "main/hudPanels.h"
 #include "main/hudSceneCalls.h"
+#include "main/selectPanel.h"
+#include "main/step_loop.h"
 #include "main/xgl_render.h"
+#include "main/xgl_thread.h"
 #include "main/gs_packet_setup.h"
 #include "x3_frame.h"
+#include "zohar/zstep.h"
 
 s32 x3_databaseReturnFalse(void);
 void x3_databaseNoop(void);
-void x3_xglSleep(void);
 extern s32 (*x3_gRenderCallback)(void);
 
 /* Installs battleHudBenchOpen as the pending-step hook and runs it until it returns non-zero,
@@ -52,6 +55,20 @@ typedef struct KeyGuidePairs {
 #define gGameLoopCallback (x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_GAME_LOOP])
 static KeyGuidePairs gKeyGuidePairs;
 extern f32 x3_gHudTimer;
+
+/* PORT: previous and current logic-frame HUD values for smooth interpolation in 60/120+ fps battle draws. */
+typedef struct HudSceneStepKept {
+    uint64_t logic;
+    f32 hudTimerPrev, hudTimerCur;
+    s32 keyGuideAlphaPrev, keyGuideAlphaCur;
+    f32 level0Prev, level0Cur;
+    f32 level1Prev, level1Cur;
+    f32 level2Prev, level2Cur;
+    s32 reticleRefresh[8];
+} HudSceneStepKept;
+
+static HudSceneStepKept sHudSceneStep = {
+    ~(uint64_t)0, 0.0f, 0.0f, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {0}};
 
 #define gSceneState x3_gHudSceneStorage
 
@@ -122,6 +139,7 @@ void x3_sceneSystemsInit(void) {
     x3_bannerStateClear();
     x3_bannerSetPhase(0);
     x3_gHudTimer = 0.0f;
+    sHudSceneStep.logic = ~(uint64_t)0;
     x3_sceneFlagsClearSlots();
     x3_sceneMaskBits[0] = 0xFFFF;
     x3_sceneMaskBits[1] = 0x4100;
@@ -276,11 +294,22 @@ void x3_sineWavesAdvance(void);
 
 /* Advances the scene timer (wrapping at 2*pi) and runs the per-frame update chain. */
 void x3_sceneFrameUpdate(void) {
+    const int stepping = zstep_active();
     f32 timer;
 
+    if (stepping) {
+        sHudSceneStep.hudTimerPrev = x3_gHudTimer;
+        sHudSceneStep.keyGuideAlphaPrev = x3_gCellMarker.hudWords[2];
+        sHudSceneStep.level0Prev = gSceneState.level0;
+        sHudSceneStep.level1Prev = gSceneState.level1;
+        sHudSceneStep.level2Prev = gSceneState.level2;
+    }
     timer = x3_gHudTimer + 0.2f;
     if (6.2831855f < timer) {
         x3_gHudTimer = 0.0f;
+        if (stepping) {
+            sHudSceneStep.hudTimerPrev = 0.0f;
+        }
     } else {
         x3_gHudTimer = timer;
     }
@@ -307,6 +336,14 @@ void x3_sceneFrameUpdate(void) {
     x3_bannerSlideUpdate();
     x3_pointerRingStep();
     x3_sceneCountersResetAndUpdatePacks();
+    if (stepping) {
+        sHudSceneStep.hudTimerCur = x3_gHudTimer;
+        sHudSceneStep.keyGuideAlphaCur = x3_gCellMarker.hudWords[2];
+        sHudSceneStep.level0Cur = gSceneState.level0;
+        sHudSceneStep.level1Cur = gSceneState.level1;
+        sHudSceneStep.level2Cur = gSceneState.level2;
+        sHudSceneStep.logic = x3_xglStepLogicFrame();
+    }
 }
 
 void x3_xglFontBindAtlas(void);
@@ -348,6 +385,40 @@ void x3_sceneHookRunStep(void);
  * boost prompts and break glows and the key guide keep to the right edge. What follows a unit of the scene (the
  * reticles, the target panel, the markers and the damage numbers) and the banners and messages stay as placed. */
 void x3_sceneDrawLayers(XglPacket *packet) {
+    const int interp =
+        zstep_active() && x3_StepShown < 1.0f && sHudSceneStep.logic == x3_xglStepPictureLogicFrame();
+    f32 savedHudTimer = 0.0f;
+    s32 savedKeyGuideAlpha = 0;
+    f32 savedLevel0 = 0.0f;
+    f32 savedLevel1 = 0.0f;
+    f32 savedLevel2 = 0.0f;
+    s32 reticleIndex;
+
+    (void)packet;
+    if (interp) {
+        const f32 r = x3_StepShown;
+
+        savedHudTimer = x3_gHudTimer;
+        savedKeyGuideAlpha = x3_gCellMarker.hudWords[2];
+        savedLevel0 = gSceneState.level0;
+        savedLevel1 = gSceneState.level1;
+        savedLevel2 = gSceneState.level2;
+        x3_gHudTimer = sHudSceneStep.hudTimerPrev + (sHudSceneStep.hudTimerCur - sHudSceneStep.hudTimerPrev) * r;
+        x3_gCellMarker.hudWords[2] =
+            x3_StepShownBetween(sHudSceneStep.keyGuideAlphaPrev, sHudSceneStep.keyGuideAlphaCur, r);
+        gSceneState.level0 = sHudSceneStep.level0Prev + (sHudSceneStep.level0Cur - sHudSceneStep.level0Prev) * r;
+        gSceneState.level1 = sHudSceneStep.level1Prev + (sHudSceneStep.level1Cur - sHudSceneStep.level1Prev) * r;
+        gSceneState.level2 = sHudSceneStep.level2Prev + (sHudSceneStep.level2Cur - sHudSceneStep.level2Prev) * r;
+    }
+    if (x3_StepDrawRun) {
+        for (reticleIndex = 0; reticleIndex < 8; reticleIndex++) {
+            x3_gEffectPool[reticleIndex].refreshFlag = sHudSceneStep.reticleRefresh[reticleIndex];
+        }
+    } else if (zstep_active()) {
+        for (reticleIndex = 0; reticleIndex < 8; reticleIndex++) {
+            sHudSceneStep.reticleRefresh[reticleIndex] = x3_gEffectPool[reticleIndex].refreshFlag;
+        }
+    }
     x3_xglFontBindAtlas();
     if ((x3_sceneMaskBits[1] & 0x200) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_slotSetWordA(0, 1);
@@ -372,7 +443,17 @@ void x3_sceneDrawLayers(XglPacket *packet) {
     x3_xglFontBindAtlas();
     x3_frame_anchor_set(ZR_ANCHOR_LEFT);
     if ((x3_sceneMaskBits[1] & 0x8) != 0 && x3_sceneMaskBits[0] != 0) {
-        x3_sceneDispatchGroupUpdate();
+        if (x3_StepDrawRun) {
+            x3_frame_keep_replay(X3_KEEP_BATTLE_TABLES);
+        } else if (zstep_active()) {
+            x3_xglFontFlush();
+            x3_frame_keep_begin();
+            x3_sceneDispatchGroupUpdate();
+            x3_xglFontFlush();
+            x3_frame_keep_end(X3_KEEP_BATTLE_TABLES);
+        } else {
+            x3_sceneDispatchGroupUpdate();
+        }
         x3_wavePlaneDraw();
     }
     x3_frame_anchor_set(ZR_ANCHOR_RIGHT);
@@ -383,7 +464,7 @@ void x3_sceneDrawLayers(XglPacket *packet) {
     if ((x3_sceneMaskBits[1] & 0x40) != 0 && x3_sceneMaskBits[0] != 0) {
         x3_effectPoolPlanePass();
         x3_targetPanelDraw(0);
-    } else {
+    } else if (!x3_StepDrawRun) {
         x3_reticlesClearActors();
     }
     if ((x3_sceneMaskBits[1] & 0x1) != 0 && x3_sceneMaskBits[0] != 0) {
@@ -443,6 +524,13 @@ void x3_sceneDrawLayers(XglPacket *packet) {
     x3_bannerDraw();
     x3_sceneHookRunStep();
     x3_xglFontFlush();
+    if (interp) {
+        x3_gHudTimer = savedHudTimer;
+        x3_gCellMarker.hudWords[2] = savedKeyGuideAlpha;
+        gSceneState.level0 = savedLevel0;
+        gSceneState.level1 = savedLevel1;
+        gSceneState.level2 = savedLevel2;
+    }
 }
 
 /* Sets sceneMaskBits[0] to 0xFFFF when maskOn is non-zero, to 0 otherwise. */

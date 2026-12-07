@@ -6,6 +6,7 @@
 #include "main/sefEffectRuntime.h"
 #include "main/sefEffectTable.h"
 #include "main/sefGeometry.h"
+#include "main/seft.h"
 #include "main/srs.h"
 #include "main/vu0_matrix.h"
 #include "main/sv_get_image_item.h"
@@ -14,6 +15,7 @@
 #include "quadword.h"
 #include "vu0_macro.h"
 #include "x3_original_defect.h"
+#include "x3_step_audit.h"
 
 /* The group table, its transform records, the saved groups and the studio block. The studio block is 64 bytes of flag
  * words that the files of the effect system read through their own bit views (it holds no pointer). */
@@ -60,10 +62,138 @@ short x3_sefGetDraw3DOverride(void) {
     return x3_gSefEffectTable.draw3DOverride;
 }
 
+/* PORT: the emissions and transform records of effect groups between two logic frames (see sefShowBegin in seft.c). */
+#define SEF_SHOW_EMISSION_VALUES 7
+#define SEF_SHOW_TRANSFORM_VALUES 6
+
+static SefShowKept sefShowEmissions[SEF_EMISSION_COUNT];
+static SefShowKept sefShowTransforms[SEF_GROUP_COUNT];
+
+static void sefShowEmissionValues(SefEmission *emission, float *values[SEF_SHOW_VALUES_MAX]) {
+    int component;
+
+    for (component = 0; component < 3; component++) {
+        values[component] = &emission->work[component];
+        values[3 + component] = &(&emission->translation.x)[component];
+    }
+    values[6] = &emission->scale;
+}
+
+static void sefShowTransformValues(SefEffectTransform *transform, float *values[SEF_SHOW_VALUES_MAX]) {
+    int component;
+
+    for (component = 0; component < 3; component++) {
+        values[component] = &(&transform->position.x)[component];
+        values[3 + component] = &(&transform->scale.x)[component];
+    }
+}
+
+static void sefShowForgetEmission(int index) {
+    if (index >= 0 && index < SEF_EMISSION_COUNT) {
+        x3_sefShowForget(&sefShowEmissions[index]);
+    }
+}
+
+static void sefShowForgetTransform(int index) {
+    if (index >= 0 && index < SEF_GROUP_COUNT) {
+        x3_sefShowForget(&sefShowTransforms[index]);
+    }
+}
+
+void x3_sefGroupShowKeep(unsigned long long logic) {
+    float *values[SEF_SHOW_VALUES_MAX];
+    int i;
+
+    for (i = 0; i < SEF_EMISSION_COUNT; i++) {
+        if (x3_gSefEffectTable.emissions[i].emitter == 0) {
+            x3_sefShowForget(&sefShowEmissions[i]);
+            continue;
+        }
+        sefShowEmissionValues(&x3_gSefEffectTable.emissions[i], values);
+        x3_sefShowKeep(&sefShowEmissions[i], values, SEF_SHOW_EMISSION_VALUES, logic);
+    }
+    for (i = 0; i < SEF_GROUP_COUNT; i++) {
+        if (x3_gSefEffectTransforms[i].position.w == 0.0f) {
+            x3_sefShowForget(&sefShowTransforms[i]);
+            continue;
+        }
+        sefShowTransformValues(&x3_gSefEffectTransforms[i], values);
+        x3_sefShowKeep(&sefShowTransforms[i], values, SEF_SHOW_TRANSFORM_VALUES, logic);
+    }
+}
+
+void x3_sefGroupShowPut(float r) {
+    float *values[SEF_SHOW_VALUES_MAX];
+    int i;
+
+    for (i = 0; i < SEF_EMISSION_COUNT; i++) {
+        if (sefShowEmissions[i].paired && x3_gSefEffectTable.emissions[i].emitter != 0) {
+            sefShowEmissionValues(&x3_gSefEffectTable.emissions[i], values);
+            x3_sefShowPut(&sefShowEmissions[i], values, SEF_SHOW_EMISSION_VALUES, r);
+        }
+    }
+    for (i = 0; i < SEF_GROUP_COUNT; i++) {
+        if (sefShowTransforms[i].paired && x3_gSefEffectTransforms[i].position.w != 0.0f) {
+            sefShowTransformValues(&x3_gSefEffectTransforms[i], values);
+            x3_sefShowPut(&sefShowTransforms[i], values, SEF_SHOW_TRANSFORM_VALUES, r);
+        }
+    }
+}
+
+void x3_sefGroupShowTake(void) {
+    float *values[SEF_SHOW_VALUES_MAX];
+    int i;
+
+    for (i = 0; i < SEF_EMISSION_COUNT; i++) {
+        if (sefShowEmissions[i].put != 0) {
+            sefShowEmissionValues(&x3_gSefEffectTable.emissions[i], values);
+            x3_sefShowTake(&sefShowEmissions[i], values, SEF_SHOW_EMISSION_VALUES);
+        }
+    }
+    for (i = 0; i < SEF_GROUP_COUNT; i++) {
+        if (sefShowTransforms[i].put != 0) {
+            sefShowTransformValues(&x3_gSefEffectTransforms[i], values);
+            x3_sefShowTake(&sefShowTransforms[i], values, SEF_SHOW_TRANSFORM_VALUES);
+        }
+    }
+}
+
+static unsigned int sefGroupShowChecks;
+
+void x3_sefGroupShowAudit(unsigned long long logic, float reached) {
+    float place;
+    int i;
+
+    for (i = 0; i < SEF_EMISSION_COUNT; i++) {
+        if (sefShowEmissions[i].paired && sefShowEmissions[i].logic + 1 == logic) {
+            if (x3_sefShowDiffers(&sefShowEmissions[i], SEF_SHOW_EMISSION_VALUES, reached, &place)) {
+                x3_step_pose_mismatch(X3_STEP_POSE_EFFECT, 0x10000 + i, logic, reached, place, 0.0f);
+            }
+            x3_step_pose_count(X3_STEP_POSE_EFFECT, ++sefGroupShowChecks);
+        }
+    }
+    for (i = 0; i < SEF_GROUP_COUNT; i++) {
+        if (sefShowTransforms[i].paired && sefShowTransforms[i].logic + 1 == logic) {
+            if (x3_sefShowDiffers(&sefShowTransforms[i], SEF_SHOW_TRANSFORM_VALUES, reached, &place)) {
+                x3_step_pose_mismatch(X3_STEP_POSE_EFFECT, 0x20000 + i, logic, reached, place, 0.0f);
+            }
+            x3_step_pose_count(X3_STEP_POSE_EFFECT, ++sefGroupShowChecks);
+        }
+    }
+}
+
 /* Clears the group table and the transform records. */
 void x3_sefEffectTablesClear(void) {
+    int i;
+
     memset(&x3_gSefEffectTable, 0, sizeof(x3_gSefEffectTable));
     memset(x3_gSefEffectTransforms, 0, sizeof(x3_gSefEffectTransforms));
+    for (i = 0; i < SEF_EMISSION_COUNT; i++) {
+        x3_sefShowForget(&sefShowEmissions[i]);
+    }
+    for (i = 0; i < SEF_GROUP_COUNT; i++) {
+        x3_sefShowForget(&sefShowTransforms[i]);
+    }
 }
 
 /* Zeroes the table of saved groups. */
@@ -188,6 +318,7 @@ int x3_sefEffectNodeClaim(void) {
             if (table->emissions[candidate].emitter == 0) {
                 table->emissionCursor = (candidate + 1) % SEF_EMISSION_COUNT;
                 table->emissionsInUse++;
+                sefShowForgetEmission(candidate);
                 return candidate;
             }
             next = (candidate + 1) % SEF_EMISSION_COUNT;
@@ -224,6 +355,7 @@ void x3_sefEffectPoolRelease(unsigned int emitterIndex) {
 void x3_sefEffectNodeRelease(SefEmission *emission) {
     x3_sefReleaseKeys(emission->firstKey, emission->keyCount);
     x3_gSefEffectTable.emissionCursor = emission->index;
+    sefShowForgetEmission(emission->index);
     memset(emission, 0, sizeof(*emission));
     x3_gSefEffectTable.emissionsInUse--;
     if (x3_gSefEffectTable.emissionsInUse < 0) {
@@ -315,6 +447,7 @@ int x3_sefEffectTransformClaim(void) {
     for (recordNumber = 0; recordNumber < SEF_GROUP_COUNT; recordNumber++) {
         if (x3_gSefEffectTransforms[recordNumber].position.w == 0.0f) {
             x3_gSefEffectTransforms[recordNumber].position.w = 1.0f;
+            sefShowForgetTransform(recordNumber);
             return recordNumber;
         }
     }
@@ -325,6 +458,7 @@ int x3_sefEffectTransformClaim(void) {
 void x3_sefEffectTransformClear(unsigned int recordNumber) {
     if (recordNumber < SEF_GROUP_COUNT) {
         memset(&x3_gSefEffectTransforms[recordNumber], 0, sizeof(SefEffectTransform));
+        sefShowForgetTransform((int)recordNumber);
     }
 }
 

@@ -283,6 +283,7 @@ void x3_xglRenderCopyDisplayToWork(void);
 /* The brightness of the screen adjust menu as the factor of the picture (0x80 is 1.0, at most 0xFF). */
 int x3_xglRenderFadeAlpha(void);
 void x3_xglRenderGlobalFadeReset(void);
+void x3_xglRenderGlobalFadeCut(void);
 int x3_xglRenderGlobalFadeValueGet(void);
 void x3_xglRenderGlobalFadeValueSet(int fadeValue);
 void x3_xglRenderGlobalFadeSet(float red, float green, float blue, float alpha);

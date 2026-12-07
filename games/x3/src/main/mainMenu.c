@@ -38,6 +38,8 @@
 #include "main/xgl_font.h"
 #include "main/xgl_light.h"
 #include "main/xgl_render.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
 
 /* The clear colour of the main menu: black with the scene's own alpha, which the menu never changed. */
 #define MAIN_MENU_CLEAR_COLOR 0x80000000u
@@ -622,16 +624,26 @@ void x3_mainMenuDraw(void) {
             x3_xglFontResetState();
             gMainMenu->pageDraw[page]((u8)gMainMenu->pages[page].drawAlpha);
         }
-        if (gMainMenu->currentPage == page) {
-            gMainMenu->pages[page].drawAlpha += x3_gVsyncsPerFrame << 4;
-            if (gMainMenu->pages[page].drawAlpha >= 0x80) {
-                gMainMenu->pages[page].drawAlpha = 0x80;
+        /* PORT: a draw run between two logic frames (x3_StepDrawRun) keeps drawAlpha at its shown value. */
+        if (!x3_StepDrawRun) {
+            s16 alphaBefore;
+
+            x3_StepShownLogical(&gMainMenu->pages[page].drawAlpha);
+            alphaBefore = gMainMenu->pages[page].drawAlpha;
+            if (gMainMenu->currentPage == page) {
+                gMainMenu->pages[page].drawAlpha += x3_gVsyncsPerFrame << 4;
+                if (gMainMenu->pages[page].drawAlpha >= 0x80) {
+                    gMainMenu->pages[page].drawAlpha = 0x80;
+                }
+            } else {
+                gMainMenu->pages[page].drawAlpha -= x3_gVsyncsPerFrame << 4;
+                if (gMainMenu->pages[page].drawAlpha <= 0) {
+                    gMainMenu->pages[page].drawAlpha = 0;
+                }
             }
+            x3_StepShownMoved(&gMainMenu->pages[page].drawAlpha, X3_STEP_SHOWN_SHORT, &alphaBefore);
         } else {
-            gMainMenu->pages[page].drawAlpha -= x3_gVsyncsPerFrame << 4;
-            if (gMainMenu->pages[page].drawAlpha <= 0) {
-                gMainMenu->pages[page].drawAlpha = 0;
-            }
+            x3_StepShownAgain(&gMainMenu->pages[page].drawAlpha);
         }
     }
 
@@ -4479,8 +4491,11 @@ void x3_mainMenuScreenUpdate(void) {
     x3_stepValueTowardTarget(&gMainMenu->colorScaleStep);
     /* the global itself: through menu the last test reuses the stored tick instead of reading it again */
     if (gMainMenu->openingTick < 0xFF) {
+        u16 openingBefore = gMainMenu->openingTick;
+
         /* "* 2" loads the byte signed and shifts once */
         gMainMenu->openingTick += x3_gVsyncsPerFrame << 1;
+        x3_StepShownMoved(&gMainMenu->openingTick, X3_STEP_SHOWN_USHORT, &openingBefore);
         if (gMainMenu->openingTick == 0x50) {
             x3_xglPadSetRepeat(0, 0xF000, 10, 3);
         } else if (gMainMenu->openingTick >= 0x62) {
@@ -4550,7 +4565,12 @@ s32 x3_mainMenuScreenOpen(s32 requested) {
 /* Runs the menu one frame at a time until startPending is set: a status or loop abort sets it to 2, and while it is
    set swap command 0x1E (after an abort) or 5 is sent. Returns 0. */
 s32 x3_mainMenuLoop(s32 startOptions) {
-    do {
+    for (;;) {
+        /* PORT: a frame without the start of a logic frame draws the menu again (main/step_loop.h). */
+        if (!x3_menuStepLoopFrameBegin()) {
+            x3_menuStepLoopDrawRun(x3_mainMenuDraw);
+            continue;
+        }
         x3_mainMenuScreenUpdate();
         if (x3_menuPadSoftReset() != 0 || (GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_ABORT) != 0) {
             x3_gameAbortRequest();
@@ -4562,8 +4582,13 @@ s32 x3_mainMenuLoop(s32 startOptions) {
         x3_pxyEnableFlag8();
         x3_menuDrawListAdd(x3_mainMenuDraw);
         x3_databaseNoop();
-        x3_menuFrameStep();
-    } while (gMainMenu->startPending == 0);
+        if (gMainMenu->startPending != 0) {
+            x3_menuStepLoopLeave();
+            x3_menuFrameStep();
+            break;
+        }
+        x3_menuStepLoopFrameEnd();
+    }
     x3_menuTransitionEnd();
     return 0;
 }

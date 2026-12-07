@@ -35,6 +35,8 @@ MenuPadStatus *x3_menuPadStatusGet(void);
 
 /* Appends a function to the 2D draw list of the menu screens (null-terminated); a null argument clears the list. */
 void x3_menuDrawListAdd(CompletionCallback completionCallback);
+/* PORT: 1 while the menu draw list has callbacks queued for the render step (used by xgl_render.c in draw runs). */
+int x3_menuDrawListPending(void);
 
 /* Sets the level and the target level of stepped. */
 void x3_setSteppedValue(SteppedValue *stepped, s16 currentLevel, s16 targetLevel);
@@ -59,6 +61,12 @@ void x3_menuTransitionBegin(s32 argument);
 void x3_menuTransitionEnd(void);
 /* The menu frame step: pad update and one menu pulse step. */
 void x3_menuFrameStep(void);
+/* PORT: 60 Hz menu step-loop helpers (main/step_loop.h): advance menus by pieces at 120+ fps while staying
+ * bit-identical to x3_menuFrameStep at 30/60 fps. */
+int x3_menuStepLoopFrameBegin(void);
+void x3_menuStepLoopDrawRun(CompletionCallback draw);
+void x3_menuStepLoopFrameEnd(void);
+void x3_menuStepLoopLeave(void);
 
 /* Returns the menu pulse counter gMenuPulseCounter. */
 s32 x3_menuPulseCounterGet(void);

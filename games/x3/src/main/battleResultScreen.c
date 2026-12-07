@@ -23,6 +23,8 @@
 #include "main/cameraShared.h"
 #include "main/shardField.h"
 #include "main/xgl_font.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
 #include "x3_frame.h"
 
 
@@ -328,14 +330,35 @@ void x3_battleResultDrawPage(void) {
         rect.left = 29640;
         rect.top = 29928;
         for (i = 0; i < entryCount; i++) {
+            s32 drawnTimer;
+
             if (i == x3_gBattleResultBlock->activeEntryCount) {
                 rect.top += 80;
             }
             /* The left and top of rect are the card position. */
             x3_rosterEntryStatusCardDraw((ScreenPoint *)&rect, x3_gBattleResultBlock->entryId[i], 0, 0, 0);
-            x3_battleResultDrawRow(rect.top, x3_gBattleResultBlock->entryId[i], i, x3_gBattleResultBlock->levelTimer[i]);
-            if (x3_gBattleResultBlock->levelTimer[i] > 0) {
-                x3_gBattleResultBlock->levelTimer[i]--;
+            /* PORT: in a step loop, step levelTimer once per logic frame and interpolate between logic frames. */
+            if (!x3_StepShownNoting()) {
+                x3_battleResultDrawRow(rect.top, x3_gBattleResultBlock->entryId[i], i,
+                                       x3_gBattleResultBlock->levelTimer[i]);
+                if (x3_gBattleResultBlock->levelTimer[i] > 0) {
+                    x3_gBattleResultBlock->levelTimer[i]--;
+                }
+            } else {
+                if (!x3_StepDrawRun) {
+                    s32 timerBefore;
+
+                    x3_StepShownLogical(&x3_gBattleResultBlock->levelTimer[i]);
+                    timerBefore = x3_gBattleResultBlock->levelTimer[i];
+                    if (x3_gBattleResultBlock->levelTimer[i] > 0) {
+                        x3_gBattleResultBlock->levelTimer[i]--;
+                    }
+                    x3_StepShownMoved(&x3_gBattleResultBlock->levelTimer[i], X3_STEP_SHOWN_INT, &timerBefore);
+                } else {
+                    x3_StepShownAgain(&x3_gBattleResultBlock->levelTimer[i]);
+                }
+                drawnTimer = x3_gBattleResultBlock->levelTimer[i];
+                x3_battleResultDrawRow(rect.top, x3_gBattleResultBlock->entryId[i], i, drawnTimer);
             }
             rect.top += 768;
         }
@@ -748,9 +771,43 @@ enum ResultPayoutMode {
 
 enum ResultPayoutPhase { RESULT_PAYOUT_PHASE_WAIT = 0, RESULT_PAYOUT_PHASE_DRAIN = 1, RESULT_PAYOUT_PHASE_FINISH = 2 };
 
+static void battleResultUpdateOnce(void);
+
+/* PORT: wraps battleResultUpdateOnce to note animated fade/gauge values while a step loop is active. */
+void x3_battleResultUpdate(void) {
+    extern BattleResultBlock *x3_gBattleResultBlock;
+    u8 fontAlphaBefore[4];
+    u16 gaugeBefore;
+    u16 fadeBefore;
+    s32 messageFadeBefore[10];
+    s32 i;
+
+    if (!x3_StepShownNoting()) {
+        battleResultUpdateOnce();
+        return;
+    }
+    for (i = 0; i < 4; i++) {
+        fontAlphaBefore[i] = x3_gBattleResultBlock->fontAlpha[i];
+    }
+    gaugeBefore = x3_gBattleResultBlock->gaugeValue;
+    fadeBefore = x3_gBattleResultBlock->fadeValue;
+    for (i = 0; i < 10; i++) {
+        messageFadeBefore[i] = x3_gBattleResultBlock->messageFade[i];
+    }
+    battleResultUpdateOnce();
+    for (i = 0; i < 4; i++) {
+        x3_StepShownMoved(&x3_gBattleResultBlock->fontAlpha[i], X3_STEP_SHOWN_BYTE, &fontAlphaBefore[i]);
+    }
+    x3_StepShownMoved(&x3_gBattleResultBlock->gaugeValue, X3_STEP_SHOWN_USHORT, &gaugeBefore);
+    x3_StepShownMoved(&x3_gBattleResultBlock->fadeValue, X3_STEP_SHOWN_USHORT, &fadeBefore);
+    for (i = 0; i < 10; i++) {
+        x3_StepShownMoved(&x3_gBattleResultBlock->messageFade[i], X3_STEP_SHOWN_INT, &messageFadeBefore[i]);
+    }
+}
+
 /* Per-frame update of the result block gBattleResultBlock.block: fades the font alphas, then runs the mode machine
  * (RESULT_PAYOUT_MODE_*) and its phases (RESULT_PAYOUT_PHASE_*). */
-void x3_battleResultUpdate(void) {
+static void battleResultUpdateOnce(void) {
     extern BattleResultBlock *x3_gBattleResultBlock;
     extern s8 x3_gVsyncsPerFrame;
     s32 fontAlphaStep;
@@ -1283,7 +1340,12 @@ s32 x3_battleResultRun(s32 flags) {
         x3_battleResultLevelsApplyAll();
         return 0;
     }
-    do {
+    for (;;) {
+        /* PORT: a frame without the start of a logic frame draws the battle result screen again (main/step_loop.h). */
+        if (!x3_menuStepLoopFrameBegin()) {
+            x3_menuStepLoopDrawRun(x3_battleResultDrawPage);
+            continue;
+        }
         x3_battleResultUpdate();
         if (x3_menuPadSoftReset()) {
             x3_gameAbortRequest();
@@ -1293,8 +1355,13 @@ s32 x3_battleResultRun(s32 flags) {
             x3_menuTransitionBegin(30);
         }
         x3_menuDrawListAdd(x3_battleResultDrawPage);
-        ((void (*)())x3_menuFrameStep)();
-    } while (!isFinished());
+        if (isFinished()) {
+            x3_menuStepLoopLeave();
+            x3_menuFrameStep();
+            break;
+        }
+        x3_menuStepLoopFrameEnd();
+    }
     x3_menuTransitionEnd();
     return 0;
 }

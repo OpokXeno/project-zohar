@@ -31,6 +31,7 @@
 #include "main/xgl_pad.h"
 #include "main/xgl_render.h"
 #include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "main/itemNameLookup.h"
 #include "x3_memory.h"
 #include "main/menuBackground.h"
@@ -130,9 +131,13 @@ void x3_dataModeLeave(void);
 s32 x3_dataModeStateMachine(void);
 void x3_dataModeDraw(void);
 
-/* The drawer of the screen of the current mode, as the final packet callback it is. */
-static void dataModeDrawHook(XglPacket *packet) {
+/* The drawer of the screen of the current mode, as the final packet callback it is.
+ * PORT: exported so xgl_render.c can re-run it during draw runs between two logic frames. */
+void x3_dataModeDrawHook(XglPacket *packet) {
     (void)packet;
+    if (x3_StepDrawRun && x3_modelViewerStatusGet() != 0) {
+        return;
+    }
     x3_dataModeDraw();
 }
 
@@ -370,7 +375,7 @@ typedef struct StudioCameraHead {
  * set, and returns that flag. */
 s32 x3_dataModeStateMachine(void) {
     DataModeState *state = &x3_gDataModeScreen;
-    s8 frameFlag;
+    s8 frameFlag = 0;
     s8 frameFlagByte;
     StateSaveImage *placement = &x3_gSaveImage.savedState;
 
@@ -405,7 +410,7 @@ s32 x3_dataModeStateMachine(void) {
             } else if (frameFlagByte >= 0) {
                 state->progressValue = x3_storyProgressOrClearGet();
                 state->stateIndex = 2;
-                GAME_LOOP_HOOK = dataModeDrawHook;
+                GAME_LOOP_HOOK = x3_dataModeDrawHook;
             } else {
                 x3_dataModeRebuild();
                 x3_xglPadSetRepeat(0, 0xF00C, 0xA, 3);
@@ -414,13 +419,13 @@ s32 x3_dataModeStateMachine(void) {
                 state->swimsuitAllowed = x3_dataModeSwimsuitAllowed();
                 state->progressValue = x3_storyProgressOrClearGet();
                 state->stateIndex = 2;
-                GAME_LOOP_HOOK = dataModeDrawHook;
+                GAME_LOOP_HOOK = x3_dataModeDrawHook;
             }
             break;
         case 3:
             GAME_LOOP_HOOK = 0;
             x3_narrEvPlayEpisode(0);
-            GAME_LOOP_HOOK = dataModeDrawHook;
+            GAME_LOOP_HOOK = x3_dataModeDrawHook;
             x3_dataModeRebuild();
             state->stateIndex = 2;
             x3_xglPadSetRepeat(0, 0xF00C, 0xA, 3);
@@ -433,7 +438,7 @@ s32 x3_dataModeStateMachine(void) {
         case 4:
             GAME_LOOP_HOOK = 0;
             x3_narrEvPlayEpisode(1);
-            GAME_LOOP_HOOK = dataModeDrawHook;
+            GAME_LOOP_HOOK = x3_dataModeDrawHook;
             x3_dataModeRebuild();
             state->stateIndex = 2;
             x3_xglPadSetRepeat(0, 0xF00C, 0xA, 3);
@@ -444,7 +449,7 @@ s32 x3_dataModeStateMachine(void) {
         case 5:
             GAME_LOOP_HOOK = 0;
             x3_narrEvPlayEpisode(3);
-            GAME_LOOP_HOOK = dataModeDrawHook;
+            GAME_LOOP_HOOK = x3_dataModeDrawHook;
             state->stateIndex = 2;
             x3_xglPadSetRepeat(0, 0xF00C, 0xA, 3);
             if (x3_tuSceneSetupPoll() == 0) {
@@ -453,12 +458,31 @@ s32 x3_dataModeStateMachine(void) {
             break;
         case 1:
         default:
-            x3_runFrameCallbackAndGetFlag();
-            x3_xglSleep();
+            /* PORT: Data mode menus (outside the 3D model viewer) advance by pieces at 120+ fps. */
+            if (x3_modelViewerStatusGet() != 0) {
+                x3_StepLoopLeave();
+                x3_runFrameCallbackAndGetFlag();
+                x3_xglSleep();
+            } else {
+                if (!x3_StepLoopFrameBegin()) {
+                    x3_StepLoopDrawRunBegin();
+                    x3_StepLoopDrawRunEnd();
+                    continue;
+                }
+                x3_runFrameCallbackAndGetFlag();
+                if (state->frameCallbackFlag != 0 || state->stateIndex != 2 || x3_modelViewerStatusGet() != 0) {
+                    x3_StepLoopLeave();
+                    x3_xglSleep();
+                } else {
+                    x3_StepLoopShownForPicture();
+                    x3_StepLoopFrameEnd();
+                }
+            }
             break;
         }
         frameFlag = state->frameCallbackFlag;
     } while (frameFlag == 0);
+    x3_StepLoopLeave();
     return frameFlag;
 }
 
@@ -489,7 +513,7 @@ void x3_dataModeRebuild(void) {
     x3_gDataModeScreen.modelViewerHelpShown = 0;
     x3_sineWavesReset();
     x3_gDataModeScreen.frameCallbackFlag = 0;
-    GAME_LOOP_HOOK = dataModeDrawHook;
+    GAME_LOOP_HOOK = x3_dataModeDrawHook;
 }
 
 void x3_dataModeSaveAnswerClear(void);
@@ -631,8 +655,11 @@ void x3_xcBlockPointersReload(void) {
 
 /* Advances the block status and the fade-in frame counter of the Data mode state. */
 void x3_advanceCounter(void) {
+    s32 fadeBefore = x3_gDataModeScreen.fadeInFrame;
+
     x3_menuPulseAdvance();
     x3_gDataModeScreen.fadeInFrame = x3_gDataModeScreen.fadeInFrame + 1;
+    x3_StepShownMoved(&x3_gDataModeScreen.fadeInFrame, X3_STEP_SHOWN_INT, &fadeBefore);
 }
 
 /* Fade-in overlay of the Data mode background: alpha scales with fadeInFrame until the 16-frame fade is done. */
@@ -1860,7 +1887,7 @@ void x3_memoryCodeEventScreenDraw(void) {
     x3_memoryCodeEventBarDraw();
     x3_memoryCodeSceneBarDraw();
     x3_memoryCodePictureDraw();
-    if ((screenState->eventScreenPhase == 2) && (x3_memoryCodeDiscMessage() != 0)) {
+    if ((screenState->eventScreenPhase == 2) && (x3_memoryCodeDiscMessage() != 0) && !x3_StepDrawRun) {
         screenState->eventScreenPhase = 3;
     }
     x3_memoryCodeDiscMessage();

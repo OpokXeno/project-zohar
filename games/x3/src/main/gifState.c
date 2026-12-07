@@ -5,6 +5,8 @@
 #include "main/Packet.h"
 #include "main/gifState.h"
 #include "main/xgl_render.h"
+#include "main/gs_packet_setup.h"
+#include "main/xgl_thread.h"
 #include "main/xgl_2.h"
 #include "main/filter.h"
 #include "engine/zgs_console_float.h"
@@ -1348,8 +1350,10 @@ void x3_gifStateDrawCameraTravelBlur(XglPacket *packet) {
     for (; i < 3; i++) {
         delta.component[i] = (*position++ - x3_gifStateCameraPrevPosition[i]) * x3_gifStateTravelScale;
     }
-    for (i = 0; i < 3; i++) {
-        x3_gifStateCameraPrevPosition[i] = ((f32 *)&camera->travel.position)[i];
+    if (!x3_StepDrawRun) {
+        for (i = 0; i < 3; i++) {
+            x3_gifStateCameraPrevPosition[i] = ((f32 *)&camera->travel.position)[i];
+        }
     }
     x3_tiVu0LoadIdentityMatrix();
     x3_xglCurMulRotateY(camera->travel.rotation.y);
@@ -1476,6 +1480,9 @@ void x3_gifStateEnableFlag(void) {
 void x3_gifStateUpdateGlowCallback(void) {
     extern int x3_pxyGlowPendingGet(void);
 
+    if (x3_StepDrawRun) {
+        return;
+    }
     if (x3_pxyGlowPendingGet() != 0 && x3_gifStateGlowHold == 0) {
         x3_gRenderStateBlock.finalPacketCallbacks[2] = x3_gifStateDrawEchoBlur;
         return;
@@ -1483,6 +1490,96 @@ void x3_gifStateUpdateGlowCallback(void) {
     x3_gRenderStateBlock.finalPacketCallbacks[2] = 0;
     x3_pageDone();
     x3_gifStateGlowHold = 0;
+}
+
+/*
+ * PORT: the effect of slot 11 (X3_RENDER_HOOK_GIF_STATE) in a loop that advances by pieces (as Episode II's
+ * x2_gifStateModeDraw). On a logic frame it snapshots x3_gifStatus, the RNG state, x3_gifBlurMinScale, the hook and
+ * the previous ratio (with a cut guard when the hook changes or ratio increases); on between-frame draw runs it
+ * restores the snapshot with the interpolated ratio and RNG, invokes the hook, and restores live state.
+ */
+static GifStatusBlock gifModeKeptStatus;
+static unsigned long long gifModeKeptRandom;
+static f32 gifModeKeptBlurMinScale;
+static XglRenderFadeCallback gifModeKeptHook;
+static f32 gifModeKeptFromRatio;
+static uint64_t gifModeKeptLogic = ~(uint64_t)0;
+
+void x3_gifStateModeDraw(XglPacket *packet) {
+    const XglRenderFadeCallback hook = x3_gRenderStateBlock.finalPacketCallbacks[X3_RENDER_HOOK_GIF_STATE];
+    GifStatusBlock status;
+    unsigned long long random;
+    f32 blurMinScale;
+
+    if (!x3_StepDrawRun) {
+        if (!zstep_active()) {
+            if (hook != 0) {
+                hook(packet);
+            }
+            return;
+        }
+        {
+            const uint64_t logic = x3_xglStepPictureLogicFrame();
+            f32 fromRatio = x3_gifStatus.ratio;
+
+            if (gifModeKeptLogic != ~(uint64_t)0 && gifModeKeptLogic + 1 == logic && gifModeKeptHook == hook &&
+                x3_gifStatus.ratio <= gifModeKeptStatus.ratio) {
+                fromRatio = gifModeKeptStatus.ratio;
+            }
+            gifModeKeptStatus = x3_gifStatus;
+            gifModeKeptRandom = x3_xglRandStateGet();
+            gifModeKeptBlurMinScale = x3_gifBlurMinScale;
+            gifModeKeptHook = hook;
+            gifModeKeptFromRatio = fromRatio;
+            gifModeKeptLogic = logic;
+
+            if (hook == 0) {
+                return;
+            }
+            if (x3_StepShown >= 1.0f || fromRatio == x3_gifStatus.ratio) {
+                hook(packet);
+                return;
+            }
+            /* Advance live state and RNG identically to 30 fps without emitting draws, then draw at the
+             * interpolated ratio from the snapshot and restore live post-step state. */
+            x3_frame_mute(1);
+            hook(packet);
+            x3_frame_mute(0);
+
+            status = x3_gifStatus;
+            random = x3_xglRandStateGet();
+            blurMinScale = x3_gifBlurMinScale;
+
+            x3_gifStatus = gifModeKeptStatus;
+            x3_gifStatus.ratio = fromRatio + (gifModeKeptStatus.ratio - fromRatio) * x3_StepShown;
+            x3_xglRandStateSet(gifModeKeptRandom);
+            x3_gifBlurMinScale = gifModeKeptBlurMinScale;
+            hook(packet);
+
+            x3_gifStatus = status;
+            x3_xglRandStateSet(random);
+            x3_gifBlurMinScale = blurMinScale;
+            return;
+        }
+    }
+    if (hook == 0 || hook != gifModeKeptHook) {
+        return;
+    }
+    status = x3_gifStatus;
+    random = x3_xglRandStateGet();
+    blurMinScale = x3_gifBlurMinScale;
+
+    x3_gifStatus = gifModeKeptStatus;
+    if (zstep_active() && x3_StepShown < 1.0f && gifModeKeptFromRatio != gifModeKeptStatus.ratio) {
+        x3_gifStatus.ratio = gifModeKeptFromRatio + (gifModeKeptStatus.ratio - gifModeKeptFromRatio) * x3_StepShown;
+    }
+    x3_xglRandStateSet(gifModeKeptRandom);
+    x3_gifBlurMinScale = gifModeKeptBlurMinScale;
+    hook(packet);
+
+    x3_gifStatus = status;
+    x3_xglRandStateSet(random);
+    x3_gifBlurMinScale = blurMinScale;
 }
 
 float x3_gifStateCameraPrevPosition[12] = {0};

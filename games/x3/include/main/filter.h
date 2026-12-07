@@ -28,6 +28,8 @@ void x3_xglSetPacketBudgetMargin(f32 offsetAmount);
 
 /* filter.c: the slot records. The setup words go in as a pointer to 15 words. */
 void x3_slotSystemInit(void);
+void x3_slotSendFrame(XglPacket *packet);
+void x3_slotSetFixedValue(XglPacket *packet);
 s32 x3_slotSetupMode0(s32 slotIndex, s32 setupValue, const void *setup);
 s32 x3_slotSetupMode1(s32 slotIndex, s32 setupValue, const void *setup);
 s32 x3_slotUpdateMode0(s32 slotIndex, s32 updateValue, const void *setup);
@@ -64,6 +66,8 @@ void x3_gifStateReset(void);
 void x3_gifStateSetTimings(int echoPattern, int echoAlphaBase, int echoPassCount);
 void x3_gifStateResetTimings(void);
 void x3_gifStateUpdateGlowCallback(void);
+void x3_gifStateDrawEchoBlur(XglPacket *packet);
+void x3_gifStateModeDraw(XglPacket *packet);
 void x3_gifStateDrawRadialBlur(XglPacket *packet);
 void x3_gifStateDrawRing(XglPacket *packet);
 void x3_gifStateDrawCameraQuad(XglPacket *packet);

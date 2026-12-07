@@ -6,6 +6,10 @@
 #include "main/xgl_pad.h"
 #include "gs.h"
 #include "main/xgl_render.h"
+#include "main/nml_model_set.h"
+#include "main/xenoActor.h"
+#include "main/xgl_studio.h"
+#include "main/xgl_thread.h"
 #include "main/optionsSceneReturn.h"
 #include "main/xgl_cd.h"
 #include "main/XenoActorEvent.h"
@@ -923,12 +927,41 @@ void x3_sefFrameUpdate(void);
 
 const char x3_gEventViewerInitText[16] = "$init;";
 
+/*
+ * PORT: a frame that holds no start of a logic frame draws the event scene again as the logic
+ * frame before it left it, with no time gone by (x3_StepDrawRun): the cameras and the actors at
+ * the part of the logic frame that the picture shows (whole on a camera cut), the settings of the
+ * model library's frame that the logic frame gave, and in the render step what the logic frame's
+ * hooks (captions, effects, filters) and text drew.
+ */
+static int eventViewerCutFrame;
+
+static void eventViewerDrawRun(void) {
+    const float shown = eventViewerCutFrame ? 1.0f : x3_StepReached;
+
+    x3_StepDrawRun = 1;
+    x3_StepShown = shown;
+    x3_xglStudioStepShow(shown);
+    x3_pxyFrameSettingsAgain();
+    x3_XenoActorDrawAgainBegin();
+    x3_XenoActorDisp();
+    x3_xglSleepFrame();
+    x3_StepDrawRun = 0;
+}
+
 /* Plays the event eventName. Unless mode bit 0x10 is set it exits when the name differs from buffer C of the event
  * descriptor; otherwise it starts the player and runs the frame loop until the event ends, START+SELECT soft-resets
- * or the pause button of the paused player ends it, then leaves through eventViewerStop. */
+ * or the pause button of the paused player ends it, then leaves through eventViewerStop.
+ *
+ * PORT: a frame shorter than a logic frame advances in pieces (zstep.h). The event player runs its logic frame on the
+ * piece that starts one, and a frame that holds no start of a logic frame runs the draw code again
+ * (eventViewerDrawRun). A camera cut frame shows whole (1.0f) so cameras and actors snap crisply across cuts. */
 void x3_eventViewerRunEvent(const char *eventName) {
     XglCamera *camera;
     s32 syncFlag;
+    s32 ranFrame;
+    s32 prevCut;
+    s32 cut;
 
     camera = x3_xglStudioGetCamera2(0);
     x3_poolBlockWalkReport();
@@ -938,9 +971,19 @@ void x3_eventViewerRunEvent(const char *eventName) {
             x3_gameAbortRequest();
         } else {
             syncFlag = 1;
+            ranFrame = 0;
+            prevCut = -2;
+            eventViewerCutFrame = 0;
             x3_eventViewerInit();
             x3_eventViewerBoot();
             for (;;) {
+                if (!x3_xglStepFrameBegin()) {
+                    eventViewerDrawRun();
+                    continue;
+                }
+                if (ranFrame != 0 && x3_eventViewerIsFinished() != 0) {
+                    break;
+                }
                 if ((x3_PadData[0].heldAndPressed & 0x0800010CULL) == 0x0800010CULL) {
                     x3_gameAbortRequest();
                     break;
@@ -955,16 +998,25 @@ void x3_eventViewerRunEvent(const char *eventName) {
                 /* The original passed camera, which eventViewerPauseToggle does not take. */
                 x3_eventViewerPauseToggle();
                 x3_eventViewerFrameStep();
+                cut = x3_xevCurrentCut();
+                eventViewerCutFrame = (cut != prevCut);
+                prevCut = cut;
+                x3_StepShown = eventViewerCutFrame ? 1.0f : x3_StepReached;
                 x3_XenoActorDoit();
                 x3_XenoActorDisp();
                 if (x3_gEventViewerHoldFlag != syncFlag) {
                     x3_sefFrameUpdate();
                 }
-                x3_xglSleep();
-                if (x3_eventViewerIsFinished() != 0) {
-                    break;
-                }
+                /* PORT: what the logic frame set in the model library and the cameras it left, for the
+                 * pictures of the rest of the logic frame, and the cameras of this picture. */
+                x3_pxyFrameSettingsKeep();
+                x3_xglStudioStepKeep(x3_xglStepLogicFrame());
+                x3_xglStudioStepShow(eventViewerCutFrame ? 1.0f : x3_StepReached);
+                ranFrame = 1;
+                x3_xglSleepFrame();
             }
+            x3_StepShown = 1.0f;
+            eventViewerCutFrame = 0;
         }
         x3_eventViewerStop();
     } while (0);

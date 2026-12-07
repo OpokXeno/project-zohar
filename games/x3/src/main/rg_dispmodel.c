@@ -9,6 +9,9 @@
  * RgDispModelNextByKind ends at the end of the table, not at the address of the buffer after it. */
 #include "common.h"
 
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
 #include "shared.h"
 #include "quadword.h"
 #include "vu0_macro.h"
@@ -22,6 +25,8 @@
 #include "main/stageState.h"
 #include "main/xenoActor.h"
 #include "main/rg_dispmodel.h"
+#include "main/xgl_thread.h"
+#include "x3_step_audit.h"
 /* m_math.h is not used here: the calls below pass the matrices as plain addresses (see the report) */
 Vector4 *x3_MMathCalcDirVector(AlignedVector4 *direction, const Vector4 *from, const AlignedVector4 *to);
 Vector4 *x3_MMathApplyMatrix(void *dst, void *matrix, void *src);
@@ -78,9 +83,185 @@ extern RgDispModel x3_gMapUnitTable[RG_DISPMODEL_SLOT_COUNT];
 /* Scaffold data of rg_dispmodel, named by its splat label (no config/symbols name exists). */
 static int gMapUnitCount;
 
+/*
+ * PORT: the parts of the stage's sub-scene model between two logic frames (doors, elevators,
+ * breakable and child map parts). The map units write their part transforms directly into the
+ * matrix table of GameStateBlock.subSceneData once per logic frame. On each logic frame before
+ * XenoActorDisp, x3_mapUnitPartsStepKeep snapshots the matrix table, pairing each entry with the
+ * logic frame before unless its move jumps beyond MAP_PART_STEP_PLACE. For a picture at r < 1,
+ * x3_mapUnitPartsStepShow writes the interpolated matrices (x3_XenoActorStepMatrixAt) into the
+ * table before XenoActorDisp, and x3_mapUnitPartsStepRestore puts the logic frame's matrices back
+ * after the render step flushes them (xgl_thread.c).
+ */
+#define MAP_PART_STEP_PLACE 8.0f
+
+static struct {
+    SceneData *table;
+    int count;
+    unsigned long long logic, logicBefore;
+    Matrix4 *now, *before;
+    float *move;
+    unsigned char *paired;
+    int shown;
+} mapParts = {0, 0, ~0ull, ~0ull, 0, 0, 0, 0, 0};
+static unsigned int mapPartsStepChecks;
+
+static float mapPartMatrixDistance(const Matrix4 a, const Matrix4 b) {
+    float dx = a[3][0] - b[3][0], dy = a[3][1] - b[3][1], dz = a[3][2] - b[3][2];
+
+    return zgs_console_sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+static int mapPartsGetTable(SceneData **tableOut, Matrix4 **entriesOut, int *countOut) {
+    GameStateBlock *state = x3_stateBlockGet();
+    SceneData *table;
+
+    if (state == 0 || state->stageModel == 0 || state->sceneData == 0 || state->sceneData->subSceneOffset == 0 ||
+        state->subSceneData == 0 || state->subSceneData->matrixTableOffset == 0 || state->subSceneRecordCount <= 0) {
+        return 0;
+    }
+    table = state->subSceneData;
+    *tableOut = table;
+    *entriesOut = (Matrix4 *)((u8 *)table + table->matrixTableOffset);
+    *countOut = state->subSceneRecordCount;
+    return 1;
+}
+
+void x3_mapUnitPartsStepRestore(void) {
+    SceneData *table;
+    Matrix4 *entries;
+    int count;
+
+    if (!mapParts.shown) {
+        return;
+    }
+    mapParts.shown = 0;
+    if (mapPartsGetTable(&table, &entries, &count) && table == mapParts.table && count == mapParts.count &&
+        mapParts.now != 0) {
+        memcpy(entries, mapParts.now, (size_t)count * sizeof(Matrix4));
+    }
+}
+
+void x3_mapUnitPartsStepKeep(unsigned long long logic) {
+    SceneData *table;
+    Matrix4 *entries;
+    Matrix4 *swap;
+    int count;
+    int i;
+
+    if (mapParts.shown) {
+        x3_mapUnitPartsStepRestore();
+    }
+    if (!zstep_active()) {
+        return;
+    }
+    if (!mapPartsGetTable(&table, &entries, &count)) {
+        mapParts.logic = mapParts.logicBefore = ~0ull;
+        return;
+    }
+    if (mapParts.table != table || mapParts.count != count) {
+        free(mapParts.now);
+        free(mapParts.before);
+        free(mapParts.move);
+        free(mapParts.paired);
+        mapParts.now = (Matrix4 *)calloc((size_t)count, sizeof(Matrix4));
+        mapParts.before = (Matrix4 *)calloc((size_t)count, sizeof(Matrix4));
+        mapParts.move = (float *)calloc((size_t)count, sizeof(float));
+        mapParts.paired = (unsigned char *)calloc((size_t)count, 1);
+        mapParts.table = table;
+        mapParts.count =
+            mapParts.now != 0 && mapParts.before != 0 && mapParts.move != 0 && mapParts.paired != 0 ? count : 0;
+        mapParts.logic = mapParts.logicBefore = ~0ull;
+    }
+    if (mapParts.count == 0 || mapParts.logic == logic) {
+        return;
+    }
+    swap = mapParts.before;
+    mapParts.before = mapParts.now;
+    mapParts.now = swap;
+    mapParts.logicBefore = mapParts.logic;
+    mapParts.logic = logic;
+    memcpy(mapParts.now, entries, (size_t)count * sizeof(Matrix4));
+    for (i = 0; i < count; i++) {
+        const int follows = mapParts.logicBefore != ~0ull && mapParts.logicBefore + 1 == logic;
+        const float move = follows ? mapPartMatrixDistance(mapParts.before[i], mapParts.now[i]) : 0.0f;
+
+        mapParts.paired[i] = (unsigned char)(follows && move <= 2.0f * mapParts.move[i] + MAP_PART_STEP_PLACE);
+        mapParts.move[i] = move;
+    }
+}
+
+void x3_mapUnitPartsStepShow(float r) {
+    SceneData *table;
+    Matrix4 *entries;
+    int count;
+    int moved = 0;
+    int i;
+
+    if (!zstep_active() || !(r < 1.0f)) {
+        return;
+    }
+    if (mapParts.count == 0 || mapParts.logic != x3_xglStepLogicFrame()) {
+        return;
+    }
+    if (!mapPartsGetTable(&table, &entries, &count) || table != mapParts.table || count != mapParts.count) {
+        return;
+    }
+    for (i = 0; i < count && !moved; i++) {
+        moved = mapParts.paired[i] && memcmp(mapParts.before[i], mapParts.now[i], sizeof(Matrix4)) != 0;
+    }
+    if (!moved) {
+        return;
+    }
+    for (i = 0; i < count; i++) {
+        if (mapParts.paired[i] && memcmp(mapParts.before[i], mapParts.now[i], sizeof(Matrix4)) != 0) {
+            x3_XenoActorStepMatrixAt(entries[i], mapParts.before[i], mapParts.now[i], r);
+        } else {
+            memcpy(entries[i], mapParts.now[i], sizeof(Matrix4));
+        }
+    }
+    mapParts.shown = 1;
+}
+
+void x3_mapUnitPartsStepAudit(unsigned long long logic, float reached) {
+    int i;
+
+    if (mapParts.count == 0 || mapParts.logic + 1 != logic) {
+        return;
+    }
+    for (i = 0; i < mapParts.count; i++) {
+        Matrix4 shown;
+        float place;
+        float turn = 0.0f;
+        int row, column;
+
+        if (!mapParts.paired[i]) {
+            continue;
+        }
+        x3_XenoActorStepMatrixAt(shown, mapParts.before[i], mapParts.now[i], reached >= 1.0f ? 1.0f : reached);
+        for (row = 0; row < 3; row++) {
+            for (column = 0; column < 3; column++) {
+                const float d = fabsf(shown[row][column] - mapParts.now[i][row][column]);
+
+                if (d > turn) {
+                    turn = d;
+                }
+            }
+        }
+        place = mapPartMatrixDistance(shown, mapParts.now[i]);
+        x3_step_pose_count(X3_STEP_POSE_MAP_OBJECT, ++mapPartsStepChecks);
+        if (fabsf(reached - 1.0f) > 1.0e-4f || place > 1.0e-3f || turn > 1.0e-4f) {
+            x3_step_pose_mismatch(X3_STEP_POSE_MAP_OBJECT, i, mapParts.logic, reached, place, turn);
+        }
+    }
+}
+
 /* Empties the unit table: sets the unit count gMapUnitCount to 0 and clears all 255 slots (called when the field starts
  * and when a scene is set up or left, so units never survive a change of place). */
 void x3_mapUnitTableClear(void) {
+    x3_mapUnitPartsStepRestore();
+    mapParts.table = 0;
+    mapParts.logic = mapParts.logicBefore = ~0ull;
     gMapUnitCount = 0;
     memset(x3_gMapUnitTable, 0, sizeof(x3_gMapUnitTable));
 }

@@ -31,6 +31,8 @@
 #include "main/xgl_jpeg.h"
 #include "main/xgl_mc_request.h"
 #include "main/xgl_render.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
 #include "x3_draw.h"
 #include "x3_frame.h"
 #include "x3_memory.h"
@@ -576,6 +578,35 @@ void x3_logoRequestResidentFiles(void) {
     x3_xcLoadFile(&command);
 }
 
+/*
+ * PORT: the slides run as a loop of pieces: each picture draws the slide with its brightness on its way from the
+ * logic frame before's to the logic frame's (a new slide starts from its own).
+ */
+static const CreditPicture *logoShownPicture;
+static int logoShownFrom;
+static int logoShownTo;
+
+static void logoDrawShown(void) {
+    x3_logoDrawCreditBand(logoShownPicture, x3_StepShownBetween(logoShownFrom, logoShownTo, x3_StepShown));
+}
+
+/* The brightness of the slide in this logic frame, drawn at the part of it that the picture shows. */
+static void logoDrawStep(const CreditPicture *picture, int brightness) {
+    logoShownFrom = picture == logoShownPicture ? logoShownTo : brightness;
+    logoShownTo = brightness;
+    logoShownPicture = picture;
+    logoDrawShown();
+}
+
+/* The pictures before the next logic frame's start, then the frame that holds it. */
+static void logoFrameBegin(void) {
+    while (!x3_StepLoopFrameBegin()) {
+        x3_StepLoopDrawRunBegin();
+        logoDrawShown();
+        x3_StepLoopDrawRunEnd();
+    }
+}
+
 /* Reads mnu\credit.bin, decodes its JPEG pictures and shows each of them with a fade in, a hold and a fade out.
  *
  * The file starts with a table of 32-bit words, one per picture. The first word is the size of the table in bytes and
@@ -654,6 +685,7 @@ void x3_logoShowSlides(void) {
     }
 
     i = 0;
+    logoShownPicture = 0;
     x3_gCreditFadeColor = CREDIT_FADE_BLACK;
     if (bandCount != 0) {
         do {
@@ -661,6 +693,7 @@ void x3_logoShowSlides(void) {
             picture = &pictures[i];
             fadeLevel = 0;
             do {
+                logoFrameBegin();
                 switch (creditState) {
                 case CREDIT_STATE_START:
                     fadeLevel = 0;
@@ -669,14 +702,14 @@ void x3_logoShowSlides(void) {
                 case CREDIT_STATE_FADE_IN:
                     brightness = fadeLevel;
                     fadeLevel += CREDIT_FADE_STEP;
-                    x3_logoDrawCreditBand(picture, brightness);
+                    logoDrawStep(picture, brightness);
                     if (fadeLevel < CREDIT_FADE_MAX)
                         break;
                     fadeLevel = CREDIT_HOLD_FRAMES;
                     creditState = CREDIT_STATE_HOLD;
                     /* fall through */
                 case CREDIT_STATE_HOLD:
-                    x3_logoDrawCreditBand(picture, CREDIT_FADE_MAX);
+                    logoDrawStep(picture, CREDIT_FADE_MAX);
                     if (x3_PadData[0].pressed & (PAD_START | PAD_CROSS | PAD_CIRCLE)) {
                         creditState = CREDIT_STATE_DONE;
                         break;
@@ -696,12 +729,12 @@ void x3_logoShowSlides(void) {
                 case CREDIT_STATE_FADE_OUT:
                     brightness = fadeLevel;
                     fadeLevel -= CREDIT_FADE_STEP;
-                    x3_logoDrawCreditBand(picture, brightness);
+                    logoDrawStep(picture, brightness);
                     if (fadeLevel <= 0)
                         creditState = CREDIT_STATE_DONE;
                     break;
                 }
-                x3_xglSleep();
+                x3_StepLoopFrameEnd();
             } while (creditState != CREDIT_STATE_DONE);
             /* The original's index goes from 0 to 2: the second picture of the file is never shown. */
             if (i == 0) {
@@ -710,6 +743,8 @@ void x3_logoShowSlides(void) {
             i++;
         } while (i < bandCount);
     }
+    x3_StepLoopFinish(logoDrawShown);
+    logoShownPicture = 0;
     x3_gCreditFadeColor = CREDIT_FADE_BLACK;
     x3_logoDrawCreditBand(0, 0);
     x3_xglSleep();

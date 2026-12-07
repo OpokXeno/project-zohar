@@ -11,6 +11,7 @@
 #include "main/menuStatusWindows.h"
 #include "main/equipSkill.h"
 #include "main/skillBoardDraw.h"
+#include "main/xgl_thread.h"
 #include "x3_ui2d.h"
 
 #include "main/xglFontEscape.h"
@@ -486,7 +487,10 @@ void x3_skillBoardDrawPasses(CameraActor *board) {
     s32 savedAlphaScale;
 
     savedAlphaScale = x3_xglFontGetAlphaScale();
-    x3_skillBoardAnchorUpdate(board);
+    /* PORT: a draw run between two logic frames (x3_StepDrawRun) keeps the skill board camera spring. */
+    if (!x3_StepDrawRun) {
+        x3_skillBoardAnchorUpdate(board);
+    }
     x3_skillBoardCellsRender(board, 0);
     x3_xglFontSetAlphaScale(savedAlphaScale);
     x3_skillBoardGridDraw(board, 0);

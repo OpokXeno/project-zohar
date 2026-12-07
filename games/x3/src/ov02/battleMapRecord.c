@@ -14,6 +14,9 @@ unsigned short x3_xglSRand(void);
 #include "main/undulate.h"
 #include "main/xenoActor.h"
 #include "main/xgl_2.h"
+#include "main/nml_model_set.h"
+#include "main/xgl_studio.h"
+#include "main/xgl_thread.h"
 
 struct XenoActor;
 
@@ -48,11 +51,40 @@ void x3_battleCameraUpdate(void);
 void x3_XenoActorDisp(void);
 void x3_sceneFrameUpdate(void);
 
+/*
+ * PORT: a frame that holds no start of a logic frame draws the battle again as the logic frame
+ * before it left it, with no time gone by (x3_StepDrawRun): the cameras and the actors at the
+ * part of the logic frame that the picture shows, the settings of the model library's frame that
+ * the logic frame gave, and in the render step what the logic frame's hooks and text drew.
+ */
+static void battleSceneDrawRun(void) {
+    x3_StepDrawRun = 1;
+    x3_StepShown = x3_StepReached;
+    x3_xglStudioStepShow(x3_StepReached);
+    x3_pxyFrameSettingsAgain();
+    x3_XenoActorDrawAgainBegin();
+    x3_XenoActorDisp();
+    x3_xglSleepFrame();
+    x3_StepDrawRun = 0;
+}
+
 /* The battle scene loop: runs the per-frame updates until the soft reset is pressed or battleSceneIsDone says the
- * scene is over. Each frame that runs counts into gBattleSceneFrameCount. */
+ * scene is over. Each frame that runs counts into gBattleSceneFrameCount.
+ *
+ * PORT: a frame shorter than a logic frame advances in pieces (zstep.h). The battle runs its logic frame on the
+ * piece that starts one, and a frame that holds no start of a logic frame runs the battle's draw code again
+ * (battleSceneDrawRun). */
 void x3_battleSceneLoop(void) {
     gBattleSceneLoopState = 0;
-    while (x3_battleSoftResetPressed() == 0) {
+    for (;;) {
+        if (!x3_xglStepFrameBegin()) {
+            battleSceneDrawRun();
+            continue;
+        }
+        x3_StepShown = x3_StepReached;
+        if (x3_battleSoftResetPressed() != 0) {
+            break;
+        }
         x3_pxySetFieldMode(1);
         x3_pxyEnableFlag8();
         x3_battleMapColorApply();
@@ -72,8 +104,14 @@ void x3_battleSceneLoop(void) {
             }
             gBattleSceneFrameCount++;
         }
-        x3_xglSleep();
+        /* PORT: what the logic frame set in the model library and the cameras it left, for the
+         * pictures of the rest of the logic frame, and the cameras of this picture. */
+        x3_pxyFrameSettingsKeep();
+        x3_xglStudioStepKeep(x3_xglStepLogicFrame());
+        x3_xglStudioStepShow(x3_StepReached);
+        x3_xglSleepFrame();
     }
+    x3_StepShown = 1.0f;
 }
 
 #include "main/pad_data.h"

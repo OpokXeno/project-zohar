@@ -14,6 +14,8 @@
 #include "main/optionsSceneReturn.h"
 #include "main/Packet.h"
 #include "main/xgl_render.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
 #include "main/xgl_pad.h"
 #include "main/control_entry.h"
 #include "main/messageRuntime.h"
@@ -1360,6 +1362,26 @@ int x3_screenTextTableLoad(u8 *location, s32 textTag, char **texts, int maxTexts
 /* The texts of the screen text table of the intermission and the disc change screens. */
 static char *screenTexts[SCREEN_TEXT_MAX];
 
+/* PORT: the fades of these screens in a loop that advances by pieces (main/step_loop.h). The level steps once per logic
+ * frame; a picture between two logic frames draws it on its way from the level that the logic frame before drew, and
+ * a frame without a logic frame's start draws the image and the fade again. */
+static void gameOverFadeDraw(u8 *framebuffer, int from, int to, int back) {
+    const int shown = x3_StepShownBetween(from, to, x3_StepShown);
+
+    x3_DrawImage(framebuffer);
+    if (back) {
+        x3_DrawBack(shown);
+    } else {
+        gameOverDrawFade(shown);
+    }
+}
+
+static void gameOverFadeDrawRun(u8 *framebuffer, int from, int to, int back) {
+    x3_StepLoopDrawRunBegin();
+    gameOverFadeDraw(framebuffer, from, to, back);
+    x3_StepLoopDrawRunEnd();
+}
+
 /* Game over screen: decodes its picture, fades it in from the previous frame, waits at least 121 frames for START or
  * CIRCLE, then fades it out (Cd - Cs * FIX, FIX rising to 0xFF). */
 void x3_gameOverScreen(void) {
@@ -1368,6 +1390,8 @@ void x3_gameOverScreen(void) {
     JpegDecodeControl jpegRequest;
     int fade;
     int idleFrames;
+    int shownFrom;
+    int drawn;
 
     x3_soundChannelsReset();
     x3_soundSlotsReset();
@@ -1383,7 +1407,14 @@ void x3_gameOverScreen(void) {
     x3_xglJpegDecode(&jpegRequest);
     fade = 0x80;
     idleFrames = 0;
+    shownFrom = fade;
     for (;;) {
+        /* PORT: a frame without a logic frame's start draws the fade again (gameOverFadeDraw). */
+        if (!x3_StepLoopFrameBegin()) {
+            gameOverFadeDrawRun(screenBuffer, shownFrom, fade, 1);
+            continue;
+        }
+        shownFrom = fade;
         if (fade > 0) {
             fade -= 2;
         } else {
@@ -1392,16 +1423,24 @@ void x3_gameOverScreen(void) {
                 break;
             }
         }
-        x3_DrawImage(screenBuffer);
-        x3_DrawBack(fade);
-        x3_xglSleep();
+        gameOverFadeDraw(screenBuffer, shownFrom, fade, 1);
+        x3_StepLoopFrameEnd();
     }
+    x3_StepLoopLeave();
     x3_xglSleep();
     fade = 4;
+    drawn = fade;
+    shownFrom = fade;
     do {
-        x3_DrawImage(screenBuffer);
-        gameOverDrawFade(fade);
-        x3_xglSleep();
+        /* PORT: as the fade-in above; the level drawn is the one before its step. */
+        if (!x3_StepLoopFrameBegin()) {
+            gameOverFadeDrawRun(screenBuffer, shownFrom, drawn, 0);
+            continue;
+        }
+        shownFrom = drawn;
+        drawn = fade;
+        gameOverFadeDraw(screenBuffer, shownFrom, drawn, 0);
+        x3_StepLoopFrameEnd();
         if (fade >= 0xFF) {
             break;
         }
@@ -1410,6 +1449,7 @@ void x3_gameOverScreen(void) {
             fade = 0xFF;
         }
     } while (1);
+    x3_StepLoopLeave();
     x3_soundSlotsReset();
     x3_xglSleep();
     x3_xglSleep();
@@ -1443,6 +1483,7 @@ void x3_intermissionScreenRun(void) {
     int fade;
     int holdFrames;
     int quit;
+    int shownFrom;
 
     quit = 0;
     if ((GAME_LOOP_BLOCK->loopFlags & LOOP_FLAG_ABORT) != 0) {
@@ -1474,7 +1515,14 @@ void x3_intermissionScreenRun(void) {
     x3_xglSleep();
     fade = 0x80;
     holdFrames = 0;
+    shownFrom = fade;
     for (;;) {
+        /* PORT: a frame without a logic frame's start draws the fade again (gameOverFadeDraw). */
+        if (!x3_StepLoopFrameBegin()) {
+            gameOverFadeDrawRun(screenBuffer, shownFrom, fade, 1);
+            continue;
+        }
+        shownFrom = fade;
         if (fade > 0) {
             fade -= 2;
         } else {
@@ -1483,10 +1531,10 @@ void x3_intermissionScreenRun(void) {
                 break;
             }
         }
-        x3_DrawImage(screenBuffer);
-        x3_DrawBack(fade);
-        x3_xglSleep();
+        gameOverFadeDraw(screenBuffer, shownFrom, fade, 1);
+        x3_StepLoopFrameEnd();
     }
+    x3_StepLoopLeave();
     x3_soundSlotStop(1);
     x3_soundSlotSetVolume(1, -1, 0);
     x3_soundSlotStartNumbered(1, x3_gIntermissionSoundName);
@@ -1945,12 +1993,28 @@ void x3_synopsisShow(void) {
     }
 }
 
+/* PORT: draws the synopsis crossfade at the interpolated alpha for a picture between two logic frames. */
+static void synopsisCrossfadeDraw(int from, int to) {
+    char labelBuffer[256];
+    const int shown = x3_StepShownBetween(from, to, x3_StepShown);
+
+    x3_frame_layer_begin(ZR_LAYER_INTERFACE);
+    x3_picture_black_sides();
+    x3_frame_layer_end();
+    x3_GameSynopsisDrawPanel(&synopsisCrossfadeState.panel, 512 - synopsisCrossfadeState.panel.width,
+                             448 - synopsisCrossfadeState.panel.height, 128);
+    sprintf(labelBuffer, "$alpha0,1,0,1,0,%d;", 128 - shown);
+    x3_fontPrintLabelValue(labelBuffer, synopsisCrossfadeState.outTextAddress);
+    sprintf(labelBuffer, "$alpha0,1,0,1,0,%d;", shown);
+    x3_fontPrintLabelValue(labelBuffer, synopsisCrossfadeState.inTextAddress);
+}
+
 /* Crossfades the out and in synopsis text blocks over the panel, four alpha steps per frame, until CIRCLE or
  * CROSS is pressed (returns 0). SOFT_RESET sets the bit-26 flag and returns 1. Returns 0 at once while no
  * synopsis image is loaded. */
 int x3_GameSynopsisCrossfadeWait(void) {
-    char labelBuffer[256];
     int alpha;
+    int shownFrom;
 
     alpha = 0;
     if (synopsisCrossfadeState.imageAddress == 0) {
@@ -1958,30 +2022,34 @@ int x3_GameSynopsisCrossfadeWait(void) {
     }
     synopsisCrossfadeState.imageAddress = 0;
     x3_seVoiceStartDefault(4);
+    shownFrom = alpha;
     for (;;) {
-        x3_frame_layer_begin(ZR_LAYER_INTERFACE);
-        x3_picture_black_sides();
-        x3_frame_layer_end();
-        x3_GameSynopsisDrawPanel(&synopsisCrossfadeState.panel, 512 - synopsisCrossfadeState.panel.width,
-                                 448 - synopsisCrossfadeState.panel.height, 128);
+        if (!x3_StepLoopFrameBegin()) {
+            x3_StepLoopDrawRunBegin();
+            synopsisCrossfadeDraw(shownFrom, alpha);
+            x3_xglRenderFontAgain = 1;
+            x3_StepLoopDrawRunEnd();
+            x3_xglRenderFontAgain = 0;
+            continue;
+        }
+        shownFrom = alpha;
         alpha += 4;
         if (alpha > 128) {
             alpha = 128;
         }
-        sprintf(labelBuffer, "$alpha0,1,0,1,0,%d;", 128 - alpha);
-        x3_fontPrintLabelValue(labelBuffer, synopsisCrossfadeState.outTextAddress);
-        sprintf(labelBuffer, "$alpha0,1,0,1,0,%d;", alpha);
-        x3_fontPrintLabelValue(labelBuffer, synopsisCrossfadeState.inTextAddress);
+        synopsisCrossfadeDraw(shownFrom, alpha);
         if ((x3_PadData[0].heldAndPressed & PAD_SOFT_RESET) == PAD_SOFT_RESET) {
+            x3_StepLoopLeave();
             x3_gameAbortRequest();
             return 1;
         }
         if ((x3_PadData[0].pressed & (PAD_CIRCLE | PAD_CROSS)) == 0) {
-            x3_xglSleep();
+            x3_StepLoopFrameEnd();
         } else {
             break;
         }
     }
+    x3_StepLoopLeave();
     x3_seVoiceStartDefault(2);
     x3_frame_layer_begin(ZR_LAYER_INTERFACE);
     x3_picture_black_sides();

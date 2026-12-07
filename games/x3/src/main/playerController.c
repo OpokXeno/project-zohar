@@ -1,6 +1,8 @@
 #include "common.h"
 #include "shared.h"
+#include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include "vu0_macro.h"
 #include "quadword.h"
 #include "engine/zgs_vec.h"
@@ -19,6 +21,9 @@
 #include "main/soundCue.h"
 #include "main/stageState.h"
 #include "main/interactTargets.h"
+#include "main/playerController.h"
+#include "main/xgl_thread.h"
+#include "x3_step_audit.h"
 
 /* The player is the map unit of key 0 (kind 1) of the table (rg_dispmodel.h). Its controller state is the player block
  * RgDispModel.block.player (mapUnitKinds.h): the stick or d-pad deflection (inputMagnitude) drives the walk animation
@@ -308,12 +313,130 @@ void x3_playerMotionApply(RgDispModel *actor);
 void x3_XenoActorCheckMode(XenoActor *actor, int motionSlot);
 void x3_XenoActorWrapRotation(XenoActor *model);
 
+/*
+ * PORT: the player's own step on the pictures between two logic frames. The player update of a
+ * logic frame (x3_playerFrameUpdate -> x3_playerWalkModeUpdate / x3_playerModeOneUpdate) runs
+ * the original's whole step, and the game reads only its result. When the player moves or turns
+ * during that step, the logic frame keeps the pose before and after; a picture at r below 1 shows
+ * the player at the part r of its way via x3_XenoActorStepPlace, turning the shorter way round
+ * (with quarter-turn or larger snaps shown at once). If anything moves the player after its own
+ * step, x3_playerStepShow stands aside and lets the actor's own step interpolate it.
+ */
+static unsigned int playerStepChecks;
+
+static struct {
+    int kept;
+    unsigned long long logic;
+    XenoActor *actor;
+    Vector4 startPosition;
+    Vector4 startRotation;
+    Vector4 endPosition;
+    Vector4 endRotation;
+} playerStep;
+
+static void playerStepPoseAt(float r, Vector4 *positionOut, Vector4 *rotationOut) {
+    Vector4 position, rotation;
+    float turn;
+
+    if (r >= 1.0f) {
+        *positionOut = playerStep.endPosition;
+        *rotationOut = playerStep.endRotation;
+        return;
+    }
+    position = playerStep.startPosition;
+    position.x += (playerStep.endPosition.x - position.x) * r;
+    position.y += (playerStep.endPosition.y - position.y) * r;
+    position.z += (playerStep.endPosition.z - position.z) * r;
+    rotation = playerStep.endRotation;
+    turn = playerStep.endRotation.y - playerStep.startRotation.y;
+    /* The turn goes the shorter way round. */
+    while (turn > 3.1415927f) {
+        turn -= 6.2831855f;
+    }
+    while (turn < -3.1415927f) {
+        turn += 6.2831855f;
+    }
+    /* More than a quarter turn in one logic frame is shown at once, not as a spin through the faces between. */
+    if (turn <= 1.5707964f && turn >= -1.5707964f) {
+        rotation.y = playerStep.startRotation.y + turn * r;
+    }
+    *positionOut = position;
+    *rotationOut = rotation;
+}
+
+static void playerStepRecord(XenoActor *model, const Vector4 *startPos, const Vector4 *startRot) {
+    if (memcmp(startPos, &model->position, sizeof(Vector4)) == 0 &&
+        memcmp(startRot, &model->rotation, sizeof(Vector4)) == 0) {
+        return;
+    }
+    playerStep.kept = 1;
+    playerStep.logic = x3_xglStepLogicFrame();
+    playerStep.actor = model;
+    playerStep.startPosition = *startPos;
+    playerStep.startRotation = *startRot;
+    playerStep.endPosition = model->position;
+    playerStep.endRotation = model->rotation;
+}
+
+void x3_playerStepShow(float r) {
+    RgDispModel *player;
+    XenoActor *actor;
+    Vector4 position, rotation;
+
+    if (!zstep_active() || !playerStep.kept || playerStep.logic != x3_xglStepLogicFrame() || r >= 1.0f) {
+        return;
+    }
+    player = x3_RgDispModelFindByKey(0);
+    if (player == 0 || player->actor == 0 || player->actor != playerStep.actor) {
+        return;
+    }
+    actor = player->actor;
+    if (memcmp(&actor->position, &playerStep.endPosition, sizeof(Vector4)) != 0 ||
+        memcmp(&actor->rotation, &playerStep.endRotation, sizeof(Vector4)) != 0) {
+        return;
+    }
+    playerStepPoseAt(r, &position, &rotation);
+    x3_XenoActorStepPlace(actor, &position, &rotation);
+}
+
+void x3_playerStepAudit(unsigned long long logic, float reached) {
+    RgDispModel *player;
+    XenoActor *actor;
+    Vector4 position, rotation;
+    float dx, dy, dz, place, turn;
+
+    if (!playerStep.kept || playerStep.logic + 1 != logic) {
+        return;
+    }
+    player = x3_RgDispModelFindByKey(0);
+    if (player == 0 || player->actor == 0 || player->actor != playerStep.actor) {
+        return;
+    }
+    actor = player->actor;
+    if (memcmp(&actor->position, &playerStep.endPosition, sizeof(Vector4)) != 0 ||
+        memcmp(&actor->rotation, &playerStep.endRotation, sizeof(Vector4)) != 0) {
+        return;
+    }
+    playerStepPoseAt(reached >= 1.0f ? 1.0f : reached, &position, &rotation);
+    dx = position.x - playerStep.endPosition.x;
+    dy = position.y - playerStep.endPosition.y;
+    dz = position.z - playerStep.endPosition.z;
+    place = zgs_console_sqrt(dx * dx + dy * dy + dz * dz);
+    turn = fabsf(rotation.y - playerStep.endRotation.y);
+    x3_step_pose_count(X3_STEP_POSE_PLAYER, ++playerStepChecks);
+    if (fabsf(reached - 1.0f) > 1.0e-4f || place > 1.0e-3f || turn > 1.0e-4f) {
+        x3_step_pose_mismatch(X3_STEP_POSE_PLAYER, 0, playerStep.logic, reached, place, turn);
+    }
+}
+
 /* Per-frame update of the player actor: runs the handler of its movement mode, then syncs flags, footsteps and modes.
  */
 void x3_playerFrameUpdate(RgDispModel *actor) {
     PlayerKindBlock *control;
     f32 zeroLevel;
 
+    /* PORT: the move of this logic frame is not kept until the player step makes one. */
+    playerStep.kept = 0;
     control = &actor->block.player;
     actor->stateBits &= ~0x2;
     x3_playerPadMoveVectorUpdate(actor);
@@ -622,11 +745,20 @@ void x3_playerWalkModeUpdate(RgDispModel *actor) {
     AlignedVector4 probe;
     f32 angle;
     f32 turn;
+    int trackStep;
+    Vector4 startPos;
+    Vector4 startRot;
 
     if ((u32)(control->mode - 1) < 2U) {
         control->inputMagnitude = 0.0f;
         Vu0SetOrigin(&control->moveVector);
         return;
+    }
+
+    trackStep = zstep_active() && !x3_StepDrawRun;
+    if (trackStep) {
+        startPos = model->position;
+        startRot = model->rotation;
     }
 
     QuadwordCopyT0(&probe, &control->moveVector);
@@ -666,6 +798,9 @@ void x3_playerWalkModeUpdate(RgDispModel *actor) {
     if (actor->modelFlags & 0x40000) {
         control->requestedMode = 2;
     }
+    if (trackStep) {
+        playerStepRecord(model, &startPos, &startRot);
+    }
 }
 
 /* Movement mode 1: ends when the model is done or, after input or button 0x80, when the countdown runs out. */
@@ -677,9 +812,17 @@ void x3_playerModeOneUpdate(RgDispModel *actor) {
     s32 countdown;
     s32 done;
     f32 angle;
+    int trackStep;
+    Vector4 startPos;
+    Vector4 startRot;
 
     padPressed = x3_padGetPortData(0)->pressed;
     model = actor->actor;
+    trackStep = zstep_active() && !x3_StepDrawRun;
+    if (trackStep) {
+        startPos = model->position;
+        startRot = model->rotation;
+    }
     if (!(actor->modelFlags & 0x80000)) {
         Vu0SetOrigin(&probe);
         probe.w = control->moveSpeed;
@@ -688,6 +831,9 @@ void x3_playerModeOneUpdate(RgDispModel *actor) {
         angle = x3_UnduCheck(&model->position, (const Vector4 *)&probe, model->collision);
         x3_mapUnitFollowGround(actor, angle);
         model = actor->actor;
+    }
+    if (trackStep) {
+        playerStepRecord(model, &startPos, &startRot);
     }
 
     countdown = control->countdown;

@@ -26,11 +26,13 @@
 #include "main/xgl_jpeg.h"
 #include "engine/zgs_console_float.h"
 #include "engine/zgs_save_picture.h"
+#include "x3_autosave.h"
 #include "x3_draw.h"
 #include "x3_frame.h"
 #include "x3_picture.h"
 #include "x3_save_picture.h"
 #include "x3_memory.h"
+#include "zohar/zsv.h"
 #include "main/memPool.h"
 #include "main/filter.h"
 #include "main/xgl_font.h"
@@ -44,6 +46,8 @@
 #include "main/cameraShared.h"
 #include "main/shardField.h"
 #include "main/mainMenu.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
 #include "x3_options_tabs.h"
 u8 *x3_resCmdFormatText(u8 *cursor, const char *format, int value, int flag);
 
@@ -161,6 +165,42 @@ struct McScreen {
     unsigned char unmodeled_5BB31[0xF];
 };
 extern struct McScreen *x3_gSaveScreen;
+
+/*
+ * PORT: the autosave row (port/x3_autosave.c). While the list shows it, it is the list's first row,
+ * above file 1, and the rows of the save files follow it: row r shows file r - 1. Its record, image
+ * and decoded thumbnail lie outside McScreen and McFileList, which keep their sizes, so that the
+ * screen without the row is the original's. The row is only loaded from.
+ */
+#define SAVE_SLOT_COUNT 50
+#define SAVE_ROW_COUNT (SAVE_SLOT_COUNT + saveAutoShown)
+
+static int saveAutoShown;                   /* 1 while the list shows the autosave row */
+static int saveAutoChosen;                  /* the load reads the autosave */
+static McFileEntry saveAutoRecord;          /* the autosave row's record */
+static SaveImage saveAutoImage;             /* the autosave image read for its record and load */
+static unsigned char saveAutoThumb[0xE000]; /* decoded 128 x 112 thumbnail of the autosave */
+static unsigned char saveAutoLabel[48];
+static unsigned char saveAutoAge[32];
+static unsigned char saveAutoEmpty[48];
+static unsigned char saveAutoLocked[48];
+
+static int save_row_is_auto(int row) {
+    return saveAutoShown && row == 0;
+}
+
+/* The file slot a row shows, and the row of a file slot. */
+static int save_row_slot(int row) {
+    return row - saveAutoShown;
+}
+
+static int save_slot_row(int slot) {
+    return slot + saveAutoShown;
+}
+
+static McFileEntry *save_row_record(int row) {
+    return save_row_is_auto(row) ? &saveAutoRecord : &x3_gSaveScreen->fileList.fileEntries[save_row_slot(row)];
+}
 
 /* Formats text (a messageTextGet result) with value into the screen message; clears the message when text is 0. */
 void x3_saveScreenSetFormattedMessage(const char *text, int value) {
@@ -423,15 +463,24 @@ extern signed char x3_gVsyncsPerFrame;
 void x3_saveScreenStepFade(void) {
     if (x3_gSaveScreen->fadeStage == 1) {
         if (x3_gSaveScreen->fadeProgress[0] != 0) {
+            u8 before = x3_gSaveScreen->fadeProgress[0];
+
             x3_gSaveScreen->fadeProgress[0] = x3_gSaveScreen->fadeProgress[0] - ((u8)x3_gVsyncsPerFrame << 4);
+            x3_StepShownMoved(&x3_gSaveScreen->fadeProgress[0], X3_STEP_SHOWN_BYTE, &before);
             return;
         }
     }
     if (x3_gSaveScreen->fadeStage == 2) {
         if ((signed char)x3_gSaveScreen->fadeProgress[0] >= 0) {
+            u8 before = x3_gSaveScreen->fadeProgress[0];
+
             x3_gSaveScreen->fadeProgress[0] = x3_gSaveScreen->fadeProgress[0] + ((u8)x3_gVsyncsPerFrame << 4);
+            x3_StepShownMoved(&x3_gSaveScreen->fadeProgress[0], X3_STEP_SHOWN_BYTE, &before);
         } else {
+            u8 stageBefore = (u8)x3_gSaveScreen->fadeStage;
+
             x3_gSaveScreen->fadeStage = 0;
+            x3_StepShownMoved(&x3_gSaveScreen->fadeStage, X3_STEP_SHOWN_BYTE_HELD, &stageBefore);
         }
     }
 }
@@ -458,16 +507,14 @@ void x3_saveScreenClearRecords(void) {
     x3_saveScreenClearStatusBytes();
 }
 
-/* Reads one card file from saveFile (the picture buffer): a file that fails the check gets fileState 4, a loaded one
- * fileState 2 and the play time, row and row flag of its slot record. */
-int x3_saveScreenLoadFileRecord(int slotIndex, SaveImage *saveFile) {
-    McFileEntry *record = &x3_gSaveScreen->fileList.fileEntries[slotIndex];
-
+/* Fills record from saveFile: a file that fails the check gets fileState 4, a loaded one fileState 2 and the play
+ * time, row and row flag of its slot record. */
+static int saveScreenFillRecord(McFileEntry *record, SaveImage *saveFile) {
     if (x3_xglMcImageChecksum(saveFile, 0) == 0) {
-        x3_gSaveScreen->fileList.fileEntries[slotIndex].fileState = 4;
+        record->fileState = 4;
         return 0;
     }
-    x3_gSaveScreen->fileList.fileEntries[slotIndex].fileState = 2;
+    record->fileState = 2;
     record->playTime = x3_xglClockDayTime2UInt(&saveFile->playTime);
     record->unmodeled04 = saveFile->savedState.money;
     record->row = saveFile->rosterTable.rosterPair.rosters[0].cursor;
@@ -479,6 +526,12 @@ int x3_saveScreenLoadFileRecord(int slotIndex, SaveImage *saveFile) {
     record->rowFlag = saveFile->clearMark;
     x3_saveScreenRecordLookup(record->textIds, saveFile->savedState.saveTag);
     return 1;
+}
+
+/* Reads one card file from saveFile (the picture buffer): a file that fails the check gets fileState 4, a loaded one
+ * fileState 2 and the play time, row and row flag of its slot record. */
+int x3_saveScreenLoadFileRecord(int slotIndex, SaveImage *saveFile) {
+    return saveScreenFillRecord(&x3_gSaveScreen->fileList.fileEntries[slotIndex], saveFile);
 }
 
 /* Gives every free file entry (fileState 0) a state: 1 while the card's free space holds another 95 blocks, else 3.
@@ -728,19 +781,49 @@ void x3_saveThumbnailDecode(unsigned char *decodedDestination, SaveImage *saveIm
     zgs_save_picture_load(x3_save_picture_game(), decodedDestination, storeSlot, saveImage->thumbnail);
 }
 
+/* PORT: fills the autosave row's record and thumbnail from the autosave slot (port/x3_autosave.c): an image read and
+ * checked by its checksum, a damaged one, or none yet. The image is kept for the load. */
+static void save_auto_record_load(void) {
+    int state;
+
+    if (!saveAutoShown) {
+        return;
+    }
+    x3_autosave_entry_texts(saveAutoLabel, saveAutoEmpty, saveAutoLocked, (int)sizeof(saveAutoLabel));
+    saveAutoAge[0] = 0;
+    memset(&saveAutoRecord, 0, sizeof(saveAutoRecord));
+    state = x3_autosave_slot_state(0);
+    if (state == ZSV_SLOT_ABSENT) {
+        saveAutoRecord.fileState = 1;
+        return;
+    }
+    if (state != ZSV_SLOT_VALID || x3_autosave_read(&saveAutoImage, (unsigned)sizeof(saveAutoImage)) != Z_OK) {
+        saveAutoRecord.fileState = 4;
+        return;
+    }
+    if (!saveScreenFillRecord(&saveAutoRecord, &saveAutoImage)) {
+        return;
+    }
+    x3_saveThumbnailDecode(saveAutoThumb, &saveAutoImage, ZSV_SLOT_AUTOSAVE);
+    saveAutoRecord.pictureState = 2;
+    x3_autosave_age_text(saveAutoAge, (int)sizeof(saveAutoAge));
+}
+
 /* Returns 1 when fileIndex is one of the five file indexes that start at fileTable.scrollLimit - cursorRow + 49 (mod
- * 50). */
+ * row count). */
 int x3_saveScreenFileInWindow(s32 fileIndex) {
-    s32 windowFile;
+    s32 rowCount = SAVE_ROW_COUNT;
+    s32 targetRow = save_slot_row(fileIndex);
+    s32 windowRow;
     s32 i;
 
-    windowFile = x3_gSaveScreen->fileTable.cursor - x3_gSaveScreen->cursorRow + 49;
+    windowRow = x3_gSaveScreen->fileTable.cursor - x3_gSaveScreen->cursorRow + rowCount - 1;
     for (i = 0; i < 5; i++) {
-        windowFile %= 50;
-        if (fileIndex == windowFile) {
+        windowRow %= rowCount;
+        if (targetRow == windowRow) {
             return 1;
         }
-        windowFile++;
+        windowRow++;
     }
     return 0;
 }
@@ -811,8 +894,10 @@ signed char x3_gSaveWindowOffsets[5] = {0, 1, 2, -1, 3};
 /* Once no card read is pending, starts the load of every file of the five-file window that is marked 2 or 5 and
  * not loaded yet. */
 void x3_saveScreenStartPendingLoads(void) {
+    s32 rowCount = SAVE_ROW_COUNT;
     s32 windowStart;
     s32 i;
+    s32 rowIndex;
     s32 fileIndex;
     McFileEntry *fileEntryFlags;
 
@@ -822,10 +907,14 @@ void x3_saveScreenStartPendingLoads(void) {
     if (x3_gSaveScreen->cardReadPending != 0) {
         return;
     }
-    windowStart = x3_gSaveScreen->fileTable.cursor - x3_gSaveScreen->cursorRow + 50;
-    windowStart %= 50;
+    windowStart = x3_gSaveScreen->fileTable.cursor - x3_gSaveScreen->cursorRow + rowCount;
+    windowStart %= rowCount;
     for (i = 0; i < 5; i++) {
-        fileIndex = (windowStart + x3_gSaveWindowOffsets[i] + 50) % 50;
+        rowIndex = (windowStart + x3_gSaveWindowOffsets[i] + rowCount) % rowCount;
+        if (save_row_is_auto(rowIndex)) {
+            continue;
+        }
+        fileIndex = save_row_slot(rowIndex);
         fileEntryFlags = &x3_gSaveScreen->fileList.fileEntries[fileIndex];
         if ((fileEntryFlags->fileState == 2 || fileEntryFlags->fileState == 5) && fileEntryFlags->pictureState == 0) {
             x3_saveScreenLoadFileIntoFreeSlot(fileIndex);
@@ -913,7 +1002,7 @@ void x3_saveScreenFileListUpdate(s32 setup) {
         x3_mcFileListScrollAdd(&x3_gSaveScreen->fileList, x3_gSaveScreen->fileList.scrollLimit);
         fileMenu = &x3_gSaveScreen->fileTable;
         x3_pagedTableSetPageSizes(fileMenu, 3, 0);
-        for (i = 0; i < 50; i++) {
+        for (i = 0; i < SAVE_ROW_COUNT; i++) {
             x3_pagedTableAppend(fileMenu, (void *)(intptr_t)i, 2);
         }
         fileMenu->flags |= 0x16;
@@ -921,6 +1010,7 @@ void x3_saveScreenFileListUpdate(s32 setup) {
         x3_gSaveScreen->ringAlpha[0] = -0x80;
         x3_gSaveScreen->ringAlpha[1] = 0;
         x3_gSaveScreen->ringAlpha[2] = 0;
+        saveAutoChosen = 0;
         x3_saveScreenClearRecords();
         x3_xglMcReset();
         cardRequest.saveNumber = -1;
@@ -933,6 +1023,9 @@ void x3_saveScreenFileListUpdate(s32 setup) {
     switch (x3_gSaveScreen->uiState) {
     case 0:
         if (x3_gSaveScreen->fileList.portResult[x3_gSaveScreen->port] != 0xFF) {
+            s32 startSlot;
+            s32 startRow;
+
             x3_gSaveScreen->fileCount = 0;
             for (fileIndex = 0; fileIndex < 50; fileIndex++) {
                 if (x3_gSaveScreen->fileUsed[fileIndex] != 0) {
@@ -940,14 +1033,27 @@ void x3_saveScreenFileListUpdate(s32 setup) {
                     x3_gSaveScreen->fileCount++;
                 }
             }
+            save_auto_record_load();
             x3_gSaveScreen->lastFile = x3_gSaveScreen->lastSavedFile;
             if (x3_gSaveGameHeader.port != x3_gSaveScreen->port) {
                 x3_gSaveGameHeader.fileIndex = -1;
             }
             if (x3_gSaveGameHeader.fileIndex == 0xFF) {
-                x3_pagedTableSeek(&x3_gSaveScreen->fileTable, (u16)x3_gSaveScreen->lastFile);
+                startSlot = (u16)x3_gSaveScreen->lastFile;
             } else {
-                x3_pagedTableSeek(&x3_gSaveScreen->fileTable, x3_gSaveGameHeader.fileIndex);
+                startSlot = x3_gSaveGameHeader.fileIndex;
+            }
+            startRow = save_slot_row(startSlot);
+            /* PORT: the load screen opens on the autosave row when it is the newest save. */
+            if (saveAutoShown && x3_gSaveScreen->mode != 0 && x3_autosave_newer_than(startSlot)) {
+                startRow = 0;
+            }
+            x3_pagedTableSeek(&x3_gSaveScreen->fileTable, startRow);
+            if (saveAutoShown && startRow == 1) {
+                x3_gSaveScreen->cursorRow = 1;
+                x3_gSaveScreen->ringAlpha[0] = 0;
+                x3_gSaveScreen->ringAlpha[1] = -0x80;
+                x3_gSaveScreen->ringAlpha[2] = 0;
             }
             x3_gSaveScreen->uiState = 1;
         }
@@ -974,7 +1080,7 @@ void x3_saveScreenFileListUpdate(s32 setup) {
             return;
         }
         x3_gSaveScreen->fileList.scroll = x3_gSaveScreen->fileList.fadeBase = x3_gSaveScreen->fileList.scrollTarget =
-            x3_gSaveScreen->fileTable.cursor * 0x670 - 0x3F0;
+            (x3_gSaveScreen->fileTable.cursor - x3_gSaveScreen->cursorRow) * 0x670 - 0x3F0;
         x3_saveScreenSetMenuAndDraw(x3_saveScreenMenuStep, x3_saveScreenDrawFileList);
         break;
     }
@@ -998,6 +1104,8 @@ static inline struct McScreen *saveScreen(void) {
    the chosen file starts its message and its load or save screen. */
 void x3_saveScreenMenuStep(s32 setup) {
     s32 ringIndex;
+    s32 rowCount;
+    s32 lastRow;
     PagedTable *fileTable;
 
     if (setup != 0) {
@@ -1009,6 +1117,8 @@ void x3_saveScreenMenuStep(s32 setup) {
         saveScreen()->fileList.scroll = saveScreen()->fileList.scrollTarget = saveScreen()->fileList.fadeBase;
         return;
     }
+    rowCount = SAVE_ROW_COUNT;
+    lastRow = rowCount - 1;
     fileTable = &saveScreen()->fileTable;
     x3_pagedTableAnimateSlots(fileTable);
     if ((x3_menuPadStatusGet()->repeated & 0x1000) && !(x3_menuPadStatusGet()->held & 0x4000) &&
@@ -1019,31 +1129,33 @@ void x3_saveScreenMenuStep(s32 setup) {
         } else {
             saveScreen()->fileList.fadeBase -= 0x670;
         }
-        fileTable->firstVisible = (fileTable->cursor - saveScreen()->cursorRow + 50) % 50;
-        if (fileTable->cursor == 49) {
-            saveScreen()->fileList.scroll += 50 * 0x670;
-            saveScreen()->fileList.scrollTarget += 50 * 0x670;
-            saveScreen()->fileList.fadeBase += 50 * 0x670;
+        fileTable->firstVisible = (fileTable->cursor - saveScreen()->cursorRow + rowCount) % rowCount;
+        if (fileTable->cursor == lastRow) {
+            saveScreen()->fileList.scroll += rowCount * 0x670;
+            saveScreen()->fileList.scrollTarget += rowCount * 0x670;
+            saveScreen()->fileList.fadeBase += rowCount * 0x670;
         }
         x3_seVoiceStartDefault(1);
     }
     if ((x3_menuPadStatusGet()->repeated & 0x4000) && !(x3_menuPadStatusGet()->held & 0x1000) &&
-        (fileTable->cursor != 49 || (x3_menuPadStatusGet()->pressed & 0x4000))) {
+        (fileTable->cursor != lastRow || (x3_menuPadStatusGet()->pressed & 0x4000))) {
         x3_pagedTableMoveCursor(fileTable, 1);
         if (saveScreen()->cursorRow < 2) {
             saveScreen()->cursorRow++;
         } else {
             saveScreen()->fileList.fadeBase += 0x670;
         }
-        fileTable->firstVisible = (fileTable->cursor - saveScreen()->cursorRow + 50) % 50;
+        fileTable->firstVisible = (fileTable->cursor - saveScreen()->cursorRow + rowCount) % rowCount;
         if (fileTable->cursor == 0) {
-            saveScreen()->fileList.scroll -= 50 * 0x670;
-            saveScreen()->fileList.scrollTarget -= 50 * 0x670;
-            saveScreen()->fileList.fadeBase -= 50 * 0x670;
+            saveScreen()->fileList.scroll -= rowCount * 0x670;
+            saveScreen()->fileList.scrollTarget -= rowCount * 0x670;
+            saveScreen()->fileList.fadeBase -= rowCount * 0x670;
         }
         x3_seVoiceStartDefault(1);
     }
     for (ringIndex = 0; ringIndex < 3; ringIndex++) {
+        u8 alphaBefore = saveScreen()->ringAlpha[ringIndex];
+
         if (saveScreen()->cursorRow == ringIndex) {
             if (saveScreen()->ringAlpha[ringIndex] < 0x80) {
                 saveScreen()->ringAlpha[ringIndex] += (u8)x3_gVsyncsPerFrame * 16;
@@ -1051,51 +1163,63 @@ void x3_saveScreenMenuStep(s32 setup) {
         } else if (saveScreen()->ringAlpha[ringIndex] > 0) {
             saveScreen()->ringAlpha[ringIndex] -= (u8)x3_gVsyncsPerFrame * 16;
         }
+        x3_StepShownMoved(&saveScreen()->ringAlpha[ringIndex], X3_STEP_SHOWN_BYTE, &alphaBefore);
     }
     x3_saveScreenStartPendingLoads();
     if (x3_menuPadConfirmPressed() && (saveScreen()->mode != 0 || saveScreen()->fileImageReady != 0)) {
         saveScreen()->levelIndex[0] = saveScreen()->fileTable.cursor;
-        switch (saveScreen()->fileList.fileEntries[saveScreen()->levelIndex[0]].fileState) {
-        case 0:
-        case 5:
-        default: x3_seVoiceStartDefault(3); break;
-        case 1:
-            if (saveScreen()->mode != 0) {
+        if (save_row_is_auto(saveScreen()->levelIndex[0]) && saveScreen()->mode == 0) {
+            /* PORT: the autosave row is only loaded from: show the locked sheet, as for an unusable slot. */
+            x3_seVoiceStartDefault(3);
+            x3_saveScreenShowSheet((const char *)saveAutoLocked, 1, x3_saveScreenMenuStep, x3_saveScreenDrawFileList);
+            x3_saveScreenBeginLevelFade();
+        } else {
+            switch (save_row_record(saveScreen()->levelIndex[0])->fileState) {
+            case 0:
+            case 5:
+            default: x3_seVoiceStartDefault(3); break;
+            case 1:
+                if (saveScreen()->mode != 0) {
+                    x3_seVoiceStartDefault(3);
+                    x3_saveScreenShowSheet(save_row_is_auto(saveScreen()->levelIndex[0]) ? (const char *)saveAutoEmpty
+                                                                                         : x3_messageTextGet(0x29F),
+                                           1, x3_saveScreenMenuStep, x3_saveScreenDrawFileList);
+                    x3_saveScreenBeginLevelFade();
+                    break;
+                }
+            case 2:
+                x3_seVoiceStartDefault(2);
+                x3_saveScreenSetDraw(0);
+                x3_saveScreenBeginLevelFade();
+                if (save_row_record(saveScreen()->levelIndex[0])->fileState == 1) {
+                    x3_saveScreenSetMessage(
+                        x3_saveScreenFormatText(x3_messageTextGet(0x294), saveScreen()->port + 1, 0));
+                } else {
+                    x3_saveScreenSetMessage(x3_saveScreenFormatText(x3_messageTextGet(saveScreen()->mode + 0x295),
+                                                                    saveScreen()->port + 1, 0));
+                }
+                x3_saveScreenStartGauge(x3_messageTextGet(saveScreen()->mode + 0x26F), saveScreen()->mode == 0,
+                                        saveScreen()->mode != 0 ? x3_saveScreenLoadState : x3_saveScreenSaveState, 0);
+                break;
+            case 3:
                 x3_seVoiceStartDefault(3);
-                x3_saveScreenShowSheet(x3_messageTextGet(0x29F), 1, x3_saveScreenMenuStep, x3_saveScreenDrawFileList);
+                if (saveScreen()->mode != 0) {
+                    x3_saveScreenShowSheet(x3_messageTextGet(0x29F), 1, x3_saveScreenMenuStep,
+                                           x3_saveScreenDrawFileList);
+                    x3_saveScreenBeginLevelFade();
+                } else {
+                    x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_messageTextGet(0x28D), 0x5F, 0), 1,
+                                           x3_saveScreenMenuStep, x3_saveScreenDrawFileList);
+                    x3_saveScreenBeginLevelFade();
+                }
+                break;
+            case 4:
+                x3_seVoiceStartDefault(3);
+                x3_saveScreenShowSheet(x3_messageTextGet(saveScreen()->mode + 0x29D), 1, x3_saveScreenMenuStep,
+                                       x3_saveScreenDrawFileList);
                 x3_saveScreenBeginLevelFade();
                 break;
             }
-        case 2:
-            x3_seVoiceStartDefault(2);
-            x3_saveScreenSetDraw(0);
-            x3_saveScreenBeginLevelFade();
-            if (saveScreen()->fileList.fileEntries[saveScreen()->levelIndex[0]].fileState == 1) {
-                x3_saveScreenSetMessage(x3_saveScreenFormatText(x3_messageTextGet(0x294), saveScreen()->port + 1, 0));
-            } else {
-                x3_saveScreenSetMessage(
-                    x3_saveScreenFormatText(x3_messageTextGet(saveScreen()->mode + 0x295), saveScreen()->port + 1, 0));
-            }
-            x3_saveScreenStartGauge(x3_messageTextGet(saveScreen()->mode + 0x26F), saveScreen()->mode == 0,
-                                    saveScreen()->mode != 0 ? x3_saveScreenLoadState : x3_saveScreenSaveState, 0);
-            break;
-        case 3:
-            x3_seVoiceStartDefault(3);
-            if (saveScreen()->mode != 0) {
-                x3_saveScreenShowSheet(x3_messageTextGet(0x29F), 1, x3_saveScreenMenuStep, x3_saveScreenDrawFileList);
-                x3_saveScreenBeginLevelFade();
-            } else {
-                x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_messageTextGet(0x28D), 0x5F, 0), 1,
-                                       x3_saveScreenMenuStep, x3_saveScreenDrawFileList);
-                x3_saveScreenBeginLevelFade();
-            }
-            break;
-        case 4:
-            x3_seVoiceStartDefault(3);
-            x3_saveScreenShowSheet(x3_messageTextGet(saveScreen()->mode + 0x29D), 1, x3_saveScreenMenuStep,
-                                   x3_saveScreenDrawFileList);
-            x3_saveScreenBeginLevelFade();
-            break;
         }
     } else if (x3_menuPadCancelPressed() && saveScreen()->cardReadPending == 0) {
         x3_seVoiceStartDefault(8);
@@ -1150,7 +1274,8 @@ void x3_saveScreenDrawFileRow(s32 fileIndex, s32 row, u8 alpha);
 void x3_saveScreenDrawFileRow(s32 fileIndex, s32 row, u8 alpha) {
     FontRect rect;
     char numberText[16];
-    McFileEntry *record = &x3_gSaveScreen->fileList.fileEntries[fileIndex];
+    int isAuto = save_row_is_auto(fileIndex);
+    McFileEntry *record = save_row_record(fileIndex);
     unsigned long long shade = (unsigned long long)alphaMul(alpha, 115) << 24;
     u16 rowY = ((row + 0x71F) << 4) + 8;
     u32 playSeconds;
@@ -1161,18 +1286,35 @@ void x3_saveScreenDrawFileRow(s32 fileIndex, s32 row, u8 alpha) {
     rect.bottom = rowY + 0x670;
     x3_fontQueueColorState(shade | 0x221E1D);
     x3_xglFontDrawBoxBlend(&rect, 2, 0, 0);
+    if (isAuto) {
+        /* PORT: the autosave row's amber frame, matching Episode II's autosave row. */
+        u32 borderColour = ((u32)alpha << 24) | 0x104C80u;
+        x3_fontQueueBevelFrame(&rect, 2, (int)borderColour, (int)borderColour);
+    }
     rect.left = 0x72C8;
     rect.top = rowY + 0x40;
     rect.right = rect.left + 0x1A80;
     rect.bottom = rect.top + 0x120;
-    x3_fontQueueRectTwoColors(&rect, ((unsigned long long)alpha << 24) | 0x3A2827, 0x3A2827, 0x101);
-    x3_fontQueueColorState(((unsigned long long)alpha << 24) | 0x804443);
+    if (isAuto) {
+        x3_fontQueueRectTwoColors(&rect, ((u32)alpha << 24) | 0x103452u, 0x103452u, 0x101);
+        x3_fontQueueColorState((int)(((u32)alpha << 24) | 0x186880u));
+    } else {
+        x3_fontQueueRectTwoColors(&rect, ((unsigned long long)alpha << 24) | 0x3A2827, 0x3A2827, 0x101);
+        x3_fontQueueColorState(((unsigned long long)alpha << 24) | 0x804443);
+    }
     x3_xglFontDrawCharScaled(0x7348, rowY + 0x60, 42, 16);
     x3_xglFontPrintTitle();
     x3_xglFontPrintAlphaCommand(0x44, 0, alpha);
     x3_xglFontPrintShadowEffect(0, 0, 0);
     x3_xglFontPrintScaleEscape(14);
-    x3_xglFontPrintIndexed(69, row + 3, x3_resCmdFormatText(numberText, x3_messageTextGet(609), fileIndex + 1, 0));
+    if (isAuto) {
+        x3_xglFontSetColor(0x80, 0x68, 0x18);
+        x3_xglFontPrintIndexed(69, row + 3, (const char *)saveAutoLabel);
+        x3_xglFontSetColor(128, 128, 128);
+    } else {
+        x3_xglFontPrintIndexed(
+            69, row + 3, x3_resCmdFormatText(numberText, x3_messageTextGet(609), save_row_slot(fileIndex) + 1, 0));
+    }
     switch (record->fileState) {
     case 2:
         x3_xglFontSetColor(90, 91, 172);
@@ -1212,8 +1354,24 @@ void x3_saveScreenDrawFileRow(s32 fileIndex, s32 row, u8 alpha) {
             x3_xglFontPrintScaleEscape(14);
             x3_xglFontPrintIndexed(169, row + 26, x3_messageTextGet(642));
         }
+        if (isAuto && saveAutoAge[0] != 0) {
+            s32 ageX = 150;
+
+            if ((u8)record->rowFlag != 0) {
+                s32 ageWidth = (x3_xglFontGetFormattedWidth((const char *)saveAutoAge) * 13) >> 4;
+                ageX = 300 - ageWidth;
+                if (ageX < 235) {
+                    ageX = 235;
+                }
+            }
+            x3_xglFontSetColor(0x80, 0x68, 0x18);
+            x3_xglFontPrintScaleEscape(13);
+            x3_xglFontPrintIndexed(ageX, row + 26, (const char *)saveAutoAge);
+            x3_xglFontSetColor(128, 128, 128);
+        }
         if (record->pictureState == 2) {
-            x3_saveScreenDrawIcon(53, row + 27, x3_gSaveScreen->thumbnails[record->thumbnailSlot], alpha);
+            x3_saveScreenDrawIcon(53, row + 27,
+                                  isAuto ? saveAutoThumb : x3_gSaveScreen->thumbnails[record->thumbnailSlot], alpha);
             x3_xglFontBindAtlas();
         } else {
             x3_saveScreenDrawGlyphColumn(row, 612, 0xC02, ((unsigned long long)alpha << 24) | 0x562E2D);
@@ -1221,8 +1379,13 @@ void x3_saveScreenDrawFileRow(s32 fileIndex, s32 row, u8 alpha) {
         break;
     case 1:
         x3_xglFontPrintScaleEscape(16);
-        x3_xglFontPrintIndexed(149, row + 50, x3_messageTextGet(x3_gSaveScreen->mode + 618));
-        x3_saveScreenDrawGlyphColumn(row, 611, 0xC01, ((unsigned long long)alpha << 24) | 0x545934);
+        x3_xglFontPrintIndexed(149, row + 50,
+                               isAuto ? (const char *)saveAutoEmpty : x3_messageTextGet(x3_gSaveScreen->mode + 618));
+        if (isAuto) {
+            x3_saveScreenDrawGlyphColumn(row, 0, 0xC00, ((unsigned long long)alpha << 24) | 0x545934);
+        } else {
+            x3_saveScreenDrawGlyphColumn(row, 611, 0xC01, ((unsigned long long)alpha << 24) | 0x545934);
+        }
         break;
     case 3:
         x3_xglFontPrintScaleEscape(16);
@@ -1254,32 +1417,48 @@ void x3_saveScreenDrawFileList(u8 alpha) {
     PagedTable *fileTable = &x3_gSaveScreen->fileTable;
 
     x3_xglFontSetAlphaScale(alpha);
-    scroll = x3_gSaveScreen->fileList.scroll;
-    fadeBase = x3_gSaveScreen->fileList.fadeBase;
-    scrollTarget = x3_gSaveScreen->fileList.scrollTarget;
-    scrollPosition = scroll + (scroll - scrollTarget + ((fadeBase - scroll) >> 3));
-    x3_gSaveScreen->fileList.scroll = scrollPosition;
-    rowY = -82400 - scrollPosition;
-    x3_gSaveScreen->fileList.scrollTarget = scrollPosition;
-    for (loopIndex = -50; loopIndex < 100; loopIndex++) {
-        nextRowY = rowY + 1648;
-        if ((u32)nextRowY < 8816) {
-            if (rowY < 1008) {
-                rowFade = 128 - ((1008 - rowY) >> 3);
-            } else if (rowY >= 4305) {
-                rowFade = 128 - ((rowY - 4304) >> 3);
-            } else {
-                rowFade = 128;
-            }
-            tableRow = (loopIndex + 50) % 50;
-            x3_xglFontSetColorScale((u8)(((u32)x3_pagedTableGetSlotByte(fileTable, tableRow) >> 1) + 96));
-            if (rowFade > 0) {
-                if (x3_gSaveScreen->fadeStage == 0 || tableRow != x3_gSaveScreen->levelIndex[0]) {
-                    x3_saveScreenDrawFileRow(tableRow, rowY >> 4, (u8)rowFade);
+    /* PORT: a draw run between two logic frames (x3_StepDrawRun) keeps the file list scroll at its shown value. */
+    if (!x3_StepDrawRun) {
+        s32 scrollBefore;
+
+        x3_StepShownLogical(&x3_gSaveScreen->fileList.scroll);
+        scrollBefore = x3_gSaveScreen->fileList.scroll;
+        scroll = scrollBefore;
+        fadeBase = x3_gSaveScreen->fileList.fadeBase;
+        scrollTarget = x3_gSaveScreen->fileList.scrollTarget;
+        scrollPosition = scroll + (scroll - scrollTarget + ((fadeBase - scroll) >> 3));
+        x3_gSaveScreen->fileList.scroll = scrollPosition;
+        x3_gSaveScreen->fileList.scrollTarget = scrollPosition;
+        x3_StepShownMoved(&x3_gSaveScreen->fileList.scroll, X3_STEP_SHOWN_INT, &scrollBefore);
+        scrollPosition = x3_gSaveScreen->fileList.scroll;
+    } else {
+        x3_StepShownAgain(&x3_gSaveScreen->fileList.scroll);
+        scrollPosition = x3_gSaveScreen->fileList.scroll;
+    }
+    {
+        s32 rowCount = SAVE_ROW_COUNT;
+
+        rowY = -rowCount * 1648 - scrollPosition;
+        for (loopIndex = -rowCount; loopIndex < rowCount * 2; loopIndex++) {
+            nextRowY = rowY + 1648;
+            if ((u32)nextRowY < 8816) {
+                if (rowY < 1008) {
+                    rowFade = 128 - ((1008 - rowY) >> 3);
+                } else if (rowY >= 4305) {
+                    rowFade = 128 - ((rowY - 4304) >> 3);
+                } else {
+                    rowFade = 128;
+                }
+                tableRow = (loopIndex + rowCount) % rowCount;
+                x3_xglFontSetColorScale((u8)(((u32)x3_pagedTableGetSlotByte(fileTable, tableRow) >> 1) + 96));
+                if (rowFade > 0) {
+                    if (x3_gSaveScreen->fadeStage == 0 || tableRow != x3_gSaveScreen->levelIndex[0]) {
+                        x3_saveScreenDrawFileRow(tableRow, rowY >> 4, (u8)rowFade);
+                    }
                 }
             }
+            rowY = nextRowY;
         }
-        rowY = nextRowY;
     }
     x3_xglFontSetColorScale(128);
     x3_xglFontResetState();
@@ -1352,8 +1531,10 @@ extern McCreateFileTable *x3_gSaveFileBuffer;
 void x3_saveScreenSaveState(s32 setup) {
     McFileRequest cardRequest;
     McFileList *list;
+    s32 saveSlot;
 
     if (setup != 0) {
+        saveAutoChosen = 0;
         x3_gSaveScreen->uiState = 0;
         x3_mcFileListScrollInit(&x3_gSaveScreen->fileList, 0xC6, 0x160);
         x3_saveScreenSetMessage(x3_saveScreenFormatText(x3_messageTextGet(0x297), x3_gSaveScreen->port + 1, 0));
@@ -1363,6 +1544,7 @@ void x3_saveScreenSaveState(s32 setup) {
         x3_saveScreenSetRequestFlag();
         return;
     }
+    saveSlot = save_row_slot(x3_gSaveScreen->levelIndex[0]);
     switch (x3_gSaveScreen->uiState) {
     case 0:
         if (x3_gSaveScreen->cardReadPending != 0) {
@@ -1372,7 +1554,7 @@ void x3_saveScreenSaveState(s32 setup) {
         {
             McCreateFileTable *file = x3_gSaveFileBuffer;
 
-            cardRequest.saveNumber = x3_gSaveScreen->levelIndex[0];
+            cardRequest.saveNumber = saveSlot;
             cardRequest.bufferAddress = file;
             cardRequest.contentsSize = 0;
             cardRequest.callback = 0;
@@ -1393,7 +1575,7 @@ void x3_saveScreenSaveState(s32 setup) {
             x3_saveScreenStartPendingLoads();
             break;
         }
-        cardRequest.saveNumber = x3_gSaveScreen->levelIndex[0];
+        cardRequest.saveNumber = saveSlot;
         cardRequest.bufferAddress = &x3_gSaveImage;
         cardRequest.contentsSize = sizeof(x3_gSaveImage);
         cardRequest.callback = 0;
@@ -1409,16 +1591,15 @@ void x3_saveScreenSaveState(s32 setup) {
         break;
     case 12:
         if (x3_gSaveScreen->fileList.scrollLimit == x3_gSaveScreen->fileList.shownPosition) {
-            x3_gSaveScreen->fileList.fileEntries[x3_gSaveScreen->levelIndex[0]].fileState = 2;
-            if (x3_gSaveScreen->fileList.fileEntries[x3_gSaveScreen->levelIndex[0]].pictureState == 2) {
+            x3_gSaveScreen->fileList.fileEntries[saveSlot].fileState = 2;
+            if (x3_gSaveScreen->fileList.fileEntries[saveSlot].pictureState == 2) {
                 x3_saveThumbnailDecode(
-                    x3_gSaveScreen
-                        ->thumbnails[x3_gSaveScreen->fileList.fileEntries[x3_gSaveScreen->levelIndex[0]].thumbnailSlot],
-                    &x3_gSaveImage, x3_gSaveScreen->levelIndex[0]);
+                    x3_gSaveScreen->thumbnails[x3_gSaveScreen->fileList.fileEntries[saveSlot].thumbnailSlot],
+                    &x3_gSaveImage, saveSlot);
             } else {
                 x3_saveScreenStartPendingLoads();
             }
-            x3_saveScreenLoadFileRecord(x3_gSaveScreen->levelIndex[0], &x3_gSaveImage);
+            x3_saveScreenLoadFileRecord(saveSlot, &x3_gSaveImage);
             x3_saveScreenSetMessageText(x3_messageTextGet(0x28C));
             x3_gSaveScreen->cardBusy = 0;
             x3_saveScreenHandleError(x3_gSaveScreen, 0);
@@ -1430,7 +1611,7 @@ void x3_saveScreenSaveState(s32 setup) {
             x3_keyGuideCommit();
             x3_gSaveScreen->uiState = 20;
             x3_gSaveGameHeader.port = x3_gSaveScreen->port;
-            x3_gSaveGameHeader.fileIndex = x3_gSaveScreen->levelIndex[0];
+            x3_gSaveGameHeader.fileIndex = saveSlot;
             x3_gSaveScreen->fileLoaded = 1;
             x3_seVoiceStartDefault(0x1C);
         }
@@ -1461,6 +1642,7 @@ void x3_saveScreenLoadState(s32 setup) {
     McFileRequest cardRequest;
 
     if (setup != 0) {
+        saveAutoChosen = save_row_is_auto(x3_gSaveScreen->levelIndex[0]);
         x3_gSaveScreen->uiState = 0;
         x3_mcFileListScrollInit(&x3_gSaveScreen->fileList, 0xC6, 0xA);
         x3_saveScreenSetMessage(x3_saveScreenFormatText(x3_messageTextGet(0x298), x3_gSaveScreen->port + 1, 0));
@@ -1477,7 +1659,13 @@ void x3_saveScreenLoadState(s32 setup) {
             x3_saveScreenStartPendingLoads();
             break;
         }
-        cardRequest.saveNumber = x3_gSaveScreen->levelIndex[0];
+        if (saveAutoChosen) {
+            /* PORT: the autosave is already in saveAutoImage; no card read is needed. */
+            memcpy(&x3_gSaveImage, &saveAutoImage, sizeof(x3_gSaveImage));
+            x3_gSaveScreen->uiState = 2;
+            break;
+        }
+        cardRequest.saveNumber = save_row_slot(x3_gSaveScreen->levelIndex[0]);
         cardRequest.bufferAddress = &x3_gSaveImage;
         cardRequest.contentsSize = sizeof(x3_gSaveImage);
         cardRequest.callback = 0;
@@ -1500,8 +1688,11 @@ void x3_saveScreenLoadState(s32 setup) {
             x3_keyGuideCommit();
             x3_gSaveScreen->uiState = 20;
             x3_gSaveScreen->messagePending = 0;
-            x3_gSaveGameHeader.port = x3_gSaveScreen->port;
-            x3_gSaveGameHeader.fileIndex = x3_gSaveScreen->levelIndex[0];
+            /* PORT: loading the autosave leaves the last manual slot as it was. */
+            if (!saveAutoChosen) {
+                x3_gSaveGameHeader.port = x3_gSaveScreen->port;
+                x3_gSaveGameHeader.fileIndex = save_row_slot(x3_gSaveScreen->levelIndex[0]);
+            }
             x3_monitorSetupRun(0);
             x3_seVoiceStartDefault(0x1C);
         }
@@ -1643,7 +1834,11 @@ void x3_saveScreenSetup(void) {
     unsigned char *thumbnailBuffer;
     s32 thumbnailQuality;
 
-    x3_pagedTableInit(&x3_gSaveScreen->fileTable, 50);
+    /* PORT: the autosave row (port/x3_autosave.c) is shown on Save and Load screens only. */
+    saveAutoShown = (x3_gSaveScreen->mode == 0 || x3_gSaveScreen->mode == 1) ? x3_autosave_entry_shown() : 0;
+    saveAutoChosen = 0;
+    memset(&saveAutoRecord, 0, sizeof(saveAutoRecord));
+    x3_pagedTableInit(&x3_gSaveScreen->fileTable, SAVE_ROW_COUNT);
     x3_gSaveScreen->fileList.portResult[0] = x3_gSaveScreen->fileList.portResult[1] = 0;
     x3_gSaveScreen->fade = 0;
     x3_choicePromptInit(&x3_gSaveScreen->gauge, 0, 0, 0);
@@ -1699,6 +1894,8 @@ void x3_saveScreenDestroy(void) {
     }
     /* PORT: the sharper pictures of the slots and the one taken for this screen's save. */
     zgs_save_picture_release(x3_save_picture_game());
+    saveAutoShown = 0;
+    saveAutoChosen = 0;
     x3_shardFieldRelease(&x3_gSaveScreen->fields);
     if (x3_gSaveFileBuffer != 0) {
         x3_memPoolFree(x3_gSaveFileBuffer);
@@ -1812,7 +2009,10 @@ void x3_saveScreenStepFrame(void) {
     x3_stepValueTowardTarget(&x3_gSaveScreen->fileList.fadingAlpha);
     x3_stepValueTowardTarget(&x3_gSaveScreen->fileList.drawAlpha);
     if ((short)x3_gSaveScreen->fade < 255) {
+        s16 fadeBefore = x3_gSaveScreen->fade;
+
         x3_gSaveScreen->fade = x3_gSaveScreen->fade + (((s32)((u32)(u8)x3_gVsyncsPerFrame << 24)) >> 23);
+        x3_StepShownMoved(&x3_gSaveScreen->fade, X3_STEP_SHOWN_SHORT, &fadeBefore);
     }
     if (x3_gSaveScreen->messagePending != 0) {
         x3_saveScreenHandleCardResult();
@@ -1843,6 +2043,11 @@ s32 x3_saveScreenLoop(void) {
     s32 result;
 
     for (;;) {
+        /* PORT: a frame without the start of a logic frame draws the save screen again (main/step_loop.h). */
+        if (!x3_menuStepLoopFrameBegin()) {
+            x3_menuStepLoopDrawRun(x3_saveScreenDraw);
+            continue;
+        }
         x3_saveScreenStepFrame();
         if (x3_gSaveScreen->messagePending == 0) {
             if (x3_menuPadSoftReset() != 0 || (GAME_LOOP_BLOCK->loopFlags & 0x4000000) != 0) {
@@ -1859,13 +2064,15 @@ s32 x3_saveScreenLoop(void) {
         if (x3_gSaveScreen->displayState != 3) {
             x3_menuDrawListAdd(x3_saveScreenDraw);
         }
-        x3_menuFrameStep();
         if (x3_gSaveScreen->displayState != 0) {
+            x3_menuStepLoopLeave();
+            x3_menuFrameStep();
             if (x3_gSaveScreen->mode == 0 || x3_gSaveScreen->displayState == 2) {
                 x3_menuTransitionEnd();
             }
             break;
         }
+        x3_menuStepLoopFrameEnd();
     }
     if (x3_gSaveScreen->displayState == 3) {
         memset(cmd, 0, sizeof(cmd));

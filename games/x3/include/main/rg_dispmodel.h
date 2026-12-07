@@ -105,4 +105,12 @@ void x3_mapUnitRelease(RgDispModel *model);
  * and when a scene is set up or left, so units never survive a change of place). */
 void x3_mapUnitTableClear(void);
 
+/* PORT: the parts of the stage's sub-scene model between two logic frames (doors, elevators, breakable and child map
+ * parts). Each logic frame keeps the sub-scene part matrices; a picture at r < 1 interpolates moving parts in place
+ * before XenoActorDisp and x3_mapUnitPartsStepRestore gives back the logic frame's matrices after the render step. */
+void x3_mapUnitPartsStepKeep(unsigned long long logic);
+void x3_mapUnitPartsStepShow(float r);
+void x3_mapUnitPartsStepRestore(void);
+void x3_mapUnitPartsStepAudit(unsigned long long logic, float reached);
+
 #endif

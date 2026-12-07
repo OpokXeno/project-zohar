@@ -10,6 +10,9 @@
 #include "main/xgl_2.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_render.h"
+#include "main/xenoActor.h"
+#include "main/xgl_studio.h"
+#include "main/xgl_thread.h"
 #include "ov04/effect_record.h"
 #include "ov04/get.h"
 #include "ov04/libc.h"
@@ -197,6 +200,70 @@ static void placedRecordsDrawCallback(XglPacket *packet) {
     x3_placedRecordsDraw();
 }
 
+/*
+ * PORT: re-submits every live transform pool slot during a draw run between two logic frames
+ * (x3_StepDrawRun), without advancing its physics, lifetime or animation phase.
+ */
+static void minigameTransformPoolDrawAgain(void) {
+    s32 transformSlotIndex;
+    TransformSlot *transform;
+    float distance;
+
+    x3_pxySetColorScale(&x3_gScreenModeControlStorage.fadeColor);
+    for (transformSlotIndex = 0; transformSlotIndex < TRANSFORM_POOL_COUNT; transformSlotIndex++) {
+        transform = &x3_gTransformPool->slots[transformSlotIndex];
+        if (transform->kind < 0) {
+            continue;
+        }
+        x3_nmlModelSetLight(&x3_gScreenModeControlStorage.lightSets[0].light);
+        distance = x3_Get_Distance3D(&transform->position.vector, &x3_gScreenModeControlStorage.cameraPosition);
+        if (transform->opacity < 1.0f) {
+            if (distance < 1.0f) {
+                continue;
+            }
+            x3_nmlModelSetStencil(1);
+            if (distance < 3.0f) {
+                x3_nmlModelSetTransparency(transform->opacity * (distance - 1.0f) * 0.5f);
+            } else {
+                x3_nmlModelSetTransparency(transform->opacity);
+            }
+            x3_nmlModelSetZwrite(1);
+        } else if (transformSlotIndex != 5) {
+            if (distance < 1.0f) {
+                continue;
+            }
+            if (distance < 3.0f) {
+                x3_nmlModelSetStencil(1);
+                x3_nmlModelSetTransparency((distance - 1.0f) * 0.5f);
+                x3_nmlModelSetZwrite(1);
+            }
+        }
+        x3_nmlModelSetDrawMatrix(transform->matrix);
+        x3_nmlModelSetTexture(x3_gLoadedResources[RESOURCE_TEXTURE(transform->kind)]);
+        x3_pxySetAnimTime((float)transform->phase);
+        x3_pxySubmitModel(x3_gLoadedResources[RESOURCE_MODEL(transform->kind)]);
+    }
+}
+
+/*
+ * PORT: a frame that holds no start of a logic frame draws the HaKox scene again as the logic
+ * frame before it left it, with no time gone by (x3_StepDrawRun): the studio cameras and actors
+ * at the part of the logic frame that the picture shows, the background grid and board transform
+ * pool, and in the render step what the logic frame's placed records and text drew.
+ */
+static void minigameDrawRun(void) {
+    x3_StepDrawRun = 1;
+    x3_StepShown = x3_StepReached;
+    x3_xglStudioStepShow(x3_StepReached);
+    x3_pxyFrameSettingsAgain();
+    x3_backgroundNetDraw();
+    minigameTransformPoolDrawAgain();
+    x3_XenoActorDrawAgainBegin();
+    x3_XenoActorDisp();
+    x3_xglSleepFrame();
+    x3_StepDrawRun = 0;
+}
+
 /* The game: loads everything, then runs the title and one screen function per frame until screen mode 38. */
 void x3_minigameMainLoop(void) {
     XglCamera *camera;
@@ -312,7 +379,12 @@ void x3_minigameMainLoop(void) {
         x3_poolBlockWalkReport();
         x3_screenModeClear();
 
-        do {
+        for (;;) {
+            if (!x3_xglStepFrameBegin()) {
+                minigameDrawRun();
+                continue;
+            }
+            x3_StepShown = x3_StepReached;
             if ((x3_PadData[0].heldAndPressed & (PAD_SELECT | PAD_PRESSED(PAD_START))) ==
                 (PAD_SELECT | PAD_PRESSED(PAD_START))) {
                 if ((x3_PadData[0].held & PAD_L2) && (x3_PadData[0].held & PAD_R2) &&
@@ -460,10 +532,19 @@ void x3_minigameMainLoop(void) {
             x3_messageLogUpdate();
             x3_messageTableUpdate();
             x3_cameraSyncMove();
-            x3_xglSleep();
+            /* PORT: what the logic frame set in the model library and the cameras it left, for the
+             * pictures of the rest of the logic frame, and the cameras of this picture. */
+            x3_pxyFrameSettingsKeep();
+            x3_xglStudioStepKeep(x3_xglStepLogicFrame());
+            x3_xglStudioStepShow(x3_StepReached);
+            x3_xglSleepFrame();
             x3_gScreenModeControlStorage.previousModeBits = x3_gScreenModeControlStorage.modeBits;
             x3_gScreenModeControlStorage.frameParity = (x3_gScreenModeControlStorage.frameParity + 1) % 2;
-        } while (x3_gScreenModeControlStorage.screenMode != SCREEN_END);
+            if (x3_gScreenModeControlStorage.screenMode == SCREEN_END) {
+                break;
+            }
+        }
+        x3_StepShown = 1.0f;
 
         x3_optionStateSave();
         x3_soundSlotsReset();

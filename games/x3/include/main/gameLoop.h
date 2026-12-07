@@ -151,4 +151,12 @@ void x3_warningEffectRelease(void);
 
 void x3_warningEffectUpdate(void);
 
+/* PORT: begins a frame of a loop that advances by pieces (main/xgl_thread.h), running the field's pose checks at
+ * logic frame boundaries. Returns 1 when the frame holds the start of a logic frame, 0 for a draw-only frame. */
+int x3_GameStepFrameBegin(void);
+
+/* PORT: draws the field's logic frame again for the remaining pieces of a logic frame when a loop of whole frames
+ * takes over in the middle of it (x3_xglSleepFinish). */
+void x3_GameFieldDrawAgain(void);
+
 #endif /* INCLUDE_MAIN_GAMELOOP_H */

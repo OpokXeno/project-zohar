@@ -8,10 +8,18 @@ typedef unsigned int u32;
 
 #include "main/xglFontDraw.h"
 #include "main/databaseContext.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
+#include "zohar/zstep.h"
 static u8 gSineWavePhase;
 static u8 gSineWaveFastValue;
 static u8 gSineWaveMidValue;
 static u8 gSineWaveSlowValue;
+/* PORT: previous logic frame's sine wave outputs for smooth interpolation between logic frames. */
+static u8 gSineWaveFastPrev;
+static u8 gSineWaveMidPrev;
+static u8 gSineWaveSlowPrev;
+static uint64_t gSineWaveLogic = ~(uint64_t)0;
 
 /* Clears the phase and the fast, mid and slow sine values. */
 void x3_sineWavesReset(void) {
@@ -19,6 +27,10 @@ void x3_sineWavesReset(void) {
     gSineWaveFastValue = 0;
     gSineWaveMidValue = 0;
     gSineWaveSlowValue = 0;
+    gSineWaveFastPrev = 0;
+    gSineWaveMidPrev = 0;
+    gSineWaveSlowPrev = 0;
+    gSineWaveLogic = ~(uint64_t)0;
 }
 
 f32 x3_xglSin(f32);
@@ -29,32 +41,50 @@ void x3_sineWavesAdvance(void) {
     f32 angleStep;
     s32 advancedPhase;
 
+    if (zstep_active()) {
+        gSineWaveFastPrev = gSineWaveFastValue;
+        gSineWaveMidPrev = gSineWaveMidValue;
+        gSineWaveSlowPrev = gSineWaveSlowValue;
+    }
     advancedPhase = gSineWavePhase + 1;
     angleStep = 3.14159274f;
     gSineWavePhase = advancedPhase;
     gSineWaveFastValue = (s32)(x3_xglSin((advancedPhase & 0x1F) * angleStep * 0.0625f) * 16.0f) + 0x10;
     gSineWaveMidValue = (s32)(x3_xglSin((gSineWavePhase & 0x3F) * angleStep * 0.03125f) * 32.0f) + 0x20;
     gSineWaveSlowValue = (s32)(x3_xglSin((gSineWavePhase & 0x7F) * angleStep * 0.015625f) * 64.0f) + 0x40;
+    if (zstep_active()) {
+        gSineWaveLogic = x3_xglStepLogicFrame();
+    }
 }
 
 /* Returns the fast sine value (multiplier 16, period 32 phase steps). */
 u8 x3_sineWaveFastGet(void) {
+    if (zstep_active() && x3_StepShown < 1.0f && gSineWaveLogic == x3_xglStepPictureLogicFrame()) {
+        return (u8)x3_StepShownBetween(gSineWaveFastPrev, gSineWaveFastValue, x3_StepShown);
+    }
     return gSineWaveFastValue;
 }
 
 /* Returns the mid sine value (multiplier 32, period 64 phase steps). */
 u8 x3_sineWaveMidGet(void) {
+    if (zstep_active() && x3_StepShown < 1.0f && gSineWaveLogic == x3_xglStepPictureLogicFrame()) {
+        return (u8)x3_StepShownBetween(gSineWaveMidPrev, gSineWaveMidValue, x3_StepShown);
+    }
     return gSineWaveMidValue;
 }
 
 /* Returns the slow sine value (multiplier 64, period 128 phase steps). */
 u8 x3_sineWaveSlowGet(void) {
+    if (zstep_active() && x3_StepShown < 1.0f && gSineWaveLogic == x3_xglStepPictureLogicFrame()) {
+        return (u8)x3_StepShownBetween(gSineWaveSlowPrev, gSineWaveSlowValue, x3_StepShown);
+    }
     return gSineWaveSlowValue;
 }
 
 /* Sets the phase only; the sine values change at the next sineWavesAdvance. */
 void x3_sineWavesSetPhase(s8 newPhase) {
     gSineWavePhase = newPhase;
+    gSineWaveLogic = ~(uint64_t)0;
 }
 
 extern s32 x3_xglFontGetDepthIndex(void);
