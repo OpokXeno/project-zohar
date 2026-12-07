@@ -123,7 +123,7 @@ static int log_channel(void) {
     static int channel = -1;
 
     if (channel < 0)
-        channel = zlog_channel("x2.sound");
+        channel = zlog_channel("x3.sound");
     return channel;
 }
 

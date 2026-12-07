@@ -436,6 +436,8 @@
 "settings.files.mods.x1" = "Ids of the enabled Episode I mods (folder mods/x1), separated by commas. A mod later in the list wins over the earlier ones. --mod adds one more mod for a single run."
 "settings.files.mods.x2.label" = "Active mods of Episode II"
 "settings.files.mods.x2" = "Ids of the enabled Episode II mods (folder mods/x2), separated by commas. A mod later in the list wins over the earlier ones. --mod adds one more mod for a single run."
+"settings.files.mods.x3.label" = "Active mods of Episode III"
+"settings.files.mods.x3" = "Ids of the enabled Episode III mods (folder mods/x3), separated by commas. A mod later in the list wins over the earlier ones. --mod adds one more mod for a single run."
 "settings.files.dump_textures.label" = "Dump the game's images to"
 "settings.files.dump_textures" = "A folder where the game copies every picture it shows, ready to edit as a mod. Empty: off."
 
@@ -2898,6 +2900,8 @@
 "settings.game.x3.system.screen_y" = "The picture's position on a television, from Display Adjustment in the game's Options page. It moves nothing in a window.\nThe original kept this in each save. Here it holds for every save."
 "settings.game.x3.fix.field_fade_plane.label" = "Field models: fix the fade by a plane"
 "settings.game.x3.fix.field_fade_plane" = "Field models that fade in across a plane use a tilted plane, as on the console. On: the plane is the one the model gives."
+"settings.game.x3.debug.menus.label" = "The original's debug menus"
+"settings.game.x3.debug.menus" = "The developers' debug tools: debug text and the field debug menu (L2 + L3 in the field).\nThey can break a play session."
 
 # Episode III debug panels, actions and tester tools
 "x3.debug.action.battle" = "Start a battle"

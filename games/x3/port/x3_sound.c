@@ -369,6 +369,7 @@ static void call_apply(const X3SndQueued *q) {
     case X3_SND_CALL_START:
         /* A new cue on a channel ends the one it played: its program stops, its voices go on to their
          * release. */
+        x3_snd_channel_release(q->channel);
         ch->running = false;
         ch->stream_active = false;
         ch->paused = false;

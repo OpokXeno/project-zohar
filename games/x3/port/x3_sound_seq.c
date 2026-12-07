@@ -161,6 +161,17 @@ static bool read_wait(const uint8_t *b, uint32_t end, uint32_t *at, uint32_t *va
     return false;
 }
 
+/* Silences a voice at once: its volume goes to 0 and it is released. */
+static void voice_silence(int voice) {
+    ZaVoiceParams params;
+
+    memset(&params, 0, sizeof(params));
+    za_voice_set(x3_snd.bank, voice, &params, ZA_VOICE_VOLUME_LEFT | ZA_VOICE_VOLUME_RIGHT);
+    za_voice_key(x3_snd.bank, 0, (uint64_t)1 << voice);
+    x3_snd.voices[voice].used = false;
+    x3_snd.voices[voice].held = false;
+}
+
 static void control_change(int channel, int midi, int controller, int value) {
     X3SndMidiChannel *m = &x3_snd.channels[channel].midi[midi];
 
@@ -185,7 +196,17 @@ static void control_change(int channel, int midi, int controller, int value) {
             x3_snd_channel_pitch(channel, midi);
         }
         break;
-    case CC_ALL_SOUND_OFF:
+    case CC_ALL_SOUND_OFF: {
+        int voice;
+
+        for (voice = 0; voice < X3_SND_VOICES; voice++) {
+            const X3SndVoice *v = &x3_snd.voices[voice];
+
+            if (v->used && v->sequence && v->channel == channel && v->midi == midi)
+                voice_silence(voice);
+        }
+        break;
+    }
     case CC_ALL_NOTES_OFF: {
         int note;
 
@@ -208,7 +229,7 @@ static void note_on(int channel, int midi, int note, int velocity) {
         return;
     tone = x3_snd_bank_program(ch->slot, ch->midi[midi].program, &sample_slot);
     if (tone != NULL)
-        x3_snd_voice_start(channel, midi, note, velocity, ch->slot, tone, true);
+        x3_snd_voice_start(channel, midi, note, velocity, sample_slot, tone, true);
 }
 
 /* Plays one event. Returns false at the end of the stream. */

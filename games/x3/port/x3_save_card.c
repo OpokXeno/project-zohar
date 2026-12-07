@@ -13,7 +13,7 @@
 #define IMAGE_MARK 0x00
 #define IMAGE_CHECKSUM 0x08
 
-/* carddata.bin is mnu\us\icon.bin: a table of 16 file offsets, then icon.sys at 0x40 (McCreateFileTable). */
+/* mnu\us\icon.bin: a table of 16 file offsets, then icon.sys at 0x40 (McCreateFileTable). */
 #define CARD_DATA_OFFSETS 16
 #define CARD_DATA_ICON_SYS 0x40
 #define ICON_SYS_SIZE 0x3C4
@@ -127,7 +127,7 @@ int x3_save_card_folder_files(const uint8_t *card_data, size_t card_size, int sl
 }
 
 static int name_is_card_data(const char *key) {
-    static const char tail[] = "carddata.bin";
+    static const char tail[] = "icon.bin";
     size_t length = strlen(key), i;
 
     if (length < sizeof(tail) - 1)
@@ -147,14 +147,17 @@ static int transfer_folder_files(const char *main_pack, int slot, const uint8_t 
     int error = 0, result;
     ZpkPack *pack = zpk_open(main_pack, &error);
     ZpkEntryInfo info;
-    int64_t index = -1;
+    int64_t index;
     uint8_t *data;
 
     if (!pack)
         return error ? error : Z_ERROR_NOT_FOUND;
-    for (uint64_t i = 0, n = zpk_entry_count(pack); i < n && index < 0; i++) {
-        if (zpk_entry_info(pack, i, &info) == Z_OK && name_is_card_data(info.key))
-            index = (int64_t)i;
+    index = zpk_find(pack, "mnu\\us\\icon.bin", 0);
+    if (index < 0) {
+        for (uint64_t i = 0, n = zpk_entry_count(pack); i < n && index < 0; i++) {
+            if (zpk_entry_info(pack, i, &info) == Z_OK && name_is_card_data(info.key))
+                index = (int64_t)i;
+        }
     }
     if (index < 0 || zpk_entry_info(pack, (uint64_t)index, &info) != Z_OK || info.size > CARD_DATA_BUFFER) {
         zpk_close(pack);

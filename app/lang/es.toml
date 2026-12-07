@@ -435,6 +435,8 @@
 "settings.files.mods.x1" = "Ids de los mods activados de Episode I (carpeta mods/x1), separados por comas. Un mod más adelante en la lista gana a los anteriores. --mod añade un mod más para una sola partida."
 "settings.files.mods.x2.label" = "Mods activos de Episode II"
 "settings.files.mods.x2" = "Ids de los mods activados de Episode II (carpeta mods/x2), separados por comas. Un mod más adelante en la lista gana a los anteriores. --mod añade un mod más para una sola partida."
+"settings.files.mods.x3.label" = "Mods activos de Episode III"
+"settings.files.mods.x3" = "Ids de los mods activados de Episode III (carpeta mods/x3), separados por comas. Un mod más adelante en la lista gana a los anteriores. --mod añade un mod más para una sola partida."
 "settings.files.dump_textures.label" = "Volcar las imágenes del juego en"
 "settings.files.dump_textures" = "Una carpeta donde el juego copia cada imagen que muestra, lista para editarla como mod. Vacío: desactivado."
 
@@ -2896,6 +2898,8 @@
 "settings.game.x3.system.screen_y" = "La posición de la imagen en un televisor, de Display Adjustment en la página Options del propio juego. En una ventana no mueve nada.\nEl original lo guardaba en cada partida. Aquí vale para todas las partidas."
 "settings.game.x3.fix.field_fade_plane.label" = "Modelos de campo: corregir el fundido por plano"
 "settings.game.x3.fix.field_fade_plane" = "Los modelos de campo que aparecen a través de un plano usan un plano inclinado, como en la consola. Activado: el plano es el que da el modelo."
+"settings.game.x3.debug.menus.label" = "Menús de depuración del original"
+"settings.game.x3.debug.menus" = "Las herramientas de depuración de los desarrolladores: texto de depuración y el menú de depuración del campo (L2 + L3 en el campo).\nPueden estropear una partida."
 
 # Episode III debug panels, actions and tester tools
 "x3.debug.action.battle" = "Empezar un combate"
