@@ -120,6 +120,7 @@ void x3_pxyModelRenderStateLoadLight(const void *lightSet);
 void x3_pxyEnableFlag800000(void);
 void x3_nmlModelSetFlagBit80000(void);
 s32 x3_saveScreenRun(s32 mode);
+int x3_saveScreenOptionsRun(void);
 
 /* A decoded title picture: its pixels in upper memory and the image the render services draw. */
 typedef struct TitlePicture {
@@ -149,6 +150,16 @@ typedef struct TitleState {
 } TitleState;
 
 static TitleState gTitleState;
+
+/* PORT: the entry of the options, which the port adds after the entries of the disc. The object texture has no row
+ * for it: its picture is made from a table (titleOptionsImage). */
+#define TITLE_ENTRY_OPTIONS 3
+#define TITLE_OPTIONS_WIDTH 120
+#define TITLE_OPTIONS_HEIGHT 18
+#include "title_options_label.inc"
+
+/* PORT: the title comes back to the options entry when the options that it opened close. */
+static int titleBackToOptions;
 
 /* Result of the title's cursor row -2 case: always 0. */
 int x3_titleZeroResult(void) {
@@ -275,21 +286,31 @@ static void titleDrawBands(void) {
 /* One sprite of the object texture (a menu bar, a menu name or the disc picture): corners in the original's
  * register coordinates, v0 and v1 the rows in sixteenths of a texel, u from 0 to u1. Clamped, linear, the texels'
  * alpha multiplied by the menu's alpha, mixed as (Cs - Cd) * As + Cd, depth test always passing, depth 0. */
+static void titleSpriteDraw(ZrState *state, int x0, int y0, int x1, int y1, int u1, int v0, int v1, int width,
+                            int height);
+
 static void titleSlotSprite(u64 tex0, int x0, int y0, int x1, int y1, int u1, int v0, int v1) {
     ZrState state;
-    X3DrawVertex corners[2];
     int width;
     int height;
 
     x3_draw_state(&state);
-    x3_draw_test_word(&state, TITLE_TEST_DEPTH_ALWAYS);
-    x3_draw_blend(&state, 0, 1, 0, 1, 0);
     if (!x3_draw_texture_word(&state, tex0, &width, &height)) {
         return;
     }
-    state.clamp_u = 1;
-    state.clamp_v = 1;
-    x3_draw_filter(&state, 1);
+    titleSpriteDraw(&state, x0, y0, x1, y1, u1, v0, v1, width, height);
+}
+
+/* The sprite of titleSlotSprite with the texture that state names, of width by height texels. */
+static void titleSpriteDraw(ZrState *state, int x0, int y0, int x1, int y1, int u1, int v0, int v1, int width,
+                            int height) {
+    X3DrawVertex corners[2];
+
+    x3_draw_test_word(state, TITLE_TEST_DEPTH_ALWAYS);
+    x3_draw_blend(state, 0, 1, 0, 1, 0);
+    state->clamp_u = 1;
+    state->clamp_v = 1;
+    x3_draw_filter(state, 1);
     memset(corners, 0, sizeof(corners));
     corners[0].x = X3_DRAW_X(x0);
     corners[0].y = X3_DRAW_Y(y0);
@@ -299,7 +320,48 @@ static void titleSlotSprite(u64 tex0, int x0, int y0, int x1, int y1, int u1, in
     corners[1].rgba = TITLE_COLOR_NEUTRAL | ((u32)gTitleState.menuAlpha << 24);
     corners[1].u = u1;
     corners[1].v = v1;
-    x3_draw_primitives(&state, X3_DRAW_SPRITES, corners, 2, width, height);
+    x3_draw_primitives(state, X3_DRAW_SPRITES, corners, 2, width, height);
+}
+
+/* PORT: the picture of the options entry, as the rows of the object texture are: the colour of the letters with their
+ * coverage as alpha, on the original's scale (128 opaque). Filled when it is made: x3_Title releases it. */
+static ZrImage *titleOptionsFilled;
+
+static ZrImage *titleOptionsImage(void) {
+    static unsigned char pixels[sizeof(titleOptionsAlpha) * 4];
+    ZrImage *image = x3_picture_image(titleOptionsAlpha, TITLE_OPTIONS_WIDTH, TITLE_OPTIONS_HEIGHT);
+    size_t i;
+
+    if (image == 0 || image == titleOptionsFilled) {
+        return image;
+    }
+    for (i = 0; i < sizeof(titleOptionsAlpha); i++) {
+        unsigned char *texel = &pixels[i * 4];
+
+        texel[0] = texel[1] = texel[2] = TITLE_OPTIONS_INK;
+        texel[3] = (unsigned char)((titleOptionsAlpha[i] * 128 + 127) / 255);
+    }
+    zr_image_update(image, pixels);
+    titleOptionsFilled = image;
+    return image;
+}
+
+/* PORT: the options entry at the corners of a menu name, drawn as the names of the object texture are. */
+static void titleOptionsSprite(int x0, int y0, int x1, int y1) {
+    ZrState state;
+    ZrImage *image = titleOptionsImage();
+
+    if (image == 0) {
+        return;
+    }
+    x3_draw_state(&state);
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.slot = 0;
+    state.texture.image = image;
+    state.texture_alpha = 1;
+    state.texture_function = ZR_TFX_MODULATE;
+    titleSpriteDraw(&state, x0, y0, x1, y1, TITLE_OPTIONS_WIDTH * 16, 0, TITLE_OPTIONS_HEIGHT * 16, TITLE_OPTIONS_WIDTH,
+                    TITLE_OPTIONS_HEIGHT);
 }
 
 extern u16 x3_gTitleRowY[];
@@ -373,8 +435,13 @@ void x3_titleDrawMenu(void) {
             int xPos = posX * 16 + 0x6FF8;
             int yPos = posY * 16 + 0x71F7;
 
-            titleSlotSprite(tex0, xPos, yPos, xPos + width * 16, yPos + height * 16, u1, slotOffset,
-                            slotOffset + TITLE_SLOT_TEXTURE_STRIDE);
+            if (slotIndex == TITLE_ENTRY_OPTIONS) {
+                /* PORT: the options entry has a picture of its own, of the size of a row. */
+                titleOptionsSprite(xPos, yPos, xPos + width * 16, yPos + height * 16);
+            } else {
+                titleSlotSprite(tex0, xPos, yPos, xPos + width * 16, yPos + height * 16, u1, slotOffset,
+                                slotOffset + TITLE_SLOT_TEXTURE_STRIDE);
+            }
         }
     }
     /* The disc picture: rows 0x36 + 18 * disc of the object texture, 120 by 18 pixels at (195, 312). */
@@ -698,7 +765,12 @@ int x3_Title(void) {
     gTitleState.rowEntry[0] = 0;
     gTitleState.rowEntry[1] = 1;
     gTitleState.rowEntry[2] = 2;
-    gTitleState.rowEntry[3] = -1;
+    /* PORT: the options entry after the others, chosen again when the options that it opened close. */
+    gTitleState.rowEntry[3] = TITLE_ENTRY_OPTIONS;
+    if (titleBackToOptions) {
+        gTitleState.cursorRow = 3;
+        titleBackToOptions = 0;
+    }
     inputLockout = TITLE_INPUT_LOCKOUT_FRAMES;
     x3_titleSendFrameTags();
     gTitleState.fade_level = TITLE_FADE_MAX;
@@ -802,6 +874,8 @@ accepted:
     /* PORT: the title's pictures and texture set are no longer drawn. */
     x3_picture_release(gTitleState.titlePicture.pixels);
     x3_picture_release(gTitleState.backgroundPicture.pixels);
+    x3_picture_release(titleOptionsAlpha);
+    titleOptionsFilled = 0;
     gTitleState.titlePicture.image = 0;
     gTitleState.backgroundPicture.image = 0;
     x3_picture_set_release(gTitleState.textures);
@@ -834,6 +908,11 @@ accepted:
             x3_titleFadeTransition(0);
             x3_gGameBootMode = 2;
             return TITLE_SELECT_DATA_MODE;
+        case TITLE_ENTRY_OPTIONS:
+            /* PORT: the game's options with the program's settings beside them. The title runs again afterwards. */
+            x3_titleFadeTransition(0);
+            titleBackToOptions = x3_saveScreenOptionsRun();
+            return TITLE_SELECT_NONE;
         case 4: x3_titleFadeTransition(1); return TITLE_SELECT_UNUSED_SLOT;
         default: return TITLE_SELECT_NONE;
         }
@@ -861,21 +940,21 @@ const char x3_gTitleModelPath[] = "mdl\\obj\\E3obj288.chr";
 const char x3_gTitleMotionPath[] = "mnu\\obj288.xap";
 
 float x3_gTitleLightAngles[7][2] = {{5.82561588f, 5.38277721f},
-                                 {2.35619402f, 1.36335599f},
-                                 {0.359865993f, 3.87982798f},
-                                 {0.0f, 0.0f},
-                                 {0.0f, 0.0f},
-                                 {0.0f, 0.0f},
-                                 {1.57079601f, 0.0f}};
+                                    {2.35619402f, 1.36335599f},
+                                    {0.359865993f, 3.87982798f},
+                                    {0.0f, 0.0f},
+                                    {0.0f, 0.0f},
+                                    {0.0f, 0.0f},
+                                    {1.57079601f, 0.0f}};
 
 Vector4 x3_gTitleLightColors[8] = {{0.800000012f, 0.800000012f, 0.800000012f, 0.0f},
-                                {0.5f, 0.5f, 0.5f, 0.0f},
-                                {0.5f, 0.5f, 0.5f, 0.0f},
-                                {0.0f, 0.0f, 0.0f, 0.0f},
-                                {0.0f, 0.0f, 0.0f, 0.0f},
-                                {0.0f, 0.0f, 0.0f, 0.0f},
-                                {0.25f, 0.25f, 0.25f, 0.0f},
-                                {0.25f, 0.25f, 0.25f, 0.0f}};
+                                   {0.5f, 0.5f, 0.5f, 0.0f},
+                                   {0.5f, 0.5f, 0.5f, 0.0f},
+                                   {0.0f, 0.0f, 0.0f, 0.0f},
+                                   {0.0f, 0.0f, 0.0f, 0.0f},
+                                   {0.0f, 0.0f, 0.0f, 0.0f},
+                                   {0.25f, 0.25f, 0.25f, 0.0f},
+                                   {0.25f, 0.25f, 0.25f, 0.0f}};
 
 Vector4 x3_gTitleLightDirection = {0.0f, 0.0f, 1.0f, 1.0f};
 

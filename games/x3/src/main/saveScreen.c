@@ -43,6 +43,8 @@
 #include "main/fontSprite.h"
 #include "main/cameraShared.h"
 #include "main/shardField.h"
+#include "main/mainMenu.h"
+#include "x3_options_tabs.h"
 u8 *x3_resCmdFormatText(u8 *cursor, const char *format, int value, int flag);
 
 /* A menu step: setup != 0 prepares it, 0 runs one frame. */
@@ -155,7 +157,7 @@ struct McScreen {
     signed char unmodeled_5BB2D;
     signed char displayState; /* +0x5BB2E: set to 2 by saveScreenConfirmNewGame */
     signed char fileLoaded;   /* +0x5BB2F */
-    unsigned char portAsked;      /* PORT: the first turn of a card menu took the save folder */
+    unsigned char portAsked;  /* PORT: the first turn of a card menu took the save folder */
     unsigned char unmodeled_5BB31[0xF];
 };
 extern struct McScreen *x3_gSaveScreen;
@@ -269,7 +271,7 @@ void x3_saveScreenHandleCardResult(void) {
     x3_gSaveScreen->cardReadPending = 0;
     x3_xglMcReset();
     x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_gSaveScreen->messageText, x3_gSaveScreen->port + 1, 0), 1,
-                        x3_saveScreenPortMenuUpdate, x3_saveScreenDrawMenu);
+                           x3_saveScreenPortMenuUpdate, x3_saveScreenDrawMenu);
     x3_seVoiceStartDefault(3);
 }
 
@@ -278,7 +280,8 @@ void x3_saveScreenPlainMenuHandler(int arg0);
 
 /* Shows the sheet text sheetText with its cancel and done callbacks; withSetup picks the setup or the plain menu
    handler. */
-void x3_saveScreenShowSheet(const char *sheetText, int withSetup, SaveMenuCallback nextMenu, SaveDrawCallback nextDraw) {
+void x3_saveScreenShowSheet(const char *sheetText, int withSetup, SaveMenuCallback nextMenu,
+                            SaveDrawCallback nextDraw) {
     struct McScreen *screen;
 
     x3_saveScreenSetMessage(sheetText);
@@ -351,7 +354,8 @@ void x3_saveScreenPlainMenuHandler(int setup) {
 /* Opens the Yes/No prompt with text (startOnSecond != 0 highlights the second answer) and stores nextMenu and nextDraw,
    which become the menu and draw callbacks when the first answer is chosen (the second answer returns to the active
    menu). Requests state 6. */
-void x3_saveScreenStartGauge(const char *text, int startOnSecond, SaveMenuCallback nextMenu, SaveDrawCallback nextDraw) {
+void x3_saveScreenStartGauge(const char *text, int startOnSecond, SaveMenuCallback nextMenu,
+                             SaveDrawCallback nextDraw) {
     struct McScreen *screen;
 
     x3_choicePromptInit(&x3_gSaveScreen->gauge, text, startOnSecond, 0);
@@ -470,7 +474,8 @@ int x3_saveScreenLoadFileRecord(int slotIndex, SaveImage *saveFile) {
     /* The pointer sum: entryIds[row] swaps the operands of the address addition. */
     record->row = *(saveFile->rosterTable.rosterPair.rosters[0].entryIds + (unsigned short)record->row);
     /* The key slots of the image are in the file's byte layout, the level is the byte at the member's offset. */
-    record->rowSecond = (signed char)saveFile->battle.keySlots[(unsigned short)record->row - 1][offsetof(BattleStats, expLevel)];
+    record->rowSecond =
+        (signed char)saveFile->battle.keySlots[(unsigned short)record->row - 1][offsetof(BattleStats, expLevel)];
     record->rowFlag = saveFile->clearMark;
     x3_saveScreenRecordLookup(record->textIds, saveFile->savedState.saveTag);
     return 1;
@@ -711,8 +716,8 @@ void x3_saveScreenDrawIcon(int screenX, int screenY, void *pictureData, unsigned
 }
 
 /* Decodes the thumbnail JPEG stored at +0x58 of the save image saveImage into the slot buffer decodedDestination (128 x
- * 112 pixels of 32 bits), and hands the picture beside it to the sharper picture of the slot storeSlot of the save store
- * (x3_save_picture.h). */
+ * 112 pixels of 32 bits), and hands the picture beside it to the sharper picture of the slot storeSlot of the save
+ * store (x3_save_picture.h). */
 void x3_saveThumbnailDecode(unsigned char *decodedDestination, SaveImage *saveImage, int storeSlot) {
     JpegDecodeControl decode;
 
@@ -965,7 +970,7 @@ void x3_saveScreenFileListUpdate(s32 setup) {
         x3_gSaveScreen->cardBusy = 0;
         if (x3_gSaveScreen->fileCount == 0 && grantedCount == 0 && x3_gSaveScreen->mode == 0) {
             x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_messageTextGet(0x28D), 0x5F, 0), 1,
-                                x3_saveScreenPortMenuUpdate, x3_saveScreenDrawMenu);
+                                   x3_saveScreenPortMenuUpdate, x3_saveScreenDrawMenu);
             return;
         }
         x3_gSaveScreen->fileList.scroll = x3_gSaveScreen->fileList.fadeBase = x3_gSaveScreen->fileList.scrollTarget =
@@ -1072,7 +1077,7 @@ void x3_saveScreenMenuStep(s32 setup) {
                     x3_saveScreenFormatText(x3_messageTextGet(saveScreen()->mode + 0x295), saveScreen()->port + 1, 0));
             }
             x3_saveScreenStartGauge(x3_messageTextGet(saveScreen()->mode + 0x26F), saveScreen()->mode == 0,
-                                 saveScreen()->mode != 0 ? x3_saveScreenLoadState : x3_saveScreenSaveState, 0);
+                                    saveScreen()->mode != 0 ? x3_saveScreenLoadState : x3_saveScreenSaveState, 0);
             break;
         case 3:
             x3_seVoiceStartDefault(3);
@@ -1081,14 +1086,14 @@ void x3_saveScreenMenuStep(s32 setup) {
                 x3_saveScreenBeginLevelFade();
             } else {
                 x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_messageTextGet(0x28D), 0x5F, 0), 1,
-                                    x3_saveScreenMenuStep, x3_saveScreenDrawFileList);
+                                       x3_saveScreenMenuStep, x3_saveScreenDrawFileList);
                 x3_saveScreenBeginLevelFade();
             }
             break;
         case 4:
             x3_seVoiceStartDefault(3);
             x3_saveScreenShowSheet(x3_messageTextGet(saveScreen()->mode + 0x29D), 1, x3_saveScreenMenuStep,
-                                x3_saveScreenDrawFileList);
+                                   x3_saveScreenDrawFileList);
             x3_saveScreenBeginLevelFade();
             break;
         }
@@ -1132,7 +1137,6 @@ void x3_saveScreenDrawGlyphColumn(s32 column, s32 firstTextId, s32 packedGlyphs,
         } while (drawn < packedGlyphs);
     }
 }
-
 
 /* Fade product alpha * scale shifted down by 7, so a scale of 128 is full strength. */
 static inline unsigned long long alphaMul(s32 scale, s32 alpha) {
@@ -1283,7 +1287,7 @@ void x3_saveScreenDrawFileList(u8 alpha) {
     queuePos.y = 30184;
     for (loopIndex = 0; loopIndex < 3; loopIndex++) {
         x3_fontQueueColorState((alphaMul(x3_menuPulseFastGet() / 2 + 64, x3_gSaveScreen->ringAlpha[loopIndex]) << 24) |
-                            0x71802F);
+                               0x71802F);
         x3_fontDrawPanelFrame(&queuePos, 6896, 1648);
         queuePos.y += 1648;
     }
@@ -1553,7 +1557,8 @@ void x3_saveScreenDraw(void) {
         x3_xglFontResetState();
     }
     x3_xglFontSetAlphaScale(0x80);
-    x3_choicePromptDraw(&x3_gSaveScreen->gauge, x3_gSaveScreen->requestBits[0] & 2, x3_gSaveScreen->mode >= 2 ? 0x10C : 0xAE);
+    x3_choicePromptDraw(&x3_gSaveScreen->gauge, x3_gSaveScreen->requestBits[0] & 2,
+                        x3_gSaveScreen->mode >= 2 ? 0x10C : 0xAE);
     if (x3_gSaveScreen->cardBusy != 0) {
         x3_gaugeBarDrawAt(&x3_gSaveScreen->fileList, 0x9F, 0x111);
         if (x3_gSaveScreen->cardBusy & 2) {
@@ -1730,6 +1735,13 @@ s32 x3_saveScreenRun(s32 mode) {
     return screenResult;
 }
 
+/* PORT: the mode of the options that the title opens (x3_saveScreenOptionsRun): the save screen's ground, frame, help
+ * line and key guide around the list of the main menu's options page, with the tabs of the program's settings
+ * (x3_options_tabs.h). No file is read or written. */
+#define SAVE_SCREEN_MODE_OPTIONS 5
+void x3_saveOptionsMenuUpdate(s32 setup);
+void x3_saveOptionsDraw(unsigned char alpha);
+
 extern u8 x3_gEpisodeTwoBonusFlag;
 void x3_saveConfirmMenu(int setup);
 void x3_saveChoiceBoxDraw(unsigned char alpha);
@@ -1770,6 +1782,20 @@ s32 x3_saveScreenSession(s32 mode) {
         }
     } else {
         x3_seVoiceStartDefault(11);
+        if (mode == SAVE_SCREEN_MODE_OPTIONS) {
+            /* PORT: the list of the main menu's options page. */
+            fileMenu = &x3_gSaveScreen->fileTable;
+            x3_pagedTableSetPageSizes(fileMenu, 10, 0);
+            x3_pagedTableAppend(fileMenu, (void *)0, 2);
+            x3_pagedTableAppend(fileMenu, (void *)1, 2);
+            x3_pagedTableAppend(fileMenu, (void *)2, 2);
+            x3_pagedTableAppend(fileMenu, (void *)3, 2);
+            x3_pagedTableAppend(fileMenu, (void *)4, 2);
+            x3_pagedTableAppend(fileMenu, (void *)6, 2);
+            x3_pagedTableSetTextBox(fileMenu, 0, 0xC0, 0x16);
+            fileMenu->navOptions |= 0x80;
+            x3_saveScreenSetMenuAndDraw(x3_saveOptionsMenuUpdate, x3_saveOptionsDraw);
+        }
     }
     sessionResult = x3_saveScreenLoop();
     x3_saveScreenDestroy();
@@ -1928,8 +1954,8 @@ void x3_saveChoiceBoxDraw(unsigned char alpha) {
     }
 }
 
-
-/* Clears the story progress word of the saved state (the original named it gSavedStoryProgress) and sets displayState to 2: the answer of the new game configuration. */
+/* Clears the story progress word of the saved state (the original named it gSavedStoryProgress) and sets displayState
+ * to 2: the answer of the new game configuration. */
 void x3_saveScreenConfirmNewGame(s32 setup) {
     (void)setup;
     x3_gSaveImage.savedState.storyProgress = 0;
@@ -2002,10 +2028,12 @@ void x3_saveFileMenuUpdate(s32 setup) {
         return;
     }
     x3_pagedTableAnimateSlots(&x3_gSaveScreen->fileTable);
-    x3_helpLineSetText(x3_messageTextGet((s32)(intptr_t)x3_pagedTableGetCurrentEntry(&x3_gSaveScreen->fileTable) + 0x1A4));
+    x3_helpLineSetText(
+        x3_messageTextGet((s32)(intptr_t)x3_pagedTableGetCurrentEntry(&x3_gSaveScreen->fileTable) + 0x1A4));
     if (x3_pagedTableUpdate(&x3_gSaveScreen->fileTable, &selection)) {
         x3_seVoiceStartDefault(1);
-    } else if (x3_menuPadConfirmPressed() && (s32)(intptr_t)x3_pagedTableGetCurrentEntry(&x3_gSaveScreen->fileTable) == 4) {
+    } else if (x3_menuPadConfirmPressed() &&
+               (s32)(intptr_t)x3_pagedTableGetCurrentEntry(&x3_gSaveScreen->fileTable) == 4) {
         MonitorMenuBuffer *saveFileBuffer = (MonitorMenuBuffer *)x3_memPoolAlloc(0x2800);
         x3_seVoiceStartDefault(2);
         x3_menuFrameStep();
@@ -2056,6 +2084,72 @@ void x3_saveScreenDrawLabel(unsigned char alpha) {
     x3_optionListDraw(0x30, 0x78, &x3_gSaveScreen->fileTable, 0);
 }
 
+/* PORT: whether the player closed the options that the title opened, rather than the run being stopped under them. */
+static int saveOptionsClosed;
+
+/* PORT: the key guide of the options: OK, Back, the square button for a help of several pages and the buttons of the
+ * tabs. */
+static void saveOptionsKeyGuide(int moreHelp) {
+    x3_keyGuideSetStandard(6, moreHelp ? x3_options_tabs_help_key() : 0);
+    x3_options_tabs_guide_add();
+    x3_keyGuideCommit();
+}
+
+static void saveOptionsClose(void) {
+    x3_seVoiceStartDefault(8);
+    saveOptionsClosed = 1;
+    x3_gSaveScreen->displayState = 1;
+}
+
+/* PORT: the menu callback of the options: a setup call names the screen and opens the tabs. Otherwise the tabs come
+ * first and the game's list takes the pad while its tab is open, as on the options page of the main menu. Cancel
+ * leaves the screen. */
+void x3_saveOptionsMenuUpdate(s32 setup) {
+    PagedTable *table = &x3_gSaveScreen->fileTable;
+    s32 selection;
+    s32 entry;
+
+    if (setup != 0) {
+        x3_saveScreenSetFormattedMessage(x3_messageTextGet(8), 0);
+        x3_options_tabs_open(saveOptionsKeyGuide);
+        return;
+    }
+    switch (x3_options_tabs_update()) {
+    case X3_OPTIONS_TABS_CHANGED:
+    case X3_OPTIONS_TABS_PROGRAM: return;
+    case X3_OPTIONS_TABS_CANCEL: saveOptionsClose(); return;
+    }
+    x3_pagedTableAnimateSlots(table);
+    entry = (s32)(intptr_t)x3_pagedTableGetCurrentEntry(table);
+    x3_helpLineSetText(x3_messageTextGet(entry + 0x1A4));
+    if (x3_pagedTableUpdate(table, &selection)) {
+        x3_seVoiceStartDefault(1);
+    } else if (x3_menuPadCancelPressed()) {
+        saveOptionsClose();
+    } else {
+        x3_optionsEntryStep(entry);
+    }
+    x3_xglMcOptionsStore();
+}
+
+/* PORT: draws the options: the row of the tabs' names and the list of the open tab. */
+void x3_saveOptionsDraw(unsigned char alpha) {
+    x3_xglFontSetAlphaScale(alpha);
+    x3_options_tabs_draw(X3_OPTIONS_TABS_BAR_Y);
+    if (x3_options_tabs_current() == 0) {
+        x3_optionListDraw(X3_OPTIONS_TABS_X, X3_OPTIONS_TABS_LIST_Y, &x3_gSaveScreen->fileTable, 0);
+    } else {
+        x3_options_tabs_list_draw(X3_OPTIONS_TABS_LIST_Y);
+    }
+}
+
+/* PORT: runs the options for the title. Returns 1 when the player closed them. */
+int x3_saveScreenOptionsRun(void) {
+    saveOptionsClosed = 0;
+    x3_saveScreenRun(SAVE_SCREEN_MODE_OPTIONS);
+    return saveOptionsClosed;
+}
+
 void x3_saveBonusNoticeMenu(s32 setup);
 
 /* Menu of the Episode II notice (no write is confirmed here): a setup call shows message 0x342 (the clear data was
@@ -2073,7 +2167,7 @@ void x3_saveBonusNoticeMenu(s32 setup) {
     if (x3_menuPadConfirmPressed() || x3_menuPadCancelPressed()) {
         x3_seVoiceStartDefault(2);
         x3_gSaveScreen->mode == 3 ? x3_saveScreenSetMenuAndDraw(0, 0)
-                               : x3_saveScreenSetMenuAndDraw(x3_saveFileMenuUpdate, x3_saveScreenDrawLabel);
+                                  : x3_saveScreenSetMenuAndDraw(x3_saveFileMenuUpdate, x3_saveScreenDrawLabel);
     }
 }
 
@@ -2168,7 +2262,7 @@ void x3_saveSlotListUpdate(int listLoadRequested) {
             x3_gSaveScreen->cardReadPending = 0;
             x3_xglMcReset();
             x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_messageTextGet(0x28C), x3_gSaveScreen->port + 1, 0), 1,
-                                x3_savePortMenuUpdate, x3_saveDialogAnswer);
+                                   x3_savePortMenuUpdate, x3_saveDialogAnswer);
         }
         break;
     }
@@ -2186,7 +2280,7 @@ void x3_saveSlotListUpdate(int listLoadRequested) {
     case 2:
         x3_gSaveScreen->cardBusy = 0;
         x3_saveScreenShowSheet(x3_saveScreenFormatText(x3_messageTextGet(0x28C), x3_gSaveScreen->port + 1, 0), 1,
-                            x3_savePortMenuUpdate, x3_saveDialogAnswer);
+                               x3_savePortMenuUpdate, x3_saveDialogAnswer);
         break;
     }
     x3_mcFileListScrollStep(&x3_gSaveScreen->fileList, 1);

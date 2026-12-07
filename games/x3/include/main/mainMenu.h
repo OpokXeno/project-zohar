@@ -275,6 +275,8 @@ extern s8 x3_gMainMenuExitActions;
 /* Draw callback of page 3 */
 /* 0x0022F498 */ void x3_skillBoardPageDraw(s32 rawAlpha);
 /* Update callback of page 9 (vibration, stream mode) */
+/* PORT: one update of the entry of the game's options under the cursor, shared with the options the title opens. */
+void x3_optionsEntryStep(s32 entry);
 /* 0x0022F910 */ void x3_optionsPageUpdate(s32 status, s32 statusBits);
 /* 0x0022FBF8 */ void x3_optionsPageDraw(s32 rawAlpha);
 /* 0x0022FC60 */ void x3_segmentFilePageUpdate(s32 status, s32 statusBits);

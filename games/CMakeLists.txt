@@ -243,7 +243,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         x3/port/x3_debug_content.c x3/port/x3_detector_hooks.c x3/port/x3_detectors.c x3/port/x3_script_debug.c x3/port/x3_script_flags.c x3/port/x3_draw.c x3/port/x3_effect.c
         x3/port/x3_files.c x3/port/x3_flare.c x3/port/x3_font.c x3/port/x3_frame.c x3/port/x3_gs_page.c x3/port/x3_last_save.c
         x3/port/x3_memory.c x3/port/x3_models.c x3/port/x3_module.c x3/port/x3_movie.c x3/port/x3_nj_draw.c
-        x3/port/x3_nml.c x3/port/x3_options.c x3/port/x3_overlay.c x3/port/x3_page.c x3/port/x3_picture.c
+        x3/port/x3_nml.c x3/port/x3_options.c x3/port/x3_options_tabs.c x3/port/x3_overlay.c x3/port/x3_page.c x3/port/x3_picture.c
         x3/port/x3_png.c x3/port/x3_run_report.c x3/port/x3_save_card.c x3/port/x3_save_picture.c x3/port/x3_saves.c
         x3/port/x3_sb_ref.c x3/port/x3_scene_report.c x3/port/x3_shard.c
         x3/port/x3_sound_adx.c x3/port/x3_sound_bank.c x3/port/x3_sound.c x3/port/x3_sound_probe.c

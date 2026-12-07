@@ -30,6 +30,8 @@ save_pc_loading "Loading data.\nPlease do not close the game."
 save_pc_save_failed "Save failed.\nCheck the save folder and try again."
 save_pc_load_failed "Load failed.\nCheck the save folder and try again."
 save_pc_checking_short "Checking save data."
+options_tab_key "Tab"
+options_help_key "More help"
 # src/main/movieList.c
 movie_dolby_on_text "ON"
 movie_dolby_off_text "OFF"
