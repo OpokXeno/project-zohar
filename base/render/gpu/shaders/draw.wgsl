@@ -120,16 +120,26 @@ struct VertexOutputs {
 
 fn place(in: VertexIn) -> VertexOut {
     var out: VertexOut;
-    // The drawing space's point x lands on target pixel x * scale: a target pixel k samples the
-    // drawing space at k / scale, so at one pixel per unit the samples lie on whole units as the
-    // original's did, and a larger target samples between them.
-    let px = in.position.x * draw.space.x + draw.target_size.z;
-    let py = in.position.y * draw.space.y + draw.target_size.z;
-    let ndc = vec2f(px / draw.target_size.x * 2.0 - 1.0, 1.0 - py / draw.target_size.y * 2.0);
-    // Dividing by a power of two keeps every 24-bit depth value exact.
-    let depth = in.position.z / 16777216.0;
-    let w = 1.0 / in.position.w;
-    out.position = vec4f(ndc * w, depth * w, w);
+    if (in.position.w == 0.0) {
+        // Direct homogeneous clip-space coordinates for a vertex straddling w = 0 (zero dead-zone).
+        out.position = vec4f(
+            in.position.x * draw.space.x / draw.target_size.x * 2.0,
+            -(in.position.y * draw.space.y / draw.target_size.y * 2.0),
+            in.position.z / 16777216.0,
+            0.0,
+        );
+    } else {
+        // The drawing space's point x lands on target pixel x * scale: a target pixel k samples the
+        // drawing space at k / scale, so at one pixel per unit the samples lie on whole units as the
+        // original's did, and a larger target samples between them.
+        let px = in.position.x * draw.space.x + draw.target_size.z;
+        let py = in.position.y * draw.space.y + draw.target_size.z;
+        let ndc = vec2f(px / draw.target_size.x * 2.0 - 1.0, 1.0 - py / draw.target_size.y * 2.0);
+        // Dividing by a power of two keeps every 24-bit depth value exact.
+        let depth = in.position.z / 16777216.0;
+        let w = 1.0 / in.position.w;
+        out.position = vec4f(ndc * w, depth * w, w);
+    }
     out.uv = in.uv;
     out.color = in.color;
     out.fog = in.fog;
@@ -464,7 +474,7 @@ fn layered_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
     // A target of another size than its drawing space has a bias per direction in space.zw
     // (zr_gpu_tie_bias) and none in target_size.w.
     let bias = (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
-    let texel = sample_texel(in.uv + bias, in.q);
+    let texel = sample_texel(in.uv + bias, in.position.w);
     var texel2 = vec4f(0.0);
     if (SECOND_LAYER) {
         let bias2 = (vec2f(draw.second_fix.y) + draw.second_fix.zw) / vec2f(textureDimensions(tex2));

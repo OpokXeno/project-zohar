@@ -758,10 +758,10 @@ struct Scene {
     std::vector<float> tex_t;
     std::vector<float> colors; /* blended vertex colors, 4 per vertex */
     std::vector<Zr2dVertex> strip, second;
-    std::vector<float> xy; /* positions with their fraction, 2 per vertex (zr_frame_unsnapped) */
+    std::vector<float> xyz; /* final device positions (x, y, z), 3 per vertex */
     std::vector<ZrGpuSurface> surface; /* what the extra outputs know of each vertex (stage_surface) */
     /* The positions after the shape blend and the joints with the inputs of the frame before, and
-     * the positions of now with their fraction where the frame does not take them (zr_frame_unsnapped). */
+     * the positions of now with their fraction for motion computation. */
     std::vector<float> previous_blend, previous_positions, now_xy;
     std::vector<uint32_t> highlight; /* the color of the highlight strip per vertex */
     std::vector<uint8_t> clip, skip, beyond;
@@ -1336,14 +1336,14 @@ void stage_normalize(float *normals, uint32_t count) {
  * which would otherwise fill the picture (the U.M.N. room of Episode I's Woglinde). So a triangle with a
  * vertex beyond the original's volume is kept only when it lies flat in the world, as the ground does
  * (stage_ground_guard). */
-constexpr float kClipGuard = 256.0f;
+constexpr float kClipGuard = 16384.0f;
 
 /* The steps every family shares for the vertices of one strip: the multiplication by the
- * clip matrix with its clip test, the divide, the screen position in sixteenths of a pixel,
- * the depth, the texture coordinates and the fog. clip[i] is not 0 for a vertex outside
- * the clip volume. */
+ * clip matrix with its clip test, the divide (or direct homogeneous clip coordinates at w ≈ 0),
+ * the screen position in sixteenths of a pixel, the depth, the texture coordinates and the fog.
+ * clip[i] is not 0 for a vertex outside the clip volume. */
 void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint8_t *clip, float *xy = nullptr,
-                     uint8_t *beyond = nullptr) {
+                     uint8_t *beyond = nullptr, float *xyz = nullptr, bool unsnapped = false) {
     const float *m = in.clip_matrix;
     const ZrViewParams &view = *in.view;
     const int32_t origin_x = static_cast<int32_t>(view.draw_origin[0] * 16.0f);
@@ -1359,21 +1359,35 @@ void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint
         /* A vertex is inside while x, y and z stay within w. The comparisons are written so
          * that a value that is not a number counts as outside. Without the clip test only a
          * vertex that cannot be divided is left out. */
-        bool inside = in.no_clip_test
-                          ? limit > 0.0f
-                          : std::fabs(x) <= side && std::fabs(y) <= side && std::fabs(z) <= limit && limit > 0.0f;
-        /* A vertex behind the camera or in front of the near plane is kept as well (kClipGuard). */
-        if (!inside && !in.no_clip_test && (w < 0.0f || z < -limit) && std::fabs(x) <= side && std::fabs(y) <= side &&
-            limit > 0.0f)
-            inside = true;
+        const bool w_nonzero = limit > 0.0f;
+        bool inside = w_nonzero;
+        bool direct_clip = false;
+        if (!in.no_clip_test) {
+            const bool sides_in = std::fabs(x) <= side && std::fabs(y) <= side;
+            inside = sides_in && std::fabs(z) <= limit && w_nonzero;
+            /* A vertex behind the camera or in front of the near plane is kept as well (kClipGuard). */
+            if (!inside && sides_in && w_nonzero && (w < 0.0f || z < -limit))
+                inside = true;
+            /* Zero dead-zone across w = 0: keep any finite vertex not behind the far plane as direct
+             * homogeneous clip-space coordinates (q = 0) instead of dropping the triangle. */
+            if (!inside) {
+                const bool finite = std::fabs(x) <= FLT_MAX && std::fabs(y) <= FLT_MAX && std::fabs(z) <= FLT_MAX &&
+                                    limit <= FLT_MAX;
+                if (finite && (w <= 0.0f || z <= limit)) {
+                    inside = true;
+                    direct_clip = true;
+                }
+            }
+        }
         /* A vertex kept beyond the original's volume, plus widescreen side-guard flags (stage_ground_guard). */
         if (beyond) {
             uint8_t flags = 0;
             if (inside) {
                 if (!in.no_clip_test &&
-                    !(std::fabs(x) <= limit && std::fabs(y) <= limit && std::fabs(z) <= limit && limit > 0.0f))
+                    (direct_clip ||
+                     !(std::fabs(x) <= limit && std::fabs(y) <= limit && std::fabs(z) <= limit && limit > 0.0f)))
                     flags |= 1u;
-                if (w > 0.0f && std::fabs(y) <= limit && std::fabs(z) <= limit)
+                if (!direct_clip && w > 0.0f && std::fabs(y) <= limit && std::fabs(z) <= limit)
                     flags |= 2u;
                 if (x < 0.0f)
                     flags |= 4u;
@@ -1386,32 +1400,74 @@ void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint
         if (!inside) {
             clip[i] = 1;
             v = Zr2dVertex{};
+            if (xy) {
+                xy[i * 2] = 0.0f;
+                xy[i * 2 + 1] = 0.0f;
+            }
+            if (xyz) {
+                xyz[i * 3] = 0.0f;
+                xyz[i * 3 + 1] = 0.0f;
+                xyz[i * 3 + 2] = 0.0f;
+            }
             continue;
         }
         clip[i] = 0;
-        float q = 1.0f / w;
-        float sx = x * q * view.screen_scale[0] + view.screen_offset[0];
-        float sy = y * q * view.screen_scale[1] + view.screen_offset[1];
-        float sz = z * q * view.screen_scale[2] + (view.screen_offset[2] + in.depth_offset);
-        /* Fixed point with 4 fraction bits by cutting the rest off, then the drawing offset.
-         * The limits only matter without the clip test. */
-        if (!(sx > -1.0e6f))
-            sx = -1.0e6f;
-        if (sx > 1.0e6f)
-            sx = 1.0e6f;
-        if (!(sy > -1.0e6f))
-            sy = -1.0e6f;
-        if (sy > 1.0e6f)
-            sy = 1.0e6f;
-        v.x = static_cast<int32_t>(sx * 16.0f) - origin_x;
-        v.y = static_cast<int32_t>(sy * 16.0f) - origin_y;
-        if (xy) {
-            /* A raised internal resolution keeps the position's fraction: the drawing offset is
-             * taken off the unrounded position, in the order the card's stage does it. */
-            xy[i * 2] = sx - static_cast<float>(origin_x) * 0.0625f;
-            xy[i * 2 + 1] = sy - static_cast<float>(origin_y) * 0.0625f;
+        if (direct_clip) {
+            const float ox = x * view.screen_scale[0];
+            const float oy = y * view.screen_scale[1];
+            const float z_off = in.depth_offset != 0.0f ? view.screen_offset[2] + in.depth_offset : view.screen_offset[2];
+            const float oz = z * view.screen_scale[2] + w * z_off;
+            v.x = 0;
+            v.y = 0;
+            v.z = 0;
+            v.q = 0.0f;
+            if (xy) {
+                xy[i * 2] = ox;
+                xy[i * 2 + 1] = oy;
+            }
+            if (xyz) {
+                xyz[i * 3] = ox;
+                xyz[i * 3 + 1] = oy;
+                xyz[i * 3 + 2] = oz;
+            }
+        } else {
+            const float q = 1.0f / w;
+            const float sx = x * q * view.screen_scale[0] + view.screen_offset[0];
+            const float sy = y * q * view.screen_scale[1] + view.screen_offset[1];
+            const float sz = in.depth_offset != 0.0f
+                                 ? z * q * view.screen_scale[2] + (view.screen_offset[2] + in.depth_offset)
+                                 : z * q * view.screen_scale[2] + view.screen_offset[2];
+            /* Fixed point with 4 fraction bits by cutting the rest off, then the drawing offset.
+             * Clamp only before fixed4 conversion so high-res unrounded positions never bend. */
+            float cx = sx;
+            float cy = sy;
+            if (!(cx > -16777216.0f))
+                cx = -16777216.0f;
+            if (cx > 16777216.0f)
+                cx = 16777216.0f;
+            if (!(cy > -16777216.0f))
+                cy = -16777216.0f;
+            if (cy > 16777216.0f)
+                cy = 16777216.0f;
+            v.x = static_cast<int32_t>(cx * 16.0f) - origin_x;
+            v.y = static_cast<int32_t>(cy * 16.0f) - origin_y;
+            const float unrounded_x = sx - static_cast<float>(origin_x) * 0.0625f;
+            const float unrounded_y = sy - static_cast<float>(origin_y) * 0.0625f;
+            if (xy) {
+                xy[i * 2] = unrounded_x;
+                xy[i * 2 + 1] = unrounded_y;
+            }
+            v.z = !(sz > 0.0f) ? 0u : sz >= 16777215.0f ? 0xFFFFFFu : static_cast<uint32_t>(sz);
+            const float out_z = (w > 0.0f && sz >= 0.0f && sz < 16777215.0f) ? static_cast<float>(v.z) : sz;
+            if (xyz) {
+                /* A raised internal resolution keeps the position's fraction: the drawing offset is
+                 * taken off the unrounded position, in the order the card's stage does it. */
+                xyz[i * 3] = unsnapped ? unrounded_x : static_cast<float>(v.x) * 0.0625f;
+                xyz[i * 3 + 1] = unsnapped ? unrounded_y : static_cast<float>(v.y) * 0.0625f;
+                xyz[i * 3 + 2] = out_z;
+            }
+            v.q = q;
         }
-        v.z = !(sz > 0.0f) ? 0u : sz >= 16777215.0f ? 0xFFFFFFu : static_cast<uint32_t>(sz);
         /* The original writes s * Q, t * Q and Q. The frame takes s and t with Q beside them,
          * which is the same interpolation. */
         if (const float *pm = in.projector) {
@@ -1449,12 +1505,14 @@ void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint
             v.s = s * in.u_scale + in.u_offset;
             v.t = t * in.v_scale + in.v_offset;
         }
-        v.q = q;
         if (in.fog_off) {
             v.fog = 255;
+        } else if (in.fog_constant) {
+            v.fog = clamp_byte(in.fog_value);
         } else {
-            float fog = in.fog_constant ? in.fog_value : in.fog_params[2] + in.fog_params[3] * q;
-            if (!in.fog_constant) {
+            float fog = in.fog_params[1];
+            if (!direct_clip && w > 0.0f) {
+                fog = in.fog_params[2] + in.fog_params[3] * v.q;
                 if (fog < in.fog_params[0])
                     fog = in.fog_params[0];
                 if (fog > in.fog_params[1])
@@ -3121,7 +3179,7 @@ bool same_pose(const zr_history::Previous &before, const zr_history::Inputs &now
  * frame's positions with their fraction (stage_positions). drawn_xy: those the frame draws in
  * place of the strip's sixteenths, or null. */
 void stage_previous(Scene &scene, const zr_history::Previous &before, bool pose, const StageInput &in,
-                    const RunPrepare &rp, const float *raw, uint32_t n, const float *now_xy, const float *drawn_xy,
+                    const RunPrepare &rp, const float *raw, uint32_t n, const float *now_xy, const float *drawn_xyz,
                     ZrGpuSurface *out) {
     if (before.kind != zr_history::kMoved) {
         for (uint32_t i = 0; i < n; i++)
@@ -3155,7 +3213,7 @@ void stage_previous(Scene &scene, const zr_history::Previous &before, bool pose,
     const float origin_y = static_cast<float>(before.screen.origin[1]) * 0.0625f;
     for (uint32_t i = 0; i < n; i++) {
         out[i].previous = ZrGpuMotion{0.0f, 0.0f, 0.0f};
-        if (scene.clip[i])
+        if (scene.clip[i] || scene.strip[i].q == 0.0f)
             continue;
         const float *v = p + i * 4ull;
         const float x = ((m[0] * v[0] + m[4] * v[1]) + m[8] * v[2]) + m[12];
@@ -3164,12 +3222,12 @@ void stage_previous(Scene &scene, const zr_history::Previous &before, bool pose,
         if (!(w > 0.0f))
             continue;
         const float q = 1.0f / w;
-        const float sx = std::clamp(x * q * before.screen.scale[0] + before.screen.offset[0], -1.0e6f, 1.0e6f);
-        const float sy = std::clamp(y * q * before.screen.scale[1] + before.screen.offset[1], -1.0e6f, 1.0e6f);
+        const float sx = std::clamp(x * q * before.screen.scale[0] + before.screen.offset[0], -16777216.0f, 16777216.0f);
+        const float sy = std::clamp(y * q * before.screen.scale[1] + before.screen.offset[1], -16777216.0f, 16777216.0f);
         if (std::isnan(sx) || std::isnan(sy))
             continue;
-        const float drawn_x = drawn_xy ? drawn_xy[i * 2] : static_cast<float>(scene.strip[i].x) * 0.0625f;
-        const float drawn_y = drawn_xy ? drawn_xy[i * 2 + 1] : static_cast<float>(scene.strip[i].y) * 0.0625f;
+        const float drawn_x = drawn_xyz[i * 3];
+        const float drawn_y = drawn_xyz[i * 3 + 1];
         out[i].previous.x = drawn_x + ((sx - origin_x) - now_xy[i * 2]);
         out[i].previous.y = drawn_y + ((sy - origin_y) - now_xy[i * 2 + 1]);
         out[i].previous.q = q;
@@ -5197,19 +5255,17 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             scene.highlight.resize(count);
         if (second_strip)
             scene.second.resize(count);
-        float *xy = nullptr;
-        if (zr_frame_unsnapped(f)) {
-            scene.xy.assign(static_cast<size_t>(count) * 2, 0.0f);
-            xy = scene.xy.data();
-        }
+        const bool unsnapped = zr_frame_unsnapped(f);
+        scene.xyz.assign(static_cast<size_t>(count) * 3, 0.0f);
         /* The positions of now with their fraction, for the motion. */
-        float *now_xy = xy;
-        if (!now_xy && previous.kind == zr_history::kMoved) {
+        float *now_xy = nullptr;
+        if (previous.kind == zr_history::kMoved) {
             scene.now_xy.assign(static_cast<size_t>(count) * 2, 0.0f);
             now_xy = scene.now_xy.data();
         }
         scene.beyond.resize(count);
-        stage_positions(in, count, scene.strip.data(), scene.clip.data(), now_xy, scene.beyond.data());
+        stage_positions(in, count, scene.strip.data(), scene.clip.data(), now_xy, scene.beyond.data(), scene.xyz.data(),
+                        unsnapped);
         if (break_up)
             break_up_colors(in, count, scene.clip.data(), scene.strip.data(), own_second ? scene.second.data() : nullptr);
         else
@@ -5251,9 +5307,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             cf.expected_flags.resize(at + count);
             for (uint32_t i = 0; i < count; i++) {
                 zr_frame_convert(&scene.strip[i], &cf.expected[at + i]);
-                if (xy && !scene.clip[i]) {
-                    cf.expected[at + i].x = xy[i * 2];
-                    cf.expected[at + i].y = xy[i * 2 + 1];
+                if (!scene.clip[i]) {
+                    cf.expected[at + i].x = scene.xyz[i * 3];
+                    cf.expected[at + i].y = scene.xyz[i * 3 + 1];
+                    cf.expected[at + i].z = scene.xyz[i * 3 + 2];
                 }
                 cf.expected_flags[at + i] = static_cast<uint8_t>((scene.clip[i] ? 1 : 0) | (skip && skip[i] ? 2 : 0));
             }
@@ -5267,9 +5324,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                             second.rgba = scene.highlight[i];
                     }
                     zr_frame_convert(&second, &cf.expected_second[card_second + i]);
-                    if (xy && !scene.clip[i]) {
-                        cf.expected_second[card_second + i].x = xy[i * 2];
-                        cf.expected_second[card_second + i].y = xy[i * 2 + 1];
+                    if (!scene.clip[i]) {
+                        cf.expected_second[card_second + i].x = scene.xyz[i * 3];
+                        cf.expected_second[card_second + i].y = scene.xyz[i * 3 + 1];
+                        cf.expected_second[card_second + i].z = scene.xyz[i * 3 + 2];
                     }
                 }
             }
@@ -5292,8 +5350,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         const ZrGpuSurface *surface = nullptr;
         if (!silhouette) {
             scene.surface.resize(count);
-            stage_previous(scene, break_up ? zr_history::Previous{} : previous, pose, in, prepare, raw, count, now_xy, xy,
-                           scene.surface.data());
+            stage_previous(scene, break_up ? zr_history::Previous{} : previous, pose, in, prepare, raw, count, now_xy,
+                           scene.xyz.data(), scene.surface.data());
             stage_surface(in, count, scene.clip.data(), mirror, scene.surface.data());
             surface = scene.surface.data();
         }
@@ -5334,7 +5392,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                                             alpha_high);
         }
         zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(count), scene.triangles.data(),
-                               static_cast<int>(scene.triangles.size()), xy, surface,
+                               static_cast<int>(scene.triangles.size()), scene.xyz.data(), surface,
                                layered ? scene.second.data() : nullptr);
         zr_frame_scene_texture_levels(f, nullptr);
         zr_frame_scene_second(f, nullptr, 0);
@@ -5356,7 +5414,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             zr_frame_scene_state(f, &second_state);
             zr_frame_scene_lighting_number(f, run_lit && second_lit ? lit_highlight : 0);
             zr_frame_scene_indexed(f, scene.second.data(), static_cast<int>(count), scene.triangles.data(),
-                                   static_cast<int>(scene.triangles.size()), xy, surface);
+                                   static_cast<int>(scene.triangles.size()), scene.xyz.data(), surface);
             zr_frame_scene_lighting_number(f, 0);
             stats.draws++;
             if (reflect)
@@ -6880,7 +6938,8 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
         highlight.assign(n, 0);
         clip_flags.assign(n, 0);
         beyond_flags.assign(n, 0);
-        stage_positions(in, n, strip.data(), clip_flags.data(), nullptr, beyond_flags.data());
+        std::vector<float> xyz(static_cast<size_t>(n) * 3, 0.0f);
+        stage_positions(in, n, strip.data(), clip_flags.data(), nullptr, beyond_flags.data(), xyz.data(), false);
         stage_colors(in, n, clip_flags.data(), strip.data(), two_strips ? highlight.data() : nullptr,
                      reflect ? second.data() : nullptr);
         skip_flags.assign(n, 0);
@@ -6899,6 +6958,11 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
         for (uint32_t i = 0; i < n; i++) {
             ZrGpuVertex g;
             zr_frame_convert(&strip[i], &g);
+            if (!clip_flags[i]) {
+                g.x = xyz[i * 3];
+                g.y = xyz[i * 3 + 1];
+                g.z = xyz[i * 3 + 2];
+            }
             expected.push_back(g);
             expected_clip.push_back(clip_flags[i]);
             if (place.second != kNone) {
@@ -6909,6 +6973,11 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
                         s.rgba = highlight[i];
                 }
                 zr_frame_convert(&s, &g);
+                if (!clip_flags[i]) {
+                    g.x = xyz[i * 3];
+                    g.y = xyz[i * 3 + 1];
+                    g.z = xyz[i * 3 + 2];
+                }
                 if (expected_second.size() < place.second + i + 1) {
                     expected_second.resize(place.second + i + 1);
                     second_written.resize(place.second + i + 1, 0);

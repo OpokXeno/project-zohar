@@ -3240,7 +3240,8 @@ inline void note_state(ZrFrame *f) {
 }
 
 void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices, int index_count,
-                  const float *xy = nullptr, const ZrGpuSurface *surface = nullptr, const Zr2dVertex *second = nullptr);
+                  const float *xyz = nullptr, const ZrGpuSurface *surface = nullptr,
+                  const Zr2dVertex *second = nullptr);
 
 } // namespace
 
@@ -3492,7 +3493,7 @@ void zr_2d_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, con
 namespace {
 
 void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices, int index_count,
-                  const float *xy, const ZrGpuSurface *surface, const Zr2dVertex *second) {
+                  const float *xyz, const ZrGpuSurface *surface, const Zr2dVertex *second) {
     index_count -= index_count % 3;
     if (index_count <= 0 || vertex_count <= 0)
         return;
@@ -3506,11 +3507,12 @@ void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, cons
         return;
     const uint32_t first_vertex = add_vertices(f, vertices + low, high - low + 1);
     area_scale(f, first_vertex, high - low + 1);
-    if (xy) {
+    if (xyz) {
         ZrGpuVertex *v = f->vertices.data() + first_vertex;
         for (uint32_t i = 0; i <= high - low; i++) {
-            v[i].x = xy[(low + i) * 2];
-            v[i].y = xy[(low + i) * 2 + 1];
+            v[i].x = xyz[(low + i) * 3];
+            v[i].y = xyz[(low + i) * 3 + 1];
+            v[i].z = xyz[(low + i) * 3 + 2];
         }
     }
     if (f->emit_scene) {
@@ -3548,8 +3550,10 @@ void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, cons
         if ((f->jitter_space[0] != 0.0f || f->jitter_space[1] != 0.0f) && f->scene_family != ZR_FAMILY_TEX_ENV) {
             ZrGpuVertex *v = f->vertices.data() + first_vertex;
             for (uint32_t i = 0; i < count; i++) {
-                v[i].x += f->jitter_space[0];
-                v[i].y += f->jitter_space[1];
+                if (v[i].q != 0.0f) {
+                    v[i].x += f->jitter_space[0];
+                    v[i].y += f->jitter_space[1];
+                }
                 if (m && m[i].previous.q > 0.0f) {
                     m[i].previous.x += f->jitter_space[0];
                     m[i].previous.y += f->jitter_space[1];
@@ -3752,9 +3756,9 @@ bool zr_frame_unsnapped(const ZrFrame *f) {
 }
 
 void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
-                            int index_count, const float *xy, const ZrGpuSurface *surface, const Zr2dVertex *second) {
+                            int index_count, const float *xyz, const ZrGpuSurface *surface, const Zr2dVertex *second) {
     f->emit_scene = true;
-    indexed_draw(f, vertices, vertex_count, indices, index_count, xy, surface, second);
+    indexed_draw(f, vertices, vertex_count, indices, index_count, xyz, surface, second);
     f->emit_scene = false;
 }
 

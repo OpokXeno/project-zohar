@@ -412,13 +412,14 @@ zr_vstage::Context *zr_frame_vstage_context(ZrContext *c);
 zr_vstage::Frame *zr_frame_vstage(ZrFrame *f);
 /* The state of a scene draw: like zr_2d_set_state, and marks the state as the scene's. */
 void zr_frame_scene_state(ZrFrame *f, const ZrState *state);
-/* A scene draw on the processor: zr_2d_indexed with the scene's state. xy, when not null, gives
- * each vertex's x and y in pixels of the drawing space with their whole fraction, in place of the
- * sixteenths of the vertices (zr_frame_unsnapped). surface, when not null, gives what the extra
- * outputs know of each vertex (ZrGpuSurface): its position in the frame before, which the draw
- * writes to the motion output, and its place in the world. Without it the vertices have none. */
+/* A scene draw on the processor: zr_2d_indexed with the scene's state. xyz, when not null, gives
+ * each vertex's final device x, y and z (3 floats per vertex: snapped or unsnapped screen
+ * coordinates and exact float depth, or direct homogeneous clip-space coordinates when q == 0).
+ * surface, when not null, gives what the extra outputs know of each vertex (ZrGpuSurface): its
+ * position in the frame before, which the draw writes to the motion output, and its place in the
+ * world. Without it the vertices have none. */
 void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
-                            int index_count, const float *xy = nullptr, const ZrGpuSurface *surface = nullptr,
+                            int index_count, const float *xyz = nullptr, const ZrGpuSurface *surface = nullptr,
                             const Zr2dVertex *second = nullptr);
 /* The second layer of the scene draws from now on, set after their state and their lighting record:
  * a second strip of the state second over the same triangles, with the lighting record lighting (0

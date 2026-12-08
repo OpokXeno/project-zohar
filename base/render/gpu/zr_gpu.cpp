@@ -962,7 +962,7 @@ fn fs_view(in: VertexOut) -> @location(0) vec4f {
         } else if (draw.levels.z == 0.0) {
             return vec4f(vec3f(0.5 * brightness), c.a);
         } else {
-            level = texture_level(in.q);
+            level = texture_level(in.position.w);
         }
         var ramp = array<vec3f, 7>(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 1.0, 1.0), vec3f(0.0, 1.0, 0.0),
                                    vec3f(1.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), vec3f(1.0, 0.0, 1.0),
@@ -1046,7 +1046,7 @@ WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs, bool lit) {
         (lit ? lighting_source(d) : draw_source(d)) + "\n" + fields +
         "\n@fragment\nfn fs_outputs(in: VertexOutputs) -> Outputs {\n    var o: Outputs;\n" +
         /* The sample and the derivatives come before draw_color, whose test may discard. */
-        ((outputs & (1 << ZR_GPU_OUTPUT_BASE_COLOR)) ? "    let texel = texel_of(in.uv, in.q);\n" : "") +
+        ((outputs & (1 << ZR_GPU_OUTPUT_BASE_COLOR)) ? "    let texel = texel_of(in.uv, in.position.w);\n" : "") +
         ((outputs & (1 << ZR_GPU_OUTPUT_NORMAL)) ? "    let facing = cross(dpdy(in.world), dpdx(in.world));\n" : "") +
         color + values + "    return o;\n}\n" + "\n@fragment\nfn fs_zero(in: " + (lit ? "VertexOutputs" : "VertexOut") +
         ") -> Outputs {\n    var o: Outputs;\n" + (lit ? color : "    o.color = draw_color(in);\n") + zeros +

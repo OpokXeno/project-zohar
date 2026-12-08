@@ -229,9 +229,10 @@ const ONE: u32 = 0x3f800000u;
 const HALF: u32 = 0x3f000000u;
 const F110: u32 = 0x42dc0000u;
 const F128: u32 = 0x43000000u;
-// stage_positions's kClipGuard (256).
-const CLIP_GUARD: u32 = 0x43800000u;
+// stage_positions's kClipGuard (16384).
+const CLIP_GUARD: u32 = 0x46800000u;
 const F255: u32 = 0x437f0000u;
+const F16777215: u32 = 0x4b7fffffu;
 // The largest float, which the console's division by 0 gives.
 const LARGEST: u32 = 0x7f7fffffu;
 const NORMAL_TABLE_SIZE: u32 = 114u;
@@ -596,11 +597,12 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     let z = clip.z;
     let w = clip.w;
     let limit = x_abs(w);
-    // x and y may reach CLIP_GUARD times as far, and a vertex behind the camera is kept, as
-    // stage_positions's kClipGuard says.
+    // x and y may reach CLIP_GUARD times as far, and a vertex behind the camera or straddling
+    // w = 0 is kept, as stage_positions's kClipGuard says.
     let side = x_mul(limit, CLIP_GUARD);
     let w_nonzero = x_gt(limit, ZERO);
     var inside = w_nonzero;
+    var direct_clip = false;
     if ((flags & FLAG_NO_CLIP_TEST) == 0u) {
         let sides_in = x_le(x_abs(clip.x), side) && x_le(x_abs(clip.y), side);
         inside = sides_in && x_le(x_abs(clip.z), limit) && w_nonzero;
@@ -608,15 +610,27 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
         if (!inside && sides_in && w_nonzero && (x_gt(ZERO, w) || x_lt(clip.z, x_sub(ZERO, limit)))) {
             inside = true;
         }
+        // Zero dead-zone across w = 0: keep any finite vertex not behind the far plane as direct
+        // homogeneous clip-space coordinates (q = 0) instead of dropping the triangle.
+        if (!inside) {
+            let finite = x_le(x_abs(clip.x), LARGEST) && x_le(x_abs(clip.y), LARGEST) &&
+                         x_le(x_abs(clip.z), LARGEST) && x_le(limit, LARGEST);
+            if (finite && (x_le(w, ZERO) || x_le(clip.z, limit))) {
+                inside = true;
+                direct_clip = true;
+            }
+        }
     }
     // A vertex kept beyond the original's volume, plus widescreen side-guard flags (stage_ground_guard).
     var beyond = 0u;
     if (inside) {
         if ((flags & FLAG_NO_CLIP_TEST) == 0u &&
-            !(x_le(x_abs(clip.x), limit) && x_le(x_abs(clip.y), limit) && x_le(x_abs(clip.z), limit) && x_gt(limit, ZERO))) {
+            (direct_clip ||
+             !(x_le(x_abs(clip.x), limit) && x_le(x_abs(clip.y), limit) && x_le(x_abs(clip.z), limit) &&
+               x_gt(limit, ZERO)))) {
             beyond = beyond | 8u;
         }
-        if (x_gt(w, ZERO) && x_le(x_abs(clip.y), limit) && x_le(x_abs(clip.z), limit)) {
+        if (!direct_clip && x_gt(w, ZERO) && x_le(x_abs(clip.y), limit) && x_le(x_abs(clip.z), limit)) {
             beyond = beyond | 16u;
         }
         if (x_lt(clip.x, ZERO)) {
@@ -651,35 +665,45 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
         }
     }
 
-    // stage_positions: the divide, the screen position, the depth, s, t and the fog.
-    let q = x_div(ONE, w);
-    var screen: vec3<u32>;
-    for (var r = 0u; r < 3u; r = r + 1u) {
-        screen[r] = x_add(x_mul(x_mul(clip[r], q), P[view + r]), P[view + 3u + r]);
-    }
-    // The map program's move toward the camera: the offset plus 4 first, as the console sums them.
-    if (P[M + M_DEPTH_OFFSET] != ZERO) {
-        screen.z = x_add(x_mul(x_mul(clip.z, q), P[view + 2u]), x_add(P[view + 5u], P[M + M_DEPTH_OFFSET]));
-    }
-    let sz = screen.z;
-    let lo = 0xc9742400u; // -1.0e6
-    let hi = 0x49742400u; // 1.0e6
-    let sixteen = 0x41800000u;
-    var drawn: vec2<u32>;
-    for (var r = 0u; r < 2u; r = r + 1u) {
-        if (!x_gt(screen[r], lo)) {
-            screen[r] = lo;
+    // stage_positions: the divide (or direct homogeneous clip coordinates at w ≈ 0), the screen
+    // position, the depth, s, t and the fog.
+    var q = ZERO;
+    var screen = vec3<u32>(ZERO, ZERO, ZERO);
+    var drawn = vec2<u32>(0u, 0u);
+    var depth_out = ZERO;
+    if (direct_clip) {
+        screen.x = x_mul(clip.x, P[view]);
+        screen.y = x_mul(clip.y, P[view + 1u]);
+        let z_off = select(P[view + 5u], x_add(P[view + 5u], P[M + M_DEPTH_OFFSET]), P[M + M_DEPTH_OFFSET] != ZERO);
+        depth_out = x_add(x_mul(clip.z, P[view + 2u]), x_mul(w, z_off));
+    } else {
+        q = x_div(ONE, w);
+        for (var r = 0u; r < 3u; r = r + 1u) {
+            screen[r] = x_add(x_mul(x_mul(clip[r], q), P[view + r]), P[view + 3u + r]);
         }
-        if (x_gt(screen[r], hi)) {
-            screen[r] = hi;
+        // The map program's move toward the camera: the offset plus 4 first, as the console sums them.
+        if (P[M + M_DEPTH_OFFSET] != ZERO) {
+            screen.z = x_add(x_mul(x_mul(clip.z, q), P[view + 2u]), x_add(P[view + 5u], P[M + M_DEPTH_OFFSET]));
         }
-        drawn[r] = x_to_i32(x_mul(screen[r], sixteen)) - P[view + 6u + r];
+        let sz = screen.z;
+        let lo = 0xcb800000u; // -16777216.0
+        let hi = 0x4b800000u; // 16777216.0
+        let sixteen = 0x41800000u;
+        for (var r = 0u; r < 2u; r = r + 1u) {
+            var clamped = screen[r];
+            if (!x_gt(clamped, lo)) {
+                clamped = lo;
+            }
+            if (x_gt(clamped, hi)) {
+                clamped = hi;
+            }
+            drawn[r] = x_to_i32(x_mul(clamped, sixteen)) - P[view + 6u + r];
+        }
+        let depth_in_range = x_gt(w, ZERO) && x_le(ZERO, sz) && x_lt(sz, F16777215);
+        depth_out = select(sz, x_from_i32(x_depth(sz)), depth_in_range);
     }
     let sx = screen.x;
     let sy = screen.y;
-    let vx = drawn.x;
-    let vy = drawn.y;
-    let vz = x_depth(sz);
     // s and t: the projected texture (x and y in the projector's space fitted into the window), the
     // copy of the picture (the place on the screen of a point near the vertex, ZrScreenSampleParams,
     // fitted into the window) or the coordinates with the UV scroll through the map.
@@ -732,12 +756,15 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
         if ((flags & FLAG_FOG_CONSTANT) != 0u) {
             fog_byte = P[item + I_FOG_BYTE];
         } else {
-            var fog = x_add(P[item + I_FOG + 2u], x_mul(P[item + I_FOG + 3u], q));
-            if (x_lt(fog, P[item + I_FOG])) {
-                fog = P[item + I_FOG];
-            }
-            if (x_gt(fog, P[item + I_FOG + 1u])) {
-                fog = P[item + I_FOG + 1u];
+            var fog = P[item + I_FOG + 1u];
+            if (!direct_clip && x_gt(w, ZERO)) {
+                fog = x_add(P[item + I_FOG + 2u], x_mul(P[item + I_FOG + 3u], q));
+                if (x_lt(fog, P[item + I_FOG])) {
+                    fog = P[item + I_FOG];
+                }
+                if (x_gt(fog, P[item + I_FOG + 1u])) {
+                    fog = P[item + I_FOG + 1u];
+                }
             }
             fog_byte = x_clamp_byte(fog);
         }
@@ -1120,25 +1147,31 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     }
 
     // The device vertex of convert: x / 16 and y / 16 are exact, as is the depth's float.
+    // A direct_clip vertex (q = 0) already carries homogeneous clip-space coordinates (ox, oy, oz).
     var out: array<u32, 8>;
     let raised = (P[H_FLAGS] & 1u) != 0u;
     let unrounded = vec2<u32>(sx, sy);
-    for (var r = 0u; r < 2u; r = r + 1u) {
-        // A raised internal resolution: the drawing offset is taken off the unrounded position,
-        // as stage_positions does it then.
-        let sixteenths = x_mul(x_from_i32(select(drawn[r], P[view + 6u + r], raised)), 0x3d800000u);
-        out[r] = select(sixteenths, x_sub(unrounded[r], sixteenths), raised);
-    }
-    // The frame's offset, after the cut to sixteenths, only when it is not 0 (adding 0 would turn
-    // -0 into 0). The silhouette draws into an auxiliary target and keeps its place.
-    let jitter = vec2<f32>(as_f32(P[H_JITTER]), as_f32(P[H_JITTER + 1u]));
-    let jittered = (jitter.x != 0.0 || jitter.y != 0.0) && (flags & FLAG_NO_CLIP_TEST) == 0u;
-    if (jittered) {
+    if (direct_clip) {
+        out[0] = sx;
+        out[1] = sy;
+    } else {
         for (var r = 0u; r < 2u; r = r + 1u) {
-            out[r] = x_add(out[r], P[H_JITTER + r]);
+            // A raised internal resolution: the drawing offset is taken off the unrounded position,
+            // as stage_positions does it then.
+            let sixteenths = x_mul(x_from_i32(select(drawn[r], P[view + 6u + r], raised)), 0x3d800000u);
+            out[r] = select(sixteenths, x_sub(unrounded[r], sixteenths), raised);
+        }
+        // The frame's offset, after the cut to sixteenths, only when it is not 0 (adding 0 would turn
+        // -0 into 0). The silhouette draws into an auxiliary target and keeps its place.
+        let jitter = vec2<f32>(as_f32(P[H_JITTER]), as_f32(P[H_JITTER + 1u]));
+        let jittered = (jitter.x != 0.0 || jitter.y != 0.0) && (flags & FLAG_NO_CLIP_TEST) == 0u;
+        if (jittered) {
+            for (var r = 0u; r < 2u; r = r + 1u) {
+                out[r] = x_add(out[r], P[H_JITTER + r]);
+            }
         }
     }
-    out[2] = x_from_i32(vz);
+    out[2] = depth_out;
     out[3] = q;
     out[4] = vs;
     out[5] = vt;
@@ -1150,7 +1183,7 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     // the positions with their fraction of the frame before and of now.
     var motion = vec3<u32>(0u, 0u, 0u);
     let previous = P[P[H_PREVIOUS] + P[R + R_ITEM]];
-    if (previous != NONE) {
+    if (previous != NONE && !direct_clip) {
         let PR = P[H_PREVIOUS_RECORDS] + previous * PREVIOUS_WORDS;
         let pflags = P[PR + PV_FLAGS];
         var pp = vec3<f32>(as_f32(p.x), as_f32(p.y), as_f32(p.z));
@@ -1179,8 +1212,8 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
         let bw = row_real(PR + PV_CLIP, 3u, pp);
         if (bw > 0.0) {
             let bq = 1.0 / bw;
-            let bsx = clamp(bx * bq * as_f32(P[PR + PV_SCALE]) + as_f32(P[PR + PV_OFFSET]), -1.0e6, 1.0e6);
-            let bsy = clamp(by * bq * as_f32(P[PR + PV_SCALE + 1u]) + as_f32(P[PR + PV_OFFSET + 1u]), -1.0e6, 1.0e6);
+            let bsx = clamp(bx * bq * as_f32(P[PR + PV_SCALE]) + as_f32(P[PR + PV_OFFSET]), -16777216.0, 16777216.0);
+            let bsy = clamp(by * bq * as_f32(P[PR + PV_SCALE + 1u]) + as_f32(P[PR + PV_OFFSET + 1u]), -16777216.0, 16777216.0);
             let before_x = bsx - f32(bitcast<i32>(P[PR + PV_ORIGIN])) * 0.0625;
             let before_y = bsy - f32(bitcast<i32>(P[PR + PV_ORIGIN + 1u])) * 0.0625;
             let now_x = as_f32(sx) - f32(bitcast<i32>(P[view + 6u])) * 0.0625;

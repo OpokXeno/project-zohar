@@ -2603,9 +2603,8 @@ int main(int argc, char **argv) {
                          {{0,
                            {vertex(140, 290, 0.5f, 0, 200, 0), vertex(220, 290, 0.5f, 0, 200, 0),
                             vertex(140, 370, 0.5f, 0, 200, 0), vertex(220, 370, 0.5f, 0, 200, 0)}}}};
-    /* Nine vertices in a zigzag, seven triangles. Vertex 4 lies far right of the picture, beyond
-     * 256 times this view's clip volume (the guard of stage_positions), so the triangles 2, 3 and 4
-     * must be missing. */
+    /* Nine vertices in a zigzag, seven triangles. Vertex 4 lies beyond the far plane of this view's
+     * clip volume, so the triangles 2, 3 and 4 must be missing. */
     blocks[kBlockStrip] = {
         "strip",
         false,
@@ -2614,7 +2613,7 @@ int main(int argc, char **argv) {
         ZR_VARIANT_VERTEX_COLOR,
         {{0,
           {vertex(50, 300, 0, 128, 128, 0), vertex(50, 400, 0, 128, 128, 0), vertex(150, 300, 0, 128, 128, 0),
-           vertex(150, 400, 0, 128, 128, 0), vertex(70000, 300, 0, 128, 128, 0), vertex(250, 400, 0, 128, 128, 0),
+           vertex(150, 400, 0, 128, 128, 0), vertex(70000, 300, 2, 128, 128, 0), vertex(250, 400, 0, 128, 128, 0),
            vertex(350, 300, 0, 128, 128, 0), vertex(350, 400, 0, 128, 128, 0), vertex(450, 300, 0, 128, 128, 0)}}}};
     /* For the perspective view below: x is also w, y is the pixel row times w. */
     {

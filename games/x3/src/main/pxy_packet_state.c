@@ -1137,7 +1137,8 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
     memset(out, 0, sizeof(*out));
     out->program = ZR_MATERIAL_PROGRAM_LIGHT;
     out->second_scale[0] = out->second_scale[1] = 1.0f;
-    out->keep_beyond = (flags & 0x800) != 0 || work_pass;
+    out->keep_beyond = (flags & 0x800) != 0 || work_pass ||
+                       ((draw.flag_bits & 0x10) != 0 && (stencil_blend(info->blend) & 0xCFu) == 0x48u);
     /* The vertex colour program's distance fade (material flag 0x4000): the alpha of a vertex past
      * the material's start distance from the camera fades over its range. */
     if (vertex_color && (flags & 0x4000) && info->fade_range != 0.0f) {

@@ -279,10 +279,13 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
     let p = view_point(h, z);
     // The plane of the surface from the depth around it: on each axis the side nearer in depth.
     let size = vec2i(textureDimensions(level0)) - vec2i(1);
-    let zl = level_texel(textureLoad(level0, clamp(q - vec2i(1, 0), vec2i(0), size), 0)).x;
-    let zr = level_texel(textureLoad(level0, clamp(q + vec2i(1, 0), vec2i(0), size), 0)).x;
-    let zu = level_texel(textureLoad(level0, clamp(q - vec2i(0, 1), vec2i(0), size), 0)).x;
-    let zd = level_texel(textureLoad(level0, clamp(q + vec2i(0, 1), vec2i(0), size), 0)).x;
+    let zl = select(0.0, level_texel(textureLoad(level0, max(q - vec2i(1, 0), vec2i(0)), 0)).x, q.x > 0);
+    let zr = select(0.0, level_texel(textureLoad(level0, min(q + vec2i(1, 0), size), 0)).x, q.x < size.x);
+    let zu = select(0.0, level_texel(textureLoad(level0, max(q - vec2i(0, 1), vec2i(0)), 0)).x, q.y > 0);
+    let zd = select(0.0, level_texel(textureLoad(level0, min(q + vec2i(0, 1), size), 0)).x, q.y < size.y);
+    if ((zl <= 0.0 && zr <= 0.0) || (zu <= 0.0 && zd <= 0.0)) {
+        return vec4f(1.0, z, 0.0, 0.0);
+    }
     var dx = view_point(h + vec2f(1.0, 0.0), zr) - p;
     if (zr <= 0.0 || (zl > 0.0 && abs(zl - z) < abs(zr - z))) {
         dx = p - view_point(h - vec2f(1.0, 0.0), zl);
