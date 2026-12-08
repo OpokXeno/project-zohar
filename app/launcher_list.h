@@ -21,6 +21,9 @@ const uint64_t kRowPressNs = 120000000ull;
     "<div class=\"value\"><span class=\"arrow arrow-left\">\xE2\x97\x80</span><span class=\"value-text\"/>"            \
     "<span class=\"arrow arrow-right\">\xE2\x96\xB6</span></div>"
 
+/* Dims the arrows of a value (the element of LAUNCHER_ROW_VALUE) that has nothing further in their direction. */
+void launcher_mark_arrows(Rml::Element *value, bool left, bool right);
+
 struct LauncherList {
     Rml::ElementDocument *document = nullptr;
     Rml::Element *box = nullptr, *rows = nullptr;

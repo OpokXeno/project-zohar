@@ -103,8 +103,8 @@ namespace {
 
 enum Screen { SCREEN_MAIN = 0, SCREEN_SETTINGS, SCREEN_MODS };
 
-/* The pointer: pointing at a menu entry focuses it, a click chooses it; a click on an episode
- * selects it. */
+/* The pointer: pointing at a menu entry focuses it, a click chooses it; pointing at an episode moves
+ * the violet plate to it, a click selects it. */
 class PointerListener : public Rml::EventListener {
   public:
     explicit PointerListener(LauncherHome *home) : home_(home) {}
@@ -131,6 +131,7 @@ struct LauncherHome {
 
     std::vector<HomeEpisode> episodes;
     int selected = 0;
+    int pointed = -1; /* the episode under the pointer, which has the plate, or -1 */
     std::string status, texts_language;
     HomeAction action = HOME_NONE;
     bool has_data = false; /* the prompt for the data shows */
@@ -185,10 +186,36 @@ void apply_scale(LauncherHome *h, int width, int height) {
     }
 }
 
-void mark_selected(LauncherHome *h) {
+/* The selected episode glows. The plate is under the one pointed at, else under the selected one. */
+void mark_episodes(LauncherHome *h) {
     Rml::Element *list = h->document->GetElementById("episodes");
-    for (int i = 0; i < list->GetNumChildren(); i++)
+    for (int i = 0; i < list->GetNumChildren(); i++) {
         list->GetChild(i)->SetClass("is-selected", i == h->selected);
+        list->GetChild(i)->SetClass("has-plate", i == (h->pointed >= 0 ? h->pointed : h->selected));
+    }
+}
+
+void mark_selected(LauncherHome *h) {
+    h->pointed = -1;
+    mark_episodes(h);
+}
+
+/* The pointer moved: puts the plate under its episode. Between two episodes the plate stays where it was. */
+void follow_pointer(LauncherHome *h) {
+    /* Not from the mouseover events: those come for every element under the pointer, in no fixed order. */
+    Rml::Element *target = h->document->GetContext()->GetHoverElement();
+    Rml::Element *list = h->document->GetElementById("episodes");
+    if (target == list)
+        return;
+    int pointed = -1;
+    Rml::Element *episode = launcher_with_class(target, "episode");
+    for (int i = 0; episode && !h->dialog_open && i < list->GetNumChildren(); i++)
+        if (list->GetChild(i) == episode && h->episodes[static_cast<size_t>(i)].selectable)
+            pointed = i;
+    if (pointed != h->pointed) {
+        h->pointed = pointed;
+        mark_episodes(h);
+    }
 }
 
 void select_step(LauncherHome *h, int step) {
@@ -837,6 +864,9 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
         return true;
     }
     case ZP_EVENT_MOUSE_MOVE:
+        zui_event(h->ui, event);
+        follow_pointer(h);
+        return true;
     case ZP_EVENT_MOUSE_BUTTON:
     case ZP_EVENT_MOUSE_WHEEL: zui_event(h->ui, event); return true;
     case ZP_EVENT_FOCUS_LOST:
@@ -906,6 +936,9 @@ void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, cons
             if (live) {
                 set_text(h->document, "live-name", name);
                 set_text(h->document, "live-value", value);
+                launcher_mark_arrows(h->document->GetElementById("live-value")->GetParentNode(),
+                                     launcher_settings_can_step(h->settings, -1),
+                                     launcher_settings_can_step(h->settings, 1));
                 set_text(h->document, "live-key", back_key(h->pad_family));
                 set_text(h->document, "live-done", ui_text("launcher.game.done"));
             }

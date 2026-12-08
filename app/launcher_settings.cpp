@@ -117,6 +117,8 @@ void write_rows(LauncherSettings *s, bool again) {
         if (r.row.kind == SETTINGS_ROW_VALUE) {
             write(s, r, 1, r.value, settings_row_value(&s->rows, r.row),
                   s->rows.in_game ? kValueWidthInGame : kValueWidth, again);
+            launcher_mark_arrows(r.value->GetParentNode(), settings_row_can_step(&s->rows, r.row, -1),
+                                 settings_row_can_step(&s->rows, r.row, 1));
         } else if (r.row.kind == SETTINGS_ROW_ITEM) {
             const bool waits = static_cast<int>(i) == s->listening;
             write(s, r, 1, r.value,
@@ -620,6 +622,10 @@ bool launcher_settings_live(LauncherSettings *s, std::string *name, std::string 
     if (value)
         *value = settings_row_value(&s->rows, row);
     return true;
+}
+
+bool launcher_settings_can_step(LauncherSettings *s, int direction) {
+    return s->focus >= 0 && settings_row_can_step(&s->rows, s->shown[static_cast<size_t>(s->focus)].row, direction);
 }
 
 void launcher_settings_end_live(LauncherSettings *s) {

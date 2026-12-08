@@ -132,6 +132,31 @@ int main(int argc, char **argv) {
     settings_row_reset(&s, music);
     ZTEST_CHECK(zcfg_get_int(audio.music) == 100 && zcfg_get_int(audio.effects) == 30);
 
+    /* ---- An arrow is lit exactly while a step in its direction changes the value ---- */
+    for (int c = 0; settings_rows_category(c); c++) {
+        for (const SettingsRow &row : settings_rows_list(&s, c)) {
+            if (row.kind != SETTINGS_ROW_VALUE || row.link != SETTINGS_LINK_NONE || !settings_row_enabled(&s, row))
+                continue;
+            for (int direction : {-1, 1}) {
+                int steps = 0;
+                for (; steps < 1000; steps++) {
+                    const std::string value = settings_row_value(&s, row);
+                    const bool lit = settings_row_can_step(&s, row, direction);
+                    settings_row_step(&s, row, direction);
+                    if (lit != (settings_row_value(&s, row) != value)) {
+                        std::fprintf(stderr, "%s at '%s': the arrow is wrong\n", settings_row_name(row).c_str(),
+                                     value.c_str());
+                        ZTEST_CHECK(false);
+                    }
+                    if (!lit)
+                        break;
+                }
+                ZTEST_CHECK(steps < 1000); /* no value goes round */
+            }
+            settings_row_reset(&s, row);
+        }
+    }
+
     const SettingsRow pause = row_of(&s, "video.pause_unfocused");
     settings_row_step(&s, pause, 1);
     ZTEST_CHECK(zcfg_get_bool(display.pause_unfocused));
@@ -150,6 +175,7 @@ int main(int argc, char **argv) {
 
     /* ---- A path: Right asks for one, Left takes it away ---- */
     const SettingsRow dump = row_of(&s, "files.dump_textures");
+    ZTEST_CHECK(settings_row_can_step(&s, dump, 1) && !settings_row_can_step(&s, dump, -1));
     ZTEST_CHECK_EQ(settings_row_step(&s, dump, 1), SETTINGS_LINK_DUMP);
     zcfg_set_string(dump.option, "/some/where/pictures");
     ZTEST_CHECK_STR(settings_row_value(&s, dump).c_str(), "pictures");

@@ -93,8 +93,9 @@ body {
   left: -0.45rem;
   decorator: zohar-plate-rim();
 }
-.episode.is-selected .plate,
-.episode.is-selected .rim { opacity: 1; }
+/* the plate is under the selected episode, or the one that the mouse points at */
+.episode.has-plate .plate,
+.episode.has-plate .rim { opacity: 1; }
 
 .episode-title {
   display: block;
@@ -119,6 +120,8 @@ body {
    RmlUi's glow() gives the same picture too slowly for a window that is being resized.
    Font effects only take whole pixels, not rem, so the program works out the sizes on each
    resize and sets them as variables: --fx-0-6 means 0.6rem in pixels. */
+.episode.has-plate .episode-title, .episode.has-plate .episode-sub { color: var(--hi); }
+/* only the selected one glows */
 .episode.is-selected .episode-title {
   color: var(--hi);
   font-effect: zohar-glow(var(--fx-0-2) 0px 0px #ffffffd9), zohar-glow(var(--fx-0-9) 0px 0px #788cffd9), zohar-glow(var(--fx-1-9) 0px 0px #5a6effa6);
@@ -537,13 +540,16 @@ body {
 
 /* a setting that does nothing under the present choice of another */
 .row.disabled { opacity: 0.45; tab-index: none; }
+/* nothing further in that direction */
+.arrow.at-end { color: #6fe6f040; }
+.row:focus .arrow.at-end { color: #ffffff40; }
 .row.disabled .arrow { visibility: hidden; }
 .row.disabled .plate, .row.disabled .rim { opacity: 0; }
 
 /* pressed: the demo darkens the row to 75%. Its colours are written out, because a filter would draw the
    whole list to a picture of its own first. */
 .row.is-pressed .plate, .row.is-pressed .rim { opacity: 0.75; }
-.row.is-pressed .row-name, .row.is-pressed .value, .row.is-pressed .arrow, .row.is-pressed .bind-cell { color: #bfbfbf; }
+.row.is-pressed .row-name, .row.is-pressed .value, .row.is-pressed .arrow:not(.at-end), .row.is-pressed .bind-cell { color: #bfbfbf; }
 
 /* the bindings: a name, the keys and the gamepad buttons */
 .bind-head { display: flex; padding: 0.4rem 1.2rem 0 2.2rem; }
@@ -728,6 +734,7 @@ body {
   font-effect: zohar-glow(var(--fx-0-3) 0px var(--fx-0-15) #050814);
 }
 .live-strip .arrow { color: var(--hi); }
+.live-strip .arrow.at-end { color: #ffffff40; }
 .live-strip .prompts { margin-left: 0; }
 
 /* a question of one line: the dialog is as wide as it needs */

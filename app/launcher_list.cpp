@@ -80,3 +80,8 @@ void launcher_add_tab(Rml::ElementDocument *document, Rml::Element *tabs) {
     tab->SetInnerRML("<div class=\"halo\"/><div class=\"fill\"/><span/>");
     tabs->AppendChild(std::move(tab));
 }
+
+void launcher_mark_arrows(Rml::Element *value, bool left, bool right) {
+    value->GetFirstChild()->SetClass("at-end", !left);
+    value->GetLastChild()->SetClass("at-end", !right);
+}

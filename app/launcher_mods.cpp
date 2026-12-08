@@ -82,6 +82,9 @@ void write_row(LauncherMods *m, size_t index) {
     element->SetClass("is-off", row.kind == MODS_ROW_MOD && !row.on);
     element->SetClass("is-held", m->held && static_cast<int>(index) == m->focus);
     element->SetClass("no-value", !has_value(row));
+    const bool conflicts = row.kind == MODS_ROW_CONFLICTS;
+    launcher_mark_arrows(element->GetChild(3), conflicts ? m->page > 0 : row.on,
+                         conflicts ? m->page + 1 < pages(row) : !row.on);
     write(element->GetChild(3)->GetChild(1),
           row.kind == MODS_ROW_CONFLICTS ? std::to_string(m->page + 1) + " / " + std::to_string(pages(row))
                                          : launcher_encode(ui_text(row.on ? "launcher.options.on" : "launcher.options.off")));

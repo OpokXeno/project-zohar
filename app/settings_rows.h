@@ -138,6 +138,8 @@ std::string settings_row_binding(SettingsRows *s, const SettingsRow &row, bool k
 /* Whether the row can be chosen: not a head, and not a setting that does nothing under the present
  * choice of another. */
 bool settings_row_enabled(SettingsRows *s, const SettingsRow &row);
+/* Whether a value has another one to the left (-1) or right (1). */
+bool settings_row_can_step(SettingsRows *s, const SettingsRow &row, int direction);
 /* One step to the left (-1) or right (1). Stops at the ends. Returns a link when the step needs the
  * launcher (a file to choose), else SETTINGS_LINK_NONE. */
 int settings_row_step(SettingsRows *s, const SettingsRow &row, int direction);

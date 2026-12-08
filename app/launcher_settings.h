@@ -63,6 +63,8 @@ void launcher_settings_to_end(LauncherSettings *s);
 /* Over a game, choosing a setting of the picture leaves it alone on the screen: its name and value, until
  * launcher_settings_end_live. Left, Right and the default still go to launcher_settings_move. */
 bool launcher_settings_live(LauncherSettings *s, std::string *name, std::string *value);
+/* Whether the focused setting has another value in a direction. */
+bool launcher_settings_can_step(LauncherSettings *s, int direction);
 void launcher_settings_end_live(LauncherSettings *s);
 /* An event of the pointer inside the document. */
 void launcher_settings_pointer(LauncherSettings *s, Rml::Event &event);

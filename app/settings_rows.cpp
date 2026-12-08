@@ -600,14 +600,26 @@ UiLanguage language_of(const ZcfgOption *o) {
     return ui_resolve_language(zcfg_get_string(o), system);
 }
 
-/* The neighbour of now in a list of texts. A text that is not in the list goes to its first. */
-void step_list(ZcfgOption *o, const std::vector<std::string> &list, const std::string &now, int direction) {
-    if (list.empty())
-        return;
+/* The neighbour of now in a list of texts, -1 for none. A text that is not in the list goes to its first. */
+int next_in_list(const std::vector<std::string> &list, const std::string &now, int direction) {
     const auto at = std::find(list.begin(), list.end(), now);
     const int index = at == list.end() ? 0 : static_cast<int>(at - list.begin()) + direction;
-    if (index >= 0 && index < static_cast<int>(list.size()))
-        zcfg_set_string(o, list[static_cast<size_t>(index)].c_str());
+    return index < static_cast<int>(list.size()) ? index : -1;
+}
+
+/* The choices of an option that is a text from a list. Empty for another option. */
+std::vector<std::string> list_of(const SettingsRows *s, const ZcfgOption *o) {
+    std::vector<std::string> list;
+    if (is(o, "video.exclusive_resolution")) {
+        list = s->resolutions;
+    } else if (is(o, "ui.language")) {
+        for (const UiLanguage &l : ui_languages())
+            list.push_back(l.code);
+    } else if (is(o, "audio.device")) {
+        list = {""};
+        list.insert(list.end(), s->devices.begin(), s->devices.end());
+    }
+    return list;
 }
 
 /* The next whole step of a scale from min to max, from a value that may lie between two steps or
@@ -711,6 +723,49 @@ void step_display(SettingsRows *s, ZcfgOption *o, int direction) {
     read_displays(s);
 }
 
+/* The next choice of an enumeration that the list offers, -1 for none. */
+int next_choice(const ZcfgOption *o, int direction) {
+    int value = zcfg_get_int(o) + direction;
+    while (value >= 0 && zcfg_enum_name(o, value) && !choice_offered(o, value))
+        value += direction;
+    return value >= 0 && zcfg_enum_name(o, value) ? value : -1;
+}
+
+/* The next value of a number. Returns false when there is none in that direction. */
+bool next_number(const ZcfgOption *o, int direction, double *next) {
+    double min = 0, max = 0;
+    if (zcfg_type(o) == ZCFG_FLOAT) {
+        if (!next_step(percent_of(o, &min, &max), 0.0, 100.0, 10.0, direction, next))
+            return false;
+        *next = min + (max - min) * *next / 100.0;
+        return true;
+    }
+    zcfg_range(o, &min, &max);
+    const double step = starts_with(zcfg_key(o), "audio.volume.") ? 10.0 : 1.0;
+    return next_step(zcfg_get_int(o), min, max, step, direction, next);
+}
+
+bool option_can_step(SettingsRows *s, const SettingsRow &row, int direction) {
+    const ZcfgOption *o = row.option;
+    double next = 0;
+    if (row.link != SETTINGS_LINK_NONE)
+        return (zcfg_get_string(o)[0] == 0) == (direction > 0);
+    if (is(o, "video.display")) {
+        const int index = display_index(s, o) + direction;
+        return index >= 0 && index < s->displays;
+    }
+    const std::vector<std::string> list = list_of(s, o);
+    if (!list.empty())
+        return next_in_list(list, is(o, "ui.language") ? language_of(o).code : zcfg_get_string(o), direction) >= 0;
+    switch (zcfg_type(o)) {
+    case ZCFG_BOOL: return zcfg_get_bool(o) != (direction > 0);
+    case ZCFG_ENUM: return next_choice(o, direction) >= 0;
+    case ZCFG_INT:
+    case ZCFG_FLOAT: return next_number(o, direction, &next);
+    default: return false;
+    }
+}
+
 int step_option(SettingsRows *s, const SettingsRow &row, int direction) {
     ZcfgOption *o = row.option;
     if (row.link != SETTINGS_LINK_NONE) {
@@ -720,36 +775,28 @@ int step_option(SettingsRows *s, const SettingsRow &row, int direction) {
         zcfg_set_string(o, "");
     } else if (is(o, "video.display")) {
         step_display(s, o, direction);
-    } else if (is(o, "video.exclusive_resolution")) {
-        step_list(o, s->resolutions, zcfg_get_string(o), direction);
-    } else if (is(o, "ui.language")) {
-        std::vector<std::string> codes;
-        for (const UiLanguage &l : ui_languages())
-            codes.push_back(l.code);
-        step_list(o, codes, language_of(o).code, direction);
-    } else if (is(o, "audio.device")) {
-        read_devices(s);
-        std::vector<std::string> names = {""};
-        names.insert(names.end(), s->devices.begin(), s->devices.end());
-        step_list(o, names, zcfg_get_string(o), direction);
+    } else if (zcfg_type(o) == ZCFG_STRING) {
+        if (is(o, "audio.device"))
+            read_devices(s);
+        const std::vector<std::string> list = list_of(s, o);
+        const int next =
+            next_in_list(list, is(o, "ui.language") ? language_of(o).code : zcfg_get_string(o), direction);
+        if (next >= 0)
+            zcfg_set_string(o, list[static_cast<size_t>(next)].c_str());
     } else if (zcfg_type(o) == ZCFG_BOOL) {
         zcfg_set_bool(o, direction > 0);
     } else if (zcfg_type(o) == ZCFG_ENUM) {
-        int value = zcfg_get_int(o) + direction;
-        while (value >= 0 && zcfg_enum_name(o, value) && !choice_offered(o, value))
-            value += direction;
-        if (value >= 0 && zcfg_enum_name(o, value))
-            zcfg_set_int(o, value);
-    } else if (zcfg_type(o) == ZCFG_INT) {
-        double min = 0, max = 0, next = 0;
-        zcfg_range(o, &min, &max);
-        const double step = starts_with(zcfg_key(o), "audio.volume.") ? 10.0 : 1.0;
-        if (next_step(zcfg_get_int(o), min, max, step, direction, &next))
+        const int next = next_choice(o, direction);
+        if (next >= 0)
+            zcfg_set_int(o, next);
+    } else {
+        double next = 0;
+        if (!next_number(o, direction, &next))
+            return SETTINGS_LINK_NONE;
+        if (zcfg_type(o) == ZCFG_INT)
             zcfg_set_int(o, static_cast<int>(std::lround(next)));
-    } else if (zcfg_type(o) == ZCFG_FLOAT) {
-        double min = 0, max = 0, next = 0;
-        if (next_step(percent_of(o, &min, &max), 0.0, 100.0, 10.0, direction, &next))
-            zcfg_set_float(o, static_cast<float>(min + (max - min) * next / 100.0));
+        else
+            zcfg_set_float(o, static_cast<float>(next));
     }
     return SETTINGS_LINK_NONE;
 }
@@ -777,6 +824,7 @@ std::vector<SettingsRow> settings_rows_list(SettingsRows *s, int category) {
         add_others(s, &rows, category);
         break;
     case SOUND:
+        read_devices(s);
         add_layout(s, &rows, kSound);
         add_others(s, &rows, category);
         break;
@@ -917,6 +965,33 @@ bool settings_row_enabled(SettingsRows *s, const SettingsRow &row) {
         row.off)
         return false;
     return !row.option || zsettings_enabled(s->registry, row.option);
+}
+
+bool settings_row_can_step(SettingsRows *s, const SettingsRow &row, int direction) {
+    if (row.kind != SETTINGS_ROW_VALUE || !settings_row_enabled(s, row))
+        return false;
+    if (row.option)
+        return option_can_step(s, row, direction);
+    if (row.setting != SETTINGS_CONTROL_NONE || row.profile) {
+        std::vector<std::string> ids;
+        std::string now;
+        if (row.profile) {
+            ids = input_scheme_ids(s->input);
+            now = input_scheme_global(s->input);
+        } else {
+            const Choices c = choices_of(s, row);
+            for (const auto &choice : c.list)
+                ids.push_back(choice.first);
+            now = c.now;
+        }
+        return next_in_list(ids, now, direction) >= 0 && !ids.empty();
+    }
+    const Tuning *t = tuning_of(row.tuning);
+    if (!t)
+        return false;
+    const int value = input_tuning_value(s->input, tuned(row), t->field);
+    double next = 0;
+    return t->step ? next_step(value, t->min, t->max, t->step, direction, &next) : (value != 0) != (direction > 0);
 }
 
 int settings_row_step(SettingsRows *s, const SettingsRow &row, int direction) {
