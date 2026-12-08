@@ -3,19 +3,19 @@
   <title>launcher</title>
   <link type="text/rcss" href="launcher.rcss"/>
 </head>
-<!-- The launcher's main screen. app/launcher_home.cpp fills in the episodes and the words of the menu
-     and of the bar in the interface language. -->
+<!-- The launcher's main screen and its settings screen. app/launcher_home.cpp fills in the episodes and the
+     words of the menu and of the bar in the interface language, app/launcher_settings.cpp the settings. -->
 <body id="body">
   <div id="backdrop"/>
 
-  <div class="launcher">
+  <div class="launcher screen" id="launcher-screen">
     <div class="episodes" id="episodes"/>
 
     <div class="menu">
-      <div class="menu-item" id="play"><div class="fill"><div class="shine"/></div><span id="play-text"/></div>
-      <div class="menu-item" id="settings"><div class="fill"><div class="shine"/></div><span id="settings-text"/></div>
-      <div class="menu-item" id="mods"><div class="fill"><div class="shine"/></div><span id="mods-text"/></div>
-      <div class="menu-item" id="quit"><div class="fill"><div class="shine"/></div><span id="quit-text"/></div>
+      <div class="menu-item" id="play"><div class="halo"/><div class="fill"><div class="shine"/></div><span id="play-text"/></div>
+      <div class="menu-item" id="settings"><div class="halo"/><div class="fill"><div class="shine"/></div><span id="settings-text"/></div>
+      <div class="menu-item" id="mods"><div class="halo"/><div class="fill"><div class="shine"/></div><span id="mods-text"/></div>
+      <div class="menu-item" id="quit"><div class="halo"/><div class="fill"><div class="shine"/></div><span id="quit-text"/></div>
     </div>
 
     <div class="brand">
@@ -25,9 +25,33 @@
     </div>
   </div>
 
+  <div class="settings screen" id="settings-screen">
+    <div class="settings-head">
+      <span class="key" id="prev-key">L1</span>
+      <div id="categories"/>
+      <span class="key" id="next-key">R1</span>
+    </div>
+    <div class="settings-body">
+      <div id="rows-box">
+        <div id="rows"/>
+        <div class="edge" id="edge-above"/>
+        <div class="edge" id="edge-below"/>
+      </div>
+      <div id="pane">
+        <div id="pane-title"/>
+        <div id="pane-text"/>
+      </div>
+    </div>
+  </div>
+
   <div class="bar">
-    <span class="status" id="status"/>
-    <div class="prompts">
+    <span class="status home-only" id="status"/>
+    <div class="prompts settings-only">
+      <span><span class="key" id="select-key-2">A</span><span id="prompt-select-2"/></span>
+      <span><span class="key" id="reset-key">X</span><span id="prompt-reset"/></span>
+      <span><span class="key" id="back-key">B</span><span id="prompt-back"/></span>
+    </div>
+    <div class="prompts home-only">
       <span id="prompt-data-box"><span class="key" id="data-key">Tab</span><span id="prompt-data"/></span>
       <span><span class="key">▲▼</span><span id="prompt-episode"/></span>
       <span><span class="key" id="select-key">A</span><span id="prompt-select"/></span>

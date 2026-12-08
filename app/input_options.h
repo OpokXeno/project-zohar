@@ -235,6 +235,11 @@ int input_capture_begin(InputRuntime *rt, const std::string &id, int control, bo
 /* The same for a program control: a key, a mouse button or a gamepad button of any device. */
 int input_capture_begin_program(InputRuntime *rt, const std::string &name, bool replace, uint64_t now_ns,
                                 bool combination = false);
+/* For a table with a column for the keyboard and one for the gamepad: the next press of any device
+ * takes the place of the sources of its kind of device and leaves the other kind alone. For a
+ * control of the game it goes into the keyboard profile or the profile of any gamepad. program:
+ * the name of a program control, or "" for control. */
+int input_capture_begin_either(InputRuntime *rt, int control, const std::string &program, uint64_t now_ns);
 /* ZI_CAPTURE_WAITING while it waits, then the outcome once (DONE when a source was found), then IDLE.
  * A found source that another control already has is not bound yet: it waits for the answer to
  * input_pending (below). Otherwise it is bound at once. */
@@ -258,6 +263,7 @@ struct InputPending {
     int control = -1;
     ZiBinding source = {};
     bool replace = false;
+    bool either = false; /* replace only the sources of the same kind of device */
     std::vector<InputOwner> others;
 };
 bool input_pending(const InputRuntime *rt, InputPending *out);

@@ -1,6 +1,7 @@
 /* The launcher's main screen: the episodes and the menu Play, Settings, Mods and Quit, drawn with
- * RmlUi (zohar/zui.h) from ui/launcher.rml beside the program. The other pages of the launcher are
- * still its ImGui pages: the main screen asks for them through home_take_action.
+ * RmlUi (zohar/zui.h) from ui/launcher.rml beside the program. Its settings
+ * screen is a part of the same document (launcher_settings.h). The other pages of the launcher are still its
+ * ImGui pages: the main screen asks for them through home_take_action.
  *
  * Input: Up and Down (keys, D-pad, left stick) change the episode, Left and Right move along the
  * menu, Enter or the bottom face button chooses. The pointer focuses a menu entry by pointing at it
@@ -20,6 +21,7 @@
 #include <vector>
 
 struct LauncherHome;
+struct SettingsRows;
 
 enum HomeAction {
     HOME_NONE = 0,
@@ -63,6 +65,21 @@ enum { HOME_DIALOG_NONE = 0, HOME_DIALOG_BACK = -1 };
 /* Null when the document or its fonts cannot be loaded: the launcher then keeps its ImGui pages. */
 LauncherHome *home_create(ZrGpuDevice *gpu, int width, int height, int log);
 void home_destroy(LauncherHome *h);
+/* Gives the main screen its settings screen, which Settings then opens. Without it Settings is only an
+ * action (HOME_SETTINGS). */
+void home_set_settings(LauncherHome *h, const SettingsRows &rows);
+/* Opens the settings screen at a category, the main screen again for -1. */
+void home_show_settings(LauncherHome *h, int category);
+bool home_settings_shown(const LauncherHome *h);
+/* Whether a row of it waits for a key or button to bind: the caller gives the events to the input module
+ * and not to home_event. */
+bool home_capturing(const LauncherHome *h);
+/* The settings screen's own question, to show with home_set_dialog, and its answer. */
+bool home_settings_question(LauncherHome *h, HomeDialog *dialog);
+void home_settings_answer(LauncherHome *h, int choice);
+/* What a row of the settings screen asks of the launcher, once: SETTINGS_LINK_ (settings_rows.h), 0 for
+ * nothing. */
+int home_take_link(LauncherHome *h);
 void home_resize(LauncherHome *h, int width, int height);
 /* Takes the event when it is the main screen's. */
 bool home_event(LauncherHome *h, const ZpEvent *event);
@@ -83,7 +100,7 @@ void home_set_dialog(LauncherHome *h, const HomeDialog *dialog);
 int home_take_dialog(LauncherHome *h);
 /* Selects an episode by its index in the list. */
 void home_select(LauncherHome *h, int index);
-/* Focuses Play again, for when the main screen shows after another page. */
+/* Focuses Play again, or the row of the settings screen, for when the screen shows after another page. */
 void home_reset_focus(LauncherHome *h);
 /* Updates and draws the document into a list for zr_context_set_interface. */
 const ZrGpuStyledList *home_build(LauncherHome *h);

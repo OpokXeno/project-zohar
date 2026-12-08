@@ -1,0 +1,704 @@
+#include "settings_rows.h"
+
+#include "program_controls.h"
+#include "ui_strings.h"
+
+#include "zohar/za_dev.h"
+#include "zohar/zi.h"
+#include "zohar/zp.h"
+#include "zohar/zsettings.h"
+#include "zohar/zstr.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <iterator>
+
+namespace {
+
+enum { DISPLAY, GRAPHICS, SOUND, CONTROLS, GAMEPLAY, SAVES, ADVANCED, CATEGORY_COUNT };
+const char *const kCategories[CATEGORY_COUNT] = {"display",  "graphics", "sound",   "controls",
+                                                 "gameplay", "saves",    "advanced"};
+const char *const kCategoryTitles[CATEGORY_COUNT] = {
+    "settings.group.display", "settings.group.graphics", "settings.group.audio",   "settings.group.input",
+    "settings.group.game",    "launcher.options.saves",  "settings.group.advanced"};
+
+/* The layout of a category: the keys of its options, and with '#' first the text key of a section's head. */
+const char *const kDisplay[] = {"#settings.section.window",
+                                "video.window_mode",
+                                "video.display",
+                                "video.exclusive_resolution",
+                                "video.pause_unfocused",
+                                "#settings.section.frames",
+                                "video.vsync",
+                                "video.frame_rate",
+                                "video.field_rate",
+                                "#settings.section.picture",
+                                "video.scale",
+                                "video.aspect",
+                                "video.interface_width",
+                                "video.filter",
+                                "video.line_blend",
+                                "#settings.group.ui",
+                                "ui.language",
+                                "ui.font",
+                                "ui.font_size",
+                                nullptr};
+const char *const kGraphics[] = {"#settings.section.quality",
+                                 "video.resolution",
+                                 "video.antialiasing",
+                                 "video.antialiasing_level",
+                                 "video.anisotropy",
+                                 "video.mipmaps",
+                                 "video.vertex_stage",
+                                 "#settings.section.effects",
+                                 "video.lighting",
+                                 "video.shadows",
+                                 "video.shadow_quality",
+                                 "video.shadow_strength",
+                                 "video.shadow_softness",
+                                 "video.occlusion",
+                                 "video.occlusion_places",
+                                 "video.occlusion_characters",
+                                 "video.occlusion_radius",
+                                 "video.glow",
+                                 "video.glow_light",
+                                 "video.glow_bloom",
+                                 "video.reflections",
+                                 "video.reflection_strength",
+                                 "video.bounce_light",
+                                 "video.bounce_light_strength",
+                                 "video.bounce_light_radius",
+                                 "video.bounce_light_scenery",
+                                 "video.dither",
+                                 nullptr};
+const char *const kSound[] = {"#settings.section.volume",
+                              "audio.volume.master",
+                              "audio.volume.music",
+                              "audio.volume.effects",
+                              "audio.volume.voices",
+                              "audio.volume.movies",
+                              "audio.mute_unfocused",
+                              "#settings.section.output",
+                              "audio.device",
+                              "audio.latency",
+                              nullptr};
+const char *const kSpeed[] = {"#settings.section.speed",
+                              "speed.fast_forward.factor",
+                              "speed.fast_forward.mode",
+                              "speed.fast_forward.indicator",
+                              "speed.battle",
+                              nullptr};
+const char *const kSaves[] = {"saves.autosave", "saves.autosave_minutes", "saves.autosave_notice",
+                              "saves.save_anywhere", nullptr};
+const char *const kAdvanced[] = {"#settings.group.graphics", "video.backend",       "#settings.section.tools",
+                                 "debug.tester_tools",       "files.dump_textures", nullptr};
+
+/* The order of the bindings. A control that is not named here follows after them. */
+const char *const kActions[] = {"cross",
+                                "circle",
+                                "square",
+                                "triangle",
+                                "up",
+                                "down",
+                                "left",
+                                "right",
+                                "l1",
+                                "r1",
+                                "l2",
+                                "r2",
+                                "l3",
+                                "r3",
+                                "start",
+                                "select",
+                                "left_stick_up",
+                                "left_stick_down",
+                                "left_stick_left",
+                                "left_stick_right",
+                                "right_stick_up",
+                                "right_stick_down",
+                                "right_stick_left",
+                                "right_stick_right"};
+const char *const kProgram[] = {"settings", "window_mode",  "fast_forward", "pause",   "step",    "slower",
+                                "faster",   "next_profile", "freecam",      "overlay", "bug_note"};
+
+/* The tuning of any gamepad: its name in the settings file, its text key and the steps offered (step 0
+ * for a switch). */
+struct Tuning {
+    int field;
+    const char *key, *name;
+    int min, max, step;
+};
+const Tuning kTuning[] = {{INPUT_DEAD_ZONE, "dead_zone", "input.dead_zone", 0, 50, 5},
+                          {INPUT_THRESHOLD, "threshold", "input.threshold", 10, 90, 10},
+                          {INPUT_SENSITIVITY, "sensitivity", "input.sensitivity", 50, 200, 10},
+                          {INPUT_SWAP_STICKS, "swap_sticks", "input.swap_sticks", 0, 1, 0},
+                          {INPUT_INVERT_RIGHT_X, "invert_right_x", "input.invert_right_x", 0, 1, 0},
+                          {INPUT_INVERT_RIGHT_Y, "invert_right_y", "input.invert_right_y", 0, 1, 0}};
+
+/* The settings with a text beside the list. A binding has one too: the bug note. */
+struct Described {
+    const char *key, *text;
+};
+const Described kDescribed[] = {{"video.field_rate", "launcher.options.about.field_rate"},
+                                {"video.line_blend", "launcher.options.about.line_blend"},
+                                {"video.vertex_stage", "launcher.options.about.vertex_stage"},
+                                {"video.mipmaps", "launcher.options.about.mipmaps"},
+                                {"video.dither", "launcher.options.about.dither"},
+                                {"game.x1.limit.battle_file_areas", "launcher.options.about.battle_file_areas"},
+                                {"debug.tester_tools", "launcher.options.about.tester_tools"}};
+
+/* ui.font_size is in pixels above the built-in size. */
+const int kFontSize = 13;
+
+bool is(const ZcfgOption *o, const char *key) {
+    return o && !std::strcmp(zcfg_key(o), key);
+}
+
+bool starts_with(const char *text, const std::string &prefix) {
+    return std::strncmp(text, prefix.c_str(), prefix.size()) == 0;
+}
+
+/* The names of the choices are written small, for the middle of a sentence. */
+std::string capital(std::string text) {
+    if (!text.empty() && text[0] >= 'a' && text[0] <= 'z')
+        text[0] = static_cast<char>(text[0] - 'a' + 'A');
+    return text;
+}
+
+std::string on_off(bool on) {
+    return on ? ui_text("launcher.options.on") : ui_text("launcher.options.off");
+}
+
+/* The last part of a path. */
+std::string file_name(std::string path) {
+    while (path.size() > 1 && (path.back() == '/' || path.back() == '\\'))
+        path.pop_back();
+    const size_t slash = path.find_last_of("/\\");
+    return slash == std::string::npos || slash + 1 == path.size() ? path : path.substr(slash + 1);
+}
+
+SettingsRow named_row(int kind, const std::string &name, int link = SETTINGS_LINK_NONE) {
+    SettingsRow row;
+    row.kind = kind;
+    row.name = name;
+    row.link = link;
+    return row;
+}
+
+SettingsRow option_row(ZcfgOption *o) {
+    SettingsRow row;
+    row.option = o;
+    if (is(o, "ui.font"))
+        row.link = SETTINGS_LINK_FONT;
+    else if (is(o, "files.dump_textures"))
+        row.link = SETTINGS_LINK_DUMP;
+    return row;
+}
+
+void add_layout(SettingsRows *s, std::vector<SettingsRow> *rows, const char *const *layout) {
+    for (; *layout; layout++) {
+        if (**layout == '#')
+            rows->push_back(named_row(SETTINGS_ROW_HEAD, *layout + 1));
+        else if (ZcfgOption *o = zcfg_find(s->registry, *layout))
+            rows->push_back(option_row(o));
+    }
+}
+
+/* A game's options under its label: those of its own options screen first, then the program's
+ * additions to it. debug: its debugging tools instead. */
+void add_game(SettingsRows *s, std::vector<SettingsRow> *rows, const std::pair<std::string, std::string> &game,
+              bool debug) {
+    const std::string base = "game." + game.first + ".";
+    std::vector<SettingsRow> system, rest;
+    for (int i = 0; i < zcfg_count(s->registry); i++) {
+        ZcfgOption *o = zcfg_at(s->registry, i);
+        const char *key = zcfg_key(o);
+        if (!starts_with(key, base) || !zsettings_listed(o) || starts_with(key, base + "debug.") != debug)
+            continue;
+        (starts_with(key, base + "system.") ? system : rest).push_back(option_row(o));
+    }
+    if (system.empty() && rest.empty())
+        return;
+    rows->push_back(named_row(SETTINGS_ROW_HEAD, game.second));
+    rows->insert(rows->end(), system.begin(), system.end());
+    rows->insert(rows->end(), rest.begin(), rest.end());
+}
+
+template <size_t N> bool listed(const char *const (&names)[N], const char *name) {
+    return std::any_of(names, names + N, [&](const char *n) { return !std::strcmp(n, name); });
+}
+
+void add_controls(SettingsRows *s, std::vector<SettingsRow> *rows) {
+    if (!s->input)
+        return;
+    rows->push_back(named_row(SETTINGS_ROW_VALUE, "launcher.options.profile"));
+    rows->back().profile = true;
+
+    rows->push_back(named_row(SETTINGS_ROW_BIND_HEAD, ""));
+    int count = 0;
+    const ZiAction *actions = zi_actions(&count);
+    const auto add_action = [&](const ZiAction &action) {
+        rows->push_back(named_row(SETTINGS_ROW_BIND, std::string("input.action.") + action.name));
+        rows->back().control = action.control;
+    };
+    for (const char *name : kActions)
+        for (int i = 0; i < count; i++)
+            if (!std::strcmp(actions[i].name, name))
+                add_action(actions[i]);
+    for (int i = 0; i < count; i++)
+        if (!listed(kActions, actions[i].name))
+            add_action(actions[i]);
+
+    rows->push_back(named_row(SETTINGS_ROW_HEAD, "input.program.tab"));
+    const auto add_program = [&](const char *name) {
+        rows->push_back(named_row(SETTINGS_ROW_BIND, std::string("input.program.") + name));
+        rows->back().program = name;
+    };
+    for (const char *name : kProgram)
+        if (program_control_index(name) >= 0)
+            add_program(name);
+    const ProgramControlDef *defs = program_control_defs(&count);
+    for (int i = 0; i < count; i++)
+        if (!listed(kProgram, defs[i].name))
+            add_program(defs[i].name);
+
+    rows->push_back(named_row(SETTINGS_ROW_HEAD, "launcher.options.sticks"));
+    for (const Tuning &t : kTuning) {
+        rows->push_back(named_row(SETTINGS_ROW_VALUE, t.name));
+        rows->back().tuning = t.field;
+    }
+    rows->push_back(named_row(SETTINGS_ROW_LINK, "launcher.options.more_controls", SETTINGS_LINK_CONTROLS));
+}
+
+/* The display that video.display means: -1 is the primary one. */
+int display_index(const SettingsRows *s, const ZcfgOption *o) {
+    const int value = zcfg_get_int(o);
+    return value < 0 ? s->primary_display : value;
+}
+
+void read_displays(SettingsRows *s) {
+    ZpDisplayInfo displays[16];
+    s->displays = std::min(zp_display_list(displays, 16), 16);
+    /* The primary display is the one at the desktop's origin. */
+    s->primary_display = 0;
+    for (int i = 0; i < s->displays; i++)
+        if (displays[i].x == 0 && displays[i].y == 0)
+            s->primary_display = i;
+    /* The sizes of the chosen display, each once and the smallest first. */
+    s->resolutions = {"desktop"};
+    const ZcfgOption *display = zcfg_find(s->registry, "video.display");
+    const int index = display ? display_index(s, display) : -1;
+    if (index < 0 || index >= s->displays)
+        return;
+    std::vector<ZpDisplayMode> modes(static_cast<size_t>(std::max(0, displays[index].mode_count)));
+    const int room = static_cast<int>(modes.size());
+    const int count = room > 0 ? zp_display_modes(index, modes.data(), room) : 0;
+    modes.resize(static_cast<size_t>(std::clamp(count, 0, room)));
+    std::vector<std::pair<int, int>> sizes;
+    for (const ZpDisplayMode &m : modes)
+        sizes.push_back({m.width, m.height});
+    std::sort(sizes.begin(), sizes.end());
+    sizes.erase(std::unique(sizes.begin(), sizes.end()), sizes.end());
+    for (const auto &size : sizes)
+        s->resolutions.push_back(std::to_string(size.first) + "x" + std::to_string(size.second));
+}
+
+void read_devices(SettingsRows *s) {
+    ZaDevOutput devices[32];
+    const int count = za_dev_list_outputs(devices, 32);
+    s->devices.clear();
+    for (int i = 0; i < count; i++)
+        s->devices.push_back(devices[i].name);
+    s->devices_read = true;
+}
+
+/* The language in use: "auto" is one of them too. */
+UiLanguage language_of(const ZcfgOption *o) {
+    char system[256] = "";
+    zp_preferred_languages(system, sizeof(system));
+    return ui_resolve_language(zcfg_get_string(o), system);
+}
+
+/* The neighbour of now in a list of texts. A text that is not in the list goes to its first. */
+void step_list(ZcfgOption *o, const std::vector<std::string> &list, const std::string &now, int direction) {
+    if (list.empty())
+        return;
+    const auto at = std::find(list.begin(), list.end(), now);
+    const int index = at == list.end() ? 0 : static_cast<int>(at - list.begin()) + direction;
+    if (index >= 0 && index < static_cast<int>(list.size()))
+        zcfg_set_string(o, list[static_cast<size_t>(index)].c_str());
+}
+
+/* The next whole step of a scale from min to max, from a value that may lie between two steps or
+ * beyond the ends. Returns false when there is none in that direction. */
+bool next_step(double value, double min, double max, double step, int direction, double *next) {
+    const double slack = 0.01;
+    const double at = (value - min) / step;
+    if (direction > 0 ? value >= max - slack * step : value <= min + slack * step)
+        return false;
+    const double to = direction > 0 ? std::floor(at + slack) + 1.0 : std::ceil(at - slack) - 1.0;
+    *next = std::clamp(min + to * step, min, max);
+    return true;
+}
+
+/* A setting with a fraction reads as a percentage of its range. */
+double percent_of(const ZcfgOption *o, double *min, double *max) {
+    zcfg_range(o, min, max);
+    return *max > *min ? (static_cast<double>(zcfg_get_float(o)) - *min) / (*max - *min) * 100.0 : 0.0;
+}
+
+/* Whether the list offers a choice: a graphics backend of another system is left out. */
+bool choice_offered(const ZcfgOption *o, int value) {
+    if (zsettings_choice_hidden(o, value))
+        return false;
+    if (!is(o, "video.backend"))
+        return true;
+    const std::string name = zcfg_enum_name(o, value);
+#if defined(_WIN32)
+    return name != "metal";
+#elif defined(__APPLE__)
+    return name != "dx12";
+#else
+    return name != "metal" && name != "dx12";
+#endif
+}
+
+/* The name of a choice, the short one when the texts have one: the value's column is narrow. */
+std::string choice_text(const ZcfgOption *o, int value) {
+    const char *name = zcfg_enum_name(o, value);
+    const std::string brief = ui_option_text_key(o) + ".short." + (name ? name : "");
+    return capital(zstr_known(brief.c_str()) ? std::string(ui_text(brief.c_str())) : ui_option_choice(o, value));
+}
+
+const Tuning *tuning_of(int field) {
+    for (const Tuning &t : kTuning)
+        if (t.field == field)
+            return &t;
+    return nullptr;
+}
+
+std::string option_value(const SettingsRows *s, const ZcfgOption *o) {
+    const std::string text = zcfg_type(o) == ZCFG_STRING ? zcfg_get_string(o) : "";
+    if (is(o, "video.display")) {
+        const int index = display_index(s, o);
+        const std::string name = ui_format("launcher.options.display", {std::to_string(index + 1)});
+        return index < std::max(1, s->displays) ? name : ui_format("settings.audio.device.absent", {name});
+    }
+    if (is(o, "video.exclusive_resolution")) {
+        if (text == "desktop")
+            return ui_text("launcher.options.desktop");
+        const size_t x = text.find('x');
+        return x == std::string::npos ? text : text.substr(0, x) + " x " + text.substr(x + 1);
+    }
+    if (is(o, "ui.language"))
+        return language_of(o).name;
+    if (is(o, "ui.font"))
+        return text.empty() ? ui_text("launcher.options.built_in") : file_name(text);
+    if (is(o, "ui.font_size"))
+        return std::to_string(kFontSize + zcfg_get_int(o));
+    if (is(o, "files.dump_textures"))
+        return text.empty() ? ui_text("launcher.options.off") : file_name(text);
+    if (is(o, "audio.device")) {
+        if (text.empty())
+            return ui_text("settings.audio.device.default");
+        const bool absent =
+            s->devices_read && std::find(s->devices.begin(), s->devices.end(), text) == s->devices.end();
+        return absent ? ui_format("settings.audio.device.absent", {text}) : text;
+    }
+    switch (zcfg_type(o)) {
+    case ZCFG_BOOL: return on_off(zcfg_get_bool(o));
+    case ZCFG_ENUM: return choice_text(o, zcfg_get_int(o));
+    case ZCFG_INT: return std::to_string(zcfg_get_int(o));
+    case ZCFG_FLOAT: {
+        double min = 0, max = 0;
+        return std::to_string(std::lround(percent_of(o, &min, &max)));
+    }
+    default: return text;
+    }
+}
+
+void step_display(SettingsRows *s, ZcfgOption *o, int direction) {
+    read_displays(s);
+    const int index = display_index(s, o) + direction;
+    ZpDisplayInfo displays[16];
+    if (index < 0 || index >= std::min(zp_display_list(displays, 16), 16))
+        return;
+    /* The name first, then the number, as display_set_display does: one change of the window. */
+    if (ZcfgOption *name = zcfg_find(s->registry, "video.display_name"))
+        zcfg_set_string(name, displays[index].name);
+    zcfg_set_int(o, index);
+    read_displays(s);
+}
+
+int step_option(SettingsRows *s, const SettingsRow &row, int direction) {
+    ZcfgOption *o = row.option;
+    if (row.link != SETTINGS_LINK_NONE) {
+        /* Without a file on the left, with one that the player chooses on the right. */
+        if (direction > 0)
+            return zcfg_get_string(o)[0] ? SETTINGS_LINK_NONE : row.link;
+        zcfg_set_string(o, "");
+    } else if (is(o, "video.display")) {
+        step_display(s, o, direction);
+    } else if (is(o, "video.exclusive_resolution")) {
+        step_list(o, s->resolutions, zcfg_get_string(o), direction);
+    } else if (is(o, "ui.language")) {
+        std::vector<std::string> codes;
+        for (const UiLanguage &l : ui_languages())
+            codes.push_back(l.code);
+        step_list(o, codes, language_of(o).code, direction);
+    } else if (is(o, "audio.device")) {
+        read_devices(s);
+        std::vector<std::string> names = {""};
+        names.insert(names.end(), s->devices.begin(), s->devices.end());
+        step_list(o, names, zcfg_get_string(o), direction);
+    } else if (zcfg_type(o) == ZCFG_BOOL) {
+        zcfg_set_bool(o, direction > 0);
+    } else if (zcfg_type(o) == ZCFG_ENUM) {
+        int value = zcfg_get_int(o) + direction;
+        while (value >= 0 && zcfg_enum_name(o, value) && !choice_offered(o, value))
+            value += direction;
+        if (value >= 0 && zcfg_enum_name(o, value))
+            zcfg_set_int(o, value);
+    } else if (zcfg_type(o) == ZCFG_INT) {
+        double min = 0, max = 0, next = 0;
+        zcfg_range(o, &min, &max);
+        const double step = starts_with(zcfg_key(o), "audio.volume.") ? 10.0 : 1.0;
+        if (next_step(zcfg_get_int(o), min, max, step, direction, &next))
+            zcfg_set_int(o, static_cast<int>(std::lround(next)));
+    } else if (zcfg_type(o) == ZCFG_FLOAT) {
+        double min = 0, max = 0, next = 0;
+        if (next_step(percent_of(o, &min, &max), 0.0, 100.0, 10.0, direction, &next))
+            zcfg_set_float(o, static_cast<float>(min + (max - min) * next / 100.0));
+    }
+    return SETTINGS_LINK_NONE;
+}
+
+} // namespace
+
+const char *settings_rows_category(int index) {
+    return index >= 0 && index < CATEGORY_COUNT ? kCategories[index] : nullptr;
+}
+
+std::string settings_rows_category_title(int index) {
+    return settings_rows_category(index) ? ui_text(kCategoryTitles[index]) : "";
+}
+
+std::vector<SettingsRow> settings_rows_list(SettingsRows *s, int category) {
+    std::vector<SettingsRow> rows;
+    switch (category) {
+    case DISPLAY:
+        read_displays(s);
+        add_layout(s, &rows, kDisplay);
+        break;
+    case GRAPHICS: add_layout(s, &rows, kGraphics); break;
+    case SOUND: add_layout(s, &rows, kSound); break;
+    case CONTROLS: add_controls(s, &rows); break;
+    case GAMEPLAY:
+        add_layout(s, &rows, kSpeed);
+        for (const auto &game : s->games)
+            add_game(s, &rows, game, false);
+        break;
+    case SAVES:
+        add_layout(s, &rows, kSaves);
+        rows.push_back(named_row(SETTINGS_ROW_LINK, "launcher.options.saves_files", SETTINGS_LINK_SAVES));
+        break;
+    case ADVANCED:
+        add_layout(s, &rows, kAdvanced);
+        for (const auto &game : s->games)
+            add_game(s, &rows, game, true);
+        rows.push_back(named_row(SETTINGS_ROW_HEAD, "launcher.about"));
+        rows.push_back(named_row(SETTINGS_ROW_TEXT, "Project Zohar " ZOHAR_VERSION));
+        rows.push_back(named_row(SETTINGS_ROW_LINK, "launcher.about_notices", SETTINGS_LINK_ABOUT));
+        break;
+    default: break;
+    }
+    return rows;
+}
+
+std::string settings_row_name(const SettingsRow &row) {
+    if (row.option)
+        return ui_option_label(row.option);
+    return zstr_known(row.name.c_str()) ? ui_text(row.name.c_str()) : row.name;
+}
+
+std::string settings_row_description(const SettingsRow &row) {
+    if (row.program == "bug_note")
+        return ui_text("launcher.options.about.bug_note");
+    for (const Described &d : kDescribed)
+        if (is(row.option, d.key))
+            return ui_text(d.text);
+    return "";
+}
+
+std::string settings_row_value(SettingsRows *s, const SettingsRow &row) {
+    if (row.option)
+        return option_value(s, row.option);
+    if (row.profile)
+        return input_scheme_label(s->input, input_scheme_global(s->input));
+    if (const Tuning *t = tuning_of(row.tuning)) {
+        const int value = input_tuning_value(s->input, ZI_PROFILE_GAMEPAD, t->field);
+        return t->step ? std::to_string(value) + "%" : on_off(value != 0);
+    }
+    return "";
+}
+
+std::string settings_row_binding(SettingsRows *s, const SettingsRow &row, bool keyboard) {
+    const int family = input_profile_family(s->input, ZI_PROFILE_GAMEPAD);
+    const bool program = !row.program.empty();
+    const std::vector<ZiBinding> bindings =
+        program ? input_program_sources(s->input, row.program)
+                : input_bindings(s->input, keyboard ? ZI_PROFILE_KEYBOARD : ZI_PROFILE_GAMEPAD);
+    std::string text;
+    for (const ZiBinding &b : bindings) {
+        const bool from_keyboard =
+            b.source == ZI_SOURCE_KEY || b.source == ZI_SOURCE_MOUSE_BUTTON || b.source == ZI_SOURCE_MOUSE_WHEEL;
+        if (program ? from_keyboard != keyboard : b.control != row.control)
+            continue;
+        text += (text.empty() ? "" : ", ") + settings_source_text(b, family);
+    }
+    return text.empty() ? "\xE2\x80\x94" : text;
+}
+
+bool settings_row_enabled(SettingsRows *s, const SettingsRow &row) {
+    if (row.kind == SETTINGS_ROW_HEAD || row.kind == SETTINGS_ROW_BIND_HEAD || row.kind == SETTINGS_ROW_TEXT)
+        return false;
+    return !row.option || zsettings_enabled(s->registry, row.option);
+}
+
+int settings_row_step(SettingsRows *s, const SettingsRow &row, int direction) {
+    if (row.kind != SETTINGS_ROW_VALUE || !settings_row_enabled(s, row))
+        return SETTINGS_LINK_NONE;
+    direction = direction < 0 ? -1 : 1;
+    if (row.option)
+        return step_option(s, row, direction);
+    if (row.profile) {
+        const std::vector<std::string> ids = input_scheme_ids(s->input);
+        const auto at = std::find(ids.begin(), ids.end(), input_scheme_global(s->input));
+        const int index = static_cast<int>(at - ids.begin()) + direction;
+        if (index >= 0 && index < static_cast<int>(ids.size()))
+            input_scheme_set_global(s->input, ids[static_cast<size_t>(index)]);
+        input_scheme_edit(s->input, ""); /* the bindings shown are those of the profile chosen */
+    } else if (const Tuning *t = tuning_of(row.tuning)) {
+        double next = 0;
+        if (!t->step)
+            input_set_tuning(s->input, ZI_PROFILE_GAMEPAD, t->field, direction > 0);
+        else if (next_step(input_tuning_value(s->input, ZI_PROFILE_GAMEPAD, t->field), t->min, t->max, t->step,
+                           direction, &next))
+            input_set_tuning(s->input, ZI_PROFILE_GAMEPAD, t->field, static_cast<int>(std::lround(next)));
+    }
+    return SETTINGS_LINK_NONE;
+}
+
+void settings_row_reset(SettingsRows *s, const SettingsRow &row) {
+    if (!settings_row_enabled(s, row))
+        return;
+    if (is(row.option, "video.display")) {
+        if (ZcfgOption *name = zcfg_find(s->registry, "video.display_name"))
+            zcfg_reset(name);
+        zcfg_reset(row.option);
+        read_displays(s);
+    } else if (row.option) {
+        zcfg_reset(row.option);
+    } else if (row.profile) {
+        input_scheme_set_global(s->input, INPUT_SCHEME_DEFAULT);
+        input_scheme_edit(s->input, "");
+    } else if (const Tuning *t = tuning_of(row.tuning)) {
+        const std::string key =
+            "input.profiles." + input_scheme_edited(s->input) + "." + ZI_PROFILE_GAMEPAD + "." + t->key;
+        if (ZcfgOption *o = zcfg_find(s->registry, key.c_str()))
+            zcfg_reset(o);
+    } else if (!row.program.empty()) {
+        input_program_reset(s->input, row.program);
+    } else if (row.kind == SETTINGS_ROW_BIND) {
+        input_reset_control(s->input, ZI_PROFILE_KEYBOARD, row.control);
+        input_reset_control(s->input, ZI_PROFILE_GAMEPAD, row.control);
+    }
+}
+
+namespace {
+
+/* What is printed on the buttons of each make of gamepad, by the platform's number of the button. A name
+ * with '#' first is a text key. Null: the words that every make shares. */
+struct PadNames {
+    const char *buttons[11];
+    const char *left_trigger, *right_trigger;
+};
+const PadNames kXbox = {
+    {"A", "B", "X", "Y", "View", "#launcher.options.source.guide", "Menu", nullptr, nullptr, "LB", "RB"}, "LT", "RT"};
+const PadNames kShapes = {{"#input.action.cross", "#input.action.circle", "#input.action.square",
+                           "#input.action.triangle", "#launcher.options.source.share", "PS", "Options", nullptr,
+                           nullptr, "L1", "R1"},
+                          "L2",
+                          "R2"};
+const PadNames kNintendo = {{"B", "A", "Y", "X", "-", "Home", "+", nullptr, nullptr, "L", "R"}, "ZL", "ZR"};
+const char *const kButtons[] = {nullptr,
+                                nullptr,
+                                nullptr,
+                                nullptr,
+                                nullptr,
+                                nullptr,
+                                nullptr,
+                                "#launcher.options.source.left_stick",
+                                "#launcher.options.source.right_stick",
+                                nullptr,
+                                nullptr,
+                                "#launcher.options.source.dpad_up",
+                                "#launcher.options.source.dpad_down",
+                                "#launcher.options.source.dpad_left",
+                                "#launcher.options.source.dpad_right",
+                                "#launcher.options.source.share",
+                                nullptr,
+                                nullptr,
+                                nullptr,
+                                nullptr,
+                                "#launcher.options.source.touchpad"};
+/* The sticks, by twice the axis and one more for its positive half. */
+const char *const kSticks[] = {"input.action.left_stick_left",  "input.action.left_stick_right",
+                               "input.action.left_stick_up",    "input.action.left_stick_down",
+                               "input.action.right_stick_left", "input.action.right_stick_right",
+                               "input.action.right_stick_up",   "input.action.right_stick_down"};
+
+/* One source alone, without its combination or mode. */
+std::string single_text(int source, int code, int family) {
+    const PadNames &pad = family == ZI_FAMILY_SHAPES ? kShapes : family == ZI_FAMILY_NINTENDO ? kNintendo : kXbox;
+    const size_t index = static_cast<size_t>(std::max(0, code));
+    const char *name = nullptr;
+    if (source == ZI_SOURCE_PAD_BUTTON) {
+        name = index < std::size(pad.buttons) ? pad.buttons[index] : nullptr;
+        if (!name && index < std::size(kButtons))
+            name = kButtons[index];
+    } else if (source == ZI_SOURCE_PAD_AXIS_PLUS || source == ZI_SOURCE_PAD_AXIS_MINUS) {
+        const bool plus = source == ZI_SOURCE_PAD_AXIS_PLUS;
+        if (index < std::size(kSticks) / 2)
+            return ui_text(kSticks[index * 2 + (plus ? 1 : 0)]);
+        if (plus)
+            name = index == 4 ? pad.left_trigger : index == 5 ? pad.right_trigger : nullptr;
+    }
+    if (name)
+        return *name == '#' ? ui_text(name + 1) : name;
+    ZiBinding alone = {};
+    alone.source = static_cast<decltype(alone.source)>(source);
+    alone.code = static_cast<decltype(alone.code)>(code);
+    if (source == ZI_SOURCE_KEY) {
+        char text[64] = "";
+        zi_source_format(&alone, text, sizeof(text)); /* "key:F1" */
+        const char *colon = std::strchr(text, ':');
+        return colon ? colon + 1 : text;
+    }
+    return input_source_label(alone, family);
+}
+
+} // namespace
+
+std::string settings_source_text(const ZiBinding &b, int family) {
+    std::string text = single_text(b.source, b.code, family);
+    if (b.source2)
+        text = ui_format("input.source.combination", {single_text(b.source2, b.code2, family), text});
+    if (b.mode == ZI_MODE_TOGGLE)
+        text = ui_format("input.source.mode.toggle", {text});
+    else if (b.mode == ZI_MODE_TURBO)
+        text = ui_format("input.source.mode.turbo", {text});
+    return text;
+}

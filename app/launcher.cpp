@@ -14,8 +14,10 @@
 #include "launcher_home.h"
 #include "mods.h"
 #include "perf_stats.h"
+#include "settings_rows.h"
 #include "settings_view.h"
 #include "speed_control.h"
+#include "texture_dump.h"
 #include "ui_strings.h"
 #include "ui_widgets.h"
 
@@ -653,6 +655,7 @@ void settings_open(SettingsScreen &screen, int log) {
     for (const ZGameModule *game : app_games())
         game_ids.push_back(game->id);
     mods_register_options(screen.registry, game_ids);
+    texture_dump_register_option(screen.registry);
     DebugOptions debug;
     debug_register_options(screen.registry, &debug);
     AutosaveOptions autosave;
@@ -2570,6 +2573,37 @@ void test_click(Launcher *l) {
     home_event(l->home, &event);
 }
 
+/* The file or folder chosen for a setting: user is the option. */
+void path_chosen(void *user, const char *path) {
+    if (path)
+        zcfg_set_string(static_cast<ZcfgOption *>(user), path);
+}
+
+/* What a row of the settings screen asks for: a file or folder, or one of the pages with what the
+ * screen does not have. */
+void follow_link(Launcher *l, int link) {
+    ZcfgRegistry *r = l->settings.registry;
+    switch (link) {
+    case SETTINGS_LINK_FONT:
+        zp_open_file_dialog_filtered(l->window, ui_text("launcher.options.choose_font"),
+                                     ui_text("launcher.options.fonts"), "ttf;otf;ttc", path_chosen,
+                                     zcfg_find(r, "ui.font"));
+        return;
+    case SETTINGS_LINK_DUMP:
+        zp_open_folder_dialog(l->window, ui_text("launcher.options.choose_dump"), path_chosen,
+                              zcfg_find(r, "files.dump_textures"));
+        return;
+    case SETTINGS_LINK_CONTROLS:
+        l->page = PAGE_SETTINGS;
+        l->settings.view.current = "input";
+        break;
+    case SETTINGS_LINK_SAVES: l->page = PAGE_SAVES; break;
+    case SETTINGS_LINK_ABOUT: l->page = PAGE_ABOUT; break;
+    default: return;
+    }
+    l->on_home = false;
+}
+
 /* The main screen's frame: its list of episodes from the games' data, the dialog that sets a game up,
  * and what was chosen on them. */
 void home_frame(Launcher *l) {
@@ -2589,7 +2623,12 @@ void home_frame(Launcher *l) {
     home_update(l->home, episodes, listed ? setup_status(l, index) : std::string(),
                 listed && l->setup.bytes[index] > 0);
 
-    setup_button(l, home_take_dialog(l->home));
+    const int choice = home_take_dialog(l->home);
+    if (home_settings_shown(l->home))
+        home_settings_answer(l->home, choice);
+    else
+        setup_button(l, choice);
+    follow_link(l, home_take_link(l->home));
     switch (home_take_action(l->home)) {
     case HOME_PLAY:
         if (listed)
@@ -2617,13 +2656,17 @@ void home_frame(Launcher *l) {
     case HOME_QUIT: l->quit = true; break;
     case HOME_NONE: break;
     }
-    if (l->setup.open && l->on_home) {
+    HomeDialog question;
+    if (home_settings_shown(l->home)) {
+        home_set_dialog(l->home, home_settings_question(l->home, &question) ? &question : nullptr);
+    } else if (l->setup.open && l->on_home) {
         home_select(l->home, static_cast<int>(l->setup.game));
         const HomeDialog dialog = setup_dialog(l);
         home_set_dialog(l->home, &dialog);
     } else {
         home_set_dialog(l->home, nullptr);
     }
+    settings_autosave_flush(l->settings.autosave);
 }
 
 /* Draws the launcher at the size the window has now. */
@@ -2669,6 +2712,25 @@ void redraw_held(void *user) {
     setup_poll(l);
     draw_frame(l);
     zr_context_finish(l->render);
+}
+
+/* --launcher-open options=CATEGORY opens the settings screen there, down=N moves N rows down. */
+void open_settings_screen(Launcher *l) {
+    std::string category, down;
+    if (!open_word(l->args.launcher_open, "options", &category))
+        return;
+    int index = 0;
+    for (int i = 0; settings_rows_category(i); i++)
+        index = category == settings_rows_category(i) ? i : index;
+    home_show_settings(l->home, index);
+    ZiBinding key = {};
+    if (!open_word(l->args.launcher_open, "down", &down) || zi_source_parse("key:Down", &key) != Z_OK)
+        return;
+    ZpEvent event = {};
+    event.type = ZP_EVENT_KEY_DOWN;
+    event.a = key.code;
+    for (int i = 0; i < std::atoi(down.c_str()); i++)
+        home_event(l->home, &event);
 }
 
 int app_run_launcher(const AppArgs &args) {
@@ -2741,6 +2803,15 @@ int app_run_launcher(const AppArgs &args) {
     ui_start(l.settings.ui, l.overlay, l.log);
     if (!l.automatic)
         l.home = home_create(zr_context_gpu(l.render), w, h, l.log);
+    if (l.home) {
+        SettingsRows rows;
+        rows.registry = l.settings.registry;
+        rows.input = l.settings.input_runtime;
+        for (const ZGameModule *game : app_games())
+            rows.games.push_back({game->id, game->label});
+        home_set_settings(l.home, rows);
+        open_settings_screen(&l);
+    }
 
     l.width = w;
     l.height = h;
@@ -2783,8 +2854,11 @@ int app_run_launcher(const AppArgs &args) {
                 l.quit = true;
             /* The main screen takes the menu's keys, buttons and the pointer. */
             if (l.home && l.on_home) {
-                home_event(l.home, &event);
+                /* The input module first: the press that starts a capture is not the one captured. */
+                const bool capturing = home_capturing(l.home);
                 zi_handle_event(&event);
+                if (!capturing)
+                    home_event(l.home, &event);
                 continue;
             }
             if (settings_view_route_event(&l.settings.view, &event))

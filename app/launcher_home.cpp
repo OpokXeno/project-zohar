@@ -1,5 +1,6 @@
 #include "launcher_home.h"
 
+#include "launcher_settings.h"
 #include "ui_glow.h"
 #include "ui_plate.h"
 #include "ui_strings.h"
@@ -14,7 +15,7 @@
 
 namespace {
 
-enum Move { MOVE_NONE = 0, MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT, MOVE_SELECT, MOVE_BACK, MOVE_DATA };
+using Move = HomeMove;
 
 /* A held direction repeats like a held key: first after 0.4 s, then every 0.12 s. */
 /* RmlUi keeps the letters of every text size it has drawn, and each size of the window has its own. They
@@ -33,8 +34,8 @@ int source_code(const char *text) {
 }
 
 struct Codes {
-    int up, down, left, right, enter, keypad_enter, space, escape, data;
-    int pad_up, pad_down, pad_left, pad_right, pad_south, pad_east, pad_west;
+    int up, down, left, right, enter, keypad_enter, space, escape, backspace, data, reset, prev, next;
+    int pad_up, pad_down, pad_left, pad_right, pad_south, pad_east, pad_west, pad_prev, pad_next;
     int axis_x, axis_y;
 };
 
@@ -48,7 +49,11 @@ Codes read_codes() {
     c.keypad_enter = source_code("key:KeypadEnter");
     c.space = source_code("key:Space");
     c.escape = source_code("key:Escape");
+    c.backspace = source_code("key:Backspace");
     c.data = source_code("key:Tab");
+    c.reset = source_code("key:X");
+    c.prev = source_code("key:Q");
+    c.next = source_code("key:E");
     c.pad_up = source_code("pad:dpup");
     c.pad_down = source_code("pad:dpdown");
     c.pad_left = source_code("pad:dpleft");
@@ -56,6 +61,8 @@ Codes read_codes() {
     c.pad_south = source_code("pad:south");
     c.pad_east = source_code("pad:east");
     c.pad_west = source_code("pad:west");
+    c.pad_prev = source_code("pad:leftshoulder");
+    c.pad_next = source_code("pad:rightshoulder");
     c.axis_x = source_code("axis:leftx+");
     c.axis_y = source_code("axis:lefty+");
     return c;
@@ -73,6 +80,7 @@ const FontFile kFonts[] = {
     {"Questrial-Regular.ttf", "Questrial", 400, true},
     {"SairaSemiCondensed-Medium.ttf", "Saira", 500, false},
     {"SairaSemiCondensed-SemiBold.ttf", "Saira", 600, false},
+    {"SairaSemiCondensed-Bold.ttf", "Saira", 700, false},
 };
 
 const char *const kMenuIds[] = {"play", "settings", "mods", "quit"};
@@ -104,6 +112,8 @@ struct LauncherHome {
     PointerListener *listener = nullptr;
     int log = 0;
     Codes codes = {};
+    LauncherSettings *settings = nullptr; /* its settings screen, or null */
+    bool in_settings = false;             /* that one shows */
 
     std::vector<HomeEpisode> episodes;
     int selected = 0;
@@ -122,6 +132,7 @@ struct LauncherHome {
     uint64_t repeat_ns = 0;
     Move stick = MOVE_NONE;
     int stick_x = 0, stick_y = 0;
+    bool stick_waits = false; /* the stick was bound: it does nothing until it is let go */
     Rml::Element *pressed = nullptr;
     uint64_t pressed_until = 0;
     int pad_family = -1; /* the last gamepad used, -1 the keyboard */
@@ -150,11 +161,14 @@ void apply_scale(LauncherHome *h, int width, int height) {
         const char *name;
         float rem;
     } kEffects[] = {{"--fx-0-15", 0.15f},  {"--fx-0-2", 0.2f},     {"--fx-0-3", 0.3f},    {"--fx-0-6", 0.6f},
-                    {"--fx-0-9", 0.9f},    {"--fx-1-9", 1.9f},     {"--ls-title", 0.18f}, {"--ls-menu", 0.128f},
-                    {"--ls-brand", 0.31f}, {"--ls-button", 0.096f}};
-    for (const auto &e : kEffects)
-        h->document->SetProperty(e.name,
-                                 Rml::CreateString("%dpx", std::max(1, static_cast<int>(std::lround(e.rem * unit)))));
+                    {"--fx-0-9", 0.9f},    {"--fx-1-3", 1.3f},     {"--fx-1-9", 1.9f},    {"--ls-title", 0.18f},
+                    {"--ls-menu", 0.128f}, {"--ls-brand", 0.31f},  {"--ls-button", 0.096f}, {"--ls-head", 0.14f},
+                    {"--ls-tab", 0.046f},  {"--ls-row", 0.034f}};
+    for (const auto &e : kEffects) {
+        const int least = e.rem < 0.05f ? 0 : 1; /* a spacing this small is none in a small window */
+        h->document->SetProperty(
+            e.name, Rml::CreateString("%dpx", std::max(least, static_cast<int>(std::lround(e.rem * unit)))));
+    }
 }
 
 void mark_selected(LauncherHome *h) {
@@ -180,7 +194,10 @@ void choose(LauncherHome *h, Rml::Element *item) {
             item->SetClass("is-pressed", true);
             h->pressed = item;
             h->pressed_until = zp_time_ns() + kPressNs;
-            h->action = kMenuActions[i];
+            if (kMenuActions[i] == HOME_SETTINGS && h->settings)
+                home_show_settings(h, 0);
+            else
+                h->action = kMenuActions[i];
         }
     }
 }
@@ -232,6 +249,10 @@ void keep_focus(LauncherHome *h) {
             row->GetChild(std::clamp(h->dialog_focused, 0, count - 1))->Focus();
         return;
     }
+    if (h->in_settings) {
+        launcher_settings_keep_focus(h->settings);
+        return;
+    }
     Rml::Element *focused = h->context->GetFocusElement();
     if (focused && focused->IsClassSet("menu-item"))
         h->menu_focus = focused->GetId();
@@ -245,6 +266,13 @@ void do_move(LauncherHome *h, Move move) {
         dialog_move(h, move);
         return;
     }
+    if (h->in_settings) {
+        if (move == MOVE_BACK)
+            home_show_settings(h, -1);
+        else
+            launcher_settings_move(h->settings, move);
+        return;
+    }
     switch (move) {
     case MOVE_UP: select_step(h, -1); break;
     case MOVE_DOWN: select_step(h, 1); break;
@@ -256,14 +284,19 @@ void do_move(LauncherHome *h, Move move) {
         if (h->has_data)
             h->action = HOME_DATA;
         break;
-    case MOVE_BACK:
-    case MOVE_NONE: break;
+    default: break;
     }
+}
+
+/* A held direction goes on. The others act once, however long they are held: a held Enter must not run
+ * through the steps of the dialog. */
+bool repeats(Move move) {
+    return move == MOVE_UP || move == MOVE_DOWN || move == MOVE_LEFT || move == MOVE_RIGHT;
 }
 
 void start_held(LauncherHome *h, Move move) {
     do_move(h, move);
-    if (move == MOVE_SELECT || move == MOVE_BACK || move == MOVE_DATA)
+    if (!repeats(move))
         return;
     h->held = move;
     h->repeat_ns = zp_time_ns() + kRepeatFirstNs;
@@ -285,14 +318,21 @@ Move key_move(const Codes &c, int code) {
         return MOVE_RIGHT;
     if (code == c.enter || code == c.keypad_enter || code == c.space)
         return MOVE_SELECT;
-    if (code == c.escape)
+    if (code == c.escape || code == c.backspace)
         return MOVE_BACK;
     if (code == c.data)
         return MOVE_DATA;
+    if (code == c.reset)
+        return MOVE_RESET;
+    if (code == c.prev)
+        return MOVE_PREV;
+    if (code == c.next)
+        return MOVE_NEXT;
     return MOVE_NONE;
 }
 
-Move pad_move(const Codes &c, int code) {
+/* The left face button is the game data on the main screen, and the default in the settings. */
+Move pad_move(const Codes &c, int code, bool in_settings) {
     if (code == c.pad_up)
         return MOVE_UP;
     if (code == c.pad_down)
@@ -306,7 +346,11 @@ Move pad_move(const Codes &c, int code) {
     if (code == c.pad_east)
         return MOVE_BACK;
     if (code == c.pad_west)
-        return MOVE_DATA;
+        return in_settings ? MOVE_RESET : MOVE_DATA;
+    if (code == c.pad_prev)
+        return MOVE_PREV;
+    if (code == c.pad_next)
+        return MOVE_NEXT;
     return MOVE_NONE;
 }
 
@@ -317,6 +361,34 @@ const char *select_key(int family) {
     case ZP_GAMEPAD_SHAPES: return "\xE2\x9C\x95"; /* the cross */
     case ZP_GAMEPAD_NINTENDO: return "B";
     default: return "A";
+    }
+}
+
+/* And of the others of the settings screen. */
+const char *back_key(int family) {
+    switch (family) {
+    case -1: return "Esc";
+    case ZP_GAMEPAD_SHAPES: return "\xE2\x97\x8B"; /* the circle */
+    case ZP_GAMEPAD_NINTENDO: return "A";
+    default: return "B";
+    }
+}
+
+const char *reset_key(int family) {
+    switch (family) {
+    case -1: return "X";
+    case ZP_GAMEPAD_SHAPES: return "\xE2\x96\xA1"; /* the square */
+    case ZP_GAMEPAD_NINTENDO: return "Y";
+    default: return "X";
+    }
+}
+
+const char *category_key(int family, bool next) {
+    switch (family) {
+    case -1: return next ? "E" : "Q";
+    case ZP_GAMEPAD_XBOX: return next ? "RB" : "LB";
+    case ZP_GAMEPAD_NINTENDO: return next ? "R" : "L";
+    default: return next ? "R1" : "L1";
     }
 }
 
@@ -331,6 +403,10 @@ const char *data_key(int family) {
 }
 
 void PointerListener::ProcessEvent(Rml::Event &event) {
+    if (home_->in_settings && !home_->dialog_open) {
+        launcher_settings_pointer(home_->settings, event);
+        return;
+    }
     Rml::Element *target = event.GetTargetElement();
     while (target && !target->IsClassSet("menu-item") && !target->IsClassSet("episode") &&
            !target->IsClassSet("dialog-button") && target->GetId() != "prompt-data-box")
@@ -422,6 +498,8 @@ LauncherHome *home_create(ZrGpuDevice *gpu, int width, int height, int log) {
     h->listener = new PointerListener(h);
     document->AddEventListener(Rml::EventId::Mouseover, h->listener);
     document->AddEventListener(Rml::EventId::Click, h->listener);
+    document->AddEventListener(Rml::EventId::Mousemove, h->listener);
+    document->AddEventListener(Rml::EventId::Mousedown, h->listener);
     set_text(document, "version", ZOHAR_VERSION);
     apply_scale(h, width, height);
     document->Show();
@@ -434,10 +512,63 @@ void home_destroy(LauncherHome *h) {
         return;
     h->document->RemoveEventListener(Rml::EventId::Mouseover, h->listener);
     h->document->RemoveEventListener(Rml::EventId::Click, h->listener);
+    h->document->RemoveEventListener(Rml::EventId::Mousemove, h->listener);
+    h->document->RemoveEventListener(Rml::EventId::Mousedown, h->listener);
+    launcher_settings_destroy(h->settings);
     h->document->Close();
     zui_destroy(h->ui);
     delete h->listener;
     delete h;
+}
+
+void home_set_settings(LauncherHome *h, const SettingsRows &rows) {
+    if (!h->settings)
+        h->settings = launcher_settings_create(h->document, rows);
+}
+
+/* Shows one of the screens. Its content fades in; the bar under it stays. */
+static void show_screen(LauncherHome *h, bool settings) {
+    Rml::Element *shown = h->document->GetElementById(settings ? "settings-screen" : "launcher-screen");
+    h->document->GetElementById("body")->SetClass("in-settings", settings);
+    shown->SetClass("is-entering", true);
+    h->document->UpdateDocument();
+    shown->SetClass("is-entering", false);
+}
+
+void home_show_settings(LauncherHome *h, int category) {
+    if (!h->settings)
+        return;
+    const bool open = category >= 0;
+    const bool changed = open != h->in_settings;
+    h->in_settings = open;
+    h->held = MOVE_NONE;
+    if (changed)
+        show_screen(h, open);
+    if (open)
+        launcher_settings_show(h->settings, category);
+    else if (Rml::Element *item = h->document->GetElementById(h->menu_focus))
+        item->Focus();
+}
+
+bool home_settings_shown(const LauncherHome *h) {
+    return h->in_settings;
+}
+
+bool home_capturing(const LauncherHome *h) {
+    return h->in_settings && launcher_settings_capturing(h->settings);
+}
+
+bool home_settings_question(LauncherHome *h, HomeDialog *dialog) {
+    return h->in_settings && launcher_settings_question(h->settings, dialog);
+}
+
+void home_settings_answer(LauncherHome *h, int choice) {
+    if (h->in_settings && choice != HOME_DIALOG_NONE)
+        launcher_settings_answer(h->settings, choice);
+}
+
+int home_take_link(LauncherHome *h) {
+    return h->settings ? launcher_settings_take_link(h->settings) : 0;
 }
 
 /* Frees the letters of every text size; those of the size in use are made again. */
@@ -452,6 +583,8 @@ void home_resize(LauncherHome *h, int width, int height) {
     h->resized_ns = zp_time_ns();
     if (++h->sizes >= kMostSizes)
         free_letters(h);
+    if (h->in_settings)
+        launcher_settings_refresh(h->settings);
 }
 
 bool home_event(LauncherHome *h, const ZpEvent *event) {
@@ -462,15 +595,14 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
         if (move == MOVE_NONE)
             return false;
         h->pad_family = -1;
-        /* The system repeats a held key itself. A held Enter chooses once: it must not run through
-         * the steps of the dialog. */
-        if (event->b && (move == MOVE_SELECT || move == MOVE_BACK || move == MOVE_DATA))
+        /* The system repeats a held key itself. */
+        if (event->b && !repeats(move))
             return true;
         do_move(h, move);
         return true;
     }
     case ZP_EVENT_GAMEPAD_BUTTON: {
-        const Move move = pad_move(c, event->b);
+        const Move move = pad_move(c, event->b, h->in_settings);
         if (move == MOVE_NONE)
             return false;
         h->pad_family = zp_gamepad_family(event->a);
@@ -489,6 +621,10 @@ bool home_event(LauncherHome *h, const ZpEvent *event) {
         Move now = MOVE_NONE;
         if (std::abs(x) > kStickPress || std::abs(y) > kStickPress)
             now = std::abs(x) > std::abs(y) ? (x < 0 ? MOVE_LEFT : MOVE_RIGHT) : (y < 0 ? MOVE_UP : MOVE_DOWN);
+        if (h->stick_waits) {
+            h->stick_waits = now != MOVE_NONE;
+            return true;
+        }
         if (now != h->stick) {
             stop_held(h, h->stick);
             h->stick = now;
@@ -535,6 +671,16 @@ void home_update(LauncherHome *h, const std::vector<HomeEpisode> &episodes, cons
     h->has_data = has_data;
     h->document->GetElementById("prompt-data-box")->SetClass("is-shown", has_data);
     set_text(h->document, "status", status);
+    if (h->in_settings) {
+        set_text(h->document, "select-key-2", select_key(h->pad_family));
+        set_text(h->document, "reset-key", reset_key(h->pad_family));
+        set_text(h->document, "back-key", back_key(h->pad_family));
+        set_text(h->document, "prev-key", category_key(h->pad_family, false));
+        set_text(h->document, "next-key", category_key(h->pad_family, true));
+        set_text(h->document, "prompt-select-2", ui_text("launcher.home.select"));
+        set_text(h->document, "prompt-reset", ui_text("launcher.options.default"));
+        set_text(h->document, "prompt-back", ui_text("launcher.options.back"));
+    }
 }
 
 int home_selected(const LauncherHome *h) {
@@ -558,7 +704,9 @@ void home_set_dialog(LauncherHome *h, const HomeDialog *dialog) {
         h->dialog_choice = HOME_DIALOG_NONE;
         h->held = MOVE_NONE;
         d->GetElementById("dialog")->SetClass("is-open", false);
-        if (Rml::Element *item = d->GetElementById(h->menu_focus))
+        if (h->in_settings)
+            launcher_settings_keep_focus(h->settings);
+        else if (Rml::Element *item = d->GetElementById(h->menu_focus))
             item->Focus();
         return;
     }
@@ -607,7 +755,7 @@ void home_set_dialog(LauncherHome *h, const HomeDialog *dialog) {
         for (const HomeDialogButton &button : dialog->buttons) {
             Rml::ElementPtr item = d->CreateElement("div");
             item->SetClass("dialog-button", true);
-            item->SetInnerRML("<div class=\"fill\"/><span>" + Rml::StringUtilities::EncodeRml(button.label) +
+            item->SetInnerRML("<div class=\"halo\"/><div class=\"fill\"/><span>" + Rml::StringUtilities::EncodeRml(button.label) +
                               "</span>");
             Rml::Element *added = actions->AppendChild(std::move(item));
             if (!next || button.id == focused_id)
@@ -632,15 +780,21 @@ HomeAction home_take_action(LauncherHome *h) {
 }
 
 void home_reset_focus(LauncherHome *h) {
+    h->held = MOVE_NONE;
+    h->stick = MOVE_NONE;
+    if (h->in_settings) {
+        launcher_settings_refresh(h->settings);
+        launcher_settings_keep_focus(h->settings);
+        return;
+    }
     h->menu_focus = "play";
     if (Rml::Element *play = h->document->GetElementById("play"))
         play->Focus();
-    h->held = MOVE_NONE;
-    h->stick = MOVE_NONE;
 }
 
 bool home_moving(const LauncherHome *h) {
-    return h->held != MOVE_NONE || h->pressed || h->sizes > 0 || h->context->GetNextUpdateDelay() <= 0.0;
+    return h->held != MOVE_NONE || h->pressed || h->sizes > 0 ||
+           (h->in_settings && launcher_settings_moving(h->settings)) || h->context->GetNextUpdateDelay() <= 0.0;
 }
 
 const ZrGpuStyledList *home_build(LauncherHome *h) {
@@ -657,6 +811,15 @@ const ZrGpuStyledList *home_build(LauncherHome *h) {
     if (h->pressed && now >= h->pressed_until) {
         h->pressed->SetClass("is-pressed", false);
         h->pressed = nullptr;
+    }
+    if (h->in_settings) {
+        const bool captured = launcher_settings_capturing(h->settings);
+        launcher_settings_update(h->settings, now);
+        if (captured && !launcher_settings_capturing(h->settings)) {
+            /* What was pressed for it is still held. */
+            h->stick_waits = true;
+            h->stick = h->held = MOVE_NONE;
+        }
     }
     return zui_build(h->ui);
 }
